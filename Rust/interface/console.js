@@ -85,6 +85,9 @@
  #pins .pw-headrow{align-items:flex-start}
  #pins .pw-headrow h3{line-height:1.35;font-size:15px;flex:1 1 175px}
  #pins .pw-headrow small{font-size:11.5px}
+ #pins .pw-table summary{cursor:pointer;color:var(--wx-accent);font-size:12px;font-weight:650}
+ #pins .pw-table .ws-scroll{max-height:300px;overflow:auto;max-width:100%;margin-block:8px}
+ #pins .pw-table :is(td,th){max-width:280px;overflow-wrap:anywhere;white-space:normal;padding:6px 8px}
  #pins .pw-empty{min-height:68px;padding:12px 15px;border-radius:10px;background:var(--wx-soft);line-height:1.5;color:var(--secondary);font-size:13px}
  #pins .pw-tools button[aria-pressed=true].outline{background:var(--wx-hover);color:var(--wx-accent)}
  @container(max-width:1210px){.pw-section>.card[data-size=compact]{grid-column:span 6}}
@@ -113,17 +116,56 @@
  const jump=btn('Voir le tableau ↓','','outline',()=>$('dash-groups').scrollIntoView({block:'start'}));
  const open=btn('Afficher dans Postes','monitor','gradient',()=>$('dash-postes').click());open.id='pinPostes';
  const options=box('pw-strip',box('pw-tools',modeNav,total),box('pw-tools',remove,jump,open));
- const heading=box('pw-strip',box('pw-tools',el('h2','','Mes widgets'),badge),box('pw-tools',organize,add));
+ const undo=[],redo=[];
+ let pendingLayout=null,reportRead=null;
+ const back=btn('Annuler','','outline',()=>store(undo.at(-1),null,'back'));back.id='pinUndo';
+ const forward=btn('Rétablir','','outline',()=>store(redo.at(-1),null,'forward'));forward.id='pinRedo';
+ back.title='Annuler le dernier changement de disposition';
+ forward.title='Rétablir le changement de disposition';
+ const heading=box('pw-strip',box('pw-tools',el('h2','','Mes widgets'),badge),box('pw-tools',back,forward,organize,add));
  const instructions=el('small','','Déplacez les widgets avec la poignée ou les flèches. « Modifier » permet de les renommer et de les ranger par section.');
  const categoriesBar=box('pw-tools');categoriesBar.id='pinCategories';
  pins.append(heading,instructions,options,categoriesBar,grid);
  const delta=el('small');delta.id='delta';delta.hidden=true;
  dashboard.querySelector('.db-versions').after(delta,pins);
  function current(){return active?allPins.filter(p=>p.server===active.server&&p.user===active.user):[]}
- function store(items,pending=null){
+ // Historique de la seule disposition du compte en cours. Les tableaux de
+ // résultats et les groupes de postes ne sont jamais réinjectés par Annuler.
+ const layout=items=>items.map(({id,title,config,section,size,summary,param})=>({id,title,config,...(param?{param}:{}),...(section?{section}:{}),...(size?{size}:{}),...(summary?{summary:true}:{})}));
+ function store(items,pending=null,direction=''){
+  if(!active||!items||pendingLayout)return;
   if(items.length>40){notice('40 widgets déjà présents. Retirez un widget pour en ajouter un autre.','warn');return}
+  pendingLayout={before:layout(current()),owner:active,direction};
   nextData=pending;
-  if(!send('SavePins',{pins:items.map(({id,title,config,section,size,summary,param})=>({id,title,config,...(param?{param}:{}),...(section?{section}:{}),...(size?{size}:{}),...(summary?{summary:true}:{})}))}))nextData=null
+  if(!send('SavePins',{pins:layout(items)})){nextData=null;pendingLayout=null}
+ }
+ function clearHistory(){
+  undo.length=redo.length=0;pendingLayout=reportRead=nextData=null
+ }
+ function tableFor(data,title){
+  const details=el('details','pw-table'),caption=el('summary','','Voir les données · '+format(data.values.length)+' ligne(s)');
+  const table=el('table'),head=el('tr'),body=el('tbody'),scroll=box('ws-scroll',table),counter=el('small');
+  table.setAttribute('aria-label',title);scroll.tabIndex=0;
+  let page=0;
+  const previous=btn('Précédente','','link',()=>{page--;drawPage()});
+  const next=btn('Suivante','','link',()=>{page++;drawPage()});
+  const size=20,pages=Math.max(1,Math.ceil(data.values.length/size));
+  function drawPage(){
+   if(!head.childElementCount){
+    for(const name of data.columns){const th=el('th','',String(name));th.scope='col';head.append(th)}
+   }
+   body.replaceChildren(...data.values.slice(page*size,(page+1)*size).map(row=>{
+    const tr=el('tr');
+    for(const value of row)tr.append(el('td','',String(value??'—')));
+    return tr
+   }));
+   previous.disabled=!page;next.disabled=page+1>=pages;
+   counter.textContent='Page '+(page+1)+' sur '+format(pages);scroll.scrollTop=0
+  }
+  const headers=el('thead');headers.append(head);table.append(headers,body);
+  details.append(caption,scroll,box('pw-tools',previous,counter,next));
+  details.ontoggle=()=>{if(details.open)drawPage();else body.replaceChildren()};
+  return details
  }
  function update(sync=true){
   const groups=[...categories.values()];
@@ -248,6 +290,7 @@
   let inventoryData;
   grid.replaceChildren();
   const views=ordered(current()),grouped=bySection(views);
+  back.hidden=!undo.length;forward.hidden=!redo.length;
   pins.hidden=!active;organize.hidden=options.hidden=!views.length;instructions.hidden=!editing||!views.length;
   organize.setAttribute('aria-pressed',String(editing));organize.lastElementChild.textContent=editing?'Terminer':'Organiser';
   badge.textContent=views.length?format(views.length)+' configuré'+(views.length>1?'s':''):'À la demande';
@@ -324,6 +367,7 @@
      if(check.checked)checked.add(p.id);else checked.delete(p.id);
      update()
     };
+    if(data)card.append(tableFor(data,p.title));
     card.append(box('pw-match',label,desc),box('actions pw-actions',
      btn('Actualiser','rotate','outline',()=>loadWidget(p,false)),
      btn(kind==='report'?'Ouvrir le rapport':'Ouvrir la requête','logs','link',()=>launch(kind,kind==='report'?p.id:p.param||'',true)),
@@ -333,7 +377,11 @@
   }
   update()
  }
- window.addEventListener('wxQuery',e=>{if(e.detail.op==='report'&&e.detail.status!=='running')waiting=''});
+ window.addEventListener('wxQuery',({detail:q})=>{
+  if(q.op!=='report')return;
+  if(q.status==='running')reportRead={owner:active,id:q.arg};
+  else{waiting='';reportRead=null}
+ });
 
  const modal=el('dialog'),title=el('input');title.id='pinTitle';title.maxLength=110;
  const caption=el('label','field');caption.append(el('span','','Titre du graphique'),title);
@@ -370,7 +418,14 @@
    modal.showModal();title.select()
   },
   saved(r){
+   const change=pendingLayout;pendingLayout=null;
+   if(!change||change.owner!==active){nextData=null;return}
    if(r.ok){
+    if(change.direction==='back'){undo.pop();redo.push(change.before)}
+    else{
+     if(change.direction==='forward')redo.pop();else redo.length=0;
+     undo.push(change.before);if(undo.length>20)undo.shift()
+    }
     allPins=r.data?.pins||[];
     if(nextData){cache.set(nextData.id,nextData);matches.delete(nextData.id)}
     for(const k of cache.keys())if(!current().some(p=>p.id===k))cache.delete(k);
@@ -383,7 +438,9 @@
  };
  window.addEventListener('wxData',e=>{
   const d=e.detail;
-  if(active&&(active.server!==d.server||active.user!==d.user)){cache.clear();editing=false;mode='union'}
+  if(active&&(active.server!==d.server||active.user!==d.user)){clearHistory();editing=false;mode='union'}
+  // Une nouvelle lecture du parc renouvelle la correspondance des identités.
+  cache.clear();reportRead=null;
   checked.clear();categories.clear();waiting='';matches.clear();hostIndex=window.wxMatch.index(d.hosts);
   active={server:d.server,user:d.user};
   const v=d.delta;delta.hidden=!v||v.initial;
@@ -391,7 +448,10 @@
   draw()
  });
  window.addEventListener('wxReport',e=>{
-  const {id,data}=e.detail;if(!current().some(p=>p.id===id))return;
+  const {id,data}=e.detail;
+  if(!active||reportRead?.owner!==active||reportRead.id!==id||!current().some(p=>p.id===id))return;
+  reportRead=null;
+  if((data?.server&&data.server!==active.server)||(data?.user&&data.user!==active.user))return;
   if(!Array.isArray(data?.columns)||!Array.isArray(data?.values))return;
   cache.set(id,data);matches.delete(id);
   if(waiting===id){checked.add(id);waiting=''}
@@ -442,7 +502,7 @@
  $('native').onclick=()=>{if(locked())return;show('Depot');author.scrollIntoView({block:'nearest'})};
  render();
  window.addEventListener('wxClear',()=>{
-  active=null;cache.clear();matches.clear();checked.clear();categories.clear();waiting='';mode='union';editing=false;hostIndex=null;
+  active=null;clearHistory();cache.clear();matches.clear();checked.clear();categories.clear();waiting='';mode='union';editing=false;hostIndex=null;
   editDlg.close();modal.close();draw();delta.hidden=true;delta.textContent='';nextData=proposed=null;
   pkgs=[];loaded=false;search.value='';pg=1;load.lastElementChild.textContent='Charger le dépôt';render();syncReport()
  });

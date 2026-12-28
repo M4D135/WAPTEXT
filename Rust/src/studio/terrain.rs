@@ -136,6 +136,7 @@ pub struct State {
     search: String,
     only_selected: bool,
     route: Vec<String>,
+    previous_order: Option<Vec<String>>,
     active: String,
     page: usize,
     zoom: u8,
@@ -267,6 +268,7 @@ impl State {
                         return Err("Identifiez le site avant de préparer une étape.".into());
                     }
                     if !self.route.iter().any(|k| k == key) {
+                        self.previous_order = None;
                         self.route.push(key.into())
                     }
                 }
@@ -277,6 +279,7 @@ impl State {
             }
             "remove" | "up" | "down" => {
                 let i = self.route.iter().position(|k| k == key).ok_or(STALE)?;
+                self.previous_order = None;
                 match op {
                     "up" if i > 0 => self.route.swap(i, i - 1),
                     "down" if i + 1 < self.route.len() => self.route.swap(i, i + 1),
@@ -287,6 +290,39 @@ impl State {
                 }
             }
             "nearest" => self.nearest(places)?,
+            "restoreOrder" => {
+                self.route = self
+                    .previous_order
+                    .take()
+                    .ok_or("Aucun ordre à restaurer.")?;
+            }
+            "focusUnplaced" | "focusFlags" => {
+                let indices = if op == "focusUnplaced" {
+                    sites
+                        .iter()
+                        .filter(|(k, _)| coords(k, places).is_none())
+                        .flat_map(|(_, s)| s.hosts.iter().copied())
+                        .collect::<Vec<_>>()
+                } else {
+                    sites
+                        .get(key)
+                        .ok_or(STALE)?
+                        .hosts
+                        .iter()
+                        .copied()
+                        .filter(|&i| accepts("attention", flags(&hosts[i])))
+                        .collect::<Vec<_>>()
+                };
+                if indices.is_empty() {
+                    return Err("Aucun poste dans ce périmètre.".into());
+                }
+                out["focus"] = json!(indices);
+                out["label"] = if op == "focusUnplaced" {
+                    json!("Hors carte · périmètre filtré")
+                } else {
+                    json!(format!("Site · {} · avec signal", label(key)))
+                };
+            }
             "next" => self.page = self.page.saturating_add(1),
             "previous" => self.page = self.page.saturating_sub(1),
             "focus" | "route" => {
@@ -328,11 +364,14 @@ impl State {
                 "Indiquez les coordonnées des étapes et choisissez au moins trois sites.".into(),
             );
         }
+        let before = self.route.clone();
         let mut points = self
             .route
             .iter()
             .filter_map(|c| coords(c, places))
             .collect::<Vec<_>>();
+        let length = |path: &[Point]| path.windows(2).map(|p| distance(p[0], p[1])).sum::<f64>();
+        let original = length(&points);
         for i in 1..self.route.len() {
             let from = points[i - 1];
             if let Some(next) = (i..points.len())
@@ -341,6 +380,33 @@ impl State {
                 self.route.swap(i, next);
                 points.swap(i, next);
             }
+        }
+        // Un plus proche voisin peut être moins bon que la tournée manuelle.
+        // Optimisation locale 2-opt ouverte, bornée aux lieux du référentiel.
+        for _ in 0..4 {
+            let mut changed = false;
+            for i in 1..points.len() - 1 {
+                for j in i + 1..points.len() {
+                    let end = points.get(j + 1);
+                    let old = distance(points[i - 1], points[i])
+                        + end.map_or(0., |&q| distance(points[j], q));
+                    let new = distance(points[i - 1], points[j])
+                        + end.map_or(0., |&q| distance(points[i], q));
+                    if new + 1e-8 < old {
+                        points[i..=j].reverse();
+                        self.route[i..=j].reverse();
+                        changed = true;
+                    }
+                }
+            }
+            if !changed {
+                break;
+            }
+        }
+        if length(&points) + 1e-8 < original {
+            self.previous_order = Some(before);
+        } else {
+            self.route = before;
         }
         Ok(())
     }
@@ -512,6 +578,20 @@ impl State {
                 );
             }
         }
+        let absent: usize = sites
+            .iter()
+            .filter(|(key, _)| coords(key, places).is_none())
+            .map(|(_, site)| site.hosts.len())
+            .sum();
+        if absent > 0 {
+            btn(
+                &mut h,
+                "focusUnplaced",
+                "",
+                &format!("Voir les postes hors carte ({absent})"),
+                "outline",
+            );
+        }
         let unknown = sites.get("?").map_or(0, |s| s.hosts.len());
         let unplaced = sites.len() - located - usize::from(sites.contains_key("?"));
         let _=write!(h,"<p>{} sans coordonnées · {} sans site identifié</p><p>{}</p></section><section class=\"card\">",quantity(unplaced,"site"),quantity(unknown,"poste"),escape(note));
@@ -543,6 +623,15 @@ impl State {
             h.push_str(r#"<div class="ws-row">"#);
             if !s.hosts.is_empty() {
                 btn(&mut h, "focus", c, "Voir dans Postes", "gradient");
+                if s.attention > 0 {
+                    btn(
+                        &mut h,
+                        "focusFlags",
+                        c,
+                        &format!("Examiner les signaux ({})", s.attention),
+                        "outline",
+                    );
+                }
             }
             if c != "?" {
                 if self.route.contains(c) {
@@ -622,6 +711,13 @@ impl State {
                 i + 1,
                 escape(&description(c, places))
             );
+            if i > 0 {
+                let leg = coords(&self.route[i - 1], places)
+                    .zip(coords(c, places))
+                    .map(|(a, b)| km(distance(a, b)))
+                    .unwrap_or_else(|| "Distance inconnue".into());
+                let _ = write!(h, r#"<small>{leg}</small>"#);
+            }
             if let Some(s) = sites.get(c) {
                 if s.hosts.is_empty() {
                     h.push_str("<span>Lieu sans poste</span>")
@@ -649,6 +745,9 @@ impl State {
                 "Ordre par proximité depuis le départ",
                 "outline",
             )
+        }
+        if self.previous_order.is_some() {
+            btn(h, "restoreOrder", "", "Restaurer mon ordre", "outline");
         }
         if n > 0 {
             btn(h, "route", "", &format!("Voir dans Postes ({n})"), "soft")

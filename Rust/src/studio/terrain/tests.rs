@@ -131,3 +131,65 @@ fn all_2843_fiches_are_included() {
         .unwrap();
     assert_eq!(v["focus"].as_array().unwrap().len(), 2843);
 }
+
+#[test]
+fn signals_and_unplaced_obey_selection_and_filter() {
+    let mut state = State::default();
+    let places = sample();
+    assert_eq!(
+        req(&mut state, &places, "focusFlags", "AA")["focus"],
+        json!([0])
+    );
+    assert_eq!(
+        req(&mut state, &places, "focusUnplaced", "")["focus"],
+        json!([5, 4])
+    );
+    state
+        .update(
+            &json!({"op":"filter","selection":"1"}),
+            &hosts(),
+            &[1, 4],
+            &places,
+            "",
+        )
+        .unwrap();
+    let subset = state
+        .update(
+            &json!({"op":"focusUnplaced"}),
+            &hosts(),
+            &[1, 4],
+            &places,
+            "",
+        )
+        .unwrap();
+    assert_eq!(subset["focus"], json!([4]));
+    assert!(state
+        .update(
+            &json!({"op":"focusFlags","key":"AA"}),
+            &hosts(),
+            &[1, 4],
+            &places,
+            ""
+        )
+        .is_err());
+}
+#[test]
+fn optimisation_reversible_et_meridien_180() {
+    let mut state = State::default();
+    let p = BTreeMap::from([
+        ("AA".into(), place("Île A", 10., 179.5)),
+        ("BB".into(), place("Île B", 10., -179.5)),
+        ("CC".into(), place("Île C", 10., 179.8)),
+    ]);
+    for code in ["AA", "BB", "CC"] {
+        req(&mut state, &p, "add", code);
+    }
+    let proposal = req(&mut state, &p, "nearest", "");
+    assert!(proposal["html"].as_str().unwrap().contains("-180.0000°"));
+    assert_eq!(state.route, vec!["AA", "CC", "BB"]);
+    req(&mut state, &p, "restoreOrder", "");
+    assert_eq!(state.route, vec!["AA", "BB", "CC"]);
+    req(&mut state, &p, "nearest", "");
+    req(&mut state, &p, "remove", "CC");
+    assert!(state.previous_order.is_none());
+}

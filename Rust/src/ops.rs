@@ -9,7 +9,7 @@ mod diagnostic;
 mod fleet;
 pub(crate) use fleet::only_local;
 mod hardware;
-pub(crate) use hardware::hardware_request;
+pub(crate) use hardware::{hardware_request, record_dns};
 mod network;
 mod scm;
 mod support;

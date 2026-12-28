@@ -23,7 +23,7 @@
   menu.hidden=true;menu.replaceChildren();anchor?.classList.remove('cx-active');
   if(returnFocus&&previous?.isConnected)previous.focus({preventScroll:true});anchor=null;previous=null
  }
- function popup(row,host,event,keyboard){
+ function popup(row,host,event,keyboard,packageName=''){
   event.preventDefault();event.stopPropagation();close();
   if(locked()||!row.isConnected||document.querySelector('dialog[open]'))return;
   const name=txt(host.name)||txt(host.fqdn),dns=txt(host.fqdn)||name;
@@ -41,6 +41,14 @@
    show(target);if(cmd)$(cmd)?.click()
   }
   const group=t=>menu.append(el('div','cx-group',t));
+  if(packageName){
+   group('Paquet WAPT');
+   menu.append(el('div','cx-head',packageName));
+   add('repair','Débloquer ce paquet…','box',()=>window.wxRepair.open(host,packageName));
+   add('copyPackage','Copier le nom du paquet','copy',()=>send('Copy',{text:packageName}));
+   positionMenu(box,event,keyboard);
+   return
+  }
   add('host','Vue du poste','monitor',()=>visit('Accueil'));
   add('inventory','Inventaire WAPT','scan',()=>visit('Inventaire'));
   if(host.uuid){
@@ -50,6 +58,7 @@
    add('updates','Windows Update','windows',()=>visit('Accueil','hostUpdates'))
   }
   group('Outils du poste');
+  if(host.uuid)add('repair','Débloquer…','settings',()=>window.wxRepair.open(host));
   for(const [id,title,img] of [['Ping','Ping continu','wave'],['Service','État du service','settings'],['Cache','Cache des paquets','box'],['Journaux','Journaux','logs'],['Partage','Disque système','folder']])add(id,title,img,()=>visit(id));
   group('Annuaire et assistance');
   add('directory','Fiche Active Directory','tree',()=>{if(wxSource.selectTarget(host)){show('Accueil');wxFiche.open()}});
@@ -63,13 +72,16 @@
    add('list','Vers Liste WAPT','list',()=>wxSource.list(names));
    add('fleet','Préparer le bilan Windows','fleet',()=>wxSource.prepare(names))
   }
+  positionMenu(box,event,keyboard)
+ }
+ function positionMenu(box,event,keyboard){
   menu.style.left=menu.style.top='0';menu.hidden=false;menu.scrollTop=0;
   const x=keyboard?box.left+20:event.clientX,y=keyboard?box.top+14:event.clientY;
   menu.style.left=Math.max(8,Math.min(x,innerWidth-menu.offsetWidth-8))+'px';
   menu.style.top=Math.max(8,Math.min(y,innerHeight-menu.offsetHeight-8))+'px';
   menu.querySelector('button').focus({preventScroll:true})
  }
- window.wxActions={bind(row,host){
+ window.wxActions={packageMenu:popup,bind(row,host){
   row.tabIndex=0;row.classList.add('cx-host');row.setAttribute('aria-haspopup','menu');row.setAttribute('aria-keyshortcuts','Shift+F10');
   row.addEventListener('contextmenu',e=>popup(row,host,e,e.clientX===0&&e.clientY===0));
   row.addEventListener('keydown',e=>{
@@ -139,4 +151,233 @@
  availability();
  for(const id of ['hostSoftware','hostPackages','hostUpdates'])$(id).addEventListener('click',reset,true);
  for(const evt of ['wxClear','wxLogout'])window.addEventListener(evt,reset);
+})();
+
+;(()=>{
+ 'use strict';
+ const text=x=>String(x??'').trim();
+ const lower=x=>text(x).toLowerCase();
+ const dns=x=>lower(x).replace(/\.$/,'');
+ const box=(cls,...nodes)=>{const b=el('div',cls);b.append(...nodes);return b};
+ const cmd=(key,label,img,run,cls='outline')=>{
+  const b=button(label,img,cls,()=>{if(!locked())run()});b.id='repair'+key;return b
+ };
+ document.head.append(el('style','',[
+ '#wxRepair{width:min(620px,calc(100vw - 24px));max-height:calc(100vh - 24px);overflow:auto;overscroll-behavior:contain;border-radius:22px}',
+ '#wxRepair .dialog-content{padding:16px 18px;gap:10px;overflow-wrap:anywhere}#wxRepair .between{gap:10px;flex-wrap:wrap}#wxRepair .title-row{flex:1;min-width:0}#wxRepair h2{font-size:21px;letter-spacing:-.03em}#wxRepair h3{margin:0}#wxRepair p,#wxRepair small{line-height:1.55}',
+ '#wxRepair .segment{display:flex;width:100%}#wxRepair .segment button{flex:auto}#wxRepair .actions{gap:7px;flex-wrap:wrap}#wxRepair .rp-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}#wxRepair .rp-data{grid-template-columns:repeat(3,minmax(0,1fr))}@media(max-width:540px){#wxRepair .rp-data{grid-template-columns:repeat(2,minmax(0,1fr))}#wxRepair .segment{flex-wrap:wrap}}',
+ '#wxRepair .rp-tile,#wxRepair .rp-tip{padding:8px 11px;border-radius:13px;background:var(--wx-soft);min-width:0}#wxRepair .rp-tile strong{display:block;font-size:14px;margin-top:3px;user-select:text}#wxRepair .rp-tip{font-size:12px;line-height:1.55;color:var(--wx-accent)}#wxRepair .rp-tip.warn{color:var(--wx-warn)}',
+ '#wxRepair .rp-list{overflow:auto;max-height:25vh;border:1px solid var(--line);border-radius:12px;overscroll-behavior:contain;padding:4px;background:var(--wx-raised)}#wxRepair .rp-list label{display:flex;align-items:center;padding:9px;gap:9px;font-size:13px;border-radius:8px;cursor:pointer;overflow-wrap:anywhere}#wxRepair .rp-list label:is(:hover,:has(input:checked)){background:var(--wx-hover);color:var(--wx-accent)}#wxRepair .rp-list input{width:15px;height:15px;flex:none;margin:0;accent-color:var(--wx-accent)}',
+ '#pkgRows .rp-pkg:hover,#pkgRows .rp-pkg:focus-visible,#pkgRows .cx-active{background:var(--wx-hover);border-radius:7px}#wxRepair [hidden]{display:none!important}#wxRepair .rp-code{user-select:text;font:600 13px/1.5 Consolas,monospace;white-space:pre-wrap}#wxRepair .rp-head{min-width:0}#wxRepair .rp-head p{user-select:text}#wxRepair .rp-view{gap:9px}#wxRepair .rp-count{font-size:12px;color:var(--secondary)}'
+ ].join('\n')));
+ const dlg=el('dialog');dlg.id='wxRepair';dlg.setAttribute('aria-labelledby','repairTitle');
+ const title=el('h2','','Débloquer');title.id='repairTitle';
+ const target=el('p'),close=cmd('Close','Fermer','close',invalidate,'link');
+ const queueTab=cmd('Queue','File bloquée','list',()=>tab(false),'');
+ const depsTab=cmd('Deps','Dépendances · simulation','box',()=>tab(true),'');
+ const metrics=box('rp-metrics rp-data'),service=box('rp-metrics'),review=el('input');review.type='checkbox';review.id='repairVerified';
+ const verify=el('label','check');verify.append(review,el('span','','J’ai vérifié qu’aucune installation n’est en cours sur ce poste.'));
+ const refresh=cmd('Inventory','Lire le relevé WAPT','rotate',inventory);
+ const check=cmd('Service','Contrôler le service','settings',()=>serviceRequest('Service'));
+ const restart=cmd('Restart','Redémarrer le service…','rotate',()=>serviceRequest('RestartService'),'soft');
+ const queueMessage=box('rp-tip'),depMessage=box('rp-tip'),activity=box('rp-tip');
+ for(const n of [queueMessage,depMessage,activity])n.setAttribute('role','status');
+ const queue=box('stack rp-view',box('between',el('h3','','Dernier relevé WAPT'),refresh),metrics,activity,
+  el('small','','Le serveur fournit les compteurs du dernier relevé, sans le détail des tâches. Une tâche peut commencer après la lecture.'),
+  box('between divider',el('h3','','Service Windows'),check),service,verify,queueMessage,
+  box('between',cmd('Logs','Voir les journaux','logs',()=>{invalidate();show('Journaux')},'link'),restart));
+ const read=cmd('Read','Charger l’exemple','rotate',()=>request('read'));
+ const search=el('input');search.type='search';search.id='repairFilter';search.placeholder='Rechercher un paquet…';search.setAttribute('aria-label','Rechercher une dépendance');
+ const rows=box('rp-list'),count=el('span','rp-count'),chosen=el('div','rp-code');
+ const detach=cmd('Detach','Simuler le retrait','box',()=>request('detach'),'soft');
+ const restore=cmd('Restore','Simuler le rétablissement','history',()=>request('restore'),'gradient');
+ const deps=box('stack rp-view',box('between',el('h3','','Paquet fictif'),read),
+  el('small','','Exercice local avec trois dépendances fictives. Aucun paquet machine réel n’est lu, modifié, signé ni envoyé. Un retrait de dépendance ne désinstalle pas le logiciel.'),
+  search,rows,count,depMessage,chosen,box('actions',detach,restore));
+ dlg.append(box('dialog-content stack',box('between',box('title-row',box('icon-box',icon('settings')),box('rp-head',title,target)),close),
+  box('segment',queueTab,depsTab),queue,deps));
+ document.body.append(dlg);
+ let ctx=null;
+ const profile=()=>window.wxAccess?.identity('remote')||'';
+ function unique(){
+  const m=wxSource.findHost(),snap=wxSource.current(),h=m[0];
+  return m.length===1&&text(h?.uuid)&&text(h.fqdn)&&snap?.hosts?.filter(x=>lower(x.uuid)===lower(h.uuid)||dns(x.fqdn)===dns(h.fqdn)).length===1?h:null
+ }
+ function valid(c){
+  if(!c||ctx!==c||!dlg.open)return false;
+  if(c.host!==unique()||c.snap!==wxSource.current()||c.server!==c.snap.server||c.user!==c.snap.user||c.profile!==profile()||c.pc!==pc()||c.rev!==c.snap.revision||c.uuid!==c.host.uuid||c.fqdn!==text(c.host.fqdn)){
+   invalidate();notice('La cible ou le profil a changé. Rouvrez l’assistant.','warn');return false
+  }
+  return true
+ }
+ function invalidate(){
+  clearTimeout(ctx?.expires);ctx=null;
+  if(dlg.open)dlg.close();
+  for(const n of [metrics,service,rows,target,chosen,queueMessage,depMessage,activity,count])n.replaceChildren();
+  search.value='';review.checked=false
+ }
+ dlg.oncancel=e=>{e.preventDefault();if(!locked())invalidate()};
+ dlg.onclose=()=>{if(!dlg.open)invalidate()};
+ for(const event of ['wxCredentialsChanged','wxData','wxClear','wxLogout'])window.addEventListener(event,invalidate);
+ function hint(n,s,warn=false){n.textContent=s;n.classList.toggle('warn',warn)}
+ function tab(dep){
+  queue.hidden=dep;deps.hidden=!dep;
+  queueTab.setAttribute('aria-pressed',String(!dep));depsTab.setAttribute('aria-pressed',String(dep))
+ }
+ function open(host,packageName=''){
+  if(locked()||dlg.open)return;
+  if(host&&(!wxSource.current()?.hosts.includes(host)||!wxSource.selectTarget(host)))return;
+  const h=unique();
+  if(!h||host&&h!==host){notice('Choisissez une fiche WAPT unique avec un nom DNS et un UUID.','warn');return}
+  invalidate();
+  const snap=wxSource.current();
+  ctx={host:h,uuid:h.uuid,fqdn:text(h.fqdn),snap,server:snap.server,user:snap.user,rev:snap.revision,pc:pc(),profile:profile(),wanted:text(packageName),terms:[],state:'',term:'',stamp:'',checked:false};
+  target.textContent=ctx.fqdn+' · UUID '+ctx.uuid+(ctx.wanted?' · '+ctx.wanted:'');
+  hint(activity,'File inconnue. Lisez le relevé WAPT pour identifier les tâches actives ou en attente.',true);
+  drawMetrics({});service.replaceChildren(tile('État','À contrôler'),tile('Démarrage','—'));
+  hint(queueMessage,wxSource.isLocal()?'Le pilotage du service est réservé à un poste distant.':'Contrôlez le service avant de le redémarrer. Aucune purge de la file.');
+  hint(depMessage,'Chargez l’exemple pour comparer les deux révisions avant de simuler le retrait.');
+  drawTerms();tab(false);controls();dlg.showModal();dlg.scrollTop=0;refresh.focus({preventScroll:true})
+ }
+ function tile(name,value){return box('rp-tile',el('small','',name),el('strong','',text(value)||'—'))}
+ function date(raw){return raw&&Number.isFinite(Date.parse(raw))?new Date(raw).toLocaleString('fr-FR',{dateStyle:'short',timeStyle:'short'}):text(raw)}
+ function drawMetrics(data){
+  const h=ctx.host,w=data.tree?.wapt||{};
+  const number=key=>Number.isSafeInteger(w[key])&&w[key]>=0?w[key]:'Inconnu';
+  const elapsed=data.queue?.ageSeconds;
+  const age=Number.isSafeInteger(elapsed)&&elapsed>=0?(elapsed<60?elapsed+' s':Math.floor(elapsed/60)+' min'):'Inconnu';
+  metrics.replaceChildren(tile('Dernier contact',date(w.last_seen_on||data.contact||h.contact)),tile('Inventaire',date(data.inventory||h.inventory)),tile('État WAPT',w.host_status||h.status),
+   tile('Âge du relevé de file',age),tile('Erreurs',number('errors_count')),tile('Tâches en cours',number('running_tasks_count')),
+   tile('À installer',w.pending_install_complete===true?number('pending_install_count'):'Inconnu'),
+   tile('À mettre à jour',number('pending_upgrade_count')),tile('À retirer',number('pending_remove_count')));
+  metrics.children[3].title=date(w.status_updated_on)||'Heure inconnue'
+ }
+ function controls(){
+  const c=ctx;if(!c)return;
+  for(const b of [close,queueTab,depsTab,refresh,check,read,search,rows])b.inert=!!c.pending;
+  read.disabled=!Number.isSafeInteger(c.rev)||c.rev<=0;
+  if(read.disabled)hint(depMessage,'Actualisez le parc pour obtenir une révision valide.',true);
+  review.disabled=!c.quiet||!c.checked||!!c.pending||wxSource.isLocal()||read.disabled;
+  restart.disabled=review.disabled||!review.checked;
+  detach.hidden=c.state!=='ready';restore.hidden=c.state!=='detached';
+  detach.disabled=restore.disabled=!!c.pending||!c.term||!c.stamp;
+  const plan=c.previews?.find(p=>p.term===c.term);
+  chosen.hidden=!plan;
+  if(plan)chosen.textContent=['Terme · '+c.term,'Retrait 1.0-2 · '+plan.detached.join(', '),'Retour 1.0-3 · '+plan.restored.join(', ')].join('\n')
+ }
+ review.onchange=controls;
+ function inventory(){
+  const c=ctx;if(!valid(c))return;
+  clearTimeout(c.expires);c.quiet=false;
+  c.pending='inventory';review.checked=false;controls();drawMetrics({});hint(activity,'Lecture du relevé conservé sur le serveur…');
+  if(!wxSource.inventory(c.uuid,d=>{
+   if(!valid(c)||c.pending!=='inventory')return;
+   c.pending='';controls();
+   if(d.uuid!==c.uuid){hint(activity,'Fiche différente. Actualisez le parc.',true);return}
+   drawMetrics(d);
+   const report=d.queue||{},seconds=report.ageSeconds;
+   c.quiet=report.state==='quiet'&&Number.isSafeInteger(seconds)&&seconds>=0&&seconds<=300;
+   if(c.quiet)c.expires=setTimeout(()=>{
+    if(ctx!==c)return;
+    c.quiet=false;review.checked=false;controls();hint(activity,'Relevé de plus de cinq minutes. Relisez la file.',true)
+   },(300-seconds)*1000);
+   hint(activity,report.message||'Activité inconnue. Relisez la file.',!c.quiet);
+   controls()
+  })){c.pending='';controls();hint(activity,'Relevé indisponible.',true)}
+ }
+ window.addEventListener('wxQuery',e=>{
+  const c=ctx,q=e.detail;
+  if(c?.pending==='inventory'&&q.op==='inventory'&&q.arg===c.uuid&&['cancel','error'].includes(q.status)){
+   c.pending='';controls();hint(activity,q.error||'Lecture interrompue.',true)
+  }
+ });
+ function serviceRequest(action){
+  const c=ctx;if(!valid(c)||c.pending||action==='RestartService'&&restart.disabled)return;
+  const args={target:c.fqdn};
+  if(action==='RestartService'){
+   Object.assign(args,{repair:true,verified:review.checked,uuid:c.uuid,revision:c.rev});
+   c.quiet=false;clearTimeout(c.expires);
+  }
+  c.pending=action;c.checked=false;review.checked=false;controls();
+  hint(queueMessage,action==='Service'?'Lecture du service Windows…':'Après confirmation, nouvelle vérification du service et de la file WAPT…');
+  if(!send(action,args)){c.pending='';controls();hint(queueMessage,'Commande indisponible.',true)}
+ }
+ bridge?.addEventListener('message',event=>{
+  const c=ctx,r=event.data||{};
+  if(!['Service','RestartService'].includes(r.action)||c?.pending!==r.action||!valid(c))return;
+  c.pending='';
+  if(r.ok&&r.action==='Service'){
+   const d=r.data||{};c.checked=lower(d.state)==='en cours d’exécution';
+   service.replaceChildren(tile('État',d.state),tile('Démarrage',d.mode));
+   hint(queueMessage,wxSource.isLocal()?'Le redémarrage est réservé aux postes distants.':d.warning||(c.checked?'Redémarrage après confirmation et nouvelle vérification de la file, sans purge.':'Le service doit être en cours d’exécution pour le redémarrer.'),!c.checked)
+  }else{
+   if(r.action==='RestartService')hint(activity,'Relisez la file et le service avant toute autre intervention.',true);
+   service.replaceChildren(tile('État','À contrôler'));
+   hint(queueMessage,r.ok?'Demande envoyée. Contrôlez le service puis les prochains relevés WAPT. L’installation reste à vérifier.':(r.error||'Action interrompue. Vérifiez le compte Windows dans Service WAPT.'),!r.ok)
+  }
+  controls()
+ });
+ function drawTerms(){
+  const c=ctx,filter=lower(search.value);
+  const items=c.terms.filter(t=>lower(t).includes(filter));
+  rows.replaceChildren();rows.hidden=search.hidden=count.hidden=c.state!=='ready'||!c.terms.length;
+  count.textContent=items.length+' sur '+c.terms.length+' dépendances directes';
+  if(c.state==='ready'&&!items.includes(c.term))c.term='';
+  for(const term of items){
+   const label=el('label'),radio=el('input');radio.type='radio';radio.name='repairTerm';radio.checked=c.term===term;
+   radio.onchange=()=>{if(valid(c)&&radio.checked){c.term=term;controls()}};
+   label.append(radio,el('span','rp-code',term));rows.append(label)
+  }
+  controls()
+ }
+ search.oninput=()=>{if(valid(ctx))drawTerms()};
+ function failed(message){
+  Object.assign(ctx,{pending:'',term:'',stamp:'',state:'unknown',terms:[]});drawTerms();
+  hint(depMessage,(message||'Simulation interrompue.')+' Rechargez l’exemple avant de reprendre.',true);
+  notice(depMessage.textContent,'warn')
+ }
+ function request(op){
+  const c=ctx;if(!valid(c)||c.pending||read.disabled)return;
+  if(op!=='read'&&(!c.stamp||!c.term||(op==='detach'?c.state!=='ready'||!c.terms.includes(c.term):c.state!=='detached')))return;
+  c.pending=op;controls();hint(depMessage,'Simulation locale…');
+  if(!send('RepairHost',{op,mode:'simulation',uuid:c.uuid,revision:c.rev,target:c.fqdn,term:op==='read'?'':c.term,stamp:op==='read'?'':c.stamp}))failed('Commande indisponible.')
+ }
+ function result(response){
+  const c=ctx;
+  if(!c||!['read','detach','restore'].includes(c.pending)||!valid(c))return;
+  const d=response.data||{},op=c.pending;
+  const expected={read:'ready',detach:'detached',restore:'restored'}[op];
+  if(!response.ok||d.error||d.mode!=='simulation'||d.state!==expected||
+   op!=='read'&&d.term!==c.term||d.state!=='restored'&&!text(d.stamp)){
+   failed(response.error||d.error||d.message);return
+  }
+  c.pending='';c.state=d.state;c.stamp=text(d.stamp);search.value='';
+  let msg;
+  if(d.state==='ready'){
+   if(!Array.isArray(d.dependencies)||d.dependencies.some(s=>typeof s!=='string'||!text(s))||
+    new Set(d.dependencies.map(lower)).size!==d.dependencies.length||!Array.isArray(d.previews)||
+    d.dependencies.some((t,i)=>d.previews[i]?.term!==t||!Array.isArray(d.previews[i].detached)||!Array.isArray(d.previews[i].restored))){
+    failed('Exemple absent ou ambigu.');return
+   }
+   c.previews=d.previews;c.terms=d.dependencies.slice();c.term='';
+   msg='Choisissez un terme pour comparer les révisions. Aperçu valable trois minutes.'
+  }else if(d.state==='detached'){
+   msg='Retrait simulé. Rétablissez le terme exact pour terminer l’exercice.'
+  }else{
+   msg='Rétablissement simulé. L’ordre et les contraintes ont été vérifiés en mémoire.'
+  }
+  drawTerms();hint(depMessage,msg,d.state==='detached');notice(msg,'ok')
+ }
+ function bindPackage(row,name){
+  const h=unique();if(!h)return;
+  row.classList.add('rp-pkg');row.tabIndex=0;row.setAttribute('aria-haspopup','menu');row.title='Clic droit · Débloquer ce paquet';
+  const display=(e,key)=>{if(h===unique())window.wxActions.packageMenu(row,h,e,key,text(name))};
+  row.addEventListener('contextmenu',e=>display(e,!e.clientX&&!e.clientY));
+  row.addEventListener('keydown',e=>{if(e.key==='ContextMenu'||e.key==='F10'&&e.shiftKey)display(e,true)})
+ }
+ window.wxRepair={open,invalidate,result,bindPackage};
+ for(const [id,anchor] of [['Host',$('hostLoad')],['Service',document.querySelector('[data-job="RestartService"]')],['Cache',document.querySelector('[data-job="OpenCache"]')],['Logs',$('openLogs')]]){
+  const link=cmd('From'+id,'Débloquer…','settings',()=>open(),'link');
+  link.dataset.pc='';anchor?.after(link)
+ }
 })();

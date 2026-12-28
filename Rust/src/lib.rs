@@ -18,6 +18,7 @@ mod enterprise;
 mod http;
 mod imaging;
 mod insights;
+mod selection;
 mod liste;
 mod menu;
 mod native;
@@ -28,6 +29,7 @@ mod prefs;
 mod master;
 mod profile;
 mod queries;
+mod repair;
 mod settings;
 mod sites;
 mod studio;
@@ -52,6 +54,7 @@ const TOOLS: &[&str] = &[
     "Entreprise",
     "Reglages",
     "Analyse",
+    "Lots",
     "deploiement",
     "wads",
     "acl",
@@ -231,6 +234,13 @@ fn route(raw: &str) -> Route {
             }
             _ => return reject(op, "Requête WAPT inconnue."),
         },
+        "RepairHost" => {
+            if v["mode"] != "simulation"
+                || !matches!(v["op"].as_str(), Some("read" | "detach" | "restore"))
+            {
+                return reject(op, "Seule la simulation de dépendances est disponible.");
+            }
+        }
         "CreateHours" | "LiveHardware" | "Waves" | "Console" | "Admin" | "Stop" | "Init" | "SaveViews" | "SaveStyle"
         | "SavePins" | "ApiLogout" | "BuildWapt" | "SignWapt" | "UploadWapt" | "Paste" | "Copy"
         | "AtelierCopy" | "ImportList" | "ExportFleet" | "SaveList" | "AtelierSave" | "Inspect"
@@ -413,6 +423,18 @@ mod tests {
             assert!(matches!(route(&message.to_string()), Route::Native(v) if v == message));
         }
     }
+    #[test]
+    fn repair_simulation_only() {
+        for op in ["read", "detach", "restore"] {
+            let mut request = json!({"action":"RepairHost","op":op});
+            assert!(matches!(route(&request.to_string()), Route::Local(_)));
+            request["mode"] = json!("simulation");
+            assert!(matches!(route(&request.to_string()), Route::Native(_)));
+        }
+        let unsupported = json!({"action":"RepairHost","mode":"simulation","op":"upload"});
+        assert!(matches!(route(&unsupported.to_string()), Route::Local(_)));
+    }
+
     #[test]
     fn routes() {
         assert!(

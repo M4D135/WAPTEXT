@@ -1,6 +1,6 @@
 ÉDITION GÉNÉRIQUE • Les commandes de signature et d’installation concernent uniquement un paquet de recette reconstruit. Les exemples et les lieux sont fictifs. L’installation machine utilise un chemin distinct. La mise à jour du menu remplace les outils externes du profil. Vérifier la sauvegarde et la restauration en laboratoire.
 
-WAPTEXT 3.4-1   |   Windows 10 et 11 x64
+WAPTEXT 3.5-1   |   Windows 10 et 11 x64
 Guide du technicien et de l’administrateur
 
 DÉMARRAGE RAPIDE
@@ -51,7 +51,7 @@ IMPORTS ET RÉGLAGES
 
 Sites et lieux accepte le CSV de référence GLPI Pilot, les lieux WAPTEXT et la projection compatible des sites Pesto. Examinez l’aperçu puis choisissez de compléter les champs vides, conserver vos valeurs, remplacer les conflits ou remplacer la liste entière. Contrôlez les conflits de code ou d’alias. Dans Réglages et transferts, l’import d’un export Domenia compatible reprend le thème. Les identifiants, scripts et secrets des outils précédents restent exclus.
 
-CE QUI CHANGE DANS LA VERSION 3.4-1
+CE QUI CHANGE DANS LA VERSION 3.5-1
 
 • Vous pouvez demander le compte Windows d’administration au démarrage après la connexion WAPT, indépendamment du SSO. Annuler laisse la consultation WAPT disponible. Les droits effectifs sont toujours ceux accordés au compte par Windows et par le serveur.
 • Le site métier distingue le code issu du nom ou de l’unité du site technique AD. Le site par défaut « Default-First-Site-Name » ne localise pas un poste. Dans Graphiques, activez les sites AD bruts, la cohérence ou l’origine. Dans Postes, filtrez aussi par ville, lieu, code de service ou écart. Dans Analyse du parc, examinez les anomalies. Aucune suggestion ne déplace une fiche.
@@ -97,7 +97,7 @@ LISTE DES PAQUETS
 
 Dans les actions à distance, les requêtes de déploiement et le suivi de versions, ouvrez la liste des paquets. Cherchez par nom, description, architecture ou version disponible, triez les colonnes et choisissez une ligne avec la souris ou le clavier. La pagination ne limite pas la recherche. La saisie manuelle reste disponible. Les actions par nom utilisent le nom seul. Le suivi permet de choisir une version. Un clic dans la liste ne déclenche ni requête de déploiement ni installation.
 
-AUTRES OUTILS DE LA VERSION 3.4-1
+AUTRES OUTILS DE LA VERSION 3.5-1
 
 • Apparence. À côté du compte actif, choisissez Clair, Sombre ou Système. La préférence appartient au profil Windows. Le mode Système suit les changements de thème du bureau.
 • Tableau de bord → Graphiques → Personnaliser. Cochez les indicateurs utiles, appliquez la sélection et choisissez Anneau, Barres ou Colonnes sur chaque carte. La configuration et le volet choisi sont mémorisés dans le profil Windows, indépendamment des favoris de rapports. Aucune donnée de parc n’est enregistrée par cette préférence.
@@ -120,7 +120,7 @@ INSTALLER OU METTRE À JOUR
 
 Installation personnelle
 
-Fermez WAPTEXT, lancez WAPTEXT-3.4-1-Setup-x64-DEV.exe puis ouvrez « WAPTEXT personnel » dans Démarrer. Le programme s’installe sous %LOCALAPPDATA%\Programs\WAPTEXT. L’installateur conserve le menu de la console et l’installation gérée. Les deux versions partagent les réglages du profil Windows. Pour retirer la version personnelle, utilisez Paramètres Windows → Applications installées. L’installateur accepte --silent pour installer ou --uninstall --silent pour retirer.
+Fermez WAPTEXT, lancez WAPTEXT-3.5-1-Setup-x64-DEV.exe puis ouvrez « WAPTEXT personnel » dans Démarrer. Le programme s’installe sous %LOCALAPPDATA%\Programs\WAPTEXT. L’installateur conserve le menu de la console et l’installation gérée. Les deux versions partagent les réglages du profil Windows. Pour retirer la version personnelle, utilisez Paramètres Windows → Applications installées. L’installateur accepte --silent pour installer ou --uninstall --silent pour retirer.
 
 Installation gérée par WAPT
 
@@ -130,7 +130,7 @@ Installation gérée par WAPT
 
 2. Contrôlez l’identité du paquet générique DEV et le répertoire cible dans le modèle de paquet. Vérifiez le contenu sur une machine de recette isolée.
 3. Pour le menu WAPT, effectuez une sauvegarde et contrôlez la restauration avant tout pilote.
-4. Pour signer une archive .wapt existante, utilisez wapt-get.exe sign-package avec le chemin de cette archive. La signature modifie le fichier sur place. Gardez la clé privée hors de la livraison. Vérifiez le résultat du client, la version 3.4-1, la validité de la signature et l’identité du signataire. L’inspecteur d’archive n’exécute pas setup.py et la présence d’une signature ne prouve pas sa validité.
+4. Pour signer une archive .wapt existante, utilisez wapt-get.exe sign-package avec le chemin de cette archive. La signature modifie le fichier sur place. Gardez la clé privée hors de la livraison. Vérifiez le résultat du client, la version 3.5-1, la validité de la signature et l’identité du signataire. L’inspecteur d’archive n’exécute pas setup.py et la présence d’une signature ne prouve pas sa validité.
 5. Vérifiez le serveur de destination avant de confirmer la publication séparément. Déployez d’abord sur un poste pilote. Contrôlez l’audit WAPT, le raccourci Démarrer et le menu sur deux profils. L’audit machine peut réussir avant la mise à jour de tous les profils.
 
 MENU DE LA CONSOLE ET RETOUR ARRIÈRE

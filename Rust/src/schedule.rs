@@ -17,12 +17,12 @@ fn archive(input: &Value) -> Result<(String, Vec<u8>), String> {
         .as_u64()
         .filter(|n| (1..=999999).contains(n))
         .ok_or("Choisissez une révision entre 1 et 999999.")?;
-    let version = format!("1.0-{revision}");
+    let version = format!("1.1-{revision}");
     let file = format!("local-waptext-horaires_{version}_x64_windows_10.0_DEV.wapt");
     if !PROGRAM.starts_with(b"MZ")
         || PROGRAM.len() < 16384
         || HOOK.matches("ENGINE_SHA256_HERE").count() != 1
-        || CONTROL.matches("version           : 1.0-1").count() != 1
+        || CONTROL.matches("version           : 1.1-1").count() != 1
     {
         return Err("Modèle horaire incomplet. Vérifiez la distribution WAPTEXT.".into());
     }
@@ -34,7 +34,7 @@ fn archive(input: &Value) -> Result<(String, Vec<u8>), String> {
         .collect::<String>();
     let hook = HOOK.replace("ENGINE_SHA256_HERE", &hash);
     let control = CONTROL.replace(
-        "version           : 1.0-1",
+        "version           : 1.1-1",
         &format!("version           : {version}"),
     );
     let hours = serde_json::to_vec_pretty(policy).map_err(|_| IO_ERROR)?;
@@ -123,13 +123,13 @@ mod tests {
         let (f, bytes) =
             archive(&json!({"release":42,"policy":{"schema":1,"mode":"always","windows":[]}}))
                 .unwrap();
-        assert!(f.contains("1.0-42_"));
+        assert!(f.contains("1.1-42_"));
         let mut z = zip::ZipArchive::new(Cursor::new(bytes)).unwrap();
         let mut c = String::new();
         z.by_name("WAPT/control")
             .unwrap()
             .read_to_string(&mut c)
             .unwrap();
-        assert!(c.contains("version           : 1.0-42"));
+        assert!(c.contains("version           : 1.1-42"));
     }
 }

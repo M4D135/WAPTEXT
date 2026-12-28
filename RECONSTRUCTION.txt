@@ -7,7 +7,7 @@ Le workflow .github/workflows/windows.yml détaille toutes les étapes de fabric
 3. Construire l’installateur avec la section 4. Vérifier les deux paquets internes avant toute diffusion. Ne pas utiliser une signature de production pour une démonstration.
 4. Dans Atelier, lancer cargo test --locked puis cargo build --release --locked séparément. Copier le chargeur WebView2 x64 et ses notices à côté de waptext-config.exe. Voir Atelier/README.md.
 
-WAPTEXT 3.4-1   |   Reconstruction sous Windows x64
+WAPTEXT 3.5-1   |   Reconstruction sous Windows x64
 
 Le dossier Rust contient l’hôte WebView2, les modules de gestion, l’installateur individuel, le gestionnaire machine et deux outils de construction. Le dossier DEMO00-WaptExternalTools est le modèle source du paquet non signé. Tests et Exemples restent hors du paquet.
 
@@ -74,7 +74,7 @@ Le gestionnaire embarque le manifeste des huit autres fichiers. L’adaptateur s
 
 set "WAPTEXT_PAYLOAD=%PACK%"
 cargo build --release --locked --bin installer
-copy /Y target\release\installer.exe "..\WAPTEXT-3.4-1-Setup-x64.exe"
+copy /Y target\release\installer.exe "..\WAPTEXT-3.5-1-Setup-x64.exe"
 set "WAPTEXT_PAYLOAD="
 
 Le programme est autonome pour l’extraction. Microsoft Edge WebView2 Evergreen est requis sur le poste. Une compilation de l’installateur sans WAPTEXT_PAYLOAD ne contient aucun pack.

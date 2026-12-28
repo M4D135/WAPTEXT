@@ -49,7 +49,9 @@ fn clean(s: &str) -> bool {
         })
 }
 fn defaults() -> Value {
-    if let Some(sites) = crate::master::sites(){ return sites; }
+    if let Some(sites) = crate::master::sites() {
+        return sites;
+    }
     if !crate::enterprise::active().lab0 {
         return json!({"format":FMT,"places":[]});
     }
@@ -100,9 +102,30 @@ pub(crate) fn check(cfg: &Value) -> Result<(), String> {
     }
     Ok(())
 }
-fn current() -> Data {
-    if let Some(s) = prefs::site_data()? {
-        let stored: Value = serde_json::from_str(&s).map_err(|_| INVALID)?;
+// Garder les anciennes données lisibles, avec leur indication de conflit.
+// Refuser de nouvelles associations ambiguës lors d’un import ou d’une édition.
+pub(crate) fn unambiguous(cfg: &Value) -> Result<(), String> {
+    let mut keys = BTreeMap::new();
+    for (i, row) in cfg["places"].as_array().ok_or(INVALID)?.iter().enumerate() {
+        for name in row["aliases"]
+            .as_array()
+            .ok_or(INVALID)?
+            .iter()
+            .chain([&row["label"]])
+        {
+            let k = normalize(string(name));
+            if k.is_empty() || keys.insert(k, i).is_some_and(|j| i != j) {
+                return Err(
+                    "Libellé ou alias ambigu. Corrigez la correspondance avant validation.".into(),
+                );
+            }
+        }
+    }
+    Ok(())
+}
+fn current(raw: Option<&str>) -> Data {
+    if let Some(s) = raw {
+        let stored: Value = serde_json::from_str(s).map_err(|_| INVALID)?;
         if stored["domain"] != crate::enterprise::active().domain
             || stored["lab0"] != crate::enterprise::active().lab0
         {
@@ -204,7 +227,7 @@ fn resolve(cfg: &Value, hosts: &[Value]) -> (Places, String) {
     (map, msg)
 }
 pub fn load(hosts: &[Value]) -> (Places, String) {
-    match current() {
+    match prefs::site_data().and_then(|v| current(v.as_deref())) {
         Ok(ref cfg) => resolve(cfg, hosts),
         Err(_) => {
             let (map, _) = resolve(&defaults(), hosts);
@@ -228,6 +251,7 @@ pub fn enrich(hosts: &mut [Value]) {
 #[derive(Default)]
 pub struct State {
     pending: Option<(Value, Value)>,
+    previous: Option<(Value, Value)>,
 }
 fn index(input: &Value, n: usize) -> Result<usize, String> {
     string(&input["key"])
@@ -262,8 +286,10 @@ fn edited(mut cfg: Value, input: &Value) -> Data {
         string(&input[k])
             .replace(',', ".")
             .parse::<f64>()
+            .ok()
+            .filter(|value| value.is_finite())
             .map(Some)
-            .map_err(|_| "Latitude ou longitude invalide.")
+            .ok_or("Latitude ou longitude invalide.")
     };
     let aliases: Vec<_> = string(&input["aliases"])
         .split('|')
@@ -277,6 +303,7 @@ fn edited(mut cfg: Value, input: &Value) -> Data {
         list[i] = p
     }
     check(&cfg)?;
+    unambiguous(&cfg)?;
     Ok(cfg)
 }
 fn editor(html: &mut String, p: &Value, i: &str) {
@@ -312,10 +339,71 @@ fn editor(html: &mut String, p: &Value, i: &str) {
         r#"</div><small>Code de 1 à 8 lettres ou chiffres. Laissez vide pour la détection par OU. Un tiret exclut ce lieu de la détection. Les deux coordonnées peuvent rester vides.</small><div class="actions"><button class="gradient" data-op="editPlace" data-key="{i}">Vérifier les changements</button></div></form>"#
     );
 }
+// Une permutation des lignes n’est pas une suppression. Le nom normalisé
+// sert d'identité de lieu, indépendamment de la position de la ligne.
+fn changes(html: &mut String, before: &Value, after: &Value) {
+    let mut old = BTreeMap::new();
+    for row in before["places"].as_array().unwrap() {
+        old.insert(normalize(string(&row["label"])), row);
+    }
+    let mut details = String::new();
+    let (mut added, mut changed, mut unchanged) = (0, 0, 0);
+    for row in after["places"].as_array().unwrap() {
+        let name = string(&row["label"]);
+        match old.remove(&normalize(name)) {
+            None => {
+                added += 1;
+                let _ = write!(details, "<li>Ajout · {}</li>", esc(name));
+            }
+            Some(prev) if prev == row => unchanged += 1,
+            Some(prev) => {
+                changed += 1;
+                let fields = [
+                    ("label", "nom"),
+                    ("town", "commune"),
+                    ("code", "code"),
+                    ("aliases", "alias"),
+                    ("lat", "latitude"),
+                    ("lon", "longitude"),
+                ]
+                .into_iter()
+                .filter_map(|(k, label)| (prev[k] != row[k]).then_some(label))
+                .collect::<Vec<_>>()
+                .join(", ");
+                let _ = write!(details, "<li>Modification · {} · {fields}</li>", esc(name));
+            }
+        }
+    }
+    for row in old.values() {
+        let _ = write!(details, "<li>Retrait · {}</li>", esc(string(&row["label"])));
+    }
+    let _ = write!(
+        html,
+        r#"<div class="ws-alert">Aperçu des lieux · Ajouts {added} · Modifications {changed} · Retraits {} · Inchangés {unchanged}</div>"#,
+        old.len()
+    );
+    if !details.is_empty() {
+        let _ = write!(
+            html,
+            r#"<details><summary>Détail des différences</summary><div class="ws-scroll"><ul>{details}</ul></div></details>"#
+        );
+    }
+}
+
 impl State {
     pub fn run(&mut self, input: &Value, hosts: &[Value]) -> Data {
-        let mut cfg = current()?;
         let op = string(&input["op"]);
+        // Un échec de lecture ou un second aperçu invalide la confirmation précédente.
+        let pending = self.pending.take();
+        let raw = prefs::site_data()?;
+        let mut cfg = current(raw.as_deref())?;
+        if self
+            .previous
+            .as_ref()
+            .is_some_and(|(saved, _)| saved != &cfg)
+        {
+            self.previous = None;
+        }
         let mut note = String::new();
         let mut result = json!({});
         match op {
@@ -340,17 +428,25 @@ impl State {
                 #[cfg(not(windows))]
                 return Err("Import réservé à Windows.".into());
             }
+            "restorePlaces" => {
+                self.pending = Some(
+                    self.previous
+                        .clone()
+                        .ok_or("Aucune version précédente dans cette session.")?,
+                );
+            }
             "defaultPlaces" => self.pending = Some((cfg.clone(), defaults())),
             "editPlace" => self.pending = Some((cfg.clone(), edited(cfg.clone(), input)?)),
             "applyPlaces" => {
-                let (before, after) = self.pending.take().ok_or("Prévisualisez le changement.")?;
+                let (before, after) = pending.ok_or("Prévisualisez le changement.")?;
                 if before != cfg {
                     return Err(
                         "Le référentiel a changé dans une autre fenêtre. Recommencez.".into(),
                     );
                 }
                 check(&after)?;
-                prefs::save_site_data(&json!({"domain":crate::enterprise::active().domain,"lab0":crate::enterprise::active().lab0,"data":after}).to_string())?;
+                prefs::save_site_data(raw.as_deref(), &json!({"domain":crate::enterprise::active().domain,"lab0":crate::enterprise::active().lab0,"data":after}).to_string())?;
+                self.previous = Some((after.clone(), before));
                 cfg = after;
                 note="Référentiel mis à jour. La carte utilise déjà ces réglages. Actualisez le parc pour mettre à jour les noms des lieux dans les autres vues.".into();
             }
@@ -390,23 +486,12 @@ impl State {
             let _ = write!(html, "<p>{note}</p>");
         }
         if preview.is_some() {
-            let changed = places
-                .iter()
-                .enumerate()
-                .filter(|(i, p)| cfg["places"].get(*i) != Some(*p))
-                .count();
-            let _ = write!(
-                html,
-                r#"<div class="ws-alert">Aperçu de {} lieux · {} nouvelles lignes ou lignes modifiées · {} retirées en fin de liste. Vérifiez le tableau avant de remplacer les réglages de ce profil.</div><div class="actions"><button class="gradient" data-op="applyPlaces">Confirmer le remplacement</button><button class="outline" data-op="cancelPlaces">Annuler</button></div>"#,
-                places.len(),
-                changed,
-                cfg["places"]
-                    .as_array()
-                    .unwrap()
-                    .len()
-                    .saturating_sub(places.len())
-            );
+            changes(&mut html, &cfg, shown);
+            html.push_str(r#"<div class="actions"><button class="gradient" data-op="applyPlaces">Confirmer le remplacement</button><button class="outline" data-op="cancelPlaces">Annuler</button></div>"#);
         } else {
+            if self.previous.is_some() {
+                html.push_str(r#"<div class="actions"><button class="outline" data-op="restorePlaces">Revoir la version précédente</button></div>"#);
+            }
             html.push_str(r#"<form class="ws-row"><label class="field"><span>Fusion des sites</span><select name="mode"><option value="complete">Compléter les champs vides et les alias</option><option value="keep">Garder les fiches existantes</option><option value="replace">Remplacer les fiches en conflit</option><option value="all">Remplacer tout le référentiel</option></select></label><button class="outline" data-op="importPlaces">Importer WAPTEXT, GLPI Pilot ou Pesto</button><button class="outline" data-op="exportPlaces">Exporter les sites</button><button class="link" data-op="defaultPlaces">Rétablir les lieux d’origine</button></form><small>Choisissez un fichier texte WAPTEXT, une configuration Pesto avec OUSite ou le CSV des villes et sites de GLPI Pilot. Les trois premières options ajoutent les nouveaux lieux. Le rapprochement utilise le nom du site ou son code manuel. GLPI Pilot conserve les codes WAPT des noms retrouvés, même lors du remplacement complet. Les adresses et contacts sont ignorés.</small><details><summary>Ajouter un lieu</summary>"#);
             editor(&mut html, &Value::Null, "new");
             html.push_str("</details>");
@@ -475,6 +560,29 @@ impl State {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn differences_independantes_de_l_ordre_et_reprise() {
+        let mut state = State::default();
+        let mut earlier = defaults();
+        let list = earlier["places"].as_array_mut().unwrap();
+        list.reverse();
+        list.pop();
+        list[0]["town"] = json!("Centre");
+        state.previous = Some((defaults(), earlier));
+        let out = state.run(&json!({"op":"restorePlaces"}), &[]).unwrap();
+        assert!(
+            string(&out["html"]).contains("Ajouts 0 · Modifications 1 · Retraits 1 · Inchangés 24")
+        );
+        assert!(state
+            .run(
+                &json!({"op":"editPlace","key":"0","label":"Test","lat":"NaN","lon":"NaN"}),
+                &[]
+            )
+            .is_err());
+        assert!(state.pending.is_none());
+        state.previous = Some((json!({}), defaults()));
+        assert!(state.run(&json!({"op":"restorePlaces"}), &[]).is_err());
+    }
     #[test]
     fn defauts_et_alias() {
         let cfg = defaults();

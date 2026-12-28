@@ -562,9 +562,9 @@
   for(const r of selected)if(r.reachable!=='Joignable')selected.delete(r)
  }));
  const undo=action('Undo','Annuler la modification','rotate','link',()=>{
-  if(!previousSelection)return;
-  selected.clear();for(const r of previousSelection)selected.add(r);
-  previousSelection=anchor=null;sync()
+  if(!history.length)return;
+  selected.clear();for(const r of history.pop())selected.add(r);
+  anchor=null;sync()
  });
  const review=action('Review','Voir la sélection','scan','soft',()=>expand(review,reviewBox,reviewBox.hidden));
  const reviewFind=input('ReviewFind','search','Chercher dans la sélection');
@@ -574,11 +574,92 @@
  const back=action('ReviewPrev','Précédent','','outline',()=>drawReview(reviewIndex-1));
  const more=action('ReviewNext','Suivant','','outline',()=>drawReview(reviewIndex+1));
  const reviewBox=identified(box('stack',box('pc-bar',reviewFind,reviewPage,back,more),reviewList),'ReviewBox');
+ // Les références de lignes sont privées au relevé courant. Toute relecture
+ // efface ensemble, historique et aperçu, même si les noms se ressemblent.
+ const groups=new Map(),history=[],groupBox=identified(node('details'),'Groups');
+ const groupName=input('GroupName','text','Nom de l’ensemble');
+ groupName.placeholder='Nom de l’ensemble';groupName.maxLength=48;
+ const source=identified(node('select'),'GroupSource','Ensemble à combiner');
+ const operation=identified(node('select'),'GroupOp','Opération sur les cases');
+ for(const [key,label] of [['replace','Remplacer'],['add','Ajouter'],['remove','Retirer'],['common','Garder en commun'],['invert','Inverser dans le groupe']])operation.add(new Option(label,key));
+ const preview=identified(node('small'),'GroupPreview');preview.setAttribute('role','status');
+ const feedbackGroup=identified(node('small'),'GroupFeedback');feedbackGroup.setAttribute('role','status');
+ function choicesForGroups(current=''){
+  source.replaceChildren(new Option('Vue de Postes · dynamique',''));
+  for(const [name,set] of groups)source.add(new Option(name+' · '+num(set.size),name));
+  source.value=current;previewGroup()
+ }
+ function variation(){
+  const target=source.value?groups.get(source.value):new Set(filtered.filter(r=>r.name));
+  if(!target)return null;
+  const result=new Set(operation.value==='replace'?[]:selected);
+  if(operation.value==='common'){
+   for(const r of result)if(!target.has(r))result.delete(r)
+  }else for(const r of target){
+   if(operation.value==='remove'||(operation.value==='invert'&&result.has(r)))result.delete(r);
+   else result.add(r)
+  }
+  let added=0;for(const r of result)if(!selected.has(r))added++;
+  return {result,added,removed:selected.size+added-result.size}
+ }
+ function previewGroup(){
+  removeGroup.disabled=!source.value;
+  const v=variation();
+  applyGroup.disabled=!snapshot||!v||(!v.added&&!v.removed);
+  preview.textContent=v?'Après application · '+num(v.result.size)+' cochés  (+'+num(v.added)+' / −'+num(v.removed)+')':'Ensemble indisponible'
+ }
+ const saveGroup=action('GroupSave','Figer les cases','list','outline',()=>{
+  const name=groupName.value.trim();
+  if(!name||norm(name)===norm('Sélection avant changement de vue')||groups.size>=20||[...groups.keys()].some(k=>norm(k)===norm(name))){
+   feedbackGroup.textContent='Choisissez un nom distinct. Limite de 20 ensembles par relevé.';return
+  }
+  groups.set(name,new Set(selected));groupName.value='';choicesForGroups(name);
+  feedbackGroup.textContent='Ensemble figé jusqu’à la prochaine actualisation.'
+ });
+ const applyGroup=action('GroupApply','Appliquer','','soft',()=>{
+  const v=variation();if(!v||!snapshot)return;
+  modify(()=>{selected.clear();for(const r of v.result)selected.add(r)});
+  feedbackGroup.textContent='Cases mises à jour. Vous pouvez annuler cette modification.'
+ });
+ const removeGroup=action('GroupRemove','Oublier','trash','link',()=>{
+  groups.delete(source.value);choicesForGroups();feedbackGroup.textContent='Ensemble oublié. Les cases sont conservées.'
+ });
+ source.onchange=operation.onchange=()=>{feedbackGroup.textContent='';previewGroup()};
+ groupBox.append(node('summary','','Ensembles du relevé'),box('pc-bar',groupName,saveGroup,feedbackGroup),
+   box('pc-bar',source,operation,applyGroup,removeGroup),preview);
+ const metrics=identified(box(''),'Summary'),counters=new Map();
+ for(const [id,title] of [['Total','Parc'],['View','Dans la vue'],['Picked','Cochés'],['Masked','Masqués'],['Eligible','Éligibles']]){
+  const b=action(id,title,'','',()=>{
+   const entries=counters.get(id).items;
+   if(id==='Total')setScope(null,'',true);
+   else if(id!=='View')setScope(entries,title+' · lot',true);
+   window.show('Postes')
+  });
+  const n=node('strong');b.prepend(n);metrics.append(b);
+  counters.set(id,{b,n,items:[]})
+ }
+ counters.get('Eligible').b.title='Cases cochées, identité WAPT unique et joignable. Les droits et paquets restent à contrôler.';
+ function updateLot(hidden){
+  const found=new Set(filtered),picked=[...selected],assessed=Array.isArray(snapshot?.eligibility)&&snapshot.eligibility.length===snapshot.hosts.length;
+  const lists={Total:rows,View:filtered,Picked:picked,Masked:picked.filter(r=>!found.has(r)),
+   Eligible:assessed?picked.filter(r=>snapshot.eligibility[r.index]==='ready'):null};
+  for(const [id,c] of counters){
+   c.items=lists[id];c.n.textContent=c.items?num(c.items.length):'—';
+   c.b.disabled=!c.items?.length
+  }
+  $('openLotsCount').textContent=num(selected.size);
+  $('openLots').dataset.hidden=String(hidden>0);
+  $('openLots').title='Lots et vagues · '+num(selected.size)+' cochés · '+num(hidden)+' masqués';
+  $('openLots').setAttribute('aria-label',$('openLots').title);
+  $('lotsOrigin').textContent=snapshot?[stamp.textContent,'Relevé '+(snapshot.revision??'—'),scopeName.textContent].filter(Boolean).join(' · '):'Chargez le parc depuis Postes pour préparer un lot.';
+  $('lotsWarning').textContent=[warning.textContent,hidden?'Envoi bloqué. Cliquez sur « Cochés » pour revoir tout le lot ou réduisez-le au filtre.':''].filter(Boolean).join(' ');
+  saveGroup.disabled=!snapshot;previewGroup()
+ }
  const waves=identified(box(''),'Waves');
- const panel=identified(box('stack',box('between',batchSummary,undo),
+ const panel=identified(box('stack',metrics,box('between',batchSummary,undo),
   box('pc-bar',review,invert,keep,subtract,online),
   node('small','','Maj + clic sur une case étend le choix depuis la dernière case, même entre deux pages. Inverser agit sur les résultats filtrés. Les joignables sont ceux du dernier relevé WAPT.'),
-  reviewBox,waves),'BatchPanel');
+  reviewBox,groupBox,waves),'BatchPanel');
  function expand(button,area,open){
   button.setAttribute('aria-controls',area.id);button.setAttribute('aria-expanded',String(open));area.hidden=!open;
   if(area===reviewBox&&open){drawReview(0);reviewFind.focus()}
@@ -601,6 +682,19 @@
  reviewFind.oninput=()=>drawReview(0);
  const results=box('card',box('pc-bar pc-tools',box('pc-bar',count,add,clear,batches,compareBtn),box('pc-bar',push,prepare,pesto,deploy,wads)),hint,panel,box('between',total,nav),scroll,blank);
  root.append(css,banner,warning,scopeBar,search,results);
+ // Un seul panneau pour les deux entrées. Conserver références, saisies et plan.
+ let inline=false;
+ window.addEventListener('wxPage',e=>{
+  const dedicated=e.detail==='Lots';
+  if(dedicated&&panel.parentNode!==$('lotsPanel')){
+   inline=!panel.hidden;$('lotsPanel').append(panel);panel.hidden=false
+  }else if(!dedicated&&panel.parentNode!==results){
+   hint.after(panel);expand(batches,panel,inline)
+  }
+ });
+ const gotoLots=action('OpenLots','Lots et vagues','right','link',()=>window.show('Lots'));
+ batchSummary.after(gotoLots);
+ window.addEventListener('wxPage',e=>gotoLots.hidden=e.detail==='Lots');
  const dialog=identified(node('dialog'),'Comparison');
  const title=identified(node('h2','','Comparer les postes'),'CompareTitle');
  const summary=identified(node('small'),'CompareSummary');
@@ -660,8 +754,18 @@
  }
  let snapshot=null,rows=[],filtered=[],visible=[],page=1,by='name',order=1,focusRows=null;
  const scopeRows=()=>focusRows||rows;
- function setScope(subset,label){
-  clearColumns();clearComparison();setGuide(false);resetSelection();focusRows=subset;
+ function setScope(subset,label,preserve=false){
+  clearColumns();clearComparison();setGuide(false);
+  if(!preserve){
+   if(selected.size){
+    const key='Sélection avant changement de vue';
+    groups.set(key,new Set(selected));choicesForGroups(key);
+    feedbackGroup.textContent='La sélection précédente reste disponible ici. Utilisez Remplacer puis Appliquer pour la retrouver.';
+    groupBox.open=true
+   }
+   resetSelection()
+  }
+  focusRows=subset;
   scopeBar.hidden=!subset;scopeName.textContent=subset?(clean(label)||'Groupe du tableau de bord'):'';
   scopeCount.textContent=subset?num(subset.length)+' sur '+num(rows.length)+' postes':'';
   query.value='';for(const s of controls.values())s.value='';
@@ -694,16 +798,19 @@
  };
  // Identité locale à la réponse. Deux fiches de même nom restent distinctes.
  const selected=new Set();
- let previousSelection=null,anchor=null,reviewIndex=0;
+ let anchor=null,reviewIndex=0;
  function resetSelection(){
-  selected.clear();previousSelection=anchor=null;reviewIndex=0;
+  selected.clear();history.length=0;anchor=null;reviewIndex=0;
+  if(document.body.dataset.page==='Lots')inline=false;
   reviewList.replaceChildren();reviewFind.value=reviewPage.textContent='';
-  expand(review,reviewBox,false);expand(batches,panel,false)
+  expand(review,reviewBox,false);expand(batches,panel,document.body.dataset.page==='Lots')
  }
  function modify(change,start=null){
   const before=new Set(selected);
   change();anchor=start;
-  if(before.size!==selected.size||[...before].some(r=>!selected.has(r)))previousSelection=before;
+  if(before.size!==selected.size||[...before].some(r=>!selected.has(r))){
+   history.push(before);if(history.length>20)history.shift()
+  }
   sync()
  }
  function toggle(r,checked){
@@ -749,7 +856,7 @@
   if(!Array.isArray(data?.hosts))return;
   const previous=selected.size;
   snapshot=data;rows=data.hosts.flatMap((h,index)=>h&&typeof h==='object'?[Object.assign(normalize(h),{index})]:[]);
-  clearColumns();resetSelection();clearComparison();setGuide(false);
+  clearColumns();resetSelection();resetGroups();clearComparison();setGuide(false);
   if(focusRows){query.value='';for(const s of controls.values())s.value=''}
   focusRows=null;scopeBar.hidden=true;scopeName.textContent=scopeCount.textContent='';
   stamp.textContent=[clean(data.server),clean(data.user),clean(data.stamp)].filter(Boolean).join(' · ');
@@ -768,11 +875,14 @@
    s.value=current
   }
  }
+ function resetGroups(){
+  groups.clear();groupName.value=feedbackGroup.textContent='';operation.value='replace';groupBox.open=false;choicesForGroups()
+ }
  function forget(){
   clearColumns();hiddenColumns.clear();for(const {th} of headings.values())th.hidden=false;
   clearComparison();setGuide(false);focusRows=null;scopeBar.hidden=true;scopeName.textContent=scopeCount.textContent='';
   feedback.hidden=true;feedback.textContent='';term.placeholder='';
-  snapshot=null;rows=[];filtered=[];visible=[];resetSelection();by='name';order=1;
+  snapshot=null;rows=[];filtered=[];visible=[];resetSelection();resetGroups();by='name';order=1;
   query.value='';size.value='50';for(const s of controls.values())s.replaceChildren();
   stamp.textContent='Connectez-vous pour parcourir les postes visibles avec votre compte.';
   refresh.lastElementChild.textContent='Charger les postes';
@@ -818,7 +928,9 @@
   const n=selected.size,hidden=n-filtered.reduce((sum,r)=>sum+Number(selected.has(r)),0);
   const up=[...selected].reduce((sum,r)=>sum+Number(r.reachable==='Joignable'),0);
   batchSummary.textContent=num(n)+' sélectionnés · '+num(n-hidden)+' dans le filtre · '+num(hidden)+' hors filtre · '+num(up)+' joignables';
-  undo.disabled=!previousSelection;keep.disabled=!hidden||!feedback.hidden;subtract.disabled=n===hidden;
+  updateLot(hidden);
+  undo.title=history.length+' modification(s) annulable(s)';
+  undo.disabled=!history.length;keep.disabled=!hidden||!feedback.hidden;subtract.disabled=n===hidden;
   invert.disabled=!filtered.some(r=>r.name);online.disabled=n===up;
   review.disabled=!n;
   if(!n){expand(review,reviewBox,false);reviewFind.value='';reviewList.replaceChildren()}

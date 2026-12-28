@@ -485,13 +485,14 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
 @container(max-width:850px){.hrsGrid{grid-template-columns:1fr}}
 #recipeGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:7px}
 #recipeGrid button{justify-content:flex-start;text-align:left;white-space:normal}
+/* NAVIGATION */
 </style>
 </head>
 <body>
 <aside>
  <div class="brand">
   <svg viewBox="0 0 40 40" aria-hidden="true"><defs><linearGradient id="brand" x2="95%" y2="100%"><stop stop-color="#02bfd2"/><stop offset=".5" stop-color="#1768ff"/><stop offset="1" stop-color="#8156f5"/></linearGradient></defs><rect width="40" height="40" rx="12" fill="url(#brand)"/><path d="M7.5 12 14 29 20 17 26 29 32.5 12" stroke="white" stroke-width="3.5" fill="none"/><circle cx="20" cy="10" r="2.3" fill="#93fbfa"/></svg>
-  <div><strong>WAPTEXT</strong><span>Parc WAPT · 3.4-1</span></div>
+  <div><strong>WAPTEXT</strong><span>Parc WAPT · 3.5-1</span></div>
  </div>
 
  <nav aria-label="Outils" id="nav"></nav>
@@ -500,6 +501,7 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
 <header>
  <button class="quickSearch" id="finder" aria-label="Recherche rapide" title="Rechercher un poste ou un outil (Ctrl K)"><i data-i="scan"></i><span>Rechercher un poste, un outil…</span><kbd>Ctrl K</kbd></button>
  <label class="target-wrap"><i data-i="monitor"></i><input id="target" aria-label="Poste cible" type="text" maxlength="253" spellcheck="false" autocomplete="off" placeholder="Nom du poste ou nom DNS"><span id="targetInfo"></span></label>
+ <button id="openLots" data-go="Lots" title="Lots et vagues" aria-label="Lots et vagues"><i data-i="list"></i><span class="wide">Lot</span><strong id="openLotsCount">0</strong></button>
  <button class="outline" id="apiOpen" aria-label="Connexion WAPT" title="Gérer la connexion au serveur WAPT"><span class="light"></span><span id="apiBadge">Connexion WAPT</span></button>
  <button id="accountBtn" data-go="Compte" title="Gérer les comptes"><span class="avatar" id="avatar"><i data-i="user"></i></span><span class="text-ellipsis"><small>Compte commun</small><span class="text-ellipsis" id="active">Session Windows</span></span><i data-i="down"></i></button>
 </header>
@@ -516,6 +518,16 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
   <use href="#layer" y="24"/><use href="#layer" y="6"/><use href="#layer" y="-12"/>
   <g transform="translate(124 49) scale(1 .5) rotate(-35)" stroke="#475fec" stroke-width="5"><path d="M-19 -13L-10 14 0 -7 10 14 19 -13"/><circle cy="-18" r="1" stroke="#12b6c1"/></g>
  </svg><div class="headline"><div><div class="caps" id="sectionWrap"><i data-i="fleet"></i><span id="section"></span><span id="today" hidden></span></div><h1 id="title" tabindex="-1">Vue du poste</h1><p id="subtitle"></p></div></div><div class="head-tools"><span class="tag blue" id="targetChip" hidden></span></div></div>
+  <section class="page" id="Lots" hidden>
+   <div class="card stack">
+    <div class="between"><div><h2>Périmètre du lot</h2><small id="lotsOrigin"></small></div>
+     <button class="outline" data-go="Postes"><i data-i="monitor"></i>Choisir les postes</button>
+    </div>
+    <div id="lotsWarning" role="status" class="note warning"></div>
+    <div id="lotsPanel"></div>
+   </div>
+   <div id="lotsCart" class="stack"></div>
+  </section>
   <section class="page" id="Terrain" hidden><div class="ws-out" data-studio></div></section>
   <section class="page" id="Lieux" hidden><div class="ws-out" data-studio></div></section>
   <section class="page" id="Entreprise" hidden><div class="ws-out" data-studio></div></section>
@@ -534,6 +546,7 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
     </div>
     <div class="card term-card">
      <div class="term-head"><i data-i="logs"></i><strong>Aide par commande</strong><span class="tag blue" id="consoleCount"></span></div>
+     <input id="consoleSearch" type="search" aria-label="Rechercher une commande" placeholder="Nom, usage ou description…" autocomplete="off">
      <div id="consoleCatalog"></div>
      <div id="consoleDetails" hidden><strong id="consoleUsage"></strong><p id="consoleSummary"></p><button id="consoleExample" class="outline" title="Insérer cet exemple sans l’exécuter"><i data-i="edit"></i><span id="consoleSample"></span></button></div>
     </div>
@@ -942,6 +955,7 @@ const pages={
  Depot:['Pilotage','Dépôt privé','box','Consultez les versions, suivez les installations et préparez vos paquets.'],
  Requetes:['Pilotage','Requêtes WAPT','logs','Interrogez le serveur et consultez les résultats et l’historique de cette session.'],
  Console:['Pilotage','Console','terminal','Consultez le parc et ouvrez les outils WAPTEXT au clavier. F12 vous ramène à l’écran précédent.'],
+ Lots:['Déploiement','Lots et vagues','list','Examinez les cibles, préparez un pilote puis vérifiez chaque vague avant de poursuivre.'],
  deploiement:['Déploiement','Actions à distance','fleet','Vérifiez les cibles et lancez les actions signées par le client WAPT.'],
  wads:['Déploiement','WADS','box','Contrôlez les médias et préparez les postes à partir de la sélection WAPT.'],
  acl:['Déploiement','Droits et ACL','key','Identifiez les habilitations déclarées et les points à vérifier.'],
@@ -1083,7 +1097,7 @@ const waveView=(()=>{
   const field=(id,name,max,d)=>{
    const label=elem('label','');label.className='field';
    const el=elem(max?'input':'select','',id);
-   if(max){el.type='number';el.min=id==='wavePilot'?'0':'1';el.max=max;el.value=d;el.style.width='110px'}
+   if(max){el.type='number';el.required=true;el.min=id==='wavePilot'?'0':'1';el.max=max;el.value=d;el.style.width='110px'}
    label.append(elem('span',name),el);form.append(label);el.onchange=discard;return el
   };
   mode=field('waveMode','Répartition');
@@ -1095,7 +1109,7 @@ const waveView=(()=>{
    const state=info();
    if(!pilot.reportValidity()||!size.reportValidity()||!state?.indices?.length)return;
    asked=state;
-   if(!send('Waves',{...state,mode:mode.value,pilot:Number(pilot.value),size:Number(size.value),online:online.checked}))asked=null
+   if(!send('Waves',{...state,...settings()}))asked=null
   });
   build.className='soft';form.append(build);
   summary=elem('small','','waveSummary');summary.setAttribute('aria-live','polite');
@@ -1142,6 +1156,9 @@ const waveView=(()=>{
  document.addEventListener('DOMContentLoaded',mount);
  for(const id of ['wxClear','wxLogout','wxCredentialsChanged','wxData'])window.addEventListener(id,discard);
  window.addEventListener('wxSelection',update);
+ const settings=()=>!mounted||!pilot.checkValidity()||!size.checkValidity()||!pilot.value||!size.value?null:
+    {mode:mode.value,pilot:Number(pilot.value),size:Number(size.value),online:online.checked};
+ window.wxWaves={settings,freeze(flag){if(mounted)for(const field of [mode,pilot,size,online])field.disabled=flag}};
  return {answer}
 })();
 
@@ -1249,7 +1266,7 @@ const commandView=(()=>{
   memory=[];cursor=0;draft='';screen.replaceChildren();edit('')
  }
  function reset(){
-  clear();submitted=null;hasHelp=false;back='Parc';commands=[];catalog.replaceChildren();
+  clear();$('consoleSearch').value='';submitted=null;hasHelp=false;back='Parc';commands=[];catalog.replaceChildren();
   set('consoleCount','');set('consoleSummary','');set('consoleUsage','');set('consoleSample','');hide('consoleDetails',true)
  }
  for(const event of ['wxLogout','wxCredentialsChanged'])window.addEventListener(event,reset);
@@ -1276,6 +1293,17 @@ const commandView=(()=>{
   hide('consoleDetails',false);set('consoleUsage',item.usage||item.name);set('consoleSummary',item.summary);
   set('consoleSample',item.example);hide('consoleExample',!item.example)
  }
+ const search=$('consoleSearch');
+ search.oninput=()=>{
+  const key=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+  const terms=key(search.value).trim().split(/\s+/);
+  let count=0;
+  for(const [i,b] of [...catalog.children].entries()){
+   const c=commands[i],text=key([c.name,c.usage,c.summary].join(' '));
+   b.hidden=!terms.every(t=>text.includes(t));if(!b.hidden)count++
+  }
+  set('consoleCount',search.value?count+' / '+commands.length:commands.length)
+ };
  function render(list){
   if(!Array.isArray(list)||!list.length)return;
   const active=catalog.querySelector('[aria-pressed=true]')?.dataset.command,top=catalog.scrollTop;
@@ -1287,7 +1315,7 @@ const commandView=(()=>{
    catalog.append(b)
   }
   details(commands.find(c=>c.name===active)||commands.find(c=>c.name==='hosts.find')||commands[0]);
-  catalog.scrollTop=top
+  search.oninput();catalog.scrollTop=top
  }
  function navigate(out,revision){
   if(out.kind==='open'&&Object.hasOwn(pages,out.page)){show(out.page);return true}
@@ -1392,6 +1420,7 @@ function show(next){
  if(next==='Suivi'){next='Reboot';$('follow').checked=true;hide('followHelp',false)}
  if(!Object.prototype.hasOwnProperty.call(pages,next))next='Accueil';
  const old=page;page=next;document.body.dataset.page=page;
+ window.dispatchEvent(new CustomEvent('wxPage',{detail:page}));
  hide('today',page!=='Parc');set('today',new Date().toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'}));
  all('.page').forEach(n=>n.hidden=n.id!==page);
  const [section,title,,description]=pages[page];
@@ -1405,7 +1434,7 @@ function show(next){
  sync()
 }
 function updateChip(){
- const isPc=!['Console','Terrain','Entreprise','Reglages','Lieux','Analyse','Interventions','Annuaire','Operations','Compte','Liste','Menu','Parc','Postes','Depot','Serveur','Toolbox','Requetes','deploiement','wads','acl'].includes(page);
+ const isPc=!['Lots','Console','Terrain','Entreprise','Reglages','Lieux','Analyse','Interventions','Annuaire','Operations','Compte','Liste','Menu','Parc','Postes','Depot','Serveur','Toolbox','Requetes','deploiement','wads','acl'].includes(page);
  const info=window.wxEnterprise?.lab0===false?null:pc().match(/^[psv]990001([0-9a-z]{2})([0-9a-z]{3})\d{3}(?:\.|$)/i);
  const here=window.wxSource?.isLocal?.();
  set('targetInfo',here?'Ce poste':ip()||'');
@@ -1579,6 +1608,7 @@ function receive(event){
  if(action==='Stop'){if(!response.ok){notice(response.error,'error');$('stop').disabled=false}else if(pending)notice(data.message||'Arrêt demandé…','busy');return}
  if(action!==pending)return;
  pending='';hide('stop',true);$('stop').disabled=false;window.wxAccess?.result(action,response);
+ if(action==='RepairHost'){try{window.wxRepair?.result(response)}finally{sync()}return}
  if(action==='Studio'){try{studioView.result(response)}finally{sync()}return}
  if(action==='Waves'){sync();waveView.answer(response);return}
  if(action==='Console'){sync();commandView.result(response);return}
@@ -1598,7 +1628,7 @@ function receive(event){
   switch(action){
    case 'Init':
     window.dispatchEvent(new CustomEvent('wxPrefs',{detail:data.style||{}}));
-    if(data.enterprise){window.wxEnterprise=data.enterprise;document.querySelector('.brand span').textContent=data.enterprise.label+' · 3.4-1'}
+    if(data.enterprise){window.wxEnterprise=data.enterprise;document.querySelector('.brand span').textContent=data.enterprise.label+' · 3.5-1'}
     if(data.engine)document.querySelector('.brand span').title='Moteur '+data.engine;
     window.wxPins?.init?.(data.pins||[]);initialTarget=str(data.target);initialIP=str(data.ip);$('target').value=initialTarget;
     profileData(data);show(data.page);notice(data.message||'Prêt.');window.wxSource?.init?.(data);break;
@@ -1689,7 +1719,7 @@ $('fleetInput').oninput=resetFleet;$('fleetFilter').oninput=$('anomalies').oncha
  function clock(s){const a=/^([01]\d|2[0-3]):([0-5]\d)$/.exec(s);return a?+a[1]*60+(+a[2]):-1}
  function preview(){
   const rev=Number(val('hrsRelease')),chart=$('hrsChart'),slots=always?[]:rows;
-  set('hrsName','local-waptext-horaires · 1.0-'+(Number.isInteger(rev)&&rev>=1&&rev<=999999?rev:'?'));
+  set('hrsName','local-waptext-horaires · 1.1-'+(Number.isInteger(rev)&&rev>=1&&rev<=999999?rev:'?'));
   let invalid='',bins=days.map(()=>[]);
   if(always)bins.forEach(b=>b.push([0,1440]));
   for(const [i,t] of slots.entries()){

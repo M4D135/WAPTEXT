@@ -26,6 +26,7 @@ const MODULES: &[&str] = &[
     "fiche",
     "qualite",
     "theme",
+    "nav",
 ];
 
 fn read(p: &Path) -> Result<String, String> {
@@ -38,6 +39,7 @@ fn assemble(root: &Path) -> Result<String, String> {
     if template.matches("</body>").count() != 1 {
         return Err("Modèle de page incorrect.".into());
     }
+    let template = template.replace("/* NAVIGATION */", &read(&root.join("nav.css"))?);
     let mut scripts = vec![];
     for m in MODULES {
         let code = read(&root.join(format!("{m}.js")))?;

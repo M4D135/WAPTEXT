@@ -73,6 +73,8 @@ fn validate_choice(kind: &str, name: &str) -> bool {
 
 #[cfg(windows)]
 pub use win::{forget, password, pick, remember, saved_user, windows_user};
+#[cfg(all(windows, not(test)))]
+pub(crate) use win::{seal_receipts, unseal_receipts};
 #[cfg(windows)]
 mod win {
     use super::*;
@@ -171,7 +173,10 @@ mod win {
     }
     pub fn password(server: &str, user: &str) -> Result<String, String> {
         let data = read_profile(server, Some(user))?;
-        let mut encrypted = from_hex(data["secret"].as_str().ok_or(INVALID)?)?;
+        unprotect(data["secret"].as_str().ok_or(INVALID)?)
+    }
+    fn unprotect(encoded: &str) -> Result<String, String> {
+        let mut encrypted = from_hex(encoded)?;
         let input = CRYPT_INTEGER_BLOB {
             pbData: encrypted.as_mut_ptr(),
             cbData: encrypted.len() as u32,
@@ -204,8 +209,20 @@ mod win {
             String::from_utf16(units).map_err(|_| INVALID.into())
         }
     }
+    pub(crate) fn seal_receipts(data: &str) -> Result<String, String> {
+        protect_with_limit(&format!("WAPTEXT-Campaign-1\n{data}"), 120_000)
+    }
+    pub(crate) fn unseal_receipts(data: &str) -> Result<String, String> {
+        unprotect(data)?
+            .strip_prefix("WAPTEXT-Campaign-1\n")
+            .map(str::to_owned)
+            .ok_or_else(|| INVALID.into())
+    }
     fn protect(password: &str) -> Result<String, String> {
-        if password.is_empty() || password.contains('\0') || password.len() > 65536 {
+        protect_with_limit(password, 65536)
+    }
+    fn protect_with_limit(password: &str, max: usize) -> Result<String, String> {
+        if password.is_empty() || password.contains('\0') || password.len() > max {
             return Err("Mot de passe invalide.".into());
         }
         let mut units = Vec::with_capacity(password.encode_utf16().count());
@@ -325,7 +342,10 @@ mod win {
                 w!("*.txt;*.json;*.csv"),
             ),
             "list" => (w!("Importer une liste de postes"), w!("*.txt;*.csv;*.tsv")),
-            "hours" => (w!("Dossier de création du paquet horaire WAPT non signé"), w!("*")),
+            "hours" => (
+                w!("Dossier de création du paquet horaire WAPT non signé"),
+                w!("*"),
+            ),
             "source" => (
                 w!("Sources du paquet WAPT contenant WAPT\\control et setup.py"),
                 w!("*"),
@@ -498,6 +518,16 @@ mod win {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(windows)]
+    #[test]
+    fn protected_campaign_roundtrip_without_registry() {
+        let marker = "DONNEE-FICTIVE".repeat(7800);
+        let sealed = win::seal_receipts(&marker).unwrap();
+        assert!(!sealed.contains("DONNEE-FICTIVE"));
+        assert!((sealed.len() + 1) * 2 <= LIMIT);
+        assert!(win::unseal_receipts(&sealed).is_ok_and(|s| s == marker));
+        assert!(win::unseal_receipts("not-a-receipt").is_err());
+    }
     #[test]
     fn profile_scope() {
         let s = "https://wapt.invalid";

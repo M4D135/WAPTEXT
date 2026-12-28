@@ -36,6 +36,10 @@ use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::mpsc::Sender;
 use std::time::{Duration, Instant};
 
+mod campaign;
+mod receipts;
+use campaign::Campaign;
+
 fn selected(input: &Value, hosts: &[Value]) -> Result<Vec<Value>, String> {
     let ids = input["uuids"]
         .as_array()
@@ -64,7 +68,18 @@ fn selected(input: &Value, hosts: &[Value]) -> Result<Vec<Value>, String> {
         })
         .collect()
 }
+fn ticket() -> Result<String, String> {
+    use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
+    use ring::rand::{SecureRandom, SystemRandom};
+    let mut bytes = [0u8; 24];
+    SystemRandom::new()
+        .fill(&mut bytes)
+        .map_err(|_| "Impossible de préparer le contrôle de l’envoi.")?;
+    Ok(URL_SAFE_NO_PAD.encode(bytes))
+}
+
 struct Pending {
+    campaign: bool,
     plan: deploy::Plan,
     token: String,
     created: Instant,
@@ -99,6 +114,7 @@ pub struct Session {
     rights: Value,
     inventory: Inventory,
     pending: Option<Pending>,
+    campaign: Option<Campaign>,
 }
 #[cfg(any(windows, test))]
 fn user() -> String {
@@ -121,6 +137,11 @@ pub fn init_info() -> Value {
 }
 #[cfg(any(windows, test))]
 impl Session {
+    pub(crate) fn invalidate_deployment(&mut self) {
+        self.pending = None;
+        self.campaign = None;
+    }
+
     fn check(&self) -> Result<(), String> {
         if self.seal.is_empty() || profile::snapshot()? != self.seal {
             return Err("Le profil ou le certificat HTTPS a changé. Reconnectez-vous.".into());
@@ -134,7 +155,7 @@ impl Session {
         self.check()?;
         Ok(json!({"server":self.server,"user":self.user}))
     }
-    fn api(
+    pub(crate) fn api(
         &mut self,
         mut input: Value,
         _root: &Path,
@@ -256,7 +277,7 @@ impl Session {
             return Err("La session WAPT a changé.".into());
         }
         if op == "connect" || op == "hosts" {
-            self.pending = None;
+            self.invalidate_deployment();
             self.imaging = Default::default();
             self.permissions = Default::default();
             if let Some(hosts) = data["hosts"].as_array_mut() {
@@ -277,6 +298,76 @@ impl Session {
         }
         Ok(data)
     }
+    fn preview(&mut self, plan: deploy::Plan, campaign: bool) -> Result<Value, String> {
+        let token = ticket()?;
+        let mut p = plan.preview();
+        p["token"] = json!(token);
+        p["server"] = json!(self.server);
+        self.pending = Some(Pending {
+            campaign,
+            plan,
+            token,
+            created: Instant::now(),
+        });
+        Ok(p)
+    }
+
+    fn campaign(&mut self, v: &Value, stop: &dyn Fn() -> bool) -> Result<Value, String> {
+        let op = string(&v["op"]);
+        if op != "DeployConfirm" {
+            self.pending = None;
+        }
+        if op == "CampaignPreview" {
+            self.campaign = None;
+        }
+        let client = self
+            .transport
+            .as_mut()
+            .ok_or("Connectez-vous au serveur WAPT.")?;
+        let queries = &mut self.queries;
+        let mut read = |package: Option<&str>| -> Result<Vec<Value>, String> {
+            let rows = queries.campaign_rows(package, |uri| {
+                if stop() {
+                    return Err("Lecture interrompue.".into());
+                }
+                client.raw(uri, None)
+            })?;
+            if stop() {
+                return Err("Lecture interrompue.".into());
+            }
+            Ok(rows)
+        };
+        if op == "CampaignPreview" {
+            let c = Campaign::create(v, &self.hosts, self.revision, ticket()?, || read(None))?;
+            let preview = c.preview();
+            self.campaign = Some(c);
+            return Ok(preview);
+        }
+        let c = self
+            .campaign
+            .as_mut()
+            .ok_or("Refaites la simulation de campagne.")?;
+        if op != "DeployConfirm" {
+            c.check(v, self.revision)?;
+        }
+        if let Err(message) = c.validate_catalog(&read(None)?) {
+            self.campaign = None;
+            return Err(message);
+        }
+        let rows = read(Some(c.name()))?;
+        if op == "CampaignRead" {
+            let keys = c.keys(&self.hosts, &self.server, &self.user);
+            return c.inspect(&self.hosts, &rows, &keys);
+        }
+        let plan = c.prepare(&self.hosts, &rows)?;
+        if op == "DeployConfirm" {
+            // Le plan original reste le seul consommable. Refaire le calcul
+            // ici sert uniquement à détecter une modification depuis l'aperçu.
+            return Ok(plan.preview());
+        }
+        self.preview(plan, true)
+    }
+
     fn admin(
         &mut self,
         v: &Value,
@@ -379,33 +470,52 @@ impl Session {
                 let group = selected(v, &self.hosts)?;
                 wads::save_new(&native::pick("save")?, &group)
             }
+            "CampaignPreview" | "CampaignRead" | "CampaignPrepare" => self.campaign(v, &stop),
             "Deploy" => {
                 self.pending = None;
                 let plan = deploy::plan(
                     &json!({"op":v["operation"],"package":v["package"],"uuids":v["uuids"]}),
                     &self.hosts,
                 )?;
-                let token = format!(
-                    "{}-{}",
-                    std::process::id(),
-                    std::time::SystemTime::now()
-                        .duration_since(std::time::UNIX_EPOCH)
-                        .unwrap_or_default()
-                        .as_nanos()
-                );
-                let mut p = plan.preview();
-                p["token"] = json!(token);
-                p["server"] = json!(self.server);
-                self.pending = Some(Pending {
-                    plan,
-                    token,
-                    created: Instant::now(),
-                });
-                Ok(p)
+                self.preview(plan, false)
             }
             "DeployConfirm" => {
+                let campaign = self.pending.as_ref().is_some_and(|p| p.campaign);
+                let created = self.pending.as_ref().map(|p| p.created);
                 let plan = Pending::take(&mut self.pending, v)?;
-                plan.execute(&profile::exe()?, &profile::config()?, stop, progress)
+                if campaign {
+                    let checked = self.campaign(v, &stop)?;
+                    if created.is_none_or(|t| t.elapsed() > Duration::from_secs(180))
+                        || plan.preview() != checked
+                    {
+                        return Err("Le plan de campagne a changé. Relisez les états.".into());
+                    }
+                    self.check()?;
+                }
+                let exe = profile::exe()?;
+                let config = profile::config()?;
+                if !campaign {
+                    return plan.execute(&exe, &config, stop, progress);
+                }
+                let c = self.campaign.as_mut().ok_or("Campagne absente.")?;
+                let keys = c.keys(&self.hosts, &self.server, &self.user);
+                let stamp = receipts::reserve(&keys, c.states())?;
+                let mut result = match plan.execute(&exe, &config, stop, progress) {
+                    Ok(r) => r,
+                    // execute ne renvoie Err que pendant les contrôles avant dispatch.
+                    Err(e) => {
+                        receipts::release(&keys, c.states(), stamp, true)?;
+                        return Err(e);
+                    }
+                };
+                c.record(&self.hosts, &result);
+                if receipts::release(&keys, c.states(), stamp, false).is_err() {
+                    result["message"] = json!(
+                        "Reçu incomplet. Contrôlez les demandes dans WAPT avant de reprendre."
+                    );
+                }
+                result["step"] = c.view();
+                Ok(result)
             }
             _ => Err("Commande de pilotage inconnue.".into()),
         }
@@ -430,7 +540,9 @@ impl Session {
             "PersonalCertificate" => "signature",
             "SetupTLS" => "profile",
             "Certificate" => "ca",
-            "Deploy" | "DeployConfirm" => "deployment",
+            "CampaignPreview" | "CampaignRead" | "CampaignPrepare" | "Deploy" | "DeployConfirm" => {
+                "deployment"
+            }
             op @ ("hosts" | "package" | "server" | "catalog" | "host" | "inventory"
             | "equipment" | "updates" | "software" | "report") => op,
             _ if action == "ApiLogout" => "logout",
@@ -454,9 +566,9 @@ impl Session {
             }
             _ => self.admin(&v, stopped, progress),
         };
-        flag.store(0, Ordering::SeqCst);
+        let interrupted = flag.swap(0, Ordering::SeqCst) == 2;
         if !phase.is_empty() {
-            let status = if stopped() {
+            let status = if interrupted {
                 "stopped"
             } else if result.as_ref().is_ok_and(|d| d["error"].is_null()) {
                 "ok"
@@ -496,6 +608,7 @@ mod tests {
     fn confirmation_used_once() {
         let id = "11111111-2222-4333-a111-123456789012";
         let make = || Pending {
+            campaign: false,
             plan: deploy::plan(
                 &json!({"op":"audit","uuids":[id]}),
                 &[json!({"uuid":id,"name":"pc-test","fqdn":"pc-test.exemple.invalid"})],

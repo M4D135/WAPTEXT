@@ -72,8 +72,16 @@ impl Parser<'_> {
     }
     fn spaces(&mut self) -> bool {
         let start = self.pos;
-        while matches!(self.peek(), Some(' ' | '\r' | '\n' | '\t')) {
-            self.pos += 1
+        loop {
+            while matches!(self.peek(), Some(' ' | '\r' | '\n' | '\t')) {
+                self.pos += 1
+            }
+            if !self.source[self.pos..].starts_with("//") {
+                break;
+            }
+            self.pos += self.source[self.pos..]
+                .find(['\r', '\n'])
+                .unwrap_or(self.source.len() - self.pos);
         }
         self.pos != start
     }
@@ -297,6 +305,16 @@ mod tests {
             name: name.into(),
             args: args.iter().map(|s| s.to_string()).collect(),
         }
+    }
+    #[test]
+    fn commentaires_hors_des_chaines() {
+        assert_eq!(
+            parse("// Début\nhelp('a//b'); // fin\nversion()").unwrap(),
+            vec![call("help", &["a//b"]), call("version", &[])]
+        );
+        assert!(parse("// masqué\nhelp();\n// note\nopen(bad)")
+            .unwrap_err()
+            .starts_with("Ligne 4,"));
     }
     #[test]
     fn classique_et_noms_pointes() {

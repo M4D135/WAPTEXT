@@ -17,6 +17,33 @@ enum Entry {
     Style,
     Sites,
     Company,
+    Campaign,
+}
+
+// Le journal n'est pas une préférence portable. Le verrou couvre la lecture,
+// le contrôle des réservations concurrentes et l'écriture d'une seule valeur.
+#[cfg(all(windows, not(test)))]
+pub(crate) fn update_receipts<T>(
+    apply: impl FnOnce(&mut std::collections::BTreeMap<String, u64>) -> Result<T, String>,
+) -> Result<T, String> {
+    let _guard = storage::lock(Entry::Campaign)?;
+    let raw = storage::read(Entry::Campaign)?;
+    let plain = raw
+        .as_deref()
+        .map(crate::native::unseal_receipts)
+        .transpose()?
+        .unwrap_or_else(|| "{}".into());
+    let mut records = serde_json::from_str(&plain).map_err(|_| REG_ERROR)?;
+    let result = apply(&mut records)?;
+    let next = serde_json::to_string(&records).map_err(|_| REG_ERROR)?;
+    if next != plain {
+        let sealed = crate::native::seal_receipts(&next)?;
+        storage::write(Entry::Campaign, &sealed)?;
+        if storage::read(Entry::Campaign)?.as_ref() != Some(&sealed) {
+            return Err(REG_ERROR.into());
+        }
+    }
+    Ok(result)
 }
 
 pub fn site_data() -> Result<Option<String>, String> {
@@ -25,11 +52,14 @@ pub fn site_data() -> Result<Option<String>, String> {
     storage::read(Entry::Sites)
 }
 
-pub fn save_site_data(data: &str) -> Result<(), String> {
+pub fn save_site_data(expected: Option<&str>, data: &str) -> Result<(), String> {
     if data.contains('\0') || data.encode_utf16().count() >= 512 * 1024 {
         return Err("Configuration des sites invalide ou trop volumineuse.".into());
     }
     let _guard = storage::lock(Entry::Sites)?;
+    if storage::read(Entry::Sites)?.as_deref() != expected {
+        return Err("Les lieux ont changé pendant la confirmation. Actualisez l’aperçu.".into());
+    }
     storage::write(Entry::Sites, data)
 }
 
@@ -240,7 +270,7 @@ fn decode(entry: Entry, text: Option<String>) -> Result<Vec<Value>, String> {
     match entry {
         Entry::Pins => pin_list(&value["pins"], None).map_err(|_| CORRUPT.into()),
         Entry::Views => view_list(&value["views"]),
-        Entry::Style | Entry::Sites | Entry::Company => Err(CORRUPT.into()),
+        Entry::Style | Entry::Sites | Entry::Company | Entry::Campaign => Err(CORRUPT.into()),
     }
 }
 
@@ -531,6 +561,7 @@ mod storage {
             Entry::Style => w!("Display"),
             Entry::Sites => w!("Sites"),
             Entry::Company => w!("Company"),
+            Entry::Campaign => w!("CampaignReceipts"),
         }
     }
     struct Key(HKEY);
@@ -558,6 +589,7 @@ mod storage {
             Entry::Style => w!("Local\\DEMO00-WAPTEXT-Display"),
             Entry::Sites => w!("Local\\DEMO00-WAPTEXT-Sites"),
             Entry::Company => w!("Local\\DEMO00-WAPTEXT-Company"),
+            Entry::Campaign => w!("Global\\DEMO00-WAPTEXT-Campaign"),
         };
         unsafe {
             let handle = CreateMutexW(None, false, id).map_err(|_| REG_ERROR)?;

@@ -270,7 +270,7 @@
   ops.append(b)
  }
  function choose(item){
-  operation=item;planSerial++;pkgRow.hidden=!item[4];err.set();
+  operation=item;planSerial++;pkgRow.hidden=!item[4];addPkg.hidden=item[0]!=='install';err.set();
   for(const b of ops.children)b.setAttribute('aria-pressed',String(b.dataset.deployOp===item[0]));
   updateButtons()
  }
@@ -306,8 +306,8 @@
  const dialog=identify(el('dialog','pa-admin'),'deploy-confirm');dialog.setAttribute('aria-labelledby','deploy-title');
  document.body.append(dialog);
  dialog.onclose=()=>{if(!dialog.open)dialog.replaceChildren()};
- function showPlan(plan,serial){
-  const title=identify(el('h2','','Confirmer l’action distante'),'deploy-title');
+ function showPlan(plan,serial,context=''){
+  const title=identify(el('h2','',context||'Confirmer l’action distante'),'deploy-title');
   const cancel=button('Annuler','',()=>dialog.close());
   const confirm=identify(button('Confirmer l’envoi','play',approve,'danger'),'deploy-send');
   const howMany=input('deploy-number','Nombre de postes');howMany.inputMode='numeric';
@@ -325,7 +325,7 @@
    progress.max=plan.count;progress.value=0;stage.textContent='Transmission des demandes…';stop.disabled=false;
    updateButtons();
    call('DeployConfirm',{token:plan.token,answer:plan.question},data=>{
-    finish();renderOutcome(data)
+    finish();renderOutcome(data);if(context&&data.step)drawStep(data.step)
    },text=>{finish();err.set(text+' Vérifiez le journal WAPT avant toute relance.','warning')})
   }
   const review=box('stack dialog-content',title,el('p','',plan.question),
@@ -354,6 +354,178 @@
    el('p','',data.message||'Vérifiez les résultats dans WAPT.'),detail));
   outcome.hidden=false;outcome.scrollIntoView({block:'nearest'})
  }
+ // Le panier prépare des installations. Les envois restent unitaires par
+ // paquet et par vague, avec l'aperçu et le dialogue de confirmation usuels.
+ const basket=[],cartList=identify(box('stack'),'cart-list'),cartNotice=message(),cartResult=identify(box('stack'),'cart-result');
+ const addPkg=identify(button('Ajouter au panier','plus',()=>{
+  const name=pkg.value.trim();
+  if(!availablePackages.some(p=>p.name===name)){err.set('Choisissez un paquet du catalogue chargé.','warning');return}
+  if(basket.some(p=>norm(p)===norm(name))){err.set('Ce paquet est déjà dans le panier.','warning');return}
+  if(basket.length>=12){err.set('Douze paquets maximum par panier.','warning');return}
+  if(campaign){err.set('Fermez la simulation en cours avant de changer le panier.','warning');return}
+  err.set();basket.push(name);drawBasket()
+ }),'cart-add');
+ pkgRow.firstChild.append(addPkg);
+ const cartHome=byId('lotsCart');cartHome.classList.add('pa-admin');
+ const backCart=identify(button('Retour au panier','list',()=>{window.show('Lots');cart.scrollIntoView({block:'nearest'})}),'cart-return');
+ pkgRow.firstChild.append(backCart);
+ const addMore=identify(button('Ajouter des paquets','plus',()=>{
+  window.show('deploiement');choose(operations[0]);(availablePackages.length?catalog.search:loadCatalog).focus()
+ }),'cart-more');
+ const editWaves=identify(button('Modifier les vagues','list',()=>{window.show('Lots');byId('waveMode')?.focus()}),'cart-settings');
+ const checkClient=identify(button('Voir le client WAPT','shield',()=>{window.show('deploiement');verify.focus()}),'cart-check');
+ const cartSummary=el('small');
+ const simulate=identify(button('Simuler la campagne','scan',simulateCart,'pa-main'),'cart-simulate');
+ const closeCart=identify(button('Fermer la simulation','',()=>resetCart()),'cart-close');
+ const cart=identify(card(heading('box','Panier d’installation',el('small','',
+  'Chaque vague suit cet ordre. Seul le nom du paquet est transmis à WAPT. Le plan reste en session. Les reçus protégés des demandes non vérifiées expirent après sept jours.')),
+  cartList,cartSummary,box('actions',addMore,editWaves,simulate,checkClient,closeCart),cartNotice,cartResult),'cart');
+ let campaign=null,cartSerial=0;
+ function mountCart(page){
+  const destination=page==='Lots'?cartHome:deploy;
+  if(cart.parentNode!==destination)destination.append(cart);
+  syncCart()
+ }
+ window.addEventListener('wxPage',e=>mountCart(e.detail));
+ const scope=()=>window.wxPostes?.batchInfo?.();
+ const sameScope=(a,b)=>a?.revision===b?.revision&&JSON.stringify(a?.indices)===JSON.stringify(b?.indices);
+ function drawBasket(){
+  cartList.replaceChildren();
+  addPkg.hidden=operation[0]!=='install';
+  addPkg.lastChild.textContent='Ajouter au panier'+(basket.length?' ('+basket.length+')':'');
+  for(const [i,name] of basket.entries()){
+   const move=(label,delta)=>{
+    const b=button(label,'',()=>{
+     const j=i+delta;[basket[i],basket[j]]=[basket[j],basket[i]];drawBasket();
+     cartList.children[j].querySelector('button:not(:disabled)')?.focus()
+    });
+    b.disabled=i+delta<0||i+delta>=basket.length;b.setAttribute('aria-label',label+' '+name);return b
+   };
+   const remove=button('Retirer','trash',()=>{basket.splice(i,1);drawBasket()});
+   remove.setAttribute('aria-label','Retirer '+name);
+   cartList.append(box('between',el('strong','fill',(i+1)+' · '+name),
+     box('actions',move('Monter',-1),move('Descendre',1),remove)))
+  }
+  syncCart()
+ }
+ function syncCart(){
+  const inLots=cart.parentNode===cartHome;
+  cart.hidden=!inLots&&!basket.length;
+  addPkg.disabled=sending||!!campaign;cartList.inert=sending||!!campaign;
+  addMore.hidden=!inLots||!!campaign;editWaves.hidden=inLots||!!campaign;
+  checkClient.hidden=!inLots||!campaign||!!capability?.available;
+  simulate.hidden=!!campaign||!basket.length;closeCart.hidden=!campaign;
+  const settings=window.wxWaves?.settings();
+  cartSummary.hidden=inLots&&!!basket.length;
+  cartSummary.textContent=!basket.length?'Aucun paquet dans le panier. Choisissez les paquets du catalogue pour préparer une campagne.':
+   !settings?'Vérifiez les réglages dans Lots et vagues.':
+   'Pilote · '+settings.pilot+' — Vagues de '+settings.size+' · '+byId('waveMode').selectedOptions[0].textContent+(settings.online?' · Joignables uniquement':'');
+  simulate.disabled=sending||!scope()?.indices?.length;
+  closeCart.disabled=sending;
+  if(!campaign)return;
+  const same=sameScope(campaign.source,scope());
+  const prepare=byId('cart-prepare'),read=byId('cart-read'),restore=byId('cart-restore');
+  if(prepare)prepare.disabled=sending||!same||!capability?.available||!arr(capability.actions).includes('install');
+  if(read)read.disabled=sending||!same;
+  if(restore)restore.hidden=same
+ }
+ function resetCart(message=''){
+  campaign=null;window.wxWaves?.freeze(false);cartSerial++;cartResult.replaceChildren();cartNotice.set(message,'warning');drawBasket()
+ }
+ function simulateCart(){
+  const source=scope(),serial=++cartSerial;
+  if(campaign||!source?.indices?.length)return;
+  const settings=()=>({packages:[...basket],...window.wxWaves.settings()});
+  if(!window.wxWaves.settings()){cartNotice.set('Vérifiez le pilote et la taille de vague dans Lots et vagues.','warning');return}
+  const options=settings();
+  call('CampaignPreview',{...source,...options},data=>{
+   if(serial!==cartSerial)return;
+   const pending=new Set(source.indices);
+   if(!sameScope(source,scope())||data.revision!==source.revision||!data.step?.id||
+    JSON.stringify(options)!==JSON.stringify(settings())||arr(data.packages).length!==basket.length||
+    data.packages.some((p,i)=>p.name!==basket[i])||!Array.isArray(data.waves)||
+    [data.excluded,data.offline,...data.waves.map(w=>w.indices)].some(a=>!Array.isArray(a)||a.some(i=>!pending.delete(i)))||pending.size){
+    resetCart('Simulation incohérente ou périmée. Vérifiez le panier et la sélection.');return
+   }
+   campaign={...data,source};window.wxWaves.freeze(true);cartNotice.set();
+   const metrics=box('pa-metrics',metric('Postes retenus',fmt(source.indices.length-data.excluded.length-data.offline.length)+' / '+fmt(source.indices.length)),
+    metric('Vagues',fmt(data.waves.length)),metric('Paquets',fmt(basket.length)),metric('Demandes au plus',fmt(data.requests)));
+   const variants=data.packages.flatMap(p=>(p.variants.length?p.variants:[{}]).map(v=>({...v,name:p.name,reason:p.reason||'Nom seul'})));
+   const facts=grid('Paquets de la campagne',[['name','Paquet'],['version','Version observée'],['architecture','Architecture'],
+    ['maturity','Maturité'],['depends','Dépendances'],['conflicts','Conflits'],['reason','Contrôle']],variants);
+   const detail=box('stack'),hosts=window.wxSource.current().hosts;
+   const list=[...data.waves,{title:'Identités à vérifier',indices:data.excluded},{title:'Hors ligne ou inconnus',indices:data.offline}];
+   const pick=select('cart-wave','Examiner une vague',list.map((w,i)=>[i,w.title+' · '+fmt(w.indices.length)]));
+   const showWave=()=>detail.replaceChildren(grid('Postes de la vague',[['name','Poste'],['fqdn','Nom DNS'],['uuid','UUID'],['businessSite','Site']],
+    list[pick.selectedIndex].indices.map(i=>hosts[i])));
+   const inspect=disclosure('Examiner les vagues et les exceptions',pick,detail);
+   inspect.ontoggle=()=>{if(inspect.open)showWave()};pick.onchange=showWave;
+   cartResult.replaceChildren(metrics,facts,el('small','','— = non renseigné ou vide. Compatibilité, dépendances indirectes et droits effectifs à vérifier. Les envois sont séquentiels, arrêt à la première anomalie.'),
+    inspect,identify(box('stack'),'cart-step'));
+   drawStep(data.step)
+  },text=>cartNotice.set(text,'warning'))
+ }
+ const stateLabels={planned:'À consulter',ready:'Sans preuve de présence',sent:'Acceptée, à vérifier',failed:'Échec',
+  unknown:'Issue inconnue',skipped:'Non envoyée',blocked:'État à examiner',verified:'Version conforme'};
+ function repairLink(row,name){
+  const found=arr(window.wxSource?.current?.()?.hosts).filter(h=>h.uuid&&norm(h.uuid)===norm(row.uuid));
+  if(!window.wxRepair?.open||found.length!==1||!found[0].fqdn||norm(row.fqdn)!==norm(found[0].fqdn))return '—';
+  return button('Débloquer','',()=>window.wxRepair.open(found[0],name))
+ }
+ function drawStep(step){
+  if(!campaign||step?.id!==campaign.step.id)return;
+  const root=byId('cart-step'),wave=campaign.waves[step.wave],name=basket[step.package];
+  campaign.step=step;cartNotice.set();
+  if(!step.canRead){
+   root.replaceChildren(el('strong','',step.complete?'Toutes les versions ont été observées conformes dans WAPT.':
+    !campaign.waves.length?'Aucun poste éligible.':'Corrigez les paquets indisponibles, ambigus ou en conflit avant toute demande.'));
+   syncCart();return
+  }
+  if(!wave||!name||step.states.length!==wave.indices.length||step.states.some(s=>!Object.hasOwn(stateLabels,s))){
+   resetCart('État incohérent. Vérifiez les dernières demandes dans WAPT.');return
+  }
+  const hosts=window.wxSource.current().hosts;
+  const rows=wave.indices.map((i,k)=>({...hosts[i],state:step.states[k]}));
+  const ok=rows.filter(r=>r.state==='verified').length;
+  const read=identify(button('Relire les états WAPT','rotate',()=>cartAction(false)),'cart-read');
+  const prepare=identify(button(rows.some(r=>r.state==='skipped')?'Préparer les différés':'Préparer cette étape','right',()=>cartAction(true),'pa-main'),'cart-prepare');
+  prepare.hidden=!step.canPrepare;
+  const restore=identify(button('Rétablir la sélection initiale','',()=>{
+   if(!window.wxPostes.useBatch(campaign.source.indices,campaign.source.revision)||!sameScope(campaign.source,scope())){
+    cartNotice.set('Rétablissez les filtres et l’ordre de tri de la simulation dans Postes.','warning')
+   }else cartNotice.set()
+  }),'cart-restore');
+  const status=step.canPrepare?'Vérifiez le client et confirmez uniquement les demandes non envoyées.':
+   'Passage à la suite bloqué jusqu’à relecture d’une version conforme pour chaque poste. Aucun renvoi automatique.';
+  root.replaceChildren(el('strong','',wave.title+' · '+name+' · Paquet '+(step.package+1)+' / '+basket.length),
+   el('small','',fmt(ok)+' / '+fmt(rows.length)+' conformes dans cette étape · '+fmt(step.verified+ok)+' / '+fmt(campaign.requests)+' dans la campagne. '+status),
+   box('actions',read,prepare,restore),
+   grid('Contrôle de la campagne',[['name','Poste'],['fqdn','Nom DNS'],['state','État',s=>stateLabels[s]],
+    ['uuid','Dépannage',(_,r)=>['failed','blocked','unknown'].includes(r.state)?repairLink(r,name):'—']],rows,
+    {label:'Tous les états',key:'state',options:Object.entries(stateLabels)}));
+  syncCart()
+ }
+ function cartAction(prepare){
+  if(!campaign||!sameScope(campaign.source,scope()))return;
+  const serial=++planSerial,{step,source,waves}=campaign,{id,wave,package:part}=step;
+  const expected=waves[wave].indices.filter((_,k)=>['ready','skipped'].includes(step.states[k])).map(i=>window.wxSource.current().hosts[i]);
+  call(prepare?'CampaignPrepare':'CampaignRead',{...source,id,wave,package:part},data=>{
+   if(serial!==planSerial||campaign?.step!==step||!sameScope(source,scope())){
+    cartNotice.set('La sélection a changé. Relisez les états WAPT.','warning');return
+   }
+   if(!prepare){drawStep(data);return}
+   if(!data.token||!clean(data.question)||data.op!=='install'||data.package!==basket[part]||!expected.length||
+    data.count!==expected.length||signature(arr(data.targets))!==signature(expected)){
+    cartNotice.set('Étape incohérente. Aucune confirmation disponible.','warning');return
+   }
+   window.show('deploiement');cart.scrollIntoView({block:'nearest'});
+   showPlan(data,serial,waves[wave].title+' · Paquet '+(part+1)+' / '+basket.length)
+  },text=>cartNotice.set(text,'warning'))
+ }
+ for(const event of ['wxData','wxCredentialsChanged'])window.addEventListener(event,()=>{
+  planSerial++;if(dialog.open)dialog.close();
+  resetCart(campaign?'Contexte modifié. Vérifiez les derniers envois avant de refaire la simulation.':'')
+ });
  // WADS · préparation d’un fichier d’import et inspection de supports locaux.
  const wadsNotice=message(),scanNotice=message(),batch=box('stack'),media=box('stack');
  let batchKey='',wadsSerial=0;
@@ -456,7 +628,7 @@
   preflight.disabled=!ready;save.disabled=!ready||batchKey!==selectionKey;
   preview.disabled=sending||!ready||!capability?.available||!active.includes(operation[0]);
   for(const b of ops.children)b.disabled=sending||(!!capability?.available&&!active.includes(b.dataset.deployOp));
-  pkg.disabled=loadCatalog.disabled=verify.disabled=catalog.root.inert=sending
+  pkg.disabled=loadCatalog.disabled=verify.disabled=catalog.root.inert=sending;syncCart()
  }
  function syncSelection(force=false){
   const items=force?[]:selected(),sig=signature(items);
@@ -471,7 +643,7 @@
  function clear(){
   generation++;catalogSerial++;capability=null;sending=false;
   dialog.close();dialog.replaceChildren();
-  starred.clear();indexPackages([]);pkg.value='';
+  starred.clear();indexPackages([]);pkg.value='';basket.length=0;resetCart();
   capabilityMsg.textContent='Vérifiez la version et les commandes disponibles avant de préparer une action.';
   profile.value='audit';resetReview();scanNotice.set();
   outcome.replaceChildren();outcome.hidden=true;media.replaceChildren();media.hidden=true;
@@ -481,5 +653,5 @@
  window.addEventListener('wxSelection',()=>syncSelection());
  window.addEventListener('wxClear',clear);
  window.addEventListener('wxLogout',clear);
- clear();queueMicrotask(()=>syncSelection())
+ mountCart(document.body.dataset.page);clear();queueMicrotask(()=>syncSelection())
 })();

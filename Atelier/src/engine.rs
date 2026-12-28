@@ -25,7 +25,9 @@ fn clean(s: &str) -> bool {
     !s.is_empty()
         && s.len() <= 128
         && !normalize(s).is_empty()
-        && !s.starts_with(['-', '+', '@', '=', '/', '.']) && !s.contains("//") && !s.contains("..")
+        && !s.starts_with(['-', '+', '@', '=', '/', '.'])
+        && !s.contains("//")
+        && !s.contains("..")
         && s.chars()
             .all(|c| c.is_alphanumeric() || " &_'’()-;,–./".contains(c))
 }
@@ -55,7 +57,7 @@ fn valid_code(s: &str) -> bool {
 
 // serde_json a déjà contrôlé la syntaxe. Repérer également les clés dupliquées,
 // y compris celles dont l'orthographe utilise les échappements Unicode.
-fn unique_keys(s: &str) -> bool {
+pub(super) fn unique_keys(s: &str) -> bool {
     let b = s.as_bytes();
     let mut objects = Vec::<BTreeSet<String>>::new();
     let mut i = 0;
@@ -267,6 +269,38 @@ fn options(v: Option<&Value>, codes: bool) -> Result<BTreeMap<String, String>, S
     Ok(out)
 }
 
+// Les décisions sont portables séparément du master. On reconstruit uniquement
+// les champs reconnus, sans chemin source, fichier d'origine ou contenu de rapport.
+pub(super) fn choices(input: &Value) -> Data {
+    let policy = input.get("policy").map(text).unwrap_or("complete");
+    let requested = input.get("theme").map(text).unwrap_or("auto");
+    if !matches!(policy, "complete" | "replace" | "keep")
+        || !(requested == "auto" || theme(requested))
+    {
+        return Err(BAD_INPUT.into());
+    }
+    Ok(json!({
+        "format":"WAPTEXT-Choix-1", "theme":requested, "policy":policy,
+        "links":options(input.get("links"), false)?,
+        "codes":options(input.get("codes"), true)?
+    }))
+}
+
+pub(super) fn restore(raw: &str) -> Data {
+    if raw.len() > 2 * 1024 * 1024 {
+        return Err(BAD_INPUT.into());
+    }
+    let input: Value = serde_json::from_str(raw).map_err(|_| BAD_INPUT)?;
+    if !unique_keys(raw)
+        || !allowed(&input, &["format", "theme", "policy", "links", "codes"])
+        || input["format"] != "WAPTEXT-Choix-1"
+        || input.as_object().map(|o| o.len()) != Some(5)
+    {
+        return Err(BAD_INPUT.into());
+    }
+    choices(&input)
+}
+
 fn names(row: &Value) -> impl Iterator<Item = &str> {
     std::iter::once(text(&row["label"]))
         .chain(row["aliases"].as_array().into_iter().flatten().map(text))
@@ -311,15 +345,11 @@ pub fn preview(input: &Value) -> Data {
     {
         return Err(BAD_INPUT.into());
     }
-    let policy = input.get("policy").map(text).unwrap_or("complete");
-    let requested = input.get("theme").map(text).unwrap_or("auto");
-    if !matches!(policy, "complete" | "replace" | "keep")
-        || !(requested == "auto" || theme(requested))
-    {
-        return Err(BAD_INPUT.into());
-    }
-    let links = options(input.get("links"), false)?;
-    let codes = options(input.get("codes"), true)?;
+    let decisions = choices(input)?;
+    let policy = text(&decisions["policy"]);
+    let requested = text(&decisions["theme"]);
+    let links = decisions["links"].as_object().ok_or(BAD_INPUT)?;
+    let codes = decisions["codes"].as_object().ok_or(BAD_INPUT)?;
     let files = input["files"]
         .as_array()
         .filter(|v| !v.is_empty() && v.len() <= 32)
@@ -367,7 +397,13 @@ pub fn preview(input: &Value) -> Data {
         } else {
             doc.rows.len()
         };
-        sources.push(json!({"kind":doc.kind,"count":count}));
+        let projection = match doc.kind {
+            "Domenia" => "Thème seul · comptes, widgets et autres préférences ignorés",
+            "GLPI Pilot" => "Lieux, communes, alias et coordonnées · contacts et adresses ignorés",
+            "Pesto" => "Noms de sites, première OU et codes littéraux · autres réglages ignorés",
+            _ => "Référentiel de lieux et thème si présent",
+        };
+        sources.push(json!({"kind":doc.kind,"count":count, "projection":projection}));
         docs.push(doc);
     }
     let chosen_theme = if theme(requested) {
@@ -384,9 +420,12 @@ pub fn preview(input: &Value) -> Data {
     let mut links_used = BTreeSet::new();
     let mut labels = BTreeMap::<String, usize>::new();
     let mut rows: Vec<Value> = vec![];
+    let mut origins: Vec<Vec<Value>> = vec![];
     for (i, doc) in docs.into_iter().enumerate() {
         let n = i + 1;
         for mut row in doc.rows {
+            let mut matching = "Nom";
+
             if doc.kind == "Pesto" {
                 let original = text(&row["label"]).to_owned();
                 let candidates: BTreeSet<_> = names(&row)
@@ -394,14 +433,24 @@ pub fn preview(input: &Value) -> Data {
                     .flatten()
                     .cloned()
                     .collect();
-                let dest = if let Some(to) = links.get(&original).filter(|to| glpi.contains(*to)) {
+                let dest = if let Some(to) = links
+                    .get(&original)
+                    .and_then(Value::as_str)
+                    .filter(|to| glpi.contains(*to))
+                {
+                    matching = "Lien manuel";
                     links_used.insert(original.clone());
-                    Some(to.clone())
+                    Some(to.to_owned())
                 } else if candidates.len() > 1 {
                     warnings.insert(format!("Fichier {n} · Plusieurs sites GLPI correspondent à une fiche Pesto. Choisissez le lien."));
                     blocked = true;
                     None
                 } else {
+                    matching = if candidates.is_empty() {
+                        "Site distinct"
+                    } else {
+                        "Nom ou alias exact"
+                    };
                     candidates.into_iter().next()
                 };
                 if let Some(name) = dest {
@@ -421,7 +470,23 @@ pub fn preview(input: &Value) -> Data {
             let key = exact(text(&row["label"]));
             if let Some(&j) = labels.get(&key) {
                 let chosen = codes.contains_key(text(&rows[j]["label"]));
-                if !combine(&mut rows[j], &row, policy, chosen) {
+                let before = rows[j].clone();
+                let ok = combine(&mut rows[j], &row, policy, chosen);
+                let action = if !ok {
+                    "Conflit"
+                } else if before == rows[j] {
+                    if policy == "keep" && before != row {
+                        "Ignoré"
+                    } else {
+                        "Inchangé"
+                    }
+                } else if policy == "replace" {
+                    "Remplacé"
+                } else {
+                    "Complété"
+                };
+                origins[j].push(json!({"source":n,"action":action,"via":matching}));
+                if !ok {
                     warnings.insert(format!("Fichier {n} · Valeurs incompatibles. Précisez le code final ou choisissez de conserver ou de remplacer les données."));
                     blocked = true;
                 }
@@ -430,6 +495,7 @@ pub fn preview(input: &Value) -> Data {
                     return Err(format!("Fichier {n} · Plus de 250 sites après fusion."));
                 }
                 labels.insert(key, rows.len());
+                origins.push(vec![json!({"source":n,"action":"Ajouté","via":matching})]);
                 rows.push(row);
             }
         }
@@ -477,6 +543,7 @@ pub fn preview(input: &Value) -> Data {
         blocked = true;
     }
     Ok(json!({
+        "origins":origins,
         "sources":sources,"warnings":warnings,"blocked":blocked,"pesto":pesto,"glpi":glpi,
         "master":{"format":MASTER,"sites":{"format":FMT,"places":rows},"theme":chosen_theme}
     }))

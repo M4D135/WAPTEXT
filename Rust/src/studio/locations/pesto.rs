@@ -12,25 +12,41 @@ fn name(raw: &str) -> Result<&str, String> {
         || normalize(s).is_empty()
         || !s
             .chars()
-            .all(|c| c.is_alphanumeric() || " -_'’()".contains(c))
+            .all(|c| c.is_alphanumeric() || " -_'’(),".contains(c))
     {
         return Err(INVALID.into());
     }
     Ok(s)
 }
 
-// Un seul RDN est conservé. Pas d'interprétation partielle des DN échappés ou composites.
-fn leaf(raw: &str) -> Result<&str, String> {
-    if raw.len() > 2048 || raw.contains(['\\', '+']) {
+// Ne projeter que l'OU feuille. La virgule du nom peut être échappée
+// sous forme littérale ou hexadécimale. Refuser les autres échappements
+// au lieu de découper une portion incertaine du chemin.
+fn leaf(raw: &str) -> Result<String, String> {
+    if raw.len() > 2048 || raw.contains('+') || raw.chars().any(char::is_control) {
         return Err(INVALID.into());
     }
     let mut result = None;
     let mut domain = false;
-    for item in raw.split(',') {
+    let mut parts = vec![String::new()];
+    let mut chars = raw.chars();
+    while let Some(c) = chars.next() {
+        let part = parts.last_mut().ok_or(INVALID)?;
+        match c {
+            ',' => parts.push(String::new()),
+            '\\' => match chars.next() {
+                Some(',') => part.push(','),
+                Some('2') if matches!(chars.next(), Some('c' | 'C')) => part.push(','),
+                _ => return Err(INVALID.into()),
+            },
+            _ => part.push(c),
+        }
+    }
+    for item in parts {
         let (kind, part) = item.trim().split_once('=').ok_or(INVALID)?;
         if kind.eq_ignore_ascii_case("OU") && !domain && !part.is_empty() {
             if result.is_none() {
-                result = Some(name(part)?);
+                result = Some(name(part)?.to_owned());
             }
         } else if kind.eq_ignore_ascii_case("DC") && !part.is_empty() && result.is_some() {
             domain = true;
@@ -52,8 +68,8 @@ pub fn parse(value: &Value) -> Result<Value, String> {
         let label = name(row["Nom"].as_str().ok_or(INVALID)?)?;
         let alias = leaf(row["OU"].as_str().ok_or(INVALID)?)?;
         let mut aliases = vec![];
-        if normalize(alias) != normalize(label) {
-            aliases.push(alias);
+        if normalize(&alias) != normalize(label) {
+            aliases.push(alias.as_str());
         }
         for token in [label].into_iter().chain(aliases.iter().copied()) {
             if names.insert(normalize(token), places.len()).is_some() {
@@ -117,6 +133,25 @@ mod tests {
             parse(&cfg).unwrap(),
             json!({"format":FMT,"places":[{"label":"Atelier","aliases":["Nord"],"town":"","lat":null,"lon":null,"code":"AB"}]})
         );
+    }
+    #[test]
+    fn virgules_echappees_sans_fuite_du_chemin() {
+        for unit in [
+            r"OU=École\, Centre,OU=Parent,DC=example",
+            r"OU=École\2C Centre,OU=Parent,DC=example",
+        ] {
+            let places = parse(&json!({"OUSite":[{"Nom":"Campus","OU":unit}],"TAGS":[{"Site":"École, Centre","Tag":"AB"}]})).unwrap();
+            assert_eq!(places["places"][0]["aliases"], json!(["École, Centre"]));
+            assert_eq!(places["places"][0]["code"], "AB");
+            assert!(!places.to_string().contains("Parent"));
+        }
+        for unit in [
+            r"OU=Nord\,OU=Faux,DC=example",
+            r"OU=Nord\2Z,DC=example",
+            r"OU=Nord\,DC=example",
+        ] {
+            assert!(leaf(unit).is_err());
+        }
     }
     #[test]
     fn sans_code_implicite() {

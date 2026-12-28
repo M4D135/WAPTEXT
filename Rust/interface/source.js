@@ -286,6 +286,7 @@
   return byName().filter(h=>key===dns(h.fqdn)||key===dns(h.name))
  }
  function targetChanged(){
+  window.wxRepair?.invalidate();
   window.wxEquipment?.reset();hostRows=[];$('hostDetails').replaceChildren();hide('hostDetails',true);
   $('pkgRows').replaceChildren();hide('hostApps',true);$('hostSearch').value='';
   const match=findHost();
@@ -347,6 +348,7 @@
    const pieces=[item.normalized&&item.normalized!==item.name?item.normalized:'',item.package?'Paquet · '+item.package:'',item.date?'Installation · '+item.date:'',item.audit?'Audit · '+item.audit:''].filter(Boolean);
    if(pieces.length)left.append(el('span','eq-sub',pieces.join('  /  ')));
    line.append(left,el('span','mono',item.version||'—'),el('span','tag '+(hostType==='software'?'blue':item.status==='OK'?'ok':item.status==='ERROR'?'warn':''),item.status||'—'));
+   if(hostType==='host'&&item.name)window.wxRepair?.bindPackage(line,item.name);
    fragment.append(line)
   }
   $('pkgRows').append(fragment);$('pkgRows').scrollTop=0;hide('hostApps',false)
@@ -409,7 +411,12 @@
   const match=findHost();
   if(match.length!==1||!match[0].uuid){notice('Sélectionnez une fiche WAPT unique disposant d’un UUID.','warn');return}
   hide('hostApps',true);$('hostSearch').value='';hostRows=[];$('pkgRows').replaceChildren();
-  run(type,match[0].uuid,data=>{hostType=type;sortKey='name';sortSign=1;hostRows=data.packages||[];drawHost()})
+  const expected=match[0],source=snapshot;
+  run(type,expected.uuid,data=>{
+   const current=findHost();
+   if(snapshot!==source||current.length!==1||current[0]!==expected||(data.uuid&&data.uuid!==expected.uuid))return;
+   hostType=type;sortKey='name';sortSign=1;hostRows=data.packages||[];drawHost()
+  })
  });
  window.wxSource={
   hosts,prepare,list,open,result,pageChanged,targetChanged,selectTarget,isLocal,findHost,

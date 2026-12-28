@@ -207,6 +207,9 @@ impl Stats {
             *self = Self::default();
         }
         let (sample, point) = Snapshot::read(data, hosts);
+        let eligibility: Vec<_> = crate::selection::classify(hosts)
+            .into_iter().map(|item| item.code()).collect();
+        data["eligibility"] = json!(eligibility);
         let changes = if initial {
             vec![]
         } else {

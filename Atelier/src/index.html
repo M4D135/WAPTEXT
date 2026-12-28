@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-dnpglkLq9QotmtHyMGaDfwjiYdMBOY17kxb8SOjhQdA='; style-src 'unsafe-inline'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hOPyg4rwBeB/EgroxVIYSFVE8H+u9uU7BxTBOU/LkHI='; style-src 'unsafe-inline'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>WAPTEXT · Atelier de configuration</title>
 <style>
 :root{color-scheme:light;--bg:#f4f6fb;--paper:#fff;--soft:#f4f7fc;--ink:#17243a;--sub:#55657b;--rule:#dbe3ee;--accent:#1559c9;--wash:#eaf2ff;--green:#067259;--mint:#e1f7ed;--warn:#984607;--gold:#fff2dc;--danger:#ad2644;--shadow:0 3px 8px #18325b06;font:14px/1.48 "Segoe UI Variable","Segoe UI",sans-serif}
@@ -71,8 +71,8 @@ meter::-webkit-meter-optimum-value{background:var(--accent)}
 .discover svg{width:105px;height:80px;color:var(--accent);margin-bottom:10px}
 .discover h3{font-size:17px}
 #links{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:9px;align-items:end}
-#linksList{display:grid;gap:4px;max-height:176px;overflow:auto}
-#linksList .bar{background:var(--soft);border-radius:8px;padding:4px 7px 4px 11px;font-size:13px}
+#linksList,#codesList{display:grid;gap:4px;max-height:176px;overflow:auto}
+#linksList .bar,#codesList .bar{background:var(--soft);border-radius:8px;padding:4px 7px 4px 11px;font-size:13px}
 .summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
 .summary div{border-radius:12px;background:var(--soft);padding:11px 13px}
 .summary strong{display:block;font-size:20px;letter-spacing:-.3px}
@@ -127,6 +127,10 @@ td:nth-child(3){font-variant-numeric:tabular-nums;min-width:90px}
     <label class="field">Sites en commun<select id="policy"><option value="complete">Compléter les fiches existantes</option><option value="keep">Garder les fiches existantes</option><option value="replace">Remplacer les fiches existantes</option></select></label>
     <label class="field">Thème à exporter<select id="theme"><option value="auto">Détecter dans les sources</option><option value="system">Système</option><option value="light">Clair</option><option value="dark">Sombre</option></select></label>
     <small>Le thème à exporter est indépendant de l’affichage de cet atelier.</small>
+    <div class="row"><button id="resume">Reprendre les choix</button><button id="undo" disabled>Annuler un choix</button></div>
+    <input id="choiceFile" type="file" accept=".json" hidden>
+    <small>WAPTEXT-Choix.json conserve les options, liens et codes manuels. Les sources restent à sélectionner.</small>
+    <details id="manual" hidden><summary id="manualCount"></summary><div id="codesList"></div></details>
     <button class="primary" id="preview" disabled>Analyser la sélection</button>
    </section>
   </div>
@@ -153,7 +157,7 @@ td:nth-child(3){font-variant-numeric:tabular-nums;min-width:90px}
     <div class="row"><input id="search" type="search" aria-label="Filtrer les lieux" placeholder="Site, commune, alias ou code…" autocomplete="off"><label class="row"><input id="noCode" type="checkbox">Sans code</label></div>
     <div class="scroll"><table><thead><tr><th>Site et alias</th><th>Commune</th><th>Latitude · Longitude</th><th>Code WAPT</th></tr></thead><tbody id="rows"></tbody></table></div>
     <small>Relancez l’analyse après modification. Un code accepte de 1 à 8 lettres ou chiffres. Un tiret exclut le lieu de la détection. Effacer la saisie reprend la valeur de la source.</small>
-    <div class="bar line"><small class="grow">Le ZIP contient la configuration, les sites et le thème disponible pour WAPTEXT.</small><button class="primary" id="again" disabled>Vérifier à nouveau</button></div>
+    <div class="bar line"><small class="grow">Le ZIP contient le master, les rubriques disponibles et vos choix de fusion. Conservez les choix en privé.</small><button class="primary" id="again" disabled>Vérifier à nouveau</button></div>
    </section>
   </div>
  </div>
@@ -169,7 +173,35 @@ function paint(){
 }
 $('tone').onchange=paint;media.addEventListener('change',paint);paint();
 const mb=1048576,fmt=n=>n.toLocaleString('fr-FR',{maximumFractionDigits:2});
-const links=new Map(),codes=new Map();
+const links=new Map(),codes=new Map(),historyStack=[];
+const options=()=>({policy:$('policy').value,theme:$('theme').value,links:Object.fromEntries(links),codes:Object.fromEntries(codes)});
+let lastOptions=options();
+function remember(){
+ historyStack.push(lastOptions);
+ if(historyStack.length>24)historyStack.shift();
+ lastOptions=options()
+}
+function restore(v){
+ $('policy').value=v.policy;$('theme').value=v.theme;
+ links.clear();codes.clear();
+ for(const [k,value] of Object.entries(v.links))links.set(k,value);
+ for(const [k,value] of Object.entries(v.codes))codes.set(k,value);
+ lastOptions=options();pairs();table();dirty()
+}
+$('undo').onclick=()=>{
+ if(!historyStack.length||busy)return;
+ restore(historyStack.pop());
+ if(selected().length)preview()
+};
+$('resume').onclick=()=>$('choiceFile').click();
+$('choiceFile').onchange=async()=>{
+ const file=$('choiceFile').files[0];$('choiceFile').value='';
+ if(busy||!file)return;
+ if(!valid(file)){note('Le fichier de choix doit peser entre 1 octet et 2 Mo.','bad');return}
+ busy='choices';clean=false;update();
+ try{post({op:'choices',content:await readFile(file)})}
+ catch{fail('Lecture des choix impossible. Sélectionnez WAPTEXT-Choix.json.')}
+};
 let entries=[],report=null,busy='',clean=false;
 const selected=()=>entries.filter(e=>e.checked);
 const valid=f=>f.size>0&&f.size<=2*mb;
@@ -184,6 +216,16 @@ function update(){
  const overflow=size>6*mb||list.length>32;
  set('usage',list.length+' / 32 fichiers · '+(size&&size<mb/100?'< 0,01':fmt(size/mb))+' / 6 Mo');
  $('undoCodes').hidden=!codes.size;
+ $('undo').disabled=!!busy||!historyStack.length;
+ $('manual').hidden=!codes.size;
+ set('manualCount',codes.size+' code(s) manuel(s)');
+ $('codesList').replaceChildren();
+ for(const [label,code] of codes){
+  const line=node('div'),remove=node('button','Retirer');line.className='bar';remove.className='low';
+  remove.setAttribute('aria-label','Retirer le code de '+label);
+  remove.onclick=()=>{codes.delete(label);remember();dirty();preview()};
+  line.append(node('span',label+' · '+code),remove);$('codesList').append(line)
+ }
  $('usage').dataset.error=String(overflow);
  document.querySelector('meter').value=size;
  $('preview').disabled=$('again').disabled=!!busy||!list.length||overflow;
@@ -192,10 +234,10 @@ function update(){
  $('reset').disabled=!!busy
 }
 function clearReport(){
- report=null;codes.clear();links.clear();$('search').value='';$('noCode').checked=false;
+ report=null;$('search').value='';$('noCode').checked=false;
  for(const id of ['sources','warnings','linksList','pesto','glpi','rows'])$(id).replaceChildren();
  for(const id of ['summary','issues','sourceDetails','pairing','result'])$(id).hidden=true;
- $('empty').hidden=false
+ $('empty').hidden=false;pairs()
 }
 function dirty(newFiles=false){
  clean=false;
@@ -236,24 +278,33 @@ for(const key of ['selectAll','selectNone','discard']){
   fileList()
  }
 }
-$('policy').onchange=$('theme').onchange=()=>dirty();
+$('policy').onchange=$('theme').onchange=()=>{remember();dirty()};
 const geo=p=>Number.isFinite(p.lat)&&Number.isFinite(p.lon)&&(p.lat!==0||p.lon!==0);
 const lower=s=>String(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 function table(){
  const rows=report?.master?.sites?.places||[],q=lower($('search').value.trim());
  const fragment=document.createDocumentFragment();
  let n=0;
- for(const p of rows){
+ for(const [i,p] of rows.entries()){
   const code=codes.get(p.label)??p.code??'';
   if($('noCode').checked&&code&&code!=='-')continue;
   if(!lower([p.label,p.town,code,...p.aliases].join(' ')).includes(q))continue;
   const tr=node('tr'),title=node('td'),field=node('input'),td=node('td');
   title.append(node('b',p.label),node('small',p.aliases.join(' · ')));
+  const trace=node('details'),origins=report.origins[i];
+  trace.append(node('summary',origins.length>1?'Fusion · '+origins.length+' sources':report.sources[origins[0].source-1].kind));
+  for(const origin of origins){
+   trace.append(node('small',origin.source+' · '+report.sources[origin.source-1].kind+' · '+origin.action+' · '+origin.via))
+  }
+  title.append(trace);
   field.maxLength=8;field.value=code;field.placeholder='Auto';field.autocomplete='off';field.spellcheck=false;
   field.setAttribute('aria-label','Code de '+p.label);
+  let editing=false;
+  field.onblur=()=>{editing=false};
   field.oninput=()=>{
    const value=field.value.trim().toUpperCase();
    if(value)codes.set(p.label,value);else codes.delete(p.label);
+   if(!editing){remember();editing=true}else lastOptions=options();
    dirty();
    if(value&&!/^([A-Z0-9]{1,8}|-)$/.test(value))note('Le code accepte de 1 à 8 lettres ou chiffres, ou un tiret.','bad')
   };
@@ -263,20 +314,22 @@ function table(){
  $('rows').replaceChildren(fragment);set('count',n+' / '+rows.length+' sites')
 }
 $('search').oninput=table;$('noCode').onchange=table;
-$('undoCodes').onclick=()=>{codes.clear();dirty();preview()};
+$('undoCodes').onclick=()=>{codes.clear();remember();dirty();preview()};
 function pairs(){
+ $('pairing').hidden=!links.size&&(!report?.pesto.length||!report?.glpi.length);
+ $('links').hidden=!report?.pesto.length||!report?.glpi.length;
  $('linksList').replaceChildren();
  for(const [a,b] of links){
   const wrap=node('div'),remove=node('button','Retirer');remove.className='low';wrap.className='bar';
   remove.setAttribute('aria-label','Retirer l’association de '+a);
-  remove.onclick=()=>{links.delete(a);pairs();dirty()};
+  remove.onclick=()=>{links.delete(a);remember();pairs();dirty()};
   wrap.append(node('span',a+' → '+b),remove);$('linksList').append(wrap)
  }
 }
 $('associate').onclick=()=>{
  const a=$('pesto').value,b=$('glpi').value;
  if(!a||!b)return;
- links.set(a,b);pairs();dirty()
+ links.set(a,b);remember();pairs();dirty()
 };
 function display(data){
  const rows=data.master.sites.places;
@@ -287,7 +340,8 @@ function display(data){
  set('nTheme',({dark:'Sombre',light:'Clair',system:'Système'})[data.master.theme]||'—');
  $('sources').replaceChildren(...data.sources.map((s,i)=>{
   const li=node('li'),f=selected()[i]?.file;
-  li.append(node('span',f?.name||'Source '+(i+1)),node('b',s.kind+' · '+s.count));return li
+  const title=node('span',(i+1)+' · '+(f?.name||'Source'));title.append(node('br'),node('small',s.projection));
+  li.append(title,node('b',s.kind+' · '+s.count));return li
  }));
  $('issues').hidden=!data.warnings.length;
  $('warnings').replaceChildren(...data.warnings.map(x=>node('li',x)));
@@ -308,30 +362,32 @@ function post(payload){
  if(!bridge){fail('Ouvrez cet atelier depuis l’application Windows.');return}
  try{bridge.postMessage(JSON.stringify(payload))}catch{fail('Communication locale impossible.')}
 }
-async function preview(){
+async function readFile(file){
+ const bytes=new Uint8Array(await file.arrayBuffer());
+ const le=bytes[0]===255&&bytes[1]===254;
+ const content=new TextDecoder(le?'utf-16le':'utf-8',{fatal:true}).decode(bytes);
+ if(content.includes('\0'))throw Error();
+ return content
+}
+async function preview(verify=false){
  if(busy||$('preview').disabled)return;
  const list=selected();
- busy='preview';clean=false;badge('Analyse…');note('Lecture locale de la sélection…');update();
+ busy=verify?'verify':'preview';clean=false;badge(verify?'Vérification…':'Analyse…');note('Lecture locale de la sélection…');update();
  try{
   const files=[];
-  for(const {file} of list){
-   const bytes=new Uint8Array(await file.arrayBuffer());
-   const le=bytes[0]===255&&bytes[1]===254;
-   const content=new TextDecoder(le?'utf-16le':'utf-8',{fatal:true}).decode(bytes);
-   if(content.includes('\0'))throw Error();
-   files.push(content)
-  }
-  post({op:'preview',files,policy:$('policy').value,theme:$('theme').value,links:Object.fromEntries(links),codes:Object.fromEntries(codes)})
+  for(const {file} of list)files.push(await readFile(file));
+  post({op:busy,files,...options()})
  }catch{fail('Lecture impossible. Vérifiez le format UTF-8 ou UTF-16 LE avec marqueur.')}
 }
-$('preview').onclick=$('again').onclick=preview;
+$('preview').onclick=$('again').onclick=()=>preview();
 $('export').onclick=()=>{
  if(!clean||busy)return;
- busy='export';update();note('Choisissez le fichier ZIP à créer.');post({op:busy})
+ preview(true)
 };
 $('reset').onclick=()=>{
  if(busy)return;
- busy='reset';entries=[];$('policy').value='complete';$('theme').value='auto';fileList();
+ busy='reset';entries=[];historyStack.length=0;links.clear();codes.clear();
+ $('policy').value='complete';$('theme').value='auto';lastOptions=options();fileList();
  note('Effacement en cours…');post({op:busy})
 };
 bridge?.addEventListener('message',e=>{
@@ -340,7 +396,14 @@ bridge?.addEventListener('message',e=>{
   const r=typeof e.data==='string'?JSON.parse(e.data):e.data;
   if(!r.ok){fail(r.error||'Opération impossible.');return}
   if(busy==='preview')display(r.data);
-  else if(busy==='export'&&r.exported)note('Archive ZIP enregistrée.','ok');
+  else if(busy==='choices'&&r.choices){
+   const previous=lastOptions;restore(r.choices);lastOptions=previous;remember();
+   note('Choix repris. Vérifiez les liens et codes puis analysez les sources pour contrôler les écarts.')
+  }
+  else if(busy==='verify'&&r.verified){
+   busy='export';clean=true;update();note('Choisissez le fichier ZIP à créer.');post({op:busy});return
+  }
+  else if(busy==='export'&&r.exported){badge('Exporté','ok');note('Archive ZIP enregistrée.','ok')}
   else if(busy==='reset'&&r.reset)note('Sources et aperçu effacés.');
   else throw Error();
   busy='';update()

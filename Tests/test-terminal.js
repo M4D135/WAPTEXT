@@ -6,7 +6,7 @@ const fs=require('node:fs'),path=require('node:path');
 const assert=require('node:assert/strict');
 
 function bridge(commands){
- const release='3.4-1';
+ const release='3.5-1';
  const handlers=[];
  const owner={server:'https://wapt.example.invalid',user:'Démo',stamp:'28/12/2026 10:45:00'};
  const hosts=Array.from({length:2843},(_,i)=>{
@@ -110,7 +110,7 @@ function bridge(commands){
   await check('help',()=>page.keyboard.press('F12'));
   assert.equal(await current(),'Console');
   assert.match(await log.innerText(),/Aide WAPTEXT/);
-  assert.equal(await page.locator('#consoleCatalog [data-command]').count(),17);
+  assert.equal(await page.locator('#consoleCatalog [data-command]').count(),18);
   assert(await term.evaluate(el=>document.activeElement===el));
   const helpButton='#consoleCatalog [data-command="hosts.find"]';
   await check('help hosts.find',()=>click(helpButton));
@@ -153,9 +153,9 @@ function bridge(commands){
   assert(!(await log.innerText()).includes('PC-0001'));
   await term.press('ArrowUp');assert.equal(await term.inputValue(),'');
   await submit('version');await click('#consoleClear');
-  assert(!(await log.innerText()).includes('WAPTEXT 3.4-1'));
+  assert(!(await log.innerText()).includes('WAPTEXT 3.5-1'));
   await submit('version');await submit('clear');
-  assert(!(await log.innerText()).includes('WAPTEXT 3.4-1'));
+  assert(!(await log.innerText()).includes('WAPTEXT 3.5-1'));
   await submit('open("Postes");');assert.equal(await current(),'Postes');
   await click('nav [data-go="Console"]');await ready();
   await submit('hosts.filter("site", "CE");');assert.equal(await current(),'Console','Un relevé périmé ne peut filtrer Postes');

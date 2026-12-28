@@ -10,7 +10,11 @@ const samples=path.join(__dirname,'Exemples');
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
   let preview, exported=0;
   await page.exposeFunction('invokeRust',raw=>{
-    let zip=JSON.parse(raw).op==='export';
+    const op=JSON.parse(raw).op,zip=op==='export';
+    if(op==='verify'){
+      const lines=cp.execFileSync(bin,[],{input:preview+'\n'+raw+'\n'}).toString().trim().split('\n');
+      return JSON.parse(lines.at(-1))
+    }
     const out=cp.execFileSync(bin,zip?['--zip']:[],{input:(zip?preview:raw)+'\n'});
     if(zip){
       assert.equal(out.subarray(0,2).toString(),'PK');
@@ -39,6 +43,35 @@ const samples=path.join(__dirname,'Exemples');
   await page.click('#preview');await page.waitForSelector('#export:enabled');
   await page.click('#export');await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('enregistrée'));
   assert.equal(exported,1);
+  assert.match(await page.textContent('#rows'),/Nom ou alias exact/);
+  assert.match(await page.textContent('#sources'),/contacts et adresses ignorés/);
+  await page.click('#undo');await page.waitForSelector('#issues');
+  assert(await page.isDisabled('#export'));
+  const loadChoices=async links=>{
+   const decisions={format:'WAPTEXT-Choix-1',policy:'complete',theme:'light',links,codes:{'Atelier Ouest':'XY'}};
+   await page.setInputFiles('#choiceFile',{name:'WAPTEXT-Choix.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(decisions))});
+   await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Choix repris'));
+   assert(await page.isDisabled('#export'));
+   await page.click('#preview')
+  };
+  await loadChoices({Campus:'Site disparu'});
+  await page.waitForFunction(()=>document.querySelector('#warnings').textContent.includes('ne correspond plus'));
+  assert(await page.isDisabled('#export'));
+  await loadChoices({Campus:'Atelier / Est'});
+  await page.waitForSelector('#export:enabled');
+  assert.equal(await page.textContent('#nTheme'),'Clair');
+  assert.match(await page.textContent('#rows'),/Lien manuel/);
+  assert.equal(await page.locator('#rows input').last().inputValue(),'XY');
+  await page.click('#selectNone');await page.click('#selectAll');await page.click('#preview');
+  await page.waitForSelector('#export:enabled');
+  assert.match(await page.textContent('#rows'),/Lien manuel/);
+  assert.equal(await page.locator('#rows input').last().inputValue(),'XY');
+  await page.evaluate(()=>{const read=File.prototype.arrayBuffer;File.prototype.arrayBuffer=async function(){
+   if(this.name==='cartographie.csv')return new TextEncoder().encode((await this.text()).replace('46.5','45.5')).buffer;
+   return read.call(this)
+  }});
+  await page.click('#export');await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('ont changé'));
+  assert.equal(exported,1);assert(await page.isDisabled('#export'));
   await page.click('#reset');await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('effacés'));
   assert(await page.isDisabled('#export'));assert.deepEqual(errors,[]);
   console.log('Atelier OK • trois formats, association, conflit, correction, export et effacement.')

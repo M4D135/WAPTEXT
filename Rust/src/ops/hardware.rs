@@ -21,6 +21,13 @@ pub(crate) fn hardware_request(v: &Value, hosts: &[Value], revision: u64) -> Res
         return Err(TARGET.into());
     }
     let uuid = crate::string(&v["uuid"]);
+    let dns = validate(&record_dns(uuid, crate::string(&v["target"]), hosts)?)?;
+    Ok(json!({"action":"LiveHardware","uuid":uuid,"revision":revision,"target":dns}))
+}
+
+// Résolution WAPT commune aux lectures et à la simulation hors domaine.
+// Une action Windows impose en plus validate (domaine et poste distant).
+pub(crate) fn record_dns(uuid: &str, requested: &str, hosts: &[Value]) -> Res<String> {
     if uuid.is_empty() || uuid.len() > 160 || uuid.bytes().any(|b| !b.is_ascii_graphic()) {
         return Err(TARGET.into());
     }
@@ -33,10 +40,11 @@ pub(crate) fn hardware_request(v: &Value, hosts: &[Value], revision: u64) -> Res
     }
     let name = crate::string(&host["name"]).trim();
     let fqdn = crate::string(&host["fqdn"]).trim();
-    let requested = crate::string(&v["target"]).trim();
-    if [name, fqdn, requested]
-        .iter()
-        .any(|s| s.contains(['{', '}']))
+    if name.is_empty()
+        || fqdn.is_empty()
+        || [name, fqdn, requested]
+            .iter()
+            .any(|s| s.contains(['{', '}']))
     {
         return Err(TARGET.into());
     }
@@ -46,7 +54,6 @@ pub(crate) fn hardware_request(v: &Value, hosts: &[Value], revision: u64) -> Res
     {
         return Err(TARGET.into());
     }
-    let dns = validate(&dns)?;
     // Deux enregistrements associés au même nom, même avec deux UUID, ne
     // permettent pas d'attester la correspondance avec le poste Windows.
     if hosts.iter().any(|other| {
@@ -57,7 +64,7 @@ pub(crate) fn hardware_request(v: &Value, hosts: &[Value], revision: u64) -> Res
     }) {
         return Err(TARGET.into());
     }
-    Ok(json!({"action":"LiveHardware","uuid":uuid,"revision":revision,"target":dns}))
+    Ok(dns)
 }
 
 pub(super) fn read(c: &dyn Cim, name: &str, v: &Value, stop: Stop<'_>) -> Res<Value> {

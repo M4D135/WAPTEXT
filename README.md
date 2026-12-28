@@ -1,6 +1,6 @@
 # WAPTEXT
 
-Console de gestion de parc pour Windows x64, édition générique de développement 3.4-1. Le moteur, le client en ligne de commande et les installateurs sont en Rust. Les vues WebView2 emploient HTML, CSS et JavaScript. Les points d’entrée de l’agent WAPT restent en Python. Aucun exécutable PowerShell n’est requis par l’application.
+Console de gestion de parc pour Windows x64, édition générique de développement 3.5-1. Le moteur, le client en ligne de commande et les installateurs sont en Rust. Les vues WebView2 emploient HTML, CSS et JavaScript. Les points d’entrée de l’agent WAPT restent en Python. Aucun exécutable PowerShell n’est requis par l’application.
 
 ## Par où commencer
 

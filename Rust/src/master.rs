@@ -19,6 +19,7 @@ fn checked(s: &str) -> Option<Value> {
         return None;
     }
     crate::studio::locations::check(&v["sites"]).ok()?;
+    crate::studio::locations::unambiguous(&v["sites"]).ok()?;
     Some(v)
 }
 #[cfg(all(windows, not(test)))]
@@ -93,6 +94,13 @@ mod tests {
             .to_string()
             .replace("\"theme\":", r#""the\u006de":"system","theme":"#);
         assert!(checked(&twice).is_none());
+        let mut duplicate = v.clone();
+        duplicate["sites"]["places"].as_array_mut().unwrap().push(
+            json!({"label":"Ouest","aliases":["Câmpus"],"town":"","code":"BB"})
+        );
+        assert!(checked(&duplicate.to_string()).is_none());
+        assert!(checked("invalid").is_none());
+        assert!(checked(&" ".repeat(CAP + 1)).is_none());
         v["sites"]["places"][0]["code"] = json!("!!");
         assert!(checked(&v.to_string()).is_none());
         v["sites"]["places"] = json!([]);
@@ -109,7 +117,7 @@ mod tests {
     }
 }
 
-fn unique_keys(s: &str) -> bool {
+pub(crate) fn unique_keys(s: &str) -> bool {
     let b = s.as_bytes();
     let mut objects = Vec::<std::collections::BTreeSet<String>>::new();
     let mut i = 0;

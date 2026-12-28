@@ -87,10 +87,12 @@ pub fn due(v: &Value, day: u16, hour: u16, minute: u16) -> Result<bool, String> 
     if !(1..=7).contains(&day) || hour >= 24 || minute >= 60 {
         return Err("Heure locale indisponible.".into());
     }
-    let rows = slots(v)?;
+    Ok(active(&slots(v)?, day, hour * 60 + minute))
+}
+
+fn active(rows: &[Slot], day: u16, at: u16) -> bool {
     let today = usize::from(day - 1);
-    let at = hour * 60 + minute;
-    Ok(rows.is_empty()
+    rows.is_empty()
         || rows.iter().any(|slot| {
             if slot.start < slot.end {
                 slot.days[today] && (slot.start..slot.end).contains(&at)
@@ -98,13 +100,56 @@ pub fn due(v: &Value, day: u16, hour: u16, minute: u16) -> Result<bool, String> 
                 (slot.days[today] && at >= slot.start)
                     || (slot.days[(today + 6) % 7] && at < slot.end)
             }
-        }))
+        })
+}
+
+/// Prochaine bascule en heure murale. Ne déduit pas de durée réelle lors
+/// du changement de fuseau ou du passage heure d'été / heure d'hiver.
+#[allow(dead_code)]
+pub fn preview(v: &Value, day: u16, clock: &str) -> Result<Value, String> {
+    let rows = slots(v)?;
+    let minute = time(&serde_json::json!(clock))?;
+    if !(1..=7).contains(&day) {
+        return Err("Jour ISO attendu de 1 à 7.".into());
+    }
+    let current = active(&rows, day, minute);
+    let mut result = serde_json::json!({"mode":v["mode"],"day":day,"time":clock,
+        "active":current,"next":null});
+    for delta in 1..=7 * 1440 {
+        let clock = minute + delta;
+        let next_day = (day - 1 + clock / 1440) % 7 + 1;
+        let t = clock % 1440;
+        if active(&rows, next_day, t) != current {
+            result["next"] = serde_json::json!({"day":next_day,
+                "time":format!("{:02}:{:02}",t/60,t%60),"active":!current});
+            break;
+        }
+    }
+    Ok(result)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::json;
+    #[test]
+    fn prochaine_transition_ignore_les_chevauchements() {
+        let v = json!({"schema":1,"mode":"windows","windows":[
+            {"days":[7],"start":"23:00","end":"01:00"},
+            {"days":[1],"start":"00:30","end":"02:00"}]});
+        assert_eq!(
+            preview(&v, 7, "23:59").unwrap()["next"],
+            json!({"day":1,"time":"02:00","active":false})
+        );
+        assert_eq!(
+            preview(&v, 1, "02:00").unwrap()["next"],
+            json!({"day":7,"time":"23:00","active":true})
+        );
+        assert!(preview(&v, 1, "24:00").is_err());
+        assert!(preview(&v, 8, "12:00").is_err());
+        let a = json!({"schema":1,"mode":"always","windows":[]});
+        assert_eq!(preview(&a, 7, "00:00").unwrap()["next"], Value::Null);
+    }
     #[test]
     fn inclusif_et_exclusif() {
         let v = json!({"schema":1,"mode":"windows","windows":[{"days":[1,3],"start":"07:00","end":"09:00"},{"days":[1],"start":"08:45","end":"10:05"}]});

@@ -213,6 +213,7 @@ fn activity(row: &Value, tree: &mut Value) {
     let install = count("pending/install");
     let additional = count("pending/additional");
     if install.is_some() || additional.is_some() {
+        tree["wapt"]["pending_install_complete"] = json!(install.is_some() && additional.is_some());
         tree["wapt"]["pending_install_count"] =
             json!(install.unwrap_or_default() + additional.unwrap_or_default())
     }
@@ -320,7 +321,37 @@ fn project(row: &Value, uid: &str, limits: &mut Limits) -> Data {
     if !text.contains('\n') {
         text.push_str("\nRelevé partiel. Consultez les propriétés disponibles dans WAPT.");
     }
-    Ok(json!({"uuid":uid,"text":text,"tree":tree,"inventory":inventory,"contact":contact}))
+    let queue = crate::repair::queue(&tree["wapt"], time::OffsetDateTime::now_utc());
+    Ok(
+        json!({"uuid":uid,"text":text,"tree":tree,"inventory":inventory,"contact":contact,"queue":queue}),
+    )
+}
+
+// Une colonne aplatie ne doit jamais cacher une activité différente dans
+// le document imbriqué. L'inventaire reste utile sans autoriser une action.
+fn consistent(row: &Value) -> bool {
+    ["computer_name", "computer_fqdn"].iter().all(|&key| {
+        let direct = &row[key];
+        let nested = field(row, &format!("host_info/{key}"));
+        direct.is_null() || nested.is_null() || direct == nested
+    }) && [
+        "updated_on",
+        "running_tasks",
+        "pending/install",
+        "pending/additional",
+        "pending/upgrade",
+        "pending/remove",
+    ]
+    .iter()
+    .all(|key| {
+        let path = format!("last_update_status/{key}");
+        let actual = field(row, &path);
+        let nested = path.split('/').fold(row, |item, k| &item[k]);
+        let dotted = &row[path.replace('/', ".")];
+        [nested, dotted]
+            .into_iter()
+            .all(|item| item.is_null() || item == actual)
+    })
 }
 
 pub(super) fn load(reader: &mut Reader<'_>, uid: &str) -> Data {
@@ -329,17 +360,22 @@ pub(super) fn load(reader: &mut Reader<'_>, uid: &str) -> Data {
         encoded(uid)
     );
     let (status, content) = reader.fetch(&format!("{uri},{INVENTORY_DETAIL}"))?;
-    let response = if matches!(status, 400 | 422) {
+    let limited = matches!(status, 400 | 422);
+    let response = if limited {
         // Repli sur la projection minimale de la version précédente, jamais
         // sur les colonnes par défaut, un autre UUID ou une lecture Windows.
         reader.warnings.push(
             "WAPT a refusé les propriétés étendues. Relevé limité à la fiche technique.".into(),
         );
-        reader.request(&uri)?
+        let (status, content) = reader.fetch(&uri)?;
+        decode(status, content)?
     } else {
-        decode(status, content)?.data
+        decode(status, content)?
     };
-    let result = table(response, None)?;
+    if response.more || response.total > 1 {
+        return Err("Fiche WAPT incomplète ou ambiguë. Actualisez le parc.".into());
+    }
+    let result = table(response.data, None)?;
     let [row] = result.rows.as_slice() else {
         return Err("Poste absent ou ambigu dans WAPT. Actualisez le parc.".into());
     };
@@ -347,9 +383,48 @@ pub(super) fn load(reader: &mut Reader<'_>, uid: &str) -> Data {
         return Err("UUID différent de la sélection. Actualisez le parc.".into());
     }
     let mut limits = Limits::default();
-    let data = project(row, uid, &mut limits)?;
+    let mut data = project(row, uid, &mut limits)?;
+    if limited || !consistent(row) {
+        data["queue"] = json!({"state":"incomplete",
+            "message":"Projection WAPT limitée ou contradictoire. Contrôlez la file sur le poste."});
+    }
     if limits.truncated {
         reader.warnings.push("Liste partielle des profils ou des groupes locaux. Limite de 256 groupes et 2 048 membres atteinte.".into())
     }
     Ok(data)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn truncated_inventory_or_conflicting_activity_never_allows_restart() {
+        let row = json!({"uuid":"abc","computer_name":"pc-test","last_update_status/running_tasks":[],
+            "last_update_status":{"running_tasks":["activité masquée"]}});
+        for envelope in [
+            json!({"result":[row],"total":2}),
+            json!({"result":{"rows":[row],"has_more":true}}),
+        ] {
+            for fallback in [false, true] {
+                let mut initial = fallback;
+                let mut reader = Reader {
+                    warnings: vec![],
+                    get: &mut |_| {
+                        if std::mem::take(&mut initial) {
+                            return Ok(json!({"http_status":422}));
+                        }
+                        Ok(json!({"http_status":200,"content":envelope}))
+                    },
+                };
+                assert!(load(&mut reader, "abc").is_err());
+            }
+        }
+        let mut reader = Reader {
+            warnings: vec![],
+            get: &mut |_| Ok(json!({"http_status":200,"content":[row]})),
+        };
+        let result = load(&mut reader, "abc").unwrap();
+        assert_eq!(result["queue"]["state"], "incomplete");
+        assert!(!result.to_string().contains("activité masquée"));
+    }
 }

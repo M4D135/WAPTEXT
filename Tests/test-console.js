@@ -82,7 +82,7 @@ try{
  for(const width of [780,1280]){
   await page.setViewportSize({width,height:800});
   const targets=await page.locator('nav [data-go]').evaluateAll(els=>els.map(e=>e.dataset.go));
-  assert.equal(targets.length,32);assert.equal(new Set(targets).size,32);assert(targets.includes('Console'));
+  assert.equal(targets.length,33);assert.equal(new Set(targets).size,33);assert(targets.includes('Lots'));assert(targets.includes('Console'));
   for(const name of targets){
    await nav(name);await ready();
    assert.equal(await page.locator('.page:visible').getAttribute('id'),name);
@@ -96,6 +96,6 @@ try{
  await click('#pinGrid .actions button');await ready();assert.equal(await page.locator('#pins .wx-graph').count(),1);
  await click('#pinGrid button.red');await ready();assert.equal(await page.locator('#pinGrid .card').count(),0);
  assert.deepEqual(problems,[]);
- console.log('32 écrans dont Console, deux largeurs, 2 000 postes, liste, fiche, dépôt, rapport 24, épinglage, déconnexion/reconnexion. Aucun accès réseau.');
+ console.log('33 écrans dont Lots et Console, deux largeurs, 2 000 postes, liste, fiche, dépôt, rapport 24, épinglage, déconnexion/reconnexion. Aucun accès réseau.');
 }finally{await browser.close()}
 })().catch(err=>{console.error(err);process.exit(1)})

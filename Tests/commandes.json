@@ -64,6 +64,13 @@
   },
   {
     "cli": true,
+    "example": "selection.audit site VA",
+    "name": "selection.audit",
+    "summary": "Vérifie les identités sur tout le parc et la joignabilité du groupe filtré. Ne présume ni droits ni installation.",
+    "usage": "selection.audit [champ motif …]"
+  },
+  {
+    "cli": true,
     "example": "hosts.count status ERROR",
     "name": "hosts.count",
     "summary": "Compte les fiches du parc. Les paires de critères se cumulent avec ET.",

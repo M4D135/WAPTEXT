@@ -879,6 +879,39 @@ impl Queries {
         self.expired
     }
 
+    /// Relecture native de campagne sur les deux routes de consultation
+    /// existantes. Conserver les variantes et les témoins bruts pour repérer les
+    /// contradictions avant projection. Ces lignes ne sortent jamais du moteur.
+    pub(crate) fn campaign_rows(
+        &mut self,
+        package: Option<&str>,
+        mut get: impl FnMut(&str) -> Data,
+    ) -> Result<Vec<Value>, String> {
+        if self.expired {
+            return Err(EXPIRED.into());
+        }
+        let path = match package {
+            None => CATALOG,
+            Some(name) if crate::deploy::valid_package(name) => PACKAGE,
+            _ => return Err("Nom de paquet invalide.".into()),
+        };
+        let mut reader = Reader {
+            get: &mut get,
+            warnings: Vec::new(),
+        };
+        let rows = reader.batch(path, package);
+        if rows.as_ref().is_err_and(|e| e == EXPIRED) {
+            self.expired = true;
+            self.by_id.clear();
+        }
+        if !reader.warnings.is_empty() {
+            return Err(
+                "Lecture de campagne partielle. Vérifiez le périmètre avant de continuer.".into(),
+            );
+        }
+        rows
+    }
+
     pub fn run(
         &mut self,
         task: &Value,

@@ -10,7 +10,10 @@ struct Pin<'a> {
 }
 fn anchor(p: Point, center: Point, scale: f64) -> (f64, f64) {
     (
-        320.0 + (p.1 - center.1) * scale * center.0.to_radians().cos(),
+        320.0
+            + ((p.1 - center.1 + 180.).rem_euclid(360.) - 180.)
+                * scale
+                * center.0.to_radians().cos(),
         193.0 - (p.0 - center.0) * scale,
     )
 }
@@ -55,7 +58,24 @@ pub(super) fn draw(h: &mut String, sites: &Sites, p: &Places, current: &State) {
         lo = (lo.0.min(43.157), lo.1.min(4.230));
         hi = (hi.0.max(43.925), hi.1.max(5.814));
     }
-    let base = ((lo.0 + hi.0) / 2., (lo.1 + hi.1) / 2.);
+    // Retirer le plus grand intervalle vide en longitude. Deux agences
+    // voisines de part et d’autre du méridien 180° restent proches à l’écran.
+    if hi.1 - lo.1 > 180. {
+        let mut lons = pts.iter().map(|(_, p)| p.1).collect::<Vec<_>>();
+        lons.sort_by(f64::total_cmp);
+        let mut gap = lo.1 + 360. - hi.1;
+        for pair in lons.windows(2) {
+            if pair[1] - pair[0] > gap {
+                gap = pair[1] - pair[0];
+                lo.1 = pair[1];
+                hi.1 = pair[0] + 360.;
+            }
+        }
+    }
+    let base = (
+        (lo.0 + hi.0) / 2.,
+        ((lo.1 + hi.1) / 2. + 180.).rem_euclid(360.) - 180.,
+    );
     let zoom = current.zoom.min(3);
     let center = if zoom > 0 {
         coords(&current.center, p).unwrap_or(base)
@@ -138,7 +158,10 @@ pub(super) fn draw(h: &mut String, sites: &Sites, p: &Places, current: &State) {
         };
         let (x, y) = anchor(a, center, scale);
         let (u, v) = anchor(b, center, scale);
-        if [x, u].iter().all(|n| (2.0..638.0).contains(n))
+        if (a.1 - b.1).abs().min(360. - (a.1 - b.1).abs()) * scale * center.0.to_radians().cos()
+            + 1.
+            >= (x - u).abs()
+            && [x, u].iter().all(|n| (2.0..638.0).contains(n))
             && [y, v].iter().all(|n| (1.0..362.0).contains(n))
         {
             let _ = write!(

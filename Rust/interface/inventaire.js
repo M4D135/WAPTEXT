@@ -166,6 +166,12 @@
  }
  function draw(){
   const terms=norm(search.value).split(/\s+/).filter(Boolean);
+  // Sur Edge, toggle peut être différé jusqu'après la frappe suivante.
+  // Photographier les branches avant de remplacer la vue non filtrée.
+  if(treeRoot.dataset.filtered==='false'&&treeRoot.childElementCount){
+   expanded=new Set([...treeRoot.querySelectorAll('details[open]')].map(d=>d.dataset.branch))
+  }
+  treeRoot.dataset.filtered=String(terms.length>0);
   treeRoot.replaceChildren(box('iv-line iv-header',el('span','','Propriété'),el('span','','Valeur')));
   let n=0;
   function branch(parent,key,value,depth,path){

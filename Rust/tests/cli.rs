@@ -109,3 +109,20 @@ fn pilot_and_waves() {
         false
     );
 }
+
+#[test]
+fn audit_et_simulation_concordent() {
+    let v = call(
+        &["--demo", "--stdin"],
+        "// inventaire fictif\nselection.audit();",
+        0,
+    );
+    let summary = &v["data"]["outputs"][0];
+    assert_eq!(summary["count"], 2844);
+    assert_eq!(
+        summary["eligibility"],
+        serde_json::json!({
+            "ready":1896, "offline":948, "unknown":0, "invalid":0, "ambiguous":0
+        })
+    );
+}

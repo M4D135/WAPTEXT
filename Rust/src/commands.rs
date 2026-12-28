@@ -60,6 +60,7 @@ op!("waves.plan","waves.plan pilote taille sites|group|order [champ motif …]",
 op!("whoami","whoami","Affiche l’identité de lecture WAPT de cette session.","whoami()",0,0,true,false),
 op!("clear","clear","Efface les résultats de la console graphique.","clear()",0,0,false,false),
 op!("fields","fields","Liste les champs utilisables pour rechercher, filtrer et regrouper.","fields()",0,0,true,false),
+op!("selection.audit","selection.audit [champ motif …]","Vérifie les identités sur tout le parc et la joignabilité du groupe filtré. Ne présume ni droits ni installation.","selection.audit site VA",0,8,true,true),
 op!("hosts.count","hosts.count [champ motif …]","Compte les fiches du parc. Les paires de critères se cumulent avec ET.","hosts.count status ERROR",0,8,true,true),
 op!("hosts.find","hosts.find motif | champ motif …","Cherche un nom ou des champs. * remplace plusieurs caractères, ? un seul. Affiche les 50 premières fiches et le total.",r#"hosts.find("name","P*");"#,1,8,true,true),
 op!("hosts.show","hosts.show nom_ou_uuid","Consulte la fiche synthétique d’un nom, DNS ou UUID exact et unique.","hosts.show P990001VA101001",1,1,true,true),
@@ -201,7 +202,17 @@ fn host_op(
     let count = ids.len();
     out["count"] = json!(count);
     let mut s = format!("{count} / {} fiches", hosts.len());
-    if let Some(k) = group {
+    if name == "selection.audit" {
+        let states = crate::selection::classify(hosts);
+        let mut totals = json!({"ambiguous":0,"invalid":0,"offline":0,"unknown":0,"ready":0});
+        for &i in &ids {
+            let code = states[i].code();
+            totals[code] = json!(totals[code].as_u64().unwrap_or(0) + 1);
+        }
+        s += &format!(" · {} éligibles · {} ambiguës · {} invalides · {} hors ligne · {} sans état",
+            totals["ready"],totals["ambiguous"],totals["invalid"],totals["offline"],totals["unknown"]);
+        out["eligibility"] = totals;
+    } else if let Some(k) = group {
         let mut groups = BTreeMap::<String, usize>::new();
         for &i in &ids {
             let mut val = prop(&hosts[i], k);
@@ -302,7 +313,8 @@ pub fn run(
             return Err("Cette commande nécessite l’onglet Console.".into());
         }
         if !(spec.min..=spec.max).contains(&c.args.len()) {
-            return Err(format!("Syntaxe attendue    {}", spec.usage));
+            return Err(format!("Instruction {} · {} argument(s), attendu {} à {}. {}. Exemple    {}",
+                i + 1, c.args.len(), spec.min, spec.max, spec.usage, spec.example));
         }
         if !spec.cli && i + 1 != calls.len() && spec.name != "clear" {
             return Err("Placez la navigation en dernière instruction.".into());

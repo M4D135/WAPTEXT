@@ -92,7 +92,16 @@ fn glpi(text: &str) -> Data {
                 if sites.len() >= 250 || r[id].is_empty() || !ids.insert(r[id].clone()) {
                     return Err(CSV.into());
                 }
-                let number = |i: usize| r[i].replace(',', ".").parse::<f64>().map_err(|_| CSV);
+                let number = |i: usize| -> Result<Option<f64>, &str> {
+                    if r[i].is_empty() {
+                        return Ok(None);
+                    }
+                    let x = r[i].replace(',', ".").parse::<f64>().map_err(|_| CSV)?;
+                    if !x.is_finite() {
+                        return Err(CSV);
+                    }
+                    Ok(Some(x))
+                };
                 let aliases: Vec<_> = r[alias]
                     .split('|')
                     .map(str::trim)
@@ -108,7 +117,11 @@ fn glpi(text: &str) -> Data {
     }
     let mut places = Vec::new();
     for (id, mut site) in sites {
-        site["town"] = json!(towns.get(&id).ok_or(CSV)?);
+        site["town"] = if id.is_empty() {
+            json!("")
+        } else {
+            json!(towns.get(&id).ok_or(CSV)?)
+        };
         places.push(site)
     }
     Ok(json!({"format":FMT,"places":places}))
@@ -122,7 +135,10 @@ pub(super) fn prepare(before: &Value, raw: &str, mode: &str) -> Data {
         glpi(text)?
     } else {
         let value: Value = serde_json::from_str(text).map_err(|_| INVALID)?;
-        if value.get("OUSite").is_some() && value["format"] != FMT {
+        if !crate::master::unique_keys(text) {
+            return Err(INVALID.into());
+        }
+        if value.get("OUSite").is_some() && value.get("format").is_none() {
             pesto = true;
             super::pesto::parse(&value)?
         } else {
@@ -130,6 +146,7 @@ pub(super) fn prepare(before: &Value, raw: &str, mode: &str) -> Data {
         }
     };
     check(&incoming)?;
+    unambiguous(&incoming)?;
     if !matches!(mode, "complete" | "keep" | "replace" | "all") {
         return Err("Choix de fusion invalide.".into());
     }
@@ -218,6 +235,7 @@ pub(super) fn prepare(before: &Value, raw: &str, mode: &str) -> Data {
     }
     let next = json!({"format":FMT,"places":rows});
     check(&next)?;
+    unambiguous(&next)?;
     Ok(next)
 }
 
@@ -265,6 +283,24 @@ mod tests {
             assert_eq!(prepare(&mapped, &raw, "complete").unwrap(), mapped);
         }
     }
+    #[test]
+    fn lieux_incomplets_sans_coordonnees_et_ambiguite() {
+        let empty = json!({"format":FMT,"places":[]});
+        let missing = TABLE.replace("43,123;5.25", ";");
+        let cfg = prepare(&empty, &missing, "complete").unwrap();
+        assert!(cfg["places"][0]["lat"].is_null());
+        assert_eq!(cfg, prepare(&cfg, &missing, "complete").unwrap());
+        for raw in [
+            TABLE.replace("43,123", ""),
+            TABLE.replace("43,123;5.25", "NaN;NaN"),
+            format!("{TABLE}Site;zz;b;Autre;Ouest;46;1;;\n"),
+            cfg.to_string()
+                .replace(r#""town":"#, r#""to\u0077n":"X","town":"#),
+        ] {
+            assert!(prepare(&empty, &raw, "complete").is_err());
+        }
+    }
+
     #[test]
     fn rejets() {
         let empty = json!({"format":FMT,"places":[]});

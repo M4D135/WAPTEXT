@@ -283,7 +283,12 @@ fn run(v: &Value, log: &mut File) -> Event {
                 if source(pid) != endpoint {
                     return Ok("port_agent_non_confirme");
                 }
-                match probe() {
+                let activity = probe();
+                // Un changement de propriétaire durant une requête invalide les deux preuves.
+                if source(pid) != endpoint {
+                    return Ok("agent_change");
+                }
+                match activity {
                     Some(Activity::Idle) => {}
                     Some(Activity::Busy) => return Ok("arret_differe_taches"),
                     Some(Activity::Unknown) => return Ok("arret_differe_schema_inconnu"),

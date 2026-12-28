@@ -25,7 +25,13 @@ impl Pending {
             .fill(&mut bytes)
             .map_err(|_| "Impossible de créer la confirmation.")?;
         Ok(Self {
-            request: json!({"action":command["action"],"target":command["target"],"follow":command["follow"]==true}),
+            request: if command["action"] == "RestartService" && command["repair"] == true {
+                // La requête est reconstruite par restart_request avant confirmation.
+                json!({"action":"RestartService","target":command["target"],"repair":true,
+                    "uuid":command["uuid"],"revision":command["revision"],"verified":command["verified"]})
+            } else {
+                json!({"action":command["action"],"target":command["target"],"follow":command["follow"]==true})
+            },
             token: URL_SAFE_NO_PAD.encode(bytes),
             created: Instant::now(),
         })
@@ -96,6 +102,7 @@ pub struct Controller<'a> {
     initial: (String, String),
     directory: directory::Directory,
     session: admin::Session,
+    simulation: crate::repair::Simulation,
     studio: crate::studio::Studio,
     fleet: Vec<Value>,
     pending: Option<Pending>,
@@ -109,6 +116,7 @@ impl<'a> Controller<'a> {
             initial: ops::resolve(&args.computer, &args.dns, &args.ip),
             directory: Default::default(),
             session: Default::default(),
+            simulation: Default::default(),
             studio: Default::default(),
             fleet: vec![],
             pending: None,
@@ -156,6 +164,10 @@ impl<'a> Controller<'a> {
             "Move" | "Rename" | "Restart" | "StartService" | "RestartService"
         ) {
             return Ok(None);
+        }
+        if action == "RestartService" && v.get("repair").is_some() {
+            self.session.identity()?;
+            *v = crate::repair::restart_request(v, &self.session.hosts, self.session.revision)?;
         }
         let name = ops::validate(string(&v["target"]))?;
         v["target"] = json!(name);
@@ -210,6 +222,9 @@ impl<'a> Controller<'a> {
                 || matches!(string(&v["op"]), "probe" | "connect" | "SetupTLS");
             let previous = self.session.revision;
             let response = self.session.handle(v, self.root, gui, active);
+            if reset || previous != self.session.revision {
+                self.simulation = Default::default();
+            }
             if reset || (previous != 0 && self.session.revision == 0) {
                 self.studio.forget();
                 self.directory.clear_plans();
@@ -267,6 +282,11 @@ impl<'a> Controller<'a> {
     ) -> Data {
         match action {
             "Init" => self.init(),
+            "RepairHost" => {
+                self.session.identity()?;
+                self.simulation
+                    .run(v, &self.session.hosts, self.session.revision)
+            }
             "LiveHardware" => {
                 self.session.identity()?;
                 let request = ops::hardware_request(v, &self.session.hosts, self.session.revision)?;
@@ -346,6 +366,8 @@ impl<'a> Controller<'a> {
                     "UseAccount" | "SaveAccount" | "SessionAccount" | "DeleteAccount"
                 ) {
                     self.fleet.clear();
+                    self.session.invalidate_deployment();
+                    self.simulation = Default::default();
                     self.studio.forget();
                 }
                 Ok(result)
@@ -370,6 +392,26 @@ impl<'a> Controller<'a> {
                 } else {
                     let (pc, local) = ops::support_target(action, string(&v["target"]))?;
                     diagnostics::event("target", if local { "local" } else { "network" }, 0, None);
+                    if action == "RestartService" && v["repair"] == true {
+                        self.session.identity()?;
+                        let exact = crate::repair::restart_request(
+                            v,
+                            &self.session.hosts,
+                            self.session.revision,
+                        )?;
+                        // Vérifier de nouveau le service et la file après la décision humaine.
+                        let service = self.directory.service_status(Some(&pc))?;
+                        if service["state"] != "En cours d’exécution" {
+                            return Err("État du service modifié. Contrôlez-le à nouveau.".into());
+                        }
+                        let inventory = self.session.api(
+                            json!({"op":"inventory","arg":exact["uuid"]}),
+                            self.root,
+                            stop,
+                            &mut *progress,
+                        )?;
+                        crate::repair::verify_activity(&inventory, &exact)?;
+                    }
                     if action == "Service" {
                         if stop() {
                             return Err("Contrôle interrompu.".into());

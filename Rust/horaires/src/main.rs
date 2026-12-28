@@ -148,6 +148,22 @@ fn main() -> ExitCode {
                 ExitCode::from(2)
             }
         },
+        [cmd, path, day, clock] if cmd == "--preview" => {
+            let result = open(Path::new(path)).and_then(|f| read(&f)).and_then(|v| {
+                let day = day.to_str().and_then(|n| n.parse().ok()).unwrap_or(0);
+                policy::preview(&v, day, clock.to_str().unwrap_or(""))
+            });
+            match result {
+                Ok(data) => {
+                    println!("{data}");
+                    ExitCode::SUCCESS
+                }
+                Err(e) => {
+                    eprintln!("{e}");
+                    ExitCode::from(2)
+                }
+            }
+        }
         [cmd] if cmd == "--tick" => {
             #[cfg(windows)]
             {
@@ -160,7 +176,7 @@ fn main() -> ExitCode {
             }
         }
         _ => {
-            eprintln!("Usage : Waptext-Horaires --check <fichier> ou --tick");
+            eprintln!("Usage : Waptext-Horaires --check <fichier> ou --preview <fichier> <jour ISO> <HH:MM> ou --tick");
             ExitCode::from(2)
         }
     }

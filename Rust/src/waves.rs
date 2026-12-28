@@ -14,34 +14,6 @@ fn site(host: &Value) -> String {
     field(host, "businessSite").to_uppercase()
 }
 
-// Le nom court peut être saisi comme FQDN dans l'une ou l'autre des colonnes.
-// Une fiche incohérente doit, elle aussi, signaler ses homonymes dans le parc.
-fn collisions(hosts: &[Value]) -> HashSet<usize> {
-    let mut duplicates = HashSet::new();
-    let mut seen = HashMap::new();
-    for (index, h) in hosts.iter().enumerate() {
-        for key in ["name", "fqdn", "uuid"] {
-            let uid = key == "uuid";
-            let raw = field(h, key);
-            let name = if uid {
-                raw
-            } else {
-                raw.split('.').next().unwrap_or("")
-            };
-            if name.is_empty() {
-                continue;
-            }
-            if let Some(first) = seen.insert((uid, name.to_ascii_lowercase()), index) {
-                if first != index {
-                    duplicates.insert(first);
-                    duplicates.insert(index);
-                }
-            }
-        }
-    }
-    duplicates
-}
-
 fn by_site(indices: Vec<usize>, hosts: &[Value], mode: &str) -> Vec<Vec<usize>> {
     if mode == "order" {
         return vec![indices];
@@ -101,7 +73,8 @@ pub fn prepare(input: &Value, hosts: &[Value], revision: u64) -> Result<Value, S
     let mut ready = vec![];
     let mut excluded = vec![];
     let mut offline = vec![];
-    let duplicates = collisions(hosts);
+    use crate::selection::Eligibility::*;
+    let eligibility = crate::selection::classify(hosts);
     for value in raw {
         let index = value
             .as_u64()
@@ -111,22 +84,10 @@ pub fn prepare(input: &Value, hosts: &[Value], revision: u64) -> Result<Value, S
         if !seen.insert(index) {
             return Err("Poste sélectionné plusieurs fois.".into());
         }
-        let h = &hosts[index];
-        // Réutiliser la validation pure de l'identité faite par le planificateur WAPT.
-        // Un seul élément par appel évite une réindexation du parc pour chaque cible.
-        if duplicates.contains(&index)
-            || field(h, "name").is_empty()
-            || crate::deploy::plan(
-                &json!({"op":"audit","uuids":[h["uuid"]]}),
-                std::slice::from_ref(h),
-            )
-            .is_err()
-        {
-            excluded.push(index);
-        } else if only_online && !online(h) {
-            offline.push(index);
-        } else {
-            ready.push(index);
+        match eligibility[index] {
+            Ambiguous | Invalid => excluded.push(index),
+            Offline | Unknown if only_online => offline.push(index),
+            _ => ready.push(index),
         }
     }
     let mut waves = vec![];

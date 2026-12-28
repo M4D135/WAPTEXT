@@ -134,7 +134,7 @@ pub fn run() -> Result<(), String> {
         if raw.len() <= 256
             && serde_json::from_str::<Value>(raw).is_ok_and(|v| v == json!({"op":"export"}))
         {
-            match session.archive().and_then(|bytes| save(owner, &bytes)) {
+            match session.verified_archive().and_then(|bytes| save(owner, &bytes)) {
                 Ok(()) => json!({"ok":true,"exported":true}),
                 Err(error) => json!({"ok":false,"error":error}),
             }

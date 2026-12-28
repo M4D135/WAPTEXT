@@ -67,6 +67,12 @@ try{
   await click('#q-pin');await click('#pinSave');await ready()
  };
  await pin('24','pie');await pin('10','bar');
+ const table='[data-pin-id="24"] .pw-table';
+ await page.press(table+' summary','Enter');await page.waitForSelector(table+' tbody tr');
+ assert.equal(await page.locator(table+' tbody tr').count(),20);
+ await click(table+' button:has-text("Suivante")');
+ assert.match(await page.textContent(table+' tbody tr:first-child'),/PC-CE-0021/);
+ await page.press(table+' summary','Enter');
  await click('[data-scope=stale]');const initial=await count('.db-count');assert(initial>0&&initial<162);
  await click('#pinCheck-24');await matched(162);
  await click('#pinCheck-10');await matched(213);
@@ -97,6 +103,8 @@ try{
  await page.fill('#pinEditSection','Sécurité');await page.press('#pinEditSection','Enter');await ready();
  const saved=await page.evaluate(()=>window.captured);
  assert.equal(saved[0].section,'Sécurité');assert.equal(saved[0].size,'wide');
+ await click('#pinUndo');await ready();assert.equal(await page.evaluate(()=>window.captured[0].section),undefined);
+ await click('#pinRedo');await ready();assert.equal(await page.evaluate(()=>window.captured[0].section),'Sécurité');
  assert(!JSON.stringify(saved).includes('PC-'));assert(!JSON.stringify(saved).includes('checked'));
  await click('#pinArrange');await click('#pinAdd');
  await page.fill('#widgetSearch','#25');await screen('Catalogue-widgets');await click('[data-add="25"]');await ready();
@@ -107,12 +115,16 @@ try{
  await click('#pinCheck-18');await ready();
  assert(await page.isDisabled('#pinCheck-18'));assert(!await page.isChecked('#pinCheck-18'));await matched(80);
  await click('#dash-refresh');await ready();assert.equal(await page.locator('#pinGrid input:checked').count(),0);
+ // Un rapport reçu après une nouvelle lecture ne peut plus servir de cible.
+ await page.evaluate(()=>window.dispatchEvent(new CustomEvent('wxReport',{detail:{id:'24',data:{columns:['computer_name'],values:[['PC-CE-0001']]}}})));
+ assert.equal(await page.locator('#pinGrid .pw-table').count(),0);
  for(const width of [780,1050,1440]){
   await page.setViewportSize({width,height:820});
   assert(await page.locator('#main').evaluate(el=>el.scrollWidth<=el.clientWidth+1),'largeur '+width)
  }
  await click('#apiOpen');await click('#apiLogout');await ready();assert.equal(await page.locator('#pinGrid .card').count(),0);
  await login();assert.equal(await page.locator('#pinGrid .card').count(),4);
+ assert(await page.isHidden('#pinUndo'));assert(await page.isHidden('#pinRedo'));
  assert.equal(await page.locator('#pinGrid .wx-graph, #pinGrid input:checked').count(),0);
  assert.deepEqual(problems,[]);
  console.log('2 843 postes simulés. 162 + 113, 213 distincts, 62 communs, 13 par site. Filtres restaurés, compteurs, catalogue, organisation et déconnexion vérifiés.')

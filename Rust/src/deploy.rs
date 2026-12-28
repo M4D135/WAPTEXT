@@ -108,27 +108,62 @@ fn valid_uuid(s: &str) -> bool {
         && uid != "ffffffff-ffff-ffff-ffff-ffffffffffff"
 }
 
-fn valid_package(s: &str) -> bool {
+pub(crate) fn valid_package(s: &str) -> bool {
     (1..=255).contains(&s.len())
         && s.as_bytes()[0].is_ascii_alphanumeric()
         && s.bytes()
             .all(|b| b.is_ascii_alphanumeric() || b"-_.+".contains(&b))
 }
 
-fn valid_dns(s: &str) -> bool {
-    s.len() <= 253
-        && s.split('.').all(|label| {
-            (1..=63).contains(&label.len())
-                && !label.starts_with('-')
-                && !label.ends_with('-')
-                && label
-                    .bytes()
-                    .all(|b| b.is_ascii_alphanumeric() || b == b'-')
-        })
-}
-
 fn dns(s: &str) -> &str {
     s.strip_suffix('.').unwrap_or(s)
+}
+
+// Le nom court peut être saisi comme FQDN dans l'une ou l'autre des colonnes.
+// Une fiche incohérente doit, elle aussi, signaler ses homonymes dans le parc.
+pub(crate) fn collisions(hosts: &[Value]) -> HashSet<usize> {
+    let mut duplicates = HashSet::new();
+    let mut seen = HashMap::new();
+    for (index, h) in hosts.iter().enumerate() {
+        for key in ["name", "fqdn", "uuid"] {
+            let uid = key == "uuid";
+            let raw = h[key].as_str().unwrap_or_default().trim();
+            let name = if uid {
+                raw
+            } else {
+                raw.split('.').next().unwrap_or("")
+            };
+            if name.is_empty() {
+                continue;
+            }
+            if let Some(first) = seen.insert((uid, name.to_ascii_lowercase()), index) {
+                if first != index {
+                    duplicates.insert(first);
+                    duplicates.insert(index);
+                }
+            }
+        }
+    }
+    duplicates
+}
+
+/// Même contrôle pour les vagues et les demandes individuelles. Le nom
+/// court ne suffit jamais à fabriquer une adresse de destination.
+pub(crate) fn identity(host: &Value) -> Result<(&str, &str, &str), String> {
+    let uuid = host["uuid"]
+        .as_str()
+        .filter(|s| valid_uuid(s))
+        .ok_or("UUID WAPT absent ou invalide.")?;
+    let fqdn = dns(host["fqdn"].as_str().unwrap_or_default());
+    if !fqdn.contains('.') || crate::ops::resolve("", fqdn, "").0 != fqdn {
+        return Err("Nom DNS complet absent ou invalide dans l’inventaire WAPT.".into());
+    }
+    let short = fqdn.split('.').next().unwrap_or("");
+    let name = host["name"].as_str().unwrap_or_default();
+    if !name.eq_ignore_ascii_case(short) && !name.eq_ignore_ascii_case(fqdn) {
+        return Err("Le nom du poste ne correspond pas au nom DNS WAPT.".into());
+    }
+    Ok((uuid, name, fqdn))
 }
 
 pub fn plan(input: &Value, hosts: &[Value]) -> Result<Plan, String> {
@@ -154,7 +189,11 @@ pub fn plan(input: &Value, hosts: &[Value]) -> Result<Plan, String> {
         .filter(|v| !v.is_empty())
         .ok_or("Sélectionnez explicitement au moins un poste WAPT.")?;
     let mut index = HashMap::with_capacity(hosts.len());
-    for h in hosts {
+    let ambiguous = collisions(hosts);
+    for (i, h) in hosts.iter().enumerate() {
+        if ambiguous.contains(&i) {
+            continue;
+        }
         if let Some(uid) = h["uuid"].as_str() {
             index
                 .entry(uid.to_ascii_lowercase())
@@ -174,25 +213,14 @@ pub fn plan(input: &Value, hosts: &[Value]) -> Result<Plan, String> {
             .get(&key)
             .copied()
             .flatten()
-            .ok_or("UUID absent ou ambigu dans le parc WAPT actuel.")?;
+            .ok_or("UUID ou nom de poste absent ou ambigu dans le parc WAPT actuel.")?;
         if !selected.insert(key) {
             return Err("Un poste est sélectionné plusieurs fois.".into());
         }
-        let fqdn = dns(host["fqdn"].as_str().unwrap_or(""));
-        if !valid_dns(fqdn) {
-            return Err("Nom DNS absent ou invalide dans l’inventaire WAPT.".into());
-        }
-        let short = fqdn.split('.').next().unwrap_or("");
-        let name = host["name"]
-            .as_str()
-            .filter(|s| !s.is_empty())
-            .unwrap_or(short);
-        if !name.eq_ignore_ascii_case(short) && !name.eq_ignore_ascii_case(fqdn) {
-            return Err("Le nom du poste ne correspond pas au nom DNS WAPT.".into());
-        }
+        let (uuid, name, fqdn) = identity(host)?;
         // Garder la casse de la clé telle qu’enregistrée sur le serveur.
         targets.push(Target {
-            uuid: host["uuid"].as_str().unwrap_or_default().to_owned(),
+            uuid: uuid.to_owned(),
             name: name.into(),
             fqdn: fqdn.into(),
         });
@@ -723,6 +751,23 @@ mod tests {
             h["fqdn"] = v;
             assert!(plan(&request, &[h]).is_err());
         }
+    }
+
+    #[test]
+    fn require_fqdn_and_refuse_names_shared_outside_the_selection() {
+        let request = json!({"op":"audit","uuids":[UID]});
+        for (fqdn, name) in [
+            ("pc-1", "pc-1"),
+            ("192.0.2.1", "192"),
+            ("0x7f.0.0.1", "0x7f"),
+            ("192.0.2.1.", "192.0.2.1"),
+        ] {
+            let host = json!({"uuid":UID,"name":name,"fqdn":fqdn});
+            assert!(plan(&request, &[host]).is_err());
+        }
+        let mut other = machine(2);
+        other["fqdn"] = json!("PC-1.other.invalid");
+        assert!(plan(&request, &[machine(1), other]).is_err());
     }
 
     #[test]
