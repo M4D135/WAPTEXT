@@ -18,25 +18,25 @@ mod enterprise;
 mod http;
 mod imaging;
 mod insights;
-mod selection;
 mod liste;
+mod master;
 mod menu;
 mod native;
 mod ops;
 mod permissions;
 mod pesto_work;
 mod prefs;
-mod master;
 mod profile;
 mod queries;
 mod repair;
+mod schedule;
+mod selection;
 mod settings;
 mod sites;
 mod studio;
 mod transport;
 mod wads;
 mod waves;
-mod schedule;
 #[cfg(windows)]
 mod window;
 mod workshop;
@@ -221,7 +221,8 @@ fn route(raw: &str) -> Route {
         }
         "Api" => match string(&v["op"]) {
             "probe" | "connect" | "hosts" | "catalog" | "package" | "host" | "inventory"
-            | "equipment" | "server" | "software" | "updates" => (),
+            | "tracking" | "tasks" | "reports" | "equipment" | "server" | "software"
+            | "updates" => (),
             "report" => {
                 let arg = string(&v["arg"]);
                 if arg.is_empty()
@@ -241,14 +242,15 @@ fn route(raw: &str) -> Route {
                 return reject(op, "Seule la simulation de dépendances est disponible.");
             }
         }
-        "CreateHours" | "LiveHardware" | "Waves" | "Console" | "Admin" | "Stop" | "Init" | "SaveViews" | "SaveStyle"
-        | "SavePins" | "ApiLogout" | "BuildWapt" | "SignWapt" | "UploadWapt" | "Paste" | "Copy"
-        | "AtelierCopy" | "ImportList" | "ExportFleet" | "SaveList" | "AtelierSave" | "Inspect"
-        | "UseAccount" | "DeleteAccount" | "TestAccount" | "SaveAccount" | "SessionAccount"
-        | "ApplyMenu" | "RestoreMenu" | "CopyLaps" | "Fleet" | "Names" | "Network" | "Ping"
-        | "Service" | "StartService" | "RestartService" | "Cache" | "Journaux" | "OpenLogs"
-        | "OpenCache" | "Share" | "Laps" | "FindOU" | "Move" | "FindName" | "Rename"
-        | "Restart" | "Diagnostic" | "Decision" | "ResetLaps" | "DirectoryCard" | "Studio" => (),
+        "CreateHours" | "LiveHardware" | "Waves" | "Console" | "Admin" | "Stop" | "Init"
+        | "SaveViews" | "SaveStyle" | "SavePins" | "ApiLogout" | "BuildWapt" | "SignWapt"
+        | "UploadWapt" | "Paste" | "Copy" | "AtelierCopy" | "ImportList" | "ExportFleet"
+        | "SaveList" | "AtelierSave" | "Inspect" | "UseAccount" | "DeleteAccount"
+        | "TestAccount" | "SaveAccount" | "SessionAccount" | "ApplyMenu" | "RestoreMenu"
+        | "CopyLaps" | "Fleet" | "Names" | "Network" | "Ping" | "Service" | "StartService"
+        | "RestartService" | "Cache" | "Journaux" | "OpenLogs" | "OpenCache" | "Share" | "Laps"
+        | "FindOU" | "Move" | "FindName" | "Rename" | "Restart" | "Diagnostic" | "Decision"
+        | "ResetLaps" | "DirectoryCard" | "Studio" => (),
         _ => return reject(op, "Action indisponible."),
     }
     Route::Native(v)
@@ -338,6 +340,17 @@ fn app() -> Result<(), String> {
 #[cfg(windows)]
 pub fn run_gui() {
     if let Err(message) = app() {
+        // La sonde de recette doit pouvoir terminer sur un bureau non interactif.
+        if std::env::args().skip(1).any(|s| s == "--verifier") {
+            eprintln!("{message}");
+            std::process::exit(if message.contains("40 secondes") {
+                124
+            } else if message.contains("WebView2 indisponible") {
+                3
+            } else {
+                1
+            });
+        }
         use windows::{core::HSTRING, Win32::UI::WindowsAndMessaging::*};
         unsafe {
             let _ = MessageBoxW(
@@ -418,7 +431,7 @@ mod tests {
             route(r#"{"action":"System","target":"PC-DEMO"}"#),
             Route::Local(reply) if reply.contains("Action indisponible.")
         ));
-        for op in ["inventory", "equipment"] {
+        for op in ["inventory", "equipment", "tracking", "tasks"] {
             let message = json!({"action":"Api","op":op,"arg":"test-uuid"});
             assert!(matches!(route(&message.to_string()), Route::Native(v) if v == message));
         }

@@ -115,7 +115,7 @@
   })
  }
  // Seules les lignes de la page courante entrent dans le DOM.
- function grid(title,columns,items,filter){
+ function grid(title,columns,items,filter,track){
   const query=input('','Filtrer les résultats','search'),toolbar=box('pa-filter',query);
   const itemsView=items.map(row=>{
    const cells=columns.map(([key,,format])=>format?format(row[key],row):clean(row[key]));
@@ -127,6 +127,7 @@
   const table=el('table');table.setAttribute('aria-label',title);
   const header=el('thead'),titles=el('tr'),body=el('tbody');
   for(const [,label] of columns){const h=el('th','',label);h.scope='col';titles.append(h)}
+  if(track)titles.append(el('th','','Suivi WAPT'));
   header.append(titles);table.append(header,body);
   const holder=box('pa-holder',table);holder.tabIndex=0;
   const empty=el('div','pa-empty');
@@ -143,9 +144,10 @@
    empty.textContent=items.length?'Aucune ligne ne correspond aux filtres.':'Aucune donnée disponible.';
    count.textContent=fmt(filtered.length)+' / '+fmt(items.length);
    const fragment=document.createDocumentFragment();
-   for(const {cells} of filtered.slice((page-1)*50,page*50)){
+   for(const {cells,row:item} of filtered.slice((page-1)*50,page*50)){
     const row=el('tr');
     for(const c of cells){const td=el('td');td.append(c||'—');row.append(td)}
+    if(track){const td=el('td');td.append(track([item]));row.append(td)}
     fragment.append(row)
    }
    body.replaceChildren(fragment);holder.scrollTop=0
@@ -259,6 +261,7 @@
  const explanation=el('small');let directReady=false;
  const outcome=box('stack');outcome.hidden=true;
  const progress=el('progress');progress.setAttribute('aria-label','Progression de l’envoi WAPT');
+ let stageContext='';
  const stage=el('p'),stop=button('Arrêter','stop',()=>{},'danger');
  stop.onclick=()=>{if(sending){byId('stop')?.click();stop.disabled=true}};
  const running=card(box('between',stage,stop),progress,el('small','','L’arrêt laisse en place les demandes déjà envoyées.'));running.hidden=true;
@@ -332,10 +335,11 @@
     err.set('La sélection a changé. Préparez une nouvelle demande.','warning');return
    }
    planSerial++;sending=true;running.hidden=false;outcome.hidden=true;outcome.replaceChildren();
-   progress.max=plan.count;progress.value=0;stage.textContent='Transmission des demandes…';stop.disabled=false;
+   stageContext=[context,operations.find(item=>item[0]===plan.op)?.[1],plan.package].filter(Boolean).join(' · ');
+   progress.max=plan.count;progress.value=0;stage.textContent=stageContext+' · Contrôles avant envoi…';stop.disabled=false;
    updateButtons();
    call('DeployConfirm',{token:plan.token,answer:plan.question},data=>{
-    finish();renderOutcome(data);if(context&&data.step)drawStep(data.step)
+    finish();renderOutcome(data,plan);if(context&&data.step)drawStep(data.step)
    },text=>{finish();err.set(text+' Vérifiez le journal WAPT avant toute relance.','warning')})
   }
   const review=box('stack dialog-content',title,el('p','',plan.question),
@@ -343,21 +347,59 @@
     box('pa-dialog-controls',cancel,confirm));
   dialog.replaceChildren(review);dialog.showModal();cancel.focus()
  }
- function finish(){sending=false;running.hidden=true;stage.textContent='';progress.value=0;updateButtons()}
+ function finish(){sending=false;running.hidden=true;stageContext=stage.textContent='';progress.value=0;updateButtons()}
  window.addEventListener('wxAdminProgress',event=>{
   if(!sending)return;
   const p=event.detail||{};
-  stage.textContent=[p.status,p.stats].filter(Boolean).join(' · ');
+  stage.textContent=[stageContext,p.status,p.stats].filter(Boolean).join(' · ');
   if(p.total>0)progress.max=p.total;
   if(Number.isFinite(p.done))progress.value=p.done;
   if(p.canStop===false)stop.disabled=true
  });
- function renderOutcome(data){
+ // Les raccourcis de lecture gardent le paquet de l'étape ou de la demande
+ // confirmée, jamais la valeur du champ de saisie modifié après l'envoi.
+ let trackingEpoch=0;
+ function tracker(rows,packageName,step=false){
+  const epoch=trackingEpoch,snapshot=window.wxSource?.current?.(),revision=snapshot?.revision;
+  const name=/^[a-z0-9][a-z0-9_.+-]{0,254}$/i.test(clean(packageName))?clean(packageName):'';
+  const uid=r=>clean(r?.uuid).toLowerCase(),dns=r=>clean(r?.fqdn).toLowerCase().replace(/\.$/,'');
+  const records=new Map(),unique=new Set(),duplicates=new Set();
+  for(const r of rows){
+   const key=uid(r);if(unique.has(key))duplicates.add(key);unique.add(key)
+  }
+  for(const h of arr(snapshot?.hosts)){
+   const key=uid(h);
+   if(key&&unique.has(key))records.set(key,records.has(key)?null:h)
+  }
+  const current=()=>epoch===trackingEpoch&&Number.isSafeInteger(revision)&&revision>0&&
+   window.wxSource?.current?.()?.revision===revision&&typeof window.wxTracking?.open==='function';
+  return (list,whole=false)=>{
+   const contacts=[];
+   if(list.length<=1000)for(const r of list){
+    const key=uid(r),h=records.get(key);
+    if(!h||duplicates.has(key)||!clean(h.name)||!dns(h)||dns(h)!==dns(r)||
+       clean(h.name).toLowerCase()!==clean(r.name).toLowerCase())break;
+    contacts.push({uuid:h.uuid,name:h.name,package:name})
+   }
+   const valid=!!contacts.length&&contacts.length===list.length;
+   const b=button(whole?'Suivre l’étape ('+fmt(list.length)+')':'File et journaux','logs',()=>{
+    if(!valid||!current()||step&&(!campaign||!sameScope(campaign.source,scope())))return;
+    window.wxTracking.open(contacts)
+   },whole?'outline':'link');
+   b.classList.add('pa-track');b.disabled=!valid||!current();
+   if(b.disabled)b.title=list.length>1000?'Consultez les lignes individuellement au-delà de 1 000 postes.':'Relevé ou identité indisponible. Actualisez le parc.';
+   else if(step){b.dataset.stepTrack='';b.disabled=!!byId('cart-read')?.disabled}
+   if(!whole)b.setAttribute('aria-label','File et journaux · '+clean(list[0]?.name)+(name?' · '+name:''));
+   return b
+  }
+ }
+ function renderOutcome(data,plan){
   const labels=[['sent','Acceptées','ok'],['failed','Échecs','bad'],['unknown','À vérifier','warn'],['skipped','Non envoyées','']];
   const label={sent:'Acceptée',failed:'Échec',unknown:'À vérifier',skipped:'Non envoyée'};
+  const packageName=data.op===plan.op&&data.package===plan.package?data.package:'';
   const detail=grid('Résultats de l’envoi',[['name','Poste'],['fqdn','Nom DNS'],
     ['status','Demande',s=>tag(label[s]||'Indéterminée',labels.find(l=>l[0]===s)?.[2]||'')],['detail','Détail']],arr(data.rows),
-    {label:'Tous les états',key:'status',options:labels});
+    {label:'Tous les états',key:'status',options:labels},tracker(arr(data.rows),packageName));
   const action=operations.find(item=>item[0]===data.op)?.[1];
   outcome.replaceChildren(card(heading('logs',data.cancelled?'Envoi interrompu':'Dernier envoi',el('small','',[action,data.package].filter(Boolean).join(' · '))),
    box('pa-metrics',...labels.map(([key,title,cls])=>metric(title,fmt(data[key]),cls))),
@@ -442,6 +484,7 @@
   const prepare=byId('cart-prepare'),read=byId('cart-read'),restore=byId('cart-restore');
   if(prepare)prepare.disabled=sending||!same||!capability?.available||!arr(capability.actions).includes('install');
   if(read)read.disabled=sending||!same;
+  for(const b of cartResult.querySelectorAll('[data-step-track]'))b.disabled=sending||!same;
   if(restore)restore.hidden=same
  }
  function resetCart(message=''){
@@ -503,7 +546,7 @@
   }
   const hosts=window.wxSource.current().hosts;
   const rows=wave.indices.map((i,k)=>({...hosts[i],state:step.states[k]}));
-  const ok=rows.filter(r=>r.state==='verified').length;
+  const ok=rows.filter(r=>r.state==='verified').length,track=tracker(rows,name,true);
   const read=identify(button('Relire les états WAPT','rotate',()=>cartAction(false)),'cart-read');
   const prepare=identify(button(rows.some(r=>r.state==='skipped')?'Préparer les différés':'Préparer cette étape','right',()=>cartAction(true),'pa-main'),'cart-prepare');
   prepare.hidden=!step.canPrepare;
@@ -516,10 +559,10 @@
    'Passage à la suite bloqué jusqu’à relecture d’une version conforme pour chaque poste. Aucun renvoi automatique.';
   root.replaceChildren(el('strong','',wave.title+' · '+name+' · Paquet '+(step.package+1)+' / '+basket.length),
    el('small','',fmt(ok)+' / '+fmt(rows.length)+' conformes dans cette étape · '+fmt(step.verified+ok)+' / '+fmt(campaign.requests)+' dans la campagne. '+status),
-   box('actions',read,prepare,restore),
+   box('actions',read,track(rows,true),prepare,restore),
    grid('Contrôle de la campagne',[['name','Poste'],['fqdn','Nom DNS'],['state','État',s=>stateLabels[s]],
     ['uuid','Dépannage',(_,r)=>['failed','blocked','unknown'].includes(r.state)?repairLink(r,name):'—']],rows,
-    {label:'Tous les états',key:'state',options:Object.entries(stateLabels)}));
+    {label:'Tous les états',key:'state',options:Object.entries(stateLabels)},track));
   syncCart()
  }
  function cartAction(prepare){
@@ -541,6 +584,7 @@
  }
  for(const event of ['wxData','wxCredentialsChanged'])window.addEventListener(event,()=>{
   planSerial++;if(dialog.open)dialog.close();
+  trackingEpoch++;for(const b of outcome.querySelectorAll('.pa-track'))b.disabled=true;
   resetCart(campaign?'Contexte modifié. Vérifiez les derniers envois avant de refaire la simulation.':'')
  });
  // WADS · préparation d’un fichier d’import et inspection de supports locaux.
@@ -658,13 +702,13 @@
   updateButtons()
  }
  function clear(){
-  generation++;catalogSerial++;capability=null;sending=false;
+  generation++;catalogSerial++;trackingEpoch++;capability=null;sending=false;
   dialog.close();dialog.replaceChildren();
   starred.clear();indexPackages([]);pkg.value='';basket.length=0;resetCart();
   capabilityMsg.textContent='Vérifiez la version et les commandes disponibles avant de préparer une action.';
   profile.value='audit';resetReview();scanNotice.set();
   outcome.replaceChildren();outcome.hidden=true;media.replaceChildren();media.hidden=true;
-  running.hidden=true;stage.textContent='';progress.value=0;
+  running.hidden=true;stageContext=stage.textContent='';progress.value=0;
   choose(operations[0]);syncSelection(true)
  }
  window.addEventListener('wxSelection',()=>syncSelection());

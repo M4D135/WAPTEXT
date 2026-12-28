@@ -47,7 +47,7 @@
   activeRequest=q;
   if(!send('Api',{op,arg:q.arg,...params})){activeRequest=null;return false}
   pingHistory(q,'running');
-  notice(({server:'Lecture du serveur…',probe:'Détection du serveur…',connect:'Connexion au serveur WAPT…',hosts:'Lecture des postes…',equipment:'Lecture des inventaires matériels WMI et DMI…',inventory:'Lecture du dernier inventaire WAPT…',host:'Paquets du poste…',software:'Logiciels du poste…',updates:'Mises à jour du poste…',catalog:'Chargement du dépôt…',package:'Lecture des installations…',report:'Lecture du rapport…'})[op],'busy');
+  notice(({server:'Lecture du serveur…',probe:'Détection du serveur…',connect:'Connexion au serveur WAPT…',hosts:'Lecture des postes…',equipment:'Lecture des inventaires matériels WMI et DMI…',inventory:'Lecture du dernier inventaire WAPT…',reports:'Lecture des rapports disponibles…',tasks:'Lecture de la file active…',tracking:'Lecture des journaux de déploiement…',host:'Paquets du poste…',software:'Logiciels du poste…',updates:'Mises à jour du poste…',catalog:'Chargement du dépôt…',package:'Lecture des installations…',report:'Lecture du rapport…'})[op],'busy');
   if(dlg.open)formState();
   return true
  }
@@ -421,6 +421,9 @@
  window.wxSource={
   hosts,prepare,list,open,result,pageChanged,targetChanged,selectTarget,isLocal,findHost,
   inventory:(uuid,fn)=>run('inventory',uuid,fn),
+  reports:fn=>run('reports','',fn),
+  tasks:(uuid,fn,signed=false)=>!!snapshot&&request('tasks',uuid,fn,{revision:snapshot.revision,signed}),
+  tracking:(uuid,fn)=>!!snapshot&&request('tracking',uuid,fn,{revision:snapshot.revision}),
   current:()=>snapshot,
   equipment:(uuid,fn)=>run('equipment',uuid,fn),
   package:(name,fn)=>run('package',name,fn),catalog:fn=>run('catalog','',fn),

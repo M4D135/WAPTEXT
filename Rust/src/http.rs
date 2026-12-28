@@ -292,16 +292,21 @@ fn allowed(path: &str, post: bool) -> bool {
         return false;
     }
     if post {
-        return matches!(path, "/api/v3/save_host_deploy" | "/api/v3/users_acls");
+        return matches!(
+            path,
+            "/api/v3/save_host_deploy" | "/api/v3/users_acls" | "/api/v3/host_tasks_status"
+        );
     }
     matches!(
         path.split('?').next().unwrap_or(""),
         "/api/v1/hosts"
             | "/api/v1/host_data"
+            | "/api/v3/host_tasks_status"
             | "/api/v2/waptagent_version"
             | "/api/v3/packages"
             | "/api/v3/hosts_for_package"
             | "/api/v3/reporting_exec"
+            | "/api/v3/reporting_list"
             | "/api/v3/ping"
             | "/api/v3/get_ad_sites"
             | "/api/v3/get_ad_ou"
@@ -496,8 +501,8 @@ impl Client {
                 "wads_read"
             }
             "/api/v1/hosts" => "inventory",
-            "/api/v1/host_data" => "host",
-            "/api/v3/reporting_exec" => "report",
+            "/api/v1/host_data" | "/api/v3/host_tasks_status" => "host",
+            "/api/v3/reporting_exec" | "/api/v3/reporting_list" => "report",
             "/api/v3/packages" => "catalog",
             "/api/v3/hosts_for_package" => "package",
             _ => "server",
@@ -600,6 +605,14 @@ mod tests {
         assert!(!allowed("/api/v3/users_acls?cmd=x", true));
         assert!(allowed("/api/v3/users_acls", true));
         assert!(allowed("/api/v3/get_host_deploy?limit=10000", false));
+        let queue = "/api/v3/host_tasks_status?uuid=H%3A1&client_tasks_timeout=5";
+        assert!(allowed(queue, false));
+        assert!(!allowed(queue, true));
+        assert!(allowed("/api/v3/host_tasks_status", true));
+        assert!(allowed("/api/v3/reporting_list", false));
+        assert!(!allowed("/api/v3/reporting_list", true));
+        assert!(!allowed("/api/v3/trigger_host_action", false));
+        assert!(!allowed("/api/v3/trigger_host_action", true));
         assert!(allowed("/api/v3/save_host_deploy", true));
         assert!(!allowed("/api/v3/hosts_delete", true))
     }

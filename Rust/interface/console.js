@@ -27,7 +27,7 @@
  ].join('\n'));
  document.head.append(css);
  // Numéros génériques pour la démonstration. Aucune exécution à l'ouverture.
- const reports=new Map(Array.from({length:50},(_,i)=>[String(i+1),'Rapport '+(i+1)]));
+ const shortcuts=Array.from({length:50},(_,i)=>[String(i+1),'Rapport '+(i+1)]),reports=new Map(shortcuts);
  const lookup=el('label');lookup.id='repLookup';
  const select=el('select');select.id='repSelect';
  select.add(new Option('Choisir un rapport ou saisir son ID…',''));
@@ -42,6 +42,42 @@
  new MutationObserver(syncReport).observe(report,{attributes:true,attributeFilter:['aria-pressed']});
  param.addEventListener('input',syncReport);syncReport();
  select.onchange=()=>{param.value=select.value;param.dispatchEvent(new Event('input'))};
+ {
+ const load=btn('Rapports du serveur','rotate','outline',loadReports);load.id='repLoad';
+ const find=el('input');find.type='search';find.id='repSearch';find.placeholder='Filtrer par ID ou titre…';find.setAttribute('aria-label',find.placeholder);
+ const info=el('small');info.id='repInfo';info.setAttribute('role','status');
+ const bar=box('q-actions',load,find,info);bar.hidden=true;lookup.parentNode.after(bar);
+ new MutationObserver(()=>{bar.hidden=lookup.hidden}).observe(lookup,{attributes:true,attributeFilter:['hidden']});
+ let online=false,message='';
+ function render(){
+  const q=find.value.trim().toLowerCase();select.replaceChildren(new Option('Choisir un rapport ou saisir son ID…',''));
+  for(const [id,title] of reports){
+   if(q&&!(id+' '+title).toLowerCase().includes(q))continue;
+   const o=new Option(id+' · '+title,id);o.disabled=!/^[1-9]\d{0,8}$/.test(id);select.add(o)
+  }
+  info.textContent=(select.options.length-1)+' / '+reports.size+' · '+message;
+  lookup.firstElementChild.textContent=online?'Rapports du serveur':'Raccourcis locaux · à vérifier sur ce serveur';syncReport()
+ }
+ function local(){
+  online=false;message='Raccourcis non vérifiés.';find.value='';reports.clear();
+  for(const [id,title] of shortcuts)reports.set(id,title);render()
+ }
+ function loadReports(){
+  info.textContent='Lecture du répertoire autorisé…';
+  if(!wxSource.reports(data=>{
+   if(!Array.isArray(data.reports)){info.textContent='Réponse incomplète.';return}
+   reports.clear();online=true;find.value='';
+   for(const r of data.reports)reports.set(String(r.id),r.name);
+   message=data.warning||'Liste lue sans exécuter de rapport. Sélectionnez un ID puis cliquez sur Exécuter.';
+   render()
+  }))info.textContent='Lecture indisponible.'
+ }
+ find.oninput=render;window.addEventListener('wxLogout',local);
+ window.addEventListener('wxQuery',({detail:q})=>{
+  if(q.op==='reports'&&['cancel','error'].includes(q.status)){message='Liste non actualisée. Vérifiez le module Reporting et vos droits.';render()}
+ });
+ window.wxReports={load:loadReports};
+ }
  function launch(kind,value,execute=false){
   show('Requetes');document.querySelector('[data-query-op="'+kind+'"]').click();param.value=value;
   param.dispatchEvent(new Event('input'));syncReport();if(execute)$('q-run').click()

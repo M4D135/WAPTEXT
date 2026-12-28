@@ -38,6 +38,7 @@ use std::time::{Duration, Instant};
 
 mod campaign;
 mod receipts;
+mod task_signature;
 use campaign::Campaign;
 
 fn selected(input: &Value, hosts: &[Value]) -> Result<Vec<Value>, String> {
@@ -192,6 +193,11 @@ impl Session {
         } else if op != "probe" {
             self.identity()?;
         }
+        if matches!(op.as_str(), "tracking" | "tasks")
+            && input["revision"].as_u64() != Some(self.revision)
+        {
+            return Ok(json!({"error":"Le parc a changé. Rouvrez le suivi.","closed":false}));
+        }
         let task = transport::task(&input, &self.server, &self.windows_user)?;
         if stop() {
             return Err("Opération arrêtée.".into());
@@ -216,7 +222,23 @@ impl Session {
             if stop() {
                 return Err("Opération arrêtée.".into());
             }
-            client.raw(path, None).map_err(|e| {
+            // Le lecteur a contrôlé l’UUID du relevé. La WebView ne fournit
+            // ni URL, ni enveloppe signée, ni paramètres du certificat.
+            let result = (|| {
+                if op == "tasks" && input["signed"] == true {
+                    if !client.writable || !path.starts_with("/api/v3/host_tasks_status?") {
+                        return Err("Lecture signée indisponible sur cette version.".into());
+                    }
+                    let claim = task_signature::claim(string(&task["uuid"]).trim(), &stop)?;
+                    if stop() || profile::snapshot()? != self.seal {
+                        return Err("Suivi interrompu ou profil modifié.".into());
+                    }
+                    client.raw("/api/v3/host_tasks_status", Some(claim))
+                } else {
+                    client.raw(path, None)
+                }
+            })();
+            result.map_err(|e| {
                 problem = Some(e.clone());
                 e
             })
@@ -574,6 +596,8 @@ impl Session {
             "PersonalCertificate" => "signature",
             "SetupTLS" => "profile",
             "Certificate" => "ca",
+            "reports" => "report",
+            "tracking" | "tasks" => "host",
             "CampaignPreview" | "CampaignRead" | "CampaignPrepare" | "Deploy" | "DeployConfirm" => {
                 "deployment"
             }

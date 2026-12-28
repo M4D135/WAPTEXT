@@ -34,12 +34,12 @@ pub fn task(input: &Value, server: &str, windows_user: &str) -> Result<Value, St
                 v = json!({"op":op,"server":server,"user":user,"password":pass,"otp":string(&input["otp"])});
             }
         }
-        "host" | "inventory" | "equipment" | "software" | "updates" => {
+        "host" | "tracking" | "tasks" | "inventory" | "equipment" | "software" | "updates" => {
             v["uuid"] = input["arg"].clone()
         }
         "report" => v["report"] = input["arg"].clone(),
         "package" => v["package"] = input["arg"].clone(),
-        "probe" | "hosts" | "server" | "catalog" => (),
+        "probe" | "hosts" | "server" | "catalog" | "reports" => (),
         _ => return Err("Requête inconnue.".into()),
     }
     Ok(v)

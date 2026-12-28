@@ -5,6 +5,9 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 mod equipment;
 mod inventory;
+mod reports;
+mod tasks;
+mod tracking;
 
 pub const EXPIRED: &str = "Session WAPT expirée. Reconnectez-vous.";
 const NETWORK: &str =
@@ -932,9 +935,10 @@ impl Queries {
             "connect" | "hosts" => self.hosts(&mut reader),
             "package" => self.package(&mut reader, task["package"].as_str().unwrap_or("").trim()),
             "catalog" => reader.catalog(),
-            "host" | "software" | "updates" | "inventory" | "equipment" => {
+            "host" | "software" | "updates" | "inventory" | "equipment" | "tasks" | "tracking" => {
                 self.details(&mut reader, op, task["uuid"].as_str().unwrap_or("").trim())
             }
+            "reports" => reports::load(&mut reader),
             "report" => reader.report(&task["report"]),
             "server" => reader.server(),
             _ => Err("Requête non prise en charge.".into()),
@@ -1057,6 +1061,12 @@ impl Queries {
         }
         if op == "inventory" {
             return inventory::load(reader, uid);
+        }
+        if op == "tracking" {
+            return tracking::load(reader, uid);
+        }
+        if op == "tasks" {
+            return tasks::load(reader, uid);
         }
         let (field, normalize): (&str, fn(&Value) -> Value) = match op {
             "host" => ("installed_packages", package_row),

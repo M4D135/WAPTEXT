@@ -44,6 +44,7 @@
   if(packageName){
    group('Paquet WAPT');
    menu.append(el('div','cx-head',packageName));
+   add('tracking','File et journal du paquet','logs',()=>window.wxTracking.open([{...host,package:packageName}]));
    add('repair','Débloquer ce paquet…','box',()=>window.wxRepair.open(host,packageName));
    add('copyPackage','Copier le nom du paquet','copy',()=>send('Copy',{text:packageName}));
    positionMenu(box,event,keyboard);
@@ -55,6 +56,7 @@
    add('equipment','Matériel et WMI · WAPT','inventory',()=>visit('Accueil','hostEquipment'));
    add('software','Logiciels installés','list',()=>visit('Accueil','hostSoftware'));
    add('packages','Paquets WAPT','box',()=>visit('Accueil','hostPackages'));
+   add('tracking','File et journaux WAPT','logs',()=>window.wxTracking.open([host]));
    add('updates','Windows Update','windows',()=>visit('Accueil','hostUpdates'))
   }
   group('Outils du poste');
@@ -242,7 +244,10 @@
  function tile(name,value){return box('rp-tile',el('small','',name),el('strong','',text(value)||'—'))}
  function date(raw){return raw&&Number.isFinite(Date.parse(raw))?new Date(raw).toLocaleString('fr-FR',{dateStyle:'short',timeStyle:'short'}):text(raw)}
  function drawMetrics(data){
-  const h=ctx.host,w=data.tree?.wapt||{};
+  drawQueue(metrics,data,ctx.host)
+ }
+ function drawQueue(metrics,data,h){
+  const w=data.tree?.wapt||{};
   const number=key=>Number.isSafeInteger(w[key])&&w[key]>=0?w[key]:'Inconnu';
   const elapsed=data.queue?.ageSeconds;
   const age=Number.isSafeInteger(elapsed)&&elapsed>=0?(elapsed<60?elapsed+' s':Math.floor(elapsed/60)+' min'):'Inconnu';
@@ -370,12 +375,15 @@
  }
  function bindPackage(row,name){
   const h=unique();if(!h)return;
-  row.classList.add('rp-pkg');row.tabIndex=0;row.setAttribute('aria-haspopup','menu');row.title='Clic droit · Débloquer ce paquet';
+  row.classList.add('rp-pkg');row.tabIndex=0;row.setAttribute('aria-haspopup','menu');row.title='Clic droit · File, journal ou dépannage';
+  const link=button('Journal','logs','link',()=>{if(h===unique())window.wxTracking.open([{...h,package:name}])});
+  link.setAttribute('aria-label','Journal du paquet '+name);link.classList.add('wx-package-log');
+  row.firstElementChild.append(link);
   const display=(e,key)=>{if(h===unique())window.wxActions.packageMenu(row,h,e,key,text(name))};
   row.addEventListener('contextmenu',e=>display(e,!e.clientX&&!e.clientY));
   row.addEventListener('keydown',e=>{if(e.key==='ContextMenu'||e.key==='F10'&&e.shiftKey)display(e,true)})
  }
- window.wxRepair={open,invalidate,result,bindPackage};
+ window.wxRepair={open,invalidate,result,bindPackage,drawQueue};
  for(const [id,anchor] of [['Host',$('hostLoad')],['Service',document.querySelector('[data-job="RestartService"]')],['Cache',document.querySelector('[data-job="OpenCache"]')],['Logs',$('openLogs')]]){
   const link=cmd('From'+id,'Débloquer…','settings',()=>open(),'link');
   link.dataset.pc='';anchor?.after(link)

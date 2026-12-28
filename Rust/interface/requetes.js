@@ -141,6 +141,9 @@
  let op='hosts',generation=0,request=0,catalogRequest=0,active=null;
  let dataset=[],found=[],nameIndexes=[],names=[],page=1,timer,kind='';
  let inventory=null,headers=[],matches=[];
+ const builder=window.wxQueryBuilder?.attach({head:controls.firstElementChild,controls,operations,choose,apply:applyFilter,
+  display(){const snap=window.wxSource.current();if(!snap||active)return;choose('hosts','');reset();display('hosts','',snap)}
+ });
  function showError(text=''){
   error.hidden=!text;error.textContent=text;
   if(text)signal(text,'warn')
@@ -178,7 +181,7 @@
   if(item.field&&value===undefined)argument.focus()
  }
  function valid(method,value){
-  if(method==='report')return /^[1-9]\d*$/.test(value)&&Number.isSafeInteger(Number(value));
+  if(method==='report')return /^[1-9]\d{0,8}$/.test(value)&&Number.isSafeInteger(Number(value));
   if(method==='package')return /^[a-z0-9][a-z0-9_.+-]*$/i.test(value);
   if(method==='host')return /^[a-z0-9][a-z0-9._:-]*$/i.test(value);
   return method==='hosts'||method==='catalog'
@@ -212,7 +215,7 @@
  argument.oninput=()=>{showError();if(op==='package')picker?.reflect(argument.value.trim())};
  argument.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();execute()}};
  function reset(message='Choisissez une requête et lancez son exécution.'){
-  headers=[];matches=[];summary.replaceChildren();summary.hidden=postes.hidden=true;postes.disabled=true;
+  builder?.setup('','',[]);headers=[];matches=[];summary.replaceChildren();summary.hidden=postes.hidden=true;postes.disabled=true;
   graphs?.reset();clearTimeout(timer);dataset=[];found=[];names=[];nameIndexes=[];page=1;kind='';
   search.value='';nameChoice.replaceChildren();pageNum.value='1';
   head.replaceChildren();body.replaceChildren();title.textContent='Résultats';
@@ -276,7 +279,7 @@
    const cells=row.map(clean);
    return {cells,query:lower(cells.join(' '))}
   });
-  graphs?.setup(method,arg,columns,dataset);
+  builder?.setup(method,arg,columns);graphs?.setup(method,arg,columns,dataset);
   actions.hidden=total.hidden=false;applyFilter();
   if(results.getBoundingClientRect().top+130>(document.getElementById('main')?.getBoundingClientRect().bottom||window.innerHeight))
    results.scrollIntoView({block:'start'})
@@ -337,7 +340,8 @@
  function applyFilter(){
   clearTimeout(timer);timer=null;
   const terms=lower(search.value).split(/\s+/).filter(Boolean);
-  found=terms.length?dataset.filter(r=>terms.every(t=>r.query.includes(t))):dataset;
+  const view=builder?.filter(dataset)||dataset;
+  found=terms.length?view.filter(r=>terms.every(t=>r.query.includes(t))):view;
   total.textContent=(found.length===dataset.length?'':number(found.length)+' / ')+lines(dataset.length);
   setNames();matchRows();go(1);graphs?.filter(found)
  }
@@ -408,7 +412,7 @@
   reset(active?'En attente de la réponse du serveur…':'Données actualisées. Relancez une requête pour afficher ses résultats.')
  });
  window.addEventListener('wxLogout',()=>{
-  generation++;request++;active=null;clearTimeout(timer);graphs?.logout();
+  generation++;request++;active=null;clearTimeout(timer);graphs?.logout();builder?.logout();
   picker?.clear();inventory=null;
   argument.value='';values.clear();choose('hosts','');values.clear();
   reset();log.clear();paintLog()

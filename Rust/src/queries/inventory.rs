@@ -3,7 +3,7 @@
 use super::{
     addresses, decode, displayed, encoded,
     equipment::{date, plain},
-    inventory_field as field, inventory_text, sensitive, table, Data, Reader, HOSTS,
+    inventory_field as field, inventory_text, sensitive, table, tracking, Data, Reader, HOSTS,
     INVENTORY_COLUMNS, INVENTORY_DETAIL,
 };
 use serde_json::{json, Value};
@@ -146,10 +146,28 @@ fn volumes(v: &Value) -> Option<Value> {
     (!result.is_empty()).then_some(Value::Object(result))
 }
 
-// common.py, wapt_status et get_last_update_status. La connexion WebSocket
-// et le port configuré ne renseignent pas l'état du service dans Windows.
-// Les collections d'activité sont réduites à leurs effectifs côté Rust.
-fn activity(row: &Value, tree: &mut Value) {
+// common.py, store_upgrade_status et list_upgrade, waptpackage.py,
+// asrequirement. Une chaîne libre ou un nom isolé n'identifie pas un paquet.
+fn requirement(value: &Value, running: bool) -> Option<&str> {
+    let raw = value.as_str().filter(|s| s.len() <= 360)?.trim();
+    let entry = if running {
+        let (entry, state) = raw.rsplit_once(':')?;
+        if !matches!(state.trim(), "INIT" | "DOWNLOAD" | "RUNNING") {
+            return None;
+        }
+        entry.trim()
+    } else {
+        raw
+    };
+    let (name, version) = entry.strip_suffix(')')?.split_once("(=")?;
+    let name = name.trim_end();
+    (tracking::valid_name(name) && tracking::version(version.trim())).then_some(name)
+}
+
+// Les compteurs complets déterminent l'activité. Les noms reconnus servent
+// seulement à rapprocher un paquet du dernier relevé, jamais à autoriser
+// une intervention ou à conclure qu'une tâche a réussi.
+fn activity(row: &Value, tree: &mut Value) -> Option<Value> {
     for (key, name) in [
         ("wapt_status/wapt-version-full", "wapt_version_full"),
         ("wapt_status/wapt-get-version", "wapt_get_version"),
@@ -193,30 +211,57 @@ fn activity(row: &Value, tree: &mut Value) {
             break;
         }
     }
-    let count = |key: &str| {
-        structured(field(row, &format!("last_update_status/{key}")))
-            .as_array()
-            .map(Vec::len)
+    let mut names = json!({"running":[],"install":[],"upgrade":[],"remove":[],"errors":[]});
+    let mut truncated = false;
+    let mut recognized = false;
+    let mut count = |key: &str, section: &str| {
+        let data = structured(field(row, &format!("last_update_status/{key}")));
+        let rows = data.as_array()?;
+        if let Some(list) = names.get_mut(section).and_then(Value::as_array_mut) {
+            truncated |= rows.len() > 256;
+            for entry in rows.iter().take(256) {
+                let Some(name) = requirement(entry, section == "running") else {
+                    truncated = true;
+                    continue;
+                };
+                if list
+                    .iter()
+                    .any(|v| v.as_str().is_some_and(|s| s.eq_ignore_ascii_case(name)))
+                {
+                    continue;
+                }
+                if list.len() >= 64 {
+                    truncated = true;
+                    break;
+                }
+                list.push(Value::from(name));
+                recognized = true;
+            }
+        }
+        Some(rows.len())
     };
-    for (key, name) in [
-        ("errors", "errors_count"),
-        ("upgrades", "upgrades_count"),
-        ("running_tasks", "running_tasks_count"),
-        ("pending/upgrade", "pending_upgrade_count"),
-        ("pending/remove", "pending_remove_count"),
+    for (key, name, section) in [
+        ("errors", "errors_count", "errors"),
+        // upgrades agrège plusieurs catégories déjà lues dans pending.
+        ("upgrades", "upgrades_count", ""),
+        ("running_tasks", "running_tasks_count", "running"),
+        ("pending/upgrade", "pending_upgrade_count", "upgrade"),
+        ("pending/remove", "pending_remove_count", "remove"),
     ] {
-        if let Some(n) = count(key) {
+        if let Some(n) = count(key, section) {
             tree["wapt"][name] = json!(n)
         }
     }
     // model.py inclut les dépendances additionnelles dans les installations.
-    let install = count("pending/install");
-    let additional = count("pending/additional");
+    let install = count("pending/install", "install");
+    let additional = count("pending/additional", "install");
     if install.is_some() || additional.is_some() {
         tree["wapt"]["pending_install_complete"] = json!(install.is_some() && additional.is_some());
         tree["wapt"]["pending_install_count"] =
             json!(install.unwrap_or_default() + additional.unwrap_or_default())
     }
+    names["truncated"] = json!(truncated);
+    recognized.then_some(names)
 }
 
 fn project(row: &Value, uid: &str, limits: &mut Limits) -> Data {
@@ -277,7 +322,7 @@ fn project(row: &Value, uid: &str, limits: &mut Limits) -> Data {
             tree[section][name] = Value::String(s);
         }
     }
-    activity(row, &mut tree);
+    let packages = activity(row, &mut tree);
     if !contact.is_empty() {
         tree["wapt"]["last_seen_on"] = json!(contact)
     }
@@ -321,7 +366,10 @@ fn project(row: &Value, uid: &str, limits: &mut Limits) -> Data {
     if !text.contains('\n') {
         text.push_str("\nRelevé partiel. Consultez les propriétés disponibles dans WAPT.");
     }
-    let queue = crate::repair::queue(&tree["wapt"], time::OffsetDateTime::now_utc());
+    let mut queue = crate::repair::queue(&tree["wapt"], time::OffsetDateTime::now_utc());
+    if let Some(packages) = packages {
+        queue["packages"] = packages;
+    }
     Ok(
         json!({"uuid":uid,"text":text,"tree":tree,"inventory":inventory,"contact":contact,"queue":queue}),
     )
@@ -397,6 +445,34 @@ pub(super) fn load(reader: &mut Reader<'_>, uid: &str) -> Data {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn package_names_are_witnesses_only_and_counters_include_all_entries() {
+        let rows: Vec<_> = (0..100).map(|i| format!("test-{i}(=1.2-3)")).collect();
+        let row = json!({"uuid":"abc","computer_name":"pc-test","last_update_status":{
+            "running_tasks":["demo(=1.2-3) : RUNNING","opaque", "ignored(=1) : opaque"],
+            "errors":["demo(=1.2-3)",{"install_output":"opaque"}],
+            "pending":{"install":["tool (= 4.1-9)"],"additional":["TOOL(=4.1-9)","extra(=1)"],
+                "remove":"[\"other(=2.1-1)\"]","upgrade":rows}
+        }});
+        let mut reader = Reader {
+            warnings: vec![],
+            get: &mut |_| Ok(json!({"http_status":200,"content":[row]})),
+        };
+        let result = load(&mut reader, "abc").unwrap();
+        assert_eq!(result["queue"]["state"], "busy");
+        let packages = &result["queue"]["packages"];
+        assert_eq!(packages["running"], json!(["demo"]));
+        assert_eq!(packages["errors"], json!(["demo"]));
+        assert_eq!(packages["install"], json!(["tool", "extra"]));
+        assert_eq!(packages["remove"], json!(["other"]));
+        assert_eq!(packages["upgrade"].as_array().unwrap().len(), 64);
+        assert_eq!(packages["truncated"], true);
+        assert_eq!(result["tree"]["wapt"]["pending_upgrade_count"], 100);
+        assert_eq!(result["tree"]["wapt"]["running_tasks_count"], 3);
+        assert!(!result.to_string().contains("opaque"));
+    }
+
     #[test]
     fn truncated_inventory_or_conflicting_activity_never_allows_restart() {
         let row = json!({"uuid":"abc","computer_name":"pc-test","last_update_status/running_tasks":[],

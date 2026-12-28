@@ -295,6 +295,34 @@ enum Failure {
     Interrupted,
 }
 
+/// Seul le programme statique de lecture de la file peut utiliser cet appel.
+/// Aucun paramètre de profil, argument optionnel ou interpréteur de commandes.
+#[cfg(windows)]
+pub(crate) fn invoke_task_signer(
+    exe: &Path,
+    program: &'static str,
+    uuid: &str,
+    stop: &impl Fn() -> bool,
+) -> Result<zeroize::Zeroizing<String>, String> {
+    let refused = "Impossible de signer la lecture avec le client WAPT installé.";
+    if stop() || !valid_uuid(uuid) {
+        return Err(refused.into());
+    }
+    let before = stamp(exe, "waptpython.exe")?;
+    let args = ["-I", "-S", "-B", "-c", program, uuid].map(OsString::from);
+    let (ok, text) = invoke(exe, &args, Duration::from_secs(10), stop).map_err(|_| refused)?;
+    let text = zeroize::Zeroizing::new(text);
+    if !ok
+        || stop()
+        || text.is_empty()
+        || text.len() > 128 * 1024
+        || stamp(exe, "waptpython.exe").ok() != Some(before)
+    {
+        return Err(refused.into());
+    }
+    Ok(text)
+}
+
 /// Utiliser directement le client installé, sans interpréteur de commandes.
 /// Le flux brut de la CLI et les détails des erreurs ne sont jamais renvoyés au navigateur.
 fn invoke(
@@ -597,11 +625,19 @@ impl Plan {
                 ("skipped", "Aucune demande envoyée à ce poste.")
             } else {
                 progress(
-                    json!({"status":format!("Vérification de {}",target.name),"done":i,"total":total,
+                    json!({"phase":"verify","status":format!("Vérification de {}",target.name),"done":i,"total":total,
                     "stats":format!("{i} / {total}"),"canStop":true,"lines":[]}),
                 );
                 match run(&self.args(config, target, false)) {
                     Ok((true, out)) if identity_matches(target, &out) => {
+                        // Annoncer la tentative, sans présumer du démarrage
+                        // du client, de l'acceptation ou de l'installation.
+                        if !cancelled() {
+                            progress(json!({"phase":"dispatch",
+                                "status":format!("Tentative d’envoi via le client WAPT · {}",target.name),
+                                "stats":format!("Poste {} / {total} · {sent} demande(s) acceptée(s)",i+1),
+                                "done":i,"total":total,"canStop":true,"lines":[]}));
+                        }
                         if cancelled() {
                             ("skipped", "Arrêt avant l’envoi.")
                         } else {
@@ -634,7 +670,7 @@ impl Plan {
         let skipped = total - sent - errors - unknown;
         let cancelled = cancelled();
         progress(
-            json!({"status":"Fin du traitement des demandes WAPT","done":total,
+            json!({"phase":"summary","status":"Fin du traitement des demandes WAPT","done":total,
             "total":total,"stats":format!("{sent} acceptée(s) sur {total}"),"canStop":false,"lines":[]}),
         );
         json!({"op":self.action.op,"package":self.package,"count":total,
@@ -926,6 +962,33 @@ mod tests {
             assert_eq!(report["skipped"], 2);
             assert!(!report.to_string().contains(PRIVATE));
         }
+    }
+
+    #[test]
+    fn dispatch_progress_does_not_claim_acceptance_or_ignore_stop() {
+        let p = fixture(2);
+        let stop = Cell::new(false);
+        let mut phases = Vec::new();
+        let report = p.dispatch(
+            Path::new(PROFILE),
+            &|| stop.get(),
+            |event| {
+                phases.push(event["phase"].clone());
+                if event["phase"] == "dispatch" {
+                    assert_eq!(event["done"], 0);
+                    assert!(event["status"].as_str().unwrap().contains("PC-1"));
+                    assert!(event["stats"].as_str().unwrap().contains("0 demande"));
+                    stop.set(true);
+                }
+            },
+            |args| {
+                assert_eq!(args[0], "list-hosts");
+                Ok((true, identity(1)))
+            },
+        );
+        assert_eq!(json!(phases), json!(["verify", "dispatch", "summary"]));
+        assert_eq!(report["sent"], 0);
+        assert_eq!(report["skipped"], 2);
     }
 
     #[test]
