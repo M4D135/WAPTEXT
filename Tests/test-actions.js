@@ -121,7 +121,14 @@ function bridge({local,remote,count}){
   await page.goto(url);
   assert.equal(await page.locator('[data-job=Inventaire]').count(),0,'Aucune entrée WMI en direct sur la page Inventaire');
   await page.waitForFunction(()=>window.calls.some(v=>v.op==='probe'));await ready();
-  await click('#apiOpen');await click('#apiSubmit');await ready();
+  // Le premier rendu peut être lent sur un runner Windows à froid. Attendre
+  // le dialogue puis le jeu complet, sans rejouer le clic de connexion.
+  const startup={timeout:30000};
+  await page.locator('#apiOpen').click(startup);
+  await page.locator('#apiDialog').waitFor({state:'visible',...startup});
+  await page.locator('#apiSubmit').click(startup);
+  await page.waitForFunction(n=>!wxBusy()&&document.getElementById('machineCount').dataset.count===String(n),count,startup);
+  assert.equal(await page.evaluate(()=>window.calls.filter(v=>v.op==='connect').length),1);
   assert.equal(await page.getAttribute('#machineCount','data-count'),String(count));
   assert.equal(await page.locator('#machineTable tbody tr').count(),50);
   await target('',0);
