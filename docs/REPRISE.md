@@ -31,6 +31,8 @@ Les vues doivent continuer à utiliser les mêmes panneaux de sélection, de cam
 
 [Windows x64, construction 52338703089](https://github.com/M4D135/WAPTEXT/actions/runs/52338703089) a validé le commit `968cb24`. La release conserve les ZIP de la CI sans les renommer. Le fichier privé `WAPTEXT-Master.json` au format 2 est facultatif. Il complète le format 1 avec le mode de lecture du site, les préférences et, si choisi, le serveur par défaut. Les widgets restent dans le fichier d’affichage individuel. Les anciens formats de sites et de thème sont maintenus.
 
+Le tag de livraison `v3.5-2` pointe sur `5ace16c`. Après publication, la recette du binaire sur le bureau Windows a également abouti. Voir le [complément au rapport](RECETTE-WINDOWS.md#complément-après-publication). Reproduire la latence des relances avec `WAPTEXT.exe --verifier` et les mêmes intervalles avant toute conclusion sur la cause.
+
 ## Suite des contrôles
 
 - Vérifier le client, le serveur par défaut et l’import de widgets sur deux profils Windows distincts en suivant [Configuration](CONFIGURATION.md). Le choix du fichier local signé est limité à la session.

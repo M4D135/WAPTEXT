@@ -10,8 +10,15 @@ Le code testé est [`968cb24`](https://github.com/M4D135/WAPTEXT/commit/968cb24)
 | Même runner | Sept tests Python des horaires, contrôle des cinq points d’entrée de l’adaptateur, 16 recettes CLI de démonstration et 40 suites JavaScript. Les échanges avec WAPT et AD sont simulés. |
 | Setup sur profil éphémère | Deux installations réussies avec vérification des neuf fichiers, du registre et du raccourci. Refus du conflit avec un raccourci personnalisé, migration de l’ancien lien à l’octet près, puis retrait en conservant le lien personnalisé du test. |
 | PC Windows 11 Pro x64, build 26300, Edge 159 et Node 22.20.0 | 40 suites JavaScript réussies avec Playwright 1.66.1, dont un contrôle statique du catalogue. Le navigateur a chargé la page assemblée et les réponses synthétiques du moteur Rust. |
+| Même PC, Setup de distribution | Deux installations, migration du raccourci et refus du lien personnalisé contrôlés par le même script que la CI. Neuf fichiers conformes à chaque passage. Retrait vérifié. |
+| Même PC, CLI et horaires | 16 recettes de démonstration réussies et trois séries de 50 appels de mesure. Le dimanche, la simulation horaire est inactive à 06 h 59, active à 07 h 00 et 08 h 59, inactive à 09 h 00. |
+| Même PC, WebView2 sur le bureau interactif | Quatre démarrages avec le code de sortie zéro. La sonde de démarrage et le répertoire temporaire de recette ont été retirés. |
 
-Les 40 suites de la page assemblée ont abouti sur le PC de recette. Après ces tests, la session distante s’est interrompue avant l’authentification lors des nouvelles connexions. Les contrôles du Setup 3.5-2 et du CLI ont donc pour preuve le runner Windows. Les anciens chronométrages WebView2 du PC concernent la version 3.5-1.
+## Complément après publication
+
+La connexion de recette a été rétablie après les tests Edge. Le PC a ensuite reçu les mêmes fichiers que la release `v3.5-2`, après vérification des empreintes. Ces essais complémentaires du 28 décembre 2026 n’ont entraîné aucune modification des fichiers publiés. Le rapport inclus dans le ZIP des sources correspond à l’état antérieur à cette dernière série de tests.
+
+Sur le bureau du PC, la sonde `--verifier` a mesuré **2 491 ms, 6 110 ms, 5 849 ms et 5 863 ms** entre le lancement et la fin du processus, avec une seconde d’intervalle entre deux essais. Le démarrage inclut le signal Init de la WebView. Le tableau de bord connecté et le temps de réponse d’un serveur réel restent hors de cette mesure. Le délai des relances rapprochées mérite une investigation complémentaire. Les durées ci-dessous pour les calculs CLI proviennent exclusivement du runner. Les mesures brutes de la CLI du PC n’ont pas été rapatriées avant le nettoyage.
 
 La compilation de la cible de tests indique cinq fonctions Windows inutilisées, liées au remplacement du client réel par les données de test. La cible de livraison utilise ces fonctions. Les trois séries du banc et le paquet horaire d’exemple ont été contrôlés sans installation du paquet.
 
