@@ -15,14 +15,21 @@ fn fail(reason: &str) -> io::Error {
     io::Error::other(reason)
 }
 pub fn unique(label: &str) -> String {
+    unique_at(label, SystemTime::now())
+}
+fn unique_at(label: &str, now: SystemTime) -> String {
+    // Windows peut fournir le même instant à deux appels simultanés.
+    // Le numéro de séquence distingue aussi deux dossiers du même processus.
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static NEXT: AtomicU64 = AtomicU64::new(0);
     format!(
-        "WAPTEXT-{}-{}-{}",
+        "WAPTEXT-{}-{}-{}-{}",
         label,
         std::process::id(),
-        SystemTime::now()
-            .duration_since(UNIX_EPOCH)
+        now.duration_since(UNIX_EPOCH)
             .unwrap_or_default()
-            .as_nanos()
+            .as_nanos(),
+        NEXT.fetch_add(1, Ordering::Relaxed)
     )
 }
 fn link(md: &fs::Metadata) -> bool {
@@ -238,6 +245,11 @@ pub fn apply(
 mod tests {
     use super::*;
     const SAMPLE: Payload = &[(APP, b"app"), ("Web/index.html", b"page")];
+    #[test]
+    fn meme_processus_meme_instant() {
+        let ids: HashSet<_> = (0..128).map(|_| unique_at("test", UNIX_EPOCH)).collect();
+        assert_eq!(ids.len(), 128);
+    }
     #[test]
     fn cycle() {
         let base = std::env::temp_dir().join(unique("test"));
