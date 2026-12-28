@@ -19,9 +19,9 @@ Avant chaque export, l’atelier relit les fichiers cochés et compare le résul
 
 1. Fermez la console. Choisissez un dossier local protégé contenant `WAPTEXT.exe`. Si vous n’y avez pas accès en écriture, préparez le fichier dans un autre dossier local et demandez à un administrateur de le déposer.
 2. Placez `WAPTEXT-Master.json` à côté de `WAPTEXT.exe`. Pour une mise à jour, sauvegardez et déplacez l’ancien fichier avant d’installer le nouveau. Ne distribuez pas vos fichiers sources ni le fichier de choix.
-3. Rouvrez la console et contrôlez les sites et les codes de préproduction. Les préférences du profil restent prioritaires. Pour revenir en arrière, fermez la console et rétablissez l’ancien fichier ou retirez le nouveau.
+3. Rouvrez la console et contrôlez les sites et les codes de préproduction. Les sites et le thème fournis près du programme sont prioritaires. Réexportez les changements de ces rubriques avant de fermer la console. Pour revenir en arrière, fermez la console et rétablissez l’ancien fichier ou retirez le nouveau.
 
-Un administrateur peut aussi distribuer un fichier commun sous `%ProgramData%\WAPTEXT`. Réservez l’écriture aux administrateurs et donnez la lecture aux utilisateurs concernés. Évitez les configurations concurrentes. L’atelier ne modifie ni les droits ni l’annuaire et ne renomme aucun poste.
+Un administrateur peut aussi distribuer un fichier commun sous `%ProgramData%\WAPTEXT`. Réservez l’écriture aux administrateurs et donnez la lecture aux utilisateurs concernés. Les préférences du profil priment sur ce fichier commun en l’absence de configuration portable. L’atelier ne modifie ni les droits ni l’annuaire et ne renomme aucun poste.
 
 ## Fichiers acceptés
 

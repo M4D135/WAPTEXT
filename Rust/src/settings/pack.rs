@@ -457,6 +457,42 @@ mod tests {
         }
     }
     #[test]
+    fn published_examples_match_the_portable_preview() {
+        let map = include_str!("../../../Atelier/Exemples/cartographie.csv");
+        let rules = include_str!("../../../Atelier/Exemples/parametres.txt");
+        let mut screen = State::default();
+        screen.imports = screen
+            .imports
+            .with_file("loadRules", rules)
+            .unwrap()
+            .with_file("loadMap", map)
+            .unwrap();
+        let html = screen.render(None, "").unwrap()["html"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        assert!(
+            html.contains("Service 004") && html.contains("015") && !html.contains("CHAMP_EXCLU")
+        );
+        let selected = screen.imports.combined().unwrap().unwrap();
+        let file = Parts::parse(&json!({"sites":"1"}), false)
+            .unwrap()
+            .collect(None, Some(&selected))
+            .unwrap()
+            .single()
+            .unwrap();
+        let master = master::checked(std::str::from_utf8(&file).unwrap()).unwrap();
+        let places = rows(&master["sites"], "places");
+        assert_eq!(places.len(), 2);
+        let pilot = places.iter().find(|p| locations::is_preprod(p)).unwrap();
+        assert_eq!(pilot["label"], "Atelier / Est");
+        assert_eq!(pilot["code"], "ZA");
+        assert_eq!(pilot["lat"], 46.5);
+        assert_eq!(pilot["preprodService"], "004");
+        assert_eq!(pilot["services"], json!(["015"]));
+    }
+
+    #[test]
     fn roundtrip() {
         let o = json!({"server":"https://example.invalid","user":"never_export","secret":"private_test"});
         let p = Parts::parse(
