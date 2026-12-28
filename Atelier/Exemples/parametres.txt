@@ -10,5 +10,22 @@
       "Site": "Campus",
       "Tag": "ZA"
     }
+  ],
+  "OUBase": [
+    {
+      "Nom": "PREPROD",
+      "OU": "OU=Campus,OU=Test,DC=example,DC=invalid"
+    }
+  ],
+  "CONF": [
+    {
+      "PreprodSite": "004"
+    }
+  ],
+  "NameCatalogue": [
+    {
+      "Site": "ZA",
+      "Service": "015"
+    }
   ]
 }

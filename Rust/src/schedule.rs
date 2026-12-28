@@ -55,7 +55,7 @@ fn archive(input: &Value) -> Result<(String, Vec<u8>), String> {
 pub(crate) fn write_new(folder: &Path, file: &str, bytes: &[u8]) -> Result<(), String> {
     let path = folder.join(file);
     let mut f = std::fs::File::create_new(&path).map_err(|_| {
-        "Le paquet existe déjà ou le dossier est inaccessible. Changez de révision ou de dossier."
+        "Un fichier du même nom existe déjà ou le dossier est inaccessible. Choisissez un autre dossier."
     })?;
     if f.write_all(bytes).and_then(|_| f.sync_all()).is_err() {
         drop(f);

@@ -707,13 +707,18 @@ impl State {
         if !note.is_empty() {
             let _ = write!(out, r#"<p class="note">{}</p>"#, e(note));
         }
-        if self.changed {
-            let _ = write!(out, r#"<p class="ws-alert">{REOPEN}</p>"#);
+        let advice = if crate::master::portable_active() {
+            "Les changements des rubriques fournies par le fichier portable restent dans cette session. Exportez la configuration avant de fermer WAPTEXT."
+        } else {
+            REOPEN
+        };
+        if self.changed || crate::master::portable_active() {
+            let _ = write!(out, r#"<p class="ws-alert">{advice}</p>"#);
         }
         if let Some(p) = &self.pending {
             let _ = write!(
                 out,
-                r#"<form class="card tint"><h2>{}</h2><p>Vérifiez les changements proposés avant de les enregistrer dans le profil Windows.</p>
+                r#"<form class="card tint"><h2>{}</h2><p>Vérifiez les changements proposés avant de les appliquer.</p>
               <div class="ws-scroll"><table><thead><tr><th>Rubrique</th><th>Actuel</th><th>Proposé</th></tr></thead><tbody>"#,
                 p.title
             );
@@ -785,7 +790,7 @@ impl State {
             }
             let _ = write!(
                 out,
-                r#"<p>{REOPEN}</p><label class="check"><input type="checkbox" name="confirm" value="1">Je confirme les changements affichés</label>
+                r#"<p>{advice}</p><label class="check"><input type="checkbox" name="confirm" value="1">Je confirme les changements affichés</label>
                 <div class="actions"><button class="gradient" data-op="apply" data-key="{}">Appliquer</button>
                 <button class="outline" data-op="cancel">Annuler</button></div></form></div>"#,
                 p.key
@@ -869,7 +874,7 @@ impl State {
             out.push_str(r#"<p class="note">Connectez-vous à WAPT pour transférer les widgets du compte actif.</p>"#)
         }
         out.push_str(r#"<section class="card"><h3>Contenu du fichier</h3>
-            <p>Le thème, le volet et les graphiques ainsi que les filtres sont communs au profil Windows. Les filtres compatibles utilisent la sélection rapide, le délai, l’état et la version numérique. Les recherches libres et les filtres par site restent sur ce PC.</p>
+            <p>Les filtres compatibles utilisent la sélection rapide, le délai, l’état et la version numérique. Les recherches libres et les filtres par site restent sur ce PC.</p>
             <p>Les widgets du compte actif conservent leur ordre, leur taille, leur présentation, leurs sections numérotées et les colonnes reconnues. Les sources admises sont les rapports par numéro, l’inventaire, le catalogue et les paquets par nom compatible. Vérifiez ces références sur le serveur de destination.</p>
             <p>Les titres sont recréés à l’import. Les widgets visant un poste précis et les colonnes personnalisées restent locaux. Aucun résultat, compte, chemin ou certificat n’est inclus. La configuration géographique se transfère séparément.</p></section></div>"#);
         out

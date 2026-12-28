@@ -252,11 +252,18 @@ function mock(views){
       break;
      case 'Pack':
       assert(await page.locator('#Pack [name=display]').isChecked());
-      assert(!await page.locator('#Pack [name=sites]').isChecked());
       assert.equal(await page.locator('#Pack [data-op=save]').count(),0);
-      await page.check('#Pack [name=rules]');
+      assert(await page.isVisible('#Pack [data-op=exportPortable]'));
       if(mode==='light')await shot('Pack');
-      await invoke('Pack',()=>click('#Pack button[data-op=preview]'),{display:'1',filters:'1',rules:'1',op:'preview'});
+      await invoke('Pack',()=>click('#Pack button[data-op=loadMap]'),{op:'loadMap'});
+      await invoke('Pack',()=>click('#Pack button[data-op=loadRules]'),{op:'loadRules'});
+      assert.equal(await page.locator('#Pack tbody tr').count(),1);
+      assert.match(await page.innerText('#Pack tbody'),/Ville test/);
+      assert.match(await page.innerText('#Pack tbody'),/Service 007/);
+      assert(await page.isVisible('#Pack [data-op=exportPortable]'));
+      if(mode==='light')await shot('Portable');
+      await click('#Pack details summary');
+      await invoke('Pack',()=>click('#Pack button[data-op=preview]'),{display:'1',filters:'1',rules:'1',sites:'1',op:'preview'});
       assert.match(await page.innerText('#Pack'),/WAPTEXT-Master.json/);
       assert.match(await page.innerText('#Pack'),/SHA256.txt/);
       assert(await page.isVisible('#Pack [data-op=save]'));

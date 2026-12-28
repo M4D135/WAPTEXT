@@ -20,13 +20,20 @@ fn main() {
     let mut session = waptext_config::Session::default();
     for line in io::stdin().lock().lines().map_while(Result::ok) {
         let reply = session.handle(&line);
-        if reply["ok"] == true
-            && reply["data"]["blocked"] == false
-            && std::env::args().nth(1).as_deref() == Some("--zip")
-        {
+        if reply["ok"] == true && reply["data"]["blocked"] == false {
             use std::io::Write;
-            io::stdout().write_all(&session.archive().unwrap()).unwrap();
-            return;
+            let file = match std::env::args().nth(1).as_deref() {
+                Some("--zip") => Some(session.archive()),
+                Some("--master") => Some(session.master()),
+                _ => None,
+            };
+            if let Some(result) = file {
+                match result {
+                    Ok(bytes) => io::stdout().write_all(&bytes).unwrap(),
+                    Err(_) => std::process::exit(1),
+                }
+                return;
+            }
         }
         println!("{reply}")
     }

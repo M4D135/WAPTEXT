@@ -182,9 +182,11 @@ mod tests {
             ("Entreprise", json!({"op":"open"})),
             ("ClientWapt", json!({"op":"open"})),
             ("Pack", json!({"op":"open"})),
+            ("Pack", json!({"op":"loadMap"})),
+            ("Pack", json!({"op":"loadRules"})),
             (
                 "Pack",
-                json!({"op":"preview","display":"1","filters":"1","rules":"1"}),
+                json!({"op":"preview","display":"1","filters":"1","rules":"1","sites":"1"}),
             ),
             ("Reglages", json!({"op":"open"})),
             ("Annuaire", json!({"op":"open"})),

@@ -347,7 +347,7 @@ mod win {
                 w!("Sélectionner le client WAPT signé sur ce poste"),
                 w!("wapt-get.exe"),
             ),
-            "pack" => (w!("Dossier du pack de configuration privé"), w!("*")),
+            "pack" => (w!("Choisissez le dossier de destination"), w!("*")),
             "hours" => (
                 w!("Dossier de création du paquet horaire WAPT non signé"),
                 w!("*"),

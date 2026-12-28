@@ -2,13 +2,12 @@
 #[path = "window.rs"]
 mod window;
 
-use serde_json::{json, Value};
+use serde_json::json;
 use std::{
-    fs::File,
-    io::Write,
     os::windows::fs::MetadataExt,
     path::{Component, Path, PathBuf, Prefix},
 };
+use waptext_config::{Export, MASTER_NAME};
 use windows::{
     core::{w, Result as WinResult, HRESULT, HSTRING},
     Win32::{
@@ -22,35 +21,50 @@ use windows::{
     },
 };
 
-fn choose(owner: HWND) -> WinResult<PathBuf> {
+fn choose(owner: HWND, format: Export) -> WinResult<PathBuf> {
     unsafe {
         // Déjà dans l'appartement STA de la fenêtre.
-        let dlg: IFileDialog = CoCreateInstance(&FileSaveDialog, None, CLSCTX_INPROC_SERVER)?;
-        dlg.SetOptions(
-            FOS_FORCEFILESYSTEM
-                | FOS_NOCHANGEDIR
-                | FOS_NODEREFERENCELINKS
-                | FOS_PATHMUSTEXIST
-                | FOS_DONTADDTORECENT
-                | FOS_NOTESTFILECREATE
-                | FOS_STRICTFILETYPES,
-        )?;
-        dlg.SetTitle(w!("Créer une nouvelle archive locale de configuration"))?;
-        dlg.SetFileTypes(&[COMDLG_FILTERSPEC {
-            pszName: w!("Archive ZIP"),
-            pszSpec: w!("*.zip"),
-        }])?;
-        dlg.SetDefaultExtension(w!("zip"))?;
-        dlg.SetFileName(w!("WAPTEXT-configuration.zip"))?;
+        let options = FOS_FORCEFILESYSTEM
+            | FOS_NOCHANGEDIR
+            | FOS_NODEREFERENCELINKS
+            | FOS_PATHMUSTEXIST
+            | FOS_DONTADDTORECENT;
+        let dlg: IFileDialog = match format {
+            Export::Master => {
+                let folder: IFileDialog =
+                    CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER)?;
+                folder.SetOptions(options | FOS_PICKFOLDERS)?;
+                folder.SetTitle(w!("Choisissez le dossier où créer WAPTEXT-Master.json"))?;
+                folder.SetOkButtonLabel(w!("Créer le fichier ici"))?;
+                folder
+            }
+            Export::Archive => {
+                let file: IFileDialog =
+                    CoCreateInstance(&FileSaveDialog, None, CLSCTX_INPROC_SERVER)?;
+                file.SetOptions(options | FOS_NOTESTFILECREATE | FOS_STRICTFILETYPES)?;
+                file.SetTitle(w!("Créer une nouvelle archive locale de configuration"))?;
+                file.SetFileTypes(&[COMDLG_FILTERSPEC {
+                    pszName: w!("Archive ZIP"),
+                    pszSpec: w!("*.zip"),
+                }])?;
+                file.SetDefaultExtension(w!("zip"))?;
+                file.SetFileName(w!("WAPTEXT-configuration.zip"))?;
+                file
+            }
+        };
         dlg.Show(Some(owner))?;
         let chosen = dlg.GetResult()?.GetDisplayName(SIGDN_FILESYSPATH)?;
         let text = chosen.to_string();
         CoTaskMemFree(Some(chosen.0.cast()));
-        Ok(PathBuf::from(text?))
+        let selected = PathBuf::from(text?);
+        Ok(match format {
+            Export::Master => selected.join(MASTER_NAME),
+            Export::Archive => selected,
+        })
     }
 }
 
-fn local_zip(path: &Path) -> bool {
+fn local_destination(path: &Path, format: Export) -> bool {
     let mut parts = path.components();
     let Some(Component::Prefix(prefix)) = parts.next() else {
         return false;
@@ -58,10 +72,14 @@ fn local_zip(path: &Path) -> bool {
     let Prefix::Disk(letter) = prefix.kind() else {
         return false;
     };
-    if parts.next() != Some(Component::RootDir)
-        || !path
+    let allowed_name = match format {
+        Export::Archive => path
             .extension()
-            .is_some_and(|ext| ext.eq_ignore_ascii_case("zip"))
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("zip")),
+        Export::Master => path.file_name().is_some_and(|name| name == MASTER_NAME),
+    };
+    if parts.next() != Some(Component::RootDir)
+        || !allowed_name
         || !parts.all(|part| {
             let Component::Normal(name) = part else {
                 return false;
@@ -99,44 +117,33 @@ fn local_zip(path: &Path) -> bool {
         })
 }
 
-fn save(owner: HWND, bytes: &[u8]) -> Result<(), String> {
-    let path = choose(owner).map_err(|err| {
+fn save(owner: HWND, format: Export, bytes: &[u8]) -> Result<(), String> {
+    let path = choose(owner, format).map_err(|err| {
         if err.code() == HRESULT::from_win32(ERROR_CANCELLED.0) {
             "Export annulé."
         } else {
             "Impossible de choisir une destination."
         }
     })?;
-    if !local_zip(&path) {
-        return Err(
-            "Choisissez un nouveau fichier .zip sur un disque local, hors liens et jonctions."
-                .into(),
-        );
-    }
-    let mut file = File::create_new(&path).map_err(|err| {
-        if err.kind() == std::io::ErrorKind::AlreadyExists {
-            "Ce fichier existe déjà. Choisissez un autre nom."
-        } else {
-            "Impossible de créer l’archive dans ce dossier."
+    if !local_destination(&path, format) {
+        return Err(match format {
+            Export::Master => "Choisissez un dossier sur un disque local, hors liens et jonctions.",
+            Export::Archive => {
+                "Choisissez un nouveau fichier .zip sur un disque local, hors liens et jonctions."
+            }
         }
-    })?;
-    if file.write_all(bytes).and_then(|_| file.sync_all()).is_err() {
-        drop(file);
-        let _ = std::fs::remove_file(&path);
-        return Err("Écriture incomplète. Vérifiez l’espace disponible.".into());
+        .into());
     }
-    Ok(())
+    waptext_config::write_new(&path, bytes)
 }
 
 pub fn run() -> Result<(), String> {
     let mut session = waptext_config::Session::default();
     window::run(move |owner, raw| {
-        if raw.len() <= 256
-            && serde_json::from_str::<Value>(raw).is_ok_and(|v| v == json!({"op":"export"}))
-        {
+        if let Some(format) = Export::command(raw) {
             match session
-                .verified_archive()
-                .and_then(|bytes| save(owner, &bytes))
+                .verified_export(format)
+                .and_then(|bytes| save(owner, format, &bytes))
             {
                 Ok(()) => json!({"ok":true,"exported":true}),
                 Err(error) => json!({"ok":false,"error":error}),
@@ -145,4 +152,34 @@ pub fn run() -> Result<(), String> {
             session.handle(raw)
         }
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn destination_locale_et_nom_impose() {
+        let local = std::env::temp_dir();
+        assert!(local_destination(&local.join(MASTER_NAME), Export::Master));
+        assert!(local_destination(
+            &local.join("atelier.zip"),
+            Export::Archive
+        ));
+        assert!(!local_destination(
+            &local.join("autre.json"),
+            Export::Master
+        ));
+        assert!(!local_destination(
+            &local.join(MASTER_NAME),
+            Export::Archive
+        ));
+        for forbidden in [
+            r"\\exemple.invalid\dossier\WAPTEXT-Master.json",
+            r"Dossier\WAPTEXT-Master.json",
+            r"C:\..\WAPTEXT-Master.json",
+            r"C:\test:flux\WAPTEXT-Master.json",
+        ] {
+            assert!(!local_destination(Path::new(forbidden), Export::Master));
+        }
+    }
 }

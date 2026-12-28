@@ -97,7 +97,7 @@ try{
    assert.equal(await hint.textContent(),'Client WAPT');
    await client.focus();await page.keyboard.press('ArrowDown');
    assert.equal(await page.evaluate(()=>document.activeElement.dataset.go),'Pack');
-   assert.equal(await hint.textContent(),'Pack de configuration');
+   assert.equal(await hint.textContent(),'Configuration portable');
    for(const [key,target] of [['Home','Parc'],['End','Menu']]){
     await page.keyboard.press(key);
     await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));

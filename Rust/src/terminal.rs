@@ -8,6 +8,7 @@ const LIMIT: usize = 8192;
 const USAGE: &str = "waptext-cli [--json] [--demo | --sso] commande [arguments…]
 waptext-cli [--json] [--demo | --sso] --eval 'let champ = \"site\"; hosts.stats(champ);'
 waptext-cli [--json] [--demo | --sso] --stdin
+waptext-cli [--json] --config  Vérifier la configuration locale sans afficher son contenu.
 waptext-cli [--json] --bench   Banc local sur 2 844 postes fictifs, sans accès au réseau.
 Sans option de source, la console reste locale. --demo utilise 2 844 postes fictifs.
 --sso lit le parc via la session Windows et le serveur configuré. Lecture seule.
@@ -59,6 +60,7 @@ fn options(args: &[String], reader: impl Read) -> Result<Request, Failure> {
                 );
             }
             "--help" | "-h" => words.push("--help"),
+            "--config" => words.push("--config"),
             "--bench" => words.push("--bench"),
             _ if a.starts_with("--") || a == "-" => {
                 return Err(usage("Option inconnue ou répétée. Consultez --help."))
@@ -251,6 +253,36 @@ fn benchmark() -> Result<Value, Failure> {
 }
 
 fn execute(req: Request) -> Result<Value, Failure> {
+    if req.line == "--config" {
+        use crate::master;
+        if req.source != Source::Local {
+            return Err(usage("--config se vérifie en local, sans --sso ni --demo."));
+        }
+        if master::refused() {
+            return Err((4, master::summary().into()));
+        }
+        let sites = master::sites();
+        let rows = sites
+            .as_ref()
+            .and_then(|v| v["places"].as_array())
+            .map(Vec::as_slice)
+            .unwrap_or_default();
+        let preprod = rows
+            .iter()
+            .filter(|v| crate::studio::locations::is_preprod(v))
+            .count();
+        let widgets = master::widget_source()
+            .and_then(|v| v["widgets"].as_array())
+            .map_or(0, Vec::len);
+        let text = format!(
+            "{} · Sites ({}) · Préproduction ({preprod}) · Widgets ({widgets})",
+            master::summary(),
+            rows.len()
+        );
+        return Ok(
+            json!({"portable":master::portable_active(),"sites":rows.len(),"preprod":preprod,"widgets":widgets,"outputs":[{"text":text}]}),
+        );
+    }
     if req.line == "--bench" {
         if req.source != Source::Local {
             return Err(usage("--bench ne nécessite ni --sso ni --demo."));

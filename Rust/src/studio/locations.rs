@@ -5,9 +5,7 @@ use crate::{prefs, string};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
-#[cfg(any(windows, test))]
 mod merge;
-#[cfg(any(windows, test))]
 mod pesto;
 
 type Places = BTreeMap<String, Place>;
@@ -61,12 +59,49 @@ fn coords(r: &Value) -> Option<(f64, f64)> {
     let (lat, lon) = (r["lat"].as_f64()?, r["lon"].as_f64()?);
     (lat.abs() <= 90. && lon.abs() <= 180. && (lat != 0. || lon != 0.)).then_some((lat, lon))
 }
+pub(crate) fn prepare_import(base: &Value, texts: &[&str], mode: &str) -> Data {
+    merge::combine(base, texts, mode)
+}
+
+pub(crate) fn is_preprod(row: &Value) -> bool {
+    row["preprod"] == true || row["siteType"] == "preprod"
+}
+
+fn valid_rules(row: &Value) -> bool {
+    let service = |v: &Value| v.as_str().is_some_and(|s| s.len() <= 6 && valid_code(s));
+    if let Some(flag) = row.get("preprod") {
+        if !flag.is_boolean()
+            || row
+                .get("siteType")
+                .is_some_and(|kind| (kind == "preprod") != (flag == true))
+        {
+            return false;
+        }
+    }
+    if row
+        .get("siteType")
+        .is_some_and(|kind| kind != "site" && kind != "preprod")
+        || row
+            .get("preprodService")
+            .is_some_and(|v| !is_preprod(row) || !service(v))
+    {
+        return false;
+    }
+    if let Some(v) = row.get("services") {
+        let mut seen = BTreeSet::new();
+        return v.as_array().is_some_and(|list| {
+            list.len() <= 256 && list.iter().all(|s| service(s) && seen.insert(string(s)))
+        });
+    }
+    true
+}
 pub(crate) fn check(cfg: &Value) -> Result<(), String> {
     if cfg["format"] != FMT || cfg.as_object().map(|o| o.len()) != Some(2) {
         return Err(INVALID.into());
     }
     let mut codes = BTreeSet::new();
     let mut names = BTreeSet::new();
+    let mut preprod = false;
     for r in cfg["places"]
         .as_array()
         .filter(|v| v.len() <= 250)
@@ -76,12 +111,25 @@ pub(crate) fn check(cfg: &Value) -> Result<(), String> {
             o.keys().all(|k| {
                 matches!(
                     k.as_str(),
-                    "label" | "town" | "aliases" | "lat" | "lon" | "code"
+                    "label"
+                        | "town"
+                        | "aliases"
+                        | "lat"
+                        | "lon"
+                        | "code"
+                        | "preprod"
+                        | "siteType"
+                        | "services"
+                        | "preprodService"
                 )
             })
         });
         let key = normalize(string(&r["label"]));
+        if is_preprod(r) && std::mem::replace(&mut preprod, true) {
+            return Err("Plusieurs sites de préproduction. Vérifiez les correspondances.".into());
+        }
         if !valid
+            || !valid_rules(r)
             || !clean(string(&r["label"]))
             || !r["town"].as_str().is_some_and(|s| s.is_empty() || clean(s))
             || key.is_empty()
@@ -150,6 +198,9 @@ fn bindings(cfg: &Value, hosts: &[Value]) -> Vec<Binding> {
         if valid_code(string(&p["code"])) {
             manual.insert(string(&p["code"]));
         }
+        if is_preprod(p) && string(&p["code"]).is_empty() {
+            continue;
+        }
         for l in p["aliases"].as_array().unwrap().iter().chain([&p["label"]]) {
             let n = normalize(string(l));
             if n.len() >= 3 {
@@ -181,6 +232,8 @@ fn bindings(cfg: &Value, hosts: &[Value]) -> Vec<Binding> {
                 ("", "Désactivé")
             } else if !explicit.is_empty() {
                 (explicit, "Manuel")
+            } else if is_preprod(p) {
+                ("", "Préproduction · code à préciser")
             } else if choices[i].is_empty() {
                 ("", "Sans correspondance")
             } else {
@@ -296,7 +349,54 @@ fn edited(mut cfg: Value, input: &Value) -> Data {
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .collect();
-    let p = json!({"label":string(&input["label"]),"town":string(&input["town"]),"aliases":aliases,"lat":number("lat")?,"lon":number("lon")?,"code":code});
+    let mut p = json!({"label":string(&input["label"]),"town":string(&input["town"]),"aliases":aliases,"lat":number("lat")?,"lon":number("lon")?,"code":code});
+    // Les formulaires anciens n'envoient pas ces champs. Conserver alors
+    // les valeurs enregistrées, même si d'autres attributs changent.
+    let prior = list.get(i).unwrap_or(&Value::Null);
+    for k in ["siteType", "preprod", "services", "preprodService"] {
+        if let Some(value) = prior.get(k) {
+            p[k] = value.clone();
+        }
+    }
+    if let Some(kind) = input.get("siteType") {
+        if !matches!(kind.as_str(), Some("" | "site" | "preprod")) {
+            return Err(INVALID.into());
+        }
+        if kind != category(prior) {
+            if kind == "" {
+                p.as_object_mut().unwrap().remove("preprod");
+                p.as_object_mut().unwrap().remove("siteType");
+            } else {
+                p["siteType"] = kind.clone();
+                p["preprod"] = json!(kind == "preprod");
+            }
+        }
+    }
+    if let Some(raw) = input.get("services") {
+        let services = raw
+            .as_str()
+            .ok_or(INVALID)?
+            .split(['|', ',', ';'])
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_ascii_uppercase)
+            .collect::<Vec<_>>();
+        if services.is_empty() {
+            p.as_object_mut().unwrap().remove("services");
+        } else {
+            p["services"] = json!(services);
+        }
+    }
+    if let Some(raw) = input.get("preprodService") {
+        let service = raw.as_str().ok_or(INVALID)?.trim().to_ascii_uppercase();
+        if service.is_empty() {
+            p.as_object_mut().unwrap().remove("preprodService");
+        } else if is_preprod(&p) {
+            p["preprodService"] = json!(service);
+        } else {
+            return Err("Choisissez Préproduction ou videz le service de préproduction.".into());
+        }
+    }
     if i == n {
         list.push(p)
     } else {
@@ -305,6 +405,24 @@ fn edited(mut cfg: Value, input: &Value) -> Data {
     check(&cfg)?;
     unambiguous(&cfg)?;
     Ok(cfg)
+}
+fn category(p: &Value) -> &'static str {
+    if is_preprod(p) {
+        "preprod"
+    } else if p["siteType"] == "site" || p["preprod"] == false {
+        "site"
+    } else {
+        ""
+    }
+}
+fn services(p: &Value) -> String {
+    p["services"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(string)
+        .collect::<Vec<_>>()
+        .join(" | ")
 }
 fn editor(html: &mut String, p: &Value, i: &str) {
     let aliases = p["aliases"]
@@ -320,6 +438,12 @@ fn editor(html: &mut String, p: &Value, i: &str) {
         ("lat", "Latitude", &val("lat")),
         ("lon", "Longitude", &val("lon")),
         ("aliases", "Alias séparés par |", &aliases),
+        ("services", "Codes service séparés par |", &services(p)),
+        (
+            "preprodService",
+            "Service de préproduction",
+            string(&p["preprodService"]),
+        ),
     ] {
         let _ = write!(
             html,
@@ -328,12 +452,29 @@ fn editor(html: &mut String, p: &Value, i: &str) {
             if key == "code" {
                 8
             } else if key == "aliases" {
-                1024
+                6400
+            } else if key == "services" {
+                2304
+            } else if key == "preprodService" {
+                6
             } else {
                 128
             }
         );
     }
+    html.push_str(r#"<label class="field"><span>Type de site</span><select name="siteType">"#);
+    for (key, label) in [
+        ("", "Non précisé"),
+        ("site", "Site standard"),
+        ("preprod", "Préproduction"),
+    ] {
+        let _ = write!(
+            html,
+            r#"<option value="{key}"{}>{label}</option>"#,
+            if category(p) == key { " selected" } else { "" }
+        );
+    }
+    html.push_str("</select></label><small>Les codes service comportent 1 à 6 lettres ou chiffres. Le service de préproduction reste distinct du code du site.</small>");
     let _ = write!(
         html,
         r#"</div><small>Code de 1 à 8 lettres ou chiffres. Laissez vide pour la détection par OU. Un tiret exclut ce lieu de la détection. Les deux coordonnées peuvent rester vides.</small><div class="actions"><button class="gradient" data-op="editPlace" data-key="{i}">Vérifier les changements</button></div></form>"#
@@ -341,7 +482,7 @@ fn editor(html: &mut String, p: &Value, i: &str) {
 }
 // Une permutation des lignes n’est pas une suppression. Le nom normalisé
 // sert d'identité de lieu, indépendamment de la position de la ligne.
-fn changes(html: &mut String, before: &Value, after: &Value) {
+pub(crate) fn changes(html: &mut String, before: &Value, after: &Value) {
     let mut old = BTreeMap::new();
     for row in before["places"].as_array().unwrap() {
         old.insert(normalize(string(&row["label"])), row);
@@ -363,6 +504,10 @@ fn changes(html: &mut String, before: &Value, after: &Value) {
                     ("town", "commune"),
                     ("code", "code"),
                     ("aliases", "alias"),
+                    ("siteType", "type de site"),
+                    ("preprod", "préproduction"),
+                    ("preprodService", "service de préproduction"),
+                    ("services", "codes service"),
                     ("lat", "latitude"),
                     ("lon", "longitude"),
                 ]
@@ -382,6 +527,40 @@ fn changes(html: &mut String, before: &Value, after: &Value) {
         r#"<div class="ws-alert">Aperçu des lieux · Ajouts {added} · Modifications {changed} · Retraits {} · Inchangés {unchanged}</div>"#,
         old.len()
     );
+    let staging = |v: &Value| {
+        v["places"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|r| is_preprod(r))
+            .map(|row| {
+                let code = string(&row["code"]);
+                let service = string(&row["preprodService"]);
+                format!(
+                    "{} · site {} · service {}",
+                    string(&row["label"]),
+                    if code.is_empty() || code == "-" {
+                        "à préciser"
+                    } else {
+                        code
+                    },
+                    if service.is_empty() {
+                        "à préciser"
+                    } else {
+                        service
+                    }
+                )
+            })
+    };
+    let (a, b) = (staging(before), staging(after));
+    if a.is_some() || b.is_some() {
+        let _ = write!(
+            html,
+            r#"<div class="ws-alert"><strong>Préproduction</strong><p>Avant · {}</p><p>Après · {}</p><small>Le code service est distinct du code du site. Ces indications ne déclenchent aucune opération sur un poste ou dans l’annuaire.</small></div>"#,
+            esc(a.as_deref().unwrap_or("Aucune")),
+            esc(b.as_deref().unwrap_or("Aucune"))
+        );
+    }
     if !details.is_empty() {
         let _ = write!(
             html,
@@ -418,7 +597,7 @@ impl State {
                     let path = crate::native::pick("portable")?;
                     let text = crate::desktop::import(&path)?;
                     let mode = input["mode"].as_str().unwrap_or("complete");
-                    let value = merge::prepare(&cfg, &text, mode)?;
+                    let value = prepare_import(&cfg, &[&text], mode)?;
                     if value == cfg {
                         note = "Le référentiel reste identique avec cette stratégie. Aucun changement à confirmer.".into()
                     } else {
@@ -492,11 +671,11 @@ impl State {
             if self.previous.is_some() {
                 html.push_str(r#"<div class="actions"><button class="outline" data-op="restorePlaces">Revoir la version précédente</button></div>"#);
             }
-            html.push_str(r#"<form class="ws-row"><label class="field"><span>Fusion des sites</span><select name="mode"><option value="complete">Compléter les champs vides et les alias</option><option value="keep">Garder les fiches existantes</option><option value="replace">Remplacer les fiches en conflit</option><option value="all">Remplacer tout le référentiel</option></select></label><button class="outline" data-op="importPlaces">Importer des sites</button><button class="outline" data-op="exportPlaces">Exporter les sites</button><button class="link" data-op="defaultPlaces">Rétablir les lieux d’origine</button></form><small>Choisissez un export WAPTEXT, un fichier JSON de correspondances entre sites et unités d’organisation (OUSite) ou un CSV de sites et communes. Les trois premières options ajoutent les nouveaux lieux. Le rapprochement utilise le nom du site ou son code manuel. L’import CSV conserve les codes WAPT des sites reconnus par leur nom, même lors du remplacement complet. Les adresses et contacts sont ignorés.</small><details><summary>Ajouter un lieu</summary>"#);
+            html.push_str(r#"<form class="ws-row"><label class="field"><span>Fusion des sites</span><select name="mode"><option value="complete">Compléter les champs vides et les alias</option><option value="keep">Garder les fiches existantes</option><option value="replace">Remplacer les fiches en conflit</option><option value="all">Remplacer tout le référentiel</option></select></label><button class="outline" data-op="importPlaces">Importer des sites</button><button class="outline" data-op="exportPlaces">Exporter les sites</button><button class="link" data-op="defaultPlaces">Rétablir les lieux d’origine</button></form><small>Choisissez un export WAPTEXT, une configuration JSON de sites et de préproduction, un référentiel de codes ou un CSV de sites et communes. Les noms et les alias doivent correspondre littéralement ou partager un code unique. Les trois premières options ajoutent les nouveaux lieux. Le CSV conserve les codes et les règles des lieux reconnus. Seuls les codes service sont repris du catalogue. Les motifs avec jokers, chemins d’annuaire et contacts sont exclus.</small><details><summary>Ajouter un lieu</summary>"#);
             editor(&mut html, &Value::Null, "new");
             html.push_str("</details>");
         }
-        html.push_str(r#"</section><section class="card"><div class="ws-scroll"><table><thead><tr><th>Site</th><th>Commune</th><th>Code</th><th>Origine</th><th>Postes</th><th>Latitude · Longitude</th><th>Règle</th></tr></thead><tbody>"#);
+        html.push_str(r#"</section><section class="card"><div class="ws-scroll"><table><thead><tr><th>Site</th><th>Commune</th><th>Code</th><th>Origine</th><th>Postes</th><th>Latitude · Longitude</th><th>Type et services</th><th>Règle</th></tr></thead><tbody>"#);
         for (i, (p, b)) in places.iter().zip(bindings).enumerate() {
             let n = if b.code.is_empty() {
                 0
@@ -508,6 +687,22 @@ impl State {
                 }
             };
             let _=write!(html,"<tr><td><strong>{}</strong></td><td>{}</td><td>{}</td><td>{}</td><td>{n}</td><td>{}</td><td>",esc(string(&p["label"])),esc(string(&p["town"])),if b.code.is_empty(){"—"}else{&b.code},b.why,coords(p).map(|(x,y)|format!("{x:.6} · {y:.6}")).unwrap_or_else(||"À localiser".to_owned()));
+            html.push_str(match category(p) {
+                "preprod" => "<strong>Préproduction</strong>",
+                "site" => "Site standard",
+                _ => "—",
+            });
+            if let Some(service) = p["preprodService"].as_str() {
+                let _ = write!(html, "<p>Service · {}</p>", esc(service));
+            }
+            if p["services"].as_array().is_some_and(|s| !s.is_empty()) {
+                let _ = write!(
+                    html,
+                    "<details><summary>Codes service</summary>{}</details>",
+                    esc(&services(p))
+                );
+            }
+            html.push_str("</td><td>");
             if preview.is_none() {
                 html.push_str("<details><summary>Modifier</summary>");
                 editor(&mut html, p, &i.to_string());

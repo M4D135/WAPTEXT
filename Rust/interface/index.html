@@ -558,13 +558,26 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
 #recipeGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:7px}
 #recipeGrid button{justify-content:flex-start;text-align:left;white-space:normal}
 /* NAVIGATION */
+#Pack .ws-out>.card+.card{margin-top:12px}
+#Pack .portable-inputs{grid-template-columns:repeat(auto-fit,minmax(min(285px,100%),1fr));margin:12px 0}
+#Pack .portable-source{border:1px solid var(--line);border-radius:12px;padding:14px;min-width:0}
+#Pack .portable-source p{margin:5px 0 12px;color:var(--secondary)}
+#Pack .portable-table{max-height:210px;overflow:auto;border:1px solid var(--line);border-radius:10px;margin-bottom:8px}
+#Pack .portable-table table{min-width:510px;width:100%;border-spacing:0}
+#Pack .portable-table th{position:sticky;top:0;background:var(--surface);text-align:left}
+#Pack .portable-table :is(td,th){padding:8px 12px;overflow-wrap:anywhere}
+#Pack summary{cursor:pointer;color:var(--blue);font-weight:600}
+#Pack details{margin:14px 0}
+#Pack details .ws-pair{margin:12px 0}
+#Pack .actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+#Pack .actions button{max-width:100%;height:auto;white-space:normal}
 </style>
 </head>
 <body>
 <aside>
  <div class="brand">
   <svg viewBox="0 0 40 40" aria-hidden="true"><defs><linearGradient id="brand" x2="95%" y2="100%"><stop stop-color="#02bfd2"/><stop offset=".5" stop-color="#1768ff"/><stop offset="1" stop-color="#8156f5"/></linearGradient></defs><rect width="40" height="40" rx="12" fill="url(#brand)"/><path d="M7.5 12 14 29 20 17 26 29 32.5 12" stroke="white" stroke-width="3.5" fill="none"/><circle cx="20" cy="10" r="2.3" fill="#93fbfa"/></svg>
-  <div><strong>WAPTEXT</strong><span>Parc WAPT · 3.5-2</span></div>
+  <div><strong>WAPTEXT</strong><span>Parc WAPT · 3.5-3</span></div>
  </div>
 
  <nav aria-label="Outils" id="nav"></nav>
@@ -1053,7 +1066,7 @@ const pages={
  Depot:['Serveur WAPT','Dépôt privé','box','Consultez les versions, suivez les installations et préparez vos paquets.'],
  acl:['Serveur WAPT','Droits et ACL','key','Identifiez les habilitations déclarées et les points à vérifier.'],
  ClientWapt:['Configuration','Client WAPT','client','Localisez wapt-get et vérifiez les fonctions disponibles sur ce poste.'],
- Pack:['Configuration','Pack de configuration','bundle','Préparez des réglages par défaut pour les postes de vos collègues.'],
+ Pack:['Configuration','Configuration portable','bundle','Importez les sites et la préproduction, puis exportez un seul fichier à placer près de WAPTEXT.exe.'],
  Entreprise:['Configuration','Entreprise','company','Vérifiez les éléments détectés et les règles de votre organisation.'],
  Lieux:['Configuration','Sites et lieux','location','Associez les codes du parc aux sites géolocalisés, sans modifier l’annuaire.'],
  Reglages:['Configuration','Réglages et transferts','settings','Personnalisez votre environnement ou transférez vos préférences vers une autre installation.'],
@@ -1443,7 +1456,7 @@ const studioView=(()=>{
   }
   if(data.module==='Terrain'||['Reglages','Lieux','Entreprise','Pack','ClientWapt'].includes(data.module)){
    const tools=el('div','actions');
-   for(const [id,title,img] of (data.module==='Terrain'?[['Lieux','Configurer les lieux','settings'],['Postes','Postes','monitor']]:[['Entreprise','Entreprise','settings'],['ClientWapt','Client WAPT','settings'],['Pack','Pack de configuration','settings'],['Reglages','Réglages et transferts','list'],['Lieux','Sites et lieux','tree']])){
+   for(const [id,title,img] of (data.module==='Terrain'?[['Lieux','Configurer les lieux','settings'],['Postes','Postes','monitor']]:[['Entreprise','Entreprise','settings'],['ClientWapt','Client WAPT','settings'],['Pack','Configuration portable','settings'],['Reglages','Réglages et transferts','list'],['Lieux','Sites et lieux','tree']])){
     if(page!==id){const b=button(title,img,'outline');b.dataset.view=id;tools.append(b)}
    }
    template.content.prepend(tools)
@@ -1842,9 +1855,9 @@ function receive(event){
   switch(action){
    case 'Init':
     window.dispatchEvent(new CustomEvent('wxPrefs',{detail:data.style||{}}));
-    if(data.enterprise){window.wxEnterprise=data.enterprise;document.querySelector('.brand span').textContent=data.enterprise.label+' · 3.5-2'}
+    if(data.enterprise){window.wxEnterprise=data.enterprise;document.querySelector('.brand span').textContent=data.enterprise.label+' · 3.5-3'}
     if(data.engine)document.querySelector('.brand span').title='Moteur '+data.engine;
-    window.wxPins?.init?.(data.pins||[]);initialTarget=str(data.target);initialIP=str(data.ip);$('target').value=initialTarget;
+    window.wxPins?.init?.(data.pins||[],data.portablePins||[]);initialTarget=str(data.target);initialIP=str(data.ip);$('target').value=initialTarget;
     profileData(data);show(data.page);notice(data.message||'Prêt.');window.wxSource?.init?.(data);break;
    case 'ResetLaps':notice();if(page==='Console')commandView.enter(page);break;
    case 'Network':

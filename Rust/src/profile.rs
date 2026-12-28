@@ -846,6 +846,9 @@ pub fn init() -> Result<Value, String> {
     let options = sources();
     match detected(&options) {
         Some((server, certificate, source)) => {
+            if source == "Configuration externe" && crate::master::portable_active() {
+                return Err("Vérifiez et enregistrez l’adresse du serveur fournie par la configuration portable.".into());
+            }
             if !approved(server, certificate, "verify_cert", &options, None) {
                 return Err(PICK_REQUIRED.into());
             }

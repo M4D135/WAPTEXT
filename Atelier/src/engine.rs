@@ -2,6 +2,9 @@
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
 mod glpi;
+mod naming;
+// La console et l’atelier lisent les mêmes règles et exécutent les mêmes tests.
+#[path = "../../Rust/src/studio/locations/pesto.rs"]
 mod pesto;
 
 type Data = Result<Value, String>;
@@ -107,7 +110,21 @@ fn label(v: &Value) -> Result<&str, String> {
         .ok_or_else(|| BAD.to_owned())
 }
 fn place(v: &Value) -> Data {
-    if !allowed(v, &["label", "aliases", "code", "town", "lat", "lon"]) {
+    if !allowed(
+        v,
+        &[
+            "label",
+            "aliases",
+            "code",
+            "town",
+            "lat",
+            "lon",
+            "siteType",
+            "preprod",
+            "preprodService",
+            "services",
+        ],
+    ) {
         return Err(BAD.into());
     }
     let name = label(&v["label"])?;
@@ -148,9 +165,9 @@ fn place(v: &Value) -> Data {
             }
         }
     };
-    Ok(
-        json!({"label":name,"town":town,"aliases":aliases,"code":code,"lat":coords.0,"lon":coords.1}),
-    )
+    let mut row = json!({"label":name,"town":town,"aliases":aliases,"code":code,"lat":coords.0,"lon":coords.1});
+    naming::read(v, &mut row)?;
+    Ok(row)
 }
 struct Source {
     kind: &'static str,
@@ -221,9 +238,7 @@ fn source(raw: &str) -> Result<Source, String> {
                 });
             }
             None if v["kind"] == "pesto.references" => (SITE_CODES, pesto::references(&v)?, None),
-            None if v.get("format").is_none() && v.get("OUSite").is_some() => {
-                (DIRECTORY_SITES, pesto::parse(&v)?, None)
-            }
+            None if pesto::recognizes(&v) => (DIRECTORY_SITES, pesto::parse(&v)?, None),
             _ => return Err(BAD.into()),
         }
     };
@@ -327,7 +342,7 @@ fn combine(dest: &mut Value, row: &Value, policy: &str, chosen: bool) -> bool {
     if policy == "keep" {
         return true;
     }
-    let mut good = true;
+    let mut good = naming::merge(dest, row, policy == "replace");
     for key in ["town", "code", "lat", "lon"] {
         if row[key].is_null() || row[key] == "" {
             continue;
@@ -375,10 +390,10 @@ pub fn preview(input: &Value) -> Data {
             return Err(format!("Fichier {n} · Taille totale dépassée."));
         }
         let doc = source(text(file)).map_err(|error| {
-            let reason = if error == pesto::REFERENCES {
-                pesto::REFERENCES
-            } else {
-                BAD
+            let reason = match error.as_str() {
+                known
+                @ (pesto::REFERENCES | pesto::SERVICE | pesto::AMBIGUOUS | pesto::INVALID) => known,
+                _ => BAD,
             };
             format!("Fichier {n} · {reason}")
         })?;
@@ -410,13 +425,15 @@ pub fn preview(input: &Value) -> Data {
             doc.rows.len()
         };
         let projection = match doc.kind {
-            SITE_CODES => "Noms littéraux et codes de sites · services ignorés",
+            SITE_CODES => {
+                "Noms littéraux, codes de sites et de services · libellés de services ignorés"
+            }
             PREFERENCES => "Thème seul · comptes, widgets et autres préférences ignorés",
             CSV_PLACES => "Lieux, communes, alias et coordonnées · contacts et adresses ignorés",
             DIRECTORY_SITES => {
-                "Noms de sites, première OU et codes littéraux · autres réglages ignorés"
+                "Sites, première OU, codes de services et préproduction · chemins et comptes ignorés"
             }
-            _ => "Référentiel de lieux et thème si présent",
+            _ => "Sites, règles de nommage et thème si présents",
         };
         sources.push(json!({"kind":doc.kind,"count":count, "projection":projection}));
         docs.push(doc);
@@ -547,6 +564,15 @@ pub fn preview(input: &Value) -> Data {
             }
         }
     }
+    if rows
+        .iter()
+        .filter(|row| naming::status(row) == Some(true))
+        .count()
+        > 1
+    {
+        warnings.insert("Plusieurs sites de préproduction. Vérifiez les correspondances ou retirez la source en conflit.".into());
+        blocked = true;
+    }
     if codes_used != codes.len() {
         warnings.insert(
             "Un code manuel cible un libellé absent du résultat. Actualisez les codes.".into(),
@@ -557,10 +583,15 @@ pub fn preview(input: &Value) -> Data {
         warnings.insert("Aucun site ni thème exploitable.".into());
         blocked = true;
     }
+    let sites = json!({"format":FMT,"places":rows});
+    if serde_json::to_vec_pretty(&sites).map_err(|_| BAD)?.len() >= 510 * 1024 {
+        warnings.insert("Le fichier des sites atteint 510 Kio. Réduisez les alias ou les services avant l’export.".into());
+        blocked = true;
+    }
     Ok(json!({
         "origins":origins,
         "sources":sources,"warnings":warnings,"blocked":blocked,"pesto":pesto,"glpi":glpi,
-        "master":{"format":MASTER,"sites":{"format":FMT,"places":rows},"theme":chosen_theme}
+        "master":{"format":MASTER,"sites":sites,"theme":chosen_theme}
     }))
 }
 
@@ -583,6 +614,10 @@ mod tests {
         let result = preview(&req).unwrap();
         assert_eq!(result["blocked"], false);
         assert_eq!(result["sources"][1]["kind"], "Codes de sites");
+        assert_eq!(
+            result["master"]["sites"]["places"][0]["services"],
+            json!(["045"])
+        );
         assert_eq!(result["origins"][0][1]["via"], "Nom ou alias exact");
         assert_eq!(result["master"]["sites"]["places"][0]["code"], "AZ");
         assert!(!result.to_string().contains("EXCLU"));
@@ -620,6 +655,92 @@ mod tests {
         mixed["POLICY"] = json!({});
         assert!(preview(&json!({"files":[mixed.to_string()]})).is_err());
     }
+    #[test]
+    fn preproduction_et_services_sans_domaine() {
+        let doc = json!({
+            "OUSite":[{"Nom":"Ouest","OU":"OU=Campus,OU=Parent,DC=example,DC=invalid"}],
+            "OUBase":[{"Nom":"PREPROD","OU":"OU=Campus,OU=Parent,DC=example,DC=invalid"}],
+            "V2DirectorySites":[{"Name":"Antenne","Code":"AZ","OU":"OU=Campus,OU=Parent,DC=example,DC=invalid"}],
+            "CONF":[{"PreprodSite":"007","Password":"EXCLU"}],
+            "NameCatalogue":[{"Site":"AZ","Service":"042","Name":"EXCLU"},{"Site":"*","Service":"999"}]
+        }).to_string();
+        for files in [vec![CSV, &doc], vec![&doc, CSV]] {
+            let v = preview(&json!({"files":files})).unwrap();
+            assert_eq!(v["blocked"], false);
+            let m = &v["master"];
+            let row = &m["sites"]["places"][0];
+            assert_eq!(m["sites"]["places"].as_array().unwrap().len(), 1);
+            assert_eq!(row["preprod"], true);
+            assert_eq!(row["siteType"], "preprod");
+            assert_eq!(row["preprodService"], "007");
+            assert_eq!(row["services"], json!(["042"]));
+            assert_eq!(row["code"], "AZ");
+            assert_eq!(row["lat"], 43.123);
+            assert_eq!(
+                preview(&json!({"files":[m.to_string()]})).unwrap()["master"],
+                *m
+            );
+            for forbidden in ["EXCLU", "OU=", "DC=", "Parent", "999"] {
+                assert!(!v.to_string().contains(forbidden));
+            }
+        }
+        let standalone = json!({"CONF":[{"PreprodSite":"004"}]}).to_string();
+        let data = preview(&json!({"files":[standalone]})).unwrap();
+        let row = &data["master"]["sites"]["places"][0];
+        assert_eq!(row["preprodService"], "004");
+        assert_eq!(row["code"], "");
+        assert!(row["lat"].is_null() && row["lon"].is_null());
+        let invalid = json!({"CONF":[{"PreprodSite":"CHAMP_EXCLU"}]}).to_string();
+        let error = preview(&json!({"files":[invalid]})).unwrap_err();
+        assert_eq!(error, format!("Fichier 1 · {}", pesto::SERVICE));
+    }
+
+    #[test]
+    fn conflits_de_nommage() {
+        let site = |mut fields: Value| {
+            if fields.get("label").is_none() {
+                fields["label"] = json!("Campus");
+            }
+            json!({"format":FMT,"places":[fields]}).to_string()
+        };
+        let first = site(json!({"preprod":true,"preprodService":"001","services":["001","002"]}));
+        let second = site(json!({"siteType":"preprod","services":["003","002"]}));
+        let merged = preview(&json!({"files":[first,second]})).unwrap();
+        assert_eq!(merged["blocked"], false);
+        assert_eq!(
+            merged["master"]["sites"]["places"][0]["services"],
+            json!(["001", "002", "003"])
+        );
+        for other in [
+            site(json!({"siteType":"site"})),
+            site(json!({"label":"Est","preprod":true})),
+            site(json!({"siteType":"preprod","preprodService":"002"})),
+        ] {
+            assert_eq!(
+                preview(&json!({"files":[first,other]})).unwrap()["blocked"],
+                true
+            );
+        }
+        let other = site(json!({"siteType":"site"}));
+        let changed = preview(&json!({"files":[first,other],"policy":"replace"})).unwrap();
+        let row = &changed["master"]["sites"]["places"][0];
+        assert_eq!(row["siteType"], "site");
+        assert!(row.get("preprodService").is_none() && row.get("preprod").is_none());
+        for fields in [
+            json!({"preprod":"true"}),
+            json!({"siteType":"prod"}),
+            json!({"preprod":false,"siteType":"preprod"}),
+            json!({"preprodService":"007"}),
+            json!({"preprod":true,"preprodService":7}),
+            json!({"services":["AAA","aaa"]}),
+            json!({"services":["1234567"]}),
+            json!({"services":["OU=Centre"]}),
+            json!({"services":(0..257).map(|k|k.to_string()).collect::<Vec<_>>()}),
+        ] {
+            assert!(preview(&json!({"files":[site(fields)]})).is_err());
+        }
+    }
+
     #[test]
     fn rapprochement_et_relecture() {
         let p=json!({"OUSite":[{"Nom":"Atelier","OU":"OU=Nord,OU=Parent,DC=exclu"}],"TAGS":[{"Site":"Nord","Tag":"AB"}],"CONF":[{"password":"exclu"}]}).to_string();

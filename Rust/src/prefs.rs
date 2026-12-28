@@ -364,15 +364,21 @@ fn preferences_strictes_et_independantes() {
     }
 }
 
+fn portable_pins() -> Option<Value> {
+    let source = crate::master::widget_source()?;
+    crate::settings::pack::portable_defaults(source).map(|p| p["pins"].clone())
+}
+
 pub fn init() -> Value {
     let read = |entry| {
         storage::read(entry)
             .and_then(|s| decode(entry, s))
             .unwrap_or_default()
     };
-    json!({"pins":read(Entry::Pins),"views":read(Entry::Views),"style":appearance()})
+    json!({"pins":read(Entry::Pins),"portablePins":portable_pins(),"views":read(Entry::Views),"style":appearance()})
 }
 
+const SESSION:&str="Modifications valables pour cette session. Exportez la configuration portable avant de fermer WAPTEXT.";
 pub fn save_pins(v: &Value, identity_value: &Value) -> Data {
     let owner = identity(identity_value).map_err(|_| "Session WAPT non ouverte.")?;
     let requested = pin_list(&v["pins"], Some(owner))?;
@@ -382,7 +388,11 @@ pub fn save_pins(v: &Value, identity_value: &Value) -> Data {
     let previous = decode(Entry::Pins, storage::read(Entry::Pins)?)?;
     let mut result = merge(previous, requested, owner)?;
     storage::write(Entry::Pins, &result.to_string())?;
-    result["message"] = Value::from("Graphiques enregistrés dans le profil Windows.");
+    result["message"] = Value::from(if crate::master::widget_source().is_some() {
+        SESSION
+    } else {
+        "Graphiques enregistrés dans le profil Windows."
+    });
     Ok(result)
 }
 
@@ -390,7 +400,14 @@ pub fn save_views(v: &Value) -> Data {
     let views = view_list(&v["views"])?;
     let _guard = storage::lock(Entry::Views)?;
     storage::write(Entry::Views, &json!({"views":views}).to_string())?;
-    Ok(json!({"message":"Filtres enregistrés dans le profil Windows."}))
+    let temporary = crate::master::portable_active()
+        && crate::master::item("appearance").is_some_and(|a| a.get("filters").is_some());
+    let message = if temporary {
+        SESSION
+    } else {
+        "Filtres enregistrés dans le profil Windows."
+    };
+    Ok(json!({"message":message}))
 }
 
 // Accès groupé aux trois préférences d’affichage. Le sélecteur de fichiers
@@ -444,7 +461,12 @@ fn read_locked(owner: Option<&Value>) -> Result<(Value, Vec<Value>, Vec<String>)
     } else {
         Vec::new()
     };
-    let profile = check_display(owner, &json!({"style":style,"views":views,"pins":selected}))?;
+    let mut profile = check_display(owner, &json!({"style":style,"views":views,"pins":selected}))?;
+    if owner.is_some() && previous[2].is_empty() {
+        if let Some(pins) = portable_pins() {
+            profile["pins"] = pins
+        }
+    }
     Ok((profile, all, previous))
 }
 
@@ -605,7 +627,37 @@ mod storage {
             }
         }
     }
+    // Une rubrique fournie par le fichier voisin a sa propre copie de travail.
+    // Les modifications restent dans le processus jusqu’à un nouvel export.
+    static EDITS: std::sync::Mutex<[Option<String>; 4]> =
+        std::sync::Mutex::new([None, None, None, None]);
+    fn slot(e: Entry) -> Option<usize> {
+        use crate::master;
+        if !master::portable_active() {
+            return None;
+        }
+        let field = |key: &str| master::item("appearance").is_some_and(|a| a.get(key).is_some());
+        match e {
+            Entry::Sites
+                if master::item("sites")
+                    .is_some_and(|s| s["places"].as_array().is_some_and(|r| !r.is_empty())) =>
+            {
+                Some(0)
+            }
+            Entry::Style
+                if master::item("theme").is_some_and(Value::is_string) || field("display") =>
+            {
+                Some(1)
+            }
+            Entry::Views if field("filters") => Some(2),
+            Entry::Pins if master::widget_source().is_some() => Some(3),
+            _ => None,
+        }
+    }
     pub(super) fn read(e: Entry) -> Result<Option<String>, String> {
+        if let Some(i) = slot(e) {
+            return Ok(EDITS.lock().map_err(|_| REG_ERROR)?[i].clone());
+        }
         unsafe {
             let mut size = 0u32;
             let status = RegGetValueW(
@@ -654,6 +706,10 @@ mod storage {
             .collect();
         if data.len() > MAX_BYTES {
             return Err(REG_ERROR.into());
+        }
+        if let Some(i) = slot(e) {
+            EDITS.lock().map_err(|_| REG_ERROR)?[i] = Some(text.to_owned());
+            return Ok(());
         }
         unsafe {
             let mut h = HKEY::default();

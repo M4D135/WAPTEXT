@@ -6,7 +6,70 @@ use zip::{write::SimpleFileOptions, CompressionMethod, ZipWriter};
 const BAD: &str = "Requête invalide. Vérifiez le choix des fichiers.";
 const NO_PREVIEW: &str = "Lancez une analyse et résolvez les conflits avant l’export.";
 const ZIP_ERR: &str = "Impossible de préparer le ZIP local.";
-const HELP:&str="Configuration privée WAPTEXT\n\nConservez cette archive en interne. Ne la publiez pas sur Internet, dans Git ou dans les artefacts CI.\n\nWAPTEXT-Master.json s’ouvre dans WAPTEXT Config pour reprendre la préparation. Les correspondances validées y sont matérialisées. Il ne contient pas les documents d’origine.\nPour reprendre vos associations, codes et options sur de nouvelles sources, ouvrez WAPTEXT-Choix.json dans l’atelier avec « Reprendre les choix ». Contrôlez les liens avant de les réutiliser. Gardez ce fichier privé, séparé du master distribué.\n\nDans WAPTEXT, extrayez le ZIP et importez seulement les fichiers présents.\n• WAPTEXT-Sites.json → Sites et lieux → Importer. Contrôlez l’aperçu puis confirmez. Pour un remplacement intégral, exportez d’abord l’ancien référentiel.\n• WAPTEXT-Affichage.json → Réglages et transferts → Affichage. Importez et vérifiez le thème. Le volet est initialisé sur « aucun ». Les filtres et les widgets ne sont pas inclus.\n\nPour la distribution générique dotée du lecteur de master, un administrateur peut déposer WAPTEXT-Master.json sous %ProgramData%\\WAPTEXT avant ouverture. Le thème et les sites sont des valeurs par défaut. Les choix enregistrés du profil utilisateur restent prioritaires. Les anciennes distributions nécessitent les imports séparés. Aucun compte, mot de passe, certificat ni périmètre d’administration n’est nécessaire à cette opération.\n";
+const HELP: &str = r#"Configuration privée WAPTEXT
+
+Conservez cette archive en interne. Ne la publiez pas sur Internet, dans Git ou dans les artefacts CI.
+
+Pour WAPTEXT 3.5-3, fermez la console et déposez uniquement WAPTEXT-Master.json à côté de WAPTEXT.exe, dans un dossier local protégé. Sauvegardez tout master existant avant de le remplacer. Rouvrez la console et contrôlez les sites et le thème. Les préférences du profil restent prioritaires.
+Pour une configuration commune, un administrateur peut aussi placer le master dans %ProgramData%\WAPTEXT avec écriture réservée aux administrateurs. Évitez les configurations concurrentes.
+
+WAPTEXT-Master.json s’ouvre aussi dans l’atelier pour reprendre la préparation. Les correspondances validées y sont matérialisées. Il ne contient pas les documents d’origine.
+Pour reprendre vos associations, codes et options sur de nouvelles sources, ouvrez WAPTEXT-Choix.json dans l’atelier avec « Reprendre les choix ». Contrôlez les liens avant de les réutiliser. Gardez ce fichier privé, séparé du master distribué.
+
+Pour un import par rubrique, extrayez le ZIP et importez seulement les fichiers présents.
+• WAPTEXT-Sites.json → Sites et lieux → Importer. Contrôlez l’aperçu puis confirmez. Pour un remplacement intégral, exportez d’abord l’ancien référentiel.
+• WAPTEXT-Affichage.json → Réglages et transferts → Affichage. Importez et vérifiez le thème. Le volet est initialisé sur « aucun ». Les filtres et les widgets ne sont pas inclus.
+"#;
+
+pub const MASTER_NAME: &str = "WAPTEXT-Master.json";
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Export {
+    Archive,
+    Master,
+}
+
+impl Export {
+    // Une commande d’export n’accepte ni chemin, ni contenu, ni second champ.
+    pub fn command(raw: &str) -> Option<Self> {
+        if raw.len() > 256 || !engine::unique_keys(raw) {
+            return None;
+        }
+        let request: Value = serde_json::from_str(raw).ok()?;
+        if request.as_object()?.len() != 1 {
+            return None;
+        }
+        match request["op"].as_str()? {
+            "export" => Some(Self::Archive),
+            "master" => Some(Self::Master),
+            _ => None,
+        }
+    }
+}
+
+pub fn write_new(path: &std::path::Path, bytes: &[u8]) -> Result<(), String> {
+    let mut options = std::fs::OpenOptions::new();
+    options.create_new(true).write(true);
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        // Interdire la lecture d’un master incomplet par une console ouverte en parallèle.
+        options.share_mode(0);
+    }
+    let mut file = options.open(path).map_err(|err| {
+        if err.kind() == std::io::ErrorKind::AlreadyExists {
+            "Ce fichier existe déjà. Choisissez une autre destination."
+        } else {
+            "Impossible de créer le fichier. Vérifiez vos droits dans ce dossier."
+        }
+    })?;
+    if file.write_all(bytes).and_then(|_| file.sync_all()).is_err() {
+        drop(file);
+        let _ = std::fs::remove_file(path);
+        return Err("Écriture incomplète. Vérifiez l’espace disponible.".into());
+    }
+    Ok(())
+}
 
 #[derive(Default)]
 pub struct Session {
@@ -76,12 +139,23 @@ impl Session {
         result.unwrap_or_else(|e| json!({"ok":false,"error":e}))
     }
     // L’interface native consomme la vérification une seule fois.
-    // Le harnais hors Windows peut aussi produire une archive en mémoire.
-    pub fn verified_archive(&mut self) -> Result<Vec<u8>, String> {
+    pub fn verified_export(&mut self, format: Export) -> Result<Vec<u8>, String> {
         if !std::mem::take(&mut self.verified) {
             return Err(NO_PREVIEW.into());
         }
-        self.archive()
+        match format {
+            Export::Archive => self.archive(),
+            Export::Master => self.master(),
+        }
+    }
+    // Le harnais hors Windows peut aussi produire les fichiers en mémoire.
+    pub fn master(&self) -> Result<Vec<u8>, String> {
+        let data = &self.ready.as_ref().ok_or(NO_PREVIEW)?["master"];
+        let bytes = serde_json::to_vec_pretty(data).map_err(|_| NO_PREVIEW)?;
+        if bytes.len() > 1024 * 1024 {
+            return Err("Le master dépasse 1 Mio. Réduisez le nombre d’alias.".into());
+        }
+        Ok(bytes)
     }
     pub fn archive(&self) -> Result<Vec<u8>, String> {
         let ready = self.ready.as_ref().ok_or(NO_PREVIEW)?;
@@ -93,7 +167,7 @@ impl Session {
             archive.write_all(bytes).map_err(|_| ZIP_ERR.into())
         };
         let pretty = |v: &Value| serde_json::to_vec_pretty(v).map_err(|_| ZIP_ERR);
-        add("WAPTEXT-Master.json", &pretty(master)?)?;
+        add(MASTER_NAME, &self.master()?)?;
         add("WAPTEXT-Choix.json", &pretty(&ready["choices"])?)?;
         let sites = master["sites"]["places"]
             .as_array()
@@ -124,7 +198,70 @@ impl Session {
 mod tests {
     use super::*;
     #[test]
-    fn archive_de_codes_sans_source_ni_services() {
+    fn commandes_sans_chemin_ni_contenu() {
+        assert_eq!(Export::command(r#"{"op":"export"}"#), Some(Export::Archive));
+        assert_eq!(Export::command(r#"{"op":"master"}"#), Some(Export::Master));
+        for invalid in [
+            r#"{"op":"master","path":"INTERDIT"}"#,
+            r#"{"op":"export","data":"INTERDIT"}"#,
+            r#"{"op":"export","op":"master"}"#,
+            r#"{"op":"master","o\u0070":"master"}"#,
+            r#"{"op":"other"}"#,
+        ] {
+            assert_eq!(Export::command(invalid), None);
+        }
+    }
+
+    #[test]
+    fn master_identique_reverifie_et_sans_ecrasement() {
+        use std::{fs, io::Read};
+        let mut session = Session::default();
+        let mut req = json!({"op":"preview","files":[
+            include_str!("../Exemples/cartographie.csv"),
+            include_str!("../Exemples/parametres.txt"),
+            include_str!("../Exemples/preferences.txt")
+        ]});
+        let data = session.handle(&req.to_string());
+        assert_eq!(data["data"]["blocked"], false);
+        let campus = &data["data"]["master"]["sites"]["places"][0];
+        assert_eq!(campus["code"], "ZA");
+        assert_eq!(campus["preprodService"], "004");
+        assert_eq!(campus["services"], json!(["015"]));
+        assert!(session.verified_export(Export::Master).is_err());
+        req["op"] = json!("verify");
+        assert_eq!(session.handle(&req.to_string())["verified"], true);
+        let bytes = session.verified_export(Export::Master).unwrap();
+        assert!(session.verified_export(Export::Archive).is_err());
+        assert_eq!(
+            serde_json::from_slice::<Value>(&bytes).unwrap(),
+            data["data"]["master"]
+        );
+        assert_eq!(session.handle(&req.to_string())["verified"], true);
+        let zip = session.verified_export(Export::Archive).unwrap();
+        let mut zipped = vec![];
+        zip::ZipArchive::new(Cursor::new(zip))
+            .unwrap()
+            .by_name(MASTER_NAME)
+            .unwrap()
+            .read_to_end(&mut zipped)
+            .unwrap();
+        assert_eq!(zipped, bytes);
+        assert!(session.verified_export(Export::Master).is_err());
+        let folder = std::env::temp_dir().join(format!("wx-master-{}", std::process::id()));
+        fs::create_dir(&folder).unwrap();
+        let path = folder.join(MASTER_NAME);
+        write_new(&path, &bytes).unwrap();
+        assert!(write_new(&path, b"INTERDIT").is_err());
+        assert_eq!(fs::read(&path).unwrap(), bytes);
+        fs::remove_file(&path).unwrap();
+        fs::remove_dir(&folder).unwrap();
+        req["files"][1] = json!(include_str!("../Exemples/parametres.txt").replace("004", "005"));
+        assert_eq!(session.handle(&req.to_string())["ok"], false);
+        assert!(session.verified_export(Export::Master).is_err());
+    }
+
+    #[test]
+    fn archive_de_codes_sans_source_ni_libelles_des_services() {
         let mut session = Session::default();
         let data = json!({"schema":1,"kind":"pesto.references","version":"VERSION_EXCLUE",
            "sites":[{"pattern":"Antenne","code":"AZ"}],
@@ -133,7 +270,7 @@ mod tests {
         assert_eq!(session.handle(&req.to_string())["data"]["blocked"], false);
         req["op"] = json!("verify");
         assert_eq!(session.handle(&req.to_string())["verified"], true);
-        let zip = session.verified_archive().unwrap();
+        let zip = session.verified_export(Export::Archive).unwrap();
         let archive = zip::ZipArchive::new(Cursor::new(&zip)).unwrap();
         assert_eq!(
             archive
@@ -160,10 +297,10 @@ mod tests {
         let mut verify = json!({"op":"verify","files":[csv]});
         assert_eq!(session.handle(&verify.to_string())["ok"], false);
         assert_eq!(session.handle(&preview.to_string())["ok"], true);
-        assert!(session.verified_archive().is_err());
+        assert!(session.verified_export(Export::Archive).is_err());
         assert_eq!(session.handle(&verify.to_string())["verified"], true);
-        assert!(session.verified_archive().is_ok());
-        assert!(session.verified_archive().is_err());
+        assert!(session.verified_export(Export::Archive).is_ok());
+        assert!(session.verified_export(Export::Archive).is_err());
         verify["files"] = json!([csv.replace("46.5", "45.1")]);
         assert_eq!(session.handle(&verify.to_string())["ok"], false);
         assert!(session.archive().is_err());
@@ -171,7 +308,7 @@ mod tests {
         verify["files"] = json!([csv]);
         verify["policy"] = json!("replace");
         assert_eq!(session.handle(&verify.to_string())["ok"], false);
-        assert!(session.verified_archive().is_err());
+        assert!(session.verified_export(Export::Archive).is_err());
     }
 
     #[test]

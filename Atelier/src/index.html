@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hOPyg4rwBeB/EgroxVIYSFVE8H+u9uU7BxTBOU/LkHI='; style-src 'unsafe-inline'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-D5OiWJkzeto/KvCiAVguZvH8OQkQ1DH86eVOjT4HUwM='; style-src 'unsafe-inline'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>WAPTEXT · Atelier de configuration</title>
 <style>
 :root{color-scheme:light;--bg:#f4f6fb;--paper:#fff;--soft:#f4f7fc;--ink:#17243a;--sub:#55657b;--rule:#dbe3ee;--accent:#1559c9;--wash:#eaf2ff;--green:#067259;--mint:#e1f7ed;--warn:#984607;--gold:#fff2dc;--danger:#ad2644;--shadow:0 3px 8px #18325b06;font:14px/1.48 "Segoe UI Variable","Segoe UI",sans-serif}
@@ -73,7 +73,7 @@ meter::-webkit-meter-optimum-value{background:var(--accent)}
 #links{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:9px;align-items:end}
 #linksList,#codesList{display:grid;gap:4px;max-height:176px;overflow:auto}
 #linksList .bar,#codesList .bar{background:var(--soft);border-radius:8px;padding:4px 7px 4px 11px;font-size:13px}
-.summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:8px}
 .summary div{border-radius:12px;background:var(--soft);padding:11px 13px}
 .summary strong{display:block;font-size:20px;letter-spacing:-.3px}
 .summary small{font-weight:550}
@@ -94,7 +94,7 @@ td:nth-child(3){font-variant-numeric:tabular-nums;min-width:90px}
 #sources b{color:var(--sub);flex-shrink:0}
 #preview{width:100%}
 @media(max-width:940px){.layout{grid-template-columns:1fr}.side{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:670px){.side{grid-template-columns:1fr}.summary{grid-template-columns:1fr 1fr}#links{grid-template-columns:1fr}.card{padding:14px}.top .primary{width:100%}.tools{gap:5px}.discover{padding:20px 10px}header .wrap{padding-block:10px}}
+@media(max-width:670px){.side{grid-template-columns:1fr}.summary{grid-template-columns:1fr 1fr}#links{grid-template-columns:1fr}.card{padding:14px}.top .row{width:100%}.top button{flex:1 1 auto}.tools{gap:5px}.discover{padding:20px 10px}header .wrap{padding-block:10px}}
 @media(forced-colors:active){button.primary{border:1px solid ButtonText}}
 </style>
 </head>
@@ -105,7 +105,8 @@ td:nth-child(3){font-variant-numeric:tabular-nums;min-width:90px}
 </div></header>
 <main class="wrap">
  <div class="bar top"><div><h1>Préparer ma configuration</h1><p>Traitement local. Aucun fichier envoyé sur le réseau.</p></div>
- <button id="export" class="primary" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>Exporter le ZIP</button></div>
+ <div class="row"><button id="export" disabled>Exporter le ZIP</button>
+ <button id="master" class="primary" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>Créer WAPTEXT-Master.json</button></div></div>
  <div class="layout">
   <div class="stack side">
    <section class="card">
@@ -137,13 +138,14 @@ td:nth-child(3){font-variant-numeric:tabular-nums;min-width:90px}
   <div class="stack">
    <section class="card">
     <div class="bar"><div class="row"><span class="step">3</span><h2>Vérification</h2></div><span class="pill" id="state">En attente</span></div>
+    <small>Pour WAPTEXT 3.5-3, placez le fichier JSON seul à côté de WAPTEXT.exe. Le ZIP contient aussi vos choix de fusion et les fichiers à importer séparément. Gardez ces exports privés.</small>
     <p id="status" role="status" aria-live="polite">Ajoutez vos sources pour commencer.</p>
     <div class="discover" id="empty">
      <svg viewBox="0 0 120 90" aria-hidden="true"><g fill="currentColor" fill-opacity=".08" stroke="currentColor" stroke-width="1.7"><rect x="7" y="12" width="38" height="29" rx="8"/><rect x="7" y="52" width="38" height="29" rx="8"/><path d="M45 27h10q6 0 6 6v26q0 7-6 7H45M61 46h15" fill="none"/><rect x="76" y="25" width="38" height="42" rx="9"/></g><path d="M18 24h16m-16 6h9M18 63h16m-16 6h9M86 46l6 6 12-13" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
-     <h3>Réunir les sites et les préférences</h3><p>Associez les lieux du CSV aux sites de l’annuaire ou à un référentiel de codes. Vous pouvez aussi importer un thème ou reprendre un export WAPTEXT.</p>
-     <small>Pour le référentiel de codes v1, utilisez des noms de sites sans joker. Les services restent exclus de l’archive.</small>
+     <h3>Réunir les sites et les préférences</h3><p>Associez les lieux du CSV aux sites de votre configuration de renommage. Vérifiez le site de préproduction et son code de service. Vous pouvez aussi importer un thème ou reprendre un export WAPTEXT.</p>
+     <small>Pour le référentiel de codes v1, utilisez des noms de sites sans joker. Les libellés de services et les chemins d’annuaire restent privés dans les sources.</small>
     </div>
-    <div id="summary" class="summary" hidden><div><strong id="nSource"></strong><small>Sources</small></div><div><strong id="nPlace"></strong><small>Sites</small></div><div><strong id="nGeo"></strong><small>Localisés</small></div><div><strong id="nTheme"></strong><small>Thème</small></div></div>
+    <div id="summary" class="summary" hidden><div><strong id="nSource"></strong><small>Sources</small></div><div><strong id="nPlace"></strong><small>Sites</small></div><div><strong id="nGeo"></strong><small>Localisés</small></div><div><strong id="nTheme"></strong><small>Thème</small></div><div><strong id="nPreprod"></strong><small>Préproduction</small></div></div>
     <div class="warning" id="issues" hidden><h3>Points à vérifier</h3><ul id="warnings"></ul></div>
     <details id="sourceDetails" hidden><summary>Sources reconnues</summary><ul id="sources"></ul></details>
    </section>
@@ -155,10 +157,10 @@ td:nth-child(3){font-variant-numeric:tabular-nums;min-width:90px}
    </section>
    <section class="card" id="result" hidden>
     <div class="tools"><h2>Sites proposés</h2><button class="low" id="undoCodes" hidden>Réinitialiser les codes et réanalyser</button><small id="count"></small></div>
-    <div class="row"><input id="search" type="search" aria-label="Filtrer les lieux" placeholder="Site, commune, alias ou code…" autocomplete="off"><label class="row"><input id="noCode" type="checkbox">Sans code</label></div>
-    <div class="scroll"><table><thead><tr><th>Site et alias</th><th>Commune</th><th>Latitude · Longitude</th><th>Code WAPT</th></tr></thead><tbody id="rows"></tbody></table></div>
+    <div class="row"><input id="search" type="search" aria-label="Filtrer les lieux" placeholder="Site, commune, alias, code ou service…" autocomplete="off"><label class="row"><input id="noCode" type="checkbox">Sans code</label><label class="row"><input id="onlyPreprod" type="checkbox">Préproduction</label></div>
+    <div class="scroll"><table><thead><tr><th>Site et alias</th><th>Commune</th><th>Latitude · Longitude</th><th>Code du site</th></tr></thead><tbody id="rows"></tbody></table></div>
     <small>Relancez l’analyse après modification. Un code accepte de 1 à 8 lettres ou chiffres. Un tiret exclut le lieu de la détection. Effacer la saisie reprend la valeur de la source.</small>
-    <div class="bar line"><small class="grow">Le ZIP contient le master, les rubriques disponibles et vos choix de fusion. Conservez les choix en privé.</small><button class="primary" id="again" disabled>Vérifier à nouveau</button></div>
+    <div class="bar line"><small class="grow">Avant chaque export, l’atelier relit les sources et vérifie les choix. Aucun fichier existant ne sera remplacé.</small><button class="primary" id="again" disabled>Vérifier à nouveau</button></div>
    </section>
   </div>
  </div>
@@ -230,12 +232,12 @@ function update(){
  $('usage').dataset.error=String(overflow);
  document.querySelector('meter').value=size;
  $('preview').disabled=$('again').disabled=!!busy||!list.length||overflow;
- $('export').disabled=!!busy||!clean;
+ $('export').disabled=$('master').disabled=!!busy||!clean;
  document.querySelector('main').inert=!!busy;
  $('reset').disabled=!!busy
 }
 function clearReport(){
- report=null;$('search').value='';$('noCode').checked=false;
+ report=null;$('search').value='';$('noCode').checked=$('onlyPreprod').checked=false;
  for(const id of ['sources','warnings','linksList','pesto','glpi','rows'])$(id).replaceChildren();
  for(const id of ['summary','issues','sourceDetails','pairing','result'])$(id).hidden=true;
  $('empty').hidden=false;pairs()
@@ -280,6 +282,7 @@ for(const key of ['selectAll','selectNone','discard']){
  }
 }
 $('policy').onchange=$('theme').onchange=()=>{remember();dirty()};
+const preprod=p=>p.preprod===true||p.siteType==='preprod';
 const geo=p=>Number.isFinite(p.lat)&&Number.isFinite(p.lon)&&(p.lat!==0||p.lon!==0);
 const lower=s=>String(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 function table(){
@@ -289,9 +292,20 @@ function table(){
  for(const [i,p] of rows.entries()){
   const code=codes.get(p.label)??p.code??'';
   if($('noCode').checked&&code&&code!=='-')continue;
-  if(!lower([p.label,p.town,code,...p.aliases].join(' ')).includes(q))continue;
+  if($('onlyPreprod').checked&&!preprod(p))continue;
+  const services=p.services||[],role=preprod(p)?'Préproduction':'';
+  if(!lower([p.label,p.town,code,...p.aliases,role,p.preprodService,...services].join(' ')).includes(q))continue;
   const tr=node('tr'),title=node('td'),field=node('input'),td=node('td');
   title.append(node('b',p.label),node('small',p.aliases.join(' · ')));
+  if(preprod(p)){
+   const marker=node('span',p.preprodService?role+' · service '+p.preprodService:role);
+   marker.className='pill';title.append(marker)
+  }
+  if(services.length){
+   const list=node('details');
+   list.append(node('summary','Codes de services · '+services.length),node('small',services.join(' · ')));
+   title.append(list)
+  }
   const trace=node('details'),origins=report.origins[i];
   trace.append(node('summary',origins.length>1?'Fusion · '+origins.length+' sources':report.sources[origins[0].source-1].kind));
   for(const origin of origins){
@@ -314,7 +328,7 @@ function table(){
  }
  $('rows').replaceChildren(fragment);set('count',n+' / '+rows.length+' sites')
 }
-$('search').oninput=table;$('noCode').onchange=table;
+$('search').oninput=$('noCode').onchange=$('onlyPreprod').onchange=table;
 $('undoCodes').onclick=()=>{codes.clear();remember();dirty();preview()};
 function pairs(){
  $('pairing').hidden=!links.size&&(!report?.pesto.length||!report?.glpi.length);
@@ -338,6 +352,7 @@ function display(data){
  report=data;
  $('empty').hidden=true;$('summary').hidden=false;$('sourceDetails').hidden=false;
  set('nSource',data.sources.length);set('nPlace',rows.length);set('nGeo',rows.filter(geo).length);
+ set('nPreprod',rows.filter(preprod).length);
  set('nTheme',({dark:'Sombre',light:'Clair',system:'Système'})[data.master.theme]||'—');
  $('sources').replaceChildren(...data.sources.map((s,i)=>{
   const li=node('li'),f=selected()[i]?.file;
@@ -353,10 +368,10 @@ function display(data){
  pairs();table();
  clean=!data.blocked;
  badge(clean?'Prêt à exporter':'Conflits à résoudre',clean?'ok':'warn');
- note(clean?'Vérifiez l’aperçu avant de choisir la destination du ZIP.':'Corrigez les associations ou les codes et relancez l’analyse.',clean?'ok':'bad')
+ note(clean?'Vérifiez l’aperçu puis créez le fichier JSON ou l’archive ZIP.':'Corrigez les associations ou les codes et relancez l’analyse.',clean?'ok':'bad')
 }
 function fail(message){
- if(busy!=='export')clean=false;
+ if(busy!=='export'&&busy!=='master')clean=false;
  busy='';badge('À vérifier','warn');note(message,'bad');update()
 }
 function post(payload){
@@ -370,8 +385,11 @@ async function readFile(file){
  if(content.includes('\0'))throw Error();
  return content
 }
-async function preview(verify=false){
- if(busy||$('preview').disabled)return;
+let exportOp='';
+async function preview(format=''){
+ if(busy||$('preview').disabled||(format&&!clean))return;
+ exportOp=format;
+ const verify=!!format;
  const list=selected();
  busy=verify?'verify':'preview';clean=false;badge(verify?'Vérification…':'Analyse…');note('Lecture locale de la sélection…');update();
  try{
@@ -381,10 +399,7 @@ async function preview(verify=false){
  }catch{fail('Lecture impossible. Vérifiez le format UTF-8 ou UTF-16 LE avec marqueur.')}
 }
 $('preview').onclick=$('again').onclick=()=>preview();
-$('export').onclick=()=>{
- if(!clean||busy)return;
- preview(true)
-};
+for(const format of ['master','export'])$(format).onclick=()=>preview(format);
 $('reset').onclick=()=>{
  if(busy)return;
  busy='reset';entries=[];historyStack.length=0;links.clear();codes.clear();
@@ -402,8 +417,11 @@ bridge?.addEventListener('message',e=>{
    note('Choix repris. Vérifiez les liens et codes puis analysez les sources pour contrôler les écarts.')
   }
   else if(busy==='verify'&&r.verified){
-   busy='export';clean=true;update();note('Choisissez le fichier ZIP à créer.');post({op:busy});return
+   busy=exportOp;clean=true;update();
+   note(busy==='master'?'Choisissez le dossier où créer WAPTEXT-Master.json.':'Choisissez le fichier ZIP à créer.');
+   post({op:busy});return
   }
+  else if(busy==='master'&&r.exported){badge('Exporté','ok');note('WAPTEXT-Master.json créé. Placez-le à côté de WAPTEXT.exe puis rouvrez la console.','ok')}
   else if(busy==='export'&&r.exported){badge('Exporté','ok');note('Archive ZIP enregistrée.','ok')}
   else if(busy==='reset'&&r.reset)note('Sources et aperçu effacés.');
   else throw Error();

@@ -171,7 +171,17 @@ pub fn active() -> &'static Profile {
             Some(s) => serde_json::from_str(&s).map_err(|_| "Profil non lisible.".to_string()),
             None => Ok(crate::master::rules(&d).unwrap_or(Value::Null)),
         });
-        raw.and_then(|r| config(&d, &n, &r)).unwrap_or_else(|_| {
+        raw.and_then(|mut r| {
+            if crate::master::portable_active() && r.is_object() {
+                if let Some(rules) = crate::master::item("rules") {
+                    for key in ["siteMode", "width", "offset"] {
+                        r[key] = rules[key].clone()
+                    }
+                }
+            }
+            config(&d, &n, &r)
+        })
+        .unwrap_or_else(|_| {
             config(
                 &d,
                 &n,

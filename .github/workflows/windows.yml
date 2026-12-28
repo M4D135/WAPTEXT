@@ -107,6 +107,7 @@ jobs:
         run: |
           python -B Rust\horaires\test_setup.py || exit /b 1
           python -B Tests\test-paquet.py || exit /b 1
+          python -B Tests\portable.py "%WX_PACKAGE%\pack\WAPTEXT\waptext-cli.exe" || exit /b 1
 
       - name: Mesurer le CLI sur le jeu fictif et vérifier les archives non signées
         shell: python
@@ -173,6 +174,7 @@ jobs:
                   assert all(z.read(k) == v for k,v in items.items())
           setup_name = f"WAPTEXT-{version}-Setup-x64.exe"
           archive(setup_name[:-4]+".zip", {setup_name:installer})
+          archive(f"WAPTEXT-{version}-Portable-x64.zip", payload)
           archive(f"WAPTEXT-{version}-x64.zip", {
               setup_name:installer,
               **measures,
@@ -182,7 +184,7 @@ jobs:
           archive(f"{root.name}_{version}_x64_windows_10.0_DEV.wapt", {
               "WAPT/control":(root/"WAPT/control").read_bytes(), "setup.py":(root/"setup.py").read_bytes(),
               **{"pack/WAPTEXT/"+k:v for k,v in payload.items()}})
-          archive("WAPTEXT-Config-1.1.1-x64.zip", {
+          archive("WAPTEXT-Config-1.1.2-x64.zip", {
               "WAPTEXT-Config.exe":Path("Atelier/target/release/waptext-config.exe").read_bytes(),
               "README.md":Path("Atelier/README.md").read_bytes(),
               **{k:payload[k] for k in ("WebView2Loader.dll","WebView2/LICENSE.txt","WebView2/NOTICE.txt","Licences-Rust.txt")},

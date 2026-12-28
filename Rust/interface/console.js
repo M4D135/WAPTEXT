@@ -130,7 +130,7 @@
  @container(max-width:820px){#pinGrid .pw-section>.card{grid-column:span 12}}
  @container(max-width:420px){#pins .pw-section .card .wx-graph .wc-wheel{grid-template-columns:minmax(0,1fr)}}
  `));
- let allPins=[],active=null,nextData=null,hostIndex=null,editing=false,dragId='',mode='union',waiting='';
+ let allPins=[],portablePins=[],portableLayout=false,active=null,nextData=null,hostIndex=null,editing=false,dragId='',mode='union',waiting='';
  const cache=new Map(),matches=new Map(),checked=new Set(),categories=new Map();
  const organize=btn('Organiser','menu','outline',()=>{editing=!editing;draw()});organize.id='pinArrange';
  const add=btn('Ajouter un widget','plus','gradient',()=>window.wxCatalogue.open({
@@ -164,7 +164,11 @@
  pins.append(heading,instructions,options,categoriesBar,grid);
  const delta=el('small');delta.id='delta';delta.hidden=true;
  dashboard.querySelector('.db-versions').after(delta,pins);
- function current(){return active?allPins.filter(p=>p.server===active.server&&p.user===active.user):[]}
+ function current(){
+  if(!active)return [];
+  const owned=allPins.filter(p=>p.server===active.server&&p.user===active.user);
+  return owned.length?owned:portablePins.slice()
+ }
  // Historique de la seule disposition du compte en cours. Les tableaux de
  // résultats et les groupes de postes ne sont jamais réinjectés par Annuler.
  const layout=items=>items.map(({id,title,config,section,size,summary,param})=>({id,title,config,...(param?{param}:{}),...(section?{section}:{}),...(size?{size}:{}),...(summary?{summary:true}:{})}));
@@ -440,7 +444,7 @@
   modal.close();store(items,{id,columns,values,stamp:new Date().toLocaleString('fr-FR')})
  }
  window.wxPins={
-  init(list){allPins=Array.isArray(list)?list:[]},
+  init(list,portable){allPins=Array.isArray(list)?list:[];portablePins=Array.isArray(portable)?portable:[];portableLayout=portablePins.length>0},
   pin(arg,config,columns,values,kind='report'){
    if(!active)return;
    const param=['host','package'].includes(kind)?String(arg):'';
@@ -448,7 +452,7 @@
    const id=kind==='report'?String(arg):Array.from({length:40},(_,i)=>kind+'-'+(i+1)).find(k=>!items.some(p=>p.id===k));
    if(!id){notice('Retirez un widget pour en ajouter un autre.','warn');return}
    const old=items.find(p=>p.id===id);
-   description.textContent='Réglages enregistrés dans le profil Windows'+(param?' avec la référence '+param:'')+'. '+(kind==='hosts'?'Le graphique suivra chaque actualisation du parc.':'Rechargement à la demande après reconnexion.')+' Les résultats restent en mémoire.';
+   description.textContent=(portableLayout?'Graphique de session à réexporter':'Réglages enregistrés dans le profil Windows')+(param?' avec la référence '+param:'')+'. '+(kind==='hosts'?'Le graphique suivra chaque actualisation du parc.':'Rechargement à la demande après reconnexion.')+' Les résultats restent en mémoire.';
    proposed={id,config,columns,values,param};title.value=old?.title||reports.get(id)||(kind==='report'?'Rapport '+id:window.wxProjection.label(kind)+' · '+config.group+(kind==='package'?' · '+param:'')).slice(0,110);
    submit.lastElementChild.textContent=old?'Remplacer ce graphique':'Épingler';
    modal.showModal();title.select()
@@ -462,12 +466,12 @@
      if(change.direction==='forward')redo.pop();else redo.length=0;
      undo.push(change.before);if(undo.length>20)undo.shift()
     }
-    allPins=r.data?.pins||[];
+    portablePins=[];allPins=r.data?.pins||[];
     if(nextData){cache.set(nextData.id,nextData);matches.delete(nextData.id)}
     for(const k of cache.keys())if(!current().some(p=>p.id===k))cache.delete(k);
     draw();
     if(nextData){show('Parc');$('viewServer').click();pins.scrollIntoView({block:'nearest'})}
-    notice('Tableau de bord enregistré dans le profil Windows.','ok')
+    notice(r.data?.message||'Tableau de bord enregistré.','ok')
    }else notice(r.error||'Échec de l’enregistrement du tableau de bord.','error');
    nextData=null
   }

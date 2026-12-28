@@ -1,5 +1,6 @@
 //! Valeurs par défaut locales, facultatives et sans capacité d'administration.
-//! V1 pour les sites et le thème. V2 pour les packs sans comptes ni habilitations.
+//! V1 pour les sites et le thème, V2 pour les packs, V3 pour les widgets sans identité.
+mod portable;
 use serde_json::{json, Value};
 use std::sync::OnceLock;
 const CAP: usize = 1024 * 1024;
@@ -9,7 +10,10 @@ pub(crate) fn checked(s: &str) -> Option<Value> {
     }
     let s = s.trim_start_matches('\u{feff}');
     let v: Value = serde_json::from_str(s).ok()?;
-    if v["format"] == "WAPTEXT-Master-2" {
+    if matches!(
+        v["format"].as_str(),
+        Some("WAPTEXT-Master-2" | "WAPTEXT-Master-3")
+    ) {
         if !unique_keys(s)
             || v.as_object()?.len() < 2
             || !v.as_object()?.keys().all(|k| {
@@ -42,8 +46,8 @@ pub(crate) fn checked(s: &str) -> Option<Value> {
                 return None;
             }
         }
-        if let Some(a) = v.get("appearance") {
-            crate::settings::pack::defaults(a)?;
+        if v.get("appearance").is_some() {
+            normalized_display(&v)?;
         }
         return Some(v);
     }
@@ -60,64 +64,37 @@ pub(crate) fn checked(s: &str) -> Option<Value> {
     crate::studio::locations::unambiguous(&v["sites"]).ok()?;
     Some(v)
 }
-#[cfg(all(windows, not(test)))]
-fn read() -> Result<Option<Value>, ()> {
-    use std::{fs, io::Read, os::windows::fs::MetadataExt, path::PathBuf};
-    let root = PathBuf::from(std::env::var_os("ProgramData").ok_or(())?);
-    if !root.is_absolute()
-        || root
-            .to_str()
-            .is_none_or(|s| s.starts_with(['/', '\\']) || crate::profile::remote(s))
-    {
-        return Err(());
+fn normalized_display(master: &Value) -> Option<Value> {
+    let a = master.get("appearance")?;
+    if master["format"] == "WAPTEXT-Master-3" {
+        crate::settings::pack::portable_defaults(a)
+    } else {
+        crate::settings::pack::defaults(a)
     }
-    let dir = root.join("WAPTEXT");
-    let file = dir.join("WAPTEXT-Master.json");
-    for path in [&root, &dir, &file] {
-        let info = match fs::symlink_metadata(path) {
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-            Err(_) => return Err(()),
-            Ok(m) => m,
-        };
-        if info.file_attributes() & 0x400 != 0
-            || (path == &file && (!info.is_file() || info.len() > CAP as u64))
-        {
-            return Err(());
-        }
-    }
-    let mut text = String::new();
-    fs::File::open(file)
-        .map_err(|_| ())?
-        .take((CAP + 1) as u64)
-        .read_to_string(&mut text)
-        .map_err(|_| ())?;
-    checked(&text).map(Some).ok_or(())
 }
-#[cfg(any(not(windows), test))]
-fn read() -> Result<Option<Value>, ()> {
-    Ok(None)
+fn state() -> &'static portable::Master {
+    static DATA: OnceLock<portable::Master> = OnceLock::new();
+    DATA.get_or_init(portable::read)
 }
-fn state() -> &'static Result<Option<Value>, ()> {
-    static DATA: OnceLock<Result<Option<Value>, ()>> = OnceLock::new();
-    DATA.get_or_init(read)
+pub(crate) fn summary() -> &'static str {
+    &state().summary
 }
-pub fn summary() -> &'static str {
-    match state(){
-        Ok(Some(_))=>"Configuration externe valide. Les préférences du profil restent prioritaires.",
-        Ok(None)=>"Aucune configuration externe. Les préférences du profil restent prioritaires.",
-        Err(())=>"Configuration externe refusée. Vérifiez le format du fichier WAPTEXT-Master.json puis rouvrez WAPTEXT."
-    }
+pub(crate) fn portable_active() -> bool {
+    state().portable
+}
+pub(crate) fn refused() -> bool {
+    state().refused
+}
+pub(crate) fn widget_source() -> Option<&'static Value> {
+    state().widget_source()
 }
 pub fn sites() -> Option<Value> {
-    state()
-        .as_ref()
-        .ok()?
-        .as_ref()
-        .map(|m| m["sites"].clone())
+    item("sites")
         .filter(|v| v["places"].as_array().is_some_and(|r| !r.is_empty()))
+        .cloned()
 }
-fn item(key: &str) -> Option<&'static Value> {
-    state().as_ref().ok()?.as_ref()?.get(key)
+pub(crate) fn item(key: &str) -> Option<&'static Value> {
+    state().value.as_ref()?.get(key)
 }
 pub(crate) fn server() -> Option<String> {
     Some(item("server")?.as_str()?.into())
@@ -129,7 +106,7 @@ pub(crate) fn rules(domain: &str) -> Option<Value> {
     Some(r)
 }
 fn display() -> Option<Value> {
-    crate::settings::pack::defaults(item("appearance")?)
+    normalized_display(state().value.as_ref()?)
 }
 pub(crate) fn views() -> Vec<Value> {
     display()
@@ -140,12 +117,7 @@ pub fn appearance() -> Value {
     if let Some(v) = display().filter(|v| v["style"].is_object()) {
         return v["style"].clone();
     }
-    let theme = state()
-        .as_ref()
-        .ok()
-        .and_then(|v| v.as_ref())
-        .and_then(|m| m["theme"].as_str())
-        .unwrap_or("system");
+    let theme = item("theme").and_then(Value::as_str).unwrap_or("system");
     json!({"theme":theme,"pane":"none"})
 }
 #[cfg(test)]

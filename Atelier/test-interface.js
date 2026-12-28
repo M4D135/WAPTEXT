@@ -8,14 +8,26 @@ const samples=path.join(__dirname,'Exemples');
  try {
   const page=await browser.newPage({viewport:{width:1380,height:940}});
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
-  let preview, exported=0;
+  let preview, exported=0, verified=false, master, direct=0, cancel=false;
   await page.exposeFunction('invokeRust',raw=>{
-    const op=JSON.parse(raw).op,zip=op==='export';
+    const op=JSON.parse(raw).op,zip=op==='export',json=op==='master';
     if(op==='verify'){
       const lines=cp.execFileSync(bin,[],{input:preview+'\n'+raw+'\n'}).toString().trim().split('\n');
-      return JSON.parse(lines.at(-1))
+      const result=JSON.parse(lines.at(-1));verified=result.verified===true;return result
     }
-    const out=cp.execFileSync(bin,zip?['--zip']:[],{input:(zip?preview:raw)+'\n'});
+    if(zip||json){
+      assert.deepEqual(JSON.parse(raw),{op});
+      assert.equal(verified,true);verified=false;
+      if(cancel){cancel=false;return {ok:false,error:'Export annulé.'}}
+    }
+    const out=cp.execFileSync(bin,zip?['--zip']:json?['--master']:[],{input:(zip||json?preview:raw)+'\n'});
+    if(json){
+      master=JSON.parse(out);
+      assert.deepEqual(Object.keys(master).sort(),['format','sites','theme']);
+      assert.equal(master.format,'WAPTEXT-Master-1');
+      assert(!out.includes('CHAMP_EXCLU'));assert(!out.includes('OU=Campus'));
+      direct++;return {ok:true,exported:true}
+    }
     if(zip){
       assert.equal(out.subarray(0,2).toString(),'PK');
       assert(!out.includes('CHAMP_EXCLU'));assert(!out.includes('OU=Campus'));
@@ -29,6 +41,7 @@ const samples=path.join(__dirname,'Exemples');
     window.chrome.webview={addEventListener:(_,f)=>receive=f,postMessage:async raw=>receive({data:await window.invokeRust(raw)})}
   });
   await page.goto(require('node:url').pathToFileURL(path.join(__dirname,'src/index.html')).href);
+  assert(await page.isDisabled('#master'));
   await page.setInputFiles('#files',fs.readdirSync(samples).map(n=>path.join(samples,n)));
   await page.click('#preview');
   await page.waitForSelector('#export:enabled',{timeout:5000});
@@ -40,29 +53,46 @@ const samples=path.join(__dirname,'Exemples');
   }
   assert.equal(await page.textContent('#nPlace'),'2');assert.equal(await page.textContent('#nTheme'),'Sombre');
   assert.equal(await page.locator('#rows input').first().inputValue(),'ZA');
+  assert.equal(await page.textContent('#nPreprod'),'1');
+  assert.match(await page.textContent('#rows'),/Préproduction · service 004/);
   if(process.env.WX_SCREENS)await page.screenshot({path:path.join(process.env.WX_SCREENS,'atelier.png')});
   await page.locator('#rows input').last().fill('ZA');
-  assert(await page.isDisabled('#export'));
+  assert(await page.isDisabled('#export'));assert(await page.isDisabled('#master'));
   await page.click('#preview');await page.waitForSelector('#issues');
-  assert(await page.isDisabled('#export'));
+  assert(await page.isDisabled('#export'));assert(await page.isDisabled('#master'));
   await page.locator('#rows input').last().fill('BB');
   await page.click('#preview');await page.waitForSelector('#export:enabled');
   await page.click('#export');await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('enregistrée'));
   assert.equal(exported,1);
+  cancel=true;
+  await page.click('#master');await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('annulé'));
+  assert.equal(direct,0);
+  const createMaster=async()=>{
+    await page.click('#master');
+    await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('WAPTEXT-Master.json créé'));
+    assert.match(await page.textContent('#status'),/WAPTEXT\.exe/);
+    assert(await page.isEnabled('#export'));assert(await page.isEnabled('#master'))
+  };
+  await createMaster();
+  assert.equal(direct,1);assert.equal(master.theme,'dark');
+  assert.equal(master.sites.places.length,2);
+  assert.equal(master.sites.places[1].code,'BB');
+  assert.equal(master.sites.places[0].preprodService,'004');
+  assert.deepEqual(master.sites.places[0].services,['015']);
   assert.match(await page.textContent('#rows'),/Nom ou alias exact/);
   assert.match(await page.textContent('#sources'),/contacts et adresses ignorés/);
   await page.click('#undo');await page.waitForSelector('#issues');
-  assert(await page.isDisabled('#export'));
+  assert(await page.isDisabled('#export'));assert(await page.isDisabled('#master'));
   const loadChoices=async links=>{
    const decisions={format:'WAPTEXT-Choix-1',policy:'complete',theme:'light',links,codes:{'Atelier Ouest':'XY'}};
    await page.setInputFiles('#choiceFile',{name:'WAPTEXT-Choix.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(decisions))});
    await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Choix repris'));
-   assert(await page.isDisabled('#export'));
+   assert(await page.isDisabled('#export'));assert(await page.isDisabled('#master'));
    await page.click('#preview')
   };
   await loadChoices({Campus:'Site disparu'});
   await page.waitForFunction(()=>document.querySelector('#warnings').textContent.includes('ne correspond plus'));
-  assert(await page.isDisabled('#export'));
+  assert(await page.isDisabled('#export'));assert(await page.isDisabled('#master'));
   await loadChoices({Campus:'Atelier / Est'});
   await page.waitForSelector('#export:enabled');
   assert.equal(await page.textContent('#nTheme'),'Clair');
@@ -78,18 +108,55 @@ const samples=path.join(__dirname,'Exemples');
   }});
   await page.click('#export');await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('ont changé'));
   assert.equal(exported,1);assert(await page.isDisabled('#export'));
+  await page.click('#preview');await page.waitForSelector('#master:enabled');
+  await page.evaluate(()=>{const read=File.prototype.arrayBuffer;File.prototype.arrayBuffer=async function(){
+   if(this.name==='cartographie.csv')return new TextEncoder().encode((await this.text()).replace('46.5','44.5')).buffer;
+   return read.call(this)
+  }});
+  await page.click('#master');await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('ont changé'));
+  assert.equal(direct,1);assert(await page.isDisabled('#export'));assert(await page.isDisabled('#master'));
   await page.click('#reset');await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('effacés'));
-  assert(await page.isDisabled('#export'));assert.deepEqual(errors,[]);
+  assert(await page.isDisabled('#export'));assert(await page.isDisabled('#master'));assert.deepEqual(errors,[]);
   const refs={schema:1,kind:'pesto.references',version:'demo',sites:[{pattern:'Antenne',code:'za'}],
    services:[{site:'ZA',code:'045',name:'CHAMP_EXCLU'}]};
   await page.setInputFiles('#files',{name:'codes.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(refs))});
   await page.click('#preview');await page.waitForSelector('#export:enabled');
   assert.match(await page.textContent('#sources'),/Codes de sites/);
-  assert.match(await page.textContent('#sources'),/services ignorés/);
+  assert.match(await page.textContent('#sources'),/libellés de services ignorés/);
   assert.equal(await page.locator('#rows input').first().inputValue(),'ZA');
   assert.doesNotMatch(await page.innerText('body'),/CHAMP_EXCLU|pesto\.references/i);
   await page.click('#export');await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('enregistrée'));
   assert.equal(exported,2);assert.deepEqual(errors,[]);
-  console.log('Atelier OK • quatre formats, association, conflit, correction, export et effacement.')
+  await createMaster();assert.equal(direct,2);assert.equal(master.sites.places[0].code,'ZA');
+  assert.deepEqual(master.sites.places[0].services,['045']);
+  await page.click('#reset');await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('effacés'));
+  const unit='OU=Campus,OU=Parent,DC=example,DC=invalid';
+  const config={V2DirectorySites:[{Name:'Campus',Code:'ZA',OU:unit}],
+    OUBase:[{Nom:'PREPROD',OU:unit}],CONF:[{PreprodSite:'004',Password:'CHAMP_EXCLU'}],
+    NameCatalogue:[{Site:'ZA',Service:'015',Name:'CHAMP_EXCLU'}]};
+  await page.setInputFiles('#files',[
+   {name:'sites.csv',mimeType:'text/csv',buffer:fs.readFileSync(path.join(samples,'cartographie.csv'))},
+   {name:'regles.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(config))}
+  ]);
+  await page.click('#preview');await page.waitForSelector('#master:enabled');
+  assert.equal(await page.textContent('#nPlace'),'2');
+  assert.equal(await page.textContent('#nPreprod'),'1');
+  await page.check('#onlyPreprod');
+  assert.equal(await page.locator('#rows tr').count(),1);
+  assert.match(await page.textContent('#rows'),/Préproduction · service 004/);
+  assert.match(await page.textContent('#rows'),/015/);
+  assert.doesNotMatch(await page.innerText('body'),/CHAMP_EXCLU|OU=|DC=|Parent/);
+  await page.fill('#search','015');assert.equal(await page.locator('#rows tr').count(),1);
+  await page.fill('#search','999');assert.equal(await page.locator('#rows tr').count(),0);
+  await page.fill('#search','');
+  await createMaster();
+  assert.equal(direct,3);assert.equal(master.sites.places.length,2);
+  const target=master.sites.places.find(p=>p.preprod);
+  assert.equal(target.siteType,'preprod');assert.equal(target.preprodService,'004');
+  assert.equal(target.code,'ZA');assert.deepEqual(target.services,['015']);
+  assert.ok(Number.isFinite(target.lat)&&Number.isFinite(target.lon));
+  await page.click('#export');await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('enregistrée'));
+  assert.equal(exported,3);assert.deepEqual(errors,[]);
+  console.log('Atelier OK • association, conflits, renommage, préproduction, export JSON et ZIP, annulation et effacement.')
  } finally {await browser.close()}
 })().catch(err=>{console.error(err);process.exitCode=1})
