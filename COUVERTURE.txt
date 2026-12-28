@@ -1,4 +1,4 @@
-WAPTEXT 3.4-1 | Correspondance avec Domenia et Pesto
+WAPTEXT 3.5-1 | Correspondance avec Domenia et Pesto
 
 WAPTEXT réunit la consultation du parc WAPT, l’exploration de l’annuaire et
 la préparation des changements de nom ou d’unité. Plusieurs fonctions des
@@ -44,15 +44,21 @@ Référentiel des lieux                                            | Disponible
   Après validation, actualisez le parc pour propager les changements
   aux autres écrans. La modification des lieux ne déplace aucun objet AD.
 
-Carte et tournées                                                | Disponible
+Carte des sites                                                 | Disponible
   La carte situe les lieux renseignés. Les codes sans coordonnées restent
   dans la liste. Une implantation ne prouve pas la position du poste.
-  Les étapes restent dans la session. L’ordre par proximité conserve le
-  départ choisi et utilise les distances à vol d’oiseau. Aucune durée
-  routière n’est calculée. La feuille de route contient les coordonnées et
-  les noms des postes du filtre. Conservez-la dans un espace autorisé.
+  Le site actif ouvre les fiches du filtre dans Postes. « Préparer un lot »
+  remplace les cases par les fiches nommées du site filtré. Contrôlez les
+  écarts et les exclusions dans Lots et vagues. Aucun envoi automatique.
 
-Compléments de la version 3.4-1
+Console et suivi des opérations                                 | Partiel
+  La navigation regroupe 33 écrans en huit rubriques. Les campagnes
+  traitent plusieurs paquets avec confirmation et relecture par étape.
+  Le suivi des files, les extraits de journaux et les rapports dépendent
+  de la version, des modules et des droits. Voir docs/PARITE.md et
+  docs/SUIVI-REQUETES.md pour les limites et les preuves de recette.
+
+Compléments de la série 3.5
   Sites et lieux reprend les libellés, communes, alias et coordonnées du CSV
   GLPI Pilot compatible et les déclarations de sites Pesto OUSite et TAGS
   littéraux reconnues. Les identifiants de connexion et scripts sont exclus.
@@ -61,7 +67,7 @@ Compléments de la version 3.4-1
   Réglages et transferts accepte le thème clair, sombre ou système de
   l’export compatible domenia.preferencesExport v1.
 
-  Console et CLI partagent un registre de 17 commandes et 16 exemples.
+  Console et CLI partagent un registre de 18 commandes et 16 exemples.
   Les écritures restent dans les parcours graphiques avec confirmation.
   Les vagues de déploiement se préparent en mémoire et se valident une
   par une. Le lanceur filtre les paquets du dépôt. Les favoris sont

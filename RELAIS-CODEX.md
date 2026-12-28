@@ -1,4 +1,6 @@
 # WAPTEXT • Relais de développement pour Codex
+> Actualisation du 28 décembre 2026 pour la série 3.5. Après lecture intégrale de ce relais historique, consulter [le dernier état de reprise](docs/REPRISE.md). Les tournées sont réservées à GLPI Pilot. La carte WAPTEXT sert à retrouver les postes et à préparer les lots. Le menu est intégré à Rust/interface et les réglages privés restent externes.
+
 ## Point de départ du 28 décembre 2026 • 3.4-1 • Windows x64
 
 Tu reprends le développement réel de WAPTEXT. Tu peux lire ce document en tant qu’agent principal sur le Mac ou le PC Windows. L’utilisateur prévoit de mettre à ta disposition son KBZA et un PC Windows pour le banc. Vérifie leur disponibilité effective. Lis les instructions du projet et l’intégralité de ce document, puis passe à l’exécution. Réponds en français. Préviens brièvement des découvertes utiles. Évite les demandes de confirmation pour les opérations de développement locales réversibles.

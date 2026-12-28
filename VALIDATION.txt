@@ -1,14 +1,21 @@
-WAPTEXT 3.4-1 • édition générique de développement
+WAPTEXT 3.5-1 • édition générique • 28 décembre 2026
 
-Recette locale du 28 décembre 2026. Linux x64 et compilation croisée Rust 1.90 vers x86_64-pc-windows-gnu. Les tests de navigateur utilisent des données fictives et un pont simulé.
+Les résultats détaillés, les mesures et les limites sont dans docs/RECETTE-WINDOWS.md. La matrice docs/PARITE.md relie chaque domaine à son contrôle et à la prochaine preuve attendue.
 
-• 319 tests Rust dans le projet principal, dont 288 dans la bibliothèque et 4 tests CLI.
-• 5 tests Rust sur le moteur d’horaires et 7 tests Python simulant son intégration.
-• 9 tests Rust du préparateur autonome, dont la projection, les conflits, la reprise et la validation avant export.
-• 33 suites JavaScript du produit sur les jeux synthétiques. Les 16 recettes CLI ont été exécutées en démonstration.
-• Le test supplémentaire de l’atelier relie Chromium au moteur Rust natif hors Windows. Il vérifie la fusion des trois formats et l’export en mémoire. Le master d’exemple a été relu par le lecteur de l’application.
-• Cinq entrées de l’adaptateur WAPT simulées. Vérification du refus de gestionnaire modifié. Contrôle du manifeste de distribution et de la présence des neuf éléments dans l’installateur.
-• Quatre tests isolés de la transformation de dépendances dans Chantiers. Aucune publication de paquet machine. L’interface de dépannage demeure expérimentale.
+Runner Windows x64, MSVC, Rust 1.90.0, exécution 52329591240
+377 tests Rust réussis, dont 358 pour WAPTEXT, 13 pour Config et six pour les horaires. Sept tests Python des horaires, les cinq points d’entrée de l’adaptateur technicien, les 16 recettes, les 39 suites JavaScript et le cycle du Setup ont réussi.
+Le workflow reconstruit le chargeur WebView2 depuis NuGet avec empreinte connue, contrôle les formats, les empreintes des gestionnaires et les neuf fichiers partagés par le paquet technicien, le Setup et le dossier portable. Essais de l’installation personnelle, de la seconde installation et du retrait dans le profil éphémère. Le test des cinq points d’entrée de l’adaptateur WAPT utilise des processus simulés.
 
-Hors recette locale
-La compilation croisée ne lance pas Windows. Aucun test sur un serveur d’entreprise, aucun SSO réel, aucune modification d’ACL, de poste, de service ou d’annuaire et aucun déploiement d’image. Le dialogue natif du préparateur, le cycle installation et retrait, les opérations privilégiées et le workflow Windows MSVC doivent être validés indépendamment. Les livrables DEV sont non signés.
+PC Windows 11 x64
+Les 16 recettes CLI ont réussi sur les deux versions. Les mesures de chaque série ont été relues et les médianes et p95 recalculés.
+39 suites JavaScript réussies avec Edge et un pont local simulé, dont le contrôle statique du catalogue. Vingt cycles supplémentaires sur 3 000 postes fictifs, avec nouvelle révision à chaque connexion. Les sélections, compteurs, cibles et événements ont été contrôlés.
+Installation puis réinstallation du Setup personnel réussies. Les neuf empreintes, le raccourci et l’inscription ont été vérifiés à chaque passage. Retrait contrôlé.
+Sur le bureau interactif, quatre codes zéro en 670, 6 147, 6 174 et 6 143 ms avec une seconde entre la fin d’un processus et la relance. Avec dix secondes d’intervalle, quatre autres démarrages ont réussi en 696, 936, 927 et 805 ms. En session distante sans bureau, la sonde a renvoyé le code 3 et le diagnostic WebView2 0x80070578, sans dialogue bloquant.
+Sur le binaire Config livré, ouverture sous WebView2 et réponse du moteur à la commande d’effacement vérifiées. Le sélecteur de fichiers de la construction intermédiaire 7c72983, de mêmes sources Config, n’a pas été détecté par le test automatisé. Import et enregistrement Win32 de bout en bout à confirmer.
+Les aperçus du dimanche à 06 h 59, 07 h 00, 08 h 59 et 09 h 00 donnent respectivement inactif, actif, actif et inactif. Aucune tâche horaire installée.
+
+Contrôles complémentaires sur macOS
+326 tests de la bibliothèque Rust, 13 de WAPTEXT Config, six du moteur horaire, sept tests Python du paquet horaire. Les tests de la bibliothèque utilisent l’exécutable Windows horaire de référence comme ressource de construction locale. Le runner reconstruit le moteur de la version courante. Les 39 suites JavaScript ont réussi. L’essai distinct de WAPTEXT Config raccorde Chromium au moteur Rust natif avec les trois formats d’exemple, les conflits, la reprise et un export en mémoire.
+
+Hors recette
+Aucun serveur de recette WAPT raccordé. Les réponses des files, des journaux, de Reporting, du catalogue et des installations sont simulées. Les actions signées, les délégations, le SSO, les changements d’OU ou d’ACL, WADS, le cycle réel des deux paquets et la reprise après interruption sur plusieurs postes demandent des essais séparés. Le retrait et le rétablissement des dépendances restent simulés. Aucun déploiement sur un parc. Aucun certificat ni profil d’entreprise fourni. Le Setup et les paquets sont non signés. Les paquets WAPT conservent la maturité DEV.

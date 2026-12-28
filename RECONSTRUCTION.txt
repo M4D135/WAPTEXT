@@ -12,7 +12,7 @@ WAPTEXT 3.5-1   |   Reconstruction sous Windows x64
 Le dossier Rust contient l’hôte WebView2, les modules de gestion, l’installateur individuel, le gestionnaire machine et deux outils de construction. Le dossier DEMO00-WaptExternalTools est le modèle source du paquet non signé. Tests et Exemples restent hors du paquet.
 
 Prérequis de construction
-Rust 1.90 et Cargo avec la cible x86_64-pc-windows-msvc, Visual Studio Build Tools et SDK Windows (rc.exe et outils C++ pour les bibliothèques liées). Cette livraison a été compilée depuis Linux vers x86_64-pc-windows-gnu avec MinGW-w64. La reconstruction MSVC peut produire des binaires différents. Conservez Cargo.lock ainsi que WebView2Loader.dll x64 et ses notices dans le paquet. Mettez à jour les licences si les dépendances évoluent.
+Rust 1.90 et Cargo avec la cible x86_64-pc-windows-msvc, Visual Studio Build Tools et SDK Windows (rc.exe et outils C++ pour les bibliothèques liées). La chaîne de fabrication de cette série utilise le runner Windows x64 et MSVC. Des outils ou une cible différents peuvent produire des binaires différents. Conservez Cargo.lock ainsi que WebView2Loader.dll x64 et ses notices dans le paquet. Mettez à jour les licences si les dépendances évoluent.
 
 Commandes pour une invite de commandes développeur x64 (cmd.exe)
 Placez-vous dans Rust. Conservez une copie des sources avant d’actualiser les fichiers générés. Les commandes suivantes supposent le répertoire de compilation par défaut.
@@ -37,7 +37,7 @@ python -B ..\Tests\test-paquet.py
 
 2. Reconstruire le moteur local si nécessaire, puis assembler la WebView et les deux exécutables
 
-L’architecture du dossier Rust est conservée. Le moteur de la planification et son modèle sont dans horaires. Le binaire Windows à reconstruire permet de contrôler le projet sans le reconstruire au préalable. Pour le reconstruire dans une invite développeur Windows x64, depuis Rust, en conservant la cible native et le répertoire de compilation par défaut, utilisez les commandes suivantes.
+L’architecture du dossier Rust est conservée. Le moteur de la planification et son modèle sont dans horaires. Reconstituez ce binaire avant de compiler le projet principal. Pour le reconstruire dans une invite développeur Windows x64, depuis Rust, en conservant la cible native et le répertoire de compilation par défaut, utilisez les commandes suivantes.
 
 cargo test --locked --manifest-path horaires\Cargo.toml
 python -B horaires\test_setup.py
@@ -77,9 +77,15 @@ cargo build --release --locked --bin installer
 copy /Y target\release\installer.exe "..\WAPTEXT-3.5-1-Setup-x64.exe"
 set "WAPTEXT_PAYLOAD="
 
-Le programme est autonome pour l’extraction. Microsoft Edge WebView2 Evergreen est requis sur le poste. Une compilation de l’installateur sans WAPTEXT_PAYLOAD ne contient aucun pack.
+Le programme est autonome pour l’extraction. Microsoft Edge WebView2 Evergreen est requis sur le poste. Une compilation de l’installateur sans WAPTEXT_PAYLOAD ne contient aucun pack. La construction contrôlée exige exactement neuf fichiers non vides et refuse les entrées étrangères, les liens et les points de jonction. Le workflow vérifie les empreintes, inclut un ZIP dédié au Setup puis contrôle deux installations successives et le retrait sur le profil éphémère du runner. Le test Tests/installation-personnelle.ps1 est réservé aux bancs libres d’installation personnelle.
+
+La vérification WAPTEXT.exe --verifier attend Init de la WebView, sans ouvrir de session WAPT. Un échec de démarrage renvoie un code non nul sans dialogue bloquant. Le code 124 signale le dépassement du délai de 40 secondes, le code 3 une erreur du runtime. La sonde ne mesure pas le chargement du tableau de bord.
 
 5. Produire le paquet de déploiement
 
 Relisez WAPT\control et les trois exécutables avant signature. Depuis le dossier parent de Rust, utilisez WAPTEXT ou wapt-get.exe build-package ".\DEMO00-WaptExternalTools" avec votre profil de signature. Vérifiez la signature avant publication. Pour une évolution ultérieure, harmonisez aussi la version dans Cargo.toml, les ressources Windows, les constantes de l’application et du gestionnaire, le dossier de retrait, la WebView et WAPT\control.
 
+
+5. Préparer les ZIP de publication
+
+La fabrication manuelle et la release ont des noms de sortie distincts. Dans l’artefact du workflow, validez d’abord SHA256.txt puis contrôlez les contenus du Setup seul et de l’archive complète. Pour la release 3.5-1, retirez le suffixe -DEV du nom de l’exécutable du Setup dans les deux copies. Le fichier WAPTEXT-3.5-1-Setup-x64.zip contient uniquement WAPTEXT-3.5-1-Setup-x64.exe. WAPTEXT-3.5-1-x64.zip inclut aussi le dossier portable et le banc. Comparez les octets décompressés de chaque fichier à ceux de la CI et recalculez SHA256.txt sur les ZIP définitifs, les deux paquets WAPT et l’archive des sources. Conservez la maturité et les noms des deux paquets du workflow. Le nom du ZIP et le nom du Setup doivent comporter la même version. Mettez à jour le lien direct du README à chaque release.

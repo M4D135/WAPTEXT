@@ -13,13 +13,27 @@ DÉMARRAGE RAPIDE
 
 Le moteur Rust gère la connexion HTTPS, les outils Windows, l’annuaire et le menu. L’interface WebView2 utilise HTML, CSS et JavaScript. Le pack fonctionne sans PowerShell. La lecture du parc ne nécessite ni SDK Python WAPT ni wapt-get.exe. Les actions signées et la gestion des paquets font appel au client WAPT installé.
 
+SE REPÉRER DANS LE MENU
+
+Parc regroupe le tableau de bord, les postes, la carte et les listes. Déploiement réunit les lots, les actions à distance, le suivi et WADS. Analyse regroupe les contrôles du parc, les requêtes et la console. Poste Windows concerne la cible courante. Agent WAPT regroupe le service, le cache, les journaux et les outils. Annuaire, Serveur WAPT et Configuration ont chacun leur rubrique. Les flèches haut et bas changent de commande. Sur un titre, droite déplie et gauche replie. La page courante reste accessible.
+
+Sur la carte, activez un site et examinez ses alertes. « Préparer un lot » sélectionne les fiches nommées du site dans le périmètre filtré puis ouvre Lots et vagues. Pour consulter sans cocher, utilisez le lien vers Postes.
+
 LOTS ET LANCEUR
 
-Dans Postes, filtrez le tableau puis ouvrez « Lots et sélections ». Vous pouvez inverser la sélection dans le filtre, soustraire les résultats, garder les joignables, réduire aux résultats visibles ou annuler la dernière modification. Maj + clic sélectionne une plage. Les actions de déploiement restent bloquées tant que la sélection comporte des postes masqués. Rendez ces postes visibles pour les contrôler ou réduisez la sélection.
+Dans Postes, filtrez le tableau puis ouvrez « Lots et sélections » ou le compteur de lot de la barre supérieure. Le panneau commun rejoint « Déploiement → Lots et vagues ». Vous pouvez inverser la sélection dans le filtre, soustraire les résultats, garder les joignables, réduire aux résultats visibles ou annuler la dernière modification. Maj + clic sélectionne une plage. Les actions de déploiement restent bloquées tant que la sélection comporte des postes masqués. Rendez ces postes visibles pour les contrôler ou réduisez la sélection.
 
 Préparez un pilote de cinq postes et des vagues de cinquante, par exemple. Choisissez une répartition équilibrée entre sites, séparée par site ou ordonnée selon le tableau. Contrôlez les exclus et les hors ligne. « Cocher cette vague » ne déclenche aucun envoi. Déployez un paquet à la fois, confirmez et vérifiez le résultat dans WAPT avant de passer à la suite. Conservez un bilan avant de recharger le parc. Les vagues sont liées à l’instantané et restent en mémoire.
 
 Dans Actions à distance, chargez le catalogue. Le lanceur permet de filtrer les paquets par libellé et description, puis d’épingler jusqu’à douze raccourcis de session. Les EXE et scripts doivent déjà être emballés, vérifiés, signés et publiés dans votre dépôt WAPT. Le filtre ne vérifie pas le contenu du paquet. Le client reçoit un nom de paquet seul. Vérifiez la maturité, la révision réellement disponible et les droits des postes. Aucun interpréteur distant libre. Un envoi accepté ne prouve pas l’installation.
+
+Le panier de « Lots et vagues » accepte douze paquets distincts. « Ajouter des paquets » ouvre le catalogue des Actions à distance. Utilisez « Ajouter au panier » puis « Retour au panier ». Vérifiez l’ordre, la simulation, les exclus et la relecture WAPT. Un paquet et une vague constituent une étape. Chaque envoi exige une confirmation distincte. La procédure de reprise et les limites sont décrites dans docs/CAMPAGNES.md.
+
+SUIVRE UN PAQUET ET CRÉER UNE REQUÊTE
+
+« File et journaux » s’ouvre depuis la fiche, le service, les journaux, le menu d’un poste ou le suivi d’une campagne. Une seule fiche est interrogée à la fois. Distinguez la réponse de l’agent du dernier relevé connu. Activez volontairement la signature si le client et le certificat personnel sont disponibles. Le bouton Pause suspend les prochaines lectures. Un extrait de journal peut être vide ou partiellement masqué.
+
+Dans Analyse → Requêtes WAPT, « Répertoire » permet de rechercher une opération et de charger les rapports autorisés du serveur. « Créer une requête » combine des critères sur un résultat complet ou le parc déjà chargé. Les filtres locaux s’appliquent à toutes les pages. Le modèle SQL proposé pour les colonnes compatibles est réservé à la relecture. Voir docs/SUIVI-REQUETES.md.
 
 SERVICE WAPT • HORAIRES LOCAUX
 
@@ -120,7 +134,7 @@ INSTALLER OU METTRE À JOUR
 
 Installation personnelle
 
-Fermez WAPTEXT, lancez WAPTEXT-3.5-1-Setup-x64-DEV.exe puis ouvrez « WAPTEXT personnel » dans Démarrer. Le programme s’installe sous %LOCALAPPDATA%\Programs\WAPTEXT. L’installateur conserve le menu de la console et l’installation gérée. Les deux versions partagent les réglages du profil Windows. Pour retirer la version personnelle, utilisez Paramètres Windows → Applications installées. L’installateur accepte --silent pour installer ou --uninstall --silent pour retirer.
+Fermez WAPTEXT, lancez WAPTEXT-3.5-1-Setup-x64.exe puis ouvrez « WAPTEXT personnel » dans Démarrer. Le programme s’installe sous %LOCALAPPDATA%\Programs\WAPTEXT. L’installateur conserve le menu de la console et l’installation gérée. Les deux versions partagent les réglages du profil Windows. Pour retirer la version personnelle, utilisez Paramètres Windows → Applications installées. L’installateur accepte --silent pour installer ou --uninstall --silent pour retirer.
 
 Installation gérée par WAPT
 

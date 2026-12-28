@@ -11,6 +11,10 @@
 7. Sur un banc autorisé uniquement, **Préparer cette étape** ouvre la vérification des cibles exactes dans **Actions à distance**. Relisez le paquet et le nombre de postes restant à traiter. Le dialogue de confirmation est lié à ce plan pendant trois minutes et ne peut servir qu’une fois. Le moteur relit le catalogue et les états lors de la préparation puis à la confirmation. Un écart de périmètre, de version ou de contenu observé impose une nouvelle vérification. La commande WAPT transmet le nom du paquet. Elle ne force aucune version.
 8. Les envois sont séquentiels. Au premier échec ou doute, les demandes suivantes restent en attente. **Arrêter** empêche les transmissions restantes. Une demande acceptée par WAPT peut continuer après cet arrêt. Relisez les états avant de poursuivre. Une fois tous les postes de l’étape observés conformes, le curseur passe au paquet suivant de la même vague, puis à la première étape de la vague suivante. L’opérateur doit préparer et confirmer chaque envoi.
 
+## Suivre l’installation
+
+Depuis une étape ou une ligne de résultat, ouvrez [File et journaux](SUIVI-REQUETES.md). Le sélecteur conserve les identités de la vague. Un changement de poste ne modifie aucune case du lot. La fermeture de la simulation libère le panier et conserve les reçus non résolus. L’installation directe refuse un paquet du panier actif et contrôle les reçus du couple poste et paquet à la préparation et à la confirmation.
+
 ## Reprendre après une interruption
 
 - Si la session est ouverte, **Relire les états WAPT** conserve les demandes acceptées, en échec ou inconnues tant que le serveur ne montre pas la conformité. **Préparer les différés** propose uniquement les postes sans émission, après résolution des autres cas. Le lien **Débloquer** ouvre l’assistant individuel pour les cas à examiner.
