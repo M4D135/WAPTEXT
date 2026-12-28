@@ -1,0 +1,485 @@
+//! Fenêtre Windows et échanges JSON avec WebView2.
+//! Tout appel COM reste sur le thread STA. Seules des chaînes transitent vers le contrôleur.
+use std::{
+    cell::{Cell, RefCell},
+    path::{Path, PathBuf},
+    sync::mpsc::{self, Receiver, SyncSender, TryRecvError},
+    time::{Duration, Instant},
+};
+
+use webview2_com::{
+    take_pwstr, CreateCoreWebView2ControllerCompletedHandler,
+    CreateCoreWebView2EnvironmentCompletedHandler, DownloadStartingEventHandler,
+    LaunchingExternalUriSchemeEventHandler, Microsoft::Web::WebView2::Win32::*,
+    NavigationStartingEventHandler, NewWindowRequestedEventHandler,
+    PermissionRequestedEventHandler, ProcessFailedEventHandler, WebMessageReceivedEventHandler,
+};
+use windows::{
+    core::{w, Error, Interface, Result as WinResult, HSTRING, PCWSTR, PWSTR},
+    Win32::{
+        Foundation::{E_POINTER, HINSTANCE, HWND, LPARAM, LRESULT, RECT, WPARAM},
+        System::{
+            Com::{CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED},
+            LibraryLoader::GetModuleHandleW,
+        },
+        UI::{
+            HiDpi::{SetProcessDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2},
+            WindowsAndMessaging::*,
+        },
+    },
+};
+
+const CLASS: PCWSTR = w!("DEMO00.WAPTEXT.WebView2");
+const HOST: PCWSTR = w!("waptext.invalid");
+const PAGE: &str = "https://waptext.invalid/index.html";
+const TIMER: usize = 1;
+const TIMEOUT: Duration = Duration::from_secs(40);
+
+// Une fenêtre par thread STA. La procédure Win32 ne possède aucun pointeur vers
+// le gestionnaire métier. Les événements COM lui transmettent des données bornées.
+thread_local! {
+    static VIEW: RefCell<Option<ICoreWebView2Controller>> = const { RefCell::new(None) };
+    static CLOSE: Cell<bool> = const { Cell::new(false) };
+    static FAILED: Cell<bool> = const { Cell::new(false) };
+}
+
+struct Apartment;
+impl Drop for Apartment {
+    fn drop(&mut self) {
+        unsafe { CoUninitialize() }
+    }
+}
+
+struct Frame {
+    handle: HWND,
+    instance: HINSTANCE,
+}
+
+impl Drop for Frame {
+    fn drop(&mut self) {
+        unsafe {
+            let _ = KillTimer(Some(self.handle), TIMER);
+            if let Some(controller) = VIEW.take() {
+                let _ = controller.Close();
+            }
+            let _ = DestroyWindow(self.handle);
+            let _ = UnregisterClassW(CLASS, Some(self.instance));
+        }
+    }
+}
+
+fn frame() -> WinResult<Frame> {
+    unsafe {
+        // Si un manifeste fixe déjà le mode DPI, Windows conserve cette décision.
+        let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+        let mut area = RECT::default();
+        SystemParametersInfoW(
+            SPI_GETWORKAREA,
+            0,
+            Some(std::ptr::addr_of_mut!(area).cast()),
+            Default::default(),
+        )?;
+        let width = (area.right - area.left).min(1340);
+        let height = (area.bottom - area.top).min(910);
+        let instance = HINSTANCE(GetModuleHandleW(None)?.0);
+        let class = WNDCLASSW {
+            hInstance: instance,
+            lpszClassName: CLASS,
+            lpfnWndProc: Some(window_proc),
+            hCursor: LoadCursorW(None, IDC_ARROW)?,
+            // MAKEINTRESOURCEW(1) désigne l’icône embarquée dans l’exécutable.
+            hIcon: LoadIconW(Some(instance), PCWSTR(1 as *const u16))
+                .or_else(|_| LoadIconW(None, IDI_APPLICATION))?,
+            ..Default::default()
+        };
+        if RegisterClassW(&class) == 0 {
+            return Err(Error::from_win32());
+        }
+        let window = CreateWindowExW(
+            Default::default(),
+            CLASS,
+            w!("WAPTEXT  ·  Pilotage du parc"),
+            WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
+            area.left + (area.right - area.left - width) / 2,
+            area.top + (area.bottom - area.top - height) / 2,
+            width,
+            height,
+            None,
+            None,
+            Some(instance),
+            None,
+        );
+        let handle = window.inspect_err(|_| {
+            let _ = UnregisterClassW(CLASS, Some(instance));
+        })?;
+        let frame = Frame { handle, instance };
+        if SetTimer(Some(handle), TIMER, 50, None) == 0 {
+            return Err(Error::from_win32());
+        }
+        Ok(frame)
+    }
+}
+
+fn fit(hwnd: HWND, controller: &ICoreWebView2Controller) -> WinResult<()> {
+    unsafe {
+        if IsIconic(hwnd).as_bool() {
+            return controller.SetIsVisible(false);
+        }
+        let mut rect = RECT::default();
+        GetClientRect(hwnd, &mut rect)?;
+        controller.SetBounds(rect)?;
+        controller.SetIsVisible(true)
+    }
+}
+
+extern "system" fn window_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+    unsafe {
+        match msg {
+            WM_CLOSE => {
+                // Seule la réponse du contrôleur peut valider une fermeture.
+                CLOSE.set(true);
+                return LRESULT(0);
+            }
+            WM_SIZE | WM_MOVE | WM_SETFOCUS => {
+                // Libérer l’emprunt avant tout appel COM susceptible de rappeler Win32.
+                let current = VIEW.with_borrow(Clone::clone);
+                if let Some(view) = current {
+                    let _ = match msg {
+                        WM_SIZE => fit(hwnd, &view),
+                        WM_MOVE => view.NotifyParentWindowPositionChanged(),
+                        _ => view.MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC),
+                    };
+                }
+            }
+            WM_GETMINMAXINFO if lp.0 != 0 => {
+                // Windows fournit un MINMAXINFO modifiable pendant le traitement de ce message.
+                let info = &mut *(lp.0 as *mut MINMAXINFO);
+                info.ptMinTrackSize.x = 780.min(info.ptMaxTrackSize.x);
+                info.ptMinTrackSize.y = 510.min(info.ptMaxTrackSize.y);
+                return LRESULT(0);
+            }
+            WM_DPICHANGED if lp.0 != 0 => {
+                let r = *(lp.0 as *const RECT);
+                let _ = SetWindowPos(
+                    hwnd,
+                    None,
+                    r.left,
+                    r.top,
+                    r.right - r.left,
+                    r.bottom - r.top,
+                    SWP_NOZORDER | SWP_NOACTIVATE,
+                );
+                return LRESULT(0);
+            }
+            _ => {}
+        }
+        DefWindowProcW(hwnd, msg, wp, lp)
+    }
+}
+
+type Started = WinResult<ICoreWebView2Controller>;
+
+fn controller(
+    hwnd: HWND,
+    env: ICoreWebView2Environment,
+    ready: SyncSender<Started>,
+) -> WinResult<()> {
+    unsafe {
+        let env: ICoreWebView2Environment10 = env.cast()?;
+        let options = env.CreateCoreWebView2ControllerOptions()?;
+        options.SetIsInPrivateModeEnabled(true)?;
+        let done =
+            CreateCoreWebView2ControllerCompletedHandler::create(Box::new(move |hr, view| {
+                let result = hr.and_then(|_| view.ok_or_else(|| Error::from(E_POINTER)));
+                let _ = ready.try_send(result);
+                Ok(())
+            }));
+        env.CreateCoreWebView2ControllerWithOptions(hwnd, &options, &done)
+    }
+}
+
+fn start(hwnd: HWND, profile: &Path) -> WinResult<Receiver<Started>> {
+    let (tx, rx) = mpsc::sync_channel(1);
+    let callback =
+        CreateCoreWebView2EnvironmentCompletedHandler::create(Box::new(move |hr, env| {
+            let init = hr
+                .and_then(|_| env.ok_or_else(|| Error::from(E_POINTER)))
+                .and_then(|env| controller(hwnd, env, tx.clone()));
+            if let Err(e) = init {
+                let _ = tx.try_send(Err(e));
+            }
+            Ok(())
+        }));
+    unsafe {
+        CreateCoreWebView2EnvironmentWithOptions(
+            PCWSTR::null(),
+            &HSTRING::from(profile),
+            None,
+            &callback,
+        )?;
+    }
+    Ok(rx)
+}
+
+fn read_string(get: impl FnOnce(*mut PWSTR) -> WinResult<()>) -> WinResult<String> {
+    let mut value = PWSTR::null();
+    get(&mut value)?;
+    Ok(take_pwstr(value))
+}
+
+fn trusted(view: &ICoreWebView2) -> bool {
+    read_string(|p| unsafe { view.Source(p) }).is_ok_and(|origin| origin == PAGE)
+}
+
+fn configure(
+    web: &Path,
+    controller: &ICoreWebView2Controller,
+    incoming: SyncSender<String>,
+) -> WinResult<ICoreWebView2> {
+    unsafe {
+        controller
+            .cast::<ICoreWebView2Controller4>()?
+            .SetAllowExternalDrop(false)?;
+        let view = controller.CoreWebView2()?;
+        let settings: ICoreWebView2Settings4 = view.Settings()?.cast()?;
+        settings.SetAreDevToolsEnabled(false)?;
+        settings.SetAreBrowserAcceleratorKeysEnabled(false)?;
+        settings.SetAreHostObjectsAllowed(false)?;
+        settings.SetAreDefaultContextMenusEnabled(false)?;
+        settings.SetAreDefaultScriptDialogsEnabled(false)?;
+        settings.SetIsPasswordAutosaveEnabled(false)?;
+        settings.SetIsGeneralAutofillEnabled(false)?;
+        settings.SetIsStatusBarEnabled(false)?;
+        settings.SetIsBuiltInErrorPageEnabled(false)?;
+        settings.SetIsWebMessageEnabled(true)?;
+
+        let extended: ICoreWebView2_4 = view.cast()?;
+        extended.SetVirtualHostNameToFolderMapping(
+            HOST,
+            &HSTRING::from(web),
+            COREWEBVIEW2_HOST_RESOURCE_ACCESS_KIND_DENY,
+        )?;
+        // Tous les abonnements sont liés au contrôleur et libérés par Close().
+        // Aucun callback ne capture de référence forte à la vue.
+        let mut token = 0;
+        let mut first = true;
+        view.add_NavigationStarting(
+            &NavigationStartingEventHandler::create(Box::new(move |_, args| {
+                if let Some(e) = args {
+                    let valid = first && read_string(|p| e.Uri(p)).is_ok_and(|url| url == PAGE);
+                    if valid {
+                        first = false;
+                    } else {
+                        e.SetCancel(true)?;
+                    }
+                }
+                Ok(())
+            })),
+            &mut token,
+        )?;
+        view.add_FrameNavigationStarting(
+            &NavigationStartingEventHandler::create(Box::new(|_, args| {
+                if let Some(e) = args {
+                    e.SetCancel(true)?;
+                }
+                Ok(())
+            })),
+            &mut token,
+        )?;
+        view.add_NewWindowRequested(
+            &NewWindowRequestedEventHandler::create(Box::new(|_, args| {
+                if let Some(e) = args {
+                    e.SetHandled(true)?;
+                }
+                Ok(())
+            })),
+            &mut token,
+        )?;
+        view.add_PermissionRequested(
+            &PermissionRequestedEventHandler::create(Box::new(|_, args| {
+                if let Some(e) = args {
+                    e.SetState(COREWEBVIEW2_PERMISSION_STATE_DENY)?;
+                }
+                Ok(())
+            })),
+            &mut token,
+        )?;
+        extended.add_DownloadStarting(
+            &DownloadStartingEventHandler::create(Box::new(|_, args| {
+                if let Some(e) = args {
+                    e.SetCancel(true)?;
+                }
+                Ok(())
+            })),
+            &mut token,
+        )?;
+        if let Ok(v18) = view.cast::<ICoreWebView2_18>() {
+            v18.add_LaunchingExternalUriScheme(
+                &LaunchingExternalUriSchemeEventHandler::create(Box::new(|_, args| {
+                    if let Some(e) = args {
+                        e.SetCancel(true)?;
+                    }
+                    Ok(())
+                })),
+                &mut token,
+            )?;
+        }
+        view.add_ProcessFailed(
+            &ProcessFailedEventHandler::create(Box::new(|_, args| {
+                if let Some(e) = args {
+                    let mut kind = COREWEBVIEW2_PROCESS_FAILED_KIND::default();
+                    e.ProcessFailedKind(&mut kind)?;
+                    if matches!(
+                        kind,
+                        COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED
+                            | COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED
+                    ) {
+                        FAILED.set(true);
+                    }
+                }
+                Ok(())
+            })),
+            &mut token,
+        )?;
+        view.add_WebMessageReceived(
+            &WebMessageReceivedEventHandler::create(Box::new(move |sender, args| {
+                if let (Some(source), Some(event)) = (sender, args) {
+                    if trusted(&source) && read_string(|p| event.Source(p))? == PAGE {
+                        let json = read_string(|p| event.WebMessageAsJson(p))?;
+                        // Un message texte ne peut pas imiter le signal de fermeture natif.
+                        if json.trim_start().starts_with('{') {
+                            let _ = incoming.try_send(json);
+                        }
+                    }
+                }
+                Ok(())
+            })),
+            &mut token,
+        )?;
+        view.Navigate(&HSTRING::from(PAGE))?;
+        Ok(view)
+    }
+}
+
+fn runtime_error(error: Error) -> String {
+    format!("Microsoft Edge WebView2 indisponible ou incompatible (0x{:08X}). Vérifiez le runtime Evergreen et le profil Windows.", error.code().0)
+}
+
+pub fn run(
+    root: &Path,
+    verif: bool,
+    mut handler: impl FnMut(String) + 'static,
+    replies: Receiver<String>,
+) -> Result<(), String> {
+    let web = root.join("Web");
+    if !web.join("index.html").is_file() {
+        return Err("Page WAPTEXT introuvable. Réinstallez le pack.".into());
+    }
+    let profile =
+        PathBuf::from(std::env::var_os("LOCALAPPDATA").ok_or("Profil local Windows introuvable.")?)
+            .join("DEMO00-WaptExternalTools")
+            .join("WebView2");
+    std::fs::create_dir_all(&profile).map_err(|_| "Dossier de profil WebView2 inaccessible.")?;
+    unsafe {
+        CoInitializeEx(None, COINIT_APARTMENTTHREADED)
+            .ok()
+            .map_err(runtime_error)?;
+    }
+    let _apartment = Apartment;
+    CLOSE.set(false);
+    FAILED.set(false);
+    let frame = frame().map_err(runtime_error)?;
+    let hwnd = frame.handle;
+    let started = Instant::now();
+    let ready = start(hwnd, &profile).map_err(runtime_error)?;
+    let (incoming, requests) = mpsc::sync_channel(24);
+    let mut core = None;
+    let mut initialized = false;
+    let mut closing = false;
+    let mut msg = MSG::default();
+
+    // La même boucle pompe Win32 pendant le démarrage asynchrone et après Init.
+    // Les appels au contrôleur restent en dehors des callbacks COM.
+    loop {
+        match unsafe { GetMessageW(&mut msg, None, 0, 0).0 } {
+            -1 => return Err("Erreur dans la boucle de messages Windows.".into()),
+            0 => return Err("Fenêtre WAPTEXT interrompue.".into()),
+            _ => {}
+        }
+        if msg.hwnd != hwnd || msg.message != WM_TIMER || msg.wParam.0 != TIMER {
+            unsafe {
+                let _ = TranslateMessage(&msg);
+                DispatchMessageW(&msg);
+            }
+            continue;
+        }
+        if FAILED.get() {
+            return Err("WebView2 a quitté de manière inattendue. Relancez WAPTEXT.".into());
+        }
+        if !closing && !initialized && started.elapsed() > TIMEOUT {
+            return Err("WebView2 ou la page locale ne répond pas après 40 secondes.".into());
+        }
+        if core.is_none() {
+            match ready.try_recv() {
+                Ok(result) => {
+                    let ctrl = result.map_err(runtime_error)?;
+                    VIEW.set(Some(ctrl.clone()));
+                    fit(hwnd, &ctrl).map_err(runtime_error)?;
+                    core = Some(configure(&web, &ctrl, incoming.clone()).map_err(runtime_error)?);
+                    if !verif {
+                        unsafe {
+                            let _ = ShowWindow(hwnd, SW_SHOWNORMAL);
+                        }
+                    }
+                }
+                Err(TryRecvError::Disconnected) => {
+                    return Err("Démarrage WebView2 interrompu.".into())
+                }
+                Err(TryRecvError::Empty) => {}
+            }
+        }
+        if !verif && !closing && CLOSE.replace(false) {
+            closing = true;
+            handler(crate::END.to_owned());
+        }
+        for request in requests.try_iter().take(24) {
+            // Le contrôleur termine les travaux en cours et envoie son accusé de fermeture.
+            if closing {
+                continue;
+            }
+            if !initialized {
+                let init = serde_json::from_str::<serde_json::Value>(&request)
+                    .is_ok_and(|v| v["action"] == "Init");
+                if !init {
+                    continue;
+                }
+                if verif {
+                    return Ok(());
+                }
+                initialized = true;
+            }
+            handler(request);
+        }
+        if verif {
+            continue;
+        }
+        for _ in 0..32 {
+            let reply = match replies.try_recv() {
+                Ok(line) if line == crate::END => return Ok(()),
+                Ok(line) => line,
+                Err(TryRecvError::Empty) => break,
+                Err(TryRecvError::Disconnected) => {
+                    return Err("Contrôleur WAPTEXT déconnecté.".into())
+                }
+            };
+            let view = core
+                .as_ref()
+                .filter(|v| trusted(v))
+                .ok_or("La page WAPTEXT n’est plus disponible. Transmission interrompue.")?;
+            unsafe {
+                view.PostWebMessageAsJson(&HSTRING::from(reply))
+                    .map_err(runtime_error)?;
+            }
+        }
+    }
+}

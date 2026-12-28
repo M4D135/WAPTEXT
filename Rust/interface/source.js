@@ -1,0 +1,424 @@
+;(()=>{
+ 'use strict';
+ if(window.wxSource)return;
+ let connection=null,sso=false,nativeAction=null;
+ window.wxAdmin={
+  targets:()=>window.wxGetSelection?.()||[],
+  call(op,params={},done,onerror){
+   if(locked()){onerror?.('Une opération est déjà en cours.');return false}
+   nativeAction={op,done,onerror};
+   if(send('Admin',{op,...params})){
+    if(dlg.open){$('tlsSettings').inert=true;$('logPane').inert=true;}
+    return true
+   }
+   nativeAction=null;onerror?.('Commande indisponible.');return false
+  },
+  result(response){
+   const q=nativeAction;nativeAction=null;
+   $('tlsSettings').inert=false;$('logPane').inert=false;
+   if(!q)return;
+   if(response.closed){clearSession();if(response.ok)notice('Session fermée. Vérifiez le résultat de votre dernière action.','warn')}
+   if(!response.ok){
+    const reason=response.error||'Opération impossible.';
+    notice(reason,'error');q.onerror?.(reason);return
+   }
+   notice(response.data?.message||'Opération terminée.','ok');q.done?.(response.data||{})
+  }
+ };
+ let info=null,snapshot=null,activeRequest=null,afterLogin=null,local='',serial=0,auto=0,probed=false;
+ let hostType='host',hostRows=[],initDone=false,readyToProbe=false,firstVisit=true,stopping=false;
+ const dlg=$('apiDialog'),quick=$('searchBox');
+ const emit=(event,detail)=>window.dispatchEvent(new CustomEvent(event,{detail}));
+ const clean=x=>String(x??'').trim();
+ const lower=x=>clean(x).toLowerCase();
+ const byName=()=>snapshot?.hosts||[];
+ const name=h=>clean(h.name)||clean(h.fqdn);
+ const asTime=s=>{if(!s)return 'Non communiqué';const d=new Date(s);return isNaN(+d)?String(s):d.toLocaleString('fr-FR')};
+ const count=d=>(d.groups||d.rows||d.packages||d.values||d.hosts||[]).length;
+ function pingHistory(q,status,data={},error=''){
+  if(!q||q.op==='probe')return;
+  emit('wxQuery',{op:q.op==='connect'?'hosts':q.op,arg:q.arg,id:q.id,status,time:q.time,error,
+    count:count(data),ms:Math.round(performance.now()-q.start)})
+ }
+ function request(op,arg,done,params={}){
+  if(locked())return false;
+  const q={op,arg:clean(arg),id:++serial,done,time:new Date().toLocaleTimeString('fr-FR'),start:performance.now()};
+  stopping=false;
+  activeRequest=q;
+  if(!send('Api',{op,arg:q.arg,...params})){activeRequest=null;return false}
+  pingHistory(q,'running');
+  notice(({server:'Lecture du serveur…',probe:'Détection du serveur…',connect:'Connexion au serveur WAPT…',hosts:'Lecture des postes…',equipment:'Lecture des inventaires matériels WMI et DMI…',inventory:'Lecture du dernier inventaire WAPT…',host:'Paquets du poste…',software:'Logiciels du poste…',updates:'Mises à jour du poste…',catalog:'Chargement du dépôt…',package:'Lecture des installations…',report:'Lecture du rapport…'})[op],'busy');
+  if(dlg.open)formState();
+  return true
+ }
+ function connectionInfo(data){
+  connection=data||null;
+  if(!connection)return;
+  $('tlsServer').value=connection.server||'';
+  $('tlsCert').value=connection.certificate||'';
+  setPersonal(connection.personal||'',connection.personalRemote);
+  sso=!!connection.windowsUser;
+  $('apiSource').title=connection.certificate||'';
+  set('apiSource',[connection.source||'Profil WAPTEXT',connection.certificateImported?'CA réseau importée':connection.certificate?'Fichier CA configuré':'Autorités Windows',connection.personalRemote?'Signature sur partage':connection.personal?'Signature configurée':''].filter(Boolean).join('  ·  '))
+ }
+ function problem(message){
+  set('apiMsg',message);$('apiMsg').dataset.kind='error'
+ }
+ function formState(){
+  const busy=!!activeRequest;$('logPane').inert=busy;
+  $('apiMsg').dataset.kind='';
+  hide('apiFields',!!snapshot||!info?.server);hide('apiLogout',!snapshot||busy);
+  hide('tlsSettings',!!snapshot||!connection);$('tlsSettings').inert=busy;
+  hide('apiModeBar',!connection?.windowsUser);
+  $('apiSso').setAttribute('aria-pressed',String(sso));$('apiManual').setAttribute('aria-pressed',String(!sso));
+  $('apiUser').readOnly=sso;hide('apiSecret',sso);
+  set('apiUserLabel',sso?'Session Windows · Kerberos':'Compte WAPT');
+  if(sso)$('apiUser').value=connection.windowsUser;
+  hide('apiForget',busy||!info?.savedUser);
+  hide('apiSubmit',busy||!!snapshot||!!connection&&$('tlsSettings').open);
+  hide('apiSaved',busy||!!snapshot||sso||!info?.savedUser||$('tlsSettings').open);
+  hide('apiCancel',!busy);
+  hide('apiFields',!!snapshot||!info?.server||$('tlsSettings').open);
+  $('apiFields').inert=busy||$('tlsSettings').open;$('closeApi').disabled=busy;
+  set('apiTitle',snapshot?'Session WAPT':'Connexion WAPT');
+  set('apiServer',info?.server||connection?.server||'Aucun serveur détecté');
+  set('apiSubmit',info?.server?'Se connecter':'Détecter le serveur');
+  set('apiMsg',busy?'Lecture en cours…':snapshot?'Compte actif · '+snapshot.user+'  ·  '+snapshot.hosts.length+' postes'+authBadge():sso?'WAPTEXT utilise votre session Windows et le ticket Kerberos. Aucun mot de passe à saisir.':info?.savedUser?'Compte mémorisé · '+info.savedUser+'. Ajoutez le code temporaire si nécessaire.':'Utilisez les identifiants de votre compte WAPT. Le code temporaire reste en mémoire pour cette connexion uniquement.')
+ }
+ function mode(isSSO){
+  if(locked())return;
+  sso=isSSO&&!!connection?.windowsUser;
+  $('apiPass').value='';$('apiOtp').value='';$('apiRemember').checked=false;
+  $('apiUser').value=sso?connection.windowsUser:(info?.savedUser||connection?.windowsUser||'');
+  formState();$(sso?'apiSubmit':'apiUser').focus()
+ }
+ $('apiSso').onclick=()=>mode(true);
+ $('apiManual').onclick=()=>mode(false);
+ $('tlsSettings').ontoggle=()=>{
+  if(dlg.open&&!locked()){
+   const error=$('apiMsg').dataset.kind==='error'?$('apiMsg').textContent:'';
+   formState();if(error)problem(error)
+  }
+ };
+ $('tlsDiscover').onclick=()=>window.wxAdmin.call('DiscoverTLS',{},d=>{
+  $('tlsServer').value=d.server||'';$('tlsCert').value=d.certificate||'';setPersonal(d.personal||'',d.personalRemote);
+  $('apiMsg').dataset.kind='';
+  set('apiMsg',(d.source||'WAPT')+' · Vérifiez le serveur et le fichier CA avant d’enregistrer.');
+ },problem);
+ $('tlsPick').onclick=()=>window.wxAdmin.call('Certificate',{},d=>{$('tlsCert').value=d.certificate},problem);
+ $('tlsDefault').onclick=()=>{$('tlsCert').value=''};
+ function authBadge(){
+  if(!snapshot)return '';
+  const mode=['kerb','kerberos'].includes(snapshot.method)?'Kerberos':snapshot.method?'Compte WAPT':'';
+  return [mode,snapshot.mtls?'Certificat de session actif':'',snapshot.serverVersion?'WAPT '+snapshot.serverVersion:'',snapshot.writable===false?'ACL et WADS en lecture seule':''].filter(Boolean).map(s=>' · '+s).join('')
+ }
+ function setPersonal(path,remote){
+  $('tlsPersonal').value=path;
+  $('personalCheck').disabled=!path;$('personalClear').disabled=!path;
+  set('personalState',path?(path===connection?.personal?(remote?'Partage réseau · ':'')+'Testez la lecture et la validité du certificat public.':'Testez l’accès à ce fichier public avant d’enregistrer le profil.'):'La connexion Windows fonctionne indépendamment du certificat de signature.')
+ }
+ $('personalPick').onclick=()=>window.wxAdmin.call('PersonalCertificate',{},d=>setPersonal(d.personal||'',d.personalRemote),problem);
+ $('personalClear').onclick=()=>setPersonal('');
+ $('personalCheck').onclick=()=>{
+  set('personalState','Test du certificat avec votre session Windows…');
+  window.wxAdmin.call('CheckPersonal',{personal:val('tlsPersonal')},d=>set('personalState',d.message),reason=>set('personalState',reason))
+ };
+ function logs(op){
+  if(locked())return;
+  set('logsHint','Lecture du journal…');
+  window.wxAdmin.call(op,{},d=>{
+   if(op==='LogsRead'){
+    const box=$('logsText');box.value=d.text||'Aucun événement.';hide('logsText',false);
+    box.scrollTop=box.scrollHeight;set('logRead','Actualiser');set('logsHint','')
+   }else if(op==='LogsExport'){
+    set('logsHint','Fichier créé · '+d.path+' — Cliquez sur Dossier pour le retrouver.')
+   }else set('logsHint',d.message||'Dossier ouvert.')
+  },e=>set('logsHint',e))
+ }
+ $('logRead').onclick=()=>logs('LogsRead');
+ $('logExport').onclick=()=>logs('LogsExport');
+ $('logFolder').onclick=()=>logs('LogsFolder');
+ dlg.addEventListener('close',()=>{$('logsText').value='';hide('logsText',true);$('logPane').open=false;set('logsHint','');set('logRead','Afficher')});
+ $('tlsSave').onclick=()=>{
+  if(locked())return;
+  let server=val('tlsServer');
+  if(!server){problem('Indiquez le nom DNS du serveur.');return}
+  if(!server.includes('://'))server='https://'+server;
+  window.wxAdmin.call('SetupTLS',{server,certificate:val('tlsCert'),personal:val('tlsPersonal')},d=>{
+   $('apiPass').value='';$('apiOtp').value='';$('apiRemember').checked=false;
+   info=null;firstVisit=false;connectionInfo(d);$('tlsSettings').open=false;probe(true)
+  },problem)
+ };
+ function badge(){
+  $('apiOpen').classList.toggle('is-online',!!snapshot);
+  set('apiBadge',snapshot?'WAPT connecté':'Connexion WAPT');
+  set('apiAccount',snapshot?snapshot.user+' · '+snapshot.server+authBadge():connection?.windowsUser?'Session Windows ou identifiants du serveur WAPT.':'Identifiants du serveur WAPT.');
+  $('apiOpen').title=snapshot?[snapshot.user,snapshot.server,snapshot.stamp].join(' · '):'Gérer la connexion WAPT'
+ }
+ function dialog(){
+  formState();if(!dlg.open)dlg.showModal();
+  if(!snapshot&&!activeRequest){$('apiUser').value=sso?connection.windowsUser:(info?.savedUser||connection?.windowsUser||'');$(sso&&info?.server?'apiSubmit':info?.savedUser?'apiOtp':'apiUser').focus()}
+ }
+ function probe(visible=true){
+  probed=true;
+  if(visible)dialog();
+  request('probe','',data=>{
+   info=data;
+   if(connection&&data.windowsUser){
+    connection.windowsUser=data.windowsUser;
+    if(connection.server!==data.server){$('tlsServer').value=data.server;connection.server=data.server}
+   }
+   if(visible)dialog();
+   else if(!connection&&data.savedUser&&firstVisit){
+    firstVisit=false;
+    login(true,true)
+   }else if(!snapshot)notice('Serveur WAPT détecté. Connectez-vous pour charger les postes.')
+  })
+ }
+ function manage(){
+  if(locked())return;
+  if(info||snapshot)dialog();else probe(true)
+ }
+ function login(saved,automatic=false){
+  if(!info?.server){probe(true);return}
+  const fields=sso?{user:connection.windowsUser,server:info.server,sso:true}:{server:info.server,user:saved?info.savedUser:val('apiUser'),password:saved?'':$('apiPass').value,
+    otp:automatic?'':val('apiOtp'),saved,remember:!saved&&check('apiRemember')};
+  if(!sso&&!saved&&(!fields.user||!fields.password)){set('apiMsg','Saisissez un compte WAPT et son mot de passe.');return}
+  $('apiPass').value='';$('apiOtp').value='';
+  const remember=saved||fields.remember;
+  const stored=info.savedUser;
+  try{
+   request('connect','',data=>{
+    info={server:data.server,savedUser:sso?stored:remember?data.user:''};
+    if(dlg.open)dlg.close();
+    const next=afterLogin;afterLogin=null;
+    if(next)next(data)
+   },fields)
+  }finally{fields.password='';fields.otp=''}
+ }
+ function clearSession(){
+  snapshot=null;info=null;afterLogin=null;firstVisit=false;probed=false;
+  clearInterval(auto);auto=0;$('autoRefresh').value='0';
+  if(dlg.open)dlg.close();$('apiUser').value='';$('apiPass').value='';$('apiOtp').value='';
+  if(quick.open)quick.close();$('quickRows').replaceChildren();$('quickInput').value='';
+  $('apiRemember').checked=false;
+  {
+   emit('wxLogout');$('fleetInput').value='';resetFleet();$('raw').value='';scheduleConvert();
+   $('target').value='';updateTarget();initialTarget='';initialIP='';
+  }
+  emit('wxClear');hide('homeLinks',!$('desktopChecks').hidden);targetChanged();badge()
+ }
+ function result(response){
+  if(response.action==='ApiLogout'){
+   clearSession();notice(response.ok?'Déconnexion de WAPT.':response.error,response.ok?'ok':'error');return
+  }
+  const q=activeRequest;activeRequest=null;
+  if(!q)return;
+  const data=response.data||{},error=response.ok?data.error:(response.error||'Connexion WAPT impossible.');
+  if(error){
+   pingHistory(q,stopping?'cancel':'error',{},error);
+   if(q.op==='connect'||q.op==='probe'){
+    if(q.op==='probe'||!connection||data.closed)info=null;firstVisit=false;
+    if(dlg.open){if(q.op==='probe'&&connection)$('tlsSettings').open=true;formState();problem(error)}
+    afterLogin=null
+   }else if(!response.ok||data.closed){clearSession()}
+   notice(error,stopping?'warn':'error');return
+  }
+  if(q.op==='connect'||q.op==='hosts'){
+   if(!Array.isArray(data.hosts)){notice('La réponse WAPT est incomplète.','error');return}
+   snapshot=data;hide('homeLinks',true);badge();emit('wxData',snapshot);targetChanged();
+  }
+  if(q.op==='package')data.hosts=byName();
+  if(q.op==='report')emit('wxReport',{id:q.arg,data});
+  pingHistory(q,'ok',data);
+  if(q.op!=='probe')notice(data.warning||(q.op==='inventory'?'Dernier inventaire WAPT reçu.':'Lecture terminée · '+count(data).toLocaleString('fr-FR')+' lignes.'),data.warning?'warn':'ok');
+  if(dlg.open)formState();
+  q.done?.(data)
+ }
+ function run(op,arg,done,refresh=false){
+  if(locked())return false;
+  if(!snapshot){
+   afterLogin=data=>{if(op==='hosts')done?.(data);else request(op,arg,done)};
+   manage();return true
+  }
+  if(op==='hosts'&&!refresh){done?.(snapshot);return true}
+  return request(op,arg,done)
+ }
+ const hosts=(callback,refresh=false)=>run('hosts','',callback,refresh);
+ function livePanel(windows){
+  hide('homeLinks',windows||!!snapshot);hide('desktopChecks',!windows);hide('dashboard',windows);hide('autoLabel',windows);
+  setChoice('viewServer','viewWindows',windows)
+ }
+ function valid(n){
+  return n.length>0&&n.length<=253&&n.split('.').every(p=>/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(p))&&!/^\d+$/.test(n.split('.')[0])&&(n.includes('.')||n.length<=15)
+ }
+ function prepare(names){
+  let skipped=0;const chosen=new Map(),index=new Map(),ambiguous=new Set();
+  for(const h of byName()){
+   const key=lower(name(h)).split('.')[0];
+   if(index.has(key))ambiguous.add(key);else index.set(key,h)
+  }
+  for(const value of names){
+   let n=clean(value).replace(/\.$/,'');
+   const key=lower(n).split('.')[0],h=index.get(key);
+   if(h&&h.fqdn&&lower(h.fqdn).split('.')[0]===key&&!n.includes('.'))n=clean(h.fqdn);
+   if(!valid(n)||['localhost','localhost6','ip6-localhost'].includes(key)||ambiguous.has(key)||
+     (n.includes('.')&&!(window.wxEnterprise?window.wxEnterprise.domain&&lower(n).endsWith('.'+lower(window.wxEnterprise.domain)):/\.wxdemo\.local$/i.test(n)))||/^([a-z][a-z0-9-]*?)\d+-(?:\1)?\d+$/i.test(key)||
+     (h&&h.fqdn&&lower(h.fqdn)!==lower(n))){skipped++;continue}
+   chosen.set(key,n)
+  }
+  show('Parc');livePanel(true);$('fleetInput').value=[...chosen.values()].join('\n');resetFleet();
+  hide('fleetNote',!skipped);set('fleetNote',skipped+' entrée(s) écartée(s) du contrôle Windows. Vérifiez les doublons, les noms, les alias et le domaine.');
+  notice(chosen.size.toLocaleString('fr-FR')+' postes préparés. Le bilan démarre uniquement sur demande.',skipped?'warn':'ok')
+ }
+ function list(names){
+  const values=names.map(clean).filter(valid);
+  show('Liste');$('raw').value=values.join('\n');scheduleConvert();
+  if(values.length!==names.length)notice('Certaines fiches ne contiennent pas de nom utilisable.','warn')
+ }
+ function isLocal(){
+  const short=n=>lower(n).split('.')[0];
+  return ['localhost','localhost6','ip6-localhost'].includes(short(pc()))||!!short(local)&&short(pc())===short(local)
+ }
+ function findHost(){
+  const dns=v=>lower(v).replace(/\.$/,'');
+  const key=dns(pc());if(!key||!snapshot)return [];
+  return byName().filter(h=>key===dns(h.fqdn)||key===dns(h.name))
+ }
+ function targetChanged(){
+  window.wxEquipment?.reset();hostRows=[];$('hostDetails').replaceChildren();hide('hostDetails',true);
+  $('pkgRows').replaceChildren();hide('hostApps',true);$('hostSearch').value='';
+  const match=findHost();
+  window.wxInventory?.changed();window.wxFiche?.reset();
+  if(match.length!==1){
+   set('hostStatus',!snapshot?'Chargez les données du serveur WAPT.':!pc()?'Sélectionnez un poste.':match.length?'Plusieurs fiches correspondent au nom. Sélectionnez le FQDN exact.':'Ce nom est absent du parc visible.');return
+  }
+  const h=match[0];set('hostStatus',[name(h),h.status||'État absent',h.reachable||'Joignabilité inconnue'].join(' · '));
+  for(const [label,value] of [['Agent WAPT',h.version],['Dernier contact',asTime(h.contact)],['Adresse IP',h.ip],['Système',h.os],['Modèle',h.model],['Utilisateur',h.user],['Site AD',h.site],['Audit',h.audit],['UUID',h.uuid]]){
+   const cell=el('div');cell.append(el('dt','',label),el('dd','',value||'—'));$('hostDetails').append(cell)
+  }
+  hide('hostDetails',false)
+ }
+ let selectedTarget='';
+ $('target').addEventListener('input',()=>{selectedTarget=''});
+ function selectTarget(h){
+  const n=h?(clean(h.fqdn).replace(/\.$/,'')||name(h)):'';
+  const safe=n&&valid(n)&&(!h.name||lower(n).split('.')[0]===lower(h.name).split('.')[0]);
+  if(!safe){
+   if(h||selectedTarget&&pc()===selectedTarget){$('target').value='';updateTarget()}
+   selectedTarget='';
+   if(h)notice('Nom DNS et nom de poste incohérents. Vérifiez la fiche WAPT.','warn');
+   return false
+  }
+  selectedTarget=n;
+  if(pc()!==n){$('target').value=n;updateTarget()}
+  return true
+ }
+ function open(h){
+  if(selectTarget(h))show('Accueil')
+ }
+ let sortKey='name',sortSign=1;
+ const orderText=new Intl.Collator('fr',{numeric:true,sensitivity:'base'});
+ const hostCopy=button('Copier les résultats','copy','outline',()=>send('Copy',{text:hostResults().map(r=>[r.name,r.version,r.status,r.date,r.package,r.audit].filter(Boolean).join(' · ')).join('\r\n')}));
+ hostCopy.id='hostCopy';$('hostSearch').after(hostCopy);
+ function hostResults(){
+  const terms=lower(val('hostSearch')).split(/\s+/).filter(Boolean);
+  return hostRows.filter(row=>{
+   const haystack=lower([row.name,row.version,row.status,row.date,row.package,row.normalized,row.audit].filter(Boolean).join(' '));
+   return terms.every(t=>haystack.includes(t))
+  }).sort((a,b)=>sortSign*orderText.compare(a[sortKey]||'',b[sortKey]||''))
+ }
+ function drawHost(){
+  const r=hostResults();
+  $('pkgRows').replaceChildren();hostCopy.disabled=!r.length;
+  const [label,version,status]=({software:['Logiciels','Version','Éditeur'],updates:['Windows Update','KB','État'],host:['Paquets WAPT','Version','État']})[hostType];
+  set('hostAppsCount',label+' · '+r.length+' sur '+hostRows.length);
+  $('hostSearch').placeholder=hostType==='software'?'Nom, version, éditeur, paquet…':'Nom, version ou état…';
+  const headers=el('div','between');
+  for(const [field,title] of [['name','Nom'],['version',version],['status',status]]){
+   const b=button(title+(sortKey===field?sortSign>0?' ↑':' ↓':''),'','link eq-sort',()=>{
+    sortSign=field===sortKey?-sortSign:1;sortKey=field;drawHost()
+   });b.dataset.key=field;headers.append(b)
+  }
+  $('pkgRows').append(headers);
+  const fragment=document.createDocumentFragment();
+  for(const item of r){
+   const line=el('div','between'),left=el('div');left.append(el('strong','',item.name||'Sans nom'));
+   const pieces=[item.normalized&&item.normalized!==item.name?item.normalized:'',item.package?'Paquet · '+item.package:'',item.date?'Installation · '+item.date:'',item.audit?'Audit · '+item.audit:''].filter(Boolean);
+   if(pieces.length)left.append(el('span','eq-sub',pieces.join('  /  ')));
+   line.append(left,el('span','mono',item.version||'—'),el('span','tag '+(hostType==='software'?'blue':item.status==='OK'?'ok':item.status==='ERROR'?'warn':''),item.status||'—'));
+   fragment.append(line)
+  }
+  $('pkgRows').append(fragment);$('pkgRows').scrollTop=0;hide('hostApps',false)
+ }
+ function pageChanged(id){
+  window.wxInventory?.visit(id);
+  if(id==='Parc')livePanel(false);
+  if(!initDone||!readyToProbe||probed||snapshot||locked())return;
+  if(['Parc','Postes','Depot','Serveur','Requetes','Liste','Toolbox','Accueil','acl','wads','deploiement','Inventaire'].includes(id)){
+   probed=true;queueMicrotask(()=>{if(!locked()&&!info&&!snapshot)probe(false)})
+  }
+ }
+ $('finder').onclick=()=>{if(!locked()){quick.showModal();$('quickInput').value='';search();$('quickInput').focus()}};
+ document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'&&!document.querySelector('dialog[open]')){e.preventDefault();$('finder').click()}});
+ $('closeSearch').onclick=()=>quick.close();
+ function search(){
+  const query=lower(val('quickInput')).normalize('NFD').replace(/\p{M}/gu,'');
+  const ok=value=>lower(value).normalize('NFD').replace(/\p{M}/gu,'').includes(query);
+  const items=[];
+  for(const [key,[section,title,ic]] of Object.entries(pages)){
+   if(ok(title+' '+section))items.push(button(title,ic,'link',()=>{quick.close();show(key)}))
+  }
+  if(query)for(const h of byName()){
+   if(ok([h.name,h.fqdn,h.ip,h.user].join(' ')))items.push(button(name(h)+' · '+(h.user||h.ip||h.os||'WAPT'),'monitor','link',()=>{quick.close();open(h)}));
+   if(items.length>=65)break
+  }
+  $('quickRows').replaceChildren(...(items.length?items:[el('p','','Aucun résultat dans les outils et le parc chargé.')]))
+ }
+ $('quickInput').oninput=search;
+ quick.onkeydown=e=>{
+  const bs=[...$('quickRows').querySelectorAll('button')],i=bs.indexOf(document.activeElement);
+  if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();bs[(i+(e.key==='ArrowDown'?1:-1)+bs.length)%bs.length]?.focus()}
+  if(e.key==='Enter'&&i<0)bs[0]?.click()
+ };
+ $('apiOpen').onclick=$('manageApi').onclick=manage;
+ $('apiSubmit').onclick=()=>login(false);
+ $('apiSaved').onclick=()=>login(true);
+ $('apiLogout').onclick=()=>{dlg.close();send('ApiLogout',{forget:false})};
+ $('apiForget').onclick=()=>{dlg.close();send('ApiLogout',{forget:true})};
+ $('closeApi').onclick=()=>dlg.close();
+ $('apiCancel').onclick=()=>$('stop').click();
+ $('stop').addEventListener('click',()=>{if(activeRequest)stopping=true});
+ dlg.oncancel=e=>{if(locked())e.preventDefault()};
+ dlg.onclose=()=>{$('tlsSettings').open=false;$('apiPass').value='';$('apiOtp').value='';afterLogin=null};
+ dlg.onkeydown=e=>{if(!locked()&&e.key==='Enter'&&e.target.tagName==='INPUT'){e.preventDefault();if($('tlsSettings').open){$('tlsSave').click();return}login(!sso&&!val('apiPass')&&!!info?.savedUser&&info.savedUser===val('apiUser'))}};
+ $('viewServer').onclick=()=>livePanel(false);$('viewWindows').onclick=()=>livePanel(true);
+ $('autoRefresh').onchange=()=>{
+  clearInterval(auto);auto=0;
+  const minutes=Number(val('autoRefresh'));
+  if(!minutes)return;
+  auto=setInterval(()=>{if(snapshot&&!locked()&&!document.querySelector('dialog[open]'))hosts(()=>{},true)},minutes*60000);
+  if(!snapshot)hosts(()=>{})
+ };
+ $('allNames').onclick=()=>hosts(data=>list(data.hosts.map(name)));
+ $('fleetWapt').onclick=()=>hosts(data=>prepare(data.hosts.map(name)));
+ $('fleetInput').addEventListener('input',()=>hide('fleetNote',true));
+ $('hostLoad').onclick=()=>hosts(()=>{},true);
+ $('hostSearch').oninput=drawHost;
+ for(const [id,type] of Object.entries({hostPackages:'host',hostSoftware:'software',hostUpdates:'updates'})) $(id).onclick=()=>hosts(()=>{
+  const match=findHost();
+  if(match.length!==1||!match[0].uuid){notice('Sélectionnez une fiche WAPT unique disposant d’un UUID.','warn');return}
+  hide('hostApps',true);$('hostSearch').value='';hostRows=[];$('pkgRows').replaceChildren();
+  run(type,match[0].uuid,data=>{hostType=type;sortKey='name';sortSign=1;hostRows=data.packages||[];drawHost()})
+ });
+ window.wxSource={
+  hosts,prepare,list,open,result,pageChanged,targetChanged,selectTarget,isLocal,findHost,
+  inventory:(uuid,fn)=>run('inventory',uuid,fn),
+  current:()=>snapshot,
+  equipment:(uuid,fn)=>run('equipment',uuid,fn),
+  package:(name,fn)=>run('package',name,fn),catalog:fn=>run('catalog','',fn),
+   server:fn=>run('server','',fn),host:(uuid,fn)=>run('host',uuid,fn),report:(id,fn)=>run('report',id,fn),
+  saveViews:views=>send('SaveViews',{views}),
+  init(data){connectionInfo(data.connection);initDone=true;local=data.local||'';updateTarget();readyToProbe=!!data.api;emit('wxViews',data.views||[]);badge();pageChanged(page)}
+ }
+})();

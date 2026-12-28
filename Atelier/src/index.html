@@ -1,0 +1,352 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-dnpglkLq9QotmtHyMGaDfwjiYdMBOY17kxb8SOjhQdA='; style-src 'unsafe-inline'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>WAPTEXT · Atelier de configuration</title>
+<style>
+:root{color-scheme:light;--bg:#f4f6fb;--paper:#fff;--soft:#f4f7fc;--ink:#17243a;--sub:#55657b;--rule:#dbe3ee;--accent:#1559c9;--wash:#eaf2ff;--green:#067259;--mint:#e1f7ed;--warn:#984607;--gold:#fff2dc;--danger:#ad2644;--shadow:0 3px 8px #18325b06;font:14px/1.48 "Segoe UI Variable","Segoe UI",sans-serif}
+:root[data-tone=dark]{color-scheme:dark;--bg:#101823;--paper:#182435;--soft:#111e30;--ink:#e7effe;--sub:#b1c2db;--rule:#324257;--accent:#91baff;--wash:#243c60;--green:#71e6c4;--mint:#113b39;--warn:#ffcd89;--gold:#422e1e;--danger:#ff99ad}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body,h1,h2,h3,p,ul{margin:0}
+body{background:var(--bg);color:var(--ink);overflow-wrap:anywhere}
+header{background:var(--paper);border-bottom:1px solid var(--rule)}
+.wrap{max-width:1550px;margin:auto;padding:16px clamp(15px,3vw,46px)}
+header .wrap,.bar,.row,.tools{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.bar,.tools,header .wrap{justify-content:space-between}
+.brand{font-size:15px;font-weight:700;letter-spacing:-.3px}
+.brand svg{height:36px;width:36px;border-radius:11px;background:linear-gradient(140deg,#009ba7,#165ffe 56%,#7356f7);box-shadow:0 3px 8px #2262dc27}
+.brand small{display:block;font-size:12px;font-weight:500;letter-spacing:0}
+h1{font-size:clamp(23px,2.4vw,31px);letter-spacing:-.9px;line-height:1.28;margin-bottom:5px}
+h2{font-size:17px;font-weight:650;letter-spacing:-.25px}
+h3{font-size:14px}
+p,small,.muted{color:var(--sub)}
+small{font-size:12px}
+h1+p{font-size:13px}
+main.wrap{padding-top:23px}
+.top{position:sticky;top:0;z-index:2;background:var(--bg);padding-block:8px}
+.layout{display:grid;grid-template-columns:clamp(318px,30%,390px) minmax(0,1fr);gap:17px;align-items:start;margin-top:20px}
+.stack,.card{display:grid;gap:14px;align-content:start}
+.card{background:var(--paper);border:1px solid var(--rule);border-radius:16px;padding:18px;box-shadow:var(--shadow)}
+.line{border-top:1px solid var(--rule);padding-top:13px}
+.step,.pill{display:inline-flex;align-items:center;justify-content:center;border-radius:8px;color:var(--accent);background:var(--wash);font-size:12px;font-weight:650;padding:4px 9px}
+.step{font-size:13px;width:26px;height:26px;padding:0}
+.pill.ok{color:var(--green);background:var(--mint)}
+.pill.warn,.warning{background:var(--gold);color:var(--warn)}
+.warning{padding:10px 14px;border-radius:10px;font-size:13px}
+.warning ul{padding-left:17px;max-height:150px;overflow:auto}
+button,select,input{font:inherit;color:var(--ink);border-radius:9px;border:1px solid var(--rule);font-size:13px;background:var(--paper);min-height:36px;padding:7px 10px;max-width:100%}
+button{display:inline-flex;align-items:center;justify-content:center;gap:7px;font-weight:600;cursor:pointer}
+button:hover:enabled{color:var(--accent);background:var(--wash);border-color:var(--accent)}
+button.primary{color:white;background:#165ee0;border-color:#165ee0;min-height:40px;padding-inline:16px}
+button.primary:hover:enabled{background:#104cc4;color:white}
+button.low{background:transparent;color:var(--accent);border-color:transparent;font-size:12px;padding:4px 6px;min-height:29px}
+button:disabled,select:disabled,input:disabled{opacity:.52;cursor:default}
+button svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.grow{flex:1}
+label.field{display:grid;font-size:12px;gap:5px;font-weight:600}
+label.field :is(select,input){width:100%;font-weight:400}
+input[type=checkbox]{width:16px;height:16px;min-height:0;accent-color:var(--accent);flex:none;margin:0}
+.pick{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.pick button{min-height:44px;background:var(--soft)}
+.filelist,.scroll{overflow:auto;scrollbar-width:thin;border:1px solid var(--rule);border-radius:10px}
+.filelist{max-height:230px;padding:3px}
+.file{display:flex;align-items:center;padding:8px 7px;gap:8px;font-size:12px;cursor:pointer}
+.file:hover{background:var(--wash);border-radius:8px}
+.file small{white-space:nowrap;margin-left:auto}
+.file span{flex:1}
+#sourcePanel{gap:7px}
+#progress{height:4px;background:var(--rule);border-radius:4px;overflow:hidden}
+#progress meter{display:block;width:100%;height:4px;border:none;appearance:none}
+meter::-webkit-meter-bar{height:4px;background:var(--rule);border:0}
+meter::-webkit-meter-optimum-value{background:var(--accent)}
+#status{font-size:13px}
+#status[data-kind=bad],#usage[data-error=true]{color:var(--danger);font-weight:600}
+#status[data-kind=ok]{color:var(--green)}
+.discover{padding:30px 15px;text-align:center;border-radius:13px;background:var(--soft)}
+.discover p{max-width:470px;margin:6px auto 0;font-size:13px}
+.discover svg{width:105px;height:80px;color:var(--accent);margin-bottom:10px}
+.discover h3{font-size:17px}
+#links{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:9px;align-items:end}
+#linksList{display:grid;gap:4px;max-height:176px;overflow:auto}
+#linksList .bar{background:var(--soft);border-radius:8px;padding:4px 7px 4px 11px;font-size:13px}
+.summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.summary div{border-radius:12px;background:var(--soft);padding:11px 13px}
+.summary strong{display:block;font-size:20px;letter-spacing:-.3px}
+.summary small{font-weight:550}
+.scroll{max-height:52vh}
+table{width:100%;border-spacing:0;text-align:left;font-size:13px}
+th,td{padding:10px 11px;vertical-align:middle}
+th{position:sticky;top:0;background:var(--soft);font-size:12px;color:var(--sub);z-index:1}
+td{border-top:1px solid var(--rule)}
+tr:hover td{background:var(--soft)}
+td small{display:block;margin-top:2px}
+td input{width:100px;font-family:Consolas,monospace;text-transform:uppercase}
+td:first-child{min-width:132px}
+td:last-child{width:110px}
+td:nth-child(3){font-variant-numeric:tabular-nums;min-width:90px}
+#search{flex:1;min-width:min(165px,100%)}
+#sources{list-style:none;padding:0;display:grid;gap:6px;max-height:132px;overflow:auto;font-size:12px}
+#sources li{display:flex;gap:10px;align-items:baseline;justify-content:space-between}
+#sources b{color:var(--sub);flex-shrink:0}
+#preview{width:100%}
+@media(max-width:940px){.layout{grid-template-columns:1fr}.side{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:670px){.side{grid-template-columns:1fr}.summary{grid-template-columns:1fr 1fr}#links{grid-template-columns:1fr}.card{padding:14px}.top .primary{width:100%}.tools{gap:5px}.discover{padding:20px 10px}header .wrap{padding-block:10px}}
+@media(forced-colors:active){button.primary{border:1px solid ButtonText}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+ <div class="brand row"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M7 12L14 29L20 17L26 29L33 12" fill="none" stroke="white" stroke-width="3.3" stroke-linecap="round" stroke-linejoin="round"/><circle cx="20" cy="10" r="2.4" fill="#94f4ec"/></svg><div>WAPTEXT<small>Atelier de configuration</small></div></div>
+ <div class="row"><label for="tone" class="muted">Affichage</label><select id="tone"><option value="system">Système</option><option value="light">Clair</option><option value="dark">Sombre</option></select><button id="reset">Tout effacer</button></div>
+</div></header>
+<main class="wrap">
+ <div class="bar top"><div><h1>Préparer ma configuration</h1><p>Traitement local. Aucun fichier envoyé sur le réseau.</p></div>
+ <button id="export" class="primary" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>Exporter le ZIP</button></div>
+ <div class="layout">
+  <div class="stack side">
+   <section class="card">
+    <div class="row"><span class="step">1</span><h2>Fichiers sources</h2></div>
+    <div class="pick">
+      <button id="pickFiles"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h9l5 5v13H5zM14 3v5h5M8 14h8m-4-4v8"/></svg>Fichiers</button>
+      <button id="pickFolder"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6V4h7l3 3h8v13H3zM3 10h18"/></svg>Dossier</button>
+    </div>
+    <input id="files" type="file" accept=".json,.csv,.txt" multiple hidden><input id="folder" type="file" webkitdirectory multiple hidden>
+    <small>JSON, TXT ou CSV · UTF-8 ou UTF-16 LE avec marqueur. Seuls les fichiers cochés seront lus lors de l’analyse.</small>
+    <div class="stack" id="sourcePanel" hidden>
+      <div class="tools"><button id="selectAll" class="low">Tout cocher</button><button id="selectNone" class="low">Tout décocher</button><button class="low" id="discard">Vider la liste</button></div>
+      <div class="filelist" id="fileList" aria-label="Fichiers proposés"></div>
+    </div>
+    <div><div class="bar"><small id="usage">0 / 32 fichiers</small><small>2 Mo par fichier</small></div><div id="progress"><meter min="0" max="6291456" value="0" aria-label="Taille de la sélection"></meter></div></div>
+   </section>
+   <section class="card">
+    <div class="row"><span class="step">2</span><h2>Options de fusion</h2></div>
+    <label class="field">Sites en commun<select id="policy"><option value="complete">Compléter les fiches existantes</option><option value="keep">Garder les fiches existantes</option><option value="replace">Remplacer les fiches existantes</option></select></label>
+    <label class="field">Thème à exporter<select id="theme"><option value="auto">Détecter dans les sources</option><option value="system">Système</option><option value="light">Clair</option><option value="dark">Sombre</option></select></label>
+    <small>Le thème à exporter est indépendant de l’affichage de cet atelier.</small>
+    <button class="primary" id="preview" disabled>Analyser la sélection</button>
+   </section>
+  </div>
+  <div class="stack">
+   <section class="card">
+    <div class="bar"><div class="row"><span class="step">3</span><h2>Vérification</h2></div><span class="pill" id="state">En attente</span></div>
+    <p id="status" role="status" aria-live="polite">Ajoutez vos sources pour commencer.</p>
+    <div class="discover" id="empty">
+     <svg viewBox="0 0 120 90" aria-hidden="true"><g fill="currentColor" fill-opacity=".08" stroke="currentColor" stroke-width="1.7"><rect x="7" y="12" width="38" height="29" rx="8"/><rect x="7" y="52" width="38" height="29" rx="8"/><path d="M45 27h10q6 0 6 6v26q0 7-6 7H45M61 46h15" fill="none"/><rect x="76" y="25" width="38" height="42" rx="9"/></g><path d="M18 24h16m-16 6h9M18 63h16m-16 6h9M86 46l6 6 12-13" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+     <h3>Réunir les sites et les préférences</h3><p>Associez les lieux Pesto et GLPI Pilot, retrouvez le thème de Domenia ou reprenez un export WAPTEXT. Vérifiez le résultat avant de créer votre archive.</p>
+    </div>
+    <div id="summary" class="summary" hidden><div><strong id="nSource"></strong><small>Sources</small></div><div><strong id="nPlace"></strong><small>Sites</small></div><div><strong id="nGeo"></strong><small>Localisés</small></div><div><strong id="nTheme"></strong><small>Thème</small></div></div>
+    <div class="warning" id="issues" hidden><h3>Points à vérifier</h3><ul id="warnings"></ul></div>
+    <details id="sourceDetails" hidden><summary>Sources reconnues</summary><ul id="sources"></ul></details>
+   </section>
+   <section id="pairing" class="card" hidden>
+    <h2>Associer les sites</h2>
+    <p>Pour les noms différents, indiquez le site GLPI Pilot correspondant au site Pesto.</p>
+    <div id="links"><label class="field">Pesto<select id="pesto"></select></label><label class="field">GLPI Pilot<select id="glpi"></select></label><button id="associate">Associer</button></div>
+    <div id="linksList"></div>
+   </section>
+   <section class="card" id="result" hidden>
+    <div class="tools"><h2>Sites proposés</h2><button class="low" id="undoCodes" hidden>Réinitialiser les codes et réanalyser</button><small id="count"></small></div>
+    <div class="row"><input id="search" type="search" aria-label="Filtrer les lieux" placeholder="Site, commune, alias ou code…" autocomplete="off"><label class="row"><input id="noCode" type="checkbox">Sans code</label></div>
+    <div class="scroll"><table><thead><tr><th>Site et alias</th><th>Commune</th><th>Latitude · Longitude</th><th>Code WAPT</th></tr></thead><tbody id="rows"></tbody></table></div>
+    <small>Relancez l’analyse après modification. Un code accepte de 1 à 8 lettres ou chiffres. Un tiret exclut le lieu de la détection. Effacer la saisie reprend la valeur de la source.</small>
+    <div class="bar line"><small class="grow">Le ZIP contient la configuration, les sites et le thème disponible pour WAPTEXT.</small><button class="primary" id="again" disabled>Vérifier à nouveau</button></div>
+   </section>
+  </div>
+ </div>
+</main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id),set=(id,t)=>{$(id).textContent=t};
+const node=(tag,text='')=>{const el=document.createElement(tag);el.textContent=text;return el};
+const bridge=window.chrome?.webview,media=matchMedia('(prefers-color-scheme: dark)');
+function paint(){
+ const v=$('tone').value;
+ document.documentElement.dataset.tone=v==='system'?(media.matches?'dark':'light'):v
+}
+$('tone').onchange=paint;media.addEventListener('change',paint);paint();
+const mb=1048576,fmt=n=>n.toLocaleString('fr-FR',{maximumFractionDigits:2});
+const links=new Map(),codes=new Map();
+let entries=[],report=null,busy='',clean=false;
+const selected=()=>entries.filter(e=>e.checked);
+const valid=f=>f.size>0&&f.size<=2*mb;
+function note(message,kind=''){
+ set('status',message);$('status').dataset.kind=kind
+}
+function badge(t,style=''){
+ set('state',t);$('state').className='pill '+style
+}
+function update(){
+ const list=selected(),size=list.reduce((n,e)=>n+e.file.size,0);
+ const overflow=size>6*mb||list.length>32;
+ set('usage',list.length+' / 32 fichiers · '+(size&&size<mb/100?'< 0,01':fmt(size/mb))+' / 6 Mo');
+ $('undoCodes').hidden=!codes.size;
+ $('usage').dataset.error=String(overflow);
+ document.querySelector('meter').value=size;
+ $('preview').disabled=$('again').disabled=!!busy||!list.length||overflow;
+ $('export').disabled=!!busy||!clean;
+ document.querySelector('main').inert=!!busy;
+ $('reset').disabled=!!busy
+}
+function clearReport(){
+ report=null;codes.clear();links.clear();$('search').value='';$('noCode').checked=false;
+ for(const id of ['sources','warnings','linksList','pesto','glpi','rows'])$(id).replaceChildren();
+ for(const id of ['summary','issues','sourceDetails','pairing','result'])$(id).hidden=true;
+ $('empty').hidden=false
+}
+function dirty(newFiles=false){
+ clean=false;
+ if(newFiles)clearReport();
+ badge(report?'À recalculer':'En attente',report?'warn':'');
+ update();
+ if($('usage').dataset.error==='true')note('Sélection trop volumineuse. Décochez des fichiers avant l’analyse.','bad');
+ else note(report?'Modifications en attente. Relancez l’analyse pour obtenir le nouvel aperçu.':selected().length?'Vérifiez la liste des fichiers cochés puis lancez l’analyse.':'Sélectionnez les fichiers à analyser.')
+}
+function fileList(){
+ $('sourcePanel').hidden=!entries.length;
+ const fragment=document.createDocumentFragment();
+ for(const item of entries){
+  const f=item.file,label=node('label'),box=node('input');label.className='file';
+  box.type='checkbox';box.disabled=!valid(f);box.checked=item.checked;
+  box.onchange=()=>{item.checked=box.checked;dirty(true)};
+  const title=node('span',f.webkitRelativePath||f.name);title.dir='auto';
+  label.append(box,title,node('small',!f.size?'Vide':!valid(f)?'Trop gros':fmt(Math.ceil(f.size/1024))+' Ko'));
+  fragment.append(label)
+ }
+ $('fileList').replaceChildren(fragment);dirty(true)
+}
+for(const [button,id] of [['pickFiles','files'],['pickFolder','folder']]){
+ const picker=$(id);
+ $(button).onclick=()=>picker.click();
+ picker.onchange=()=>{
+  const files=Array.from(picker.files).filter(f=>/\.(json|txt|csv)$/i.test(f.name));
+  picker.value='';
+  if(!files.length){note('Aucun fichier JSON, CSV ou TXT dans ce choix.','bad');return}
+  for(const file of files)entries.push({file,checked:id==='files'&&valid(file)});
+  fileList()
+ }
+}
+for(const key of ['selectAll','selectNone','discard']){
+ $(key).onclick=()=>{
+  if(key==='discard')entries=[];
+  for(const e of entries)e.checked=key==='selectAll'&&valid(e.file);
+  fileList()
+ }
+}
+$('policy').onchange=$('theme').onchange=()=>dirty();
+const geo=p=>Number.isFinite(p.lat)&&Number.isFinite(p.lon)&&(p.lat!==0||p.lon!==0);
+const lower=s=>String(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+function table(){
+ const rows=report?.master?.sites?.places||[],q=lower($('search').value.trim());
+ const fragment=document.createDocumentFragment();
+ let n=0;
+ for(const p of rows){
+  const code=codes.get(p.label)??p.code??'';
+  if($('noCode').checked&&code&&code!=='-')continue;
+  if(!lower([p.label,p.town,code,...p.aliases].join(' ')).includes(q))continue;
+  const tr=node('tr'),title=node('td'),field=node('input'),td=node('td');
+  title.append(node('b',p.label),node('small',p.aliases.join(' · ')));
+  field.maxLength=8;field.value=code;field.placeholder='Auto';field.autocomplete='off';field.spellcheck=false;
+  field.setAttribute('aria-label','Code de '+p.label);
+  field.oninput=()=>{
+   const value=field.value.trim().toUpperCase();
+   if(value)codes.set(p.label,value);else codes.delete(p.label);
+   dirty();
+   if(value&&!/^([A-Z0-9]{1,8}|-)$/.test(value))note('Le code accepte de 1 à 8 lettres ou chiffres, ou un tiret.','bad')
+  };
+  td.append(field);tr.append(title,node('td',p.town||'—'),node('td',geo(p)?p.lat.toFixed(5)+' · '+p.lon.toFixed(5):'—'),td);
+  fragment.append(tr);n++
+ }
+ $('rows').replaceChildren(fragment);set('count',n+' / '+rows.length+' sites')
+}
+$('search').oninput=table;$('noCode').onchange=table;
+$('undoCodes').onclick=()=>{codes.clear();dirty();preview()};
+function pairs(){
+ $('linksList').replaceChildren();
+ for(const [a,b] of links){
+  const wrap=node('div'),remove=node('button','Retirer');remove.className='low';wrap.className='bar';
+  remove.setAttribute('aria-label','Retirer l’association de '+a);
+  remove.onclick=()=>{links.delete(a);pairs();dirty()};
+  wrap.append(node('span',a+' → '+b),remove);$('linksList').append(wrap)
+ }
+}
+$('associate').onclick=()=>{
+ const a=$('pesto').value,b=$('glpi').value;
+ if(!a||!b)return;
+ links.set(a,b);pairs();dirty()
+};
+function display(data){
+ const rows=data.master.sites.places;
+ if(!Array.isArray(rows)||!Array.isArray(data.sources)||typeof data.blocked!=='boolean')throw Error();
+ report=data;
+ $('empty').hidden=true;$('summary').hidden=false;$('sourceDetails').hidden=false;
+ set('nSource',data.sources.length);set('nPlace',rows.length);set('nGeo',rows.filter(geo).length);
+ set('nTheme',({dark:'Sombre',light:'Clair',system:'Système'})[data.master.theme]||'—');
+ $('sources').replaceChildren(...data.sources.map((s,i)=>{
+  const li=node('li'),f=selected()[i]?.file;
+  li.append(node('span',f?.name||'Source '+(i+1)),node('b',s.kind+' · '+s.count));return li
+ }));
+ $('issues').hidden=!data.warnings.length;
+ $('warnings').replaceChildren(...data.warnings.map(x=>node('li',x)));
+ for(const id of ['pesto','glpi'])$(id).replaceChildren(...data[id].map(name=>new Option(name,name)));
+ $('pairing').hidden=!links.size&&(!data.pesto.length||!data.glpi.length);
+ $('associate').disabled=!data.pesto.length||!data.glpi.length;
+ $('result').hidden=!rows.length;
+ pairs();table();
+ clean=!data.blocked;
+ badge(clean?'Prêt à exporter':'Conflits à résoudre',clean?'ok':'warn');
+ note(clean?'Vérifiez l’aperçu avant de choisir la destination du ZIP.':'Corrigez les associations ou les codes et relancez l’analyse.',clean?'ok':'bad')
+}
+function fail(message){
+ if(busy!=='export')clean=false;
+ busy='';badge('À vérifier','warn');note(message,'bad');update()
+}
+function post(payload){
+ if(!bridge){fail('Ouvrez cet atelier depuis l’application Windows.');return}
+ try{bridge.postMessage(JSON.stringify(payload))}catch{fail('Communication locale impossible.')}
+}
+async function preview(){
+ if(busy||$('preview').disabled)return;
+ const list=selected();
+ busy='preview';clean=false;badge('Analyse…');note('Lecture locale de la sélection…');update();
+ try{
+  const files=[];
+  for(const {file} of list){
+   const bytes=new Uint8Array(await file.arrayBuffer());
+   const le=bytes[0]===255&&bytes[1]===254;
+   const content=new TextDecoder(le?'utf-16le':'utf-8',{fatal:true}).decode(bytes);
+   if(content.includes('\0'))throw Error();
+   files.push(content)
+  }
+  post({op:'preview',files,policy:$('policy').value,theme:$('theme').value,links:Object.fromEntries(links),codes:Object.fromEntries(codes)})
+ }catch{fail('Lecture impossible. Vérifiez le format UTF-8 ou UTF-16 LE avec marqueur.')}
+}
+$('preview').onclick=$('again').onclick=preview;
+$('export').onclick=()=>{
+ if(!clean||busy)return;
+ busy='export';update();note('Choisissez le fichier ZIP à créer.');post({op:busy})
+};
+$('reset').onclick=()=>{
+ if(busy)return;
+ busy='reset';entries=[];$('policy').value='complete';$('theme').value='auto';fileList();
+ note('Effacement en cours…');post({op:busy})
+};
+bridge?.addEventListener('message',e=>{
+ if(!busy)return;
+ try{
+  const r=typeof e.data==='string'?JSON.parse(e.data):e.data;
+  if(!r.ok){fail(r.error||'Opération impossible.');return}
+  if(busy==='preview')display(r.data);
+  else if(busy==='export'&&r.exported)note('Archive ZIP enregistrée.','ok');
+  else if(busy==='reset'&&r.reset)note('Sources et aperçu effacés.');
+  else throw Error();
+  busy='';update()
+ }catch{fail('Réponse locale inattendue. Relancez l’analyse.')}
+});
+update();
+</script>
+</body>
+</html>

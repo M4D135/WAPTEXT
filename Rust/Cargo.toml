@@ -1,0 +1,36 @@
+[package]
+name = "waptext"
+default-run = "waptext"
+version = "3.4.1"
+edition = "2021"
+publish = false
+
+[dependencies]
+zip = {version="4.6.1",default-features=false,features=["deflate-flate2"]}
+serde_json = {version="1.0",features=["raw_value"]}
+serde = "1"
+ring = "0.17"
+ureq = {version="3.1", default-features=false, features=["rustls","gzip","json"]}
+rustls = {version="0.23",default-features=false}
+rustls-native-certs = "0.8"
+rcgen = {version="0.14",default-features=false,features=["ring","pem"]}
+zeroize = "1"
+base64 = "0.22"
+time = {version="0.3",features=["local-offset"]}
+
+[target.'cfg(windows)'.dependencies]
+webview2-com = "0.38"
+cross-krb5 = "0.5.0"
+windows = { version = "0.61", features=["Win32_System_IO","Win32_System_Wmi","Win32_System_Variant","Win32_System_Rpc","Win32_NetworkManagement_IpHelper","Win32_NetworkManagement_WNet","Win32_Networking_WinSock","Win32_Networking_ActiveDirectory","Win32_Networking_Ldap","Win32_NetworkManagement_NetManagement","Win32_Security_Authentication_Identity","Win32_System_Time","Win32_System_RemoteDesktop","Win32_System_TaskScheduler","Win32_System_Environment","Win32_System_Services","Win32_Security_Authorization","Win32_System_Diagnostics_ToolHelp","Win32_Foundation","Win32_System_Com","Win32_System_LibraryLoader","Win32_UI_WindowsAndMessaging","Win32_UI_HiDpi","Win32_Graphics_Gdi","Win32_UI_Shell","Win32_UI_Shell_Common","Win32_System_WindowsProgramming","Win32_System_Registry","Win32_Security","Win32_System_Com_StructuredStorage","Win32_UI_Controls_Dialogs","Win32_Security_Cryptography","Win32_System_Memory","Win32_System_DataExchange","Win32_System_Ole","Win32_Storage_FileSystem","Win32_System_SystemInformation","Win32_System_Threading"] }
+windows-core = "0.61"
+
+[profile.release]
+opt-level = "s"
+lto = true
+strip = "symbols"
+panic = "abort"
+codegen-units = 1
+
+[[bin]]
+name = "manager"
+path = "src/manager.rs"

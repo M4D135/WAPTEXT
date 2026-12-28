@@ -1,0 +1,590 @@
+//! Fusion pure. Les documents originaux ne sont ni renvoyés ni inscrits au journal.
+use serde_json::{json, Value};
+use std::collections::{BTreeMap, BTreeSet};
+mod glpi;
+mod pesto;
+
+type Data = Result<Value, String>;
+const FMT: &str = "WAPTEXT-Sites-1";
+const MASTER: &str = "WAPTEXT-Master-1";
+const BAD: &str = "Format inconnu ou contenu non conforme.";
+const BAD_INPUT: &str = "Paramètres de fusion invalides.";
+const LIMIT: usize = 250;
+
+fn allowed(v: &Value, keys: &[&str]) -> bool {
+    v.as_object()
+        .is_some_and(|obj| obj.keys().all(|k| keys.contains(&k.as_str())))
+}
+fn text(v: &Value) -> &str {
+    v.as_str().unwrap_or("")
+}
+fn exact(s: &str) -> String {
+    s.trim().to_lowercase()
+}
+fn clean(s: &str) -> bool {
+    !s.is_empty()
+        && s.len() <= 128
+        && !normalize(s).is_empty()
+        && !s.starts_with(['-', '+', '@', '=', '/', '.']) && !s.contains("//") && !s.contains("..")
+        && s.chars()
+            .all(|c| c.is_alphanumeric() || " &_'’()-;,–./".contains(c))
+}
+fn theme(t: &str) -> bool {
+    matches!(t, "dark" | "light" | "system")
+}
+fn normalize(s: &str) -> String {
+    s.chars()
+        .flat_map(char::to_lowercase)
+        .filter(|c| c.is_alphanumeric())
+        .map(|c| match c {
+            'é' | 'è' | 'ê' | 'ë' => 'e',
+            'à' | 'â' | 'ä' => 'a',
+            'û' | 'ü' | 'ù' => 'u',
+            'ï' | 'î' => 'i',
+            'ô' | 'ö' => 'o',
+            'ç' => 'c',
+            c => c,
+        })
+        .collect()
+}
+fn valid_code(s: &str) -> bool {
+    (1..=8).contains(&s.len())
+        && s.bytes()
+            .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit())
+}
+
+// serde_json a déjà contrôlé la syntaxe. Repérer également les clés dupliquées,
+// y compris celles dont l'orthographe utilise les échappements Unicode.
+fn unique_keys(s: &str) -> bool {
+    let b = s.as_bytes();
+    let mut objects = Vec::<BTreeSet<String>>::new();
+    let mut i = 0;
+    while i < b.len() {
+        match b[i] {
+            b'{' => objects.push(BTreeSet::new()),
+            b'}' => {
+                objects.pop();
+            }
+            b'"' => {
+                let p = i;
+                i += 1;
+                while i < b.len() && b[i] != b'"' {
+                    i += if b[i] == b'\\' { 2 } else { 1 };
+                }
+                if i >= b.len() {
+                    return false;
+                }
+                let mut j = i + 1;
+                while j < b.len() && b[j].is_ascii_whitespace() {
+                    j += 1
+                }
+                if b.get(j) == Some(&b':') {
+                    let Ok(k) = serde_json::from_slice::<String>(&b[p..=i]) else {
+                        return false;
+                    };
+                    if !objects.last_mut().is_some_and(|obj| obj.insert(k)) {
+                        return false;
+                    }
+                }
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    objects.is_empty()
+}
+
+fn label(v: &Value) -> Result<&str, String> {
+    v.as_str()
+        .map(str::trim)
+        .filter(|s| clean(s))
+        .ok_or_else(|| BAD.to_owned())
+}
+fn place(v: &Value) -> Data {
+    if !allowed(v, &["label", "aliases", "code", "town", "lat", "lon"]) {
+        return Err(BAD.into());
+    }
+    let name = label(&v["label"])?;
+    let town = match v.get("town") {
+        None => "",
+        Some(t) if t == "" => "",
+        Some(t) => label(t)?,
+    };
+    let code = match v.get("code") {
+        None => "",
+        Some(c) => c.as_str().ok_or(BAD)?,
+    }
+    .to_ascii_uppercase();
+    if !code.is_empty() && code != "-" && !valid_code(&code) {
+        return Err(BAD.into());
+    }
+    let mut aliases = vec![];
+    let mut seen = BTreeSet::from([normalize(name)]);
+    if let Some(list) = v.get("aliases") {
+        for a in list.as_array().filter(|v| v.len() <= 48).ok_or(BAD)? {
+            let value = label(a)?;
+            if seen.insert(normalize(value)) {
+                aliases.push(value);
+            }
+        }
+    }
+    let coords = match (&v["lat"], &v["lon"]) {
+        (Value::Null, Value::Null) => (None, None),
+        (lat, lon) => {
+            let (lat, lon) = (
+                lat.as_f64().filter(|n| n.abs() <= 90.).ok_or(BAD)?,
+                lon.as_f64().filter(|n| n.abs() <= 180.).ok_or(BAD)?,
+            );
+            if lat == 0. && lon == 0. {
+                (None, None)
+            } else {
+                (Some(lat), Some(lon))
+            }
+        }
+    };
+    Ok(
+        json!({"label":name,"town":town,"aliases":aliases,"code":code,"lat":coords.0,"lon":coords.1}),
+    )
+}
+struct Source {
+    kind: &'static str,
+    rows: Vec<Value>,
+    theme: Option<String>,
+}
+fn source(raw: &str) -> Result<Source, String> {
+    if raw.len() > 2 * 1024 * 1024 || raw.contains('\0') {
+        return Err(BAD.into());
+    }
+    let s = raw.trim().trim_start_matches('\u{feff}').trim_start();
+    let (kind, sites, style) = if !s.starts_with('{') {
+        ("GLPI Pilot", glpi::glpi(s)?, None)
+    } else {
+        let v: Value = serde_json::from_str(s).map_err(|_| BAD)?;
+        if !unique_keys(s) {
+            return Err(BAD.into());
+        }
+        match v.get("format").and_then(Value::as_str) {
+            Some(MASTER) if allowed(&v, &["format", "sites", "theme"]) => {
+                let t = match &v["theme"] {
+                    Value::Null => None,
+                    Value::String(t) if theme(t) => Some(t.clone()),
+                    _ => return Err(BAD.into()),
+                };
+                ("WAPTEXT Master", v["sites"].clone(), t)
+            }
+            Some(FMT) => ("WAPTEXT Sites", v, None),
+            Some("domenia.preferencesExport") => {
+                let t = text(&v["interface"]["theme"]);
+                if !allowed(
+                    &v,
+                    &[
+                        "format",
+                        "version",
+                        "exportedAt",
+                        "mode",
+                        "values",
+                        "interface",
+                    ],
+                ) || v["version"] != 1
+                    || text(&v["mode"]).trim().is_empty()
+                    || text(&v["exportedAt"]).trim().is_empty()
+                    || !v["values"].as_object().is_some_and(|o| {
+                        o.len() <= 512 && o.values().all(|x| x.to_string().len() <= 65536)
+                    })
+                    || !allowed(
+                        &v["interface"],
+                        &[
+                            "theme",
+                            "motion",
+                            "navCollapsed",
+                            "profile",
+                            "density",
+                            "helpTips",
+                            "logWrap",
+                            "logSize",
+                        ],
+                    )
+                    || !theme(t)
+                {
+                    return Err(BAD.into());
+                }
+                return Ok(Source {
+                    kind: "Domenia",
+                    rows: vec![],
+                    theme: Some(t.to_owned()),
+                });
+            }
+            None if v.get("format").is_none() && v.get("OUSite").is_some() => {
+                ("Pesto", pesto::parse(&v)?, None)
+            }
+            _ => return Err(BAD.into()),
+        }
+    };
+    if !allowed(&sites, &["format", "places"]) || sites["format"] != FMT {
+        return Err(BAD.into());
+    }
+    let rows = sites["places"]
+        .as_array()
+        .filter(|v| v.len() <= LIMIT)
+        .ok_or(BAD)?
+        .iter()
+        .map(place)
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(Source {
+        kind,
+        rows,
+        theme: style,
+    })
+}
+
+fn options(v: Option<&Value>, codes: bool) -> Result<BTreeMap<String, String>, String> {
+    let mut out = BTreeMap::new();
+    if let Some(v) = v {
+        for (k, v) in v
+            .as_object()
+            .filter(|o| o.len() <= LIMIT)
+            .ok_or(BAD_INPUT)?
+        {
+            let mut s = v.as_str().ok_or(BAD_INPUT)?.to_owned();
+            if codes {
+                s = s.trim().to_ascii_uppercase();
+                if s.is_empty() {
+                    continue;
+                }
+            }
+            if !clean(k)
+                || if codes {
+                    !valid_code(&s) && s != "-"
+                } else {
+                    !clean(&s)
+                }
+            {
+                return Err(BAD_INPUT.into());
+            }
+            out.insert(k.clone(), s);
+        }
+    }
+    Ok(out)
+}
+
+fn names(row: &Value) -> impl Iterator<Item = &str> {
+    std::iter::once(text(&row["label"]))
+        .chain(row["aliases"].as_array().into_iter().flatten().map(text))
+}
+
+fn alias(row: &mut Value, value: &str) {
+    // Au-delà du seuil, garder une ligne témoin qui bloque l’export.
+    if row["aliases"].as_array().is_some_and(|v| v.len() > 48) {
+        return;
+    }
+    if !names(row).any(|n| normalize(n) == normalize(value)) {
+        if let Some(a) = row["aliases"].as_array_mut() {
+            a.push(json!(value))
+        }
+    }
+}
+
+fn combine(dest: &mut Value, row: &Value, policy: &str, chosen: bool) -> bool {
+    if policy == "keep" {
+        return true;
+    }
+    let mut good = true;
+    for key in ["town", "code", "lat", "lon"] {
+        if row[key].is_null() || row[key] == "" {
+            continue;
+        }
+        if dest[key].is_null() || dest[key] == "" || policy == "replace" {
+            dest[key] = row[key].clone()
+        } else if dest[key] != row[key] && !(key == "code" && chosen) {
+            good = false
+        }
+    }
+    for value in names(row) {
+        alias(dest, value)
+    }
+    good
+}
+
+pub fn preview(input: &Value) -> Data {
+    if !allowed(input, &["op", "files", "policy", "theme", "links", "codes"])
+        || input.get("op").is_some_and(|op| op != "preview")
+    {
+        return Err(BAD_INPUT.into());
+    }
+    let policy = input.get("policy").map(text).unwrap_or("complete");
+    let requested = input.get("theme").map(text).unwrap_or("auto");
+    if !matches!(policy, "complete" | "replace" | "keep")
+        || !(requested == "auto" || theme(requested))
+    {
+        return Err(BAD_INPUT.into());
+    }
+    let links = options(input.get("links"), false)?;
+    let codes = options(input.get("codes"), true)?;
+    let files = input["files"]
+        .as_array()
+        .filter(|v| !v.is_empty() && v.len() <= 32)
+        .ok_or("Choisissez entre 1 et 32 fichiers.")?;
+    let mut total = 0usize;
+    let mut docs = vec![];
+    let mut sources = vec![];
+    let mut glpi = BTreeSet::<String>::new();
+    let mut pesto = BTreeSet::<String>::new();
+    let mut themes = BTreeSet::new();
+    let mut targets = BTreeMap::<String, BTreeSet<String>>::new();
+    let mut warnings = BTreeSet::<String>::new();
+    let mut blocked = false;
+    for (i, file) in files.iter().enumerate() {
+        let n = i + 1;
+        total = total.saturating_add(text(file).len());
+        if total > 6 * 1024 * 1024 {
+            return Err(format!("Fichier {n} · Taille totale dépassée."));
+        }
+        let doc = source(text(file)).map_err(|_| format!("Fichier {n} · {BAD}"))?;
+        if let Some(t) = &doc.theme {
+            themes.insert(t.clone());
+        }
+        let mut keys = BTreeSet::new();
+        for row in &doc.rows {
+            let name = text(&row["label"]);
+            if !keys.insert(normalize(name)) {
+                warnings.insert(format!(
+                    "Fichier {n} · Libellé de site en double. Corrigez la source."
+                ));
+                blocked = true;
+            }
+            if doc.kind == "Pesto" {
+                pesto.insert(name.to_owned());
+            }
+            if doc.kind == "GLPI Pilot" {
+                glpi.insert(name.to_owned());
+                for s in names(row) {
+                    targets.entry(exact(s)).or_default().insert(name.to_owned());
+                }
+            }
+        }
+        let count = if doc.kind == "Domenia" {
+            1
+        } else {
+            doc.rows.len()
+        };
+        sources.push(json!({"kind":doc.kind,"count":count}));
+        docs.push(doc);
+    }
+    let chosen_theme = if theme(requested) {
+        Some(requested.to_owned())
+    } else if themes.len() > 1 {
+        warnings
+            .insert("Plusieurs thèmes importés. Choisissez un thème pour les départager.".into());
+        blocked = true;
+        None
+    } else {
+        themes.into_iter().next()
+    };
+    let mut assigned = BTreeMap::<String, String>::new();
+    let mut links_used = BTreeSet::new();
+    let mut labels = BTreeMap::<String, usize>::new();
+    let mut rows: Vec<Value> = vec![];
+    for (i, doc) in docs.into_iter().enumerate() {
+        let n = i + 1;
+        for mut row in doc.rows {
+            if doc.kind == "Pesto" {
+                let original = text(&row["label"]).to_owned();
+                let candidates: BTreeSet<_> = names(&row)
+                    .filter_map(|s| targets.get(&exact(s)))
+                    .flatten()
+                    .cloned()
+                    .collect();
+                let dest = if let Some(to) = links.get(&original).filter(|to| glpi.contains(*to)) {
+                    links_used.insert(original.clone());
+                    Some(to.clone())
+                } else if candidates.len() > 1 {
+                    warnings.insert(format!("Fichier {n} · Plusieurs sites GLPI correspondent à une fiche Pesto. Choisissez le lien."));
+                    blocked = true;
+                    None
+                } else {
+                    candidates.into_iter().next()
+                };
+                if let Some(name) = dest {
+                    if assigned
+                        .insert(name.clone(), original.clone())
+                        .is_some_and(|prev| prev != original)
+                    {
+                        warnings.insert(format!("Fichier {n} · Plusieurs sites Pesto ciblent le même lieu GLPI. Revoyez les liens."));
+                        blocked = true;
+                    }
+                    row["label"] = json!(name);
+                    alias(&mut row, &original);
+                } else if !glpi.is_empty() {
+                    warnings.insert(format!("Fichier {n} · Des sites Pesto sont conservés séparément. Associez-les à GLPI si nécessaire."));
+                }
+            }
+            let key = exact(text(&row["label"]));
+            if let Some(&j) = labels.get(&key) {
+                let chosen = codes.contains_key(text(&rows[j]["label"]));
+                if !combine(&mut rows[j], &row, policy, chosen) {
+                    warnings.insert(format!("Fichier {n} · Valeurs incompatibles. Précisez le code final ou choisissez de conserver ou de remplacer les données."));
+                    blocked = true;
+                }
+            } else {
+                if rows.len() >= LIMIT {
+                    return Err(format!("Fichier {n} · Plus de 250 sites après fusion."));
+                }
+                labels.insert(key, rows.len());
+                rows.push(row);
+            }
+        }
+    }
+    if links_used.len() != links.len() {
+        warnings.insert(
+            "Un lien ne correspond plus aux fichiers chargés. Retirez-le ou corrigez-le.".into(),
+        );
+        blocked = true;
+    }
+    let mut index = BTreeMap::new();
+    let mut by_code = BTreeSet::new();
+    let mut codes_used = 0;
+    for (i, row) in rows.iter_mut().enumerate() {
+        if let Some(code) = codes.get(text(&row["label"])) {
+            row["code"] = json!(code);
+            codes_used += 1;
+        }
+        let code = text(&row["code"]);
+        if !matches!(code, "" | "-") && !by_code.insert(code.to_owned()) {
+            warnings.insert(
+                "Un code désigne plusieurs sites. Attribuez un code distinct à chaque lieu.".into(),
+            );
+            blocked = true;
+        }
+        if row["aliases"].as_array().is_some_and(|v| v.len() > 48) {
+            warnings.insert("Un site dépasse 48 alias. Réduisez la liste dans la source.".into());
+            blocked = true;
+        }
+        for name in names(row) {
+            if index.insert(normalize(name), i).is_some_and(|j| j != i) {
+                warnings.insert("Un nom ou un alias correspond à plusieurs sites. Vérifiez les liens et les libellés.".into());
+                blocked = true;
+            }
+        }
+    }
+    if codes_used != codes.len() {
+        warnings.insert(
+            "Un code manuel cible un libellé absent du résultat. Actualisez les codes.".into(),
+        );
+        blocked = true;
+    }
+    if rows.is_empty() && chosen_theme.is_none() {
+        warnings.insert("Aucun site ni thème exploitable.".into());
+        blocked = true;
+    }
+    Ok(json!({
+        "sources":sources,"warnings":warnings,"blocked":blocked,"pesto":pesto,"glpi":glpi,
+        "master":{"format":MASTER,"sites":{"format":FMT,"places":rows},"theme":chosen_theme}
+    }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    const CSV:&str="\u{feff}Type;Id;VilleId;Nom;Alias;Latitude;Longitude;Contact;Adresse\r\nSite;a;b;\"Île; Ouest\";Ouest | Îlot;43,123;5.25;\"exclu\nprivé\";Rue\r\nVille;b;;Test;;;;;\r\n";
+    fn prefs(t: &str) -> String {
+        json!({"format":"domenia.preferencesExport","version":1,"mode":"directory","exportedAt":"2026-01-01","values":{"secret":"exclu"},"interface":{"theme":t}}).to_string()
+    }
+    fn site(label: &str, code: &str) -> String {
+        json!({"format":FMT,"places":[{"label":label,"code":code}]}).to_string()
+    }
+    #[test]
+    fn rapprochement_et_relecture() {
+        let p=json!({"OUSite":[{"Nom":"Atelier","OU":"OU=Nord,OU=Parent,DC=exclu"}],"TAGS":[{"Site":"Nord","Tag":"AB"}],"CONF":[{"password":"exclu"}]}).to_string();
+        for files in [
+            vec![CSV.to_owned(), p.clone(), prefs("dark")],
+            vec![p.clone(), prefs("dark"), CSV.to_owned()],
+        ] {
+            let v =
+                preview(&json!({"op":"preview","files":files,"links":{"Atelier":"Île; Ouest"}}))
+                    .unwrap();
+            assert_eq!(v["blocked"], false);
+            assert!(
+                !v.to_string().contains("exclu")
+                    && !v.to_string().contains("Rue")
+                    && !v.to_string().contains("OU=")
+            );
+            let m = &v["master"];
+            let item = &m["sites"]["places"][0];
+            assert_eq!(item["town"], "Test");
+            assert_eq!(item["lat"], 43.123);
+            assert_eq!(item["code"], "AB");
+            assert!(names(item).any(|s| s == "Atelier"));
+            assert_eq!(m["theme"], "dark");
+            assert_eq!(
+                preview(&json!({"files":[m.to_string()]})).unwrap()["master"],
+                *m
+            );
+        }
+    }
+    #[test]
+    fn alias_et_valeurs_manquantes() {
+        let p = json!({"OUSite":[{"Nom":"Atelier","OU":"OU=Ouest,DC=example"}]}).to_string();
+        let out = preview(&json!({"files":[p,CSV]})).unwrap();
+        assert_eq!(out["blocked"], false);
+        assert_eq!(
+            out["master"]["sites"]["places"].as_array().unwrap().len(),
+            1
+        );
+        assert_eq!(
+            preview(&json!({"files":[prefs("system")]})).unwrap()["blocked"],
+            false
+        );
+        assert_eq!(
+            preview(&json!({"files":[site("Nord","")]})).unwrap()["master"]["theme"],
+            Value::Null
+        );
+    }
+    #[test]
+    fn decisions() {
+        let mut v = json!({"files":[site("Nord","AA"),site("Nord","BB")]});
+        assert_eq!(preview(&v).unwrap()["blocked"], true);
+        for (policy, result) in [("keep", "AA"), ("replace", "BB")] {
+            v["policy"] = json!(policy);
+            assert_eq!(
+                preview(&v).unwrap()["master"]["sites"]["places"][0]["code"],
+                result
+            );
+        }
+        v = json!({"files":[site("Nord","AA"),site("Sud","AA"),prefs("dark"),prefs("light")]});
+        assert_eq!(preview(&v).unwrap()["blocked"], true);
+        v["codes"] = json!({"Sud":"bb"});
+        v["theme"] = json!("system");
+        let done = preview(&v).unwrap();
+        assert_eq!(done["blocked"], false);
+        assert_eq!(done["master"]["theme"], "system");
+    }
+    #[test]
+    fn association_obsolete_et_codes_vides() {
+        let empty =
+            preview(&json!({"files":[site("Atelier","ZZ")],"codes":{"Atelier":""}})).unwrap();
+        assert_eq!(empty["master"]["sites"]["places"][0]["code"], "ZZ");
+        let bad = preview(&json!({"files":[CSV],"links":{"Inconnu":"Île; Ouest"}})).unwrap();
+        assert_eq!(bad["blocked"], true);
+        assert!(!bad.to_string().contains("Inconnu"));
+        let repeated =
+            preview(&json!({"files":[CSV.to_owned()+"Site;z;b;Île Ouest;X;43;5;;\n"]})).unwrap();
+        assert_eq!(repeated["blocked"], true);
+    }
+
+    #[test]
+    fn entrees_non_fiables() {
+        for raw in [
+            CSV.replace(";a;b;", ";a;c;"),
+            CSV.replace("43,123", "95"),
+            CSV.replace("43,123", "NaN"),
+            site("OU=exclu", "ZZ"),
+            site("a@example.invalid", "ZZ"),
+            r#"{"format":"exclu","fo\u0072mat":"WAPTEXT-Sites-1","places":[]}"#.to_owned(),
+            prefs("contrast"),
+            r#"{"unknown":"exclu"}"#.to_owned(),
+        ] {
+            let error = preview(&json!({"files":[CSV,raw]})).unwrap_err();
+            assert!(error.contains("Fichier 2") && !error.contains("exclu"));
+        }
+    }
+}

@@ -1,0 +1,227 @@
+ÉDITION GÉNÉRIQUE • Les commandes de signature et d’installation concernent uniquement un paquet de recette reconstruit. Les exemples et les lieux sont fictifs. L’installation machine utilise un chemin distinct. La mise à jour du menu remplace les outils externes du profil. Vérifier la sauvegarde et la restauration en laboratoire.
+
+WAPTEXT 3.4-1   |   Windows 10 et 11 x64
+Guide du technicien et de l’administrateur
+
+DÉMARRAGE RAPIDE
+
+1. Lancez WAPTEXT depuis Démarrer ou ouvrez WAPTEXT.exe. Microsoft Edge WebView2 Evergreen x64 est requis. La console WAPT peut rester fermée.
+2. Ouvrez « Connexion WAPT ». Vérifiez le serveur HTTPS, choisissez « Session Windows » ou « Mot de passe », puis « Se connecter ».
+3. Dans « Postes », vérifiez le nombre de fiches et les avertissements. Le parc est lu directement dans WAPT, sans export CSV ni plafond de 100 postes. Les droits du compte et les réponses du serveur déterminent le périmètre visible.
+4. Filtrez par site, unité d’organisation, système, agent ou état. Pour plusieurs noms, saisissez PC01|PC02. La case d’en-tête sélectionne la page affichée. « Sélectionner tous les résultats » couvre toutes les pages du filtre. Pour reprendre 2 000 postes, retirez les filtres inutiles et contrôlez le compteur des postes sélectionnés.
+5. Ouvrez une fiche pour consulter les paquets, logiciels et mises à jour. « Vers Liste WAPT » prépare les noms. « Préparer Windows » prépare les contrôles sans les lancer. Ctrl+K ouvre la recherche rapide.
+
+Le moteur Rust gère la connexion HTTPS, les outils Windows, l’annuaire et le menu. L’interface WebView2 utilise HTML, CSS et JavaScript. Le pack fonctionne sans PowerShell. La lecture du parc ne nécessite ni SDK Python WAPT ni wapt-get.exe. Les actions signées et la gestion des paquets font appel au client WAPT installé.
+
+LOTS ET LANCEUR
+
+Dans Postes, filtrez le tableau puis ouvrez « Lots et sélections ». Vous pouvez inverser la sélection dans le filtre, soustraire les résultats, garder les joignables, réduire aux résultats visibles ou annuler la dernière modification. Maj + clic sélectionne une plage. Les actions de déploiement restent bloquées tant que la sélection comporte des postes masqués. Rendez ces postes visibles pour les contrôler ou réduisez la sélection.
+
+Préparez un pilote de cinq postes et des vagues de cinquante, par exemple. Choisissez une répartition équilibrée entre sites, séparée par site ou ordonnée selon le tableau. Contrôlez les exclus et les hors ligne. « Cocher cette vague » ne déclenche aucun envoi. Déployez un paquet à la fois, confirmez et vérifiez le résultat dans WAPT avant de passer à la suite. Conservez un bilan avant de recharger le parc. Les vagues sont liées à l’instantané et restent en mémoire.
+
+Dans Actions à distance, chargez le catalogue. Le lanceur permet de filtrer les paquets par libellé et description, puis d’épingler jusqu’à douze raccourcis de session. Les EXE et scripts doivent déjà être emballés, vérifiés, signés et publiés dans votre dépôt WAPT. Le filtre ne vérifie pas le contenu du paquet. Le client reçoit un nom de paquet seul. Vérifiez la maturité, la révision réellement disponible et les droits des postes. Aucun interpréteur distant libre. Un envoi accepté ne prouve pas l’installation.
+
+SERVICE WAPT • HORAIRES LOCAUX
+
+Ce réglage produit un paquet distinct pour les postes du parc. Il n’installe aucune tâche sur le poste de pilotage. Dans Service WAPT → Horaires de l’agent, réglez jusqu’à 12 plages. Le modèle fourni est actif tous les jours de 07 h 00 inclus à 09 h 00 exclu. Le préréglage semaine couvre le lundi au vendredi de 07 h 15 à 09 h 30. Choisissez vos jours et vos heures. Les chevauchements se cumulent sans double comptage. Une plage traversant minuit utilise le jour de départ. Le graphique indique le total par semaine. « Toujours actif » rétablit le démarrage automatique et demande le redémarrage du service s’il s’arrête. Aucune mise à jour ni installation de paquets n’est déclenchée par le moteur horaire.
+
+Augmentez la révision par rapport au paquet précédent. « Créer le paquet .wapt » écrit un nouveau fichier local non signé en maturité DEV. Pour un essai, vérifiez l’archive, faites-la signer dans votre circuit habilité puis utilisez un dépôt de recette. « Préparer le lot » préremplit uniquement le nom local-waptext-horaires. Le poste isolé de test doit pouvoir recevoir cette maturité et cette révision. Si votre dépôt ne distribue pas DEV, ne lancez pas la demande. L’application n’atteste pas que cette révision est celle qui sera servie. Contrôlez les éventuelles anciennes tâches et stratégies de service. Elles ne sont pas supprimées par ce paquet.
+
+Une fois le paquet installé par WAPT, le poste porte sa propre tâche WAPTEXT-Horaires, visible et exécutée par SYSTEM, au démarrage, à la reprise et chaque minute. Le service reste en démarrage manuel pour les créneaux. Le moteur travaille à l’heure locale, y compris si le technicien est déconnecté. Une machine en veille n’est pas réveillée. Un agent arrêté ne peut recevoir un nouvel ordre WAPT avant sa reprise. Une désactivation permanente ne fait pas partie de cette stratégie.
+
+En fin de plage, l’arrêt normal du service est différé si le processus local n’est pas reconnu, si le port 8088 diffère, si la réponse /tasks.json est absente ou inconnue, ou si une tâche est active ou en attente. Deux lectures d’inactivité sont nécessaires. Une tâche peut encore commencer entre la dernière vérification et l’arrêt. Vérifiez sur votre version de l’agent avant de généraliser. Consultez le fichier horaires.log de 64 Kio maximum dans le répertoire WAPTEXT-Horaires sous Program Files, avec les droits locaux appropriés. Le retrait du paquet restaure le type de démarrage d’origine et demande un service actif.
+
+INTERROGATION DU POSTE
+
+Dans Inventaire, l’outil affiche en priorité le relevé WAPT. « Inventaire Windows en direct » puis « Lire en direct » active uniquement sur demande les lectures WMI de l’OS, de la machine, des processeurs et des volumes. Vérifiez le compte Windows réservé aux postes distants. La cible doit être une fiche distante unique de l’inventaire courant, avec UUID et nom DNS complet. En cas de refus, la lecture serveur reste visible.
+
+CONSOLE ET BANC HORS LIGNE
+
+F12 ouvre la console intégrée. Tab complète la commande. Utilisez help, commands ou help waves.plan. Les seize recettes s’insèrent avant exécution. La CLI exécute les lectures et simulations. Les commandes open, report, hosts.filter et clear nécessitent l’interface. L’historique de saisie est limité à la session. N’y indiquez jamais de secret.
+
+Pour tester Windows sans installation, ouvrez cmd.exe dans le dossier Banc du ZIP extrait. Exécutez les lignes suivantes une par une.
+
+waptext-cli.exe --bench
+waptext-cli.exe --demo --json waves.plan 5 50 sites
+waptext-cli.exe --demo --stdin < Recettes\02-erreurs-joignables.wx
+
+Les trois commandes utilisent des données fictives. Pour travailler sur le parc autorisé, --sso utilise le profil HTTPS et l’identité Windows de lecture. En mode --json, le résultat distingue ok, data et error. Le mode --bench est autonome. Il mesure le traitement en mémoire de 2 844 postes simulés. Il ne mesure pas le serveur, le réseau ou le rendu.
+
+IMPORTS ET RÉGLAGES
+
+Sites et lieux accepte le CSV de référence GLPI Pilot, les lieux WAPTEXT et la projection compatible des sites Pesto. Examinez l’aperçu puis choisissez de compléter les champs vides, conserver vos valeurs, remplacer les conflits ou remplacer la liste entière. Contrôlez les conflits de code ou d’alias. Dans Réglages et transferts, l’import d’un export Domenia compatible reprend le thème. Les identifiants, scripts et secrets des outils précédents restent exclus.
+
+CE QUI CHANGE DANS LA VERSION 3.4-1
+
+• Vous pouvez demander le compte Windows d’administration au démarrage après la connexion WAPT, indépendamment du SSO. Annuler laisse la consultation WAPT disponible. Les droits effectifs sont toujours ceux accordés au compte par Windows et par le serveur.
+• Le site métier distingue le code issu du nom ou de l’unité du site technique AD. Le site par défaut « Default-First-Site-Name » ne localise pas un poste. Dans Graphiques, activez les sites AD bruts, la cohérence ou l’origine. Dans Postes, filtrez aussi par ville, lieu, code de service ou écart. Dans Analyse du parc, examinez les anomalies. Aucune suggestion ne déplace une fiche.
+• Les nouvelles vues couvrent aussi l’explorateur AD, la préparation des interventions Pesto et le suivi en mémoire. Lisez COUVERTURE.txt pour les contraintes et la recette. Les opérations sur l’annuaire et WADS doivent être évaluées dans un environnement de test.
+
+PRENDRE EN CHARGE UN POSTE
+
+Dans « Postes », cliquez sur le nom d’une machine ou faites un clic droit sur sa ligne. Vérifiez le nom complet et la dernière communication avec l’agent. Le clic droit vise la ligne pointée. Les cases à cocher servent aux opérations par lot. Vérifiez séparément le nombre de cibles avant un déploiement.
+
+• « Vue du poste » → « Intervenir » réunit le dernier état WAPT, les raccourcis d’assistance et les identités Windows utilisées. Les boutons Utilisateur, Unité, Modèle et Site AD ouvrent les fiches partageant exactement la valeur chargée. Les compteurs incluent la fiche de départ. Le bouton renvoie dans « Postes » sans cocher de cible.
+• « Active Directory » → « Lire Active Directory » consulte l’objet ordinateur correspondant à une seule fiche WAPT distante. Les noms, l’unité, le système, l’activation du compte et la date de modification permettent de repérer des différences entre les deux sources. La modification AD ne donne pas la dernière connexion de l’utilisateur. Les libellés système peuvent varier. Le rapport d’écart n’autorise aucune écriture.
+• Les groupes directs sont filtrables. La lecture est limitée à la première tranche de 500 entrées et à 256 Kio de noms de groupes. Une liste vide peut résulter de droits insuffisants. Les groupes imbriqués et le groupe principal ne sont pas déduits.
+• « Note de ticket » prépare un texte à relire avant copie. Le nom de la machine est facultatif. La note exclut les utilisateurs, les groupes, les adresses IP, les UUID et les chemins d’annuaire. Aucune transmission à GLPI ou à un tiers. Conservez les informations techniques dans les outils autorisés.
+• « Serveur » → « Qualité du parc » regroupe neuf contrôles calculés sur l’inventaire visible. Examinez les doublons d’UUID, de noms courts ou DNS, les identifiants absents, les noms incohérents ou manquants, les versions d’agent absentes et les dates suspectes. Le total déduplique les fiches signalées par plusieurs contrôles. Les écarts de temps tolèrent 24 heures. Les indices ne suffisent pas à justifier une suppression.
+• « Liste WAPT » → « Afficher dans Postes » rapproche une colonne de noms issue d’un ticket ou d’une sélection de l’inventaire WAPT. Examinez les absents, doublons et homonymes. Tous les résultats sont pris en compte sans sélection automatique. « Copier le filtre » conserve la compatibilité avec la console historique.
+
+FILTRER UNE COLONNE DANS POSTES
+
+Faites un clic droit sur le titre de la colonne, par exemple « Poste ». L’entonnoir et Maj + F10 donnent accès au même menu. Un clic gauche sur le titre trie les lignes. Le menu indique combien de postes répondront au filtre avant validation.
+
+• Dans « Expression personnalisée », saisissez P990001VA* pour retenir les noms qui commencent par P990001VA. Utilisez *VA* pour chercher VA n’importe où, *015 pour la fin du nom et PC-0?1 pour un caractère variable. Sans joker, l’expression vise la valeur entière. Les points et les crochets sont littéraux.
+• Ajoutez si besoin une seconde condition. Par exemple, réunissez PC-NORD* et PC-SUD* avec OU. Choisissez ET pour imposer les deux conditions. Les filtres de colonnes différentes se cumulent. Les dates comparent des journées selon l’heure locale.
+• Dans « Valeurs », cherchez un texte et cochez une ou plusieurs entrées. « Cocher les résultats » inclut aussi les valeurs qui restent à afficher.
+• Cliquez sur « Appliquer ». Le libellé du filtre permet de le modifier ou de le retirer. Le menu propose aussi l’effacement général et la gestion des colonnes visibles. Une colonne masquée peut toujours avoir un filtre actif. Vérifiez les libellés au-dessus du tableau. Les colonnes masquées restent masquées pendant la session. Une nouvelle lecture du parc ou un changement de groupe retire les filtres de colonne.
+
+D’UNE REQUÊTE AUX POSTES
+
+Exécutez un rapport WAPT existant. Recherchez éventuellement une valeur dans ses résultats. « Afficher dans Postes » reprend les fiches du parc correspondant à toutes les pages du résultat filtré. Vous pouvez les trier, les comparer, ouvrir leur menu contextuel et affiner chaque colonne. Revenir au parc complet retire la restriction de groupe. Le changement de groupe efface les anciennes cases cochées. Aucune action distante ne part à l’ouverture.
+
+Pour identifier les machines, privilégiez les colonnes host_id ou host_uuid qui contiennent l’UUID du poste, computer_fqdn ou computer_name. Un nom court doit désigner une seule fiche. Les doublons sont comptés une seule fois. Les divergences, les lignes ambiguës et les identifiants absents du parc sont écartés. Le champ name seul peut désigner un logiciel et ne suffit pas. Le nombre de lignes d’un graphique peut donc dépasser le nombre de postes.
+
+WIDGETS DU TABLEAU DE BORD
+
+Dans « Requêtes WAPT », exécutez Inventaire, Catalogue, Déploiement, Par poste ou Rapport. Sélectionnez Camembert, Courbe ou Histogramme et adaptez les colonnes. Cliquez sur « Ajouter au tableau de bord ». L’inventaire suit les actualisations du parc. Les autres sources se relisent à la demande. Les résultats sans identifiants de poste exploitables restent consultables, sans constituer un groupe de postes.
+
+1. Dans « Mes widgets », ouvrez « Ajouter un widget ». Recherchez un nom ou un numéro. Les intitulés sont des raccourcis locaux à vérifier sur votre serveur. Taper #24 cible exactement le rapport 24. « Ajouter » place un compteur sans exécuter la requête. « Configurer le graphique » lance la lecture du rapport. Choisissez un graphique et ses colonnes, puis « Ajouter au tableau de bord ».
+2. « Organiser » permet de déplacer les widgets par glissement ou avec les flèches, de régler leur largeur et de changer leur présentation. « Modifier » sert à renommer un widget et à créer ou rejoindre une section. Les réglages de 40 rapports maximum sont conservés par serveur et compte dans le profil Windows. Ni les résultats ni les cases cochées ne sont enregistrés.
+3. « Actualiser » lit un rapport sans changer le filtre. « Filtrer le tableau » charge un rapport encore vide, puis applique la sélection au tableau du bas. Cochez plusieurs widgets. « Au moins un » conserve les postes présents dans un ou plusieurs groupes, sans doublons. « Tous » garde les postes communs à chaque groupe.
+4. Dans « Graphiques », cliquez sur une catégorie pour l’ouvrir dans Postes. Sa case à cocher ajoute le groupe visible à la combinaison. Si d’autres critères modifient ensuite les effectifs affichés, le groupe conserve les postes qu’il contenait quand vous l’avez coché. Retirez-le puis cochez-le à nouveau pour le redéfinir.
+5. Le premier groupe suspend les filtres antérieurs du tableau du bas. Affinez le résultat par site, agent, état ou texte. « Voir le tableau » descend jusqu’au détail. « Afficher dans Postes » reprend le résultat affiné. « Décocher » rétablit les critères précédents. « Effacer les filtres » réinitialise l’ensemble. Une actualisation du parc libère les groupes. La date de lecture de chaque rapport reste indiquée. Après reconnexion, rechargez les rapports utiles à la demande.
+
+LISTE DES PAQUETS
+
+Dans les actions à distance, les requêtes de déploiement et le suivi de versions, ouvrez la liste des paquets. Cherchez par nom, description, architecture ou version disponible, triez les colonnes et choisissez une ligne avec la souris ou le clavier. La pagination ne limite pas la recherche. La saisie manuelle reste disponible. Les actions par nom utilisent le nom seul. Le suivi permet de choisir une version. Un clic dans la liste ne déclenche ni requête de déploiement ni installation.
+
+AUTRES OUTILS DE LA VERSION 3.4-1
+
+• Apparence. À côté du compte actif, choisissez Clair, Sombre ou Système. La préférence appartient au profil Windows. Le mode Système suit les changements de thème du bureau.
+• Tableau de bord → Graphiques → Personnaliser. Cochez les indicateurs utiles, appliquez la sélection et choisissez Anneau, Barres ou Colonnes sur chaque carte. La configuration et le volet choisi sont mémorisés dans le profil Windows, indépendamment des favoris de rapports. Aucune donnée de parc n’est enregistrée par cette préférence.
+• Les cartes représentent les lignes filtrées, toutes pages confondues. Les catégories incluent l’état WAPT, la connexion, la date de contact, les sites, les agents, les audits, les systèmes, les modèles et les OU. « Autres » réunit les catégories au-delà des cinq premières quand le nombre de catégories dépasse six. Cliquez sur un segment, une barre ou une légende pour isoler les fiches dans Postes. Elles ne sont pas cochées automatiquement. Utilisez le retour au parc complet ou actualisez pour sortir du groupe.
+• Dans Personnaliser, « Évolution de la session » dessine une courbe après deux chargements. Choisissez erreurs, connexion, mises à jour, échecs d’audit ou effectif total. Une mesure correspond à un chargement terminé du parc entier, avant les filtres locaux. La courbe représente au plus 96 lectures consécutives du même compte sur le même serveur. Les points sont espacés par lecture. La liste sous la courbe donne les heures exactes. La déconnexion efface cet historique. Le premier relevé ne reconstitue pas le passé.
+• Priorités regroupe les incidents joignables, les incidents à recontacter, les mises à jour, les contacts anciens, les inventaires incomplets, les audits en erreur et les sites à vérifier. Ces groupes peuvent se recouper. Le seuil en jours du tableau s’applique aux contacts anciens.
+• Évolutions compare les deux derniers chargements par identifiant de poste. La vue indique les apparitions, les sorties du périmètre et les modifications de version, état, joignabilité, audit, nom, système, site, OU et modèle. Une sortie peut correspondre à un changement de droits ou de périmètre. Recherchez un nom ou une ancienne valeur avant de conclure à une anomalie.
+• Postes → Critères. Combinez des champs et excluez un terme avec le signe moins. Essayez site:AA -os:"Windows 10" ou une adresse IP. Cochez de deux à quatre postes puis choisissez Comparer et, si nécessaire, limitez la vue aux différences.
+• Clic droit ou Maj + F10 sur une ligne de Postes ou du tableau de bord. Le nom affiché en haut du menu indique la cible individuelle. Les commandes de groupe ne sont proposées que si la ligne fait partie d’une sélection multiple visible. Le menu ne déclenche ni redémarrage, ni écriture de droits, ni réinstallation.
+
+MATÉRIEL ET LOGICIELS DÉJÀ INVENTORIÉS
+
+Dans « Vue du poste » ou « Inventaire », utilisez « WMI et DMI · WAPT ». Une seule fiche WAPT avec UUID est nécessaire. Le module interroge le serveur en lecture seule et présente les derniers relevés d’audit reconnus. Le poste peut être éteint. Filtrez par source WMI ou DMI puis cherchez, par exemple, « mémoire », « BIOS » ou « disque ». La copie porte sur la vue filtrée. Le contenu peut inclure des numéros de série ou des adresses réseau. Gardez-le dans les circuits autorisés.
+
+La lecture ne déclenche aucune requête WMI personnalisée. Les propriétés connues sont sélectionnées dans le moteur Rust. Les clés de produit, les paramètres d’authentification, les secrets des comptes, les commandes de désinstallation et les audits libres ne sont pas exposés au navigateur. Les classes et les propriétés dépendent des remontées de l’agent. Une source absente, un format non reconnu ou une réponse plafonnée peut rendre le résultat partiel. L’écran signale les limites détectées. Pour un diagnostic Windows complémentaire sur un poste joignable, ouvrez la boîte à outils puis choisissez explicitement une catégorie.
+
+La liste « Logiciels » présente le nom, la version, l’éditeur et, quand WAPT les fournit, la date, le nom normalisé et le paquet associé. Cliquez sur un titre pour trier. La recherche combine plusieurs termes et « Copier les résultats » reprend les lignes filtrées. Le changement de cible efface les détails du poste précédent.
+
+INSTALLER OU METTRE À JOUR
+
+Installation personnelle
+
+Fermez WAPTEXT, lancez WAPTEXT-3.4-1-Setup-x64-DEV.exe puis ouvrez « WAPTEXT personnel » dans Démarrer. Le programme s’installe sous %LOCALAPPDATA%\Programs\WAPTEXT. L’installateur conserve le menu de la console et l’installation gérée. Les deux versions partagent les réglages du profil Windows. Pour retirer la version personnelle, utilisez Paramètres Windows → Applications installées. L’installateur accepte --silent pour installer ou --uninstall --silent pour retirer.
+
+Installation gérée par WAPT
+
+
+1. Prévoyez WebView2 Evergreen x64 installé pour la machine, un agent WAPT et, pour le menu, la console WAPT. Fermez WAPTEXT et la console avant la mise à jour. Le fichier setup.py minimal du paquet appelle WAPTEXT-Gestion.exe pour les opérations du paquet et des sessions Windows.
+
+
+2. Contrôlez l’identité du paquet générique DEV et le répertoire cible dans le modèle de paquet. Vérifiez le contenu sur une machine de recette isolée.
+3. Pour le menu WAPT, effectuez une sauvegarde et contrôlez la restauration avant tout pilote.
+4. Pour signer une archive .wapt existante, utilisez wapt-get.exe sign-package avec le chemin de cette archive. La signature modifie le fichier sur place. Gardez la clé privée hors de la livraison. Vérifiez le résultat du client, la version 3.4-1, la validité de la signature et l’identité du signataire. L’inspecteur d’archive n’exécute pas setup.py et la présence d’une signature ne prouve pas sa validité.
+5. Vérifiez le serveur de destination avant de confirmer la publication séparément. Déployez d’abord sur un poste pilote. Contrôlez l’audit WAPT, le raccourci Démarrer et le menu sur deux profils. L’audit machine peut réussir avant la mise à jour de tous les profils.
+
+MENU DE LA CONSOLE ET RETOUR ARRIÈRE
+
+La synchronisation du menu s’effectue par profil et par version. Si la console est ouverte ou si le profil est neuf, le traitement peut être différé. Pour créer le profil, ouvrez la console une fois puis fermez-la. Au besoin, ouvrez « Menu WAPT » → « Remplacer le menu… » dans la session concernée. Rouvrez la console pour vérifier les 18 commandes.
+
+Le menu correspond à grid_hosts_plugins dans %LOCALAPPDATA%\waptconsole\waptconsole.ini. Avant remplacement, une sauvegarde waptconsole.ini.menu-*.json est créée à côté de l’INI. Pour reprendre l’ancien menu, fermez la console et utilisez « Restaurer une sauvegarde… » du même profil avant de désinstaller le pack. Si le menu a changé entre-temps, la restauration peut être refusée pour protéger les modifications.
+
+Retirez le paquet géré par WAPT. Contrôlez ensuite les profils qui étaient déconnectés. Le retrait des commandes reconnues du pack conserve les ajouts ultérieurs. Pour reprendre les anciens exécutables, redéployez la version antérieure signée selon la procédure du dépôt.
+
+CONNEXION, CERTIFICATS ET COMPTES
+
+• Déconnectez-vous pour modifier « Serveur et certificat ». « Relire WAPT » recherche les paramètres de la console puis de l’agent. Vérifiez le nom DNS complet et l’URL HTTPS finale, sans redirection. Validez avec « Enregistrer et détecter ». Le profil indépendant se trouve dans %LOCALAPPDATA%\DEMO00-WaptExternalTools\Profil\waptconsole.ini.
+• La CA HTTPS permet de vérifier le serveur. Utilisez les autorités de confiance de Windows ou « Choisir le fichier CA… » pour indiquer une chaîne publique approuvée au format CRT, CER ou PEM. La vérification TLS reste active, même si l’agent utilise verify_cert=False. Une CA sur partage est importée localement. Sélectionnez-la à nouveau après renouvellement.
+• Le certificat personnel de signature WAPT peut rester sur un partage UNC ou un lecteur réseau. Sélectionnez son fichier public avec « Choisir le certificat… » puis utilisez « Tester l’accès ». Le profil conserve le chemin. Ce test contrôle l’accès et la période de validité du certificat public. Vérifiez aussi le VPN, le lecteur dans cette session et les droits de partage. Le client WAPT doit pouvoir signer avec la clé correspondante.
+• Un certificat client temporaire peut être délivré par le serveur à la connexion. Il accompagne le cookie de session pour les lectures suivantes. Il est distinct de la CA HTTPS et du certificat personnel.
+• « Session Windows » utilise Kerberos. Vérifiez le domaine, le DNS, le VPN, l’heure et la configuration Kerberos du service HTTP WAPT. En cas de refus, choisissez explicitement « Mot de passe » pour utiliser un compte WAPT et, si demandé, un code temporaire.
+• La mémorisation du compte WAPT est facultative et protégée par Windows pour ce profil. « Oublier le compte » supprime l’enregistrement. « Déconnexion » ferme la session. Reconnectez-vous après un changement de profil ou de certificat.
+• « Comptes » gère séparément les profils Windows des outils d’assistance. Vous pouvez créer, tester, modifier ou supprimer un profil et utiliser un compte temporaire. Un nom court reçoit le domaine WXDEMO. Modifier le mot de passe enregistré met à jour la copie locale. Pour changer le mot de passe du domaine, passez par Windows. Les profils subsistent après désinstallation.
+
+UTILISER LES COMPTES D’ASSISTANCE
+
+1. Dans l’outil concerné, cliquez sur « Se connecter ». Entrez le compte Windows et son mot de passe. Sans mémorisation, le compte commun reste temporaire dans cette fenêtre. Il est remplacé si vous choisissez un autre compte commun. Les opérations locales utilisent votre session Windows.
+2. Sur un poste personnel de confiance et si votre politique l’autorise, cochez « Mémoriser le login et le mot de passe sur ce PC ». Choisissez le compte commun par défaut ou réservez le nouveau profil à l’usage de cet écran. La validation des identifiants ne garantit pas les droits sur le poste, le partage ou l’annuaire.
+3. « Comptes » → « Comptes par usage » permet d’associer un profil existant à un ou plusieurs usages en cliquant sur « Appliquer ». Le compte Postes distants sert à C$, au cache, aux journaux, au service, aux redémarrages et aux diagnostics. Le compte Annuaire sert à la fiche AD, au rangement et au renommage. Le compte Windows LAPS est distinct. Une affectation enregistrée prime sur le compte commun, y compris au lancement suivant. Si son déchiffrement échoue, l’opération s’arrête.
+4. Pour reprendre la session Windows ou un compte temporaire sur un usage dédié, choisissez « Reprendre le compte commun » puis « Utiliser » dans la barre ou retirez l’affectation dans « Comptes ». En cas de changement de mot de passe, choisissez « Modifier » sur le profil. Pour oublier une entrée, choisissez « Supprimer ». Fermez les autres fenêtres WAPTEXT si le profil y est encore utilisé.
+5. Le changement de profil annule les propositions de déplacement et de renommage ainsi que les résultats sensibles précédents. Une tâche refusée n’est jamais rejouée automatiquement. Après un incident, vérifiez l’état réel avant toute nouvelle écriture.
+
+Les cinq entrées du menu d’origine ont leur équivalent dans les 18 outils du pack. Les anciens enregistrements PowerShell et RAZCRD ne sont ni déchiffrés ni importés. Saisissez une fois le compte souhaité. Les profils WAPTEXT v1 compatibles sont conservés. Le carnet Windows se trouve dans HKCU\Software\DEMO00\WaptExternalTools, valeur Accounts. Les identifiants, les libellés et les usages y sont lisibles. Seul le mot de passe est chiffré par DPAPI dans le contexte de l’utilisateur Windows. Cette protection persiste après fermeture de session. Un programme exécuté avec le même compte peut demander le déchiffrement. Privilégiez le mode temporaire pour les comptes à privilèges. Aucune clé privée ni valeur du carnet ne doit être transmise au support.
+
+La déconnexion WAPT concerne le serveur. Elle ne ferme pas les sessions SMB ouvertes dans l’Explorateur et ne remplace pas le compte Windows choisi. L’authentification Kerberos du serveur et les profils de signature du client WAPT restent séparés de ces comptes.
+
+INVENTAIRE ET PILOTAGE DU PARC
+
+Dans « Postes », cochez une seule fiche. Le nom complet doit apparaître dans le bandeau. La mention « Ce poste » identifie votre ordinateur sur les fenêtres assez larges. Dans « Cache des paquets », la lecture locale utilise directement le disque du poste. Dans « Partage C$ », le chemin local est C:\.
+
+Une sélection multiple ou masquée par un filtre efface la cible automatique. Les outils de lot restent séparés de la cible individuelle. Une saisie manuelle dans le bandeau remplace la cible pour les outils individuels. Vérifiez le bandeau avant de lancer une commande. Les boutons de modification locale indisponibles restent grisés.
+
+« Inventaire » lit automatiquement le dernier relevé du serveur pour l’UUID de la fiche. Le poste peut être éteint. « Actualiser depuis WAPT » relit le serveur sans lancer de collecte distante. L’arborescence permet de chercher une propriété ou une valeur. Les profils, les groupes et les administrateurs locaux correspondent aux noms remontés par l’agent. La synthèse copiable ne reprend pas ces listes. La date de contact peut être plus récente que l’inventaire. Si le serveur refuse les champs détaillés, WAPTEXT tente une lecture plus restreinte et l’indique à l’écran.
+
+Dans « Service WAPT », « Cache des paquets » et « Journaux », le premier volet utilise les informations de WAPT. Les compteurs dépendent des remontées de l’agent. La joignabilité ne prouve pas l’état du service. Le nombre de mises à jour n’indique pas le contenu du cache.
+
+• « Lire le service Windows » utilise les API de gestion des services et vérifie l’identité du poste distant. Une configuration inaccessible peut laisser l’état lisible. Le démarrage et le redémarrage du service restent des actions Windows séparées avec confirmation.
+• Cache et journaux utilisent le disque local ou un accès SMB au partage C$ sous le profil choisi. Dossiers WAPT reconnus sur C: sous WXDEMOAPP\wapt, Program Files (x86)\wapt et Program Files\wapt. Sous-dossiers private\cache ou cache pour les paquets, log ou logs pour les journaux. Rapports WXQ sous C:\WXQ\WXLOGS. Seules les métadonnées des fichiers distants sont analysées.
+• L’ouverture dans l’Explorateur respecte les connexions SMB déjà établies. En cas de conflit 1219, contrôlez la session existante. WAPTEXT n’interrompt pas automatiquement les connexions en cours.
+
+Le tableau de bord et « Serveur » résument le périmètre visible. La joignabilité indiquée par WAPT peut évoluer. Utilisez « Ping continu » pour une mesure immédiate. En cas de réponse incomplète, vérifiez les droits, les filtres et les avertissements avant de conclure à l’absence d’un poste ou d’un paquet. L’actualisation du parc réinitialise la sélection.
+
+« Requêtes WAPT » accepte l’identifiant d’un rapport existant et autorisé. Les graphiques utilisent les lignes filtrées. « Ajouter au tableau de bord » conserve les réglages par serveur et compte, sans les résultats. « Liste WAPT » et « Boîte à outils » permettent de comparer des sélections, de repérer des doublons et de suivre les versions de paquets. Les imports TXT, TSV et CSV restent facultatifs.
+
+ASSISTANCE WINDOWS ET ANNUAIRE
+
+• Vérifiez le nom affiché avant toute opération. Utilisez un nom Windows ou son nom DNS complet dans le domaine Windows détecté. Une adresse IP seule ne suffit pas. En cas de noms incohérents ou de correspondances multiples, corrigez la cible avant de continuer.
+• Le poste local est admis pour les lectures avec la session Windows courante, notamment réseau, diagnostics, état du service, cache et journaux. Les actions sensibles d’assistance locale sont bloquées, notamment le démarrage ou redémarrage du service, le redémarrage Windows, LAPS, le déplacement d’OU et le renommage.
+• Le « Bilan Windows » interroge explicitement WMI, avec quatre lectures simultanées au maximum. Un profil de poste explicite est validé avant la première lecture distante du lot. En cas de rejet d’identité reconnu, les nouvelles lectures cessent. Un simple refus d’accès sur un poste ne suffit pas à interrompre le lot. Si le poste du technicien figure dans le lot sous son nom, il est contrôlé localement avec la session Windows courante. Les alias de bouclage restent exclus. L’export CSV porte sur tous les résultats obtenus, même si la vue est filtrée. Conservez les exports dans un emplacement autorisé.
+• À distance, les contrôles dépendent du DNS, du pare-feu, de WMI/DCOM, d’ICMP, de SMB et des droits du compte selon l’outil. Vérifiez les tâches en cours avant d’agir sur waptservice. Prévenez l’utilisateur avant tout redémarrage forcé, qui peut faire perdre les travaux en cours.
+• En mode automatique, choisissez le type P, S ou V, un site de deux lettres et un service de trois caractères alphanumériques. Le premier numéro disponible est recherché de 001 à 999. Le nom manuel reste possible. L’option de déplacement lors d’un changement de site dépend de la sélection automatique. Après vérification, relisez le nom et l’unité avant confirmation.
+• Un renommage accepté peut rester en attente de réplication ou de redémarrage. Si le déplacement n’est pas confirmé, relisez l’objet AD avant de reprendre uniquement l’étape manquante. WAPTEXT n’effectue aucune jonction de domaine ni opération Entra dans ce parcours. Le redémarrage se lance séparément.
+• « Windows LAPS » concerne un seul poste à la fois et exige les droits délégués dans Active Directory. L’ancien Microsoft LAPS n’est pas pris en charge. « Consulter LAPS » affiche le compte et l’expiration disponibles. Le mot de passe n’est ni affiché ni journalisé. Sur un poste de confiance, « Copier le mot de passe » est utilisable une fois dans les 60 secondes. WAPTEXT tente de vider le presse-papier après 30 secondes si son contenu n’a pas changé. Évitez les gestionnaires et la synchronisation du presse-papier.
+
+ACTIONS À DISTANCE SUR DES AGENTS INSCRITS
+
+1. Dans « Postes », choisissez un poste pilote puis « Déployer ». Vérifiez le client local. Il faut wapt-get 2.6.1.17567 ou ultérieur avec list-hosts et trigger-action, un profil de signature opérationnel et les habilitations adaptées. L’identité de signature peut différer du compte de lecture.
+2. Commencez par un audit. Selon les droits, choisissez l’installation, le retrait ou l’audit d’un paquet, l’audit du poste, l’actualisation de l’index ou la mise à niveau. Choisissez un paquet dans la liste ou saisissez son nom exact si demandé.
+3. Examinez les cibles et, pour plusieurs postes, saisissez leur nombre. L’aperçu est valable trois minutes et à usage unique. WAPTEXT recoupe chaque UUID avec le nom DNS avant l’envoi. « Arrêter » interrompt les demandes à venir. Une action déjà transmise peut continuer. Vérifiez l’état final avant toute relance.
+
+L’installation initiale de l’agent sur un poste non inscrit relève de votre procédure habituelle.
+
+DROITS ET ACL, WADS
+
+Les écritures directes des deux volets exigent WAPT Enterprise 2.6.1. WAPTEXT accepte la version annoncée « 2.6.1 » sans révision ou une révision comprise entre 2.6.1.17765 et 2.6.1.17901, bornes incluses. Une version différente ou inconnue bloque l’écriture. Les lectures dépendent des capacités du serveur et des habilitations. Si une réponse est incertaine, relisez l’état avant de répéter l’opération.
+
+Droits et ACL
+
+• « Examiner mes droits » analyse les habilitations déclarées à la connexion. La revue facultative d’un fichier local waptserver.ini fonctionne en lecture seule. Des données absentes ne prouvent pas l’absence de droits.
+• Avec le droit admin, choisissez « Charger les comptes ». Sélectionnez un utilisateur existant, modifiez les droits directs disponibles, puis cliquez sur « Vérifier les changements ». Relisez les différences, saisissez le nom exact du compte et appliquez dans les trois minutes. WAPTEXT relit la fiche avant et après l’écriture. Évitez les modifications simultanées.
+• Le compte connecté, le dernier administrateur, les règles globales, les ACL signées et les périmètres restreints sont protégés. La présence de champs de rôles bloque l’édition. Gérez la création ou la suppression des comptes, leurs mots de passe, les rôles et les associations de certificats dans les outils officiels.
+
+WADS
+
+• Faites activer WADS et préparer les images et configurations côté serveur. Le droit wads_view permet la consultation. Pour programmer ou retirer une attente, il faut wads_host_deploy, wads_admin ou admin.
+• Sélectionnez les postes puis « Consulter WADS ». Contrôlez les noms, UUID et adresses MAC de démarrage. Il faut une seule MAC valide par poste. Séparez les postes déjà en attente des postes libres. Résolvez les conflits et les cas nécessitant une signature avant de continuer.
+• Attention, le prochain démarrage PXE ou WinPE peut effacer les disques et remplacer le système. Vérifiez les sauvegardes, les disques, l’image et chaque cible. Choisissez une configuration associée à une ISO puis « Préparer la réinstallation ». Cochez la case de vérification et recopiez la phrase demandée sous deux minutes.
+• « Programmer dans WADS » peut créer des fiches et enregistre une attente sur le serveur sans redémarrage automatique. « Annuler une attente » agit uniquement avant le démarrage de l’installation. Actualisez WADS pour contrôler le résultat.
+
+DÉPANNAGE ET VALIDATION
+
+• Pour une erreur TLS, vérifiez le nom DNS, les dates et la chaîne de confiance. Pour HTTP 401, reconnectez-vous puis vérifiez le certificat client temporaire, le cookie et le relais HTTPS. Pour HTTP 403, contrôlez les habilitations. Pour HTTP 429, attendez avant de relancer.
+• Relevez l’heure et ouvrez « Connexion WAPT » → « Diagnostic et journaux » → « Exporter le diagnostic », puis « Dossier ». L’export reprend au plus 500 événements techniques. Vérifiez le fichier avant de le transmettre au support par le canal autorisé. N’y joignez aucun secret.
+• Les journaux de connexion se trouvent dans %LOCALAPPDATA%\DEMO00-WaptExternalTools\Journaux. Pour le menu, consultez %LOCALAPPDATA%\DEMO00-WaptExternalTools\Menu.log. Pour l’installation gérée, consultez C:\WXQ\WXLOGS\DEMO00-WaptExternalTools.log.
+
+Le moteur lit jusqu’à 512 lignes d’audit par fiche, 96 instances par classe et 256 groupes ou 2 048 propriétés. Ces plafonds concernent les détails d’une machine. Ils ne limitent pas le nombre de postes du parc.
+
+Les essais hors ligne utilisent des réponses simulées, notamment pour un parc de 2 843 postes. Ils ne valident pas les accès à votre environnement. Avant généralisation, faites une recette sous Windows x64 sur un poste pilote avec vos certificats réseau, Kerberos, les profils du menu, les droits et un audit signé. Réservez les essais d’écriture ACL, d’annuaire et de réinstallation WADS à un environnement de recette sauvegardé.

@@ -1,0 +1,245 @@
+WAPTEXT 3.4-1 | Correspondance avec Domenia et Pesto
+
+WAPTEXT réunit la consultation du parc WAPT, l’exploration de l’annuaire et
+la préparation des changements de nom ou d’unité. Plusieurs fonctions des
+applications d’origine restent distinctes. Cette grille précise quand garder
+un autre outil à disposition.
+
+Les mentions « Disponible » et « Partiel » décrivent le périmètre du logiciel.
+La validation sur votre domaine, avec les droits du compte utilisé, reste
+nécessaire avant une mise en production.
+
+RÉGLAGES ET DONNÉES TRANSFÉRABLES
+
+Détection de l’organisation                                     | Disponible
+  Dans Entreprise, vérifiez le domaine Windows détecté, le nom affiché
+  et le modèle de parc. Le profil générique permet d’utiliser WAPT sans
+  renseigner les unités d’annuaire. Pour consulter une branche, précisez
+  une unité sous le domaine détecté. L’unité réservée aux postes doit
+  appartenir à cette branche. Les suggestions ne confèrent aucun droit.
+  Après confirmation, rouvrez WAPTEXT pour changer de profil.
+
+Apparence et favoris WAPTEXT                                     | Partiel
+  Dans Réglages et transferts, choisissez le thème, le volet du tableau
+  de bord et un ensemble d’indicateurs. Le fichier texte au format JSON
+  peut aussi reprendre les filtres par état, délai, version numérique
+  et sélection rapide. L’affichage et les filtres concernent le profil
+  Windows. Les widgets appartiennent au compte WAPT connecté.
+  Les widgets compatibles conservent leur ordre, leur taille, leur type
+  et leurs sections numérotées. Vérifiez les numéros de rapports, les
+  colonnes et les noms de paquets sur le serveur de destination. Les
+  libellés sont reconstruits. Les recherches libres, les filtres par site,
+  les widgets visant un poste et les colonnes personnalisées restent locaux.
+  Le fichier ne contient ni résultats, ni certificats, ni comptes.
+  L’import remplace les éléments transférables des rubriques retenues
+  présentes dans le fichier, même si une liste est vide. Examinez l’aperçu.
+  La remise à zéro efface toute la rubrique cochée, y compris les éléments
+  non transférables. Après confirmation, fermez puis rouvrez WAPTEXT.
+
+Référentiel des lieux                                            | Disponible
+  Sites et lieux gère séparément les codes, libellés, communes, alias
+  et coordonnées. Le modèle DEMO 00 fournit 26 lieux de départ. Le modèle
+  générique démarre avec un référentiel vide. Le fichier des lieux accepte
+  jusqu’à 250 entrées. Relisez le tableau proposé avant toute substitution.
+  Après validation, actualisez le parc pour propager les changements
+  aux autres écrans. La modification des lieux ne déplace aucun objet AD.
+
+Carte et tournées                                                | Disponible
+  La carte situe les lieux renseignés. Les codes sans coordonnées restent
+  dans la liste. Une implantation ne prouve pas la position du poste.
+  Les étapes restent dans la session. L’ordre par proximité conserve le
+  départ choisi et utilise les distances à vol d’oiseau. Aucune durée
+  routière n’est calculée. La feuille de route contient les coordonnées et
+  les noms des postes du filtre. Conservez-la dans un espace autorisé.
+
+Compléments de la version 3.4-1
+  Sites et lieux reprend les libellés, communes, alias et coordonnées du CSV
+  GLPI Pilot compatible et les déclarations de sites Pesto OUSite et TAGS
+  littéraux reconnues. Les identifiants de connexion et scripts sont exclus.
+  Examinez les ajouts, conflits et suppressions dans l’aperçu. Quatre modes
+  permettent de compléter, conserver, remplacer ou substituer la liste.
+  Réglages et transferts accepte le thème clair, sombre ou système de
+  l’export compatible domenia.preferencesExport v1.
+
+  Console et CLI partagent un registre de 17 commandes et 16 exemples.
+  Les écritures restent dans les parcours graphiques avec confirmation.
+  Les vagues de déploiement se préparent en mémoire et se valident une
+  par une. Le lanceur filtre les paquets du dépôt. Les favoris sont
+  temporaires. Pas de lancement distant de fichier brut.
+
+  Inventaire Windows en direct nécessite un accès WMI autorisé.
+  La stratégie horaire est générée en tant que paquet de recette distinct.
+  Le fonctionnement du planificateur et du contrôle des tâches de l’agent
+  doit être vérifié sur un poste Windows isolé avant toute généralisation.
+  La version distribuée permet déjà le redémarrage du service avec confirmation.
+  L’assistant de réparation des dépendances reste à intégrer et à valider.
+
+ADMINISTRATION WAPT
+
+  Pour modifier les ACL ou les attentes WADS, WAPTEXT doit reconnaître
+  WAPT Enterprise 2.6.1 et, si elle est indiquée, une révision comprise
+  entre 17765 et 17901. Le serveur contrôle les droits du compte connecté.
+  Après une interruption ou une réponse incertaine, actualisez la liste
+  et contrôlez le résultat avant de soumettre une autre demande.
+
+Droits et ACL                                                    | Partiel
+  Consultez les comptes WAPT. Sur un compte existant, autorisez ou refusez
+  les droits simples reconnus. Vérifiez les différences et confirmez
+  le nom du compte dans les trois minutes. WAPTEXT relit les droits
+  avant et après l’envoi. Chaque confirmation porte sur un seul compte.
+  Les règles génériques, les entrées signées, les périmètres, les rôles,
+  le compte de la session et le compte principal sont protégés.
+  La création et la suppression de comptes restent hors périmètre.
+
+Déploiement de système avec WADS                                 | Partiel
+  Choisissez une configuration existante avec une image ISO disponible.
+  Chaque poste doit avoir un UUID, un nom cohérent et une seule adresse
+  MAC de démarrage valide. Un rapprochement ambigu ou la nécessité de
+  refaire une signature bloque l’envoi du lot. Contrôlez les cibles et
+  confirmez dans les deux minutes la mise en attente ou son annulation.
+  La mise en attente autorise une réinstallation au démarrage PXE ou WinPE.
+  Elle peut entraîner la perte des données du disque. WAPTEXT ne redémarre
+  aucun poste à cette étape. L’annulation ne peut interrompre une
+  installation déjà lancée. La création des images, du support WinPE et
+  des configurations reste dans WADS. Le fichier CSV de préparation
+  ne modifie aucune attente.
+
+DOMENIA
+
+Tableau de bord et widgets                                      | Partiel
+  Dans Tableau de bord, configurez des graphiques et épinglez des rapports
+  WAPT. Les cases permettent de réunir plusieurs groupes ou de garder leur
+  intersection, puis de voir les postes concernés.
+  Les dispositions, bibliothèques et historiques de Domenia ne sont pas
+  importés. Les courbes de session commencent à la première lecture du parc.
+
+Recherche dans l’annuaire                                       | Disponible
+  Dans Annuaire, chargez les sous-unités et choisissez une branche.
+  « Afficher le contenu » reprend le chemin complet de la branche affichée,
+  y compris celui d’un conteneur imbriqué. Choisissez le type d’objet et
+  l’inclusion des sous-unités. La recherche porte sur un nom, un compte
+  ou une adresse DNS, par valeur exacte ou par début de nom.
+  Le périmètre est celui de l’établissement. Chaque lecture dépend des
+  droits du compte. Les résultats partiels sont signalés.
+
+Suivi des recherches et consultation hors connexion             | Partiel
+  « Objets déjà lus » retrouve la dernière apparition de chaque objet
+  dans les relevés mémorisés. « Historique » rouvre une liste sans requête.
+  Deux lectures complètes avec les mêmes critères permettent de voir les
+  ajouts, les changements et les objets non retrouvés.
+  L’historique conserve jusqu’à 40 listes en mémoire et raccourcit cette
+  durée de conservation pour les relevés volumineux. Une absence ne suffit
+  pas à conclure à une suppression. Aucune base Domenia n’est synchronisée.
+
+Fiches des utilisateurs, des postes et des groupes              | Partiel
+  Ouvrez un résultat, puis « Lire la fiche et les groupes » pour actualiser
+  les champs visibles. Consultez les groupes directs et, pour un groupe,
+  ses membres directs. Comparez les appartenances de deux fiches avec A et B.
+  Les listes sont limitées à 500 relations directes chacune et au périmètre
+  autorisé. Elles peuvent être incomplètes. Le groupe principal, les groupes
+  imbriqués et les droits effectifs ne sont pas déduits.
+
+Rapprochement entre annuaire et inventaire                       | Disponible
+  Dans « Utilisateurs et postes », filtrez les comptes observés sur plusieurs
+  machines ou les postes sans utilisateur indiqué. Préparez une recherche
+  dans l’annuaire à partir d’un compte ou d’un poste.
+  « Afficher dans Postes » reprend les liens identifiés sur toutes les pages
+  du filtre. Les identités ambiguës sont écartées. Un utilisateur relevé par
+  WAPT n’est pas nécessairement connecté aujourd’hui ni titulaire du poste.
+
+Diagnostic, inventaire et assistance                             | Partiel
+  La fiche poste lit les relevés matériels et logiciels disponibles dans
+  WAPT, dont les données WMI et DMI reconnues. Les outils de service,
+  de partage, de cache et de journaux proposent des contrôles complémentaires
+  selon les droits Windows. Le bilan Windows à distance est une action
+  explicite. Les sondes personnalisées et les procédures d’assistance de
+  Domenia ne sont pas importées.
+
+Requêtes et qualité du parc                                      | Partiel
+  Consultez un rapport WAPT existant et autorisé. Analysez aussi les données
+  du parc chargé, sur l’ensemble des postes ou la sélection. Les contrôles
+  couvrent notamment les erreurs, les contacts anciens, les retards
+  d’inventaire et les incohérences de noms.
+  Les éditeurs libres de requêtes LDAP et WMI, l’exploration du schéma AD
+  et la bibliothèque partagée de requêtes Domenia restent hors périmètre.
+
+Administration des comptes et audit du domaine                 | Non repris
+  L’explorateur d’annuaire est en lecture seule. La gestion des comptes
+  utilisateurs AD, le déverrouillage, la réinitialisation de leurs mots
+  de passe, les modifications de groupes et l’audit des contrôleurs de
+  domaine nécessitent un autre outil.
+  « Comptes » gère les profils de connexion de WAPTEXT. « Droits et ACL »
+  concerne les autorisations du serveur WAPT. Ces deux écrans ne modifient
+  pas les comptes de l’annuaire.
+
+Données historiques, synchronisation et démonstration           | Non repris
+  Les bases locales et partagées, les sauvegardes, les campagnes de collecte
+  et l’environnement de démonstration isolé de Domenia ne sont pas repris.
+  Conservez les données et archives nécessaires dans leur outil d’origine.
+
+PESTO
+
+Sites, services et conventions de nommage                       | Disponible
+  Dans Rangement OU ou Renommage, chargez les unités depuis l’annuaire.
+  Contrôlez le site, le service et le chemin complet de destination.
+  Les conventions de l’établissement couvrent les types P, S et V,
+  les sites DEMO et Annexe et le cas de la préproduction.
+  Le profil générique prévoit des noms saisis manuellement et un contrôle
+  séparé du déplacement. Les séries et contrôles propres à la DEMO 00
+  restent réservés à ce modèle. Seuls les sites Pesto compatibles sont repris.
+
+Préparation de lots et numéros disponibles                      | Partiel
+  Partez de la sélection WAPT ou collez une liste de noms. Chaque poste
+  doit figurer dans le parc WAPT. Préparez des propositions de nom ou de
+  rangement, excluez des numéros, corrigez une fiche ou retirez-la du lot.
+  Contrôlez les collisions et les écarts puis enregistrez le bilan si besoin.
+  Les disponibilités sont estimées à partir du parc chargé et du lot.
+  Un numéro proposé n’est pas réservé dans l’annuaire. Le lot reste en
+  mémoire pendant la session. Il ne lance aucune modification en série.
+
+Rangement et renommage d’un poste distant                       | Disponible
+  Ouvrez la fiche proposée pour contrôler le nom ou l’unité. La préparation
+  et la confirmation s’effectuent individuellement sur un poste déjà
+  rattaché au domaine. Un changement de site peut inclure le déplacement.
+  Un renommage accepté peut encore nécessiter une réplication ou un
+  redémarrage. Vérifiez le nom et l’unité avant toute reprise.
+
+Suivi des interventions                                         | Partiel
+  Le journal de session conserve jusqu’à 256 opérations prises en charge.
+  Contrôlez les résultats et les vérifications restantes. Enregistrez le
+  bilan avant de fermer la session si vous devez en conserver une trace.
+  Ce suivi ne relit pas les reçus de Pesto. La reprise automatique d’une
+  file après redémarrage et la vérification des anciens reçus restent
+  propres à Pesto.
+
+Intervention sur le PC qui exécute WAPTEXT                      | Non repris
+  Les lectures locales disponibles ne permettent pas de renommer ce PC
+  ni de le déplacer à partir de sa propre session. Le parcours local de
+  Pesto et le suivi automatique au redémarrage ne sont pas intégrés.
+
+Extensions et automatisations                                   | Non repris
+  WAPTEXT ne charge ni les extensions, ni les scripts, ni les règles
+  d’automatisation de Pesto. Il n’importe pas ses anciens identifiants.
+
+Mise en domaine                                                  | Exclue
+  Aucune jonction au domaine manuelle ou automatique, aucune sortie du
+  domaine ni aucun retrait Microsoft Entra ne font partie de ce parcours.
+
+POINTS À VÉRIFIER AVANT LE PILOTE
+
+  • Vérifiez l’accès à une unité imbriquée et comparez « Afficher le
+    contenu » avec et sans sous-unités. Testez aussi une unité vide.
+  • Ouvrez un poste connu dans l’annuaire puis dans WAPT. Vérifiez le nom
+    DNS, l’unité, la date du relevé et le nombre de correspondances.
+  • Comparez deux fiches de test dont les groupes sont connus. Contrôlez
+    les avertissements lorsque le compte dispose de droits limités.
+  • Préparez un lot de test puis ouvrez le contrôle individuel. Annulez
+    avant confirmation pour vérifier le parcours sans modifier le poste.
+  • Avant de retirer un outil d’origine, vérifiez que les fonctions
+    indiquées comme partielles ou non reprises ne sont plus indispensables.
+
+Références de comparaison
+  Domenia 2.1.10, guide de recette manuelle et guide de démonstration.
+  Pesto, pack fourni et notes de vérification des versions 2.1.6 à 2.1.11.
+  WAPTEXT 3.4-1, fonctions disponibles et guide d’utilisation.
+

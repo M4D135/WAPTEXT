@@ -1,0 +1,1 @@
+let service = "100"; sites.list("service",service); hosts.stats("status","service",service); hosts.find("service",service,"status","ERROR");

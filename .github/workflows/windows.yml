@@ -1,0 +1,187 @@
+name: WAPTEXT Windows x64 DEV
+
+# Lancement manuel uniquement. Aucune signature, publication ou installation.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows-dev:
+    name: Compiler, tester et vérifier les archives DEV
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      WX_PACKAGE: DEMO00-WaptExternalTools
+      RUSTUP_TOOLCHAIN: 1.90.0-x86_64-pc-windows-msvc
+      PYTHONUTF8: '1'
+      PYTHONDONTWRITEBYTECODE: '1'
+
+    steps:
+      - name: Lire les sources
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Préparer le SDK et les dépendances verrouillées
+        shell: python
+        run: |
+          import os, subprocess
+          from pathlib import Path
+          vswhere = Path(os.environ["ProgramFiles(x86)"]) / "Microsoft Visual Studio/Installer/vswhere.exe"
+          vs = subprocess.check_output([vswhere, "-latest", "-products", "*", "-requires",
+              "Microsoft.VisualStudio.Component.VC.Tools.x86.x64", "-property", "installationPath",
+              "-utf8"], encoding="utf-8-sig").strip()
+          dev = Path(vs) / "Common7/Tools/VsDevCmd.bat"
+          if not dev.is_file():
+              raise SystemExit("Outils C++ x64 absents")
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as f:
+              print("WX_VS=" + str(dev), file=f)
+          subprocess.run(["rustup", "toolchain", "install", os.environ["RUSTUP_TOOLCHAIN"],
+                          "--profile", "minimal", "--no-self-update"], check=True)
+          for project in ("Rust/horaires", "Rust", "Atelier"):
+              subprocess.run(["cargo", "fetch", "--locked", "--target", "x86_64-pc-windows-msvc"],
+                             cwd=project, check=True)
+          pack = Path(os.environ["WX_PACKAGE"]) / "pack/WAPTEXT"
+          (pack / "Web").mkdir(parents=True, exist_ok=True)
+
+      - name: Reconstituer le chargeur WebView2 x64 vérifié depuis NuGet Microsoft
+        shell: python
+        run: |
+          import hashlib, io, os, urllib.request, zipfile
+          from pathlib import Path
+          version = "1.0.3856.49"
+          sha = "eb5335edeaa6f2122c044e82aab2351dc8c9b4e0fe5e578c71922fb61be285e7"
+          base = "https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2"
+          url = f"{base}/{version}/microsoft.web.webview2.{version}.nupkg"
+          with urllib.request.urlopen(url, timeout=90) as response:
+              package = response.read(64 * 1024 * 1024)
+          with zipfile.ZipFile(io.BytesIO(package)) as z:
+              candidates = {"build/native/x64/webview2loader.dll",
+                            "runtimes/win-x64/native/webview2loader.dll"}
+              loaders = [z.read(e) for e in z.infolist()
+                         if e.filename.lower() in candidates and e.file_size <= 2 * 1024 * 1024]
+          if not loaders or any(hashlib.sha256(b).hexdigest() != sha for b in loaders):
+              raise SystemExit("Chargeur x64 absent ou empreinte inattendue")
+          (Path(os.environ["WX_PACKAGE"]) / "pack/WAPTEXT/WebView2Loader.dll").write_bytes(loaders[0])
+
+      - name: Construire Horaires, la WebView, les binaires, le gestionnaire et l’installateur
+        shell: cmd
+        working-directory: Rust
+        run: |
+          call "%WX_VS%" -no_logo -arch=amd64 -host_arch=amd64 || exit /b 1
+          where rc.exe || exit /b 1
+          set "WAPTEXT_PAYLOAD="
+          set "PACK=%GITHUB_WORKSPACE%\%WX_PACKAGE%\pack\WAPTEXT"
+          set "CARGO_NET_OFFLINE=true"
+          cargo test --locked --manifest-path ..\Atelier\Cargo.toml || exit /b 1
+          cargo build --release --locked --manifest-path ..\Atelier\Cargo.toml || exit /b 1
+          cargo test --locked --manifest-path horaires\Cargo.toml || exit /b 1
+          cargo build --release --locked --manifest-path horaires\Cargo.toml || exit /b 1
+          copy /Y horaires\target\release\Waptext-Horaires.exe horaires\paquet\Waptext-Horaires.exe || exit /b 1
+          cargo run --locked --bin assembler -- --ecrire || exit /b 1
+          cargo build --release --locked --bin waptext --bin waptext-cli || exit /b 1
+          copy /Y target\release\waptext.exe "%PACK%\WAPTEXT.exe" || exit /b 1
+          copy /Y target\release\waptext-cli.exe "%PACK%\waptext-cli.exe" || exit /b 1
+          cargo run --locked --bin distribution -- --manifest || exit /b 1
+          cargo build --release --locked --bin manager || exit /b 1
+          copy /Y target\release\manager.exe "%PACK%\WAPTEXT-Gestion.exe" || exit /b 1
+          cargo run --locked --bin distribution -- --finaliser || exit /b 1
+          cargo run --locked --bin distribution -- --verifier || exit /b 1
+          cargo run --locked --bin assembler || exit /b 1
+          mkdir "%GITHUB_WORKSPACE%\horaire-dev" || exit /b 1
+          set "WX_PACKAGE_DEMO=%GITHUB_WORKSPACE%\horaire-dev"
+          cargo test --locked || exit /b 1
+          set "WX_PACKAGE_DEMO="
+          set "WAPTEXT_PAYLOAD=%PACK%"
+          cargo build --release --locked --bin installer || exit /b 1
+          set "WAPTEXT_PAYLOAD="
+
+      - name: Vérifier les adaptateurs WAPT avec processus simulés
+        shell: cmd
+        run: |
+          python -B Rust\horaires\test_setup.py || exit /b 1
+          python -B Tests\test-paquet.py || exit /b 1
+
+      - name: Mesurer le CLI sur le jeu fictif et vérifier les archives non signées
+        shell: python
+        run: |
+          import hashlib, json, os, re, subprocess, zipfile
+          from pathlib import Path
+          root = Path(os.environ["WX_PACKAGE"])
+          pack = root / "pack/WAPTEXT"
+          installer = Path("Rust/target/release/installer.exe").read_bytes()
+          report = subprocess.check_output([pack / "waptext-cli.exe", "--json", "--bench"], timeout=120)
+          result = json.loads(report)
+          data = result["data"]
+          assert result["ok"] and not result["error"] and data["source"] == "demo"
+          assert (data["arch"], data["os"], data["debug"]) == ("x86_64", "windows", False)
+          assert (data["rows"], data["runs"], data["warmups"]) == (2844, 50, 5)
+          assert len(data["measures"]) == 3
+          for m in data["measures"]:
+              times = m["samples_us"]
+              assert len(times) == 50 and times == sorted(times) and min(times) >= 0
+              assert m["median_us"] == (times[24]+times[25])/2 and m["p95_us"] == times[47]
+              print(m["label"], m["median_us"], "µs, p95", m["p95_us"], "µs")
+          control = (root / "WAPT/control").read_text(encoding="utf-8-sig")
+          def field(key):
+              values = re.findall(r"^" + key + r"[ \t]*:(.*)$", control, re.M | re.I)
+              assert len(values) == 1, key
+              return values[0].strip()
+          assert field("package") == root.name and field("maturity") == "DEV"
+          assert field("architecture") == "x64" and field("target_os") == "windows"
+          version = field("version")
+          assert re.fullmatch(r"[0-9]+(?:\.[0-9]+)*-[0-9]+", version)
+          assert not re.search(r"^\s*(signature|signer|signed_attributes)\s*:", control, re.M | re.I)
+          manifest = json.loads(Path("Rust/dist-manifest.json").read_text())
+          names = set(manifest) | {"WAPTEXT-Gestion.exe"}
+          assert names == {"WAPTEXT.exe", "waptext-cli.exe", "WAPTEXT-Gestion.exe",
+                           "Web/index.html", "WebView2Loader.dll", "Licences-Rust.txt",
+                           "WebView2/LICENSE.txt", "WebView2/NOTICE.txt", "wapt_tools.json"}
+          payload = {name:(pack/name).read_bytes() for name in sorted(names)}
+          assert all(b and b in installer for b in payload.values())
+          assert all(hashlib.sha256(payload[k]).hexdigest() == h for k,h in manifest.items())
+          out = Path("out")
+          out.mkdir()
+          def archive(filename, items):
+              with zipfile.ZipFile(out/filename, "x", zipfile.ZIP_DEFLATED) as z:
+                  for key, blob in items.items():
+                      z.writestr(key, blob)
+              with zipfile.ZipFile(out/filename) as z:
+                  assert z.testzip() is None and z.namelist() == list(items)
+                  assert all(z.read(k) == v for k,v in items.items())
+          archive(f"WAPTEXT-{version}-x64-DEV.zip", {
+              f"WAPTEXT-{version}-Setup-x64-DEV.exe":installer,
+              "Banc/bench-windows-x64.json":report,
+              "Banc/waptext-cli.exe":payload["waptext-cli.exe"],
+              **{"Banc/Recettes/"+p.name:p.read_bytes() for p in Path("Exemples/Recettes").glob("*.wx")},
+              **{"WAPTEXT/"+k:v for k,v in payload.items()}})
+          archive(f"{root.name}_{version}_x64_windows_10.0_DEV.wapt", {
+              "WAPT/control":(root/"WAPT/control").read_bytes(), "setup.py":(root/"setup.py").read_bytes(),
+              **{"pack/WAPTEXT/"+k:v for k,v in payload.items()}})
+          archive("WAPTEXT-Config-1.0-x64.zip", {
+              "WAPTEXT-Config.exe":Path("Atelier/target/release/waptext-config.exe").read_bytes(),
+              "README.md":Path("Atelier/README.md").read_bytes(),
+              **{k:payload[k] for k in ("WebView2Loader.dll","WebView2/LICENSE.txt","WebView2/NOTICE.txt","Licences-Rust.txt")},
+              **{"Exemples/"+name:(Path("Atelier/Exemples")/name).read_bytes() for name in
+                 ("cartographie.csv","parametres.txt","preferences.txt")}})
+          example = Path("horaire-dev/local-waptext-horaires_1.0-1_x64_windows_10.0_DEV.wapt")
+          with zipfile.ZipFile(example) as z:
+              assert z.testzip() is None and len(z.namelist()) == 4
+              assert z.read("Waptext-Horaires.exe") == Path("Rust/horaires/paquet/Waptext-Horaires.exe").read_bytes()
+          (out/example.name).write_bytes(example.read_bytes())
+          hashes = [hashlib.sha256(p.read_bytes()).hexdigest()+"  "+p.name for p in sorted(out.iterdir())]
+          (out/"SHA256.txt").write_text("\n".join(hashes)+"\n", encoding="ascii")
+
+      - name: Conserver les archives DEV et leurs empreintes pendant sept jours
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: WAPTEXT-windows-x64-DEV-non-signe
+          path: |
+            out/*.zip
+            out/*.wapt
+            out/SHA256.txt
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0

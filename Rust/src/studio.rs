@@ -1,0 +1,195 @@
+//! Présentation commune des écrans opérateur.
+pub fn escape(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len());
+    for c in raw.chars() {
+        match c {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&#39;"),
+            '\r' | '\n' | '\t' => out.push(c),
+            _ if c.is_control() => out.push('\u{fffd}'),
+            _ => out.push(c),
+        }
+    }
+    out
+}
+
+mod analysis;
+pub mod book;
+mod coast;
+pub mod locations;
+mod terrain;
+use serde_json::{json, Value};
+type Data = Result<Value, String>;
+
+#[derive(Default)]
+pub struct Studio {
+    directory: crate::domenia::State,
+    work: crate::pesto_work::State,
+    analysis: analysis::State,
+    pub book: book::Book,
+    settings: crate::settings::State,
+    pub owner: Option<Value>,
+    company: crate::enterprise::State,
+    places: locations::State,
+    map: terrain::State,
+}
+
+const STALE: &str = "Le relevé WAPT a changé. Rouvrez l’écran et vérifiez la sélection.";
+fn selection(v: &Value, count: usize) -> Result<Vec<usize>, String> {
+    let list = v.as_array().filter(|a| a.len() <= count).ok_or(STALE)?;
+    let mut used = std::collections::HashSet::with_capacity(list.len());
+    list.iter()
+        .map(|n| {
+            n.as_u64()
+                .and_then(|i| usize::try_from(i).ok())
+                .filter(|&i| i < count && used.insert(i))
+                .ok_or_else(|| STALE.to_owned())
+        })
+        .collect()
+}
+
+impl Studio {
+    pub fn forget(&mut self) {
+        *self = Self::default()
+    }
+    pub fn run(
+        &mut self,
+        v: &Value,
+        hosts: &[Value],
+        revision: u64,
+        query: &mut dyn FnMut(&Value) -> Data,
+    ) -> Data {
+        if v["revision"].as_u64() != Some(revision) {
+            return Err(STALE.into());
+        }
+        let input = &v["form"];
+        let args = input.as_object().ok_or("Formulaire invalide.")?;
+        if args.len() > 64
+            || args.iter().any(|(k, f)| {
+                k.len() > 48
+                    || !k.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+                    || !f
+                        .as_str()
+                        .is_some_and(|s| s.len() <= 2_097_152 && !s.contains('\0'))
+            })
+            || !args.contains_key("op")
+        {
+            return Err("Vérifiez les champs du formulaire.".into());
+        }
+        let selected = selection(&v["selected"], hosts.len())?;
+        let mut result = match crate::string(&v["module"]) {
+            "Annuaire" => self.directory.run(input, hosts, &selected, query),
+            "Interventions" => self.work.run(input, hosts, &selected),
+            "Analyse" => self.analysis.run(input, hosts, &selected),
+            "Operations" => self.book.run(input),
+            "Reglages" => self.settings.run(input, self.owner.as_ref()),
+            "Entreprise" => self.company.run(input, hosts),
+            "Lieux" => {
+                let res = self.places.run(input, hosts)?;
+                if input["op"] == "applyPlaces" {
+                    self.map = Default::default();
+                }
+                Ok(res)
+            }
+            "Terrain" => self.map.run(input, hosts, &selected),
+            _ => Err("Outil inconnu.".into()),
+        }?;
+        if let Some(keys) = result.get("focus") {
+            selection(keys, hosts.len())?;
+        }
+        result["revision"] = json!(revision);
+        result["module"] = v["module"].clone();
+        Ok(result)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn request(page: &str) -> Value {
+        json!({"action":"Studio","module":page,"form":{"op":"open"},"revision":7,"selected":[0]})
+    }
+    fn sample() -> Vec<Value> {
+        (1..=2844)
+            .map(|i| {
+                let (code,place) = [("VA","ASTRAL"),("AM","Arche Minérale"),("CE","Cité Étoile"),("NO","Nuage Opale"),("SL","Station Lunaire"),("PA","Pavillon Azur"),("VI","Vallon Iris"),("CH","Colline Hélios"),("CA","Campus Aurore"),("AU","Atelier Uranie"),("IS","Institut Solaire"),("MA","Maison Astrale"),("AR","Agora Rubis")][i%13];
+                let name = format!("P990001{code}0{:02}{:03}", i / 1000 + 1, i % 1000);
+                json!({"uuid":format!("00000000-0000-4000-8000-{i:012}"),"name":name,
+                "fqdn":name,"site":"Default-First-Site-Name","ou":format!("OU={place}-{code},OU=SITES,OU=WINDOWS 11,OU=Postes,DC=example,DC=invalid"),
+                "model":if i%3==0{"Portable 14"}else{"Station 15"},
+                "contact":"2026-12-28T07:15:12","os":"Windows 11 Pro","reachable":i%3!=0,
+                "version":if i%14==0{"2.6.0"}else{"2.6.1"},"status":if i%8==0{"ERROR"}else{"OK"},
+                "audit":if i%12==0{"ERROR"}else{"OK"}})
+            })
+            .collect()
+    }
+    #[test]
+    fn fenetre_fermee_et_aucune_requete_implicite() {
+        let mut studio = Studio::default();
+        for module in ["Annuaire", "Interventions", "Analyse", "Operations"] {
+            let hosts = vec![json!({"name":"<script>test</script>","uuid":"abc"})];
+            let mut req = request(module);
+            let mut never = |_: &Value| -> Data { panic!("appel réseau à l’ouverture") };
+            let data = studio.run(&req, &hosts, 7, &mut never).unwrap();
+            assert!(data["html"]
+                .as_str()
+                .is_some_and(|s| s.contains("button") && !s.contains("<script>")));
+            for selected in [json!([1]), json!([0, 0]), json!([-1]), json!(["0"])] {
+                req["selected"] = selected;
+                assert!(studio.run(&req, &hosts, 7, &mut never).is_err());
+            }
+            req["selected"] = json!([0]);
+            assert!(studio.run(&req, &hosts, 8, &mut never).is_err());
+            req["form"] = json!({"op":"open","req":{"action":"Move"}});
+            assert!(studio.run(&req, &hosts, 7, &mut never).is_err());
+        }
+        assert!(matches!(
+            crate::route(r#"{"action":"DirectoryBrowse","op":"tree"}"#),
+            crate::Route::Local(_)
+        ));
+    }
+
+    // Parc artificiel commun aux captures et aux tests DOM. Aucune identité de production.
+    #[test]
+    fn ecrans_synthetiques() {
+        let mut studio = Studio::default();
+        let mut hosts = sample();
+        for row in &mut hosts {
+            crate::sites::annotate(row)
+        }
+        locations::enrich(&mut hosts);
+        let mut outputs = json!({});
+        for (page, form) in [
+            ("Terrain", json!({"op":"open"})),
+            ("Terrain", json!({"op":"site","key":"VA"})),
+            ("Terrain", json!({"op":"zoom","key":"VA"})),
+            ("Terrain", json!({"op":"add","key":"VA"})),
+            ("Lieux", json!({"op":"open"})),
+            ("Entreprise", json!({"op":"open"})),
+            ("Reglages", json!({"op":"open"})),
+            ("Annuaire", json!({"op":"open"})),
+            ("Analyse", json!({"op":"open"})),
+            ("Operations", json!({"op":"open"})),
+            ("Interventions", json!({"op":"open"})),
+            (
+                "Interventions",
+                json!({"op":"plan","source":"selection","mode":"rename","kind":"P","site":"AA","service":"808","start":"001","renumber":"1"}),
+            ),
+        ] {
+            let mut req = request(page);
+            req["selected"] = json!([0, 1, 2]);
+            req["form"] = form.clone();
+            let rendered = studio
+                .run(&req, &hosts, 7, &mut |_| panic!("accès extérieur"))
+                .unwrap();
+            let key = format!("{}-{}", page, crate::string(&form["op"]));
+            outputs[key] = rendered;
+        }
+        if let Some(path) = std::env::var_os("WX_FIXTURES") {
+            std::fs::write(path, outputs.to_string()).unwrap()
+        }
+    }
+}

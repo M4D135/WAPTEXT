@@ -1,0 +1,121 @@
+[
+  {
+    "cli": true,
+    "example": "help hosts.find",
+    "name": "help",
+    "summary": "Affiche la syntaxe et les exemples. Les variables let sont locales à la saisie.",
+    "usage": "help [commande]"
+  },
+  {
+    "cli": true,
+    "example": "commands hosts",
+    "name": "commands",
+    "summary": "Recherche une commande par nom ou description.",
+    "usage": "commands [mot]"
+  },
+  {
+    "cli": true,
+    "example": "version()",
+    "name": "version",
+    "summary": "Affiche la version et le contexte d’exécution.",
+    "usage": "version"
+  },
+  {
+    "cli": true,
+    "example": "pages()",
+    "name": "pages",
+    "summary": "Liste les identifiants des écrans ouvrables dans la console graphique.",
+    "usage": "pages"
+  },
+  {
+    "cli": false,
+    "example": "let page = \"Postes\"; open(page);",
+    "name": "open",
+    "summary": "Ouvre un écran sans valider d’opération. Utilisez pages pour les noms.",
+    "usage": "open écran"
+  },
+  {
+    "cli": true,
+    "example": "waves.plan(5,50,\"sites\",\"status\",\"ERROR\");",
+    "name": "waves.plan",
+    "summary": "Simule les vagues sur les joignables. Modes sites équilibrés, group séparés ou order dans l’ordre du relevé. Aucun envoi ni changement de sélection.",
+    "usage": "waves.plan pilote taille sites|group|order [champ motif …]"
+  },
+  {
+    "cli": true,
+    "example": "whoami()",
+    "name": "whoami",
+    "summary": "Affiche l’identité de lecture WAPT de cette session.",
+    "usage": "whoami"
+  },
+  {
+    "cli": false,
+    "example": "clear()",
+    "name": "clear",
+    "summary": "Efface les résultats de la console graphique.",
+    "usage": "clear"
+  },
+  {
+    "cli": true,
+    "example": "fields()",
+    "name": "fields",
+    "summary": "Liste les champs utilisables pour rechercher, filtrer et regrouper.",
+    "usage": "fields"
+  },
+  {
+    "cli": true,
+    "example": "hosts.count status ERROR",
+    "name": "hosts.count",
+    "summary": "Compte les fiches du parc. Les paires de critères se cumulent avec ET.",
+    "usage": "hosts.count [champ motif …]"
+  },
+  {
+    "cli": true,
+    "example": "hosts.find(\"name\",\"P*\");",
+    "name": "hosts.find",
+    "summary": "Cherche un nom ou des champs. * remplace plusieurs caractères, ? un seul. Affiche les 50 premières fiches et le total.",
+    "usage": "hosts.find motif | champ motif …"
+  },
+  {
+    "cli": true,
+    "example": "hosts.show P990001VA101001",
+    "name": "hosts.show",
+    "summary": "Consulte la fiche synthétique d’un nom, DNS ou UUID exact et unique.",
+    "usage": "hosts.show nom_ou_uuid"
+  },
+  {
+    "cli": true,
+    "example": "hosts.stats status",
+    "name": "hosts.stats",
+    "summary": "Répartition sur toutes les fiches filtrées, jusqu’à 100 groupes détaillés.",
+    "usage": "hosts.stats champ [champ motif …]"
+  },
+  {
+    "cli": false,
+    "example": "let s = \"VA\"; hosts.filter(\"site\",s);",
+    "name": "hosts.filter",
+    "summary": "Ouvre les fiches correspondantes dans Postes, toutes pages confondues, sans les cocher.",
+    "usage": "hosts.filter champ motif …"
+  },
+  {
+    "cli": true,
+    "example": "sites.list()",
+    "name": "sites.list",
+    "summary": "Compte les fiches par site métier, même en présence du site AD par défaut.",
+    "usage": "sites.list [champ motif …]"
+  },
+  {
+    "cli": false,
+    "example": "report(24);",
+    "name": "report",
+    "summary": "Prépare un rapport existant dans Requêtes WAPT. L’exécution reste manuelle.",
+    "usage": "report numéro"
+  },
+  {
+    "cli": true,
+    "example": "list.convert(\"PC-01 PC-02 PC-01\");",
+    "name": "list.convert",
+    "summary": "Convertit une liste de noms en filtre WAPT et dédoublonne sans contacter le serveur.",
+    "usage": "list.convert texte"
+  }
+]

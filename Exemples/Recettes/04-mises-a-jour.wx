@@ -1,0 +1,1 @@
+let maj = "TO-UPGRADE"; sites.list("status",maj); hosts.stats("online","status",maj); hosts.stats("agent","status",maj);

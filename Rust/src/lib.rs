@@ -1,0 +1,430 @@
+#![cfg_attr(not(windows), allow(dead_code, unused_imports))]
+// WAPTEXT • Hôte WebView2 et contrôleur. Aucun serveur HTTP local.
+mod command_lang;
+mod commands;
+mod terminal;
+pub use terminal::run_cli;
+mod acl;
+#[cfg(any(windows, test))]
+mod admin;
+#[cfg(any(windows, test))]
+mod controller;
+mod deploy;
+mod desktop;
+mod diagnostics;
+mod directory;
+mod domenia;
+mod enterprise;
+mod http;
+mod imaging;
+mod insights;
+mod liste;
+mod menu;
+mod native;
+mod ops;
+mod permissions;
+mod pesto_work;
+mod prefs;
+mod master;
+mod profile;
+mod queries;
+mod settings;
+mod sites;
+mod studio;
+mod transport;
+mod wads;
+mod waves;
+mod schedule;
+#[cfg(windows)]
+mod window;
+mod workshop;
+use serde_json::{json, Value};
+use std::collections::{BTreeMap, HashMap};
+
+const END: &str = "##CLOSE##";
+const TOOLS: &[&str] = &[
+    "Console",
+    "Annuaire",
+    "Interventions",
+    "Operations",
+    "Terrain",
+    "Lieux",
+    "Entreprise",
+    "Reglages",
+    "Analyse",
+    "deploiement",
+    "wads",
+    "acl",
+    "Parc",
+    "Postes",
+    "Serveur",
+    "Depot",
+    "Requetes",
+    "Accueil",
+    "Ping",
+    "Partage",
+    "Liste",
+    "Ou",
+    "Renommer",
+    "Laps",
+    "Reboot",
+    "Suivi",
+    "Compte",
+    "Inventaire",
+    "Cache",
+    "Journaux",
+    "Service",
+    "Menu",
+    "Toolbox",
+];
+#[derive(Debug, Default)]
+struct Launch {
+    page: String,
+    computer: String,
+    dns: String,
+    ip: String,
+    test: bool,
+}
+fn parse(mut args: impl Iterator<Item = String>) -> Result<Launch, String> {
+    let mut out = Launch {
+        page: "Parc".to_owned(),
+        ..Default::default()
+    };
+    while let Some(key) = args.next() {
+        if key == "--verifier" {
+            out.test = true;
+            continue;
+        }
+        let val = args.next().ok_or("Valeur de démarrage manquante.")?;
+        if (val.is_empty() && key == "--outil")
+            || val.starts_with('-')
+            || val.len() > 512
+            || val.chars().any(|c| c.is_control() || c == '"')
+        {
+            return Err("Valeur de démarrage incorrecte.".into());
+        }
+        match key.as_str() {
+            "--outil" if TOOLS.contains(&val.as_str()) => out.page = val,
+            "--poste" => out.computer = val,
+            "--dns" => out.dns = val,
+            "--ip" => out.ip = val,
+            _ => return Err("Option ou outil inconnu.".into()),
+        }
+    }
+    Ok(out)
+}
+
+#[derive(Default)]
+struct Inventory {
+    owner: Option<(String, String)>,
+    previous: HashMap<String, (String, String)>,
+    count: usize,
+    insights: insights::Stats,
+}
+fn string(v: &Value) -> &str {
+    v.as_str().unwrap_or("").trim()
+}
+impl Inventory {
+    // Écart entre deux lectures du même périmètre, en mémoire uniquement.
+    fn process(&mut self, data: &mut Value) {
+        let Some(hosts) = data["hosts"].as_array() else {
+            return;
+        };
+        let identity = (
+            string(&data["server"]).to_owned(),
+            string(&data["user"]).to_owned(),
+        );
+        let count = hosts.len();
+        let same = self.owner.as_ref() == Some(&identity);
+        let mut current = HashMap::with_capacity(count);
+        let mut states = BTreeMap::new();
+        let mut duplicate = 0;
+        let mut missing = 0;
+        let mut no_version = 0;
+        for h in hosts {
+            let uid = string(&h["uuid"]).to_ascii_lowercase();
+            let version = string(&h["version"]);
+            let state = string(&h["status"]).to_ascii_uppercase();
+            *states.entry(state.clone()).or_insert(0usize) += 1;
+            if version.is_empty() {
+                no_version += 1
+            }
+            if uid.is_empty() {
+                missing += 1;
+                continue;
+            }
+            if current.insert(uid, (state, version.to_owned())).is_some() {
+                duplicate += 1
+            }
+        }
+        let mut added = 0;
+        let mut removed = 0;
+        let mut changed = 0;
+        if same {
+            for (id, new) in &current {
+                match self.previous.get(id) {
+                    None => added += 1,
+                    Some(old) if new != old => changed += 1,
+                    _ => (),
+                }
+            }
+            removed = self
+                .previous
+                .keys()
+                .filter(|k| !current.contains_key(*k))
+                .count();
+        }
+        data["delta"] = json!({"initial":!same,"previous":if same {self.count}else{0},"added":added,"removed":removed,
+            "changed":changed,"duplicate":duplicate,"missing":missing,"unversioned":no_version,"states":states});
+        let mut warnings = vec![string(&data["warning"]).to_owned()];
+        if same && self.count >= 10 && count * 4 < self.count * 3 {
+            warnings.push(format!("Périmètre réduit de {} à {} fiches. Contrôlez les droits, les filtres et la réponse du serveur avant toute conclusion.",self.count,count));
+        }
+        if missing > 0 || duplicate > 0 {
+            warnings.push(format!("Identifiants absents ou répétés sur {} lignes. Les écarts par UUID peuvent être incomplets.",missing+duplicate));
+        }
+        data["warning"] = Value::String(warnings.join(" ").trim().to_owned());
+        self.owner = Some(identity);
+        self.previous = current;
+        self.count = count;
+        self.insights.observe(data);
+    }
+}
+
+enum Route {
+    Local(String),
+    Native(Value),
+    Close,
+}
+fn reject(action: &str, message: &str) -> Route {
+    Route::Local(json!({"action":action,"ok":false,"error":message}).to_string())
+}
+fn route(raw: &str) -> Route {
+    if raw == END {
+        return Route::Close;
+    }
+    let Ok(v) = serde_json::from_str::<Value>(raw) else {
+        return reject("Invalid", "Message local illisible.");
+    };
+    let op = v["action"].as_str().unwrap_or("");
+    match op {
+        "Convert" => {
+            return match liste::convert(&v) {
+                Ok(data) => {
+                    Route::Local(json!({"action":"Convert","ok":true,"data":data}).to_string())
+                }
+                Err(e) => reject("Convert", &e),
+            }
+        }
+        "Api" => match string(&v["op"]) {
+            "probe" | "connect" | "hosts" | "catalog" | "package" | "host" | "inventory"
+            | "equipment" | "server" | "software" | "updates" => (),
+            "report" => {
+                let arg = string(&v["arg"]);
+                if arg.is_empty()
+                    || arg.starts_with('0')
+                    || arg.len() > 9
+                    || !arg.bytes().all(|c| c.is_ascii_digit())
+                {
+                    return reject(op, "Numéro de rapport WAPT incorrect.");
+                }
+            }
+            _ => return reject(op, "Requête WAPT inconnue."),
+        },
+        "CreateHours" | "LiveHardware" | "Waves" | "Console" | "Admin" | "Stop" | "Init" | "SaveViews" | "SaveStyle"
+        | "SavePins" | "ApiLogout" | "BuildWapt" | "SignWapt" | "UploadWapt" | "Paste" | "Copy"
+        | "AtelierCopy" | "ImportList" | "ExportFleet" | "SaveList" | "AtelierSave" | "Inspect"
+        | "UseAccount" | "DeleteAccount" | "TestAccount" | "SaveAccount" | "SessionAccount"
+        | "ApplyMenu" | "RestoreMenu" | "CopyLaps" | "Fleet" | "Names" | "Network" | "Ping"
+        | "Service" | "StartService" | "RestartService" | "Cache" | "Journaux" | "OpenLogs"
+        | "OpenCache" | "Share" | "Laps" | "FindOU" | "Move" | "FindName" | "Rename"
+        | "Restart" | "Diagnostic" | "Decision" | "ResetLaps" | "DirectoryCard" | "Studio" => (),
+        _ => return reject(op, "Action indisponible."),
+    }
+    Route::Native(v)
+}
+
+#[cfg(windows)]
+fn app() -> Result<(), String> {
+    use std::{
+        sync::{
+            atomic::{AtomicU8, Ordering},
+            mpsc, Arc,
+        },
+        thread,
+        time::Duration,
+    };
+    let args = parse(std::env::args().skip(1))?;
+    let path = std::env::current_exe().map_err(|_| "Exécutable introuvable.")?;
+    let root = path.parent().ok_or("Dossier d’installation introuvable.")?;
+    if !root.join("Web/index.html").is_file() {
+        return Err("Interface WAPTEXT introuvable.".into());
+    }
+    let (to_view, from_engine) = mpsc::channel::<String>();
+    if args.test {
+        return window::run(root, true, |_| {}, from_engine);
+    }
+    let (tx, rx) = mpsc::channel::<String>();
+    let home = root.to_path_buf();
+    let busy = Arc::new(AtomicU8::new(0));
+    let active = busy.clone();
+    let writer = thread::Builder::new()
+        .name("WAPTEXT".into())
+        .spawn(move || {
+            let mut state = controller::Controller::new(&home, args);
+            loop {
+                let raw = match rx.recv_timeout(Duration::from_millis(500)) {
+                    Ok(s) => s,
+                    Err(mpsc::RecvTimeoutError::Disconnected) => break,
+                    Err(mpsc::RecvTimeoutError::Timeout) => {
+                        state.expire();
+                        continue;
+                    }
+                };
+                let mut raw = zeroize::Zeroizing::new(raw);
+                let route = route(&raw);
+                zeroize::Zeroize::zeroize(&mut *raw);
+                let answer = match route {
+                    Route::Close => break,
+                    Route::Native(v) => state.handle(v, &to_view, &active),
+                    Route::Local(s) => s,
+                };
+                if to_view.send(answer).is_err() {
+                    break;
+                }
+            }
+            drop(state);
+            let _ = to_view.send(END.to_owned());
+        })
+        .map_err(|_| "Démarrage du contrôleur Windows impossible.")?;
+    let incoming = tx.clone();
+    let flag = busy.clone();
+    let result = window::run(
+        root,
+        false,
+        move |s| {
+            if s == END {
+                let _ = flag.compare_exchange(1, 2, Ordering::SeqCst, Ordering::SeqCst);
+            } else if s.len() < 4096
+                && serde_json::from_str::<Value>(&s).is_ok_and(|v| v["action"] == "Stop")
+            {
+                let _ = flag.compare_exchange(1, 2, Ordering::SeqCst, Ordering::SeqCst);
+                return;
+            }
+            let _ = incoming.send(s);
+        },
+        from_engine,
+    );
+    if result.is_err() {
+        busy.store(2, Ordering::SeqCst);
+        let _ = tx.send(END.to_owned());
+    }
+    drop(tx);
+    writer
+        .join()
+        .map_err(|_| "Interruption du contrôleur natif.")?;
+    result
+}
+#[cfg(windows)]
+pub fn run_gui() {
+    if let Err(message) = app() {
+        use windows::{core::HSTRING, Win32::UI::WindowsAndMessaging::*};
+        unsafe {
+            let _ = MessageBoxW(
+                None,
+                &HSTRING::from(message.as_str()),
+                &HSTRING::from("WAPTEXT"),
+                MB_ICONERROR,
+            );
+        }
+        std::process::exit(1)
+    }
+}
+#[cfg(not(windows))]
+pub fn run_gui() {
+    eprintln!("WAPTEXT requiert Windows x64 et Edge WebView2.");
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn launcher() {
+        assert_eq!(
+            parse(vec!["--outil".into(), "Postes".into()].into_iter())
+                .unwrap()
+                .page,
+            "Postes"
+        );
+        assert!(parse(
+            vec![
+                "--poste".into(),
+                "PC-DEMO".into(),
+                "--dns".into(),
+                "".into(),
+                "--ip".into(),
+                "".into()
+            ]
+            .into_iter()
+        )
+        .is_ok());
+        assert!(parse(vec!["--outil".into(), "inconnu".into()].into_iter()).is_err());
+        assert!(parse(vec!["--dns".into(), "-commande".into()].into_iter()).is_err());
+    }
+    #[test]
+    fn scopes() {
+        let mut inventory = Inventory::default();
+        let mut data = json!({"server":"https://exemple.invalid","user":"demo","hosts":(0..2000).map(|id|json!({"uuid":id.to_string(),"status":"OK","version":"2.6.1"})).collect::<Vec<_>>()});
+        inventory.process(&mut data);
+        assert_eq!(data["delta"]["initial"], true);
+        data["hosts"].as_array_mut().unwrap().truncate(48);
+        data["hosts"][0]["status"] = json!("ERROR");
+        inventory.process(&mut data);
+        assert_eq!(data["delta"]["changed"], 1);
+        assert_eq!(data["delta"]["removed"], 1952);
+        assert!(string(&data["warning"]).contains("48"));
+        data["user"] = json!("autre");
+        data["warning"] = json!("");
+        inventory.process(&mut data);
+        assert_eq!(data["delta"]["initial"], true);
+        assert_eq!(data["warning"], "");
+        inventory = Inventory::default();
+        assert_eq!(inventory.count, 0)
+    }
+    #[test]
+    fn inventory_opens_a_page_and_only_uses_the_wapt_api() {
+        let launch = parse(
+            ["--outil", "Inventaire", "--poste", "PC-DEMO"]
+                .into_iter()
+                .map(str::to_owned),
+        )
+        .unwrap();
+        assert_eq!(launch.page, "Inventaire");
+        assert_eq!(launch.computer, "PC-DEMO");
+        assert!(matches!(
+            route(r#"{"action":"Inventaire","target":"PC-DEMO"}"#),
+            Route::Local(reply) if reply.contains("Action indisponible.")
+        ));
+        assert!(matches!(
+            route(r#"{"action":"System","target":"PC-DEMO"}"#),
+            Route::Local(reply) if reply.contains("Action indisponible.")
+        ));
+        for op in ["inventory", "equipment"] {
+            let message = json!({"action":"Api","op":op,"arg":"test-uuid"});
+            assert!(matches!(route(&message.to_string()), Route::Native(v) if v == message));
+        }
+    }
+    #[test]
+    fn routes() {
+        assert!(
+            matches!(route(r#"{"action":"Api","op":"report","arg":"24"}"#), Route::Native(x) if x["arg"]=="24")
+        );
+        assert!(
+            matches!(route(r#"{"action":"Api","op":"report","arg":"12Q"}"#), Route::Local(x) if x.contains("false"))
+        );
+        assert!(matches!(
+            route(r#"{"action":"unexpected"}"#),
+            Route::Local(_)
+        ));
+        assert!(matches!(route(END), Route::Close));
+    }
+}

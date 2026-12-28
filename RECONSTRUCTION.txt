@@ -1,0 +1,85 @@
+PREMIÈRE COMPILATION DEPUIS LE DÉPÔT
+
+Le workflow .github/workflows/windows.yml détaille toutes les étapes de fabrication. Pour le rejouer dans un environnement privé, copiez le dépôt dans un répertoire isolé. Utilisez une invite MSVC x64 et laissez CARGO_TARGET_DIR non défini. Les fichiers générés ne sont pas dans Git. Ne versionnez pas les empreintes générées dans le modèle de paquet.
+
+1. Lire le workflow et récupérer le chargeur x64 WebView2, version et empreinte exclusivement selon le workflow. Placer WebView2Loader.dll dans DEMO00-WaptExternalTools/pack/WAPTEXT et créer son sous-dossier Web vide. Ne placer aucun autre fichier dans le payload.
+2. Commencer aux sections 2 et 3 ci-dessous. Le moteur des horaires est nécessaire à la compilation de la bibliothèque, y compris pour assembler. Exécuter ensuite la section 1 et les tests. Les tests de navigateur nécessitent la génération de Tests/vues.json.
+3. Construire l’installateur avec la section 4. Vérifier les deux paquets internes avant toute diffusion. Ne pas utiliser une signature de production pour une démonstration.
+4. Dans Atelier, lancer cargo test --locked puis cargo build --release --locked séparément. Copier le chargeur WebView2 x64 et ses notices à côté de waptext-config.exe. Voir Atelier/README.md.
+
+WAPTEXT 3.4-1   |   Reconstruction sous Windows x64
+
+Le dossier Rust contient l’hôte WebView2, les modules de gestion, l’installateur individuel, le gestionnaire machine et deux outils de construction. Le dossier DEMO00-WaptExternalTools est le modèle source du paquet non signé. Tests et Exemples restent hors du paquet.
+
+Prérequis de construction
+Rust 1.90 et Cargo avec la cible x86_64-pc-windows-msvc, Visual Studio Build Tools et SDK Windows (rc.exe et outils C++ pour les bibliothèques liées). Cette livraison a été compilée depuis Linux vers x86_64-pc-windows-gnu avec MinGW-w64. La reconstruction MSVC peut produire des binaires différents. Conservez Cargo.lock ainsi que WebView2Loader.dll x64 et ses notices dans le paquet. Mettez à jour les licences si les dépendances évoluent.
+
+Commandes pour une invite de commandes développeur x64 (cmd.exe)
+Placez-vous dans Rust. Conservez une copie des sources avant d’actualiser les fichiers générés. Les commandes suivantes supposent le répertoire de compilation par défaut.
+
+1. Vérifier une distribution déjà reconstruite
+
+cargo run --locked --bin assembler
+cargo run --locked --bin distribution -- --verifier
+cargo test --locked
+
+Les tests HTTPS locaux sous Linux utilisent python3 et cryptography. Les tests de Tests\test-*.js utilisent Node, Playwright et Chromium. La variable CHROME permet de pointer le moteur Chromium à utiliser. Le test du raccordement WAPT se lance avec python ..\Tests\test-paquet.py. Il simule les processus du paquet.
+
+Jeux de test de l’interface
+Dans une copie de travail, les deux commandes de génération suivantes sont utiles si les vues ou le registre changent. Utilisez des chemins de test et vérifiez les différences.
+
+set "WX_FIXTURES=%CD%\..\Tests\vues.json"
+cargo test --locked --lib studio::tests::ecrans_synthetiques
+set "WX_FIXTURES="
+cargo run --locked --bin waptext-cli -- --json help | node -e "let t=''; process.stdin.setEncoding('utf8'); process.stdin.on('data',x=>t+=x); process.stdin.on('end',()=>require('fs').writeFileSync('../Tests/commandes.json',JSON.stringify(JSON.parse(t).data.commands,null,2)+'\n'))"
+for %T in (..\Tests\test-*.js) do @node "%T"
+python -B ..\Tests\test-paquet.py
+
+2. Reconstruire le moteur local si nécessaire, puis assembler la WebView et les deux exécutables
+
+L’architecture du dossier Rust est conservée. Le moteur de la planification et son modèle sont dans horaires. Le binaire Windows à reconstruire permet de contrôler le projet sans le reconstruire au préalable. Pour le reconstruire dans une invite développeur Windows x64, depuis Rust, en conservant la cible native et le répertoire de compilation par défaut, utilisez les commandes suivantes.
+
+cargo test --locked --manifest-path horaires\Cargo.toml
+python -B horaires\test_setup.py
+cargo build --release --locked --manifest-path horaires\Cargo.toml
+copy /Y horaires\target\release\Waptext-Horaires.exe horaires\paquet\Waptext-Horaires.exe
+
+Si une signature Authenticode est prévue pour ce composant, effectuer celle-ci avant la compilation de waptext. Le fichier horaires\paquet\setup.py est un modèle, le générateur Rust remplace son marqueur d’empreinte au moment de créer l’archive. Ne déployez pas le modèle brut. Pour générer l’exemple en mode DEV, choisissez la plage 07 h à 09 h tous les jours dans Service WAPT puis créez le paquet. Les tests de contenu peuvent également produire cet exemple en définissant WX_PACKAGE_DEMO sur un dossier de sortie neuf puis en exécutant cargo test --locked --lib schedule::tests::contenu avant de retirer cette variable.
+
+
+set "WAPTEXT_PAYLOAD="
+set "PACK=%CD%\..\DEMO00-WaptExternalTools\pack\WAPTEXT"
+cargo run --locked --bin assembler -- --ecrire
+cargo build --release --locked --bin waptext --bin waptext-cli
+copy /Y target\release\waptext.exe "%PACK%\WAPTEXT.exe"
+
+copy /Y target\release\waptext-cli.exe "%PACK%\waptext-cli.exe"
+
+Si votre organisation signe WAPTEXT.exe et waptext-cli.exe, faites-le avant de calculer le manifeste. Vérifiez les fichiers de la distribution avant de les inclure dans les empreintes.
+
+3. Créer le gestionnaire et contrôler les empreintes
+
+cargo run --locked --bin distribution -- --manifest
+cargo build --release --locked --bin manager
+copy /Y target\release\manager.exe "%PACK%\WAPTEXT-Gestion.exe"
+
+Signez, le cas échéant, WAPTEXT-Gestion.exe avant de poursuivre.
+
+cargo run --locked --bin distribution -- --finaliser
+cargo run --locked --bin distribution -- --verifier
+
+Le gestionnaire embarque le manifeste des huit autres fichiers. L’adaptateur setup.py vérifie le gestionnaire avant chaque appel. Toute modification d’un fichier impose de reprendre les étapes dans l’ordre. Le calcul d’empreintes ne remplace pas la signature du paquet.
+
+4. Construire l’installateur personnel
+
+set "WAPTEXT_PAYLOAD=%PACK%"
+cargo build --release --locked --bin installer
+copy /Y target\release\installer.exe "..\WAPTEXT-3.4-1-Setup-x64.exe"
+set "WAPTEXT_PAYLOAD="
+
+Le programme est autonome pour l’extraction. Microsoft Edge WebView2 Evergreen est requis sur le poste. Une compilation de l’installateur sans WAPTEXT_PAYLOAD ne contient aucun pack.
+
+5. Produire le paquet de déploiement
+
+Relisez WAPT\control et les trois exécutables avant signature. Depuis le dossier parent de Rust, utilisez WAPTEXT ou wapt-get.exe build-package ".\DEMO00-WaptExternalTools" avec votre profil de signature. Vérifiez la signature avant publication. Pour une évolution ultérieure, harmonisez aussi la version dans Cargo.toml, les ressources Windows, les constantes de l’application et du gestionnaire, le dossier de retrait, la WebView et WAPT\control.
+

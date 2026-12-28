@@ -1,0 +1,237 @@
+[
+  {
+    "label": "Véga Atelier",
+    "town": "Démo Albéa",
+    "lat": 43.565,
+    "lon": 5.125,
+    "aliases": [
+      "ASTRAL",
+      "Exemple 01"
+    ]
+  },
+  {
+    "label": "Arche Minérale",
+    "town": "Démo Albéa",
+    "lat": 43.576,
+    "lon": 5.151,
+    "aliases": [
+      "Exemple 02"
+    ]
+  },
+  {
+    "label": "Cité Étoile",
+    "town": "Démo Albéa",
+    "lat": 43.592,
+    "lon": 5.094,
+    "aliases": [
+      "Exemple 03"
+    ]
+  },
+  {
+    "label": "Nuage Opale",
+    "town": "Démo Albéa",
+    "lat": 43.545,
+    "lon": 5.148,
+    "aliases": [
+      "Exemple 04"
+    ]
+  },
+  {
+    "label": "Station Lunaire",
+    "town": "Démo Solaria",
+    "lat": 43.715,
+    "lon": 5.098,
+    "aliases": [
+      "Exemple 05"
+    ]
+  },
+  {
+    "label": "Pavillon Azur",
+    "town": "Démo Solaria",
+    "lat": 43.742,
+    "lon": 5.183,
+    "aliases": [
+      "Exemple 06"
+    ]
+  },
+  {
+    "label": "Vallon Iris",
+    "town": "Démo Solaria",
+    "lat": 43.726,
+    "lon": 5.024,
+    "aliases": [
+      "Exemple 07"
+    ]
+  },
+  {
+    "label": "Colline Hélios",
+    "town": "Démo Solaria",
+    "lat": 43.687,
+    "lon": 5.158,
+    "aliases": [
+      "Exemple 08"
+    ]
+  },
+  {
+    "label": "Campus Aurore",
+    "town": "Démo Miralis",
+    "lat": 43.618,
+    "lon": 4.841,
+    "aliases": [
+      "Exemple 09"
+    ]
+  },
+  {
+    "label": "Atelier Uranie",
+    "town": "Démo Miralis",
+    "lat": 43.643,
+    "lon": 4.777,
+    "aliases": [
+      "Exemple 10"
+    ]
+  },
+  {
+    "label": "Institut Solaire",
+    "town": "Démo Miralis",
+    "lat": 43.625,
+    "lon": 4.725,
+    "aliases": [
+      "Exemple 11"
+    ]
+  },
+  {
+    "label": "Maison Astrale",
+    "town": "Démo Miralis",
+    "lat": 43.647,
+    "lon": 4.898,
+    "aliases": [
+      "Exemple 12"
+    ]
+  },
+  {
+    "label": "Agora Rubis",
+    "town": "Démo Rubélia",
+    "lat": 43.435,
+    "lon": 5.639,
+    "aliases": [
+      "Exemple 13"
+    ]
+  },
+  {
+    "label": "Pavillon Érable",
+    "town": "Démo Célestia",
+    "lat": 43.518,
+    "lon": 5.382,
+    "aliases": [
+      "Exemple 14"
+    ]
+  },
+  {
+    "label": "Porte du Levant",
+    "town": "Démo Célestia",
+    "lat": 43.485,
+    "lon": 5.421,
+    "aliases": [
+      "Exemple 15"
+    ]
+  },
+  {
+    "label": "Parc Polaris",
+    "town": "Démo Célestia",
+    "lat": 43.533,
+    "lon": 5.432,
+    "aliases": [
+      "Exemple 16"
+    ]
+  },
+  {
+    "label": "Atelier Solstice",
+    "town": "Démo Célestia",
+    "lat": 43.501,
+    "lon": 5.322,
+    "aliases": [
+      "Exemple 17"
+    ]
+  },
+  {
+    "label": "Fabrique Saphir",
+    "town": "Démo Vesperis",
+    "lat": 43.342,
+    "lon": 5.495,
+    "aliases": [
+      "Exemple 18"
+    ]
+  },
+  {
+    "label": "Nef Indigo",
+    "town": "Démo Vesperis",
+    "lat": 43.346,
+    "lon": 5.541,
+    "aliases": [
+      "Exemple 19"
+    ]
+  },
+  {
+    "label": "Galerie Sidérale",
+    "town": "Démo Vesperis",
+    "lat": 43.372,
+    "lon": 5.522,
+    "aliases": [
+      "Exemple 20"
+    ]
+  },
+  {
+    "label": "Halle des Nuées",
+    "town": "Démo Vesperis",
+    "lat": 43.382,
+    "lon": 5.453,
+    "aliases": [
+      "Exemple 21"
+    ]
+  },
+  {
+    "label": "Studio Comète",
+    "town": "Démo Novalia",
+    "lat": 43.432,
+    "lon": 4.704,
+    "aliases": [
+      "Exemple 22"
+    ]
+  },
+  {
+    "label": "Rive des Astres",
+    "town": "Démo Novalia",
+    "lat": 43.465,
+    "lon": 4.751,
+    "aliases": [
+      "Exemple 23"
+    ]
+  },
+  {
+    "label": "Belvédère Luna",
+    "town": "Démo Novalia",
+    "lat": 43.449,
+    "lon": 4.643,
+    "aliases": [
+      "Exemple 24"
+    ]
+  },
+  {
+    "label": "Refuge Boréal",
+    "town": "Démo Novalia",
+    "lat": 43.413,
+    "lon": 4.716,
+    "aliases": [
+      "Exemple 25"
+    ]
+  },
+  {
+    "label": "Station Bêta",
+    "town": "Démo Équinoxe",
+    "lat": 43.751,
+    "lon": 4.638,
+    "aliases": [
+      "Exemple 26"
+    ]
+  }
+]

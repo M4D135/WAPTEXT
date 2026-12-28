@@ -1,0 +1,222 @@
+//! Consultation de l’annuaire depuis la console. L’interface choisit une
+//! branche et un type, jamais un serveur, un filtre LDAP ou des attributs.
+use super::{active, split_dn, Result, Value};
+
+pub(super) const CANCELLED: &str = "Consultation de l’annuaire interrompue.";
+const BAD: &str = "Critères de consultation d’annuaire incorrects.";
+const RANGE: &str = "Cette branche ne relève pas de l’établissement géré.";
+const STALE: &str = "Objet absent, déplacé ou modifié. Relisez le contenu de l’unité.";
+const MAX_DN: usize = 4096;
+
+// Périmètre de consultation validé sur le domaine Windows actif.
+fn root() -> &'static str {
+    &active().scope
+}
+fn text(s: &str, max: usize) -> bool {
+    !s.is_empty() && s.len() <= max && !s.chars().any(char::is_control)
+}
+pub(super) fn rdn_valid(rdn: &str, object: bool) -> bool {
+    let Some((kind, value)) = rdn.split_once('=') else {
+        return false;
+    };
+    if (!kind.eq_ignore_ascii_case("CN") && (object || !kind.eq_ignore_ascii_case("OU")))
+        || value.trim().is_empty()
+    {
+        return false;
+    }
+    // Les DN sont rendus par AD. Les virgules et autres caractères de
+    // structure ne sont acceptés que protégés selon la syntaxe des DN.
+    let mut chars = value.chars();
+    while let Some(c) = chars.next() {
+        match c {
+            '\\' => match chars.next() {
+                Some(' ' | ',' | '+' | ';' | '"' | '\\' | '<' | '>' | '=' | '#' | '/') => (),
+                Some(first) if first.is_ascii_hexdigit() => {
+                    let Some(last) = chars.next() else {
+                        return false;
+                    };
+                    if !last.is_ascii_hexdigit() || (first == '0' && last == '0') {
+                        return false;
+                    }
+                }
+                _ => return false,
+            },
+            ',' | '+' | ';' | '"' | '<' | '>' => return false,
+            _ => (),
+        }
+    }
+    true
+}
+fn in_scope(dn: &str, object: bool) -> bool {
+    if !text(dn, MAX_DN) {
+        return false;
+    }
+    let mut cursor = dn;
+    for depth in 0..=96 {
+        if cursor.eq_ignore_ascii_case(root()) {
+            return depth > 0 || !object;
+        }
+        let Some((rdn, parent)) = split_dn(cursor) else {
+            return false;
+        };
+        if !rdn_valid(rdn, depth == 0 && object) {
+            return false;
+        }
+        cursor = parent;
+    }
+    false
+}
+
+#[derive(Debug, Copy, Clone, PartialEq, Eq)]
+pub(super) enum Kind {
+    Branch,
+    All,
+    User,
+    Computer,
+    Group,
+}
+impl Kind {
+    fn parse(s: &str, detail: bool) -> Result<Self> {
+        match s {
+            "user" => Ok(Self::User),
+            "computer" => Ok(Self::Computer),
+            "group" => Ok(Self::Group),
+            "all" if !detail => Ok(Self::All),
+            _ => Err(BAD.into()),
+        }
+    }
+    pub(super) fn filter(self) -> &'static str {
+        match self {
+            Self::Branch => "(|(objectCategory=organizationalUnit)(objectCategory=container))",
+            Self::User => "(&(objectCategory=person)(objectClass=user))",
+            Self::Computer => "(objectCategory=computer)",
+            Self::Group => "(objectCategory=group)",
+            Self::All => "(|(&(objectCategory=person)(objectClass=user))(objectCategory=computer)(objectCategory=group))",
+        }
+    }
+}
+
+#[derive(Debug)]
+pub(super) struct Request {
+    pub(super) base: String,
+    pub(super) kind: Kind,
+    pub(super) recursive: bool,
+    pub(super) id: Option<String>,
+    query: String,
+    prefix: bool,
+}
+impl Request {
+    pub(super) fn parse(v: &Value) -> Result<Self> {
+        let o = v.as_object().ok_or(BAD)?;
+        let string = |key| -> Result<&str> {
+            match o.get(key) {
+                None => Ok(""),
+                Some(value) => value.as_str().ok_or_else(|| BAD.into()),
+            }
+        };
+        let boolean = |key| -> Result<bool> {
+            match o.get(key) {
+                None => Ok(false),
+                Some(value) => value.as_bool().ok_or_else(|| BAD.into()),
+            }
+        };
+        // Le pont WAPTEXT renseigne parfois la cible du bandeau sur chaque
+        // message. Elle n’est jamais utilisée pour fixer le périmètre LDAP.
+        let target = string("target")?;
+        if string("action")? != "DirectoryBrowse" || (!target.is_empty() && !text(target, 512)) {
+            return Err(BAD.into());
+        }
+        let op = string("op")?;
+        let allowed: &[&str] = match op {
+            "tree" => &["base"],
+            "list" => &["base", "kind", "query", "prefix", "recursive"],
+            "detail" => &["dn", "kind", "id"],
+            _ => return Err(BAD.into()),
+        };
+        if o.keys().any(|k| {
+            !matches!(k.as_str(), "action" | "op" | "target") && !allowed.contains(&k.as_str())
+        }) {
+            return Err(BAD.into());
+        }
+        let detail = op == "detail";
+        let base = match string(if detail { "dn" } else { "base" })? {
+            "" if !detail => root(),
+            dn if in_scope(dn, detail) => dn,
+            _ => return Err(RANGE.into()),
+        };
+        let id = if detail {
+            let id = string("id")?;
+            if id.len() != 36
+                || !id.as_bytes().iter().enumerate().all(|(i, b)| {
+                    if matches!(i, 8 | 13 | 18 | 23) {
+                        *b == b'-'
+                    } else {
+                        b.is_ascii_hexdigit()
+                    }
+                })
+                || id == "00000000-0000-0000-0000-000000000000"
+            {
+                return Err(STALE.into());
+            }
+            Some(id.to_ascii_lowercase())
+        } else {
+            None
+        };
+        let kind = if op == "tree" {
+            Kind::Branch
+        } else {
+            Kind::parse(string("kind")?, detail)?
+        };
+        let raw = string("query")?;
+        let query = raw.trim();
+        if !raw.is_empty() && (!text(raw, 512) || query.is_empty() || query.chars().count() > 128) {
+            return Err(
+                "Indiquez un nom, un identifiant ou un début de nom de 128 caractères au maximum."
+                    .into(),
+            );
+        }
+        let prefix = boolean("prefix")?;
+        if prefix && !query.is_empty() && query.chars().count() < 2 {
+            return Err("Précisez au moins deux caractères du début du nom.".into());
+        }
+        Ok(Self {
+            base: base.to_owned(),
+            kind,
+            recursive: boolean("recursive")?,
+            id,
+            query: query.to_owned(),
+            prefix,
+        })
+    }
+
+    pub(super) fn filter(&self) -> String {
+        let category = self.kind.filter();
+        if self.query.is_empty() {
+            return category.into();
+        }
+        // L’utilisateur ne fournit que des valeurs littérales. Seule la
+        // case « commence par » peut introduire un joker dans l’expression.
+        let mut term = String::new();
+        for c in self.query.chars() {
+            match c {
+                '*' => term.push_str(r"\2a"),
+                '(' => term.push_str(r"\28"),
+                ')' => term.push_str(r"\29"),
+                '\\' => term.push_str(r"\5c"),
+                _ => term.push(c),
+            }
+        }
+        if self.prefix {
+            term.push('*');
+        }
+        format!("(&{category}(|(name={term})(sAMAccountName={term})(displayName={term})(dNSHostName={term})(userPrincipalName={term})))")
+    }
+}
+
+#[cfg(any(test, windows))]
+pub(super) use result::*;
+#[cfg(any(test, windows))]
+mod result;
+
+#[cfg(test)]
+mod tests;

@@ -1,0 +1,4 @@
+Type;Id;VilleId;Nom;Alias;Latitude;Longitude;Contact
+Ville;1;;Ville témoin;;;;
+Site;2;1;Atelier / Est;Campus;46.5;2.5;CHAMP_EXCLU
+Site;3;1;Atelier Ouest;;46.7;2.1;

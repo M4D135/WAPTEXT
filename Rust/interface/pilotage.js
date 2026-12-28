@@ -1,0 +1,485 @@
+;(()=>{
+ 'use strict';
+ const byId=id=>document.getElementById(id);
+ const deploy=byId('deploiement'),wads=byId('wads'),acl=byId('acl');
+ if(!deploy||!wads||!acl||deploy.dataset.ready)return;
+ deploy.dataset.ready='1';
+ const clean=x=>String(x??'').trim();
+ const norm=x=>clean(x).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+ const fmt=n=>Number(n).toLocaleString('fr-FR');
+ const arr=v=>Array.isArray(v)?v:[];
+ const selected=()=>arr(window.wxAdmin?.targets?.());
+ const ids=items=>items.map(item=>clean(item.uuid));
+ const signature=items=>JSON.stringify(items.map(h=>[clean(h.uuid).toLowerCase(),clean(h.name),clean(h.fqdn)]));
+ const bytes=n=>n>=1073741824?fmt(Math.round(n/10737418.24)/100)+' Gio':n>=1048576?fmt(Math.round(n/10485.76)/100)+' Mio':n>=1024?fmt(Math.round(n/1024))+' Kio':fmt(n)+' o';
+ const el=(tag,cls='',text='')=>{const n=document.createElement(tag);n.className=cls;n.textContent=text;return n};
+ function box(cls,...children){const n=el('div',cls);n.append(...children);return n}
+ function identify(n,id){n.id=id;return n}
+ function ico(name){return window.icon(name)}
+ function button(text,icon,fn,cls='outline'){
+  const n=el('button',cls);n.type='button';
+  if(icon)n.append(ico(icon));n.append(el('span','',text));
+  n.onclick=()=>{if(!window.wxBusy?.())fn()};return n
+ }
+ function field(title,n){
+  const label=el('label','field');label.append(el('span','',title),n);return label
+ }
+ function input(id,title,type='text'){
+  const n=el('input');n.type=type;if(id)n.id=id;n.setAttribute('aria-label',title);
+  n.placeholder=title;n.autocomplete='off';n.spellcheck=false;return n
+ }
+ function select(id,title,options){
+  const n=el('select');if(id)n.id=id;n.setAttribute('aria-label',title);
+  for(const [key,text] of options)n.add(new Option(text,key));return n
+ }
+ function heading(icon,title,detail){
+  return box('title-row fill',box('icon-box',ico(icon)),box('fill',el('h2','',title),detail||''))
+ }
+ function card(...children){return box('card pa-card',...children)}
+ function tag(text,cls='blue'){return el('span','tag '+cls,text)}
+ function message(){
+  const n=el('div');n.hidden=true;n.setAttribute('role','status');
+  n.set=(value='',kind='')=>{n.className='note '+kind;n.textContent=value;n.hidden=!value};
+  return n
+ }
+ function metric(label,value,cls=''){
+  return box('pa-metric '+cls,el('span','caps',label),el('strong','',value))
+ }
+ const css=el('style','',`
+ .pa-admin{font-variant-numeric:tabular-nums;overflow-wrap:anywhere;gap:12px}
+ .pa-admin .pa-card{gap:13px;padding:17px 19px}
+ .pa-admin .pa-hero{background:radial-gradient(ellipse at 98% 0%,#dfe2ff,transparent 58%),linear-gradient(130deg,#f4fbff,#fff 78%);border-color:#bcd3f9}
+ .pa-admin .pa-hero .icon-box,.pa-admin .pa-main{background:linear-gradient(115deg,#086bdc,#5952ef);color:#fff;box-shadow:0 3px 9px #3961d128}
+ .pa-admin button.pa-main:hover:not(:disabled){background:linear-gradient(115deg,#0658bb,#453cdb)}
+ .pa-admin .pa-card h2{color:#193660;font-size:16px}
+ .pa-admin .pa-card .title-row small{display:block;margin-top:3px}
+ .pa-admin .note{font-size:12px;line-height:1.55}
+ .pa-admin .pa-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(126px,100%),1fr));gap:9px}
+ .pa-admin .pa-metric{border:1px solid #dfe8f9;background:linear-gradient(140deg,#fff,#f3f8ff);border-radius:11px;padding:10px 12px}
+ .pa-admin .pa-metric strong{display:block;font-size:20px;letter-spacing:-.4px;color:#234e99;margin-top:3px}
+ .pa-admin .pa-metric .caps{font-size:10px}
+ .pa-admin .pa-metric.warn strong{color:#91510a}
+ .pa-admin .pa-metric.ok strong{color:#007562}
+ .pa-admin .pa-metric.bad strong{color:#b12441}
+ .pa-admin .tag.bad{color:#9e2940;background:#ffe8ef}
+ .pa-admin .pa-flow{display:flex;align-items:flex-end;flex-wrap:wrap;gap:9px}
+ .pa-admin .pa-flow .field{flex:1;min-width:min(100%,183px)}
+ .pa-admin .pa-flow button{min-height:38px}
+ .pa-admin .pa-list{display:flex;flex-direction:column;min-width:0;gap:9px}
+ .pa-admin .pa-filter{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+ .pa-admin .pa-filter input[type=search]{flex:1;min-width:min(148px,100%)}
+ .pa-admin .pa-filter select,.pa-admin .pa-filter input{font-size:12px;padding:6px 9px;min-height:32px}
+ .pa-admin .pa-filter select{width:auto;max-width:100%}
+ .pa-admin .pa-holder{max-height:40vh;border:1px solid var(--line);border-radius:10px;overflow:auto;scrollbar-width:thin}
+ .pa-admin table{font-size:12px;text-align:left;width:100%;border-spacing:0;border-collapse:separate}
+ .pa-admin th,.pa-admin td{padding:9px 10px;line-height:1.45;border-bottom:1px solid #e8eff8;vertical-align:top;overflow-wrap:anywhere;min-width:100px}
+ .pa-admin th{position:sticky;top:0;background:#f1f6fc;color:#526781}
+ .pa-admin td:last-child{min-width:180px}
+ .pa-admin tbody tr:last-child td{border-bottom:0}
+ .pa-admin tbody tr:hover{background:#f6faff}
+ .pa-admin .pa-pages,.pa-admin .pa-pages input{font-size:12px;color:#495f79}
+ .pa-admin .pa-pages button{padding:4px 8px;min-height:29px;font-size:12px}
+ .pa-admin .pa-pages input{width:72px;padding:5px;text-align:center}
+ .pa-admin .pa-empty{background:#f7faff;border:1px dashed #cbd9ed;border-radius:10px;color:var(--secondary);padding:13px;font-size:13px}
+ .pa-admin details>summary{cursor:pointer;font-size:13px;font-weight:600;color:#1c54a8}
+ .pa-admin details[open]>summary{margin-bottom:11px}
+ .pa-admin .pa-picker{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
+ .pa-admin button.pa-choice{align-items:flex-start;justify-content:start;padding:12px;text-align:left;gap:10px;min-width:0;background:white;white-space:normal}
+ .pa-admin .pa-choice strong,.pa-admin .pa-choice small{display:block}
+ .pa-admin .pa-choice strong{font-size:13px;color:#274872}
+ .pa-admin .pa-choice small{font-size:11.5px;line-height:1.4;margin-top:4px;font-weight:400}
+ .pa-admin .pa-choice svg{color:#426dc5}
+ .pa-admin .pa-choice[aria-pressed=true]{background:linear-gradient(130deg,#f1f7ff,#eff1ff);border-color:#5988ed;box-shadow:inset 0 0 0 1px #5988ed}
+ .pa-admin .pa-choice[aria-pressed=true] strong{color:#144db7}
+ .pa-admin .pa-choice[aria-pressed=true] svg{color:#2958ed}
+ .pa-admin progress{width:100%;height:13px;accent-color:#2d67eb}
+ .pa-admin .pa-tips{margin:0;padding:0 0 0 19px;font-size:13px;color:#29466e}
+ .pa-admin .pa-tips li+li{margin-top:5px}
+ #deploy-confirm{width:min(725px,calc(100vw - 32px))}
+ #deploy-confirm .pa-holder{max-height:24vh}
+ #deploy-confirm .dialog-content{gap:12px}
+ #deploy-confirm p{white-space:pre-line;line-height:1.55}
+ #deploy-confirm .pa-dialog-controls{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+ @media(max-width:850px){.pa-admin .pa-picker{grid-template-columns:repeat(2,minmax(0,1fr))}}
+ @media(max-width:580px){.pa-admin .pa-picker{grid-template-columns:minmax(0,1fr)}.pa-admin .pa-card{padding:12px}.pa-admin button.pa-choice{padding:10px}.pa-admin .title-row{flex-wrap:nowrap}}
+ `);
+ document.head.append(css);
+ for(const root of [deploy,wads,acl])root.classList.add('pa-admin');
+ let generation=0,selectionKey='',catalogSerial=0;
+ function call(op,params,done,fail){
+  const g=generation;
+  if(window.wxBusy?.())return;
+  if(typeof window.wxAdmin?.call!=='function'){fail('Ouvrez WAPTEXT avec le lanceur Windows.');return}
+  window.wxAdmin.call(op,params,data=>{if(g===generation)done(data)},e=>{
+   if(g===generation)fail(clean(e)||'Opération interrompue.')
+  })
+ }
+ // Seules les lignes de la page courante entrent dans le DOM.
+ function grid(title,columns,items,filter){
+  const query=input('','Filtrer les résultats','search'),toolbar=box('pa-filter',query);
+  const itemsView=items.map(row=>{
+   const cells=columns.map(([key,,format])=>format?format(row[key],row):clean(row[key]));
+   return {row,cells,search:norm(cells.map(c=>c?.textContent??c).join(' '))}
+  });
+  const choice=filter?select('',filter.label,[['',filter.label],...filter.options]):null;
+  if(choice)toolbar.append(choice);
+  const count=el('small');count.setAttribute('aria-live','polite');toolbar.append(count);
+  const table=el('table');table.setAttribute('aria-label',title);
+  const header=el('thead'),titles=el('tr'),body=el('tbody');
+  for(const [,label] of columns){const h=el('th','',label);h.scope='col';titles.append(h)}
+  header.append(titles);table.append(header,body);
+  const holder=box('pa-holder',table);holder.tabIndex=0;
+  const empty=el('div','pa-empty');
+  const prev=button('Précédent','',()=>draw(page-1)),next=button('Suivant','',()=>draw(page+1));
+  const num=input('','Numéro de page','number');num.min='1';
+  const pages=el('span'),nav=box('actions pa-pages',prev,el('span','','Page'),num,pages,next);
+  num.onchange=()=>draw(num.value);num.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();draw(num.value)}};
+  let filtered=[],page=1;
+  function draw(n){
+   const last=Math.max(1,Math.ceil(filtered.length/50));
+   page=Math.min(last,Math.max(1,Math.floor(+n)||1));num.value=page;num.max=last;
+   pages.textContent='sur '+fmt(last);prev.disabled=page===1;next.disabled=page===last;
+   nav.hidden=last<=1;holder.hidden=!filtered.length;empty.hidden=!!filtered.length;
+   empty.textContent=items.length?'Aucune ligne ne correspond aux filtres.':'Aucune donnée disponible.';
+   count.textContent=fmt(filtered.length)+' / '+fmt(items.length);
+   const fragment=document.createDocumentFragment();
+   for(const {cells} of filtered.slice((page-1)*50,page*50)){
+    const row=el('tr');
+    for(const c of cells){const td=el('td');td.append(c||'—');row.append(td)}
+    fragment.append(row)
+   }
+   body.replaceChildren(fragment);holder.scrollTop=0
+  }
+  function apply(){
+   const terms=norm(query.value).split(/\s+/).filter(Boolean);
+   filtered=itemsView.filter(x=>(!choice?.value||x.row[filter.key]===choice.value)&&terms.every(t=>x.search.includes(t)));
+   draw(1)
+  }
+  query.oninput=apply;if(choice)choice.onchange=apply;
+  apply();toolbar.hidden=!items.length;
+  return box('pa-list',toolbar,holder,empty,nav)
+ }
+ function disclosure(text,...children){
+  const n=el('details');n.append(el('summary','',text),...children);return n
+ }
+ function targetGrid(items){return grid('Postes sélectionnés',[['name','Poste'],['fqdn','Nom DNS'],['uuid','UUID WAPT']],items)}
+ const selectionPanels=[];
+ function selectionPanel(){
+  const count=el('h2'),caption=el('small'),details=disclosure('Voir les postes');
+  const go=button('Choisir les postes','fleet',()=>window.show('Postes'));
+  const root=card(box('between',box('title-row fill',box('icon-box',ico('monitor')),box('fill',count,caption)),go),details);
+  root.classList.add('pa-hero');count.setAttribute('aria-live','polite');
+  selectionPanels.push(items=>{
+   count.textContent=items.length?fmt(items.length)+(items.length>1?' postes sélectionnés':' poste sélectionné'):'Aucun poste sélectionné';
+   go.lastChild.textContent=items.length?'Modifier la sélection':'Choisir les postes';
+   caption.textContent=items.length?'Sélection de la page Postes, toutes pages confondues.':'Cochez les machines dans Postes et vérifiez les filtres.';
+   details.open=false;details.hidden=!items.length;
+   details.replaceChildren(details.firstElementChild);
+   details.ontoggle=()=>{if(details.open&&details.childElementCount===1)details.append(targetGrid(items))}
+  });
+  return root
+ }
+ const operations=[
+  ['install','Installer','Déployer un paquet du dépôt.','download',true],
+  ['remove','Désinstaller','Retirer un paquet des postes.','trash',true],
+  ['auditPackage','Auditer un paquet','Contrôler le paquet indiqué.','scan',true],
+  ['audit','Auditer les postes','Lancer les audits WAPT.','inventory',false],
+  ['update','Actualiser l’index','Relire les dépôts WAPT.','rotate',false],
+  ['upgrade','Mettre à niveau','Appliquer les mises à jour en attente.','upload',false]
+ ];
+ let capability=null,operation=operations[0],sending=false,planSerial=0;
+ const err=message(),ops=box('pa-picker');ops.setAttribute('role','group');ops.setAttribute('aria-label','Action distante');
+ const capabilityMsg=el('small','','Vérifiez la version et les commandes disponibles avant de préparer une action.');
+ const verify=identify(button('Vérifier le client','shield',capabilities),'deploy-check');
+ const pkg=input('deploy-package','Nom exact du paquet WAPT');
+ pkg.placeholder='Ex. tis-7zip';pkg.maxLength=255;
+ // La liste regroupe les versions. Seul le nom entre dans la demande, après préparation.
+ const catalog=window.wxPackages.create({id:'deploy-catalog',versions:false,onPick:name=>{
+  pkg.value=name;planSerial++;renderFav();err.set()
+ }});
+ // Les catégories sont des raccourcis de recherche. Seul un nom de paquet est proposé à l'agent.
+ let availablePackages=[],kind='Tout';
+ const types=new Map([
+   ['Tout',null],['EXE / MSI',/\b(exe|msi|msix|setup|installateur)\b/],
+   ['Scripts',/\b(script[s]?|cmd|bat|vbs|js|ps1|py|python|powershell|node|wscript)\b/],
+   ['Diagnostic',/\b(diagnostic[s]?|audit|bilan|controle|inventaire)\b/],
+   ['Horaires',/waptext-horaires/]
+ ]);
+ const launchBar=box('actions'),favorites=box('actions'),mini=el('small','',
+  'Le lanceur utilise les paquets du dépôt. Les catégories se basent sur le nom et la description. Le paquet doit déjà contenir le programme ou le script et être approuvé pour les postes visés.');
+ const launch=box('stack',box('between',el('h3','','Lanceur WAPT'),launchBar),mini,favorites);
+ launch.hidden=true;
+ const starred=new Set();
+ const star=button('Épingler pour la session','plus',()=>{
+  const item=availablePackages.find(p=>p.name===pkg.value.trim());
+  if(!item){err.set('Choisissez un paquet du catalogue chargé.','warning');return}
+  if(starred.has(item.name))starred.delete(item.name);
+  else if(starred.size<12)starred.add(item.name);
+  else{err.set('Douze raccourcis actifs. Retirez un favori.','warning');return}
+  renderFav()
+ },'outline');
+ function renderFav(){
+  favorites.replaceChildren(star);
+  star.textContent=starred.has(pkg.value.trim())?'Retirer des favoris':'Épingler pour la session';
+  for(const name of starred)favorites.append(button(name,'box',()=>{
+   if(!availablePackages.some(p=>p.name===name))return;
+   kind='Tout';filterPackages();pkg.value=name;pkg.dispatchEvent(new Event('input',{bubbles:true}))
+  },'soft'))
+ }
+ function filterPackages(){
+  const rule=types.get(kind);
+  const items=availablePackages.filter(r=>!rule||rule.test(norm([r.name,r.description].join(' ').replaceAll('_',' '))));
+  catalog.load(items);catalog.reflect(pkg.value.trim());
+  for(const b of launchBar.children){const yes=b.textContent===kind;b.setAttribute('aria-pressed',String(yes));b.className=yes?'gradient':'outline'}
+  renderFav()
+ }
+ function indexPackages(rows){
+  availablePackages=rows.filter(r=>r&&clean(r.name));kind='Tout';launch.hidden=!availablePackages.length;
+  for(const name of starred)if(!availablePackages.some(r=>r.name===name))starred.delete(name);
+  if(launch.hidden){catalog.clear();favorites.replaceChildren()}else filterPackages()
+ }
+ for(const title of types.keys())launchBar.append(button(title,'',()=>{
+  kind=title;pkg.value='';planSerial++;filterPackages();err.set();catalog.search.focus()
+ }));
+ pkg.addEventListener('input',renderFav);
+
+ const loadCatalog=button('Charger le catalogue','box',()=>{
+  const serial=++catalogSerial;
+  if(!window.wxSource?.catalog){err.set('Catalogue indisponible. Saisissez le nom exact du paquet.','warning');return}
+  window.wxSource.catalog(data=>{
+   if(serial!==catalogSerial)return;
+   const rows=arr(data?.packages),available=rows.some(p=>clean(p?.name));
+   indexPackages(rows);
+   err.set(data?.warning||(!available?'Catalogue vide. Saisissez le nom exact du paquet.':''),'warning');
+   if(operation[4]&&!deploy.hidden)(available?catalog.search:pkg).focus()
+  })
+ });
+ const pkgRow=box('stack',box('pa-flow',field('Paquet WAPT',pkg),loadCatalog),launch,catalog.root);
+ const preview=identify(button('Préparer la demande','right',prepareDeploy,'pa-main'),'deploy-prepare');
+ const explanation=el('small','','L’envoi nécessite une confirmation distincte. Un échec interrompt les demandes suivantes.');
+ const outcome=box('stack');outcome.hidden=true;
+ const progress=el('progress');progress.setAttribute('aria-label','Progression de l’envoi WAPT');
+ const stage=el('p'),stop=button('Arrêter','stop',()=>{},'danger');
+ stop.onclick=()=>{if(sending){byId('stop')?.click();stop.disabled=true}};
+ const running=card(box('between',stage,stop),progress,el('small','','L’arrêt laisse en place les demandes déjà envoyées.'));running.hidden=true;
+ deploy.append(selectionPanel(),card(box('between',heading('shield','Client WAPT',capabilityMsg),verify)),
+  card(heading('play','Action à envoyer'),ops,pkgRow,err,box('between',box('fill',explanation),preview)),running,outcome);
+ for(const item of operations){
+  const b=button('','',()=>choose(item),'outline pa-choice');
+  b.dataset.deployOp=item[0];b.replaceChildren(ico(item[3]),box('fill',el('strong','',item[1]),el('small','',item[2])));
+  ops.append(b)
+ }
+ function choose(item){
+  operation=item;planSerial++;pkgRow.hidden=!item[4];err.set();
+  for(const b of ops.children)b.setAttribute('aria-pressed',String(b.dataset.deployOp===item[0]));
+  updateButtons()
+ }
+ pkg.oninput=()=>{planSerial++;err.set();catalog.reflect(pkg.value.trim())};
+ function capabilities(){
+  capability=null;capabilityMsg.textContent='Vérification en cours…';err.set();updateButtons();
+  call('Capabilities',{},data=>{
+   capability=data;
+   capabilityMsg.textContent=[data.version?'wapt-get '+data.version:'',data.available?'Commandes disponibles. Les droits restent à vérifier à l’envoi.':data.reason||'Client incompatible.'].filter(Boolean).join(' · ');
+   if(data.available&&!arr(data.actions).includes(operation[0])){
+    const possible=operations.find(i=>arr(data.actions).includes(i[0]));if(possible)choose(possible)
+   }
+   updateButtons()
+  },text=>{capabilityMsg.textContent=text;updateButtons()})
+ }
+ function prepareDeploy(){
+  const name=operation[4]?pkg.value.trim():'',op=operation[0],uuids=ids(selected());
+  if(!capability?.available||!arr(capability.actions).includes(op)||!uuids.length)return;
+  if(operation[4]&&!/^[a-z0-9][a-z0-9_.+-]{0,254}$/i.test(name)){
+   pkg.focus();err.set('Indiquez un seul nom de paquet, sans version ni paramètre.','warning');return
+  }
+  const serial=++planSerial;err.set();
+  call('Deploy',{operation:op,package:name,uuids},data=>{
+   const wanted=new Set(uuids.map(norm)),returned=new Set(ids(arr(data.targets)).map(norm));
+   if(serial!==planSerial||signature(selected())!==selectionKey||!data.token||!clean(data.question)||
+     data.op!==op||clean(data.package)!==name||data.count!==uuids.length||arr(data.targets).length!==uuids.length||
+     returned.size!==uuids.length||wanted.size!==uuids.length||[...returned].some(id=>!id||!wanted.has(id))){
+    err.set('La sélection ou la demande a changé. Vérifiez les postes et recommencez.','warning');return
+   }
+   showPlan(data,serial)
+  },text=>err.set(text,'warning'))
+ }
+ const dialog=identify(el('dialog','pa-admin'),'deploy-confirm');dialog.setAttribute('aria-labelledby','deploy-title');
+ document.body.append(dialog);
+ dialog.onclose=()=>{if(!dialog.open)dialog.replaceChildren()};
+ function showPlan(plan,serial){
+  const title=identify(el('h2','','Confirmer l’action distante'),'deploy-title');
+  const cancel=button('Annuler','',()=>dialog.close());
+  const confirm=identify(button('Confirmer l’envoi','play',approve,'danger'),'deploy-send');
+  const howMany=input('deploy-number','Nombre de postes');howMany.inputMode='numeric';
+  const verifyCount=field('Saisissez le nombre de postes pour confirmer',howMany);
+  verifyCount.hidden=plan.count===1;
+  function valid(){return plan.count===1||howMany.value.trim()===String(plan.count)}
+  howMany.oninput=()=>{confirm.disabled=!valid()};confirm.disabled=!valid();
+  function approve(){
+   if(!dialog.open||!valid())return;
+   dialog.close();
+   if(serial!==planSerial||selectionKey!==signature(selected())){
+    err.set('La sélection a changé. Préparez une nouvelle demande.','warning');return
+   }
+   planSerial++;sending=true;running.hidden=false;outcome.hidden=true;outcome.replaceChildren();
+   progress.max=plan.count;progress.value=0;stage.textContent='Transmission des demandes…';stop.disabled=false;
+   updateButtons();
+   call('DeployConfirm',{token:plan.token,answer:plan.question},data=>{
+    finish();renderOutcome(data)
+   },text=>{finish();err.set(text+' Vérifiez le journal WAPT avant toute relance.','warning')})
+  }
+  const review=box('stack dialog-content',title,el('p','',plan.question),
+    disclosure('Examiner les '+fmt(plan.count)+' cibles',targetGrid(plan.targets)),verifyCount,
+    box('pa-dialog-controls',cancel,confirm));
+  dialog.replaceChildren(review);dialog.showModal();cancel.focus()
+ }
+ function finish(){sending=false;running.hidden=true;stage.textContent='';progress.value=0;updateButtons()}
+ window.addEventListener('wxAdminProgress',event=>{
+  if(!sending)return;
+  const p=event.detail||{};
+  stage.textContent=[p.status,p.stats].filter(Boolean).join(' · ');
+  if(p.total>0)progress.max=p.total;
+  if(Number.isFinite(p.done))progress.value=p.done;
+  if(p.canStop===false)stop.disabled=true
+ });
+ function renderOutcome(data){
+  const labels=[['sent','Acceptées','ok'],['failed','Échecs','bad'],['unknown','À vérifier','warn'],['skipped','Non envoyées','']];
+  const label={sent:'Acceptée',failed:'Échec',unknown:'À vérifier',skipped:'Non envoyée'};
+  const detail=grid('Résultats de l’envoi',[['name','Poste'],['fqdn','Nom DNS'],
+    ['status','Demande',s=>tag(label[s]||'Indéterminée',labels.find(l=>l[0]===s)?.[2]||'')],['detail','Détail']],arr(data.rows),
+    {label:'Tous les états',key:'status',options:labels});
+  const action=operations.find(item=>item[0]===data.op)?.[1];
+  outcome.replaceChildren(card(heading('logs',data.cancelled?'Envoi interrompu':'Dernier envoi',el('small','',[action,data.package].filter(Boolean).join(' · '))),
+   box('pa-metrics',...labels.map(([key,title,cls])=>metric(title,fmt(data[key]),cls))),
+   el('p','',data.message||'Vérifiez les résultats dans WAPT.'),detail));
+  outcome.hidden=false;outcome.scrollIntoView({block:'nearest'})
+ }
+ // WADS · préparation d’un fichier d’import et inspection de supports locaux.
+ const wadsNotice=message(),scanNotice=message(),batch=box('stack'),media=box('stack');
+ let batchKey='',wadsSerial=0;
+ const preflight=identify(button('Vérifier la sélection','scan',checkWads,'pa-main'),'wads-prepare');
+ const save=identify(button('Enregistrer le CSV…','download',saveWads),'wads-save');
+ const inspect=identify(button('Choisir un dossier…','folder',scanWads),'wads-inspect');
+ wads.append(selectionPanel(),
+  card(heading('list','Préparer une liste WADS',el('small','','Contrôle des noms de postes et des adresses MAC de démarrage.')),
+   el('p','','Les données proviennent de WAPT. Ce fichier sert à l’import dans WADS et ne déclenche aucune réinstallation.'),
+   box('actions',preflight,save),wadsNotice,batch),
+  card(box('between',heading('windows','Supports de déploiement',el('small','','Examiner un dossier local contenant les images et les pilotes.')),inspect),
+   scanNotice,media));
+ function clearBatch(){
+  wadsSerial++;batchKey='';batch.replaceChildren();batch.hidden=true;wadsNotice.set()
+ }
+ function checkWads(){
+  clearBatch();updateButtons();
+  const serial=wadsSerial,items=selected(),sig=signature(items);
+  if(!items.length||sig!==selectionKey)return;
+  call('WadsPrepare',{uuids:ids(items)},data=>{
+   if(serial!==wadsSerial||sig!==signature(selected()))return;
+   const issues=arr(data.issues),valid=data.valid,complete=valid===items.length&&data.total===valid&&!issues.length&&!!clean(data.csv);
+   if(complete)batchKey=sig;
+   const report=box('pa-metrics',metric('Postes',fmt(data.total)),metric('Valides',fmt(valid),'ok'),metric('À corriger',fmt(data.total-valid),issues.length?'warn':''));
+   batch.replaceChildren(report);
+   if(issues.length){
+    batch.append(grid('Anomalies WADS',[['row','Ligne'],['name','Poste'],['reason','À corriger']],issues));
+   }else if(complete){
+    // Aperçu du fichier produit localement par le module WADS (deux champs validés).
+    const csv=el('textarea','mono');csv.readOnly=true;csv.rows=6;csv.spellcheck=false;csv.value=data.csv;
+    csv.setAttribute('aria-label','Aperçu du fichier WADS');
+    batch.append(disclosure('Afficher le fichier d’import',csv))
+   }
+   batch.hidden=false;
+   wadsNotice.set([complete?'Liste prête à enregistrer.':'Corrigez la sélection ou les données d’inventaire avant d’enregistrer.',data.warning].filter(Boolean).join(' '),complete?'success':'warning');
+   updateButtons()
+  },text=>wadsNotice.set(text,'warning'))
+ }
+ function saveWads(){
+  const items=selected();
+  if(!batchKey||batchKey!==signature(items)){syncSelection();return}
+  const serial=wadsSerial;
+  call('WadsSave',{uuids:ids(items)},data=>{
+   if(serial===wadsSerial)wadsNotice.set([data.message,bytes(data.bytes)].filter(Boolean).join(' · '),'success')
+  },text=>wadsNotice.set(text,'warning'))
+ }
+ function scanWads(){
+  scanNotice.set();media.hidden=true;media.replaceChildren();
+  call('WadsInspect',{},data=>{
+   const kinds=[['iso','ISO'],['wim','WIM'],['answer','Réponses'],['drivers','Pilotes'],['boot','Démarrage'],['archive','Archives']];
+   const status=s=>s==='OK'?tag('OK','ok'):s==='ERROR'?tag('Erreur','bad'):tag('À vérifier','warn');
+   const summary=box('pa-metrics',...kinds.map(([key,label])=>metric(label,fmt(data.counts?.[key]??0))));
+   media.append(summary,el('small','',fmt(data.total)+' fichiers · '+bytes(data.bytes)+' · '+fmt(data.skipped)+' éléments ignorés'),
+    grid('Contrôles des supports',[['name','Contrôle'],['status','État',status],['detail','Observation']],arr(data.checks)),
+    disclosure('Fichiers inspectés',grid('Fichiers inspectés',[['path','Chemin relatif'],['kind','Type',k=>kinds.find(item=>item[0]===k)?.[1]||'—'],
+     ['bytes','Taille',bytes],['status','État',status],['detail','Observation']],arr(data.files),
+     {label:'Tous les types',key:'kind',options:kinds})));
+   media.hidden=false;scanNotice.set(data.warning)
+  },text=>scanNotice.set(text,'warning'))
+ }
+ // ACL · les réglages natifs restent côté Rust. Seule la synthèse est présentée.
+ const profiles=[['audit','Revue générale'],['view','Consultation'],['reports','Rapports'],['deployment','Déploiement']];
+ const profile=select('acl-profile','Mission de référence',profiles);
+ const checkAcl=identify(button('Examiner mes droits','shield',()=>readAcl(false),'pa-main'),'acl-review');
+ const fileAcl=identify(button('Choisir waptserver.ini…','folder',()=>readAcl(true)),'acl-file');
+ const review=box('stack'),aclNotice=message();
+ const aclSession=card(heading('user','Droits de la session WAPT',el('small','','Analyse des droits déclarés à la connexion, par périmètre.')),
+  box('pa-flow',field('Mission de référence',profile),checkAcl),
+  el('p','','Le choix de la mission adapte les recommandations. Aucun droit ni rôle n’est modifié.'));
+ aclSession.classList.add('pa-hero');
+ acl.append(aclSession,card(box('between',heading('lock','Configuration du serveur',
+  el('small','','Analyse locale des paramètres de connexion et des droits LDAP. Les valeurs sensibles restent masquées.')),fileAcl)),aclNotice,review);
+ function resetReview(){review.replaceChildren();review.hidden=true;aclNotice.set()}
+ profile.onchange=resetReview;
+ function readAcl(file){
+  resetReview();
+  call(file?'AclFile':'Acl',file?{}:{profile:profile.value},data=>{
+   const labels=[['high','Prioritaire','bad'],['review','À examiner','warn'],['info','Information','blue']];
+   const entries=arr(data.rows);
+   const report=card(heading('shield',data.source||'Résultat de la revue',el('small','',
+    [file?'Fichier local':profiles.find(x=>x[0]===data.profile)?.[1],data.summary].filter(Boolean).join(' · '))));
+   if(entries.length){
+    const tiles=box('pa-metrics',...labels.map(([key,label,cls])=>metric(label,fmt(entries.filter(r=>r.level===key).length),cls)));
+    const columns=[['level','Priorité',key=>{const x=labels.find(l=>l[0]===key);return tag(x?.[1]||'Indéterminée',x?.[2]||'warn')}],
+     ['scope','Périmètre'],['name','Droit ou contrôle'],['status','Observation'],['advice','Recommandation']];
+    report.append(tiles,grid('Revue des droits',columns,entries,{label:'Toutes les priorités',key:'level',options:labels}))
+   }else report.append(el('div','pa-empty','Aucun droit exploitable dans les données reçues.'));
+   if(data.warning)report.append(el('div','note'+(entries.length?'':' warning'),data.warning));
+   if(arr(data.recommendations).length){
+    const tips=el('ul','pa-tips');
+    for(const text of data.recommendations)tips.append(el('li','',text));
+    report.append(el('h3','','Points à vérifier'),tips)
+   }
+   review.replaceChildren(report);review.hidden=false
+  },text=>aclNotice.set(text,'warning'))
+ }
+ function updateButtons(){
+  const items=selected(),active=arr(capability?.actions);
+  const ready=!!items.length&&signature(items)===selectionKey;
+  preflight.disabled=!ready;save.disabled=!ready||batchKey!==selectionKey;
+  preview.disabled=sending||!ready||!capability?.available||!active.includes(operation[0]);
+  for(const b of ops.children)b.disabled=sending||(!!capability?.available&&!active.includes(b.dataset.deployOp));
+  pkg.disabled=loadCatalog.disabled=verify.disabled=catalog.root.inert=sending
+ }
+ function syncSelection(force=false){
+  const items=force?[]:selected(),sig=signature(items);
+  if(force||sig!==selectionKey){
+   selectionKey=sig;planSerial++;
+   if(dialog.open)dialog.close();
+   clearBatch();err.set();
+   for(const render of selectionPanels)render(items)
+  }
+  updateButtons()
+ }
+ function clear(){
+  generation++;catalogSerial++;capability=null;sending=false;
+  dialog.close();dialog.replaceChildren();
+  starred.clear();indexPackages([]);pkg.value='';
+  capabilityMsg.textContent='Vérifiez la version et les commandes disponibles avant de préparer une action.';
+  profile.value='audit';resetReview();scanNotice.set();
+  outcome.replaceChildren();outcome.hidden=true;media.replaceChildren();media.hidden=true;
+  running.hidden=true;stage.textContent='';progress.value=0;
+  choose(operations[0]);syncSelection(true)
+ }
+ window.addEventListener('wxSelection',()=>syncSelection());
+ window.addEventListener('wxClear',clear);
+ window.addEventListener('wxLogout',clear);
+ clear();queueMicrotask(()=>syncSelection())
+})();

@@ -1,0 +1,1 @@
+version(); whoami(); hosts.count(); hosts.stats("online"); hosts.stats("status");

@@ -1,0 +1,14 @@
+{
+  "OUSite": [
+    {
+      "Nom": "Campus",
+      "OU": "OU=Campus,OU=Test,DC=example,DC=invalid"
+    }
+  ],
+  "TAGS": [
+    {
+      "Site": "Campus",
+      "Tag": "ZA"
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+WAPTEXT 3.4-1 • édition générique de développement
+
+Recette locale du 28 décembre 2026. Linux x64 et compilation croisée Rust 1.90 vers x86_64-pc-windows-gnu. Les tests de navigateur utilisent des données fictives et un pont simulé.
+
+• 319 tests Rust dans le projet principal, dont 288 dans la bibliothèque et 4 tests CLI.
+• 5 tests Rust sur le moteur d’horaires et 7 tests Python simulant son intégration.
+• 9 tests Rust du préparateur autonome, dont la projection, les conflits, la reprise et la validation avant export.
+• 33 suites JavaScript du produit sur les jeux synthétiques. Les 16 recettes CLI ont été exécutées en démonstration.
+• Le test supplémentaire de l’atelier relie Chromium au moteur Rust natif hors Windows. Il vérifie la fusion des trois formats et l’export en mémoire. Le master d’exemple a été relu par le lecteur de l’application.
+• Cinq entrées de l’adaptateur WAPT simulées. Vérification du refus de gestionnaire modifié. Contrôle du manifeste de distribution et de la présence des neuf éléments dans l’installateur.
+• Quatre tests isolés de la transformation de dépendances dans Chantiers. Aucune publication de paquet machine. L’interface de dépannage demeure expérimentale.
+
+Hors recette locale
+La compilation croisée ne lance pas Windows. Aucun test sur un serveur d’entreprise, aucun SSO réel, aucune modification d’ACL, de poste, de service ou d’annuaire et aucun déploiement d’image. Le dialogue natif du préparateur, le cycle installation et retrait, les opérations privilégiées et le workflow Windows MSVC doivent être validés indépendamment. Les livrables DEV sont non signés.

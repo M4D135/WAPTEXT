@@ -1,0 +1,15 @@
+package           : local-waptext-horaires
+version           : 1.0-1
+architecture      : x64
+section           : base
+priority          : optional
+name              : WAPTEXT Horaires
+maintainer        : Équipe WAPTEXT
+description       : Local Windows scheduling of the WAPT service
+description_fr    : Horaires du service WAPT sur ce poste avec retour au mode initial lors du retrait.
+target_os         : windows
+min_os_version    : 10.0
+maturity          : DEV
+depends           :
+conflicts         :
+package_uuid      : e5176f34-3852-4455-aa6d-2f20d371703a

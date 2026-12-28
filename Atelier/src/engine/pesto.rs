@@ -1,0 +1,143 @@
+//! Projection des sites Pesto sans recopier la configuration ni les chemins LDAP.
+use super::{clean, normalize, valid_code, FMT};
+use serde_json::{json, Value};
+use std::collections::{BTreeMap, BTreeSet};
+
+const INVALID: &str = "Configuration Pesto invalide. Vérifiez OUSite, Nom et OU.";
+const AMBIGUOUS: &str = "Plusieurs sites Pesto partagent un nom, un alias ou un code. Corrigez les doublons avant l’import.";
+
+fn name(raw: &str) -> Result<&str, String> {
+    let s = raw.trim();
+    if !clean(s)
+        || normalize(s).is_empty()
+        || !s
+            .chars()
+            .all(|c| c.is_alphanumeric() || " -_'’()".contains(c))
+    {
+        return Err(INVALID.into());
+    }
+    Ok(s)
+}
+
+// Un seul RDN est conservé. Pas d'interprétation partielle des DN échappés ou composites.
+fn leaf(raw: &str) -> Result<&str, String> {
+    if raw.len() > 2048 || raw.contains(['\\', '+']) {
+        return Err(INVALID.into());
+    }
+    let mut result = None;
+    let mut domain = false;
+    for item in raw.split(',') {
+        let (kind, part) = item.trim().split_once('=').ok_or(INVALID)?;
+        if kind.eq_ignore_ascii_case("OU") && !domain && !part.is_empty() {
+            if result.is_none() {
+                result = Some(name(part)?);
+            }
+        } else if kind.eq_ignore_ascii_case("DC") && !part.is_empty() && result.is_some() {
+            domain = true;
+        } else {
+            return Err(INVALID.into());
+        }
+    }
+    result.ok_or_else(|| INVALID.into())
+}
+
+pub fn parse(value: &Value) -> Result<Value, String> {
+    let sites = value["OUSite"]
+        .as_array()
+        .filter(|v| (1..=250).contains(&v.len()))
+        .ok_or(INVALID)?;
+    let mut places = vec![];
+    let mut names = BTreeMap::new();
+    for row in sites {
+        let label = name(row["Nom"].as_str().ok_or(INVALID)?)?;
+        let alias = leaf(row["OU"].as_str().ok_or(INVALID)?)?;
+        let mut aliases = vec![];
+        if normalize(alias) != normalize(label) {
+            aliases.push(alias);
+        }
+        for token in [label].into_iter().chain(aliases.iter().copied()) {
+            if names.insert(normalize(token), places.len()).is_some() {
+                return Err(AMBIGUOUS.into());
+            }
+        }
+        places.push(
+            json!({"label":label,"aliases":aliases,"town":"","lat":null,"lon":null,"code":""}),
+        );
+    }
+    let mut codes = BTreeSet::new();
+    if let Some(tags) = value.get("TAGS") {
+        for tag in tags.as_array().filter(|v| v.len() <= 4096).ok_or(INVALID)? {
+            // Les motifs Pesto et les rapprochements approximatifs ne donnent aucun code.
+            let Ok(site) = name(tag["Site"].as_str().unwrap_or_default()) else {
+                continue;
+            };
+            let Some(&index) = names.get(&normalize(site)) else {
+                continue;
+            };
+            let place = &mut places[index];
+            if !std::iter::once(&place["label"])
+                .chain(place["aliases"].as_array().unwrap())
+                .any(|n| {
+                    n.as_str()
+                        .is_some_and(|s| s.to_lowercase() == site.to_lowercase())
+                })
+            {
+                continue;
+            }
+            let code = tag["Tag"]
+                .as_str()
+                .ok_or(INVALID)?
+                .trim()
+                .to_ascii_uppercase();
+            if !valid_code(&code)
+                || code.len() != 2
+                || !code.bytes().all(|b| b.is_ascii_uppercase())
+            {
+                return Err(INVALID.into());
+            }
+            if place["code"] == code {
+                continue;
+            }
+            if place["code"] != "" || !codes.insert(code.clone()) {
+                return Err(AMBIGUOUS.into());
+            }
+            place["code"] = json!(code);
+        }
+    }
+    Ok(json!({"format":FMT,"places":places}))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn projection_stricte() {
+        let cfg = json!({"OUSite":[{"Nom":"Atelier","OU":"OU=Nord,OU=Parent,DC=example,DC=invalid","Compte":"exclu"}],"TAGS":[{"Site":"Nord","Tag":"ab"}],"CONF":[{"Domaine":"exclu","Password":"exclu"}]});
+        assert_eq!(
+            parse(&cfg).unwrap(),
+            json!({"format":FMT,"places":[{"label":"Atelier","aliases":["Nord"],"town":"","lat":null,"lon":null,"code":"AB"}]})
+        );
+    }
+    #[test]
+    fn sans_code_implicite() {
+        let mut cfg =
+            json!({"OUSite":[{"Nom":"Est","OU":"OU=Est"}],"TAGS":[{"Site":"*Est*","Tag":"AB"}]});
+        assert_eq!(parse(&cfg).unwrap()["places"][0]["code"], "");
+        cfg["TAGS"] = json!([{"Site":"Est","Tag":"AB"},{"Site":"Est","Tag":"XX"}]);
+        assert!(parse(&cfg).is_err());
+    }
+    #[test]
+    fn refuse_les_collisions_et_les_chemins() {
+        for ou in [
+            "OU=Nord",
+            "CN=Compte,DC=invalid",
+            "OU=abc+CN=def",
+            "OU=user@example.invalid",
+        ] {
+            assert!(parse(
+                &json!({"OUSite":[{"Nom":"Nord","OU":"OU=Site"},{"Nom":"Sud","OU":ou}]})
+            )
+            .is_err());
+        }
+    }
+}

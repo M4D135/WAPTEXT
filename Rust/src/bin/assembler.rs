@@ -1,0 +1,80 @@
+//! Assemble la WebView livrée à partir des modules du dossier interface.
+//! Par défaut, la commande vérifie l'identité du fichier embarqué sans écrire.
+use std::{fs, path::Path};
+
+const MODULES: &[&str] = &[
+    "source",
+    "picker",
+    "matching",
+    "dashboard",
+    "graphiques",
+    "requetes",
+    "atelier",
+    "catalogue",
+    "console",
+    "postes",
+    "serveur",
+    "pilotage",
+    "imaging",
+    "permissions",
+    "panorama",
+    "actions",
+    "listes",
+    "inventaire",
+    "acces",
+    "pesto",
+    "fiche",
+    "qualite",
+    "theme",
+];
+
+fn read(p: &Path) -> Result<String, String> {
+    let source = fs::read_to_string(p).map_err(|e| format!("{} · {e}", p.display()))?;
+    Ok(source.trim_start_matches('\u{feff}').replace("\r\n", "\n"))
+}
+
+fn assemble(root: &Path) -> Result<String, String> {
+    let template = read(&root.join("index.html"))?;
+    if template.matches("</body>").count() != 1 {
+        return Err("Modèle de page incorrect.".into());
+    }
+    let mut scripts = vec![];
+    for m in MODULES {
+        let code = read(&root.join(format!("{m}.js")))?;
+        if code.is_empty() || code.to_ascii_lowercase().contains("</script>") {
+            return Err(format!("Module invalide · {m}"));
+        }
+        scripts.push(code);
+    }
+    Ok(template.replace(
+        "</body>",
+        &format!("<script>\n{}\n</script>\n</body>", scripts.join("\n")),
+    ))
+}
+
+fn main() -> Result<(), String> {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let target = dir.join("../DEMO00-WaptExternalTools/pack/WAPTEXT/Web/index.html");
+    let result = assemble(&dir.join("interface"))?;
+    match std::env::args().nth(1).as_deref() {
+        Some("--ecrire") => {
+            fs::write(&target, result).map_err(|e| e.to_string())?;
+            println!("Interface assemblée. Reconstruisez le gestionnaire et le paquet avant la signature.");
+        }
+        None if result == read(&target)? => println!("Interface conforme aux {} modules.", MODULES.len()),
+        None => {
+            return Err("Écart avec l’interface livrée. Pour actualiser, ajoutez --ecrire.".into())
+        }
+        _ => return Err("Option inconnue.".into()),
+    }
+    Ok(())
+}
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn identity() {
+        let dir = super::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let target = dir.join("../DEMO00-WaptExternalTools/pack/WAPTEXT/Web/index.html");
+        assert!(super::assemble(&dir.join("interface")).unwrap() == super::read(&target).unwrap());
+    }
+}

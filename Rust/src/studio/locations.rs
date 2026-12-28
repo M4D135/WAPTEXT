@@ -1,0 +1,524 @@
+//! Référentiel local. Seules les coordonnées et les règles de correspondance
+//! sont portables. Pas de DN, de poste, de résultat de requête ou de profil.
+use super::{escape as esc, Data};
+use crate::{prefs, string};
+use serde_json::{json, Value};
+use std::collections::{BTreeMap, BTreeSet};
+use std::fmt::Write;
+#[cfg(any(windows, test))]
+mod merge;
+#[cfg(any(windows, test))]
+mod pesto;
+
+type Places = BTreeMap<String, Place>;
+const INVALID: &str =
+    "Référentiel non valide. Vérifiez le format des sites, les codes uniques et les coordonnées.";
+const FMT: &str = "WAPTEXT-Sites-1";
+#[derive(Clone, Debug)]
+pub struct Place {
+    pub label: String,
+    pub town: String,
+    pub coords: Option<(f64, f64)>,
+}
+fn normalize(s: &str) -> String {
+    s.chars()
+        .flat_map(char::to_lowercase)
+        .filter(|c| c.is_alphanumeric())
+        .map(|c| match c {
+            'é' | 'è' | 'ê' | 'ë' => 'e',
+            'à' | 'â' | 'ä' => 'a',
+            'û' | 'ü' | 'ù' => 'u',
+            'ï' | 'î' => 'i',
+            'ô' | 'ö' => 'o',
+            'ç' => 'c',
+            c => c,
+        })
+        .collect()
+}
+fn valid_code(s: &str) -> bool {
+    (1..=8).contains(&s.len())
+        && s.bytes()
+            .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit())
+}
+fn clean(s: &str) -> bool {
+    !s.is_empty()
+        && s.len() <= 128
+        && !s.chars().any(|c| {
+            c.is_control()
+                || matches!(c,'<'|'>'|'\\'|'\u{202a}'..='\u{202e}'|'\u{2066}'..='\u{2069}')
+        })
+}
+fn defaults() -> Value {
+    if let Some(sites) = crate::master::sites(){ return sites; }
+    if !crate::enterprise::active().lab0 {
+        return json!({"format":FMT,"places":[]});
+    }
+    json!({"format":FMT,"places":serde_json::from_str::<Value>(include_str!("lieux.json")).expect("Référentiel intégré")})
+}
+fn coords(r: &Value) -> Option<(f64, f64)> {
+    let (lat, lon) = (r["lat"].as_f64()?, r["lon"].as_f64()?);
+    (lat.abs() <= 90. && lon.abs() <= 180. && (lat != 0. || lon != 0.)).then_some((lat, lon))
+}
+pub(crate) fn check(cfg: &Value) -> Result<(), String> {
+    if cfg["format"] != FMT || cfg.as_object().map(|o| o.len()) != Some(2) {
+        return Err(INVALID.into());
+    }
+    let mut codes = BTreeSet::new();
+    let mut names = BTreeSet::new();
+    for r in cfg["places"]
+        .as_array()
+        .filter(|v| v.len() <= 250)
+        .ok_or(INVALID)?
+    {
+        let valid = r.as_object().is_some_and(|o| {
+            o.keys().all(|k| {
+                matches!(
+                    k.as_str(),
+                    "label" | "town" | "aliases" | "lat" | "lon" | "code"
+                )
+            })
+        });
+        let key = normalize(string(&r["label"]));
+        if !valid
+            || !clean(string(&r["label"]))
+            || !r["town"].as_str().is_some_and(|s| s.is_empty() || clean(s))
+            || key.is_empty()
+            || !names.insert(key)
+            || (coords(r).is_none() && !(r["lat"].is_null() && r["lon"].is_null()))
+            || !r["aliases"]
+                .as_array()
+                .is_some_and(|v| v.len() <= 48 && v.iter().all(|a| clean(string(a))))
+        {
+            return Err(INVALID.into());
+        }
+        if let Some(value) = r.get("code") {
+            let c = value.as_str().ok_or(INVALID)?;
+            if !c.is_empty() && c != "-" && (!valid_code(c) || !codes.insert(c)) {
+                return Err(INVALID.into());
+            }
+        }
+    }
+    Ok(())
+}
+fn current() -> Data {
+    if let Some(s) = prefs::site_data()? {
+        let stored: Value = serde_json::from_str(&s).map_err(|_| INVALID)?;
+        if stored["domain"] != crate::enterprise::active().domain
+            || stored["lab0"] != crate::enterprise::active().lab0
+        {
+            return Ok(defaults());
+        }
+        let cfg = stored["data"].clone();
+        check(&cfg)?;
+        Ok(cfg)
+    } else {
+        Ok(defaults())
+    }
+}
+struct Binding {
+    code: String,
+    why: &'static str,
+}
+fn bindings(cfg: &Value, hosts: &[Value]) -> Vec<Binding> {
+    let places = cfg["places"].as_array().unwrap();
+    let mut labels: BTreeMap<String, BTreeSet<usize>> = BTreeMap::new();
+    let mut manual = BTreeSet::new();
+    for (i, p) in places.iter().enumerate() {
+        if valid_code(string(&p["code"])) {
+            manual.insert(string(&p["code"]));
+        }
+        for l in p["aliases"].as_array().unwrap().iter().chain([&p["label"]]) {
+            let n = normalize(string(l));
+            if n.len() >= 3 {
+                labels.entry(n).or_default().insert(i);
+            }
+        }
+    }
+    let mut choices = vec![BTreeSet::new(); places.len()];
+    let mut matches: BTreeMap<&str, BTreeSet<usize>> = BTreeMap::new();
+    for h in hosts {
+        let c = string(&h["ouSite"]);
+        if !valid_code(c) || manual.contains(c) {
+            continue;
+        }
+        let Some(candidates) = labels.get(&normalize(string(&h["siteLabelOU"]))) else {
+            continue;
+        };
+        for &i in candidates {
+            choices[i].insert(c);
+            matches.entry(c).or_default().insert(i);
+        }
+    }
+    places
+        .iter()
+        .enumerate()
+        .map(|(i, p)| {
+            let explicit = string(&p["code"]);
+            let (code, why) = if explicit == "-" {
+                ("", "Désactivé")
+            } else if !explicit.is_empty() {
+                (explicit, "Manuel")
+            } else if choices[i].is_empty() {
+                ("", "Sans correspondance")
+            } else {
+                let c = *choices[i].first().unwrap();
+                if choices[i].len() == 1 && matches[c].len() == 1 {
+                    (c, "Libellé de l’OU")
+                } else {
+                    ("", "Conflit à résoudre")
+                }
+            };
+            Binding {
+                code: code.into(),
+                why,
+            }
+        })
+        .collect()
+}
+fn resolve(cfg: &Value, hosts: &[Value]) -> (Places, String) {
+    let mut map = Places::new();
+    let mut mapped = 0;
+    for (i, (r, b)) in cfg["places"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .zip(bindings(cfg, hosts))
+        .enumerate()
+    {
+        let key = if b.code.is_empty() {
+            format!("@{:03}", i + 1)
+        } else {
+            mapped += 1;
+            b.code
+        };
+        map.insert(
+            key,
+            Place {
+                label: string(&r["label"]).into(),
+                town: string(&r["town"]).into(),
+                coords: coords(r),
+            },
+        );
+    }
+    let msg=format!("{mapped} lieux associés sur {} · Référentiel local. Les codes sans correspondance restent dans la liste.",map.len());
+    (map, msg)
+}
+pub fn load(hosts: &[Value]) -> (Places, String) {
+    match current() {
+        Ok(ref cfg) => resolve(cfg, hosts),
+        Err(_) => {
+            let (map, _) = resolve(&defaults(), hosts);
+            (
+                map,
+                "Préférences de sites illisibles. Référentiel intégré utilisé temporairement."
+                    .into(),
+            )
+        }
+    }
+}
+pub fn enrich(hosts: &mut [Value]) {
+    let (places, _) = load(hosts);
+    for h in hosts {
+        if let Some(p) = places.get(string(&h["businessSite"])) {
+            h["siteName"] = json!(p.label);
+            h["siteTown"] = json!(p.town)
+        }
+    }
+}
+#[derive(Default)]
+pub struct State {
+    pending: Option<(Value, Value)>,
+}
+fn index(input: &Value, n: usize) -> Result<usize, String> {
+    string(&input["key"])
+        .parse::<usize>()
+        .ok()
+        .filter(|&i| i < n)
+        .ok_or_else(|| "Sélectionnez un site.".to_owned())
+}
+fn edited(mut cfg: Value, input: &Value) -> Data {
+    let n = cfg["places"].as_array().ok_or(INVALID)?.len();
+    let i = if string(&input["key"]) == "new" {
+        n
+    } else {
+        index(input, n)?
+    };
+    let list = cfg["places"].as_array_mut().ok_or(INVALID)?;
+    let code = string(&input["code"]).to_ascii_uppercase();
+    if valid_code(&code)
+        && list
+            .iter()
+            .enumerate()
+            .any(|(j, r)| j != i && r["code"] == code)
+    {
+        return Err(
+            "Ce code est déjà attribué. Modifiez le lieu concerné avant de le réaffecter.".into(),
+        );
+    }
+    let number = |k: &str| -> Result<Option<f64>, &str> {
+        if string(&input[k]).is_empty() {
+            return Ok(None);
+        }
+        string(&input[k])
+            .replace(',', ".")
+            .parse::<f64>()
+            .map(Some)
+            .map_err(|_| "Latitude ou longitude invalide.")
+    };
+    let aliases: Vec<_> = string(&input["aliases"])
+        .split('|')
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .collect();
+    let p = json!({"label":string(&input["label"]),"town":string(&input["town"]),"aliases":aliases,"lat":number("lat")?,"lon":number("lon")?,"code":code});
+    if i == n {
+        list.push(p)
+    } else {
+        list[i] = p
+    }
+    check(&cfg)?;
+    Ok(cfg)
+}
+fn editor(html: &mut String, p: &Value, i: &str) {
+    let aliases = p["aliases"]
+        .as_array()
+        .map(|v| v.iter().map(string).collect::<Vec<_>>().join(" | "))
+        .unwrap_or_default();
+    let val = |k: &str| p[k].as_f64().map(|v| v.to_string()).unwrap_or_default();
+    let _ = write!(html, r#"<form class="stack"><div class="ws-grid">"#);
+    for (key, label, v) in [
+        ("code", "Code WAPT", string(&p["code"])),
+        ("label", "Site", string(&p["label"])),
+        ("town", "Commune", string(&p["town"])),
+        ("lat", "Latitude", &val("lat")),
+        ("lon", "Longitude", &val("lon")),
+        ("aliases", "Alias séparés par |", &aliases),
+    ] {
+        let _ = write!(
+            html,
+            r#"<label class="field"><span>{label}</span><input autocomplete="off" name="{key}" value="{}" maxlength="{}"></label>"#,
+            esc(v),
+            if key == "code" {
+                8
+            } else if key == "aliases" {
+                1024
+            } else {
+                128
+            }
+        );
+    }
+    let _ = write!(
+        html,
+        r#"</div><small>Code de 1 à 8 lettres ou chiffres. Laissez vide pour la détection par OU. Un tiret exclut ce lieu de la détection. Les deux coordonnées peuvent rester vides.</small><div class="actions"><button class="gradient" data-op="editPlace" data-key="{i}">Vérifier les changements</button></div></form>"#
+    );
+}
+impl State {
+    pub fn run(&mut self, input: &Value, hosts: &[Value]) -> Data {
+        let mut cfg = current()?;
+        let op = string(&input["op"]);
+        let mut note = String::new();
+        let mut result = json!({});
+        match op {
+            "open" | "cancelPlaces" => self.pending = None,
+            "exportPlaces" => {
+                result["export"] = json!(serde_json::to_string_pretty(&cfg).map_err(|_| INVALID)?)
+            }
+            "importPlaces" => {
+                self.pending = None;
+                #[cfg(windows)]
+                {
+                    let path = crate::native::pick("portable")?;
+                    let text = crate::desktop::import(&path)?;
+                    let mode = input["mode"].as_str().unwrap_or("complete");
+                    let value = merge::prepare(&cfg, &text, mode)?;
+                    if value == cfg {
+                        note = "Le référentiel reste identique avec cette stratégie. Aucun changement à confirmer.".into()
+                    } else {
+                        self.pending = Some((cfg.clone(), value))
+                    }
+                }
+                #[cfg(not(windows))]
+                return Err("Import réservé à Windows.".into());
+            }
+            "defaultPlaces" => self.pending = Some((cfg.clone(), defaults())),
+            "editPlace" => self.pending = Some((cfg.clone(), edited(cfg.clone(), input)?)),
+            "applyPlaces" => {
+                let (before, after) = self.pending.take().ok_or("Prévisualisez le changement.")?;
+                if before != cfg {
+                    return Err(
+                        "Le référentiel a changé dans une autre fenêtre. Recommencez.".into(),
+                    );
+                }
+                check(&after)?;
+                prefs::save_site_data(&json!({"domain":crate::enterprise::active().domain,"lab0":crate::enterprise::active().lab0,"data":after}).to_string())?;
+                cfg = after;
+                note="Référentiel mis à jour. La carte utilise déjà ces réglages. Actualisez le parc pour mettre à jour les noms des lieux dans les autres vues.".into();
+            }
+            "unmapped" => {
+                let (map, _) = resolve(&cfg, hosts);
+                let ids: Vec<_> = hosts
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, r)| {
+                        map.get(string(&r["businessSite"]))
+                            .and_then(|p| p.coords)
+                            .is_none()
+                    })
+                    .map(|(i, _)| i)
+                    .collect();
+                if ids.is_empty() {
+                    return Err("Tous les postes sont localisés.".into());
+                }
+                result["focus"] = json!(ids);
+                result["label"] = json!("Postes hors carte");
+            }
+            _ => return Err("Action sites inconnue.".into()),
+        }
+        let preview = self.pending.as_ref().map(|(_, after)| after);
+        let shown = preview.unwrap_or(&cfg);
+        let places = shown["places"].as_array().ok_or(INVALID)?;
+        let bindings = bindings(shown, hosts);
+        let mut counts = BTreeMap::new();
+        for h in hosts {
+            *counts.entry(string(&h["businessSite"])).or_insert(0usize) += 1;
+        }
+        let mut missing = counts.clone();
+        let mut html = String::from(
+            r#"<div class="stack"><section class="card tint"><div class="between"><h2>Correspondances entre WAPT et les lieux</h2><button class="soft" data-view="Terrain">Carte et tournées</button></div><p>Le profil d’entreprise détermine le code métier. Chaque OU de site relie son code au nom ou à un alias du référentiel. En cas d’ambiguïté, attribuez un code manuellement. Aucun changement dans Active Directory.</p>"#,
+        );
+        if !note.is_empty() {
+            let _ = write!(html, "<p>{note}</p>");
+        }
+        if preview.is_some() {
+            let changed = places
+                .iter()
+                .enumerate()
+                .filter(|(i, p)| cfg["places"].get(*i) != Some(*p))
+                .count();
+            let _ = write!(
+                html,
+                r#"<div class="ws-alert">Aperçu de {} lieux · {} nouvelles lignes ou lignes modifiées · {} retirées en fin de liste. Vérifiez le tableau avant de remplacer les réglages de ce profil.</div><div class="actions"><button class="gradient" data-op="applyPlaces">Confirmer le remplacement</button><button class="outline" data-op="cancelPlaces">Annuler</button></div>"#,
+                places.len(),
+                changed,
+                cfg["places"]
+                    .as_array()
+                    .unwrap()
+                    .len()
+                    .saturating_sub(places.len())
+            );
+        } else {
+            html.push_str(r#"<form class="ws-row"><label class="field"><span>Fusion des sites</span><select name="mode"><option value="complete">Compléter les champs vides et les alias</option><option value="keep">Garder les fiches existantes</option><option value="replace">Remplacer les fiches en conflit</option><option value="all">Remplacer tout le référentiel</option></select></label><button class="outline" data-op="importPlaces">Importer WAPTEXT, GLPI Pilot ou Pesto</button><button class="outline" data-op="exportPlaces">Exporter les sites</button><button class="link" data-op="defaultPlaces">Rétablir les lieux d’origine</button></form><small>Choisissez un fichier texte WAPTEXT, une configuration Pesto avec OUSite ou le CSV des villes et sites de GLPI Pilot. Les trois premières options ajoutent les nouveaux lieux. Le rapprochement utilise le nom du site ou son code manuel. GLPI Pilot conserve les codes WAPT des noms retrouvés, même lors du remplacement complet. Les adresses et contacts sont ignorés.</small><details><summary>Ajouter un lieu</summary>"#);
+            editor(&mut html, &Value::Null, "new");
+            html.push_str("</details>");
+        }
+        html.push_str(r#"</section><section class="card"><div class="ws-scroll"><table><thead><tr><th>Site</th><th>Commune</th><th>Code</th><th>Origine</th><th>Postes</th><th>Latitude · Longitude</th><th>Règle</th></tr></thead><tbody>"#);
+        for (i, (p, b)) in places.iter().zip(bindings).enumerate() {
+            let n = if b.code.is_empty() {
+                0
+            } else {
+                if coords(p).is_some() {
+                    missing.remove(b.code.as_str()).unwrap_or(0)
+                } else {
+                    counts.get(b.code.as_str()).copied().unwrap_or(0)
+                }
+            };
+            let _=write!(html,"<tr><td><strong>{}</strong></td><td>{}</td><td>{}</td><td>{}</td><td>{n}</td><td>{}</td><td>",esc(string(&p["label"])),esc(string(&p["town"])),if b.code.is_empty(){"—"}else{&b.code},b.why,coords(p).map(|(x,y)|format!("{x:.6} · {y:.6}")).unwrap_or_else(||"À localiser".to_owned()));
+            if preview.is_none() {
+                html.push_str("<details><summary>Modifier</summary>");
+                editor(&mut html, p, &i.to_string());
+                html.push_str("</details>");
+            } else {
+                let _ = write!(
+                    html,
+                    "{}",
+                    esc(&p["aliases"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .map(string)
+                        .collect::<Vec<_>>()
+                        .join(" | "))
+                );
+            }
+            html.push_str("</td></tr>");
+        }
+        html.push_str("</tbody></table></div>");
+        if !missing.is_empty() {
+            let list = missing
+                .iter()
+                .map(|(code, n)| {
+                    format!(
+                        "{} · {n}",
+                        if code.is_empty() {
+                            "Indéterminé".into()
+                        } else {
+                            esc(code)
+                        }
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join("   /   ");
+            let _ = write!(
+                html,
+                r#"<div class="ws-alert"><strong>{} postes sans coordonnées associées</strong><p>{list}</p></div>"#,
+                missing.values().sum::<usize>()
+            );
+            if preview.is_none() {
+                html.push_str(r#"<div class="actions"><button class="soft" data-op="unmapped">Afficher dans Postes</button></div>"#);
+            }
+        }
+        html.push_str("</section></div>");
+        result["html"] = json!(html);
+        Ok(result)
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn defauts_et_alias() {
+        let cfg = defaults();
+        check(&cfg).unwrap();
+        let mut h = vec![
+            json!({"ou":"OU=ASTRAL-VA,OU=SITES,OU=Postes","name":"p990001va808010","site":"Default-First-Site-Name"}),
+            json!({"name":"p990001va808011"}),
+        ];
+        for r in &mut h {
+            crate::sites::annotate(r);
+        }
+        let (places, _) = resolve(&cfg, &h);
+        assert_eq!(places.len(), 26);
+        assert_eq!(places["VA"].label, "Véga Atelier");
+        assert_eq!(places["VA"].town, "Démo Albéa");
+        enrich(&mut h);
+        assert_eq!(h[1]["siteName"], "Véga Atelier");
+    }
+    #[test]
+    fn pas_de_raccord_sur_simples_initiales_ou_conflit() {
+        let mut h = vec![
+            json!({"ouSite":"VA","siteLabelOU":"Astral"}),
+            json!({"ouSite":"VA","siteLabelOU":"Pavillon Azur"}),
+        ];
+        let cfg = defaults();
+        assert!(!resolve(&cfg, &h).0.contains_key("VA"));
+        h[1] = json!({"ouSite":"XX","siteLabelOU":"Astral"});
+        assert!(!resolve(&cfg, &h).0.contains_key("XX"));
+        let next=edited(cfg.clone(),&json!({"key":"0","label":"Véga Atelier","aliases":"Astral","town":"Démo Albéa","lat":"43,56","lon":"5.13","code":"va"})).unwrap();
+        assert_eq!(resolve(&next, &h).0["VA"].label, "Véga Atelier");
+        assert!(edited(
+            cfg,
+            &json!({"key":"0","label":"Test","town":"Ville","lat":"99","lon":"5","code":"XX"})
+        )
+        .is_err());
+    }
+    #[test]
+    fn configuration_sans_donnees_de_parc() {
+        let mut state = State::default();
+        let hosts = vec![json!({"name":"PERSONNEL","uuid":"abcdef"})];
+        let v = state.run(&json!({"op":"exportPlaces"}), &hosts).unwrap();
+        let t = string(&v["export"]);
+        assert!(!t.contains("PERSONNEL") && !t.contains("abcdef"));
+        check(&serde_json::from_str(t).unwrap()).unwrap();
+        assert!(state.run(&json!({"op":"applyPlaces"}), &hosts).is_err());
+    }
+}

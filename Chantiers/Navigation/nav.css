@@ -1,0 +1,31 @@
+/* Barre latérale de WAPTEXT. Conserve les largeurs et couleurs du thème. */
+#nav{overscroll-behavior:contain;scroll-padding-block:5px}
+#nav button[data-go]{letter-spacing:-.08px;scroll-margin-block:2px}
+#nav button[data-go] svg{flex:none}
+#nav button[data-go] span{min-width:0;text-align:left;overflow-wrap:anywhere}
+#nav button[data-go][aria-current=page]{background:var(--wx-hover,#e6efff);box-shadow:none;border-color:transparent;color:var(--wx-accent,#125ce0)}
+#nav button[data-go][aria-current=page] svg{color:inherit}
+#nav button[data-go][aria-current=page]::after{background:currentColor;inset:8px auto 8px 0;width:3px}
+#nav button:focus-visible{outline:2px solid var(--wx-accent,#125ce0);outline-offset:-2px}
+@media(min-width:1011px){
+ #nav h2.wx-group{margin:8px 0 2px;padding:0;letter-spacing:normal;text-transform:none;color:var(--secondary)}
+ #nav h2.wx-group:first-child{margin-top:5px}
+ #nav button.wx-disclosure{font-size:11.5px;line-height:1.2;font-weight:650;letter-spacing:.08px;color:inherit;min-height:25px;padding:3px 8px 3px 11px;margin:0;gap:6px;border-radius:7px}
+ #nav button.wx-disclosure:hover{background:var(--wx-hover,#e6efff);color:var(--ink)}
+ #nav .wx-disclosure .wx-count{margin-left:auto;font-weight:500;min-width:16px;text-align:right;font-size:11px;font-variant-numeric:tabular-nums}
+ #nav .wx-disclosure svg{color:currentColor;width:13px;height:13px;stroke-width:2.3;flex:none}
+ #nav .wx-disclosure[aria-expanded=true] svg{transform:rotate(90deg)}
+ #nav .wx-disclosure.wx-current{color:var(--wx-accent,#125ce0)}
+ #nav [data-go].wx-retracted:not([aria-current=page]){display:none}
+}
+@media(max-width:1010px){
+ #nav .wx-disclosure{display:none}
+ #nav button[data-go][aria-current=page]::after{left:1px}
+}
+@media(prefers-reduced-motion:no-preference){
+ #nav .wx-disclosure svg{transition:transform .13s ease-out}
+}
+@media(forced-colors:active){
+ #nav button[data-go][aria-current=page]{outline:1px solid Highlight;outline-offset:-1px}
+ #nav button:focus-visible{outline:2px solid ButtonText}
+}

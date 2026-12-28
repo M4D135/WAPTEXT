@@ -1,0 +1,1 @@
+let etat = "TO-UPGRADE"; hosts.stats("online","status",etat); waves.plan(5,50,"group","status",etat);

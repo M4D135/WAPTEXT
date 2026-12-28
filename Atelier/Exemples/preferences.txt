@@ -1,0 +1,10 @@
+{
+  "format": "domenia.preferencesExport",
+  "version": 1,
+  "exportedAt": "2026-01-03T00:00:00Z",
+  "mode": "directory",
+  "values": {},
+  "interface": {
+    "theme": "dark"
+  }
+}

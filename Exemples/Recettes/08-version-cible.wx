@@ -1,0 +1,1 @@
+let version = "2.6.0"; sites.list("agent",version); hosts.stats("status","agent",version); hosts.stats("online","agent",version);

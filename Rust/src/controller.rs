@@ -1,0 +1,485 @@
+//! Contrôleur du poste technicien. Les commandes et les confirmations restent
+//! dans le même thread. Seules les mises à jour d'interface traversent le canal.
+use crate::{admin, diagnostics, directory, ops, prefs, string, Launch};
+use serde_json::{json, Value};
+use std::path::Path;
+use std::sync::{
+    atomic::{AtomicU8, Ordering},
+    mpsc::Sender,
+};
+use std::time::{Duration, Instant};
+
+type Data = Result<Value, String>;
+const LIFE: Duration = Duration::from_secs(120);
+struct Pending {
+    request: Value,
+    token: String,
+    created: Instant,
+}
+impl Pending {
+    fn new(command: &Value) -> Result<Self, String> {
+        use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
+        use ring::rand::{SecureRandom, SystemRandom};
+        let mut bytes = [0u8; 24];
+        SystemRandom::new()
+            .fill(&mut bytes)
+            .map_err(|_| "Impossible de créer la confirmation.")?;
+        Ok(Self {
+            request: json!({"action":command["action"],"target":command["target"],"follow":command["follow"]==true}),
+            token: URL_SAFE_NO_PAD.encode(bytes),
+            created: Instant::now(),
+        })
+    }
+    fn decide(self, decision: &Value) -> Data {
+        if decision["token"] != self.token || self.created.elapsed() > LIFE {
+            return Err("Validation expirée ou invalide. Relancez la demande.".into());
+        }
+        if decision["approved"] != true {
+            return Err("Opération annulée.".into());
+        }
+        Ok(self.request)
+    }
+}
+fn response(action: &str, r: Data) -> String {
+    match r {
+        Ok(data) => json!({"action":action,"ok":true,"data":data}).to_string(),
+        Err(reason) => json!({"action":action,"ok":false,"error":reason}).to_string(),
+    }
+}
+fn phase(action: &str) -> &'static str {
+    match action {
+        "Init" => "init",
+        "ApplyMenu" | "RestoreMenu" => "menu",
+        "Fleet" => "fleet",
+        "UseAccount" | "DeleteAccount" | "TestAccount" | "SaveAccount" | "SessionAccount" => {
+            "accounts"
+        }
+        "Laps" | "CopyLaps" | "ResetLaps" | "FindOU" | "Move" | "FindName" | "Rename" | "Names"
+        | "DirectoryCard" => "directory",
+        "Network" | "Ping" => "ping",
+        "Restart" => "restart",
+        "StartService" | "RestartService" | "Service" => "service",
+        "Diagnostic" => "diagnostic",
+        "Journaux" | "OpenLogs" => "logs",
+        "Share" => "share",
+        "OpenCache" | "Cache" => "cache",
+        "Inspect" => "inspector",
+        "BuildWapt" | "SignWapt" | "UploadWapt" => "studio",
+        "CreateHours" | "ImportList" | "ExportFleet" | "SaveList" | "AtelierSave" => "files",
+        _ => "",
+    }
+}
+// Seul un libellé de la liste fermée est journalisé, jamais l'erreur brute.
+fn error_status(detail: &str) -> &'static str {
+    let e = detail.to_lowercase();
+    if e.contains("délai") || e.contains("timeout") {
+        "timeout"
+    } else if e.contains("refus") || e.contains("droits") || e.contains("autorisation") {
+        "denied"
+    } else if e.contains("nom ou domaine") || e.contains("incohérent") {
+        "name_mismatch"
+    } else if e.contains("aucun poste") || e.contains("introuvable") || e.contains("absent") {
+        "missing"
+    } else if e.contains("réservée à un poste distant") {
+        "refused"
+    } else if e.contains("inaccessible") || e.contains("indisponible") {
+        "unavailable"
+    } else if e.contains("invalide") || e.contains("domaine géré") {
+        "invalid"
+    } else {
+        "failed"
+    }
+}
+pub struct Controller<'a> {
+    root: &'a Path,
+    page: String,
+    initial: (String, String),
+    directory: directory::Directory,
+    session: admin::Session,
+    studio: crate::studio::Studio,
+    fleet: Vec<Value>,
+    pending: Option<Pending>,
+    started: bool,
+}
+impl<'a> Controller<'a> {
+    pub fn new(root: &'a Path, args: Launch) -> Self {
+        Self {
+            root,
+            page: args.page,
+            initial: ops::resolve(&args.computer, &args.dns, &args.ip),
+            directory: Default::default(),
+            session: Default::default(),
+            studio: Default::default(),
+            fleet: vec![],
+            pending: None,
+            started: false,
+        }
+    }
+    pub fn expire(&mut self) {
+        self.directory.expire();
+        if self
+            .pending
+            .as_ref()
+            .is_some_and(|p| p.created.elapsed() > LIFE)
+            && self
+                .pending
+                .as_ref()
+                .is_some_and(|p| matches!(string(&p.request["action"]), "Move" | "Rename"))
+        {
+            self.directory.clear_plans()
+        }
+    }
+    fn init(&mut self) -> Data {
+        if self.started {
+            return Err("La fenêtre est déjà initialisée.".into());
+        }
+        self.started = true;
+        let mut result = self.directory.init();
+        let mut p = prefs::init();
+        for key in ["pins", "views", "style"] {
+            result[key] = p[key].take();
+        }
+        result["enterprise"] = crate::enterprise::active().info();
+        result["api"] = json!(true);
+        result["connection"] = admin::init_info();
+        result["engine"] = json!(concat!("Rust ", env!("CARGO_PKG_VERSION")));
+        result["page"] = json!(self.page);
+        result["target"] = json!(self.initial.0);
+        result["ip"] = json!(self.initial.1);
+        result["local"] = json!(std::env::var("COMPUTERNAME").unwrap_or_default());
+        Ok(result)
+    }
+    fn review(&mut self, v: &mut Value) -> Result<Option<Value>, String> {
+        let action = string(&v["action"]).to_owned();
+        if !matches!(
+            action.as_str(),
+            "Move" | "Rename" | "Restart" | "StartService" | "RestartService"
+        ) {
+            return Ok(None);
+        }
+        let name = ops::validate(string(&v["target"]))?;
+        v["target"] = json!(name);
+        let question=match action.as_str(){
+            "Move"|"Rename"=>self.directory.question(v)?,
+            "Restart"=>format!("Forcer le redémarrage de {name} ? Le travail non enregistré risque d’être perdu."),
+            "StartService"=>format!("Démarrer le service WAPT sur {name} ?"),
+            "RestartService"=>format!("Redémarrer le service WAPT sur {name} ? Une installation en cours risque d’être interrompue."),
+            _=>return Err("Opération inconnue.".into())
+        };
+        let p = Pending::new(v)?;
+        let result = json!({"operation":action,"token":p.token,"question":question});
+        self.pending = Some(p);
+        Ok(Some(result))
+    }
+    pub fn handle(&mut self, mut v: Value, gui: &Sender<String>, active: &AtomicU8) -> String {
+        self.expire();
+        let mut action = string(&v["action"]).to_owned();
+        if !self.started && action != "Init" {
+            return response(&action, Err("Initialisez la fenêtre.".into()));
+        }
+        if action == "Decision" {
+            let Some(p) = self.pending.take() else {
+                return response("Decision", Err("Aucune opération en attente.".into()));
+            };
+            action = string(&p.request["action"]).into();
+            match p.decide(&v) {
+                Ok(original) => v = original,
+                Err(e) => {
+                    if matches!(action.as_str(), "Move" | "Rename") {
+                        self.directory.clear_plans()
+                    }
+                    return response(&action, Err(e));
+                }
+            }
+        } else {
+            if self.pending.is_some() {
+                return response(
+                    &action,
+                    Err("Terminez d’abord la confirmation affichée.".into()),
+                );
+            }
+            match self.review(&mut v) {
+                Ok(Some(prompt)) => return response("Confirmation", Ok(prompt)),
+                Err(e) => return response(&action, Err(e)),
+                _ => (),
+            }
+        }
+        if matches!(action.as_str(), "Api" | "Admin" | "ApiLogout") {
+            let receipt = self.studio.book.begin(&v);
+            let reset = action == "ApiLogout"
+                || matches!(string(&v["op"]), "probe" | "connect" | "SetupTLS");
+            let previous = self.session.revision;
+            let response = self.session.handle(v, self.root, gui, active);
+            if reset || (previous != 0 && self.session.revision == 0) {
+                self.studio.forget();
+                self.directory.clear_plans();
+            }
+            if let Some(ticket) = receipt {
+                let r = serde_json::from_str::<Value>(&response).unwrap_or_default();
+                self.studio
+                    .book
+                    .finish(ticket, (r["ok"] == true).then_some(&r["data"]));
+            }
+            return response;
+        }
+        let now = Instant::now();
+        let area = phase(&action);
+        if !area.is_empty() {
+            diagnostics::event(area, "start", 0, None)
+        }
+        active.store(1, Ordering::SeqCst);
+        let stop = || active.load(Ordering::SeqCst) == 2;
+        let mut progress = |p: Value| {
+            let _ = gui.send(response("Progress", Ok(p)));
+        };
+        let receipt = self.studio.book.begin(&v);
+        let result = self.execute(&action, &mut v, &stop, &mut progress);
+        if let Some(ticket) = receipt {
+            self.studio.book.finish(ticket, result.as_ref().ok());
+        }
+        if let Some(Value::String(password)) = v.get_mut("password") {
+            use zeroize::Zeroize;
+            password.zeroize();
+        }
+        if !area.is_empty() {
+            diagnostics::event(
+                area,
+                if stop() {
+                    "stopped"
+                } else if let Err(error) = &result {
+                    error_status(error)
+                } else {
+                    "ok"
+                },
+                now.elapsed().as_millis(),
+                None,
+            )
+        }
+        active.store(0, Ordering::SeqCst);
+        response(&action, result)
+    }
+    fn execute(
+        &mut self,
+        action: &str,
+        v: &mut Value,
+        stop: &(dyn Fn() -> bool + Sync),
+        progress: &mut dyn FnMut(Value),
+    ) -> Data {
+        match action {
+            "Init" => self.init(),
+            "LiveHardware" => {
+                self.session.identity()?;
+                let request = ops::hardware_request(v, &self.session.hosts, self.session.revision)?;
+                self.directory.support(&request, false, stop, progress)
+            }
+            #[cfg(windows)]
+            "CreateHours" => crate::schedule::save(v),
+            "Waves" => {
+                self.session.identity()?;
+                crate::waves::prepare(v, &self.session.hosts, self.session.revision)
+            }
+            "Console" => {
+                let owner = if self.session.revision == 0 {
+                    None
+                } else {
+                    Some(self.session.identity()?)
+                };
+                crate::commands::run(
+                    string(&v["line"]),
+                    &self.session.hosts,
+                    self.session.revision,
+                    owner.as_ref(),
+                    false,
+                )
+            }
+            "Studio" => {
+                if v["module"] == "Reglages" {
+                    self.studio.owner = self.session.identity().ok();
+                }
+                let mut result =
+                    self.studio
+                        .run(v, &self.session.hosts, self.session.revision, &mut |req| {
+                            if req["action"] != "DirectoryBrowse" || stop() {
+                                return Err("Consultation interrompue.".into());
+                            }
+                            self.directory.browse(req, stop)
+                        })?;
+                // Seule la boîte Windows choisit le fichier. Le contenu ne repasse pas par la WebView.
+                if let Some(Value::String(text)) =
+                    result.as_object_mut().and_then(|r| r.remove("export"))
+                {
+                    #[cfg(windows)]
+                    {
+                        let outcome =
+                            crate::desktop::run(&json!({"action":"AtelierSave","text":text}), &[])?;
+                        result["message"] = outcome["message"].clone();
+                    }
+                    #[cfg(not(windows))]
+                    {
+                        drop(text);
+                        return Err("Export disponible sous Windows.".into());
+                    }
+                }
+                Ok(result)
+            }
+            "SavePins" => prefs::save_pins(v, &self.session.identity()?),
+            "SaveViews" => prefs::save_views(v),
+            "SaveStyle" => prefs::save_style(v),
+            "CopyLaps" | "Laps" | "ResetLaps" | "Names" | "UseAccount" | "DeleteAccount"
+            | "TestAccount" | "SaveAccount" | "SessionAccount" | "FindOU" | "FindName" | "Move"
+            | "Rename" | "DirectoryCard" => {
+                if matches!(
+                    action,
+                    "CopyLaps"
+                        | "Laps"
+                        | "FindOU"
+                        | "FindName"
+                        | "Move"
+                        | "Rename"
+                        | "DirectoryCard"
+                ) {
+                    ops::validate(string(&v["target"]))?;
+                }
+                let result = self.directory.run(v)?;
+                if matches!(
+                    action,
+                    "UseAccount" | "SaveAccount" | "SessionAccount" | "DeleteAccount"
+                ) {
+                    self.fleet.clear();
+                    self.studio.forget();
+                }
+                Ok(result)
+            }
+            #[cfg(windows)]
+            "ApplyMenu" => crate::menu::apply(self.root, "replace", None),
+            #[cfg(windows)]
+            "RestoreMenu" => {
+                crate::menu::apply(self.root, "restore", Some(&crate::native::pick("backup")?))
+            }
+            #[cfg(windows)]
+            "BuildWapt" | "SignWapt" | "UploadWapt" | "Inspect" => crate::workshop::run(action),
+            #[cfg(windows)]
+            "Paste" | "Copy" | "AtelierCopy" | "ImportList" | "ExportFleet" | "SaveList"
+            | "AtelierSave" => crate::desktop::run(v, &self.fleet),
+            "Network" | "Ping" | "Fleet" | "Share" | "Service" | "StartService"
+            | "RestartService" | "Restart" | "Diagnostic" | "Cache" | "OpenCache" | "Journaux"
+            | "OpenLogs" => {
+                let local = if action == "Fleet" {
+                    self.fleet.clear();
+                    ops::only_local(string(&v["text"]))
+                } else {
+                    let (pc, local) = ops::support_target(action, string(&v["target"]))?;
+                    diagnostics::event("target", if local { "local" } else { "network" }, 0, None);
+                    if action == "Service" {
+                        if stop() {
+                            return Err("Contrôle interrompu.".into());
+                        }
+                        return self
+                            .directory
+                            .service_status((!local).then_some(pc.as_str()));
+                    }
+                    v["ip"] = if pc.eq_ignore_ascii_case(&self.initial.0)
+                        && (action == "Network" || v["ip"] == true)
+                    {
+                        json!(self.initial.1)
+                    } else {
+                        json!("")
+                    };
+                    v["target"] = json!(pc);
+                    local
+                };
+                let data = self.directory.support(v, local, stop, progress)?;
+                if action == "Fleet" {
+                    self.fleet = data["rows"].as_array().cloned().unwrap_or_default();
+                }
+                if action == "Restart" {
+                    self.directory.clear_plans()
+                }
+                Ok(data)
+            }
+            _ => Err("Commande indisponible.".into()),
+        }
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[cfg(not(windows))]
+    #[test]
+    fn changement_de_compte_efface_le_bilan_seulement_si_accepte() {
+        let mut host = Controller::new(Path::new("."), Launch::default());
+        host.started = true;
+        host.fleet.push(json!({"post":"PC-TEST"}));
+        let (tx, _) = std::sync::mpsc::channel();
+        let flag = AtomicU8::new(0);
+        let reject = host.handle(json!({"action":"UseAccount","id":"incorrect"}), &tx, &flag);
+        assert_eq!(serde_json::from_str::<Value>(&reject).unwrap()["ok"], false);
+        assert_eq!(host.fleet.len(), 1);
+        let ok = host.handle(json!({"action":"UseAccount","id":""}), &tx, &flag);
+        assert_eq!(serde_json::from_str::<Value>(&ok).unwrap()["ok"], true);
+        assert!(host.fleet.is_empty());
+    }
+    #[test]
+    fn labels_filtered() {
+        assert_eq!(error_status("Accès WMI refusé. Exemple PC123"), "denied");
+        assert_eq!(
+            error_status("Nom ou domaine Windows différent"),
+            "name_mismatch"
+        );
+        assert_eq!(error_status("PC123"), "failed");
+        assert_eq!(phase("Inventaire"), "");
+        assert_eq!(phase("OpenCache"), "cache");
+    }
+    #[test]
+    fn obsolete_inventory_command_never_reaches_windows() {
+        let mut host = Controller::new(Path::new("."), Launch::default());
+        host.started = true;
+        let (tx, _) = std::sync::mpsc::channel();
+        let reply = host.handle(
+            json!({"action":"Inventaire","target":"localhost"}),
+            &tx,
+            &AtomicU8::new(0),
+        );
+        let message: Value = serde_json::from_str(&reply).unwrap();
+        assert_eq!(message["ok"], false);
+        assert_eq!(message["error"], "Commande indisponible.");
+    }
+    #[test]
+    fn confirmation_bound_to_target() {
+        let v = json!({"target":"PC-1","action":"Restart","follow":true,"password":"never"});
+        let p = Pending::new(&v).unwrap();
+        let user = json!({"target":"PC-2","token":p.token,"approved":true,"follow":false});
+        let actual = p.decide(&user).unwrap();
+        assert_eq!(
+            actual,
+            json!({"action":"Restart","target":"PC-1","follow":true})
+        );
+    }
+    #[test]
+    fn confirmation_refusals() {
+        for n in 0..4 {
+            let mut p = Pending::new(&json!({"action":"Move","target":"PC-1"})).unwrap();
+            let mut v = json!({"approved":true,"token":p.token});
+            match n {
+                0 => v["token"] = json!("bad"),
+                1 => v["approved"] = json!(false),
+                2 => v["approved"] = json!("true"),
+                _ => p.created -= LIFE,
+            }
+            assert!(p.decide(&v).is_err());
+        }
+    }
+    #[test]
+    fn cancel_cannot_be_replayed() {
+        let mut host = Controller::new(Path::new("."), Launch::default());
+        host.started = true;
+        let (tx, _) = std::sync::mpsc::channel();
+        let flag = AtomicU8::new(0);
+        let q = json!({"action":"RestartService","target":"WX-TEST"});
+        let msg: Value = serde_json::from_str(&host.handle(q, &tx, &flag)).unwrap();
+        assert_eq!(msg["action"], "Confirmation");
+        let d = json!({"action":"Decision","token":msg["data"]["token"],"approved":false});
+        assert!(host.handle(d.clone(), &tx, &flag).contains("annulée"));
+        assert!(host.handle(d, &tx, &flag).contains("Aucune opération"));
+    }
+}

@@ -1,0 +1,24 @@
+[package]
+name = "waptext-horaires"
+version = "3.4.1"
+edition = "2021"
+publish = false
+
+[[bin]]
+name = "Waptext-Horaires"
+path = "src/main.rs"
+
+[dependencies]
+serde_json = "1.0"
+serde = "1"
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.61", features = ["Win32_System_Services","Win32_System_Diagnostics_ToolHelp","Win32_System_Threading", "Win32_System_Com", "Win32_UI_Shell", "Win32_System_SystemInformation", "Win32_NetworkManagement_IpHelper", "Win32_Networking_WinSock"] }
+ureq = {version = "3.1", default-features = false}
+
+[profile.release]
+opt-level = "s"
+lto = true
+strip = "symbols"
+panic = "abort"
+codegen-units = 1

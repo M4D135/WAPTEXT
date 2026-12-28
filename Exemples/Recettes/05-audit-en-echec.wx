@@ -1,0 +1,1 @@
+let echec = "ERROR"; sites.list("audit",echec); hosts.stats("status","audit",echec); hosts.stats("online","audit",echec);

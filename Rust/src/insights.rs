@@ -1,0 +1,376 @@
+//! Un point agrégé par chargement et une seule projection du parc précédent.
+//! Aucune écriture sur disque. Le propriétaire est déjà contrôlé par Inventory.
+use crate::string;
+use serde_json::{json, Value};
+use std::collections::{BTreeMap, HashSet, VecDeque};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+const LIMIT: usize = 96;
+const LABELS: [&str; 9] = [
+    "Nom",
+    "État WAPT",
+    "Agent WAPT",
+    "Joignabilité",
+    "Audit",
+    "Système",
+    "Site AD",
+    "Unité d’organisation",
+    "Modèle",
+];
+
+#[derive(Default)]
+pub(crate) struct Stats {
+    history: VecDeque<Value>,
+    previous: Snapshot,
+}
+
+#[derive(Default)]
+struct Snapshot {
+    // Une entrée ambiguë reste présente pour ne simuler ni apparition ni disparition.
+    rows: BTreeMap<String, Option<Host>>,
+    unidentified: HashSet<String>,
+    incomplete: bool,
+}
+
+struct Host {
+    id: String,
+    fields: [String; LABELS.len()],
+}
+
+fn field(v: &Value) -> &str {
+    let s = string(v);
+    if s.len() > 1024 || s.chars().any(char::is_control) || matches!(s, "-" | "—" | "?" | "N/A") {
+        ""
+    } else {
+        s
+    }
+}
+
+// Mêmes catégories que dashboard.js. Un état non renseigné n'est jamais hors ligne.
+pub(crate) fn reach(v: &Value) -> &'static str {
+    match v {
+        Value::Bool(true) => "Joignable",
+        Value::Bool(false) => "Hors ligne",
+        Value::Number(n) if n.as_u64() == Some(1) => "Joignable",
+        Value::Number(n) if n.as_u64() == Some(0) => "Hors ligne",
+        _ => match field(v).to_ascii_lowercase().as_str() {
+            "true" | "1" | "yes" | "ok" | "reachable" | "connected" | "online" | "oui"
+            | "joignable" | "en ligne" => "Joignable",
+            "false" | "0" | "no" | "ko" | "disconnected" | "unreachable" | "offline" | "non"
+            | "injoignable" | "hors ligne" => "Hors ligne",
+            _ => "",
+        },
+    }
+}
+
+pub(crate) fn state(v: &Value, audit: bool) -> String {
+    let normalized = field(v)
+        .to_lowercase()
+        .replace(['è', 'ê', 'é', 'ë'], "e")
+        .replace(['à', 'â', 'ä'], "a")
+        .replace(['\u{301}', '\u{300}'], "");
+    let text = normalized
+        .split([' ', '_'])
+        .filter(|s| !s.is_empty())
+        .collect::<Vec<_>>()
+        .join("-");
+    match text.as_str() {
+        "error" | "errors" | "failed" | "failure" | "erreur" | "echec" | "ko" | "critical" => {
+            "Erreur".into()
+        }
+        "install-error" | "upgrade-error" if !audit => "Erreur".into(),
+        "to-upgrade" | "upgrade-needed" | "to-update" | "updates-needed" | "a-mettre-a-jour" => {
+            "Mise à jour".into()
+        }
+        "unknown" | "inconnu" => String::new(),
+        _ => text.to_uppercase(),
+    }
+}
+
+impl Snapshot {
+    fn read(data: &Value, hosts: &[Value]) -> (Self, Value) {
+        let mut sample = Self::default();
+        let warning = string(&data["warning"]);
+        // Le lecteur WAPT signale une réponse tronquée, y compris si le serveur
+        // plafonne silencieusement les lignes. Les UUID communs restent comparables.
+        sample.incomplete = hosts.is_empty()
+            || warning.contains("Réponse partielle")
+            || warning.contains("lignes renvoyées.")
+            || warning.contains("Périmètre réduit");
+        let (mut online, mut offline, mut error, mut upgrade, mut audit) = (0, 0, 0, 0, 0);
+        for h in hosts {
+            let status = state(&h["status"], false);
+            let check = state(&h["audit"], true);
+            let net = reach(&h["reachable"]);
+            online += usize::from(net == "Joignable");
+            offline += usize::from(net == "Hors ligne");
+            error += usize::from(status == "Erreur");
+            upgrade += usize::from(status == "Mise à jour");
+            audit += usize::from(check == "Erreur");
+
+            let mut name = field(&h["name"]);
+            if name.is_empty() {
+                name = field(&h["fqdn"]).split('.').next().unwrap_or("");
+            }
+            let id = field(&h["uuid"]);
+            if id.is_empty()
+                || id.chars().count() > 255
+                || !id
+                    .chars()
+                    .all(|c| c.is_alphanumeric() || "_.:-".contains(c))
+            {
+                if name.is_empty() {
+                    sample.incomplete = true;
+                }
+                sample.unidentified.insert(name.to_lowercase());
+                continue;
+            }
+            sample
+                .rows
+                .entry(id.to_lowercase())
+                .and_modify(|previous| *previous = None)
+                .or_insert_with(|| {
+                    Some(Host {
+                        id: id.into(),
+                        fields: [
+                            name.into(),
+                            status,
+                            field(&h["version"]).into(),
+                            net.into(),
+                            check,
+                            field(&h["os"]).into(),
+                            field(&h["site"]).into(),
+                            field(&h["ou"]).into(),
+                            field(&h["model"]).into(),
+                        ],
+                    })
+                });
+        }
+        let time = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_millis() as u64;
+        let point = json!({"time":time,"total":hosts.len(),"online":online,"offline":offline,
+            "error":error,"upgrade":upgrade,"audit":audit});
+        (sample, point)
+    }
+    fn absent(&self, key: &str, name: &str) -> bool {
+        !self.incomplete
+            && !self.rows.contains_key(key)
+            && !self.unidentified.contains(&name.to_lowercase())
+    }
+    fn changes(&self, before: &Self) -> Vec<Value> {
+        let mut out = vec![];
+        for (key, current) in &self.rows {
+            let Some(current) = current else { continue };
+            let name = &current.fields[0];
+            if let Some(Some(old)) = before.rows.get(key) {
+                let mut fields = vec![];
+                for ((label, a), b) in LABELS.iter().zip(&old.fields).zip(&current.fields) {
+                    if !a.is_empty()
+                        && !b.is_empty()
+                        && a != b
+                        && a.to_lowercase() != b.to_lowercase()
+                    {
+                        fields.push(json!({"label":label,"before":a,"after":b}));
+                    }
+                }
+                if !fields.is_empty() {
+                    out.push(json!({"id":current.id,"name":name,"kind":"change","fields":fields}))
+                }
+            } else if before.absent(key, name) {
+                out.push(json!({"id":current.id,"name":name,"kind":"new","fields":[]}))
+            }
+        }
+        for (key, old) in &before.rows {
+            let Some(old) = old else { continue };
+            if self.absent(key, &old.fields[0]) {
+                out.push(json!({"id":old.id,"name":old.fields[0],"kind":"missing","fields":[]}))
+            }
+        }
+        out
+    }
+}
+
+impl Stats {
+    pub(crate) fn observe(&mut self, data: &mut Value) {
+        let Some(hosts) = data["hosts"].as_array() else {
+            return;
+        };
+        // Inventory calcule initial avec le couple serveur/compte de la session.
+        // On évite de conserver une seconde copie de cette identité.
+        let initial = self.history.is_empty()
+            || data["delta"]["initial"] != false
+            || string(&data["server"]).is_empty()
+            || string(&data["user"]).is_empty();
+        if initial {
+            *self = Self::default();
+        }
+        let (sample, point) = Snapshot::read(data, hosts);
+        let changes = if initial {
+            vec![]
+        } else {
+            sample.changes(&self.previous)
+        };
+        self.previous = sample;
+        if self.history.len() == LIMIT {
+            self.history.pop_front();
+        }
+        self.history.push_back(point);
+        let mut result = json!({"initial":initial,"history":self.history});
+        result["changes"] = Value::Array(changes);
+        data["insights"] = result;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::Inventory;
+    use serde_json::{json, Value};
+
+    fn sample(inv: &mut Inventory, hosts: Value) -> Value {
+        let mut data =
+            json!({"server":"https://serveur.invalid","user":"compte-test","hosts":hosts});
+        inv.process(&mut data);
+        data["insights"].take()
+    }
+
+    #[test]
+    fn metrics_and_identity() {
+        let mut inv = Inventory::default();
+        let data = sample(
+            &mut inv,
+            json!([
+                {"uuid":"1","status":"échec","reachable":"oui","audit":"ERROR"},
+                {"uuid":"2","status":"TO_UPGRADE","reachable":"false","audit":"WARNING"},
+                {"uuid":"3","status":"À mettre à jour","reachable":true,"audit":"KO"},
+                {"uuid":"4","status":"upgrade  error","reachable":0,"audit":"OK"},
+                {"uuid":"5","status":"running","reachable":"aucune donnée","audit":"UPGRADE-ERROR"}
+            ]),
+        );
+        assert_eq!(data["initial"], true);
+        assert_eq!(data["changes"], json!([]));
+        let p = &data["history"][0];
+        assert!(p["time"].as_u64().unwrap() > 1_600_000_000_000);
+        assert_eq!(
+            p,
+            &json!({"time":p["time"],"total":5,"online":2,"offline":2,"error":2,"upgrade":2,"audit":2})
+        );
+        for (u, s) in [
+            ("autre", "https://serveur.invalid"),
+            ("autre", "https://autre.invalid"),
+            ("", ""),
+            ("", ""),
+        ] {
+            let mut data = json!({"server":s,"user":u,"hosts":[{"uuid":"A","name":"PC"}]});
+            inv.process(&mut data);
+            assert_eq!(data["insights"]["initial"], true);
+            assert_eq!(data["insights"]["history"].as_array().unwrap().len(), 1);
+        }
+    }
+
+    #[test]
+    fn significant_changes_only() {
+        let mut inv = Inventory::default();
+        let old = json!({"uuid":"a","name":"PC1","user":"INTERDIT","ip":"INTERDIT","contact":"INTERDIT","status":"error","reachable":"connected","version":"1","os":"Windows 10","audit":"OK","site":"Nord","ou":"OU=A","model":"X"});
+        sample(&mut inv, json!([old,{"uuid":"b","name":"PC2"}]));
+        let new = json!({"uuid":"A","name":"PC4","user":"INTERDIT2","password":"INTERDIT3","status":"OK","reachable":"0","version":"2","os":"Windows 11","audit":"ERROR","site":"Sud","ou":"OU=B","model":"Y"});
+        let data = sample(&mut inv, json!([new,{"uuid":"c","name":"PC3"}]));
+        let rendered = data.to_string();
+        for secret in ["INTERDIT", "compte-test", "serveur.invalid"] {
+            assert!(!rendered.contains(secret));
+        }
+        let rows = data["changes"].as_array().unwrap();
+        assert_eq!(rows.len(), 3);
+        assert_eq!(rows[0]["id"], "A");
+        assert_eq!(rows[0]["kind"], "change");
+        assert_eq!(rows[0]["fields"].as_array().unwrap().len(), 9);
+        assert_eq!(
+            rows[0]["fields"][0],
+            json!({"label":"Nom","before":"PC1","after":"PC4"})
+        );
+        assert_eq!(
+            rows[1],
+            json!({"id":"c","name":"PC3","kind":"new","fields":[]})
+        );
+        assert_eq!(
+            rows[2],
+            json!({"id":"b","name":"PC2","kind":"missing","fields":[]})
+        );
+        let data = sample(
+            &mut inv,
+            json!([{"uuid":"a","name":"pc4","reachable":"HORS LIGNE","status":"ok","audit":"ÉCHEC","site":"SUD","model":""},{"uuid":"c","name":"PC3","user":"autre"}]),
+        );
+        assert_eq!(data["changes"], json!([]));
+    }
+
+    #[test]
+    fn ambiguous_or_partial_samples() {
+        let mut inv = Inventory::default();
+        let clear = json!([{"uuid":"1","name":"A","status":"OK"},{"uuid":"b","name":"B"}]);
+        sample(&mut inv, clear.clone());
+        let ambiguous =
+            json!([{"uuid":"1","name":"A","status":"ERROR"},{"uuid":"1","name":"A"},{"name":"B"}]);
+        for hosts in [ambiguous, clear.clone(), json!([]), clear.clone()] {
+            assert_eq!(sample(&mut inv, hosts)["changes"], json!([]));
+        }
+        let mut partial = json!({"server":"https://serveur.invalid","user":"compte-test","hosts":[{"uuid":"1","name":"A"}],"warning":"Réponse partielle du serveur WAPT (1 ligne reçue)."});
+        inv.process(&mut partial);
+        assert_eq!(partial["insights"]["changes"], json!([]));
+        assert_eq!(sample(&mut inv, clear)["changes"], json!([]));
+    }
+
+    #[test]
+    fn rolling_window_and_session_reset() {
+        let mut inv = Inventory::default();
+        let mut data = Value::Null;
+        for i in 0..103 {
+            data = sample(
+                &mut inv,
+                json!([{"uuid":"A","status":if i==7{"error"}else{"ok"}}]),
+            );
+        }
+        let history = data["history"].as_array().unwrap();
+        assert_eq!(history.len(), 96);
+        assert_eq!(history[0]["error"], 1);
+        assert_eq!(history[95]["error"], 0);
+        // ApiLogout remplace la Session entière, donc son Inventory.
+        inv = Inventory::default();
+        let data = sample(&mut inv, json!([{"uuid":"B"}]));
+        assert_eq!(data["initial"], true);
+        assert_eq!(data["changes"], json!([]));
+        assert_eq!(data["history"].as_array().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn webview_two_thousand_hosts_all_fields_changed() {
+        let mut inv = Inventory::default();
+        for n in 0..=1 {
+            let rows=(0..2000).map(|id|json!({
+                "uuid":format!("00000000-0000-4000-8000-{id:012}"),
+                "name":format!("P990001A{n}{id:06}"),
+                "status":if n==0{"OK"}else{"ERROR"},"version":format!("2.6.1.{n}"),
+                "reachable":n,"audit":if n==0{"WARNING"}else{"OK"},
+                "os":format!("Windows 1{n} Édition Professionnelle"),
+                "site":format!("A{n}"),"ou":format!("OU=Site{n},OU=Postes,DC=test,DC=invalid"),
+                "model":format!("Portable {n}")
+            })).collect::<Vec<_>>();
+            let mut data = json!({"hosts":rows,"server":"https://s.invalid","user":"demo"});
+            inv.process(&mut data);
+            if n == 1 {
+                let wire = json!({"ok":true,"action":"Api","data":data}).to_string();
+                let bytes = wire.encode_utf16().count() * 2;
+                eprintln!("WebView2, exemple 2 000 changements complets, UTF-16 = {bytes} octets");
+                assert!(bytes < 8 * 1024 * 1024);
+                let parsed: Value = serde_json::from_str(&wire).unwrap();
+                assert_eq!(
+                    parsed["data"]["insights"]["changes"]
+                        .as_array()
+                        .unwrap()
+                        .len(),
+                    2000
+                );
+            }
+        }
+    }
+}

@@ -1,0 +1,1 @@
+let etat = "TO-UPGRADE"; sites.list("status",etat); waves.plan(5,50,"sites","status",etat);

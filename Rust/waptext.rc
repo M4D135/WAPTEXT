@@ -1,0 +1,22 @@
+1 ICON "waptext.ico"
+1 VERSIONINFO
+FILEVERSION 3,4,1,0
+PRODUCTVERSION 3,4,1,0
+FILETYPE 1
+BEGIN
+ BLOCK "StringFileInfo"
+ BEGIN
+  BLOCK "040c04b0"
+  BEGIN
+   VALUE "FileDescription","WAPTEXT - Pilotage de parc\0"
+   VALUE "ProductName","WAPTEXT\0"
+   VALUE "FileVersion","3.4.1.0\0"
+   VALUE "ProductVersion","3.4-1\0"
+   VALUE "OriginalFilename","WAPTEXT.exe\0"
+  END
+ END
+ BLOCK "VarFileInfo"
+ BEGIN
+  VALUE "Translation", 0x040c, 1200
+ END
+END

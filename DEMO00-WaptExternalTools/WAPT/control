@@ -1,0 +1,39 @@
+package           : DEMO00-WaptExternalTools
+version           : 3.4-1
+architecture      : x64
+section           : base
+priority          : optional
+name              : DEMO00-WaptExternalTools
+categories        : 
+maintainer        : WAPTEXT
+description       : Windows x64 technician tools for WAPT with Rust and WebView2
+depends           : 
+conflicts         : 
+maturity          : DEV
+locale            : 
+target_os         : windows
+min_wapt_version  : 
+sources           : 
+installed_size    : 0
+impacted_process  : 
+description_fr    : Outils WAPT pour postes Windows x64. Menu, parc, diagnostic local et distant, rapports et déploiement.
+description_pl    : 
+description_de    : 
+description_es    : 
+description_pt    : 
+description_it    : 
+description_nl    : 
+description_ru    : 
+audit_schedule    : 
+editor            : 
+keywords          : 
+licence           : 
+homepage          : 
+package_uuid      : a8a88398-a84d-470c-a2e4-e084b528ef43
+valid_from        : 
+valid_until       : 
+forced_install_on : 
+changelog         : Carte des sites, profils entreprise, widgets de requêtes, analyse du parc, explorateur AD, atelier Pesto et suivi des opérations.
+min_os_version    : 10.0
+max_os_version    : 
+icon_sha256sum    : 

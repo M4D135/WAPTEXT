@@ -1,0 +1,1 @@
+let etat = "ERROR"; let acces = "Joignable"; sites.list("status",etat,"online",acces); hosts.find("status",etat,"online",acces);

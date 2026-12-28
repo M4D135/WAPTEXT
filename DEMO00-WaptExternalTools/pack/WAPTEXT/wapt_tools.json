@@ -1,0 +1,92 @@
+[
+  {
+    "executable": "C:\\WXDEMOAPP\\WAPTEXT\\WAPTEXT.exe",
+    "arguments": "--outil Accueil --poste \"{{computer_name}}\" --dns \"{computer_fqdn}\" --ip \"{ip}\"",
+    "name": "WAPTEXT"
+  },
+  {
+    "executable": "C:\\WXDEMOAPP\\WAPTEXT\\WAPTEXT.exe",
+    "arguments": "--outil Liste",
+    "name": "Liste WAPT"
+  },
+  {
+    "executable": "C:\\WXDEMOAPP\\WAPTEXT\\WAPTEXT.exe",
+    "arguments": "--outil Ping --poste \"{{computer_name}}\" --dns \"{computer_fqdn}\" --ip \"{ip}\"",
+    "name": "Ping"
+  },
+  {
+    "executable": "C:\\WXDEMOAPP\\WAPTEXT\\WAPTEXT.exe",
+    "arguments": "--outil Partage --poste \"{{computer_name}}\" --dns \"{computer_fqdn}\"",
+    "name": "C$"
+  },
+  {
+    "executable": "C:\\WXDEMOAPP\\WAPTEXT\\WAPTEXT.exe",
+    "arguments": "--outil Laps --poste \"{{computer_name}}\" --dns \"{computer_fqdn}\"",
+    "name": "LAPS"
+  },
+  {
+    "executable": "C:\\WXDEMOAPP\\WAPTEXT\\WAPTEXT.exe",
+    "arguments": "--outil Ou --poste \"{{computer_name}}\" --dns \"{computer_fqdn}\"",
+    "name": "OU-W11"
+  },
+  {
+    "executable": "C:\\WXDEMOAPP\\WAPTEXT\\WAPTEXT.exe",
+    "arguments": "--outil Renommer --poste \"{{computer_name}}\" --dns \"{computer_fqdn}\"",
+    "name": "Renommer"
+  },
+  {
+    "executable": "C:\\WXDEMOAPP\\WAPTEXT\\WAPTEXT.exe",
+    "arguments": "--outil Reboot --poste \"{{computer_name}}\" --dns \"{computer_fqdn}\"",
+    "name": "Reboot"
+  },
+  {
+    "executable": "C:\\WXDEMOAPP\\WAPTEXT\\WAPTEXT.exe",
+    "arguments": "--outil Suivi --poste \"{{computer_name}}\" --dns \"{computer_fqdn}\"",
+    "name": "Reboot + suivi"
+  },
+  {
+    "executable": "C:\\WXDEMOAPP\\WAPTEXT\\WAPTEXT.exe",
+    "arguments": "--outil Compte",
+    "name": "Compte"
+  },
+  {
+    "executable": "C:\\WXDEMOAPP\\WAPTEXT\\WAPTEXT.exe",
+    "arguments": "--outil Service --poste \"{{computer_name}}\" --dns \"{computer_fqdn}\"",
+    "name": "Service WAPT"
+  },
+  {
+    "executable": "C:\\WXDEMOAPP\\WAPTEXT\\WAPTEXT.exe",
+    "arguments": "--outil Cache --poste \"{{computer_name}}\" --dns \"{computer_fqdn}\"",
+    "name": "Cache WAPT"
+  },
+  {
+    "executable": "C:\\WXDEMOAPP\\WAPTEXT\\WAPTEXT.exe",
+    "arguments": "--outil Journaux --poste \"{{computer_name}}\" --dns \"{computer_fqdn}\"",
+    "name": "Journaux"
+  },
+  {
+    "executable": "C:\\WXDEMOAPP\\WAPTEXT\\WAPTEXT.exe",
+    "arguments": "--outil Inventaire --poste \"{{computer_name}}\" --dns \"{computer_fqdn}\"",
+    "name": "Inventaire"
+  },
+  {
+    "executable": "C:\\WXDEMOAPP\\WAPTEXT\\WAPTEXT.exe",
+    "arguments": "--outil Menu",
+    "name": "Gérer le menu"
+  },
+  {
+    "executable": "C:\\WXDEMOAPP\\WAPTEXT\\WAPTEXT.exe",
+    "arguments": "--outil Parc",
+    "name": "Tableau de bord"
+  },
+  {
+    "executable": "C:\\WXDEMOAPP\\WAPTEXT\\WAPTEXT.exe",
+    "arguments": "--outil Requetes",
+    "name": "Requêtes WAPT"
+  },
+  {
+    "executable": "C:\\WXDEMOAPP\\WAPTEXT\\WAPTEXT.exe",
+    "arguments": "--outil Toolbox --poste \"{{computer_name}}\" --dns \"{computer_fqdn}\"",
+    "name": "Boîte à outils"
+  }
+]

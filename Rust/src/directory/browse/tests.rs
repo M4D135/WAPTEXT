@@ -1,0 +1,257 @@
+use super::super::{card, json, Directory};
+use super::*;
+
+fn list() -> Value {
+    json!({"action":"DirectoryBrowse","op":"list","kind":"all","base":"","query":"","prefix":false,"recursive":false})
+}
+fn detail(kind: &str) -> Value {
+    json!({"action":"DirectoryBrowse","op":"detail","kind":kind,
+    "dn":format!("CN=Exemple,OU=Test,{}",root()),"id":"01010101-0101-0101-0101-010101010101"})
+}
+fn sample(category: &str) -> Object {
+    Object {
+        guid: [1; 16],
+        dn: format!("CN=Exemple,OU=Test,{}", root()),
+        name: "Exemple".into(),
+        category: format!(
+            "CN={category},CN=Schema,CN=Configuration,{}",
+            super::super::ROOT
+        ),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn commands_are_closed() {
+    let v = list();
+    let mut directory = Directory::default();
+    assert_eq!(directory.browse(&v, &|| true), Err(CANCELLED.into()));
+    let q = Request::parse(&v).unwrap();
+    assert_eq!(q.base, root());
+    assert_eq!(q.kind, Kind::All);
+    assert!(!q.recursive);
+    let mut tagged = v.clone();
+    tagged["target"] = json!("poste");
+    assert_eq!(Request::parse(&tagged).unwrap().base, root());
+    for (key, bad) in [
+        ("filter", json!("*")),
+        ("server", json!("test")),
+        ("keys", json!([])),
+        ("op", json!("modify")),
+        ("kind", json!("container")),
+        ("kind", json!("*")),
+        ("recursive", json!("false")),
+        ("base", json!(false)),
+        ("query", json!(null)),
+        ("query", json!("  ")),
+        ("query", json!("n\nom")),
+        ("query", json!("é".repeat(129))),
+    ] {
+        let mut bad_request = v.clone();
+        bad_request[key] = bad;
+        assert!(directory.run(&bad_request).is_err());
+        assert!(Request::parse(&bad_request).is_err());
+    }
+    let mut extra = detail("user");
+    extra["recursive"] = json!(true);
+    assert!(Request::parse(&extra).is_err());
+    let mut tree = json!({"action":"DirectoryBrowse","op":"tree","base":""});
+    tree["query"] = json!("test");
+    assert!(Request::parse(&tree).is_err());
+}
+
+#[test]
+fn bases_check_components_and_escaping() {
+    let mut v = list();
+    for prefix in [
+        r"OU=Test\, Nord,",
+        r"OU=Test\2C Nord,",
+        r"CN=Groupe\+Tests,OU=Site,",
+        "OU=Équipe A,",
+    ] {
+        v["base"] = json!(format!("{prefix}{}", root().to_ascii_lowercase()));
+        assert!(Request::parse(&v).is_ok(), "{prefix}");
+    }
+    for prefix in [
+        r"OU=Hors\,",
+        "OU=,",
+        "OU=Test+CN=ABC,",
+        "OU=t;CN=U,",
+        "DC=Autre,",
+        "OU=t\0,",
+        r"OU=\00,",
+        r"OU=\z,",
+        r"OU=I,<GUID=AB>,",
+        "OU=t,,",
+        "CN=,",
+        "CN= ,",
+        "OU=t, LDAP://",
+        " ,",
+    ] {
+        v["base"] = json!(format!("{prefix}{}", root()));
+        assert!(Request::parse(&v).is_err(), "{prefix}");
+    }
+    for dn in [
+        super::super::ROOT.to_string(),
+        " ".to_string(),
+        format!("OU=Test,{},DC=extra", root()),
+        format!("{}{}", "OU=Test,".repeat(97), root()),
+    ] {
+        v["base"] = json!(dn);
+        assert!(Request::parse(&v).is_err());
+    }
+    let mut d = detail("group");
+    d["dn"] = json!(format!("OU=Exemple,{}", root()));
+    assert!(Request::parse(&d).is_err());
+}
+
+#[test]
+fn prefix_only_adds_one_wildcard_per_field() {
+    let mut v = list();
+    v["query"] = json!(r"xx\*)(c");
+    let filter = Request::parse(&v).unwrap().filter();
+    assert!(filter.contains(r"(name=xx\5c\2a\29\28c)"));
+    assert!(!filter.contains('*'));
+    v["prefix"] = json!(true);
+    let filter = Request::parse(&v).unwrap().filter();
+    assert_eq!(filter.matches('*').count(), 5);
+    assert!(filter.contains(r"(sAMAccountName=xx\5c\2a\29\28c*)"));
+    v["query"] = json!("é");
+    assert!(Request::parse(&v).is_err());
+    v["query"] = json!("éq");
+    assert!(Request::parse(&v).is_ok());
+}
+
+#[test]
+fn list_checks_scope_type_and_identifiers() {
+    let q = Request::parse(&list()).unwrap();
+    assert!(Rows::new(&q).push(sample("Person")).is_err());
+    let mut v = list();
+    v["base"] = json!(format!("OU=Test,{}", root()));
+    let q = Request::parse(&v).unwrap();
+    let mut rows = Rows::new(&q);
+    let mut o = sample("Computer");
+    o.guid = [
+        0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e, 0x0f,
+        0x10,
+    ];
+    o.flags = "4098".into();
+    assert_eq!(rows.push(o), Ok(true));
+    let result = rows.finish().unwrap();
+    let r = &result["rows"][0];
+    assert_eq!(r["kind"], "computer");
+    assert_eq!(r["id"], "04030201-0605-0807-090a-0b0c0d0e0f10");
+    assert_eq!(r["enabled"], false);
+    assert!(r.get("groups").is_none());
+    assert!(r.get("members").is_none());
+    assert!(Rows::new(&q).push(sample("Container")).is_err());
+    let mut bad = sample("Person");
+    bad.guid = [0; 16];
+    assert!(Rows::new(&q).push(bad).is_err());
+    let mut rows = Rows::new(&q);
+    rows.push(sample("Person")).unwrap();
+    assert!(rows.push(sample("Person")).is_err());
+    v["kind"] = json!("computer");
+    let q = Request::parse(&v).unwrap();
+    assert!(Rows::new(&q).push(sample("Group")).is_err());
+}
+#[test]
+fn tree_uses_direct_branches_only() {
+    let v = json!({"action":"DirectoryBrowse","op":"tree","base":""});
+    let q = Request::parse(&v).unwrap();
+    assert!(Rows::new(&q).push(sample("Organizational-Unit")).is_err());
+    assert!(Rows::new(&q).push(sample("Group")).is_err());
+    let mut rows = Rows::new(&q);
+    let mut ou = sample("Organizational-Unit");
+    ou.dn = format!("OU=Exemple,{}", root());
+    rows.push(ou).unwrap();
+    let mut c = sample("Container");
+    c.guid = [2; 16];
+    c.dn = format!("CN=Test,{}", root());
+    c.name = "Test".into();
+    rows.push(c).unwrap();
+    let result = rows.finish().unwrap();
+    assert_eq!(result["op"], "tree");
+    assert_eq!(result["rows"][0]["kind"], "ou");
+    assert_eq!(result["rows"][1]["kind"], "container");
+    assert_eq!(result["partial"], false);
+}
+#[test]
+fn detail_must_still_match_the_requested_identity() {
+    for id in [
+        "",
+        "bb",
+        "00000000-0000-0000-0000-000000000000",
+        "01010101-0101-0101-0101-01010101010s",
+    ] {
+        let mut v = detail("user");
+        v["id"] = json!(id);
+        assert!(Request::parse(&v).is_err());
+    }
+    assert!(Request::parse(&detail("all")).is_err());
+    let q = Request::parse(&detail("user")).unwrap();
+    assert!(Rows::new(&q).finish().is_err());
+    let mut moved = sample("Person");
+    moved.dn = format!("CN=Exemple,OU=Autre,{}", root());
+    assert!(Rows::new(&q).push(moved).is_err());
+    let mut replaced = sample("Person");
+    replaced.guid = [2; 16];
+    assert!(Rows::new(&q).push(replaced).is_err());
+    assert!(Rows::new(&q).push(sample("Computer")).is_err());
+    let mut rows = Rows::new(&q);
+    let mut user = sample("Person");
+    user.changed = "20261231131500.0Z".into();
+    user.department = "Test".into();
+    rows.push(user).unwrap();
+    let result = rows.finish().unwrap();
+    let r = &result["rows"][0];
+    assert_eq!(r["kind"], "user");
+    assert_eq!(r["department"], "Test");
+    assert_eq!(r["changed"], "2026-12-31T13:15:00Z");
+    assert!(r["enabled"].is_null());
+    assert!(r.get("members").is_none());
+}
+#[test]
+fn group_relations_are_direct_bounded_and_in_scope() {
+    let q = Request::parse(&detail("group")).unwrap();
+    let mut rows = Rows::new(&q);
+    let mut g = sample("Group");
+    let dn = format!(r"CN=Parc\, Nord,OU=Groupes,{}", root());
+    g.groups.push(dn.clone());
+    g.groups.push(dn.clone());
+    g.groups.push(format!("CN=Externe,{}", super::super::ROOT));
+    for n in 0..602 {
+        g.members.push(format!("CN=Membre {n},OU=Test,{}", root()));
+    }
+    rows.push(g).unwrap();
+    let result = rows.finish().unwrap();
+    assert_eq!(result["op"], "detail");
+    let r = &result["rows"][0];
+    assert_eq!(r["groups"], json!([dn]));
+    assert_eq!(r["members"].as_array().unwrap().len(), card::GROUP_LIMIT);
+    assert_eq!(r["groupsPartial"], true);
+    assert_eq!(r["membersPartial"], true);
+    assert_eq!(result["partial"], true);
+    assert!(!result["warning"].as_str().unwrap().is_empty());
+}
+#[test]
+fn no_hundred_or_thousand_machine_ceiling() {
+    let mut v = list();
+    v["recursive"] = json!(true);
+    let q = Request::parse(&v).unwrap();
+    let mut rows = Rows::new(&q);
+    for n in (1u128..=2843).rev() {
+        let mut c = sample("Computer");
+        c.guid = n.to_le_bytes();
+        c.flags = "4096".into();
+        c.name = format!("PC-{n:04}");
+        c.dn = format!("CN={},OU=Site,OU=Test,{}", c.name, root());
+        assert_eq!(rows.push(c), Ok(true));
+    }
+    let result = rows.finish().unwrap();
+    assert_eq!(result["rows"].as_array().unwrap().len(), 2843);
+    assert_eq!(result["rows"][0]["name"], "PC-0001");
+    assert_eq!(result["rows"][2842]["name"], "PC-2843");
+    assert_eq!(result["rows"][2842]["enabled"], true);
+    assert_eq!(result["partial"], false);
+}

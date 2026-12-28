@@ -1,0 +1,884 @@
+//! Favoris et graphiques de WAPTEXT dans le profil Windows courant. Même
+//! schéma JSON et même verrou Pins que les éditions précédentes.
+//! Une préférence de graphique n’embarque jamais de résultats de rapport.
+use serde_json::{json, Value};
+
+const REG_ERROR: &str = "Préférences WAPTEXT inaccessibles dans ce profil Windows.";
+const CORRUPT: &str = "Graphiques mémorisés illisibles. Aucun changement enregistré.";
+const TOO_MANY: &str = "Nombre de graphiques invalide. Maximum 40 par profil Windows.";
+const INVALID_CONFIG: &str = "Configuration de graphique invalide.";
+const INVALID_PROFILE: &str = "Profil de graphique invalide.";
+type Data = Result<Value, String>;
+
+#[derive(Clone, Copy)]
+enum Entry {
+    Pins,
+    Views,
+    Style,
+    Sites,
+    Company,
+}
+
+pub fn site_data() -> Result<Option<String>, String> {
+    #[cfg(all(windows, not(test)))]
+    let _guard = storage::lock(Entry::Sites)?;
+    storage::read(Entry::Sites)
+}
+
+pub fn save_site_data(data: &str) -> Result<(), String> {
+    if data.contains('\0') || data.encode_utf16().count() >= 512 * 1024 {
+        return Err("Configuration des sites invalide ou trop volumineuse.".into());
+    }
+    let _guard = storage::lock(Entry::Sites)?;
+    storage::write(Entry::Sites, data)
+}
+
+pub fn company_data() -> Result<Option<String>, String> {
+    #[cfg(all(windows, not(test)))]
+    let _guard = storage::lock(Entry::Company)?;
+    storage::read(Entry::Company)
+}
+
+pub fn save_company_data(data: &str) -> Result<(), String> {
+    if data.contains('\0') || data.encode_utf16().count() >= 512 * 1024 {
+        return Err("Profil d’organisation invalide ou trop volumineux.".into());
+    }
+    let _guard = storage::lock(Entry::Company)?;
+    storage::write(Entry::Company, data)
+}
+
+fn valid(text: &str, max: usize) -> bool {
+    text.encode_utf16().count() <= max && !text.chars().any(|c| c < ' ')
+}
+
+fn view_list(v: &Value) -> Result<Vec<Value>, String> {
+    let list = v
+        .as_array()
+        .filter(|v| v.len() <= 20)
+        .ok_or("Nombre de favoris invalide.")?;
+    list.iter()
+        .map(|view| {
+            let mut out = json!({});
+            for k in ["title", "query", "site", "version", "status", "scope"] {
+                let item = match &view[k] {
+                    Value::Null => "",
+                    Value::String(s) if valid(s, 256) => s,
+                    _ => return Err("Critère de vue invalide.".into()),
+                };
+                out[k] = Value::from(item);
+            }
+            let days = view["days"]
+                .as_u64()
+                .or_else(|| view["days"].as_str()?.parse().ok())
+                .filter(|n| (1..=3650).contains(n))
+                .ok_or("Vue invalide.")?;
+            if out["title"].as_str().unwrap_or("").trim().is_empty() {
+                return Err("Vue invalide.".into());
+            }
+            out["days"] = Value::from(days);
+            Ok(out)
+        })
+        .collect()
+}
+
+fn identity(owner: &Value) -> Result<(&str, &str), String> {
+    let user = owner["user"]
+        .as_str()
+        .filter(|s| valid(s, 255) && !s.trim().is_empty())
+        .ok_or(INVALID_PROFILE)?;
+    let server = owner["server"]
+        .as_str()
+        .filter(|s| valid(s, 2048) && !s.contains(['@', '?', '#', '\\', ' ']))
+        .ok_or(INVALID_PROFILE)?;
+    let uri = server
+        .parse::<ureq::http::Uri>()
+        .map_err(|_| INVALID_PROFILE)?;
+    if uri.scheme_str() != Some("https") || !uri.host().is_some_and(|s| !s.is_empty()) {
+        return Err(INVALID_PROFILE.into());
+    }
+    Ok((server, user))
+}
+
+fn pin(item: &Value, owner: Option<(&str, &str)>) -> Data {
+    let keys = item.as_object().ok_or("Graphique invalide.")?;
+    if !keys.keys().all(|k| {
+        matches!(
+            k.as_str(),
+            "id" | "title"
+                | "server"
+                | "user"
+                | "config"
+                | "section"
+                | "size"
+                | "summary"
+                | "param"
+        )
+    }) {
+        return Err("Champ de graphique inattendu.".into());
+    }
+    let id = item["id"]
+        .as_str()
+        .ok_or("Identifiant de widget manquant.")?;
+    // Les identifiants historiques numériques restent exclusivement réservés à Reporting.
+    // Les autres sources ont chacune 40 emplacements dans le profil.
+    let mut param = None;
+    let invalid = "Source ou référence du graphique invalide.";
+    if let Some((kind, slot)) = id.split_once('-') {
+        if !matches!(kind, "hosts" | "catalog" | "package" | "host")
+            || slot.starts_with('0')
+            || !slot.bytes().all(|b| b.is_ascii_digit())
+            || !matches!(slot.parse::<u8>(), Ok(1..=40))
+        {
+            return Err(invalid.into());
+        }
+        if matches!(kind, "package" | "host") {
+            let value = item["param"].as_str().ok_or(invalid)?;
+            let symbols = if kind == "package" { "_.+-" } else { "._:-" };
+            if value.len() > 192
+                || !value
+                    .as_bytes()
+                    .first()
+                    .is_some_and(u8::is_ascii_alphanumeric)
+                || !value
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || symbols.contains(c))
+            {
+                return Err(invalid.into());
+            }
+            param = Some(value);
+        }
+    } else if !(1..=9).contains(&id.len())
+        || id.starts_with('0')
+        || !id.bytes().all(|b| b.is_ascii_digit())
+    {
+        return Err("Numéro de rapport invalide.".into());
+    }
+    if param.is_none() && item.get("param").is_some() {
+        return Err(invalid.into());
+    }
+    let title = item["title"]
+        .as_str()
+        .filter(|s| valid(s, 256) && !s.trim().is_empty())
+        .ok_or("Titre de graphique invalide.")?
+        .trim();
+    let (server, user) = match owner {
+        Some(pair) => pair,
+        None => identity(item)?,
+    };
+    if item.get("server").is_some_and(|s| s != server)
+        || item.get("user").is_some_and(|s| s != user)
+    {
+        return Err("Ce graphique appartient à un autre profil WAPT.".into());
+    }
+    let config = &item["config"];
+    if config.as_object().map(|m| m.len()) != Some(6) {
+        return Err(INVALID_CONFIG.into());
+    }
+    let option = |key: &str| {
+        config[key]
+            .as_str()
+            .filter(|s| valid(s, 256))
+            .ok_or("Option de graphique invalide.")
+    };
+    let kind = option("type")?;
+    let group = option("group")?;
+    let period = option("period")?;
+    let metric = option("metric")?;
+    let value = option("value")?;
+    let limit = config["limit"]
+        .as_u64()
+        .filter(|n| (1..=10_000).contains(n))
+        .ok_or(INVALID_CONFIG)?;
+    if !matches!(kind, "pie" | "bar" | "line")
+        || !matches!(period, "value" | "day" | "month" | "year")
+        || !matches!(metric, "count" | "sum" | "avg")
+        || group.trim().is_empty()
+        || (metric != "count" && value.trim().is_empty())
+    {
+        return Err(INVALID_CONFIG.into());
+    }
+    let mut entry = json!({"server":server,"user":user,"id":id,"title":title,"config":{
+        "type":kind,"group":group,"period":period,"metric":metric,"value":value,"limit":limit
+    }});
+    if let Some(value) = param {
+        entry["param"] = json!(value);
+    }
+    // Une ancienne fiche, sans disposition, reste lisible et inchangée.
+    if let Some(size) = item.get("size") {
+        if !matches!(size.as_str(), Some("compact" | "normal" | "wide")) {
+            return Err("Largeur du widget invalide.".into());
+        }
+        entry["size"] = size.clone();
+    }
+    if let Some(section) = item.get("section") {
+        let name = section
+            .as_str()
+            .map(str::trim)
+            .filter(|s| !s.is_empty() && valid(s, 160))
+            .ok_or("Section de widget invalide.")?;
+        entry["section"] = json!(name);
+    }
+    if let Some(summary) = item.get("summary") {
+        entry["summary"] = json!(summary.as_bool().ok_or("Mode de widget invalide.")?);
+    }
+    Ok(entry)
+}
+
+fn pin_list(v: &Value, owner: Option<(&str, &str)>) -> Result<Vec<Value>, String> {
+    let list = v
+        .as_array()
+        .filter(|items| items.len() <= 40)
+        .ok_or(TOO_MANY)?;
+    list.iter().map(|p| pin(p, owner)).collect()
+}
+
+fn decode(entry: Entry, text: Option<String>) -> Result<Vec<Value>, String> {
+    let Some(text) = text.filter(|s| !s.is_empty()) else {
+        return Ok(Vec::new());
+    };
+    let value: Value = serde_json::from_str(&text).map_err(|_| CORRUPT)?;
+    match entry {
+        Entry::Pins => pin_list(&value["pins"], None).map_err(|_| CORRUPT.into()),
+        Entry::Views => view_list(&value["views"]),
+        Entry::Style | Entry::Sites | Entry::Company => Err(CORRUPT.into()),
+    }
+}
+
+fn merge(mut previous: Vec<Value>, requested: Vec<Value>, (server, user): (&str, &str)) -> Data {
+    previous.retain(|p| p["server"] != server || p["user"] != user);
+    if previous.len() + requested.len() > 40 {
+        return Err(TOO_MANY.into());
+    }
+    previous.extend(requested);
+    Ok(json!({"pins":previous}))
+}
+
+// Préférences visuelles uniquement. Aucune valeur d'inventaire dans le registre.
+fn style(current: &Value, patch: &Value) -> Data {
+    let obj = patch.as_object().ok_or("Options d’affichage invalides.")?;
+    let mut out = current.clone();
+    for (key, value) in obj {
+        match key.as_str() {
+            "theme" if matches!(value.as_str(), Some("system" | "light" | "dark")) => {}
+            "pane"
+                if matches!(
+                    value.as_str(),
+                    Some("none" | "charts" | "priority" | "changes")
+                ) => {}
+            "charts" => {
+                let rows = value
+                    .as_array()
+                    .filter(|v| !v.is_empty() && v.len() <= 14)
+                    .ok_or("Sélectionnez un à quatorze indicateurs.")?;
+                let mut keys = std::collections::BTreeSet::new();
+                for row in rows {
+                    let Some(id) = row["id"].as_str() else {
+                        return Err(INVALID_PROFILE.into());
+                    };
+                    let kind = row["type"].as_str();
+                    if !keys.insert(id)
+                        || row.as_object().map(|o| o.len()) != Some(2)
+                        || !(match id {
+                            "history" => kind == Some("line"),
+                            "status" | "reach" | "agent" | "os" | "site" | "age" | "audit"
+                            | "rawSite" | "serviceCode" | "siteOrigin" | "siteIssue" | "model"
+                            | "ou" => matches!(kind, Some("bar" | "ring" | "column")),
+                            _ => false,
+                        })
+                    {
+                        return Err(INVALID_PROFILE.into());
+                    }
+                }
+            }
+            _ => return Err("Options d’affichage invalides.".into()),
+        }
+        out[key] = value.clone();
+    }
+    Ok(out)
+}
+fn appearance() -> Value {
+    let default = crate::master::appearance();
+    storage::read(Entry::Style)
+        .ok()
+        .flatten()
+        .and_then(|s| serde_json::from_str::<Value>(&s).ok())
+        .and_then(|v| style(&default, &v).ok())
+        .unwrap_or(default)
+}
+pub fn save_style(request: &Value) -> Data {
+    let _guard = storage::lock(Entry::Style)?;
+    let value = style(&appearance(), &request["style"])?;
+    storage::write(Entry::Style, &value.to_string())?;
+    Ok(json!({"style":value}))
+}
+#[cfg(test)]
+#[test]
+fn preferences_strictes_et_independantes() {
+    let empty = json!({});
+    let settings=style(&empty,&json!({"theme":"dark","pane":"charts","charts":[{"id":"status","type":"ring"},{"id":"history","type":"line"}]})).unwrap();
+    let new = style(&settings, &json!({"theme":"light"})).unwrap();
+    assert_eq!(new["pane"], "charts");
+    assert_eq!(new["charts"], settings["charts"]);
+    for invalid in [
+        json!({"login":"x"}),
+        json!({"theme":"none"}),
+        json!({"charts":[]}),
+        json!({"charts":[{"id":"age","type":"bar","secret":1}]}),
+        json!({"charts":[{"id":"history","type":"ring"}]}),
+        json!({"charts":[{"id":"os","type":"ring"},{"id":"os","type":"bar"}]}),
+    ] {
+        assert!(style(&settings, &invalid).is_err())
+    }
+}
+
+pub fn init() -> Value {
+    let read = |entry| {
+        storage::read(entry)
+            .and_then(|s| decode(entry, s))
+            .unwrap_or_default()
+    };
+    json!({"pins":read(Entry::Pins),"views":read(Entry::Views),"style":appearance()})
+}
+
+pub fn save_pins(v: &Value, identity_value: &Value) -> Data {
+    let owner = identity(identity_value).map_err(|_| "Session WAPT non ouverte.")?;
+    let requested = pin_list(&v["pins"], Some(owner))?;
+    let _guard = storage::lock(Entry::Pins)?;
+    // Relire sous verrou avant la fusion pour préserver les graphes des
+    // autres comptes, même s’ils ont été modifiés dans une seconde fenêtre.
+    let previous = decode(Entry::Pins, storage::read(Entry::Pins)?)?;
+    let mut result = merge(previous, requested, owner)?;
+    storage::write(Entry::Pins, &result.to_string())?;
+    result["message"] = Value::from("Graphiques enregistrés dans le profil Windows.");
+    Ok(result)
+}
+
+pub fn save_views(v: &Value) -> Data {
+    let views = view_list(&v["views"])?;
+    let _guard = storage::lock(Entry::Views)?;
+    storage::write(Entry::Views, &json!({"views":views}).to_string())?;
+    Ok(json!({"message":"Filtres enregistrés dans le profil Windows."}))
+}
+
+// Accès groupé aux trois préférences d’affichage. Le sélecteur de fichiers
+// et la phase d’aperçu ne détiennent jamais les verrous du registre.
+const STALE_SETTINGS: &str =
+    "Les réglages ont changé dans une autre fenêtre. Recommencez depuis un nouvel aperçu.";
+const PROFILE_ENTRIES: [Entry; 3] = [Entry::Style, Entry::Views, Entry::Pins];
+
+pub(crate) fn check_display(owner: Option<&Value>, value: &Value) -> Data {
+    let style = style(&json!({"theme":"system","pane":"none"}), &value["style"])?;
+    let views = view_list(&value["views"])?;
+    let pins = if let Some(owner) = owner {
+        let pair = identity(owner)?;
+        let mut pins = pin_list(&value["pins"], Some(pair))?;
+        for item in &mut pins {
+            if let Some(map) = item.as_object_mut() {
+                map.remove("user");
+                map.remove("server");
+            }
+        }
+        pins
+    } else if value["pins"] == json!([]) {
+        vec![]
+    } else {
+        return Err("Connectez-vous à WAPT pour traiter les widgets.".into());
+    };
+    Ok(json!({"style":style,"views":views,"pins":pins}))
+}
+
+fn read_locked(owner: Option<&Value>) -> Result<(Value, Vec<Value>, Vec<String>), String> {
+    let mut previous = Vec::new();
+    for (i, key) in PROFILE_ENTRIES.iter().enumerate() {
+        previous.push(if i == 2 && owner.is_none() {
+            String::new()
+        } else {
+            storage::read(*key)?.unwrap_or_default()
+        });
+    }
+    let style: Value = if previous[0].is_empty() {
+        crate::master::appearance()
+    } else {
+        serde_json::from_str(&previous[0]).map_err(|_| REG_ERROR)?
+    };
+    let views = decode(Entry::Views, Some(previous[1].clone()))?;
+    let all = decode(Entry::Pins, Some(previous[2].clone()))?;
+    let selected = if let Some(owner) = owner {
+        let (server, user) = identity(owner)?;
+        all.iter()
+            .filter(|p| p["server"] == server && p["user"] == user)
+            .collect::<Vec<_>>()
+    } else {
+        Vec::new()
+    };
+    let profile = check_display(owner, &json!({"style":style,"views":views,"pins":selected}))?;
+    Ok((profile, all, previous))
+}
+
+pub(crate) fn read_display(owner: Option<&Value>) -> Data {
+    #[cfg(all(windows, not(test)))]
+    let _locks = profile_locks()?;
+    read_locked(owner).map(|(data, _, _)| data)
+}
+
+#[cfg(all(windows, not(test)))]
+fn profile_locks() -> Result<Vec<storage::Guard>, String> {
+    PROFILE_ENTRIES.into_iter().map(storage::lock).collect()
+}
+
+fn write_with_rollback(
+    old: &[String],
+    changes: &[(usize, String)],
+    mut write: impl FnMut(Entry, &str) -> Result<(), String>,
+) -> Result<(), String> {
+    for (i, (index, next)) in changes.iter().enumerate() {
+        if let Err(error) = write(PROFILE_ENTRIES[*index], next) {
+            let mut failed = false;
+            for (k, _) in changes[..i].iter().rev() {
+                failed |= write(PROFILE_ENTRIES[*k], &old[*k]).is_err();
+            }
+            if failed {
+                return Err("Restauration incomplète après une erreur du registre. Contrôlez les réglages avant de continuer.".into());
+            }
+            return Err(error);
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn replace_display(
+    owner: Option<&Value>,
+    before: &Value,
+    next: &Value,
+) -> Result<(), String> {
+    let checked = check_display(owner, next)?;
+    #[cfg(all(windows, not(test)))]
+    let _locks = profile_locks()?;
+    let (fresh, all, old) = read_locked(owner)?;
+    if &fresh != before {
+        return Err(STALE_SETTINGS.into());
+    }
+    let mut changes = Vec::new();
+    if fresh["style"] != checked["style"] {
+        changes.push((0, checked["style"].to_string()))
+    }
+    if fresh["views"] != checked["views"] {
+        changes.push((1, json!({"views":checked["views"]}).to_string()))
+    }
+    if fresh["pins"] != checked["pins"] {
+        let pair = identity(owner.ok_or(INVALID_PROFILE)?)?;
+        let requested = pin_list(&checked["pins"], Some(pair))?;
+        changes.push((2, merge(all, requested, pair)?.to_string()))
+    }
+    write_with_rollback(&old, &changes, storage::write)
+}
+
+#[cfg(test)]
+#[test]
+fn retour_arriere_apres_refus_registre() {
+    let mut calls = Vec::new();
+    let previous = [
+        "ancien thème".into(),
+        "anciens filtres".into(),
+        "anciens widgets".into(),
+    ];
+    let writes = [
+        (0, "thème".into()),
+        (1, "filtres".into()),
+        (2, "widgets".into()),
+    ];
+    let result = write_with_rollback(&previous, &writes, |_, s| {
+        calls.push(s.to_string());
+        if s == "widgets" {
+            Err("refus".into())
+        } else {
+            Ok(())
+        }
+    });
+    assert_eq!(result.unwrap_err(), "refus");
+    assert_eq!(
+        calls,
+        [
+            "thème",
+            "filtres",
+            "widgets",
+            "anciens filtres",
+            "ancien thème"
+        ]
+    );
+}
+
+#[cfg(all(windows, not(test)))]
+mod storage {
+    use super::*;
+    use windows::core::{w, PCWSTR};
+    use windows::Win32::{
+        Foundation::{
+            CloseHandle, ERROR_FILE_NOT_FOUND, ERROR_PATH_NOT_FOUND, HANDLE, WAIT_ABANDONED,
+            WAIT_OBJECT_0,
+        },
+        System::{
+            Registry::*,
+            Threading::{CreateMutexW, ReleaseMutex, WaitForSingleObject},
+        },
+    };
+    const BASE: PCWSTR = w!("Software\\DEMO00\\WaptExternalTools");
+    const MAX_BYTES: usize = 1024 * 1024;
+    fn name(e: Entry) -> PCWSTR {
+        match e {
+            Entry::Pins => w!("Pins"),
+            Entry::Views => w!("Views"),
+            Entry::Style => w!("Display"),
+            Entry::Sites => w!("Sites"),
+            Entry::Company => w!("Company"),
+        }
+    }
+    struct Key(HKEY);
+    impl Drop for Key {
+        fn drop(&mut self) {
+            unsafe {
+                let _ = RegCloseKey(self.0);
+            }
+        }
+    }
+    pub(super) struct Guard(HANDLE);
+    impl Drop for Guard {
+        fn drop(&mut self) {
+            unsafe {
+                let _ = ReleaseMutex(self.0);
+                let _ = CloseHandle(self.0);
+            }
+        }
+    }
+
+    pub(super) fn lock(e: Entry) -> Result<Guard, String> {
+        let id = match e {
+            Entry::Pins => w!("Local\\DEMO00-WAPTEXT-Pins"),
+            Entry::Views => w!("Local\\DEMO00-WAPTEXT-Views"),
+            Entry::Style => w!("Local\\DEMO00-WAPTEXT-Display"),
+            Entry::Sites => w!("Local\\DEMO00-WAPTEXT-Sites"),
+            Entry::Company => w!("Local\\DEMO00-WAPTEXT-Company"),
+        };
+        unsafe {
+            let handle = CreateMutexW(None, false, id).map_err(|_| REG_ERROR)?;
+            match WaitForSingleObject(handle, 2000) {
+                WAIT_OBJECT_0 | WAIT_ABANDONED => Ok(Guard(handle)),
+                _ => {
+                    let _ = CloseHandle(handle);
+                    Err("Préférences en cours de modification. Réessayez.".into())
+                }
+            }
+        }
+    }
+    pub(super) fn read(e: Entry) -> Result<Option<String>, String> {
+        unsafe {
+            let mut size = 0u32;
+            let status = RegGetValueW(
+                HKEY_CURRENT_USER,
+                BASE,
+                name(e),
+                RRF_RT_REG_SZ,
+                None,
+                None,
+                Some(&mut size),
+            );
+            if status == ERROR_FILE_NOT_FOUND || status == ERROR_PATH_NOT_FOUND {
+                return Ok(None);
+            }
+            status.ok().map_err(|_| REG_ERROR)?;
+            if size < 2 || size % 2 != 0 || size as usize > MAX_BYTES {
+                return Err(REG_ERROR.into());
+            }
+            let mut data = vec![0u16; size as usize / 2];
+            RegGetValueW(
+                HKEY_CURRENT_USER,
+                BASE,
+                name(e),
+                RRF_RT_REG_SZ,
+                None,
+                Some(data.as_mut_ptr().cast()),
+                Some(&mut size),
+            )
+            .ok()
+            .map_err(|_| REG_ERROR)?;
+            if size < 2 || size % 2 != 0 || size as usize > data.len() * 2 {
+                return Err(REG_ERROR.into());
+            }
+            data.truncate(size as usize / 2);
+            if data.pop() != Some(0) || data.contains(&0) {
+                return Err(REG_ERROR.into());
+            }
+            Ok(Some(String::from_utf16(&data).map_err(|_| REG_ERROR)?))
+        }
+    }
+    pub(super) fn write(e: Entry, text: &str) -> Result<(), String> {
+        let data: Vec<_> = text
+            .encode_utf16()
+            .chain([0])
+            .flat_map(u16::to_le_bytes)
+            .collect();
+        if data.len() > MAX_BYTES {
+            return Err(REG_ERROR.into());
+        }
+        unsafe {
+            let mut h = HKEY::default();
+            RegCreateKeyExW(
+                HKEY_CURRENT_USER,
+                BASE,
+                None,
+                None,
+                REG_OPTION_NON_VOLATILE,
+                KEY_SET_VALUE,
+                None,
+                &mut h,
+                None,
+            )
+            .ok()
+            .map_err(|_| REG_ERROR)?;
+            let key = Key(h);
+            RegSetValueExW(key.0, name(e), None, REG_SZ, Some(&data))
+                .ok()
+                .map_err(|_| REG_ERROR.into())
+        }
+    }
+}
+
+#[cfg(any(not(windows), test))]
+mod storage {
+    use super::*;
+    pub(super) fn read(_: Entry) -> Result<Option<String>, String> {
+        Ok(None)
+    }
+    pub(super) fn lock(_: Entry) -> Result<(), String> {
+        Err(REG_ERROR.into())
+    }
+    pub(super) fn write(_: Entry, _: &str) -> Result<(), String> {
+        Err(REG_ERROR.into())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    const SERVER: &str = "https://wapt.example.invalid:8443";
+    const USER: &str = r"DOM\tech";
+    const OWNER: (&str, &str) = (SERVER, USER);
+    fn chart() -> Value {
+        json!({"title":"  Sites  ","id":"42","config":{
+            "type":"bar","metric":"count","period":"value","group":"Agence","value":"","limit":10
+        }})
+    }
+
+    #[test]
+    fn widgets_sources_validees_et_anciens_rapports() {
+        let mut batch = vec![chart()];
+        for (src, param) in [
+            ("hosts-1", ""),
+            ("hosts-2", ""),
+            ("catalog-1", ""),
+            ("package-40", "appli-1"),
+            ("host-3", "abc-123"),
+        ] {
+            let mut item = chart();
+            item["id"] = json!(src);
+            if !param.is_empty() {
+                item["param"] = json!(param)
+            }
+            batch.push(item);
+        }
+        let pins = pin_list(&json!(batch), Some(OWNER)).unwrap();
+        assert_eq!(
+            decode(Entry::Pins, Some(json!({"pins":pins}).to_string())).unwrap(),
+            pins
+        );
+        for id in [
+            "hosts-0",
+            "hosts-01",
+            "hosts-41",
+            "catalog-1-2",
+            "host-1",
+            "package-1",
+            "script-1",
+            "-1",
+            "report-1",
+        ] {
+            let mut p = chart();
+            p["id"] = json!(id);
+            assert!(pin(&p, Some(OWNER)).is_err(), "{id}");
+        }
+        for (id, arg) in [
+            ("hosts-1", "abc"),
+            ("42", "abc"),
+            ("host-1", "../path"),
+            ("package-2", "bad|name"),
+        ] {
+            let mut p = chart();
+            p["id"] = json!(id);
+            p["param"] = json!(arg);
+            assert!(pin(&p, Some(OWNER)).is_err());
+        }
+    }
+
+    #[test]
+    fn organisation_des_widgets_sans_donnees_de_session() {
+        let mut item = chart();
+        item["size"] = json!("compact");
+        item["section"] = json!("  Logiciels  ");
+        item["summary"] = json!(true);
+        let saved = pin(&item, Some(OWNER)).unwrap();
+        assert_eq!(saved["section"], "Logiciels");
+        assert_eq!(saved["size"], "compact");
+        assert_eq!(saved["summary"], true);
+        assert_eq!(pin(&saved, None).unwrap(), saved);
+        for (key, value) in [
+            ("size", json!("extra")),
+            ("section", json!("   ")),
+            ("section", json!("a".repeat(200))),
+            ("summary", json!(1)),
+            ("checked", json!(true)),
+            ("hosts", json!([])),
+        ] {
+            let mut bad = item.clone();
+            bad[key] = value;
+            assert!(pin(&bad, Some(OWNER)).is_err());
+        }
+    }
+
+    #[test]
+    fn graphiques_sans_resultats_ni_champs_supplementaires() {
+        let saved = pin(&chart(), Some(OWNER)).unwrap();
+        assert_eq!(saved["user"], USER);
+        assert_eq!(saved["server"], SERVER);
+        assert_eq!(saved["title"], "Sites");
+        let text = json!({"pins":[saved]}).to_string();
+        assert_eq!(decode(Entry::Pins, Some(text)).unwrap(), vec![saved]);
+        for key in [
+            "rows", "results", "secret", "password", "auth", "script", "USER",
+        ] {
+            let mut item = chart();
+            item[key] = json!("confidentiel");
+            let err = pin(&item, Some(OWNER)).unwrap_err();
+            assert!(!err.contains("confidentiel"));
+            let mut item = chart();
+            item["config"][key] = json!("confidentiel");
+            assert!(pin(&item, Some(OWNER)).is_err());
+        }
+    }
+
+    #[test]
+    fn identite_de_la_session_fait_foi() {
+        let mut item = chart();
+        item["user"] = json!("autre");
+        assert!(pin(&item, Some(OWNER)).is_err());
+        item["user"] = json!(USER);
+        item["server"] = json!("https://autre.invalid");
+        assert!(pin(&item, Some(OWNER)).is_err());
+        for url in [
+            "http://wapt",
+            "https://",
+            "https://user@wapt",
+            "https://w apt",
+            "https://wapt?token=x",
+            "https://wapt#page",
+            "https://wapt\n",
+        ] {
+            item["server"] = json!(url);
+            assert!(pin(&item, None).is_err());
+        }
+        assert!(save_pins(&json!({"pins":[]}), &json!({})).is_err());
+    }
+
+    #[test]
+    fn fusion_conserve_les_autres_comptes_et_serveurs() {
+        let one = pin(&chart(), Some(OWNER)).unwrap();
+        let other_user = pin(&chart(), Some((SERVER, "autre"))).unwrap();
+        let other_server = pin(&chart(), Some(("https://autre.invalid", USER))).unwrap();
+        let old = vec![other_user.clone(), one, other_server.clone()];
+        let deleted = merge(old, vec![], OWNER).unwrap();
+        assert_eq!(deleted, json!({"pins":[other_user,other_server]}));
+        let requested = pin_list(&json!([chart()]), Some(OWNER)).unwrap();
+        let full = vec![other_user.clone(); 40];
+        assert_eq!(merge(full, requested, OWNER).unwrap_err(), TOO_MANY);
+        assert!(pin_list(&Value::Array(vec![chart(); 41]), Some(OWNER)).is_err());
+        assert_eq!(
+            pin_list(&Value::Array(vec![chart(); 40]), Some(OWNER))
+                .unwrap()
+                .len(),
+            40
+        );
+    }
+
+    #[test]
+    fn registre_illisible_ne_doit_pas_etre_ecrase() {
+        assert_eq!(decode(Entry::Pins, None).unwrap(), Vec::<Value>::new());
+        for invalid in [
+            "{",
+            "{}",
+            "{\"pins\":{}}",
+            "{\"pins\":[{}]}",
+            "{\"pins\":null}",
+        ] {
+            assert_eq!(
+                decode(Entry::Pins, Some(invalid.into())).unwrap_err(),
+                CORRUPT
+            );
+        }
+    }
+
+    #[test]
+    fn bornes_et_types_des_graphiques() {
+        for value in [
+            json!("0"),
+            json!("01"),
+            json!(""),
+            json!("-1"),
+            json!(42),
+            json!("1234567890"),
+        ] {
+            let mut item = chart();
+            item["id"] = value;
+            assert!(pin(&item, Some(OWNER)).is_err());
+        }
+        for (key, value) in [
+            ("metric", json!("sum")),
+            ("metric", json!("foo")),
+            ("period", json!("week")),
+            ("group", json!("  ")),
+            ("group", json!("a\nb")),
+            ("limit", json!(0)),
+            ("limit", json!(10001)),
+            ("limit", json!(1.5)),
+            ("limit", json!("12")),
+            ("type", json!("table")),
+            ("value", json!(null)),
+        ] {
+            let mut item = chart();
+            item["config"][key] = value;
+            assert!(pin(&item, Some(OWNER)).is_err());
+        }
+        let mut item = chart();
+        item["config"] = json!({"type":"line","metric":"avg","period":"month","group":"Mois","value":"Âge","limit":10000});
+        assert!(pin(&item, Some(OWNER)).is_ok());
+    }
+
+    #[test]
+    fn vues_normalisees_et_bornees() {
+        let view = json!({"title":"Mon filtre","query":"PC","site":"Paris","scope":"all","days":"90","rows":["secret"]});
+        let text = json!({"views":[view]}).to_string();
+        let output = decode(Entry::Views, Some(text)).unwrap();
+        assert_eq!(
+            output,
+            vec![
+                json!({"title":"Mon filtre","query":"PC","site":"Paris","scope":"all","days":90,"status":"","version":""})
+            ]
+        );
+        for days in [0, 3651, -1] {
+            assert!(view_list(&json!([{"title":"Test","days":days}])).is_err());
+        }
+        for title in ["", "a\nb", &"x".repeat(257), &"🚀".repeat(129)] {
+            assert!(view_list(&json!([{"title":title,"days":1}])).is_err());
+        }
+        assert!(view_list(&Value::Array(vec![view.clone(); 20])).is_ok());
+        assert!(view_list(&Value::Array(vec![view; 21])).is_err());
+    }
+}
