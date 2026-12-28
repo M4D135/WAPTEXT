@@ -1,4 +1,4 @@
-WAPTEXT 3.5-1 | Correspondance avec Domenia et Pesto
+WAPTEXT 3.5-2 | Périmètre fonctionnel et limites
 
 WAPTEXT réunit la consultation du parc WAPT, l’exploration de l’annuaire et
 la préparation des changements de nom ou d’unité. Plusieurs fonctions des
@@ -45,27 +45,33 @@ Référentiel des lieux                                            | Disponible
   aux autres écrans. La modification des lieux ne déplace aucun objet AD.
 
 Carte des sites                                                 | Disponible
-  La carte situe les lieux renseignés. Les codes sans coordonnées restent
-  dans la liste. Une implantation ne prouve pas la position du poste.
+  Le fond local, les couches et les regroupements sont décrits dans
+  docs/CARTE.md. Les codes sans coordonnées restent dans la liste. Une implantation ne prouve pas la position du poste.
   Le site actif ouvre les fiches du filtre dans Postes. « Préparer un lot »
   remplace les cases par les fiches nommées du site filtré. Contrôlez les
   écarts et les exclusions dans Lots et vagues. Aucun envoi automatique.
 
 Console et suivi des opérations                                 | Partiel
-  La navigation regroupe 33 écrans en huit rubriques. Les campagnes
+  La navigation regroupe 35 écrans en huit rubriques. Les campagnes
   traitent plusieurs paquets avec confirmation et relecture par étape.
   Le suivi des files, les extraits de journaux et les rapports dépendent
   de la version, des modules et des droits. Voir docs/PARITE.md et
   docs/SUIVI-REQUETES.md pour les limites et les preuves de recette.
 
+Configuration et distribution                                   | Disponible
+  Sept écrans, dont Client WAPT et Pack de configuration. Le ZIP se crée
+  localement, avec contrôle du contenu et fichiers d’import indépendants.
+  Les profils existants sont prioritaires. Voir docs/CONFIGURATION.md.
+  Le raccourci du Setup et l’entrée de désinstallation portent le nom WAPTEXT.
+
 Compléments de la série 3.5
   Sites et lieux reprend les libellés, communes, alias et coordonnées du CSV
-  GLPI Pilot compatible et les déclarations de sites Pesto OUSite et TAGS
+  de cartographie et les déclarations de sites OUSite et TAGS
   littéraux reconnues. Les identifiants de connexion et scripts sont exclus.
   Examinez les ajouts, conflits et suppressions dans l’aperçu. Quatre modes
   permettent de compléter, conserver, remplacer ou substituer la liste.
   Réglages et transferts accepte le thème clair, sombre ou système de
-  l’export compatible domenia.preferencesExport v1.
+  l’export compatible de préférences v1.
 
   Console et CLI partagent un registre de 18 commandes et 16 exemples.
   Les écritures restent dans les parcours graphiques avec confirmation.
@@ -110,17 +116,18 @@ Déploiement de système avec WADS                                 | Partiel
   des configurations reste dans WADS. Le fichier CSV de préparation
   ne modifie aucune attente.
 
-DOMENIA
+ANNUAIRE ET ANALYSE
 
 Tableau de bord et widgets                                      | Partiel
   Dans Tableau de bord, configurez des graphiques et épinglez des rapports
   WAPT. Les cases permettent de réunir plusieurs groupes ou de garder leur
   intersection, puis de voir les postes concernés.
-  Les dispositions, bibliothèques et historiques de Domenia ne sont pas
+  Les dispositions, bibliothèques et historiques externes ne sont pas
   importés. Les courbes de session commencent à la première lecture du parc.
 
 Recherche dans l’annuaire                                       | Disponible
-  Dans Annuaire, chargez les sous-unités et choisissez une branche.
+  Dans Annuaire, dépliez les niveaux à la demande. Le fil d’Ariane, les
+  favoris et le filtre des branches déjà lues aident à choisir une unité.
   « Afficher le contenu » reprend le chemin complet de la branche affichée,
   y compris celui d’un conteneur imbriqué. Choisissez le type d’objet et
   l’inclusion des sous-unités. La recherche porte sur un nom, un compte
@@ -135,7 +142,7 @@ Suivi des recherches et consultation hors connexion             | Partiel
   ajouts, les changements et les objets non retrouvés.
   L’historique conserve jusqu’à 40 listes en mémoire et raccourcit cette
   durée de conservation pour les relevés volumineux. Une absence ne suffit
-  pas à conclure à une suppression. Aucune base Domenia n’est synchronisée.
+  pas à conclure à une suppression. Aucune base externe n’est synchronisée.
 
 Fiches des utilisateurs, des postes et des groupes              | Partiel
   Ouvrez un résultat, puis « Lire la fiche et les groupes » pour actualiser
@@ -158,8 +165,8 @@ Diagnostic, inventaire et assistance                             | Partiel
   WAPT, dont les données WMI et DMI reconnues. Les outils de service,
   de partage, de cache et de journaux proposent des contrôles complémentaires
   selon les droits Windows. Le bilan Windows à distance est une action
-  explicite. Les sondes personnalisées et les procédures d’assistance de
-  Domenia ne sont pas importées.
+  explicite. Les sondes personnalisées et les procédures d’assistance
+  externes ne sont pas importées.
 
 Requêtes et qualité du parc                                      | Partiel
   Consultez un rapport WAPT existant et autorisé. Analysez aussi les données
@@ -167,7 +174,7 @@ Requêtes et qualité du parc                                      | Partiel
   couvrent notamment les erreurs, les contacts anciens, les retards
   d’inventaire et les incohérences de noms.
   Les éditeurs libres de requêtes LDAP et WMI, l’exploration du schéma AD
-  et la bibliothèque partagée de requêtes Domenia restent hors périmètre.
+  et la bibliothèque partagée de requêtes restent hors périmètre.
 
 Administration des comptes et audit du domaine                 | Non repris
   L’explorateur d’annuaire est en lecture seule. La gestion des comptes
@@ -180,10 +187,10 @@ Administration des comptes et audit du domaine                 | Non repris
 
 Données historiques, synchronisation et démonstration           | Non repris
   Les bases locales et partagées, les sauvegardes, les campagnes de collecte
-  et l’environnement de démonstration isolé de Domenia ne sont pas repris.
+  et l’environnement de démonstration isolé ne sont pas repris.
   Conservez les données et archives nécessaires dans leur outil d’origine.
 
-PESTO
+INTERVENTIONS ET RENOMMAGE
 
 Sites, services et conventions de nommage                       | Disponible
   Dans Rangement OU ou Renommage, chargez les unités depuis l’annuaire.
@@ -192,7 +199,7 @@ Sites, services et conventions de nommage                       | Disponible
   les sites DEMO et Annexe et le cas de la préproduction.
   Le profil générique prévoit des noms saisis manuellement et un contrôle
   séparé du déplacement. Les séries et contrôles propres à la DEMO 00
-  restent réservés à ce modèle. Seuls les sites Pesto compatibles sont repris.
+  restent réservés à ce modèle. Seuls les sites compatibles sont repris.
 
 Préparation de lots et numéros disponibles                      | Partiel
   Partez de la sélection WAPT ou collez une liste de noms. Chaque poste
@@ -214,18 +221,18 @@ Suivi des interventions                                         | Partiel
   Le journal de session conserve jusqu’à 256 opérations prises en charge.
   Contrôlez les résultats et les vérifications restantes. Enregistrez le
   bilan avant de fermer la session si vous devez en conserver une trace.
-  Ce suivi ne relit pas les reçus de Pesto. La reprise automatique d’une
+  Ce suivi ne relit pas les reçus externes. La reprise automatique d’une
   file après redémarrage et la vérification des anciens reçus restent
-  propres à Pesto.
+  hors périmètre.
 
 Intervention sur le PC qui exécute WAPTEXT                      | Non repris
   Les lectures locales disponibles ne permettent pas de renommer ce PC
-  ni de le déplacer à partir de sa propre session. Le parcours local de
-  Pesto et le suivi automatique au redémarrage ne sont pas intégrés.
+  ni de le déplacer à partir de sa propre session. Le parcours local et le suivi
+  automatique au redémarrage ne sont pas intégrés.
 
 Extensions et automatisations                                   | Non repris
   WAPTEXT ne charge ni les extensions, ni les scripts, ni les règles
-  d’automatisation de Pesto. Il n’importe pas ses anciens identifiants.
+  d’automatisation externes. Il n’importe aucun identifiant.
 
 Mise en domaine                                                  | Exclue
   Aucune jonction au domaine manuelle ou automatique, aucune sortie du
@@ -245,7 +252,7 @@ POINTS À VÉRIFIER AVANT LE PILOTE
     indiquées comme partielles ou non reprises ne sont plus indispensables.
 
 Références de comparaison
-  Domenia 2.1.10, guide de recette manuelle et guide de démonstration.
-  Pesto, pack fourni et notes de vérification des versions 2.1.6 à 2.1.11.
+  Annuaire, guide de recette manuelle et guide de démonstration.
+  Renommage, pack fourni et notes de vérification des versions 2.1.6 à 2.1.11.
   WAPTEXT 3.4-1, fonctions disponibles et guide d’utilisation.
 

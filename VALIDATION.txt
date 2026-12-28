@@ -1,21 +1,15 @@
-WAPTEXT 3.5-1 • édition générique • 28 décembre 2026
+WAPTEXT 3.5-2 • édition générique • 28 décembre 2026
 
-Les résultats détaillés, les mesures et les limites sont dans docs/RECETTE-WINDOWS.md. La matrice docs/PARITE.md relie chaque domaine à son contrôle et à la prochaine preuve attendue.
+Le rapport complet est dans docs/RECETTE-WINDOWS.md et la matrice des fonctions dans docs/PARITE.md.
 
-Runner Windows x64, MSVC, Rust 1.90.0, exécution 52329591240
-377 tests Rust réussis, dont 358 pour WAPTEXT, 13 pour Config et six pour les horaires. Sept tests Python des horaires, les cinq points d’entrée de l’adaptateur technicien, les 16 recettes, les 39 suites JavaScript et le cycle du Setup ont réussi.
-Le workflow reconstruit le chargeur WebView2 depuis NuGet avec empreinte connue, contrôle les formats, les empreintes des gestionnaires et les neuf fichiers partagés par le paquet technicien, le Setup et le dossier portable. Essais de l’installation personnelle, de la seconde installation et du retrait dans le profil éphémère. Le test des cinq points d’entrée de l’adaptateur WAPT utilise des processus simulés.
+GitHub Actions Windows x64, exécution 52338703089, code 968cb24
+389 tests Rust, sept tests Python du paquet horaire, cinq points d’entrée de l’adaptateur, 16 recettes CLI et 40 suites JavaScript réussis. Deux installations sur profil éphémère, vérification des neuf fichiers, refus du conflit de raccourcis, migration de l’ancien lien et retrait réussis. Trois séries de 50 mesures de la CLI sur 2 844 postes fictifs.
 
 PC Windows 11 x64
-Les 16 recettes CLI ont réussi sur les deux versions. Les mesures de chaque série ont été relues et les médianes et p95 recalculés.
-39 suites JavaScript réussies avec Edge et un pont local simulé, dont le contrôle statique du catalogue. Vingt cycles supplémentaires sur 3 000 postes fictifs, avec nouvelle révision à chaque connexion. Les sélections, compteurs, cibles et événements ont été contrôlés.
-Installation puis réinstallation du Setup personnel réussies. Les neuf empreintes, le raccourci et l’inscription ont été vérifiés à chaque passage. Retrait contrôlé.
-Sur le bureau interactif, quatre codes zéro en 670, 6 147, 6 174 et 6 143 ms avec une seconde entre la fin d’un processus et la relance. Avec dix secondes d’intervalle, quatre autres démarrages ont réussi en 696, 936, 927 et 805 ms. En session distante sans bureau, la sonde a renvoyé le code 3 et le diagnostic WebView2 0x80070578, sans dialogue bloquant.
-Sur le binaire Config livré, ouverture sous WebView2 et réponse du moteur à la commande d’effacement vérifiées. Le sélecteur de fichiers de la construction intermédiaire 7c72983, de mêmes sources Config, n’a pas été détecté par le test automatisé. Import et enregistrement Win32 de bout en bout à confirmer.
-Les aperçus du dimanche à 06 h 59, 07 h 00, 08 h 59 et 09 h 00 donnent respectivement inactif, actif, actif et inactif. Aucune tâche horaire installée.
+40 suites JavaScript réussies, dont les parcours Edge sur page assemblée avec pont de simulation et le contrôle statique du catalogue. Voir le rapport pour les vérifications effectuées par banc.
 
 Contrôles complémentaires sur macOS
-326 tests de la bibliothèque Rust, 13 de WAPTEXT Config, six du moteur horaire, sept tests Python du paquet horaire. Les tests de la bibliothèque utilisent l’exécutable Windows horaire de référence comme ressource de construction locale. Le runner reconstruit le moteur de la version courante. Les 39 suites JavaScript ont réussi. L’essai distinct de WAPTEXT Config raccorde Chromium au moteur Rust natif avec les trois formats d’exemple, les conflits, la reprise et un export en mémoire.
+336 tests de la bibliothèque Rust, 15 tests du préparateur, sept tests Python du paquet horaire. Vingt cycles de navigation sur 3 000 postes simulés sans erreur.
 
-Hors recette
-Aucun serveur de recette WAPT raccordé. Les réponses des files, des journaux, de Reporting, du catalogue et des installations sont simulées. Les actions signées, les délégations, le SSO, les changements d’OU ou d’ACL, WADS, le cycle réel des deux paquets et la reprise après interruption sur plusieurs postes demandent des essais séparés. Le retrait et le rétablissement des dépendances restent simulés. Aucun déploiement sur un parc. Aucun certificat ni profil d’entreprise fourni. Le Setup et les paquets sont non signés. Les paquets WAPT conservent la maturité DEV.
+Limites
+Les réponses WAPT et AD sont simulées. Les actions signées, les délégations, l’installation personnalisée sur un poste de travail et les effets réels des paquets restent à vérifier en environnement de recette. Aucun déploiement sur le parc. Les binaires et les paquets WAPT sont non signés.

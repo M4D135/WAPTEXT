@@ -1,6 +1,6 @@
-# Reprise de WAPTEXT 3.5-1
+# Reprise de WAPTEXT 3.5-2
 
-État du 28 décembre 2026. Repartir du tag `v3.5-1` ou de la branche `dev/console-3.5` après vérification de leur contenu. La branche principale conserve la référence 3.4-1. Les configurations privées ne font partie ni des sources, ni des archives. Lire [le relais](../RELAIS-CODEX.md), [la matrice](PARITE.md) et [la recette](RECETTE-WINDOWS.md).
+État du 28 décembre 2026. Repartir du tag `v3.5-2` ou de la branche `dev/console-3.5` après vérification de leur contenu. La branche principale conserve la référence 3.4-1. Les configurations privées ne font partie ni des sources, ni des archives. Lire [le relais](../RELAIS-CODEX.md), [la matrice](PARITE.md) et [la recette](RECETTE-WINDOWS.md).
 
 ## Reproduire sans serveur
 
@@ -23,8 +23,19 @@ La première lecture doit retrouver 1 896 fiches prêtes dans le jeu des 2 844 p
 | `7c72983` | Huit rubriques, accès au lot par site, correction du délai monotone, relecture des parcours |
 | `d3d0d20` | Suivi des files et des journaux, rapports, catalogue API versionné, assistant de requêtes, contrôle de l’installation individuelle |
 | `f3c7616` | Attente de la connexion effective dans la recette et ajout du banc de vingt cycles |
+| `968cb24` | Détection du client, packs privés, carte, arbre AD, audits et raccourci WAPTEXT |
 
-Les vues doivent continuer à utiliser les mêmes panneaux de sélection, de campagne et de suivi. La carte sert les postes et les lots. Les tournées restent dans GLPI Pilot. Les références aux formats de Domenia, Pesto et GLPI Pilot concernent les éléments comparés et les exemples synthétiques. Aucune autre version exécutable de WAPTEXT antérieure à 3.4-1 n’a été retrouvée pour la comparaison.
+Les vues doivent continuer à utiliser les mêmes panneaux de sélection, de campagne et de suivi. La carte sert les postes et les lots. Les pages de configuration partagent le même sélecteur natif et la validation Rust. Aucune autre version exécutable de WAPTEXT antérieure à 3.4-1 n’a été retrouvée pour la comparaison.
+
+## Livraison
+
+[Windows x64, construction 52338703089](https://github.com/M4D135/WAPTEXT/actions/runs/52338703089) a validé le commit `968cb24`. La release conserve les ZIP de la CI sans les renommer. Le fichier privé `WAPTEXT-Master.json` au format 2 est facultatif. Il complète le format 1 avec le mode de lecture du site, les préférences et, si choisi, le serveur par défaut. Les widgets restent dans le fichier d’affichage individuel. Les anciens formats de sites et de thème sont maintenus.
+
+## Suite des contrôles
+
+- Vérifier le client, le serveur par défaut et l’import de widgets sur deux profils Windows distincts en suivant [Configuration](CONFIGURATION.md). Le choix du fichier local signé est limité à la session.
+- Vérifier l’arbre avec une branche déléguée, un conteneur et une réponse incomplète. Les scénarios actuels utilisent des données fictives.
+- Revoir le fond local avec des lieux extérieurs à la métropole. Le passage vers un lot reste soumis à la révision du relevé.
 
 ## Prochain défaut à reproduire
 

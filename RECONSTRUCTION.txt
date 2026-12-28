@@ -7,7 +7,7 @@ Le workflow .github/workflows/windows.yml détaille toutes les étapes de fabric
 3. Construire l’installateur avec la section 4. Vérifier les deux paquets internes avant toute diffusion. Ne pas utiliser une signature de production pour une démonstration.
 4. Dans Atelier, lancer cargo test --locked puis cargo build --release --locked séparément. Copier le chargeur WebView2 x64 et ses notices à côté de waptext-config.exe. Voir Atelier/README.md.
 
-WAPTEXT 3.5-1   |   Reconstruction sous Windows x64
+WAPTEXT 3.5-2   |   Reconstruction sous Windows x64
 
 Le dossier Rust contient l’hôte WebView2, les modules de gestion, l’installateur individuel, le gestionnaire machine et deux outils de construction. Le dossier DEMO00-WaptExternalTools est le modèle source du paquet non signé. Tests et Exemples restent hors du paquet.
 
@@ -70,14 +70,14 @@ cargo run --locked --bin distribution -- --verifier
 
 Le gestionnaire embarque le manifeste des huit autres fichiers. L’adaptateur setup.py vérifie le gestionnaire avant chaque appel. Toute modification d’un fichier impose de reprendre les étapes dans l’ordre. Le calcul d’empreintes ne remplace pas la signature du paquet.
 
-4. Construire l’installateur personnel
+4. Construire l’installateur WAPTEXT
 
 set "WAPTEXT_PAYLOAD=%PACK%"
 cargo build --release --locked --bin installer
-copy /Y target\release\installer.exe "..\WAPTEXT-3.5-1-Setup-x64.exe"
+copy /Y target\release\installer.exe "..\WAPTEXT-3.5-2-Setup-x64.exe"
 set "WAPTEXT_PAYLOAD="
 
-Le programme est autonome pour l’extraction. Microsoft Edge WebView2 Evergreen est requis sur le poste. Une compilation de l’installateur sans WAPTEXT_PAYLOAD ne contient aucun pack. La construction contrôlée exige exactement neuf fichiers non vides et refuse les entrées étrangères, les liens et les points de jonction. Le workflow vérifie les empreintes, inclut un ZIP dédié au Setup puis contrôle deux installations successives et le retrait sur le profil éphémère du runner. Le test Tests/installation-personnelle.ps1 est réservé aux bancs libres d’installation personnelle.
+Le programme est autonome pour l’extraction. Microsoft Edge WebView2 Evergreen est requis sur le poste. Une compilation de l’installateur sans WAPTEXT_PAYLOAD ne contient aucun pack. La construction contrôlée exige exactement neuf fichiers non vides et refuse les entrées étrangères, les liens et les points de jonction. Le workflow vérifie les empreintes, inclut un ZIP dédié au Setup puis contrôle deux installations successives et le retrait sur le profil éphémère du runner. Le test Tests/installation-personnelle.ps1 est réservé aux bancs sans installation WAPTEXT pour cet utilisateur.
 
 La vérification WAPTEXT.exe --verifier attend Init de la WebView, sans ouvrir de session WAPT. Un échec de démarrage renvoie un code non nul sans dialogue bloquant. Le code 124 signale le dépassement du délai de 40 secondes, le code 3 une erreur du runtime. La sonde ne mesure pas le chargement du tableau de bord.
 
@@ -86,6 +86,6 @@ La vérification WAPTEXT.exe --verifier attend Init de la WebView, sans ouvrir d
 Relisez WAPT\control et les trois exécutables avant signature. Depuis le dossier parent de Rust, utilisez WAPTEXT ou wapt-get.exe build-package ".\DEMO00-WaptExternalTools" avec votre profil de signature. Vérifiez la signature avant publication. Pour une évolution ultérieure, harmonisez aussi la version dans Cargo.toml, les ressources Windows, les constantes de l’application et du gestionnaire, le dossier de retrait, la WebView et WAPT\control.
 
 
-5. Préparer les ZIP de publication
+6. Préparer les ZIP de publication
 
-La fabrication manuelle et la release ont des noms de sortie distincts. Dans l’artefact du workflow, validez d’abord SHA256.txt puis contrôlez les contenus du Setup seul et de l’archive complète. Pour la release 3.5-1, retirez le suffixe -DEV du nom de l’exécutable du Setup dans les deux copies. Le fichier WAPTEXT-3.5-1-Setup-x64.zip contient uniquement WAPTEXT-3.5-1-Setup-x64.exe. WAPTEXT-3.5-1-x64.zip inclut aussi le dossier portable et le banc. Comparez les octets décompressés de chaque fichier à ceux de la CI et recalculez SHA256.txt sur les ZIP définitifs, les deux paquets WAPT et l’archive des sources. Conservez la maturité et les noms des deux paquets du workflow. Le nom du ZIP et le nom du Setup doivent comporter la même version. Mettez à jour le lien direct du README à chaque release.
+Dans l’artefact du workflow, validez SHA256.txt puis contrôlez les contenus du Setup seul et de l’archive complète. Le workflow produit directement les noms versionnés de publication. Le fichier WAPTEXT-3.5-2-Setup-x64.zip contient uniquement WAPTEXT-3.5-2-Setup-x64.exe. WAPTEXT-3.5-2-x64.zip inclut aussi le dossier portable et le banc. Comparez les octets décompressés de chaque fichier à ceux de la CI et recalculez SHA256.txt sur les ZIP définitifs, les deux paquets WAPT et l’archive des sources. Conservez la maturité et les noms des deux paquets du workflow. Le nom du ZIP et le nom du Setup doivent comporter la même version. Mettez à jour le lien direct du README à chaque release.

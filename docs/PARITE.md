@@ -1,10 +1,10 @@
-# Matrice de parité de WAPTEXT 3.5-1
+# Matrice de parité de WAPTEXT 3.5-2
 
 Une lecture simulée vérifie le comportement du code sur des réponses fabriquées. Les scénarios Edge et Chromium emploient un pont simulé. La colonne « Suite » indique la preuve disponible et le travail restant. Voir [la recette Windows](RECETTE-WINDOWS.md) pour les résultats d’exécution.
 
 | Besoin | Implémentation | Suite et état | Prochaine vérification |
 | --- | --- | --- | --- |
-| Navigation compacte | 33 pages, huit rubriques, raccourcis, sélection visible | Console et Lots, navigateur simulé | Lecteur d’écran et zoom Windows |
+| Navigation compacte | 35 pages, huit rubriques, raccourcis, sélection visible | Console et Lots, navigateur simulé | Lecteur d’écran et zoom Windows |
 | Sélection sur tout le parc | Postes, groupes nommés, filtre dynamique, 20 annulations, classification Rust | Lots et vues, 10 tailles de 0 à 10 000 | Relevé réel tronqué ou réordonné |
 | Panier ordonné et pilotes | Moteur Rust de campagnes et même panneau pour les vues liées | Campagne, pilotage, lots, tests Rust, simulé | Confirmation et relecture sur deux machines isolées |
 | Interruption | Reçus DPAPI par poste et paquet, reprise explicite et blocage avant renvoi | Tests de réservation, de confirmation et de chiffrement Windows | Interruption de processus et relecture après reconnexion |
@@ -14,12 +14,14 @@ Une lecture simulée vérifie le comportement du code sur des réponses fabriqu�
 | Rapports WAPT | Répertoire autorisé, identifiants de rapports, lecture et historique | Requêtes, assistant et projections Rust, simulé | Compte Reporting limité et serveur sans ce module |
 | Création de requêtes | Critères, tri, modèles de session et SELECT de relecture | Assistant, simulé. Sauvegarde côté serveur absente | Comparer les résultats avec le même périmètre dans Reporting |
 | Catalogue des API | Référence hors ligne du serveur 2.6.1.17896 | Inventaire statique de 236 opérations sur 160 chemins | Refaire la comparaison à chaque version du serveur |
-| Carte métier | Sites, signaux, zoom, méridien 180°, fiches et lot par site | Terrain, tests Rust et DOM sur 26 lieux | Fonds locaux complémentaires. Les tournées restent dans GLPI Pilot |
+| Carte métier | Sites, signaux, zoom, méridien 180°, fiches et lot par site | Terrain, tests Rust et DOM sur 26 lieux | Élargir la couverture du fond local et tester les zones très denses |
 | Inventaire | Dernier relevé WAPT en premier, détail de fiche et WMI manuel | Inventaire, ciblage, accès, inventaire direct, simulé | Machine hors ligne, C$ et délégations WMI réelles |
 | Service et horaires | Moteur Rust, aperçus sans effet, paquet agent autonome | Tests Rust et Python, simulation du déploiement | Reprise de veille, changement de fuseau, agent occupé et désinstallation en machine jetable |
 | Console | 18 commandes communes, aide, audit, scripts et banc | Tests CLI et 16 recettes de démonstration | SSO réel, commandes supplémentaires et équivalence graphique |
-| Profils et Atelier | Fusion, alias, DN échappés, choix manuels, reprise et contrôle de révision | Tests Atelier, fusion, profils, simulé | Les dispositions et requêtes Domenia complètes restent partielles |
-| Annuaire et Pesto | Consultation, contrôles, renommage et déplacement préparés | Pesto, annuaire et tests Rust, simulé | Délégations AD sur une unité d’essai. Mise en domaine exclue |
+| Client WAPT | Service local, deux vues HKLM, emplacements usuels et choix signé de session | Tests des chemins et des priorités, interface simulée | Vérifier une installation personnalisée signée sur un banc WAPT |
+| Pack de configuration | Aperçu, ZIP local, relecture du profil, maître v2 et imports séparés | Tests Rust du ZIP, refus et données périmées, écran Chromium | Diffusion interne de recette et profil déjà configuré |
+| Profils et Atelier | Fusion, alias, DN échappés, choix manuels, reprise et contrôle de révision | Tests Atelier, fusion, profils, simulé | Seuls les champs compatibles sont repris |
+| Annuaire et renommage | Consultation, contrôles, renommage et déplacement préparés | Renommage, annuaire et tests Rust, simulé | Délégations AD sur une unité d’essai. Mise en domaine exclue |
 | ACL, WADS et signature | Contrats et contrôles de version, opérations distinctes | Permissions et imagerie simulées | Contrats réels et comptes limités. Aucun changement de droits ou d’image en recette |
 | Portage Rust | Hôte, gestionnaires, CLI, validation, vagues, horaires, projections et installation individuelle | Compilés et testés. Portage partiel | Restent le rendu HTML/CSS/JS, les adaptateurs Python WAPT, l’intégration locale de signature et le raccordement des tâches d’horaires |
 | Distribution | Setup individuel, console portable, Config et deux paquets DEV | Vérification des archives et du contenu | Signature et cycle de vie des paquets dans le circuit de recette autorisé |
