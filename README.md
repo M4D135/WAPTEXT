@@ -1,18 +1,24 @@
 # WAPTEXT
 
-Console de gestion de parc pour Windows x64, édition générique 3.5-2. Le moteur, le client en ligne de commande et les installateurs sont en Rust. Les vues WebView2 emploient HTML, CSS et JavaScript. Les points d’entrée de l’agent WAPT restent en Python. Aucun exécutable PowerShell n’est requis par l’application.
+Console de gestion de parc pour Windows x64, édition générique 3.5-3. Le moteur, le client en ligne de commande et les installateurs sont en Rust. Les vues WebView2 emploient HTML, CSS et JavaScript. Les points d’entrée de l’agent WAPT restent en Python. Aucun exécutable PowerShell n’est requis par l’application.
 
-## Télécharger WAPTEXT 3.5-2 pour Windows x64
+## Télécharger WAPTEXT 3.5-3 pour Windows x64
 
-[Télécharger le Setup complet en ZIP](https://github.com/M4D135/WAPTEXT/releases/download/v3.5-2/WAPTEXT-3.5-2-Setup-x64.zip) · [Tous les fichiers et leurs empreintes](https://github.com/M4D135/WAPTEXT/releases/tag/v3.5-2)
+**[Version portable · ZIP](https://github.com/M4D135/WAPTEXT/releases/download/v3.5-3/WAPTEXT-3.5-3-Portable-x64.zip)** · **[Setup complet · ZIP](https://github.com/M4D135/WAPTEXT/releases/download/v3.5-3/WAPTEXT-3.5-3-Setup-x64.zip)** · [Autres fichiers et empreintes](https://github.com/M4D135/WAPTEXT/releases/tag/v3.5-3)
 
-[Dernière version publiée](https://github.com/M4D135/WAPTEXT/releases/latest)
+Pour la version portable, extrayez tout le ZIP et ouvrez `WAPTEXT.exe`. Le Setup ajoute le raccourci au menu Démarrer du compte Windows. Les deux versions utilisent Microsoft Edge WebView2 Evergreen. Les programmes sont non signés. Les paquets WAPT facultatifs restent de maturité DEV.
 
-Décompressez le ZIP puis lancez le Setup dans un profil de recette disposant du runtime Edge WebView2 Evergreen. Le Setup installe la console pour cet utilisateur. Le Setup fournit la console complète et la CLI. Les paquets WAPT technicien et horaires sont indépendants et conservent la maturité DEV. Ces fichiers sont non signés.
+## Réunir les sites et la préproduction
 
-## Nouveautés de la version 3.5-2
+Dans **Configuration → Configuration portable**, importez le CSV des sites et le fichier de configuration dans l’ordre de votre choix. Vérifiez la liste fusionnée, puis cliquez sur **Exporter la configuration…**. Glissez le seul fichier `WAPTEXT-Master.json` à côté de `WAPTEXT.exe` et relancez la console.
 
-- **Configuration** regroupe sept écrans. [Retrouver un client installé ailleurs et distribuer un pack de réglages](docs/CONFIGURATION.md).
+[Guide et exemple](docs/CONFIGURATION.md) · [Atelier autonome](https://github.com/M4D135/WAPTEXT/releases/download/v3.5-3/WAPTEXT-Config-1.1.2-x64.zip) · [Dernière version publiée](https://github.com/M4D135/WAPTEXT/releases/latest)
+
+Le fichier contient des données privées. Conservez-le hors des sources et des archives publiques.
+
+## Fonctions de la console
+
+- **Configuration** réunit sept écrans. [Retrouver un client installé ailleurs](docs/CONFIGURATION.md#retrouver-un-client-installé-ailleurs).
 - [Carte des sites](docs/CARTE.md) avec fond local, agrandissement, déplacement et transfert vers les fiches ou un lot.
 - [Explorateur AD](docs/ANNUAIRE.md) avec arborescence, fil d’Ariane, favoris et clavier.
 - [File et journaux](docs/SUIVI-REQUETES.md) avec date et sortie du dernier audit par paquet, selon les données disponibles.
@@ -32,12 +38,13 @@ Décompressez le ZIP puis lancez le Setup dans un profil de recette disposant du
 
 1. **Explorer le parc**. Tableau de bord, requêtes, graphiques et filtres cumulables, accès direct aux fiches, inventaire WAPT en priorité. WMI direct à la demande. Les commandes de la CLI sont documentées par son aide.
 2. **Préparer des lots**. Sélection sur toutes les pages, liste de paquets, pilote, vagues et suivi par poste. L’envoi et la réussite d’une installation sont des états différents. Utiliser uniquement des cibles de recette autorisées.
-3. **Préparer les profils**. WAPTEXT Config fusionne les formats pris en charge localement. Un administrateur peut distribuer le fichier facultatif WAPTEXT-Master.json dans %ProgramData%\WAPTEXT, hors de ce dépôt. La console reprend les valeurs compatibles du pack et respecte les choix déjà enregistrés.
+3. **Préparer les profils**. Créez le fichier portable depuis la console ou avec WAPTEXT Config. Pour une configuration commune sous `%ProgramData%\WAPTEXT`, suivez les [règles de priorité](docs/CONFIGURATION.md).
 
 Après construction, depuis le répertoire de la CLI
 
 ~~~text
 waptext-cli.exe --help
+waptext-cli.exe --json --config
 waptext-cli.exe --demo hosts.stats site
 waptext-cli.exe --demo selection.audit
 waptext-cli.exe --demo waves.plan 5 50 sites

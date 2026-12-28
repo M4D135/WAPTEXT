@@ -1,6 +1,42 @@
-# Configurer et distribuer WAPTEXT
+# Sites et configuration portable
 
-Le menu **Configuration** réunit le client WAPT, le pack de configuration, le profil d’entreprise, les sites et lieux, les réglages et transferts, les comptes et le menu WAPT. Les choix s’appliquent séparément. Un changement de carte ne modifie aucune unité d’organisation.
+[**Télécharger la version portable pour Windows x64**](https://github.com/M4D135/WAPTEXT/releases/download/v3.5-3/WAPTEXT-3.5-3-Portable-x64.zip)
+
+Extrayez le ZIP complet. Lancez `WAPTEXT.exe` et ouvrez **Configuration → Configuration portable**. Aucun serveur ni droit administrateur n’est requis pour réunir les fichiers dans un dossier local accessible en écriture.
+
+1. Dans **Sites et communes**, importez votre CSV. Dans **Codes et préproduction**, importez le fichier de configuration JSON ou TXT. Les deux boutons fonctionnent dans les deux sens.
+2. Contrôlez les lignes fusionnées. Cliquez sur **Exporter la configuration…** et choisissez le dossier de l’application. Si un fichier du même nom existe déjà, sauvegardez-le ailleurs ou exportez dans un dossier vide.
+3. Relancez WAPTEXT. Pour distribuer la même configuration, copiez le dossier portable complet avec `WAPTEXT-Master.json` à côté de `WAPTEXT.exe`. Les fichiers d’origine restent chez vous.
+
+### Faire un essai
+
+Les deux exemples [cartographie.csv](../Atelier/Exemples/cartographie.csv) et [parametres.txt](../Atelier/Exemples/parametres.txt) sont fictifs. L’alias Campus rattache le code ZA à Atelier / Est. L’aperçu doit montrer deux sites dont un en préproduction. Son service de préproduction est **004** et son service au catalogue **015**. Les zéros initiaux sont conservés.
+
+Le rapprochement utilise les libellés, les alias littéraux et les codes uniques. Le référentiel accepte 250 sites au maximum, dont un seul désigné pour la préproduction. Les correspondances ambiguës sont refusées. **Changer le fichier** remplace une source et **Retirer** l’enlève. Une erreur laisse la sélection précédente intacte. Dès qu’une source est choisie, seuls les sites des fichiers retenus partent à l’export. Pour intégrer d’abord des sites au référentiel existant, passez par **Sites et lieux** et vérifiez le mode de fusion.
+
+Le logiciel sait lire la configuration brute et son enveloppe d’export au schéma 1. Les entrées `OUSite`, `V2DirectorySites` et `TAGS` fournissent les correspondances. `OUBase` identifie la préproduction. Dans `CONF`, la valeur `PreprodSite` indique le **service** associé. `NameCatalogue` fournit les codes de services. Les chemins d’annuaire servent au rapprochement puis sont écartés. Les règles à jokers, les scripts et les opérations sur l’annuaire ne sont pas repris. L’empreinte déclarée dans un export source ne prouve pas sa provenance. Utilisez des fichiers de confiance.
+
+## Vérifier le chargement
+
+Dans le dossier de l’application, lancez `waptext-cli.exe --config` ou `waptext-cli.exe --json --config`. La réponse indique l’origine, le nombre de sites, de sites en préproduction et de widgets portables, sans leur contenu. Un fichier refusé donne le code 4. Le bas de **Configuration portable** indique aussi la source active.
+
+| Ordre | Source | Portée |
+| --- | --- | --- |
+| 1 | `WAPTEXT-Master.json` près du programme | Les sites fournis, les règles de lecture des codes et les rubriques d’affichage fournies prennent la priorité. |
+| 2 | `WAPTEXT-Configuration-3.5-2.zip`, puis `WAPTEXT-Configuration.zip` au même endroit | Compatibilité avec les packs privés. Lecture du fichier maître à la racine, sans extraction. |
+| 3 | `%ProgramData%\WAPTEXT\WAPTEXT-Master.json` | Valeurs communes par défaut. Les choix du profil restent prioritaires. Réservez l’écriture aux administrateurs. |
+
+La recherche s’arrête au premier fichier présent, y compris si sa validation échoue. Contrôlez le fichier signalé avant de relancer. Le lecteur accepte les formats 1 à 3 et limite le JSON à 1 Mio. Il refuse les chemins réseau, les liens, les fichiers ambigus et les champs inconnus du format maître. Un dossier de démarrage différent ne modifie pas la recherche.
+
+**Pour conserver des changements**, réexportez les sites et réglages d’affichage fournis par le fichier portable avant de fermer la console. Leur copie de travail reste en mémoire. Les rubriques absentes et les paramètres de connexion suivent le fonctionnement local habituel. Le fichier d’origine reste intact. Pour revenir au profil local, fermez la console, retirez les fichiers portables et relancez-la.
+
+## Réglages facultatifs
+
+Dépliez **Autres réglages et export ZIP** pour ajuster les rubriques. L’apparence, les graphiques, les filtres compatibles et la lecture des codes de sites sont proposés par défaut. Les widgets transférables sont proposés si le compte actif en possède. Le format 3 les transporte sans identité. Les résultats des rapports restent exclus. L’adresse HTTPS du serveur est facultative et exige un choix explicite. Le profil de connexion existant est conservé. En l’absence de profil et de serveur détecté, validez l’adresse suggérée avant la connexion.
+
+Pour un transfert partiel, **Préparer un ZIP avec fichiers séparés** affiche le contenu. Cliquez sur **Créer le ZIP…**. Les fichiers de sites et d’affichage peuvent être repris séparément dans **Sites et lieux** et **Réglages et transferts**. [WAPTEXT Config](../Atelier/README.md) offre aussi une préparation autonome du référentiel et du thème.
+
+**Gardez les exports privés.** Le JSON et le ZIP ne sont pas chiffrés. Les libellés, les coordonnées, les codes, les références de paquets et l’adresse du serveur choisie peuvent être confidentiels. Contrôlez-les avant diffusion. Comptes, mots de passe, certificats, clés, droits, historique et scripts ne font pas partie des rubriques exportables. Les empreintes du ZIP servent à vérifier les octets. Distribuez le dossier préconfiguré uniquement sur un canal interne autorisé.
 
 ## Retrouver un client installé ailleurs
 
@@ -10,31 +46,3 @@ Le menu **Configuration** réunit le client WAPT, le pack de configuration, le p
 4. Si nécessaire, relancez la détection du profil de connexion. WAPTEXT peut retrouver le fichier de configuration de l’agent à côté du client. Vérifiez le serveur et les certificats avant toute connexion. Le profil déjà enregistré conserve la priorité. **Revenir à la détection** oublie le choix manuel.
 
 Le nom de l’exécutable est imposé par le sélecteur. Aucun parcours du disque ni exécution à partir du dossier courant. La détection utilise les conventions de [localisation de l’installation Windows](https://www.wapt.fr/apidoc/wapt-2.6/windows/_modules/setuphelpers_windows.html#get_app_install_location) et de [configuration de l’agent](https://www.wapt.fr/fr/doc-2.6/wapt-advanced-configuration.html).
-
-## Choisir les données transférables
-
-| Rubrique | Comportement |
-| --- | --- |
-| Apparence et graphiques | Applique les préférences prises en charge au démarrage des nouveaux profils. |
-| Filtres enregistrés | Transmet les critères structurés compatibles. WAPTEXT reconstruit les titres. |
-| Sites, alias et coordonnées | Transporte le référentiel actif et propose aussi un fichier autonome pour **Sites et lieux**. Vérifiez le caractère confidentiel des libellés, codes et coordonnées. |
-| Lecture des codes de sites | Transmet le mode de lecture, la position et la largeur du code. Le domaine reste celui du poste. |
-| Serveur HTTPS | Disponible sur une session connectée, sur choix explicite. Accepte une origine HTTPS sans identifiants, chemin, requête ni fragment. Elle sert de valeur de départ en l’absence de profil et de configuration locale détectée. |
-| Widgets | Disponibles sur une session connectée. Seuls les widgets transférables sont proposés à l’import dans le compte destinataire. |
-
-Les comptes, mots de passe, clés, certificats, jetons, chemins privés, unités d’organisation, droits, historiques, sélections de postes et scripts restent exclus. Les textes saisis dans les champs des sites sont conservés. Ne saisissez jamais d’identifiant confidentiel dans ces champs.
-
-## Créer le ZIP privé
-
-1. Ouvrez **Pack de configuration** et cochez les rubriques voulues. Les sites et le serveur demandent un choix explicite.
-2. Cliquez sur **Vérifier le contenu**. Relisez le nombre de filtres, de widgets et de sites ainsi que la liste des fichiers. Les rubriques dépendent des choix et des données disponibles.
-3. Cliquez sur **Créer le ZIP…** et choisissez un dossier privé vide. WAPTEXT relit les réglages et vérifie le compte avant l’écriture. Une modification du contenu impose un nouvel aperçu. Le fichier `WAPTEXT-Configuration-3.5-2.zip` ne remplace jamais une archive existante.
-4. Contrôlez le ZIP et sa provenance. Les empreintes de `SHA256.txt` permettent de vérifier les fichiers extraits. Elles n’authentifient pas l’expéditeur. Le ZIP n’est pas chiffré. Distribuez-le séparément du Setup, sur un canal interne autorisé. Gardez-le hors des sources et des releases publiques.
-
-## Appliquer et revenir en arrière
-
-- **Postes préconfigurés**. Après validation, un administrateur sauvegarde le fichier éventuel puis place `WAPTEXT-Master.json` dans `%ProgramData%\WAPTEXT`. Réservez l’écriture aux administrateurs et accordez aux utilisateurs la lecture. Rouvrez la console et contrôlez l’état indiqué dans **Entreprise**. Les réglages déjà présents dans le profil restent prioritaires. Le fichier maître est facultatif. Un pack de widgets seuls ne le contient pas.
-- **Import individuel**. Dans **Réglages et transferts**, chargez `WAPTEXT-Affichage.json` et validez l’aperçu. Connectez-vous auparavant si le fichier contient des widgets. Dans **Sites et lieux**, chargez `WAPTEXT-Sites.json`, vérifiez les conflits et le mode de fusion, puis actualisez le parc.
-- **Retour arrière**. Rétablissez le fichier maître sauvegardé ou retirez celui ajouté, puis rouvrez WAPTEXT. Pour des profils déjà enregistrés ou ayant effectué un import manuel, réimportez séparément leurs sauvegardes. Retirer le fichier maître ne supprime pas leurs préférences.
-
-Le lecteur prend en charge les formats `WAPTEXT-Master-1` et `WAPTEXT-Master-2`. Un fichier maître de plus de 1 Mio, ambigu ou contenant des rubriques inconnues est refusé. Pour fusionner des sources différentes, [WAPTEXT Config](../Atelier/README.md) prépare les lieux et le thème au format 1. Pour reprendre les lieux d’un pack au format 2 dans cet atelier, ouvrez le fichier de sites autonome. Les correspondances de noms avec jokers, les services et les règles de renommage restent hors import.

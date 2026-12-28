@@ -1,4 +1,4 @@
-WAPTEXT 3.5-2 | Périmètre fonctionnel et limites
+WAPTEXT 3.5-3 | Périmètre fonctionnel et limites
 
 WAPTEXT réunit la consultation du parc WAPT, l’exploration de l’annuaire et
 la préparation des changements de nom ou d’unité. Plusieurs fonctions des
@@ -59,9 +59,12 @@ Console et suivi des opérations                                 | Partiel
   docs/SUIVI-REQUETES.md pour les limites et les preuves de recette.
 
 Configuration et distribution                                   | Disponible
-  Sept écrans, dont Client WAPT et Pack de configuration. Le ZIP se crée
-  localement, avec contrôle du contenu et fichiers d’import indépendants.
-  Les profils existants sont prioritaires. Voir docs/CONFIGURATION.md.
+  Sept écrans, dont Client WAPT et Configuration portable. Deux imports
+  pour les sites et les codes, la préproduction et les services. Le fichier
+  WAPTEXT-Master.json se place à côté de WAPTEXT.exe. Le ZIP privé reste
+  disponible. La CLI vérifie le chargement avec --config.
+  Les rubriques portables fournies ont priorité sur les préférences locales.
+  Voir docs/CONFIGURATION.md pour les limites et la reprise.
   Le raccourci du Setup et l’entrée de désinstallation portent le nom WAPTEXT.
 
 Compléments de la série 3.5

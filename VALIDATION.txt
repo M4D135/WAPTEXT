@@ -1,15 +1,15 @@
-WAPTEXT 3.5-2 • édition générique • 28 décembre 2026
+WAPTEXT 3.5-3 • édition générique • 28 décembre 2026
 
-Le rapport complet est dans docs/RECETTE-WINDOWS.md et la matrice des fonctions dans docs/PARITE.md.
+Le rapport complet est dans docs/RECETTE-WINDOWS.md. La matrice des fonctions et limites est dans docs/PARITE.md.
 
-GitHub Actions Windows x64, exécution 52338703089, code 968cb24
-389 tests Rust, sept tests Python du paquet horaire, cinq points d’entrée de l’adaptateur, 16 recettes CLI et 40 suites JavaScript réussis. Deux installations sur profil éphémère, vérification des neuf fichiers, refus du conflit de raccourcis, migration de l’ancien lien et retrait réussis. Trois séries de 50 mesures de la CLI sur 2 844 postes fictifs.
+GitHub Actions Windows x64, exécution 52384024453, code 4b113ed
+407 tests Rust, sept tests Python du paquet horaire, cinq points d’entrée de l’adaptateur, lecture portable JSON et ZIP, 16 recettes CLI et 40 suites JavaScript réussis. Cycle du Setup et distribution vérifiés après correction de la collision possible de dossiers temporaires.
 
 PC Windows 11 x64
-40 suites JavaScript réussies, dont les parcours Edge sur page assemblée avec pont de simulation et le contrôle statique du catalogue. Après publication, les fichiers de la distribution ont été vérifiés sur le même PC. Les 16 recettes CLI, trois séries de mesures et quatre aperçus d’horaires ont réussi. Le Setup a été installé deux fois puis retiré. Quatre démarrages WebView2 réussis en 2 491, 6 110, 5 849 et 5 863 ms. Le banc a été nettoyé.
+L’application réelle a chargé les deux fichiers d’exemple, affiché le service de préproduction et créé un seul JSON. La CLI l’a relu dans le dossier portable. Deux sites, une préproduction, code ZA, services 004 et 015. Deux installations du Setup puis retrait. Quatre démarrages WebView2 réussis. 40 suites JavaScript, 16 recettes de démonstration et trois séries de mesures sur 2 844 postes fictifs.
 
 Contrôles complémentaires sur macOS
-336 tests de la bibliothèque Rust, 15 tests du préparateur, sept tests Python du paquet horaire. Vingt cycles de navigation sur 3 000 postes simulés sans erreur.
+348 tests de bibliothèque, 20 du préparateur, quatre du Setup, sept tests des horaires, adaptateur avec fichiers de la distribution, 40 suites JavaScript et parcours du préparateur. Douze combinaisons de sources vérifiées par export et relecture.
 
 Limites
-Les réponses WAPT et AD sont simulées. Les actions signées, les délégations, l’installation personnalisée sur un poste de travail et les effets réels des paquets restent à vérifier en environnement de recette. Aucun déploiement sur le parc. Les binaires et les paquets WAPT sont non signés.
+Les réponses WAPT et AD sont simulées. Les actions signées, les délégations, l’installation personnalisée du client et les effets réels des paquets restent à vérifier en environnement de recette. Aucun déploiement sur le parc. Les binaires et les paquets WAPT sont non signés.

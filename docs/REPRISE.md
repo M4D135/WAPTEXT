@@ -1,6 +1,6 @@
-# Reprise de WAPTEXT 3.5-2
+# Reprise de WAPTEXT 3.5-3
 
-État du 28 décembre 2026. Repartir du tag `v3.5-2` ou de la branche `dev/console-3.5` après vérification de leur contenu. La branche principale conserve la référence 3.4-1. Les configurations privées ne font partie ni des sources, ni des archives. Lire [le relais](../RELAIS-CODEX.md), [la matrice](PARITE.md) et [la recette](RECETTE-WINDOWS.md).
+État du 28 décembre 2026. Repartir du tag `v3.5-3` ou de la branche `dev/console-3.5` après vérification de leur contenu. La branche principale conserve la référence 3.4-1. Les configurations privées ne font partie ni des sources, ni des archives. Lire [le relais](../RELAIS-CODEX.md), [la matrice](PARITE.md) et [la recette](RECETTE-WINDOWS.md).
 
 ## Reproduire sans serveur
 
@@ -24,14 +24,17 @@ La première lecture doit retrouver 1 896 fiches prêtes dans le jeu des 2 844 p
 | `d3d0d20` | Suivi des files et des journaux, rapports, catalogue API versionné, assistant de requêtes, contrôle de l’installation individuelle |
 | `f3c7616` | Attente de la connexion effective dans la recette et ajout du banc de vingt cycles |
 | `968cb24` | Détection du client, packs privés, carte, arbre AD, audits et raccourci WAPTEXT |
+| `3f33c17` | Export en un fichier, double import et projection commune, lecture portable par la GUI et la CLI, archive dédiée |
+| `2d20f45` | Dossiers uniques du Setup pour les appels simultanés du même processus |
+| `4b113ed` | Recette des deux exemples livrés dans la console et priorité des fichiers dans le guide embarqué |
 
 Les vues doivent continuer à utiliser les mêmes panneaux de sélection, de campagne et de suivi. La carte sert les postes et les lots. Les pages de configuration partagent le même sélecteur natif et la validation Rust. Aucune autre version exécutable de WAPTEXT antérieure à 3.4-1 n’a été retrouvée pour la comparaison.
 
 ## Livraison
 
-[Windows x64, construction 52338703089](https://github.com/M4D135/WAPTEXT/actions/runs/52338703089) a validé le commit `968cb24`. La release conserve les ZIP de la CI sans les renommer. Le fichier privé `WAPTEXT-Master.json` au format 2 est facultatif. Il complète le format 1 avec le mode de lecture du site, les préférences et, si choisi, le serveur par défaut. Les widgets restent dans le fichier d’affichage individuel. Les anciens formats de sites et de thème sont maintenus.
+[Compilation Windows x64](https://github.com/M4D135/WAPTEXT/actions/runs/52384024453) du code `4b113ed`. Les fichiers de distribution doivent correspondre aux archives de ce run. Voir les [preuves de recette](RECETTE-WINDOWS.md) et la [procédure portable](CONFIGURATION.md). Conserver le lecteur des versions 1 à 3, le ZIP de la 3.5-2 et le mode commun sous ProgramData.
 
-Le tag de livraison `v3.5-2` pointe sur `5ace16c`. Après publication, la recette du binaire sur le bureau Windows a également abouti. Voir le [complément au rapport](RECETTE-WINDOWS.md#complément-après-publication). Reproduire la latence des relances avec `WAPTEXT.exe --verifier` et les mêmes intervalles avant toute conclusion sur la cause.
+La console et le préparateur partagent la projection des sources de sites. Rejouer les tests des deux projets pour toute modification de cet import. Conserver les zéros initiaux des services. L’enveloppe de configuration schéma 1 est lue par projection des champs autorisés, sans authentification de son empreinte. Les tests ne doivent utiliser que des données fictives.
 
 ## Suite des contrôles
 

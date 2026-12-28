@@ -1,4 +1,4 @@
-# Matrice de parité de WAPTEXT 3.5-2
+# Matrice de parité de WAPTEXT 3.5-3
 
 Une lecture simulée vérifie le comportement du code sur des réponses fabriquées. Les scénarios Edge et Chromium emploient un pont simulé. La colonne « Suite » indique la preuve disponible et le travail restant. Voir [la recette Windows](RECETTE-WINDOWS.md) pour les résultats d’exécution.
 
@@ -19,7 +19,7 @@ Une lecture simulée vérifie le comportement du code sur des réponses fabriqu�
 | Service et horaires | Moteur Rust, aperçus sans effet, paquet agent autonome | Tests Rust et Python, simulation du déploiement | Reprise de veille, changement de fuseau, agent occupé et désinstallation en machine jetable |
 | Console | 18 commandes communes, aide, audit, scripts et banc | Tests CLI et 16 recettes de démonstration | SSO réel, commandes supplémentaires et équivalence graphique |
 | Client WAPT | Service local, deux vues HKLM, emplacements usuels et choix signé de session | Tests des chemins et des priorités, interface simulée | Vérifier une installation personnalisée signée sur un banc WAPT |
-| Pack de configuration | Aperçu, ZIP local, relecture du profil, maître v2 et imports séparés | Tests Rust du ZIP, refus et données périmées, écran Chromium | Diffusion interne de recette et profil déjà configuré |
+| Configuration portable | Fusion CSV et configuration, service de préproduction, fichier maître près du programme, ZIP facultatif, CLI locale | Tests Rust dans les deux ordres, chargement CLI v1 à v3, refus sans repli, interface Chromium | Vérifier les widgets sur deux comptes de recette distincts |
 | Profils et Atelier | Fusion, alias, DN échappés, choix manuels, reprise et contrôle de révision | Tests Atelier, fusion, profils, simulé | Seuls les champs compatibles sont repris |
 | Annuaire et renommage | Consultation, contrôles, renommage et déplacement préparés | Renommage, annuaire et tests Rust, simulé | Délégations AD sur une unité d’essai. Mise en domaine exclue |
 | ACL, WADS et signature | Contrats et contrôles de version, opérations distinctes | Permissions et imagerie simulées | Contrats réels et comptes limités. Aucun changement de droits ou d’image en recette |
