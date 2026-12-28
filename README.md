@@ -4,7 +4,7 @@
 
 **Installation** — Décompressez le ZIP puis lancez `WAPTEXT-3.5-2-Setup-x64.exe`. Le Setup installe la console et la ligne de commande pour votre compte Windows. Le runtime Microsoft Edge WebView2 Evergreen est requis. L’installateur est non signé.
 
-[Dernière version](https://github.com/M4D135/WAPTEXT/releases/latest) · [Empreintes SHA-256](https://github.com/M4D135/WAPTEXT/releases/download/v3.5-2/SHA256.txt) · [Guide du technicien](https://github.com/M4D135/WAPTEXT/blob/v3.5-2/GUIDE.txt) · [Résultats des tests Windows](https://github.com/M4D135/WAPTEXT/blob/v3.5-2/docs/RECETTE-WINDOWS.md)
+[Dernière version](https://github.com/M4D135/WAPTEXT/releases/latest) · [Empreintes SHA-256](https://github.com/M4D135/WAPTEXT/releases/download/v3.5-2/SHA256.txt) · [Guide du technicien](https://github.com/M4D135/WAPTEXT/blob/v3.5-2/GUIDE.txt) · [Résultats des tests Windows](https://github.com/M4D135/WAPTEXT/blob/c442b3909e8f45e00a16dfc3ef03358c11070683/docs/RECETTE-WINDOWS.md)
 
 WAPTEXT réunit la gestion des postes, les déploiements par vagues, le suivi des files et des journaux par paquet, la carte des sites et les requêtes WAPT.
 
