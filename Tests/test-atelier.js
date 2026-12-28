@@ -1,4 +1,5 @@
 'use strict';
+const goToPage=require('./navigation');
 const fs=require('fs');
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
@@ -89,7 +90,7 @@ const path=require('path');
   assert.equal(await page.inputValue('#fleetInput'),many.join('\n'));
   assert.ok(await page.locator('#fleetInput').isVisible());
   assert.notEqual((await last()).action,'Fleet');
-  await click('#toolbox');
+  await goToPage(page,'Toolbox');await ready();
   await click('#at-export-tab');
   if(!(await page.locator('#at-export-manual').evaluate(n=>n.open)))await click('#at-export-manual > summary');
   const data = [
@@ -163,7 +164,7 @@ const path=require('path');
   }
   await button('suivi','Préparer le bilan');
   assert.equal(await page.inputValue('#fleetInput'),'WX08');
-  await click('#toolbox');
+  await goToPage(page,'Toolbox');await ready();
   await page.fill('#at-deploy-source','poste;package;version;version;install_status\nWX01;test;1;2;OK');
   await page.fill('#at-deploy-expected','');
   await button('suivi','Lire l’export');

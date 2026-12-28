@@ -946,34 +946,34 @@ function button(text,img,cls='',handler){
  if(handler)b.addEventListener('click',handler);return b
 }
 const pages={
- Parc:['Pilotage','Tableau de bord','fleet','Parc visible dans WAPT et contrôles Windows à la demande.'],
- Postes:['Pilotage','Postes','monitor','Explorez l’inventaire et préparez une sélection sur tout le parc.'],
- Terrain:['Pilotage','Carte et tournées','network','Localisez les sites du parc et préparez une tournée à partir des postes à traiter.'],
- Analyse:['Pilotage','Analyse du parc','wave','Explorez les champs du relevé WAPT, repérez les anomalies et composez vos propres contrôles.'],
- Operations:['Pilotage','Suivi des opérations','list','Retrouvez les interventions de cette session et passez en revue les résultats à vérifier.'],
- Serveur:['Pilotage','Serveur','network','État du serveur, sites Active Directory et unités d’organisation.'],
- Depot:['Pilotage','Dépôt privé','box','Consultez les versions, suivez les installations et préparez vos paquets.'],
- Requetes:['Pilotage','Requêtes WAPT','logs','Interrogez le serveur et consultez les résultats et l’historique de cette session.'],
- Console:['Pilotage','Console','terminal','Consultez le parc et ouvrez les outils WAPTEXT au clavier. F12 vous ramène à l’écran précédent.'],
+ Parc:['Parc','Tableau de bord','fleet','Parc visible dans WAPT et contrôles Windows à la demande.'],
+ Postes:['Parc','Postes','monitor','Explorez l’inventaire et préparez une sélection sur tout le parc.'],
+ Terrain:['Parc','Carte des sites','network','Repérez les sites en anomalie, ouvrez leurs postes ou préparez un lot.'],
+ Liste:['Parc','Liste WAPT','list','Collez ou importez une liste, puis retrouvez les machines dans Postes.'],
  Lots:['Déploiement','Lots et vagues','list','Examinez les cibles, préparez un pilote puis vérifiez chaque vague avant de poursuivre.'],
  deploiement:['Déploiement','Actions à distance','fleet','Vérifiez les cibles et lancez les actions signées par le client WAPT.'],
+ Operations:['Déploiement','Suivi des opérations','list','Retrouvez les interventions de cette session et passez en revue les résultats à vérifier.'],
  wads:['Déploiement','WADS','box','Contrôlez les médias et préparez les postes à partir de la sélection WAPT.'],
- acl:['Déploiement','Droits et ACL','key','Identifiez les habilitations déclarées et les points à vérifier.'],
- Accueil:['Poste','Vue du poste','monitor','Consultez WAPT, comparez la fiche Active Directory et préparez une intervention.'],
- Ping:['Poste','Ping continu','wave','Les 80 dernières mesures restent visibles pendant le test.'],
- Inventaire:['Poste','Inventaire','inventory','Données transmises par l’agent au serveur WAPT, consultables même hors ligne.'],
- Partage:['Poste','Partage C$','folder','Accédez au disque système avec le compte actif.'],
- Reboot:['Poste','Redémarrage','power','Choisissez un envoi simple ou un redémarrage avec suivi réseau.'],
- Service:['WAPT','Service WAPT','settings','Consultez et pilotez le service de l’agent sur le poste sélectionné.'],
- Cache:['WAPT','Cache des paquets','box','Contrôlez le volume, le nombre de paquets et les fichiers récents.'],
- Journaux:['WAPT','Journaux','logs','Consultez les derniers fichiers de l’agent ou les rapports d’installation.'],
- Liste:['WAPT','Liste WAPT','list','Collez ou importez une liste, puis retrouvez les machines dans Postes.'],
- Toolbox:['WAPT','Boîte à outils','tools','Diagnostic des postes, comparaison, inventaire et suivi des déploiements WAPT.'],
+ Analyse:['Analyse','Analyse du parc','wave','Explorez les champs du relevé WAPT, repérez les anomalies et composez vos propres contrôles.'],
+ Requetes:['Analyse','Requêtes WAPT','logs','Interrogez le serveur et consultez les résultats et l’historique de cette session.'],
+ Console:['Analyse','Console','terminal','Consultez le parc et ouvrez les outils WAPTEXT au clavier. F12 vous ramène à l’écran précédent.'],
+ Accueil:['Poste Windows','Vue du poste','monitor','Consultez WAPT, comparez la fiche Active Directory et préparez une intervention.'],
+ Inventaire:['Poste Windows','Inventaire','inventory','Données transmises par l’agent au serveur WAPT, consultables même hors ligne.'],
+ Ping:['Poste Windows','Ping continu','wave','Les 80 dernières mesures restent visibles pendant le test.'],
+ Partage:['Poste Windows','Partage C$','folder','Accédez au disque système avec le compte actif.'],
+ Reboot:['Poste Windows','Redémarrage','power','Choisissez un envoi simple ou un redémarrage avec suivi réseau.'],
+ Service:['Agent WAPT','Service WAPT','settings','Consultez et pilotez le service de l’agent sur le poste sélectionné.'],
+ Cache:['Agent WAPT','Cache des paquets','box','Contrôlez le volume, le nombre de paquets et les fichiers récents.'],
+ Journaux:['Agent WAPT','Journaux','logs','Consultez les derniers fichiers de l’agent ou les rapports d’installation.'],
+ Toolbox:['Agent WAPT','Boîte à outils','tools','Diagnostic des postes, comparaison, inventaire et suivi des déploiements WAPT.'],
  Annuaire:['Annuaire','Explorateur AD','tree','Parcourez les unités, comparez les appartenances et rapprochez les objets des postes WAPT.'],
  Interventions:['Annuaire','Atelier Pesto','edit','Préparez vos lots de renommage et de rangement avant de vérifier chaque poste.'],
- Laps:['Annuaire','Windows LAPS','key','Consultez le compte local géré du poste sélectionné avec les droits du compte actif.'],
- Ou:['Annuaire','Rangement OU','tree','Vérifiez les deux emplacements avant de déplacer le poste dans l’annuaire.'],
  Renommer:['Annuaire','Renommage','edit','Vérifiez la disponibilité du nouveau nom dans le domaine.'],
+ Ou:['Annuaire','Rangement OU','tree','Vérifiez les deux emplacements avant de déplacer le poste dans l’annuaire.'],
+ Laps:['Annuaire','Windows LAPS','key','Consultez le compte local géré du poste sélectionné avec les droits du compte actif.'],
+ Serveur:['Serveur WAPT','Serveur','network','État du serveur, sites Active Directory et unités d’organisation.'],
+ Depot:['Serveur WAPT','Dépôt privé','box','Consultez les versions, suivez les installations et préparez vos paquets.'],
+ acl:['Serveur WAPT','Droits et ACL','key','Identifiez les habilitations déclarées et les points à vérifier.'],
  Entreprise:['Configuration','Entreprise','settings','Vérifiez les éléments détectés et les règles de votre organisation.'],
  Lieux:['Configuration','Sites et lieux','tree','Associez les codes du parc aux sites géolocalisés, sans modifier l’annuaire.'],
  Reglages:['Configuration','Réglages et transferts','settings','Personnalisez votre environnement ou transférez vos préférences vers une autre installation.'],
@@ -1241,7 +1241,7 @@ const studioView=(()=>{
   notice(data.message||'Prêt.','ok');
   if(Array.isArray(data.focus)){
    const hosts=snapshot()?.hosts||[];
-   if(!window.wxPostes?.focus(data.focus.map(i=>hosts[i]),data.label||'Sélection'))notice('Actualisez le parc avant de transférer ce résultat.','warn')
+   if(!window.wxPostes?.focus(data.focus.map(i=>hosts[i]),data.label||'Sélection',data.module==='Terrain'&&data.lots===true))notice('Actualisez le parc avant de transférer ce résultat.','warn')
   }
  }
  return {enter,result}

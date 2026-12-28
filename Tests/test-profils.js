@@ -1,5 +1,6 @@
 'use strict';
 // WebView isolée, carnet fictif en mémoire. Aucun accès à Windows ou à WAPT.
+const goToPage=require('./navigation');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const fs=require('node:fs');
@@ -64,7 +65,7 @@ function bridge({common,remote,directory,laps,secret,target}){
    faults.push('Requête imprévue');return r.abort()
   });
   const click=selector=>page.locator(selector).click();
-  const go=id=>click('nav [data-go="'+id+'"]');
+  const go=id=>goToPage(page,id);
   const ready=()=>page.waitForFunction(()=>window.wxBusy&&!window.wxBusy());
   const clean=async()=>{
    const leaked=await page.evaluate(secret=>[

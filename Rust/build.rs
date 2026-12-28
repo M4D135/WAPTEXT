@@ -1,35 +1,89 @@
-use std::{env, path::PathBuf, process::Command};
+use std::{
+    env, fs, io,
+    path::{Path, PathBuf},
+    process::Command,
+};
+
+// Seuls ces neuf chemins peuvent apparaître dans les include_bytes! du setup.
+// Contrôler les entrées avant canonicalize, qui suivrait les liens et jonctions.
+pub(crate) const FILES: [&str; 9] = [
+    "Licences-Rust.txt",
+    "WAPTEXT-Gestion.exe",
+    "WAPTEXT.exe",
+    "Web/index.html",
+    "WebView2/LICENSE.txt",
+    "WebView2/NOTICE.txt",
+    "WebView2Loader.dll",
+    "waptext-cli.exe",
+    "wapt_tools.json",
+];
+
+fn invalid() -> io::Error {
+    io::Error::other("Distribution incomplète ou inattendue. Vérifiez les neuf fichiers, sans liens ni jonctions.")
+}
+
+fn plain(path: &Path) -> io::Result<fs::Metadata> {
+    let meta = fs::symlink_metadata(path)?;
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        if meta.file_attributes() & 0x400 != 0 {
+            return Err(invalid());
+        }
+    }
+    if meta.is_symlink() {
+        return Err(invalid());
+    }
+    Ok(meta)
+}
+
+pub(crate) fn checked_payload(base: &Path) -> io::Result<PathBuf> {
+    if base.as_os_str().is_empty() {
+        return Err(invalid());
+    }
+    let base = env::current_dir()?.join(base);
+    for ancestor in base.ancestors().collect::<Vec<_>>().into_iter().rev() {
+        if !plain(ancestor)?.is_dir() {
+            return Err(invalid());
+        }
+    }
+    let mut remaining = FILES
+        .map(PathBuf::from)
+        .into_iter()
+        .collect::<std::collections::BTreeSet<_>>();
+    for dir in ["", "Web", "WebView2"] {
+        let folder = base.join(dir);
+        if !plain(&folder)?.is_dir() {
+            return Err(invalid());
+        }
+        for item in folder.read_dir()? {
+            let item = item?;
+            let relative = Path::new(dir).join(item.file_name());
+            let meta = plain(&item.path())?;
+            if meta.is_dir() && (relative == Path::new("Web") || relative == Path::new("WebView2"))
+            {
+                continue;
+            }
+            if !meta.is_file() || meta.len() == 0 || !remaining.remove(&relative) {
+                return Err(invalid());
+            }
+        }
+    }
+    if !remaining.is_empty() {
+        return Err(invalid());
+    }
+    base.canonicalize()
+}
 
 fn main() {
     let dir = PathBuf::from(env::var_os("OUT_DIR").unwrap());
     println!("cargo:rerun-if-env-changed=WAPTEXT_PAYLOAD");
     let mut payload = String::from("const PAYLOAD:&[(&str,&[u8])]=&[\n");
     if let Some(base) = env::var_os("WAPTEXT_PAYLOAD") {
-        let base = PathBuf::from(base).canonicalize().unwrap();
+        let base = checked_payload(Path::new(&base)).expect("WAPTEXT_PAYLOAD refusé");
         println!("cargo:rerun-if-changed={}", base.display());
-        let mut files = vec![];
-        let mut folders = vec![base.clone()];
-        while let Some(p) = folders.pop() {
-            for ent in p.read_dir().unwrap() {
-                let ent = ent.unwrap();
-                assert!(!ent.file_type().unwrap().is_symlink());
-                if ent.file_type().unwrap().is_dir() {
-                    folders.push(ent.path())
-                } else {
-                    files.push(ent.path())
-                }
-            }
-        }
-        files.sort();
-        assert!(base.join("WAPTEXT.exe").is_file() && base.join("Web/index.html").is_file());
-        for p in files {
-            let rel = p
-                .strip_prefix(&base)
-                .unwrap()
-                .to_str()
-                .unwrap()
-                .replace('\\', "/");
-            assert!(!rel.to_lowercase().ends_with("uninstall.exe"));
+        for rel in FILES {
+            let p = base.join(rel);
             payload += &format!("({:?},include_bytes!({:?})),\n", rel, p.to_str().unwrap());
         }
     }

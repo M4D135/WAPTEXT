@@ -166,7 +166,7 @@ mod tests {
             ("Terrain", json!({"op":"open"})),
             ("Terrain", json!({"op":"site","key":"VA"})),
             ("Terrain", json!({"op":"zoom","key":"VA"})),
-            ("Terrain", json!({"op":"add","key":"VA"})),
+            ("Terrain", json!({"op":"lots","key":"VA"})),
             ("Lieux", json!({"op":"open"})),
             ("Entreprise", json!({"op":"open"})),
             ("Reglages", json!({"op":"open"})),

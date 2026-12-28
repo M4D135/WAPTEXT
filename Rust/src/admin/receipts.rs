@@ -37,7 +37,10 @@ fn edit<T>(f: impl FnOnce(&mut Book, u64) -> Result<T, String>) -> Result<T, Str
     }
     #[cfg(test)]
     {
-        update(&mut Book::new())
+        thread_local! {
+            static BOOK:std::cell::RefCell<Book> = std::cell::RefCell::new(Book::new());
+        }
+        BOOK.with(|book| update(&mut book.borrow_mut()))
     } // Jamais d'accès aux préférences réelles pendant la recette.
 }
 
@@ -64,6 +67,12 @@ fn claim(book: &mut Book, now: u64, ids: &[String], states: &[State]) -> Result<
     }
     Ok(now)
 }
+/// Les envois directs restent indépendants du panier, sans permettre de
+/// rejouer une demande de campagne dont le résultat est inconnu.
+pub(super) fn unresolved(mut keys: impl Iterator<Item = String>) -> Result<bool, String> {
+    edit(|book, _| Ok(!book.is_empty() && keys.any(|key| book.contains_key(&key))))
+}
+
 pub(super) fn reserve(ids: &[String], states: &[State]) -> Result<u64, String> {
     edit(|book, now| claim(book, now, ids, states))
 }

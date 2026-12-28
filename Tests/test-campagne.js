@@ -31,6 +31,7 @@ function fixture(){
    waves:[{title:'Pilote',indices:[0,1,2]},{title:'Vague 1',indices:[3]}],
    packages:params.packages.map(name=>({name,variants:[{version:'1-1',depends:'<img src=x>'}]})),
    step:stage(['planned','planned','planned'])});
+  case 'CampaignClose':return done({});
   case 'CampaignRead':return done(sent?stage(['verified','unknown','skipped']):stage(['verified','ready','ready'],true));
   case 'CampaignPrepare':return done({op:'install',package:'outil-b',count:2,targets:hosts.slice(1,3),question:'Confirmer les deux postes ?',token:'sim'});
   case 'DeployConfirm':
@@ -84,7 +85,15 @@ function fixture(){
   }
   await click('cart-read');assert.ok(await el('cart-prepare').isEnabled());
   await page.evaluate(()=>wxPostes.useBatch([1],87));assert.ok(await el('cart-prepare').isDisabled());
-  await click('cart-restore');await click('cart-prepare');
+  const reverse=async()=>{
+   await page.evaluate(()=>window.show('Postes'));
+   await page.getByRole('button',{name:'Trier par Poste',exact:true}).click();
+   await page.evaluate(()=>window.show('Lots'))
+  };
+  await reverse();await click('cart-restore');
+  assert.deepEqual(await page.evaluate(()=>wxPostes.batchInfo().indices),[1]);
+  assert.ok(await el('cart-prepare').isDisabled());
+  await reverse();await click('cart-restore');await click('cart-prepare');
   assert.equal((await calls()).at(-1)[0],'CampaignPrepare');
   assert.ok(await el('deploiement').locator('#cart').isVisible());
   assert.ok(await el('deploy-send').isDisabled());await page.keyboard.press('Escape');
@@ -93,7 +102,11 @@ function fixture(){
   await click('cart-read');assert.ok(await el('cart-prepare').isHidden());
   assert.match(await el('cart-step').innerText(),/Issue inconnue/);
   assert.deepEqual((await calls()).map(([op])=>op),['Capabilities','CampaignPreview','CampaignRead','CampaignPrepare','CampaignPrepare','DeployConfirm','CampaignRead']);
+  assert.ok(await el('deploy-prepare').isDisabled());
+  await el('deploy-package').fill('autre');assert.ok(await el('deploy-prepare').isEnabled());
+  await el('deploy-package').fill('OUTIL-B');assert.ok(await el('deploy-prepare').isDisabled());
   await click('cart-close');assert.ok(await el('wavePilot').isEnabled());
+  assert.deepEqual((await calls()).at(-1),['CampaignClose',{id:'sim'}]);
   await page.evaluate(()=>window.dispatchEvent(new Event('wxLogout')));
   assert.ok(await el('cart').isHidden());assert.equal(await el('cart-result').textContent(),'');
   assert.deepEqual(errors,[]);

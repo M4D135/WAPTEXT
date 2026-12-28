@@ -480,7 +480,7 @@ impl State {
         }
         let mut missing = counts.clone();
         let mut html = String::from(
-            r#"<div class="stack"><section class="card tint"><div class="between"><h2>Correspondances entre WAPT et les lieux</h2><button class="soft" data-view="Terrain">Carte et tournées</button></div><p>Le profil d’entreprise détermine le code métier. Chaque OU de site relie son code au nom ou à un alias du référentiel. En cas d’ambiguïté, attribuez un code manuellement. Aucun changement dans Active Directory.</p>"#,
+            r#"<div class="stack"><section class="card tint"><div class="between"><h2>Correspondances entre WAPT et les lieux</h2><button class="soft" data-view="Terrain">Carte des sites</button></div><p>Le profil d’entreprise détermine le code métier. Chaque OU de site relie son code au nom ou à un alias du référentiel. En cas d’ambiguïté, attribuez un code manuellement. Aucun changement dans Active Directory.</p>"#,
         );
         if !note.is_empty() {
             let _ = write!(html, "<p>{note}</p>");

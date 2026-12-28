@@ -131,7 +131,7 @@
   field.append(list);
   if(id==='site'){
    const raw=buckets(id,true),issues=rows.filter(r=>r.h.siteIssue);
-   const actions=nx('pa-top',btn('Carte et tournées','network',()=>show('Terrain'),'link'));
+   const actions=nx('pa-top',btn('Carte des sites','network',()=>show('Terrain'),'link'));
    if(raw.length>6)actions.append(btn('Tous les sites · '+fmt(raw.length),'list',()=>{show('Terrain')},'outline'));
    if(issues.length)actions.append(btn(fmt(issues.length)+' à vérifier','alert',()=>focus(issues,'Site à vérifier'),'link'));
    card.append(actions);

@@ -1,6 +1,7 @@
 'use strict';
 // Rejoue les réponses produites par studio::tests::ecrans_synthetiques.
-// La carte, le zoom et la tournée utilisent les rendus Rust sans service cartographique.
+// La carte, le zoom et le lot par site utilisent les rendus Rust sans service cartographique.
+const goToPage=require('./navigation');
 const {chromium}=require('playwright');
 const fs=require('node:fs'),path=require('node:path');
 const assert=require('node:assert/strict');
@@ -74,7 +75,7 @@ function mock(views){
    assert.deepEqual(last.form,form);
    assert.equal(await page.locator('#'+module+' [data-studio]').getAttribute('data-revision'),'7');
   };
-  const nav=id=>click('nav [data-go="'+id+'"]');
+  const nav=id=>goToPage(page,id);
   const open=id=>invoke(id,()=>nav(id),{op:'open'});
   const theme=async mode=>{
    await page.getByRole('button',{name:'Thème de l’interface',exact:true}).click();
@@ -216,14 +217,17 @@ function mock(views){
   await checkMap();
   assert.match(await map.textContent(),/2 km/);
   assert(await page.isVisible('#Terrain [data-op=wide]'));
-  await invoke('Terrain',()=>page.locator('#Terrain button[data-op=add][data-key=VA]').first().click(),{op:'add',key:'VA'});
-  await checkMap();
-  assert.match(await page.locator('#Terrain').innerText(),/Ma tournée · 1 étape/i);
-  assert(await page.locator('#Terrain [data-op=remove][data-key=VA]').count()>0);
   await shot('Zoom34');
   await page.setViewportSize({width:510,height:800});await layout('Terrain',510);
+  assert.equal(await page.locator('#Terrain [data-op="route"],#Terrain [data-op="add"],#Terrain [data-op="optimise"]').count(),0);
+  await invoke('Terrain',()=>click('#Terrain button[data-op=lots][data-key=VA]'),{op:'lots',key:'VA'});
+  assert(await page.isVisible('#Lots'));
+  assert.equal(await page.locator('#machineSelected').getAttribute('data-count'),'218');
+  assert.deepEqual(await page.evaluate(()=>wxPostes.batchInfo().indices.sort((a,b)=>a-b)),Array.from({length:218},(_,i)=>13*i+12));
+  await click('#machinePicked');assert(await page.isVisible('#Postes'));
+  await click('#machineAllHosts');assert.equal(await page.locator('#machineSelected').getAttribute('data-count'),'218');
   assert.deepEqual(failures,[]);
-  console.log('Carte et tournée validées. SVG interactif, 26 lieux, profils et réglages, thèmes clair et sombre, trois largeurs. Aucun accès réseau ni écriture de profil.');
+  console.log('Carte et lot par site validés. SVG interactif, 26 lieux, profils et réglages, thèmes clair et sombre, trois largeurs. Aucun accès réseau ni écriture de profil.');
  }finally{await browser.close()}
 })().catch(err=>{console.error(err);process.exit(1)});
 

@@ -1,4 +1,5 @@
 'use strict';
+const goToPage=require('./navigation');
 const {chromium}=require('playwright'),fs=require('fs'),path=require('path'),assert=require('assert').strict;
 (async()=>{
 const browser=await chromium.launch({executablePath:process.env.CHROME||undefined,headless:true});
@@ -68,7 +69,7 @@ try{
  await page.waitForFunction(()=>window.calls.some(c=>c[1]==='probe'));await ready();
  const screen=async n=>{if(process.env.WX_SCREENS){await page.waitForTimeout(140);await page.screenshot({path:path.join(process.env.WX_SCREENS,n+'.png')})}};
  const click=async s=>page.locator(s).first().click();
- const nav=async name=>click('nav [data-go="'+name+'"]');
+ const nav=async name=>goToPage(page,name);
  const login=async()=>{await click('#dash-refresh');assert(await page.isHidden('#apiPass'));await click('#apiSubmit');await ready();await page.waitForSelector('.db-grid:visible').catch(async e=>{console.log(await page.evaluate(()=>[window.calls,document.getElementById('apiMsg').textContent,document.getElementById('status').textContent]));throw e})};
  await login();
  // Aucun Windows interrogé. La WebView n’a accès qu’à l'inventaire simulé.

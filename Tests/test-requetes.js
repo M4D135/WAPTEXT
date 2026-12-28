@@ -1,4 +1,5 @@
 'use strict';
+const goToPage=require('./navigation');
 const fs=require('node:fs'),path=require('node:path');
 const assert=require('node:assert/strict');
 const {chromium}=require('playwright');
@@ -82,7 +83,7 @@ const {chromium}=require('playwright');
    assert.ok(await page.locator('#Postes').isVisible());
    assert.equal((await text('#machineScope small')).replace(/\s/g,''),expected+'sur2137postes');
    assert.equal(await page.evaluate(()=>trace.length),before);
-   await click('nav [data-go=Requetes]')
+   await goToPage(page,'Requetes')
   };
   await query('hosts');
   await scope(2137);

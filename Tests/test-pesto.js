@@ -1,5 +1,6 @@
 'use strict';
 // WebView, annuaire et décisions simulés. Aucun accès au réseau ou au domaine.
+const goToPage=require('./navigation');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
@@ -113,7 +114,7 @@ function bridge(){
   assert.match(await page.innerText('#peInfo'),/partiel/);assert(await page.isDisabled('#rename'));
   await click('#manualMode');await page.fill('#newName','poste-test');await run('#findName');
   assert.equal((await last()).newName,'POSTE-TEST');assert.equal((await last()).moveOnRename,false);
-  await click('nav [data-go="Ou"]');
+  await goToPage(page,'Ou');
   assert(await page.isVisible('#Ou #accessBar'));await run('[data-job="FindOU"]');
   assert(await page.isDisabled('#rename'));assert(await page.isDisabled('#move'));
   await page.fill('#ouSite','BB');
@@ -130,7 +131,7 @@ function bridge(){
   assert.match(await page.innerText('#ouInfo'),/introuvable/);
   await click('#ouPreprod');await run('[data-job="FindOU"]');
   await page.fill('#target','v990001vvb7z002.wxdemo.local');assert(await page.isDisabled('#move'));
-  await click('nav [data-go="Renommer"]');await click('#autoMode');
+  await goToPage(page,'Renommer');await click('#autoMode');
   assert.equal(await page.inputValue('#service'),'B7Z');
   assert.equal(await page.getAttribute('#peTypes [data-code="V"]','aria-pressed'),'true');
   await page.selectOption('#accessSelect','');await run('#accessUse');
@@ -142,7 +143,7 @@ function bridge(){
   // Affecter le profil annuaire via le carnet sans modifier le compte commun.
   await click('#accountBtn');await page.selectOption('#accessFor-directory','b');await run('#accessApply-directory');
   assert.equal((await last()).scope,'directory');
-  await click('nav [data-go="Renommer"]');
+  await goToPage(page,'Renommer');
   assert.equal(await page.inputValue('#accessSelect'),'b');
   assert.deepEqual(await page.evaluate(()=>['remote','directory'].map(u=>window.wxAccess.identity(u))),['','b']);
   await click('#manualMode');await page.fill('#newName','poste-test');

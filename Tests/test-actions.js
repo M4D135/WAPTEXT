@@ -1,6 +1,7 @@
 'use strict';
 // WebView simulée. La sélection est pilotée par de vrais clics sur les cases.
 // Les requêtes réseau et les actions hors scénario font échouer le test.
+const goToPage=require('./navigation');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const fs=require('node:fs');
@@ -89,7 +90,7 @@ function bridge({local,remote,count}){
   });
   const click=selector=>page.locator(selector).first().click();
   const go=async key=>{
-   await click('nav [data-go="'+key+'"]');
+   await goToPage(page,key);
    assert(await page.isVisible('#'+key),'Section attendue '+key)
   };
   const ready=()=>page.waitForFunction(()=>window.wxBusy&&!window.wxBusy());

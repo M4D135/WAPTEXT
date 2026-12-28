@@ -1,5 +1,6 @@
 'use strict';
 // Parc WAPT fictif. Aucun outil Windows ou service externe n'est appelé.
+const goToPage=require('./navigation');
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path');
@@ -60,7 +61,7 @@ function bridge(){
    faults.push('Requête imprévue');return r.abort()
   });
   const click=key=>page.locator(key).click();
-  const go=id=>click('nav [data-go="'+id+'"]');
+  const go=id=>goToPage(page,id);
   const ready=()=>page.waitForFunction(()=>window.wxBusy&&!window.wxBusy());
   const count=async selector=>Number(await page.getAttribute(selector,'data-count'));
   const check=async (key,n)=>{

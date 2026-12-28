@@ -195,7 +195,7 @@
  pkg.placeholder='Ex. tis-7zip';pkg.maxLength=255;
  // La liste regroupe les versions. Seul le nom entre dans la demande, après préparation.
  const catalog=window.wxPackages.create({id:'deploy-catalog',versions:false,onPick:name=>{
-  pkg.value=name;planSerial++;renderFav();err.set()
+  pkg.value=name;planSerial++;renderFav();err.set();syncDirect()
  }});
  // Les catégories sont des raccourcis de recherche. Seul un nom de paquet est proposé à l'agent.
  let availablePackages=[],kind='Tout';
@@ -239,7 +239,7 @@
   if(launch.hidden){catalog.clear();favorites.replaceChildren()}else filterPackages()
  }
  for(const title of types.keys())launchBar.append(button(title,'',()=>{
-  kind=title;pkg.value='';planSerial++;filterPackages();err.set();catalog.search.focus()
+  kind=title;pkg.value='';planSerial++;filterPackages();err.set();syncDirect();catalog.search.focus()
  }));
  pkg.addEventListener('input',renderFav);
 
@@ -256,7 +256,7 @@
  });
  const pkgRow=box('stack',box('pa-flow',field('Paquet WAPT',pkg),loadCatalog),launch,catalog.root);
  const preview=identify(button('Préparer la demande','right',prepareDeploy,'pa-main'),'deploy-prepare');
- const explanation=el('small','','L’envoi nécessite une confirmation distincte. Un échec interrompt les demandes suivantes.');
+ const explanation=el('small');let directReady=false;
  const outcome=box('stack');outcome.hidden=true;
  const progress=el('progress');progress.setAttribute('aria-label','Progression de l’envoi WAPT');
  const stage=el('p'),stop=button('Arrêter','stop',()=>{},'danger');
@@ -274,7 +274,7 @@
   for(const b of ops.children)b.setAttribute('aria-pressed',String(b.dataset.deployOp===item[0]));
   updateButtons()
  }
- pkg.oninput=()=>{planSerial++;err.set();catalog.reflect(pkg.value.trim())};
+ pkg.oninput=()=>{planSerial++;err.set();catalog.reflect(pkg.value.trim());syncDirect()};
  function capabilities(){
   capability=null;capabilityMsg.textContent='Vérification en cours…';err.set();updateButtons();
   call('Capabilities',{},data=>{
@@ -286,7 +286,17 @@
    updateButtons()
   },text=>{capabilityMsg.textContent=text;updateButtons()})
  }
+ function reserved(){
+  return !!campaign&&operation[0]==='install'&&basket.some(name=>norm(name)===norm(pkg.value))
+ }
+ function syncDirect(){
+  const blocked=reserved();
+  preview.disabled=!directReady||blocked;
+  explanation.textContent=blocked?'Ce paquet est dans la campagne ouverte. Utilisez son étape dans le panier ou fermez la simulation.':
+   'L’envoi nécessite une confirmation distincte. Un échec interrompt les demandes suivantes.'
+ }
  function prepareDeploy(){
+  if(reserved())return;
   const name=operation[4]?pkg.value.trim():'',op=operation[0],uuids=ids(selected());
   if(!capability?.available||!arr(capability.actions).includes(op)||!uuids.length)return;
   if(operation[4]&&!/^[a-z0-9][a-z0-9_.+-]{0,254}$/i.test(name)){
@@ -376,7 +386,11 @@
  const checkClient=identify(button('Voir le client WAPT','shield',()=>{window.show('deploiement');verify.focus()}),'cart-check');
  const cartSummary=el('small');
  const simulate=identify(button('Simuler la campagne','scan',simulateCart,'pa-main'),'cart-simulate');
- const closeCart=identify(button('Fermer la simulation','',()=>resetCart()),'cart-close');
+ const closeCart=identify(button('Fermer la simulation','',()=>{
+  if(!campaign)return;
+  const id=campaign.step.id;
+  call('CampaignClose',{id},()=>{if(campaign?.step.id===id)resetCart()},text=>cartNotice.set(text,'warning'))
+ }),'cart-close');
  const cart=identify(card(heading('box','Panier d’installation',el('small','',
   'Chaque vague suit cet ordre. Seul le nom du paquet est transmis à WAPT. Le plan reste en session. Les reçus protégés des demandes non vérifiées expirent après sept jours.')),
   cartList,cartSummary,box('actions',addMore,editWaves,simulate,checkClient,closeCart),cartNotice,cartResult),'cart');
@@ -409,6 +423,7 @@
   syncCart()
  }
  function syncCart(){
+  syncDirect();
   const inLots=cart.parentNode===cartHome;
   cart.hidden=!inLots&&!basket.length;
   addPkg.disabled=sending||!!campaign;cartList.inert=sending||!!campaign;
@@ -445,7 +460,9 @@
     JSON.stringify(options)!==JSON.stringify(settings())||arr(data.packages).length!==basket.length||
     data.packages.some((p,i)=>p.name!==basket[i])||!Array.isArray(data.waves)||
     [data.excluded,data.offline,...data.waves.map(w=>w.indices)].some(a=>!Array.isArray(a)||a.some(i=>!pending.delete(i)))||pending.size){
-    resetCart('Simulation incohérente ou périmée. Vérifiez le panier et la sélection.');return
+    resetCart('Simulation incohérente ou périmée. Vérifiez le panier et la sélection.');
+    if(data.step?.id)call('CampaignClose',{id:data.step.id},()=>{},text=>cartNotice.set(text,'warning'));
+    return
    }
    campaign={...data,source};window.wxWaves.freeze(true);cartNotice.set();
    const metrics=box('pa-metrics',metric('Postes retenus',fmt(source.indices.length-data.excluded.length-data.offline.length)+' / '+fmt(source.indices.length)),
@@ -491,7 +508,7 @@
   const prepare=identify(button(rows.some(r=>r.state==='skipped')?'Préparer les différés':'Préparer cette étape','right',()=>cartAction(true),'pa-main'),'cart-prepare');
   prepare.hidden=!step.canPrepare;
   const restore=identify(button('Rétablir la sélection initiale','',()=>{
-   if(!window.wxPostes.useBatch(campaign.source.indices,campaign.source.revision)||!sameScope(campaign.source,scope())){
+   if(!window.wxPostes.useBatch(campaign.source.indices,campaign.source.revision,true)||!sameScope(campaign.source,scope())){
     cartNotice.set('Rétablissez les filtres et l’ordre de tri de la simulation dans Postes.','warning')
    }else cartNotice.set()
   }),'cart-restore');
@@ -626,7 +643,7 @@
   const items=selected(),active=arr(capability?.actions);
   const ready=!!items.length&&signature(items)===selectionKey;
   preflight.disabled=!ready;save.disabled=!ready||batchKey!==selectionKey;
-  preview.disabled=sending||!ready||!capability?.available||!active.includes(operation[0]);
+  directReady=!sending&&ready&&!!capability?.available&&active.includes(operation[0]);
   for(const b of ops.children)b.disabled=sending||(!!capability?.available&&!active.includes(b.dataset.deployOp));
   pkg.disabled=loadCatalog.disabled=verify.disabled=catalog.root.inert=sending;syncCart()
  }

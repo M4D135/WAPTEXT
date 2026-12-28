@@ -494,7 +494,7 @@
  const search=box('card',box('between',box('pc-find',window.icon('scan'),query),criteria,reset),guide,feedback,filters,columnTags);
  const scopeName=identified(node('strong','pc-scope-name'),'ScopeName'),scopeCount=node('small');
  const scopeBar=identified(box('between',window.icon('fleet'),scopeName,scopeCount,
-  action('AllHosts','Revenir au parc complet','close','outline',()=>setScope(null,''))),'Scope');
+  action('AllHosts','Revenir au parc complet','close','outline',()=>setScope(null,'',preserveOnReturn))),'Scope');
  scopeBar.setAttribute('role','status');
  const total=identified(node('div','pc-count'),'Count');
  const count=identified(node('strong','pc-count'),'Selected');count.setAttribute('aria-live','polite');
@@ -590,6 +590,7 @@
   source.value=current;previewGroup()
  }
  function variation(){
+  if(!source.value&&!feedback.hidden)return null;
   const target=source.value?groups.get(source.value):new Set(filtered.filter(r=>r.name));
   if(!target)return null;
   const result=new Set(operation.value==='replace'?[]:selected);
@@ -754,7 +755,9 @@
  }
  let snapshot=null,rows=[],filtered=[],visible=[],page=1,by='name',order=1,focusRows=null;
  const scopeRows=()=>focusRows||rows;
+ let preserveOnReturn=false;
  function setScope(subset,label,preserve=false){
+  preserveOnReturn=!!subset&&preserve;
   clearColumns();clearComparison();setGuide(false);
   if(!preserve){
    if(selected.size){
@@ -776,12 +779,17 @@
    const indices=filtered.filter(r=>selected.has(r)).map(r=>r.index);
    return {revision:snapshot?.revision,indices:indices.length===selected.size?indices:[]}
   },
-  useBatch(indices,revision){
+  useBatch(indices,revision,strict=false){
    if(!snapshot||!Number.isSafeInteger(revision)||snapshot.revision!==revision||
      !Array.isArray(indices)||!indices.length||indices.length>filtered.length||new Set(indices).size!==indices.length)return false;
    const allowed=new Map(filtered.filter(r=>r.name).map(r=>[r.index,r]));
    for(const r of selected)if(!allowed.has(r.index))return false;
    for(const i of indices)if(!allowed.has(i))return false;
+   if(strict){
+    const wanted=new Set(indices);
+    let offset=0;
+    for(const i of allowed.keys())if(wanted.has(i)&&i!==indices[offset++])return false
+   }
    modify(()=>{selected.clear();for(const i of indices)selected.add(allowed.get(i))});
    return true
   },
@@ -789,11 +797,14 @@
    const group=filtered.filter(r=>selected.has(r));
    return snapshot&&group.length===selected.size?group.map(r=>r.host):[]
   },
-  focus(hosts,label){
+  focus(hosts,label,asLot=false){
    if(!snapshot||!Array.isArray(hosts)||window.wxBusy?.())return false;
    const refs=new Set(hosts),subset=rows.filter(r=>refs.has(r.host));
    if(new Set(subset.map(r=>r.host)).size!==refs.size)return false;
-   setScope(subset,label);window.show('Postes');return true
+   if(asLot&&(!subset.length||!subset.some(r=>r.name)))return false;
+   setScope(subset,label);
+   if(asLot){preserveOnReturn=true;add.click()}
+   window.show(asLot?'Lots':'Postes');return true
   }
  };
  // Identité locale à la réponse. Deux fiches de même nom restent distinctes.
@@ -936,7 +947,7 @@
   if(!n){expand(review,reviewBox,false);reviewFind.value='';reviewList.replaceChildren()}
   else if(!reviewBox.hidden)drawReview(reviewIndex);
   followSelection(hidden);
-  $('target').placeholder=hidden?'Sélection masquée par les filtres':n>1?'Plusieurs postes · cible unique requise':'Nom du poste ou nom DNS';
+  $('target').placeholder=hidden?'Sélection masquée':n>1?'Sélection multiple':'Nom du poste ou nom DNS';
   count.textContent=num(n)+(n>1?' sélectionnés':' sélectionné');count.dataset.count=String(n);
   compareBtn.disabled=n<2||n>4||!!hidden;
   compareBtn.title=hidden?'Affichez les postes hors filtre pour les comparer.':compareBtn.disabled?'Cochez de deux à quatre postes.':'Comparer les '+n+' postes';

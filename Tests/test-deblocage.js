@@ -1,5 +1,6 @@
 'use strict';
 // Interface assemblée, projection WAPT, réponses Rust et service Windows simulés.
+const goToPage=require('./navigation');
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const {chromium}=require('playwright');
 function pageSource(){
@@ -84,7 +85,7 @@ function simulate(){
   await page.click('#repairRestart');
   assert.deepEqual(await last(),{action:'RestartService',target:'pc-atelier.example.invalid',uuid:'UUID-1',revision:7,repair:true,verified:true});
   await click('#cancelConfirm');assert.equal((await last()).approved,false);
-  await click('#repairClose');await click('nav [data-go=Accueil]');await click('#hostPackages');
+  await click('#repairClose');await goToPage(page,'Accueil');await click('#hostPackages');
   await page.locator('#pkgRows strong').first().click({button:'right'});
   assert.equal((await last()).op,'host');
   await click('#wxMenu [data-command=repair]');

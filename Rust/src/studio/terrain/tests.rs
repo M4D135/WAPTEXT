@@ -43,7 +43,7 @@ fn no_coordinates_never_creates_false_locations() {
     assert!(!html.contains("<circle") && !html.contains("data-op=\"zoom\""));
     assert_eq!(req(&mut s, &p, "focus", "?")["focus"], json!([5]));
     assert!(s
-        .update(&json!({"op":"add","key":"?"}), &hosts(), &[], &p, "")
+        .update(&json!({"op":"lots","key":"absent"}), &hosts(), &[], &p, "")
         .is_err());
 }
 #[test]
@@ -68,36 +68,41 @@ fn dense_sites_cluster_then_expand_without_position_fabrication() {
     assert_eq!(s.zoom, 3);
 }
 #[test]
-fn route_is_unique_reorderable_and_exports_no_accounts() {
-    let mut s = State::default();
-    let p = sample();
-    for c in ["AA", "BB", "CC", "AA"] {
-        req(&mut s, &p, "add", c);
-    }
-    assert_eq!(s.route, vec!["AA", "BB", "CC"]);
-    req(&mut s, &p, "nearest", "");
-    assert_eq!(s.route, vec!["AA", "CC", "BB"]);
-    assert_eq!(req(&mut s, &p, "route", "")["focus"], json!([0, 1, 3, 2]));
-    req(&mut s, &p, "up", "BB");
-    req(&mut s, &p, "remove", "CC");
-    let output = req(&mut s, &p, "export", "");
-    let text = output["export"].as_str().unwrap();
-    assert!(
-        text.contains("PC-01")
-            && text.contains("à vol d’oiseau")
-            && !text.contains("PC-04")
-            && !text.contains("jamais")
-    );
-    req(&mut s, &p, "add", "DD");
-    assert!(s.length(&p).contains("incomplet"));
-    assert!(s.nearest(&p).is_err());
-    assert!((distance((0., 0.), (0., 1.)) - 111.195).abs() < 0.01);
+fn exact_site_scope_sent_to_posts_and_batches() {
+    let mut state = State::default();
+    let places = sample();
+    let site = req(&mut state, &places, "site", "AA");
+    let html = site["html"].as_str().unwrap();
+    assert!(html.contains(r#"data-op="lots" data-terrain="lots" data-key="AA""#));
+    assert!(!html.contains("jamais") && !html.contains("PC-01"));
+    assert!(site.get("focus").is_none());
+    let hosts = req(&mut state, &places, "focus", "AA");
+    let batch = req(&mut state, &places, "lots", "AA");
+    assert_eq!(batch["focus"], json!([0, 1]));
+    assert_eq!(batch["focus"], hosts["focus"]);
+    assert_eq!(batch["label"], hosts["label"]);
+    assert_eq!(batch["lots"], true);
+    assert!(hosts.get("lots").is_none());
+    let empty = req(&mut state, &places, "site", "@01");
+    assert!(!empty["html"]
+        .as_str()
+        .unwrap()
+        .contains(r#"data-terrain="lots""#));
+    assert!(state
+        .update(
+            &json!({"op":"lots","key":"@01"}),
+            &self::hosts(),
+            &[],
+            &places,
+            ""
+        )
+        .is_err());
 }
 #[test]
 fn filtered_rebuild_follows_inventory_not_saved_indices() {
     let mut s = State::default();
     let p = sample();
-    req(&mut s, &p, "add", "AA");
+    req(&mut s, &p, "site", "AA");
     let mut data = hosts();
     let filtered = s
         .update(
@@ -112,14 +117,11 @@ fn filtered_rebuild_follows_inventory_not_saved_indices() {
     assert!(html.contains("1 à examiner") && !html.contains("Lieu &lt;img"));
     data.reverse();
     let v = s
-        .update(&json!({"op":"route"}), &data, &[4, 5], &p, "")
+        .update(&json!({"op":"lots","key":"AA"}), &data, &[4, 5], &p, "")
         .unwrap();
     assert_eq!(v["focus"], json!([5]));
     let v = s.update(&json!({"op":"open"}), &data, &[], &p, "").unwrap();
-    assert!(v["html"]
-        .as_str()
-        .unwrap()
-        .contains("Hors filtre ou absent"));
+    assert!(v["html"].as_str().unwrap().contains("Aucun poste visible"));
 }
 #[test]
 fn all_2843_fiches_are_included() {
@@ -174,22 +176,17 @@ fn signals_and_unplaced_obey_selection_and_filter() {
         .is_err());
 }
 #[test]
-fn optimisation_reversible_et_meridien_180() {
+fn sites_proches_autour_du_meridien_180() {
     let mut state = State::default();
     let p = BTreeMap::from([
         ("AA".into(), place("Île A", 10., 179.5)),
         ("BB".into(), place("Île B", 10., -179.5)),
         ("CC".into(), place("Île C", 10., 179.8)),
     ]);
+    let view = req(&mut state, &p, "open", "");
+    let html = view["html"].as_str().unwrap();
+    assert!(html.contains("-180.0000°"));
     for code in ["AA", "BB", "CC"] {
-        req(&mut state, &p, "add", code);
+        assert!(html.contains(&format!(r#"data-op="site" data-key="{code}"><title>"#)));
     }
-    let proposal = req(&mut state, &p, "nearest", "");
-    assert!(proposal["html"].as_str().unwrap().contains("-180.0000°"));
-    assert_eq!(state.route, vec!["AA", "CC", "BB"]);
-    req(&mut state, &p, "restoreOrder", "");
-    assert_eq!(state.route, vec!["AA", "BB", "CC"]);
-    req(&mut state, &p, "nearest", "");
-    req(&mut state, &p, "remove", "CC");
-    assert!(state.previous_order.is_none());
 }

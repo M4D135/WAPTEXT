@@ -702,6 +702,11 @@ mod tests {
     }
 
     #[test]
+    fn les_recus_ne_sont_pas_des_preferences_portables() {
+        assert!(decode(Entry::Campaign, Some(r#"{"pins":[],"views":[]}"#.into())).is_err());
+    }
+
+    #[test]
     fn widgets_sources_validees_et_anciens_rapports() {
         let mut batch = vec![chart()];
         for (src, param) in [

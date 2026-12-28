@@ -1,6 +1,7 @@
 'use strict';
 // WebView simulée. La session Windows locale et tous les comptes sont fictifs.
 // Jamais de réseau, d'ouverture d'un partage ou de commande de service réelle.
+const goToPage=require('./navigation');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const fs=require('node:fs');
@@ -101,7 +102,7 @@ function bridge({remote,local,user,secret,savedId}){
    assert.match(await page.textContent('#accessError'),/accès|refus|SMB|droit/i);
    assert(await page.isVisible('#accessLogin'));await clean()
   };
-  const navigate=id=>click('nav [data-go="'+id+'"]');
+  const navigate=id=>goToPage(page,id);
   await page.goto(url);await page.waitForFunction(()=>window.interactions.includes('Init'));await ready();
   assert.equal(await page.inputValue('#target'),options.remote);
   assert.equal(await page.textContent('#active'),'Session Windows');

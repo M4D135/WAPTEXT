@@ -1,5 +1,6 @@
 'use strict';
 // WebView simulée. Aucun accès Windows ou réseau. Les identifiants sont fictifs.
+const goToPage=require('./navigation');
 const {chromium}=require('playwright');
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 function mock(){
@@ -55,8 +56,8 @@ function mock(){
   };
   await page.goto(url);await page.waitForFunction(()=>eventsSeen.includes('probe'));await ready();
   await click('#dash-refresh');await click('#apiSubmit');await ready();await page.waitForSelector('.db-grid:visible');
-  await click('nav [data-go="Postes"]');await click('#machineTable tbody tr:first-child input');
-  await click('nav [data-go="Inventaire"]');await page.waitForSelector('#ivTree:visible');await ready();
+  await goToPage(page,'Postes');await click('#machineTable tbody tr:first-child input');
+  await goToPage(page,'Inventaire');await page.waitForSelector('#ivTree:visible');await ready();
   await click('#ivLive summary');assert.match(await page.textContent('#ivLiveProfile'),/Compte assistance/);
   await click('#ivLiveLogin');assert(await page.isVisible('#accessDialog'));
   assert(!(await page.isChecked('#accessRemember')));await page.check('#accessRemember');

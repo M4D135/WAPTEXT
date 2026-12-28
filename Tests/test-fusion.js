@@ -1,6 +1,7 @@
 'use strict';
 // Le contenu des quatre écrans vient du moteur Rust (studio::tests::ecrans_synthetiques).
 // Seul le transport WebView est simulé. Aucun appel Windows, LDAP ou WAPT.
+const goToPage=require('./navigation');
 const {chromium}=require('playwright');
 const fs=require('node:fs'),path=require('node:path');
 const assert=require('node:assert/strict');
@@ -77,7 +78,7 @@ function mock(views){
    assert.deepEqual(last.form,form);
    assert.equal(await page.locator('#'+module+' [data-studio]').getAttribute('data-revision'),'7');
   };
-  const nav=async id=>{await click('nav [data-go="'+id+'"]');await ready()};
+  const nav=async id=>{await goToPage(page,id);await ready()};
   const open=id=>invoke(id,()=>nav(id),{op:'open'});
   const theme=async mode=>{
    await page.getByRole('button',{name:'Thème de l’interface',exact:true}).click();

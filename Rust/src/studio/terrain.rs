@@ -1,5 +1,5 @@
-//! Tournées locales. Les seuls éléments mémorisés entre deux relevés sont
-//! des codes de site et les filtres. Ni coordonnées ni postes ne sont figés.
+//! Carte des sites de rattachement. Chaque filtre et chaque transfert vers
+//! Postes ou Lots sont recalculés à partir des fiches de la révision active.
 use super::{
     escape,
     locations::{self, Place},
@@ -73,14 +73,6 @@ fn coords(c: &str, p: &Places) -> Option<Point> {
         .coords
         .filter(|(lat, lon)| (-90.0..=90.0).contains(lat) && (-180.0..=180.0).contains(lon))
 }
-fn distance((a, b): Point, (c, d): Point) -> f64 {
-    let h = ((c - a).to_radians() / 2.0).sin().powi(2)
-        + a.to_radians().cos() * c.to_radians().cos() * ((d - b).to_radians() / 2.0).sin().powi(2);
-    12742.0 * h.clamp(0., 1.).sqrt().asin()
-}
-fn km(n: f64) -> String {
-    format!("{n:.1} km").replace('.', ",")
-}
 fn flags(h: &Value) -> [bool; 5] {
     let status = state(&h["status"], false);
     [
@@ -135,8 +127,6 @@ pub struct State {
     reason: String,
     search: String,
     only_selected: bool,
-    route: Vec<String>,
-    previous_order: Option<Vec<String>>,
     active: String,
     page: usize,
     zoom: u8,
@@ -259,42 +249,14 @@ impl State {
                 self.active = key.into();
                 self.zoom = (self.zoom + 1).min(3);
             }
-            "site" | "add" => {
+            "site" => {
                 if !sites.contains_key(key) {
                     return Err(STALE.into());
-                }
-                if op == "add" {
-                    if key == "?" {
-                        return Err("Identifiez le site avant de préparer une étape.".into());
-                    }
-                    if !self.route.iter().any(|k| k == key) {
-                        self.previous_order = None;
-                        self.route.push(key.into())
-                    }
                 }
                 self.active = key.into();
                 if self.zoom > 0 && coords(key, places).is_some() {
                     self.center = key.into()
                 }
-            }
-            "remove" | "up" | "down" => {
-                let i = self.route.iter().position(|k| k == key).ok_or(STALE)?;
-                self.previous_order = None;
-                match op {
-                    "up" if i > 0 => self.route.swap(i, i - 1),
-                    "down" if i + 1 < self.route.len() => self.route.swap(i, i + 1),
-                    "remove" => {
-                        self.route.remove(i);
-                    }
-                    _ => (),
-                }
-            }
-            "nearest" => self.nearest(places)?,
-            "restoreOrder" => {
-                self.route = self
-                    .previous_order
-                    .take()
-                    .ok_or("Aucun ordre à restaurer.")?;
             }
             "focusUnplaced" | "focusFlags" => {
                 let indices = if op == "focusUnplaced" {
@@ -325,167 +287,33 @@ impl State {
             }
             "next" => self.page = self.page.saturating_add(1),
             "previous" => self.page = self.page.saturating_sub(1),
-            "focus" | "route" => {
-                let indices = if op == "route" {
-                    self.route
-                        .iter()
-                        .filter_map(|c| sites.get(c))
-                        .flat_map(|s| s.hosts.iter().copied())
-                        .collect::<Vec<_>>()
-                } else {
-                    sites.get(key).ok_or(STALE)?.hosts.clone()
-                };
+            "focus" | "lots" => {
+                let indices = &sites.get(key).ok_or(STALE)?.hosts;
                 if indices.is_empty() {
                     return Err("Aucun poste dans ce périmètre.".into());
                 }
                 out["focus"] = json!(indices);
-                out["label"] = json!(if op == "route" {
-                    "Tournée · périmètre filtré".into()
-                } else {
-                    format!("Site · {}", label(key))
-                });
-            }
-            "export" => {
-                if !self.route.iter().any(|k| sites.contains_key(k)) {
-                    return Err("Ajoutez une étape avec des postes visibles.".into());
+                out["label"] = json!(format!("Site · {}", label(key)));
+                if op == "lots" {
+                    out["lots"] = json!(true);
                 }
-                out["export"] = json!(self.export(hosts, &sites, places));
             }
-            _ => return Err("Commande de tournée inconnue.".into()),
+            _ => return Err("Commande de carte inconnue.".into()),
         }
         out["html"] = Value::String(self.render(&sites, &ranking, places, note, selected.len()));
         Ok(out)
     }
-    // Heuristique de proximité. Conserver le départ choisi et ne jamais
-    // substituer une coordonnée quand le référentiel est incomplet.
-    fn nearest(&mut self, places: &Places) -> Result<(), String> {
-        if self.route.len() < 3 || self.route.iter().any(|c| coords(c, places).is_none()) {
-            return Err(
-                "Indiquez les coordonnées des étapes et choisissez au moins trois sites.".into(),
-            );
-        }
-        let before = self.route.clone();
-        let mut points = self
-            .route
-            .iter()
-            .filter_map(|c| coords(c, places))
-            .collect::<Vec<_>>();
-        let length = |path: &[Point]| path.windows(2).map(|p| distance(p[0], p[1])).sum::<f64>();
-        let original = length(&points);
-        for i in 1..self.route.len() {
-            let from = points[i - 1];
-            if let Some(next) = (i..points.len())
-                .min_by(|&a, &b| distance(from, points[a]).total_cmp(&distance(from, points[b])))
-            {
-                self.route.swap(i, next);
-                points.swap(i, next);
-            }
-        }
-        // Un plus proche voisin peut être moins bon que la tournée manuelle.
-        // Optimisation locale 2-opt ouverte, bornée aux lieux du référentiel.
-        for _ in 0..4 {
-            let mut changed = false;
-            for i in 1..points.len() - 1 {
-                for j in i + 1..points.len() {
-                    let end = points.get(j + 1);
-                    let old = distance(points[i - 1], points[i])
-                        + end.map_or(0., |&q| distance(points[j], q));
-                    let new = distance(points[i - 1], points[j])
-                        + end.map_or(0., |&q| distance(points[i], q));
-                    if new + 1e-8 < old {
-                        points[i..=j].reverse();
-                        self.route[i..=j].reverse();
-                        changed = true;
-                    }
-                }
-            }
-            if !changed {
-                break;
-            }
-        }
-        if length(&points) + 1e-8 < original {
-            self.previous_order = Some(before);
-        } else {
-            self.route = before;
-        }
-        Ok(())
-    }
-    fn length(&self, places: &Places) -> String {
-        if self.route.len() < 2 {
-            return "Départ à définir ou étape unique".into();
-        }
-        let mut n = 0.;
-        for pair in self.route.windows(2) {
-            let (Some(a), Some(b)) = (coords(&pair[0], places), coords(&pair[1], places)) else {
-                return "Trajet incomplet · coordonnées manquantes".into();
-            };
-            n += distance(a, b);
-        }
-        format!("{} à vol d’oiseau · aller simple", km(n))
-    }
-    fn export(&self, hosts: &[Value], sites: &Sites, places: &Places) -> String {
-        let reason = MOTIVES
-            .iter()
-            .find(|p| p.0 == self.reason)
-            .map_or("Tous les postes", |p| p.1);
-        let mut out = format!(
-            "WAPTEXT · Feuille de tournée\r\n{}\r\nMotif · {} · {}{}\r\n",
-            self.length(places),
-            reason,
-            if self.only_selected {
-                "sélection WAPT"
-            } else {
-                "parc WAPT"
-            },
-            if self.search.is_empty() {
-                ""
-            } else {
-                " · recherche active"
-            }
-        );
-        for (i, c) in self.route.iter().enumerate() {
-            let _ = write!(out, "\r\n{}. {}\r\n", i + 1, description(c, places));
-            if let Some((lat, lon)) = coords(c, places) {
-                let _ = write!(out, "Latitude {lat:.5} · Longitude {lon:.5}\r\n");
-            }
-            let Some(s) = sites.get(c) else {
-                out.push_str("Hors filtre ou absent du relevé.\r\n");
-                continue;
-            };
-            let _ = write!(
-                out,
-                "{} · {}\r\n",
-                quantity(s.hosts.len(), "poste"),
-                s.reason()
-            );
-            for &idx in &s.hosts {
-                let h = &hosts[idx];
-                let reasons = MOTIVES[2..]
-                    .iter()
-                    .zip(flags(h))
-                    .filter_map(|((_, v), b)| b.then_some(*v))
-                    .collect::<Vec<_>>();
-                let pc = text(field(h, "name"));
-                let _ = write!(
-                    out,
-                    "[ ] {} · {}\r\n",
-                    if pc.is_empty() { "Nom manquant" } else { &pc },
-                    if reasons.is_empty() {
-                        "Aucun signal".into()
-                    } else {
-                        reasons.join(", ")
-                    }
-                );
-            }
-        }
-        out
-    }
 }
 
 fn btn(h: &mut String, op: &str, key: &str, title: &str, class: &str) {
+    let intent = if op == "lots" {
+        r#" data-terrain="lots""#
+    } else {
+        ""
+    };
     let _ = write!(
         h,
-        r#"<button type="button" class="{class}" data-op="{op}" data-key="{}">{}</button>"#,
+        r#"<button type="button" class="{class}" data-op="{op}"{intent} data-key="{}">{}</button>"#,
         escape(key),
         escape(title)
     );
@@ -509,7 +337,7 @@ impl State {
             (count, "Postes du filtre"),
             (alert, "Avec signal"),
             (located, "Sites géolocalisés"),
-            (self.route.len(), "Étapes retenues"),
+            (sites.len() - located, "Groupes hors carte"),
         ] {
             let _ = write!(
                 h,
@@ -540,7 +368,7 @@ impl State {
             let _ = write!(h, "<h3>Carte des sites · {located}</h3>");
             map::draw(&mut h, sites, places, self);
             let _ = write!(h, "<p>{}</p>", escape(super::coast::CREDIT));
-            h.push_str("<p>× · agrandir le groupe. Gris · lieu sans poste. Rose · erreur. Ocre · autre signal. Vert · aucun signal. Les traits bleus relient les étapes visibles.</p>");
+            h.push_str("<p>× · agrandir le groupe. Gris · lieu sans poste. Rose · erreur. Ocre · autre signal. Vert · aucun signal. Les repères indiquent les sites de rattachement des postes.</p>");
             h.push_str(r#"<div class="ws-row">"#);
             if self.zoom > 0 {
                 btn(&mut h, "wide", "", "Vue d’ensemble", "outline")
@@ -623,6 +451,7 @@ impl State {
             h.push_str(r#"<div class="ws-row">"#);
             if !s.hosts.is_empty() {
                 btn(&mut h, "focus", c, "Voir dans Postes", "gradient");
+                btn(&mut h, "lots", c, "Préparer un lot", "soft");
                 if s.attention > 0 {
                     btn(
                         &mut h,
@@ -633,21 +462,11 @@ impl State {
                     );
                 }
             }
-            if c != "?" {
-                if self.route.contains(c) {
-                    btn(&mut h, "remove", c, "Retirer de la tournée", "outline")
-                } else {
-                    btn(&mut h, "add", c, "Ajouter à la tournée", "soft")
-                }
-            }
             h.push_str("</div><p>Un même poste peut cumuler plusieurs motifs. Les compteurs de postes sont dédoublonnés par fiche.</p>");
         } else {
-            h.push_str("<h3>Site actif</h3><p>Choisissez un site dans le tableau pour constituer la tournée.</p>")
+            h.push_str("<h3>Site actif</h3><p>Choisissez un site sur la carte ou dans le tableau pour examiner ses postes.</p>")
         }
         h.push_str("</section></div>");
-        if !self.route.is_empty() {
-            self.basket(&mut h, sites, places)
-        }
         let pages = rank.len().div_ceil(PAGE).max(1);
         self.page = self.page.min(pages - 1);
         let _ = write!(
@@ -662,7 +481,7 @@ impl State {
         if self.page + 1 < pages {
             btn(&mut h, "next", "", "Suivante", "outline")
         }
-        h.push_str(r#"</div></div><div class="ws-scroll"><table><thead><tr><th>Site</th><th>Postes</th><th>Avec signal</th><th>Erreurs</th><th>Audit</th><th>Mises à jour</th><th>Hors ligne</th><th>Site à vérifier</th><th>Tournée</th></tr></thead><tbody>"#);
+        h.push_str(r#"</div></div><div class="ws-scroll"><table><thead><tr><th>Site</th><th>Postes</th><th>Avec signal</th><th>Erreurs</th><th>Audit</th><th>Mises à jour</th><th>Hors ligne</th><th>Site à vérifier</th><th>Détail</th></tr></thead><tbody>"#);
         for &c in rank.iter().skip(self.page * PAGE).take(PAGE) {
             let s = &sites[c];
             h.push_str("<tr><td>");
@@ -678,89 +497,24 @@ impl State {
                 let _ = write!(h, "<td>{n}</td>");
             }
             h.push_str("<td>");
-            if c == "?" {
-                btn(&mut h, "focus", c, "Identifier", "outline")
-            } else if self.route.iter().any(|k| k == c) {
-                btn(&mut h, "remove", c, "Retirer", "link")
+            if s.hosts.is_empty() {
+                h.push_str("Sans poste");
             } else {
-                btn(&mut h, "add", c, "Ajouter", "outline")
+                btn(
+                    &mut h,
+                    "focus",
+                    c,
+                    if c == "?" {
+                        "Identifier"
+                    } else {
+                        "Voir dans Postes"
+                    },
+                    "outline",
+                );
             }
             h.push_str("</td></tr>");
         }
         h.push_str("</tbody></table></div></section></div>");
         h
-    }
-
-    fn basket(&self, h: &mut String, sites: &Sites, places: &Places) {
-        let n: usize = self
-            .route
-            .iter()
-            .filter_map(|c| sites.get(c))
-            .map(|s| s.hosts.len())
-            .sum();
-        let _ = write!(
-            h,
-            r#"<section class="card"><div class="between"><h3>Ma tournée · {}</h3><span class="tag">{}</span></div><p>Les étapes restent en mémoire pendant la session. Le tableau et la feuille de route reprennent les postes du filtre actuel.</p>"#,
-            quantity(self.route.len(), "étape"),
-            self.length(places)
-        );
-        for (i, c) in self.route.iter().enumerate() {
-            let _ = write!(
-                h,
-                r#"<div class="between"><strong>{}. {}</strong><div class="ws-row">"#,
-                i + 1,
-                escape(&description(c, places))
-            );
-            if i > 0 {
-                let leg = coords(&self.route[i - 1], places)
-                    .zip(coords(c, places))
-                    .map(|(a, b)| km(distance(a, b)))
-                    .unwrap_or_else(|| "Distance inconnue".into());
-                let _ = write!(h, r#"<small>{leg}</small>"#);
-            }
-            if let Some(s) = sites.get(c) {
-                if s.hosts.is_empty() {
-                    h.push_str("<span>Lieu sans poste</span>")
-                } else {
-                    btn(h, "focus", c, &quantity(s.hosts.len(), "poste"), "soft")
-                }
-            } else {
-                h.push_str("<span>Hors filtre ou absent</span>")
-            }
-            if i > 0 {
-                btn(h, "up", c, "Monter", "outline")
-            }
-            if i + 1 < self.route.len() {
-                btn(h, "down", c, "Descendre", "outline")
-            }
-            btn(h, "remove", c, "Retirer", "link");
-            h.push_str("</div></div>");
-        }
-        h.push_str(r#"<div class="ws-row">"#);
-        if self.route.len() > 2 && self.route.iter().all(|c| coords(c, places).is_some()) {
-            btn(
-                h,
-                "nearest",
-                "",
-                "Ordre par proximité depuis le départ",
-                "outline",
-            )
-        }
-        if self.previous_order.is_some() {
-            btn(h, "restoreOrder", "", "Restaurer mon ordre", "outline");
-        }
-        if n > 0 {
-            btn(h, "route", "", &format!("Voir dans Postes ({n})"), "soft")
-        }
-        if self.route.iter().any(|k| sites.contains_key(k)) {
-            btn(
-                h,
-                "export",
-                "",
-                "Enregistrer la feuille de route",
-                "gradient",
-            )
-        }
-        h.push_str("</div></section>");
     }
 }

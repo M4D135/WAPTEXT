@@ -149,27 +149,6 @@ pub(super) fn draw(h: &mut String, sites: &Sites, p: &Places, current: &State) {
         center.0,
         center.1
     );
-    for leg in current.route.windows(2) {
-        if !leg.iter().all(|k| sites.contains_key(k)) {
-            continue;
-        }
-        let (Some(a), Some(b)) = (coords(&leg[0], p), coords(&leg[1], p)) else {
-            continue;
-        };
-        let (x, y) = anchor(a, center, scale);
-        let (u, v) = anchor(b, center, scale);
-        if (a.1 - b.1).abs().min(360. - (a.1 - b.1).abs()) * scale * center.0.to_radians().cos()
-            + 1.
-            >= (x - u).abs()
-            && [x, u].iter().all(|n| (2.0..638.0).contains(n))
-            && [y, v].iter().all(|n| (1.0..362.0).contains(n))
-        {
-            let _ = write!(
-                h,
-                r##"<line x1="{x:.1}" y1="{y:.1}" x2="{u:.1}" y2="{v:.1}" stroke="#255cd3" stroke-width="2.8" stroke-dasharray="6 4"/>"##
-            );
-        }
-    }
     let mut used = vec![(27., 27.)];
     let mut overlays = String::new();
     for group in groups {

@@ -1,5 +1,6 @@
 'use strict';
 // Parc en mémoire. Aucun serveur, partage ou poste Windows n'est contacté.
+const goToPage=require('./navigation');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const fs=require('node:fs');
@@ -53,7 +54,7 @@ function bridge(size){
   });
   const click=selector=>page.locator(selector).click();
   const ready=()=>page.waitForFunction(()=>window.wxBusy&&!window.wxBusy());
-  const go=key=>click('nav [data-go="'+key+'"]');
+  const go=key=>goToPage(page,key);
   const converted=async text=>{
    await page.waitForFunction(expected=>document.getElementById('result').value===expected,text);
    await ready()

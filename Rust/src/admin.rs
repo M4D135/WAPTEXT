@@ -298,9 +298,35 @@ impl Session {
         }
         Ok(data)
     }
+    // L'aperçu vient du plan Rust validé, jamais des données du formulaire.
+    fn check_direct(&self, preview: &Value) -> Result<(), String> {
+        if preview["op"] != "install" {
+            return Ok(());
+        }
+        let name = string(&preview["package"]);
+        if self.campaign.as_ref().is_some_and(|c| c.contains(name)) {
+            return Err(
+                "Paquet du panier actif. Utilisez l’étape de campagne ou fermez sa simulation."
+                    .into(),
+            );
+        }
+        let keys = preview["targets"]
+            .as_array()
+            .ok_or("Cibles manquantes.")?
+            .iter()
+            .map(|h| receipts::key(&self.server, &self.user, string(&h["uuid"]), name));
+        if receipts::unresolved(keys)? {
+            return Err("Demande de campagne non vérifiée sur au moins un poste. Reprenez le panier et relisez les états WAPT avant tout nouvel envoi.".into());
+        }
+        Ok(())
+    }
+
     fn preview(&mut self, plan: deploy::Plan, campaign: bool) -> Result<Value, String> {
         let token = ticket()?;
         let mut p = plan.preview();
+        if !campaign {
+            self.check_direct(&p)?;
+        }
         p["token"] = json!(token);
         p["server"] = json!(self.server);
         self.pending = Some(Pending {
@@ -376,6 +402,13 @@ impl Session {
     ) -> Result<Value, String> {
         let op = string(&v["op"]);
         match op {
+            "CampaignClose" => {
+                if self.campaign.as_ref().is_some_and(|c| v["id"] != c.id()) {
+                    return Err("La simulation active a changé. Vérifiez le panier.".into());
+                }
+                self.invalidate_deployment();
+                return Ok(json!({}));
+            }
             "LogsRead" => return crate::diagnostics::read(),
             "LogsExport" => return crate::diagnostics::export(),
             "LogsFolder" => return crate::diagnostics::reveal(),
@@ -495,6 +528,7 @@ impl Session {
                 let exe = profile::exe()?;
                 let config = profile::config()?;
                 if !campaign {
+                    self.check_direct(&plan.preview())?;
                     return plan.execute(&exe, &config, stop, progress);
                 }
                 let c = self.campaign.as_mut().ok_or("Campagne absente.")?;
@@ -603,6 +637,42 @@ mod tests {
         assert!(selected(&v, &[h.clone(), h.clone()]).is_err());
         assert!(selected(&v, &[]).is_err());
         assert!(selected(&json!({"uuids":["abc","ABC"]}), &[h]).is_err())
+    }
+    #[test]
+    fn direct_install_cannot_bypass_an_active_or_interrupted_campaign() {
+        let id = "11111111-2222-4333-a111-123456789012";
+        let hosts = [json!({"uuid":id,"name":"pc-test","fqdn":"pc-test.example.invalid"})];
+        let mut s = Session::default();
+        let request = json!({"revision":1,"indices":[0],"pilot":1,"size":50,"online":false,"mode":"order","packages":["outil"]});
+        let c = Campaign::create(&request, &hosts, 1, "active".into(), || {
+            Ok(vec![json!({"package":"outil","version":"1-1"})])
+        })
+        .unwrap();
+        let plan = |package: &str| {
+            deploy::plan(
+                &json!({"op":"install","uuids":[id],"package":package}),
+                &hosts,
+            )
+            .unwrap()
+        };
+        s.campaign = Some(c);
+        assert!(s.preview(plan("OUTIL"), false).is_err());
+        assert!(s.preview(plan("autre"), false).is_ok());
+        let close = |s: &mut Session, id: &str| {
+            s.admin(&json!({"op":"CampaignClose","id":id}), || false, |_| {})
+        };
+        assert!(close(&mut s, "ancien").is_err());
+        assert!(s.campaign.is_some());
+        assert!(close(&mut s, "active").is_ok());
+        assert!(s.pending.is_none());
+        let preview = s.preview(plan("outil"), false).unwrap();
+        let keys = [receipts::key(&s.server, &s.user, id, "OUTIL")];
+        receipts::reserve(&keys, &[campaign::State::Ready]).unwrap();
+        assert!(s.check_direct(&preview).is_err());
+        assert!(s.preview(plan("outil"), false).is_err());
+        assert!(s.check_direct(&plan("autre").preview()).is_ok());
+        receipts::review(&keys, &mut [campaign::State::Verified]).unwrap();
+        assert!(s.check_direct(&preview).is_ok());
     }
     #[test]
     fn confirmation_used_once() {

@@ -150,7 +150,7 @@ pub(super) struct Campaign {
     packages: Vec<Value>,
     scope: Value,
     plan: Value,
-    created: Instant,
+    expires: Instant,
     wave: usize,
     package: usize,
     states: Vec<State>,
@@ -181,7 +181,7 @@ impl Campaign {
             packages,
             scope: input["indices"].clone(),
             plan,
-            created: Instant::now(),
+            expires: Instant::now() + Duration::from_secs(8 * 3600),
             wave: 0,
             package: 0,
             states: vec![],
@@ -190,6 +190,14 @@ impl Campaign {
         };
         c.reset();
         Ok(c)
+    }
+
+    pub(super) fn contains(&self, name: &str) -> bool {
+        self.names.iter().any(|n| n.eq_ignore_ascii_case(name))
+    }
+
+    pub(super) fn id(&self) -> &str {
+        &self.id
     }
 
     fn indices(&self) -> &[Value] {
@@ -206,7 +214,7 @@ impl Campaign {
 
     fn valid(&self) -> bool {
         !self.states.is_empty()
-            && self.created.elapsed() <= Duration::from_secs(8 * 3600)
+            && Instant::now() < self.expires
             && self.packages.iter().all(|p| p["reason"] == "")
     }
 
@@ -470,7 +478,8 @@ mod tests {
             r[k] = v;
             assert!(c.check(&r, 9).is_err());
         }
-        c.created -= Duration::from_secs(8 * 3600 + 1);
+        // Un agent de CI peut avoir démarré il y a moins de huit heures.
+        c.expires = Instant::now();
         assert!(c.check(&request(), 9).is_err());
     }
 

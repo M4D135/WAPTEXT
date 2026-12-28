@@ -1,6 +1,7 @@
 'use strict';
 // WebView réelle, transport natif simulé. Le parseur et le périmètre des
 // commandes sont couverts séparément par les tests du moteur Rust.
+const goToPage=require('./navigation');
 const {chromium}=require('playwright');
 const fs=require('node:fs'),path=require('node:path');
 const assert=require('node:assert/strict');
@@ -157,7 +158,7 @@ function bridge(commands){
   await submit('version');await submit('clear');
   assert(!(await log.innerText()).includes('WAPTEXT 3.5-1'));
   await submit('open("Postes");');assert.equal(await current(),'Postes');
-  await click('nav [data-go="Console"]');await ready();
+  await goToPage(page,'Console');await ready();
   await submit('hosts.filter("site", "CE");');assert.equal(await current(),'Console','Un relevé périmé ne peut filtrer Postes');
   await submit('hosts.filter("site", "VA");');assert.equal(await current(),'Postes');
   assert.equal(await page.getAttribute('#machineCount','data-count'),'711');
@@ -177,9 +178,9 @@ function bridge(commands){
    await page.setViewportSize({width,height:820});
    assert(await page.locator('#main').evaluate(el=>el.scrollWidth<=el.clientWidth+1),'Débordement horizontal '+width)
   }
-  await click('nav [data-go="Parc"]');await click('#apiOpen');await click('#apiLogout');await ready();
+  await goToPage(page,'Parc');await click('#apiOpen');await click('#apiLogout');await ready();
   assert(!(await log.textContent()).includes('PC-0001'));
-  await login();await check('help',()=>click('nav [data-go="Console"]'));
+  await login();await check('help',()=>goToPage(page,'Console'));
   assert(!(await log.textContent()).includes('PC-0001'));
   await term.press('ArrowUp');assert(!(await term.inputValue()).includes('PC-0001'));
   await noInjection();
