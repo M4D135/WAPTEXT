@@ -49,3 +49,9 @@ Les 16 recettes ont réussi et `selection.audit` a retrouvé 1 896 fiches prête
 Les neuf fichiers portables correspondent octet pour octet au dossier de l’archive complète et aux fichiers du paquet technicien, et sont présents dans le Setup. Le ZIP du Setup contient son seul exécutable. Les deux paquets portent la maturité DEV. Aucune configuration privée n’est dans les fichiers de livraison.
 
 Les tests ne couvrent pas les droits de comptes réels, la signature WAPT, la remontée des journaux depuis un parc réel, l’installation personnalisée sur le poste professionnel, le passage entre deux comptes de widgets ni le déploiement des paquets. Les réponses WAPT et annuaire sont simulées. Aucun déploiement sur un parc ni mise en domaine. Voir la [matrice de parité](PARITE.md).
+
+## Contrôle après publication
+
+Les huit fichiers de la [version 3.5-3](https://github.com/M4D135/WAPTEXT/releases/tag/v3.5-3) ont été téléchargés sans authentification. Leurs empreintes correspondent à celles des fichiers envoyés. Le tag pointe sur `2c9fa88`. Seuls des documents ont changé depuis le code testé par le workflow.
+
+La console Windows relancée avec le JSON exporté a affiché son chargement depuis le dossier portable. Sur ce même bureau, la sélection de `parametres.txt` avant `cartographie.csv` puis un nouvel export dans un second dossier ont produit un JSON identique octet pour octet à celui du premier ordre. Les tâches temporaires, l’installation du Setup et le dossier de recette ont été retirés. Aucune action sur le parc.
