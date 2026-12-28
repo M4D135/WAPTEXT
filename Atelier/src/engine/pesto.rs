@@ -1,10 +1,11 @@
 //! Projection des sites Pesto sans recopier la configuration ni les chemins LDAP.
-use super::{clean, normalize, valid_code, FMT};
+use super::{allowed, clean, normalize, text, valid_code, FMT, LIMIT};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
-const INVALID: &str = "Configuration Pesto invalide. Vérifiez OUSite, Nom et OU.";
-const AMBIGUOUS: &str = "Plusieurs sites Pesto partagent un nom, un alias ou un code. Corrigez les doublons avant l’import.";
+const INVALID: &str = "Correspondances de sites invalides. Vérifiez OUSite, Nom et OU.";
+const AMBIGUOUS: &str = "Plusieurs sites de l’annuaire partagent un nom, un alias ou un code. Corrigez les doublons avant l’import.";
+pub(super) const REFERENCES: &str = "Référentiel de codes invalide. Vérifiez la version, les doublons et les noms de sites. Seuls les noms littéraux sans joker sont acceptés.";
 
 fn name(raw: &str) -> Result<&str, String> {
     let s = raw.trim();
@@ -17,6 +18,53 @@ fn name(raw: &str) -> Result<&str, String> {
         return Err(INVALID.into());
     }
     Ok(s)
+}
+
+// Le référentiel indépendant de la configuration complète peut aussi contenir
+// des services. Seuls les noms littéraux et les codes de sites sont projetés.
+pub(super) fn references(value: &Value) -> Result<Value, String> {
+    let version = text(&value["version"]);
+    if !allowed(value, &["schema", "kind", "version", "sites", "services"])
+        || value["kind"] != "pesto.references"
+        || value["schema"] != 1
+        || version.trim().is_empty()
+        || version.chars().any(char::is_control)
+    {
+        return Err(REFERENCES.into());
+    }
+    let sites = value["sites"]
+        .as_array()
+        .filter(|v| (1..=LIMIT).contains(&v.len()))
+        .ok_or(REFERENCES)?;
+    let mut labels = BTreeSet::new();
+    let mut codes = BTreeSet::new();
+    let mut places = Vec::with_capacity(sites.len());
+    for row in sites {
+        let label = name(text(&row["pattern"])).map_err(|_| REFERENCES)?;
+        let code = text(&row["code"]).to_ascii_uppercase();
+        if !allowed(row, &["pattern", "code"])
+            || !valid_code(&code)
+            || !labels.insert(normalize(label))
+            || !codes.insert(code.clone())
+        {
+            return Err(REFERENCES.into());
+        }
+        places.push(json!({"label":label,"code":code}));
+    }
+    let mut pairs = BTreeSet::new();
+    for service in value["services"].as_array().ok_or(REFERENCES)? {
+        let fields = ["site", "code", "name"];
+        if !allowed(service, &fields)
+            || fields.iter().any(|k| text(&service[*k]).trim().is_empty())
+            || !pairs.insert((
+                text(&service["site"]).trim().to_uppercase(),
+                text(&service["code"]).trim().to_uppercase(),
+            ))
+        {
+            return Err(REFERENCES.into());
+        }
+    }
+    Ok(json!({"format":FMT,"places":places}))
 }
 
 // Ne projeter que l'OU feuille. La virgule du nom peut être échappée

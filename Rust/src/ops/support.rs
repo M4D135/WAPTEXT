@@ -278,7 +278,24 @@ mod smb {
         }
         let cache = matches!(action, "Cache" | "OpenCache");
         let mut denied = false;
-        for folder in folders(cache, wxq) {
+        let mut candidates = folders(cache, wxq);
+        if cache || !wxq {
+            if let Ok(client) = crate::profile::exe() {
+                if let Some(base) = client.parent() {
+                    let parts = if cache {
+                        [r"private\cache", "cache"]
+                    } else {
+                        ["log", "logs"]
+                    };
+                    for part in parts.into_iter().rev() {
+                        let folder = base.join(part).to_string_lossy().to_string();
+                        candidates.retain(|p| !p.eq_ignore_ascii_case(&folder));
+                        candidates.insert(0, folder);
+                    }
+                }
+            }
+        }
+        for folder in candidates {
             check(stop)?;
             let mut path = folder[..3].to_owned();
             let mut found = true;

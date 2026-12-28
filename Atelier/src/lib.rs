@@ -124,6 +124,35 @@ impl Session {
 mod tests {
     use super::*;
     #[test]
+    fn archive_de_codes_sans_source_ni_services() {
+        let mut session = Session::default();
+        let data = json!({"schema":1,"kind":"pesto.references","version":"VERSION_EXCLUE",
+           "sites":[{"pattern":"Antenne","code":"AZ"}],
+           "services":[{"site":"AZ","code":"045","name":"SERVICE_EXCLU"}]});
+        let mut req = json!({"op":"preview","files":[data.to_string()]});
+        assert_eq!(session.handle(&req.to_string())["data"]["blocked"], false);
+        req["op"] = json!("verify");
+        assert_eq!(session.handle(&req.to_string())["verified"], true);
+        let zip = session.verified_archive().unwrap();
+        let archive = zip::ZipArchive::new(Cursor::new(&zip)).unwrap();
+        assert_eq!(
+            archive
+                .file_names()
+                .collect::<std::collections::BTreeSet<_>>(),
+            std::collections::BTreeSet::from([
+                "WAPTEXT-Master.json",
+                "WAPTEXT-Choix.json",
+                "WAPTEXT-Sites.json",
+                "LISEZ-MOI.txt"
+            ])
+        );
+        let result = String::from_utf8_lossy(&zip);
+        assert!(result.contains("Antenne"));
+        for excluded in ["VERSION_EXCLUE", "SERVICE_EXCLU", "pesto.references"] {
+            assert!(!result.contains(excluded));
+        }
+    }
+    #[test]
     fn relecture_avant_export() {
         let mut session = Session::default();
         let csv = include_str!("../Exemples/cartographie.csv");

@@ -15,7 +15,12 @@ fn object(num: usize) -> Value {
         "dn":format!("CN=pc-{num},OU=Paris,DC=example,DC=test"),"enabled":true})
 }
 fn answer(op: &str, data: &[Value]) -> Value {
-    json!({"op":op,"base":"OU=Paris,DC=example,DC=test","rows":data,"partial":false,"warning":""})
+    let base = if op == "tree" {
+        "DC=example,DC=test"
+    } else {
+        "OU=Paris,DC=example,DC=test"
+    };
+    json!({"op":op,"base":base,"rows":data,"partial":false,"warning":""})
 }
 fn list(state: &mut State, data: &[Value], hosts: &[Value]) -> Value {
     state
@@ -337,4 +342,147 @@ fn branch_search_pages_only_the_loaded_tree() {
         })
         .unwrap();
     assert!(field(&req, "html").contains("Aucun objet visible"));
+}
+
+// Une branche est identifiée par la réponse demandée, jamais par le titre
+// visible ou un DN transmis par le navigateur.
+const AD_SCOPE: &str = "OU=Laboratoire,DC=example,DC=invalid";
+const AD_CHILD: &str = r"OU=Centre\, Nord,OU=Laboratoire,DC=example,DC=invalid";
+const AD_TEAM: &str = r"CN=\C3\89quipe\2B1,OU=Centre\, Nord,OU=Laboratoire,DC=example,DC=invalid";
+
+fn ad_tree(request: &Value) -> Data {
+    assert_eq!(request["action"], "DirectoryBrowse");
+    assert_eq!(request["op"], "tree");
+    let (base, rows) = match field(request, "base") {
+        "" => (
+            AD_SCOPE,
+            json!([
+                {"id":"south","kind":"ou","name":"Site Sud","dn":format!("OU=Site Sud,{AD_SCOPE}")},
+                {"id":"north","kind":"ou","name":"Centre, Nord","dn":AD_CHILD}
+            ]),
+        ),
+        AD_CHILD => (
+            AD_CHILD,
+            json!([
+                {"id":"workshop","kind":"ou","name":"Atelier","dn":format!("OU=Atelier,{AD_CHILD}")},
+                {"id":"team","kind":"container","name":"Équipe+1","dn":AD_TEAM}
+            ]),
+        ),
+        AD_TEAM => (AD_TEAM, json!([])),
+        _ => panic!("Lecture imprévue"),
+    };
+    Ok(json!({"op":"tree","base":base,"rows":rows}))
+}
+
+#[test]
+fn arbre_synthetique() {
+    let mut s = State::default();
+    let mut views = json!({});
+    let mut steps = 0;
+    for (name, action, read) in [
+        ("open", json!({"op":"open"}), false),
+        ("root", json!({"op":"tree","base":"OU=ignorée"}), true),
+        ("expand", json!({"op":"treeToggle","key":"1"}), true),
+        ("collapse", json!({"op":"treeToggle","key":"1"}), false),
+        ("again", json!({"op":"treeToggle","key":"1"}), false),
+        ("choose", json!({"op":"branch","key":"4"}), false),
+        ("pin", json!({"op":"pin"}), false),
+        ("fold", json!({"op":"treeFold"}), false),
+        (
+            "filter",
+            json!({"op":"treeFilter","filter":"equipe+1"}),
+            false,
+        ),
+        ("reveal", json!({"op":"treeReveal"}), false),
+        ("leaf", json!({"op":"tree"}), true),
+    ] {
+        let before = steps;
+        let mut view = s
+            .run(&action, &[], &[], &mut |req| {
+                steps += 1;
+                ad_tree(req)
+            })
+            .unwrap();
+        assert_eq!(steps - before, if read { 1 } else { 0 });
+        let html = field(&view, "html");
+        match name {
+            "collapse" => assert!(!html.contains("Équipe+1")),
+            "expand" | "again" => {
+                assert!(html.contains("Équipe+1") && html.contains("Atelier"));
+                assert_eq!(s.branch, 0);
+            }
+            "choose" => {
+                assert!(html.contains(AD_TEAM) && html.contains("Rechercher dans Équipe+1"))
+            }
+            "filter" => {
+                assert!(html.contains("Centre, Nord") && html.contains("Équipe+1"));
+                assert!(!html.contains("Site Sud") && !html.contains("Atelier"));
+            }
+            "reveal" => assert!(html.contains("Site Sud") && html.contains("Atelier")),
+            "leaf" => assert!(html.contains("Aucune sous-unité visible")),
+            _ => (),
+        }
+        view["module"] = json!("Annuaire");
+        view["revision"] = json!(0);
+        views[name] = view;
+    }
+    assert_eq!(steps, 3);
+    let list = s
+        .run(
+            &json!({"op":"list","kind":"user","base":"OU=ignorée"}),
+            &[],
+            &[],
+            &mut |r| {
+                assert_eq!(r["base"], AD_TEAM);
+                assert_eq!(r["kind"], "user");
+                assert_eq!(r["recursive"], false);
+                Ok(json!({"op":"list","base":AD_TEAM,"rows":[]}))
+            },
+        )
+        .unwrap();
+    assert!(field(&list, "html").contains("Aucun objet visible"));
+    if let Some(path) = std::env::var_os("WX_FIXTURES") {
+        let output = std::path::PathBuf::from(path).with_file_name("arbre-ad.json");
+        std::fs::write(output, views.to_string()).unwrap();
+    }
+}
+
+#[test]
+fn branch_refresh_keeps_valid_descendants_and_discards_replaced_guids() {
+    let mut s = State::default();
+    for req in [json!({"op":"tree"}), json!({"op":"treeToggle","key":"1"})] {
+        s.run(&req, &[], &[], &mut ad_tree).unwrap();
+    }
+    local(&mut s, json!({"op":"branch","key":"4"}), &[]);
+    local(&mut s, json!({"op":"pin"}), &[]);
+    local(&mut s, json!({"op":"branch","key":"0"}), &[]);
+    let read = json!({"op":"tree"});
+    let updated = s.run(&read, &[], &[], &mut ad_tree).unwrap();
+    assert!(field(&updated, "html").contains("Équipe+1") && s.pins.contains(&4));
+    let before = s.branches.len();
+    let bad = json!({"op":"tree","base":AD_SCOPE,"rows":[
+        {"id":"new","kind":"ou","name":"Nouvelle","dn":format!("OU=Nouvelle,{AD_SCOPE}")},
+        {"id":"cross","kind":"container","name":"Erreur","dn":AD_TEAM}
+    ]});
+    assert!(s.run(&read, &[], &[], &mut |_| Ok(bad.clone())).is_err());
+    assert_eq!(s.branches.len(), before);
+    assert_eq!(
+        field(&updated, "html"),
+        field(&local(&mut s, json!({"op":"open"}), &[]), "html")
+    );
+    s.run(&read, &[], &[], &mut |q| {
+        let mut response = ad_tree(q)?;
+        response["rows"][1]["id"] = json!("replacement");
+        Ok(response)
+    })
+    .unwrap();
+    assert!(s.pins.is_empty());
+    assert_eq!(s.branches[0].children.as_ref().unwrap(), &vec![5, 2]);
+    for stale in ["1", "3", "4", "99"] {
+        for op in ["treeToggle", "branch"] {
+            assert!(s
+                .run(&json!({"op":op,"key":stale}), &[], &[], &mut no_network)
+                .is_err());
+        }
+    }
 }

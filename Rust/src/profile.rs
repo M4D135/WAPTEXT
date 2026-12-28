@@ -71,28 +71,12 @@ pub fn config() -> Result<PathBuf, String> {
     Ok(path)
 }
 
-fn folders() -> Vec<PathBuf> {
-    let mut list = vec![PathBuf::from(r"C:\WXDEMOAPP\wapt")];
-    for key in ["ProgramFiles(x86)", "ProgramW6432", "ProgramFiles"] {
-        if let Some(base) = env::var_os(key)
-            .map(PathBuf::from)
-            .filter(|d| d.is_absolute() && d.to_str().is_some_and(|s| path_ok(s, false)))
-        {
-            let item = base.join("wapt");
-            if !list.contains(&item) {
-                list.push(item)
-            }
-        }
-    }
-    list
-}
+pub(crate) mod client;
 
 pub fn exe() -> Result<PathBuf, String> {
-    folders()
-        .into_iter()
-        .map(|p| p.join("wapt-get.exe"))
-        .find(|p| p.is_absolute() && p.is_file())
-        .ok_or_else(|| "wapt-get.exe introuvable. Vérifiez l’installation de l’agent WAPT.".into())
+    client::detect()
+        .map(|(path, _)| path)
+        .map_err(str::to_owned)
 }
 
 fn user() -> String {
@@ -407,6 +391,15 @@ fn sources() -> Vec<Fields> {
         {
             agent.insert("source".into(), "Agent WAPT".into());
             sources.push(agent);
+        }
+    }
+    if sources.is_empty() {
+        if let Some(server) = crate::master::server() {
+            sources.push(Fields::from([
+                ("source".into(), "Configuration externe".into()),
+                ("wapt_server".into(), server),
+                ("verify_cert".into(), "1".into()),
+            ]));
         }
     }
     sources

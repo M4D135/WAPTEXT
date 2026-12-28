@@ -10,6 +10,10 @@ const MASTER: &str = "WAPTEXT-Master-1";
 const BAD: &str = "Format inconnu ou contenu non conforme.";
 const BAD_INPUT: &str = "Paramètres de fusion invalides.";
 const LIMIT: usize = 250;
+const DIRECTORY_SITES: &str = "Sites et unités d’organisation";
+const SITE_CODES: &str = "Codes de sites";
+const CSV_PLACES: &str = "Sites et communes";
+const PREFERENCES: &str = "Préférences d’affichage";
 
 fn allowed(v: &Value, keys: &[&str]) -> bool {
     v.as_object()
@@ -159,7 +163,7 @@ fn source(raw: &str) -> Result<Source, String> {
     }
     let s = raw.trim().trim_start_matches('\u{feff}').trim_start();
     let (kind, sites, style) = if !s.starts_with('{') {
-        ("GLPI Pilot", glpi::glpi(s)?, None)
+        (CSV_PLACES, glpi::glpi(s)?, None)
     } else {
         let v: Value = serde_json::from_str(s).map_err(|_| BAD)?;
         if !unique_keys(s) {
@@ -211,13 +215,14 @@ fn source(raw: &str) -> Result<Source, String> {
                     return Err(BAD.into());
                 }
                 return Ok(Source {
-                    kind: "Domenia",
+                    kind: PREFERENCES,
                     rows: vec![],
                     theme: Some(t.to_owned()),
                 });
             }
+            None if v["kind"] == "pesto.references" => (SITE_CODES, pesto::references(&v)?, None),
             None if v.get("format").is_none() && v.get("OUSite").is_some() => {
-                ("Pesto", pesto::parse(&v)?, None)
+                (DIRECTORY_SITES, pesto::parse(&v)?, None)
             }
             _ => return Err(BAD.into()),
         }
@@ -369,7 +374,14 @@ pub fn preview(input: &Value) -> Data {
         if total > 6 * 1024 * 1024 {
             return Err(format!("Fichier {n} · Taille totale dépassée."));
         }
-        let doc = source(text(file)).map_err(|_| format!("Fichier {n} · {BAD}"))?;
+        let doc = source(text(file)).map_err(|error| {
+            let reason = if error == pesto::REFERENCES {
+                pesto::REFERENCES
+            } else {
+                BAD
+            };
+            format!("Fichier {n} · {reason}")
+        })?;
         if let Some(t) = &doc.theme {
             themes.insert(t.clone());
         }
@@ -382,25 +394,28 @@ pub fn preview(input: &Value) -> Data {
                 ));
                 blocked = true;
             }
-            if doc.kind == "Pesto" {
+            if matches!(doc.kind, DIRECTORY_SITES | SITE_CODES) {
                 pesto.insert(name.to_owned());
             }
-            if doc.kind == "GLPI Pilot" {
+            if doc.kind == CSV_PLACES {
                 glpi.insert(name.to_owned());
                 for s in names(row) {
                     targets.entry(exact(s)).or_default().insert(name.to_owned());
                 }
             }
         }
-        let count = if doc.kind == "Domenia" {
+        let count = if doc.kind == PREFERENCES {
             1
         } else {
             doc.rows.len()
         };
         let projection = match doc.kind {
-            "Domenia" => "Thème seul · comptes, widgets et autres préférences ignorés",
-            "GLPI Pilot" => "Lieux, communes, alias et coordonnées · contacts et adresses ignorés",
-            "Pesto" => "Noms de sites, première OU et codes littéraux · autres réglages ignorés",
+            SITE_CODES => "Noms littéraux et codes de sites · services ignorés",
+            PREFERENCES => "Thème seul · comptes, widgets et autres préférences ignorés",
+            CSV_PLACES => "Lieux, communes, alias et coordonnées · contacts et adresses ignorés",
+            DIRECTORY_SITES => {
+                "Noms de sites, première OU et codes littéraux · autres réglages ignorés"
+            }
             _ => "Référentiel de lieux et thème si présent",
         };
         sources.push(json!({"kind":doc.kind,"count":count, "projection":projection}));
@@ -426,7 +441,7 @@ pub fn preview(input: &Value) -> Data {
         for mut row in doc.rows {
             let mut matching = "Nom";
 
-            if doc.kind == "Pesto" {
+            if matches!(doc.kind, DIRECTORY_SITES | SITE_CODES) {
                 let original = text(&row["label"]).to_owned();
                 let candidates: BTreeSet<_> = names(&row)
                     .filter_map(|s| targets.get(&exact(s)))
@@ -442,7 +457,7 @@ pub fn preview(input: &Value) -> Data {
                     links_used.insert(original.clone());
                     Some(to.to_owned())
                 } else if candidates.len() > 1 {
-                    warnings.insert(format!("Fichier {n} · Plusieurs sites GLPI correspondent à une fiche Pesto. Choisissez le lien."));
+                    warnings.insert(format!("Fichier {n} · Plusieurs lieux du CSV correspondent à ce site. Choisissez le lien."));
                     blocked = true;
                     None
                 } else {
@@ -458,13 +473,13 @@ pub fn preview(input: &Value) -> Data {
                         .insert(name.clone(), original.clone())
                         .is_some_and(|prev| prev != original)
                     {
-                        warnings.insert(format!("Fichier {n} · Plusieurs sites Pesto ciblent le même lieu GLPI. Revoyez les liens."));
+                        warnings.insert(format!("Fichier {n} · Plusieurs sites ciblent le même lieu du CSV. Revoyez les liens."));
                         blocked = true;
                     }
                     row["label"] = json!(name);
                     alias(&mut row, &original);
                 } else if !glpi.is_empty() {
-                    warnings.insert(format!("Fichier {n} · Des sites Pesto sont conservés séparément. Associez-les à GLPI si nécessaire."));
+                    warnings.insert(format!("Fichier {n} · Des sites restent séparés. Associez-les aux lieux du CSV si nécessaire."));
                 }
             }
             let key = exact(text(&row["label"]));
@@ -558,6 +573,52 @@ mod tests {
     }
     fn site(label: &str, code: &str) -> String {
         json!({"format":FMT,"places":[{"label":label,"code":code}]}).to_string()
+    }
+    #[test]
+    fn references_litterales_et_reprise_des_liens() {
+        let value = json!({"schema":1,"kind":"pesto.references","version":"demo",
+          "sites":[{"pattern":"Ouest","code":"az"}],
+          "services":[{"site":"AZ","code":"045","name":"EXCLU"}]});
+        let mut req = json!({"files":[CSV,value.to_string()]});
+        let result = preview(&req).unwrap();
+        assert_eq!(result["blocked"], false);
+        assert_eq!(result["sources"][1]["kind"], "Codes de sites");
+        assert_eq!(result["origins"][0][1]["via"], "Nom ou alias exact");
+        assert_eq!(result["master"]["sites"]["places"][0]["code"], "AZ");
+        assert!(!result.to_string().contains("EXCLU"));
+        let mut renamed = value.clone();
+        renamed["sites"][0]["pattern"] = json!("Antenne");
+        req["files"][1] = json!(renamed.to_string());
+        req["links"] = json!({"Antenne":"Île; Ouest"});
+        let resumed = restore(&choices(&req).unwrap().to_string()).unwrap();
+        let result = preview(&json!({"files":req["files"],"links":resumed["links"]})).unwrap();
+        assert_eq!(result["blocked"], false);
+        assert_eq!(result["origins"][0][1]["via"], "Lien manuel");
+        assert_eq!(result["master"]["sites"]["places"][0]["code"], "AZ");
+        for (ptr, invalid) in [
+            ("/schema", json!(2)),
+            ("/version", json!("")),
+            ("/sites/0/pattern", json!("Ouest*")),
+            ("/sites/0/pattern", json!("OU=Ouest,DC=exclu")),
+            ("/sites/0/code", json!("-")),
+            (
+                "/sites",
+                json!([{"pattern":"A","code":"AA"},{"pattern":"a","code":"BB"}]),
+            ),
+            (
+                "/sites",
+                json!([{"pattern":"A","code":"AA"},{"pattern":"B","code":"aa"}]),
+            ),
+            ("/services", json!([{"site":"AZ","code":"045"}])),
+        ] {
+            let mut bad = value.clone();
+            *bad.pointer_mut(ptr).unwrap() = invalid;
+            let error = preview(&json!({"files":[bad.to_string()]})).unwrap_err();
+            assert_eq!(error, format!("Fichier 1 · {}", pesto::REFERENCES));
+        }
+        let mut mixed = value;
+        mixed["POLICY"] = json!({});
+        assert!(preview(&json!({"files":[mixed.to_string()]})).is_err());
     }
     #[test]
     fn rapprochement_et_relecture() {

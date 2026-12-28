@@ -2,7 +2,7 @@
 use super::*;
 
 const CSV: &str =
-    "CSV GLPI Pilot invalide. Vérifiez le séparateur, les villes, les sites et les coordonnées.";
+    "CSV de sites invalide. Vérifiez le séparateur, les communes, les sites et les coordonnées.";
 
 pub(super) fn glpi(text: &str) -> Data {
     // Champs entre guillemets, doubles guillemets et sauts de ligne selon le format Pilot.

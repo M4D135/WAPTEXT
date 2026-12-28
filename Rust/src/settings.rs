@@ -1,6 +1,7 @@
 //! Réglages d’affichage transférables. Le navigateur ne fournit ni chemin
 //! ni contenu de fichier. Le modèle proposé reste en mémoire jusqu’au choix
 //! explicite de l’opérateur, puis le registre est relu sous verrou.
+pub(crate) mod pack;
 use crate::{prefs, studio::escape as e};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
@@ -8,7 +9,7 @@ use std::fmt::Write as _;
 
 const FORMAT: &str = "WAPTEXT-affichage";
 const DOMENIA: &str = "domenia.preferencesExport";
-const BAD:&str="Profil d’affichage invalide ou version non prise en charge. Utilisez un export WAPTEXT ou un fichier de préférences Domenia v1 avec thème.";
+const BAD:&str="Profil d’affichage invalide ou version non prise en charge. Utilisez un export WAPTEXT ou un fichier de préférences v1 avec thème.";
 const STALE: &str = "Aperçu expiré. Vérifiez le compte actif puis recommencez.";
 const REOPEN:&str="Fermez puis rouvrez toutes les fenêtres WAPTEXT pour charger les nouveaux réglages. Évitez de modifier l’affichage avant la réouverture.";
 const MAX_FILE: usize = 512 * 1024;
@@ -373,7 +374,9 @@ fn decode(source: &str, owner: Option<&Value>) -> Data {
         }
         return match text(&file["interface"], "theme") {
             theme @ ("light" | "dark" | "system") => Ok(json!({"themeOnly":theme})),
-            "contrast" => Err("Le contraste élevé de Domenia n’a pas d’équivalent dans WAPTEXT. Aucun changement.".into()),
+            "contrast" => {
+                Err("Le thème à contraste élevé n’est pas pris en charge. Aucun changement.".into())
+            }
             _ => Err(BAD.into()),
         };
     }
@@ -454,7 +457,9 @@ fn combine(current: &Value, imported: &Value, owner: Option<&Value>, choices: Ch
     let mut next = current.clone();
     if let Some(theme) = imported.get("themeOnly") {
         if !choices.display {
-            return Err("Cochez Affichage pour importer le thème de Domenia.".into());
+            return Err(
+                "Cochez Affichage pour reprendre le thème du fichier de préférences.".into(),
+            );
         }
         next["style"]["theme"] = theme.clone();
         return prefs::check_display(owner, &next);
@@ -618,7 +623,7 @@ impl State {
                     _ => {
                         let source = decode(&import()?, owner)?;
                         let title = if source.get("themeOnly").is_some() {
-                            "Domenia · Thème uniquement"
+                            "Préférences · Thème uniquement"
                         } else {
                             "Import d’un profil"
                         };
@@ -834,7 +839,7 @@ impl State {
         );
         out.push_str(r#"</div><div class="actions"><button class="gradient" data-op="preset">Voir les changements</button></div></form>
               <div class="ws-pair"><form class="card"><h3>Transférer un profil</h3><p>Fichier texte au format JSON. Cochez les rubriques à transférer. L’export exclut les réglages de connexion.</p>
-              <p>Pour Domenia.settings.seed.json v1, cochez Affichage. Seul le thème clair, sombre ou système est repris. Les autres réglages sont conservés.</p>"#);
+              <p>Pour un export de préférences v1, cochez Affichage. Seul le thème clair, sombre ou système est repris. Les autres réglages sont conservés.</p>"#);
         parts_html(&mut out, online, true);
         if accepted + available > 0 {
             out.push_str(r#"<details><summary>Vérifier les références transférables</summary><div class="ws-scroll"><table><thead><tr><th>Rubrique</th><th>Libellé à l’import</th></tr></thead><tbody>"#);

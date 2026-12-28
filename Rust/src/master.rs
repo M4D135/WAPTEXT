@@ -1,14 +1,52 @@
 //! Valeurs par défaut locales, facultatives et sans capacité d'administration.
-//! Seuls les sites et le thème sont interprétés. Aucun accès aux exports source.
+//! V1 pour les sites et le thème. V2 pour les packs sans comptes ni habilitations.
 use serde_json::{json, Value};
 use std::sync::OnceLock;
 const CAP: usize = 1024 * 1024;
-fn checked(s: &str) -> Option<Value> {
+pub(crate) fn checked(s: &str) -> Option<Value> {
     if s.len() > CAP {
         return None;
     }
     let s = s.trim_start_matches('\u{feff}');
     let v: Value = serde_json::from_str(s).ok()?;
+    if v["format"] == "WAPTEXT-Master-2" {
+        if !unique_keys(s)
+            || v.as_object()?.len() < 2
+            || !v.as_object()?.keys().all(|k| {
+                matches!(
+                    k.as_str(),
+                    "format" | "sites" | "rules" | "appearance" | "server"
+                )
+            })
+        {
+            return None;
+        }
+        if let Some(sites) = v.get("sites") {
+            crate::studio::locations::check(sites).ok()?;
+            crate::studio::locations::unambiguous(sites).ok()?;
+        }
+        if let Some(r) = v.get("rules") {
+            let (offset, width) = (r["offset"].as_u64()?, r["width"].as_u64()?);
+            if r.as_object()?.len() != 3
+                || !matches!(r["siteMode"].as_str()?, "name" | "auto" | "ad" | "unit")
+                || !(1..=63).contains(&offset)
+                || !(1..=8).contains(&width)
+                || offset + width > 64
+            {
+                return None;
+            }
+        }
+        if let Some(url) = v.get("server") {
+            let value = url.as_str()?;
+            if crate::profile::https(value).ok()? != value || value[8..].contains('/') {
+                return None;
+            }
+        }
+        if let Some(a) = v.get("appearance") {
+            crate::settings::pack::defaults(a)?;
+        }
+        return Some(v);
+    }
     if v["format"] != "WAPTEXT-Master-1"
         || v.as_object()?.len() != 3
         || !v
@@ -26,7 +64,11 @@ fn checked(s: &str) -> Option<Value> {
 fn read() -> Result<Option<Value>, ()> {
     use std::{fs, io::Read, os::windows::fs::MetadataExt, path::PathBuf};
     let root = PathBuf::from(std::env::var_os("ProgramData").ok_or(())?);
-    if !root.is_absolute() || root.to_string_lossy().starts_with('\\') {
+    if !root.is_absolute()
+        || root
+            .to_str()
+            .is_none_or(|s| s.starts_with(['/', '\\']) || crate::profile::remote(s))
+    {
         return Err(());
     }
     let dir = root.join("WAPTEXT");
@@ -74,7 +116,30 @@ pub fn sites() -> Option<Value> {
         .map(|m| m["sites"].clone())
         .filter(|v| v["places"].as_array().is_some_and(|r| !r.is_empty()))
 }
+fn item(key: &str) -> Option<&'static Value> {
+    state().as_ref().ok()?.as_ref()?.get(key)
+}
+pub(crate) fn server() -> Option<String> {
+    Some(item("server")?.as_str()?.into())
+}
+pub(crate) fn rules(domain: &str) -> Option<Value> {
+    let mut r = item("rules")?.clone();
+    r["domain"] = json!(domain);
+    r["mode"] = json!("auto");
+    Some(r)
+}
+fn display() -> Option<Value> {
+    crate::settings::pack::defaults(item("appearance")?)
+}
+pub(crate) fn views() -> Vec<Value> {
+    display()
+        .and_then(|d| d["views"].as_array().cloned())
+        .unwrap_or_default()
+}
 pub fn appearance() -> Value {
+    if let Some(v) = display().filter(|v| v["style"].is_object()) {
+        return v["style"].clone();
+    }
     let theme = state()
         .as_ref()
         .ok()
@@ -95,9 +160,10 @@ mod tests {
             .replace("\"theme\":", r#""the\u006de":"system","theme":"#);
         assert!(checked(&twice).is_none());
         let mut duplicate = v.clone();
-        duplicate["sites"]["places"].as_array_mut().unwrap().push(
-            json!({"label":"Ouest","aliases":["Câmpus"],"town":"","code":"BB"})
-        );
+        duplicate["sites"]["places"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"label":"Ouest","aliases":["Câmpus"],"town":"","code":"BB"}));
         assert!(checked(&duplicate.to_string()).is_none());
         assert!(checked("invalid").is_none());
         assert!(checked(&" ".repeat(CAP + 1)).is_none());

@@ -151,6 +151,12 @@ mod native {
             .unwrap_or_else(|| "Chemin indisponible".into());
         Ok((mode(config.dwStartType.0), path))
     }
+    pub(super) fn local_binary() -> Option<String> {
+        let manager = Handle(
+            unsafe { OpenSCManagerW(PCWSTR::null(), PCWSTR::null(), SC_MANAGER_CONNECT) }.ok()?,
+        );
+        config(&manager).ok().map(|(_, path)| path)
+    }
     pub(super) fn read(remote: Option<&str>) -> Res<Value> {
         let host = if let Some(target) = remote {
             let host = HSTRING::from(format!(r"\\{target}"));
@@ -190,6 +196,11 @@ pub(super) fn read(remote: Option<&str>) -> Res<Value> {
         let _ = remote;
         Err(WINDOWS.into())
     }
+}
+
+#[cfg(windows)]
+pub(super) fn local_binary() -> Option<String> {
+    native::local_binary()
 }
 
 #[cfg(test)]

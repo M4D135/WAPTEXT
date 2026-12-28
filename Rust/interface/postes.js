@@ -505,7 +505,7 @@
  const clear=action('Clear','Tout décocher','close','link',()=>modify(()=>selected.clear()));
  const push=action('List','Vers Liste WAPT','list','outline',()=>transfer('list'));
  const prepare=action('Windows','Préparer Windows','windows','',()=>transfer('prepare'));
- const pesto=action('Pesto','Atelier Pesto','edit','outline',()=>window.show('Interventions'));
+ const pesto=action('Pesto','Renommage par lot','edit','outline',()=>window.show('Interventions'));
  const deploy=action('Deploy','Déployer','fleet','gradient',()=>window.show('deploiement'));
  const wads=action('Wads','WADS','box','outline',()=>window.show('wads'));
  const hint=box('between pc-hint'),hintText=node('span');

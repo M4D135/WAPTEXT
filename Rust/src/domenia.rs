@@ -8,6 +8,7 @@ use time::OffsetDateTime;
 
 mod relations;
 mod render;
+mod tree;
 use relations::{Index, Link};
 
 type Data = Result<Value, String>;
@@ -73,8 +74,10 @@ struct Branch {
     parent: usize,
     children: Option<Vec<usize>>,
     warning: String,
-    needle: String,
-    page: usize,
+    guid: String,
+    container: bool,
+    expanded: bool,
+    live: bool,
 }
 #[derive(Default, Clone)]
 struct Filter {
@@ -205,6 +208,8 @@ fn rows(mut data: Value, op: &str, base: &str) -> Result<(Vec<Value>, String), S
 pub struct State {
     tab: &'static str,
     branches: Vec<Branch>,
+    tree_page: usize,
+    tree_filter: String,
     pins: BTreeSet<usize>,
     branch: usize,
     history: Vec<Reading>,
@@ -265,52 +270,13 @@ impl State {
         self.position = Some(i);
         self.tab = "search";
         self.close();
-        Ok(())
-    }
-    fn tree(&mut self, read: &mut Read) -> Result<(), String> {
-        let dn = &self.branches[self.branch].dn;
-        let result = read(&json!({"action":"DirectoryBrowse","op":"tree","base":dn}))?;
-        let (values, warning) = rows(result, "tree", dn)?;
-        let mut seen = self
-            .branches
-            .iter()
-            .enumerate()
-            .map(|(i, b)| (b.dn.to_lowercase(), i))
-            .collect::<BTreeMap<_, _>>();
-        let mut children = Vec::with_capacity(values.len());
-        let mut ids = BTreeSet::new();
-        for v in values {
-            let ident = field(&v, "dn").to_lowercase();
-            let id = if let Some(i) = seen.get(&ident) {
-                if self.branches[*i].parent != self.branch || *i == 0 {
-                    return Err(INVALID.into());
-                }
-                *i
-            } else {
-                let next = self.branches.len();
-                seen.insert(ident, next);
-                self.branches.push(Branch {
-                    name: field(&v, "name").to_owned(),
-                    dn: field(&v, "dn").to_owned(),
-                    parent: self.branch,
-                    ..Default::default()
-                });
-                next
-            };
-            if !ids.insert(id) {
-                return Err(INVALID.into());
-            }
-            children.push(id)
+        if past {
+            self.reveal(self.branch);
         }
-        children.sort_by_cached_key(|i| fold(&self.branches[*i].name));
-        let b = &mut self.branches[self.branch];
-        b.children = Some(children);
-        b.warning = warning;
-        b.page = 0;
-        b.needle.clear();
         Ok(())
     }
     fn search(&mut self, req: Value, read: &mut Read, reload: bool) -> Result<(), String> {
+        self.live_branch(self.branch)?;
         let raw = read(&req)?;
         let (rows, warning) = rows(raw, "list", field(&req, "base"))?;
         let bytes = rows.iter().map(|r| r.to_string().len()).sum();
@@ -389,6 +355,7 @@ impl State {
         if self.branches.is_empty() {
             self.branches.push(Branch {
                 name: crate::enterprise::active().label.clone(),
+                live: true,
                 ..Default::default()
             });
             self.tab = "search";
@@ -411,26 +378,10 @@ impl State {
                 *self = Self::default();
                 return self.run(&json!({"op":"open"}), hosts, selected, query);
             }
-            "tree" => self.tree(query)?,
-            "treePage" => self.branches[self.branch].page = key(input)?,
-            "treeFilter" => {
-                let b = &mut self.branches[self.branch];
-                b.page = 0;
-                b.needle = field(input, "filter").chars().take(128).collect();
-            }
-            "branch" => {
-                let i = key(input)?;
-                if i >= self.branches.len() {
-                    return Err(STALE.into());
-                }
-                if self.branch != i {
-                    self.close();
-                    self.position = None;
-                    self.branch = i
-                }
-                self.tab = "search";
-            }
+            "tree" | "treeToggle" | "treePage" | "treeFilter" | "treeFold" | "treeReveal"
+            | "branch" => self.navigate_tree(op, input, query)?,
             "pin" => {
+                self.live_branch(self.branch)?;
                 if !self.pins.remove(&self.branch) {
                     self.pins.insert(self.branch);
                 }

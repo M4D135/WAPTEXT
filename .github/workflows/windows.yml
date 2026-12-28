@@ -171,9 +171,9 @@ jobs:
               with zipfile.ZipFile(out/filename) as z:
                   assert z.testzip() is None and z.namelist() == list(items)
                   assert all(z.read(k) == v for k,v in items.items())
-          setup_name = f"WAPTEXT-{version}-Setup-x64-DEV.exe"
+          setup_name = f"WAPTEXT-{version}-Setup-x64.exe"
           archive(setup_name[:-4]+".zip", {setup_name:installer})
-          archive(f"WAPTEXT-{version}-x64-DEV.zip", {
+          archive(f"WAPTEXT-{version}-x64.zip", {
               setup_name:installer,
               **measures,
               "Banc/waptext-cli.exe":payload["waptext-cli.exe"],
@@ -182,7 +182,7 @@ jobs:
           archive(f"{root.name}_{version}_x64_windows_10.0_DEV.wapt", {
               "WAPT/control":(root/"WAPT/control").read_bytes(), "setup.py":(root/"setup.py").read_bytes(),
               **{"pack/WAPTEXT/"+k:v for k,v in payload.items()}})
-          archive("WAPTEXT-Config-1.1-x64.zip", {
+          archive("WAPTEXT-Config-1.1.1-x64.zip", {
               "WAPTEXT-Config.exe":Path("Atelier/target/release/waptext-config.exe").read_bytes(),
               "README.md":Path("Atelier/README.md").read_bytes(),
               **{k:payload[k] for k in ("WebView2Loader.dll","WebView2/LICENSE.txt","WebView2/NOTICE.txt","Licences-Rust.txt")},
@@ -202,7 +202,7 @@ jobs:
           hashes = [hashlib.sha256(p.read_bytes()).hexdigest()+"  "+p.name for p in sorted(out.iterdir())]
           (out/"SHA256.txt").write_text("\n".join(hashes)+"\n", encoding="ascii", newline="\n")
 
-      - name: Recette du setup personnel sur le profil éphémère de CI
+      - name: Recette du Setup WAPTEXT sur le profil éphémère de CI
         shell: pwsh
         run: |
           ./Tests/installation-personnelle.ps1 -Setup Rust/target/release/installer.exe -Payload "$env:WX_PACKAGE/pack/WAPTEXT"

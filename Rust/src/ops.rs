@@ -12,6 +12,10 @@ mod hardware;
 pub(crate) use hardware::{hardware_request, record_dns};
 mod network;
 mod scm;
+#[cfg(windows)]
+pub(crate) fn local_wapt_binary() -> Option<String> {
+    scm::local_binary()
+}
 mod support;
 
 pub(crate) fn service_status(remote: Option<&str>) -> Res<Value> {
@@ -445,7 +449,9 @@ pub fn run(v: &Value, cred: Cred<'_>, stop: Stop<'_>, progress: Progress<'_>) ->
         "Restart" => network::restart(&name, cred, v["follow"] == true, stop, progress),
         "LiveHardware" if !local && name.contains('.') => {
             status(progress, "Lecture WMI du poste sélectionné…", "", true, &[]);
-            with_session(&name, cred, stop, false, |c| hardware::read(c, &name, v, stop))
+            with_session(&name, cred, stop, false, |c| {
+                hardware::read(c, &name, v, stop)
+            })
         }
         "Diagnostic" if !diagnostic::known(field("kind")) => {
             Err("Type de diagnostic inconnu.".into())

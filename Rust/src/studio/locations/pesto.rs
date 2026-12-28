@@ -3,8 +3,8 @@ use super::{clean, normalize, valid_code, FMT};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
-const INVALID: &str = "Configuration Pesto invalide. Vérifiez OUSite, Nom et OU.";
-const AMBIGUOUS: &str = "Plusieurs sites Pesto partagent un nom, un alias ou un code. Corrigez les doublons avant l’import.";
+const INVALID: &str = "Correspondances de sites invalides. Vérifiez OUSite, Nom et OU.";
+const AMBIGUOUS: &str = "Plusieurs sites de l’annuaire partagent un nom, un alias ou un code. Corrigez les doublons avant l’import.";
 
 fn name(raw: &str) -> Result<&str, String> {
     let s = raw.trim();

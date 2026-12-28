@@ -58,8 +58,9 @@ fn validate_choice(kind: &str, name: &str) -> bool {
     let ext = lower.rsplit_once('.').map(|(_, e)| e);
     match kind {
         "cert" | "personal" => matches!(ext, Some("pem" | "crt" | "cer")),
+        "client" => lower == "wapt-get.exe",
         "ini" => lower == "waptserver.ini",
-        "hours" | "folder" | "source" => true,
+        "pack" | "hours" | "folder" | "source" => true,
         "package" => ext == Some("wapt") && lower.len() > 5,
         "backup" => ext == Some("json") && lower.contains(".menu-"),
         "portable" => matches!(ext, Some("txt" | "json" | "csv")),
@@ -342,6 +343,11 @@ mod win {
                 w!("*.txt;*.json;*.csv"),
             ),
             "list" => (w!("Importer une liste de postes"), w!("*.txt;*.csv;*.tsv")),
+            "client" => (
+                w!("Sélectionner le client WAPT signé sur ce poste"),
+                w!("wapt-get.exe"),
+            ),
+            "pack" => (w!("Dossier du pack de configuration privé"), w!("*")),
             "hours" => (
                 w!("Dossier de création du paquet horaire WAPT non signé"),
                 w!("*"),
@@ -361,7 +367,7 @@ mod win {
             ),
             _ => (w!("Choisir le dossier WADS autorisé"), w!("*")),
         };
-        if matches!(kind, "hours" | "folder" | "source") {
+        if matches!(kind, "pack" | "hours" | "folder" | "source") {
             opts |= FOS_PICKFOLDERS
         } else if save {
             opts |= FOS_NOTESTFILECREATE | FOS_STRICTFILETYPES
@@ -370,7 +376,7 @@ mod win {
         }
         dlg.SetOptions(opts)?;
         dlg.SetTitle(title)?;
-        if !matches!(kind, "hours" | "folder" | "source") {
+        if !matches!(kind, "pack" | "hours" | "folder" | "source") {
             dlg.SetFileTypes(&[COMDLG_FILTERSPEC {
                 pszName: title,
                 pszSpec: mask,
@@ -395,6 +401,9 @@ mod win {
         let invalid =
             "Choisissez un chemin complet sur un lecteur autorisé, sans lien ni jonction.";
         if !path.is_absolute() {
+            return Err(invalid.into());
+        }
+        if matches!(kind, "client" | "pack") && path.to_str().is_none_or(crate::profile::remote) {
             return Err(invalid.into());
         }
         let public_cert = matches!(kind, "cert" | "personal");
@@ -459,7 +468,7 @@ mod win {
                 }
             })?;
             if md.file_attributes() & 0x400 != 0
-                || if item != path || matches!(kind, "hours" | "folder" | "source") {
+                || if item != path || matches!(kind, "pack" | "hours" | "folder" | "source") {
                     !md.is_dir()
                 } else {
                     !md.is_file()
@@ -480,6 +489,8 @@ mod win {
                 | "personal"
                 | "ini"
                 | "folder"
+                | "client"
+                | "pack"
                 | "hours"
                 | "save"
                 | "list"
@@ -557,9 +568,65 @@ mod tests {
         assert!(validate_choice("personal", "opérateur.cer"));
         assert!(!validate_choice("personal", "opérateur.pfx"));
         assert!(!validate_choice("cert", "cle.key"));
+        assert!(validate_choice("client", "WAPT-get.exe"));
+        assert!(!validate_choice("client", "wapt-get.exe.lnk"));
+        assert!(!validate_choice("client", "other.exe"));
         assert!(validate_choice("ini", "WaptServer.ini"));
         assert!(!validate_choice("ini", "waptconsole.ini"));
         assert!(validate_choice("save", "liste.csv"));
         assert!(!validate_choice("save", "liste.csv.exe"));
     }
+}
+
+#[cfg(windows)]
+pub(crate) fn trusted(exe: &std::path::Path) -> bool {
+    use std::mem::size_of;
+    use windows::core::{HSTRING, PCWSTR};
+    use windows::Win32::{Foundation::HWND, Security::WinTrust::*};
+
+    let name = HSTRING::from(exe.as_os_str());
+    let mut file = WINTRUST_FILE_INFO {
+        cbStruct: size_of::<WINTRUST_FILE_INFO>() as u32,
+        pcwszFilePath: PCWSTR(name.as_ptr()),
+        ..Default::default()
+    };
+    let mut data = WINTRUST_DATA {
+        cbStruct: size_of::<WINTRUST_DATA>() as u32,
+        dwUIChoice: WTD_UI_NONE,
+        fdwRevocationChecks: WTD_REVOKE_NONE,
+        dwUnionChoice: WTD_CHOICE_FILE,
+        Anonymous: WINTRUST_DATA_0 { pFile: &mut file },
+        dwStateAction: WTD_STATEACTION_IGNORE,
+        dwProvFlags: WTD_CACHE_ONLY_URL_RETRIEVAL | WTD_REVOCATION_CHECK_NONE | WTD_DISABLE_MD2_MD4,
+        ..Default::default()
+    };
+    let mut policy = WINTRUST_ACTION_GENERIC_VERIFY_V2;
+    // Le fichier reste ouvert sans partage en écriture jusqu'à la fin du calcul.
+    unsafe { WinVerifyTrustEx(HWND(-1isize as _), &mut policy, &mut data) == 0 }
+}
+
+#[cfg(windows)]
+pub(crate) fn lock_file(path: &std::path::Path) -> Option<std::fs::File> {
+    use std::fs::{symlink_metadata, OpenOptions};
+    use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
+    use windows::Win32::Storage::FileSystem::{FILE_ATTRIBUTE_REPARSE_POINT, FILE_SHARE_READ};
+    if !path.is_absolute() || crate::profile::remote(path.to_str()?) {
+        return None;
+    }
+    let mut checked = std::path::PathBuf::new();
+    for component in path.components() {
+        checked.push(component);
+        if checked.has_root()
+            && symlink_metadata(&checked).ok()?.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT.0
+                != 0
+        {
+            return None;
+        }
+    }
+    let file = OpenOptions::new()
+        .read(true)
+        .share_mode(FILE_SHARE_READ.0)
+        .open(path)
+        .ok()?;
+    file.metadata().ok()?.is_file().then_some(file)
 }

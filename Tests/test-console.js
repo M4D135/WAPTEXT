@@ -80,11 +80,34 @@ try{
  assert.equal(await page.locator('#pins .wx-graph').getAttribute('data-lines'),'171');
  assert.deepEqual(await page.evaluate(()=>Object.keys(window.captured[0]).sort()),['config','id','title']);
  await page.evaluate(()=>document.getElementById('main').scrollTop=0);await screen('Epingle');
- for(const width of [780,1280]){
+ for(const width of [510,780,1280]){
   await page.setViewportSize({width,height:800});
   const targets=await page.locator('nav [data-go]').evaluateAll(els=>els.map(e=>e.dataset.go));
-  assert.equal(targets.length,33);assert.equal(new Set(targets).size,33);assert(targets.includes('Lots'));assert(targets.includes('Console'));
-  for(const name of targets){
+  assert.equal(targets.length,35);assert.equal(new Set(targets).size,35);assert(targets.includes('ClientWapt'));assert(targets.includes('Pack'));assert(targets.includes('Lots'));assert(targets.includes('Console'));
+  if(width<=1010){
+   assert.equal(await page.locator('#nav .wx-disclosure:visible').count(),0);
+   assert.equal(await page.locator('#nav button[data-go]:visible').count(),35);
+   assert(await page.locator('#nav').evaluate(n=>n.scrollWidth<=n.clientWidth+1&&
+    Array.from(n.querySelectorAll('button[data-go]')).every(b=>b.title&&b.title===b.getAttribute('aria-label')&&b.getBoundingClientRect().width<=n.clientWidth)));
+   const ids=['ClientWapt','Pack','Entreprise','Lieux','Reglages','Compte','Menu'];
+   const shapes=await page.evaluate(ids=>ids.map(id=>document.querySelector('#nav [data-go="'+id+'"] path').getAttribute('d')),ids);
+   assert.equal(new Set(shapes).size,ids.length);
+   const client=page.locator('#nav [data-go=ClientWapt]'),hint=page.locator('#wx-nav-hint');
+   await client.scrollIntoViewIfNeeded();await client.hover();await hint.waitFor();
+   assert.equal(await hint.textContent(),'Client WAPT');
+   await client.focus();await page.keyboard.press('ArrowDown');
+   assert.equal(await page.evaluate(()=>document.activeElement.dataset.go),'Pack');
+   assert.equal(await hint.textContent(),'Pack de configuration');
+   for(const [key,target] of [['Home','Parc'],['End','Menu']]){
+    await page.keyboard.press(key);
+    await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+    assert.equal(await page.evaluate(()=>document.activeElement.dataset.go),target);
+    assert(await hint.isVisible());
+    assert.equal(await hint.textContent(),await page.locator('#nav [data-go="'+target+'"]').getAttribute('aria-label'));
+   }
+   await page.keyboard.press('Escape');assert(await hint.isHidden());
+  }
+  for(const name of width===510?['ClientWapt','Pack','Annuaire']:targets){
    await nav(name);await ready();
    assert.equal(await page.locator('.page:visible').getAttribute('id'),name);
    assert(await page.locator('#main').evaluate(el=>el.scrollWidth<=el.clientWidth+1),name+' '+width);
@@ -97,6 +120,6 @@ try{
  await click('#pinGrid .actions button');await ready();assert.equal(await page.locator('#pins .wx-graph').count(),1);
  await click('#pinGrid button.red');await ready();assert.equal(await page.locator('#pinGrid .card').count(),0);
  assert.deepEqual(problems,[]);
- console.log('33 écrans dont Lots et Console, deux largeurs, 2 000 postes, liste, fiche, dépôt, rapport 24, épinglage, déconnexion/reconnexion. Aucun accès réseau.');
+ console.log('35 écrans dont Lots et Console, menu compact et clavier à 510 px, 2 000 postes, liste, fiche, dépôt, rapport 24, épinglage, déconnexion/reconnexion. Aucun accès réseau.');
 }finally{await browser.close()}
 })().catch(err=>{console.error(err);process.exit(1)})

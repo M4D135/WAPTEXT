@@ -1,11 +1,11 @@
-//! Installation personnelle. Aucun chemin personnalisable depuis la ligne de commande.
+//! Installation. Aucun chemin personnalisable depuis la ligne de commande.
 //! La copie déployée par l'agent WAPT et les préférences ne font pas partie du périmètre.
 use std::collections::HashSet;
 use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
-pub const VERSION: &str = "3.5-1";
+pub const VERSION: &str = "3.5-2";
 const OWNER: &str = ".waptext-personnel";
 const ID: &str = "WAPTEXT/Windows/User/v1\n";
 pub const APP: &str = "WAPTEXT.exe";
@@ -84,7 +84,7 @@ fn validate(payload: Payload) -> io::Result<()> {
     Ok(())
 }
 fn release(version: &str) -> io::Result<[u32; 3]> {
-    let invalid = || fail("Version personnelle inconnue.");
+    let invalid = || fail("Version de WAPTEXT inconnue.");
     let (a, b) = version.split_once('-').ok_or_else(invalid)?;
     let (a, m) = a.split_once('.').ok_or_else(invalid)?;
     Ok([
@@ -100,7 +100,7 @@ fn owned(root: &Path) -> io::Result<bool> {
     let marker = root.join(OWNER);
     if !root.is_dir() || !exists(&marker)? || !marker.is_file() || marker.metadata()?.len() > 128 {
         return Err(fail(
-            "Le dossier existe sans marqueur WAPTEXT personnel valide. Aucun remplacement.",
+            "Le dossier existe sans marqueur WAPTEXT valide. Aucun remplacement.",
         ));
     }
     let text = fs::read_to_string(marker)?;
@@ -269,7 +269,7 @@ mod tests {
         assert!(run().is_err());
         #[cfg(unix)]
         {
-            fs::write(root.join(OWNER), format!("{ID}3.5-1")).unwrap();
+            fs::write(root.join(OWNER), format!("{ID}3.5-2")).unwrap();
             std::os::unix::fs::symlink(&base, root.join("link")).unwrap();
             assert!(run().is_err());
         }

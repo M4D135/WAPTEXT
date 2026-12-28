@@ -32,6 +32,12 @@ const samples=path.join(__dirname,'Exemples');
   await page.setInputFiles('#files',fs.readdirSync(samples).map(n=>path.join(samples,n)));
   await page.click('#preview');
   await page.waitForSelector('#export:enabled',{timeout:5000});
+  for(const id of ['#sources','#links','#rows','#warnings']){
+   assert.doesNotMatch(await page.textContent(id),/\b(?:Pesto|Domenia|GLPI)\b/i,id)
+  }
+  for(const label of ['Sites et communes','Sites et unités d’organisation','Préférences d’affichage']){
+   assert.ok((await page.textContent('#sources')).includes(label),label)
+  }
   assert.equal(await page.textContent('#nPlace'),'2');assert.equal(await page.textContent('#nTheme'),'Sombre');
   assert.equal(await page.locator('#rows input').first().inputValue(),'ZA');
   if(process.env.WX_SCREENS)await page.screenshot({path:path.join(process.env.WX_SCREENS,'atelier.png')});
@@ -74,6 +80,16 @@ const samples=path.join(__dirname,'Exemples');
   assert.equal(exported,1);assert(await page.isDisabled('#export'));
   await page.click('#reset');await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('effacés'));
   assert(await page.isDisabled('#export'));assert.deepEqual(errors,[]);
-  console.log('Atelier OK • trois formats, association, conflit, correction, export et effacement.')
+  const refs={schema:1,kind:'pesto.references',version:'demo',sites:[{pattern:'Antenne',code:'za'}],
+   services:[{site:'ZA',code:'045',name:'CHAMP_EXCLU'}]};
+  await page.setInputFiles('#files',{name:'codes.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(refs))});
+  await page.click('#preview');await page.waitForSelector('#export:enabled');
+  assert.match(await page.textContent('#sources'),/Codes de sites/);
+  assert.match(await page.textContent('#sources'),/services ignorés/);
+  assert.equal(await page.locator('#rows input').first().inputValue(),'ZA');
+  assert.doesNotMatch(await page.innerText('body'),/CHAMP_EXCLU|pesto\.references/i);
+  await page.click('#export');await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('enregistrée'));
+  assert.equal(exported,2);assert.deepEqual(errors,[]);
+  console.log('Atelier OK • quatre formats, association, conflit, correction, export et effacement.')
  } finally {await browser.close()}
 })().catch(err=>{console.error(err);process.exitCode=1})

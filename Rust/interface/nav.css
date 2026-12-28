@@ -1,5 +1,6 @@
 /* Barre latérale de WAPTEXT. Conserve les largeurs et couleurs du thème. */
 #nav{overscroll-behavior:contain;scroll-padding-block:5px}
+#wx-nav-hint{position:fixed;z-index:500;pointer-events:none;transform:translateY(-50%);padding:7px 11px;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:8px;box-shadow:var(--shadow);font-size:13px;font-weight:600;max-width:min(275px,65vw);overflow-wrap:anywhere}
 #nav button[data-go]{letter-spacing:-.08px;scroll-margin-block:2px}
 #nav button[data-go] svg{flex:none}
 #nav button[data-go] span{min-width:0;text-align:left;overflow-wrap:anywhere}
@@ -21,6 +22,7 @@
 }
 @media(max-width:1010px){
  #nav .wx-disclosure{display:none}
+ #nav{overflow-x:hidden}
  #nav button[data-go][aria-current=page]::after{left:1px}
 }
 @media(prefers-reduced-motion:no-preference){

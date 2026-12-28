@@ -1,6 +1,6 @@
 //! WAPT 2.6.1, server.py host_data → model.py HostPackagesStatus.
-//! Le journal d'installation est une sortie libre de script. La fiche ordinaire
-//! continue à l'ignorer. Sur demande, on garde uniquement les messages reconnus,
+//! Les sorties d'installation et d'audit sont des textes libres de scripts.
+//! La fiche ordinaire les ignore. Sur demande, ne garder que les formes reconnues,
 //! sans commande, paramètres, chemin, URL, nom d'utilisateur ou texte arbitraire.
 use super::{decode, encoded, equipment::date, sensitive, table, Data, Reader};
 use serde_json::{json, Value};
@@ -52,7 +52,7 @@ fn product(text: &str, name: &str) -> bool {
                 .is_some_and(|(_, suffix)| label == compact(suffix)))
 }
 
-fn known(line: &str, name: &str, release: &str) -> bool {
+fn known(line: &str, name: &str, release: &str, audit: bool) -> bool {
     if line.len() > MAX_LINE || line.chars().any(char::is_control) || sensitive(line) {
         return false;
     }
@@ -62,6 +62,52 @@ fn known(line: &str, name: &str, release: &str) -> bool {
         .into_iter()
         .find_map(|s| msg.strip_prefix(s))
         .unwrap_or(msg);
+    if audit {
+        let verdict = msg
+            .strip_prefix("audit: ")
+            .or_else(|| msg.strip_prefix("audit : "))
+            .or_else(|| msg.strip_prefix("audit "))
+            .unwrap_or(msg);
+        if matches!(
+            verdict,
+            "ok" | "warning"
+                | "error"
+                | "failed"
+                | "success"
+                | "passed"
+                | "succeeded"
+                | "successful"
+                | "erreur"
+                | "avertissement"
+                | "réussi"
+                | "échec"
+                | "conforme"
+                | "non conforme"
+                | "not installed"
+                | "non installé"
+                | "version mismatch"
+        ) {
+            return true;
+        }
+        for prefix in ["auditing package ", "auditing ", "audit de ", "checking "] {
+            if let Some(label) = msg.strip_prefix(prefix) {
+                return product(label, name);
+            }
+        }
+        for suffix in [
+            " not installed",
+            " is installed",
+            " is not installed",
+            " non installé",
+        ] {
+            if msg
+                .strip_suffix(suffix)
+                .is_some_and(|label| product(label, name))
+            {
+                return true;
+            }
+        }
+    }
     if matches!(
         msg,
         "ok" | "error"
@@ -151,6 +197,10 @@ fn known(line: &str, name: &str, release: &str) -> bool {
 /// On lit la fin du journal pour préserver l'erreur finale. Une ligne coupée
 /// à la limite du tampon n'est jamais présentée comme une ligne complète.
 pub(super) fn output(raw: &str, name: &str, release: &str, budget: &mut usize) -> Option<Value> {
+    extract(raw, name, release, budget, false)
+}
+
+fn extract(raw: &str, name: &str, release: &str, budget: &mut usize, audit: bool) -> Option<Value> {
     if *budget == 0 || raw.is_empty() {
         return None;
     }
@@ -173,7 +223,7 @@ pub(super) fn output(raw: &str, name: &str, release: &str, budget: &mut usize) -
             truncated = true;
             break;
         }
-        if !known(line, name, release) {
+        if !known(line, name, release, audit) {
             omitted += 1;
             continue;
         }
@@ -234,8 +284,9 @@ pub(super) fn load(reader: &mut Reader<'_>, uid: &str) -> Data {
     let rows = table(reply.data, Some("installed_packages"))?.rows;
     let mut partial = reply.more || reply.total > rows.len() || rows.len() > PACKAGES;
     let mut packages = Vec::new();
+    let mut audits = Vec::new();
     let mut budget = OUTPUT_BYTES;
-    for row in rows.into_iter().take(PACKAGES) {
+    for mut row in rows.into_iter().take(PACKAGES) {
         check_host(&row, uid)?;
         let name = field(&row, &["package", "package_name", "name"]);
         if !valid_name(name) {
@@ -259,7 +310,27 @@ pub(super) fn load(reader: &mut Reader<'_>, uid: &str) -> Data {
                 partial = true;
             }
         }
+        let audited = date(&Value::from(field(&row, &["last_audit_on"])));
+        if !audited.is_empty() {
+            item["auditDate"] = json!(audited);
+        }
+        if row["last_audit_output"].is_string() {
+            audits.push((packages.len(), row["last_audit_output"].take()));
+        }
         packages.push(item);
+    }
+    // Servir les journaux d’installation en premier. L’audit utilise le
+    // solde du même budget, sans nouvelle lecture ni jointure par le nom.
+    for (index, value) in audits {
+        let item = &mut packages[index];
+        let raw = value.as_str().unwrap_or_default();
+        let name = item["name"].as_str().unwrap_or_default();
+        let release = item["version"].as_str().unwrap_or_default();
+        if let Some(out) = extract(raw, name, release, &mut budget, true) {
+            item["auditOutput"] = out;
+        } else if !raw.is_empty() && (budget < MAX_LINE || raw.len() > MAX_INPUT) {
+            partial = true;
+        }
     }
     if partial {
         reader.warnings.push(
@@ -328,7 +399,8 @@ mod tests {
         let package = json!({
             "host_uuid":"pc:1", "package":"tis-7zip", "version":"9.38.0-1",
             "install_status":"OK","last_audit_status":"WARNING","install_date":"2026-03-01T04:05:06",
-            "install_params":PRIVATE,"last_audit_output":"disk full","command":PRIVATE,
+            "install_params":PRIVATE,"last_audit_on":"2026-03-02T10:20:30","command":PRIVATE,
+            "last_audit_output":format!("Auditing 7-Zip\nAudit: WARNING\n{PRIVATE}\nAudit: {PRIVATE}\nhttps://invalid.example/path\ndisk full"),
             "install_output":format!("Installing 7-Zip 9.38.0-1\r\n7-Zip already installed, skipping msi install\n{PRIVATE}\npassword={PRIVATE}\nhttps://invalid.example/path\nuser@example.invalid\n<script>\ncmd /c echo OK\nExit code: 3010\n")
         });
         let mut query = |op| {
@@ -344,6 +416,12 @@ mod tests {
         let plain = query("host");
         let mut tracked = query("tracking");
         assert!(!tracked.to_string().contains(PRIVATE));
+        let item = tracked["packages"][0].as_object_mut().unwrap();
+        assert_eq!(item.remove("auditDate").unwrap(), "2026-03-02T10:20:30");
+        assert_eq!(
+            item.remove("auditOutput").unwrap(),
+            json!({"lines":["Auditing 7-Zip","Audit: WARNING","disk full"],"omitted":3,"truncated":false})
+        );
         assert_eq!(
             tracked["packages"][0]
                 .as_object_mut()
@@ -353,7 +431,47 @@ mod tests {
             json!({"lines":["Installing 7-Zip 9.38.0-1","7-Zip already installed, skipping msi install","Exit code: 3010"],"omitted":6,"truncated":false})
         );
         assert_eq!(tracked, plain);
-        assert!(!plain.to_string().contains("installOutput"));
+        assert!(
+            !plain.to_string().contains("installOutput")
+                && !plain.to_string().contains("auditOutput")
+        );
+    }
+
+    #[test]
+    fn audit_uses_its_own_row_and_remaining_budget() {
+        let mut queries = session();
+        let mut calls = 0;
+        let tracked = queries.run(&json!({"op":"tracking","uuid":"pc:1"}), |_| {
+            calls += 1;
+            response(json!([
+                {"package":"demo-app","version":"1","last_audit_output":"Audit OK\nchecking unrelated\ncmd /c echo ok"},
+                {"package":"demo-app","version":"2","last_audit_output":"Audit de app\nNon conforme"},
+                {"package":"demo-app","version":"3","last_audit_on":PRIVATE,"last_audit_output":["Audit OK"]},
+                {"package":"demo-app","version":"4","last_audit_output":format!("Audit: {PRIVATE}\nChecking {PRIVATE}")}
+            ]))
+        }).unwrap();
+        assert_eq!(calls, 1);
+        assert_eq!(
+            tracked["packages"][0]["auditOutput"]["lines"],
+            json!(["Audit OK"])
+        );
+        assert_eq!(
+            tracked["packages"][1]["auditOutput"]["lines"],
+            json!(["Audit de app", "Non conforme"])
+        );
+        for i in [2, 3] {
+            assert!(tracked["packages"][i].get("auditOutput").is_none());
+            assert!(tracked["packages"][i].get("auditDate").is_none());
+        }
+        assert!(!tracked.to_string().contains(PRIVATE));
+        let mut budget = 10;
+        assert!(output("Audit OK", "", "", &mut budget).is_none());
+        assert!(output("OK", "", "", &mut budget).is_some());
+        assert_eq!(
+            extract("Audit OK\nAudit OK", "", "", &mut budget, true).unwrap()["truncated"],
+            true
+        );
+        assert_eq!(budget, 0);
     }
 
     #[test]

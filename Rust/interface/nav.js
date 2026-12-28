@@ -43,6 +43,33 @@
  }
  highlight();
  new MutationObserver(highlight).observe(nav,{subtree:true,attributes:true,attributeFilter:['aria-current']});
+ // Les noms des écrans restent visibles au survol et au clavier même lorsque
+ // la barre se réduit à une colonne d’icônes.
+ const hint=document.createElement('span');
+ hint.id='wx-nav-hint';hint.hidden=true;hint.setAttribute('aria-hidden','true');
+ document.body.append(hint);
+ let hinted=null;
+ function hideHint(){hint.hidden=true;hinted=null}
+ function describe(b){
+  if(!compact.matches||!b||b.disabled){hideHint();return}
+  const rect=b.getBoundingClientRect(),area=nav.getBoundingClientRect();
+  if(rect.bottom<=area.top||rect.top>=area.bottom){hideHint();return}
+  hinted=b;
+  hint.textContent=b.getAttribute('aria-label');
+  hint.style.left=area.right+6+'px';
+  hint.style.top=(rect.top+rect.bottom)/2+'px';hint.hidden=false
+ }
+ // Début/Fin font défiler la barre sous le pointeur immobile. Dans ce cas
+ // le libellé suit le focus jusqu’au prochain mouvement de souris.
+ for(const event of ['pointermove','focusin'])nav.addEventListener(event,e=>{
+  const b=e.target.closest('button[data-go]');
+  if(b!==hinted)describe(b)
+ });
+ nav.addEventListener('scroll',()=>{if(hinted)describe(hinted===document.activeElement?hinted:null)});
+ for(const event of ['pointerleave','focusout','click'])nav.addEventListener(event,hideHint);
+ window.addEventListener('resize',hideHint);
+ window.addEventListener('wxPage',hideHint);
+ document.addEventListener('keydown',e=>{if(e.key==='Escape')hideHint()});
  compact.addEventListener('change',()=>{
   const target=active();
   if(target)target.scrollIntoView({block:'nearest'})

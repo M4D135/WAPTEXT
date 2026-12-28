@@ -402,7 +402,7 @@ fn copy_text(dir: &Path, now: OffsetDateTime) -> io::Result<PathBuf> {
         let path = dir.join(format!("{prefix}-{i:03}.txt"));
         match fresh(&path) {
             Ok(mut file) => {
-                file.write_all(b"WAPTEXT 3.5-1 | Windows x64 | Heure locale et decalage UTC, etape, statut, duree, code\r\n")?;
+                file.write_all(b"WAPTEXT 3.5-2 | Windows x64 | Heure locale et decalage UTC, etape, statut, duree, code\r\n")?;
                 file.write_all(text.as_bytes())?;
                 file.sync_all()?;
                 return Ok(path);
@@ -455,10 +455,11 @@ mod tests {
     use super::*;
     const DATE: &str = "2026-12-28T15:22:05+01:00";
     fn scratch() -> PathBuf {
+        static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
         let d = std::env::temp_dir().join(format!(
             "wx-diag-{}-{}",
             std::process::id(),
-            OffsetDateTime::now_utc().unix_timestamp_nanos()
+            NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
         ));
         fs::create_dir(&d).unwrap();
         d

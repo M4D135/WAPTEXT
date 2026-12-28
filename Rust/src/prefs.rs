@@ -264,6 +264,9 @@ fn pin_list(v: &Value, owner: Option<(&str, &str)>) -> Result<Vec<Value>, String
 
 fn decode(entry: Entry, text: Option<String>) -> Result<Vec<Value>, String> {
     let Some(text) = text.filter(|s| !s.is_empty()) else {
+        if matches!(entry, Entry::Views) {
+            return Ok(crate::master::views());
+        }
         return Ok(Vec::new());
     };
     let value: Value = serde_json::from_str(&text).map_err(|_| CORRUPT)?;

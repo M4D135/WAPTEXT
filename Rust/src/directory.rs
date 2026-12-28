@@ -82,7 +82,7 @@ fn validate_scope(
     }
     Ok(())
 }
-fn ou_below(dn: &str, base: &str) -> bool {
+pub(crate) fn ou_below(dn: &str, base: &str) -> bool {
     if base.is_empty() || dn.is_empty() || dn.len() > 4096 || dn.chars().any(char::is_control) {
         return false;
     }

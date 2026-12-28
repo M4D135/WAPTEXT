@@ -287,7 +287,7 @@ impl State {
                     }
                 }
                 Sheet {
-                    title: "Fiches Pesto",
+                    title: "Fiches de renommage",
                     headings: &["N°", "Poste initial", "Cible", "État", "Contrôle"],
                     choices,
                     info: if self.rules.domain.is_empty() {

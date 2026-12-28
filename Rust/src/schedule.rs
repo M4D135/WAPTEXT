@@ -52,7 +52,7 @@ fn archive(input: &Value) -> Result<(String, Vec<u8>), String> {
     }
     Ok((file, z.finish().map_err(|_| IO_ERROR)?.into_inner()))
 }
-fn write_new(folder: &Path, file: &str, bytes: &[u8]) -> Result<(), String> {
+pub(crate) fn write_new(folder: &Path, file: &str, bytes: &[u8]) -> Result<(), String> {
     let path = folder.join(file);
     let mut f = std::fs::File::create_new(&path).map_err(|_| {
         "Le paquet existe déjà ou le dossier est inaccessible. Changez de révision ou de dossier."

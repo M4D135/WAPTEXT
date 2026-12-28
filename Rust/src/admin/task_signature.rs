@@ -148,57 +148,7 @@ fn validated(text: &str, uuid: &str, chain: &[Vec<u8>], now: OffsetDateTime) -> 
 }
 
 #[cfg(windows)]
-fn trusted(exe: &std::path::Path) -> bool {
-    use std::mem::size_of;
-    use windows::core::{HSTRING, PCWSTR};
-    use windows::Win32::{Foundation::HWND, Security::WinTrust::*};
-
-    let name = HSTRING::from(exe.as_os_str());
-    let mut file = WINTRUST_FILE_INFO {
-        cbStruct: size_of::<WINTRUST_FILE_INFO>() as u32,
-        pcwszFilePath: PCWSTR(name.as_ptr()),
-        ..Default::default()
-    };
-    let mut data = WINTRUST_DATA {
-        cbStruct: size_of::<WINTRUST_DATA>() as u32,
-        dwUIChoice: WTD_UI_NONE,
-        fdwRevocationChecks: WTD_REVOKE_NONE,
-        dwUnionChoice: WTD_CHOICE_FILE,
-        Anonymous: WINTRUST_DATA_0 { pFile: &mut file },
-        dwStateAction: WTD_STATEACTION_IGNORE,
-        dwProvFlags: WTD_CACHE_ONLY_URL_RETRIEVAL | WTD_REVOCATION_CHECK_NONE | WTD_DISABLE_MD2_MD4,
-        ..Default::default()
-    };
-    let mut policy = WINTRUST_ACTION_GENERIC_VERIFY_V2;
-    // Le fichier reste ouvert sans partage en écriture jusqu'à la fin du calcul.
-    unsafe { WinVerifyTrustEx(HWND(-1isize as _), &mut policy, &mut data) == 0 }
-}
-
-#[cfg(windows)]
-fn lock_file(path: &std::path::Path) -> Option<std::fs::File> {
-    use std::fs::{symlink_metadata, OpenOptions};
-    use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
-    use windows::Win32::Storage::FileSystem::{FILE_ATTRIBUTE_REPARSE_POINT, FILE_SHARE_READ};
-    if !path.is_absolute() || crate::profile::remote(path.to_str()?) {
-        return None;
-    }
-    let mut checked = std::path::PathBuf::new();
-    for component in path.components() {
-        checked.push(component);
-        if checked.has_root()
-            && symlink_metadata(&checked).ok()?.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT.0
-                != 0
-        {
-            return None;
-        }
-    }
-    let file = OpenOptions::new()
-        .read(true)
-        .share_mode(FILE_SHARE_READ.0)
-        .open(path)
-        .ok()?;
-    file.metadata().ok()?.is_file().then_some(file)
-}
+use crate::native::{lock_file, trusted};
 
 #[cfg(windows)]
 fn sign(uuid: &str, stop: &impl Fn() -> bool) -> Option<Value> {

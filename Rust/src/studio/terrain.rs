@@ -9,6 +9,7 @@ use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashSet};
 use std::fmt::Write;
 
+mod fond;
 mod map;
 #[cfg(test)]
 mod tests;
@@ -131,6 +132,8 @@ pub struct State {
     page: usize,
     zoom: u8,
     center: String,
+    pan: (i32, i32),
+    layer: String,
 }
 
 impl State {
@@ -227,6 +230,10 @@ impl State {
             self.only_selected = op == "filter" && field(input, "selection") == "1";
             self.page = 0;
             self.zoom = 0;
+            self.pan = (0, 0);
+            if op == "all" {
+                self.layer.clear();
+            }
         }
         let sites = self.group(hosts, selected, places);
         let mut ranking = sites.keys().map(String::as_str).collect::<Vec<_>>();
@@ -235,12 +242,43 @@ impl State {
             self.active = ranking.first().copied().unwrap_or_default().into()
         }
         if !sites.contains_key(&self.center) || coords(&self.center, places).is_none() {
-            self.zoom = 0
+            self.zoom = 0;
+            self.pan = (0, 0);
         }
         let mut out = json!({});
         match op {
             "open" | "filter" | "all" => (),
-            "wide" => self.zoom = 0,
+            "wide" => {
+                self.zoom = 0;
+                self.pan = (0, 0);
+            }
+            "layer" if matches!(key, "status" | "attention" | "volume") => {
+                self.layer = key.into();
+            }
+            "out" => {
+                self.zoom = self.zoom.saturating_sub(1);
+                self.pan = if self.zoom == 0 {
+                    (0, 0)
+                } else {
+                    (self.pan.0 / 5, self.pan.1 / 5)
+                };
+            }
+            "pan" if self.zoom > 0 => {
+                let delta = |s: &str| {
+                    s.parse::<i32>()
+                        .ok()
+                        .filter(|v| (-640..=640).contains(v))
+                        .ok_or("Déplacement de carte invalide.")
+                };
+                let (dx, dy) = key
+                    .split_once(',')
+                    .ok_or("Déplacement de carte invalide.")?;
+                let limit = 640 * 5_i32.pow(self.zoom.into());
+                self.pan = (
+                    (self.pan.0 + delta(dx)?).clamp(-limit, limit),
+                    (self.pan.1 + delta(dy)?).clamp(-limit, limit),
+                );
+            }
             "zoom" => {
                 if !sites.contains_key(key) || coords(key, places).is_none() {
                     return Err(STALE.into());
@@ -248,6 +286,7 @@ impl State {
                 self.center = key.into();
                 self.active = key.into();
                 self.zoom = (self.zoom + 1).min(3);
+                self.pan = (0, 0);
             }
             "site" => {
                 if !sites.contains_key(key) {
@@ -255,7 +294,8 @@ impl State {
                 }
                 self.active = key.into();
                 if self.zoom > 0 && coords(key, places).is_some() {
-                    self.center = key.into()
+                    self.center = key.into();
+                    self.pan = (0, 0);
                 }
             }
             "focusUnplaced" | "focusFlags" => {
@@ -331,8 +371,9 @@ impl State {
         let located = rank.iter().filter(|c| coords(c, places).is_some()).count();
         let count: usize = sites.values().map(|s| s.hosts.len()).sum();
         let alert: usize = sites.values().map(|s| s.attention).sum();
-        let mut h =
-            String::from(r#"<div class="stack"><section class="card tint"><div class="ws-grid">"#);
+        let mut h = String::from(
+            r#"<div class="stack"><section class="card tint geo-tools"><div class="ws-grid">"#,
+        );
         for (n, title) in [
             (count, "Postes du filtre"),
             (alert, "Avec signal"),
@@ -363,26 +404,62 @@ impl State {
         );
         btn(&mut h, "filter", "", "Appliquer", "gradient");
         btn(&mut h, "all", "", "Réinitialiser", "link");
-        h.push_str(r#"</form></section><div class="ws-pair"><section class="card">"#);
+        h.push_str(r#"</form></section><div class="geo-layout" data-atlas=""><section class="card geo-view">"#);
         if located > 0 {
-            let _ = write!(h, "<h3>Carte des sites · {located}</h3>");
-            map::draw(&mut h, sites, places, self);
-            let _ = write!(h, "<p>{}</p>", escape(super::coast::CREDIT));
-            h.push_str("<p>× · agrandir le groupe. Gris · lieu sans poste. Rose · erreur. Ocre · autre signal. Vert · aucun signal. Les repères indiquent les sites de rattachement des postes.</p>");
-            h.push_str(r#"<div class="ws-row">"#);
+            let _ = write!(
+                h,
+                r#"<div class="between"><h3>Carte des sites · {located}</h3><div class="ws-row"><span class="geo-local">Hors ligne</span><button type="button" class="outline" aria-pressed="false" data-map-tool="expand">Agrandir la carte</button></div></div><div class="between"><div role="group" aria-label="Valeur affichée sur les repères" class="ws-row geo-layers">"#
+            );
+            let selected = if self.layer.is_empty() {
+                "status"
+            } else {
+                self.layer.as_str()
+            };
+            for (key, title) in [
+                ("status", "Sites"),
+                ("volume", "Postes"),
+                ("attention", "Avec signal"),
+            ] {
+                let _ = write!(
+                    h,
+                    r#"<button type="button" class="link" data-op="layer" data-key="{key}" aria-pressed="{}">{title}</button>"#,
+                    key == selected
+                );
+            }
+            h.push_str(r#"</div><div class="ws-row geo-zoom">"#);
             if self.zoom > 0 {
-                btn(&mut h, "wide", "", "Vue d’ensemble", "outline")
+                btn(&mut h, "wide", "", "Vue d’ensemble", "link");
+                h.push_str(r#"<button type="button" class="outline" data-op="out" data-key="" aria-label="Dézoomer" title="Dézoomer">−</button>"#);
             }
-            if self.zoom < 3 && coords(&self.active, places).is_some() {
-                btn(
-                    &mut h,
-                    "zoom",
-                    &self.active,
-                    "Zoom sur le site actif",
-                    "soft",
-                )
+            let _ = write!(h, r#"<span class="caps">Zoom {}/3</span>"#, self.zoom);
+            let target = if coords(&self.active, places).is_some() {
+                Some(self.active.as_str())
+            } else {
+                rank.iter().copied().find(|c| coords(c, places).is_some())
+            };
+            if let Some(target) = target.filter(|_| self.zoom < 3) {
+                let _ = write!(
+                    h,
+                    r#"<button type="button" class="outline" data-op="zoom" data-key="{}" aria-label="Zoom sur le site {}" title="Zoom sur le site {}">+</button>"#,
+                    escape(target),
+                    escape(target),
+                    escape(target)
+                );
             }
-            h.push_str("</div>");
+            h.push_str("</div></div>");
+            map::draw(&mut h, sites, places, self);
+            h.push_str(r#"<div class="geo-legend"><span>Groupe</span><span>Erreur</span><span>Autre signal</span><span>Aucun signal</span><span>Sans poste</span></div>"#);
+            let hint = if self.zoom == 0 {
+                "Cliquez sur un groupe pour l’agrandir."
+            } else {
+                "Déplacez le fond par glisser ou avec les flèches."
+            };
+            let _ = write!(
+                h,
+                r#"<small>{hint} Les repères indiquent les sites de rattachement.</small><small class="geo-source">{} · {}</small>"#,
+                escape(super::coast::CREDIT),
+                fond::CREDIT
+            );
         } else if sites.is_empty() {
             h.push_str(r#"<p class="note">Aucun poste visible. Vérifiez le filtre ou actualisez le parc WAPT.</p>"#);
         } else {
@@ -422,7 +499,7 @@ impl State {
         }
         let unknown = sites.get("?").map_or(0, |s| s.hosts.len());
         let unplaced = sites.len() - located - usize::from(sites.contains_key("?"));
-        let _=write!(h,"<p>{} sans coordonnées · {} sans site identifié</p><p>{}</p></section><section class=\"card\">",quantity(unplaced,"site"),quantity(unknown,"poste"),escape(note));
+        let _=write!(h,"<p>{} sans coordonnées · {} sans site identifié</p><p>{}</p></section><section class=\"card geo-info\">",quantity(unplaced,"site"),quantity(unknown,"poste"),escape(note));
         if let Some(s) = sites.get(&self.active) {
             let c = &self.active;
             let _ = write!(
@@ -433,6 +510,15 @@ impl State {
                 s.attention,
                 s.reason()
             );
+            if !s.hosts.is_empty() {
+                let _ = write!(
+                    h,
+                    r#"<div class="geo-meter"><progress value="{}" max="{}" aria-label="Part des postes à examiner"></progress><b>{:.0} %</b></div>"#,
+                    s.attention,
+                    s.hosts.len(),
+                    100. * s.attention as f64 / s.hosts.len() as f64
+                );
+            }
             if let Some((a, b)) = coords(c, places) {
                 let _ = write!(h, r#"<p class="mono">{a:.5}° · {b:.5}°</p>"#);
             }

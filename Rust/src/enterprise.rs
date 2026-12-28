@@ -73,26 +73,11 @@ fn trusted_dns(s: &str) -> bool {
         })
 }
 fn under(dn: &str, base: &str) -> bool {
-    if base.is_empty()
-        || dn.len() > 2048
-        || dn.contains(['\\', '+', ';', '"', '<', '>'])
-        || dn.chars().any(|c| c.is_control())
-    {
-        return false;
-    }
-    if dn.eq_ignore_ascii_case(base) {
-        return true;
-    }
-    let Some((rdn, tail)) = dn.split_once(',') else {
-        return false;
-    };
-    rdn.len() > 3
-        && rdn[..]
-            .get(..3)
-            .is_some_and(|s| s.eq_ignore_ascii_case("OU="))
-        && !rdn[3..].contains('=')
-        && rdn[3..].trim() == &rdn[3..]
-        && under(tail, base)
+    // Même délimitation des OU que la frontière LDAP. Une virgule protégée
+    // appartient au nom de l’unité et ne crée jamais de parent supplémentaire.
+    !base.is_empty()
+        && dn.len() <= 2048
+        && (dn.eq_ignore_ascii_case(base) || crate::directory::ou_below(dn, base))
 }
 fn config(domain: &str, netbios: &str, v: &Value) -> Result<Profile, String> {
     let mut p = Profile::default();
@@ -184,7 +169,7 @@ pub fn active() -> &'static Profile {
         let (d, n) = detected();
         let raw = prefs::company_data().and_then(|value| match value {
             Some(s) => serde_json::from_str(&s).map_err(|_| "Profil non lisible.".to_string()),
-            None => Ok(Value::Null),
+            None => Ok(crate::master::rules(&d).unwrap_or(Value::Null)),
         });
         raw.and_then(|r| config(&d, &n, &r)).unwrap_or_else(|_| {
             config(
@@ -210,7 +195,7 @@ fn suggestions(p: &Profile, hosts: &[Value]) -> Vec<(String, usize)> {
         }
         while !name.eq_ignore_ascii_case(&p.root) {
             *result.entry(name.to_string()).or_insert(0usize) += 1;
-            let Some((_, tail)) = name.split_once(',') else {
+            let Some((_, tail)) = crate::directory::split_dn(name) else {
                 break;
             };
             name = tail;
@@ -309,11 +294,9 @@ impl State {
         metric(
             &mut h,
             "Client wapt-get",
-            if crate::profile::exe().is_ok() {
-                "Détecté"
-            } else {
-                "Non trouvé"
-            },
+            crate::profile::client::detect()
+                .map(|(_, origin)| origin)
+                .unwrap_or_else(|reason| reason),
         );
         metric(
             &mut h,
@@ -426,6 +409,21 @@ impl State {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn escaped_unit_is_one_suggestion_and_never_extends_scope() {
+        let scope = r"OU=Centre\, Nord,DC=example,DC=invalid";
+        let parent = format!(r"OU=PC\2BPortables,{scope}");
+        let d = json!({"domain":"example.invalid","mode":"generic","siteMode":"auto","scope":scope,"parent":parent});
+        let p = config("example.invalid", "EXAMPLE", &d).unwrap();
+        let rows = suggestions(&p, &[json!({"ou":parent})]);
+        assert_eq!(rows, vec![(parent, 1), (scope.to_owned(), 1)]);
+        assert!(!under(
+            r"OU=Faux\,OU=Centre\, Nord,DC=example,DC=invalid",
+            scope
+        ));
+        assert!(!under(r"OU=Test\00,DC=example,DC=invalid", &p.root));
+        assert!(!under(r"CN=Groupe,DC=example,DC=invalid", &p.root));
+    }
     #[test]
     fn domaine_courant_seulement() {
         let mut d = json!({"domain":"exemple.invalid","mode":"generic","siteMode":"auto","scope":"OU=Nord,DC=exemple,DC=invalid","parent":"OU=Clients,OU=Nord,DC=exemple,DC=invalid"});

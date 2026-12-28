@@ -190,3 +190,74 @@ fn sites_proches_autour_du_meridien_180() {
         assert!(html.contains(&format!(r#"data-op="site" data-key="{code}"><title>"#)));
     }
 }
+
+#[test]
+fn layers_and_navigation_are_reversible_without_changing_the_batch() {
+    let places = sample();
+    let mut state = State::default();
+    let render = |s: &mut State, op: &str, key: &str| {
+        req(s, &places, op, key)["html"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    for layer in ["volume", "attention", "status"] {
+        let html = render(&mut state, "layer", layer);
+        assert!(html.contains(&format!(
+            r#"data-op="layer" data-key="{layer}" aria-pressed="true""#
+        )));
+        assert_eq!(html.matches("data-map-tip").count(), 1);
+        assert!(html.contains("geo-communes") && html.contains("INSEE 2018"));
+        assert!(!html.contains("https://") && !html.contains("<image"));
+    }
+    let zoom = render(&mut state, "zoom", "AA");
+    let moved = render(&mut state, "pan", "96,0");
+    assert_ne!(zoom, moved);
+    assert_eq!(zoom, render(&mut state, "pan", "-96,0"));
+    assert_eq!(
+        req(&mut state, &places, "lots", "AA")["focus"],
+        json!([0, 1])
+    );
+    render(&mut state, "out", "");
+    assert_eq!(state.zoom, 0);
+    assert_eq!(state.pan, (0, 0));
+    assert!(state
+        .update(&json!({"op":"pan","key":"1,0"}), &hosts(), &[], &places, "")
+        .is_err());
+    render(&mut state, "zoom", "AA");
+    for key in ["bad", "2000,0", "0,2147483648", "0,0,0"] {
+        assert!(state
+            .update(&json!({"op":"pan","key":key}), &hosts(), &[], &places, "")
+            .is_err());
+        assert_eq!(state.pan, (0, 0));
+    }
+    assert!(state
+        .update(
+            &json!({"op":"layer","key":"inconnue"}),
+            &hosts(),
+            &[],
+            &places,
+            ""
+        )
+        .is_err());
+}
+
+#[test]
+fn national_and_foreign_sites_keep_their_coordinates_and_scope() {
+    let mut state = State::default();
+    let mut places = BTreeMap::from([
+        ("AA".into(), place("Ouest", 48.12, -1.7)),
+        ("BB".into(), place("Est", 48.58, 7.75)),
+        ("CC".into(), place("Sud", 43.30, 5.37)),
+    ]);
+    let local = req(&mut state, &places, "open", "");
+    let html = local["html"].as_str().unwrap();
+    assert!(html.contains(r#"class="geo-land""#) && html.contains("geo-names"));
+    assert!(!html.contains("geo-communes"));
+    places.insert("DD".into(), place("Outre-mer", -20.88, 55.45));
+    let remote = req(&mut state, &places, "zoom", "DD");
+    let html = remote["html"].as_str().unwrap();
+    assert!(html.contains("geo-grid") && !html.contains("geo-land"));
+    assert!(html.contains("-20.8800° / 55.4500°"));
+    assert_eq!(req(&mut state, &places, "lots", "DD")["focus"], json!([4]));
+}

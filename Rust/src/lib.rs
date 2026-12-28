@@ -52,6 +52,8 @@ const TOOLS: &[&str] = &[
     "Terrain",
     "Lieux",
     "Entreprise",
+    "ClientWapt",
+    "Pack",
     "Reglages",
     "Analyse",
     "Lots",

@@ -2,7 +2,7 @@
 use super::*;
 
 const CSV: &str =
-    "CSV GLPI Pilot invalide. Vérifiez le séparateur, les villes, les sites et les coordonnées.";
+    "CSV de sites invalide. Vérifiez le séparateur, les communes, les sites et les coordonnées.";
 const CONFLICT: &str =
     "Un code et un libellé désignent des lieux différents. Corrigez le conflit avant la fusion.";
 

@@ -375,6 +375,23 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
 .ws-out h3{font-size:15px}
 .ws-out .ws-grid,.ws-out .ws-pair{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(224px,100%),1fr))}
 .ws-out .ws-pair{grid-template-columns:repeat(auto-fit,minmax(min(357px,100%),1fr))}
+#Annuaire .ad-explorer{align-items:start}
+#Annuaire .ad-browser{gap:10px}
+#Annuaire .ad-trail,#Annuaire .ad-pins{gap:4px}
+#Annuaire :is(.ad-trail,.ad-pins) button{padding:4px 8px;min-height:28px;overflow-wrap:anywhere}
+#Annuaire .ad-filter .field{flex:1 1 175px}
+#Annuaire .ad-tree{padding:5px;max-height:clamp(195px,38vh,450px)}
+#Annuaire .ad-item{display:flex;align-items:stretch;border-radius:8px;min-height:34px}
+#Annuaire .ad-item:has([aria-selected=true]){background:var(--wx-soft);box-shadow:inset 3px 0 var(--wx-accent)}
+#Annuaire .ad-item:hover{background:var(--wx-hover)}
+#Annuaire .ad-indent{width:clamp(8px,1vw,16px);flex:none;border-right:1px solid var(--line)}
+#Annuaire .ad-toggle,#Annuaire .ad-spacer{flex:0 0 30px;padding:0;min-width:0;font-size:17px}
+#Annuaire .ad-unit{flex:1;min-width:0;padding:5px 6px;justify-content:flex-start;gap:8px;text-align:left;color:var(--ink);font-weight:550}
+#Annuaire .ad-unit[aria-selected=true]{font-weight:720;color:var(--wx-accent)}
+#Annuaire .ad-unit small{margin-left:auto;color:var(--secondary);font-variant-numeric:tabular-nums}
+#Annuaire .ad-name{min-width:0;overflow-wrap:anywhere}
+#Annuaire .ad-kind{padding:2px 4px;font-size:10px;letter-spacing:.04em;border:1px solid var(--line);border-radius:5px;color:var(--secondary)}
+#Annuaire .ad-path{display:block;user-select:text;white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;padding:10px;background:var(--wx-soft);border-radius:8px}
 .ws-out .ws-metric{display:flex;flex-direction:column;align-items:start;gap:5px;border:1px solid var(--line);border-radius:12px;padding:14px 16px;background:linear-gradient(115deg,var(--wx-raised),var(--wx-soft));color:var(--secondary);font-size:13px;font-weight:600;min-width:0}
 .ws-out .ws-metric>strong{font-variant-numeric:tabular-nums;font-weight:720;letter-spacing:-.03em;color:var(--wx-accent);font-size:25px;line-height:1.25}
 .ws-out .ws-metric:nth-child(3n+2)>strong{color:var(--teal)}
@@ -418,6 +435,61 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
 .ws-map{stroke:none;width:100%;height:auto;display:block;max-height:62vh;border-radius:12px}
 .ws-map g[data-op]{cursor:pointer}
 .ws-map g[data-op]:is(:focus,:hover) rect{stroke:#003b97;stroke-width:3}
+#Terrain [data-studio]{container-type:inline-size}
+#Terrain .geo-tools{padding-block:12px;gap:10px}
+#Terrain .geo-tools .ws-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
+#Terrain .geo-tools .ws-metric{gap:1px;padding:5px 12px;border:0;border-left:3px solid var(--wx-grid);border-radius:0;background:none;font-size:12px}
+#Terrain .geo-tools .ws-metric strong{font-size:21px}
+.geo-layout{display:grid;grid-template-columns:minmax(0,1fr) clamp(254px,26%,342px);align-items:start;gap:13px}
+.geo-layout.is-expanded{grid-template-columns:minmax(0,1fr)}
+#Terrain .geo-view{padding:14px;gap:9px}
+#Terrain .geo-info{gap:12px}
+#Terrain .geo-info h3{font-size:18px}
+.geo-meter{display:flex;align-items:center;gap:12px;color:var(--wx-warn);font-variant-numeric:tabular-nums}
+.geo-meter progress{width:0;flex:1;height:11px;accent-color:var(--wx-4)}
+#Terrain .geo-layers{gap:3px;padding:3px;background:var(--wx-soft);border-radius:10px}
+#Terrain .geo-layers button{min-height:30px;font-size:12px;color:var(--secondary)}
+#Terrain .geo-layers button[aria-pressed=true]{border-color:var(--line);background:var(--surface);color:var(--wx-accent);box-shadow:var(--shadow)}
+#Terrain .geo-zoom .outline{font:600 19px/1 "Segoe UI",sans-serif;width:34px;padding:3px}
+.geo-local{color:var(--teal);font-size:12px;font-weight:600;background:var(--teal-soft);padding:4px 9px;border-radius:20px}
+.geo-stage{--land:#f8f6e9;--water:#d9ecf6;--coast:#719ba8;--boundary:#c3bfa8;--label:#655f52;position:relative;overflow:hidden;
+ border:1px solid var(--line);border-radius:12px;background:var(--water)}
+:root[data-theme=dark] .geo-stage{--land:#304556;--water:#132b44;--coast:#65a3b6;--boundary:#506877;--label:#c3d6e0}
+.geo-base{fill:transparent}
+.geo-grid{stroke:var(--coast);stroke-width:.7;opacity:.34;stroke-dasharray:3 5}
+.geo-land{fill:var(--land);stroke:var(--coast);stroke-width:.85}
+.geo-land.local{stroke-width:1.55}
+.geo-communes{stroke:var(--boundary);stroke-width:.8;fill:none}
+.geo-names{fill:var(--label);font:500 10px "Segoe UI",sans-serif;pointer-events:none}
+.geo-compass circle,.geo-ruler rect{fill:var(--surface);opacity:.94}
+.geo-ruler path{stroke:var(--ink);stroke-width:2}
+.geo-compass path,.geo-compass text,.geo-ruler text{fill:var(--ink)}
+.geo-ruler text{font:600 13px "Segoe UI",sans-serif}
+.geo-stage .ws-map{user-select:none;max-height:70vh;outline-offset:-3px}
+.geo-stage.movable .ws-map{cursor:grab;touch-action:none}
+.geo-stage.movable .ws-map.dragging{cursor:grabbing}
+.geo-stage .ws-map.dragging .geo-plane{pointer-events:none}
+.geo-layout.is-expanded .ws-map{max-height:78vh}
+.geo-stage .ws-map g[data-map-pin]{outline:none;filter:drop-shadow(0 1px 2px #172e4738)}
+.geo-stage .ws-map g[data-map-pin][aria-pressed=true] rect{stroke:var(--navy);stroke-width:3.2}
+.geo-stage .ws-map g[data-map-pin]:is(:hover,:focus-visible) rect{stroke:var(--wx-accent);stroke-width:4}
+.geo-tip{position:absolute;z-index:2;max-width:min(290px,96%);font-size:12px;font-weight:600;line-height:1.5;padding:8px 11px;background:var(--wx-raised);
+ border:1px solid var(--line);border-radius:10px;color:var(--ink);box-shadow:var(--wx-popup-shadow);pointer-events:none}
+.geo-tip:empty{display:none}
+.geo-legend,.geo-legend span{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.geo-legend{column-gap:13px;font-size:12px;color:var(--secondary)}
+.geo-legend span::before{content:"";width:10px;height:10px;border-radius:50%;background:#3854bf}
+.geo-legend span:nth-child(2)::before{background:#c03967}
+.geo-legend span:nth-child(3)::before{background:#af650f}
+.geo-legend span:nth-child(4)::before{background:#08796d}
+.geo-legend span:nth-child(5)::before{background:#63718a}
+#Terrain .geo-source{font-size:11px}
+@container (max-width:825px){.geo-layout{grid-template-columns:minmax(0,1fr)}}
+@container (max-width:568px){
+ #Terrain .geo-tools .ws-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #Terrain .geo-view{padding:10px}
+ #Terrain .geo-layers button{font-size:11px;padding:4px 5px}
+}
 .ws-out>.actions{justify-content:flex-end;margin-bottom:10px}
 .ws-out .card button:focus-visible{outline:2px solid var(--wx-accent);outline-offset:3px}
 .ws-out td details[open] .ws-grid{grid-template-columns:1fr}
@@ -492,7 +564,7 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
 <aside>
  <div class="brand">
   <svg viewBox="0 0 40 40" aria-hidden="true"><defs><linearGradient id="brand" x2="95%" y2="100%"><stop stop-color="#02bfd2"/><stop offset=".5" stop-color="#1768ff"/><stop offset="1" stop-color="#8156f5"/></linearGradient></defs><rect width="40" height="40" rx="12" fill="url(#brand)"/><path d="M7.5 12 14 29 20 17 26 29 32.5 12" stroke="white" stroke-width="3.5" fill="none"/><circle cx="20" cy="10" r="2.3" fill="#93fbfa"/></svg>
-  <div><strong>WAPTEXT</strong><span>Parc WAPT · 3.5-1</span></div>
+  <div><strong>WAPTEXT</strong><span>Parc WAPT · 3.5-2</span></div>
  </div>
 
  <nav aria-label="Outils" id="nav"></nav>
@@ -530,6 +602,8 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
   </section>
   <section class="page" id="Terrain" hidden><div class="ws-out" data-studio></div></section>
   <section class="page" id="Lieux" hidden><div class="ws-out" data-studio></div></section>
+  <section class="page" id="ClientWapt" hidden><div class="ws-out" data-studio></div></section>
+  <section class="page" id="Pack" hidden><div class="ws-out" data-studio></div></section>
   <section class="page" id="Entreprise" hidden><div class="ws-out" data-studio></div></section>
   <section class="page" id="Reglages" hidden><div class="ws-out" data-studio></div></section>
   <section class="page" id="Annuaire" hidden><div class="ws-out" data-studio></div></section>
@@ -750,7 +824,7 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
   <section class="page" id="Ou" hidden>
    <div class="pe-grid">
     <div class="card">
-     <div class="between"><div class="title-row"><span class="icon-box"><i data-i="move"></i></span><h2>Emplacement du poste</h2></div><span class="tag blue">Pesto</span></div>
+     <div class="between"><div class="title-row"><span class="icon-box"><i data-i="move"></i></span><h2>Emplacement du poste</h2></div><span class="tag blue">Unité d’organisation</span></div>
      <div class="pe-codes">
       <label class="field"><span>Site de destination</span><input id="ouSite" maxlength="2" placeholder="2 lettres" autocomplete="off" spellcheck="false"></label>
       <button id="ouRestore" class="outline">Site du nom actuel</button>
@@ -773,7 +847,7 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
   <section class="page" id="Renommer" hidden>
    <div class="pe-grid">
     <div class="card">
-     <div class="between"><div class="title-row"><span class="icon-box"><i data-i="edit"></i></span><h2>Nom du poste</h2></div><span class="tag blue">Pesto</span></div>
+     <div class="between"><div class="title-row"><span class="icon-box"><i data-i="edit"></i></span><h2>Nom du poste</h2></div><span class="tag blue">Renommage</span></div>
      <div class="segment" role="group" aria-label="Mode de choix du nom"><button id="autoMode" aria-pressed="true">Premier numéro disponible</button><button id="manualMode" aria-pressed="false">Saisie manuelle</button></div>
      <div id="autoFields" class="stack">
       <div class="row wrap" id="peTypes" role="group" aria-label="Type du poste"></div>
@@ -903,6 +977,10 @@ const hide=(id,yes)=>{$(id).hidden=!!yes};
 const el=(tag,cls='',text='')=>{const out=document.createElement(tag);out.className=cls;out.textContent=text;return out};
 const svgNS='http://www.w3.org/2000/svg';
 const icons={
+ client:'M3 4H21V20H3ZM7 9L10 12L7 15M13 13L15 15L19 10',
+ bundle:'M3 4H21V9H3ZM5 9V21H19V9M10 13H14',
+ company:'M3 21H21M5 21V3H15V21M15 10H19V21M8 7H9M11 7H12M8 11H9M11 11H12M9 21V16H11V21',
+ location:'M20 10C20 16 12 22 12 22S4 16 4 10A8 8 0 1 1 20 10ZM15 10A3 3 0 1 1 9 10A3 3 0 1 1 15 10Z',
  terminal:'M3 4H21V20H3ZM7 9L10 12L7 15M12 15H17',
  monitor:'M4 3H20Q22 3 22 5V15Q22 17 20 17H4Q2 17 2 15V5Q2 3 4 3ZM12 17V21M8 21H16',
  wave:'M2 12H7L10 4 14 20 17 12H22',
@@ -967,15 +1045,17 @@ const pages={
  Journaux:['Agent WAPT','Journaux','logs','Consultez les derniers fichiers de l’agent ou les rapports d’installation.'],
  Toolbox:['Agent WAPT','Boîte à outils','tools','Diagnostic des postes, comparaison, inventaire et suivi des déploiements WAPT.'],
  Annuaire:['Annuaire','Explorateur AD','tree','Parcourez les unités, comparez les appartenances et rapprochez les objets des postes WAPT.'],
- Interventions:['Annuaire','Atelier Pesto','edit','Préparez vos lots de renommage et de rangement avant de vérifier chaque poste.'],
+ Interventions:['Annuaire','Renommage par lot','edit','Préparez les noms et les unités de destination, puis vérifiez chaque poste.'],
  Renommer:['Annuaire','Renommage','edit','Vérifiez la disponibilité du nouveau nom dans le domaine.'],
  Ou:['Annuaire','Rangement OU','tree','Vérifiez les deux emplacements avant de déplacer le poste dans l’annuaire.'],
  Laps:['Annuaire','Windows LAPS','key','Consultez le compte local géré du poste sélectionné avec les droits du compte actif.'],
  Serveur:['Serveur WAPT','Serveur','network','État du serveur, sites Active Directory et unités d’organisation.'],
  Depot:['Serveur WAPT','Dépôt privé','box','Consultez les versions, suivez les installations et préparez vos paquets.'],
  acl:['Serveur WAPT','Droits et ACL','key','Identifiez les habilitations déclarées et les points à vérifier.'],
- Entreprise:['Configuration','Entreprise','settings','Vérifiez les éléments détectés et les règles de votre organisation.'],
- Lieux:['Configuration','Sites et lieux','tree','Associez les codes du parc aux sites géolocalisés, sans modifier l’annuaire.'],
+ ClientWapt:['Configuration','Client WAPT','client','Localisez wapt-get et vérifiez les fonctions disponibles sur ce poste.'],
+ Pack:['Configuration','Pack de configuration','bundle','Préparez des réglages par défaut pour les postes de vos collègues.'],
+ Entreprise:['Configuration','Entreprise','company','Vérifiez les éléments détectés et les règles de votre organisation.'],
+ Lieux:['Configuration','Sites et lieux','location','Associez les codes du parc aux sites géolocalisés, sans modifier l’annuaire.'],
  Reglages:['Configuration','Réglages et transferts','settings','Personnalisez votre environnement ou transférez vos préférences vers une autre installation.'],
  Compte:['Configuration','Comptes','user','Gérez les profils WAPTEXT ou utilisez un autre compte pour cette fenêtre.'],
  Menu:['Configuration','Menu WAPT','menu','Configurez les outils externes de la console WAPT pour votre profil Windows.']
@@ -1168,11 +1248,138 @@ const studioView=(()=>{
  const snapshot=()=>window.wxSource?.current?.(),revision=()=>snapshot()?.revision??0;
  const allow='svg g title rect text circle line path polyline polygon section div span p small h2 h3 h4 dl dt dd i b strong form input textarea option select label button meter progress code pre details summary br table thead tbody tr th td ul li ol'.toUpperCase().split(' ');
  const attrs=new Set('role tabindex viewBox width height x y x1 y1 x2 y2 cx cy r rx fill fill-rule stroke stroke-width stroke-dasharray opacity text-anchor font-size font-weight d points class title type name value autocomplete placeholder checked disabled readonly maxlength minlength spellcheck inputmode rows cols min max selected scope open aria-label aria-pressed data-op data-key data-host data-view data-site data-rename required colspan'.split(' '));
+ const geoAttributes=new Set(['data-terrain','data-atlas','data-map-pin','data-map-tool','data-map-tip']);
+ let geoExpanded=false;
+ window.addEventListener('wxPage',()=>{if(page!=='Terrain')geoExpanded=false});
+ window.addEventListener('keydown',e=>{
+  if(page==='Terrain'&&geoExpanded&&e.key==='Escape'&&!document.querySelector('dialog[open]')){
+   e.preventDefault();root()?.querySelector('[data-map-tool=expand]')?.click()
+  }
+ });
+ function bindAtlas(n,previous){
+  const atlas=n.querySelector('[data-atlas]'),map=atlas?.querySelector('svg[role=group]');
+  if(!map){geoExpanded=false;return}
+  const expand=atlas.querySelector('[data-map-tool=expand]'),tip=atlas.querySelector('[data-map-tip]');
+  const stage=map.closest('.geo-stage'),movable=stage.classList.contains('movable');
+  const plane=map.querySelector('.geo-plane');
+  function resize(){
+   atlas.classList.toggle('is-expanded',geoExpanded);
+   expand.setAttribute('aria-pressed',String(geoExpanded));
+   expand.textContent=geoExpanded?'Réduire la carte':'Agrandir la carte';
+   tip.textContent=''
+  }
+  resize();
+  expand.addEventListener('click',()=>{
+   if(locked()||!current(n))return;
+   geoExpanded=!geoExpanded;resize();
+   atlas.scrollIntoView({block:'start'})
+  });
+  let drag=null;
+  for(const pin of map.querySelectorAll('g[data-map-pin]')){
+   const showTip=()=>{
+    if(drag)return;
+    tip.textContent=pin.getAttribute('aria-label');
+    const box=stage.getBoundingClientRect(),at=pin.getBoundingClientRect();
+    const x=at.left-box.left+(at.width-tip.offsetWidth)/2,y=at.top-box.top-tip.offsetHeight-9;
+    tip.style.left=Math.max(3,Math.min(x,stage.clientWidth-tip.offsetWidth-3))+'px';
+    tip.style.top=Math.max(3,Math.min(y<3?at.bottom-box.top+8:y,stage.clientHeight-tip.offsetHeight-3))+'px'
+   };
+   for(const event of ['pointerenter','focus'])pin.addEventListener(event,showTip);
+   for(const event of ['pointerleave','blur'])pin.addEventListener(event,()=>{tip.textContent=''})
+  }
+  function pan(x,y){
+   if(!locked()&&current(n)&&page==='Terrain')submit({dataset:{op:'pan',key:x+','+y}})
+  }
+  map.addEventListener('keydown',e=>{
+   if(e.altKey||e.ctrlKey||e.metaKey||locked())return;
+   const direction={ArrowRight:[96,0],ArrowLeft:[-96,0],ArrowUp:[0,-64],ArrowDown:[0,64]}[e.key];
+   if(direction&&movable){e.preventDefault();pan(...direction);return}
+   const op={'+':'zoom','-':'out','Home':'wide'}[e.key];
+   if(op){e.preventDefault();atlas.querySelector('button[data-op="'+op+'"]')?.click()}
+  });
+  if(movable){
+   const position=(e,matrix)=>new DOMPoint(e.clientX,e.clientY).matrixTransform(matrix);
+   map.addEventListener('pointerdown',e=>{
+    if(!e.isPrimary||e.button!==0||locked()||e.target.closest('[data-map-pin]'))return;
+    const matrix=map.getScreenCTM()?.inverse();
+    if(!matrix)return;
+    drag={id:e.pointerId,matrix,from:position(e,matrix)};
+    tip.textContent='';map.setPointerCapture(e.pointerId);map.classList.add('dragging')
+   });
+   function move(e,finish){
+    if(!drag||drag.id!==e.pointerId)return;
+    const point=position(e,drag.matrix);
+    const delta=(a,b)=>Math.max(-640,Math.min(640,Math.round(a-b)));
+    const dx=delta(drag.from.x,point.x),dy=delta(drag.from.y,point.y);
+    if(!finish){plane.setAttribute('transform','translate('+(-dx)+' '+(-dy)+')');return}
+    drag=null;plane.removeAttribute('transform');map.classList.remove('dragging');
+    if(e.type==='pointerup'&&Math.hypot(dx,dy)>3)pan(dx,dy)
+   }
+   map.addEventListener('pointermove',e=>move(e,false));
+   for(const event of ['pointerup','pointercancel','lostpointercapture'])map.addEventListener(event,e=>move(e,true))
+  }
+  if(previous?.closest('svg.ws-map'))map.focus({preventScroll:true});
+  if(previous?.dataset?.op==='layer')atlas.querySelector('button[data-op=layer][aria-pressed=true]')?.focus({preventScroll:true})
+ }
+ // Les flèches déplacent le focus. Entrée choisit le périmètre et seule
+ // l’ouverture d’un niveau inconnu demande une lecture des enfants directs.
+ for(const attr of ['aria-expanded','aria-level','aria-selected'])attrs.add(attr);
+ let branchAction=null;
+ function moveBranch(e){
+  if(e.ctrlKey||e.altKey||e.metaKey||!e.target.matches('.ad-unit'))return;
+  const tree=e.target.closest('.ad-tree'),items=[...tree.querySelectorAll('.ad-unit')];
+  const row=e.target,pos=items.indexOf(row),level=n=>Number(n?.getAttribute('aria-level'));
+  const toggle=row.closest('.ad-item').querySelector('.ad-toggle');
+  let next;
+  switch(e.key){
+   case 'ArrowDown': next=items[pos+1];break;
+   case 'ArrowUp': next=items[pos-1];break;
+   case 'Home': next=items[0];break;
+   case 'End': next=items.at(-1);break;
+   case 'ArrowRight':
+    if(row.getAttribute('aria-expanded')==='false')toggle?.click();
+    else if(level(items[pos+1])>level(row))next=items[pos+1];
+    break;
+   case 'ArrowLeft':
+    if(row.getAttribute('aria-expanded')==='true')toggle?.click();
+    else next=items.slice(0,pos).reverse().find(n=>level(n)<level(row));
+    break;
+   case 'F5': tree.closest('.ad-browser').querySelector('[data-op=tree]')?.click();break;
+   default:return
+  }
+  e.preventDefault();
+  if(next){for(const item of items)item.tabIndex=item===next?0:-1;next.focus()}
+ }
+ function restoreBranch(n,action){
+  const tree=n.querySelector('.ad-tree');
+  if(!action||!tree)return;
+  const form=n.querySelector('.ad-query');
+  if(form&&action.form){
+   for(const name of ['kind','match','query'])form.elements[name].value=action.form.elements[name].value;
+   form.elements.recursive.checked=action.form.elements.recursive.checked;
+   form.querySelector('details').open=action.form.querySelector('details').open
+  }
+  tree.scrollTop=action.scroll;
+  const items=[...tree.querySelectorAll('.ad-unit')];
+  const focus=action.op==='treeFilter'?n.querySelector('.ad-filter input'):
+   items.find(n=>n.dataset.key===action.key)||items.find(n=>n.getAttribute('aria-selected')==='true')||items[0];
+  if(!focus)return;
+  if(focus.matches('.ad-unit'))for(const item of items)item.tabIndex=item===focus?0:-1;
+  queueMicrotask(()=>{
+   if(!focus.isConnected||page!=='Annuaire'||locked())return;
+   focus.focus({preventScroll:true});
+   if(tree.contains(focus))focus.scrollIntoView({block:'nearest'})
+  })
+ }
  function submit(button,form){
   if(locked()||!root())return;
   const args=form?Object.fromEntries(new FormData(form)):{};
   args.op=button?.dataset.op||form?.dataset.op||'open';
   if(button?.dataset.key!=null)args.key=button.dataset.key;
+  branchAction=page==='Annuaire'&&button?.closest?.('.ad-browser')?
+   {op:args.op,key:['treeToggle','branch'].includes(args.op)?args.key:null,
+    scroll:['treePage','treeFilter'].includes(args.op)?0:root().querySelector('.ad-tree')?.scrollTop||0,
+    form:root().querySelector('.ad-query')}:null;
   const map=new Map((snapshot()?.hosts||[]).map((h,i)=>[h,i]));
   const selected=(window.wxPostes?.selected?.()||[]).map(h=>map.get(h));
   if(send('Studio',{module:page,form:args,selected,revision:revision()})&&page==='Annuaire'&&args.op!=='open')hide('stop',false)
@@ -1183,6 +1390,8 @@ const studioView=(()=>{
   queueMicrotask(()=>{if(id===page&&!locked())submit()})
  }
  function clear(){
+  geoExpanded=false;
+  branchAction=null;
   for(const n of sections){n.replaceChildren();delete n.dataset.revision}
   enter()
  }
@@ -1212,6 +1421,7 @@ const studioView=(()=>{
   });
   n.addEventListener('submit',e=>{e.preventDefault();if(!locked()&&current(n))submit(e.submitter||e.target.querySelector('button[data-op]'),e.target)});
   n.addEventListener('keydown',e=>{
+   if(page==='Annuaire'&&!locked()&&e.target.matches('.ad-unit'))moveBranch(e);
    if(['Enter',' '].includes(e.key)&&e.target.matches('g[data-op]')){e.preventDefault();if(!locked()&&current(n))submit(e.target);return}
    if(e.key==='Enter'&&e.target.matches('input:not([type=checkbox])')&&e.target.form&&!e.isComposing){
     const f=e.target.form,b=f.querySelector('button.gradient[data-op],button[type=submit]')||f.querySelector('button[data-op]');
@@ -1221,23 +1431,27 @@ const studioView=(()=>{
  }
  function result(r){
   const n=root(),data=r.data||{};
+  const restore=branchAction;branchAction=null;
   if(!n)return;
   if(!r.ok){notice(r.error||'Lecture impossible.','error');return}
   if(data.module!==page||data.revision!==revision()||typeof data.html!=='string'){notice('Vue indisponible ou relevé modifié. Rouvrez l’écran.','warn');return}
   const template=document.createElement('template');template.innerHTML=data.html;
   for(const tag of template.content.querySelectorAll('*')){
    if(!allow.includes(tag.tagName.toUpperCase())){tag.remove();continue}
-   for(const a of tag.getAttributeNames())if(!attrs.has(a))tag.removeAttribute(a);
+   for(const a of tag.getAttributeNames())if(!attrs.has(a)&&!(data.module==='Terrain'&&geoAttributes.has(a)))tag.removeAttribute(a);
    if(tag.tagName==='INPUT'&&!['number','text','search','checkbox','radio','date','hidden'].includes(tag.type))tag.type='text'
   }
-  if(data.module==='Terrain'||data.module==='Reglages'||data.module==='Lieux'){
+  if(data.module==='Terrain'||['Reglages','Lieux','Entreprise','Pack','ClientWapt'].includes(data.module)){
    const tools=el('div','actions');
-   for(const [id,title,img] of (data.module==='Terrain'?[['Lieux','Configurer les lieux','settings'],['Postes','Postes','monitor']]:[['Entreprise','Profil d’entreprise','settings'],['Reglages','Réglages et transferts','list'],['Lieux','Sites et lieux','tree']])){
+   for(const [id,title,img] of (data.module==='Terrain'?[['Lieux','Configurer les lieux','settings'],['Postes','Postes','monitor']]:[['Entreprise','Entreprise','settings'],['ClientWapt','Client WAPT','settings'],['Pack','Pack de configuration','settings'],['Reglages','Réglages et transferts','list'],['Lieux','Sites et lieux','tree']])){
     if(page!==id){const b=button(title,img,'outline');b.dataset.view=id;tools.append(b)}
    }
    template.content.prepend(tools)
   }
+  const previousMapFocus=data.module==='Terrain'?document.activeElement:null;
   n.replaceChildren(template.content);n.dataset.revision=String(data.revision);
+  if(data.module==='Terrain')bindAtlas(n,previousMapFocus);
+  if(data.module==='Annuaire')restoreBranch(n,restore);
   notice(data.message||'Prêt.','ok');
   if(Array.isArray(data.focus)){
    const hosts=snapshot()?.hosts||[];
@@ -1434,7 +1648,7 @@ function show(next){
  sync()
 }
 function updateChip(){
- const isPc=!['Lots','Console','Terrain','Entreprise','Reglages','Lieux','Analyse','Interventions','Annuaire','Operations','Compte','Liste','Menu','Parc','Postes','Depot','Serveur','Toolbox','Requetes','deploiement','wads','acl'].includes(page);
+ const isPc=!['Lots','Console','Terrain','Pack','ClientWapt','Entreprise','Reglages','Lieux','Analyse','Interventions','Annuaire','Operations','Compte','Liste','Menu','Parc','Postes','Depot','Serveur','Toolbox','Requetes','deploiement','wads','acl'].includes(page);
  const info=window.wxEnterprise?.lab0===false?null:pc().match(/^[psv]990001([0-9a-z]{2})([0-9a-z]{3})\d{3}(?:\.|$)/i);
  const here=window.wxSource?.isLocal?.();
  set('targetInfo',here?'Ce poste':ip()||'');
@@ -1628,7 +1842,7 @@ function receive(event){
   switch(action){
    case 'Init':
     window.dispatchEvent(new CustomEvent('wxPrefs',{detail:data.style||{}}));
-    if(data.enterprise){window.wxEnterprise=data.enterprise;document.querySelector('.brand span').textContent=data.enterprise.label+' · 3.5-1'}
+    if(data.enterprise){window.wxEnterprise=data.enterprise;document.querySelector('.brand span').textContent=data.enterprise.label+' · 3.5-2'}
     if(data.engine)document.querySelector('.brand span').title='Moteur '+data.engine;
     window.wxPins?.init?.(data.pins||[]);initialTarget=str(data.target);initialIP=str(data.ip);$('target').value=initialTarget;
     profileData(data);show(data.page);notice(data.message||'Prêt.');window.wxSource?.init?.(data);break;

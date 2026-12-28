@@ -64,7 +64,7 @@ fn host(out: &mut String, index: &Index, i: usize) {
         let _ = write!(out, "{name} <small>Identité à vérifier</small>");
     }
 }
-fn pager(out: &mut String, op: &str, page: usize, len: usize) -> usize {
+pub(super) fn pager(out: &mut String, op: &str, page: usize, len: usize) -> usize {
     let last = len.saturating_sub(1) / SIZE;
     let page = page.min(last);
     if last > 0 {
@@ -132,7 +132,7 @@ impl State {
         let mut out =
             String::from(r#"<div class="stack"><div class="between"><div class="actions">"#);
         for (tab, label) in [
-            ("search", "Explorateur"),
+            ("search", "Explorateur AD"),
             ("observations", "Utilisateurs et postes"),
             ("comparison", "Comparer les groupes"),
             ("archive", "Objets déjà lus"),
@@ -173,99 +173,24 @@ impl State {
         out
     }
 
-    fn branch_button(&self, out: &mut String, i: usize) {
-        let b = &self.branches[i];
-        let class = if i == self.branch { "soft" } else { "link" };
-        let _ = write!(
-            out,
-            r#"<button class="{class}" data-op="branch" data-key="{i}" title="{}">{}</button>"#,
-            e(&b.dn),
-            e(&b.name)
-        );
-    }
-
     fn explorer(&self, out: &mut String) {
         let b = &self.branches[self.branch];
-        out.push_str(r#"<div class="ws-pair"><section class="card"><div class="between"><h2>Arborescence</h2>"#);
-        if self.branch != 0 {
-            let act = if self.pins.contains(&self.branch) {
-                "Détacher"
-            } else {
-                "Épingler"
-            };
-            let _ = write!(
-                out,
-                r#"<button class="outline" data-op="pin">{act} cette unité</button>"#
-            );
-        }
-        out.push_str(r#"</div><div class="actions">"#);
-        let mut trail = vec![self.branch];
-        while let Some(&node) = trail.last().filter(|n| **n != 0) {
-            trail.push(self.branches[node].parent)
-        }
-        for (level, &id) in trail.iter().rev().enumerate() {
-            if level > 0 {
-                out.push_str("<small>›</small>")
-            }
-            self.branch_button(out, id)
-        }
-        out.push_str("</div>");
-        if !self.pins.is_empty() {
-            out.push_str(r#"<div class="actions"><span class="caps">Favoris</span>"#);
-            for &id in &self.pins {
-                self.branch_button(out, id)
-            }
-            out.push_str("</div>")
-        }
-        if let Some(children) = &b.children {
-            let _ = write!(
-                out,
-                r#"<div class="between"><span class="caps">Sous-unités · {}</span><button class="link" data-op="tree">Actualiser les branches</button></div>"#,
-                children.len()
-            );
-            let needle = fold(&b.needle);
-            let visible = children
-                .iter()
-                .copied()
-                .filter(|&id| {
-                    if needle.is_empty() {
-                        return true;
-                    }
-                    let name = fold(&self.branches[id].name);
-                    needle.split_whitespace().all(|word| name.contains(word))
-                })
-                .collect::<Vec<_>>();
-            if children.len() > 12 || !needle.is_empty() {
-                let _ = write!(
-                    out,
-                    r#"<form class="actions"><label class="field fill"><span>Dans les sous-unités · {}</span>
-                    <input type="search" name="filter" value="{}" maxlength="128" placeholder="Nom de l’unité"></label>
-                    <button class="soft" data-op="treeFilter">Filtrer</button></form>"#,
-                    visible.len(),
-                    e(&b.needle)
-                );
-            }
-            if !visible.is_empty() {
-                let start = pager(out, "treePage", b.page, visible.len());
-                out.push_str(r#"<div class="ws-scroll"><div class="actions">"#);
-                for &id in visible.iter().skip(start).take(SIZE) {
-                    self.branch_button(out, id)
-                }
-                out.push_str("</div></div>")
-            }
-            warn(out, &b.warning);
-        } else {
-            out.push_str(r#"<div class="actions"><button class="soft" data-op="tree">Charger les sous-unités</button></div>
-                <p>Choisissez une unité ou lancez une recherche depuis la racine.</p>"#);
-        }
+        out.push_str(r#"<div class="ws-pair ad-explorer">"#);
+        self.tree_panel(out);
         let req = &self.directory_form;
         let _ = write!(
             out,
-            r#"</section><form class="card"><h2>Rechercher dans {}</h2>
+            r#"<form class="card ad-query"><h2>Rechercher dans {}</h2>
+             <details><summary>Chemin LDAP</summary><code class="ad-path">{}</code></details>
              <label class="field"><span>Nom, compte ou adresse DNS</span>
              <input name="query" type="search" value="{}" maxlength="128" placeholder="Nom complet ou début de nom" autocomplete="off"></label>
              <div class="actions">"#,
             e(&b.name),
+            e(if self.branch == 0 {
+                &crate::enterprise::active().scope
+            } else {
+                &b.dn
+            }),
             e(field(req, "query"))
         );
         select(
@@ -293,9 +218,10 @@ impl State {
         );
         let _ = write!(
             out,
-            r#"</div><label class="check"><input type="checkbox" name="recursive" value="1"{}>Inclure les sous-unités</label>
-             <div class="actions"><button class="gradient" data-op="find">Rechercher</button>
-             <button class="outline" data-op="list" title="Lister les objets du type choisi, sans critère de nom">Afficher le contenu</button></div></form></div>"#,
+            r#"</div><label class="check"><input type="checkbox" name="recursive" value="1"{1}>Inclure les sous-unités</label>
+             <div class="actions"><button class="gradient" data-op="find"{0}>Rechercher</button>
+             <button class="outline" data-op="list"{0} title="Lister les objets du type choisi, sans critère de nom">Afficher le contenu</button></div></form></div>"#,
+            disabled(!b.live),
             check(req["recursive"] == true)
         );
     }

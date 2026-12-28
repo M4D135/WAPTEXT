@@ -1,5 +1,5 @@
 package           : DEMO00-WaptExternalTools
-version           : 3.5-1
+version           : 3.5-2
 architecture      : x64
 section           : base
 priority          : optional
@@ -33,7 +33,7 @@ package_uuid      : a8a88398-a84d-470c-a2e4-e084b528ef43
 valid_from        : 
 valid_until       : 
 forced_install_on : 
-changelog         : Carte des sites, profils entreprise, widgets de requêtes, analyse du parc, explorateur AD, atelier Pesto et suivi des opérations.
+changelog         : Carte des sites, profils entreprise, widgets de requêtes, analyse du parc, explorateur AD, renommage et rangement et suivi des opérations.
 min_os_version    : 10.0
 max_os_version    : 
 icon_sha256sum    : 

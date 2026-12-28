@@ -85,6 +85,12 @@ function bridge(){
    assert.deepEqual(await last(),{action:'Decision',approved,token:'simulation'})
   };
   await page.goto(url);await ready();
+  const legacy=/\b(?:Pesto|Domenia|GLPI)\b/i;
+  for(const id of ['#Renommer','#Ou','#machinePesto','#nav [data-go="Interventions"]']){
+   assert.doesNotMatch(await page.locator(id).textContent(),legacy,id)
+  }
+  assert.match(await page.locator('#machinePesto').textContent(),/Renommage par lot/);
+  assert.match(await page.locator('#nav [data-go="Interventions"]').textContent(),/Renommage par lot/);
   assert(await page.isVisible('#Renommer #accessBar'));
   assert.equal(await page.inputValue('#site'),'AA');
   assert.equal(await page.inputValue('#service'),'001');
@@ -158,6 +164,6 @@ function bridge(){
   assert(await page.locator('#main').evaluate(n=>n.scrollWidth<=n.clientWidth+1));
   assert.deepEqual(await page.evaluate(()=>window.calls.filter(v=>['Rename','Move','Decision','Restart'].includes(v.action)).map(v=>v.action)),['Rename','Decision','Rename','Decision','Move','Decision']);
   assert.deepEqual(faults,[]);
-  console.log('Pesto OK · sites et services, types, PR/808, homonymes, contrôles et confirmations, changement de compte, clair/sombre.')
+  console.log('Renommage et déplacement OK · sites et services, types, PR/808, homonymes, contrôles et confirmations, changement de compte, clair/sombre.')
  }finally{await browser.close()}
 })().catch(err=>{console.error(err);process.exitCode=1});

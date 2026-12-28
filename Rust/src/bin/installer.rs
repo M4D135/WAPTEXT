@@ -30,12 +30,13 @@ mod native {
     use windows::core::{w, Interface, GUID, HSTRING, PCWSTR};
     use windows::Win32::{
         Foundation::{CloseHandle, GetLastError, ERROR_ALREADY_EXISTS, ERROR_FILE_NOT_FOUND},
+        Storage::FileSystem::MoveFileW,
         System::{Com::*, Registry::*, Threading::CreateMutexW},
         UI::{Shell::*, WindowsAndMessaging::*},
     };
     const KEY: PCWSTR =
         w!("Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\DEMO00-WAPTEXT-User");
-    const LABEL: &str = "WAPTEXT personnel";
+    const LABEL: &str = "WAPTEXT";
     type Result<T> = io::Result<T>;
     fn err(t: &str) -> io::Error {
         io::Error::other(t)
@@ -132,56 +133,124 @@ mod native {
         let file: IPersistFile = link.cast()?;
         if verify {
             file.Load(&HSTRING::from(path.as_os_str()), STGM_READ)?;
-            let mut out = [0u16; 32768];
+            // Seuls les raccourcis produits sans personnalisation par
+            // l’installeur peuvent être déplacés ou retirés.
+            let mut out = vec![0u16; 32768];
+            let equals = |buf: &[u16], path: &Path| {
+                buf.iter().position(|v| *v == 0).is_some_and(|end| {
+                    String::from_utf16(&buf[..end]).is_ok_and(|s| Path::new(&s) == path)
+                })
+            };
             link.GetPath(&mut out, std::ptr::null_mut(), SLGP_RAWPATH.0 as u32)?;
-            let target = String::from_utf16_lossy(
-                &out[..out.iter().position(|v| *v == 0).unwrap_or(out.len())],
-            );
-            return Ok(Path::new(&target) == app);
+            if !equals(&out, app) {
+                return Ok(false);
+            }
+            out.fill(0);
+            link.GetWorkingDirectory(&mut out)?;
+            if app.parent().is_none_or(|dir| !equals(&out, dir)) {
+                return Ok(false);
+            }
+            out.fill(0);
+            link.GetArguments(&mut out)?;
+            if out[0] != 0 {
+                return Ok(false);
+            }
+            link.GetDescription(&mut out)?;
+            if out[0] != 0 || link.GetHotkey()? != 0 || link.GetShowCmd()? != SW_SHOWNORMAL {
+                return Ok(false);
+            }
+            let mut icon = 0;
+            link.GetIconLocation(&mut out, &mut icon)?;
+            return Ok(icon == 0 && (out[0] == 0 || equals(&out, app)));
         }
         link.SetPath(&HSTRING::from(app.as_os_str()))?;
         link.SetWorkingDirectory(&HSTRING::from(app.parent().unwrap().as_os_str()))?;
         file.Save(&HSTRING::from(path.as_os_str()), true)?;
         Ok(true)
     }
+    // MoveFileW refuse une destination existante. Ne jamais écraser
+    // un raccourci apparu entre la vérification et la publication.
+    unsafe fn move_link(from: &Path, to: &Path) -> Result<()> {
+        MoveFileW(
+            &HSTRING::from(from.as_os_str()),
+            &HSTRING::from(to.as_os_str()),
+        )
+        .map_err(io::Error::other)
+    }
+
     unsafe fn integrate(root: &Path, path: &Path, remove: bool) -> Result<()> {
         let had_key = owned_key(root)?;
+        if remove && !had_key {
+            return Ok(());
+        }
         let app = root.join(APP);
-        let had_link = exists(path)?;
-        if had_link && !shortcut(path, &app, true).unwrap_or(false) {
-            if !remove {
-                return Err(err(
-                    "Raccourci personnel déjà utilisé par une autre application.",
-                ));
+        let legacy = path.with_file_name("WAPTEXT personnel.lnk");
+        let our_link = |p: &Path| {
+            had_key
+                && p.metadata()
+                    .is_ok_and(|m| m.is_file() && m.len() <= 256 * 1024)
+                && shortcut(p, &app, true).unwrap_or(false)
+        };
+        let present = exists(path)?;
+        let current = present && our_link(path);
+        if !remove && present && !current {
+            return Err(err(
+                "Raccourci WAPTEXT déjà utilisé ou personnalisé. Il est conservé.",
+            ));
+        }
+        let old = had_key && exists(&legacy)? && our_link(&legacy);
+        // Une migration simple conserve le contenu et les métadonnées du
+        // fichier original. Le conflit de nom a été écarté avant toute écriture.
+        let migrate = !remove && old && !present;
+        let new = !remove && !present && !old;
+        if migrate {
+            move_link(&legacy, path)?;
+        } else if new {
+            let tmp = path.with_file_name(format!("{}.lnk", unique("menu")));
+            if exists(&tmp)? {
+                return Err(err("Raccourci temporaire déjà présent."));
             }
-        } else if remove {
-            if had_link {
-                fs::remove_file(path)?;
+            let publish = shortcut(&tmp, &app, false)
+                .map_err(io::Error::other)
+                .and_then(|_| move_link(&tmp, path));
+            if let Err(e) = publish {
+                let _ = fs::remove_file(&tmp);
+                return Err(e);
             }
-            if had_key {
-                if let Err(e) = RegDeleteKeyW(HKEY_CURRENT_USER, KEY).ok() {
-                    if had_link {
-                        let _ = shortcut(path, &app, false);
-                    }
-                    return Err(io::Error::other(e));
+        }
+        // En cas d'échec du retrait ou d'un doublon lors d'une mise à jour,
+        // restituer les octets d'origine, sans fabriquer un nouveau raccourci.
+        let mut saved = Vec::new();
+        let result = (|| -> Result<()> {
+            for (file, retire) in [
+                (path, remove && current),
+                (legacy.as_path(), old && !migrate),
+            ] {
+                if retire {
+                    let bytes = fs::read(file)?;
+                    fs::remove_file(file)?;
+                    saved.push((file, bytes));
                 }
             }
-            return Ok(());
-        } else if !had_link {
-            shortcut(path, &app, false).map_err(io::Error::other)?;
-        }
-        if remove {
-            if had_key {
+            if remove {
                 RegDeleteKeyW(HKEY_CURRENT_USER, KEY)
                     .ok()
-                    .map_err(io::Error::other)?;
+                    .map_err(io::Error::other)
+            } else {
+                register(root)
             }
-        } else if let Err(e) = register(root) {
+        })();
+        if let Err(e) = result {
             if !had_key {
                 let _ = RegDeleteKeyW(HKEY_CURRENT_USER, KEY);
             }
-            if !had_link {
-                let _ = fs::remove_file(path);
+            if migrate {
+                move_link(path, &legacy)?;
+            } else if new {
+                fs::remove_file(path)?;
+            }
+            for (file, bytes) in saved {
+                create(file, &bytes)?;
             }
             return Err(e);
         }
@@ -218,7 +287,7 @@ mod native {
         } else {
             "Installer ou mettre à jour"
         };
-        let question=format!("{verb} WAPTEXT personnel {VERSION} pour ce profil Windows ?\n\n{}\n\nFermez WAPTEXT avant de poursuivre. Les préférences et la version gérée par WAPT seront conservées.",root.display());
+        let question=format!("{verb} WAPTEXT {VERSION} pour ce profil Windows ?\n\n{}\n\nFermez WAPTEXT avant de poursuivre. Les préférences et la version gérée par WAPT seront conservées.",root.display());
         if !silent
             && !worker
             && dialog(&question, MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) != IDYES
@@ -262,9 +331,9 @@ mod native {
         let backup = result?;
         if !silent {
             let mut text = if remove {
-                "WAPTEXT personnel a été désinstallé.".to_string()
+                "WAPTEXT a été désinstallé.".to_string()
             } else {
-                format!("WAPTEXT personnel {VERSION} est installé.\nOuvrez WAPTEXT personnel dans le menu Démarrer. Le moteur WebView2 est requis. Pour les actions signées, vérifiez l’installation du client WAPT.")
+                format!("WAPTEXT {VERSION} est installé.\nOuvrez WAPTEXT dans le menu Démarrer. Le moteur WebView2 est requis. Pour les actions signées, vérifiez l’installation du client WAPT.")
             };
             if let Some(dir) = backup {
                 text.push_str(&format!(

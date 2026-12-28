@@ -1,6 +1,6 @@
 'use strict';
 // Rejoue les réponses produites par studio::tests::ecrans_synthetiques.
-// La carte, le zoom et le lot par site utilisent les rendus Rust sans service cartographique.
+// Les interactions de carte et les transferts utilisent les rendus Rust sans service cartographique.
 const goToPage=require('./navigation');
 const {chromium}=require('playwright');
 const fs=require('node:fs'),path=require('node:path');
@@ -32,9 +32,11 @@ function mock(views){
    if(action==='Api'&&v.op==='connect')return reply({...connection,hosts,revision:7});
    if(action==='SaveStyle'||action==='Convert')return reply();
    if(action==='Studio'){
-    const view=views[module+'-'+form.op];
+    const key=module+'-'+form.op+(form.op==='layer'?'-'+form.key:'');
+    const view=views[key];
     if(!view||view.module!==module||view.revision!==revision)throw new Error('Vue Rust absente ou périmée pour '+module+' / '+form.op);
-    if(form.op!=='open'&&form.key!=='VA')throw new Error('Code de site inattendu');
+    if(['site','zoom','lots','focus','focusFlags'].includes(form.op)&&form.key!=='VA')throw new Error('Code de site inattendu');
+    if(form.op==='lots'&&window.staleLot)return reply({...view,revision:revision-1});
     return reply(view)
    }
    throw new Error('Commande non prévue '+action)
@@ -44,6 +46,9 @@ function mock(views){
 
 (async()=>{
  const views=JSON.parse(fs.readFileSync(path.join(__dirname,'vues.json'),'utf8'));
+ for(const [name,view] of Object.entries(views)){
+  assert.doesNotMatch(view.html,/\b(?:Pesto|Domenia|GLPI)\b/i,'Libellé de projet résiduel dans '+name)
+ }
  const index=fs.readFileSync(path.join(__dirname,'../DEMO00-WaptExternalTools/pack/WAPTEXT/Web/index.html'),'utf8');
  const browser=await chromium.launch({executablePath:process.env.CHROME||undefined,headless:true});
  const failures=[];
@@ -96,13 +101,21 @@ function mock(views){
    fs.mkdirSync(process.env.WX_SCREENS,{recursive:true});
    await page.screenshot({path:path.join(process.env.WX_SCREENS,label+'.png'),animations:'disabled'})
   };
-  const map=page.locator('#Terrain svg.ws-map[role=group]');
+  const terrain=page.locator('#Terrain'),atlas=terrain.locator('[data-atlas]');
+  const map=terrain.locator('svg.ws-map[role=group]');
+  const tool=key=>terrain.locator('[data-map-tool="'+key+'"]');
+  const control=(op,key)=>terrain.locator('button[data-op="'+op+'"]'+(key?'[data-key="'+key+'"]':''));
+  const change=(op,key='')=>invoke('Terrain',()=>control(op,key).first().click(),{op,key});
   const checkMap=async()=>{
+   assert.equal(await atlas.count(),1,'Une seule surface de carte');
    assert.equal(await map.count(),1,'Une seule carte SVG');
    assert.equal(await map.getAttribute('viewBox'),'0 0 640 400');
    assert(await map.locator('path').count()>0,'Tracé de la carte absent');
    const groups=map.locator('g[role=button][data-op][tabindex="0"]');
    assert(await groups.count()>0,'Groupes cliquables absents');
+   assert.equal(await map.locator('g[data-map-pin]').count(),await groups.count());
+   assert.equal(await terrain.locator('[data-op=route],[data-op=add],[data-op=optimise]').count(),0);
+   assert.doesNotMatch(await terrain.innerText(),/tournée|itinéraire/i);
    assert(await groups.locator('text').evaluateAll(nodes=>nodes.length>0&&nodes.every(el=>getComputedStyle(el).stroke==='none')),
      'Les libellés de la carte héritent du contour des icônes');
    const rendered=await map.evaluate(el=>{
@@ -124,18 +137,72 @@ function mock(views){
    for(const [name,client,scroll] of widths)assert(client>0&&scroll<=client+1,id+' '+width+' '+name+' '+client+' / '+scroll);
    if(id==='Terrain')await checkMap()
   };
+  const expanded=async value=>{
+   assert.equal(await tool('expand').getAttribute('aria-pressed'),String(value));
+   assert.equal(await atlas.evaluate(el=>el.classList.contains('is-expanded')),value)
+  };
+  const testTools=async()=>{
+   const before=await studioCalls();
+   const pins=map.locator('g[data-map-pin]'),tip=terrain.locator('[data-map-tip]');
+   assert(await pins.count()>=2);
+   await pins.first().hover();await tip.waitFor({state:'visible'});
+   assert.equal(await tip.textContent(),await pins.first().getAttribute('aria-label'));
+   await page.mouse.move(1,1);
+   await pins.nth(1).focus();await tip.waitFor({state:'visible'});
+   assert.equal(await tip.textContent(),await pins.nth(1).getAttribute('aria-label'));
+   await tool('expand').click();await expanded(true);
+   assert.deepEqual(await studioCalls(),before,'Le survol, le focus et la vue agrandie restent locaux');
+   for(const key of ['volume','attention','status']){
+    await change('layer',key);
+    await expanded(true);
+    const active=terrain.locator('button[data-op=layer][aria-pressed=true]');
+    assert.equal(await active.count(),1);
+    assert.equal(await active.getAttribute('data-key'),key);
+    assert.equal(await terrain.locator('button[data-op=layer][aria-pressed=false]').count(),2);
+    assert.deepEqual(await page.evaluate(()=>wxPostes.batchInfo().indices),[0,1,2])
+   }
+   await page.keyboard.press('Escape');await expanded(false);
+   assert.equal((await studioCalls()).length,before.length+3);
+   await checkMap()
+  };
+  // Glisser le fond et non un repère. Choisir le point avec la transformation
+  // du SVG réellement affiché, y compris si la hauteur est limitée par la vue.
+  const dragLeft=async()=>{
+   const point=await map.evaluate(el=>{
+    const m=el.getScreenCTM(),dx=Math.round(96*m.a);
+    if(Math.round(dx/m.a)!==96)return null;
+    for(let y=100;y<=300;y+=40)for(let x=360;x<=560;x+=40){
+     const p=new DOMPoint(x,y).matrixTransform(m);
+     const a=Math.round(p.x),b=Math.round(p.y);
+     const clear=[a,a-dx].every(u=>{
+      const hit=document.elementFromPoint(u,b);
+      return hit&&el.contains(hit)&&!hit.closest('g[data-map-pin]')
+     });
+     if(clear)return {x:a,y:b,dx}
+    }
+    return null
+   });
+   assert(point,'Aucun fond de carte accessible au glisser');
+   await page.mouse.move(point.x,point.y);await page.mouse.down();
+   await page.mouse.move(point.x-point.dx,point.y,{steps:8});await page.mouse.up()
+  };
   await page.goto(url);
   await page.waitForFunction(()=>window.calls.some(c=>c.op==='probe'));await ready();
   await click('#dash-refresh');
   await page.fill('#apiUser','demo');await page.fill('#apiPass','simulation');
   await click('#apiSubmit');await ready();await nav('Postes');await ready();
   const names=['P990001AM001001','P990001CE001002','P990001NO001003'];
+  const va=Array.from({length:218},(_,i)=>13*i+12);
+  const signal=va.filter(i=>(i+1)%3===0||(i+1)%8===0||(i+1)%12===0);
+  const selectThree=async()=>{
+   await page.fill('#machineQuery',names.join('|'));
+   for(const name of names)await page.locator('#machines tbody tr').filter({hasText:name}).locator('input[type=checkbox]').check();
+   assert.equal(await page.locator('#machineSelected').getAttribute('data-count'),'3')
+  };
   assert.equal(await page.locator('#machineCount').getAttribute('data-count'),'2844');
-  await page.fill('#machineQuery',names.join('|'));
-  for(const name of names)await page.locator('#machines tbody tr').filter({hasText:name}).locator('input[type=checkbox]').check();
-  assert.equal(await page.locator('#machineSelected').getAttribute('data-count'),'3');
+  await selectThree();
 
-  const modules=['Terrain','Lieux','Entreprise','Reglages'];
+  const modules=['Terrain','Lieux','Entreprise','Reglages','ClientWapt','Pack'];
   const styles=new Map();
   for(const mode of ['light','dark']){
    if(mode==='dark')await theme('dark');
@@ -150,7 +217,7 @@ function mock(views){
      case 'Terrain':
       assert.match(await page.locator('#Terrain').innerText(),/26\s+Sites géolocalisés/);
       assert(await map.locator('g[data-op=site]').count()>0);
-      if(mode==='light')await shot('Carte34');
+      if(mode==='light'){await shot('Carte34');await testTools()}
       break;
      case 'Lieux': {
       const rows=page.locator('#Lieux table tbody tr');
@@ -176,6 +243,26 @@ function mock(views){
       await page.fill('#Entreprise [name=offset]','3');
       assert.equal(await page.inputValue('#Entreprise [name=offset]'),'3');
       break;
+     case 'ClientWapt':
+      assert.match(await card.innerText(),/Aucun client détecté/);
+      assert.equal(await page.locator('#ClientWapt [data-op=check]').count(),0);
+      assert(await page.isVisible('#ClientWapt [data-op=pick]'));
+      assert(await page.isVisible('#ClientWapt [data-view=Pack]'));
+      if(mode==='light')await shot('ClientWapt');
+      break;
+     case 'Pack':
+      assert(await page.locator('#Pack [name=display]').isChecked());
+      assert(!await page.locator('#Pack [name=sites]').isChecked());
+      assert.equal(await page.locator('#Pack [data-op=save]').count(),0);
+      await page.check('#Pack [name=rules]');
+      if(mode==='light')await shot('Pack');
+      await invoke('Pack',()=>click('#Pack button[data-op=preview]'),{display:'1',filters:'1',rules:'1',op:'preview'});
+      assert.match(await page.innerText('#Pack'),/WAPTEXT-Master.json/);
+      assert.match(await page.innerText('#Pack'),/SHA256.txt/);
+      assert(await page.isVisible('#Pack [data-op=save]'));
+      if(mode==='dark')await shot('Pack-verification');
+      await invoke('Pack',()=>click('#Pack [data-op=open]'),{op:'open'});
+      break;
      case 'Reglages': {
       const transfer=page.locator('#Reglages form').filter({has:page.locator('[data-op=export]')});
       const reset=page.locator('#Reglages form').filter({has:page.locator('[data-op=defaults]')});
@@ -198,12 +285,26 @@ function mock(views){
     }
     await page.setViewportSize(viewport);
     if(id==='Terrain'&&mode==='dark'){
-     await invoke('Terrain',()=>page.locator('#Terrain button[data-op=site][data-key=VA]').first().click(),{op:'site',key:'VA'});
+     await change('site','VA');
      await invoke('Terrain',()=>map.locator('g[data-op=zoom][data-key=VA]').press('Enter'),{op:'zoom',key:'VA'});
+     await invoke('Terrain',()=>map.press('ArrowRight'),{op:'pan',key:'96,0'});
+     await change('out');
+     await checkMap()
     }
    }
   }
   await theme('light');
+  // « Voir » ouvre un périmètre, sans cocher ses machines. Les postes à
+  // plusieurs signaux ne doivent apparaître qu'une fois dans ce périmètre.
+  for(const [op,indices] of [['focus',va],['focusFlags',signal]]){
+   await open('Terrain');await change('site','VA');await change(op,'VA');
+   assert(await page.isVisible('#Postes'));
+   assert.equal(await page.locator('#machineCount').getAttribute('data-count'),String(indices.length));
+   assert.equal(await page.locator('#machineSelected').getAttribute('data-count'),'0');
+   await click('#machineAll');
+   assert.deepEqual(await page.evaluate(()=>wxPostes.batchInfo().indices.sort((a,b)=>a-b)),indices);
+   await click('#machineClear');await click('#machineAllHosts');await selectThree()
+  }
   await open('Terrain');
   const emblem=map.locator('g[data-op=site][data-key=VA]');
   const choose=(await emblem.count())?emblem:page.locator('#Terrain button[data-op=site][data-key=VA]');
@@ -218,16 +319,26 @@ function mock(views){
   assert.match(await map.textContent(),/2 km/);
   assert(await page.isVisible('#Terrain [data-op=wide]'));
   await shot('Zoom34');
+  await tool('expand').click();await expanded(true);
+  await invoke('Terrain',dragLeft,{op:'pan',key:'96,0'});
+  await expanded(true);
+  await tool('expand').click();await expanded(false);
+  await change('wide');
   await page.setViewportSize({width:510,height:800});await layout('Terrain',510);
-  assert.equal(await page.locator('#Terrain [data-op="route"],#Terrain [data-op="add"],#Terrain [data-op="optimise"]').count(),0);
-  await invoke('Terrain',()=>click('#Terrain button[data-op=lots][data-key=VA]'),{op:'lots',key:'VA'});
+  await page.evaluate(()=>window.staleLot=true);
+  await change('lots','VA');
+  assert(await terrain.isVisible(),'Un résultat périmé ne doit pas ouvrir Lots');
+  assert.deepEqual(await page.evaluate(()=>wxPostes.batchInfo()),{revision:7,indices:[0,1,2]});
+  await page.evaluate(()=>window.staleLot=false);
+  await change('lots','VA');
   assert(await page.isVisible('#Lots'));
   assert.equal(await page.locator('#machineSelected').getAttribute('data-count'),'218');
-  assert.deepEqual(await page.evaluate(()=>wxPostes.batchInfo().indices.sort((a,b)=>a-b)),Array.from({length:218},(_,i)=>13*i+12));
+  assert.equal(await page.locator('#machineMasked strong').textContent(),'0');
+  assert.deepEqual(await page.evaluate(()=>wxPostes.batchInfo().indices.sort((a,b)=>a-b)),va);
   await click('#machinePicked');assert(await page.isVisible('#Postes'));
   await click('#machineAllHosts');assert.equal(await page.locator('#machineSelected').getAttribute('data-count'),'218');
   assert.deepEqual(failures,[]);
-  console.log('Carte et lot par site validés. SVG interactif, 26 lieux, profils et réglages, thèmes clair et sombre, trois largeurs. Aucun accès réseau ni écriture de profil.');
+  console.log('Carte et lot par site validés. 26 lieux, couches, infobulles, agrandissement, zoom, déplacement, signaux, rejet de révision périmée, deux thèmes, trois largeurs. Aucun accès réseau ni écriture de profil.');
  }finally{await browser.close()}
 })().catch(err=>{console.error(err);process.exit(1)});
 

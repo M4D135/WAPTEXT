@@ -123,7 +123,7 @@ pub(crate) fn unambiguous(cfg: &Value) -> Result<(), String> {
     }
     Ok(())
 }
-fn current(raw: Option<&str>) -> Data {
+pub(crate) fn current(raw: Option<&str>) -> Data {
     if let Some(s) = raw {
         let stored: Value = serde_json::from_str(s).map_err(|_| INVALID)?;
         if stored["domain"] != crate::enterprise::active().domain
@@ -492,7 +492,7 @@ impl State {
             if self.previous.is_some() {
                 html.push_str(r#"<div class="actions"><button class="outline" data-op="restorePlaces">Revoir la version précédente</button></div>"#);
             }
-            html.push_str(r#"<form class="ws-row"><label class="field"><span>Fusion des sites</span><select name="mode"><option value="complete">Compléter les champs vides et les alias</option><option value="keep">Garder les fiches existantes</option><option value="replace">Remplacer les fiches en conflit</option><option value="all">Remplacer tout le référentiel</option></select></label><button class="outline" data-op="importPlaces">Importer WAPTEXT, GLPI Pilot ou Pesto</button><button class="outline" data-op="exportPlaces">Exporter les sites</button><button class="link" data-op="defaultPlaces">Rétablir les lieux d’origine</button></form><small>Choisissez un fichier texte WAPTEXT, une configuration Pesto avec OUSite ou le CSV des villes et sites de GLPI Pilot. Les trois premières options ajoutent les nouveaux lieux. Le rapprochement utilise le nom du site ou son code manuel. GLPI Pilot conserve les codes WAPT des noms retrouvés, même lors du remplacement complet. Les adresses et contacts sont ignorés.</small><details><summary>Ajouter un lieu</summary>"#);
+            html.push_str(r#"<form class="ws-row"><label class="field"><span>Fusion des sites</span><select name="mode"><option value="complete">Compléter les champs vides et les alias</option><option value="keep">Garder les fiches existantes</option><option value="replace">Remplacer les fiches en conflit</option><option value="all">Remplacer tout le référentiel</option></select></label><button class="outline" data-op="importPlaces">Importer des sites</button><button class="outline" data-op="exportPlaces">Exporter les sites</button><button class="link" data-op="defaultPlaces">Rétablir les lieux d’origine</button></form><small>Choisissez un export WAPTEXT, un fichier JSON de correspondances entre sites et unités d’organisation (OUSite) ou un CSV de sites et communes. Les trois premières options ajoutent les nouveaux lieux. Le rapprochement utilise le nom du site ou son code manuel. L’import CSV conserve les codes WAPT des sites reconnus par leur nom, même lors du remplacement complet. Les adresses et contacts sont ignorés.</small><details><summary>Ajouter un lieu</summary>"#);
             editor(&mut html, &Value::Null, "new");
             html.push_str("</details>");
         }

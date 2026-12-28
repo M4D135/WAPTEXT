@@ -13,7 +13,7 @@ fn anchor(p: Point, center: Point, scale: f64) -> (f64, f64) {
         320.0
             + ((p.1 - center.1 + 180.).rem_euclid(360.) - 180.)
                 * scale
-                * center.0.to_radians().cos(),
+                * center.0.to_radians().cos().max(0.01),
         193.0 - (p.0 - center.0) * scale,
     )
 }
@@ -77,14 +77,23 @@ pub(super) fn draw(h: &mut String, sites: &Sites, p: &Places, current: &State) {
         ((lo.1 + hi.1) / 2. + 180.).rem_euclid(360.) - 180.,
     );
     let zoom = current.zoom.min(3);
-    let center = if zoom > 0 {
+    let origin = if zoom > 0 {
         coords(&current.center, p).unwrap_or(base)
     } else {
         base
     };
-    let width = (hi.1 - lo.1) * base.0.to_radians().cos();
+    let width = (hi.1 - lo.1) * base.0.to_radians().cos().max(0.01);
     let scale =
         (570. / width.max(0.01)).min(294. / (hi.0 - lo.0).max(0.015)) * 5f64.powi(i32::from(zoom));
+    let center = (
+        (origin.0 - f64::from(current.pan.1) / scale).clamp(-90., 90.),
+        (origin.1
+            + f64::from(current.pan.0) / (scale * origin.0.to_radians().cos().max(0.01))
+            + 180.)
+            .rem_euclid(360.)
+            - 180.,
+    );
+    let total = pts.len();
     let mut pins = pts
         .into_iter()
         .filter_map(|(code, pt)| {
@@ -92,6 +101,7 @@ pub(super) fn draw(h: &mut String, sites: &Sites, p: &Places, current: &State) {
             ((6.0..634.0).contains(&x) && (7.0..362.0).contains(&y)).then_some(Pin { code, x, y })
         })
         .collect::<Vec<_>>();
+    let visible = pins.len();
     pins.sort_by_key(|pin| (pin.code != current.active, sites[pin.code].hosts.is_empty()));
     let mut groups = Vec::<Vec<Pin>>::new();
     for pin in pins {
@@ -106,103 +116,141 @@ pub(super) fn draw(h: &mut String, sites: &Sites, p: &Places, current: &State) {
         }
         groups.push(vec![pin]);
     }
-    h.push_str(r##"<svg class="ws-map" role="group" aria-label="Situation des sites sur une grille géographique" viewBox="0 0 640 400"><rect width="640" height="400" fill="#eff5fc" rx="14"/>"##);
-    if regional {
-        let path = super::super::coast::paths(|lat, lon| anchor((lat, lon), center, scale));
+    let movable = if zoom > 0 { "movable" } else { "" };
+    let _ = write!(
+        h,
+        r#"<div class="geo-stage {movable}"><svg class="ws-map" role="group" tabindex="0" aria-label="Carte interactive des sites. Après agrandissement, utilisez les flèches pour déplacer la carte." viewBox="0 0 640 400"><rect class="geo-base" width="640" height="400" rx="12"/><g class="geo-plane">"#
+    );
+    let mut used = vec![(27., 27.)];
+    let mut lines = String::new();
+    let mut overlays = String::new();
+    for group in groups {
+        let pin = &group[0];
+        let key = pin.code;
+        let cluster = group.len() > 1;
+        let op = if cluster { "zoom" } else { "site" };
+        let hosts: usize = group.iter().map(|g| sites[g.code].hosts.len()).sum();
+        let signals: usize = group.iter().map(|g| sites[g.code].attention).sum();
+        let active = group.iter().any(|g| g.code == current.active);
+        let label = match current.layer.as_str() {
+            "attention" => signals.to_string(),
+            "volume" => hosts.to_string(),
+            _ if cluster => format!("×{}", group.len()),
+            _ => key.trim_start_matches('@').chars().take(4).collect(),
+        };
+        let title = if cluster {
+            let places = group
+                .iter()
+                .take(3)
+                .map(|g| description(g.code, p))
+                .collect::<Vec<_>>()
+                .join(" / ");
+            let more = if group.len() > 3 { "…" } else { "" };
+            format!("Agrandir · {} sites · {places}{more}", group.len())
+        } else {
+            description(key, p)
+        };
+        let info = escape(&format!(
+            "{title} · {} · {signals} avec signal",
+            quantity(hosts, "poste")
+        ));
+        let color = if cluster {
+            "#3854bf"
+        } else if hosts == 0 {
+            "#63718a"
+        } else {
+            sites[key].color()
+        };
+        let (x, y) = spread(pin.x, pin.y, &used);
+        used.push((x, y));
+        if (x - pin.x).abs() > 1. || (y - pin.y).abs() > 1. {
+            let _ = write!(
+                lines,
+                r#"<line x1="{:.1}" x2="{x:.1}" y1="{:.1}" y2="{y:.1}" stroke="{color}" stroke-width="1.5"/><circle cx="{:.1}" cy="{:.1}" r="3" fill="{color}"/>"#,
+                pin.x, pin.y, pin.x, pin.y
+            );
+        }
+        let class = if cluster { "geo-cluster" } else { "geo-site" };
         let _ = write!(
-            h,
-            r##"<path d="{}" fill="#d2e6df" fill-rule="evenodd" stroke="#77a2a3" stroke-width="1.5"/>"##,
-            escape(&path)
+            overlays,
+            r#"<g class="{class}" data-map-pin="" role="button" tabindex="0" aria-pressed="{active}" aria-label="{info}" data-op="{op}" data-key="{}"><title>{info}</title>"#,
+            escape(key)
+        );
+        if cluster {
+            let _ = write!(
+                overlays,
+                r#"<circle cx="{x:.1}" cy="{y:.1}" r="19" fill="{color}" opacity=".21"/>"#
+            );
+        }
+        let rx = if cluster { 16 } else { 10 };
+        let size = if label.len() > 5 {
+            8
+        } else if label.len() > 3 {
+            11
+        } else {
+            13
+        };
+        let _ = write!(
+            overlays,
+            r##"<rect x="{:.1}" y="{:.1}" width="42" height="26" rx="{rx}" fill="{color}" stroke="#fff" stroke-width="2"/><text x="{x:.1}" y="{:.1}" font-size="{size}" text-anchor="middle" font-weight="700" fill="#ffffff">{}</text></g>"##,
+            x - 21.,
+            y - 13.,
+            y + 4.,
+            escape(&label)
         );
     }
-    for x in (20..635).step_by(40) {
-        let _ = write!(
-            h,
-            r##"<line x1="{x}" y1="8" x2="{x}" y2="363" stroke="#d7e4f2" stroke-width="1"/>"##
-        );
-    }
-    for y in (16..360).step_by(40) {
-        let _ = write!(
-            h,
-            r##"<line x1="7" y1="{y}" x2="633" y2="{y}" stroke="#d7e4f2" stroke-width="1"/>"##
-        );
-    }
-    h.push_str(r##"<path d="M22 30 L27 11 L32 30 L27 26 Z" fill="#365377"/><text x="27" y="46" text-anchor="middle" font-size="12" font-weight="700" fill="#365377">N</text>"##);
-    let span = 85. * 111.195 / scale;
-    let unit = 10f64.powf(span.log10().floor());
-    let step = if span >= 5. * unit {
-        5. * unit
-    } else if span >= 2. * unit {
-        2. * unit
-    } else {
-        unit
+    // Une grille de parallèles et méridiens, même loin des fonds embarqués.
+    let nice = |span: f64| {
+        let unit = 10f64.powf(span.log10().floor());
+        if span >= 5. * unit {
+            5. * unit
+        } else if span >= 2. * unit {
+            2. * unit
+        } else {
+            unit
+        }
     };
-    let km_label = if step >= 1. {
+    let grid = nice(130. / scale);
+    let meridian = nice(130. / (scale * center.0.to_radians().cos().max(0.01))).min(180.);
+    h.push_str(r#"<g class="geo-grid">"#);
+    for i in -8..=8 {
+        let lat = ((center.0 / grid).round() + f64::from(i)) * grid;
+        let lon = ((center.1 / meridian).round() + f64::from(i)) * meridian;
+        let (x, y) = anchor((lat, lon), center, scale);
+        if (0.0..640.).contains(&x) && (lon - center.1).abs() < 180. {
+            let _ = write!(h, r#"<line x1="{x:.1}" x2="{x:.1}" y1="0" y2="400"/>"#);
+        }
+        if (0.0..400.).contains(&y) && lat.abs() <= 90. {
+            let _ = write!(h, r#"<line x1="0" x2="640" y1="{y:.1}" y2="{y:.1}"/>"#);
+        }
+    }
+    h.push_str("</g>");
+    fond::draw(
+        h,
+        regional,
+        center,
+        scale,
+        |p| anchor(p, center, scale),
+        &used,
+    );
+    h.push_str(&lines);
+    h.push_str(&overlays);
+    h.push_str(r#"</g><g class="geo-compass"><circle cx="27" cy="27" r="20"/><path d="M21 29 L27 11 L33 29 L27 25 Z"/><text x="27" y="41" text-anchor="middle" font-size="11" font-weight="700">N</text></g>"#);
+    let span = 85. * 111.195 / scale;
+    let step = nice(span);
+    let distance = if step >= 1. {
         format!("{step:.0} km")
     } else {
         format!("{:.1} m", step * 1000.)
     };
     let _ = write!(
         h,
-        r##"<rect x="14" y="366" width="611" height="27" rx="6" fill="#ffffff"/><line x1="24" x2="{:.1}" y1="380" y2="380" stroke="#48648b" stroke-width="3"/><text x="114" y="385" font-size="14" fill="#304e72">{km_label}</text><text x="610" y="385" font-size="14" text-anchor="end" fill="#304e72">Centre · {:.4}° / {:.4}°</text>"##,
-        24. + 85. * step / span,
+        r#"<g class="geo-ruler"><rect x="10" y="364" width="620" height="28" rx="8"/><path d="M21,374v7h{:.1}v-7"/><text x="114" y="383">{distance}</text><text x="273" y="383" text-anchor="middle">{visible} / {total} sites</text><text x="618" y="383" text-anchor="end">{:.4}° / {:.4}°</text></g></svg><div role="status" data-map-tip="" class="geo-tip"></div></div>"#,
+        85. * step / span,
         center.0,
         center.1
     );
-    let mut used = vec![(27., 27.)];
-    let mut overlays = String::new();
-    for group in groups {
-        let pin = &group[0];
-        let key = pin.code;
-        let cluster = group.len() > 1;
-        let site = &sites[key];
-        let op = if cluster { "zoom" } else { "site" };
-        let label = if cluster {
-            format!("×{}", group.len())
-        } else {
-            key.trim_start_matches('@').chars().take(4).collect()
-        };
-        let title = group
-            .iter()
-            .map(|g| description(g.code, p))
-            .collect::<Vec<_>>()
-            .join(" / ");
-        let info = escape(&if cluster {
-            format!("Agrandir · {title}")
-        } else {
-            format!("{title} · {}", quantity(site.hosts.len(), "poste"))
-        });
-        let color = if cluster {
-            "#3c5fc7"
-        } else if site.hosts.is_empty() {
-            "#6a7691"
-        } else {
-            site.color()
-        };
-        let (x, y) = spread(pin.x, pin.y, &used);
-        used.push((x, y));
-        if (x - pin.x).abs() > 1. || (y - pin.y).abs() > 1. {
-            let _ = write!(
-                h,
-                r#"<line x1="{:.1}" x2="{x:.1}" y1="{:.1}" y2="{y:.1}" stroke="{color}" stroke-width="1.6"/><circle cx="{:.1}" cy="{:.1}" r="3" fill="{color}"/>"#,
-                pin.x, pin.y, pin.x, pin.y
-            );
-        }
-        let edge = if key == current.active {
-            "#113671"
-        } else {
-            "#ffffff"
-        };
-        let _ = write!(
-            overlays,
-            r##"<g role="button" tabindex="0" aria-label="{info}" data-op="{op}" data-key="{}"><title>{info}</title><rect x="{:.1}" y="{:.1}" width="42" height="25" rx="11" fill="{color}" stroke="{edge}" stroke-width="2.5"/><text x="{x:.1}" y="{:.1}" font-size="13" text-anchor="middle" font-weight="700" fill="#ffffff">{}</text></g>"##,
-            escape(key),
-            x - 21.,
-            y - 12.5,
-            y + 4.4,
-            escape(&label)
-        );
+    if visible == 0 {
+        h.push_str("<small>Aucun site dans ce cadre. Revenez à la vue d’ensemble pour les retrouver.</small>");
     }
-    h.push_str(&overlays);
-    h.push_str("</svg>");
 }

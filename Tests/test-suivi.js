@@ -10,7 +10,7 @@ function pageSource(){
  const file=p=>fs.readFileSync(path.join(root,p),'utf8');
  const manifest=file('src/bin/assembler.rs').match(/const MODULES:[^=]+=\s*&\[([\s\S]*?)\];/)[1];
  const scripts=[...manifest.matchAll(/"([a-z0-9_-]+)"/g)].map(m=>file('interface/'+m[1]+'.js')).join('\n');
- return file('interface/index.html').replace('</body>',()=>'<script>'+scripts+'</script></body>');
+ return file('interface/index.html').replace('/* NAVIGATION */',()=>file('interface/nav.css')).replace('</body>',()=>'<script>'+scripts+'</script></body>');
 }
 function simulate(){
  const hosts=['pc-local','pc-atelier','pc-labo'].map((name,i)=>({name,fqdn:name+'.example.invalid',uuid:'UUID-'+i,reachable:true,status:'OK',contact:'2026-10-12T10:11:12'}));
@@ -56,8 +56,9 @@ function simulate(){
     if(finished)lines.push('Exit code: 0','Installation réussie');
     if(fixture.html)lines.push('<img src=x onerror=alert(1)>');
     return emit({uuid:fixture.wrong?'UUID-99':uuid,packages:[
-     {...packet,installOutput:{lines,omitted:2,truncated:true},install_params:fixture.private,last_audit_output:fixture.private},
-     {...other,install_output:fixture.private}
+     {...packet,installOutput:{lines,omitted:2,truncated:true},install_params:fixture.private,last_audit_output:fixture.private,
+      audit:'WARNING',auditDate:'2026-10-11T08:02:30',auditOutput:{lines:['Audit: WARNING'],omitted:1,truncated:false}},
+     {...other,install_output:fixture.private,audit:'OK',last_audit_output:fixture.private}
     ]})
    }
    throw new Error('Requête imprévue '+op)
@@ -89,6 +90,7 @@ function simulate(){
   async function cleared(){
    assert(await page.isHidden('#trackDialog'));
    assert.equal(await page.inputValue('#trackSearch'),'');
+   assert.equal(await page.inputValue('#trackAudit'),'');
    assert.equal(await page.locator('#trackTarget option').count(),0);
    assert.equal(await page.isChecked('#trackSigned'),false);
    for(const id of ['Identity','Logs','Timeline','Tasks','Stamp','Message','Summary'])assert.equal(await content(id),'')
@@ -107,6 +109,7 @@ function simulate(){
   assert.equal(await page.locator('#trackTasks progress').first().getAttribute('value'),'64');
   await click('#trackLogs summary');
   assert.match(await content('Logs'),/Installing demo-archive 4.2-1.*2 ligne.*masquée.*Extrait limité/);
+  assert.match(await page.textContent('#trackLogs details[open] .tr-audit'),/Dernier audit · WARNING · 2026-10-11 08:02:30.*Audit: WARNING.*1 ligne/);
   assert.doesNotMatch(await content('Dialog'),/NE-PAS-AFFICHER/);
   await shot('direct');
 
@@ -116,7 +119,17 @@ function simulate(){
   assert.match(await content('Stamp'),/En cours · 0.*Terminées · 1/);
   assert.match(await content('Timeline'),/Terminées · #81/);
   assert.match(await content('Timeline'),/En cours · #81/);
-  assert.match(await page.innerText('#trackLogs details[open] pre'),/Exit code: 0\nInstallation réussie/);
+  assert.match(await page.innerText('#trackLogs details[open] .tr-install pre'),/Exit code: 0\nInstallation réussie/);
+  assert.equal(await page.innerText('#trackLogs details[open] .tr-audit pre'),'Audit: WARNING');
+  n=await count();
+  await page.selectOption('#trackAudit','OK');
+  assert.match(await content('Logs'),/demo-lecteur/);
+  assert.doesNotMatch(await content('Logs'),/demo-archive|NE-PAS-AFFICHER/);
+  await page.selectOption('#trackAudit','output');
+  assert.match(await content('Logs'),/demo-archive/);
+  assert.doesNotMatch(await content('Logs'),/demo-lecteur/);
+  await page.selectOption('#trackAudit','');
+  assert.equal(await count(),n);
   await click('#trackPause');assert.equal(await page.getAttribute('#trackPause','aria-pressed'),'true');
   n=await count();await advance(65000);assert.equal(await count(),n);
   await set({noLogs:true});await click('#trackRefresh');
@@ -186,7 +199,7 @@ function simulate(){
   assert(api.filter(q=>q.op==='tracking'||q.op==='tasks').every(q=>q.revision===7));
   assert(api.filter(q=>q.signed).every(q=>q.op==='tasks'));
   assert.deepEqual(await page.evaluate(()=>fixture.calls.filter(q=>!['Init','SaveStyle','Api'].includes(q.action))),[]);
-  assert.doesNotMatch(await page.evaluate(()=>JSON.stringify(fixture.queries)),/NE-PAS-AFFICHER|demo-archive|Installing|Installation réussie|installOutput|<img/);
+  assert.doesNotMatch(await page.evaluate(()=>JSON.stringify(fixture.queries)),/NE-PAS-AFFICHER|demo-archive|Installing|Installation réussie|installOutput|auditOutput|Audit: WARNING|<img/);
   assert.deepEqual(failures,[]);console.log('Suivi WAPT simulé, progression, journaux, pause, repli, signature volontaire, changement de poste et invalidation OK.');
  }finally{await browser.close()}
 })().catch(err=>{console.error(err);process.exitCode=1});

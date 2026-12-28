@@ -33,6 +33,7 @@ pub struct Studio {
     settings: crate::settings::State,
     pub owner: Option<Value>,
     company: crate::enterprise::State,
+    pack: crate::settings::pack::State,
     places: locations::State,
     map: terrain::State,
 }
@@ -86,6 +87,8 @@ impl Studio {
             "Analyse" => self.analysis.run(input, hosts, &selected),
             "Operations" => self.book.run(input),
             "Reglages" => self.settings.run(input, self.owner.as_ref()),
+            "ClientWapt" => crate::profile::client::run(input),
+            "Pack" => self.pack.run(input, self.owner.as_ref()),
             "Entreprise" => self.company.run(input, hosts),
             "Lieux" => {
                 let res = self.places.run(input, hosts)?;
@@ -164,11 +167,25 @@ mod tests {
         let mut outputs = json!({});
         for (page, form) in [
             ("Terrain", json!({"op":"open"})),
+            ("Terrain", json!({"op":"layer","key":"volume"})),
+            ("Terrain", json!({"op":"layer","key":"attention"})),
+            ("Terrain", json!({"op":"layer","key":"status"})),
             ("Terrain", json!({"op":"site","key":"VA"})),
             ("Terrain", json!({"op":"zoom","key":"VA"})),
+            ("Terrain", json!({"op":"pan","key":"96,0"})),
+            ("Terrain", json!({"op":"out","key":""})),
+            ("Terrain", json!({"op":"wide","key":""})),
+            ("Terrain", json!({"op":"focus","key":"VA"})),
+            ("Terrain", json!({"op":"focusFlags","key":"VA"})),
             ("Terrain", json!({"op":"lots","key":"VA"})),
             ("Lieux", json!({"op":"open"})),
             ("Entreprise", json!({"op":"open"})),
+            ("ClientWapt", json!({"op":"open"})),
+            ("Pack", json!({"op":"open"})),
+            (
+                "Pack",
+                json!({"op":"preview","display":"1","filters":"1","rules":"1"}),
+            ),
             ("Reglages", json!({"op":"open"})),
             ("Annuaire", json!({"op":"open"})),
             ("Analyse", json!({"op":"open"})),
@@ -185,7 +202,11 @@ mod tests {
             let rendered = studio
                 .run(&req, &hosts, 7, &mut |_| panic!("accès extérieur"))
                 .unwrap();
-            let key = format!("{}-{}", page, crate::string(&form["op"]));
+            let mut key = format!("{}-{}", page, crate::string(&form["op"]));
+            if form["op"] == "layer" {
+                key.push('-');
+                key.push_str(crate::string(&form["key"]));
+            }
             outputs[key] = rendered;
         }
         if let Some(path) = std::env::var_os("WX_FIXTURES") {

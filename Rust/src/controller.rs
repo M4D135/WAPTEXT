@@ -313,7 +313,7 @@ impl<'a> Controller<'a> {
                 )
             }
             "Studio" => {
-                if v["module"] == "Reglages" {
+                if matches!(string(&v["module"]), "Reglages" | "Pack") {
                     self.studio.owner = self.session.identity().ok();
                 }
                 let mut result =

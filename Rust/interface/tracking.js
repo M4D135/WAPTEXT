@@ -12,6 +12,9 @@
  const close=cmd('Close','Fermer','close',clear,'link'),refresh=cmd('Refresh','Actualiser','rotate',()=>read(true),'soft');
  const pause=cmd('Pause','Pause','',()=>toggle(!state?.paused));
  const schedule=node('select','Interval'),target=node('select','Target'),filter=node('input','Search');
+ const audit=node('select','Audit');
+ audit.setAttribute('aria-label','Filtrer par dernier audit');
+ for(const [code,label] of [['','Tous les audits'],['ERROR','Audit en erreur'],['WARNING','Audit en alerte'],['OK','Audit OK'],['output','Extrait d’audit disponible']])audit.add(new Option(label,code));
  for(const n of [10,20,30,60])schedule.add(new Option('Toutes les '+n+' s',n));
  filter.type='search';filter.placeholder='Filtrer les paquets…';
  for(const [n,label] of [[target,'Poste suivi'],[filter,'Filtre de paquet'],[schedule,'Actualisation automatique']])n.setAttribute('aria-label',label);
@@ -30,7 +33,7 @@
  const body=box('dialog-content stack',box('between',title,close),
   box('between',target,box('actions',schedule,pause,refresh)),identity,approval,
   box('between',el('h3','','File de l’agent'),repair),stamp,tasks,hint,
-  box('between',el('h3','','Journaux d’installation'),filter),summary,message,logs,changes);
+  box('between',el('h3','','Journaux d’installation et d’audit'),box('actions',filter,audit)),summary,message,logs,changes);
  panel.append(body);document.body.append(panel);
  document.head.append(el('style','',[
  '#trackDialog{width:min(920px,calc(100vw - 20px));max-height:calc(100vh - 26px);overflow:auto;overscroll-behavior:contain;border-radius:20px}',
@@ -40,6 +43,7 @@
  '#trackDialog .tr-logs,#trackDialog .tr-tasks{max-height:32vh;overflow:auto;scrollbar-width:thin}#trackDialog .tr-tasks{max-height:29vh}',
  '#trackDialog summary{cursor:pointer;font-size:13px;font-weight:600;line-height:1.55}#trackDialog details+details{border-top:1px solid var(--line)}#trackDialog details{padding:8px 4px}',
  '#trackDialog .tr-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}#trackDialog .tr-row small{margin-left:auto}',
+ '#trackDialog .tr-pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:12px;padding-top:7px}#trackDialog .tr-pair>div{min-width:0}#trackDialog .tr-pair b{font-size:12px;color:var(--secondary)}',
  '#trackDialog pre{padding:12px;background:var(--wx-soft);border-radius:8px;color:var(--ink);font:13px/1.6 Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;max-height:23vh;overflow:auto}',
  '#trackDialog progress{accent-color:var(--blue);flex:1;min-width:76px;max-width:170px;height:12px}#trackDialog .tr-note{color:var(--wx-warn,#975200)}',
  '#trackDialog .tr-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(115px,1fr));gap:5px}#trackDialog .rp-tile{background:var(--wx-soft);padding:9px;border-radius:9px}#trackDialog .rp-tile strong{display:block;font-size:13px}',
@@ -58,7 +62,7 @@
  function reset(){
   clearTimeout(timer);
   for(const n of [tasks,logs,stamp,hint,summary,message,identity,timeline])n.replaceChildren();
-  changes.open=false;changesTitle.textContent='Changements observés';filter.value='';
+  changes.open=false;changesTitle.textContent='Changements observés';filter.value='';audit.value='';
   if(state){state.records=[];state.last=new Map();state.events=[];state.waiting='';state.partial=false;state.failure='';state.limit=150}
  }
  function clear(){
@@ -87,14 +91,15 @@
  }
  function replace(area,build){
   const old=area.scrollTop,open=new Map();
-  for(const n of area.querySelectorAll('details'))open.set(n.dataset.ref,{open:n.open,y:n.querySelector('pre')?.scrollTop||0});
+  const pane=el=>el.closest('.tr-audit')?'audit':'install';
+  for(const n of area.querySelectorAll('details'))open.set(n.dataset.ref,{open:n.open,y:new Map(Array.from(n.querySelectorAll('pre'),p=>[pane(p),p.scrollTop]))});
   const fragment=document.createDocumentFragment();
   function line(ref,label,content,expanded=false){
    const row=el('details');row.dataset.ref=ref;row.open=open.get(ref)?.open??expanded;
    row.append(el('summary','',label),content);fragment.append(row)
   }
   build(fragment,line);area.replaceChildren(fragment);area.scrollTop=old;
-  for(const el of area.querySelectorAll('details[open] pre'))el.scrollTop=open.get(el.closest('details').dataset.ref)?.y||0
+  for(const el of area.querySelectorAll('details[open] pre'))el.scrollTop=open.get(el.closest('details').dataset.ref)?.y.get(pane(el))||0
  }
  const sections=[['running','En cours'],['pending','En attente'],['errors','En erreur'],['done','Terminées'],['cancelled','Annulées']];
  function renderTasks(s,data){
@@ -115,7 +120,7 @@
       bar.append(meter)
      }
      if(date)bar.append(el('small','',date));
-     if(row.package)bar.append(button('Voir le paquet','','link',()=>{filter.value=row.package;renderLogs(s)}));
+     if(row.package)bar.append(button('Voir le paquet','','link',()=>{filter.value=row.package;audit.value='';renderLogs(s)}));
      const caption=name+(progress===null?'':' · '+progress+' %');
      const ref='task:'+row.id+':'+text(row.created);
      if(k==='running'||k==='pending'||s.last.has(ref)||key(row.package)&&key(row.package)===key(current().pkg))history(s,ref,caption);
@@ -126,7 +131,8 @@
  }
  function renderLogs(s){
   const q=key(filter.value);
-  const items=s.records.filter(row=>!q||key(row.name).includes(q));
+  const items=s.records.filter(row=>(!q||key(row.name).includes(q))&&(!audit.value||
+   (audit.value==='output'?row.auditOutput?.lines?.length:row.audit===audit.value)));
   summary.textContent=items.length+' sur '+s.records.length+' lignes de paquets · '+s.readAt;
   replace(logs,(fragment,line)=>{
    if(!items.length)fragment.append(el('small','','Aucun paquet correspondant dans ce relevé. Une absence ne confirme aucun résultat.'));
@@ -135,8 +141,13 @@
     const name=text(row.name)||'Nom absent',status=text(row.status)||'État absent';
     const id=JSON.stringify([key(name),row.version]),index=seen.get(id)||0;seen.set(id,index+1);
     const exact=q&&key(name)===q;
-    const label=[name,row.version,status,time(row.date)].filter(Boolean).join(' · ');
-    line(id+index,label,log(row.installOutput),items.length===1||!!exact)
+    const label=[name,row.version,status,time(row.date),row.audit?'Audit '+row.audit:''].filter(Boolean).join(' · ');
+    const content=box('tr-pair',box('tr-install',el('b','','Installation'),log(row.installOutput)));
+    if(row.audit||row.auditDate||row.auditOutput){
+     const title=['Dernier audit',row.audit,time(row.auditDate)].filter(Boolean).join(' · ');
+     content.append(box('tr-audit',el('b','',title),log(row.auditOutput)))
+    }
+    line(id+index,label,content,items.length===1||!!exact)
    }
    if(items.length>s.limit)fragment.append(button('Afficher 150 lignes de plus','plus','outline',()=>{s.limit+=150;renderLogs(s)}))
   })
@@ -152,7 +163,7 @@
  }
  function working(busy){
   target.disabled=refresh.disabled=repair.disabled=signed.disabled=busy;
-  filter.disabled=busy&&state?.records.length===0
+  audit.disabled=filter.disabled=busy&&state?.records.length===0
  }
  function load(s,op,done){
   if(!valid(s))return;
@@ -243,7 +254,7 @@
   pause.lastElementChild.textContent='Pause';pause.setAttribute('aria-pressed','false');
   panel.showModal();choose();close.focus({preventScroll:true});return true
  }
- signed.onchange=()=>read(true);target.onchange=choose;schedule.onchange=next;filter.oninput=()=>{if(state)renderLogs(state)};
+ signed.onchange=()=>read(true);target.onchange=choose;schedule.onchange=next;audit.onchange=filter.oninput=()=>{if(state)renderLogs(state)};
  document.addEventListener('visibilitychange',next);
  window.wxTracking={open};
  for(const [id,anchor] of [['Host',$('hostPackages')],['Logs',$('openLogs')],['Service',document.querySelector('[data-job="Service"]')]]){
