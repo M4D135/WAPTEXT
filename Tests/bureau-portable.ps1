@@ -66,40 +66,36 @@ function Test-WaptextTheme([string]$name, [string]$mode) {
         }
         $window = $ui::FromHandle($handle)
         if ($window.Current.ProcessId -ne $app.Id) { throw 'Fenetre inattendue.' }
-        $buttons = [System.Windows.Automation.PropertyCondition]::new(
-            $ui::ControlTypeProperty, [System.Windows.Automation.ControlType]::Button)
-        $toggle = Wait-WaptextControl 'bouton apparence' {
-            $window.FindAll($scope, $buttons) |
-                Where-Object { $_.Current.Name -like 'Th?me de l?interface*' -and $_.Current.IsEnabled } |
-                Select-Object -First 1
-        }
-        Start-Sleep -Milliseconds 1200
-        Write-Output "Menu pret pour $mode"
-        Use-WaptextControl $toggle
+        # L'initialisation du panneau rend temporairement le menu inactif.
+        # Attendre le formulaire issu du moteur avant toute interaction.
+        $null = Find-WaptextButton 'Enregistrer dans ce dossier portable'
         $condition = [System.Windows.Automation.PropertyCondition]::new($ui::NameProperty, $name)
-        $null = Wait-WaptextControl 'choix du theme' { $window.FindFirst($scope, $condition) }
-        # Le choix peut disparaitre avant le retour d'Invoke. Ne pas rejouer
-        # un clic deja pris en compte et toujours verifier le fichier produit.
-        Start-Sleep -Milliseconds 400
+        $saved = $false
         for ($attempt=0; $attempt -lt 3; $attempt++) {
-            $choice = $window.FindFirst($scope, $condition)
-            if (!$choice) { break }
             try {
+                if (!$window.FindFirst($scope, $condition)) {
+                    $toggle = Find-WaptextButton 'Th?me de l?interface*'
+                    Write-Output "Menu pret pour $mode"
+                    Use-WaptextControl $toggle
+                }
+                $choice = Wait-WaptextControl 'choix du theme' { $window.FindFirst($scope, $condition) }
                 Write-Output "Choix $mode : $($choice.Current.ControlType.ProgrammaticName)"
                 Use-WaptextControl $choice
-                break
             } catch [System.Windows.Automation.ElementNotAvailableException] {
-                Start-Sleep -Milliseconds 500
-                if ((Test-Path $config) -and
-                    (([IO.File]::ReadAllText($config) | ConvertFrom-Json).appearance.display.theme -ceq $mode)) { break }
+                Write-Output 'Menu referme pendant le clic, verification du fichier'
             }
-        }
-        $null = Wait-WaptextControl 'enregistrement automatique' {
-            if (Test-Path $config) {
-                try { ([IO.File]::ReadAllText($config) | ConvertFrom-Json).appearance.display.theme -ceq $mode }
-                catch { $false }
+            # Le choix peut disparaitre avant le retour d'Invoke. Ne pas
+            # rejouer un clic ayant deja modifie le fichier.
+            for ($n=0; $n -lt 25; $n++) {
+                Start-Sleep -Milliseconds 200
+                if (Test-Path $config) {
+                    $storedTheme = ([IO.File]::ReadAllText($config) | ConvertFrom-Json).appearance.display.theme
+                    if ($storedTheme -ceq $mode) { $saved = $true; break }
+                }
             }
+            if ($saved) { break }
         }
+        if (!$saved) { throw "Echec de la sauvegarde du theme $mode" }
         Write-Output "Theme $mode enregistre sans export"
     } finally {
         if (!$app.HasExited) {
@@ -108,21 +104,6 @@ function Test-WaptextTheme([string]$name, [string]$mode) {
         }
     }
 }
-
-Test-WaptextTheme 'Sombre' 'dark'
-# Ajouter une rubrique fictive, puis verifier sa conservation au redemarrage.
-$master = [IO.File]::ReadAllText($config) | ConvertFrom-Json
-$sites = @{format='WAPTEXT-Sites-1';places=@(@{label='Alpha';town='';aliases=@();code='AA';linkedCodes=@('BB')})}
-$master | Add-Member -NotePropertyName sites -NotePropertyValue $sites
-[IO.File]::WriteAllText($config, ($master | ConvertTo-Json -Depth 12))
-Test-WaptextTheme 'Clair' 'light'
-$stored = [IO.File]::ReadAllText($config) | ConvertFrom-Json
-if ($stored.sites.places[0].linkedCodes[0] -cne 'BB') { throw 'Rattachement non conserve.' }
-$result = (& (Join-Path $root 'waptext-cli.exe') --json --config | ConvertFrom-Json)
-if ($LASTEXITCODE -or !$result.ok -or !$result.data.portable -or $result.data.sites -ne 1) {
-    throw 'Echec de la relecture CLI.'
-}
-Write-Output 'Reouverture, rattachement et relecture CLI OK'
 
 # L'outil Config s'execute depuis le meme ZIP, sur les seuls exemples livres.
 $tool = Join-Path $root 'Config\WAPTEXT-Config.exe'
@@ -250,3 +231,19 @@ try {
         if (!$app.WaitForExit(5000)) { $app.Kill() }
     }
 }
+
+$env:WEBVIEW2_USER_DATA_FOLDER = Join-Path $root 'WebView'
+Test-WaptextTheme 'Sombre' 'dark'
+# Ajouter une rubrique fictive, puis verifier sa conservation au redemarrage.
+$master = [IO.File]::ReadAllText($config) | ConvertFrom-Json
+$sites = @{format='WAPTEXT-Sites-1';places=@(@{label='Alpha';town='';aliases=@();code='AA';linkedCodes=@('BB')})}
+$master | Add-Member -NotePropertyName sites -NotePropertyValue $sites
+[IO.File]::WriteAllText($config, ($master | ConvertTo-Json -Depth 12))
+Test-WaptextTheme 'Clair' 'light'
+$stored = [IO.File]::ReadAllText($config) | ConvertFrom-Json
+if ($stored.sites.places[0].linkedCodes[0] -cne 'BB') { throw 'Rattachement non conserve.' }
+$result = (& (Join-Path $root 'waptext-cli.exe') --json --config | ConvertFrom-Json)
+if ($LASTEXITCODE -or !$result.ok -or !$result.data.portable -or $result.data.sites -ne 1) {
+    throw 'Echec de la relecture CLI.'
+}
+Write-Output 'Reouverture, rattachement et relecture CLI OK'
