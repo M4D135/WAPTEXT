@@ -317,6 +317,8 @@ impl Session {
             self.revision = NEXT.fetch_add(1, Ordering::Relaxed);
             data["revision"] = json!(self.revision);
             self.inventory.process(&mut data);
+            data["supervision"] =
+                crate::prefs::supervision(&json!({"server": self.server, "user": self.user}));
         }
         Ok(data)
     }

@@ -16,6 +16,19 @@ fn appearance(master: &mut Value) -> &mut Value {
     &mut master["appearance"]
 }
 
+// Comparer uniquement la composition sous le verrou du fichier maître.
+// Une modification simultanée des sites ou du thème doit être conservée.
+pub(super) fn replace_supervision(
+    current: &Value,
+    previous: &Value,
+    next: &Value,
+) -> Result<Value, String> {
+    if &current["supervision"] != previous {
+        return Err("La supervision a changé dans une autre fenêtre. Rechargez les tableaux avant d’enregistrer.".into());
+    }
+    apply(current, &[("supervision", next)])
+}
+
 pub(crate) fn apply(current: &Value, changes: &[(&str, &Value)]) -> Result<Value, String> {
     let mut next = if current.is_null() {
         json!({"format":"WAPTEXT-Master-2"})
@@ -43,6 +56,10 @@ pub(crate) fn apply(current: &Value, changes: &[(&str, &Value)]) -> Result<Value
             "sites" | "rules" | "server" => next[key] = value.clone(),
             "style" => appearance(&mut next)["display"] = value.clone(),
             "views" => appearance(&mut next)["filters"] = value.clone(),
+            "supervision" => {
+                next["format"] = json!("WAPTEXT-Master-3");
+                next[key] = value.clone();
+            }
             "pins" => {
                 // Même vide, la liste remplace les widgets précédents.
                 next["format"] = json!("WAPTEXT-Master-3");

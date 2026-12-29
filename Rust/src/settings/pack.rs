@@ -176,6 +176,7 @@ struct Parts {
     sites: bool,
     rules: bool,
     server: bool,
+    supervision: bool,
 }
 impl Parts {
     fn parse(f: &Value, online: bool) -> Result<Self, String> {
@@ -190,11 +191,13 @@ impl Parts {
             sites: yes("sites"),
             rules: yes("rules"),
             server: yes("server"),
+            supervision: yes("supervision"),
         };
         if !online && (p.server || d.widgets) {
             return Err("Connectez-vous pour inclure le serveur ou les widgets.".into());
         }
-        if !(p.sites || p.rules || p.server || d.display || d.filters || d.widgets) {
+        if !(p.sites || p.rules || p.server || p.supervision || d.display || d.filters || d.widgets)
+        {
             return Err("Choisissez au moins une rubrique.".into());
         }
         Ok(p)
@@ -228,6 +231,14 @@ impl Parts {
         }
         if self.server {
             data["server"] = active_server(owner)?;
+        }
+        if self.supervision {
+            let boards = prefs::export_supervision(owner)?;
+            if boards.is_null() {
+                return Err("Aucun tableau enregistré. Décochez la supervision ou enregistrez une composition.".into());
+            }
+            data["format"] = json!("WAPTEXT-Master-3");
+            data["supervision"] = boards;
         }
         let mut exported = None;
         if self.display.display || self.display.filters || self.display.widgets {
@@ -776,6 +787,9 @@ impl State {
             String::new()
         };
         let mut online = String::new();
+        if prefs::export_supervision(owner).is_ok_and(|v| !v.is_null()) {
+            online.push_str(r#"<label><input type="checkbox" name="supervision" value="1" checked> Supervision et présentations, titres inclus, sans relevés</label>"#);
+        }
         if owner.is_some() {
             online.push_str(r#"<label><input type="checkbox" name="server" value="1"> Serveur HTTPS actif</label>"#);
             if prefs::read_display(owner).is_ok_and(|v| {
@@ -1447,6 +1461,25 @@ mod tests {
         assert_eq!(pilot["services"], json!(["015"]));
     }
 
+    #[test]
+    fn supervision_dans_le_maitre_uniquement() {
+        let parts = Parts::parse(&json!({"supervision":"1"}), true).unwrap();
+        assert!(parts.supervision);
+        assert!(parts.collect(None, None).is_err());
+        let doc = json!({"active":"b1","boards":[{"id":"b1","title":"Synthèse","widgets":[],"slides":[{"title":"Bilan","items":[]}]}]});
+        let data = Bundle {
+            master: json!({"format":"WAPTEXT-Master-3","supervision":doc}),
+            exported: None,
+        };
+        let single = data.single().unwrap();
+        let saved = master::checked(std::str::from_utf8(&single).unwrap()).unwrap();
+        assert_eq!(saved["supervision"], doc);
+        let mut zip = zip::ZipArchive::new(Cursor::new(data.zip().unwrap())).unwrap();
+        let mut zipped = Vec::new();
+        zip.by_name(FILE).unwrap().read_to_end(&mut zipped).unwrap();
+        assert_eq!(zipped, single);
+        assert_eq!(zip.len(), 3);
+    }
     #[test]
     fn roundtrip() {
         let o = json!({"server":"https://example.invalid","user":"never_export","secret":"private_test"});

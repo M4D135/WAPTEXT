@@ -244,5 +244,5 @@
   if(Object.hasOwn(p,'pane')||Object.hasOwn(p,'charts')){editing=false;draw()}
  });
  window.addEventListener('wxClear',()=>{snap=null;rows=[];editing=false;draw()});
- window.wxPanorama={render(data,selection,threshold){snap=data;rows=selection;days=threshold;draw()}};
+ window.wxPanorama={definitions,auditError,render(data,selection,threshold){snap=data;rows=selection;days=threshold;draw()}};
 })();

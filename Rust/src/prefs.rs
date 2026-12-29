@@ -1,7 +1,11 @@
 //! Favoris et graphiques de WAPTEXT dans le profil Windows courant. Même
 //! schéma JSON et même verrou Pins que les éditions précédentes.
 //! Une préférence de graphique n’embarque jamais de résultats de rapport.
+mod supervision;
 use serde_json::{json, Value};
+pub(crate) use supervision::{
+    check_supervision, export_supervision, save_supervision, supervision,
+};
 
 const REG_ERROR: &str = "Préférences WAPTEXT inaccessibles dans ce profil Windows.";
 const CORRUPT: &str = "Graphiques mémorisés illisibles. Aucun changement enregistré.";
@@ -18,6 +22,7 @@ enum Entry {
     Sites,
     Company,
     Campaign,
+    Supervision,
 }
 
 // Le journal n'est pas une préférence portable. Le verrou couvre la lecture,
@@ -337,7 +342,9 @@ fn decode(entry: Entry, text: Option<String>) -> Result<Vec<Value>, String> {
     match entry {
         Entry::Pins => pin_list(&value["pins"], None).map_err(|_| CORRUPT.into()),
         Entry::Views => view_list(&value["views"]),
-        Entry::Style | Entry::Sites | Entry::Company | Entry::Campaign => Err(CORRUPT.into()),
+        Entry::Style | Entry::Sites | Entry::Company | Entry::Campaign | Entry::Supervision => {
+            Err(CORRUPT.into())
+        }
     }
 }
 
@@ -746,6 +753,7 @@ mod storage {
             Entry::Sites => w!("Sites"),
             Entry::Company => w!("Company"),
             Entry::Campaign => w!("CampaignReceipts"),
+            Entry::Supervision => w!("Supervision"),
         }
     }
     struct Key(HKEY);
@@ -774,6 +782,7 @@ mod storage {
             Entry::Sites => w!("Local\\DEMO00-WAPTEXT-Sites"),
             Entry::Company => w!("Local\\DEMO00-WAPTEXT-Company"),
             Entry::Campaign => w!("Global\\DEMO00-WAPTEXT-Campaign"),
+            Entry::Supervision => w!("Local\\DEMO00-WAPTEXT-Supervision"),
         };
         unsafe {
             let handle = CreateMutexW(None, false, id).map_err(|_| REG_ERROR)?;

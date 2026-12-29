@@ -317,7 +317,18 @@ pub(super) fn portable_sites(raw: &str) -> Result<Option<Value>, String> {
                 && v.get("theme")
                     .is_some_and(|t| t.is_null() || theme(text(t))) => {}
         "WAPTEXT-Master-2" | "WAPTEXT-Master-3"
-            if allowed(&v, &["format", "sites", "rules", "appearance", "server"]) =>
+            if (v["format"] == "WAPTEXT-Master-3" || v.get("supervision").is_none())
+                && allowed(
+                    &v,
+                    &[
+                        "format",
+                        "sites",
+                        "rules",
+                        "appearance",
+                        "server",
+                        "supervision",
+                    ],
+                ) =>
         {
             if v.get("sites").is_none() {
                 return Ok(None);
@@ -910,6 +921,23 @@ mod tests {
     }
     fn site(label: &str, code: &str) -> String {
         json!({"format":FMT,"places":[{"label":label,"code":code}]}).to_string()
+    }
+    #[test]
+    fn la_supervision_ne_modifie_pas_la_reprise_des_sites() {
+        let mut master = json!({
+            "format":"WAPTEXT-Master-3",
+            "supervision":{"active":"b1","boards":[{"id":"b1","title":"Synthèse","widgets":[],"slides":[]}]}
+        });
+        assert!(portable_sites(&master.to_string()).unwrap().is_none());
+        master["sites"] = json!({"format":FMT,"places":[
+            {"label":"Atelier","code":"AA","aliases":[],"town":"","linkedCodes":["BB"]},
+            {"label":"Pilote","code":"BB","aliases":[],"town":"","preprod":true}
+        ]});
+        let sites = portable_sites(&master.to_string()).unwrap().unwrap();
+        assert_eq!(sites["places"][0]["linkedCodes"], json!(["BB"]));
+        assert!(sites.get("supervision").is_none());
+        master["format"] = json!("WAPTEXT-Master-2");
+        assert!(portable_sites(&master.to_string()).is_err());
     }
     #[test]
     fn une_seule_fiche_quand_le_nom_declare_differe_du_lieu() {

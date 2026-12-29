@@ -575,6 +575,48 @@ mod tests {
     }
 
     #[test]
+    fn supervision_portable_persiste_et_detecte_un_editeur_perime() {
+        use super::super::edits;
+        let lab = Lab::new();
+        let first = json!({"active":"b1","boards":[{"id":"b1","title":"Synthèse","widgets":[],"slides":[]}]});
+        let mut next = first.clone();
+        next["boards"][0]["slides"] = json!([{"title":"Activité","items":[]}]);
+        let original = json!({"format":"WAPTEXT-Master-1","theme":"dark","sites":{"format":"WAPTEXT-Sites-1","places":[]}});
+        fs::write(lab.side(JSON), original.to_string()).unwrap();
+        let master = lab.read();
+        let stored = master
+            .update(|current| edits::replace_supervision(current, &Value::Null, &first))
+            .unwrap();
+        assert_eq!(stored["format"], "WAPTEXT-Master-3");
+        assert_eq!(stored["appearance"]["display"]["theme"], "dark");
+        assert_eq!(stored["sites"], original["sites"]);
+        assert!(stored.get("server").is_none());
+        let reopened = lab.read();
+        assert_eq!(reopened.value().unwrap(), stored);
+        let style = json!({"theme":"light","pane":"charts"});
+        reopened
+            .update(|current| edits::apply(current, &[("style", &style)]))
+            .unwrap();
+        reopened
+            .update(|current| edits::replace_supervision(current, &first, &next))
+            .unwrap();
+        assert!(reopened
+            .update(|current| edits::replace_supervision(current, &first, &first))
+            .is_err());
+        assert!(master
+            .update(|current| edits::replace_supervision(current, &first, &first))
+            .is_err());
+        let mut bad = first.clone();
+        bad["results"] = json!([]);
+        assert!(reopened
+            .update(|current| edits::replace_supervision(current, &next, &bad))
+            .is_err());
+        let final_doc = lab.read().value().unwrap();
+        assert_eq!(final_doc["supervision"], next);
+        assert_eq!(final_doc["appearance"]["display"], style);
+    }
+
+    #[test]
     fn marker_and_archive_persist_into_json_and_preserve_previous_on_error() {
         use super::super::edits;
         let lab = Lab::new();

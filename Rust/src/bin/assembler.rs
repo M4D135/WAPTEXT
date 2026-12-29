@@ -20,6 +20,8 @@ const MODULES: &[&str] = &[
     "imaging",
     "permissions",
     "panorama",
+    "supervision",
+    "presentation",
     "actions",
     "tracking",
     "listes",
@@ -66,7 +68,9 @@ fn main() -> Result<(), String> {
             fs::write(&target, result).map_err(|e| e.to_string())?;
             println!("Interface assemblée. Reconstruisez le gestionnaire et le paquet avant la signature.");
         }
-        None if result == read(&target)? => println!("Interface conforme aux {} modules.", MODULES.len()),
+        None if result == read(&target)? => {
+            println!("Interface conforme aux {} modules.", MODULES.len())
+        }
         None => {
             return Err("Écart avec l’interface livrée. Pour actualiser, ajoutez --ecrire.".into())
         }

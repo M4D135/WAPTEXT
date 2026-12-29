@@ -342,6 +342,34 @@ impl<'a> Controller<'a> {
                 }
                 Ok(result)
             }
+            "SupervisionDemo" if self.session.revision == 0 => {
+                Ok(json!({"hosts":crate::terminal::demo()}))
+            }
+            "SaveSupervision" | "ExportPresentation" => {
+                if v["revision"].as_u64() != Some(self.session.revision) {
+                    return Err("Le parc a changé. Rouvrez la supervision.".into());
+                }
+                if self.session.revision == 0 {
+                    if action != "ExportPresentation" || v["demo"] != true {
+                        return Err("Ouvrez une session pour conserver vos tableaux.".into());
+                    }
+                    v["report"]
+                        .as_object_mut()
+                        .ok_or("Présentation absente.")?
+                        .insert("source".into(), json!("Démonstration · données fictives"));
+                } else {
+                    let owner = self.session.identity()?;
+                    if action == "SaveSupervision" {
+                        return prefs::save_supervision(v, &owner);
+                    }
+                }
+                let format = string(&v["format"]);
+                if !matches!(format, "html" | "pdf" | "xlsx" | "csv" | "pptx") {
+                    return Err("Format de présentation inconnu.".into());
+                }
+                let bytes = crate::presentation_export::build(format, &v["report"])?;
+                crate::desktop::export_config(format, &bytes)
+            }
             "SavePins" => prefs::save_pins(v, &self.session.identity()?),
             "SaveViews" => prefs::save_views(v),
             "SaveStyle" => prefs::save_style(v),

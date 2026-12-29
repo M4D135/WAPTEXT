@@ -461,6 +461,7 @@
   modal.close();store(items,{id,columns,values,stamp:new Date().toLocaleString('fr-FR')})
  }
  window.wxPins={
+  supervision:()=>current().map(p=>({pin:p,data:cache.get(p.id),match:matches.get(p.id),kind:sourceOf(p.id)})),
   init(list,portable){
    const previous=current();
    setPins(list,portable);

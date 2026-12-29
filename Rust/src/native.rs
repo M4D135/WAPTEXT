@@ -71,6 +71,9 @@ fn validate_choice(kind: &str, name: &str) -> bool {
         "text" => ext == Some("txt") && lower.len() > 4,
         "fleet" => ext == Some("csv") && lower.len() > 4,
         "save" => ext == Some("csv") && lower.len() > 4,
+        "pptx" | "xlsx" | "csv" | "html" | "pdf" => {
+            ext == Some(kind) && lower.len() > kind.len() + 1
+        }
         _ => false,
     }
 }
@@ -328,7 +331,18 @@ mod win {
     unsafe fn dialog(kind: &str) -> windows::core::Result<PathBuf> {
         let save = matches!(
             kind,
-            "save" | "text" | "fleet" | "masterJson" | "masterZip" | "sitesJson" | "displayJson"
+            "save"
+                | "text"
+                | "fleet"
+                | "masterJson"
+                | "masterZip"
+                | "sitesJson"
+                | "displayJson"
+                | "pptx"
+                | "xlsx"
+                | "csv"
+                | "html"
+                | "pdf"
         );
         let cls = if save { FileSaveDialog } else { FileOpenDialog };
         let dlg: IFileDialog = CoCreateInstance(&cls, None, CLSCTX_INPROC_SERVER)?;
@@ -358,6 +372,11 @@ mod win {
             "masterJson" => (w!("Enregistrer WAPTEXT-Master.json"), w!("*.json")),
             "masterZip" => (w!("Enregistrer WAPTEXT-Configuration.zip"), w!("*.zip")),
             "sitesJson" => (w!("Exporter les sites"), w!("*.json")),
+            "pptx" => (w!("Exporter la présentation · PPTX"), w!("*.pptx")),
+            "pdf" => (w!("Exporter la présentation · PDF"), w!("*.pdf")),
+            "html" => (w!("Exporter la présentation · HTML"), w!("*.html")),
+            "xlsx" => (w!("Exporter la présentation · XLSX"), w!("*.xlsx")),
+            "csv" => (w!("Exporter la présentation · CSV"), w!("*.csv")),
             "displayJson" => (w!("Exporter les réglages"), w!("*.json")),
             "pack" => (w!("Choisissez le dossier de destination"), w!("*")),
             "hours" => (
@@ -399,6 +418,11 @@ mod win {
                 "masterJson" => (w!("json"), w!("WAPTEXT-Master.json")),
                 "masterZip" => (w!("zip"), w!("WAPTEXT-Configuration.zip")),
                 "sitesJson" => (w!("json"), w!("WAPTEXT-Sites.json")),
+                "pptx" => (w!("pptx"), w!("WAPTEXT-Supervision.pptx")),
+                "pdf" => (w!("pdf"), w!("WAPTEXT-Supervision.pdf")),
+                "html" => (w!("html"), w!("WAPTEXT-Supervision.html")),
+                "xlsx" => (w!("xlsx"), w!("WAPTEXT-Supervision.xlsx")),
+                "csv" => (w!("csv"), w!("WAPTEXT-Supervision.csv")),
                 "displayJson" => (w!("json"), w!("WAPTEXT-Affichage.json")),
                 "text" => (w!("txt"), w!("WAPTEXT.txt")),
                 "fleet" => (w!("csv"), w!("Parc-WAPTEXT.csv")),
@@ -421,7 +445,17 @@ mod win {
         }
         if matches!(
             kind,
-            "client" | "pack" | "masterJson" | "masterZip" | "sitesJson" | "displayJson"
+            "client"
+                | "pack"
+                | "masterJson"
+                | "masterZip"
+                | "sitesJson"
+                | "displayJson"
+                | "pptx"
+                | "xlsx"
+                | "csv"
+                | "html"
+                | "pdf"
         ) && path.to_str().is_none_or(crate::profile::remote)
         {
             return Err(invalid.into());
@@ -487,6 +521,11 @@ mod win {
                         | "masterZip"
                         | "sitesJson"
                         | "displayJson"
+                        | "pptx"
+                        | "xlsx"
+                        | "csv"
+                        | "html"
+                        | "pdf"
                 )
             {
                 match found {
@@ -543,6 +582,11 @@ mod win {
                 | "masterZip"
                 | "sitesJson"
                 | "displayJson"
+                | "pptx"
+                | "xlsx"
+                | "csv"
+                | "html"
+                | "pdf"
                 | "hours"
                 | "save"
                 | "list"
@@ -614,6 +658,11 @@ mod tests {
     }
     #[test]
     fn choice() {
+        for ext in ["pptx", "pdf", "html", "xlsx", "csv"] {
+            assert!(validate_choice(ext, &format!("WAPTEXT-Supervision.{ext}")));
+            assert!(!validate_choice(ext, &format!("WAPTEXT.{ext}.exe")));
+            assert!(!validate_choice(ext, &format!(".{ext}")));
+        }
         assert!(validate_choice("masterJson", "WAPTEXT-Master.json"));
         assert!(!validate_choice("masterJson", "WAPTEXT-Master.json.txt"));
         assert!(validate_choice("masterZip", "WAPTEXT-Configuration.zip"));

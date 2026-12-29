@@ -1,5 +1,5 @@
 //! Valeurs par défaut locales, facultatives et sans capacité d'administration.
-//! V1 pour les sites et le thème, V2 pour les packs, V3 pour les widgets sans identité.
+//! V1 pour les sites et le thème, V2 pour les packs, V3 pour les widgets et tableaux sans identité.
 mod edits;
 mod portable;
 use serde_json::{json, Value};
@@ -20,7 +20,7 @@ pub(crate) fn checked(s: &str) -> Option<Value> {
             || !v.as_object()?.keys().all(|k| {
                 matches!(
                     k.as_str(),
-                    "format" | "sites" | "rules" | "appearance" | "server"
+                    "format" | "sites" | "rules" | "appearance" | "server" | "supervision"
                 )
             })
         {
@@ -49,6 +49,12 @@ pub(crate) fn checked(s: &str) -> Option<Value> {
         }
         if v.get("appearance").is_some() {
             normalized_display(&v)?;
+        }
+        if let Some(boards) = v.get("supervision") {
+            if v["format"] != "WAPTEXT-Master-3" {
+                return None;
+            }
+            crate::prefs::check_supervision(boards).ok()?;
         }
         return Some(v);
     }
@@ -101,6 +107,10 @@ pub(crate) fn widget_source() -> Option<Value> {
 }
 pub(crate) fn save(changes: &[(&str, &Value)]) -> Result<Value, String> {
     state().update(|current| edits::apply(current, changes))
+}
+pub(crate) fn save_supervision(previous: &Value, next: &Value) -> Result<(), String> {
+    state().update(|current| edits::replace_supervision(current, previous, next))?;
+    Ok(())
 }
 pub fn sites() -> Option<Value> {
     item("sites")

@@ -316,5 +316,5 @@
   reset();
   return {setup,reset,filter(found){if(key){filtered=found.map(r=>r.cells);update()}},logout(){reset();memory.clear()}}
  }
- window.wxChart={render,controls}
+ window.wxChart={render,controls,aggregate}
 })();

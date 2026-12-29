@@ -413,6 +413,12 @@
   if(saved.length>=20){saveError.textContent='Limite de 20 filtres. Retirez un filtre pour en ajouter un autre.';return}
   persist([...saved,criteria({title,...currentCriteria()})])
  }
+ function inScope(r,mode,limit,now=Date.now()){
+   const online=r.reach==='ok',old=r.contact<now-limit*86400000;
+   return !(mode==='online'&&!online||mode==='error'&&!r.error||mode==='upgrade'&&!r.upgrade||mode==='stale'&&!old||
+      mode==='offline'&&r.reach!=='off'||mode==='undated'&&Number.isFinite(r.contact)||
+      mode==='anomaly'&&!(old||r.error||r.upgrade||!Number.isFinite(r.contact)||r.contact>now+86400000));
+ }
  function filter(){
   if(!snapshot)return;
   const now=Date.now(),limit=validDays(days.value),cutoff=now-limit*86400000;
@@ -424,9 +430,7 @@
    if(r.error)totals.error++;
    if(r.upgrade)totals.upgrade++;
    if(old)totals.stale++;
-   if(mode==='online'&&!online||mode==='error'&&!r.error||mode==='upgrade'&&!r.upgrade||mode==='stale'&&!old||
-      mode==='offline'&&r.reach!=='off'||mode==='undated'&&Number.isFinite(r.contact)||
-      mode==='anomaly'&&!(old||r.error||r.upgrade||!Number.isFinite(r.contact)||r.contact>now+86400000))return false;
+   if(!inScope(r,mode,limit,now))return false;
    return (!site.value||site.value===(r.site||missing))&&(!status.value||status.value===(r.status||missing))&&
     (!version.value||version.value===(r.version||missing))&&terms.every(t=>r.query.includes(t))
   });
@@ -465,6 +469,7 @@
    missingNames?num(missingNames)+' fiche(s) sans nom exclue(s) du bilan Windows.':''].filter(Boolean).join(' ');
   foot.hidden=!foot.textContent;
   window.wxPanorama?.render(snapshot,standard,limit);
+  window.wxSupervision?.refresh();
   go(1)
  }
  function go(n){
@@ -513,6 +518,8 @@
  window.addEventListener('wxLogout',forget);
  window.addEventListener('wxClear',forget);
  window.addEventListener('wxViews',e=>restoreViews(e.detail));
- window.wxDashboard={run,setGroups,viewsResult,saved:()=>saved.map(criteria)};
+ window.wxDashboard={run,setGroups,viewsResult,saved:()=>saved.map(criteria),
+  scope:()=>({snapshot,rows:filtered,criteria:currentCriteria(),days:validDays(days.value),group:groupFilter?.label||''}),
+  reset,filters,groupBar,normalize,inScope,scopes};
  forget();showViews()
 })();

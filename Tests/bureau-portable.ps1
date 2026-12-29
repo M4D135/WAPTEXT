@@ -469,3 +469,39 @@ if ($LASTEXITCODE -or !$result.ok -or !$result.data.portable -or $result.data.si
     throw 'Echec de la relecture CLI.'
 }
 Write-Output 'Reouverture, rattachement et relecture CLI OK'
+
+# La supervision de demonstration reste isolee du compte et du fichier portable.
+$original = (Get-FileHash $config).Hash
+$app = Start-Process $exe -ArgumentList '--outil Supervision' -PassThru
+try {
+    $handle = Wait-WaptextControl 'fenetre Supervision' {
+        $app.Refresh()
+        if ($app.MainWindowHandle -ne 0) { $app.MainWindowHandle }
+    }
+    $window = $ui::FromHandle($handle)
+    if ($window.Current.ProcessId -ne $app.Id) { throw 'Fenetre inattendue.' }
+    Use-WaptextControl (Find-WaptextButton 'Essayer la d?monstration')
+    Use-WaptextControl (Find-WaptextButton 'Pr?senter')
+    $null = Find-WaptextButton 'Ajouter une diapo'
+    $pageFile = Join-Path $copies 'Bilan de test.html'
+    Set-WaptextFile 'Exporter' $pageFile
+    $null = Wait-WaptextControl 'export des diapositives' {
+        if (Test-Path -LiteralPath $pageFile -PathType Leaf) {
+            $body = [IO.File]::ReadAllText($pageFile)
+            $body.Contains('</html>') -and $body.Contains('donn') -and $body.Contains('<figure id="p2">') -and $body.Contains('Postes du parc')
+        }
+    }
+    if ([IO.File]::ReadAllText($pageFile) -match 'POSTE-|example\.invalid|<script') { throw 'Contenu inattendu.' }
+    Use-WaptextControl (Find-WaptextButton 'Pr?senter')
+    $null = Find-WaptextButton 'Revenir ? la pr?paration'
+    Use-WaptextControl (Find-WaptextButton 'Suivant')
+    Use-WaptextControl (Find-WaptextButton 'Revenir ? la pr?paration')
+    $null = Find-WaptextButton 'Ajouter une diapo'
+    if ((Get-FileHash $config).Hash -ne $original) { throw 'Configuration modifiee en demonstration.' }
+    Write-Output 'Supervision demo, composition, HTML, projection et profil intact OK'
+} finally {
+    if (!$app.HasExited) {
+        $null = $app.CloseMainWindow()
+        if (!$app.WaitForExit(5000)) { $app.Kill() }
+    }
+}

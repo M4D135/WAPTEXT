@@ -122,7 +122,7 @@ fn options(args: &[String], reader: impl Read) -> Result<Request, Failure> {
     Ok(Request { source, line })
 }
 
-fn demo() -> Vec<Value> {
+pub(crate) fn demo() -> Vec<Value> {
     (1..=2844).map(|i|{
         let site=["VA","AM","CE","NO"][((i-1)%4) as usize];
         let svc=format!("{:03}",100+i%17);

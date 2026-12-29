@@ -1,0 +1,108 @@
+'use strict';
+// Parc fictif, vérification des échanges natifs et de l’absence de collecte en projection.
+const {chromium}=require('playwright');
+const assert=require('node:assert/strict');
+const fs=require('node:fs'),path=require('node:path');
+function bridge(){
+ const handlers=[],server='https://wapt.example.invalid',windowsUser='demo';
+ window.requests=[];window.report=null;let revision=0,supervision=null;
+ const sample=()=>{
+  const hosts=Array.from({length:384},(_,i)=>({name:'POSTE-'+i,uuid:'demo-'+i,
+   site:['Nord','Sud','Atelier','Ouest','Centre'][i%5],reachable:i%5!==2,status:i%12===0?'ERROR':i%7===0?'TO-UPGRADE':'OK',
+   version:i%6===0?'2.6.1':i%4===0?'2.5.7':'2.6.2',model:'Modèle '+i%3,os:'Windows 11',
+   contact:new Date(Date.now()-86400000*(i%73)).toISOString(),audit:i%18?'OK':'ERROR'}));
+  return {server,user:windowsUser,hosts,stamp:'01/06/2026 10:30',revision:++revision,supervision}
+ };
+ window.chrome=window.chrome||{};
+ window.chrome.webview={
+  addEventListener(event,fn){if(event==='message')handlers.push(fn)},
+  postMessage(v){
+   const {action,op}=v;requests.push(op||action);
+   const answer=(data={},ok=true)=>setTimeout(()=>handlers.forEach(fn=>fn({data:{action,data,ok,error:ok?'':'Modification concurrente.'}})),8);
+   if(action==='Init')return answer({api:true,page:'Supervision',accounts:[],active:'',portableSave:true,style:{theme:'light'},connection:{server,windowsUser}});
+   if(action==='SupervisionDemo')return answer({hosts:sample().hosts});
+   if(action==='Api'&&op==='probe')return answer({server,windowsUser});
+   if(action==='Api'&&(op==='connect'||op==='hosts'))return answer(sample());
+   if(action==='ApiLogout')return answer();
+   if(action==='SaveSupervision'){
+    if(window.reject||v.revision!==revision||JSON.stringify(supervision)!==JSON.stringify(v.previous))return answer({},false);
+    supervision=structuredClone(v.supervision);window.saved=supervision;return answer({supervision})
+   }
+   if(action==='ExportPresentation'){
+    window.report=structuredClone(v.report);return answer({bytes:2048,path:'Supervision.'+v.format})
+   }
+   window.unexpected=action;answer({},false)
+  }
+ }
+}
+(async()=>{
+ const html=fs.readFileSync(path.resolve(__dirname,'../DEMO00-WaptExternalTools/pack/WAPTEXT/Web/index.html'),'utf8');
+ const browser=await chromium.launch({executablePath:process.env.CHROME||undefined,headless:true});
+ const page=await browser.newPage({viewport:{width:1440,height:960},locale:'fr-FR'});
+ const errors=[];
+ try{
+  page.setDefaultTimeout(4500);page.on('pageerror',e=>{errors.push(e.message);console.error(e.message)});
+  page.on('request',req=>errors.push(req.url()));await page.route('**/*',r=>r.abort());
+  await page.setContent(html.replace('<script>',()=>'<script>('+bridge.toString()+')()</script><script>'));
+  const ready=()=>page.waitForFunction(()=>window.wxBusy&&!window.wxBusy());
+  const shot=async n=>{if(process.env.WX_SCREENS){await page.mouse.move(1,1);await page.screenshot({path:path.join(process.env.WX_SCREENS,n+'.png')})}};
+  const button=(name,where='#Supervision')=>page.locator(where).getByRole('button',{name,exact:true});
+  const number=async id=>Number((await page.locator('#Supervision [data-wid="'+id+'"] .sv-number').textContent()).replace(/\s/g,''));
+  await page.waitForFunction(()=>window.requests.includes('Init'));await ready();
+  await button('Essayer la démonstration').click();await ready();
+  await page.waitForSelector('#sv-board');
+  assert.equal(await number('w1'),384);
+  assert.deepEqual(await page.evaluate(()=>requests),['Init','SupervisionDemo']);
+  await button('Quitter la démo').click();
+  await button('Charger le parc').click();await ready();await page.click('#apiSubmit');await ready();
+  await page.waitForSelector('#sv-present');
+  assert.equal(await number('w3'),32);await shot('Supervision');
+  await page.locator('.sv-filters summary').click();await page.selectOption('#dash-site','Nord');
+  assert.equal(await number('w1'),77);
+  await page.locator('#Supervision [data-wid=w3] .sv-frame').click();
+  await page.waitForSelector('#Postes:visible');assert.equal(await page.getAttribute('#machineCount','data-count'),'7');
+  await page.locator('nav [data-go="Supervision"]').click();await button('Effacer les filtres').click();
+  assert.equal(await number('w1'),384);await page.locator('.sv-filters summary').click();
+  await button('Nouveau tableau').click();
+  await page.locator('.sv-modal input').first().fill('Exploitation');await page.selectOption('.sv-modal select','action');
+  await button('Créer','.sv-modal').click();await ready();
+  assert.equal(await page.locator('#sv-board option').count(),2);
+  await page.click('#sv-edit');await button('Ajouter un widget').click();
+  await page.selectOption('.sv-modal [aria-label="Indicateur"]','total');
+  await page.selectOption('.sv-modal [aria-label="Périmètre du widget"]','error');
+  await page.locator('.sv-modal input[type=number]').last().fill('30');
+  await shot('Widget');await button('Enregistrer','.sv-modal').click();await ready();
+  assert.equal(await page.locator('[data-alert=true]').count(),1);
+  await button('Annuler').click();await ready();assert.equal(await page.locator('[data-alert=true]').count(),0);
+  await button('Rétablir').click();await ready();await page.click('#sv-edit');
+  await page.click('#sv-present');await page.waitForSelector('#wxPresentation');
+  await shot('Presentation');const editor='#wxPresentation';
+  const before=await page.evaluate(()=>requests.filter(v=>v==='hosts'||v==='connect').length);
+  await button('Présenter',editor).click();await ready();
+  await page.waitForSelector('#wxPresentation .pr-read:visible');await shot('Projection');
+  await page.keyboard.press('ArrowRight');await page.keyboard.press('Escape');
+  await page.waitForSelector('#wxPresentation [aria-label="Format d’export"]:visible');
+  for(const key of ['pptx','pdf','html','csv','xlsx']){
+   await page.selectOption('#wxPresentation [aria-label="Format d’export"]',key);
+   await button('Exporter',editor).click();await ready();
+   await page.waitForFunction(ext=>document.querySelector('#wxPresentation').textContent.includes('Supervision.'+ext),key)
+  }
+  const state=await page.evaluate(()=>({saved,report,requests,unexpected:window.unexpected}));
+  assert(!state.unexpected);assert(!state.report.context.includes('false'));assert(state.saved.boards[1].slides.length>=2);
+  assert(!/demo-|POSTE-|example.invalid|hosts|caption/.test(JSON.stringify(state.saved)));
+  assert(!/POSTE-|demo-|example.invalid/.test(JSON.stringify(state.report)));
+  assert.equal(state.requests.filter(v=>v==='hosts'||v==='connect').length,before);
+  assert.equal(state.requests.filter(v=>v==='ExportPresentation').length,5);
+  if(process.env.WX_SCREENS)fs.writeFileSync(path.join(process.env.WX_SCREENS,'Donnees-fictives.json'),JSON.stringify(state.report));
+  await button('Retour à la supervision',editor).click();
+  await page.setViewportSize({width:980,height:780});await shot('Supervision-compacte');
+  await page.locator('nav [data-go="Parc"]').click();assert.equal(await page.locator('#dashboard #dash-site').count(),1);
+  await page.locator('nav [data-go="Supervision"]').click();
+  await page.evaluate(()=>window.reject=true);
+  await page.selectOption('#sv-board','b1');await ready();assert.equal(await page.inputValue('#sv-board'),'b2');
+  await page.click('#sv-present');await page.evaluate(()=>window.dispatchEvent(new Event('wxClear')));
+  assert.equal(await page.locator('#wxPresentation,.sv-card').count(),0);assert.deepEqual(errors,[]);
+  console.log('Supervision, démo isolée, filtres, postes, seuil, historique, projection, cinq exports, conflit et déconnexion OK.')
+ }catch(err){if(process.env.WX_SCREENS)await page.screenshot({path:path.join(process.env.WX_SCREENS,'erreur.png')});throw err}
+ finally{await browser.close()}
+})().catch(err=>{console.error(err);process.exitCode=1});

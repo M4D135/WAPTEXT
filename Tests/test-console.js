@@ -95,10 +95,10 @@ try{
  for(const width of [510,780,1280]){
   await page.setViewportSize({width,height:800});
   const targets=await page.locator('nav [data-go]').evaluateAll(els=>els.map(e=>e.dataset.go));
-  assert.equal(targets.length,34);assert.equal(new Set(targets).size,34);assert(!targets.includes('Liste'));assert(targets.includes('ClientWapt'));assert(targets.includes('Pack'));assert(targets.includes('Lots'));assert(targets.includes('Console'));
+  assert.equal(targets.length,35);assert.equal(new Set(targets).size,35);assert(targets.includes('Supervision'));assert(!targets.includes('Liste'));assert(targets.includes('ClientWapt'));assert(targets.includes('Pack'));assert(targets.includes('Lots'));assert(targets.includes('Console'));
   if(width<=1010){
    assert.equal(await page.locator('#nav .wx-disclosure:visible').count(),0);
-   assert.equal(await page.locator('#nav button[data-go]:visible').count(),34);
+   assert.equal(await page.locator('#nav button[data-go]:visible').count(),35);
    assert(await page.locator('#nav').evaluate(n=>n.scrollWidth<=n.clientWidth+1&&
     Array.from(n.querySelectorAll('button[data-go]')).every(b=>b.title&&b.title===b.getAttribute('aria-label')&&b.getBoundingClientRect().width<=n.clientWidth)));
    const ids=['ClientWapt','Pack','Entreprise','Lieux','Reglages','Compte','Menu'];
@@ -132,6 +132,6 @@ try{
  await click('#pinGrid .actions button');await ready();assert.equal(await page.locator('#pins .wx-graph').count(),1);
  await click('#pinGrid button.red');await ready();assert.equal(await page.locator('#pinGrid .card').count(),0);
  assert.deepEqual(problems,[]);
- console.log('34 écrans dont Lots et Console, menu compact et clavier à 510 px, 2 000 postes, import intégré, fiche, dépôt, rapport 24, épinglage, déconnexion/reconnexion. Aucun accès réseau.');
+ console.log('35 écrans dont Supervision, Lots et Console, menu compact et clavier à 510 px, 2 000 postes, import intégré, fiche, dépôt, rapport 24, épinglage, déconnexion/reconnexion. Aucun accès réseau.');
 }finally{await browser.close()}
 })().catch(err=>{console.error(err);process.exit(1)})
