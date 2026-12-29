@@ -2,6 +2,7 @@
 //! sont portables. Pas de DN, de poste, de résultat de requête ou de profil.
 use super::{escape as esc, Data};
 use crate::{prefs, string};
+pub(crate) use pesto::{attach, linked_codes};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
@@ -94,39 +95,6 @@ fn valid_rules(row: &Value) -> bool {
         });
     }
     true
-}
-// Un code source peut avoir sa propre fiche géographique, mais aucun
-// rattachement ne doit traverser une seconde règle.
-fn linked_codes(cfg: &Value) -> Result<BTreeMap<&str, &str>, String> {
-    let mut links = BTreeMap::new();
-    for row in cfg["places"].as_array().ok_or(INVALID)? {
-        let Some(raw) = row.get("linkedCodes") else {
-            continue;
-        };
-        let sources = raw
-            .as_array()
-            .filter(|v| v.len() <= 32)
-            .ok_or("Chaque site accepte une liste de 32 codes rattachés au maximum.")?;
-        let target = row["code"].as_str().unwrap_or_default();
-        if !sources.is_empty() && !valid_code(target) {
-            return Err("Indiquez le code WAPT du site qui reçoit les postes.".into());
-        }
-        for item in sources {
-            let code = item
-                .as_str()
-                .filter(|c| valid_code(c))
-                .ok_or("Un code rattaché doit contenir 1 à 8 lettres majuscules ou chiffres.")?;
-            if links.insert(code, target).is_some() {
-                return Err(
-                    "Un code rattaché doit apparaître une seule fois dans le référentiel.".into(),
-                );
-            }
-        }
-    }
-    if links.values().any(|target| links.contains_key(target)) {
-        return Err("Les rattachements doivent être directs. Vérifiez les chaînes et les cycles entre sites.".into());
-    }
-    Ok(links)
 }
 pub(crate) fn check(cfg: &Value) -> Result<(), String> {
     if cfg["format"] != FMT || cfg.as_object().map(|o| o.len()) != Some(2) {
@@ -593,6 +561,36 @@ pub(crate) fn changes(html: &mut String, before: &Value, after: &Value) {
         r#"<div class="ws-alert">Aperçu des lieux · Ajouts {added} · Modifications {changed} · Retraits {} · Inchangés {unchanged}</div>"#,
         old.len()
     );
+    // Afficher le sens de chaque rattachement, y compris si un code change
+    // de destination ou si une fiche disparaît du nouveau référentiel.
+    if let (Ok(previous), Ok(next)) = (linked_codes(before), linked_codes(after)) {
+        let sources = previous
+            .keys()
+            .chain(next.keys())
+            .copied()
+            .collect::<BTreeSet<_>>();
+        let mut rows = String::new();
+        let mut count = 0;
+        for source in sources {
+            if previous.get(source) == next.get(source) {
+                continue;
+            }
+            count += 1;
+            let _ = write!(
+                rows,
+                r#"<tr><th scope="row">{}</th><td>{}</td><td>{}</td></tr>"#,
+                esc(source),
+                esc(previous.get(source).copied().unwrap_or("—")),
+                esc(next.get(source).copied().unwrap_or("—"))
+            );
+        }
+        if count > 0 {
+            let _ = write!(
+                html,
+                r#"<details><summary>Rattachements modifiés ({count})</summary><div class="ws-scroll"><table><thead><tr><th>Code source</th><th>Site avant</th><th>Site après</th></tr></thead><tbody>{rows}</tbody></table></div></details>"#
+            );
+        }
+    }
     let staging = |v: &Value| {
         v["places"]
             .as_array()

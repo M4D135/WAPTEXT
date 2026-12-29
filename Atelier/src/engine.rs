@@ -11,6 +11,7 @@ type Data = Result<Value, String>;
 const FMT: &str = "WAPTEXT-Sites-1";
 const MASTER: &str = "WAPTEXT-Master-1";
 const BAD: &str = "Format inconnu ou contenu non conforme.";
+const BAD_LINKS: &str = "Rattachements invalides. Vérifiez le code de destination, les 32 codes sources maximum par site, les doublons, les chaînes et les cycles.";
 const BAD_INPUT: &str = "Paramètres de fusion invalides.";
 const LIMIT: usize = 250;
 const DIRECTORY_SITES: &str = "Sites et unités d’organisation";
@@ -116,6 +117,7 @@ fn place(v: &Value) -> Data {
             "label",
             "aliases",
             "code",
+            "linkedCodes",
             "town",
             "lat",
             "lon",
@@ -245,6 +247,9 @@ fn source(raw: &str) -> Result<Source, String> {
     if !allowed(&sites, &["format", "places"]) || sites["format"] != FMT {
         return Err(BAD.into());
     }
+    // Vérifier chaque source avant fusion, même si le mode choisi en
+    // écarte certaines lignes. Le même contrôle s’applique au résultat.
+    pesto::linked_codes(&sites).map_err(|_| BAD_LINKS)?;
     let rows = sites["places"]
         .as_array()
         .filter(|v| v.len() <= LIMIT)
@@ -299,11 +304,20 @@ pub(super) fn choices(input: &Value) -> Data {
     {
         return Err(BAD_INPUT.into());
     }
-    Ok(json!({
+    let mut result = json!({
         "format":"WAPTEXT-Choix-1", "theme":requested, "policy":policy,
         "links":options(input.get("links"), false)?,
         "codes":options(input.get("codes"), true)?
-    }))
+    });
+    if let Some(link) = input.get("preprodLink") {
+        let source = text(&link["source"]);
+        let target = text(&link["target"]).trim().to_ascii_uppercase();
+        if !allowed(link, &["source", "target"]) || !valid_code(source) || !valid_code(&target) {
+            return Err("Indiquez les codes de site de préproduction et de destination, de 1 à 8 lettres ou chiffres.".into());
+        }
+        result["preprodLink"] = json!({"source":source,"target":target});
+    }
+    Ok(result)
 }
 
 pub(super) fn restore(raw: &str) -> Data {
@@ -312,9 +326,14 @@ pub(super) fn restore(raw: &str) -> Data {
     }
     let input: Value = serde_json::from_str(raw).map_err(|_| BAD_INPUT)?;
     if !unique_keys(raw)
-        || !allowed(&input, &["format", "theme", "policy", "links", "codes"])
+        || !allowed(
+            &input,
+            &["format", "theme", "policy", "links", "codes", "preprodLink"],
+        )
         || input["format"] != "WAPTEXT-Choix-1"
-        || input.as_object().map(|o| o.len()) != Some(5)
+        || ["theme", "policy", "links", "codes"]
+            .iter()
+            .any(|key| input.get(*key).is_none())
     {
         return Err(BAD_INPUT.into());
     }
@@ -359,9 +378,41 @@ fn combine(dest: &mut Value, row: &Value, policy: &str, chosen: bool) -> bool {
     good
 }
 
+// Le service de préproduction ne désigne jamais un site de rattachement.
+// Le choix manuel est lié au code d’origine, y compris après restauration.
+fn attachable(sites: &Value) -> Option<String> {
+    let places = sites["places"].as_array()?;
+    let mut staging = places
+        .iter()
+        .filter(|row| naming::status(row) == Some(true));
+    let row = staging.next()?;
+    let source = text(&row["code"]);
+    if staging.next().is_some()
+        || !valid_code(source)
+        || places.iter().filter(|p| p["code"] == source).count() != 1
+        || row["linkedCodes"]
+            .as_array()
+            .is_some_and(|codes| !codes.is_empty())
+        || pesto::linked_codes(sites).ok()?.contains_key(source)
+    {
+        return None;
+    }
+    Some(source.to_owned())
+}
+
 pub fn preview(input: &Value) -> Data {
-    if !allowed(input, &["op", "files", "policy", "theme", "links", "codes"])
-        || input.get("op").is_some_and(|op| op != "preview")
+    if !allowed(
+        input,
+        &[
+            "op",
+            "files",
+            "policy",
+            "theme",
+            "links",
+            "codes",
+            "preprodLink",
+        ],
+    ) || input.get("op").is_some_and(|op| op != "preview")
     {
         return Err(BAD_INPUT.into());
     }
@@ -391,8 +442,11 @@ pub fn preview(input: &Value) -> Data {
         }
         let doc = source(text(file)).map_err(|error| {
             let reason = match error.as_str() {
-                known
-                @ (pesto::REFERENCES | pesto::SERVICE | pesto::AMBIGUOUS | pesto::INVALID) => known,
+                known @ (pesto::REFERENCES
+                | pesto::SERVICE
+                | pesto::AMBIGUOUS
+                | pesto::INVALID
+                | BAD_LINKS) => known,
                 _ => BAD,
             };
             format!("Fichier {n} · {reason}")
@@ -435,7 +489,13 @@ pub fn preview(input: &Value) -> Data {
             }
             _ => "Sites, règles de nommage et thème si présents",
         };
-        sources.push(json!({"kind":doc.kind,"count":count, "projection":projection}));
+        let linked = doc
+            .rows
+            .iter()
+            .map(|row| row["linkedCodes"].as_array().map_or(0, Vec::len))
+            .sum::<usize>();
+        sources
+            .push(json!({"kind":doc.kind,"count":count, "projection":projection,"linked":linked}));
         docs.push(doc);
     }
     let chosen_theme = if theme(requested) {
@@ -583,13 +643,55 @@ pub fn preview(input: &Value) -> Data {
         warnings.insert("Aucun site ni thème exploitable.".into());
         blocked = true;
     }
-    let sites = json!({"format":FMT,"places":rows});
+    let mut sites = json!({"format":FMT,"places":rows});
+    let source = attachable(&sites);
+    if let Some(choice) = decisions.get("preprodLink") {
+        if source.as_deref() != choice["source"].as_str() {
+            warnings.insert("Le rattachement manuel ne correspond plus à la préproduction. Retirez le choix puis vérifiez les sources.".into());
+            blocked = true;
+        } else {
+            // Un refus ne doit laisser aucune destination partiellement créée
+            // dans l’aperçu. Une fiche synthétique n’a pas de fichier source.
+            let mut candidate = sites.clone();
+            match pesto::attach(
+                &mut candidate,
+                text(&choice["source"]),
+                text(&choice["target"]),
+            ) {
+                Err(message) => {
+                    warnings.insert(message);
+                    blocked = true;
+                }
+                Ok(()) => {
+                    let places = candidate["places"].as_array().ok_or(BAD)?;
+                    if places
+                        .iter()
+                        .skip(origins.len())
+                        .flat_map(names)
+                        .any(|n| index.contains_key(&normalize(n)))
+                    {
+                        warnings.insert("La nouvelle destination porte le nom ou l’alias d’un autre lieu. Précisez le code de ce lieu.".into());
+                        blocked = true;
+                    } else {
+                        origins.resize_with(places.len(), Vec::new);
+                        sites = candidate;
+                    }
+                }
+            }
+        }
+    }
+    // Des sources valides séparément peuvent former une chaîne après
+    // association, ou partager un code source après une correction manuelle.
+    if let Err(message) = pesto::linked_codes(&sites) {
+        warnings.insert(message);
+        blocked = true;
+    }
     if serde_json::to_vec_pretty(&sites).map_err(|_| BAD)?.len() >= 510 * 1024 {
         warnings.insert("Le fichier des sites atteint 510 Kio. Réduisez les alias ou les services avant l’export.".into());
         blocked = true;
     }
     Ok(json!({
-        "origins":origins,
+        "preprodSource":source, "origins":origins,
         "sources":sources,"warnings":warnings,"blocked":blocked,"pesto":pesto,"glpi":glpi,
         "master":{"format":MASTER,"sites":sites,"theme":chosen_theme}
     }))
@@ -834,6 +936,135 @@ mod tests {
         ] {
             let error = preview(&json!({"files":[CSV,raw]})).unwrap_err();
             assert!(error.contains("Fichier 2") && !error.contains("exclu"));
+        }
+    }
+
+    fn attached(label: &str, code: &str, links: Value) -> String {
+        json!({"format":FMT,"places":[{"label":label,"code":code,"linkedCodes":links}]}).to_string()
+    }
+    #[test]
+    fn linked_codes_round_trip_and_merge_policies() {
+        let first = attached("Alpha", "AA", json!(["BB"]));
+        let next = attached("Alpha", "AA", json!(["CC", "BB"]));
+        let linked_site = site("Beta", "BB");
+        for files in [
+            vec![&first, &next, &linked_site],
+            vec![&next, &first, &linked_site],
+        ] {
+            let result = preview(&json!({"files":files})).unwrap();
+            assert_eq!(result["blocked"], false);
+            let master = &result["master"];
+            assert_eq!(
+                master["sites"]["places"][0]["linkedCodes"],
+                json!(["BB", "CC"])
+            );
+            assert_eq!(master["sites"]["places"][1]["code"], "BB");
+            for source in [master, &master["sites"]] {
+                assert_eq!(
+                    preview(&json!({"files":[source.to_string()]})).unwrap()["master"],
+                    *master
+                );
+            }
+        }
+        let other = attached("Alpha", "AA", json!(["CC"]));
+        for (policy, expected) in [("keep", "BB"), ("replace", "CC")] {
+            let result = preview(&json!({"files":[first,other],"policy":policy})).unwrap();
+            assert_eq!(result["blocked"], false);
+            assert_eq!(
+                result["master"]["sites"]["places"][0]["linkedCodes"],
+                json!([expected])
+            );
+        }
+        let max = attached(
+            "Alpha",
+            "AA",
+            json!((0..32).map(|k| k.to_string()).collect::<Vec<_>>()),
+        );
+        assert_eq!(preview(&json!({"files":[max]})).unwrap()["blocked"], false);
+        assert_eq!(
+            preview(&json!({"files":[max,first]})).unwrap()["blocked"],
+            true
+        );
+    }
+    #[test]
+    fn linked_codes_conflicts_across_sources_and_manual_edits() {
+        let first = attached("Alpha", "AA", json!(["BB"]));
+        for other in [
+            attached("Gamma", "CC", json!(["BB"])),
+            attached("Beta", "BB", json!(["AA"])),
+            attached("Beta", "BB", json!(["CC"])),
+        ] {
+            for pair in [[&first, &other], [&other, &first]] {
+                let v = preview(&json!({"files":pair})).unwrap();
+                assert_eq!(v["blocked"], true);
+                assert!(!v["warnings"].as_array().unwrap().is_empty());
+            }
+        }
+        for destination in ["BB", "-"] {
+            let result = preview(&json!({"files":[first],"codes":{"Alpha":destination}})).unwrap();
+            assert_eq!(result["blocked"], true);
+        }
+        for invalid in [
+            json!("BB"),
+            json!(["BB", "BB"]),
+            json!(["AA"]),
+            json!(["OU=EXCLU"]),
+            json!([""]),
+            json!([123]),
+        ] {
+            let bad = attached("Alpha", "AA", invalid);
+            let error = preview(&json!({"files":[bad]})).unwrap_err();
+            assert!(!error.contains("EXCLU"));
+        }
+    }
+
+    #[test]
+    fn preprod_choice_requires_a_single_unlinked_source() {
+        let config = |code: &str| {
+            json!({"format":FMT,"places":[
+                {"label":"Préproduction","code":code,"preprod":true,"preprodService":"001"},
+                {"label":"Alpha","code":"AA","lat":47.1,"lon":3.5}
+            ]})
+        };
+        let mut original = config("BB");
+        let mut request = json!({"files":[original.to_string()]});
+        let view = preview(&request).unwrap();
+        assert_eq!(view["preprodSource"], "BB");
+        assert!(view["master"]["sites"]["places"][1]
+            .get("linkedCodes")
+            .is_none());
+        request["preprodLink"] = json!({"source":"BB","target":"aa"});
+        let chosen = preview(&request).unwrap();
+        assert_eq!(chosen["blocked"], false);
+        assert_eq!(chosen["preprodSource"], "BB");
+        let target = &chosen["master"]["sites"]["places"][1];
+        assert_eq!(target["label"], "Alpha");
+        assert_eq!(target["lat"], 47.1);
+        assert_eq!(target["linkedCodes"], json!(["BB"]));
+        let saved = restore(&choices(&request).unwrap().to_string()).unwrap();
+        assert_eq!(saved["preprodLink"], json!({"source":"BB","target":"AA"}));
+        request["files"] = json!([config("CC").to_string()]);
+        assert_eq!(preview(&request).unwrap()["blocked"], true);
+        original["places"][1]["linkedCodes"] = json!(["BB"]);
+        for source in [original, config(""), config("-")] {
+            request["files"] = json!([source.to_string()]);
+            let v = preview(&request).unwrap();
+            assert!(v["preprodSource"].is_null());
+            assert_eq!(v["blocked"], true);
+            let fresh = preview(&json!({"files":[source.to_string()]})).unwrap();
+            assert!(fresh["preprodSource"].is_null());
+            assert_eq!(fresh["blocked"], false);
+        }
+        request["files"] = json!([config("BB").to_string()]);
+        request["preprodLink"]["target"] = json!("BB");
+        assert_eq!(preview(&request).unwrap()["blocked"], true);
+        for invalid in [
+            json!({"source":"BB","target":"OU=EXCLU"}),
+            json!({"source":"BB","target":"AA","extra":1}),
+            json!(true),
+        ] {
+            request["preprodLink"] = invalid;
+            assert!(preview(&request).is_err());
         }
     }
 }

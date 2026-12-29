@@ -41,6 +41,102 @@ fn active_server(owner: Option<&Value>) -> Data {
     Ok(json!(url))
 }
 
+fn unassigned_preprod(cfg: &Value) -> Option<&str> {
+    let site = rows(cfg, "places")
+        .iter()
+        .find(|s| locations::is_preprod(s))?;
+    let code = super::text(site, "code");
+    if matches!(code, "" | "-")
+        || !rows(site, "linkedCodes").is_empty()
+        || locations::linked_codes(cfg).ok()?.contains_key(code)
+    {
+        return None;
+    }
+    Some(code)
+}
+
+fn target_field(cfg: &Value, selected: &str, current: Option<&Value>) -> Result<String, String> {
+    use crate::studio::escape as e;
+    use std::fmt::Write as _;
+    let Some(source) = unassigned_preprod(cfg) else {
+        return Ok(String::new());
+    };
+    let links = locations::linked_codes(cfg)?;
+    let mut options = String::new();
+    for site in rows(cfg, "places") {
+        let code = super::text(site, "code");
+        if !matches!(code, "" | "-") && code != source && !links.contains_key(code) {
+            let _ = write!(
+                options,
+                r#"<option value="{}">{}</option>"#,
+                e(code),
+                e(super::text(site, "label"))
+            );
+        }
+    }
+    let mut hint = format!("Code de préproduction {}. Sélectionnez un code ou saisissez celui du site de destination, même absent des fichiers.", e(source));
+    if let Some(before) = current {
+        if let Some(target) = locations::linked_codes(before)?.get(source) {
+            let _ = write!(hint, " Si ce champ reste vide, seul l’enregistrement direct reprend le rattachement vers {}.", e(target));
+        }
+    }
+    Ok(format!(
+        r#"<label class="field"><span>Rattacher la préproduction au site</span><input name="preprodTarget" list="packPreprodSites" maxlength="8" autocomplete="off" placeholder="Code facultatif" value="{}" aria-describedby="packPreprodHelp"></label><datalist id="packPreprodSites">{options}</datalist><small id="packPreprodHelp">{hint}</small>"#,
+        e(selected)
+    ))
+}
+
+// Seul l’enregistrement direct reçoit le référentiel du dossier courant.
+// Les exports séparés restent limités aux sources et au choix du formulaire.
+fn sites_for_save(current: &Value, incoming: &Value, requested: &str) -> Data {
+    let source = unassigned_preprod(incoming);
+    if !requested.is_empty() && source.is_none() {
+        return Err("Aucun code de préproduction à rattacher dans cet import.".into());
+    }
+    let known = rows(current, "places")
+        .iter()
+        .filter(|site| !rows(site, "linkedCodes").is_empty())
+        .map(|site| (super::text(site, "code"), site))
+        .collect::<std::collections::BTreeMap<_, _>>();
+    let mut next = incoming.clone();
+    // Un import historique peut ne contenir que la préproduction. Reprendre
+    // sa destination connue avec ses coordonnées au lieu de créer un doublon.
+    let previous = locations::linked_codes(current)?;
+    if let Some(&target) = source.and_then(|code| previous.get(code)) {
+        if (requested.is_empty() || requested == target)
+            && !rows(&next, "places")
+                .iter()
+                .any(|site| site["code"] == target)
+        {
+            let parent = known.get(target).ok_or(STALE)?;
+            let record = json!({"format":"WAPTEXT-Sites-1","places":[parent]});
+            next = locations::prepare_import(&next, &[&record.to_string()], "complete")?;
+        }
+    }
+    for site in next["places"].as_array_mut().ok_or(ERROR)? {
+        if site.get("linkedCodes").is_none() {
+            if let Some(old) = known.get(super::text(site, "code")) {
+                let mut codes = rows(old, "linkedCodes").to_vec();
+                if !requested.is_empty() && site["code"] != requested {
+                    codes.retain(|c| c.as_str() != source);
+                }
+                if !codes.is_empty() {
+                    site["linkedCodes"] = Value::Array(codes);
+                }
+            }
+        }
+    }
+    if let Some(code) = source {
+        if !requested.is_empty() {
+            locations::attach(&mut next, code, requested)?;
+        }
+    }
+    // Deux listes valides peuvent se contredire après rapprochement.
+    locations::check(&next)?;
+    locations::unambiguous(&next)?;
+    Ok(next)
+}
+
 // L’enregistrement direct ne doit pas reconstruire le fichier à partir des
 // cases d’export, notamment hors connexion quand les widgets sont cachés.
 fn direct_changes<'a>(
@@ -220,12 +316,20 @@ impl Imports {
             }
         }
     }
+    fn prepared(&self, current: &Value, target: &str) -> Result<Option<Value>, String> {
+        match self.combined()? {
+            Some(data) => sites_for_save(current, &data, target).map(Some),
+            None if target.is_empty() => Ok(None),
+            None => Err(STALE.into()),
+        }
+    }
 }
 
 #[derive(Default)]
 pub(crate) struct State {
     pending: Option<(Parts, Option<Value>, Bundle)>,
     imports: Imports,
+    preprod_target: String,
     id: u64,
 }
 
@@ -249,37 +353,56 @@ impl State {
         if op != "save" {
             self.pending = None
         }
+        let target = super::text(f, "preprodTarget").trim().to_ascii_uppercase();
+        if target.len() > 8 || !target.bytes().all(|c| c.is_ascii_alphanumeric()) {
+            return Err("Le code de destination accepte de 1 à 8 lettres ou chiffres.".into());
+        }
         match op {
             "loadMap" | "loadRules" => {
                 let text = zeroize::Zeroizing::new(choose(op)?);
                 self.imports = self.imports.with_file(op, &text)?;
+                self.preprod_target.clear();
             }
-            "clearMap" => self.imports.map = None,
-            "clearRules" => self.imports.rules = None,
+            "clearMap" | "clearRules" => {
+                if op == "clearMap" {
+                    self.imports.map = None
+                } else {
+                    self.imports.rules = None
+                }
+                self.preprod_target.clear();
+            }
             "open" => (),
             "applyPortable" => {
                 if !master::portable_for_save()? {
                     return Err("Enregistrement direct réservé au mode portable.".into());
                 }
-                let imported = self.imports.combined()?;
+                let imported = self
+                    .imports
+                    .prepared(&master::sites().unwrap_or_else(empty), &target)?;
                 let server = (f["server"] == "1")
                     .then(|| active_server(owner))
                     .transpose()?;
                 let changes = direct_changes(imported.as_ref(), server.as_ref())?;
                 master::save(&changes)?;
                 self.imports = Imports::default();
-                note = "WAPTEXT-Master.json mis à jour à côté de WAPTEXT.exe.";
+                self.preprod_target.clear();
+                note = if imported.is_some() {
+                    "WAPTEXT-Master.json mis à jour. Actualisez le parc pour recalculer les sites et les rattachements."
+                } else {
+                    "WAPTEXT-Master.json mis à jour à côté de WAPTEXT.exe."
+                };
                 let mut out = self.render(owner, note)?;
                 out["prefs"] = prefs::init();
                 return Ok(out);
             }
             "exportPortable" | "preview" => {
                 let mut parts = Parts::parse(f, owner.is_some())?;
-                let imported = self.imports.combined()?;
+                let imported = self.imports.prepared(&empty(), &target)?;
                 if imported.is_some() {
                     parts.sites = true
                 }
                 let data = parts.collect(owner, imported.as_ref())?;
+                self.preprod_target = target;
                 if op == "exportPortable" {
                     receipt = Some(crate::desktop::export_config(
                         "masterJson",
@@ -291,10 +414,26 @@ impl State {
                         .iter()
                         .map(|(name, bytes)| format!("<li>{name} · {} octets</li>", bytes.len()))
                         .collect::<String>();
+                    let mut summary = String::new();
+                    if let Some(sites) = imported.as_ref() {
+                        if let Some(pilot) = rows(sites, "places")
+                            .iter()
+                            .find(|row| locations::is_preprod(row))
+                        {
+                            let code = super::text(pilot, "code");
+                            if let Some(target) = locations::linked_codes(sites)?.get(code) {
+                                summary = format!(
+                                    "<p>Préproduction · rattachement {} → {}</p>",
+                                    crate::studio::escape(code),
+                                    crate::studio::escape(target)
+                                );
+                            }
+                        }
+                    }
                     self.id = self.id.wrapping_add(1);
                     self.pending = Some((parts, identity(owner), data));
                     let html = format!(
-                        r#"<section class="card"><h2>Archive de configuration</h2><p>Pour la version portable, seul WAPTEXT-Master.json est nécessaire. Le ZIP ajoute les fichiers d’import séparés et les empreintes.</p><ul>{files}</ul><div class="actions"><button class="gradient" data-op="save" data-key="{}">Créer le ZIP…</button><button class="outline" data-op="open">Retour</button></div></section>"#,
+                        r#"<section class="card"><h2>Archive de configuration</h2><p>Pour la version portable, seul WAPTEXT-Master.json est nécessaire. Le ZIP ajoute les fichiers d’import séparés et les empreintes.</p>{summary}<ul>{files}</ul><div class="actions"><button class="gradient" data-op="save" data-key="{}">Créer le ZIP…</button><button class="outline" data-op="open">Retour</button></div></section>"#,
                         self.id
                     );
                     return Ok(json!({"html":html}));
@@ -304,7 +443,12 @@ impl State {
                 let (parts, account, data) = self.pending.as_ref().ok_or(STALE)?;
                 if f["key"] != self.id.to_string()
                     || identity(owner) != *account
-                    || parts.collect(owner, self.imports.combined()?.as_ref())? != *data
+                    || parts.collect(
+                        owner,
+                        self.imports
+                            .prepared(&empty(), &self.preprod_target)?
+                            .as_ref(),
+                    )? != *data
                 {
                     return Err(STALE.into());
                 }
@@ -348,7 +492,7 @@ impl State {
                 &self.imports.rules,
                 "Rules",
                 "Codes et préproduction",
-                "Configuration JSON des sites et services",
+                "Configuration JSON des sites, rattachements et services",
             ),
         ] {
             let _ = write!(
@@ -375,8 +519,11 @@ impl State {
             html.push_str("</div></div>")
         }
         html.push_str("</div>");
+        let mut allow_direct = master::writable();
+        let mut target = String::new();
         if staged {
             let mut list = String::new();
+            let mut attached = 0;
             for row in places {
                 let service = e(super::text(row, "preprodService"));
                 let stage = if locations::is_preprod(row) {
@@ -388,15 +535,20 @@ impl State {
                 } else {
                     "—".to_owned()
                 };
-                let services = rows(row, "services")
-                    .iter()
-                    .filter_map(Value::as_str)
-                    .map(e)
-                    .collect::<Vec<_>>()
-                    .join(", ");
+                let codes = |key| {
+                    rows(row, key)
+                        .iter()
+                        .filter_map(Value::as_str)
+                        .map(e)
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                };
+                let services = codes("services");
+                let links = codes("linkedCodes");
+                attached += rows(row, "linkedCodes").len();
                 let _ = write!(
                     list,
-                    "<tr><td>{}</td><td>{}</td><td>{}</td><td>{stage}</td><td>{services}</td></tr>",
+                    "<tr><td>{}</td><td>{}</td><td>{}</td><td>{links}</td><td>{stage}</td><td>{services}</td></tr>",
                     e(super::text(row, "label")),
                     e(super::text(row, "town")),
                     e(super::text(row, "code"))
@@ -408,15 +560,35 @@ impl State {
                 .iter()
                 .filter(|v| v["lat"].is_number() && v["lon"].is_number())
                 .count();
-            let help = if master::writable() {
+            let help = if allow_direct {
                 "L’enregistrement direct remplace la liste des sites par les données ci-dessus. L’export crée une copie séparée."
             } else {
                 "Seuls les sites des fichiers choisis seront exportés. Vos réglages actuels restent inchangés."
             };
             let _ = write!(
                 html,
-                r#"<p><strong>{n} site{plural} à exporter</strong> · Avec coordonnées ({with_coords}) · Préproduction ({count})</p><div class="portable-table"><table><thead><tr><th>Site</th><th>Commune</th><th>Code</th><th>Préproduction</th><th>Services</th></tr></thead><tbody>{list}</tbody></table></div><small>{help}</small>"#
+                r#"<p><strong>{n} site{plural} à exporter</strong> · Avec coordonnées ({with_coords}) · Préproduction ({count}) · Rattachements ({attached})</p><div class="portable-table"><table><thead><tr><th>Site</th><th>Commune</th><th>Code</th><th>Codes rattachés</th><th>Préproduction</th><th>Services</th></tr></thead><tbody>{list}</tbody></table></div><small>{help}</small>"#
             );
+            let previous = master::sites().filter(|_| allow_direct);
+            target = target_field(value, &self.preprod_target, previous.as_ref())?;
+            if let Some(before) = previous {
+                match sites_for_save(&before, value, &self.preprod_target) {
+                    Ok(after) => {
+                        if after != *value {
+                            html.push_str("<p>Les rattachements absents des fichiers importés sont conservés dans ce dossier pour les mêmes codes de site. Les copies exportées incluent uniquement les données importées.</p>");
+                        }
+                        locations::changes(&mut html, &before, &after);
+                    }
+                    Err(reason) => {
+                        allow_direct = false;
+                        let _ = write!(
+                            html,
+                            r#"<div class="ws-alert">Enregistrement direct indisponible. {} Vérifiez les rattachements dans les lieux ou exportez une copie séparée.</div>"#,
+                            e(&reason)
+                        );
+                    }
+                }
+            }
         } else {
             let _ = write!(
                 html,
@@ -443,10 +615,10 @@ impl State {
                 online.push_str(r#"<label><input type="checkbox" name="widgets" value="1" checked> Widgets transférables</label>"#);
             }
         }
-        let actions = if master::writable() {
-            r#"<button class="gradient" data-op="applyPortable">Enregistrer dans ce dossier portable</button><button class="outline" data-op="exportPortable">Exporter une copie ailleurs…</button>"#
+        let actions = if allow_direct {
+            r#"<button class="gradient" type="button" data-op="applyPortable">Enregistrer dans ce dossier portable</button><button class="outline" type="button" data-op="exportPortable">Exporter une copie ailleurs…</button>"#
         } else {
-            r#"<button class="gradient" data-op="exportPortable">Exporter la configuration…</button>"#
+            r#"<button class="gradient" type="button" data-op="exportPortable">Exporter la configuration…</button>"#
         };
         let intro = if master::writable() {
             "Les réglages sont enregistrés automatiquement dans <strong>WAPTEXT-Master.json</strong> à côté de <strong>WAPTEXT.exe</strong>. L’enregistrement direct applique les sites importés et le serveur HTTPS si vous le cochez. Les autres cases concernent uniquement les copies exportées."
@@ -455,7 +627,7 @@ impl State {
         };
         let _ = write!(
             html,
-            r#"</section><section class="card"><h2>Configuration en un seul fichier</h2><p>{intro}</p><form><div class="actions">{actions}</div><details><summary>Autres réglages et export ZIP</summary><div class="ws-pair">{current_sites}<label><input type="checkbox" name="rules" value="1" checked> Lecture des codes de sites</label><label><input type="checkbox" name="display" value="1" checked> Apparence et graphiques</label><label><input type="checkbox" name="filters" value="1" checked> Filtres transférables</label>{online}</div><button class="outline" data-op="preview">Préparer un ZIP avec fichiers séparés</button></details></form><small>Fichier privé, sans compte, mot de passe, certificat, chemin d’annuaire ni script.</small></section><p>{}</p>"#,
+            r#"</section><section class="card"><h2>Configuration en un seul fichier</h2><p>{intro}</p><form>{target}<div class="actions">{actions}</div><details><summary>Autres réglages et export ZIP</summary><div class="ws-pair">{current_sites}<label><input type="checkbox" name="rules" value="1" checked> Lecture des codes de sites</label><label><input type="checkbox" name="display" value="1" checked> Apparence et graphiques</label><label><input type="checkbox" name="filters" value="1" checked> Filtres transférables</label>{online}</div><button class="outline" type="button" data-op="preview">Préparer un ZIP avec fichiers séparés</button></details></form><small>Fichier privé, sans compte, mot de passe, certificat, chemin d’annuaire ni script.</small></section><p>{}</p>"#,
             e(&master::summary())
         );
         Ok(json!({"html":html,"message":note}))
@@ -466,6 +638,159 @@ impl State {
 mod tests {
     use super::*;
     use std::io::Read;
+
+    fn pilot_sites() -> Value {
+        json!({"format":"WAPTEXT-Sites-1","places":[
+            {"label":"Essai","town":"","aliases":[],"code":"AA","preprod":true,"preprodService":"007"},
+            {"label":"Centre","town":"","aliases":[],"code":"BC"}
+        ]})
+    }
+
+    #[test]
+    fn optional_preprod_target_is_explicit_and_saved_in_the_archive() {
+        let sites = pilot_sites();
+        let field = target_field(&sites, "", None).unwrap();
+        assert!(field.contains("Rattacher la préproduction au site"));
+        assert!(field.contains(r#"<option value="BC">Centre</option>"#));
+        assert!(!field.contains(r#"<option value="AA">"#));
+        let mut no_code = sites.clone();
+        no_code["places"][0]["code"] = json!("");
+        assert!(target_field(&no_code, "", None).unwrap().is_empty());
+        assert!(sites_for_save(&empty(), &no_code, "BC").is_err());
+        let linked = sites_for_save(&empty(), &sites, "BC").unwrap();
+        assert_eq!(linked["places"][1]["linkedCodes"], json!(["AA"]));
+        assert!(target_field(&linked, "", None).unwrap().is_empty());
+        assert!(sites_for_save(&empty(), &linked, "XX").is_err());
+        assert!(sites_for_save(&empty(), &sites, "AA").is_err());
+        let mut screen = State::default();
+        screen.imports.rules = Some(sites);
+        let reply = screen
+            .run(
+                &json!({"op":"preview","sites":"1","preprodTarget":" xy "}),
+                None,
+            )
+            .unwrap();
+        assert!(reply["html"].as_str().unwrap().contains("AA → XY"));
+        let (parts, _, bundle) = screen.pending.as_ref().unwrap();
+        let replay = screen
+            .imports
+            .prepared(&empty(), &screen.preprod_target)
+            .unwrap();
+        assert!(parts.collect(None, replay.as_ref()).unwrap() == *bundle);
+        let mut zip = zip::ZipArchive::new(Cursor::new(bundle.zip().unwrap())).unwrap();
+        let mut body = String::new();
+        zip.by_name(FILE)
+            .unwrap()
+            .read_to_string(&mut body)
+            .unwrap();
+        let doc = master::checked(&body).unwrap();
+        assert_eq!(doc["sites"]["places"][2]["code"], "XY");
+        assert_eq!(doc["sites"]["places"][2]["linkedCodes"], json!(["AA"]));
+        let back = screen.run(&json!({"op":"open"}), None).unwrap();
+        assert!(back["html"].as_str().unwrap().contains(r#"value="XY""#));
+        screen.run(&json!({"op":"clearRules"}), None).unwrap();
+        assert!(screen.preprod_target.is_empty());
+    }
+
+    #[test]
+    fn direct_save_recovers_the_known_preprod_parent_without_leaking_into_exports() {
+        let mut sites = pilot_sites();
+        let current = json!({"format":"WAPTEXT-Sites-1","places":[
+            {"label":"Nord","town":"Ville","aliases":[],"code":"XY","lat":45.0,"lon":3.0,"linkedCodes":["AA","ZZ"]}
+        ]});
+        let direct = sites_for_save(&current, &sites, "").unwrap();
+        assert_eq!(direct["places"][2], current["places"][0]);
+        assert_eq!(sites_for_save(&empty(), &sites, "").unwrap(), sites);
+        let hint = target_field(&sites, "", Some(&current)).unwrap();
+        assert!(hint.contains("rattachement vers XY"));
+        sites["places"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"label":"Nord","town":"","aliases":[]}));
+        let matched = sites_for_save(&current, &sites, "").unwrap();
+        assert_eq!(rows(&matched, "places").len(), 3);
+        assert_eq!(matched["places"][2]["code"], "XY");
+        sites["places"][2]["code"] = json!("XY");
+        let changed = sites_for_save(&current, &sites, "BC").unwrap();
+        assert_eq!(changed["places"][1]["linkedCodes"], json!(["AA"]));
+        assert_eq!(changed["places"][2]["linkedCodes"], json!(["ZZ"]));
+    }
+
+    #[test]
+    fn csv_and_normalized_site_links_survive_both_orders_and_the_master() {
+        let source = json!({"format":"WAPTEXT-Sites-1","places":[
+            {"label":"Antenne","town":"","aliases":["Bâtiment A"],"code":"AB",
+             "linkedCodes":["CD","EF"],"services":["007"]}
+        ]})
+        .to_string();
+        let map = ("loadMap", CSV);
+        let rules = ("loadRules", source.as_str());
+        let mut previous = None;
+        for [(first, a), (second, b)] in [[map, rules], [rules, map]] {
+            let imports = Imports::default()
+                .with_file(first, a)
+                .unwrap()
+                .with_file(second, b)
+                .unwrap();
+            let combined = imports.combined().unwrap().unwrap();
+            assert_eq!(rows(&combined, "places").len(), 1);
+            let site = &combined["places"][0];
+            assert_eq!(site["label"], "Atelier");
+            assert_eq!(site["lat"], 43.5);
+            assert_eq!(site["code"], "AB");
+            assert_eq!(site["linkedCodes"], json!(["CD", "EF"]));
+            let direct = sites_for_save(&empty(), &combined, "").unwrap();
+            assert_eq!(
+                direct_changes(Some(&direct), None).unwrap(),
+                vec![("sites", &combined)]
+            );
+            let file = Parts::parse(&json!({"sites":"1"}), false)
+                .unwrap()
+                .collect(None, Some(&combined))
+                .unwrap()
+                .single()
+                .unwrap();
+            assert_eq!(
+                master::checked(std::str::from_utf8(&file).unwrap()).unwrap()["sites"],
+                direct
+            );
+            if let Some(old) = previous {
+                assert_eq!(file, old);
+            }
+            previous = Some(file);
+            let screen = State {
+                imports,
+                ..Default::default()
+            };
+            let result = screen.render(None, "").unwrap();
+            let html = result["html"].as_str().unwrap();
+            assert!(html.contains("Codes rattachés") && html.contains("Rattachements (2)"));
+            assert!(html.contains("<td>AB</td><td>CD, EF</td>") && html.contains("<td>007</td>"));
+        }
+    }
+
+    #[test]
+    fn direct_save_retains_missing_links_for_the_same_code_only() {
+        let current = json!({"format":"WAPTEXT-Sites-1","places":[
+            {"label":"Alpha","town":"","aliases":[],"code":"AA","linkedCodes":["BB"]},
+            {"label":"Gamma","town":"","aliases":[],"code":"CC","linkedCodes":["DD"]}
+        ]});
+        let mut incoming = json!({"format":"WAPTEXT-Sites-1","places":[
+            {"label":"Autre","town":"","aliases":[],"code":"AA"},
+            {"label":"Gamma","town":"","aliases":[],"code":"EE"}
+        ]});
+        let merged = sites_for_save(&current, &incoming, "").unwrap();
+        assert_eq!(merged["places"][0]["linkedCodes"], json!(["BB"]));
+        assert!(merged["places"][1].get("linkedCodes").is_none());
+        assert!(incoming["places"][0].get("linkedCodes").is_none());
+        incoming["places"][1]["linkedCodes"] = json!(["BB"]);
+        assert!(sites_for_save(&current, &incoming, "").is_err());
+        incoming["places"][1]["linkedCodes"] = json!(["AA"]);
+        assert!(sites_for_save(&current, &incoming, "").is_err());
+        incoming["places"][0]["linkedCodes"] = json!([]);
+        assert_eq!(sites_for_save(&current, &incoming, "").unwrap(), incoming);
+    }
+
     #[test]
     fn direct_save_changes_only_staged_sites_and_explicit_server() {
         let sites = Imports::default()

@@ -39,6 +39,10 @@ pub(super) fn read(source: &Value, row: &mut Value) -> Result<(), String> {
         }
         row["preprodService"] = json!(code(service)?);
     }
+    if let Some(codes) = source.get("linkedCodes") {
+        // La validation du référentiel précède la projection des fiches.
+        row["linkedCodes"] = codes.clone();
+    }
     if let Some(values) = source.get("services") {
         let list = values.as_array().filter(|v| v.len() <= LIMIT).ok_or(BAD)?;
         let mut codes = BTreeSet::new();
@@ -74,17 +78,21 @@ pub(super) fn merge(dest: &mut Value, row: &Value, replace: bool) -> bool {
             dest[key] = value.clone();
         }
     }
-    if let Some(new) = row["services"].as_array() {
+    for key in ["services", "linkedCodes"] {
+        let Some(new) = row[key].as_array() else {
+            continue;
+        };
         let mut codes: BTreeSet<_> = new.iter().map(text).collect();
         if !replace {
-            if let Some(old) = dest["services"].as_array() {
+            if let Some(old) = dest[key].as_array() {
                 codes.extend(old.iter().map(text));
             }
         }
-        if codes.len() > LIMIT {
+        if key == "services" && codes.len() > LIMIT {
             return false;
         }
-        dest["services"] = json!(codes);
+        // La limite des rattachements est contrôlée sur le résultat final.
+        dest[key] = json!(codes);
     }
     true
 }

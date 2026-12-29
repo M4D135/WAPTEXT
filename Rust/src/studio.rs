@@ -223,7 +223,7 @@ mod tests {
             ("Pack", json!({"op":"loadRules"})),
             (
                 "Pack",
-                json!({"op":"preview","display":"1","filters":"1","rules":"1","sites":"1"}),
+                json!({"preprodTarget":"XY","op":"preview","display":"1","filters":"1","rules":"1","sites":"1"}),
             ),
             ("Reglages", json!({"op":"open"})),
             ("Annuaire", json!({"op":"open"})),

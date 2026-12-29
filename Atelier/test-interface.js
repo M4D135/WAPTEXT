@@ -184,6 +184,66 @@ const samples=path.join(__dirname,'Exemples');
   assert.ok(Number.isFinite(target.lat)&&Number.isFinite(target.lon));
   await page.click('#export');await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('enregistrée'));
   assert.equal(exported,3);assert.deepEqual(errors,[]);
-  console.log('Atelier OK • association, conflits, renommage, préproduction, export JSON et ZIP, annulation et effacement.')
+  await page.click('#reset');await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('effacés'));
+  const siteFile=(name,places)=>({name,mimeType:'application/json',buffer:Buffer.from(JSON.stringify({format:'WAPTEXT-Sites-1',places}))});
+  await page.setInputFiles('#files',[
+   siteFile('base.json',[{label:'Alpha',code:'AA',town:'Ville',aliases:[],linkedCodes:['BB']},{label:'Beta',code:'BB',town:'',aliases:[]}]),
+   siteFile('complement.json',[{label:'Alpha',code:'AA',town:'',aliases:[],linkedCodes:['BB','CC']}])
+  ]);
+  await page.click('#preview');await page.waitForSelector('#master:enabled');
+  assert.equal(await page.textContent('#nLinked'),'2');
+  assert.equal(await page.locator('#rows tr').count(),2);
+  assert.match(await page.textContent('#sources'),/Codes rattachés · 2/);
+  await page.check('#onlyLinked');
+  assert.equal(await page.locator('#rows tr').count(),1);
+  assert.match(await page.textContent('#rows'),/Codes rattachés · BB · CC/);
+  await page.fill('#search','cc');assert.equal(await page.locator('#rows tr').count(),1);
+  await page.fill('#search','zz');assert.equal(await page.locator('#rows tr').count(),0);
+  await page.fill('#search','');
+  await createMaster();
+  assert.deepEqual(master.sites.places[0].linkedCodes,['BB','CC']);
+  assert.equal(master.sites.places[1].code,'BB');
+  await page.locator('#rows input').first().fill('CC');
+  await page.click('#preview');await page.waitForSelector('#issues');
+  assert(await page.isDisabled('#export'));assert(await page.isDisabled('#master'));
+  await page.click('#undoCodes');await page.waitForSelector('#master:enabled');
+  await page.setInputFiles('#files',siteFile('conflit.json',[{label:'Gamma',code:'CC',town:'',aliases:[],linkedCodes:['BB']}]));
+  await page.click('#preview');await page.waitForSelector('#issues');
+  assert(await page.isDisabled('#export'));assert(await page.isDisabled('#master'));
+  assert.equal(direct,4);assert.deepEqual(errors,[]);
+  await page.click('#reset');await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('effacés'));
+  const staging={label:'Préproduction',code:'BB',preprod:true,preprodService:'001'};
+  await page.setInputFiles('#files',siteFile('essai.json',[staging,{label:'Alpha',code:'AA'}]));
+  await page.click('#preview');await page.waitForSelector('#master:enabled');
+  assert(await page.isVisible('#preprodTarget'));
+  assert.equal(await page.inputValue('#preprodTarget'),'');
+  assert.equal(await page.textContent('#nLinked'),'0');
+  await page.fill('#preprodTarget','BB');
+  assert(await page.isDisabled('#master'));assert(await page.isDisabled('#export'));
+  await page.click('#preview');await page.waitForSelector('#issues');
+  assert(await page.isDisabled('#master'));assert(await page.isDisabled('#export'));
+  await page.fill('#preprodTarget','aa');
+  await page.click('#preview');await page.waitForSelector('#master:enabled');
+  assert.equal(await page.inputValue('#preprodTarget'),'AA');
+  assert.equal(await page.textContent('#nLinked'),'1');
+  assert.match(await page.textContent('#rows'),/Codes rattachés · BB/);
+  await createMaster();
+  assert.deepEqual(master.sites.places.find(p=>p.code==='AA').linkedCodes,['BB']);
+  await page.fill('#preprodTarget','CC');assert(await page.isDisabled('#master'));
+  await page.click('#preview');await page.waitForSelector('#master:enabled');
+  assert.equal(await page.textContent('#nPlace'),'3');
+  assert.equal(await page.locator('#rows input[readonly]').inputValue(),'CC');
+  await createMaster();
+  assert.deepEqual(master.sites.places.find(p=>p.code==='CC').linkedCodes,['BB']);
+  assert.equal(master.sites.places.find(p=>p.code==='AA').linkedCodes,undefined);
+  await page.click('#export');await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('enregistrée'));
+  await page.click('#clearPreprod');await page.waitForSelector('#master:enabled');
+  assert.equal(await page.textContent('#nPlace'),'2');assert.equal(await page.textContent('#nLinked'),'0');
+  await page.click('#reset');await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('effacés'));
+  await page.setInputFiles('#files',siteFile('connu.json',[staging,{label:'Alpha',code:'AA',linkedCodes:['BB']}]));
+  await page.click('#preview');await page.waitForSelector('#master:enabled');
+  assert(!await page.isVisible('#preprodTarget'));assert.equal(await page.textContent('#nLinked'),'1');
+  assert.deepEqual(errors,[]);
+  console.log('Atelier OK • association, codes rattachés, conflits, renommage, destination de préproduction, export JSON et ZIP, annulation et effacement.')
  } finally {await browser.close()}
 })().catch(err=>{console.error(err);process.exitCode=1})

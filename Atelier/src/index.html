@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-dqHPqXQQkJ5YYHv73FqkvSqD6t914C8F3Kq6j+7HmGY='; style-src 'unsafe-inline'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hO77a5nWgv4AC4fGOiu8qkBCr4cJB+Vb69j0ce/tnGU='; style-src 'unsafe-inline'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>WAPTEXT · Atelier de configuration</title>
 <style>
 :root{color-scheme:light;--bg:#f4f6fb;--paper:#fff;--soft:#f4f7fc;--ink:#17243a;--sub:#55657b;--rule:#dbe3ee;--accent:#1559c9;--wash:#eaf2ff;--green:#067259;--mint:#e1f7ed;--warn:#984607;--gold:#fff2dc;--danger:#ad2644;--shadow:0 3px 8px #18325b06;font:14px/1.48 "Segoe UI Variable","Segoe UI",sans-serif}
@@ -86,6 +86,7 @@ th{position:sticky;top:0;background:var(--soft);font-size:12px;color:var(--sub);
 td{border-top:1px solid var(--rule)}
 tr:hover td{background:var(--soft)}
 td small{display:block;margin-top:2px}
+td .linked{font-weight:600;color:var(--accent);overflow-wrap:anywhere}
 td input{width:100px;font-family:Consolas,monospace;text-transform:uppercase}
 td:first-child{min-width:132px}
 td:last-child{width:110px}
@@ -140,7 +141,7 @@ td:nth-child(3){font-variant-numeric:tabular-nums;min-width:90px}
   <div class="stack">
    <section class="card">
     <div class="bar"><div class="row"><span class="step">3</span><h2>Vérification</h2></div><span class="pill" id="state">En attente</span></div>
-    <small>Pour WAPTEXT 3.5-4, placez le fichier JSON seul à côté de WAPTEXT.exe. Le ZIP contient aussi vos choix de fusion et les fichiers à importer séparément. Gardez ces exports privés.</small>
+    <small>Pour WAPTEXT 3.5-5, placez le fichier JSON seul à côté de WAPTEXT.exe. Le ZIP contient aussi vos choix de fusion et les fichiers à importer séparément. Gardez ces exports privés.</small>
     <p id="status" role="status" aria-live="polite">Ajoutez vos sources pour commencer.</p>
     <div id="exportReceipt" hidden>
      <div class="bar"><label for="exportPath">Fichier relu et vérifié</label><strong id="exportSize"></strong></div>
@@ -152,8 +153,14 @@ td:nth-child(3){font-variant-numeric:tabular-nums;min-width:90px}
      <h3>Réunir les sites et les préférences</h3><p>Associez les lieux du CSV aux sites de votre configuration de renommage. Vérifiez le site de préproduction et son code de service. Vous pouvez aussi importer un thème ou reprendre un export WAPTEXT.</p>
      <small>Pour le référentiel de codes v1, utilisez des noms de sites sans joker. Les libellés de services et les chemins d’annuaire restent privés dans les sources.</small>
     </div>
-    <div id="summary" class="summary" hidden><div><strong id="nSource"></strong><small>Sources</small></div><div><strong id="nPlace"></strong><small>Sites</small></div><div><strong id="nGeo"></strong><small>Localisés</small></div><div><strong id="nTheme"></strong><small>Thème</small></div><div><strong id="nPreprod"></strong><small>Préproduction</small></div></div>
+    <div id="summary" class="summary" hidden><div><strong id="nSource"></strong><small>Sources</small></div><div><strong id="nPlace"></strong><small>Sites</small></div><div><strong id="nGeo"></strong><small>Localisés</small></div><div><strong id="nTheme"></strong><small>Thème</small></div><div><strong id="nPreprod"></strong><small>Préproduction</small></div><div><strong id="nLinked"></strong><small>Codes rattachés</small></div></div>
     <div class="warning" id="issues" hidden><h3>Points à vérifier</h3><ul id="warnings"></ul></div>
+    <div id="preprodChoice" class="stack" hidden>
+      <div class="row"><label class="field grow" id="preprodField">Rattacher la préproduction au site
+       <input id="preprodTarget" maxlength="8" list="destinations" autocomplete="off" spellcheck="false" aria-describedby="preprodInfo" placeholder="Code du site de destination · facultatif">
+      </label><datalist id="destinations"></datalist><button id="clearPreprod" class="low">Retirer le choix</button></div>
+      <small id="preprodInfo"></small>
+    </div>
     <details id="sourceDetails" hidden><summary>Sources reconnues</summary><ul id="sources"></ul></details>
    </section>
    <section id="pairing" class="card" hidden>
@@ -164,9 +171,9 @@ td:nth-child(3){font-variant-numeric:tabular-nums;min-width:90px}
    </section>
    <section class="card" id="result" hidden>
     <div class="tools"><h2>Sites proposés</h2><button class="low" id="undoCodes" hidden>Réinitialiser les codes et réanalyser</button><small id="count"></small></div>
-    <div class="row"><input id="search" type="search" aria-label="Filtrer les lieux" placeholder="Site, commune, alias, code ou service…" autocomplete="off"><label class="row"><input id="noCode" type="checkbox">Sans code</label><label class="row"><input id="onlyPreprod" type="checkbox">Préproduction</label></div>
+    <div class="row"><input id="search" type="search" aria-label="Filtrer les lieux" placeholder="Site, commune, alias, code rattaché ou service…" autocomplete="off"><label class="row"><input id="noCode" type="checkbox">Sans code</label><label class="row"><input id="onlyPreprod" type="checkbox">Préproduction</label><label class="row"><input id="onlyLinked" type="checkbox">Avec rattachements</label></div>
     <div class="scroll"><table><thead><tr><th>Site et alias</th><th>Commune</th><th>Latitude · Longitude</th><th>Code du site</th></tr></thead><tbody id="rows"></tbody></table></div>
-    <small>Relancez l’analyse après modification. Un code accepte de 1 à 8 lettres ou chiffres. Un tiret exclut le lieu de la détection. Effacer la saisie reprend la valeur de la source.</small>
+    <small>Relancez l’analyse après modification. Un code accepte de 1 à 8 lettres ou chiffres. Effacer la saisie reprend la valeur de la source. Un tiret exclut le lieu de la détection. Les codes rattachés rejoignent le site de leur ligne. Celui-ci doit avoir un code explicite.</small>
     <div class="bar line"><small class="grow">Avant chaque export, l’atelier relit les sources et vérifie les choix. Aucun fichier existant ne sera remplacé.</small><button class="primary" id="again" disabled>Vérifier à nouveau</button></div>
    </section>
   </div>
@@ -184,7 +191,8 @@ function paint(){
 $('tone').onchange=paint;media.addEventListener('change',paint);paint();
 const mb=1048576,fmt=n=>n.toLocaleString('fr-FR',{maximumFractionDigits:2});
 const links=new Map(),codes=new Map(),historyStack=[];
-const options=()=>({policy:$('policy').value,theme:$('theme').value,links:Object.fromEntries(links),codes:Object.fromEntries(codes)});
+let preprodLink=null;
+const options=()=>({policy:$('policy').value,theme:$('theme').value,links:Object.fromEntries(links),codes:Object.fromEntries(codes),...(preprodLink?{preprodLink}:{})});
 let lastOptions=options();
 function remember(){
  historyStack.push(lastOptions);
@@ -193,10 +201,10 @@ function remember(){
 }
 function restore(v){
  $('policy').value=v.policy;$('theme').value=v.theme;
- links.clear();codes.clear();
+ links.clear();codes.clear();preprodLink=v.preprodLink||null;
  for(const [k,value] of Object.entries(v.links))links.set(k,value);
  for(const [k,value] of Object.entries(v.codes))codes.set(k,value);
- lastOptions=options();pairs();table();dirty()
+ lastOptions=options();pairs();table();showPreprodChoice();dirty()
 }
 $('undo').onclick=()=>{
  if(!historyStack.length||busy)return;
@@ -261,9 +269,9 @@ function update(){
  $('reset').disabled=!!busy
 }
 function clearReport(){
- report=null;$('search').value='';$('noCode').checked=$('onlyPreprod').checked=false;
+ report=null;$('search').value='';$('noCode').checked=$('onlyPreprod').checked=$('onlyLinked').checked=false;
  for(const id of ['sources','warnings','linksList','pesto','glpi','rows'])$(id).replaceChildren();
- for(const id of ['summary','issues','sourceDetails','pairing','result'])$(id).hidden=true;
+ for(const id of ['summary','issues','sourceDetails','pairing','result','preprodChoice'])$(id).hidden=true;
  $('empty').hidden=false;pairs()
 }
 function dirty(newFiles=false){
@@ -317,13 +325,18 @@ function table(){
   const code=codes.get(p.label)??p.code??'';
   if($('noCode').checked&&code&&code!=='-')continue;
   if($('onlyPreprod').checked&&!preprod(p))continue;
-  const services=p.services||[],role=preprod(p)?'Préproduction':'';
-  if(!lower([p.label,p.town,code,...p.aliases,role,p.preprodService,...services].join(' ')).includes(q))continue;
+  const services=p.services||[],linked=p.linkedCodes||[],role=preprod(p)?'Préproduction':'';
+  if($('onlyLinked').checked&&!linked.length)continue;
+  if(!lower([p.label,p.town,code,...p.aliases,role,p.preprodService,...services,...linked].join(' ')).includes(q))continue;
   const tr=node('tr'),title=node('td'),field=node('input'),td=node('td');
   title.append(node('b',p.label),node('small',p.aliases.join(' · ')));
   if(preprod(p)){
    const marker=node('span',p.preprodService?role+' · service '+p.preprodService:role);
    marker.className='pill';title.append(marker)
+  }
+  if(linked.length){
+   const links=node('small','Codes rattachés · '+linked.join(' · '));
+   links.className='linked';title.append(links)
   }
   if(services.length){
    const list=node('details');
@@ -331,11 +344,15 @@ function table(){
    title.append(list)
   }
   const trace=node('details'),origins=report.origins[i];
-  trace.append(node('summary',origins.length>1?'Fusion · '+origins.length+' sources':report.sources[origins[0].source-1].kind));
+  if(origins.length)trace.append(node('summary',origins.length>1?'Fusion · '+origins.length+' sources':report.sources[origins[0].source-1].kind));
   for(const origin of origins){
    trace.append(node('small',origin.source+' · '+report.sources[origin.source-1].kind+' · '+origin.action+' · '+origin.via))
   }
-  title.append(trace);
+  if(origins.length)title.append(trace);
+  else{
+   title.append(node('small','Lieu créé pour le rattachement de la préproduction.'));
+   field.readOnly=true
+  }
   field.maxLength=8;field.value=code;field.placeholder='Auto';field.autocomplete='off';field.spellcheck=false;
   field.setAttribute('aria-label','Code de '+p.label);
   let editing=false;
@@ -352,7 +369,7 @@ function table(){
  }
  $('rows').replaceChildren(fragment);set('count',n+' / '+rows.length+' sites')
 }
-$('search').oninput=$('noCode').onchange=$('onlyPreprod').onchange=table;
+$('search').oninput=$('noCode').onchange=$('onlyPreprod').onchange=$('onlyLinked').onchange=table;
 $('undoCodes').onclick=()=>{codes.clear();remember();dirty();preview()};
 function pairs(){
  $('pairing').hidden=!links.size&&(!report?.pesto.length||!report?.glpi.length);
@@ -370,6 +387,34 @@ $('associate').onclick=()=>{
  if(!a||!b)return;
  links.set(a,b);remember();pairs();dirty()
 };
+function showPreprodChoice(){
+ const source=report?.preprodSource;
+ const stale=preprodLink&&preprodLink.source!==source;
+ $('preprodChoice').hidden=!source&&!preprodLink;
+ $('preprodField').hidden=!source||!!stale;
+ $('clearPreprod').hidden=!preprodLink;
+ $('preprodTarget').value=preprodLink?.target||'';
+ if(!source||stale){
+  set('preprodInfo',preprodLink?'Choix à vérifier · '+preprodLink.source+' → '+preprodLink.target:'');
+  return
+ }
+ const rows=report.master.sites.places;
+ const reserved=new Set(rows.flatMap(p=>p.linkedCodes||[]));
+ const targets=rows.filter(p=>p.code&&p.code!=='-'&&p.code!==source&&!reserved.has(p.code));
+ $('destinations').replaceChildren(...targets.map(p=>new Option(p.label,p.code)));
+ set('preprodInfo','Préproduction · '+source+'. Choisissez une destination ou entrez son code. Un nouveau code crée un lieu sans coordonnées. Relancez l’analyse pour le vérifier.')
+}
+let editingPreprod=false;
+$('preprodTarget').onblur=()=>{editingPreprod=false};
+$('preprodTarget').oninput=()=>{
+ const target=$('preprodTarget').value.trim().toUpperCase();
+ preprodLink=target?{source:report.preprodSource,target}:null;
+ $('clearPreprod').hidden=!preprodLink;
+ if(!editingPreprod){remember();editingPreprod=true}else lastOptions=options();
+ dirty()
+};
+$('preprodTarget').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();preview()}};
+$('clearPreprod').onclick=()=>{preprodLink=null;remember();showPreprodChoice();dirty();preview()};
 function display(data){
  const rows=data.master.sites.places;
  if(!Array.isArray(rows)||!Array.isArray(data.sources)||typeof data.blocked!=='boolean')throw Error();
@@ -377,10 +422,12 @@ function display(data){
  $('empty').hidden=true;$('summary').hidden=false;$('sourceDetails').hidden=false;
  set('nSource',data.sources.length);set('nPlace',rows.length);set('nGeo',rows.filter(geo).length);
  set('nPreprod',rows.filter(preprod).length);
+ set('nLinked',rows.reduce((n,p)=>n+(p.linkedCodes?.length||0),0));
  set('nTheme',({dark:'Sombre',light:'Clair',system:'Système'})[data.master.theme]||'—');
  $('sources').replaceChildren(...data.sources.map((s,i)=>{
   const li=node('li'),f=selected()[i]?.file;
   const title=node('span',(i+1)+' · '+(f?.name||'Source'));title.append(node('br'),node('small',s.projection));
+  if(s.linked)title.append(node('br'),node('small','Codes rattachés · '+s.linked));
   li.append(title,node('b',s.kind+' · '+s.count));return li
  }));
  $('issues').hidden=!data.warnings.length;
@@ -389,7 +436,7 @@ function display(data){
  $('pairing').hidden=!links.size&&(!data.pesto.length||!data.glpi.length);
  $('associate').disabled=!data.pesto.length||!data.glpi.length;
  $('result').hidden=!rows.length;
- pairs();table();
+ pairs();table();showPreprodChoice();
  clean=!data.blocked;
  badge(clean?'Prêt à exporter':'Conflits à résoudre',clean?'ok':'warn');
  note(clean?'Vérifiez l’aperçu puis créez le fichier JSON ou l’archive ZIP.':'Corrigez les associations ou les codes et relancez l’analyse.',clean?'ok':'bad')
@@ -429,7 +476,7 @@ $('preview').onclick=$('again').onclick=()=>preview();
 for(const format of ['master','export'])$(format).onclick=()=>preview(format);
 $('reset').onclick=()=>{
  if(busy)return;
- busy='reset';entries=[];historyStack.length=0;links.clear();codes.clear();
+ busy='reset';entries=[];historyStack.length=0;links.clear();codes.clear();preprodLink=null;editingPreprod=false;
  $('policy').value='complete';$('theme').value='auto';lastOptions=options();fileList();
  note('Effacement en cours…');post({op:busy})
 };

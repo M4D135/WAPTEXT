@@ -1,6 +1,6 @@
-# WAPTEXT Config 1.1.3
+# WAPTEXT Config 1.1.4
 
-L’atelier est inclus dans **WAPTEXT-3.5-4-Portable-x64.zip**. Extrayez tout le ZIP dans un dossier Windows local accessible en écriture. Ouvrez `Config/WAPTEXT-Config.exe` pour préparer les lieux, les codes, la préproduction et le thème sans connexion au serveur ni à l’annuaire. Laissez le chargeur `WebView2Loader.dll` à côté de l’exécutable et conservez les licences. Le moteur WebView2 doit être disponible sur le poste.
+L’atelier est inclus dans **WAPTEXT-3.5-5-Portable-x64.zip**. Extrayez tout le ZIP dans un dossier Windows local accessible en écriture. Ouvrez `Config/WAPTEXT-Config.exe` pour préparer les lieux, les codes, la préproduction et le thème sans connexion au serveur ni à l’annuaire. Laissez le chargeur `WebView2Loader.dll` à côté de l’exécutable et conservez les licences. Le moteur WebView2 doit être disponible sur le poste.
 
 Pour modifier directement le dossier portable, ouvrez plutôt `WAPTEXT.exe` à la racine et choisissez **Configuration → Configuration portable**. La console enregistre chaque réglage validé à côté de cet exécutable. L’atelier sert à préparer un nouveau fichier séparément et conserve les fichiers existants.
 
@@ -18,14 +18,22 @@ Pour modifier directement le dossier portable, ouvrez plutôt `WAPTEXT.exe` à l
 
 Avant chaque export, l’atelier relit les fichiers cochés et compare le résultat et les choix à l’aperçu. Si la lecture échoue ou si le contenu à exporter a changé, relancez l’analyse. L’atelier refuse les liens, les jonctions et le remplacement d’un fichier existant. Une annulation permet de choisir une autre destination.
 
-## Utiliser le fichier unique avec WAPTEXT 3.5-4
+## Vérifier les rattachements
+
+La configuration des codes et de préproduction peut être importée seule ou avec le CSV des sites. Le lecteur reconnaît la configuration brute et l’enveloppe d’export de schéma 1. Il rapproche les tags littéraux et les sites déclarés. Si l’unité de préproduction se trouve sous un site identifié par son code, son code est rattaché à ce site. Les chemins d’annuaire restent exclus du fichier maître.
+
+**Avec rattachements** affiche les destinations. La recherche accepte aussi un code rattaché. Pour une préproduction dont la destination manque, renseignez **Rattacher la préproduction au site**, puis relancez l’analyse pour vérifier le résultat. Vous pouvez saisir un code même s’il est absent des sources. Laissez le champ vide pour conserver une préproduction autonome. Les codes en conflit, les chaînes et les cycles bloquent la création du fichier.
+
+Les rattachements sont inclus dans la rubrique `sites` du fichier maître, dans la liste `linkedCodes` de la destination. Le ZIP contient le même fichier. Aucun fichier de rattachement complémentaire n’est nécessaire.
+
+## Utiliser le fichier unique avec WAPTEXT 3.5-5
 
 1. Fermez la console. Repérez la racine du dossier extrait, au même niveau que `WAPTEXT.exe`, `waptext-cli.exe` et `WAPTEXT.portable`. Sauvegardez en lieu sûr le fichier maître déjà présent avant de le remplacer.
 2. Placez `WAPTEXT-Master.json` à cette racine, en dehors du sous-dossier `Config`. Vous pouvez aussi créer directement le fichier dans la racine si celle-ci ne contient encore aucun fichier de ce nom. Seul le JSON est nécessaire à la console. Gardez les sources et le fichier de choix dans votre espace de préparation.
 3. Lancez `waptext-cli.exe --config` depuis la racine pour vérifier la source active. Rouvrez `WAPTEXT.exe` et contrôlez les sites et la préproduction. Les rubriques du JSON portable sont prioritaires. Chaque modification validée dans la console met à jour le fichier sur place. Avec le marqueur `WAPTEXT.portable` seul, la première validation crée le JSON.
 4. Pour partager un dossier préconfiguré, fermez la console et copiez le dossier complet sur un canal privé autorisé. Pour revenir en arrière, fermez-la et rétablissez la sauvegarde du fichier maître.
 
-**Conservez les paramètres avancés existants.** L’atelier prépare des fichiers `WAPTEXT-Master-1`. Une sauvegarde de la console peut évoluer vers le format 2 ou 3. Pour ajouter des lieux à une configuration existante, importez le fichier de sites séparé dans **Configuration → Sites et lieux** et choisissez de compléter les fiches. Utilisez la console pour gérer les codes rattachés, les règles de lecture et les widgets. Remplacer un fichier maître complet par un export de l’atelier peut retirer ces réglages.
+**Conservez les paramètres avancés existants.** L’atelier prépare des fichiers `WAPTEXT-Master-1`. Une sauvegarde de la console peut évoluer vers le format 2 ou 3. Pour ajouter des lieux à une configuration existante, importez le fichier de sites séparé dans **Configuration → Sites et lieux** et choisissez de compléter les fiches. Utilisez la console pour gérer les règles de lecture et les widgets. Remplacer un fichier maître complet par un export de l’atelier peut retirer ces réglages.
 
 L’atelier ne modifie ni les droits ni l’annuaire et ne renomme aucun poste. Les valeurs communes de `%ProgramData%\WAPTEXT` servent de valeurs par défaut en l’absence de configuration portable. Les préférences du profil priment alors sur ces valeurs communes.
 

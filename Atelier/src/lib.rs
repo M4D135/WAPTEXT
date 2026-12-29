@@ -10,7 +10,7 @@ const HELP: &str = r#"Configuration privée WAPTEXT
 
 Conservez cette archive en interne. Ne la publiez pas sur Internet, dans Git ou dans les artefacts CI.
 
-Pour WAPTEXT 3.5-4, fermez la console et déposez uniquement WAPTEXT-Master.json à côté de WAPTEXT.exe, dans un dossier local protégé. Sauvegardez tout master existant avant de le remplacer. Rouvrez la console et contrôlez les sites et le thème. Les rubriques fournies par ce fichier portable sont prioritaires. La console y enregistre les modifications validées.
+Pour WAPTEXT 3.5-5, fermez la console et déposez uniquement WAPTEXT-Master.json à côté de WAPTEXT.exe, dans un dossier local protégé. Sauvegardez tout master existant avant de le remplacer. Rouvrez la console et contrôlez les sites et le thème. Les rubriques fournies par ce fichier portable sont prioritaires. La console y enregistre les modifications validées.
 Pour une configuration commune, un administrateur peut aussi placer le master dans %ProgramData%\WAPTEXT avec écriture réservée aux administrateurs. Évitez les configurations concurrentes.
 
 WAPTEXT-Master.json s’ouvre aussi dans l’atelier pour reprendre la préparation. Les correspondances validées y sont matérialisées. Il ne contient pas les documents d’origine.
@@ -464,5 +464,72 @@ mod tests {
         s.handle(&p.to_string());
         s.handle(r#"{"op":"reset"}"#);
         assert!(s.archive().is_err())
+    }
+
+    #[test]
+    fn linked_codes_are_verified_and_exported_in_both_json_files() {
+        let mut session = Session::default();
+        let data = json!({"format":"WAPTEXT-Sites-1","places":[
+            {"label":"Alpha","town":"Ville","aliases":[],"code":"AA","linkedCodes":["BB"],"services":["001"]}
+        ]});
+        let mut req = json!({"op":"preview","files":[data.to_string()]});
+        assert_eq!(session.handle(&req.to_string())["data"]["blocked"], false);
+        req["op"] = json!("verify");
+        assert_eq!(session.handle(&req.to_string())["verified"], true);
+        let direct: Value =
+            serde_json::from_slice(&session.verified_export(Export::Master).unwrap()).unwrap();
+        assert_eq!(direct["sites"]["places"][0]["linkedCodes"], json!(["BB"]));
+        assert_eq!(session.handle(&req.to_string())["verified"], true);
+        let mut archive = zip::ZipArchive::new(Cursor::new(
+            session.verified_export(Export::Archive).unwrap(),
+        ))
+        .unwrap();
+        let master: Value = serde_json::from_reader(archive.by_name(MASTER_NAME).unwrap()).unwrap();
+        let sites: Value =
+            serde_json::from_reader(archive.by_name("WAPTEXT-Sites.json").unwrap()).unwrap();
+        assert_eq!(master, direct);
+        assert_eq!(sites, direct["sites"]);
+        let mut changed = data;
+        changed["places"][0]["linkedCodes"] = json!(["CC"]);
+        req["files"] = json!([changed.to_string()]);
+        assert_eq!(session.handle(&req.to_string())["ok"], false);
+        assert!(session.master().is_err());
+    }
+
+    #[test]
+    fn manual_preprod_creates_target_and_rechecks_choice_before_export() {
+        let config = json!({"format":"WAPTEXT-Sites-1","places":[
+            {"label":"Préproduction","town":"","aliases":[],"code":"BB","preprod":true,"preprodService":"001"}
+        ]});
+        let mut req = json!({"op":"preview","files":[config.to_string()],"preprodLink":{"source":"BB","target":"AA"}});
+        let mut session = Session::default();
+        let data = session.handle(&req.to_string());
+        assert_eq!(data["data"]["blocked"], false);
+        assert_eq!(data["data"]["origins"].as_array().unwrap().len(), 2);
+        req["op"] = json!("verify");
+        assert_eq!(session.handle(&req.to_string())["verified"], true);
+        let direct: Value =
+            serde_json::from_slice(&session.verified_export(Export::Master).unwrap()).unwrap();
+        let created = &direct["sites"]["places"][1];
+        assert_eq!(created["code"], "AA");
+        assert_eq!(created["linkedCodes"], json!(["BB"]));
+        assert!(created["lat"].is_null() && created["lon"].is_null());
+        assert_eq!(session.handle(&req.to_string())["verified"], true);
+        let mut archive = zip::ZipArchive::new(Cursor::new(
+            session.verified_export(Export::Archive).unwrap(),
+        ))
+        .unwrap();
+        let sites: Value =
+            serde_json::from_reader(archive.by_name("WAPTEXT-Sites.json").unwrap()).unwrap();
+        assert_eq!(sites, direct["sites"]);
+        let saved: Value =
+            serde_json::from_reader(archive.by_name("WAPTEXT-Choix.json").unwrap()).unwrap();
+        assert_eq!(saved["preprodLink"], req["preprodLink"]);
+        let reloaded = engine::preview(&json!({"files":[direct.to_string()]})).unwrap();
+        assert_eq!(reloaded["master"], direct);
+        assert!(reloaded["preprodSource"].is_null());
+        req["preprodLink"]["target"] = json!("CC");
+        assert_eq!(session.handle(&req.to_string())["ok"], false);
+        assert!(session.verified_export(Export::Archive).is_err());
     }
 }

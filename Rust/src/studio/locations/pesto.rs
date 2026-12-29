@@ -6,6 +6,98 @@ use std::collections::{BTreeMap, BTreeSet};
 pub(crate) const INVALID: &str = "Correspondances de sites invalides. Vérifiez OUSite, Nom et OU.";
 pub(crate) const AMBIGUOUS: &str = "Plusieurs sites de l’annuaire partagent un nom, un alias ou un code. Corrigez les doublons avant l’import.";
 
+// Un code source peut avoir sa propre fiche géographique, mais aucun
+// rattachement ne doit traverser une seconde règle.
+pub(crate) fn linked_codes(cfg: &Value) -> Result<BTreeMap<&str, &str>, String> {
+    let mut links = BTreeMap::new();
+    for row in cfg["places"].as_array().ok_or(INVALID)? {
+        let Some(raw) = row.get("linkedCodes") else {
+            continue;
+        };
+        let sources = raw
+            .as_array()
+            .filter(|v| v.len() <= 32)
+            .ok_or("Chaque site accepte une liste de 32 codes rattachés au maximum.")?;
+        let target = row["code"].as_str().unwrap_or_default();
+        if !sources.is_empty() && !valid_code(target) {
+            return Err("Indiquez le code WAPT du site qui reçoit les postes.".into());
+        }
+        for item in sources {
+            let code = item
+                .as_str()
+                .filter(|c| valid_code(c))
+                .ok_or("Un code rattaché doit contenir 1 à 8 lettres majuscules ou chiffres.")?;
+            if links.insert(code, target).is_some() {
+                return Err(
+                    "Un code rattaché doit apparaître une seule fois dans le référentiel.".into(),
+                );
+            }
+        }
+    }
+    if links.values().any(|target| links.contains_key(target)) {
+        return Err("Les rattachements doivent être directs. Vérifiez les chaînes et les cycles entre sites.".into());
+    }
+    Ok(links)
+}
+
+/// Ajout explicite sur une projection de sites. Un même lien réimporté
+/// est sans effet. Ne jamais modifier les fiches si la règle est refusée.
+pub(crate) fn attach(cfg: &mut Value, source: &str, target: &str) -> Result<(), String> {
+    if !valid_code(source) || !valid_code(target) || source == target {
+        return Err(
+            "Indiquez deux codes de sites différents, de 1 à 8 lettres ou chiffres.".into(),
+        );
+    }
+    let links = linked_codes(cfg)?;
+    if let Some(&known) = links.get(source) {
+        return if known == target {
+            Ok(())
+        } else {
+            Err("Le code à rattacher a déjà un site de destination différent.".into())
+        };
+    }
+    if links.contains_key(target) || links.values().any(|&v| v == source) {
+        return Err("Les rattachements doivent être directs. Vérifiez les chaînes et les cycles entre sites.".into());
+    }
+    let rows = cfg["places"].as_array_mut().ok_or(INVALID)?;
+    let index = if let Some(i) = rows.iter().position(|p| p["code"] == target) {
+        i
+    } else {
+        let mut matches = rows
+            .iter()
+            .enumerate()
+            .filter(|(_, row)| literal(row, target));
+        if let Some((i, row)) = matches.next() {
+            if matches.next().is_some() || row["code"].as_str().is_some_and(|c| !c.is_empty()) {
+                return Err(AMBIGUOUS.into());
+            }
+            i
+        } else {
+            if rows.len() >= 250 {
+                return Err("Impossible d'ajouter la destination au-delà de 250 sites.".into());
+            }
+            rows.push(record(target));
+            rows.len() - 1
+        }
+    };
+    let site = &mut rows[index];
+    if site["linkedCodes"]
+        .as_array()
+        .is_some_and(|v| v.len() >= 32)
+    {
+        return Err("Chaque site accepte une liste de 32 codes rattachés au maximum.".into());
+    }
+    site["code"] = json!(target);
+    if site.get("linkedCodes").is_none() {
+        site["linkedCodes"] = json!([]);
+    }
+    site["linkedCodes"]
+        .as_array_mut()
+        .ok_or(INVALID)?
+        .push(json!(source));
+    Ok(())
+}
+
 fn name(raw: &str) -> Result<&str, String> {
     let s = raw.trim();
     if !clean(s)
@@ -22,7 +114,7 @@ fn name(raw: &str) -> Result<&str, String> {
 // Ne projeter que l'OU feuille. La virgule du nom peut être échappée
 // sous forme littérale ou hexadécimale. Refuser les autres échappements
 // au lieu de découper une portion incertaine du chemin.
-fn leaf(raw: &str) -> Result<String, String> {
+fn unit_path(raw: &str) -> Result<(String, Vec<String>), String> {
     if raw.len() > 2048 || raw.contains('+') || raw.chars().any(char::is_control) {
         return Err(INVALID.into());
     }
@@ -42,8 +134,10 @@ fn leaf(raw: &str) -> Result<String, String> {
             _ => part.push(c),
         }
     }
+    let mut key = Vec::new();
     for item in parts {
         let (kind, part) = item.trim().split_once('=').ok_or(INVALID)?;
+        key.push(item.trim().to_lowercase());
         if kind.eq_ignore_ascii_case("OU") && !domain && !part.is_empty() {
             if result.is_none() {
                 result = Some(name(part)?.to_owned());
@@ -54,7 +148,7 @@ fn leaf(raw: &str) -> Result<String, String> {
             return Err(INVALID.into());
         }
     }
-    result.ok_or_else(|| INVALID.into())
+    Ok((result.ok_or(INVALID)?, key))
 }
 
 pub const REFERENCES: &str = "Référentiel de codes invalide. Vérifiez la version, les doublons et les noms de sites. Seuls les noms littéraux sans joker sont acceptés.";
@@ -233,8 +327,7 @@ pub fn parse(value: &Value) -> Result<Value, String> {
             .is_some_and(|s| s.trim().eq_ignore_ascii_case("PREPROD"))
         {
             let dn = row["OU"].as_str().ok_or(INVALID)?.trim();
-            leaf(dn)?;
-            if pre_unit.replace(dn.to_lowercase()).is_some() {
+            if pre_unit.replace(unit_path(dn)?).is_some() {
                 return Err(AMBIGUOUS.into());
             }
         }
@@ -251,8 +344,7 @@ pub fn parse(value: &Value) -> Result<Value, String> {
                     .ok_or(INVALID)?,
             )?;
             let dn = row["OU"].as_str().ok_or(INVALID)?.trim();
-            let unit = leaf(dn)?;
-            let id = dn.to_lowercase();
+            let (unit, id) = unit_path(dn)?;
             let known = units.get(&id).copied();
             let index = known.unwrap_or(places.len());
             if (v2 && !explicit.insert(index)) || (!v2 && known.is_some()) {
@@ -271,42 +363,63 @@ pub fn parse(value: &Value) -> Result<Value, String> {
             if v2 {
                 item["code"] = json!(code(&row["Code"])?);
             }
-            if pre_unit.as_ref() == Some(&id) {
-                preprod(item)
-            }
         }
     }
-    // Une base de préproduction isolée doit rester visible sans hériter
-    // d'un code ou d'une position provenant d'un autre site.
-    if pre_unit.is_some() || pre_service.is_some() {
-        let id = pre_unit.as_ref().and_then(|dn| units.get(dn)).copied();
-        let index = if let Some(i) = id {
+
+    // Les anciens exports décrivent souvent la préproduction par un libellé
+    // de TAGS distinct du nom de son OU. Aucun numéro de service ne constitue
+    // à lui seul un code de site ou un lien entre deux sites.
+    let mut special = vec![String::from("PREPROD")];
+    if let Some(service) = &pre_service {
+        special.extend([
+            service.clone(),
+            format!("{service}_PREPROD"),
+            format!("{service}_PROD_A_NOMMER"),
+        ]);
+    }
+    let mut stage_codes = BTreeSet::new();
+    let mut literal_tags = Vec::new();
+    let mut tag_names = BTreeSet::new();
+    for row in array(value, "TAGS")? {
+        let Ok(site) = name(row["Site"].as_str().unwrap_or_default()) else {
+            continue;
+        };
+        let key = site.to_lowercase();
+        let c = code(&row["Tag"])?;
+        if special.iter().any(|a| a.eq_ignore_ascii_case(site)) {
+            stage_codes.insert(c);
+        } else if tag_names.insert(key) {
+            literal_tags.push((site, c));
+        } else {
+            return Err(AMBIGUOUS.into());
+        }
+    }
+    if stage_codes.len() > 1 {
+        return Err("Les libellés de préproduction indiquent plusieurs codes de site.".into());
+    }
+    let mut extras = BTreeMap::<usize, BTreeSet<String>>::new();
+    let mut stage = None;
+    if pre_unit.is_some() || pre_service.is_some() || !stage_codes.is_empty() {
+        let index = if let Some(&i) = pre_unit.as_ref().and_then(|(_, id)| units.get(id)) {
             i
         } else {
-            let original = array(value, "OUBase")?.iter().find(|r| {
-                r["Nom"]
-                    .as_str()
-                    .is_some_and(|s| s.trim().eq_ignore_ascii_case("PREPROD"))
-            });
-            let title = if let Some(base) = original {
-                leaf(base["OU"].as_str().ok_or(INVALID)?)?
-            } else {
-                "Préproduction".to_string()
-            };
-            let mut item = record(&title);
-            preprod(&mut item);
-            places.push(item);
+            let label = pre_unit
+                .as_ref()
+                .map(|(label, _)| label.as_str())
+                .unwrap_or("Préproduction");
+            places.push(record(label));
             places.len() - 1
         };
+        stage = Some(index);
+        preprod(&mut places[index]);
         if let Some(s) = pre_service {
             places[index]["preprodService"] = json!(s)
         }
     }
-    // Les motifs comportant des jokers ne sont jamais interprétés.
-    for tag in array(value, "TAGS")? {
-        let Ok(site) = name(tag["Site"].as_str().unwrap_or_default()) else {
-            continue;
-        };
+
+    // Un site déclaré avec Code fournit la destination des tags littéraux
+    // de ses alias. Sans ce repère, deux codes rivaux restent ambigus.
+    for (site, c) in literal_tags {
         let index = match places.iter().position(|row| literal(row, site)) {
             Some(i) => i,
             None if value.get("OUSite").is_none() && value.get("V2DirectorySites").is_none() => {
@@ -318,11 +431,42 @@ pub fn parse(value: &Value) -> Result<Value, String> {
             }
             None => continue,
         };
-        let c = code(&tag["Tag"])?;
-        if places[index]["code"] != "" && places[index]["code"] != c {
-            return Err(AMBIGUOUS.into());
+        if places[index]["code"] == "" {
+            places[index]["code"] = json!(c);
+        } else if places[index]["code"] != c {
+            if !explicit.contains(&index) {
+                return Err(AMBIGUOUS.into());
+            }
+            extras.entry(index).or_default().insert(c);
         }
-        places[index]["code"] = json!(c);
+    }
+    if let (Some(i), Some(c)) = (stage, stage_codes.pop_first()) {
+        if places[i]["code"] == "" {
+            places[i]["code"] = json!(c);
+        } else if places[i]["code"] != c {
+            extras.entry(i).or_default().insert(c);
+        }
+    }
+
+    // Seule l'OU de préproduction est regroupée sous le site déclaré le
+    // plus proche. La comparaison porte sur des composants entiers du DN.
+    // Les OU de gestion non codées et les fiches sœurs ne sont pas des liens.
+    if let (Some(i), Some((_, path))) = (stage, pre_unit) {
+        let parent = (1..path.len()).find_map(|skip| {
+            let &index = units.get(&path[skip..])?;
+            (places[index]["code"] != "").then_some(index)
+        });
+        if let Some(parent) = parent {
+            if let Some(code) = places[i]["code"].as_str().filter(|s| !s.is_empty()) {
+                extras.entry(parent).or_default().insert(code.to_owned());
+                if let Some(secondary) = extras.remove(&i) {
+                    extras.entry(parent).or_default().extend(secondary);
+                }
+            }
+        }
+    }
+    for (i, sources) in extras {
+        places[i]["linkedCodes"] = json!(sources);
     }
     if places.is_empty() || places.len() > 250 {
         return Err(INVALID.into());
@@ -369,12 +513,96 @@ pub fn parse(value: &Value) -> Result<Value, String> {
             add_service(&mut places[index], service(&row["Service"])?)?;
         }
     }
-    Ok(json!({"format":FMT,"places":places}))
+    let projected = json!({"format":FMT,"places":places});
+    linked_codes(&projected)?;
+    Ok(projected)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn preproduction_rattachee_au_site_code_le_plus_proche() {
+        let config = json!({
+            "V2DirectorySites":[
+                {"Name":"Centre","Code":"aa","OU":r"OU=Centre\, Est,OU=Racine,DC=example"},
+                {"Name":"Parent","Code":"ZZ","OU":"OU=Racine,DC=example"},
+                {"Name":"Antenne","Code":"CC","OU":"OU=Antenne,OU=Racine,DC=example"}
+            ],
+            "OUBase":[{"Nom":"PREPROD","OU":r"OU=Pilote,OU=Etage,ou=Centre\2C Est, OU=Racine,DC=example"}],
+            "CONF":[{"PreprodSite":"007","Domaine":"exclu"}],
+            "TAGS":[{"Site":"PREPROD","Tag":"bb"},{"Site":"007_PROD_A_NOMMER","Tag":"BB"},{"Site":"007_PREPROD","Tag":"bb"}],
+            "NameCatalogue":[{"Site":"CC","Service":"007"},{"Site":"BB","Service":"001"}]
+        });
+        let result = parse(&config).unwrap();
+        let wrapped = json!({"kind":"pesto.configuration","schema":1,"version":"test","configuration":config});
+        assert_eq!(parse(&wrapped).unwrap(), result);
+        assert_eq!(
+            linked_codes(&result).unwrap(),
+            BTreeMap::from([("BB", "AA")])
+        );
+        let stage = &result["places"][3];
+        assert_eq!(stage["code"], "BB");
+        assert_eq!(stage["preprodService"], "007");
+        assert_eq!(stage["services"], json!(["001"]));
+        for forbidden in ["DC=", "OU=", "Etage", "exclu", "PROD_A_NOMMER"] {
+            assert!(!result.to_string().contains(forbidden));
+        }
+    }
+
+    #[test]
+    fn racines_distinctes_et_service_commun_ne_creent_pas_de_lien() {
+        for alias in ["PREPROD", "009", "009_preprod", "009_PROD_A_NOMMER"] {
+            let config = json!({
+                "OUSite":[{"Nom":"Nord","OU":"OU=Nord,DC=example"}],
+                "OUBase":[{"Nom":"PREPROD","OU":"OU=Essai,OU=Nord,DC=other"}],
+                "CONF":[{"PreprodSite":"009"}],
+                "TAGS":[{"Site":"Nord","Tag":"AA"},{"Site":alias,"Tag":"BB"}],
+                "NameCatalogue":[{"Site":"AA","Service":"009"}]
+            });
+            let sites = parse(&config).unwrap();
+            assert!(linked_codes(&sites).unwrap().is_empty());
+            assert_eq!(sites["places"][1]["code"], "BB");
+        }
+    }
+
+    #[test]
+    fn code_explicite_et_alias_et_conflits_de_preproduction() {
+        let mut cfg = json!({
+            "V2DirectorySites":[{"Name":"Centre","Code":"AA","OU":"OU=Atelier,DC=example"}],
+            "TAGS":[{"Site":"Atelier","Tag":"bb"},{"Site":"Centre","Tag":"AA"}]
+        });
+        assert_eq!(
+            parse(&cfg).unwrap()["places"][0]["linkedCodes"],
+            json!(["BB"])
+        );
+        cfg["CONF"] = json!([{"PreprodSite":"005"}]);
+        cfg["TAGS"] = json!([{"Site":"PREPROD","Tag":"CC"},{"Site":"005_PREPROD","Tag":"DD"}]);
+        assert!(parse(&cfg).is_err());
+        cfg["TAGS"] = json!([{"Site":"Atelier","Tag":"BB"},{"Site":"Atelier","Tag":"XX"}]);
+        assert!(parse(&cfg).is_err());
+    }
+
+    #[test]
+    fn choix_rejouable_sans_chaine_ni_ecrasement() {
+        let mut sites = json!({"format":FMT,"places":[record("Centre")]});
+        sites["places"][0]["code"] = json!("AA");
+        attach(&mut sites, "BB", "AA").unwrap();
+        let original = sites.clone();
+        attach(&mut sites, "BB", "AA").unwrap();
+        for (src, dst) in [
+            ("AA", "BB"),
+            ("CC", "BB"),
+            ("BB", "CC"),
+            ("AA", "CC"),
+            ("AA", "AA"),
+            ("", "XX"),
+        ] {
+            assert!(attach(&mut sites, src, dst).is_err());
+        }
+        assert_eq!(sites, original);
+    }
+
     #[test]
     fn enveloppe_de_configuration_et_configuration_directe_equivalentes() {
         let cfg = json!({"OUBase":[{"Nom":"PREPROD","OU":"OU=Pilote,DC=example"}],"CONF":[{"PreprodSite":"007","Domaine":"exclu"}]});
@@ -414,7 +642,7 @@ mod tests {
             r"OU=Nord\2Z,DC=example",
             r"OU=Nord\,DC=example",
         ] {
-            assert!(leaf(unit).is_err());
+            assert!(unit_path(unit).is_err());
         }
     }
     #[test]

@@ -521,6 +521,42 @@ mod import_tests {
     }
 
     #[test]
+    fn csv_and_site_links_can_be_completed_in_either_order() {
+        let csv = "Type;Id;VilleId;Nom;Alias;Latitude;Longitude\nSite;a;;Campus;Essai;47.25;2.1";
+        let source = json!({"format":FMT,"places":[
+            {"label":"Antenne","town":"","aliases":["Essai"],"code":"AA","linkedCodes":["BB","CC"]}
+        ]})
+        .to_string();
+        let pair = prepare_import(&empty(), &[csv, &source], "complete").unwrap();
+        assert_eq!(
+            prepare_import(&empty(), &[&source, csv], "complete").unwrap(),
+            pair
+        );
+        for [first, second] in [[csv, source.as_str()], [source.as_str(), csv]] {
+            let current = prepare_import(&empty(), &[first], "complete").unwrap();
+            let result = prepare_import(&current, &[second], "complete").unwrap();
+            assert_eq!(result["places"].as_array().unwrap().len(), 1);
+            let row = &result["places"][0];
+            assert_eq!(row["linkedCodes"], json!(["BB", "CC"]));
+            assert_eq!(row["code"], "AA");
+            assert_eq!(coords(row), Some((47.25, 2.1)));
+        }
+        let mut preview = String::new();
+        changes(&mut preview, &empty(), &pair);
+        assert!(preview.contains("Rattachements modifiés (2)"));
+        assert!(preview.contains("BB</th><td>—</td><td>AA</td>"));
+        let mut no_links = pair.clone();
+        no_links["places"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("linkedCodes");
+        assert_eq!(
+            prepare_import(&pair, &[&no_links.to_string()], "complete").unwrap(),
+            pair
+        );
+    }
+
+    #[test]
     fn complete_linked_codes_retains_label_coordinates_and_rules() {
         let before = json!({"format":FMT,"places":[
             {"code":"AA","label":"Alpha","aliases":[],"town":"Ville","lat":47.1,"lon":3.5,"linkedCodes":["BB"]},

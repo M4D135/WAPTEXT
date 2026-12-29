@@ -599,7 +599,7 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
 <aside>
  <div class="brand">
   <svg viewBox="0 0 40 40" aria-hidden="true"><defs><linearGradient id="brand" x2="95%" y2="100%"><stop stop-color="#02bfd2"/><stop offset=".5" stop-color="#1768ff"/><stop offset="1" stop-color="#8156f5"/></linearGradient></defs><rect width="40" height="40" rx="12" fill="url(#brand)"/><path d="M7.5 12 14 29 20 17 26 29 32.5 12" stroke="white" stroke-width="3.5" fill="none"/><circle cx="20" cy="10" r="2.3" fill="#93fbfa"/></svg>
-  <div><strong>WAPTEXT</strong><span>Parc WAPT · 3.5-4</span></div>
+  <div><strong>WAPTEXT</strong><span>Parc WAPT · 3.5-5</span></div>
  </div>
 
  <nav aria-label="Outils" id="nav"></nav>
@@ -1541,11 +1541,17 @@ const studioView=(()=>{
    if(locked()||b.disabled||!current(n))return;
    if(b.dataset.view)navigate(b);else if(b.dataset.op||b.form?.dataset.op)submit(b,b.form)
   });
-  n.addEventListener('submit',e=>{e.preventDefault();if(!locked()&&current(n))submit(e.submitter||e.target.querySelector('button[data-op]'),e.target)});
+  n.addEventListener('submit',e=>{
+   e.preventDefault();
+   // La validation d'une suggestion ne doit jamais enregistrer le profil.
+   if(page==='Pack'&&e.target.elements?.namedItem('preprodTarget'))return;
+   if(!locked()&&current(n))submit(e.submitter||e.target.querySelector('button[data-op]'),e.target)
+  });
   n.addEventListener('keydown',e=>{
    if(page==='Annuaire'&&!locked()&&e.target.matches('.ad-unit'))moveBranch(e);
    if(['Enter',' '].includes(e.key)&&e.target.matches('g[data-op]')){e.preventDefault();if(!locked()&&current(n))submit(e.target);return}
    if(e.key==='Enter'&&e.target.matches('input:not([type=checkbox])')&&e.target.form&&!e.isComposing){
+    if(page==='Pack'&&e.target.name==='preprodTarget')return;
     const f=e.target.form,b=f.querySelector('button.gradient[data-op],button[type=submit]')||f.querySelector('button[data-op]');
     if(b){e.preventDefault();b.click()}
    }
@@ -1567,8 +1573,17 @@ const studioView=(()=>{
   if(typeof data.html!=='string')return fail('Vue indisponible ou relevé modifié. Rouvrez l’écran.','warn');
   const template=document.createElement('template');template.innerHTML=data.html;
   for(const tag of template.content.querySelectorAll('*')){
-   if(!allow.includes(tag.tagName.toUpperCase())){tag.remove();continue}
-   for(const a of tag.getAttributeNames())if(!attrs.has(a)&&!(data.module==='Terrain'&&geoAttributes.has(a)))tag.removeAttribute(a);
+   const pack=data.module==='Pack';
+   const codes=pack&&tag.matches('datalist#packPreprodSites');
+   if(!codes&&!allow.includes(tag.tagName.toUpperCase())){tag.remove();continue}
+   for(const a of tag.getAttributeNames()){
+    if(attrs.has(a)||data.module==='Terrain'&&geoAttributes.has(a))continue;
+    if(pack&&a==='id'&&(codes||tag.matches('small#packPreprodHelp')))continue;
+    if(pack&&tag.matches('input[name=preprodTarget]')&&(
+     a==='list'&&tag.getAttribute(a)==='packPreprodSites'||
+     a==='aria-describedby'&&tag.getAttribute(a)==='packPreprodHelp'))continue;
+    tag.removeAttribute(a)
+   }
    if(tag.tagName==='INPUT'&&!['number','text','search','checkbox','radio','date','hidden'].includes(tag.type))tag.type='text'
   }
   if(data.module==='Terrain'||['Reglages','Lieux','Entreprise','Pack','ClientWapt'].includes(data.module)){
@@ -2006,7 +2021,7 @@ function receive(event){
    case 'Init':
     window.wxPortableSave=data.portableSave===true;
     displayState.restore(data.style);
-    if(data.enterprise){window.wxEnterprise=data.enterprise;document.querySelector('.brand span').textContent=data.enterprise.label+' · 3.5-4'}
+    if(data.enterprise){window.wxEnterprise=data.enterprise;document.querySelector('.brand span').textContent=data.enterprise.label+' · 3.5-5'}
     if(data.engine)document.querySelector('.brand span').title='Moteur '+data.engine;
     window.wxPins?.init?.(data.pins||[],data.portablePins||[]);initialTarget=str(data.target);initialIP=str(data.ip);$('target').value=initialTarget;
     profileData(data);show(data.page);notice(data.message||'Prêt.');window.wxSource?.init?.(data);break;

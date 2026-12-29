@@ -186,7 +186,7 @@ fn cache(binary: &[u8]) -> Res<PathBuf> {
     }
     let base = home.join("DEMO00-WaptExternalTools");
     dir(&base)?;
-    let folder = base.join("Retrait-3.5-4");
+    let folder = base.join("Retrait-3.5-5");
     dir(&folder)?;
     let p = folder.join(MANAGER);
     if plain(&p, false)?
@@ -240,7 +240,7 @@ fn machine_log(line: &str) -> Res<()> {
         }
     }
     let t = time::OffsetDateTime::now_utc();
-    writeln!(f, "[{t}] WAPTEXT 3.5-4 · {line}").map_err(err)
+    writeln!(f, "[{t}] WAPTEXT 3.5-5 · {line}").map_err(err)
 }
 fn log(line: &str) {
     println!("{line}");
@@ -284,7 +284,7 @@ fn machine(action: &str, exe: &Path, manifest: &Manifest) -> Res<i32> {
                 println!("Moteur WebView2 machine introuvable.");
                 return Ok(11);
             }
-            println!("WAPTEXT 3.5-4 · {} fichiers conformes.", manifest.len());
+            println!("WAPTEXT 3.5-5 · {} fichiers conformes.", manifest.len());
         }
         "--uninstall" => {
             if !plain(parent, true)? || !plain(target, true)? {
