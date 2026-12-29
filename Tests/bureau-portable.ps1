@@ -57,6 +57,14 @@ function Use-WaptextControl($element) {
         [System.Windows.Forms.SendKeys]::SendWait('{ENTER}')
     } else { throw "Controle non activable : $($element.Current.ControlType.ProgrammaticName)" }
 }
+# Le fichier peut etre momentanement verrouille pendant le remplacement.
+# Seules les boucles d'attente utilisent cette lecture. Le controle final
+# reste strict et relit le contenu une fois l'ecriture terminee.
+function Read-WaptextProfile {
+    try { [IO.File]::ReadAllText($config) | ConvertFrom-Json }
+    catch [System.IO.IOException] { return $null }
+    catch [System.UnauthorizedAccessException] { return $null }
+}
 function Test-WaptextTheme([string]$name, [string]$mode) {
     $app = Start-Process $exe -ArgumentList '--outil Pack' -PassThru
     try {
@@ -99,7 +107,7 @@ function Test-WaptextTheme([string]$name, [string]$mode) {
             for ($n=0; $n -lt 12; $n++) {
                 Start-Sleep -Milliseconds 200
                 if (Test-Path $config) {
-                    $storedTheme = ([IO.File]::ReadAllText($config) | ConvertFrom-Json).appearance.display.theme
+                    $storedTheme = (Read-WaptextProfile).appearance.display.theme
                     if ($storedTheme -ceq $mode) { $saved = $true; break }
                 }
             }
@@ -307,7 +315,7 @@ function Test-WaptextSites([string]$path) {
     if ($sites.Count -ne 3 -or $parent.Count -ne 1 -or $stage.Count -ne 1 -or
         $parent[0].linkedCodes.Count -ne 1 -or $parent[0].linkedCodes[0] -cne 'BB' -or
         $parent[0].lat -ne 46.5 -or $parent[0].services[0] -cne '015' -or
-        !$stage[0].preprod -or $stage[0].preprodService -cne '007') {
+        !$stage[0].preprod -or $stage[0].preprodService -cne $fixture.CONF[0].PreprodSite) {
         throw 'Sites, geographie, rattachement ou services incorrects.'
     }
 }
@@ -344,37 +352,51 @@ try {
 
 $env:WEBVIEW2_USER_DATA_FOLDER = Join-Path $root 'WebView'
 Test-WaptextTheme 'Sombre' 'dark'
-# Le premier Importer charge les lieux. Une fois le CSV choisi, seul
-# le bouton de la configuration de codes porte encore le nom Importer.
-$app = Start-Process $exe -ArgumentList '--outil Pack' -PassThru
-try {
-    $handle = Wait-WaptextControl 'fenetre de la console' {
-        $app.Refresh()
-        if ($app.MainWindowHandle -ne 0) { $app.MainWindowHandle }
-    }
-    $window = $ui::FromHandle($handle)
-    if ($window.Current.ProcessId -ne $app.Id) { throw 'Fenetre inattendue.' }
-    $null = Find-WaptextButton 'Enregistrer dans ce dossier portable'
-    Set-WaptextFile 'Importer*' $source
-    $null = Find-WaptextButton 'Changer le fichier*'
-    Set-WaptextFile 'Importer*' $rules
-    $null = Wait-WaptextControl 'apercu du rattachement' {
-        $window.FindFirst($scope, [System.Windows.Automation.PropertyCondition]::new($ui::NameProperty, 'BB'))
-    }
-    Use-WaptextControl (Find-WaptextButton 'Enregistrer dans ce dossier portable')
-    $null = Wait-WaptextControl 'enregistrement des sites' {
-        $stored = [IO.File]::ReadAllText($config) | ConvertFrom-Json
-        $stored.sites.places.Count -eq 3
-    }
-    Test-WaptextSites $config
-    if (([IO.File]::ReadAllText($config) | ConvertFrom-Json).appearance.display.theme -cne 'dark') { throw 'Autre reglage perdu.' }
-    Write-Output 'Import direct et sauvegarde des trois fiches, services et rattachement automatique OK'
-} finally {
-    if (!$app.HasExited) {
-        $null = $app.CloseMainWindow()
-        if (!$app.WaitForExit(5000)) { $app.Kill() }
+function Import-WaptextSites {
+    # Le premier Importer charge les lieux. Une fois le CSV choisi, seul
+    # le bouton de la configuration de codes porte encore le nom Importer.
+    $app = Start-Process $exe -ArgumentList '--outil Pack' -PassThru
+    try {
+        $handle = Wait-WaptextControl 'fenetre de la console' {
+            $app.Refresh()
+            if ($app.MainWindowHandle -ne 0) { $app.MainWindowHandle }
+        }
+        $window = $ui::FromHandle($handle)
+        if ($window.Current.ProcessId -ne $app.Id) { throw 'Fenetre inattendue.' }
+        $null = Find-WaptextButton 'Enregistrer dans ce dossier portable'
+        Set-WaptextFile 'Importer*' $source
+        $null = Find-WaptextButton 'Changer le fichier*'
+        Set-WaptextFile 'Importer*' $rules
+        $null = Wait-WaptextControl 'apercu du rattachement' {
+            $window.FindFirst($scope, [System.Windows.Automation.PropertyCondition]::new($ui::NameProperty, 'BB'))
+        }
+        Use-WaptextControl (Find-WaptextButton 'Enregistrer dans ce dossier portable')
+        $null = Wait-WaptextControl 'enregistrement des sites' {
+            $stored = Read-WaptextProfile
+            # Le nombre de fiches ne change pas au deuxieme import.
+            $stored.sites.places.Count -eq 3 -and @($stored.sites.places | Where-Object {
+                $_.code -ceq 'BB' -and $_.preprodService -ceq $fixture.CONF[0].PreprodSite
+            }).Count -eq 1
+        }
+        Test-WaptextSites $config
+        if (([IO.File]::ReadAllText($config) | ConvertFrom-Json).appearance.display.theme -cne 'dark') { throw 'Autre reglage perdu.' }
+    } finally {
+        if (!$app.HasExited) {
+            $null = $app.CloseMainWindow()
+            if (!$app.WaitForExit(5000)) { $app.Kill() }
+        }
     }
 }
+
+Import-WaptextSites
+Write-Output 'Import direct et sauvegarde des trois fiches, services et rattachement automatique OK'
+# Au deuxieme import, le service change et la source ne donne plus le parent.
+# Le dossier portable doit retrouver le lien sans nouvelle saisie.
+$fixture.OUBase[0].OU = 'OU=Pilote,OU=Autre,DC=example,DC=invalid'
+$fixture.CONF[0].PreprodSite = '008'
+[IO.File]::WriteAllText($rules, ($fixture | ConvertTo-Json -Depth 8))
+Import-WaptextSites
+Write-Output 'Reimport sans parent, service actualise et rattachement conserve OK'
 Test-WaptextTheme 'Clair' 'light'
 Test-WaptextSites $config
 $result = (& (Join-Path $root 'waptext-cli.exe') --json --config | ConvertFrom-Json)
