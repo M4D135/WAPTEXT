@@ -42,7 +42,16 @@ function Use-WaptextControl($element) {
         $pattern.Select()
     } elseif ($element.TryGetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern, [ref]$pattern)) {
         $pattern.Toggle()
-    } else { throw 'Controle non activable.' }
+    } elseif ($element.Current.ControlType -eq [System.Windows.Automation.ControlType]::Text) {
+        Use-WaptextControl ([System.Windows.Automation.TreeWalker]::ControlViewWalker.GetParent($element))
+    } elseif ($element.Current.ControlType -eq [System.Windows.Automation.ControlType]::MenuItem) {
+        # WebView2 peut exposer menuitemradio sans InvokePattern.
+        Add-Type -AssemblyName System.Windows.Forms
+        $element.SetFocus()
+        Start-Sleep -Milliseconds 180
+        if (!$element.Current.HasKeyboardFocus) { throw 'Focus absent du choix de theme.' }
+        [System.Windows.Forms.SendKeys]::SendWait('{ENTER}')
+    } else { throw "Controle non activable : $($element.Current.ControlType.ProgrammaticName)" }
 }
 function Test-WaptextTheme([string]$name, [string]$mode) {
     $app = Start-Process $exe -ArgumentList '--outil Pack' -PassThru
@@ -60,10 +69,12 @@ function Test-WaptextTheme([string]$name, [string]$mode) {
                 Where-Object { $_.Current.Name -like 'Th?me de l?interface*' -and $_.Current.IsEnabled } |
                 Select-Object -First 1
         }
+        Write-Output "Menu pret pour $mode"
         Use-WaptextControl $toggle
         $choice = Wait-WaptextControl 'choix du theme' {
             $window.FindFirst($scope, [System.Windows.Automation.PropertyCondition]::new($ui::NameProperty, $name))
         }
+        Write-Output "Choix $mode : $($choice.Current.ControlType.ProgrammaticName)"
         Use-WaptextControl $choice
         $null = Wait-WaptextControl 'enregistrement automatique' {
             if (Test-Path $config) {
