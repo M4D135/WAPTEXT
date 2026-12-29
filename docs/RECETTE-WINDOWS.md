@@ -1,57 +1,50 @@
-# Recette Windows de WAPTEXT 3.5-3
+# Recette Windows de WAPTEXT 3.5-4
 
-Le 28 décembre 2026, [GitHub Actions sur Windows x64](https://github.com/M4D135/WAPTEXT/actions/runs/52384024453) a construit le [code 4b113ed](https://github.com/M4D135/WAPTEXT/commit/4b113ed). Les compléments de documentation suivent la construction. Le [rapport de la version précédente](https://github.com/M4D135/WAPTEXT/blob/c442b3909e8f45e00a16dfc3ef03358c11070683/docs/RECETTE-WINDOWS.md) conserve les anciennes mesures.
+Le 29 décembre 2026, [GitHub Actions sur Windows x64](https://github.com/M4D135/WAPTEXT/actions/runs/52474220828) a construit le [code 5316e17](https://github.com/M4D135/WAPTEXT/commit/5316e17). La [recette sur un bureau Windows](https://github.com/M4D135/WAPTEXT/actions/runs/52477760964) a testé la même archive, sans recompilation. Seuls le script de recette de bureau et la documentation ont changé après cette construction. Les mesures de la [version 3.5-3](https://github.com/M4D135/WAPTEXT/blob/eccefdb8f5e4438a6137bfcbe829bdd0f8a32f8a/docs/RECETTE-WINDOWS.md) restent disponibles.
 
-## Parcours vérifié sur le bureau Windows
+## Comment reproduire le contrôle du ZIP
 
-Le banc utilise Windows 11 x64 build 26300 et Edge 159. Les sources sont les fichiers fictifs du dossier [Exemples](../Atelier/Exemples). Les boîtes de dialogue ont été pilotées sur le processus de la console de recette.
+Dans **Actions → WAPTEXT Windows x64 DEV**, choisir la branche de développement. Lancer le workflow en laissant le champ `portable_run` vide. Une fois la construction réussie, lancer le même workflow sur cette branche avec le numéro de l’exécution dans `portable_run`. Les artefacts de CI sont conservés sept jours. Le contrôle vérifie la provenance et le SHA-256 avant extraction dans un nouveau dossier. Le [script de bureau](../Tests/bureau-portable.ps1) exige un profil Windows éphémère hébergé par GitHub.
 
-1. Extraire les neuf fichiers de la distribution portable en local et lancer `WAPTEXT.exe --outil Pack`.
-2. Cliquer sur **Importer** sous **Sites et communes**. Choisir `cartographie.csv` puis vérifier que le bouton permet de changer de fichier.
-3. Importer `parametres.txt` dans **Codes et préproduction** et vérifier la présence de **Service 004** dans le tableau.
-4. Cliquer sur **Exporter la configuration…** et choisir un dossier vide. Un seul fichier `WAPTEXT-Master.json` est créé.
-5. Contrôler les deux lieux, la latitude 46,5 du site ZA, le service de préproduction 004 et le service 015 au catalogue. Le champ témoin exclu et les chemins d’annuaire sont absents.
-6. Copier le JSON près de l’exécutable. Lancer `waptext-cli.exe --json --config` depuis un autre répertoire. La réponse confirme le mode portable, deux sites et une préproduction.
+1. Vérifier la présence du marqueur et l’absence de fichier maître dans le ZIP extrait. Lancer `WAPTEXT.exe --verifier --outil Pack`. Le signal de démarrage WebView2 est arrivé en 6 677 ms. Cette mesure isolée inclut le lancement du processus et ne prédit pas le temps de connexion à un serveur.
+2. Ouvrir `Config/WAPTEXT-Config.exe`. Choisir **Fichiers**, sélectionner le CSV des exemples puis cliquer sur **Analyser la sélection**.
+3. Avec **Exporter le ZIP** puis **Créer WAPTEXT-Master.json**, choisir deux noms de fichiers dans un dossier vide dont le chemin contient un espace. Vérifier pour chacun l’existence du fichier et le chemin affiché dans **Fichier relu et vérifié**.
+4. Compter les deux fichiers, extraire le JSON du ZIP et comparer son SHA-256 à celui du JSON exporté seul. Les deux contenus sont identiques et contiennent les deux sites de l’exemple.
+5. Ouvrir la console en mode graphique. Sélectionner **Sombre**. Contrôler que le fichier `WAPTEXT-Master.json` est créé dans le dossier du programme sans export. Fermer la console.
+6. Ajouter un site fictif et son code rattaché à ce fichier. Rouvrir la console, choisir **Clair** et la fermer. Contrôler le nouveau thème et le rattachement dans le JSON. Vérifier la présence d’un site et le mode portable avec `waptext-cli.exe --json --config`.
 
-Ces six étapes ont réussi avec les binaires de la CI. Deux tentatives initiales de pilotage par l’interface d’accessibilité ont ouvert le sélecteur sans trouver la zone de saisie. Le contrôle final a utilisé les champs natifs de la boîte de dialogue du processus testé.
+Le scénario vérifie la présence de **Ouvrir le dossier**. L’ouverture effective dans l’Explorateur reste à contrôler sur un bureau interactif.
 
-## Bilans par environnement
+### Difficultés de la recette
 
-| Banc | Résultat |
+Le menu de thème expose plusieurs actions d’accessibilité et s’est refermé pendant certains clics du pilote. Les premières tentatives n’ont pas confirmé l’écriture du thème. Le script attend désormais le formulaire portable avant de cliquer dans la WebView du processus de test et vérifie directement le JSON.
+
+Pour Config, l’arbre d’accessibilité seul ne retrouvait pas le sélecteur. Le contrôle utilise les dialogues Win32 de l’application et de son processus WebView2, puis le nom proposé pour le fichier. Une tentative qui modifiait le texte sans simuler la saisie n’a pas retrouvé le fichier à la destination attendue. Le test remplace maintenant le texte sélectionné, attend la prise en compte du changement et vérifie le champ avant validation. Ce constat sur l’automatisation ne permet pas de déduire la cause d’un export introuvable sur une autre machine. Ces adaptations portent sur le pilote de test. L’application et l’archive sont restées identiques.
+
+## Contrôles complémentaires
+
+| Environnement | Résultats |
 | --- | --- |
-| GitHub Actions Windows x64 | 407 tests Rust réussis, tous programmes confondus. Compilation de la console, de la CLI, du Setup, du gestionnaire, du préparateur et des horaires. Cinq avertissements de fonctions inutilisées dans la bibliothèque de test. |
-| Même runner | Sept tests Python des horaires, contrôle des cinq points d’entrée de l’adaptateur, CLI portable JSON v1 à v3 et ZIP antérieur, 16 recettes CLI, quatre aperçus d’horaires et 40 suites JavaScript réussis. |
-| PC Windows, version portable | Lecture depuis le dossier du programme malgré un répertoire courant différent. Avec le fichier du préparateur, passage de zéro à deux sites dont un en préproduction. Retour à zéro après retrait. Le test du fichier exporté par la console est détaillé ci-dessus. |
-| PC Windows et runner, Setup | Deux installations par environnement. Contrôle du raccourci et de l’inscription, des neuf fichiers, du refus de conflit et de la migration de l’ancien lien. Retrait vérifié. |
-| PC Windows, bureau interactif | Quatre démarrages de `WAPTEXT.exe --verifier --outil Pack` terminés avec le code 0 en 705, 6 203, 6 313 et 6 156 ms. Les relances espacées d’une seconde restent plus lentes. Cause non établie. La sonde mesure l’initialisation, sans interaction avec un serveur. |
-| PC Windows, Edge et Playwright | 40 suites JavaScript réussies, dont la vérification statique du catalogue. Les parcours dans Edge utilisent la page assemblée et des réponses synthétiques du moteur. |
-| macOS | 348 tests de bibliothèque, 20 du préparateur et quatre du Setup. Sept tests Python des horaires. Adaptateur contrôlé avec les fichiers du paquet construit. 40 suites JavaScript et parcours du préparateur sous Chrome. |
-| Fusion et relecture locales | Trois sources fictives dans six ordres, avec configuration directe puis avec enveloppe au schéma 1. Dans les douze cas le JSON direct du préparateur est identique à celui du ZIP, puis relu par la CLI. Les deux ordres de la console sont aussi couverts en Rust. Acceptation de 250 sites, refus de 251, d’un deuxième site de préproduction, d’un code dupliqué et d’un alias ambigu. |
+| Windows x64, construction | 422 tests Rust réussis, tous programmes confondus. Contrôle de compilation de toutes les cibles. Cinq avertissements de fonctions inutilisées dans la bibliothèque de test. |
+| Windows x64, adaptateurs | Sept tests Python des horaires, contrôle des cinq points d’entrée de l’adaptateur sur processus simulés, quatre aperçus horaires. Contrôle du marqueur neuf, des JSON v1 à v3, d’une archive antérieure et du refus sans repli. |
+| Windows x64, interface | 42 suites JavaScript, dont les parcours Chromium hors ligne, l’enregistrement automatique, les quatre reçus d’export, les filtres par site et les transferts de sélection. Ces parcours utilisent des réponses simulées. |
+| macOS | 362 tests du moteur, 21 du préparateur et 42 suites JavaScript. Contrôle du préparateur dans Chromium. Six ordres de lecture pour deux formats de configuration. Pour chaque combinaison, comparaison des JSON, relecture par la CLI et contrôle du retrait de la configuration. |
+| Archive | Vérification indépendante des 34 fichiers du ZIP. Trois exécutables, deux chargeurs WebView2 vérifiés, ressources, licences, marqueur, exemples, 16 recettes et trois rapports. Absence de configuration active et d’installateur. |
 
-## Incident corrigé
+## Temps de calcul
 
-Le [premier essai Windows](https://github.com/M4D135/WAPTEXT/actions/runs/52382292925) a échoué dès la création de l’installation de test. Le test de cycle a trouvé un dossier sans marqueur. Les tests de cycle et de conflit construisaient leur chemin avec le même libellé, le même processus et une horloge pouvant renvoyer le même instant. Le [correctif 2d20f45](https://github.com/M4D135/WAPTEXT/commit/2d20f45) ajoute un compteur. Un test impose 128 créations au même instant et exige 128 noms distincts. La vérification du marqueur reste en place. L’exécution intermédiaire a été remplacée par la construction finale pour inclure la vérification des deux exemples livrés et le guide corrigé dans l’archive du préparateur.
+Dans la CLI Windows, trois séries de 50 mesures après cinq échauffements sur 2 844 postes fictifs en mémoire. Les couples indiquent la médiane et le 95ᵉ percentile en microsecondes. Le réseau et le rendu de la fenêtre sont exclus. Les relevés complets se trouvent dans `Banc`.
 
-## Mesures de la CLI sur le PC
+| Opération | Série 1 | Série 2 | Série 3 |
+| --- | ---: | ---: | ---: |
+| Filtre cumulatif | 701,5 / 1 163 | 682 / 749 | 683,5 / 755 |
+| Répartition des sites | 332 / 374 | 339,5 / 493 | 336,5 / 372 |
+| Plan de vagues | 3 657 / 6 193 | 3 693 / 6 167 | 3 724 / 4 237 |
 
-Trois séries de 50 mesures sur 2 844 postes fictifs en mémoire. Les valeurs sont des microsecondes. Les mesures excluent le réseau et le rendu de la fenêtre.
+Les 16 recettes ont réussi et `selection.audit` a retrouvé 1 896 fiches prêtes. Le catalogue des commandes a été comparé au fichier de référence.
 
-| Traitement | Médianes des trois séries | 95ᵉ centiles |
-| --- | --- | --- |
-| Filtre cumulatif | 746 / 852 / 747,5 | 939 / 1 146 / 943 |
-| Répartition des sites | 287 / 286 / 284 | 371 / 368 / 301 |
-| Plan de vagues | 5 356 / 5 733,5 / 5 425,5 | 5 849 / 6 305 / 5 875 |
+Sur macOS arm64, le [banc des vues](../Tests/bench-vues.js) a exécuté vingt cycles dans Chromium 159, sur 3 000 postes synthétiques, sans erreur. Les médianes et 95ᵉ percentiles sont de 22,9 et 29 ms pour le filtre, 30,9 et 39,4 ms pour la pagination, 33,3 et 34,2 ms pour l’ouverture de fiche. Ces mesures concernent le navigateur hors ligne avec un moteur simulé.
 
-Les 16 recettes ont réussi et `selection.audit` a retrouvé 1 896 fiches prêtes. Les trois mesures de la CI se trouvent dans le dossier Banc de l’archive complète.
+## Limites
 
-## Distribution et limites
-
-Les neuf fichiers portables correspondent octet pour octet au dossier de l’archive complète et aux fichiers du paquet technicien, et sont présents dans le Setup. Le ZIP du Setup contient son seul exécutable. Les deux paquets portent la maturité DEV. Aucune configuration privée n’est dans les fichiers de livraison.
-
-Les tests ne couvrent pas les droits de comptes réels, la signature WAPT, la remontée des journaux depuis un parc réel, l’installation personnalisée sur le poste professionnel, le passage entre deux comptes de widgets ni le déploiement des paquets. Les réponses WAPT et annuaire sont simulées. Aucun déploiement sur un parc ni mise en domaine. Voir la [matrice de parité](PARITE.md).
-
-## Contrôle après publication
-
-Les huit fichiers de la [version 3.5-3](https://github.com/M4D135/WAPTEXT/releases/tag/v3.5-3) ont été téléchargés sans authentification. Leurs empreintes correspondent à celles des fichiers envoyés. Le tag pointe sur `2c9fa88`. Seuls des documents ont changé depuis le code testé par le workflow.
-
-La console Windows relancée avec le JSON exporté a affiché son chargement depuis le dossier portable. Sur ce même bureau, la sélection de `parametres.txt` avant `cartographie.csv` puis un nouvel export dans un second dossier ont produit un JSON identique octet pour octet à celui du premier ordre. Les tâches temporaires, l’installation du Setup et le dossier de recette ont été retirés. Aucune action sur le parc.
+Le PC de recette habituel était indisponible. Cette version a été testée sur les bureaux Windows de GitHub Actions. Aucun accès au parc ni déploiement. La signature WAPT, la lecture de la file et des journaux sur un agent réel, le client installé dans un dossier personnalisé, les délégations d’annuaire et les effets d’une campagne restent à vérifier sur un banc adapté. Consulter la [matrice de parité](PARITE.md).

@@ -1,18 +1,18 @@
-# Reprise de WAPTEXT 3.5-3
+# Reprise de WAPTEXT 3.5-4
 
-État du 28 décembre 2026. Repartir du tag `v3.5-3` ou de la branche `dev/console-3.5` après vérification de leur contenu. La branche principale conserve la référence 3.4-1. Les configurations privées ne font partie ni des sources, ni des archives. Lire [le relais](../RELAIS-CODEX.md), [la matrice](PARITE.md) et [la recette](RECETTE-WINDOWS.md).
+État du 29 décembre 2026. Repartir du tag `v3.5-4` ou de la branche `dev/console-3.5` après vérification de leur contenu. La branche principale conserve la référence 3.4-1. Les configurations privées ne font partie ni des sources, ni des archives. Lire [le relais](../RELAIS-CODEX.md), [la matrice](PARITE.md) et [la recette](RECETTE-WINDOWS.md).
 
 ## Reproduire sans serveur
 
-Décompresser l’archive complète Windows x64. Dans son répertoire Banc, depuis cmd, lancer ces trois commandes.
+Extraire le ZIP portable Windows x64. À la racine du dossier extrait, dans cmd, lancer ces trois commandes.
 
 ~~~text
 waptext-cli.exe --demo selection.audit
 waptext-cli.exe --demo waves.plan 5 50 sites
-waptext-cli.exe --demo --json --stdin < Recettes\15-vagues-multisites.wx
+waptext-cli.exe --demo --json --stdin < Banc\Recettes\15-vagues-multisites.wx
 ~~~
 
-La première lecture doit retrouver 1 896 fiches prêtes dans le jeu des 2 844 postes. Pour les sources, suivre [la reconstruction](../RECONSTRUCTION.txt) avant de lancer les tests. Le workflow manuel construit et vérifie les archives sur Windows. Il ne publie aucune release et ne signe aucun fichier.
+La première lecture doit retrouver 1 896 fiches prêtes dans le jeu des 2 844 postes. Pour les sources, suivre [la reconstruction](../RECONSTRUCTION.txt) avant de lancer les tests. Le workflow manuel construit et vérifie le ZIP sur Windows. Renseigner le numéro de cette compilation dans le champ portable_run pour rejouer uniquement la recette sur le bureau Windows du runner. Il ne publie aucune release et ne signe aucun fichier.
 
 ## Étapes vérifiables
 
@@ -27,12 +27,19 @@ La première lecture doit retrouver 1 896 fiches prêtes dans le jeu des 2 844 p
 | `3f33c17` | Export en un fichier, double import et projection commune, lecture portable par la GUI et la CLI, archive dédiée |
 | `2d20f45` | Dossiers uniques du Setup pour les appels simultanés du même processus |
 | `4b113ed` | Recette des deux exemples livrés dans la console et priorité des fichiers dans le guide embarqué |
+| `b24dd0b` | Enregistrement portable, codes rattachés, groupes périmés, import des noms dans Postes et carte facultative |
+| `c694505` | Menu repliable, commandes contextuelles, filtres et indicateurs compacts |
+| `73683b1` | Recette de l’archive déjà construite depuis un bureau Windows éphémère |
+| `5316e17` | Distribution portable unique, atelier intégré, vérification des exports et ouverture du dossier |
+| `f21ffec` | Pilotage des menus accessibles WebView2 et vérification de la persistance du thème |
+| `10a9d6a` | Pilotage des dialogues natifs de Config et comparaison des deux exports |
+| `6588f3c` | [Recette complète du ZIP](https://github.com/M4D135/WAPTEXT/actions/runs/52477760964), dialogue de Config et écriture après redémarrage |
 
 Les vues doivent continuer à utiliser les mêmes panneaux de sélection, de campagne et de suivi. La carte sert les postes et les lots. Les pages de configuration partagent le même sélecteur natif et la validation Rust. Aucune autre version exécutable de WAPTEXT antérieure à 3.4-1 n’a été retrouvée pour la comparaison.
 
 ## Livraison
 
-[Compilation Windows x64](https://github.com/M4D135/WAPTEXT/actions/runs/52384024453) du code `4b113ed`. Les fichiers de distribution doivent correspondre aux archives de ce run. Voir les [preuves de recette](RECETTE-WINDOWS.md) et la [procédure portable](CONFIGURATION.md). Conserver le lecteur des versions 1 à 3, le ZIP de la 3.5-2 et le mode commun sous ProgramData.
+[Compilation Windows x64](https://github.com/M4D135/WAPTEXT/actions/runs/52474220828) du code `5316e17`. Le seul ZIP de la distribution doit correspondre octet pour octet à celui de cette exécution. Voir les [preuves de recette](RECETTE-WINDOWS.md) et la [procédure portable](CONFIGURATION.md). Conserver le lecteur des versions 1 à 3, le ZIP de la 3.5-2 et le mode commun sous ProgramData.
 
 La console et le préparateur partagent la projection des sources de sites. Rejouer les tests des deux projets pour toute modification de cet import. Conserver les zéros initiaux des services. L’enveloppe de configuration schéma 1 est lue par projection des champs autorisés, sans authentification de son empreinte. Les tests ne doivent utiliser que des données fictives.
 

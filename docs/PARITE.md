@@ -1,11 +1,13 @@
-# Matrice de parité de WAPTEXT 3.5-3
+# Matrice de parité de WAPTEXT 3.5-4
 
-Une lecture simulée vérifie le comportement du code sur des réponses fabriquées. Les scénarios Edge et Chromium emploient un pont simulé. La colonne « Suite » indique la preuve disponible et le travail restant. Voir [la recette Windows](RECETTE-WINDOWS.md) pour les résultats d’exécution.
+[WAPTEXT 3.5-4 pour Windows x64](https://github.com/M4D135/WAPTEXT/releases/download/v3.5-4/WAPTEXT-3.5-4-Portable-x64.zip) est distribué sous forme d’un seul ZIP portable. La console, la CLI et le marqueur de sauvegarde sont à la racine. L’atelier et ses exemples sont dans `Config`. Le dossier `Banc` contient les recettes et les mesures. Voir [le guide de configuration](CONFIGURATION.md).
+
+Cette matrice décrit les fonctions et la portée des tests. Les scénarios de navigateur utilisent des réponses simulées. Ils vérifient le comportement de la vue sans prouver une écriture sur disque, un dialogue Windows natif ou une opération sur le serveur. Consultez [la recette Windows](RECETTE-WINDOWS.md) pour les résultats datés et vérifiez la version indiquée avant de les appliquer à une autre livraison.
 
 | Besoin | Implémentation | Suite et état | Prochaine vérification |
 | --- | --- | --- | --- |
-| Navigation compacte | 35 pages, huit rubriques, raccourcis, sélection visible | Console et Lots, navigateur simulé | Lecteur d’écran et zoom Windows |
-| Sélection sur tout le parc | Postes, groupes nommés, filtre dynamique, 20 annulations, classification Rust | Lots et vues, 10 tailles de 0 à 10 000 | Relevé réel tronqué ou réordonné |
+| Navigation compacte | 34 vues, huit rubriques, menu repliable, **Postes → Importer des noms** dans la même vue | Console et Lots, navigateur simulé | Lecteur d’écran et zoom Windows |
+| Sélection sur tout le parc | Postes, groupes nommés, filtre dynamique, 20 annulations, classification Rust. Une actualisation ferme les groupes transférés et efface les coches | Lots et vues, 10 tailles de 0 à 10 000 | Relevé réel tronqué ou réordonné |
 | Panier ordonné et pilotes | Moteur Rust de campagnes et même panneau pour les vues liées | Campagne, pilotage, lots, tests Rust, simulé | Confirmation et relecture sur deux machines isolées |
 | Interruption | Reçus DPAPI par poste et paquet, reprise explicite et blocage avant renvoi | Tests de réservation, de confirmation et de chiffrement Windows | Interruption de processus et relecture après reconnexion |
 | File et journaux par paquet | Lectures bornées, demande signée facultative par le client local, repli sur le relevé WAPT | Suivi et projections Rust, simulé | Signature effective, droits partiels, agent indisponible, taux de lignes masquées |
@@ -14,16 +16,18 @@ Une lecture simulée vérifie le comportement du code sur des réponses fabriqu�
 | Rapports WAPT | Répertoire autorisé, identifiants de rapports, lecture et historique | Requêtes, assistant et projections Rust, simulé | Compte Reporting limité et serveur sans ce module |
 | Création de requêtes | Critères, tri, modèles de session et SELECT de relecture | Assistant, simulé. Sauvegarde côté serveur absente | Comparer les résultats avec le même périmètre dans Reporting |
 | Catalogue des API | Référence hors ligne du serveur 2.6.1.17896 | Inventaire statique de 236 opérations sur 160 chemins | Refaire la comparaison à chaque version du serveur |
-| Carte métier | Sites, signaux, zoom, méridien 180°, fiches et lot par site | Terrain, tests Rust et DOM sur 26 lieux | Élargir la couverture du fond local et tester les zones très denses |
+| Rattachement des postes | 23 colonnes dans Postes, lecture du nom court, règle explicite du profil et codes rattachés. `site:AA` cible le site métier exact et `sitenom:AA` le code exact du nom | Rust, Postes, groupes et actualisation sur données fictives | Vérifier les règles avec un inventaire de recette représentatif |
+| Sites et carte | Liste par priorité, compteurs cliquables et lot par site. Carte locale facultative, signaux, zoom et méridien 180° | Terrain, tests Rust et DOM sur 26 lieux | Élargir la couverture du fond local et tester les zones très denses |
 | Inventaire | Dernier relevé WAPT en premier, détail de fiche et WMI manuel | Inventaire, ciblage, accès, inventaire direct, simulé | Machine hors ligne, C$ et délégations WMI réelles |
-| Service et horaires | Moteur Rust, aperçus sans effet, paquet agent autonome | Tests Rust et Python, simulation du déploiement | Reprise de veille, changement de fuseau, agent occupé et désinstallation en machine jetable |
+| Service et horaires | Moteur Rust, aperçus sans effet et génération à la demande du paquet horaire | Tests Rust et Python, simulation du déploiement | Reprise de veille, changement de fuseau, agent occupé et désinstallation en machine jetable |
 | Console | 18 commandes communes, aide, audit, scripts et banc | Tests CLI et 16 recettes de démonstration | SSO réel, commandes supplémentaires et équivalence graphique |
 | Client WAPT | Service local, deux vues HKLM, emplacements usuels et choix signé de session | Tests des chemins et des priorités, interface simulée | Vérifier une installation personnalisée signée sur un banc WAPT |
-| Configuration portable | Fusion CSV et configuration, service de préproduction, fichier maître près du programme, ZIP facultatif, CLI locale | Tests Rust dans les deux ordres, chargement CLI v1 à v3, refus sans repli, interface Chromium | Vérifier les widgets sur deux comptes de recette distincts |
-| Profils et Atelier | Fusion, alias, DN échappés, choix manuels, reprise et contrôle de révision | Tests Atelier, fusion, profils, simulé | Seuls les champs compatibles sont repris |
+| Configuration portable | Fusion du CSV et des codes, service de préproduction et sauvegarde des réglages validés dans `WAPTEXT-Master.json` à côté de la console | Tests Rust dans les deux ordres, chargement CLI v1 à v3, refus sans repli, interface Chromium | Vérifier les widgets sur deux comptes de recette distincts |
+| Copies de configuration | JSON, ZIP privé, sites et affichage. Nom prérempli, relecture du fichier fermé, comparaison des octets, chemin, taille et ouverture du dossier | Contrôles Rust et [scénario de navigateur](../Tests/test-export-config.js) avec annulations et réponses invalides | Vérifier le sélecteur natif et l’Explorateur sur les dossiers autorisés. Les copies refusent l’écrasement |
+| [Atelier intégré](../Atelier/README.md) | `Config/WAPTEXT-Config.exe`, fusion, alias, chemins d’annuaire échappés, choix manuels et reprise. Export vérifié avec accès au dossier | Tests Rust et [interface simulée](../Atelier/test-interface.js) | Fichier maître au format 1. Conserver les réglages avancés et les codes rattachés dans la console |
 | Annuaire et renommage | Consultation, contrôles, renommage et déplacement préparés | Renommage, annuaire et tests Rust, simulé | Délégations AD sur une unité d’essai. Mise en domaine exclue |
 | ACL, WADS et signature | Contrats et contrôles de version, opérations distinctes | Permissions et imagerie simulées | Contrats réels et comptes limités. Aucun changement de droits ou d’image en recette |
-| Portage Rust | Hôte, gestionnaires, CLI, validation, vagues, horaires, projections et installation individuelle | Compilés et testés. Portage partiel | Restent le rendu HTML/CSS/JS, les adaptateurs Python WAPT, l’intégration locale de signature et le raccordement des tâches d’horaires |
-| Distribution | Setup individuel, console portable, Config et deux paquets DEV | Vérification des archives et du contenu | Signature et cycle de vie des paquets dans le circuit de recette autorisé |
+| Portage Rust | Hôte, CLI, atelier, validation, vagues, horaires et projections | Portage partiel. Le rendu utilise HTML, CSS et JavaScript dans WebView2 | Les adaptateurs WAPT, la signature par le client et les tâches d’horaires dépendent de leur environnement |
+| Distribution | ZIP Windows x64 avec trois exécutables, ressources, licences, exemples et banc. Aucune configuration privée ni aucun paquet d’installation | [Workflow de construction](../.github/workflows/windows.yml), contrôle des entrées, des octets et de l’empreinte | [Recette sur bureau Windows](../Tests/bureau-portable.ps1) sur le ZIP extrait. La configuration privée reste extérieure à la livraison publique |
 
 La référence de code retrouvée est la 3.4-1. Les parcours historiques de WAPTEXT plus anciens n’ont pas pu être comparés sur un autre exécutable. Le remplacement intégral de la console officielle reste à qualifier.

@@ -1,12 +1,21 @@
 # Sites et configuration portable
 
-[**Télécharger la version portable pour Windows x64**](https://github.com/M4D135/WAPTEXT/releases/download/v3.5-3/WAPTEXT-3.5-3-Portable-x64.zip)
+[**Télécharger la version portable pour Windows x64**](https://github.com/M4D135/WAPTEXT/releases/download/v3.5-4/WAPTEXT-3.5-4-Portable-x64.zip)
 
-Extrayez le ZIP complet. Lancez `WAPTEXT.exe` et ouvrez **Configuration → Configuration portable**. Aucun serveur ni droit administrateur n’est requis pour réunir les fichiers dans un dossier local accessible en écriture.
+La version 3.5-4 tient dans **une seule archive**. Extrayez tout le ZIP dans un dossier Windows local accessible en écriture. Conservez les ressources Web, les chargeurs WebView2 et les licences à leur emplacement. Le moteur WebView2 Evergreen x64 doit être disponible. Aucun serveur ni droit administrateur n’est requis pour préparer la configuration.
 
-1. Dans **Sites et communes**, importez votre CSV. Dans **Codes et préproduction**, importez le fichier de configuration JSON ou TXT. Les deux boutons fonctionnent dans les deux sens.
-2. Contrôlez les lignes fusionnées. Cliquez sur **Exporter la configuration…** et choisissez le dossier de l’application. Si un fichier du même nom existe déjà, sauvegardez-le ailleurs ou exportez dans un dossier vide.
-3. Relancez WAPTEXT. Pour distribuer la même configuration, copiez le dossier portable complet avec `WAPTEXT-Master.json` à côté de `WAPTEXT.exe`. Les fichiers d’origine restent chez vous.
+| Besoin | Programme du dossier extrait |
+| --- | --- |
+| Modifier le dossier portable et travailler sur le parc | `WAPTEXT.exe` à la racine. Le marqueur `WAPTEXT.portable` active la sauvegarde automatique. |
+| Préparer un nouveau fichier à partir de plusieurs sources | [Atelier intégré](../Atelier/README.md) dans `Config/WAPTEXT-Config.exe`. Exemples fictifs dans `Config/Exemples`. |
+| Contrôler le fichier actif ou utiliser le banc hors ligne | `waptext-cli.exe` à la racine. Les mesures sont dans `Banc` et les recettes dans `Banc/Recettes`. |
+
+## Enregistrer dans le dossier portable
+
+1. Lancez `WAPTEXT.exe` et ouvrez **Configuration → Configuration portable**. Dans **Sites et communes**, importez votre CSV. Dans **Codes et préproduction**, importez le fichier JSON ou TXT. L’ordre est libre.
+2. Contrôlez les lignes fusionnées. **Enregistrer dans ce dossier portable** remplace la liste des sites par celle des sources retenues. Pour compléter une liste existante, passez par **Configuration → Sites et lieux → Importer des sites** avec le mode **Compléter les champs vides et les alias**.
+3. Le fichier actif est `WAPTEXT-Master.json`, à côté de `WAPTEXT.exe`. La console y enregistre ensuite chaque réglage portable validé, sans réexport. Même sans import initial, le premier réglage validé crée le fichier. Le bouton d’enregistrement direct sert aux sites importés et, sur choix explicite, au serveur HTTPS actif. Les autres cases du volet de configuration servent uniquement aux copies exportées.
+4. Actualisez le parc pour recalculer les rattachements. Pour distribuer la configuration, fermez la console et copiez le dossier complet sur un canal privé autorisé. Conservez les fichiers sources séparément.
 
 ### Faire un essai
 
@@ -16,25 +25,59 @@ Le rapprochement utilise les libellés, les alias littéraux et les codes unique
 
 Le logiciel sait lire la configuration brute et son enveloppe d’export au schéma 1. Les entrées `OUSite`, `V2DirectorySites` et `TAGS` fournissent les correspondances. `OUBase` identifie la préproduction. Dans `CONF`, la valeur `PreprodSite` indique le **service** associé. `NameCatalogue` fournit les codes de services. Les chemins d’annuaire servent au rapprochement puis sont écartés. Les règles à jokers, les scripts et les opérations sur l’annuaire ne sont pas repris. L’empreinte déclarée dans un export source ne prouve pas sa provenance. Utilisez des fichiers de confiance.
 
+## Créer une copie et la retrouver
+
+Dans **Configuration portable**, cliquez sur **Exporter une copie ailleurs…**. Dans **Enregistrer sous**, gardez le nom prérempli `WAPTEXT-Master.json` et choisissez un dossier où ce fichier est absent. Si la console fonctionne sans marqueur ni fichier portable actif, la commande s’appelle **Exporter la configuration…**. La copie laisse le dossier actif inchangé.
+
+Pour un transfert partiel, ouvrez **Autres réglages et export ZIP → Préparer un ZIP avec fichiers séparés**. Vérifiez le contenu puis cliquez sur **Créer le ZIP…**. La console propose le nom requis `WAPTEXT-Configuration.zip`. Cette archive privée contient le fichier maître, les rubriques exportées séparément et leurs empreintes. Les exports de **Sites et lieux** et de **Réglages et transferts** proposent respectivement `WAPTEXT-Sites.json` et `WAPTEXT-Affichage.json`.
+
+Pour ces quatre exports, la console ferme le fichier, le relit et compare les octets au contenu préparé. **Fichier enregistré et vérifié** indique le chemin complet et la taille en octets. Sélectionnez le chemin pour le copier ou cliquez sur **Ouvrir le dossier** pour retrouver la destination dans l’Explorateur. Une annulation ou un échec retire la confirmation précédente. En cas d’erreur de relecture, contrôlez le fichier avant de le réutiliser. L’export refuse d’écraser un fichier existant. L’enregistrement automatique du fichier actif reste distinct de ce parcours.
+
+## Préparer un nouveau fichier avec l’atelier
+
+Ouvrez `Config/WAPTEXT-Config.exe`, choisissez **Fichiers** ou **Dossier**, puis **Analyser la sélection**. Résolvez les conflits et cliquez sur **Créer WAPTEXT-Master.json**. Gardez le nom prérempli dans **Enregistrer sous**. La zone **Fichier relu et vérifié** affiche le chemin et la taille. **Ouvrir le dossier** sélectionne le fichier dans l’Explorateur. Fermez la console avant de placer le JSON à côté de `WAPTEXT.exe`, à la racine du dossier portable.
+
+L’atelier prépare les sites, les services, la préproduction et le thème au format **WAPTEXT-Master-1**. La console prend aussi en charge les formats 2 et 3. Pour conserver les codes rattachés, les règles de lecture et les widgets d’une configuration avancée, importez les sites dans la console en mode **Compléter**. Sauvegardez toujours le fichier actif avant de le remplacer par une configuration préparée séparément.
+
 ## Vérifier le chargement
 
 Dans le dossier de l’application, lancez `waptext-cli.exe --config` ou `waptext-cli.exe --json --config`. La réponse indique l’origine, le nombre de sites, de sites en préproduction et de widgets portables, sans leur contenu. Un fichier refusé donne le code 4. Le bas de **Configuration portable** indique aussi la source active.
 
 | Ordre | Source | Portée |
 | --- | --- | --- |
-| 1 | `WAPTEXT-Master.json` près du programme | Les sites fournis, les règles de lecture des codes et les rubriques d’affichage fournies prennent la priorité. |
-| 2 | `WAPTEXT-Configuration-3.5-2.zip`, puis `WAPTEXT-Configuration.zip` au même endroit | Compatibilité avec les packs privés. Lecture du fichier maître à la racine, sans extraction. |
-| 3 | `%ProgramData%\WAPTEXT\WAPTEXT-Master.json` | Valeurs communes par défaut. Les choix du profil restent prioritaires. Réservez l’écriture aux administrateurs. |
+| 1 | `WAPTEXT-Master.json` près du programme | Les sites fournis, les règles de lecture des codes et les rubriques d’affichage prennent la priorité et sont mis à jour automatiquement à chaque modification validée. |
+| 2 | `WAPTEXT-Configuration-3.5-2.zip`, puis `WAPTEXT-Configuration.zip` au même endroit | Compatibilité avec les packs privés. Lecture du fichier maître à la racine. Le premier enregistrement crée `WAPTEXT-Master.json` sans modifier l’archive. |
+| 3 | `WAPTEXT.portable` au même endroit | Marqueur inclus dans le ZIP portable neuf. Le premier réglage enregistré crée automatiquement `WAPTEXT-Master.json` à côté de `WAPTEXT.exe`. |
+| 4 | `%ProgramData%\WAPTEXT\WAPTEXT-Master.json` | Valeurs communes par défaut en lecture seule. Les choix du profil Windows restent prioritaires. Réservez l’écriture aux administrateurs. |
 
 La recherche s’arrête au premier fichier présent, y compris si sa validation échoue. Contrôlez le fichier signalé avant de relancer. Le lecteur accepte les formats 1 à 3 et limite le JSON à 1 Mio. Il refuse les chemins réseau, les liens, les fichiers ambigus et les champs inconnus du format maître. Un dossier de démarrage différent ne modifie pas la recherche.
 
-**Pour conserver des changements**, réexportez les sites et réglages d’affichage fournis par le fichier portable avant de fermer la console. Leur copie de travail reste en mémoire. Les rubriques absentes et les paramètres de connexion suivent le fonctionnement local habituel. Le fichier d’origine reste intact. Pour revenir au profil local, fermez la console, retirez les fichiers portables et relancez-la.
+**Sauvegarde directe et sécurité d’écriture.** En mode portable, chaque modification validée (thème, indicateurs du panorama, filtres transférables, widgets transférables, référentiel des sites, règles de lecture des codes ou application directe dans **Configuration portable**) remplace atomiquement `WAPTEXT-Master.json` à côté de `WAPTEXT.exe`. Si l’écriture échoue (support en lecture seule, droits insuffisants ou modification concurrente), le fichier précédent reste intact et l’interface rétablit le dernier état enregistré. Pour revenir au profil Windows local, fermez la console, retirez les fichiers portables (`WAPTEXT-Master.json`, archives et `WAPTEXT.portable`) et relancez-la.
+
+## Vérifier le site métier
+
+En mode automatique, un nom court formé de P, S ou V, six chiffres, deux lettres de site, trois caractères alphanumériques de service et trois chiffres de série fournit le site. Un nom court et un nom DNS contradictoires invalident cette lecture. L’unité et le site AD restent des sources de repli. **Configuration → Entreprise** permet de choisir une autre règle. Les contrôles d’écriture de l’annuaire restent séparés.
+
+**Pour regrouper des codes**, ouvrez **Configuration → Sites et lieux**, puis **Modifier** sur le site de destination. Renseignez le code WAPT, puis les **Codes rattachés à ce site**, séparés par des espaces ou des barres verticales. Vérifiez l’aperçu, confirmez et actualisez le parc. Chaque code comprend 1 à 8 lettres ou chiffres. Un site accepte jusqu’à 32 codes sources. Un code source peut conserver sa propre fiche géographique. Pour reprendre ces règles depuis un fichier de sites, choisissez **Compléter les champs vides et les alias** avant **Importer des sites**. Les coordonnées déjà renseignées sont conservées.
+
+Exemple fictif d’une règle ajoutée dans un fichier de sites.
+
+```json
+{
+  "format": "WAPTEXT-Sites-1",
+  "places": [
+    {"label":"Site Alpha","town":"","aliases":[],"code":"AA","linkedCodes":["BB"],"lat":null,"lon":null}
+  ]
+}
+```
+
+Dans **Postes**, `site:AA` exige le site métier exact AA, y compris les postes rattachés depuis BB. `sitenom:AA` exige le code AA extrait du nom avant rattachement. Combinez `site:AA sitenom:BB` pour contrôler les postes de ce site portant BB dans leur nom. Les colonnes **Code du nom**, **Origine du site** et **Écart de site** permettent de vérifier chaque résultat. Un code ne peut avoir qu’une destination. Les chaînes et les cycles sont refusés.
+
+Dans [**Sites et carte**](CARTE.md), la liste s’ouvre en premier. Les compteurs du site donnent accès aux fiches ou aux seuls postes avec signal. **Lot** prépare la sélection filtrée. La carte facultative utilise le même périmètre. Après actualisation, un groupe transféré à **Postes** reste fermé avec zéro fiche. Rouvrez-le depuis sa vue d’origine ou choisissez **Revenir au parc complet**.
 
 ## Réglages facultatifs
 
 Dépliez **Autres réglages et export ZIP** pour ajuster les rubriques. L’apparence, les graphiques, les filtres compatibles et la lecture des codes de sites sont proposés par défaut. Les widgets transférables sont proposés si le compte actif en possède. Le format 3 les transporte sans identité. Les résultats des rapports restent exclus. L’adresse HTTPS du serveur est facultative et exige un choix explicite. Le profil de connexion existant est conservé. En l’absence de profil et de serveur détecté, validez l’adresse suggérée avant la connexion.
-
-Pour un transfert partiel, **Préparer un ZIP avec fichiers séparés** affiche le contenu. Cliquez sur **Créer le ZIP…**. Les fichiers de sites et d’affichage peuvent être repris séparément dans **Sites et lieux** et **Réglages et transferts**. [WAPTEXT Config](../Atelier/README.md) offre aussi une préparation autonome du référentiel et du thème.
 
 **Gardez les exports privés.** Le JSON et le ZIP ne sont pas chiffrés. Les libellés, les coordonnées, les codes, les références de paquets et l’adresse du serveur choisie peuvent être confidentiels. Contrôlez-les avant diffusion. Comptes, mots de passe, certificats, clés, droits, historique et scripts ne font pas partie des rubriques exportables. Les empreintes du ZIP servent à vérifier les octets. Distribuez le dossier préconfiguré uniquement sur un canal interne autorisé.
 

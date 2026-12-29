@@ -1,4 +1,4 @@
-WAPTEXT 3.5-3 | Périmètre fonctionnel et limites
+WAPTEXT 3.5-4 | Périmètre fonctionnel et limites
 
 WAPTEXT réunit la consultation du parc WAPT, l’exploration de l’annuaire et
 la préparation des changements de nom ou d’unité. Plusieurs fonctions des
@@ -23,8 +23,9 @@ Apparence et favoris WAPTEXT                                     | Partiel
   Dans Réglages et transferts, choisissez le thème, le volet du tableau
   de bord et un ensemble d’indicateurs. Le fichier texte au format JSON
   peut aussi reprendre les filtres par état, délai, version numérique
-  et sélection rapide. L’affichage et les filtres concernent le profil
-  Windows. Les widgets appartiennent au compte WAPT connecté.
+  et sélection rapide. Le dossier portable conserve la disposition
+  des widgets transférables d’une connexion à l’autre, sans les résultats
+  ni l’identité du compte.
   Les widgets compatibles conservent leur ordre, leur taille, leur type
   et leurs sections numérotées. Vérifiez les numéros de rapports, les
   colonnes et les noms de paquets sur le serveur de destination. Les
@@ -44,28 +45,85 @@ Référentiel des lieux                                            | Disponible
   Après validation, actualisez le parc pour propager les changements
   aux autres écrans. La modification des lieux ne déplace aucun objet AD.
 
-Carte des sites                                                 | Disponible
-  Le fond local, les couches et les regroupements sont décrits dans
-  docs/CARTE.md. Les codes sans coordonnées restent dans la liste. Une implantation ne prouve pas la position du poste.
-  Le site actif ouvre les fiches du filtre dans Postes. « Préparer un lot »
-  remplace les cases par les fiches nommées du site filtré. Contrôlez les
-  écarts et les exclusions dans Lots et vagues. Aucun envoi automatique.
+Site métier et codes rattachés                                    | Disponible
+  Dans Configuration → Entreprise, la détection automatique reconnaît
+  le nom complet de 15 caractères, y compris avec le profil générique.
+  Il comprend P, S ou V, six chiffres, deux lettres de site, trois lettres
+  ou chiffres de service et trois chiffres de série. Si le nom et le DNS
+  se contredisent, la lecture du code dans le nom est écartée. À défaut,
+  un code d’OU ou le site AD renseigné peut fournir le site métier.
+  Les modes explicites permettent de privilégier le site AD, l’OU ou une
+  position et une longueur dans le nom. Le réglage prend effet au lancement.
+  Dans Sites et lieux, un code WAPT explicite peut recevoir jusqu’à 32
+  codes rattachés. Chaque code source doit avoir une destination unique.
+  Les cycles et les chaînes sont refusés. Une fiche géographique existante
+  peut rester associée au code source. Le mode « Compléter » fusionne
+  les codes rattachés et conserve les libellés et coordonnées renseignés.
+  Actualisez le parc pour recalculer les rattachements.
+
+Postes et import de noms                                         | Disponible
+  Le tableau propose 23 colonnes, dont Site métier, Code du nom, Site OU,
+  Site AD brut, Origine du site et Écart de site. Le critère site:AA exige
+  le site métier exact, rattachements compris. Le critère sitenom:AA exige
+  le code AA dans le nom, avant rattachement. Pour examiner les machines
+  portant BB et rattachées à AA, combinez site:AA sitenom:BB.
+  Le panneau Postes → Importer des noms remplace l’ancienne entrée
+  « Liste WAPT ». Collage, fichiers TXT, TSV et CSV, reprise de la sélection
+  et copie du filtre sont disponibles au même endroit. « Filtrer les postes »
+  ouvre les correspondances uniques du parc chargé, sans les cocher.
+  Après actualisation, les groupes transférés à Postes restent fermés
+  avec zéro fiche et la sélection est effacée. Rouvrez le groupe depuis
+  sa vue d’origine ou choisissez « Revenir au parc complet ».
+
+Sites et carte                                                   | Disponible
+  La liste s’ouvre en premier, y compris sans coordonnées. Les sites sont
+  classés par nombre de postes avec signal puis par effectif. La recherche
+  par code métier connu est exacte. Le filtre accepte également un lieu,
+  un service, un poste, un motif et la sélection courante.
+  Les compteurs de la ligne ouvrent les fiches du site ou les seules fiches
+  avec signal dans Postes. Chaque fiche compte une fois, même si plusieurs
+  motifs la concernent. « Lot » ou « Préparer un lot » sélectionne les fiches
+  nommées du site filtré et ouvre Lots et vagues sans envoyer de commande.
+  Lorsqu’un lieu est géolocalisé, la carte facultative reprend les mêmes
+  filtres, le site actif et la sélection. Son fond local, ses repères groupés
+  et ses couches sont décrits dans docs/CARTE.md. Le lieu de rattachement
+  ne permet pas de déduire la position physique du poste.
 
 Console et suivi des opérations                                 | Partiel
-  La navigation regroupe 35 écrans en huit rubriques. Les campagnes
+  La navigation regroupe 34 vues en huit rubriques. Les campagnes
   traitent plusieurs paquets avec confirmation et relecture par étape.
   Le suivi des files, les extraits de journaux et les rapports dépendent
   de la version, des modules et des droits. Voir docs/PARITE.md et
   docs/SUIVI-REQUETES.md pour les limites et les preuves de recette.
 
 Configuration et distribution                                   | Disponible
-  Sept écrans, dont Client WAPT et Configuration portable. Deux imports
-  pour les sites et les codes, la préproduction et les services. Le fichier
-  WAPTEXT-Master.json se place à côté de WAPTEXT.exe. Le ZIP privé reste
-  disponible. La CLI vérifie le chargement avec --config.
-  Les rubriques portables fournies ont priorité sur les préférences locales.
-  Voir docs/CONFIGURATION.md pour les limites et la reprise.
-  Le raccourci du Setup et l’entrée de désinstallation portent le nom WAPTEXT.
+  WAPTEXT-3.5-4-Portable-x64.zip est l’unique archive de distribution.
+  WAPTEXT.exe, waptext-cli.exe et WAPTEXT.portable sont à la racine avec
+  les ressources et les licences. Banc contient les mesures et les fichiers
+  Banc\Recettes\*.wx. Config contient l’atelier, sa notice et ses exemples.
+  La configuration réunit sept écrans. Dans Configuration portable, les imports
+  « Sites et communes » et « Codes et préproduction » se combinent dans
+  les deux sens. « Enregistrer dans ce dossier portable » écrit le fichier
+  WAPTEXT-Master.json à côté de WAPTEXT.exe. Le marqueur WAPTEXT.portable
+  du ZIP neuf permet aussi sa création dès le premier réglage validé.
+  Les modifications validées des rubriques portables sont enregistrées
+  directement dans ce fichier, sans réexport. Le précédent fichier reste
+  intact si l’écriture échoue. La CLI vérifie le chargement avec --config.
+  Les rubriques du fichier portable ont priorité sur les choix locaux.
+  Les archives privées compatibles restent lisibles. Un premier changement
+  crée le JSON à côté du programme et laisse l’archive intacte. Le fichier
+  commun de ProgramData fournit uniquement des valeurs par défaut.
+  Les fichiers exportés ne sont pas chiffrés. Conservez-les hors du dépôt
+  public. Voir docs/CONFIGURATION.md pour les limites et la reprise.
+
+Atelier de configuration                                       | Disponible
+  Config\WAPTEXT-Config.exe prépare un nouveau fichier à partir des sources
+  choisies. Dans « Enregistrer sous », WAPTEXT-Master.json est prérempli.
+  Conservez le nom et choisissez un dossier où le fichier est absent.
+  Après relecture, le chemin complet et la taille en octets s’affichent.
+  « Ouvrir le dossier » sélectionne le fichier dans l’Explorateur.
+  Pour modifier directement un dossier existant, utilisez la console.
+  Voir Config\README.md pour les formats acceptés et les exemples.
 
 Compléments de la série 3.5
   Sites et lieux reprend les libellés, communes, alias et coordonnées du CSV

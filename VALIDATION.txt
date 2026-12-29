@@ -1,15 +1,15 @@
-WAPTEXT 3.5-3 • édition générique • 28 décembre 2026
+WAPTEXT 3.5-4 • édition portable Windows x64 • 29 décembre 2026
 
-Le rapport complet est dans docs/RECETTE-WINDOWS.md. La matrice des fonctions et limites est dans docs/PARITE.md.
+Les parcours reproductibles et les mesures figurent dans docs/RECETTE-WINDOWS.md. La matrice des fonctions et limites est dans docs/PARITE.md.
 
-GitHub Actions Windows x64, exécution 52384024453, code 4b113ed
-407 tests Rust, sept tests Python du paquet horaire, cinq points d’entrée de l’adaptateur, lecture portable JSON et ZIP, 16 recettes CLI et 40 suites JavaScript réussis. Cycle du Setup et distribution vérifiés après correction de la collision possible de dossiers temporaires.
+Compilation GitHub Actions Windows x64, exécution 52474220828, code 5316e17
+422 tests Rust, sept tests Python du moteur d’horaires, cinq points d’entrée de l’adaptateur simulés, lecture portable JSON et ZIP, 16 recettes CLI, quatre aperçus d’horaires et 42 suites JavaScript réussis. Une seule distribution, WAPTEXT-3.5-4-Portable-x64.zip. Vérification des 34 fichiers, de leur intégrité et de l’empreinte du ZIP.
 
-PC Windows 11 x64
-L’application réelle a chargé les deux fichiers d’exemple, affiché le service de préproduction et créé un seul JSON. La CLI l’a relu dans le dossier portable. Deux sites, une préproduction, code ZA, services 004 et 015. Deux installations du Setup puis retrait. Quatre démarrages WebView2 réussis. 40 suites JavaScript, 16 recettes de démonstration et trois séries de mesures sur 2 844 postes fictifs.
+Bureau Windows éphémère, exécution 52477760964
+Le test utilise le ZIP exact de cette compilation. Ouverture de la console, changement de thème, redémarrage, nouvelle écriture automatique et relecture par la CLI. Dans Config, ouverture du CSV d’exemple puis export du ZIP et du JSON. Les chemins affichés correspondent aux deux fichiers du dossier choisi. Le JSON et celui du ZIP sont identiques.
 
 Contrôles complémentaires sur macOS
-348 tests de bibliothèque, 20 du préparateur, quatre du Setup, sept tests des horaires, adaptateur avec fichiers de la distribution, 40 suites JavaScript et parcours du préparateur. Douze combinaisons de sources vérifiées par export et relecture.
+362 tests de bibliothèque, 21 du préparateur et 42 suites JavaScript. Douze combinaisons de sources vérifiées par export et relecture. Vingt cycles dans Chromium sur 3 000 postes fictifs, sans erreur.
 
 Limites
-Les réponses WAPT et AD sont simulées. Les actions signées, les délégations, l’installation personnalisée du client et les effets réels des paquets restent à vérifier en environnement de recette. Aucun déploiement sur le parc. Les binaires et les paquets WAPT sont non signés.
+Les réponses WAPT et AD sont simulées. La signature, les délégations, l’installation personnalisée du client et les effets réels des paquets restent à vérifier en environnement de recette. Le PC de recette habituel était indisponible pour cette version. Aucun déploiement sur le parc. Les trois exécutables sont non signés.

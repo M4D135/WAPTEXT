@@ -1,34 +1,38 @@
 # WAPTEXT
 
-Console de gestion de parc pour Windows x64, édition générique 3.5-3. Le moteur, le client en ligne de commande et les installateurs sont en Rust. Les vues WebView2 emploient HTML, CSS et JavaScript. Les points d’entrée de l’agent WAPT restent en Python. Aucun exécutable PowerShell n’est requis par l’application.
+## [⬇ Télécharger WAPTEXT 3.5-4 · ZIP portable Windows x64](https://github.com/M4D135/WAPTEXT/releases/download/v3.5-4/WAPTEXT-3.5-4-Portable-x64.zip)
 
-## Télécharger WAPTEXT 3.5-3 pour Windows x64
+Extrayez **tout le ZIP** dans un dossier local accessible en écriture et lancez **`WAPTEXT.exe`**. La console, la ligne de commande et WAPTEXT Config sont réunies dans ce dossier. Aucun programme d’installation à lancer. Le moteur Microsoft Edge WebView2 Evergreen est requis. Les exécutables sont non signés.
 
-**[Version portable · ZIP](https://github.com/M4D135/WAPTEXT/releases/download/v3.5-3/WAPTEXT-3.5-3-Portable-x64.zip)** · **[Setup complet · ZIP](https://github.com/M4D135/WAPTEXT/releases/download/v3.5-3/WAPTEXT-3.5-3-Setup-x64.zip)** · [Autres fichiers et empreintes](https://github.com/M4D135/WAPTEXT/releases/tag/v3.5-3)
+[Empreinte SHA-256](https://github.com/M4D135/WAPTEXT/releases/download/v3.5-4/SHA256.txt) · [Notes de version](https://github.com/M4D135/WAPTEXT/releases/tag/v3.5-4) · [Guide du technicien](https://github.com/M4D135/WAPTEXT/blob/v3.5-4/GUIDE.txt) · [Recette Windows](https://github.com/M4D135/WAPTEXT/blob/v3.5-4/docs/RECETTE-WINDOWS.md)
 
-Pour la version portable, extrayez tout le ZIP et ouvrez `WAPTEXT.exe`. Le Setup ajoute le raccourci au menu Démarrer du compte Windows. Les deux versions utilisent Microsoft Edge WebView2 Evergreen. Les programmes sont non signés. Les paquets WAPT facultatifs restent de maturité DEV.
+### Préparer et réutiliser sa configuration
 
-## Réunir les sites et la préproduction
+1. Dans **Configuration → Configuration portable**, importez vos sites et le fichier de codes et de préproduction, dans l’ordre de votre choix.
+2. Contrôlez les correspondances, puis cliquez sur **Enregistrer dans ce dossier portable**. Le fichier actif est `WAPTEXT-Master.json`, à côté de `WAPTEXT.exe`. Gardez le marqueur `WAPTEXT.portable`. Les changements validés sont enregistrés automatiquement.
+3. Pour transférer l’ensemble, fermez la console et copiez le dossier complet sur un canal privé. Pour mettre l’application à jour, extrayez la nouvelle version dans un autre dossier, puis copiez votre fichier maître à côté du nouvel exécutable.
 
-Dans **Configuration → Configuration portable**, importez le CSV des sites et le fichier de configuration dans l’ordre de votre choix. Vérifiez la liste fusionnée, puis cliquez sur **Exporter la configuration…**. Glissez le seul fichier `WAPTEXT-Master.json` à côté de `WAPTEXT.exe` et relancez la console.
+Pour préparer une configuration séparée, ouvrez **`Config/WAPTEXT-Config.exe`**. Après analyse, choisissez **Créer WAPTEXT-Master.json** ou **Exporter le ZIP**. Une fois le fichier relu et vérifié, l’outil indique son chemin et sa taille. **Ouvrir le dossier** permet de le retrouver dans l’Explorateur.
 
-[Guide et exemple](docs/CONFIGURATION.md) · [Atelier autonome](https://github.com/M4D135/WAPTEXT/releases/download/v3.5-3/WAPTEXT-Config-1.1.2-x64.zip) · [Dernière version publiée](https://github.com/M4D135/WAPTEXT/releases/latest)
+[Formats et fusion des sites](https://github.com/M4D135/WAPTEXT/blob/v3.5-4/docs/CONFIGURATION.md) · [Exemples pour Config](https://github.com/M4D135/WAPTEXT/blob/v3.5-4/Atelier/README.md)
 
-Le fichier contient des données privées. Conservez-le hors des sources et des archives publiques.
+**Les fichiers de configuration sont privés et non chiffrés.** Gardez-les hors des dépôts et des téléchargements publics.
 
 ## Fonctions de la console
 
 - **Configuration** réunit sept écrans. [Retrouver un client installé ailleurs](docs/CONFIGURATION.md#retrouver-un-client-installé-ailleurs).
-- [Carte des sites](docs/CARTE.md) avec fond local, agrandissement, déplacement et transfert vers les fiches ou un lot.
+- **Postes** regroupe la recherche, les filtres et l’import de noms. Le menu se replie sans perdre la sélection. Les actions apparaissent quand des postes sont cochés.
+- [Sites et carte](docs/CARTE.md) affiche les sites et les actions en premier. La carte reste disponible à la demande.
+- [Codes rattachés](docs/CONFIGURATION.md#vérifier-le-site-métier) permet de regrouper des codes sous un même site et de contrôler le code du nom. Un filtre de site absent donne zéro résultat.
 - [Explorateur AD](docs/ANNUAIRE.md) avec arborescence, fil d’Ariane, favoris et clavier.
 - [File et journaux](docs/SUIVI-REQUETES.md) avec date et sortie du dernier audit par paquet, selon les données disponibles.
-- Le raccourci et l’entrée des applications installées s’appellent **WAPTEXT**. Une mise à jour conserve les raccourcis personnalisés.
+- [Requêtes WAPT](docs/SUIVI-REQUETES.md) avec catalogue de référence et assistant de préparation.
 
 ## Par où commencer
 
 - [Guide du technicien](GUIDE.txt) et [périmètre fonctionnel](COUVERTURE.txt)
-- [Préparer une configuration locale](Atelier/README.md) dans une application autonome
-- [Reconstituer les programmes et le paquet](RECONSTRUCTION.txt) ou lancer manuellement **Actions → WAPTEXT Windows x64 DEV → Run workflow**
+- [Préparer une configuration locale](Atelier/README.md) dans l’atelier inclus
+- [Reconstituer le ZIP portable](RECONSTRUCTION.txt) ou lancer manuellement **Actions → WAPTEXT Windows x64 DEV → Run workflow**
 - [Lots, panier et reprise](docs/CAMPAGNES.md) et [suivi des paquets et requêtes](docs/SUIVI-REQUETES.md)
 - [Tests et limites](VALIDATION.txt), [recette Windows](docs/RECETTE-WINDOWS.md) et [matrice de parité](docs/PARITE.md)
 - [Dernière étape et reprise technique](docs/REPRISE.md)
@@ -53,9 +57,9 @@ waptext-cli.exe --json --bench
 
 ## Périmètre de recette
 
-Les données de démonstration sont fictives. Les modèles de paquet et l’installation gérée possèdent une identité distincte. Aucune migration d’une distribution interne n’est présumée. Ne superposez pas l’installation individuelle à une installation antérieure dans le même dossier. Dédiez un profil Windows de test à la recette. Le paquet technicien modifie le menu d’outils externes. Le paquet d’horaires est indépendant et agit sur le service de la machine où il est installé.
+Les données de démonstration sont fictives. Les ACL, WADS, l’authentification Windows, les changements d’OU et l’administration des postes nécessitent la validation des contrats, des délégations et des effets réels sur un banc adapté. La mise en domaine est hors périmètre.
 
-Les artefacts de CI sont non signés, sans publication de version ni déploiement. La signature de code et la signature du paquet sont deux opérations distinctes du circuit de livraison interne. Les ACL, WADS, l’authentification Windows, les changements d’OU et l’administration des postes nécessitent la validation des contrats, des délégations et des effets réels sur un banc adapté. La mise en domaine est hors périmètre.
+La console, la CLI et le préparateur utilisent Rust. Les vues WebView2 emploient HTML, CSS et JavaScript. Les sources conservent les adaptateurs Python et les outils de maintenance des anciennes installations. La distribution 3.5-4 fournit uniquement le ZIP portable. La CI construit et contrôle l’archive sans déploiement.
 
 L’assistant Débloquer affiche les contrôles de file et de service. Le retrait et le rétablissement d’une dépendance restent limités à un exercice local fictif. Le moteur de suivi peut solliciter le client WAPT installé pour signer une lecture de la file si le technicien active cette option.
 

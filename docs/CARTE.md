@@ -1,21 +1,26 @@
-# Carte des sites
+# Sites et carte
 
-Dans **Parc → Carte des sites**, un repère correspond au site de rattachement des fiches du relevé WAPT. Ses coordonnées proviennent du référentiel des lieux. Elles ne donnent pas la position physique d’un poste ou d’une personne.
+**Parc → Sites et carte** s’ouvre sur la liste des sites, classés par nombre de postes avec signal puis par effectif. La liste fonctionne aussi sans référentiel géographique. Le panneau du site actif présente ses motifs d’intervention, ses principaux services et ses actions.
 
 ## Trouver les postes à examiner
 
 1. Recherchez un code de site, une commune, un service ou un poste. Choisissez un motif, cochez éventuellement **Sélection** pour limiter la recherche aux fiches déjà cochées, puis cliquez sur **Appliquer**.
-2. Choisissez la valeur affichée sur la carte. Le changement de couche conserve le filtre et la sélection.
-3. Survolez un repère ou donnez-lui le focus pour lire son libellé et ses effectifs. Activez un groupe pour rapprocher la vue. Cliquez sur un repère individuel ou sur le nom d’un site dans le tableau pour ouvrir son panneau.
-4. Utilisez **Voir dans Postes** pour examiner le périmètre filtré du site. **Examiner les signaux** ouvre uniquement les fiches concernées. **Préparer un lot** transmet les mêmes fiches que **Voir dans Postes** à la préparation d’un lot. Aucune action distante ne part depuis la carte.
+2. Un code métier connu privilégie le rattachement exact, sans distinction de casse. Un nom de poste, un service, un libellé de lieu ou une unité d’annuaire contenant les mêmes lettres ne ramène aucun autre site. Cette règle s’applique aussi si le filtre élimine tous les postes du site. Pour les autres recherches, le texte peut correspondre à une partie du nom.
+3. Cliquez sur un nom pour afficher son détail. Dans la ligne, le nombre de **Postes** ouvre le périmètre filtré du site et le nombre **Avec signal** limite cette consultation aux fiches concernées. Le bouton **Lot** transmet les mêmes fiches que **Postes** à la préparation d’un lot. Ces commandes sont également accessibles depuis le panneau actif. Aucune action distante ne part depuis cette page.
 
-La vue **Postes** ouvre un périmètre de consultation. La préparation d’un lot, elle, sélectionne explicitement les fiches du site. Après une actualisation du parc, rouvrez la carte avant de reprendre une sélection. Le contrôleur vérifie la révision du relevé et recalcule les indices sur les fiches disponibles.
+La vue **Postes** ouvre un périmètre de consultation. La préparation d’un lot, elle, sélectionne explicitement les fiches du site. Après une actualisation du parc, rouvrez la liste des sites avant de reprendre une sélection. Le contrôleur vérifie la révision du relevé et recalcule les indices sur les fiches disponibles.
+
+## Afficher la carte
+
+Si le filtre contient des lieux géolocalisés, **Carte** et **Liste des sites** basculent entre les deux présentations sans changer le filtre, le site actif ou la sélection. Un repère correspond au site de rattachement des fiches du relevé WAPT. Ses coordonnées proviennent du référentiel des lieux. Elles ne donnent pas la position physique d’un poste ou d’une personne.
+
+Survolez un repère ou donnez-lui le focus pour lire son libellé et ses effectifs. Activez un groupe pour rapprocher la vue. Cliquez sur un repère individuel pour ouvrir son panneau. Les deux lignes de chaque repère conservent le code du site ou la taille du groupe à côté de la valeur demandée.
 
 | Couche | Repère unique | Groupe bleu |
 | --- | --- | --- |
-| Sites | Code abrégé | Nombre de lieux précédé de × |
-| Postes | Effectif filtré | Somme des effectifs filtrés |
-| Avec signal | Postes à examiner | Somme des postes à examiner |
+| Sites | Code abrégé et effectif filtré | Nombre de lieux précédé de × et effectif total filtré |
+| Postes | Effectif filtré puis code | Effectif total filtré puis nombre de lieux |
+| Avec signal | Postes à examiner puis code | Postes à examiner puis nombre de lieux |
 
 Un repère individuel rose signale une erreur WAPT ou d’audit. L’ocre indique un autre signal, par exemple une mise à jour, une indisponibilité ou un rattachement à vérifier. Le vert indique qu’aucun de ces signaux n’apparaît dans le relevé. Le gris correspond à un lieu sans poste dans la vue. Un poste qui cumule plusieurs motifs compte une seule fois dans **Avec signal**. Les colonnes par motif peuvent donc totaliser davantage que le nombre de fiches.
 
@@ -30,7 +35,7 @@ Les lieux proches sont regroupés aux petites échelles. Au dernier niveau, un t
 
 ## Lieux manquants et confidentialité
 
-**Configurer les lieux** permet de vérifier les coordonnées et les associations. Un code absent ou invalide reste dans **À identifier**. Un lieu sans code associé ne reçoit aucun poste automatiquement. **Voir les postes hors carte** ouvre les fiches filtrées dépourvues de coordonnées valides. Si aucun site n’est géolocalisé, une répartition par effectifs et le tableau prennent le relais.
+**Configurer les lieux** permet de vérifier les coordonnées et les associations. Un code absent ou invalide reste dans **À identifier**. Un lieu sans code associé ne reçoit aucun poste automatiquement. **Voir les postes hors carte** ouvre les fiches filtrées dépourvues de coordonnées valides. Si aucun site n’est géolocalisé, le tableau reste accessible et le panneau propose une répartition par effectifs.
 
 La projection, les libellés, les fonds et les gestes fonctionnent localement, sans demande de tuiles ni géocodage externe. Les fichiers cartographiques livrés ne contiennent que des limites et noms administratifs publics. Gardez les référentiels privés, exports et captures d’un parc réel hors du dépôt.
 
