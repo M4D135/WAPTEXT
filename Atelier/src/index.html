@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hO77a5nWgv4AC4fGOiu8qkBCr4cJB+Vb69j0ce/tnGU='; style-src 'unsafe-inline'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-ZOgiHSb5wfJSJQOCZVEhdokBbbqolJNOMpVdaFKJPAA='; style-src 'unsafe-inline'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>WAPTEXT · Atelier de configuration</title>
 <style>
 :root{color-scheme:light;--bg:#f4f6fb;--paper:#fff;--soft:#f4f7fc;--ink:#17243a;--sub:#55657b;--rule:#dbe3ee;--accent:#1559c9;--wash:#eaf2ff;--green:#067259;--mint:#e1f7ed;--warn:#984607;--gold:#fff2dc;--danger:#ad2644;--shadow:0 3px 8px #18325b06;font:14px/1.48 "Segoe UI Variable","Segoe UI",sans-serif}
@@ -268,7 +268,11 @@ function update(){
  document.querySelector('main').inert=!!busy;
  $('reset').disabled=!!busy
 }
+function clearPreprodField(){
+ $('preprodTarget').value='';$('destinations').replaceChildren();set('preprodInfo','')
+}
 function clearReport(){
+ clearPreprodField();
  report=null;$('search').value='';$('noCode').checked=$('onlyPreprod').checked=$('onlyLinked').checked=false;
  for(const id of ['sources','warnings','linksList','pesto','glpi','rows'])$(id).replaceChildren();
  for(const id of ['summary','issues','sourceDetails','pairing','result','preprodChoice'])$(id).hidden=true;
@@ -393,11 +397,12 @@ function showPreprodChoice(){
  $('preprodChoice').hidden=!source&&!preprodLink;
  $('preprodField').hidden=!source||!!stale;
  $('clearPreprod').hidden=!preprodLink;
- $('preprodTarget').value=preprodLink?.target||'';
+ clearPreprodField();
  if(!source||stale){
   set('preprodInfo',preprodLink?'Choix à vérifier · '+preprodLink.source+' → '+preprodLink.target:'');
   return
  }
+ $('preprodTarget').value=preprodLink?.target||'';
  const rows=report.master.sites.places;
  const reserved=new Set(rows.flatMap(p=>p.linkedCodes||[]));
  const targets=rows.filter(p=>p.code&&p.code!=='-'&&p.code!==source&&!reserved.has(p.code));

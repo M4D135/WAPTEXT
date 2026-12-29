@@ -358,18 +358,42 @@ impl State {
             return Err("Le code de destination accepte de 1 à 8 lettres ou chiffres.".into());
         }
         match op {
-            "loadMap" | "loadRules" => {
-                let text = zeroize::Zeroizing::new(choose(op)?);
-                self.imports = self.imports.with_file(op, &text)?;
-                self.preprod_target.clear();
-            }
-            "clearMap" | "clearRules" => {
-                if op == "clearMap" {
-                    self.imports.map = None
+            "loadMap" | "loadRules" | "clearMap" | "clearRules" => {
+                let next = match op {
+                    "clearMap" => Imports {
+                        rules: self.imports.rules.clone(),
+                        ..Default::default()
+                    },
+                    "clearRules" => Imports {
+                        map: self.imports.map.clone(),
+                        ..Default::default()
+                    },
+                    _ => {
+                        let text = zeroize::Zeroizing::new(choose(op)?);
+                        self.imports.with_file(op, &text)?
+                    }
+                };
+                // Le deuxième fichier peut apporter des coordonnées ou
+                // résoudre le rattachement. Ne jamais reporter la saisie
+                // d’un autre site sur une nouvelle préproduction.
+                let source = |data: &Imports| -> Result<Option<String>, String> {
+                    Ok(data
+                        .combined()?
+                        .as_ref()
+                        .and_then(unassigned_preprod)
+                        .map(str::to_owned))
+                };
+                let before = if target.is_empty() {
+                    None
                 } else {
-                    self.imports.rules = None
-                }
-                self.preprod_target.clear();
+                    source(&self.imports)?
+                };
+                self.preprod_target = if before.is_some() && before == source(&next)? {
+                    target
+                } else {
+                    String::new()
+                };
+                self.imports = next;
             }
             "open" => (),
             "applyPortable" => {
@@ -644,6 +668,21 @@ mod tests {
             {"label":"Essai","town":"","aliases":[],"code":"AA","preprod":true,"preprodService":"007"},
             {"label":"Centre","town":"","aliases":[],"code":"BC"}
         ]})
+    }
+
+    #[test]
+    fn ajouter_le_csv_ne_perd_pas_le_choix_en_cours() {
+        let mut screen = State::default();
+        screen.run(&json!({"op":"loadRules"}), None).unwrap();
+        let reply = screen
+            .run(&json!({"op":"loadMap","preprodTarget":"xy"}), None)
+            .unwrap();
+        assert_eq!(screen.preprod_target, "XY");
+        assert!(reply["html"].as_str().unwrap().contains(r#"value="XY""#));
+        screen
+            .run(&json!({"op":"clearRules","preprodTarget":"xy"}), None)
+            .unwrap();
+        assert!(screen.preprod_target.is_empty());
     }
 
     #[test]

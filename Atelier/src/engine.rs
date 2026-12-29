@@ -511,6 +511,7 @@ pub fn preview(input: &Value) -> Data {
     let mut assigned = BTreeMap::<String, String>::new();
     let mut links_used = BTreeSet::new();
     let mut labels = BTreeMap::<String, usize>::new();
+    let mut originals = BTreeMap::<String, BTreeSet<String>>::new();
     let mut rows: Vec<Value> = vec![];
     let mut origins: Vec<Vec<Value>> = vec![];
     for (i, doc) in docs.into_iter().enumerate() {
@@ -560,6 +561,12 @@ pub fn preview(input: &Value) -> Data {
                 }
             }
             let key = exact(text(&row["label"]));
+            if !codes.is_empty() && valid_code(text(&row["code"])) {
+                originals
+                    .entry(key.clone())
+                    .or_default()
+                    .insert(text(&row["code"]).to_owned());
+            }
             if let Some(&j) = labels.get(&key) {
                 let chosen = codes.contains_key(text(&rows[j]["label"]));
                 let before = rows[j].clone();
@@ -598,12 +605,35 @@ pub fn preview(input: &Value) -> Data {
         );
         blocked = true;
     }
+    // Un rattachement peut désigner un code sans fiche. Une correction
+    // ne doit ni libérer un tel code ni l'attribuer à un autre site.
+    let linked_sources: BTreeSet<_> = rows
+        .iter()
+        .flat_map(|row| row["linkedCodes"].as_array().into_iter().flatten())
+        .map(|code| text(code).to_owned())
+        .collect();
     let mut index = BTreeMap::new();
     let mut by_code = BTreeSet::new();
     let mut codes_used = 0;
     for (i, row) in rows.iter_mut().enumerate() {
         if let Some(code) = codes.get(text(&row["label"])) {
-            row["code"] = json!(code);
+            let old = originals.get(&exact(text(&row["label"])));
+            let new = text(code);
+            let moved = old
+                .into_iter()
+                .flatten()
+                .map(String::as_str)
+                .find(|src| *src != new && linked_sources.contains(*src))
+                .or_else(|| {
+                    (linked_sources.contains(new) && !old.is_some_and(|s| s.contains(new)))
+                        .then_some(new)
+                });
+            if let Some(reserved) = moved {
+                warnings.insert(format!("Le code {reserved} est déjà rattaché dans les fichiers importés. Retirez la correction manuelle ou modifiez le rattachement dans la source."));
+                blocked = true;
+            } else {
+                row["code"] = json!(code);
+            }
             codes_used += 1;
         }
         let code = text(&row["code"]);
@@ -1015,6 +1045,38 @@ mod tests {
             let bad = attached("Alpha", "AA", invalid);
             let error = preview(&json!({"files":[bad]})).unwrap_err();
             assert!(!error.contains("EXCLU"));
+        }
+    }
+
+    #[test]
+    fn manual_codes_cannot_move_linked_sources_or_claim_missing_ones() {
+        let imported = json!({"format":FMT,"places":[
+            {"label":"Alpha","code":"AA","linkedCodes":["BB","DD"]},
+            {"label":"Pilote","code":"BB","preprod":true},
+            {"label":"Gamma","code":"CC"}
+        ]})
+        .to_string();
+        for edits in [
+            json!({"Pilote":"ZZ"}),
+            json!({"Pilote":"-"}),
+            json!({"Pilote":"ZZ","Gamma":"BB"}),
+            json!({"Gamma":"DD"}),
+        ] {
+            let result = preview(&json!({"files":[imported],"codes":edits})).unwrap();
+            assert_eq!(result["blocked"], true);
+            assert!(result["warnings"].to_string().contains("déjà rattaché"));
+            assert_eq!(result["master"]["sites"]["places"][1]["code"], "BB");
+            assert_eq!(result["master"]["sites"]["places"][2]["code"], "CC");
+        }
+        let good =
+            preview(&json!({"files":[imported],"codes":{"Pilote":"bb","Gamma":"XY"}})).unwrap();
+        assert_eq!(good["blocked"], false);
+        assert_eq!(good["master"]["sites"]["places"][2]["code"], "XY");
+        let other = site("Pilote", "ZZ");
+        for files in [[&other, &imported], [&imported, &other]] {
+            let changed = preview(&json!({"files":files,"codes":{"Pilote":"ZZ"}})).unwrap();
+            assert_eq!(changed["blocked"], true);
+            assert!(changed["warnings"].to_string().contains("déjà rattaché"));
         }
     }
 

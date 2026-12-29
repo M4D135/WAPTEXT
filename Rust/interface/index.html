@@ -1475,6 +1475,10 @@ const studioView=(()=>{
   const args=form?Object.fromEntries(new FormData(form)):{};
   args.op=button?.dataset.op||form?.dataset.op||'open';
   if(button?.dataset.key!=null)args.key=button.dataset.key;
+  if(page==='Pack'&&['loadMap','clearMap','loadRules','clearRules'].includes(args.op)){
+   const pending=root().querySelector('input[name=preprodTarget]')?.value.trim();
+   if(pending)args.preprodTarget=pending
+  }
   const ops=exportsByPage[page],reveal=args.op==='revealExport';
   const exporting=ops?.includes(args.op),direct=page==='Pack'&&args.op==='applyPortable';
   if(reveal&&(!ops||!button?.closest('.export-receipt')))return;

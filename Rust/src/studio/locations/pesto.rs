@@ -400,7 +400,25 @@ pub fn parse(value: &Value) -> Result<Value, String> {
     let mut extras = BTreeMap::<usize, BTreeSet<String>>::new();
     let mut stage = None;
     if pre_unit.is_some() || pre_service.is_some() || !stage_codes.is_empty() {
-        let index = if let Some(&i) = pre_unit.as_ref().and_then(|(_, id)| units.get(id)) {
+        let declared = if let Some((_, id)) = &pre_unit {
+            units.get(id).copied()
+        } else {
+            // Les exports sans OUBase peuvent déjà déclarer la fiche pilote.
+            // Ne pas créer de second site pour un alias ou un code existant.
+            let mut candidates = places.iter().enumerate().filter(|(_, row)| {
+                special.iter().any(|a| literal(row, a))
+                    || literal(row, "Préproduction")
+                    || row["code"]
+                        .as_str()
+                        .is_some_and(|c| stage_codes.contains(c))
+            });
+            let first = candidates.next().map(|(i, _)| i);
+            if candidates.next().is_some() {
+                return Err(AMBIGUOUS.into());
+            }
+            first
+        };
+        let index = if let Some(i) = declared {
             i
         } else {
             let label = pre_unit
@@ -521,6 +539,23 @@ pub fn parse(value: &Value) -> Result<Value, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn preproduction_sans_base_reutilise_une_declaration_unique() {
+        for cfg in [
+            json!({"V2DirectorySites":[{"Name":"PREPROD","Code":"BB","OU":"OU=Pilote,DC=example"}],"TAGS":[{"Site":"PREPROD","Tag":"BB"}]}),
+            json!({"OUSite":[{"Nom":"Essai","OU":"OU=PREPROD,DC=example"}],"TAGS":[{"Site":"PREPROD","Tag":"BB"}]}),
+            json!({"V2DirectorySites":[{"Name":"Pilote","Code":"BB","OU":"OU=Zone,DC=example"}],"TAGS":[{"Site":"PREPROD","Tag":"BB"}]}),
+        ] {
+            let places = parse(&cfg).unwrap();
+            assert_eq!(places["places"].as_array().unwrap().len(), 1);
+            assert_eq!(places["places"][0]["preprod"], true);
+            assert_eq!(places["places"][0]["code"], "BB");
+            assert!(linked_codes(&places).unwrap().is_empty());
+        }
+        let ambiguous = json!({"V2DirectorySites":[{"Name":"PREPROD","Code":"AA","OU":"OU=Pilote"},{"Name":"Essai","Code":"BB","OU":"OU=Test"}],"TAGS":[{"Site":"PREPROD","Tag":"BB"}]});
+        assert!(parse(&ambiguous).is_err());
+    }
+
     #[test]
     fn preproduction_rattachee_au_site_code_le_plus_proche() {
         let config = json!({

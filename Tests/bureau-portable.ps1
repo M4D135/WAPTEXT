@@ -287,6 +287,30 @@ function Test-WaptextReceipt([string]$file) {
     if (!(Test-Path -LiteralPath $file -PathType Leaf)) { throw 'Fichier absent apres confirmation.' }
     Write-Output "Recu et chemin verifies : $([IO.Path]::GetFileName($file))"
 }
+# La preproduction a son propre code et se trouve sous un site declare.
+# Ni le code parent ni le lien ne sont saisis dans les deux applications.
+$rules = Join-Path $root 'codes et services.json'
+$fixture = @{
+    V2DirectorySites = @(@{Name='Campus'; Code='AA'; OU='OU=Campus,DC=example,DC=invalid'})
+    OUBase = @(@{Nom='PREPROD'; OU='OU=Pilote,OU=Campus,DC=example,DC=invalid'})
+    CONF = @(@{PreprodSite='007'})
+    TAGS = @(@{Site='PREPROD'; Tag='BB'})
+    NameCatalogue = @(@{Site='AA'; Service='015'})
+}
+[IO.File]::WriteAllText($rules, ($fixture | ConvertTo-Json -Depth 8))
+function Test-WaptextSites([string]$path) {
+    $text = [IO.File]::ReadAllText($path)
+    if ($text -match 'OU=|DC=|V2DirectorySites|NameCatalogue') { throw 'Donnees non portables dans la configuration.' }
+    $sites = @((ConvertFrom-Json $text).sites.places)
+    $parent = @($sites | Where-Object { $_.code -ceq 'AA' })
+    $stage = @($sites | Where-Object { $_.code -ceq 'BB' })
+    if ($sites.Count -ne 3 -or $parent.Count -ne 1 -or $stage.Count -ne 1 -or
+        $parent[0].linkedCodes.Count -ne 1 -or $parent[0].linkedCodes[0] -cne 'BB' -or
+        $parent[0].lat -ne 46.5 -or $parent[0].services[0] -cne '015' -or
+        !$stage[0].preprod -or $stage[0].preprodService -cne '007') {
+        throw 'Sites, geographie, rattachement ou services incorrects.'
+    }
+}
 $app = Start-Process $tool -PassThru
 try {
     $handle = Wait-WaptextControl 'fenetre Config' {
@@ -296,6 +320,7 @@ try {
     $window = $ui::FromHandle($handle)
     if ($window.Current.ProcessId -ne $app.Id) { throw 'Fenetre inattendue.' }
     Set-WaptextFile 'Fichiers' $source
+    Set-WaptextFile 'Fichiers' $rules
     Use-WaptextControl (Find-WaptextButton 'Analyser la s*lection')
     $zip = Join-Path $exports 'WAPTEXT-configuration.zip'
     $json = Join-Path $exports 'WAPTEXT-Master.json'
@@ -308,8 +333,8 @@ try {
     Expand-Archive -LiteralPath $zip -DestinationPath $control
     $part = Join-Path $control 'WAPTEXT-Master.json'
     if ((Get-FileHash $json).Hash -ne (Get-FileHash $part).Hash) { throw 'JSON et ZIP differents.' }
-    if (([IO.File]::ReadAllText($json) | ConvertFrom-Json).sites.places.Count -ne 2) { throw 'Sites incomplets.' }
-    Write-Output 'Exports Config verifies, deux sites et contenu identique dans le ZIP et le JSON'
+    Test-WaptextSites $json
+    Write-Output 'Exports Config verifies, rattachement automatique et contenu identique dans le ZIP et le JSON'
 } finally {
     if (!$app.HasExited) {
         $null = $app.CloseMainWindow()
@@ -319,16 +344,41 @@ try {
 
 $env:WEBVIEW2_USER_DATA_FOLDER = Join-Path $root 'WebView'
 Test-WaptextTheme 'Sombre' 'dark'
-# Ajouter une rubrique fictive, puis verifier sa conservation au redemarrage.
-$master = [IO.File]::ReadAllText($config) | ConvertFrom-Json
-$sites = @{format='WAPTEXT-Sites-1';places=@(@{label='Alpha';town='';aliases=@();code='AA';linkedCodes=@('BB')})}
-$master | Add-Member -NotePropertyName sites -NotePropertyValue $sites
-[IO.File]::WriteAllText($config, ($master | ConvertTo-Json -Depth 12))
+# Le premier Importer charge les lieux. Une fois le CSV choisi, seul
+# le bouton de la configuration de codes porte encore le nom Importer.
+$app = Start-Process $exe -ArgumentList '--outil Pack' -PassThru
+try {
+    $handle = Wait-WaptextControl 'fenetre de la console' {
+        $app.Refresh()
+        if ($app.MainWindowHandle -ne 0) { $app.MainWindowHandle }
+    }
+    $window = $ui::FromHandle($handle)
+    if ($window.Current.ProcessId -ne $app.Id) { throw 'Fenetre inattendue.' }
+    $null = Find-WaptextButton 'Enregistrer dans ce dossier portable'
+    Set-WaptextFile 'Importer*' $source
+    $null = Find-WaptextButton 'Changer le fichier*'
+    Set-WaptextFile 'Importer*' $rules
+    $null = Wait-WaptextControl 'apercu du rattachement' {
+        $window.FindFirst($scope, [System.Windows.Automation.PropertyCondition]::new($ui::NameProperty, 'BB'))
+    }
+    Use-WaptextControl (Find-WaptextButton 'Enregistrer dans ce dossier portable')
+    $null = Wait-WaptextControl 'enregistrement des sites' {
+        $stored = [IO.File]::ReadAllText($config) | ConvertFrom-Json
+        $stored.sites.places.Count -eq 3
+    }
+    Test-WaptextSites $config
+    if (([IO.File]::ReadAllText($config) | ConvertFrom-Json).appearance.display.theme -cne 'dark') { throw 'Autre reglage perdu.' }
+    Write-Output 'Import direct et sauvegarde des trois fiches, services et rattachement automatique OK'
+} finally {
+    if (!$app.HasExited) {
+        $null = $app.CloseMainWindow()
+        if (!$app.WaitForExit(5000)) { $app.Kill() }
+    }
+}
 Test-WaptextTheme 'Clair' 'light'
-$stored = [IO.File]::ReadAllText($config) | ConvertFrom-Json
-if ($stored.sites.places[0].linkedCodes[0] -cne 'BB') { throw 'Rattachement non conserve.' }
+Test-WaptextSites $config
 $result = (& (Join-Path $root 'waptext-cli.exe') --json --config | ConvertFrom-Json)
-if ($LASTEXITCODE -or !$result.ok -or !$result.data.portable -or $result.data.sites -ne 1) {
+if ($LASTEXITCODE -or !$result.ok -or !$result.data.portable -or $result.data.sites -ne 3 -or $result.data.preprod -ne 1) {
     throw 'Echec de la relecture CLI.'
 }
 Write-Output 'Reouverture, rattachement et relecture CLI OK'
