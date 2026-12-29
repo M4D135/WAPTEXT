@@ -620,8 +620,14 @@ pub(super) fn preview_in(input: &Value, config_dir: Option<&std::path::Path>) ->
                     }
                     row["label"] = json!(name);
                     alias(&mut row, &original);
-                } else if !glpi.is_empty() {
-                    warnings.insert(format!("Fichier {n} · Des sites restent séparés. Associez-les aux lieux du CSV si nécessaire."));
+                } else if !glpi.is_empty()
+                    && row["preprod"] != true
+                    && row["siteType"] != "preprod"
+                    && valid_code(text(&row["code"]))
+                {
+                    // Les unités de gestion et la préproduction peuvent rester
+                    // séparées. Le rattachement se vérifie dans son propre champ.
+                    warnings.insert(format!("Fichier {n} · Des sites codés restent sans lieu. Vérifiez leurs noms ou ouvrez les associations manuelles."));
                 }
             }
             let key = exact(text(&row["label"]));

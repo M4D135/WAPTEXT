@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-KhMx4KMCbVjrXYRlq9vBD17NtO+oJFG8bO/xscXO8Z8='; style-src 'unsafe-inline'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-5a1LQ+zHB/jiU2+YLgO+Mq785oi/1rCup8cMaQA48Sc='; style-src 'unsafe-inline'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>WAPTEXT · Atelier de configuration</title>
 <style>
 :root{color-scheme:light;--bg:#f4f6fb;--paper:#fff;--soft:#f4f7fc;--ink:#17243a;--sub:#55657b;--rule:#dbe3ee;--accent:#1559c9;--wash:#eaf2ff;--green:#067259;--mint:#e1f7ed;--warn:#984607;--gold:#fff2dc;--danger:#ad2644;--shadow:0 3px 8px #18325b06;font:14px/1.48 "Segoe UI Variable","Segoe UI",sans-serif}
@@ -163,12 +163,12 @@ td:nth-child(3){font-variant-numeric:tabular-nums;min-width:90px}
       <small id="preprodInfo"></small>
     </div>
     <details id="sourceDetails" hidden><summary>Sources reconnues</summary><ul id="sources"></ul></details>
-   </section>
-   <section id="pairing" class="card" hidden>
-    <h2>Associer les sites</h2>
-    <p>Si les noms diffèrent, associez chaque site au lieu correspondant du fichier CSV.</p>
-    <div id="links"><label class="field">Site à associer<select id="pesto"></select></label><label class="field">Lieu du CSV<select id="glpi"></select></label><button id="associate">Associer</button></div>
-    <div id="linksList"></div>
+    <details id="pairing" hidden>
+      <summary>Associations manuelles</summary>
+      <p>Associez deux fiches seulement si elles décrivent le même lieu sous des noms différents. Pour rattacher la préproduction à un site, utilisez le champ de rattachement.</p>
+      <div id="links"><label class="field">Site à associer<select id="pesto"></select></label><label class="field">Lieu correspondant<select id="glpi"></select></label><button id="associate">Associer</button></div>
+      <div id="linksList"></div>
+    </details>
    </section>
    <section class="card" id="result" hidden>
     <div class="tools"><h2>Sites proposés</h2><button class="low" id="undoCodes" hidden>Réinitialiser les codes et réanalyser</button><small id="count"></small></div>
@@ -462,7 +462,7 @@ function display(data){
  $('issues').hidden=!data.warnings.length;
  $('warnings').replaceChildren(...data.warnings.map(x=>node('li',x)));
  for(const id of ['pesto','glpi'])$(id).replaceChildren(...data[id].map(name=>new Option(name,name)));
- $('pairing').hidden=!links.size&&(!data.pesto.length||!data.glpi.length);
+ $('pairing').open=links.size>0;
  $('associate').disabled=!data.pesto.length||!data.glpi.length;
  $('result').hidden=!rows.length;
  pairs();table();showPreprodChoice();
