@@ -28,7 +28,8 @@ $ui = [System.Windows.Automation.AutomationElement]
 $scope = [System.Windows.Automation.TreeScope]::Descendants
 function Wait-WaptextControl([string]$step, [scriptblock]$read) {
     for ($i=0; $i -lt 100; $i++) {
-        $element = & $read
+        try { $element = & $read }
+        catch [System.Windows.Automation.ElementNotAvailableException] { $element = $null }
         if ($element) { return $element }
         Start-Sleep -Milliseconds 200
     }
@@ -75,11 +76,24 @@ function Test-WaptextTheme([string]$name, [string]$mode) {
         Start-Sleep -Milliseconds 1200
         Write-Output "Menu pret pour $mode"
         Use-WaptextControl $toggle
-        $choice = Wait-WaptextControl 'choix du theme' {
-            $window.FindFirst($scope, [System.Windows.Automation.PropertyCondition]::new($ui::NameProperty, $name))
+        $condition = [System.Windows.Automation.PropertyCondition]::new($ui::NameProperty, $name)
+        $null = Wait-WaptextControl 'choix du theme' { $window.FindFirst($scope, $condition) }
+        # Le choix peut disparaitre avant le retour d'Invoke. Ne pas rejouer
+        # un clic deja pris en compte et toujours verifier le fichier produit.
+        Start-Sleep -Milliseconds 400
+        for ($attempt=0; $attempt -lt 3; $attempt++) {
+            $choice = $window.FindFirst($scope, $condition)
+            if (!$choice) { break }
+            try {
+                Write-Output "Choix $mode : $($choice.Current.ControlType.ProgrammaticName)"
+                Use-WaptextControl $choice
+                break
+            } catch [System.Windows.Automation.ElementNotAvailableException] {
+                Start-Sleep -Milliseconds 500
+                if ((Test-Path $config) -and
+                    (([IO.File]::ReadAllText($config) | ConvertFrom-Json).appearance.display.theme -ceq $mode)) { break }
+            }
         }
-        Write-Output "Choix $mode : $($choice.Current.ControlType.ProgrammaticName)"
-        Use-WaptextControl $choice
         $null = Wait-WaptextControl 'enregistrement automatique' {
             if (Test-Path $config) {
                 try { ([IO.File]::ReadAllText($config) | ConvertFrom-Json).appearance.display.theme -ceq $mode }
