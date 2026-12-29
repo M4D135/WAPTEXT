@@ -896,6 +896,11 @@ fn pdf(d: &Deck) -> Result<Vec<u8>> {
                         if bold { 2 } else { 1 },
                         720. - y - size * 0.84
                     );
+                    // WinAnsi ne contient pas les signes de comparaison des seuils.
+                    let content = content
+                        .replace('≥', ">=")
+                        .replace('≤', "<=")
+                        .replace('≠', "!=");
                     for b in content.chars().map(winansi) {
                         if b.is_ascii_graphic() && !matches!(b, b'(' | b')' | b'\\') {
                             stream.push(b as char)
@@ -1427,10 +1432,13 @@ mod tests {
 
     #[test]
     fn pdf_has_resolvable_offsets_and_selectable_winansi_text() {
-        let b = build("pdf", &sample()).unwrap();
+        let mut source = sample();
+        source["widgets"][0]["caption"] = json!("Seuil ≥ 10 · cible ≤ 20");
+        let b = build("pdf", &source).unwrap();
         assert!(b.starts_with(b"%PDF-1.4"));
         let doc = String::from_utf8_lossy(&b);
         assert!(doc.contains("/Count 2 ") && doc.contains("/MediaBox [0 0 907.086614 510.23622]"));
+        assert!(doc.contains(r"Seuil\040>=\04010") && doc.contains(r"cible\040<=\04020"));
         assert!(doc.contains(r"\311tat") && !doc.contains("HORS_SELECTION"));
         let index: usize = doc
             .split("startxref\n")
