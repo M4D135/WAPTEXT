@@ -1,4 +1,4 @@
-WAPTEXT 3.5-5 | Périmètre fonctionnel et limites
+WAPTEXT 3.5-6 | Périmètre fonctionnel et limites
 
 WAPTEXT réunit la consultation du parc WAPT, l’exploration de l’annuaire et
 la préparation des changements de nom ou d’unité. Plusieurs fonctions des
@@ -97,7 +97,7 @@ Console et suivi des opérations                                 | Partiel
   docs/SUIVI-REQUETES.md pour les limites et les preuves de recette.
 
 Configuration et distribution                                   | Disponible
-  WAPTEXT-3.5-5-Portable-x64.zip est l’unique archive de distribution.
+  WAPTEXT-3.5-6-Portable-x64.zip est l’unique archive de distribution.
   WAPTEXT.exe, waptext-cli.exe et WAPTEXT.portable sont à la racine avec
   les ressources et les licences. Banc contient les mesures et les fichiers
   Banc\Recettes\*.wx. Config contient l’atelier, sa notice et ses exemples.
@@ -132,11 +132,13 @@ Import des codes et de la préproduction                         | Disponible
   linkedCodes manque. Une liste fournie, même vide, fait foi. Si l’import
   ne contient que la préproduction BB et que le dossier connaît BB → AA,
   le choix vide reprend le lien et la fiche AA avec ses coordonnées.
-  Une copie JSON ou ZIP avec des sources reprend les sites importés et
-  le choix explicite. Sans source, « Sites actuels » inclut les liens
-  du dossier actif. Un conflit de destination bloque l’écriture concernée.
+  Lors d’une copie JSON ou ZIP, l’atelier et la console reprennent le
+  lien connu du même code de préproduction s’il manque dans les sources.
+  L’aperçu indique la destination. Le choix manuel reste prioritaire.
+  Les autres liens et les anciennes coordonnées restent hors de la copie.
+  Sans source, « Sites actuels » inclut tous les liens du dossier actif.
 
-Atelier de configuration 1.1.4                                 | Disponible
+Atelier de configuration 1.1.5                                 | Disponible
   Config\WAPTEXT-Config.exe prépare un nouveau fichier à partir des sources
   choisies. Dans « Enregistrer sous », WAPTEXT-Master.json est prérempli.
   Conservez le nom et choisissez un dossier où le fichier est absent.

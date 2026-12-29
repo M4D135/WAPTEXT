@@ -1,6 +1,6 @@
-WAPTEXT 3.5-5   |   Reconstruction de la version portable sous Windows x64
+WAPTEXT 3.5-6   |   Reconstruction de la version portable sous Windows x64
 
-La distribution tient dans WAPTEXT-3.5-5-Portable-x64.zip. Le workflow manuel .github/workflows/windows.yml définit les versions des dépendances, les contrôles de fabrication, les fichiers de l’archive et le calcul de SHA256.txt. Il ne publie pas de release et n’effectue aucun déploiement.
+La distribution tient dans WAPTEXT-3.5-6-Portable-x64.zip. Le workflow manuel .github/workflows/windows.yml définit les versions des dépendances, les contrôles de fabrication, les fichiers de l’archive et le calcul de SHA256.txt. Il ne publie pas de release et n’effectue aucun déploiement.
 
 1. Préparer une copie de construction
 
@@ -8,7 +8,7 @@ Utilisez une copie isolée du dépôt et une invite développeur MSVC x64 (cmd.e
 
 Suivez l’étape de récupération du chargeur WebView2 x64 dans le workflow. Vérifiez la version et l’empreinte avant extraction. Placez WebView2Loader.dll dans DEMO00-WaptExternalTools\pack\WAPTEXT et créez le sous-dossier Web s’il manque. Conservez les ressources WebView2 et les licences Rust. Actualisez les notices si les dépendances changent. Les fichiers de construction, les mesures et les empreintes générées restent hors du dépôt.
 
-2. Construire WAPTEXT Config 1.1.4 puis le moteur des horaires
+2. Construire WAPTEXT Config 1.1.5 puis le moteur des horaires
 
 Depuis Rust, lancez les commandes suivantes une par une. Le moteur des horaires est une dépendance de compilation de la bibliothèque, y compris pour assembler la WebView. Le modèle d’horaires sert à la génération à la demande dans la console. L’exemple de test de la CI reste dans son espace de travail.
 
@@ -77,7 +77,7 @@ Utilisez une extraction de test et des sources fictives. Conservez chaque résul
 
 • Importez cette configuration brute seule, puis avec un CSV compatible dans chaque ordre. Contrôlez BB dans les codes rattachés à AA et 001 dans le service de préproduction de BB. Les tests Rust comparent aussi la forme directe et l’enveloppe reconnue de schéma 1. Vérifiez l’absence des chemins d’annuaire dans les fichiers produits.
 • Pour tester le choix manuel, retirez les rubriques V2DirectorySites et OUBase du JSON fictif. Gardez CONF et TAGS. Dans WAPTEXT Config, analysez ce fichier seul. Renseignez AA dans « Rattacher la préproduction au site ». Relancez l’analyse et vérifiez « Avec rattachements ». Essayez aussi de retirer ou corriger le choix. Rétablissez AA, analysez et comparez le JSON au fichier maître contenu dans le ZIP.
-• Dans la console de test, enregistrez directement le premier exemple. Réimportez ensuite BB seul et laissez la destination vide. Avant l’enregistrement direct, exportez une copie JSON et un ZIP. La rubrique des sites de ces deux copies doit contenir BB seul. L’enregistrement direct doit retrouver AA et son lien avec BB. Vérifiez le fichier à côté de WAPTEXT.exe après redémarrage.
+• Dans un dossier de test, enregistrez le premier exemple dans la console. Réimportez le CSV et la préproduction BB après retrait du parent dans la source. Modifiez le service en 008. Sans saisir de destination ni enregistrer dans le dossier, créez un JSON et un ZIP dans la console, puis dans Config. Vérifiez le lien BB → AA et le service 008 dans les deux copies et les rubriques de sites. Comparez les fichiers maîtres de chaque paire. Vérifiez que l’empreinte du fichier actif est inchangée. Enregistrez ensuite dans le dossier et contrôlez le résultat après redémarrage.
 • Refusez la livraison si une ambiguïté, une chaîne ou une boucle peut être enregistrée. Un numéro de service commun à deux sites ne doit produire aucun rattachement.
 
 MAINTENANCE DES ANCIENNES INSTALLATIONS
