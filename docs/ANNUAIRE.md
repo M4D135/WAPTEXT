@@ -87,6 +87,48 @@ Le lien d’un membre ou d’un groupe vérifie le chemin exact dans son unité 
 
 Pour reprendre la comparaison un autre jour, cliquez sur **Conserver pour comparaison** dans la fiche. Dans **Relevés et interventions**, utilisez **Placer en A** et **Placer en B**. La date de chaque relevé permet de distinguer la photographie enregistrée de la fiche en cours. **Vérifier la fiche** relit l’objet par GUID. Un homonyme recréé avec un autre identifiant ne le remplace pas.
 
+## Rechercher avec un filtre LDAP
+
+1. Choisissez une unité dans l’arbre. Sélectionnez le type d’objet et, si nécessaire, **Inclure les sous-unités**.
+2. Ouvrez **Filtre LDAP avancé**. Choisissez l’un des cinq exemples ou saisissez une expression. Le choix de l’exemple remplit le champ sans interroger le serveur.
+3. Cliquez sur **Rechercher avec LDAP** ou appuyez sur **Ctrl + Entrée** dans le champ. Ce mode utilise l’expression à la place du critère de nom. Le bouton **Rechercher** conserve la recherche ordinaire par nom.
+4. Filtrez les résultats, ouvrez une fiche ou envoyez les correspondances à **Postes**. **Mémoriser la recherche** conserve localement le filtre et son unité. Le type sélectionné reste actif, même avec un exemple. Si un exemple de postes ne renvoie rien, vérifiez que le type est **Postes** ou **Tous les objets**. Les termes peuvent identifier des personnes. Gardez ces relevés sur le poste du technicien.
+
+| Besoin | Filtre |
+| --- | --- |
+| Postes dont le nom commence par PC- | `(&(objectCategory=computer)(name=PC-*))` |
+| Groupes sans nom d’affichage | `(&(objectCategory=group)(!(displayName=*)))` |
+| Objets dont le service ou le bureau contient « atelier » | `(\|(department=*atelier*)(physicalDeliveryOfficeName=*atelier*))` |
+
+La console reconstruit le filtre selon un sous-ensemble de la [syntaxe LDAP](https://www.rfc-editor.org/rfc/rfc4515.html) utilisable en [recherche AD](https://learn.microsoft.com/en-us/windows/win32/adsi/search-filter-syntax). **Attributs et syntaxe** donne les 11 attributs admis. Sont pris en charge l’égalité, la présence, les sous-chaînes, ET, OU et NON. Limites de 1 024 octets après échappement, six niveaux, seize conditions et trente-deux expressions. La racine, la projection des résultats et le serveur restent imposés. Une expression refusée ne déclenche aucune requête.
+
+## Modifier une appartenance directe
+
+Ouvrez **Lire la fiche et les groupes**. Utilisez l’un des parcours suivants.
+
+- Sur un utilisateur ou un poste, ouvrez **Gérer les groupes directs**, saisissez le nom exact du groupe et cliquez sur **Vérifier le lien**.
+- Sur un groupe, ouvrez **Gérer les membres directs**, sélectionnez **Utilisateur** ou **Poste**, puis indiquez le nom ou le compte exact.
+- Pour un lien déjà visible, **Préparer le retrait** reprend le chemin de la ligne.
+
+Comparez le nom, l’identifiant et le chemin des deux objets. La recherche d’un correspondant couvre le périmètre géré. Les homonymes exigent une recherche plus précise. La console vérifie le lien directement auprès de l’annuaire, y compris si la liste des membres est vide ou tronquée. Elle propose une seule action. **Ajouter au groupe** peut accorder des accès et **Retirer du groupe** peut en faire perdre. Contrôlez les conséquences métier avant de confirmer.
+
+Le contrôleur relit les objets et le lien, puis ajoute ou retire une seule valeur de `member`. Il vérifie le résultat sur la même connexion. Les [GUID](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-adts/92a54869-38d7-4e71-a3be-5f67a0dcdd7e) empêchent qu’un homonyme reprenne la cible. Un autre outil peut encore modifier les objets entre deux lectures. En cas de doute, utilisez **Relevés et interventions → Vérifier la fiche** après réplication. Cette vérification recherche les deux identités et ne rejoue aucune écriture.
+
+La modification requiert une délégation visible sur [member](https://learn.microsoft.com/en-us/windows/win32/adschema/a-allowedattributeseffective). Elle concerne les groupes métier globaux, locaux au domaine ou universels sans groupe parent visible. La console exclut les groupes intégrés ou protégés, l’ajout de groupes et le changement de groupe principal. Un lien peut être masqué par les autorisations de lecture. Les droits applicatifs ne sont pas déductibles du seul annuaire.
+
+## Changer un mot de passe utilisateur
+
+Ouvrez la fiche détaillée d’un utilisateur actif et vérifiez son compte et son chemin. Deux gestes sont disponibles selon le profil.
+
+- **Changer le mot de passe** demande l’ancien mot de passe et deux saisies du nouveau. Une erreur sur l’ancien mot de passe peut contribuer au verrouillage du compte.
+- **Réinitialiser le mot de passe** exige le droit délégué correspondant. Cette opération peut faire perdre l’accès à des données chiffrées. Le changement à la prochaine connexion est proposé par défaut. Si le mot de passe est défini sans expiration, cette option est refusée.
+
+Confirmez la cible puis utilisez la fenêtre Windows. La validation doit intervenir sous deux minutes. **Annuler** ferme la saisie sans écriture ni reçu. Les valeurs sont masquées et restent hors de la WebView, du protocole JSON, de la CLI, du journal et du fichier maître. La console utilise une session LDAP signée et chiffrée et une seule [modification AD](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-adts/6e803168-f140-4d23-b2d3-c3a8ab5917d2). Un refus impose de contrôler la stratégie de domaine et la délégation. Aucune nouvelle tentative automatique.
+
+Après acceptation, la console relit la date ou l’obligation de changement. Si celle-ci était déjà active, aucune nouvelle date ne permet de distinguer les deux états. Le reçu indique le résultat du contrôle. Une relecture ultérieure ne prouve pas quelle opération a eu lieu. La console n’essaie jamais de se connecter avec le mot de passe saisi.
+
+Ces opérations individuelles sur les groupes et les mots de passe exigent des comptes ordinaires actifs, un groupe principal standard et un [catalogue global accessible](https://learn.microsoft.com/en-us/windows/win32/adschema/a-tokengroups). Les protections identifiables, délégations Kerberos, SID historiques ou droits impossibles à contrôler bloquent la modification. Les postes doivent relever de l’unité de gestion. La modification du mot de passe exclut aussi les comptes de service identifiés. Les cinq interrupteurs sous **Configuration → Réglages et transferts → Fonctionnalités** ne confèrent aucun droit AD.
+
 ## Dépanner un compte
 
 Recherchez le compte, ouvrez son nom puis sélectionnez **Lire la fiche et les groupes**. La fiche distingue l’activation du compte et son verrouillage. Une date de verrouillage s’affiche en UTC si le serveur la fournit et si le compte est encore verrouillé.
@@ -119,7 +161,7 @@ Pour un **nom confirmé** avec un déplacement non confirmé, cliquez sur **Vér
 
 Les recherches mémorisées, les fiches conservées et les reçus sont protégés par Windows (DPAPI) dans le profil courant. La console les sépare par compte d’annuaire et périmètre. Ils restent hors du fichier maître et des exports portables. **Retirer → Confirmer le retrait** supprime une recherche ou une fiche locale. Les reçus d’intervention restent distincts.
 
-La durée maximale est de 30 jours. La console écarte les entrées expirées à l’ouverture du journal. Un même profil Windows partage 100 entrées et 119 000 octets avant chiffrement. Les fiches et recherches occupent au plus 30 entrées et 85 000 octets. Les reçus vérifiés peuvent céder la place aux plus récents. Si le reçu préalable ne peut pas être enregistré, la commande est bloquée avant envoi. Contrôlez les reçus en attente et retirez les relevés devenus inutiles avec leur compte d’origine.
+La durée maximale est de 30 jours. La console écarte les entrées expirées à l’ouverture du journal. Un même profil Windows partage 100 entrées et 119 000 octets avant chiffrement. Les fiches et recherches occupent au plus 30 entrées et 85 000 octets. Les reçus vérifiés et les refus certains des opérations de groupe ou de mot de passe peuvent céder la place aux plus récents. Un résultat indéterminé reste protégé pendant cette période. Si le reçu préalable ne peut pas être enregistré, la commande est bloquée avant envoi. Contrôlez les reçus en attente et retirez les relevés devenus inutiles avec leur compte d’origine.
 
 ## Limites et contrôle
 
@@ -127,7 +169,7 @@ L’arbre pagine les descendants visibles par groupes de 40. Les favoris de l’
 
 Le compte et le périmètre Windows déterminent les éléments visibles. Une branche vide ne prouve pas l’absence d’objets. Les liens WAPT sont recalculés à partir du parc chargé. La recherche et la consultation des groupes ne modifient aucun objet.
 
-La modification des groupes, les changements de mot de passe, les requêtes LDAP libres et le calcul exhaustif des droits effectifs ne sont pas proposés. La mise en domaine est exclue.
+La création, la suppression et l’imbrication de groupes, les requêtes LDAP arbitraires et le calcul exhaustif des droits effectifs restent hors périmètre. La mise en domaine est exclue.
 
 Le test Rust `arbre_synthetique` génère `arbre-ad.json` à côté du fichier indiqué par `WX_FIXTURES`. Le parcours `Tests/test-arbre-ad.js` ouvre ces vues dans Chromium avec un pont simulé. Il vérifie le clavier, les branches imbriquées, les favoris, le chemin échappé, le filtre, les critères conservés, l’annulation de la confirmation et l’affichage d’un résultat incertain. Une recette sur un annuaire de test autorisé reste nécessaire pour valider la délégation et les réponses LDAP réelles.
 
@@ -144,3 +186,8 @@ Les essais automatisés utilisent des objets fictifs. Pour qualifier une délég
 | Annuler la réactivation d’un compte de test | L’état et le journal des interventions restent inchangés. Pour un essai d’écriture autorisé, vérifier séparément l’état après confirmation sur le même contrôleur, puis après réplication. |
 | Reprendre un reçu partiel sur un poste de test | La préparation montre le seul déplacement. Annuler la confirmation et vérifier que le poste conserve son unité et son nouveau nom. Une unité recréée sous le même nom doit faire échouer la préparation. |
 | Copier le ZIP et le fichier maître dans un autre profil Windows | Le profil de destination ne reçoit ni les relevés locaux ni les reçus de l’autre profil. |
+| Exécuter un exemple LDAP dans une unité sans sous-unités puis sous la racine autorisée | Seuls les objets de la portée choisie sont visibles. Un attribut exclu ou une expression incomplète bloque la lecture. |
+| Ajouter un premier membre de test puis retirer ce membre depuis l’autre fiche | Deux confirmations distinctes. Les deux reçus identifient le même groupe. La dernière vérification constate le retrait. |
+| Tenter une modification sans délégation sur un groupe de recette | L’opération est refusée. Aucun autre membre n’a changé. |
+| Annuler la fenêtre de saisie Windows | La fiche reste ouverte. Aucun envoi de modification et aucun reçu de mot de passe. |
+| Changer puis réinitialiser un compte utilisateur jetable de recette | Vérifier les délégations avec l’administrateur du domaine, le refus par la stratégie, la date et l’obligation éventuelle de changement. Aucun secret dans les relevés. |

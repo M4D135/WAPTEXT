@@ -1,4 +1,4 @@
-WAPTEXT 3.5-13 | Périmètre fonctionnel et limites
+WAPTEXT 3.5-14 | Périmètre fonctionnel et limites
 
 WAPTEXT réunit la consultation du parc WAPT, l’exploration de l’annuaire et
 la préparation des changements de nom ou d’unité. Plusieurs fonctions des
@@ -110,7 +110,7 @@ Console et suivi des opérations                                 | Partiel
   docs/SUIVI-REQUETES.md pour les limites et les preuves de recette.
 
 Configuration et distribution                                   | Disponible
-  WAPTEXT-3.5-13-Portable-x64.zip est l’unique archive de distribution.
+  WAPTEXT-3.5-14-Portable-x64.zip est l’unique archive de distribution.
   WAPTEXT.exe, waptext-cli.exe et WAPTEXT.portable sont à la racine avec
   les ressources et les licences. Banc contient les mesures et les fichiers
   Banc\Recettes\*.wx. Config contient l’atelier, sa notice et ses exemples.
@@ -334,7 +334,9 @@ Requêtes et qualité du parc                                      | Partiel
   du parc chargé, sur l’ensemble des postes ou la sélection. Les contrôles
   couvrent notamment les erreurs, les contacts anciens, les retards
   d’inventaire et les incohérences de noms.
-  Les éditeurs libres de requêtes LDAP et WMI, l’exploration du schéma AD
+  Les filtres LDAP portent sur onze attributs avec cinq exemples,
+  reprise locale des critères et validation dans le périmètre géré.
+  Les requêtes LDAP arbitraires, WMI libre, l’exploration du schéma AD
   et la bibliothèque partagée de requêtes restent hors périmètre.
 
 Dépannage des comptes dans l’annuaire                          | Partiel
@@ -343,8 +345,10 @@ Dépannage des comptes dans l’annuaire                          | Partiel
   le justifie. Chaque intervention exige confirmation et relecture.
   Les essais utilisent des réponses simulées. Les droits délégués et
   les écritures restent à vérifier sur une unité de recette.
-  Réinitialisation des mots de passe, modification des groupes et audit
-  des contrôleurs de domaine restent hors périmètre.
+  Ajout ou retrait individuel sur les groupes directs autorisés.
+  Changement et réinitialisation du mot de passe utilisateur avec saisie
+  native et contrôle de l’état. Le calcul exhaustif des privilèges et la
+  création ou suppression de groupes restent hors périmètre.
   « Comptes » gère les profils de connexion de WAPTEXT. « Droits et ACL »
   concerne les autorisations du serveur WAPT. Ces deux écrans ne modifient
   pas les comptes de l’annuaire.
