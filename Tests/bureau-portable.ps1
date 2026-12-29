@@ -69,6 +69,8 @@ function Test-WaptextTheme([string]$name, [string]$mode) {
         # L'initialisation du panneau rend temporairement le menu inactif.
         # Attendre le formulaire issu du moteur avant toute interaction.
         $null = Find-WaptextButton 'Enregistrer dans ce dossier portable'
+        $null = [WxTest]::SetForegroundWindow($handle)
+        Start-Sleep -Milliseconds 1200
         $condition = [System.Windows.Automation.PropertyCondition]::new($ui::NameProperty, $name)
         $saved = $false
         for ($attempt=0; $attempt -lt 3; $attempt++) {
@@ -80,7 +82,21 @@ function Test-WaptextTheme([string]$name, [string]$mode) {
                 }
                 $choice = Wait-WaptextControl 'choix du theme' { $window.FindFirst($scope, $condition) }
                 Write-Output "Choix $mode : $($choice.Current.ControlType.ProgrammaticName)"
-                Use-WaptextControl $choice
+                $selection = $null
+                if ($attempt -eq 0 -and $choice.TryGetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern, [ref]$selection)) {
+                    Write-Output 'Selection du bouton radio'
+                    $selection.Select()
+                } elseif ($attempt -eq 1) {
+                    Add-Type -AssemblyName System.Windows.Forms
+                    $choice.SetFocus()
+                    Start-Sleep -Milliseconds 200
+                    if ($choice.Current.HasKeyboardFocus) {
+                        Write-Output 'Validation au clavier'
+                        [System.Windows.Forms.SendKeys]::SendWait('{ENTER}')
+                    }
+                } else {
+                    Use-WaptextControl $choice
+                }
             } catch [System.Windows.Automation.ElementNotAvailableException] {
                 Write-Output 'Menu referme pendant le clic, verification du fichier'
             }
