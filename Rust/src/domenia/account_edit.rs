@@ -427,6 +427,74 @@ mod tests {
         assert!(s.recovery_request(&action).is_err());
     }
     #[test]
+    fn undo_requires_an_original_leaf_and_returns_to_the_parent() {
+        let mut state = State::default();
+        let base = &crate::enterprise::active().scope;
+        state
+            .run(&json!({"op":"open"}), &[], &[], &mut no_read)
+            .unwrap();
+        let parent = format!("OU=Parent,{base}");
+        let dn = format!("OU=Exemple,{parent}");
+        state.branches.push(Branch {
+            dn: parent.clone(),
+            guid: OTHER.into(),
+            name: "Parent".into(),
+            live: true,
+            children: Some(vec![2]),
+            ..Branch::default()
+        });
+        state.branches.push(Branch {
+            dn: dn.clone(),
+            guid: ID.into(),
+            name: "Exemple".into(),
+            parent: 1,
+            live: true,
+            ..Branch::default()
+        });
+        state.branches[0].children = Some(vec![1]);
+        state.branch = 2;
+        let prepare = json!({"op":"prepareOuDelete"});
+        let command = json!({"op":"ouDelete"});
+        assert!(state.run(&prepare, &[], &[], &mut no_read).is_err());
+        state.recent_ous.insert(ID.into(), Instant::now());
+        state.branches[2].children = Some(vec![3]);
+        assert!(state.run(&prepare, &[], &[], &mut no_read).is_err());
+        state.branches[2].children = None;
+        assert!(state
+            .run(
+                &json!({"op":"prepareOuDelete","key":"1"}),
+                &[],
+                &[],
+                &mut no_read
+            )
+            .is_err());
+        state.run(&prepare,&[],&[],&mut |q|{
+            assert_eq!(q["action"],"DirectoryEditInspect");
+            assert_eq!(q["object"]["dn"],dn);
+            Ok(json!({"id":ID,"parentId":OTHER,"stamp":format!("{OTHER}:15"),"createdAt":OffsetDateTime::now_utc().unix_timestamp()}))
+        }).unwrap();
+        let frozen = state.recovery_request(&command).unwrap();
+        let mut calls = 0;
+        let result = state
+            .run(&command, &[], &[], &mut |q| {
+                calls += 1;
+                if calls == 1 {
+                    assert_eq!(q, &frozen);
+                    return Ok(json!({"verified":true,"id":ID,"message":"Suppression vérifiée."}));
+                }
+                assert_eq!(q["op"], "tree");
+                assert_eq!(q["base"], parent);
+                Ok(json!({"op":"tree","base":parent,"rows":[]}))
+            })
+            .unwrap();
+        assert_eq!(result["verified"], true);
+        assert_eq!(calls, 2);
+        assert_eq!(state.branch, 1);
+        assert!(!state.branches[2].live);
+        assert!(state.recovery_request(&command).is_err());
+    }
+
+    #[test]
     fn move_uses_only_loaded_ou_and_reopens_the_same_user_by_guid() {
         let mut s = card();
         let base = &crate::enterprise::active().scope;

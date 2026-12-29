@@ -193,7 +193,7 @@ pub(super) fn invocation(session: &Session, check: &Check) -> Result<String> {
 // MS-DTYP §2.4.6. Filtre conservateur sur la DACL auto-relative renvoyée
 // par AD, jamais une attribution de droit. Un refus de suppression ou une
 // ACL illisible bloque l’action. Seul le serveur décide des droits effectifs.
-fn deletion_allowed(sd: &[u8]) -> Option<bool> {
+fn deletion_allowed(sd: &[u8], child: bool) -> Option<bool> {
     fn u16_at(data: &[u8], offset: usize) -> Option<u16> {
         Some(u16::from_le_bytes(
             data.get(offset..offset + 2)?.try_into().ok()?,
@@ -244,9 +244,10 @@ fn deletion_allowed(sd: &[u8]) -> Option<bool> {
             1 | 6 | 10 | 12 => {
                 // DELETE, DELETE_TREE, GENERIC_ALL ou interdiction de lire
                 // des propriétés. Ne pas déduire une absence d’un attribut caché.
-                if ace[1] & 8 == 0
-                    && mask & (0x10000 | 0x40 | 0x1000_0000 | 0x10 | 0x8000_0000) != 0
-                {
+                // Sur le parent, contrôler DELETE_CHILD. Un refus de
+                // supprimer le parent lui-même concerne une autre cible.
+                let deletion = if child { 0x2 } else { 0x10000 | 0x40 };
+                if ace[1] & 8 == 0 && mask & (deletion | 0x1000_0000 | 0x10 | 0x8000_0000) != 0 {
                     return Some(false);
                 }
             }
@@ -262,6 +263,26 @@ pub(super) fn protection(
     dn: &str,
     id: &str,
     kind: browse::Kind,
+    check: &Check,
+) -> Result<()> {
+    check_acl(session, dn, id, kind, false, check)
+}
+
+pub(super) fn parent_protection(
+    session: &Session,
+    dn: &str,
+    id: &str,
+    check: &Check,
+) -> Result<()> {
+    check_acl(session, dn, id, browse::Kind::Branch, true, check)
+}
+
+fn check_acl(
+    session: &Session,
+    dn: &str,
+    id: &str,
+    kind: browse::Kind,
+    child: bool,
     check: &Check,
 ) -> Result<()> {
     // SD_FLAGS critique, DACL_SECURITY_INFORMATION uniquement. Aucun
@@ -317,7 +338,7 @@ pub(super) fn protection(
                 return Err(STALE.into());
             }
             let sd = e.bytes("nTSecurityDescriptor")?.ok_or(UNSAFE)?;
-            Ok(deletion_allowed(&sd) == Some(true))
+            Ok(deletion_allowed(&sd, child) == Some(true))
         })();
         ldap_msgfree(result);
         if !allowed? {
@@ -593,17 +614,20 @@ mod tests {
         sd[36] = 1;
         sd[37] = 1;
         sd[43] = 1;
-        assert_eq!(deletion_allowed(&sd), Some(true));
+        assert_eq!(deletion_allowed(&sd, false), Some(true));
         for n in 0..sd.len() {
-            assert_eq!(deletion_allowed(&sd[..n]), None);
+            assert_eq!(deletion_allowed(&sd[..n], false), None);
         }
         sd[28] = 1;
-        assert_eq!(deletion_allowed(&sd), Some(false));
+        assert_eq!(deletion_allowed(&sd, false), Some(false));
+        assert_eq!(deletion_allowed(&sd, true), Some(true));
+        sd[32..36].copy_from_slice(&2u32.to_le_bytes());
+        assert_eq!(deletion_allowed(&sd, true), Some(false));
         sd[37] = 2;
-        assert_eq!(deletion_allowed(&sd), None);
+        assert_eq!(deletion_allowed(&sd, false), None);
         sd[37] = 1;
         sd[30] = 0;
-        assert_eq!(deletion_allowed(&sd), None);
+        assert_eq!(deletion_allowed(&sd, false), None);
     }
     #[test]
     fn write_outcome_requires_confirmation_and_never_retries() {

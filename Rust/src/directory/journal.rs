@@ -478,6 +478,33 @@ mod tests {
     }
 
     #[test]
+    fn undo_claim_is_atomic_scoped_and_unavailable_after_a_lost_reply() {
+        reset();
+        let id = "11111111-2222-4333-8444-555555555555";
+        let parent = "22222222-2222-4333-8444-555555555555";
+        let mut item = json!({"type":"action","kind":"ou","operation":"ouCreate","state":"pending",
+            "dn":format!("OU=Exemple,OU=Test,{}",active().scope),"parentId":parent,"id":"","name":"Exemple"});
+        let token = insert("A", item.clone()).unwrap();
+        item["id"] = json!(id);
+        assert!(recent_ou("A", &item).is_err());
+        let reply = json!({"id":id,"createdStamp":format!("{parent}:100")});
+        finish("A", &token, "verified", Some(&reply)).unwrap();
+        assert!(recent_ou("B", &item).is_err());
+        let proof = recent_ou("A", &item).unwrap();
+        item["operation"] = json!("ouDelete");
+        assert!(insert("A", item.clone()).is_err());
+        item["proof"] = proof;
+        assert!(insert("B", item.clone()).is_err());
+        let prior = insert("A", item.clone()).unwrap();
+        assert!(insert("A", item.clone()).is_err());
+        finish("A", &prior, "unknown", None).unwrap();
+        assert!(insert("A", item).is_err());
+        let rows = snapshot("A", &json!({"op":"read"})).unwrap();
+        assert_eq!(rows.as_array().unwrap().len(), 2);
+        assert!(rows[0].get("proof").is_none());
+    }
+
+    #[test]
     fn manual_review_never_certifies_an_uncertain_result_or_replays_it() {
         reset();
         let token = insert("A", json!({"state":"unknown","type":"action"})).unwrap();

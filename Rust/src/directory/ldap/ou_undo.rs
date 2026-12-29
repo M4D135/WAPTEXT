@@ -38,6 +38,7 @@ fn eligible(session: &Session, t: &Target<'_>, proof: &Value, check: &Check) -> 
     if exists(session, t.dn, "(objectClass=*)", LDAP_SCOPE_ONELEVEL, check)? {
         return Err(BLOCKED.into());
     }
+    super::group_lifecycle::parent_protection(session, t.parent, field(proof, "parentId"), check)?;
     protection(session, t.dn, t.id, Kind::Branch, check)?;
     let filter="(&(objectClass=organizationalUnit)(!(isDeleted=TRUE))(!(isCriticalSystemObject=TRUE))(!(adminCount=1))(!(gPLink=*))(!(managedBy=*))(!(memberOf=*)))";
     let keys = [
