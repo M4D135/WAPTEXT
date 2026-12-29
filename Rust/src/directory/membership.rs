@@ -27,6 +27,19 @@ pub(super) struct Plan<'a> {
     pub(super) add: bool,
 }
 
+pub(super) fn reserved_group(name: &str, account: &str) -> bool {
+    [
+        "DnsAdmins",
+        "Exchange Trusted Subsystem",
+        "Exchange Windows Permissions",
+        "Organization Management",
+        "Enterprise Key Admins",
+        "Key Admins",
+    ]
+    .iter()
+    .any(|reserved| name.eq_ignore_ascii_case(reserved) || account.eq_ignore_ascii_case(reserved))
+}
+
 fn target(v: &Value) -> Result<Target<'_>> {
     let request = browse::Request::parse(&json!({
         "action":"DirectoryBrowse","op":"detail","kind":v["kind"],"dn":v["dn"],"id":v["id"]
@@ -57,20 +70,7 @@ fn target(v: &Value) -> Result<Target<'_>> {
         account: text("account")?,
     };
     if (target.kind == Kind::Computer) != target.account.ends_with('$')
-        || target.kind == Kind::Group
-            && [
-                "DnsAdmins",
-                "Exchange Trusted Subsystem",
-                "Exchange Windows Permissions",
-                "Organization Management",
-                "Enterprise Key Admins",
-                "Key Admins",
-            ]
-            .iter()
-            .any(|reserved| {
-                target.name.eq_ignore_ascii_case(reserved)
-                    || target.account.eq_ignore_ascii_case(reserved)
-            })
+        || target.kind == Kind::Group && reserved_group(target.name, target.account)
     {
         return Err(PROTECTED.into());
     }

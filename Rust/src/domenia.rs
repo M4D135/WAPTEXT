@@ -6,6 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use time::OffsetDateTime;
 
+mod group_lifecycle;
 mod groups;
 mod ldap_query;
 mod lockouts;
@@ -142,6 +143,8 @@ impl Filter {
             &[
                 ("", "Tous"),
                 ("pwdExpired", "Mot de passe expiré"),
+                ("pwdSoon", "Expiration sous 14 jours"),
+                ("pwdFuture", "Expiration au-delà de 14 jours"),
                 ("mustChange", "Changement de mot de passe requis"),
                 ("pwdNever", "Mot de passe sans expiration"),
                 ("pwdUnknown", "Expiration inconnue"),
@@ -157,6 +160,18 @@ impl Filter {
                 ("inactive90", "Au moins 90 jours"),
                 ("inactive180", "Au moins 180 jours"),
                 ("undated", "Date inconnue"),
+            ],
+        ),
+        (
+            "userActivity",
+            "Dernière connexion AD de l’utilisateur",
+            &[
+                ("", "Toutes"),
+                ("userRecent", "Moins de 30 jours"),
+                ("userInactive30", "Au moins 30 jours"),
+                ("userInactive90", "Au moins 90 jours"),
+                ("userInactive180", "Au moins 180 jours"),
+                ("userUndated", "Date inconnue"),
             ],
         ),
         (
@@ -302,8 +317,23 @@ impl Reading {
                     user && row["locked"].as_bool() == Some(criterion == "locked")
                 }
                 "lockUnknown" => user && !row["locked"].is_boolean(),
-                "pwdExpired" | "mustChange" | "pwdNever" => user && row[criterion] == true,
-                "pwdUnknown" => user && !row["pwdExpired"].is_boolean() && row["pwdNever"] != true,
+                "pwdExpired" => {
+                    user && (row["pwdExpired"] == true || row["pwdExpiry"] == "expired")
+                }
+                "mustChange" => user && row["mustChange"] == true,
+                "pwdNever" => user && (row["pwdNever"] == true || row["pwdExpiry"] == "never"),
+                "pwdSoon" => user && row["pwdExpiry"] == "soon",
+                "pwdFuture" => user && row["pwdExpiry"] == "future",
+                "pwdUnknown" => {
+                    user && matches!(field(row, "pwdExpiry"), "" | "unknown")
+                        && row["pwdExpired"] != true
+                        && row["pwdNever"] != true
+                }
+                "userRecent" => user && age.is_some_and(|days| days < 30),
+                "userInactive30" => user && age.is_some_and(|days| days >= 30),
+                "userInactive90" => user && age.is_some_and(|days| days >= 90),
+                "userInactive180" => user && age.is_some_and(|days| days >= 180),
+                "userUndated" => user && age.is_none(),
                 "expired" | "soon" | "future" | "never" => {
                     user && row["accountExpiry"] == criterion
                 }
@@ -367,6 +397,8 @@ impl Reading {
         if let Some(fields) = value.as_object_mut() {
             fields.remove("lastLogonDays");
             fields.remove("changedDays");
+            fields.remove("pwdExpiry");
+            fields.remove("accountExpiry");
         }
         value
     }
@@ -442,6 +474,7 @@ pub struct State {
     preview: Option<usize>,
     detail: Option<Value>,
     membership: Option<Value>,
+    group_plan: Option<group_lifecycle::Draft>,
     pair: [Option<Value>; 2],
     groups: String,
     observations: Filter,
@@ -486,6 +519,7 @@ impl State {
         matches
     }
     fn close(&mut self) {
+        self.group_plan = None;
         self.membership = None;
         self.detail = None;
         self.preview = None;
@@ -630,6 +664,9 @@ impl State {
     pub(crate) fn recovery_request(&self, input: &Value) -> Result<Value, String> {
         let form = input.as_object().filter(|v| v.len() == 1).ok_or(REREAD)?;
         let op = form.get("op").and_then(Value::as_str).ok_or(REREAD)?;
+        if matches!(op, "groupCreate" | "groupDelete") {
+            return self.group_request(op);
+        }
         if matches!(
             op,
             "groupAdd" | "groupRemove" | "passwordChange" | "passwordReset"
@@ -729,7 +766,13 @@ impl State {
         let index = Index::new(hosts);
         let mut response = json!({});
         let op = field(input, "op");
+        if !matches!(op, "groupCreate" | "groupDelete" | "open") {
+            self.group_plan = None;
+        }
         match op {
+            "prepareGroupCreate" | "prepareGroupDelete" => self.prepare_group(input, query)?,
+            "cancelGroupPlan" => self.group_plan = None,
+            "groupCreate" | "groupDelete" => response = self.execute_group(input, query)?,
             "open" => (),
             "search" | "observations" | "comparison" | "history" | "archive" => {
                 self.tab = match op {
@@ -773,23 +816,30 @@ impl State {
                     "query":text,"prefix":prefix,"recursive":field(input,"recursive")=="1"});
                 self.search(request, query, false, None)?
             }
-            "findGroup" | "findMember" => {
+            "findGroup" | "findMember" | "findManager" => {
                 let detail = self
                     .detail
                     .as_ref()
                     .filter(|_| self.tab == "search")
                     .ok_or(STALE)?;
-                let (attribute, kind) = if op == "findGroup" {
-                    ("groups", "group")
-                } else if detail["kind"] == "group" {
-                    ("members", "all")
+                let (dn, kind) = if op == "findManager" {
+                    (field(detail, "manager"), "all")
                 } else {
-                    return Err(STALE.into());
+                    let (attribute, kind) = if op == "findGroup" {
+                        ("groups", "group")
+                    } else if detail["kind"] == "group" {
+                        ("members", "all")
+                    } else {
+                        return Err(STALE.into());
+                    };
+                    (
+                        detail[attribute]
+                            .get(key(input)?)
+                            .and_then(Value::as_str)
+                            .ok_or(STALE)?,
+                        kind,
+                    )
                 };
-                let dn = detail[attribute]
-                    .get(key(input)?)
-                    .and_then(Value::as_str)
-                    .ok_or(STALE)?;
                 let (name, parent) = relations::target(dn).ok_or(STALE)?;
                 let req = json!({"action":"DirectoryBrowse","op":"list","base":parent,"kind":kind,
                     "query":name,"prefix":false,"recursive":false});

@@ -1,7 +1,7 @@
 //! WinLDAP. Deux lectures BASE et une comparaison du lien, sans télécharger
 //! la liste des membres, y compris pour un groupe dépassant 1 500 membres.
 use super::super::{
-    browse::{self, Kind},
+    browse,
     membership::{
         execute, ordinary_account, ordinary_group, ordinary_sid, ordinary_token, same_domain, Plan,
         State, Target, DENIED, INVALID, PROTECTED,

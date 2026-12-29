@@ -43,13 +43,23 @@ fn account_status(row: &Value) -> String {
                 parts.push(title)
             }
         }
+        if row["pwdExpiry"] == "soon" {
+            parts.push("Mot de passe à échéance sous 14 jours");
+        }
         match field(row, "accountExpiry") {
             "expired" => parts.push("Compte expiré"),
             "soon" => parts.push("Compte à échéance sous 14 jours"),
             _ => (),
         }
     }
-    parts.join(" · ")
+    let mut result = parts.join(" · ");
+    if let Some(days) = row["lastLogonDays"].as_u64().filter(|n| *n >= 30) {
+        let _ = write!(
+            result,
+            " · Dernière connexion AD estimée il y a {days} jours"
+        );
+    }
+    result
 }
 fn account_details(out: &mut String, row: &Value) {
     let expiry = match field(row, "accountExpiry") {
@@ -412,6 +422,7 @@ impl State {
             "comparison" => self.compare_panel(&mut out),
             _ => {
                 self.explorer(&mut out);
+                self.group_tools(&mut out);
                 if let Some(reading) = self.current() {
                     if let Some(i) = self.preview {
                         self.object_panel(
@@ -571,7 +582,7 @@ impl State {
                 ("account", "Compte"),
                 ("kind", "Type"),
                 ("modified", "Modification la plus récente"),
-                ("activity", "Connexion de poste la plus ancienne"),
+                ("activity", "Connexion AD la plus ancienne"),
                 ("count", "Nombre de postes"),
             ],
         );
@@ -585,7 +596,9 @@ impl State {
         );
         for &(key, title, choices) in Filter::OPTIONS {
             let applicable = match key {
-                "lock" | "expiry" | "passwordState" => matches!(object_kind, "all" | "user"),
+                "lock" | "expiry" | "passwordState" | "userActivity" => {
+                    matches!(object_kind, "all" | "user")
+                }
                 "activity" => matches!(object_kind, "all" | "computer"),
                 "presence" | "state" => object_kind != "group",
                 _ => true,
@@ -596,8 +609,8 @@ impl State {
             }
         }
         out.push_str("</div>");
-        if matches!(object_kind, "all" | "computer") {
-            out.push_str("<small>La dernière connexion AD du poste est une estimation répliquée. Elle ne mesure pas son activité réseau ni son dernier contact WAPT.</small>");
+        if object_kind != "group" {
+            out.push_str("<small>La dernière connexion AD est une estimation répliquée. Les dates inconnues restent séparées. Elle ne mesure pas le dernier contact WAPT.</small>");
         }
         if r.delta.is_empty() {
             out.push_str("<small>La comparaison nécessite deux lectures complètes de la même recherche. Utilisez Actualiser.</small>");
@@ -698,6 +711,37 @@ impl State {
                 }
             }
         }
+        if detail {
+            if let Some(label) = row["groupType"]
+                .as_i64()
+                .and_then(|v| i32::try_from(v).ok())
+                .and_then(crate::directory::group_lifecycle::group_label)
+            {
+                let _ = write!(out, "<div><dt>Groupe</dt><dd>{}</dd></div>", e(&label));
+            }
+            for (key, title) in [
+                ("upn", "Identifiant principal"),
+                ("mail", "Adresse de messagerie"),
+                ("phone", "Téléphone"),
+                ("title", "Fonction"),
+                ("manager", "Responsable"),
+                ("description", "Description"),
+            ] {
+                if key == "manager" && relations::target(field(row, key)).is_some() {
+                    let _ = write!(
+                        out,
+                        r#"<div><dt>{title}</dt><dd><button class="link" data-op="findManager">{}</button></dd></div>"#,
+                        label(row, key)
+                    );
+                } else if !field(row, key).is_empty() {
+                    let _ = write!(
+                        out,
+                        "<div><dt>{title}</dt><dd>{}</dd></div>",
+                        label(row, key)
+                    );
+                }
+            }
+        }
         out.push_str("</dl>");
         warn(out, field(row, "localWarning"));
         if detail && matches!(field(row, "kind"), "user" | "computer") {
@@ -788,7 +832,9 @@ impl State {
         }
         if detail {
             self.management_panel(out, row);
+            self.group_delete_button(out, row);
             self.render_lockouts(row, out);
+            self.object_history(out, row);
             self.compare_detail(out, row);
             out.push_str(r#"<div class="actions"><button class="outline" data-op="saveCard">Conserver pour comparaison</button><button class="link" data-op="records">Ouvrir les relevés locaux</button></div>"#);
             let _ = write!(

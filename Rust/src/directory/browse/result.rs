@@ -1,6 +1,6 @@
 //! Projection côté Rust. Les lignes, y compris les groupes d’un membre,
-//! restent dans le périmètre de l’établissement. Aucun champ libre ni
-//! identifiant de connexion du technicien ne figure dans les réponses.
+//! restent dans le périmètre de l’établissement. Seule la fiche détaillée
+//! reçoit les coordonnées et la description de l’objet.
 use super::super::{beneath, card, json, split_dn, Data, HashSet, Value};
 use super::{in_scope, text, Kind, Request, Result, STALE};
 
@@ -30,6 +30,14 @@ pub(in super::super) struct Object {
     pub(in super::super) os: String,
     pub(in super::super) department: String,
     pub(in super::super) office: String,
+    pub(in super::super) upn: String,
+    pub(in super::super) mail: String,
+    pub(in super::super) phone: String,
+    pub(in super::super) title: String,
+    pub(in super::super) manager: String,
+    pub(in super::super) description: String,
+    pub(in super::super) group_type: String,
+    pub(in super::super) usn_changed: String,
     pub(in super::super) changed: String,
     pub(in super::super) groups: card::Groups,
     pub(in super::super) members: card::Groups,
@@ -66,6 +74,15 @@ impl Delegation {
     }
 }
 
+fn deadline(until: Option<time::OffsetDateTime>, now: time::OffsetDateTime) -> &'static str {
+    match until {
+        None => "unknown",
+        Some(t) if t <= now => "expired",
+        Some(t) if t - now <= time::Duration::days(14) => "soon",
+        Some(_) => "future",
+    }
+}
+
 // Un attribut illisible ne constitue jamais une preuve de bonne santé du compte.
 fn user_status(row: &mut Value, o: &Object, detail: bool, now: time::OffsetDateTime) {
     use super::super::recovery::{display_utc, filetime};
@@ -80,14 +97,21 @@ fn user_status(row: &mut Value, o: &Object, detail: bool, now: time::OffsetDateT
         raw => filetime(raw).map(|_| false),
     });
     let until = filetime(&o.expires);
-    row["accountExpiry"] = json!(match until {
-        None if matches!(o.expires.as_str(), "0" | "9223372036854775807") => "never",
-        None => "unknown",
-        Some(t) if t <= now => "expired",
-        Some(t) if t - now <= time::Duration::days(14) => "soon",
-        Some(_) => "future",
+    row["accountExpiry"] = json!(match o.expires.as_str() {
+        "0" | "9223372036854775807" => "never",
+        _ => deadline(until, now),
+    });
+    // MS-ADTS 3.1.1.4.5.33. Une échéance de mot de passe nulle peut
+    // correspondre à un changement imposé. Seul le maximum signifie
+    // absence d’échéance. Le bit d’expiration reste une indication séparée.
+    row["pwdExpiry"] = json!(match o.pwd_expires.as_str() {
+        "9223372036854775807" => "never",
+        _ if never == Some(true) => "never",
+        _ if row["pwdExpired"] == true => "expired",
+        raw => deadline(filetime(raw), now),
     });
     row["accountUntil"] = json!(until.map(display_utc).unwrap_or_default());
+    last_logon(row, &o.last_logon, detail, now);
     if detail {
         // Un ancien lockoutTime peut subsister après expiration du verrouillage.
         row["lockout"] = json!(o
@@ -100,7 +124,6 @@ fn user_status(row: &mut Value, o: &Object, detail: bool, now: time::OffsetDateT
         row["pwdStamp"] = json!(o.pwd_set);
         row["pwdSetAt"] = json!(date(&o.pwd_set));
         row["pwdUntil"] = json!(date(&o.pwd_expires));
-        row["lastLogonApprox"] = json!(date(&o.last_logon));
     }
 }
 
@@ -117,8 +140,8 @@ fn changed_status(row: &mut Value, raw: &str, now: time::OffsetDateTime) {
 }
 
 // lastLogonTimestamp est une approximation répliquée par AD. Une valeur
-// absente ou future ne permet aucune conclusion sur l’inactivité d’un poste.
-fn computer_logon(row: &mut Value, raw: &str, detail: bool, now: time::OffsetDateTime) {
+// absente ou future ne permet aucune conclusion sur l’inactivité d’un compte.
+fn last_logon(row: &mut Value, raw: &str, detail: bool, now: time::OffsetDateTime) {
     use super::super::recovery::{display_utc, filetime};
     let seen = filetime(raw);
     row["lastLogonDays"] = json!(seen.and_then(|t| days_since(t, now)));
@@ -229,7 +252,7 @@ impl<'a> Rows<'a> {
         if actual == Kind::User {
             user_status(&mut row, &o, q.id.is_some(), self.now);
         } else if actual == Kind::Computer {
-            computer_logon(&mut row, &o.last_logon, q.id.is_some(), self.now);
+            last_logon(&mut row, &o.last_logon, q.id.is_some(), self.now);
         }
         if q.id.is_some() {
             if matches!(actual, Kind::User | Kind::Computer) {
@@ -248,7 +271,29 @@ impl<'a> Rows<'a> {
             row["department"] = json!(safe(&o.department));
             row["office"] = json!(safe(&o.office));
             row["os"] = json!(safe(&o.os));
+            row["description"] = json!(safe(&o.description));
+            if matches!(actual, Kind::User | Kind::Group) {
+                row["mail"] = json!(safe(&o.mail));
+                row["manager"] = json!(if in_scope(&o.manager, true) {
+                    o.manager.as_str()
+                } else {
+                    ""
+                });
+            }
+            if actual == Kind::User {
+                row["upn"] = json!(safe(&o.upn));
+                row["phone"] = json!(safe(&o.phone));
+                row["title"] = json!(safe(&o.title));
+            }
             if actual == Kind::Group {
+                row["groupType"] = json!(o.group_type.parse::<i32>().ok());
+                row["usnChanged"] = json!(o
+                    .usn_changed
+                    .parse::<u64>()
+                    .ok()
+                    .filter(|v| *v > 0 && *v <= i64::MAX as u64)
+                    .map(|v| v.to_string())
+                    .unwrap_or_default());
                 let (members, partial) = relation(o.members);
                 self.missing |= partial;
                 row["members"] = json!(members);
@@ -356,6 +401,44 @@ mod tests {
     }
 
     #[test]
+    fn password_expiry_and_user_last_logon_do_not_depend_on_account_expiration() {
+        let mut user = Object {
+            expires: "0".into(),
+            flags: "512".into(),
+            last_logon: "116418816000000000".into(),
+            ..Default::default()
+        };
+        for (raw, expected) in [
+            ("", "unknown"),
+            ("0", "unknown"),
+            ("illisible", "unknown"),
+            ("9223372036854775807", "never"),
+            ("116444736000000000", "expired"),
+            ("116444736000000001", "soon"),
+            ("116456832000000000", "soon"),
+            ("116456832000000001", "future"),
+        ] {
+            user.pwd_expires = raw.into();
+            let row = project(&user, false);
+            assert_eq!(row["accountExpiry"], "never");
+            assert_eq!(row["pwdExpiry"], expected, "{raw}");
+            assert_eq!(row["lastLogonDays"], 30);
+            assert!(row.get("lastLogonApprox").is_none());
+            assert!(row.get("pwdUntil").is_none());
+        }
+        user.pwd_expires.clear();
+        user.computed = (0x800000).to_string();
+        assert_eq!(project(&user, false)["pwdExpiry"], "expired");
+        user.computed.clear();
+        user.flags = (512 + 0x10000).to_string();
+        assert_eq!(project(&user, false)["pwdExpiry"], "never");
+        user.last_logon = "116444736000000001".into();
+        let row = project(&user, true);
+        assert!(row["lastLogonDays"].is_null());
+        assert_eq!(row["lastLogonApprox"], "");
+    }
+
+    #[test]
     fn password_dates_are_detail_only_and_zero_requires_an_expiry_policy() {
         let mut user = Object {
             flags: "512".into(),
@@ -408,13 +491,13 @@ mod tests {
         let now = OffsetDateTime::UNIX_EPOCH;
         let mut row = json!({});
         for raw in ["", "0", "inconnu", "116444736000000001"] {
-            computer_logon(&mut row, raw, false, now);
+            last_logon(&mut row, raw, false, now);
             assert!(row["lastLogonDays"].is_null());
         }
-        computer_logon(&mut row, "116444736000000000", false, now);
+        last_logon(&mut row, "116444736000000000", false, now);
         assert_eq!(row["lastLogonDays"], 0);
         assert!(row.get("lastLogonApprox").is_none());
-        computer_logon(
+        last_logon(
             &mut row,
             "116444736000000000",
             true,

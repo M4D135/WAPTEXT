@@ -385,6 +385,68 @@ fn detail_must_still_match_the_requested_identity() {
     assert!(r.get("members").is_none());
 }
 #[test]
+fn contact_and_group_metadata_are_only_available_on_the_corresponding_detail() {
+    let manager = format!("CN=Responsable,OU=Test,{}", root());
+    for (category, kind) in [
+        ("Person", "user"),
+        ("Computer", "computer"),
+        ("Group", "group"),
+    ] {
+        for full in [false, true] {
+            let request = Request::parse(&if full { detail(kind) } else { list() }).unwrap();
+            let mut rows = Rows::new(&request);
+            let mut obj = sample(category);
+            if !full {
+                obj.dn = format!("CN=Exemple,{}", root());
+            }
+            obj.upn = "exemple@example.test".into();
+            obj.mail = "contact@example.test".into();
+            obj.manager = manager.clone();
+            obj.title = "Technicien".into();
+            obj.phone = "000".into();
+            obj.description = "Exemple".into();
+            obj.group_type = "-2147483646".into();
+            obj.usn_changed = "9007199254740993".into();
+            rows.push(obj).unwrap();
+            let row = &rows.finish().unwrap()["rows"][0];
+            assert_eq!(row.get("description").is_some(), full);
+            for key in ["mail", "manager"] {
+                assert_eq!(row.get(key).is_some(), full && kind != "computer");
+            }
+            for key in ["upn", "phone", "title"] {
+                assert_eq!(row.get(key).is_some(), full && kind == "user");
+            }
+            for key in ["groupType", "usnChanged"] {
+                assert_eq!(row.get(key).is_some(), full && kind == "group");
+            }
+            if full && kind == "group" {
+                assert_eq!(row["manager"], manager);
+                assert_eq!(row["groupType"], -2147483646i32);
+                assert_eq!(row["usnChanged"], "9007199254740993");
+            }
+        }
+    }
+}
+
+#[test]
+fn contact_detail_drops_foreign_manager_and_malformed_group_metadata() {
+    let request = Request::parse(&detail("group")).unwrap();
+    let mut rows = Rows::new(&request);
+    let mut obj = sample("Group");
+    obj.manager = "CN=Responsable,DC=example,DC=test".into();
+    obj.description = "x".repeat(513);
+    obj.mail = "contact\n@example.test".into();
+    obj.group_type = "2147483648".into();
+    obj.usn_changed = "-1".into();
+    rows.push(obj).unwrap();
+    let row = &rows.finish().unwrap()["rows"][0];
+    for key in ["manager", "description", "mail", "usnChanged"] {
+        assert_eq!(row[key], "", "{key}");
+    }
+    assert!(row["groupType"].is_null());
+}
+
+#[test]
 fn group_relations_are_direct_bounded_and_in_scope() {
     let q = Request::parse(&detail("group")).unwrap();
     let mut rows = Rows::new(&q);

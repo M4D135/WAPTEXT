@@ -68,6 +68,23 @@ impl Drop for Values {
 }
 pub(super) struct Entry(pub(super) *mut LDAP, pub(super) *mut LDAPMessage);
 impl Entry {
+    // WinLDAP renvoie aussi NULL quand la lecture échoue. Ne jamais
+    // confondre l’erreur avec un attribut facultatif absent.
+    pub(super) fn missing<T>(&self) -> Result<Option<T>> {
+        let mut status = u32::MAX;
+        unsafe {
+            ok(ldap_get_optionW(
+                self.0,
+                LDAP_OPT_ERROR_NUMBER as i32,
+                (&mut status as *mut u32).cast(),
+            ))?;
+        }
+        match status {
+            0 | 16 => Ok(None), // LDAP_SUCCESS, LDAP_NO_SUCH_ATTRIBUTE
+            _ => Err(INVALID.into()),
+        }
+    }
+
     pub(super) fn with_text<T>(
         &self,
         key: &str,
@@ -76,10 +93,14 @@ impl Entry {
         unsafe {
             let values = ldap_get_valuesW(self.0, self.1, &HSTRING::from(key));
             if values.is_null() {
-                return Ok(None);
+                return self.missing();
             }
             let data = Values(values);
-            if ldap_count_valuesW(Some(data.0.cast())) != 1 || (*values).is_null() {
+            let count = ldap_count_valuesW(Some(data.0.cast()));
+            if count == 0 && (*values).is_null() {
+                return Ok(None);
+            }
+            if count != 1 || (*values).is_null() {
                 return Err(INVALID.into());
             }
             let first = *values;

@@ -140,12 +140,18 @@ fn insert(owner: &str, mut record: Value) -> Result<String> {
     })?;
     Ok(token)
 }
-fn finish(owner: &str, token: &str, state: &str) -> Data {
+fn finish(owner: &str, token: &str, state: &str, created_id: Option<&str>) -> Data {
     edit(owner, Access::Receipt, |rows, _| {
         let entry = rows
             .iter_mut()
             .find(|r| r["token"] == token && r["type"] == "action" && r["state"] == "pending")
             .ok_or(EXPIRED)?;
+        if entry["operation"] == "groupCreate" && state == "verified" {
+            let id = created_id
+                .filter(|s| super::group_lifecycle::guid(s))
+                .ok_or(EXPIRED)?;
+            entry["id"] = json!(id);
+        }
         entry["state"] = json!(state);
         Ok(Value::Null)
     })
@@ -297,6 +303,7 @@ impl Directory {
         let mut item = json!({"type":"action","operation":req["operation"],"kind":o["kind"],
             "name":o["name"],"id":o["id"],"dn":o["dn"],"state":"pending"});
         match field(req, "action") {
+            "DirectoryGroup" => self.change_group(req, stop),
             "DirectoryMembership" => {
                 super::membership::question(req)?;
                 item["group"] = req["group"].clone();
@@ -363,7 +370,8 @@ impl Directory {
             Ok(data) if op == "Rename" && data["Confirmed"] == true => "partial",
             _ => "unknown",
         };
-        if finish(&owner, &token, state).is_err() {
+        let created_id = reply.as_ref().ok().and_then(|v| v["id"].as_str());
+        if finish(&owner, &token, state, created_id).is_err() {
             if let Ok(data) = reply.as_mut() {
                 data["message"] = json!(format!(
                     "{} Le reçu local reste à vérifier. Ne rejouez pas l’ordre.",
@@ -447,7 +455,7 @@ mod tests {
         let remove = json!({"op":"remove","token":first});
         assert_eq!(snapshot("b", &remove).unwrap_err(), EXPIRED);
         let receipt = insert("c", json!({"type":"action","state":"pending"})).unwrap();
-        finish("c", &receipt, "verified").unwrap();
+        finish("c", &receipt, "verified", None).unwrap();
         assert_eq!(snapshot("c", &read).unwrap()[0]["state"], "verified");
         snapshot("a", &remove).unwrap();
         insert("b", json!({"type":"card"})).unwrap();
@@ -530,13 +538,13 @@ mod tests {
         let other = insert(&a, json!({"type":"card"})).unwrap();
         let read = json!({"op":"read"});
         assert_eq!(snapshot(&b, &read).unwrap(), json!([]));
-        assert!(finish(&b, &token, "verified").is_err());
+        assert!(finish(&b, &token, "verified", None).is_err());
         let items = snapshot(&a, &read).unwrap();
         assert_eq!(items[1]["state"], "pending");
         assert!(items[0].get("owner").is_none());
         assert!(snapshot(&a, &json!({"op":"remove","token":token})).is_err());
-        finish(&a, &token, "partial").unwrap();
-        assert!(finish(&a, &token, "verified").is_err());
+        finish(&a, &token, "partial", None).unwrap();
+        assert!(finish(&a, &token, "verified", None).is_err());
         let rest = snapshot(&a, &json!({"op":"remove","token":other})).unwrap();
         assert_eq!(rest[0]["state"], "partial");
         assert!(insert(&a, json!({"type":"card","data":"x".repeat(MAX_BYTES)})).is_err());

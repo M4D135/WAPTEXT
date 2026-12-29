@@ -3,10 +3,11 @@
 use super::*;
 mod lockouts_reader;
 pub(super) use lockouts_reader::lockout_target;
-pub(crate) mod reader;
-mod recovery;
+pub(super) mod group_lifecycle;
 pub(super) mod membership;
 pub(super) mod password;
+pub(crate) mod reader;
+mod recovery;
 use reader::{ok, Entry, Session, Values, INVALID};
 use std::ptr::null_mut;
 use windows::core::HSTRING;
@@ -58,7 +59,7 @@ impl Entry {
         unsafe {
             let values = ldap_get_values_lenW(self.0, self.1, &HSTRING::from(key));
             if values.is_null() {
-                return Ok(None);
+                return self.missing();
             }
             let data = Binary(values);
             if ldap_count_values_len(data.0) != 1 || (*values).is_null() {
@@ -528,9 +529,11 @@ fn read_object(
     let delegation =
         explorer && detail && matches!(request.kind, browse::Kind::User | browse::Kind::Computer);
     let users = matches!(request.kind, browse::Kind::User | browse::Kind::All);
-    let logons =
-        matches!(request.kind, browse::Kind::Computer | browse::Kind::All) || detail && users;
+    let logons = users || request.kind == browse::Kind::Computer;
     let members = detail && request.kind == browse::Kind::Group;
+    // Les coordonnées de contact ne servent ni aux listes ni aux contrôles
+    // internes des écritures. Les lire uniquement à l'ouverture de la fiche.
+    let card = detail && explorer;
     let scope = if detail {
         LDAP_SCOPE_BASE
     } else if request.recursive {
@@ -567,12 +570,21 @@ fn read_object(
         ]);
     }
     if detail {
-        keys.extend([
-            "operatingSystem",
-            "department",
-            "physicalDeliveryOfficeName",
-            "memberOf;range=0-499",
-        ]);
+        keys.extend(["operatingSystem", "memberOf;range=0-499"]);
+    }
+    if card {
+        keys.extend(["description", "department", "physicalDeliveryOfficeName"]);
+        if users {
+            keys.extend([
+                "userPrincipalName",
+                "mail",
+                "telephoneNumber",
+                "title",
+                "manager",
+            ]);
+        } else if members {
+            keys.extend(["mail", "managedBy", "groupType", "uSNChanged"]);
+        }
     }
     if delegation {
         keys.push(EFFECTIVE);
@@ -588,9 +600,10 @@ fn read_object(
             "msDS-User-Account-Control-Computed",
             "pwdLastSet",
             "accountExpires",
+            "msDS-UserPasswordExpiryTimeComputed",
         ]);
         if detail {
-            keys.extend(["lockoutTime", "msDS-UserPasswordExpiryTimeComputed"]);
+            keys.push("lockoutTime");
         }
     }
     session.visit(
@@ -616,9 +629,27 @@ fn read_object(
             }
             if detail {
                 object.os = entry.get("operatingSystem")?;
-                object.department = entry.get("department")?;
-                object.office = entry.get("physicalDeliveryOfficeName")?;
                 object.groups = entry.card_groups();
+            }
+            if card {
+                // Un texte facultatif absent, multivalué ou mal formé ne
+                // doit ni bloquer la fiche ni fournir une identité de secours.
+                let optional = |key| entry.get(key).unwrap_or_default();
+                object.description = optional("description");
+                object.department = optional("department");
+                object.office = optional("physicalDeliveryOfficeName");
+                if users {
+                    object.upn = optional("userPrincipalName");
+                    object.mail = optional("mail");
+                    object.phone = optional("telephoneNumber");
+                    object.title = optional("title");
+                    object.manager = optional("manager");
+                } else if members {
+                    object.mail = optional("mail");
+                    object.manager = optional("managedBy");
+                    object.group_type = optional("groupType");
+                    object.usn_changed = optional("uSNChanged");
+                }
             }
             if delegation {
                 object.delegation = entry.delegation();
@@ -633,9 +664,9 @@ fn read_object(
                 object.computed = entry.get("msDS-User-Account-Control-Computed")?;
                 object.pwd_set = entry.get("pwdLastSet")?;
                 object.expires = entry.get("accountExpires")?;
+                object.pwd_expires = entry.get("msDS-UserPasswordExpiryTimeComputed")?;
                 if detail {
                     object.lockout = entry.get("lockoutTime")?;
-                    object.pwd_expires = entry.get("msDS-UserPasswordExpiryTimeComputed")?;
                 }
             }
             rows.push(object)

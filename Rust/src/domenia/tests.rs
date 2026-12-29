@@ -1116,6 +1116,7 @@ fn arbre_synthetique() {
         view["module"] = json!("Annuaire");
         view["revision"] = json!(0);
         views["locked"] = view;
+        group_views(&mut views);
         let output = std::path::PathBuf::from(path).with_file_name("arbre-ad.json");
         std::fs::write(output, views.to_string()).unwrap();
     }
@@ -1448,4 +1449,222 @@ fn first_member_needs_a_direct_comparison_if_both_lists_are_incomplete() {
             verified
         );
     }
+}
+
+const GROUP_ID: &str = "13333333-aaaa-4444-8444-111111111111";
+const OU_ID: &str = "24444444-bbbb-4333-8555-222222222222";
+
+fn create_form() -> Value {
+    json!({"op":"prepareGroupCreate","name":"Lecture","account":"g-lecture","description":"Accès en lecture","scope":"global","category":"security"})
+}
+fn group_container(state: &mut State) -> Value {
+    let base = &crate::enterprise::active().scope;
+    state.run(&json!({"op":"tree"}),&[],&[],&mut |_|Ok(json!({"op":"tree","base":base,"rows":[{"kind":"ou","id":OU_ID,"name":"Équipes","dn":format!("OU=Équipes,{base}")}]}))).unwrap();
+    local(state, json!({"op":"branch","key":"1"}), &[])
+}
+fn inspected(req: &Value) -> Data {
+    assert_eq!(req["action"], "DirectoryGroupInspect");
+    Ok(
+        json!({"parentId":OU_ID,"id":req["object"]["id"],"stamp":"36666666-abcd-4555-8666-111111111111:120",
+        "groupType":i32::MIN|2,"description":"Accès en lecture"}),
+    )
+}
+fn group_views(views: &mut Value) {
+    let mut state = State::default();
+    let mut save = |key: &str, mut v: Value| {
+        v["module"] = json!("Annuaire");
+        v["revision"] = json!(0);
+        views[key] = v;
+    };
+    save("groupOu", group_container(&mut state));
+    let prepare = state.run(&create_form(), &[], &[], &mut inspected).unwrap();
+    save("groupCreatePlan", prepare);
+    let command = json!({"op":"groupCreate"});
+    let req = state.recovery_request(&command).unwrap();
+    assert_eq!(req["object"]["parentId"], OU_ID);
+    assert_eq!(req["object"]["groupType"], i32::MIN | 2);
+    assert!(state
+        .recovery_request(&json!({"op":"groupCreate","id":GROUP_ID}))
+        .is_err());
+    let mut calls = 0;
+    let group = json!({"id":GROUP_ID,"name":"Lecture","account":"g-lecture","kind":"group","dn":req["object"]["dn"],
+        "members":[],"membersPartial":true,"groups":[],"groupsPartial":true,"description":"Accès en lecture","groupType":i32::MIN|2});
+    let view = state
+        .run(&command, &[], &[], &mut |q| {
+            calls += 1;
+            if calls == 1 {
+                assert_eq!(q, &req);
+                return Ok(json!({"verified":true,"id":GROUP_ID,"message":"Groupe créé et relu."}));
+            }
+            assert_eq!(q["action"], "DirectoryBrowse");
+            assert_eq!(q["id"], GROUP_ID);
+            assert_eq!(q["op"], if calls == 2 { "identity" } else { "detail" });
+            Ok(answer(
+                if calls == 2 { "list" } else { "detail" },
+                std::slice::from_ref(&group),
+            ))
+        })
+        .unwrap();
+    assert_eq!(calls, 3);
+    assert_eq!(view["verified"], true);
+    assert!(field(&view, "html").contains("prepareGroupDelete"));
+    save("groupCard", view);
+    assert!(state.recovery_request(&command).is_err());
+    let prepare = state
+        .run(
+            &json!({"op":"prepareGroupDelete"}),
+            &[],
+            &[],
+            &mut inspected,
+        )
+        .unwrap();
+    save("groupDeletePlan", prepare);
+    let command = json!({"op":"groupDelete"});
+    let expected = state.recovery_request(&command).unwrap();
+    assert_eq!(expected["object"]["id"], GROUP_ID);
+    assert!(state
+        .recovery_request(&json!({"op":"groupCreate"}))
+        .is_err());
+    let mut writes = 0;
+    let result = state
+        .run(&command, &[], &[], &mut |q| {
+            writes += 1;
+            assert_eq!(q, &expected);
+            Ok(json!({"verified":true,"id":GROUP_ID,"message":"Suppression vérifiée."}))
+        })
+        .unwrap();
+    assert_eq!(result["verified"], true);
+    assert_eq!(writes, 1);
+    assert!(
+        state.detail.is_none()
+            && state.current().is_none()
+            && state.recovery_request(&command).is_err()
+    );
+}
+
+#[test]
+fn group_identity_is_bound_to_the_tree_and_confirmed_once() {
+    group_views(&mut json!({}));
+}
+#[test]
+fn group_preview_expires_on_navigation_cancellation_or_replaced_unit() {
+    let mut state = State::default();
+    group_container(&mut state);
+    let input = create_form();
+    let command = json!({"op":"groupCreate"});
+    for action in [
+        json!({"op":"cancelGroupPlan"}),
+        json!({"op":"history"}),
+        json!({"op":"branch","key":"0"}),
+    ] {
+        state.run(&input, &[], &[], &mut inspected).unwrap();
+        assert!(state.recovery_request(&command).is_ok());
+        local(&mut state, action, &[]);
+        assert!(state.recovery_request(&command).is_err());
+        local(&mut state, json!({"op":"search"}), &[]);
+    }
+    local(&mut state, json!({"op":"branch","key":"1"}), &[]);
+    state.run(&input, &[], &[], &mut inspected).unwrap();
+    state.branches[1].guid = GROUP_ID.to_owned();
+    assert!(state.recovery_request(&command).is_err());
+    assert!(state.run(&input, &[], &[], &mut inspected).is_err());
+    assert!(state.group_plan.is_none());
+}
+
+#[test]
+fn never_send_injected_names_targets_or_a_visible_nonempty_group() {
+    let mut state = State::default();
+    group_container(&mut state);
+    for (key, value) in [
+        ("dn", "CN=Injection"),
+        ("name", "Test,OU=Test"),
+        ("account", "exemple$"),
+        ("name", "Test\u{202e}"),
+        ("account", "DnsAdmins"),
+        ("scope", "foreign"),
+        ("category", "0"),
+    ] {
+        let mut bad = create_form();
+        bad[key] = json!(value);
+        assert!(state.run(&bad, &[], &[], &mut no_network).is_err(), "{key}");
+    }
+    let (_, mut group) = relation_pair(true, false);
+    group["id"] = json!(GROUP_ID);
+    let mut root = State::default();
+    let html = account_panel(&mut root, &group);
+    assert!(field(&html, "html").contains("data-op=\"prepareGroupDelete\" disabled"));
+    assert!(root
+        .run(
+            &json!({"op":"prepareGroupDelete"}),
+            &[],
+            &[],
+            &mut no_network
+        )
+        .is_err());
+}
+
+#[test]
+fn account_inactivity_and_password_horizon_are_distinct_and_combined() {
+    let mut a = account(false);
+    a["lastLogonDays"] = json!(90);
+    a["pwdExpiry"] = json!("soon");
+    a["accountExpiry"] = json!("never");
+    let mut b = a.clone();
+    b["id"] = json!("another");
+    b["lastLogonDays"] = Value::Null;
+    let mut pc = object(2);
+    pc["lastLogonDays"] = json!(91);
+    let mut state = State::default();
+    list(&mut state, &[a.clone(), b, pc], &[]);
+    for (activity, n) in [
+        ("userInactive90", 1),
+        ("userInactive180", 0),
+        ("userUndated", 1),
+    ] {
+        local(
+            &mut state,
+            json!({"op":"filter","passwordState":"pwdSoon","userActivity":activity,"expiry":"never"}),
+            &[],
+        );
+        assert_eq!(state.current().unwrap().filtered(&Index::new(&[])).len(), n);
+    }
+    a["mail"] = json!("contact@example.test");
+    a["description"] = json!("<objet>");
+    let mut state = State::default();
+    let html = account_panel(&mut state, &a);
+    assert!(
+        field(&html, "html").contains("contact@example.test")
+            && field(&html, "html").contains("&lt;objet&gt;")
+    );
+}
+
+#[test]
+fn session_timeline_uses_only_the_same_identity_and_manager_link_uses_the_card() {
+    let mut state = State::default();
+    let mut user = account(false);
+    list(&mut state, &[user.clone()], &[]);
+    user["name"] = json!("Nouveau nom");
+    user["manager"] = json!(format!(
+        "CN=Responsable,{}",
+        crate::enterprise::active().scope
+    ));
+    let html = account_panel(&mut state, &user);
+    assert!(field(&html, "html").contains("Historique de cette session · 2"));
+    assert!(field(&html, "html").contains("data-op=\"findManager\""));
+    let mut manager = account(false);
+    manager["dn"] = user["manager"].clone();
+    manager["id"] = json!("42111111-2222-4333-8444-555555555555");
+    state
+        .run(
+            &json!({"op":"findManager","dn":"CN=Autre"}),
+            &[],
+            &[],
+            &mut |q| {
+                assert_eq!(q["query"], "Responsable");
+                assert_eq!(q["recursive"], false);
+                Ok(json!({"op":"list","base":q["base"],"rows":[manager]}))
+            },
+        )
+        .unwrap();
+    assert_eq!(state.current().unwrap().rows[0]["id"], manager["id"]);
 }

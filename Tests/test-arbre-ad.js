@@ -18,7 +18,9 @@ function bridge(views){
  const callbacks=[],steps=['open','root','expand','collapse','again','choose','pin','fold','filter','reveal','leaf','locked',
   'users','combined','peekUser','userCard','audit','nested','searchSaved','cardSaved','records'];
  // Doubles des boutons natifs. Aucune saisie de mot de passe dans la WebView.
- const labels={groupAdd:'Ajouter au groupe',groupRemove:'Retirer du groupe',passwordChange:'Changer le mot de passe',passwordReset:'Réinitialiser le mot de passe'};
+ const labels={groupAdd:'Ajouter au groupe',groupRemove:'Retirer du groupe',passwordChange:'Changer le mot de passe',passwordReset:'Réinitialiser le mot de passe',
+  groupCreate:'Créer le groupe',groupDelete:'Supprimer le groupe'};
+ let groupView='groupOu';
  const advanced={...views.open,html:views.open.html+`
   <section class="ad-test card">
    <div class="ad-membership"><form><label class="field">Objet<input name="lookup" value="Exemple"></label>
@@ -42,12 +44,19 @@ function bridge(views){
    if(action==='Init')return reply({api:false,page:'Annuaire',accounts:[],active:'',local:'LAB',target:''});
    if(action==='SaveStyle')return reply({style:req.style});
    if(action==='Studio'&&module==='Annuaire'){
+    if(views.groupTest&&!Object.hasOwn(labels,form.op)){
+     const next={open:'groupOu',prepareGroupCreate:'groupCreatePlan',prepareGroupDelete:'groupDeletePlan',
+      cancelGroupPlan:groupView==='groupCreatePlan'?'groupOu':'groupCard'}[form.op];
+     if(!next)throw new Error('Lecture inattendue de groupe');
+     groupView=next;window.sent.push(form);return reply(views[next])
+    }
     if(form.op==='ldapSearch'||form.op==='groupLookup'){window.sent.push(form);return reply(advanced)}
     if(form.op==='historyItem'){window.sent.push(form);return reply(views.open)}
     if(Object.hasOwn(labels,form.op)){
      window.sent.push(form);
      return setTimeout(()=>callbacks.forEach(f=>f({data:{action:'Confirmation',ok:true,
-      data:{operation:'Studio',token:'test-'+form.op,question:'Vérifiez la fiche de démonstration.',label:labels[form.op]}}})),8)
+      data:{operation:'Studio',token:'test-'+form.op,question:'Vérifiez la fiche de démonstration.',label:labels[form.op],
+       challenge:form.op==='groupDelete'&&!window.missingChallenge?'g-lecture':undefined}}})),8)
     }
    }
    if(action==='FindOU'&&req.resumeReceipt){
@@ -70,8 +79,9 @@ function bridge(views){
    }
    if(action==='Decision'){
     window.sent.push(req);
+    if(views.groupTest&&req.approved)groupView=req.token==='test-groupCreate'?'groupCard':'groupOu';
     return setTimeout(()=>callbacks.forEach(f=>f({data:{action:'Studio',ok:req.approved,
-     error:'Opération annulée.',data:{...views.open,verified:false,message:'État à vérifier.'}}})),8)
+     error:'Opération annulée.',data:views.groupTest?views[groupView]:{...views.open,verified:false,message:'État à vérifier.'}}})),8)
    }
    if(action!=='Studio'||module!=='Annuaire'||revision!==0||!steps.length)throw new Error('Lecture inattendue');
    window.sent.push(form);reply(views[steps.shift()])
@@ -195,7 +205,7 @@ function bridge(views){
   await page.evaluate(()=>document.getElementById('wxFeatures').open=true);
   await page.waitForFunction(()=>document.querySelector('[data-feature=ldapSearch]'));
   const total=await page.locator('#wxFeatures [data-feature]').count();
-  for(const key of switches)assert.equal(await page.locator('[data-feature="'+key+'"]').count(),1);
+  for(const key of [...switches,'groupCreate','groupDelete','objectHistory'])assert.equal(await page.locator('[data-feature="'+key+'"]').count(),1);
   await query.locator('[name=query]').fill('Ce champ ne part pas avec LDAP');
   await query.locator('[name=kind]').selectOption('computer');
   await query.locator('[name=recursive]').check();
@@ -255,10 +265,14 @@ function bridge(views){
   await control('filter').fill('exemple');
   await filters.locator('summary').click();
   await control('state').selectOption('enabled');
+  assert.equal(await control('activity').count(),0);
+  assert.equal(await control('userActivity').locator('option[value=userInactive90]').count(),1);
+  assert.equal(await control('userActivity').locator('option[value=userUndated]').count(),1);
+  assert.equal(await control('passwordState').locator('option[value=pwdSoon]').count(),1);
   await control('lock').selectOption('locked');
   await control('passwordState').selectOption('pwdNever');
   await call({op:'filter',column:'account',filter:'exemple',sort:'name',state:'enabled',
-   lock:'locked',expiry:'',passwordState:'pwdNever',presence:'',modified:'',changes:''},
+   lock:'locked',expiry:'',passwordState:'pwdNever',userActivity:'',presence:'',modified:'',changes:''},
    ()=>control('filter').press('Enter'));
   assert.equal(await action('peek').count(),1);
   assert.equal(await action('peek').textContent(),'Exemple');
@@ -271,6 +285,11 @@ function bridge(views){
   assert.equal(await action('lockouts').count(),1);
   assert.equal(await action('nestedGroups').count(),1);
   const card=page.locator('#Annuaire section.card.tint');
+  const history=card.locator('.ad-object-history');
+  assert(await history.isVisible());
+  await prefs(['objectHistory']);assert(await history.isHidden());
+  await history.locator('[data-op=archiveRow]').evaluateAll(nodes=>nodes.forEach(n=>n.click()));
+  await prefs([]);assert(await history.isVisible());
   assert.doesNotMatch(await card.textContent(),/PC-TEMOIN|Équipe indirecte/);
   await read('lockouts');
   assert.match(await card.textContent(),/10:42:00 UTC.*PC-TEMOIN/s);
@@ -318,8 +337,95 @@ function bridge(views){
   assert.deepEqual(await page.evaluate(()=>sent.slice(-2)),[
    {action:'Move',target:'EXEMPLE-4'},{action:'Decision',token:'move-check',approved:false}]);
   assert(await page.isDisabled('#move'));
+  await groupLifecycle(browser,views,html,url,errors);
   assert.equal(blocked,network);
   assert.deepEqual(errors,[]);
   console.log('Explorateur AD simulé, arbre, clavier, filtres combinés et LDAP, confirmations, groupes, relevés et '+total+' fonctions OK.');
  }finally{await browser.close()}
 })().catch(err=>{console.error(err);process.exitCode=1});
+
+// Les quatre vues proviennent des mêmes fiches que le moteur Rust.
+// Seul le transport est doublé. Aucun compte de domaine n’est nécessaire.
+async function groupLifecycle(browser,views,html,url,errors){
+ const page=await browser.newPage({viewport:{width:800,height:780},locale:'fr-FR'});
+ page.setDefaultTimeout(5000);
+ page.on('pageerror',err=>errors.push(err.message));
+ await page.addInitScript(bridge,{...views,groupTest:true});
+ await page.route('**/*',r=>{
+  if(r.request().url()===url)return r.fulfill({contentType:'text/html; charset=utf-8',body:html});
+  errors.push('Accès réseau inattendu');return r.abort()
+ });
+ await page.goto(url);
+ const panel=page.locator('#Annuaire'),box=page.locator('#confirmDialog');
+ const button=op=>panel.locator('[data-op="'+op+'"]');
+ const sent=()=>page.evaluate(()=>sent.at(-1)),idle=()=>page.waitForFunction(()=>!wxBusy());
+ const prefs=disabled=>page.evaluate(disabled=>dispatchEvent(new CustomEvent('wxPrefs',{detail:{disabled}})),disabled);
+ const form=panel.locator('.ad-group-create'),plan=panel.locator('.ad-group-plan');
+ const fits=async n=>assert(await n.evaluate(x=>x.scrollWidth<=x.clientWidth+1&&document.documentElement.scrollWidth<=innerWidth));
+ const disabled=async(op,key)=>{
+  const count=await page.evaluate(()=>sent.length);
+  await prefs([key]);
+  assert(await button(op).isHidden());
+  if(op==='prepareGroupDelete')assert(await panel.locator('.ad-group-delete').isHidden());
+  assert.equal(await page.evaluate(op=>send('Studio',{module:'Annuaire',form:{op}}),op),false);
+  assert.equal(await page.evaluate(()=>sent.length),count);
+  await prefs([])
+ };
+ await form.waitFor();await disabled('prepareGroupCreate','groupCreate');
+ const draft={name:'Lecture',account:'g-lecture',scope:'global',category:'security',description:'Accès en lecture'};
+ const prepare=async()=>{
+  if(!await form.evaluate(n=>n.open))await form.locator(':scope > summary').click();
+  for(const [key,value] of Object.entries(draft)){
+   const input=form.locator('[name="'+key+'"]');
+   if(key==='scope'||key==='category')await input.selectOption(value);else await input.fill(value)
+  }
+  await fits(form);
+  await form.locator('[name=account]').press('Enter');
+  await plan.waitFor();await idle();
+  assert.deepEqual(await sent(),{op:'prepareGroupCreate',...draft});
+  assert.equal(await box.isVisible(),false);
+  assert(await button('cancelGroupPlan').evaluate(n=>n===document.activeElement));
+  await fits(plan)
+ };
+ await prepare();
+ await disabled('groupCreate','groupCreate');
+ await button('cancelGroupPlan').click();await form.waitFor();
+ assert.deepEqual(await sent(),{op:'cancelGroupPlan'});
+ await prepare();
+ await button('groupCreate').click();await box.waitFor();
+ assert.deepEqual(await sent(),{op:'groupCreate'});
+ assert(await page.isHidden('#confirmGroup'));assert(await page.isDisabled('#approve'));
+ await page.check('#confirmReviewed');await page.click('#approve');await idle();
+ assert.deepEqual(await sent(),{action:'Decision',token:'test-groupCreate',approved:true});
+ await disabled('prepareGroupDelete','groupDelete');
+ await button('prepareGroupDelete').click();await plan.waitFor();await idle();
+ assert.deepEqual(await sent(),{op:'prepareGroupDelete'});
+ await disabled('groupDelete','groupDelete');
+ await page.evaluate(()=>{window.missingChallenge=true});
+ await button('groupDelete').click();await idle();
+ const cancel={action:'Decision',token:'test-groupDelete',approved:false};
+ assert.deepEqual(await sent(),cancel);assert(await box.isHidden());
+ await page.evaluate(()=>{window.missingChallenge=false});
+ const field=page.locator('#confirmGroupInput');
+ for(const approve of [false,true]){
+  await button('groupDelete').click();await box.waitFor();
+  assert.deepEqual(await sent(),{op:'groupDelete'});
+  assert.equal(await field.inputValue(),'');
+  assert.equal(await page.textContent('#confirmGroupId'),'g-lecture');
+  assert(await page.isDisabled('#approve'));assert(await page.isHidden('#stop'));
+  assert.equal(await page.evaluate(()=>document.activeElement.id),'cancelConfirm');
+  await field.fill('g-lecture');assert(await page.isDisabled('#approve'));
+  await page.check('#confirmReviewed');assert(await page.isEnabled('#approve'));
+  for(const wrong of ['G-lecture','g-lecture ','g-lectur','']){
+   await field.fill(wrong);assert(await page.isDisabled('#approve'))
+  }
+  await page.evaluate(()=>{const b=document.getElementById('approve');b.disabled=false;b.click()});
+  assert(await box.isVisible());
+  await field.fill('g-lecture');
+  if(process.env.WX_SCREENS&&approve)await page.screenshot({path:path.join(process.env.WX_SCREENS,'Annuaire-suppression.png')});
+  if(approve)await page.click('#approve');else await page.keyboard.press('Escape');
+  await idle();
+  assert.deepEqual(await sent(),approve?{...cancel,approved:true,challenge:'g-lecture'}:cancel)
+ }
+ await form.waitFor();await page.close()
+}

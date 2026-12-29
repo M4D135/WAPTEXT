@@ -16,6 +16,8 @@ enum Operation {
     Move,
     AccountEnable,
     AccountUnlock,
+    GroupCreate,
+    GroupDelete,
     GroupAdd,
     GroupRemove,
     PasswordChange,
@@ -48,6 +50,8 @@ impl Operation {
                 match req["form"]["op"].as_str()? {
                     "accountEnable" => Self::AccountEnable,
                     "accountUnlock" => Self::AccountUnlock,
+                    "groupCreate" => Self::GroupCreate,
+                    "groupDelete" => Self::GroupDelete,
                     "groupAdd" => Self::GroupAdd,
                     "groupRemove" => Self::GroupRemove,
                     "passwordChange" => Self::PasswordChange,
@@ -70,6 +74,8 @@ impl Operation {
             | Self::Move
             | Self::AccountEnable
             | Self::AccountUnlock
+            | Self::GroupCreate
+            | Self::GroupDelete
             | Self::GroupAdd
             | Self::GroupRemove
             | Self::PasswordChange
@@ -84,6 +90,8 @@ impl Operation {
             Self::Rename => "Renommage",
             Self::Move => "Rangement OU",
             Self::AccountEnable => "Réactivation de compte AD",
+            Self::GroupCreate => "Création de groupe AD",
+            Self::GroupDelete => "Suppression de groupe AD",
             Self::GroupAdd => "Ajout à un groupe AD",
             Self::GroupRemove => "Retrait d’un groupe AD",
             Self::PasswordChange => "Changement du mot de passe AD",
@@ -107,6 +115,7 @@ impl Operation {
             }
             Self::Move => "Comparer l’unité effective à la destination attendue.",
             Self::AccountEnable => "Relire la fiche dans l’annuaire et contrôler l’activation du compte.",
+            Self::GroupCreate | Self::GroupDelete => "Relire le reçu et vérifier l’unité dans l’annuaire. Une absence peut aussi résulter des droits de lecture.",
             Self::GroupAdd | Self::GroupRemove => "Contrôler le lien direct sur les deux fiches avant toute nouvelle intervention.",
             Self::PasswordChange | Self::PasswordReset => "Consulter le reçu et la date sur la fiche. Une date seule ne prouve pas quelle opération a abouti.",
             Self::AccountUnlock => "Relire le verrouillage du compte utilisateur dans l’annuaire. Cette action ne déverrouille pas la session Windows.",
@@ -238,9 +247,22 @@ fn classify(op: Operation, data: Option<&Value>) -> (Outcome, String) {
         Move if d["Moved"] == true && d["Confirmed"] != false => {
             (Verified, "Destination et identité relues dans l’annuaire.")
         }
-        AccountEnable | AccountUnlock | GroupAdd | GroupRemove | PasswordChange | PasswordReset => match (d["verified"].as_bool(), d["failed"].as_bool()) {
-            (Some(true), Some(false)) if matches!(op, GroupAdd|GroupRemove) => (Verified, "Appartenance directe contrôlée dans l’annuaire."),
-            (Some(true), Some(false)) if matches!(op, PasswordChange|PasswordReset) => (Verified, "Opération acceptée par l’annuaire et état du compte relu."),
+        AccountEnable | AccountUnlock | GroupCreate | GroupDelete | GroupAdd | GroupRemove
+        | PasswordChange | PasswordReset => match (d["verified"].as_bool(), d["failed"].as_bool()) {
+            (Some(true), Some(false)) if op == GroupCreate => {
+                (Verified, "Création et identité du groupe vérifiées.")
+            }
+            (Some(true), Some(false)) if op == GroupDelete => (
+                Verified,
+                "Suppression acceptée et absence du groupe vérifiée.",
+            ),
+            (Some(true), Some(false)) if matches!(op, GroupAdd | GroupRemove) => {
+                (Verified, "Appartenance directe contrôlée dans l’annuaire.")
+            }
+            (Some(true), Some(false)) if matches!(op, PasswordChange | PasswordReset) => (
+                Verified,
+                "Opération acceptée par l’annuaire et état du compte relu.",
+            ),
             (Some(true), Some(false)) if op == AccountEnable => {
                 (Verified, "Activation du compte vérifiée dans l’annuaire.")
             }

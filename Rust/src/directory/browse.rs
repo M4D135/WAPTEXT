@@ -106,7 +106,7 @@ pub(super) enum Direction {
 
 // Inverse de la projection guid(). Les trois premiers champs de l’objectGUID
 // sont en petit-boutiste dans AD. Valider chaque octet avant toute indexation.
-fn object_guid(value: &str) -> Result<[u8; 16]> {
+pub(super) fn object_guid(value: &str) -> Result<[u8; 16]> {
     if value.len() != 36
         || !value.bytes().enumerate().all(|(i, b)| {
             if matches!(i, 8 | 13 | 18 | 23) {

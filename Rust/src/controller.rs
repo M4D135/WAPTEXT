@@ -15,6 +15,7 @@ struct Pending {
     request: Value,
     recovery: Option<Value>,
     token: String,
+    challenge: Option<String>,
     created: Instant,
 }
 impl Pending {
@@ -27,6 +28,7 @@ impl Pending {
             .map_err(|_| "Impossible de créer la confirmation.")?;
         Ok(Self {
             recovery: None,
+            challenge: None,
             request: if command["action"] == "RestartService" && command["repair"] == true {
                 // La requête est reconstruite par restart_request avant confirmation.
                 json!({"action":"RestartService","target":command["target"],"repair":true,
@@ -44,6 +46,13 @@ impl Pending {
         }
         if decision["approved"] != true {
             return Err("Opération annulée.".into());
+        }
+        if self
+            .challenge
+            .as_ref()
+            .is_some_and(|s| s.is_empty() || decision["challenge"].as_str() != Some(s.as_str()))
+        {
+            return Err("Identifiant de groupe incorrect. Aucune suppression envoyée.".into());
         }
         Ok(self.request)
     }
@@ -173,16 +182,18 @@ impl<'a> Controller<'a> {
                     .as_array()
                     .is_some_and(|a| a.iter().any(|v| v == id))
             };
-            let unavailable = match op {
-                "accountEnable" => blocked("enableAccount"),
-                "accountUnlock" => blocked("unlockAccount"),
-                "groupLookup" => blocked("groupAdd") && blocked("groupRemove"),
-                "manageRelation" => blocked("groupRemove"),
-                "passwordReset" | "passwordChange" | "groupAdd" | "groupRemove" | "ldapSearch" => {
-                    blocked(op)
-                }
-                _ => false,
-            };
+            let unavailable = blocked("Annuaire")
+                || match op {
+                    "prepareGroupCreate" | "groupCreate" => blocked("groupCreate"),
+                    "prepareGroupDelete" | "groupDelete" => blocked("groupDelete"),
+                    "accountEnable" => blocked("enableAccount"),
+                    "accountUnlock" => blocked("unlockAccount"),
+                    "groupLookup" => blocked("groupAdd") && blocked("groupRemove"),
+                    "manageRelation" => blocked("groupRemove"),
+                    "passwordReset" | "passwordChange" | "groupAdd" | "groupRemove"
+                    | "ldapSearch" => blocked(op),
+                    _ => false,
+                };
             if unavailable {
                 return Err("Fonction désactivée dans la configuration.".into());
             }
@@ -195,6 +206,8 @@ impl<'a> Controller<'a> {
                     | "accountUnlock"
                     | "groupAdd"
                     | "groupRemove"
+                    | "groupCreate"
+                    | "groupDelete"
                     | "passwordChange"
                     | "passwordReset"
             )
@@ -203,6 +216,14 @@ impl<'a> Controller<'a> {
                 self.studio
                     .recovery_request(v, self.session.revision, self.session.hosts.len())?;
             let (question, label) = match string(&request["action"]) {
+                "DirectoryGroup" => (
+                    directory::group_lifecycle::question(&request)?,
+                    if request["operation"] == "groupCreate" {
+                        "Créer le groupe"
+                    } else {
+                        "Supprimer le groupe"
+                    },
+                ),
                 "DirectoryMembership" => (
                     directory::membership::question(&request)?,
                     if request["operation"] == "groupAdd" {
@@ -224,9 +245,17 @@ impl<'a> Controller<'a> {
             // Écarter la cible du bandeau et tout champ fourni en sus.
             p.request = json!({"action":"Studio","module":"Annuaire","revision":self.session.revision,
                 "form":{"op":request["operation"]},"selected":v["selected"]});
-            p.recovery = Some(request);
-            let result =
+            let mut result =
                 json!({"operation":"Studio","token":p.token,"question":question,"label":label});
+            if request["operation"] == "groupDelete" {
+                let key = string(&request["object"]["account"]);
+                if key.is_empty() {
+                    return Err("Identifiant du groupe absent.".into());
+                }
+                p.challenge = Some(key.to_owned());
+                result["challenge"] = json!(key);
+            }
+            p.recovery = Some(request);
             self.pending = Some(p);
             return Ok(Some(result));
         }
@@ -397,7 +426,10 @@ impl<'a> Controller<'a> {
                         .run(v, &self.session.hosts, self.session.revision, &mut |req| {
                             if matches!(
                                 string(&req["action"]),
-                                "DirectoryRecover" | "DirectoryPassword" | "DirectoryMembership"
+                                "DirectoryRecover"
+                                    | "DirectoryPassword"
+                                    | "DirectoryMembership"
+                                    | "DirectoryGroup"
                             ) {
                                 // Seule la décision native peut armer une écriture sur
                                 // la fiche exacte présentée au technicien.
@@ -407,6 +439,9 @@ impl<'a> Controller<'a> {
                                     );
                                 }
                                 return self.directory.recorded_recovery(req, stop);
+                            }
+                            if req["action"] == "DirectoryGroupInspect" {
+                                return self.directory.inspect_group(req, stop);
                             }
                             if req["action"] == "DirectoryMembershipCheck" {
                                 return self.directory.membership_check(req, stop);
@@ -711,6 +746,34 @@ mod tests {
         assert_eq!(message["ok"], false);
         assert_eq!(message["error"], "Commande indisponible.");
     }
+    #[test]
+    fn exact_group_identifier_is_mandatory_even_after_approval() {
+        for input in [
+            Value::Null,
+            json!(""),
+            json!("G-Lecture"),
+            json!("g-lecture "),
+            json!("g-lecture"),
+        ] {
+            let mut p = Pending::new(&json!({"action":"Studio"})).unwrap();
+            p.challenge = Some("g-lecture".to_owned());
+            let v = json!({"action":"Decision","token":p.token,"approved":true,"challenge":input});
+            assert_eq!(p.decide(&v).is_ok(), input == "g-lecture");
+        }
+        for (feature, actions) in [
+            ("groupDelete", ["prepareGroupDelete", "groupDelete"]),
+            ("groupCreate", ["prepareGroupCreate", "groupCreate"]),
+        ] {
+            let mut host = Controller::new(Path::new("."), Launch::default());
+            host.disabled = json!([feature]);
+            for op in actions {
+                let mut v =
+                    json!({"action":"Studio","module":"Annuaire","revision":0,"form":{"op":op}});
+                assert!(host.review(&mut v).unwrap_err().contains("désactivée"));
+            }
+        }
+    }
+
     #[test]
     fn confirmation_bound_to_target() {
         let v = json!({"target":"PC-1","action":"Restart","follow":true,"password":"never"});

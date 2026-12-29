@@ -7,6 +7,7 @@ pub(crate) use ldap::reader;
 #[cfg_attr(not(any(windows, test)), allow(dead_code))]
 mod browse;
 pub(crate) use browse::{validate_ldap_filter, LDAP_ATTRIBUTES};
+pub(crate) mod group_lifecycle;
 pub(crate) mod membership;
 pub(crate) mod password;
 #[cfg(windows)]

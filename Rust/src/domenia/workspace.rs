@@ -154,17 +154,87 @@ impl State {
         }
         Ok(branch)
     }
+    pub(super) fn object_history(&self, out: &mut String, object: &Value) {
+        let id = field(object, "id");
+        let matches = self
+            .history
+            .iter()
+            .enumerate()
+            .rev()
+            .filter_map(|(i, r)| {
+                let (j, row) = r.rows.iter().enumerate().find(|(_, row)| {
+                    field(row, "id").eq_ignore_ascii_case(id) && row["kind"] == object["kind"]
+                })?;
+                Some((i, j, r, row))
+            })
+            .collect::<Vec<_>>();
+        let _ = write!(
+            out,
+            r#"<details class="ad-object-history"><summary>Historique de cette session · {}</summary><p>Recherches qui contiennent cette identité. Les résultats restent datés. Une absence dans une recherche ne prouve aucune suppression.</p><div class="ws-scroll"><table><thead><tr><th>Lecture</th><th>Objet</th><th>Compte</th><th>État</th><th>Évolution</th></tr></thead><tbody>"#,
+            matches.len()
+        );
+        for (n, &(i, j, r, row)) in matches.iter().enumerate() {
+            let change = if let Some((_, _, _, older)) = matches.get(n + 1) {
+                let keys = [
+                    ("name", "Nom"),
+                    ("account", "Compte"),
+                    ("dn", "Chemin"),
+                    ("enabled", "Activation"),
+                    ("locked", "Verrouillage"),
+                    ("dns", "DNS"),
+                    ("pwdExpired", "Mot de passe"),
+                    ("accountUntil", "Échéance"),
+                    ("changed", "Date AD"),
+                ];
+                let labels = keys
+                    .iter()
+                    .filter(|(k, _)| row[*k] != older[*k])
+                    .map(|(_, title)| *title)
+                    .collect::<Vec<_>>();
+                if labels.is_empty() {
+                    "Sans écart sur ces champs".to_string()
+                } else {
+                    labels.join(" · ")
+                }
+            } else {
+                "Premier relevé disponible".to_string()
+            };
+            let _ = write!(
+                out,
+                r#"<tr><td><button class="link" data-op="archiveRow" data-key="{i}/{j}">{}</button></td><td>{}<br><small>{}</small></td><td>{}</td><td>{}</td><td>{}</td></tr>"#,
+                e(&r.when),
+                e(field(row, "name")),
+                e(field(row, "dn")),
+                e(field(row, "account")),
+                status(row),
+                e(&change)
+            );
+        }
+        out.push_str("</tbody></table></div></details>");
+    }
+
     fn check_record(&mut self, r: &Value, query: &mut Read) -> Result<String, String> {
         let name = field(r, "name");
         let kind = field(r, "kind");
         if name.is_empty() || !matches!(kind, "computer" | "user" | "group") {
             return Err(STALE.into());
         }
+        if r["operation"] == "groupCreate"
+            && !crate::directory::group_lifecycle::guid(field(r, "id"))
+        {
+            return Ok("Identité du groupe non confirmée. Recherchez le nom dans son unité et contrôlez le résultat avant toute autre intervention.".into());
+        }
+        if r["operation"] == "groupDelete" && r["state"] == "verified" {
+            return Ok("La suppression a été vérifiée sur le contrôleur d’écriture. Un groupe recréé aura une autre identité.".into());
+        }
         let request = json!({"action":"DirectoryBrowse","op":"identity","id":r["id"],"kind":kind});
         let old = self.branch;
         self.branch = 0;
         if let Err(e) = self.search(request, query, false, None) {
             self.branch = old;
+            if r["operation"] == "groupDelete" {
+                return Ok("Objet non retrouvé ou invisible. Une absence ne suffit pas à confirmer une suppression. Reçu inchangé.".into());
+            }
             return Err(e);
         }
         self.preview = Some(0);
@@ -178,6 +248,8 @@ impl State {
         let correct=match field(r,"operation"){
             "accountEnable"=>current["enabled"]==true,
             "accountUnlock"=>current["locked"]==false,
+            "groupCreate"=>current["kind"]=="group" && current["dn"]==r["dn"] && current["groupType"]==r["groupType"],
+            "groupDelete"=>return Ok("L’identité initiale du groupe est encore visible. Contrôlez la réplication. Aucune suppression relancée.".into()),
             "passwordChange"|"passwordReset"=>return Ok("Fiche relue. La date de modification ne prouve pas quelle opération a abouti. Aucun mot de passe testé.".into()),
             "groupAdd"|"groupRemove"=>{
                 let id=&r["group"]["id"];
@@ -319,6 +391,8 @@ impl State {
                 (_, "passwordChange") => "Changement du mot de passe",
                 (_, "passwordReset") => "Réinitialisation du mot de passe",
                 (_, "groupAdd") => "Ajout au groupe",
+                (_, "groupCreate") => "Création du groupe",
+                (_, "groupDelete") => "Suppression du groupe",
                 (_, "groupRemove") => "Retrait du groupe",
                 _ => continue,
             };
@@ -379,7 +453,7 @@ impl State {
                 let _ = write!(out, "<br>Destination · {}", e(field(r, "destination")));
             }
             out.push_str(r#"</td><td><div class="actions">"#);
-            let mut button = |op: &str, label: &str| {
+            let button = |out: &mut String, op: &str, label: &str| {
                 let ldap = if op == "reopenSearch" && r["request"]["ldap"].is_string() {
                     r#" data-ldap="1""#
                 } else {
@@ -391,9 +465,15 @@ impl State {
                 );
             };
             if role == "search" {
-                button("reopenSearch", "Relire et reprendre")
+                button(out, "reopenSearch", "Relire et reprendre")
             } else {
-                button("checkRecord", "Vérifier la fiche");
+                if r["operation"] == "groupDelete" && r["state"] == "verified" {
+                    out.push_str("<small>Absence vérifiée après suppression</small>");
+                } else if r["operation"] == "groupCreate" && field(r, "id").is_empty() {
+                    out.push_str("<small>Aucune identité confirmée. Contrôlez l’unité.</small>");
+                } else {
+                    button(out, "checkRecord", "Vérifier la fiche");
+                }
                 if role == "action"
                     && r["operation"] == "Rename"
                     && r["state"] == "partial"
@@ -407,8 +487,8 @@ impl State {
                         e(field(r, "token"))
                     );
                 } else if role == "card" {
-                    button("recordA", "Placer en A");
-                    button("recordB", "Placer en B")
+                    button(out, "recordA", "Placer en A");
+                    button(out, "recordB", "Placer en B")
                 }
             }
             if role != "action" {
