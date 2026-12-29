@@ -1,10 +1,18 @@
 # WAPTEXT
 
-## [⬇ Télécharger WAPTEXT 3.5-9 · ZIP portable Windows x64](https://github.com/M4D135/WAPTEXT/releases/download/v3.5-9/WAPTEXT-3.5-9-Portable-x64.zip)
+## [⬇ Télécharger WAPTEXT 3.5-10 · ZIP portable Windows x64](https://github.com/M4D135/WAPTEXT/releases/download/v3.5-10/WAPTEXT-3.5-10-Portable-x64.zip)
 
 Extrayez **tout le ZIP** dans un dossier local accessible en écriture et lancez **`WAPTEXT.exe`**. La console, la ligne de commande et WAPTEXT Config sont réunies dans ce dossier. Aucun programme d’installation à lancer. Le moteur Microsoft Edge WebView2 Evergreen est requis. Les exécutables sont non signés.
 
-[Empreinte SHA-256](https://github.com/M4D135/WAPTEXT/releases/download/v3.5-9/SHA256.txt) · [Notes de version](https://github.com/M4D135/WAPTEXT/releases/tag/v3.5-9) · [Guide du technicien](https://github.com/M4D135/WAPTEXT/blob/v3.5-9/GUIDE.txt) · [Recette Windows](https://github.com/M4D135/WAPTEXT/blob/v3.5-9/docs/RECETTE-WINDOWS.md)
+[Empreinte SHA-256](https://github.com/M4D135/WAPTEXT/releases/download/v3.5-10/SHA256.txt) · [Notes de version](https://github.com/M4D135/WAPTEXT/releases/tag/v3.5-10) · [Guide du technicien](https://github.com/M4D135/WAPTEXT/blob/v3.5-10/GUIDE.txt) · [Recette Windows](https://github.com/M4D135/WAPTEXT/blob/v3.5-10/docs/RECETTE-WINDOWS.md)
+
+### [Supervision et présentations](https://github.com/M4D135/WAPTEXT/blob/v3.5-10/docs/SUPERVISION.md)
+
+**Pour essayer sans serveur**, ouvrez **Parc → Supervision → Essayer la démonstration**, puis **Présenter**. La console propose des diapositives à partir de 2 844 postes fictifs. L’essai laisse votre configuration intacte.
+
+- **Suivre le parc**. Partez d’un modèle ou créez un tableau vide. Réglez les filtres et les seuils de chaque widget. Sur un inventaire connecté, cliquez sur une catégorie pour ouvrir les postes correspondants.
+- **Préparer une réunion**. Réorganisez les diapositives 16:9 à la souris ou au clavier. Projetez ou exportez en PowerPoint, PDF, HTML, Excel ou CSV. La présentation garde les chiffres affichés à l’ouverture de l’éditeur.
+- **Réutiliser le tableau**. Enregistrez la disposition dans le fichier portable. Les chiffres seront recalculés pour le compte connecté. Gardez les bilans exportés dans un emplacement privé.
 
 ### Retrouver les codes des sites dans Active Directory
 
@@ -18,21 +26,21 @@ Pour créer une copie, choisissez **Exporter une copie ailleurs…** ou ouvrez *
 
 **Mise à jour** — Fermez la console. Extrayez la nouvelle version dans un autre dossier, gardez `WAPTEXT.portable` et copiez votre éventuel fichier maître près de `WAPTEXT.exe`.
 
-[Formats et fusion des sites](https://github.com/M4D135/WAPTEXT/blob/v3.5-9/docs/CONFIGURATION.md) · [Exemples pour Config](https://github.com/M4D135/WAPTEXT/blob/v3.5-9/Atelier/README.md)
+[Formats et fusion des sites](https://github.com/M4D135/WAPTEXT/blob/v3.5-10/docs/CONFIGURATION.md) · [Exemples pour Config](https://github.com/M4D135/WAPTEXT/blob/v3.5-10/Atelier/README.md)
 
 **Les fichiers de configuration sont privés et non chiffrés.** Gardez-les hors des dépôts et des téléchargements publics.
 
 ### Piloter le parc
 
-- **Postes** réunit l’inventaire, les filtres par site et les échanges de listes. La sélection suit la navigation entre les vues. [Sites et carte](https://github.com/M4D135/WAPTEXT/blob/v3.5-9/docs/CARTE.md) ouvre la liste des sites et affiche la carte à la demande.
-- [Lots et vagues](https://github.com/M4D135/WAPTEXT/blob/v3.5-9/docs/CAMPAGNES.md) permet de préparer une sélection, un pilote et les vagues suivantes.
-- [Suivi et requêtes](https://github.com/M4D135/WAPTEXT/blob/v3.5-9/docs/SUIVI-REQUETES.md) décrit la file, les journaux disponibles par paquet et l’assistant de requêtes WAPT.
+- **Postes** réunit l’inventaire, les filtres par site et les échanges de listes. La sélection suit la navigation entre les vues. [Sites et carte](https://github.com/M4D135/WAPTEXT/blob/v3.5-10/docs/CARTE.md) ouvre la liste des sites et affiche la carte à la demande.
+- [Lots et vagues](https://github.com/M4D135/WAPTEXT/blob/v3.5-10/docs/CAMPAGNES.md) permet de préparer une sélection, un pilote et les vagues suivantes.
+- [Suivi et requêtes](https://github.com/M4D135/WAPTEXT/blob/v3.5-10/docs/SUIVI-REQUETES.md) décrit la file, les journaux disponibles par paquet et l’assistant de requêtes WAPT.
 
 ---
 
 ## Sources de la branche principale
 
-La branche `main` conserve le code de référence **3.4-1**. Le [code de la version portable 3.5-9](https://github.com/M4D135/WAPTEXT/tree/v3.5-9) est disponible dans son tag. Les indications suivantes concernent les sources de cette branche.
+La branche `main` conserve le code de référence **3.4-1**. Le [code de la version portable 3.5-10](https://github.com/M4D135/WAPTEXT/tree/v3.5-10) est disponible dans son tag. Les indications suivantes concernent les sources de cette branche.
 
 Le moteur, le client en ligne de commande et les installateurs sont en Rust. Les vues WebView2 emploient HTML, CSS et JavaScript. Les points d’entrée de l’agent WAPT restent en Python. Aucun exécutable PowerShell n’est requis par l’application.
 
