@@ -95,10 +95,10 @@ try{
  for(const width of [510,780,1280]){
   await page.setViewportSize({width,height:800});
   const targets=await page.locator('nav [data-go]').evaluateAll(els=>els.map(e=>e.dataset.go));
-  assert.equal(targets.length,35);assert.equal(new Set(targets).size,35);assert(targets.includes('Supervision'));assert(!targets.includes('Liste'));assert(targets.includes('ClientWapt'));assert(targets.includes('Pack'));assert(targets.includes('Lots'));assert(targets.includes('Console'));
+  assert.equal(targets.length,31);assert.equal(new Set(targets).size,31);assert(targets.includes('Supervision'));assert(!targets.includes('Liste'));assert(targets.includes('ClientWapt'));assert(targets.includes('Pack'));assert(targets.includes('Lots'));assert(targets.includes('Console'));
   if(width<=1010){
    assert.equal(await page.locator('#nav .wx-disclosure:visible').count(),0);
-   assert.equal(await page.locator('#nav button[data-go]:visible').count(),35);
+   assert.equal(await page.locator('#nav button[data-go]:visible').count(),31);
    assert(await page.locator('#nav').evaluate(n=>n.scrollWidth<=n.clientWidth+1&&
     Array.from(n.querySelectorAll('button[data-go]')).every(b=>b.title&&b.title===b.getAttribute('aria-label')&&b.getBoundingClientRect().width<=n.clientWidth)));
    const ids=['ClientWapt','Pack','Entreprise','Lieux','Reglages','Compte','Menu'];
@@ -119,6 +119,22 @@ try{
    }
    await page.keyboard.press('Escape');assert(await hint.isHidden());
   }
+  for(const [home,child] of [['Renommer','Interventions'],['Renommer','Ou'],['Service','Journaux'],['Service','Cache']]){
+   assert(!targets.includes(child));
+   await nav(child);await ready();
+   assert.equal(await page.locator('#nav [aria-current=page]').getAttribute('data-go'),home);
+   assert.equal(await page.locator('#pageModes [aria-pressed=true]').getAttribute('aria-controls'),child);
+   assert.equal(await page.locator('.page:visible').getAttribute('id'),child);
+   assert(await page.locator('#main').evaluate(el=>el.scrollWidth<=el.clientWidth+1),child+' '+width)
+  }
+  await page.locator('#pageModes [aria-pressed=true]').press('ArrowRight');
+  assert.equal(await page.locator('.page:visible').getAttribute('id'),'Journaux');
+  await page.keyboard.press('Alt+ArrowLeft');
+  assert.equal(await page.locator('.page:visible').getAttribute('id'),'Cache');
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await nav('Renommer');await ready();
+  assert.equal(await page.locator('#Renommer').evaluate(el=>getComputedStyle(el).animationName),'none');
+  await page.emulateMedia({reducedMotion:'no-preference'});
   for(const name of width===510?['ClientWapt','Pack','Annuaire']:targets){
    await nav(name);await ready();
    assert.equal(await page.locator('.page:visible').getAttribute('id'),name);

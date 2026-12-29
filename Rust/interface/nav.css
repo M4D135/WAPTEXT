@@ -65,3 +65,79 @@
 @media(max-width:980px){#finder kbd{display:none}#openLots{padding-inline:7px}}
 @media(max-width:600px){#openLots svg{display:none}#openLots{padding-inline:5px;font-size:11px}}
 @media(max-width:425px){#openLots{max-width:45px}header{gap:3px;padding-inline:5px}}
+
+/* Un lieu de navigation par tâche. Les modes ont un indicateur partagé. */
+:root{--radius:14px;--wx-ease:cubic-bezier(.22,.85,.28,1)}
+:root:not([data-theme=dark]){--ink:#17243a;--secondary:#52617a;--line:#dfe5ef;--shadow:0 1px 2px #172b4c07,0 4px 14px #172b4c04}
+body>aside{background:color-mix(in srgb,var(--surface) 44%,var(--wx-bg))}
+body>aside .brand{gap:10px}
+.brand div{min-width:0}
+.brand span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;letter-spacing:-.08px}
+body>header{gap:clamp(7px,1vw,15px)}
+body>header :is(#finder,.target-wrap,#openLots){border-radius:11px}
+body>header #finder:not(:hover),body>header .target-wrap:not(:focus-within){background:var(--wx-soft);border-color:transparent}
+body>header .target-wrap:focus-within{border-color:var(--wx-accent);box-shadow:0 0 0 3px var(--wx-hover)}
+#nav button[data-go]{border-radius:9px}
+#nav button[data-go][aria-current=page]{font-weight:650}
+#nav button[data-go][aria-current=page]::after{display:none}
+#nav button[data-go]:hover:not([aria-current]){background:var(--wx-soft);color:var(--ink)}
+#navBack{width:30px;min-height:30px;flex:none;border:0;border-radius:8px;color:var(--secondary);background:var(--surface);box-shadow:inset 0 0 0 1px var(--line);padding:0}
+#navBack svg{transform:rotate(180deg);width:16px;height:16px}
+#navBack:hover{background:var(--wx-hover);color:var(--wx-accent)}
+#pageModes{position:relative;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));isolation:isolate;flex:0 1 373px;max-width:100%;margin-left:4px;
+ border-radius:12px;padding:3px;background:color-mix(in srgb,var(--wx-grid) 49%,var(--wx-bg));box-shadow:inset 0 0 0 1px var(--line)}
+#pageModes::before{content:'';position:absolute;inset:3px auto 3px 3px;width:calc((100% - 6px)/3);z-index:-1;
+ background:var(--wx-raised);border-radius:9px;box-shadow:0 1px 4px #10274622,inset 0 0 0 1px #132a4f09;transform:translateX(calc(var(--mode,0) * 100%))}
+#pageModes button{background:transparent;color:var(--secondary);border:none;box-shadow:none;padding:6px;min-height:30px;font-size:12.5px;line-height:1.28;overflow-wrap:anywhere;border-radius:9px}
+#pageModes button[aria-pressed=true]{color:var(--ink);font-weight:670}
+#pageModes button:hover{color:var(--wx-accent)}
+#pageModes button:focus-visible,#navBack:focus-visible{outline:2px solid var(--wx-accent);outline-offset:1px}
+.headline:has(#pageModes:not([hidden])){flex-wrap:wrap}
+.headline .head-tools:has(>[hidden]+[hidden]){display:none}
+#Interventions .pe-work{gap:12px}
+#Interventions .pe-toolbar{gap:9px 16px;flex-wrap:wrap}
+#Interventions .pe-tabs{padding:3px;gap:3px;border-radius:11px;background:var(--wx-soft)}
+#Interventions .pe-tabs button[aria-pressed]{min-height:31px;background:transparent;box-shadow:none;border:0;color:var(--secondary);border-radius:8px;padding:6px 11px}
+#Interventions .pe-tabs button:is(:hover,[aria-pressed=true]){background:var(--wx-raised);color:var(--wx-accent);box-shadow:0 1px 4px #10274618}
+#Interventions .pe-summary{font-variant-numeric:tabular-nums;gap:6px 12px}
+#Interventions .pe-fields{align-items:start}
+#Interventions .pe-row-actions{gap:5px}
+#Interventions .pe-submit,#Interventions .pe-filters{flex-wrap:wrap;gap:8px 14px}
+:is(#Renommer,#Ou,#Service,#Cache,#Journaux) #accessBar{padding:10px 15px;border-radius:12px;box-shadow:none}
+@media(min-width:1011px){
+ #nav h2.wx-group{border:0;padding:0;margin:9px 0 1px}
+ #nav button.wx-disclosure{font-size:12px;min-height:26px;padding-block:4px}
+ #nav button.wx-disclosure svg{height:12px;width:12px}
+}
+@media(max-width:1110px){
+ .headline:has(#pageModes:not([hidden])) #sectionWrap{display:none}
+ #pageModes{flex-basis:344px}
+}
+@media(max-width:790px){
+ #pageModes{order:10;flex:1 0 100%;width:100%;margin:2px 0 0}
+ #pageModes button{padding-inline:3px;font-size:12px}
+ .headline{gap:5px}
+}
+@media(max-width:510px){
+ .headline h1{font-size:19px}
+ body>header{gap:4px}
+ #pageModes button{font-size:11.5px}
+}
+@media(forced-colors:active){
+ #pageModes button[aria-pressed=true],#Interventions .pe-tabs button[aria-pressed=true]{outline:2px solid Highlight;outline-offset:-2px}
+}
+@media screen and (prefers-reduced-motion:no-preference){
+ #pageModes::before{transition:transform .23s var(--wx-ease)}
+ #nav .wx-disclosure svg,#toggleNav svg{transition:transform .19s var(--wx-ease)}
+ #nav button[data-go],body>header button,.target-wrap{transition:background-color .15s,box-shadow .16s,border-color .15s,color .15s}
+ #nav button[data-go]:active{transform:scale(.982)}
+ .page:not([hidden]){animation:wx-reveal .18s ease-out}
+ dialog[open]{animation:wx-dialog-in .19s var(--wx-ease)}
+ dialog[open]::backdrop{animation:wx-reveal .16s ease-out}
+ #Interventions .pe-preview,#Interventions .pe-host-draft,.place-detail>td>form,#fcObservations>div{animation:wx-detail .21s var(--wx-ease)}
+ #fcObservations>div:nth-child(2){animation-duration:.25s}
+ #fcObservations>div:nth-child(n+3){animation-duration:.28s}
+ @keyframes wx-reveal{from{opacity:.55}to{opacity:1}}
+ @keyframes wx-detail{from{opacity:.45;transform:translateY(5px)}to{opacity:1;transform:none}}
+ @keyframes wx-dialog-in{from{opacity:.5;transform:translateY(6px) scale(.99)}to{opacity:1;transform:none}}
+}

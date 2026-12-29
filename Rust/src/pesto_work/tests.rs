@@ -11,6 +11,32 @@ fn send(s: &mut State, op: &str, hosts: &[Value]) -> Value {
 }
 
 #[test]
+fn batch_navigation_marks_one_active_tab_and_prioritizes_review() {
+    let mut state = generic("wxdemo.local");
+    let hosts = [host("PC-A", "a1")];
+    let setup = send(&mut state, "setup", &hosts);
+    let preview = state
+        .run(
+            &json!({"op":"preview","source":"paste","names":"PC-A;PC-B"}),
+            &hosts,
+            &[],
+        )
+        .unwrap();
+    let review = send(&mut state, "appendPreview", &hosts);
+    for (view, tab) in [(&setup, "setup"), (&preview, "setup"), (&review, "review")] {
+        let html = view["html"].as_str().unwrap();
+        assert_eq!(html.matches(r#"aria-pressed="true""#).count(), 1);
+        assert!(html.contains(&format!(r#"data-op="{tab}" aria-pressed="true""#)));
+        assert_eq!(html.matches(r#"class="card "#).count(), 1);
+    }
+    let html = preview["html"].as_str().unwrap();
+    assert!(html.find("Ajouter au lot").unwrap() < html.find("Corriger la liste").unwrap());
+    let html = review["html"].as_str().unwrap();
+    assert!(html.find("Vérifier le nom").unwrap() < html.find("Retirer").unwrap());
+    assert!(html.find("Voir dans Postes").unwrap() < html.find("Vider le lot").unwrap());
+}
+
+#[test]
 fn pasted_names_preview_preserves_the_lot_and_only_appends_exact_matches() {
     let mut state = generic("wxdemo.local");
     let hosts = [

@@ -639,9 +639,11 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
   <div class="page-head">
    <div class="headline">
     <button id="toggleNav" type="button" aria-controls="nav" aria-expanded="true" aria-label="Masquer le menu" title="Masquer le menu"><i data-i="sidebar"></i></button>
+    <button id="navBack" type="button" aria-keyshortcuts="Alt+ArrowLeft" hidden><i data-i="right"></i></button>
     <div id="sectionWrap"><span id="section"></span><i data-i="right"></i></div>
     <h1 id="title" tabindex="-1" aria-describedby="subtitle">Vue du poste</h1>
     <button id="toggleHint" type="button" aria-label="Aide sur cet écran" title="Aide sur cet écran" aria-controls="subtitle" aria-expanded="false"><i data-i="info"></i></button>
+    <div id="pageModes" role="group" hidden></div>
     <div class="head-tools"><span id="today" hidden></span><span class="tag blue" id="targetChip" hidden></span></div>
    </div>
    <p id="subtitle" hidden></p>
@@ -904,7 +906,7 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
   <section class="page" id="Renommer" hidden>
    <div class="pe-grid">
     <div class="card">
-     <div class="between"><div class="title-row"><span class="icon-box"><i data-i="edit"></i></span><h2>Nom du poste</h2></div><span class="tag blue">Renommage</span></div>
+     <div class="between"><div class="title-row"><span class="icon-box"><i data-i="edit"></i></span><h2>Nom du poste</h2></div></div>
      <div class="segment" role="group" aria-label="Mode de choix du nom"><button id="autoMode" aria-pressed="true">Premier numéro disponible</button><button id="manualMode" aria-pressed="false">Saisie manuelle</button></div>
      <div id="autoFields" class="stack">
       <div class="row wrap" id="peTypes" role="group" aria-label="Type du poste"></div>
@@ -1118,8 +1120,18 @@ const pages={
  Compte:['Configuration','Comptes','user','Gérez les profils WAPTEXT ou utilisez un autre compte pour cette fenêtre.'],
  Menu:['Configuration','Menu WAPT','menu','Configurez les outils externes de la console WAPT pour votre profil Windows.']
 };
+// Les raccourcis et les commandes natives conservent leur destination exacte.
+// Seule la navigation latérale regroupe les vues d’une même intervention.
+const modeSets=[
+ {home:'Renommer',title:'Renommage',modes:{Renommer:'Un poste',Interventions:'Par lot',Ou:'Rangement OU'}},
+ {home:'Service',title:'Maintenance',modes:{Service:'Service',Cache:'Cache',Journaux:'Journaux'}}
+];
+const modeSet=id=>modeSets.find(group=>Object.hasOwn(group.modes,id));
+const menuPage=id=>modeSet(id)?.home||id;
 let group='';
-for(const [id,[section,title,img]] of Object.entries(pages)){
+for(const [id,[section,label,img]] of Object.entries(pages)){
+ if(menuPage(id)!==id)continue;
+ const title=modeSet(id)?.title||label;
  if(group!==section){group=section;$('nav').append(el('h2','',section))}
  const b=button(title,img);b.dataset.go=id;if(id==='Toolbox')b.id='toolbox';b.setAttribute('aria-label',title);$('nav').append(b)
 }
@@ -2015,19 +2027,71 @@ $('toggleNav').onclick=()=>{
  button.setAttribute('aria-label',button.title);
  if(!hidden)$('nav').querySelector('[aria-current=page]')?.scrollIntoView({block:'nearest'})
 };
-function show(next,studioEntry){
+const recentPages=[];
+function updateBack(){
+ const previous=recentPages.at(-1),b=$('navBack');
+ b.hidden=!previous;
+ b.title=previous?'Retour à '+pages[previous][1]+' (Alt + ←)':'Retour';
+ b.setAttribute('aria-label',b.title)
+}
+function previousPage(){
+ if(locked()||!recentPages.length)return;
+ show(recentPages.pop(),null,true);
+ $('title').focus({preventScroll:true})
+}
+$('navBack').onclick=previousPage;
+window.addEventListener('wxClear',()=>{recentPages.length=0;updateBack()});
+document.addEventListener('keydown',e=>{
+ if(e.altKey&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&e.key==='ArrowLeft'&&!e.defaultPrevented&&
+    !document.querySelector('dialog[open]')&&!document.fullscreenElement&&recentPages.length){
+  e.preventDefault();if(!e.repeat)previousPage()
+ }
+});
+function updateModes(group){
+ const bar=$('pageModes');
+ bar.hidden=!group;
+ if(!group)return;
+ if(bar.dataset.home!==group.home){
+  bar.dataset.home=group.home;bar.setAttribute('aria-label',group.title);bar.replaceChildren();
+  for(const [id,label] of Object.entries(group.modes)){
+   const b=button(label,'','',()=>{if(!locked()&&page!==id)show(id)});
+   b.dataset.modePage=id;b.title=pages[id][1];b.setAttribute('aria-controls',id);
+   bar.append(b)
+  }
+ }
+ for(const [i,b] of Array.from(bar.children).entries()){
+  const selected=page===b.dataset.modePage;
+  b.setAttribute('aria-pressed',String(selected));b.tabIndex=selected?0:-1;
+  if(selected)bar.style.setProperty('--mode',i)
+ }
+}
+$('pageModes').onkeydown=e=>{
+ if(e.altKey||e.ctrlKey||e.metaKey||locked())return;
+ const buttons=Array.from(e.currentTarget.children),i=buttons.indexOf(e.target),n=buttons.length;
+ const next={ArrowRight:(i+1)%n,ArrowLeft:(i+n-1)%n,Home:0,End:n-1}[e.key];
+ if(i<0||!Number.isInteger(next))return;
+ e.preventDefault();buttons[next].focus();buttons[next].click()
+};
+function show(next,studioEntry,back=false){
  const importNames=next==='Liste';
  if(importNames)next='Postes';
  if(next==='Suivi'){next='Reboot';$('follow').checked=true;hide('followHelp',false)}
  if(!Object.prototype.hasOwnProperty.call(pages,next))next='Accueil';
- const old=page;page=next;document.body.dataset.page=page;
+ const old=page;
+ if(old&&old!==next&&!back){
+  recentPages.push(old);
+  if(recentPages.length>24)recentPages.shift()
+ }
+ page=next;document.body.dataset.page=page;
+ const modes=modeSet(page);
+ updateBack();updateModes(modes);
  window.dispatchEvent(new CustomEvent('wxPage',{detail:page}));
  hide('today',page!=='Parc');set('today',new Date().toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'}));
  all('.page').forEach(n=>n.hidden=n.id!==page);
  const [section,title,,description]=pages[page];
- set('section',section);set('title',title);set('subtitle',description);
- if(old!==page)pageHint(!['Parc','Supervision','Postes','Terrain','Lots','Requetes','Pack','Lieux','Reglages','Console','Analyse'].includes(page));
- all('nav button').forEach(n=>{if(n.dataset.go===page){n.setAttribute('aria-current','page');n.scrollIntoView({block:'nearest'})}else n.removeAttribute('aria-current')});
+ set('section',section);set('title',modes?.title||title);set('subtitle',description);
+ if(old!==page)pageHint(!modes&&!['Parc','Supervision','Postes','Terrain','Lots','Requetes','Pack','Lieux','Reglages','Console','Analyse'].includes(page));
+ all('nav button').forEach(n=>{if(n.dataset.go===menuPage(page)){n.setAttribute('aria-current','page');n.scrollIntoView({block:'nearest'})}else n.removeAttribute('aria-current')});
  $('main').scrollTop=0;updateChip();window.wxAccess?.pageChanged();
  if(['deploiement','wads','acl'].includes(page))window.dispatchEvent(new Event('wxSelection'));
  if(old!==page){notice();if(old==='Laps')resetLaps(true);if(old==='Compte')$('password').value='';window.wxSource?.pageChanged?.(page)}

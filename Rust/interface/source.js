@@ -380,7 +380,9 @@
   const ok=value=>lower(value).normalize('NFD').replace(/\p{M}/gu,'').includes(query);
   const items=[];
   for(const [key,[section,title,ic]] of Object.entries(pages)){
-   if(ok(title+' '+section))items.push(button(title,ic,'link',()=>{quick.close();show(key)}))
+   if(!query&&menuPage(key)!==key)continue;
+   const modes=modeSet(key),label=!query&&modes?modes.title:title;
+   if(ok([title,section,modes?.title,modes?.modes[key]].join(' ')))items.push(button(label,ic,'link',()=>{quick.close();show(key)}))
   }
   if(query)for(const h of byName()){
    if(ok([h.name,h.fqdn,h.ip,h.user].join(' ')))items.push(button(name(h)+' · '+(h.user||h.ip||h.os||'WAPT'),'monitor','link',()=>{quick.close();open(h)}));

@@ -86,11 +86,13 @@ function bridge(){
   };
   await page.goto(url);await ready();
   const legacy=/\b(?:Pesto|Domenia|GLPI)\b/i;
-  for(const id of ['#Renommer','#Ou','#machinePesto','#nav [data-go="Interventions"]']){
+  for(const id of ['#Renommer','#Ou','#machinePesto','#pageModes [data-mode-page=Interventions]']){
    assert.doesNotMatch(await page.locator(id).textContent(),legacy,id)
   }
   assert.match(await page.locator('#machinePesto').textContent(),/Renommage par lot/);
-  assert.match(await page.locator('#nav [data-go="Interventions"]').textContent(),/Renommage par lot/);
+  assert.equal(await page.locator('#nav [data-go="Interventions"], #nav [data-go="Ou"]').count(),0);
+  assert.deepEqual(await page.locator('#pageModes button').allTextContents(),['Un poste','Par lot','Rangement OU']);
+  assert.equal(await page.getAttribute('#nav [data-go=Renommer]','aria-current'),'page');
   assert(await page.isVisible('#Renommer #accessBar'));
   assert.equal(await page.inputValue('#site'),'AA');
   assert.equal(await page.inputValue('#service'),'001');

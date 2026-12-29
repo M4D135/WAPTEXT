@@ -66,6 +66,27 @@ function bridge(){
   await button('Charger le parc').click();await ready();await page.click('#apiSubmit');await ready();
   await page.waitForSelector('#sv-present');
   assert.equal(await number('w3'),32);await shot('Supervision');
+  const expand=page.locator('#Supervision [data-wid=w6] .sv-expand');
+  const panel=page.locator('dialog.sv-inspector[open]');
+  const localStart=await page.evaluate(()=>requests.length);
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await expand.focus();await page.keyboard.press('Enter');await panel.waitFor();
+  assert.equal(await panel.locator('.sv-ring').evaluate(n=>getComputedStyle(n).animationName),'none');
+  assert.equal(await panel.locator('.sv-value').count(),2);
+  await panel.getByRole('searchbox').fill('hors');
+  assert.equal(await panel.locator('.sv-value').count(),1);
+  assert.equal(await panel.locator('.sv-value b').textContent(),'77');
+  assert.equal(await panel.locator('.sv-entry').count(),2);
+  await shot('Supervision-detail');
+  await page.keyboard.press('Escape');await panel.waitFor({state:'hidden'});
+  assert(await expand.evaluate(n=>document.activeElement===n));
+  assert.equal(await page.evaluate(()=>requests.length),localStart);
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  await expand.click();await panel.waitFor();
+  await panel.locator('button.sv-value').filter({hasText:'Hors ligne'}).click();
+  await page.waitForSelector('#Postes:visible');
+  assert.equal(await page.getAttribute('#machineCount','data-count'),'77');
+  await page.locator('nav [data-go="Supervision"]').click();
   await page.locator('.sv-filters summary').click();await page.selectOption('#dash-site','Nord');
   assert.equal(await number('w1'),77);
   await page.locator('#Supervision [data-wid=w3] .sv-frame').click();
@@ -82,6 +103,7 @@ function bridge(){
   await page.locator('.sv-modal input[type=number]').last().fill('30');
   await shot('Widget');await button('Enregistrer','.sv-modal').click();await ready();
   assert.equal(await page.locator('[data-alert=true]').count(),1);
+  await button('1 seuil atteint').click();assert.equal(await page.locator('.sv-card[data-alert=true]:focus').count(),1);
   await button('Annuler').click();await ready();assert.equal(await page.locator('[data-alert=true]').count(),0);
   await button('Rétablir').click();await ready();await page.click('#sv-edit');
   await page.click('#sv-present');await page.waitForSelector('#wxPresentation');
@@ -121,6 +143,10 @@ function bridge(){
   }
   const history=page.locator('#Supervision [data-wid=evolution]');
   assert.equal(await history.locator('.sv-entry').count(),2);
+  await history.locator('.sv-expand').click();await panel.waitFor();
+  assert.equal(await panel.locator('.sv-value').count(),2);
+  assert.equal(await panel.locator('.sv-value button,button.sv-value,.sv-share').count(),0);
+  await page.keyboard.press('Escape');await panel.waitFor({state:'hidden'});
   await page.locator('.sv-filters summary').click();await page.fill('#dash-query','Windows');
   assert.equal(await page.evaluate(()=>wxDashboard.scope().rows.length),384);
   assert.equal(await history.locator('.sv-entry').count(),0);

@@ -96,7 +96,7 @@ impl State {
     ) -> String {
         let marker = if new_batch { " pe-new-batch" } else { "" };
         let mut html = format!(
-            r#"<div class="stack{marker}"><div class="card tint"><div class="between"><div class="ws-row">"#
+            r#"<div class="card stack pe-work{marker}"><div class="between pe-toolbar"><div class="ws-row pe-tabs" role="group" aria-label="Préparation par lot">"#
         );
         for (tab, op, label) in [
             (Tab::Setup, "setup", "Préparer un lot"),
@@ -107,21 +107,21 @@ impl State {
             if !self.rules.lab0 && matches!(tab, Tab::Audit | Tab::Capacity) {
                 continue;
             }
-            button(
-                &mut html,
-                op,
-                label,
-                if tab == self.tab {
-                    "gradient"
-                } else {
-                    "outline"
-                },
-            )
+            let active = tab == self.tab;
+            let class = if active { "soft" } else { "link" };
+            let _ = write!(
+                html,
+                r#"<button type="button" class="{class}" data-op="{op}" aria-pressed="{active}">{label}</button>"#
+            );
         }
         let _ = write!(
             html,
-            r#"</div><span class="tag">Sélection WAPT · {selected} sur {total}</span></div><div class="ws-grid">"#
+            r#"</div><span class="tag">Sélection WAPT · {selected} sur {total}</span></div>"#
         );
+        if observations.is_empty() || self.preview.is_some() || self.draft.is_some() {
+            return html;
+        }
+        html.push_str(r#"<div class="ws-row pe-summary" role="status">"#);
         for (value, label) in [
             (observations.len(), "Fiches du lot"),
             (
@@ -156,12 +156,9 @@ impl State {
                 "Cibles vues dans WAPT",
             ),
         ] {
-            let _ = write!(
-                html,
-                r#"<div class="ws-metric"><strong>{value}</strong><span>{label}</span></div>"#
-            );
+            let _ = write!(html, r#"<span class="tag"><b>{value}</b> {label}</span>"#);
         }
-        html.push_str("</div></div>");
+        html.push_str("</div>");
         html
     }
     pub(super) fn host_editor(&self, html: &mut String, draft: &HostDraft, inventory: &Inventory) {
@@ -171,8 +168,8 @@ impl State {
         };
         let _ = write!(
             html,
-            r#"<form class="card pe-host-draft" data-key="{i}">
-            <div class="between"><h3>Préparer le renommage de {}</h3><span class="tag">Un seul poste</span></div>
+            r#"<form class="stack pe-host-draft" data-key="{i}">
+            <h3>Préparer le renommage de {}</h3>
             <label class="field"><span>Nom proposé</span><input name="target" maxlength="15" autocomplete="off" spellcheck="false" required></label>"#,
             escape(&draft.name)
         );
@@ -184,7 +181,7 @@ impl State {
         } else {
             html.push_str("<small>Nom Windows de 1 à 15 caractères. Utilisez des lettres, chiffres et tirets.</small>");
         }
-        html.push_str(r#"<p>Le lot conserve ses autres fiches et la sélection du parc reste inchangée. Vous vérifierez la disponibilité dans l’annuaire avant de confirmer le renommage.</p><div class="actions">"#);
+        html.push_str(r#"<small>Les autres fiches et la sélection restent inchangées. Vérifiez le nom dans l’annuaire avant de confirmer le renommage.</small><div class="actions">"#);
         button(html, "addHost", "Ajouter au lot", "gradient");
         let _ = write!(
             html,
@@ -194,7 +191,7 @@ impl State {
 
     pub(super) fn editor(&self, html: &mut String, selected: usize) {
         let cfg = self.preset.as_ref().unwrap_or(&self.plan.settings);
-        html.push_str(r#"<form class="stack pe-batch-draft"><div class="ws-pair"><section class="card"><h3>1 · Choisir les postes</h3><label class="field"><span>Source du lot</span><select name="source">"#);
+        html.push_str(r#"<form class="stack pe-batch-draft"><div class="ws-pair pe-fields"><section class="stack" aria-label="Choisir les postes"><label class="field"><span>Source du lot</span><select name="source">"#);
         option(
             html,
             "selection",
@@ -205,32 +202,26 @@ impl State {
         if !self.rules.lab0 {
             html.push_str(r#"</select></label><label class="field"><span>Liste collée · un poste par ligne</span>"#);
             if self.rules.domain.is_empty() {
-                html.push_str(r#"<textarea rows="5" class="mono" name="names" spellcheck="false" placeholder="PC-NORD&#10;PC-SUD"></textarea></label></section>
-                <section class="card"><h3>2 · Rapprocher les fiches WAPT</h3>
-                <p>Utilisez les noms courts Windows. Le lot identifie les correspondances uniques, les doublons et les postes introuvables dans le parc.</p>
-                <p class="note">Domaine Windows non vérifié. Seuls le rapprochement, le retour vers Postes et le bilan local sont disponibles.</p></section></div>"#);
+                html.push_str(r#"<textarea rows="4" class="mono" name="names" spellcheck="false" placeholder="PC-NORD&#10;PC-SUD"></textarea></label></section>
+                <section class="stack"><h3>Rapprocher les fiches WAPT</h3>
+                <small>Utilisez les noms courts Windows pour repérer les doublons et les postes introuvables.</small>
+                <small>Domaine Windows non vérifié. Seuls le rapprochement, le retour vers Postes et le bilan local sont disponibles.</small></section></div>"#);
             } else {
                 let _ = write!(
                     html,
-                    r#"<textarea rows="5" class="mono" name="names" spellcheck="false" placeholder="PC-NORD&#10;PC-SUD;ATELIER-02"></textarea></label></section>
-                <section class="card"><h3>2 · Rapprocher ou renommer</h3><span class="tag">Domaine · {}</span>
-                <p>Un nom court ou DNS suffit pour retrouver un poste. Indiquez une proposition après une tabulation ou un point-virgule, ou utilisez « Corriger » dans les fiches du lot.</p>
-                <p>Nouveau nom Windows de 1 à 15 caractères, composé de lettres, de chiffres ou de tirets. Les noms réservés, déjà utilisés et les doublons sont signalés.</p>
-                <p class="note">Le lot reste local. Vérifiez le nom dans l’annuaire et confirmez chaque renommage séparément.</p></section></div>"#,
+                    r#"<textarea rows="4" class="mono" name="names" spellcheck="false" placeholder="PC-NORD&#10;PC-SUD;ATELIER-02"></textarea></label></section>
+                <section class="stack"><div class="between"><h3>Rapprocher ou renommer</h3><span class="tag">Domaine · {}</span></div>
+                <small>Un nom court ou DNS par ligne. Ajoutez la proposition après une tabulation ou un point-virgule, ou utilisez « Corriger » dans le lot.</small>
+                <small>Nom Windows de 1 à 15 caractères. Lettres, chiffres et tirets acceptés. Les noms réservés, occupés et les doublons sont signalés.</small></section></div>"#,
                     escape(self.rules.domain)
                 );
             }
-            html.push_str(r#"<section class="card"><div class="ws-row">"#);
-            button(html, "plan", "Rapprocher les fiches", "gradient");
-            if !self.plan.rows.is_empty() {
-                html.push_str(r#"<label class="check"><input type="checkbox" name="append" value="1" checked>Ajouter au lot actuel · décocher pour le remplacer</label>"#)
-            }
-            html.push_str("</div></section></form>");
+            self.submit(html, "Rapprocher les fiches");
             return;
         }
         html.push_str(r#"</select></label>
             <label class="field"><span>Liste collée · ancien nom et proposition éventuelle</span><textarea rows="4" name="names" spellcheck="false" class="mono" placeholder="PC-NORD&#10;PC-SUD;P990001AA808001"></textarea></label>
-            <p>Un nom court ou DNS par ligne. Ajoutez un nom cible après une tabulation ou un point-virgule pour imposer un renommage. Chaque poste doit figurer dans WAPT.</p>
+            <small>Un nom court ou DNS connu de WAPT par ligne. Ajoutez une cible après une tabulation ou un point-virgule.</small>
             <label class="field"><span>Intervention</span><select name="mode">"#);
         option(
             html,
@@ -239,8 +230,8 @@ impl State {
             &cfg.mode,
         );
         option(html, "move", "Ranger uniquement par site", &cfg.mode);
-        html.push_str(r#"</select></label><p>Pour un rangement seul, le site suffit. Vous choisirez l’unité exacte lors du contrôle dans l’annuaire.</p></section>
-            <section class="card"><h3>2 · Construire les noms</h3>
+        html.push_str(r#"</select></label><small>Pour le rangement seul, indiquez le site. Choisissez l’unité exacte lors du contrôle dans l’annuaire.</small></section>
+            <section class="stack" aria-label="Construire les noms">
             <div class="ws-grid"><label class="field"><span>Type</span><select name="kind">"#);
         for (v, t) in [("", "Conserver"), ("P", "P"), ("S", "S"), ("V", "V")] {
             option(html, v, t, &cfg.kind)
@@ -253,20 +244,29 @@ impl State {
             <label class="field"><span>Premier numéro</span><input name="start" maxlength="3" inputmode="numeric" value="{:03}"></label></div>
             <label class="field"><span>Numéros à exclure de cette série</span><input name="exclude" maxlength="2000" placeholder="003, 015-020, 099" value="{}"></label>
             <label class="check"><input type="checkbox" name="renumber" value="1"{}>Renuméroter aussi les postes déjà conformes</label>
-            <p>Format <strong>P · 990001 · AA · 808 · 001</strong>. Un champ vide conserve le code du poste. Les numéros sont attribués dans l’ordre du lot, en évitant les exclusions, les noms et alias DNS du parc et les noms déjà proposés ou imposés dans la liste.</p></section></div>"#,
+            <small><strong>P · 990001 · AA · 808 · 001</strong> · Laissez un code vide pour le conserver. Dans l’ordre du lot, la numérotation évite les exclusions, les noms et alias DNS connus ainsi que les cibles déjà proposées.</small></section></div>"#,
             escape(&cfg.site),
             escape(&cfg.service),
             cfg.start.max(1),
             escape(&cfg.exclude),
             if cfg.renumber { " checked" } else { "" }
         );
-        html.push_str(r#"<section class="card"><div class="between"><div class="actions">"#);
-        button(html, "plan", "Préparer les fiches", "gradient");
+        self.submit(html, "Préparer les fiches");
+    }
+
+    fn submit(&self, html: &mut String, label: &str) {
+        html.push_str(r#"<div class="between pe-submit"><div class="actions">"#);
+        button(html, "plan", label, "gradient");
         if !self.plan.rows.is_empty() {
             html.push_str(r#"<label class="check"><input type="checkbox" name="append" value="1" checked>Ajouter au lot actuel · décocher pour le remplacer</label>"#)
         }
-        html.push_str(r#"</div><span class="tag">Session en cours</span></div><p>Les propositions tiennent compte des noms WAPT et des fiches de ce lot. Elles ne réservent rien dans l’annuaire. Vérifiez et confirmez chaque opération séparément.</p></section></form>"#)
+        html.push_str("</div>");
+        if !self.rules.domain.is_empty() {
+            html.push_str("<small>Lot local, sans réservation. Vérifiez et confirmez chaque opération dans l’annuaire.</small>");
+        }
+        html.push_str("</div></form>");
     }
+
     pub(super) fn sheet(
         &self,
         inventory: &Inventory,
@@ -440,18 +440,8 @@ impl State {
                 });
             }
         }
-        html.push_str(r#"<section class="card pe-preview"><div class="between"><h3>Aperçu de la liste collée</h3><span class="tag">Lot inchangé</span></div><div class="ws-row">"#);
-        for (i, &(_, label)) in preview::CHOICES.iter().enumerate() {
-            let _ = write!(html, r#"<span class="tag">{label} · {}</span>"#, counts[i]);
-        }
         let stale = preview.stale(inventory, hosts);
-        html.push_str("</div>");
-        if stale {
-            html.push_str(r#"<p class="ws-alert">Le relevé a changé depuis cet aperçu. Revenez à la liste pour la vérifier à nouveau.</p>"#);
-        } else if counts[0] > 0 {
-            html.push_str("<p>Seules les fiches prêtes seront ajoutées, toutes pages et tous filtres confondus. La sélection du parc reste inchangée.</p>");
-        }
-        html.push_str(r#"<div class="actions">"#);
+        html.push_str(r#"<section class="stack pe-preview"><div class="between"><div class="ws-row"><h3>Aperçu de la liste collée</h3><span class="tag">Lot inchangé</span></div><div class="actions">"#);
         if !stale && counts[0] > 0 {
             button(
                 html,
@@ -461,7 +451,19 @@ impl State {
             );
         }
         button(html, "setup", "Corriger la liste", "outline");
-        html.push_str("</div></section>");
+        html.push_str(r#"</div></div><div class="ws-row pe-summary" role="status">"#);
+        for (i, &(_, label)) in preview::CHOICES.iter().enumerate() {
+            if counts[i] > 0 || i == 0 {
+                let _ = write!(html, r#"<span class="tag">{label} · {}</span>"#, counts[i]);
+            }
+        }
+        html.push_str("</div>");
+        if stale {
+            html.push_str(r#"<p class="ws-alert">Le relevé a changé depuis cet aperçu. Revenez à la liste pour la vérifier à nouveau.</p>"#);
+        } else if counts[0] > 0 {
+            html.push_str("<small>Toutes les fiches prêtes seront ajoutées, même hors filtre ou sur une autre page. La sélection du parc reste inchangée.</small>");
+        }
+        html.push_str("</section>");
         Sheet {
             title: "Contrôle des lignes",
             headings: &["Ligne", "Poste", "Proposition", "État", "Détail"],
@@ -472,7 +474,7 @@ impl State {
     }
 
     fn row_buttons(&self, html: &mut String, r: &Printed) {
-        html.push_str(r#"<td><div class="ws-row">"#);
+        html.push_str(r#"<td><div class="ws-row pe-row-actions">"#);
         if let Some(prefix) = &r.series {
             let _ = write!(
                 html,
@@ -480,55 +482,57 @@ impl State {
                 escape(prefix)
             );
         }
-        if let Some(i) = r.host.filter(|_| !self.rules.domain.is_empty()) {
+        let host = r.host.filter(|_| !self.rules.domain.is_empty());
+        if let (Some(i), Some(code)) = (host, &r.site) {
+            let _ = write!(
+                html,
+                r#"<button type="button" class="soft" data-host="{i}" data-view="Ou" data-site="{}">Vérifier l’OU</button>"#,
+                escape(code)
+            );
+        }
+        if let (Some(i), Some(index)) = (host, r.line) {
+            let row = &self.plan.rows[index];
+            match &row.intent {
+                Intent::Rename(name) if r.review => {
+                    let _ = write!(
+                        html,
+                        r#"<button type="button" class="soft" data-host="{i}" data-view="Renommer" data-rename="{}">Vérifier le nom</button>"#,
+                        escape(name)
+                    );
+                }
+                Intent::Rename(name) => {
+                    // L’UUID porte le nouveau nom dans WAPT. Le rangement
+                    // reste à vérifier sans rejouer le renommage.
+                    let site = if self.rules.lab0 {
+                        model::split(name)
+                            .map(|(prefix, _)| format!(r#" data-site="{}""#, &prefix[7..9]))
+                    } else {
+                        None
+                    };
+                    let _ = write!(
+                        html,
+                        r#"<button type="button" class="soft" data-host="{i}" data-view="Ou"{}>Vérifier uniquement l’OU</button>"#,
+                        site.unwrap_or_default()
+                    );
+                }
+                Intent::Move(code) => {
+                    let _ = write!(
+                        html,
+                        r#"<button type="button" class="soft" data-host="{i}" data-view="Ou" data-site="{}">Vérifier l’OU</button>"#,
+                        escape(code)
+                    );
+                }
+                _ => {}
+            }
+        }
+        if let Some(i) = host {
             let _ = write!(
                 html,
                 r#"<button type="button" class="link" data-host="{i}" data-view="Accueil">Poste</button>"#
             );
-            if let Some(code) = &r.site {
-                let _ = write!(
-                    html,
-                    r#"<button type="button" class="soft" data-host="{i}" data-view="Ou" data-site="{}">Vérifier l’OU</button>"#,
-                    escape(code)
-                );
-            }
         }
         if let Some(index) = r.line {
             let row = &self.plan.rows[index];
-            if let Some(i) = r.host.filter(|_| !self.rules.domain.is_empty()) {
-                match &row.intent {
-                    Intent::Rename(name) if r.review => {
-                        let _ = write!(
-                            html,
-                            r#"<button type="button" class="soft" data-host="{i}" data-view="Renommer" data-rename="{}">Vérifier le nom</button>"#,
-                            escape(name)
-                        );
-                    }
-                    Intent::Rename(name) => {
-                        // L’UUID porte le nouveau nom dans WAPT. Le rangement
-                        // reste à vérifier sans rejouer le renommage.
-                        let site = if self.rules.lab0 {
-                            model::split(name)
-                                .map(|(prefix, _)| format!(r#" data-site="{}""#, &prefix[7..9]))
-                        } else {
-                            None
-                        };
-                        let _ = write!(
-                            html,
-                            r#"<button type="button" class="soft" data-host="{i}" data-view="Ou"{}>Vérifier uniquement l’OU</button>"#,
-                            site.unwrap_or_default()
-                        );
-                    }
-                    Intent::Move(code) => {
-                        let _ = write!(
-                            html,
-                            r#"<button type="button" class="soft" data-host="{i}" data-view="Ou" data-site="{}">Vérifier l’OU</button>"#,
-                            escape(code)
-                        );
-                    }
-                    _ => {}
-                }
-            }
             if !self.rules.domain.is_empty()
                 && !row.uuid.is_empty()
                 && !matches!(row.intent, Intent::Move(_))
@@ -565,44 +569,48 @@ impl State {
             self.page = index / PAGE_SIZE;
         }
         self.page = self.page.min(pages - 1);
-        let _ = write!(
-            html,
-            r#"<section class="card"><div class="between"><h3>{} · {count}</h3><div class="ws-row">"#,
-            sheet.title
-        );
-        if self.tab == Tab::Review {
-            if self.previous.is_some() {
+        html.push_str(r#"<section class="stack pe-sheet">"#);
+        if self.preview.is_none() {
+            let _ = write!(
+                html,
+                r#"<div class="between"><h3>{} · {count}</h3><div class="ws-row">"#,
+                sheet.title
+            );
+            let n = sheet.indices().len();
+            if n > 0 {
                 button(
                     html,
-                    "undo",
-                    if self.redo {
-                        "Rétablir"
-                    } else {
-                        "Annuler la dernière modification"
-                    },
-                    "outline",
+                    "focus",
+                    &format!("Voir dans Postes ({n})"),
+                    "gradient",
                 )
             }
-            if !self.plan.rows.is_empty() {
-                button(html, "clear", "Vider le lot", "link")
+            if count > 0 {
+                button(html, "export", "Enregistrer le bilan", "outline")
             }
-        }
-        if count > 0 && self.preview.is_none() {
-            button(html, "export", "Enregistrer le bilan", "outline")
-        }
-        let n = sheet.indices().len();
-        if n > 0 {
-            button(
-                html,
-                "focus",
-                &format!("Voir dans Postes ({n})"),
-                "gradient",
-            )
+            if self.tab == Tab::Review {
+                if self.previous.is_some() {
+                    button(
+                        html,
+                        "undo",
+                        if self.redo {
+                            "Rétablir"
+                        } else {
+                            "Annuler la dernière modification"
+                        },
+                        "outline",
+                    )
+                }
+                if !self.plan.rows.is_empty() {
+                    button(html, "clear", "Vider le lot", "link")
+                }
+            }
+            let _ = write!(html, "</div></div><small>{}</small>", escape(sheet.info));
         }
         let _ = write!(
             html,
-            r#"</div></div><p>{}</p><form class="ws-row"><label class="field fill"><span>Rechercher dans le tableau</span><input type="search" name="search" maxlength="80" placeholder="Poste, site, service…" value="{}"></label><label class="field"><span>Filtrer</span><select name="status">"#,
-            escape(sheet.info),
+            r#"<form class="ws-row pe-filters" aria-label="{}"><label class="field fill"><span>Rechercher dans le tableau</span><input type="search" name="search" maxlength="80" placeholder="Poste, site, service…" value="{}"></label><label class="field"><span>Filtrer</span><select name="status">"#,
+            escape(sheet.title),
             escape(&self.search)
         );
         option(html, "", "Tout", &self.filter);
@@ -612,15 +620,16 @@ impl State {
         html.push_str(r#"</select></label><div class="actions">"#);
         button(html, "filter", "Appliquer", "soft");
         button(html, "unfilter", "Réinitialiser", "link");
-        html.push_str("</div></form>");
+        html.push_str("</div>");
+        if self.preview.is_some() {
+            let _ = write!(html, "<small>{} · {count}</small>", sheet.title);
+        }
+        html.push_str("</form>");
         if count == 0 {
             html.push_str(if self.tab==Tab::Review && self.plan.rows.is_empty() {r#"<p class="note">Cochez les postes dans le parc WAPT puis ouvrez « Préparer un lot ».</p>"#}else{r#"<p class="note">Aucune ligne pour cette vue. Vérifiez les filtres et la dernière lecture WAPT.</p>"#});
         } else {
             if pages > 1 {
-                let _ = write!(
-                    html,
-                    r#"<div class="between"><p>Bilan et filtre sur toutes les pages.</p><div class="actions">"#
-                );
+                html.push_str(r#"<div class="actions">"#);
                 if self.page > 0 {
                     button(html, "previous", "Précédente", "outline")
                 }
@@ -628,7 +637,7 @@ impl State {
                 if self.page + 1 < pages {
                     button(html, "next", "Suivante", "outline")
                 }
-                html.push_str("</div></div>");
+                html.push_str("</div>");
             }
             html.push_str(r#"<div class="ws-scroll"><table><thead><tr>"#);
             for heading in sheet.headings {
