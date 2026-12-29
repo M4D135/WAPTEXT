@@ -59,6 +59,9 @@ fn validate_choice(kind: &str, name: &str) -> bool {
     match kind {
         "cert" | "personal" => matches!(ext, Some("pem" | "crt" | "cer")),
         "client" => lower == "wapt-get.exe",
+        "masterJson" => lower == "waptext-master.json",
+        "masterZip" => lower == "waptext-configuration.zip",
+        "sitesJson" | "displayJson" => ext == Some("json") && lower.len() > 5,
         "ini" => lower == "waptserver.ini",
         "pack" | "hours" | "folder" | "source" => true,
         "package" => ext == Some("wapt") && lower.len() > 5,
@@ -72,6 +75,8 @@ fn validate_choice(kind: &str, name: &str) -> bool {
     }
 }
 
+#[cfg(windows)]
+pub(crate) use win::reveal_export;
 #[cfg(windows)]
 pub use win::{forget, password, pick, remember, saved_user, windows_user};
 #[cfg(all(windows, not(test)))]
@@ -321,7 +326,10 @@ mod win {
     // Le dialogue tourne sur un STA dédié, y compris si l'appelant emploie
     // déjà un appartement COM multithread.
     unsafe fn dialog(kind: &str) -> windows::core::Result<PathBuf> {
-        let save = matches!(kind, "save" | "text" | "fleet");
+        let save = matches!(
+            kind,
+            "save" | "text" | "fleet" | "masterJson" | "masterZip" | "sitesJson" | "displayJson"
+        );
         let cls = if save { FileSaveDialog } else { FileOpenDialog };
         let dlg: IFileDialog = CoCreateInstance(&cls, None, CLSCTX_INPROC_SERVER)?;
         let mut opts = FOS_FORCEFILESYSTEM
@@ -347,6 +355,10 @@ mod win {
                 w!("Sélectionner le client WAPT signé sur ce poste"),
                 w!("wapt-get.exe"),
             ),
+            "masterJson" => (w!("Enregistrer WAPTEXT-Master.json"), w!("*.json")),
+            "masterZip" => (w!("Enregistrer WAPTEXT-Configuration.zip"), w!("*.zip")),
+            "sitesJson" => (w!("Exporter les sites"), w!("*.json")),
+            "displayJson" => (w!("Exporter les réglages"), w!("*.json")),
             "pack" => (w!("Choisissez le dossier de destination"), w!("*")),
             "hours" => (
                 w!("Dossier de création du paquet horaire WAPT non signé"),
@@ -384,6 +396,10 @@ mod win {
         }
         if save {
             let (suffix, name) = match kind {
+                "masterJson" => (w!("json"), w!("WAPTEXT-Master.json")),
+                "masterZip" => (w!("zip"), w!("WAPTEXT-Configuration.zip")),
+                "sitesJson" => (w!("json"), w!("WAPTEXT-Sites.json")),
+                "displayJson" => (w!("json"), w!("WAPTEXT-Affichage.json")),
                 "text" => (w!("txt"), w!("WAPTEXT.txt")),
                 "fleet" => (w!("csv"), w!("Parc-WAPTEXT.csv")),
                 _ => (w!("csv"), w!("Postes-WADS.csv")),
@@ -403,7 +419,11 @@ mod win {
         if !path.is_absolute() {
             return Err(invalid.into());
         }
-        if matches!(kind, "client" | "pack") && path.to_str().is_none_or(crate::profile::remote) {
+        if matches!(
+            kind,
+            "client" | "pack" | "masterJson" | "masterZip" | "sitesJson" | "displayJson"
+        ) && path.to_str().is_none_or(crate::profile::remote)
+        {
             return Err(invalid.into());
         }
         let public_cert = matches!(kind, "cert" | "personal");
@@ -437,7 +457,14 @@ mod win {
             kind,
             path.file_name().and_then(|n| n.to_str()).ok_or(invalid)?,
         ) {
-            return Err("Le fichier ne correspond pas au format demandé.".into());
+            return Err(match kind {
+                "masterJson" => "Conservez le nom WAPTEXT-Master.json pour la lecture automatique.",
+                "masterZip" => {
+                    "Conservez le nom WAPTEXT-Configuration.zip pour la lecture automatique."
+                }
+                _ => "Le fichier ne correspond pas au format demandé.",
+            }
+            .into());
         }
         // Un partage peut autoriser l’ouverture du fichier sans autoriser
         // l’énumération des dossiers parents. Le sélecteur a validé le chemin.
@@ -450,7 +477,18 @@ mod win {
             .rev()
         {
             let found = fs::symlink_metadata(item);
-            if item == path && matches!(kind, "save" | "text" | "fleet") {
+            if item == path
+                && matches!(
+                    kind,
+                    "save"
+                        | "text"
+                        | "fleet"
+                        | "masterJson"
+                        | "masterZip"
+                        | "sitesJson"
+                        | "displayJson"
+                )
+            {
                 match found {
                     Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
                     _ => {
@@ -482,6 +520,16 @@ mod win {
         }
         Ok(path)
     }
+    pub(crate) fn reveal_export(path: &std::path::Path) -> Result<(), String> {
+        let dir = checked(
+            "pack",
+            path.parent().ok_or("Dossier introuvable.")?.to_owned(),
+        )?;
+        if !path.is_file() {
+            return Err("Le fichier a été déplacé ou supprimé.".into());
+        }
+        crate::desktop::open_directory(&dir)
+    }
     pub fn pick(kind: &str) -> Result<PathBuf, String> {
         if !matches!(
             kind,
@@ -491,6 +539,10 @@ mod win {
                 | "folder"
                 | "client"
                 | "pack"
+                | "masterJson"
+                | "masterZip"
+                | "sitesJson"
+                | "displayJson"
                 | "hours"
                 | "save"
                 | "list"
@@ -562,6 +614,12 @@ mod tests {
     }
     #[test]
     fn choice() {
+        assert!(validate_choice("masterJson", "WAPTEXT-Master.json"));
+        assert!(!validate_choice("masterJson", "WAPTEXT-Master.json.txt"));
+        assert!(validate_choice("masterZip", "WAPTEXT-Configuration.zip"));
+        assert!(!validate_choice("masterZip", "WAPTEXT-Master.json"));
+        assert!(validate_choice("sitesJson", "sites.JSON"));
+        assert!(!validate_choice("displayJson", "fichier.json.exe"));
         assert!(validate_choice("portable", "test.JSON"));
         assert!(!validate_choice("portable", "test.json.exe"));
         assert!(validate_choice("cert", "exemple.CRT"));

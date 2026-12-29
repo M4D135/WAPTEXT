@@ -424,25 +424,10 @@ pub fn export() -> Result<Value, String> {
 }
 #[cfg(windows)]
 pub fn reveal() -> Result<Value, String> {
-    use windows::Win32::System::SystemInformation::GetSystemWindowsDirectoryW;
     let dir = local()
         .and_then(|b| directory(&b, true))
         .map_err(|_| ERROR)?;
-    let mut buffer = [0u16; 32768];
-    let len = unsafe { GetSystemWindowsDirectoryW(Some(&mut buffer)) } as usize;
-    if len == 0 || len >= buffer.len() {
-        return Err(ERROR.into());
-    }
-    let windows = PathBuf::from(String::from_utf16(&buffer[..len]).map_err(|_| ERROR)?);
-    let explorer = windows.join("explorer.exe");
-    if !explorer.is_absolute() || !explorer.is_file() {
-        return Err(ERROR.into());
-    }
-    std::process::Command::new(explorer)
-        .current_dir(windows)
-        .arg(dir)
-        .spawn()
-        .map_err(|_| ERROR)?;
+    crate::desktop::open_directory(&dir)?;
     Ok(json!({"message":"Ouverture du dossier des journaux demandée."}))
 }
 #[cfg(not(windows))]

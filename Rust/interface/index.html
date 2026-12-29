@@ -581,6 +581,11 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
 #Pack .portable-source p{margin:5px 0 12px;color:var(--secondary)}
 #Pack .portable-table{max-height:210px;overflow:auto;border:1px solid var(--line);border-radius:10px;margin-bottom:8px}
 #Pack .portable-table table{min-width:510px;width:100%;border-spacing:0}
+.ws-out .export-receipt{display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap;background:var(--wx-soft);border-left:3px solid var(--teal);border-radius:8px;padding:12px 14px;font-size:13px}
+.ws-out .export-receipt div{flex:1 1 270px;user-select:text}
+.ws-out .export-receipt code{display:block;color:var(--ink);font:13px/1.5 Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;margin-top:4px}
+.ws-out .export-receipt small{color:var(--secondary);margin-left:8px;white-space:nowrap}
+.ws-out .export-error{user-select:text;overflow-wrap:anywhere}
 #Pack .portable-table th{position:sticky;top:0;background:var(--surface);text-align:left}
 #Pack .portable-table :is(td,th){padding:8px 12px;overflow-wrap:anywhere}
 #Pack summary{cursor:pointer;color:var(--blue);font-weight:600}
@@ -1444,11 +1449,55 @@ const studioView=(()=>{
    if(tree.contains(focus))focus.scrollIntoView({block:'nearest'})
   })
  }
+ const exportsByPage={Pack:['exportPortable','save'],Reglages:['export'],Lieux:['exportPlaces']};
+ let exportRequest=null;
+ function exportError(n,message){
+  const alert=el('div','ws-alert export-error',message);
+  alert.setAttribute('role','alert');n.prepend(alert);
+  $('main').scrollTop=0;notice(message,'error')
+ }
+ function verified(receipt){
+  return typeof receipt?.path==='string'&&/^(?:[a-z]:[\\/]|\\\\)[^\r\n\0]*[^\\/\s\0]$/i.test(receipt.path)&&
+   Number.isSafeInteger(receipt.bytes)&&receipt.bytes>0
+ }
+ function showReceipt(n,receipt){
+  const panel=el('div','export-receipt'),info=el('div');
+  info.setAttribute('role','status');
+  info.append(el('strong','','Fichier enregistré et vérifié'),
+   el('small','',receipt.bytes.toLocaleString('fr-FR')+(receipt.bytes===1?' octet':' octets')),
+   el('code','',receipt.path));
+  const open=button('Ouvrir le dossier','folder','outline');
+  open.type='button';open.dataset.op='revealExport';
+  panel.append(info,open);n.prepend(panel);$('main').scrollTop=0
+ }
  function submit(button,form){
   if(locked()||!root())return;
   const args=form?Object.fromEntries(new FormData(form)):{};
   args.op=button?.dataset.op||form?.dataset.op||'open';
   if(button?.dataset.key!=null)args.key=button.dataset.key;
+  const ops=exportsByPage[page],reveal=args.op==='revealExport';
+  const exporting=ops?.includes(args.op),direct=page==='Pack'&&args.op==='applyPortable';
+  if(reveal&&(!ops||!button?.closest('.export-receipt')))return;
+  exportRequest=null;
+  if(ops){
+   const n=root(),previous=n.querySelector('.export-receipt');
+   n.querySelector('.export-error')?.remove();
+   // Toute nouvelle opération du contrôleur invalide la destination précédente.
+   if(!reveal){
+    previous?.remove();
+    n.querySelector('[data-export-note]')?.remove()
+   }
+   if(previous||exporting||direct||reveal)exportRequest={page,exporting,reveal}
+  }
+  if(exporting||direct||reveal){
+   const n=root();
+   // Le chemin reste dans le contrôleur natif. Aucun champ de formulaire ne peut le remplacer.
+   const form=reveal?{op:'revealExport'}:args;
+   if(!send('Studio',{module:page,form,selected:[],revision:revision()})){
+    exportRequest=null;exportError(n,$('status').textContent)
+   }
+   return
+  }
   branchAction=page==='Annuaire'&&button?.closest?.('.ad-browser')?
    {op:args.op,key:['treeToggle','branch'].includes(args.op)?args.key:null,
     scroll:['treePage','treeFilter'].includes(args.op)?0:root().querySelector('.ad-tree')?.scrollTop||0,
@@ -1505,9 +1554,17 @@ const studioView=(()=>{
  function result(r){
   const n=root(),data=r.data||{};
   const restore=branchAction;branchAction=null;
-  if(!n)return;
-  if(!r.ok){notice(r.error||'Lecture impossible.','error');return}
-  if(data.module!==page||data.revision!==revision()||typeof data.html!=='string'){notice('Vue indisponible ou relevé modifié. Rouvrez l’écran.','warn');return}
+  const request=exportRequest;exportRequest=null;
+  if(!n||request&&request.page!==page)return;
+  const fail=(message,kind='error')=>request?exportError(n,message):notice(message,kind);
+  if(!r.ok)return fail(r.error||'Opération impossible.');
+  if(data.module!==page||data.revision!==revision())return fail('Vue indisponible ou relevé modifié. Rouvrez l’écran.','warn');
+  if(request?.reveal){
+   if(data.revealed!==true)return fail('Impossible de confirmer l’ouverture du dossier.');
+   notice(data.message||'Dossier ouvert.','ok');return
+  }
+  if(request?.exporting&&!verified(data.exportReceipt))return fail('Export non confirmé. Le chemin du fichier ou sa taille manque. Vérifiez le dossier de destination.');
+  if(typeof data.html!=='string')return fail('Vue indisponible ou relevé modifié. Rouvrez l’écran.','warn');
   const template=document.createElement('template');template.innerHTML=data.html;
   for(const tag of template.content.querySelectorAll('*')){
    if(!allow.includes(tag.tagName.toUpperCase())){tag.remove();continue}
@@ -1525,6 +1582,11 @@ const studioView=(()=>{
   const list=previousMapFocus?.dataset?.op==='site'&&previousMapFocus.closest('.geo-list .ws-scroll');
   const position=list&&[list.scrollLeft,list.scrollTop];
   n.replaceChildren(template.content);n.dataset.revision=String(data.revision);
+  if(request?.exporting)showReceipt(n,data.exportReceipt);
+  else if(page==='Pack'&&data.message){
+   const note=n.querySelector(':scope > .ws-alert');
+   if(note?.textContent===data.message)note.dataset.exportNote='true'
+  }
   if(data.module==='Terrain')bindAtlas(n,previousMapFocus,position);
   if(data.module==='Annuaire')restoreBranch(n,restore);
   if(data.prefs){

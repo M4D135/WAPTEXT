@@ -1,27 +1,33 @@
 # WAPTEXT Config 1.1.3
 
-L’atelier réunit dans un seul fichier la carte des sites, les codes de renommage, la préproduction et le thème de WAPTEXT. Il fonctionne localement, sans connexion au serveur WAPT ni à l’annuaire. Extrayez le ZIP complet et ouvrez `WAPTEXT-Config.exe`. Le moteur WebView2 doit être installé et `WebView2Loader.dll` doit rester à côté de l’exécutable.
+L’atelier est inclus dans **WAPTEXT-3.5-4-Portable-x64.zip**. Extrayez tout le ZIP dans un dossier Windows local accessible en écriture. Ouvrez `Config/WAPTEXT-Config.exe` pour préparer les lieux, les codes, la préproduction et le thème sans connexion au serveur ni à l’annuaire. Laissez le chargeur `WebView2Loader.dll` à côté de l’exécutable et conservez les licences. Le moteur WebView2 doit être disponible sur le poste.
+
+Pour modifier directement le dossier portable, ouvrez plutôt `WAPTEXT.exe` à la racine et choisissez **Configuration → Configuration portable**. La console enregistre chaque réglage validé à côté de cet exécutable. L’atelier sert à préparer un nouveau fichier séparément et conserve les fichiers existants.
 
 **Les exports JSON et ZIP sont privés et non chiffrés.** Choisissez un dossier local protégé, hors synchronisation. Ne publiez ni les sources ni les fichiers exportés. Vérifiez aussi les libellés et les alias saisis librement.
 
 ## Premier essai avec les trois exemples fournis
 
-1. Cliquez sur **Dossier**, choisissez `Exemples` et cochez les trois fichiers. Le bouton **Fichiers** permet aussi de les sélectionner ensemble.
+1. Cliquez sur **Dossier**, choisissez `Config/Exemples` dans le dossier extrait et cochez les trois fichiers. Le bouton **Fichiers** permet aussi de les sélectionner ensemble.
 2. Cliquez sur **Analyser la sélection**. Vérifiez les deux lieux proposés et le thème sombre. L’alias Campus rattache le code ZA au lieu Atelier / Est. Le filtre **Préproduction** isole ce lieu, avec le service de préproduction 004 et le code de service 015 au catalogue. Décochez le filtre pour revoir les deux lieux.
 3. Dépliez **Sources reconnues**. Pour chaque lieu, le détail sous le nom indique la provenance et le résultat de la fusion.
 4. Attribuez aussi ZA à Atelier Ouest et relancez l’analyse. Le doublon bloque l’export. Remplacez ce second code par BB et recommencez.
-5. Cliquez sur **Créer WAPTEXT-Master.json** et choisissez un dossier Windows local. Le nom du fichier est imposé. L’atelier crée uniquement le fichier JSON.
-6. Si vous souhaitez aussi conserver les choix et les fichiers à importer séparément, cliquez sur **Exporter le ZIP** et choisissez un nom libre. Le master de l’archive est identique au fichier JSON direct pour un même aperçu.
+5. Cliquez sur **Créer WAPTEXT-Master.json**. Dans **Enregistrer sous**, le nom `WAPTEXT-Master.json` est prérempli. Gardez ce nom et choisissez un dossier local de test où ce fichier est absent. L’atelier écrit le JSON, le ferme et le relit pour comparer les octets au contenu préparé.
+6. Dans **Vérification**, le bloc **Fichier relu et vérifié** indique le chemin complet et la taille en octets. Cliquez dans le champ du chemin puis appuyez sur **Ctrl+C** pour le copier. **Ouvrir le dossier** affiche le fichier sélectionné dans l’Explorateur.
+7. Si vous souhaitez aussi conserver les choix et les fichiers à importer séparément, cliquez sur **Exporter le ZIP** et choisissez un nom libre. Cette archive privée contient le même fichier maître pour un aperçu identique. Le chemin et la taille apparaissent après la même vérification.
 
 Avant chaque export, l’atelier relit les fichiers cochés et compare le résultat et les choix à l’aperçu. Si la lecture échoue ou si le contenu à exporter a changé, relancez l’analyse. L’atelier refuse les liens, les jonctions et le remplacement d’un fichier existant. Une annulation permet de choisir une autre destination.
 
 ## Utiliser le fichier unique avec WAPTEXT 3.5-4
 
-1. Fermez la console. Choisissez un dossier local protégé contenant `WAPTEXT.exe`. Si vous n’y avez pas accès en écriture, préparez le fichier dans un autre dossier local et demandez à un administrateur de le déposer.
-2. Placez `WAPTEXT-Master.json` à côté de `WAPTEXT.exe`. Pour une mise à jour, sauvegardez et déplacez l’ancien fichier avant d’installer le nouveau. Ne distribuez pas vos fichiers sources ni le fichier de choix.
-3. Rouvrez la console et contrôlez les sites et les codes de préproduction. Les sites et le thème fournis près du programme sont prioritaires. Réexportez les changements de ces rubriques avant de fermer la console. Pour revenir en arrière, fermez la console et rétablissez l’ancien fichier ou retirez le nouveau.
+1. Fermez la console. Repérez la racine du dossier extrait, au même niveau que `WAPTEXT.exe`, `waptext-cli.exe` et `WAPTEXT.portable`. Sauvegardez en lieu sûr le fichier maître déjà présent avant de le remplacer.
+2. Placez `WAPTEXT-Master.json` à cette racine, en dehors du sous-dossier `Config`. Vous pouvez aussi créer directement le fichier dans la racine si celle-ci ne contient encore aucun fichier de ce nom. Seul le JSON est nécessaire à la console. Gardez les sources et le fichier de choix dans votre espace de préparation.
+3. Lancez `waptext-cli.exe --config` depuis la racine pour vérifier la source active. Rouvrez `WAPTEXT.exe` et contrôlez les sites et la préproduction. Les rubriques du JSON portable sont prioritaires. Chaque modification validée dans la console met à jour le fichier sur place. Avec le marqueur `WAPTEXT.portable` seul, la première validation crée le JSON.
+4. Pour partager un dossier préconfiguré, fermez la console et copiez le dossier complet sur un canal privé autorisé. Pour revenir en arrière, fermez-la et rétablissez la sauvegarde du fichier maître.
 
-Un administrateur peut aussi distribuer un fichier commun sous `%ProgramData%\WAPTEXT`. Réservez l’écriture aux administrateurs et donnez la lecture aux utilisateurs concernés. Les préférences du profil priment sur ce fichier commun en l’absence de configuration portable. L’atelier ne modifie ni les droits ni l’annuaire et ne renomme aucun poste.
+**Conservez les paramètres avancés existants.** L’atelier prépare des fichiers `WAPTEXT-Master-1`. Une sauvegarde de la console peut évoluer vers le format 2 ou 3. Pour ajouter des lieux à une configuration existante, importez le fichier de sites séparé dans **Configuration → Sites et lieux** et choisissez de compléter les fiches. Utilisez la console pour gérer les codes rattachés, les règles de lecture et les widgets. Remplacer un fichier maître complet par un export de l’atelier peut retirer ces réglages.
+
+L’atelier ne modifie ni les droits ni l’annuaire et ne renomme aucun poste. Les valeurs communes de `%ProgramData%\WAPTEXT` servent de valeurs par défaut en l’absence de configuration portable. Les préférences du profil priment alors sur ces valeurs communes.
 
 ## Fichiers acceptés
 
@@ -51,7 +57,7 @@ Utilisez les exports d’origine, sans modifier les identifiants de format. Les 
 - Chaque **code du site** contient de 1 à 8 lettres latines non accentuées ou chiffres. Un tiret exclut le lieu de la détection. Effacez le champ pour reprendre la valeur d’origine, puis relancez l’analyse.
 - **Annuler un choix** permet de revenir sur les 24 dernières modifications des options, associations et codes. Changer les fichiers cochés conserve ces choix. Utilisez **Tout effacer** avant de changer d’organisation.
 
-## Contenu du ZIP et utilisation dans WAPTEXT
+## Contenu de l’export ZIP privé de l’atelier
 
 | Fichier | Utilisation |
 | --- | --- |
@@ -65,4 +71,4 @@ Le format `WAPTEXT-Choix-1` conserve uniquement `format`, `policy` (complete, ke
 
 ## Vérification en développement
 
-Conservez l’arborescence du dépôt, car l’atelier et la console partagent le lecteur des règles de nommage dans `Rust/src/studio/locations`. Depuis le dossier `Atelier`, lancez `cargo test --locked` puis `cargo build --release --locked`. Pour tester l’interface hors Windows, construisez aussi le harnais avec `cargo build --locked`, puis exécutez `node test-interface.js` avec les dépendances de test installées. Les variables `WX_CONFIG_TEST_BIN` et `CHROME` permettent de spécifier les chemins du harnais et du navigateur. Le parcours vérifie notamment les conflits de codes, la reprise des choix, le refus d’un fichier modifié, les règles de préproduction, l’annulation et les deux formats d’export. Les tests Rust comparent les octets du master dans les deux exports et vérifient le refus d’écrasement. Les dialogues natifs relèvent de la recette Windows.
+Conservez l’arborescence du dépôt, car l’atelier et la console partagent le lecteur des règles de nommage dans `Rust/src/studio/locations`. Depuis le dossier `Atelier`, lancez `cargo test --locked` puis `cargo build --release --locked`. Pour tester l’interface hors Windows, construisez aussi le harnais avec `cargo build --locked`, puis exécutez `node test-interface.js` avec les dépendances de test installées. Les variables `WX_CONFIG_TEST_BIN` et `CHROME` permettent de spécifier les chemins du harnais et du navigateur. Le parcours vérifie notamment les conflits de codes, la reprise des choix, le refus d’un fichier modifié, les règles de préproduction, l’annulation et les deux formats d’export. Les tests Rust comparent les octets du fichier maître dans les deux exports et vérifient le refus d’écrasement. Les dialogues natifs relèvent de la recette Windows.

@@ -8,9 +8,14 @@ const samples=path.join(__dirname,'Exemples');
  try {
   const page=await browser.newPage({viewport:{width:1380,height:940}});
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
-  let preview, exported=0, verified=false, master, direct=0, cancel=false;
+  let preview, exported=0, verified=false, master, direct=0, cancel=false, incomplete=false, written=0, opened=0;
+  const jsonPath='C:\\Exemples & essais\\Équipe\\WAPTEXT-Master.json',zipPath='C:\\Exemples & essais\\Atelier.zip';
   await page.exposeFunction('invokeRust',raw=>{
     const op=JSON.parse(raw).op,zip=op==='export',json=op==='master';
+    if(op==='openFolder'){
+      assert.equal(raw,'{"op":"openFolder"}');
+      opened++;return {ok:true,opened:true}
+    }
     if(op==='verify'){
       const lines=cp.execFileSync(bin,[],{input:preview+'\n'+raw+'\n'}).toString().trim().split('\n');
       const result=JSON.parse(lines.at(-1));verified=result.verified===true;return result
@@ -19,6 +24,7 @@ const samples=path.join(__dirname,'Exemples');
       assert.deepEqual(JSON.parse(raw),{op});
       assert.equal(verified,true);verified=false;
       if(cancel){cancel=false;return {ok:false,error:'Export annulé.'}}
+      if(incomplete){incomplete=false;return {ok:true,exported:true}}
     }
     const out=cp.execFileSync(bin,zip?['--zip']:json?['--master']:[],{input:(zip||json?preview:raw)+'\n'});
     if(json){
@@ -26,12 +32,12 @@ const samples=path.join(__dirname,'Exemples');
       assert.deepEqual(Object.keys(master).sort(),['format','sites','theme']);
       assert.equal(master.format,'WAPTEXT-Master-1');
       assert(!out.includes('CHAMP_EXCLU'));assert(!out.includes('OU=Campus'));
-      direct++;return {ok:true,exported:true}
+      direct++;written=out.length;return {ok:true,exported:true,path:jsonPath,bytes:written}
     }
     if(zip){
       assert.equal(out.subarray(0,2).toString(),'PK');
       assert(!out.includes('CHAMP_EXCLU'));assert(!out.includes('OU=Campus'));
-      exported++;return {ok:true,exported:true}
+      exported++;written=out.length;return {ok:true,exported:true,path:zipPath,bytes:written}
     }
     preview=raw;return JSON.parse(out.toString())
   });
@@ -41,6 +47,12 @@ const samples=path.join(__dirname,'Exemples');
     window.chrome.webview={addEventListener:(_,f)=>receive=f,postMessage:async raw=>receive({data:await window.invokeRust(raw)})}
   });
   await page.goto(require('node:url').pathToFileURL(path.join(__dirname,'src/index.html')).href);
+  const checkReceipt=async expected=>{
+    assert.equal(await page.inputValue('#exportPath'),expected);
+    assert.equal(await page.isVisible('#exportReceipt'),!!expected);
+    assert.equal(await page.textContent('#exportSize'),expected?written.toLocaleString('fr-FR')+' octets':'');
+    assert.equal(await page.isEditable('#exportPath'),false)
+  };
   assert(await page.isDisabled('#master'));
   await page.setInputFiles('#files',fs.readdirSync(samples).map(n=>path.join(samples,n)));
   await page.click('#preview');
@@ -64,16 +76,30 @@ const samples=path.join(__dirname,'Exemples');
   await page.click('#preview');await page.waitForSelector('#export:enabled');
   await page.click('#export');await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('enregistrée'));
   assert.equal(exported,1);
+  await checkReceipt(zipPath);
+  await page.click('#openFolder');
+  await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Explorateur'));
+  assert.equal(opened,1);
+  await checkReceipt(zipPath);
   cancel=true;
   await page.click('#master');await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('annulé'));
+  await checkReceipt('');
+  incomplete=true;
+  await page.click('#master');await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Impossible de confirmer'));
+  await checkReceipt('');
   assert.equal(direct,0);
   const createMaster=async()=>{
     await page.click('#master');
     await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('WAPTEXT-Master.json créé'));
     assert.match(await page.textContent('#status'),/WAPTEXT\.exe/);
+    await checkReceipt(jsonPath);
     assert(await page.isEnabled('#export'));assert(await page.isEnabled('#master'))
   };
   await createMaster();
+  await page.click('#openFolder');
+  await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Explorateur'));
+  assert.equal(opened,2);
+  await checkReceipt(jsonPath);
   assert.equal(direct,1);assert.equal(master.theme,'dark');
   assert.equal(master.sites.places.length,2);
   assert.equal(master.sites.places[1].code,'BB');
@@ -116,6 +142,7 @@ const samples=path.join(__dirname,'Exemples');
   await page.click('#master');await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('ont changé'));
   assert.equal(direct,1);assert(await page.isDisabled('#export'));assert(await page.isDisabled('#master'));
   await page.click('#reset');await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('effacés'));
+  await checkReceipt('');
   assert(await page.isDisabled('#export'));assert(await page.isDisabled('#master'));assert.deepEqual(errors,[]);
   const refs={schema:1,kind:'pesto.references',version:'demo',sites:[{pattern:'Antenne',code:'za'}],
    services:[{site:'ZA',code:'045',name:'CHAMP_EXCLU'}]};

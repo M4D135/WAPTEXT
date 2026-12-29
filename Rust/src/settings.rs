@@ -563,19 +563,10 @@ fn defaults(current: &Value, owner: Option<&Value>, choices: Choices) -> Data {
 fn import() -> Result<String, String> {
     crate::desktop::import(&crate::native::pick("portable")?)
 }
-#[cfg(windows)]
-fn export(source: &str) -> Result<(), String> {
-    crate::desktop::save(&crate::native::pick("text")?, source)
-}
 #[cfg(not(windows))]
 fn import() -> Result<String, String> {
     Err("Import disponible sous Windows.".into())
 }
-#[cfg(not(windows))]
-fn export(_: &str) -> Result<(), String> {
-    Err("Export disponible sous Windows.".into())
-}
-
 struct Preview {
     key: String,
     owner: Option<Value>,
@@ -638,8 +629,8 @@ impl State {
                 let profile = portable(&current, owner, choices);
                 let body = serde_json::to_string_pretty(&profile).map_err(|_| BAD)?;
                 decode(&body, owner)?;
-                export(&body)?;
-                note = "Fichier d’affichage enregistré."
+                let receipt = crate::desktop::export_config("displayJson", body.as_bytes())?;
+                return Ok(json!({"html":self.render(&current,owner,""),"exportReceipt":receipt}));
             } else {
                 let (title, next) = match op {
                     "preset" => ("Modèle de démarrage", preset(input, &current, owner)?),

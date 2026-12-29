@@ -36,6 +36,7 @@ pub struct Studio {
     pack: crate::settings::pack::State,
     places: locations::State,
     map: terrain::State,
+    last_export: Option<(String, std::path::PathBuf)>,
 }
 
 const STALE: &str = "Le relevé WAPT a changé. Rouvrez l’écran et vérifiez la sélection.";
@@ -81,7 +82,31 @@ impl Studio {
             return Err("Vérifiez les champs du formulaire.".into());
         }
         let selected = selection(&v["selected"], hosts.len())?;
-        let mut result = match crate::string(&v["module"]) {
+        let module = crate::string(&v["module"]);
+        if input["op"] == "revealExport" {
+            if args.len() != 1 {
+                return Err("Aucun chemin fourni par la page n’est accepté.".into());
+            }
+            let (_, path) = self
+                .last_export
+                .as_ref()
+                .filter(|(source, _)| source == module)
+                .ok_or("Export indisponible. Relancez l’export.")?;
+            #[cfg(windows)]
+            {
+                crate::native::reveal_export(path)?;
+                return Ok(
+                    json!({"module":module,"revision":revision,"revealed":true,"message":"Ouverture du dossier demandée."}),
+                );
+            }
+            #[cfg(not(windows))]
+            {
+                let _ = path;
+                return Err("Explorateur Windows indisponible.".into());
+            }
+        }
+        self.last_export = None;
+        let mut result = match module {
             "Annuaire" => self.directory.run(input, hosts, &selected, query),
             "Interventions" => self.work.run(input, hosts, &selected),
             "Analyse" => self.analysis.run(input, hosts, &selected),
@@ -100,6 +125,18 @@ impl Studio {
             "Terrain" => self.map.run(input, hosts, &selected),
             _ => Err("Outil inconnu.".into()),
         }?;
+        if module == "Lieux" {
+            if let Some(Value::String(content)) =
+                result.as_object_mut().and_then(|o| o.remove("export"))
+            {
+                result["exportReceipt"] =
+                    crate::desktop::export_config("sitesJson", content.as_bytes())?;
+            }
+        }
+        if let Some(path) = result["exportReceipt"]["path"].as_str() {
+            self.last_export = Some((module.into(), path.into()));
+            result["message"] = json!("Export vérifié sur le disque.");
+        }
         if let Some(keys) = result.get("focus") {
             selection(keys, hosts.len())?;
         }

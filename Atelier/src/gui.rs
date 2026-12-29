@@ -29,38 +29,35 @@ fn choose(owner: HWND, format: Export) -> WinResult<PathBuf> {
             | FOS_NODEREFERENCELINKS
             | FOS_PATHMUSTEXIST
             | FOS_DONTADDTORECENT;
-        let dlg: IFileDialog = match format {
+        let dlg: IFileDialog = CoCreateInstance(&FileSaveDialog, None, CLSCTX_INPROC_SERVER)?;
+        dlg.SetOptions(options | FOS_NOTESTFILECREATE | FOS_STRICTFILETYPES)?;
+        match format {
             Export::Master => {
-                let folder: IFileDialog =
-                    CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER)?;
-                folder.SetOptions(options | FOS_PICKFOLDERS)?;
-                folder.SetTitle(w!("Choisissez le dossier où créer WAPTEXT-Master.json"))?;
-                folder.SetOkButtonLabel(w!("Créer le fichier ici"))?;
-                folder
+                dlg.SetTitle(w!(
+                    "Enregistrer sous · Conservez le nom WAPTEXT-Master.json"
+                ))?;
+                dlg.SetFileTypes(&[COMDLG_FILTERSPEC {
+                    pszName: w!("Fichier JSON"),
+                    pszSpec: w!("*.json"),
+                }])?;
+                dlg.SetDefaultExtension(w!("json"))?;
+                dlg.SetFileName(w!("WAPTEXT-Master.json"))?;
             }
             Export::Archive => {
-                let file: IFileDialog =
-                    CoCreateInstance(&FileSaveDialog, None, CLSCTX_INPROC_SERVER)?;
-                file.SetOptions(options | FOS_NOTESTFILECREATE | FOS_STRICTFILETYPES)?;
-                file.SetTitle(w!("Créer une nouvelle archive locale de configuration"))?;
-                file.SetFileTypes(&[COMDLG_FILTERSPEC {
+                dlg.SetTitle(w!("Créer une nouvelle archive locale de configuration"))?;
+                dlg.SetFileTypes(&[COMDLG_FILTERSPEC {
                     pszName: w!("Archive ZIP"),
                     pszSpec: w!("*.zip"),
                 }])?;
-                file.SetDefaultExtension(w!("zip"))?;
-                file.SetFileName(w!("WAPTEXT-configuration.zip"))?;
-                file
+                dlg.SetDefaultExtension(w!("zip"))?;
+                dlg.SetFileName(w!("WAPTEXT-configuration.zip"))?;
             }
         };
         dlg.Show(Some(owner))?;
         let chosen = dlg.GetResult()?.GetDisplayName(SIGDN_FILESYSPATH)?;
         let text = chosen.to_string();
         CoTaskMemFree(Some(chosen.0.cast()));
-        let selected = PathBuf::from(text?);
-        Ok(match format {
-            Export::Master => selected.join(MASTER_NAME),
-            Export::Archive => selected,
-        })
+        Ok(PathBuf::from(text?))
     }
 }
 
@@ -117,7 +114,7 @@ fn local_destination(path: &Path, format: Export) -> bool {
         })
 }
 
-fn save(owner: HWND, format: Export, bytes: &[u8]) -> Result<(), String> {
+fn save(owner: HWND, format: Export, bytes: &[u8]) -> Result<(PathBuf, u64), String> {
     let path = choose(owner, format).map_err(|err| {
         if err.code() == HRESULT::from_win32(ERROR_CANCELLED.0) {
             "Export annulé."
@@ -127,25 +124,62 @@ fn save(owner: HWND, format: Export, bytes: &[u8]) -> Result<(), String> {
     })?;
     if !local_destination(&path, format) {
         return Err(match format {
-            Export::Master => "Choisissez un dossier sur un disque local, hors liens et jonctions.",
+            Export::Master => "Conservez le nom WAPTEXT-Master.json et choisissez un dossier sur un disque local, hors liens et jonctions.",
             Export::Archive => {
                 "Choisissez un nouveau fichier .zip sur un disque local, hors liens et jonctions."
             }
         }
         .into());
     }
-    waptext_config::write_new(&path, bytes)
+    let size = waptext_config::write_new(&path, bytes)?;
+    Ok((path, size))
+}
+
+fn open_folder(path: &Path, format: Export) -> Result<(), String> {
+    if !local_destination(path, format)
+        || !std::fs::symlink_metadata(path)
+            .is_ok_and(|m| m.is_file() && m.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT.0 == 0)
+    {
+        return Err("Le fichier exporté n’est plus disponible à cet emplacement.".into());
+    }
+    // Sélectionner le fichier dans l’Explorateur sans l’exécuter ni construire de commande.
+    let name = HSTRING::from(path.to_str().ok_or("Chemin de destination illisible.")?);
+    unsafe {
+        let item = ILCreateFromPathW(&name);
+        if item.is_null() {
+            return Err("Impossible de retrouver ce fichier dans l’Explorateur.".into());
+        }
+        let result = SHOpenFolderAndSelectItems(item, None, 0);
+        CoTaskMemFree(Some(item.cast()));
+        result.map_err(|_| "Impossible d’ouvrir l’Explorateur. Copiez le chemin affiché.".into())
+    }
 }
 
 pub fn run() -> Result<(), String> {
     let mut session = waptext_config::Session::default();
+    let mut recent: Option<(PathBuf, Export)> = None;
     window::run(move |owner, raw| {
+        // Seule cette commande fixe peut réutiliser la destination du sélecteur natif.
+        if raw == r#"{"op":"openFolder"}"# {
+            return match recent.as_ref() {
+                Some((path, format)) => match open_folder(path, *format) {
+                    Ok(()) => json!({"ok":true,"opened":true}),
+                    Err(error) => json!({"ok":false,"error":error}),
+                },
+                None => json!({"ok":false,"error":"Aucun export à afficher."}),
+            };
+        }
+        recent = None;
         if let Some(format) = Export::command(raw) {
             match session
                 .verified_export(format)
                 .and_then(|bytes| save(owner, format, &bytes))
             {
-                Ok(()) => json!({"ok":true,"exported":true}),
+                Ok((path, size)) => {
+                    let receipt = json!({"ok":true,"exported":true,"path":path,"bytes":size});
+                    recent = Some((path, format));
+                    receipt
+                }
                 Err(error) => json!({"ok":false,"error":error}),
             }
         } else {

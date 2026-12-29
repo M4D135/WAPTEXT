@@ -229,16 +229,6 @@ pub(crate) struct State {
     id: u64,
 }
 
-#[cfg(all(windows, not(test)))]
-fn save(file: &str, bytes: &[u8]) -> Result<(), String> {
-    let folder = crate::native::pick("pack")?;
-    crate::schedule::write_new(&folder, file, bytes)
-}
-#[cfg(any(not(windows), test))]
-fn save(_: &str, _: &[u8]) -> Result<(), String> {
-    Err("Sélectionnez un dossier dans Windows.".into())
-}
-
 #[cfg(test)]
 const CSV:&str="Type;Id;VilleId;Nom;Alias;Latitude;Longitude\nVille;1;;Ville test;;;\nSite;2;1;Atelier;Bâtiment A;43.5;5.5";
 #[cfg(test)]
@@ -254,6 +244,7 @@ fn choose(_kind: &str) -> Result<String, String> {
 impl State {
     pub(crate) fn run(&mut self, f: &Value, owner: Option<&Value>) -> Data {
         let mut note = "";
+        let mut receipt = None;
         let op = super::text(f, "op");
         if op != "save" {
             self.pending = None
@@ -290,8 +281,10 @@ impl State {
                 }
                 let data = parts.collect(owner, imported.as_ref())?;
                 if op == "exportPortable" {
-                    save(FILE, &data.single()?)?;
-                    note="WAPTEXT-Master.json enregistré. Placez-le à côté de WAPTEXT.exe et relancez WAPTEXT.";
+                    receipt = Some(crate::desktop::export_config(
+                        "masterJson",
+                        &data.single()?,
+                    )?);
                 } else {
                     let files = data
                         .files()?
@@ -315,13 +308,16 @@ impl State {
                 {
                     return Err(STALE.into());
                 }
-                save("WAPTEXT-Configuration.zip", &data.zip()?)?;
+                receipt = Some(crate::desktop::export_config("masterZip", &data.zip()?)?);
                 self.pending = None;
-                note = "Archive privée WAPTEXT-Configuration.zip enregistrée."
             }
             _ => return Err(ERROR.into()),
         }
-        self.render(owner, note)
+        let mut out = self.render(owner, note)?;
+        if let Some(value) = receipt {
+            out["exportReceipt"] = value
+        }
+        Ok(out)
     }
     fn render(&self, owner: Option<&Value>, note: &str) -> Data {
         use crate::studio::escape as e;

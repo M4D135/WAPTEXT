@@ -10,7 +10,7 @@ const HELP: &str = r#"Configuration privée WAPTEXT
 
 Conservez cette archive en interne. Ne la publiez pas sur Internet, dans Git ou dans les artefacts CI.
 
-Pour WAPTEXT 3.5-4, fermez la console et déposez uniquement WAPTEXT-Master.json à côté de WAPTEXT.exe, dans un dossier local protégé. Sauvegardez tout master existant avant de le remplacer. Rouvrez la console et contrôlez les sites et le thème. Les préférences du profil restent prioritaires.
+Pour WAPTEXT 3.5-4, fermez la console et déposez uniquement WAPTEXT-Master.json à côté de WAPTEXT.exe, dans un dossier local protégé. Sauvegardez tout master existant avant de le remplacer. Rouvrez la console et contrôlez les sites et le thème. Les rubriques fournies par ce fichier portable sont prioritaires. La console y enregistre les modifications validées.
 Pour une configuration commune, un administrateur peut aussi placer le master dans %ProgramData%\WAPTEXT avec écriture réservée aux administrateurs. Évitez les configurations concurrentes.
 
 WAPTEXT-Master.json s’ouvre aussi dans l’atelier pour reprendre la préparation. Les correspondances validées y sont matérialisées. Il ne contient pas les documents d’origine.
@@ -47,7 +47,53 @@ impl Export {
     }
 }
 
-pub fn write_new(path: &std::path::Path, bytes: &[u8]) -> Result<(), String> {
+// Rouvrir le nom choisi après fermeture. Une écriture réussie sur le seul
+// descripteur initial ne prouve pas que le fichier est accessible à cet endroit.
+fn verify_output(path: &std::path::Path, expected: &[u8]) -> Result<u64, String> {
+    use std::io::Read;
+    const UNREADABLE: &str = "Impossible de relire le fichier après écriture. Vérifiez le dossier de destination avant de réessayer.";
+    const MISMATCH: &str = "Le fichier relu est différent de l’export préparé. Ne l’utilisez pas.";
+    let mut options = std::fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        use windows::Win32::Storage::FileSystem::{FILE_FLAG_OPEN_REPARSE_POINT, FILE_SHARE_READ};
+        options
+            .share_mode(FILE_SHARE_READ.0)
+            .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT.0);
+    }
+    let mut file = options.open(path).map_err(|_| UNREADABLE)?;
+    let meta = file.metadata().map_err(|_| UNREADABLE)?;
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        use windows::Win32::Storage::FileSystem::FILE_ATTRIBUTE_REPARSE_POINT;
+        if meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT.0 != 0 {
+            return Err(UNREADABLE.into());
+        }
+    }
+    if !meta.is_file() || meta.len() != expected.len() as u64 {
+        return Err(MISMATCH.into());
+    }
+    let mut buffer = [0; 8192];
+    for part in expected.chunks(buffer.len()) {
+        let block = &mut buffer[..part.len()];
+        file.read_exact(block).map_err(|_| UNREADABLE)?;
+        if block != part {
+            return Err(MISMATCH.into());
+        }
+    }
+    if file.read(&mut buffer[..1]).map_err(|_| UNREADABLE)? != 0 {
+        return Err(MISMATCH.into());
+    }
+    Ok(meta.len())
+}
+
+pub fn write_new(path: &std::path::Path, bytes: &[u8]) -> Result<u64, String> {
+    if bytes.is_empty() {
+        return Err("Aucun contenu à exporter.".into());
+    }
     let mut options = std::fs::OpenOptions::new();
     options.create_new(true).write(true);
     #[cfg(windows)]
@@ -68,7 +114,8 @@ pub fn write_new(path: &std::path::Path, bytes: &[u8]) -> Result<(), String> {
         let _ = std::fs::remove_file(path);
         return Err("Écriture incomplète. Vérifiez l’espace disponible.".into());
     }
-    Ok(())
+    drop(file);
+    verify_output(path, bytes)
 }
 
 #[derive(Default)]
@@ -250,7 +297,7 @@ mod tests {
         let folder = std::env::temp_dir().join(format!("wx-master-{}", std::process::id()));
         fs::create_dir(&folder).unwrap();
         let path = folder.join(MASTER_NAME);
-        write_new(&path, &bytes).unwrap();
+        assert_eq!(write_new(&path, &bytes).unwrap(), bytes.len() as u64);
         assert!(write_new(&path, b"INTERDIT").is_err());
         assert_eq!(fs::read(&path).unwrap(), bytes);
         fs::remove_file(&path).unwrap();
@@ -258,6 +305,25 @@ mod tests {
         req["files"][1] = json!(include_str!("../Exemples/parametres.txt").replace("004", "005"));
         assert_eq!(session.handle(&req.to_string())["ok"], false);
         assert!(session.verified_export(Export::Master).is_err());
+    }
+
+    #[test]
+    fn verification_de_la_destination_sans_divulguer_le_chemin() {
+        let folder = std::env::temp_dir().join(format!("wx-read-back-{}", std::process::id()));
+        std::fs::create_dir(&folder).unwrap();
+        let path = folder.join("exemple-prive.zip");
+        let mut bytes = vec![42; 8201];
+        assert!(write_new(&path, &[]).is_err());
+        assert!(!path.exists());
+        assert_eq!(write_new(&path, &bytes).unwrap(), 8201);
+        bytes[8200] = 0;
+        assert!(verify_output(&path, &bytes).is_err());
+        assert!(verify_output(&path, &bytes[..8192]).is_err());
+        std::fs::remove_file(&path).unwrap();
+        assert!(!verify_output(&path, &bytes)
+            .unwrap_err()
+            .contains("exemple-prive"));
+        std::fs::remove_dir(&folder).unwrap();
     }
 
     #[test]

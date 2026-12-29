@@ -77,6 +77,67 @@ pub(crate) fn import(p: &Path) -> Res<String> {
         .map_err(|_| "Impossible de lire la liste.")?;
     decode(&raw)
 }
+#[cfg(windows)]
+pub(crate) fn open_directory(dir: &Path) -> Res<()> {
+    use std::path::PathBuf;
+    use windows::Win32::System::SystemInformation::GetSystemWindowsDirectoryW;
+    const ERROR: &str = "Impossible d’ouvrir le dossier dans l’Explorateur.";
+    let mut buffer = [0u16; 32768];
+    let len = unsafe { GetSystemWindowsDirectoryW(Some(&mut buffer)) } as usize;
+    if len == 0 || len >= buffer.len() {
+        return Err(ERROR.into());
+    }
+    let windows = PathBuf::from(String::from_utf16(&buffer[..len]).map_err(|_| ERROR)?);
+    let explorer = windows.join("explorer.exe");
+    if !explorer.is_absolute() || !explorer.is_file() {
+        return Err(ERROR.into());
+    }
+    std::process::Command::new(explorer)
+        .current_dir(windows)
+        .arg(dir)
+        .spawn()
+        .map_err(|_| ERROR)?;
+    Ok(())
+}
+
+#[cfg(windows)]
+pub(crate) fn export_config(kind: &str, bytes: &[u8]) -> Res<Value> {
+    let file = crate::native::pick(kind)?;
+    write_config(&file, bytes)
+}
+#[cfg(not(windows))]
+pub(crate) fn export_config(_: &str, _: &[u8]) -> Res<Value> {
+    Err("Export disponible sous Windows.".into())
+}
+fn write_config(path: &Path, bytes: &[u8]) -> Res<Value> {
+    if bytes.is_empty() {
+        return Err("Fichier de configuration vide.".into());
+    }
+    let mut file = std::fs::File::create_new(path).map_err(|_| {
+        "Fichier déjà présent ou dossier inaccessible. Choisissez un autre emplacement."
+    })?;
+    if file.write_all(bytes).and_then(|_| file.sync_all()).is_err() {
+        drop(file);
+        let _ = std::fs::remove_file(path);
+        return Err("Export incomplet. Vérifiez le disque et les droits d’écriture.".into());
+    }
+    drop(file);
+    verify_config(path, bytes)
+}
+// Seul le sélecteur natif fournit un chemin. Relire le fichier fermé limite
+// aussi la taille relue si le fichier a changé entre-temps.
+fn verify_config(path: &Path, bytes: &[u8]) -> Res<Value> {
+    let mut saved = Vec::new();
+    if std::fs::File::open(path)
+        .and_then(|f| f.take(bytes.len() as u64 + 1).read_to_end(&mut saved))
+        .is_err()
+        || saved != bytes
+    {
+        return Err("Impossible de confirmer l’export. Le fichier est absent, illisible ou différent. Vérifiez le dossier de destination.".into());
+    }
+    Ok(json!({"path":path.to_str().ok_or("Chemin d’export illisible.")?,"bytes":bytes.len()}))
+}
+
 pub(crate) fn save(p: &Path, text: &str) -> Res<()> {
     if text.is_empty() {
         return Err("Résultat vide.".into());
@@ -312,5 +373,25 @@ mod tests {
         assert!(save(&p, "Test").is_err());
         assert_eq!(import(&p).unwrap(), "Été\r\nA|B");
         std::fs::remove_file(p).unwrap()
+    }
+}
+
+#[cfg(test)]
+mod export_tests {
+    use super::*;
+    #[test]
+    fn recu_seulement_apres_relecture_exacte() {
+        let path =
+            std::env::temp_dir().join(format!("wx-fichier vérifié-{}.json", std::process::id()));
+        let bytes = b"{}";
+        assert!(write_config(&path, b"").is_err());
+        let receipt = write_config(&path, bytes).unwrap();
+        assert_eq!(receipt, json!({"path":path,"bytes":2}));
+        assert!(write_config(&path, b"[]").is_err());
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
+        std::fs::write(&path, b"{}x").unwrap();
+        assert!(verify_config(&path, bytes).is_err());
+        std::fs::remove_file(&path).unwrap();
+        assert!(verify_config(&path, bytes).is_err());
     }
 }

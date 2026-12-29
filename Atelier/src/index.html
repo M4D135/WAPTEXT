@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-D5OiWJkzeto/KvCiAVguZvH8OQkQ1DH86eVOjT4HUwM='; style-src 'unsafe-inline'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-dqHPqXQQkJ5YYHv73FqkvSqD6t914C8F3Kq6j+7HmGY='; style-src 'unsafe-inline'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>WAPTEXT · Atelier de configuration</title>
 <style>
 :root{color-scheme:light;--bg:#f4f6fb;--paper:#fff;--soft:#f4f7fc;--ink:#17243a;--sub:#55657b;--rule:#dbe3ee;--accent:#1559c9;--wash:#eaf2ff;--green:#067259;--mint:#e1f7ed;--warn:#984607;--gold:#fff2dc;--danger:#ad2644;--shadow:0 3px 8px #18325b06;font:14px/1.48 "Segoe UI Variable","Segoe UI",sans-serif}
@@ -66,6 +66,8 @@ meter::-webkit-meter-optimum-value{background:var(--accent)}
 #status{font-size:13px}
 #status[data-kind=bad],#usage[data-error=true]{color:var(--danger);font-weight:600}
 #status[data-kind=ok]{color:var(--green)}
+#exportReceipt{display:grid;gap:7px;padding:12px;border-radius:10px;background:var(--mint);color:var(--green);font-size:13px;scroll-margin-top:145px}
+#exportPath{width:100%;field-sizing:content;min-height:3.8em;max-height:12em;padding:8px 10px;resize:vertical;overflow-wrap:anywhere;border:1px solid var(--rule);border-radius:7px;background:var(--paper);color:var(--ink);font:13px/1.5 Consolas,monospace;user-select:text}
 .discover{padding:30px 15px;text-align:center;border-radius:13px;background:var(--soft)}
 .discover p{max-width:470px;margin:6px auto 0;font-size:13px}
 .discover svg{width:105px;height:80px;color:var(--accent);margin-bottom:10px}
@@ -140,6 +142,11 @@ td:nth-child(3){font-variant-numeric:tabular-nums;min-width:90px}
     <div class="bar"><div class="row"><span class="step">3</span><h2>Vérification</h2></div><span class="pill" id="state">En attente</span></div>
     <small>Pour WAPTEXT 3.5-4, placez le fichier JSON seul à côté de WAPTEXT.exe. Le ZIP contient aussi vos choix de fusion et les fichiers à importer séparément. Gardez ces exports privés.</small>
     <p id="status" role="status" aria-live="polite">Ajoutez vos sources pour commencer.</p>
+    <div id="exportReceipt" hidden>
+     <div class="bar"><label for="exportPath">Fichier relu et vérifié</label><strong id="exportSize"></strong></div>
+     <textarea id="exportPath" rows="2" readonly dir="ltr" spellcheck="false" autocomplete="off" aria-describedby="exportSize"></textarea>
+     <div class="bar"><small>Pour copier le chemin, sélectionnez-le puis utilisez Ctrl+C.</small><button id="openFolder">Ouvrir le dossier</button></div>
+    </div>
     <div class="discover" id="empty">
      <svg viewBox="0 0 120 90" aria-hidden="true"><g fill="currentColor" fill-opacity=".08" stroke="currentColor" stroke-width="1.7"><rect x="7" y="12" width="38" height="29" rx="8"/><rect x="7" y="52" width="38" height="29" rx="8"/><path d="M45 27h10q6 0 6 6v26q0 7-6 7H45M61 46h15" fill="none"/><rect x="76" y="25" width="38" height="42" rx="9"/></g><path d="M18 24h16m-16 6h9M18 63h16m-16 6h9M86 46l6 6 12-13" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
      <h3>Réunir les sites et les préférences</h3><p>Associez les lieux du CSV aux sites de votre configuration de renommage. Vérifiez le site de préproduction et son code de service. Vous pouvez aussi importer un thème ou reprendre un export WAPTEXT.</p>
@@ -209,7 +216,24 @@ let entries=[],report=null,busy='',clean=false;
 const selected=()=>entries.filter(e=>e.checked);
 const valid=f=>f.size>0&&f.size<=2*mb;
 function note(message,kind=''){
+ $('exportReceipt').hidden=true;$('exportPath').value='';set('exportSize','');
  set('status',message);$('status').dataset.kind=kind
+}
+$('exportPath').onfocus=()=>$('exportPath').select();
+$('openFolder').onclick=()=>{
+ if(busy||$('exportReceipt').hidden)return;
+ busy='openFolder';update();post({op:busy})
+};
+function showReceipt(r){
+ if(typeof r.path!=='string'||!r.path.trim()||!Number.isSafeInteger(r.bytes)||r.bytes<1){
+  fail('Impossible de confirmer le fichier créé. Vérifiez le dossier de destination.');return
+ }
+ badge('Exporté','ok');
+ note(busy==='master'?'WAPTEXT-Master.json créé. Placez-le à côté de WAPTEXT.exe puis rouvrez la console.':'Archive ZIP enregistrée.','ok');
+ $('exportPath').value=r.path;
+ set('exportSize',fmt(r.bytes)+(r.bytes===1?' octet':' octets'));
+ $('exportReceipt').hidden=false;
+ $('exportReceipt').scrollIntoView({block:'nearest'})
 }
 function badge(t,style=''){
  set('state',t);$('state').className='pill '+style
@@ -371,6 +395,9 @@ function display(data){
  note(clean?'Vérifiez l’aperçu puis créez le fichier JSON ou l’archive ZIP.':'Corrigez les associations ou les codes et relancez l’analyse.',clean?'ok':'bad')
 }
 function fail(message){
+ if(busy==='openFolder'){
+  set('status',message);$('status').dataset.kind='bad';busy='';update();return
+ }
  if(busy!=='export'&&busy!=='master')clean=false;
  busy='';badge('À vérifier','warn');note(message,'bad');update()
 }
@@ -418,11 +445,13 @@ bridge?.addEventListener('message',e=>{
   }
   else if(busy==='verify'&&r.verified){
    busy=exportOp;clean=true;update();
-   note(busy==='master'?'Choisissez le dossier où créer WAPTEXT-Master.json.':'Choisissez le fichier ZIP à créer.');
+   note(busy==='master'?'Choisissez l’emplacement du fichier et conservez le nom WAPTEXT-Master.json.':'Choisissez le fichier ZIP à créer.');
    post({op:busy});return
   }
-  else if(busy==='master'&&r.exported){badge('Exporté','ok');note('WAPTEXT-Master.json créé. Placez-le à côté de WAPTEXT.exe puis rouvrez la console.','ok')}
-  else if(busy==='export'&&r.exported){badge('Exporté','ok');note('Archive ZIP enregistrée.','ok')}
+  else if((busy==='master'||busy==='export')&&r.exported===true)showReceipt(r);
+  else if(busy==='openFolder'&&r.opened===true){
+   set('status','Fichier sélectionné dans l’Explorateur.');$('status').dataset.kind='ok'
+  }
   else if(busy==='reset'&&r.reset)note('Sources et aperçu effacés.');
   else throw Error();
   busy='';update()
