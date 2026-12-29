@@ -1,22 +1,23 @@
 # WAPTEXT
 
-## [⬇ Télécharger WAPTEXT 3.5-7 · ZIP portable Windows x64](https://github.com/M4D135/WAPTEXT/releases/download/v3.5-7/WAPTEXT-3.5-7-Portable-x64.zip)
+## [⬇ Télécharger WAPTEXT 3.5-8 · ZIP portable Windows x64](https://github.com/M4D135/WAPTEXT/releases/download/v3.5-8/WAPTEXT-3.5-8-Portable-x64.zip)
 
 Extrayez **tout le ZIP** dans un dossier local accessible en écriture et lancez **`WAPTEXT.exe`**. La console, la ligne de commande et WAPTEXT Config sont réunies dans ce dossier. Aucun programme d’installation à lancer. Le moteur Microsoft Edge WebView2 Evergreen est requis. Les exécutables sont non signés.
 
-[Empreinte SHA-256](https://github.com/M4D135/WAPTEXT/releases/download/v3.5-7/SHA256.txt) · [Notes de version](https://github.com/M4D135/WAPTEXT/releases/tag/v3.5-7) · [Guide du technicien](https://github.com/M4D135/WAPTEXT/blob/v3.5-7/GUIDE.txt) · [Recette Windows](https://github.com/M4D135/WAPTEXT/blob/v3.5-7/docs/RECETTE-WINDOWS.md)
+[Empreinte SHA-256](https://github.com/M4D135/WAPTEXT/releases/download/v3.5-8/SHA256.txt) · [Notes de version](https://github.com/M4D135/WAPTEXT/releases/tag/v3.5-8) · [Guide du technicien](https://github.com/M4D135/WAPTEXT/blob/v3.5-8/GUIDE.txt) · [Recette Windows](https://github.com/M4D135/WAPTEXT/blob/v3.5-8/docs/RECETTE-WINDOWS.md)
 
-### Importer les sites et la préproduction dès le premier lancement
+### Importer les lieux et leurs codes
 
-1. Dans **Configuration → Configuration portable**, ouvrez le fichier des lieux et la configuration de codes dans l’ordre de votre choix. Les anciens CSV sans identifiants sont acceptés.
-2. Vérifiez **Codes rattachés**. Une destination déclarée dans la source ou déjà enregistrée est prioritaire. À défaut, WAPTEXT recherche un seul siège dans les lieux. Il utilise son code ou, si celui-ci manque, le début de son nom quand ce préfixe est unique. L’aperçu indique ce choix et permet de le corriger.
-3. Cliquez sur **Enregistrer dans ce dossier portable**. Les lieux et le rattachement restent ensemble dans `WAPTEXT-Master.json`, à côté de l’exécutable. Les réglages validés sont ensuite enregistrés automatiquement.
+1. Dans **Configuration → Configuration portable**, chargez le fichier des lieux et la configuration des codes. Choisissez les deux sources dans l’ordre qui vous convient.
+2. Vérifiez **Codes des lieux**. Pour chaque lieu, WAPTEXT conserve le code explicite ou recherche le nom et les alias dans la configuration. Une correspondance exacte prime sur les motifs. Les sites ordinaires sans correspondance restent sans code. Dans WAPTEXT Config, cliquez sur **sans code** pour les afficher.
+3. Vérifiez **Codes rattachés**. Une destination déclarée dans la source ou déjà enregistrée est prioritaire. À défaut, WAPTEXT recherche un seul siège identifié par son nom ou son alias. Si ce siège n’a pas de code, vérifiez le préfixe unique proposé dans l’aperçu.
+4. Cliquez sur **Enregistrer dans ce dossier portable**. Les lieux, les codes, les services et le rattachement restent ensemble dans `WAPTEXT-Master.json`, à côté de l’exécutable. Les réglages validés sont ensuite enregistrés automatiquement.
 
 Pour créer une copie, choisissez **Exporter une copie ailleurs…** ou ouvrez **Autres réglages et export ZIP**. Vous pouvez aussi lancer **`Config/WAPTEXT-Config.exe`**, choisir les deux fichiers, cliquer sur **Analyser la sélection** puis sur **Créer WAPTEXT-Master.json** ou **Exporter le ZIP**. Les copies conservent le rattachement sans changer le dossier actif.
 
 **Mise à jour** — Fermez la console. Extrayez la nouvelle version dans un autre dossier, gardez `WAPTEXT.portable` et copiez votre éventuel fichier maître près de `WAPTEXT.exe`.
 
-[Formats et fusion des sites](https://github.com/M4D135/WAPTEXT/blob/v3.5-7/docs/CONFIGURATION.md) · [Exemples pour Config](https://github.com/M4D135/WAPTEXT/blob/v3.5-7/Atelier/README.md)
+[Formats et fusion des sites](https://github.com/M4D135/WAPTEXT/blob/v3.5-8/docs/CONFIGURATION.md) · [Exemples pour Config](https://github.com/M4D135/WAPTEXT/blob/v3.5-8/Atelier/README.md)
 
 **Les fichiers de configuration sont privés et non chiffrés.** Gardez-les hors des dépôts et des téléchargements publics.
 
@@ -61,7 +62,7 @@ waptext-cli.exe --json --bench
 
 Les données de démonstration sont fictives. Les ACL, WADS, l’authentification Windows, les changements d’OU et l’administration des postes nécessitent la validation des contrats, des délégations et des effets réels sur un banc adapté. La mise en domaine est hors périmètre.
 
-La console, la CLI et le préparateur utilisent Rust. Les vues WebView2 emploient HTML, CSS et JavaScript. Les sources conservent les adaptateurs Python et les outils de maintenance des anciennes installations. La distribution 3.5-7 fournit uniquement le ZIP portable. La CI construit et contrôle l’archive sans déploiement.
+La console, la CLI et le préparateur utilisent Rust. Les vues WebView2 emploient HTML, CSS et JavaScript. Les sources conservent les adaptateurs Python et les outils de maintenance des anciennes installations. La distribution 3.5-8 fournit uniquement le ZIP portable. La CI construit et contrôle l’archive sans déploiement.
 
 L’assistant Débloquer affiche les contrôles de file et de service. Le retrait et le rétablissement d’une dépendance restent limités à un exercice local fictif. Le moteur de suivi peut solliciter le client WAPT installé pour signer une lecture de la file si le technicien active cette option.
 

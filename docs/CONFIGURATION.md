@@ -1,25 +1,34 @@
 # Sites et configuration portable
 
-[**Télécharger la version portable pour Windows x64**](https://github.com/M4D135/WAPTEXT/releases/download/v3.5-7/WAPTEXT-3.5-7-Portable-x64.zip)
+[**Télécharger la version portable pour Windows x64**](https://github.com/M4D135/WAPTEXT/releases/download/v3.5-8/WAPTEXT-3.5-8-Portable-x64.zip)
 
-La version 3.5-7 tient dans **une seule archive**. Extrayez tout le ZIP dans un dossier Windows local accessible en écriture. Conservez les ressources Web, les chargeurs WebView2 et les licences à leur emplacement. Le moteur WebView2 Evergreen x64 doit être disponible. Aucun serveur ni droit administrateur n’est requis pour préparer la configuration.
+La version 3.5-8 tient dans **une seule archive**. Extrayez tout le ZIP dans un dossier Windows local accessible en écriture. Conservez les ressources Web, les chargeurs WebView2 et les licences à leur emplacement. Le moteur WebView2 Evergreen x64 doit être disponible. Aucun serveur ni droit administrateur n’est requis pour préparer la configuration.
 
 | Besoin | Programme du dossier extrait |
 | --- | --- |
 | Modifier le dossier portable et travailler sur le parc | `WAPTEXT.exe` à la racine. Le marqueur `WAPTEXT.portable` active la sauvegarde automatique. |
-| Préparer un nouveau fichier à partir de plusieurs sources | [WAPTEXT Config 1.1.6](../Atelier/README.md) dans `Config/WAPTEXT-Config.exe`. Exemples fictifs dans `Config/Exemples`. |
+| Préparer un nouveau fichier à partir de plusieurs sources | [WAPTEXT Config 1.1.7](../Atelier/README.md) dans `Config/WAPTEXT-Config.exe`. Exemples fictifs dans `Config/Exemples`. |
 | Contrôler le fichier actif ou utiliser le banc hors ligne | `waptext-cli.exe` à la racine. Les mesures sont dans `Banc` et les recettes dans `Banc/Recettes`. |
 
 ## Enregistrer dans le dossier portable
 
-1. Lancez `WAPTEXT.exe` et ouvrez **Configuration → Configuration portable**. Dans **Sites et communes**, importez votre CSV ou le JSON de lieux compatible. Dans **Codes et préproduction**, importez le fichier JSON ou TXT. L’ordre est libre.
-2. Vérifiez la colonne **Codes rattachés** et les éventuelles suppressions. Si votre dossier connaît déjà la destination, laissez le champ **Rattacher la préproduction au site** vide. Pour la changer, indiquez un autre code. **Enregistrer dans ce dossier portable** remplace la liste des sites, avec les exceptions décrites ci-dessous. Pour enrichir la liste sans retirer les autres lieux, utilisez **Configuration → Sites et lieux → Importer des sites** en mode **Compléter les champs vides et les alias**.
-3. Le fichier actif est `WAPTEXT-Master.json`, à côté de `WAPTEXT.exe`. La console y enregistre ensuite chaque réglage portable validé, sans réexport. Même sans import initial, le premier réglage validé crée le fichier. Le bouton d’enregistrement direct sert aux sites importés et, sur choix explicite, au serveur HTTPS actif. Les autres cases du volet de configuration servent uniquement aux copies exportées.
-4. Actualisez le parc pour recalculer les rattachements. Pour distribuer la configuration, fermez la console et copiez le dossier complet sur un canal privé autorisé. Conservez les fichiers sources séparément.
+1. Lancez `WAPTEXT.exe` et ouvrez **Configuration → Configuration portable**. Dans **Sites et communes**, importez votre CSV ou le JSON de lieux compatible. Dans **Codes et préproduction**, importez le fichier JSON ou TXT. L’ordre est libre. Réunissez les deux fichiers dans le même aperçu avant de sauvegarder ou d’exporter.
+2. Contrôlez **Codes des lieux**. Le bilan compte les lieux du fichier géographique qui ont un code valide. Les fiches ajoutées uniquement par la configuration restent hors du calcul. Un code vide ou désactivé (`-`) compte parmi les lieux sans code.
+3. Vérifiez la colonne **Codes rattachés** et les éventuelles suppressions. Si votre dossier connaît déjà la destination, laissez le champ **Rattacher la préproduction au site** vide. Pour la changer, indiquez un autre code. **Enregistrer dans ce dossier portable** remplace la liste des sites, avec les exceptions décrites ci-dessous. Pour enrichir la liste sans retirer les autres lieux, utilisez **Configuration → Sites et lieux → Importer des sites** en mode **Compléter les champs vides et les alias**.
+4. Le fichier actif est `WAPTEXT-Master.json`, à côté de `WAPTEXT.exe`. La console y enregistre ensuite chaque réglage portable validé, sans réexport. Même sans import initial, le premier réglage validé crée le fichier. Le bouton d’enregistrement direct sert aux sites importés et, sur choix explicite, au serveur HTTPS actif. Les autres cases du volet de configuration servent uniquement aux copies exportées.
+5. Actualisez le parc pour recalculer les rattachements. Pour distribuer la configuration, fermez la console et copiez le dossier complet sur un canal privé autorisé. Conservez les fichiers sources séparément.
 
 ### Premier import sans profil existant
 
 Le fichier de lieux peut être un CSV à points-virgules ou un JSON avec `Settings.Cities`. Dans un CSV de villes et de sites, les identifiants peuvent être tous vides. Dans ce cas, `VilleId` indique le nom de la commune. La correspondance doit être unique. Un CSV simple avec `Site` et `Termes de détection` est également accepté. Les contacts et adresses postales restent hors du fichier maître.
+
+### Retrouver les codes des lieux
+
+Chaque lieu conserve son code explicite. Pour un lieu ordinaire sans code, WAPTEXT cherche le nom ou l’un des alias dans la configuration. Il privilégie les correspondances exactes puis le motif le plus précis. Par exemple, `Rivage *` reconnaît l’alias **Rivage Bleu**. La comparaison des motifs ignore la casse et respecte les accents. Si aucun nom ni alias ne correspond, le lieu reste sans code. WAPTEXT ne prend jamais les initiales d’un site ordinaire.
+
+Les motifs seuls nécessitent le fichier des lieux. Changer ce fichier relance le calcul. Si deux alias de même priorité désignent des codes différents ou si une règle attribue le même code à deux lieux, corrigez la source avant de poursuivre. Le fichier maître conserve les codes de sites et de services obtenus. Gardez les fichiers d’origine pour réappliquer les motifs lors d’un prochain import.
+
+### Rattacher la préproduction au siège
 
 WAPTEXT utilise d’abord le lien fourni par la configuration ou déjà enregistré pour la même préproduction. En son absence, l’import des deux sources recherche un seul lieu dont le nom ou l’un des alias correspond exactement à **Siège**, **Siège social** ou **Maison mère**, sans distinction de casse ni d’accents. Un numéro de service ne désigne jamais le siège.
 
@@ -33,25 +42,39 @@ Exemple fictif, à tester sans fichier maître. Importez ce CSV avec la configur
 Type;Id;VilleId;Nom;Alias;Latitude;Longitude
 Ville;;;Village;;;
 Site;;Village;Lilas;Campus|Siège;46.5;2.5
+Site;;Village;Atelier Ouest;Rivage Bleu;46.7;2.1
+Site;;Village;Montagne;Alpage;46.8;2.2
 ```
 
 ```json
-{"CONF":[{"PreprodSite":"004"}],"TAGS":[{"Site":"004_PREPROD","Tag":"ZX"}]}
+{
+  "CONF": [{"PreprodSite":"004"}],
+  "TAGS": [{"Site":"004_PREPROD","Tag":"ZX"}, {"Site":"Rivage *","Tag":"QZ"}],
+  "NameCatalogue": [{"Site":"QZ","Service":"024"}]
+}
 ```
 
-L’aperçu affiche **ZX → LI**. La préproduction et le siège restent deux fiches distinctes. Si Config affiche « Des sites restent séparés », vérifiez la ligne du siège dans **Avec rattachements**. Quand le code technique y figure, il n’y a rien à associer pour ce lien. La commande **Associer** fusionne deux descriptions du même lieu. Le fichier maître conserve le code LI et la liste `linkedCodes` contenant ZX sur le lieu Lilas. Réimportez ensuite avec le seul alias Campus. Le profil actif permet de retrouver la destination pour le même code ZX. Vérifiez aussi l’ordre inverse des deux fichiers dans un dossier vierge.
+L’aperçu indique **Codes des lieux · 2 sur 3**.
+
+| Lieu | Résultat attendu |
+| --- | --- |
+| Lilas | L’alias **Siège** désigne la destination. Le préfixe unique donne **LI** et la colonne **Codes rattachés** contient **ZX**. |
+| Atelier Ouest | L’alias **Rivage Bleu** correspond au motif. La fiche reçoit le code **QZ** et le service **024**. |
+| Montagne | Aucun nom ni alias ne correspond. La fiche reste sans code. |
+
+La préproduction et le siège restent deux fiches distinctes. Vérifiez la ligne du siège dans **Avec rattachements**. Quand le code technique y figure, il n’y a rien à associer pour ce lien. La rubrique **Associations manuelles** sert à fusionner deux descriptions du même lieu. Le fichier maître conserve le code LI et la liste `linkedCodes` contenant ZX sur le lieu Lilas. Après enregistrement dans le dossier portable, retirez seulement l’alias Siège de la ligne Lilas et réimportez les deux fichiers. Le profil actif permet de retrouver la destination pour le même code ZX. Vérifiez aussi l’ordre inverse des deux fichiers dans un dossier vierge.
 
 ### Faire un essai
 
-Les deux exemples [cartographie.csv](../Atelier/Exemples/cartographie.csv) et [parametres.txt](../Atelier/Exemples/parametres.txt) sont fictifs. L’alias Campus rattache le code ZA à Atelier / Est. L’aperçu doit montrer deux sites dont un en préproduction. Son service de préproduction est **004** et son service au catalogue **015**. Les zéros initiaux sont conservés.
+Les deux exemples [cartographie.csv](../Atelier/Exemples/cartographie.csv) et [parametres.txt](../Atelier/Exemples/parametres.txt) sont fictifs. L’alias Campus rattache le code ZA à Atelier / Est. L’aperçu indique **Codes des lieux · 1 sur 2**. Atelier / Est est en préproduction. Son service de préproduction est **004** et son service au catalogue **015**. Les zéros initiaux sont conservés.
 
-Le rapprochement utilise les libellés, les alias littéraux et les codes uniques. Le référentiel accepte 250 sites au maximum, dont un seul désigné pour la préproduction. Les correspondances ambiguës sont refusées. **Changer le fichier** remplace une source et **Retirer** l’enlève. Une erreur laisse la sélection précédente intacte.
+Le référentiel accepte 250 sites au maximum, dont un seul désigné pour la préproduction. Les correspondances ambiguës sont refusées. **Changer le fichier** remplace une source et **Retirer** l’enlève. Une erreur laisse la sélection précédente intacte.
 
 ### Comprendre le rattachement automatique
 
 La console et l’atelier lisent le JSON de configuration directement ou dans son enveloppe d’export reconnue de schéma 1, avec une version renseignée et un objet `configuration`. Dans ce second cas, conservez l’enveloppe d’origine. Son empreinte déclarée ne garantit pas sa provenance. Utilisez des sources de confiance. Un fichier `WAPTEXT-Sites-1` peut aussi fournir directement les listes `linkedCodes`.
 
-- `OUSite` et `V2DirectorySites` déclarent les sites. Les noms littéraux de `TAGS` sont rapprochés des libellés et des alias. Si une fiche porte un `Code` explicite, un autre code trouvé sur un de ses alias peut lui être rattaché. Sans destination certaine, les codes concurrents sont refusés.
+- `OUSite` et `V2DirectorySites` déclarent les sites. Les entrées de `TAGS` associent un nom ou un motif de site (`Site`) à un code (`Tag`). L’import accepte aussi l’export du référentiel de codes de schéma 1, avec les couples `pattern` et `code` dans `sites` et les services dans `services`. Si une fiche porte un `Code` explicite, un autre code trouvé sur un de ses alias peut lui être rattaché. Sans destination certaine, les codes concurrents sont refusés.
 - `OUBase` peut désigner l’unité `PREPROD`. Dans `CONF`, `PreprodSite` est un **code de service**. Avec le service fictif `001`, les libellés de tag `PREPROD`, `001`, `001_PREPROD` et `001_PROD_A_NOMMER` peuvent préciser le code de site. Ils doivent s’accorder. À défaut de code explicite ou de tag littéral, les motifs techniques avec jokers sont évalués sur les alias de préproduction et doivent donner un seul code. `NameCatalogue` et `ReferenceData.ServiceLabels` fournissent les codes de services sans les libellés.
 - Sans unité de préproduction déclarée, une fiche existante peut être réutilisée si son libellé, son alias ou son code identifie la préproduction sans ambiguïté. Plusieurs fiches candidates bloquent l’import.
 - Quand l’unité de préproduction possède un code de site, il rejoint le premier site déclaré et codé en remontant son chemin d’annuaire. Une unité intermédiaire sans code est ignorée. Une unité voisine, un nom ressemblant ou un service partagé ne créent aucun lien. Les chemins, les scripts et les règles à jokers restent exclus du fichier maître.
@@ -94,6 +117,8 @@ Pour ces quatre exports, la console ferme le fichier, le relit et compare les oc
 Ouvrez `Config/WAPTEXT-Config.exe`, choisissez **Fichiers** ou **Dossier**, puis **Analyser la sélection**. Résolvez les conflits et cliquez sur **Créer WAPTEXT-Master.json**. Gardez le nom prérempli dans **Enregistrer sous**. La zone **Fichier relu et vérifié** affiche le chemin et la taille. **Ouvrir le dossier** sélectionne le fichier dans l’Explorateur. Fermez la console avant de placer le JSON à côté de `WAPTEXT.exe`, à la racine du dossier portable.
 
 Conservez l’atelier dans le sous-dossier `Config` de la distribution. Pour retrouver un lien absent des sources, l’atelier vérifie le marqueur `WAPTEXT.portable` puis lit la rubrique des sites de `WAPTEXT-Master.json` à la racine. Il accepte les formats 1 à 3. Il ne consulte pas le profil Windows, les valeurs communes de la machine ou un ZIP de sauvegarde. Sans marqueur ou sans fichier maître, seules les sources et les choix explicites servent à la préparation.
+
+Dans **Vérification**, cliquez sur le nombre de lieux **sans code** pour examiner uniquement les lieux du fichier géographique concernés. Ce raccourci efface la recherche et les autres filtres. Décochez **Sans code** pour revenir à la liste complète. Coché directement, ce filtre inclut aussi les fiches sans code provenant de la configuration.
 
 Dans l’aperçu, **Avec rattachements** affiche les destinations. La recherche accepte aussi un code rattaché. Après un choix manuel, relancez **Analyser la sélection** avant l’export. Pour corriger la destination, modifiez le code ou cliquez sur **Retirer le choix**, puis relancez l’analyse. L’atelier contrôle les sources et les choix avant chaque export.
 
