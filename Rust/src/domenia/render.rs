@@ -128,7 +128,7 @@ fn directory_names<'a>(out: &mut String, title: &str, names: impl Iterator<Item 
 }
 
 impl State {
-    pub(super) fn render(&self, index: &Index, selected: &[usize]) -> String {
+    pub(super) fn render(&self, index: &Index, selected: &[usize], response: &Value) -> String {
         let mut out =
             String::from(r#"<div class="stack"><div class="between"><div class="actions">"#);
         for (tab, label) in [
@@ -149,7 +149,15 @@ impl State {
                 self.tab == tab
             );
         }
-        out.push_str(r#"</div><span class="tag">Lecture seule</span></div>"#);
+        out.push_str(r#"</div><span class="tag">Active Directory</span></div>"#);
+        if let Some(verified) = response["verified"].as_bool() {
+            let class = if verified { "note" } else { "ws-alert" };
+            let _ = write!(
+                out,
+                r#"<p class="{class}" role="status">{}</p>"#,
+                e(field(response, "message"))
+            );
+        }
         match self.tab {
             "archive" => self.archive_panel(&mut out),
             "history" => self.history_panel(&mut out),
@@ -373,9 +381,47 @@ impl State {
                 "<div><dt>État du compte</dt><dd>{}</dd></div>",
                 status(row)
             );
+            if detail && field(row, "kind") == "user" {
+                let lock = match row["locked"].as_bool() {
+                    Some(true) => "Verrouillé",
+                    Some(false) => "Non verrouillé",
+                    None => "Indéterminé",
+                };
+                let _ = write!(out, "<div><dt>Verrouillage AD</dt><dd>{lock}</dd></div>");
+                if let Some(date) = crate::directory::recovery::locked_since(row) {
+                    let _ = write!(
+                        out,
+                        "<div><dt>Verrouillé depuis le</dt><dd>{date}</dd></div>"
+                    );
+                }
+            }
         }
         out.push_str("</dl>");
         warn(out, field(row, "localWarning"));
+        if let Some(object) = self.recovery_object() {
+            let computer = object["kind"] == "computer";
+            let enable = crate::directory::recovery::eligible("accountEnable", &object);
+            let unlock =
+                !computer && crate::directory::recovery::eligible("accountUnlock", &object);
+            if enable || unlock {
+                out.push_str(r#"<div class="actions">"#);
+                if enable {
+                    let kind = if computer {
+                        "ordinateur"
+                    } else {
+                        "utilisateur"
+                    };
+                    let _ = write!(
+                        out,
+                        r#"<button class="outline" data-op="accountEnable">Réactiver le compte {kind}</button>"#
+                    );
+                }
+                if unlock {
+                    out.push_str(r#"<button class="outline" data-op="accountUnlock">Déverrouiller le compte utilisateur</button>"#);
+                }
+                out.push_str("</div><small>La confirmation concerne uniquement le compte Active Directory. Aucune session Windows ne sera déverrouillée.</small>");
+            }
+        }
         if field(row, "kind") != "group" {
             let link = index.link(row);
             let _ = write!(

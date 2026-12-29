@@ -2,6 +2,7 @@
 //! Windows du technicien. Les bases, projections et filtres sont définis ici.
 use super::*;
 pub(crate) mod reader;
+mod recovery;
 use reader::{ok, Entry, Session, Values, INVALID};
 use std::ptr::null_mut;
 use windows::core::HSTRING;
@@ -414,6 +415,10 @@ impl Session {
 /// fermé de `browse`. Les relations ne sont chargées que pour une fiche.
 pub(super) fn browse(request: &browse::Request, stop: &(dyn Fn() -> bool + Sync)) -> Data {
     let session = Session::open()?;
+    read(&session, request, stop)
+}
+
+fn read(session: &Session, request: &browse::Request, stop: &(dyn Fn() -> bool + Sync)) -> Data {
     let check = || {
         if stop() {
             Err(browse::CANCELLED.to_owned())
@@ -424,6 +429,7 @@ pub(super) fn browse(request: &browse::Request, stop: &(dyn Fn() -> bool + Sync)
     let mut rows = browse::Rows::new(request);
     let branch = request.kind == browse::Kind::Branch;
     let detail = request.id.is_some();
+    let security = detail && matches!(request.kind, browse::Kind::User | browse::Kind::Computer);
     let members = detail && request.kind == browse::Kind::Group;
     let scope = if detail {
         LDAP_SCOPE_BASE
@@ -471,6 +477,9 @@ pub(super) fn browse(request: &browse::Request, stop: &(dyn Fn() -> bool + Sync)
     if members {
         keys.push("member;range=0-499");
     }
+    if security {
+        keys.extend(["msDS-User-Account-Control-Computed", "lockoutTime"]);
+    }
     session.visit(
         &request.base,
         &request.filter(),
@@ -501,11 +510,23 @@ pub(super) fn browse(request: &browse::Request, stop: &(dyn Fn() -> bool + Sync)
             if members {
                 object.members = entry.relations("member");
             }
+            if security {
+                object.computed = entry.get("msDS-User-Account-Control-Computed")?;
+                object.lockout = entry.get("lockoutTime")?;
+            }
             rows.push(object)
         },
     )?;
     check()?;
     rows.finish()
+}
+
+pub(super) fn recover(
+    request: &browse::Request,
+    expected: &super::recovery::Expected,
+    stop: &(dyn Fn() -> bool + Sync),
+) -> Data {
+    recovery::run(request, expected, stop)
 }
 
 pub(super) fn dispatch(

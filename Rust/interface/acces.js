@@ -8,7 +8,7 @@
  const field=(title,n)=>{const label=el('label','field');label.append(el('span','',title),n);return label};
  const tick=(id,title)=>{const n=node('input',id);n.type='checkbox';const label=el('label','check');label.append(n,el('span','',title));return label};
  const tools=new Set(['Annuaire','Accueil','Partage','Service','Cache','Journaux','Reboot','Laps','Ou','Renommer','Parc','Toolbox']);
- const scopes={remote:['Postes distants','C$, cache, journaux, service, redémarrage, diagnostics et bilan Windows'],directory:['Annuaire','Explorateur, déplacement, renommage et recherche des sites et services'],laps:['Windows LAPS','Consultation d’un compte géré dans l’annuaire']};
+ const scopes={remote:['Postes distants','C$, cache, journaux, service, redémarrage, diagnostics et bilan Windows'],directory:['Annuaire','Explorateur, dépannage des comptes, déplacement, renommage et recherche des sites et services'],laps:['Windows LAPS','Consultation d’un compte géré dans l’annuaire']};
  const scope=()=>page==='Laps'?'laps':['Annuaire','Accueil','Renommer','Ou'].includes(page)?'directory':'remote';
  const assignment=usage=>accounts.find(a=>Array.isArray(a.scopes)&&a.scopes.includes(usage));
  const identity=usage=>assignment(usage)?.id??active;

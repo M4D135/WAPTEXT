@@ -54,6 +54,14 @@ fn selection(v: &Value, count: usize) -> Result<Vec<usize>, String> {
 }
 
 impl Studio {
+    pub(crate) fn recovery_request(&self, v: &Value, revision: u64, count: usize) -> Data {
+        if v["module"] != "Annuaire" || v["revision"].as_u64() != Some(revision) {
+            return Err(STALE.into());
+        }
+        selection(&v["selected"], count)?;
+        self.directory.recovery_request(&v["form"])
+    }
+
     pub fn forget(&mut self) {
         *self = Self::default()
     }

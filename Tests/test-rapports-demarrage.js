@@ -5,8 +5,10 @@ const fs=require('node:fs'),path=require('node:path');
 const {chromium}=require('playwright');
 const goToPage=require('./navigation');
 
-function bridge(denied){
+function bridge(scenario){
  const callbacks=[],server='https://wapt.example.invalid',windowsUser='Démo';
+ const portable=scenario==='portable';
+ const pin={id:'817',title:'Rapport 817',size:'compact',summary:true,config:{type:'bar',group:'Lignes',period:'value',metric:'count',value:'',limit:10}};
  const hosts=[{name:'PC-01',uuid:'00000000-0000-4000-8000-000000000001',status:'OK',reachable:true}];
  window.calls=[];window.alerts=[];window.lists=0;
  // Conserver aussi les alertes remplacées immédiatement par un message de succès.
@@ -24,13 +26,13 @@ function bridge(denied){
     if(op==='reports')lists++
    },12);
    calls.push(op||action);
-   if(action==='Init')return reply({api:true,reportDirectory:true,page:'Requetes',accounts:[],active:'',pins:[],connection:{server,windowsUser}});
+   if(action==='Init')return reply({api:true,reportDirectory:true,page:'Requetes',accounts:[],active:'',pins:[],portableSave:portable,portablePins:portable?[pin]:[],connection:{server,windowsUser}});
    if(action==='ApiLogout')return reply({});
    if(action==='SavePins')return reply({pins:pins.map(p=>({...p,server,user:windowsUser}))});
    if(action==='Api'&&op==='probe')return reply({server,windowsUser});
    if(action==='Api'&&op==='connect')return reply({server,user:windowsUser,hosts,revision:7});
    if(action==='Api'&&op==='reports'){
-    if(!lists&&denied)return reply({error:'Accès refusé par WAPT (403).',closed:false});
+    if(!lists&&scenario==='refus')return reply({error:'Accès refusé par WAPT (403).',closed:false});
     if(!lists)return reply({reports:[{id:'817',name:'Parc des terminaux'},{id:'99',name:'Rapport 99',titleStatus:'missing'}],warning:'1 sans titre'});
     return reply({reports:[{id:'817',name:'Terminaux portables'}],warning:''})
    }
@@ -43,13 +45,13 @@ function bridge(denied){
  const html=fs.readFileSync(path.resolve(__dirname,'../DEMO00-WaptExternalTools/pack/WAPTEXT/Web/index.html'),'utf8');
  const browser=await chromium.launch({executablePath:process.env.CHROME||undefined,headless:true});
  try{
-  for(const scenario of ['connexion','refus','manuel']){
+  for(const scenario of ['connexion','refus','manuel','portable']){
    const page=await browser.newPage({viewport:{width:1420,height:940},locale:'fr-FR'});
    const errors=[];
    page.setDefaultTimeout(6000);
    page.on('pageerror',err=>errors.push(err.message));
    await page.route('**/*',r=>{errors.push('Requête imprévue');return r.abort()});
-   await page.setContent(html.replace('<script>',()=>'<script>('+bridge.toString()+')('+(scenario==='refus')+')</script><script>'));
+   await page.setContent(html.replace('<script>',()=>'<script>('+bridge.toString()+')('+JSON.stringify(scenario)+')</script><script>'));
    const ready=()=>page.waitForFunction(()=>window.wxBusy&&!wxBusy());
    const click=async selector=>{await page.click(selector);await ready()};
    const read=async n=>{
@@ -77,6 +79,19 @@ function bridge(denied){
     assert.match(await page.textContent('#repInfo'),/sans titre/i);
     await page.fill('#repSearch','terminaux');await page.selectOption('#repSelect','817');
     assert.equal(await page.inputValue('#q-argument'),'817')
+   }
+   if(scenario==='portable'){
+    await goToPage(page,'Parc');
+    const heading=page.locator('#pinGrid [data-pin-id="817"] h3');
+    assert.equal(await heading.textContent(),'Parc des terminaux');
+    await click('#pinAdd');await page.fill('#widgetSearch','terminaux');
+    await click('#widgetReportsLoad');await read(2);
+    assert.equal(await page.inputValue('#widgetSearch'),'terminaux');
+    assert.equal(await page.textContent('#widgetCatalogue [data-report-id="817"] h3'),'Terminaux portables');
+    await page.keyboard.press('Escape');
+    assert.equal(await heading.textContent(),'Terminaux portables');
+    assert.deepEqual(await page.evaluate(()=>calls),['Init','probe','connect','reports','reports']);
+    await goToPage(page,'Requetes')
    }
    if(scenario==='connexion'){
     await goToPage(page,'Parc');await click('#pinAdd');

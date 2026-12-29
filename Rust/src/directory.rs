@@ -10,6 +10,7 @@ mod browse;
 #[path = "directory/ldap/card.rs"]
 mod card;
 mod laps;
+pub(crate) mod recovery;
 #[cfg(windows)]
 mod ldap;
 #[cfg(windows)]

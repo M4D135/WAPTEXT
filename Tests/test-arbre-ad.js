@@ -15,7 +15,7 @@ function pageSource(){
 }
 
 function bridge(views){
- const callbacks=[],steps=['open','root','expand','collapse','again','choose','pin','fold','filter','reveal','leaf'];
+ const callbacks=[],steps=['open','root','expand','collapse','again','choose','pin','fold','filter','reveal','leaf','locked'];
  window.sent=[];window.chrome=window.chrome||{};
  window.chrome.webview={
   addEventListener(event,fn){if(event==='message')callbacks.push(fn)},
@@ -24,6 +24,16 @@ function bridge(views){
    function reply(data){setTimeout(()=>callbacks.forEach(f=>f({data:{action,data,ok:true}})),8)}
    if(action==='Init')return reply({api:false,page:'Annuaire',accounts:[],active:'',local:'LAB',target:''});
    if(action==='SaveStyle')return reply({style:req.style});
+   if(action==='Studio'&&module==='Annuaire'&&form.op==='accountUnlock'){
+    window.sent.push(form);
+    return setTimeout(()=>callbacks.forEach(f=>f({data:{action:'Confirmation',ok:true,
+     data:{operation:'Studio',token:'test',question:'Déverrouiller le compte utilisateur « exemple » ?'}}})),8)
+   }
+   if(action==='Decision'){
+    window.sent.push(req);
+    return setTimeout(()=>callbacks.forEach(f=>f({data:{action:'Studio',ok:req.approved,
+     error:'Opération annulée.',data:{...views.open,verified:false,message:'État à vérifier.'}}})),8)
+   }
    if(action!=='Studio'||module!=='Annuaire'||revision!==0||!steps.length)throw new Error('Lecture inattendue');
    window.sent.push(form);reply(views[steps.shift()])
   }
@@ -95,7 +105,24 @@ function bridge(views){
   await page.evaluate(()=>document.documentElement.dataset.theme='dark');
   await page.setViewportSize({width:510,height:800});await layout();
   await tree.evaluate(n=>n.scrollIntoView({block:'center'}));await shot('compact');
-  assert.equal(await page.evaluate(()=>sent.length),11);assert.deepEqual(errors,[]);
+  assert.equal(await page.evaluate(()=>sent.length),11);
+  await button('tree');
+  await page.setViewportSize({width:1366,height:900});
+  const unlock=page.locator('#Annuaire [data-op=accountUnlock]');
+  assert.equal(await unlock.count(),1);
+  assert.equal(await page.locator('#Annuaire [data-op=accountEnable]').count(),0);
+  for(const approved of [false,true]){
+   await unlock.click();await page.waitForSelector('#confirmDialog[open]');
+   assert.match(await page.textContent('#confirmText'),/Déverrouiller.*exemple/);
+   assert.deepEqual(await page.evaluate(()=>sent.at(-1)),{op:'accountUnlock'});
+   if(!approved)await shot('confirmation');
+   await page.click(approved?'#approve':'#cancelConfirm');
+   await page.waitForFunction(()=>!wxBusy());
+   assert.deepEqual(await page.evaluate(()=>sent.at(-1)),{action:'Decision',token:'test',approved})
+  }
+  assert.equal(await page.locator('#footer').getAttribute('data-kind'),'warn');
+  assert.match(await page.textContent('#status'),/vérifier/);
+  assert.equal(await unlock.count(),0);assert.deepEqual(errors,[]);
   console.log('Explorateur AD simulé, arbre imbriqué, clavier, sélection, DN échappé, filtre, favori et branche vide OK.');
  }finally{await browser.close()}
 })().catch(err=>{console.error(err);process.exitCode=1});

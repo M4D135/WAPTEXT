@@ -22,6 +22,30 @@ fn sample(category: &str) -> Object {
 }
 
 #[test]
+fn current_lock_requires_computed_state_and_uses_windows_time() {
+    let request = Request::parse(&detail("user")).unwrap();
+    for (computed, locked) in [("", Value::Null), ("0", json!(false)), ("16", json!(true))] {
+        let mut user = sample("Person");
+        user.flags = "512".into();
+        user.account = "exemple".into();
+        user.computed = computed.into();
+        user.lockout = "116444736000000000".into();
+        let mut rows = Rows::new(&request);
+        rows.push(user).unwrap();
+        let row = &rows.finish().unwrap()["rows"][0];
+        assert_eq!(row["locked"], locked);
+        assert_eq!(
+            super::super::recovery::eligible("accountUnlock", row),
+            locked == true
+        );
+        assert_eq!(
+            super::super::recovery::locked_since(row).as_deref(),
+            (locked == true).then_some("01/01/1970 à 00 h 00 UTC")
+        );
+    }
+}
+
+#[test]
 fn commands_are_closed() {
     let v = list();
     let mut directory = Directory::default();

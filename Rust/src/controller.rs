@@ -13,6 +13,7 @@ type Data = Result<Value, String>;
 const LIFE: Duration = Duration::from_secs(120);
 struct Pending {
     request: Value,
+    recovery: Option<Value>,
     token: String,
     created: Instant,
 }
@@ -25,6 +26,7 @@ impl Pending {
             .fill(&mut bytes)
             .map_err(|_| "Impossible de créer la confirmation.")?;
         Ok(Self {
+            recovery: None,
             request: if command["action"] == "RestartService" && command["repair"] == true {
                 // La requête est reconstruite par restart_request avant confirmation.
                 json!({"action":"RestartService","target":command["target"],"repair":true,
@@ -160,6 +162,23 @@ impl<'a> Controller<'a> {
     }
     fn review(&mut self, v: &mut Value) -> Result<Option<Value>, String> {
         let action = string(&v["action"]).to_owned();
+        if action == "Studio"
+            && v["module"] == "Annuaire"
+            && matches!(string(&v["form"]["op"]), "accountEnable" | "accountUnlock")
+        {
+            let request =
+                self.studio
+                    .recovery_request(v, self.session.revision, self.session.hosts.len())?;
+            let question = directory::recovery::question(&request)?;
+            let mut p = Pending::new(v)?;
+            // Écarter la cible du bandeau et tout champ fourni en sus.
+            p.request = json!({"action":"Studio","module":"Annuaire","revision":self.session.revision,
+                "form":{"op":request["operation"]},"selected":v["selected"]});
+            p.recovery = Some(request);
+            let result = json!({"operation":"Studio","token":p.token,"question":question});
+            self.pending = Some(p);
+            return Ok(Some(result));
+        }
         if !matches!(
             action.as_str(),
             "Move" | "Rename" | "Restart" | "StartService" | "RestartService"
@@ -190,11 +209,13 @@ impl<'a> Controller<'a> {
         if !self.started && action != "Init" {
             return response(&action, Err("Initialisez la fenêtre.".into()));
         }
+        let mut recovery = None;
         if action == "Decision" {
-            let Some(p) = self.pending.take() else {
+            let Some(mut p) = self.pending.take() else {
                 return response("Decision", Err("Aucune opération en attente.".into()));
             };
             action = string(&p.request["action"]).into();
+            recovery = p.recovery.take();
             match p.decide(&v) {
                 Ok(original) => v = original,
                 Err(e) => {
@@ -249,7 +270,7 @@ impl<'a> Controller<'a> {
             let _ = gui.send(response("Progress", Ok(p)));
         };
         let receipt = self.studio.book.begin(&v);
-        let result = self.execute(&action, &mut v, &stop, &mut progress);
+        let result = self.execute(&action, &mut v, &stop, &mut progress, recovery);
         if let Some(ticket) = receipt {
             self.studio.book.finish(ticket, result.as_ref().ok());
         }
@@ -280,6 +301,7 @@ impl<'a> Controller<'a> {
         v: &mut Value,
         stop: &(dyn Fn() -> bool + Sync),
         progress: &mut dyn FnMut(Value),
+        mut recovery: Option<Value>,
     ) -> Data {
         match action {
             "Init" => self.init(),
@@ -320,6 +342,16 @@ impl<'a> Controller<'a> {
                 let mut result =
                     self.studio
                         .run(v, &self.session.hosts, self.session.revision, &mut |req| {
+                            if req["action"] == "DirectoryRecover" {
+                                // Seule la décision native peut armer une écriture sur
+                                // la fiche exacte présentée au technicien.
+                                if recovery.take().as_ref() != Some(req) {
+                                    return Err(
+                                        "Confirmation de la fiche absente ou expirée.".into()
+                                    );
+                                }
+                                return self.directory.recover(req, stop);
+                            }
                             if req["action"] != "DirectoryBrowse" || stop() {
                                 return Err("Consultation interrompue.".into());
                             }
@@ -483,6 +515,57 @@ impl<'a> Controller<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn account_confirmation_is_bound_to_the_native_card() {
+        let mut host = Controller::new(Path::new("."), Launch::default());
+        host.started = true;
+        let (tx, _) = std::sync::mpsc::channel();
+        let flag = AtomicU8::new(0);
+        let row = json!({"kind":"user","name":"Exemple","account":"exemple",
+            "id":"a1111111-2222-4333-8444-555555555555",
+            "dn":format!("CN=Exemple,{}",crate::enterprise::active().scope),
+            "flags":512,"enabled":true,"locked":true,"lockout":"7777"});
+        let msg = |form: Value| {
+            json!({"action":"Studio","module":"Annuaire","form":form,
+            "target":"AUTRE","revision":0,"selected":[]})
+        };
+        let command = msg(json!({"op":"accountUnlock"}));
+        assert!(host.review(&mut command.clone()).is_err());
+        for form in [
+            json!({"op":"list","kind":"user"}),
+            json!({"op":"peek","key":"0"}),
+            json!({"op":"detail"}),
+        ] {
+            host.studio
+                .run(&msg(form), &[], 0, &mut |q| {
+                    assert_eq!(q["action"], "DirectoryBrowse");
+                    Ok(json!({"op":q["op"],"base":q["base"],"rows":[row]}))
+                })
+                .unwrap();
+        }
+        let mut forged = command.clone();
+        forged["form"]["dn"] = row["dn"].clone();
+        assert!(host.review(&mut forged).is_err());
+        let prompt: Value = serde_json::from_str(&host.handle(command, &tx, &flag)).unwrap();
+        assert_eq!(prompt["action"], "Confirmation");
+        let question = string(&prompt["data"]["question"]);
+        assert!(question.contains("exemple") && !question.contains("AUTRE"));
+        let p = host.pending.as_ref().unwrap();
+        assert_eq!(p.recovery.as_ref().unwrap()["object"], row);
+        assert!(p.request.get("target").is_none());
+        let decision =
+            json!({"action":"Decision","token":prompt["data"]["token"],"approved":false});
+        assert!(host
+            .handle(decision.clone(), &tx, &flag)
+            .contains("annulée"));
+        assert!(host
+            .handle(decision, &tx, &flag)
+            .contains("Aucune opération"));
+        assert!(matches!(
+            crate::route(r#"{"action":"DirectoryRecover"}"#),
+            crate::Route::Local(_)
+        ));
+    }
     #[cfg(not(windows))]
     #[test]
     fn changement_de_compte_efface_le_bilan_seulement_si_accepte() {

@@ -19,6 +19,8 @@ pub(in super::super) struct Object {
     pub(in super::super) account: String,
     pub(in super::super) dns: String,
     pub(in super::super) flags: String,
+    pub(in super::super) computed: String,
+    pub(in super::super) lockout: String,
     pub(in super::super) os: String,
     pub(in super::super) department: String,
     pub(in super::super) office: String,
@@ -115,6 +117,20 @@ impl<'a> Rows<'a> {
             "display":safe(&o.display),"account":safe(&o.account),"enabled":enabled,
             "dns":if actual==Kind::Computer {safe(&o.dns)} else {String::new()}});
         if q.id.is_some() {
+            if matches!(actual, Kind::User | Kind::Computer) {
+                row["flags"] = json!(o.flags.parse::<u32>().ok());
+                if actual == Kind::User {
+                    // Un ancien lockoutTime peut subsister après expiration.
+                    // Seul le bit calculé par le contrôleur indique l'état actuel.
+                    row["locked"] = json!(o.computed.parse::<u32>().ok().map(|n| n & 0x10 != 0));
+                    row["lockout"] = json!(o
+                        .lockout
+                        .parse::<u64>()
+                        .ok()
+                        .map(|v| v.to_string())
+                        .unwrap_or_default());
+                }
+            }
             let (groups, partial) = relation(o.groups);
             self.missing |= partial;
             row["groups"] = json!(groups);

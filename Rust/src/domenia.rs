@@ -1,6 +1,6 @@
-//! Consultation Domenia et rapprochement avec le parc WAPT déjà chargé.
-//! Toutes les lectures sont initiées par un bouton explicite. Les résultats,
-//! filtres et mémoires de navigation sont propres à la fenêtre et à son identité.
+//! Explorateur AD et rapprochement avec le parc WAPT déjà chargé.
+//! Les résultats, filtres et mémoires de navigation sont propres à la fenêtre
+//! et à son identité. Une intervention confirmée consomme la fiche détaillée.
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
@@ -14,6 +14,7 @@ use relations::{Index, Link};
 type Data = Result<Value, String>;
 type Read<'a> = dyn FnMut(&Value) -> Data + 'a;
 const STALE: &str = "La liste a changé. Sélectionnez de nouveau l’élément.";
+const REREAD: &str = "Relisez la fiche du compte et vérifiez son état avant toute intervention.";
 const INVALID: &str = "La réponse de l’annuaire ne correspond pas à la demande.";
 const SIZE: usize = 40;
 const HISTORY: usize = 40;
@@ -345,6 +346,83 @@ impl State {
         Ok(())
     }
 
+    // La page ne désigne ni le compte ni son état. Seule la fiche relue
+    // pour l’objet actuellement affiché peut alimenter la confirmation.
+    fn recovery_object(&self) -> Option<Value> {
+        let detail = self.detail.as_ref()?;
+        let row = self.current_row(self.preview?).ok()?;
+        if self.tab != "search"
+            || self.live_branch(self.branch).is_err()
+            || ["id", "kind", "dn"]
+                .iter()
+                .any(|k| !field(detail, k).eq_ignore_ascii_case(field(row, k)))
+        {
+            return None;
+        }
+        let mut object = json!({});
+        for key in [
+            "id", "dn", "kind", "account", "name", "enabled", "locked", "flags", "lockout",
+        ] {
+            object[key] = detail[key].clone();
+        }
+        Some(object)
+    }
+
+    pub(crate) fn recovery_request(&self, input: &Value) -> Result<Value, String> {
+        let form = input.as_object().filter(|v| v.len() == 1).ok_or(REREAD)?;
+        let op = form.get("op").and_then(Value::as_str).ok_or(REREAD)?;
+        if !matches!(op, "accountEnable" | "accountUnlock") {
+            return Err(REREAD.into());
+        }
+        let object = self
+            .recovery_object()
+            .filter(|o| crate::directory::recovery::eligible(op, o))
+            .ok_or(REREAD)?;
+        Ok(json!({"action":"DirectoryRecover","operation":op,"object":object}))
+    }
+
+    fn recover(&mut self, input: &Value, query: &mut Read) -> Data {
+        let request = self.recovery_request(input)?;
+        // Consommer l’état confirmé même en cas d’erreur de transport. Les
+        // lignes de la liste gardent leur date et leurs filtres d’origine.
+        self.detail = None;
+        self.groups.clear();
+        self.current_mut()?.past = true;
+        let receipt = query(&request).unwrap_or_else(|e| json!({"message":e,"verified":false}));
+        let mut verified = receipt["verified"].as_bool() == Some(true);
+        let mut message = field(&receipt, "message").to_owned();
+        if message.is_empty() || !receipt["verified"].is_boolean() {
+            verified = false;
+            message =
+                "Résultat non confirmé. Vérifiez le compte dans l’annuaire avant de réessayer."
+                    .into();
+        }
+        if verified {
+            let (key, expected) = if request["operation"] == "accountEnable" {
+                ("enabled", true)
+            } else {
+                ("locked", false)
+            };
+            if let Err(reason) = self.details(query) {
+                verified = false;
+                message = format!(
+                    "Relecture du compte impossible. {reason} Vérifiez son état dans l’annuaire."
+                );
+            } else if !self.detail.as_ref().is_some_and(|row| {
+                row[key] == expected
+                    && field(row, "account")
+                        .eq_ignore_ascii_case(field(&request["object"], "account"))
+            }) {
+                verified = false;
+                message = "La nouvelle fiche ne permet pas de confirmer le résultat. Actualisez la liste et vérifiez le compte.".into();
+            }
+        }
+        if !verified {
+            self.close();
+        }
+        Ok(json!({"message":message,"verified":verified}))
+    }
+
     pub fn run(
         &mut self,
         input: &Value,
@@ -437,6 +515,7 @@ impl State {
                 self.preview = Some(i)
             }
             "detail" => self.details(query)?,
+            "accountEnable" | "accountUnlock" => response = self.recover(input, query)?,
             "groups" => self.groups = field(input, "filter").chars().take(175).collect(),
             "close" => self.close(),
             "compareA" | "compareB" => {
@@ -554,7 +633,7 @@ impl State {
             }
             _ => return Err("Commande de consultation inconnue.".into()),
         }
-        response["html"] = json!(self.render(&index, selected));
+        response["html"] = json!(self.render(&index, selected, &response));
         Ok(response)
     }
     fn visible_observations(&self, index: &Index, selected: &[usize]) -> Vec<usize> {

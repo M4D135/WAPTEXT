@@ -976,7 +976,7 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
 <dialog id="confirmDialog" aria-labelledby="confirmTitle">
  <div class="dialog-content stack">
   <div class="title-row"><span class="icon-box amber"><i data-i="alert"></i></span><h2 id="confirmTitle"></h2></div>
-  <p id="confirmText"></p><div class="actions" style="justify-content:flex-end"><button class="outline" id="cancelConfirm" autofocus>Annuler</button><button id="approve"></button></div>
+  <p id="confirmText" style="overflow-wrap:anywhere;white-space:pre-line"></p><div class="actions" style="justify-content:flex-end"><button class="outline" id="cancelConfirm" autofocus>Annuler</button><button id="approve"></button></div>
  </div>
 </dialog>
 <dialog id="apiDialog" aria-labelledby="apiTitle"><div class="dialog-content stack">
@@ -1647,7 +1647,7 @@ const studioView=(()=>{
     form:root().querySelector('.ad-query')}:null;
   const map=new Map((snapshot()?.hosts||[]).map((h,i)=>[h,i]));
   const selected=(window.wxPostes?.selected?.()||[]).map(h=>map.get(h));
-  if(send('Studio',{module:page,form:args,selected,revision:revision()})&&page==='Annuaire'&&args.op!=='open')hide('stop',false)
+  if(send('Studio',{module:page,form:args,selected,revision:revision()})&&page==='Annuaire'&&!['open','accountEnable','accountUnlock'].includes(args.op))hide('stop',false)
  }
  function enter(){
   if(!root())return;
@@ -1796,7 +1796,7 @@ const studioView=(()=>{
    if(Array.isArray(data.prefs.views))window.dispatchEvent(new CustomEvent('wxViews',{detail:data.prefs.views}));
    if(data.prefs.pins||data.prefs.portablePins)window.wxPins?.init?.(data.prefs.pins||[],data.prefs.portablePins||[])
   }
-  notice(data.message||'Prêt.','ok');
+  notice(data.message||'Prêt.',data.verified===false?'warn':'ok');
   if(Array.isArray(data.focus)){
    const hosts=snapshot()?.hosts||[];
    if(!window.wxPostes?.focus(data.focus.map(i=>hosts[i]),data.label||'Sélection',data.module==='Terrain'&&data.lots===true))notice('Actualisez le parc avant de transférer ce résultat.','warn')
@@ -2175,7 +2175,7 @@ function receive(event){
  if(['Diagnostic','Inspect','AtelierCopy','AtelierSave'].includes(action))return;
  if(action==='SaveStyle'){displayState.result(response);return}
  if(action==='Confirmation'){
-  const verbs={Move:'Déplacer le poste',Rename:'Renommer le poste',Restart:'Redémarrer le poste',StartService:'Démarrer le service',RestartService:'Redémarrer le service'};
+  const verbs={Studio:'Confirmer l’action dans Active Directory',Move:'Déplacer le poste',Rename:'Renommer le poste',Restart:'Redémarrer le poste',StartService:'Démarrer le service',RestartService:'Redémarrer le service'};
   if(data.operation===pending&&Object.prototype.hasOwnProperty.call(verbs,pending)&&!decision&&data.token){
    decision=data.token;
    confirmBox('Confirmer l’opération',data.question,verbs[pending],()=>resolveDecision(true))

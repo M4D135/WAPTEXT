@@ -434,7 +434,13 @@
   inventory:(uuid,fn)=>run('inventory',uuid,fn),
   // La commande qui a demandé la connexion reste prioritaire sur le répertoire.
   // Le pont est séquentiel. Une lecture manuelle consomme aussi la demande en attente.
-  idle(){if(reportsDue&&snapshot&&!locked()){reportsDue=false;window.wxReports.load(true)}},
+  idle(){
+   // Les vues qui viennent de recevoir wxData programment leur propre
+   // rendu. Leur laisser le pont, puis reprendre au prochain retour au repos.
+   if(reportsDue)queueMicrotask(()=>{
+    if(reportsDue&&snapshot&&!locked()){reportsDue=false;window.wxReports.load(true)}
+   })
+  },
   reports:(fn,automatic)=>automatic?!!snapshot&&request('reports','',fn,{},true):run('reports','',fn),
   tasks:(uuid,fn,signed=false)=>!!snapshot&&request('tasks',uuid,fn,{revision:snapshot.revision,signed}),
   tracking:(uuid,fn)=>!!snapshot&&request('tracking',uuid,fn,{revision:snapshot.revision}),

@@ -205,6 +205,184 @@ fn details_recheck_identity_and_compare_only_direct_groups() {
         assert!(field(&panel, "html").contains(title))
     }
 }
+
+fn account(computer: bool) -> Value {
+    let profile = crate::enterprise::active();
+    if computer {
+        json!({"kind":"computer","id":"11111111-2222-4333-8444-555555555555",
+            "dn":format!("CN=PC-42,{}",profile.parent),"name":"PC-42","account":"PC-42$",
+            "flags":4098,"enabled":false})
+    } else {
+        json!({"kind":"user","id":"bbbbbbbb-1111-4333-8444-aaaaaaaaaaaa",
+            "dn":format!("CN=Exemple,{}",profile.scope),"name":"Exemple","account":"exemple",
+            "flags":512,"enabled":true,"locked":true,"lockout":"134000000000000000"})
+    }
+}
+
+fn account_panel(state: &mut State, row: &Value) -> Value {
+    let panel = list(state, std::slice::from_ref(row), &[]);
+    let preview = local(state, json!({"op":"peek","key":"0"}), &[]);
+    for action in ["accountEnable", "accountUnlock"] {
+        assert!(!field(&panel, "html").contains(action));
+        assert!(!field(&preview, "html").contains(action));
+        assert!(state.recovery_request(&json!({"op":action})).is_err());
+    }
+    state
+        .run(&json!({"op":"detail"}), &[], &[], &mut |q| {
+            assert_eq!(q["op"], "detail");
+            Ok(answer("detail", std::slice::from_ref(row)))
+        })
+        .unwrap()
+}
+
+#[test]
+fn recovery_only_uses_the_current_native_detail() {
+    let mut state = State::default();
+    let mut user = account(false);
+    user["groups"] = json!(["CN=Groupe fictif"]);
+    let panel = account_panel(&mut state, &user);
+    let html = field(&panel, "html");
+    assert!(html.contains("Verrouillé") && html.contains("Déverrouiller le compte utilisateur"));
+    assert!(!html.contains("accountEnable") && !html.contains(field(&user, "lockout")));
+    let input = json!({"op":"accountUnlock"});
+    let request = state.recovery_request(&input).unwrap();
+    assert_eq!(
+        request,
+        json!({"action":"DirectoryRecover","operation":"accountUnlock","object":account(false)})
+    );
+    for invalid in [
+        json!({"op":"accountEnable"}),
+        json!({"op":"accountUnlock","dn":user["dn"]}),
+        json!({"op":"accountUnlock","key":"0"}),
+        json!({"op":"accountUnlock","object":user}),
+        json!({"op":" accountUnlock "}),
+        json!({"op":"detail"}),
+        Value::Null,
+    ] {
+        assert!(state.recovery_request(&invalid).is_err());
+    }
+    local(&mut state, json!({"op":"history"}), &[]);
+    assert!(state.recovery_request(&input).is_err());
+    local(&mut state, json!({"op":"historyItem","key":"0"}), &[]);
+    assert!(state.recovery_request(&input).is_err());
+}
+
+#[test]
+fn computer_recovery_rechecks_the_detail_and_keeps_the_list_snapshot() {
+    let mut state = State::default();
+    let mut computer = account(true);
+    let panel = account_panel(&mut state, &computer);
+    assert!(field(&panel, "html").contains("Réactiver le compte ordinateur"));
+    assert!(!field(&panel, "html").contains("accountUnlock"));
+    assert!(state
+        .recovery_request(&json!({"op":"accountUnlock"}))
+        .is_err());
+    let input = json!({"op":"accountEnable"});
+    let expected = state.recovery_request(&input).unwrap();
+    assert_eq!(expected["object"]["flags"], 4098);
+    assert!(expected["object"]["locked"].is_null() && expected["object"]["lockout"].is_null());
+    state.current_mut().unwrap().filter.facet = "disabled".into();
+    computer["enabled"] = json!(true);
+    computer["flags"] = json!(4096);
+    let mut calls = 0;
+    let result = state
+        .run(&input, &[], &[], &mut |q| {
+            calls += 1;
+            if calls == 1 {
+                assert_eq!(q, &expected);
+                return Ok(json!({"message":"Compte réactivé.","verified":true}));
+            }
+            assert_eq!(q["action"], "DirectoryBrowse");
+            assert_eq!(q["op"], "detail");
+            assert_eq!(q["id"], computer["id"]);
+            Ok(answer("detail", std::slice::from_ref(&computer)))
+        })
+        .unwrap();
+    assert_eq!(calls, 2);
+    assert_eq!(result["verified"], true);
+    assert!(field(&result, "html").contains("Compte réactivé."));
+    assert!(!field(&result, "html").contains("accountEnable"));
+    assert_eq!(state.detail.as_ref().unwrap()["enabled"], true);
+    let prior = state.current().unwrap();
+    assert!(prior.past && prior.filter.facet == "disabled");
+    assert_eq!(prior.rows[0]["enabled"], false);
+    assert!(state.run(&input, &[], &[], &mut no_network).is_err());
+}
+
+#[test]
+fn user_recovery_requires_known_state_and_excludes_computer_unlock() {
+    let mut state = State::default();
+    let mut user = account(false);
+    user["locked"] = Value::Null;
+    let panel = account_panel(&mut state, &user);
+    assert!(field(&panel, "html").contains("Indéterminé"));
+    assert!(!field(&panel, "html").contains("accountUnlock"));
+    user["locked"] = json!(false);
+    user["enabled"] = json!(false);
+    user["flags"] = json!(514);
+    let panel = account_panel(&mut state, &user);
+    assert!(field(&panel, "html").contains("Réactiver le compte utilisateur"));
+    assert!(!field(&panel, "html").contains("accountUnlock"));
+    for (key, value) in [
+        ("flags", Value::Null),
+        ("flags", json!(4098)),
+        ("account", json!("")),
+    ] {
+        let mut invalid = user.clone();
+        invalid[key] = value;
+        let panel = account_panel(&mut state, &invalid);
+        assert!(!field(&panel, "html").contains("accountEnable"));
+    }
+}
+
+#[test]
+fn recovery_denial_uncertain_receipt_and_failed_recheck_are_not_replayed() {
+    let input = json!({"op":"accountUnlock"});
+    for case in [
+        "denied",
+        "unverified",
+        "malformed",
+        "replaced",
+        "unchanged",
+        "unreadable",
+    ] {
+        let mut state = State::default();
+        let mut user = account(false);
+        account_panel(&mut state, &user);
+        let mut calls = 0;
+        let result = state
+            .run(&input, &[], &[], &mut |q| {
+                calls += 1;
+                if calls == 1 {
+                    assert_eq!(q["action"], "DirectoryRecover");
+                    return match case {
+                        "denied" => Err("Droits insuffisants <AD>".into()),
+                        "unverified" => Ok(json!({"verified":false,"message":"À vérifier"})),
+                        "malformed" => Ok(json!({"verified":"oui","message":"Faux succès"})),
+                        _ => Ok(json!({"verified":true,"message":"Faux succès"})),
+                    };
+                }
+                assert_eq!(q["op"], "detail");
+                match case {
+                    "replaced" => user["id"] = json!("autre"),
+                    "unchanged" => (),
+                    "unreadable" => return Err("Lecture refusée".into()),
+                    _ => panic!("Seconde lecture sans reçu vérifié"),
+                }
+                Ok(answer("detail", std::slice::from_ref(&user)))
+            })
+            .unwrap();
+        let html = field(&result, "html");
+        assert_eq!(result["verified"], false);
+        assert!(!html.contains("Faux succès") && !html.contains("accountUnlock"));
+        if case == "denied" {
+            assert!(html.contains("Droits insuffisants &lt;AD&gt;"));
+        }
+        assert!(state.detail.is_none());
+        assert!(state.run(&input, &[], &[], &mut no_network).is_err());
+    }
+}
+
 #[test]
 fn escapes_display_input_and_exports_no_hidden_fields() {
     let mut s = State::default();
@@ -442,6 +620,11 @@ fn arbre_synthetique() {
         .unwrap();
     assert!(field(&list, "html").contains("Aucun objet visible"));
     if let Some(path) = std::env::var_os("WX_FIXTURES") {
+        let mut state = State::default();
+        let mut view = account_panel(&mut state, &account(false));
+        view["module"] = json!("Annuaire");
+        view["revision"] = json!(0);
+        views["locked"] = view;
         let output = std::path::PathBuf::from(path).with_file_name("arbre-ad.json");
         std::fs::write(output, views.to_string()).unwrap();
     }
