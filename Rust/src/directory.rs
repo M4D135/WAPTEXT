@@ -279,6 +279,7 @@ impl Plan {
 }
 struct Pending {
     plan: Plan,
+    resumed_from: Option<String>,
     since: Instant,
     armed: Cell<bool>,
 }
@@ -839,6 +840,7 @@ impl Directory {
         let data = plan.preview();
         self.pending = Some(Pending {
             plan,
+            resumed_from: None,
             since: Instant::now(),
             armed: Cell::new(false),
         });

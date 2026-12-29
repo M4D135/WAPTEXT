@@ -10,6 +10,27 @@ fn label(v: &Value, key: &str) -> String {
         s => e(s),
     }
 }
+fn delegation(out: &mut String, row: &Value) {
+    let indication = |key: &str| match row["delegation"][key].as_bool() {
+        Some(true) => "écriture indiquée",
+        Some(false) => "écriture non indiquée",
+        None => "écriture inconnue",
+    };
+    let _ = write!(
+        out,
+        r#"<small class="ad-delegation"><strong>Délégations du compte d’annuaire actif</strong> · Réactivation (userAccountControl) · {}"#,
+        indication("enable")
+    );
+    if row["kind"] == "user" {
+        let _ = write!(
+            out,
+            " · Déverrouillage (lockoutTime) · {}",
+            indication("unlock")
+        );
+    }
+    out.push_str(". Ces indices ne garantissent pas l’autorisation d’agir.</small>");
+}
+
 fn account_status(row: &Value) -> String {
     let mut parts = vec![status(row)];
     if row["kind"] == "user" {
@@ -662,6 +683,9 @@ impl State {
         }
         out.push_str("</dl>");
         warn(out, field(row, "localWarning"));
+        if detail && matches!(field(row, "kind"), "user" | "computer") {
+            delegation(out, row);
+        }
         if let Some(object) = self.recovery_object() {
             let computer = object["kind"] == "computer";
             let enable = crate::directory::recovery::eligible("accountEnable", &object);

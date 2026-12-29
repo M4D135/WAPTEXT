@@ -148,7 +148,9 @@ impl State {
             .guid
             .eq_ignore_ascii_case(field(entry, "baseId"))
         {
-            return Err("L’unité a changé d’identité. Reprenez la recherche depuis l’arbre.".into());
+            return Err(
+                "L’unité a changé d’identité. Reprenez la recherche depuis l’arbre.".into(),
+            );
         }
         Ok(branch)
     }
@@ -334,6 +336,9 @@ impl State {
                 e(path),
                 e(&status)
             );
+            if !field(r, "resumedFrom").is_empty() {
+                out.push_str("<br>Reprise après renommage");
+            }
             if r["confirmedAt"].is_i64() {
                 let _ = write!(
                     out,
@@ -355,7 +360,19 @@ impl State {
                 button("reopenSearch", "Relire et reprendre")
             } else {
                 button("checkRecord", "Vérifier la fiche");
-                if role == "card" {
+                if role == "action"
+                    && r["operation"] == "Rename"
+                    && r["state"] == "partial"
+                    && r["confirmedAt"].is_null()
+                    && !field(r, "destinationId").is_empty()
+                {
+                    let _ = write!(
+                        out,
+                        r#"<button class="outline" data-view="Ou" data-rename="{}" data-key="{}">Vérifier le déplacement restant</button>"#,
+                        e(field(r, "name")),
+                        e(field(r, "token"))
+                    );
+                } else if role == "card" {
                     button("recordA", "Placer en A");
                     button("recordB", "Placer en B")
                 }

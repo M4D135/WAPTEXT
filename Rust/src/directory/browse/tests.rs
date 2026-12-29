@@ -22,6 +22,56 @@ fn sample(category: &str) -> Object {
 }
 
 #[test]
+fn effective_attributes_are_two_hints_on_single_account_details_only() {
+    let hint = || {
+        Delegation::read(
+            ["UsErAcCoUnTcOnTrOl", "otherAttribute"]
+                .into_iter()
+                .map(|name| Some(name.into())),
+        )
+    };
+    for (req, category, expected) in [
+        (
+            detail("user"),
+            "Person",
+            json!({"enable":true,"unlock":false}),
+        ),
+        (detail("computer"), "Computer", json!({"enable":true})),
+        (detail("group"), "Group", Value::Null),
+        (list(), "Computer", Value::Null),
+    ] {
+        let request = Request::parse(&req).unwrap();
+        let mut rows = Rows::new(&request);
+        let mut object = sample(category);
+        if request.id.is_none() {
+            object.dn = format!("CN=Exemple,{}", root())
+        }
+        object.delegation = hint();
+        rows.push(object).unwrap();
+        let row = &rows.finish().unwrap()["rows"][0];
+        assert_eq!(row["delegation"], expected);
+        assert!(!row.to_string().contains("otherAttribute"));
+    }
+    for bad in [
+        vec![],
+        vec![None],
+        vec![Some("lockoutTime".into()), None],
+        vec![Some("bad name".into())],
+    ] {
+        assert!(Delegation::read(bad.into_iter()).is_none());
+    }
+    let request = Request::parse(&detail("user")).unwrap();
+    let mut rows = Rows::new(&request);
+    let mut user = sample("Person");
+    user.delegation = Delegation::read([Some("LOCKOUTTIME".into())].into_iter());
+    rows.push(user).unwrap();
+    assert_eq!(
+        rows.finish().unwrap()["rows"][0]["delegation"],
+        json!({"enable":false,"unlock":true})
+    );
+}
+
+#[test]
 fn current_lock_requires_computed_state_and_uses_windows_time() {
     let request = Request::parse(&detail("user")).unwrap();
     for (computed, locked) in [("", Value::Null), ("0", json!(false)), ("16", json!(true))] {

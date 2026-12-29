@@ -33,6 +33,37 @@ pub(in super::super) struct Object {
     pub(in super::super) changed: String,
     pub(in super::super) groups: card::Groups,
     pub(in super::super) members: card::Groups,
+    pub(in super::super) delegation: Option<Delegation>,
+}
+
+// Écarter toute la projection si une partie de la réponse est illisible.
+// Les noms d’attributs ne sont ni conservés ni exposés à la vue.
+#[derive(Default)]
+pub(in super::super) struct Delegation {
+    enable: bool,
+    unlock: bool,
+}
+
+impl Delegation {
+    pub(in super::super) fn read(
+        values: impl ExactSizeIterator<Item = Option<String>>,
+    ) -> Option<Self> {
+        if !(1..=4096).contains(&values.len()) {
+            return None;
+        }
+        let mut result = Self::default();
+        for value in values {
+            let name = value?;
+            if !name.as_bytes().first()?.is_ascii_alphabetic()
+                || !name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+            {
+                return None;
+            }
+            result.enable |= name.eq_ignore_ascii_case("userAccountControl");
+            result.unlock |= name.eq_ignore_ascii_case("lockoutTime");
+        }
+        Some(result)
+    }
 }
 
 // Un attribut illisible ne constitue jamais une preuve de bonne santé du compte.
@@ -202,6 +233,12 @@ impl<'a> Rows<'a> {
         if q.id.is_some() {
             if matches!(actual, Kind::User | Kind::Computer) {
                 row["flags"] = json!(o.flags.parse::<u32>().ok());
+                if let Some(hint) = o.delegation {
+                    row["delegation"] = json!({"enable":hint.enable});
+                    if actual == Kind::User {
+                        row["delegation"]["unlock"] = json!(hint.unlock);
+                    }
+                }
             }
             let (groups, partial) = relation(o.groups);
             self.missing |= partial;

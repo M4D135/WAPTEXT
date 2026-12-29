@@ -25,10 +25,23 @@ function bridge(views){
    function reply(data){setTimeout(()=>callbacks.forEach(f=>f({data:{action,data,ok:true}})),8)}
    if(action==='Init')return reply({api:false,page:'Annuaire',accounts:[],active:'',local:'LAB',target:''});
    if(action==='SaveStyle')return reply({style:req.style});
+   if(action==='FindOU'&&req.resumeReceipt){
+    window.sent.push(req);
+    return reply({CurrentDN:'CN=EXEMPLE-4,OU=Ancien,DC=example,DC=test',TargetDN:'OU=Sud,DC=example,DC=test',NewName:'',AlreadyThere:false})
+   }
    if(action==='Studio'&&module==='Annuaire'&&form.op==='accountUnlock'){
     window.sent.push(form);
     return setTimeout(()=>callbacks.forEach(f=>f({data:{action:'Confirmation',ok:true,
      data:{operation:'Studio',token:'test',question:'Déverrouiller le compte utilisateur « exemple » ?'}}})),8)
+   }
+   if(action==='Move'){
+    window.sent.push(req);
+    return setTimeout(()=>callbacks.forEach(f=>f({data:{action:'Confirmation',ok:true,
+     data:{operation:'Move',token:'move-check',question:'Déplacer EXEMPLE-4 dans OU=Sud ?'}}})),8)
+   }
+   if(action==='Decision'&&req.token==='move-check'){
+    window.sent.push(req);
+    return setTimeout(()=>callbacks.forEach(f=>f({data:{action:'Move',ok:false,error:'Opération annulée.'}})),8)
    }
    if(action==='Decision'){
     window.sent.push(req);
@@ -182,13 +195,38 @@ function bridge(views){
   await read('saveCard');
   await call({op:'records'},()=>card.locator('[data-op=records]').click());
   const records=page.locator('#Annuaire section.card').filter({hasText:'Relevés et interventions'});
-  assert.equal(await records.locator('tbody tr').count(),2);
+  assert.equal(await records.locator('tbody tr').count(),3);
   assert.equal(await records.locator('[data-op=reopenSearch]').count(),1);
   assert.equal(await records.locator('[data-op=recordA]').count(),1);
   assert.doesNotMatch(await records.textContent(),/PC-TEMOIN|Équipe indirecte/);
   assert.deepEqual(await page.evaluate(n=>sent.slice(n).map(q=>q.op),before),
    ['list','filter','peek','detail','lockouts','nestedGroups','saveSearch','saveCard','records']);
   assert.equal(await page.locator('#confirmDialog[open]').count(),0);
+  const resume=records.getByRole('button',{name:'Vérifier le déplacement restant'});
+  const prefs=disabled=>page.evaluate(disabled=>dispatchEvent(new CustomEvent('wxPrefs',{detail:{disabled}})),disabled);
+  for(const key of ['records','Ou','move']){
+   await prefs([key]);
+   assert.equal(await resume.count(),0);
+   await page.evaluate(()=>document.querySelector('#Annuaire [data-view=Ou][data-key]').click());
+   assert.equal(await page.inputValue('#target'),'')
+  }
+  await prefs([]);
+  await resume.click();
+  await page.waitForSelector('#Ou:not([hidden])');
+  assert.equal(await page.inputValue('#target'),'EXEMPLE-4');
+  assert.equal(await page.textContent('#newOU'),'OU=Sud,DC=example,DC=test');
+  assert.deepEqual(await page.evaluate(n=>sent.slice(n),before+9),
+   [{action:'FindOU',target:'EXEMPLE-4',resumeReceipt:'abcdefghijklmnopqrstuv'}]);
+  assert.equal(await page.locator('#confirmDialog[open]').count(),0);
+  await page.click('#move');
+  await page.waitForSelector('#confirmDialog[open]');
+  assert.match(await page.textContent('#confirmText'),/Déplacer EXEMPLE-4.*Sud/);
+  assert(await page.isDisabled('#approve'));
+  await page.click('#cancelConfirm');
+  await page.waitForFunction(()=>!wxBusy());
+  assert.deepEqual(await page.evaluate(()=>sent.slice(-2)),[
+   {action:'Move',target:'EXEMPLE-4'},{action:'Decision',token:'move-check',approved:false}]);
+  assert(await page.isDisabled('#move'));
   assert.equal(blocked,network);
   assert.deepEqual(errors,[]);
   console.log('Explorateur AD simulé, arbre, clavier, filtres combinés, verrouillages, groupes imbriqués et relevés locaux OK.');

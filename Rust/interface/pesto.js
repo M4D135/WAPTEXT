@@ -298,6 +298,20 @@
   request={action,op,key:fingerprint(op)};
   if(!send(action,v))request=null
  }
+ function remainingMove(name,token){
+  if(locked())return;
+  if(window.wxFeatures&&['Annuaire','records','Ou','move'].some(k=>!wxFeatures.can(k)))return wxFeatures.deny();
+  if(!/^[A-Z0-9-]{1,15}$/.test(name)||!/^[a-zA-Z0-9_-]{22}$/.test(token))return notice('Reçu incomplet. Actualisez les interventions.','warn');
+  const short=v=>str(v).trim().toUpperCase().split('.')[0];
+  const matches=arr(window.wxSource?.current()?.hosts).filter(h=>[short(h.name),short(h.fqdn)].includes(name));
+  if(matches.length>1||matches.some(h=>h.name&&short(h.name)!==name||h.fqdn&&short(h.fqdn)!==name)){
+   return notice('Plusieurs identités possibles dans le parc. Vérifiez la fiche du poste.','warn')
+  }
+  // La cible de la console ne change qu’après relecture du poste et de l’unité.
+  resetOU();resetName();
+  request={action:'FindOU',op:'Move',fromReceipt:name,key:fingerprint('Move')};
+  if(!send('FindOU',{target:name,resumeReceipt:token}))request=null
+ }
  function commit(op){
   if(locked())return;
   if(plan?.op!==op||plan.key!==fingerprint(op)||Date.now()>=plan.until){
@@ -336,8 +350,18 @@
    info('nameHelp',label);info('ouHelp',label);
    naming.refresh();moving.refresh();return
   }
-  const {op,key}=pendingRequest,rename=op==='Rename';
+  const {op,fromReceipt}=pendingRequest,rename=op==='Rename';
+  let key=pendingRequest.key;
   if(key!==fingerprint(op))return problem(op,'Le contexte a changé. Vérifiez à nouveau.');
+  if(fromReceipt){
+   if(page!=='Annuaire'||!data.CurrentDN||!data.TargetDN||data.AlreadyThere!==false||data.NewName||
+      window.wxFeatures&&['Annuaire','records','Ou','move'].some(k=>!wxFeatures.can(k))){
+    return problem(op,'Reprise indisponible. Relisez la fiche du poste.')
+   }
+   $('target').value=fromReceipt;$('target').dispatchEvent(new Event('input',{bubbles:true}));
+   moving.select(parse(fromReceipt)?.[2]||'',data.TargetDN);
+   show('Ou');key=fingerprint(op)
+  }
   if(!data.CurrentDN||!data.TargetDN||rename&&!data.NewName||rename&&data.MoveAfterRename&&!params(op).moveOnRename){
    return problem(op,'La réponse ne correspond pas à la demande. Relancez la vérification.')
   }
@@ -368,6 +392,6 @@
   if(action==='Rename'||action==='FindName'){resetName();info('peInfo',reason,true)}
   else{resetOU();info('ouInfo',reason,true)}
  }
- window.wxPesto={prepare,commit,result,error,mode,target,invalidate,workRendered};
+ window.wxPesto={prepare,commit,result,error,mode,target,invalidate,workRendered,remainingMove};
  target()
 })();

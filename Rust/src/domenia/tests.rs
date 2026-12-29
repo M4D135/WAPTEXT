@@ -222,6 +222,9 @@ fn account(computer: bool) -> Value {
 fn account_panel(state: &mut State, row: &Value) -> Value {
     let panel = list(state, std::slice::from_ref(row), &[]);
     let preview = local(state, json!({"op":"peek","key":"0"}), &[]);
+    for view in [&panel, &preview] {
+        assert!(!field(view, "html").contains("Délégations du compte"));
+    }
     for action in ["accountEnable", "accountUnlock"] {
         assert!(!field(&panel, "html").contains(action));
         assert!(!field(&preview, "html").contains(action));
@@ -233,6 +236,41 @@ fn account_panel(state: &mut State, row: &Value) -> Value {
             Ok(answer("detail", std::slice::from_ref(row)))
         })
         .unwrap()
+}
+
+#[test]
+fn delegation_is_informative_only_and_never_part_of_a_recovery_request() {
+    for computer in [false, true] {
+        for (hint, word) in [
+            (Value::Null, "inconnue"),
+            (json!(true), "indiquée"),
+            (json!(false), "non indiquée"),
+        ] {
+            let mut state = State::default();
+            let mut row = account(computer);
+            row["delegation"] = json!({"enable":hint,"unlock":hint});
+            let panel = account_panel(&mut state, &row);
+            let html = field(&panel, "html");
+            assert!(html.contains(&format!(
+                "Réactivation (userAccountControl) · écriture {word}"
+            )));
+            assert_eq!(html.contains("Déverrouillage (lockoutTime)"), !computer);
+            let op = if computer {
+                "accountEnable"
+            } else {
+                "accountUnlock"
+            };
+            assert!(html.contains(op));
+            let request = state.recovery_request(&json!({"op":op})).unwrap();
+            let mut reference = State::default();
+            account_panel(&mut reference, &account(computer));
+            assert_eq!(
+                request,
+                reference.recovery_request(&json!({"op":op})).unwrap()
+            );
+            assert!(request["object"].get("delegation").is_none());
+        }
+    }
 }
 
 #[test]
@@ -988,10 +1026,18 @@ fn arbre_synthetique() {
     detail["groups"] = json!([direct]);
     detail["groupsPartial"] = json!(false);
     for (name, action, calls) in [
-        ("users", json!({"op":"list","kind":"user","match":"exact","query":""}), 1),
-        ("combined", json!({"op":"filter","column":"account","filter":"exemple","sort":"name",
+        (
+            "users",
+            json!({"op":"list","kind":"user","match":"exact","query":""}),
+            1,
+        ),
+        (
+            "combined",
+            json!({"op":"filter","column":"account","filter":"exemple","sort":"name",
             "state":"enabled","lock":"locked","expiry":"","passwordState":"pwdNever","presence":"",
-            "modified":"","changes":""}), 0),
+            "modified":"","changes":""}),
+            0,
+        ),
         ("peekUser", json!({"op":"peek","key":"0"}), 0),
         ("userCard", json!({"op":"detail"}), 1),
         ("audit", json!({"op":"lockouts"}), 1),
@@ -1048,6 +1094,9 @@ fn arbre_synthetique() {
                 }
                 "records" => {
                     assert_eq!(q, &json!({"action":"DirectoryRecords","op":"read"}));
+                    records.push(json!({"type":"action","operation":"Rename","state":"partial","kind":"computer",
+                        "name":"EXEMPLE-4","time":1750000020,"token":"abcdefghijklmnopqrstuv",
+                        "destination":"OU=Sud,DC=example,DC=test","destinationId":"test"}));
                     Ok(json!(records))
                 }
                 _ => panic!("Aucun appel d’annuaire attendu sur cette étape locale"),
@@ -1153,7 +1202,10 @@ fn guided_filters_keep_only_known_user_states_and_restore_all_criteria() {
 #[test]
 fn guided_computer_filters_preserve_ambiguity_and_absent_inventory() {
     let mut machines = (1..=4).map(object).collect::<Vec<_>>();
-    for (row, age) in machines.iter_mut().zip([Some(90), Some(89), None, Some(180)]) {
+    for (row, age) in machines
+        .iter_mut()
+        .zip([Some(90), Some(89), None, Some(180)])
+    {
         row["lastLogonDays"] = json!(age);
     }
     let hosts = vec![host(1, ""), host(4, ""), host(4, "")];
@@ -1166,7 +1218,10 @@ fn guided_computer_filters_preserve_ambiguity_and_absent_inventory() {
         &hosts,
     );
     assert!(field(&panel, "html").contains("1 sur 4 objets"));
-    assert_eq!(local(&mut s, json!({"op":"focus"}), &hosts)["focus"], json!([0]));
+    assert_eq!(
+        local(&mut s, json!({"op":"focus"}), &hosts)["focus"],
+        json!([0])
+    );
     let index = Index::new(&hosts);
     for (key, value, expected) in [
         ("sort", "activity", vec![3, 0, 1, 2]),
@@ -1178,11 +1233,18 @@ fn guided_computer_filters_preserve_ambiguity_and_absent_inventory() {
     ] {
         local(&mut s, json!({"op":"filter",(key):value}), &hosts);
         let matched = s.current().unwrap().filtered(&index);
-        assert_eq!(matched.iter().map(|(i, _)| *i).collect::<Vec<_>>(), expected);
+        assert_eq!(
+            matched.iter().map(|(i, _)| *i).collect::<Vec<_>>(),
+            expected
+        );
     }
     local(&mut s, json!({"op":"filter","facet":"missing"}), &[]);
     assert!(s.current().unwrap().filtered(&Index::new(&[])).is_empty());
-    local(&mut s, json!({"op":"filter","column":"unit","filter":"PC-1"}), &hosts);
+    local(
+        &mut s,
+        json!({"op":"filter","column":"unit","filter":"PC-1"}),
+        &hosts,
+    );
     assert!(s.current().unwrap().filtered(&index).is_empty());
 }
 
@@ -1203,15 +1265,20 @@ fn elapsed_days_alone_are_not_directory_changes() {
     rows[0]["changedDays"] = json!(1);
     rows[0]["lastLogonDays"] = json!(90);
     rows[1]["changed"] = json!("2026-01-02T10:00:00Z");
-    s.run(&json!({"op":"refresh"}), &[], &[], &mut |_| Ok(answer("list", &rows))).unwrap();
+    s.run(&json!({"op":"refresh"}), &[], &[], &mut |_| {
+        Ok(answer("list", &rows))
+    })
+    .unwrap();
     let reading = s.current().unwrap();
     assert_eq!(reading.changed, BTreeSet::from([1]));
     assert_eq!(reading.filtered(&index)[0].0, 0);
-    let partial = s.run(&json!({"op":"refresh"}), &[], &[], &mut |_| {
-        let mut reply = answer("list", &rows);
-        reply["partial"] = json!(true);
-        Ok(reply)
-    }).unwrap();
+    let partial = s
+        .run(&json!({"op":"refresh"}), &[], &[], &mut |_| {
+            let mut reply = answer("list", &rows);
+            reply["partial"] = json!(true);
+            Ok(reply)
+        })
+        .unwrap();
     assert!(field(&partial, "html").contains("uniquement sur les objets reçus"));
     assert!(s.current().unwrap().filtered(&index).is_empty());
 }

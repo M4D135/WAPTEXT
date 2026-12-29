@@ -1728,6 +1728,9 @@ const studioView=(()=>{
  function navigate(btn){
   const {view,host,rename,site}=btn.dataset;
   if(window.wxFeatures&&(view==='Liste'?(!wxFeatures.can('names')||!wxFeatures.can('Postes')):!wxFeatures.can(view)))return wxFeatures.deny();
+  if(page==='Annuaire'&&view==='Ou'&&btn.dataset.key){
+   window.wxPesto?.remainingMove(rename,btn.dataset.key);return
+  }
   if(page==='Annuaire'&&['agentUsers','prepareOne'].includes(view)){
    if(/^(0|[1-9]\d*)$/.test(host))link(view,snapshot()?.hosts?.[Number(host)]);
    return

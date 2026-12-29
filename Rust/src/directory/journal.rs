@@ -5,12 +5,24 @@ use ring::digest::{digest, SHA256};
 use time::OffsetDateTime;
 
 const UNAVAILABLE: &str = "Relevés locaux d’annuaire inaccessibles. Vérifiez le profil Windows.";
-const FULL: &str =
-    "Espace des relevés plein. Retirez d’anciens relevés dans Relevés et interventions.";
+const FULL: &str = "Journal du profil Windows saturé. Dans Relevés et interventions, vérifiez les reçus en attente ou retirez d’anciens relevés avec leur compte d’origine.";
+const SNAPSHOTS_FULL: &str = "Plafond partagé du profil Windows atteint (30 relevés ou 85 000 octets). Retirez d’anciens relevés avec leur compte d’origine dans Relevés et interventions.";
 const EXPIRED: &str = "Relevé absent ou expiré. Rouvrez les relevés locaux.";
 const MAX_BYTES: usize = 119_000;
 const LIMIT: usize = 100;
+const SNAPSHOT_BYTES: usize = 85_000;
+const SNAPSHOT_LIMIT: usize = 30;
 const LIFE: i64 = 30 * 86400;
+
+#[cfg(any(test, not(windows)))]
+thread_local! { static LOCAL: std::cell::RefCell<Vec<Value>>=const{std::cell::RefCell::new(Vec::new())}; }
+
+enum Access {
+    Read,
+    Remove,
+    SaveSnapshot,
+    Receipt,
+}
 
 fn scope_key(domain: &str, scope: &str, account: Option<&str>) -> String {
     use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
@@ -22,7 +34,7 @@ fn scope_key(domain: &str, scope: &str, account: Option<&str>) -> String {
     URL_SAFE_NO_PAD.encode(digest(&SHA256, text.to_string().as_bytes()))
 }
 
-fn edit(owner: &str, f: impl FnOnce(&mut Vec<Value>, i64) -> Data) -> Data {
+fn edit(owner: &str, access: Access, f: impl FnOnce(&mut Vec<Value>, i64) -> Data) -> Data {
     let now = OffsetDateTime::now_utc().unix_timestamp();
     let apply = |book: &mut Vec<Value>| -> Data {
         if book.iter().any(|r| {
@@ -39,12 +51,33 @@ fn edit(owner: &str, f: impl FnOnce(&mut Vec<Value>, i64) -> Data) -> Data {
             .cloned()
             .collect();
         let data = f(&mut own, now)?;
+        if matches!(access, Access::Read) {
+            return Ok(data);
+        }
         book.retain(|r| r["owner"] != owner);
         book.extend(own);
         book.sort_by_key(|r| r["time"].as_i64());
+        // D’anciens profils appliquaient la réserve séparément par compte.
+        // Les consulter et les réduire doit rester possible en plusieurs fois.
+        if matches!(access, Access::Remove) {
+            return Ok(data);
+        }
+        // Le plafond porte sur le profil entier, sous le même verrou que
+        // l’écriture. Seules les lignes du compte actif ont été passées à f.
+        if matches!(access, Access::SaveSnapshot) {
+            let saved = book
+                .iter()
+                .filter(|r| r["type"] != "action")
+                .collect::<Vec<_>>();
+            if saved.len() > SNAPSHOT_LIMIT || book_to_bytes(&saved) > SNAPSHOT_BYTES {
+                return Err(SNAPSHOTS_FULL.into());
+            }
+        }
         while book.len() > LIMIT || book_to_bytes(book) > MAX_BYTES {
             let Some(i) = book.iter().position(|r| {
-                r["type"] == "action" && (r["state"] == "verified" || r["confirmedAt"].is_i64())
+                (matches!(access, Access::Receipt) || r["owner"] == owner)
+                    && r["type"] == "action"
+                    && (r["state"] == "verified" || r["confirmedAt"].is_i64())
             }) else {
                 return Err(FULL.into());
             };
@@ -55,7 +88,7 @@ fn edit(owner: &str, f: impl FnOnce(&mut Vec<Value>, i64) -> Data) -> Data {
     #[cfg(all(windows, not(test)))]
     {
         crate::prefs::update_directory(apply).map_err(|msg| {
-            if matches!(msg.as_str(), FULL | EXPIRED) {
+            if matches!(msg.as_str(), FULL | SNAPSHOTS_FULL | EXPIRED) {
                 msg
             } else {
                 UNAVAILABLE.into()
@@ -65,7 +98,6 @@ fn edit(owner: &str, f: impl FnOnce(&mut Vec<Value>, i64) -> Data) -> Data {
     #[cfg(any(test, not(windows)))]
     {
         // Les tests ne doivent jamais ouvrir les relevés du technicien.
-        thread_local! { static LOCAL: std::cell::RefCell<Vec<Value>>=const{std::cell::RefCell::new(Vec::new())}; }
         LOCAL.with(|cell| {
             let mut rows = cell.borrow().clone();
             let out = apply(&mut rows)?;
@@ -74,7 +106,7 @@ fn edit(owner: &str, f: impl FnOnce(&mut Vec<Value>, i64) -> Data) -> Data {
         })
     }
 }
-fn book_to_bytes(rows: &[Value]) -> usize {
+fn book_to_bytes<T: serde::Serialize>(rows: &[T]) -> usize {
     serde_json::to_vec(rows).map_or(usize::MAX, |v| v.len())
 }
 fn insert(owner: &str, mut record: Value) -> Result<String> {
@@ -85,30 +117,22 @@ fn insert(owner: &str, mut record: Value) -> Result<String> {
         .fill(&mut bytes)
         .map_err(|_| UNAVAILABLE)?;
     let token = URL_SAFE_NO_PAD.encode(bytes);
-    edit(owner, |book, now| {
+    let access = if record["type"] == "action" {
+        Access::Receipt
+    } else {
+        Access::SaveSnapshot
+    };
+    edit(owner, access, |book, now| {
         record["token"] = json!(token);
         record["owner"] = json!(owner);
         record["time"] = json!(now);
-        // Les relevés facultatifs laissent de la place aux reçus d'intervention.
-        if record["type"] != "action" {
-            let saved = book
-                .iter()
-                .filter(|r| r["type"] != "action")
-                .collect::<Vec<_>>();
-            if saved.len() >= 30
-                || serde_json::to_vec(&saved).map_err(|_| FULL)?.len() + record.to_string().len()
-                    > 85_000
-            {
-                return Err(FULL.into());
-            }
-        }
         book.push(record);
         Ok(Value::Null)
     })?;
     Ok(token)
 }
 fn finish(owner: &str, token: &str, state: &str) -> Data {
-    edit(owner, |rows, _| {
+    edit(owner, Access::Receipt, |rows, _| {
         let entry = rows
             .iter_mut()
             .find(|r| r["token"] == token && r["type"] == "action" && r["state"] == "pending")
@@ -127,7 +151,7 @@ fn snapshot(owner: &str, req: &Value) -> Data {
             insert(owner, value.clone())?;
         }
         "remove" => {
-            edit(owner, |rows, _| {
+            edit(owner, Access::Remove, |rows, _| {
                 let i = rows
                     .iter()
                     .position(|r| r["token"] == req["token"] && r["type"] != "action")
@@ -137,7 +161,7 @@ fn snapshot(owner: &str, req: &Value) -> Data {
             })?;
         }
         "observed" => {
-            edit(owner, |rows, now| {
+            edit(owner, Access::Receipt, |rows, now| {
                 let r = rows
                     .iter_mut()
                     .find(|r| r["type"] == "action" && r["token"] == req["token"])
@@ -149,7 +173,7 @@ fn snapshot(owner: &str, req: &Value) -> Data {
         "read" => (),
         _ => return Err(UNAVAILABLE.into()),
     }
-    edit(owner, |rows, _| {
+    edit(owner, Access::Read, |rows, _| {
         Ok(Value::Array(
             rows.iter()
                 .rev()
@@ -164,7 +188,82 @@ fn snapshot(owner: &str, req: &Value) -> Data {
         ))
     })
 }
+fn guid_value(bytes: [u8; 16]) -> String {
+    #[cfg(any(windows, test))]
+    {
+        browse::guid(bytes)
+    }
+    #[cfg(not(any(windows, test)))]
+    {
+        let _ = bytes;
+        String::new()
+    }
+}
+
+const CHANGED: &str =
+    "Le poste ou l’unité diffère du reçu. Relisez la fiche avant de préparer un rangement.";
+
+fn partial_rename(owner: &str, token: &str, name: &str) -> Data {
+    if token.is_empty() || name.is_empty() {
+        return Err(EXPIRED.into());
+    }
+    edit(owner, Access::Read, |rows, _| {
+        rows.iter()
+            .find(|r| {
+                r["token"] == token
+                    && r["type"] == "action"
+                    && r["operation"] == "Rename"
+                    && r["kind"] == "computer"
+                    && r["state"] == "partial"
+                    && r["confirmedAt"].is_null()
+                    && r["name"] == name
+                    && !field(r, "destination").is_empty()
+                    && !field(r, "destinationId").is_empty()
+            })
+            .cloned()
+            .ok_or_else(|| EXPIRED.into())
+    })
+}
+
+// L'ancien reçu ne vaut jamais plan. La relecture normale a contrôlé le
+// compte machine. Exiger aussi les deux GUID, le nom DNS et l'unité d'origine.
+fn remaining_move(plan: &Plan, receipt: &Value) -> Result<()> {
+    let Change::Move(ou) = &plan.change else {
+        return Err(CHANGED.into());
+    };
+    let (rdn, parent) = split_dn(&plan.machine.dn).ok_or(CHANGED)?;
+    let (_, source) = split_dn(field(receipt, "dn")).ok_or(CHANGED)?;
+    if plan.machine.guid == [0; 16]
+        || ou.guid == [0; 16]
+        || receipt["id"] != guid_value(plan.machine.guid)
+        || receipt["destinationId"] != guid_value(ou.guid)
+        || receipt["name"] != plan.target
+        || !rdn.eq_ignore_ascii_case(&format!("CN={}", plan.target))
+        || !ou.dn.eq_ignore_ascii_case(field(receipt, "destination"))
+        || !parent.eq_ignore_ascii_case(source)
+        || parent.eq_ignore_ascii_case(&ou.dn)
+    {
+        return Err(CHANGED.into());
+    }
+    plan.machine.check(&plan.target, true)
+}
 impl Directory {
+    pub(crate) fn prepare_remaining_move(&mut self, req: &Value) -> Data {
+        self.clear_plans();
+        let name = target(field(req, "target"))?;
+        let token = field(req, "resumeReceipt");
+        let owner = self.journal_owner()?;
+        let saved = partial_rename(&owner, token, &name)?;
+        // Ni le DN ni les critères de recherche ne proviennent de la vue.
+        let mut data =
+            self.run(&json!({"action":"FindOU","target":name,"siteDN":saved["destination"]}))?;
+        let mut pending = self.pending.take().ok_or(RECALC)?;
+        remaining_move(&pending.plan, &saved)?;
+        pending.resumed_from = Some(token.into());
+        self.pending = Some(pending);
+        data["Reason"]=json!("Nom et unités vérifiés sur le même poste. Seul le déplacement sera proposé, après confirmation.");
+        Ok(data)
+    }
     fn journal_owner(&self) -> Result<String> {
         self.with_account(Scope::Directory, |c| {
             let context =
@@ -201,13 +300,23 @@ impl Directory {
             Change::Move(ou) => ("Move", plan.target.as_str(), Some(ou)),
             Change::Rename { name, .. } => ("Rename", name.as_str(), plan.move_after_rename()),
         };
-        #[cfg(any(windows, test))]
-        let id = browse::guid(plan.machine.guid);
-        #[cfg(not(any(windows, test)))]
-        let id = String::new();
+        let owner = self.journal_owner()?;
+        let previous = p.resumed_from.clone();
+        if let Some(token) = previous.as_deref() {
+            remaining_move(plan, &partial_rename(&owner, token, target)?)?;
+        }
         let item = json!({"type":"action","operation":op,"name":target,"before":plan.target,
-            "id":id,"kind":"computer","dn":plan.machine.dn,"destination":ou.map(|o|o.dn.as_str()),"state":"pending"});
-        self.recorded(item, |directory| directory.run(v))
+            "id":guid_value(plan.machine.guid),"kind":"computer","dn":plan.machine.dn,
+            "destination":ou.map(|o|o.dn.as_str()),"destinationId":ou.map(|o|guid_value(o.guid)),
+            "resumedFrom":previous,"state":"pending"});
+        let mut result = self.recorded(item, |directory| directory.run(v))?;
+        if let Some(token) = previous.filter(|_| result["Moved"] == true) {
+            if snapshot(&owner, &json!({"op":"observed","token":token})).is_err() {
+                result["message"] =
+                    json!("Déplacement confirmé. Le reçu de renommage reste à vérifier.");
+            }
+        }
+        Ok(result)
     }
     fn recorded(&mut self, item: Value, act: impl FnOnce(&mut Self) -> Data) -> Data {
         let op = field(&item, "operation").to_owned();
@@ -249,8 +358,151 @@ impl Directory {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_fresh_plan_for_both_original_objects_can_resume_a_partial_rename() {
+        let name = "UNIT-012";
+        let machine = Machine {
+            guid: [3; 16],
+            dn: format!("CN={name},OU=Source,{PARENT}"),
+            dns: format!("{name}.{DOMAIN}"),
+        };
+        let destination = Unit {
+            guid: [4; 16],
+            name: "Cible".into(),
+            dn: format!("OU=Cible,{PARENT}"),
+        };
+        let plan = Plan {
+            target: name.into(),
+            machine,
+            change: Change::Move(destination.clone()),
+        };
+        let receipt = json!({"name":name,"type":"action","operation":"Rename","kind":"computer","state":"partial",
+            "dn":format!("CN=OLD,OU=Source,{PARENT}"), "destination":destination.dn,
+            "id":guid_value(plan.machine.guid),"destinationId":guid_value(destination.guid)});
+        let token = insert("A", receipt.clone()).unwrap();
+        assert!(partial_rename("B", &token, name).is_err());
+        assert!(partial_rename("A", &token, "OLD").is_err());
+        remaining_move(&plan, &partial_rename("A", &token, name).unwrap()).unwrap();
+        for (key, value) in [
+            ("id", guid_value([6; 16])),
+            ("destinationId", guid_value([7; 16])),
+            ("destination", format!("OU=Autre,{PARENT}")),
+            ("dn", format!("CN=OLD,OU=Autre,{PARENT}")),
+            ("name", "OLD".to_string()),
+        ] {
+            let mut other = receipt.clone();
+            other[key] = json!(value);
+            assert!(remaining_move(&plan, &other).is_err());
+        }
+        let mut wrong = plan.clone();
+        wrong.machine.dns.clear();
+        assert!(remaining_move(&wrong, &receipt).is_err());
+        wrong = plan.clone();
+        wrong.change = Change::Rename {
+            name: "AUTRE".into(),
+            follow: None,
+        };
+        assert!(remaining_move(&wrong, &receipt).is_err());
+        snapshot("A", &json!({"op":"observed","token":token})).unwrap();
+        assert!(partial_rename("A", &token, name).is_err());
+    }
+    fn reset() {
+        LOCAL.with(|cell| cell.borrow_mut().clear());
+    }
+
+    #[test]
+    fn snapshot_count_is_shared_but_read_and_delete_are_private() {
+        reset();
+        let read = json!({"op":"read"});
+        let first = insert("a", json!({"type":"card"})).unwrap();
+        for i in 1..SNAPSHOT_LIMIT {
+            insert(if i % 2 == 0 { "a" } else { "b" }, json!({"type":"search"})).unwrap();
+        }
+        assert_eq!(snapshot("b", &read).unwrap().as_array().unwrap().len(), 15);
+        assert_eq!(
+            insert("c", json!({"type":"card"})).unwrap_err(),
+            SNAPSHOTS_FULL
+        );
+        assert_eq!(snapshot("c", &read).unwrap(), json!([]));
+        let remove = json!({"op":"remove","token":first});
+        assert_eq!(snapshot("b", &remove).unwrap_err(), EXPIRED);
+        let receipt = insert("c", json!({"type":"action","state":"pending"})).unwrap();
+        finish("c", &receipt, "verified").unwrap();
+        assert_eq!(snapshot("c", &read).unwrap()[0]["state"], "verified");
+        snapshot("a", &remove).unwrap();
+        insert("b", json!({"type":"card"})).unwrap();
+        assert_eq!(snapshot("a", &read).unwrap().as_array().unwrap().len(), 14);
+    }
+
+    #[test]
+    fn snapshot_bytes_are_shared_and_receipts_keep_their_reserve() {
+        reset();
+        let item = json!({"type":"search","data":"é".repeat(22_000)});
+        insert("a", item.clone()).unwrap();
+        assert_eq!(insert("b", item).unwrap_err(), SNAPSHOTS_FULL);
+        assert_eq!(snapshot("b", &json!({"op":"read"})).unwrap(), json!([]));
+        insert("b", json!({"type":"card","data":"x".repeat(40_000)})).unwrap();
+        insert(
+            "c",
+            json!({"type":"action","state":"pending","data":"x".repeat(30_000)}),
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn legacy_overflow_can_be_read_and_reduced_incrementally() {
+        reset();
+        let now = OffsetDateTime::now_utc().unix_timestamp();
+        LOCAL.with(|cell| {
+            for (owner, token) in [("a", "one"), ("a", "two"), ("b", "three"), ("b", "four")] {
+                cell.borrow_mut()
+                    .push(json!({"owner":owner,"time":now,"token":token,
+                    "type":"card","data":"x".repeat(40_000)}));
+            }
+        });
+        let read = json!({"op":"read"});
+        let remove = |id| json!({"op":"remove","token":id});
+        assert_eq!(snapshot("b", &read).unwrap().as_array().unwrap().len(), 2);
+        assert_eq!(snapshot("b", &remove("one")).unwrap_err(), EXPIRED);
+        assert_eq!(
+            snapshot("a", &remove("one"))
+                .unwrap()
+                .as_array()
+                .unwrap()
+                .len(),
+            1
+        );
+        assert_eq!(
+            insert("a", json!({"type":"card"})).unwrap_err(),
+            SNAPSHOTS_FULL
+        );
+        snapshot("b", &remove("four")).unwrap();
+        insert("a", json!({"type":"search"})).unwrap();
+        assert_eq!(snapshot("b", &read).unwrap()[0]["token"], "three");
+    }
+
+    #[test]
+    fn a_new_snapshot_cannot_evict_another_accounts_receipt() {
+        reset();
+        insert(
+            "a",
+            json!({"type":"action","state":"verified","data":"x".repeat(80_000)}),
+        )
+        .unwrap();
+        assert_eq!(
+            insert("b", json!({"type":"card","data":"x".repeat(40_000)})).unwrap_err(),
+            FULL
+        );
+        assert_eq!(
+            snapshot("a", &json!({"op":"read"})).unwrap()[0]["state"],
+            "verified"
+        );
+    }
+
     #[test]
     fn isolated_records_retain_uncertain_receipts_and_delete_only_the_selected_snapshot() {
+        reset();
         let a = scope_key("example.test", "ou=Nord", Some("Compte-1"));
         let b = scope_key("example.test", "ou=Nord", Some("Compte-2"));
         assert_ne!(a, b);

@@ -21,6 +21,25 @@ impl Drop for Binary {
 }
 
 impl Entry {
+    fn delegation(&self) -> Option<browse::Delegation> {
+        unsafe {
+            // Une tranche nommée « ;range=… » ne prouve pas l'absence d’un attribut.
+            let ptr = ldap_get_valuesW(self.0, self.1, &HSTRING::from(EFFECTIVE));
+            if ptr.is_null() {
+                return None;
+            }
+            let values = Values(ptr);
+            let count = ldap_count_valuesW(Some(values.0.cast())) as usize;
+            browse::Delegation::read((0..count).map(|i| {
+                let name = *values.0.add(i);
+                if name.is_null() || name.len() > 256 {
+                    return None;
+                }
+                name.to_string().ok()
+            }))
+        }
+    }
+
     fn text(&self, key: &str) -> Result<Option<Zeroizing<String>>> {
         self.with_text(key, |words| {
             let result = String::from_utf16(words)
@@ -478,10 +497,22 @@ pub(super) fn browse(request: &browse::Request, stop: &(dyn Fn() -> bool + Sync)
             Ok(page)
         });
     }
-    read(&session, request, stop)
+    read_object(&session, request, stop, true)
 }
 
+const EFFECTIVE: &str = "allowedAttributesEffective";
+
 fn read(session: &Session, request: &browse::Request, stop: &(dyn Fn() -> bool + Sync)) -> Data {
+    // Les contrôles avant et après intervention restent indépendants de cet indice.
+    read_object(session, request, stop, false)
+}
+
+fn read_object(
+    session: &Session,
+    request: &browse::Request,
+    stop: &(dyn Fn() -> bool + Sync),
+    explorer: bool,
+) -> Data {
     let check = || {
         if stop() {
             Err(browse::CANCELLED.to_owned())
@@ -492,6 +523,8 @@ fn read(session: &Session, request: &browse::Request, stop: &(dyn Fn() -> bool +
     let mut rows = browse::Rows::new(request);
     let branch = request.kind == browse::Kind::Branch;
     let detail = request.id.is_some();
+    let delegation =
+        explorer && detail && matches!(request.kind, browse::Kind::User | browse::Kind::Computer);
     let users = matches!(request.kind, browse::Kind::User | browse::Kind::All);
     let logons =
         matches!(request.kind, browse::Kind::Computer | browse::Kind::All) || detail && users;
@@ -539,6 +572,9 @@ fn read(session: &Session, request: &browse::Request, stop: &(dyn Fn() -> bool +
             "memberOf;range=0-499",
         ]);
     }
+    if delegation {
+        keys.push(EFFECTIVE);
+    }
     if members {
         keys.push("member;range=0-499");
     }
@@ -581,6 +617,9 @@ fn read(session: &Session, request: &browse::Request, stop: &(dyn Fn() -> bool +
                 object.department = entry.get("department")?;
                 object.office = entry.get("physicalDeliveryOfficeName")?;
                 object.groups = entry.card_groups();
+            }
+            if delegation {
+                object.delegation = entry.delegation();
             }
             if members {
                 object.members = entry.relations("member");

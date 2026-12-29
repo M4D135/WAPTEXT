@@ -438,6 +438,8 @@ impl<'a> Controller<'a> {
                 }
                 let mut result = if matches!(action, "Move" | "Rename") {
                     self.directory.recorded_plan(v)?
+                } else if action == "FindOU" && v.get("resumeReceipt").is_some() {
+                    self.directory.prepare_remaining_move(v)?
                 } else {
                     self.directory.run(v)?
                 };
