@@ -420,6 +420,12 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
 .ws-out .ws-scroll tr:hover td{background:var(--wx-hover)}
 .ws-out .ws-scroll td button{font-size:12px;padding:5px 8px;min-height:29px}
 .ws-out .ws-scroll td details[open]{min-width:min(280px,35vw)}
+#Lieux [data-places] th{padding:0}
+#Lieux [data-places] th button{width:100%;padding:10px 12px;justify-content:space-between;font-size:inherit;color:inherit;white-space:nowrap;outline-offset:-3px}
+#Lieux [data-places] th button::after{content:"↕";opacity:.65}
+#Lieux [data-places] th[aria-sort]{color:var(--wx-accent);background:var(--wx-hover)}
+#Lieux [data-places] th[aria-sort] button::after{content:"↑";opacity:1}
+#Lieux [data-places] th[aria-sort=descending] button::after{content:"↓"}
 .ws-out details{padding:9px 12px;border:1px solid var(--line);border-radius:10px}
 .ws-out summary{cursor:pointer;color:var(--wx-accent);font-weight:600}
 .ws-out details[open]>summary{margin-bottom:10px}
@@ -599,7 +605,7 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
 <aside>
  <div class="brand">
   <svg viewBox="0 0 40 40" aria-hidden="true"><defs><linearGradient id="brand" x2="95%" y2="100%"><stop stop-color="#02bfd2"/><stop offset=".5" stop-color="#1768ff"/><stop offset="1" stop-color="#8156f5"/></linearGradient></defs><rect width="40" height="40" rx="12" fill="url(#brand)"/><path d="M7.5 12 14 29 20 17 26 29 32.5 12" stroke="white" stroke-width="3.5" fill="none"/><circle cx="20" cy="10" r="2.3" fill="#93fbfa"/></svg>
-  <div><strong>WAPTEXT</strong><span>Parc WAPT · 3.5-10</span></div>
+  <div><strong>WAPTEXT</strong><span>Parc WAPT · 3.5-11</span></div>
  </div>
 
  <nav aria-label="Outils" id="nav"></nav>
@@ -1301,6 +1307,9 @@ const waveView=(()=>{
  }
  document.addEventListener('DOMContentLoaded',mount);
  for(const id of ['wxClear','wxLogout','wxCredentialsChanged','wxData'])window.addEventListener(id,discard);
+ window.addEventListener('wxSiteCodesChanged',({detail})=>{
+  if(source?.indices.some(i=>detail.has(i)))discard()
+ });
  window.addEventListener('wxSelection',update);
  const settings=()=>!mounted||!pilot.checkValidity()||!size.checkValidity()||!pilot.value||!size.value?null:
     {mode:mode.value,pilot:Number(pilot.value),size:Number(size.value),online:online.checked};
@@ -1315,6 +1324,82 @@ const studioView=(()=>{
  const allow='svg g title rect text circle line path polyline polygon section div span p small h2 h3 h4 dl dt dd i b strong form input textarea option select label button meter progress code pre details summary br table thead tbody tr th td ul li ol'.toUpperCase().split(' ');
  const attrs=new Set('role tabindex viewBox width height x y x1 y1 x2 y2 cx cy r rx fill fill-rule stroke stroke-width stroke-dasharray opacity text-anchor font-size font-weight d points class title type name value autocomplete placeholder checked disabled readonly maxlength minlength spellcheck inputmode rows cols min max selected scope open aria-label aria-pressed data-op data-key data-host data-view data-site data-rename required colspan'.split(' '));
  const geoAttributes=new Set(['data-terrain','data-atlas','data-map-pin','data-map-tool','data-map-tip']);
+ const comparePlaces=new Intl.Collator('fr',{numeric:true,sensitivity:'base'}).compare;
+ let placeColumn=-1,placeOrder=1;
+ function bindPlaces(n){
+  const table=n.querySelector('table[data-places]'),body=table?.tBodies[0],headers=table?.tHead?.rows[0]?.cells;
+  if(!body||headers?.length!==8)return;
+  const rows=[...body.rows];
+  function value(row){
+   const cell=row.cells[placeColumn],text=(cell.dataset.sortValue??cell.textContent).trim();
+   if(!text||text==='—')return null;
+   if(placeColumn!==4&&placeColumn!==5)return text;
+   const numbers=text.split('·').map(v=>Number(v.replace(/\s/g,'').replace(',','.')));
+   return numbers.every(Number.isFinite)?numbers:null
+  }
+  function sort(){
+   for(const th of headers){
+    if(th.cellIndex===placeColumn)th.setAttribute('aria-sort',placeOrder===1?'ascending':'descending');
+    else th.removeAttribute('aria-sort')
+   }
+   // Les valeurs absentes restent à la fin. Déplacer les lignes conserve les saisies et les clés du contrôleur.
+   const sorted=rows.map(row=>({row,key:value(row)}));
+   sorted.sort(({key:a},{key:b})=>{
+    if(a===null||b===null)return Number(a===null)-Number(b===null);
+    return placeOrder*(Array.isArray(a)?a[0]-b[0]||(a[1]??0)-(b[1]??0):comparePlaces(a,b))
+   });
+   for(const {row} of sorted)body.append(row)
+  }
+  for(const th of headers){
+   const title=th.textContent,trigger=button(title,'','link',()=>{
+    if(locked()||!current(n))return;
+    placeOrder=placeColumn===th.cellIndex?-placeOrder:1;placeColumn=th.cellIndex;sort()
+   });
+   trigger.type='button';trigger.title='Trier par '+title;
+   trigger.setAttribute('aria-label',trigger.title);th.scope='col';th.replaceChildren(trigger)
+  }
+  if(placeColumn>=0)sort()
+ }
+ function bindPlaceEditor(n){
+  for(const form of n.querySelectorAll('form')){
+   const lat=form.querySelector('input[name=lat]'),lon=form.querySelector('input[name=lon]');
+   if(!lat||!lon)continue;
+   const panel=el('details'),body=el('div','stack');
+   panel.style.minWidth='0';
+   panel.append(el('summary','','Chercher sur Google Maps'),body);
+   body.append(el('small','','Adresse publique uniquement. Votre navigateur transmettra à Google Maps le texte saisi ci-dessous. Ne saisissez aucune information interne.'));
+   // Ces deux saisies locales ne portent pas de nom et restent hors du formulaire de validation.
+   function line(title,placeholder,action,run){
+    const row=el('div','ws-row'),label=el('label','field'),input=el('input'),go=button(action,'','outline'),note=el('small');
+    input.autocomplete='off';input.spellcheck=false;input.placeholder=placeholder;
+    go.type='button';row.style.alignItems='end';note.setAttribute('role','status');
+    label.append(el('span','',title),input);row.append(label,go);body.append(row,note);
+    const apply=e=>{
+     e.preventDefault();e.stopPropagation();
+     if(e.repeat||locked()||!current(n))return;
+     note.textContent=run(input.value.trim())||''
+    };
+    input.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)apply(e)};
+    input.oninput=()=>{note.textContent=''};go.onclick=apply
+   }
+   line('Adresse publique à envoyer','Rue, commune, pays','Ouvrir Google Maps',query=>{
+    if(!query)return 'Saisissez une adresse publique ou une commune.';
+    if(new TextEncoder().encode(query).length>512)return 'Recherche trop longue. Raccourcissez l’adresse (512 octets maximum).';
+    send('Studio',{module:'Lieux',revision:revision(),selected:[],form:{op:'googleMaps',query}})
+   });
+   body.append(el('small','','Sur la carte, faites un clic droit sur le lieu puis cliquez sur ses coordonnées pour les copier.'));
+   line('Coordonnées à coller','Latitude, longitude','Remplir les champs',text=>{
+    const parts=(text.includes(';')?text.replaceAll(',','.').split(';'):text.split(',')).map(v=>v.trim().replace('−','-'));
+    if(parts.length!==2||parts.some(v=>!/^[-+]?\d+(?:\.\d+)?$/.test(v)))return 'Collez deux nombres, par exemple 48.25, -2.75 ou 48,25 ; -2,75.';
+    const [x,y]=parts.map(Number);
+    if(Math.abs(x)>90)return 'La latitude doit être comprise entre −90 et 90.';
+    if(Math.abs(y)>180)return 'La longitude doit être comprise entre −180 et 180.';
+    lat.value=String(x);lon.value=String(y);
+    return 'Coordonnées renseignées. Cliquez sur « Vérifier les changements » pour continuer.'
+   });
+   form.insertBefore(panel,form.querySelector(':scope > .actions'))
+  }
+ }
  let geoExpanded=false,geoMap=false;
  window.addEventListener('wxPage',()=>{if(page!=='Terrain')geoMap=geoExpanded=false});
  window.addEventListener('keydown',e=>{
@@ -1564,14 +1649,43 @@ const studioView=(()=>{
    }
   })
  }
+ // Garder les références et la révision du relevé. Un changement de lieu
+ // n'ajoute ni ne retire de poste dans les lots et les campagnes en cours.
+ function updateSites(data){
+  const current=snapshot(),rows=current?.hosts,changes=data.siteChanges;
+  if(!['Lieux','Pack'].includes(data.module)||!rows||!Array.isArray(changes)||changes.length>rows.length)return false;
+  const seen=new Set(),moved=new Set();
+  for(const entry of changes){
+   if(!Array.isArray(entry)||entry.length!==5||entry.slice(1).some(v=>typeof v!=='string'))return false;
+   const i=entry[0];
+   if(!Number.isInteger(i)||!rows[i]||seen.has(i))return false;
+   seen.add(i)
+  }
+  for(const [i,code,origin,name,town] of changes){
+   const h=rows[i];
+   if(h.businessSite!==code)moved.add(i);
+   h.businessSite=code;h.siteOrigin=origin;
+   if(name)h.siteName=name;else delete h.siteName;
+   if(town)h.siteTown=town;else delete h.siteTown
+  }
+  if(moved.size)window.dispatchEvent(new CustomEvent('wxSiteCodesChanged',{detail:moved}));
+  if(changes.length)window.dispatchEvent(new CustomEvent('wxSitesChanged',{detail:current}));
+  return true
+ }
  function result(r){
   const n=root(),data=r.data||{};
   const restore=branchAction;branchAction=null;
   const request=exportRequest;exportRequest=null;
+  if(r.ok&&data.revision===revision()&&data.siteChanges!==undefined&&!updateSites(data)){
+   notice('Mise à jour des lieux incomplète. Actualisez le parc.','warn');return
+  }
   if(!n||request&&request.page!==page)return;
   const fail=(message,kind='error')=>request?exportError(n,message):notice(message,kind);
   if(!r.ok)return fail(r.error||'Opération impossible.');
   if(data.module!==page||data.revision!==revision())return fail('Vue indisponible ou relevé modifié. Rouvrez l’écran.','warn');
+  if(data.module==='Lieux'&&data.mapsOpened===true){
+   notice('Recherche Google Maps ouverte dans le navigateur.','ok');return
+  }
   if(request?.reveal){
    if(data.revealed!==true)return fail('Impossible de confirmer l’ouverture du dossier.');
    notice(data.message||'Dossier ouvert.','ok');return
@@ -1585,6 +1699,7 @@ const studioView=(()=>{
    if(!codes&&!allow.includes(tag.tagName.toUpperCase())){tag.remove();continue}
    for(const a of tag.getAttributeNames()){
     if(attrs.has(a)||data.module==='Terrain'&&geoAttributes.has(a))continue;
+    if(data.module==='Lieux'&&(a==='data-places'&&tag.tagName==='TABLE'||a==='data-sort-value'&&tag.tagName==='TD'))continue;
     if(pack&&a==='id'&&(codes||tag.matches('small#packPreprodHelp')))continue;
     if(pack&&tag.matches('input[name=preprodTarget]')&&(
      a==='list'&&tag.getAttribute(a)==='packPreprodSites'||
@@ -1617,6 +1732,11 @@ const studioView=(()=>{
   else if(page==='Pack'&&data.message){
    const note=n.querySelector(':scope > .ws-alert');
    if(note?.textContent===data.message)note.dataset.exportNote='true'
+  }
+  if(data.module==='Lieux'){bindPlaces(n);bindPlaceEditor(n)}
+  if(data.module==='Lieux'&&n.querySelector('[data-op="cancelPlaces"]')){
+   $('main').scrollTop=0;
+   n.querySelector('details[open] [name=label]')?.focus()
   }
   if(data.module==='Terrain')bindAtlas(n,previousMapFocus,position);
   if(data.module==='Annuaire')restoreBranch(n,restore);
@@ -2038,7 +2158,7 @@ function receive(event){
    case 'Init':
     window.wxPortableSave=data.portableSave===true;
     displayState.restore(data.style);
-    if(data.enterprise){window.wxEnterprise=data.enterprise;document.querySelector('.brand span').textContent=data.enterprise.label+' · 3.5-10'}
+    if(data.enterprise){window.wxEnterprise=data.enterprise;document.querySelector('.brand span').textContent=data.enterprise.label+' · 3.5-11'}
     if(data.engine)document.querySelector('.brand span').title='Moteur '+data.engine;
     window.wxPins?.init?.(data.pins||[],data.portablePins||[]);initialTarget=str(data.target);initialIP=str(data.ip);$('target').value=initialTarget;
     profileData(data);show(data.page);notice(data.message||'Prêt.');window.wxSource?.init?.(data);break;

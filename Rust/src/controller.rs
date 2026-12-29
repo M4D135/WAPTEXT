@@ -324,6 +324,14 @@ impl<'a> Controller<'a> {
                             }
                             self.directory.browse(req, stop)
                         })?;
+                // Le référentiel reste natif. Seuls les champs de site modifiés
+                // repartent vers les mêmes lignes, sans remplacer le relevé ou les lots.
+                if let Some(cfg) = result.as_object_mut().and_then(|r| r.remove("savedSites")) {
+                    if !self.session.hosts.is_empty() {
+                        result["siteChanges"] =
+                            crate::studio::locations::refresh(&cfg, &mut self.session.hosts);
+                    }
+                }
                 // Seule la boîte Windows choisit le fichier. Le contenu ne repasse pas par la WebView.
                 if let Some(Value::String(text)) =
                     result.as_object_mut().and_then(|r| r.remove("export"))

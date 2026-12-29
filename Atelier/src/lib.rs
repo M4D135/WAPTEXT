@@ -11,7 +11,7 @@ const HELP: &str = r#"Configuration privée WAPTEXT
 
 Conservez cette archive en interne. Ne la publiez pas sur Internet, dans Git ou dans les artefacts CI.
 
-Pour WAPTEXT 3.5-10, fermez la console et déposez uniquement WAPTEXT-Master.json à côté de WAPTEXT.exe, dans un dossier local protégé. Sauvegardez tout master existant avant de le remplacer. Rouvrez la console et contrôlez les sites et le thème. Les rubriques fournies par ce fichier portable sont prioritaires. La console y enregistre les modifications validées.
+Pour WAPTEXT, fermez la console et déposez uniquement WAPTEXT-Master.json à côté de WAPTEXT.exe, dans un dossier local protégé. Sauvegardez tout master existant avant de le remplacer. Rouvrez la console et contrôlez les sites et le thème. Les rubriques fournies par ce fichier portable sont prioritaires. La console y enregistre les modifications validées.
 Pour une configuration commune, un administrateur peut aussi placer le master dans %ProgramData%\WAPTEXT avec écriture réservée aux administrateurs. Évitez les configurations concurrentes.
 
 WAPTEXT-Master.json s’ouvre aussi dans l’atelier pour reprendre la préparation. Les correspondances validées y sont matérialisées. Il ne contient pas les documents d’origine.

@@ -16,10 +16,11 @@ function mock(){
 }
 function fixture(){
  const revision=87,hosts=Array.from({length:5},(_,i)=>({name:'PC-'+i,uuid:'id-'+i,
-  fqdn:'pc-'+i+'.example.invalid',businessSite:i%2?'AA':'AB',reachable:i!==4,status:'OK'}));
+  fqdn:'pc-'+i+'.example.invalid',businessSite:i<3?'AA':'AB',reachable:i!==4,status:'OK'}));
  const packages=['outil-a','outil-b'].map(name=>({name,version:'1-1',architecture:'all'}));
- window.wxSource={...window.wxSource,current:()=>({revision,hosts}),catalog:fn=>fn({packages})};
- window.dispatchEvent(new CustomEvent('wxData',{detail:{revision,hosts}}));
+ const snapshot={revision,hosts};
+ window.wxSource={...window.wxSource,current:()=>snapshot,catalog:fn=>fn({packages})};
+ window.dispatchEvent(new CustomEvent('wxData',{detail:snapshot}));
  window.wxPostes.useBatch([0,1,2,3,4],revision);window.show('Lots');
  const stage=(states,canPrepare=false)=>({id:'sim',verified:0,wave:0,package:0,states,canRead:true,canPrepare});
  window.calls=[];let sent=false;
@@ -85,9 +86,9 @@ function fixture(){
   }
   await click('cart-read');assert.ok(await el('cart-prepare').isEnabled());
   await page.evaluate(()=>wxPostes.useBatch([1],87));assert.ok(await el('cart-prepare').isDisabled());
-  const reverse=async()=>{
+  const reverse=async(column='Poste')=>{
    await page.evaluate(()=>window.show('Postes'));
-   await page.getByRole('button',{name:'Trier par Poste',exact:true}).click();
+   await page.getByRole('button',{name:'Trier par '+column,exact:true}).click();
    await page.evaluate(()=>window.show('Lots'))
   };
   await reverse();await click('cart-restore');
@@ -99,9 +100,32 @@ function fixture(){
   assert.ok(await el('deploy-send').isDisabled());await page.keyboard.press('Escape');
   await click('cart-prepare');await el('deploy-number').fill('2');await click('deploy-send');
   assert.deepEqual((await calls()).at(-1),['DeployConfirm',{token:'sim',answer:'Confirmer les deux postes ?'}]);
+  // La campagne est engagée. Les mêmes fiches restent visibles dans un nouvel ordre.
+  await reverse('Site métier');
+  await page.evaluate(()=>{
+   const detail=wxSource.current();detail.hosts[0].businessSite='ZZ';
+   window.dispatchEvent(new CustomEvent('wxSiteCodesChanged',{detail:new Set([0])}));
+   window.dispatchEvent(new CustomEvent('wxSitesChanged',{detail}))
+  });
+  assert.deepEqual(await page.evaluate(()=>wxPostes.batchInfo().indices),[1,2,3,4,0]);
+  assert.match(await el('cart-result').innerText(),/changé de site/);
+  assert.ok(await el('cart-read').isEnabled());
+  await reverse('Site métier');assert.ok(await el('cart-read').isDisabled());
+  await reverse('Site métier');assert.ok(await el('cart-read').isEnabled());
+  await page.evaluate(()=>wxPostes.useBatch([2],87));assert.ok(await el('cart-read').isDisabled());
+  await click('cart-restore');assert.ok(await el('cart-read').isEnabled());
+  const filterSite=async code=>{
+   await page.evaluate(()=>window.show('Postes'));await el('machineSite').selectOption(code);
+   await page.evaluate(()=>window.show('Lots'))
+  };
+  await filterSite('ZZ');assert.ok(await el('cart-read').isDisabled());
+  await click('cart-restore');assert.ok(await el('cart-read').isDisabled());
+  await filterSite('');assert.ok(await el('cart-read').isEnabled());
   await click('cart-read');assert.ok(await el('cart-prepare').isHidden());
+  assert.deepEqual((await calls()).at(-1)[1].indices,preview.indices);
   assert.match(await el('cart-step').innerText(),/Issue inconnue/);
   assert.deepEqual((await calls()).map(([op])=>op),['Capabilities','CampaignPreview','CampaignRead','CampaignPrepare','CampaignPrepare','DeployConfirm','CampaignRead']);
+  await page.evaluate(()=>window.show('deploiement'));
   assert.ok(await el('deploy-prepare').isDisabled());
   await el('deploy-package').fill('autre');assert.ok(await el('deploy-prepare').isEnabled());
   await el('deploy-package').fill('OUTIL-B');assert.ok(await el('deploy-prepare').isDisabled());

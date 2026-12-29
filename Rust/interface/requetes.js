@@ -139,7 +139,7 @@
  const values=new Map(),log=new Map();
  let op='hosts',generation=0,request=0,catalogRequest=0,active=null;
  let dataset=[],found=[],nameIndexes=[],names=[],page=1,timer,kind='';
- let inventory=null,headers=[],matches=[];
+ let inventory=null,headers=[],matches=[],hostRevision=null;
  const builder=window.wxQueryBuilder?.attach({head:controls.firstElementChild,controls,operations,choose,apply:applyFilter,
   display(){const snap=window.wxSource.current();if(!snap||active)return;choose('hosts','');reset();display('hosts','',snap)}
  });
@@ -215,7 +215,7 @@
  argument.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();execute()}};
  function reset(message='Choisissez une requête et lancez son exécution.'){
   builder?.setup('','',[]);headers=[];matches=[];summary.replaceChildren();summary.hidden=postes.hidden=true;postes.disabled=true;
-  graphs?.reset();clearTimeout(timer);dataset=[];found=[];names=[];nameIndexes=[];page=1;kind='';
+  graphs?.reset();clearTimeout(timer);dataset=[];found=[];names=[];nameIndexes=[];page=1;kind='';hostRevision=null;
   search.value='';nameChoice.replaceChildren();pageNum.value='1';
   head.replaceChildren();body.replaceChildren();title.textContent='Résultats';
   meta.textContent=warn.textContent=foot.textContent=total.textContent='';
@@ -259,6 +259,7 @@
   const {columns,rows}=project(method,data);
   kind=method;
   headers=columns;
+  hostRevision=method==='hosts'?data.revision:null;
   if(method==='hosts'||!inventory&&method==='package'&&Array.isArray(data.hosts))loadInventory(data.hosts);
   title.textContent=operations.get(method).title+(arg?' · '+arg:'');
   meta.textContent=[data.server,data.stamp].map(clean).filter(Boolean).join(' · ');
@@ -406,6 +407,16 @@
   }
  });
  window.addEventListener('wxData',event=>loadInventory(event.detail?.hosts));
+ window.addEventListener('wxSitesChanged',({detail})=>{
+  if(kind!=='hosts'||!detail||detail!==window.wxSource.current()||detail.revision!==hostRevision||dataset.length!==detail.hosts.length)return;
+  // Garder les références des cellules utilisées pour épingler le graphique.
+  project('hosts',detail).rows.forEach((values,i)=>{
+   const row=dataset[i];
+   row.cells.splice(0,row.cells.length,...values.map(clean));
+   row.query=lower(row.cells.join(' '))
+  });
+  applyFilter()
+ });
  window.addEventListener('wxClear',()=>{
   inventory=null;
   reset(active?'En attente de la réponse du serveur…':'Données actualisées. Relancez une requête pour afficher ses résultats.')

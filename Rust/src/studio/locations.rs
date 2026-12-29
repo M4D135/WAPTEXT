@@ -7,6 +7,7 @@ use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
 mod glpi;
+mod maps;
 #[cfg(any(not(windows), test))]
 pub(crate) fn read_units(catalog: &mut pesto::Catalog) {
     catalog.unavailable();
@@ -320,28 +321,105 @@ pub fn enrich(hosts: &mut [Value]) {
     let cfg = reference().unwrap_or_else(|_| defaults());
     enrich_with(&cfg, hosts);
 }
-fn enrich_with(cfg: &Value, hosts: &mut [Value]) {
-    let (places, _) = resolve(cfg, hosts);
-    // Le profil a déjà choisi entre nom, OU et site AD. Appliquer uniquement
-    // les liens déclarés sur ce code, sans modifier les données d’origine.
+// Le profil a choisi le code source sur le relevé initial. Ne pas repartir
+// du site cible lors d'un deuxième changement (déplacement ou retrait du lien).
+fn source(h: &Value) -> &str {
+    string(h.get("siteBeforeLink").unwrap_or(&h["businessSite"]))
+}
+fn destination<'a>(h: &'a Value, links: &BTreeMap<&str, &'a str>) -> &'a str {
+    let code = source(h);
+    if links.is_empty() {
+        return code;
+    }
+    links
+        .get(code.to_ascii_uppercase().as_str())
+        .copied()
+        .unwrap_or(code)
+}
+fn counts<'a>(cfg: &'a Value, hosts: &'a [Value]) -> BTreeMap<&'a str, usize> {
     let links = linked_codes(cfg).unwrap_or_default();
+    let mut result = BTreeMap::new();
     for h in hosts {
-        if !links.is_empty() {
-            let source = string(&h["businessSite"]).to_ascii_uppercase();
-            if let Some(target) = links.get(source.as_str()) {
-                let origin = string(&h["siteOrigin"]);
-                h["siteOrigin"] = json!(format!("{origin} · Rattachement {source} → {target}"));
-                h["businessSite"] = json!(target);
+        *result.entry(destination(h, &links)).or_default() += 1;
+    }
+    result
+}
+fn unmapped(cfg: &Value, hosts: &[Value]) -> Vec<usize> {
+    let (map, _) = resolve(cfg, hosts);
+    let links = linked_codes(cfg).unwrap_or_default();
+    hosts
+        .iter()
+        .enumerate()
+        .filter(|(_, h)| {
+            map.get(destination(h, &links))
+                .and_then(|p| p.coords)
+                .is_none()
+        })
+        .map(|(i, _)| i)
+        .collect()
+}
+fn enrich_with(cfg: &Value, hosts: &mut [Value]) {
+    update(cfg, hosts, None);
+}
+pub(crate) fn refresh(cfg: &Value, hosts: &mut [Value]) -> Value {
+    let mut changed = Vec::new();
+    update(cfg, hosts, Some(&mut changed));
+    Value::Array(changed)
+}
+fn update(cfg: &Value, hosts: &mut [Value], mut changed: Option<&mut Vec<Value>>) {
+    let (places, _) = resolve(cfg, hosts);
+    let links = linked_codes(cfg).unwrap_or_default();
+    for (i, h) in hosts.iter_mut().enumerate() {
+        let code = source(h);
+        let target = destination(h, &links);
+        let origin = string(h.get("originBeforeLink").unwrap_or(&h["siteOrigin"]));
+        let linked = target != code;
+        let new_origin = if linked {
+            format!(
+                "{origin} · Rattachement {} → {target}",
+                code.to_ascii_uppercase()
+            )
+        } else {
+            origin.to_owned()
+        };
+        let p = places.get(target);
+        let name = p.map_or("", |v| v.label.as_str());
+        let town = p.map_or("", |v| v.town.as_str());
+        if let Some(delta) = changed.as_mut() {
+            if target != string(&h["businessSite"])
+                || new_origin != string(&h["siteOrigin"])
+                || name != string(&h["siteName"])
+                || town != string(&h["siteTown"])
+            {
+                delta.push(json!([i, target, new_origin, name, town]));
             }
         }
-        if let Some(p) = places.get(string(&h["businessSite"])) {
-            h["siteName"] = json!(p.label);
-            h["siteTown"] = json!(p.town)
+        let base = linked.then(|| (json!(code), json!(origin)));
+        let target = json!(target);
+        let Some(row) = h.as_object_mut() else {
+            continue;
+        };
+        if let Some((code, origin)) = base {
+            row.insert("siteBeforeLink".into(), code);
+            row.insert("originBeforeLink".into(), origin);
+        } else {
+            row.remove("siteBeforeLink");
+            row.remove("originBeforeLink");
+        }
+        row.insert("businessSite".into(), target);
+        row.insert("siteOrigin".into(), json!(new_origin));
+        if p.is_some() {
+            row.insert("siteName".into(), json!(name));
+            row.insert("siteTown".into(), json!(town));
+        } else {
+            row.remove("siteName");
+            row.remove("siteTown");
         }
     }
 }
 #[derive(Default)]
 pub struct State {
+    shown: Option<Value>,
     pending: Option<(Value, Value)>,
     previous: Option<(Value, Value)>,
 }
@@ -389,8 +467,8 @@ fn edited(mut cfg: Value, input: &Value) -> Data {
         .filter(|s| !s.is_empty())
         .collect();
     let mut p = json!({"label":string(&input["label"]),"town":string(&input["town"]),"aliases":aliases,"lat":number("lat")?,"lon":number("lon")?,"code":code});
-    // Les formulaires anciens n'envoient pas ces champs. Conserver alors
-    // les valeurs enregistrées, même si d'autres attributs changent.
+    // L’édition géographique ne transmet pas les services importés. Les
+    // anciens formulaires peuvent encore les renseigner explicitement.
     let prior = list.get(i).unwrap_or(&Value::Null);
     // Une liste encodée peut contenir une barre littérale. Ne pas scinder
     // un alias importé lorsque seule une autre colonne est modifiée.
@@ -436,14 +514,20 @@ fn edited(mut cfg: Value, input: &Value) -> Data {
             p[key] = json!(codes);
         }
     }
+    // Le service de préproduction appartient au type du lieu. Lors d’un
+    // changement de type, un ancien formulaire peut renvoyer sa valeur initiale.
+    let leaving_preprod = is_preprod(prior) && !is_preprod(&p);
+    if leaving_preprod {
+        p.as_object_mut().unwrap().remove("preprodService");
+    }
     if let Some(raw) = input.get("preprodService") {
         let service = raw.as_str().ok_or(INVALID)?.trim().to_ascii_uppercase();
         if service.is_empty() {
             p.as_object_mut().unwrap().remove("preprodService");
         } else if is_preprod(&p) {
             p["preprodService"] = json!(service);
-        } else {
-            return Err("Choisissez Préproduction ou videz le service de préproduction.".into());
+        } else if !leaving_preprod || prior["preprodService"] != service {
+            return Err(INVALID.into());
         }
     }
     if i == n {
@@ -477,7 +561,7 @@ fn editor(html: &mut String, p: &Value, i: &str) {
     let val = |k: &str| p[k].as_f64().map(|v| v.to_string()).unwrap_or_default();
     let _ = write!(html, r#"<form class="stack"><div class="ws-grid">"#);
     for (key, label, v) in [
-        ("code", "Code WAPT", string(&p["code"])),
+        ("code", "Code site", string(&p["code"])),
         ("label", "Site", string(&p["label"])),
         ("town", "Commune", string(&p["town"])),
         ("lat", "Latitude", &val("lat")),
@@ -487,16 +571,6 @@ fn editor(html: &mut String, p: &Value, i: &str) {
             "linkedCodes",
             "Codes rattachés à ce site",
             &joined(&p["linkedCodes"]),
-        ),
-        (
-            "services",
-            "Codes service séparés par |",
-            &joined(&p["services"]),
-        ),
-        (
-            "preprodService",
-            "Service de préproduction",
-            string(&p["preprodService"]),
         ),
     ] {
         let _ = write!(
@@ -509,10 +583,6 @@ fn editor(html: &mut String, p: &Value, i: &str) {
                 352
             } else if key == "aliases" {
                 6400
-            } else if key == "services" {
-                2304
-            } else if key == "preprodService" {
-                6
             } else {
                 128
             }
@@ -530,10 +600,10 @@ fn editor(html: &mut String, p: &Value, i: &str) {
             if category(p) == key { " selected" } else { "" }
         );
     }
-    html.push_str("</select></label><small>Les codes service comportent 1 à 6 lettres ou chiffres. Le service de préproduction reste distinct du code du site.</small>");
+    html.push_str("</select></label>");
     let _ = write!(
         html,
-        r#"</div><small>Les postes des codes rattachés rejoignent ce site dans les vues et les lots. Indiquez son code WAPT et jusqu’à 32 codes sources séparés par une espace, une virgule, un point-virgule ou |. Laissez vide pour ne rien regrouper.</small><small>Code de 1 à 8 lettres ou chiffres. Laissez vide pour la détection par OU. Un tiret exclut ce lieu de la détection. Les deux coordonnées peuvent rester vides.</small><div class="actions"><button class="gradient" data-op="editPlace" data-key="{i}">Vérifier les changements</button></div></form>"#
+        r#"</div><small>Les postes des codes rattachés rejoignent ce site dans les vues et les lots. Indiquez le code du site et jusqu’à 32 codes sources séparés par un espace, une virgule, un point-virgule ou |. Laissez vide pour ne rien regrouper.</small><small>Code de 1 à 8 lettres ou chiffres. Laissez vide pour la détection par OU. Un tiret exclut ce lieu de la détection. Les deux coordonnées peuvent rester vides.</small><div class="actions"><button class="gradient" data-op="editPlace" data-key="{i}">Vérifier les changements</button></div></form>"#
     );
 }
 // Une permutation des lignes n’est pas une suppression. Le nom normalisé
@@ -554,7 +624,8 @@ pub(crate) fn changes(html: &mut String, before: &Value, after: &Value) {
             }
             Some(prev) if prev == row => unchanged += 1,
             Some(prev) => {
-                changed += 1;
+                let has_services =
+                    |r: &Value| r["services"].as_array().is_some_and(|v| !v.is_empty());
                 let fields = [
                     ("label", "nom"),
                     ("town", "commune"),
@@ -569,10 +640,16 @@ pub(crate) fn changes(html: &mut String, before: &Value, after: &Value) {
                     ("lon", "longitude"),
                 ]
                 .into_iter()
+                .filter(|(k, _)| *k != "services" || has_services(prev) || has_services(row))
                 .filter_map(|(k, label)| (prev[k] != row[k]).then_some(label))
                 .collect::<Vec<_>>()
                 .join(", ");
-                let _ = write!(details, "<li>Modification · {} · {fields}</li>", esc(name));
+                if fields.is_empty() {
+                    unchanged += 1;
+                } else {
+                    changed += 1;
+                    let _ = write!(details, "<li>Modification · {} · {fields}</li>", esc(name));
+                }
             }
         }
     }
@@ -614,38 +691,37 @@ pub(crate) fn changes(html: &mut String, before: &Value, after: &Value) {
             );
         }
     }
-    let staging = |v: &Value| {
+    fn staging(v: &Value) -> Option<&Value> {
         v["places"]
             .as_array()
             .into_iter()
             .flatten()
             .find(|r| is_preprod(r))
-            .map(|row| {
-                let code = string(&row["code"]);
-                let service = string(&row["preprodService"]);
-                format!(
-                    "{} · site {} · service {}",
-                    string(&row["label"]),
-                    if code.is_empty() || code == "-" {
-                        "à préciser"
-                    } else {
-                        code
-                    },
-                    if service.is_empty() {
-                        "à préciser"
-                    } else {
-                        service
-                    }
-                )
-            })
-    };
+    }
     let (a, b) = (staging(before), staging(after));
     if a.is_some() || b.is_some() {
+        let service_changed =
+            a.and_then(|r| r.get("preprodService")) != b.and_then(|r| r.get("preprodService"));
+        let summary = |place: Option<&Value>| {
+            let Some(row) = place else {
+                return "Aucune".to_owned();
+            };
+            let code = match string(&row["code"]) {
+                "" | "-" => "à préciser",
+                code => code,
+            };
+            let mut text = format!("{} · site {code}", string(&row["label"]));
+            let service = string(&row["preprodService"]);
+            if service_changed && !service.is_empty() {
+                let _ = write!(text, " · service {service}");
+            }
+            text
+        };
         let _ = write!(
             html,
-            r#"<div class="ws-alert"><strong>Préproduction</strong><p>Avant · {}</p><p>Après · {}</p><small>Le code service est distinct du code du site. Ces indications ne déclenchent aucune opération sur un poste ou dans l’annuaire.</small></div>"#,
-            esc(a.as_deref().unwrap_or("Aucune")),
-            esc(b.as_deref().unwrap_or("Aucune"))
+            r#"<div class="ws-alert"><strong>Préproduction</strong><p>Avant · {}</p><p>Après · {}</p><small>Ces indications ne déclenchent aucune opération sur un poste ou dans l’annuaire.</small></div>"#,
+            esc(&summary(a)),
+            esc(&summary(b))
         );
     }
     if !details.is_empty() {
@@ -659,6 +735,10 @@ pub(crate) fn changes(html: &mut String, before: &Value, after: &Value) {
 impl State {
     pub fn run(&mut self, input: &Value, hosts: &[Value]) -> Data {
         let op = string(&input["op"]);
+        if op == "googleMaps" {
+            maps::search(input["query"].as_str().unwrap_or_default())?;
+            return Ok(json!({"mapsOpened":true}));
+        }
         // Un échec de lecture ou un second aperçu invalide la confirmation précédente.
         let pending = self.pending.take();
         let raw = prefs::site_data()?;
@@ -670,6 +750,14 @@ impl State {
         {
             self.previous = None;
         }
+        if matches!(op, "copyPlace" | "deletePlace" | "editPlace")
+            && self.shown.as_ref().is_some_and(|shown| shown != &cfg)
+        {
+            return Err(
+                "Le référentiel a changé. Rouvrez les lieux avant de modifier cette fiche.".into(),
+            );
+        }
+        let mut copy = None;
         let mut note = String::new();
         let mut result = json!({});
         match op {
@@ -710,6 +798,30 @@ impl State {
                 );
             }
             "defaultPlaces" => self.pending = Some((cfg.clone(), defaults())),
+            "copyPlace" | "deletePlace" => {
+                let rows = cfg["places"].as_array().ok_or(INVALID)?;
+                let i = index(input, rows.len())?;
+                let row = &rows[i];
+                let label = string(&row["label"]);
+                if op == "copyPlace" {
+                    // Les identifiants, les alias et les liaisons restent au lieu d'origine.
+                    copy = Some(json!({"town":row["town"],"lat":row["lat"],"lon":row["lon"]}));
+                    note = format!("Copie de « {label} ». Choisissez un autre nom et vérifiez le code site. Les alias et les rattachements restent sur la fiche d’origine.");
+                } else {
+                    let code = &bindings(&cfg, hosts)[i].code;
+                    let count = if code.is_empty() {
+                        0
+                    } else {
+                        counts(&cfg, hosts).get(code.as_str()).copied().unwrap_or(0)
+                    };
+                    let links = row["linkedCodes"].as_array().map_or(0, Vec::len);
+                    note = format!("Supprimer le lieu « {label} » ? Postes associés actuellement · {count}. Codes rattachés à retirer · {links}. Aucun poste ne sera supprimé. Le tableau présente le résultat après suppression.");
+                    let mut after = cfg.clone();
+                    after["places"].as_array_mut().ok_or(INVALID)?.remove(i);
+                    check(&after)?;
+                    self.pending = Some((cfg.clone(), after));
+                }
+            }
             "editPlace" => self.pending = Some((cfg.clone(), edited(cfg.clone(), input)?)),
             "applyPlaces" => {
                 let (before, after) = pending.ok_or("Prévisualisez le changement.")?;
@@ -727,24 +839,15 @@ impl State {
                 }
                 self.previous = Some((after.clone(), before));
                 cfg = after;
+                result["savedSites"] = cfg.clone();
                 note = if crate::master::writable() {
-                    "Référentiel enregistré dans WAPTEXT-Master.json. Actualisez le parc pour recalculer les rattachements et les noms des lieux dans toutes les vues.".into()
+                    "Référentiel enregistré dans WAPTEXT-Master.json. Rattachements et noms des lieux mis à jour sur le relevé courant.".into()
                 } else {
-                    "Référentiel mis à jour. Actualisez le parc pour recalculer les rattachements et les noms des lieux dans toutes les vues.".into()
+                    "Référentiel mis à jour. Rattachements et noms des lieux mis à jour sur le relevé courant.".into()
                 };
             }
             "unmapped" => {
-                let (map, _) = resolve(&cfg, hosts);
-                let ids: Vec<_> = hosts
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, r)| {
-                        map.get(string(&r["businessSite"]))
-                            .and_then(|p| p.coords)
-                            .is_none()
-                    })
-                    .map(|(i, _)| i)
-                    .collect();
+                let ids = unmapped(&cfg, hosts);
                 if ids.is_empty() {
                     return Err("Tous les postes sont localisés.".into());
                 }
@@ -757,29 +860,43 @@ impl State {
         let shown = preview.unwrap_or(&cfg);
         let places = shown["places"].as_array().ok_or(INVALID)?;
         let bindings = bindings(shown, hosts);
-        let mut counts = BTreeMap::new();
-        for h in hosts {
-            *counts.entry(string(&h["businessSite"])).or_insert(0usize) += 1;
-        }
+        let counts = counts(shown, hosts);
         let mut missing = counts.clone();
         let mut html = String::from(
             r#"<div class="stack"><section class="card tint"><div class="between"><h2>Correspondances entre WAPT et les lieux</h2><button class="soft" data-view="Terrain">Sites et carte</button></div><p>Le profil d’entreprise détermine le code métier. Chaque OU de site relie son code au nom ou à un alias du référentiel. En cas d’ambiguïté, attribuez un code manuellement. Aucun changement dans Active Directory.</p>"#,
         );
         if !note.is_empty() {
-            let _ = write!(html, "<p>{note}</p>");
+            let _ = write!(html, "<p>{}</p>", esc(&note));
         }
         if preview.is_some() {
             changes(&mut html, &cfg, shown);
-            html.push_str(r#"<div class="actions"><button class="gradient" data-op="applyPlaces">Confirmer le remplacement</button><button class="outline" data-op="cancelPlaces">Annuler</button></div>"#);
+            let confirm = if op == "deletePlace" {
+                "Confirmer la suppression"
+            } else {
+                "Confirmer les changements"
+            };
+            let _ = write!(
+                html,
+                r#"<div class="actions"><button class="gradient" data-op="applyPlaces">{confirm}</button><button class="outline" data-op="cancelPlaces">Annuler</button></div>"#
+            );
         } else {
             if self.previous.is_some() {
                 html.push_str(r#"<div class="actions"><button class="outline" data-op="restorePlaces">Revoir la version précédente</button></div>"#);
             }
-            html.push_str(r#"<form class="ws-row"><label class="field"><span>Fusion des sites</span><select name="mode"><option value="complete">Compléter les champs vides et les alias</option><option value="keep">Garder les fiches existantes</option><option value="replace">Remplacer les fiches en conflit</option><option value="all">Remplacer tout le référentiel</option></select></label><button class="outline" data-op="importPlaces">Importer des sites</button><button class="outline" data-op="exportPlaces">Exporter les sites</button><button class="link" data-op="defaultPlaces">Rétablir les lieux d’origine</button></form><small>Choisissez un export WAPTEXT, une configuration JSON de sites et de préproduction, un référentiel de codes ou un CSV de sites et communes. Les noms et les alias doivent correspondre littéralement ou partager un code unique. Les trois premières options ajoutent les nouveaux lieux. Le CSV conserve les codes et les règles des lieux reconnus. Seuls les codes service sont repris du catalogue. Si la préproduction est sans parent, vérifiez le rattachement au siège unique. Son code peut être déduit du début du nom. Les motifs, chemins d’annuaire et contacts sont exclus.</small><details><summary>Ajouter un lieu</summary>"#);
-            editor(&mut html, &Value::Null, "new");
+            html.push_str(r#"<form class="ws-row"><label class="field"><span>Fusion des sites</span><select name="mode"><option value="complete">Compléter les champs vides et les alias</option><option value="keep">Garder les fiches existantes</option><option value="replace">Remplacer les fiches en conflit</option><option value="all">Remplacer tout le référentiel</option></select></label><button class="outline" data-op="importPlaces">Importer des sites</button><button class="outline" data-op="exportPlaces">Exporter les sites</button><button class="link" data-op="defaultPlaces">Rétablir les lieux d’origine</button></form><small>Choisissez un export WAPTEXT, une configuration JSON de sites et de préproduction, un référentiel de codes ou un CSV de sites et communes. Les noms et les alias doivent correspondre littéralement ou partager un code unique. Les trois premières options ajoutent les nouveaux lieux. Le CSV conserve les codes et les règles des lieux reconnus. Si la préproduction est sans parent, vérifiez le rattachement au siège unique. Son code peut être déduit du début du nom. Les motifs, chemins d’annuaire et contacts sont exclus.</small>"#);
+            if let Some(seed) = copy {
+                html.push_str(r#"<details open><summary>Dupliquer le lieu</summary>"#);
+                editor(&mut html, &seed, "new");
+                html.push_str(
+                    r#"<button class="outline" data-op="cancelPlaces">Annuler la copie</button>"#,
+                );
+            } else {
+                html.push_str("<details><summary>Ajouter un lieu</summary>");
+                editor(&mut html, &Value::Null, "new");
+            }
             html.push_str("</details>");
         }
-        html.push_str(r#"</section><section class="card"><div class="ws-scroll"><table><thead><tr><th>Site</th><th>Commune</th><th>Code</th><th>Origine</th><th>Postes</th><th>Latitude · Longitude</th><th>Type et services</th><th>Règle</th></tr></thead><tbody>"#);
+        html.push_str(r#"</section><section class="card"><div class="ws-scroll"><table data-places><thead><tr><th>Site</th><th>Commune</th><th>Code site</th><th>Origine</th><th>Postes</th><th>Latitude · Longitude</th><th>Rattachements</th><th>Règle</th></tr></thead><tbody>"#);
         for (i, (p, b)) in places.iter().zip(bindings).enumerate() {
             let n = if b.code.is_empty() {
                 0
@@ -791,33 +908,27 @@ impl State {
                 }
             };
             let _=write!(html,"<tr><td><strong>{}</strong></td><td>{}</td><td>{}</td><td>{}</td><td>{n}</td><td>{}</td><td>",esc(string(&p["label"])),esc(string(&p["town"])),if b.code.is_empty(){"—"}else{&b.code},b.why,coords(p).map(|(x,y)|format!("{x:.6} · {y:.6}")).unwrap_or_else(||"À localiser".to_owned()));
-            html.push_str(match category(p) {
-                "preprod" => "<strong>Préproduction</strong>",
-                "site" => "Site standard",
-                _ => "—",
-            });
-            if p["linkedCodes"].as_array().is_some_and(|s| !s.is_empty()) {
-                let _ = write!(
-                    html,
-                    "<p>Codes rattachés · {}</p>",
-                    esc(&joined(&p["linkedCodes"]))
-                );
+            let links = joined(&p["linkedCodes"]);
+            if is_preprod(p) {
+                html.push_str("<strong>Préproduction</strong>");
+            } else if links.is_empty() {
+                html.push_str("—");
             }
-            if let Some(service) = p["preprodService"].as_str() {
-                let _ = write!(html, "<p>Service · {}</p>", esc(service));
+            if !links.is_empty() {
+                let _ = write!(html, "<p>{}</p>", esc(&links));
             }
-            if p["services"].as_array().is_some_and(|s| !s.is_empty()) {
-                let _ = write!(
-                    html,
-                    "<details><summary>Codes service</summary>{}</details>",
-                    esc(&joined(&p["services"]))
-                );
-            }
-            html.push_str("</td><td>");
+            let _ = write!(
+                html,
+                r#"</td><td data-sort-value="{}">"#,
+                esc(&joined(&p["aliases"]))
+            );
             if preview.is_none() {
                 html.push_str("<details><summary>Modifier</summary>");
                 editor(&mut html, p, &i.to_string());
-                html.push_str("</details>");
+                let _ = write!(
+                    html,
+                    r#"<div class="actions"><button class="outline" data-op="copyPlace" data-key="{i}">Dupliquer</button><button class="outline" data-op="deletePlace" data-key="{i}">Supprimer</button></div></details>"#
+                );
             } else {
                 let _ = write!(html, "{}", esc(&joined(&p["aliases"])));
             }
@@ -849,6 +960,7 @@ impl State {
             }
         }
         html.push_str("</section></div>");
+        self.shown = Some(cfg);
         result["html"] = json!(html);
         Ok(result)
     }
@@ -934,6 +1046,106 @@ mod tests {
         ]})
     }
     #[test]
+    fn le_bandeau_et_les_fiches_suivent_les_liens_sans_relire_le_parc() {
+        let mut cfg = sample_links();
+        cfg["places"][0]["lat"] = json!(46.0);
+        cfg["places"][0]["lon"] = json!(2.5);
+        let mut hosts = vec![
+            json!({"businessSite":"AA","siteOrigin":"Nom"}),
+            json!({"businessSite":"BB","siteOrigin":"OU","ouSite":"BB"}),
+            json!({"businessSite":"BB","siteOrigin":"Nom"}),
+            json!({"businessSite":"CC","siteOrigin":"Nom"}),
+            json!({"businessSite":"","siteOrigin":"Indéterminé"}),
+        ];
+        let mut original = cfg.clone();
+        original["places"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("linkedCodes");
+        enrich_with(&original, &mut hosts);
+        let initial = hosts.clone();
+        assert_eq!(unmapped(&original, &hosts), [1, 2, 3, 4]);
+        let mut state = State::default();
+        state.previous = Some((defaults(), cfg.clone()));
+        let preview = state.run(&json!({"op":"restorePlaces"}), &hosts).unwrap();
+        let html = string(&preview["html"]);
+        assert!(html.contains("2 postes sans coordonnées associées"));
+        assert!(html.contains("<td>AA</td><td>Manuel</td><td>3</td>"));
+        assert!(!html.contains("BB · 2"));
+        assert_eq!(hosts, initial);
+        assert_eq!(unmapped(&cfg, &hosts), [3, 4]);
+        let delta = refresh(&cfg, &mut hosts);
+        assert_eq!(
+            delta,
+            json!([
+                [1, "AA", "OU · Rattachement BB → AA", "Alpha", "Ville"],
+                [2, "AA", "Nom · Rattachement BB → AA", "Alpha", "Ville"]
+            ])
+        );
+        assert_eq!(refresh(&cfg, &mut hosts), json!([]));
+        assert_eq!(unmapped(&cfg, &hosts), [3, 4]);
+        let mut moved = original.clone();
+        moved["places"][2]["linkedCodes"] = json!(["BB"]);
+        assert_eq!(counts(&moved, &hosts)["CC"], 3);
+        assert_eq!(unmapped(&moved, &hosts), [1, 2, 3, 4]);
+        refresh(&moved, &mut hosts);
+        assert_eq!(hosts[1]["siteOrigin"], "OU · Rattachement BB → CC");
+        assert_eq!(hosts[1]["siteName"], "Gamma");
+        refresh(&original, &mut hosts);
+        assert_eq!(hosts, initial);
+        let delta = refresh(&json!({"format":FMT,"places":[]}), &mut hosts);
+        assert_eq!(delta[0], json!([0, "AA", "Nom", "", ""]));
+        assert!(hosts[0].get("siteName").is_none() && hosts[0].get("siteTown").is_none());
+    }
+    #[test]
+    fn dupliquer_et_supprimer_ne_modifient_rien_sans_confirmation() {
+        let mut state = State::default();
+        let initial = defaults();
+        let row = &initial["places"][0];
+        let first = state.run(&json!({"op":"open"}), &[]).unwrap();
+        let html = string(&first["html"]);
+        assert!(html.contains("<table data-places>"));
+        for op in ["copyPlace", "deletePlace"] {
+            assert!(html.contains(&format!(r#"data-op="{op}" data-key="0""#)));
+            assert!(state.run(&json!({"op":op,"key":"9999"}), &[]).is_err());
+        }
+        let copy = state
+            .run(&json!({"op":"copyPlace","key":"0"}), &[])
+            .unwrap();
+        let form = string(&copy["html"])
+            .split("<details open>")
+            .nth(1)
+            .unwrap()
+            .split("</form>")
+            .next()
+            .unwrap();
+        assert!(form.contains(string(&row["town"])));
+        assert!(form.contains(&row["lat"].to_string()));
+        assert!(form.contains(r#"data-key="new""#));
+        for key in ["code", "label", "aliases", "linkedCodes"] {
+            assert!(form.contains(&format!(r#"name="{key}" value="""#)));
+        }
+        assert!(state.pending.is_none());
+        let preview = state
+            .run(&json!({"op":"deletePlace","key":"0"}), &[])
+            .unwrap();
+        assert!(string(&preview["html"]).contains("Confirmer la suppression"));
+        assert!(string(&preview["html"]).contains(string(&row["label"])));
+        let (before, after) = state.pending.as_ref().unwrap();
+        assert_eq!(before, &initial);
+        assert_eq!(
+            after["places"].as_array().unwrap(),
+            &initial["places"].as_array().unwrap()[1..]
+        );
+        let restored = state.run(&json!({"op":"cancelPlaces"}), &[]).unwrap();
+        assert_eq!(restored, first);
+        assert!(state.run(&json!({"op":"applyPlaces"}), &[]).is_err());
+        state.shown = Some(sample_links());
+        assert!(state
+            .run(&json!({"op":"deletePlace","key":"0"}), &[])
+            .is_err());
+    }
+    #[test]
     fn links_follow_business_code_without_rewriting_observations() {
         let cfg = sample_links();
         check(&cfg).unwrap();
@@ -999,5 +1211,81 @@ mod tests {
         assert!(edited(cfg, &form).unwrap()["places"][0]
             .get("linkedCodes")
             .is_none());
+    }
+
+    #[test]
+    fn edition_geographique_conserve_les_services_importes_sans_les_exposer() {
+        let empty = json!({"format":FMT,"places":[]});
+        let source = json!({"format":FMT,"places":[{
+            "code":"AA","label":"Pilote","aliases":[],"town":"","preprod":true,
+            "preprodService":"007","services":["001","P2"]
+        }]});
+        let cfg = prepare_import(&empty, &[&source.to_string()], "all").unwrap();
+        let mut html = String::new();
+        editor(&mut html, &cfg["places"][0], "0");
+        assert!(html.contains(">Code site<") && html.contains(r#"name="siteType""#));
+        for absent in ["Code WAPT", "service", "Service", "007", "001", "P2"] {
+            assert!(!html.contains(absent), "{absent}");
+        }
+        let form = json!({"key":"0","label":"Pilote","town":"Village","code":"AA",
+            "lat":"45,5","lon":"1,5","siteType":"preprod"});
+        let updated = edited(cfg.clone(), &form).unwrap();
+        let site = &updated["places"][0];
+        assert_eq!(site["town"], "Village");
+        assert_eq!(site["services"], source["places"][0]["services"]);
+        assert_eq!(site["preprodService"], "007");
+        assert_eq!(
+            prepare_import(&empty, &[&updated.to_string()], "all").unwrap(),
+            updated
+        );
+        html.clear();
+        changes(&mut html, &cfg, &updated);
+        assert!(html.contains("commune") && !html.contains("service"));
+    }
+
+    #[test]
+    fn sortie_de_preproduction_et_anciens_formulaires() {
+        let old = json!({"key":"new","label":"Pilote","town":"","code":"AA",
+            "siteType":"preprod","preprodService":"007","services":"001 | p2"});
+        let cfg = edited(json!({"format":FMT,"places":[]}), &old).unwrap();
+        for kind in ["site", ""] {
+            let mut form =
+                json!({"key":"0","label":"Pilote","town":"","code":"AA","siteType":kind});
+            let updated = edited(cfg.clone(), &form).unwrap();
+            let site = &updated["places"][0];
+            assert_eq!(category(site), kind);
+            assert!(site.get("preprodService").is_none());
+            assert_eq!(site["services"], json!(["001", "P2"]));
+            form["preprodService"] = json!("007");
+            assert_eq!(edited(cfg.clone(), &form).unwrap(), updated);
+            form["preprodService"] = json!("008");
+            assert!(edited(cfg.clone(), &form).is_err());
+        }
+    }
+
+    #[test]
+    fn apercu_affiche_uniquement_les_services_renseignes_et_modifies() {
+        let initial = json!({"format":FMT,"places":[{
+            "code":"AA","label":"Pilote","aliases":[],"town":"","siteType":"preprod"
+        }]});
+        let mut next = initial.clone();
+        next["places"][0]["services"] = json!([]);
+        let mut html = String::new();
+        changes(&mut html, &initial, &next);
+        assert!(html.contains("Inchangés 1") && !html.contains("service"));
+        next["places"][0]["preprodService"] = json!("007");
+        next["places"][0]["services"] = json!(["001"]);
+        html.clear();
+        changes(&mut html, &initial, &next);
+        assert!(html.contains("site AA · service 007") && html.contains("codes service"));
+        assert!(!html.contains("service à préciser"));
+        let mut changed = next.clone();
+        changed["places"][0]["preprodService"] = json!("008");
+        html.clear();
+        changes(&mut html, &next, &changed);
+        assert!(html.contains("service 007") && html.contains("service 008"));
+        html.clear();
+        changes(&mut html, &changed, &initial);
+        assert!(html.contains("service 008") && !html.contains("service à préciser"));
     }
 }

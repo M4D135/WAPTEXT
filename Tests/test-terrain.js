@@ -250,6 +250,27 @@ function mock(views){
       assert.equal(await page.locator('#Lieux [data-op=editPlace]').count(),27);
       for(const op of ['exportPlaces','importPlaces','defaultPlaces'])assert(await page.isVisible('#Lieux [data-op='+op+']'));
       if(mode==='light')await shot('Lieux34');
+      assert.equal(await page.locator('#Lieux [name=services],#Lieux [name=preprodService]').count(),0);
+      assert.equal(await page.locator('#Lieux table[data-places] th button').count(),8);
+      await page.locator('#Lieux th button').first().click();
+      for(const op of ['copyPlace','deletePlace']){
+       await entry.locator('td:last-child > details > summary').click();
+       await invoke('Lieux',()=>entry.locator('[data-op='+op+']').click(),{op,key:'0'});
+       if(op==='copyPlace'){
+        const draft=page.locator('#Lieux details[open] form');
+        assert.equal(await draft.locator('[name=town]').inputValue(),'Démo Albéa');
+        assert.equal(await draft.locator('[name=label]').inputValue(),'');
+        assert.equal(await draft.locator('[name=code]').inputValue(),'');
+        assert.equal(await draft.locator('[name=lat]').inputValue(),'43.565');
+        assert.equal(await draft.locator('[name=linkedCodes]').inputValue(),'')
+       }else{
+        assert.equal(await page.locator('#Lieux table[data-places] tbody tr').count(),25);
+        assert.equal(await page.locator('#Lieux [data-op=applyPlaces]').innerText(),'Confirmer la suppression');
+        assert.match(await card.innerText(),/Postes associés actuellement · 218/)
+       }
+       await invoke('Lieux',()=>click('#Lieux [data-op=cancelPlaces]'),{op:'cancelPlaces'});
+       assert.equal(await entry.count(),1)
+      }
       break
      }
      case 'Entreprise':

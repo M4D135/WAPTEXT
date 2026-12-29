@@ -1041,6 +1041,18 @@
   body.replaceChildren(fragment);scroll.scrollTop=0;sync()
  }
  window.addEventListener('wxData',e=>load(e.detail));
+ window.addEventListener('wxSitesChanged',({detail})=>{
+  if(!snapshot||detail!==snapshot)return;
+  // Sélection, groupes, historique et transferts utilisent les mêmes objets de ligne.
+  for(const r of rows){
+   const h=r.host;
+   if(r.site!==clean(h.businessSite??h.site)||r.siteName!==clean(h.siteName)||
+      r.siteTown!==clean(h.siteTown)||r.siteOrigin!==clean(h.siteOrigin))Object.assign(r,normalize(h))
+  }
+  closeColumn();updateChoices();
+  if(!guide.hidden)suggest();
+  filter()
+ });
  window.addEventListener('wxClear',forget);
  forget();root.dataset.ready='1'
 })();

@@ -521,11 +521,14 @@ impl State {
                 self.imports = Imports::default();
                 self.preprod_target.clear();
                 note = if imported.is_some() {
-                    "WAPTEXT-Master.json mis à jour. Actualisez le parc pour recalculer les sites et les rattachements."
+                    "WAPTEXT-Master.json mis à jour. Les sites et les rattachements sont à jour sur le relevé courant."
                 } else {
                     "WAPTEXT-Master.json mis à jour à côté de WAPTEXT.exe."
                 };
                 let mut out = self.render(owner, note)?;
+                if let Some(sites) = imported {
+                    out["savedSites"] = sites;
+                }
                 out["prefs"] = prefs::init();
                 return Ok(out);
             }

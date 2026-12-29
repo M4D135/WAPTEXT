@@ -346,8 +346,8 @@
   const byRow=new Map(data.values.map((row,i)=>[row,snapshot.hosts[i]]));
   return rows=>rows.map(row=>byRow.get(row)).filter(Boolean)
  }
- function draw(){
-  for(const [k,g] of categories)if(g.widget)categories.delete(k);
+ function draw(keepGroups=false){
+  if(!keepGroups)for(const [k,g] of categories)if(g.widget)categories.delete(k);
   let inventoryData;
   grid.replaceChildren();
   const views=ordered(current()),grouped=bySection(views);
@@ -438,7 +438,7 @@
     section.append(card)
    }
   }
-  update()
+  update(!keepGroups)
  }
  window.addEventListener('wxQuery',({detail:q})=>{
   if(q.op!=='report')return;
@@ -522,6 +522,10 @@
   const v=d.delta;delta.hidden=!v||v.initial;
   delta.textContent=delta.hidden?'':'Depuis la dernière lecture   ·   '+format(v.added)+' nouveaux UUID   ·   '+format(v.removed)+' sortis du périmètre   ·   '+format(v.changed)+' changements d’état ou de version';
   draw()
+ });
+ window.addEventListener('wxSitesChanged',({detail})=>{
+  // Les catégories déjà cochées restent attachées aux fiches choisies.
+  if(active&&detail===window.wxSource.current()&&current().some(p=>sourceOf(p.id)==='hosts'))draw(true)
  });
  window.addEventListener('wxReport',e=>{
   const {id,data}=e.detail;

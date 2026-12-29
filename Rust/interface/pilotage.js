@@ -443,8 +443,12 @@
   syncCart()
  }
  window.addEventListener('wxPage',e=>mountCart(e.detail));
- const scope=()=>window.wxPostes?.batchInfo?.();
  const sameScope=(a,b)=>a?.revision===b?.revision&&JSON.stringify(a?.indices)===JSON.stringify(b?.indices);
+ function scope(){
+  const current=window.wxPostes?.batchInfo?.();
+  // Les requêtes d’une campagne gardent toujours les indices dans l’ordre simulé.
+  return campaign?.siteOrder&&sameScope(campaign.siteOrder,current)?campaign.source:current
+ }
  function drawBasket(){
   cartList.replaceChildren();
   addPkg.hidden=operation[0]!=='install';
@@ -507,7 +511,7 @@
     if(data.step?.id)call('CampaignClose',{id:data.step.id},()=>{},text=>cartNotice.set(text,'warning'));
     return
    }
-   campaign={...data,source};window.wxWaves.freeze(true);cartNotice.set();
+   campaign={...data,source,siteOrder:null};window.wxWaves.freeze(true);cartNotice.set();
    const metrics=box('pa-metrics',metric('Postes retenus',fmt(source.indices.length-data.excluded.length-data.offline.length)+' / '+fmt(source.indices.length)),
     metric('Vagues',fmt(data.waves.length)),metric('Paquets',fmt(basket.length)),metric('Demandes au plus',fmt(data.requests)));
    const variants=data.packages.flatMap(p=>(p.variants.length?p.variants:[{}]).map(v=>({...v,name:p.name,reason:p.reason||'Nom seul'})));
@@ -520,7 +524,12 @@
     list[pick.selectedIndex].indices.map(i=>hosts[i])));
    const inspect=disclosure('Examiner les vagues et les exceptions',pick,detail);
    inspect.ontoggle=()=>{if(inspect.open)showWave()};pick.onchange=showWave;
-   cartResult.replaceChildren(metrics,facts,el('small','','— = non renseigné ou vide. Compatibilité, dépendances indirectes et droits effectifs à vérifier. Les envois sont séquentiels, arrêt à la première anomalie.'),
+   const siteNote=message();
+   campaign.refreshSites=()=>{
+    siteNote.set('Des postes ont changé de site. Les vagues et leurs intitulés restent ceux de la simulation. La liste affiche les sites actuels.','warning');
+    if(inspect.open)showWave()
+   };
+   cartResult.replaceChildren(siteNote,metrics,facts,el('small','','— = non renseigné ou vide. Compatibilité, dépendances indirectes et droits effectifs à vérifier. Les envois sont séquentiels, arrêt à la première anomalie.'),
     inspect,identify(box('stack'),'cart-step'));
    drawStep(data.step)
   },text=>cartNotice.set(text,'warning'))
@@ -551,7 +560,8 @@
   const prepare=identify(button(rows.some(r=>r.state==='skipped')?'Préparer les différés':'Préparer cette étape','right',()=>cartAction(true),'pa-main'),'cart-prepare');
   prepare.hidden=!step.canPrepare;
   const restore=identify(button('Rétablir la sélection initiale','',()=>{
-   if(!window.wxPostes.useBatch(campaign.source.indices,campaign.source.revision,true)||!sameScope(campaign.source,scope())){
+   const restoreOrder=order=>order&&window.wxPostes.useBatch(order.indices,order.revision,true);
+   if(!(restoreOrder(campaign.source)||restoreOrder(campaign.siteOrder))||!sameScope(campaign.source,scope())){
     cartNotice.set('Rétablissez les filtres et l’ordre de tri de la simulation dans Postes.','warning')
    }else cartNotice.set()
   }),'cart-restore');
@@ -582,6 +592,22 @@
    showPlan(data,serial,waves[wave].title+' · Paquet '+(part+1)+' / '+basket.length)
   },text=>cartNotice.set(text,'warning'))
  }
+ // Encadrer uniquement le tri automatique de Postes. Un tri manuel préalable,
+ // une sélection masquée ou une autre révision ne donnent aucune dérogation.
+ window.addEventListener('wxSiteCodesChanged',({detail})=>{
+  if(!campaign||!(detail instanceof Set)||!campaign.source.indices.some(i=>detail.has(i)))return;
+  campaign.siteRefresh=sameScope(campaign.source,scope())?window.wxSource.current():null;
+  campaign.refreshSites()
+ });
+ window.addEventListener('wxSitesChanged',({detail})=>{
+  if(!campaign||!detail||campaign.siteRefresh!==detail)return;
+  campaign.siteRefresh=null;
+  const {source}=campaign,after=window.wxPostes.batchInfo(),expected=new Set(source.indices);
+  if(after.revision!==source.revision||after.indices.length!==source.indices.length||
+     !after.indices.every(i=>expected.delete(i))||expected.size)return;
+  campaign.siteOrder=sameScope(source,after)?null:after;
+  syncCart()
+ });
  for(const event of ['wxData','wxCredentialsChanged'])window.addEventListener(event,()=>{
   planSerial++;if(dialog.open)dialog.close();
   trackingEpoch++;for(const b of outcome.querySelectorAll('.pa-track'))b.disabled=true;

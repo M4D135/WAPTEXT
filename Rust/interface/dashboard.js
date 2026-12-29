@@ -515,6 +515,12 @@
  pageNo.onchange=()=>go(pageNo.value);
  for(const control of [days,pageNo])control.onkeydown=e=>{if(e.key==='Enter')control.blur()};
  window.addEventListener('wxData',e=>load(e.detail));
+ window.addEventListener('wxSitesChanged',({detail})=>{
+  if(!snapshot||detail!==snapshot)return;
+  // Les groupes ont conservé leurs fiches. Un code disparu reste un filtre sans résultat.
+  rows=rows.map(r=>normalize(r.h));
+  options(site,'Tous','site');filter()
+ });
  window.addEventListener('wxLogout',forget);
  window.addEventListener('wxClear',forget);
  window.addEventListener('wxViews',e=>restoreViews(e.detail));
