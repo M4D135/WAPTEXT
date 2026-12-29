@@ -426,6 +426,22 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
 #Lieux [data-places] th[aria-sort]{color:var(--wx-accent);background:var(--wx-hover)}
 #Lieux [data-places] th[aria-sort] button::after{content:"↑";opacity:1}
 #Lieux [data-places] th[aria-sort=descending] button::after{content:"↓"}
+#Lieux .ws-scroll:has(>[data-places]){max-height:clamp(370px,60vh,850px)}
+#Lieux [data-places] td{min-width:0}
+#Lieux [data-places] tr{scroll-margin-top:44px}
+#Lieux [data-places] td:last-child>details[open]{min-width:0}
+#Lieux [data-places] td:last-child>details[open]>summary{margin-bottom:0}
+#Lieux [data-places] tr:has(>td>details[open])>td,#Lieux [data-places] .place-detail>td{background:var(--wx-soft)}
+#Lieux [data-places] .place-detail>td{max-width:none;padding:15px 16px 18px;border-left:3px solid var(--wx-accent)}
+#Lieux .place-detail form{gap:10px}
+#Lieux .place-detail .ws-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+#Lieux .place-detail td>.actions{margin-top:10px}
+#Lieux .place-detail [data-op=deletePlace]{color:var(--wx-warn);margin-left:auto}
+#Lieux .place-map .ws-row{align-items:end}
+#Lieux .place-map small:empty{display:none}
+#Lieux .place-map .stack{gap:8px}
+#Lieux .place-map .ws-row .field{flex-basis:190px}
+@media(max-width:1250px){#Lieux .place-detail .ws-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 .ws-out details{padding:9px 12px;border:1px solid var(--line);border-radius:10px}
 .ws-out summary{cursor:pointer;color:var(--wx-accent);font-weight:600}
 .ws-out details[open]>summary{margin-bottom:10px}
@@ -1329,7 +1345,29 @@ const studioView=(()=>{
  function bindPlaces(n){
   const table=n.querySelector('table[data-places]'),body=table?.tBodies[0],headers=table?.tHead?.rows[0]?.cells;
   if(!body||headers?.length!==8)return;
-  const rows=[...body.rows];
+  const rows=[...body.rows],panels=new Map();
+  // Garder les contrôles d’origine et leur clé. La fiche s’étend sous
+  // la ligne, sans étirer la colonne des actions ni décaler les en-têtes.
+  for(const row of rows){
+   const details=row.cells[7]?.querySelector(':scope > details');
+   if(!details?.querySelector('form [name=lat]'))continue;
+   const panel=el('tr','place-detail'),cell=panel.insertCell();
+   panel.id='lieu-editor-'+row.sectionRowIndex;cell.colSpan=headers.length;
+   const summary=details.querySelector('summary');
+   summary.setAttribute('aria-controls',panel.id);
+   details.ontoggle=()=>{
+    if(details.open){
+     while(details.children.length>1)cell.append(details.children[1]);
+     panels.set(row,panel);row.after(panel);
+     summary.textContent='Replier';
+     row.scrollIntoView({block:'start',inline:'nearest'});
+     table.parentElement.scrollLeft=0
+    }else{
+     details.append(...cell.children);panel.remove();panels.delete(row);
+     summary.textContent='Modifier'
+    }
+   }
+  }
   function value(row){
    const cell=row.cells[placeColumn],text=(cell.dataset.sortValue??cell.textContent).trim();
    if(!text||text==='—')return null;
@@ -1348,7 +1386,10 @@ const studioView=(()=>{
     if(a===null||b===null)return Number(a===null)-Number(b===null);
     return placeOrder*(Array.isArray(a)?a[0]-b[0]||(a[1]??0)-(b[1]??0):comparePlaces(a,b))
    });
-   for(const {row} of sorted)body.append(row)
+   for(const {row} of sorted){
+    body.append(row);
+    if(panels.has(row))body.append(panels.get(row))
+   }
   }
   for(const th of headers){
    const title=th.textContent,trigger=button(title,'','link',()=>{
@@ -1364,7 +1405,16 @@ const studioView=(()=>{
   for(const form of n.querySelectorAll('form')){
    const lat=form.querySelector('input[name=lat]'),lon=form.querySelector('input[name=lon]');
    if(!lat||!lon)continue;
-   const panel=el('details'),body=el('div','stack');
+   const code=form.querySelector('input[name=code]'),row=form.closest('tr'),grid=form.querySelector('.ws-grid');
+   if(code&&!code.value){
+    const detected=row?.cells[2]?.textContent.trim();
+    code.placeholder=/^[A-Z0-9]{1,8}$/.test(detected)?'Automatique · '+detected:'Détection par OU'
+   }
+   if(grid&&form.querySelector('select[name=siteType]')){
+    const field=key=>form.elements.namedItem(key).closest('label');
+    grid.append(field('siteType'),field('aliases'),field('linkedCodes'),field('lat'),field('lon'))
+   }
+   const panel=el('details','place-map'),body=el('div','stack');
    panel.style.minWidth='0';
    panel.append(el('summary','','Chercher sur Google Maps'),body);
    body.append(el('small','','Adresse publique uniquement. Votre navigateur transmettra à Google Maps le texte saisi ci-dessous. Ne saisissez aucune information interne.'));
@@ -1372,7 +1422,7 @@ const studioView=(()=>{
    function line(title,placeholder,action,run){
     const row=el('div','ws-row'),label=el('label','field'),input=el('input'),go=button(action,'','outline'),note=el('small');
     input.autocomplete='off';input.spellcheck=false;input.placeholder=placeholder;
-    go.type='button';row.style.alignItems='end';note.setAttribute('role','status');
+    go.type='button';note.setAttribute('role','status');
     label.append(el('span','',title),input);row.append(label,go);body.append(row,note);
     const apply=e=>{
      e.preventDefault();e.stopPropagation();
@@ -1394,6 +1444,7 @@ const studioView=(()=>{
     const [x,y]=parts.map(Number);
     if(Math.abs(x)>90)return 'La latitude doit être comprise entre −90 et 90.';
     if(Math.abs(y)>180)return 'La longitude doit être comprise entre −180 et 180.';
+    if(x===0&&y===0)return 'La paire 0, 0 ne localise aucun lieu dans WAPTEXT.';
     lat.value=String(x);lon.value=String(y);
     return 'Coordonnées renseignées. Cliquez sur « Vérifier les changements » pour continuer.'
    });

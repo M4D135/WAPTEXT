@@ -53,7 +53,7 @@ function bridge(){
    assert.equal(await form.locator('[name=label]').inputValue(),'Brouillon');
    assert.equal(await query.inputValue(),address)
   }
-  for(const [text,notice] of [['1,2,3',/deux nombres/],['91,0',/latitude doit/],['0, -180.5',/longitude doit/]]){
+  for(const [text,notice] of [['1,2,3',/deux nombres/],['0, 0',/ne localise/],['91,0',/latitude doit/],['0, -180.5',/longitude doit/]]){
    await pair.fill(text);await pair.press('Enter');assert.match(await panel.innerText(),notice);
    assert.deepEqual(await coords(),['10','20'])
   }

@@ -255,7 +255,19 @@ function mock(views){
       await page.locator('#Lieux th button').first().click();
       for(const op of ['copyPlace','deletePlace']){
        await entry.locator('td:last-child > details > summary').click();
-       await invoke('Lieux',()=>entry.locator('[data-op='+op+']').click(),{op,key:'0'});
+       const panel=page.locator('#Lieux tr.place-detail');
+       await panel.waitFor();
+       assert.equal(await panel.locator('td').getAttribute('colspan'),'8');
+       assert(await panel.evaluate(n=>n.clientWidth===n.previousElementSibling.clientWidth));
+       assert.equal(await panel.locator('[name=code]').getAttribute('placeholder'),'Automatique · '+await entry.locator('td').nth(2).innerText());
+       await panel.locator('[name=town]').fill('Brouillon');
+       await page.locator('#Lieux th button').first().click();
+       assert.equal(await panel.evaluate(n=>n.previousElementSibling.cells[0].innerText),'Véga Atelier');
+       await entry.locator('td:last-child > details > summary').click();
+       await panel.waitFor({state:'detached'});
+       await entry.locator('td:last-child > details > summary').click();
+       assert.equal(await panel.locator('[name=town]').inputValue(),'Brouillon');
+       await invoke('Lieux',()=>panel.locator('[data-op='+op+']').click(),{op,key:'0'});
        if(op==='copyPlace'){
         const draft=page.locator('#Lieux details[open] form');
         assert.equal(await draft.locator('[name=town]').inputValue(),'Démo Albéa');
