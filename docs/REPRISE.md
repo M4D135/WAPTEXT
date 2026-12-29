@@ -1,6 +1,6 @@
-# Reprise de WAPTEXT 3.5-11
+# Reprise de WAPTEXT 3.5-12
 
-État du 29 décembre 2026. Repartir du tag `v3.5-11` ou de la branche `dev/console-3.5` après vérification de leur contenu. La branche principale conserve la référence 3.4-1. Les configurations privées restent hors des sources et des archives publiques. Lire [le relais](../RELAIS-CODEX.md), [la matrice](PARITE.md) et [la recette](RECETTE-WINDOWS.md).
+État du 29 décembre 2026. Repartir du tag `v3.5-12` ou de la branche `dev/console-3.5` après vérification de leur contenu. La branche principale conserve la référence 3.4-1. Les configurations privées restent hors des sources et des archives publiques. Lire [le relais](../RELAIS-CODEX.md), [la matrice](PARITE.md) et [la recette](RECETTE-WINDOWS.md).
 
 ## Reproduire sans serveur
 
@@ -52,6 +52,18 @@ La première lecture doit retrouver 1 896 fiches prêtes dans le jeu des 2 844 p
 | `48f5a55` | Détection du siège recevant déjà d’autres codes, proposition de réparation pour les anciens dossiers et coordonnées de destination |
 | `b944e7e` | Titres après authentification, état des libellés, répertoire partagé et retrait à la déconnexion |
 | `7bacb34` | Priorité aux vues déjà demandées, tests de l’épingle portable et dépannage AD sur fiche contrôlée |
+| `60cf5ca` | Parc WAPT & AD, relevés par compte et poste, filtres AD, groupes, suivi et aperçu des lots |
+| `553c1ab` | Modes Renommage et Maintenance, retour, raccourcis du tableau de bord et détail des widgets |
+| `269a67f` | Focus du sélecteur, rendu unique des indicateurs et représentation des données partielles |
+| `9797aff` | Légendes et jauges interactives, vues récentes, recherche par mots et animations allégées |
+| `7a1fa50` | Fonctionnalités de la console, privilèges Windows et WAPT, validation des opérations sensibles |
+| `b3ff2f1` | Six actions WAPT réglables séparément et contrôle des accès aux vues avant tout changement de lot ou de cible |
+
+Les préférences passent par `SaveStyle`. Tester le rejet de sauvegarde, la réouverture et le maintien de la liste de fonctions dans les packs. La console doit conserver une voie vers les réglages. Vérifier les informations de privilèges en session Windows standard, avec un processus élevé et avec un profil dédié sans délégation établie.
+
+Pour les comptes et les postes, conserver les sources distinctes dans `relationUsers`. Le moteur Rust vérifie le poste et la révision, puis remplace uniquement l’observation WMI. L’index de l’annuaire rapproche les comptes à partir du profil courant. Le passage par **Voir les observations** applique la même règle de transfert que l’explorateur.
+
+Pour les lots, rejouer les tests de `preview`, `prepareHost`, de la révision du parc et des brouillons. Ne jamais relancer un renommage pour vérifier le rangement. La comparaison et les brouillons restent en mémoire. Le journal de suivi exclut comptes, noms de postes et erreurs brutes pour le dépannage AD.
 
 Pour les titres, le pont natif annonce `reportDirectory`. Après `connect`, laisser la priorité à l’action demandée, puis envoyer une seule lecture `reports`. Les droits manquants et les titres individuels absents ou masqués sont deux cas distincts. Contrôler la déconnexion et le changement de compte.
 
@@ -73,7 +85,7 @@ Les vues doivent continuer à utiliser les mêmes panneaux de sélection, de cam
 
 ## Livraison
 
-[Compilation Windows x64](https://github.com/M4D135/WAPTEXT/actions/runs/52536047075) du code `7bacb34`. Le seul ZIP de la distribution doit correspondre octet pour octet à celui de cette exécution. Voir les [preuves de recette](RECETTE-WINDOWS.md) et la [procédure portable](CONFIGURATION.md). Conserver le lecteur des versions 1 à 3, le ZIP de la 3.5-2 et le mode commun sous ProgramData.
+[Compilation Windows x64](https://github.com/M4D135/WAPTEXT/actions/runs/52551426369) du code `b3ff2f1`. Le seul ZIP de la distribution doit correspondre octet pour octet à celui de cette exécution. Voir les [preuves de recette](RECETTE-WINDOWS.md) et la [procédure portable](CONFIGURATION.md). Conserver le lecteur des versions 1 à 3, le ZIP de la 3.5-2 et le mode commun sous ProgramData.
 
 La console et le préparateur partagent la projection des sources de sites. Rejouer les tests des deux projets pour toute modification de cet import. Conserver les zéros initiaux des services. L’enveloppe de configuration schéma 1 est lue par projection des champs autorisés, sans authentification de son empreinte. Les tests ne doivent utiliser que des données fictives.
 

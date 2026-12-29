@@ -1,14 +1,29 @@
 # Sites et configuration portable
 
-[**Télécharger la version portable pour Windows x64**](https://github.com/M4D135/WAPTEXT/releases/download/v3.5-11/WAPTEXT-3.5-11-Portable-x64.zip)
+[**Télécharger la version portable pour Windows x64**](https://github.com/M4D135/WAPTEXT/releases/download/v3.5-12/WAPTEXT-3.5-12-Portable-x64.zip)
 
-La version 3.5-11 tient dans **une seule archive**. Extrayez tout le ZIP dans un dossier Windows local accessible en écriture. Conservez les ressources Web, les chargeurs WebView2 et les licences à leur emplacement. Le moteur WebView2 Evergreen x64 doit être disponible. La préparation hors ligne fonctionne sans serveur WAPT ni droit administrateur. Pour compléter les codes depuis Active Directory, utilisez un poste Windows du domaine concerné avec accès en lecture aux unités de sites.
+La version 3.5-12 tient dans **une seule archive**. Extrayez tout le ZIP dans un dossier Windows local accessible en écriture. Conservez les ressources Web, les chargeurs WebView2 et les licences à leur emplacement. Le moteur WebView2 Evergreen x64 doit être disponible. La préparation hors ligne fonctionne sans serveur WAPT ni droit administrateur. Pour compléter les codes depuis Active Directory, utilisez un poste Windows du domaine concerné avec accès en lecture aux unités de sites.
 
 | Besoin | Programme du dossier extrait |
 | --- | --- |
 | Modifier le dossier portable et travailler sur le parc | `WAPTEXT.exe` à la racine. Le marqueur `WAPTEXT.portable` active la sauvegarde automatique. |
 | Préparer un nouveau fichier à partir de plusieurs sources | [WAPTEXT Config 1.1.10](../Atelier/README.md) dans `Config/WAPTEXT-Config.exe`. Exemples fictifs dans `Config/Exemples`. |
 | Contrôler le fichier actif ou utiliser le banc hors ligne | `waptext-cli.exe` à la racine. Les mesures sont dans `Banc` et les recettes dans `Banc/Recettes`. |
+
+## Choisir les fonctionnalités
+
+Ouvrez **Configuration → Réglages et transferts → Fonctionnalités**. Utilisez la recherche, puis décochez les fonctions à masquer. Le choix en tête de rubrique s’applique uniquement aux lignes qui correspondent à votre recherche. Effacez le filtre pour agir sur toute la rubrique. Les modifications restent en attente jusqu’à **Appliquer**.
+
+- Les modes **Un poste**, **Par lot** et **Rangement OU** restent indépendants. La rubrique **Renommage** ouvre le premier mode disponible. Le même principe s’applique à **Maintenance**.
+- Pour conserver une vue sans son action sensible, désactivez l’action seule. Par exemple, laissez **Explorateur AD** coché et retirez **Déverrouiller un utilisateur**.
+- Dans **Déploiement**, vous pouvez couper séparément **Installer**, **Désinstaller**, **Auditer un paquet**, **Auditer les postes**, **Actualiser l’index** et **Mettre à niveau**. Pour conserver le suivi sans permettre la préparation des envois, décochez **Envoi des actions WAPT**.
+- Si une vue est désactivée, les raccourcis vers cette vue laissent la cible et le lot en place. Désactiver **Déplacement dans l’annuaire** écarte aussi le déplacement associé à un renommage.
+- **Animations** laisse la priorité au réglage de réduction des mouvements de Windows. Les raccourcis **Vues récentes et retour** ne conservent que les identifiants des vues de cette session.
+- **Annuler** écarte les changements en attente. **Tout réactiver** puis **Appliquer** annule les choix enregistrés. L’accès aux réglages reste disponible. En cas d’échec de l’écriture, contrôlez le message et le retour aux préférences précédentes.
+
+En mode portable, la console sauvegarde le tableau des identifiants désactivés dans `appearance.display.disabled` du fichier maître. Les packs complets JSON et ZIP le conservent avec l’affichage. Une ancienne source sans cette liste préserve le choix existant lors d’une fusion. La réinitialisation de l’affichage fournit une liste vide. Le format initial du préparateur distinct reste limité aux sites et au thème.
+
+Ces options concernent les fonctions répertoriées de l’interface. Elles ne constituent pas une politique de sécurité. Les données utilisées par plusieurs vues peuvent rester chargées. La CLI autonome, les autorisations du serveur et les délégations d’annuaire restent indépendantes. Les confirmations sensibles restent obligatoires.
 
 ## Enregistrer dans le dossier portable
 

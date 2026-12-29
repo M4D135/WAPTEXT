@@ -2,6 +2,30 @@
 
 L’écran **Annuaire → Explorateur AD** consulte les unités d’organisation, les conteneurs et leurs objets avec le compte d’annuaire actif. Ouvrir cet écran ne déclenche aucune requête LDAP.
 
+## Vérifier le compte utilisé
+
+Dans **Configuration → Comptes**, contrôlez l’identité Windows de la console, son élévation et l’état du groupe Administrateurs locaux. Une appartenance filtrée par Windows peut apparaître avec le groupe inactif. Ces informations proviennent du jeton du processus local. Le diagnostic ne restitue pas la liste des groupes du jeton.
+
+Le bouclier de la barre d’assistance mène à l’usage correspondant. Contrôlez le profil retenu pour l’annuaire, les postes distants et les mots de passe gérés. Les privilèges de la console locale ne démontrent aucune délégation sur une unité ou un compte AD.
+
+**Droits de la session WAPT** réutilise les droits déclarés par le serveur lors du relevé. La synthèse montre jusqu’à 128 entrées reconnues, sans empreinte de certificat. Une absence de données laisse les droits indéterminés. Vérifiez le périmètre avant l’opération. La déconnexion retire cette synthèse.
+
+Pour une réactivation ou un déverrouillage, relisez l’identité et les conséquences de la demande. **Annuler** reçoit le focus initial. L’action reste inactive jusqu’à ce que vous cochiez la vérification de la cible. Échap abandonne la décision en cours.
+
+## Retrouver les postes d’un utilisateur
+
+Depuis **Postes**, cliquez sur un utilisateur ou ouvrez **Vue du poste → Utilisateurs**. Chaque compte regroupe ses propres observations.
+
+| Source | Signification |
+| --- | --- |
+| Session signalée par WAPT | Compte renvoyé dans la liste des utilisateurs connectés au moment du relevé |
+| Dernier compte connu | Historique du poste. Une observation historique seule ne permet pas de transférer le poste |
+| Console Windows · WMI | Valeur de `Win32_ComputerSystem.UserName` dans le relevé WMI disponible sur le serveur WAPT |
+
+**Lire le relevé WMI** consulte le serveur pour un seul UUID de l’inventaire courant, sans connexion directe au poste. Un inventaire sans compte de console efface l’ancienne observation WMI. Une lecture refusée ou incohérente ne remplace aucune observation. La date affichée correspond à la source ou à l’inventaire qui l’accompagne. Vérifiez la présence de la personne avant toute assistance.
+
+**Voir les observations** ouvre **Utilisateurs et postes** sur le compte exact. Si un filtre de sélection limite les résultats, retirez-le depuis cette vue pour consulter le reste du parc. Les liens ambigus ou discordants restent à examiner. **Rechercher dans l’annuaire** prépare la recherche pour le compte choisi. Les noms qualifiés d’un autre domaine restent sans lien. **Préparer ce poste** ouvre la préparation d’une fiche sans remplacer le lot.
+
 ## Choisir une unité
 
 1. Dans **Configuration → Entreprise**, vérifier la branche de lecture. En profil générique, choisir une OU située sous le domaine Windows actif. Si le profil vient de changer, rouvrir l’application.
@@ -27,6 +51,20 @@ Le filtre de l’arbre porte sur toutes les branches déjà lues, même repliée
 | Entrée ou Espace | Choisir le périmètre de recherche |
 | F5 | Actualiser la branche sélectionnée |
 
+## Comprendre l’état d’un utilisateur
+
+Le filtre de la liste distingue les comptes verrouillés, les mots de passe expirés, les changements obligatoires et les comptes expirés ou arrivant à échéance sous 14 jours. La fiche affiche les dates disponibles en UTC. Les états absents restent indéterminés.
+
+- La [date d’expiration du compte](https://learn.microsoft.com/en-us/windows/win32/adschema/a-accountexpires) est indépendante de celle du mot de passe. Les deux valeurs spéciales de non-expiration du compte sont reconnues.
+- La [dernière modification du mot de passe](https://learn.microsoft.com/en-us/windows/win32/adschema/a-pwdlastset) et l’option de non-expiration permettent de reconnaître une obligation de changement à la prochaine connexion.
+- La [dernière connexion répliquée](https://learn.microsoft.com/en-us/windows/win32/adschema/a-lastlogontimestamp) est approximative. Elle ne permet pas d’identifier un poste actif.
+
+## Comparer deux fiches
+
+Ouvrez **Lire la fiche et les groupes**, puis **Comparer les groupes directs → Définir comme référence A**. Ouvrez le détail d’un autre utilisateur ou d’un autre ordinateur du même type. Le comparatif distingue les groupes communs et ceux visibles d’un seul côté. Les groupes homonymes sont distingués par leur chemin complet. Une vue partielle impose de vérifier les différences dans l’annuaire.
+
+Le lien d’un membre ou d’un groupe vérifie le chemin exact dans son unité parente. Le comparatif reste disponible dans l’onglet **Comparer les groupes**. Il ne modifie aucune appartenance et ne calcule pas les droits effectifs.
+
 ## Dépanner un compte
 
 Recherchez le compte, ouvrez son nom puis sélectionnez **Lire la fiche et les groupes**. La fiche distingue l’activation du compte et son verrouillage. Une date de verrouillage s’affiche en UTC si le serveur la fournit et si le compte est encore verrouillé.
@@ -44,6 +82,8 @@ Le déverrouillage d’un utilisateur et sa réactivation sont deux opérations 
 3. Vérifiez le résultat. Si une réponse manque, si le compte a changé ou si le serveur refuse, relisez la fiche avant de décider de la suite. WAPTEXT ne renouvelle jamais l’écriture automatiquement. Le relevé antérieur reste daté. **Actualiser** remet la liste à jour.
 
 La console contrôle le GUID et le chemin, relit la valeur à modifier puis adresse une seule demande au [GUID de l’objet](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-adts/92a54869-38d7-4e71-a3be-5f67a0dcdd7e). Elle retire uniquement le [drapeau de désactivation](https://learn.microsoft.com/en-us/troubleshoot/windows-server/identity/useraccountcontrol-manipulate-account-properties) ou remet à zéro la date de verrouillage, sans modifier le mot de passe. Elle vérifie le résultat sur la même connexion avant de recharger la fiche. Une modification concurrente ou un délai de réplication peuvent exiger une nouvelle lecture. Une autre application peut déplacer l’objet pendant l’opération. Limitez les droits de modification de l’opérateur aux unités gérées.
+
+Après confirmation, **Déploiement → Suivi des opérations** indique si le dépannage a été vérifié, s’il a échoué ou s’il reste à contrôler. Les lectures et les annulations ne créent pas d’intervention. Le bilan de session de ces opérations ne contient ni l’identité du compte ni l’erreur brute.
 
 ## Limites et contrôle
 

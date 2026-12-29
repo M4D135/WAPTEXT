@@ -1,6 +1,20 @@
-# Recette Windows de WAPTEXT 3.5-11
+# Recette Windows de WAPTEXT 3.5-12
 
-Le 29 décembre 2026, [GitHub Actions sur Windows x64](https://github.com/M4D135/WAPTEXT/actions/runs/52536047075) a construit le [code 7bacb34](https://github.com/M4D135/WAPTEXT/commit/7bacb34). Le [test sur le bureau Windows](https://github.com/M4D135/WAPTEXT/actions/runs/52538347776) réutilise le ZIP issu de cette compilation. La [recette 3.5-10](https://github.com/M4D135/WAPTEXT/blob/v3.5-10/docs/RECETTE-WINDOWS.md) reste disponible.
+Le 29 décembre 2026, [GitHub Actions sur Windows x64](https://github.com/M4D135/WAPTEXT/actions/runs/52551426369) a construit le [code b3ff2f1](https://github.com/M4D135/WAPTEXT/commit/b3ff2f1). Le [test sur le bureau Windows](https://github.com/M4D135/WAPTEXT/actions/runs/52554399288) réutilise le ZIP issu de cette compilation. La [recette 3.5-11](https://github.com/M4D135/WAPTEXT/blob/v3.5-11/docs/RECETTE-WINDOWS.md) reste disponible.
+
+## Parc WAPT & AD
+
+Dans Chromium, un essai hors ligne désactive les 93 options. Seule la page des réglages reste accessible. La réactivation rétablit les 31 entrées du menu. Les tests de la console vérifient aussi le retour du champ paquet après réactivation, le refus de préparer une installation directe ou en campagne, et la conservation des noms saisis. Les tests de préférences contrôlent le retrait des raccourcis, le repli sur le mode disponible, l’annulation après refus d’écriture et la restauration des fonctions. Les tests du fichier maître couvrent les préférences dans les formats JSON et ZIP et les mises à jour sur disque. Le diagnostic différencie la présence du groupe Administrateurs locaux, son activation et l’élévation. Les réponses simulées couvrent les profils dédiés et l’effacement des droits WAPT à la déconnexion.
+
+La confirmation AD reste bloquée sans vérification de la cible. Le test d’envoi WAPT impose une saisie pour un seul poste et rejette un nombre erroné dans un lot. Le test de Supervision parcourt la légende des anneaux et le point de courbe associé au clavier. Aucun ordre réel ne part pendant ces tests.
+
+Le menu regroupe 35 vues en 31 entrées. Les contrôles à 510, 780 et 1 280 pixels vérifient le mode actif, le passage par « Par lot » au clavier et le retour à la vue précédente. Le tableau de bord attend sa première ouverture avant d’animer les cinq indicateurs. Les essais couvrent la réduction des mouvements et l’absence de relance au filtrage.
+
+Le détail du widget « Connexion » ouvre les 77 postes hors ligne sur 384. Le test vérifie la recherche locale, Échap, le focus et le passage en barres pour les anneaux incomplets. Un contrôle complémentaire sur 3 000 postes fictifs retrouve les 600 fiches hors ligne à l’ouverture du groupe et conserve ce filtre au retour, avec et sans animations.
+
+Le pont simulé contrôle le clic sur un utilisateur, la clé de la recherche d’annuaire, les observations de session et d’historique, les réponses WMI périmées, incohérentes, refusées ou vides et la préservation des brouillons. Le scénario de lot distingue un poste recevable, deux lignes répétées et un absent. Le retour en correction conserve la saisie.
+
+Les tests Rust couvrent les échéances, les groupes homonymes, la comparaison de fiches partielles, les changements de compte et les constats de dépannage. La préparation vérifie les identités avant ajout. La reprise du rangement dans le navigateur ne transmet aucune écriture à l’ouverture.
 
 ## Rapports et comptes
 
@@ -45,7 +59,7 @@ Le second CSV retire l’alias Siege. Le service de préproduction passe de 007 
 
 Dans **Actions → WAPTEXT Windows x64 DEV**, choisir la branche de développement. Lancer le workflow en laissant le champ `portable_run` vide. Après la construction, lancer le même workflow avec le numéro de cette exécution dans `portable_run`. Les artefacts sont conservés sept jours. Le contrôle vérifie la provenance et le SHA-256 avant extraction. Le [script de bureau](../Tests/bureau-portable.ps1) exige le profil Windows éphémère du runner GitHub.
 
-1. Vérifier le marqueur portable et l’absence de fichier maître dans le ZIP extrait. Lancer `WAPTEXT.exe --verifier --outil Pack`. Le signal WebView2 est arrivé en 8 548 ms, lancement du processus compris. Cette sonde laisse le dossier sans fichier maître.
+1. Vérifier le marqueur portable et l’absence de fichier maître dans le ZIP extrait. Lancer `WAPTEXT.exe --verifier --outil Pack`. Le signal WebView2 est arrivé en 11 556 ms, lancement du processus compris. Cette sonde laisse le dossier sans fichier maître.
 2. Ouvrir `Config/WAPTEXT-Config.exe`. Choisir **Fichiers** pour charger le CSV fictif sans identifiants puis le JSON de préproduction décrit ci-dessus. Le test ne renseigne aucun rattachement à la main.
 3. Cliquer sur **Analyser la sélection**, puis utiliser **Exporter le ZIP** et **Créer WAPTEXT-Master.json** dans un dossier vide dont le chemin contient un espace. Vérifier les deux chemins affichés dans **Fichier relu et vérifié**, la présence des fichiers et celle du bouton **Ouvrir le dossier**. L’ouverture de l’Explorateur reste à contrôler manuellement.
 4. Comparer les empreintes des deux JSON, celui du ZIP et celui enregistré seul. Elles sont identiques. Vérifier les trois fiches, la latitude 46,5 du site AA, le service 015 de BB, le rattachement de BB à AA et le service de préproduction 007. Le lieu QZ doit garder son alias, sa latitude 46,7 et le service 024. Le motif et les sections brutes de la configuration ne doivent pas apparaître dans les copies. Les chemins d’annuaire doivent rester absents.
@@ -56,18 +70,18 @@ Dans **Actions → WAPTEXT Windows x64 DEV**, choisir la branche de développeme
 
 ## Vérifications complémentaires
 
-PC de recette Windows 11, build 26300. Le ZIP vérifié a été extrait sans profil de production. WebView2 a répondu en 2 303 ms. La console a enregistré les thèmes, importé deux sources et exporté le JSON et le ZIP avant enregistrement direct. Les 12 widgets et trois diapositives sont restés présents après réouverture. Le contrôle a couvert une préproduction sans parent, un siège ayant déjà un autre lien, la proposition sans saisie et le maintien du premier lien. Tri par site dans les deux sens, ouverture de la fiche, option de recherche sans envoi, duplication annulée, suppression confirmée et restauration vérifiées. Les 16 recettes CLI et la projection de démonstration ont réussi.
+Sur un second PC sous Windows 11 x64 et dans un dossier isolé, WebView2 a répondu en 2 870 ms. La console du ZIP a sauvegardé les thèmes, importé deux sources et exporté le JSON et le ZIP avant enregistrement direct. Les 12 widgets et trois diapositives sont restés présents après réouverture. Le contrôle a couvert une préproduction sans parent, un siège ayant déjà un autre lien, la proposition sans saisie et le maintien du premier lien. Le tri par site dans les deux sens, l’ouverture de la fiche, l’option de recherche sans envoi, la duplication annulée, la suppression confirmée et la restauration ont réussi. Les 16 recettes CLI et la projection de démonstration ont abouti.
 
-Dans Edge sur le même PC, une copie de la page du ZIP avec pont simulé a vérifié la lecture des titres, l’actualisation depuis le widget, la purge à la déconnexion et la confirmation de déverrouillage d’un utilisateur fictif. La première lecture de la sortie du navigateur a échoué. Les deux contrôles ont ensuite été vérifiés séparément par un repère de rendu activé après les assertions.
+Sur le même PC, Edge a exécuté trois scénarios avec un pont simulé et la page du ZIP. Le premier vérifie les titres, le renouvellement de la liste depuis le widget, la loupe, le groupe dans Postes et le retour, puis l’effacement à la déconnexion. Le deuxième contrôle la case obligatoire avant déverrouillage d’un utilisateur fictif. Le troisième passe du poste au compte lu par WMI, à la recherche AD et à la préparation du poste. Il désactive les 93 options et vérifie que la préparation d’une installation reste bloquée avant de restaurer les 31 entrées du menu.
 
-WAPTEXT Config a démarré sur le PC. Le pilote de test n’a pas identifié la boîte de sélection après « Fichiers » sur ce bureau. L’import et les deux exports de Config sont vérifiés sur le bureau Windows de GitHub Actions.
+WAPTEXT Config a démarré sur ce second PC. Le pilote a trouvé le bouton « Fichiers », puis a expiré sans détecter le sélecteur. Les deux exports du préparateur ont été vérifiés sur le bureau Windows de GitHub Actions.
 
 | Environnement | Résultats |
 | --- | --- |
-| Windows x64, construction | 537 tests Rust réussis, tous programmes confondus. Contrôle de compilation de toutes les cibles. Cinq avertissements de fonctions inutilisées dans la bibliothèque de test. |
+| Windows x64, construction | 568 tests Rust réussis, tous programmes confondus. Contrôle de compilation de toutes les cibles. Cinq avertissements de fonctions inutilisées dans la bibliothèque de test. |
 | Windows x64, adaptateurs | Sept tests Python des horaires, contrôle des cinq points d’entrée de l’adaptateur sur processus simulés, quatre aperçus horaires. Contrôle du marqueur neuf, des JSON v1 à v3, d’une archive antérieure et du refus sans repli. |
-| Windows x64, interface | 48 suites JavaScript, dont les parcours Chromium hors ligne, l’enregistrement automatique, les quatre reçus d’export, les filtres par site et les transferts de sélection. Ces parcours utilisent des réponses simulées. |
-| macOS | 437 tests de bibliothèque avec le moteur Windows provenant du ZIP 3.5-10, 60 tests du préparateur et 48 suites JavaScript. Relecture des imports dans les deux ordres, enveloppe et JSON brut, export des sites et comparaison du fichier maître avec celui de l’archive ZIP. Le sélecteur Windows est remplacé par un dossier temporaire dans cet essai. |
+| Windows x64, interface | 49 suites JavaScript, dont les parcours Chromium hors ligne, l’enregistrement automatique, les quatre reçus d’export, les filtres par site et les transferts de sélection. Ces parcours utilisent des réponses simulées. |
+| macOS | 467 tests de bibliothèque avec le moteur Windows provenant du ZIP 3.5-10, 60 tests du préparateur et 49 suites JavaScript. Relecture des imports dans les deux ordres, enveloppe et JSON brut, export des sites et comparaison du fichier maître avec celui de l’archive ZIP. Le sélecteur Windows est remplacé par un dossier temporaire dans cet essai. |
 | Archive | Vérification indépendante des 34 fichiers du ZIP. Trois exécutables, deux chargeurs WebView2 vérifiés, ressources, licences, marqueur, exemples, 16 recettes et trois rapports. Absence de configuration active et d’installateur. |
 
 ## Temps de calcul
@@ -76,13 +90,13 @@ Dans la CLI Windows, trois séries de 50 mesures après cinq échauffements sur 
 
 | Opération | Série 1 | Série 2 | Série 3 |
 | --- | ---: | ---: | ---: |
-| Filtre cumulatif | 747 / 798 | 765,5 / 798 | 759,5 / 868 |
-| Répartition des sites | 444 / 494 | 447 / 499 | 450,5 / 678 |
-| Plan de vagues | 3 744,5 / 5 361 | 3 735,5 / 3 953 | 3 649 / 4 165 |
+| Filtre cumulatif | 866 / 895 | 876 / 911 | 855,5 / 916 |
+| Répartition des sites | 578,5 / 712 | 487,5 / 535 | 479,5 / 538 |
+| Plan de vagues | 4 330,5 / 4 792 | 4 295,5 / 6 341 | 4 271 / 4 412 |
 
 Les 16 recettes ont réussi et `selection.audit` a retrouvé 1 896 fiches prêtes. Le catalogue des commandes a été comparé au fichier de référence.
 
-Sur macOS arm64, le [banc des vues](../Tests/bench-vues.js) a exécuté vingt cycles dans Chromium 159, sur 3 000 postes synthétiques, sans erreur. Les médianes et 95ᵉ percentiles sont de 38,5 et 50,8 ms pour le filtre, 47,1 et 68,3 ms pour la pagination, 33,4 et 34,3 ms pour l’ouverture de fiche. Ces mesures concernent le navigateur hors ligne avec un moteur simulé.
+Sur macOS arm64, le [banc des vues](../Tests/bench-vues.js) a exécuté vingt cycles dans Chromium 159, sur 3 000 postes synthétiques, sans erreur. Les médianes et 95ᵉ percentiles sont de 49,8 et 56,3 ms pour le filtre, 57,4 et 72,6 ms pour la pagination, 33,5 et 48,1 ms pour l’ouverture de fiche. Ces mesures concernent le navigateur hors ligne avec un moteur simulé.
 
 ## Limites
 

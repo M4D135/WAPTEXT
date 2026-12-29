@@ -11,6 +11,19 @@ Dans **Parc → Supervision**, préparez un tableau pour le suivi du parc et une
 
 **Pour essayer sans connexion**, choisissez **Essayer la démonstration** avant de charger le parc. Les 2 844 postes sont fictifs. Vous pouvez composer un tableau, présenter les pages et exporter un exemple. Les épingles du compte et les liens vers les postes sont indisponibles. **Quitter la démo** ou changer de vue efface les modifications de cet essai. Les fichiers d’exemple que vous avez explicitement exportés restent sur le disque.
 
+## Examiner un widget
+
+Dans un tableau chargé depuis le parc, cliquez sur le nombre de **seuils atteints** pour rejoindre le premier indicateur en alerte. Chaque clic passe au suivant. La loupe **Agrandir** ouvre le détail hors du mode de personnalisation. Vous pouvez aussi atteindre la loupe avec Tab puis appuyer sur Entrée.
+
+- Vérifiez la source, la date et le périmètre indiqués au-dessus du graphique. Les petites proportions positives arrondies à zéro s’affichent sous la forme « < 0,1 % ».
+- Cherchez une valeur sous le graphique. La recherche ignore les accents et ne modifie ni le graphique ni les filtres du parc. Les résultats s’affichent par pages de 30, y compris les catégories regroupées sous « Autres » dans le graphique.
+- Une flèche signale une ligne reliée à des postes. Cliquez dessus pour ouvrir ce groupe dans **Postes**. **Alt + ←** revient à **Supervision**. Pour fermer simplement le détail, appuyez sur **Échap**.
+- Une série chronologique, une mesure de rapport ou un décompte de rapport tronqué ne se prête pas à un anneau. La vue affiche alors des barres et indique la raison. Le réglage du widget reste enregistré.
+
+Sur les indicateurs chiffrés, la petite jauge représente la part du périmètre concernée. Pour le total filtré, elle compare le résultat au parc complet. Dans une légende, les flèches ou le survol mettent en évidence la catégorie et son repère sur l’anneau ou la courbe. Début et Fin rejoignent les extrémités de la légende. La consultation ne modifie pas les données de la présentation.
+
+Les graphiques s’animent à l’ouverture. La réduction des animations dans Windows est respectée. Les filtres du tableau de bord ne rejouent pas l’animation des indicateurs à chaque frappe.
+
 ## Personnaliser un tableau
 
 La liste en haut de la vue permet de passer d’un tableau à l’autre. Vous pouvez créer **8 tableaux** de **40 widgets** chacun. Les modèles proposés sont **Vue d’ensemble**, **Implantation**, **Maintenance**, **Équipement** et **Tableau vide**.

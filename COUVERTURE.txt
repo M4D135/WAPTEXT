@@ -1,4 +1,4 @@
-WAPTEXT 3.5-11 | Périmètre fonctionnel et limites
+WAPTEXT 3.5-12 | Périmètre fonctionnel et limites
 
 WAPTEXT réunit la consultation du parc WAPT, l’exploration de l’annuaire et
 la préparation des changements de nom ou d’unité. Plusieurs fonctions des
@@ -93,15 +93,24 @@ Sites et carte                                                   | Disponible
   et ses couches sont décrits dans docs/CARTE.md. Le lieu de rattachement
   ne permet pas de déduire la position physique du poste.
 
+Personnalisation et visibilité des accès                       | Disponible
+  Les vues et les actions proposées dans Fonctionnalités suivent les
+  préférences d’affichage de la console. L’écran des réglages et les
+  confirmations sensibles restent accessibles. Le diagnostic local
+  distingue l’élévation du processus et le groupe Administrateurs.
+  Les profils distants et les habilitations déclarées par WAPT sont
+  affichés séparément. Les délégations réelles restent à contrôler.
+
 Console et suivi des opérations                                 | Partiel
-  La navigation regroupe 35 vues en huit rubriques. Les campagnes
+  Le menu regroupe 35 vues en 31 entrées et huit rubriques. Les modes
+  de renommage et de maintenance partagent leur sélecteur. Les campagnes
   traitent plusieurs paquets avec confirmation et relecture par étape.
   Le suivi des files, les extraits de journaux et les rapports dépendent
   de la version, des modules et des droits. Voir docs/PARITE.md et
   docs/SUIVI-REQUETES.md pour les limites et les preuves de recette.
 
 Configuration et distribution                                   | Disponible
-  WAPTEXT-3.5-11-Portable-x64.zip est l’unique archive de distribution.
+  WAPTEXT-3.5-12-Portable-x64.zip est l’unique archive de distribution.
   WAPTEXT.exe, waptext-cli.exe et WAPTEXT.portable sont à la racine avec
   les ressources et les licences. Banc contient les mesures et les fichiers
   Banc\Recettes\*.wx. Config contient l’atelier, sa notice et ses exemples.
@@ -275,6 +284,9 @@ Suivi des recherches et consultation hors connexion             | Partiel
   pas à conclure à une suppression. Aucune base externe n’est synchronisée.
 
 Fiches des utilisateurs, des postes et des groupes              | Partiel
+  Les filtres distinguent le verrouillage calculé, le mot de passe expiré,
+  le changement obligatoire, le compte expiré ou à échéance sous 14 jours.
+  Les dates dépendent des attributs visibles. La dernière connexion est indicative.
   Ouvrez un résultat, puis « Lire la fiche et les groupes » pour actualiser
   les champs visibles. Consultez les groupes directs et, pour un groupe,
   ses membres directs. Comparez les appartenances de deux fiches avec A et B.
@@ -283,6 +295,10 @@ Fiches des utilisateurs, des postes et des groupes              | Partiel
   imbriqués et les droits effectifs ne sont pas déduits.
 
 Rapprochement entre annuaire et inventaire                       | Disponible
+  La colonne Utilisateur rejoint la fiche. Le relevé WMI à la demande
+  provient de l’agent via le serveur. Le dernier compte connu reste séparé.
+  Les observations uniquement historiques et les divergences ne suffisent
+  pas pour transférer des postes depuis le rapprochement.
   Dans « Utilisateurs et postes », filtrez les comptes observés sur plusieurs
   machines ou les postes sans utilisateur indiqué. Préparez une recherche
   dans l’annuaire à partir d’un compte ou d’un poste.
@@ -337,6 +353,9 @@ Sites, services et conventions de nommage                       | Disponible
   restent réservés à ce modèle. Seuls les sites compatibles sont repris.
 
 Préparation de lots et numéros disponibles                      | Partiel
+  Préparez une seule fiche sans remplacer le lot. Un nom déjà présent
+  renvoie à sa ligne si l’identité est encore valide. Le collage propose
+  un aperçu par motif et un ajout volontaire des seules lignes recevables.
   Partez de la sélection WAPT ou collez une liste de noms. Chaque poste
   doit figurer dans le parc WAPT. Préparez des propositions de nom ou de
   rangement, excluez des numéros, corrigez une fiche ou retirez-la du lot.
@@ -353,6 +372,8 @@ Rangement et renommage d’un poste distant                       | Disponible
   redémarrage. Vérifiez le nom et l’unité avant toute reprise.
 
 Suivi des interventions                                         | Partiel
+  La réactivation et le déverrouillage d’un compte AD apparaissent après
+  confirmation avec leur constat, sans identité dans le bilan.
   Le journal de session conserve jusqu’à 256 opérations prises en charge.
   Contrôlez les résultats et les vérifications restantes. Enregistrez le
   bilan avant de fermer la session si vous devez en conserver une trace.
