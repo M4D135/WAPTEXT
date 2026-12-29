@@ -1,6 +1,6 @@
-# Reprise de WAPTEXT 3.5-14
+# Reprise de WAPTEXT 3.5-15
 
-État du 29 décembre 2026. Repartir du tag `v3.5-14` ou de la branche `dev/console-3.5` après vérification de leur contenu. La branche principale conserve la référence 3.4-1. Les configurations privées restent hors des sources et des archives publiques. Lire [le relais](../RELAIS-CODEX.md), [la matrice](PARITE.md) et [la recette](RECETTE-WINDOWS.md).
+État du 29 décembre 2026. Repartir du tag `v3.5-15` ou de la branche `dev/console-3.5` après vérification de leur contenu. La branche principale conserve la référence 3.4-1. Les configurations privées restent hors des sources et des archives publiques. Lire [le relais](../RELAIS-CODEX.md), [la matrice](PARITE.md) et [la recette](RECETTE-WINDOWS.md).
 
 ## Reproduire sans serveur
 
@@ -62,6 +62,10 @@ La première lecture doit retrouver 1 896 fiches prêtes dans le jeu des 2 844 p
 | `58a442f` | Reprise du seul rangement par double contrôle des identités, indices de délégation et plafond des relevés commun au profil |
 | `15d9d0c` | Présentation des compteurs de groupes et de relevés |
 | `2900f10` | Ajout et retrait directs, saisie Windows, filtres LDAP bornés et cinq options |
+| `817e9a3` | Création et suppression de groupes vides, activité, échéance du mot de passe, responsable, historique individuel et trois options |
+| `23f5b92` | Distinction entre refus et interruption Windows, contrôle du GUID dans le résultat de suppression |
+
+Consulter la [couverture de l’annuaire](COUVERTURE-ANNUAIRE.md) et la [recette des groupes](ANNUAIRE.md#recette-sur-un-domaine-de-test). Le dernier contrôle couvre les parcours de l’interface 2.1.10 et les 15 familles de son catalogue fonctionnel. Les 993 entrées recensées ne constituent pas 993 essais exécutés. Les sources de référence restent privées.
 
 Pour la recette AD isolée, tester un premier ajout et un dernier retrait depuis les deux fiches, un homonyme, une délégation refusée et la réplication. Vérifier la fermeture de la saisie, le changement avec ancien mot de passe, la réinitialisation avec et sans obligation et le refus par la stratégie. Aucun essai de connexion automatique. Le banc hors domaine ne valide pas les écritures.
 

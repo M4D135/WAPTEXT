@@ -1,4 +1,4 @@
-WAPTEXT 3.5-14 | Périmètre fonctionnel et limites
+WAPTEXT 3.5-15 | Périmètre fonctionnel et limites
 
 WAPTEXT réunit la consultation du parc WAPT, l’exploration de l’annuaire et
 la préparation des changements de nom ou d’unité. Plusieurs fonctions des
@@ -110,7 +110,7 @@ Console et suivi des opérations                                 | Partiel
   docs/SUIVI-REQUETES.md pour les limites et les preuves de recette.
 
 Configuration et distribution                                   | Disponible
-  WAPTEXT-3.5-14-Portable-x64.zip est l’unique archive de distribution.
+  WAPTEXT-3.5-15-Portable-x64.zip est l’unique archive de distribution.
   WAPTEXT.exe, waptext-cli.exe et WAPTEXT.portable sont à la racine avec
   les ressources et les licences. Banc contient les mesures et les fichiers
   Banc\Recettes\*.wx. Config contient l’atelier, sa notice et ses exemples.
@@ -347,8 +347,13 @@ Dépannage des comptes dans l’annuaire                          | Partiel
   les écritures restent à vérifier sur une unité de recette.
   Ajout ou retrait individuel sur les groupes directs autorisés.
   Changement et réinitialisation du mot de passe utilisateur avec saisie
-  native et contrôle de l’état. Le calcul exhaustif des privilèges et la
-  création ou suppression de groupes restent hors périmètre.
+  native et contrôle de l’état. Création d’un groupe vide dans une unité
+  gérée et suppression individuelle après contrôle des liens visibles,
+  des protections et de l’identité. Aucune suppression en cascade.
+  La fiche permet de revoir les lectures de la session par identité.
+  Les filtres distinguent l’activité de l’utilisateur, l’expiration
+  du compte et celle du mot de passe. Les droits effectifs exhaustifs
+  et les écarts restants sont détaillés dans docs/COUVERTURE-ANNUAIRE.md.
   « Comptes » gère les profils de connexion de WAPTEXT. « Droits et ACL »
   concerne les autorisations du serveur WAPT. Ces deux écrans ne modifient
   pas les comptes de l’annuaire.

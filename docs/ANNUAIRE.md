@@ -67,6 +67,10 @@ Le filtre de la liste distingue les comptes verrouillés, les mots de passe expi
 - La [dernière modification du mot de passe](https://learn.microsoft.com/en-us/windows/win32/adschema/a-pwdlastset) et l’option de non-expiration permettent de reconnaître une obligation de changement à la prochaine connexion.
 - La [dernière connexion répliquée](https://learn.microsoft.com/en-us/windows/win32/adschema/a-lastlogontimestamp) est approximative. Elle ne permet pas d’identifier un poste actif.
 
+Dans **Combiner les critères**, choisissez **Mot de passe utilisateur → Expiration sous 14 jours** pour préparer les rappels. La console distingue [l’échéance calculée](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-adts/f9e9b7e2-c7ac-4db6-ba38-71d9696981e9) de l’expiration du compte. Le critère **Dernière connexion AD de l’utilisateur** sépare les connexions récentes, les seuils de 30, 90 et 180 jours et les dates inconnues. Une date manquante reste hors des seuils d’inactivité.
+
+Ouvrez la fiche détaillée pour voir les coordonnées professionnelles disponibles, la fonction et le responsable. Lorsque le responsable est accessible dans le périmètre, son lien permet de retrouver sa fiche. **Historique de cette session** réunit les résultats datés de même type et de même GUID. La colonne **Évolution** signale les champs différents entre deux lectures disponibles. Un objet absent d’une recherche peut avoir changé de nom, de branche ou de visibilité. Ce tableau ne reconstitue pas les événements survenus entre deux lectures.
+
 ### Examiner les verrouillages
 
 Sur une fiche utilisateur relue, choisissez **Lire les verrouillages récents**. La console fait une nouvelle vérification du compte puis recherche les [événements 4740](https://learn.microsoft.com/en-us/previous-versions/windows/it-pro/windows-10/security/threat-protection/auditing/event-4740) de son identifiant de sécurité sur le contrôleur interrogé. Elle affiche jusqu’à 20 événements des dernières 24 heures avec la date UTC et le poste appelant lorsqu’il est connu. Ce nom donne une piste de diagnostic. Vérifiez séparément la session observée dans WAPT.
@@ -102,6 +106,22 @@ Pour reprendre la comparaison un autre jour, cliquez sur **Conserver pour compar
 
 La console reconstruit le filtre selon un sous-ensemble de la [syntaxe LDAP](https://www.rfc-editor.org/rfc/rfc4515.html) utilisable en [recherche AD](https://learn.microsoft.com/en-us/windows/win32/adsi/search-filter-syntax). **Attributs et syntaxe** donne les 11 attributs admis. Sont pris en charge l’égalité, la présence, les sous-chaînes, ET, OU et NON. Limites de 1 024 octets après échappement, six niveaux, seize conditions et trente-deux expressions. La racine, la projection des résultats et le serveur restent imposés. Une expression refusée ne déclenche aucune requête.
 
+## Créer un groupe
+
+1. Dans **Annuaire → Explorateur AD**, choisissez une unité d’organisation du périmètre actif. Ouvrez **Créer un groupe dans cette unité** et contrôlez le chemin. Les conteneurs ordinaires et la racine du domaine sont exclus.
+2. Saisissez un nom et un identifiant Windows de 64 caractères au maximum chacun. Pour l’identifiant, utilisez des lettres, des chiffres, des tirets, des traits de soulignement ou des points. Ajoutez si besoin une description de 256 caractères au maximum. Choisissez la portée globale, locale au domaine ou universelle et la catégorie sécurité ou distribution.
+3. Cliquez sur **Vérifier avant création**. La console contrôle l’unité, la [délégation de création](https://learn.microsoft.com/en-us/windows/win32/adschema/a-allowedchildclasseseffective), le nom dans l’unité et l’identifiant dans le périmètre géré. À cette étape, vous pouvez encore annuler sans écriture.
+4. Relisez le chemin complet, le type et l’identifiant. Choisissez **Créer le groupe…** et confirmez. La [création](https://learn.microsoft.com/en-us/windows/win32/ad/creating-groups-in-a-domain) ne comporte aucun membre. Après relecture, la console tente d’ouvrir la fiche par son identifiant unique. Utilisez ensuite [les appartenances directes](#modifier-une-appartenance-directe).
+
+## Supprimer un groupe vide
+
+1. Ouvrez la fiche détaillée du groupe. Examinez les membres et les groupes parents. Contrôlez également les droits sur les partages, les applications et les autres ressources, qui ne figurent pas dans ces listes. **Recréer un groupe portant le même nom ne rétablit pas ses droits.**
+2. Cliquez sur **Vérifier avant suppression**. La console refuse les groupes protégés ou réservés, les liens visibles, les références de groupe principal détectées et les protections de suppression illisibles. Les vérifications dépendent du périmètre et des droits de lecture du compte.
+3. Relisez le chemin et la catégorie. Choisissez **Supprimer le groupe…**, recopiez l’identifiant Windows exactement, majuscules comprises, puis cochez la confirmation des conséquences. **Annuler** ferme la demande sans suppression.
+4. La console contrôle de nouveau l’unité, l’identité du groupe, [l’instance du contrôleur et la révision](https://learn.microsoft.com/en-us/windows/win32/ad/polling-for-changes-using-usnchanged). Elle demande la [suppression d’un seul objet](https://learn.microsoft.com/en-us/windows/win32/api/winldap/nf-winldap-ldap_delete_sw) par GUID, sans effacement récursif ni changement des protections. Elle vérifie ensuite l’absence du GUID et du nom dans le périmètre contrôlé.
+
+Pour les deux opérations, l’aperçu expire après deux minutes. Une navigation ou un changement d’identité peut aussi l’invalider. Chaque confirmation est utilisable une seule fois. La relecture et l’écriture restent deux étapes distinctes. Une intervention simultanée peut encore modifier l’objet entre elles. Après une coupure ou un résultat **À vérifier**, consultez le reçu et relisez l’unité avant toute décision. La console ne renvoie pas la commande automatiquement.
+
 ## Modifier une appartenance directe
 
 Ouvrez **Lire la fiche et les groupes**. Utilisez l’un des parcours suivants.
@@ -127,7 +147,7 @@ Confirmez la cible puis utilisez la fenêtre Windows. La validation doit interve
 
 Après acceptation, la console relit la date ou l’obligation de changement. Si celle-ci était déjà active, aucune nouvelle date ne permet de distinguer les deux états. Le reçu indique le résultat du contrôle. Une relecture ultérieure ne prouve pas quelle opération a eu lieu. La console n’essaie jamais de se connecter avec le mot de passe saisi.
 
-Ces opérations individuelles sur les groupes et les mots de passe exigent des comptes ordinaires actifs, un groupe principal standard et un [catalogue global accessible](https://learn.microsoft.com/en-us/windows/win32/adschema/a-tokengroups). Les protections identifiables, délégations Kerberos, SID historiques ou droits impossibles à contrôler bloquent la modification. Les postes doivent relever de l’unité de gestion. La modification du mot de passe exclut aussi les comptes de service identifiés. Les cinq interrupteurs sous **Configuration → Réglages et transferts → Fonctionnalités** ne confèrent aucun droit AD.
+Les modifications d’appartenance et de mot de passe exigent des comptes ordinaires actifs, un groupe principal standard et un [catalogue global accessible](https://learn.microsoft.com/en-us/windows/win32/adschema/a-tokengroups). Les protections identifiables, délégations Kerberos, SID historiques ou droits impossibles à contrôler bloquent la modification. Les postes doivent relever de l’unité de gestion. La modification du mot de passe exclut aussi les comptes de service identifiés. Les cinq interrupteurs sous **Configuration → Réglages et transferts → Fonctionnalités** ne confèrent aucun droit AD.
 
 ## Dépanner un compte
 
@@ -169,7 +189,7 @@ L’arbre pagine les descendants visibles par groupes de 40. Les favoris de l’
 
 Le compte et le périmètre Windows déterminent les éléments visibles. Une branche vide ne prouve pas l’absence d’objets. Les liens WAPT sont recalculés à partir du parc chargé. La recherche et la consultation des groupes ne modifient aucun objet.
 
-La création, la suppression et l’imbrication de groupes, les requêtes LDAP arbitraires et le calcul exhaustif des droits effectifs restent hors périmètre. La mise en domaine est exclue.
+L’écriture de liens entre groupes, les requêtes LDAP arbitraires et le calcul exhaustif des droits effectifs restent hors périmètre. La mise en domaine est exclue. Consultez la [couverture détaillée de l’annuaire](COUVERTURE-ANNUAIRE.md).
 
 Le test Rust `arbre_synthetique` génère `arbre-ad.json` à côté du fichier indiqué par `WX_FIXTURES`. Le parcours `Tests/test-arbre-ad.js` ouvre ces vues dans Chromium avec un pont simulé. Il vérifie le clavier, les branches imbriquées, les favoris, le chemin échappé, le filtre, les critères conservés, l’annulation de la confirmation et l’affichage d’un résultat incertain. Une recette sur un annuaire de test autorisé reste nécessaire pour valider la délégation et les réponses LDAP réelles.
 
@@ -179,6 +199,10 @@ Les essais automatisés utilisent des objets fictifs. Pour qualifier une délég
 
 | Contrôle | Résultat attendu |
 | --- | --- |
+| Préparer un groupe de test, annuler puis le créer | Aucun objet après annulation. Après confirmation, un seul groupe vide, au bon emplacement et avec la portée choisie. |
+| Ajouter un membre de test puis demander la suppression | La suppression reste bloquée. Vérifier également un groupe protégé et un groupe ayant un parent. |
+| Retirer le membre, préparer la suppression puis modifier la description dans la même unité de recette | L’ancienne confirmation est refusée. Une nouvelle lecture est nécessaire. |
+| Supprimer le groupe de test après contrôle des dépendances | La saisie inexacte reste bloquée. Le reçu et une recherche indépendante confirment l’absence de la seule cible. |
 | Ouvrir la même fiche avec deux profils ayant des délégations différentes | Chaque lecture correspond au profil affiché. Les indications absentes restent inconnues. Aucun reçu de l’autre profil n’apparaît. |
 | Comparer deux homonymes dans des branches différentes | Les chemins permettent de distinguer les groupes. Après fermeture, les relevés mémorisés restent comparables et datés. |
 | Relire une recherche dont la première ligne a changé de page | Le GUID permet de retrouver la nouvelle page. Si la ligne est hors périmètre, la console revient au début et le signale. |
