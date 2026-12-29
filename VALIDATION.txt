@@ -1,17 +1,20 @@
-WAPTEXT 3.5-8 • édition portable Windows x64 • 29 décembre 2026
+WAPTEXT 3.5-9 • édition portable Windows x64 • 29 décembre 2026
 
 Les parcours reproductibles et les mesures figurent dans docs/RECETTE-WINDOWS.md. La matrice des fonctions et limites est dans docs/PARITE.md.
 
-Compilation GitHub Actions Windows x64, exécution 52501437169, code 86244d8
-481 tests Rust, sept tests Python du moteur d’horaires, cinq points d’entrée de l’adaptateur simulés, lecture portable JSON et ZIP, 16 recettes CLI, quatre aperçus d’horaires et 42 suites JavaScript réussis. Une seule distribution, WAPTEXT-3.5-8-Portable-x64.zip. Vérification des 34 fichiers et de l’empreinte du ZIP.
+Compilation GitHub Actions Windows x64, exécution 52507754794, code 8bbc8e4
+500 tests Rust, sept tests Python du moteur d’horaires, cinq points d’entrée de l’adaptateur simulés, lecture portable JSON et ZIP, 16 recettes CLI, quatre aperçus d’horaires et 42 suites JavaScript réussis. Une seule distribution, WAPTEXT-3.5-9-Portable-x64.zip. Vérification des 34 fichiers et de l’empreinte du ZIP.
 
-Bureau Windows éphémère, exécution 52503981082
-Le premier import a reconnu la commune par son nom et le siège par son alias. Le motif associé à l’alias du second lieu a fourni le code QZ et le service 024. La console et Config ont ensuite réimporté le CSV et la préproduction après retrait de cet alias et changement du service. Sans ressaisie ni enregistrement direct préalable, le JSON et le ZIP ont gardé le rattachement et les deux services actualisés, 008 et 026. Le fichier actif est resté inchangé pendant les exports. Les deux fichiers maîtres de chaque paire sont identiques. La console a ensuite mis à jour le dossier et la CLI a relu trois sites dont une préproduction.
+Codes des sites depuis Active Directory
+Les tests Rust simulent les enfants directs des branches, les suffixes de 1 à 4 lettres, les alias, la préproduction, les conflits et les lectures incomplètes. Le test natif utilise un domaine incompatible avec la branche fictive. La lecture LDAP avec les droits de la session Windows reste à vérifier sur un domaine de recette.
+
+Bureau Windows éphémère, exécution 52510300104
+Le premier import a reconnu la commune par son nom et le siège par son alias. Le motif associé à l’alias du second lieu a fourni le code QZ et le service 024. La console et Config ont ensuite réimporté le CSV et la préproduction après retrait de l’alias du siège et changement du service. Sans ressaisie ni enregistrement direct préalable, le JSON et le ZIP ont gardé le rattachement et les deux services actualisés, 008 et 026. Le fichier actif est resté inchangé pendant les exports. Les deux fichiers maîtres de chaque paire sont identiques. La console a ensuite mis à jour le dossier et la CLI a relu trois sites dont une préproduction.
 
 Sur un second PC sous Windows 11 x64, la console a lu le code QZ sur l’alias du lieu et identifié le siège dès le premier import. Au réimport, les copies JSON et ZIP ont gardé le rattachement et les services actualisés avant l’enregistrement direct. La réouverture et la lecture sur disque ont confirmé le thème, le lien et le service 026 du lieu QZ. Les 16 recettes CLI ont réussi. Sur ce PC, le pilote de test a trouvé le bouton « Fichiers » de WAPTEXT Config sans détecter la boîte de sélection. Les deux exports du préparateur ont été validés sur le bureau Windows de GitHub.
 
 Contrôles complémentaires sur macOS
-393 tests de bibliothèque, 49 du préparateur et 42 suites JavaScript. Douze combinaisons de sources vérifiées par export et relecture. Trente-deux combinaisons supplémentaires dans le préparateur, dont le CSV historique et les alias encodés. Sur 150 lieux fictifs et 16 combinaisons supplémentaires, contrôle des 2 400 affectations, des services et des deux exports. L’exemple du guide donne deux lieux codés sur trois dans les deux ordres, sans attribution arbitraire au troisième. Vingt cycles dans Chromium sur 3 000 postes fictifs, sans erreur.
+403 tests de bibliothèque, 57 du préparateur et 42 suites JavaScript. Douze combinaisons de sources vérifiées par export et relecture. Trente-deux combinaisons supplémentaires dans le préparateur, dont le CSV historique et les alias encodés. Sur 150 lieux fictifs et 16 combinaisons supplémentaires, contrôle des 2 400 affectations, des services et des deux exports. L’exemple du guide donne deux lieux codés sur trois dans les deux ordres, sans attribution arbitraire au troisième. Vingt cycles dans Chromium sur 3 000 postes fictifs, sans erreur.
 
 Limites
 Les réponses WAPT et AD sont simulées. La signature, les délégations, l’installation personnalisée du client et les effets réels des paquets restent à vérifier en environnement de recette. Aucun déploiement sur le parc. Les trois exécutables sont non signés.

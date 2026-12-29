@@ -1,19 +1,19 @@
 # Sites et configuration portable
 
-[**Télécharger la version portable pour Windows x64**](https://github.com/M4D135/WAPTEXT/releases/download/v3.5-8/WAPTEXT-3.5-8-Portable-x64.zip)
+[**Télécharger la version portable pour Windows x64**](https://github.com/M4D135/WAPTEXT/releases/download/v3.5-9/WAPTEXT-3.5-9-Portable-x64.zip)
 
-La version 3.5-8 tient dans **une seule archive**. Extrayez tout le ZIP dans un dossier Windows local accessible en écriture. Conservez les ressources Web, les chargeurs WebView2 et les licences à leur emplacement. Le moteur WebView2 Evergreen x64 doit être disponible. Aucun serveur ni droit administrateur n’est requis pour préparer la configuration.
+La version 3.5-9 tient dans **une seule archive**. Extrayez tout le ZIP dans un dossier Windows local accessible en écriture. Conservez les ressources Web, les chargeurs WebView2 et les licences à leur emplacement. Le moteur WebView2 Evergreen x64 doit être disponible. La préparation hors ligne fonctionne sans serveur WAPT ni droit administrateur. Pour compléter les codes depuis Active Directory, utilisez un poste Windows du domaine concerné avec accès en lecture aux unités de sites.
 
 | Besoin | Programme du dossier extrait |
 | --- | --- |
 | Modifier le dossier portable et travailler sur le parc | `WAPTEXT.exe` à la racine. Le marqueur `WAPTEXT.portable` active la sauvegarde automatique. |
-| Préparer un nouveau fichier à partir de plusieurs sources | [WAPTEXT Config 1.1.7](../Atelier/README.md) dans `Config/WAPTEXT-Config.exe`. Exemples fictifs dans `Config/Exemples`. |
+| Préparer un nouveau fichier à partir de plusieurs sources | [WAPTEXT Config 1.1.8](../Atelier/README.md) dans `Config/WAPTEXT-Config.exe`. Exemples fictifs dans `Config/Exemples`. |
 | Contrôler le fichier actif ou utiliser le banc hors ligne | `waptext-cli.exe` à la racine. Les mesures sont dans `Banc` et les recettes dans `Banc/Recettes`. |
 
 ## Enregistrer dans le dossier portable
 
 1. Lancez `WAPTEXT.exe` et ouvrez **Configuration → Configuration portable**. Dans **Sites et communes**, importez votre CSV ou le JSON de lieux compatible. Dans **Codes et préproduction**, importez le fichier JSON ou TXT. L’ordre est libre. Réunissez les deux fichiers dans le même aperçu avant de sauvegarder ou d’exporter.
-2. Contrôlez **Codes des lieux**. Le bilan compte les lieux du fichier géographique qui ont un code valide. Les fiches ajoutées uniquement par la configuration restent hors du calcul. Un code vide ou désactivé (`-`) compte parmi les lieux sans code.
+2. Contrôlez le [bilan de lecture de l’annuaire](#compléter-les-codes-depuis-active-directory) et **Codes des lieux**. Le bilan compte les lieux du fichier géographique qui ont un code valide. Les fiches ajoutées uniquement par la configuration restent hors du calcul. Un code vide ou désactivé (`-`) compte parmi les lieux sans code.
 3. Vérifiez la colonne **Codes rattachés** et les éventuelles suppressions. Si votre dossier connaît déjà la destination, laissez le champ **Rattacher la préproduction au site** vide. Pour la changer, indiquez un autre code. **Enregistrer dans ce dossier portable** remplace la liste des sites, avec les exceptions décrites ci-dessous. Pour enrichir la liste sans retirer les autres lieux, utilisez **Configuration → Sites et lieux → Importer des sites** en mode **Compléter les champs vides et les alias**.
 4. Le fichier actif est `WAPTEXT-Master.json`, à côté de `WAPTEXT.exe`. La console y enregistre ensuite chaque réglage portable validé, sans réexport. Même sans import initial, le premier réglage validé crée le fichier. Le bouton d’enregistrement direct sert aux sites importés et, sur choix explicite, au serveur HTTPS actif. Les autres cases du volet de configuration servent uniquement aux copies exportées.
 5. Actualisez le parc pour recalculer les rattachements. Pour distribuer la configuration, fermez la console et copiez le dossier complet sur un canal privé autorisé. Conservez les fichiers sources séparément.
@@ -24,9 +24,32 @@ Le fichier de lieux peut être un CSV à points-virgules ou un JSON avec `Settin
 
 ### Retrouver les codes des lieux
 
-Chaque lieu conserve son code explicite. Pour un lieu ordinaire sans code, WAPTEXT cherche le nom ou l’un des alias dans la configuration. Il privilégie les correspondances exactes puis le motif le plus précis. Par exemple, `Rivage *` reconnaît l’alias **Rivage Bleu**. La comparaison des motifs ignore la casse et respecte les accents. Si aucun nom ni alias ne correspond, le lieu reste sans code. WAPTEXT ne prend jamais les initiales d’un site ordinaire.
+Chaque lieu conserve son code explicite. Pour un lieu ordinaire sans code, WAPTEXT cherche le nom ou l’un des alias dans la configuration. Il privilégie les correspondances exactes puis le motif le plus précis. Par exemple, `Rivage *` reconnaît l’alias **Rivage Bleu**. La comparaison des motifs ignore la casse et respecte les accents. WAPTEXT ne prend jamais les initiales d’un site ordinaire.
 
 Les motifs seuls nécessitent le fichier des lieux. Changer ce fichier relance le calcul. Si deux alias de même priorité désignent des codes différents ou si une règle attribue le même code à deux lieux, corrigez la source avant de poursuivre. Le fichier maître conserve les codes de sites et de services obtenus. Gardez les fichiers d’origine pour réappliquer les motifs lors d’un prochain import.
+
+### Compléter les codes depuis Active Directory
+
+Un fichier de configuration peut ne contenir que les racines de recherche des sites et quelques codes particuliers. Dans **Configuration portable**, chargez les deux fichiers dans le même aperçu. Dans **WAPTEXT Config**, sélectionnez-les puis cliquez sur **Analyser la sélection**. Vous n’avez besoin d’aucun export d’annuaire.
+
+Sous Windows, si les racines `OUSite[].OU` correspondent au domaine du poste, WAPTEXT consulte automatiquement les unités d’organisation (OU) situées directement sous chacune de ces racines. La console tient aussi compte du périmètre défini dans le profil. La lecture utilise les droits de la session Windows et se limite à ce niveau. Elle ne modifie aucun objet dans l’annuaire. Une réponse interrompue ou un total supérieur à 4 096 OU empêche l’utilisation d’une liste partielle.
+
+Dans la console, **Relire les OU** relance la recherche sans sélectionner à nouveau les fichiers. Pour travailler hors ligne dès le début, choisissez **Fichiers seuls** avant le chargement. **Lire les OU du domaine** réactive la recherche. Dans WAPTEXT Config, décochez **Lire les OU de sites du domaine Windows** avant l’analyse pour travailler hors ligne.
+
+Le nombre d’OU lues peut être différent du nombre de lieux codés. Plusieurs branches peuvent contenir le même lieu, et toutes les OU ne désignent pas un site du fichier géographique. Pour vérifier le résultat de la fusion, utilisez **Codes des lieux**. Une configuration de simulation désactive la consultation de l’annuaire.
+
+Pour une OU de site ordinaire, le code déclaré est prioritaire. Les règles `TAGS` portent sur le nom de l’OU, avec priorité au nom exact puis au motif le plus précis. À défaut, WAPTEXT lit les dernières lettres du nom de cette OU. Le paramètre `NamingConvention.Widths.Site` fixe cette largeur entre 1 et 4 lettres, avec 2 par défaut. Le suffixe doit être composé uniquement de lettres de A à Z. Le rapprochement avec les lieux utilise leurs noms et alias. Un tag exact sur le nom complet de l’OU est prioritaire sur un motif général du lieu. Si deux codes de même priorité sont possibles, vérifiez les noms et les alias avant d’exporter.
+
+| Exemple fictif avec une largeur de 2 | Résultat |
+| --- | --- |
+| OU `AgenceMN` sans règle applicable | Code **MN**, même sans tiret |
+| OU `AgenceMN` avec une règle exacte qui indique `QZ` | Code **QZ** |
+| OU `Depot42` ou `X` | Aucun code par suffixe |
+| Nom du lieu seul dans le CSV | Aucun code par suffixe |
+
+La préproduction exige son propre code. Le calcul du suffixe exclut son OU, le nom `PREPROD`, le code de service de préproduction et ses formes `<service>_PREPROD` et `<service>_PROD_A_NOMMER`. Le rattachement au siège se vérifie séparément.
+
+**Si l’annuaire est inaccessible** ou si le domaine diffère, consultez le bilan. L’import hors ligne conserve les correspondances établies à partir des fichiers. Les lieux ordinaires sans correspondance restent sans code. Vérifiez le compteur avant d’enregistrer. Pour compléter ces lieux, relancez l’analyse des deux sources sur un poste du domaine qui peut lire les OU. Le JSON et le ZIP conservent les codes résolus sans enregistrer les chemins d’annuaire (DN). Vous pouvez ensuite les réutiliser hors ligne. Pour actualiser les codes depuis l’annuaire, conservez vos deux fichiers sources. La console exporte le résultat affiché. WAPTEXT Config refait l’analyse avant l’export et demande une nouvelle vérification si le résultat a changé.
 
 ### Rattacher la préproduction au siège
 
@@ -74,7 +97,7 @@ Le référentiel accepte 250 sites au maximum, dont un seul désigné pour la pr
 
 La console et l’atelier lisent le JSON de configuration directement ou dans son enveloppe d’export reconnue de schéma 1, avec une version renseignée et un objet `configuration`. Dans ce second cas, conservez l’enveloppe d’origine. Son empreinte déclarée ne garantit pas sa provenance. Utilisez des sources de confiance. Un fichier `WAPTEXT-Sites-1` peut aussi fournir directement les listes `linkedCodes`.
 
-- `OUSite` et `V2DirectorySites` déclarent les sites. Les entrées de `TAGS` associent un nom ou un motif de site (`Site`) à un code (`Tag`). L’import accepte aussi l’export du référentiel de codes de schéma 1, avec les couples `pattern` et `code` dans `sites` et les services dans `services`. Si une fiche porte un `Code` explicite, un autre code trouvé sur un de ses alias peut lui être rattaché. Sans destination certaine, les codes concurrents sont refusés.
+- `OUSite` indique les racines de recherche et `V2DirectorySites` déclare les sites explicites. Les entrées de `TAGS` associent un nom ou un motif de site (`Site`) à un code (`Tag`). L’import accepte aussi l’export du référentiel de codes de schéma 1, avec les couples `pattern` et `code` dans `sites` et les services dans `services`. Si une fiche porte un `Code` explicite, un autre code trouvé sur un de ses alias peut lui être rattaché. Sans destination certaine, les codes concurrents sont refusés.
 - `OUBase` peut désigner l’unité `PREPROD`. Dans `CONF`, `PreprodSite` est un **code de service**. Avec le service fictif `001`, les libellés de tag `PREPROD`, `001`, `001_PREPROD` et `001_PROD_A_NOMMER` peuvent préciser le code de site. Ils doivent s’accorder. À défaut de code explicite ou de tag littéral, les motifs techniques avec jokers sont évalués sur les alias de préproduction et doivent donner un seul code. `NameCatalogue` et `ReferenceData.ServiceLabels` fournissent les codes de services sans les libellés.
 - Sans unité de préproduction déclarée, une fiche existante peut être réutilisée si son libellé, son alias ou son code identifie la préproduction sans ambiguïté. Plusieurs fiches candidates bloquent l’import.
 - Quand l’unité de préproduction possède un code de site, il rejoint le premier site déclaré et codé en remontant son chemin d’annuaire. Une unité intermédiaire sans code est ignorée. Une unité voisine, un nom ressemblant ou un service partagé ne créent aucun lien. Les chemins, les scripts et les règles à jokers restent exclus du fichier maître.
@@ -116,7 +139,7 @@ Pour ces quatre exports, la console ferme le fichier, le relit et compare les oc
 
 Ouvrez `Config/WAPTEXT-Config.exe`, choisissez **Fichiers** ou **Dossier**, puis **Analyser la sélection**. Résolvez les conflits et cliquez sur **Créer WAPTEXT-Master.json**. Gardez le nom prérempli dans **Enregistrer sous**. La zone **Fichier relu et vérifié** affiche le chemin et la taille. **Ouvrir le dossier** sélectionne le fichier dans l’Explorateur. Fermez la console avant de placer le JSON à côté de `WAPTEXT.exe`, à la racine du dossier portable.
 
-Conservez l’atelier dans le sous-dossier `Config` de la distribution. Pour retrouver un lien absent des sources, l’atelier vérifie le marqueur `WAPTEXT.portable` puis lit la rubrique des sites de `WAPTEXT-Master.json` à la racine. Il accepte les formats 1 à 3. Il ne consulte pas le profil Windows, les valeurs communes de la machine ou un ZIP de sauvegarde. Sans marqueur ou sans fichier maître, seules les sources et les choix explicites servent à la préparation.
+Conservez l’atelier dans le sous-dossier `Config` de la distribution. Pour retrouver un lien absent des sources, l’atelier vérifie le marqueur `WAPTEXT.portable` puis lit la rubrique des sites de `WAPTEXT-Master.json` à la racine. Il accepte les formats 1 à 3. Il ne consulte pas le profil Windows, les valeurs communes de la machine ou un ZIP de sauvegarde. Sans marqueur ou sans fichier maître, l’atelier ne reprend aucun rattachement du dossier.
 
 Dans **Vérification**, cliquez sur le nombre de lieux **sans code** pour examiner uniquement les lieux du fichier géographique concernés. Ce raccourci efface la recherche et les autres filtres. Décochez **Sans code** pour revenir à la liste complète. Coché directement, ce filtre inclut aussi les fiches sans code provenant de la configuration.
 

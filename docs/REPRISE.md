@@ -1,6 +1,6 @@
-# Reprise de WAPTEXT 3.5-8
+# Reprise de WAPTEXT 3.5-9
 
-État du 29 décembre 2026. Repartir du tag `v3.5-8` ou de la branche `dev/console-3.5` après vérification de leur contenu. La branche principale conserve la référence 3.4-1. Les configurations privées restent hors des sources et des archives publiques. Lire [le relais](../RELAIS-CODEX.md), [la matrice](PARITE.md) et [la recette](RECETTE-WINDOWS.md).
+État du 29 décembre 2026. Repartir du tag `v3.5-9` ou de la branche `dev/console-3.5` après vérification de leur contenu. La branche principale conserve la référence 3.4-1. Les configurations privées restent hors des sources et des archives publiques. Lire [le relais](../RELAIS-CODEX.md), [la matrice](PARITE.md) et [la recette](RECETTE-WINDOWS.md).
 
 ## Reproduire sans serveur
 
@@ -41,6 +41,10 @@ La première lecture doit retrouver 1 896 fiches prêtes dans le jeu des 2 844 p
 | `a81b560` | CSV sans identifiants, communes par nom, première association au siège sans profil, préproduction par motifs techniques et relecture après export |
 | `da5ec3a` | Codes de services et de sites par nom, alias et motif sur les lieux importés. Compteur des lieux codés et filtre des fiches à vérifier |
 | `86244d8` | Associations manuelles repliées et retrait de l’alerte pour une préproduction distincte du siège |
+| `0546a5a` | Lecture des OU enfants des branches de sites avec la session Windows, résolution des codes dans les deux applications, bilan et mode hors ligne |
+| `8bbc8e4` | Simulation en format texte, priorité des règles exactes sur les OU et fusion des unités déjà déclarées avec les lieux |
+
+La [compilation précédente](https://github.com/M4D135/WAPTEXT/actions/runs/52501437169) portait sur `86244d8`. Depuis la 3.5-9, `site_ous.rs` valide les racines, rapproche les noms et exclut la préproduction. Le lecteur Windows partagé dans `directory/ldap/reader.rs` ne demande que les noms des enfants directs pour cette opération. Préserver la limite de domaine, le périmètre de la console et le rejet des réponses partielles. Les tests injectent les réponses. Sur un domaine de recette, vérifier les noms réels, la pagination, les autorisations et le bilan de lecture.
 
 Les lecteurs partagés sont regroupés sous `Rust/src/studio/locations`. Le module `glpi.rs` lit les lieux, `pesto.rs` les codes et `headquarters.rs` rapproche les deux projections. Conserver les tests avec un seul siège, des préfixes concurrents, un code désactivé et des rattachements existants. Un préfixe ne doit jamais classer directement un poste.
 
@@ -50,7 +54,7 @@ Les vues doivent continuer à utiliser les mêmes panneaux de sélection, de cam
 
 ## Livraison
 
-[Compilation Windows x64](https://github.com/M4D135/WAPTEXT/actions/runs/52501437169) du code `86244d8`. Le seul ZIP de la distribution doit correspondre octet pour octet à celui de cette exécution. Voir les [preuves de recette](RECETTE-WINDOWS.md) et la [procédure portable](CONFIGURATION.md). Conserver le lecteur des versions 1 à 3, le ZIP de la 3.5-2 et le mode commun sous ProgramData.
+[Compilation Windows x64](https://github.com/M4D135/WAPTEXT/actions/runs/52507754794) du code `8bbc8e4`. Le seul ZIP de la distribution doit correspondre octet pour octet à celui de cette exécution. Voir les [preuves de recette](RECETTE-WINDOWS.md) et la [procédure portable](CONFIGURATION.md). Conserver le lecteur des versions 1 à 3, le ZIP de la 3.5-2 et le mode commun sous ProgramData.
 
 La console et le préparateur partagent la projection des sources de sites. Rejouer les tests des deux projets pour toute modification de cet import. Conserver les zéros initiaux des services. L’enveloppe de configuration schéma 1 est lue par projection des champs autorisés, sans authentification de son empreinte. Les tests ne doivent utiliser que des données fictives.
 
