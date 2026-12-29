@@ -24,7 +24,7 @@
    return
   }
   if(!index){
-   count.textContent='Parc à charger';note.textContent='« Afficher dans Postes » ouvre la connexion WAPT pour retrouver les fiches de la liste.';
+   count.textContent='Parc à charger';note.textContent='« Filtrer les postes » ouvre la connexion WAPT pour retrouver les fiches de la liste.';
    open.disabled=false;return
   }
   // Travailler sur le filtre validé par Rust, après détection de la colonne,

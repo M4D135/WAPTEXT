@@ -12,13 +12,12 @@
    items.push(n)
   }
   if(!items.length)continue;
-  const control=document.createElement('button'),count=document.createElement('span');
+  const control=document.createElement('button');
   control.type='button';control.className='wx-disclosure';
   control.setAttribute('aria-controls',items.map(n=>n.id).join(' '));
   control.setAttribute('aria-label',label);
   const contents=items.map(b=>b.title).join(' · ');
-  count.className='wx-count';count.setAttribute('aria-hidden','true');count.textContent=items.length;
-  control.append(label,count,icon('right'));heading.classList.add('wx-group');heading.replaceChildren(control);
+  control.append(label,icon('right'));heading.classList.add('wx-group');heading.replaceChildren(control);
   const expanded=()=>control.getAttribute('aria-expanded')==='true';
   const display=open=>{
    control.setAttribute('aria-expanded',String(open));

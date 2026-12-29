@@ -69,7 +69,17 @@ try{
  await click('#machineAll');await click('#machineImport');await click('#machineList');
  await ready();assert.equal((await page.inputValue('#raw')).split('\n').length,65);
  await click('#closeList');
- await nav('Postes');await screen('Postes');await page.keyboard.press('Control+k');await page.fill('#quickInput','PC-SU-2000');await click('#quickRows button');
+ await nav('Postes');await screen('Postes');
+ const main=page.locator('#main'),before=await main.boundingBox();
+ const firstRow=page.locator('#machines tbody tr').first();
+ assert((await firstRow.boundingBox()).y<420,'La sélection et la recherche laissent la place au tableau');
+ await page.locator('#toggleHint').press('Enter');assert(await page.isVisible('#subtitle'));
+ await page.locator('#toggleHint').press('Space');assert(await page.isHidden('#subtitle'));
+ await page.locator('#toggleNav').press('Enter');assert(await page.isHidden('#nav'));
+ assert((await main.boundingBox()).width>before.width+150);
+ assert.equal(await page.getAttribute('#machineSelected','data-count'),'65');
+ await page.locator('#toggleNav').press('Space');assert(await page.isVisible('#nav'));
+ await page.keyboard.press('Control+k');await page.fill('#quickInput','PC-SU-2000');await click('#quickRows button');
  assert.equal(await page.locator('.page:visible').getAttribute('id'),'Accueil');
  await click('#hostPackages');await ready();assert.equal(await page.locator('#pkgRows strong').count(),2);await screen('Fiche');
  for(const id of ['hostSoftware','hostUpdates']){await click('#'+id);await ready();assert.equal(await page.locator('#pkgRows strong').count(),2)}

@@ -133,7 +133,7 @@
  let allPins=[],portablePins=[],active=null,nextData=null,hostIndex=null,editing=false,dragId='',mode='union',waiting='';
  const cache=new Map(),matches=new Map(),checked=new Set(),categories=new Map();
  const organize=btn('Organiser','menu','outline',()=>{editing=!editing;draw()});organize.id='pinArrange';
- const add=btn('Ajouter un widget','plus','gradient',()=>window.wxCatalogue.open({
+ const add=btn('Ajouter un widget','plus','outline',()=>window.wxCatalogue.open({
   reports,items:current(),sources:{hosts:'Inventaire',catalog:'Catalogue',package:'Déploiement',host:'Par poste'},
   launch:(id,kind='report')=>launch(kind,id,!['package','host'].includes(kind)),
   add:(id,title)=>{
@@ -158,12 +158,14 @@
  const forward=btn('Rétablir','','outline',()=>store(redo.at(-1),null,'forward'));forward.id='pinRedo';
  back.title='Annuler le dernier changement de disposition';
  forward.title='Rétablir le changement de disposition';
- const heading=box('pw-strip',box('pw-tools',el('h2','','Mes widgets'),badge),box('pw-tools',back,forward,organize,add));
+ const controls=box('pw-tools',back,forward,organize,add);
+ const heading=box('pw-strip',box('pw-tools',el('h2','','Mes widgets'),badge),controls);
  const instructions=el('small');
  const categoriesBar=box('pw-tools');categoriesBar.id='pinCategories';
  pins.append(heading,instructions,options,categoriesBar,grid);
  const delta=el('small');delta.id='delta';delta.hidden=true;
- dashboard.querySelector('.db-versions').after(delta,pins);
+ const tools=dashboard.querySelector('.db-tools');
+ tools.after(delta,pins);
  function setPins(list,portable){
   // En mode portable, la disposition validée reste commune aux reconnexions.
   // Les résultats et l’historique restent propres à la session.
@@ -216,6 +218,7 @@
  function update(sync=true){
   const groups=[...categories.values()];
   options.hidden=!current().length&&!categories.size;
+  pins.hidden=!active||options.hidden;
   if(sync){
    categoriesBar.hidden=!categories.size;
    categoriesBar.replaceChildren(...groups.map(g=>{
@@ -342,10 +345,12 @@
   grid.replaceChildren();
   const views=ordered(current()),grouped=bySection(views);
   back.hidden=!undo.length;forward.hidden=!redo.length;
-  pins.hidden=!active;organize.hidden=options.hidden=!views.length;instructions.hidden=!editing||!views.length;
+  const place=views.length?heading:tools;
+  if(controls.parentNode!==place)place.append(controls);
+  heading.hidden=grid.hidden=organize.hidden=!views.length;instructions.hidden=!editing||!views.length;
   instructions.textContent='Déplacez les widgets avec la poignée ou les flèches. '+(window.wxPortableSave?'« Modifier » permet de les regrouper par section. Les titres sont automatiques.':'« Modifier » permet de les renommer et de les ranger par section.');
   organize.setAttribute('aria-pressed',String(editing));organize.lastElementChild.textContent=editing?'Terminer':'Organiser';
-  badge.textContent=views.length?format(views.length)+' configuré'+(views.length>1?'s':''):'À la demande';
+  badge.textContent=format(views.length);
   for(const id of checked)if(!views.some(p=>p.id===id))checked.delete(id);
   for(const id of matches.keys())if(!views.some(p=>p.id===id))matches.delete(id);
   for(const [name,items] of grouped){

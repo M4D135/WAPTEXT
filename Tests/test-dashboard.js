@@ -75,6 +75,14 @@ const {chromium}=require('playwright');
   assert.equal(await total('stale'),548);
   assert.equal(await db.locator('tbody tr').count(),50);
   assert.equal(await db.locator('.db-bands > div').count(),2);
+  assert(await db.locator('#pins').isHidden());
+  assert(await db.getByRole('button',{name:'Ajouter un widget'}).isVisible());
+  assert(await db.locator('.db-version-keys').isHidden());
+  await page.setViewportSize({width:1366,height:768});
+  assert(await db.locator('tbody tr').nth(2).evaluate(row=>row.getBoundingClientRect().bottom<=document.querySelector('#main').getBoundingClientRect().bottom),'Trois postes visibles dès l’ouverture');
+  assert(await db.locator('.db-count small').isVisible());
+  await db.locator('.db-versions summary').press('Enter');
+  assert(await db.locator('.db-version-keys').isVisible());
   for(const width of [1180,1060,1031,925,820,806,780,610,440]){
    await page.setViewportSize({width,height:820});
    assert.equal(await db.evaluate(n=>n.scrollWidth>n.clientWidth+1),false,'Débordement, largeur '+width);

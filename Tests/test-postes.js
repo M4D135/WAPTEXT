@@ -60,6 +60,8 @@ const {chromium}=require('playwright');
   await click('Refresh');assert.deepEqual(await last(),['hosts',true]);
   assert.equal(await amount(),2000);assert.equal(await rows.count(),50);
   assert(await ui('List').isDisabled());assert(await ui('Windows').isDisabled());
+  await page.setViewportSize({width:1366,height:768});
+  assert((await ui('Table').boundingBox()).y<355,'Le tableau doit laisser au moins dix lignes visibles à 1366 × 768');
   for(const width of [1280,1111,1030,900,820,705,610,440]){
    await page.setViewportSize({width,height:820});
    assert.equal(await pc.evaluate(n=>n.scrollWidth>n.clientWidth+1),false,'Débordement, largeur '+width);
@@ -84,10 +86,17 @@ const {chromium}=require('playwright');
   await click('All');await click('Import');await click('List');assert.deepEqual(await last(),['list',['PC0001','PC0002','PC2000']]);await click('Import');
   await click('Clear');await ui('Query').fill('PC01|PC02');assert.equal(await amount(),0);
   assert(await ui('All').isDisabled());await click('Reset');
+  assert(await ui('Site').isVisible());assert(await ui('Version').isHidden());
+  assert(await ui('Deploy').isHidden());assert(await ui('Clear').isHidden());
+  await ui('Filters').press('Enter');assert(await ui('Version').isVisible());
   for(const [key,value] of [['Site','AA'],['Version','2.7.2'],['Status','OK'],['Os','Windows 10'],['Reachable','Joignable'],['Audit','WARNING'],['Ou','OU=Technique']]){
    await ui(key).selectOption(value)
   }
+  await ui('Version').press('Escape');assert(await ui('Version').isHidden());
+  assert(await ui('Filters').evaluate(n=>n===document.activeElement));
+  assert.match(await ui('Filters').innerText(),/6/);assert(await ui('Reset').isVisible());
   assert.equal(await amount(),50);await click('All');assert.equal(await amount('Selected'),50);
+  assert(await ui('Deploy').isVisible());assert(await ui('Clear').isVisible());
   await click('Clear');await click('Reset');
   await ui('Size').selectOption('100');assert.equal(await rows.count(),100);
   await ui('Page').fill('20');await ui('Page').press('Enter');assert.equal(await first(),'PC1901');

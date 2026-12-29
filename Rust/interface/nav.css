@@ -12,10 +12,9 @@
  #nav button[data-go]{padding-left:16px}
  #nav h2.wx-group{margin:6px 0 2px;padding:5px 0 0;border-top:1px solid var(--line);letter-spacing:normal;text-transform:none;color:var(--secondary)}
  #nav h2.wx-group:first-child{border-top:0;margin-top:3px}
- #nav button.wx-disclosure{font-size:12px;line-height:1.2;font-weight:700;letter-spacing:.12px;color:inherit;min-height:27px;padding:3px 8px 3px 11px;margin:0;gap:6px;border-radius:7px}
+ #nav button.wx-disclosure{font-size:13px;line-height:1.3;font-weight:650;letter-spacing:.02px;color:inherit;min-height:30px;padding:3px 8px 3px 11px;margin:0;gap:6px;border-radius:7px}
  #nav button.wx-disclosure:hover{background:var(--wx-hover,#e6efff);color:var(--ink)}
- #nav .wx-disclosure .wx-count{margin-left:auto;font-weight:500;min-width:16px;text-align:right;font-size:11px;font-variant-numeric:tabular-nums}
- #nav .wx-disclosure svg{color:currentColor;width:13px;height:13px;stroke-width:2.3;flex:none}
+ #nav .wx-disclosure svg{margin-left:auto;color:currentColor;width:13px;height:13px;stroke-width:2.3;flex:none}
  #nav .wx-disclosure[aria-expanded=true] svg{transform:rotate(90deg)}
  #nav .wx-disclosure.wx-current{color:var(--wx-accent,#125ce0)}
  #nav [data-go].wx-retracted:not([aria-current=page]){display:none}

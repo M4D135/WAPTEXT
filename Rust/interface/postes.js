@@ -22,12 +22,9 @@
   const n=identified(node('input'),key,title);n.type=type;n.autocomplete='off';return n
  }
  const css=node('style','',[
- '#machines{gap:12px;font-variant-numeric:tabular-nums}',
- '#machines .pc-banner{flex-direction:row;background:linear-gradient(117deg,#fff,#fbfbff 60%,#eaf3ff);padding:11px 16px;border:1px solid #cedef3;box-shadow:var(--shadow);border-radius:14px}',
- '#machines .pc-banner h2{color:#162645;font-size:15px}#machines .pc-banner small{color:#51678b;display:block;margin-top:3px;overflow-wrap:anywhere}',
- '#machines .pc-banner .icon-box{background:linear-gradient(145deg,#056cf1,#655cff 62%,#12c9ca);color:white;box-shadow:0 3px 8px #2e5ad833}',
- '#machineRefresh:hover{filter:brightness(1.07)}',
- '#machineScope{padding:9px 13px;border:1px solid #c5dcf8;border-radius:11px;background:linear-gradient(110deg,#eaf5ff,#f1effe);color:#254d89;font-size:13px}',
+ '#machines{font-variant-numeric:tabular-nums}#machines .pc-desk{padding:10px 13px 12px;gap:8px;min-width:0}',
+ '#machines .pc-source{gap:6px;min-width:0}#machines .pc-source small{flex:1 1 200px;min-width:0;font-size:12px;overflow-wrap:anywhere;color:var(--secondary)}',
+ '#machineScope{padding:4px 8px 4px 10px;border-left:3px solid var(--blue);border-radius:5px;background:var(--wx-soft,#eff6ff);color:var(--ink);font-size:13px;gap:8px}',
  '#machineScope .pc-scope-name{flex:1;min-width:120px;overflow-wrap:anywhere}#machineScope small{font-size:12px}#machineScope button{padding:6px 9px;font-size:12px}',
  '#machineGuide{padding:11px 12px;border-radius:10px;background:#eff6ff;border:1px solid #d6e5f7;gap:8px}#machineGuide small{color:#324e77;line-height:1.55;overflow-wrap:anywhere}',
  '#machineGuide .field{min-width:min(100%,112px);flex:1}#machineGuide .field.pc-value{flex:2}#machineGuide input{font-size:13px;padding:7px 10px;min-height:32px}',
@@ -55,11 +52,13 @@
  ':root[data-theme=dark] #machineComparison th{background:var(--wx-raised);color:var(--secondary);box-shadow:1px 0 var(--line)}',
  ':root[data-theme=dark] #machineComparison :is(tr.pc-different th,td.pc-delta){background:var(--wx-amber);color:var(--wx-warn)}',
  ':root[data-theme=dark] #machineComparison tr.pc-different th{border-left-color:var(--wx-4)}',
- '#machines .pc-tools>div:first-child{margin-right:auto}#machines .card .pc-tools button{padding-inline:7px}',
- '#machines .card{padding:14px 16px;gap:12px}#machines .card button{font-size:12px;padding:6px 9px;min-height:31px}',
- '#machines .pc-find{position:relative;flex:1;min-width:min(210px,100%)}#machines .pc-find svg{position:absolute;left:11px;top:10px;color:var(--secondary);width:16px;height:16px}',
- '#machineQuery{padding:8px 12px 8px 35px;font-size:13px}',
- '#machines .pc-filters{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:9px}',
+ '#machines .pc-desk button{font-size:12px;padding:5px 8px;min-height:31px}#machines .pc-tools{padding:5px 7px;background:var(--wx-soft,#eff6ff);border-radius:8px}',
+ '#machines .pc-search,#machines .pc-results{min-width:0;gap:8px}#machines .pc-find{position:relative;flex:1 1 235px;min-width:min(210px,100%)}#machines .pc-find svg{position:absolute;left:11px;top:10px;color:var(--secondary);width:16px;height:16px}',
+ '#machineQuery{padding:8px 12px 8px 35px;font-size:13px;min-height:36px}',
+ '#machines .pc-site{display:flex;align-items:center;gap:7px;min-width:0;font-size:12px;font-weight:600;color:var(--secondary)}#machines #machineSite{width:clamp(112px,12vw,185px);min-height:36px;font-weight:600}',
+ '#machines .pc-filters{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:9px;padding:9px;background:var(--wx-soft,#f1f7ff);border-radius:8px}',
+ '#machines #machineFilters:is([aria-expanded=true],[data-active=true]),#machines #machineSite[data-active=true]{border-color:var(--blue);color:var(--blue);background:var(--wx-hover,#eff6ff)}',
+ '#machineFilters svg{width:15px;height:15px}#machines .pc-commands{gap:6px}#machines .pc-results .pc-count{margin-right:5px}#machines .pc-results .pc-nav{margin-left:auto}',
  '#machines .field span{font-size:10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;letter-spacing:.4px}',
  '#machines select,#machines input[type=number]{font-size:12px;padding:6px 4px;min-height:32px;text-overflow:ellipsis}',
  '#machines .pc-bar{display:flex;flex-wrap:wrap;align-items:center;gap:7px;min-width:0}',
@@ -74,9 +73,9 @@
  '#machines .pc-nav{font-size:12px;color:var(--secondary)}#machines .pc-nav select{width:auto}#machines .pc-nav input{width:63px;text-align:center}',
  '#machines .pc-nav button{padding:5px 6px}#machinePrev svg{transform:rotate(180deg)}',
  '#machines .pc-hint{padding:8px 11px;background:#fff5e3;color:#83470c;border-radius:8px;font-size:12px}',
- '#machines .pc-holder{max-height:53vh;overflow:auto;scrollbar-width:thin;border:1px solid var(--line);border-radius:9px}',
+ '#machines .pc-holder{max-height:max(260px,calc(100vh - 295px));overflow:auto;scrollbar-width:thin;border:1px solid var(--line);border-radius:9px}',
  '#machines table{width:100%;border-spacing:0;border-collapse:separate;text-align:left;font-size:12px}',
- '#machines td,#machines th{padding:6px 9px;white-space:nowrap;max-width:19em;overflow:hidden;text-overflow:ellipsis;border-bottom:1px solid #e8eef5;background:white}',
+ '#machines td,#machines th{padding:5px 8px;white-space:nowrap;max-width:19em;overflow:hidden;text-overflow:ellipsis;border-bottom:1px solid #e8eef5;background:white}',
  '#machines th{position:sticky;top:0;z-index:2;background:#eef5fc}',
  '#machines tr>:first-child{width:38px;min-width:38px;max-width:38px;text-align:center;left:0;padding:4px 0}',
  '#machines tr>:nth-child(2){left:38px;max-width:min(17em,36vw);box-shadow:1px 0 #e1eaf4}',
@@ -110,8 +109,8 @@
  '#machines .tag{font-size:11.5px;padding:3px 7px;display:inline-block;vertical-align:middle;overflow:hidden;text-overflow:ellipsis}',
  '#machines .pc-bad{background:#fceaf0;color:var(--danger)}#machines .pc-warn{background:#fff2dc;color:#90530c}',
  '#machines .pc-active{color:var(--teal);font-weight:600}#machines .pc-blank{padding:20px;text-align:center;font-size:13px;color:var(--secondary)}',
- '@media(max-width:1110px){#machines .pc-filters{grid-template-columns:repeat(4,minmax(0,1fr))}}',
- '@media(max-width:660px){#machines .pc-filters{grid-template-columns:repeat(2,minmax(0,1fr))}#machines .card{padding:12px}}'
+ '@media(max-width:1110px){#machines .pc-filters{grid-template-columns:repeat(3,minmax(0,1fr))}}',
+ '@media(max-width:660px){#machines .pc-filters{grid-template-columns:repeat(2,minmax(0,1fr))}#machines .pc-desk{padding:9px}#machines .pc-find{flex-basis:100%}#machines .pc-site{flex:1 1 150px}#machines #machineSite{flex:1}#machines .pc-results .pc-nav{margin-left:0}}'
  ].join('\n'));
  const clean=x=>String(x??'').trim();
  const norm=x=>clean(x).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
@@ -131,10 +130,9 @@
   if(!locked())toggleNames($('Liste').hidden)
  });
  importNames.setAttribute('aria-controls','Liste');importNames.setAttribute('aria-expanded','false');
- const banner=box('between pc-banner',box('title-row fill',box('icon-box',window.icon('monitor')),
-  box('fill',node('h2','','Postes du serveur WAPT'),stamp)),importNames,refresh);
+ const banner=box('pc-bar pc-source',stamp,importNames,refresh);
  const query=input('Query','search','Rechercher plusieurs mots ou des noms exacts séparés par |');
- query.placeholder='Nom, IP, PC01|PC02 ou site:AA -os:"Windows 10"';query.spellcheck=false;query.oninput=filter;
+ query.placeholder='Nom, IP, PC01|PC02 ou site:AA';query.spellcheck=false;query.oninput=filter;
  const fieldNames={name:'poste',site:'site',adsite:'sitead',siteName:'lieu',siteTown:'ville',serviceCode:'service',ouSite:'siteou',siteOrigin:'origine',siteIssue:'ecart',nameSite:'sitenom',status:'statut',version:'agent',reachable:'connexion',contact:'contact',user:'utilisateur',ip:'ip',os:'os',audit:'audit',ou:'ou',model:'modele',inventory:'inventaire',fqdn:'fqdn',uuid:'uuid'};
  const aliases=new Map([['etat','status'],['nom','name'],['systeme','os'],['version','version'],['dns','fqdn']]);
  const field=identified(node('select'),'Field','Champ de recherche');
@@ -152,7 +150,7 @@
   const label=node('label','field'+(wide?' pc-value':''));label.append(node('span','',title),control);return label
  };
  const guide=identified(box('stack',box('pc-bar',group('Champ',field),group('Mode',mode),group('Valeur',term,true),addTerm),suggestions,guideText),'Guide');
- const criteria=action('Criteria','Critères','settings','outline',()=>setGuide(guide.hidden));
+ const criteria=action('Criteria','Recherche guidée','settings','outline',()=>setGuide(guide.hidden));
  criteria.setAttribute('aria-controls',guide.id);criteria.title='Aide et ajout de critères de recherche';
  query.setAttribute('aria-describedby',guideText.id);
  const feedback=identified(node('small','pc-hint'),'QueryHint');feedback.setAttribute('role','status');
@@ -487,15 +485,27 @@
   const items=error?[]:scopeRows().filter(r=>active.every(([key,v])=>valueOf(r,key)===v)&&tests.every(t=>t(r))&&extra.every(t=>t(r)));
   return {items,error,active}
  }
- const reset=action('Reset','Effacer les filtres','close','link',resetFilters);
- const filters=box('pc-filters'),controls=new Map();
+ const reset=action('Reset','Effacer','close','link',resetFilters);
+ reset.title='Effacer tous les filtres, y compris les filtres de colonnes';
+ const filters=identified(box('pc-filters'),'FilterFields'),controls=new Map();
+ const toggleFilters=action('Filters','Filtres','','outline',()=>setFilters(filters.hidden));
+ toggleFilters.prepend(funnel());
+ toggleFilters.setAttribute('aria-controls',filters.id);
+ const siteField=node('label','pc-site');
+ function setFilters(open){
+  filters.hidden=!open;toggleFilters.setAttribute('aria-expanded',String(open))
+ }
+ setFilters(false);
+ filters.onkeydown=e=>{
+  if(e.key==='Escape'){e.preventDefault();setFilters(false);toggleFilters.focus()}
+ };
  for(const [key,title] of choices){
   const s=identified(node('select'),key[0].toUpperCase()+key.slice(1),title);
-  const field=node('label','field');field.append(node('span','',title),s);filters.append(field);
+  if(key==='site')siteField.append('Site',s);else filters.append(group(title,s));
   s.onchange=filter;controls.set(key,s)
  }
  const columnTags=identified(box(''),'ColumnTags');columnTags.hidden=true;
- const search=box('card',box('between',box('pc-find',window.icon('scan'),query),criteria,reset),guide,feedback,filters,columnTags);
+ const search=box('stack pc-search',box('pc-bar',box('pc-find',window.icon('scan'),query),siteField,box('pc-bar pc-commands',toggleFilters,criteria,reset)),filters,guide,feedback,columnTags);
  const scopeName=identified(node('strong','pc-scope-name'),'ScopeName'),scopeCount=node('small');
  const scopeBar=identified(box('between',window.icon('fleet'),scopeName,scopeCount,
   action('AllHosts','Revenir au parc complet','close','outline',()=>setScope(null,'',preserveOnReturn))),'Scope');
@@ -686,8 +696,9 @@
   reviewList.scrollTop=0
  }
  reviewFind.oninput=()=>drawReview(0);
- const results=box('card',box('pc-bar pc-tools',box('pc-bar',count,add,clear,batches,compareBtn),box('pc-bar',prepare,pesto,deploy,wads)),hint,panel,box('between',total,nav),scroll,blank);
- root.append(css,banner,$('Liste'),warning,scopeBar,search,results);
+ const tools=box('pc-bar pc-tools',count,clear,compareBtn,prepare,pesto,wads,deploy);
+ const results=box('stack pc-results',box('pc-bar',total,add,batches,nav),tools,hint,panel,scroll,blank);
+ root.append(css,box('card pc-desk',banner,$('Liste'),warning,scopeBar,search,results));
  // Un seul panneau pour les deux entrées. Conserver références, saisies et plan.
  let inline=false;
  window.addEventListener('wxPage',e=>{
@@ -887,7 +898,7 @@
   warning.textContent=clean(data.warning);warning.hidden=!warning.textContent;
   search.hidden=results.hidden=false;
   updateChoices();filter();
-  if(previous)count.textContent='Sélection effacée après actualisation'
+  if(previous){count.textContent='Sélection effacée après actualisation';tools.hidden=false}
  }
  function updateChoices(){
   for(const [key,s] of controls){
@@ -909,7 +920,7 @@
   query.value='';size.value='50';for(const s of controls.values())s.replaceChildren();
   stamp.textContent='Connectez-vous pour parcourir les postes visibles avec votre compte.';
   refresh.lastElementChild.textContent='Charger les postes';
-  warning.textContent='';warning.hidden=search.hidden=results.hidden=true;
+  setFilters(false);warning.textContent='';warning.hidden=search.hidden=results.hidden=true;
   body.replaceChildren();go(1)
  }
  function resetFilters(){
@@ -923,6 +934,12 @@
   feedback.textContent=error||'';feedback.hidden=!error;query.setAttribute('aria-invalid',String(!!error));
   filtered=items;
   reset.disabled=!query.value&&!active.length&&!columnFilters.size;
+  reset.hidden=reset.disabled;
+  const secondary=active.filter(([k])=>k!=='site');
+  controls.get('site').dataset.active=String(!!controls.get('site').value);
+  toggleFilters.dataset.active=String(!!secondary.length);
+  toggleFilters.lastElementChild.textContent=secondary.length?'Filtres · '+secondary.length:'Filtres';
+  toggleFilters.title=secondary.map(([k,v])=>controls.get(k).title+' · '+v).join(' / ')||'Unité, agent, état WAPT, système, connexion et audit';
   for(const [k,{th,sort,caption}] of headings){
    if(k===by)th.setAttribute('aria-sort',order===1?'ascending':'descending');else th.removeAttribute('aria-sort');
    sort.lastElementChild.textContent=caption+(k===by?(order===1?' ↑':' ↓'):'')
@@ -959,7 +976,10 @@
   if(!n){expand(review,reviewBox,false);reviewFind.value='';reviewList.replaceChildren()}
   else if(!reviewBox.hidden)drawReview(reviewIndex);
   followSelection(hidden);
-  $('target').placeholder=hidden?'Sélection masquée':n>1?'Sélection multiple':'Nom du poste ou nom DNS';
+  $('target').placeholder=hidden?'Sélection masquée':n>1?'Sélection multiple':'Poste cible ou nom DNS';
+  tools.hidden=!n;
+  for(const control of [clear,prepare,pesto,wads,deploy])control.hidden=!n;
+  compareBtn.hidden=n<2||n>4;
   count.textContent=num(n)+(n>1?' sélectionnés':' sélectionné');count.dataset.count=String(n);
   compareBtn.disabled=n<2||n>4||!!hidden;
   compareBtn.title=hidden?'Affichez les postes hors filtre pour les comparer.':compareBtn.disabled?'Cochez de deux à quatre postes.':'Comparer les '+n+' postes';
@@ -977,7 +997,8 @@
   prev.disabled=page===1;next.disabled=page===last;
   nav.hidden=!filtered.length;scroll.hidden=!filtered.length&&!columnFilters.size;blank.hidden=!!filtered.length;
   blank.textContent=rows.length?'Aucun poste ne correspond à ces critères.':'Aucun poste visible pour ce compte WAPT.';
-  total.replaceChildren(node('strong','',num(filtered.length)), ' / '+num(scopeRows().length)+' postes');
+  const available=scopeRows().length;
+  total.replaceChildren(node('strong','',num(filtered.length)),filtered.length===available?(available===1?' poste':' postes'):' sur '+num(available)+' postes');
   total.dataset.count=String(filtered.length);
   const fragment=document.createDocumentFragment();visible=[];
   for(const r of filtered.slice((page-1)*per,page*per)){
