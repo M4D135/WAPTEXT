@@ -1,13 +1,13 @@
 # Sites et configuration portable
 
-[**Télécharger la version portable pour Windows x64**](https://github.com/M4D135/WAPTEXT/releases/download/v3.5-10/WAPTEXT-3.5-10-Portable-x64.zip)
+[**Télécharger la version portable pour Windows x64**](https://github.com/M4D135/WAPTEXT/releases/download/v3.5-11/WAPTEXT-3.5-11-Portable-x64.zip)
 
-La version 3.5-10 tient dans **une seule archive**. Extrayez tout le ZIP dans un dossier Windows local accessible en écriture. Conservez les ressources Web, les chargeurs WebView2 et les licences à leur emplacement. Le moteur WebView2 Evergreen x64 doit être disponible. La préparation hors ligne fonctionne sans serveur WAPT ni droit administrateur. Pour compléter les codes depuis Active Directory, utilisez un poste Windows du domaine concerné avec accès en lecture aux unités de sites.
+La version 3.5-11 tient dans **une seule archive**. Extrayez tout le ZIP dans un dossier Windows local accessible en écriture. Conservez les ressources Web, les chargeurs WebView2 et les licences à leur emplacement. Le moteur WebView2 Evergreen x64 doit être disponible. La préparation hors ligne fonctionne sans serveur WAPT ni droit administrateur. Pour compléter les codes depuis Active Directory, utilisez un poste Windows du domaine concerné avec accès en lecture aux unités de sites.
 
 | Besoin | Programme du dossier extrait |
 | --- | --- |
 | Modifier le dossier portable et travailler sur le parc | `WAPTEXT.exe` à la racine. Le marqueur `WAPTEXT.portable` active la sauvegarde automatique. |
-| Préparer un nouveau fichier à partir de plusieurs sources | [WAPTEXT Config 1.1.9](../Atelier/README.md) dans `Config/WAPTEXT-Config.exe`. Exemples fictifs dans `Config/Exemples`. |
+| Préparer un nouveau fichier à partir de plusieurs sources | [WAPTEXT Config 1.1.10](../Atelier/README.md) dans `Config/WAPTEXT-Config.exe`. Exemples fictifs dans `Config/Exemples`. |
 | Contrôler le fichier actif ou utiliser le banc hors ligne | `waptext-cli.exe` à la racine. Les mesures sont dans `Banc` et les recettes dans `Banc/Recettes`. |
 
 ## Enregistrer dans le dossier portable
@@ -16,7 +16,7 @@ La version 3.5-10 tient dans **une seule archive**. Extrayez tout le ZIP dans un
 2. Contrôlez le [bilan de lecture de l’annuaire](#compléter-les-codes-depuis-active-directory) et **Codes des lieux**. Le bilan compte les lieux du fichier géographique qui ont un code valide. Les fiches ajoutées uniquement par la configuration restent hors du calcul. Un code vide ou désactivé (`-`) compte parmi les lieux sans code.
 3. Vérifiez la colonne **Codes rattachés** et les éventuelles suppressions. Si votre dossier connaît déjà la destination, laissez le champ **Rattacher la préproduction au site** vide. Pour la changer, indiquez un autre code. **Enregistrer dans ce dossier portable** remplace la liste des sites, avec les exceptions décrites ci-dessous. Pour enrichir la liste sans retirer les autres lieux, utilisez **Configuration → Sites et lieux → Importer des sites** en mode **Compléter les champs vides et les alias**.
 4. Le fichier actif est `WAPTEXT-Master.json`, à côté de `WAPTEXT.exe`. La console y enregistre ensuite chaque réglage portable validé, sans réexport. Même sans import initial, le premier réglage validé crée le fichier. Le bouton d’enregistrement direct sert aux sites importés et, sur choix explicite, au serveur HTTPS actif. Les autres cases du volet de configuration servent uniquement aux copies exportées.
-5. Actualisez le parc pour recalculer les rattachements. Pour distribuer la configuration, fermez la console et copiez le dossier complet sur un canal privé autorisé. Conservez les fichiers sources séparément.
+5. Vérifiez les rattachements sur le relevé courant. Pour distribuer la configuration, fermez la console et copiez le dossier complet sur un canal privé autorisé. Conservez les fichiers sources séparément.
 
 ### Premier import sans profil existant
 
@@ -57,7 +57,7 @@ WAPTEXT utilise d’abord le lien fourni par la configuration ou déjà enregist
 
 - Si ce lieu a un code, WAPTEXT le conserve.
 - Sinon, WAPTEXT prend le début du nom du lieu sur la même longueur que le code alphabétique de préproduction, avec un minimum de deux lettres. Ce préfixe doit être unique parmi les noms et alias des autres fiches. Cette convention est propre à WAPTEXT. Contrôlez le résultat dans l’aperçu.
-- Un code désactivé, une liste explicite de rattachements même vide, plusieurs sièges ou un conflit empêchent la déduction. Si besoin, indiquez une autre destination. Le programme ne fabrique pas les codes des autres lieux.
+- Si le siège identifié et codé reçoit déjà d’autres codes, l’import des deux sources ajoute la préproduction à sa liste et conserve les autres rattachements fournis. Un code désactivé, une liste explicitement vide ou pleine, plusieurs sièges ou un conflit empêchent la déduction. Si besoin, indiquez une autre destination. Le programme ne fabrique pas les codes des autres lieux.
 
 Exemple fictif, à tester sans fichier maître. Importez ce CSV avec la configuration JSON qui suit.
 
@@ -117,7 +117,7 @@ Exemple fictif à importer seul dans **Codes et préproduction**. La fiche de pr
 
 Supposons que le dossier portable ait déjà enregistré **BB → AA**. Vous recevez un CSV actualisé et un fichier de codes qui identifie BB comme préproduction sans indiquer son parent. Importez les deux fichiers dans n’importe quel ordre. **Codes rattachés** indique BB sur la ligne AA et le formulaire précise quand le lien vient du dossier portable. Vous pouvez directement exporter le JSON ou le ZIP, sans ressaisie ni sauvegarde préalable.
 
-La reprise est limitée au même code de préproduction. Une destination fournie par la source ou choisie à la main est prioritaire. Si la fiche de destination fournit une liste `linkedCodes`, cette liste fait foi, même vide. Un conflit de codes, un alias ambigu, une chaîne ou une boucle empêche la création d’un lien incertain.
+La reprise est limitée au même code de préproduction. Une destination fournie par la source ou choisie à la main est prioritaire. Une liste `linkedCodes` fournie remplace les anciennes valeurs. Lors du rapprochement des deux sources, le siège unique peut également recevoir la préproduction comme décrit ci-dessus. Une liste explicitement vide reste vide. Un conflit de codes, un alias ambigu, une chaîne ou une boucle empêche la création d’un lien incertain.
 
 | Action | Contenu des sites |
 | --- | --- |
@@ -166,7 +166,7 @@ La recherche s’arrête au premier fichier présent, y compris si sa validation
 
 En mode automatique, un nom court formé de P, S ou V, six chiffres, deux lettres de site, trois caractères alphanumériques de service et trois chiffres de série fournit le site. Un nom court et un nom DNS contradictoires invalident cette lecture. L’unité et le site AD restent des sources de repli. **Configuration → Entreprise** permet de choisir une autre règle. Les contrôles d’écriture de l’annuaire restent séparés.
 
-**Pour regrouper des codes**, ouvrez **Configuration → Sites et lieux**, puis **Modifier** sur le site de destination. Renseignez le code WAPT, puis les **Codes rattachés à ce site**, séparés par des espaces ou des barres verticales. Vérifiez l’aperçu, confirmez et actualisez le parc. Chaque code comprend 1 à 8 lettres ou chiffres. Un site accepte jusqu’à 32 codes sources. Un code source peut conserver sa propre fiche géographique. Pour reprendre ces règles depuis un fichier de sites, choisissez **Compléter les champs vides et les alias** avant **Importer des sites**. Les coordonnées déjà renseignées sont conservées.
+**Pour regrouper des codes**, ouvrez **Configuration → Sites et lieux**, puis **Modifier** sur le site de destination. Renseignez **Code site**, puis les **Codes rattachés à ce site**, séparés par des espaces ou des barres verticales. Vérifiez l’aperçu et confirmez. Le relevé courant est mis à jour immédiatement. Chaque code comprend 1 à 8 lettres ou chiffres. Un site accepte jusqu’à 32 codes sources. Un code source peut conserver sa propre fiche géographique. Pour reprendre ces règles depuis un fichier de sites, choisissez **Compléter les champs vides et les alias** avant **Importer des sites**. Les coordonnées déjà renseignées sont conservées.
 
 Exemple fictif d’une règle ajoutée dans un fichier de sites.
 
@@ -182,6 +182,39 @@ Exemple fictif d’une règle ajoutée dans un fichier de sites.
 Dans **Postes**, `site:AA` exige le site métier exact AA, y compris les postes rattachés depuis BB. `sitenom:AA` exige le code AA extrait du nom avant rattachement. Combinez `site:AA sitenom:BB` pour contrôler les postes de ce site portant BB dans leur nom. Les colonnes **Code du nom**, **Origine du site** et **Écart de site** permettent de vérifier chaque résultat. Un code ne peut avoir qu’une destination. Les chaînes et les cycles sont refusés.
 
 Dans [**Sites et carte**](CARTE.md), la liste s’ouvre en premier. Les compteurs du site donnent accès aux fiches ou aux seuls postes avec signal. **Lot** prépare la sélection filtrée. La carte facultative utilise le même périmètre. Après actualisation, un groupe transféré à **Postes** reste fermé avec zéro fiche. Rouvrez-le depuis sa vue d’origine ou choisissez **Revenir au parc complet**.
+
+### Gérer la liste et les coordonnées
+
+Chaque en-tête trie les lignes. Le second clic inverse le sens. **Postes** se trie par nombre et les coordonnées par latitude puis longitude. Les valeurs absentes restent à la fin. Le tri conserve le brouillon en cours et laisse intact l’ordre du fichier.
+
+**Modifier** déplie une fiche sous le lieu choisi. Si son code vient de l’OU, le champ vide affiche le code automatique en indication. **Dupliquer** prépare une fiche avec la commune et les coordonnées du lieu. Saisissez un nom distinct, puis choisissez un code ou laissez le champ vide pour la détection par OU. Pour éviter les conflits, la copie ne reprend ni les identifiants, ni les alias, ni le type ni les liens.
+
+**Supprimer** montre combien de postes sont associés et combien de liens portés par ce lieu vont disparaître. Les compteurs de l’aperçu montrent la situation proposée. **Annuler** laisse le fichier intact. **Confirmer la suppression** retire la fiche du référentiel sans supprimer de poste ni modifier WAPT ou l’annuaire. Pendant la session, **Revoir la version précédente** permet de vérifier puis rétablir le dernier état enregistré avant cette modification. Conservez une copie privée pour les restaurations ultérieures.
+
+**Code site** suffit pour la localisation. La fiche de lieu ne demande aucun code service. Les services importés restent disponibles dans le fichier portable. Si vous changez le type d’une préproduction en site ordinaire, le service propre à la préproduction est retiré. Vérifiez le détail des différences avant de confirmer.
+
+Pour compléter les coordonnées, deux possibilités existent.
+
+1. Saisissez directement la latitude et la longitude. Le calcul de la carte locale fonctionne hors connexion.
+2. Ouvrez **Chercher sur Google Maps**. Dans **Adresse publique à envoyer**, saisissez seulement une adresse publique. Évitez les noms internes, identifiants et noms de postes. **Ouvrir Google Maps** lance la recherche dans le navigateur par défaut. Faites un clic droit sur le point voulu puis cliquez sur les coordonnées pour les copier. Dans WAPTEXT, collez la paire dans **Coordonnées à coller** et cliquez sur **Remplir les champs**. Vérifiez le point avant **Vérifier les changements** et **Confirmer les changements**.
+
+La recherche utilise une [URL Google Maps](https://developers.google.com/maps/documentation/urls/get-started) avec pour seul contenu saisi la recherche que vous avez validée. WAPTEXT ne consulte pas le presse-papiers en arrière-plan et ne transmet pas le référentiel. La recherche peut figurer dans l’historique du navigateur.
+
+### Préproduction détectée mais encore hors carte
+
+WAPTEXT distingue la détection du code et la localisation. La mention **Préproduction** indique que le rôle du site est reconnu. Un lieu sans coordonnées propres a besoin d’une destination géolocalisée pour placer ses postes.
+
+1. Ouvrez **Configuration → Sites et lieux**. Pour une ancienne configuration sans destination, le panneau propose les sites qui ont un code et des coordonnées. Un siège unique reconnu est présélectionné. Si l’OU fournit son code, celui-ci est utilisé en priorité. Vérifiez le nom du lieu.
+2. Cliquez sur **Vérifier le rattachement**. Lisez les effectifs proposés et la liste hors carte. Le fichier reste intact pendant cette vérification.
+3. Choisissez **Confirmer les changements**. Le lien rejoint les autres codes de la destination dans le fichier portable. Aucune ressaisie des coordonnées ni réimportation nécessaire.
+
+La ligne du code source indique la flèche vers sa destination, le nombre de postes déjà comptés sur cette destination et les coordonnées utilisées. La colonne **Postes** de la source reste à zéro pour éviter les doubles comptes. Le formulaire de la source conserve ses propres coordonnées éventuelles. Si la destination est elle-même sans coordonnées, corrigez sa fiche. Un autre code ou un libellé ressemblant à la préproduction reste indépendant.
+
+### Contrôler les postes sans coordonnées
+
+L’aperçu recalcule les effectifs sans toucher aux fiches du parc. Après confirmation dans **Sites et lieux** ou enregistrement direct d’un import dans **Configuration portable**, le code d’origine de chaque poste est réévalué avec les nouveaux liens. Le bandeau et **Afficher dans Postes** utilisent cette même règle. Un poste rattaché reste hors carte si sa destination n’a pas de coordonnées valides. Une copie exportée ailleurs ne modifie aucun rattachement actif.
+
+Le relevé garde ses références et ses sélections. Un filtre sur un ancien code peut donc ne plus renvoyer de résultat. Les postes masqués ne sont pas ajoutés aux cibles. Préparez à nouveau les vagues si les codes des postes concernés changent. Une campagne existante conserve ses cibles et ses vagues de simulation, avec un avertissement.
 
 ## Réglages facultatifs
 

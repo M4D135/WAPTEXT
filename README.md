@@ -1,12 +1,29 @@
 # WAPTEXT
 
-## [⬇ Télécharger WAPTEXT 3.5-10 · ZIP portable Windows x64](https://github.com/M4D135/WAPTEXT/releases/download/v3.5-10/WAPTEXT-3.5-10-Portable-x64.zip)
+## [⬇ Télécharger WAPTEXT 3.5-11 · ZIP portable Windows x64](https://github.com/M4D135/WAPTEXT/releases/download/v3.5-11/WAPTEXT-3.5-11-Portable-x64.zip)
 
 Extrayez **tout le ZIP** dans un dossier local accessible en écriture et lancez **`WAPTEXT.exe`**. La console, la ligne de commande et WAPTEXT Config sont réunies dans ce dossier. Aucun programme d’installation à lancer. Le moteur Microsoft Edge WebView2 Evergreen est requis. Les exécutables sont non signés.
 
-[Empreinte SHA-256](https://github.com/M4D135/WAPTEXT/releases/download/v3.5-10/SHA256.txt) · [Notes de version](https://github.com/M4D135/WAPTEXT/releases/tag/v3.5-10) · [Guide du technicien](https://github.com/M4D135/WAPTEXT/blob/v3.5-10/GUIDE.txt) · [Recette Windows](https://github.com/M4D135/WAPTEXT/blob/v3.5-10/docs/RECETTE-WINDOWS.md)
+[Empreinte SHA-256](https://github.com/M4D135/WAPTEXT/releases/download/v3.5-11/SHA256.txt) · [Notes de version](https://github.com/M4D135/WAPTEXT/releases/tag/v3.5-11) · [Guide du technicien](https://github.com/M4D135/WAPTEXT/blob/v3.5-11/GUIDE.txt) · [Recette Windows](https://github.com/M4D135/WAPTEXT/blob/v3.5-11/docs/RECETTE-WINDOWS.md)
 
-### [Supervision et présentations](https://github.com/M4D135/WAPTEXT/blob/v3.5-10/docs/SUPERVISION.md)
+### Rapports et widgets
+
+Après la connexion WAPT, **Requêtes WAPT → Rapport** et **Tableau de bord → Ajouter un widget** affichent les titres disponibles pour votre compte. Cherchez un nom ou tapez `#24` dans le catalogue des widgets pour viser le numéro 24. Cette lecture ne lance aucun rapport. [Utiliser les rapports dans Supervision](https://github.com/M4D135/WAPTEXT/blob/v3.5-11/docs/SUPERVISION.md#choisir-les-sources-et-actualiser-les-chiffres)
+
+### Dépannage des comptes
+
+Dans **Annuaire → Explorateur AD**, ouvrez le nom puis **Lire la fiche et les groupes**. Si les conditions sont réunies, vous pouvez réactiver un compte utilisateur ou ordinateur et déverrouiller un compte utilisateur. Contrôlez le compte et son emplacement avant de confirmer. [Actions, droits et limites](https://github.com/M4D135/WAPTEXT/blob/v3.5-11/docs/ANNUAIRE.md#dépanner-un-compte)
+
+### [Sites et lieux](https://github.com/M4D135/WAPTEXT/blob/v3.5-11/docs/CONFIGURATION.md#vérifier-le-site-métier)
+
+Dans **Configuration → Sites et lieux**, ouvrez **Modifier** sur le lieu de destination. Renseignez **Code site** et les **Codes rattachés à ce site**, puis vérifiez l’aperçu. Dès la confirmation, les effectifs et la liste des postes sans coordonnées tiennent compte de la nouvelle règle sur le relevé courant. Aucun code service à saisir.
+
+- Si la préproduction est détectée sans destination ni coordonnées, contrôlez **Site de destination** puis cliquez sur **Vérifier le rattachement** et confirmez. La ligne de préproduction indique le site qui compte les postes et ses coordonnées.
+- Cliquez sur un en-tête pour trier les lieux. Un second clic inverse l’ordre.
+- Dans **Modifier**, choisissez **Dupliquer** pour reprendre la commune et les coordonnées, ou **Supprimer** pour examiner les conséquences avant de confirmer. La suppression concerne uniquement la fiche du lieu.
+- Pour rechercher une adresse publique, ouvrez **Chercher sur Google Maps**. Seul le texte saisi dans la recherche est transmis à Google à votre demande. Copiez le couple latitude et longitude depuis la carte et collez-le dans la fiche.
+
+### [Supervision et présentations](https://github.com/M4D135/WAPTEXT/blob/v3.5-11/docs/SUPERVISION.md)
 
 **Pour essayer sans serveur**, ouvrez **Parc → Supervision → Essayer la démonstration**, puis **Présenter**. La console propose des diapositives à partir de 2 844 postes fictifs. L’essai laisse votre configuration intacte.
 
@@ -26,7 +43,7 @@ Pour créer une copie, choisissez **Exporter une copie ailleurs…** ou ouvrez *
 
 **Mise à jour** — Fermez la console. Extrayez la nouvelle version dans un autre dossier, gardez `WAPTEXT.portable` et copiez votre éventuel fichier maître près de `WAPTEXT.exe`.
 
-[Formats et fusion des sites](https://github.com/M4D135/WAPTEXT/blob/v3.5-10/docs/CONFIGURATION.md) · [Exemples pour Config](https://github.com/M4D135/WAPTEXT/blob/v3.5-10/Atelier/README.md)
+[Formats et fusion des sites](https://github.com/M4D135/WAPTEXT/blob/v3.5-11/docs/CONFIGURATION.md) · [Exemples pour Config](https://github.com/M4D135/WAPTEXT/blob/v3.5-11/Atelier/README.md)
 
 **Les fichiers de configuration sont privés et non chiffrés.** Gardez-les hors des dépôts et des téléchargements publics.
 
@@ -36,7 +53,7 @@ Pour créer une copie, choisissez **Exporter une copie ailleurs…** ou ouvrez *
 - **Postes** regroupe la recherche, les filtres et l’import de noms. Le menu se replie sans perdre la sélection. Les actions apparaissent quand des postes sont cochés.
 - [Sites et carte](docs/CARTE.md) affiche les sites et les actions en premier. La carte reste disponible à la demande.
 - [Codes rattachés](docs/CONFIGURATION.md#vérifier-le-site-métier) permet de regrouper des codes sous un même site et de contrôler le code du nom. Un filtre de site absent donne zéro résultat.
-- [Explorateur AD](docs/ANNUAIRE.md) avec arborescence, fil d’Ariane, favoris et clavier.
+- [Explorateur AD](docs/ANNUAIRE.md) avec arborescence, recherche, comparaison de groupes et dépannage ciblé des comptes.
 - [File et journaux](docs/SUIVI-REQUETES.md) avec date et sortie du dernier audit par paquet, selon les données disponibles.
 - [Requêtes WAPT](docs/SUIVI-REQUETES.md) avec catalogue de référence et assistant de préparation.
 
@@ -71,7 +88,7 @@ waptext-cli.exe --json --bench
 
 Les données de démonstration sont fictives. Les ACL, WADS, l’authentification Windows, les changements d’OU et l’administration des postes nécessitent la validation des contrats, des délégations et des effets réels sur un banc adapté. La mise en domaine est hors périmètre.
 
-La console, la CLI et le préparateur utilisent Rust. Les vues WebView2 emploient HTML, CSS et JavaScript. Les sources conservent les adaptateurs Python et les outils de maintenance des anciennes installations. La distribution 3.5-10 fournit uniquement le ZIP portable. La CI construit et contrôle l’archive sans déploiement.
+La console, la CLI et le préparateur utilisent Rust. Les vues WebView2 emploient HTML, CSS et JavaScript. Les sources conservent les adaptateurs Python et les outils de maintenance des anciennes installations. La distribution 3.5-11 fournit uniquement le ZIP portable. La CI construit et contrôle l’archive sans déploiement.
 
 L’assistant Débloquer affiche les contrôles de file et de service. Le retrait et le rétablissement d’une dépendance restent limités à un exercice local fictif. Le moteur de suivi peut solliciter le client WAPT installé pour signer une lecture de la file si le technicien active cette option.
 

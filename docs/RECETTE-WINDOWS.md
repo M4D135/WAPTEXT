@@ -1,13 +1,29 @@
-# Recette Windows de WAPTEXT 3.5-10
+# Recette Windows de WAPTEXT 3.5-11
 
-Le 29 décembre 2026, [GitHub Actions sur Windows x64](https://github.com/M4D135/WAPTEXT/actions/runs/52514111234) a construit le [code fbec8dc](https://github.com/M4D135/WAPTEXT/commit/fbec8dc). Le [test sur le bureau Windows](https://github.com/M4D135/WAPTEXT/actions/runs/52516619391) réutilise le ZIP issu de cette compilation. La [recette 3.5-9](https://github.com/M4D135/WAPTEXT/blob/v3.5-9/docs/RECETTE-WINDOWS.md) reste disponible.
+Le 29 décembre 2026, [GitHub Actions sur Windows x64](https://github.com/M4D135/WAPTEXT/actions/runs/52536047075) a construit le [code 7bacb34](https://github.com/M4D135/WAPTEXT/commit/7bacb34). Le [test sur le bureau Windows](https://github.com/M4D135/WAPTEXT/actions/runs/52538347776) réutilise le ZIP issu de cette compilation. La [recette 3.5-10](https://github.com/M4D135/WAPTEXT/blob/v3.5-10/docs/RECETTE-WINDOWS.md) reste disponible.
+
+## Rapports et comptes
+
+Pont WebView simulé. La connexion entraîne une lecture de la liste, même lorsque la demande vient du bouton des rapports. Les titres sont partagés avec les widgets et retirés à la déconnexion. Tests des titres manquants, des seuils numériques, du refus 403 et de la mise à jour des épingles portables sans écriture de profil. Aucun rapport exécuté pendant ces essais.
+
+Dans l’explorateur, les tests simulent les états d’un utilisateur et d’un poste, une fiche obsolète, une confirmation annulée, un refus et une relecture incohérente. Aucune modification sur un domaine réel. Les droits délégués, les effets de l’écriture conditionnelle et la réplication restent à valider sur un annuaire de recette.
+
+Les scénarios sont dans [le test des rapports](../Tests/test-rapports-demarrage.js) et [le test de l’explorateur](../Tests/test-arbre-ad.js).
+
+## Sites et lieux
+
+- Les [tests du siège commun](../Rust/src/studio/locations/headquarters.rs) vérifient le maintien des autres codes rattachés, le réimport, la priorité des choix directs et les listes vides ou pleines. Le test d’un ancien dossier sans parent vérifie la proposition, les coordonnées de destination et l’absence de double compte. Seul le lieu retenu reçoit un code explicite si le profil utilisait les OU.
+
+- Les [tests du référentiel](../Rust/src/studio/locations.rs) appliquent, déplacent et retirent un lien sur un même relevé. Le tableau, le bandeau et les indices hors carte suivent le code de destination. La restauration retrouve le code et l’origine du relevé initial. Les tests contrôlent aussi les services importés après édition et réimport, les champs exclus de la copie et le refus des indices périmés.
+- Dans Chromium, [la vue produite par Rust](../Tests/test-terrain.js) trie les lieux et vérifie les aperçus de duplication et de suppression sur la bonne fiche, puis les annule. Le [tri des huit en-têtes](../Tests/test-tri-lieux.js) est vérifié à la souris et au clavier avec les accents, les nombres, les coordonnées signées et les champs vides.
+- Le [parcours de rattachement](../Tests/test-rattachements-vues.js) contrôle les vues, les groupes et les lots sans nouvelle lecture réseau. Il ignore une réponse d’une ancienne révision et bloque les cibles masquées. La [campagne simulée](../Tests/test-campagne.js) conserve les mêmes cibles dans l’ordre prévu si le tri des sites change pendant le recalcul.
+- Le [constructeur de recherche](../Rust/src/studio/locations/maps.rs) encode les caractères réservés et refuse les entrées invalides. Le [test de fiche](../Tests/test-google-lieux.js) simule l’ouverture, préserve le brouillon et refuse les coordonnées hors limites. Aucun appel à Google pendant ces essais. L’ouverture du navigateur par défaut et la recherche publique restent à vérifier sur un poste autorisé.
 
 ## Supervision et présentations
 
 - [Supervision dans Chromium](../Tests/test-supervision.js) sur 384 postes fictifs. Un filtre retient 77 fiches et ouvre les sept postes en erreur. Pour une épingle par date de contact, les identifiants des 96 postes du jour choisi et des 192 postes avec une date exploitable sont vérifiés. Les autres lignes sont écartées. Un essai complémentaire sur 10 000 postes et 40 widgets passe du parc entier à 2 000 fiches pour un site sur sept largeurs de 600 à 1 920 pixels. Les 40 indicateurs se répartissent sur neuf diapositives et restent présents dans la demande d’export, sans autre lecture d’inventaire. Une recherche qui conserve les 384 postes masque quand même l’historique global.
 - [Éditeur 16:9](../Tests/test-presentation.js) au clavier et à la souris. Vérification des dispositions en mode large et compact, de l’annulation, des limites, des pages vides et de la navigation. L’éditeur utilise les données à l’ouverture. Aucun chargement de parc supplémentaire pendant la projection et les cinq demandes d’export.
 - [Composition](../Rust/src/prefs/supervision.rs) et [exports Rust](../Rust/src/presentation_export.rs). Les contrôles incluent le refus des conflits de révision, l’exclusion des résultats dans les préférences, l’ordre des indicateurs, le centre des anneaux, les seuils dans le PDF et les références internes des documents.
-- Bilan de trois diapositives et douze indicateurs construit dans la WebView avec un pont simulé, puis écrit par le module Rust dans les cinq formats. Sur macOS, vérification des 48 lignes de données du CSV, de la navigation HTML dans Chromium hors connexion, des références XML et de l’ouverture des fichiers PPTX et XLSX dans LibreOffice. Le PDF compte trois pages. Le PDF issu de la conversion de la présentation dans LibreOffice compte également trois pages.
 
 ## Lecture des unités de sites
 
@@ -29,7 +45,7 @@ Le second CSV retire l’alias Siege. Le service de préproduction passe de 007 
 
 Dans **Actions → WAPTEXT Windows x64 DEV**, choisir la branche de développement. Lancer le workflow en laissant le champ `portable_run` vide. Après la construction, lancer le même workflow avec le numéro de cette exécution dans `portable_run`. Les artefacts sont conservés sept jours. Le contrôle vérifie la provenance et le SHA-256 avant extraction. Le [script de bureau](../Tests/bureau-portable.ps1) exige le profil Windows éphémère du runner GitHub.
 
-1. Vérifier le marqueur portable et l’absence de fichier maître dans le ZIP extrait. Lancer `WAPTEXT.exe --verifier --outil Pack`. Le signal WebView2 est arrivé en 5 340 ms, lancement du processus compris. Cette sonde laisse le dossier sans fichier maître.
+1. Vérifier le marqueur portable et l’absence de fichier maître dans le ZIP extrait. Lancer `WAPTEXT.exe --verifier --outil Pack`. Le signal WebView2 est arrivé en 8 548 ms, lancement du processus compris. Cette sonde laisse le dossier sans fichier maître.
 2. Ouvrir `Config/WAPTEXT-Config.exe`. Choisir **Fichiers** pour charger le CSV fictif sans identifiants puis le JSON de préproduction décrit ci-dessus. Le test ne renseigne aucun rattachement à la main.
 3. Cliquer sur **Analyser la sélection**, puis utiliser **Exporter le ZIP** et **Créer WAPTEXT-Master.json** dans un dossier vide dont le chemin contient un espace. Vérifier les deux chemins affichés dans **Fichier relu et vérifié**, la présence des fichiers et celle du bouton **Ouvrir le dossier**. L’ouverture de l’Explorateur reste à contrôler manuellement.
 4. Comparer les empreintes des deux JSON, celui du ZIP et celui enregistré seul. Elles sont identiques. Vérifier les trois fiches, la latitude 46,5 du site AA, le service 015 de BB, le rattachement de BB à AA et le service de préproduction 007. Le lieu QZ doit garder son alias, sa latitude 46,7 et le service 024. Le motif et les sections brutes de la configuration ne doivent pas apparaître dans les copies. Les chemins d’annuaire doivent rester absents.
@@ -40,16 +56,18 @@ Dans **Actions → WAPTEXT Windows x64 DEV**, choisir la branche de développeme
 
 ## Vérifications complémentaires
 
-Sur un second PC sous Windows 11 x64, un premier essai a expiré pendant l’attente du formulaire de la console. Le nouvel essai a laissé quatre secondes après la sonde de démarrage et fixé le facteur d’échelle de la WebView à 1. Le fichier maître utilisé au départ contenait un tableau de 12 widgets et trois diapositives, sans aucun site. La console a reconnu le code du second lieu par son alias. Après réimport, les deux copies JSON et ZIP ont conservé le lien au siège, les services actualisés, les 12 widgets et les 12 placements. Les mêmes contrôles ont réussi sur disque après changement du thème et redémarrage. L’essai en démonstration a produit le HTML et parcouru les pages sans modifier le fichier maître. Les 16 recettes CLI ont réussi. Sur ce PC, le pilote du préparateur a trouvé le bouton « Fichiers » sans détecter la boîte de sélection. Les deux exports du préparateur ont été validés sur le bureau Windows de GitHub.
+PC de recette Windows 11, build 26300. Le ZIP vérifié a été extrait sans profil de production. WebView2 a répondu en 2 303 ms. La console a enregistré les thèmes, importé deux sources et exporté le JSON et le ZIP avant enregistrement direct. Les 12 widgets et trois diapositives sont restés présents après réouverture. Le contrôle a couvert une préproduction sans parent, un siège ayant déjà un autre lien, la proposition sans saisie et le maintien du premier lien. Tri par site dans les deux sens, ouverture de la fiche, option de recherche sans envoi, duplication annulée, suppression confirmée et restauration vérifiées. Les 16 recettes CLI et la projection de démonstration ont réussi.
 
-Sur le même PC, contrôle séparé des fichiers fictifs produits par le module Rust depuis le bilan de 384 postes. PowerPoint 16.0 a relu trois diapositives 16:9 et 110 zones de texte renseignées. Excel 16.0 a relu deux feuilles et 48 lignes de données. Le premier indicateur contenait 384 dans les deux documents. Les fichiers ont été ouverts en lecture seule.
+Dans Edge sur le même PC, une copie de la page du ZIP avec pont simulé a vérifié la lecture des titres, l’actualisation depuis le widget, la purge à la déconnexion et la confirmation de déverrouillage d’un utilisateur fictif. La première lecture de la sortie du navigateur a échoué. Les deux contrôles ont ensuite été vérifiés séparément par un repère de rendu activé après les assertions.
+
+WAPTEXT Config a démarré sur le PC. Le pilote de test n’a pas identifié la boîte de sélection après « Fichiers » sur ce bureau. L’import et les deux exports de Config sont vérifiés sur le bureau Windows de GitHub Actions.
 
 | Environnement | Résultats |
 | --- | --- |
-| Windows x64, construction | 513 tests Rust réussis, tous programmes confondus. Contrôle de compilation de toutes les cibles. Cinq avertissements de fonctions inutilisées dans la bibliothèque de test. |
+| Windows x64, construction | 537 tests Rust réussis, tous programmes confondus. Contrôle de compilation de toutes les cibles. Cinq avertissements de fonctions inutilisées dans la bibliothèque de test. |
 | Windows x64, adaptateurs | Sept tests Python des horaires, contrôle des cinq points d’entrée de l’adaptateur sur processus simulés, quatre aperçus horaires. Contrôle du marqueur neuf, des JSON v1 à v3, d’une archive antérieure et du refus sans repli. |
-| Windows x64, interface | 44 suites JavaScript, dont les parcours Chromium hors ligne, l’enregistrement automatique, les quatre reçus d’export, les filtres par site et les transferts de sélection. Ces parcours utilisent des réponses simulées. |
-| macOS | 415 tests de bibliothèque, 58 du préparateur et 44 suites JavaScript. Contrôle du préparateur dans Chromium, avec et sans fichier maître dans le dossier portable et révision du choix manuel. Six ordres de lecture pour deux formats de configuration. Pour chaque combinaison, comparaison des JSON, relecture par la CLI et contrôle du retrait de la configuration. Contrôle séparé de 32 combinaisons dans Config, quatre formats de lieux, deux formes de configuration, deux ordres et deux types de tags. Sur 150 lieux fictifs, les 16 parcours combinant lieux CSV ou JSON, deux ordres et quatre types de configuration ont retrouvé chaque code et chaque service dans les deux exports. |
+| Windows x64, interface | 48 suites JavaScript, dont les parcours Chromium hors ligne, l’enregistrement automatique, les quatre reçus d’export, les filtres par site et les transferts de sélection. Ces parcours utilisent des réponses simulées. |
+| macOS | 437 tests de bibliothèque avec le moteur Windows provenant du ZIP 3.5-10, 60 tests du préparateur et 48 suites JavaScript. Relecture des imports dans les deux ordres, enveloppe et JSON brut, export des sites et comparaison du fichier maître avec celui de l’archive ZIP. Le sélecteur Windows est remplacé par un dossier temporaire dans cet essai. |
 | Archive | Vérification indépendante des 34 fichiers du ZIP. Trois exécutables, deux chargeurs WebView2 vérifiés, ressources, licences, marqueur, exemples, 16 recettes et trois rapports. Absence de configuration active et d’installateur. |
 
 ## Temps de calcul
@@ -58,13 +76,13 @@ Dans la CLI Windows, trois séries de 50 mesures après cinq échauffements sur 
 
 | Opération | Série 1 | Série 2 | Série 3 |
 | --- | ---: | ---: | ---: |
-| Filtre cumulatif | 795 / 836 | 804 / 970 | 829,5 / 932 |
-| Répartition des sites | 397,5 / 446 | 396 / 437 | 399 / 443 |
-| Plan de vagues | 4 271 / 5 629 | 4 277,5 / 4 678 | 4 298 / 4 683 |
+| Filtre cumulatif | 747 / 798 | 765,5 / 798 | 759,5 / 868 |
+| Répartition des sites | 444 / 494 | 447 / 499 | 450,5 / 678 |
+| Plan de vagues | 3 744,5 / 5 361 | 3 735,5 / 3 953 | 3 649 / 4 165 |
 
 Les 16 recettes ont réussi et `selection.audit` a retrouvé 1 896 fiches prêtes. Le catalogue des commandes a été comparé au fichier de référence.
 
-Sur macOS arm64, le [banc des vues](../Tests/bench-vues.js) a exécuté vingt cycles dans Chromium 159, sur 3 000 postes synthétiques, sans erreur. Les médianes et 95ᵉ percentiles sont de 22,9 et 26,3 ms pour le filtre, 33,3 et 34,1 ms pour la pagination, 33,3 et 34 ms pour l’ouverture de fiche. Ces mesures concernent le navigateur hors ligne avec un moteur simulé.
+Sur macOS arm64, le [banc des vues](../Tests/bench-vues.js) a exécuté vingt cycles dans Chromium 159, sur 3 000 postes synthétiques, sans erreur. Les médianes et 95ᵉ percentiles sont de 38,5 et 50,8 ms pour le filtre, 47,1 et 68,3 ms pour la pagination, 33,4 et 34,3 ms pour l’ouverture de fiche. Ces mesures concernent le navigateur hors ligne avec un moteur simulé.
 
 ## Limites
 

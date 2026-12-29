@@ -1,6 +1,6 @@
-# Reprise de WAPTEXT 3.5-10
+# Reprise de WAPTEXT 3.5-11
 
-État du 29 décembre 2026. Repartir du tag `v3.5-10` ou de la branche `dev/console-3.5` après vérification de leur contenu. La branche principale conserve la référence 3.4-1. Les configurations privées restent hors des sources et des archives publiques. Lire [le relais](../RELAIS-CODEX.md), [la matrice](PARITE.md) et [la recette](RECETTE-WINDOWS.md).
+État du 29 décembre 2026. Repartir du tag `v3.5-11` ou de la branche `dev/console-3.5` après vérification de leur contenu. La branche principale conserve la référence 3.4-1. Les configurations privées restent hors des sources et des archives publiques. Lire [le relais](../RELAIS-CODEX.md), [la matrice](PARITE.md) et [la recette](RECETTE-WINDOWS.md).
 
 ## Reproduire sans serveur
 
@@ -47,10 +47,23 @@ La première lecture doit retrouver 1 896 fiches prêtes dans le jeu des 2 844 p
 | `479fc37` | Contrôle d’une seule entrée de supervision dans la rubrique Parc |
 | `67f80c6` | Rapprochement des lignes exploitables, historique du parc sans filtre et contrôle du chiffre central des anneaux |
 | `fbec8dc` | Comparaisons des seuils lisibles dans le PDF |
+| `5628998` | Lieux triables, copie, suppression et restauration, rattachements immédiats et recherche Google Maps sur demande |
+| `951d682` | Fiche en pleine largeur sous le lieu choisi, indication du code automatique et maintien du brouillon pendant le tri |
+| `48f5a55` | Détection du siège recevant déjà d’autres codes, proposition de réparation pour les anciens dossiers et coordonnées de destination |
+| `b944e7e` | Titres après authentification, état des libellés, répertoire partagé et retrait à la déconnexion |
+| `7bacb34` | Priorité aux vues déjà demandées, tests de l’épingle portable et dépannage AD sur fiche contrôlée |
+
+Pour les titres, le pont natif annonce `reportDirectory`. Après `connect`, laisser la priorité à l’action demandée, puis envoyer une seule lecture `reports`. Les droits manquants et les titres individuels absents ou masqués sont deux cas distincts. Contrôler la déconnexion et le changement de compte.
+
+Pour l’annuaire, une demande de fiche ne suffit pas à autoriser une opération. Le contrôleur lie sa confirmation à la cible native et à la révision. Une relecture incertaine exige un contrôle humain. Voir [Dépannage AD](ANNUAIRE.md#dépanner-un-compte).
+
+La version 3.5-10 affichait le lien enregistré tout en comptant les postes à partir de l’ancien site métier. `locations.rs` conserve le code et son origine avant le premier rattachement. Les calculs du bandeau, de l’aperçu, des fiches hors carte et du relevé enrichi repartent de ce code. `controller.rs` retire le référentiel de la réponse avant la WebView et transmet les champs modifiés par indice. Garder la même révision et les mêmes objets dans les vues. Les campagnes conservent leurs cibles. Le code service ne participe pas au rapprochement géographique. Pour un ancien dossier, la destination proposée est confirmée avant enregistrement. La ligne source détaille les postes comptés à destination sans dupliquer les coordonnées dans le fichier. Le rapprochement des deux sources complète aussi un siège unique codé avec des rattachements existants, sauf liste vide explicite ou limite de 32 atteinte.
+
+Pour les recherches externes, conserver l’adresse Google Maps fixe et l’encodage du seul texte saisi. Aucun envoi automatique de lieu, nom de poste, code, coordonnées ou contenu de configuration. Le test Chromium utilise un pont simulé.
 
 La supervision réutilise le périmètre du tableau de bord, les définitions du panorama et le rapprochement des lignes des widgets épinglés. L’éditeur utilise une copie des données du tableau à son ouverture. Conserver la séparation entre les préférences dans `Rust/src/prefs/supervision.rs` et les bilans dans `Rust/src/presentation_export.rs`. Les données détaillées et les cibles des actions ne doivent jamais être enregistrées dans la composition.
 
-La [compilation précédente](https://github.com/M4D135/WAPTEXT/actions/runs/52507754794) portait sur `8bbc8e4`. Depuis la 3.5-9, `site_ous.rs` valide les racines, rapproche les noms et exclut la préproduction. Le lecteur Windows partagé dans `directory/ldap/reader.rs` ne demande que les noms des enfants directs pour cette opération. Préserver la limite de domaine, le périmètre de la console et le rejet des réponses partielles. Les tests injectent les réponses. Sur un domaine de recette, vérifier les noms réels, la pagination, les autorisations et le bilan de lecture.
+La [compilation de la 3.5-9](https://github.com/M4D135/WAPTEXT/actions/runs/52507754794) portait sur `8bbc8e4`. Depuis la 3.5-9, `site_ous.rs` valide les racines, rapproche les noms et exclut la préproduction. Le lecteur Windows partagé dans `directory/ldap/reader.rs` ne demande que les noms des enfants directs pour cette opération. Préserver la limite de domaine, le périmètre de la console et le rejet des réponses partielles. Les tests injectent les réponses. Sur un domaine de recette, vérifier les noms réels, la pagination, les autorisations et le bilan de lecture.
 
 Les lecteurs partagés sont regroupés sous `Rust/src/studio/locations`. Le module `glpi.rs` lit les lieux, `pesto.rs` les codes et `headquarters.rs` rapproche les deux projections. Conserver les tests avec un seul siège, des préfixes concurrents, un code désactivé et des rattachements existants. Un préfixe ne doit jamais classer directement un poste.
 
@@ -60,7 +73,7 @@ Les vues doivent continuer à utiliser les mêmes panneaux de sélection, de cam
 
 ## Livraison
 
-[Compilation Windows x64](https://github.com/M4D135/WAPTEXT/actions/runs/52514111234) du code `fbec8dc`. Le seul ZIP de la distribution doit correspondre octet pour octet à celui de cette exécution. Voir les [preuves de recette](RECETTE-WINDOWS.md) et la [procédure portable](CONFIGURATION.md). Conserver le lecteur des versions 1 à 3, le ZIP de la 3.5-2 et le mode commun sous ProgramData.
+[Compilation Windows x64](https://github.com/M4D135/WAPTEXT/actions/runs/52536047075) du code `7bacb34`. Le seul ZIP de la distribution doit correspondre octet pour octet à celui de cette exécution. Voir les [preuves de recette](RECETTE-WINDOWS.md) et la [procédure portable](CONFIGURATION.md). Conserver le lecteur des versions 1 à 3, le ZIP de la 3.5-2 et le mode commun sous ProgramData.
 
 La console et le préparateur partagent la projection des sources de sites. Rejouer les tests des deux projets pour toute modification de cet import. Conserver les zéros initiaux des services. L’enveloppe de configuration schéma 1 est lue par projection des champs autorisés, sans authentification de son empreinte. Les tests ne doivent utiliser que des données fictives.
 

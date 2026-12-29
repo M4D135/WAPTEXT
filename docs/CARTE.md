@@ -39,6 +39,8 @@ Les lieux proches sont regroupés aux petites échelles. Au dernier niveau, un t
 
 La projection, les libellés, les fonds et les gestes fonctionnent localement, sans demande de tuiles ni géocodage externe. Les fichiers cartographiques livrés ne contiennent que des limites et noms administratifs publics. Gardez les référentiels privés, exports et captures d’un parc réel hors du dépôt.
 
+Pour compléter une fiche, consultez [Gérer la liste et les coordonnées](CONFIGURATION.md#gérer-la-liste-et-les-coordonnées). La recherche facultative ouvre Google Maps dans le navigateur avec le texte public que vous saisissez. La carte intégrée ne déclenche aucune recherche. Après confirmation, un code rattaché utilise les coordonnées du site de destination sur le relevé courant.
+
 ## Étendue et crédits
 
 - Le fond départemental couvre la France métropolitaine, Corse comprise. Le fond détaillé présente les limites communales des Bouches-du-Rhône lorsque les sites se concentrent dans cette région. Les noms administratifs servent de repères visuels. Ils ne déterminent aucune affectation WAPT.

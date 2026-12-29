@@ -1,4 +1,4 @@
-WAPTEXT 3.5-10 | Périmètre fonctionnel et limites
+WAPTEXT 3.5-11 | Périmètre fonctionnel et limites
 
 WAPTEXT réunit la consultation du parc WAPT, l’exploration de l’annuaire et
 la préparation des changements de nom ou d’unité. Plusieurs fonctions des
@@ -42,8 +42,11 @@ Référentiel des lieux                                            | Disponible
   et coordonnées. Le modèle DEMO 00 fournit 26 lieux de départ. Le modèle
   générique démarre avec un référentiel vide. Le fichier des lieux accepte
   jusqu’à 250 entrées. Relisez le tableau proposé avant toute substitution.
-  Après validation, actualisez le parc pour propager les changements
-  aux autres écrans. La modification des lieux ne déplace aucun objet AD.
+  Les en-têtes trient les lieux. Dupliquer reprend la commune et le point.
+  La suppression passe par un aperçu et une confirmation. La dernière
+  modification peut être rétablie pendant la session. Aucun objet AD déplacé.
+  Les coordonnées peuvent être saisies ou collées après une recherche
+  volontaire d’adresse publique dans Google Maps, via le navigateur.
 
 Site métier et codes rattachés                                    | Disponible
   Dans Configuration → Entreprise, la détection automatique reconnaît
@@ -59,7 +62,8 @@ Site métier et codes rattachés                                    | Disponible
   Les cycles et les chaînes sont refusés. Une fiche géographique existante
   peut rester associée au code source. Le mode « Compléter » fusionne
   les codes rattachés et conserve les libellés et coordonnées renseignés.
-  Actualisez le parc pour recalculer les rattachements.
+  Les changements confirmés sont appliqués au relevé courant. Le compteur
+  et les fiches hors carte tiennent compte des liens. Le code site suffit.
 
 Postes et import de noms                                         | Disponible
   Le tableau propose 23 colonnes, dont Site métier, Code du nom, Site OU,
@@ -97,7 +101,7 @@ Console et suivi des opérations                                 | Partiel
   docs/SUIVI-REQUETES.md pour les limites et les preuves de recette.
 
 Configuration et distribution                                   | Disponible
-  WAPTEXT-3.5-10-Portable-x64.zip est l’unique archive de distribution.
+  WAPTEXT-3.5-11-Portable-x64.zip est l’unique archive de distribution.
   WAPTEXT.exe, waptext-cli.exe et WAPTEXT.portable sont à la racine avec
   les ressources et les licences. Banc contient les mesures et les fichiers
   Banc\Recettes\*.wx. Config contient l’atelier, sa notice et ses exemples.
@@ -147,7 +151,12 @@ Import des codes et de la préproduction                         | Disponible
 
   Un import enregistré directement remplace la liste des sites. Pour un
   même code de destination, les rattachements restent en place si le champ
-  linkedCodes manque. Une liste fournie, même vide, fait foi. Si l’import
+  linkedCodes manque. Une liste fournie remplace les anciens liens.
+  Le siège unique et codé peut recevoir la préproduction en plus des autres
+  codes fournis au rapprochement des sources. Une liste explicitement vide
+  ou pleine reste inchangée. Si une ancienne configuration ne localise pas
+  la préproduction, Sites et lieux propose une destination à confirmer.
+  La ligne source indique où ses postes sont localisés et comptés. Si l’import
   ne contient que la préproduction BB et que le dossier connaît BB → AA,
   le choix vide reprend le lien et la fiche AA avec ses coordonnées.
   Lors d’une copie JSON ou ZIP, l’atelier et la console reprennent le
@@ -156,7 +165,7 @@ Import des codes et de la préproduction                         | Disponible
   Les autres liens et les anciennes coordonnées restent hors de la copie.
   Sans source, « Sites actuels » inclut tous les liens du dossier actif.
 
-Atelier de configuration 1.1.9                                 | Disponible
+Atelier de configuration 1.1.10                                 | Disponible
   Config\WAPTEXT-Config.exe prépare un nouveau fichier à partir des sources
   choisies. Dans « Enregistrer sous », WAPTEXT-Master.json est prérempli.
   Conservez le nom et choisissez un dossier où le fichier est absent.
@@ -290,6 +299,8 @@ Diagnostic, inventaire et assistance                             | Partiel
   externes ne sont pas importées.
 
 Requêtes et qualité du parc                                      | Partiel
+  Après connexion, le répertoire des titres autorisés alimente les
+  requêtes, les widgets et la supervision sans exécution automatique.
   Consultez un rapport WAPT existant et autorisé. Analysez aussi les données
   du parc chargé, sur l’ensemble des postes ou la sélection. Les contrôles
   couvrent notamment les erreurs, les contacts anciens, les retards
@@ -297,11 +308,14 @@ Requêtes et qualité du parc                                      | Partiel
   Les éditeurs libres de requêtes LDAP et WMI, l’exploration du schéma AD
   et la bibliothèque partagée de requêtes restent hors périmètre.
 
-Administration des comptes et audit du domaine                 | Non repris
-  L’explorateur d’annuaire est en lecture seule. La gestion des comptes
-  utilisateurs AD, le déverrouillage, la réinitialisation de leurs mots
-  de passe, les modifications de groupes et l’audit des contrôleurs de
-  domaine nécessitent un autre outil.
+Dépannage des comptes dans l’annuaire                          | Partiel
+  La fiche détaillée propose de réactiver le compte d’un utilisateur
+  ou d’un ordinateur et de déverrouiller un utilisateur si son état
+  le justifie. Chaque intervention exige confirmation et relecture.
+  Les essais utilisent des réponses simulées. Les droits délégués et
+  les écritures restent à vérifier sur une unité de recette.
+  Réinitialisation des mots de passe, modification des groupes et audit
+  des contrôleurs de domaine restent hors périmètre.
   « Comptes » gère les profils de connexion de WAPTEXT. « Droits et ACL »
   concerne les autorisations du serveur WAPT. Ces deux écrans ne modifient
   pas les comptes de l’annuaire.

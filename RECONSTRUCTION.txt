@@ -1,6 +1,6 @@
-WAPTEXT 3.5-10   |   Reconstruction de la version portable sous Windows x64
+WAPTEXT 3.5-11   |   Reconstruction de la version portable sous Windows x64
 
-La distribution tient dans WAPTEXT-3.5-10-Portable-x64.zip. Le workflow manuel .github/workflows/windows.yml définit les versions des dépendances, les contrôles de fabrication, les fichiers de l’archive et le calcul de SHA256.txt. Il ne publie pas de release et n’effectue aucun déploiement.
+La distribution tient dans WAPTEXT-3.5-11-Portable-x64.zip. Le workflow manuel .github/workflows/windows.yml définit les versions des dépendances, les contrôles de fabrication, les fichiers de l’archive et le calcul de SHA256.txt. Il ne publie pas de release et n’effectue aucun déploiement.
 
 1. Préparer une copie de construction
 
@@ -8,7 +8,7 @@ Utilisez une copie isolée du dépôt et une invite développeur MSVC x64 (cmd.e
 
 Suivez l’étape de récupération du chargeur WebView2 x64 dans le workflow. Vérifiez la version et l’empreinte avant extraction. Placez WebView2Loader.dll dans DEMO00-WaptExternalTools\pack\WAPTEXT et créez le sous-dossier Web s’il manque. Conservez les ressources WebView2 et les licences Rust. Actualisez les notices si les dépendances changent. Les fichiers de construction, les mesures et les empreintes générées restent hors du dépôt.
 
-2. Construire WAPTEXT Config 1.1.9 puis le moteur des horaires
+2. Construire WAPTEXT Config 1.1.10 puis le moteur des horaires
 
 Depuis Rust, lancez les commandes suivantes une par une. Le moteur des horaires est une dépendance de compilation de la bibliothèque, y compris pour assembler la WebView. Le modèle d’horaires sert à la génération à la demande dans la console. L’exemple de test de la CI reste dans son espace de travail.
 
@@ -82,6 +82,11 @@ Utilisez une extraction de test et des sources fictives. Conservez chaque résul
 • Avec les tests Rust de site_ous, vérifiez les noms fictifs d’OU, les longueurs de suffixe, les refus de domaine, les collisions et les lectures interrompues. Le test du bureau Windows fournit un domaine volontairement incompatible. Sur un annuaire de recette autorisé, vérifiez séparément le nombre d’enfants directs, puis « Fichiers seuls » et « Lire les OU du domaine ». Ne copiez aucune configuration de recette dans le projet.
 • Refusez la livraison si une ambiguïté, une chaîne ou une boucle peut être enregistrée. Un numéro de service commun à deux sites ne doit produire aucun rattachement.
 
+Contrôles des rapports et de l’annuaire
+
+• Après l’assemblage, exécutez node Tests\test-rapports-demarrage.js. Vérifiez la lecture après connexion, le compte sans accès, l’épingle portable, l’absence d’exécution automatique et la purge à la déconnexion.
+• Avec WX_FIXTURES défini comme dans le workflow Windows, cargo test --locked --lib depuis Rust génère aussi arbre-ad.json. Depuis la racine, exécutez node Tests\test-arbre-ad.js. Ces scénarios de confirmation ne modifient aucun compte. Voir docs/ANNUAIRE.md pour les vérifications distinctes sur un domaine de recette.
+
 7. Contrôler la supervision et les présentations
 
 • Après assemblage de l’interface, exécutez Tests\test-supervision.js et Tests\test-presentation.js avec Node. Le premier vérifie le passage des filtres aux postes, les modifications des tableaux et les échanges avec un moteur simulé. Le second contrôle l’éditeur au clavier et à la souris, en mode large et compact.
@@ -101,3 +106,7 @@ cargo check --locked --all-targets
 python -B ..\Tests\test-paquet.py
 
 Le test Python simule les appels du paquet. Le gestionnaire de contrôle, le Setup et les paquets WAPT sont exclus de la distribution portable. Pour la reconstruction historique de ces composants, consultez le document du tag v3.5-3 à https://github.com/M4D135/WAPTEXT/blob/v3.5-3/RECONSTRUCTION.txt.
+
+Contrôle des lieux et de la confidentialité
+• Les tests de la bibliothèque produisent les vues de Sites et lieux, y compris les aperçus de duplication et de suppression. Régénérez Tests/vues.json avant les tests de l’interface.
+• Vérifiez test-tri-lieux.js, test-terrain.js, test-rattachements-vues.js, test-campagne.js et test-google-lieux.js avec la page assemblée. Le navigateur et les réponses du serveur sont simulés pour la recherche. N’utilisez aucune adresse privée.

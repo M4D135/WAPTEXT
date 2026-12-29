@@ -1,11 +1,11 @@
 ÉDITION PORTABLE • Les exemples et les lieux de démonstration sont fictifs. Conservez les données de votre organisation et les configurations préparées hors des dépôts publics.
 
-WAPTEXT 3.5-10   |   Windows 10 et 11 x64
+WAPTEXT 3.5-11   |   Windows 10 et 11 x64
 Guide du technicien et de l’administrateur
 
 DÉMARRAGE RAPIDE
 
-1. Extrayez tout WAPTEXT-3.5-10-Portable-x64.zip dans un dossier Windows local accessible en écriture. Ouvrez WAPTEXT.exe à la racine. Microsoft Edge WebView2 Evergreen x64 est requis. La console WAPT peut rester fermée.
+1. Extrayez tout WAPTEXT-3.5-11-Portable-x64.zip dans un dossier Windows local accessible en écriture. Ouvrez WAPTEXT.exe à la racine. Microsoft Edge WebView2 Evergreen x64 est requis. La console WAPT peut rester fermée.
 2. Ouvrez « Connexion WAPT ». Vérifiez le serveur HTTPS, choisissez « Session Windows » ou « Mot de passe », puis « Se connecter ».
 3. Dans « Postes », vérifiez le nombre de fiches et les avertissements. Le parc est lu directement dans WAPT, sans export CSV ni plafond de 100 postes. Les droits du compte et les réponses du serveur déterminent le périmètre visible.
 4. Filtrez par site, unité d’organisation, système, agent ou état. Pour plusieurs noms, saisissez PC01|PC02. La case d’en-tête sélectionne la page affichée. « Tout sélectionner » couvre toutes les pages du filtre. Pour reprendre 2 000 postes, retirez les filtres inutiles et contrôlez le compteur des postes sélectionnés.
@@ -38,8 +38,17 @@ Dans Postes, utilisez les 23 colonnes disponibles pour comparer « Site métier 
 
 • Dans Configuration → Entreprise → Détection du site, « Automatique » reconnaît le format complet de 15 caractères. Il comprend P, S ou V, six chiffres, deux lettres de site, trois lettres ou chiffres de service et trois chiffres de série. Un nom court et un nom DNS contradictoires invalident cette lecture. À défaut de code fiable dans le nom, WAPTEXT cherche le code de l’unité d’organisation (OU), puis le site AD renseigné. Une unité générique sans code ne prime pas sur un site AD renseigné. Les valeurs techniques par défaut sont écartées.
 • Pour un autre format, choisissez « Code dans le nom du poste » et réglez la position à partir de 1 et la longueur. « OU d’appartenance » ou « Site AD déclaré » permettent de privilégier ces sources quand elles sont disponibles. Vérifiez le réglage, enregistrez-le et relancez WAPTEXT.
-• Dans Configuration → Sites et lieux, ouvrez « Modifier » sur le site de destination. Renseignez son « Code WAPT » puis « Codes rattachés à ce site ». Saisissez jusqu’à 32 codes sources séparés par un espace, une virgule, un point-virgule ou |. Chaque code contient de 1 à 8 lettres ou chiffres. Un code ne peut rejoindre qu’un seul site, en un seul rattachement. Les chaînes et les cycles sont refusés. Vérifiez les changements, confirmez et actualisez le parc. Les lieux d’origine restent dans le référentiel. Cette règle de lecture ne modifie aucun nom ni aucune OU.
+• Dans Configuration → Sites et lieux, ouvrez « Modifier » sur le site de destination. Renseignez son « Code site » puis « Codes rattachés à ce site ». Saisissez jusqu’à 32 codes sources séparés par un espace, une virgule, un point-virgule ou |. Chaque code contient de 1 à 8 lettres ou chiffres. Un code ne peut rejoindre qu’un seul site, en un seul rattachement. Les chaînes et les cycles sont refusés. Vérifiez les changements puis confirmez. Le relevé courant est mis à jour immédiatement. Les lieux d’origine restent dans le référentiel. Cette règle de lecture ne modifie aucun nom ni aucune OU.
 • Exemple fictif avec le site AA et le code rattaché BB. Un poste dont le nom donne BB et dont le profil retient BB rejoint le site métier AA. Dans Postes, site:AA retient exactement ce site, y compris les postes rattachés. Le critère sitenom:AA retient exactement les postes dont le nom donne AA. Pour vérifier le rattachement de BB, combinez site:AA sitenom:BB. Un texte libre comme AA peut aussi apparaître dans les autres colonnes.
+
+GÉRER ET LOCALISER LES LIEUX
+
+• Cliquez sur un en-tête pour trier, puis une deuxième fois pour inverser le sens. Le tri déplace les lignes sans modifier le fichier ni perdre la saisie.
+• « Modifier » puis « Dupliquer » reprend la commune et les coordonnées. Saisissez un nom distinct. Le code site, les alias, le type et les rattachements restent à définir.
+• « Supprimer » affiche le nombre de postes concernés et les liens retirés. Vérifiez le tableau avant « Confirmer la suppression ». Aucun poste n’est supprimé. Pour annuler le dernier changement enregistré, choisissez « Revoir la version précédente » puis confirmez, dans la même session.
+• Pour localiser une adresse publique, choisissez « Chercher sur Google Maps ». Saisissez uniquement le texte public à rechercher puis « Ouvrir Google Maps ». Dans le navigateur, faites un clic droit sur le point et cliquez sur les coordonnées pour les copier. Collez-les dans « Coordonnées à coller », cliquez sur « Remplir les champs », vérifiez puis confirmez. Vous pouvez aussi saisir directement la latitude et la longitude hors ligne.
+• Si « Préproduction détectée » apparaît sans destination ni coordonnées, vérifiez le site proposé. Cliquez sur « Vérifier le rattachement » puis « Confirmer les changements ». La ligne source affiche une flèche vers le site qui compte les postes et fournit les coordonnées. Le total de la source reste à zéro pour ne pas compter les postes deux fois.
+• Si des postes restent sans coordonnées, contrôlez le code source retenu par le profil et les coordonnées de la destination. « Afficher dans Postes » reprend les fiches du bandeau. Aucun code service à renseigner.
 
 IMPORTER DES NOMS DANS POSTES
 
@@ -95,14 +104,14 @@ IMPORTS ET RÉGLAGES
 
 Sites et lieux accepte le CSV de cartographie, les lieux WAPTEXT et la projection compatible des codes de sites. Examinez l’aperçu puis choisissez de compléter les champs vides, conserver vos valeurs, remplacer les conflits ou remplacer la liste entière. Contrôlez les conflits de code ou d’alias. Dans Réglages et transferts, l’import d’un export de préférences compatible reprend le thème. Les identifiants, scripts et secrets des outils précédents restent exclus.
 
-CONFIGURATION PORTABLE 3.5-10
+CONFIGURATION PORTABLE 3.5-11
 
 1. Conservez WAPTEXT.portable à côté de WAPTEXT.exe. Ce marqueur active la sauvegarde automatique dès le premier réglage validé, même sans import.
 2. Dans Configuration → Configuration portable, utilisez « Sites et communes » pour le CSV ou le JSON de lieux et « Codes et préproduction » pour le fichier JSON ou TXT, dans l’ordre de votre choix. La configuration brute et son enveloppe d’export reconnue de schéma 1 sont acceptées.
 3. Attendez que les deux fichiers figurent dans le même aperçu. Contrôlez le bilan de lecture de l’annuaire et « Codes des lieux ». Ce compteur indique combien de lieux du fichier géographique ont reçu un code. Vérifiez les lieux encore sans code avant de remplacer une liste existante.
 4. Contrôlez les services et la colonne « Codes rattachés ». Quand l’unité de préproduction est placée sous un site déclaré et codé, son code rejoint le site codé le plus proche en remontant l’arborescence. Un même service sur deux sites ne les rattache jamais. Dans un dossier vierge, si aucun parent n’est déclaré, le lieu marqué « Siège », « Siège social » ou « Maison mère » peut recevoir la préproduction. Contrôlez son code. En l’absence de code explicite, WAPTEXT essaie le préfixe unique du nom, de même longueur que le code de préproduction. Cette règle ne s’applique à aucun autre lieu.
 5. Si les nouvelles sources omettent le parent, le même code de préproduction retrouve le rattachement enregistré dans le dossier portable. Contrôlez la destination indiquée. Vous pouvez exporter immédiatement. Pour corriger le lien ou indiquer un parent inconnu, utilisez « Rattacher la préproduction au site ».
-6. Vérifiez les suppressions puis cliquez sur « Enregistrer dans ce dossier portable ». WAPTEXT écrit WAPTEXT-Master.json à côté de WAPTEXT.exe. Actualisez le parc et contrôlez les postes avec site:AA sitenom:BB. Chaque modification validée des réglages portables est ensuite enregistrée directement. Aucun réexport n’est nécessaire.
+6. Vérifiez les suppressions puis cliquez sur « Enregistrer dans ce dossier portable ». WAPTEXT écrit WAPTEXT-Master.json à côté de WAPTEXT.exe. Contrôlez directement les postes avec site:AA sitenom:BB. Chaque modification validée des réglages portables est ensuite enregistrée directement. Aucun réexport n’est nécessaire.
 7. Pour distribuer la configuration, fermez la console et copiez le dossier complet sur un canal privé autorisé. Vérifiez la source active avec waptext-cli.exe --config depuis le dossier concerné.
 
 D’OÙ VIENNENT LES CODES DES LIEUX ?
@@ -115,7 +124,7 @@ Pour relancer la recherche, cliquez sur « Relire les OU ». Pour rester hors li
 
 CHOISIR ENTRE ENREGISTRER ET EXPORTER
 
-• L’enregistrement direct d’un import remplace la liste. Pour un même code de destination, il conserve les rattachements existants quand la source omet la liste « linkedCodes ». Une liste explicite, même vide, la remplace. Si le dossier connaît déjà BB → AA et que vous réimportez BB seul, laissez la destination vide pour retrouver AA, sa fiche et ses coordonnées. Pour compléter la liste sans retirer les autres sites, utilisez Configuration → Sites et lieux → Importer des sites.
+• L’enregistrement direct d’un import remplace la liste. Pour un même code de destination, il conserve les rattachements existants quand la source omet la liste « linkedCodes ». Une liste explicite la remplace. Au rapprochement des deux sources, un siège codé et reconnu peut recevoir la préproduction en plus des autres liens présents. Une liste explicitement vide ou pleine reste inchangée. Si le dossier connaît déjà BB → AA et que vous réimportez BB seul, laissez la destination vide pour retrouver AA, sa fiche et ses coordonnées. Pour compléter la liste sans retirer les autres sites, utilisez Configuration → Sites et lieux → Importer des sites.
 • Avec des sources sélectionnées, « Exporter une copie ailleurs… » et le ZIP reprennent les fiches importées. Si le dossier connaît BB → AA, le réimport de la préproduction BB retrouve AA sans saisie. Seul ce lien est repris du dossier, avec une fiche minimale si la destination manque. La copie ne modifie pas le profil actif. Sans source sélectionnée, cochez « Sites actuels » pour copier le référentiel complet.
 • Si vous avez enregistré des tableaux, dépliez « Autres réglages et export ZIP ». La case de supervision inclut les titres et les dispositions dans le fichier maître. Les relevés restent exclus. Cochez aussi « Widgets transférables » pour les épingles compatibles du compte actif.
 • En cas de conflit, vérifiez les codes dans « Sites et lieux ». Chaque source doit mener à une seule destination, sans chaîne ni boucle. Les résultats des rapports, comptes, certificats et secrets restent exclus. L’adresse du serveur nécessite un choix explicite.
@@ -124,7 +133,7 @@ Le JSON et le ZIP privé ne sont pas chiffrés. Gardez-les hors des dépôts pub
 
 PRÉPARER UN NOUVEAU FICHIER AVEC L’ATELIER
 
-WAPTEXT Config 1.1.9 est facultatif. Pour préparer un fichier à partir de plusieurs sources, ouvrez Config\WAPTEXT-Config.exe. Avec « Dossier » ou « Fichiers », choisissez ensemble les lieux et la configuration des codes, puis cliquez sur « Analyser la sélection ». Dans « Vérification », cliquez sur le nombre de lieux « sans code » pour les examiner. Décochez « Sans code » pour revenir à la liste complète.
+WAPTEXT Config 1.1.10 est facultatif. Pour préparer un fichier à partir de plusieurs sources, ouvrez Config\WAPTEXT-Config.exe. Avec « Dossier » ou « Fichiers », choisissez ensemble les lieux et la configuration des codes, puis cliquez sur « Analyser la sélection ». Dans « Vérification », cliquez sur le nombre de lieux « sans code » pour les examiner. Décochez « Sans code » pour revenir à la liste complète.
 
 Recherchez un code ou cochez « Avec rattachements » pour voir les destinations. Si le dossier portable connaît le lien, le champ « Rattacher la préproduction au site » affiche la destination retrouvée. Vous pouvez directement créer le JSON ou le ZIP. Pour corriger le choix, modifiez le code ou cliquez sur « Retirer le choix ». Relancez l’analyse après modification et résolvez les conflits avant l’export.
 
@@ -137,6 +146,8 @@ REPÈRES DE LA SÉRIE 3.5
 • Configuration → Client WAPT vérifie le service local, les inscriptions Windows et les dossiers habituels. Si le client est installé ailleurs, sélectionnez wapt-get.exe signé. Vérifiez la version et les commandes. Le choix manuel expire à la fermeture.
 • Configuration → Configuration portable propose aussi un ZIP avec fichiers séparés et empreintes. Consultez docs/CONFIGURATION.md pour la priorité des fichiers et la restauration.
 • Dans Explorateur AD, ouvrez un niveau avec la flèche et choisissez une unité avec son nom. Utilisez le fil d’Ariane et les favoris pour changer de branche. Le filtre ne parcourt que les branches déjà lues.
+• Pour dépanner un compte, ouvrez son nom dans Explorateur AD puis « Lire la fiche et les groupes ». Un compte désactivé peut être réactivé. Un utilisateur verrouillé peut être déverrouillé. Vérifiez le chemin de l’objet avant confirmation, puis le résultat et la nouvelle fiche. En cas de doute, relisez la fiche. L’action sur un poste concerne son compte AD. La session Windows reste protégée.
+
 • File et journaux affiche aussi la date et les extraits du dernier audit reçus pour chaque paquet. Le filtre par état d’audit utilise le relevé courant. Les anciennes sorties absentes du relevé ne sont pas reconstituées.
 
 REPÈRES POUR LA PRISE EN MAIN
@@ -166,6 +177,8 @@ Faites un clic droit sur le titre de la colonne, par exemple « Poste ». L’en
 
 D’UNE REQUÊTE AUX POSTES
 
+Dès la connexion, la console récupère les numéros et les titres autorisés. « Rapports du serveur » permet de relire la liste. Un titre absent ou masqué reste repérable par son numéro. Si WAPT refuse la lecture, vérifiez les droits Reporting. La liste est partagée avec les widgets et effacée à la déconnexion.
+
 Exécutez un rapport WAPT existant. Recherchez éventuellement une valeur dans ses résultats. « Afficher dans Postes » reprend les fiches du parc correspondant à toutes les pages du résultat filtré. Vous pouvez les trier, les comparer, ouvrir leur menu contextuel et affiner chaque colonne. Revenir au parc complet retire la restriction de groupe. Le changement de groupe efface les anciennes cases cochées. Aucune action distante ne part à l’ouverture.
 
 Pour identifier les machines, privilégiez les colonnes host_id ou host_uuid qui contiennent l’UUID du poste, computer_fqdn ou computer_name. Un nom court doit désigner une seule fiche. Les doublons sont comptés une seule fois. Les divergences, les lignes ambiguës et les identifiants absents du parc sont écartés. Le champ name seul peut désigner un logiciel et ne suffit pas. Le nombre de lignes d’un graphique peut donc dépasser le nombre de postes.
@@ -174,7 +187,7 @@ WIDGETS DU TABLEAU DE BORD
 
 Dans « Requêtes WAPT », exécutez Inventaire, Catalogue, Déploiement, Par poste ou Rapport. Sélectionnez Camembert, Courbe ou Histogramme et adaptez les colonnes. Cliquez sur « Ajouter au tableau de bord ». L’inventaire suit les actualisations du parc. Les autres sources se relisent à la demande. Les résultats sans identifiants de poste exploitables restent consultables, sans constituer un groupe de postes.
 
-1. Dans « Mes widgets », ouvrez « Ajouter un widget ». Recherchez un nom ou un numéro. Les intitulés sont des raccourcis locaux à vérifier sur votre serveur. Taper #24 cible exactement le rapport 24. « Ajouter » place un compteur sans exécuter la requête. « Configurer le graphique » lance la lecture du rapport. Choisissez un graphique et ses colonnes, puis « Ajouter au tableau de bord ».
+1. Dans « Mes widgets », ouvrez « Ajouter un widget ». Recherchez un nom ou un numéro. Les titres disponibles proviennent de la session connectée. Le bouton « Rapports du serveur » actualise le catalogue sans exécuter de rapport. Taper #24 cible exactement le rapport 24. « Ajouter » place un compteur sans exécuter la requête. « Configurer le graphique » lance la lecture du rapport. Choisissez un graphique et ses colonnes, puis « Ajouter au tableau de bord ».
 2. « Organiser » permet de déplacer les widgets par glissement ou avec les flèches, de régler leur largeur et de changer leur présentation. « Modifier » sert à renommer un widget et à créer ou rejoindre une section. La disposition compatible suit le dossier portable pour un maximum de 40 rapports. Les titres sont reconstruits. Les widgets visant un poste restent exclus du transfert. Ni les résultats ni les cases cochées ne sont enregistrés.
 3. « Actualiser » lit un rapport sans changer le filtre. « Filtrer le tableau » charge un rapport encore vide, puis applique la sélection au tableau du bas. Cochez plusieurs widgets. « Au moins un » conserve les postes présents dans un ou plusieurs groupes, sans doublons. « Tous » garde les postes communs à chaque groupe.
 4. Dans « Graphiques », cliquez sur une catégorie pour l’ouvrir dans Postes. Sa case à cocher ajoute le groupe visible à la combinaison. Si d’autres critères modifient ensuite les effectifs affichés, le groupe conserve les postes qu’il contenait quand vous l’avez coché. Retirez-le puis cochez-le à nouveau pour le redéfinir.
@@ -193,7 +206,7 @@ LISTE DES PAQUETS
 
 Dans les actions à distance, les requêtes de déploiement et le suivi de versions, ouvrez la liste des paquets. Cherchez par nom, description, architecture ou version disponible, triez les colonnes et choisissez une ligne avec la souris ou le clavier. La pagination ne limite pas la recherche. La saisie manuelle reste disponible. Les actions par nom utilisent le nom seul. Le suivi permet de choisir une version. Un clic dans la liste ne déclenche ni requête de déploiement ni installation.
 
-AUTRES OUTILS DE LA VERSION 3.5-10
+AUTRES OUTILS DE LA VERSION 3.5-11
 
 • Apparence. À côté du compte actif, choisissez Clair, Sombre ou Système. WAPTEXT enregistre ce choix dans le fichier portable ou le profil Windows selon le mode utilisé. Le mode Système suit les changements de thème du bureau.
 • Tableau de bord → Graphiques → Personnaliser. Cochez les indicateurs utiles, appliquez la sélection et choisissez Anneau, Barres ou Colonnes sur chaque carte. La configuration et le volet choisi sont mémorisés indépendamment des favoris de rapports. Aucune donnée de parc n’est enregistrée par cette préférence.

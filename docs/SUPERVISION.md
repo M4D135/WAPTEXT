@@ -24,6 +24,10 @@ La liste en haut de la vue permet de passer d’un tableau à l’autre. Vous po
 
 ## Choisir les sources et actualiser les chiffres
 
+Les noms des rapports sont chargés après connexion. Dans **Ajouter un widget**, les rapports épinglés apparaissent dans **Indicateur** avec leur numéro, leur nom disponible et, le cas échéant, le titre personnalisé. Pour ajouter une nouvelle source, terminez vos modifications en cours puis choisissez **Épingler depuis le tableau de bord**. Ce bouton quitte le formulaire sans l’enregistrer. Dans le catalogue, cherchez le rapport puis cliquez sur **Ajouter**. Revenez dans Supervision pour choisir cette épingle.
+
+**Rapports du serveur** actualise les noms. Cette lecture ne modifie ni les données des graphiques ni leurs titres personnalisés. Pour les résultats, utilisez les commandes ci-dessous.
+
 | Source | Périmètre et mise à jour |
 | --- | --- |
 | Indicateurs du parc | Le calcul part des fiches retenues dans **Tableau de bord**. Chaque widget peut ensuite appliquer son propre filtre. **Contact ancien** reprend le nombre de jours réglé dans le tableau de bord. |

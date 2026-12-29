@@ -27,10 +27,28 @@ Le filtre de l’arbre porte sur toutes les branches déjà lues, même repliée
 | Entrée ou Espace | Choisir le périmètre de recherche |
 | F5 | Actualiser la branche sélectionnée |
 
+## Dépanner un compte
+
+Recherchez le compte, ouvrez son nom puis sélectionnez **Lire la fiche et les groupes**. La fiche distingue l’activation du compte et son verrouillage. Une date de verrouillage s’affiche en UTC si le serveur la fournit et si le compte est encore verrouillé.
+
+| État constaté sur la fiche | Action proposée |
+| --- | --- |
+| Utilisateur désactivé | **Réactiver le compte utilisateur** |
+| Compte ordinateur désactivé dans l’unité de gestion | **Réactiver le compte ordinateur** |
+| Utilisateur verrouillé, verrouillage daté | **Déverrouiller le compte utilisateur** |
+
+Le déverrouillage d’un utilisateur et sa réactivation sont deux opérations distinctes. Si les deux sont nécessaires, vérifiez la fiche après la première. [Le contrôleur de domaine calcule le verrouillage](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-adts/b80798ae-1f8c-4d30-9d80-a1f3281e96e2). Une ancienne date seule ne suffit pas. Les comptes d’ordinateurs sont exclus de ce calcul. La réactivation d’un poste ne déverrouille pas une session Windows et ne répare pas une relation d’approbation rompue.
+
+1. Vérifiez le profil **Annuaire** et les droits délégués sur l’unité. L’état doit provenir d’une fiche relue. Les groupes, contrôleurs et relations interdomaines ne sont pas des cibles.
+2. Choisissez l’action puis contrôlez le compte et son chemin dans la confirmation. **Annuler** ferme la demande. La confirmation expire après deux minutes et ne vaut que pour cette fiche.
+3. Vérifiez le résultat. Si une réponse manque, si le compte a changé ou si le serveur refuse, relisez la fiche avant de décider de la suite. WAPTEXT ne renouvelle jamais l’écriture automatiquement. Le relevé antérieur reste daté. **Actualiser** remet la liste à jour.
+
+La console contrôle le GUID et le chemin, relit la valeur à modifier puis adresse une seule demande au [GUID de l’objet](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-adts/92a54869-38d7-4e71-a3be-5f67a0dcdd7e). Elle retire uniquement le [drapeau de désactivation](https://learn.microsoft.com/en-us/troubleshoot/windows-server/identity/useraccountcontrol-manipulate-account-properties) ou remet à zéro la date de verrouillage, sans modifier le mot de passe. Elle vérifie le résultat sur la même connexion avant de recharger la fiche. Une modification concurrente ou un délai de réplication peuvent exiger une nouvelle lecture. Une autre application peut déplacer l’objet pendant l’opération. Limitez les droits de modification de l’opérateur aux unités gérées.
+
 ## Limites et contrôle
 
 L’arbre pagine les descendants visibles par groupes de 40. Les favoris et les relevés restent en mémoire pendant la session. L’historique conserve jusqu’à 40 recherches avec un budget de 12 Mio pour les lignes, en gardant toujours la dernière recherche. Son effacement réinitialise également l’arbre et les favoris.
 
-Le compte et le périmètre Windows déterminent les éléments visibles. Une branche vide ne prouve pas l’absence d’objets. Les liens WAPT sont recalculés à partir du parc chargé. Cet écran ne réalise aucune écriture dans l’annuaire.
+Le compte et le périmètre Windows déterminent les éléments visibles. Une branche vide ne prouve pas l’absence d’objets. Les liens WAPT sont recalculés à partir du parc chargé. La recherche et la consultation des groupes ne modifient aucun objet.
 
-Le test Rust `arbre_synthetique` génère `arbre-ad.json` à côté du fichier indiqué par `WX_FIXTURES`. Le parcours `Tests/test-arbre-ad.js` ouvre ces vues dans Chromium avec un pont simulé. Il vérifie le clavier, les branches imbriquées, les favoris, le chemin échappé, le filtre et les critères conservés. Une recette sur un annuaire de test autorisé reste nécessaire pour valider la délégation et les réponses LDAP réelles.
+Le test Rust `arbre_synthetique` génère `arbre-ad.json` à côté du fichier indiqué par `WX_FIXTURES`. Le parcours `Tests/test-arbre-ad.js` ouvre ces vues dans Chromium avec un pont simulé. Il vérifie le clavier, les branches imbriquées, les favoris, le chemin échappé, le filtre, les critères conservés, l’annulation de la confirmation et l’affichage d’un résultat incertain. Une recette sur un annuaire de test autorisé reste nécessaire pour valider la délégation et les réponses LDAP réelles.
