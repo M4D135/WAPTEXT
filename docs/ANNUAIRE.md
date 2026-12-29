@@ -51,6 +51,14 @@ Le filtre de l’arbre porte sur toutes les branches déjà lues, même repliée
 | Entrée ou Espace | Choisir le périmètre de recherche |
 | F5 | Actualiser la branche sélectionnée |
 
+## Combiner les critères et reprendre une recherche
+
+Après **Afficher le contenu** ou **Rechercher**, ouvrez **Combiner les critères**. Chaque résultat doit satisfaire toutes les conditions. Pour retrouver les postes à examiner, associez par exemple un état de compte, une ancienneté de connexion et une absence de correspondance WAPT. Chargez d’abord le parc pour le dernier critère. Un poste ambigu, un parc non chargé et une date inconnue sont des cas distincts. Les filtres travaillent sur les lignes reçues. Une liste partielle ne permet pas de conclure à l’absence d’un objet.
+
+**Mémoriser la recherche** conserve les critères et un repère de page. Dans **Relevés et interventions**, choisissez **Relire et reprendre**. Après contrôle de l’unité, la console relance la requête et rejoint la page contenant le premier objet précédemment visible grâce à son identifiant permanent (GUID). Si cet objet manque, elle revient en première page. Elle ne conserve aucun curseur LDAP.
+
+Pour un relevé complet de 800 objets au maximum, la console peut conserver des empreintes des lignes. Une nouvelle lecture complète donne le nombre d’ajouts, de modifications et d’absences dans la recherche. Un changement de droits ou de branche peut expliquer une absence. Aucun objet n’est supprimé.
+
 ## Comprendre l’état d’un utilisateur
 
 Le filtre de la liste distingue les comptes verrouillés, les mots de passe expirés, les changements obligatoires et les comptes expirés ou arrivant à échéance sous 14 jours. La fiche affiche les dates disponibles en UTC. Les états absents restent indéterminés.
@@ -59,15 +67,31 @@ Le filtre de la liste distingue les comptes verrouillés, les mots de passe expi
 - La [dernière modification du mot de passe](https://learn.microsoft.com/en-us/windows/win32/adschema/a-pwdlastset) et l’option de non-expiration permettent de reconnaître une obligation de changement à la prochaine connexion.
 - La [dernière connexion répliquée](https://learn.microsoft.com/en-us/windows/win32/adschema/a-lastlogontimestamp) est approximative. Elle ne permet pas d’identifier un poste actif.
 
+### Examiner les verrouillages
+
+Sur une fiche utilisateur relue, choisissez **Lire les verrouillages récents**. La console fait une nouvelle vérification du compte puis recherche les [événements 4740](https://learn.microsoft.com/en-us/previous-versions/windows/it-pro/windows-10/security/threat-protection/auditing/event-4740) de son identifiant de sécurité sur le contrôleur interrogé. Elle affiche jusqu’à 20 événements des dernières 24 heures avec la date UTC et le poste appelant lorsqu’il est connu. Ce nom donne une piste de diagnostic. Vérifiez séparément la session observée dans WAPT.
+
+Kerberos et la lecture à distance du journal Sécurité sont nécessaires. Un refus est signalé séparément. Une réponse vide concerne ce seul contrôleur et la période lue. La console n’exporte ni le journal brut ni les événements avec la fiche mémorisée.
+
+### Suivre les appartenances
+
+Cliquez sur **Lire les groupes imbriqués** depuis une fiche relue. Sur un groupe, **Lire les membres imbriqués** parcourt les liens dans l’autre sens. Dépliez un résultat indirect pour voir le chemin. La console affiche un chemin par objet indirect, signale les cycles et précise quand la lecture est partielle. Les lectures restent dans le périmètre du compte.
+
+Les relations sont lues par tranches de 500. Un parcours est limité à six niveaux, 128 lectures, 2 048 relations, 512 chemins et 512 Kio. Pour poursuivre, ouvrez un groupe intermédiaire. Le groupe principal et les droits effectifs ne sont pas déduits des appartenances.
+
 ## Comparer deux fiches
 
 Ouvrez **Lire la fiche et les groupes**, puis **Comparer les groupes directs → Définir comme référence A**. Ouvrez le détail d’un autre utilisateur ou d’un autre ordinateur du même type. Le comparatif distingue les groupes communs et ceux visibles d’un seul côté. Les groupes homonymes sont distingués par leur chemin complet. Une vue partielle impose de vérifier les différences dans l’annuaire.
 
 Le lien d’un membre ou d’un groupe vérifie le chemin exact dans son unité parente. Le comparatif reste disponible dans l’onglet **Comparer les groupes**. Il ne modifie aucune appartenance et ne calcule pas les droits effectifs.
 
+Pour reprendre la comparaison un autre jour, cliquez sur **Conserver pour comparaison** dans la fiche. Dans **Relevés et interventions**, utilisez **Placer en A** et **Placer en B**. La date de chaque relevé permet de distinguer la photographie enregistrée de la fiche en cours. **Vérifier la fiche** relit l’objet par GUID. Un homonyme recréé avec un autre identifiant ne le remplace pas.
+
 ## Dépanner un compte
 
 Recherchez le compte, ouvrez son nom puis sélectionnez **Lire la fiche et les groupes**. La fiche distingue l’activation du compte et son verrouillage. Une date de verrouillage s’affiche en UTC si le serveur la fournit et si le compte est encore verrouillé.
+
+Sous **Délégations du compte d’annuaire actif**, la fiche indique si le contrôleur mentionne l’écriture de l’état du compte et, pour les utilisateurs, du verrouillage. La console consulte [allowedAttributesEffective](https://learn.microsoft.com/en-us/windows/win32/adschema/a-allowedattributeseffective) pour cet objet. Une indication favorable ne garantit pas la réussite de l’opération. Une réponse absente ou illisible laisse l’écriture inconnue. Ce diagnostic ne confère aucun droit et ne change pas les confirmations.
 
 | État constaté sur la fiche | Action proposée |
 | --- | --- |
@@ -85,10 +109,38 @@ La console contrôle le GUID et le chemin, relit la valeur à modifier puis adre
 
 Après confirmation, **Déploiement → Suivi des opérations** indique si le dépannage a été vérifié, s’il a échoué ou s’il reste à contrôler. Les lectures et les annulations ne créent pas d’intervention. Le bilan de session de ces opérations ne contient ni l’identité du compte ni l’erreur brute.
 
+## Reprendre une intervention
+
+Dans **Relevés et interventions**, choisissez **Actualiser les reçus** puis **Vérifier la fiche**. Cette vérification recherche l’objet d’origine et compare son état actuel à l’état attendu. Elle n’envoie aucune nouvelle commande. Un état retrouvé ultérieurement ne prouve pas qui a réalisé l’opération.
+
+Pour un **nom confirmé** avec un déplacement non confirmé, cliquez sur **Vérifier le déplacement restant**. Le moteur vérifie l’identité du poste, son nom actuel, son unité de départ et l’identité de l’unité de destination. Si tout correspond encore, **Rangement OU** présente uniquement le déplacement. Vérifiez les chemins puis confirmez séparément ou annulez. Une unité recréée, un poste différent ou un changement d’emplacement invalide la reprise. Ne relancez pas le renommage.
+
+### Conservation locale
+
+Les recherches mémorisées, les fiches conservées et les reçus sont protégés par Windows (DPAPI) dans le profil courant. La console les sépare par compte d’annuaire et périmètre. Ils restent hors du fichier maître et des exports portables. **Retirer → Confirmer le retrait** supprime une recherche ou une fiche locale. Les reçus d’intervention restent distincts.
+
+La durée maximale est de 30 jours. La console écarte les entrées expirées à l’ouverture du journal. Un même profil Windows partage 100 entrées et 119 000 octets avant chiffrement. Les fiches et recherches occupent au plus 30 entrées et 85 000 octets. Les reçus vérifiés peuvent céder la place aux plus récents. Si le reçu préalable ne peut pas être enregistré, la commande est bloquée avant envoi. Contrôlez les reçus en attente et retirez les relevés devenus inutiles avec leur compte d’origine.
+
 ## Limites et contrôle
 
-L’arbre pagine les descendants visibles par groupes de 40. Les favoris et les relevés restent en mémoire pendant la session. L’historique conserve jusqu’à 40 recherches avec un budget de 12 Mio pour les lignes, en gardant toujours la dernière recherche. Son effacement réinitialise également l’arbre et les favoris.
+L’arbre pagine les descendants visibles par groupes de 40. Les favoris de l’arbre et les recherches non mémorisées restent en mémoire pendant la session. L’historique conserve jusqu’à 40 recherches avec un budget de 12 Mio pour les lignes, en gardant toujours la dernière recherche. Son effacement réinitialise également l’arbre et les favoris.
 
 Le compte et le périmètre Windows déterminent les éléments visibles. Une branche vide ne prouve pas l’absence d’objets. Les liens WAPT sont recalculés à partir du parc chargé. La recherche et la consultation des groupes ne modifient aucun objet.
 
+La modification des groupes, les changements de mot de passe, les requêtes LDAP libres et le calcul exhaustif des droits effectifs ne sont pas proposés. La mise en domaine est exclue.
+
 Le test Rust `arbre_synthetique` génère `arbre-ad.json` à côté du fichier indiqué par `WX_FIXTURES`. Le parcours `Tests/test-arbre-ad.js` ouvre ces vues dans Chromium avec un pont simulé. Il vérifie le clavier, les branches imbriquées, les favoris, le chemin échappé, le filtre, les critères conservés, l’annulation de la confirmation et l’affichage d’un résultat incertain. Une recette sur un annuaire de test autorisé reste nécessaire pour valider la délégation et les réponses LDAP réelles.
+
+## Recette sur un domaine de test
+
+Les essais automatisés utilisent des objets fictifs. Pour qualifier une délégation réelle, réserver une unité de recette, deux profils de test et des objets jetables. Garder les noms, chemins et journaux de cette recette hors du dépôt.
+
+| Contrôle | Résultat attendu |
+| --- | --- |
+| Ouvrir la même fiche avec deux profils ayant des délégations différentes | Chaque lecture correspond au profil affiché. Les indications absentes restent inconnues. Aucun reçu de l’autre profil n’apparaît. |
+| Comparer deux homonymes dans des branches différentes | Les chemins permettent de distinguer les groupes. Après fermeture, les relevés mémorisés restent comparables et datés. |
+| Relire une recherche dont la première ligne a changé de page | Le GUID permet de retrouver la nouvelle page. Si la ligne est hors périmètre, la console revient au début et le signale. |
+| Lire un verrouillage de test déjà journalisé, puis refaire la lecture avec un profil sans accès au journal | La date et le poste appelant correspondent au contrôleur interrogé. Le refus reste distinct d’une recherche sans résultat. |
+| Annuler la réactivation d’un compte de test | L’état et le journal des interventions restent inchangés. Pour un essai d’écriture autorisé, vérifier séparément l’état après confirmation sur le même contrôleur, puis après réplication. |
+| Reprendre un reçu partiel sur un poste de test | La préparation montre le seul déplacement. Annuler la confirmation et vérifier que le poste conserve son unité et son nouveau nom. Une unité recréée sous le même nom doit faire échouer la préparation. |
+| Copier le ZIP et le fichier maître dans un autre profil Windows | Le profil de destination ne reçoit ni les relevés locaux ni les reçus de l’autre profil. |

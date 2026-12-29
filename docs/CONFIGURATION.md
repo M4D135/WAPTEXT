@@ -1,13 +1,13 @@
 # Sites et configuration portable
 
-[**Télécharger la version portable pour Windows x64**](https://github.com/M4D135/WAPTEXT/releases/download/v3.5-12/WAPTEXT-3.5-12-Portable-x64.zip)
+[**Télécharger la version portable pour Windows x64**](https://github.com/M4D135/WAPTEXT/releases/download/v3.5-13/WAPTEXT-3.5-13-Portable-x64.zip)
 
-La version 3.5-12 tient dans **une seule archive**. Extrayez tout le ZIP dans un dossier Windows local accessible en écriture. Conservez les ressources Web, les chargeurs WebView2 et les licences à leur emplacement. Le moteur WebView2 Evergreen x64 doit être disponible. La préparation hors ligne fonctionne sans serveur WAPT ni droit administrateur. Pour compléter les codes depuis Active Directory, utilisez un poste Windows du domaine concerné avec accès en lecture aux unités de sites.
+La version 3.5-13 tient dans **une seule archive**. Extrayez tout le ZIP dans un dossier Windows local accessible en écriture. Conservez les ressources Web, les chargeurs WebView2 et les licences à leur emplacement. Le moteur WebView2 Evergreen x64 doit être disponible. La préparation hors ligne fonctionne sans serveur WAPT ni droit administrateur. Pour compléter les codes depuis Active Directory, utilisez un poste Windows du domaine concerné avec accès en lecture aux unités de sites.
 
 | Besoin | Programme du dossier extrait |
 | --- | --- |
 | Modifier le dossier portable et travailler sur le parc | `WAPTEXT.exe` à la racine. Le marqueur `WAPTEXT.portable` active la sauvegarde automatique. |
-| Préparer un nouveau fichier à partir de plusieurs sources | [WAPTEXT Config 1.1.10](../Atelier/README.md) dans `Config/WAPTEXT-Config.exe`. Exemples fictifs dans `Config/Exemples`. |
+| Préparer un nouveau fichier à partir de plusieurs sources | [WAPTEXT Config 1.1.11](../Atelier/README.md) dans `Config/WAPTEXT-Config.exe`. Exemples fictifs dans `Config/Exemples`. |
 | Contrôler le fichier actif ou utiliser le banc hors ligne | `waptext-cli.exe` à la racine. Les mesures sont dans `Banc` et les recettes dans `Banc/Recettes`. |
 
 ## Choisir les fonctionnalités
@@ -16,6 +16,8 @@ Ouvrez **Configuration → Réglages et transferts → Fonctionnalités**. Utili
 
 - Les modes **Un poste**, **Par lot** et **Rangement OU** restent indépendants. La rubrique **Renommage** ouvre le premier mode disponible. Le même principe s’applique à **Maintenance**.
 - Pour conserver une vue sans son action sensible, désactivez l’action seule. Par exemple, laissez **Explorateur AD** coché et retirez **Déverrouiller un utilisateur**.
+- Dans **Annuaire**, réglez séparément **Groupes et membres imbriqués**, **Diagnostic des verrouillages** et **Relevés et interventions de l’annuaire**. Le dernier choix masque les consultations et les sauvegardes volontaires. Il ne supprime pas les reçus de contrôle exigés avant une écriture. **Détail des privilèges** contrôle aussi les indications de délégation sur la fiche.
+
 - Dans **Déploiement**, vous pouvez couper séparément **Installer**, **Désinstaller**, **Auditer un paquet**, **Auditer les postes**, **Actualiser l’index** et **Mettre à niveau**. Pour conserver le suivi sans permettre la préparation des envois, décochez **Envoi des actions WAPT**.
 - Si une vue est désactivée, les raccourcis vers cette vue laissent la cible et le lot en place. Désactiver **Déplacement dans l’annuaire** écarte aussi le déplacement associé à un renommage.
 - **Animations** laisse la priorité au réglage de réduction des mouvements de Windows. Les raccourcis **Vues récentes et retour** ne conservent que les identifiants des vues de cette session.
@@ -153,6 +155,10 @@ Pour ces quatre exports, la console ferme le fichier, le relit et compare les oc
 ## Préparer un nouveau fichier avec l’atelier
 
 Ouvrez `Config/WAPTEXT-Config.exe`, choisissez **Fichiers** ou **Dossier**, puis **Analyser la sélection**. Résolvez les conflits et cliquez sur **Créer WAPTEXT-Master.json**. Gardez le nom prérempli dans **Enregistrer sous**. La zone **Fichier relu et vérifié** affiche le chemin et la taille. **Ouvrir le dossier** sélectionne le fichier dans l’Explorateur. Fermez la console avant de placer le JSON à côté de `WAPTEXT.exe`, à la racine du dossier portable.
+
+**Fichiers** ouvre le sélecteur Windows de Config. Utilisez Ctrl pour choisir plusieurs documents ou cliquez à nouveau sur **Fichiers** pour en ajouter. **Dossier** propose les sources sans les cocher. Sélectionnez seulement celles à analyser. **Reprendre les choix** ouvre le fichier de décisions préparé auparavant. Si vous cliquez sur **Annuler**, la sélection et l’aperçu restent intacts.
+
+Choisissez des fichiers ordinaires dans un dossier local, sans lien ni jonction. La limite est de 32 fichiers cochés, 2 Mio par fichier et 6 Mio au total. Avant l’export, Config relit les sources cochées. Si elles ont changé, relancez l’analyse et vérifiez le résultat.
 
 Conservez l’atelier dans le sous-dossier `Config` de la distribution. Pour retrouver un lien absent des sources, l’atelier vérifie le marqueur `WAPTEXT.portable` puis lit la rubrique des sites de `WAPTEXT-Master.json` à la racine. Il accepte les formats 1 à 3. Il ne consulte pas le profil Windows, les valeurs communes de la machine ou un ZIP de sauvegarde. Sans marqueur ou sans fichier maître, l’atelier ne reprend aucun rattachement du dossier.
 

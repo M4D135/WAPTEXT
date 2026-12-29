@@ -1,6 +1,6 @@
-WAPTEXT 3.5-12   |   Reconstruction de la version portable sous Windows x64
+WAPTEXT 3.5-13   |   Reconstruction de la version portable sous Windows x64
 
-La distribution tient dans WAPTEXT-3.5-12-Portable-x64.zip. Le workflow manuel .github/workflows/windows.yml définit les versions des dépendances, les contrôles de fabrication, les fichiers de l’archive et le calcul de SHA256.txt. Il ne publie pas de release et n’effectue aucun déploiement.
+La distribution tient dans WAPTEXT-3.5-13-Portable-x64.zip. Le workflow manuel .github/workflows/windows.yml définit les versions des dépendances, les contrôles de fabrication, les fichiers de l’archive et le calcul de SHA256.txt. Il ne publie pas de release et n’effectue aucun déploiement.
 
 1. Préparer une copie de construction
 
@@ -8,7 +8,7 @@ Utilisez une copie isolée du dépôt et une invite développeur MSVC x64 (cmd.e
 
 Suivez l’étape de récupération du chargeur WebView2 x64 dans le workflow. Vérifiez la version et l’empreinte avant extraction. Placez WebView2Loader.dll dans DEMO00-WaptExternalTools\pack\WAPTEXT et créez le sous-dossier Web s’il manque. Conservez les ressources WebView2 et les licences Rust. Actualisez les notices si les dépendances changent. Les fichiers de construction, les mesures et les empreintes générées restent hors du dépôt.
 
-2. Construire WAPTEXT Config 1.1.10 puis le moteur des horaires
+2. Construire WAPTEXT Config 1.1.11 puis le moteur des horaires
 
 Depuis Rust, lancez les commandes suivantes une par une. Le moteur des horaires est une dépendance de compilation de la bibliothèque, y compris pour assembler la WebView. Le modèle d’horaires sert à la génération à la demande dans la console. L’exemple de test de la CI reste dans son espace de travail.
 
@@ -86,6 +86,9 @@ Contrôles des rapports et de l’annuaire
 
 • Après l’assemblage, exécutez node Tests\test-rapports-demarrage.js. Vérifiez la lecture après connexion, le compte sans accès, l’épingle portable, l’absence d’exécution automatique et la purge à la déconnexion.
 • Avec WX_FIXTURES défini comme dans le workflow Windows, cargo test --locked --lib depuis Rust génère aussi arbre-ad.json. Depuis la racine, exécutez node Tests\test-arbre-ad.js. Ces scénarios de confirmation ne modifient aucun compte. Voir docs/ANNUAIRE.md pour les vérifications distinctes sur un domaine de recette.
+
+• Sur le bureau de recette, vérifier les sélections successives dans Config, annuler un second choix et contrôler les fichiers proposés par dossier. Vérifier la concordance des exports avec les sources cochées.
+• Pour les reçus, lancer cargo test --locked --lib directory::journal puis cargo test --locked --lib domenia::workspace. Sur un annuaire de test autorisé, vérifier les délégations sur une fiche, la lecture limitée au contrôleur courant et le refus de préparer un déplacement vers une unité recréée. Aucun test automatisé ne requiert une écriture sur un domaine.
 
 7. Contrôler la supervision et les présentations
 

@@ -1,4 +1,4 @@
-WAPTEXT 3.5-12 | Périmètre fonctionnel et limites
+WAPTEXT 3.5-13 | Périmètre fonctionnel et limites
 
 WAPTEXT réunit la consultation du parc WAPT, l’exploration de l’annuaire et
 la préparation des changements de nom ou d’unité. Plusieurs fonctions des
@@ -110,7 +110,7 @@ Console et suivi des opérations                                 | Partiel
   docs/SUIVI-REQUETES.md pour les limites et les preuves de recette.
 
 Configuration et distribution                                   | Disponible
-  WAPTEXT-3.5-12-Portable-x64.zip est l’unique archive de distribution.
+  WAPTEXT-3.5-13-Portable-x64.zip est l’unique archive de distribution.
   WAPTEXT.exe, waptext-cli.exe et WAPTEXT.portable sont à la racine avec
   les ressources et les licences. Banc contient les mesures et les fichiers
   Banc\Recettes\*.wx. Config contient l’atelier, sa notice et ses exemples.
@@ -174,9 +174,11 @@ Import des codes et de la préproduction                         | Disponible
   Les autres liens et les anciennes coordonnées restent hors de la copie.
   Sans source, « Sites actuels » inclut tous les liens du dossier actif.
 
-Atelier de configuration 1.1.10                                 | Disponible
+Atelier de configuration 1.1.11                                 | Disponible
   Config\WAPTEXT-Config.exe prépare un nouveau fichier à partir des sources
-  choisies. Dans « Enregistrer sous », WAPTEXT-Master.json est prérempli.
+  choisies. Le sélecteur Windows accepte les ajouts successifs ou groupés.
+  Les fichiers proposés par dossier restent décochés. Une annulation
+  conserve l’aperçu. Dans « Enregistrer sous », WAPTEXT-Master.json est prérempli.
   Conservez le nom et choisissez un dossier où le fichier est absent.
   Après relecture, le chemin complet et la taille en octets s’affichent.
   « Ouvrir le dossier » sélectionne le fichier dans l’Explorateur.
@@ -291,8 +293,19 @@ Fiches des utilisateurs, des postes et des groupes              | Partiel
   les champs visibles. Consultez les groupes directs et, pour un groupe,
   ses membres directs. Comparez les appartenances de deux fiches avec A et B.
   Les listes sont limitées à 500 relations directes chacune et au périmètre
-  autorisé. Elles peuvent être incomplètes. Le groupe principal, les groupes
-  imbriqués et les droits effectifs ne sont pas déduits.
+  autorisé. « Lire les groupes imbriqués » et « Lire les membres imbriqués »
+  demandent un parcours séparé limité à six niveaux. Les résultats partiels
+  sont signalés. Aucun calcul du groupe principal ou des droits effectifs.
+
+Relevés et interventions de l’annuaire                         | Partiel
+  Filtres combinés et relecture des critères après fermeture. Comparaison
+  des recherches complètes pour une référence de 800 objets au maximum.
+  Fiches et reçus protégés dans le profil Windows, séparés par compte et
+  périmètre, hors des exports. Contrôle du GUID et de l’état attendu.
+  Pour un nom confirmé et un déplacement non confirmé, la reprise vérifie
+  le poste et l’unité avant de proposer uniquement le déplacement.
+  La fiche indique les délégations signalées pour l’objet. Pour un utilisateur,
+  lecture volontaire de 20 événements 4740 au plus sur un contrôleur en 24 h.
 
 Rapprochement entre annuaire et inventaire                       | Disponible
   La colonne Utilisateur rejoint la fiche. Le relevé WMI à la demande

@@ -1,6 +1,6 @@
-# Reprise de WAPTEXT 3.5-12
+# Reprise de WAPTEXT 3.5-13
 
-État du 29 décembre 2026. Repartir du tag `v3.5-12` ou de la branche `dev/console-3.5` après vérification de leur contenu. La branche principale conserve la référence 3.4-1. Les configurations privées restent hors des sources et des archives publiques. Lire [le relais](../RELAIS-CODEX.md), [la matrice](PARITE.md) et [la recette](RECETTE-WINDOWS.md).
+État du 29 décembre 2026. Repartir du tag `v3.5-13` ou de la branche `dev/console-3.5` après vérification de leur contenu. La branche principale conserve la référence 3.4-1. Les configurations privées restent hors des sources et des archives publiques. Lire [le relais](../RELAIS-CODEX.md), [la matrice](PARITE.md) et [la recette](RECETTE-WINDOWS.md).
 
 ## Reproduire sans serveur
 
@@ -58,6 +58,11 @@ La première lecture doit retrouver 1 896 fiches prêtes dans le jeu des 2 844 p
 | `9797aff` | Légendes et jauges interactives, vues récentes, recherche par mots et animations allégées |
 | `7a1fa50` | Fonctionnalités de la console, privilèges Windows et WAPT, validation des opérations sensibles |
 | `b3ff2f1` | Six actions WAPT réglables séparément et contrôle des accès aux vues avant tout changement de lot ou de cible |
+| `7bc2c7d` | Filtres combinés, groupes imbriqués, événements de verrouillage, relevés, vérification des reçus et sélection Windows de Config |
+| `58a442f` | Reprise du seul rangement par double contrôle des identités, indices de délégation et plafond des relevés commun au profil |
+| `15d9d0c` | Présentation des compteurs de groupes et de relevés |
+
+Pour la reprise d’une intervention, conserver le reçu de renommage partiel et vérifier les GUID du poste et de l’unité avant d’ouvrir un nouveau plan de déplacement. Le journal est local au profil Windows. Ne jamais le joindre au fichier maître. Pour la sélection Config, tester la fenêtre Windows avec deux fichiers successifs, une annulation et un dossier. Comparer les documents cochés aux sources relues avant export.
 
 Les préférences passent par `SaveStyle`. Tester le rejet de sauvegarde, la réouverture et le maintien de la liste de fonctions dans les packs. La console doit conserver une voie vers les réglages. Vérifier les informations de privilèges en session Windows standard, avec un processus élevé et avec un profil dédié sans délégation établie.
 
