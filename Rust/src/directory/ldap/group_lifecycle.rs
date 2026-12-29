@@ -15,7 +15,7 @@ const COLLISION: &str =
     "Nom déjà présent dans cette unité ou identifiant déjà utilisé dans le périmètre.";
 type Check<'a> = dyn Fn() -> Result<()> + 'a;
 
-fn cancelled(stop: &dyn Fn() -> bool) -> Result<()> {
+pub(super) fn cancelled(stop: &dyn Fn() -> bool) -> Result<()> {
     if stop() {
         Err(browse::CANCELLED.into())
     } else {
@@ -23,7 +23,7 @@ fn cancelled(stop: &dyn Fn() -> bool) -> Result<()> {
     }
 }
 
-fn one<T>(
+pub(super) fn one<T>(
     session: &Session,
     dn: &str,
     filter: &str,
@@ -42,7 +42,13 @@ fn one<T>(
     found.ok_or_else(|| STALE.into())
 }
 
-fn exists(session: &Session, base: &str, filter: &str, scope: u32, check: &Check) -> Result<bool> {
+pub(super) fn exists(
+    session: &Session,
+    base: &str,
+    filter: &str,
+    scope: u32,
+    check: &Check,
+) -> Result<bool> {
     let mut seen = false;
     session.visit(base, filter, &["1.1"], scope, check, |_| {
         seen = true;
@@ -51,7 +57,7 @@ fn exists(session: &Session, base: &str, filter: &str, scope: u32, check: &Check
     Ok(seen)
 }
 
-fn can_create(entry: &Entry) -> Result<bool> {
+pub(super) fn can_create(entry: &Entry, class: &str) -> Result<bool> {
     unsafe {
         let ptr = ldap_get_valuesW(entry.0, entry.1, w!("allowedChildClassesEffective"));
         if ptr.is_null() {
@@ -71,7 +77,7 @@ fn can_create(entry: &Entry) -> Result<bool> {
             allowed |= item
                 .to_string()
                 .map_err(|_| INVALID)?
-                .eq_ignore_ascii_case("group");
+                .eq_ignore_ascii_case(class);
         }
         Ok(allowed)
     }
@@ -95,7 +101,7 @@ fn parent(session: &Session, plan: &Plan, create: bool, check: &Check) -> Result
             {
                 return Err(STALE.into());
             }
-            if create && !can_create(entry)? {
+            if create && !can_create(entry, "group")? {
                 return Err(DENIED.into());
             }
             Ok(id)
@@ -104,7 +110,7 @@ fn parent(session: &Session, plan: &Plan, create: bool, check: &Check) -> Result
 }
 
 // L’échappement d’un DN n’est pas celui d’une valeur de filtre LDAP.
-fn literal(value: &str) -> String {
+pub(super) fn literal(value: &str) -> String {
     let mut out = String::new();
     for c in value.chars() {
         match c {
@@ -140,7 +146,7 @@ fn available(session: &Session, plan: &Plan, check: &Check) -> Result<()> {
 
 // Les USN sont locaux à une instance de réplication. Une restauration
 // ou un changement de contrôleur invalide la confirmation précédente.
-fn invocation(session: &Session, check: &Check) -> Result<String> {
+pub(super) fn invocation(session: &Session, check: &Check) -> Result<String> {
     let service = one(
         session,
         "",
@@ -251,7 +257,13 @@ fn deletion_allowed(sd: &[u8]) -> Option<bool> {
     Some(true)
 }
 
-fn protection(session: &Session, plan: &Plan, check: &Check) -> Result<()> {
+pub(super) fn protection(
+    session: &Session,
+    dn: &str,
+    id: &str,
+    kind: browse::Kind,
+    check: &Check,
+) -> Result<()> {
     // SD_FLAGS critique, DACL_SECURITY_INFORMATION uniquement. Aucun
     // droit de lecture de la SACL ni droit d’écriture des ACL requis.
     check()?;
@@ -278,9 +290,9 @@ fn protection(session: &Session, plan: &Plan, check: &Check) -> Result<()> {
     unsafe {
         let code = ldap_search_ext_sW(
             session.0,
-            &HSTRING::from(plan.dn.as_str()),
+            &HSTRING::from(dn),
             LDAP_SCOPE_BASE,
-            w!("(objectCategory=group)"),
+            &HSTRING::from(kind.filter()),
             attrs.as_ptr(),
             0,
             Some(controls.as_ptr()),
@@ -301,7 +313,7 @@ fn protection(session: &Session, plan: &Plan, check: &Check) -> Result<()> {
                 return Err(UNSAFE.into());
             }
             let e = Entry(session.0, raw);
-            if browse::guid(e.guid()?) != plan.id {
+            if browse::guid(e.guid()?) != id {
                 return Err(STALE.into());
             }
             let sd = e.bytes("nTSecurityDescriptor")?.ok_or(UNSAFE)?;
@@ -407,7 +419,7 @@ fn preflight(session: &Session, plan: &Plan, check: &Check) -> Data {
     let instance = invocation(session, check)?;
     let parent_id = parent(session, plan, false, check)?;
     let before = empty_group(session, plan, check)?;
-    protection(session, plan, check)?;
+    protection(session, &plan.dn, &plan.id, browse::Kind::Group, check)?;
     // Le groupe principal n’apparaît pas dans member ou memberOf.
     if exists(
         session,
@@ -454,6 +466,10 @@ fn add(session: &Session, plan: &Plan) -> u32 {
     if !plan.description.is_empty() {
         fields.push(("description", plan.description.as_str()));
     }
+    add_fields(session, &plan.dn, &fields)
+}
+
+pub(super) fn add_fields(session: &Session, dn: &str, fields: &[(&str, &str)]) -> u32 {
     let mut words: Vec<_> = fields
         .iter()
         .map(|(key, value)| (wide(key), wide(value)))
@@ -478,13 +494,7 @@ fn add(session: &Session, plan: &Plan) -> u32 {
         .map(|a| a as *mut _)
         .chain([null_mut()])
         .collect();
-    unsafe {
-        ldap_add_sW(
-            session.0,
-            &HSTRING::from(plan.dn.as_str()),
-            pointers.as_mut_ptr(),
-        )
-    }
+    unsafe { ldap_add_sW(session.0, &HSTRING::from(dn), pointers.as_mut_ptr()) }
 }
 
 fn absent(session: &Session, plan: &Plan) -> Result<bool> {

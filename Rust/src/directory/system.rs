@@ -48,6 +48,7 @@ impl Drop for Guard {
 }
 pub(super) fn lock(kind: &str) -> Result<Guard> {
     let id = match kind {
+        "Desk" => w!("Global\\DEMO00-WAPTEXT-DirectoryDesk"),
         "Accounts" => w!("Local\\DEMO00-WAPTEXT-Accounts"),
         "Rename" => w!("Global\\DEMO00-WAPTEXT-Rename"),
         "Move" => w!("Global\\DEMO00-WAPTEXT-Move"),

@@ -40,7 +40,7 @@ pub(super) fn reserved_group(name: &str, account: &str) -> bool {
     .any(|reserved| name.eq_ignore_ascii_case(reserved) || account.eq_ignore_ascii_case(reserved))
 }
 
-fn target(v: &Value) -> Result<Target<'_>> {
+pub(super) fn target(v: &Value) -> Result<Target<'_>> {
     let request = browse::Request::parse(&json!({
         "action":"DirectoryBrowse","op":"detail","kind":v["kind"],"dn":v["dn"],"id":v["id"]
     }))?;

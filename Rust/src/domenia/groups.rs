@@ -1,5 +1,4 @@
-//! Relations étendues de la seule fiche relue. Les chemins restent dans
-//! le détail éphémère, hors de l’historique, des comparaisons et des lots.
+//! Les chemins sont relus à la demande et restent hors des relevés persistés.
 use super::*;
 use crate::directory::relation_in_scope;
 use crate::studio::escape as e;
@@ -10,22 +9,53 @@ fn valid_paths(reply: &Value) -> bool {
         return false;
     };
     let valid = |dn: &Value| dn.as_str().is_some_and(relation_in_scope);
-    let first = direct
+    let mut first = direct
         .iter()
         .filter_map(Value::as_str)
         .collect::<BTreeSet<_>>();
-    reply["partial"].is_boolean()
+    if let Some(primary) = reply["primary"].as_str() {
+        if !relation_in_scope(primary) || reply["key"] != "groups" {
+            return false;
+        }
+        first.insert(primary);
+    }
+    let verified = &reply["verified"];
+    (verified.is_null()
+        || verified.as_array().is_some_and(|groups| {
+            groups.iter().all(|v| {
+                valid(&v["dn"]) && !field(v, "id").is_empty() && v["privileged"].is_boolean()
+            })
+        }))
+        && (reply["primary"].is_null() || reply["primary"].is_string())
+        && reply["partial"].is_boolean()
         && reply["limited"].is_boolean()
         && reply["cycles"].is_u64()
         && reply["reads"].is_u64()
         && direct.iter().all(valid)
         && paths.iter().all(|v| {
             v.as_array().is_some_and(|path| {
-                path.len() >= 2
+                (2..=6).contains(&path.len())
                     && path.iter().all(valid)
                     && path[0].as_str().is_some_and(|dn| first.contains(dn))
             })
         })
+}
+
+pub(super) fn read_paths(row: &Value, key: &str, query: &mut Read) -> Data {
+    let mut reply = query(&json!({
+        "action":"DirectoryBrowse","op":"nestedGroups","key":key,
+        "id":row["id"],"dn":row["dn"],"kind":row["kind"]
+    }))?;
+    if reply["op"] != "nestedGroups"
+        || reply["key"] != key
+        || reply["id"] != row["id"]
+        || reply["dn"] != row["dn"]
+        || !valid_paths(&reply)
+    {
+        return Err(INVALID.into());
+    }
+    reply["when"] = json!(stamp());
+    Ok(reply)
 }
 
 impl State {
@@ -42,20 +72,7 @@ impl State {
         }
         let detail = self.detail.as_mut().ok_or(STALE)?;
         detail["nested"] = Value::Null;
-        let mut reply = query(&json!({
-            "action":"DirectoryBrowse","op":"nestedGroups","key":key,
-            "id":row["id"],"dn":row["dn"],"kind":row["kind"]
-        }))?;
-        if reply["op"] != "nestedGroups"
-            || reply["key"] != key
-            || reply["id"] != row["id"]
-            || reply["dn"] != row["dn"]
-            || !valid_paths(&reply)
-        {
-            return Err(INVALID.into());
-        }
-        reply["when"] = json!(stamp());
-        detail["nested"] = reply;
+        detail["nested"] = read_paths(&row, key, query)?;
         Ok(())
     }
 
@@ -68,6 +85,9 @@ impl State {
             out.push_str(r#"<button type="button" class="outline" data-op="nestedGroups" data-key="members">Lire les membres imbriqués</button>"#);
         }
         out.push_str("</div>");
+        if matches!(field(row, "kind"), "user" | "computer") {
+            out.push_str(r#"<form class="actions ad-explain"><label class="field fill"><span>Appartenance à un groupe précis</span><input type="search" name="lookup" maxlength="128" placeholder="Nom exact du groupe ou guid:…" autocomplete="off"></label><button class="outline" data-op="explainGroup">Expliquer le lien</button></form>"#);
+        }
         let result = &row["nested"];
         let (Some(paths), Some(direct)) = (result["paths"].as_array(), result["direct"].as_array())
         else {
@@ -81,12 +101,15 @@ impl State {
         };
         let _ = write!(
             out,
-            r#"<h3>{title} · {}</h3><p class="note" role="status">{} · Liens directs · {} · Lectures · {}. Un chemin par objet indirect depuis la fiche. Le groupe principal et les droits effectifs ne sont pas déduits.</p>"#,
+            r#"<h3>{title} · {}</h3><p class="note" role="status">{} · Liens directs · {} · Lectures · {}. Un chemin par objet indirect depuis la fiche. Les droits effectifs ne sont pas calculés.</p>"#,
             paths.len(),
             e(field(result, "when")),
             direct.len(),
             result["reads"]
         );
+        if !members {
+            access::summary(out, row);
+        }
         if result["partial"] != false {
             let why = if result["limited"] == true {
                 "Limite du parcours atteinte. Ouvrez un groupe intermédiaire pour poursuivre."
@@ -181,6 +204,142 @@ mod tests {
         json!({"op":"nestedGroups","key":req["key"],"id":req["id"],"dn":req["dn"],
             "direct":[dn("Premier")],"paths":[[dn("Premier"),dn("Nord & Sud")]],
             "partial":true,"limited":false,"reads":3,"cycles":1})
+    }
+
+    fn with_primary(req: &Value) -> Value {
+        let mut read = response(req);
+        read["primary"] = json!(dn("Principal"));
+        read["verified"] = json!([
+            {"dn":dn("Principal"),"id":"33333333-1111-1111-1111-111111111111","privileged":false},
+            {"dn":dn("Premier"),"id":"44444444-1111-1111-1111-111111111111","privileged":false},
+            {"dn":dn("Nord & Sud"),"id":"55555555-1111-1111-1111-111111111111","privileged":true}
+        ]);
+        read["partial"] = json!(false);
+        read
+    }
+
+    #[test]
+    fn explain_group_identifies_paths_and_distinguishes_changed_or_missing_identity() {
+        let mut s = loaded("user");
+        let op = json!({"op":"explainGroup","lookup":"Application"});
+        for (index, expected) in [
+            (0, "<strong>Principal</strong>"),
+            (1, "<strong>Direct</strong>"),
+            (2, "<strong>Indirect</strong>"),
+            (3, "Indéterminé"),
+            (4, "Aucun lien observé"),
+            (5, "Indéterminé"),
+        ] {
+            let mut calls = 0;
+            let reply = s
+                .run(&op, &[], &[], &mut |req| {
+                    calls += 1;
+                    let mut read = with_primary(req);
+                    if calls == 1 {
+                        assert_eq!(req["op"], "list");
+                        assert_eq!(req["query"], "Application");
+                        assert_eq!(req["kind"], "group");
+                        let mut group = read["verified"][index.min(2)].clone();
+                        group["kind"] = json!("group");
+                        if index >= 3 {
+                            group["id"] = json!("66666666-1111-1111-1111-111111111111");
+                        }
+                        if index >= 4 {
+                            group["dn"] = json!(dn("Autre"));
+                        }
+                        return Ok(json!({"op":"list","rows":[group]}));
+                    }
+                    assert_eq!(req["op"], "nestedGroups");
+                    read["partial"] = json!(index == 5);
+                    Ok(read)
+                })
+                .unwrap();
+            let html = field(&reply, "html");
+            let explanation = html
+                .split_once("<h4>Appartenance")
+                .unwrap()
+                .1
+                .split_once("</div>")
+                .unwrap()
+                .0;
+            assert!(explanation.contains(expected), "{explanation}");
+            assert!(html.contains("Groupe principal · CN=Principal"));
+            assert!(html.contains("Groupes à privilèges reconnus"));
+            assert_eq!(calls, 2);
+            assert!(s.current_row(0).unwrap().get("nested").is_none());
+            assert!(s.membership.is_none());
+        }
+        assert!(s
+            .run(
+                &json!({"op":"explainGroup","lookup":"Autre","dn":dn("Faux")}),
+                &[],
+                &[],
+                &mut no_read
+            )
+            .is_err());
+        let no_match = s.run(&op, &[], &[], &mut |_| Ok(json!({"op":"list","rows":[]})));
+        assert!(no_match.unwrap_err().contains("indéterminée"));
+        assert!(s.detail.as_ref().unwrap()["nested"].is_null());
+    }
+
+    #[test]
+    fn extended_comparison_requires_two_distinct_cards_and_rechecks_both_explicitly() {
+        let mut s = loaded("computer");
+        let compare = json!({"op":"compareNested"});
+        assert!(s.run(&compare, &[], &[], &mut no_read).is_err());
+        s.run(&json!({"op":"compareA"}), &[], &[], &mut no_read)
+            .unwrap();
+        s.run(&json!({"op":"compareB"}), &[], &[], &mut no_read)
+            .unwrap();
+        assert!(s.run(&compare, &[], &[], &mut no_read).is_err());
+        let b = s.pair[1].as_mut().unwrap();
+        b["dn"] = json!(dn("Autre"));
+        b["id"] = json!("bbbbbbbb-1111-1111-1111-111111111111");
+        assert!(s
+            .run(
+                &json!({"op":"compareNested","key":"A"}),
+                &[],
+                &[],
+                &mut no_read
+            )
+            .is_err());
+        let mut calls = 0;
+        let result = s
+            .run(&compare, &[], &[], &mut |req| {
+                assert_eq!(req["op"], "nestedGroups");
+                assert_eq!(req["key"], "groups");
+                let mut read = with_primary(req);
+                calls += 1;
+                if calls == 2 {
+                    read["direct"] = json!([dn("Nord & Sud")]);
+                    read["paths"] = json!([]);
+                    read["partial"] = json!(true);
+                    read["verified"].as_array_mut().unwrap().remove(1);
+                }
+                Ok(read)
+            })
+            .unwrap();
+        assert_eq!(calls, 2);
+        let html = field(&result, "html");
+        for expected in [
+            "Comparaison partielle",
+            "Indéterminé",
+            "<strong>Indirect</strong>",
+            "<strong>Direct</strong>",
+            "CN=Nord &amp; Sud",
+            "Chemin · 2 niveaux",
+        ] {
+            assert!(html.contains(expected), "{expected}");
+        }
+        let interrupted = s.run(&compare, &[], &[], &mut |req| {
+            if req["dn"] == dn("Autre") {
+                Err("Lecture interrompue".into())
+            } else {
+                Ok(with_primary(req))
+            }
+        });
+        assert!(interrupted.is_err());
+        assert!(s.pair.iter().flatten().all(|v| v["nested"].is_null()));
     }
 
     #[test]

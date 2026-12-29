@@ -13,7 +13,7 @@ pub(super) struct Draft {
     branch: usize,
 }
 
-fn parent(branch: &Branch) -> &str {
+pub(super) fn parent(branch: &Branch) -> &str {
     if branch.dn.is_empty() {
         &crate::enterprise::active().scope
     } else {
@@ -21,7 +21,7 @@ fn parent(branch: &Branch) -> &str {
     }
 }
 
-fn creatable(b: &Branch) -> bool {
+pub(super) fn creatable(b: &Branch) -> bool {
     let dn = parent(b);
     b.live && !b.container && dn.get(..3).is_some_and(|s| s.eq_ignore_ascii_case("OU="))
 }

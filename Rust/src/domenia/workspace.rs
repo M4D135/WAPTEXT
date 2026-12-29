@@ -117,7 +117,7 @@ impl State {
             "name":value["name"],"groups":value["groups"],"groupsPartial":value["groupsPartial"]}),
         )
     }
-    fn saved_branch(&mut self, entry: &Value, read: &mut Read) -> Result<usize, String> {
+    pub(super) fn saved_branch(&mut self, entry: &Value, read: &mut Read) -> Result<usize, String> {
         let base = field(&entry["request"], "base");
         if base.is_empty() {
             return Ok(0);
@@ -246,6 +246,10 @@ impl State {
         }
         let current = self.detail.as_ref().ok_or(STALE)?;
         let correct=match field(r,"operation"){
+            "userMove"=>return Ok("Fiche relue. Contrôlez l’unité actuelle et son identité dans l’arbre. Aucune commande relancée.".into()),
+            "accountDisable"=>current["enabled"]==false,
+            "accountForceChange"=>current["mustChange"]==true,
+            "accountExpiry"|"directoryEdit"=>return Ok("Fiche relue. Contrôlez le champ demandé. Sa valeur n’est pas conservée dans le reçu.".into()),
             "accountEnable"=>current["enabled"]==true,
             "accountUnlock"=>current["locked"]==false,
             "groupCreate"=>current["kind"]=="group" && current["dn"]==r["dn"] && current["groupType"]==r["groupType"],
@@ -332,6 +336,23 @@ impl State {
                     .and_then(|v| v.iter().find(|r| r["token"] == item["token"] && r == &item))
                     .ok_or(STALE)?;
                 match op {
+                    "reviewRecord"
+                        if saved["type"] == "action"
+                            && input["checked"] == "on"
+                            && matches!(field(input, "outcome"), "seen" | "absent" | "unclear")
+                            && saved["confirmedAt"].is_null()
+                            && saved["reviewedAt"].is_null()
+                            && matches!(
+                                field(saved, "state"),
+                                "unknown" | "partial" | "pending"
+                            ) =>
+                    {
+                        req["op"] = json!("review");
+                        req["token"] = saved["token"].clone();
+                        req["expected"] = saved["state"].clone();
+                        req["outcome"] = input["outcome"].clone();
+                        msg = "Visa local enregistré. L’état technique du reçu reste inchangé.";
+                    }
                     "recordA" | "recordB" if saved["type"] == "card" => {
                         let mut card = saved.clone();
                         card["localDate"] = json!(recorded_at(saved));
@@ -386,6 +407,13 @@ impl State {
                 ("card", _) => "Groupes directs",
                 (_, "Move") => "Déplacement",
                 (_, "Rename") => "Renommage",
+                (_, "userMove") => "Déplacement de l’utilisateur",
+                (_, "accountDisable") => "Désactivation",
+                (_, "accountExpiry") => "Expiration du compte",
+                (_, "accountForceChange") => "Changement obligatoire du mot de passe",
+                (_, "directoryEdit") => "Correction de fiche",
+                (_, "ouCreate") => "Création de l’unité",
+                (_, "ouDelete") => "Annulation de création d’unité",
                 (_, "accountEnable") => "Réactivation",
                 (_, "accountUnlock") => "Déverrouillage",
                 (_, "passwordChange") => "Changement du mot de passe",
@@ -449,6 +477,18 @@ impl State {
                     recorded_at(&json!({"time":r["confirmedAt"]}))
                 );
             }
+            if r["reviewedAt"].is_i64() {
+                let label = match field(r, "reviewOutcome") {
+                    "seen" => "état attendu constaté",
+                    "absent" => "état attendu non constaté",
+                    _ => "à approfondir",
+                };
+                let _ = write!(
+                    out,
+                    "<br>Visa manuel du {} · {label}",
+                    recorded_at(&json!({"time":r["reviewedAt"]}))
+                );
+            }
             if !field(r, "destination").is_empty() {
                 let _ = write!(out, "<br>Destination · {}", e(field(r, "destination")));
             }
@@ -467,12 +507,26 @@ impl State {
             if role == "search" {
                 button(out, "reopenSearch", "Relire et reprendre")
             } else {
-                if r["operation"] == "groupDelete" && r["state"] == "verified" {
+                if matches!(field(r,"operation"),"ouCreate"|"ouDelete") {
+                    out.push_str(
+                        "<small>Actualisez l’unité parente pour contrôler le résultat.</small>",
+                    );
+                } else if r["operation"] == "groupDelete" && r["state"] == "verified" {
                     out.push_str("<small>Absence vérifiée après suppression</small>");
                 } else if r["operation"] == "groupCreate" && field(r, "id").is_empty() {
                     out.push_str("<small>Aucune identité confirmée. Contrôlez l’unité.</small>");
                 } else {
                     button(out, "checkRecord", "Vérifier la fiche");
+                }
+                if role == "action"
+                    && r["confirmedAt"].is_null()
+                    && r["reviewedAt"].is_null()
+                    && matches!(field(r, "state"), "unknown" | "partial" | "pending")
+                {
+                    let _ = write!(
+                        out,
+                        r#"<details class="ad-receipt-review"><summary>Consigner un contrôle manuel</summary><form class="stack"><select aria-label="Conclusion" name="outcome"><option value="unclear">À approfondir</option><option value="seen">État attendu constaté</option><option value="absent">État attendu non constaté</option></select><label><input type="checkbox" name="checked" required> Contrôle effectué séparément. Ce visa unique conserve le résultat technique.</label><button class="outline" data-op="reviewRecord" data-key="{i}">Enregistrer le visa local</button></form></details>"#
+                    );
                 }
                 if role == "action"
                     && r["operation"] == "Rename"

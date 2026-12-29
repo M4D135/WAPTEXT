@@ -18,6 +18,9 @@ pub(in super::super) struct Page {
     pub(in super::super) guid: [u8; 16],
     pub(in super::super) kind: Kind,
     pub(in super::super) version: Option<u64>,
+    pub(in super::super) primary: Option<(String, [u8; 16])>,
+    pub(in super::super) primary_read: bool,
+    pub(in super::super) privileged: bool,
     pub(in super::super) links: Vec<String>,
     pub(in super::super) partial: bool,
     pub(in super::super) more: bool,
@@ -40,6 +43,8 @@ pub(in super::super) fn walk(
     let mut ids = HashSet::new();
     let mut direct = Vec::new();
     let mut paths = Vec::new();
+    let mut verified = Vec::new();
+    let mut primary: Option<(String, [u8; 16])> = None;
     let (mut partial, mut limited) = (false, false);
     let (mut reads, mut cycles, mut bytes) = (0usize, 0usize, 0usize);
 
@@ -88,6 +93,23 @@ pub(in super::super) fn walk(
                     return Err(STALE.into());
                 }
                 original = Some(identity);
+                if dir == Direction::Groups {
+                    if path.is_empty() && matches!(page.kind, Kind::User | Kind::Computer) {
+                        reads += usize::from(page.primary_read);
+                        primary = page
+                            .primary
+                            .filter(|(dn, id)| in_scope(dn, true) && *id != [0; 16]);
+                    } else if page.kind == Kind::Group && !path.is_empty() {
+                        if primary.as_ref().is_some_and(|(name, id)| {
+                            name.eq_ignore_ascii_case(dn) && page.guid != *id
+                        }) {
+                            return Err(STALE.into());
+                        }
+                        verified.push(
+                            json!({"dn":dn,"id":guid(page.guid),"privileged":page.privileged}),
+                        );
+                    }
+                }
             } else if original != Some(identity) {
                 return Err(STALE.into());
             }
@@ -136,10 +158,26 @@ pub(in super::super) fn walk(
             }
             start += GROUP_LIMIT;
         }
+        // Le groupe principal est porté par le SID et primaryGroupID.
+        // Il est exploré au même niveau que les liens directs, sans être
+        // ajouté à memberOf ni proposé comme cible de retrait.
+        if path.is_empty() {
+            if let Some((name, _)) = &primary {
+                if known.insert(name.to_lowercase()) {
+                    bytes += name.len();
+                    if known.len() > NODES + 1 || bytes > BYTES {
+                        limited = true;
+                        break;
+                    }
+                    queue.push_back(vec![name.clone()]);
+                }
+            }
+        }
     }
     Ok(json!({
         "op":"nestedGroups","id":id,"dn":req.base,"key":key,
         "paths":paths,"direct":direct,"partial":partial||limited,
+        "primary":primary.map(|(dn,_)|dn),"verified":verified,
         "limited":limited,"cycles":cycles,"reads":reads
     }))
 }
@@ -161,12 +199,50 @@ mod tests {
             guid: [n; 16],
             kind: Kind::Group,
             version: Some(12),
+            primary: None,
+            primary_read: false,
+            privileged: false,
             links: children.iter().map(|n| dn(*n)).collect(),
             partial: false,
             more: false,
         }
     }
 
+    #[test]
+    fn primary_group_has_its_own_path_and_requires_a_stable_identity() {
+        let request = Request::parse(&request("user", "groups")).unwrap();
+        for stale in [false, true] {
+            let result = walk(&request, |name, _, _| {
+                let mut p = if name == dn(1) {
+                    let mut user = page(1, &[]);
+                    user.kind = Kind::User;
+                    user.primary = Some((dn(2), [2; 16]));
+                    user.primary_read = true;
+                    user
+                } else if name == dn(2) {
+                    let mut group = page(2, &[3]);
+                    if stale {
+                        group.guid = [4; 16];
+                    }
+                    group
+                } else {
+                    page(3, &[])
+                };
+                p.privileged = name == dn(3);
+                Ok(Some(p))
+            });
+            if stale {
+                assert_eq!(result.unwrap_err(), STALE);
+            } else {
+                let answer = result.unwrap();
+                assert_eq!(answer["primary"], dn(2));
+                assert_eq!(answer["direct"], json!([]));
+                assert_eq!(answer["paths"], json!([[dn(2), dn(3)]]));
+                assert_eq!(answer["verified"][1]["privileged"], true);
+                assert_eq!(answer["reads"], 4);
+            }
+        }
+    }
     #[test]
     fn exact_object_and_direction_only() {
         for kind in ["user", "computer", "group"] {

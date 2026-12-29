@@ -1,14 +1,35 @@
 //! Consultation explicite des verrouillages récents d’un seul utilisateur.
 //! Le pont ne fournit ni serveur, ni SID, ni filtre de journal.
 use super::{active, browse, json, permitted, Data, Directory, Duration, Instant, Result, Value};
+pub(super) mod health;
 
 const INVALID: &str = "Relisez la fiche utilisateur avant de consulter les verrouillages.";
 const UNREADABLE: &str = "Événement de verrouillage incomplet ou inattendu. Lecture interrompue.";
-const TIMEOUT: &str = "Délai de consultation du journal Sécurité dépassé. Résultat indéterminé.";
+const TIMEOUT: &str = "Délai de consultation du contrôleur dépassé. Résultat indéterminé.";
 const LIMIT: usize = 20;
 
-fn prepare(v: &Value) -> Result<(browse::Request, &str)> {
-    if v["action"] != "DirectoryLockouts" || v.as_object().map(|o| o.len()) != Some(4) {
+#[derive(Debug, PartialEq, Eq)]
+enum Lookup {
+    Events(u64),
+    Logons,
+}
+
+fn prepare(v: &Value) -> Result<(browse::Request, &str, Lookup)> {
+    let lookup = match (
+        v.as_object().map(|o| o.len()),
+        v.get("days"),
+        v.get("logons"),
+    ) {
+        (Some(4), None, None) => Lookup::Events(1),
+        (Some(5), Some(d), None) => Lookup::Events(
+            d.as_u64()
+                .filter(|days| matches!(days, 1 | 3 | 7 | 30))
+                .ok_or(INVALID)?,
+        ),
+        (Some(5), None, Some(Value::Bool(true))) => Lookup::Logons,
+        _ => return Err(INVALID.into()),
+    };
+    if v["action"] != "DirectoryLockouts" {
         return Err(INVALID.into());
     }
     let account = v["account"]
@@ -18,7 +39,7 @@ fn prepare(v: &Value) -> Result<(browse::Request, &str)> {
     let request = browse::Request::parse(&json!({
         "action":"DirectoryBrowse","op":"detail","kind":"user","id":v["id"],"dn":v["dn"]
     }))?;
-    Ok((request, account))
+    Ok((request, account, lookup))
 }
 
 fn hostname(name: &str) -> bool {
@@ -34,7 +55,7 @@ fn hostname(name: &str) -> bool {
         })
 }
 
-fn controller(name: &str, domain: &str) -> bool {
+pub(super) fn controller(name: &str, domain: &str) -> bool {
     hostname(name)
         && name
             .split_once('.')
@@ -56,17 +77,58 @@ fn sid_text(bytes: &[u8]) -> Result<String> {
     Ok(format!("S-1-5-21-{}-{}-{}-{}", n(12), n(16), n(20), n(24)))
 }
 
-fn filter(sid: &[u8]) -> Result<String> {
+fn filter(sid: &[u8], days: u64) -> Result<String> {
     let sid = sid_text(sid)?;
-    Ok(format!("*[System[Provider[@Name='Microsoft-Windows-Security-Auditing'] and EventID=4740 and TimeCreated[timediff(@SystemTime) >= 0 and timediff(@SystemTime) <= 86400000]] and EventData[Data[@Name='TargetSid']='{sid}']]"))
+    if !matches!(days, 1 | 3 | 7 | 30) {
+        return Err(INVALID.into());
+    }
+    let age = days * 86_400_000;
+    Ok(format!("*[System[Provider[@Name='Microsoft-Windows-Security-Auditing'] and EventID=4740 and TimeCreated[timediff(@SystemTime) >= 0 and timediff(@SystemTime) <= {age}]] and EventData[Data[@Name='TargetSid']='{sid}']]"))
 }
 
-fn event(expected: &str, received: &str, ticks: u64, caller: &str) -> Data {
-    if received != expected {
-        return Err(UNREADABLE.into());
+// Windows choisit un seul émulateur PDC dans le domaine actif. Ni le
+// formulaire ni la configuration portable ne peuvent fournir son adresse.
+#[cfg(windows)]
+fn pdc(domain: &str) -> Option<String> {
+    use windows::core::{HSTRING, PCWSTR};
+    use windows::Win32::NetworkManagement::NetManagement::NetApiBufferFree;
+    use windows::Win32::Networking::ActiveDirectory::*;
+    let mut info = std::ptr::null_mut();
+    unsafe {
+        let code = DsGetDcNameW(
+            PCWSTR::null(),
+            &HSTRING::from(domain),
+            None,
+            PCWSTR::null(),
+            DS_DIRECTORY_SERVICE_REQUIRED | DS_IS_DNS_NAME | DS_PDC_REQUIRED | DS_RETURN_DNS_NAME,
+            &mut info,
+        );
+        if code != 0 || info.is_null() {
+            return None;
+        }
+        let dc = &*info;
+        let name = if dc.Flags & DS_PDC_FLAG != 0
+            && !dc.DomainControllerName.is_null()
+            && !dc.DomainName.is_null()
+            && dc
+                .DomainName
+                .to_string()
+                .is_ok_and(|s| s.eq_ignore_ascii_case(domain))
+        {
+            dc.DomainControllerName.to_string().ok()
+        } else {
+            None
+        };
+        let _ = NetApiBufferFree(Some(info.cast()));
+        name?
+            .strip_prefix(r"\\")
+            .filter(|dc| controller(dc, domain))
+            .map(str::to_owned)
     }
-    let t = super::recovery::filetime(&ticks.to_string()).ok_or(UNREADABLE)?;
-    let when = format!(
+}
+
+fn precise_utc(t: time::OffsetDateTime) -> String {
+    format!(
         "{:02}/{:02}/{} · {:02}:{:02}:{:02} UTC",
         t.day(),
         t.month() as u8,
@@ -74,7 +136,35 @@ fn event(expected: &str, received: &str, ticks: u64, caller: &str) -> Data {
         t.hour(),
         t.minute(),
         t.second()
-    );
+    )
+}
+
+fn logon_view(dc: &str, observed: &str, pdc: Option<&str>, other: Option<&str>) -> Value {
+    use super::recovery::filetime;
+    let mut rows = Vec::new();
+    let mut latest = None;
+    let mut add = |name: &str, value: Option<&str>, primary: bool| {
+        let time = value.and_then(filetime);
+        latest = latest.max(time);
+        rows.push(
+            json!({"source":name,"pdc":primary,"unavailable":value.is_none(),
+            "when":time.map(precise_utc).unwrap_or_default()}),
+        );
+    };
+    let same = pdc.is_some_and(|v| v.eq_ignore_ascii_case(dc));
+    add(dc, Some(observed), same);
+    if let Some(name) = pdc.filter(|_| !same) {
+        add(name, other, true);
+    }
+    json!({"rows":rows,"latest":latest.map(precise_utc).unwrap_or_default(),"pdcKnown":pdc.is_some()})
+}
+
+fn event(expected: &str, received: &str, ticks: u64, caller: &str) -> Data {
+    if received != expected {
+        return Err(UNREADABLE.into());
+    }
+    let t = super::recovery::filetime(&ticks.to_string()).ok_or(UNREADABLE)?;
+    let when = precise_utc(t);
     let caller = if hostname(caller) { caller } else { "" };
     Ok(json!({"when":when,"caller":caller}))
 }
@@ -83,13 +173,13 @@ impl Directory {
     pub(crate) fn lockouts(&mut self, v: &Value, stop: &(dyn Fn() -> bool + Sync)) -> Data {
         self.expire();
         permitted(false)?;
-        let (request, account) = prepare(v)?;
+        let (request, account, lookup) = prepare(v)?;
         if stop() {
             return Err(browse::CANCELLED.into());
         }
         #[cfg(not(windows))]
         {
-            let _ = (request, account);
+            let _ = (request, account, lookup);
             Err(super::WINDOWS.into())
         }
         #[cfg(windows)]
@@ -108,15 +198,52 @@ impl Directory {
                         Ok(())
                     }
                 };
-                let (dc, sid) = super::ldap::lockout_target(&request, account, &check)?;
+                let logons = lookup == Lookup::Logons;
+                let user = super::ldap::lockout_target(&request, account, logons, None, &check)?;
                 check()?;
-                if !controller(&dc, &active().domain) {
+                if !controller(&user.dc, &active().domain) {
                     return Err(
                         "Contrôleur non identifié dans le domaine actif. Journal non consulté."
                             .into(),
                     );
                 }
-                let mut result = journal::read(&dc, &sid, &check)?;
+                let pdc = pdc(&active().domain);
+                check()?;
+                let mut result = match lookup {
+                    Lookup::Events(days) => {
+                        let source = pdc.as_deref().unwrap_or(&user.dc);
+                        let mut result =
+                            journal::read(source, &user.sid, days, &check).map_err(|why| {
+                                let role = if pdc.is_some() {
+                                    "Émulateur PDC"
+                                } else {
+                                    "PDC non identifié, contrôleur de session"
+                                };
+                                format!("{role} · {source}. {why}")
+                            })?;
+                        result["pdc"] = json!(pdc.is_some());
+                        result["days"] = json!(days);
+                        result
+                    }
+                    Lookup::Logons => {
+                        let other = pdc
+                            .as_deref()
+                            .filter(|dc| !user.dc.eq_ignore_ascii_case(dc))
+                            .and_then(|dc| {
+                                super::ldap::lockout_target(
+                                    &request,
+                                    account,
+                                    true,
+                                    Some(dc),
+                                    &check,
+                                )
+                                .ok()
+                                .filter(|found| found.sid == user.sid)
+                                .map(|found| found.last_logon)
+                            });
+                        logon_view(&user.dc, &user.last_logon, pdc.as_deref(), other.as_deref())
+                    }
+                };
                 check()?;
                 result["id"] = v["id"].clone();
                 Ok(result)
@@ -207,8 +334,8 @@ mod journal {
         }
     }
 
-    pub(super) fn read(dc: &str, sid: &[u8], check: &dyn Fn() -> Result<()>) -> Data {
-        let query = HSTRING::from(filter(sid)?);
+    pub(super) fn read(dc: &str, sid: &[u8], days: u64, check: &dyn Fn() -> Result<()>) -> Data {
+        let query = HSTRING::from(filter(sid, days)?);
         let expected = sid_text(sid)?;
         let mut server: Vec<u16> = dc.encode_utf16().chain([0]).collect();
         // Le contexte Windows délégué est déjà actif. Aucun identifiant
@@ -312,6 +439,47 @@ mod tests {
         );
     }
     #[test]
+    fn periods_and_logon_modes_are_exclusive_and_bounded() {
+        let mut v = request();
+        for days in [1u64, 3, 7, 30] {
+            v["days"] = json!(days);
+            assert_eq!(prepare(&v).unwrap().2, Lookup::Events(days));
+            assert!(filter(&sid(), days)
+                .unwrap()
+                .contains(&(days * 86_400_000).to_string()));
+        }
+        for invalid in [json!(0), json!(5), json!("7"), json!(31), json!(null)] {
+            v["days"] = invalid;
+            assert!(prepare(&v).is_err());
+        }
+        v["logons"] = json!(true);
+        assert!(prepare(&v).is_err());
+        v.as_object_mut().unwrap().remove("days");
+        assert_eq!(prepare(&v).unwrap().2, Lookup::Logons);
+        v["server"] = json!("other.example.test");
+        assert!(prepare(&v).is_err());
+    }
+
+    #[test]
+    fn logons_preserve_unknowns_and_deduplicate_the_session_controller() {
+        let earlier = "116444736000000000";
+        let later = "116445600000000000";
+        let host = "dc-a.example.test";
+        let other = "dc-b.example.test";
+        let one = logon_view(host, earlier, Some("DC-A.example.test"), None);
+        assert_eq!(one["rows"].as_array().unwrap().len(), 1);
+        assert_eq!(one["rows"][0]["pdc"], true);
+        let two = logon_view(host, earlier, Some(other), Some(later));
+        assert_eq!(two["rows"].as_array().unwrap().len(), 2);
+        assert_eq!(two["latest"], two["rows"][1]["when"]);
+        assert!(two["latest"].as_str().unwrap().starts_with("02/01/1970"));
+        let unavailable = logon_view(host, "0", Some(other), None);
+        assert_eq!(unavailable["latest"], "");
+        assert_eq!(unavailable["rows"][1]["unavailable"], true);
+        assert_eq!(logon_view(host, "", None, None)["pdcKnown"], false);
+    }
+
+    #[test]
     fn controller_must_belong_to_the_same_domain() {
         for name in [
             "example.test",
@@ -332,7 +500,7 @@ mod tests {
         let raw = sid();
         let expected = "S-1-5-21-100-200-300-1234";
         assert_eq!(sid_text(&raw).unwrap(), expected);
-        let query = filter(&raw).unwrap();
+        let query = filter(&raw, 1).unwrap();
         assert!(
             query.contains("EventID=4740")
                 && query.contains("86400000")
@@ -340,7 +508,7 @@ mod tests {
         );
         let mut bad = raw.clone();
         bad[1] = 4;
-        assert!(filter(&bad).is_err() && filter(&raw[..27]).is_err());
+        assert!(filter(&bad, 1).is_err() && filter(&raw[..27], 1).is_err());
         let tick = 116_444_736_010_000_000;
         assert!(event(expected, "different", tick, "PC-1").is_err());
         assert!(event(expected, expected, 0, "PC-1").is_err());

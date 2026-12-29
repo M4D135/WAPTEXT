@@ -33,6 +33,8 @@ const MODULES: &[&str] = &[
     "theme",
     "nav",
     "features",
+    "ad-selection",
+    "ad-desk",
 ];
 
 fn read(p: &Path) -> Result<String, String> {

@@ -18,6 +18,8 @@ use windows::{
 };
 use zeroize::Zeroizing;
 
+mod reset;
+
 const OLD: i32 = 101;
 const NEW: i32 = 102;
 const REPEAT: i32 = 103;
@@ -37,6 +39,7 @@ struct Prompt {
     change: bool,
     handling: Cell<bool>,
     accepted: Cell<Option<Passwords>>,
+    reset: reset::Reset,
 }
 
 // DLGTEMPLATE standard. Le gestionnaire Windows fournit la navigation
@@ -52,7 +55,7 @@ fn template(label: &str, change: bool) -> Vec<u32> {
     };
     let style =
         (WS_POPUP | WS_CAPTION | WS_SYSMENU).0 | (DS_SETFONT | DS_MODALFRAME | DS_CENTER) as u32;
-    let height = if change { 214 } else { 201 };
+    let height = if change { 214 } else { 266 };
     let mut words = vec![
         style as u16,
         (style >> 16) as u16,
@@ -108,6 +111,37 @@ fn template(label: &str, change: bool) -> Vec<u32> {
         y += 32;
     }
     if !change {
+        add(STATIC, -1, 0, [12, y + 3, 73, 12], "&Longueur (16–64)");
+        add(
+            EDIT,
+            reset::LENGTH,
+            (WS_TABSTOP | WS_BORDER).0 | ES_NUMBER as u32,
+            [85, y, 23, 16],
+            "24",
+        );
+        add(
+            BUTTON,
+            reset::SYMBOLS,
+            WS_TABSTOP.0 | BS_AUTOCHECKBOX as u32,
+            [114, y, 61, 16],
+            "&Symboles",
+        );
+        add(
+            BUTTON,
+            reset::GENERATE,
+            WS_TABSTOP.0,
+            [178, y, 54, 18],
+            "&Générer",
+        );
+        add(
+            BUTTON,
+            reset::SHOW,
+            WS_TABSTOP.0,
+            [236, y, 68, 18],
+            "A&perçu 8 s",
+        );
+        add(STATIC, reset::PREVIEW, 0, [12, y + 22, 292, 41], "");
+        y += 65;
         add(
             BUTTON,
             MUST_CHANGE,
@@ -179,7 +213,7 @@ unsafe fn setup(dialog: HWND, change: bool) -> bool {
         // au lieu de soumettre silencieusement les 256 premières unités.
         SendMessageW(edit, EM_SETLIMITTEXT, Some(WPARAM(LIMIT + 1)), None);
     }
-    change || CheckDlgButton(dialog, MUST_CHANGE, BST_CHECKED).is_ok()
+    change || (CheckDlgButton(dialog, MUST_CHANGE, BST_CHECKED).is_ok() && reset::setup(dialog))
 }
 
 unsafe fn clear(dialog: HWND, id: i32) {
@@ -284,21 +318,42 @@ unsafe extern "system" fn dialog_proc(dialog: HWND, msg: u32, wp: WPARAM, lp: LP
         SetWindowLongPtrW(dialog, GWLP_USERDATA, 0);
         return 0;
     }
+    // DialogBoxIndirectParamW reste synchrone. La structure vit sur le fil
+    // du dialogue jusqu’à son retour, y compris pendant les notifications.
+    let ptr = GetWindowLongPtrW(dialog, GWLP_USERDATA) as *const Prompt;
+    let Some(prompt) = ptr.as_ref() else { return 0 };
+    if !prompt.change {
+        if (msg == WM_TIMER && wp.0 == reset::TIMER)
+            || (msg == WM_ACTIVATE && wp.0 & 0xffff == WA_INACTIVE as usize)
+            || (msg == WM_ACTIVATEAPP && wp.0 == 0)
+        {
+            prompt.reset.hide(dialog);
+        }
+        if msg == WM_COMMAND
+            && wp.0 >> 16 == EN_CHANGE as usize
+            && matches!((wp.0 & 0xffff) as i32, NEW | REPEAT)
+        {
+            prompt.reset.changed(dialog);
+        }
+    }
     let action = match msg {
         WM_CLOSE => IDCANCEL.0,
         WM_COMMAND if (wp.0 >> 16) == BN_CLICKED as usize => (wp.0 & 0xffff) as i32,
         _ => return 0,
     };
-    if action != IDCANCEL.0 && action != IDOK.0 {
+    let generate = !prompt.change && matches!(action, reset::GENERATE | reset::SHOW);
+    if action != IDCANCEL.0 && action != IDOK.0 && !generate {
         return 0;
     }
-    // DialogBoxIndirectParamW reste synchrone. La structure vit sur le fil
-    // du dialogue jusqu’à son retour, y compris pendant les notifications.
-    let ptr = GetWindowLongPtrW(dialog, GWLP_USERDATA) as *const Prompt;
-    let Some(prompt) = ptr.as_ref() else { return 0 };
     if prompt.handling.replace(true) {
         return 1;
     }
+    if generate {
+        prompt.reset.command(dialog, action);
+        prompt.handling.set(false);
+        return 1;
+    }
+    prompt.reset.hide(dialog);
     if action == IDCANCEL.0 {
         close(dialog, IDCANCEL.0 as isize);
     } else {
@@ -348,6 +403,7 @@ fn show(
         change,
         handling: Cell::new(false),
         accepted: Cell::new(None),
+        reset: reset::Reset::default(),
     };
     let layout = template(label, change);
     unsafe {

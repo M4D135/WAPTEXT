@@ -2,6 +2,9 @@
 //! Seul le contrôleur, après confirmation d’une fiche relue, ouvre le dialogue.
 use super::*;
 
+#[cfg(any(windows, test))]
+pub(super) mod generator;
+
 const INVALID: &str =
     "Compte utilisateur ou état du mot de passe non vérifiable. Relisez la fiche.";
 

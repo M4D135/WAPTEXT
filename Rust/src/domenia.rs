@@ -6,13 +6,19 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use time::OffsetDateTime;
 
+mod access;
+mod account_edit;
+mod policy;
+pub(crate) mod desk;
 mod group_lifecycle;
 mod groups;
+mod health;
 mod ldap_query;
 mod lockouts;
 mod management;
 mod relations;
 mod render;
+mod selection;
 mod tree;
 mod workspace;
 pub(crate) use relations::account;
@@ -479,9 +485,13 @@ pub struct State {
     branch: usize,
     history: Vec<Reading>,
     position: Option<usize>,
+    selection: selection::Selection,
+    columns: Value,
     preview: Option<usize>,
     detail: Option<Value>,
     membership: Option<Value>,
+    edit_plan: Option<account_edit::Draft>,
+    recent_ous: BTreeMap<String, std::time::Instant>,
     group_plan: Option<group_lifecycle::Draft>,
     pair: [Option<Value>; 2],
     groups: String,
@@ -490,6 +500,7 @@ pub struct State {
     archive: Filter,
     directory_form: Value,
     records: Vec<Value>,
+    desk: desk::Desk,
 }
 impl State {
     fn current(&self) -> Option<&Reading> {
@@ -527,6 +538,7 @@ impl State {
         matches
     }
     fn close(&mut self) {
+        self.edit_plan = None;
         self.group_plan = None;
         self.membership = None;
         self.detail = None;
@@ -539,6 +551,7 @@ impl State {
         self.branch = row.branch;
         self.directory_form = row.request.clone();
         self.position = Some(i);
+        self.selection = selection::Selection::default();
         self.tab = "search";
         self.close();
         if past {
@@ -615,6 +628,7 @@ impl State {
                 });
             }
         }
+        let kept = reload.then(|| self.selection.reloaded(&list));
         self.history.push(list);
         while self.history.len() > 1
             && (self.history.len() > HISTORY
@@ -623,6 +637,9 @@ impl State {
             self.history.remove(0);
         }
         self.position(self.history.len() - 1, false)?;
+        if let Some(kept) = kept {
+            self.selection = kept;
+        }
         self.preview = preview;
         Ok(())
     }
@@ -672,6 +689,10 @@ impl State {
     pub(crate) fn recovery_request(&self, input: &Value) -> Result<Value, String> {
         let form = input.as_object().filter(|v| v.len() == 1).ok_or(REREAD)?;
         let op = form.get("op").and_then(Value::as_str).ok_or(REREAD)?;
+        self.check_series_target(op)?;
+        if crate::directory::account_edit::operation(op) == Some(op) {
+            return self.edit_request(op);
+        }
         if matches!(op, "groupCreate" | "groupDelete") {
             return self.group_request(op);
         }
@@ -772,10 +793,28 @@ impl State {
         let index = Index::new(hosts);
         let mut response = json!({});
         let op = field(input, "op");
+        if !desk::handles(op) && op != "open" {
+            self.desk.pending = None;
+        }
+        let edit = crate::directory::account_edit::operation(op);
+        if edit != Some(op) && op != "open" {
+            self.edit_plan = None;
+        }
         if !matches!(op, "groupCreate" | "groupDelete" | "open") {
             self.group_plan = None;
         }
         match op {
+            _ if self.selection.in_series() && !matches!(op, "open" | "clear") => {
+                response = self.series_action(input, query)?;
+            }
+            "adPick" | "adPickPage" | "adPickResults" | "adOnly" | "adUnpick" | "adPlanEnable"
+            | "adPlanUnlock" => self.selection_action(input, &index)?,
+            "adColumnsSave" | "adColumnsLoad" => response = self.columns_action(input, query)?,
+            "adReport" => response = self.export_report(input, &index)?,
+            "cancelEditPlan" => self.edit_plan = None,
+            _ if edit == Some(op) => response = self.execute_edit(input, query)?,
+            _ if edit.is_some() => self.prepare_edit(input, query)?,
+            _ if desk::handles(op) => response = self.desk_action(op, input, query, &index)?,
             "prepareGroupCreate" | "prepareGroupDelete" => self.prepare_group(input, query)?,
             "cancelGroupPlan" => self.group_plan = None,
             "groupCreate" | "groupDelete" => response = self.execute_group(input, query)?,
@@ -889,10 +928,15 @@ impl State {
                 self.preview = Some(i)
             }
             "detail" => self.details(query)?,
+            "adPolicy" => self.account_policy(input, query)?,
+            "adHealth" => response["health"] = health::read(input, query)?,
             "nestedGroups" => self.nested_groups(input, query)?,
+            "compareNested" => self.compare_nested(input, query)?,
+            "explainGroup" => self.explain_group(input, query)?,
             "lockouts" => self.lockouts(input, query)?,
-            "saveCard" | "saveSearch" | "records" | "forgetRecord" | "recordA" | "recordB"
-            | "reopenSearch" | "checkRecord" => {
+            "lastLogons" => self.last_logons(input, query)?,
+            "saveCard" | "saveSearch" | "records" | "reviewRecord" | "forgetRecord" | "recordA"
+            | "recordB" | "reopenSearch" | "checkRecord" => {
                 response = self.workspace_action(op, input, query, &index)?;
             }
             "accountEnable" | "accountUnlock" | "groupAdd" | "groupRemove" | "passwordChange"
@@ -1006,9 +1050,8 @@ impl State {
                         .into_iter()
                         .collect(),
                     _ => self
-                        .current()
-                        .ok_or(STALE)?
-                        .filtered(&index)
+                        .selection
+                        .visible(self.current().ok_or(STALE)?, &index)
                         .into_iter()
                         .flat_map(|(_, link)| link.indices)
                         .collect(),
@@ -1023,9 +1066,13 @@ impl State {
                     "Annuaire · Correspondances WAPT"
                 });
             }
-            "saveList" => {
+            "saveList" | "adSaveSelection" => {
                 let reading = self.current().ok_or(STALE)?;
-                let filtered = reading.filtered(&index);
+                let filtered = if op == "adSaveSelection" {
+                    self.selection.chosen(reading, &index)
+                } else {
+                    self.selection.visible(reading, &index)
+                };
                 if filtered.is_empty() {
                     return Err("Aucun résultat à enregistrer.".into());
                 }
@@ -1053,6 +1100,9 @@ impl State {
             _ => return Err("Commande de consultation inconnue.".into()),
         }
         response["html"] = json!(self.render(&index, selected, &response));
+        if let Some(values) = response.as_object_mut() {
+            values.remove("health");
+        }
         Ok(response)
     }
     fn visible_observations(&self, index: &Index, selected: &[usize]) -> Vec<usize> {

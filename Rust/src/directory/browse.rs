@@ -2,6 +2,7 @@
 //! branche et un type. Les filtres avancés sont analysés côté natif.
 use super::{active, split_dn, Result, Value};
 mod filter;
+pub(super) mod identifiers;
 pub(crate) use filter::{validate_ldap_filter, LDAP_ATTRIBUTES};
 
 pub(super) const CANCELLED: &str = "Consultation de l’annuaire interrompue.";
@@ -228,6 +229,7 @@ impl Request {
             );
         }
         let prefix = boolean("prefix")?;
+        let ldap = ldap.or(identifiers::lookup(query, prefix)?);
         if prefix && !query.is_empty() && query.chars().count() < 2 {
             return Err("Précisez au moins deux caractères du début du nom.".into());
         }
@@ -247,11 +249,7 @@ impl Request {
     pub(super) fn filter(&self) -> String {
         let category = self.kind.filter();
         if let Some(guid) = self.identity {
-            use std::fmt::Write;
-            let mut escaped = String::with_capacity(48);
-            for byte in guid {
-                let _ = write!(escaped, "\\{byte:02x}");
-            }
+            let escaped = identifiers::escaped(&guid);
             return format!("(&{category}(objectGUID={escaped}))");
         }
         if let Some(ldap) = &self.ldap {

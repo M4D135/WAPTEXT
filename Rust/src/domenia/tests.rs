@@ -1117,6 +1117,7 @@ fn arbre_synthetique() {
         view["revision"] = json!(0);
         views["locked"] = view;
         group_views(&mut views);
+        desk::tests::fixtures(&mut views);
         let output = std::path::PathBuf::from(path).with_file_name("arbre-ad.json");
         std::fs::write(output, views.to_string()).unwrap();
     }

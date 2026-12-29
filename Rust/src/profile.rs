@@ -705,7 +705,7 @@ fn render(server: &str, certificate: &str, extra: &Fields) -> String {
     text
 }
 
-fn atomic_write(path: &Path, bytes: &[u8]) -> Result<(), String> {
+pub(crate) fn atomic_write(path: &Path, bytes: &[u8]) -> Result<(), String> {
     let msg = "Impossible d’enregistrer le profil WAPTEXT dans le dossier utilisateur.";
     let dir = path.parent().ok_or(msg)?;
     fs::create_dir_all(dir).map_err(|_| msg)?;

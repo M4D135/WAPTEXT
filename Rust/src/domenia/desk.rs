@@ -1,0 +1,565 @@
+//! Espace de travail privé. Les copies hors ligne ne sont jamais des fiches
+//! actives et ne peuvent pas armer une commande d’écriture dans l’annuaire.
+use super::*;
+use crate::studio::escape as e;
+mod render;
+mod support;
+#[derive(Default)]
+pub(super) struct Desk {
+    rev: Option<u64>,
+    doc: Value,
+    page: usize,
+    text: String,
+    detail: Option<usize>,
+    family: &'static str,
+    pub(super) pending: Option<(&'static str, Value)>,
+    notice: String,
+}
+fn list<'a>(doc: &'a Value, k: &str) -> &'a [Value] {
+    doc[k].as_array().map(Vec::as_slice).unwrap_or_default()
+}
+fn limited(input: &Value, key: &str, max: usize) -> Result<String, String> {
+    let s = field(input, key);
+    if s.is_empty()
+        || s.chars().count() > max
+        || s.chars()
+            .any(|c| c.is_control() && c != '\n' && c != '\r' && c != '\t')
+    {
+        return Err(format!(
+            "Texte manquant ou invalide. Maximum {max} caractères."
+        ));
+    }
+    Ok(s.into())
+}
+fn fetch(read: &mut Read) -> Result<(u64, Value), String> {
+    let mut r = read(&json!({"action":"DirectoryDesk","op":"load"}))?;
+    let doc = r["data"].take();
+    if !doc.is_object() {
+        return Err(INVALID.into());
+    }
+    Ok((r["revision"].as_u64().ok_or(INVALID)?, doc))
+}
+fn store(read: &mut Read, revision: u64, doc: &Value) -> Result<u64, String> {
+    let r = read(&json!({"action":"DirectoryDesk","op":"save","expected":revision,"data":doc}))?;
+    r["revision"]
+        .as_u64()
+        .filter(|n| Some(*n) == revision.checked_add(1))
+        .ok_or_else(|| INVALID.into())
+}
+fn project(row: &Value) -> Value {
+    let mut out = json!({});
+    for k in [
+        "id",
+        "kind",
+        "dn",
+        "name",
+        "account",
+        "dns",
+        "enabled",
+        "locked",
+        "changed",
+        "lastLogon",
+        "pwdExpired",
+        "accountUntil",
+        "pwdExpiry",
+        "accountExpiry",
+    ] {
+        if row[k].is_boolean() || row[k].is_string() || row[k].is_number() {
+            out[k] = row[k].clone()
+        }
+    }
+    out
+}
+fn prepend(doc: &mut Value, k: &str, item: Value, limit: usize) -> Result<(), String> {
+    if doc[k].is_null() {
+        doc[k] = json!([])
+    }
+    let entries = doc[k].as_array_mut().ok_or(INVALID)?;
+    entries.insert(0, item);
+    entries.truncate(limit);
+    Ok(())
+}
+fn now() -> i64 {
+    OffsetDateTime::now_utc().unix_timestamp()
+}
+fn date(t: &Value) -> String {
+    let Some(time) = t
+        .as_i64()
+        .and_then(|n| OffsetDateTime::from_unix_timestamp(n).ok())
+    else {
+        return "—".into();
+    };
+    format!(
+        "{:02}/{:02}/{} · {:02}:{:02} UTC",
+        time.day(),
+        u8::from(time.month()),
+        time.year(),
+        time.hour(),
+        time.minute()
+    )
+}
+fn feature(op: &str) -> Option<&'static str> {
+    Some(match op {
+        "desk" => "adDesk",
+        "deskSave" | "deskFilter" | "deskItem" | "deskPage" | "deskRestore"
+        | "deskRestoreApply" | "deskIndex" | "deskLive" | "deskAudit" => "adIndex",
+        "deskBase" | "deskApplyBase" => "adDefault",
+        "deskQueue" | "deskSkip" | "deskCollect" | "deskRetry" | "deskCampaign" => "adCollect",
+        "deskLibrary"
+        | "deskTemplate"
+        | "deskUse"
+        | "deskTemplateApply"
+        | "deskTemplateRestore" => "adLibrary",
+        "deskTicket" | "deskPin" | "deskNote" => "adTicket",
+        "deskAssignments" | "deskAssign" | "deskImport" | "deskImportApply" | "deskUndo" => {
+            "adAssignments"
+        }
+        "deskSettings" | "deskPolicy" | "deskPurge" | "deskPurgeApply" => "adMaintenance",
+        _ => return None,
+    })
+}
+pub(crate) fn blocked(op: &str, disabled: impl Fn(&str) -> bool) -> bool {
+    feature(op).is_some_and(|k| {
+        disabled("adDesk") || disabled(k) || (k == "adLibrary" && disabled("ldapSearch"))
+    })
+}
+pub(super) fn handles(op: &str) -> bool {
+    feature(op).is_some() || op == "deskCancel"
+}
+fn category(op: &str) -> Option<&'static str> {
+    Some(match feature(op)? {
+        "adDesk" | "adDefault" => "home",
+        "adIndex" if op == "deskAudit" => "audit",
+        "adIndex" => "index",
+        "adCollect" => "campaign",
+        "adTicket" => "ticket",
+        "adAssignments" => "assign",
+        "adLibrary" => "library",
+        "adMaintenance" => "settings",
+        _ => return None,
+    })
+}
+impl State {
+    pub(super) fn desk_columns(read: &mut Read, next: Option<Value>) -> Data {
+        let (version, mut doc) = fetch(read)?;
+        if let Some(value) = next {
+            if !value.as_object().is_some_and(|v| {
+                v.iter().all(|(k, n)| {
+                    matches!(k.as_str(), "user" | "computer" | "group" | "all")
+                        && n.as_u64().is_some_and(|x| x < 256)
+                })
+            }) {
+                return Err(INVALID.into());
+            }
+            if doc["columns"].is_null() {
+                doc["columns"] = json!({})
+            }
+            doc["columns"]
+                .as_object_mut()
+                .ok_or(INVALID)?
+                .extend(value.as_object().ok_or(INVALID)?.clone());
+            store(read, version, &doc)?;
+        }
+        Ok(doc["columns"].take())
+    }
+    fn capture(&self, index: &Index) -> Data {
+        let r = self
+            .current()
+            .filter(|r| !r.past && self.tab == "search")
+            .ok_or("Actualisez les résultats avant la copie.")?;
+        let visible = self.selection.visible(r, index);
+        if visible.is_empty() || visible.len() > 2000 {
+            return Err("Choisissez entre 1 et 2 000 objets visibles.".into());
+        }
+        let mut snapshot = Vec::new();
+        for (i, _) in visible {
+            let row = project(&r.rows[i]);
+            if !crate::directory::group_lifecycle::guid(field(&row, "id")) {
+                return Err(INVALID.into());
+            }
+            snapshot.push(row)
+        }
+        Ok(
+            json!({"when":r.when,"base":r.request["base"],"at":now(),"partial":!r.warning.is_empty(),"rows":snapshot}),
+        )
+    }
+    pub(super) fn desk_action(
+        &mut self,
+        op: &str,
+        input: &Value,
+        read: &mut Read,
+        index: &Index,
+    ) -> Data {
+        let (rev, mut doc) = fetch(read)?;
+        let source = matches!(
+            op,
+            "deskBase" | "deskSave" | "deskQueue" | "deskPin" | "deskTemplate"
+        );
+        let opening = matches!(
+            op,
+            "desk"
+                | "deskIndex"
+                | "deskSettings"
+                | "deskLibrary"
+                | "deskAssignments"
+                | "deskCampaign"
+                | "deskTicket"
+                | "deskAudit"
+        );
+        if !opening
+            && !source
+            && (self.tab != "desk" || self.desk.rev != Some(rev) || self.desk.doc != doc)
+        {
+            return Err(
+                "Espace modifié. Rouvrez l’onglet pour retrouver sa dernière version.".into(),
+            );
+        }
+        let prior = self.desk.pending.take();
+        self.desk.notice.clear();
+        let mut target = category(op).unwrap_or(self.desk.family);
+        let mut modified = false;
+        let mut notice = String::new();
+        if opening || source {
+            self.desk.page = 0;
+            self.desk.text.clear();
+            self.desk.detail = None
+        }
+        match op {
+            _ if opening => (),
+            "deskCancel" => (),
+            "deskBase" => {
+                if self.tab != "search" {
+                    return Err(STALE.into());
+                }
+                let b = self.live_branch(self.branch)?;
+                if self.branch == 0 {
+                    doc.as_object_mut().ok_or(INVALID)?.remove("base");
+                    notice = "Préférence retirée. La racine du profil est conservée.".into()
+                } else {
+                    if !crate::directory::group_lifecycle::guid(&b.guid) {
+                        return Err(STALE.into());
+                    }
+                    doc["base"] = json!({"baseId":b.guid,"request":{"base":b.dn}});
+                    notice="Unité préférée enregistrée. Utilisez Reprendre mon unité pour relire son chemin.".into()
+                }
+                modified = true;
+            }
+            "deskApplyBase" => {
+                let entry = doc.get("base").ok_or(STALE)?;
+                let pos = self.saved_branch(entry, read)?;
+                self.branch = pos;
+                self.reveal(pos);
+                self.position = None;
+                self.tab = "search";
+                self.close();
+                return Ok(json!({"message":"Unité préférée relue et sélectionnée."}));
+            }
+            "deskSave" | "deskQueue" => {
+                let snap = self.capture(index)?;
+                if op == "deskSave" {
+                    prepend(&mut doc, "snapshots", snap, 3)?;
+                    notice =
+                        "Copie enregistrée. Les trois derniers instantanés sont conservés.".into()
+                } else {
+                    if doc["campaign"].is_object() && remaining(&doc["campaign"]) > 0 {
+                        return Err("Une campagne reste ouverte. Terminez-la ou contrôlez sa purge dans Entretien.".into());
+                    }
+                    doc["campaign"] = snap;
+                    notice = "Cibles figées. Aucune lecture lancée.".into()
+                }
+                modified = true;
+            }
+            "deskRestore" | "deskRestoreApply" => {
+                if op == "deskRestore" {
+                    let n = key(input)?;
+                    let item = list(&doc, "snapshots")
+                        .get(n)
+                        .filter(|_| n > 0)
+                        .ok_or(STALE)?;
+                    self.desk.pending = Some((
+                        "deskRestoreApply",
+                        json!({"n":n,"preview":format!("Rétablir la copie du {} en tête et conserver la copie actuelle ?",date(&item["at"]))}),
+                    ));
+                } else {
+                    let item = consume(prior, op)?;
+                    let n = item["n"].as_u64().ok_or(STALE)? as usize;
+                    let snaps = doc["snapshots"]
+                        .as_array_mut()
+                        .filter(|v| n > 0 && n < v.len())
+                        .ok_or(STALE)?;
+                    let selected = snaps.remove(n);
+                    snaps.insert(0, selected);
+                    modified = true;
+                    self.desk.detail = None;
+                    self.desk.page = 0;
+                    notice = "Instantané rétabli. Aucun changement dans l’annuaire.".into()
+                }
+            }
+            "deskFilter" => {
+                self.desk.text = field(input, "term").chars().take(128).collect();
+                self.desk.page = 0;
+                self.desk.detail = None
+            }
+            "deskPage" => {
+                self.desk.page = key(input)?.min(2000 / SIZE);
+                self.desk.detail = None
+            }
+            "deskItem" => {
+                let n = key(input)?;
+                doc["snapshots"][0]["rows"].get(n).ok_or(STALE)?;
+                self.desk.detail = Some(n)
+            }
+            "deskLive" => {
+                let row = &doc["snapshots"][0]["rows"][self.desk.detail.ok_or(STALE)?];
+                if row["id"].is_null() {
+                    return Err(STALE.into());
+                }
+                let before = self.branch;
+                self.branch = 0;
+                if let Err(e) = self.search(identity(row), read, false, None) {
+                    self.branch = before;
+                    return Err(e);
+                }
+                self.preview = Some(0);
+                self.tab = "search";
+                return Ok(json!({"message":"Identité relue dans l’annuaire."}));
+            }
+            "deskTemplate" | "deskTemplateRestore" => {
+                let (expr, name) = if op == "deskTemplateRestore" {
+                    let t = list(&doc, "templates").get(key(input)?).ok_or(STALE)?;
+                    (field(t, "ldap"), field(t, "name"))
+                } else {
+                    (field(input, "ldap"), field(input, "title"))
+                };
+                let ldap = crate::directory::validate_ldap_filter(expr)?;
+                let name = if name.is_empty() {
+                    "Ma recherche"
+                } else {
+                    name
+                };
+                if name.chars().count() > 64 || name.chars().any(char::is_control) {
+                    return Err("Choisissez un titre court.".into());
+                }
+                let previous = list(&doc, "templates").iter().find(|t| t["name"] == name);
+                if previous.is_some_and(|v| v["ldap"] == ldap) {
+                    return Err("Cette version est déjà active.".into());
+                }
+                let version = previous.and_then(|t| t["v"].as_u64()).unwrap_or_default() + 1;
+                let preview = format!(
+                    "{} · v{}\nAvant · {}\nAprès · {}",
+                    name,
+                    version,
+                    previous.map(|v| field(v, "ldap")).unwrap_or("—"),
+                    ldap
+                );
+                self.desk.pending = Some((
+                    "deskTemplateApply",
+                    json!({"item":{"name":name,"v":version,"ldap":ldap,"at":now()},"preview":preview}),
+                ));
+            }
+            "deskTemplateApply" => {
+                let mut item = consume(prior, op)?;
+                prepend(&mut doc, "templates", item["item"].take(), 40)?;
+                notice = "Modèle enregistré sans lancer la recherche.".into();
+                modified = true
+            }
+            "deskUse" => {
+                let t = list(&doc, "templates").get(key(input)?).ok_or(STALE)?;
+                self.directory_form =
+                    json!({"ldap":crate::directory::validate_ldap_filter(field(t,"ldap"))?});
+                self.tab = "search";
+                self.close();
+                return Ok(
+                    json!({"message":"Filtre chargé. Vérifiez l’unité et le type avant la lecture."}),
+                );
+            }
+            "deskPolicy" => {
+                let number = |k: &str, min: u64, max: u64| {
+                    field(input, k)
+                        .parse::<u64>()
+                        .ok()
+                        .filter(|n| *n >= min && *n <= max)
+                        .ok_or("Vérifiez les limites de collecte.")
+                };
+                doc["policy"] = json!({"hours":number("hours",1,720)?,"batch":number("batch",1,20)?,"start":number("start",0,23)?,"end":number("end",1,24)?});
+                if doc["policy"]["start"].as_u64() >= doc["policy"]["end"].as_u64() {
+                    return Err("L’heure de fin doit suivre celle du début.".into());
+                }
+                notice = "Profil local enregistré.".into();
+                modified = true
+            }
+            "deskPurge" => {
+                let k = field(input, "family");
+                if !matches!(
+                    k,
+                    "snapshots" | "campaign" | "templates" | "ticket" | "links" | "measurements"
+                ) {
+                    return Err(STALE.into());
+                }
+                let bytes = doc[k].to_string().len();
+                if doc[k].is_null() {
+                    return Err("Cette rubrique est déjà vide.".into());
+                }
+                self.desk.pending = Some((
+                    "deskPurgeApply",
+                    json!({"field":k,"preview":format!("Retirer définitivement les données locales de la rubrique « {} » ({} octets avant protection) ? Les reçus des écritures AD seront conservés.",family_label(k),bytes)}),
+                ))
+            }
+            "deskPurgeApply" => {
+                let item = consume(prior, op)?;
+                doc.as_object_mut()
+                    .ok_or(INVALID)?
+                    .remove(field(&item, "field"));
+                self.desk.detail = None;
+                self.desk.page = 0;
+                notice = "Rubrique locale effacée.".into();
+                modified = true
+            }
+            "deskSkip" => {
+                let c = &mut doc["campaign"];
+                if remaining(c) == 0 {
+                    return Err(STALE.into());
+                }
+                if c["results"].is_null() {
+                    c["results"] = json!([])
+                }
+                c["results"]
+                    .as_array_mut()
+                    .ok_or(STALE)?
+                    .push(json!({"ok":false,"skipped":true,"at":now()}));
+                notice = "Cible différée. Vous pourrez la reprendre avec les réponses à vérifier."
+                    .into();
+                modified = true
+            }
+            "deskCollect" | "deskRetry" => {
+                let result = collect(&mut doc, read, op == "deskRetry", index)?;
+                notice = result;
+                modified = true
+            }
+            "deskPin" | "deskNote" | "deskImport" | "deskAssign" | "deskImportApply"
+            | "deskUndo" => {
+                let (changed, msg, pending) = self.support_action(&mut doc, input, prior, index)?;
+                notice = msg;
+                modified = changed;
+                self.desk.pending = pending;
+            }
+            _ => return Err(STALE.into()),
+        }
+        let version = if modified {
+            store(read, rev, &doc)?
+        } else {
+            rev
+        };
+        if target.is_empty() {
+            target = "index"
+        }
+        self.desk.rev = Some(version);
+        self.desk.doc = doc;
+        self.desk.family = target;
+        self.desk.notice = notice;
+        self.close();
+        self.tab = "desk";
+        Ok(json!({}))
+    }
+}
+type Pending = Option<(&'static str, Value)>;
+fn consume(pending: Pending, op: &str) -> Data {
+    pending
+        .filter(|(a, _)| *a == op)
+        .map(|(_, x)| x)
+        .ok_or_else(|| STALE.into())
+}
+fn identity(row: &Value) -> Value {
+    json!({"action":"DirectoryBrowse","op":"identity","id":row["id"],"kind":row["kind"]})
+}
+fn remaining(c: &Value) -> usize {
+    list(c, "rows")
+        .len()
+        .saturating_sub(list(c, "results").len())
+}
+fn family_label(k: &str) -> &'static str {
+    match k {
+        "snapshots" => "Index et versions",
+        "templates" => "Filtres et versions",
+        "ticket" => "Dossier d’assistance",
+        "links" => "Affectations et historique",
+        "campaign" => "Campagne",
+        "measurements" => "Mesures de collecte",
+        _ => "Données locales",
+    }
+}
+fn limit(policy: &Value, k: &str, default: u64) -> u64 {
+    policy[k].as_u64().unwrap_or(default)
+}
+fn collect(doc: &mut Value, read: &mut Read, retry: bool, index: &Index) -> Result<String, String> {
+    let hour = OffsetDateTime::now_utc().hour() as u64;
+    let policy = &doc["policy"];
+    let batch = limit(policy, "batch", 5).clamp(1, 20) as usize;
+    if hour < limit(policy, "start", 0) || hour >= limit(policy, "end", 24) {
+        return Err("En dehors de la plage de collecte configurée en UTC.".into());
+    }
+    let c = &mut doc["campaign"];
+    if list(c, "rows").is_empty() {
+        return Err(STALE.into());
+    }
+    let mut results = list(c, "results").to_vec();
+    let indices: Vec<usize> = if retry {
+        results
+            .iter()
+            .enumerate()
+            .filter(|(_, r)| r["ok"] != true)
+            .map(|(i, _)| i)
+            .take(batch)
+            .collect()
+    } else {
+        (results.len()..list(c, "rows").len()).take(batch).collect()
+    };
+    if indices.is_empty() {
+        return Err("Aucune cible en attente pour cette action.".into());
+    }
+    let mut measured = Vec::new();
+    for i in indices {
+        let r = &c["rows"][i];
+        let timer = std::time::Instant::now();
+        let data = match read(&identity(r)) {
+            Ok(data) => data,
+            Err(_) => break,
+        };
+        let duration = timer.elapsed().as_millis() as u64;
+        let mut v = json!({"ok":false,"at":now(),"ms":duration});
+        if let Ok((rows, warning)) = rows(data, "list", "") {
+            if rows.len() == 1
+                && warning.is_empty()
+                && rows[0]["id"] == r["id"]
+                && rows[0]["kind"] == r["kind"]
+            {
+                let item = project(&rows[0]);
+                let link = index.link(&item);
+                v["ok"] = json!(true);
+                v["changed"] = json!(item != *r);
+                v["links"] = json!(link.indices.len());
+                v["uncertain"] = json!(link.ambiguous || link.mismatch);
+                v["moved"] = json!(item["dn"] != r["dn"]);
+            }
+        }
+        measured.push(json!({"ms":duration,"ok":v["ok"],"at":now()}));
+        if i == results.len() {
+            results.push(v)
+        } else {
+            results[i] = v
+        }
+    }
+    let done = measured.len();
+    if done == 0 {
+        return Err("Lecture interrompue. Vérifiez les accès avant de reprendre.".into());
+    }
+    c["results"] = Value::Array(results);
+    for v in measured {
+        prepend(doc, "measurements", v, 500)?
+    }
+    Ok(format!(
+        "{done} lectures enregistrées. Les réponses manquantes restent à vérifier."
+    ))
+}
+#[cfg(test)]
+pub(super) mod tests;

@@ -1,0 +1,443 @@
+use super::*;
+fn button(s: &mut String, op: &str, key: usize, label: &str) {
+    let _ = write!(
+        s,
+        r#"<button class="outline" data-op="{op}" data-key="{key}">{}</button>"#,
+        e(label)
+    );
+}
+fn empty(s: &mut String, what: &str) {
+    let _ = write!(s, r#"<p class="note">{}</p>"#, e(what));
+}
+impl Desk {
+    pub(in crate::domenia) fn panel(&self, s: &mut String, index: &Index) {
+        let d = &self.doc;
+        s.push_str(r#"<section class="card stack ad-desk"><div class="between"><h2>Espace local</h2><small>Profil Windows · Données protégées hors du pack portable</small></div><div class="actions">"#);
+        for (f, op, label) in [
+            ("index", "deskIndex", "Hors connexion"),
+            ("audit", "deskAudit", "Écarts"),
+            ("assign", "deskAssignments", "Affectations"),
+            ("campaign", "deskCampaign", "Collecte"),
+            ("ticket", "deskTicket", "Assistance"),
+            ("library", "deskLibrary", "Filtres LDAP"),
+            ("settings", "deskSettings", "Entretien"),
+        ] {
+            let class = if f == self.family {
+                "gradient"
+            } else {
+                "outline"
+            };
+            let _ = write!(
+                s,
+                r#"<button class="{class}" data-op="{op}" aria-pressed="{}">{label}</button>"#,
+                f == self.family
+            );
+        }
+        let _ = write!(s, r#"</div><div class="ad-section-{} stack">"#, self.family);
+        if self.family == "home" && !d["base"].is_null() {
+            let _ = write!(
+                s,
+                r#"<div class="ad-default actions"><button data-op="deskApplyBase" class="soft">Reprendre mon unité</button><code>{}</code></div>"#,
+                e(field(&d["base"]["request"], "base"))
+            );
+        }
+        if !self.notice.is_empty() {
+            empty(s, &self.notice)
+        }
+        if let Some((op, plan)) = &self.pending {
+            let class = if *op == "deskPurgeApply" {
+                "danger"
+            } else {
+                "gradient"
+            };
+            let _ = write!(
+                s,
+                r#"<div class="stack ws-alert"><h3>Vérifiez les changements locaux</h3><pre>{}</pre><div class="actions"><button class="outline" data-op="deskCancel">Annuler</button><button class="{class}" data-op="{op}">Confirmer les changements</button></div></div>"#,
+                e(field(plan, "preview"))
+            );
+        } else {
+            match self.family{
+            "home"=>empty(s,"Pour conserver des objets ou préparer une collecte, lancez une recherche dans l’explorateur. Depuis une fiche détaillée, épinglez un constat au dossier d’assistance. Retrouvez ici vos données locales sans contacter le serveur."),
+            "ticket"=>ticket(s,d),
+            "settings"=>settings(s,d),
+            "assign"=>assignments(s,d,index),
+            "library"=>templates(s,d),
+            "campaign"=>campaign(s,d),
+            "audit"=>audit(s,d),
+            _=>self.index(s,index),
+        }
+        }
+        s.push_str("</div></section>")
+    }
+    fn index(&self, s: &mut String, index: &Index) {
+        let copies = list(&self.doc, "snapshots");
+        if copies.is_empty() {
+            empty(s,"Dans l’explorateur, lancez une recherche et choisissez « Conserver hors connexion ». Seuls les résultats visibles sont copiés.");
+            return;
+        }
+        let snap = &copies[0];
+        let rows = list(snap, "rows");
+        let stale = now().saturating_sub(snap["at"].as_i64().unwrap_or_default())
+            > limit(&self.doc["policy"], "hours", 24) as i64 * 3600;
+        let _ = write!(
+            s,
+            "<h3>{} objets · Copie du {}</h3><small>Source · {} · Lecture {} · {}</small>",
+            rows.len(),
+            date(&snap["at"]),
+            e(field(snap, "base")),
+            e(field(snap, "when")),
+            if stale {
+                "Copie à actualiser"
+            } else {
+                "Copie locale"
+            }
+        );
+        if snap["partial"] == true {
+            empty(s,"Lecture partielle. L’absence d’un objet dans cette copie ne prouve aucune suppression.")
+        }
+        if copies.len() > 1 {
+            s.push_str("<details><summary>Versions précédentes</summary><div class=\"actions\">");
+            for (i, p) in copies.iter().enumerate().skip(1) {
+                button(
+                    s,
+                    "deskRestore",
+                    i,
+                    &format!(
+                        "Rétablir · {} · {} objets",
+                        date(&p["at"]),
+                        list(p, "rows").len()
+                    ),
+                )
+            }
+            s.push_str("</div></details>")
+        }
+        let needle = fold(&self.text);
+        let filtered: Vec<_> = rows
+            .iter()
+            .enumerate()
+            .filter(|(_, r)| {
+                needle.is_empty()
+                    || ["name", "id", "account", "dn", "dns"]
+                        .iter()
+                        .any(|k| fold(field(r, k)).contains(&needle))
+            })
+            .collect();
+        let _ = write!(
+            s,
+            r#"<form class="actions"><input type="search" aria-label="Rechercher dans la copie" name="term" placeholder="Nom, identifiant, unité ou GUID" value="{}"><button class="soft" data-op="deskFilter">Filtrer</button><small>{} résultats</small></form>"#,
+            e(&self.text),
+            filtered.len()
+        );
+        if let Some((i, r)) = self.detail.and_then(|i| rows.get(i).map(|row| (i, row))) {
+            let _ = write!(
+                s,
+                r#"<div class="card stack"><h3>{}</h3><code>{}</code><code>{}</code><small>Lectures conservées de cette identité</small>"#,
+                e(field(r, "name")),
+                e(field(r, "dn")),
+                e(field(r, "id"))
+            );
+            for c in copies {
+                if let Some(x) = list(c, "rows").iter().find(|x| x["id"] == r["id"]) {
+                    let _ = write!(
+                        s,
+                        "<p>{} · {} · {} · {}</p>",
+                        date(&c["at"]),
+                        e(field(x, "account")),
+                        e(field(x, "dn")),
+                        status(x)
+                    );
+                }
+            }
+            button(s, "deskLive", i, "Relire dans l’annuaire");
+            s.push_str("</div>")
+        }
+        s.push_str(r#"<div class="ws-scroll"><table><thead><tr><th>Objet</th><th>Compte</th><th>État au relevé</th><th>Postes WAPT actuels</th></tr></thead><tbody>"#);
+        for (i, row) in filtered.iter().skip(self.page * SIZE).take(SIZE) {
+            s.push_str("<tr><td>");
+            button(s, "deskItem", *i, field(row, "name"));
+            let _ = write!(
+                s,
+                "</td><td>{}</td><td>{}</td><td>{}</td></tr>",
+                e(field(row, "account")),
+                status(row),
+                e(&index.link(row).status(field(row, "kind")))
+            );
+        }
+        s.push_str("</tbody></table></div><div class=\"actions\">");
+        if self.page > 0 {
+            button(s, "deskPage", self.page - 1, "Précédent")
+        }
+        if filtered.len() > (self.page + 1) * SIZE {
+            button(s, "deskPage", self.page + 1, "Suivant")
+        }
+        s.push_str("</div>")
+    }
+}
+fn status(row: &Value) -> &'static str {
+    if row["locked"] == true {
+        "Verrouillé"
+    } else if row["enabled"] == false {
+        "Désactivé"
+    } else if row["pwdExpired"] == true {
+        "Mot de passe expiré"
+    } else if row["enabled"] == true {
+        "Activé"
+    } else {
+        "—"
+    }
+}
+fn audit(s: &mut String, d: &Value) {
+    let rows = list(&d["snapshots"][0], "rows");
+    if rows.is_empty() {
+        empty(
+            s,
+            "Enregistrez une copie hors connexion pour comparer les identités.",
+        );
+        return;
+    }
+    let mut seen = BTreeMap::<(&str, String), Vec<String>>::new();
+    let mut changes = Vec::new();
+    let old: BTreeMap<_, _> = list(&d["snapshots"][1], "rows")
+        .iter()
+        .map(|r| (field(r, "id"), r))
+        .collect();
+    for r in rows {
+        for k in ["account", "dns", "name"] {
+            let val = fold(field(r, k));
+            if !val.is_empty() {
+                seen.entry((k, val))
+                    .or_default()
+                    .push(field(r, "dn").to_string());
+            }
+        }
+        if let Some(prev) = old.get(field(r, "id")) {
+            let keys = [
+                ("name", "Nom"),
+                ("account", "Compte"),
+                ("dn", "Chemin"),
+                ("enabled", "Activation"),
+                ("locked", "Verrouillage"),
+                ("dns", "DNS"),
+            ];
+            let labels = keys
+                .into_iter()
+                .filter(|(k, _)| r[*k] != prev[*k])
+                .map(|(_, label)| label)
+                .collect::<Vec<_>>();
+            if !labels.is_empty() {
+                changes.push(format!(
+                    "{} · {} · {} → {}",
+                    field(r, "name"),
+                    labels.join(", "),
+                    field(prev, "dn"),
+                    field(r, "dn")
+                ))
+            }
+        }
+    }
+    let duplicates = seen.iter().filter(|(_, v)| v.len() > 1).collect::<Vec<_>>();
+    let _=write!(s,"<h3>{} homonymies à contrôler · {} identités modifiées</h3><small>Comparaison des deux dernières copies sur les seuls GUID communs. Un nom commun peut être légitime. Les détails sont limités à 100 lignes par rubrique.</small>",duplicates.len(),changes.len());
+    for ((k, v), names) in duplicates.iter().take(100) {
+        let _ = write!(
+            s,
+            "<details><summary>{} · {} · {} objets</summary><pre>{}</pre></details>",
+            k,
+            e(v),
+            names.len(),
+            e(&names
+                .iter()
+                .take(20)
+                .cloned()
+                .collect::<Vec<_>>()
+                .join("\n"))
+        );
+    }
+    for change in changes.iter().take(100) {
+        let _ = write!(s, "<p>{}</p>", e(change));
+    }
+}
+fn templates(s: &mut String, d: &Value) {
+    s.push_str(r#"<h3>Bibliothèque de filtres</h3><p>Copiez une expression depuis un modèle ou collez celle d’un collègue. Le titre regroupe ses versions. Le filtre reste soumis aux contrôles de la console et n’inclut aucun résultat. Les 40 dernières versions sont conservées.</p><form class="stack"><label class="field">Titre<input name="title" maxlength="64" required></label><label class="field">Expression LDAP<textarea name="ldap" rows="3" maxlength="1024" required></textarea></label><button class="soft" data-op="deskTemplate">Vérifier et comparer</button></form>"#);
+    let mut names = BTreeSet::new();
+    for (i, item) in list(d, "templates").iter().enumerate() {
+        let current = names.insert(field(item, "name"));
+        let _ = write!(
+            s,
+            r#"<details><summary>{} · v{} · {} {}</summary><textarea readonly rows="2" aria-label="Expression à partager">{}</textarea><div class="actions">"#,
+            e(field(item, "name")),
+            item["v"].as_u64().unwrap_or_default(),
+            date(&item["at"]),
+            if current { "· Actif" } else { "" },
+            e(field(item, "ldap"))
+        );
+        button(s, "deskUse", i, "Préparer dans l’explorateur");
+        if !current {
+            button(s, "deskTemplateRestore", i, "Comparer pour restaurer")
+        }
+        s.push_str("</div></details>")
+    }
+}
+fn ticket(s: &mut String, d: &Value) {
+    s.push_str(r#"<h3>Dossier d’assistance</h3><p>Depuis la fiche détaillée, épinglez un constat avant l’intervention, puis un second après relecture. Le dossier compare les états sur le même identifiant. Relisez le contenu avant de le transmettre.</p><form class="stack"><select aria-label="Étape" name="phase"><option value="diagnostic">Diagnostic</option><option value="intervention">Intervention</option><option value="controle">Contrôle</option></select><label class="field">Note sans mot de passe ni donnée confidentielle<textarea name="note" rows="3" required maxlength="800"></textarea></label><button class="soft" data-op="deskNote">Ajouter au dossier</button></form>"#);
+    let _ = write!(
+        s,
+        r#"<label class="field">Compte rendu à copier · {} / 50 entrées<textarea readonly rows="11">{}</textarea></label><small>Pour ouvrir un nouveau dossier, copiez le compte rendu puis effacez le dossier dans Entretien.</small>"#,
+        list(d, "ticket").len(),
+        e(&support::report(d))
+    );
+}
+fn assignments(s: &mut String, d: &Value, index: &Index) {
+    s.push_str(r#"<h3>Affectations déclarées</h3><p>Conservez les utilisateurs et postes concernés dans les copies hors connexion. Indiquez leur nom exact, compte ou GUID. Les observations WAPT restent distinctes de votre déclaration.</p>
+ <form class="actions"><label class="field">Utilisateur<input name="person" required maxlength="128"></label><label class="field">Ordinateur<input name="pc" required maxlength="128"></label><button data-op="deskAssign" class="soft">Préparer le lien</button></form>
+ <details><summary>Importer plusieurs affectations</summary><form class="stack"><label class="field">Une ligne par poste · utilisateur;poste<textarea name="pairs" rows="5" maxlength="16000"></textarea></label><button class="soft" data-op="deskImport">Contrôler les lignes</button></form></details>"#);
+    let links = list(d, "links");
+    if links.len() > 1 {
+        s.push_str(
+            "<details><summary>Historique des affectations</summary><div class=\"actions\">",
+        );
+        for (i, v) in links.iter().enumerate().skip(1) {
+            button(
+                s,
+                "deskUndo",
+                i,
+                &format!(
+                    "Rétablir · {} · {} postes",
+                    date(&v["at"]),
+                    list(v, "rows").len()
+                ),
+            )
+        }
+        s.push_str("</div></details>")
+    }
+    let entries = list(&d["links"][0], "rows");
+    if entries.is_empty() {
+        return;
+    }
+    s.push_str(r#"<div class="ws-scroll"><table><thead><tr><th>Poste</th><th>Utilisateur déclaré</th><th>Observations WAPT</th></tr></thead><tbody>"#);
+    for v in entries {
+        let _ = write!(
+            s,
+            "<tr><td>{}</td><td>{}</td><td>{}</td></tr>",
+            e(field(&v["pc"], "name")),
+            e(field(&v["user"], "account")),
+            e(&support::observation(v, index))
+        );
+    }
+    s.push_str("</tbody></table></div>")
+}
+fn campaign(s: &mut String, d: &Value) {
+    let c = &d["campaign"];
+    let rows = list(c, "rows");
+    if rows.is_empty() {
+        empty(s,"Dans l’explorateur, sélectionnez une unité et lancez la recherche. Choisissez « Préparer une collecte » sous les résultats.");
+        return;
+    }
+    let results = list(c, "results");
+    let left = remaining(c);
+    let failed = results.iter().filter(|r| r["ok"] != true).count();
+    let _ = write!(
+        s,
+        r#"<h3>Collecte · {} / {} objets</h3><progress max="{}" value="{}"></progress><p>Lecture individuelle de l’identité et rapprochement avec l’inventaire WAPT chargé. Une lecture simultanée. Une interruption conserve les lots enregistrés. {} à vérifier.</p><div class="actions">"#,
+        results.len(),
+        rows.len(),
+        rows.len(),
+        results.len(),
+        failed
+    );
+    if left > 0 {
+        button(
+            s,
+            "deskCollect",
+            0,
+            &format!(
+                "Lire les {} suivants",
+                left.min(limit(&d["policy"], "batch", 5) as usize)
+            ),
+        )
+    }
+    if left > 0 {
+        button(
+            s,
+            "deskSkip",
+            0,
+            &format!("Différer · {}", field(&rows[results.len()], "name")),
+        )
+    }
+    if failed > 0 {
+        button(s, "deskRetry", 0, "Relire les réponses incomplètes")
+    }
+    s.push_str(r#"</div><div class="ws-scroll"><table><thead><tr><th>Cible</th><th>État</th><th>Postes WAPT</th><th>Durée</th></tr></thead><tbody>"#);
+    for (i, r) in rows.iter().enumerate() {
+        let _ = write!(s, "<tr><td>{}</td>", e(field(r, "name")));
+        if let Some(v) = results.get(i) {
+            let state = if v["skipped"] == true {
+                "Différé"
+            } else if v["ok"] != true {
+                "À vérifier"
+            } else if v["moved"] == true {
+                "Chemin modifié"
+            } else if v["changed"] == true {
+                "Écart"
+            } else {
+                "Identique"
+            };
+            let links = if v["uncertain"] == true {
+                "Ambigu".into()
+            } else {
+                v["links"]
+                    .as_u64()
+                    .map(|n| n.to_string())
+                    .unwrap_or_else(|| "—".into())
+            };
+            let _ = write!(
+                s,
+                "<td>{state}</td><td>{links}</td><td>{} ms</td>",
+                v["ms"].as_u64().unwrap_or_default()
+            );
+        } else {
+            s.push_str(r#"<td colspan="3">En attente</td>"#)
+        }
+        s.push_str("</tr>")
+    }
+    s.push_str("</tbody></table></div>")
+}
+fn settings(s: &mut String, d: &Value) {
+    let p = &d["policy"];
+    s.push_str(r#"<h3>Profil de collecte</h3><form class="stack"><div class="actions">"#);
+    for (k, label, min, max, default) in [
+        ("hours", "Fraîcheur des copies (h)", 1, 720, 24),
+        ("batch", "Lectures par lot", 1, 20, 5),
+        ("start", "Début UTC inclus", 0, 23, 0),
+        ("end", "Fin UTC exclue", 1, 24, 24),
+    ] {
+        let _ = write!(
+            s,
+            r#"<label class="field">{label}<input type="number" name="{k}" min="{min}" max="{max}" value="{}" required></label>"#,
+            limit(p, k, default)
+        );
+    }
+    s.push_str(
+        r#"</div><button class="soft" data-op="deskPolicy">Enregistrer le profil</button></form>"#,
+    );
+    let mut values = list(d, "measurements")
+        .iter()
+        .filter_map(|m| m["ms"].as_u64())
+        .collect::<Vec<_>>();
+    values.sort_unstable();
+    if !values.is_empty() {
+        let _=write!(s,"<h3>Temps de lecture AD · {} mesures</h3><p>Médiane {} ms · 95ᵉ percentile {} ms · Maximum {} ms</p>",values.len(),values[(values.len()-1)/2],values[(values.len()*95).div_ceil(100)-1],values.last().unwrap());
+    }
+    let _=write!(s,"<h3>Conservation · {} Kio sur 4 Mio</h3><p>Le fichier local est contrôlé à l’ouverture. Choisissez une seule rubrique pour afficher son aperçu avant retrait. Les reçus d’écriture sont séparés.</p>",d.to_string().len().div_ceil(1024));
+    s.push_str(r#"<form class="actions"><select name="family" aria-label="Données à retirer">"#);
+    for k in [
+        "snapshots",
+        "templates",
+        "campaign",
+        "links",
+        "ticket",
+        "measurements",
+    ] {
+        let _ = write!(s, r#"<option value="{k}">{}</option>"#, family_label(k));
+    }
+    s.push_str(r#"</select><button class="outline" data-op="deskPurge">Aperçu de la purge</button></form>"#)
+}

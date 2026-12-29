@@ -398,12 +398,13 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
 #Annuaire .ad-name{min-width:0;overflow-wrap:anywhere}
 #Annuaire .ad-kind{padding:2px 4px;font-size:10px;letter-spacing:.04em;border:1px solid var(--line);border-radius:5px;color:var(--secondary)}
 #Annuaire .ad-path{display:block;user-select:text;white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;padding:10px;background:var(--wx-soft);border-radius:8px}
-#Annuaire :is(.ad-ldap,.ad-membership,.ad-group-create){min-width:0;max-width:100%;overflow-wrap:anywhere;border-block-start:1px solid var(--line);padding-block-start:10px}
-#Annuaire :is(.ad-ldap,.ad-membership,.ad-group-create,.ad-group-plan) :is(.field,.stack,input,select,textarea,button,code){min-width:0;max-width:100%;overflow-wrap:anywhere}
-#Annuaire :is(.ad-ldap,.ad-membership,.ad-group-create,.ad-group-plan) :is(button,code){white-space:normal}
-#Annuaire .ad-group-create form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(185px,100%),1fr));align-items:end;gap:10px;margin-top:10px}
-#Annuaire .ad-group-create form>:is(.actions,small,label:has([name=description])){grid-column:1/-1}
-#Annuaire .ad-group-plan{min-width:0;overflow-wrap:anywhere;scroll-margin-block:14px}
+#Annuaire :is(.ad-ldap,.ad-membership,.ad-group-create,.ad-edit){min-width:0;max-width:100%;overflow-wrap:anywhere;border-block-start:1px solid var(--line);padding-block-start:10px}
+#Annuaire :is(.ad-ldap,.ad-membership,.ad-group-create,.ad-group-plan,.ad-edit,.ad-edit-plan) :is(.field,.stack,input,select,textarea,button,code){min-width:0;max-width:100%;overflow-wrap:anywhere}
+#Annuaire :is(.ad-ldap,.ad-membership,.ad-group-create,.ad-group-plan,.ad-edit,.ad-edit-plan) :is(button,code){white-space:normal}
+#Annuaire :is(.ad-group-create,.ad-edit) form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(185px,100%),1fr));align-items:end;gap:10px;margin-top:10px}
+#Annuaire :is(.ad-group-create,.ad-edit) form>:is(.actions,small,label:has([name=description])){grid-column:1/-1}
+#Annuaire .ad-edit-plan p{white-space:pre-wrap}
+#Annuaire :is(.ad-group-plan,.ad-edit-plan){min-width:0;overflow-wrap:anywhere;scroll-margin-block:14px}
 #confirmGroup{min-width:0;overflow-wrap:anywhere}
 #confirmGroup code{display:inline-block;max-width:100%;padding:2px 6px;border-radius:5px;background:var(--wx-soft);color:var(--ink);font-size:14px;letter-spacing:normal;text-transform:none;user-select:text}
 #confirmGroup input{width:100%;min-width:0}
@@ -629,12 +630,23 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
 #Pack .actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 #Pack .actions button{max-width:100%;height:auto;white-space:normal}
 </style>
-</head>
+<style>
+#Annuaire :is(.ad-copy,.ad-desk .actions,.ad-builder .actions,.ad-edit form){display:flex;flex-wrap:wrap;gap:8px;align-items:end}
+#Annuaire :is(.ad-edit,.ad-builder,.ad-rights){padding:10px 12px;border:1px solid var(--line);border-radius:12px}
+#Annuaire .ad-edit form{margin-top:10px}
+#Annuaire :is(.ad-edit,.ad-builder,.ad-desk) :is(input:not([type=checkbox]),textarea,select,pre,code){min-width:0;max-width:100%;overflow-wrap:anywhere}
+#Annuaire :is(.ad-builder,.ad-desk) textarea{width:100%;resize:vertical;min-height:4em}
+#Annuaire .ad-desk pre{max-height:16rem;overflow:auto;white-space:pre-wrap}
+#Annuaire .ad-desk progress{width:100%}
+#Annuaire .ad-builder .actions{margin:8px 0}
+#Annuaire .ad-builder input{flex:1 1 11rem}
+#Annuaire :is(.ad-desk,.ad-builder,.ad-edit) :is(.field,.actions){min-width:0}
+</style></head>
 <body>
 <aside>
  <div class="brand">
   <svg viewBox="0 0 40 40" aria-hidden="true"><defs><linearGradient id="brand" x2="95%" y2="100%"><stop stop-color="#02bfd2"/><stop offset=".5" stop-color="#1768ff"/><stop offset="1" stop-color="#8156f5"/></linearGradient></defs><rect width="40" height="40" rx="12" fill="url(#brand)"/><path d="M7.5 12 14 29 20 17 26 29 32.5 12" stroke="white" stroke-width="3.5" fill="none"/><circle cx="20" cy="10" r="2.3" fill="#93fbfa"/></svg>
-  <div><strong>WAPTEXT</strong><span>Parc WAPT &amp; AD · 3.5-15</span></div>
+  <div><strong>WAPTEXT</strong><span>Parc WAPT &amp; AD · 3.5-16</span></div>
  </div>
 
  <nav aria-label="Outils" id="nav"></nav>
@@ -994,7 +1006,7 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
   <p id="confirmText" style="overflow-wrap:anywhere;white-space:pre-line"></p>
   <div id="confirmImpact" class="note warning"></div>
   <label id="confirmGroup" class="field" hidden>
-   <span>Recopiez l’identifiant exact du groupe <code id="confirmGroupId"></code></span>
+   <span>Recopiez exactement la valeur affichée <code id="confirmGroupId"></code></span>
    <input type="text" id="confirmGroupInput" autocomplete="off" autocapitalize="off" spellcheck="false">
   </label>
   <label id="confirmCheck" class="check"><input id="confirmReviewed" type="checkbox" autocomplete="off">J’ai vérifié la cible et les conséquences de cette opération.</label>
@@ -1160,7 +1172,8 @@ for(const [id,[section,label,img]] of Object.entries(pages)){
 const bridge=window.chrome?.webview;
 let pending='',external=false,page='',initialTarget='',initialIP='',active='',accounts=[];
 let canMove=false,canRename=false,manual=false,wxq=false,inventory='',lines=[],lapsEnd=0,lapsTimer;
-let decision=null,deletingGroup=false;
+let decision=null,deletingGroup=false,typedDecision=false;
+const typedDirectoryActions=new Set(['userMove','directoryEdit','accountDisable','accountExpiry','accountForceChange','ouCreate','ouDelete']);
 let seq=0,converted=null,convertTimer,rows=[],editing='',tempAccount=false,confirmAction=null;
 const pc=()=>val('target');
 const ip=()=>pc().toLowerCase()===initialTarget.toLowerCase()?initialIP:'';
@@ -1247,6 +1260,7 @@ function send(action,params={}){
  if(locked()||window.wxFeatures?.allow(action,params)===false)return false;
  if(!bridge){notice('Ouvrez WAPTEXT depuis le lanceur Windows pour utiliser les outils.','warn');return false}
  deletingGroup=action==='Studio'&&params.module==='Annuaire'&&params.form?.op==='groupDelete';
+ typedDecision=deletingGroup||(action==='Studio'&&params.module==='Annuaire'&&typedDirectoryActions.has(params.form?.op));
  pending=action;sync();notice(prompts[action]||'Opération en cours…','busy');
  try{bridge.postMessage({action,target:pc(),...params});return true}
  catch{pending='';sync();notice('Le service WAPTEXT ne répond pas. Rouvrez la fenêtre.','error');return false}
@@ -1254,7 +1268,7 @@ function send(action,params={}){
 function confirmBox(title,description,label,run,danger=true,challenge=''){
  set('confirmTitle',title);set('confirmText',description);set('approve',label);$('approve').className=danger?'danger':'';
  const risk={
-  Studio:challenge?'Vérifiez l’unité indiquée pour éviter de supprimer un groupe homonyme.':'Vérifiez les objets indiqués et les effets de la modification sur leurs accès.',
+  Studio:deletingGroup?'Vérifiez l’unité indiquée pour éviter de supprimer un groupe homonyme.':'Vérifiez les objets indiqués et les effets de la modification sur leurs accès.',
   Rename:'Le nom du poste et son compte dans l’annuaire vont changer. Une reconnexion peut être nécessaire.',
   Move:'Le poste peut recevoir de nouvelles stratégies dans son unité de destination.',
   Restart:'Les sessions seront interrompues. Les travaux non enregistrés risquent d’être perdus.',
@@ -1289,7 +1303,7 @@ $('confirmDialog').addEventListener('close',()=>{
 function resolveDecision(approved,challenge){
  const token=decision;decision=null;
  const reply={action:'Decision',token,approved};
- if(approved&&deletingGroup&&challenge)reply.challenge=challenge;
+ if(approved&&typedDecision&&challenge)reply.challenge=challenge;
  try{bridge.postMessage(reply)}
  catch{pending='';sync();notice('Retour de confirmation impossible. Rouvrez WAPTEXT.','error')}
 }
@@ -1602,7 +1616,7 @@ const studioView=(()=>{
  // Les flèches déplacent le focus. Entrée choisit le périmètre et seule
  // l’ouverture d’un niveau inconnu demande une lecture des enfants directs.
  for(const attr of ['aria-expanded','aria-level','aria-selected'])attrs.add(attr);
- const adChanges=new Set(['accountEnable','accountUnlock','groupAdd','groupRemove','groupCreate','groupDelete','passwordChange','passwordReset']);
+ const adChanges=new Set([...typedDirectoryActions,'accountEnable','accountUnlock','groupAdd','groupRemove','groupCreate','groupDelete','passwordChange','passwordReset']);
  let branchAction=null;
  function moveBranch(e){
   if(e.ctrlKey||e.altKey||e.metaKey||!e.target.matches('.ad-unit'))return;
@@ -1635,11 +1649,11 @@ const studioView=(()=>{
    search.setAttribute('aria-keyshortcuts','Control+Enter');
    search.after(el('small','','Ctrl + Entrée'))
   }
-  const plan=n.querySelector('.ad-group-plan');
+  const plan=n.querySelector('.ad-group-plan,.ad-edit-plan');
   if(plan){
    queueMicrotask(()=>{
     if(!plan.isConnected||page!=='Annuaire'||locked())return;
-    plan.querySelector('[data-op=cancelGroupPlan]')?.focus({preventScroll:true});
+    plan.querySelector('[data-op=cancelGroupPlan],[data-op=cancelEditPlan]')?.focus({preventScroll:true});
     plan.scrollIntoView({block:'nearest'})
    });
    return
@@ -1656,7 +1670,9 @@ const studioView=(()=>{
     ldap.open=previous.open;
     form.elements.ldap.value=action.form.elements.ldap.value;
     ldap.querySelector('.ad-ldap-examples').value=previous.querySelector('.ad-ldap-examples').value;
-    ldap.querySelector('details').open=previous.querySelector('details').open
+    const syntax=':scope > .stack > details:not(.ad-builder)';
+    const help=ldap.querySelector(syntax);
+    if(help)help.open=!!previous.querySelector(syntax)?.open
    }
   }
   tree.scrollTop=action.scroll;
@@ -1671,7 +1687,7 @@ const studioView=(()=>{
    if(tree.contains(focus))focus.scrollIntoView({block:'nearest'})
   })
  }
- const exportsByPage={Pack:['exportPortable','save'],Reglages:['export'],Lieux:['exportPlaces']};
+ const exportsByPage={Annuaire:['adReport'],Pack:['exportPortable','save'],Reglages:['export'],Lieux:['exportPlaces']};
  let exportRequest=null;
  function exportError(n,message){
   const alert=el('div','ws-alert export-error',message);
@@ -1696,14 +1712,14 @@ const studioView=(()=>{
   if(locked()||!root())return;
   const op=button?.dataset.op||form?.dataset.op||'open';
   const change=page==='Annuaire'&&adChanges.has(op);
-  if(page==='Annuaire'&&op==='prepareGroupCreate'&&!form?.reportValidity())return;
+  if(page==='Annuaire'&&['prepareGroupCreate','prepareUserMove','prepareDirectoryEdit','prepareAccountExpiry','prepareOuCreate'].includes(op)&&!form?.reportValidity())return;
   if(page==='Annuaire'&&button?.closest?.('.ad-object-history')&&window.wxFeatures?.can('objectHistory')===false)return wxFeatures.deny();
   // La cible et les valeurs sensibles restent dans le contrôleur natif.
   const args=form&&!change?Object.fromEntries(new FormData(form)):{};
   args.op=op;
   if(!change&&button?.dataset.key!=null)args.key=button.dataset.key;
   if(page==='Annuaire'&&form?.matches('.ad-query')){
-   if(op==='ldapSearch'){delete args.query;delete args.match}
+   if(op==='ldapSearch'||op==='deskTemplate'){delete args.query;delete args.match}
    else delete args.ldap
   }
   if(page==='Pack'&&['loadMap','clearMap','loadRules','clearRules','readUnits','filesOnly'].includes(args.op)){
@@ -1939,7 +1955,7 @@ const studioView=(()=>{
   }
   if(data.module==='Terrain')bindAtlas(n,previousMapFocus,position);
   if(data.module==='Interventions')window.wxPesto?.workRendered(n);
-  if(data.module==='Annuaire')restoreBranch(n,restore);
+  if(data.module==='Annuaire'){restoreBranch(n,restore);window.wxAdSelection?.render(n);window.wxAdDesk?.render(n,restore?.form)}
   if(data.prefs){
    if(data.prefs.style)displayState.restore(data.prefs.style);
    if(Array.isArray(data.prefs.views))window.dispatchEvent(new CustomEvent('wxViews',{detail:data.prefs.views}));
@@ -2387,9 +2403,9 @@ function receive(event){
   const verbs={Studio:'Confirmer l’action dans Active Directory',Move:'Déplacer le poste',Rename:'Renommer le poste',Restart:'Redémarrer le poste',StartService:'Démarrer le service',RestartService:'Redémarrer le service'};
   if(data.operation===pending&&Object.prototype.hasOwnProperty.call(verbs,pending)&&!decision&&data.token){
    decision=data.token;
-   if(deletingGroup&&(typeof data.challenge!=='string'||!data.challenge.trim()))return resolveDecision(false);
+   if(typedDecision&&(typeof data.challenge!=='string'||!data.challenge.trim()))return resolveDecision(false);
    const label=pending==='Studio'&&typeof data.label==='string'&&data.label.trim()||verbs[pending];
-   confirmBox(deletingGroup?'Supprimer ce groupe ?':'Opération sensible',data.question,label,typed=>resolveDecision(true,typed),true,deletingGroup?data.challenge:'')
+   confirmBox(deletingGroup?'Supprimer ce groupe ?':'Opération sensible',data.question,label,typed=>resolveDecision(true,typed),true,typedDecision?data.challenge:'')
   }
   return
  }
@@ -2420,7 +2436,7 @@ function receive(event){
    case 'Init':
     window.wxPortableSave=data.portableSave===true;
     displayState.restore(data.style);
-    if(data.enterprise){window.wxEnterprise=data.enterprise;document.querySelector('.brand span').textContent=data.enterprise.label+' · 3.5-15'}
+    if(data.enterprise){window.wxEnterprise=data.enterprise;document.querySelector('.brand span').textContent=data.enterprise.label+' · 3.5-16'}
     if(data.engine)document.querySelector('.brand span').title='Moteur '+data.engine;
     window.wxPins?.init?.(data.pins||[],data.portablePins||[]);initialTarget=str(data.target);initialIP=str(data.ip);$('target').value=initialTarget;
     profileData(data);show(data.page,null,false,true);notice(data.message||'Prêt.');window.wxSource?.init?.(data);break;

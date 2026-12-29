@@ -23,10 +23,10 @@ pub(crate) struct Plan {
     pub(super) stamp: String,
 }
 
-fn safe(s: &str, len: usize) -> bool {
+pub(super) fn safe(s: &str, len: usize) -> bool {
     s.encode_utf16().count()<=len && !s.chars().any(|c|c.is_control() || matches!(c,'\u{200b}'..='\u{200f}'|'\u{2028}'..='\u{202e}'|'\u{2066}'..='\u{2069}'|'\u{feff}'))
 }
-fn segment(s: &str, is_name: bool) -> bool {
+pub(super) fn segment(s: &str, is_name: bool) -> bool {
     s.chars().any(char::is_alphanumeric)
         && !s.ends_with('.')
         && safe(s, 64)

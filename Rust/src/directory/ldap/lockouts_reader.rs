@@ -1,51 +1,112 @@
 //! Relecture de l’utilisateur et du contrôleur sur la même session signée.
 //! Aucune recherche par nom, aucun nouvel aiguillage vers un autre domaine.
-use super::super::{active, browse, Result};
+use super::super::{
+    active, browse,
+    lockouts::{controller, health::Root},
+    Result,
+};
 use super::{Session, INVALID};
 use windows::Win32::Networking::Ldap::LDAP_SCOPE_BASE;
 
-pub(in crate::directory) fn lockout_target(
-    request: &browse::Request,
-    account: &str,
+pub(in crate::directory) struct CheckedUser {
+    pub(in crate::directory) dc: String,
+    pub(in crate::directory) sid: Vec<u8>,
+    pub(in crate::directory) last_logon: String,
+}
+
+fn root_dse(
+    pdc: Option<&str>,
+    health: bool,
     check: &dyn Fn() -> Result<()>,
-) -> Result<(String, Vec<u8>)> {
-    if request.kind != browse::Kind::User || request.id.is_none() {
-        return Err(INVALID.into());
-    }
+) -> Result<(Session, Root)> {
     check()?;
-    let session = Session::open()?;
-    let mut dc = None;
+    let session = match pdc {
+        Some(host) if controller(host, &active().domain) => Session::connect(host)?,
+        Some(_) => return Err(INVALID.into()),
+        None => Session::open()?,
+    };
+    let mut reading = None;
+    let mut keys = vec!["dnsHostName", "defaultNamingContext"];
+    if health {
+        keys.extend(["isSynchronized", "isGlobalCatalogReady", "currentTime"]);
+    }
     session.visit(
         "",
         "(objectClass=*)",
-        &["dnsHostName", "defaultNamingContext"],
+        &keys,
         LDAP_SCOPE_BASE,
         check,
         |root| {
-            if dc.is_some()
+            if reading.is_some()
                 || !root
                     .get("defaultNamingContext")?
                     .eq_ignore_ascii_case(&active().root)
             {
                 return Err(INVALID.into());
             }
-            dc = Some(root.get("dnsHostName")?);
+            let dc = root.get("dnsHostName")?;
+            if !controller(&dc, &active().domain)
+                || pdc.is_some_and(|expected| !dc.eq_ignore_ascii_case(expected))
+            {
+                return Err(INVALID.into());
+            }
+            let optional = |key| {
+                if health {
+                    root.get(key).unwrap_or_default()
+                } else {
+                    String::new()
+                }
+            };
+            reading = Some(Root {
+                dc,
+                sync: optional("isSynchronized"),
+                catalog: optional("isGlobalCatalogReady"),
+                clock: optional("currentTime"),
+            });
             Ok(true)
         },
     )?;
+    check()?;
+    Ok((session, reading.ok_or(INVALID)?))
+}
+
+pub(in crate::directory) fn health_root(
+    pdc: Option<&str>,
+    check: &dyn Fn() -> Result<()>,
+) -> Result<Root> {
+    root_dse(pdc, true, check).map(|(_, root)| root)
+}
+
+pub(in crate::directory) fn lockout_target(
+    request: &browse::Request,
+    account: &str,
+    logon: bool,
+    pdc: Option<&str>,
+    check: &dyn Fn() -> Result<()>,
+) -> Result<CheckedUser> {
+    if request.kind != browse::Kind::User || request.id.is_none() || (pdc.is_some() && !logon) {
+        return Err(INVALID.into());
+    }
+    let (session, root) = root_dse(pdc, false, check)?;
+    let dc = root.dc;
     let mut rows = browse::Rows::new(request);
     let mut sid = None;
+    let mut last_logon = String::new();
+    let mut keys = vec![
+        "distinguishedName",
+        "objectGUID",
+        "objectCategory",
+        "name",
+        "sAMAccountName",
+        "objectSid",
+    ];
+    if logon {
+        keys.push("lastLogon");
+    }
     session.visit(
         &request.base,
         &request.filter(),
-        &[
-            "distinguishedName",
-            "objectGUID",
-            "objectCategory",
-            "name",
-            "sAMAccountName",
-            "objectSid",
-        ],
+        &keys,
         LDAP_SCOPE_BASE,
         check,
         |entry| {
@@ -60,6 +121,9 @@ pub(in crate::directory) fn lockout_target(
                 ..Default::default()
             })?;
             sid = entry.bytes("objectSid")?;
+            if logon {
+                last_logon = entry.get("lastLogon").unwrap_or_default();
+            }
             Ok(true)
         },
     )?;
@@ -70,5 +134,9 @@ pub(in crate::directory) fn lockout_target(
     let sid = sid.ok_or(
         "Identifiant de sécurité illisible. Vérifiez les droits sur la fiche utilisateur.",
     )?;
-    Ok((dc.ok_or(INVALID)?, sid.to_vec()))
+    Ok(CheckedUser {
+        dc,
+        sid: sid.to_vec(),
+        last_logon,
+    })
 }

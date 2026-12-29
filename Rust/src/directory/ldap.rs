@@ -1,8 +1,11 @@
-//! WinLDAP v3 signé et chiffré. Connexion unique par opération en contexte
-//! Windows du technicien. Les bases, projections et filtres sont définis ici.
+//! WinLDAP v3 signé et chiffré en contexte Windows du technicien. Les
+//! diagnostics peuvent vérifier le PDC séparément de la session courante.
 use super::*;
 mod lockouts_reader;
-pub(super) use lockouts_reader::lockout_target;
+pub(super) use lockouts_reader::{health_root, lockout_target};
+pub(super) mod account_edit;
+pub(super) mod policy;
+pub(super) mod ou_undo;
 pub(super) mod group_lifecycle;
 pub(super) mod membership;
 pub(super) mod password;
@@ -459,14 +462,22 @@ pub(super) fn browse(request: &browse::Request, stop: &(dyn Fn() -> bool + Sync)
         };
         return browse::nested::walk(request, |base, kind, start| {
             let range = format!("{attr};range={start}-{}", start + card::GROUP_LIMIT - 1);
-            let keys = [
+            let mut keys = vec![
                 "distinguishedName",
                 "objectGUID",
                 "objectCategory",
                 "uSNChanged",
                 &range,
             ];
+            let upward = start == 0 && direction == browse::Direction::Groups;
+            if upward {
+                keys.push("objectSid");
+                if matches!(kind, browse::Kind::User | browse::Kind::Computer) {
+                    keys.push("primaryGroupID");
+                }
+            }
             let mut page = None;
+            let mut primary_sid = None;
             session.visit(
                 base,
                 kind.filter(),
@@ -478,6 +489,16 @@ pub(super) fn browse(request: &browse::Request, stop: &(dyn Fn() -> bool + Sync)
                         return Err(INVALID.into());
                     }
                     let (kind, _) = browse::category(&entry.get("objectCategory")?)?;
+                    let mut privileged = false;
+                    if upward {
+                        if let Ok(Some(sid)) = entry.bytes("objectSid") {
+                            if kind == browse::Kind::Group {
+                                privileged = browse::identifiers::privileged(&sid);
+                            } else if let Ok(rid) = entry.get("primaryGroupID") {
+                                primary_sid = browse::identifiers::primary_sid(&sid, &rid);
+                            }
+                        }
+                    }
                     let (groups, more) =
                         if direction == browse::Direction::Members && kind != browse::Kind::Group {
                             (card::Groups::default(), false)
@@ -489,6 +510,9 @@ pub(super) fn browse(request: &browse::Request, stop: &(dyn Fn() -> bool + Sync)
                         guid: entry.guid()?,
                         kind,
                         version: entry.get("uSNChanged")?.parse().ok(),
+                        primary: None,
+                        primary_read: false,
+                        privileged,
                         links: groups.rows,
                         partial: groups.partial,
                         more,
@@ -497,6 +521,42 @@ pub(super) fn browse(request: &browse::Request, stop: &(dyn Fn() -> bool + Sync)
                 },
             )?;
             check()?;
+            if let (Some(sid), Some(root)) = (primary_sid, &mut page) {
+                if request.id.as_deref() != Some(browse::guid(root.guid).as_str())
+                    || !root.dn.eq_ignore_ascii_case(&request.base)
+                {
+                    return Err(INVALID.into());
+                }
+                root.primary_read = true;
+                let filter = format!(
+                    "(&(objectCategory=group)(objectSid={}))",
+                    browse::identifiers::escaped(&sid)
+                );
+                let mut found = None;
+                let result = session.visit(
+                    &active().scope,
+                    &filter,
+                    &["distinguishedName", "objectGUID", "objectSid"],
+                    LDAP_SCOPE_SUBTREE,
+                    &check,
+                    |entry| {
+                        let dn = entry.dn()?;
+                        let seen = entry.bytes("objectSid")?.ok_or(INVALID)?;
+                        if found.is_some()
+                            || !browse::in_scope(&dn, true)
+                            || seen.as_slice() != sid.as_slice()
+                        {
+                            return Err(INVALID.into());
+                        }
+                        found = Some((dn, entry.guid()?));
+                        Ok(true)
+                    },
+                );
+                check()?;
+                if result.is_ok() {
+                    root.primary = found;
+                }
+            }
             Ok(page)
         });
     }
@@ -526,8 +586,6 @@ fn read_object(
     let mut rows = browse::Rows::new(request);
     let branch = request.kind == browse::Kind::Branch;
     let detail = request.id.is_some();
-    let delegation =
-        explorer && detail && matches!(request.kind, browse::Kind::User | browse::Kind::Computer);
     let users = matches!(request.kind, browse::Kind::User | browse::Kind::All);
     let logons = users || request.kind == browse::Kind::Computer;
     let members = detail && request.kind == browse::Kind::Group;
@@ -573,7 +631,12 @@ fn read_object(
         keys.extend(["operatingSystem", "memberOf;range=0-499"]);
     }
     if card {
-        keys.extend(["description", "department", "physicalDeliveryOfficeName"]);
+        keys.extend([
+            "description",
+            "department",
+            "physicalDeliveryOfficeName",
+            EFFECTIVE,
+        ]);
         if users {
             keys.extend([
                 "userPrincipalName",
@@ -584,10 +647,9 @@ fn read_object(
             ]);
         } else if members {
             keys.extend(["mail", "managedBy", "groupType", "uSNChanged"]);
+        } else if request.kind == browse::Kind::Computer {
+            keys.extend(["managedBy", "location"]);
         }
-    }
-    if delegation {
-        keys.push(EFFECTIVE);
     }
     if members {
         keys.push("member;range=0-499");
@@ -649,9 +711,10 @@ fn read_object(
                     object.manager = optional("managedBy");
                     object.group_type = optional("groupType");
                     object.usn_changed = optional("uSNChanged");
+                } else if request.kind == browse::Kind::Computer {
+                    object.manager = optional("managedBy");
+                    object.location = optional("location");
                 }
-            }
-            if delegation {
                 object.delegation = entry.delegation();
             }
             if members {

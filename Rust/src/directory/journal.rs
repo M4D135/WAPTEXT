@@ -132,6 +132,15 @@ fn insert(owner: &str, mut record: Value) -> Result<String> {
         Access::SaveSnapshot
     };
     edit(owner, access, |book, now| {
+        // Même verrou que l’insertion. Deux fenêtres ne peuvent jamais
+        // réserver en parallèle l’annulation de la même création.
+        if record["type"] == "action" && record["operation"] == "ouDelete" {
+            let proof = super::ou_undo::receipt(book, &record, now)?;
+            if proof != record["proof"] {
+                return Err(super::ou_undo::BLOCKED.into());
+            }
+            record.as_object_mut().ok_or(EXPIRED)?.remove("proof");
+        }
         record["token"] = json!(token);
         record["owner"] = json!(owner);
         record["time"] = json!(now);
@@ -140,17 +149,26 @@ fn insert(owner: &str, mut record: Value) -> Result<String> {
     })?;
     Ok(token)
 }
-fn finish(owner: &str, token: &str, state: &str, created_id: Option<&str>) -> Data {
+pub(super) fn recent_ou(owner: &str, object: &Value) -> Data {
+    edit(owner, Access::Read, |book, now| {
+        super::ou_undo::receipt(book, object, now)
+    })
+}
+fn finish(owner: &str, token: &str, state: &str, reply: Option<&Value>) -> Data {
     edit(owner, Access::Receipt, |rows, _| {
         let entry = rows
             .iter_mut()
             .find(|r| r["token"] == token && r["type"] == "action" && r["state"] == "pending")
             .ok_or(EXPIRED)?;
-        if entry["operation"] == "groupCreate" && state == "verified" {
-            let id = created_id
+        if matches!(field(entry, "operation"), "groupCreate" | "ouCreate") && state == "verified" {
+            let id = reply
+                .and_then(|v| v["id"].as_str())
                 .filter(|s| super::group_lifecycle::guid(s))
                 .ok_or(EXPIRED)?;
             entry["id"] = json!(id);
+            if entry["operation"] == "ouCreate" {
+                entry["createdStamp"] = json!(reply.and_then(|v| v["createdStamp"].as_str()));
+            }
         }
         entry["state"] = json!(state);
         Ok(Value::Null)
@@ -172,6 +190,27 @@ fn snapshot(owner: &str, req: &Value) -> Data {
                     .position(|r| r["token"] == req["token"] && r["type"] != "action")
                     .ok_or(EXPIRED)?;
                 rows.remove(i);
+                Ok(Value::Null)
+            })?;
+        }
+        "review" => {
+            if !matches!(field(req, "outcome"), "seen" | "absent" | "unclear") {
+                return Err(UNAVAILABLE.into());
+            }
+            edit(owner, Access::Receipt, |rows, now| {
+                let r = rows
+                    .iter_mut()
+                    .find(|r| {
+                        r["type"] == "action"
+                            && r["token"] == req["token"]
+                            && matches!(field(r, "state"), "unknown" | "partial" | "pending")
+                            && r["state"] == req["expected"]
+                            && r["confirmedAt"].is_null()
+                            && r["reviewedAt"].is_null()
+                    })
+                    .ok_or(EXPIRED)?;
+                r["reviewedAt"] = json!(now);
+                r["reviewOutcome"] = req["outcome"].clone();
                 Ok(Value::Null)
             })?;
         }
@@ -279,7 +318,7 @@ impl Directory {
         data["Reason"]=json!("Nom et unités vérifiés sur le même poste. Seul le déplacement sera proposé, après confirmation.");
         Ok(data)
     }
-    fn journal_owner(&self) -> Result<String> {
+    pub(super) fn journal_owner(&self) -> Result<String> {
         self.with_account(Scope::Directory, |c| {
             let context =
                 json!([active().scope, active().parent, self.directory_profile()]).to_string();
@@ -303,6 +342,7 @@ impl Directory {
         let mut item = json!({"type":"action","operation":req["operation"],"kind":o["kind"],
             "name":o["name"],"id":o["id"],"dn":o["dn"],"state":"pending"});
         match field(req, "action") {
+            "DirectoryEdit" => self.change_edit(req, item, stop),
             "DirectoryGroup" => self.change_group(req, stop),
             "DirectoryMembership" => {
                 super::membership::question(req)?;
@@ -370,8 +410,7 @@ impl Directory {
             Ok(data) if op == "Rename" && data["Confirmed"] == true => "partial",
             _ => "unknown",
         };
-        let created_id = reply.as_ref().ok().and_then(|v| v["id"].as_str());
-        if finish(&owner, &token, state, created_id).is_err() {
+        if finish(&owner, &token, state, reply.as_ref().ok()).is_err() {
             if let Ok(data) = reply.as_mut() {
                 data["message"] = json!(format!(
                     "{} Le reçu local reste à vérifier. Ne rejouez pas l’ordre.",
@@ -438,6 +477,21 @@ mod tests {
         LOCAL.with(|cell| cell.borrow_mut().clear());
     }
 
+    #[test]
+    fn manual_review_never_certifies_an_uncertain_result_or_replays_it() {
+        reset();
+        let token = insert("A", json!({"state":"unknown","type":"action"})).unwrap();
+        let mut req =
+            json!({"op":"review","outcome":"free text","token":token,"expected":"unknown"});
+        assert!(snapshot("A", &req).is_err());
+        req["outcome"] = json!("seen");
+        assert!(snapshot("B", &req).is_err());
+        let rows = snapshot("A", &req).unwrap();
+        assert_eq!(rows[0]["state"], "unknown");
+        assert!(rows[0]["confirmedAt"].is_null());
+        assert_eq!(rows[0]["reviewOutcome"], "seen");
+        assert!(snapshot("A", &req).is_err());
+    }
     #[test]
     fn snapshot_count_is_shared_but_read_and_delete_are_private() {
         reset();

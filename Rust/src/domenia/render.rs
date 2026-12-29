@@ -382,8 +382,68 @@ fn directory_names<'a>(
     out.push_str("</div>");
 }
 
+impl selection::Columns {
+    fn controls(&self, out: &mut String) {
+        let title = match self.kind {
+            "user" => "Utilisateurs",
+            "computer" => "Postes",
+            "group" => "Groupes",
+            _ => "Tous les types",
+        };
+        let _ = write!(
+            out,
+            r#"<details class="ad-columns"><summary>Colonnes · {title}</summary><form class="actions">"#
+        );
+        for (bit, name) in self.choices {
+            if !name.is_empty() {
+                let _ = write!(
+                    out,
+                    r#"<label><input type="checkbox" name="c{bit}" value="1"{}> {name}</label>"#,
+                    check(self.mask & bit != 0)
+                );
+            }
+        }
+        out.push_str(r#"<button class="soft" data-op="adColumnsSave">Appliquer et mémoriser</button></form>
+            <button class="link" data-op="adColumnsLoad">Charger mes vues sur ce poste</button></details>"#);
+    }
+
+    fn cells(&self, out: &mut String, row: &Value, link: &Link) {
+        for (bit, name) in self.choices {
+            if self.mask & bit == 0 || name.is_empty() {
+                continue;
+            }
+            let value = match bit {
+                1 => kind(row).into(),
+                2 => label(row, "account"),
+                4 => account_status(row),
+                8 => e(&link.status(field(row, "kind"))),
+                16 => label(row, "changed"),
+                32 => crate::directory::split_dn(field(row, "dn"))
+                    .map(|(_, parent)| e(parent))
+                    .unwrap_or_else(|| "—".into()),
+                64 => row["lastLogonDays"]
+                    .as_u64()
+                    .map(|n| format!("{n} j"))
+                    .unwrap_or_else(|| "—".into()),
+                _ => label(
+                    row,
+                    match self.kind {
+                        "user" => "accountUntil",
+                        "computer" => "dns",
+                        _ => "display",
+                    },
+                ),
+            };
+            let _ = write!(out, "<td>{value}</td>");
+        }
+    }
+}
+
 impl State {
     pub(super) fn render(&self, index: &Index, selected: &[usize], response: &Value) -> String {
+        if let Some(panel) = self.series_panel(response) {
+            return panel;
+        }
         let mut out =
             String::from(r#"<div class="stack"><div class="between"><div class="actions">"#);
         for (tab, label) in [
@@ -393,6 +453,7 @@ impl State {
             ("archive", "Objets déjà lus"),
             ("history", "Historique"),
             ("records", "Relevés et interventions"),
+            ("desk", "Espace local"),
         ] {
             let style = if tab == self.tab {
                 "gradient"
@@ -406,6 +467,8 @@ impl State {
             );
         }
         out.push_str(r#"</div><span class="tag">Active Directory</span></div>"#);
+        access::rights_panel(&mut out);
+        health::panel(&mut out, &response["health"]);
         if let Some(verified) = response["verified"].as_bool() {
             let class = if verified { "note" } else { "ws-alert" };
             let _ = write!(
@@ -418,11 +481,22 @@ impl State {
             "archive" => self.archive_panel(&mut out),
             "history" => self.history_panel(&mut out),
             "records" => self.records_panel(&mut out),
+            "desk" => self.desk.panel(&mut out, index),
             "observations" => self.users_panel(&mut out, index, selected),
             "comparison" => self.compare_panel(&mut out),
             _ => {
                 self.explorer(&mut out);
+                let label = if self.branch == 0 {
+                    "Retirer ma préférence d’unité"
+                } else {
+                    "Mémoriser cette unité"
+                };
+                let _ = write!(
+                    out,
+                    r#"<details class="ad-default"><summary>Unité de travail</summary><p>Retrouvez votre unité dans Espace local. Son chemin et son identité seront vérifiés avant de la sélectionner.</p><button class="outline" data-op="deskBase">{label}</button></details>"#
+                );
                 self.group_tools(&mut out);
+                self.edit_tools(&mut out);
                 if let Some(reading) = self.current() {
                     if let Some(i) = self.preview {
                         self.object_panel(
@@ -432,6 +506,9 @@ impl State {
                         )
                     }
                     self.results(&mut out, index, reading);
+                    if !reading.past && !reading.rows.is_empty() {
+                        out.push_str(r#"<div class="actions ad-copy"><button class="outline" data-op="deskSave">Conserver hors connexion</button><button class="outline" data-op="deskQueue">Préparer une collecte</button><small>Sur les résultats visibles, toutes pages confondues.</small></div>"#);
+                    }
                 }
             }
         }
@@ -449,7 +526,8 @@ impl State {
             r#"<form class="card ad-query"><h2>Rechercher dans {}</h2>
              <details><summary>Chemin LDAP</summary><code class="ad-path">{}</code></details>
              <label class="field"><span>Nom, compte ou adresse DNS</span>
-             <input name="query" type="search" value="{}" maxlength="128" placeholder="Nom complet ou début de nom" autocomplete="off"></label>
+             <input name="query" type="search" value="{}" maxlength="128" placeholder="Nom, compte, DNS, guid:… ou sid:…" autocomplete="off">
+             <small>En mode exact, utilisez aussi guid: ou sid: suivi de l’identifiant complet.</small></label>
              <div class="actions">"#,
             e(&b.name),
             e(if self.branch == 0 {
@@ -494,8 +572,93 @@ impl State {
         out.push_str("</form></div>");
     }
 
+    fn selection_toolbar(
+        &self,
+        out: &mut String,
+        r: &Reading,
+        rows: &[(usize, Link)],
+        start: usize,
+    ) {
+        let count = self.selection.len();
+        let hidden = count
+            - rows
+                .iter()
+                .filter(|(i, _)| self.selection.contains(&r.rows[*i]))
+                .count();
+        let remaining = selection::LIMIT - count;
+        let free = |items: &[(usize, Link)]| {
+            items
+                .iter()
+                .filter(|(i, _)| !self.selection.contains(&r.rows[*i]))
+                .count()
+        };
+        let page = free(&rows[start..(start + SIZE).min(rows.len())]);
+        let all = rows.len() - (count - hidden);
+        let _ = write!(
+            out,
+            r#"<div class="ad-selection actions"><strong role="status">{count} / {} sélectionnés</strong>"#,
+            selection::LIMIT
+        );
+        if hidden > 0 {
+            let _ = write!(out, r#"<small>dont {hidden} hors filtre</small>"#);
+        }
+        if !self.selection.only() {
+            let _ = write!(
+                out,
+                r#"<button class="outline" data-op="adPickPage"{}>Ajouter la page</button>"#,
+                disabled(page == 0 || page > remaining)
+            );
+            if rows.len() > SIZE {
+                let _ = write!(
+                    out,
+                    r#"<button class="outline" data-op="adPickResults"{}>Ajouter tous les résultats · {}</button>"#,
+                    disabled(all == 0 || all > remaining),
+                    rows.len()
+                );
+            }
+        }
+        if count > 0 {
+            let only = self.selection.only();
+            let text = if only {
+                "Revoir tout le filtre"
+            } else {
+                "Limiter à la sélection"
+            };
+            let _ = write!(
+                out,
+                r#"<button class="soft" data-op="adOnly" aria-pressed="{only}">{text}</button>
+                <button class="outline" data-op="adSaveSelection">Exporter les {count} objets</button>
+                <button class="link" data-op="adUnpick">Tout décocher</button>"#
+            );
+            if !r.past {
+                let (mut enable, mut unlock) = (0, 0);
+                for row in r.rows.iter().filter(|row| self.selection.contains(row)) {
+                    enable += usize::from(selection::candidate(row, true));
+                    unlock += usize::from(selection::candidate(row, false));
+                }
+                if enable > 0 || unlock > 0 {
+                    out.push_str(r#"<div class="ad-series actions">"#);
+                    if enable > 0 {
+                        let _ = write!(
+                            out,
+                            r#"<button class="outline" data-op="adPlanEnable">Préparer les réactivations · {enable}</button>"#
+                        );
+                    }
+                    if unlock > 0 {
+                        let _ = write!(
+                            out,
+                            r#"<button class="outline" data-op="adPlanUnlock">Préparer les déverrouillages · {unlock}</button>"#
+                        );
+                    }
+                    out.push_str("</div>");
+                }
+            }
+        }
+        out.push_str("</div>");
+    }
+
     fn results(&self, out: &mut String, index: &Index, r: &Reading) {
-        let rows = r.filtered(index);
+        let rows = self.selection.visible(r, index);
         let linked = rows
             .iter()
             .flat_map(|(_, link)| link.indices.iter())
@@ -627,11 +790,21 @@ impl State {
         }
         let start = pager(out, "page", f.page, rows.len());
         out.push_str("</div>");
+        let columns = selection::Columns::for_list(r, &self.columns);
+        self.selection_toolbar(out, r, &rows, start);
+        selection::report::summary(out, r, &rows);
+        columns.controls(out);
         if rows.is_empty() {
             out.push_str("<p>Aucun résultat pour ce filtre.</p></section>");
             return;
         }
-        out.push_str(r#"<div class="ws-scroll"><table><thead><tr><th>Nom</th><th>Type</th><th>Compte</th><th>État</th><th>Rapprochement WAPT</th></tr></thead><tbody>"#);
+        out.push_str(r#"<div class="ws-scroll ad-results"><table><thead><tr><th class="ad-selection">Choix</th><th>Nom</th>"#);
+        for (bit, title) in columns.choices {
+            if columns.mask & bit != 0 && !title.is_empty() {
+                let _ = write!(out, "<th>{title}</th>");
+            }
+        }
+        out.push_str("</tr></thead><tbody>");
         for (i, link) in rows.iter().skip(start).take(SIZE) {
             let row = &r.rows[*i];
             let flag = if r.changed.contains(i) {
@@ -639,17 +812,18 @@ impl State {
             } else {
                 ""
             };
+            let picked = self.selection.contains(row);
+            let name = label(row, "name");
             let _ = write!(
                 out,
-                r#"<tr><td><button class="link" data-op="peek" data-key="{i}" title="{}">{}</button>{flag}</td>
-                <td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>"#,
-                e(field(row, "dn")),
-                label(row, "name"),
-                kind(row),
-                label(row, "account"),
-                account_status(row),
-                e(&link.status(field(row, "kind")))
+                r#"<tr><td class="ad-selection"><button class="{}" data-op="adPick" data-key="{i}" aria-pressed="{picked}" aria-label="Sélectionner {name}">{}</button></td>
+                <td><button class="link" data-op="peek" data-key="{i}" title="{}">{name}</button>{flag}</td>"#,
+                if picked { "soft" } else { "outline" },
+                if picked { "✓" } else { "○" },
+                e(field(row, "dn"))
             );
+            columns.cells(out, row, link);
+            out.push_str("</tr>");
         }
         out.push_str("</tbody></table></div><p>Le rapprochement utilise le parc actuellement visible. Un lien utilisateur signale un compte relevé par WAPT, sans indication de propriété du poste.</p></section>");
     }
@@ -724,7 +898,15 @@ impl State {
                 ("mail", "Adresse de messagerie"),
                 ("phone", "Téléphone"),
                 ("title", "Fonction"),
-                ("manager", "Responsable"),
+                ("location", "Emplacement"),
+                (
+                    "manager",
+                    if row["kind"] == "user" {
+                        "Responsable"
+                    } else {
+                        "Gestionnaire"
+                    },
+                ),
                 ("description", "Description"),
             ] {
                 if key == "manager" && relations::target(field(row, key)).is_some() {
@@ -744,10 +926,15 @@ impl State {
         }
         out.push_str("</dl>");
         warn(out, field(row, "localWarning"));
+        if detail {
+            access::field_rights(out, row);
+        }
         if detail && matches!(field(row, "kind"), "user" | "computer") {
             delegation(out, row);
         }
         if let Some(object) = self.recovery_object() {
+            policy::panel(out, row);
+            self.edit_fields(out, row);
             let computer = object["kind"] == "computer";
             let enable = crate::directory::recovery::eligible("accountEnable", &object);
             let unlock =
@@ -836,7 +1023,7 @@ impl State {
             self.render_lockouts(row, out);
             self.object_history(out, row);
             self.compare_detail(out, row);
-            out.push_str(r#"<div class="actions"><button class="outline" data-op="saveCard">Conserver pour comparaison</button><button class="link" data-op="records">Ouvrir les relevés locaux</button></div>"#);
+            out.push_str(r#"<div class="actions"><button class="outline" data-op="saveCard">Conserver pour comparaison</button><button class="outline" data-op="deskPin">Épingler au dossier</button><button class="link" data-op="records">Ouvrir les relevés locaux</button></div>"#);
             let _ = write!(
                 out,
                 r#"<form class="actions"><label class="field fill"><span>Relations directes</span>
@@ -959,6 +1146,7 @@ impl State {
         out.push_str("</div>");
         if let [Some(a), Some(b)] = &self.pair {
             group_differences(out, a, b);
+            access::comparison(out, a, b);
         }
         out.push_str("</section>");
     }

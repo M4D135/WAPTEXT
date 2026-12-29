@@ -14,6 +14,13 @@ const PAGE: usize = 25;
 enum Operation {
     Rename,
     Move,
+    UserMove,
+    DirectoryEdit,
+    AccountDisable,
+    AccountExpiry,
+    AccountForceChange,
+    OuCreate,
+    OuDelete,
     AccountEnable,
     AccountUnlock,
     GroupCreate,
@@ -48,6 +55,13 @@ impl Operation {
             // Ni la demande de confirmation ni la lecture LDAP ne sont des tickets.
             "Studio" if req["module"] == "Annuaire" && req["form"].as_object()?.len() == 1 => {
                 match req["form"]["op"].as_str()? {
+                    "userMove" => Self::UserMove,
+                    "directoryEdit" => Self::DirectoryEdit,
+                    "accountDisable" => Self::AccountDisable,
+                    "accountExpiry" => Self::AccountExpiry,
+                    "accountForceChange" => Self::AccountForceChange,
+                    "ouCreate" => Self::OuCreate,
+                    "ouDelete" => Self::OuDelete,
                     "accountEnable" => Self::AccountEnable,
                     "accountUnlock" => Self::AccountUnlock,
                     "groupCreate" => Self::GroupCreate,
@@ -72,6 +86,13 @@ impl Operation {
         match self {
             Self::Rename
             | Self::Move
+            | Self::UserMove
+            | Self::DirectoryEdit
+            | Self::AccountDisable
+            | Self::AccountExpiry
+            | Self::AccountForceChange
+            | Self::OuCreate
+            | Self::OuDelete
             | Self::AccountEnable
             | Self::AccountUnlock
             | Self::GroupCreate
@@ -89,6 +110,13 @@ impl Operation {
         match self {
             Self::Rename => "Renommage",
             Self::Move => "Rangement OU",
+            Self::UserMove => "Déplacement d’un utilisateur AD",
+            Self::DirectoryEdit => "Correction de fiche AD",
+            Self::AccountDisable => "Désactivation de compte AD",
+            Self::AccountExpiry => "Expiration du compte AD",
+            Self::AccountForceChange => "Changement obligatoire du mot de passe AD",
+            Self::OuCreate => "Création d’une unité AD",
+            Self::OuDelete => "Annulation de création d’une unité AD",
             Self::AccountEnable => "Réactivation de compte AD",
             Self::GroupCreate => "Création de groupe AD",
             Self::GroupDelete => "Suppression de groupe AD",
@@ -113,7 +141,10 @@ impl Operation {
             Self::Rename => {
                 "Relire le nom et l’unité dans l’annuaire. Prévoir séparément le redémarrage."
             }
-            Self::Move => "Comparer l’unité effective à la destination attendue.",
+            Self::Move | Self::UserMove => "Comparer l’unité effective à la destination attendue.",
+            Self::DirectoryEdit | Self::AccountDisable | Self::AccountExpiry | Self::AccountForceChange =>
+                "Vérifier le reçu et la valeur sur la fiche après réplication avant toute autre intervention.",
+            Self::OuCreate | Self::OuDelete => "Relire la branche parente pour contrôler l’unité.",
             Self::AccountEnable => "Relire la fiche dans l’annuaire et contrôler l’activation du compte.",
             Self::GroupCreate | Self::GroupDelete => "Relire le reçu et vérifier l’unité dans l’annuaire. Une absence peut aussi résulter des droits de lecture.",
             Self::GroupAdd | Self::GroupRemove => "Contrôler le lien direct sur les deux fiches avant toute nouvelle intervention.",
@@ -247,8 +278,30 @@ fn classify(op: Operation, data: Option<&Value>) -> (Outcome, String) {
         Move if d["Moved"] == true && d["Confirmed"] != false => {
             (Verified, "Destination et identité relues dans l’annuaire.")
         }
-        AccountEnable | AccountUnlock | GroupCreate | GroupDelete | GroupAdd | GroupRemove
-        | PasswordChange | PasswordReset => match (d["verified"].as_bool(), d["failed"].as_bool()) {
+        UserMove | DirectoryEdit | AccountDisable | AccountExpiry | AccountForceChange
+        | OuCreate | OuDelete | AccountEnable | AccountUnlock | GroupCreate | GroupDelete
+        | GroupAdd | GroupRemove | PasswordChange | PasswordReset => match (
+            d["verified"].as_bool(),
+            d["failed"].as_bool(),
+        ) {
+            (Some(true), Some(false)) if op == UserMove => {
+                (Verified, "Identité et unité de destination vérifiées.")
+            }
+            (Some(true), Some(false)) if op == OuDelete => (
+                Verified,
+                "Suppression de l’unité vide et identité du parent vérifiées.",
+            ),
+            (Some(true), Some(false)) if op == OuCreate => {
+                (Verified, "Création et identité de l’unité vérifiées.")
+            }
+            (Some(true), Some(false))
+                if matches!(
+                    op,
+                    DirectoryEdit | AccountDisable | AccountExpiry | AccountForceChange
+                ) =>
+            {
+                (Verified, "Identité et valeur relues après modification.")
+            }
             (Some(true), Some(false)) if op == GroupCreate => {
                 (Verified, "Création et identité du groupe vérifiées.")
             }
@@ -620,6 +673,27 @@ mod tests {
     fn record(b: &mut Book, req: Value, reply: Option<Value>) {
         let t = b.begin(&req).expect("intervention reconnue");
         b.finish(t, reply.as_ref());
+    }
+    #[test]
+    fn annuaire_edit_receipts_exclude_previews_and_doubtful_success() {
+        for (prepare, op) in crate::directory::account_edit::ACTIONS {
+            let req =
+                |verb: &str| json!({"action":"Studio","module":"Annuaire","form":{"op":verb}});
+            assert!(Operation::new(&req(prepare)).is_none());
+            let operation = Operation::new(&req(op)).unwrap();
+            assert_eq!(operation.group(), "directory");
+            for (verified, failed, expected) in [
+                (true, false, Outcome::Verified),
+                (false, true, Outcome::Failed),
+                (false, false, Outcome::Unknown),
+                (true, true, Outcome::Unknown),
+            ] {
+                let reply = json!({"verified":verified,"failed":failed,"message":PRIVATE});
+                let (outcome, text) = classify(operation, Some(&reply));
+                assert_eq!(outcome, expected);
+                assert!(!text.contains(PRIVATE));
+            }
+        }
     }
     #[test]
     fn only_known_writes_are_receipted() {

@@ -108,7 +108,9 @@ pub(crate) use win::reveal_export;
 #[cfg(windows)]
 pub use win::{forget, password, pick, remember, saved_user, windows_user};
 #[cfg(all(windows, not(test)))]
-pub(crate) use win::{seal_directory, seal_receipts, unseal_directory, unseal_receipts};
+pub(crate) use win::{seal_receipts, unseal_receipts};
+#[cfg(windows)]
+pub(crate) use win::{seal_directory, unseal_directory};
 #[cfg(windows)]
 mod win {
     use super::*;

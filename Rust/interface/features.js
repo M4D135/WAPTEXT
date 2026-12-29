@@ -64,19 +64,46 @@
   ['Agent WAPT','schedule','Horaires du service','#hoursDesk','CreateHours'],
   ['Agent WAPT','openCache','Ouverture du dossier de cache','[data-job=OpenCache]','OpenCache'],
   ['Agent WAPT','openLogs','Ouverture du dossier des journaux','[data-job=OpenLogs]','OpenLogs'],
-  ['Annuaire','ldapSearch','Recherche LDAP avancée','#Annuaire .ad-ldap,#Annuaire [data-op=ldapSearch],#Annuaire [data-ldap="1"]','Studio.ldapSearch'],
+  ['Annuaire','ldapSearch','Recherche LDAP avancée','#Annuaire .ad-ldap,#Annuaire .ad-section-library,#Annuaire [data-op=deskLibrary],#Annuaire [data-op=ldapSearch],#Annuaire [data-ldap="1"]','Studio.ldapSearch'],
+  ['Annuaire','adSelection','Sélection multiple dans l’annuaire','#Annuaire .ad-selection,#Annuaire .ad-series,#Annuaire [data-op=adPick],#Annuaire [data-op=adPickPage],#Annuaire [data-op=adPickResults],#Annuaire [data-op=adUnpick],#Annuaire [data-op=adOnly],#Annuaire [data-op=adSaveSelection]','Studio.adPick Studio.adPickPage Studio.adPickResults Studio.adUnpick Studio.adOnly Studio.adSaveSelection'],
+  ['Annuaire','adSeries','Interventions guidées sur plusieurs comptes','#Annuaire .ad-series,#Annuaire [data-op=adPlanEnable],#Annuaire [data-op=adPlanUnlock],#Annuaire [data-op=adReviewNext],#Annuaire [data-op=adSkip],#Annuaire [data-op=adSaveSeries]','Studio.adPlanEnable Studio.adPlanUnlock Studio.adReviewNext Studio.adSkip Studio.adSaveSeries'],
+  ['Annuaire','adColumns','Colonnes de l’explorateur','#Annuaire .ad-columns,#Annuaire [data-op=adColumnsLoad],#Annuaire [data-op=adColumnsSave]','Studio.adColumnsLoad Studio.adColumnsSave'],
+  ['Annuaire','adSummary','Synthèse des comptes à traiter','#Annuaire .ad-summary',''],
+  ['Annuaire','lastLogons','Dernière connexion par contrôleur','#Annuaire .ad-logons,#Annuaire [data-op=lastLogons]','Studio.lastLogons'],
+  ['Annuaire','adDesk','Espace de travail local','#Annuaire .ad-desk,#Annuaire .ad-default,#Annuaire .ad-copy,#Annuaire [data-op=deskPin],#Annuaire [data-op=deskTemplate],#Annuaire [data-op=desk]','Studio.desk'],
+  ['Annuaire','adIndex','Copies hors connexion et écarts','#Annuaire .ad-section-index,#Annuaire .ad-section-audit,#Annuaire [data-op=deskIndex],#Annuaire [data-op=deskAudit],#Annuaire [data-op=deskSave],#Annuaire [data-op=deskRestore],#Annuaire [data-op=deskRestoreApply],#Annuaire [data-op=deskItem],#Annuaire [data-op=deskPage],#Annuaire [data-op=deskLive],#Annuaire [data-op=deskFilter]','Studio.deskIndex Studio.deskAudit Studio.deskSave Studio.deskRestore Studio.deskRestoreApply Studio.deskItem Studio.deskPage Studio.deskLive Studio.deskFilter'],
+  ['Annuaire','adCollect','Campagne de relevés AD','#Annuaire .ad-section-campaign,#Annuaire [data-op=deskQueue],#Annuaire [data-op=deskCampaign],#Annuaire [data-op=deskCollect],#Annuaire [data-op=deskRetry],#Annuaire [data-op=deskSkip]','Studio.deskQueue Studio.deskCampaign Studio.deskCollect Studio.deskRetry Studio.deskSkip'],
+  ['Annuaire','adAssignments','Affectations déclarées','#Annuaire .ad-section-assign,#Annuaire [data-op=deskAssignments],#Annuaire [data-op=deskAssign],#Annuaire [data-op=deskImport],#Annuaire [data-op=deskImportApply],#Annuaire [data-op=deskUndo]','Studio.deskAssignments Studio.deskAssign Studio.deskImport Studio.deskImportApply Studio.deskUndo'],
+  ['Annuaire','adTicket','Dossier d’assistance','#Annuaire .ad-section-ticket,#Annuaire [data-op=deskTicket],#Annuaire [data-op=deskPin],#Annuaire [data-op=deskNote]','Studio.deskTicket Studio.deskPin Studio.deskNote'],
+  ['Annuaire','adLibrary','Bibliothèque des filtres LDAP','#Annuaire .ad-section-library,#Annuaire [data-op=deskLibrary],#Annuaire [data-op=deskUse],#Annuaire [data-op=deskTemplate],#Annuaire [data-op=deskTemplateApply],#Annuaire [data-op=deskTemplateRestore]','Studio.deskLibrary Studio.deskUse Studio.deskTemplate Studio.deskTemplateApply Studio.deskTemplateRestore'],
+  ['Annuaire','adMaintenance','Entretien des données locales','#Annuaire .ad-section-settings,#Annuaire [data-op=deskSettings],#Annuaire [data-op=deskPurge],#Annuaire [data-op=deskPurgeApply],#Annuaire [data-op=deskPolicy]','Studio.deskSettings Studio.deskPurge Studio.deskPurgeApply Studio.deskPolicy'],
+  ['Annuaire','adBuilder','Assistant de filtre LDAP','#Annuaire .ad-builder',''],
+  ['Annuaire','adRights','Droits nécessaires par opération','#Annuaire .ad-rights',''],
+  ['Annuaire','directoryEdit','Corriger les champs de la fiche','#Annuaire .ad-directoryEdit,#Annuaire [data-op=prepareDirectoryEdit],#Annuaire [data-op=directoryEdit]','Studio.prepareDirectoryEdit Studio.directoryEdit'],
+  ['Annuaire','accountDisable','Désactiver un compte','#Annuaire .ad-accountDisable,#Annuaire [data-op=prepareAccountDisable],#Annuaire [data-op=accountDisable]','Studio.prepareAccountDisable Studio.accountDisable'],
+  ['Annuaire','accountExpiry','Modifier l’échéance du compte','#Annuaire .ad-accountExpiry,#Annuaire [data-op=prepareAccountExpiry],#Annuaire [data-op=accountExpiry]','Studio.prepareAccountExpiry Studio.accountExpiry'],
+  ['Annuaire','accountForceChange','Exiger un nouveau mot de passe','#Annuaire .ad-accountForceChange,#Annuaire [data-op=prepareAccountForceChange],#Annuaire [data-op=accountForceChange]','Studio.prepareAccountForceChange Studio.accountForceChange'],
+  ['Annuaire','ouCreate','Créer une unité d’organisation','#Annuaire .ad-ouCreate,#Annuaire [data-op=prepareOuCreate],#Annuaire [data-op=ouCreate]','Studio.prepareOuCreate Studio.ouCreate'],
+  ['Annuaire','ouDelete','Annuler la création d’une unité vide','#Annuaire .ad-ouDelete,#Annuaire [data-op=prepareOuDelete],#Annuaire [data-op=ouDelete]','Studio.prepareOuDelete Studio.ouDelete'],
+  ['Annuaire','adHealth','État des contrôleurs','#Annuaire .ad-health,#Annuaire [data-op=adHealth]','Studio.adHealth'],
+  ['Annuaire','adAttributes','Détail des attributs de la fiche','#Annuaire .ad-attributes',''],
+  ['Annuaire','adReport','Bilan anonyme des résultats AD','#Annuaire .ad-report,#Annuaire [data-op=adReport]','Studio.adReport'],
+  ['Annuaire','userMove','Déplacer un utilisateur','#Annuaire .ad-userMove,#Annuaire [data-op=prepareUserMove],#Annuaire [data-op=userMove]','Studio.prepareUserMove Studio.userMove'],
+  ['Annuaire','adPolicy','Stratégie du compte','#Annuaire .ad-policy,#Annuaire [data-op=adPolicy]','Studio.adPolicy'],
+  ['Annuaire','adReview','Visa manuel d’un reçu','#Annuaire .ad-receipt-review,#Annuaire [data-op=reviewRecord]','Studio.reviewRecord'],
+  ['Annuaire','adDefault','Unité de travail préférée','#Annuaire .ad-default,#Annuaire [data-op=deskBase],#Annuaire [data-op=deskApplyBase]','Studio.deskBase Studio.deskApplyBase'],
   ['Annuaire','groupCreate','Créer un groupe','#Annuaire .ad-group-create,[data-op=prepareGroupCreate],[data-op=groupCreate]','Studio.prepareGroupCreate Studio.groupCreate'],
   ['Annuaire','groupDelete','Supprimer un groupe vide','#Annuaire .ad-group-delete,[data-op=prepareGroupDelete],[data-op=groupDelete]','Studio.prepareGroupDelete Studio.groupDelete'],
   ['Annuaire','groupAdd','Ajouter un membre à un groupe','[data-op=groupAdd]','Studio.groupAdd'],
   ['Annuaire','groupRemove','Retirer un membre d’un groupe','[data-op=groupRemove],[data-op=manageRelation]','Studio.groupRemove Studio.manageRelation'],
   ['Annuaire','passwordChange','Changer le mot de passe d’un compte','[data-op=passwordChange]','Studio.passwordChange'],
   ['Annuaire','passwordReset','Réinitialiser le mot de passe d’un compte','[data-op=passwordReset]','Studio.passwordReset'],
-  ['Annuaire','nestedGroups','Groupes et membres imbriqués','[data-op=nestedGroups]','Studio.nestedGroups'],
-  ['Annuaire','lockouts','Diagnostic des verrouillages','[data-op=lockouts]','Studio.lockouts'],
+  ['Annuaire','nestedGroups','Groupes et membres imbriqués','[data-op=nestedGroups],[data-op=compareNested],[data-op=explainGroup],#Annuaire .ad-explain','Studio.nestedGroups Studio.compareNested Studio.explainGroup'],
+  ['Annuaire','lockouts','Diagnostic des verrouillages','#Annuaire .ad-lockouts,[data-op=lockouts]','Studio.lockouts'],
   ['Annuaire','objectHistory','Historique de session dans les fiches','#Annuaire .ad-object-history'],
   ['Annuaire','records','Relevés et interventions de l’annuaire','[data-op=records],[data-op=saveCard],[data-op=saveSearch],#Annuaire [data-view=Ou][data-key]','Studio.records Studio.saveCard Studio.saveSearch Studio.reopenSearch Studio.checkRecord Studio.recordA Studio.recordB Studio.forgetRecord'],
-  ['Annuaire','enableAccount','Réactiver un compte','[data-op=accountEnable]','Studio.accountEnable'],
-  ['Annuaire','unlockAccount','Déverrouiller un utilisateur','[data-op=accountUnlock]','Studio.accountUnlock'],
+  ['Annuaire','enableAccount','Réactiver un compte','[data-op=accountEnable],[data-op=adPlanEnable]','Studio.accountEnable'],
+  ['Annuaire','unlockAccount','Déverrouiller un utilisateur','[data-op=accountUnlock],[data-op=adPlanUnlock]','Studio.accountUnlock'],
   ['Annuaire','move','Déplacement dans l’annuaire','#move,#peFollow,#Annuaire [data-view=Ou][data-key]','Move'],
   ['Annuaire','rename','Exécution du renommage','#rename','Rename'],
   ['Annuaire','copyLaps','Copie du mot de passe géré','#copyLaps','CopyLaps'],
@@ -171,6 +198,7 @@
    const selectors=features.get(key)?.selectors;
    if(selectors)hide.push(selectors)
   }
+  if(!can('ldapSearch'))hide.push('#Annuaire [data-op=deskLibrary]');
   if(!can('groupAdd')&&!can('groupRemove'))hide.push('#Annuaire .ad-membership,#Annuaire [data-op=groupLookup]');
   css.textContent=(hide.length?hide.join(',')+'{display:none!important}':'')+
    (can('motion')?'':'*,*::before,*::after,dialog::backdrop{animation:none!important;transition:none!important}');
@@ -205,6 +233,10 @@
   if(action==='Studio'&&!can(params.module))return deny();
   const op=params.form?.op||params.op;
   if(action==='Studio'&&params.module==='Annuaire'){
+   if(['adPlanEnable','adPlanUnlock','adReviewNext','adSkip','adSaveSeries'].includes(op)&&!can('adSelection')||op==='reviewRecord'&&!can('records'))return deny();
+   if(op==='adPlanEnable'&&!can('enableAccount')||op==='adPlanUnlock'&&!can('unlockAccount'))return deny();
+   if(op?.startsWith('desk')&&op!=='deskCancel'&&!can('adDesk'))return deny();
+   if(commands.get('Studio.'+op)==='adLibrary'&&!can('ldapSearch'))return deny();
    if(op==='groupLookup'&&!can('groupAdd')&&!can('groupRemove'))return deny();
    // Historique et favoris partagent leurs commandes avec les lectures ordinaires.
    if(!can('ldapSearch')&&['historyItem','reopenSearch','refresh','saveSearch'].includes(op)){

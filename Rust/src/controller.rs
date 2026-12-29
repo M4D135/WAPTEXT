@@ -52,7 +52,7 @@ impl Pending {
             .as_ref()
             .is_some_and(|s| s.is_empty() || decision["challenge"].as_str() != Some(s.as_str()))
         {
-            return Err("Identifiant de groupe incorrect. Aucune suppression envoyée.".into());
+            return Err("Valeur de confirmation incorrecte. Aucune intervention envoyée.".into());
         }
         Ok(self.request)
     }
@@ -183,8 +183,38 @@ impl<'a> Controller<'a> {
                     .is_some_and(|a| a.iter().any(|v| v == id))
             };
             let unavailable = blocked("Annuaire")
+                || crate::domenia::desk::blocked(op, blocked)
+                || matches!(op, "compareNested" | "explainGroup" | "nestedGroups")
+                    && blocked("nestedGroups")
+                || op == "reviewRecord" && (blocked("records") || blocked("adReview"))
+                || op == "adReport" && blocked("adReport")
+                || op == "adHealth" && blocked("adHealth")
+                || op == "adPolicy" && blocked("adPolicy")
+                || op == "lastLogons" && blocked("lastLogons")
+                || op == "lockouts" && blocked("lockouts")
+                || matches!(
+                    op,
+                    "adPick"
+                        | "adPickPage"
+                        | "adPickResults"
+                        | "adOnly"
+                        | "adUnpick"
+                        | "adSaveSelection"
+                ) && blocked("adSelection")
+                || matches!(op, "adColumnsSave" | "adColumnsLoad") && blocked("adColumns")
+                || matches!(
+                    op,
+                    "adPlanEnable" | "adPlanUnlock" | "adReviewNext" | "adSkip" | "adSaveSeries"
+                ) && (blocked("adSeries") || blocked("adSelection"))
+                || op == "adPlanEnable" && blocked("enableAccount")
+                || op == "adPlanUnlock" && blocked("unlockAccount")
                 || match op {
                     "prepareGroupCreate" | "groupCreate" => blocked("groupCreate"),
+                    operation
+                        if directory::account_edit::operation(operation).is_some_and(blocked) =>
+                    {
+                        true
+                    }
                     "prepareGroupDelete" | "groupDelete" => blocked("groupDelete"),
                     "accountEnable" => blocked("enableAccount"),
                     "accountUnlock" => blocked("unlockAccount"),
@@ -206,6 +236,13 @@ impl<'a> Controller<'a> {
                     | "accountUnlock"
                     | "groupAdd"
                     | "groupRemove"
+                    | "userMove"
+                    | "directoryEdit"
+                    | "accountDisable"
+                    | "accountExpiry"
+                    | "accountForceChange"
+                    | "ouCreate"
+                    | "ouDelete"
                     | "groupCreate"
                     | "groupDelete"
                     | "passwordChange"
@@ -216,6 +253,10 @@ impl<'a> Controller<'a> {
                 self.studio
                     .recovery_request(v, self.session.revision, self.session.hosts.len())?;
             let (question, label) = match string(&request["action"]) {
+                "DirectoryEdit" => (
+                    directory::account_edit::question(&request)?,
+                    "Appliquer dans Active Directory",
+                ),
                 "DirectoryGroup" => (
                     directory::group_lifecycle::question(&request)?,
                     if request["operation"] == "groupCreate" {
@@ -247,10 +288,19 @@ impl<'a> Controller<'a> {
                 "form":{"op":request["operation"]},"selected":v["selected"]});
             let mut result =
                 json!({"operation":"Studio","token":p.token,"question":question,"label":label});
-            if request["operation"] == "groupDelete" {
-                let key = string(&request["object"]["account"]);
+            if request["operation"] == "groupDelete" || request["action"] == "DirectoryEdit" {
+                let key = string(
+                    &request["object"][if matches!(
+                        string(&request["operation"]),
+                        "ouCreate" | "ouDelete"
+                    ) {
+                        "name"
+                    } else {
+                        "account"
+                    }],
+                );
                 if key.is_empty() {
-                    return Err("Identifiant du groupe absent.".into());
+                    return Err("Identifiant de confirmation absent.".into());
                 }
                 p.challenge = Some(key.to_owned());
                 result["challenge"] = json!(key);
@@ -429,6 +479,7 @@ impl<'a> Controller<'a> {
                                 "DirectoryRecover"
                                     | "DirectoryPassword"
                                     | "DirectoryMembership"
+                                    | "DirectoryEdit"
                                     | "DirectoryGroup"
                             ) {
                                 // Seule la décision native peut armer une écriture sur
@@ -439,6 +490,9 @@ impl<'a> Controller<'a> {
                                     );
                                 }
                                 return self.directory.recorded_recovery(req, stop);
+                            }
+                            if req["action"] == "DirectoryEditInspect" {
+                                return self.directory.inspect_edit(req, stop);
                             }
                             if req["action"] == "DirectoryGroupInspect" {
                                 return self.directory.inspect_group(req, stop);
@@ -456,8 +510,17 @@ impl<'a> Controller<'a> {
                                     "Recherche LDAP désactivée dans la configuration.".into()
                                 );
                             }
+                            if req["action"] == "DirectoryHealth" {
+                                return self.directory.read_health(req, stop);
+                            }
+                            if req["action"] == "DirectoryPolicy" {
+                                return self.directory.read_policy(req, stop);
+                            }
                             if req["action"] == "DirectoryLockouts" {
                                 return self.directory.lockouts(req, stop);
+                            }
+                            if req["action"] == "DirectoryDesk" {
+                                return self.directory.desk(req);
                             }
                             if req["action"] == "DirectoryRecords" {
                                 return self.directory.records(req);
@@ -747,6 +810,51 @@ mod tests {
         assert_eq!(message["error"], "Commande indisponible.");
     }
     #[test]
+    fn edit_confirmation_rejects_missing_or_redirected_challenge() {
+        let mut host = Controller::new(Path::new("."), Launch::default());
+        let row = json!({"kind":"user","name":"Exemple","account":"exemple",
+            "id":"a1111111-2222-4333-8444-555555555555",
+            "dn":format!("CN=Exemple,{}",crate::enterprise::active().scope),
+            "flags":512,"enabled":true});
+        let msg = |form: Value| {
+            json!({"action":"Studio","module":"Annuaire","form":form,
+            "target":"AUTRE","revision":0,"selected":[]})
+        };
+        for form in [
+            json!({"op":"list","kind":"user"}),
+            json!({"op":"peek","key":"0"}),
+            json!({"op":"detail"}),
+            json!({"op":"prepareAccountDisable"}),
+        ] {
+            host.studio.run(&msg(form), &[], 0, &mut |q| {
+                if q["action"] == "DirectoryEditInspect" {
+                    return Ok(json!({"id":row["id"],"stamp":"36666666-abcd-4555-8666-111111111111:120",
+                        "link":"","linkedId":"","before":"512"}));
+                }
+                assert_eq!(q["action"], "DirectoryBrowse");
+                Ok(json!({"op":q["op"],"base":q["base"],"rows":[row]}))
+            }).unwrap();
+        }
+        assert!(host
+            .review(&mut msg(json!({"op":"accountDisable","id":"autre"})))
+            .is_err());
+        for typed in [Value::Null, json!("AUTRE"), json!("exemple")] {
+            let prompt = host
+                .review(&mut msg(json!({"op":"accountDisable"})))
+                .unwrap()
+                .unwrap();
+            assert_eq!(prompt["challenge"], "exemple");
+            let pending = host.pending.take().unwrap();
+            assert!(pending.request.get("target").is_none());
+            assert_eq!(
+                pending.recovery.as_ref().unwrap()["object"]["id"],
+                row["id"]
+            );
+            let decision = json!({"action":"Decision","approved":true,"token":prompt["token"],"challenge":typed});
+            assert_eq!(pending.decide(&decision).is_ok(), typed == "exemple");
+        }
+    }
+    #[test]
     fn exact_group_identifier_is_mandatory_even_after_approval() {
         for input in [
             Value::Null,
@@ -761,6 +869,19 @@ mod tests {
             assert_eq!(p.decide(&v).is_ok(), input == "g-lecture");
         }
         for (feature, actions) in [
+            ("userMove", ["prepareUserMove", "userMove"]),
+            ("directoryEdit", ["prepareDirectoryEdit", "directoryEdit"]),
+            (
+                "accountDisable",
+                ["prepareAccountDisable", "accountDisable"],
+            ),
+            ("accountExpiry", ["prepareAccountExpiry", "accountExpiry"]),
+            (
+                "accountForceChange",
+                ["prepareAccountForceChange", "accountForceChange"],
+            ),
+            ("ouCreate", ["prepareOuCreate", "ouCreate"]),
+            ("ouDelete", ["prepareOuDelete", "ouDelete"]),
             ("groupDelete", ["prepareGroupDelete", "groupDelete"]),
             ("groupCreate", ["prepareGroupCreate", "groupCreate"]),
         ] {

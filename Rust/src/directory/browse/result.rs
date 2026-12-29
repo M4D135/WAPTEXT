@@ -35,6 +35,7 @@ pub(in super::super) struct Object {
     pub(in super::super) phone: String,
     pub(in super::super) title: String,
     pub(in super::super) manager: String,
+    pub(in super::super) location: String,
     pub(in super::super) description: String,
     pub(in super::super) group_type: String,
     pub(in super::super) usn_changed: String,
@@ -50,6 +51,7 @@ pub(in super::super) struct Object {
 pub(in super::super) struct Delegation {
     enable: bool,
     unlock: bool,
+    editable: HashSet<&'static str>,
 }
 
 impl Delegation {
@@ -69,8 +71,34 @@ impl Delegation {
             }
             result.enable |= name.eq_ignore_ascii_case("userAccountControl");
             result.unlock |= name.eq_ignore_ascii_case("lockoutTime");
+            for &(key, _, attr, _, _) in super::super::account_edit::FIELDS {
+                if name.eq_ignore_ascii_case(attr) {
+                    result.editable.insert(key);
+                }
+            }
+            for special in ["member", "accountExpires", "pwdLastSet"] {
+                if name.eq_ignore_ascii_case(special) {
+                    result.editable.insert(special);
+                }
+            }
         }
         Some(result)
+    }
+
+    fn for_kind(&self, kind: &str) -> Value {
+        let mut projection = json!({});
+        for (key, _) in super::super::account_edit::fields(kind) {
+            projection[key] = json!(self.editable.contains(key));
+        }
+        let special: &[&str] = match kind {
+            "user" => &["accountExpires", "pwdLastSet"],
+            "group" => &["member"],
+            _ => &[],
+        };
+        for &key in special {
+            projection[key] = json!(self.editable.contains(key));
+        }
+        projection
     }
 }
 
@@ -255,6 +283,9 @@ impl<'a> Rows<'a> {
             last_logon(&mut row, &o.last_logon, q.id.is_some(), self.now);
         }
         if q.id.is_some() {
+            if let Some(hint) = &o.delegation {
+                row["fieldRights"] = hint.for_kind(kind);
+            }
             if matches!(actual, Kind::User | Kind::Computer) {
                 row["flags"] = json!(o.flags.parse::<u32>().ok());
                 if let Some(hint) = o.delegation {
@@ -274,6 +305,11 @@ impl<'a> Rows<'a> {
             row["description"] = json!(safe(&o.description));
             if matches!(actual, Kind::User | Kind::Group) {
                 row["mail"] = json!(safe(&o.mail));
+            }
+            if actual == Kind::Computer {
+                row["location"] = json!(safe(&o.location));
+            }
+            if matches!(actual, Kind::User | Kind::Group | Kind::Computer) {
                 row["manager"] = json!(if in_scope(&o.manager, true) {
                     o.manager.as_str()
                 } else {

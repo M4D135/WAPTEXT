@@ -4,6 +4,38 @@ use super::*;
 fn list() -> Value {
     json!({"action":"DirectoryBrowse","op":"list","kind":"all","base":"","query":"","prefix":false,"recursive":false})
 }
+#[test]
+fn exact_identifiers_preserve_the_chosen_branch_and_type() {
+    let mut input = list();
+    input["kind"] = json!("group");
+    input["base"] = json!(format!("OU=Essai,{}", root()));
+    input["query"] = json!("GUID: 12345678-9abc-def0-1122-334455667788");
+    let q = Request::parse(&input).unwrap();
+    assert_eq!(q.base, input["base"]);
+    assert!(!q.recursive);
+    assert_eq!(
+        q.filter(),
+        r"(&(objectCategory=group)(objectGUID=\78\56\34\12\bc\9a\f0\de\11\22\33\44\55\66\77\88))"
+    );
+    input["query"] = json!("sid:S-1-5-32-544");
+    assert_eq!(
+        Request::parse(&input).unwrap().filter(),
+        r"(&(objectCategory=group)(objectSid=\01\02\00\00\00\00\00\05\20\00\00\00\20\02\00\00))"
+    );
+    input["prefix"] = json!(true);
+    assert!(Request::parse(&input).is_err());
+    input["prefix"] = json!(false);
+    for query in [
+        "guid:abc",
+        "sid:S-1-5-32-544*",
+        "sid:S-1-5-32-4294967296",
+        "sid:S-1-5-32-544)(name=*)",
+        "sid:S-1-5",
+    ] {
+        input["query"] = json!(query);
+        assert!(Request::parse(&input).is_err());
+    }
+}
 fn detail(kind: &str) -> Value {
     json!({"action":"DirectoryBrowse","op":"detail","kind":kind,
     "dn":format!("CN=Exemple,OU=Test,{}",root()),"id":"01010101-0101-0101-0101-010101010101"})
@@ -18,6 +50,59 @@ fn sample(category: &str) -> Object {
             super::super::ROOT
         ),
         ..Default::default()
+    }
+}
+
+#[test]
+fn field_rights_reuse_the_editor_allowlist_only_on_the_matching_detail() {
+    for (kind, category) in [
+        ("user", "Person"),
+        ("group", "Group"),
+        ("computer", "Computer"),
+    ] {
+        for full in [false, true] {
+            let input = if full { detail(kind) } else { list() };
+            let q = Request::parse(&input).unwrap();
+            let mut rows = Rows::new(&q);
+            let mut obj = sample(category);
+            if !full {
+                obj.dn = format!("CN=Exemple,{}", root())
+            }
+            obj.delegation = Delegation::read(
+                [
+                    "privateAttribute",
+                    "displayName",
+                    "telephoneNumber",
+                    "mEmBeR",
+                    "location",
+                    "accountExpires",
+                ]
+                .into_iter()
+                .map(|s| Some(s.to_owned())),
+            );
+            rows.push(obj).unwrap();
+            let result = rows.finish().unwrap();
+            assert!(!result.to_string().contains("privateAttribute"));
+            let row = &result["rows"][0];
+            assert_eq!(row.get("fieldRights").is_some(), full);
+            if full {
+                let hints = &row["fieldRights"];
+                assert_eq!(hints["description"], false);
+                for (key, target) in [
+                    ("phone", "user"),
+                    ("display", "user"),
+                    ("member", "group"),
+                    ("location", "computer"),
+                    ("accountExpires", "user"),
+                ] {
+                    if kind == target {
+                        assert_eq!(hints[key], true, "{key}");
+                    } else {
+                        assert!(hints.get(key).is_none());
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -402,6 +487,7 @@ fn contact_and_group_metadata_are_only_available_on_the_corresponding_detail() {
             obj.upn = "exemple@example.test".into();
             obj.mail = "contact@example.test".into();
             obj.manager = manager.clone();
+            obj.location = "Salle de test".into();
             obj.title = "Technicien".into();
             obj.phone = "000".into();
             obj.description = "Exemple".into();
@@ -410,8 +496,12 @@ fn contact_and_group_metadata_are_only_available_on_the_corresponding_detail() {
             rows.push(obj).unwrap();
             let row = &rows.finish().unwrap()["rows"][0];
             assert_eq!(row.get("description").is_some(), full);
-            for key in ["mail", "manager"] {
-                assert_eq!(row.get(key).is_some(), full && kind != "computer");
+            assert_eq!(row.get("mail").is_some(), full && kind != "computer");
+            assert_eq!(row.get("manager").is_some(), full);
+            assert_eq!(row.get("location").is_some(), full && kind == "computer");
+            if full && kind == "computer" {
+                assert_eq!(row["manager"], manager);
+                assert_eq!(row["location"], "Salle de test");
             }
             for key in ["upn", "phone", "title"] {
                 assert_eq!(row.get(key).is_some(), full && kind == "user");

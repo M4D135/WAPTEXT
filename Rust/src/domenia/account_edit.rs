@@ -1,0 +1,519 @@
+//! Les champs de la page servent à préparer un aperçu. Seule sa copie
+//! native, liée à la branche et à la fiche courantes, est exécutable.
+use super::*;
+mod attributes;
+use crate::{directory::account_edit as edits, studio::escape as e};
+use std::time::{Duration, Instant};
+const EXPIRED: &str = "Aperçu absent ou expiré. Vérifiez à nouveau l’intervention.";
+pub(super) struct Draft {
+    request: Value,
+    created: Instant,
+    branch: usize,
+}
+
+fn target(row: &Value) -> Value {
+    json!({"kind":row["kind"],"dn":row["dn"],"id":row["id"],"account":row["account"],"name":row["name"]})
+}
+
+impl State {
+    fn undo_target(&self, b: &Branch) -> Option<Value> {
+        use crate::directory::ou_undo::WINDOW;
+        if self.branch == 0
+            || !group_lifecycle::creatable(b)
+            || b.children.as_ref().is_some_and(|c| !c.is_empty())
+            || !b.warning.is_empty()
+            || b.guid.is_empty()
+        {
+            return None;
+        }
+        let now = OffsetDateTime::now_utc().unix_timestamp();
+        let held = self
+            .recent_ous
+            .get(&b.guid)
+            .is_some_and(|t| t.elapsed().as_secs() < WINDOW as u64);
+        let receipt = self.records.iter().any(|r| {
+            r["operation"] == "ouCreate"
+                && r["state"] == "verified"
+                && r["type"] == "action"
+                && r["dn"] == b.dn
+                && r["id"] == b.guid
+                && r["createdStamp"].is_string()
+                && r["time"].as_i64().is_some_and(|t| {
+                    now.checked_sub(t)
+                        .is_some_and(|age| (0..WINDOW).contains(&age))
+                })
+        });
+        (held || receipt)
+            .then(|| json!({"kind":"ou","id":b.guid,"name":b.name,"dn":b.dn,"account":""}))
+    }
+
+    pub(super) fn edit_request(&self, op: &str) -> Data {
+        let d = self
+            .edit_plan
+            .as_ref()
+            .filter(|d| {
+                self.tab == "search"
+                    && d.branch == self.branch
+                    && d.request["operation"] == op
+                    && d.created.elapsed() < Duration::from_secs(120)
+            })
+            .ok_or(EXPIRED)?;
+        let b = self.live_branch(self.branch)?;
+        let o = &d.request["object"];
+        if op == "ouCreate" {
+            if !group_lifecycle::creatable(b)
+                || group_lifecycle::parent(b) != field(o, "dn")
+                || b.guid != field(o, "id")
+            {
+                return Err(EXPIRED.into());
+            }
+        } else if op == "ouDelete" {
+            if self.undo_target(b).as_ref() != Some(o) {
+                return Err(EXPIRED.into());
+            }
+        } else if target(&self.recovery_object().ok_or(REREAD)?) != *o {
+            return Err(EXPIRED.into());
+        }
+        if op == "userMove"
+            && !self.branches.iter().any(|b| {
+                group_lifecycle::creatable(b)
+                    && d.request["destination"]["id"] == b.guid
+                    && d.request["destination"]["dn"] == b.dn
+            })
+        {
+            return Err(EXPIRED.into());
+        }
+        edits::question(&d.request)?;
+        Ok(d.request.clone())
+    }
+
+    pub(super) fn prepare_edit(&mut self, input: &Value, read: &mut Read) -> Result<(), String> {
+        self.edit_plan = None;
+        self.membership = None;
+        if self.tab != "search" {
+            return Err(STALE.into());
+        }
+        let b = self.live_branch(self.branch)?;
+        let verb = field(input, "op");
+        let op = edits::operation(verb).filter(|v| *v != verb).ok_or(STALE)?;
+        let form = input.as_object().ok_or(STALE)?;
+        let allowed: &[&str] = match op {
+            "userMove" => &["destination"],
+            "ouCreate" => &["name", "description"],
+            "directoryEdit" => &["field", "value", "clear"],
+            "accountExpiry" => &["value", "clear"],
+            _ => &[],
+        };
+        if form
+            .iter()
+            .any(|(k, v)| !v.is_string() || k != "op" && !allowed.contains(&k.as_str()))
+            || form.get("clear").is_some_and(|v| v != "1")
+        {
+            return Err(STALE.into());
+        }
+        let clear = input["clear"] == "1";
+        let value = field(
+            input,
+            if op == "ouCreate" {
+                "description"
+            } else {
+                "value"
+            },
+        );
+        if matches!(op, "directoryEdit" | "accountExpiry") && value.is_empty() != clear {
+            return Err(
+                "Indiquez une valeur ou cochez la suppression en laissant le champ vide.".into(),
+            );
+        }
+        let object = if op == "ouDelete" {
+            self.undo_target(b).ok_or(EXPIRED)?
+        } else if op == "ouCreate" {
+            if !group_lifecycle::creatable(b) {
+                return Err(STALE.into());
+            }
+            json!({"kind":"ou","id":b.guid,"name":field(input,"name"),"dn":group_lifecycle::parent(b),"account":""})
+        } else {
+            let row = self.recovery_object().ok_or(REREAD)?;
+            if row["kind"] != "group" && row["enabled"] != true {
+                return Err(REREAD.into());
+            }
+            target(&row)
+        };
+        let mut req = json!({"action":"DirectoryEditInspect","operation":op,"object":object,"field":field(input,"field"),"value":value,"clear":clear,"snapshot":null});
+        if op == "userMove" {
+            let index = field(input, "destination")
+                .parse::<usize>()
+                .map_err(|_| STALE)?;
+            let dest = self.live_branch(index)?;
+            if index == 0 || !group_lifecycle::creatable(dest) {
+                return Err(STALE.into());
+            }
+            req["destination"] = json!({"dn":dest.dn,"id":dest.guid});
+        }
+        let request = edits::preview(req, read)?;
+        self.edit_plan = Some(Draft {
+            request,
+            branch: self.branch,
+            created: Instant::now(),
+        });
+        Ok(())
+    }
+
+    pub(super) fn execute_edit(&mut self, input: &Value, read: &mut Read) -> Data {
+        let plan = self.recovery_request(input)?;
+        self.edit_plan = None;
+        let create = plan["operation"] == "ouCreate";
+        let deleting = plan["operation"] == "ouDelete";
+        if !create && !deleting {
+            self.detail = None;
+            self.groups.clear();
+            self.current_mut()?.past = true;
+        }
+        let receipt = intervention_receipt(read(&plan));
+        let id = field(&receipt, "id");
+        let failed = receipt["refused"] == true;
+        let mut verified = !failed && receipt["verified"] == true;
+        let mut message = field(&receipt, "message").to_owned();
+        if verified
+            && (!crate::directory::group_lifecycle::guid(id)
+                || if create {
+                    plan["snapshot"]["id"] == id
+                } else {
+                    plan["object"]["id"] != id
+                })
+            || message.is_empty()
+            || !receipt["verified"].is_boolean()
+        {
+            verified = false;
+            message =
+                "Identité ou résultat non confirmé. Contrôlez l’annuaire sans relancer la demande."
+                    .into();
+        }
+        if deleting {
+            self.recent_ous.remove(field(&plan["object"], "id"));
+            self.records.clear();
+            self.close();
+            self.position = None;
+            let old = self.branch;
+            self.branch = self.branches[old].parent;
+            if verified {
+                self.branches[old].live = false;
+                self.pins.remove(&old);
+                if let Some(children) = self.branches[self.branch].children.as_mut() {
+                    children.retain(|i| *i != old)
+                }
+            }
+            if self.load_children(self.branch, read).is_err()
+                || verified && self.branches.iter().any(|b| b.live && b.guid == id)
+            {
+                message.push_str(" Actualisez la branche parente après réplication.")
+            }
+        } else if verified && create {
+            if receipt["createdStamp"].is_string() {
+                self.recent_ous.retain(|_, when| {
+                    when.elapsed().as_secs() < crate::directory::ou_undo::WINDOW as u64
+                });
+                self.recent_ous.insert(id.to_owned(), Instant::now());
+            }
+            if self.load_children(self.branch, read).is_err()
+                || !self
+                    .branches
+                    .iter()
+                    .any(|b| b.live && b.parent == self.branch && b.guid == id)
+            {
+                message.push_str(" Actualisez la branche après réplication.")
+            }
+        } else if !create {
+            if !verified {
+                self.close()
+            } else if self.refresh_edit(&plan, read).is_err()
+                || !self
+                    .detail
+                    .as_ref()
+                    .is_some_and(|row| edits::matches_detail(&plan, row))
+            {
+                self.close();
+                message.push_str(" La fiche n’est pas encore à jour ou reste indisponible. Actualisez après réplication.");
+            }
+        }
+        Ok(json!({"verified":verified,"message":message,"failed":failed}))
+    }
+
+    fn refresh_edit(&mut self, plan: &Value, read: &mut Read) -> Result<(), String> {
+        if plan["operation"] == "userMove" {
+            let branch = self
+                .branches
+                .iter()
+                .position(|b| b.live && plan["destination"]["id"] == b.guid)
+                .ok_or(STALE)?;
+            self.close();
+            self.position = None;
+            self.branch = branch;
+            self.search(json!({"action":"DirectoryBrowse","op":"identity","id":plan["object"]["id"],"kind":"user"}),read,false,None)?;
+            self.preview = Some(0);
+        }
+        self.details(read)
+    }
+
+    fn user_move(&self, out: &mut String, row: &Value) {
+        let Some((_, source)) = crate::directory::split_dn(field(row, "dn")) else {
+            return;
+        };
+        if !source
+            .get(..3)
+            .is_some_and(|s| s.eq_ignore_ascii_case("OU="))
+        {
+            return;
+        }
+        out.push_str(r#"<details class="ad-edit ad-userMove"><summary>Déplacer l’utilisateur</summary>
+          <form><label class="field"><span>Destination dans l’arbre</span><select name="destination" required>
+          <option value="">Choisir une sous-unité…</option>"#);
+        let mut choices = 0;
+        for (i, b) in self.branches.iter().enumerate().skip(1) {
+            if group_lifecycle::creatable(b)
+                && !b.dn.eq_ignore_ascii_case(source)
+                && crate::directory::group_lifecycle::guid(&b.guid)
+            {
+                let _ = write!(out, r#"<option value="{i}">{}</option>"#, e(&b.dn));
+                choices += 1;
+            }
+        }
+        let _ = write!(
+            out,
+            r#"</select></label><button class="outline" data-op="prepareUserMove"{}>Vérifier le déplacement</button>
+            <small>Dépliez les branches dans l’arbre pour charger les destinations. Le compte conserve son nom.</small></form></details>"#,
+            if choices == 0 { " disabled" } else { "" }
+        );
+    }
+
+    pub(super) fn edit_tools(&self, out: &mut String) {
+        if let Some(d) = &self.edit_plan {
+            let op = field(&d.request, "operation");
+            let Ok(question) = edits::question(&d.request) else {
+                return;
+            };
+            let _ = write!(
+                out,
+                r#"<section class="card ad-edit-plan ad-{op}"><h2>Vérifier avant confirmation</h2><p>{}</p><small>La confirmation expire après deux minutes. Aucune écriture à ce stade.</small><div class="actions"><button class="outline" data-op="cancelEditPlan">Annuler</button><button class="danger" data-op="{op}">Confirmer…</button></div></section>"#,
+                e(&question)
+            );
+            return;
+        }
+        let Some(b) = self
+            .branches
+            .get(self.branch)
+            .filter(|b| group_lifecycle::creatable(b))
+        else {
+            return;
+        };
+        let _ = write!(
+            out,
+            r#"<details class="ad-edit ad-ouCreate"><summary>Créer une sous-unité</summary>
+            <p class="mono">{}</p><form>
+            <label class="field"><span>Nom de l’unité</span><input name="name" maxlength="64" required autocomplete="off"></label>
+            <label class="field"><span>Description facultative</span><input name="description" maxlength="256" autocomplete="off"></label>
+            <button class="outline" data-op="prepareOuCreate">Vérifier la création</button></form></details>"#,
+            e(group_lifecycle::parent(b))
+        );
+        if self.undo_target(b).is_some() {
+            out.push_str(r#"<details class="ad-edit ad-ouDelete"><summary>Annuler la création de cette unité</summary>
+            <p>Uniquement dans les deux heures suivant une création vérifiée, si l’unité reste vide, inchangée et sans lien de stratégie.</p>
+            <button class="outline" data-op="prepareOuDelete">Vérifier avant suppression</button></details>"#);
+        }
+    }
+
+    pub(super) fn edit_fields(&self, out: &mut String, row: &Value) {
+        if self.edit_plan.is_some()
+            || self.group_plan.is_some()
+            || row["kind"] != "group" && row["enabled"] != true
+        {
+            return;
+        }
+        out.push_str(
+            r#"<details class="ad-edit ad-directoryEdit"><summary>Corriger la fiche</summary><form>
+          <label class="field"><span>Champ</span><select name="field">"#,
+        );
+        for (key, label) in edits::fields(field(row, "kind")) {
+            let _ = write!(out, r#"<option value="{key}">{label}</option>"#);
+        }
+        out.push_str("</select></label>");
+        attributes::panel(out, row);
+        out.push_str(r#"
+          <label class="field"><span>Nouvelle valeur</span><input name="value" maxlength="256" autocomplete="off"></label>
+          <label><input type="checkbox" name="clear" value="1"> Effacer le champ</label>
+          <button class="outline" data-op="prepareDirectoryEdit">Vérifier la correction</button>
+          <small>Un champ par intervention. Pour effacer sa valeur, laissez la saisie vide et cochez la case.</small>
+          </form></details>"#);
+        if row["kind"] == "group" {
+            return;
+        }
+        if row["kind"] == "user" {
+            self.user_move(out, row);
+            out.push_str(r#"<details class="ad-edit ad-accountExpiry"><summary>Modifier l’expiration du compte</summary><form>
+              <label class="field"><span>Dernier jour d’accès inclus · UTC</span><input type="date" name="value"></label>
+              <label><input type="checkbox" name="clear" value="1"> Supprimer l’échéance</label>
+              <button class="outline" data-op="prepareAccountExpiry">Vérifier l’échéance</button></form></details>"#);
+        }
+        out.push_str(r#"<div class="actions">"#);
+        if row["kind"] == "user" && row["mustChange"] != true && row["pwdNever"] != true {
+            out.push_str(r#"<button class="outline ad-accountForceChange" data-op="prepareAccountForceChange">Exiger un nouveau mot de passe…</button>"#);
+        }
+        out.push_str(r#"<button class="outline ad-accountDisable" data-op="prepareAccountDisable">Désactiver le compte…</button></div>"#);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    const ID: &str = "abbbbbbb-1111-4333-8444-aaaaaaaaaaaa";
+    const OTHER: &str = "11111111-2222-4333-8444-555555555555";
+    fn row() -> Value {
+        json!({"kind":"user","id":ID,"name":"Exemple","account":"exemple","enabled":true,
+        "dn":format!("CN=Exemple,{}",crate::enterprise::active().scope),"flags":512,"title":"Avant"})
+    }
+    fn no_read(_: &Value) -> Data {
+        panic!("Consultation inattendue")
+    }
+    fn card() -> State {
+        let mut s = State::default();
+        for form in [
+            json!({"op":"list","kind":"user"}),
+            json!({"op":"peek","key":"0"}),
+            json!({"op":"detail"}),
+        ] {
+            s.run(&form, &[], &[], &mut |q| {
+                Ok(json!({"op":q["op"],"base":q["base"],"rows":[row()]}))
+            })
+            .unwrap();
+        }
+        s
+    }
+    fn input() -> Value {
+        json!({"op":"prepareDirectoryEdit","field":"title","value":"Après <&>"})
+    }
+    fn inspect(q: &Value) -> Data {
+        assert_eq!(q["action"], "DirectoryEditInspect");
+        assert_eq!(q["object"]["id"], ID);
+        Ok(json!({"id":ID,"stamp":format!("{OTHER}:15"),"before":"Avant","link":"","linkedId":""}))
+    }
+    #[test]
+    fn preview_is_bound_to_the_card_and_never_uses_an_external_target() {
+        let mut s = card();
+        let action = json!({"op":"directoryEdit"});
+        for forged in [
+            json!({"op":"prepareAccountDisable","account":"autre"}),
+            json!({"op":"prepareDirectoryEdit","field":"userAccountControl","value":"512"}),
+            json!({"op":"prepareAccountExpiry","value":""}),
+            json!({"op":"prepareDirectoryEdit","field":"title","value":"Après","clear":"1"}),
+        ] {
+            assert!(s.run(&forged, &[], &[], &mut no_read).is_err());
+        }
+        let result = s.run(&input(), &[], &[], &mut inspect).unwrap();
+        let html = field(&result, "html");
+        assert!(html.contains("Après &lt;&amp;&gt;") && !html.contains("Après <&>"));
+        assert!(s
+            .recovery_request(&json!({"op":"directoryEdit","value":"autre"}))
+            .is_err());
+        assert!(s.recovery_request(&json!({"op":"accountDisable"})).is_err());
+        let d = s.edit_plan.as_mut().unwrap();
+        d.created = Instant::now() - Duration::from_secs(121);
+        assert!(s.recovery_request(&action).is_err());
+        s.run(&input(), &[], &[], &mut inspect).unwrap();
+        s.run(&json!({"op":"cancelEditPlan"}), &[], &[], &mut no_read)
+            .unwrap();
+        assert!(s.recovery_request(&action).is_err());
+        s.run(&input(), &[], &[], &mut inspect).unwrap();
+        s.detail.as_mut().unwrap()["id"] = json!(OTHER);
+        assert!(s.recovery_request(&action).is_err());
+    }
+    #[test]
+    fn move_uses_only_loaded_ou_and_reopens_the_same_user_by_guid() {
+        let mut s = card();
+        let base = &crate::enterprise::active().scope;
+        let destination = format!("OU=Cible,{base}");
+        let form = json!({"op":"prepareUserMove","destination":"1"});
+        assert!(s.run(&form, &[], &[], &mut no_read).is_err());
+        s.branches.push(Branch {
+            dn: destination.clone(),
+            guid: OTHER.into(),
+            name: "Cible".into(),
+            live: true,
+            ..Branch::default()
+        });
+        s.branches[0].children = Some(vec![1]);
+        for bad in [
+            json!({"op":"prepareUserMove","destination":destination}),
+            json!({"op":"prepareUserMove","destination":"1","dn":destination}),
+            json!({"op":"prepareUserMove","destination":"0"}),
+        ] {
+            assert!(s.run(&bad, &[], &[], &mut no_read).is_err());
+        }
+        let mut preflight = |q: &Value| {
+            assert_eq!(q["action"], "DirectoryEditInspect");
+            assert_eq!(q["destination"], json!({"id":OTHER,"dn":destination}));
+            Ok(
+                json!({"id":ID,"stamp":format!("{OTHER}:14"),"before":"Exemple","link":destination,"linkedId":OTHER}),
+            )
+        };
+        s.run(&form, &[], &[], &mut preflight).unwrap();
+        let command = json!({"op":"userMove"});
+        s.branches[1].live = false;
+        assert!(s.recovery_request(&command).is_err());
+        s.branches[1].live = true;
+        s.run(&form, &[], &[], &mut preflight).unwrap();
+        let expected = s.recovery_request(&command).unwrap();
+        let mut calls = 0;
+        let response = s
+            .run(&command, &[], &[], &mut |q| {
+                calls += 1;
+                if calls == 1 {
+                    assert_eq!(q, &expected);
+                    return Ok(json!({"verified":true,"id":ID,"message":"Déplacement vérifié"}));
+                }
+                assert_eq!(q["id"], ID);
+                assert_eq!(q["op"], if calls == 2 { "identity" } else { "detail" });
+                let mut moved = row();
+                moved["dn"] = json!(format!("CN=Exemple,{destination}"));
+                Ok(json!({"op":if calls==2{"list"}else{"detail"},"rows":[moved]}))
+            })
+            .unwrap();
+        assert_eq!(response["verified"], true);
+        assert_eq!(calls, 3);
+        assert_eq!(s.branch, 1);
+        assert_eq!(
+            s.detail.as_ref().unwrap()["dn"],
+            format!("CN=Exemple,{destination}")
+        );
+        assert!(s.recovery_request(&command).is_err());
+    }
+    #[test]
+    fn one_shot_edit_checks_receipt_and_distinguishes_loss_from_rejection() {
+        for expected in ["verified", "unknown", "refused", "different"] {
+            let mut s = card();
+            s.run(&input(), &[], &[], &mut inspect).unwrap();
+            let command = json!({"op":"directoryEdit"});
+            let native = s.recovery_request(&command).unwrap();
+            let mut calls = 0;
+            let response=s.run(&command,&[],&[],&mut |q|{
+                calls+=1;
+                if calls==1{
+                    assert_eq!(q,&native);
+                    return match expected{
+                        "unknown"=>Err("Connexion interrompue.".into()),
+                        "refused"=>Ok(json!({"verified":false,"refused":true,"message":"Refus"})),
+                        _=>Ok(json!({"verified":true,"id":if expected=="different"{OTHER}else{ID},"message":"Contrôle"}))
+                    }
+                }
+                assert_eq!(q["op"],"detail");
+                let mut detail=row();
+                detail["title"]=json!("Après <&>");
+                Ok(json!({"op":"detail","rows":[detail]}))
+            }).unwrap();
+            assert_eq!(calls, if expected == "verified" { 2 } else { 1 });
+            assert_eq!(response["verified"], expected == "verified");
+            assert_eq!(response["failed"], expected == "refused");
+            assert_eq!(s.detail.is_some(), expected == "verified");
+            assert!(s.recovery_request(&command).is_err())
+        }
+    }
+}

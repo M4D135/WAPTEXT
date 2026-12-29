@@ -1,0 +1,175 @@
+//! Diagnostic explicite. Une lecture RootDSE sur la session, une seconde
+//! uniquement si Windows identifie un PDC distinct du même domaine.
+use super::*;
+use crate::directory;
+
+const REFUSED: &str = "Diagnostic limité aux contrôleurs de session et au PDC du domaine courant.";
+
+#[cfg(any(test, windows))]
+pub(in crate::directory) struct Root {
+    pub(in crate::directory) dc: String,
+    pub(in crate::directory) sync: String,
+    pub(in crate::directory) catalog: String,
+    pub(in crate::directory) clock: String,
+}
+
+#[cfg(any(test, windows))]
+fn flag(value: &str) -> Option<bool> {
+    if value.eq_ignore_ascii_case("TRUE") {
+        Some(true)
+    } else if value.eq_ignore_ascii_case("FALSE") {
+        Some(false)
+    } else {
+        None
+    }
+}
+
+#[cfg(any(test, windows))]
+fn collect(
+    domain: &str,
+    lookup: impl FnOnce(&str) -> Option<String>,
+    mut read: impl FnMut(Option<&str>) -> Result<Root>,
+    check: &dyn Fn() -> Result<()>,
+) -> Data {
+    let mut rows = Vec::new();
+    let mut query = |target: Option<&str>| -> Data {
+        check()?;
+        let started = Instant::now();
+        let result = read(target);
+        let ms = started.elapsed().as_millis() as u64;
+        check()?;
+        match result {
+            Ok(root) if controller(&root.dc,domain) && target.is_none_or(|name|name.eq_ignore_ascii_case(&root.dc)) => {
+                let clock=directory::card::changed(&root.clock).map(|(_,t)|precise_utc(t));
+                Ok(json!({"source":root.dc,"ms":ms,"available":true,
+                    "sync":flag(&root.sync),"catalog":flag(&root.catalog),"clock":clock}))
+            }
+            Err(_) if target.is_some()=>Ok(json!({"source":target,"ms":ms,"available":false})),
+            _=>Err("Contrôleur de session indisponible ou identité de domaine non confirmée. État inconnu.".into())
+        }
+    };
+    let first = query(None)?;
+    let pdc = lookup(domain).filter(|name| controller(name, domain));
+    check()?;
+    let same = pdc.as_deref().is_some_and(|name| {
+        first["source"]
+            .as_str()
+            .is_some_and(|dc| name.eq_ignore_ascii_case(dc))
+    });
+    rows.push(first);
+    if let Some(name) = pdc.as_deref().filter(|_| !same) {
+        rows.push(query(Some(name))?);
+    }
+    Ok(json!({"rows":rows,"pdcKnown":pdc.is_some()}))
+}
+
+impl Directory {
+    pub(crate) fn read_health(&self, req: &Value, stop: &(dyn Fn() -> bool + Sync)) -> Data {
+        if req != &json!({"action":"DirectoryHealth"}) {
+            return Err(REFUSED.into());
+        }
+        permitted(false)?;
+        if stop() {
+            return Err(browse::CANCELLED.into());
+        }
+        #[cfg(not(windows))]
+        {
+            Err(directory::WINDOWS.into())
+        }
+        #[cfg(windows)]
+        self.with_account(directory::Scope::Directory, |credential| {
+            if credential.is_some_and(|c| !c.domain_account()) {
+                return Err(directory::CREDENTIAL.into());
+            }
+            directory::system::with_user(credential, || {
+                let start = Instant::now();
+                let check = || {
+                    if stop() {
+                        Err(browse::CANCELLED.into())
+                    } else if start.elapsed() >= Duration::from_secs(30) {
+                        Err(TIMEOUT.into())
+                    } else {
+                        Ok(())
+                    }
+                };
+                collect(
+                    &active().domain,
+                    pdc,
+                    |dc| directory::ldap::health_root(dc, &check),
+                    &check,
+                )
+            })
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn sample() -> Root {
+        Root {
+            dc: "dc.example.test".into(),
+            sync: "TRUE".into(),
+            catalog: "false".into(),
+            clock: "20260622145634.0Z".into(),
+        }
+    }
+    #[test]
+    fn no_external_targets_and_no_duplicate_reads() {
+        let directory = Directory::default();
+        assert_eq!(
+            directory.read_health(
+                &json!({"action":"DirectoryHealth","server":"dc.example.test"}),
+                &|| false
+            ),
+            Err(REFUSED.into())
+        );
+        for candidate in ["DC.example.test", "dc.invalid", "other.dc.example.test"] {
+            let data = collect(
+                "example.test",
+                |_| Some(candidate.into()),
+                |target| {
+                    assert!(target.is_none());
+                    Ok(sample())
+                },
+                &|| Ok(()),
+            )
+            .unwrap();
+            assert_eq!(data["rows"].as_array().unwrap().len(), 1);
+            assert_eq!(data["rows"][0]["sync"], true);
+            assert_eq!(data["rows"][0]["catalog"], false);
+            assert_eq!(data["rows"][0]["clock"], "22/06/2026 · 14:56:34 UTC");
+            assert_eq!(data["pdcKnown"], candidate == "DC.example.test");
+        }
+    }
+    #[test]
+    fn unavailable_or_incomplete_readings_are_never_reported_as_healthy() {
+        let data = collect(
+            "example.test",
+            |_| Some("pdc.example.test".into()),
+            |target| {
+                if target.is_some() {
+                    Err("PRIVATE".into())
+                } else {
+                    Ok(Root {
+                        sync: "1".into(),
+                        catalog: String::new(),
+                        clock: "broken".into(),
+                        ..sample()
+                    })
+                }
+            },
+            &|| Ok(()),
+        )
+        .unwrap();
+        for key in ["clock", "sync", "catalog"] {
+            assert!(data["rows"][0][key].is_null())
+        }
+        assert_eq!(data["rows"][1]["available"], false);
+        assert!(!data.to_string().contains("PRIVATE"));
+        assert!(collect("example.test", |_| None, |_| panic!(), &|| Err(
+            "Annulé".into()
+        ))
+        .is_err());
+    }
+}

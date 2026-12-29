@@ -1,0 +1,383 @@
+//! Comparer deux parcours explicitement relus. Les fiches datées restent
+//! intactes. Un DN seul ne suffit pas à reconnaître un groupe recréé.
+use super::*;
+use crate::{directory::relation_in_scope, studio::escape as e};
+
+/// Repères fonctionnels uniquement. Afficher cette aide ne sonde aucun
+/// service et ne remplace ni les contrôles de la fiche ni ceux du serveur.
+pub(super) fn rights_panel(out: &mut String) {
+    const LDAP: &str = "LDAP signé et chiffré";
+    const DIRECTORY: &str = "Annuaire";
+    let rows = [
+        ("Arbre, recherche et fiche",DIRECTORY,"Lister les objets de la branche et lire les propriétés demandées.",LDAP),
+        ("Comparer les groupes",DIRECTORY,"Lire les liens et identifiants des groupes du parcours. Un lien illisible laisse le résultat indéterminé.",LDAP),
+        ("État des contrôleurs",DIRECTORY,"Lire les propriétés RootDSE publiées par le contrôleur de session et le PDC identifié.",LDAP),
+        ("Dernière connexion",DIRECTORY,"Lire la date locale du compte sur le contrôleur de session et le PDC identifié.",LDAP),
+        ("Verrouillages récents",DIRECTORY,"Lire le journal Sécurité du contrôleur retenu. L’accès à la fiche ne suffit pas.","LDAP puis journal Windows distant · RPC avec Kerberos"),
+        ("Modifier une fiche",DIRECTORY,"Écrire la propriété choisie sur cet objet. Un changement de responsable demande aussi la lecture de la personne.",LDAP),
+        ("Activer ou désactiver",DIRECTORY,"Écrire les indicateurs du compte. Les protections du serveur et les règles de la console restent applicables.",LDAP),
+        ("Déverrouiller un utilisateur",DIRECTORY,"Écrire l’état de verrouillage du compte utilisateur.",LDAP),
+        ("Échéance ou changement obligatoire",DIRECTORY,"Écrire la date d’expiration du compte ou le marqueur de changement du mot de passe, selon l’action.",LDAP),
+        ("Changer le mot de passe",DIRECTORY,"Droit de changement et connaissance du mot de passe actuel.",LDAP),
+        ("Réinitialiser le mot de passe",DIRECTORY,"Droit étendu de réinitialisation. Vérifier aussi le droit d’imposer le prochain changement si demandé.",LDAP),
+        ("Ajouter ou retirer un membre",DIRECTORY,"Modifier les membres sur le groupe concerné. Le droit d’écrire sur la fiche du membre ne suffit pas.",LDAP),
+        ("Créer un groupe ou une unité",DIRECTORY,"Créer un objet de la classe demandée dans l’unité parente.",LDAP),
+        ("Supprimer un groupe",DIRECTORY,"Supprimer l’objet ou un enfant de cette classe dans son unité. Les protections et les liens détectés peuvent bloquer l’opération.",LDAP),
+        ("Déplacer un objet",DIRECTORY,"Écrire son nom, créer un enfant de cette classe à destination et disposer du droit de suppression sur l’objet ou au départ.",LDAP),
+        ("Renommer un poste distant",DIRECTORY,"Disposer des droits de renommage sur le poste et sur son compte dans le domaine.","LDAP et API Windows du poste distant"),
+        ("Lire un mot de passe géré","LAPS","Lire la propriété protégée et, si nécessaire, disposer du droit de déchiffrement.","LDAP signé et chiffré puis déchiffrement Windows si nécessaire"),
+    ];
+    out.push_str(r#"<details class="card ad-rights"><summary>Quelles autorisations pour chaque opération ?</summary><p>Prérequis à vérifier avec le profil affecté dans Configuration → Comptes. Les droits réels dépendent de l’objet et de la délégation. Cette aide ne teste aucun accès.</p><div class="ws-scroll"><table aria-label="Prérequis des opérations d’annuaire"><thead><tr><th>Opération</th><th>Profil</th><th>Droit à vérifier</th><th>Transport</th></tr></thead><tbody>"#);
+    for (operation, account, permission, transport) in rows {
+        let _ = write!(
+            out,
+            r#"<tr><th scope="row">{operation}</th><td>{account}</td><td>{permission}</td><td>{transport}</td></tr>"#
+        );
+    }
+    out.push_str("</tbody></table></div><small>Les droits WAPT et le statut d’administrateur local ne prouvent aucune délégation d’annuaire. Une autorisation ne réactive pas une fonction désactivée.</small></details>");
+}
+
+pub(super) fn field_rights(out: &mut String, row: &Value) {
+    let rights = &row["fieldRights"];
+    let Some(rights) = rights.as_object() else {
+        out.push_str(r#"<small class="ad-field-rights ad-delegation">Droits sur les champs de la fiche inconnus. La liste des attributs modifiables est absente ou incomplète.</small>"#);
+        return;
+    };
+    let kind = field(row, "kind");
+    let count = rights
+        .values()
+        .filter(|v| v.as_bool() == Some(true))
+        .count();
+    let _ = write!(
+        out,
+        r#"<details class="ad-field-rights ad-delegation"><summary>Droits sur les champs de la fiche · {count} sur {} signalés modifiables</summary><p>Indications de l’annuaire pour le compte actif et l’objet relu. Les délégations héritées et le propriétaire ne sont pas détaillés.</p><div class="ws-scroll"><table><thead><tr><th>Champ ou opération</th><th>Écriture</th></tr></thead><tbody>"#,
+        rights.len()
+    );
+    let mut add = |key: &str, title: &str| {
+        let state = match rights.get(key).and_then(Value::as_bool) {
+            Some(true) => "Signalée",
+            Some(false) => "Non signalée",
+            None => "Inconnue",
+        };
+        let _ = write!(
+            out,
+            "<tr><th scope=\"row\">{}</th><td>{state}</td></tr>",
+            e(title)
+        );
+    };
+    for (key, label) in crate::directory::account_edit::fields(kind) {
+        add(key, label);
+    }
+    if kind == "user" {
+        add("accountExpires", "Expiration du compte");
+        add(
+            "pwdLastSet",
+            "Changement obligatoire à la prochaine connexion",
+        );
+    } else if kind == "group" {
+        add("member", "Membres directs du groupe");
+    }
+    out.push_str("</tbody></table></div><small>La modification de l’objet reste soumise aux règles du serveur et aux contrôles de la console. Le droit de réinitialiser un mot de passe n’est pas déduit de ces champs.</small></details>");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn operations_matrix_starts_collapsed_and_makes_no_grants() {
+        let mut html = String::new();
+        rights_panel(&mut html);
+        assert!(html.starts_with(r#"<details class="card ad-rights">"#));
+        assert!(!html.contains("<button") && !html.contains("data-op="));
+        for needle in [
+            "Droit à vérifier",
+            "Profil",
+            "Transport",
+            "changement",
+            "réinitialisation",
+            "RPC avec Kerberos",
+            "LDAP signé et chiffré",
+            "LAPS",
+            "ne teste aucun accès",
+        ] {
+            assert!(html.contains(needle), "{needle}");
+        }
+    }
+    #[test]
+    fn attribute_hints_do_not_offer_changes_or_infer_password_reset_rights() {
+        let mut html = String::new();
+        field_rights(
+            &mut html,
+            &json!({"kind":"group","fieldRights":{"member":true,"description":false}}),
+        );
+        assert!(html.contains("Membres directs du groupe") && html.contains("Non signalée"));
+        assert!(!html.contains("<button") && !html.contains("Expiration du compte"));
+        html.clear();
+        field_rights(&mut html, &json!({"kind":"user"}));
+        assert!(html.contains("inconnus") && !html.contains("Non signalée"));
+    }
+}
+
+fn account_card(row: &Value) -> bool {
+    matches!(field(row, "kind"), "user" | "computer")
+        && relation_in_scope(field(row, "dn"))
+        && !field(row, "id").is_empty()
+}
+
+fn comparable(a: &Value, b: &Value) -> bool {
+    account_card(a)
+        && account_card(b)
+        && a["kind"] == b["kind"]
+        && !field(a, "id").eq_ignore_ascii_case(field(b, "id"))
+        && field(a, "dn").to_lowercase() != field(b, "dn").to_lowercase()
+}
+
+impl State {
+    pub(super) fn compare_nested(&mut self, input: &Value, query: &mut Read) -> Result<(), String> {
+        let [Some(a), Some(b)] = &mut self.pair else {
+            return Err(STALE.into());
+        };
+        if self.tab != "comparison"
+            || input.as_object().map(|o| o.len()) != Some(1)
+            || !comparable(a, b)
+        {
+            return Err(STALE.into());
+        }
+        a["nested"] = Value::Null;
+        b["nested"] = Value::Null;
+        let left = groups::read_paths(a, "groups", query)?;
+        let right = groups::read_paths(b, "groups", query)?;
+        a["nested"] = left;
+        b["nested"] = right;
+        Ok(())
+    }
+
+    pub(super) fn explain_group(&mut self, input: &Value, query: &mut Read) -> Result<(), String> {
+        let row = self.recovery_object().filter(account_card).ok_or(STALE)?;
+        let term = field(input, "lookup");
+        if input.as_object().map(|o| o.len()) != Some(2)
+            || term.is_empty()
+            || term.chars().count() > 128
+            || term.chars().any(char::is_control)
+        {
+            return Err("Indiquez le nom exact ou l’identifiant du groupe.".into());
+        }
+        let detail = self.detail.as_mut().ok_or(STALE)?;
+        detail["nested"] = Value::Null;
+        let reply = query(
+            &json!({"action":"DirectoryBrowse","op":"list","base":"","kind":"group",
+            "query":term,"prefix":false,"recursive":true}),
+        )?;
+        let (found, warning) = rows(reply, "list", "")?;
+        if found.len() != 1
+            || !warning.is_empty()
+            || found[0]["kind"] != "group"
+            || !relation_in_scope(field(&found[0], "dn"))
+        {
+            return Err("Appartenance indéterminée. Groupe absent, ambigu ou inaccessible. Essayez son GUID dans le périmètre géré.".into());
+        }
+        let mut reply = groups::read_paths(&row, "groups", query)?;
+        reply["explain"] = json!({"id":found[0]["id"],"dn":found[0]["dn"]});
+        detail["nested"] = reply;
+        Ok(())
+    }
+}
+
+struct Link<'a> {
+    dn: &'a str,
+    role: &'static str,
+    path: &'a [Value],
+    privileged: bool,
+}
+
+impl Link<'_> {
+    fn render(&self, out: &mut String) {
+        let _ = write!(out, "<strong>{}</strong>", self.role);
+        if self.privileged {
+            out.push_str(" · Groupe à privilèges");
+        }
+        if !self.path.is_empty() {
+            let _ = write!(
+                out,
+                "<details><summary>Chemin · {} niveaux</summary><ol>",
+                self.path.len()
+            );
+            for name in self.path.iter().filter_map(Value::as_str) {
+                let _ = write!(out, r#"<li class="mono">{}</li>"#, e(name));
+            }
+            out.push_str("</ol></details>");
+        }
+    }
+}
+
+struct Memberships<'a> {
+    by_id: BTreeMap<&'a str, Link<'a>>,
+    unknown: bool,
+}
+
+impl<'a> Memberships<'a> {
+    fn from_read(reply: &'a Value) -> Self {
+        let mut by_id = BTreeMap::new();
+        let primary = field(reply, "primary");
+        let mut unknown = reply["partial"] != false || primary.is_empty();
+        let verified = reply["verified"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|v| (field(v, "dn").to_lowercase(), v))
+            .collect::<BTreeMap<_, _>>();
+        let mut add = |dn: &'a str, role: &'static str, path: &'a [Value]| {
+            if let Some(&group) = verified.get(&dn.to_lowercase()) {
+                let id = field(group, "id");
+                by_id.insert(
+                    id,
+                    Link {
+                        dn,
+                        role,
+                        path,
+                        privileged: group["privileged"] == true,
+                    },
+                );
+            } else {
+                unknown = true;
+            }
+        };
+        for name in reply["direct"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+        {
+            add(name, "Direct", &[]);
+        }
+        if !primary.is_empty() {
+            add(primary, "Principal", &[]);
+        }
+        for path in reply["paths"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_array)
+        {
+            if let Some(name) = path.last().and_then(Value::as_str) {
+                let via_primary = path.first().and_then(Value::as_str) == Some(primary);
+                add(
+                    name,
+                    if via_primary {
+                        "Indirect via le groupe principal"
+                    } else {
+                        "Indirect"
+                    },
+                    path,
+                );
+            }
+        }
+        Self { by_id, unknown }
+    }
+
+    fn show(&self, out: &mut String, id: &str, expected_dn: &str) {
+        if let Some(link) = self.by_id.get(id) {
+            if link.dn.eq_ignore_ascii_case(expected_dn) {
+                link.render(out);
+            } else {
+                out.push_str("Indéterminé · chemin modifié entre les lectures");
+            }
+        } else if self.unknown
+            || self
+                .by_id
+                .values()
+                .any(|link| link.dn.eq_ignore_ascii_case(expected_dn))
+        {
+            out.push_str("Indéterminé · lecture incomplète ou identité différente");
+        } else {
+            out.push_str("Aucun lien observé dans le périmètre");
+        }
+    }
+}
+
+pub(super) fn summary(out: &mut String, row: &Value) {
+    let reply = &row["nested"];
+    let links = Memberships::from_read(reply);
+    if let Some(target) = reply.get("explain") {
+        let _ = write!(
+            out,
+            r#"<div class="note" role="status"><h4>Appartenance · {}</h4>"#,
+            e(field(target, "dn"))
+        );
+        links.show(out, field(target, "id"), field(target, "dn"));
+        out.push_str("</div>");
+    }
+    if account_card(row) {
+        if let Some(group) = links.by_id.values().find(|link| link.role == "Principal") {
+            let _ = write!(out, "<p>Groupe principal · {}</p>", e(group.dn));
+        } else {
+            out.push_str("<p>Groupe principal indéterminé ou hors périmètre.</p>");
+        }
+    }
+    let marked = links
+        .by_id
+        .values()
+        .filter(|link| link.privileged)
+        .collect::<Vec<_>>();
+    if !marked.is_empty() {
+        out.push_str("<details><summary>Groupes à privilèges reconnus par SID</summary><ul>");
+        for link in marked {
+            let _ = write!(out, "<li>{} · ", e(link.dn));
+            link.render(out);
+            out.push_str("</li>");
+        }
+        out.push_str("</ul></details>");
+    }
+    out.push_str("<small>Seuls les groupes d’administration à SID reconnu sont signalés. D’autres groupes peuvent donner des accès sensibles.</small>");
+}
+
+pub(super) fn comparison(out: &mut String, a: &Value, b: &Value) {
+    if !comparable(a, b) {
+        out.push_str("<p>Pour les accès indirects, choisissez deux utilisateurs distincts ou deux postes distincts du périmètre actif.</p>");
+        return;
+    }
+    out.push_str(r#"<div class="actions"><button class="outline" data-op="compareNested">Relire et comparer les appartenances</button></div><small>Relit les deux comptes et leurs groupes dans l’annuaire. Les fiches datées ci-dessus restent inchangées.</small>"#);
+    let (a, b) = (&a["nested"], &b["nested"]);
+    if !a.is_object() || !b.is_object() {
+        return;
+    }
+    let (left, right) = (Memberships::from_read(a), Memberships::from_read(b));
+    let mut ids = left
+        .by_id
+        .keys()
+        .chain(right.by_id.keys())
+        .copied()
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect::<Vec<_>>();
+    let link = |id: &str| left.by_id.get(id).or_else(|| right.by_id.get(id)).unwrap();
+    ids.sort_by_cached_key(|id| (!link(id).privileged, link(id).dn.to_lowercase()));
+    let _ = write!(
+        out,
+        r#"<h3>Groupes directs, principaux et indirects · {}</h3><p>Identités vérifiées par GUID. A · {} · B · {}</p>"#,
+        ids.len(),
+        e(field(a, "when")),
+        e(field(b, "when"))
+    );
+    if left.unknown || right.unknown {
+        out.push_str(r#"<p class="ws-alert">Comparaison partielle. Certaines identités ou certains chemins restent indéterminés. Vérifiez le périmètre et les droits de lecture.</p>"#);
+    }
+    if ids.is_empty() {
+        out.push_str("<p>Aucun groupe vérifié pour ces deux lectures.</p>");
+        return;
+    }
+    out.push_str(r#"<div class="ws-scroll"><table><thead><tr><th>Groupe</th><th>A</th><th>B</th></tr></thead><tbody>"#);
+    for id in ids {
+        let name = link(id).dn;
+        let _ = write!(
+            out,
+            r#"<tr><th scope="row" class="mono">{}</th><td>"#,
+            e(name)
+        );
+        left.show(out, id, name);
+        out.push_str("</td><td>");
+        right.show(out, id, name);
+        out.push_str("</td></tr>");
+    }
+    out.push_str("</tbody></table></div><small>Seuls les groupes à privilèges reconnus sont signalés. Cette lecture ne calcule aucun droit effectif.</small>");
+}

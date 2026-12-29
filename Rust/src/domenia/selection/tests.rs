@@ -1,0 +1,215 @@
+use super::*;
+
+fn user(i: usize) -> Value {
+    let name = format!("exemple-{i:03}");
+    json!({"kind":"user", "id":format!("aaaaaaaa-1111-4333-8444-{i:012}"),
+        "dn":format!("CN={name},{}", crate::enterprise::active().scope),
+        "account":name,"name":name,"enabled":false,"flags":514,
+        "locked":true,"lockout":"134000000000000000"})
+}
+
+fn read(s: &mut State, op: &str, rows: &[Value]) -> Value {
+    s.run(&json!({"op":op,"kind":"user"}), &[], &[], &mut |q| {
+        assert_eq!(q["action"], "DirectoryBrowse");
+        assert_eq!(q["op"], "list");
+        Ok(json!({"op":"list","rows":rows}))
+    })
+    .unwrap()
+}
+
+fn local(s: &mut State, input: Value) -> Data {
+    s.run(&input, &[], &[], &mut |_| {
+        panic!("Lecture ou modification inattendue")
+    })
+}
+
+fn run(s: &mut State, op: &str) -> Value {
+    local(s, json!({"op":op})).unwrap()
+}
+
+fn review(s: &mut State, row: &Value) -> Value {
+    s.run(&json!({"op":"adReviewNext"}), &[], &[], &mut |q| {
+        assert_eq!(q["action"], "DirectoryBrowse");
+        assert_eq!(q["op"], "detail");
+        assert_eq!(q["id"], row["id"]);
+        Ok(json!({"op":"detail","rows":[row]}))
+    })
+    .unwrap()
+}
+
+#[test]
+fn bounded_page_filter_export_and_refresh_keep_guids_only() {
+    let mut s = State::default();
+    let mut rows: Vec<_> = (0..=LIMIT).map(user).collect();
+    let html = read(&mut s, "list", &rows);
+    assert!(field(&html, "html").contains("Verrouillés · 101"));
+    assert!(local(&mut s, json!({"op":"adPick","key":"40"})).is_err());
+    run(&mut s, "adPickPage");
+    assert_eq!(s.selection.len(), SIZE);
+    assert!(local(&mut s, json!({"op":"adPickResults"})).is_err());
+    assert_eq!(s.selection.len(), SIZE);
+    local(&mut s, json!({"op":"page","key":"1"})).unwrap();
+    local(&mut s, json!({"op":"adPick","key":"41"})).unwrap();
+    let filtered = local(&mut s, json!({"op":"filter","filter":"exemple-041"})).unwrap();
+    assert!(field(&filtered, "html").contains("40 hors filtre"));
+    assert!(field(&run(&mut s, "adSaveSelection"), "export").contains("exemple-023"));
+    assert!(!field(&run(&mut s, "saveList"), "export").contains("exemple-023"));
+    run(&mut s, "filter");
+    run(&mut s, "adOnly");
+    assert_eq!(
+        field(&run(&mut s, "saveList"), "export").lines().count(),
+        2 + SIZE + 1
+    );
+    rows[41]["id"] = json!(field(&rows[41], "id").to_ascii_uppercase());
+    rows[1]["name"] = json!("Renommé");
+    rows[3]["id"] = json!("bbbbbbbb-1111-4333-8444-000000000003");
+    rows.reverse();
+    read(&mut s, "refresh", &rows);
+    assert!(s.selection.only());
+    assert_eq!(s.selection.len(), SIZE);
+    let export = run(&mut s, "adSaveSelection");
+    let text = field(&export, "export");
+    assert!(text.contains("Renommé") && text.contains("exemple-041"));
+    assert!(!text.contains("exemple-003"));
+    read(&mut s, "list", &rows);
+    assert_eq!(s.selection.len(), 0);
+    assert!(!s.selection.only());
+}
+
+#[test]
+fn series_requires_a_fresh_native_target_and_one_confirmation_per_account() {
+    let mut s = State::default();
+    let rows = [user(1), user(2), user(3)];
+    read(&mut s, "list", &rows);
+    run(&mut s, "adPickResults");
+    let before = run(&mut s, "adPlanUnlock");
+    assert!(!field(&before, "html").contains("accountUnlock"));
+    let action = json!({"op":"accountUnlock"});
+    assert!(s.recovery_request(&action).is_err());
+    let ready = review(&mut s, &rows[0]);
+    assert!(field(&ready, "html").contains("accountUnlock"));
+    assert!(s.recovery_request(&json!({"op":"accountEnable"})).is_err());
+    assert!(s
+        .recovery_request(&json!({"op":"accountUnlock","key":"1"}))
+        .is_err());
+    assert!(local(&mut s, json!({"op":"peek","key":"1"})).is_err());
+    assert!(local(&mut s, json!({"op":"adReviewNext"})).is_err());
+    let expected = s.recovery_request(&action).unwrap();
+    assert_eq!(expected["object"]["id"], rows[0]["id"]);
+    let mut calls = 0;
+    let result = s
+        .run(&action, &[], &[], &mut |q| {
+            calls += 1;
+            if calls == 1 {
+                assert_eq!(q, &expected);
+                return Ok(json!({"verified":true,"message":"Vérifié"}));
+            }
+            assert_eq!(q["op"], "detail");
+            assert_eq!(q["id"], rows[0]["id"]);
+            let mut after = rows[0].clone();
+            after["locked"] = json!(false);
+            after["lockout"] = json!("0");
+            Ok(json!({"op":"detail","rows":[after]}))
+        })
+        .unwrap();
+    assert_eq!(calls, 2);
+    assert_eq!(result["verified"], true);
+    assert!(s.recovery_request(&action).is_err());
+    review(&mut s, &rows[1]);
+    run(&mut s, "adSkip");
+    assert!(s.recovery_request(&action).is_err());
+    review(&mut s, &rows[2]);
+    run(&mut s, "adStop");
+    assert!(s.recovery_request(&action).is_err());
+    let export = run(&mut s, "adSaveSeries");
+    let text = field(&export, "export");
+    assert!(
+        text.contains("Modification vérifiée")
+            && text.contains("Passé sans modification")
+            && text.contains("Arrêté avant exécution")
+    );
+    assert!(!text.contains("1340000000"));
+    run(&mut s, "adDismiss");
+    assert!(s.current().unwrap().past);
+    assert!(local(&mut s, json!({"op":"adPlanUnlock"})).is_err());
+}
+
+#[test]
+fn refused_changed_skipped_and_uncertain_are_distinct_and_never_automatically_retried() {
+    let mut s = State::default();
+    let mut rows: Vec<_> = (0..6).map(user).collect();
+    rows[5]["enabled"] = json!(true);
+    read(&mut s, "list", &rows);
+    run(&mut s, "adPickResults");
+    run(&mut s, "adPlanEnable");
+    let mut changed = rows[0].clone();
+    changed["account"] = json!("autre");
+    review(&mut s, &changed);
+    let action = json!({"op":"accountEnable"});
+    assert!(s.recovery_request(&action).is_err());
+    s.run(&json!({"op":"adReviewNext"}), &[], &[], &mut |_| {
+        Err("Lecture interrompue".into())
+    })
+    .unwrap();
+    review(&mut s, &rows[2]);
+    s.run(&action, &[], &[], &mut |q| {
+        assert_eq!(q["object"]["id"], rows[2]["id"]);
+        Ok(json!({"verified":false,"refused":true,"message":"Accès refusé"}))
+    })
+    .unwrap();
+    review(&mut s, &rows[3]);
+    s.run(&action, &[], &[], &mut |q| {
+        assert_eq!(q["object"]["id"], rows[3]["id"]);
+        Err("Interruption simulée".into())
+    })
+    .unwrap();
+    assert!(local(&mut s, json!({"op":"adReviewNext"})).is_err());
+    assert!(s.recovery_request(&action).is_err());
+    let export = run(&mut s, "adSaveSeries");
+    for state in [
+        Step::Changed,
+        Step::ReadError,
+        Step::Refused,
+        Step::Uncertain,
+        Step::Stopped,
+        Step::Excluded,
+    ] {
+        assert!(field(&export, "export").contains(state.label()));
+    }
+}
+
+#[test]
+fn column_views_persist_only_whitelisted_masks_and_preserve_other_types() {
+    let mut s = State::default();
+    read(&mut s, "list", &[user(1)]);
+    assert!(local(&mut s, json!({"op":"adColumnsSave","account":"exemple"})).is_err());
+    let mut writes = 0;
+    let saved = s
+        .run(
+            &json!({"op":"adColumnsSave","c2":"1","c64":"1"}),
+            &[],
+            &[],
+            &mut |q| {
+                assert_eq!(q["action"], "DirectoryDesk");
+                if q["op"] == "load" {
+                    return Ok(json!({"revision":4,"data":{"columns":{"group":5}}}));
+                }
+                writes += 1;
+                assert_eq!(q["expected"], 4);
+                assert_eq!(q["data"], json!({"columns":{"group":5,"user":66}}));
+                Ok(json!({"revision":5}))
+            },
+        )
+        .unwrap();
+    assert_eq!(writes, 1);
+    let html = field(&saved, "html");
+    assert!(html.contains("<th>Connexion AD estimée</th>") && !html.contains("<th>État</th>"));
+    let loaded = s
+        .run(&json!({"op":"adColumnsLoad"}), &[], &[], &mut |q| {
+            assert_eq!(q["op"], "load");
+            Ok(json!({"revision":5,"data":{"columns":{"user":4}}}))
+        })
+        .unwrap();
+    let html = field(&loaded, "html");
+    assert!(!html.contains("<th>Connexion AD estimée</th>") && html.contains("<th>État</th>"));
+}

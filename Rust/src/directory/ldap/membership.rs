@@ -59,7 +59,7 @@ pub(super) fn check_token(entry: &Entry, sid: &[u8; 28], primary: u32) -> Result
     }
 }
 
-fn delegated(entry: &Entry) -> Result<bool> {
+pub(super) fn delegated(entry: &Entry, attribute: &str) -> Result<bool> {
     let mut member = false;
     unsafe {
         let ptr = ldap_get_valuesW(entry.0, entry.1, &HSTRING::from(EFFECTIVE));
@@ -82,13 +82,13 @@ fn delegated(entry: &Entry) -> Result<bool> {
             {
                 return Err(INVALID.into());
             }
-            member |= name.eq_ignore_ascii_case("member");
+            member |= name.eq_ignore_ascii_case(attribute);
         }
     }
     Ok(member)
 }
 
-fn read<T>(
+pub(super) fn read<T>(
     session: &Session,
     target: &Target<'_>,
     check: &dyn Fn() -> Result<()>,
@@ -209,7 +209,7 @@ fn inspect(session: &Session, plan: &Plan<'_>, check: &dyn Fn() -> Result<()>) -
             let flags = ordinary_group(
                 &entry.get("groupType")?,
                 entry.bytes("memberOf")?.is_some(),
-                delegated(entry)?,
+                delegated(entry, "member")?,
             )?;
             Ok((sid, flags))
         },

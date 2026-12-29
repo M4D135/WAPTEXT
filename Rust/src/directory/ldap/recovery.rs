@@ -19,7 +19,6 @@ fn wide(text: &str) -> Vec<u16> {
 fn modify(session: &Session, id: &str, change: &Change) -> u32 {
     // MS-ADTS §3.1.1.3.1.2.4. Le GUID relu sur le DN validé évite de
     // modifier un autre objet qui reprendrait le même nom entre les appels.
-    let target = HSTRING::from(format!("<GUID={id}>").as_str());
     let (attribute, old, new) = match *change {
         Change::Enable { previous } => (
             "userAccountControl",
@@ -28,12 +27,23 @@ fn modify(session: &Session, id: &str, change: &Change) -> u32 {
         ),
         Change::Unlock { previous } => ("lockoutTime", previous.to_string(), "0".into()),
     };
+    modify_value(session, id, attribute, &old, &new)
+}
+
+pub(super) fn modify_value(
+    session: &Session,
+    id: &str,
+    attribute: &str,
+    old: &str,
+    new: &str,
+) -> u32 {
+    let target = HSTRING::from(format!("<GUID={id}>").as_str());
     // RFC 4511 §4.6. Suppression de la valeur exacte puis ajout dans le
     // même Modify. Une valeur modifiée entre-temps doit faire échouer le
     // tout. Ne jamais utiliser de contrôle permissif ni de remplacement.
     let mut name = wide(attribute);
-    let mut old = wide(&old);
-    let mut new = wide(&new);
+    let mut old = wide(old);
+    let mut new = wide(new);
     let mut before = [PWSTR(old.as_mut_ptr()), PWSTR::null()];
     let mut after = [PWSTR(new.as_mut_ptr()), PWSTR::null()];
     let key = PWSTR(name.as_mut_ptr());
@@ -51,7 +61,13 @@ fn modify(session: &Session, id: &str, change: &Change) -> u32 {
             modv_strvals: after.as_mut_ptr(),
         },
     };
-    let mut operations: [*mut LDAPModW; 3] = [&mut remove, &mut add, null_mut()];
+    // Une absence signifie ADD seul ou DELETE de la valeur connue.
+    let mut operations: [*mut LDAPModW; 3] = match (old.len(), new.len()) {
+        (1, 1) => return 16,
+        (1, _) => [&mut add, null_mut(), null_mut()],
+        (_, 1) => [&mut remove, null_mut(), null_mut()],
+        _ => [&mut remove, &mut add, null_mut()],
+    };
     // Les chaînes UTF-16 et les trois tableaux de pointeurs terminés par
     // un pointeur nul restent vivants pendant l'appel synchrone.
     unsafe { ldap_modify_sW(session.0, &target, operations.as_mut_ptr()) }
