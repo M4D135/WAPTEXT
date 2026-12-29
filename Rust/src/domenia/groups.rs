@@ -81,7 +81,7 @@ impl State {
         };
         let _ = write!(
             out,
-            r#"<h3>{title} · {}</h3><p class="note" role="status">{} · {} liens directs · {} lectures. Un chemin par objet indirect depuis la fiche. Le groupe principal et les droits effectifs ne sont pas déduits.</p>"#,
+            r#"<h3>{title} · {}</h3><p class="note" role="status">{} · Liens directs · {} · Lectures · {}. Un chemin par objet indirect depuis la fiche. Le groupe principal et les droits effectifs ne sont pas déduits.</p>"#,
             paths.len(),
             e(field(result, "when")),
             direct.len(),

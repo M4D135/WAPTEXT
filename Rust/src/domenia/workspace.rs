@@ -302,7 +302,7 @@ impl State {
             };
             let status = match role {
                 "search" => format!(
-                    "{} objets · Page {} · {}",
+                    "Objets · {} · Page {} · {}",
                     r["count"],
                     r["page"].as_u64().unwrap_or_default() + 1,
                     if r["baseline"].is_object() {
@@ -312,7 +312,7 @@ impl State {
                     }
                 ),
                 "card" => format!(
-                    "{} groupes visibles",
+                    "Groupes visibles · {}",
                     r["groups"].as_array().map_or(0, Vec::len)
                 ),
                 _ => match field(r, "state") {
