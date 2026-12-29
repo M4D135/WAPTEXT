@@ -35,16 +35,19 @@ function Wait-WaptextControl([string]$step, [scriptblock]$read) {
     throw "Controle absent : $step"
 }
 function Use-WaptextControl($element) {
-    $pattern = $null
-    if ($element.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$pattern)) {
-        $pattern.Invoke()
-    } elseif ($element.TryGetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern, [ref]$pattern)) {
-        $pattern.Select()
-    } elseif ($element.TryGetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern, [ref]$pattern)) {
-        $pattern.Toggle()
+    $supported = @($element.GetSupportedPatterns() | ForEach-Object { $_.ProgrammaticName })
+    Write-Output ("Actions UI : " + ($supported -join ' '))
+    if ($supported -contains 'InvokePatternIdentifiers.Pattern') {
+        $element.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+    } elseif ($supported -contains 'ExpandCollapsePatternIdentifiers.Pattern') {
+        $element.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Expand()
+    } elseif ($supported -contains 'SelectionItemPatternIdentifiers.Pattern') {
+        $element.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
+    } elseif ($supported -contains 'TogglePatternIdentifiers.Pattern') {
+        $element.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
     } elseif ($element.Current.ControlType -eq [System.Windows.Automation.ControlType]::Text) {
         Use-WaptextControl ([System.Windows.Automation.TreeWalker]::ControlViewWalker.GetParent($element))
-    } elseif ($element.Current.ControlType -eq [System.Windows.Automation.ControlType]::MenuItem) {
+    } elseif ($element.Current.ControlType -in @([System.Windows.Automation.ControlType]::MenuItem,[System.Windows.Automation.ControlType]::Button)) {
         # WebView2 peut exposer menuitemradio sans InvokePattern.
         Add-Type -AssemblyName System.Windows.Forms
         $element.SetFocus()
@@ -69,6 +72,7 @@ function Test-WaptextTheme([string]$name, [string]$mode) {
                 Where-Object { $_.Current.Name -like 'Th?me de l?interface*' -and $_.Current.IsEnabled } |
                 Select-Object -First 1
         }
+        Start-Sleep -Milliseconds 1200
         Write-Output "Menu pret pour $mode"
         Use-WaptextControl $toggle
         $choice = Wait-WaptextControl 'choix du theme' {
