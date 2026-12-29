@@ -1,34 +1,36 @@
 # WAPTEXT
 
-## [⬇ Télécharger WAPTEXT 3.5-4 · ZIP portable Windows x64](https://github.com/M4D135/WAPTEXT/releases/download/v3.5-4/WAPTEXT-3.5-4-Portable-x64.zip)
+## [⬇ Télécharger WAPTEXT 3.5-5 · ZIP portable Windows x64](https://github.com/M4D135/WAPTEXT/releases/download/v3.5-5/WAPTEXT-3.5-5-Portable-x64.zip)
 
 Extrayez **tout le ZIP** dans un dossier local accessible en écriture et lancez **`WAPTEXT.exe`**. La console, la ligne de commande et WAPTEXT Config sont réunies dans ce dossier. Aucun programme d’installation à lancer. Le moteur Microsoft Edge WebView2 Evergreen est requis. Les exécutables sont non signés.
 
-[Empreinte SHA-256](https://github.com/M4D135/WAPTEXT/releases/download/v3.5-4/SHA256.txt) · [Notes de version](https://github.com/M4D135/WAPTEXT/releases/tag/v3.5-4) · [Guide du technicien](https://github.com/M4D135/WAPTEXT/blob/v3.5-4/GUIDE.txt) · [Recette Windows](https://github.com/M4D135/WAPTEXT/blob/v3.5-4/docs/RECETTE-WINDOWS.md)
+[Empreinte SHA-256](https://github.com/M4D135/WAPTEXT/releases/download/v3.5-5/SHA256.txt) · [Notes de version](https://github.com/M4D135/WAPTEXT/releases/tag/v3.5-5) · [Guide du technicien](https://github.com/M4D135/WAPTEXT/blob/v3.5-5/GUIDE.txt) · [Recette Windows](https://github.com/M4D135/WAPTEXT/blob/v3.5-5/docs/RECETTE-WINDOWS.md)
 
-### Préparer et réutiliser sa configuration
+### Importer les sites et les rattachements
 
-1. Dans **Configuration → Configuration portable**, importez vos sites et le fichier de codes et de préproduction, dans l’ordre de votre choix.
-2. Contrôlez les correspondances, puis cliquez sur **Enregistrer dans ce dossier portable**. Le fichier actif est `WAPTEXT-Master.json`, à côté de `WAPTEXT.exe`. Gardez le marqueur `WAPTEXT.portable`. Les changements validés sont enregistrés automatiquement.
-3. Pour transférer l’ensemble, fermez la console et copiez le dossier complet sur un canal privé. Pour mettre l’application à jour, extrayez la nouvelle version dans un autre dossier, puis copiez votre fichier maître à côté du nouvel exécutable.
+1. Dans **Configuration → Configuration portable**, importez le fichier de configuration dans **Codes et préproduction**. Vous pouvez ajouter le CSV des lieux avant ou après.
+2. Contrôlez la colonne **Codes rattachés**. Une préproduction identifiée sous un site codé reprend automatiquement ce site. Si la destination manque, indiquez son code dans **Rattacher la préproduction au site** ou laissez la préproduction autonome.
+3. Vérifiez les changements de la liste des sites puis choisissez **Enregistrer dans ce dossier portable**. Les liens font partie de `WAPTEXT-Master.json`, à côté de `WAPTEXT.exe`. Actualisez le parc pour les voir dans **Postes**.
 
-Pour préparer une configuration séparée, ouvrez **`Config/WAPTEXT-Config.exe`**. Après analyse, choisissez **Créer WAPTEXT-Master.json** ou **Exporter le ZIP**. Une fois le fichier relu et vérifié, l’outil indique son chemin et sa taille. **Ouvrir le dossier** permet de le retrouver dans l’Explorateur.
+Le dossier portable mémorise le site choisi pour un même code de préproduction lors des prochains imports. Gardez le marqueur `WAPTEXT.portable`. Pour transférer l’ensemble, fermez la console et copiez le dossier complet sur un canal privé. Pour mettre l’application à jour, extrayez la nouvelle version dans un autre dossier, puis copiez votre fichier maître près du nouvel exécutable.
 
-[Formats et fusion des sites](https://github.com/M4D135/WAPTEXT/blob/v3.5-4/docs/CONFIGURATION.md) · [Exemples pour Config](https://github.com/M4D135/WAPTEXT/blob/v3.5-4/Atelier/README.md)
+Pour préparer une configuration séparée, ouvrez **`Config/WAPTEXT-Config.exe`**. Après analyse, contrôlez les codes et cliquez sur **Créer WAPTEXT-Master.json** ou **Exporter le ZIP**. L’outil relit le fichier et indique sa destination.
+
+[Formats et fusion des sites](https://github.com/M4D135/WAPTEXT/blob/v3.5-5/docs/CONFIGURATION.md) · [Exemples pour Config](https://github.com/M4D135/WAPTEXT/blob/v3.5-5/Atelier/README.md)
 
 **Les fichiers de configuration sont privés et non chiffrés.** Gardez-les hors des dépôts et des téléchargements publics.
 
 ### Piloter le parc
 
-- **Postes** réunit l’inventaire, les filtres par site et les échanges de listes. La sélection suit la navigation entre les vues. [Sites et carte](https://github.com/M4D135/WAPTEXT/blob/v3.5-4/docs/CARTE.md) ouvre la liste des sites et affiche la carte à la demande.
-- [Lots et vagues](https://github.com/M4D135/WAPTEXT/blob/v3.5-4/docs/CAMPAGNES.md) permet de préparer une sélection, un pilote et les vagues suivantes.
-- [Suivi et requêtes](https://github.com/M4D135/WAPTEXT/blob/v3.5-4/docs/SUIVI-REQUETES.md) décrit la file, les journaux disponibles par paquet et l’assistant de requêtes WAPT.
+- **Postes** réunit l’inventaire, les filtres par site et les échanges de listes. La sélection suit la navigation entre les vues. [Sites et carte](https://github.com/M4D135/WAPTEXT/blob/v3.5-5/docs/CARTE.md) ouvre la liste des sites et affiche la carte à la demande.
+- [Lots et vagues](https://github.com/M4D135/WAPTEXT/blob/v3.5-5/docs/CAMPAGNES.md) permet de préparer une sélection, un pilote et les vagues suivantes.
+- [Suivi et requêtes](https://github.com/M4D135/WAPTEXT/blob/v3.5-5/docs/SUIVI-REQUETES.md) décrit la file, les journaux disponibles par paquet et l’assistant de requêtes WAPT.
 
 ---
 
 ## Sources de la branche principale
 
-La branche `main` conserve le code de référence **3.4-1**. Le [code de la version portable 3.5-4](https://github.com/M4D135/WAPTEXT/tree/v3.5-4) est disponible dans son tag. Les indications suivantes concernent les sources de cette branche.
+La branche `main` conserve le code de référence **3.4-1**. Le [code de la version portable 3.5-5](https://github.com/M4D135/WAPTEXT/tree/v3.5-5) est disponible dans son tag. Les indications suivantes concernent les sources de cette branche.
 
 Le moteur, le client en ligne de commande et les installateurs sont en Rust. Les vues WebView2 emploient HTML, CSS et JavaScript. Les points d’entrée de l’agent WAPT restent en Python. Aucun exécutable PowerShell n’est requis par l’application.
 
