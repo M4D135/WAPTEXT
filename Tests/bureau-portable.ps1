@@ -109,3 +109,130 @@ if ($LASTEXITCODE -or !$result.ok -or !$result.data.portable -or $result.data.si
     throw 'Echec de la relecture CLI.'
 }
 Write-Output 'Reouverture, rattachement et relecture CLI OK'
+
+# L'outil Config s'execute depuis le meme ZIP, sur les seuls exemples livres.
+$tool = Join-Path $root 'Config\WAPTEXT-Config.exe'
+$source = Join-Path $root 'Config\Exemples\cartographie.csv'
+if (!(Test-Path $tool) -or !(Test-Path $source)) { throw 'Config ou exemple absent du ZIP.' }
+$exports = Join-Path $root 'Mes exports'
+New-Item $exports -ItemType Directory | Out-Null
+$env:WEBVIEW2_USER_DATA_FOLDER = Join-Path $root 'WebViewConfig'
+
+# Les boites Ouvrir et Enregistrer sous sont natives. Limiter les controles
+# au dialogue de l'application ou de son propre processus WebView2.
+Add-Type -TypeDefinition @"
+using System;
+using System.Text;
+using System.Runtime.InteropServices;
+public static class WxTest {
+ public delegate bool Iter(IntPtr h,IntPtr l);
+ [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr p,Iter f,IntPtr d);
+ [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr h,StringBuilder c,int n);
+ [DllImport("user32.dll")] static extern int GetDlgCtrlID(IntPtr h);
+ [DllImport("user32.dll")] static extern IntPtr GetParent(IntPtr h);
+ [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+ [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h,out uint p);
+ [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern IntPtr SendMessage(IntPtr h,int id,IntPtr n,string value);
+ [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h,int id,IntPtr n,IntPtr arg);
+ public static string C(IntPtr h){StringBuilder c=new StringBuilder(128);GetClassName(h,c,128);return c.ToString();}
+ public static string Write(int proc,IntPtr dialog,string file){
+  uint pid;
+  GetWindowThreadProcessId(dialog,out pid);
+  if(pid!=proc||C(dialog)!="#32770")return "cible";
+  IntPtr ed=IntPtr.Zero,ok=IntPtr.Zero;
+  EnumChildWindows(dialog,delegate(IntPtr h,IntPtr l){
+    uint p;
+    GetWindowThreadProcessId(h,out p);
+    if(p!=pid||!IsWindowVisible(h))return true;
+    int id=GetDlgCtrlID(h);
+    IntPtr a=GetParent(h),b=GetParent(a);
+    string cl=C(h);
+    if(cl=="Edit"){
+      if(id==1152||id==1148||GetDlgCtrlID(a)==1148||GetDlgCtrlID(b)==1148||C(a)=="ComboBox"&&C(b)=="ComboBoxEx32")ed=h;
+    }
+    if(cl=="Button"&&id==1)ok=h;
+    return true;
+  },IntPtr.Zero);
+  if(ed==IntPtr.Zero||ok==IntPtr.Zero)return "controle absent";
+  if(SendMessage(ed,12,IntPtr.Zero,file)==IntPtr.Zero)return "champ refuse";
+  return PostMessage(ok,245,IntPtr.Zero,IntPtr.Zero)?"validation":"clic refuse";
+ }
+}
+"@
+
+function Find-WaptextButton([string]$name) {
+    $button = [System.Windows.Automation.PropertyCondition]::new(
+        $ui::ControlTypeProperty, [System.Windows.Automation.ControlType]::Button)
+    Wait-WaptextControl $name {
+        $window.FindAll($scope, $button) |
+            Where-Object { $_.Current.Name -like $name -and $_.Current.IsEnabled } |
+            Select-Object -First 1
+    }
+}
+function Set-WaptextFile([string]$buttonName, [string]$file) {
+    $button = Find-WaptextButton $buttonName
+    Write-Output "Action $buttonName"
+    Use-WaptextControl $button
+    $class = [System.Windows.Automation.PropertyCondition]::new($ui::ClassNameProperty, '#32770')
+    $dialog = Wait-WaptextControl 'dialogue de fichier' {
+        $ui::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, $class) |
+            Where-Object {
+                $owner = $_.Current.ProcessId
+                if ($owner -eq $app.Id) { return $true }
+                $child = Get-CimInstance Win32_Process -Filter "ProcessId=$owner"
+                $child.Name -eq 'msedgewebview2.exe' -and $child.ParentProcessId -eq $app.Id
+            } | Select-Object -First 1
+    }
+    $result = Wait-WaptextControl 'champ et validation du dialogue' {
+        $status = [WxTest]::Write($dialog.Current.ProcessId, [IntPtr]$dialog.Current.NativeWindowHandle, $file)
+        if ($status -ne 'controle absent') { $status }
+    }
+    if ($result -ne 'validation') { throw "Dialogue de fichier : $result" }
+    Start-Sleep -Milliseconds 750
+}
+function Test-WaptextReceipt([string]$file) {
+    $null = Find-WaptextButton 'Ouvrir le dossier'
+    if (!(Test-Path -LiteralPath $file -PathType Leaf)) { throw 'Fichier absent apres confirmation.' }
+    $field = [System.Windows.Automation.PropertyCondition]::new($ui::NameProperty, 'Fichier relu et v' + [char]233 + 'rifi' + [char]233)
+    $null = Wait-WaptextControl 'chemin attendu du recu' {
+        foreach ($receipt in $window.FindAll($scope, $field)) {
+            $pattern = $null
+            if ($receipt.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$pattern)) {
+                if ($pattern.Current.Value -ceq $file) { return $true }
+            }
+            if ($receipt.TryGetCurrentPattern([System.Windows.Automation.TextPattern]::Pattern, [ref]$pattern)) {
+                if ($pattern.DocumentRange.GetText(-1).TrimEnd([char]13, [char]10) -ceq $file) { return $true }
+            }
+        }
+    }
+    Write-Output "Recu et chemin verifies : $([IO.Path]::GetFileName($file))"
+}
+$app = Start-Process $tool -PassThru
+try {
+    $handle = Wait-WaptextControl 'fenetre Config' {
+        $app.Refresh()
+        if ($app.MainWindowHandle -ne 0) { $app.MainWindowHandle }
+    }
+    $window = $ui::FromHandle($handle)
+    if ($window.Current.ProcessId -ne $app.Id) { throw 'Fenetre inattendue.' }
+    Set-WaptextFile 'Fichiers' $source
+    Use-WaptextControl (Find-WaptextButton 'Analyser la s*lection')
+    $zip = Join-Path $exports 'WAPTEXT-configuration.zip'
+    $json = Join-Path $exports 'WAPTEXT-Master.json'
+    Set-WaptextFile 'Exporter le ZIP' $zip
+    Test-WaptextReceipt $zip
+    Set-WaptextFile 'Cr*er WAPTEXT-Master.json' $json
+    Test-WaptextReceipt $json
+    if (@(Get-ChildItem $exports -File).Count -ne 2) { throw 'Nombre de fichiers inattendu.' }
+    $control = Join-Path $root 'Copie'
+    Expand-Archive -LiteralPath $zip -DestinationPath $control
+    $part = Join-Path $control 'WAPTEXT-Master.json'
+    if ((Get-FileHash $json).Hash -ne (Get-FileHash $part).Hash) { throw 'JSON et ZIP differents.' }
+    if (([IO.File]::ReadAllText($json) | ConvertFrom-Json).sites.places.Count -ne 2) { throw 'Sites incomplets.' }
+    Write-Output 'Exports Config verifies, deux sites et contenu identique dans le ZIP et le JSON'
+} finally {
+    if (!$app.HasExited) {
+        $null = $app.CloseMainWindow()
+        if (!$app.WaitForExit(5000)) { $app.Kill() }
+    }
+}
