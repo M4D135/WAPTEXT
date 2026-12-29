@@ -149,6 +149,7 @@ impl<'a> Controller<'a> {
         }
         result["enterprise"] = crate::enterprise::active().info();
         result["api"] = json!(true);
+        result["reportDirectory"] = json!(true);
         result["connection"] = admin::init_info();
         result["engine"] = json!(concat!("Rust ", env!("CARGO_PKG_VERSION")));
         result["page"] = json!(self.page);

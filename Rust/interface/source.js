@@ -26,6 +26,7 @@
   }
  };
  let info=null,snapshot=null,activeRequest=null,afterLogin=null,local='',serial=0,auto=0,probed=false;
+ let reportDirectory=false,reportsDue=false;
  let hostType='host',hostRows=[],initDone=false,readyToProbe=false,firstVisit=true,stopping=false;
  const dlg=$('apiDialog'),quick=$('searchBox');
  const emit=(event,detail)=>window.dispatchEvent(new CustomEvent(event,{detail}));
@@ -34,15 +35,19 @@
  const byName=()=>snapshot?.hosts||[];
  const name=h=>clean(h.name)||clean(h.fqdn);
  const asTime=s=>{if(!s)return 'Non communiqué';const d=new Date(s);return isNaN(+d)?String(s):d.toLocaleString('fr-FR')};
- const count=d=>(d.groups||d.rows||d.packages||d.values||d.hosts||[]).length;
+ const count=d=>(d.groups||d.rows||d.packages||d.values||d.hosts||d.reports||[]).length;
  function pingHistory(q,status,data={},error=''){
   if(!q||q.op==='probe')return;
   emit('wxQuery',{op:q.op==='connect'?'hosts':q.op,arg:q.arg,id:q.id,status,time:q.time,error,
     count:count(data),ms:Math.round(performance.now()-q.start)})
  }
- function request(op,arg,done,params={}){
+ function request(op,arg,done,params={},automatic=false){
   if(locked())return false;
   const q={op,arg:clean(arg),id:++serial,done,time:new Date().toLocaleTimeString('fr-FR'),start:performance.now()};
+  if(op==='reports'){
+   reportsDue=false;
+   if(automatic)q.restore=[$('status').textContent,$('footer').dataset.kind]
+  }
   stopping=false;
   activeRequest=q;
   if(!send('Api',{op,arg:q.arg,...params})){activeRequest=null;return false}
@@ -192,12 +197,13 @@
     info={server:data.server,savedUser:sso?stored:remember?data.user:''};
     if(dlg.open)dlg.close();
     const next=afterLogin;afterLogin=null;
+    reportsDue=reportDirectory;
     if(next)next(data)
    },fields)
   }finally{fields.password='';fields.otp=''}
  }
  function clearSession(){
-  snapshot=null;info=null;afterLogin=null;firstVisit=false;probed=false;
+  snapshot=null;info=null;afterLogin=null;firstVisit=false;probed=false;reportsDue=false;
   clearInterval(auto);auto=0;$('autoRefresh').value='0';
   if(dlg.open)dlg.close();$('apiUser').value='';$('apiPass').value='';$('apiOtp').value='';
   if(quick.open)quick.close();$('quickRows').replaceChildren();$('quickInput').value='';
@@ -222,16 +228,21 @@
     if(dlg.open){if(q.op==='probe'&&connection)$('tlsSettings').open=true;formState();problem(error)}
     afterLogin=null
    }else if(!response.ok||data.closed){clearSession()}
+   else if(q.restore&&!stopping){notice(...q.restore);return}
    notice(error,stopping?'warn':'error');return
   }
   if(q.op==='connect'||q.op==='hosts'){
    if(!Array.isArray(data.hosts)){notice('La réponse WAPT est incomplète.','error');return}
-   snapshot=data;hide('homeLinks',true);badge();emit('wxData',snapshot);targetChanged();
+   snapshot=data;
+   if(q.op==='connect'&&reportDirectory)emit('wxReportsPending');
+   hide('homeLinks',true);badge();emit('wxData',snapshot);targetChanged();
   }
   if(q.op==='package')data.hosts=byName();
   if(q.op==='report')emit('wxReport',{id:q.arg,data});
   pingHistory(q,'ok',data);
-  if(q.op!=='probe')notice(data.warning||(q.op==='inventory'?'Dernier inventaire WAPT reçu.':'Lecture terminée · '+count(data).toLocaleString('fr-FR')+' lignes.'),data.warning?'warn':'ok');
+  if(q.restore)notice(...q.restore);
+  else if(q.op==='reports')notice(count(data).toLocaleString('fr-FR')+' rapports dans le répertoire.','ok');
+  else if(q.op!=='probe')notice(data.warning||(q.op==='inventory'?'Dernier inventaire WAPT reçu.':'Lecture terminée · '+count(data).toLocaleString('fr-FR')+' lignes.'),data.warning?'warn':'ok');
   if(dlg.open)formState();
   q.done?.(data)
  }
@@ -421,7 +432,10 @@
  window.wxSource={
   hosts,prepare,list,open,result,pageChanged,targetChanged,selectTarget,isLocal,findHost,
   inventory:(uuid,fn)=>run('inventory',uuid,fn),
-  reports:fn=>run('reports','',fn),
+  // La commande qui a demandé la connexion reste prioritaire sur le répertoire.
+  // Le pont est séquentiel. Une lecture manuelle consomme aussi la demande en attente.
+  idle(){if(reportsDue&&snapshot&&!locked()){reportsDue=false;window.wxReports.load(true)}},
+  reports:(fn,automatic)=>automatic?!!snapshot&&request('reports','',fn,{},true):run('reports','',fn),
   tasks:(uuid,fn,signed=false)=>!!snapshot&&request('tasks',uuid,fn,{revision:snapshot.revision,signed}),
   tracking:(uuid,fn)=>!!snapshot&&request('tracking',uuid,fn,{revision:snapshot.revision}),
   current:()=>snapshot,
@@ -429,6 +443,6 @@
   package:(name,fn)=>run('package',name,fn),catalog:fn=>run('catalog','',fn),
    server:fn=>run('server','',fn),host:(uuid,fn)=>run('host',uuid,fn),report:(id,fn)=>run('report',id,fn),
   saveViews:views=>send('SaveViews',{views}),
-  init(data){connectionInfo(data.connection);initDone=true;local=data.local||'';updateTarget();readyToProbe=!!data.api;emit('wxViews',data.views||[]);badge();pageChanged(page)}
+  init(data){connectionInfo(data.connection);initDone=true;local=data.local||'';updateTarget();readyToProbe=!!data.api;reportDirectory=data.reportDirectory===true;emit('wxViews',data.views||[]);badge();pageChanged(page)}
  }
 })();

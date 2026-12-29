@@ -48,35 +48,52 @@
  const info=el('small');info.id='repInfo';info.setAttribute('role','status');
  const bar=box('q-actions',load,find,info);bar.hidden=true;lookup.parentNode.after(bar);
  new MutationObserver(()=>{bar.hidden=lookup.hidden}).observe(lookup,{attributes:true,attributeFilter:['hidden']});
- let online=false,message='';
+ let directory=null,message='',reading=false;
+ const norm=s=>s.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
  function render(){
-  const q=find.value.trim().toLowerCase();select.replaceChildren(new Option('Choisir un rapport ou saisir son ID…',''));
-  for(const [id,title] of reports){
-   if(q&&!(id+' '+title).toLowerCase().includes(q))continue;
-   const o=new Option(id+' · '+title,id);o.disabled=!/^[1-9]\d{0,8}$/.test(id);select.add(o)
+  const q=norm(find.value.trim());select.replaceChildren(new Option('Choisir un rapport ou saisir son ID…',''));
+  for(const {id,name:title,titleStatus} of directory??shortcuts.map(([id,name])=>({id,name}))){
+   if(!reports.has(id))continue;
+   if(q&&!norm(id+' '+title).includes(q))continue;
+   const label=titleStatus==='missing'?'Titre absent':titleStatus==='masked'?'Titre masqué':title;
+   const o=new Option(id+' · '+label,id);o.disabled=!/^[1-9]\d{0,8}$/.test(id);select.add(o)
   }
-  info.textContent=(select.options.length-1)+' / '+reports.size+' · '+message;
-  lookup.firstElementChild.textContent=online?'Rapports du serveur':'Raccourcis locaux · à vérifier sur ce serveur';syncReport()
+  info.textContent=[reports.size?(select.options.length-1)+' / '+reports.size:'',message].filter(Boolean).join(' · ');
+  lookup.firstElementChild.textContent=directory||!reports.size?'Rapports du serveur':'Raccourcis locaux · à vérifier sur ce serveur';syncReport()
  }
- function local(){
-  online=false;message='Raccourcis non vérifiés.';find.value='';reports.clear();
-  for(const [id,title] of shortcuts)reports.set(id,title);render()
+ function publish(text){
+  message=text;render();window.dispatchEvent(new Event('wxReportsChanged'))
  }
- function loadReports(){
-  info.textContent='Lecture du répertoire autorisé…';
-  if(!wxSource.reports(data=>{
-   if(!Array.isArray(data.reports)){info.textContent='Réponse incomplète.';return}
-   reports.clear();online=true;find.value='';
-   for(const r of data.reports)reports.set(String(r.id),r.name);
-   message=data.warning||'Liste lue sans exécuter de rapport. Sélectionnez un ID puis cliquez sur Exécuter.';
-   render()
-  }))info.textContent='Lecture indisponible.'
+ function reset(local){
+  directory=null;reading=false;find.value='';reports.clear();
+  if(local)for(const [id,title] of shortcuts)reports.set(id,title);
+  publish(local?'Raccourcis non vérifiés.':'Lecture du répertoire autorisé…')
  }
- find.oninput=render;window.addEventListener('wxLogout',local);
+ function loadReports(automatic=false){
+  if(reading||locked())return false;
+  return wxSource.reports(data=>{
+   reading=false;
+   if(!Array.isArray(data.reports)){publish('Réponse incomplète. Actualisez le répertoire.');return}
+   reports.clear();
+   directory=data.reports.map(({id,name,titleStatus})=>({id:String(id),name,titleStatus}));
+   for(const r of directory)reports.set(r.id,r.name);
+   publish(data.warning||(directory.length?'':'Aucun rapport visible pour ce compte.'))
+  },automatic)
+ }
+ find.oninput=render;
+ window.addEventListener('wxLogout',()=>reset(true));
+ window.addEventListener('wxReportsPending',()=>reset(false));
  window.addEventListener('wxQuery',({detail:q})=>{
-  if(q.op==='reports'&&['cancel','error'].includes(q.status)){message='Liste non actualisée. Vérifiez le module Reporting et vos droits.';render()}
+  if(q.op!=='reports')return;
+  if(q.status==='running'){reading=true;publish('Lecture du répertoire autorisé…')}
+  else if(q.status==='error'||q.status==='cancel'){
+   reading=false;
+   const refused=/\b403\b/.test(q.error);
+   if(refused){directory=null;reports.clear()}
+   publish(refused?'Accès aux rapports refusé par WAPT (403).':q.status==='cancel'?'Lecture annulée.':'Liste non actualisée. Vérifiez le module Reporting et vos droits.')
+  }
  });
- window.wxReports={load:loadReports};
+ window.wxReports={load:loadReports,list:()=>directory,status:()=>message};
  }
  function launch(kind,value,execute=false){
   show('Requetes');document.querySelector('[data-query-op="'+kind+'"]').click();param.value=value;
@@ -177,6 +194,21 @@
   const owned=allPins.filter(p=>p.server===active.server&&p.user===active.user);
   return owned.length?owned:portablePins.slice()
  }
+ // Une épingle portable ne garde que le numéro et le groupement. Le titre
+ // du serveur suit la session, sans modifier la disposition ni un titre choisi.
+ function pinHeading(p){
+  const base='Rapport '+p.id,title=reports.get(p.id);
+  if(!title||title===base)return p.title;
+  if(p.title===base)return title;
+  return p.title===base+' · '+p.config.group?title+' · '+p.config.group:p.title
+ }
+ window.addEventListener('wxReportsChanged',()=>{
+  const titles=new Map(current().map(p=>[p.id,pinHeading(p)]));
+  for(const card of grid.querySelectorAll('[data-pin-id]')){
+   const title=titles.get(card.dataset.pinId);
+   if(title)card.querySelector('h3').textContent=title
+  }
+ });
  // Historique de la seule disposition du compte en cours. Les tableaux de
  // résultats et les groupes de postes ne sont jamais réinjectés par Annuler.
  const layout=items=>items.map(({id,title,config,section,size,summary,param})=>({id,title,config,...(param?{param}:{}),...(section?{section}:{}),...(size?{size}:{}),...(summary?{summary:true}:{})}));
@@ -390,7 +422,7 @@
     }
     const m=matches.get(p.id);
     const area=box('pw-body'),meta=el('small','',(kind==='report'?'Rapport '+p.id:window.wxProjection.label(kind))+(data?' · '+data.stamp:' · À charger'));
-    const card=box('card',box('between pw-headrow',el('h3','',p.title),meta));
+    const card=box('card',box('between pw-headrow',el('h3','',pinHeading(p)),meta));
     card.dataset.pinId=p.id;card.dataset.size=p.size||'normal';
     if(editing)card.append(arrange(card,p,views));
     card.append(area);
@@ -489,7 +521,8 @@
    const old=items.find(p=>p.id===id);
    title.readOnly=!!window.wxPortableSave;
    description.textContent=(title.readOnly?'Le titre est automatique. Le widget sera enregistré dans WAPTEXT-Master.json':'Le widget sera enregistré dans le profil Windows')+(param?' avec la référence '+param:'')+'. '+(kind==='hosts'?'Le graphique suivra chaque actualisation du parc.':'Rechargement à la demande après reconnexion.')+' Les résultats restent en mémoire.';
-   proposed={id,config,columns,values,param};title.value=old?.title||reports.get(id)||(kind==='report'?'Rapport '+id:window.wxProjection.label(kind)+' · '+config.group+(kind==='package'?' · '+param:'')).slice(0,110);
+   proposed={id,config,columns,values,param};
+   title.value=old?.title||Array.from(reports.get(id)||(kind==='report'?'Rapport '+id:window.wxProjection.label(kind)+' · '+config.group+(kind==='package'?' · '+param:''))).slice(0,110).join('');
    submit.lastElementChild.textContent=old?'Remplacer ce graphique':'Épingler';
    modal.showModal();title.select()
   },

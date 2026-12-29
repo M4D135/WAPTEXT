@@ -29,16 +29,28 @@
   blank:['Tableau vide',[]]
  };
  const defs=window.wxPanorama.definitions;
- function available(){
+ const reportId=metric=>/^pin-([1-9]\d{0,8})$/.exec(metric)?.[1];
+ function reportLabel(entries,id,custom=''){
+  const report=entries.get(id),title=report?.title;
+  const extra=custom&&custom!==title&&custom!=='Rapport '+id?custom:'';
+  return [title||extra||'Rapport','ID '+id,report?.note,title&&extra].filter(Boolean).join(' · ')
+ }
+ function available(pins=true){
   const metrics={...fieldNames};
   for(const [id,[title]] of Object.entries(defs))if(id!=='history')metrics[id]=title;
   for(const [id,name] of Object.entries(series))metrics['trend-'+id]='Évolution · '+name;
-  if(!demo)for(const {pin} of window.wxPins.supervision())metrics['pin-'+pin.id]='Épinglé · '+pin.title;
+  if(pins&&!demo){
+   const entries=window.wxCatalogue.reportEntries();
+   for(const {pin} of window.wxPins.supervision()){
+    const key='pin-'+pin.id,id=reportId(key);
+    metrics[key]='Épinglé · '+(id?reportLabel(entries,id,pin.title):pin.title)
+   }
+  }
   return metrics
  }
  function widget(metric,id,section){
   const kpi=Object.hasOwn(fieldNames,metric);
-  return {id,metric,title:clean(available()[metric]||metric).slice(0,64),section:section??(kpi?'Chiffres clés':'Répartition'),
+  return {id,metric,title:clean(available(false)[metric]||metric).slice(0,64),section:section??(kpi?'Chiffres clés':'Répartition'),
    type:kpi?'number':metric.startsWith('trend-')?'line':defs[metric]?.[2]||'bar',size:kpi?'compact':'normal',filter:'all',limit:6,threshold:null}
  }
  function preset(type,id){
@@ -235,7 +247,7 @@
    catch(err){error.textContent=err.message;ok.disabled=false}
   };
   dialog.oncancel=e=>{if(locked())e.preventDefault()};
-  dialog.onclose=()=>dialog.remove();dialog.append(form);document.body.append(dialog);dialog.showModal()
+  dialog.onclose=()=>dialog.remove();dialog.append(form);document.body.append(dialog);dialog.showModal();return dialog
  }
  const privacy=()=>el('small','',demo?'Démonstration temporaire. La fermeture efface les modifications.':
   window.wxPortableSave?'Titres et disposition sont enregistrés dans le fichier portable. N’indiquez aucun secret.':'Disposition enregistrée pour le compte actif. Les résultats restent en mémoire.');
@@ -247,7 +259,7 @@
   const controls=remove?[el('p','','Supprimer « '+b.title+' » et sa présentation ?')]:[label('Titre du tableau',name)];
   if(add){
    const hint=el('small','');
-   presetList.onchange=()=>{hint.textContent=templates[presetList.value][1].map(m=>available()[m]).join(' · ')||'Choisissez les indicateurs après la création.'};
+   presetList.onchange=()=>{hint.textContent=templates[presetList.value][1].map(m=>available(false)[m]).join(' · ')||'Choisissez les indicateurs après la création.'};
    presetList.onchange();controls.push(label('Modèle',presetList),hint)
   }
   controls.push(privacy());
@@ -270,7 +282,7 @@
  }
  function editWidget(old){
   const current=active(),sources=available(),w=old||widget('total',uid('w',current.widgets));
-  if(!Object.hasOwn(sources,w.metric))sources[w.metric]='Source manquante';
+  if(!Object.hasOwn(sources,w.metric))sources[w.metric]='Source manquante'+(reportId(w.metric)?' · ID '+reportId(w.metric):'');
   const metric=select('Indicateur',sources,w.metric),title=input(w.title),section=input(w.section,40);
   const type=select('Représentation',types,w.type),size=select('Largeur',sizes,w.size);
   const filter=select('Périmètre du widget',dash.scopes,w.filter);
@@ -292,7 +304,8 @@
   metric.onchange=()=>{
    const pin=window.wxPins.supervision().find(p=>'pin-'+p.pin.id===metric.value)?.pin;
    const defaults=widget(metric.value,w.id);
-   title.value=defaults.title;size.value=defaults.size;
+   // Le libellé de session accompagne le choix. Le titre reste celui de l’épingle, modifiable.
+   title.value=pin?('Épinglé · '+pin.title).slice(0,64).replace(/[\uD800-\uDBFF]$/,''):defaults.title;size.value=defaults.size;
    type.value=pin?(pin.summary?'number':pin.config.type==='pie'?'ring':pin.config.type):defaults.type;
    if(!old)section.value=defaults.section;
    update()
@@ -301,12 +314,34 @@
   update();
   const fields=box('sv-fields',label('Titre du widget',title),label('Section',section),label('Représentation',type),label('Largeur',size),
    label('Périmètre du widget',filter),label('Catégories visibles',limit),label('Alerte à partir de',threshold));
-  modal(old?'Modifier le widget':'Ajouter un widget',[label('Indicateur',metric),datalist,fields,preview,privacy()],()=>{
+  const content=[label('Indicateur',metric),datalist,fields,preview,privacy()];
+  const info=el('small');info.id='svReportsInfo';info.setAttribute('role','status');
+  const status=()=>window.wxReports?.status?.()||'Les rapports épinglés figurent dans la liste des indicateurs.';
+  if(!demo){
+   const load=btn('Rapports du serveur','rotate',()=>window.wxReports.load());
+   const pin=btn('Épingler depuis le tableau de bord','external',()=>{
+    dialog.close();show('Parc');$('pinAdd').click()
+   },'link');
+   load.type=pin.type='button';load.id='svReportsLoad';pin.id='svReportsPin';
+   pin.title='Quitter ce formulaire sans enregistrer et ouvrir le catalogue du tableau de bord.';
+   info.textContent=status();
+   content.splice(1,0,box('sv-tools',load,pin,info))
+  }
+  const dialog=modal(old?'Modifier le widget':'Ajouter un widget',content,()=>{
    required(title);
    const next=clone(doc),list=next.boards.find(b=>b.id===next.active).widgets;
    if(old)list[list.findIndex(o=>o.id===w.id)]=configuration();else list.push(configuration());
    return commit(next)
-  })
+  });
+  if(demo)return;
+  const updateReports=()=>{
+   if(!dialog.open)return;
+   const names=available();
+   for(const opt of metric.options)if(names[opt.value])opt.textContent=names[opt.value];
+   info.textContent=status()
+  };
+  window.addEventListener('wxReportsChanged',updateReports);
+  dialog.addEventListener('close',()=>window.removeEventListener('wxReportsChanged',updateReports),{once:true})
  }
  function removeWidget(w){
   const n=active().slides.filter(s=>s.items.some(i=>i.id===w.id)).length;
@@ -386,9 +421,14 @@
   if(visible)draw()
  }
  let drag=null;
- function card(w,list,index){
+ function card(w,list,index,reports){
   const head=box('sv-title',el('h3','',w.title)),body=box('sv-frame');
   const n=box('sv-card',head,body);n.dataset.wid=w.id;n.dataset.width=w.size;
+  const id=reportId(w.metric);
+  if(id&&reports){
+   const caption=el('small','sv-report',reportLabel(reports,id));
+   caption.title=caption.textContent;head.after(caption)
+  }
   if(w.alert){n.dataset.alert='true';head.append(el('small','sv-alarm','Seuil atteint'))}
   const link=!demo&&!edit&&w.hosts.length;
   body.append(render(w,link?(hosts,label)=>drill(hosts,w.title+' · '+label):null));
@@ -459,10 +499,11 @@
    groups.get(w.section).push(w)
   }
   const list=[...groups.values()].flat();
+  const reports=!demo&&list.some(w=>reportId(w.metric))?window.wxCatalogue.reportEntries():null;
   stage.replaceChildren();
   for(const [title,items] of groups){
    const heading=el('h2','sv-section',title||'Indicateurs');
-   const grid=box('sv-grid',...items.map(w=>card(w,list,list.indexOf(w))));
+   const grid=box('sv-grid',...items.map(w=>card(w,list,list.indexOf(w),reports)));
    stage.append(heading,grid)
   }
   if(!list.length)stage.append(box('card sv-welcome',el('h2','','Votre premier indicateur'),btn('Ajouter un widget','plus',()=>editWidget(),'gradient')));
@@ -479,6 +520,7 @@
   else if(demo)clear()
  });
  window.addEventListener('wxData',()=>{demo=null;queueMicrotask(refreshView)});
+ window.addEventListener('wxReportsChanged',refresh);
  window.addEventListener('wxClear',clear);
  window.addEventListener('wxLogout',clear);
  window.wxSupervision={render,refresh,result};
@@ -538,6 +580,7 @@
 .sv-card[data-width=wide]{grid-column:1/-1}
 .sv-card .sv-title{display:flex;gap:5px;align-items:center;min-height:26px}
 .sv-title h3{margin:0;min-width:0;overflow:hidden;text-overflow:ellipsis;font-size:14px;white-space:nowrap;letter-spacing:-.15px}
+.sv-report{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sv-title button.sv-go{padding:3px;margin-left:auto;min-width:23px;min-height:24px;color:var(--secondary)}
 .sv-title button.sv-go:hover{color:var(--wx-accent);background:var(--wx-hover)}
 .sv-frame{container-type:size;min-width:0;height:197px}

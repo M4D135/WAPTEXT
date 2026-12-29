@@ -1171,7 +1171,7 @@ function sync(){
  for(const id of ['copyList','copyLines','saveList','toFleet','useList'])$(id).disabled=!converted?.count||isConvert;
  $('fleetStart').disabled=!val('fleetInput');$('fleetExport').disabled=!rows.length;
  $('windowsProfile').disabled=!active;
- if(!busy)hide('stop',true)
+ if(!busy){hide('stop',true);window.wxSource?.idle?.()}
 }
 window.wxBusy=locked;
 window.wxLock=flag=>{external=!!flag;sync()};

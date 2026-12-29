@@ -1,8 +1,9 @@
 //! WAPT Entreprise 2.6.1, waptserver/enterprise.py reporting_list,
 //! model.py ReportingQueries. GET unique, liste triée côté serveur et sans
-//! pagination. Seuls les identifiants et libellés traversent le pont WebView.
+//! pagination. Le pont WebView reçoit le numéro, le titre et, si nécessaire,
+//! la raison de son remplacement.
 //! Les requêtes SQL, paramètres et instantanés ne sont ni lus ni exécutés ici.
-use super::{decode, equipment::plain, sensitive, Data, Reader};
+use super::{decode, equipment::plain, present, sensitive, table, Data, Reader};
 use serde_json::{json, Value};
 use std::collections::HashSet;
 
@@ -17,13 +18,41 @@ fn identifier(value: &Value) -> Option<u64> {
     value.as_u64()
 }
 
+// Les titres peuvent comparer un indicateur à un seuil. Ne jamais admettre
+// de balise, d'affectation clé=valeur ou de comparaison à du texte libre.
+fn comparisons(title: &str) -> bool {
+    for (i, op) in title.match_indices(['<', '>', '=']) {
+        let left = &title[..i];
+        let right = &title[i + 1..];
+        let rhs = if op == "=" {
+            if left.ends_with(['<', '>']) {
+                continue;
+            }
+            if !left.ends_with(' ') || !right.starts_with(' ') {
+                return false;
+            }
+            right
+        } else {
+            right.strip_prefix('=').unwrap_or(right)
+        };
+        if !rhs.trim_start().starts_with(|c: char| c.is_ascii_digit()) {
+            return false;
+        }
+    }
+    true
+}
+
 fn label(value: &Value) -> Option<String> {
-    let title = plain(value);
-    if !value.is_string()
-        || title.is_empty()
-        || title.len() > 512
-        || sensitive(&title)
-        || title.contains(['=', '@', ';', '`'])
+    let raw = value.as_str()?;
+    if raw.len() > 512 || !comparisons(raw) {
+        return None;
+    }
+    // Garder tous les contrôles de plain, y compris les caractères de
+    // contrôle et les URL. Seuls les opérateurs validés sont neutralisés.
+    let title = raw.trim();
+    if plain(&json!(raw.replace(['<', '>'], " "))).is_empty()
+        || sensitive(title)
+        || title.contains(['@', ';', '`'])
         || title.contains("//")
         || title.contains("--")
     {
@@ -33,38 +62,87 @@ fn label(value: &Value) -> Option<String> {
     if lower.starts_with("select ") || lower.contains(" from ") || lower.contains(" where ") {
         return None;
     }
-    Some(title)
+    Some(title.to_owned())
+}
+
+fn title(row: &Value) -> Result<String, &'static str> {
+    // Ne jamais compléter avec une description libre, un instantané ou
+    // une définition de requête, même en cas d'absence de tous les titres.
+    let mut reason = "missing";
+    for key in ["name", "title", "label", "report_name", "report_title"] {
+        let value = &row[key];
+        if value.is_null() || value.as_str().is_some_and(|s| s.trim().is_empty()) {
+            continue;
+        }
+        if let Some(name) = label(value) {
+            return Ok(name);
+        }
+        reason = "masked";
+    }
+    Err(reason)
+}
+
+fn catalog(data: Value) -> Result<Vec<Value>, String> {
+    // Le lecteur tabulaire commun accepte aussi des inventaires. Exiger
+    // une seule collection de rapports et refuser les enveloppes en erreur.
+    if data.is_object() {
+        let mut arrays = ["reports", "rows", "records", "items", "data"]
+            .into_iter()
+            .filter_map(|key| data[key].as_array());
+        let rows = arrays.next().ok_or(INCOMPLETE)?;
+        let headings = ["columns", "headers", "fields"]
+            .into_iter()
+            .filter(|key| present(&data[*key]))
+            .count();
+        if arrays.next().is_some()
+            || headings > 1
+            || (rows.is_empty() && !data["reports"].is_array())
+            || present(&data["error"])
+            || data.get("success").is_some_and(|s| s != true)
+        {
+            return Err(INCOMPLETE.into());
+        }
+    }
+    let records = table(data, Some("reports")).map_err(|_| INCOMPLETE)?;
+    if !records.headers.is_empty() && !records.headers.iter().any(|h| h == "id") {
+        return Err(INCOMPLETE.into());
+    }
+    Ok(records.rows)
 }
 
 pub(super) fn load(reader: &mut Reader<'_>) -> Data {
     let (status, content) = reader.fetch(LIST)?;
     let reply = decode(status, content)?;
-    let Value::Array(rows) = reply.data else {
-        return Err(INCOMPLETE.into());
-    };
+    let rows = catalog(reply.data)?;
     if reply.more || reply.total > rows.len() {
         return Err(INCOMPLETE.into());
     }
 
     let mut ids = HashSet::new();
     let mut reports = Vec::new();
-    let mut hidden = false;
+    let (mut missing, mut masked) = (0, 0);
     for row in rows {
         // Le catalogue inclut aussi les numéros personnalisés. La validation
         // d'une demande d'exécution individuelle reste indépendante.
         let id = identifier(&row["id"])
             .filter(|id| ids.insert(*id))
             .ok_or(INCOMPLETE)?;
-        let name = label(&row["name"]).unwrap_or_else(|| {
-            hidden = true;
-            format!("Rapport {id}")
+        reports.push(match title(&row) {
+            Ok(name) => json!({"id":id.to_string(),"name":name}),
+            Err(reason) => {
+                if reason == "missing" {
+                    missing += 1;
+                } else {
+                    masked += 1;
+                }
+                json!({"id":id.to_string(),"name":format!("Rapport {id}"),"titleStatus":reason})
+            }
         });
-        reports.push(json!({"id":id.to_string(),"name":name}));
     }
-    if hidden {
-        reader.warnings.push(
-            "Certains libellés sont absents ou masqués. Leurs numéros restent disponibles.".into(),
-        );
+    if missing + masked > 0 {
+        reader.warnings.push(format!(
+            "Titres absents ({missing}) · Titres masqués ({masked}). Les numéros restent disponibles."
+        ));
     }
     Ok(json!({"reports":reports}))
 }
@@ -110,7 +188,15 @@ mod tests {
             json!(format!("SELECT {PRIVATE} FROM t")),
             json!(format!("token={PRIVATE}")),
             json!(format!("<script>{PRIVATE}")),
+            json!(format!("<img src=4>{PRIVATE}")),
+            json!(format!("https://example.invalid/{PRIVATE}")),
+            json!(format!("{PRIVATE} = 4;")),
+            json!(format!("mot de passe = 4 {PRIVATE}")),
+            json!(format!("valeur=4{PRIVATE}")),
+            json!(format!("Test < 4\n{PRIVATE}")),
+            json!(format!("{}{}", "x".repeat(513), PRIVATE)),
         ] {
+            let reason = if name.is_null() { "missing" } else { "masked" };
             let result = q
                 .run(&json!({"op":"reports"}), |_| {
                     Ok(json!({
@@ -118,7 +204,10 @@ mod tests {
                     }))
                 })
                 .unwrap();
-            assert_eq!(result["reports"], json!([{"id":"81","name":"Rapport 81"}]));
+            assert_eq!(
+                result["reports"],
+                json!([{"id":"81","name":"Rapport 81","titleStatus":reason}])
+            );
             assert_ne!(result["warning"], "");
             assert!(!result.to_string().contains(PRIVATE));
         }
@@ -128,6 +217,77 @@ mod tests {
             })
             .unwrap();
         assert_eq!(empty, json!({"reports":[],"warning":""}));
+    }
+
+    #[test]
+    fn numeric_thresholds_and_explicit_titles_are_preserved() {
+        let rows = json!([
+            {"id":1,"name":" Espace libre < 10 Go ","title":"Autre titre"},
+            {"id":2,"name":null,"title":"Retard >= 7 jours"},
+            {"id":3,"name":"  ","label":"Mémoire <=8 Go"},
+            {"id":4,"report_name":"Correctifs >0"},
+            {"id":5,"report_title":"Erreurs = 0"},
+            {"id":6,"name":format!("token={PRIVATE}"),"title":"Synthèse"}
+        ]);
+        let report = Queries::default()
+            .run(&json!({"op":"reports"}), |_| {
+                Ok(json!({"http_status":200,"content":rows}))
+            })
+            .unwrap();
+        assert_eq!(
+            report,
+            json!({"warning":"","reports":[
+                {"id":"1","name":"Espace libre < 10 Go"},
+                {"id":"2","name":"Retard >= 7 jours"},
+                {"id":"3","name":"Mémoire <=8 Go"},
+                {"id":"4","name":"Correctifs >0"},
+                {"id":"5","name":"Erreurs = 0"},
+                {"id":"6","name":"Synthèse"}
+            ]})
+        );
+    }
+
+    #[test]
+    fn tables_keep_titles_and_distinguish_missing_and_masked_without_definitions() {
+        let headings = json!(["id", "name", "description", "snapshot_name", "query"]);
+        let rows = json!([
+            [2, "Appareils", PRIVATE, PRIVATE, PRIVATE],
+            [3, "", PRIVATE, PRIVATE, PRIVATE],
+            [4, null, PRIVATE, PRIVATE, PRIVATE],
+            [
+                5,
+                format!("SELECT {PRIVATE} FROM t"),
+                PRIVATE,
+                PRIVATE,
+                PRIVATE
+            ]
+        ]);
+        let mut matrix = rows.clone();
+        matrix.as_array_mut().unwrap().insert(0, headings.clone());
+        for data in [
+            matrix,
+            json!({"columns":headings,"rows":rows}),
+            json!({"fields":headings,"reports":rows}),
+            json!({"headers":headings,"data":rows,"total":4}),
+        ] {
+            let report = Queries::default()
+                .run(&json!({"op":"reports"}), |_| {
+                    Ok(json!({"http_status":200,"content":{"result":data}}))
+                })
+                .unwrap();
+            assert_eq!(
+                report["reports"],
+                json!([
+                    {"id":"2","name":"Appareils"},
+                    {"id":"3","name":"Rapport 3","titleStatus":"missing"},
+                    {"id":"4","name":"Rapport 4","titleStatus":"missing"},
+                    {"id":"5","name":"Rapport 5","titleStatus":"masked"}
+                ])
+            );
+            let warning = report["warning"].as_str().unwrap();
+            assert!(warning.contains("absents (2)") && warning.contains("masqués (1)"));
+            assert!(!report.to_string().contains(PRIVATE));
+        }
     }
 
     #[test]
@@ -141,6 +301,14 @@ mod tests {
             json!({"result":[{"id":"01"}]}),
             json!({"result":[{"name":PRIVATE}]}),
             json!({"result":{"rows":[]}}),
+            json!({"result":{"hosts":[{"id":1,"name":PRIVATE}]}}),
+            json!({"result":{"rows":[{"id":1}],"data":[{"id":2}]}}),
+            json!({"result":{"reports":[{"id":1}],"success":false}}),
+            json!({"result":{"reports":[{"id":1}],"error":PRIVATE}}),
+            json!({"result":{"reports":[{"id":1}],"total_count":2}}),
+            json!({"result":{"columns":["id","name"],"rows":[[1]]}}),
+            json!({"result":{"columns":["id","name"],"headers":["id","query"],"rows":[[1,PRIVATE]]}}),
+            json!({"result":[["id","name","name"],[1,PRIVATE,PRIVATE]]}),
             json!({"success":false,"result":[],"error":PRIVATE}),
         ] {
             let error = Queries::default()

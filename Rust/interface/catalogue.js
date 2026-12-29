@@ -1,9 +1,20 @@
 ;(()=>{
  'use strict';
- // Catalogue local. Seul le choix explicite de configuration ouvre une requête.
+ // Les noms viennent de la session. Leur lecture n’exécute aucun rapport.
  const clean=v=>String(v??'').trim();
  const norm=v=>clean(v).normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
  const valid=id=>/^[1-9]\d{0,8}$/.test(id);
+ function reportEntries(fallback=[]){
+  const entries=new Map();
+  const records=window.wxReports?.list?window.wxReports.list()??[]:Array.from(fallback,([id,name])=>({id,name}));
+  for(const record of records){
+   const id=clean(record.id);
+   if(!valid(id)||entries.has(id))continue;
+   const note=record.titleStatus==='masked'?'Titre masqué':record.titleStatus==='missing'?'Titre absent':'';
+   entries.set(id,{title:(!note&&clean(record.name))||'Rapport '+id,note})
+  }
+  return entries
+ }
  const node=(tag,cls='',text='')=>{
   const n=document.createElement(tag);n.className=cls;n.textContent=text;return n
  };
@@ -73,10 +84,11 @@
   #widgetCatalogue .ca-body{min-height:115px}
  }
  `));
- let current=null;
+ let current=null,refresh=null;
+ window.addEventListener('wxReportsChanged',()=>refresh?.());
  function close(){
   const dialog=current;if(!dialog)return;
-  current=null;
+  current=refresh=null;
   if(dialog.open)dialog.close();
   dialog.remove();dialog.replaceChildren()
  }
@@ -86,7 +98,7 @@
   dialog.setAttribute('aria-labelledby','widgetHeading');
   dialog.setAttribute('aria-describedby','widgetHint widgetHelp');
   const heading=node('h2','','Ajouter un widget');heading.id='widgetHeading';
-  const hint=node('p','','Raccourcis locaux. Vérifiez les numéros sur votre serveur WAPT.');hint.id='widgetHint';
+  const hint=node('p');hint.id='widgetHint';hint.setAttribute('role','status');
   const exit=button('','link ca-close',close,'close');exit.setAttribute('aria-label','Fermer');exit.title='Fermer (Échap)';
   const top=box('ca-top',box('ca-mark',glyph('plus')),box('',heading,hint),exit);
   const input=node('input');input.type='search';input.autocomplete='off';input.spellcheck=false;input.autofocus=true;
@@ -95,39 +107,44 @@
   input.setAttribute('aria-label','Rechercher un rapport par nom ou ID WAPT');
   input.setAttribute('aria-controls','widgetResults');
   const filters=box('ca-filters');filters.setAttribute('role','group');filters.setAttribute('aria-label','Affichage au tableau de bord');
-  const tools=box('ca-tools',box('ca-find',glyph('scan'),input),filters);
+  const load=button('Rapports du serveur','outline',()=>{if(!window.wxBusy?.())window.wxReports.load()},'rotate');
+  load.id='widgetReportsLoad';load.hidden=!window.wxReports?.load;
+  const tools=box('ca-tools',box('ca-find',glyph('scan'),input),load,filters);
   const count=node('div','ca-count'),list=box('ca-rows'),body=box('ca-body',count,list);
   count.setAttribute('role','status');list.id='widgetResults';
   const help=box('ca-help',glyph('info'),node('span','','« Ajouter » crée un compteur sans lancer de requête. « Configurer le graphique » exécute le rapport dans Requêtes WAPT.'));
   help.id='widgetHelp';
   const active=new Map(items.map(item=>[clean(item.id),item]));
-  const shortcuts=new Map();
-  for(const [key,title] of reports){
-   const id=clean(key);if(valid(id))shortcuts.set(id,clean(title)||'Rapport '+id)
-  }
-  for(const [id,pin] of active)if(valid(id)&&!shortcuts.has(id))shortcuts.set(id,clean(pin.title)||'Rapport '+id);
-  const rows=Array.from(shortcuts,([id,title])=>{
-   const pin=active.get(id);
-   return {id,title,pin,text:norm([id,title,pin?.title,pin?.section].join(' '))}
-  });
-  let scope='all';
+  let scope='all',rows,entries;
+  refresh=()=>{
+   entries=reportEntries(reports);
+   hint.textContent=window.wxReports?.status?.()||(entries.size?'Choisissez un rapport par son titre ou son ID.':'Chargez les rapports du serveur ou saisissez un ID.');
+   for(const [id,pin] of active)if(valid(id)&&!entries.has(id))entries.set(id,{title:clean(pin.title)||'Rapport '+id,note:'Épingle hors catalogue'});
+   rows=Array.from(entries,([id,{title,note}])=>{
+    const pin=active.get(id);
+    return {id,title,note,pin,text:norm([id,title,pin?.title,pin?.section].join(' '))}
+   });
+   const focus=document.activeElement,choice=focus?.dataset.add?'add':'launch',id=focus?.dataset[choice];
+   const scroll=body.scrollTop;render();body.scrollTop=scroll;
+   if(id&&valid(id))(list.querySelector('[data-'+choice+'="'+id+'"]')||input).focus()
+  };
   const modes=[['all','Tous'],['new','À ajouter'],['active','Affichés']];
   for(const [id,title] of modes){
    const b=button(title,'ca-filter',()=>{scope=id;render()});
    b.dataset.scope=id;filters.append(b)
   }
-  function card({id,title,pin,manual}){
+  function card({id,title,pin,note}){
    const entry=node('article','ca-item');entry.dataset.reportId=id;
    const name=node('h3','',title);name.id='widgetTitle'+id;entry.setAttribute('aria-labelledby',name.id);
    const meta=box('ca-meta',node('span','ca-id','ID '+id));
-   if(manual)meta.append(node('span','','ID hors catalogue · à vérifier'));
+   if(note)meta.append(node('span','',note));
    if(pin){
     const custom=clean(pin.title);
     if(custom&&custom!==title)meta.append(node('span','',custom));
     if(clean(pin.section))meta.append(node('span','','Dans « '+clean(pin.section)+' »'))
    }
    function pick(fn){
-    if(current!==dialog||!dialog.open||!entry.isConnected)return;
+    if(current!==dialog||!dialog.open||!entry.isConnected||window.wxBusy?.())return;
     close();fn()
    }
    const actions=box('ca-btns');
@@ -137,7 +154,7 @@
    actions.append(graph);
    if(pin)actions.append(box('ca-active',glyph('ok'),node('span','','Affiché')));
    else{
-    const plus=button('Ajouter','gradient',()=>pick(()=>add(id,title)),'plus');
+    const plus=button('Ajouter','gradient',()=>pick(()=>add(id,title.slice(0,256).replace(/[\uD800-\uDBFF]$/,''))),'plus');
     plus.dataset.add=id;plus.title='Ajouter un compteur sans exécuter le rapport';
     actions.append(plus)
    }
@@ -152,7 +169,7 @@
    if(valid(query)){
     const index=filtered.findIndex(r=>r.id===query);
     if(index>0)filtered.unshift(...filtered.splice(index,1));
-    if(!shortcuts.has(query)&&scope!=='active')filtered.unshift({id:query,title:'Rapport '+query,manual:true})
+    if(!entries.has(query)&&scope!=='active')filtered.unshift({id:query,title:'Rapport '+query,note:'ID hors catalogue · à vérifier'})
    }
    for(const b of filters.children)b.setAttribute('aria-pressed',String(b.dataset.scope===scope));
    const num=filtered.length;
@@ -189,14 +206,15 @@
   if(sources){
    const group=box('ca-sources',node('small','','Autres sources WAPT'));
    for(const [kind,title] of Object.entries(sources)){
-    const b=button(title,'outline',()=>{if(current!==dialog||!dialog.open||!b.isConnected)return;close();launch('',kind)},'external');
+    const b=button(title,'outline',()=>{if(current!==dialog||!dialog.open||!b.isConnected||window.wxBusy?.())return;close();launch('',kind)},'external');
     b.dataset.source=kind;group.append(b)
    }
    body.prepend(group)
   }
   dialog.append(top,tools,body,help);document.body.append(dialog);
-  render();dialog.showModal();input.focus()
+  refresh();dialog.showModal();input.focus()
  }
  window.addEventListener('wxClear',close);
- window.wxCatalogue={open,close}
+ window.addEventListener('wxLogout',close);
+ window.wxCatalogue={open,close,reportEntries}
 })();
