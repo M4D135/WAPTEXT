@@ -168,6 +168,7 @@
    const by=count?defs.site[1]:defs[m][1];
    base.value=subset.length;base.hosts=subset.map(r=>r.h);
    base.points=group(subset,by);
+   if(count&&w.type==='number')base.denominator=m==='total'?s.snapshot.hosts.length:rows.length;
    base.caption=count&&m!=='total'?pct(subset.length,rows.length)+' du périmètre':num(subset.length)+' postes';
    if(m==='stale')base.caption+=' · plus de '+s.days+' j';
    if(count&&w.type!=='number')base.caption+=' · par site'
@@ -197,25 +198,90 @@
   return {title:active().title,source:demo?'Démonstration · données fictives':'Inventaire WAPT',
    date:clean(s.snapshot.stamp)||'Date non communiquée',context:details.filter(Boolean).map(clean).filter(Boolean).join(' · ')}
  }
+ // Les couleurs des états restent stables même si leur ordre change.
+ function seriesTone(metric,label,index){
+  if(metric==='reach')return label==='Joignable'?'var(--wx-2)':label==='Hors ligne'?'var(--wx-3)':'var(--wx-8)';
+  if(metric==='status'||metric==='audit'){
+   if(label==='OK')return 'var(--wx-2)';
+   if(label==='Mise à jour')return 'var(--wx-4)';
+   if(/^(erreur|error|failed|critical|ko)$/i.test(label))return 'var(--wx-5)';
+   return 'var(--wx-8)'
+  }
+  return palette[index%palette.length]
+ }
+ // Une légende par graphique. Le repère utilise les angles déjà calculés
+ // ou les points existants, sans mesurer la page ni redessiner le tracé.
+ function linkLegend(chart,legend,needle,marks){
+  const rows=legend.children;
+  let active=null;
+  function highlight(row){
+   if(active===row)return;
+   active?.classList.remove('sv-hot');
+   marks[active?.dataset.point]?.classList.remove('sv-hot');
+   active=row;
+   row?.classList.add('sv-hot');
+   marks[row?.dataset.point]?.classList.add('sv-hot');
+   if(needle){
+    needle.hidden=!row?.dataset.angle;
+    if(!needle.hidden)needle.style.transform='rotate('+row.dataset.angle+'deg)'
+   }
+  }
+  function entry(target){
+   const point=target?.closest?.('[data-point]');
+   return point&&chart.contains(point)?rows[point.dataset.point]:null
+  }
+  legend.setAttribute('role','group');
+  legend.setAttribute('aria-label','Légende · parcourir avec les flèches');
+  chart.onpointerover=e=>highlight(entry(e.target)||entry(document.activeElement));
+  chart.onpointerleave=()=>highlight(entry(document.activeElement));
+  legend.addEventListener('focusin',e=>highlight(entry(e.target)));
+  legend.addEventListener('focusout',e=>highlight(entry(e.relatedTarget)));
+  legend.onkeydown=e=>{
+   if(e.altKey||e.ctrlKey||e.metaKey||e.shiftKey)return;
+   const i=Number(e.target.dataset.point),n=rows.length;
+   const j={ArrowDown:(i+1)%n,ArrowRight:(i+1)%n,ArrowUp:(i+n-1)%n,ArrowLeft:(i+n-1)%n,Home:0,End:n-1}[e.key];
+   if(!Number.isInteger(j))return;
+   e.preventDefault();rows[j].focus()
+  }
+ }
  // Les cartes et la projection partagent le rendu. Le mode statique ne
  // contient ni bouton, ni référence de poste, ni action de rafraîchissement.
  function render(w,onPick,showShares=false){
   const view=box('sv-chart');view.dataset.type=w.type;view.style.setProperty('--tone',w.color);
+  if(showShares)view.classList.add('sv-live');
   const title=el('small','sv-caption',w.caption);title.title=w.caption;
   const number=()=>el('strong','sv-number',num(w.value));
   if(w.type==='number'||!w.rows.length){
-   view.classList.add('sv-key');view.append(number(),title);return view
+   view.classList.add('sv-key');view.append(number(),title);
+   if(showShares&&w.denominator){
+    const meter=box('sv-dial',icon(({total:'fleet',online:'wave',upgrade:'download',stale:'history',offline:'monitor'})[w.metric]||'alert'));
+    meter.style.setProperty('--share',100*w.value/w.denominator+'%');
+    meter.setAttribute('aria-hidden','true');
+    meter.title=num(w.value)+' sur '+num(w.denominator)+(w.metric==='total'?' dans le parc':' dans le périmètre');
+    view.append(meter)
+   }
+   return view
   }
   const points=w.points||w.rows,n=w.limit||6;
   const display=w.type==='line'?points.slice(-n):w.raw||w.type==='table'?points.slice(0,n):cap(points,n);
   const chart=box('sv-plot'),amount=Math.max(...display.map(p=>Math.abs(p.value)),1);
   const useRing=w.type==='ring'&&display.every(p=>p.value>=0)&&display.some(p=>p.value>0);
-  const legends=box('sv-legend');
+  const legends=box('sv-legend'),marks=[],angles=[];
+  const linked=showShares&&!edit&&(useRing||w.type==='line'||!!onPick);
+  const tone=i=>showShares?seriesTone(w.metric,display[i].label,i):palette[i%8];
+  let needle;
   if(useRing){
    const sum=display.reduce((v,r)=>v+r.value,0);
    let pos=0;
-   const arcs=display.map(({value},i)=>{const start=pos;pos+=100*value/sum;return palette[i%8]+' '+start+'% '+pos+'%'});
+   const arcs=display.map(({value},i)=>{
+    const start=pos;pos+=100*value/sum;
+    if(linked&&value>0)angles[i]=(start+pos)*1.8;
+    return tone(i)+' '+start+'% '+pos+'%'
+   });
    const ring=box('sv-ring',box('sv-center',number()));
+   if(linked){
+    needle=box('sv-needle');needle.hidden=true;needle.setAttribute('aria-hidden','true');ring.append(needle)
+   }
    ring.style.background='conic-gradient('+arcs.join(',')+')';chart.append(ring)
   }
   if(w.type==='line'){
@@ -226,6 +292,7 @@
    g.append(svg('polyline',{points:path.join(' '),fill:'none',stroke:w.color,'stroke-width':3}));
    for(const [i,[cx,cy]] of path.entries()){
     const circle=svg('circle',{cx,cy,r:4,fill:w.color}),tip=svg('title',{});
+    if(linked){circle.dataset.point=i;marks.push(circle)}
     tip.textContent=display[i].label+' · '+num(display[i].value);circle.append(tip);g.append(circle)
    }
    chart.append(g)
@@ -235,7 +302,7 @@
    const row=el(interactive?'button':'div','sv-entry');
    if(interactive)row.onclick=e=>{e.stopPropagation();onPick(p.hosts,p.label)};
    row.title=p.label+' · '+num(p.value);
-   row.style.setProperty('--bar',useRing||w.type==='column'?palette[i%8]:w.color);
+   row.style.setProperty('--bar',useRing||w.type==='column'?tone(i):w.color);
    row.style.setProperty('--amount',Math.min(100,100*Math.abs(p.value)/amount)+'%');
    const value=el('b','',num(p.value));
    // Les répartitions d’inventaire seules sont additives. Jamais de part
@@ -244,8 +311,15 @@
     const share=pct(p.value,w.value);
     value.append(el('small','sv-share',share));row.title+=' · '+share
    }
+   if(linked){
+    row.dataset.point=i;
+    if(angles[i]!=null)row.dataset.angle=angles[i];
+    if(!interactive){row.tabIndex=i===0?0:-1;row.setAttribute('role','group')}
+    row.setAttribute('aria-label',row.title+(interactive?' · Ouvrir dans Postes':''))
+   }
    row.append(el('i'),el('span','',p.label),value);legends.append(row)
   }
+  if(linked)linkLegend(chart,legends,needle,marks);
   if((w.type==='table'||w.raw||w.type==='line')&&points.length>n)title.textContent+=' · '+n+' sur '+num(points.length);
   chart.append(legends);view.append(chart,title);return view
  }
@@ -668,9 +742,11 @@
 .sv-summary button{min-height:22px;padding:2px 6px}
 .sv-source{color:var(--wx-accent);background:var(--wx-hover);padding:5px 9px;border-radius:7px;font-weight:650}
 .sv-section{display:flex;align-items:center;gap:8px;font-size:17px;margin:9px 0 0;letter-spacing:-.38px;overflow-wrap:anywhere}
-.sv-section small{font-size:12px;font-weight:550;color:var(--secondary);letter-spacing:0}
+.sv-section small{font-size:11px;font-weight:630;line-height:20px;min-width:20px;padding:0 6px;border-radius:10px;background:var(--wx-hover);color:var(--wx-accent);letter-spacing:0;text-align:center}
 .sv-filters{background:var(--surface);border:1px solid var(--line);border-radius:11px;padding:10px 14px;min-width:0}
 .sv-filters summary{font-size:12px;font-weight:550;cursor:pointer;overflow-wrap:anywhere;color:var(--secondary)}
+.sv-filters summary:hover,.sv-filters[open] summary{color:var(--wx-accent)}
+.sv-filters summary:focus-visible,.sv-title button:focus-visible{outline:2px solid var(--wx-accent);outline-offset:3px;border-radius:6px}
 .sv-filters .db-controls,.sv-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:10px;margin:12px 0}
 .sv-filters .db-groups{display:flex;flex-wrap:wrap;gap:10px;overflow-wrap:anywhere;padding-top:10px}
 .sv-filters .db-group-summary{display:grid;gap:2px;font-size:12px}
@@ -692,6 +768,25 @@
 .sv-title button:is(.sv-go,.sv-expand):is(:hover,:focus-visible){color:var(--wx-accent);background:var(--wx-hover)}
 .sv-title button span:empty{display:none}
 .sv-card .sv-caption,.sv-inspector .sv-caption{opacity:1;color:var(--secondary);font-size:13px}
+.sv-live.sv-key{position:relative}
+.sv-dial{display:none}
+@container(min-width:196px){
+ .sv-live.sv-key:has(.sv-dial){padding-right:clamp(52px,24cqw,68px)}
+ .sv-dial{display:grid;place-items:center;position:absolute;inset:0 0 0 auto;margin:auto;height:clamp(42px,20cqw,56px);aspect-ratio:1;border-radius:50%;color:var(--tone);background:radial-gradient(closest-side,var(--sv-paper) 78%,transparent 81%),conic-gradient(currentColor var(--share),var(--wx-soft) 0)}
+ .sv-dial svg{width:42%;height:42%}
+}
+.sv-live .sv-ring{position:relative}
+.sv-needle{position:absolute;inset:0;pointer-events:none}
+.sv-needle::before{content:'';position:absolute;top:6.25%;left:50%;transform:translate(-50%,-50%);width:5%;aspect-ratio:1;border-radius:50%;border:2px solid #fff;background:#17243a}
+.sv-live .sv-entry.sv-hot{background:var(--wx-hover);color:var(--ink)}
+.sv-live .sv-entry:focus-visible{outline:2px solid var(--wx-accent);outline-offset:-2px}
+.sv-live[data-type=ring] .sv-entry{padding-inline:6px;border-radius:9px}
+.sv-live[data-type=ring] .sv-hot i{transform:scale(1.35)}
+.sv-live[data-type=bar] i{background:var(--wx-soft)}
+.sv-live[data-type=bar] i::before{content:'';display:block;width:var(--amount);height:100%;border-radius:inherit;background:var(--bar);transform-origin:left}
+.sv-live[data-type=line] circle{transform-box:fill-box;transform-origin:center;stroke:transparent;stroke-width:6px}
+.sv-live[data-type=line] circle.sv-hot{stroke:var(--wx-hover);stroke-width:2px;transform:scale(1.45)}
+.sv-live[data-type=line] polyline{stroke-linecap:round;stroke-linejoin:round}
 .sv-card .sv-entry b,.sv-inspector .sv-entry b{font-weight:620}
 .sv-share{display:inline-block;width:5.7em;color:var(--secondary);font-size:.84em;font-weight:500;text-align:right}
 @container (max-width:330px){.sv-share{display:none}}
@@ -703,7 +798,7 @@
 .sv-frame{container-type:size;min-width:0;height:197px}
 .sv-frame:has(.sv-key){height:93px}
 .sv-frame[role=button],.sv-card[draggable=true]{cursor:pointer}
-.sv-frame[role=button]:hover .sv-number{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:4px}
+.sv-frame[role=button]:hover .sv-caption{color:var(--wx-accent)}
 .sv-edit{border-top:1px solid var(--line);padding-top:8px;margin-top:auto;gap:4px}
 .sv-edit button{font-size:12px;min-height:25px;padding:4px 7px}
 .sv-modal{width:min(610px,92vw);max-height:90vh;padding:0;overflow:auto}
@@ -726,16 +821,23 @@
 @media screen and (prefers-reduced-motion:no-preference){
  @keyframes sv-arrive{from{opacity:.3;transform:translateY(7px)}}
  @keyframes sv-reveal{from{opacity:.5;transform:scale(.92)}}
+ @keyframes sv-bar{from{opacity:.6;transform:scaleX(.25)}}
+ @keyframes sv-rise{from{opacity:.6;transform:scaleY(.75)}}
  .sv-enter .sv-card,.sv-inspector[open] .dialog-content{animation:sv-arrive .22s cubic-bezier(.16,1,.3,1)}
- .sv-inspector .sv-ring,.sv-enter .sv-ring{animation:sv-reveal .3s ease-out}
- :is(.sv-enter,.sv-inspector) .sv-chart[data-type=bar] i{transform-origin:left;animation:sv-reveal .28s ease-out}
- :is(.sv-enter,.sv-inspector) .sv-chart[data-type=column] i{transform-origin:bottom;animation:sv-reveal .28s ease-out}
- .sv-card{transition:border-color .16s,box-shadow .16s}
+ :is(.sv-enter,.sv-inspector) :is(.sv-ring,.sv-dial){animation:sv-reveal .26s ease-out}
+ :is(.sv-enter,.sv-inspector) .sv-live[data-type=bar] i::before{animation:sv-bar .3s var(--wx-ease,ease-out)}
+ :is(.sv-enter,.sv-inspector) :is(.sv-chart[data-type=column] i,.sv-live[data-type=line] svg){transform-origin:bottom;animation:sv-rise .28s var(--wx-ease,ease-out)}
+ .sv-filters[open] .sv-filter-body{animation:sv-arrive .17s ease-out}
+ .sv-live[data-type=line] circle,.sv-live[data-type=ring] i,.sv-title button svg,.sv-dial{transition:transform .16s ease-out}
+ .sv-title .sv-go:is(:hover,:focus-visible) svg{transform:translateX(2px)}
+ .sv-title .sv-expand:is(:hover,:focus-visible) svg,.sv-frame[role=button]:is(:hover,:focus-visible) .sv-dial{transform:scale(1.07)}
 }
 @media print,(prefers-reduced-motion:reduce){
  #Supervision .sv-card,#Supervision .sv-card *,.sv-inspector,.sv-inspector *{transition:none!important;animation:none!important}
 }
-@media print{.sv-title button{display:none}}
+@media print{.sv-title button,.sv-dial,.sv-needle{display:none}.sv-live.sv-key:has(.sv-dial){padding-right:0}}
+@media(forced-colors:active){.sv-dial,.sv-needle{display:none}.sv-live.sv-key:has(.sv-dial){padding-right:0}.sv-live .sv-entry:focus-visible{outline-color:Highlight}}
+:root[data-theme=dark] .sv-live .sv-dial{color:color-mix(in srgb,var(--tone) 53%,white)}
 .sv-preview{border-radius:10px;border:1px solid var(--line);padding:10px;height:140px}
 :root[data-theme=dark] .sv-card .sv-number{color:var(--blue)}
 :root[data-theme=dark] .sv-card[data-alert=true] .sv-number{color:#ffacbf}

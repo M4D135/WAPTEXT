@@ -68,9 +68,10 @@ const {chromium}=require('playwright');
   await page.emulateMedia({reducedMotion:'no-preference'});
   await page.evaluate(()=>{
    const animate=Element.prototype.animate;
-   window.meterStarts=0;
+   window.meterStarts=window.ringStarts=0;
    Element.prototype.animate=function(...args){
     if(this.matches('#dashboard .db-meter>div'))window.meterStarts++;
+    if(this.matches('#dashboard .db-ring'))window.ringStarts++;
     return animate.apply(this,args)
    }
   });
@@ -84,6 +85,10 @@ const {chromium}=require('playwright');
   assert.equal(await total('upgrade'),514);
   assert.equal(await total('stale'),548);
   assert.equal(await scope('all').locator('.db-share').textContent(),'2 sites');
+  const health=scope('all').locator('.db-health');
+  assert.match(await health.textContent(),/^50\s*% OK$/);
+  assert.equal(await scope('all').getAttribute('aria-description'),await health.getAttribute('title'));
+  assert.equal(await page.evaluate(()=>ringStarts),1);
   assert.match(await scope('error').locator('.db-share').textContent(),/^25\s*%$/);
   assert.equal(await page.evaluate(()=>meterStarts),5);
   await quick('offline').press('Enter');assert.equal(await count(),514);
@@ -91,6 +96,7 @@ const {chromium}=require('playwright');
   await quick('anomaly').click();assert.equal(await count(),1508);
   await quick('anomaly').click();assert.equal(await count(),2057);
   assert.equal(await page.evaluate(()=>meterStarts),5,'Les filtres ne relancent pas les animations');
+  assert.equal(await page.evaluate(()=>ringStarts),1);
   assert.equal(await db.locator('tbody tr').count(),50);
   assert.equal(await db.locator('.db-bands > div').count(),2);
   assert(await db.locator('#pins').isHidden());
@@ -151,11 +157,14 @@ const {chromium}=require('playwright');
   await click('Effacer les filtres');
   await page.evaluate(()=>{
    const x=fixture(8);x.warning='Test <img src=x>';x.hosts[0].name='<img src=x onerror=alert(1)>';
+   x.hosts[0].status='';
    for(const [i,h] of x.hosts.entries())h.version='2.'+i;
    emit('wxData',x);
    emit('wxViews',Array.from({length:24},(_,i)=>({title:'Filtre '+i,hosts:['non enregistré']})))
   });
   assert.equal(await db.locator('img').count(),0);
+  assert.match(await health.textContent(),/^37,5\s*% OK$/);
+  assert.deepEqual(await health.locator('i').evaluate(n=>['--ok','--updates','--errors'].map(k=>n.style.getPropertyValue(k))),['37.5%','62.5%','87.5%']);
   assert.equal(await db.locator('.db-bands > div').count(),5);
   assert.equal(await db.locator('.db-view').count(),20);
   assert.equal(await page.evaluate(()=>wxDashboard.saved().some(e=>'hosts' in e)),false);
@@ -163,11 +172,14 @@ const {chromium}=require('playwright');
   assert.equal(await db.locator('tbody tr').count(),0);
   assert.equal(await db.evaluate(n=>n.textContent.includes('serveur.invalide')),false);
   await load(0);assert.equal(await count(),0);assert(await db.locator('.db-empty').isVisible());
+  assert(await health.isHidden());assert.equal(await scope('all').getAttribute('aria-description'),null);
   await load(2000);assert.equal(await count(),2000);
   const starts=await page.evaluate(()=>meterStarts);
+  const rings=await page.evaluate(()=>ringStarts);
   await page.emulateMedia({reducedMotion:'reduce'});await load(2000);
   await page.emulateMedia({media:'print',reducedMotion:'no-preference'});await load(2000);
   assert.equal(await page.evaluate(()=>meterStarts),starts,'Impression et préférence de mouvement réduit');
+  assert.equal(await page.evaluate(()=>ringStarts),rings);
   await page.emulateMedia({media:'screen',reducedMotion:'no-preference'});
   await click('Actualiser');assert.deepEqual(await last(),['hosts',true]);
   assert.equal(await count(),2057);

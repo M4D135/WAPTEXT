@@ -79,7 +79,6 @@ body>header #finder:not(:hover),body>header .target-wrap:not(:focus-within){back
 body>header .target-wrap:focus-within{border-color:var(--wx-accent);box-shadow:0 0 0 3px var(--wx-hover)}
 #nav button[data-go]{border-radius:9px}
 #nav button[data-go][aria-current=page]{font-weight:650}
-#nav button[data-go][aria-current=page]::after{display:none}
 #nav button[data-go]:hover:not([aria-current]){background:var(--wx-soft);color:var(--ink)}
 #navBack{width:30px;min-height:30px;flex:none;border:0;border-radius:8px;color:var(--secondary);background:var(--surface);box-shadow:inset 0 0 0 1px var(--line);padding:0}
 #navBack svg{transform:rotate(180deg);width:16px;height:16px}
@@ -140,4 +139,58 @@ body>header .target-wrap:focus-within{border-color:var(--wx-accent);box-shadow:0
  @keyframes wx-reveal{from{opacity:.55}to{opacity:1}}
  @keyframes wx-detail{from{opacity:.45;transform:translateY(5px)}to{opacity:1;transform:none}}
  @keyframes wx-dialog-in{from{opacity:.5;transform:translateY(6px) scale(.99)}to{opacity:1;transform:none}}
+}
+
+/* Surfaces communes. La couleur signale une action, un état ou le focus. */
+@media screen{
+ body>aside{background:linear-gradient(165deg,color-mix(in srgb,var(--wx-hover) 64%,var(--surface)),transparent 290px),color-mix(in srgb,var(--surface) 44%,var(--wx-bg))}
+ #nav button[data-go][aria-current=page]{background:color-mix(in srgb,var(--wx-raised) 76%,var(--wx-hover));box-shadow:0 1px 3px #162c5410,inset 0 0 0 1px color-mix(in srgb,currentColor 14%,transparent)}
+ #nav button[data-go]:hover:not([aria-current]){background:var(--wx-hover)}
+ #nav button[data-go]:hover svg{color:var(--wx-accent)}
+ #main{background:radial-gradient(ellipse 620px 180px at 0 0,color-mix(in srgb,var(--wx-hover) 68%,transparent),transparent) no-repeat;background-size:100% 185px}
+ #main .headline h1{letter-spacing:-.032em}
+ body #openLotsCount{font-variant-numeric:tabular-nums;line-height:1.55;border-radius:6px;min-width:1.45em}
+ body #openLots.has-selection[data-hidden=false] strong{color:var(--surface);background:var(--wx-accent);padding-inline:3px}
+ #main .segment,#apiModeBar{background:color-mix(in srgb,var(--wx-grid) 40%,var(--wx-bg));border-color:var(--line)}
+ #main .segment button[aria-pressed=true]{color:var(--wx-accent);background:var(--wx-raised);box-shadow:0 1px 4px #10274622}
+ #main .card:focus-within{border-color:color-mix(in srgb,var(--line) 75%,var(--wx-accent))}
+ #searchBox{width:min(610px,94vw);padding:0}
+ #searchBox .dialog-content{padding:16px;gap:12px}
+ #searchBox #quickInput{padding:12px 15px;font-size:16px;border-radius:12px}
+ #quickRows{scroll-padding:6px;overscroll-behavior:contain;scrollbar-width:thin;gap:2px}
+ #quickRows h3{margin:9px 10px 4px;color:var(--secondary);font-size:12px;font-weight:600}
+ #quickRows h3:first-child{margin-top:0}
+ #quickRows button{padding:8px 11px;gap:10px;border-radius:9px;color:var(--ink);font-weight:550;overflow-wrap:anywhere}
+ #quickRows button small{margin-left:auto;text-align:right;font-size:11.5px;font-weight:450}
+ #quickRows button:is(:hover,:focus-visible){background:var(--wx-hover);color:var(--wx-accent);outline-offset:-2px}
+ #quickRows button svg{color:var(--wx-accent)}
+ #searchBox .quick-help{border-top:1px solid var(--line);padding:12px 3px 0}
+ #searchBox kbd{padding:2px 6px;background:var(--wx-soft);border-radius:5px;border:1px solid var(--line);font:inherit}
+}
+@media screen and (forced-colors:active){
+ #nav button[aria-current=page],#main .segment button[aria-pressed=true]{outline:2px solid Highlight;outline-offset:-2px}
+}
+@media screen and (prefers-reduced-motion:no-preference){
+ /* Laisser les lignes d'inventaire et les journaux immobiles. */
+ :is(.actions,.segment,.between,.pc-bar,.fc-tabs,.sv-tools,.pe-tabs,.quick-help)>button,
+ #main .title-row>button,#quickRows button,#apiModeBar button,body>header button{
+  transition:background-color .14s,color .14s,border-color .14s,scale .16s var(--wx-ease),box-shadow .16s}
+ :is(.actions,.segment,.between,.pc-bar,.fc-tabs,.sv-tools,.pe-tabs)>button:enabled:active,
+ body>header button:enabled:active,#quickRows button:active{scale:.97;transform:none}
+ #nav button[data-go] svg,#navBack svg,#quickRows button svg,#homeLinks .icon-box{transition:translate .18s var(--wx-ease),color .16s}
+ :is(#nav button[data-go],#quickRows button):hover svg{translate:2px}
+ #navBack:hover svg{translate:-2px}
+ #homeLinks button:hover .icon-box{translate:0 -2px}
+ #main :is(.field,.pc-bar,.actions)>:is(input,textarea,select),dialog input:not([type=checkbox]){transition:border-color .15s,box-shadow .15s}
+ #machineScope:not([hidden]),#machineGuide:not([hidden]),#subtitle:not([hidden]),#fiche>.stack:not([hidden]),
+ #main details[open]>:is(form,.stack,.ws-grid,.inset):first-of-type{animation:wx-detail .18s var(--wx-ease)}
+ #apiOpen.is-online .light{animation:wx-connected .54s ease-out}
+ #footer[data-kind=ok] #statusIcon svg{animation:wx-done .23s var(--wx-ease)}
+ /* Indicateur d’activité différé. Les commandes rapides n'affichent rien. */
+ body>header{position:relative}
+ body>header::after{content:'';position:absolute;pointer-events:none;inset:auto 0 -1px 0;height:2px;background:linear-gradient(90deg,transparent 5%,var(--wx-1) 45%,var(--wx-2) 55%,transparent 95%);opacity:0}
+ body>header:has(+main[aria-busy=true])::after{animation:wx-wait 1.65s .36s ease-in-out infinite}
+ @keyframes wx-wait{0%,100%{opacity:0;transform:scaleX(.1)}45%,60%{opacity:1;transform:scaleX(1)}}
+ @keyframes wx-done{from{opacity:.55;scale:.75}70%{scale:1.12}}
+ @keyframes wx-connected{from{outline:2px solid #08b89999;outline-offset:0}to{outline:2px solid transparent;outline-offset:7px}}
 }

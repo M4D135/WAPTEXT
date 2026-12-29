@@ -375,26 +375,69 @@
  $('finder').onclick=()=>{if(!locked()){quick.showModal();$('quickInput').value='';search();$('quickInput').focus()}};
  document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'&&!document.querySelector('dialog[open]')){e.preventDefault();$('finder').click()}});
  $('closeSearch').onclick=()=>quick.close();
+ // Les raccourcis utilisent uniquement les identifiants des vues de cette
+ // session. Aucun nom de machine ou de compte dans les accès récents.
+ const foldSearch=value=>lower(value).normalize('NFD').replace(/\p{M}/gu,'');
  function search(){
-  const query=lower(val('quickInput')).normalize('NFD').replace(/\p{M}/gu,'');
-  const ok=value=>lower(value).normalize('NFD').replace(/\p{M}/gu,'').includes(query);
-  const items=[];
-  for(const [key,[section,title,ic]] of Object.entries(pages)){
-   if(!query&&menuPage(key)!==key)continue;
-   const modes=modeSet(key),label=!query&&modes?modes.title:title;
-   if(ok([title,section,modes?.title,modes?.modes[key]].join(' ')))items.push(button(label,ic,'link',()=>{quick.close();show(key)}))
+  const query=foldSearch(val('quickInput')).trim();
+  const terms=query.split(/\s+/);
+  const items=[],output=$('quickRows'),used=new Set();
+  let total=0;
+  function tool(key){
+   const [section,title,ic]=pages[key],modes=modeSet(key);
+   const label=modes?modes.title+' · '+modes.modes[key]:title;
+   const b=button(label,ic,'link',()=>{quick.close();show(key)});
+   b.dataset.route=key;b.append(el('small','',section));items.push(b);
+   used.add(key);total++
   }
+  if(!query){
+   for(let i=recentPages.length-1;i>=0&&used.size<4;i--){
+    const key=recentPages[i];
+    if(key===page||used.has(key))continue;
+    if(!used.size)items.push(el('h3','','Vues récentes'));
+    tool(key)
+   }
+  }
+  let tools=0;
+  for(const [key,[section,title]] of Object.entries(pages)){
+   if(used.has(key)||(!query&&menuPage(key)!==key))continue;
+   const modes=modeSet(key);
+   const text=foldSearch([title,section,modes?.title,modes?.modes[key]].join(' '));
+   if(!terms.every(t=>text.includes(t)))continue;
+   if(!tools++)items.push(el('h3','','Outils'));
+   tool(key)
+  }
+  let hosts=0,limited=false;
   if(query)for(const h of byName()){
-   if(ok([h.name,h.fqdn,h.ip,h.user].join(' ')))items.push(button(name(h)+' · '+(h.user||h.ip||h.os||'WAPT'),'monitor','link',()=>{quick.close();open(h)}));
-   if(items.length>=65)break
+   const text=foldSearch([h.name,h.fqdn,h.ip,h.user].join(' '));
+   if(!terms.every(t=>text.includes(t)))continue;
+   if(total===65){limited=true;break}
+   if(!hosts++)items.push(el('h3','','Postes'));
+   items.push(button(name(h)+' · '+(h.user||h.ip||h.os||'WAPT'),'monitor','link',()=>{quick.close();open(h)}));
+   total++
   }
-  $('quickRows').replaceChildren(...(items.length?items:[el('p','','Aucun résultat dans les outils et le parc chargé.')]))
+  output.replaceChildren(...(total?items:[el('p','','Aucun résultat dans les outils et le parc chargé.')]));
+  output.scrollTop=0;
+  $('quickCount').textContent=limited?'65 premiers résultats · Affinez la recherche':total+(total===1?' résultat':' résultats')
  }
+ function clearSearch(){
+  $('quickInput').value='';$('quickRows').replaceChildren();$('quickCount').textContent=''
+ }
+ quick.onclose=()=>{if(!quick.open)clearSearch()};
+ window.addEventListener('wxClear',()=>{quick.close();clearSearch()});
  $('quickInput').oninput=search;
  quick.onkeydown=e=>{
-  const bs=[...$('quickRows').querySelectorAll('button')],i=bs.indexOf(document.activeElement);
-  if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();bs[(i+(e.key==='ArrowDown'?1:-1)+bs.length)%bs.length]?.focus()}
-  if(e.key==='Enter'&&i<0)bs[0]?.click()
+  if(e.isComposing||e.altKey||e.ctrlKey||e.metaKey)return;
+  const input=$('quickInput');
+  if(e.key==='Enter'&&e.target===input){
+   e.preventDefault();$('quickRows').querySelector('button')?.click();return
+  }
+  if(e.key!=='ArrowDown'&&e.key!=='ArrowUp')return;
+  const bs=[...$('quickRows').querySelectorAll('button')],i=bs.indexOf(e.target);
+  if(!bs.length)return;
+  e.preventDefault();
+  const next=e.key==='ArrowDown'?i+1:i<0?bs.length-1:i-1;
+  (bs[next]||input).focus()
  };
  $('apiOpen').onclick=$('manageApi').onclick=manage;
  $('apiSubmit').onclick=()=>login(false);

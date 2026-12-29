@@ -64,6 +64,7 @@ function bridge(){
   await button('Essayer la démonstration').click();await ready();
   await page.waitForSelector('#sv-board');
   assert.equal(await number('w1'),384);
+  assert.equal(await page.locator('#Supervision .sv-needle,#Supervision .sv-dial').count(),0);
   assert.deepEqual(await page.evaluate(()=>requests),['Init','SupervisionDemo']);
   await button('Quitter la démo').click();
   await button('Charger le parc').click();await ready();await page.click('#apiSubmit');await ready();
@@ -76,14 +77,30 @@ function bridge(){
    return chart.querySelector('.sv-entry:last-child .sv-share').textContent
   });
   assert.equal(tiny,'< 0,1 %');
+  const dial=page.locator('#Supervision [data-wid=w2] .sv-dial');
+  assert.equal(await dial.getAttribute('title'),'307 sur 384 dans le périmètre');
+  const rail=page.locator('#Supervision [data-wid=w7] .sv-entry i').first();
+  const motion=()=>rail.evaluate(n=>getComputedStyle(n,'::before').animationName);
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  assert.equal(await motion(),'sv-bar');
   const expand=page.locator('#Supervision [data-wid=w6] .sv-expand');
   const panel=page.locator('dialog.sv-inspector[open]');
   const localStart=await page.evaluate(()=>requests.length);
   await page.emulateMedia({reducedMotion:'reduce'});
+  assert.equal(await motion(),'none');
   await expand.focus();await page.keyboard.press('Enter');await panel.waitFor();
   assert.equal(await panel.locator('.sv-ring').evaluate(n=>getComputedStyle(n).animationName),'none');
   assert.equal(await panel.locator('.sv-value').count(),2);
+  const needle=panel.locator('.sv-needle'),entries=panel.locator('.sv-entry');
+  await entries.first().focus();
+  assert(await needle.isVisible());
+  const angle=await needle.evaluate(n=>n.style.transform);
+  await page.keyboard.press('ArrowDown');
+  assert.notEqual(await needle.evaluate(n=>n.style.transform),angle);
+  assert.match(await panel.locator('.sv-entry.sv-hot:focus').getAttribute('aria-label'),/^Hors ligne · 77/);
+  await page.keyboard.press('Home');assert(await entries.first().evaluate(n=>n===document.activeElement));
   await panel.getByRole('searchbox').fill('hors');
+  assert(await needle.isHidden());
   assert.equal(await panel.locator('.sv-value').count(),1);
   assert.equal(await panel.locator('.sv-value b').textContent(),'77');
   assert.equal(await panel.locator('.sv-entry').count(),2);
@@ -126,6 +143,7 @@ function bridge(){
   const before=await page.evaluate(()=>requests.filter(v=>v==='hosts'||v==='connect').length);
   await button('Présenter',editor).click();await ready();
   await page.waitForSelector('#wxPresentation .pr-read:visible');await shot('Projection');
+  assert.equal(await page.locator('#wxPresentation :is(.sv-live,.sv-needle,.sv-dial,[data-point])').count(),0);
   await page.keyboard.press('ArrowRight');await page.keyboard.press('Escape');
   await page.waitForSelector('#wxPresentation [aria-label="Format d’export"]:visible');
   for(const key of ['pptx','pdf','html','csv','xlsx']){
@@ -171,6 +189,12 @@ function bridge(){
   const history=page.locator('#Supervision [data-wid=evolution]');
   assert.equal(await history.locator('.sv-entry').count(),2);
   await history.locator('.sv-expand').click();await panel.waitFor();
+  assert.equal(await panel.locator('.sv-chart svg').evaluate(n=>getComputedStyle(n).animationName),'sv-rise');
+  await panel.locator('circle').first().dispatchEvent('pointerover');
+  assert.equal(await panel.locator('.sv-entry.sv-hot').getAttribute('data-point'),'0');
+  await entries.first().focus();await page.keyboard.press('ArrowRight');
+  assert.equal(await panel.locator('circle.sv-hot').getAttribute('data-point'),'1');
+  assert.equal(await panel.locator('.sv-entry.sv-hot:focus').getAttribute('data-point'),'1');
   assert.equal(await panel.locator('.sv-value').count(),2);
   assert.equal(await panel.locator('.sv-value button,button.sv-value,.sv-share').count(),0);
   await page.keyboard.press('Escape');await panel.waitFor({state:'hidden'});

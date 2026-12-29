@@ -79,7 +79,20 @@ try{
  assert((await main.boundingBox()).width>before.width+150);
  assert.equal(await page.getAttribute('#machineSelected','data-count'),'65');
  await page.locator('#toggleNav').press('Space');assert(await page.isVisible('#nav'));
- await page.keyboard.press('Control+k');await page.fill('#quickInput','PC-SU-2000');await click('#quickRows button');
+ assert.equal(await page.locator('#openLots.has-selection strong').textContent(),'65');
+ await page.keyboard.press('Control+k');
+ const tools=page.locator('#quickRows [data-route]');
+ const keys=await tools.evaluateAll(ns=>ns.map(n=>n.dataset.route));
+ assert.equal(new Set(keys).size,keys.length);
+ assert.equal(await page.locator('#quickRows h3').first().textContent(),'Vues récentes');
+ await screen('Recherche-rapide');
+ await page.keyboard.press('ArrowUp');assert(await tools.last().evaluate(n=>n===document.activeElement));
+ await page.keyboard.press('ArrowDown');assert.equal(await page.evaluate(()=>document.activeElement.id),'quickInput');
+ await page.fill('#quickInput','lot renommage');assert.equal(await tools.count(),1);
+ assert.equal(await tools.getAttribute('data-route'),'Interventions');
+ await page.fill('#quickInput','Maintenance journaux');assert.equal(await tools.getAttribute('data-route'),'Journaux');
+ await page.fill('#quickInput','PC-SU-2000');await click('#quickRows button');
+ await page.waitForFunction(()=>!document.getElementById('quickRows').childElementCount);
  assert.equal(await page.locator('.page:visible').getAttribute('id'),'Accueil');
  await click('#hostPackages');await ready();assert.equal(await page.locator('#pkgRows strong').count(),2);await screen('Fiche');
  for(const id of ['hostSoftware','hostUpdates']){await click('#'+id);await ready();assert.equal(await page.locator('#pkgRows strong').count(),2)}

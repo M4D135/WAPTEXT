@@ -663,7 +663,15 @@
    c.items=lists[id];c.n.textContent=c.items?num(c.items.length):'—';
    c.b.disabled=!c.items?.length
   }
-  $('openLotsCount').textContent=num(selected.size);
+  const badge=$('openLotsCount'),label=num(selected.size);
+  if(badge.textContent!==label){
+   badge.textContent=label;
+   $('openLots').classList.toggle('has-selection',selected.size>0);
+   if(matchMedia('screen and (prefers-reduced-motion:no-preference)').matches){
+    badge.getAnimations().forEach(a=>a.cancel());
+    badge.animate?.([{transform:'scale(.88)'},{transform:'scale(1.09)',offset:.42},{transform:'none'}],{duration:195,easing:'ease-out'})
+   }
+  }
   $('openLots').dataset.hidden=String(hidden>0);
   $('openLots').title='Lots et vagues · '+num(selected.size)+' cochés · '+num(hidden)+' masqués';
   $('openLots').setAttribute('aria-label',$('openLots').title);

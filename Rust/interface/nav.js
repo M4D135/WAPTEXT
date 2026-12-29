@@ -29,15 +29,37 @@
   control.onclick=()=>{group.pinned=!expanded();display(group.pinned)};
   groups.push(group)
  }
- let previous=null;
+ // Déplacer uniquement le repère de la ligne active. Un moteur sans prise
+ // en charge des pseudo-éléments doit laisser le bouton lui-même immobile.
+ const motion=matchMedia('screen and (prefers-reduced-motion:no-preference)');
+ const canSlide=typeof KeyframeEffect!=='undefined'&&'pseudoElement' in KeyframeEffect.prototype;
+ let previous=null,slide=null,offset=0;
+ motion.addEventListener('change',()=>slide?.cancel());
  function highlight(){
   const target=active();
+  const moving=target&&previous&&target!==previous&&motion.matches&&canSlide;
+  const from=moving?previous.getBoundingClientRect():null;
   for(const g of groups){
    const current=g.items.includes(target);
    g.control.classList.toggle('wx-current',current);
    if(target!==previous)g.display(current||g.pinned)
   }
-  if(target&&target!==previous)target.scrollIntoView({block:'nearest'});
+  if(target&&target!==previous){
+   const progress=slide?.effect.getComputedTiming().progress??1;
+   slide?.cancel();slide=null;
+   target.scrollIntoView({block:'nearest'});
+   if(from?.height){
+    const to=target.getBoundingClientRect(),area=nav.getBoundingClientRect();
+    // Rester dans la zone visible, même après repli d’une catégorie.
+    const origin=from.top+from.height/2+offset*(1-progress);
+    const start=Math.max(area.top+to.height/2,Math.min(area.bottom-to.height/2,origin));
+    offset=Math.round(start-to.top-to.height/2);
+    if(to.height&&offset)slide=target.animate(
+     [{transform:'translateY('+offset+'px)'},{transform:'translateY(0)'}],
+     {pseudoElement:'::after',duration:185,easing:'cubic-bezier(.22,.85,.28,1)'}
+    )
+   }
+  }
   previous=target
  }
  highlight();

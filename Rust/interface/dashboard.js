@@ -45,7 +45,11 @@
  '#dashboard .db-caption{font-size:12px;line-height:1.2;color:var(--muted);white-space:normal}',
  '#dashboard .db-share{font-weight:620;font-size:12px;line-height:1.4;color:var(--tone)}',
  '#dashboard .db-meter{height:4px;background:color-mix(in srgb,var(--tone) 12%,transparent);border-radius:6px;overflow:hidden}',
- '#dashboard .db-meter>div{height:100%;border-radius:6px;background:var(--tone);transform-origin:left}',
+ '#dashboard .db-meter>div{height:100%;border-radius:6px;background:var(--tone);background-image:linear-gradient(90deg,color-mix(in srgb,var(--tone) 76%,white),var(--tone));transform-origin:left}',
+ '#dashboard .db-health{margin-inline-start:auto;display:inline-flex;align-items:center;gap:6px;font-size:11.5px;font-weight:650;line-height:1.2;color:var(--teal);white-space:nowrap}',
+ '#dashboard .db-ring{width:24px;aspect-ratio:1;border-radius:50%;background:conic-gradient(var(--teal) 0 var(--ok),#df912b var(--ok) var(--updates),var(--danger) var(--updates) var(--errors),#93a2b8 var(--errors) 100%);mask:radial-gradient(closest-side,transparent 60%,#000 66%,#000 93%,transparent 100%);print-color-adjust:exact}',
+ '@container(max-width:155px){#dashboard .db-health span{display:none}}',
+ '@container(max-width:90px){#dashboard .db-ring{width:17px}}',
  '#dashboard .db-bands{transform-origin:left}',
  '#dashboard .db-tools{display:flex;align-items:flex-start;flex-wrap:wrap;gap:4px 14px;min-width:0}',
  '#dashboard .db-tools .db-states{min-height:31px}',
@@ -171,6 +175,8 @@
  const warning=node('div','note warning');warning.hidden=true;
  const grid=label(attr(box('db-grid'),'role','group'),'Indicateurs de tout le parc'),panels=new Map();
  const percentFormat=new Intl.NumberFormat('fr-FR',{style:'percent',maximumFractionDigits:1});
+ const shareText=ratio=>ratio>0&&ratio<.0005?'< 0,1 %':ratio<1&&ratio>.9995?'> 99,9 %':percentFormat.format(ratio);
+ const okShare=node('span'),ring=node('i','db-ring'),health=attr(box('db-health',okShare,ring),'aria-hidden',true);
  function toggleScope(key){
   scope.value=scope.value===key?'all':key;
   filter()
@@ -190,7 +196,9 @@
   const value=node('strong'),caption=node('span','db-caption',title),bar=box(''),share=node('span','db-share');
   n.dataset.scope=key;n.title=hint;
   n.style.setProperty('--tone',tone);n.style.setProperty('--tint',tint);
-  n.append(box('db-label',box('icon-box',ico(symbol)),caption),box('db-reading',value,share),attr(box('db-meter',bar),'aria-hidden',true));
+  const heading=box('db-label',box('icon-box',ico(symbol)),caption);
+  if(key==='all')heading.append(health);
+  n.append(heading,box('db-reading',value,share),attr(box('db-meter',bar),'aria-hidden',true));
   grid.append(n);panels.set(key,{n,value,caption,bar,share,hint})
  }
  const bands=box('db-bands'),keys=box('db-version-keys'),versionCount=node('strong');
@@ -288,10 +296,32 @@
   if(current&&!buckets.has(current))e.add(new Option(current+' · absent',current));
   e.value=current
  }
- function versionGraph(){
+ // Les états WAPT forment une répartition sans chevauchement. Ni l’âge
+ // du contact ni la joignabilité ne changent le classement d’une fiche.
+ function distribution(ok,updates,errors){
+  const total=rows.length,card=panels.get('all').n;
+  health.hidden=!total;
+  if(!total){
+   okShare.textContent='';ring.removeAttribute('style');health.removeAttribute('title');
+   card.removeAttribute('aria-description');return
+  }
+  const other=total-ok-updates-errors;
+  okShare.textContent=shareText(ok/total)+' OK';
+  ring.style.setProperty('--ok',100*ok/total+'%');
+  ring.style.setProperty('--updates',100*(ok+updates)/total+'%');
+  ring.style.setProperty('--errors',100*(total-other)/total+'%');
+  health.title='États WAPT du parc · '+num(ok)+' OK · '+num(updates)+' à mettre à jour · '+num(errors)+' en erreur · '+num(other)+' autres ou inconnus';
+  attr(card,'aria-description',health.title)
+ }
+ function overview(){
   bands.replaceChildren();keys.replaceChildren();
   const byVersion=new Map(),palette=['#165ebb','#149888','#7352bc','#da8b32','#899bb2'];
-  for(const r of rows){const key=r.version||missing;byVersion.set(key,(byVersion.get(key)||0)+1)}
+  let ok=0,updates=0,errors=0;
+  for(const r of rows){
+   const key=r.version||missing;byVersion.set(key,(byVersion.get(key)||0)+1);
+   if(r.status==='OK')ok++;else if(r.upgrade)updates++;else if(r.error)errors++
+  }
+  distribution(ok,updates,errors);
   const data=Array.from(byVersion).sort((a,b)=>b[1]-a[1]||collator.compare(b[0],a[0]));
   const known=data.length-Number(byVersion.has(missing));
   versionCount.textContent='Agents WAPT · '+num(known)+(known>1?' versions':' version');
@@ -316,6 +346,7 @@
   // Les valeurs restent lisibles dès réception. Seules les barres et les
   // valeurs du nouveau relevé sont animées, jamais les saisies de filtres.
   const ease='cubic-bezier(.2,.8,.2,1)';
+  ring.animate?.([{transform:'scale(.7) rotate(-35deg)',opacity:.3},{transform:'none',opacity:1}],{duration:420,easing:ease});
   let delay=0;
   for(const {bar,value} of panels.values()){
    bar.animate?.([{transform:'scaleX(0)'},{transform:'scaleX(1)'}],{duration:420,delay,easing:ease,fill:'backwards'});
@@ -335,7 +366,7 @@
   warning.textContent=clean(data.warning);warning.hidden=!warning.textContent;
   grid.hidden=explorer.hidden=tools.hidden=false;versions.hidden=legend.hidden=!rows.length;
   options(site,'Tous','site');options(status,'Tous','status');options(version,'Toutes','version');
-  versionGraph();
+  overview();
   if(previous){
    // Un groupe est attaché aux objets du relevé précédent. Ses références
    // sont invalides après actualisation et ne peuvent pas devenir « Tous ».
@@ -358,6 +389,7 @@
   warning.textContent=count.textContent=foot.textContent=versionCount.textContent='';
   warning.hidden=grid.hidden=tools.hidden=versions.hidden=explorer.hidden=true;versions.open=false;
   bands.replaceChildren();keys.replaceChildren();body.replaceChildren();
+  distribution(0,0,0);
   count.dataset.count='0';
   for(const p of panels.values()){p.share.textContent=p.value.textContent='';p.value.dataset.count='0';p.bar.style.width='0';p.n.title=p.hint}
   for(const {amount} of quick.values())amount.textContent='';
@@ -495,7 +527,7 @@
    const ratio=rows.length?value/rows.length:0;
    p.bar.style.width=100*ratio+'%';
    p.share.textContent=key==='all'?(siteCount>0?num(siteCount)+(siteCount>1?' sites':' site'):''):
-    !rows.length?'—':ratio>0&&ratio<.0005?'< 0,1 %':percentFormat.format(ratio);
+    !rows.length?'—':shareText(ratio);
    p.n.title=p.hint+' · '+num(value)+' sur '+num(rows.length)+' fiches du parc. '+(key==='all'?'Effacer tous les filtres.':mode===key?'Retirer cette sélection.':'Filtrer les résultats.');
    attr(p.n,'aria-pressed',mode===key&&!(groupFilter&&key==='all'));
    if(key==='stale')p.caption.textContent='Contact > '+limit+' j'
