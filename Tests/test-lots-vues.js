@@ -75,7 +75,8 @@ function bridge(){
   await id('GroupSource').selectOption('');await id('Groups').locator('summary').click();
   const menu=page.locator('#nav .wx-disclosure');
   assert.deepEqual(await menu.evaluateAll(nodes=>nodes.map(n=>[n.getAttribute('aria-label'),n.getAttribute('aria-controls').split(' ').length])),
-   [['Parc',3],['Déploiement',4],['Analyse',3],['Poste Windows',5],['Agent WAPT',4],['Annuaire',5],['Serveur WAPT',3],['Configuration',7]]);
+   [['Parc',4],['Déploiement',4],['Analyse',3],['Poste Windows',5],['Agent WAPT',4],['Annuaire',5],['Serveur WAPT',3],['Configuration',7]]);
+  assert.equal(await page.locator('#nav [data-go="Supervision"]').count(),1);
   assert.equal(await page.locator('#nav .wx-disclosure[aria-expanded=true]').count(),2);
   const shots=process.env.WX_SCREENS;
   if(shots)fs.mkdirSync(shots,{recursive:true});
