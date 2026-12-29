@@ -140,6 +140,18 @@ impl State {
     fn group(&self, hosts: &[Value], selected: &[usize], places: &Places) -> Sites {
         let ids = selected.iter().copied().collect::<HashSet<_>>();
         let mut sites = Sites::new();
+        // Déterminer le sens du code avant d’appliquer la sélection et les
+        // motifs. Un site sans résultat ne doit pas élargir la recherche.
+        let exact = !self.search.is_empty()
+            && (places.contains_key(&self.search) || hosts.iter().any(|h| code(h) == self.search));
+        let matches_site = |c: &str| {
+            if exact {
+                c == self.search
+            } else {
+                self.search.is_empty()
+                    || description(c, places).to_uppercase().contains(&self.search)
+            }
+        };
         for (i, h) in hosts.iter().enumerate() {
             if self.only_selected && !ids.contains(&i) {
                 continue;
@@ -149,20 +161,18 @@ impl State {
             if !accepts(&self.reason, f) {
                 continue;
             }
-            if !self.search.is_empty()
-                && !description(&c, places)
-                    .to_uppercase()
-                    .contains(&self.search)
-                && ![
-                    "name",
-                    "site",
-                    "serviceCode",
-                    "siteIssue",
-                    "ouSite",
-                    "siteOrigin",
-                ]
-                .iter()
-                .any(|k| field(h, k).to_uppercase().contains(&self.search))
+            if !matches_site(&c)
+                && (exact
+                    || ![
+                        "name",
+                        "site",
+                        "serviceCode",
+                        "siteIssue",
+                        "ouSite",
+                        "siteOrigin",
+                    ]
+                    .iter()
+                    .any(|k| field(h, k).to_uppercase().contains(&self.search)))
             {
                 continue;
             }
@@ -179,9 +189,7 @@ impl State {
         }
         if self.reason.is_empty() && !self.only_selected {
             for c in places.keys() {
-                if self.search.is_empty()
-                    || description(c, places).to_uppercase().contains(&self.search)
-                {
+                if matches_site(c) {
                     sites.entry(c.clone()).or_default();
                 }
             }
@@ -404,11 +412,17 @@ impl State {
         );
         btn(&mut h, "filter", "", "Appliquer", "gradient");
         btn(&mut h, "all", "", "Réinitialiser", "link");
-        h.push_str(r#"</form></section><div class="geo-layout" data-atlas=""><section class="card geo-view">"#);
+        h.push_str("</form></section>");
+        if located > 0 {
+            h.push_str(r#"<div class="ws-row geo-layers geo-modes" role="group" aria-label="Affichage des sites"><button type="button" class="link" data-map-tool="list" aria-pressed="true">Liste des sites</button><button type="button" class="link" data-map-tool="map" aria-pressed="false">Carte</button></div>"#);
+        }
+        h.push_str(r#"<div class="geo-layout" data-atlas=""><section class="card geo-list">"#);
+        self.render_list(&mut h, sites, rank, places);
+        h.push_str("</section>");
         if located > 0 {
             let _ = write!(
                 h,
-                r#"<div class="between"><h3>Carte des sites · {located}</h3><div class="ws-row"><span class="geo-local">Hors ligne</span><button type="button" class="outline" aria-pressed="false" data-map-tool="expand">Agrandir la carte</button></div></div><div class="between"><div role="group" aria-label="Valeur affichée sur les repères" class="ws-row geo-layers">"#
+                r#"<section class="card geo-view"><div class="between"><h3>Carte des sites · {located}</h3><div class="ws-row"><span class="geo-local">Hors ligne</span><button type="button" class="outline" aria-pressed="false" data-map-tool="expand">Agrandir la carte</button></div></div><div class="between"><div role="group" aria-label="Valeur affichée sur les repères" class="ws-row geo-layers">"#
             );
             let selected = if self.layer.is_empty() {
                 "status"
@@ -460,46 +474,9 @@ impl State {
                 escape(super::coast::CREDIT),
                 fond::CREDIT
             );
-        } else if sites.is_empty() {
-            h.push_str(r#"<p class="note">Aucun poste visible. Vérifiez le filtre ou actualisez le parc WAPT.</p>"#);
-        } else {
-            h.push_str("<h3>Répartition des postes</h3>");
-            for &c in rank.iter().take(6) {
-                let s = &sites[c];
-                h.push_str(r#"<div class="between">"#);
-                btn(
-                    &mut h,
-                    "site",
-                    c,
-                    &description(c, places),
-                    if self.active == c { "soft" } else { "link" },
-                );
-                let _ = write!(
-                    h,
-                    r##"<strong>{}</strong></div><svg class="ws-map" viewBox="0 0 500 8"><rect width="500" height="8" rx="4" fill="#d9e3f2"/><rect width="{:.2}" height="8" rx="4" fill="{}"/></svg>"##,
-                    quantity(s.hosts.len(), "poste"),
-                    500. * s.hosts.len() as f64 / count.max(1) as f64,
-                    s.color()
-                );
-            }
+            h.push_str("</section>");
         }
-        let absent: usize = sites
-            .iter()
-            .filter(|(key, _)| coords(key, places).is_none())
-            .map(|(_, site)| site.hosts.len())
-            .sum();
-        if absent > 0 {
-            btn(
-                &mut h,
-                "focusUnplaced",
-                "",
-                &format!("Voir les postes hors carte ({absent})"),
-                "outline",
-            );
-        }
-        let unknown = sites.get("?").map_or(0, |s| s.hosts.len());
-        let unplaced = sites.len() - located - usize::from(sites.contains_key("?"));
-        let _=write!(h,"<p>{} sans coordonnées · {} sans site identifié</p><p>{}</p></section><section class=\"card geo-info\">",quantity(unplaced,"site"),quantity(unknown,"poste"),escape(note));
+        h.push_str(r#"<section class="card geo-info">"#);
         if let Some(s) = sites.get(&self.active) {
             let c = &self.active;
             let _ = write!(
@@ -552,55 +529,120 @@ impl State {
         } else {
             h.push_str("<h3>Site actif</h3><p>Choisissez un site sur la carte ou dans le tableau pour examiner ses postes.</p>")
         }
-        h.push_str("</section></div>");
+        let absent: usize = sites
+            .iter()
+            .filter(|(key, _)| coords(key, places).is_none())
+            .map(|(_, site)| site.hosts.len())
+            .sum();
+        if absent > 0 {
+            btn(
+                &mut h,
+                "focusUnplaced",
+                "",
+                &format!("Voir les postes hors carte ({absent})"),
+                "outline",
+            );
+        }
+        let unknown = sites.get("?").map_or(0, |s| s.hosts.len());
+        let unplaced = sites.len() - located - usize::from(sites.contains_key("?"));
+        let _ = write!(
+            h,
+            "<small>{} sans coordonnées · {} sans site identifié</small><small>{}</small>",
+            quantity(unplaced, "site"),
+            quantity(unknown, "poste"),
+            escape(note)
+        );
+        if located == 0 && !sites.is_empty() {
+            h.push_str("<details><summary>Répartition des postes</summary>");
+            for &c in rank.iter().take(6) {
+                let s = &sites[c];
+                h.push_str(r#"<div class="between">"#);
+                btn(
+                    &mut h,
+                    "site",
+                    c,
+                    &description(c, places),
+                    if self.active == c { "soft" } else { "link" },
+                );
+                let _ = write!(
+                    h,
+                    r##"<strong>{}</strong></div><svg class="ws-map" viewBox="0 0 500 8"><rect width="500" height="8" rx="4" fill="#d9e3f2"/><rect width="{:.2}" height="8" rx="4" fill="{}"/></svg>"##,
+                    quantity(s.hosts.len(), "poste"),
+                    500. * s.hosts.len() as f64 / count.max(1) as f64,
+                    s.color()
+                );
+            }
+            h.push_str("</details>");
+        }
+        h.push_str("</section></div></div>");
+        h
+    }
+
+    fn render_list(&mut self, h: &mut String, sites: &Sites, rank: &[&str], places: &Places) {
+        if sites.is_empty() {
+            h.push_str(r#"<p class="note">Aucun poste visible. Vérifiez le filtre ou actualisez le parc WAPT.</p>"#);
+            return;
+        }
         let pages = rank.len().div_ceil(PAGE).max(1);
         self.page = self.page.min(pages - 1);
         let _ = write!(
             h,
-            r#"<section class="card"><div class="between"><h3>Sites par priorité · {}</h3><div class="ws-row">"#,
+            r#"<div class="between"><h3>Sites par priorité · {}</h3><div class="ws-row">"#,
             sites.len()
         );
         if self.page > 0 {
-            btn(&mut h, "previous", "", "Précédente", "outline")
+            btn(h, "previous", "", "Précédente", "outline")
         }
         let _ = write!(h, "<span>Page {} sur {pages}</span>", self.page + 1);
         if self.page + 1 < pages {
-            btn(&mut h, "next", "", "Suivante", "outline")
+            btn(h, "next", "", "Suivante", "outline")
         }
-        h.push_str(r#"</div></div><div class="ws-scroll"><table><thead><tr><th>Site</th><th>Postes</th><th>Avec signal</th><th>Erreurs</th><th>Audit</th><th>Mises à jour</th><th>Hors ligne</th><th>Site à vérifier</th><th>Détail</th></tr></thead><tbody>"#);
+        h.push_str(r#"</div></div><div class="ws-scroll"><table><thead><tr><th>Site</th><th>Postes</th><th>Avec signal</th><th>Lot</th><th>Erreurs</th><th>Audit</th><th>Mises à jour</th><th>Hors ligne</th><th>Site à vérifier</th></tr></thead><tbody>"#);
         for &c in rank.iter().skip(self.page * PAGE).take(PAGE) {
             let s = &sites[c];
-            h.push_str("<tr><td>");
+            let active = self.active == c;
+            h.push_str(if active {
+                r#"<tr class="geo-current"><td>"#
+            } else {
+                "<tr><td>"
+            });
             btn(
-                &mut h,
+                h,
                 "site",
                 c,
                 &description(c, places),
-                if self.active == c { "soft" } else { "link" },
+                if active { "soft" } else { "link" },
             );
-            let _ = write!(h, "</td><td>{}</td><td>{}</td>", s.hosts.len(), s.attention);
+            if s.hosts.is_empty() {
+                h.push_str("</td><td>0</td><td>0</td><td>—</td>");
+            } else {
+                let key = escape(c);
+                let name = escape(label(c));
+                let _ = write!(
+                    h,
+                    r#"</td><td><button class="link" type="button" data-op="focus" data-key="{key}" aria-label="Voir dans Postes · {name}" title="Voir dans Postes">{}</button></td><td>"#,
+                    s.hosts.len()
+                );
+                if s.attention > 0 {
+                    let _ = write!(
+                        h,
+                        r#"<button class="soft geo-signals" type="button" data-op="focusFlags" data-key="{key}" aria-label="Examiner les signaux · {name}" title="{}">{}</button>"#,
+                        escape(&s.reason()),
+                        s.attention
+                    );
+                } else {
+                    h.push('0');
+                }
+                let _ = write!(
+                    h,
+                    r#"</td><td><button class="outline" type="button" data-op="lots" data-terrain="lots" data-key="{key}" aria-label="Préparer un lot · {name}" title="Préparer un lot">Lot</button></td>"#
+                );
+            }
             for n in s.counts {
                 let _ = write!(h, "<td>{n}</td>");
             }
-            h.push_str("<td>");
-            if s.hosts.is_empty() {
-                h.push_str("Sans poste");
-            } else {
-                btn(
-                    &mut h,
-                    "focus",
-                    c,
-                    if c == "?" {
-                        "Identifier"
-                    } else {
-                        "Voir dans Postes"
-                    },
-                    "outline",
-                );
-            }
-            h.push_str("</td></tr>");
+            h.push_str("</tr>");
         }
-        h.push_str("</tbody></table></div></section></div>");
-        h
+        h.push_str("</tbody></table></div>");
     }
 }

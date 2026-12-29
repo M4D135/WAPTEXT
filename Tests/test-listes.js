@@ -1,6 +1,5 @@
 'use strict';
 // Parc en mémoire. Aucun serveur, partage ou poste Windows n'est contacté.
-const goToPage=require('./navigation');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const fs=require('node:fs');
@@ -54,7 +53,7 @@ function bridge(size){
   });
   const click=selector=>page.locator(selector).click();
   const ready=()=>page.waitForFunction(()=>window.wxBusy&&!window.wxBusy());
-  const go=key=>goToPage(page,key);
+  const openImport=()=>click('#machineImport');
   const converted=async text=>{
    await page.waitForFunction(expected=>document.getElementById('result').value===expected,text);
    await ready()
@@ -68,13 +67,20 @@ function bridge(size){
   };
   const verify=async expected=>{
    await page.waitForSelector('#Postes:visible');
-   assert.match(await page.textContent('#machineScopeName'),/Liste WAPT/);
+   await page.waitForSelector('#Liste',{state:'hidden'});
+   assert.match(await page.textContent('#machineScopeName'),/Noms importés/);
    assert.equal(Number(await page.getAttribute('#machineCount','data-count')),expected);
    assert.equal(Number(await page.getAttribute('#machineSelected','data-count')),0);
    assert.deepEqual(await page.evaluate(()=>wxAdmin.targets()),[]);
    assert.equal(await page.inputValue('#target'),'')
   };
   await page.goto(url);await page.waitForFunction(()=>window.testCalls.includes('probe'));await ready();
+  assert.equal(await page.locator('nav [data-go="Liste"]').count(),0);
+  assert.equal(await page.locator('.page:visible').getAttribute('id'),'Postes');
+  assert(await page.isVisible('#Postes #Liste'));
+  await click('#closeList');assert(await page.isHidden('#Liste'));
+  assert.equal(await page.getAttribute('#machineImport','aria-expanded'),'false');
+  await openImport();assert.equal(await page.getAttribute('#machineImport','aria-expanded'),'true');
   assert(await page.isDisabled('#listPostes'));
   await filter('PC-0002\nPC-0003');
   assert.deepEqual(await page.evaluate(()=>window.testCalls),['Init','probe','Convert']);
@@ -86,7 +92,7 @@ function bridge(size){
   await click('#listPostes');assert(await page.isVisible('#apiDialog'));
   await click('#apiSubmit');await ready();await verify(2);
   await page.locator('#machineTable tbody input[type=checkbox]').first().check();
-  await go('Liste');
+  await openImport();
   const mixed='double\ndouble.a.wxdemo.local\npc-0002\nPC-0002.b.wxdemo.local\nPC-0003.faux.invalid\nabsent\n!';
   await filter(mixed,mixed.split('\n').slice(0,-1).join('|'));
   const summary=await page.textContent('#listMatch');
@@ -96,7 +102,7 @@ function bridge(size){
   if(process.env.WX_SCREENS)await page.screenshot({path:path.join(process.env.WX_SCREENS,'Liste-WAPT.png')});
   await click('#listPostes');await verify(2);
   assert.deepEqual(await page.locator('#machineTable tbody tr').evaluateAll(rows=>rows.map(r=>r.querySelector('input').getAttribute('aria-label'))),['Sélectionner DOUBLE','Sélectionner PC-0002']);
-  await go('Liste');await filter('DOUBLE\nabsent');assert(await page.isDisabled('#listPostes'));
+  await openImport();await filter('DOUBLE\nabsent');assert(await page.isDisabled('#listPostes'));
   await filter('double.b.wxdemo.local');assert(await page.isEnabled('#listPostes'));
   await page.check('#short');await converted('double');
   assert(await page.isDisabled('#listPostes'),'Un nom court ambigu ne doit pas viser le premier poste');
@@ -106,12 +112,12 @@ function bridge(size){
   await converted('PC-0006');await page.evaluate(()=>{window.slow=false});
   await click('#listPostes');await verify(1);
   assert.match(await page.textContent('#machineTable tbody'),/PC-0006/);
-  await go('Liste');
+  await openImport();
   const all=Array.from({length:n-2},(_,i)=>'PC-'+String(i+2).padStart(4,'0'));
   await filter(all.join('\n'));await click('#listPostes');await verify(n-2);
   assert.equal(await page.locator('#machineTable tbody tr').count(),50);
   await page.fill('#machineQuery','PC-2842');assert.equal(await page.getAttribute('#machineCount','data-count'),'1');
-  await go('Liste');await filter('PC-0002\nPC-0003');
+  await openImport();await filter('PC-0002\nPC-0003');
   await page.evaluate(()=>{window.wxSource.hosts(()=>{},true)});await ready();
   assert(await page.isDisabled('#listPostes'));assert.match(await page.textContent('#listMatch'),/2 sans correspondance/);
   await filter('PC-0004\nPC-0005');await click('#copyLines');await ready();
@@ -120,6 +126,6 @@ function bridge(size){
   await filter('PC-0004');await click('#apiOpen');await click('#apiLogout');await ready();
   assert(await page.isDisabled('#listPostes'));assert.equal(await page.inputValue('#raw'),'');assert.equal(await page.inputValue('#result'),'');
   assert.deepEqual(await page.evaluate(()=>window.testErrors),[]);assert.deepEqual(faults,[]);
-  console.log('Liste WAPT vers Postes. Connexion explicite, 2 841 fiches sur toutes les pages, résultats partiels, doublons, homonymes, arrivée tardive, effacement et déconnexion vérifiés.')
+  console.log('Import de noms dans Postes. Connexion explicite, 2 841 fiches sur toutes les pages, résultats partiels, doublons, homonymes, arrivée tardive, effacement et déconnexion vérifiés.')
  }finally{await browser.close()}
 })().catch(err=>{console.error(err);process.exitCode=1});

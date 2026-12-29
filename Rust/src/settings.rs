@@ -268,6 +268,29 @@ impl Choices {
         Ok(value)
     }
 }
+pub(crate) fn transfer(
+    profile: &Value,
+    owner: Option<&Value>,
+    display: bool,
+    filters: bool,
+    widgets: bool,
+) -> Value {
+    portable(
+        profile,
+        owner,
+        Choices {
+            display,
+            filters,
+            widgets,
+        },
+    )
+}
+pub(crate) fn is_portable_view(v: &Value) -> bool {
+    view_portable(v)
+}
+pub(crate) fn is_portable_pin(p: &Value, owner: Option<&Value>) -> bool {
+    portable_pin(p, owner)
+}
 fn portable(profile: &Value, owner: Option<&Value>, parts: Choices) -> Value {
     let mut out = json!({"format":FORMAT,"version":1});
     if parts.display {
@@ -591,7 +614,11 @@ impl State {
             let preview = self.pending.take().ok_or(STALE)?;
             prefs::replace_display(owner, &preview.before, &preview.next)?;
             self.changed = true;
-            note = "Réglages enregistrés."
+            note = if crate::master::writable() {
+                "Réglages enregistrés dans WAPTEXT-Master.json."
+            } else {
+                "Réglages enregistrés."
+            }
         } else if matches!(
             op,
             "open" | "cancel" | "export" | "import" | "defaults" | "preset"
@@ -645,7 +672,12 @@ impl State {
             }
         }
         let html = self.render(&current, owner, note);
-        Ok(json!({"html":html}))
+        let mut out = json!({"html":html});
+        if op == "apply" {
+            out["prefs"] = prefs::init();
+            out["message"] = json!(note);
+        }
+        Ok(out)
     }
 }
 
@@ -707,12 +739,12 @@ impl State {
         if !note.is_empty() {
             let _ = write!(out, r#"<p class="note">{}</p>"#, e(note));
         }
-        let advice = if crate::master::portable_active() {
-            "Les changements des rubriques fournies par le fichier portable restent dans cette session. Exportez la configuration avant de fermer WAPTEXT."
+        let advice = if crate::master::writable() {
+            "Enregistrement direct dans WAPTEXT-Master.json à côté de l’application."
         } else {
             REOPEN
         };
-        if self.changed || crate::master::portable_active() {
+        if self.changed || crate::master::writable() {
             let _ = write!(out, r#"<p class="ws-alert">{advice}</p>"#);
         }
         if let Some(p) = &self.pending {

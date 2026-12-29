@@ -442,6 +442,17 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
 #Terrain .geo-tools .ws-metric strong{font-size:21px}
 .geo-layout{display:grid;grid-template-columns:minmax(0,1fr) clamp(254px,26%,342px);align-items:start;gap:13px}
 .geo-layout.is-expanded{grid-template-columns:minmax(0,1fr)}
+#Terrain .geo-modes{justify-self:start;align-self:start;width:fit-content}
+#Terrain .geo-layout:not(.is-map) .geo-view,#Terrain .geo-layout.is-map .geo-list{display:none}
+#Terrain .geo-list{min-width:0;padding:14px;gap:10px}
+#Terrain .geo-list .ws-scroll{max-height:56vh}
+#Terrain .geo-list :is(td,th){padding:6px;min-width:0;text-align:center;font-variant-numeric:tabular-nums}
+#Terrain .geo-list :is(td,th):first-child{min-width:122px;text-align:left}
+#Terrain .geo-list button[data-op=site]{text-align:left;white-space:normal;overflow-wrap:anywhere}
+#Terrain .geo-list .geo-current td{background:var(--wx-soft)}
+#Terrain .geo-list .geo-current td:first-child{box-shadow:inset 3px 0 var(--wx-accent)}
+#Terrain .geo-list .geo-signals{color:var(--wx-warn)}
+#Terrain .geo-list button[data-op=focus]{text-decoration:underline;text-underline-offset:3px}
 #Terrain .geo-view{padding:14px;gap:9px}
 #Terrain .geo-info{gap:12px}
 #Terrain .geo-info h3{font-size:18px}
@@ -577,7 +588,7 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
 <aside>
  <div class="brand">
   <svg viewBox="0 0 40 40" aria-hidden="true"><defs><linearGradient id="brand" x2="95%" y2="100%"><stop stop-color="#02bfd2"/><stop offset=".5" stop-color="#1768ff"/><stop offset="1" stop-color="#8156f5"/></linearGradient></defs><rect width="40" height="40" rx="12" fill="url(#brand)"/><path d="M7.5 12 14 29 20 17 26 29 32.5 12" stroke="white" stroke-width="3.5" fill="none"/><circle cx="20" cy="10" r="2.3" fill="#93fbfa"/></svg>
-  <div><strong>WAPTEXT</strong><span>Parc WAPT · 3.5-3</span></div>
+  <div><strong>WAPTEXT</strong><span>Parc WAPT · 3.5-4</span></div>
  </div>
 
  <nav aria-label="Outils" id="nav"></nav>
@@ -784,7 +795,7 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
    <div class="stack" id="desktopChecks" hidden>
    <div class="between"><div><h2>Interrogation Windows</h2><p>Bilan WMI en direct sur demande, avec quatre lectures simultanées au maximum. Pour les données déjà collectées, utilisez le serveur WAPT.</p></div><button id="fleetWapt" class="soft"><i data-i="fleet"></i>Reprendre tout le parc</button></div><div id="fleetNote" class="note warning" hidden></div>
    <div class="card">
-    <div class="between"><label for="fleetInput"><strong>Postes à contrôler</strong> <small>· Lecture CIM sur les postes nommés</small></label><button class="link" id="useList"><i data-i="list"></i>Reprendre Liste WAPT</button></div>
+    <div class="between"><label for="fleetInput"><strong>Postes à contrôler</strong> <small>· Lecture CIM sur les postes nommés</small></label><button class="link" id="useList"><i data-i="list"></i>Reprendre les noms importés</button></div>
     <textarea id="fleetInput" class="mono" rows="2" style="min-height:68px" spellcheck="false" placeholder="Un nom par ligne ou un filtre PC01|PC02"></textarea>
     <div class="between"><div class="actions"><button id="fleetStart"><i data-i="play"></i>Lancer le bilan</button><button id="fleetExport" class="outline"><i data-i="download"></i>Exporter en CSV</button></div><span class="stats" id="fleetStats"></span></div>
    </div>
@@ -800,8 +811,8 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
    </div>
   </section>
   <section class="page" id="Requetes" hidden><div id="queries" class="stack"></div></section>
-  <section class="page" id="Liste" hidden>
-   <div class="between"><button id="allNames" class="soft"><i data-i="fleet"></i>Charger les postes WAPT</button><button data-go="Parc" class="link">Filtrer dans le tableau de bord<i data-i="right"></i></button></div>
+  <section class="stack" id="Liste" aria-label="Importer des noms de postes" hidden>
+   <div class="between"><button id="allNames" class="soft"><i data-i="fleet"></i>Charger les postes WAPT</button><button id="closeList" class="link">Fermer</button></div>
    <div class="card list-box">
     <div class="cols">
      <div class="stack">
@@ -1039,8 +1050,7 @@ function button(text,img,cls='',handler){
 const pages={
  Parc:['Parc','Tableau de bord','fleet','Parc visible dans WAPT et contrôles Windows à la demande.'],
  Postes:['Parc','Postes','monitor','Explorez l’inventaire et préparez une sélection sur tout le parc.'],
- Terrain:['Parc','Carte des sites','network','Repérez les sites en anomalie, ouvrez leurs postes ou préparez un lot.'],
- Liste:['Parc','Liste WAPT','list','Collez ou importez une liste, puis retrouvez les machines dans Postes.'],
+ Terrain:['Parc','Sites et carte','network','Retrouvez les sites à traiter, ouvrez leurs postes ou préparez un lot. La carte est facultative.'],
  Lots:['Déploiement','Lots et vagues','list','Examinez les cibles, préparez un pilote puis vérifiez chaque vague avant de poursuivre.'],
  deploiement:['Déploiement','Actions à distance','fleet','Vérifiez les cibles et lancez les actions signées par le client WAPT.'],
  Operations:['Déploiement','Suivi des opérations','list','Retrouvez les interventions de cette session et passez en revue les résultats à vérifier.'],
@@ -1066,7 +1076,7 @@ const pages={
  Depot:['Serveur WAPT','Dépôt privé','box','Consultez les versions, suivez les installations et préparez vos paquets.'],
  acl:['Serveur WAPT','Droits et ACL','key','Identifiez les habilitations déclarées et les points à vérifier.'],
  ClientWapt:['Configuration','Client WAPT','client','Localisez wapt-get et vérifiez les fonctions disponibles sur ce poste.'],
- Pack:['Configuration','Configuration portable','bundle','Importez les sites et la préproduction, puis exportez un seul fichier à placer près de WAPTEXT.exe.'],
+ Pack:['Configuration','Configuration portable','bundle','Réunissez les sites et la préproduction. En mode portable, les réglages sont enregistrés à côté de WAPTEXT.exe.'],
  Entreprise:['Configuration','Entreprise','company','Vérifiez les éléments détectés et les règles de votre organisation.'],
  Lieux:['Configuration','Sites et lieux','location','Associez les codes du parc aux sites géolocalisés, sans modifier l’annuaire.'],
  Reglages:['Configuration','Réglages et transferts','settings','Personnalisez votre environnement ou transférez vos préférences vers une autre installation.'],
@@ -1130,11 +1140,40 @@ function sync(){
 window.wxBusy=locked;
 window.wxLock=flag=>{external=!!flag;sync()};
 window.wxNotice=notice;
-window.wxSaveStyle=style=>{
- if(!bridge)return false;
- try{bridge.postMessage({action:'SaveStyle',style});return true}
- catch{notice('Impossible de mémoriser les préférences.','warn');return false}
-};
+// Le thème et les graphiques réagissent immédiatement. Une seule écriture en
+// vol permet d’associer chaque réponse à la bonne modification, sans bloquer la navigation.
+const displayState=(()=>{
+ let saved={},writing=null,queued=null;
+ const render=detail=>window.dispatchEvent(new CustomEvent('wxPrefs',{detail}));
+ function restore(style){
+  saved={theme:'system',pane:'none',charts:null,...style};
+  render(saved)
+ }
+ function submit(style){
+  if(writing){queued={...queued,...style};return true}
+  writing=style;
+  try{bridge.postMessage({action:'SaveStyle',style});return true}
+  catch{result({ok:false,error:'Le service WAPTEXT est indisponible.'});return false}
+ }
+ function result(reply){
+  const change=writing,next=queued;
+  if(!change)return;
+  writing=queued=null;
+  if(reply.ok){
+   saved={...saved,...change,...reply.data?.style};
+   if(reply.data?.message&&!next)notice(reply.data.message,'ok')
+  }else{
+   // Laisser visibles les choix plus récents, encore en attente.
+   const rollback={};
+   for(const key of Object.keys(change))if(!next||!Object.hasOwn(next,key))rollback[key]=saved[key];
+   if(Object.keys(rollback).length)render(rollback);
+   notice('Affichage non enregistré. '+(reply.error||'Vérifiez les droits d’écriture.'),'error')
+  }
+  if(next)submit(next)
+ }
+ return {restore,submit,result,pending:()=>!!writing}
+})();
+window.wxSaveStyle=displayState.submit;
 function send(action,params={}){
  if(locked())return false;
  if(!bridge){notice('Ouvrez WAPTEXT depuis le lanceur Windows pour utiliser les outils.','warn');return false}
@@ -1262,20 +1301,35 @@ const studioView=(()=>{
  const allow='svg g title rect text circle line path polyline polygon section div span p small h2 h3 h4 dl dt dd i b strong form input textarea option select label button meter progress code pre details summary br table thead tbody tr th td ul li ol'.toUpperCase().split(' ');
  const attrs=new Set('role tabindex viewBox width height x y x1 y1 x2 y2 cx cy r rx fill fill-rule stroke stroke-width stroke-dasharray opacity text-anchor font-size font-weight d points class title type name value autocomplete placeholder checked disabled readonly maxlength minlength spellcheck inputmode rows cols min max selected scope open aria-label aria-pressed data-op data-key data-host data-view data-site data-rename required colspan'.split(' '));
  const geoAttributes=new Set(['data-terrain','data-atlas','data-map-pin','data-map-tool','data-map-tip']);
- let geoExpanded=false;
- window.addEventListener('wxPage',()=>{if(page!=='Terrain')geoExpanded=false});
+ let geoExpanded=false,geoMap=false;
+ window.addEventListener('wxPage',()=>{if(page!=='Terrain')geoMap=geoExpanded=false});
  window.addEventListener('keydown',e=>{
   if(page==='Terrain'&&geoExpanded&&e.key==='Escape'&&!document.querySelector('dialog[open]')){
    e.preventDefault();root()?.querySelector('[data-map-tool=expand]')?.click()
   }
  });
- function bindAtlas(n,previous){
+ function bindAtlas(n,previous,position){
   const atlas=n.querySelector('[data-atlas]'),map=atlas?.querySelector('svg[role=group]');
-  if(!map){geoExpanded=false;return}
+  if(position){
+   const scroll=atlas.querySelector('.geo-list .ws-scroll');
+   if(scroll){
+    scroll.scrollTo(...position);
+    scroll.querySelector('.geo-current button')?.focus({preventScroll:true})
+   }
+  }
+  if(!map){geoMap=geoExpanded=false;return}
+  const modes=n.querySelectorAll('.geo-modes [data-map-tool]');
+  for(const mode of modes)mode.addEventListener('click',()=>{
+   if(locked()||!current(n))return;
+   geoMap=mode.dataset.mapTool==='map';
+   geoExpanded=false;resize()
+  });
   const expand=atlas.querySelector('[data-map-tool=expand]'),tip=atlas.querySelector('[data-map-tip]');
   const stage=map.closest('.geo-stage'),movable=stage.classList.contains('movable');
   const plane=map.querySelector('.geo-plane');
   function resize(){
+   atlas.classList.toggle('is-map',geoMap);
+   for(const mode of modes)mode.setAttribute('aria-pressed',String((mode.dataset.mapTool==='map')===geoMap));
    atlas.classList.toggle('is-expanded',geoExpanded);
    expand.setAttribute('aria-pressed',String(geoExpanded));
    expand.textContent=geoExpanded?'Réduire la carte':'Agrandir la carte';
@@ -1403,7 +1457,7 @@ const studioView=(()=>{
   queueMicrotask(()=>{if(id===page&&!locked())submit()})
  }
  function clear(){
-  geoExpanded=false;
+  geoMap=geoExpanded=false;
   branchAction=null;
   for(const n of sections){n.replaceChildren();delete n.dataset.revision}
   enter()
@@ -1415,7 +1469,7 @@ const studioView=(()=>{
  }
  function navigate(btn){
   const {view,host,rename,site}=btn.dataset;
-  if(!Object.hasOwn(pages,view))return;
+  if(view!=='Liste'&&!Object.hasOwn(pages,view))return;
   if(host!=null){
    const h=snapshot()?.hosts?.[Number(host)];
    if(!h||!window.wxSource.selectTarget(h))return
@@ -1462,9 +1516,16 @@ const studioView=(()=>{
    template.content.prepend(tools)
   }
   const previousMapFocus=data.module==='Terrain'?document.activeElement:null;
+  const list=previousMapFocus?.dataset?.op==='site'&&previousMapFocus.closest('.geo-list .ws-scroll');
+  const position=list&&[list.scrollLeft,list.scrollTop];
   n.replaceChildren(template.content);n.dataset.revision=String(data.revision);
-  if(data.module==='Terrain')bindAtlas(n,previousMapFocus);
+  if(data.module==='Terrain')bindAtlas(n,previousMapFocus,position);
   if(data.module==='Annuaire')restoreBranch(n,restore);
+  if(data.prefs){
+   if(data.prefs.style)displayState.restore(data.prefs.style);
+   if(Array.isArray(data.prefs.views))window.dispatchEvent(new CustomEvent('wxViews',{detail:data.prefs.views}));
+   if(data.prefs.pins||data.prefs.portablePins)window.wxPins?.init?.(data.prefs.pins||[],data.prefs.portablePins||[])
+  }
   notice(data.message||'Prêt.','ok');
   if(Array.isArray(data.focus)){
    const hosts=snapshot()?.hosts||[];
@@ -1545,7 +1606,7 @@ const commandView=(()=>{
   search.oninput();catalog.scrollTop=top
  }
  function navigate(out,revision){
-  if(out.kind==='open'&&Object.hasOwn(pages,out.page)){show(out.page);return true}
+  if(out.kind==='open'&&(out.page==='Liste'||Object.hasOwn(pages,out.page))){show(out.page);return true}
   if(out.kind==='report'&&/^[1-9]\d*$/.test(str(out.arg))&&Number.isSafeInteger(Number(out.arg))){
    const tab=document.querySelector('#queries [data-query-op="report"]'),argument=$('q-argument');
    if(!tab||!argument)return false;
@@ -1643,7 +1704,15 @@ const commandView=(()=>{
  return {enter,result}
 })();
 
+function toggleNames(open){
+ $('Liste').hidden=!open;
+ $('machineImport')?.setAttribute('aria-expanded',String(open));
+ if(open&&!converted&&val('raw'))convertNow()
+}
+$('closeList').onclick=()=>{toggleNames(false);$('machineImport')?.focus()};
 function show(next){
+ const importNames=next==='Liste';
+ if(importNames)next='Postes';
  if(next==='Suivi'){next='Reboot';$('follow').checked=true;hide('followHelp',false)}
  if(!Object.prototype.hasOwnProperty.call(pages,next))next='Accueil';
  const old=page;page=next;document.body.dataset.page=page;
@@ -1658,10 +1727,10 @@ function show(next){
  if(old!==page){notice();if(old==='Laps')resetLaps(true);if(old==='Compte')$('password').value='';window.wxSource?.pageChanged?.(page)}
  studioView.enter();
  commandView.enter(old);
- sync()
+ toggleNames(importNames);sync()
 }
 function updateChip(){
- const isPc=!['Lots','Console','Terrain','Pack','ClientWapt','Entreprise','Reglages','Lieux','Analyse','Interventions','Annuaire','Operations','Compte','Liste','Menu','Parc','Postes','Depot','Serveur','Toolbox','Requetes','deploiement','wads','acl'].includes(page);
+ const isPc=!['Lots','Console','Terrain','Pack','ClientWapt','Entreprise','Reglages','Lieux','Analyse','Interventions','Annuaire','Operations','Compte','Menu','Parc','Postes','Depot','Serveur','Toolbox','Requetes','deploiement','wads','acl'].includes(page);
  const info=window.wxEnterprise?.lab0===false?null:pc().match(/^[psv]990001([0-9a-z]{2})([0-9a-z]{3})\d{3}(?:\.|$)/i);
  const here=window.wxSource?.isLocal?.();
  set('targetInfo',here?'Ce poste':ip()||'');
@@ -1761,7 +1830,7 @@ function scheduleConvert(){
 }
 function convertNow(){
  clearTimeout(convertTimer);
- if(locked()||!val('raw')||page!=='Liste')return;
+ if(locked()||!val('raw')||page!=='Postes'||$('Liste').hidden)return;
  send('Convert',{seq,text:$('raw').value,detect:check('detect'),dedupe:check('dedupe'),short:check('short'),upper:check('upper'),sort:check('sort')})
 }
 function useList(mode){
@@ -1822,7 +1891,7 @@ function progress(data){
 function receive(event){
  const response=event.data||{},action=response.action,data=response.data||{};
  if(['Diagnostic','Inspect','AtelierCopy','AtelierSave'].includes(action))return;
- if(action==='SaveStyle'){if(!response.ok)notice('Préférences non enregistrées. '+(response.error||''),'warn');return}
+ if(action==='SaveStyle'){displayState.result(response);return}
  if(action==='Confirmation'){
   const verbs={Move:'Déplacer le poste',Rename:'Renommer le poste',Restart:'Redémarrer le poste',StartService:'Démarrer le service',RestartService:'Redémarrer le service'};
   if(data.operation===pending&&Object.prototype.hasOwnProperty.call(verbs,pending)&&!decision&&data.token){
@@ -1841,6 +1910,7 @@ function receive(event){
  if(action==='Console'){sync();commandView.result(response);return}
  if(action==='DirectoryCard'){try{window.wxFiche?.receive(response)}finally{sync()}return}
  if(action==='Admin'){try{window.wxAdmin.result(response)}finally{sync()}return}
+ if(action==='SaveViews'){try{window.wxDashboard?.viewsResult(response)}finally{sync()}return}
  if(action==='SavePins'){try{window.wxPins?.saved?.(response)}finally{sync()}return}
  if(action==='Api'||action==='ApiLogout'){try{window.wxSource?.result(response)}finally{sync()}return}
  try{
@@ -1854,8 +1924,9 @@ function receive(event){
   notice(data.message||'Opération terminée.','ok');
   switch(action){
    case 'Init':
-    window.dispatchEvent(new CustomEvent('wxPrefs',{detail:data.style||{}}));
-    if(data.enterprise){window.wxEnterprise=data.enterprise;document.querySelector('.brand span').textContent=data.enterprise.label+' · 3.5-3'}
+    window.wxPortableSave=data.portableSave===true;
+    displayState.restore(data.style);
+    if(data.enterprise){window.wxEnterprise=data.enterprise;document.querySelector('.brand span').textContent=data.enterprise.label+' · 3.5-4'}
     if(data.engine)document.querySelector('.brand span').title='Moteur '+data.engine;
     window.wxPins?.init?.(data.pins||[],data.portablePins||[]);initialTarget=str(data.target);initialIP=str(data.ip);$('target').value=initialTarget;
     profileData(data);show(data.page);notice(data.message||'Prêt.');window.wxSource?.init?.(data);break;
@@ -1915,7 +1986,7 @@ const handlers={
  restoreMenu:()=>send('RestoreMenu')
 };
 for(const [id,run] of Object.entries(handlers))$(id).onclick=()=>{if(!locked())run()};
-all('[data-go]').forEach(n=>n.onclick=()=>{if(!locked()){show(n.dataset.go);if(page==='Liste'&&!converted&&val('raw'))convertNow()}});
+all('[data-go]').forEach(n=>n.onclick=()=>{if(!locked())show(n.dataset.go)});
 all('[data-job]').forEach(n=>n.onclick=()=>{
  if(locked())return;
  const action=n.dataset.job;

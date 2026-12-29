@@ -192,6 +192,9 @@ pub fn active() -> &'static Profile {
     })
 }
 impl Profile {
+    pub(crate) fn rules(&self) -> Value {
+        json!({"siteMode":self.site_mode,"offset":self.offset,"width":self.width})
+    }
     pub fn info(&self) -> Value {
         json!({"domain":self.domain,"netbios":self.netbios,"label":self.label,"lab0":self.lab0,"scope":self.scope,"parent":self.parent,"ask":self.ask})
     }
@@ -272,12 +275,16 @@ impl State {
             "confirm" => {
                 let d = self
                     .pending
-                    .take()
+                    .as_ref()
                     .ok_or("Vérifiez les changements avant d’enregistrer.")?;
-                config(&p.domain, &p.netbios, &d)?;
-                prefs::save_company_data(&d.to_string())?;
-                self.draft = Some(d);
-                message="Configuration enregistrée. Fermez puis rouvrez WAPTEXT pour changer de profil.";
+                let validated = config(&p.domain, &p.netbios, d)?;
+                prefs::save_company_data(d, &validated.rules())?;
+                self.draft = self.pending.take();
+                message = if crate::master::writable() {
+                    "Règles de code site enregistrées dans WAPTEXT-Master.json. Fermez puis rouvrez WAPTEXT pour changer de profil."
+                } else {
+                    "Configuration enregistrée. Fermez puis rouvrez WAPTEXT pour changer de profil."
+                };
             }
             _ => return Err("Commande d’organisation inconnue.".into()),
         }
@@ -320,9 +327,14 @@ impl State {
         }
         if let Some(v) = &self.pending {
             let n = config(&p.domain, &p.netbios, v)?;
+            let destination = if crate::master::writable() {
+                "Les règles de site seront enregistrées dans WAPTEXT-Master.json. Les unités et les choix de connexion restent dans votre profil Windows."
+            } else {
+                "Le choix est enregistré dans votre profil Windows."
+            };
             let _ = write!(
                 h,
-                r#"<section class="card"><h2>Vérifier le prochain démarrage</h2><p>{} · {} · {} · {} </p><div class="ws-pair"><div><strong>Lecture AD</strong><p>{}</p></div><div><strong>OU des postes</strong><p>{}</p></div></div><p>Le choix est enregistré dans votre profil Windows. Vérifiez ces périmètres avant d’accepter.</p><div class="actions"><button class="gradient" data-op="confirm">Enregistrer pour le prochain lancement</button><button class="outline" data-op="cancel">Annuler</button></div></section>"#,
+                r#"<section class="card"><h2>Vérifier le prochain démarrage</h2><p>{} · {} · {} · {} </p><div class="ws-pair"><div><strong>Lecture AD</strong><p>{}</p></div><div><strong>OU des postes</strong><p>{}</p></div></div><p>{destination} Vérifiez ces périmètres avant d’accepter.</p><div class="actions"><button class="gradient" data-op="confirm">Enregistrer pour le prochain lancement</button><button class="outline" data-op="cancel">Annuler</button></div></section>"#,
                 escape(&n.label),
                 if n.lab0 {
                     "Nomenclature DEMO 00"
@@ -419,6 +431,19 @@ impl State {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn automatic_detection_exports_validated_defaults() {
+        let draft = json!({"domain":"example.invalid","mode":"auto","siteMode":"auto"});
+        let rules = config("example.invalid", "EXAMPLE", &draft)
+            .unwrap()
+            .rules();
+        assert_eq!(rules, json!({"siteMode":"auto","width":2,"offset":1}));
+        let portable = json!({"format":"WAPTEXT-Master-2","rules":rules});
+        assert_eq!(
+            crate::master::checked(&portable.to_string()),
+            Some(portable)
+        );
+    }
     #[test]
     fn escaped_unit_is_one_suggestion_and_never_extends_scope() {
         let scope = r"OU=Centre\, Nord,DC=example,DC=invalid";

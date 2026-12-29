@@ -26,6 +26,39 @@ pub(crate) fn defaults(a: &Value) -> Option<Value> {
     }
     decode(&a.to_string(), None).ok()
 }
+fn active_server(owner: Option<&Value>) -> Data {
+    let url = crate::profile::https(
+        owner
+            .and_then(|o| o["server"].as_str())
+            .ok_or("Connectez-vous pour inclure le serveur.")?,
+    )?;
+    if url[8..].contains('/') {
+        return Err(
+            "Le serveur utilise un chemin spécifique. Configurez-le sur le poste destinataire."
+                .into(),
+        );
+    }
+    Ok(json!(url))
+}
+
+// L’enregistrement direct ne doit pas reconstruire le fichier à partir des
+// cases d’export, notamment hors connexion quand les widgets sont cachés.
+fn direct_changes<'a>(
+    sites: Option<&'a Value>,
+    server: Option<&'a Value>,
+) -> Result<Vec<(&'static str, &'a Value)>, String> {
+    let mut changes = Vec::new();
+    if let Some(data) = sites {
+        changes.push(("sites", data));
+    }
+    if let Some(url) = server {
+        changes.push(("server", url));
+    }
+    if changes.is_empty() {
+        return Err("Importez un fichier de sites ou cochez le serveur HTTPS actif. Les autres réglages sont enregistrés automatiquement.".into());
+    }
+    Ok(changes)
+}
 #[derive(Clone, Copy, Default)]
 struct Parts {
     display: Choices,
@@ -78,16 +111,12 @@ impl Parts {
             data["sites"] = value
         }
         if self.rules {
-            let p = crate::enterprise::active();
-            data["rules"] = json!({"siteMode":p.site_mode,"offset":p.offset,"width":p.width})
+            data["rules"] = master::item("rules")
+                .filter(|_| master::portable_active())
+                .unwrap_or_else(|| crate::enterprise::active().rules());
         }
         if self.server {
-            let url =
-                crate::profile::https(owner.and_then(|o| o["server"].as_str()).ok_or(STALE)?)?;
-            if url[8..].contains('/') {
-                return Err("Le serveur utilise un chemin spécifique. Configurez-le sur le poste destinataire.".into());
-            }
-            data["server"] = json!(url)
+            data["server"] = active_server(owner)?;
         }
         let mut exported = None;
         if self.display.display || self.display.filters || self.display.widgets {
@@ -237,6 +266,22 @@ impl State {
             "clearMap" => self.imports.map = None,
             "clearRules" => self.imports.rules = None,
             "open" => (),
+            "applyPortable" => {
+                if !master::portable_for_save()? {
+                    return Err("Enregistrement direct réservé au mode portable.".into());
+                }
+                let imported = self.imports.combined()?;
+                let server = (f["server"] == "1")
+                    .then(|| active_server(owner))
+                    .transpose()?;
+                let changes = direct_changes(imported.as_ref(), server.as_ref())?;
+                master::save(&changes)?;
+                self.imports = Imports::default();
+                note = "WAPTEXT-Master.json mis à jour à côté de WAPTEXT.exe.";
+                let mut out = self.render(owner, note)?;
+                out["prefs"] = prefs::init();
+                return Ok(out);
+            }
             "exportPortable" | "preview" => {
                 let mut parts = Parts::parse(f, owner.is_some())?;
                 let imported = self.imports.combined()?;
@@ -367,9 +412,14 @@ impl State {
                 .iter()
                 .filter(|v| v["lat"].is_number() && v["lon"].is_number())
                 .count();
+            let help = if master::writable() {
+                "L’enregistrement direct remplace la liste des sites par les données ci-dessus. L’export crée une copie séparée."
+            } else {
+                "Seuls les sites des fichiers choisis seront exportés. Vos réglages actuels restent inchangés."
+            };
             let _ = write!(
                 html,
-                r#"<p><strong>{n} site{plural} à exporter</strong> · Avec coordonnées ({with_coords}) · Préproduction ({count})</p><div class="portable-table"><table><thead><tr><th>Site</th><th>Commune</th><th>Code</th><th>Préproduction</th><th>Services</th></tr></thead><tbody>{list}</tbody></table></div><small>Seuls les sites des fichiers choisis seront exportés. Vos réglages actuels restent inchangés.</small>"#
+                r#"<p><strong>{n} site{plural} à exporter</strong> · Avec coordonnées ({with_coords}) · Préproduction ({count})</p><div class="portable-table"><table><thead><tr><th>Site</th><th>Commune</th><th>Code</th><th>Préproduction</th><th>Services</th></tr></thead><tbody>{list}</tbody></table></div><small>{help}</small>"#
             );
         } else {
             let _ = write!(
@@ -397,10 +447,20 @@ impl State {
                 online.push_str(r#"<label><input type="checkbox" name="widgets" value="1" checked> Widgets transférables</label>"#);
             }
         }
+        let actions = if master::writable() {
+            r#"<button class="gradient" data-op="applyPortable">Enregistrer dans ce dossier portable</button><button class="outline" data-op="exportPortable">Exporter une copie ailleurs…</button>"#
+        } else {
+            r#"<button class="gradient" data-op="exportPortable">Exporter la configuration…</button>"#
+        };
+        let intro = if master::writable() {
+            "Les réglages sont enregistrés automatiquement dans <strong>WAPTEXT-Master.json</strong> à côté de <strong>WAPTEXT.exe</strong>. L’enregistrement direct applique les sites importés et le serveur HTTPS si vous le cochez. Les autres cases concernent uniquement les copies exportées."
+        } else {
+            "Placez <strong>WAPTEXT-Master.json</strong> à côté de <strong>WAPTEXT.exe</strong>, puis lancez WAPTEXT. Le fichier est lu automatiquement et mis à jour à chaque réglage."
+        };
         let _ = write!(
             html,
-            r#"</section><section class="card"><h2>Exporter un seul fichier</h2><p>Placez <strong>WAPTEXT-Master.json</strong> à côté de <strong>WAPTEXT.exe</strong>, puis lancez WAPTEXT. Le fichier est lu automatiquement.</p><form><div class="actions"><button class="gradient" data-op="exportPortable">Exporter la configuration…</button></div><details><summary>Autres réglages et export ZIP</summary><div class="ws-pair">{current_sites}<label><input type="checkbox" name="rules" value="1" checked> Lecture des codes de sites</label><label><input type="checkbox" name="display" value="1" checked> Apparence et graphiques</label><label><input type="checkbox" name="filters" value="1" checked> Filtres transférables</label>{online}</div><button class="outline" data-op="preview">Préparer un ZIP avec fichiers séparés</button></details></form><small>Fichier privé, sans compte, mot de passe, certificat, chemin d’annuaire ni script.</small></section><p>{}</p>"#,
-            e(master::summary())
+            r#"</section><section class="card"><h2>Configuration en un seul fichier</h2><p>{intro}</p><form><div class="actions">{actions}</div><details><summary>Autres réglages et export ZIP</summary><div class="ws-pair">{current_sites}<label><input type="checkbox" name="rules" value="1" checked> Lecture des codes de sites</label><label><input type="checkbox" name="display" value="1" checked> Apparence et graphiques</label><label><input type="checkbox" name="filters" value="1" checked> Filtres transférables</label>{online}</div><button class="outline" data-op="preview">Préparer un ZIP avec fichiers séparés</button></details></form><small>Fichier privé, sans compte, mot de passe, certificat, chemin d’annuaire ni script.</small></section><p>{}</p>"#,
+            e(&master::summary())
         );
         Ok(json!({"html":html,"message":note}))
     }
@@ -410,6 +470,31 @@ impl State {
 mod tests {
     use super::*;
     use std::io::Read;
+    #[test]
+    fn direct_save_changes_only_staged_sites_and_explicit_server() {
+        let sites = Imports::default()
+            .with_file("loadMap", CSV)
+            .unwrap()
+            .combined()
+            .unwrap()
+            .unwrap();
+        let server = active_server(Some(&json!({"server":"https://demo.invalid"}))).unwrap();
+        assert_eq!(
+            direct_changes(Some(&sites), None).unwrap(),
+            vec![("sites", &sites)]
+        );
+        assert_eq!(
+            direct_changes(None, Some(&server)).unwrap(),
+            vec![("server", &server)]
+        );
+        assert_eq!(
+            direct_changes(Some(&sites), Some(&server)).unwrap(),
+            vec![("sites", &sites), ("server", &server)]
+        );
+        assert!(direct_changes(None, None).is_err());
+        assert!(active_server(None).is_err());
+        assert!(active_server(Some(&json!({"server":"https://demo.invalid/path"}))).is_err());
+    }
     #[test]
     fn both_orders_export_one_validated_site_without_directory_data() {
         let map = ("loadMap", CSV);

@@ -19,7 +19,7 @@ function bridge(){
 function setup(){
  const render=wxPanorama.render;
  wxPanorama.render=(data,rows,days)=>{window.standard=rows.length;render(data,rows,days)};
- window.wxSource={...wxSource,list:names=>calls.push(['list',names]),prepare:names=>calls.push(['prepare',names]),open:h=>calls.push(['open',h.uuid])};
+ window.wxSource={...wxSource,prepare:names=>calls.push(['prepare',names]),open:h=>calls.push(['open',h.uuid])};
  window.emit=(name,detail)=>window.dispatchEvent(new CustomEvent(name,{detail}));
  window.addEventListener('wxGroupsReset',()=>resets++);
  window.load=()=>{
@@ -80,7 +80,7 @@ function setup(){
   assert.match(await banner.innerText(),/Union/);assert.match(await banner.innerText(),/200 postes/);
   assert.equal(await count(),200);assert.equal(await page.getAttribute('#dash-page','max'),'4');
   await click('Page suivante');assert.equal(await rows.first().locator('button').innerText(),'PC-0051');
-  await click('Vers Liste WAPT');assert.deepEqual(await run(()=>calls.at(-1)),['list',Array.from({length:200},(_,i)=>'PC-'+String(i+1).padStart(4,'0'))]);
+  await click('Préparer le bilan Windows');assert.deepEqual(await run(()=>calls.at(-1)),['prepare',Array.from({length:200},(_,i)=>'PC-'+String(i+1).padStart(4,'0'))]);
   await site.selectOption('Sud');
   assert.equal(await count(),100);assert.equal(await run(()=>standard),1000);
   await run(()=>wxDashboard.setGroups([a,b],'intersection'));
@@ -102,7 +102,7 @@ function setup(){
   await run(()=>wxDashboard.setGroups([b],'union'));await run(()=>wxDashboard.setGroups([],'intersection'));
   assert.equal(await count(),200);assert.equal(await run(()=>resets),1);
   await run(()=>wxDashboard.setGroups([a,{id:'vide',title:'Groupe vide',hosts:[]}],'intersection'));
-  assert.equal(await count(),0);assert(await db.getByRole('button',{name:'Vers Liste WAPT'}).isDisabled());
+  assert.equal(await count(),0);
   assert(await db.getByRole('button',{name:'Afficher dans Postes'}).isDisabled());
   assert(await db.getByRole('button',{name:'Préparer le bilan Windows'}).isDisabled());
   await click(clear);assert.equal(await count(),2000);assert.equal(await run(()=>resets),2);assert(await banner.isHidden());
@@ -114,8 +114,8 @@ function setup(){
    await page.setViewportSize({width,height:900});
    assert(await db.evaluate(n=>n.scrollWidth<=n.clientWidth+1),'Débordement du filtre à '+width+' px')
   }
-  await run(()=>{window.oldGroup=a;load()});assert(await banner.isHidden());assert.equal(await run(()=>resets),3);
-  assert.equal(await count(),2000);
+  await run(()=>{window.oldGroup=a;load()});assert(await banner.isVisible());assert.equal(await run(()=>resets),3);
+  assert.equal(await count(),0);
   await run(()=>wxDashboard.setGroups([oldGroup],'union'));assert.equal(await count(),0);
   await run(()=>wxDashboard.setGroups([a],'union'));assert.equal(await count(),120);
   await run(()=>{emit('wxLogout');emit('wxClear')});

@@ -375,12 +375,17 @@ fn target(s: &str) -> Result<String> {
 pub(crate) fn codes(name: &str) -> Option<(&str, &str)> {
     // Fonction pure également utilisée durant la détection du profil,
     // avant que enterprise::active() ait été initialisé.
+    read_codes(name).filter(|_| &name[1..7] == "990001")
+}
+
+/// Nomenclature générale pour l'inventaire. Ne valide aucune opération AD.
+pub(crate) fn read_codes(name: &str) -> Option<(&str, &str)> {
     if name.len() != 15 || !name.is_ascii() {
         return None;
     }
     let n = name.as_bytes();
     if !matches!(n[0].to_ascii_uppercase(), b'P' | b'S' | b'V')
-        || &name[1..7] != "990001"
+        || !n[1..7].iter().all(u8::is_ascii_digit)
         || !n[7..9].iter().all(u8::is_ascii_alphabetic)
         || !n[9..12].iter().all(u8::is_ascii_alphanumeric)
         || !n[12..].iter().all(u8::is_ascii_digit)

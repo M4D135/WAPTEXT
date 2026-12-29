@@ -66,7 +66,7 @@ const {chromium}=require('playwright');
      };
      invoke('report',arg,done,rows[arg]||{})
     },
-    prepare(ns){window.names=ns;window.last='prepare'},list(ns){window.names=ns;window.last='list'}
+    prepare(ns){window.names=ns;window.last='prepare'}
    }
   });
   const click=selector=>page.locator(selector).click();
@@ -103,7 +103,8 @@ const {chromium}=require('playwright');
   await query('catalog');assert.match(await text('#q-empty'),/non lancée/);
   await page.evaluate(()=>window.offline=false);
   await query('catalog');
-  assert.equal(await page.locator('#q-list').isVisible(),false);
+  assert.equal(await page.locator('#q-list').count(),0);
+  assert.equal(await page.locator('#q-prepare').isVisible(),false);
   const packages=page.locator('#query-package-list'),openCatalog=page.locator('#q-packages');
   const called=()=>page.evaluate(()=>trace.length);
   const initialCalls=await called();
@@ -140,7 +141,7 @@ const {chromium}=require('playwright');
   await query('package','outil');assert.ok(await view.isDisabled());
   assert.deepEqual(await recent(),{op:'package',arg:'outil'});
   assert.match(await text('#q-rows'),/WX01/);
-  await click('#q-list');assert.deepEqual(await ids(),['WX01']);
+  await click('#q-prepare');assert.deepEqual(await ids(),['WX01']);
   for(const arg of ['0','-4','1.1','19&test','SELECT * FROM test','99999999999999999999999999999999999999']){
    await query('report',arg);
    assert.match(await text('#q-error'),/entier positif/);assert.deepEqual(await recent(),{op:'package',arg:'outil'})
@@ -153,18 +154,18 @@ const {chromium}=require('playwright');
   assert.equal(await page.locator('#q-rows tr').count(),137);
   await page.fill('#q-search','creteil');await page.press('#q-search','Enter');
   await scope(1068);
-  await click('#q-list');assert.equal((await ids()).length,1068);
+  await click('#q-prepare');assert.equal((await ids()).length,1068);
   assert.equal((await ids())[0],'PC1');
   await page.fill('#q-search','pas-de-resultat');await page.press('#q-search','Enter');
-  assert.match(await text('#q-empty'),/filtre/);assert.ok(await page.locator('#q-list').isDisabled());
+  assert.match(await text('#q-empty'),/filtre/);assert.ok(await page.locator('#q-prepare').isDisabled());
   assert.ok(await view.isDisabled());
   await query('report','24');
   assert.match(await text('#q-match-summary'),/1 poste du parc.*1 doublon.*1 sans correspondance.*1 ligne ambiguë/s);
   await scope(1);
-  await query('report','25');assert.ok(await page.locator('#q-list').isHidden());await scope(1);
+  await query('report','25');assert.ok(await page.locator('#q-prepare').isHidden());await scope(1);
   await query('report','20');assert.ok(await view.isHidden());assert.equal(await page.locator('#q-prepare').isVisible(),false);
   await query('report','21');await click('#q-prepare');assert.deepEqual(await ids(),['PC01']);
-  await page.selectOption('#q-name-column','1');await click('#q-list');assert.deepEqual(await ids(),['PC01.EXAMPLE.INVALID']);
+  await page.selectOption('#q-name-column','1');await click('#q-prepare');assert.deepEqual(await ids(),['PC01.EXAMPLE.INVALID']);
   assert.equal(await page.locator('#queries img').count(),0);
   await query('report','22');assert.match(await text('#q-empty'),/aucune ligne/);
   await query('report','23');assert.match(await text('#q-empty'),/non exploitable/);

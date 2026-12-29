@@ -47,12 +47,20 @@ pub(crate) fn update_receipts<T>(
 }
 
 pub fn site_data() -> Result<Option<String>, String> {
+    if crate::master::writable() {
+        return Ok(None);
+    }
     #[cfg(all(windows, not(test)))]
     let _guard = storage::lock(Entry::Sites)?;
     storage::read(Entry::Sites)
 }
 
 pub fn save_site_data(expected: Option<&str>, data: &str) -> Result<(), String> {
+    if crate::master::portable_for_save()? {
+        return Err(
+            "En mode portable, les sites sont enregistrés dans WAPTEXT-Master.json.".into(),
+        );
+    }
     if data.contains('\0') || data.encode_utf16().count() >= 512 * 1024 {
         return Err("Configuration des sites invalide ou trop volumineuse.".into());
     }
@@ -69,12 +77,68 @@ pub fn company_data() -> Result<Option<String>, String> {
     storage::read(Entry::Company)
 }
 
-pub fn save_company_data(data: &str) -> Result<(), String> {
+// Les OU et la connexion restent locales. Les règles portables ne doivent
+// jamais remplacer celles du même utilisateur dans la version installée.
+fn local_company(draft: &Value, previous: Option<&str>) -> Data {
+    let old: Value = match previous {
+        Some(text) => serde_json::from_str(text).map_err(|_| "Profil Windows illisible.")?,
+        None => Value::Null,
+    };
+    let mut local = draft.clone();
+    let defaults = json!({"siteMode":"auto","offset":1,"width":2});
+    for field in ["siteMode", "offset", "width"] {
+        local[field] = old
+            .get(field)
+            .filter(|_| old["domain"] == draft["domain"])
+            .unwrap_or(&defaults[field])
+            .clone();
+    }
+    Ok(local)
+}
+
+#[cfg(test)]
+#[test]
+fn portable_rules_cannot_override_the_installed_profile() {
+    let updated = json!({"domain":"example.invalid","mode":"auto","siteMode":"name","offset":4,"width":3,"ask":true});
+    let existing =
+        json!({"domain":"example.invalid","mode":"generic","siteMode":"unit","offset":2,"width":5});
+    let local = local_company(&updated, Some(&existing.to_string())).unwrap();
+    assert_eq!(
+        local,
+        json!({"domain":"example.invalid","mode":"auto","siteMode":"unit","offset":2,"width":5,"ask":true})
+    );
+    let fresh = local_company(&updated, None).unwrap();
+    assert_eq!(fresh["siteMode"], "auto");
+    assert_eq!(fresh["width"], 2);
+    assert_eq!(fresh["offset"], 1);
+    assert!(local_company(&updated, Some("{")).is_err());
+}
+
+pub fn save_company_data(draft: &Value, rules: &Value) -> Result<(), String> {
+    let portable = crate::master::portable_for_save()?;
+    if portable && !cfg!(all(windows, not(test))) {
+        crate::master::save(&[("rules", rules)])?;
+        return Ok(());
+    }
+    let _guard = storage::lock(Entry::Company)?;
+    let data = if portable {
+        local_company(draft, storage::read(Entry::Company)?.as_deref())?.to_string()
+    } else {
+        draft.to_string()
+    };
     if data.contains('\0') || data.encode_utf16().count() >= 512 * 1024 {
         return Err("Profil d’organisation invalide ou trop volumineux.".into());
     }
-    let _guard = storage::lock(Entry::Company)?;
-    storage::write(Entry::Company, data)
+    if portable {
+        crate::master::save(&[("rules", rules)])?;
+    }
+    storage::write(Entry::Company, &data).map_err(|error| {
+        if portable {
+            format!("Règles de site enregistrées dans WAPTEXT-Master.json. Échec de l’enregistrement du profil Windows. {error}")
+        } else {
+            error
+        }
+    })
 }
 
 fn valid(text: &str, max: usize) -> bool {
@@ -331,6 +395,9 @@ fn style(current: &Value, patch: &Value) -> Data {
 }
 fn appearance() -> Value {
     let default = crate::master::appearance();
+    if crate::master::writable() {
+        return default;
+    }
     storage::read(Entry::Style)
         .ok()
         .flatten()
@@ -339,6 +406,11 @@ fn appearance() -> Value {
         .unwrap_or(default)
 }
 pub fn save_style(request: &Value) -> Data {
+    if crate::master::portable_for_save()? {
+        let value = style(&crate::master::appearance(), &request["style"])?;
+        crate::master::save(&[("style", &value)])?;
+        return Ok(json!({"style":value}));
+    }
     let _guard = storage::lock(Entry::Style)?;
     let value = style(&appearance(), &request["style"])?;
     storage::write(Entry::Style, &value.to_string())?;
@@ -366,48 +438,86 @@ fn preferences_strictes_et_independantes() {
 
 fn portable_pins() -> Option<Value> {
     let source = crate::master::widget_source()?;
-    crate::settings::pack::portable_defaults(source).map(|p| p["pins"].clone())
+    crate::settings::pack::portable_defaults(&source).map(|p| p["pins"].clone())
 }
 
 pub fn init() -> Value {
+    if crate::master::writable() {
+        return json!({
+            "pins": [],
+            "portablePins": portable_pins(),
+            "views": crate::master::views(),
+            "style": crate::master::appearance(),
+            "portableSave": true,
+        });
+    }
     let read = |entry| {
         storage::read(entry)
             .and_then(|s| decode(entry, s))
             .unwrap_or_default()
     };
-    json!({"pins":read(Entry::Pins),"portablePins":portable_pins(),"views":read(Entry::Views),"style":appearance()})
+    json!({"pins":read(Entry::Pins),"portablePins":portable_pins(),"views":read(Entry::Views),"style":appearance(),"portableSave":false})
 }
 
-const SESSION:&str="Modifications valables pour cette session. Exportez la configuration portable avant de fermer WAPTEXT.";
 pub fn save_pins(v: &Value, identity_value: &Value) -> Data {
     let owner = identity(identity_value).map_err(|_| "Session WAPT non ouverte.")?;
     let requested = pin_list(&v["pins"], Some(owner))?;
+    if crate::master::portable_for_save()? {
+        if !requested
+            .iter()
+            .all(|p| crate::settings::is_portable_pin(p, Some(identity_value)))
+        {
+            return Err("En mode portable, les widgets liés à un poste précis ou à une colonne locale ne peuvent pas être enregistrés dans WAPTEXT-Master.json.".into());
+        }
+        let projected = crate::settings::transfer(
+            &json!({"pins":requested}),
+            Some(identity_value),
+            false,
+            false,
+            true,
+        );
+        crate::master::save(&[("pins", &projected["widgets"])])?;
+        let portable = portable_pins()
+            .and_then(|p| p.as_array().cloned())
+            .unwrap_or_default();
+        let mut pins = portable.clone();
+        for item in &mut pins {
+            item["server"] = json!(owner.0);
+            item["user"] = json!(owner.1);
+        }
+        return Ok(json!({
+            "pins": pins,
+            "portablePins": portable,
+            "message": "Widgets enregistrés dans WAPTEXT-Master.json."
+        }));
+    }
     let _guard = storage::lock(Entry::Pins)?;
     // Relire sous verrou avant la fusion pour préserver les graphes des
     // autres comptes, même s’ils ont été modifiés dans une seconde fenêtre.
     let previous = decode(Entry::Pins, storage::read(Entry::Pins)?)?;
     let mut result = merge(previous, requested, owner)?;
     storage::write(Entry::Pins, &result.to_string())?;
-    result["message"] = Value::from(if crate::master::widget_source().is_some() {
-        SESSION
-    } else {
-        "Graphiques enregistrés dans le profil Windows."
-    });
+    result["message"] = Value::from("Graphiques enregistrés dans le profil Windows.");
     Ok(result)
 }
 
 pub fn save_views(v: &Value) -> Data {
     let views = view_list(&v["views"])?;
+    if crate::master::portable_for_save()? {
+        if !views.iter().all(crate::settings::is_portable_view) {
+            return Err("En mode portable, seuls les filtres par état, portée, délai et version numérique sont enregistrés dans WAPTEXT-Master.json.".into());
+        }
+        let projected =
+            crate::settings::transfer(&json!({"views":views}), None, false, true, false);
+        crate::master::save(&[("views", &projected["filters"])])?;
+        return Ok(json!({
+            "views": crate::master::views(),
+            "message": "Filtres enregistrés dans WAPTEXT-Master.json."
+        }));
+    }
     let _guard = storage::lock(Entry::Views)?;
     storage::write(Entry::Views, &json!({"views":views}).to_string())?;
-    let temporary = crate::master::portable_active()
-        && crate::master::item("appearance").is_some_and(|a| a.get("filters").is_some());
-    let message = if temporary {
-        SESSION
-    } else {
-        "Filtres enregistrés dans le profil Windows."
-    };
-    Ok(json!({"message":message}))
+    Ok(json!({"views":views,"message":"Filtres enregistrés dans le profil Windows."}))
 }
 
 // Accès groupé aux trois préférences d’affichage. Le sélecteur de fichiers
@@ -471,6 +581,21 @@ fn read_locked(owner: Option<&Value>) -> Result<(Value, Vec<Value>, Vec<String>)
 }
 
 pub(crate) fn read_display(owner: Option<&Value>) -> Data {
+    if crate::master::writable() {
+        let pins = if owner.is_some() {
+            portable_pins().unwrap_or_else(|| json!([]))
+        } else {
+            json!([])
+        };
+        return check_display(
+            owner,
+            &json!({
+                "style": crate::master::appearance(),
+                "views": crate::master::views(),
+                "pins": pins,
+            }),
+        );
+    }
     #[cfg(all(windows, not(test)))]
     let _locks = profile_locks()?;
     read_locked(owner).map(|(data, _, _)| data)
@@ -507,6 +632,40 @@ pub(crate) fn replace_display(
     next: &Value,
 ) -> Result<(), String> {
     let checked = check_display(owner, next)?;
+    if crate::master::portable_for_save()? {
+        let fresh = read_display(owner)?;
+        if &fresh != before {
+            return Err(STALE_SETTINGS.into());
+        }
+        if !checked["views"]
+            .as_array()
+            .is_some_and(|v| v.iter().all(crate::settings::is_portable_view))
+        {
+            return Err("Filtres non transférables en mode portable.".into());
+        }
+        if owner.is_some()
+            && !checked["pins"]
+                .as_array()
+                .is_some_and(|p| p.iter().all(|x| crate::settings::is_portable_pin(x, owner)))
+        {
+            return Err("Widgets non transférables en mode portable.".into());
+        }
+        let projected = crate::settings::transfer(&checked, owner, true, true, owner.is_some());
+        let mut changes = Vec::new();
+        if fresh["style"] != checked["style"] {
+            changes.push(("style", &projected["display"]));
+        }
+        if fresh["views"] != checked["views"] {
+            changes.push(("views", &projected["filters"]));
+        }
+        if owner.is_some() && fresh["pins"] != checked["pins"] {
+            changes.push(("pins", &projected["widgets"]));
+        }
+        if !changes.is_empty() {
+            crate::master::save(&changes)?;
+        }
+        return Ok(());
+    }
     #[cfg(all(windows, not(test)))]
     let _locks = profile_locks()?;
     let (fresh, all, old) = read_locked(owner)?;
@@ -627,37 +786,7 @@ mod storage {
             }
         }
     }
-    // Une rubrique fournie par le fichier voisin a sa propre copie de travail.
-    // Les modifications restent dans le processus jusqu’à un nouvel export.
-    static EDITS: std::sync::Mutex<[Option<String>; 4]> =
-        std::sync::Mutex::new([None, None, None, None]);
-    fn slot(e: Entry) -> Option<usize> {
-        use crate::master;
-        if !master::portable_active() {
-            return None;
-        }
-        let field = |key: &str| master::item("appearance").is_some_and(|a| a.get(key).is_some());
-        match e {
-            Entry::Sites
-                if master::item("sites")
-                    .is_some_and(|s| s["places"].as_array().is_some_and(|r| !r.is_empty())) =>
-            {
-                Some(0)
-            }
-            Entry::Style
-                if master::item("theme").is_some_and(Value::is_string) || field("display") =>
-            {
-                Some(1)
-            }
-            Entry::Views if field("filters") => Some(2),
-            Entry::Pins if master::widget_source().is_some() => Some(3),
-            _ => None,
-        }
-    }
     pub(super) fn read(e: Entry) -> Result<Option<String>, String> {
-        if let Some(i) = slot(e) {
-            return Ok(EDITS.lock().map_err(|_| REG_ERROR)?[i].clone());
-        }
         unsafe {
             let mut size = 0u32;
             let status = RegGetValueW(
@@ -706,10 +835,6 @@ mod storage {
             .collect();
         if data.len() > MAX_BYTES {
             return Err(REG_ERROR.into());
-        }
-        if let Some(i) = slot(e) {
-            EDITS.lock().map_err(|_| REG_ERROR)?[i] = Some(text.to_owned());
-            return Ok(());
         }
         unsafe {
             let mut h = HKEY::default();

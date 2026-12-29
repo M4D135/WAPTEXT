@@ -115,11 +115,10 @@
  const empty=identify(el('div','q-plain'),'empty');empty.setAttribute('role','status');
  const search=input('search','Filtrer les résultats','search');search.placeholder='Rechercher dans toutes les colonnes…';
  const nameChoice=label(identify(el('select'),'name-column'),'Colonne des noms de postes');
- const list=identify(button('Vers Liste WAPT','list','outline',()=>transfer('list')),'list');
  const prepare=identify(button('Préparer le bilan','windows','outline',()=>transfer('prepare')),'prepare');
  const postes=identify(button('Afficher dans Postes','fleet','soft',openMatches),'postes');
  const summary=identify(box(''),'match-summary');summary.setAttribute('role','status');
- const actions=box('q-actions',search,nameChoice,postes,list,prepare);
+ const actions=box('q-actions',search,nameChoice,postes,prepare);
  const total=identify(el('span','tag blue'),'count');total.setAttribute('aria-live','polite');
  const foot=identify(el('div','q-meta'),'scope');
  const table=label(el('table'),'Résultats de la requête WAPT'),head=el('thead'),body=identify(el('tbody'),'rows');
@@ -274,7 +273,7 @@
   head.replaceChildren(header);
   options(nameChoice,nameIndexes.map(i=>[i,columns[i]+' · '+(i+1)]));
   nameChoice.hidden=nameIndexes.length<2;
-  prepare.hidden=list.hidden=!nameIndexes.length;
+  prepare.hidden=!nameIndexes.length;
   dataset=rows.map(row=>{
    const cells=row.map(clean);
    return {cells,query:lower(cells.join(' '))}
@@ -298,8 +297,8 @@
   for(const row of found){
    const name=machine(row.cells[index]);if(name)seen.add(name);else ignored++
   }
-  names=[...seen];list.disabled=prepare.disabled=!names.length;
-  foot.textContent=[number(names.length)+' nom'+(names.length>1?'s':'')+' distinct'+(names.length>1?'s':'')+' pour Liste WAPT et le bilan, toutes pages du filtre',
+  names=[...seen];prepare.disabled=!names.length;
+  foot.textContent=[number(names.length)+' nom'+(names.length>1?'s':'')+' distinct'+(names.length>1?'s':'')+' pour le bilan, toutes pages du filtre',
    ignored?number(ignored)+' nom'+(ignored>1?'s ignorés':' ignoré'):''].filter(Boolean).join(' · ')
  }
  function transfer(method){

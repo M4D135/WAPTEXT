@@ -198,7 +198,13 @@ fn tokens(v: &Value) -> impl Iterator<Item = &str> {
     std::iter::once(string(&v["label"]))
         .chain(v["aliases"].as_array().into_iter().flatten().map(string))
 }
-const RULES: [&str; 4] = ["siteType", "preprod", "preprodService", "services"];
+pub(super) const RULES: [&str; 5] = [
+    "siteType",
+    "preprod",
+    "preprodService",
+    "services",
+    "linkedCodes",
+];
 
 fn complete(current: &mut Value, incoming: &Value) -> Result<(), String> {
     let before = string(&current["code"]);
@@ -230,11 +236,11 @@ fn complete(current: &mut Value, incoming: &Value) -> Result<(), String> {
         };
         if current.get(key).is_none() {
             current[key] = value.clone();
-        } else if key == "services" {
-            let services = current[key].as_array_mut().ok_or(INVALID)?;
+        } else if matches!(key, "services" | "linkedCodes") {
+            let codes = current[key].as_array_mut().ok_or(INVALID)?;
             for item in value.as_array().ok_or(INVALID)? {
-                if !services.contains(item) {
-                    services.push(item.clone());
+                if !codes.contains(item) {
+                    codes.push(item.clone());
                 }
             }
         } else if current[key] != *value {
@@ -512,5 +518,36 @@ mod import_tests {
             candidate["places"][0][k] = v;
             assert!(check(&candidate).is_err());
         }
+    }
+
+    #[test]
+    fn complete_linked_codes_retains_label_coordinates_and_rules() {
+        let before = json!({"format":FMT,"places":[
+            {"code":"AA","label":"Alpha","aliases":[],"town":"Ville","lat":47.1,"lon":3.5,"linkedCodes":["BB"]},
+            {"code":"BB","label":"Beta","aliases":[],"town":""}
+        ]});
+        let incoming=json!({"format":FMT,"places":[
+            {"code":"AA","label":"Annexe","aliases":[],"town":"","lat":48.2,"lon":3.4,"linkedCodes":["BB","CC"]}
+        ]}).to_string();
+        let merged = prepare_import(&before, &[&incoming], "complete").unwrap();
+        let first = &merged["places"][0];
+        assert_eq!(first["label"], "Alpha");
+        assert_eq!(first["aliases"], json!(["Annexe"]));
+        assert_eq!(first["linkedCodes"], json!(["BB", "CC"]));
+        assert_eq!(coords(first), Some((47.1, 3.5)));
+        assert_eq!(merged["places"][1], before["places"][1]);
+        assert_eq!(
+            merged,
+            prepare_import(&merged, &[&incoming], "complete").unwrap()
+        );
+        assert_eq!(
+            merged,
+            prepare_import(&empty(), &[&merged.to_string()], "complete").unwrap()
+        );
+        let conflict = json!({"format":FMT,"places":[
+            {"code":"CC","label":"Gamma","town":"","aliases":[],"linkedCodes":["BB"]}
+        ]})
+        .to_string();
+        assert!(prepare_import(&before, &[&conflict], "complete").is_err());
     }
 }

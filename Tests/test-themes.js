@@ -11,7 +11,10 @@ function mock(){
  window.chrome.webview={
   addEventListener(type,fn){if(type==='message')listeners.push(fn)},
   postMessage({action,style}){
-   if(action==='SaveStyle'&&style?.theme)themeSaves.push(style);
+   if(action==='SaveStyle'&&style?.theme){
+    themeSaves.push(style);
+    setTimeout(()=>listeners.forEach(fn=>fn({data:{action,ok:true,data:{style}}})),10)
+   }
    if(action==='Init')setTimeout(()=>listeners.forEach(fn=>fn({data:{action,ok:true,data:{
     page:'Parc',engine:'Rust test',accounts:[],active:'',target:'',style:{theme:'dark'}
    }}})),20);

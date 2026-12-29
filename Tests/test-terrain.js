@@ -105,7 +105,15 @@ function mock(views){
   const map=terrain.locator('svg.ws-map[role=group]');
   const tool=key=>terrain.locator('[data-map-tool="'+key+'"]');
   const control=(op,key)=>terrain.locator('button[data-op="'+op+'"]'+(key?'[data-key="'+key+'"]':''));
-  const change=(op,key='')=>invoke('Terrain',()=>control(op,key).first().click(),{op,key});
+  const change=(op,key='')=>invoke('Terrain',()=>control(op,key).filter({visible:true}).first().click(),{op,key});
+  const switchMode=async mode=>{
+   const before=await studioCalls();
+   await tool(mode).click();
+   assert.equal(await tool(mode).getAttribute('aria-pressed'),'true');
+   assert.equal(await terrain.locator('.geo-list').isVisible(),mode==='list');
+   assert.equal(await map.isVisible(),mode==='map');
+   assert.deepEqual(await studioCalls(),before,'Le choix de la présentation reste local')
+  };
   const checkMap=async()=>{
    assert.equal(await atlas.count(),1,'Une seule surface de carte');
    assert.equal(await map.count(),1,'Une seule carte SVG');
@@ -135,7 +143,7 @@ function mock(views){
    const widths=await page.locator('#main, .page:visible, .page:visible [data-studio]').evaluateAll(nodes=>
      nodes.map(el=>[el.id||'studio',el.clientWidth,el.scrollWidth]));
    for(const [name,client,scroll] of widths)assert(client>0&&scroll<=client+1,id+' '+width+' '+name+' '+client+' / '+scroll);
-   if(id==='Terrain')await checkMap()
+   if(id==='Terrain'&&await map.isVisible())await checkMap()
   };
   const expanded=async value=>{
    assert.equal(await tool('expand').getAttribute('aria-pressed'),String(value));
@@ -216,7 +224,17 @@ function mock(views){
     switch(id){
      case 'Terrain':
       assert.match(await page.locator('#Terrain').innerText(),/26\s+Sites géolocalisés/);
+      assert(await terrain.locator('.geo-list').isVisible());
+      assert(!await map.isVisible());
+      const row=terrain.locator('.geo-list tr').filter({hasText:'Véga Atelier'});
+      assert.equal(await row.locator('[data-op=focus]').innerText(),'218');
+      assert.equal(await row.locator('[data-op=focusFlags]').innerText(),'90');
+      assert(await row.locator('[data-op=lots]').isVisible());
+      if(mode==='light')await shot('Sites');
+      await switchMode('map');
+      await checkMap();
       assert(await map.locator('g[data-op=site]').count()>0);
+      assert(await map.locator('[data-map-pin]').evaluateAll(pins=>pins.every(p=>p.querySelectorAll('text').length===2)));
       if(mode==='light'){await shot('Carte34');await testTools()}
       break;
      case 'Lieux': {
@@ -292,7 +310,9 @@ function mock(views){
     }
     await page.setViewportSize(viewport);
     if(id==='Terrain'&&mode==='dark'){
+     await switchMode('list');
      await change('site','VA');
+     await switchMode('map');
      await invoke('Terrain',()=>map.locator('g[data-op=zoom][data-key=VA]').press('Enter'),{op:'zoom',key:'VA'});
      await invoke('Terrain',()=>map.press('ArrowRight'),{op:'pan',key:'96,0'});
      await change('out');
@@ -313,10 +333,10 @@ function mock(views){
    await click('#machineClear');await click('#machineAllHosts');await selectThree()
   }
   await open('Terrain');
-  const emblem=map.locator('g[data-op=site][data-key=VA]');
-  const choose=(await emblem.count())?emblem:page.locator('#Terrain button[data-op=site][data-key=VA]');
+  const choose=terrain.locator('.geo-list button[data-op=site][data-key=VA]');
   await invoke('Terrain',()=>choose.click(),{op:'site',key:'VA'});
   assert.match(await page.locator('#Terrain').innerText(),/Site actif\s+VA · Véga Atelier · Démo Albéa/i);
+  await switchMode('map');
   const zoom=map.locator('g[data-op=zoom][data-key=VA]');
   assert.equal(await zoom.count(),1);
   // Un vrai clic sur le groupe SVG contrôle les coordonnées et le routage
@@ -332,6 +352,8 @@ function mock(views){
   await tool('expand').click();await expanded(false);
   await change('wide');
   await page.setViewportSize({width:510,height:800});await layout('Terrain',510);
+  await switchMode('list');
+  await layout('Terrain',510);
   await page.evaluate(()=>window.staleLot=true);
   await change('lots','VA');
   assert(await terrain.isVisible(),'Un résultat périmé ne doit pas ouvrir Lots');

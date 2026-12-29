@@ -121,17 +121,21 @@
  const dateSeconds=new Intl.DateTimeFormat('fr-FR',{dateStyle:'short',timeStyle:'medium'});
  const columns=[['name','Poste'],['site','Site métier'],['status','État WAPT'],['version','Agent'],['reachable','Connexion'],
   ['contact','Dernier contact'],['user','Utilisateur'],['ip','Adresse IP'],['os','Système'],['audit','Audit'],
-  ['ou','Unité d’organisation'],['model','Modèle'],['inventory','Inventaire'],['fqdn','FQDN'],['uuid','UUID'],['adsite','Site AD brut'],['siteName','Lieu'],['siteTown','Ville'],['serviceCode','Service'],['ouSite','Site OU'],['siteOrigin','Origine du site'],['siteIssue','Écart de site']];
+  ['ou','Unité d’organisation'],['model','Modèle'],['inventory','Inventaire'],['fqdn','FQDN'],['uuid','UUID'],['adsite','Site AD brut'],['siteName','Lieu'],['siteTown','Ville'],['serviceCode','Service'],['ouSite','Site OU'],['siteOrigin','Origine du site'],['siteIssue','Écart de site'],['nameSite','Code du nom']];
  const choices=[['site','Site métier'],['ou','Unité (OU)'],['version','Agent'],['status','État WAPT'],['os','Système'],['reachable','Connexion'],['audit','Audit']];
  const stamp=node('small'),warning=node('div','note warning');
  const refresh=action('Refresh','Charger les postes','rotate','',()=>{
   window.wxSource.hosts(data=>{if(data!==snapshot)load(data)},true)
  });
+ const importNames=action('Import','Importer des noms','upload','link',()=>{
+  if(!locked())toggleNames($('Liste').hidden)
+ });
+ importNames.setAttribute('aria-controls','Liste');importNames.setAttribute('aria-expanded','false');
  const banner=box('between pc-banner',box('title-row fill',box('icon-box',window.icon('monitor')),
-  box('fill',node('h2','','Postes du serveur WAPT'),stamp)),refresh);
+  box('fill',node('h2','','Postes du serveur WAPT'),stamp)),importNames,refresh);
  const query=input('Query','search','Rechercher plusieurs mots ou des noms exacts séparés par |');
  query.placeholder='Nom, IP, PC01|PC02 ou site:AA -os:"Windows 10"';query.spellcheck=false;query.oninput=filter;
- const fieldNames={name:'poste',site:'site',adsite:'sitead',siteName:'lieu',siteTown:'ville',serviceCode:'service',ouSite:'siteou',siteOrigin:'origine',siteIssue:'ecart',status:'statut',version:'agent',reachable:'connexion',contact:'contact',user:'utilisateur',ip:'ip',os:'os',audit:'audit',ou:'ou',model:'modele',inventory:'inventaire',fqdn:'fqdn',uuid:'uuid'};
+ const fieldNames={name:'poste',site:'site',adsite:'sitead',siteName:'lieu',siteTown:'ville',serviceCode:'service',ouSite:'siteou',siteOrigin:'origine',siteIssue:'ecart',nameSite:'sitenom',status:'statut',version:'agent',reachable:'connexion',contact:'contact',user:'utilisateur',ip:'ip',os:'os',audit:'audit',ou:'ou',model:'modele',inventory:'inventaire',fqdn:'fqdn',uuid:'uuid'};
  const aliases=new Map([['etat','status'],['nom','name'],['systeme','os'],['version','version'],['dns','fqdn']]);
  const field=identified(node('select'),'Field','Champ de recherche');
  for(const [key,title] of columns){
@@ -143,7 +147,7 @@
  const term=input('Term','text','Valeur du critère');
  const suggestions=identified(node('datalist'),'Suggestions');term.setAttribute('list',suggestions.id);
  const addTerm=action('AddTerm','Ajouter','plus','',insertTerm);
- const guideText=identified(node('small','','Séparez les critères par un espace. Entourez une expression de guillemets et utilisez le signe moins pour exclure un résultat. Essayez site:AA utilisateur:"Anne Dupont" -os:"Windows 10" ou PC01|PC02 pour des noms exacts.'),'Help');
+ const guideText=identified(node('small','','Séparez les critères par un espace. Entourez une expression de guillemets et utilisez le signe moins pour exclure un résultat. Pour un site exact, utilisez site:AA ou sitenom:AA pour le code d’origine. Essayez site:AA utilisateur:"Anne Dupont" -os:"Windows 10" ou PC01|PC02 pour des noms exacts.'),'Help');
  const group=(title,control,wide=false)=>{
   const label=node('label','field'+(wide?' pc-value':''));label.append(node('span','',title),control);return label
  };
@@ -214,7 +218,7 @@
     if(key==='status'||key==='audit'){
      if(value==='erreur')val='error';if(value==='mise a jour')val='to-upgrade'
     }
-    test=r=>r.terms[key].includes(val)
+    test=key==='site'||key==='nameSite'?r=>r.terms[key]===val:r=>r.terms[key].includes(val)
    }else test=r=>r.query.includes(value);
    tests.push(exclude?r=>!test(r):test)
   }
@@ -503,7 +507,8 @@
  }));
  add.title='Sélectionner tous les résultats, sur toutes les pages';
  const clear=action('Clear','Tout décocher','close','link',()=>modify(()=>selected.clear()));
- const push=action('List','Vers Liste WAPT','list','outline',()=>transfer('list'));
+ const push=action('List','Reprendre la sélection','list','outline',()=>transfer('list'));
+ $('allNames').after(push);
  const prepare=action('Windows','Préparer Windows','windows','',()=>transfer('prepare'));
  const pesto=action('Pesto','Renommage par lot','edit','outline',()=>window.show('Interventions'));
  const deploy=action('Deploy','Déployer','fleet','gradient',()=>window.show('deploiement'));
@@ -681,8 +686,8 @@
   reviewList.scrollTop=0
  }
  reviewFind.oninput=()=>drawReview(0);
- const results=box('card',box('pc-bar pc-tools',box('pc-bar',count,add,clear,batches,compareBtn),box('pc-bar',push,prepare,pesto,deploy,wads)),hint,panel,box('between',total,nav),scroll,blank);
- root.append(css,banner,warning,scopeBar,search,results);
+ const results=box('card',box('pc-bar pc-tools',box('pc-bar',count,add,clear,batches,compareBtn),box('pc-bar',prepare,pesto,deploy,wads)),hint,panel,box('between',total,nav),scroll,blank);
+ root.append(css,banner,$('Liste'),warning,scopeBar,search,results);
  // Un seul panneau pour les deux entrées. Conserver références, saisies et plan.
  let inline=false;
  window.addEventListener('wxPage',e=>{
@@ -772,7 +777,9 @@
   scopeBar.hidden=!subset;scopeName.textContent=subset?(clean(label)||'Groupe du tableau de bord'):'';
   scopeCount.textContent=subset?num(subset.length)+' sur '+num(rows.length)+' postes':'';
   query.value='';for(const s of controls.values())s.value='';
-  by=columns.find(([k])=>!hiddenColumns.has(k))[0];order=1;updateChoices();filter()
+  by=columns.find(([k])=>!hiddenColumns.has(k))[0];order=1;updateChoices();
+  if(subset?.length&&/^Sites? (?:métier )?· /i.test(label)&&controls.get('site').options.length===2)controls.get('site').selectedIndex=1;
+  filter()
  }
  window.wxPostes={
   batchInfo(){
@@ -867,9 +874,14 @@
   if(!Array.isArray(data?.hosts))return;
   const previous=selected.size;
   snapshot=data;rows=data.hosts.flatMap((h,index)=>h&&typeof h==='object'?[Object.assign(normalize(h),{index})]:[]);
-  clearColumns();resetSelection();resetGroups();clearComparison();setGuide(false);
-  if(focusRows){query.value='';for(const s of controls.values())s.value=''}
-  focusRows=null;scopeBar.hidden=true;scopeName.textContent=scopeCount.textContent='';
+  closeColumn();resetSelection();resetGroups();clearComparison();setGuide(false);
+  if(focusRows){
+   // Un transfert de fiches ne contient pas forcément tous les postes du site.
+   // Le recalculer depuis le seul code pourrait élargir le lot.
+   focusRows=[];preserveOnReturn=false;
+   scopeName.textContent='Relevé actualisé. Rouvrez ce groupe depuis la vue d’origine.';
+   scopeCount.textContent='0 sur '+num(rows.length)+' postes'
+  }
   stamp.textContent=[clean(data.server),clean(data.user),clean(data.stamp)].filter(Boolean).join(' · ');
   refresh.lastElementChild.textContent='Actualiser';
   warning.textContent=clean(data.warning);warning.hidden=!warning.textContent;
@@ -994,7 +1006,8 @@
     }else{
      c.textContent=v||'—';c.title=v;
      if(k==='site'){
-      c.title=[r.site,r.siteName,r.siteOrigin,r.siteIssue,r.ouSite&&'OU · '+r.ouSite,r.adsite&&'AD · '+r.adsite].filter(Boolean).join(' / ');
+      c.title=[r.site,r.siteName,r.nameSite&&'Nom · '+r.nameSite,r.siteOrigin,r.siteIssue,r.ouSite&&'OU · '+r.ouSite,r.adsite&&'AD · '+r.adsite].filter(Boolean).join(' / ');
+      if(r.nameSite&&r.nameSite!==r.site)c.append(node('small','',' ('+r.nameSite+')'));
       if(r.siteIssue){c.style.color='var(--wx-warn)';c.append(document.createTextNode(' ⚠'))}
      }
      if(k==='reachable'&&v==='Joignable')c.className='pc-active'

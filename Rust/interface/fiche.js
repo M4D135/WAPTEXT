@@ -92,7 +92,7 @@
   scopeButtons.replaceChildren();near.hidden=true;
   if(!host)return;
   const snapshot=wxSource.current();
-  for(const [key,label] of [['user','Utilisateur'],['ou','Unité'],['model','Modèle'],['businessSite','Site métier'],['siteTown','Ville'],['serviceCode','Service'],['site','Site AD']]){
+  for(const [key,label] of [['user','Utilisateur'],['ou','Unité'],['model','Modèle'],['businessSite','Site métier'],['nameSite','Code du nom'],['siteOrigin','Origine du site'],['siteIssue','Écart de site'],['siteTown','Ville'],['serviceCode','Service'],['site','Site AD']]){
    const value=lower(host[key]);
    if(!value||['—','-','unknown','inconnu','non renseigné','n/a'].includes(value))continue;
    const linked=snapshot.hosts.filter(h=>lower(h[key])===value);

@@ -1,5 +1,6 @@
 //! Valeurs par défaut locales, facultatives et sans capacité d'administration.
 //! V1 pour les sites et le thème, V2 pour les packs, V3 pour les widgets sans identité.
+mod edits;
 mod portable;
 use serde_json::{json, Value};
 use std::sync::OnceLock;
@@ -76,37 +77,49 @@ fn state() -> &'static portable::Master {
     static DATA: OnceLock<portable::Master> = OnceLock::new();
     DATA.get_or_init(portable::read)
 }
-pub(crate) fn summary() -> &'static str {
-    &state().summary
+pub(crate) fn summary() -> String {
+    state().summary()
 }
 pub(crate) fn portable_active() -> bool {
     state().portable
 }
+pub(crate) fn writable() -> bool {
+    state().writable()
+}
 pub(crate) fn refused() -> bool {
     state().refused
 }
-pub(crate) fn widget_source() -> Option<&'static Value> {
+/// Un fichier refusé ne doit jamais rediriger une écriture vers le profil Windows.
+pub(crate) fn portable_for_save() -> Result<bool, String> {
+    if refused() {
+        return Err("Configuration externe refusée. Corrigez le fichier ou son accès, puis relancez WAPTEXT. Le profil Windows reste inchangé.".into());
+    }
+    Ok(writable())
+}
+pub(crate) fn widget_source() -> Option<Value> {
     state().widget_source()
+}
+pub(crate) fn save(changes: &[(&str, &Value)]) -> Result<Value, String> {
+    state().update(|current| edits::apply(current, changes))
 }
 pub fn sites() -> Option<Value> {
     item("sites")
-        .filter(|v| v["places"].as_array().is_some_and(|r| !r.is_empty()))
-        .cloned()
+        .filter(|v| portable_active() || v["places"].as_array().is_some_and(|r| !r.is_empty()))
 }
-pub(crate) fn item(key: &str) -> Option<&'static Value> {
-    state().value.as_ref()?.get(key)
+pub(crate) fn item(key: &str) -> Option<Value> {
+    state().value()?.get(key).cloned()
 }
 pub(crate) fn server() -> Option<String> {
     Some(item("server")?.as_str()?.into())
 }
 pub(crate) fn rules(domain: &str) -> Option<Value> {
-    let mut r = item("rules")?.clone();
+    let mut r = item("rules")?;
     r["domain"] = json!(domain);
     r["mode"] = json!("auto");
     Some(r)
 }
 fn display() -> Option<Value> {
-    normalized_display(state().value.as_ref()?)
+    normalized_display(state().value().as_ref()?)
 }
 pub(crate) fn views() -> Vec<Value> {
     display()
@@ -117,7 +130,11 @@ pub fn appearance() -> Value {
     if let Some(v) = display().filter(|v| v["style"].is_object()) {
         return v["style"].clone();
     }
-    let theme = item("theme").and_then(Value::as_str).unwrap_or("system");
+    let raw_theme = item("theme");
+    let theme = raw_theme
+        .as_ref()
+        .and_then(Value::as_str)
+        .unwrap_or("system");
     json!({"theme":theme,"pane":"none"})
 }
 #[cfg(test)]

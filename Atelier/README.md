@@ -1,4 +1,4 @@
-# WAPTEXT Config 1.1.2
+# WAPTEXT Config 1.1.3
 
 L’atelier réunit dans un seul fichier la carte des sites, les codes de renommage, la préproduction et le thème de WAPTEXT. Il fonctionne localement, sans connexion au serveur WAPT ni à l’annuaire. Extrayez le ZIP complet et ouvrez `WAPTEXT-Config.exe`. Le moteur WebView2 doit être installé et `WebView2Loader.dll` doit rester à côté de l’exécutable.
 
@@ -15,7 +15,7 @@ L’atelier réunit dans un seul fichier la carte des sites, les codes de renomm
 
 Avant chaque export, l’atelier relit les fichiers cochés et compare le résultat et les choix à l’aperçu. Si la lecture échoue ou si le contenu à exporter a changé, relancez l’analyse. L’atelier refuse les liens, les jonctions et le remplacement d’un fichier existant. Une annulation permet de choisir une autre destination.
 
-## Utiliser le fichier unique avec WAPTEXT 3.5-3
+## Utiliser le fichier unique avec WAPTEXT 3.5-4
 
 1. Fermez la console. Choisissez un dossier local protégé contenant `WAPTEXT.exe`. Si vous n’y avez pas accès en écriture, préparez le fichier dans un autre dossier local et demandez à un administrateur de le déposer.
 2. Placez `WAPTEXT-Master.json` à côté de `WAPTEXT.exe`. Pour une mise à jour, sauvegardez et déplacez l’ancien fichier avant d’installer le nouveau. Ne distribuez pas vos fichiers sources ni le fichier de choix.

@@ -1,15 +1,22 @@
 //! Lecture locale au démarrage. Seule l'absence d'une source autorise la suivante.
 //! Les noms sont fixes et les diagnostics ne contiennent ni chemin ni valeur du pack.
+#[path = "write.rs"]
+mod write;
 use super::{checked, Value, CAP};
 use std::{
     fs::{self, File, OpenOptions},
     io::{Cursor, ErrorKind, Read},
     path::{Component, Path},
+    sync::Mutex,
 };
 
 const JSON: &str = "WAPTEXT-Master.json";
 const OLD: &str = "WAPTEXT-Configuration-3.5-2.zip";
 const ZIP: &str = "WAPTEXT-Configuration.zip";
+const MARKER: &str = "WAPTEXT.portable";
+const SIGNAL: &[u8] = b"WAPTEXT-Portable-1\n";
+const PRIORITY: &[&str] = &[JSON, OLD, ZIP, MARKER];
+const SAVED_SUMMARY: &str = "Configuration portable · WAPTEXT-Master.json. Sites et affichage fournis prioritaires. Connexion et droits locaux conservés. Enregistrement automatique dans ce fichier.";
 const ZIP_CAP: usize = 3 * CAP;
 const BAD_PATH: &str = "Chemin local requis, sans lien ni jonction.";
 const ACCESS: &str = "Fichier ou dossier inaccessible.";
@@ -19,33 +26,68 @@ const FORMAT: &str = "Format ou contenu du fichier maître invalide.";
 type Result<T> = std::result::Result<T, &'static str>;
 
 pub(super) struct Master {
-    pub(super) value: Option<Value>,
+    source: Option<write::Origin>,
+    state: Mutex<(Option<Value>, String)>,
     pub(super) portable: bool,
     pub(super) refused: bool,
-    pub(super) summary: String,
 }
 impl Master {
     fn absent() -> Self {
         Self {
-            value: None,
-            portable: false,
-            refused: false,
-            summary:
+            source: None,
+            state: Mutex::new((
+                None,
                 "Aucune configuration externe. Les préférences du profil restent prioritaires."
                     .into(),
+            )),
+            portable: false,
+            refused: false,
         }
     }
     fn refused(source: &str, message: &str) -> Self {
         Self {
-            value: None,
+            source: None,
+            state: Mutex::new((None, format!("Configuration refusée ({source}). {message}"))),
             portable: false,
             refused: true,
-            summary: format!("Configuration refusée ({source}). {message}"),
         }
     }
-    pub(super) fn widget_source(&self) -> Option<&Value> {
-        let a = self.value.as_ref()?.get("appearance")?;
-        (self.portable && a["widgets"].as_array().is_some_and(|w| !w.is_empty())).then_some(a)
+    pub(super) fn value(&self) -> Option<Value> {
+        self.state.lock().ok().and_then(|g| g.0.clone())
+    }
+    pub(super) fn summary(&self) -> String {
+        self.state
+            .lock()
+            .map(|g| g.1.clone())
+            .unwrap_or_else(|_| "Configuration portable indisponible.".into())
+    }
+    pub(super) fn writable(&self) -> bool {
+        self.source.is_some()
+    }
+    pub(super) fn update(
+        &self,
+        edit: impl FnOnce(&Value) -> std::result::Result<Value, String>,
+    ) -> std::result::Result<Value, String> {
+        let origin = self
+            .source
+            .as_ref()
+            .ok_or("Enregistrement réservé à une configuration portable valide.")?;
+        let mut guard = self
+            .state
+            .lock()
+            .map_err(|_| "Configuration portable indisponible.")?;
+        let current = guard.0.clone().unwrap_or(Value::Null);
+        let candidate = edit(&current)?;
+        let next = checked(&candidate.to_string()).ok_or(FORMAT)?;
+        origin.persist(&current, &next).map_err(str::to_owned)?;
+        guard.0 = Some(next.clone());
+        guard.1 = SAVED_SUMMARY.into();
+        Ok(next)
+    }
+    pub(super) fn widget_source(&self) -> Option<Value> {
+        let v = self.value()?;
+        let a = v.get("appearance")?;
+        (self.portable && a["widgets"].is_array()).then(|| a.clone())
     }
 }
 
@@ -89,23 +131,27 @@ fn search(dir: &Path, portable: bool) -> Option<Master> {
         Ok(None) => return Some(Master::refused(origin, ACCESS)),
         Err(reason) => return Some(Master::refused(origin, reason)),
     };
-    let names: &[&str] = if portable { &[JSON, OLD, ZIP] } else { &[JSON] };
+    let names: &[&str] = if portable { PRIORITY } else { &[JSON] };
     for &name in names {
         let source = format!("{origin} · {name}");
-        match candidate(&dir.join(name), name != JSON) {
+        match candidate(&dir.join(name), name) {
             Ok(None) => continue,
             Err(reason) => return Some(Master::refused(&source, reason)),
-            Ok(value) => {
-                let priority = if portable {
-                    "Sites et affichage fournis prioritaires. Connexion et droits locaux conservés. Réexportez vos changements avant de quitter."
-                } else {
-                    "Les préférences du profil restent prioritaires."
+            Ok(Some(value)) => {
+                let priority = match (portable, name) {
+                    (false, _) => "Les préférences du profil restent prioritaires.",
+                    (true, JSON) => "Sites et affichage fournis prioritaires. Connexion et droits locaux conservés. Enregistrement automatique dans ce fichier.",
+                    (true, MARKER) => "Le premier enregistrement créera WAPTEXT-Master.json à côté de l’application.",
+                    (true, _) => "Le premier enregistrement créera WAPTEXT-Master.json à côté de l’application. Archive conservée.",
                 };
                 return Some(Master {
-                    value,
+                    source: portable.then(|| write::Origin::new(dir, name)),
+                    state: Mutex::new((
+                        (name != MARKER).then_some(value),
+                        format!("Configuration {source}. {priority}"),
+                    )),
                     portable,
                     refused: false,
-                    summary: format!("Configuration {source}. {priority}"),
                 });
             }
         }
@@ -184,8 +230,15 @@ fn directory(path: &Path) -> Result<Option<Vec<File>>> {
     Ok(Some(guards))
 }
 
-fn candidate(path: &Path, zip: bool) -> Result<Option<Value>> {
-    let limit = if zip { ZIP_CAP } else { CAP };
+fn limit(name: &str) -> usize {
+    match name {
+        JSON => CAP,
+        MARKER => SIGNAL.len(),
+        _ => ZIP_CAP,
+    }
+}
+fn candidate(path: &Path, name: &str) -> Result<Option<Value>> {
+    let limit = limit(name);
     match path.symlink_metadata() {
         Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
         Ok(m) if !m.is_file() || redirected(&m) => return Err(BAD_PATH),
@@ -202,9 +255,16 @@ fn candidate(path: &Path, zip: bool) -> Result<Option<Value>> {
             .share_mode(FILE_SHARE_READ.0);
     }
     let file = op.read(true).open(path).map_err(|_| ACCESS)?;
+    from_file(&file, name).map(Some)
+}
+
+// Le lecteur et le rédacteur appliquent le même plafond et le même schéma.
+fn from_file(file: &File, name: &str) -> Result<Value> {
     let m = file.metadata().map_err(|_| ACCESS)?;
-    if !m.is_file() || redirected(&m) {
-        return Err(BAD_PATH);
+    write::identity(file)?;
+    let limit = limit(name);
+    if m.len() > limit as u64 {
+        return Err(LARGE);
     }
     let mut raw = Vec::new();
     file.take((limit + 1) as u64)
@@ -216,14 +276,17 @@ fn candidate(path: &Path, zip: bool) -> Result<Option<Value>> {
     if raw.len() as u64 != m.len() {
         return Err(ACCESS);
     }
-    let body = if zip {
-        unpack(&raw).ok_or(ARCHIVE)?
-    } else {
+    if name == MARKER {
+        return (raw == SIGNAL)
+            .then_some(Value::Null)
+            .ok_or("Marqueur portable invalide.");
+    }
+    let body = if name == JSON {
         raw
+    } else {
+        unpack(&raw).ok_or(ARCHIVE)?
     };
-    checked(std::str::from_utf8(&body).map_err(|_| FORMAT)?)
-        .map(Some)
-        .ok_or(FORMAT)
+    checked(std::str::from_utf8(&body).map_err(|_| FORMAT)?).ok_or(FORMAT)
 }
 
 // Les packs 3.5-2 sont de petits ZIP classiques, sans répertoires, commentaires
@@ -364,16 +427,16 @@ mod tests {
         let lab = Lab::new();
         fs::write(lab.0.join(JSON), V2).unwrap();
         let m = lab.read();
-        assert!(!m.refused && !m.portable && m.value.is_none() && m.summary.contains("Aucune"));
+        assert!(!m.refused && !m.portable && m.value().is_none() && m.summary().contains("Aucune"));
         fs::write(lab.common(), V1).unwrap();
         let m = lab.read();
-        assert!(!m.portable && m.summary.contains("ProgramData") && m.summary.contains(JSON));
-        assert!(m.summary.contains("préférences du profil"));
-        assert_eq!(m.value.unwrap()["theme"], "light");
+        assert!(!m.portable && m.summary().contains("ProgramData") && m.summary().contains(JSON));
+        assert!(m.summary().contains("préférences du profil"));
+        assert_eq!(m.value().unwrap()["theme"], "light");
 
         fs::write(lab.side(ZIP), zip(&[(JSON, V1)])).unwrap();
         let m = lab.read();
-        assert!(m.portable && m.summary.contains(ZIP));
+        assert!(m.portable && m.summary().contains(ZIP));
         fs::write(
             lab.side(OLD),
             zip(&[
@@ -386,19 +449,19 @@ mod tests {
         )
         .unwrap();
         let m = lab.read();
-        assert!(m.portable && m.summary.contains(OLD));
-        assert_eq!(m.value.unwrap()["server"], "https://demo.invalid");
+        assert!(m.portable && m.summary().contains(OLD));
+        assert_eq!(m.value().unwrap()["server"], "https://demo.invalid");
         assert!(!lab.side(JSON).exists());
         assert!(!lab.side("SHA256.txt").exists());
         fs::write(lab.side(JSON), format!("\u{feff}{V1}")).unwrap();
         let m = lab.read();
-        assert!(m.portable && m.summary.contains(JSON));
+        assert!(m.portable && m.summary().contains(JSON));
         assert!(m
-            .summary
+            .summary()
             .contains("Sites et affichage fournis prioritaires"));
-        assert!(m.summary.contains("Connexion et droits locaux conservés"));
-        assert!(!m.summary.contains("préférences du profil"));
-        assert_eq!(m.value.unwrap()["theme"], "light");
+        assert!(m.summary().contains("Connexion et droits locaux conservés"));
+        assert!(!m.summary().contains("préférences du profil"));
+        assert_eq!(m.value().unwrap()["theme"], "light");
     }
 
     #[test]
@@ -408,16 +471,16 @@ mod tests {
         fs::write(lab.side(ZIP), zip(&[(JSON, V2)])).unwrap();
         fs::write(lab.side(OLD), b"invalid").unwrap();
         let m = lab.read();
-        assert!(m.refused && m.value.is_none() && !m.portable && m.summary.contains(OLD));
+        assert!(m.refused && m.value().is_none() && !m.portable && m.summary().contains(OLD));
         for body in [b"private_marker".to_vec(), vec![255], vec![32; CAP + 1]] {
             fs::write(lab.side(JSON), body).unwrap();
             let m = lab.read();
-            assert!(m.refused && m.value.is_none() && !m.portable && m.summary.contains(JSON));
-            assert!(!m.summary.contains("private_marker"));
+            assert!(m.refused && m.value().is_none() && !m.portable && m.summary().contains(JSON));
+            assert!(!m.summary().contains("private_marker"));
         }
         fs::remove_file(lab.side(JSON)).unwrap();
         fs::create_dir(lab.side(JSON)).unwrap();
-        assert!(lab.read().value.is_none());
+        assert!(lab.read().value().is_none());
         assert!(directory(Path::new("relative")).is_err());
         assert!(directory(Path::new("//remote.invalid/share")).is_err());
         assert!(directory(Path::new("C:/tmp/../other")).is_err());
@@ -430,7 +493,7 @@ mod tests {
         let lab = Lab::new();
         fs::write(lab.common(), V1).unwrap();
         symlink(lab.common(), lab.side(JSON)).unwrap();
-        assert!(lab.read().value.is_none());
+        assert!(lab.read().value().is_none());
         let alias = lab.0.join("alias");
         symlink(lab.0.join("common"), &alias).unwrap();
         assert!(directory(&alias.join("WAPTEXT")).is_err());
@@ -471,7 +534,7 @@ mod tests {
         assert!(unpack(&zip(&[(JSON, &" ".repeat(CAP + 1))])).is_none());
         let lab = Lab::new();
         fs::write(lab.side(ZIP), vec![0; ZIP_CAP + 1]).unwrap();
-        assert!(lab.read().summary.contains(LARGE));
+        assert!(lab.read().summary().contains(LARGE));
     }
 
     #[test]
@@ -485,13 +548,14 @@ mod tests {
         }});
         fs::write(lab.common(), source.to_string()).unwrap();
         let m = lab.read();
-        assert!(m.value.is_some() && m.widget_source().is_none());
+        assert!(m.value().is_some() && m.widget_source().is_none() && !m.writable());
         fs::write(lab.side(JSON), source.to_string()).unwrap();
         let m = lab.read();
-        assert!(m.portable);
-        assert_eq!(m.widget_source(), source.get("appearance"));
+        assert!(m.portable && m.writable());
+        assert_eq!(m.widget_source().as_ref(), source.get("appearance"));
         assert_eq!(
-            super::super::normalized_display(m.value.as_ref().unwrap()).unwrap()["style"]["theme"],
+            super::super::normalized_display(m.value().as_ref().unwrap()).unwrap()["style"]
+                ["theme"],
             "dark"
         );
         let mut owner = source.clone();
@@ -508,5 +572,78 @@ mod tests {
         fs::write(lab.side(JSON), source.to_string()).unwrap();
         let m = lab.read();
         assert!(m.portable && m.widget_source().is_none());
+    }
+
+    #[test]
+    fn marker_and_archive_persist_into_json_and_preserve_previous_on_error() {
+        use super::super::edits;
+        let lab = Lab::new();
+        fs::write(lab.side(MARKER), b"invalide").unwrap();
+        let bad = lab.read();
+        assert!(bad.refused && !bad.writable());
+
+        fs::write(lab.side(MARKER), SIGNAL).unwrap();
+        let m = lab.read();
+        assert!(m.portable && m.writable() && m.value().is_none());
+        assert!(m.summary().contains(MARKER));
+        let dark = json!({"theme":"dark","pane":"none"});
+        let saved = m
+            .update(|cur| edits::apply(cur, &[("style", &dark)]))
+            .unwrap();
+        assert_eq!(saved["appearance"]["display"], dark);
+        assert!(lab.side(JSON).is_file());
+        assert_eq!(fs::read(lab.side(MARKER)).unwrap(), SIGNAL);
+        assert!(m.summary().contains(JSON));
+
+        let rules = json!({"siteMode":"name","offset":3,"width":2});
+        let second = m
+            .update(|cur| edits::apply(cur, &[("rules", &rules)]))
+            .unwrap();
+        assert_eq!(second["rules"], rules);
+        assert_eq!(second["appearance"]["display"], dark);
+
+        let reopened = lab.read();
+        assert_eq!(reopened.value().unwrap(), second);
+
+        // Un changement externe concurrent ou un passage en lecture seule conserve le fichier disque.
+        let external = json!({"format":"WAPTEXT-Master-2","server":"https://ext.invalid"});
+        fs::write(lab.side(JSON), external.to_string()).unwrap();
+        let light = json!({"theme":"light","pane":"none"});
+        assert!(m
+            .update(|cur| edits::apply(cur, &[("style", &light)]))
+            .is_err());
+        assert_eq!(m.value().unwrap(), second);
+        assert_eq!(
+            checked(&fs::read_to_string(lab.side(JSON)).unwrap()).unwrap(),
+            external
+        );
+
+        let current_session = lab.read();
+        let mut perms = fs::metadata(lab.side(JSON)).unwrap().permissions();
+        perms.set_readonly(true);
+        fs::set_permissions(lab.side(JSON), perms.clone()).unwrap();
+        let ro_err = current_session.update(|cur| edits::apply(cur, &[("style", &light)]));
+        perms.set_readonly(false);
+        fs::set_permissions(lab.side(JSON), perms).unwrap();
+        assert!(ro_err.is_err());
+        assert_eq!(current_session.value().unwrap(), external);
+        assert_eq!(
+            checked(&fs::read_to_string(lab.side(JSON)).unwrap()).unwrap(),
+            external
+        );
+
+        // Départ depuis une archive ZIP existante : l'archive reste intacte et le JSON est créé.
+        fs::remove_file(lab.side(JSON)).unwrap();
+        let archive_bytes = zip(&[(JSON, V2)]);
+        fs::write(lab.side(ZIP), &archive_bytes).unwrap();
+        let from_zip = lab.read();
+        assert!(from_zip.portable && from_zip.writable());
+        let migrated = from_zip
+            .update(|cur| edits::apply(cur, &[("style", &light)]))
+            .unwrap();
+        assert_eq!(migrated["server"], "https://demo.invalid");
+        assert_eq!(migrated["appearance"]["display"], light);
+        assert_eq!(fs::read(lab.side(ZIP)).unwrap(), archive_bytes);
+        assert_eq!(lab.read().value().unwrap(), migrated);
     }
 }

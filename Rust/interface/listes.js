@@ -5,7 +5,7 @@
  const actions=copy.closest('.actions'),summary=el('div'),count=el('strong'),note=el('span');
  summary.id='listMatch';summary.setAttribute('role','status');summary.setAttribute('aria-live','polite');
  summary.append(count,note);actions.before(summary);
- const open=button('Afficher dans Postes','monitor','gradient',display);
+ const open=button('Filtrer les postes','monitor','gradient',display);
  open.id='listPostes';open.setAttribute('aria-describedby',summary.id);
  actions.prepend(open);copy.classList.add('outline');
  document.head.append(el('style','',[
@@ -47,7 +47,7 @@
   function showMatches(){
    if(request!==current||root.hidden||$('result').value!==request.value)return;
    if(!found.length){notice('Aucune fiche WAPT unique ne correspond à la liste.','warn');return}
-   if(!window.wxPostes?.focus(found,'Liste WAPT · '+fmt(found.length)+(found.length>1?' postes':' poste')))
+   if(!window.wxPostes?.focus(found,'Noms importés · '+fmt(found.length)+(found.length>1?' postes':' poste')))
     notice('Le parc a changé. Actualisez le parc avant de réessayer.','warn')
   }
   // La saisie et la copie doivent continuer à fonctionner hors connexion.

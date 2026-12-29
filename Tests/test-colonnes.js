@@ -61,7 +61,7 @@ function setup(){
    await open(key);await rule(1,op,value);await apply(n);await click('Reset')
   };
   const selected=()=>page.evaluate(()=>wxPostes.selected().length);
-  assert.equal(await amount(),2000);assert.equal(await el('Table').locator('.pc-funnel').count(),22);
+  assert.equal(await amount(),2000);assert.equal(await el('Table').locator('.pc-funnel').count(),23);
   // Ouverture sur le texte du tri, sans tri involontaire.
   await sort.locator('span').click({button:'right'});
   assert(await dialog.isVisible());assert.equal(await dialog.getAttribute('data-key'),'name');
@@ -134,7 +134,7 @@ function setup(){
    assert(await el('Table').evaluate(n=>n.closest('#machines').scrollWidth<=n.closest('#machines').clientWidth+1));
   }
   await open('name');await el('Value1').fill('P*');await apply(1500);
-  await open('version');await page.evaluate(()=>renew());assert(await dialog.isHidden());assert.equal(await amount(),2000);
+  await open('version');await page.evaluate(()=>renew());assert(await dialog.isHidden());assert.equal(await amount(),1500);
   await open('user');await page.evaluate(()=>emit('wxClear'));assert(await dialog.isHidden());assert.equal(await dialog.textContent(),'');
   assert.deepEqual(await page.evaluate(()=>calls),['Init']);assert.deepEqual(faults,[]);
   console.log('Filtres de colonnes OK. 2 000 postes, clic droit et clavier, expressions *, ?, ET/OU, dates, valeurs, sélection, groupes, visibilité et 4 largeurs hors ligne.')

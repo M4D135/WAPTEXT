@@ -131,8 +131,9 @@ function simulate(){
   assert(!await page.evaluate(()=>wxPostes.focus([{...sample[0]}],'Copie')));
   assert.equal(await amount(),2843);
   assert(await moveFocus([0,2,4]));await check(0);await page.evaluate(()=>window.stale=sample[0]);
-  await click('Refresh');assert.equal(await amount(),2843);
-  assert(await el('Scope').isHidden());assert.deepEqual(await selected(),[]);
+  await click('Refresh');assert.equal(await amount(),0);
+  assert(await el('Scope').isVisible());assert.deepEqual(await selected(),[]);
+  await click('AllHosts');assert.equal(await amount(),2843);assert(await el('Scope').isHidden());
   assert(!await page.evaluate(()=>wxPostes.focus([stale],'Périmé')));
   assert(await moveFocus([1,2]));await click('All');await click('Compare');await page.evaluate(()=>emit('wxClear'));
   assert(await el('Comparison').isHidden());assert(await el('Scope').isHidden());assert.equal(await amount(),0);

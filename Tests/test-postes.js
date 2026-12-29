@@ -69,7 +69,8 @@ const {chromium}=require('playwright');
   await check(0);assert.equal(await amount('Selected'),1);assert.deepEqual(await last(),['hosts',true]);
   assert(await ui('PageToggle').evaluate(n=>n.indeterminate));
   await click('Next');assert.equal(await first(),'PC0051');await check(0);
-  await click('List');assert.deepEqual(await last(),['list',['PC0001','PC0051']]);
+  assert(await ui('List').isHidden());await click('Import');
+  await click('List');assert.deepEqual(await last(),['list',['PC0001','PC0051']]);await click('Import');
   await click('Prev');assert(await rows.first().locator('input').isChecked());
   await click('PageToggle');assert.equal(await amount('Selected'),51);
   await click('PageToggle');assert.equal(await amount('Selected'),1);
@@ -80,7 +81,7 @@ const {chromium}=require('playwright');
   await click('Clear');assert.equal(await amount('Selected'),0);
   await ui('Query').fill('ecole Portable 192.0.2.1 PC0001');assert.equal(await amount(),1);
   await ui('Query').fill('pc0001.example.invalid|PC0002|pc0001|PC2000');assert.equal(await amount(),3);
-  await click('All');await click('List');assert.deepEqual(await last(),['list',['PC0001','PC0002','PC2000']]);
+  await click('All');await click('Import');await click('List');assert.deepEqual(await last(),['list',['PC0001','PC0002','PC2000']]);await click('Import');
   await click('Clear');await ui('Query').fill('PC01|PC02');assert.equal(await amount(),0);
   assert(await ui('All').isDisabled());await click('Reset');
   for(const [key,value] of [['Site','AA'],['Version','2.7.2'],['Status','OK'],['Os','Windows 10'],['Reachable','Joignable'],['Audit','WARNING'],['Ou','OU=Technique']]){
@@ -106,6 +107,26 @@ const {chromium}=require('playwright');
   await click('All');assert.equal(await amount('Selected'),2);
   await page.evaluate(()=>emit('wxClear'));assert.equal(await rows.count(),0);assert.equal(await amount('Selected'),0);
   assert.equal(await pc.evaluate(n=>n.textContent.includes('serveur.invalide')),false);
+  await page.evaluate(()=>{
+   const x=fixture(4);
+   for(const [i,h] of x.hosts.entries())Object.assign(h,{site:'AA',businessSite:['AA','AA','CC','AAA'][i],nameSite:['AA','BB','CC','AAA'][i]});
+   emit('wxData',x);
+   window.wxPostes.focus(x.hosts.slice(0,2),'Site · AA')
+  });
+  assert.equal(await ui('Site').inputValue(),'AA');assert.equal(await amount(),2);
+  assert.match(await rows.nth(1).innerText(),/AA \(BB\)/);
+  await page.evaluate(()=>{
+   const x=fixture(4);
+   for(const [i,h] of x.hosts.entries())Object.assign(h,{site:'AA',businessSite:['AA','AA','CC','AAA'][i],nameSite:['AA','BB','CC','AAA'][i]});
+   emit('wxData',x)
+  });
+  assert.equal(await amount(),0);assert(await ui('All').isDisabled());
+  await click('AllHosts');assert.equal(await amount(),4);assert.equal(await ui('Site').inputValue(),'');
+  await ui('Query').fill('site:aa');assert.equal(await amount(),2);
+  await ui('Query').fill('site:aa sitenom:bb');assert.equal(await amount(),1);assert.equal(await first(),'PC0002');
+  await ui('Query').fill('site:cc');await click('All');assert.equal(await amount('Selected'),1);
+  assert.deepEqual(await page.evaluate(()=>wxPostes.selected().map(h=>h.uuid)),['id-2']);
+  await page.evaluate(()=>emit('wxClear'));
   await page.evaluate(()=>emit('wxData',fixture(0)));assert.equal(await amount(),0);
   assert(await ui('List').isDisabled());assert.deepEqual(failures,[]);
   console.log('Postes WAPT OK. 2 000 fiches, recherches, 7 filtres combinés, navigation, tri, sélection multi-page, transferts, déconnexion et 8 largeurs hors ligne.')

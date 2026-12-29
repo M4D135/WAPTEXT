@@ -18,7 +18,8 @@
   ou:['Unités d’organisation',r=>r.h.ou,'bar'],history:['Évolution de la session',null,'line']
  };
  const makeCharts=ids=>ids.map(id=>({id,type:definitions[id][2]}));
- let charts=makeCharts(['status','age','site']),pane='none',snap=null,rows=[],days=30,editing=false,metric='error';
+ const defaults=()=>makeCharts(['status','age','site']);
+ let charts=defaults(),pane='none',snap=null,rows=[],days=30,editing=false,metric='error';
  const tabs=nx('pa-tabs'),block=nx('pa-panel'),areas={};
  const css=el('style','',[
  '#dashboard .pa-tabs{display:flex;align-items:center;gap:4px;flex-wrap:wrap;min-width:0}',
@@ -238,7 +239,9 @@
  }
  window.addEventListener('wxPrefs',e=>{
   const p=e.detail||{};if(['none','charts','priority','changes'].includes(p.pane))pane=p.pane;
-  if(Array.isArray(p.charts)&&p.charts.length&&p.charts.every(c=>Object.hasOwn(definitions,c.id)))charts=p.charts.map(c=>({...c}));draw()
+  if(p.charts===null)charts=defaults();
+  else if(Array.isArray(p.charts)&&p.charts.length&&p.charts.every(c=>Object.hasOwn(definitions,c.id)))charts=p.charts.map(c=>({...c}));
+  if(Object.hasOwn(p,'pane')||Object.hasOwn(p,'charts')){editing=false;draw()}
  });
  window.addEventListener('wxClear',()=>{snap=null;rows=[];editing=false;draw()});
  window.wxPanorama={render(data,selection,threshold){snap=data;rows=selection;days=threshold;draw()}};

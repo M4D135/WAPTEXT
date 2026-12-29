@@ -71,7 +71,6 @@
   if(selected.length>1&&selected.includes(host)){
    group('Sélection · '+selected.length.toLocaleString('fr-FR')+' postes');
    const names=selected.map(h=>h.name||h.fqdn);
-   add('list','Vers Liste WAPT','list',()=>wxSource.list(names));
    add('fleet','Préparer le bilan Windows','fleet',()=>wxSource.prepare(names))
   }
   positionMenu(box,event,keyboard)

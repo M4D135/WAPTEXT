@@ -69,6 +69,16 @@ fn template_matches_launch_commands() {
     let data: Value = serde_json::from_str(&f.menu()).unwrap();
     let rows = data.as_array().unwrap();
     assert_eq!(rows.len(), 18);
+    assert_eq!(rows[1]["arguments"], "--outil Postes");
+    let previous = f
+        .menu()
+        .replace("Postes WAPTEXT", "Liste WAPT")
+        .replace("--outil Postes", "--outil Liste");
+    let pack = Pack::load(&f.root, true).unwrap();
+    let (_, removed, kept) = pack
+        .filtered(&STANDARD.encode(previous.as_bytes()))
+        .unwrap();
+    assert_eq!((removed, kept), (18, 0));
     for cmd in rows {
         assert_eq!(cmd["executable"], json!(f.root.join("WAPTEXT.exe")));
         assert!(cmd["arguments"].as_str().unwrap().starts_with("--outil "));

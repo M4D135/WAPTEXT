@@ -174,17 +174,21 @@ jobs:
                   assert all(z.read(k) == v for k,v in items.items())
           setup_name = f"WAPTEXT-{version}-Setup-x64.exe"
           archive(setup_name[:-4]+".zip", {setup_name:installer})
-          archive(f"WAPTEXT-{version}-Portable-x64.zip", payload)
+          portable = {
+              **payload,
+              "WAPTEXT.portable": b"WAPTEXT-Portable-1\n",
+          }
+          archive(f"WAPTEXT-{version}-Portable-x64.zip", portable)
           archive(f"WAPTEXT-{version}-x64.zip", {
               setup_name:installer,
               **measures,
               "Banc/waptext-cli.exe":payload["waptext-cli.exe"],
               **{"Banc/Recettes/"+p.name:p.read_bytes() for p in Path("Exemples/Recettes").glob("*.wx")},
-              **{"WAPTEXT/"+k:v for k,v in payload.items()}})
+              **{"WAPTEXT/"+k:v for k,v in portable.items()}})
           archive(f"{root.name}_{version}_x64_windows_10.0_DEV.wapt", {
               "WAPT/control":(root/"WAPT/control").read_bytes(), "setup.py":(root/"setup.py").read_bytes(),
               **{"pack/WAPTEXT/"+k:v for k,v in payload.items()}})
-          archive("WAPTEXT-Config-1.1.2-x64.zip", {
+          archive("WAPTEXT-Config-1.1.3-x64.zip", {
               "WAPTEXT-Config.exe":Path("Atelier/target/release/waptext-config.exe").read_bytes(),
               "README.md":Path("Atelier/README.md").read_bytes(),
               **{k:payload[k] for k in ("WebView2Loader.dll","WebView2/LICENSE.txt","WebView2/NOTICE.txt","Licences-Rust.txt")},

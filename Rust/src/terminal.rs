@@ -272,6 +272,7 @@ fn execute(req: Request) -> Result<Value, Failure> {
             .filter(|v| crate::studio::locations::is_preprod(v))
             .count();
         let widgets = master::widget_source()
+            .as_ref()
             .and_then(|v| v["widgets"].as_array())
             .map_or(0, Vec::len);
         let text = format!(

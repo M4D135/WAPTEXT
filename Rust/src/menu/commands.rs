@@ -8,7 +8,7 @@ use serde_json::{json, value::RawValue};
 use std::path::Path;
 const ACTIONS: &[(&str, &str)] = &[
     ("WAPTEXT", "Accueil"),
-    ("Liste WAPT", "Liste"),
+    ("Postes WAPTEXT", "Postes"),
     ("Ping", "Ping"),
     ("C$", "Partage"),
     ("LAPS", "Laps"),
@@ -40,7 +40,7 @@ struct Command {
 
 fn arguments(action: &str) -> String {
     let mut args = format!("--outil {action}");
-    if !matches!(action, "Liste" | "Compte" | "Menu" | "Parc" | "Requetes") {
+    if !matches!(action, "Postes" | "Compte" | "Menu" | "Parc" | "Requetes") {
         args.push_str(r#" --poste "{{computer_name}}" --dns "{computer_fqdn}""#);
     }
     if matches!(action, "Accueil" | "Ping") {
@@ -168,7 +168,13 @@ impl Pack {
         let rows = parse(&text)?;
         let kept = rows
             .iter()
-            .filter(|(_, r)| !self.0.contains(r))
+            .filter(|(_, r)| {
+                let previous = r.standard
+                    && r.name == "Liste WAPT"
+                    && r.arguments == "--outil Liste"
+                    && r.executable == self.0[0].executable;
+                !previous && !self.0.contains(r)
+            })
             .map(|(s, _)| *s)
             .collect::<Vec<_>>();
         let removed = rows.len() - kept.len();

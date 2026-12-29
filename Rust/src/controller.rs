@@ -144,7 +144,7 @@ impl<'a> Controller<'a> {
         self.started = true;
         let mut result = self.directory.init();
         let mut p = prefs::init();
-        for key in ["pins", "views", "style", "portablePins"] {
+        for key in ["pins", "views", "style", "portablePins", "portableSave"] {
             result[key] = p[key].take();
         }
         result["enterprise"] = crate::enterprise::active().info();

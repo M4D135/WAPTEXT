@@ -6,8 +6,8 @@
   },
   {
     "executable": "C:\\WXDEMOAPP\\WAPTEXT\\WAPTEXT.exe",
-    "arguments": "--outil Liste",
-    "name": "Liste WAPT"
+    "arguments": "--outil Postes",
+    "name": "Postes WAPTEXT"
   },
   {
     "executable": "C:\\WXDEMOAPP\\WAPTEXT\\WAPTEXT.exe",

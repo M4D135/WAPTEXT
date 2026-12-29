@@ -64,9 +64,11 @@ try{
  const login=async()=>{await click('#dash-refresh');await page.fill('#apiUser','demo');await page.fill('#apiPass','Test-fictif');await click('#apiSubmit');await ready();await page.waitForSelector('.db-grid:visible').catch(async e=>{console.log(await page.evaluate(()=>[window.calls,document.getElementById('apiMsg').textContent,document.getElementById('status').textContent]));throw e})};
  await screen('Accueil');await login();await screen('Parc');
  assert.equal(await page.locator('[data-scope=all] strong').getAttribute('data-count'),'2000');
- await click('[data-scope=error]');await click('.db-bar button:has-text("Vers Liste")');
- assert.equal((await page.inputValue('#raw')).split('\n').length,65);
- await page.waitForTimeout(300);await ready();
+ await click('[data-scope=error]');await click('#dash-postes');
+ assert.equal(await page.getAttribute('#machineCount','data-count'),'65');
+ await click('#machineAll');await click('#machineImport');await click('#machineList');
+ await ready();assert.equal((await page.inputValue('#raw')).split('\n').length,65);
+ await click('#closeList');
  await nav('Postes');await screen('Postes');await page.keyboard.press('Control+k');await page.fill('#quickInput','PC-SU-2000');await click('#quickRows button');
  assert.equal(await page.locator('.page:visible').getAttribute('id'),'Accueil');
  await click('#hostPackages');await ready();assert.equal(await page.locator('#pkgRows strong').count(),2);await screen('Fiche');
@@ -83,10 +85,10 @@ try{
  for(const width of [510,780,1280]){
   await page.setViewportSize({width,height:800});
   const targets=await page.locator('nav [data-go]').evaluateAll(els=>els.map(e=>e.dataset.go));
-  assert.equal(targets.length,35);assert.equal(new Set(targets).size,35);assert(targets.includes('ClientWapt'));assert(targets.includes('Pack'));assert(targets.includes('Lots'));assert(targets.includes('Console'));
+  assert.equal(targets.length,34);assert.equal(new Set(targets).size,34);assert(!targets.includes('Liste'));assert(targets.includes('ClientWapt'));assert(targets.includes('Pack'));assert(targets.includes('Lots'));assert(targets.includes('Console'));
   if(width<=1010){
    assert.equal(await page.locator('#nav .wx-disclosure:visible').count(),0);
-   assert.equal(await page.locator('#nav button[data-go]:visible').count(),35);
+   assert.equal(await page.locator('#nav button[data-go]:visible').count(),34);
    assert(await page.locator('#nav').evaluate(n=>n.scrollWidth<=n.clientWidth+1&&
     Array.from(n.querySelectorAll('button[data-go]')).every(b=>b.title&&b.title===b.getAttribute('aria-label')&&b.getBoundingClientRect().width<=n.clientWidth)));
    const ids=['ClientWapt','Pack','Entreprise','Lieux','Reglages','Compte','Menu'];
@@ -120,6 +122,6 @@ try{
  await click('#pinGrid .actions button');await ready();assert.equal(await page.locator('#pins .wx-graph').count(),1);
  await click('#pinGrid button.red');await ready();assert.equal(await page.locator('#pinGrid .card').count(),0);
  assert.deepEqual(problems,[]);
- console.log('35 écrans dont Lots et Console, menu compact et clavier à 510 px, 2 000 postes, liste, fiche, dépôt, rapport 24, épinglage, déconnexion/reconnexion. Aucun accès réseau.');
+ console.log('34 écrans dont Lots et Console, menu compact et clavier à 510 px, 2 000 postes, import intégré, fiche, dépôt, rapport 24, épinglage, déconnexion/reconnexion. Aucun accès réseau.');
 }finally{await browser.close()}
 })().catch(err=>{console.error(err);process.exit(1)})

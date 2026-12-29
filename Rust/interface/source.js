@@ -273,7 +273,7 @@
  }
  function list(names){
   const values=names.map(clean).filter(valid);
-  show('Liste');$('raw').value=values.join('\n');scheduleConvert();
+  $('raw').value=values.join('\n');scheduleConvert();show('Liste');
   if(values.length!==names.length)notice('Certaines fiches ne contiennent pas de nom utilisable.','warn')
  }
  function isLocal(){
@@ -357,7 +357,7 @@
   window.wxInventory?.visit(id);
   if(id==='Parc')livePanel(false);
   if(!initDone||!readyToProbe||probed||snapshot||locked())return;
-  if(['Parc','Postes','Depot','Serveur','Requetes','Liste','Toolbox','Accueil','acl','wads','deploiement','Inventaire'].includes(id)){
+  if(['Parc','Postes','Depot','Serveur','Requetes','Toolbox','Accueil','acl','wads','deploiement','Inventaire'].includes(id)){
    probed=true;queueMicrotask(()=>{if(!locked()&&!info&&!snapshot)probe(false)})
   }
  }

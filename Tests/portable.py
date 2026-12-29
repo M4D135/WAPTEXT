@@ -47,6 +47,11 @@ def check(executable):
         sites = {"format": "WAPTEXT-Sites-1", "places": [site]}
         old = json.dumps({"format": "WAPTEXT-Master-1", "theme": "light", "sites": sites})
         recent = json.dumps({"format": "WAPTEXT-Master-2", "sites": dict(sites, places=[site, pilot])})
+        marker = app / "WAPTEXT.portable"
+        marker.write_text("invalide", encoding="utf-8")
+        verify("Marqueur invalide")
+        marker.write_bytes(b"WAPTEXT-Portable-1\n")
+        verify("Marqueur portable neuf", (0, 0, 0))
         master.write_text(old, encoding="utf-8-sig")
         verify("JSON v1", (1, 0, 0))
         master.write_text(recent, encoding="utf-8")
@@ -83,4 +88,4 @@ if __name__ == "__main__":
         raise SystemExit(f"Recette portable en échec ({exc}).") from None
     except Exception:
         raise SystemExit("Impossible d’exécuter la recette portable isolée.") from None
-    print("CLI portable validée hors ligne. JSON v1 à v3, ZIP 3.5-2, priorité et refus sans repli.")
+    print("CLI portable validée hors ligne. Marqueur neuf, JSON v1 à v3, ZIP 3.5-2, priorité et refus sans repli.")

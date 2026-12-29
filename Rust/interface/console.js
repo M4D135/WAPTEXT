@@ -130,7 +130,7 @@
  @container(max-width:820px){#pinGrid .pw-section>.card{grid-column:span 12}}
  @container(max-width:420px){#pins .pw-section .card .wx-graph .wc-wheel{grid-template-columns:minmax(0,1fr)}}
  `));
- let allPins=[],portablePins=[],portableLayout=false,active=null,nextData=null,hostIndex=null,editing=false,dragId='',mode='union',waiting='';
+ let allPins=[],portablePins=[],active=null,nextData=null,hostIndex=null,editing=false,dragId='',mode='union',waiting='';
  const cache=new Map(),matches=new Map(),checked=new Set(),categories=new Map();
  const organize=btn('Organiser','menu','outline',()=>{editing=!editing;draw()});organize.id='pinArrange';
  const add=btn('Ajouter un widget','plus','gradient',()=>window.wxCatalogue.open({
@@ -159,11 +159,17 @@
  back.title='Annuler le dernier changement de disposition';
  forward.title='Rétablir le changement de disposition';
  const heading=box('pw-strip',box('pw-tools',el('h2','','Mes widgets'),badge),box('pw-tools',back,forward,organize,add));
- const instructions=el('small','','Déplacez les widgets avec la poignée ou les flèches. « Modifier » permet de les renommer et de les ranger par section.');
+ const instructions=el('small');
  const categoriesBar=box('pw-tools');categoriesBar.id='pinCategories';
  pins.append(heading,instructions,options,categoriesBar,grid);
  const delta=el('small');delta.id='delta';delta.hidden=true;
  dashboard.querySelector('.db-versions').after(delta,pins);
+ function setPins(list,portable){
+  // En mode portable, la disposition validée reste commune aux reconnexions.
+  // Les résultats et l’historique restent propres à la session.
+  portablePins=Array.isArray(portable)?portable:[];
+  allPins=Array.isArray(list)&&!(window.wxPortableSave&&Array.isArray(portable))?list:[]
+ }
  function current(){
   if(!active)return [];
   const owned=allPins.filter(p=>p.server===active.server&&p.user===active.user);
@@ -254,15 +260,17 @@
   const items=current().map(p=>p.id!==editId?p:{...p,title:titleEdit.value.trim(),section:sectionEdit.value.trim()||undefined});
   editDlg.close();store(ordered(items))
  }
- editDlg.append(box('dialog-content stack',el('h2','','Modifier le widget'),field('Titre',titleEdit),field('Section existante ou nouvelle',sectionEdit),sections,
+ const portableNote=el('small','','Dans le fichier portable, les titres sont automatiques et les sections sont numérotées.');
+ editDlg.append(box('dialog-content stack',el('h2','','Modifier le widget'),field('Titre',titleEdit),field('Section existante ou nouvelle',sectionEdit),sections,portableNote,
   box('actions',btn('Enregistrer','ok','gradient',applyEdits),btn('Annuler','','link',()=>editDlg.close()))));
  document.body.append(editDlg);
  editDlg.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();applyEdits()}};
  editDlg.onclose=()=>{editId='';titleEdit.value=sectionEdit.value='';sections.replaceChildren()};
  function edit(p){
   editId=p.id;titleEdit.value=p.title;sectionEdit.value=p.section||'';
+  titleEdit.readOnly=!!window.wxPortableSave;portableNote.hidden=!titleEdit.readOnly;
   sections.replaceChildren(...Array.from(new Set(current().map(i=>i.section).filter(Boolean)),s=>new Option(s,s)));
-  editDlg.showModal();titleEdit.select()
+  editDlg.showModal();(titleEdit.readOnly?sectionEdit:titleEdit).select()
  }
  function bySection(items){
   const groups=new Map();
@@ -274,7 +282,10 @@
  function choice(name,opts,value,fn){
   const sel=el('select');sel.setAttribute('aria-label',name);
   for(const [k,v] of opts)sel.add(new Option(v,k));
-  sel.value=value;sel.onchange=()=>fn(sel.value);return sel
+  sel.value=value;
+  // La valeur affichée reste celle validée par Rust jusqu’au prochain rendu.
+  sel.onchange=()=>{const proposed=sel.value;sel.value=value;fn(proposed)};
+  return sel
  }
  function arrange(card,p,items){
   const i=items.indexOf(p);
@@ -332,6 +343,7 @@
   const views=ordered(current()),grouped=bySection(views);
   back.hidden=!undo.length;forward.hidden=!redo.length;
   pins.hidden=!active;organize.hidden=options.hidden=!views.length;instructions.hidden=!editing||!views.length;
+  instructions.textContent='Déplacez les widgets avec la poignée ou les flèches. '+(window.wxPortableSave?'« Modifier » permet de les regrouper par section. Les titres sont automatiques.':'« Modifier » permet de les renommer et de les ranger par section.');
   organize.setAttribute('aria-pressed',String(editing));organize.lastElementChild.textContent=editing?'Terminer':'Organiser';
   badge.textContent=views.length?format(views.length)+' configuré'+(views.length>1?'s':''):'À la demande';
   for(const id of checked)if(!views.some(p=>p.id===id))checked.delete(id);
@@ -444,15 +456,22 @@
   modal.close();store(items,{id,columns,values,stamp:new Date().toLocaleString('fr-FR')})
  }
  window.wxPins={
-  init(list,portable){allPins=Array.isArray(list)?list:[];portablePins=Array.isArray(portable)?portable:[];portableLayout=portablePins.length>0},
+  init(list,portable){
+   const previous=current();
+   setPins(list,portable);
+   if(!active||JSON.stringify(previous)===JSON.stringify(current()))return;
+   clearHistory();cache.clear();matches.clear();checked.clear();waiting='';editing=false;draw()
+  },
   pin(arg,config,columns,values,kind='report'){
    if(!active)return;
+   if(window.wxPortableSave&&kind==='host'){notice('Les widgets liés à un poste précis ne peuvent pas être enregistrés dans le fichier portable.','warn');return}
    const param=['host','package'].includes(kind)?String(arg):'';
    const items=current();
    const id=kind==='report'?String(arg):Array.from({length:40},(_,i)=>kind+'-'+(i+1)).find(k=>!items.some(p=>p.id===k));
    if(!id){notice('Retirez un widget pour en ajouter un autre.','warn');return}
    const old=items.find(p=>p.id===id);
-   description.textContent=(portableLayout?'Graphique de session à réexporter':'Réglages enregistrés dans le profil Windows')+(param?' avec la référence '+param:'')+'. '+(kind==='hosts'?'Le graphique suivra chaque actualisation du parc.':'Rechargement à la demande après reconnexion.')+' Les résultats restent en mémoire.';
+   title.readOnly=!!window.wxPortableSave;
+   description.textContent=(title.readOnly?'Le titre est automatique. Le widget sera enregistré dans WAPTEXT-Master.json':'Le widget sera enregistré dans le profil Windows')+(param?' avec la référence '+param:'')+'. '+(kind==='hosts'?'Le graphique suivra chaque actualisation du parc.':'Rechargement à la demande après reconnexion.')+' Les résultats restent en mémoire.';
    proposed={id,config,columns,values,param};title.value=old?.title||reports.get(id)||(kind==='report'?'Rapport '+id:window.wxProjection.label(kind)+' · '+config.group+(kind==='package'?' · '+param:'')).slice(0,110);
    submit.lastElementChild.textContent=old?'Remplacer ce graphique':'Épingler';
    modal.showModal();title.select()
@@ -466,13 +485,13 @@
      if(change.direction==='forward')redo.pop();else redo.length=0;
      undo.push(change.before);if(undo.length>20)undo.shift()
     }
-    portablePins=[];allPins=r.data?.pins||[];
+    setPins(r.data?.pins,r.data?.portablePins);
     if(nextData){cache.set(nextData.id,nextData);matches.delete(nextData.id)}
     for(const k of cache.keys())if(!current().some(p=>p.id===k))cache.delete(k);
     draw();
     if(nextData){show('Parc');$('viewServer').click();pins.scrollIntoView({block:'nearest'})}
     notice(r.data?.message||'Tableau de bord enregistré.','ok')
-   }else notice(r.error||'Échec de l’enregistrement du tableau de bord.','error');
+   }else notice('Widgets non enregistrés. '+(r.error||'Vérifiez les droits d’écriture.'),'error');
    nextData=null
   }
  };

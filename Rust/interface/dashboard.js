@@ -193,9 +193,8 @@
  const count=attr(node('div','db-count'),'aria-live','polite');
  const showHosts=button('Afficher dans Postes','monitor','outline',focusHosts);
  showHosts.id='dash-postes';showHosts.title='Afficher toutes les pages du résultat dans Postes. La sélection précédente sera effacée.';
- const pushList=button('Vers Liste WAPT','list','outline',()=>send('list'));
  const prepare=button('Préparer le bilan Windows','windows','',()=>send('prepare'));
- const actions=box('db-bar',count,clear,add,showHosts,pushList,prepare);
+ const actions=box('db-bar',count,clear,add,showHosts,prepare);
  const legend=box('db-states');
  for(const [s,t] of [['ok','Joignable'],['off','Hors ligne'],['unknown','Non renseigné']]){
   const n=node('small');n.append(node('i','db-dot '+s),t);legend.append(n)
@@ -224,7 +223,7 @@
  const foot=node('small','db-description');
  const explorer=box('card',groupBar,filters,views,create,actions,foot,box('between',legend,nav),scroll,empty);
  root.append(css,banner,warning,grid,versions,explorer);
- let snapshot=null,rows=[],filtered=[],saved=[],page=1,sortBy='name',order=1;
+ let snapshot=null,rows=[],filtered=[],saved=[],pendingViews=null,page=1,sortBy='name',order=1;
  let groupFilter=null;
  const missing='—';
  const namesOf=items=>items.map(r=>r.name).filter(Boolean);
@@ -247,7 +246,8 @@
   const values=Array.from(buckets).sort(collator.compare);
   e.replaceChildren(new Option(title,''));
   for(const x of values)e.add(new Option(x===missing?'Non renseigné':x,x));
-  if(buckets.has(current))e.value=current
+  if(current&&!buckets.has(current))e.add(new Option(current+' · absent',current));
+  e.value=current
  }
  function versionGraph(){
   bands.replaceChildren();keys.replaceChildren();
@@ -271,6 +271,7 @@
  }
  function load(data){
   if(!Array.isArray(data?.hosts))return;
+  const previous=groupFilter?.previous;
   dropGroups(true);
   snapshot=data;rows=data.hosts.filter(h=>h&&typeof h==='object').map(normalize);
   const stamp=clean(data.stamp);
@@ -279,7 +280,14 @@
   warning.textContent=clean(data.warning);warning.hidden=!warning.textContent;
   grid.hidden=explorer.hidden=false;versions.hidden=!rows.length;
   options(site,'Tous','site');options(status,'Tous','status');options(version,'Toutes','version');
-  versionGraph();filter()
+  versionGraph();
+  if(previous){
+   // Un groupe est attaché aux objets du relevé précédent. Ses références
+   // sont invalides après actualisation et ne peuvent pas devenir « Tous ».
+   setGroups([{title:'Groupe à actualiser',hosts:[]}]);
+   groupFilter.previous=previous;groupFilter.expired=true;
+   groupHint.textContent='Le relevé a changé. Sélectionnez à nouveau un groupe ou retirez le filtre pour retrouver vos critères.'
+  }else filter()
  }
  function forget(){
   const active=!!snapshot;
@@ -330,7 +338,8 @@
  }
  function setGroups(groups,mode='union'){
   if(!snapshot||!Array.isArray(groups))return;
-  if(!groups.length){releaseGroups(false);return}
+  // Le rendu des widgets vide aussi sa sélection lors du rechargement.
+  if(!groups.length){if(!groupFilter?.expired)releaseGroups(false);return}
   // Rapprochement par référence dans le seul relevé actif. Des noms identiques,
   // UUID absents ou références d'un ancien relevé ne doivent rien ajouter.
   const first=!groupFilter,previous=groupFilter?.previous||currentCriteria();
@@ -366,11 +375,23 @@
  }
  function restoreViews(items){
   saved=(Array.isArray(items)?items:[]).slice(0,20).map(criteria).filter(v=>v.title);
-  showViews()
+  pendingViews=null;showViews();closeSave()
  }
  function persist(items){
   if(!window.wxSource?.saveViews){note('Enregistrement des filtres indisponible.','warn');return}
-  if(window.wxSource.saveViews(items.map(criteria))!==false){restoreViews(items);closeSave()}
+  if(pendingViews)return;
+  pendingViews=items.map(criteria);saveError.textContent='';
+  if(window.wxSource.saveViews(pendingViews)===false)pendingViews=null
+ }
+ function viewsResult(response){
+  const proposed=pendingViews;pendingViews=null;
+  if(!proposed)return;
+  if(!response.ok){
+   const reason='Filtres non enregistrés. '+(response.error||'Vérifiez les droits d’écriture.');
+   saveError.textContent=reason;note(reason,'error');return
+  }
+  restoreViews(response.data?.views??proposed);
+  note(response.data?.message||'Filtres enregistrés.','ok')
  }
  function save(){
   const title=clean(newTitle.value);
@@ -424,11 +445,11 @@
   count.replaceChildren(node('span','',num(filtered.length)),' / '+num(rows.length)+' fiches');
   count.dataset.count=String(filtered.length);
   showHosts.disabled=!filtered.length;
-  pushList.disabled=prepare.disabled=!filtered.some(r=>r.name);
+  prepare.disabled=!filtered.some(r=>r.name);
   clear.disabled=!(groupFilter||terms.length||site.value||version.value||status.value||mode!=='all');
   const missingNames=filtered.reduce((n,r)=>n+Number(!r.name),0);
   foot.textContent=[mode==='anomaly'?'Les anomalies regroupent les erreurs, mises à jour et contacts anciens, absents ou futurs.':'',
-   missingNames?num(missingNames)+' fiche(s) sans nom exclue(s) de Liste WAPT et du bilan Windows.':'',
+   missingNames?num(missingNames)+' fiche(s) sans nom exclue(s) du bilan Windows.':'',
    filtered.length>Number(size.value)?'Les actions portent sur toutes les pages du résultat.':''].filter(Boolean).join(' ');
   foot.hidden=!foot.textContent;
   window.wxPanorama?.render(snapshot,standard,limit);
@@ -480,6 +501,6 @@
  window.addEventListener('wxLogout',forget);
  window.addEventListener('wxClear',forget);
  window.addEventListener('wxViews',e=>restoreViews(e.detail));
- window.wxDashboard={run,setGroups,saved:()=>saved.map(criteria)};
+ window.wxDashboard={run,setGroups,viewsResult,saved:()=>saved.map(criteria)};
  forget();showViews()
 })();

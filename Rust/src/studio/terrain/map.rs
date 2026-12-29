@@ -23,12 +23,12 @@ fn spread(x: f64, y: f64, used: &[(f64, f64)]) -> (f64, f64) {
         for n in 0..steps {
             let a = std::f64::consts::TAU * n as f64 / steps as f64;
             let tx = x + r as f64 * 42. * a.cos();
-            let ty = y + r as f64 * 29. * a.sin();
+            let ty = y + r as f64 * 38. * a.sin();
             if (26.0..614.0).contains(&tx)
                 && (26.0..354.0).contains(&ty)
                 && used
                     .iter()
-                    .all(|(u, v)| (u - tx).abs() > 45. || (v - ty).abs() > 28.)
+                    .all(|(u, v)| (u - tx).abs() > 45. || (v - ty).abs() > 38.)
             {
                 return (tx, ty);
             }
@@ -108,7 +108,7 @@ pub(super) fn draw(h: &mut String, sites: &Sites, p: &Places, current: &State) {
         if zoom < 3 {
             if let Some(cluster) = groups
                 .iter_mut()
-                .find(|g| (g[0].x - pin.x).abs() < 45. && (g[0].y - pin.y).abs() < 28.)
+                .find(|g| (g[0].x - pin.x).abs() < 45. && (g[0].y - pin.y).abs() < 38.)
             {
                 cluster.push(pin);
                 continue;
@@ -132,11 +132,15 @@ pub(super) fn draw(h: &mut String, sites: &Sites, p: &Places, current: &State) {
         let hosts: usize = group.iter().map(|g| sites[g.code].hosts.len()).sum();
         let signals: usize = group.iter().map(|g| sites[g.code].attention).sum();
         let active = group.iter().any(|g| g.code == current.active);
-        let label = match current.layer.as_str() {
-            "attention" => signals.to_string(),
-            "volume" => hosts.to_string(),
-            _ if cluster => format!("×{}", group.len()),
-            _ => key.trim_start_matches('@').chars().take(4).collect(),
+        let code = if cluster {
+            format!("×{}", group.len())
+        } else {
+            key.trim_start_matches('@').chars().take(4).collect()
+        };
+        let (label, detail) = match current.layer.as_str() {
+            "attention" => (signals.to_string(), code),
+            "volume" => (hosts.to_string(), code),
+            _ => (code, hosts.to_string()),
         };
         let title = if cluster {
             let places = group
@@ -183,20 +187,22 @@ pub(super) fn draw(h: &mut String, sites: &Sites, p: &Places, current: &State) {
             );
         }
         let rx = if cluster { 16 } else { 10 };
-        let size = if label.len() > 5 {
-            8
-        } else if label.len() > 3 {
-            11
-        } else {
-            13
+        let size = |text: &str, standard| match text.chars().count() {
+            0..=3 => standard,
+            4..=5 => 10,
+            _ => 8,
         };
         let _ = write!(
             overlays,
-            r##"<rect x="{:.1}" y="{:.1}" width="42" height="26" rx="{rx}" fill="{color}" stroke="#fff" stroke-width="2"/><text x="{x:.1}" y="{:.1}" font-size="{size}" text-anchor="middle" font-weight="700" fill="#ffffff">{}</text></g>"##,
+            r##"<rect x="{:.1}" y="{:.1}" width="42" height="34" rx="{rx}" fill="{color}" stroke="#fff" stroke-width="2"/><text x="{x:.1}" y="{:.1}" font-size="{}" text-anchor="middle" font-weight="700" fill="#ffffff">{}</text><text x="{x:.1}" y="{:.1}" font-size="{}" text-anchor="middle" fill="#ffffff">{}</text></g>"##,
             x - 21.,
-            y - 13.,
-            y + 4.,
-            escape(&label)
+            y - 17.,
+            y - 2.,
+            size(&label, 13),
+            escape(&label),
+            y + 11.,
+            size(&detail, 11),
+            escape(&detail)
         );
     }
     // Une grille de parallèles et méridiens, même loin des fonds embarqués.

@@ -39,7 +39,6 @@ const {chromium}=require('playwright');
     const sample=fixture();calls.push(['hosts',fresh]);
     emit('wxData',sample);done(sample)
    },
-   list(names){calls.push(['list',names])},
    prepare(names){calls.push(['prepare',names])},
    open(h){calls.push(['open',h])},
    saveViews(views){calls.push(['views',views]);emit('wxViews',views)}
@@ -83,7 +82,7 @@ const {chromium}=require('playwright');
   }
   await page.setViewportSize({width:1180,height:820});
   await click('Page suivante');assert.equal(await first(),'WX-0051');
-  await click('Vers Liste WAPT');assert.equal((await last())[1].length,2057);
+  assert.equal(await db.getByRole('button',{name:'Vers Liste WAPT'}).count(),0);
   await click('Préparer le bilan Windows');
   const [type,names]=await last();
   assert.equal(type,'prepare');assert.equal(names.length,2057);assert.equal(names.at(-1),'WX-2057');
@@ -117,6 +116,9 @@ const {chromium}=require('playwright');
   await page.evaluate(()=>wxDashboard.run({scope:'offline'}));assert.equal(await count(),514);
   await page.evaluate(()=>wxDashboard.run({scope:'undated'}));assert.equal(await count(),412);
   await page.evaluate(()=>wxDashboard.run({scope:'anomaly'}));assert.equal(await count(),1508);
+  await page.evaluate(()=>wxDashboard.run({site:'AB'}));assert.equal(await count(),1028);
+  await load(1);assert.equal(await count(),0);assert.equal(await page.inputValue('#dash-site'),'AB');
+  await load(2);assert.equal(await count(),1);
   await page.evaluate(()=>wxDashboard.run({site:'inexistant'}));assert.equal(await count(),0);
   await click('Effacer les filtres');
   await page.evaluate(()=>{

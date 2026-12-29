@@ -60,8 +60,8 @@
   function add(name,h){
    const label=clean(name),id=lower(label);
    if(!label||!norm(label).includes(filter))return;
-   if(!groups.has(id))groups.set(id,{label,count:0,names:new Set()});
-   if(h){const group=groups.get(id),pc=clean(h.name)||clean(h.fqdn);group.count++;if(pc)group.names.add(pc)}
+   if(!groups.has(id))groups.set(id,{label,count:0,hosts:[]});
+   if(h){const group=groups.get(id);group.count++;group.hosts.push(h)}
   }
   for(const name of (site?info?.sites:info?.ous)||[])add(name);
   for(const h of all)add(h[key],h);
@@ -74,7 +74,7 @@
   const last=Math.max(1,Math.ceil(items.length/50));page=Math.min(page,last);
   for(const g of items.slice((page-1)*50,page*50)){
    const row=box('sv-row',el('strong','',g.label),el('span','tag blue',inventory?fmt(g.count)+(g.count>1?' fiches':' fiche'):'Non compté'));
-   if(g.names.size)row.append(btn('Vers Liste WAPT',()=>window.wxSource?.list?.([...g.names])));
+   if(g.hosts.length)row.append(btn('Afficher dans Postes',()=>window.wxPostes?.focus(g.hosts,(site?'Site AD · ':'Unité · ')+g.label)));
    rows.append(row)
   }
   pager.hidden=last<=1;

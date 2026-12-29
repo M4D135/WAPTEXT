@@ -87,7 +87,7 @@ fn exact_site_scope_sent_to_posts_and_batches() {
     assert!(!empty["html"]
         .as_str()
         .unwrap()
-        .contains(r#"data-terrain="lots""#));
+        .contains(r#"data-terrain="lots" data-key="@01""#));
     assert!(state
         .update(
             &json!({"op":"lots","key":"@01"}),
@@ -260,4 +260,59 @@ fn national_and_foreign_sites_keep_their_coordinates_and_scope() {
     assert!(html.contains("geo-grid") && !html.contains("geo-land"));
     assert!(html.contains("-20.8800° / 55.4500°"));
     assert_eq!(req(&mut state, &places, "lots", "DD")["focus"], json!([4]));
+}
+
+#[test]
+fn exact_code_wins_over_ou_names_and_service_even_in_a_subset() {
+    let mut state = State::default();
+    let mut places = sample();
+    places.insert("DD".into(), place("AAA", 43.5, 5.2));
+    let mut data = hosts();
+    data[2]["site"] = json!("AA");
+    data[2]["ouSite"] = json!("AA");
+    data[3]["name"] = json!("PC-AA");
+    data[4]["serviceCode"] = json!("AAA");
+    let filtered = state
+        .update(
+            &json!({"op":"filter","search":" aa "}),
+            &data,
+            &[],
+            &places,
+            "",
+        )
+        .unwrap();
+    let html = filtered["html"].as_str().unwrap();
+    assert!(html.contains("Sites par priorité · 1"));
+    assert!(html.contains(r#"data-map-tool="list" aria-pressed="true""#));
+    assert!(html.contains(r#"data-map-tool="map" aria-pressed="false""#));
+    assert_eq!(
+        req(&mut state, &places, "lots", "AA")["focus"],
+        json!([0, 1])
+    );
+    let empty = state
+        .update(
+            &json!({"op":"filter","search":"AA","selection":"1"}),
+            &data,
+            &[2, 3, 4],
+            &places,
+            "",
+        )
+        .unwrap();
+    assert!(empty["html"]
+        .as_str()
+        .unwrap()
+        .contains("Aucun poste visible"));
+    let free = state
+        .update(
+            &json!({"op":"filter","search":"PC-AA"}),
+            &data,
+            &[],
+            &places,
+            "",
+        )
+        .unwrap();
+    assert!(free["html"]
+        .as_str()
+        .unwrap()
+        .contains(r#"data-op="focus" data-key="CC""#));
 }
