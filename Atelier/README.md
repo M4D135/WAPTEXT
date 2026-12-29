@@ -1,6 +1,6 @@
-# WAPTEXT Config 1.1.5
+# WAPTEXT Config 1.1.6
 
-L’atelier est inclus dans **WAPTEXT-3.5-6-Portable-x64.zip**. Extrayez tout le ZIP dans un dossier Windows local accessible en écriture. Ouvrez `Config/WAPTEXT-Config.exe` pour préparer les lieux, les codes, la préproduction et le thème sans connexion au serveur ni à l’annuaire. Laissez le chargeur `WebView2Loader.dll` à côté de l’exécutable et conservez les licences. Le moteur WebView2 doit être disponible sur le poste.
+L’atelier est inclus dans **WAPTEXT-3.5-7-Portable-x64.zip**. Extrayez tout le ZIP dans un dossier Windows local accessible en écriture. Ouvrez `Config/WAPTEXT-Config.exe` pour préparer les lieux, les codes, la préproduction et le thème sans connexion au serveur ni à l’annuaire. Laissez le chargeur `WebView2Loader.dll` à côté de l’exécutable et conservez les licences. Le moteur WebView2 doit être disponible sur le poste.
 
 Pour modifier directement le dossier portable, ouvrez plutôt `WAPTEXT.exe` à la racine et choisissez **Configuration → Configuration portable**. La console enregistre chaque réglage validé à côté de cet exécutable. L’atelier sert à préparer un nouveau fichier séparément et conserve les fichiers existants.
 
@@ -22,6 +22,8 @@ Avant chaque export, l’atelier relit les fichiers cochés et compare le résul
 
 La configuration des codes et de préproduction peut être importée seule ou avec le CSV des sites. Le lecteur reconnaît la configuration brute et l’enveloppe d’export de schéma 1. Il rapproche les tags littéraux et les sites déclarés. Si l’unité de préproduction se trouve sous un site identifié par son code, son code est rattaché à ce site. Les chemins d’annuaire restent exclus du fichier maître.
 
+**Premier import dans un dossier vierge.** Sélectionnez les lieux et la configuration de préproduction, dans un ordre quelconque. Si la configuration ne désigne pas de parent, un seul lieu nommé ou identifié par un alias exact « Siège », « Siège social » ou « Maison mère » peut recevoir la préproduction. Son code déclaré prime. À défaut, WAPTEXT utilise le début du nom du lieu, de même longueur que le code alphabétique de préproduction (au moins deux lettres). Ce préfixe doit être unique parmi les noms et alias et ne pas entrer en conflit avec un code existant. Vérifiez le lien affiché avant l’export. Si votre convention est différente, indiquez une autre destination. Aucun autre lieu ne reçoit de code par préfixe.
+
 **Réimport sans ressaisie.** Si les fichiers identifient la préproduction mais omettent son rattachement, l’atelier consulte le fichier maître du dossier portable. Il reprend la destination enregistrée pour ce code et affiche le lien dans l’aperçu. Vérifiez **Avec rattachements**, puis créez le JSON ou le ZIP. Les deux exports incluent le lien sans modifier le fichier actif. Les autres sites, les coordonnées, le thème et les réglages de ce dernier restent exclus.
 
 L’atelier lit uniquement `WAPTEXT-Master.json` à la racine de la distribution, avec le marqueur `WAPTEXT.portable` et l’exécutable dans `Config`. Les versions 1 à 3 du fichier actif sont acceptées pour cette reprise. Un site de destination absent des sources peut être créé à partir de son code. Un rattachement explicite dans les sources, ou une liste de codes rattachés explicitement vide sur la destination, reste prioritaire.
@@ -30,7 +32,7 @@ Pour indiquer une autre destination ou la définir si elle manque, saisissez son
 
 Les rattachements sont inclus dans la rubrique `sites` du fichier maître, dans la liste `linkedCodes` de la destination. Le ZIP contient le même fichier. Aucun fichier de rattachement complémentaire n’est nécessaire.
 
-## Utiliser le fichier unique avec WAPTEXT 3.5-6
+## Utiliser le fichier unique avec WAPTEXT 3.5-7
 
 1. Fermez la console. Repérez la racine du dossier extrait, au même niveau que `WAPTEXT.exe`, `waptext-cli.exe` et `WAPTEXT.portable`. Sauvegardez en lieu sûr le fichier maître déjà présent avant de le remplacer.
 2. Placez `WAPTEXT-Master.json` à cette racine, en dehors du sous-dossier `Config`. Vous pouvez aussi créer directement le fichier dans la racine si celle-ci ne contient encore aucun fichier de ce nom. Seul le JSON est nécessaire à la console. Gardez les sources et le fichier de choix dans votre espace de préparation.
@@ -45,9 +47,10 @@ L’atelier ne modifie ni les droits ni l’annuaire et ne renomme aucun poste. 
 
 | Source | Données retenues |
 | --- | --- |
-| Sites et communes | CSV à points-virgules avec les colonnes `Type`, `Id`, `VilleId`, `Nom`, `Alias`, `Latitude`, `Longitude`. Les lignes Site sont reliées aux lignes Ville par leur identifiant. Séparez les alias par une barre verticale. Les deux coordonnées peuvent rester vides. Les adresses et contacts sont ignorés. |
+| Sites et communes | CSV à points-virgules avec les colonnes `Type`, `Id`, `VilleId`, `Nom`, `Alias`, `Latitude`, `Longitude`. Les lignes Site sont reliées aux lignes Ville par leur identifiant. Si tous les identifiants sont vides, la colonne `VilleId` contient le nom de la commune. Séparez les alias par une barre verticale. Les deux coordonnées peuvent rester vides. Les adresses et contacts sont ignorés. |
+| Autres fichiers de lieux | Tableau simple `Site` et `Termes de détection`, alias encodés ou export JSON avec `Settings.Cities`. Seuls les noms, communes, alias et coordonnées des sites sont conservés. |
 | Sites et unités d’organisation | JSON avec `OUSite` (`Nom`, `OU`) ou `V2DirectorySites` (`Name`, `Code`, `OU`). L’atelier rapproche les entrées portant le même chemin. Il garde le nom de la première unité comme alias et écarte le reste du chemin. Il reconnaît les virgules échappées par `\,` ou `\2C`. Les entrées `TAGS` attribuent un code par correspondance littérale de `Site` et `Tag`. |
-| Renommage et préproduction | Les codes de `NameCatalogue` sont reliés au site par `Site` et `Service`. Les sections `OUBase` et `CONF` indiquent le site et le service de préproduction. |
+| Renommage et préproduction | Les codes de `NameCatalogue` sont reliés au site par `Site` et `Service`. Les motifs techniques des tags peuvent identifier la préproduction si leurs codes concordent. Les services de `ReferenceData.ServiceLabels` sont lus sans conserver leur libellé. Les sections `OUBase` et `CONF` indiquent le site et le service de préproduction. |
 | Codes de sites | Export natif du référentiel de codes, schéma 1, avec `kind`, `version`, `sites` et `services`. Chaque entrée de `sites` associe un nom littéral `pattern` à un `code`. Les jokers et doublons font refuser le fichier entier. Le tableau `services` peut être vide. Seuls les codes de services reliés à un site sont repris. Les noms de services ne sont pas exportés. |
 | Préférences d’affichage | Export de préférences v1. Seul le thème `light`, `dark` ou `system` est repris. Les comptes, autres préférences et widgets restent exclus. |
 | WAPTEXT | Référentiels `WAPTEXT-Sites-1` et configurations `WAPTEXT-Master-1`. Les fichiers d’affichage se chargent séparément dans la console. |

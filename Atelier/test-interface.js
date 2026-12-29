@@ -267,6 +267,21 @@ const samples=path.join(__dirname,'Exemples');
    fs.mkdirSync(folder);fs.copyFileSync(bin,local);bin=local;
    fs.writeFileSync(path.join(portable,'WAPTEXT.portable'),'WAPTEXT-Portable-1\n');
    const file=path.join(portable,'WAPTEXT-Master.json');
+   // Deux exports d’origine, sans maître ni saisie dans le dossier portable.
+   const csv='Type;Id;VilleId;Nom;Alias;Latitude;Longitude\nVille;;;Village;;;\nSite;;Village;Lilas;Campus|Siège;46.5;2.5';
+   const codes={CONF:[{PreprodSite:'004'}],TAGS:[{Site:'004_PREPROD',Tag:'BB'}]};
+   await page.click('#reset');await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('effacés'));
+   await page.setInputFiles('#files',[
+    {name:'codes.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(codes))},
+    {name:'lieux.csv',mimeType:'text/csv',buffer:Buffer.from(csv)}
+   ]);
+   await page.click('#preview');await page.waitForSelector('#master:enabled');
+   assert.equal(await page.inputValue('#preprodTarget'),'LI');
+   assert.match(await page.textContent('#preprodInfo'),/au siège · BB → LI/);
+   await createMaster();
+   assert.deepEqual(master.sites.places.find(p=>p.code==='LI').linkedCodes,['BB']);
+   assert.equal(master.sites.places.length,2);
+   assert(!fs.existsSync(file));
    const active={format:'WAPTEXT-Master-3',sites:{format:'WAPTEXT-Sites-1',places:[
     {label:'Campus',town:'',aliases:[],code:'AA',linkedCodes:['BB','XX']},
     {label:'CHAMP_EXCLU',town:'',aliases:[],code:'XX'}

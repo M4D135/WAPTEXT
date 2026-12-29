@@ -292,6 +292,62 @@ fn preprod(place: &mut Value) {
     place["preprod"] = json!(true);
     place["siteType"] = json!("preprod");
 }
+
+// Les motifs PowerShell des TAGS ne sont évalués que sur les alias
+// techniques construits ci-dessous. Aucun motif n'est conservé. Chaque
+// position atteignable de l'alias est visitée sans retour arrière.
+fn matches_stage(pattern: &str, alias: &str) -> Result<bool, String> {
+    const BAD: &str = "Motif de préproduction invalide. Vérifiez les crochets et les plages.";
+    let mut chars = pattern.chars().map(|c| c.to_ascii_uppercase()).peekable();
+    let mut matched = vec![false; alias.len() + 1];
+    matched[0] = true;
+    while let Some(c) = chars.next() {
+        if c == '*' {
+            for i in 1..matched.len() {
+                matched[i] |= matched[i - 1];
+            }
+            continue;
+        }
+        let mut ranges = Vec::new();
+        if c == '[' {
+            loop {
+                let mut start = chars.next().ok_or(BAD)?;
+                if start == ']' && !ranges.is_empty() {
+                    break;
+                }
+                if start == '`' {
+                    start = chars.next().ok_or(BAD)?;
+                }
+                let mut end = start;
+                if chars.peek() == Some(&'-') && chars.clone().nth(1) != Some(']') {
+                    chars.next();
+                    end = chars.next().ok_or(BAD)?;
+                    if end == '`' {
+                        end = chars.next().ok_or(BAD)?;
+                    }
+                    if end < start {
+                        return Err(BAD.into());
+                    }
+                }
+                ranges.push(start..=end);
+            }
+        } else if c != '?' {
+            let literal = if c == '`' {
+                chars.next().unwrap_or(c)
+            } else {
+                c
+            };
+            ranges.push(literal..=literal);
+        }
+        for (i, b) in alias.bytes().enumerate().rev() {
+            matched[i + 1] =
+                matched[i] && (c == '?' || ranges.iter().any(|r| r.contains(&char::from(b))));
+        }
+        matched[0] = false;
+    }
+    Ok(matched[alias.len()])
+}
+
 fn alias(place: &mut Value, token: &str) -> Result<(), String> {
     if normalize(token) != normalize(place["label"].as_str().ok_or(INVALID)?)
         && !place["aliases"]
@@ -453,10 +509,15 @@ pub fn parse(value: &Value) -> Result<Value, String> {
         ]);
     }
     let mut stage_codes = BTreeSet::new();
+    let mut patterns = Vec::new();
     let mut literal_tags = Vec::new();
     let mut tag_names = BTreeSet::new();
     for row in array(value, "TAGS")? {
-        let Ok(site) = name(row["Site"].as_str().unwrap_or_default()) else {
+        let raw = row["Site"].as_str().unwrap_or_default().trim();
+        let Ok(site) = name(raw) else {
+            if raw.contains(['*', '?', '[', '`']) {
+                patterns.push((raw, &row["Tag"]));
+            }
             continue;
         };
         let key = site.to_lowercase();
@@ -467,6 +528,25 @@ pub fn parse(value: &Value) -> Result<Value, String> {
             literal_tags.push((site, c));
         } else {
             return Err(AMBIGUOUS.into());
+        }
+    }
+    // Un joker ne déclare pas de préproduction à lui seul. Un code explicite
+    // sur son OU ou un alias littéral l'emporte sur les motifs généraux.
+    let explicit_stage = pre_unit
+        .as_ref()
+        .and_then(|(_, path)| units.get(path))
+        .is_some_and(|index| explicit.contains(index));
+    if stage_codes.is_empty() && !explicit_stage && (pre_service.is_some() || pre_unit.is_some()) {
+        for (pattern, tag) in patterns {
+            if pattern.len() > 128 || pattern.chars().any(char::is_control) {
+                return Err(INVALID.into());
+            }
+            for candidate in &special {
+                if matches_stage(pattern, candidate)? {
+                    stage_codes.insert(code(tag)?);
+                    break;
+                }
+            }
         }
     }
     if stage_codes.len() > 1 {
@@ -606,6 +686,16 @@ pub fn parse(value: &Value) -> Result<Value, String> {
             add_service(&mut places[index], service(&row["Service"])?)?;
         }
     }
+    // Le référentiel V2 porte des couples de codes. Les libellés de service
+    // restent privés et un service commun ne rattache jamais deux sites.
+    for row in array(&value["ReferenceData"], "ServiceLabels")? {
+        let Some(site) = row["Site"].as_str() else {
+            continue;
+        };
+        if let Some(&index) = codes.get(&site.trim().to_ascii_uppercase()) {
+            add_service(&mut places[index], service(&row["Service"])?)?;
+        }
+    }
     let projected = json!({"format":FMT,"places":places});
     linked_codes(&projected)?;
     Ok(projected)
@@ -614,6 +704,87 @@ pub fn parse(value: &Value) -> Result<Value, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn motifs_reserves_aux_alias_de_preproduction() {
+        let mut cfg = json!({
+            "CONF":[{"PreprodSite":"007"}],
+            "OUSite":[{"Nom":"Atelier","OU":"OU=Atelier,DC=example"}],
+            "TAGS":[{"Site":"*Atelier*","Tag":"XY"},{"Tag":"ab"}]
+        });
+        for pattern in [
+            "*_preprod",
+            "PRE?ROD",
+            "0[0-5]7",
+            "00[67]_PROD_A_NOMMER",
+            "P`RE*",
+        ] {
+            cfg["TAGS"][1]["Site"] = json!(pattern);
+            let result = parse(&cfg).unwrap();
+            assert_eq!(result["places"][0]["code"], "");
+            assert_eq!(result["places"][1]["code"], "AB");
+            assert_eq!(result["places"][1]["preprodService"], "007");
+            assert!(!result.to_string().contains(pattern));
+        }
+        for pattern in ["0[1-9]7", "0[3`-9]7", "00"] {
+            assert!(!matches_stage(pattern, "007").unwrap());
+        }
+        assert!(!matches_stage("`*PREPROD", "PREPROD").unwrap());
+        assert!(!matches_stage("PREPROD?", "PREPROD").unwrap());
+        for pattern in ["0[7-3]7", "0[07"] {
+            cfg["TAGS"][1]["Site"] = json!(pattern);
+            assert!(parse(&cfg).is_err());
+        }
+        cfg["TAGS"][1]["Site"] = json!("*");
+        cfg.as_object_mut().unwrap().remove("CONF");
+        let sites = parse(&cfg).unwrap();
+        assert_eq!(sites["places"].as_array().unwrap().len(), 1);
+        assert_eq!(sites["places"][0]["code"], "");
+        assert!(sites["places"][0].get("preprod").is_none());
+    }
+
+    #[test]
+    fn les_motifs_doivent_converger_sauf_code_explicite() {
+        let mut cfg = json!({
+            "CONF":[{"PreprodSite":"007"}],
+            "OUBase":[{"Nom":"PREPROD","OU":"OU=Pilote,DC=example"}],
+            "TAGS":[{"Site":"PRE*","Tag":"AA"},{"Site":"00?","Tag":"aa"}]
+        });
+        assert_eq!(parse(&cfg).unwrap()["places"][0]["code"], "AA");
+        cfg["TAGS"][1]["Tag"] = json!("BB");
+        assert!(parse(&cfg).is_err());
+        cfg["TAGS"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"Site":"PREPROD","Tag":"CC"}));
+        assert_eq!(parse(&cfg).unwrap()["places"][0]["code"], "CC");
+        cfg["TAGS"].as_array_mut().unwrap().pop();
+        cfg["V2DirectorySites"] = json!([{"Name":"Essai","Code":"DD","OU":"OU=Pilote,DC=example"}]);
+        let result = parse(&cfg).unwrap();
+        assert_eq!(result["places"][0]["code"], "DD");
+        assert!(linked_codes(&result).unwrap().is_empty());
+    }
+
+    #[test]
+    fn les_services_de_reference_ne_creent_pas_de_rattachement() {
+        let cfg = json!({
+            "CONF":[{"PreprodSite":"007"}],
+            "TAGS":[{"Site":"Nord","Tag":"AA"},{"Site":"PREPROD","Tag":"BB"}],
+            "NameCatalogue":[{"Site":"AA","Service":"001"}],
+            "ReferenceData":{"ServiceLabels":[
+                {"Site":"AA","Service":"001","Name":"exclu"},
+                {"Site":"aa","Service":"007","Name":"exclu"},
+                {"Site":"BB","Service":"007","Name":"exclu"},
+                {"Site":"ZZ","Service":"999","Name":"exclu"}
+            ]}
+        });
+        let result = parse(&cfg).unwrap();
+        assert_eq!(result["places"][0]["services"], json!(["007"]));
+        assert_eq!(result["places"][1]["services"], json!(["001", "007"]));
+        assert!(linked_codes(&result).unwrap().is_empty());
+        assert!(!result.to_string().contains("exclu"));
+        assert!(!result.to_string().contains("999"));
+    }
+
     #[test]
     fn preproduction_sans_base_reutilise_une_declaration_unique() {
         for cfg in [

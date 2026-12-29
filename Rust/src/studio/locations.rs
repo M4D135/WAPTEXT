@@ -6,6 +6,8 @@ pub(crate) use pesto::{attach, linked_codes, restore_preprod, unassigned_preprod
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
+mod glpi;
+pub(crate) mod headquarters;
 mod merge;
 mod pesto;
 
@@ -374,6 +376,11 @@ fn edited(mut cfg: Value, input: &Value) -> Data {
     // Les formulaires anciens n'envoient pas ces champs. Conserver alors
     // les valeurs enregistrées, même si d'autres attributs changent.
     let prior = list.get(i).unwrap_or(&Value::Null);
+    // Une liste encodée peut contenir une barre littérale. Ne pas scinder
+    // un alias importé lorsque seule une autre colonne est modifiée.
+    if prior["aliases"].is_array() && string(&input["aliases"]) == joined(&prior["aliases"]) {
+        p["aliases"] = prior["aliases"].clone();
+    }
     for k in merge::RULES {
         if let Some(value) = prior.get(k) {
             p[k] = value.clone();
@@ -744,7 +751,7 @@ impl State {
             if self.previous.is_some() {
                 html.push_str(r#"<div class="actions"><button class="outline" data-op="restorePlaces">Revoir la version précédente</button></div>"#);
             }
-            html.push_str(r#"<form class="ws-row"><label class="field"><span>Fusion des sites</span><select name="mode"><option value="complete">Compléter les champs vides et les alias</option><option value="keep">Garder les fiches existantes</option><option value="replace">Remplacer les fiches en conflit</option><option value="all">Remplacer tout le référentiel</option></select></label><button class="outline" data-op="importPlaces">Importer des sites</button><button class="outline" data-op="exportPlaces">Exporter les sites</button><button class="link" data-op="defaultPlaces">Rétablir les lieux d’origine</button></form><small>Choisissez un export WAPTEXT, une configuration JSON de sites et de préproduction, un référentiel de codes ou un CSV de sites et communes. Les noms et les alias doivent correspondre littéralement ou partager un code unique. Les trois premières options ajoutent les nouveaux lieux. Le CSV conserve les codes et les règles des lieux reconnus. Seuls les codes service sont repris du catalogue. Les motifs avec jokers, chemins d’annuaire et contacts sont exclus.</small><details><summary>Ajouter un lieu</summary>"#);
+            html.push_str(r#"<form class="ws-row"><label class="field"><span>Fusion des sites</span><select name="mode"><option value="complete">Compléter les champs vides et les alias</option><option value="keep">Garder les fiches existantes</option><option value="replace">Remplacer les fiches en conflit</option><option value="all">Remplacer tout le référentiel</option></select></label><button class="outline" data-op="importPlaces">Importer des sites</button><button class="outline" data-op="exportPlaces">Exporter les sites</button><button class="link" data-op="defaultPlaces">Rétablir les lieux d’origine</button></form><small>Choisissez un export WAPTEXT, une configuration JSON de sites et de préproduction, un référentiel de codes ou un CSV de sites et communes. Les noms et les alias doivent correspondre littéralement ou partager un code unique. Les trois premières options ajoutent les nouveaux lieux. Le CSV conserve les codes et les règles des lieux reconnus. Seuls les codes service sont repris du catalogue. Si la préproduction est sans parent, vérifiez le rattachement au siège unique. Son code peut être déduit du début du nom. Les motifs, chemins d’annuaire et contacts sont exclus.</small><details><summary>Ajouter un lieu</summary>"#);
             editor(&mut html, &Value::Null, "new");
             html.push_str("</details>");
         }

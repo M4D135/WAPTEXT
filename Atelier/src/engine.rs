@@ -1,7 +1,10 @@
 //! Fusion pure. Les documents originaux ne sont ni renvoyés ni inscrits au journal.
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
+#[path = "../../Rust/src/studio/locations/glpi.rs"]
 mod glpi;
+#[path = "../../Rust/src/studio/locations/headquarters.rs"]
+mod headquarters;
 mod naming;
 // La console et l’atelier lisent les mêmes règles et exécutent les mêmes tests.
 #[path = "../../Rust/src/studio/locations/pesto.rs"]
@@ -147,7 +150,13 @@ fn place(v: &Value) -> Data {
     let mut seen = BTreeSet::from([normalize(name)]);
     if let Some(list) = v.get("aliases") {
         for a in list.as_array().filter(|v| v.len() <= 48).ok_or(BAD)? {
-            let value = label(a)?;
+            // Dans une liste encodée, la barre verticale fait partie de
+            // l’alias. Conserver les mêmes contrôles sur chaque composant.
+            let value = a
+                .as_str()
+                .map(str::trim)
+                .filter(|s| s.len() <= 128 && s.split('|').all(|part| clean(part.trim())))
+                .ok_or(BAD)?;
             if seen.insert(normalize(value)) {
                 aliases.push(value);
             }
@@ -182,7 +191,7 @@ fn source(raw: &str) -> Result<Source, String> {
     }
     let s = raw.trim().trim_start_matches('\u{feff}').trim_start();
     let (kind, sites, style) = if !s.starts_with('{') {
-        (CSV_PLACES, glpi::glpi(s)?, None)
+        (CSV_PLACES, glpi::csv(s)?, None)
     } else {
         let v: Value = serde_json::from_str(s).map_err(|_| BAD)?;
         if !unique_keys(s) {
@@ -241,6 +250,7 @@ fn source(raw: &str) -> Result<Source, String> {
             }
             None if v["kind"] == "pesto.references" => (SITE_CODES, pesto::references(&v)?, None),
             None if pesto::recognizes(&v) => (DIRECTORY_SITES, pesto::parse(&v)?, None),
+            None if glpi::recognizes(&v) => (CSV_PLACES, glpi::parse(&v)?, None),
             _ => return Err(BAD.into()),
         }
     };
@@ -710,6 +720,28 @@ pub(super) fn preview_in(input: &Value, config_dir: Option<&std::path::Path>) ->
     let mut sites = json!({"format":FMT,"places":rows});
     let source = attachable(&sites);
     let mut portable_target = None;
+    let mut seat_target = None;
+    let previous = if source.is_some() && decisions.get("preprodLink").is_none() {
+        config_dir
+            .map(super::portable::sites)
+            .transpose()?
+            .flatten()
+    } else {
+        None
+    };
+    if let Some(code) = source
+        .as_deref()
+        .filter(|_| !blocked && !glpi.is_empty() && !pesto.is_empty())
+    {
+        seat_target = headquarters::suggest(
+            &mut sites,
+            previous.as_ref(),
+            text(&decisions["preprodLink"]["target"]),
+        )?;
+        if let Some(target) = &seat_target {
+            pesto::attach(&mut sites, code, target)?;
+        }
+    }
     if let Some(choice) = decisions.get("preprodLink") {
         if source.as_deref() != choice["source"].as_str() {
             warnings.insert("Le rattachement manuel ne correspond plus à la préproduction. Retirez le choix puis vérifiez les sources.".into());
@@ -744,19 +776,17 @@ pub(super) fn preview_in(input: &Value, config_dir: Option<&std::path::Path>) ->
                 }
             }
         }
-    } else if let (Some(_), Some(dir)) = (&source, config_dir) {
-        if let Some(previous) = super::portable::sites(dir)? {
-            match pesto::restore_preprod(&mut sites, &previous) {
-                Ok(Some((_, target))) => {
-                    let places = sites["places"].as_array().ok_or(BAD)?;
-                    origins.resize_with(places.len(), Vec::new);
-                    portable_target = Some(target);
-                }
-                Ok(None) => {}
-                Err(message) => {
-                    warnings.insert(message);
-                    blocked = true;
-                }
+    } else if let Some(previous) = previous {
+        match pesto::restore_preprod(&mut sites, &previous) {
+            Ok(Some((_, target))) => {
+                let places = sites["places"].as_array().ok_or(BAD)?;
+                origins.resize_with(places.len(), Vec::new);
+                portable_target = Some(target);
+            }
+            Ok(None) => {}
+            Err(message) => {
+                warnings.insert(message);
+                blocked = true;
             }
         }
     }
@@ -771,7 +801,7 @@ pub(super) fn preview_in(input: &Value, config_dir: Option<&std::path::Path>) ->
         blocked = true;
     }
     Ok(json!({
-        "preprodSource":source, "portableTarget":portable_target, "origins":origins,
+        "preprodSource":source, "portableTarget":portable_target, "seatTarget":seat_target, "origins":origins,
         "sources":sources,"warnings":warnings,"blocked":blocked,"pesto":pesto,"glpi":glpi,
         "master":{"format":MASTER,"sites":sites,"theme":chosen_theme}
     }))

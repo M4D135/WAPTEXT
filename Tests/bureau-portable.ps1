@@ -294,15 +294,22 @@ function Test-WaptextReceipt([string]$file) {
     if (!(Test-Path -LiteralPath $file -PathType Leaf)) { throw 'Fichier absent apres confirmation.' }
     Write-Output "Recu et chemin verifies : $([IO.Path]::GetFileName($file))"
 }
-# La preproduction a son propre code et se trouve sous un site declare.
-# Ni le code parent ni le lien ne sont saisis dans les deux applications.
+# Dossier vierge. Le premier CSV ne fournit ni identifiants ni codes.
+# Seul le lieu marque comme siege a un nom commencant par le code attendu.
+$source = Join-Path $root 'communes.csv'
+$towns = @'
+Type;Id;VilleId;Nom;Alias;Latitude;Longitude
+Ville;;;Village;;;
+Site;;Village;Aalys;Campus|Siege;46.5;2.5
+Site;;Village;Atelier Ouest;;46.7;2.1
+'@
+[IO.File]::WriteAllText($source, $towns)
 $rules = Join-Path $root 'codes et services.json'
 $fixture = @{
-    V2DirectorySites = @(@{Name='Campus'; Code='AA'; OU='OU=Campus,DC=example,DC=invalid'})
-    OUBase = @(@{Nom='PREPROD'; OU='OU=Pilote,OU=Campus,DC=example,DC=invalid'})
+    OUBase = @(@{Nom='PREPROD'; OU='OU=Pilote,OU=Autre,DC=example,DC=invalid'})
     CONF = @(@{PreprodSite='007'})
     TAGS = @(@{Site='PREPROD'; Tag='BB'})
-    NameCatalogue = @(@{Site='AA'; Service='015'})
+    NameCatalogue = @(@{Site='BB'; Service='015'})
 }
 [IO.File]::WriteAllText($rules, ($fixture | ConvertTo-Json -Depth 8))
 function Test-WaptextSites([string]$path, [switch]$SitesOnly) {
@@ -317,7 +324,7 @@ function Test-WaptextSites([string]$path, [switch]$SitesOnly) {
     $stage = @($sites | Where-Object { $_.code -ceq 'BB' })
     if ($sites.Count -ne 3 -or $parent.Count -ne 1 -or $stage.Count -ne 1 -or
         $parent[0].linkedCodes.Count -ne 1 -or $parent[0].linkedCodes[0] -cne 'BB' -or
-        $parent[0].lat -ne 46.5 -or $parent[0].services[0] -cne '015' -or
+        $parent[0].lat -ne 46.5 -or $parent[0].town -cne 'Village' -or $stage[0].services[0] -cne '015' -or
         !$stage[0].preprod -or $stage[0].preprodService -cne $fixture.CONF[0].PreprodSite) {
         throw 'Sites, geographie, rattachement ou services incorrects.'
     }
@@ -429,9 +436,10 @@ function Import-WaptextSites([switch]$CheckCopies) {
 
 Import-WaptextSites
 Write-Output 'Import direct et sauvegarde des trois fiches, services et rattachement automatique OK'
+Write-Output 'Siege unique du CSV sans identifiants, aucun parent dans la configuration OK'
 # Au deuxieme import, le service change et la source ne donne plus le parent.
 # Le dossier portable doit retrouver le lien sans nouvelle saisie.
-$fixture.OUBase[0].OU = 'OU=Pilote,OU=Autre,DC=example,DC=invalid'
+[IO.File]::WriteAllText($source, $towns.Replace('|Siege',''))
 $fixture.CONF[0].PreprodSite = '008'
 [IO.File]::WriteAllText($rules, ($fixture | ConvertTo-Json -Depth 8))
 $before = (Get-FileHash $config).Hash

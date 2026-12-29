@@ -62,7 +62,12 @@ fn sites_for_export(mut incoming: Value, previous: Option<&Value>, requested: &s
     Ok(incoming)
 }
 
-fn target_field(cfg: &Value, selected: &str, projected: Option<&Value>) -> Result<String, String> {
+fn target_field(
+    cfg: &Value,
+    selected: &str,
+    projected: Option<&Value>,
+    inferred: bool,
+) -> Result<String, String> {
     use crate::studio::escape as e;
     use std::fmt::Write as _;
     let Some(source) = unassigned_preprod(cfg) else {
@@ -84,7 +89,11 @@ fn target_field(cfg: &Value, selected: &str, projected: Option<&Value>) -> Resul
     let mut hint = format!("Code de préproduction {}. Sélectionnez un code ou saisissez celui du site de destination, même absent des fichiers.", e(source));
     if let Some(projected) = projected.filter(|_| selected.is_empty()) {
         if let Some(target) = locations::linked_codes(projected)?.get(source) {
-            hint = format!("Rattachement {} → {} repris du dossier portable. Laissez ce champ vide pour le conserver dans le JSON et le ZIP, ou indiquez une autre destination.", e(source), e(target));
+            if inferred {
+                hint = format!("Rattachement {} → {} au siège. Sans code déclaré, le préfixe unique du nom est utilisé. Vérifiez le résultat ou indiquez un autre code.", e(source), e(target));
+            } else {
+                hint = format!("Rattachement {} → {} repris du dossier portable. Laissez ce champ vide pour le conserver dans le JSON et le ZIP, ou indiquez une autre destination.", e(source), e(target));
+            }
         }
     }
     Ok(format!(
@@ -322,15 +331,35 @@ impl Imports {
             }
         }
     }
+    fn resolve(
+        &self,
+        previous: Option<&Value>,
+        requested: &str,
+    ) -> Result<(Option<Value>, Option<String>), String> {
+        let mut data = self.combined()?;
+        let mut suggestion = None;
+        if let Some(sites) = data
+            .as_mut()
+            .filter(|_| self.map.is_some() && self.rules.is_some())
+        {
+            suggestion = locations::headquarters::suggest(sites, previous, requested)?;
+        }
+        Ok((data, suggestion))
+    }
     fn for_export(&self, target: &str) -> Result<Option<Value>, String> {
-        match self.combined()? {
-            Some(data) => sites_for_export(data, portable_sites().as_ref(), target).map(Some),
+        let previous = portable_sites();
+        let (data, suggestion) = self.resolve(previous.as_ref(), target)?;
+        let target = suggestion.as_deref().unwrap_or(target);
+        match data {
+            Some(data) => sites_for_export(data, previous.as_ref(), target).map(Some),
             None if target.is_empty() => Ok(None),
             None => Err(STALE.into()),
         }
     }
     fn prepared(&self, current: &Value, target: &str) -> Result<Option<Value>, String> {
-        match self.combined()? {
+        let (data, suggestion) = self.resolve(Some(current), target)?;
+        let target = suggestion.as_deref().unwrap_or(target);
+        match data {
             Some(data) => sites_for_save(current, &data, target).map(Some),
             None if target.is_empty() => Ok(None),
             None => Err(STALE.into()),
@@ -501,12 +530,15 @@ impl State {
     fn render(&self, owner: Option<&Value>, note: &str) -> Data {
         use crate::studio::escape as e;
         use std::fmt::Write as _;
-        let combined = self.imports.combined()?;
-        let staged = combined.is_some();
+        let staged = self.imports.map.is_some() || self.imports.rules.is_some();
         let previous = staged.then(portable_sites).flatten();
+        let (combined, suggestion) = self
+            .imports
+            .resolve(previous.as_ref(), &self.preprod_target)?;
+        let effective = suggestion.as_deref().unwrap_or(&self.preprod_target);
         let mut warning = None;
         let projected = if let Some(raw) = &combined {
-            match sites_for_export(raw.clone(), previous.as_ref(), &self.preprod_target) {
+            match sites_for_export(raw.clone(), previous.as_ref(), effective) {
                 Ok(data) => data,
                 Err(reason) => {
                     // Laisser le choix de destination accessible en cas de conflit.
@@ -619,9 +651,14 @@ impl State {
                 html,
                 r#"<p><strong>{n} site{plural} à exporter</strong> · Avec coordonnées ({with_coords}) · Préproduction ({count}) · Rattachements ({attached})</p><div class="portable-table"><table><thead><tr><th>Site</th><th>Commune</th><th>Code</th><th>Codes rattachés</th><th>Préproduction</th><th>Services</th></tr></thead><tbody>{list}</tbody></table></div><small>{help}</small>"#
             );
-            target = target_field(value, &self.preprod_target, Some(&projected))?;
+            target = target_field(
+                value,
+                &self.preprod_target,
+                Some(&projected),
+                suggestion.is_some(),
+            )?;
             if let Some(before) = previous.filter(|_| allow_direct) {
-                match sites_for_save(&before, value, &self.preprod_target) {
+                match sites_for_save(&before, value, effective) {
                     Ok(after) => {
                         locations::changes(&mut html, &before, &after);
                     }
@@ -710,17 +747,17 @@ mod tests {
     #[test]
     fn optional_preprod_target_is_explicit_and_saved_in_the_archive() {
         let sites = pilot_sites();
-        let field = target_field(&sites, "", None).unwrap();
+        let field = target_field(&sites, "", None, false).unwrap();
         assert!(field.contains("Rattacher la préproduction au site"));
         assert!(field.contains(r#"<option value="BC">Centre</option>"#));
         assert!(!field.contains(r#"<option value="AA">"#));
         let mut no_code = sites.clone();
         no_code["places"][0]["code"] = json!("");
-        assert!(target_field(&no_code, "", None).unwrap().is_empty());
+        assert!(target_field(&no_code, "", None, false).unwrap().is_empty());
         assert!(sites_for_save(&empty(), &no_code, "BC").is_err());
         let linked = sites_for_save(&empty(), &sites, "BC").unwrap();
         assert_eq!(linked["places"][1]["linkedCodes"], json!(["AA"]));
-        assert!(target_field(&linked, "", None).unwrap().is_empty());
+        assert!(target_field(&linked, "", None, false).unwrap().is_empty());
         assert!(sites_for_save(&empty(), &linked, "XX").is_err());
         assert!(sites_for_save(&empty(), &sites, "AA").is_err());
         let mut screen = State::default();
@@ -751,6 +788,48 @@ mod tests {
     }
 
     #[test]
+    fn dossier_vierge_et_fichiers_historiques_sans_identifiants() {
+        let csv = "Type;Id;VilleId;Nom;Alias;Latitude;Longitude\nVille;;;Mon bourg;;;\nSite;;Mon bourg;Lilas;Central|Siège;43.5;5.5";
+        let cfg = json!({"OUBase":[{"Nom":"PREPROD","OU":"OU=Pilote,DC=example"}],"CONF":[{"PreprodSite":"008"}],"TAGS":[{"Site":"008_PROD_A_NOMMER","Tag":"ZX"}]});
+        let wrapped =
+            json!({"kind":"pesto.configuration","schema":1,"version":"test","configuration":cfg});
+        for raw in [cfg, wrapped] {
+            let rules = raw.to_string();
+            let a = ("loadMap", csv);
+            let b = ("loadRules", rules.as_str());
+            for [(k, first), (l, last)] in [[a, b], [b, a]] {
+                let imports = Imports::default()
+                    .with_file(k, first)
+                    .unwrap()
+                    .with_file(l, last)
+                    .unwrap();
+                let direct = imports.prepared(&empty(), "").unwrap().unwrap();
+                let copy = imports.for_export("").unwrap().unwrap();
+                assert_eq!(direct, copy);
+                assert_eq!(copy["places"][0]["linkedCodes"], json!(["ZX"]));
+                assert_eq!(copy["places"][0]["code"], "LI");
+                assert_eq!(copy["places"][0]["town"], "Mon bourg");
+                assert_eq!(imports.prepared(&copy, "").unwrap().unwrap(), copy);
+                let changed = imports.prepared(&copy, "XX").unwrap().unwrap();
+                assert_eq!(locations::linked_codes(&changed).unwrap()["ZX"], "XX");
+                assert_eq!(
+                    locations::linked_codes(&imports.prepared(&changed, "").unwrap().unwrap())
+                        .unwrap()["ZX"],
+                    "XX"
+                );
+                let ui = State {
+                    imports,
+                    ..Default::default()
+                };
+                assert!(ui.render(None, "").unwrap()["html"]
+                    .as_str()
+                    .unwrap()
+                    .contains("Rattachement ZX → LI au siège"));
+            }
+        }
+    }
+
+    #[test]
     fn direct_save_recovers_parent_details_but_exports_only_the_matching_link() {
         let mut sites = pilot_sites();
         let current = json!({"format":"WAPTEXT-Sites-1","places":[
@@ -763,7 +842,7 @@ mod tests {
         assert_eq!(export["places"][2]["code"], "XY");
         assert_eq!(export["places"][2]["linkedCodes"], json!(["AA"]));
         assert!(export["places"][2]["lat"].is_null());
-        let hint = target_field(&sites, "", Some(&export)).unwrap();
+        let hint = target_field(&sites, "", Some(&export), false).unwrap();
         assert!(hint.contains("AA → XY") && hint.contains("JSON et le ZIP"));
         sites["places"]
             .as_array_mut()

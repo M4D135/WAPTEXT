@@ -1,131 +1,8 @@
 //! Projection des colonnes de localisation et fusion des sources locales.
 use super::*;
 
-const CSV: &str =
-    "CSV de sites invalide. Vérifiez le séparateur, les communes, les sites et les coordonnées.";
 const CONFLICT: &str =
     "Un code et un libellé désignent des lieux différents. Corrigez le conflit avant la fusion.";
-
-fn glpi(text: &str) -> Data {
-    // Champs entre guillemets, doubles guillemets et sauts de ligne du fichier de lieux.
-    let mut chars = text.chars().peekable();
-    let mut next = || -> Result<Option<Vec<String>>, String> {
-        while matches!(chars.peek(), Some('\r' | '\n')) {
-            chars.next();
-        }
-        if chars.peek().is_none() {
-            return Ok(None);
-        }
-        let mut row = Vec::new();
-        loop {
-            if row.len() >= 128 {
-                return Err(CSV.into());
-            }
-            let mut field = String::new();
-            if chars.peek() == Some(&'"') {
-                chars.next();
-                loop {
-                    match chars.next().ok_or(CSV)? {
-                        '"' if chars.peek() == Some(&'"') => {
-                            chars.next();
-                            field.push('"')
-                        }
-                        '"' => break,
-                        c => field.push(c),
-                    }
-                }
-            } else {
-                while let Some(&c) = chars.peek() {
-                    if matches!(c, ';' | '\n' | '\r') {
-                        break;
-                    }
-                    if c == '"' {
-                        return Err(CSV.into());
-                    }
-                    chars.next();
-                    field.push(c)
-                }
-            }
-            row.push(field.trim().to_owned());
-            match chars.next() {
-                Some(';') => (),
-                Some('\n' | '\r') | None => return Ok(Some(row)),
-                _ => return Err(CSV.into()),
-            }
-        }
-    };
-    let header = next()?.ok_or(CSV)?;
-    let col = |key: &str| {
-        let mut matches = header
-            .iter()
-            .enumerate()
-            .filter(|(_, name)| name.eq_ignore_ascii_case(key));
-        let (i, _) = matches.next().ok_or(CSV)?;
-        if matches.next().is_some() {
-            return Err(CSV);
-        }
-        Ok(i)
-    };
-    let (kind, id, town, label, alias, lat, lon) = (
-        col("Type")?,
-        col("Id")?,
-        col("VilleId")?,
-        col("Nom")?,
-        col("Alias")?,
-        col("Latitude")?,
-        col("Longitude")?,
-    );
-    let mut towns = BTreeMap::new();
-    let mut sites = Vec::new();
-    let mut ids = BTreeSet::new();
-    while let Some(r) = next()? {
-        if r.len() != header.len() {
-            return Err(CSV.into());
-        }
-        match normalize(&r[kind]).as_str() {
-            "ville" => {
-                if r[id].is_empty() || towns.insert(r[id].clone(), r[label].clone()).is_some() {
-                    return Err(CSV.into());
-                }
-            }
-            "site" => {
-                if sites.len() >= 250 || r[id].is_empty() || !ids.insert(r[id].clone()) {
-                    return Err(CSV.into());
-                }
-                let number = |i: usize| -> Result<Option<f64>, &str> {
-                    if r[i].is_empty() {
-                        return Ok(None);
-                    }
-                    let x = r[i].replace(',', ".").parse::<f64>().map_err(|_| CSV)?;
-                    if !x.is_finite() {
-                        return Err(CSV);
-                    }
-                    Ok(Some(x))
-                };
-                let aliases: Vec<_> = r[alias]
-                    .split('|')
-                    .map(str::trim)
-                    .filter(|a| !a.is_empty())
-                    .collect();
-                sites.push((r[town].clone(),json!({"label":r[label],"aliases":aliases,"lat":number(lat)?,"lon":number(lon)?})))
-            }
-            _ => continue,
-        }
-    }
-    if sites.is_empty() {
-        return Err(CSV.into());
-    }
-    let mut places = Vec::new();
-    for (id, mut site) in sites {
-        site["town"] = if id.is_empty() {
-            json!("")
-        } else {
-            json!(towns.get(&id).ok_or(CSV)?)
-        };
-        places.push(site)
-    }
-    Ok(json!({"format":FMT,"places":places}))
-}
 
 #[derive(PartialEq, Eq, Clone, Copy)]
 enum Input {
@@ -137,7 +14,7 @@ enum Input {
 fn project(raw: &str) -> Result<(Value, Input), String> {
     let text = raw.trim().trim_start_matches('\u{feff}').trim_start();
     let (data, kind) = if !text.starts_with('{') {
-        (glpi(text)?, Input::Geographic)
+        (glpi::csv(text)?, Input::Geographic)
     } else {
         let value: Value = serde_json::from_str(text).map_err(|_| INVALID)?;
         if !crate::master::unique_keys(text) {
@@ -147,6 +24,8 @@ fn project(raw: &str) -> Result<(Value, Input), String> {
             (pesto::references(&value)?, Input::Directory)
         } else if pesto::recognizes(&value) {
             (pesto::parse(&value)?, Input::Directory)
+        } else if glpi::recognizes(&value) {
+            (glpi::parse(&value)?, Input::Geographic)
         } else {
             (value, Input::Native)
         }
@@ -161,6 +40,7 @@ pub(super) fn combine(before: &Value, texts: &[&str], mode: &str) -> Data {
     if !matches!(mode, "complete" | "keep" | "replace" | "all") {
         return Err("Choix de fusion invalide.".into());
     }
+    let mut both = false;
     let (incoming, kind) = match texts {
         [one] => project(one)?,
         [one, two] => {
@@ -179,6 +59,7 @@ pub(super) fn combine(before: &Value, texts: &[&str], mode: &str) -> Data {
             if !geographic(&first) && geographic(&second) {
                 std::mem::swap(&mut first, &mut second)
             }
+            both = first.1 == Input::Geographic && second.1 == Input::Directory;
             (
                 merge(&first.0, &second.0, second.1, "complete")?,
                 Input::Native,
@@ -186,7 +67,21 @@ pub(super) fn combine(before: &Value, texts: &[&str], mode: &str) -> Data {
         }
         _ => return Err("Choisissez une ou deux sources de sites.".into()),
     };
-    merge(before, &incoming, kind, mode)
+    let mut next = merge(before, &incoming, kind, mode)?;
+    // Dans Sites et lieux, les deux fichiers peuvent être validés en deux
+    // étapes. Ne pas recalculer une règle à la relecture du format portable.
+    if both
+        || (kind != Input::Native
+            && mode == "complete"
+            && !before["places"].as_array().unwrap().is_empty())
+    {
+        if let Some(target) = headquarters::suggest(&mut next, None, "")? {
+            let code = unassigned_preprod(&next).ok_or(INVALID)?.to_owned();
+            attach(&mut next, &code, &target)?;
+            check(&next)?;
+        }
+    }
+    Ok(next)
 }
 
 #[cfg(test)]
@@ -409,6 +304,20 @@ mod import_tests {
     use super::*;
     fn empty() -> Value {
         json!({"format":FMT,"places":[]})
+    }
+    #[test]
+    fn lieux_imports_successifs_et_paire_dans_les_deux_ordres() {
+        let map = "Site;Alias\nMarbre;Siège";
+        let cfg = json!({"TAGS":[{"Site":"PREPROD","Tag":"ZX"}]}).to_string();
+        for [first, second] in [[map, cfg.as_str()], [cfg.as_str(), map]] {
+            let one = prepare_import(&empty(), &[first], "complete").unwrap();
+            let two = prepare_import(&one, &[second], "complete").unwrap();
+            let both = prepare_import(&empty(), &[first, second], "complete").unwrap();
+            for pair in [&two, &both] {
+                assert_eq!(linked_codes(pair).unwrap()["ZX"], "MA");
+                assert_eq!(prepare_import(pair, &[map], "complete").unwrap(), *pair);
+            }
+        }
     }
     fn source() -> Value {
         json!({
