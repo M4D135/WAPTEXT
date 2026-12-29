@@ -1,11 +1,30 @@
 //! Fusion pure. Les documents originaux ne sont ni renvoyés ni inscrits au journal.
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
+#[cfg(all(windows, not(test)))]
+#[path = "../../Rust/src/directory/domain.rs"]
+mod domain;
 #[path = "../../Rust/src/studio/locations/glpi.rs"]
 mod glpi;
 #[path = "../../Rust/src/studio/locations/headquarters.rs"]
 mod headquarters;
 mod naming;
+#[cfg(all(windows, not(test)))]
+#[path = "../../Rust/src/directory/ldap/reader.rs"]
+mod reader;
+#[cfg(any(not(windows), test))]
+fn read_units(catalog: &mut pesto::Catalog) {
+    catalog.unavailable();
+}
+#[cfg(all(windows, not(test)))]
+fn read_units(catalog: &mut pesto::Catalog) {
+    let (dns, _) = domain::detected();
+    if domain::trusted_dns(&dns) {
+        catalog.discover(&dns, "", reader::children);
+    } else {
+        catalog.unavailable();
+    }
+}
 #[path = "../../Rust/src/studio/locations/pattern.rs"]
 mod pattern;
 // La console et l’atelier lisent les mêmes règles et exécutent les mêmes tests.
@@ -451,10 +470,18 @@ fn attachable(sites: &Value) -> Option<String> {
 }
 
 pub fn preview(input: &Value) -> Data {
-    preview_in(input, None)
+    preview_with(input, None, |_| {})
 }
 
 pub(super) fn preview_in(input: &Value, config_dir: Option<&std::path::Path>) -> Data {
+    preview_with(input, config_dir, read_units)
+}
+
+fn preview_with(
+    input: &Value,
+    config_dir: Option<&std::path::Path>,
+    mut read: impl FnMut(&mut pesto::Catalog),
+) -> Data {
     if !allowed(
         input,
         &[
@@ -465,9 +492,13 @@ pub(super) fn preview_in(input: &Value, config_dir: Option<&std::path::Path>) ->
             "links",
             "codes",
             "preprodLink",
+            "filesOnly",
         ],
     ) || input.get("op").is_some_and(|op| op != "preview")
     {
+        return Err(BAD_INPUT.into());
+    }
+    if input.get("filesOnly").is_some_and(|v| !v.is_boolean()) {
         return Err(BAD_INPUT.into());
     }
     let decisions = choices(input)?;
@@ -563,6 +594,20 @@ pub(super) fn preview_in(input: &Value, config_dir: Option<&std::path::Path>) ->
         themes.into_iter().next()
     };
     let mut catalogs = Vec::new();
+    let mut directory = BTreeSet::new();
+    if !blocked && !glpi.is_empty() && input["filesOnly"] != true {
+        let count = docs.iter().filter(|d| d.catalog.has_roots()).count();
+        if count == 1 {
+            if let Some(doc) = docs.iter_mut().find(|d| d.catalog.has_roots()) {
+                read(&mut doc.catalog);
+                if let Some(status) = doc.catalog.directory_status() {
+                    directory.insert(status.to_owned());
+                }
+            }
+        } else if count > 1 {
+            directory.insert("Plusieurs configurations de branches. Sélectionnez-en une seule pour consulter l’annuaire.".to_owned());
+        }
+    }
     let mut assigned = BTreeMap::<String, String>::new();
     let mut links_used = BTreeSet::new();
     let mut labels = BTreeMap::<String, usize>::new();
@@ -841,7 +886,7 @@ pub(super) fn preview_in(input: &Value, config_dir: Option<&std::path::Path>) ->
     let coverage = pesto::coverage(sites["places"].as_array().ok_or(BAD)?, &glpi)
         .map(|(coded, total)| json!({"coded":coded,"total":total}));
     Ok(json!({
-        "coverage":coverage,
+        "coverage":coverage, "directory":directory,
         "preprodSource":source, "portableTarget":portable_target, "seatTarget":seat_target, "origins":origins,
         "sources":sources,"warnings":warnings,"blocked":blocked,"pesto":pesto,"glpi":glpi,
         "master":{"format":MASTER,"sites":sites,"theme":chosen_theme}
@@ -858,6 +903,48 @@ mod tests {
     fn site(label: &str, code: &str) -> String {
         json!({"format":FMT,"places":[{"label":label,"code":code}]}).to_string()
     }
+    #[test]
+    fn portabilite_des_codes_des_ou_apres_decouverte() {
+        let map = "Site;Alias\nAtelier;Agence\nLilas;Siège\nSommet;Mont";
+        let cfg = json!({"OUSite":[{"Nom":"Groupe","OU":"OU=Exemple,DC=example,DC=invalid"}],
+            "CONF":[{"PreprodSite":"007"}],"TAGS":[{"Site":"PREPROD","Tag":"ZX"}],
+            "NameCatalogue":[{"Site":"MN","Service":"032"}]})
+        .to_string();
+        for pair in [json!([map, cfg]), json!([cfg, map])] {
+            let input = json!({"files":pair});
+            let result = preview_with(&input, None, |c| {
+                c.discover("example.invalid", "", |_, _| {
+                    Ok(vec![vec!["AgenceMN".into(), "Lilas-KZ".into()]])
+                })
+            })
+            .unwrap();
+            assert_eq!(result["blocked"], false);
+            assert_eq!(result["coverage"], json!({"coded":2,"total":3}));
+            let rows = result["master"]["sites"]["places"].as_array().unwrap();
+            let at = |s: &str| rows.iter().find(|r| r["label"] == s).unwrap();
+            assert_eq!(at("Atelier")["code"], "MN");
+            assert_eq!(at("Atelier")["services"], json!(["032"]));
+            assert_eq!(at("Lilas")["linkedCodes"], json!(["ZX"]));
+            assert_eq!(at("Lilas")["code"], "KZ");
+            assert_eq!(at("Sommet")["code"], "");
+            for excluded in ["AgenceMN", "Lilas-KZ", "OU=", "DC="] {
+                assert!(!result.to_string().contains(excluded));
+            }
+            let copy = preview_with(
+                &json!({"files":[result["master"].to_string()]}),
+                None,
+                |_| panic!("Relecture autonome"),
+            )
+            .unwrap();
+            assert_eq!(copy["master"], result["master"]);
+            let offline = preview_with(&json!({"files":pair,"filesOnly":true}), None, |_| {
+                panic!("Hors ligne")
+            })
+            .unwrap();
+            assert_eq!(offline["coverage"], json!({"coded":1,"total":3}));
+        }
+    }
+
     #[test]
     fn codes_des_lieux_dans_les_deux_ordres_et_sans_invention() {
         let map = "Site;Alias\nAtelier Ouest;Rivage Bleu\nCampus;École Nord\nMontagne;Alpage";

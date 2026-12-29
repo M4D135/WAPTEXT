@@ -307,8 +307,10 @@ Site;;Village;Atelier Ouest;Rivage Bleu;46.7;2.1
 $rules = Join-Path $root 'codes et services.json'
 $fixture = @{
     OUBase = @(@{Nom='PREPROD'; OU='OU=Pilote,OU=Autre,DC=example,DC=invalid'})
-    OUSite = @()
-    CONF = @(@{PreprodSite='007'})
+    # La racine fictive recouvre la fiche pilote. Le domaine externe
+    # doit laisser les deux applications en lecture locale.
+    OUSite = @(@{Nom='Pilote'; OU='OU=Pilote,OU=Autre,DC=example,DC=invalid'})
+    CONF = @(@{PreprodSite='007'; Domaine='externe.invalid'})
     # Seul l'alias du CSV correspond au motif. Le code ne se deduit
     # ni du debut ni de la fin du nom du site ou de son alias.
     TAGS = @(@{Site='PREPROD'; Tag='BB'}, @{Site='Rivage *'; Tag='QZ'})
@@ -317,7 +319,7 @@ $fixture = @{
 [IO.File]::WriteAllText($rules, ($fixture | ConvertTo-Json -Depth 8))
 function Test-WaptextSites([string]$path, [switch]$SitesOnly) {
     $text = [IO.File]::ReadAllText($path)
-    if ($text -match 'OU=|DC=|V2DirectorySites|NameCatalogue') { throw 'Donnees non portables dans la configuration.' }
+    if ($text -match 'OU=|DC=|V2DirectorySites|NameCatalogue|externe\.invalid|OUSite') { throw 'Donnees non portables dans la configuration.' }
     $doc = ConvertFrom-Json $text
     if ($SitesOnly) {
         if ($doc.format -cne 'WAPTEXT-Sites-1') { throw 'Fichier de sites incorrect.' }

@@ -63,6 +63,14 @@ const samples=path.join(__dirname,'Exemples');
   for(const label of ['Sites et communes','Sites et unités d’organisation','Préférences d’affichage']){
    assert.ok((await page.textContent('#sources')).includes(label),label)
   }
+  assert(await page.isChecked('#readUnits'));
+  assert.match(await page.textContent('#directoryStatus'),/Annuaire indisponible/);
+  await page.uncheck('#readUnits');assert(await page.isDisabled('#export'));
+  await page.click('#preview');await page.waitForSelector('#export:enabled');
+  assert(await page.isHidden('#directoryStatus'));
+  assert.equal(JSON.parse(preview).filesOnly,true);
+  await page.check('#readUnits');await page.click('#preview');await page.waitForSelector('#export:enabled');
+  assert(await page.isVisible('#directoryStatus'));
   assert.equal(await page.textContent('#nPlace'),'2');assert.equal(await page.textContent('#nTheme'),'Sombre');
   assert.equal(await page.innerText('#codedPlaces'),'Codes des lieux · 1 sur 2');
   assert.equal(await page.innerText('#missingCodes'),'1 sans code');

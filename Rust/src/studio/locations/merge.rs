@@ -17,7 +17,7 @@ enum Input {
 pub(crate) struct Source {
     pub(crate) data: Value,
     kind: Input,
-    catalog: pesto::Catalog,
+    pub(crate) catalog: pesto::Catalog,
 }
 
 impl Source {
@@ -104,14 +104,27 @@ pub(crate) fn project(raw: &str) -> Result<Source, String> {
 }
 
 pub(super) fn combine(before: &Value, texts: &[&str], mode: &str) -> Data {
+    combine_with(before, texts, mode, |_| {})
+}
+
+// Lors d’un import séparé, les lieux déjà chargés peuvent tenir lieu de CSV.
+pub(super) fn combine_with(
+    before: &Value,
+    texts: &[&str],
+    mode: &str,
+    read: impl FnOnce(&mut Catalog),
+) -> Data {
     check(before)?;
     if !matches!(mode, "complete" | "keep" | "replace" | "all") {
         return Err("Choix de fusion invalide.".into());
     }
     let (mut next, kind, both) = match texts {
         [one] => {
-            let item = project(one)?;
+            let mut item = project(one)?;
             let mut next = merge(before, &item.data, item.kind, mode)?;
+            if mode == "complete" && item.catalog.has_roots() && !labels(before).is_empty() {
+                read(&mut item.catalog);
+            }
             if item.catalog.has_rules() && mode == "complete" {
                 pesto::Catalog::apply(
                     &[(1, &item.catalog)],
@@ -377,6 +390,26 @@ mod import_tests {
     fn empty() -> Value {
         json!({"format":FMT,"places":[]})
     }
+    #[test]
+    fn lieux_en_place_lecture_limitee_au_mode_completer() {
+        let places = prepare_import(&empty(), &["Site;Alias\nAtelier;Agence"], "complete").unwrap();
+        let raw =
+            json!({"OUSite":[{"Nom":"Racine","OU":"OU=Groupe,DC=example,DC=invalid"}]}).to_string();
+        let result = combine_with(&places, &[&raw], "complete", |catalog| {
+            catalog.discover("example.invalid", "", |_, _| {
+                Ok(vec![vec!["AgenceMN".into()]])
+            })
+        })
+        .unwrap();
+        assert_eq!(result["places"][0]["code"], "MN");
+        for mode in ["keep", "all", "replace"] {
+            combine_with(&places, &[&raw], mode, |_| {
+                panic!("Lecture sans complément")
+            })
+            .unwrap();
+        }
+    }
+
     #[test]
     fn lieux_imports_successifs_et_paire_dans_les_deux_ordres() {
         let map = "Site;Alias\nMarbre;Siège";

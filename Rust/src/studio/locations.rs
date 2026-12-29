@@ -7,12 +7,25 @@ use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
 mod glpi;
+#[cfg(any(not(windows), test))]
+pub(crate) fn read_units(catalog: &mut pesto::Catalog) {
+    catalog.unavailable();
+}
+#[cfg(all(windows, not(test)))]
+pub(crate) fn read_units(catalog: &mut pesto::Catalog) {
+    let profile = crate::enterprise::active();
+    catalog.discover(
+        &profile.domain,
+        &profile.scope,
+        crate::directory::reader::children,
+    );
+}
 pub(crate) mod headquarters;
 mod merge;
 mod pattern;
 mod pesto;
 pub(crate) use merge::{project, Source};
-pub(crate) use pesto::{coverage, NEED_PLACES};
+pub(crate) use pesto::{coverage, Catalog, NEED_PLACES};
 
 type Places = BTreeMap<String, Place>;
 const INVALID: &str =
@@ -671,9 +684,17 @@ impl State {
                     let path = crate::native::pick("portable")?;
                     let text = crate::desktop::import(&path)?;
                     let mode = input["mode"].as_str().unwrap_or("complete");
-                    let value = prepare_import(&cfg, &[&text], mode)?;
+                    let value = merge::combine_with(&cfg, &[&text], mode, |catalog| {
+                        read_units(catalog);
+                        if let Some(status) = catalog.directory_status() {
+                            note.push_str(status);
+                        }
+                    })?;
                     if value == cfg {
-                        note = "Le référentiel reste identique avec cette stratégie. Aucun changement à confirmer.".into()
+                        if !note.is_empty() {
+                            note.push(' ');
+                        }
+                        note.push_str("Le référentiel reste identique avec cette stratégie. Aucun changement à confirmer.")
                     } else {
                         self.pending = Some((cfg.clone(), value))
                     }

@@ -309,6 +309,12 @@ fn empty() -> Value {
 impl Imports {
     fn with_file(&self, kind: &str, text: &str) -> Result<Self, String> {
         let mut candidate = self.clone();
+        for file in [&mut candidate.map, &mut candidate.rules]
+            .into_iter()
+            .flatten()
+        {
+            file.catalog.clear_directory();
+        }
         let data = locations::project(text)?;
         if rows(&data.data, "places").is_empty() && !data.waiting() {
             return Err("Aucun site reconnu dans le fichier.".into());
@@ -320,6 +326,34 @@ impl Imports {
         }
         candidate.combined()?;
         Ok(candidate)
+    }
+    // Seulement lors d'une nouvelle sélection ou d'une relecture demandée.
+    // Les copies et l'enregistrement réutilisent exactement l’aperçu.
+    fn refresh(
+        &mut self,
+        offline: bool,
+        read: impl FnOnce(&mut locations::Catalog),
+    ) -> Result<(), String> {
+        for file in [&mut self.map, &mut self.rules].into_iter().flatten() {
+            file.catalog.clear_directory();
+        }
+        if offline {
+            return Ok(());
+        }
+        if let (Some(a), Some(b)) = (&mut self.map, &mut self.rules) {
+            if a.catalog.has_roots() && !b.labels().is_empty() {
+                read(&mut a.catalog);
+            } else if b.catalog.has_roots() && !a.labels().is_empty() {
+                read(&mut b.catalog);
+            }
+        }
+        self.combined().map(|_| ())
+    }
+    fn directory_status(&self) -> Option<&str> {
+        [&self.map, &self.rules]
+            .into_iter()
+            .flatten()
+            .find_map(|file| file.catalog.directory_status())
     }
     fn combined(&self) -> Result<Option<Value>, String> {
         match (&self.map, &self.rules) {
@@ -378,6 +412,7 @@ pub(crate) struct State {
     pending: Option<(Parts, Option<Value>, Bundle)>,
     imports: Imports,
     preprod_target: String,
+    offline: bool,
     id: u64,
 }
 
@@ -406,8 +441,9 @@ impl State {
             return Err("Le code de destination accepte de 1 à 8 lettres ou chiffres.".into());
         }
         match op {
-            "loadMap" | "loadRules" | "clearMap" | "clearRules" => {
-                let next = match op {
+            "loadMap" | "loadRules" | "clearMap" | "clearRules" | "readUnits" | "filesOnly" => {
+                let mut next = match op {
+                    "readUnits" | "filesOnly" => self.imports.clone(),
                     "clearMap" => Imports {
                         rules: self.imports.rules.clone(),
                         ..Default::default()
@@ -421,6 +457,12 @@ impl State {
                         self.imports.with_file(op, &text)?
                     }
                 };
+                let offline = match op {
+                    "filesOnly" => true,
+                    "readUnits" => false,
+                    _ => self.offline,
+                };
+                next.refresh(offline, locations::read_units)?;
                 // Le deuxième fichier peut apporter des coordonnées ou
                 // résoudre le rattachement. Ne jamais reporter la saisie
                 // d’un autre site sur une nouvelle préproduction.
@@ -441,6 +483,7 @@ impl State {
                 } else {
                     String::new()
                 };
+                self.offline = offline;
                 self.imports = next;
             }
             "open" => (),
@@ -604,6 +647,21 @@ impl State {
             html.push_str("</div></div>")
         }
         html.push_str("</div>");
+        if self.offline {
+            html.push_str(r#"<div class="actions"><small>Fichiers seuls</small><button class="link" data-op="readUnits">Lire les OU du domaine</button></div>"#);
+        } else {
+            let status = self.imports.directory_status();
+            let text = status.unwrap_or(
+                "Avec les deux fichiers, les OU de sites sont lues dans le domaine Windows.",
+            );
+            let _ = write!(html, r#"<div class="actions"><small>{}</small>"#, e(text));
+            if status.is_some() {
+                html.push_str(r#"<button class="link" data-op="readUnits">Relire les OU</button>"#);
+            }
+            html.push_str(
+                r#"<button class="link" data-op="filesOnly">Fichiers seuls</button></div>"#,
+            );
+        }
         if waiting {
             let _ = write!(html, "<p>{}</p></section>", locations::NEED_PLACES);
             return Ok(json!({"html":html,"message":note}));
@@ -807,6 +865,82 @@ mod tests {
         assert!(back["html"].as_str().unwrap().contains(r#"value="XY""#));
         screen.run(&json!({"op":"clearRules"}), None).unwrap();
         assert!(screen.preprod_target.is_empty());
+    }
+
+    #[test]
+    fn lecture_des_branches_a_la_selection_et_conservation_dans_les_copies() {
+        let map = "Site;Alias\nAtelier;Agence\nLilas;Siège\nTilleul;Bois";
+        let cfg = json!({"OUSite":[{"Nom":"Groupe","OU":"OU=Groupe,DC=example,DC=invalid"}],
+        "CONF":[{"PreprodSite":"007"}],"TAGS":[{"Site":"PREPROD","Tag":"ZX"}],
+        "NameCatalogue":[{"Site":"MN","Service":"032"}]});
+        for source in [
+            cfg.clone(),
+            json!({"kind":"pesto.configuration","schema":1,"version":"test","configuration":cfg}),
+        ] {
+            let raw = source.to_string();
+            let a = ("loadMap", map);
+            let b = ("loadRules", raw.as_str());
+            for [first, last] in [[a, b], [b, a]] {
+                let mut imports = Imports::default().with_file(first.0, first.1).unwrap();
+                imports.refresh(false, |_| panic!("Fichier isolé")).unwrap();
+                imports = imports.with_file(last.0, last.1).unwrap();
+                imports
+                    .refresh(false, |catalog| {
+                        catalog.discover("example.invalid", "", |_, _| {
+                            Ok(vec![vec![
+                                "AgenceMN".into(),
+                                "Lilas-KZ".into(),
+                                "Autre-GH".into(),
+                            ]])
+                        })
+                    })
+                    .unwrap();
+                let export = imports.for_export("").unwrap().unwrap();
+                assert_eq!(imports.prepared(&empty(), "").unwrap().unwrap(), export);
+                assert_eq!(export["places"][0]["code"], "MN");
+                assert_eq!(export["places"][0]["services"], json!(["032"]));
+                assert_eq!(export["places"][1]["code"], "KZ");
+                assert_eq!(export["places"][1]["linkedCodes"], json!(["ZX"]));
+                assert!(export["places"][2].get("code").is_none());
+                assert_eq!(
+                    locations::project(&export.to_string()).unwrap().data,
+                    export
+                );
+                let ui = State {
+                    imports: imports.clone(),
+                    ..State::default()
+                };
+                let html = ui.render(None, "").unwrap()["html"]
+                    .as_str()
+                    .unwrap()
+                    .to_string();
+                assert!(html.contains("Codes des lieux · 2 sur 3") && html.contains("3 OU lues"));
+                for excluded in [
+                    "OU=Groupe",
+                    "AgenceMN",
+                    "Autre-GH",
+                    "Lilas-KZ",
+                    "example.invalid",
+                ] {
+                    assert!(!export.to_string().contains(excluded) && !html.contains(excluded));
+                }
+                let mut next = imports.with_file("loadMap", map).unwrap();
+                assert!(next.combined().unwrap().unwrap()["places"][0]
+                    .get("code")
+                    .is_none());
+                next.refresh(false, |catalog| {
+                    catalog.discover("example.invalid", "", |_, _| {
+                        Ok(vec![vec!["AgenceJL".into()]])
+                    })
+                })
+                .unwrap();
+                assert_eq!(next.combined().unwrap().unwrap()["places"][0]["code"], "JL");
+                next.refresh(true, |_| panic!("Mode hors ligne")).unwrap();
+                assert!(next.combined().unwrap().unwrap()["places"][0]
+                    .get("code")
+                    .is_none());
+            }
+        }
     }
 
     #[test]

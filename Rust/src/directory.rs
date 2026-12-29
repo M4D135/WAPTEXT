@@ -1,6 +1,9 @@
 //! Annuaire et profils du technicien. Les actions d’écriture reçoivent uniquement
 //! le poste. Le nom proposé, l’OU et l’identité de l’objet restent côté natif.
 mod accounts;
+pub(crate) mod domain;
+#[cfg(all(windows, not(test)))]
+pub(crate) use ldap::reader;
 #[cfg_attr(not(any(windows, test)), allow(dead_code))]
 mod browse;
 #[cfg(any(windows, test))]

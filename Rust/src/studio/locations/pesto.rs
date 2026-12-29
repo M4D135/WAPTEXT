@@ -293,10 +293,14 @@ fn preprod(place: &mut Value) {
     place["siteType"] = json!("preprod");
 }
 
-// Seuls les motifs de sites et les couples de codes utiles restent en mémoire
-// pendant la sélection. Aucun motif ne fait partie du fichier portable.
+#[cfg_attr(not(any(test, windows)), allow(dead_code))]
+#[path = "site_ous.rs"]
+mod site_ous;
+
+// Le périmètre et les règles restent privés pendant la sélection.
 #[derive(Clone, Default)]
 pub(crate) struct Catalog {
+    ad: site_ous::Plan,
     exact: BTreeMap<String, String>,
     patterns: Vec<(Pattern, String)>,
     services: BTreeMap<String, BTreeSet<String>>,
@@ -308,13 +312,17 @@ pub(crate) const NEED_PLACES: &str =
 
 impl Catalog {
     pub(crate) fn has_rules(&self) -> bool {
-        !self.exact.is_empty() || !self.patterns.is_empty()
+        !self.exact.is_empty() || !self.patterns.is_empty() || self.ad.has_codes()
     }
 
     fn keep_service(&mut self, site: &str, value: &Value) -> Result<(), String> {
         let c = site.trim().to_ascii_uppercase();
         if self.exact.values().any(|v| *v == c) || self.patterns.iter().any(|(_, v)| *v == c) {
             self.services.entry(c).or_default().insert(service(value)?);
+        } else if self.has_roots() && valid_code(&c) {
+            if let Ok(s) = service(value) {
+                self.services.entry(c).or_default().insert(s);
+            }
         }
         Ok(())
     }
@@ -338,7 +346,7 @@ impl Catalog {
         }
         let mut best = None;
         if codes.is_empty() {
-            for name in names {
+            for name in &names {
                 *budget = budget.checked_sub(self.patterns.len()).ok_or(INVALID)?;
                 let mut winner = None;
                 for (p, c) in &self.patterns {
@@ -357,6 +365,15 @@ impl Catalog {
                     }
                 }
             }
+        }
+        // Les OU ne complètent que les lieux sans code fourni par les fichiers.
+        if codes.is_empty() && self.ad.has_codes() {
+            for name in names {
+                if let Some(found) = self.ad.lookup(name) {
+                    codes.extend(found.iter().map(String::as_str));
+                }
+            }
+            best = Some(0);
         }
         if codes.len() > 1 {
             return Err(CONFLICT.into());
@@ -770,7 +787,7 @@ pub fn directory(value: &Value, catalog: &mut Catalog) -> Result<Value, String> 
     // Seule l'OU de préproduction est regroupée sous le site déclaré le
     // plus proche. La comparaison porte sur des composants entiers du DN.
     // Les OU de gestion non codées et les fiches sœurs ne sont pas des liens.
-    if let (Some(i), Some((_, path))) = (stage, pre_unit) {
+    if let (Some(i), Some((_, path))) = (stage, &pre_unit) {
         let parent = (1..path.len()).find_map(|skip| {
             let &index = units.get(&path[skip..])?;
             (places[index]["code"] != "").then_some(index)
@@ -812,6 +829,13 @@ pub fn directory(value: &Value, catalog: &mut Catalog) -> Result<Value, String> 
             }
         }
     }
+    catalog.ad = site_ous::Plan::from_config(
+        value,
+        special,
+        pre_unit.map(|(_, path)| path),
+        &places,
+        &units,
+    )?;
     for row in array(value, "NameCatalogue")? {
         let Some(site) = row["Site"]
             .as_str()

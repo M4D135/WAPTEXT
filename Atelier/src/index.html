@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-5a1LQ+zHB/jiU2+YLgO+Mq785oi/1rCup8cMaQA48Sc='; style-src 'unsafe-inline'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-zJNIOG2bmCybCRMhS7dIM3dDoFO2Cn2fmeJL5s+SN44='; style-src 'unsafe-inline'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>WAPTEXT · Atelier de configuration</title>
 <style>
 :root{color-scheme:light;--bg:#f4f6fb;--paper:#fff;--soft:#f4f7fc;--ink:#17243a;--sub:#55657b;--rule:#dbe3ee;--accent:#1559c9;--wash:#eaf2ff;--green:#067259;--mint:#e1f7ed;--warn:#984607;--gold:#fff2dc;--danger:#ad2644;--shadow:0 3px 8px #18325b06;font:14px/1.48 "Segoe UI Variable","Segoe UI",sans-serif}
@@ -107,7 +107,7 @@ td:nth-child(3){font-variant-numeric:tabular-nums;min-width:90px}
  <div class="row"><label for="tone" class="muted">Affichage</label><select id="tone"><option value="system">Système</option><option value="light">Clair</option><option value="dark">Sombre</option></select><button id="reset">Tout effacer</button></div>
 </div></header>
 <main class="wrap">
- <div class="bar top"><div><h1>Préparer ma configuration</h1><p>Traitement local. Aucun fichier envoyé sur le réseau.</p></div>
+ <div class="bar top"><div><h1>Préparer ma configuration</h1><p>Vos fichiers restent sur ce poste.</p></div>
  <div class="row"><button id="export" disabled>Exporter le ZIP</button>
  <button id="master" class="primary" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>Créer WAPTEXT-Master.json</button></div></div>
  <div class="layout">
@@ -135,13 +135,14 @@ td:nth-child(3){font-variant-numeric:tabular-nums;min-width:90px}
     <input id="choiceFile" type="file" accept=".json" hidden>
     <small>WAPTEXT-Choix.json conserve les options, liens et codes manuels. Les sources restent à sélectionner.</small>
     <details id="manual" hidden><summary id="manualCount"></summary><div id="codesList"></div></details>
+    <label class="bar"><input type="checkbox" id="readUnits" checked> Lire les OU de sites du domaine Windows</label>
     <button class="primary" id="preview" disabled>Analyser la sélection</button>
    </section>
   </div>
   <div class="stack">
    <section class="card">
     <div class="bar"><div class="row"><span class="step">3</span><h2>Vérification</h2></div><span class="pill" id="state">En attente</span></div>
-    <small>Pour WAPTEXT 3.5-8, placez le fichier JSON seul à côté de WAPTEXT.exe. Le ZIP contient aussi vos choix de fusion et les fichiers à importer séparément. Gardez ces exports privés.</small>
+    <small>Pour WAPTEXT 3.5-9, placez le fichier JSON seul à côté de WAPTEXT.exe. Le ZIP contient aussi vos choix de fusion et les fichiers à importer séparément. Gardez ces exports privés.</small>
     <p id="status" role="status" aria-live="polite">Ajoutez vos sources pour commencer.</p>
     <div id="exportReceipt" hidden>
      <div class="bar"><label for="exportPath">Fichier relu et vérifié</label><strong id="exportSize"></strong></div>
@@ -151,9 +152,10 @@ td:nth-child(3){font-variant-numeric:tabular-nums;min-width:90px}
     <div class="discover" id="empty">
      <svg viewBox="0 0 120 90" aria-hidden="true"><g fill="currentColor" fill-opacity=".08" stroke="currentColor" stroke-width="1.7"><rect x="7" y="12" width="38" height="29" rx="8"/><rect x="7" y="52" width="38" height="29" rx="8"/><path d="M45 27h10q6 0 6 6v26q0 7-6 7H45M61 46h15" fill="none"/><rect x="76" y="25" width="38" height="42" rx="9"/></g><path d="M18 24h16m-16 6h9M18 63h16m-16 6h9M86 46l6 6 12-13" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
      <h3>Réunir les sites et les préférences</h3><p>Associez les lieux du CSV aux sites de votre configuration de renommage. Vérifiez le site de préproduction et son code de service. Vous pouvez aussi importer un thème ou reprendre un export WAPTEXT.</p>
-     <small>Pour le référentiel de codes v1, utilisez des noms de sites sans joker. Les libellés de services et les chemins d’annuaire restent privés dans les sources.</small>
+     <small>Chargez les lieux avec les codes pour appliquer les motifs et les règles de site. Les libellés de services et les chemins d’annuaire restent privés dans les sources.</small>
     </div>
     <div id="summary" class="summary" hidden><div><strong id="nSource"></strong><small>Sources</small></div><div><strong id="nPlace"></strong><small>Sites</small></div><div><strong id="nGeo"></strong><small>Localisés</small></div><div><strong id="nTheme"></strong><small>Thème</small></div><div><strong id="nPreprod"></strong><small>Préproduction</small></div><div><strong id="nLinked"></strong><small>Codes rattachés</small></div></div>
+    <small id="directoryStatus" role="status" hidden></small>
     <div class="row" id="coverage" hidden><small id="codedPlaces"></small><button class="low" id="missingCodes" aria-controls="rows" hidden></button></div>
     <div class="warning" id="issues" hidden><h3>Points à vérifier</h3><ul id="warnings"></ul></div>
     <div id="preprodChoice" class="stack" hidden>
@@ -280,7 +282,7 @@ function clearReport(){
  $('empty').hidden=false;pairs()
 }
 function dirty(newFiles=false){
- clean=false;$('coverage').hidden=true;
+ clean=false;$('directoryStatus').hidden=$('coverage').hidden=true;
  if(newFiles)clearReport();
  badge(report?'À recalculer':'En attente',report?'warn':'');
  update();
@@ -445,6 +447,8 @@ function display(data){
  $('empty').hidden=true;$('summary').hidden=false;$('sourceDetails').hidden=false;
  set('nSource',data.sources.length);set('nPlace',rows.length);set('nGeo',rows.filter(geo).length);
  const {total=0,coded=0}=data.coverage||{};
+ set('directoryStatus',(data.directory||[]).join(' '));
+ $('directoryStatus').hidden=!data.directory?.length;
  $('coverage').hidden=!total;
  set('codedPlaces','Codes des lieux · '+coded+' sur '+total);
  $('missingCodes').hidden=coded>=total;
@@ -494,13 +498,14 @@ async function preview(format=''){
  exportOp=format;
  const verify=!!format;
  const list=selected();
- busy=verify?'verify':'preview';clean=false;badge(verify?'Vérification…':'Analyse…');note('Lecture locale de la sélection…');update();
+ busy=verify?'verify':'preview';clean=false;badge(verify?'Vérification…':'Analyse…');note($('readUnits').checked?'Analyse des fichiers et des OU de sites disponibles…':'Lecture des fichiers…');update();
  try{
   const files=[];
   for(const {file} of list)files.push(await readFile(file));
-  post({op:busy,files,...options()})
+  post({op:busy,files,...options(),...($('readUnits').checked?{}:{filesOnly:true})})
  }catch{fail('Lecture impossible. Vérifiez le format UTF-8 ou UTF-16 LE avec marqueur.')}
 }
+$('readUnits').onchange=()=>dirty();
 $('preview').onclick=$('again').onclick=()=>preview();
 for(const format of ['master','export'])$(format).onclick=()=>preview(format);
 $('reset').onclick=()=>{

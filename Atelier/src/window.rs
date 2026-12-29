@@ -1,5 +1,5 @@
 //! Fenêtre Windows et échanges JSON avec WebView2.
-//! Tout appel COM reste sur le thread STA. Seules des chaînes transitent vers le contrôleur.
+//! Les objets WebView2 et les dialogues restent sur le thread STA.
 use std::{
     cell::{Cell, RefCell},
     path::{Path, PathBuf},
@@ -45,6 +45,7 @@ thread_local! {
     static CLOSE: Cell<bool> = const { Cell::new(false) };
     static LOADED: Cell<bool> = const { Cell::new(false) };
     static FAILED: Cell<bool> = const { Cell::new(false) };
+    static BUSY: Cell<bool> = const { Cell::new(false) };
 }
 
 struct Apartment;
@@ -393,8 +394,11 @@ fn configure(
             &WebMessageReceivedEventHandler::create(Box::new(move |sender, args| {
                 if let (Some(source), Some(event)) = (sender, args) {
                     if trusted(&source) && read_string(|p| event.Source(p))? == PAGE {
-                        // Seul le texte JSON est admis. Une file bornée empêche
-                        // tout empilement de demandes d’export dans le dialogue.
+                        // Pas d’identifiant de requête dans le pont. Une seconde
+                        // réponse serait interprétée comme celle de la première.
+                        if CLOSE.get() || BUSY.replace(true) {
+                            return Ok(());
+                        }
                         let mut raw = PWSTR::null();
                         let request =
                             if event.TryGetWebMessageAsString(&mut raw).is_err() || raw.is_null() {
@@ -414,9 +418,7 @@ fn configure(
                                 })
                             };
                         if incoming.try_send(request).is_err() {
-                            source.PostWebMessageAsJson(w!(
-                                r#"{"ok":false,"error":"Une demande est déjà en cours."}"#
-                            ))?;
+                            FAILED.set(true);
                         }
                     }
                 }
@@ -433,7 +435,33 @@ fn runtime_error(error: Error) -> String {
     format!("Microsoft Edge WebView2 indisponible ou incompatible (0x{:08X}). Vérifiez le runtime Evergreen et le profil Windows.", error.code().0)
 }
 
-pub(super) fn run(mut handle: impl FnMut(HWND, &str) -> serde_json::Value) -> Result<(), String> {
+enum State<S> {
+    Ready(S),
+    Working(Receiver<(S, serde_json::Value)>),
+}
+
+// Le travailleur possède la session jusqu’au retour. Fermer la fenêtre
+// abandonne le récepteur sans attendre la fin d’une lecture.
+fn background<S: Send + 'static>(
+    mut session: S,
+    text: String,
+    analyze: fn(&mut S, &str) -> serde_json::Value,
+) -> Result<Receiver<(S, serde_json::Value)>, String> {
+    let (tx, rx) = mpsc::sync_channel(1);
+    std::thread::Builder::new()
+        .spawn(move || {
+            let reply = analyze(&mut session, &text);
+            let _ = tx.send((session, reply));
+        })
+        .map_err(|_| "Impossible de démarrer l’analyse.")?;
+    Ok(rx)
+}
+
+pub(super) fn run<S: Send + 'static>(
+    initial: S,
+    analyze: fn(&mut S, &str) -> serde_json::Value,
+    mut native: impl FnMut(HWND, &mut S, &str) -> Option<serde_json::Value>,
+) -> Result<(), String> {
     // Le runtime gère son profil InPrivate. Aucun fichier HTML ou script
     // n’est recherché à côté de l’exécutable.
     let profile =
@@ -451,6 +479,8 @@ pub(super) fn run(mut handle: impl FnMut(HWND, &str) -> serde_json::Value) -> Re
     CLOSE.set(false);
     FAILED.set(false);
     LOADED.set(false);
+    BUSY.set(false);
+    let mut state = State::Ready(initial);
     let frame = frame().map_err(runtime_error)?;
     let hwnd = frame.handle;
     let started = Instant::now();
@@ -501,25 +531,68 @@ pub(super) fn run(mut handle: impl FnMut(HWND, &str) -> serde_json::Value) -> Re
             continue;
         }
         let Some(view) = core.as_ref() else { continue };
-        if let Ok(request) = requests.try_recv() {
-            if !trusted(view) {
-                return Err("Origine locale requise.".into());
+        let (session, reply) = match state {
+            State::Working(ref results) => match results.try_recv() {
+                Ok(result) => result,
+                Err(TryRecvError::Empty) => continue,
+                Err(TryRecvError::Disconnected) => return Err("Analyse interrompue.".into()),
+            },
+            State::Ready(mut session) => {
+                let Ok(request) = requests.try_recv() else {
+                    state = State::Ready(session);
+                    continue;
+                };
+                if !trusted(view) {
+                    return Err("Origine locale requise.".into());
+                }
+                let reply = match request {
+                    Err(message) => serde_json::json!({"ok":false,"error":message}),
+                    Ok(text) => {
+                        let Some(reply) = native(hwnd, &mut session, &text) else {
+                            state = State::Working(background(session, text, analyze)?);
+                            continue;
+                        };
+                        reply
+                    }
+                };
+                (session, reply)
             }
-            // Traitement hors rappel COM, notamment pour le dialogue modal.
-            let reply = match request {
-                Ok(text) => handle(hwnd, &text),
-                Err(message) => serde_json::json!({"ok":false,"error":message}),
-            };
-            if CLOSE.get() {
-                return Ok(());
-            }
-            if !trusted(view) {
-                return Err("L’interface intégrée a changé.".into());
-            }
-            unsafe {
-                view.PostWebMessageAsJson(&HSTRING::from(reply.to_string()))
-                    .map_err(runtime_error)?;
-            }
+        };
+        state = State::Ready(session);
+        if CLOSE.get() {
+            return Ok(());
         }
+        if !trusted(view) {
+            return Err("L’interface intégrée a changé.".into());
+        }
+        BUSY.set(false);
+        unsafe {
+            view.PostWebMessageAsJson(&HSTRING::from(reply.to_string()))
+                .map_err(runtime_error)?;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn analyse_hors_du_thread_de_fenetre_et_restitution_de_la_session() {
+        let caller = std::thread::current().id();
+        let results = background(
+            (caller, String::new()),
+            "vérification".into(),
+            |state, raw| {
+                assert_ne!(std::thread::current().id(), state.0);
+                state.1.push_str(raw);
+                serde_json::json!({"ok":true})
+            },
+        )
+        .unwrap();
+        let ((origin, text), reply) = results.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert_eq!(origin, caller);
+        assert_eq!(text, "vérification");
+        assert_eq!(reply["ok"], true);
     }
 }

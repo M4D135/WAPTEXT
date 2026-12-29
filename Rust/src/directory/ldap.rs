@@ -1,70 +1,13 @@
 //! WinLDAP v3 signé et chiffré. Connexion unique par opération en contexte
 //! Windows du technicien. Les bases, projections et filtres sont définis ici.
 use super::*;
-use std::ptr::{null, null_mut};
-use windows::core::{HSTRING, PCWSTR, PWSTR};
+pub(crate) mod reader;
+use reader::{ok, Entry, Session, Values, INVALID};
+use std::ptr::null_mut;
+use windows::core::HSTRING;
 use windows::Win32::Networking::Ldap::*;
 use zeroize::Zeroize;
-const INVALID: &str = "Réponse d’annuaire incomplète ou ambiguë.";
-const NEGOTIATE: u32 = LDAP_AUTH_OTHERKIND as u32 | 0x0400; // LDAP_AUTH_NEGOTIATE, winldap.h
-fn ok(code: u32) -> Result<()> {
-    match code {
-        0 => Ok(()),
-        32 => Err("Objet ou unité d’organisation introuvable dans le domaine.".into()),
-        49 => Err("Compte Windows refusé par l’annuaire.".into()),
-        50 => Err("Active Directory a refusé cette opération au compte actif.".into()),
-        68 => Err("Un objet existe déjà sous ce nom.".into()),
-        81 | 85 | 91 => {
-            Err("Contrôleur de domaine inaccessible. Vérifiez le réseau et le VPN.".into())
-        }
-        3 | 4 | 11 => {
-            Err("Réponse Active Directory incomplète. Aucune modification effectuée.".into())
-        }
-        _ => Err(format!(
-            "Échec de l’opération Active Directory (LDAP {code})."
-        )),
-    }
-}
-fn timeout() -> LDAP_TIMEVAL {
-    LDAP_TIMEVAL {
-        tv_sec: 15,
-        tv_usec: 0,
-    }
-}
-struct Session(*mut LDAP);
-impl Drop for Session {
-    fn drop(&mut self) {
-        unsafe {
-            ldap_unbind(self.0);
-        }
-    }
-}
-struct Pages(*mut LDAP, PLDAPSearch);
-impl Drop for Pages {
-    fn drop(&mut self) {
-        unsafe {
-            ldap_search_abandon_page(self.0, self.1);
-        }
-    }
-}
-struct Messages(*mut LDAPMessage);
-impl Drop for Messages {
-    fn drop(&mut self) {
-        if !self.0.is_null() {
-            unsafe {
-                ldap_msgfree(self.0);
-            }
-        }
-    }
-}
-struct Values(*mut PWSTR);
-impl Drop for Values {
-    fn drop(&mut self) {
-        unsafe {
-            ldap_value_freeW(Some(self.0.cast()));
-        }
-    }
-}
+
 struct Binary(*mut *mut LDAP_BERVAL);
 impl Drop for Binary {
     fn drop(&mut self) {
@@ -74,30 +17,15 @@ impl Drop for Binary {
     }
 }
 
-struct Entry(*mut LDAP, *mut LDAPMessage);
 impl Entry {
     fn text(&self, key: &str) -> Result<Option<Zeroizing<String>>> {
-        unsafe {
-            let values = ldap_get_valuesW(self.0, self.1, &HSTRING::from(key));
-            if values.is_null() {
-                return Ok(None);
-            }
-            let data = Values(values);
-            if ldap_count_valuesW(Some(data.0.cast())) != 1 || (*values).is_null() {
-                return Err(INVALID.into());
-            }
-            let first = *values;
-            let size = first.len();
-            if size > 65536 {
-                return Err(INVALID.into());
-            }
-            let words = std::slice::from_raw_parts_mut(first.0, size);
+        self.with_text(key, |words| {
             let result = String::from_utf16(words)
                 .map(Zeroizing::new)
-                .map_err(|_| INVALID);
+                .map_err(|_| INVALID.to_owned());
             words.zeroize();
-            result.map(Some).map_err(Into::into)
-        }
+            result
+        })
     }
     fn get(&self, key: &str) -> Result<String> {
         Ok(self.text(key)?.map(|s| s.to_string()).unwrap_or_default())
@@ -179,41 +107,7 @@ impl Entry {
 impl Session {
     fn open() -> Result<Self> {
         permitted(false)?;
-        unsafe {
-            let ld = ldap_initW(&HSTRING::from(active().domain.as_str()), LDAP_PORT);
-            if ld.is_null() {
-                return Err("Service LDAP Windows indisponible.".into());
-            }
-            let session = Self(ld);
-            let version = LDAP_VERSION3;
-            ok(ldap_set_optionW(
-                ld,
-                LDAP_OPT_PROTOCOL_VERSION as i32,
-                (&version as *const u32).cast(),
-            ))?;
-            ok(ldap_set_optionW(ld, LDAP_OPT_REFERRALS as i32, null()))?;
-            ok(ldap_set_optionW(ld, LDAP_OPT_AUTO_RECONNECT as i32, null()))?;
-            for opt in [LDAP_OPT_SIGN, LDAP_OPT_ENCRYPT] {
-                ok(ldap_set_optionW(ld, opt as i32, 1usize as *const _))?;
-            }
-            ok(ldap_connect(ld, &mut timeout()))?;
-            ok(ldap_bind_sW(ld, PCWSTR::null(), PCWSTR::null(), NEGOTIATE))?;
-            for opt in [LDAP_OPT_SIGN, LDAP_OPT_ENCRYPT] {
-                let mut enabled = 0u32;
-                ok(ldap_get_optionW(
-                    ld,
-                    opt as i32,
-                    (&mut enabled as *mut u32).cast(),
-                ))?;
-                if enabled == 0 {
-                    return Err(
-                        "L’annuaire n’a pas confirmé le chiffrement et la signature de la session."
-                            .into(),
-                    );
-                }
-            }
-            Ok(session)
-        }
+        Self::connect(&active().domain)
     }
     fn search<T>(
         &self,
@@ -229,121 +123,11 @@ impl Session {
         } else {
             LDAP_SCOPE_SUBTREE
         };
-        self.visit(base, filter, keys, scope, &|| false, |entry| {
+        self.visit(base, filter, keys, scope, &|| Ok(()), |entry| {
             rows.push(process(entry)?);
             Ok(true)
         })?;
         Ok(rows)
-    }
-    fn visit(
-        &self,
-        base: &str,
-        filter: &str,
-        keys: &[&str],
-        scope: u32,
-        stop: &dyn Fn() -> bool,
-        mut process: impl FnMut(&Entry) -> Result<bool>,
-    ) -> Result<()> {
-        let only_base = scope == LDAP_SCOPE_BASE;
-        let dn = HSTRING::from(base);
-        let expr = HSTRING::from(filter);
-        let attributes: Vec<_> = keys.iter().copied().map(HSTRING::from).collect();
-        let pointers: Vec<_> = attributes
-            .iter()
-            .map(|s| s.as_ptr())
-            .chain([null()])
-            .collect();
-        let mut empty_pages = 0;
-        unsafe {
-            let pages = if only_base {
-                None
-            } else {
-                let handle = ldap_search_init_pageW(
-                    self.0,
-                    &dn,
-                    scope,
-                    &expr,
-                    pointers.as_ptr(),
-                    0,
-                    null_mut(),
-                    null_mut(),
-                    15,
-                    0,
-                    null_mut(),
-                );
-                if handle.0 == 0 {
-                    return Err("Recherche paginée Active Directory indisponible.".into());
-                }
-                Some(Pages(self.0, handle))
-            };
-            loop {
-                if stop() {
-                    return Err(browse::CANCELLED.into());
-                }
-                let mut results = Messages(null_mut());
-                let code = if let Some(page) = &pages {
-                    let mut count = 0u32;
-                    ldap_get_next_page_s(
-                        self.0,
-                        page.1,
-                        &mut timeout(),
-                        500,
-                        &mut count,
-                        &mut results.0,
-                    )
-                } else {
-                    ldap_search_ext_sW(
-                        self.0,
-                        &dn,
-                        LDAP_SCOPE_BASE,
-                        &expr,
-                        pointers.as_ptr(),
-                        0,
-                        None,
-                        None,
-                        &mut timeout(),
-                        1,
-                        &mut results.0,
-                    )
-                };
-                if code != LDAP_NO_RESULTS_RETURNED.0 as u32 {
-                    ok(code)?;
-                }
-                if results.0.is_null() {
-                    if code == LDAP_NO_RESULTS_RETURNED.0 as u32 {
-                        break;
-                    }
-                    return Err(INVALID.into());
-                }
-                let mut ptr = ldap_first_entry(self.0, results.0);
-                // Une page vide peut être intermédiaire. Ne pas prendre une
-                // absence temporaire de résultats pour une fin de lecture.
-                if ptr.is_null() {
-                    empty_pages += 1;
-                } else {
-                    empty_pages = 0;
-                }
-                while !ptr.is_null() {
-                    if stop() {
-                        return Err(browse::CANCELLED.into());
-                    }
-                    if !process(&Entry(self.0, ptr))? {
-                        return Ok(());
-                    }
-                    ptr = ldap_next_entry(self.0, ptr);
-                }
-                if only_base || code == LDAP_NO_RESULTS_RETURNED.0 as u32 {
-                    break;
-                }
-                if empty_pages >= 3 {
-                    return Err(
-                        "Lecture de l’annuaire incomplète. Précisez l’unité ou la recherche."
-                            .into(),
-                    );
-                }
-            }
-        }
-        Ok(())
     }
     fn machine(&self, name: &str) -> Result<Machine> {
         if !valid_name(name) {
@@ -630,6 +414,13 @@ impl Session {
 /// fermé de `browse`. Les relations ne sont chargées que pour une fiche.
 pub(super) fn browse(request: &browse::Request, stop: &(dyn Fn() -> bool + Sync)) -> Data {
     let session = Session::open()?;
+    let check = || {
+        if stop() {
+            Err(browse::CANCELLED.to_owned())
+        } else {
+            Ok(())
+        }
+    };
     let mut rows = browse::Rows::new(request);
     let branch = request.kind == browse::Kind::Branch;
     let detail = request.id.is_some();
@@ -649,7 +440,7 @@ pub(super) fn browse(request: &browse::Request, stop: &(dyn Fn() -> bool + Sync)
             browse::Kind::Branch.filter(),
             &["distinguishedName"],
             LDAP_SCOPE_BASE,
-            stop,
+            &check,
             |e| {
                 valid = e.dn()?.eq_ignore_ascii_case(&request.base);
                 Ok(true)
@@ -685,7 +476,7 @@ pub(super) fn browse(request: &browse::Request, stop: &(dyn Fn() -> bool + Sync)
         &request.filter(),
         &keys,
         scope,
-        stop,
+        &check,
         |entry| {
             let mut object = browse::Object {
                 guid: entry.guid()?,
@@ -713,9 +504,7 @@ pub(super) fn browse(request: &browse::Request, stop: &(dyn Fn() -> bool + Sync)
             rows.push(object)
         },
     )?;
-    if stop() {
-        return Err(browse::CANCELLED.into());
-    }
+    check()?;
     rows.finish()
 }
 

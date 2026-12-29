@@ -1,6 +1,6 @@
-# WAPTEXT Config 1.1.7
+# WAPTEXT Config 1.1.8
 
-L’atelier est inclus dans **WAPTEXT-3.5-8-Portable-x64.zip**. Extrayez tout le ZIP dans un dossier Windows local accessible en écriture. Ouvrez `Config/WAPTEXT-Config.exe` pour préparer les lieux, les codes, la préproduction et le thème sans connexion au serveur ni à l’annuaire. Laissez le chargeur `WebView2Loader.dll` à côté de l’exécutable et conservez les licences. Le moteur WebView2 doit être disponible sur le poste.
+L’atelier est inclus dans **WAPTEXT-3.5-9-Portable-x64.zip**. Extrayez tout le ZIP dans un dossier Windows local accessible en écriture. Ouvrez `Config/WAPTEXT-Config.exe` pour préparer les lieux, les codes, la préproduction et le thème sans connexion au serveur WAPT. L’analyse peut compléter les codes en consultant l’annuaire du domaine Windows en lecture seule. Laissez le chargeur `WebView2Loader.dll` à côté de l’exécutable et conservez les licences. Le moteur WebView2 doit être disponible sur le poste.
 
 Pour modifier directement le dossier portable, ouvrez plutôt `WAPTEXT.exe` à la racine et choisissez **Configuration → Configuration portable**. La console enregistre chaque réglage validé à côté de cet exécutable. L’atelier sert à préparer un nouveau fichier séparément et conserve les fichiers existants.
 
@@ -24,6 +24,12 @@ Sélectionnez le fichier des lieux et la configuration des codes. Lancez **Analy
 
 Le lecteur conserve le code explicite d’une fiche. Il compare ensuite les noms et alias aux libellés de la configuration, puis aux motifs de sites. Un nom exact prime sur un motif. Les codes et les services trouvés sont enregistrés dans le fichier maître. Les motifs et les libellés de services restent dans leurs fichiers d’origine. Un site ordinaire sans correspondance reste sans code.
 
+**Codes provenant de l’annuaire.** Si la configuration contient des racines `OUSite` du domaine du poste Windows, l’analyse des deux fichiers lit automatiquement les unités d’organisation (OU) directement sous ces racines. Elle rapproche les OU des lieux par nom ou alias. Les sous-unités de services restent hors de cette lecture.
+
+Lorsqu’aucun code explicite, nom exact ou motif ne donne le code d’une OU de site ordinaire, l’atelier lit son suffixe alphabétique selon `NamingConvention.Widths.Site` (1 à 4 lettres, 2 par défaut). Par exemple, l’OU fictive `AgenceMN` donne **MN**. Cette règle exclut l’OU de préproduction, ses alias techniques et les noms tirés du seul fichier des lieux.
+
+Pour rester hors ligne, décochez **Lire les OU de sites du domaine Windows** avant de lancer l’analyse. Si le domaine diffère ou si l’annuaire est inaccessible, vérifiez le bilan. Vous pouvez exporter les correspondances trouvées dans les fichiers ou relancer l’analyse sur un poste du domaine disposant des droits de lecture. Le JSON et le ZIP conservent les codes résolus sans les chemins d’annuaire. Aucun troisième fichier n’est nécessaire.
+
 ## Vérifier les rattachements
 
 La configuration des codes et de préproduction peut être importée seule ou avec le CSV des sites. Le lecteur reconnaît la configuration brute et l’enveloppe d’export de schéma 1. Il rapproche les tags littéraux et les sites déclarés. Si l’unité de préproduction se trouve sous un site identifié par son code, son code est rattaché à ce site. Les chemins d’annuaire restent exclus du fichier maître.
@@ -38,7 +44,7 @@ Pour indiquer une autre destination ou la définir si elle manque, saisissez son
 
 Les rattachements sont inclus dans la rubrique `sites` du fichier maître, dans la liste `linkedCodes` de la destination. Le ZIP contient le même fichier. Aucun fichier de rattachement complémentaire n’est nécessaire.
 
-## Utiliser le fichier unique avec WAPTEXT 3.5-8
+## Utiliser le fichier unique avec WAPTEXT 3.5-9
 
 1. Fermez la console. Repérez la racine du dossier extrait, au même niveau que `WAPTEXT.exe`, `waptext-cli.exe` et `WAPTEXT.portable`. Sauvegardez en lieu sûr le fichier maître déjà présent avant de le remplacer.
 2. Placez `WAPTEXT-Master.json` à cette racine, en dehors du sous-dossier `Config`. Vous pouvez aussi créer directement le fichier dans la racine si celle-ci ne contient encore aucun fichier de ce nom. Seul le JSON est nécessaire à la console. Gardez les sources et le fichier de choix dans votre espace de préparation.

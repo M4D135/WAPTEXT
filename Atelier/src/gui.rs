@@ -7,7 +7,7 @@ use std::{
     os::windows::fs::MetadataExt,
     path::{Component, Path, PathBuf, Prefix},
 };
-use waptext_config::{Export, MASTER_NAME};
+use waptext_config::{Export, Session, MASTER_NAME};
 use windows::{
     core::{w, Result as WinResult, HRESULT, HSTRING},
     Win32::{
@@ -156,36 +156,39 @@ fn open_folder(path: &Path, format: Export) -> Result<(), String> {
 }
 
 pub fn run() -> Result<(), String> {
-    let mut session = waptext_config::Session::installed();
     let mut recent: Option<(PathBuf, Export)> = None;
-    window::run(move |owner, raw| {
-        // Seule cette commande fixe peut réutiliser la destination du sélecteur natif.
-        if raw == r#"{"op":"openFolder"}"# {
-            return match recent.as_ref() {
-                Some((path, format)) => match open_folder(path, *format) {
-                    Ok(()) => json!({"ok":true,"opened":true}),
+    window::run(
+        Session::installed(),
+        Session::handle,
+        move |owner, session, raw| {
+            // Seule cette commande fixe peut réutiliser la destination du sélecteur natif.
+            if raw == r#"{"op":"openFolder"}"# {
+                return Some(match recent.as_ref() {
+                    Some((path, format)) => match open_folder(path, *format) {
+                        Ok(()) => json!({"ok":true,"opened":true}),
+                        Err(error) => json!({"ok":false,"error":error}),
+                    },
+                    None => json!({"ok":false,"error":"Aucun export à afficher."}),
+                });
+            }
+            recent = None;
+            // Les autres demandes passent à Session::handle sur le fil de travail.
+            let format = Export::command(raw)?;
+            Some(
+                match session
+                    .verified_export(format)
+                    .and_then(|bytes| save(owner, format, &bytes))
+                {
+                    Ok((path, size)) => {
+                        let receipt = json!({"ok":true,"exported":true,"path":path,"bytes":size});
+                        recent = Some((path, format));
+                        receipt
+                    }
                     Err(error) => json!({"ok":false,"error":error}),
                 },
-                None => json!({"ok":false,"error":"Aucun export à afficher."}),
-            };
-        }
-        recent = None;
-        if let Some(format) = Export::command(raw) {
-            match session
-                .verified_export(format)
-                .and_then(|bytes| save(owner, format, &bytes))
-            {
-                Ok((path, size)) => {
-                    let receipt = json!({"ok":true,"exported":true,"path":path,"bytes":size});
-                    recent = Some((path, format));
-                    receipt
-                }
-                Err(error) => json!({"ok":false,"error":error}),
-            }
-        } else {
-            session.handle(raw)
-        }
-    })
+            )
+        },
+    )
 }
 
 #[cfg(test)]
