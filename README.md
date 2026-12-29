@@ -1,12 +1,29 @@
 # WAPTEXT
 
-## [⬇ Télécharger WAPTEXT 3.5-10 · ZIP portable Windows x64](https://github.com/M4D135/WAPTEXT/releases/download/v3.5-10/WAPTEXT-3.5-10-Portable-x64.zip)
+## [⬇ Télécharger WAPTEXT 3.5-11 · ZIP portable Windows x64](https://github.com/M4D135/WAPTEXT/releases/download/v3.5-11/WAPTEXT-3.5-11-Portable-x64.zip)
 
 Extrayez **tout le ZIP** dans un dossier local accessible en écriture et lancez **`WAPTEXT.exe`**. La console, la ligne de commande et WAPTEXT Config sont réunies dans ce dossier. Aucun programme d’installation à lancer. Le moteur Microsoft Edge WebView2 Evergreen est requis. Les exécutables sont non signés.
 
-[Empreinte SHA-256](https://github.com/M4D135/WAPTEXT/releases/download/v3.5-10/SHA256.txt) · [Notes de version](https://github.com/M4D135/WAPTEXT/releases/tag/v3.5-10) · [Guide du technicien](https://github.com/M4D135/WAPTEXT/blob/v3.5-10/GUIDE.txt) · [Recette Windows](https://github.com/M4D135/WAPTEXT/blob/v3.5-10/docs/RECETTE-WINDOWS.md)
+[Empreinte SHA-256](https://github.com/M4D135/WAPTEXT/releases/download/v3.5-11/SHA256.txt) · [Notes de version](https://github.com/M4D135/WAPTEXT/releases/tag/v3.5-11) · [Guide du technicien](https://github.com/M4D135/WAPTEXT/blob/v3.5-11/GUIDE.txt) · [Recette Windows](https://github.com/M4D135/WAPTEXT/blob/v3.5-11/docs/RECETTE-WINDOWS.md)
 
-### [Supervision et présentations](https://github.com/M4D135/WAPTEXT/blob/v3.5-10/docs/SUPERVISION.md)
+### Rapports et widgets
+
+Après la connexion WAPT, **Requêtes WAPT → Rapport** et **Tableau de bord → Ajouter un widget** affichent les titres disponibles pour votre compte. Cherchez un nom ou tapez `#24` dans le catalogue des widgets pour viser le numéro 24. Cette lecture ne lance aucun rapport. [Utiliser les rapports dans Supervision](https://github.com/M4D135/WAPTEXT/blob/v3.5-11/docs/SUPERVISION.md#choisir-les-sources-et-actualiser-les-chiffres)
+
+### Dépannage des comptes
+
+Dans **Annuaire → Explorateur AD**, ouvrez le nom puis **Lire la fiche et les groupes**. Si les conditions sont réunies, vous pouvez réactiver un compte utilisateur ou ordinateur et déverrouiller un compte utilisateur. Contrôlez le compte et son emplacement avant de confirmer. [Actions, droits et limites](https://github.com/M4D135/WAPTEXT/blob/v3.5-11/docs/ANNUAIRE.md#dépanner-un-compte)
+
+### [Sites et lieux](https://github.com/M4D135/WAPTEXT/blob/v3.5-11/docs/CONFIGURATION.md#vérifier-le-site-métier)
+
+Dans **Configuration → Sites et lieux**, ouvrez **Modifier** sur le lieu de destination. Renseignez **Code site** et les **Codes rattachés à ce site**, puis vérifiez l’aperçu. Dès la confirmation, les effectifs et la liste des postes sans coordonnées tiennent compte de la nouvelle règle sur le relevé courant. Aucun code service à saisir.
+
+- Si la préproduction est détectée sans destination ni coordonnées, contrôlez **Site de destination** puis cliquez sur **Vérifier le rattachement** et confirmez. La ligne de préproduction indique le site qui compte les postes et ses coordonnées.
+- Cliquez sur un en-tête pour trier les lieux. Un second clic inverse l’ordre.
+- Dans **Modifier**, choisissez **Dupliquer** pour reprendre la commune et les coordonnées, ou **Supprimer** pour examiner les conséquences avant de confirmer. La suppression concerne uniquement la fiche du lieu.
+- Pour rechercher une adresse publique, ouvrez **Chercher sur Google Maps**. Seul le texte saisi dans la recherche est transmis à Google à votre demande. Copiez le couple latitude et longitude depuis la carte et collez-le dans la fiche.
+
+### [Supervision et présentations](https://github.com/M4D135/WAPTEXT/blob/v3.5-11/docs/SUPERVISION.md)
 
 **Pour essayer sans serveur**, ouvrez **Parc → Supervision → Essayer la démonstration**, puis **Présenter**. La console propose des diapositives à partir de 2 844 postes fictifs. L’essai laisse votre configuration intacte.
 
@@ -26,21 +43,21 @@ Pour créer une copie, choisissez **Exporter une copie ailleurs…** ou ouvrez *
 
 **Mise à jour** — Fermez la console. Extrayez la nouvelle version dans un autre dossier, gardez `WAPTEXT.portable` et copiez votre éventuel fichier maître près de `WAPTEXT.exe`.
 
-[Formats et fusion des sites](https://github.com/M4D135/WAPTEXT/blob/v3.5-10/docs/CONFIGURATION.md) · [Exemples pour Config](https://github.com/M4D135/WAPTEXT/blob/v3.5-10/Atelier/README.md)
+[Formats et fusion des sites](https://github.com/M4D135/WAPTEXT/blob/v3.5-11/docs/CONFIGURATION.md) · [Exemples pour Config](https://github.com/M4D135/WAPTEXT/blob/v3.5-11/Atelier/README.md)
 
 **Les fichiers de configuration sont privés et non chiffrés.** Gardez-les hors des dépôts et des téléchargements publics.
 
 ### Piloter le parc
 
-- **Postes** réunit l’inventaire, les filtres par site et les échanges de listes. La sélection suit la navigation entre les vues. [Sites et carte](https://github.com/M4D135/WAPTEXT/blob/v3.5-10/docs/CARTE.md) ouvre la liste des sites et affiche la carte à la demande.
-- [Lots et vagues](https://github.com/M4D135/WAPTEXT/blob/v3.5-10/docs/CAMPAGNES.md) permet de préparer une sélection, un pilote et les vagues suivantes.
-- [Suivi et requêtes](https://github.com/M4D135/WAPTEXT/blob/v3.5-10/docs/SUIVI-REQUETES.md) décrit la file, les journaux disponibles par paquet et l’assistant de requêtes WAPT.
+- **Postes** réunit l’inventaire, les filtres par site et les échanges de listes. La sélection suit la navigation entre les vues. [Sites et carte](https://github.com/M4D135/WAPTEXT/blob/v3.5-11/docs/CARTE.md) ouvre la liste des sites et affiche la carte à la demande.
+- [Lots et vagues](https://github.com/M4D135/WAPTEXT/blob/v3.5-11/docs/CAMPAGNES.md) permet de préparer une sélection, un pilote et les vagues suivantes.
+- [Suivi et requêtes](https://github.com/M4D135/WAPTEXT/blob/v3.5-11/docs/SUIVI-REQUETES.md) décrit la file, les journaux disponibles par paquet et l’assistant de requêtes WAPT.
 
 ---
 
 ## Sources de la branche principale
 
-La branche `main` conserve le code de référence **3.4-1**. Le [code de la version portable 3.5-10](https://github.com/M4D135/WAPTEXT/tree/v3.5-10) est disponible dans son tag. Les indications suivantes concernent les sources de cette branche.
+La branche `main` conserve le code de référence **3.4-1**. Le [code de la version portable 3.5-11](https://github.com/M4D135/WAPTEXT/tree/v3.5-11) est disponible dans son tag. Les indications suivantes concernent les sources de cette branche.
 
 Le moteur, le client en ligne de commande et les installateurs sont en Rust. Les vues WebView2 emploient HTML, CSS et JavaScript. Les points d’entrée de l’agent WAPT restent en Python. Aucun exécutable PowerShell n’est requis par l’application.
 
