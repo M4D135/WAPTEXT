@@ -11,7 +11,65 @@ enum Input {
     Geographic,
 }
 
-fn project(raw: &str) -> Result<(Value, Input), String> {
+// Le choix d’un fichier n’exige pas que le second soit déjà chargé.
+// Conserver la projection et ses règles, jamais le document d’origine.
+#[derive(Clone)]
+pub(crate) struct Source {
+    pub(crate) data: Value,
+    kind: Input,
+    catalog: pesto::Catalog,
+}
+
+impl Source {
+    pub(crate) fn waiting(&self) -> bool {
+        self.catalog.has_rules() && self.data["places"].as_array().is_some_and(Vec::is_empty)
+    }
+    pub(crate) fn labels(&self) -> BTreeSet<String> {
+        if self.kind != Input::Geographic {
+            return BTreeSet::new();
+        }
+        labels(&self.data)
+    }
+    pub(crate) fn pair(&self, other: &Self) -> Data {
+        let geographic = |source: &Self| {
+            source.kind == Input::Geographic
+                || source.data["places"].as_array().is_some_and(|rows| {
+                    rows.iter()
+                        .any(|r| coords(r).is_some() || !string(&r["town"]).is_empty())
+                })
+        };
+        let (first, second) = if !geographic(self) && geographic(other) {
+            (other, self)
+        } else {
+            (self, other)
+        };
+        if (first.waiting() || second.waiting()) && first.kind != Input::Geographic {
+            return Err(NEED_PLACES.into());
+        }
+        let mut next = merge(&first.data, &second.data, second.kind, "complete")?;
+        if first.kind == Input::Geographic {
+            pesto::Catalog::apply(
+                &[(1, &second.catalog)],
+                next["places"].as_array_mut().ok_or(INVALID)?,
+                &first.labels(),
+            )?;
+        }
+        check(&next)?;
+        Ok(next)
+    }
+}
+
+fn labels(data: &Value) -> BTreeSet<String> {
+    data["places"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|r| string(&r["label"]).to_owned())
+        .collect()
+}
+
+pub(crate) fn project(raw: &str) -> Result<Source, String> {
+    let mut catalog = pesto::Catalog::default();
     let text = raw.trim().trim_start_matches('\u{feff}').trim_start();
     let (data, kind) = if !text.starts_with('{') {
         (glpi::csv(text)?, Input::Geographic)
@@ -21,9 +79,9 @@ fn project(raw: &str) -> Result<(Value, Input), String> {
             return Err(INVALID.into());
         }
         if value["kind"] == "pesto.references" {
-            (pesto::references(&value)?, Input::Directory)
+            (pesto::references(&value, &mut catalog)?, Input::Directory)
         } else if pesto::recognizes(&value) {
-            (pesto::parse(&value)?, Input::Directory)
+            (pesto::directory(&value, &mut catalog)?, Input::Directory)
         } else if glpi::recognizes(&value) {
             (glpi::parse(&value)?, Input::Geographic)
         } else {
@@ -32,7 +90,17 @@ fn project(raw: &str) -> Result<(Value, Input), String> {
     };
     check(&data)?;
     unambiguous(&data)?;
-    Ok((data, kind))
+    if data["places"].as_array().is_some_and(Vec::is_empty)
+        && !catalog.has_rules()
+        && kind != Input::Native
+    {
+        return Err(INVALID.into());
+    }
+    Ok(Source {
+        data,
+        kind,
+        catalog,
+    })
 }
 
 pub(super) fn combine(before: &Value, texts: &[&str], mode: &str) -> Data {
@@ -40,34 +108,38 @@ pub(super) fn combine(before: &Value, texts: &[&str], mode: &str) -> Data {
     if !matches!(mode, "complete" | "keep" | "replace" | "all") {
         return Err("Choix de fusion invalide.".into());
     }
-    let mut both = false;
-    let (incoming, kind) = match texts {
-        [one] => project(one)?,
-        [one, two] => {
-            let mut first = project(one)?;
-            let mut second = project(two)?;
-            // Une projection WAPTEXT-Sites-1 peut déjà avoir perdu la trace
-            // du format d'origine. Le lieu géographique reste le libellé
-            // principal et le nom de configuration devient alors un alias.
-            let geographic = |(data, kind): &(Value, Input)| {
-                *kind == Input::Geographic
-                    || data["places"].as_array().is_some_and(|rows| {
-                        rows.iter()
-                            .any(|r| coords(r).is_some() || !string(&r["town"]).is_empty())
-                    })
-            };
-            if !geographic(&first) && geographic(&second) {
-                std::mem::swap(&mut first, &mut second)
+    let (mut next, kind, both) = match texts {
+        [one] => {
+            let item = project(one)?;
+            let mut next = merge(before, &item.data, item.kind, mode)?;
+            if item.catalog.has_rules() && mode == "complete" {
+                pesto::Catalog::apply(
+                    &[(1, &item.catalog)],
+                    next["places"].as_array_mut().ok_or(INVALID)?,
+                    &labels(before),
+                )?;
+                check(&next)?;
             }
-            both = first.1 == Input::Geographic && second.1 == Input::Directory;
+            if item.catalog.has_rules() && next["places"].as_array().is_some_and(Vec::is_empty) {
+                return Err(NEED_PLACES.into());
+            }
+            (next, item.kind, false)
+        }
+        [one, two] => {
+            let first = project(one)?;
+            let second = project(two)?;
+            let both = matches!(
+                (first.kind, second.kind),
+                (Input::Geographic, Input::Directory) | (Input::Directory, Input::Geographic)
+            );
             (
-                merge(&first.0, &second.0, second.1, "complete")?,
+                merge(before, &first.pair(&second)?, Input::Native, mode)?,
                 Input::Native,
+                both,
             )
         }
         _ => return Err("Choisissez une ou deux sources de sites.".into()),
     };
-    let mut next = merge(before, &incoming, kind, mode)?;
     // Dans Sites et lieux, les deux fichiers peuvent être validés en deux
     // étapes. Ne pas recalculer une règle à la relecture du format portable.
     if both

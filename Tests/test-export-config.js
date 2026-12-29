@@ -9,7 +9,7 @@ function mock(){
  const pages={
   Pack:'<form><button data-op="exportPortable">Exporter</button><button data-op="applyPortable">Appliquer</button><button data-op="preview">Préparer le ZIP</button><button data-op="loadMap">Importer</button></form>',
   Reglages:'<form><button data-op="export">Exporter le profil</button></form>',
-  Lieux:'<form><button data-op="exportPlaces">Exporter les sites</button></form>'
+  Lieux:'<form><button data-op="importPlaces">Importer des sites</button><button data-op="exportPlaces">Exporter les sites</button></form><table><tbody></tbody></table>'
  };
  window.calls=[];window.outcome='ok';
  window.chrome=window.chrome||{};
@@ -23,6 +23,7 @@ function mock(){
    window.calls.push(structuredClone(v));
    const data={module,revision,html:pages[module]};
    if(form.op==='open')return reply(data);
+   if(form.op==='importPlaces')return reply({...data,html:data.html.replace('<tbody>','<tbody><tr><td>Atelier</td></tr>')});
    if(form.op==='preview')return reply({...data,html:'<button data-op="save" data-key="1">Créer le ZIP</button>'});
    if(form.op==='applyPortable')return reply({...data,message:'Configuration mise à jour.',html:'<div class="ws-alert">Configuration mise à jour.</div>'+data.html});
    const outcome=window.outcome;
@@ -99,6 +100,12 @@ function mock(){
    await run(key);await check(filename);await run('revealExport');await check(filename);
    await run(key,'cancel');await rejected(/annulée/)
   }
+  const tip=current.locator('#placesImportHelp');
+  assert.equal(await op('importPlaces').getAttribute('aria-describedby'),'placesImportHelp');
+  assert.match(await tip.innerText(),/ensemble dans Configuration portable.*lieux avant les règles/);
+  await run('importPlaces');
+  assert.equal(await tip.count(),0);
+  assert.equal(await op('importPlaces').getAttribute('aria-describedby'),null);
   assert.deepEqual(failures,[]);
   console.log('Exports de configuration, ZIP, profil et sites. Chemin, taille, ouverture du dossier, annulation et refus des confirmations invalides vérifiés hors ligne.')
  }finally{await browser.close()}

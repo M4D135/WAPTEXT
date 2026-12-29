@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-7CFniirVke3hfumwaE8rduqPNORFZZCvAEJvn43eKJc='; style-src 'unsafe-inline'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-KhMx4KMCbVjrXYRlq9vBD17NtO+oJFG8bO/xscXO8Z8='; style-src 'unsafe-inline'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>WAPTEXT · Atelier de configuration</title>
 <style>
 :root{color-scheme:light;--bg:#f4f6fb;--paper:#fff;--soft:#f4f7fc;--ink:#17243a;--sub:#55657b;--rule:#dbe3ee;--accent:#1559c9;--wash:#eaf2ff;--green:#067259;--mint:#e1f7ed;--warn:#984607;--gold:#fff2dc;--danger:#ad2644;--shadow:0 3px 8px #18325b06;font:14px/1.48 "Segoe UI Variable","Segoe UI",sans-serif}
@@ -141,7 +141,7 @@ td:nth-child(3){font-variant-numeric:tabular-nums;min-width:90px}
   <div class="stack">
    <section class="card">
     <div class="bar"><div class="row"><span class="step">3</span><h2>Vérification</h2></div><span class="pill" id="state">En attente</span></div>
-    <small>Pour WAPTEXT 3.5-7, placez le fichier JSON seul à côté de WAPTEXT.exe. Le ZIP contient aussi vos choix de fusion et les fichiers à importer séparément. Gardez ces exports privés.</small>
+    <small>Pour WAPTEXT 3.5-8, placez le fichier JSON seul à côté de WAPTEXT.exe. Le ZIP contient aussi vos choix de fusion et les fichiers à importer séparément. Gardez ces exports privés.</small>
     <p id="status" role="status" aria-live="polite">Ajoutez vos sources pour commencer.</p>
     <div id="exportReceipt" hidden>
      <div class="bar"><label for="exportPath">Fichier relu et vérifié</label><strong id="exportSize"></strong></div>
@@ -154,6 +154,7 @@ td:nth-child(3){font-variant-numeric:tabular-nums;min-width:90px}
      <small>Pour le référentiel de codes v1, utilisez des noms de sites sans joker. Les libellés de services et les chemins d’annuaire restent privés dans les sources.</small>
     </div>
     <div id="summary" class="summary" hidden><div><strong id="nSource"></strong><small>Sources</small></div><div><strong id="nPlace"></strong><small>Sites</small></div><div><strong id="nGeo"></strong><small>Localisés</small></div><div><strong id="nTheme"></strong><small>Thème</small></div><div><strong id="nPreprod"></strong><small>Préproduction</small></div><div><strong id="nLinked"></strong><small>Codes rattachés</small></div></div>
+    <div class="row" id="coverage" hidden><small id="codedPlaces"></small><button class="low" id="missingCodes" aria-controls="rows" hidden></button></div>
     <div class="warning" id="issues" hidden><h3>Points à vérifier</h3><ul id="warnings"></ul></div>
     <div id="preprodChoice" class="stack" hidden>
       <div class="row"><label class="field grow" id="preprodField">Rattacher la préproduction au site
@@ -220,7 +221,7 @@ $('choiceFile').onchange=async()=>{
  try{post({op:'choices',content:await readFile(file)})}
  catch{fail('Lecture des choix impossible. Sélectionnez WAPTEXT-Choix.json.')}
 };
-let entries=[],report=null,busy='',clean=false;
+let entries=[],report=null,busy='',clean=false,placesOnly=false;
 const selected=()=>entries.filter(e=>e.checked);
 const valid=f=>f.size>0&&f.size<=2*mb;
 function note(message,kind=''){
@@ -273,13 +274,13 @@ function clearPreprodField(){
 }
 function clearReport(){
  clearPreprodField();
- report=null;$('search').value='';$('noCode').checked=$('onlyPreprod').checked=$('onlyLinked').checked=false;
+ report=null;placesOnly=false;$('search').value='';$('noCode').checked=$('onlyPreprod').checked=$('onlyLinked').checked=false;
  for(const id of ['sources','warnings','linksList','pesto','glpi','rows'])$(id).replaceChildren();
  for(const id of ['summary','issues','sourceDetails','pairing','result','preprodChoice'])$(id).hidden=true;
  $('empty').hidden=false;pairs()
 }
 function dirty(newFiles=false){
- clean=false;
+ clean=false;$('coverage').hidden=true;
  if(newFiles)clearReport();
  badge(report?'À recalculer':'En attente',report?'warn':'');
  update();
@@ -323,10 +324,12 @@ const geo=p=>Number.isFinite(p.lat)&&Number.isFinite(p.lon)&&(p.lat!==0||p.lon!=
 const lower=s=>String(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 function table(){
  const rows=report?.master?.sites?.places||[],q=lower($('search').value.trim());
+ const places=placesOnly?new Set(report.glpi.map(s=>s.toLowerCase())):null;
  const fragment=document.createDocumentFragment();
  let n=0;
  for(const [i,p] of rows.entries()){
   const code=codes.get(p.label)??p.code??'';
+  if(places&&!places.has(p.label.toLowerCase()))continue;
   if($('noCode').checked&&code&&code!=='-')continue;
   if($('onlyPreprod').checked&&!preprod(p))continue;
   const services=p.services||[],linked=p.linkedCodes||[],role=preprod(p)?'Préproduction':'';
@@ -371,9 +374,16 @@ function table(){
   td.append(field);tr.append(title,node('td',p.town||'—'),node('td',geo(p)?p.lat.toFixed(5)+' · '+p.lon.toFixed(5):'—'),td);
   fragment.append(tr);n++
  }
- $('rows').replaceChildren(fragment);set('count',n+' / '+rows.length+' sites')
+ $('rows').replaceChildren(fragment);
+ set('count',n+' / '+(places?report.coverage.total+' lieux':rows.length+' sites'))
 }
-$('search').oninput=$('noCode').onchange=$('onlyPreprod').onchange=$('onlyLinked').onchange=table;
+$('search').oninput=$('onlyPreprod').onchange=$('onlyLinked').onchange=table;
+$('noCode').onchange=()=>{placesOnly=false;table()};
+$('missingCodes').onclick=()=>{
+ $('search').value='';$('onlyPreprod').checked=$('onlyLinked').checked=false;
+ placesOnly=$('noCode').checked=true;table();
+ $('noCode').focus();$('noCode').scrollIntoView({block:'center'})
+};
 $('undoCodes').onclick=()=>{codes.clear();remember();dirty();preview()};
 function pairs(){
  $('pairing').hidden=!links.size&&(!report?.pesto.length||!report?.glpi.length);
@@ -434,6 +444,12 @@ function display(data){
  report=data;
  $('empty').hidden=true;$('summary').hidden=false;$('sourceDetails').hidden=false;
  set('nSource',data.sources.length);set('nPlace',rows.length);set('nGeo',rows.filter(geo).length);
+ const {total=0,coded=0}=data.coverage||{};
+ $('coverage').hidden=!total;
+ set('codedPlaces','Codes des lieux · '+coded+' sur '+total);
+ $('missingCodes').hidden=coded>=total;
+ set('missingCodes',(total-coded)+' sans code');
+ if(placesOnly&&coded>=total)placesOnly=$('noCode').checked=false;
  set('nPreprod',rows.filter(preprod).length);
  set('nLinked',rows.reduce((n,p)=>n+(p.linkedCodes?.length||0),0));
  set('nTheme',({dark:'Sombre',light:'Clair',system:'Système'})[data.master.theme]||'—');

@@ -9,7 +9,10 @@ use std::fmt::Write;
 mod glpi;
 pub(crate) mod headquarters;
 mod merge;
+mod pattern;
 mod pesto;
+pub(crate) use merge::{project, Source};
+pub(crate) use pesto::{coverage, NEED_PLACES};
 
 type Places = BTreeMap<String, Place>;
 const INVALID: &str =

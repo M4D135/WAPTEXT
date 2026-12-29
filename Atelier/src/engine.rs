@@ -6,6 +6,8 @@ mod glpi;
 #[path = "../../Rust/src/studio/locations/headquarters.rs"]
 mod headquarters;
 mod naming;
+#[path = "../../Rust/src/studio/locations/pattern.rs"]
+mod pattern;
 // La console et l’atelier lisent les mêmes règles et exécutent les mêmes tests.
 #[path = "../../Rust/src/studio/locations/pesto.rs"]
 mod pesto;
@@ -181,6 +183,7 @@ fn place(v: &Value) -> Data {
     Ok(row)
 }
 struct Source {
+    catalog: pesto::Catalog,
     kind: &'static str,
     rows: Vec<Value>,
     theme: Option<String>,
@@ -190,6 +193,7 @@ fn source(raw: &str) -> Result<Source, String> {
         return Err(BAD.into());
     }
     let s = raw.trim().trim_start_matches('\u{feff}').trim_start();
+    let mut catalog = pesto::Catalog::default();
     let (kind, sites, style) = if !s.starts_with('{') {
         (CSV_PLACES, glpi::csv(s)?, None)
     } else {
@@ -243,13 +247,18 @@ fn source(raw: &str) -> Result<Source, String> {
                     return Err(BAD.into());
                 }
                 return Ok(Source {
+                    catalog,
                     kind: PREFERENCES,
                     rows: vec![],
                     theme: Some(t.to_owned()),
                 });
             }
-            None if v["kind"] == "pesto.references" => (SITE_CODES, pesto::references(&v)?, None),
-            None if pesto::recognizes(&v) => (DIRECTORY_SITES, pesto::parse(&v)?, None),
+            None if v["kind"] == "pesto.references" => {
+                (SITE_CODES, pesto::references(&v, &mut catalog)?, None)
+            }
+            None if pesto::recognizes(&v) => {
+                (DIRECTORY_SITES, pesto::directory(&v, &mut catalog)?, None)
+            }
             None if glpi::recognizes(&v) => (CSV_PLACES, glpi::parse(&v)?, None),
             _ => return Err(BAD.into()),
         }
@@ -268,6 +277,7 @@ fn source(raw: &str) -> Result<Source, String> {
         .map(place)
         .collect::<Result<Vec<_>, _>>()?;
     Ok(Source {
+        catalog,
         kind,
         rows,
         theme: style,
@@ -524,7 +534,7 @@ pub(super) fn preview_in(input: &Value, config_dir: Option<&std::path::Path>) ->
         };
         let projection = match doc.kind {
             SITE_CODES => {
-                "Noms littéraux, codes de sites et de services · libellés de services ignorés"
+                "Noms et motifs des lieux, codes de sites et de services · libellés de services ignorés"
             }
             PREFERENCES => "Thème seul · comptes, widgets et autres préférences ignorés",
             CSV_PLACES => "Lieux, communes, alias et coordonnées · contacts et adresses ignorés",
@@ -552,6 +562,7 @@ pub(super) fn preview_in(input: &Value, config_dir: Option<&std::path::Path>) ->
     } else {
         themes.into_iter().next()
     };
+    let mut catalogs = Vec::new();
     let mut assigned = BTreeMap::<String, String>::new();
     let mut links_used = BTreeSet::new();
     let mut labels = BTreeMap::<String, usize>::new();
@@ -560,6 +571,15 @@ pub(super) fn preview_in(input: &Value, config_dir: Option<&std::path::Path>) ->
     let mut origins: Vec<Vec<Value>> = vec![];
     for (i, doc) in docs.into_iter().enumerate() {
         let n = i + 1;
+        if doc.catalog.has_rules() {
+            if glpi.is_empty() && doc.kind == SITE_CODES {
+                return Err(format!("Fichier {n} · {}", pesto::REFERENCES));
+            }
+            if glpi.is_empty() && doc.rows.is_empty() {
+                return Err(pesto::NEED_PLACES.into());
+            }
+            catalogs.push((n, doc.catalog));
+        }
         for mut row in doc.rows {
             let mut matching = "Nom";
 
@@ -642,6 +662,18 @@ pub(super) fn preview_in(input: &Value, config_dir: Option<&std::path::Path>) ->
                 rows.push(row);
             }
         }
+    }
+    // Les règles ne quittent jamais le lecteur. Les codes résolus suivent
+    // le même traitement que les autres correspondances avant une correction.
+    let rules: Vec<_> = catalogs.iter().map(|(n, c)| (*n, c)).collect();
+    for (n, index) in pesto::Catalog::apply(&rules, &mut rows, &glpi)? {
+        let row = &rows[index];
+        originals
+            .entry(exact(text(&row["label"])))
+            .or_default()
+            .insert(text(&row["code"]).to_owned());
+        origins[index]
+            .push(json!({"source":n,"action":"Code trouvé","via":"Nom ou alias du lieu"}));
     }
     if links_used.len() != links.len() {
         warnings.insert(
@@ -800,7 +832,10 @@ pub(super) fn preview_in(input: &Value, config_dir: Option<&std::path::Path>) ->
         warnings.insert("Le fichier des sites atteint 510 Kio. Réduisez les alias ou les services avant l’export.".into());
         blocked = true;
     }
+    let coverage = pesto::coverage(sites["places"].as_array().ok_or(BAD)?, &glpi)
+        .map(|(coded, total)| json!({"coded":coded,"total":total}));
     Ok(json!({
+        "coverage":coverage,
         "preprodSource":source, "portableTarget":portable_target, "seatTarget":seat_target, "origins":origins,
         "sources":sources,"warnings":warnings,"blocked":blocked,"pesto":pesto,"glpi":glpi,
         "master":{"format":MASTER,"sites":sites,"theme":chosen_theme}
@@ -817,6 +852,67 @@ mod tests {
     fn site(label: &str, code: &str) -> String {
         json!({"format":FMT,"places":[{"label":label,"code":code}]}).to_string()
     }
+    #[test]
+    fn codes_des_lieux_dans_les_deux_ordres_et_sans_invention() {
+        let map = "Site;Alias\nAtelier Ouest;Rivage Bleu\nCampus;École Nord\nMontagne;Alpage";
+        let cfg = json!({"OUSite":[{"Nom":"Organisme","OU":"OU=Org,DC=example"}],
+            "TAGS":[{"Site":"Rivage *","Tag":"QZ"},{"Site":"Rivage Bleu","Tag":"KY"},{"Site":"école [ns]*","Tag":"JW"}],
+            "NameCatalogue":[{"Site":"KY","Service":"012"}],
+            "ReferenceData":{"ServiceLabels":[{"Site":"JW","Service":"027","Name":"EXCLU"}]}});
+        let wrapped =
+            json!({"kind":"pesto.configuration","schema":1,"version":"test","configuration":cfg});
+        for source in [cfg, wrapped] {
+            for files in [
+                json!([map, source.to_string()]),
+                json!([source.to_string(), map]),
+            ] {
+                let result = preview(&json!({"files":files})).unwrap();
+                assert_eq!(result["blocked"], false);
+                assert_eq!(result["coverage"], json!({"coded":2,"total":3}));
+                let rows = result["master"]["sites"]["places"].as_array().unwrap();
+                let at = |s: &str| rows.iter().find(|r| r["label"] == s).unwrap();
+                assert_eq!(at("Atelier Ouest")["code"], "KY");
+                assert_eq!(at("Atelier Ouest")["services"], json!(["012"]));
+                assert_eq!(at("Campus")["code"], "JW");
+                assert_eq!(at("Campus")["services"], json!(["027"]));
+                assert_eq!(at("Montagne")["code"], "");
+                assert_eq!(at("Organisme")["code"], "");
+                for key in ["EXCLU", "DC=", "Rivage *", "TAGS"] {
+                    assert!(!result.to_string().contains(key));
+                }
+            }
+        }
+    }
+    #[test]
+    fn plusieurs_catalogues_dans_les_deux_ordres() {
+        let map = "Site;Alias\nAtelier;Lilas";
+        let cfg = |label: &str, code: &str| {
+            json!({"OUSite":[], "TAGS":[{"Site":label,"Tag":code}]}).to_string()
+        };
+        let large = cfg("Lil*", "YY");
+        let precise = cfg("Lilas", "ZZ");
+        for files in [json!([map, large, precise]), json!([precise, large, map])] {
+            let result = preview(&json!({"files":files})).unwrap();
+            assert_eq!(result["master"]["sites"]["places"][0]["code"], "ZZ");
+        }
+        let other = cfg("Lilas", "WW");
+        assert!(preview(&json!({"files":[map,precise,other]})).is_err());
+    }
+
+    #[test]
+    fn code_explicite_prioritaire_et_conflits_entre_alias() {
+        let map = "Site;Alias\nAtelier Ouest;Rivage Bleu|École";
+        let cfg = json!({"V2DirectorySites":[{"Name":"Atelier Ouest","Code":"JZ","OU":"OU=Ouest,DC=example"}],
+            "TAGS":[{"Site":"Rivage Bleu","Tag":"RT"},{"Site":"École","Tag":"GH"}]});
+        let result = preview(&json!({"files":[map,cfg.to_string()]})).unwrap();
+        assert_eq!(result["master"]["sites"]["places"][0]["code"], "JZ");
+        let bad = json!({"OUSite":[],"TAGS":cfg["TAGS"]});
+        assert!(preview(&json!({"files":[map,bad.to_string()]})).is_err());
+        let refs = json!({"kind":"pesto.references","schema":1,"version":"test","sites":[{"pattern":"Rivage *","code":"QZ"}],"services":[]});
+        let result = preview(&json!({"files":[refs.to_string(),map]})).unwrap();
+        assert_eq!(result["master"]["sites"]["places"][0]["code"], "QZ");
+    }
+
     #[test]
     fn references_litterales_et_reprise_des_liens() {
         let value = json!({"schema":1,"kind":"pesto.references","version":"demo",

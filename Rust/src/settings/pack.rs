@@ -300,8 +300,8 @@ impl Bundle {
 }
 #[derive(Default, Clone)]
 struct Imports {
-    map: Option<Value>,
-    rules: Option<Value>,
+    map: Option<locations::Source>,
+    rules: Option<locations::Source>,
 }
 fn empty() -> Value {
     json!({"format":"WAPTEXT-Sites-1","places":[]})
@@ -309,8 +309,8 @@ fn empty() -> Value {
 impl Imports {
     fn with_file(&self, kind: &str, text: &str) -> Result<Self, String> {
         let mut candidate = self.clone();
-        let data = locations::prepare_import(&empty(), &[text], "complete")?;
-        if rows(&data, "places").is_empty() {
+        let data = locations::project(text)?;
+        if rows(&data.data, "places").is_empty() && !data.waiting() {
             return Err("Aucun site reconnu dans le fichier.".into());
         }
         match kind {
@@ -324,11 +324,14 @@ impl Imports {
     fn combined(&self) -> Result<Option<Value>, String> {
         match (&self.map, &self.rules) {
             (None, None) => Ok(None),
-            (Some(one), None) | (None, Some(one)) => Ok(Some(one.clone())),
-            (Some(a), Some(b)) => {
-                locations::prepare_import(&empty(), &[&a.to_string(), &b.to_string()], "complete")
-                    .map(Some)
-            }
+            (Some(one), None) | (None, Some(one)) => Ok(Some(one.data.clone())),
+            (Some(a), Some(b)) => a.pair(b).map(Some),
+        }
+    }
+    fn waiting(&self) -> bool {
+        match (&self.map, &self.rules) {
+            (Some(one), None) | (None, Some(one)) => one.waiting(),
+            _ => false,
         }
     }
     fn resolve(
@@ -336,6 +339,9 @@ impl Imports {
         previous: Option<&Value>,
         requested: &str,
     ) -> Result<(Option<Value>, Option<String>), String> {
+        if self.waiting() {
+            return Err(locations::NEED_PLACES.into());
+        }
         let mut data = self.combined()?;
         let mut suggestion = None;
         if let Some(sites) = data
@@ -532,9 +538,13 @@ impl State {
         use std::fmt::Write as _;
         let staged = self.imports.map.is_some() || self.imports.rules.is_some();
         let previous = staged.then(portable_sites).flatten();
-        let (combined, suggestion) = self
-            .imports
-            .resolve(previous.as_ref(), &self.preprod_target)?;
+        let waiting = self.imports.waiting();
+        let (combined, suggestion) = if waiting {
+            (None, None)
+        } else {
+            self.imports
+                .resolve(previous.as_ref(), &self.preprod_target)?
+        };
         let effective = suggestion.as_deref().unwrap_or(&self.preprod_target);
         let mut warning = None;
         let projected = if let Some(raw) = &combined {
@@ -584,7 +594,7 @@ impl State {
                 r#"<button class="outline" data-op="load{key}">{label}…</button>"#
             );
             if let Some(source) = v {
-                let size = rows(source, "places").len();
+                let size = rows(&source.data, "places").len();
                 let plural = if size > 1 { "s" } else { "" };
                 let _ = write!(
                     html,
@@ -594,6 +604,10 @@ impl State {
             html.push_str("</div></div>")
         }
         html.push_str("</div>");
+        if waiting {
+            let _ = write!(html, "<p>{}</p></section>", locations::NEED_PLACES);
+            return Ok(json!({"html":html,"message":note}));
+        }
         let mut allow_direct = master::writable();
         let mut target = String::new();
         if let Some(value) = &combined {
@@ -603,6 +617,14 @@ impl State {
                     r#"<div class="ws-alert">Export à vérifier. {} Corrigez la destination ou les fichiers importés.</div>"#,
                     e(&reason)
                 );
+            }
+            for file in [&self.imports.map, &self.imports.rules]
+                .into_iter()
+                .flatten()
+            {
+                if let Some((coded, total)) = locations::coverage(places, &file.labels()) {
+                    let _ = write!(html,"<p><strong>Codes des lieux · {coded} sur {total}</strong> · {} sans code</p>", total-coded);
+                }
             }
             let mut list = String::new();
             let mut attached = 0;
@@ -761,7 +783,7 @@ mod tests {
         assert!(sites_for_save(&empty(), &linked, "XX").is_err());
         assert!(sites_for_save(&empty(), &sites, "AA").is_err());
         let mut screen = State::default();
-        screen.imports.rules = Some(sites);
+        screen.imports.rules = Some(locations::project(&sites.to_string()).unwrap());
         let reply = screen
             .run(
                 &json!({"op":"preview","sites":"1","preprodTarget":" xy "}),
@@ -785,6 +807,94 @@ mod tests {
         assert!(back["html"].as_str().unwrap().contains(r#"value="XY""#));
         screen.run(&json!({"op":"clearRules"}), None).unwrap();
         assert!(screen.preprod_target.is_empty());
+    }
+
+    #[test]
+    fn codes_des_lieux_depuis_les_tags_et_non_depuis_les_initiales() {
+        let map = "Site;Alias\nJardin;École Sud\nMontagne;Prairie\nPort;Quai\nTilleul;Route";
+        let cfg = json!({
+            "OUSite":[{"Nom":"Organisme","OU":"OU=Groupe,DC=example"}],
+            "TAGS":[{"Site":"Éc*","Tag":"RR"},{"Site":"école S?d","Tag":"KZ"},
+                    {"Site":"Pra*","Tag":"TT"},{"Site":"Prairie","Tag":"JB"},
+                    {"Site":"Quai","Tag":"BC"},{"Site":"P*","Tag":"YY"}],
+            "NameCatalogue":[{"Site":"KZ","Service":"005"}],
+            "ReferenceData":{"ServiceLabels":[{"Site":"JB","Service":"018","Name":"CHAMP_EXCLU"}]}
+        });
+        let wrapped =
+            json!({"kind":"pesto.configuration","schema":1,"version":"test","configuration":cfg});
+        let mut initial = None;
+        for data in [cfg, wrapped] {
+            let raw = data.to_string();
+            let a = ("loadMap", map);
+            let b = ("loadRules", raw.as_str());
+            for [(k, first), (l, last)] in [[a, b], [b, a]] {
+                let imports = Imports::default()
+                    .with_file(k, first)
+                    .unwrap()
+                    .with_file(l, last)
+                    .unwrap();
+                let export = imports.for_export("").unwrap().unwrap();
+                assert_eq!(imports.prepared(&empty(), "").unwrap().unwrap(), export);
+                assert_eq!(export["places"][0]["code"], "KZ");
+                assert_eq!(export["places"][0]["services"], json!(["005"]));
+                assert_eq!(export["places"][1]["code"], "JB");
+                assert_eq!(export["places"][1]["services"], json!(["018"]));
+                assert_eq!(export["places"][2]["code"], "BC");
+                assert_eq!(export["places"][3]["code"].as_str().unwrap_or_default(), "");
+                assert_eq!(export["places"][4]["code"], "");
+                assert_eq!(rows(&export, "places").len(), 5);
+                let parts = Parts::parse(&json!({"sites":"1"}), false).unwrap();
+                let pack = parts.collect(None, Some(&export)).unwrap();
+                let file = String::from_utf8(pack.single().unwrap()).unwrap();
+                assert_eq!(master::checked(&file).unwrap()["sites"], export);
+                for k in ["CHAMP_EXCLU", "Éc*", "OU=", "DC=", "TAGS", "NameCatalogue"] {
+                    assert!(!file.contains(k));
+                }
+                if let Some(ref previous) = initial {
+                    assert_eq!(previous, &file);
+                }
+                initial = Some(file);
+                let ui = State {
+                    imports,
+                    ..Default::default()
+                };
+                assert!(ui.render(None, "").unwrap()["html"]
+                    .as_str()
+                    .unwrap()
+                    .contains("Codes des lieux · 3 sur 4"));
+            }
+        }
+    }
+
+    #[test]
+    fn motifs_seuls_attendent_les_lieux_et_leur_remplacement_recalcule_les_codes() {
+        let rules = json!({"TAGS":[{"Site":"Rivage *","Tag":"QZ"}],"NameCatalogue":[{"Site":"QZ","Service":"024"}]});
+        let refs = json!({"kind":"pesto.references","schema":1,"version":"test","sites":[{"pattern":"Rivage *","code":"QZ"}],"services":[{"site":"QZ","code":"024","name":"EXCLU"}]});
+        for doc in [rules, refs] {
+            let first = Imports::default()
+                .with_file("loadRules", &doc.to_string())
+                .unwrap();
+            assert!(first.waiting());
+            assert!(first.for_export("").is_err());
+            assert!(first.prepared(&empty(), "").is_err());
+            let map = "Site;Alias\nAtelier Ouest;Rivage Bleu";
+            let ready = first.with_file("loadMap", map).unwrap();
+            let data = ready.for_export("").unwrap().unwrap();
+            assert_eq!(data["places"][0]["code"], "QZ");
+            assert_eq!(data["places"][0]["services"], json!(["024"]));
+            let bad = format!("{map}\nPlage;Rivage Nord");
+            assert!(ready.with_file("loadMap", &bad).is_err());
+            assert_eq!(ready.for_export("").unwrap().unwrap(), data);
+            let changed = ready
+                .with_file("loadMap", "Site;Alias\nAtelier Ouest;Campagne")
+                .unwrap();
+            let data = changed.for_export("").unwrap().unwrap();
+            assert!(data["places"][0]["code"]
+                .as_str()
+                .unwrap_or_default()
+                .is_empty());
+            assert!(data["places"][0].get("services").is_none());
+        }
     }
 
     #[test]

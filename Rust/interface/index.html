@@ -599,7 +599,7 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
 <aside>
  <div class="brand">
   <svg viewBox="0 0 40 40" aria-hidden="true"><defs><linearGradient id="brand" x2="95%" y2="100%"><stop stop-color="#02bfd2"/><stop offset=".5" stop-color="#1768ff"/><stop offset="1" stop-color="#8156f5"/></linearGradient></defs><rect width="40" height="40" rx="12" fill="url(#brand)"/><path d="M7.5 12 14 29 20 17 26 29 32.5 12" stroke="white" stroke-width="3.5" fill="none"/><circle cx="20" cy="10" r="2.3" fill="#93fbfa"/></svg>
-  <div><strong>WAPTEXT</strong><span>Parc WAPT · 3.5-7</span></div>
+  <div><strong>WAPTEXT</strong><span>Parc WAPT · 3.5-8</span></div>
  </div>
 
  <nav aria-label="Outils" id="nav"></nav>
@@ -1590,6 +1590,15 @@ const studioView=(()=>{
    }
    if(tag.tagName==='INPUT'&&!['number','text','search','checkbox','radio','date','hidden'].includes(tag.type))tag.type='text'
   }
+  if(data.module==='Lieux'&&!template.content.querySelector('tbody tr')){
+   const load=template.content.querySelector('button[data-op="importPlaces"]');
+   if(load?.form){
+    const tip=el('small','','Chargez les deux fichiers ensemble dans Configuration portable. Ici, importez les lieux avant les règles de codes. Les motifs seuls ne sont pas conservés.');
+    tip.id='placesImportHelp';
+    load.setAttribute('aria-describedby',tip.id);
+    load.form.before(tip)
+   }
+  }
   if(data.module==='Terrain'||['Reglages','Lieux','Entreprise','Pack','ClientWapt'].includes(data.module)){
    const tools=el('div','actions');
    for(const [id,title,img] of (data.module==='Terrain'?[['Lieux','Configurer les lieux','settings'],['Postes','Postes','monitor']]:[['Entreprise','Entreprise','settings'],['ClientWapt','Client WAPT','settings'],['Pack','Configuration portable','settings'],['Reglages','Réglages et transferts','list'],['Lieux','Sites et lieux','tree']])){
@@ -2025,7 +2034,7 @@ function receive(event){
    case 'Init':
     window.wxPortableSave=data.portableSave===true;
     displayState.restore(data.style);
-    if(data.enterprise){window.wxEnterprise=data.enterprise;document.querySelector('.brand span').textContent=data.enterprise.label+' · 3.5-7'}
+    if(data.enterprise){window.wxEnterprise=data.enterprise;document.querySelector('.brand span').textContent=data.enterprise.label+' · 3.5-8'}
     if(data.engine)document.querySelector('.brand span').title='Moteur '+data.engine;
     window.wxPins?.init?.(data.pins||[],data.portablePins||[]);initialTarget=str(data.target);initialIP=str(data.ip);$('target').value=initialTarget;
     profileData(data);show(data.page);notice(data.message||'Prêt.');window.wxSource?.init?.(data);break;

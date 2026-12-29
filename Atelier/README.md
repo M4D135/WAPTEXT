@@ -1,6 +1,6 @@
-# WAPTEXT Config 1.1.6
+# WAPTEXT Config 1.1.7
 
-L’atelier est inclus dans **WAPTEXT-3.5-7-Portable-x64.zip**. Extrayez tout le ZIP dans un dossier Windows local accessible en écriture. Ouvrez `Config/WAPTEXT-Config.exe` pour préparer les lieux, les codes, la préproduction et le thème sans connexion au serveur ni à l’annuaire. Laissez le chargeur `WebView2Loader.dll` à côté de l’exécutable et conservez les licences. Le moteur WebView2 doit être disponible sur le poste.
+L’atelier est inclus dans **WAPTEXT-3.5-8-Portable-x64.zip**. Extrayez tout le ZIP dans un dossier Windows local accessible en écriture. Ouvrez `Config/WAPTEXT-Config.exe` pour préparer les lieux, les codes, la préproduction et le thème sans connexion au serveur ni à l’annuaire. Laissez le chargeur `WebView2Loader.dll` à côté de l’exécutable et conservez les licences. Le moteur WebView2 doit être disponible sur le poste.
 
 Pour modifier directement le dossier portable, ouvrez plutôt `WAPTEXT.exe` à la racine et choisissez **Configuration → Configuration portable**. La console enregistre chaque réglage validé à côté de cet exécutable. L’atelier sert à préparer un nouveau fichier séparément et conserve les fichiers existants.
 
@@ -18,6 +18,12 @@ Pour modifier directement le dossier portable, ouvrez plutôt `WAPTEXT.exe` à l
 
 Avant chaque export, l’atelier relit les fichiers cochés et compare le résultat et les choix à l’aperçu. Si la lecture échoue ou si le contenu à exporter a changé, relancez l’analyse. L’atelier refuse les liens, les jonctions et le remplacement d’un fichier existant. Une annulation permet de choisir une autre destination.
 
+## Vérifier les codes des lieux
+
+Sélectionnez le fichier des lieux et la configuration des codes. Lancez **Analyser la sélection**. Le bilan **Codes des lieux** compte uniquement les lieux du fichier géographique. Cliquez sur **sans code** pour afficher les correspondances manquantes.
+
+Le lecteur conserve le code explicite d’une fiche. Il compare ensuite les noms et alias aux libellés de la configuration, puis aux motifs de sites. Un nom exact prime sur un motif. Les codes et les services trouvés sont enregistrés dans le fichier maître. Les motifs et les libellés de services restent dans leurs fichiers d’origine. Un site ordinaire sans correspondance reste sans code.
+
 ## Vérifier les rattachements
 
 La configuration des codes et de préproduction peut être importée seule ou avec le CSV des sites. Le lecteur reconnaît la configuration brute et l’enveloppe d’export de schéma 1. Il rapproche les tags littéraux et les sites déclarés. Si l’unité de préproduction se trouve sous un site identifié par son code, son code est rattaché à ce site. Les chemins d’annuaire restent exclus du fichier maître.
@@ -32,7 +38,7 @@ Pour indiquer une autre destination ou la définir si elle manque, saisissez son
 
 Les rattachements sont inclus dans la rubrique `sites` du fichier maître, dans la liste `linkedCodes` de la destination. Le ZIP contient le même fichier. Aucun fichier de rattachement complémentaire n’est nécessaire.
 
-## Utiliser le fichier unique avec WAPTEXT 3.5-7
+## Utiliser le fichier unique avec WAPTEXT 3.5-8
 
 1. Fermez la console. Repérez la racine du dossier extrait, au même niveau que `WAPTEXT.exe`, `waptext-cli.exe` et `WAPTEXT.portable`. Sauvegardez en lieu sûr le fichier maître déjà présent avant de le remplacer.
 2. Placez `WAPTEXT-Master.json` à cette racine, en dehors du sous-dossier `Config`. Vous pouvez aussi créer directement le fichier dans la racine si celle-ci ne contient encore aucun fichier de ce nom. Seul le JSON est nécessaire à la console. Gardez les sources et le fichier de choix dans votre espace de préparation.
@@ -51,7 +57,7 @@ L’atelier ne modifie ni les droits ni l’annuaire et ne renomme aucun poste. 
 | Autres fichiers de lieux | Tableau simple `Site` et `Termes de détection`, alias encodés ou export JSON avec `Settings.Cities`. Seuls les noms, communes, alias et coordonnées des sites sont conservés. |
 | Sites et unités d’organisation | JSON avec `OUSite` (`Nom`, `OU`) ou `V2DirectorySites` (`Name`, `Code`, `OU`). L’atelier rapproche les entrées portant le même chemin. Il garde le nom de la première unité comme alias et écarte le reste du chemin. Il reconnaît les virgules échappées par `\,` ou `\2C`. Les entrées `TAGS` attribuent un code par correspondance littérale de `Site` et `Tag`. |
 | Renommage et préproduction | Les codes de `NameCatalogue` sont reliés au site par `Site` et `Service`. Les motifs techniques des tags peuvent identifier la préproduction si leurs codes concordent. Les services de `ReferenceData.ServiceLabels` sont lus sans conserver leur libellé. Les sections `OUBase` et `CONF` indiquent le site et le service de préproduction. |
-| Codes de sites | Export natif du référentiel de codes, schéma 1, avec `kind`, `version`, `sites` et `services`. Chaque entrée de `sites` associe un nom littéral `pattern` à un `code`. Les jokers et doublons font refuser le fichier entier. Le tableau `services` peut être vide. Seuls les codes de services reliés à un site sont repris. Les noms de services ne sont pas exportés. |
+| Codes de sites | Export natif du référentiel de codes, schéma 1, avec `kind`, `version`, `sites` et `services`. Chaque entrée de `sites` associe un nom ou motif `pattern` à un `code`. Les motifs à jokers exigent un fichier de lieux. Une règle en double ou un code attribué à deux lieux bloque la fusion. Le tableau `services` peut être vide. Seuls les codes de services reliés à un site sont repris. Les noms de services ne sont pas exportés. |
 | Préférences d’affichage | Export de préférences v1. Seul le thème `light`, `dark` ou `system` est repris. Les comptes, autres préférences et widgets restent exclus. |
 | WAPTEXT | Référentiels `WAPTEXT-Sites-1` et configurations `WAPTEXT-Master-1`. Les fichiers d’affichage se chargent séparément dans la console. |
 

@@ -301,15 +301,18 @@ $towns = @'
 Type;Id;VilleId;Nom;Alias;Latitude;Longitude
 Ville;;;Village;;;
 Site;;Village;Aalys;Campus|Siege;46.5;2.5
-Site;;Village;Atelier Ouest;;46.7;2.1
+Site;;Village;Atelier Ouest;Rivage Bleu;46.7;2.1
 '@
 [IO.File]::WriteAllText($source, $towns)
 $rules = Join-Path $root 'codes et services.json'
 $fixture = @{
     OUBase = @(@{Nom='PREPROD'; OU='OU=Pilote,OU=Autre,DC=example,DC=invalid'})
+    OUSite = @()
     CONF = @(@{PreprodSite='007'})
-    TAGS = @(@{Site='PREPROD'; Tag='BB'})
-    NameCatalogue = @(@{Site='BB'; Service='015'})
+    # Seul l'alias du CSV correspond au motif. Le code ne se deduit
+    # ni du debut ni de la fin du nom du site ou de son alias.
+    TAGS = @(@{Site='PREPROD'; Tag='BB'}, @{Site='Rivage *'; Tag='QZ'})
+    NameCatalogue = @(@{Site='BB'; Service='015'}, @{Site='QZ'; Service='024'})
 }
 [IO.File]::WriteAllText($rules, ($fixture | ConvertTo-Json -Depth 8))
 function Test-WaptextSites([string]$path, [switch]$SitesOnly) {
@@ -327,6 +330,13 @@ function Test-WaptextSites([string]$path, [switch]$SitesOnly) {
         $parent[0].lat -ne 46.5 -or $parent[0].town -cne 'Village' -or $stage[0].services[0] -cne '015' -or
         !$stage[0].preprod -or $stage[0].preprodService -cne $fixture.CONF[0].PreprodSite) {
         throw 'Sites, geographie, rattachement ou services incorrects.'
+    }
+    $ordinary = @($sites | Where-Object { $_.label -ceq 'Atelier Ouest' })
+    if ($ordinary.Count -ne 1 -or $ordinary[0].code -cne 'QZ' -or
+        $ordinary[0].aliases -cnotcontains 'Rivage Bleu' -or $ordinary[0].lat -ne 46.7 -or
+        $ordinary[0].services.Count -ne 1 -or $ordinary[0].services[0] -cne $fixture.NameCatalogue[1].Service -or
+        $text -match 'Rivage \*|"TAGS"\s*:') {
+        throw 'Code, alias ou service du site ordinaire incorrect, ou motif source conserve.'
     }
 }
 function Test-WaptextCopies([string]$json, [string]$zip) {
@@ -441,6 +451,7 @@ Write-Output 'Siege unique du CSV sans identifiants, aucun parent dans la config
 # Le dossier portable doit retrouver le lien sans nouvelle saisie.
 [IO.File]::WriteAllText($source, $towns.Replace('|Siege',''))
 $fixture.CONF[0].PreprodSite = '008'
+$fixture.NameCatalogue[1].Service = '026'
 [IO.File]::WriteAllText($rules, ($fixture | ConvertTo-Json -Depth 8))
 $before = (Get-FileHash $config).Hash
 Test-WaptextConfig 'Config reimport'

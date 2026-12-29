@@ -1,5 +1,5 @@
 //! Projection des sites sans recopier la configuration ni les chemins LDAP.
-use super::{clean, normalize, valid_code, FMT};
+use super::{clean, normalize, pattern::Pattern, valid_code, FMT};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -226,7 +226,7 @@ fn unit_path(raw: &str) -> Result<(String, Vec<String>), String> {
     Ok((result.ok_or(INVALID)?, key))
 }
 
-pub const REFERENCES: &str = "Référentiel de codes invalide. Vérifiez la version, les doublons et les noms de sites. Seuls les noms littéraux sans joker sont acceptés.";
+pub const REFERENCES: &str = "Référentiel de codes invalide. Vérifiez la version, les doublons et les noms de sites. Pour les motifs, ajoutez le fichier des lieux.";
 pub(crate) const SERVICE: &str = "Code service invalide ou ambigu. Vérifiez les paramètres de préproduction et le catalogue des services.";
 
 pub fn recognizes(v: &Value) -> bool {
@@ -293,59 +293,161 @@ fn preprod(place: &mut Value) {
     place["siteType"] = json!("preprod");
 }
 
-// Les motifs PowerShell des TAGS ne sont évalués que sur les alias
-// techniques construits ci-dessous. Aucun motif n'est conservé. Chaque
-// position atteignable de l'alias est visitée sans retour arrière.
-fn matches_stage(pattern: &str, alias: &str) -> Result<bool, String> {
-    const BAD: &str = "Motif de préproduction invalide. Vérifiez les crochets et les plages.";
-    let mut chars = pattern.chars().map(|c| c.to_ascii_uppercase()).peekable();
-    let mut matched = vec![false; alias.len() + 1];
-    matched[0] = true;
-    while let Some(c) = chars.next() {
-        if c == '*' {
-            for i in 1..matched.len() {
-                matched[i] |= matched[i - 1];
-            }
-            continue;
-        }
-        let mut ranges = Vec::new();
-        if c == '[' {
-            loop {
-                let mut start = chars.next().ok_or(BAD)?;
-                if start == ']' && !ranges.is_empty() {
-                    break;
-                }
-                if start == '`' {
-                    start = chars.next().ok_or(BAD)?;
-                }
-                let mut end = start;
-                if chars.peek() == Some(&'-') && chars.clone().nth(1) != Some(']') {
-                    chars.next();
-                    end = chars.next().ok_or(BAD)?;
-                    if end == '`' {
-                        end = chars.next().ok_or(BAD)?;
-                    }
-                    if end < start {
-                        return Err(BAD.into());
-                    }
-                }
-                ranges.push(start..=end);
-            }
-        } else if c != '?' {
-            let literal = if c == '`' {
-                chars.next().unwrap_or(c)
-            } else {
-                c
-            };
-            ranges.push(literal..=literal);
-        }
-        for (i, b) in alias.bytes().enumerate().rev() {
-            matched[i + 1] =
-                matched[i] && (c == '?' || ranges.iter().any(|r| r.contains(&char::from(b))));
-        }
-        matched[0] = false;
+// Seuls les motifs de sites et les couples de codes utiles restent en mémoire
+// pendant la sélection. Aucun motif ne fait partie du fichier portable.
+#[derive(Clone, Default)]
+pub(crate) struct Catalog {
+    exact: BTreeMap<String, String>,
+    patterns: Vec<(Pattern, String)>,
+    services: BTreeMap<String, BTreeSet<String>>,
+}
+
+pub(crate) const CONFLICT: &str = "Plusieurs lieux ou codes correspondent aux mêmes règles. Vérifiez les noms, alias et motifs de sites.";
+pub(crate) const NEED_PLACES: &str =
+    "Ajoutez les lieux pour appliquer les règles de codes de sites.";
+
+impl Catalog {
+    pub(crate) fn has_rules(&self) -> bool {
+        !self.exact.is_empty() || !self.patterns.is_empty()
     }
-    Ok(matched[alias.len()])
+
+    fn keep_service(&mut self, site: &str, value: &Value) -> Result<(), String> {
+        let c = site.trim().to_ascii_uppercase();
+        if self.exact.values().any(|v| *v == c) || self.patterns.iter().any(|(_, v)| *v == c) {
+            self.services.entry(c).or_default().insert(service(value)?);
+        }
+        Ok(())
+    }
+
+    // Sur un nom ou un alias donné, le premier motif le plus précis
+    // l'emporte. Deux alias de même priorité ne doivent pas se contredire.
+    fn find<'a>(
+        &'a self,
+        row: &Value,
+        budget: &mut usize,
+    ) -> Result<Option<(usize, &'a str)>, String> {
+        let names = std::iter::once(&row["label"])
+            .chain(row["aliases"].as_array().into_iter().flatten())
+            .filter_map(Value::as_str)
+            .collect::<Vec<_>>();
+        let mut codes = BTreeSet::new();
+        for name in &names {
+            if let Some(c) = self.exact.get(&name.to_lowercase()) {
+                codes.insert(c.as_str());
+            }
+        }
+        let mut best = None;
+        if codes.is_empty() {
+            for name in names {
+                *budget = budget.checked_sub(self.patterns.len()).ok_or(INVALID)?;
+                let mut winner = None;
+                for (p, c) in &self.patterns {
+                    let score = p.specificity();
+                    if winner.is_none_or(|(n, _)| score > n) && p.matches(name) {
+                        winner = Some((score, c.as_str()));
+                    }
+                }
+                if let Some((score, c)) = winner {
+                    if Some(score) > best {
+                        codes.clear();
+                        best = Some(score);
+                    }
+                    if best == Some(score) {
+                        codes.insert(c);
+                    }
+                }
+            }
+        }
+        if codes.len() > 1 {
+            return Err(CONFLICT.into());
+        }
+        Ok(codes
+            .pop_first()
+            .map(|code| (best.unwrap_or(usize::MAX), code)))
+    }
+
+    // Les lieux doivent venir du fichier géographique. Une unité parente,
+    // une fiche de préproduction et un nom de poste ne sont pas des cibles.
+    pub(crate) fn apply(
+        catalogs: &[(usize, &Self)],
+        rows: &mut [Value],
+        labels: &BTreeSet<String>,
+    ) -> Result<Vec<(usize, usize)>, String> {
+        let mut assigned = Vec::new();
+        if labels.is_empty() || !catalogs.iter().any(|(_, c)| c.has_rules()) {
+            return Ok(assigned);
+        }
+        let mut used = BTreeSet::new();
+        for r in rows.iter() {
+            if let Some(c) = r["code"].as_str().filter(|c| valid_code(c)) {
+                used.insert(c.to_owned());
+            }
+            for c in r["linkedCodes"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+            {
+                used.insert(c.to_owned());
+            }
+        }
+        let mut budget = 1_000_000;
+        for (i, r) in rows.iter_mut().enumerate() {
+            if !labels.contains(r["label"].as_str().unwrap_or_default())
+                || r["preprod"] == true
+                || r["siteType"] == "preprod"
+                || !r["code"].as_str().unwrap_or_default().is_empty()
+            {
+                continue;
+            }
+            // Une règle exacte prime sur les motifs, même si les sources
+            // sont choisies en sens inverse. Refuser les égalités ambiguës.
+            let mut matches = Vec::new();
+            for &(source, catalog) in catalogs {
+                if let Some((score, code)) = catalog.find(r, &mut budget)? {
+                    matches.push((score, code, source));
+                }
+            }
+            if let Some(&(best, c, source)) = matches.iter().max_by_key(|m| m.0) {
+                if matches
+                    .iter()
+                    .any(|&(score, code, _)| score == best && code != c)
+                    || !used.insert(c.to_owned())
+                {
+                    return Err(CONFLICT.into());
+                }
+                r["code"] = json!(c);
+                let services: BTreeSet<_> = catalogs
+                    .iter()
+                    .flat_map(|(_, catalog)| catalog.services.get(c).into_iter().flatten())
+                    .collect();
+                for service in services {
+                    add_service(r, service.clone())?;
+                }
+                assigned.push((source, i));
+            }
+        }
+        Ok(assigned)
+    }
+}
+
+pub(crate) fn coverage(places: &[Value], labels: &BTreeSet<String>) -> Option<(usize, usize)> {
+    if labels.is_empty() {
+        return None;
+    }
+    let coded = places
+        .iter()
+        .filter(|r| {
+            labels.contains(r["label"].as_str().unwrap_or_default())
+                && r["code"].as_str().is_some_and(valid_code)
+        })
+        .count();
+    Some((coded, labels.len()))
+}
+
+#[cfg(test)]
+fn matches_stage(pattern: &str, alias: &str) -> Result<bool, String> {
+    Ok(Pattern::new(pattern)?.matches(alias))
 }
 
 fn alias(place: &mut Value, token: &str) -> Result<(), String> {
@@ -365,7 +467,7 @@ fn alias(place: &mut Value, token: &str) -> Result<(), String> {
     Ok(())
 }
 
-pub fn references(value: &Value) -> Result<Value, String> {
+pub fn references(value: &Value, catalog: &mut Catalog) -> Result<Value, String> {
     fn only(row: &Value, keys: &[&str]) -> bool {
         row.as_object()
             .is_some_and(|obj| obj.keys().all(|k| keys.contains(&k.as_str())))
@@ -387,7 +489,18 @@ pub fn references(value: &Value) -> Result<Value, String> {
         .filter(|v| (1..=250).contains(&v.len()))
         .ok_or(REFERENCES)?
     {
-        let label = name(row["pattern"].as_str().ok_or(REFERENCES)?).map_err(|_| REFERENCES)?;
+        let raw = row["pattern"].as_str().ok_or(REFERENCES)?.trim();
+        let pattern = Pattern::new(raw).map_err(|_| REFERENCES)?;
+        if pattern.is_wildcard() {
+            if !only(row, &["pattern", "code"]) || !labels.insert(raw.to_lowercase()) {
+                return Err(REFERENCES.into());
+            }
+            catalog
+                .patterns
+                .push((pattern, code(&row["code"]).map_err(|_| REFERENCES)?));
+            continue;
+        }
+        let label = name(raw).map_err(|_| REFERENCES)?;
         let c = code(&row["code"]).map_err(|_| REFERENCES)?;
         if !only(row, &["pattern", "code"])
             || !labels.insert(normalize(label))
@@ -415,12 +528,19 @@ pub fn references(value: &Value) -> Result<Value, String> {
         }
         if let Some(i) = codes.get(&site) {
             add_service(&mut places[*i], s)?;
+        } else {
+            catalog.keep_service(&site, &row["code"])?;
         }
     }
     Ok(json!({"format":FMT,"places":places}))
 }
 
-pub fn parse(value: &Value) -> Result<Value, String> {
+#[cfg(test)]
+fn parse(value: &Value) -> Result<Value, String> {
+    directory(value, &mut Catalog::default())
+}
+
+pub fn directory(value: &Value, catalog: &mut Catalog) -> Result<Value, String> {
     // L'enveloppe d'export n'est pas réimportée comme profil. Son empreinte
     // et sa version ne font pas autorité pour la projection des seuls sites.
     let value = if value["kind"] == "pesto.configuration" {
@@ -516,7 +636,20 @@ pub fn parse(value: &Value) -> Result<Value, String> {
         let raw = row["Site"].as_str().unwrap_or_default().trim();
         let Ok(site) = name(raw) else {
             if raw.contains(['*', '?', '[', '`']) {
-                patterns.push((raw, &row["Tag"]));
+                if !tag_names.insert(raw.to_lowercase()) {
+                    return Err(AMBIGUOUS.into());
+                }
+                patterns.push((Pattern::new(raw)?, code(&row["Tag"])?));
+            } else if clean(raw) && !raw.contains(['=', '@', ':']) {
+                // Un libellé de lieu peut, par exemple, contenir une barre.
+                // L’accepter pour la comparaison, sans en créer une fiche.
+                if catalog
+                    .exact
+                    .insert(raw.to_lowercase(), code(&row["Tag"])?)
+                    .is_some()
+                {
+                    return Err(AMBIGUOUS.into());
+                }
             }
             continue;
         };
@@ -536,17 +669,13 @@ pub fn parse(value: &Value) -> Result<Value, String> {
         .as_ref()
         .and_then(|(_, path)| units.get(path))
         .is_some_and(|index| explicit.contains(index));
-    if stage_codes.is_empty() && !explicit_stage && (pre_service.is_some() || pre_unit.is_some()) {
-        for (pattern, tag) in patterns {
-            if pattern.len() > 128 || pattern.chars().any(char::is_control) {
-                return Err(INVALID.into());
-            }
-            for candidate in &special {
-                if matches_stage(pattern, candidate)? {
-                    stage_codes.insert(code(tag)?);
-                    break;
-                }
-            }
+    let seek_stage =
+        stage_codes.is_empty() && !explicit_stage && (pre_service.is_some() || pre_unit.is_some());
+    for (pattern, tag) in patterns {
+        if seek_stage && special.iter().any(|alias| pattern.matches(alias)) {
+            stage_codes.insert(tag);
+        } else {
+            catalog.patterns.push((pattern, tag));
         }
     }
     if stage_codes.len() > 1 {
@@ -599,10 +728,20 @@ pub fn parse(value: &Value) -> Result<Value, String> {
                 if places.len() >= 250 {
                     return Err(INVALID.into());
                 }
+                if let Some(same) = places
+                    .iter_mut()
+                    .find(|row| row["code"] == c && row["preprod"] != true)
+                {
+                    alias(same, site)?;
+                    continue;
+                }
                 places.push(record(site));
                 places.len() - 1
             }
-            None => continue,
+            None => {
+                catalog.exact.insert(site.to_lowercase(), c);
+                continue;
+            }
         };
         if places[index]["code"] == "" {
             places[index]["code"] = json!(c);
@@ -619,6 +758,13 @@ pub fn parse(value: &Value) -> Result<Value, String> {
         } else if places[i]["code"] != c {
             extras.entry(i).or_default().insert(c);
         }
+    }
+    // Filtrer après résolution de l’OU et des alias, quel que soit l’ordre
+    // des motifs. Un code de préproduction ne désigne pas un autre lieu.
+    if let Some(i) = stage {
+        catalog.patterns.retain(|(_, c)| {
+            places[i]["code"] != c.as_str() && !extras.get(&i).is_some_and(|s| s.contains(c))
+        });
     }
 
     // Seule l'OU de préproduction est regroupée sous le site déclaré le
@@ -641,7 +787,7 @@ pub fn parse(value: &Value) -> Result<Value, String> {
     for (i, sources) in extras {
         places[i]["linkedCodes"] = json!(sources);
     }
-    if places.is_empty() || places.len() > 250 {
+    if (places.is_empty() && !catalog.has_rules()) || places.len() > 250 {
         return Err(INVALID.into());
     }
     let mut names = BTreeMap::new();
@@ -684,6 +830,8 @@ pub fn parse(value: &Value) -> Result<Value, String> {
         }
         if let Some(index) = by_code.or(by_name) {
             add_service(&mut places[index], service(&row["Service"])?)?;
+        } else {
+            catalog.keep_service(site, &row["Service"])?;
         }
     }
     // Le référentiel V2 porte des couples de codes. Les libellés de service
@@ -694,6 +842,8 @@ pub fn parse(value: &Value) -> Result<Value, String> {
         };
         if let Some(&index) = codes.get(&site.trim().to_ascii_uppercase()) {
             add_service(&mut places[index], service(&row["Service"])?)?;
+        } else {
+            catalog.keep_service(site, &row["Service"])?;
         }
     }
     let projected = json!({"format":FMT,"places":places});
@@ -762,6 +912,27 @@ mod tests {
         let result = parse(&cfg).unwrap();
         assert_eq!(result["places"][0]["code"], "DD");
         assert!(linked_codes(&result).unwrap().is_empty());
+    }
+
+    #[test]
+    fn les_motifs_du_code_de_preproduction_ne_ciblent_pas_les_lieux() {
+        let mut cfg = json!({
+            "OUBase":[{"Nom":"PREPROD","OU":"OU=Pilote,DC=example"}],
+            "V2DirectorySites":[{"Name":"Pilote","Code":"XX","OU":"OU=Pilote,DC=example"}],
+            "TAGS":[{"Site":"Su*","Tag":"XX"},{"Site":"*","Tag":"XX"},{"Site":"Jardin*","Tag":"QW"}]
+        });
+        for _ in 0..2 {
+            let mut catalog = Catalog::default();
+            let mut sites = directory(&cfg, &mut catalog).unwrap();
+            let rows = sites["places"].as_array_mut().unwrap();
+            rows.extend([record("Jardin"), record("Sud")]);
+            let labels = BTreeSet::from(["Jardin".to_owned(), "Sud".to_owned()]);
+            Catalog::apply(&[(1, &catalog)], rows, &labels).unwrap();
+            assert_eq!(rows[0]["code"], "XX");
+            assert_eq!(rows[1]["code"], "QW");
+            assert_eq!(rows[2]["code"], "");
+            cfg.as_object_mut().unwrap().remove("V2DirectorySites");
+        }
     }
 
     #[test]

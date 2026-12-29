@@ -64,16 +64,21 @@ const samples=path.join(__dirname,'Exemples');
    assert.ok((await page.textContent('#sources')).includes(label),label)
   }
   assert.equal(await page.textContent('#nPlace'),'2');assert.equal(await page.textContent('#nTheme'),'Sombre');
+  assert.equal(await page.innerText('#codedPlaces'),'Codes des lieux · 1 sur 2');
+  assert.equal(await page.innerText('#missingCodes'),'1 sans code');
   assert.equal(await page.locator('#rows input').first().inputValue(),'ZA');
   assert.equal(await page.textContent('#nPreprod'),'1');
   assert.match(await page.textContent('#rows'),/Préproduction · service 004/);
   if(process.env.WX_SCREENS)await page.screenshot({path:path.join(process.env.WX_SCREENS,'atelier.png')});
   await page.locator('#rows input').last().fill('ZA');
+  assert(await page.isHidden('#coverage'));
   assert(await page.isDisabled('#export'));assert(await page.isDisabled('#master'));
   await page.click('#preview');await page.waitForSelector('#issues');
   assert(await page.isDisabled('#export'));assert(await page.isDisabled('#master'));
   await page.locator('#rows input').last().fill('BB');
   await page.click('#preview');await page.waitForSelector('#export:enabled');
+  assert.equal(await page.innerText('#codedPlaces'),'Codes des lieux · 2 sur 2');
+  assert(await page.isHidden('#missingCodes'));
   await page.click('#export');await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('enregistrée'));
   assert.equal(exported,1);
   await checkReceipt(zipPath);
@@ -149,6 +154,7 @@ const samples=path.join(__dirname,'Exemples');
   await page.setInputFiles('#files',{name:'codes.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(refs))});
   await page.click('#preview');await page.waitForSelector('#export:enabled');
   assert.match(await page.textContent('#sources'),/Codes de sites/);
+  assert(await page.isHidden('#coverage'));
   assert.match(await page.textContent('#sources'),/libellés de services ignorés/);
   assert.equal(await page.locator('#rows input').first().inputValue(),'ZA');
   assert.doesNotMatch(await page.innerText('body'),/CHAMP_EXCLU|pesto\.references/i);
@@ -186,6 +192,26 @@ const samples=path.join(__dirname,'Exemples');
   assert.equal(exported,3);assert.deepEqual(errors,[]);
   await page.click('#reset');await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('effacés'));
   const siteFile=(name,places)=>({name,mimeType:'application/json',buffer:Buffer.from(JSON.stringify({format:'WAPTEXT-Sites-1',places}))});
+  // Le raccourci cible les lieux importés. La case seule garde sa portée générale.
+  await page.setInputFiles('#files',[
+   {name:'lieux.csv',mimeType:'text/csv',buffer:Buffer.from('Site;Alias\nLilas;Campus\nPrairie;Parc')},
+   siteFile('autre.json',[{label:'Annexe',code:'',town:'',aliases:[]}])
+  ]);
+  await page.click('#preview');await page.waitForSelector('#master:enabled');
+  await page.getByLabel('Code de Lilas',{exact:true}).fill('-');
+  await page.click('#preview');await page.waitForSelector('#master:enabled');
+  assert.equal(await page.innerText('#codedPlaces'),'Codes des lieux · 0 sur 2');
+  await page.fill('#search','Annexe');await page.check('#onlyPreprod');await page.check('#onlyLinked');
+  await page.getByRole('button',{name:'2 sans code',exact:true}).click();
+  assert(await page.isChecked('#noCode'));
+  assert.equal(await page.inputValue('#search'),'');
+  assert(!await page.isChecked('#onlyPreprod'));assert(!await page.isChecked('#onlyLinked'));
+  assert.deepEqual(await page.locator('#rows b').allTextContents(),['Lilas','Prairie']);
+  assert.equal(await page.innerText('#count'),'2 / 2 lieux');
+  await page.uncheck('#noCode');await page.check('#noCode');
+  assert.equal(await page.locator('#rows tr').count(),3);
+  await page.click('#reset');await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('effacés'));
+  assert(await page.isHidden('#coverage'));
   await page.setInputFiles('#files',[
    siteFile('base.json',[{label:'Alpha',code:'AA',town:'Ville',aliases:[],linkedCodes:['BB']},{label:'Beta',code:'BB',town:'',aliases:[]}]),
    siteFile('complement.json',[{label:'Alpha',code:'AA',town:'',aliases:[],linkedCodes:['BB','CC']}])
