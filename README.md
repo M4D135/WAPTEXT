@@ -1,37 +1,38 @@
 # WAPTEXT
 
-## [⬇ Télécharger WAPTEXT 3.5-8 · ZIP portable Windows x64](https://github.com/M4D135/WAPTEXT/releases/download/v3.5-8/WAPTEXT-3.5-8-Portable-x64.zip)
+## [⬇ Télécharger WAPTEXT 3.5-9 · ZIP portable Windows x64](https://github.com/M4D135/WAPTEXT/releases/download/v3.5-9/WAPTEXT-3.5-9-Portable-x64.zip)
 
 Extrayez **tout le ZIP** dans un dossier local accessible en écriture et lancez **`WAPTEXT.exe`**. La console, la ligne de commande et WAPTEXT Config sont réunies dans ce dossier. Aucun programme d’installation à lancer. Le moteur Microsoft Edge WebView2 Evergreen est requis. Les exécutables sont non signés.
 
-[Empreinte SHA-256](https://github.com/M4D135/WAPTEXT/releases/download/v3.5-8/SHA256.txt) · [Notes de version](https://github.com/M4D135/WAPTEXT/releases/tag/v3.5-8) · [Guide du technicien](https://github.com/M4D135/WAPTEXT/blob/v3.5-8/GUIDE.txt) · [Recette Windows](https://github.com/M4D135/WAPTEXT/blob/v3.5-8/docs/RECETTE-WINDOWS.md)
+[Empreinte SHA-256](https://github.com/M4D135/WAPTEXT/releases/download/v3.5-9/SHA256.txt) · [Notes de version](https://github.com/M4D135/WAPTEXT/releases/tag/v3.5-9) · [Guide du technicien](https://github.com/M4D135/WAPTEXT/blob/v3.5-9/GUIDE.txt) · [Recette Windows](https://github.com/M4D135/WAPTEXT/blob/v3.5-9/docs/RECETTE-WINDOWS.md)
 
-### Importer les lieux et leurs codes
+### Retrouver les codes des sites dans Active Directory
 
-1. Dans **Configuration → Configuration portable**, chargez le fichier des lieux et la configuration des codes. Choisissez les deux sources dans l’ordre qui vous convient.
-2. Vérifiez **Codes des lieux**. Pour chaque lieu, WAPTEXT conserve le code explicite ou recherche le nom et les alias dans la configuration. Une correspondance exacte prime sur les motifs. Les sites ordinaires sans correspondance restent sans code. Dans WAPTEXT Config, cliquez sur **sans code** pour les afficher.
-3. Vérifiez **Codes rattachés**. Une destination déclarée dans la source ou déjà enregistrée est prioritaire. À défaut, WAPTEXT recherche un seul siège identifié par son nom ou son alias. Si ce siège n’a pas de code, vérifiez le préfixe unique proposé dans l’aperçu.
-4. Cliquez sur **Enregistrer dans ce dossier portable**. Les lieux, les codes, les services et le rattachement restent ensemble dans `WAPTEXT-Master.json`, à côté de l’exécutable. Les réglages validés sont ensuite enregistrés automatiquement.
+1. Sur un poste du domaine, ouvrez **Configuration → Configuration portable**. Importez **Sites et communes** et **Codes et préproduction** dans l’ordre de votre choix.
+2. Si la configuration indique les branches de sites, WAPTEXT lit leurs unités d’organisation (OU) enfants directes avec votre session Windows. Vérifiez le nombre d’OU lues et **Codes des lieux**. **Relire les OU** relance la recherche. Pour travailler hors ligne, choisissez **Fichiers seuls** avant l’import.
+3. Vérifiez **Codes rattachés** pour la préproduction, puis cliquez sur **Enregistrer dans ce dossier portable**. Les lieux, les codes, les services et les rattachements restent dans `WAPTEXT-Master.json` à côté de l’exécutable. Les réglages validés sont ensuite enregistrés automatiquement.
+
+Les codes déclarés et les règles de la configuration sont prioritaires. À défaut, WAPTEXT lit le suffixe de l’OU de site, deux lettres par défaut. Les initiales du lieu dans le CSV ne servent jamais à coder un site ordinaire. Dans WAPTEXT Config, cliquez sur **sans code** pour retrouver les lieux à vérifier.
 
 Pour créer une copie, choisissez **Exporter une copie ailleurs…** ou ouvrez **Autres réglages et export ZIP**. Vous pouvez aussi lancer **`Config/WAPTEXT-Config.exe`**, choisir les deux fichiers, cliquer sur **Analyser la sélection** puis sur **Créer WAPTEXT-Master.json** ou **Exporter le ZIP**. Les copies conservent le rattachement sans changer le dossier actif.
 
 **Mise à jour** — Fermez la console. Extrayez la nouvelle version dans un autre dossier, gardez `WAPTEXT.portable` et copiez votre éventuel fichier maître près de `WAPTEXT.exe`.
 
-[Formats et fusion des sites](https://github.com/M4D135/WAPTEXT/blob/v3.5-8/docs/CONFIGURATION.md) · [Exemples pour Config](https://github.com/M4D135/WAPTEXT/blob/v3.5-8/Atelier/README.md)
+[Formats et fusion des sites](https://github.com/M4D135/WAPTEXT/blob/v3.5-9/docs/CONFIGURATION.md) · [Exemples pour Config](https://github.com/M4D135/WAPTEXT/blob/v3.5-9/Atelier/README.md)
 
 **Les fichiers de configuration sont privés et non chiffrés.** Gardez-les hors des dépôts et des téléchargements publics.
 
 ### Piloter le parc
 
-- **Postes** réunit l’inventaire, les filtres par site et les échanges de listes. La sélection suit la navigation entre les vues. [Sites et carte](https://github.com/M4D135/WAPTEXT/blob/v3.5-8/docs/CARTE.md) ouvre la liste des sites et affiche la carte à la demande.
-- [Lots et vagues](https://github.com/M4D135/WAPTEXT/blob/v3.5-8/docs/CAMPAGNES.md) permet de préparer une sélection, un pilote et les vagues suivantes.
-- [Suivi et requêtes](https://github.com/M4D135/WAPTEXT/blob/v3.5-8/docs/SUIVI-REQUETES.md) décrit la file, les journaux disponibles par paquet et l’assistant de requêtes WAPT.
+- **Postes** réunit l’inventaire, les filtres par site et les échanges de listes. La sélection suit la navigation entre les vues. [Sites et carte](https://github.com/M4D135/WAPTEXT/blob/v3.5-9/docs/CARTE.md) ouvre la liste des sites et affiche la carte à la demande.
+- [Lots et vagues](https://github.com/M4D135/WAPTEXT/blob/v3.5-9/docs/CAMPAGNES.md) permet de préparer une sélection, un pilote et les vagues suivantes.
+- [Suivi et requêtes](https://github.com/M4D135/WAPTEXT/blob/v3.5-9/docs/SUIVI-REQUETES.md) décrit la file, les journaux disponibles par paquet et l’assistant de requêtes WAPT.
 
 ---
 
 ## Sources de la branche principale
 
-La branche `main` conserve le code de référence **3.4-1**. Le [code de la version portable 3.5-8](https://github.com/M4D135/WAPTEXT/tree/v3.5-8) est disponible dans son tag. Les indications suivantes concernent les sources de cette branche.
+La branche `main` conserve le code de référence **3.4-1**. Le [code de la version portable 3.5-9](https://github.com/M4D135/WAPTEXT/tree/v3.5-9) est disponible dans son tag. Les indications suivantes concernent les sources de cette branche.
 
 Le moteur, le client en ligne de commande et les installateurs sont en Rust. Les vues WebView2 emploient HTML, CSS et JavaScript. Les points d’entrée de l’agent WAPT restent en Python. Aucun exécutable PowerShell n’est requis par l’application.
 
