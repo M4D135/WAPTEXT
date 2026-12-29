@@ -171,6 +171,14 @@ const {chromium}=require('playwright');
   await page.emulateMedia({media:'screen',reducedMotion:'no-preference'});
   await click('Actualiser');assert.deepEqual(await last(),['hosts',true]);
   assert.equal(await count(),2057);
+  const played=await page.evaluate(()=>meterStarts);
+  await page.evaluate(()=>show('Postes'));
+  await load(3);await load(4);
+  assert.equal(await page.evaluate(()=>meterStarts),played);
+  await page.evaluate(()=>show('Parc'));
+  assert.equal(await page.evaluate(()=>meterStarts),played+5);
+  await page.evaluate(()=>{show('Postes');show('Parc')});
+  assert.equal(await page.evaluate(()=>meterStarts),played+5);
   assert.deepEqual(failures,[]);
   console.log('Tableau WAPT OK. 2 000 et 2 057 lignes, indicateurs, versions, filtres, pagination, transferts complets, favoris, déconnexion, 9 largeurs, aucun accès réseau.')
  }finally{await browser.close()}

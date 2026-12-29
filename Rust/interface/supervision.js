@@ -15,7 +15,8 @@
  const input=(value,max=64)=>{const n=el('input');n.value=value;n.maxLength=max;n.autocomplete='off';return n};
  const clean=v=>String(v??'').replace(/[\x00-\x1f\x7f]/g,' ').trim();
  const num=v=>v==null?'—':v.toLocaleString('fr-FR',{maximumFractionDigits:2});
- const pct=(n,total)=>total?num(Math.round(n*1000/total)/10)+' %':'—';
+ const percentFormat=new Intl.NumberFormat('fr-FR',{style:'percent',maximumFractionDigits:1});
+ const pct=(n,total)=>!total?'—':n>0&&n/total<.0005?'< 0,1 %':percentFormat.format(n/total);
  const palette=['#245bda','#089385','#8456d6','#dd7516','#c23967','#4669a7','#59952a','#078cbe'];
  const types={number:'Chiffre clé',bar:'Barres',ring:'Anneau',column:'Colonnes',line:'Courbe',table:'Tableau'};
  const sizes={compact:'Quart',normal:'Moitié',wide:'Pleine largeur'};
@@ -96,7 +97,7 @@
   if(pending||!doc)return;
   const next=clone(doc);
   fn(next.boards.find(b=>b.id===next.active),next);
-  commit(next).then(()=>done?.()).catch(e=>{draw();fail(e)})
+  commit(next).catch(e=>{draw();fail(e)}).finally(()=>done?.())
  }
  const scope=()=>demo||dash.scope();
  const actual=s=>s&&s===owner&&(demo||s===window.wxSource.current());
@@ -138,7 +139,7 @@
   const resolve=match?.supported&&kind!=='host'?window.wxPins.categoryResolver(kind,data,owner):()=>[];
   const points=d.points.map(b=>({label:b.label,value:b.y,hosts:resolve(b.rows)}));
   const included=kind==='host'?hosts:[...new Set(points.flatMap(p=>p.hosts))];
-  return {value:d.n,caption:clean(pin.config.group)+' · '+num(d.n)+' lignes'+(d.ignored?' · '+num(d.ignored)+' écartées':''),hosts:included,points,raw:true}
+  return {value:d.n,caption:clean(pin.config.group)+' · '+num(d.n)+' lignes'+(d.ignored?' · '+num(d.ignored)+' écartées':''),hosts:included,points,raw:true,counts:pin.config.metric==='count'}
  }
  function read(w,s,now){
   const rows=filtered(s.rows,w.filter,s.days,now),m=w.metric;
@@ -176,6 +177,12 @@
   if(base.alert)base.color='#bd2545';
   if(w.threshold!==null)base.caption+=' · seuil ≥ '+num(w.threshold)+(base.alert?' atteint':'');
   if(base.missing)base.caption=base.missing;
+  // Le centre d’un anneau représente le total. Un historique, une mesure
+  // ou un extrait du rapport ne permettent pas cette lecture.
+  if(base.type==='ring'&&base.raw&&(!base.counts||base.points.length>w.limit)){
+   base.type='bar';
+   base.caption=(base.counts?'Barres · catégories partielles':'Barres · valeurs indépendantes')+' · '+base.caption
+  }
   base.rows=base.points.map(({label,value})=>({label,value}));
   return base
  }
@@ -528,7 +535,7 @@
     const m=action(text,()=>move(w.id,t.id));m.disabled=!t;
     m.setAttribute('aria-label',(delta<0?'Reculer ':'Avancer ')+w.title);bar.append(m)
    }
-   bar.append(action('Modifier',()=>editWidget(w)),action('Retirer',()=>removeWidget(w),'link'));
+   bar.append(action('Modifier',()=>editWidget(active().widgets.find(item=>item.id===w.id))),action('Retirer',()=>removeWidget(w),'link'));
    n.append(bar)
   }
   return n
@@ -542,7 +549,14 @@
   stage.dataset.board=b.id;
   ready.hidden=false;welcome.hidden=true;filters.hidden=!!demo;
   const board=select('Tableau de supervision',Object.fromEntries(doc.boards.map(b=>[b.id,b.title])),b.id);
-  board.id='sv-board';board.onchange=()=>change((_,d)=>{d.active=board.value});
+  board.id='sv-board';
+  board.onchange=()=>{
+   // Le pont rend la page inerte pendant l’enregistrement.
+   const focused=document.activeElement===board;
+   change((_,d)=>{d.active=board.value},()=>{
+    if(focused&&visible&&document.activeElement===document.body)$('sv-board')?.focus({preventScroll:true})
+   })
+  };
   const create=btn('Nouveau tableau','plus',()=>manage('new'));create.disabled=doc.boards.length>=8;
   const configure=btn(edit?'Terminer':'Personnaliser',edit?'ok':'settings',()=>{edit=!edit;draw()},edit?'soft':'outline');
   configure.setAttribute('aria-pressed',String(edit));configure.id='sv-edit';
@@ -595,7 +609,13 @@
   if(edit)stage.append(privacy())
   if(['sv-board','sv-edit'].includes(refocus))$(refocus).focus({preventScroll:true})
  }
- function refresh(){if(visible&&!demo)queueMicrotask(refreshView)}
+ let queued=false;
+ function queueRefresh(){
+  if(queued)return;
+  queued=true;
+  queueMicrotask(()=>{queued=false;refreshView()})
+ }
+ function refresh(){if(visible&&!demo)queueRefresh()}
  window.addEventListener('wxPage',e=>{
   visible=e.detail==='Supervision';
   for(const [n,slot] of positions){
@@ -605,7 +625,7 @@
   if(visible)refreshView();
   else{inspector?.close();if(demo)clear()}
  });
- window.addEventListener('wxData',()=>{demo=null;queueMicrotask(refreshView)});
+ window.addEventListener('wxData',()=>{demo=null;queueRefresh()});
  window.addEventListener('wxReportsChanged',refresh);
  window.addEventListener('wxClear',clear);
  window.addEventListener('wxLogout',clear);

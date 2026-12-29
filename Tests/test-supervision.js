@@ -18,6 +18,9 @@ function bridge(){
    const list=supervision.boards[1].widgets;
    if(!list.some(w=>w.id==='contacts'))list.push(
     {...list[0],id:'contacts',title:'Contacts datés',metric:'pin-hosts-1',type:'bar'},
+    {...list[0],id:'whole',title:'Dates complètes',metric:'pin-hosts-1',type:'ring',limit:2},
+    {...list[0],id:'partial',title:'Une date',metric:'pin-hosts-1',type:'ring',limit:1},
+    {...list[0],id:'trend',title:'Relevés',metric:'trend-total',type:'ring'},
     {...list[0],id:'evolution',title:'Évolution',metric:'trend-total',type:'line'})
   }
   return data
@@ -66,6 +69,13 @@ function bridge(){
   await button('Charger le parc').click();await ready();await page.click('#apiSubmit');await ready();
   await page.waitForSelector('#sv-present');
   assert.equal(await number('w3'),32);await shot('Supervision');
+  assert.equal(await page.locator('#Supervision .sv-grid:not(.sv-enter)').count(),0,'Le premier rendu ne doit pas être remplacé');
+  const tiny=await page.evaluate(()=>{
+   const rows=[{label:'Groupe A',value:2999},{label:'Groupe B',value:1}];
+   const chart=wxSupervision.render({type:'bar',caption:'Par site',color:'#245bda',value:3000,rows},null,true);
+   return chart.querySelector('.sv-entry:last-child .sv-share').textContent
+  });
+  assert.equal(tiny,'< 0,1 %');
   const expand=page.locator('#Supervision [data-wid=w6] .sv-expand');
   const panel=page.locator('dialog.sv-inspector[open]');
   const localStart=await page.evaluate(()=>requests.length);
@@ -97,6 +107,11 @@ function bridge(){
   await page.locator('.sv-modal input').first().fill('Exploitation');await page.selectOption('.sv-modal select','action');
   await button('Créer','.sv-modal').click();await ready();
   assert.equal(await page.locator('#sv-board option').count(),2);
+  for(const id of ['b1','b2']){
+   await page.focus('#sv-board');await page.selectOption('#sv-board',id);await ready();
+   assert.equal(await page.inputValue('#sv-board'),id);
+   assert.equal(await page.locator('#sv-board:focus').count(),1)
+  }
   await page.click('#sv-edit');await button('Ajouter un widget').click();
   await page.selectOption('.sv-modal [aria-label="Indicateur"]','total');
   await page.selectOption('.sv-modal [aria-label="Périmètre du widget"]','error');
@@ -134,6 +149,18 @@ function bridge(){
    wxPins.init([],[{id:'hosts-1',title:'Contacts datés',config:{group:'Dernier contact',period:'day',type:'bar',metric:'count',limit:6}}])
   });
   await button('Actualiser le parc').click();await ready();
+  assert.equal(await page.locator('[data-wid=whole] .sv-ring').count(),1);
+  for(const id of ['partial','trend']){
+   const widget=page.locator('#Supervision [data-wid='+id+']');
+   assert.equal(await widget.locator('.sv-ring').count(),0);
+   assert.equal(await widget.locator('.sv-chart[data-type=bar]').count(),1);
+   assert.match(await widget.locator('.sv-caption').textContent(),/^Barres · /);
+   assert.equal(await widget.locator('.sv-share').count(),0)
+  }
+  await page.locator('[data-wid=partial] .sv-expand').click();await panel.waitFor();
+  assert.equal(await panel.locator('.sv-entry').count(),1);
+  assert.equal(await panel.locator('.sv-value').count(),2);
+  await page.keyboard.press('Escape');await panel.waitFor({state:'hidden'});
   const contacts=page.locator('#Supervision [data-wid=contacts]');
   for(const [target,step] of [[contacts.locator('button.sv-entry').filter({hasText:'01/06/2026'}),4],[contacts.locator('.sv-go'),2]]){
    await target.click();await page.click('#machineAll');
@@ -152,7 +179,8 @@ function bridge(){
   assert.equal(await history.locator('.sv-entry').count(),0);
   await button('Effacer les filtres').click();assert.equal(await history.locator('.sv-entry').count(),2);
   await page.evaluate(()=>window.reject=true);
-  await page.selectOption('#sv-board','b1');await ready();assert.equal(await page.inputValue('#sv-board'),'b2');
+  await page.focus('#sv-board');await page.selectOption('#sv-board','b1');await ready();assert.equal(await page.inputValue('#sv-board'),'b2');
+  assert.equal(await page.locator('#sv-board:focus').count(),1);
   await page.click('#sv-present');await page.evaluate(()=>window.dispatchEvent(new Event('wxClear')));
   assert.equal(await page.locator('#wxPresentation,.sv-card').count(),0);assert.deepEqual(errors,[]);
   console.log('Supervision, démo isolée, filtres, postes, seuil, historique, projection, cinq exports, conflit et déconnexion OK.')

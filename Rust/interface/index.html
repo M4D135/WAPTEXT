@@ -1677,13 +1677,24 @@ const studioView=(()=>{
   }else if(!plan&&action!=='prefillComputer')return;
   show(plan?'Interventions':'Annuaire',{op:plan?'prepareHost':action,key:user?login:String(index)})
  }
+ let navigationFocus=null;
  function enter(entry){
   if(!root())return;
   const id=page,source=snapshot();
   queueMicrotask(()=>{
    if(id!==page||locked()||source!==snapshot())return;
-   submit(entry?{dataset:entry}:undefined)
+   // Le chargement rend main inerte et le navigateur quitte le sélecteur.
+   const node=document.activeElement;
+   navigationFocus=!entry&&(node===$('title')||node?.dataset.modePage===id)?{id,node}:null;
+   submit(entry?{dataset:entry}:undefined);
+   if(pending!=='Studio')navigationFocus=null
   })
+ }
+ function restoreNavigation(){
+  const saved=navigationFocus;navigationFocus=null;
+  if(saved?.id===page&&!locked()&&document.activeElement===document.body&&!document.querySelector('dialog[open]')){
+   saved.node.focus({preventScroll:true})
+  }
  }
  function clear(){
   geoMap=geoExpanded=false;
@@ -1838,7 +1849,7 @@ const studioView=(()=>{
    if(!window.wxPostes?.focus(data.focus.map(i=>hosts[i]),data.label||'Sélection',data.module==='Terrain'&&data.lots===true))notice('Actualisez le parc avant de transférer ce résultat.','warn')
   }
  }
- return {enter,result,link}
+ return {enter,result,link,restoreNavigation}
 })();
 
 const commandView=(()=>{
@@ -2275,7 +2286,7 @@ function receive(event){
  if(action!==pending)return;
  pending='';hide('stop',true);$('stop').disabled=false;window.wxAccess?.result(action,response);
  if(action==='RepairHost'){try{window.wxRepair?.result(response)}finally{sync()}return}
- if(action==='Studio'){try{studioView.result(response)}finally{sync()}return}
+ if(action==='Studio'){try{studioView.result(response)}finally{sync();studioView.restoreNavigation()}return}
  if(action==='Waves'){sync();waveView.answer(response);return}
  if(action==='Console'){sync();commandView.result(response);return}
  if(action==='DirectoryCard'){try{window.wxFiche?.receive(response)}finally{sync()}return}

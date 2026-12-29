@@ -308,8 +308,11 @@
    b.append(dot,node('span','text-ellipsis',text),node('b','',num(total)));keys.append(b)
   })
  }
+ let revealPending=false;
  function revealMetrics(){
-  if(!rows.length||matchMedia('print, (prefers-reduced-motion: reduce)').matches)return;
+  if(!revealPending||root.closest('[hidden]'))return;
+  revealPending=false;
+  if(matchMedia('print, (prefers-reduced-motion: reduce)').matches)return;
   // Les valeurs restent lisibles dès réception. Seules les barres et les
   // valeurs du nouveau relevé sont animées, jamais les saisies de filtres.
   const ease='cubic-bezier(.2,.8,.2,1)';
@@ -340,9 +343,11 @@
    groupFilter.previous=previous;groupFilter.expired=true;
    groupHint.textContent='Le relevé a changé. Sélectionnez à nouveau un groupe ou retirez le filtre pour retrouver vos critères.'
   }else filter();
+  revealPending=rows.length>0;
   revealMetrics()
  }
  function forget(){
+  revealPending=false;
   const active=!!snapshot;
   snapshot=null;rows=[];filtered=[];page=1;sortBy='name';order=1;
   dropGroups(active);
@@ -571,6 +576,10 @@
  pageNo.onchange=()=>go(pageNo.value);
  for(const control of [days,pageNo])control.onkeydown=e=>{if(e.key==='Enter')control.blur()};
  window.addEventListener('wxData',e=>load(e.detail));
+ // wxPage précède la mise à jour des attributs hidden. Attendre la fin
+ // du changement de vue pour présenter une seule fois le nouveau relevé.
+ window.addEventListener('wxPage',e=>{if(e.detail==='Parc')queueMicrotask(revealMetrics)});
+ document.getElementById('viewServer').addEventListener('click',()=>queueMicrotask(revealMetrics));
  window.addEventListener('wxSitesChanged',({detail})=>{
   if(!snapshot||detail!==snapshot)return;
   // Les groupes ont conservé leurs fiches. Un code disparu reste un filtre sans résultat.

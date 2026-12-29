@@ -135,6 +135,15 @@ try{
   await nav('Renommer');await ready();
   assert.equal(await page.locator('#Renommer').evaluate(el=>getComputedStyle(el).animationName),'none');
   await page.emulateMedia({reducedMotion:'no-preference'});
+  await page.focus('#pageModes [aria-pressed=true]');
+  for(const [key,mode] of [['ArrowRight','Interventions'],['ArrowRight','Ou'],['ArrowLeft','Interventions'],['Home','Renommer']]){
+   await page.keyboard.press(key);await ready();
+   assert.equal(await page.locator('.page:visible').getAttribute('id'),mode);
+   assert.equal(await page.evaluate(()=>document.activeElement?.dataset.modePage),mode,'Focus clavier sur '+mode)
+  }
+  await page.keyboard.press('Alt+ArrowLeft');await ready();
+  assert.equal(await page.locator('.page:visible').getAttribute('id'),'Interventions');
+  assert.equal(await page.evaluate(()=>document.activeElement.id),'title');
   for(const name of width===510?['ClientWapt','Pack','Annuaire']:targets){
    await nav(name);await ready();
    assert.equal(await page.locator('.page:visible').getAttribute('id'),name);
