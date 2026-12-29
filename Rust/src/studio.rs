@@ -243,6 +243,11 @@ mod tests {
             ("Interventions", json!({"op":"open"})),
             (
                 "Interventions",
+                json!({"op":"preview","source":"paste","names":"P990001NO001003\nP990001CE001002\nP990001CE001002\nP990001YY170001","mode":"rename","kind":"P","site":"AA","service":"808","start":"001","renumber":"1"}),
+            ),
+            ("Interventions", json!({"op":"setup"})),
+            (
+                "Interventions",
                 json!({"op":"plan","source":"selection","mode":"rename","kind":"P","site":"AA","service":"808","start":"001","renumber":"1"}),
             ),
         ] {

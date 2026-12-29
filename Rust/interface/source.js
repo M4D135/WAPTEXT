@@ -35,7 +35,7 @@
  const byName=()=>snapshot?.hosts||[];
  const name=h=>clean(h.name)||clean(h.fqdn);
  const asTime=s=>{if(!s)return 'Non communiqué';const d=new Date(s);return isNaN(+d)?String(s):d.toLocaleString('fr-FR')};
- const count=d=>(d.groups||d.rows||d.packages||d.values||d.hosts||d.reports||[]).length;
+ const count=d=>(d.groups||d.rows||d.packages||d.values||d.hosts||d.reports||d.relationUsers||[]).length;
  function pingHistory(q,status,data={},error=''){
   if(!q||q.op==='probe')return;
   emit('wxQuery',{op:q.op==='connect'?'hosts':q.op,arg:q.arg,id:q.id,status,time:q.time,error,
@@ -52,7 +52,7 @@
   activeRequest=q;
   if(!send('Api',{op,arg:q.arg,...params})){activeRequest=null;return false}
   pingHistory(q,'running');
-  notice(({server:'Lecture du serveur…',probe:'Détection du serveur…',connect:'Connexion au serveur WAPT…',hosts:'Lecture des postes…',equipment:'Lecture des inventaires matériels WMI et DMI…',inventory:'Lecture du dernier inventaire WAPT…',reports:'Lecture des rapports disponibles…',tasks:'Lecture de la file active…',tracking:'Lecture des journaux de déploiement…',host:'Paquets du poste…',software:'Logiciels du poste…',updates:'Mises à jour du poste…',catalog:'Chargement du dépôt…',package:'Lecture des installations…',report:'Lecture du rapport…'})[op],'busy');
+  notice(({server:'Lecture du serveur…',probe:'Détection du serveur…',connect:'Connexion au serveur WAPT…',hosts:'Lecture des postes…',agentUsers:'Lecture du relevé WMI conservé par le serveur WAPT…',equipment:'Lecture des inventaires matériels WMI et DMI…',inventory:'Lecture du dernier inventaire WAPT…',reports:'Lecture des rapports disponibles…',tasks:'Lecture de la file active…',tracking:'Lecture des journaux de déploiement…',host:'Paquets du poste…',software:'Logiciels du poste…',updates:'Mises à jour du poste…',catalog:'Chargement du dépôt…',package:'Lecture des installations…',report:'Lecture du rapport…'})[op],'busy');
   if(dlg.open)formState();
   return true
  }
@@ -305,7 +305,7 @@
   if(match.length!==1){
    set('hostStatus',!snapshot?'Chargez les données du serveur WAPT.':!pc()?'Sélectionnez un poste.':match.length?'Plusieurs fiches correspondent au nom. Sélectionnez le FQDN exact.':'Ce nom est absent du parc visible.');return
   }
-  const h=match[0];set('hostStatus',[name(h),h.status||'État absent',h.reachable||'Joignabilité inconnue'].join(' · '));
+  const h=match[0];set('hostStatus',[name(h),h.status||'État absent',window.wxPostes?.reach(h.reachable)||'Joignabilité inconnue'].join(' · '));
   for(const [label,value] of [['Agent WAPT',h.version],['Dernier contact',asTime(h.contact)],['Adresse IP',h.ip],['Système',h.os],['Modèle',h.model],['Utilisateur',h.user],['Site AD',h.site],['Audit',h.audit],['UUID',h.uuid]]){
    const cell=el('div');cell.append(el('dt','',label),el('dd','',value||'—'));$('hostDetails').append(cell)
   }
@@ -429,7 +429,34 @@
    hostType=type;sortKey='name';sortSign=1;hostRows=data.packages||[];drawHost()
   })
  });
+ const uuidKey=value=>lower(value).replace(/^\{(.+)\}$/,'$1');
+ function hostIndex(host){
+  const key=uuidKey(host?.uuid),rows=byName();
+  if(!key||key==='00000000-0000-0000-0000-000000000000'||!snapshot?.revision)return -1;
+  const i=rows.indexOf(host);
+  return i>=0&&!rows.some((h,j)=>i!==j&&uuidKey(h.uuid)===key)?i:-1
+ }
+ function agentUsers(host,done){
+  const current=snapshot,index=hostIndex(host);
+  if(index<0||!Array.isArray(host.relationUsers)){notice('Fiche absente ou ambiguë. Actualisez le parc.','warn');return false}
+  const {revision}=current,uuid=host.uuid;
+  return request('agentUsers',uuid,data=>{
+   const rows=data.relationUsers;
+   if(snapshot!==current||snapshot.revision!==revision||host.uuid!==uuid||hostIndex(host)!==index||
+     data.revision!==revision||uuidKey(data.uuid)!==uuidKey(uuid)||!Array.isArray(rows)||rows.length>1||
+     rows.some(r=>r?.source!=='wmi'||typeof r.account!=='string'||!clean(r.account)||typeof r.stamp!=='string'||
+      !clean(r.stamp)||r.login!=null&&(typeof r.login!=='string'||!clean(r.login)))){
+    notice('Relevé de l’agent incompatible avec la fiche. Actualisez le parc.','warn');return
+   }
+   host.relationUsers=host.relationUsers.filter(r=>r.source!=='wmi').concat(rows);
+   host.agentUsersRead=true;
+   emit('wxAgentUsers',host);
+   if(!data.warning)notice(rows.length?'Relevé WMI de l’agent consulté.':'Aucun compte de console dans le relevé WMI.',rows.length?'ok':'warn');
+   done?.(data)
+  },{revision})
+ }
  window.wxSource={
+  agentUsers,hostIndex,
   hosts,prepare,list,open,result,pageChanged,targetChanged,selectTarget,isLocal,findHost,
   inventory:(uuid,fn)=>run('inventory',uuid,fn),
   // La commande qui a demandé la connexion reste prioritaire sur le répertoire.

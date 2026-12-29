@@ -3,6 +3,13 @@ use super::*;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
+pub(super) const MISSING: &str = "Poste non trouvé dans WAPT";
+pub(super) const SHARED_NAME: &str = "Nom Windows partagé par plusieurs fiches";
+pub(super) const SHARED_UUID: &str = "UUID partagé par plusieurs fiches";
+pub(super) const DUPLICATE: &str = "Poste répété dans la liste. Gardez une seule ligne.";
+pub(super) const EXISTING: &str =
+    "Poste déjà présent dans le lot. Corrigez sa fiche si nécessaire.";
+
 #[derive(Clone, Copy)]
 pub(super) struct Rules {
     pub(super) domain: &'static str,
@@ -234,9 +241,9 @@ impl Inventory {
         for m in &mut machines {
             if m.blocked.is_none() {
                 if matches!(names.get(&m.name), Some(None)) {
-                    m.blocked = Some("Nom Windows partagé")
+                    m.blocked = Some(SHARED_NAME)
                 } else if matches!(by_uuid.get(&m.uuid), Some(None)) {
-                    m.blocked = Some("UUID partagé")
+                    m.blocked = Some(SHARED_UUID)
                 }
             }
         }
@@ -399,6 +406,7 @@ pub(super) struct Row {
     pub(super) original: String,
     pub(super) uuid: String,
     pub(super) intent: Intent,
+    pub(super) rejected: Option<String>,
     // Partager les exclusions entre toutes les fiches de la même préparation.
     pub(super) exclude: Arc<str>,
 }
@@ -421,6 +429,7 @@ impl Row {
             original: name.to_owned(),
             uuid: String::new(),
             intent: Intent::Issue(reason),
+            rejected: None,
             exclude: Arc::default(),
         }
     }
@@ -428,7 +437,8 @@ impl Row {
         match &self.intent {
             Intent::Rename(n) => n.clone(),
             Intent::Move(s) => format!("Site {s}"),
-            Intent::Same | Intent::Issue(_) => "—".into(),
+            Intent::Issue(_) => self.rejected.clone().unwrap_or_else(|| "—".into()),
+            Intent::Same => "—".into(),
         }
     }
     pub(super) fn observe(&self, inventory: &Inventory, hosts: &[Value]) -> Observation {
@@ -461,7 +471,7 @@ impl Row {
         }
         match &self.intent {
             Intent::Rename(next) if inventory.names.contains_key(next) => {
-                blocked("Nom proposé désormais occupé")
+                blocked("Nom proposé désormais occupé dans WAPT. Vérifiez le nom court et le DNS.")
             }
             Intent::Rename(_) => status(Status::Review, "Disponibilité à vérifier dans l’annuaire"),
             Intent::Move(site)
@@ -484,6 +494,7 @@ impl Row {
 struct Source {
     old: String,
     fixed: Option<String>,
+    invalid: bool,
 }
 fn source_list(
     v: &Value,
@@ -501,41 +512,51 @@ fn source_list(
                 out.push(Source {
                     old: m.name.clone(),
                     fixed: None,
+                    invalid: false,
                 })
             }
         }
         "paste" => {
-            let src = field(v, "names");
+            let src = v["names"].as_str().unwrap_or_default();
+            let preview = field(v, "op") == "preview";
             if src.len() > 524288 {
                 return Err("Liste trop longue. Reprenez la sélection dans Postes.".into());
             }
-            for (i, s) in src.lines().enumerate() {
+            for (i, s) in src.trim_start_matches('\u{feff}').lines().enumerate() {
                 if s.trim().is_empty() {
                     continue;
+                }
+                if out.len() >= 100_000 {
+                    return Err("La liste dépasse 100 000 lignes.".into());
                 }
                 let mut values = s.split(['\t', ';']);
                 let old = inventory
                     .rules
-                    .parse(values.next().unwrap_or_default(), false)
-                    .ok_or_else(|| {
-                        format!(
-                            "Nom incorrect à la ligne {}. Attendu un nom court ou DNS du domaine.",
-                            i + 1
-                        )
-                    })?;
+                    .parse(values.next().unwrap_or_default(), false);
+                if old.is_none() && !preview {
+                    return Err(format!(
+                        "Nom incorrect à la ligne {}. Attendu un nom court ou DNS du domaine.",
+                        i + 1
+                    ));
+                }
                 let fixed = values
                     .next()
                     .map(str::trim)
                     .filter(|s| !s.is_empty())
                     .map(str::to_ascii_uppercase);
-                if values.next().is_some()
+                let invalid = old.is_none()
+                    || values.next().is_some()
                     || fixed
                         .as_ref()
-                        .is_some_and(|n| !inventory.rules.valid_proposal(n))
-                {
+                        .is_some_and(|n| !inventory.rules.valid_proposal(n));
+                if invalid && !preview {
                     return Err(format!("Ligne {} incorrecte. Donnez un nom seul ou une proposition conforme en seconde colonne.",i+1));
                 }
-                out.push(Source { old, fixed })
+                out.push(Source {
+                    old: old.unwrap_or_default(),
+                    fixed: if invalid { None } else { fixed },
+                    invalid,
+                })
             }
         }
         _ => return Err("Source du lot inconnue.".into()),
@@ -571,19 +592,26 @@ pub(super) fn prepare(
     if cfg.mode == "move" && source.iter().any(|r| r.fixed.is_some()) {
         return Err("Le rangement seul attend une colonne de noms sans nouveau nom.".into());
     }
-    let mut result = if field(v, "append") == "1" {
-        prior.to_owned()
+    let preview = field(v, "op") == "preview";
+    let existing = if preview || field(v, "append") == "1" {
+        prior
     } else {
-        vec![]
+        &[]
     };
-    if result.len() + source.len() > 100_000 {
+    if existing.len() + source.len() > 100_000 {
         return Err("La file dépasse 100 000 lignes. Préparez des lots distincts.".into());
     }
+    // L’aperçu tient compte du lot sans le recopier ni le remplacer.
+    let mut result = if preview {
+        Vec::new()
+    } else {
+        existing.to_owned()
+    };
     let mut taken = HashSet::new();
     let mut old_names = HashSet::new();
     let mut old_ids = HashSet::new();
-    for row in &result {
-        if !matches!(row.intent, Intent::Issue(_)) {
+    for row in existing {
+        if preview || !matches!(row.intent, Intent::Issue(_)) {
             old_names.insert(row.original.clone());
             old_ids.insert(row.uuid.clone());
         }
@@ -603,11 +631,11 @@ pub(super) fn prepare(
     let mut cursor = HashMap::<String, u16>::new();
     let mut next_name = |machine: &Machine, proposed: &Option<String>| -> Intent {
         let old = &machine.name;
-        if old_names.contains(old)
-            || old_ids.contains(&machine.uuid)
-            || counts.get(old.as_str()) != Some(&1)
-        {
-            return Intent::Issue("Poste répété dans le lot");
+        if old_names.contains(old) || old_ids.contains(&machine.uuid) {
+            return Intent::Issue(EXISTING);
+        }
+        if counts.get(old.as_str()) != Some(&1) {
+            return Intent::Issue(DUPLICATE);
         }
         if cfg.mode == "move" {
             let site = if cfg.site.is_empty() {
@@ -622,18 +650,25 @@ pub(super) fn prepare(
         }
         if let Some(n) = proposed {
             if manual.get(n.as_str()) != Some(&1) {
-                return Intent::Issue("Nouveau nom demandé plusieurs fois");
+                return Intent::Issue("Même nom demandé sur plusieurs lignes. Choisissez une cible distincte par poste.");
             }
             if inventory.rules.lab0
                 && !matches!(split(n),Some((_,value)) if !exclusions.contains(&value))
             {
-                return Intent::Issue("Numéro explicitement exclu");
+                return Intent::Issue("Numéro exclu pour cette série. Choisissez un autre numéro.");
             }
             if n == old {
                 return Intent::Same;
             }
-            if inventory.names.contains_key(n) || !taken.insert(n.clone()) {
-                return Intent::Issue("Nouveau nom déjà occupé ou prévu");
+            if inventory.names.contains_key(n) {
+                return Intent::Issue(
+                    "Nom occupé dans WAPT. Vérifiez aussi les alias DNS du parc.",
+                );
+            }
+            if !taken.insert(n.clone()) {
+                return Intent::Issue(
+                    "Nom déjà proposé sur une autre fiche du lot. Corrigez l’une des deux cibles.",
+                );
             }
             return Intent::Rename(n.clone());
         }
@@ -662,25 +697,31 @@ pub(super) fn prepare(
             }
             return Intent::Rename(new);
         }
-        Intent::Issue("Aucun numéro libre dans la plage demandée")
+        Intent::Issue(
+            "Série épuisée dans la plage demandée. Vérifiez le premier numéro et les exclusions.",
+        )
     };
     for row in &source {
+        if row.invalid {
+            result.push(Row::issue(
+                &row.old,
+                "Vérifiez le nom du poste et l’éventuel nom proposé en seconde colonne.",
+            ));
+            continue;
+        }
         let Some(id) = inventory.names.get(&row.old) else {
             result.push(Row::issue(
                 &row.old,
                 if row.old.is_empty() {
                     "Nom de poste invalide"
                 } else {
-                    "Poste non trouvé dans WAPT"
+                    MISSING
                 },
             ));
             continue;
         };
         let Some(i) = *id else {
-            result.push(Row::issue(
-                &row.old,
-                "Nom Windows partagé par plusieurs fiches",
-            ));
+            result.push(Row::issue(&row.old, SHARED_NAME));
             continue;
         };
         let machine = &inventory.machines[i];
@@ -692,6 +733,11 @@ pub(super) fn prepare(
         result.push(Row {
             original: machine.name.clone(),
             uuid: machine.uuid.clone(),
+            rejected: if matches!(intent, Intent::Issue(_)) {
+                row.fixed.clone()
+            } else {
+                None
+            },
             intent,
             exclude: exclude.clone(),
         })

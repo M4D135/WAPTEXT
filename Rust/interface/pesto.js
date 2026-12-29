@@ -1,6 +1,6 @@
 ;(()=>{
  'use strict';
- // Pesto. La WebView guide les choix, le moteur Rust vérifie dans l’AD,
+ // La WebView guide les choix, le moteur Rust vérifie dans l’AD,
  // conserve le plan et demande la confirmation avant toute modification.
  document.head.append(el('style','',[
   '.pe-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,395px),1fr));align-items:start;gap:15px;min-width:0}',
@@ -16,7 +16,9 @@
   '.pe-grid .pe-list button[aria-pressed=true]{box-shadow:inset 3px 0 var(--wx-accent)}.pe-grid .pe-list button:focus-visible{outline-offset:-3px}',
   '.pe-grid .pe-chip{min-height:30px;padding:6px 10px;font-size:12.5px}.pe-grid .pe-services{display:flex;flex-wrap:wrap;gap:6px;max-height:110px;overflow:auto;padding:3px}',
   '.pe-grid .pe-search{width:100%;font-size:13px}.pe-grid .pe-selected{font:12px/1.5 Consolas,monospace;overflow-wrap:anywhere;color:var(--secondary)}.pe-grid .pe-selected:empty{display:none}',
-  '#peFormat{font-weight:700;color:var(--wx-accent)}#peTypes button{flex:auto}#peFollow{align-self:flex-start}'
+  '#peFormat{font-weight:700;color:var(--wx-accent)}#peTypes button{flex:auto}#peFollow{align-self:flex-start}',
+  '#Interventions .pe-host-current td{background:var(--wx-hover)}#Interventions .pe-host-current td:first-child{box-shadow:inset 3px 0 var(--wx-accent)}',
+  '#Interventions .pe-host-draft input{text-transform:uppercase;max-width:22em}#peVerifyOu{justify-self:start}'
  ].join('\n')));
 
  const fold=v=>str(v).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
@@ -28,6 +30,50 @@
  const identity=()=>window.wxAccess?.identity?.('directory')??active;
  const controls={Rename:'peInfo',Move:'ouInfo'};
  let catalogue=[],catalogueOwner=null,preprod='808',kind='P',request=null,plan=null,timer;
+ let submitted=null,resume=null,batch=null,drafts=new WeakMap();
+ // Les brouillons restent dans cette WebView et ne contiennent ni approbation
+ // ni cible exécutable. Une fiche est liée à l'objet du relevé en mémoire.
+ function workRendered(n){
+  const current=n.querySelector('.pe-host-current'),single=n.querySelector('.pe-host-draft');
+  const form=single||n.querySelector('.pe-batch-draft');
+  // Ne vider le brouillon qu'après validation par le moteur de préparation.
+  if(n.querySelector('.pe-new-batch'))batch=null;
+  const savedIndex=current?.querySelector('[data-host]')?.dataset.host;
+  if(savedIndex!=null)drafts.delete(window.wxSource?.current()?.hosts?.[Number(savedIndex)]);
+  if(form){
+   const host=single&&window.wxSource?.current()?.hosts?.[Number(single.dataset.key)];
+   const saved=single?drafts.get(host):batch;
+   if(saved)for(const [name,value] of saved){
+    const field=form.elements.namedItem(name);
+    if(field){if(field.type==='checkbox')field.checked=value;else field.value=value}
+   }
+   if(!single){
+    const source=form.elements.namedItem('source'),names=form.elements.namedItem('names');
+    const apply=form.querySelector('[data-op="plan"]'),caption=apply.textContent;
+    const append=form.elements.namedItem('append')?.closest('label');
+    const mode=()=>{
+     const paste=source.value==='paste';
+     apply.dataset.op=paste?'preview':'plan';
+     apply.textContent=paste?'Vérifier la liste':caption;
+     if(append)append.hidden=paste
+    };
+    source.addEventListener('change',mode);
+    names.addEventListener('input',()=>{if(names.value.trim())source.value='paste';mode()});
+    mode()
+   }
+   const remember=()=>{
+    const entries=Array.from(form.elements).filter(f=>f.name).map(f=>[f.name,f.type==='checkbox'?f.checked:f.value]);
+    if(single){if(host)drafts.set(host,entries)}else batch=entries
+   };
+   form.addEventListener('input',remember);
+   form.addEventListener('change',remember)
+  }
+  const focus=current||single?.elements.namedItem('target');
+  if(focus){focus.focus({preventScroll:true});focus.scrollIntoView({block:'nearest'})}
+ }
+ for(const event of ['wxClear','wxLogout','wxCredentialsChanged','wxData'])window.addEventListener(event,()=>{
+  batch=null;drafts=new WeakMap();submitted=resume=null;verifyOu.hidden=true
+ });
  const chip=(title,fn)=>{
   const n=button(title,'','outline pe-chip',()=>{if(!locked())fn()});
   n.setAttribute('aria-pressed','false');return n
@@ -148,6 +194,36 @@
   return {refresh,select,syncSelection,choice:()=>current()?.DN||'',ambiguous:()=>options().length>1&&!current()}
  }
  const naming=picker(true),moving=picker(false);
+ // Le reçu natif doit confirmer le nom prévu. Une réutilisation ou une
+ // ambiguïté dans WAPT empêche toute reprise à partir d'un ancien résultat.
+ function canResume(receipt){
+  if(!receipt||receipt.key!==fingerprint('Rename')||window.wxSource?.isLocal?.())return false;
+  const short=v=>str(v).trim().toUpperCase().split('.')[0];
+  const source=short(pc()),name=receipt.name;
+  if(!source||source===name||!/^[A-Z0-9-]{1,15}$/.test(name)||/^-|-$|^\d+$/.test(name))return false;
+  const hosts=arr(window.wxSource?.current()?.hosts);
+  const related=hosts.filter(h=>[short(h.name),short(h.fqdn)].some(v=>v===source||v===name));
+  if(!related.length)return true;
+  const key=h=>str(h.uuid).trim().replace(/^\{(.+)\}$/,'$1').toUpperCase();
+  const h=related[0],uuid=key(h);
+  return related.length===1&&/^[A-Z0-9-]{1,128}$/.test(uuid)&&!/^[0-]+$/.test(uuid)&&hosts.filter(x=>key(x)===uuid).length===1&&
+   (!h.name||short(h.name)===source)&&(!h.fqdn||short(h.fqdn)===source)
+ }
+ const verifyOu=button('Vérifier uniquement l’OU','tree','outline',()=>{
+  if(locked())return;
+  if(!canResume(resume)){
+   verifyOu.hidden=true;resume=null;
+   return problem('Rename','Cible ou relevé modifié. Vérifiez la nouvelle fiche dans Postes.')
+  }
+  const {name,dn}=resume;
+  $('target').value=name;$('target').dispatchEvent(new Event('input',{bubbles:true}));
+  if(window.wxSource?.isLocal?.())return problem('Rename','Le poste local ne peut pas être déplacé.');
+  const site=parse(name)?.[2];
+  if(site)moving.select(site,dn);
+  show('Ou');
+  info('ouInfo','Nom confirmé dans l’annuaire. Choisissez la destination puis vérifiez-la avant tout déplacement.')
+ });
+ verifyOu.id='peVerifyOu';verifyOu.hidden=true;$('peInfo').after(verifyOu);
  $('ouRestore').onclick=()=>{if(!locked())moving.select(parse(pc())?.[2]||'')};
  $('service').oninput=()=>{resetName();naming.syncSelection()};
  $('newName').oninput=resetName;
@@ -180,7 +256,7 @@
  }
  function invalidate(op){
   if(plan?.op===op){clearTimeout(timer);plan=null}
-  if(op==='Rename'){hide('peRoute',true);set('peOld','');set('peNew','')}
+  if(op==='Rename'){resume=submitted=null;verifyOu.hidden=true;hide('peRoute',true);set('peOld','');set('peNew','')}
   info(controls[op],'')
  }
  function params(op){
@@ -228,14 +304,19 @@
   }
   clearTimeout(timer);
   // Ne transmettre que la commande et la cible. La décision appartient au dialogue natif.
-  plan=null;canMove=canRename=false;sync();send(op)
+  submitted=op==='Rename'?plan:null;
+  plan=null;canMove=canRename=false;sync();if(!send(op))submitted=null
  }
  function result(action,data){
   if(action==='Rename'||action==='Move'){
+   const receipt=submitted;
    resetName();resetOU();
    if(action==='Rename'){
     set('proposed',data.NewName?(data.Confirmed===false?'Nom non confirmé · ':'Nouveau nom · ')+data.NewName:'Renommage');
     info('peInfo',(data.Partial?'Résultat partiel. ':'')+(data.message||(data.Moved?'Poste renommé et déplacé.':'Poste renommé.')),!!data.Partial);
+    if(data.Confirmed===true&&data.Moved===false&&data.NewName===receipt?.name&&canResume(receipt)){
+     resume=receipt;verifyOu.hidden=false
+    }
     if(data.Partial)notice($('peInfo').textContent,'warn')
    }else info('ouInfo',data.message||'Poste déplacé.');
    return
@@ -272,7 +353,7 @@
    if(data.AlreadyThere)return;
    canMove=true
   }
-  plan={op,key,until:Date.now()+120000};
+  plan={op,key,until:Date.now()+120000,name:data.NewName,dn:data.MoveAfterRename?data.TargetDN:''};
   $(rename?'rename':'move').parentElement.scrollIntoView({block:'nearest'});
   timer=setTimeout(()=>{
    if(plan?.op!==op)return;
@@ -286,6 +367,6 @@
   if(action==='Rename'||action==='FindName'){resetName();info('peInfo',reason,true)}
   else{resetOU();info('ouInfo',reason,true)}
  }
- window.wxPesto={prepare,commit,result,error,mode,target,invalidate};
+ window.wxPesto={prepare,commit,result,error,mode,target,invalidate,workRendered};
  target()
 })();

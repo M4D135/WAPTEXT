@@ -92,9 +92,11 @@ impl State {
         observations: &[Observation],
         total: usize,
         selected: usize,
+        new_batch: bool,
     ) -> String {
-        let mut html = String::from(
-            r#"<div class="stack"><div class="card tint"><div class="between"><div class="ws-row">"#,
+        let marker = if new_batch { " pe-new-batch" } else { "" };
+        let mut html = format!(
+            r#"<div class="stack{marker}"><div class="card tint"><div class="between"><div class="ws-row">"#
         );
         for (tab, op, label) in [
             (Tab::Setup, "setup", "Préparer un lot"),
@@ -162,9 +164,37 @@ impl State {
         html.push_str("</div></div>");
         html
     }
+    pub(super) fn host_editor(&self, html: &mut String, draft: &HostDraft, inventory: &Inventory) {
+        let Ok(i) = draft.locate(inventory) else {
+            html.push_str(r#"<p class="ws-alert">Identité absente ou modifiée. Rouvrez la fiche depuis Postes. Le lot est inchangé.</p>"#);
+            return;
+        };
+        let _ = write!(
+            html,
+            r#"<form class="card pe-host-draft" data-key="{i}">
+            <div class="between"><h3>Préparer le renommage de {}</h3><span class="tag">Un seul poste</span></div>
+            <label class="field"><span>Nom proposé</span><input name="target" maxlength="15" autocomplete="off" spellcheck="false" required></label>"#,
+            escape(&draft.name)
+        );
+        if self.rules.lab0 {
+            html.push_str(
+                "<small>Indiquez le nom complet de la série avec un numéro de 001 à 999.</small>",
+            );
+            exclusions(html, &self.plan.settings.exclude);
+        } else {
+            html.push_str("<small>Nom Windows de 1 à 15 caractères. Utilisez des lettres, chiffres et tirets.</small>");
+        }
+        html.push_str(r#"<p>Le lot conserve ses autres fiches et la sélection du parc reste inchangée. Vous vérifierez la disponibilité dans l’annuaire avant de confirmer le renommage.</p><div class="actions">"#);
+        button(html, "addHost", "Ajouter au lot", "gradient");
+        let _ = write!(
+            html,
+            r#"<button type="button" class="link" data-host="{i}" data-view="Accueil">Retour au poste</button></div></form>"#
+        );
+    }
+
     pub(super) fn editor(&self, html: &mut String, selected: usize) {
         let cfg = self.preset.as_ref().unwrap_or(&self.plan.settings);
-        html.push_str(r#"<form class="stack"><div class="ws-pair"><section class="card"><h3>1 · Choisir les postes</h3><label class="field"><span>Source du lot</span><select name="source">"#);
+        html.push_str(r#"<form class="stack pe-batch-draft"><div class="ws-pair"><section class="card"><h3>1 · Choisir les postes</h3><label class="field"><span>Source du lot</span><select name="source">"#);
         option(
             html,
             "selection",
@@ -223,7 +253,7 @@ impl State {
             <label class="field"><span>Premier numéro</span><input name="start" maxlength="3" inputmode="numeric" value="{:03}"></label></div>
             <label class="field"><span>Numéros à exclure de cette série</span><input name="exclude" maxlength="2000" placeholder="003, 015-020, 099" value="{}"></label>
             <label class="check"><input type="checkbox" name="renumber" value="1"{}>Renuméroter aussi les postes déjà conformes</label>
-            <p>Format <strong>P · 990001 · AA · 808 · 001</strong>. Un champ vide conserve le code du poste. Pour la préproduction, indiquez PR et vérifiez le service 808.</p></section></div>"#,
+            <p>Format <strong>P · 990001 · AA · 808 · 001</strong>. Un champ vide conserve le code du poste. Les numéros sont attribués dans l’ordre du lot, en évitant les exclusions, les noms et alias DNS du parc et les noms déjà proposés ou imposés dans la liste.</p></section></div>"#,
             escape(&cfg.site),
             escape(&cfg.service),
             cfg.start.max(1),
@@ -372,6 +402,75 @@ impl State {
         }
     }
 
+    pub(super) fn preview_sheet(
+        &self,
+        html: &mut String,
+        preview: &preview::Preview,
+        inventory: &Inventory,
+        hosts: &[Value],
+    ) -> Sheet {
+        let mut counts = [0usize; preview::CHOICES.len()];
+        let mut rows = Vec::new();
+        for (&line, row) in preview.lines.iter().zip(&preview.rows) {
+            let (group, reason) = preview::Preview::classify(row);
+            counts[group] += 1;
+            let (key, label) = preview::CHOICES[group];
+            if !self.filter.is_empty() && self.filter != key {
+                continue;
+            }
+            let cells = vec![
+                line.to_string(),
+                row.original.clone(),
+                row.label(),
+                label.into(),
+                reason.into(),
+            ];
+            if self.search.is_empty()
+                || cells
+                    .iter()
+                    .any(|s| s.to_uppercase().contains(&self.search))
+            {
+                rows.push(Printed {
+                    cells,
+                    host: None,
+                    line: None,
+                    site: None,
+                    review: false,
+                    series: None,
+                });
+            }
+        }
+        html.push_str(r#"<section class="card pe-preview"><div class="between"><h3>Aperçu de la liste collée</h3><span class="tag">Lot inchangé</span></div><div class="ws-row">"#);
+        for (i, &(_, label)) in preview::CHOICES.iter().enumerate() {
+            let _ = write!(html, r#"<span class="tag">{label} · {}</span>"#, counts[i]);
+        }
+        let stale = preview.stale(inventory, hosts);
+        html.push_str("</div>");
+        if stale {
+            html.push_str(r#"<p class="ws-alert">Le relevé a changé depuis cet aperçu. Revenez à la liste pour la vérifier à nouveau.</p>"#);
+        } else if counts[0] > 0 {
+            html.push_str("<p>Seules les fiches prêtes seront ajoutées, toutes pages et tous filtres confondus. La sélection du parc reste inchangée.</p>");
+        }
+        html.push_str(r#"<div class="actions">"#);
+        if !stale && counts[0] > 0 {
+            button(
+                html,
+                "appendPreview",
+                &format!("Ajouter au lot · {}", counts[0]),
+                "gradient",
+            );
+        }
+        button(html, "setup", "Corriger la liste", "outline");
+        html.push_str("</div></section>");
+        Sheet {
+            title: "Contrôle des lignes",
+            headings: &["Ligne", "Poste", "Proposition", "État", "Détail"],
+            choices: preview::CHOICES,
+            info: "La recherche et les filtres servent à examiner l’aperçu.",
+            rows,
+        }
+    }
+
     fn row_buttons(&self, html: &mut String, r: &Printed) {
         html.push_str(r#"<td><div class="ws-row">"#);
         if let Some(prefix) = &r.series {
@@ -396,13 +495,28 @@ impl State {
         }
         if let Some(index) = r.line {
             let row = &self.plan.rows[index];
-            if let Some(i) = r.host.filter(|_| r.review && !self.rules.domain.is_empty()) {
+            if let Some(i) = r.host.filter(|_| !self.rules.domain.is_empty()) {
                 match &row.intent {
-                    Intent::Rename(name) => {
+                    Intent::Rename(name) if r.review => {
                         let _ = write!(
                             html,
                             r#"<button type="button" class="soft" data-host="{i}" data-view="Renommer" data-rename="{}">Vérifier le nom</button>"#,
                             escape(name)
+                        );
+                    }
+                    Intent::Rename(name) => {
+                        // L’UUID porte le nouveau nom dans WAPT. Le rangement
+                        // reste à vérifier sans rejouer le renommage.
+                        let site = if self.rules.lab0 {
+                            model::split(name)
+                                .map(|(prefix, _)| format!(r#" data-site="{}""#, &prefix[7..9]))
+                        } else {
+                            None
+                        };
+                        let _ = write!(
+                            html,
+                            r#"<button type="button" class="soft" data-host="{i}" data-view="Ou"{}>Vérifier uniquement l’OU</button>"#,
+                            site.unwrap_or_default()
                         );
                     }
                     Intent::Move(code) => {
@@ -422,15 +536,19 @@ impl State {
                     || r.host.is_none()
                     || (!self.rules.lab0 && matches!(row.intent, Intent::Same)))
             {
-                let value = if let Intent::Rename(name) = &row.intent {
-                    name.as_str()
-                } else {
-                    ""
+                let value = match &row.intent {
+                    Intent::Rename(name) => name.as_str(),
+                    _ => row.rejected.as_deref().unwrap_or_default(),
                 };
                 let _ = write!(
                     html,
-                    r#"<details><summary>Corriger</summary><form class="stack"><label class="field"><span>Nom proposé</span><input name="target" maxlength="15" value="{}"></label><button type="button" class="outline" data-op="correct" data-key="{index}">Appliquer au lot</button></form></details>"#,
+                    r#"<details><summary>Corriger</summary><form class="stack"><label class="field"><span>Nom proposé</span><input name="target" maxlength="15" value="{}"></label>"#,
                     escape(value)
+                );
+                exclusions(html, &row.exclude);
+                let _ = write!(
+                    html,
+                    r#"<button type="button" class="outline" data-op="correct" data-key="{index}">Appliquer au lot</button></form></details>"#
                 );
             }
             let _ = write!(
@@ -440,9 +558,12 @@ impl State {
         }
         html.push_str("</div></td>");
     }
-    pub(super) fn table(&mut self, html: &mut String, sheet: &Sheet) {
+    pub(super) fn table(&mut self, html: &mut String, sheet: &Sheet, current: Option<usize>) {
         let count = sheet.rows.len();
         let pages = count.div_ceil(PAGE_SIZE).max(1);
+        if let Some(index) = current {
+            self.page = index / PAGE_SIZE;
+        }
         self.page = self.page.min(pages - 1);
         let _ = write!(
             html,
@@ -466,7 +587,7 @@ impl State {
                 button(html, "clear", "Vider le lot", "link")
             }
         }
-        if count > 0 {
+        if count > 0 && self.preview.is_none() {
             button(html, "export", "Enregistrer le bilan", "outline")
         }
         let n = sheet.indices().len();
@@ -513,7 +634,9 @@ impl State {
             for heading in sheet.headings {
                 let _ = write!(html, r#"<th scope="col">{heading}</th>"#);
             }
-            html.push_str(r#"<th scope="col">Actions</th>"#);
+            if self.preview.is_none() {
+                html.push_str(r#"<th scope="col">Actions</th>"#);
+            }
             html.push_str("</tr></thead><tbody>");
             for row in sheet
                 .rows
@@ -521,15 +644,31 @@ impl State {
                 .skip(self.page * PAGE_SIZE)
                 .take(PAGE_SIZE)
             {
-                html.push_str("<tr>");
+                if current.is_some() && current == row.line {
+                    html.push_str(r#"<tr class="pe-host-current" tabindex="-1">"#);
+                } else {
+                    html.push_str("<tr>");
+                }
                 for cell in &row.cells {
                     let _ = write!(html, "<td>{}</td>", escape(cell));
                 }
-                self.row_buttons(html, row);
+                if self.preview.is_none() {
+                    self.row_buttons(html, row);
+                }
                 html.push_str("</tr>");
             }
             html.push_str("</tbody></table></div>");
         }
         html.push_str("</section>");
+    }
+}
+
+fn exclusions(html: &mut String, excluded: &str) {
+    if !excluded.is_empty() {
+        let _ = write!(
+            html,
+            r#"<small>Numéros exclus pour cette fiche · {}</small>"#,
+            escape(excluded)
+        );
     }
 }

@@ -58,17 +58,27 @@ pub(crate) fn locked_since(o: &Value) -> Option<String> {
     if o["locked"] != true {
         return None;
     }
-    let ticks = field(o, "lockout").parse::<u64>().ok()?;
-    let seconds = (ticks / 10_000_000).checked_sub(11_644_473_600)?;
-    let utc = time::OffsetDateTime::from_unix_timestamp(seconds.try_into().ok()?).ok()?;
-    Some(format!(
+    filetime(field(o, "lockout")).map(display_utc)
+}
+
+pub(super) fn filetime(raw: &str) -> Option<time::OffsetDateTime> {
+    let ticks = raw.parse::<u64>().ok()?;
+    if ticks == 0 || ticks >= i64::MAX as u64 {
+        return None;
+    }
+    let nanos = (i128::from(ticks) - 116_444_736_000_000_000) * 100;
+    time::OffsetDateTime::from_unix_timestamp_nanos(nanos).ok()
+}
+
+pub(super) fn display_utc(utc: time::OffsetDateTime) -> String {
+    format!(
         "{:02}/{:02}/{} à {:02} h {:02} UTC",
         utc.day(),
         utc.month() as u8,
         utc.year(),
         utc.hour(),
         utc.minute()
-    ))
+    )
 }
 
 fn prepare(req: &Value) -> Result<(browse::Request, Expected)> {

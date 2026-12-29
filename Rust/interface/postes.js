@@ -793,6 +793,7 @@
   filter()
  }
  window.wxPostes={
+  reach,
   batchInfo(){
    const indices=filtered.filter(r=>selected.has(r)).map(r=>r.index);
    return {revision:snapshot?.revision,indices:indices.length===selected.size?indices:[]}
@@ -1015,11 +1016,16 @@
     },from<0?r:anchor)
    };
    tick.append(cb);tr.append(tick);visible.push({tr,cb,r});
-   tr.onclick=e=>{if(!tick.contains(e.target)&&!window.wxBusy?.())window.wxSource.open(r.host)};
+   tr.onclick=e=>{if(!tick.contains(e.target)&&!e.target.closest('.pc-account')&&!window.wxBusy?.())window.wxSource.open(r.host)};
    for(const [k] of columns){
     const c=node('td'),v=r[k];c.hidden=hiddenColumns.has(k);
     if(k==='name'){
      const b=action('',v||'Sans nom','','link',()=>{});b.title=r.fqdn||v;c.append(b)
+    }else if(k==='user'&&Array.isArray(r.host.relationUsers)&&r.host.relationUsers.length){
+     const b=action('',v||'Comptes','','link pc-account',()=>{
+      if(window.wxSource.selectTarget(r.host)){window.show('Accueil');window.wxFiche.showUsers()}
+     });
+     b.title='Utilisateurs du poste · '+(v||r.name);c.append(b)
     }else if(k==='contact'||k==='inventory')c.textContent=v===null?'—':date.format(v);
     else if(k==='status'||k==='audit'){
      const cls=v==='OK'?'ok':/^(ERROR|FAILED|KO|CRITICAL)$/.test(v)?'pc-bad':/^(TO-UPGRADE|WARNING)$/.test(v)?'pc-warn':'';

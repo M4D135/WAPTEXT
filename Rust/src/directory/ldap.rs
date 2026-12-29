@@ -429,7 +429,7 @@ fn read(session: &Session, request: &browse::Request, stop: &(dyn Fn() -> bool +
     let mut rows = browse::Rows::new(request);
     let branch = request.kind == browse::Kind::Branch;
     let detail = request.id.is_some();
-    let security = detail && matches!(request.kind, browse::Kind::User | browse::Kind::Computer);
+    let users = matches!(request.kind, browse::Kind::User | browse::Kind::All);
     let members = detail && request.kind == browse::Kind::Group;
     let scope = if detail {
         LDAP_SCOPE_BASE
@@ -477,8 +477,19 @@ fn read(session: &Session, request: &browse::Request, stop: &(dyn Fn() -> bool +
     if members {
         keys.push("member;range=0-499");
     }
-    if security {
-        keys.extend(["msDS-User-Account-Control-Computed", "lockoutTime"]);
+    if users {
+        keys.extend([
+            "msDS-User-Account-Control-Computed",
+            "pwdLastSet",
+            "accountExpires",
+        ]);
+        if detail {
+            keys.extend([
+                "lockoutTime",
+                "msDS-UserPasswordExpiryTimeComputed",
+                "lastLogonTimestamp",
+            ]);
+        }
     }
     session.visit(
         &request.base,
@@ -510,9 +521,15 @@ fn read(session: &Session, request: &browse::Request, stop: &(dyn Fn() -> bool +
             if members {
                 object.members = entry.relations("member");
             }
-            if security {
+            if users {
                 object.computed = entry.get("msDS-User-Account-Control-Computed")?;
-                object.lockout = entry.get("lockoutTime")?;
+                object.pwd_set = entry.get("pwdLastSet")?;
+                object.expires = entry.get("accountExpires")?;
+                if detail {
+                    object.lockout = entry.get("lockoutTime")?;
+                    object.pwd_expires = entry.get("msDS-UserPasswordExpiryTimeComputed")?;
+                    object.last_logon = entry.get("lastLogonTimestamp")?;
+                }
             }
             rows.push(object)
         },

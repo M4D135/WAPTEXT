@@ -1,10 +1,48 @@
 //! Rapprochement local. Une observation WAPT ne prouve ni l’affectation du
 //! poste ni la présence actuelle de l’utilisateur. Aucun accès au réseau.
-use super::{field, fold, matches_terms};
+use super::{field, fold, Filter};
 use serde_json::Value;
 use std::collections::{BTreeSet, HashMap};
 
 type Buckets = HashMap<String, Vec<usize>>;
+
+// Le DN vient exclusivement de la fiche mémorisée. Décoder le CN en UTF-8
+// pour la recherche littérale dans son parent, y compris les octets échappés.
+pub(super) fn target(dn: &str) -> Option<(String, &str)> {
+    if !crate::directory::relation_in_scope(dn) {
+        return None;
+    }
+    let (rdn, parent) = crate::directory::split_dn(dn)?;
+    let (kind, raw) = rdn.split_once('=')?;
+    if !kind.eq_ignore_ascii_case("cn") {
+        return None;
+    }
+    let mut name = Vec::new();
+    let mut bytes = raw.bytes();
+    while let Some(b) = bytes.next() {
+        if b != b'\\' {
+            name.push(b);
+            continue;
+        }
+        let next = bytes.next()?;
+        if next.is_ascii_hexdigit() {
+            let a = char::from(next).to_digit(16)?;
+            let b = char::from(bytes.next()?).to_digit(16)?;
+            name.push((a * 16 + b) as u8);
+        } else {
+            name.push(next)
+        }
+    }
+    let term = String::from_utf8(name).ok()?;
+    if term.is_empty()
+        || term.trim() != term
+        || term.chars().count() > 128
+        || term.chars().any(char::is_control)
+    {
+        return None;
+    }
+    Some((term, parent))
+}
 
 fn dns(value: &str) -> String {
     value.trim().trim_end_matches('.').to_ascii_lowercase()
@@ -26,7 +64,7 @@ fn valid_name(name: &str) -> bool {
                     .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
         })
 }
-fn account(value: &str) -> Option<String> {
+pub(crate) fn account(value: &str) -> Option<String> {
     let v = value.trim().to_lowercase();
     let p = crate::enterprise::active();
     let login = if let Some((domain, user)) = v.split_once('\\') {
@@ -47,7 +85,7 @@ fn account(value: &str) -> Option<String> {
     };
     if login.is_empty()
         || login.len() > 255
-        || login.contains(['\\', '@', '$', '?', '*', '/', '|'])
+        || login.contains(['\\', '@', '$', '?', '*', '/', '|', ',', ';'])
         || login.chars().any(char::is_control)
         || matches!(
             login,
@@ -59,11 +97,138 @@ fn account(value: &str) -> Option<String> {
         Some(login.to_owned())
     }
 }
-fn users(host: &Value) -> BTreeSet<String> {
-    field(host, "user")
-        .split([',', ';', '|', '\n'])
-        .filter_map(account)
-        .collect()
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) enum Source {
+    Connected,
+    Wmi,
+    Last,
+    Legacy,
+}
+impl Source {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Connected => "Connexion relevée par WAPT",
+            Self::Wmi => "Inventaire WMI de l’agent",
+            Self::Last => "Historique · dernière connexion",
+            Self::Legacy => "Relevé WAPT · source non précisée",
+        }
+    }
+}
+pub(super) struct Observation<'a> {
+    pub source: Source,
+    pub reported: &'a str,
+    pub login: Option<String>,
+    pub stamp: &'a str,
+}
+#[derive(Default)]
+pub(super) struct Evidence<'a> {
+    pub rows: Vec<Observation<'a>>,
+    pub shared: bool,
+    pub conflict: bool,
+    pub wmi_read: bool,
+}
+impl<'a> Evidence<'a> {
+    fn new(host: &'a Value) -> Self {
+        let mut rows = Vec::new();
+        let mut seen = BTreeSet::new();
+        let mut add = |source: Source, reported: &'a str, stamp: &'a str| {
+            let reported = reported.trim();
+            let login = account(reported);
+            if !reported.is_empty()
+                && seen.insert((
+                    source,
+                    login.as_deref().unwrap_or(reported).to_owned(),
+                    stamp,
+                ))
+            {
+                rows.push(Observation {
+                    source,
+                    reported,
+                    login,
+                    stamp,
+                });
+            }
+        };
+        if let Some(items) = host.get("relationUsers") {
+            // Une projection vide a déjà exclu les valeurs inexploitables.
+            for item in items.as_array().into_iter().flatten() {
+                let source = match field(item, "source") {
+                    "connected" => Source::Connected,
+                    "last" => Source::Last,
+                    "wmi" => Source::Wmi,
+                    _ => continue,
+                };
+                // Ne jamais accepter un login précalculé à la place du compte d’origine.
+                add(source, field(item, "account"), field(item, "stamp"));
+            }
+        } else {
+            for value in field(host, "user").split([',', ';', '|', '\n']) {
+                add(Source::Legacy, value, "");
+            }
+        }
+        let members = |source| {
+            rows.iter()
+                .filter(|o| o.source == source)
+                .filter_map(|o| o.login.as_deref())
+                .collect::<BTreeSet<_>>()
+        };
+        let connected = members(Source::Connected);
+        let wmi = members(Source::Wmi);
+        let conflict = rows.iter().any(|o| o.source == Source::Connected)
+            && rows.iter().any(|o| o.source == Source::Wmi)
+            && (connected != wmi
+                || rows
+                    .iter()
+                    .any(|o| o.source != Source::Last && o.login.is_none()));
+        let shared = connected.len() > 1 || wmi.len() > 1 || members(Source::Legacy).len() > 1;
+        let wmi_read =
+            host["agentUsersRead"] == true || rows.iter().any(|o| o.source == Source::Wmi);
+        rows.sort_by_key(|r| r.source);
+        Self {
+            rows,
+            shared,
+            conflict,
+            wmi_read,
+        }
+    }
+    pub fn has(&self, source: Source) -> bool {
+        self.rows.iter().any(|o| o.source == source)
+    }
+    fn associated(&self, login: Option<&str>) -> bool {
+        self.rows.iter().any(|o| {
+            o.source != Source::Last
+                && o.login
+                    .as_deref()
+                    .is_some_and(|s| login.is_none_or(|key| s == key))
+        })
+    }
+    fn matches(&self, host: &Value, text: &str, with_history: bool) -> bool {
+        if text.is_empty() {
+            return true;
+        }
+        let mut values = [
+            "name",
+            "fqdn",
+            "site",
+            "businessSite",
+            "siteName",
+            "siteTown",
+            "model",
+            "ou",
+            "status",
+            "contact",
+        ]
+        .map(|k| field(host, k))
+        .to_vec();
+        for row in &self.rows {
+            if !with_history && (row.source == Source::Last || row.login.is_none()) {
+                continue;
+            }
+            values.extend([row.reported, row.source.label(), row.stamp]);
+        }
+        let content = fold(&values.join(" "));
+        text.split_whitespace().all(|word| content.contains(word))
+    }
 }
 fn uuid(host: &Value) -> String {
     let raw = field(host, "uuid").to_ascii_lowercase();
@@ -78,11 +243,14 @@ pub(super) struct Link {
     pub indices: Vec<usize>,
     pub ambiguous: bool,
     pub mismatch: bool,
+    history: bool,
 }
 impl Link {
     pub fn status(&self, kind: &str) -> String {
         match (kind, self.indices.len()) {
             ("group", _) => "Groupe".into(),
+            ("user", 0) if self.ambiguous => "Lien à vérifier".into(),
+            ("user", 0) if self.history => "Historique uniquement".into(),
             (_, 0) if self.ambiguous => "Identité ambiguë".into(),
             (_, 0) => "Aucun lien visible".into(),
             (_, _) if self.mismatch => "Unité à vérifier".into(),
@@ -95,7 +263,7 @@ impl Link {
 pub(super) struct Index<'a> {
     pub hosts: &'a [Value],
     pub people: Buckets,
-    pub accounts: Vec<BTreeSet<String>>,
+    pub evidence: Vec<Evidence<'a>>,
     by_dns: Buckets,
     by_name: Buckets,
     safe: Vec<bool>,
@@ -119,7 +287,7 @@ impl<'a> Index<'a> {
         let mut index = Self {
             hosts,
             people: HashMap::new(),
-            accounts: Vec::with_capacity(hosts.len()),
+            evidence: Vec::with_capacity(hosts.len()),
             by_dns: HashMap::new(),
             by_name: HashMap::new(),
             safe: Vec::with_capacity(hosts.len()),
@@ -129,11 +297,16 @@ impl<'a> Index<'a> {
             let name = dns(field(h, "name"));
             let fqdn = dns(field(h, "fqdn"));
             let pc = short(if name.is_empty() { &fqdn } else { &name });
-            let gs = users(h);
-            for u in &gs {
-                index.people.entry(u.clone()).or_default().push(i)
+            let evidence = Evidence::new(h);
+            let users = evidence
+                .rows
+                .iter()
+                .filter_map(|o| o.login.as_ref())
+                .collect::<BTreeSet<_>>();
+            for login in users {
+                index.people.entry(login.clone()).or_default().push(i)
             }
-            index.accounts.push(gs);
+            index.evidence.push(evidence);
             *ids.entry(uuid(h)).or_insert(0usize) += 1;
             if !pc.is_empty() {
                 index.by_name.entry(pc.into()).or_default().push(i)
@@ -216,7 +389,7 @@ impl<'a> Index<'a> {
                 Link {
                     indices: vec![*i],
                     mismatch,
-                    ambiguous: false,
+                    ..Link::default()
                 }
             }
             "user" => {
@@ -226,51 +399,80 @@ impl<'a> Index<'a> {
                 let Some(found) = self.people.get(&login) else {
                     return Link::default();
                 };
-                let indices = found
-                    .iter()
-                    .copied()
-                    .filter(|i| self.eligible(*i))
-                    .collect::<Vec<_>>();
-                Link {
-                    ambiguous: indices.len() != found.len(),
-                    indices,
-                    mismatch: false,
+                let mut link = Link::default();
+                for &i in found {
+                    if !self.eligible(i) || self.evidence[i].conflict {
+                        link.ambiguous = true;
+                    } else if self.evidence[i].associated(Some(&login)) {
+                        link.indices.push(i);
+                    } else {
+                        link.history = true;
+                    }
                 }
+                link
             }
             _ => Link::default(),
         }
     }
+    pub fn transferable(&self, i: usize, filter: &Filter, login: Option<&str>) -> bool {
+        if !self.eligible(i) || matches!(filter.facet.as_str(), "last" | "unmatched") {
+            return false;
+        }
+        let evidence = &self.evidence[i];
+        if filter.facet == "multiple"
+            && !evidence.rows.iter().any(|o| {
+                o.source != Source::Last
+                    && o.login.as_deref().is_some_and(|id| {
+                        login.is_none_or(|key| key == id) && self.people[id].len() > 1
+                    })
+            })
+        {
+            return false;
+        }
+        !evidence.conflict
+            && (evidence.associated(login) || login.is_none() && evidence.rows.is_empty())
+            && evidence.matches(&self.hosts[i], &fold(&filter.text), false)
+    }
     pub fn observations(
         &self,
         selected: &[usize],
-        selection_only: bool,
-        text: &str,
-        status: &str,
+        filter: &Filter,
+        login: Option<&str>,
     ) -> Vec<usize> {
         let selected = selected.iter().copied().collect::<BTreeSet<_>>();
         let mut result = Vec::new();
-        let needle = fold(text);
+        let needle = fold(&filter.text);
         for (i, h) in self.hosts.iter().enumerate() {
-            if selection_only && !selected.contains(&i) {
+            if filter.selected && !selected.contains(&i) {
                 continue;
             }
-            let accounts = &self.accounts[i];
-            let keep = match status {
-                "empty" => field(h, "user").is_empty(),
-                "shared" => accounts.len() > 1,
-                "multiple" => accounts
+            let evidence = &self.evidence[i];
+            let applies = |o: &Observation| login.is_none_or(|key| o.login.as_deref() == Some(key));
+            if login.is_some() && !evidence.rows.iter().any(applies) {
+                continue;
+            }
+            let source = |kind| evidence.rows.iter().any(|o| applies(o) && o.source == kind);
+            let keep = match filter.facet.as_str() {
+                "empty" => evidence.rows.is_empty(),
+                "connected" => source(Source::Connected),
+                "last" => source(Source::Last),
+                "wmi" => source(Source::Wmi),
+                "wmiEmpty" => evidence.wmi_read && !evidence.has(Source::Wmi),
+                "legacy" => source(Source::Legacy),
+                "conflict" => evidence.conflict,
+                "shared" => evidence.shared,
+                "multiple" => evidence
+                    .rows
                     .iter()
-                    .any(|u| self.people.get(u).is_some_and(|v| v.len() > 1)),
+                    .filter(|o| applies(o))
+                    .filter_map(|o| o.login.as_deref())
+                    .any(|u| self.people[u].len() > 1),
                 "unsafe" => !self.eligible(i),
-                _ => true,
+                "unmatched" => evidence.rows.iter().any(|o| o.login.is_none()),
+                "" => true,
+                _ => false,
             };
-            if keep
-                && matches_terms(
-                    &needle,
-                    h,
-                    &["name", "fqdn", "user", "site", "model", "ou", "status"],
-                )
-            {
+            if keep && evidence.matches(h, &needle, true) {
                 result.push(i)
             }
         }

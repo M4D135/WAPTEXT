@@ -21,12 +21,53 @@ pub(in super::super) struct Object {
     pub(in super::super) flags: String,
     pub(in super::super) computed: String,
     pub(in super::super) lockout: String,
+    pub(in super::super) expires: String,
+    pub(in super::super) pwd_set: String,
+    pub(in super::super) pwd_expires: String,
+    pub(in super::super) last_logon: String,
     pub(in super::super) os: String,
     pub(in super::super) department: String,
     pub(in super::super) office: String,
     pub(in super::super) changed: String,
     pub(in super::super) groups: card::Groups,
     pub(in super::super) members: card::Groups,
+}
+
+// Un attribut illisible ne constitue jamais une preuve de bonne santé du compte.
+fn user_status(row: &mut Value, o: &Object, detail: bool, now: time::OffsetDateTime) {
+    use super::super::recovery::{display_utc, filetime};
+    let flags = o.flags.parse::<u32>().ok();
+    let computed = o.computed.parse::<u32>().ok();
+    let never = flags.map(|v| v & 0x10000 != 0);
+    row["locked"] = json!(computed.map(|n| n & 0x10 != 0));
+    row["pwdExpired"] = json!(computed.map(|n| n & 0x800000 != 0));
+    row["mustChange"] = json!(match o.pwd_set.as_str() {
+        "0" => never.map(|v| !v),
+        raw => filetime(raw).map(|_| false),
+    });
+    let until = filetime(&o.expires);
+    row["accountExpiry"] = json!(match until {
+        None if matches!(o.expires.as_str(), "0" | "9223372036854775807") => "never",
+        None => "unknown",
+        Some(t) if t <= now => "expired",
+        Some(t) if t - now <= time::Duration::days(14) => "soon",
+        Some(_) => "future",
+    });
+    row["accountUntil"] = json!(until.map(display_utc).unwrap_or_default());
+    if detail {
+        // Un ancien lockoutTime peut subsister après expiration du verrouillage.
+        row["lockout"] = json!(o
+            .lockout
+            .parse::<u64>()
+            .ok()
+            .map(|v| v.to_string())
+            .unwrap_or_default());
+        let date = |s| filetime(s).map(display_utc).unwrap_or_default();
+        row["pwdSetAt"] = json!(date(&o.pwd_set));
+        row["pwdUntil"] = json!(date(&o.pwd_expires));
+        row["pwdNever"] = json!(never);
+        row["lastLogonApprox"] = json!(date(&o.last_logon));
+    }
 }
 
 fn guid(bytes: [u8; 16]) -> String {
@@ -50,6 +91,7 @@ pub(in super::super) struct Rows<'a> {
     bytes: usize,
     limited: bool,
     missing: bool,
+    now: time::OffsetDateTime,
 }
 impl<'a> Rows<'a> {
     pub(in super::super) fn new(request: &'a Request) -> Self {
@@ -60,6 +102,7 @@ impl<'a> Rows<'a> {
             bytes: 0,
             limited: false,
             missing: false,
+            now: time::OffsetDateTime::now_utc(),
         }
     }
     fn project(&mut self, o: Object) -> Data {
@@ -116,20 +159,12 @@ impl<'a> Rows<'a> {
         let mut row = json!({"name":o.name,"id":id,"kind":kind,"dn":o.dn,
             "display":safe(&o.display),"account":safe(&o.account),"enabled":enabled,
             "dns":if actual==Kind::Computer {safe(&o.dns)} else {String::new()}});
+        if actual == Kind::User {
+            user_status(&mut row, &o, q.id.is_some(), self.now);
+        }
         if q.id.is_some() {
             if matches!(actual, Kind::User | Kind::Computer) {
                 row["flags"] = json!(o.flags.parse::<u32>().ok());
-                if actual == Kind::User {
-                    // Un ancien lockoutTime peut subsister après expiration.
-                    // Seul le bit calculé par le contrôleur indique l'état actuel.
-                    row["locked"] = json!(o.computed.parse::<u32>().ok().map(|n| n & 0x10 != 0));
-                    row["lockout"] = json!(o
-                        .lockout
-                        .parse::<u64>()
-                        .ok()
-                        .map(|v| v.to_string())
-                        .unwrap_or_default());
-                }
             }
             let (groups, partial) = relation(o.groups);
             self.missing |= partial;
@@ -191,5 +226,74 @@ impl<'a> Rows<'a> {
         Ok(
             json!({"op":op,"base":q.base,"rows":self.rows,"partial":self.limited||self.missing,"warning":warning}),
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use time::OffsetDateTime;
+
+    fn project(user: &Object, detail: bool) -> Value {
+        let mut row = json!({});
+        user_status(&mut row, user, detail, OffsetDateTime::UNIX_EPOCH);
+        row
+    }
+
+    #[test]
+    fn account_deadlines_distinguish_unknown_unlimited_and_two_week_window() {
+        for (raw, expected) in [
+            ("", "unknown"),
+            ("-1", "unknown"),
+            ("erreur", "unknown"),
+            ("0", "never"),
+            ("9223372036854775807", "never"),
+            ("116444736000000000", "expired"),
+            ("116444736000000001", "soon"),
+            ("116456832000000000", "soon"),
+            ("116456832000000001", "future"),
+        ] {
+            let user = Object {
+                expires: raw.into(),
+                ..Default::default()
+            };
+            let row = project(&user, false);
+            assert_eq!(row["accountExpiry"], expected, "{raw}");
+            assert_eq!(
+                row["accountUntil"] == "",
+                matches!(expected, "unknown" | "never")
+            );
+            for field in ["locked", "pwdExpired", "mustChange"] {
+                assert!(row[field].is_null());
+            }
+        }
+    }
+
+    #[test]
+    fn password_dates_are_detail_only_and_zero_requires_an_expiry_policy() {
+        let mut user = Object {
+            flags: "512".into(),
+            pwd_set: "0".into(),
+            computed: (0x800000 | 0x10).to_string(),
+            last_logon: "116444736000000000".into(),
+            pwd_expires: "9223372036854775807".into(),
+            ..Default::default()
+        };
+        let row = project(&user, false);
+        assert!(row.get("lastLogonApprox").is_none());
+        assert!(row.get("lockout").is_none());
+        for field in ["locked", "pwdExpired", "mustChange"] {
+            assert_eq!(row[field], true);
+        }
+        user.flags = (512 + 0x10000).to_string();
+        user.computed = "0".into();
+        let row = project(&user, true);
+        assert_eq!(row["lastLogonApprox"], "01/01/1970 à 00 h 00 UTC");
+        assert_eq!(row["pwdNever"], true);
+        assert_eq!(row["mustChange"], false);
+        assert_eq!(row["pwdSetAt"], "");
+        assert_eq!(row["pwdUntil"], "");
+        user.flags.clear();
+        assert!(project(&user, true)["mustChange"].is_null());
     }
 }

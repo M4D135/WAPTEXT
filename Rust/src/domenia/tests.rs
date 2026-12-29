@@ -236,6 +236,99 @@ fn account_panel(state: &mut State, row: &Value) -> Value {
 }
 
 #[test]
+fn direct_groups_compare_distinct_accounts_by_full_dn_on_the_open_sheet() {
+    for computer in [false, true] {
+        let mut state = State::default();
+        let mut first = account(computer);
+        first["groups"] = json!([
+            "CN=Équipe,OU=Nord,DC=example,DC=test",
+            "CN=Accès,OU=Sites,DC=example,DC=test",
+            "CN=ACCÈS,OU=Sites,DC=example,DC=test"
+        ]);
+        first["groupsPartial"] = json!(false);
+        first["members"] = json!(["CN=Indirect"]);
+        let pick = json!({"op":"compareA"});
+        assert!(state.run(&pick, &[], &[], &mut no_network).is_err());
+        account_panel(&mut state, &first);
+        assert!(state
+            .run(
+                &json!({"op":"compareA","dn":"CN=Autre"}),
+                &[],
+                &[],
+                &mut no_network
+            )
+            .is_err());
+        let chosen = local(&mut state, pick, &[]);
+        assert!(!field(&chosen, "html").contains("En commun ·"));
+        let stored = state.pair[0].as_ref().unwrap();
+        for key in ["members", "lockout", "enabled", "account", "flags"] {
+            assert!(stored.get(key).is_none());
+        }
+        let mut second = first.clone();
+        second["name"] = json!("Autre");
+        second["account"] = json!(if computer { "Autre$" } else { "autre" });
+        second["dn"] = json!(format!(
+            "CN=Autre,{}",
+            field(&first, "dn").split_once(',').unwrap().1
+        ));
+        let moved = account_panel(&mut state, &second);
+        assert!(!field(&moved, "html").contains("En commun ·"));
+        second["id"] = json!("11111111-2222-4333-8444-666666666666");
+        second["groups"] = json!([
+            "CN=Équipe,OU=Sud,DC=example,DC=test",
+            "cn=accès,ou=sites,dc=example,dc=test"
+        ]);
+        let detail = account_panel(&mut state, &second);
+        let html = field(&detail, "html");
+        for text in [
+            "<details><summary>Comparer les groupes directs · Référence A",
+            "En commun · 1",
+            "Observés seulement dans A · 1",
+            "Observés seulement dans B · 1",
+            "CN=Équipe,OU=Nord",
+            "CN=Équipe,OU=Sud",
+        ] {
+            assert!(html.contains(text), "{text}");
+        }
+        assert!(!html.contains("CN=Indirect") && state.pair[1].is_none());
+        assert!(detail.get("focus").is_none());
+        second["groups"] = first["groups"].clone();
+        second["groupsPartial"] = json!(true);
+        let partial = account_panel(&mut state, &second);
+        assert!(field(&partial, "html").contains("Groupes partiels ou indisponibles pour B"));
+        assert!(!field(&partial, "html").contains("Aucun écart"));
+        let removed = local(&mut state, json!({"op":"forgetA"}), &[]);
+        assert!(!field(&removed, "html").contains("En commun ·"));
+    }
+}
+
+#[test]
+fn forgetting_the_session_discards_the_group_reference() {
+    let mut studio = crate::studio::Studio::default();
+    let req = |form: Value| json!({"module":"Annuaire","revision":4,"selected":[],"form":form});
+    let row = account(false);
+    for form in [
+        json!({"op":"list","kind":"all"}),
+        json!({"op":"peek","key":"0"}),
+        json!({"op":"detail"}),
+        json!({"op":"compareA"}),
+    ] {
+        studio
+            .run(&req(form), &[], 4, &mut |q| {
+                assert!(matches!(field(q, "op"), "list" | "detail"));
+                Ok(answer(field(q, "op"), std::slice::from_ref(&row)))
+            })
+            .unwrap();
+    }
+    let show = req(json!({"op":"comparison"}));
+    let before = studio.run(&show, &[], 4, &mut no_network).unwrap();
+    assert!(field(&before, "html").contains(field(&row, "dn")));
+    studio.forget();
+    let after = studio.run(&show, &[], 4, &mut no_network).unwrap();
+    assert!(!field(&after, "html").contains(field(&row, "dn")));
+}
+
+#[test]
 fn recovery_only_uses_the_current_native_detail() {
     let mut state = State::default();
     let mut user = account(false);
@@ -496,6 +589,259 @@ fn lookup_from_observations_only_prepares_an_ad_search() {
     local(&mut s, json!({"op":"prefillComputer","key":"0"}), &hosts);
     assert_eq!(s.directory_form["query"], "pc-3");
     assert_eq!(s.tab, "search");
+}
+
+#[test]
+fn opening_observations_from_a_host_keeps_the_selection_until_explicit_detach() {
+    let hosts = [host(1, "Ari"), host(2, "Ariane"), host(3, "Ari")];
+    let index = Index::new(&hosts);
+    let mut s = State::default();
+    local(
+        &mut s,
+        json!({"op":"observeFilter","selection":"1"}),
+        &hosts,
+    );
+    let show = json!({"op":"observed","key":"ari"});
+    let screen = s.run(&show, &hosts, &[1], &mut no_network).unwrap();
+    assert!(s.visible_observations(&index, &[1]).is_empty());
+    assert!(field(&screen, "html").contains(r#"data-op="observeDetach""#));
+    assert!(screen.get("focus").is_none());
+    assert!(s
+        .run(
+            &json!({"op":"observed","key":"Other\\Ari"}),
+            &hosts,
+            &[1],
+            &mut no_network
+        )
+        .is_err());
+    let all = s
+        .run(
+            &json!({"op":"observeDetach"}),
+            &hosts,
+            &[1],
+            &mut no_network,
+        )
+        .unwrap();
+    assert_eq!(s.observed_login.as_deref(), Some("ari"));
+    assert_eq!(s.visible_observations(&index, &[1]), [0, 2]);
+    assert!(all.get("focus").is_none());
+    assert!(!field(&all, "html").contains(r#"data-op="observeDetach""#));
+}
+
+#[test]
+fn observations_keep_source_history_conflicts_and_local_selection_separate() {
+    let mut hosts = (1..=7).map(|i| host(i, "Ancien")).collect::<Vec<_>>();
+    hosts[0]["relationUsers"] = json!([
+        {"source":"connected","account":"WXDEMO\\Ari","stamp":"2026-03-10"},
+        {"source":"wmi","account":"ari@wxdemo.local","stamp":"2026-03-09"},
+        {"source":"last","account":"Lilou","stamp":"2026-03-02"}]);
+    hosts[0]["businessSite"] = json!("ZZ");
+    hosts[0]["contact"] = json!("2026-03-11");
+    hosts[1]["relationUsers"] = json!([{"source":"last","account":"Ari"}]);
+    hosts[2]["relationUsers"] =
+        json!([{"source":"connected","account":"Ari"},{"source":"wmi","account":"Lilou"}]);
+    hosts[3]["relationUsers"] =
+        json!([{"source":"connected","account":"Autre\\Ari","login":"ari"}]);
+    hosts[4]["relationUsers"] = json!([]);
+    hosts[4]["agentUsersRead"] = json!(true);
+    hosts[5]["relationUsers"] =
+        json!([{"source":"connected","account":"Ari"},{"source":"connected","account":"Lilou"}]);
+    let index = Index::new(&hosts);
+    assert_eq!(index.people["ari"], [0, 1, 2, 5]);
+    assert_eq!(index.people["ancien"], [6]);
+    assert!(index.evidence[5].shared && !index.evidence[0].shared);
+    assert!(index.evidence[2].conflict && !index.evidence[0].conflict);
+    let mut state = State::default();
+    let screen = local(&mut state, json!({"op":"observations"}), &hosts);
+    for text in [
+        "2026-03-09",
+        "2026-03-10",
+        "2026-03-11",
+        "ZZ",
+        "Poste partagé",
+        "Comptes différents",
+        "WMI lu · aucun compte",
+        "Compte non rapproché",
+        "data-view=\"agentUsers\"",
+        "data-view=\"prepareOne\"",
+    ] {
+        assert!(field(&screen, "html").contains(text), "{text}");
+    }
+    for (facet, expected) in [
+        ("connected", vec![0, 2, 3, 5]),
+        ("wmi", vec![0, 2]),
+        ("wmiEmpty", vec![4]),
+        ("last", vec![0, 1]),
+        ("shared", vec![5]),
+        ("conflict", vec![2]),
+        ("legacy", vec![6]),
+        ("unmatched", vec![3]),
+    ] {
+        local(
+            &mut state,
+            json!({"op":"observeFilter","facet":facet}),
+            &hosts,
+        );
+        assert_eq!(state.visible_observations(&index, &[]), expected, "{facet}");
+    }
+    let focus = json!({"op":"focusObservations"});
+    local(
+        &mut state,
+        json!({"op":"observeFilter","filter":"lilou zz"}),
+        &hosts,
+    );
+    assert_eq!(state.visible_observations(&index, &[]), [0]);
+    assert!(state.run(&focus, &hosts, &[], &mut no_network).is_err());
+    local(
+        &mut state,
+        json!({"op":"observeFilter","selection":"1"}),
+        &hosts,
+    );
+    local(&mut state, json!({"op":"observed","key":"ari"}), &hosts);
+    assert_eq!(state.visible_observations(&index, &[0, 1, 2]), [0, 1, 2]);
+    let out = state
+        .run(&focus, &hosts, &[0, 1, 2], &mut no_network)
+        .unwrap();
+    assert_eq!(out["focus"], json!([0]));
+    local(
+        &mut state,
+        json!({"op":"observeFilter","facet":"last","exact":"1"}),
+        &hosts,
+    );
+    assert_eq!(state.visible_observations(&index, &[]), [1]);
+    assert!(state.run(&focus, &hosts, &[], &mut no_network).is_err());
+    local(
+        &mut state,
+        json!({"op":"prefillUser","key":"WXDEMO\\Ari"}),
+        &hosts,
+    );
+    assert_eq!(
+        state.directory_form,
+        json!({"kind":"user","query":"ari","recursive":true,"prefix":false})
+    );
+    for key in ["Autre\\Ari", "inconnu", "Ari, Lilou"] {
+        assert!(state
+            .run(
+                &json!({"op":"prefillUser","key":key}),
+                &hosts,
+                &[],
+                &mut no_network
+            )
+            .is_err());
+    }
+}
+
+#[test]
+fn ad_user_sheet_does_not_target_a_past_or_ambiguous_machine() {
+    let mut hosts = vec![host(1, ""), host(2, ""), host(2, "")];
+    for h in &mut hosts {
+        h["relationUsers"] = json!([{"source":"last","account":"Exemple","stamp":"<date>"}]);
+    }
+    hosts[1]["relationUsers"][0]["source"] = json!("wmi");
+    let mut state = State::default();
+    let row = account(false);
+    list(&mut state, std::slice::from_ref(&row), &hosts);
+    let out = local(&mut state, json!({"op":"peek","key":"0"}), &hosts);
+    let html = field(&out, "html");
+    assert!(html.contains("&lt;date&gt;") && html.contains("Toutes les observations · 3"));
+    assert!(!html.contains("data-host=\"1\"") && !html.contains("data-view=\"prepareOne\""));
+    for op in ["focus", "focusRow"] {
+        assert!(state
+            .run(&json!({"op":op}), &hosts, &[], &mut no_network)
+            .is_err());
+    }
+}
+
+#[test]
+fn user_facets_do_not_turn_missing_values_into_account_states() {
+    let mut active = account(false);
+    active["pwdExpired"] = json!(true);
+    active["mustChange"] = json!(true);
+    active["accountExpiry"] = json!("soon");
+    active["accountUntil"] = json!("2026-06-08 UTC");
+    active["pwdSetAt"] = json!("2026-05-01 UTC");
+    active["pwdUntil"] = json!("2026-06-01 UTC");
+    active["lastLogonApprox"] = json!("2026-05-19 UTC");
+    let mut expired = account(false);
+    expired["id"] = json!("other");
+    expired["locked"] = Value::Null;
+    expired["accountExpiry"] = json!("expired");
+    let mut state = State::default();
+    let panel = account_panel(&mut state, &active);
+    for text in [
+        "2026-06-08 UTC",
+        "2026-05-01 UTC",
+        "2026-06-01 UTC",
+        "2026-05-19 UTC",
+        "Sous 14 jours",
+    ] {
+        assert!(field(&panel, "html").contains(text), "{text}");
+    }
+    list(&mut state, &[active, expired, object(1)], &[]);
+    let index = Index::new(&[]);
+    for facet in ["locked", "pwdExpired", "mustChange", "expired", "soon"] {
+        local(&mut state, json!({"op":"filter","facet":facet}), &[]);
+        let visible = state.current().unwrap().filtered(&index);
+        assert_eq!(visible.len(), 1, "{facet}");
+        assert_eq!(visible[0].0, usize::from(facet == "expired"));
+    }
+}
+
+#[test]
+fn direct_relation_uses_native_dn_and_rejects_namesakes_after_refresh() {
+    let base = format!("OU=Atelier,{}", crate::enterprise::active().scope);
+    let target = format!(r"CN=Unit\C3\A9\, Nord,{base}");
+    let mut user = account(false);
+    user["groups"] = json!(["CN=Hors,DC=invalid", target]);
+    let mut state = State::default();
+    let panel = account_panel(&mut state, &user);
+    assert!(field(&panel, "html").contains("data-op=\"findGroup\" data-key=\"1\""));
+    assert!(state
+        .run(
+            &json!({"op":"findGroup","key":"0"}),
+            &[],
+            &[],
+            &mut no_network
+        )
+        .is_err());
+    let group = json!({"id":"group","dn":target,"name":"Unité, Nord","kind":"group","members":[user["dn"]]});
+    let other =
+        json!({"id":"other","dn":format!("CN=Autre,{base}"),"name":"Unité, Nord","kind":"group"});
+    let mut read = |q: &Value| {
+        assert_eq!(
+            q,
+            &json!({"action":"DirectoryBrowse","op":"list","base":base,"kind":"group","query":"Unité, Nord","prefix":false,"recursive":false})
+        );
+        Ok(json!({"op":"list","base":base,"rows":[other, group]}))
+    };
+    state
+        .run(
+            &json!({"op":"findGroup","key":"1","dn":"CN=Autre"}),
+            &[],
+            &[],
+            &mut read,
+        )
+        .unwrap();
+    state
+        .run(&json!({"op":"refresh"}), &[], &[], &mut read)
+        .unwrap();
+    assert_eq!(state.current().unwrap().rows.len(), 1);
+    assert_eq!(state.current_row(0).unwrap()["id"], "group");
+    let panel = state
+        .run(&json!({"op":"detail"}), &[], &[], &mut |_| {
+            Ok(answer("detail", std::slice::from_ref(&group)))
+        })
+        .unwrap();
+    assert!(field(&panel, "html").contains("data-op=\"findMember\""));
+    let out = state
+        .run(&json!({"op":"findMember","key":"0"}), &[], &[], &mut |q| {
+            assert_eq!(q["kind"], "all");
+            assert_eq!(q["query"], "Exemple");
+            Ok(json!({"op":"list","base":q["base"],"rows":[user]}))
+        })
+        .unwrap();
+    assert!(field(&out, "html").contains("Relation directe"));
+    assert_eq!(state.current_row(0).unwrap()["kind"], "user");
 }
 #[test]
 fn branch_search_pages_only_the_loaded_tree() {

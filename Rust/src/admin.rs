@@ -156,6 +156,48 @@ impl Session {
         self.check()?;
         Ok(json!({"server":self.server,"user":self.user}))
     }
+
+    fn agent_target(&self, input: &Value) -> Result<usize, &'static str> {
+        let id = string(&input["arg"]);
+        let stale = "Poste absent ou ambigu. Actualisez le parc.";
+        if self.revision == 0
+            || input["revision"] != self.revision
+            || id.is_empty()
+            || id == "00000000-0000-0000-0000-000000000000"
+        {
+            return Err(stale);
+        }
+        let mut matches = self.hosts.iter().enumerate().filter(|(_, h)| {
+            let key = string(&h["uuid"]).trim_matches(['{', '}']);
+            key.eq_ignore_ascii_case(id)
+        });
+        let (index, host) = matches.next().ok_or(stale)?;
+        if matches.next().is_some() || host["uuid"] != input["arg"] {
+            return Err(stale);
+        }
+        Ok(index)
+    }
+
+    fn remember_agent(&mut self, index: usize, data: &mut Value) -> Result<(), &'static str> {
+        let invalid = "Relevé de l’agent incohérent. Actualisez le parc.";
+        let h = self.hosts.get_mut(index).ok_or(invalid)?;
+        let users = data["relationUsers"].as_array().ok_or(invalid)?;
+        if data["uuid"] != h["uuid"]
+            || users.len() > 1
+            || users.iter().any(|u| u["source"] != "wmi")
+        {
+            return Err(invalid);
+        }
+        // Seule la projection Rust de ce relevé peut alimenter l'index en mémoire.
+        // L'absence de compte dans un relevé valide remplace une observation ancienne.
+        let observations = h["relationUsers"].as_array_mut().ok_or(invalid)?;
+        observations.retain(|u| u["source"] != "wmi");
+        observations.extend_from_slice(users);
+        h["agentUsersRead"] = json!(true);
+        data["revision"] = json!(self.revision);
+        Ok(())
+    }
+
     pub(crate) fn api(
         &mut self,
         mut input: Value,
@@ -199,6 +241,14 @@ impl Session {
             return Ok(json!({"error":"Le parc a changé. Rouvrez le suivi.","closed":false}));
         }
         let task = transport::task(&input, &self.server, &self.windows_user)?;
+        let agent_target = if op == "agentUsers" {
+            match self.agent_target(&input) {
+                Ok(index) => Some(index),
+                Err(e) => return Ok(json!({"error":e,"closed":false})),
+            }
+        } else {
+            None
+        };
         if stop() {
             return Err("Opération arrêtée.".into());
         }
@@ -297,6 +347,11 @@ impl Session {
         }
         if data["user"] != self.user {
             return Err("La session WAPT a changé.".into());
+        }
+        if let Some(index) = agent_target {
+            if let Err(e) = self.remember_agent(index, &mut data) {
+                return Ok(json!({"error":e,"closed":false}));
+            }
         }
         if op == "connect" || op == "hosts" {
             self.invalidate_deployment();
@@ -599,7 +654,7 @@ impl Session {
             "SetupTLS" => "profile",
             "Certificate" => "ca",
             "reports" => "report",
-            "tracking" | "tasks" => "host",
+            "tracking" | "tasks" | "agentUsers" => "host",
             "CampaignPreview" | "CampaignRead" | "CampaignPrepare" | "Deploy" | "DeployConfirm" => {
                 "deployment"
             }
@@ -655,6 +710,53 @@ impl Session {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn agent_observation_is_bound_to_one_revision_and_replaced_even_when_empty() {
+        let host = json!({"uuid":"W1","user":"Ana","relationUsers":[
+            {"account":"Ana","source":"connected"},{"account":"Béa","source":"last"},
+            {"account":"Ancien","source":"wmi"}]});
+        let other = json!({"uuid":"W2","relationUsers":[]});
+        let mut session = Session {
+            hosts: vec![host.clone(), other.clone()],
+            revision: 7,
+            ..Session::default()
+        };
+        let input = json!({"revision":7,"arg":"W1"});
+        for bad in [
+            json!({"arg":"W1"}),
+            json!({"revision":6,"arg":"W1"}),
+            json!({"revision":7,"arg":"W3"}),
+        ] {
+            assert!(session.agent_target(&bad).is_err());
+        }
+        session.hosts.push(json!({"uuid":"{w1}"}));
+        assert!(session.agent_target(&input).is_err());
+        session.hosts.pop();
+        let index = session.agent_target(&input).unwrap();
+        for mut bad in [
+            json!({"uuid":"W2","relationUsers":[]}),
+            json!({"uuid":"W1","relationUsers":[{"source":"last"}]}),
+        ] {
+            assert!(session.remember_agent(index, &mut bad).is_err());
+            assert_eq!(session.hosts[0], host);
+        }
+        let mut updated = json!({"uuid":"W1","relationUsers":[{"account":"Cam","source":"wmi"}]});
+        session.remember_agent(index, &mut updated).unwrap();
+        assert_eq!(updated["revision"], 7);
+        assert_eq!(session.hosts[0]["relationUsers"][2]["account"], "Cam");
+        session
+            .remember_agent(index, &mut json!({"uuid":"W1","relationUsers":[]}))
+            .unwrap();
+        assert_eq!(
+            session.hosts[0]["relationUsers"],
+            json!([host["relationUsers"][0], host["relationUsers"][1]])
+        );
+        assert_eq!(session.hosts[0]["agentUsersRead"], true);
+        assert_eq!(session.hosts[0]["user"], "Ana");
+        assert_eq!(session.hosts[1], other);
+        assert_eq!(session.revision, 7);
+    }
+
     #[test]
     fn no_forged_ids() {
         let h = json!({"uuid":"abc","name":"PC1"});

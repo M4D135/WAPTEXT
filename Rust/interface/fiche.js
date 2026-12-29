@@ -22,7 +22,7 @@
  '#hostCard h2{overflow-wrap:anywhere}#hostCard .actions{gap:6px}#hostCard dd{font-size:13px}#hostCard dl{gap:10px 17px}#hostCard{gap:12px}'
  ].join('\n')));
  const card=id('fiche',box('card'));
- const options=[['Parcours','Intervenir','settings'],['Annuaire','Active Directory','tree'],['Synthese','Note de ticket','logs']];
+ const options=[['Parcours','Intervenir','settings'],['Users','Utilisateurs','user'],['Annuaire','Active Directory','tree'],['Synthese','Note de ticket','logs']];
  const title=el('h2','','Assistance'),tabs=box('fc-tabs'),badge=id('fcScope',el('span','tag blue'));
  card.append(box('between',box('title-row',box('icon-box',icon('monitor')),title,badge),tabs));
  const panels=new Map(),buttons=new Map();
@@ -49,12 +49,14 @@
   return box('',el('h3','',heading),description,box('actions',...buttons))
  }
  const toAD=run('Vérifier l’objet AD','tree',()=>tab('Annuaire'),'soft');
+ const plan=id('fcPrepare',run('Préparer ce poste','list',()=>studioView.link('prepareOne',host),'soft'));
+ const computer=id('fcComputer',run('Rechercher le poste dans l’annuaire','tree',()=>studioView.link('prefillComputer',host)));
  const remoteLinks=[jump('Rangement OU','tree','Ou'),jump('Renommage','edit','Renommer')];
  const viewLaps=jump('LAPS','key','Laps');
  panels.get('Parcours').append(alert,box('fc-context',
   tile('Agent WAPT',el('p','','État du service, fichiers en cache et journaux du poste.'),[jump('Service','settings','Service'),jump('Cache','box','Cache'),jump('Journaux','logs','Journaux')]),
   tile('Assistance Windows',remoteInfo,[jump('Partage C$','folder','Partage'),jump('Ping','wave','Ping'),viewLaps]),
-  tile('Organisation du poste',directoryInfo,[toAD,...remoteLinks])),near);
+  tile('Organisation du poste',directoryInfo,[toAD,plan,...remoteLinks])),near);
  const query=id('fcRead',run('Lire Active Directory','rotate',read,'gradient')),info=id('fcMessage',el('p'));
  info.setAttribute('role','status');
  const search=id('fcGroupSearch',el('input'));search.placeholder='Filtrer les groupes directs…';search.setAttribute('aria-label',search.placeholder);search.type='search';
@@ -69,7 +71,7 @@
   part.textContent=!groupRows.length?'Aucun groupe renvoyé ou lecture non autorisée.':ad?.GroupsPartial?'Liste partielle. Vérifiez les droits et les groupes supplémentaires dans l’annuaire.':'Seules les appartenances directes renvoyées par l’annuaire sont affichées.'
  }
  search.oninput=groups;
- panels.get('Annuaire').append(box('between',box('fill',info),query),result,box('actions',jump('Rangement OU','tree','Ou'),jump('Renommage','edit','Renommer'),jump('Comptes','user','Compte')));
+ panels.get('Annuaire').append(box('between',box('fill',info),query),result,box('actions',computer,jump('Rangement OU','tree','Ou'),jump('Renommage','edit','Renommer'),jump('Comptes','user','Compte')));
  const withName=id('fcWithName',el('input'));withName.type='checkbox';
  const include=el('label','check');include.append(withName,el('span','','Inclure le nom du poste'));
  const preview=id('fcNote',el('pre','panel-log'));
@@ -81,18 +83,59 @@
   const line=v=>clean(v).replace(/[\u0000-\u001f\u007f]/g,' ').slice(0,200)||'Non communiqué';
   const lines=['Bilan WAPT'+(withName.checked?' · '+line(host.name||host.fqdn):''),
    'Système · '+line(host.os)+'   /   Modèle · '+line(host.model),
-   'Agent · '+line(host.version)+'   /   Connexion · '+line(host.reachable),
+   'Agent · '+line(host.version)+'   /   Connexion · '+line(wxPostes.reach(host.reachable)),
    'Paquets · '+line(host.status)+'   /   Audit · '+line(host.audit),
    'Dernier contact · '+date(host.contact),'Dernier inventaire · '+date(host.inventory)];
   if(ad)lines.push('Compte ordinateur AD · '+(ad.Enabled===true?'Activé':ad.Enabled===false?'Désactivé':'Non communiqué'),'Comparaison AD avec WAPT · '+diff.textContent);
   preview.textContent=lines.join('\n')
  }
  withName.onchange=note;
+ const wmi=id('fcAgentUsers',run('Lire le relevé WMI','rotate',()=>wxSource.agentUsers(host),'soft'));
+ const userInfo=id('fcUserInfo',el('p')),observations=id('fcObservations',box('fc-context'));
+ userInfo.setAttribute('role','status');
+ wmi.title='Lecture du dernier inventaire de l’agent sur le serveur, sans contact direct avec le poste.';
+ panels.get('Users').append(box('between',userInfo,wmi),observations,el('small','','Ces relevés proviennent du serveur WAPT. Leur date ne prouve ni l’heure de connexion ni la présence actuelle de la personne.'));
+ function users(){
+  observations.replaceChildren();userInfo.className='';
+  const current=host,available=wxSource.hostIndex(current)>=0;
+  plan.disabled=computer.disabled=!available||wxSource.isLocal();
+  wmi.disabled=!available||!Array.isArray(current?.relationUsers);
+  if(wmi.disabled){userInfo.textContent='Sélectionnez une fiche unique dans le parc actualisé.';return}
+  const labels={connected:'Session signalée par WAPT',last:'Dernier compte connu',wmi:'Console Windows · WMI'};
+  const grouped=new Map();
+  for(const row of current.relationUsers){
+   if(!row?.account||!Object.hasOwn(labels,row.source))continue;
+   const key=row.login?'ad:'+row.login:'raw:'+lower(row.account);
+   if(!grouped.has(key))grouped.set(key,[]);
+   grouped.get(key).push(row)
+  }
+
+  const live=current.relationUsers.filter(r=>r.source==='connected'),wmiRow=current.relationUsers.find(r=>r.source==='wmi');
+  const conflict=wmiRow&&live.length&&live.some(r=>!r.login||r.login!==wmiRow.login);
+  if(conflict)userInfo.className='fc-flag attention';
+  userInfo.textContent=[grouped.size?count(grouped.size)+' compte'+(grouped.size>1?'s observés':' observé'):'Aucun compte observé',
+   conflict?'WAPT et WMI indiquent des comptes différents':current.agentUsersRead?wmiRow?'Relevé WMI consulté':'Aucun compte dans le relevé WMI':'WMI à la demande'].join(' · ');
+  for(const rows of grouped.values()){
+   const {login,account}=rows[0],details=box('stack'),links=[];
+   for(const r of rows){
+    const stamp=clean(r.stamp);
+    const when=stamp?(/(?:Z|[+-]\d\d:\d\d)$/i.test(stamp)?date(stamp):stamp.replace('T',' ')):'Date indisponible';
+    details.append(labelled(labels[r.source],(r.account!==account?r.account+' · ':'')+when))
+   }
+   if(login){
+    links.push(run('Rechercher dans l’annuaire','tree',()=>studioView.link('prefillUser',current,login),'soft'));
+    links.push(run('Voir les observations','fleet',()=>studioView.link('observed',current,login)))
+   }else details.append(el('small','','Rattachement au domaine non établi.'));
+   observations.append(tile(account,details,links))
+  }
+ }
+ window.addEventListener('wxAgentUsers',e=>{if(e.detail===host)users()});
  function neighbors(){
   scopeButtons.replaceChildren();near.hidden=true;
   if(!host)return;
   const snapshot=wxSource.current();
   for(const [key,label] of [['user','Utilisateur'],['ou','Unité'],['model','Modèle'],['businessSite','Site métier'],['nameSite','Code du nom'],['siteOrigin','Origine du site'],['siteIssue','Écart de site'],['siteTown','Ville'],['serviceCode','Service'],['site','Site AD']]){
+   if(key==='user'&&Array.isArray(host.relationUsers))continue;
    const value=lower(host[key]);
    if(!value||['—','-','unknown','inconnu','non renseigné','n/a'].includes(value))continue;
    const linked=snapshot.hosts.filter(h=>lower(h[key])===value);
@@ -124,7 +167,7 @@
   remoteInfo.textContent=local?'Ce poste · Session Windows':scopeName('remote')+'   ·   LAPS · '+scopeName('laps');
   directoryInfo.textContent='Annuaire · '+scopeName('directory');
   for(const b of [viewLaps,toAD,...remoteLinks])b.disabled=local||!pc();
-  withName.checked=false;neighbors();note()
+  withName.checked=false;neighbors();users();note()
  }
  function canRead(){
   const uuid=lower(host?.uuid),q=dns(pc());
@@ -161,7 +204,7 @@
   groupRows=[...new Set((Array.isArray(ad.Groups)?ad.Groups:[]).filter(s=>typeof s==='string'))].sort((a,b)=>a.localeCompare(b,'fr'));
   groups();result.hidden=false;note();notice('Fiche Active Directory consultée.','ok')
  }
- window.wxFiche={reset,receive,open(){tab('Annuaire');card.scrollIntoView({block:'nearest'})}};
+ window.wxFiche={reset,receive,showUsers(){tab('Users');card.scrollIntoView({block:'nearest'})},open(){tab('Annuaire');card.scrollIntoView({block:'nearest'})}};
  window.addEventListener('wxClear',()=>{reset();tab('Parcours')});
  tab(mode);reset()
 })();

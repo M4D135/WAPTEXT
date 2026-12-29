@@ -47,7 +47,7 @@ pub(super) fn rdn_valid(rdn: &str, object: bool) -> bool {
     }
     true
 }
-fn in_scope(dn: &str, object: bool) -> bool {
+pub(super) fn in_scope(dn: &str, object: bool) -> bool {
     if !text(dn, MAX_DN) {
         return false;
     }

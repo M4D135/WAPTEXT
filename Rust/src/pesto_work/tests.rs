@@ -11,6 +11,264 @@ fn send(s: &mut State, op: &str, hosts: &[Value]) -> Value {
 }
 
 #[test]
+fn pasted_names_preview_preserves_the_lot_and_only_appends_exact_matches() {
+    let mut state = generic("wxdemo.local");
+    let hosts = [
+        host("PC-A", "a1"),
+        host("PC-B", "b1"),
+        host("PC-C", "c1"),
+        host("pc-c", "c2"),
+        host("PC-D", "d1"),
+        host("PC-E", "e1"),
+        host("PC-F", "{E1}"),
+        host("PC-G", "g1"),
+    ];
+    let prior = json!({"op":"plan","source":"paste","names":"PC-A;NORD"});
+    state.run(&prior, &hosts, &[]).unwrap();
+    let request = json!({"op":"preview","source":"paste","append":"0",
+        "names":"\u{feff}PC-A\r\npc-b.wxdemo.local.\tSUD\nABSENT\nPC-C\nPC-D\npc-d.wxdemo.local\nPC-E\nPC-G;NORD\n\n<script>INVALIDE</script>"});
+    let report = state.run(&request, &hosts, &[0, 4]).unwrap();
+    let html = report["html"].as_str().unwrap();
+    for label in [
+        "Prêts à ajouter · 1",
+        "Déjà dans le lot · 1",
+        "Absents du parc · 1",
+        "Identités ambiguës · 2",
+        "Doublons de la liste · 2",
+        "À corriger · 2",
+        "<td>10</td>",
+        "Ajouter au lot · 1",
+    ] {
+        assert!(html.contains(label), "{label}");
+    }
+    assert!(
+        !html.contains("INVALIDE")
+            && !html.contains("data-host=")
+            && !html.contains("data-rename=")
+    );
+    assert!(report["focus"].is_null() && report["export"].is_null());
+    assert_eq!(state.plan.rows.len(), 1);
+    state
+        .run(&json!({"op":"filter","status":"missing"}), &hosts, &[])
+        .unwrap();
+    assert!(state
+        .run(
+            &json!({"op":"appendPreview","target":"INJECTE"}),
+            &hosts,
+            &[]
+        )
+        .is_err());
+    send(&mut state, "appendPreview", &hosts);
+    assert_eq!(state.plan.rows.len(), 2);
+    assert_eq!(state.plan.rows[0].label(), "NORD");
+    assert_eq!(state.plan.rows[1].label(), "SUD");
+    assert!(state
+        .run(&json!({"op":"appendPreview"}), &hosts, &[])
+        .is_err());
+    send(&mut state, "undo", &hosts);
+    assert_eq!(state.plan.rows.len(), 1);
+}
+
+#[test]
+fn pasted_preview_cannot_redirect_a_host_or_claim_a_newly_occupied_name() {
+    let hosts = [host("PC-A", "U1"), host("PC-B", "U2")];
+    let mut state = generic("wxdemo.local");
+    let request = json!({"op":"preview","source":"paste","names":"PC-A;NORD\nPC-B;SUD"});
+    state.run(&request, &hosts, &[]).unwrap();
+    for changed in [
+        vec![host("PC-A", "OTHER"), hosts[1].clone()],
+        vec![hosts[0].clone(), hosts[1].clone(), host("SUD", "U3")],
+        vec![host("NORD", "U1"), hosts[1].clone()],
+    ] {
+        let report = send(&mut state, "open", &changed);
+        assert!(!report["html"].as_str().unwrap().contains("appendPreview"));
+        assert!(state
+            .run(&json!({"op":"appendPreview"}), &changed, &[])
+            .is_err());
+        assert!(state.plan.rows.is_empty());
+    }
+    send(&mut state, "setup", &hosts);
+    assert!(state
+        .run(&json!({"op":"appendPreview"}), &hosts, &[])
+        .is_err());
+}
+
+#[test]
+fn preview_pages_and_filters_never_truncate_the_accepted_rows() {
+    let mut state = generic("");
+    let hosts: Vec<_> = (0..41)
+        .map(|i| host(&format!("PC-{i}"), &format!("U{i}")))
+        .collect();
+    let names = hosts
+        .iter()
+        .map(|h| field(h, "name"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let req = json!({"op":"preview","source":"paste","names":names});
+    state.run(&req, &hosts, &[]).unwrap();
+    let second = send(&mut state, "next", &hosts);
+    assert!(second["html"].as_str().unwrap().contains("Page 2 sur 2"));
+    let first = send(&mut state, "unfilter", &hosts);
+    assert!(first["html"]
+        .as_str()
+        .unwrap()
+        .contains("Ajouter au lot · 41"));
+    let lot = send(&mut state, "appendPreview", &hosts);
+    assert_eq!(state.plan.rows.len(), 41);
+    assert!(!lot["html"].as_str().unwrap().contains("data-host="));
+    let blocked = state
+        .run(
+            &json!({"op":"preview","source":"paste","names":"PC-0;NEW\nMISSING"}),
+            &hosts,
+            &[],
+        )
+        .unwrap();
+    assert!(!blocked["html"].as_str().unwrap().contains("appendPreview"));
+    assert!(state
+        .run(&json!({"op":"appendPreview"}), &hosts, &[])
+        .is_err());
+    assert_eq!(state.plan.rows.len(), 41);
+}
+
+#[test]
+fn host_draft_ignores_selection_preserves_the_lot_and_only_appends_on_demand() {
+    let hosts = [host("PC-A", "u1"), host("PC-B", "u2")];
+    let mut state = generic("wxdemo.local");
+    let first = json!({"op":"plan","source":"paste","names":"PC-A;ATELIER-A"});
+    state.run(&first, &hosts, &[]).unwrap();
+    let draft = json!({"op":"prepareHost","key":"1"});
+    let result = state.run(&draft, &hosts, &[0]).unwrap();
+    let html = result["html"].as_str().unwrap();
+    assert!(html.contains("pe-host-draft") && html.contains("Préparer le renommage de PC-B"));
+    assert!(!html.contains("data-rename=") && !html.contains("u2"));
+    assert!(result["focus"].is_null() && result["export"].is_null());
+    assert_eq!(state.plan.rows.len(), 1);
+    for (name, reason) in [
+        ("PC-A", "occupé dans WAPT"),
+        ("ATELIER-A", "autre fiche du lot"),
+        ("PC-B", "déjà ce nom"),
+        ("X;Y", "nom Windows valide"),
+    ] {
+        let err = state
+            .run(&json!({"op":"addHost","target":name}), &hosts, &[])
+            .unwrap_err();
+        assert!(err.contains(reason), "{err}");
+        assert_eq!(state.plan.rows.len(), 1);
+    }
+    let append = json!({"op":"addHost","target":"atelier-b"});
+    let reordered = [hosts[1].clone(), hosts[0].clone()];
+    let result = state.run(&append, &reordered, &[1]).unwrap();
+    assert!(result["html"].as_str().unwrap().contains("pe-host-current"));
+    assert_eq!(state.plan.rows.len(), 2);
+    assert_eq!(state.plan.rows[1].label(), "ATELIER-B");
+    assert_eq!(state.plan.rows[1].uuid, "U2");
+    assert!(state.run(&append, &reordered, &[]).is_err());
+    send(&mut state, "undo", &hosts);
+    assert_eq!(state.plan.rows.len(), 1);
+    assert_eq!(state.plan.rows[0].label(), "ATELIER-A");
+}
+
+#[test]
+fn host_draft_rejects_replaced_shared_foreign_and_unverified_identities() {
+    let mut state = generic("wxdemo.local");
+    let draft = json!({"op":"prepareHost","key":"0"});
+    let hosts = [host("PC-A", "U1")];
+    for k in ["", "00", "-1", "1"] {
+        assert!(state
+            .run(&json!({"op":"prepareHost","key":k}), &hosts, &[])
+            .is_err());
+    }
+    assert!(generic("").run(&draft, &hosts, &[]).is_err());
+    assert!(generic("example.net").run(&draft, &hosts, &[]).is_err());
+    state.run(&draft, &hosts, &[]).unwrap();
+    for changed in [
+        vec![host("PC-A", "U2")],
+        vec![host("PC-B", "U1")],
+        vec![host("PC-A", "U1"), host("PC-A", "U2")],
+        vec![host("PC-A", "U1"), host("PC-B", "U1")],
+    ] {
+        assert!(!send(&mut state, "open", &changed)["html"]
+            .as_str()
+            .unwrap()
+            .contains("addHost"));
+        assert!(state
+            .run(&json!({"op":"addHost","target":"ATELIER"}), &changed, &[])
+            .is_err());
+        assert!(state.plan.rows.is_empty());
+    }
+}
+
+#[test]
+fn reopening_a_host_finds_its_page_even_after_filtering_and_reordering() {
+    let mut state = generic("wxdemo.local");
+    let mut hosts: Vec<_> = (0..40)
+        .map(|i| host(&format!("PC-{i}"), &format!("U{i}")))
+        .collect();
+    let indices: Vec<_> = (0..hosts.len()).collect();
+    state.run(&json!({"op":"plan"}), &hosts, &indices).unwrap();
+    state
+        .run(&json!({"op":"filter","search":"PC-0"}), &hosts, &[])
+        .unwrap();
+    hosts.reverse();
+    let draft = json!({"op":"prepareHost","key":"0"});
+    let res = state.run(&draft, &hosts, &[]).unwrap();
+    let html = res["html"].as_str().unwrap();
+    assert!(html.contains("Page 2 sur 2") && html.contains("PC-39"));
+    assert_eq!(html.matches("pe-host-current").count(), 1);
+    assert!(!html.contains("pe-host-draft"));
+    assert_eq!(state.plan.rows.len(), 40);
+    hosts[0] = host("PC-39", "replaced");
+    assert!(state.run(&draft, &hosts, &[]).is_err());
+}
+
+#[test]
+fn only_the_new_name_on_the_same_uuid_offers_ou_review() {
+    let old = [host("PC-A", "U1")];
+    let mut state = generic("wxdemo.local");
+    let request = json!({"op":"plan","source":"paste","names":"PC-A;ATELIER"});
+    state.run(&request, &old, &[]).unwrap();
+    let result = send(&mut state, "open", &[host("ATELIER", "U1")]);
+    let html = result["html"].as_str().unwrap();
+    assert!(html.contains("Vérifier uniquement l’OU"));
+    assert!(!html.contains("data-rename=") && !html.contains("data-site="));
+    let changed = send(&mut state, "open", &[host("ATELIER", "U2")]);
+    assert!(!changed["html"]
+        .as_str()
+        .unwrap()
+        .contains("data-view=\"Ou\""));
+    let mut state = State::default();
+    state.run(&plan(), &old, &[0]).unwrap();
+    let result = send(&mut state, "open", &[host("P990001AA7X5001", "U1")]);
+    assert!(result["html"]
+        .as_str()
+        .unwrap()
+        .contains(r#"data-view="Ou" data-site="AA">Vérifier uniquement l’OU"#));
+}
+
+#[test]
+fn denied_proposals_keep_their_name_and_their_own_exclusions() {
+    let hosts = [host("PC-A", "u1"), host("PC-B", "u2")];
+    let mut state = State::default();
+    let list =
+        json!({"op":"plan","source":"paste","names":"PC-A;P990001AA7X5005","exclude":"004-006"});
+    let result = state.run(&list, &hosts, &[]).unwrap();
+    let html = result["html"].as_str().unwrap();
+    assert!(html.contains("Numéro exclu") && html.contains("004-006"));
+    assert!(html.contains(r#"value="P990001AA7X5005""#));
+    state
+        .run(&json!({"op":"prepareHost","key":"1"}), &hosts, &[])
+        .unwrap();
+    let err = state
+        .run(
+            &json!({"op":"addHost","target":"P990001AA7X5006"}),
+            &hosts,
+            &[],
+        )
+        .unwrap_err();
+    assert!(err.contains("Numéro exclu"));
+}
+
+#[test]
 fn suffixes_exclude_occupied_aliases_and_later_explicit_names() {
     let mut stale = host("P990001AA7X5002", "alias");
     stale["fqdn"] = json!("P990001AA7X5003.wxdemo.local");

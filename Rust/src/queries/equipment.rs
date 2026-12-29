@@ -5,6 +5,7 @@
 
 use super::{addresses, decode, displayed, encoded, gib, table, Data, Reader};
 use serde_json::{json, Value};
+use std::borrow::Cow;
 
 const AUDITS: usize = 512;
 const GROUPS: usize = 256;
@@ -222,6 +223,19 @@ fn get<'a>(v: &'a Value, key: &str) -> Option<&'a Value> {
     })
 }
 
+// Une seule couche JSON pour les agents qui sérialisent la valeur de l'audit.
+pub(super) fn payload(value: &Value) -> Result<Cow<'_, Value>, &'static str> {
+    let Some(raw) = value.as_str() else {
+        return Ok(Cow::Borrowed(value));
+    };
+    if raw.len() > ENCODED_LIMIT {
+        return Err("Relevé de l’agent trop volumineux.");
+    }
+    serde_json::from_str(raw)
+        .map(Cow::Owned)
+        .map_err(|_| "Format du relevé de l’agent non reconnu.")
+}
+
 impl View {
     fn full(&self) -> bool {
         self.groups.len() >= GROUPS || self.rows >= ROWS
@@ -300,22 +314,18 @@ impl View {
             }
             _ => return,
         };
-        let parsed;
-        let payload = match &row["value"] {
-            Value::String(raw) => {
-                if raw.len() > ENCODED_LIMIT {
-                    self.truncated = true;
-                    return;
-                }
-                let Ok(nested) = serde_json::from_str::<Value>(raw) else {
-                    self.malformed = true;
-                    return;
-                };
-                parsed = nested;
-                &parsed
+        let Ok(parsed) = payload(&row["value"]) else {
+            if row["value"]
+                .as_str()
+                .is_some_and(|s| s.len() > ENCODED_LIMIT)
+            {
+                self.truncated = true;
+            } else {
+                self.malformed = true;
             }
-            raw => raw,
+            return;
         };
+        let payload = parsed.as_ref();
         let when = date(&row["value_date"]);
         if let Some(def) = defs.iter().find(|def| def.0.eq_ignore_ascii_case(&key)) {
             self.class(source, def, payload, &when);
@@ -337,7 +347,7 @@ impl View {
     }
 }
 
-pub(super) fn load(reader: &mut Reader<'_>, uid: &str) -> Data {
+pub(super) fn audits(reader: &mut Reader<'_>, uid: &str) -> Result<(Vec<Value>, bool), String> {
     // Le serveur 2.6.1 utilise value_section/value_key. Ses filtres data_key
     // et data_section référencent des colonnes absentes. Une seule lecture,
     // plafonnée, avec l'UUID contrôlé par Queries::details.
@@ -348,12 +358,10 @@ pub(super) fn load(reader: &mut Reader<'_>, uid: &str) -> Data {
     );
     let (status, content) = reader.fetch(&uri)?;
     let result = decode(status, content)?;
-    let records = table(result.data, Some("audit_data"))?.rows;
-    let mut view = View {
-        truncated: records.len() > AUDITS || result.more || result.total > records.len(),
-        ..View::default()
-    };
-    for row in records.iter().take(AUDITS) {
+    let mut records = table(result.data, Some("audit_data"))?.rows;
+    let truncated = records.len() > AUDITS || result.more || result.total > records.len();
+    records.truncate(AUDITS);
+    for row in &records {
         // Les dictionnaires SQL de latest_only exposent host_id. Selon le
         // sérialiseur, le champ de relation peut aussi s'appeler host.
         let mut found = false;
@@ -368,6 +376,17 @@ pub(super) fn load(reader: &mut Reader<'_>, uid: &str) -> Data {
         if !found {
             return Err("UUID absent du relevé WAPT. Lecture annulée.".into());
         }
+    }
+    Ok((records, truncated))
+}
+
+pub(super) fn load(reader: &mut Reader<'_>, uid: &str) -> Data {
+    let (records, truncated) = audits(reader, uid)?;
+    let mut view = View {
+        truncated,
+        ..View::default()
+    };
+    for row in &records {
         view.audit(row);
     }
     if view.truncated {
@@ -400,6 +419,71 @@ mod tests {
 
     fn response(result: Value) -> Data {
         Ok(json!({"http_status":200,"content":{"success":true,"result":result,"msg":PRIVATE}}))
+    }
+
+    fn agent(records: Value) -> Data {
+        let mut calls = 0;
+        let output = session().run(
+            &json!({"op":"agentUsers","uuid":H,
+            "field":"ignored","host":"ignored","relationUsers":["ignored"]}),
+            |path| {
+                calls += 1;
+                assert_eq!(
+                    path,
+                    "/api/v1/host_data?uuid=W%3A01&field=audit_data&latest_only=1&limit=513"
+                );
+                response(records.clone())
+            },
+        );
+        assert_eq!(calls, 1);
+        output
+    }
+
+    #[test]
+    fn agent_console_is_a_separate_projection_and_checks_evidence() {
+        let date = "2026-03-01T22:15:00Z";
+        let system = json!({"Name":"pc1","DNSHostName":"PC1","UserName":"Ana","Owner":PRIVATE});
+        let row = json!({"host_id":H,"value_section":"host_inventory","value_key":"wmi_info","value_date":date,
+            "value":json!({"Win32_ComputerSystem":[system],"Win32_UserAccount":{"Name":PRIVATE}}).to_string()});
+        let direct = json!({"host":H,"value_section":"WMI","value_key":"Win32_ComputerSystem","value_date":date,
+            "value":{"username":"Ana","RegisteredOwner":PRIVATE}});
+        let rows = json!([row, direct]);
+        let answer = agent(rows.clone()).unwrap();
+        assert_eq!(
+            answer,
+            json!({"uuid":H,"warning":"","relationUsers":[
+                {"account":"Ana","login":"ana","source":"wmi","stamp":date}
+            ]})
+        );
+        let hardware = read(rows).unwrap();
+        assert!(hardware.get("relationUsers").is_none());
+        assert!(!hardware.to_string().contains("Ana"));
+        let unrelated = json!({"host":H,"value_section":"wmi","value_key":"Win32_UserAccount","value":{"Name":PRIVATE}});
+        for records in [json!([]), json!([unrelated])] {
+            let empty = agent(records).unwrap();
+            assert_eq!(empty["relationUsers"], json!([]));
+            assert!(!empty.to_string().contains(PRIVATE));
+        }
+        for (key, value) in [
+            ("uuid", json!("W:02")),
+            ("host", json!("W:02")),
+            ("value_date", json!("2026-02-30T12:00:00Z")),
+            ("value_date", json!(PRIVATE)),
+            ("value", json!({"UserName":"Ana","Name":"PC2"})),
+            ("value", json!({"UserName":"Ana","USERNAME":"Béa"})),
+            ("value", json!([{"UserName":"Ana"},{"UserName":"Béa"}])),
+            ("value", json!({"UserName":"token=non-autorise"})),
+        ] {
+            let mut bad = direct.clone();
+            bad[key] = value;
+            let error = agent(json!([bad])).unwrap_err();
+            assert!(!error.contains(PRIVATE));
+        }
+        let mut different = direct.clone();
+        different["value"]["username"] = json!("Béa");
+        assert!(agent(json!([row, different])).is_err());
+        assert!(agent(json!({"records":[direct],"total":2})).is_err());
+        assert!(agent(Value::Array(vec![direct; AUDITS + 1])).is_err());
     }
     fn session() -> Queries {
         let mut q = Queries::default();
@@ -506,11 +590,13 @@ mod tests {
     #[test]
     fn rejects_wrong_machine_or_untrusted_uuid() {
         for uid in ["", "b", "B", "absent", "x&field=configurations"] {
-            assert!(session()
-                .run(&json!({"op":"equipment","uuid":uid}), |_| panic!(
-                    "requête hors périmètre"
-                ))
-                .is_err());
+            for op in ["equipment", "agentUsers"] {
+                assert!(session()
+                    .run(&json!({"op":op,"uuid":uid}), |_| panic!(
+                        "requête hors périmètre"
+                    ))
+                    .is_err());
+            }
         }
         for row in [
             json!({"host_id":PRIVATE}),

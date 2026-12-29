@@ -34,9 +34,8 @@ pub fn task(input: &Value, server: &str, windows_user: &str) -> Result<Value, St
                 v = json!({"op":op,"server":server,"user":user,"password":pass,"otp":string(&input["otp"])});
             }
         }
-        "host" | "tracking" | "tasks" | "inventory" | "equipment" | "software" | "updates" => {
-            v["uuid"] = input["arg"].clone()
-        }
+        "host" | "tracking" | "tasks" | "inventory" | "equipment" | "agentUsers" | "software"
+        | "updates" => v["uuid"] = input["arg"].clone(),
         "report" => v["report"] = input["arg"].clone(),
         "package" => v["package"] = input["arg"].clone(),
         "probe" | "hosts" | "server" | "catalog" | "reports" => (),
@@ -47,6 +46,16 @@ pub fn task(input: &Value, server: &str, windows_user: &str) -> Result<Value, St
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn agent_users_only_accepts_a_host_reference() {
+        let input = json!({"op":"agentUsers", "arg":"A", "field":"other",
+            "uuid":"B", "query":"ignored","relationUsers":[{"account":"ignored"}]});
+        assert_eq!(
+            task(&input, "", "").unwrap(),
+            json!({"op":"agentUsers","uuid":"A"})
+        );
+    }
+
     #[test]
     fn sso_is_explicit_and_never_uses_saved_password() {
         let mut i = json!({"op":"connect","user":"demo","server":"https://exemple","sso":true});

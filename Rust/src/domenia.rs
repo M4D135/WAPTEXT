@@ -9,6 +9,7 @@ use time::OffsetDateTime;
 mod relations;
 mod render;
 mod tree;
+pub(crate) use relations::account;
 use relations::{Index, Link};
 
 type Data = Result<Value, String>;
@@ -101,6 +102,7 @@ impl Filter {
 }
 struct Reading {
     request: Value,
+    relation: Option<String>,
     when: String,
     branch: usize,
     rows: Vec<Value>,
@@ -127,6 +129,12 @@ impl Reading {
                 }
                 "review" => link.mismatch || link.ambiguous,
                 "disabled" => row["enabled"] == false,
+                "locked" => row["kind"] == "user" && row["locked"] == true,
+                "pwdExpired" => row["kind"] == "user" && row["pwdExpired"] == true,
+                "mustChange" => row["kind"] == "user" && row["mustChange"] == true,
+                "expired" | "soon" => {
+                    row["kind"] == "user" && row["accountExpiry"] == self.filter.facet
+                }
                 "changed" => self.changed.contains(&i),
                 "user" | "group" | "computer" => self.filter.facet == field(row, "kind"),
                 _ => true,
@@ -220,6 +228,7 @@ pub struct State {
     pair: [Option<Value>; 2],
     groups: String,
     observations: Filter,
+    observed_login: Option<String>,
     archive: Filter,
     directory_form: Value,
 }
@@ -276,15 +285,37 @@ impl State {
         }
         Ok(())
     }
-    fn search(&mut self, req: Value, read: &mut Read, reload: bool) -> Result<(), String> {
-        self.live_branch(self.branch)?;
+    fn search(
+        &mut self,
+        req: Value,
+        read: &mut Read,
+        reload: bool,
+        relation: Option<String>,
+    ) -> Result<(), String> {
+        let branch = if relation.is_some() {
+            self.branches
+                .iter()
+                .position(|b| b.live && b.dn.eq_ignore_ascii_case(field(&req, "base")))
+                .unwrap_or(0)
+        } else {
+            self.branch
+        };
+        self.live_branch(branch)?;
         let raw = read(&req)?;
-        let (rows, warning) = rows(raw, "list", field(&req, "base"))?;
+        let (mut rows, warning) = rows(raw, "list", field(&req, "base"))?;
+        if let Some(target) = &relation {
+            // Une recherche exacte peut aussi trouver un nom affiché homonyme.
+            rows.retain(|row| field(row, "dn").eq_ignore_ascii_case(target));
+            if rows.len() != 1 || req["kind"] == "group" && rows[0]["kind"] != "group" {
+                return Err("Relation absente ou ambiguë. Relisez la fiche d’origine.".into());
+            }
+        }
         let bytes = rows.iter().map(|r| r.to_string().len()).sum();
         let mut list = Reading {
             when: stamp(),
-            branch: self.branch,
+            branch,
             request: req,
+            relation,
             rows,
             warning,
             filter: Filter::default(),
@@ -297,11 +328,11 @@ impl State {
             .history
             .iter()
             .rev()
-            .find(|r| r.request == list.request)
+            .find(|r| r.request == list.request && r.relation == list.relation)
         {
             list.compare(old)
         }
-        let mut preview = None;
+        let mut preview = (list.relation.is_some() && !reload).then_some(0);
         if reload {
             let current = self.current().ok_or(STALE)?;
             list.filter = current.filter.clone();
@@ -388,7 +419,11 @@ impl State {
         self.detail = None;
         self.groups.clear();
         self.current_mut()?.past = true;
-        let receipt = query(&request).unwrap_or_else(|e| json!({"message":e,"verified":false}));
+        // Une erreur d’appel et une modification sans relecture concluante
+        // méritent deux constats distincts, sans analyser le texte de l’erreur.
+        let result = query(&request);
+        let failed = result.is_err();
+        let receipt = result.unwrap_or_else(|e| json!({"message":e,"verified":false}));
         let mut verified = receipt["verified"].as_bool() == Some(true);
         let mut message = field(&receipt, "message").to_owned();
         if message.is_empty() || !receipt["verified"].is_boolean() {
@@ -420,7 +455,7 @@ impl State {
         if !verified {
             self.close();
         }
-        Ok(json!({"message":message,"verified":verified}))
+        Ok(json!({"message":message,"verified":verified,"failed":failed}))
     }
 
     pub fn run(
@@ -480,11 +515,38 @@ impl State {
                 }
                 let request = json!({"action":"DirectoryBrowse","op":"list","base":self.branches[self.branch].dn,"kind":kind,
                     "query":text,"prefix":prefix,"recursive":field(input,"recursive")=="1"});
-                self.search(request, query, false)?
+                self.search(request, query, false, None)?
+            }
+            "findGroup" | "findMember" => {
+                let detail = self
+                    .detail
+                    .as_ref()
+                    .filter(|_| self.tab == "search")
+                    .ok_or(STALE)?;
+                let (attribute, kind) = if op == "findGroup" {
+                    ("groups", "group")
+                } else if detail["kind"] == "group" {
+                    ("members", "all")
+                } else {
+                    return Err(STALE.into());
+                };
+                let dn = detail[attribute]
+                    .get(key(input)?)
+                    .and_then(Value::as_str)
+                    .ok_or(STALE)?;
+                let (name, parent) = relations::target(dn).ok_or(STALE)?;
+                let req = json!({"action":"DirectoryBrowse","op":"list","base":parent,"kind":kind,
+                    "query":name,"prefix":false,"recursive":false});
+                self.search(req, query, false, Some(dn.to_owned()))?
             }
             "refresh" => {
-                let request = self.current().ok_or(STALE)?.request.clone();
-                self.search(request, query, true)?
+                let reading = self.current().ok_or(STALE)?;
+                self.search(
+                    reading.request.clone(),
+                    query,
+                    true,
+                    reading.relation.clone(),
+                )?
             }
             "historyItem" => self.position(key(input)?, true)?,
             "archiveFilter" => self.archive = Filter::read(input),
@@ -519,15 +581,36 @@ impl State {
             "groups" => self.groups = field(input, "filter").chars().take(175).collect(),
             "close" => self.close(),
             "compareA" | "compareB" => {
+                if self.tab != "search" || input.as_object().map(|o| o.len()) != Some(1) {
+                    return Err(STALE.into());
+                }
                 let row = self.detail.as_ref().ok_or(STALE)?;
-                self.pair[usize::from(op == "compareB")] = Some(row.clone());
+                // Ne conserver que les éléments de comparaison de la fiche relue.
+                // Les membres, états de compte et données de dépannage restent hors de A et B.
+                self.pair[usize::from(op == "compareB")] = Some(json!({
+                    "id":row["id"], "name":row["name"], "kind":row["kind"], "dn":row["dn"],
+                    "groups":row["groups"], "groupsPartial":row["groupsPartial"],
+                    "localDate":row["localDate"]
+                }));
                 if self.pair.iter().all(Option::is_some) {
                     self.tab = "comparison"
                 }
             }
             "forgetA" | "forgetB" => self.pair[usize::from(op == "forgetB")] = None,
-            "observeFilter" => self.observations = Filter::read(input),
+            "observeFilter" => {
+                if field(input, "exact") != "1" {
+                    self.observed_login = None;
+                }
+                self.observations = Filter::read(input);
+            }
             "observePage" => self.observations.page = key(input)?,
+            "observeDetach" => {
+                if self.tab != "observations" || self.observed_login.is_none() {
+                    return Err(STALE.into());
+                }
+                self.observations.selected = false;
+                self.observations.page = 0;
+            }
             "prefillUser" | "prefillComputer" => {
                 let (name, kind) = if op == "prefillComputer" {
                     let i = key(input)?;
@@ -541,16 +624,27 @@ impl State {
                             field(host, "fqdn")
                         } else {
                             name
-                        },
+                        }
+                        .to_owned(),
                         "computer",
                     )
                 } else {
-                    let login = &self.observations.text;
-                    if self.observations.facet != "account" || !index.people.contains_key(login) {
+                    let login = if input.get("key").is_some() {
+                        account(field(input, "key"))
+                    } else {
+                        self.observed_login.clone()
+                    }
+                    .ok_or(STALE)?;
+                    if !index.people.contains_key(&login) {
                         return Err(STALE.into());
                     }
-                    (login.as_str(), "user")
+                    (login, "user")
                 };
+                if name.is_empty() || name.chars().count() > 128 {
+                    return Err(
+                        "Indiquez un nom de 128 caractères au maximum dans l’annuaire.".into(),
+                    );
+                }
                 self.directory_form =
                     json!({"kind":kind,"query":name,"recursive":true,"prefix":false});
                 self.branch = 0;
@@ -559,13 +653,13 @@ impl State {
                 self.close();
             }
             "observed" => {
-                let name = field(input, "key");
-                if !index.people.contains_key(name) {
+                let name = account(field(input, "key")).ok_or(STALE)?;
+                if !index.people.contains_key(&name) {
                     return Err(STALE.into());
                 }
+                self.observed_login = Some(name);
                 self.observations = Filter {
-                    text: name.into(),
-                    facet: "account".into(),
+                    selected: self.observations.selected,
                     ..Filter::default()
                 };
                 self.tab = "observations";
@@ -575,7 +669,13 @@ impl State {
                     "focusObservations" => self
                         .visible_observations(&index, selected)
                         .into_iter()
-                        .filter(|i| index.eligible(*i))
+                        .filter(|i| {
+                            index.transferable(
+                                *i,
+                                &self.observations,
+                                self.observed_login.as_deref(),
+                            )
+                        })
                         .collect::<BTreeSet<_>>(),
                     "focusRow" => index
                         .link(
@@ -637,11 +737,7 @@ impl State {
         Ok(response)
     }
     fn visible_observations(&self, index: &Index, selected: &[usize]) -> Vec<usize> {
-        let f = &self.observations;
-        if f.facet == "account" {
-            return index.people.get(&f.text).cloned().unwrap_or_default();
-        }
-        index.observations(selected, f.selected, &f.text, &f.facet)
+        index.observations(selected, &self.observations, self.observed_login.as_deref())
     }
 }
 fn kind(v: &Value) -> &'static str {

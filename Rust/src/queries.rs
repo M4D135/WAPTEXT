@@ -8,6 +8,7 @@ mod inventory;
 mod reports;
 mod tasks;
 mod tracking;
+mod users;
 
 pub const EXPIRED: &str = "Session WAPT expirée. Reconnectez-vous.";
 const NETWORK: &str =
@@ -144,13 +145,15 @@ fn host_row(h: &Value) -> Value {
             "host_info.computer_name",
         ],
     );
+    let inventory = inventory::stamp(h);
+    let observations = users::project(h, &inventory);
     json!({
         "name": if name.is_empty(){short(dns)}else{&name},
         "fqdn": dns,
         "uuid":pick(h,&["uuid","host_uuid","host_id"]),
         "version":pick(h,&["wapt_version","wapt_status.wapt_version","agent_version"]),
         "contact":pick(h,&["last_seen_on","last_seen","last_contact"]),
-        "inventory":inventory::stamp(h),
+        "inventory":inventory,
         "status":pick(h,&["host_status","last_update_status.status","status"]),
         "reachable":pick(h,&["reachable"]),
         "os":pick(h,&["os_name","host_info.os_name"]),
@@ -158,6 +161,7 @@ fn host_row(h: &Value) -> Value {
         // WAPT 2.6.1 utilise listening_address pour un identifiant WebSocket, pas une IP.
         "ip":pick(h,&["connected_ips","ip","main_ip"]),
         "user":pick(h,&["connected_users","last_logged_on_user"]),
+        "relationUsers":observations,
         "site":pick(h,&["computer_ad_site","ad_site"]),
         "model":pick(h,&["productname","model"]),
         "ou":pick(h,&["computer_ad_ou"]),
@@ -935,7 +939,8 @@ impl Queries {
             "connect" | "hosts" => self.hosts(&mut reader),
             "package" => self.package(&mut reader, task["package"].as_str().unwrap_or("").trim()),
             "catalog" => reader.catalog(),
-            "host" | "software" | "updates" | "inventory" | "equipment" | "tasks" | "tracking" => {
+            "host" | "software" | "updates" | "inventory" | "equipment" | "agentUsers"
+            | "tasks" | "tracking" => {
                 self.details(&mut reader, op, task["uuid"].as_str().unwrap_or("").trim())
             }
             "reports" => reports::load(&mut reader),
@@ -1048,13 +1053,20 @@ impl Queries {
     }
 
     fn details(&self, reader: &mut Reader<'_>, op: &str, uid: &str) -> Data {
-        if !matches!(self.by_id.get(&uid.to_lowercase()), Some(Some(_)))
+        let name = self
+            .by_id
+            .get(&uid.to_lowercase())
+            .and_then(Option::as_deref);
+        if name.is_none()
             || uid.chars().count() > 255
             || !uid
                 .chars()
                 .all(|c| c.is_alphanumeric() || "_.:-".contains(c))
         {
             return Err("Poste hors périmètre ou UUID ambigu. Actualisez le parc.".into());
+        }
+        if op == "agentUsers" {
+            return users::load(reader, uid, name.unwrap_or_default());
         }
         if op == "equipment" {
             return equipment::load(reader, uid);
@@ -1504,6 +1516,10 @@ mod tests {
                 "name":"PC1","fqdn":"PC1.exemple","uuid":"A","version":"2.6.1","contact":"2025-11-04",
                 "inventory":"2025-11-03","status":"OK","reachable":"False","os":"Windows 11",
                 "mac_addresses":"aa, bb","ip":"10.0.0.1, 10.0.0.2","user":"Zoé, Axel","site":"Nord",
+                "relationUsers":[
+                    {"account":"Zoé","login":"zoé","source":"connected","stamp":"2025-11-03"},
+                    {"account":"Axel","login":"axel","source":"connected","stamp":"2025-11-03"}
+                ],
                 "model":"X","ou":"OU=Paris","audit":"WARNING"
             })
         );

@@ -1,5 +1,6 @@
 //! Rendu de l’annuaire. Les identifiants de branche et de ligne sont des
 //! positions locales, jamais des DN transmis par la vue.
+use super::relations::Source;
 use super::*;
 use crate::studio::escape as e;
 
@@ -7,6 +8,68 @@ fn label(v: &Value, key: &str) -> String {
     match field(v, key) {
         "" => "—".into(),
         s => e(s),
+    }
+}
+fn account_status(row: &Value) -> String {
+    let mut parts = vec![status(row)];
+    if row["kind"] == "user" {
+        for (flag, title) in [
+            ("locked", "Verrouillé"),
+            ("pwdExpired", "Mot de passe expiré"),
+            ("mustChange", "Changement requis"),
+        ] {
+            if row[flag] == true {
+                parts.push(title)
+            }
+        }
+        match field(row, "accountExpiry") {
+            "expired" => parts.push("Compte expiré"),
+            "soon" => parts.push("Compte à échéance sous 14 jours"),
+            _ => (),
+        }
+    }
+    parts.join(" · ")
+}
+fn account_details(out: &mut String, row: &Value) {
+    let expiry = match field(row, "accountExpiry") {
+        "expired" => "Expiré",
+        "soon" => "Sous 14 jours",
+        "future" => "À venir",
+        "never" => "Sans échéance",
+        _ => "Indéterminée",
+    };
+    let _ = write!(out, "<div><dt>Expiration du compte</dt><dd>{expiry}");
+    if !field(row, "accountUntil").is_empty() {
+        let _ = write!(out, " · {}", label(row, "accountUntil"));
+    }
+    out.push_str("</dd></div>");
+    for (flag, title) in [
+        ("pwdExpired", "Mot de passe expiré"),
+        (
+            "mustChange",
+            "Changement obligatoire à la prochaine connexion",
+        ),
+        ("pwdNever", "Mot de passe sans expiration"),
+    ] {
+        let value = match row[flag].as_bool() {
+            Some(true) => "Oui",
+            Some(false) => "Non",
+            None => "Indéterminé",
+        };
+        let _ = write!(out, "<div><dt>{title}</dt><dd>{value}</dd></div>");
+    }
+    for (date, title) in [
+        ("pwdSetAt", "Dernier changement du mot de passe"),
+        ("pwdUntil", "Échéance du mot de passe"),
+        ("lastLogonApprox", "Dernière connexion approximative"),
+    ] {
+        if !field(row, date).is_empty() {
+            let _ = write!(
+                out,
+                "<div><dt>{title}</dt><dd>{}</dd></div>",
+                label(row, date)
+            );
+        }
     }
 }
 fn check(checked: bool) -> &'static str {
@@ -58,11 +121,100 @@ fn host(out: &mut String, index: &Index, i: usize) {
     if index.eligible(i) {
         let _ = write!(
             out,
-            r#"<button class="link" data-host="{i}" data-view="Accueil">{name}</button>"#
+            r#"<button class="link" data-host="{i}" data-view="Accueil" title="Ouvrir la fiche WAPT">{name}</button>"#
         );
     } else {
         let _ = write!(out, "{name} <small>Identité à vérifier</small>");
     }
+}
+fn observations_table(
+    out: &mut String,
+    index: &Index,
+    rows: &[usize],
+    login: Option<&str>,
+    filter: &Filter,
+) {
+    if rows.is_empty() {
+        return;
+    }
+    out.push_str(r#"<div class="ws-scroll"><table><thead><tr><th>Poste · site métier</th><th>Comptes · sources</th><th>État WAPT · dernier contact</th><th>Actions</th></tr></thead><tbody>"#);
+    for &i in rows {
+        let h = &index.hosts[i];
+        let evidence = &index.evidence[i];
+        out.push_str("<tr><td>");
+        host(out, index, i);
+        let site = if h["businessSite"].is_string() {
+            "businessSite"
+        } else {
+            "site"
+        };
+        let _ = write!(out, "<p>{}</p>", label(h, site));
+        if evidence.shared {
+            out.push_str(r#"<span class="tag">Poste partagé</span>"#)
+        }
+        out.push_str("</td><td>");
+        if evidence.conflict {
+            warn(
+                out,
+                "Comptes différents entre WAPT et WMI. Vérifiez les dates.",
+            );
+        }
+        for item in &evidence.rows {
+            out.push_str("<div>");
+            if let Some(key) = item.login.as_deref() {
+                let count = index.people[key].len();
+                let unit = if count > 1 { "postes" } else { "poste" };
+                let _ = write!(
+                    out,
+                    r#"<button class="link" data-op="observed" data-key="{}" title="Voir les observations de ce compte">{} · {count} {unit}</button>"#,
+                    e(key),
+                    e(item.reported)
+                );
+            } else {
+                let _ = write!(
+                    out,
+                    "{} <small>Compte non rapproché</small>",
+                    e(item.reported)
+                );
+            }
+            let _ = write!(out, "<p><small>{}", item.source.label());
+            if !item.stamp.is_empty() {
+                let _ = write!(out, " · relevé du {}", e(item.stamp));
+            }
+            out.push_str("</small></p></div>");
+        }
+        if evidence.wmi_read && !evidence.has(Source::Wmi) {
+            out.push_str("<small>WMI lu · aucun compte indiqué</small>");
+        } else if evidence.rows.is_empty() {
+            out.push_str("<small>Aucun compte communiqué</small>");
+        }
+        if !evidence.wmi_read {
+            out.push_str("<p><small>WMI non lu</small></p>");
+        }
+        let _ = write!(
+            out,
+            "</td><td>{}<p>{}</p></td><td>",
+            label(h, "status"),
+            label(h, "contact")
+        );
+        if index.eligible(i) {
+            let _ = write!(
+                out,
+                r#"<div class="actions"><button class="soft" data-op="prefillComputer" data-key="{i}">Recherche AD</button><button class="outline" data-host="{i}" data-view="agentUsers">Lire les utilisateurs WMI</button>"#
+            );
+            if index.transferable(i, filter, login) {
+                let _ = write!(
+                    out,
+                    r#"<button class="outline" data-host="{i}" data-view="prepareOne">Préparer ce poste</button>"#
+                );
+            }
+            out.push_str("</div>");
+        } else {
+            out.push_str("—");
+        }
+        out.push_str("</td></tr>");
+    }
+    out.push_str("</tbody></table></div>");
 }
 pub(super) fn pager(out: &mut String, op: &str, page: usize, len: usize) -> usize {
     let last = len.saturating_sub(1) / SIZE;
@@ -83,6 +235,9 @@ pub(super) fn pager(out: &mut String, op: &str, page: usize, len: usize) -> usiz
     page * SIZE
 }
 fn scope(r: &Reading) -> String {
+    if let Some(dn) = &r.relation {
+        return format!("Relation directe · {}", e(dn));
+    }
     let req = &r.request;
     let category = match field(req, "kind") {
         "all" => "Tous les objets",
@@ -110,7 +265,55 @@ fn relation_names<'a>(v: &'a Value, key: &str) -> BTreeMap<String, &'a str> {
         .map(|s| (s.to_lowercase(), s))
         .collect()
 }
-fn directory_names<'a>(out: &mut String, title: &str, names: impl Iterator<Item = &'a str>) {
+fn partial_groups(item: &Value) -> bool {
+    item["groupsPartial"] != false || !item["groups"].is_array()
+}
+fn group_differences(out: &mut String, a: &Value, b: &Value) {
+    let (left, right) = (relation_names(a, "groups"), relation_names(b, "groups"));
+    let partial = match (partial_groups(a), partial_groups(b)) {
+        (true, true) => "A et B",
+        (true, false) => "A",
+        (false, true) => "B",
+        (false, false) => "",
+    };
+    if !partial.is_empty() {
+        warn(out, &format!("Groupes partiels ou indisponibles pour {partial}. Un groupe visible d’un seul côté peut manquer à l’autre relevé."));
+    } else if left.keys().eq(right.keys()) {
+        out.push_str("<p>Aucun écart entre les groupes directs visibles dans ce périmètre.</p>");
+    }
+    out.push_str(r#"<div class="ws-grid">"#);
+    directory_names(
+        out,
+        "En commun",
+        left.iter()
+            .filter(|(k, _)| right.contains_key(*k))
+            .map(|(_, dn)| *dn)
+            .enumerate(),
+        None,
+    );
+    for (title, names, other) in [
+        ("Observés seulement dans A", &left, &right),
+        ("Observés seulement dans B", &right, &left),
+    ] {
+        directory_names(
+            out,
+            title,
+            names
+                .iter()
+                .filter(|(k, _)| !other.contains_key(*k))
+                .map(|(_, dn)| *dn)
+                .enumerate(),
+            None,
+        );
+    }
+    out.push_str("</div>");
+}
+fn directory_names<'a>(
+    out: &mut String,
+    title: &str,
+    names: impl Iterator<Item = (usize, &'a str)>,
+    action: Option<&str>,
+) {
     let names = names.collect::<Vec<_>>();
     let _ = write!(
         out,
@@ -119,8 +322,15 @@ fn directory_names<'a>(out: &mut String, title: &str, names: impl Iterator<Item 
     );
     if !names.is_empty() {
         out.push_str(r#"<div class="ws-scroll"><table><tbody>"#);
-        for dn in names {
-            let _ = write!(out, r#"<tr><td class="mono">{}</td></tr>"#, e(dn));
+        for (i, dn) in names {
+            let _ = write!(out, r#"<tr><td class="mono">{}</td>"#, e(dn));
+            if let Some(op) = action.filter(|_| relations::target(dn).is_some()) {
+                let _ = write!(
+                    out,
+                    r#"<td><button class="link" data-op="{op}" data-key="{i}">Rechercher dans l’annuaire</button></td>"#
+                );
+            }
+            out.push_str("</tr>");
         }
         out.push_str("</tbody></table></div>");
     }
@@ -295,6 +505,11 @@ impl State {
                 ("missing", "Postes sans lien WAPT"),
                 ("review", "Identité ou unité à vérifier"),
                 ("disabled", "Comptes désactivés"),
+                ("locked", "Utilisateurs verrouillés"),
+                ("pwdExpired", "Mot de passe expiré"),
+                ("mustChange", "Changement de mot de passe requis"),
+                ("expired", "Comptes expirés"),
+                ("soon", "Comptes expirant sous 14 jours"),
                 ("changed", "Nouveaux ou modifiés"),
             ],
         );
@@ -333,7 +548,7 @@ impl State {
                 label(row, "name"),
                 kind(row),
                 label(row, "account"),
-                status(row),
+                account_status(row),
                 e(&link.status(field(row, "kind")))
             );
         }
@@ -388,6 +603,7 @@ impl State {
                     None => "Indéterminé",
                 };
                 let _ = write!(out, "<div><dt>Verrouillage AD</dt><dd>{lock}</dd></div>");
+                account_details(out, row);
                 if let Some(date) = crate::directory::recovery::locked_since(row) {
                     let _ = write!(
                         out,
@@ -429,8 +645,22 @@ impl State {
                 r#"<div class="actions"><strong>{}</strong>"#,
                 e(&link.status(field(row, "kind")))
             );
-            for &i in link.indices.iter().take(6) {
-                host(out, index, i)
+            let login = if field(row, "kind") == "user" {
+                account(field(row, "account"))
+            } else {
+                None
+            };
+            let evidence = login
+                .as_ref()
+                .and_then(|u| index.people.get(u))
+                .unwrap_or(&link.indices);
+            if let Some(name) = login.as_deref().filter(|_| !evidence.is_empty()) {
+                let _ = write!(
+                    out,
+                    r#"<button class="soft" data-op="observed" data-key="{}">Toutes les observations · {}</button>"#,
+                    e(name),
+                    evidence.len()
+                );
             }
             if !link.indices.is_empty() {
                 out.push_str(
@@ -446,6 +676,13 @@ impl State {
                 }
             }
             out.push_str("</div>");
+            observations_table(
+                out,
+                index,
+                &evidence[..evidence.len().min(6)],
+                login.as_deref(),
+                &Filter::default(),
+            );
             if link.ambiguous {
                 warn(
                     out,
@@ -461,22 +698,10 @@ impl State {
             }
         }
         if detail {
-            out.push_str(
-                r#"<div class="actions"><span class="caps">Comparer les appartenances</span>"#,
-            );
-            for (i, k) in ["A", "B"].iter().enumerate() {
-                let name = self.pair[i]
-                    .as_ref()
-                    .map(|r| format!("Remplacer {k} · {}", label(r, "name")))
-                    .unwrap_or_else(|| format!("Choisir pour {k}"));
-                let _ = write!(
-                    out,
-                    r#"<button class="outline" data-op="compare{k}">{name}</button>"#
-                );
-            }
+            self.compare_detail(out, row);
             let _ = write!(
                 out,
-                r#"</div><form class="actions"><label class="field fill"><span>Relations directes</span>
+                r#"<form class="actions"><label class="field fill"><span>Relations directes</span>
                  <input name="filter" type="search" value="{}" placeholder="Nom de groupe, membre ou unité" maxlength="175"></label>
                  <button class="soft" data-op="groups">Filtrer les relations</button></form><div class="ws-grid">"#,
                 e(&self.groups)
@@ -489,7 +714,6 @@ impl State {
                 if k == "members" && field(row, "kind") != "group" {
                     continue;
                 }
-                let names = relation_names(row, k);
                 out.push_str(r#"<div class="stack">"#);
                 if row[partial] != false || !row[k].is_array() {
                     warn(out, "Liste partielle ou indisponible dans ce périmètre.")
@@ -497,16 +721,67 @@ impl State {
                 directory_names(
                     out,
                     name,
-                    names
-                        .values()
-                        .copied()
-                        .filter(|s| fold(s).contains(&needle)),
+                    row[k]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .enumerate()
+                        .filter_map(|(i, v)| v.as_str().map(|s| (i, s)))
+                        .filter(|(_, s)| !s.trim().is_empty() && fold(s).contains(&needle)),
+                    Some(if k == "groups" {
+                        "findGroup"
+                    } else {
+                        "findMember"
+                    }),
                 );
                 out.push_str("</div>");
             }
             out.push_str("</div>");
         }
         out.push_str("</section>")
+    }
+
+    fn compare_detail(&self, out: &mut String, row: &Value) {
+        let reference = self.pair[0].as_ref();
+        out.push_str("<details><summary>Comparer les groupes directs");
+        if let Some(a) = reference {
+            let _ = write!(out, " · Référence A · {}", label(a, "name"));
+        }
+        out.push_str(r#"</summary><p>Choisissez une référence puis ouvrez le détail d’un autre compte du même type. La comparaison porte sur les groupes directs visibles, sans calcul ni copie de droits.</p><div class="actions">"#);
+        for (i, k) in ["A", "B"].iter().enumerate() {
+            let name = match &self.pair[i] {
+                Some(r) => format!("Remplacer {k} · {}", label(r, "name")),
+                None if i == 0 => "Définir comme référence A".into(),
+                None => "Choisir pour B".into(),
+            };
+            let _ = write!(
+                out,
+                r#"<button class="outline" data-op="compare{k}">{name}</button>"#
+            );
+        }
+        if reference.is_some() {
+            out.push_str(r#"<button class="link" data-op="forgetA">Retirer la référence</button>"#);
+        }
+        out.push_str("</div>");
+        if let Some(a) = reference.filter(|a| {
+            matches!(field(row, "kind"), "user" | "computer")
+                && a["kind"] == row["kind"]
+                && !field(a, "id").eq_ignore_ascii_case(field(row, "id"))
+                && field(a, "dn").to_lowercase() != field(row, "dn").to_lowercase()
+        }) {
+            let _ = write!(
+                out,
+                r#"<p>Référence A · {} · {}<br><span class="mono">{}</span></p>
+                <p>Fiche ouverte B · {} · {}</p>"#,
+                label(a, "name"),
+                label(a, "localDate"),
+                label(a, "dn"),
+                label(row, "name"),
+                label(row, "localDate")
+            );
+            group_differences(out, a, row);
+        }
+        out.push_str("</details>");
     }
 
     fn compare_panel(&self, out: &mut String) {
@@ -527,50 +802,27 @@ impl State {
                     label(item, "dn"),
                     label(item, "localDate")
                 );
-                if item["groupsPartial"] != false || !item["groups"].is_array() {
+                if self.pair[1 - i].is_none() && partial_groups(item) {
                     warn(out,"Groupes partiels ou indisponibles. L’absence d’un groupe reste à confirmer.")
                 }
             } else {
-                let _ = write!(
-                    out,
-                    "<p>Dans une fiche détaillée, cliquez sur « Choisir pour {k} ».</p>"
-                );
+                out.push_str(if i == 0 {
+                    "<p>Dans une fiche détaillée, cliquez sur « Définir comme référence A ».</p>"
+                } else {
+                    "<p>Dans une fiche détaillée, cliquez sur « Choisir pour B ».</p>"
+                });
             }
             out.push_str("</div>")
         }
         out.push_str("</div>");
         if let [Some(a), Some(b)] = &self.pair {
-            let (left, right) = (relation_names(a, "groups"), relation_names(b, "groups"));
-            out.push_str(r#"<div class="ws-grid">"#);
-            directory_names(
-                out,
-                "En commun",
-                left.iter()
-                    .filter(|(k, _)| right.contains_key(*k))
-                    .map(|(_, dn)| *dn),
-            );
-            directory_names(
-                out,
-                "Observés seulement dans A",
-                left.iter()
-                    .filter(|(k, _)| !right.contains_key(*k))
-                    .map(|(_, dn)| *dn),
-            );
-            directory_names(
-                out,
-                "Observés seulement dans B",
-                right
-                    .iter()
-                    .filter(|(k, _)| !left.contains_key(*k))
-                    .map(|(_, dn)| *dn),
-            );
-            out.push_str("</div>");
+            group_differences(out, a, b);
         }
         out.push_str("</section>");
     }
 
     fn users_panel(&self, out: &mut String, index: &Index, selected: &[usize]) {
-        out.push_str(r#"<section class="card"><div class="between"><h2>Comptes observés sur le parc</h2><span class="tag">Source WAPT</span></div>"#);
+        out.push_str(r#"<section class="card"><div class="between"><h2>Comptes observés sur le parc</h2><span class="tag">WAPT et inventaires WMI</span></div>"#);
         if index.hosts.is_empty() {
             out.push_str("<p>Chargez le parc dans Postes pour consulter les comptes relevés par WAPT.</p></section>");
             return;
@@ -585,22 +837,33 @@ impl State {
         );
         metric(
             out,
-            index
-                .hosts
-                .iter()
-                .filter(|h| field(h, "user").is_empty())
-                .count(),
+            index.evidence.iter().filter(|v| v.shared).count(),
+            "Postes partagés",
+        );
+        metric(
+            out,
+            index.evidence.iter().filter(|v| v.conflict).count(),
+            "Écarts WAPT et WMI",
+        );
+        metric(
+            out,
+            index.evidence.iter().filter(|v| v.rows.is_empty()).count(),
             "Postes sans utilisateur indiqué",
         );
-        out.push_str("</div><p>Les données du dernier inventaire peuvent différer de la session actuelle. Cliquez sur un compte pour retrouver tous ses postes dans le parc chargé.</p>");
+        out.push_str("</div><p>Les inventaires peuvent être décalés. Une observation ne prouve ni la présence actuelle ni l’affectation du poste. Cliquez sur un poste pour ouvrir sa fiche WAPT ou sur un compte pour retrouver ses observations.</p>");
         let f = &self.observations;
         let rows = self.visible_observations(index, selected);
-        if f.facet == "account" {
+        let login = self.observed_login.as_deref();
+        if let Some(name) = login {
             let _ = write!(
                 out,
-                r#"<div class="actions"><span class="tag">Compte exact · {}</span><button class="soft" data-op="prefillUser">Préparer la recherche AD</button><button class="link" data-op="observeFilter">Effacer</button></div>"#,
-                e(&f.text)
+                r#"<div class="actions"><span class="tag">Compte exact · {}</span><button class="soft" data-op="prefillUser"{}>Rechercher le compte dans l’annuaire</button><button class="link" data-op="observeFilter">Effacer les filtres</button></div>"#,
+                e(name),
+                disabled(!index.people.contains_key(name))
             );
+            if f.selected {
+                out.push_str(r#"<div class="actions"><span class="tag">Observations limitées à la sélection WAPT</span><button class="link" data-op="observeDetach">Retirer le filtre de sélection pour ce compte</button></div>"#);
+            }
         }
         let _ = write!(
             out,
@@ -608,13 +871,23 @@ impl State {
              <input name="filter" type="search" maxlength="200" placeholder="Poste, compte, site, modèle ou unité" value="{}"></label>"#,
             e(&f.text)
         );
+        if login.is_some() {
+            out.push_str(r#"<input type="hidden" name="exact" value="1">"#)
+        }
         select(
             out,
             "facet",
             "Situation",
             &f.facet,
             &[
-                ("", "Tout le parc"),
+                ("", "Toutes les situations"),
+                ("connected", "Connexion relevée par WAPT"),
+                ("last", "Historique de connexion"),
+                ("wmi", "Compte relevé par WMI"),
+                ("wmiEmpty", "WMI lu sans compte"),
+                ("legacy", "Relevé sans source précise"),
+                ("conflict", "Écart entre WAPT et WMI"),
+                ("unmatched", "Compte non rapproché"),
                 ("empty", "Utilisateur non indiqué"),
                 ("shared", "Plusieurs comptes par poste"),
                 ("multiple", "Compte sur plusieurs postes"),
@@ -630,7 +903,10 @@ impl State {
             rows.len()
         );
         let start = pager(out, "observePage", f.page, rows.len());
-        let count = rows.iter().filter(|i| index.eligible(**i)).count();
+        let count = rows
+            .iter()
+            .filter(|i| index.transferable(**i, f, login))
+            .count();
         let _ = write!(
             out,
             r#"<button class="gradient" data-op="focusObservations"{}>Afficher dans Postes · {count}</button></div>"#,
@@ -639,39 +915,16 @@ impl State {
         if count < rows.len() {
             warn(
                 out,
-                "Les postes avec une identité absente ou ambiguë sont exclus du transfert.",
+                "Les identités incertaines, les sources contradictoires et les liens uniquement historiques restent hors transfert.",
             )
         }
-        if !rows.is_empty() {
-            out.push_str(r#"<div class="ws-scroll"><table><thead><tr><th>Poste</th><th>Utilisateur relevé</th><th>Comptes et postes associés</th><th>Site</th><th>État WAPT</th></tr></thead><tbody>"#);
-            for &i in rows.iter().skip(start).take(SIZE) {
-                let h = &index.hosts[i];
-                out.push_str("<tr><td>");
-                host(out, index, i);
-                if index.eligible(i) {
-                    let _ = write!(
-                        out,
-                        r#"<button class="soft" data-op="prefillComputer" data-key="{i}" title="Préparer la recherche de ce poste dans l’annuaire">Recherche AD</button>"#
-                    );
-                }
-                let _ = write!(out, "</td><td>{}</td><td>", label(h, "user"));
-                for login in &index.accounts[i] {
-                    let name = e(login);
-                    let _ = write!(
-                        out,
-                        r#"<button class="link" data-op="observed" data-key="{name}">{name} · {}</button>"#,
-                        index.people[login].len()
-                    );
-                }
-                let _ = write!(
-                    out,
-                    "</td><td>{}</td><td>{}</td></tr>",
-                    label(h, "site"),
-                    label(h, "status")
-                );
-            }
-            out.push_str("</tbody></table></div>");
-        }
+        observations_table(
+            out,
+            index,
+            &rows[start..(start + SIZE).min(rows.len())],
+            login,
+            f,
+        );
         out.push_str("</section>");
     }
     fn archive_panel(&self, out: &mut String) {
@@ -715,7 +968,7 @@ impl State {
                 label(row, "name"),
                 kind(row),
                 label(row, "account"),
-                status(row),
+                account_status(row),
                 e(&r.when)
             );
         }

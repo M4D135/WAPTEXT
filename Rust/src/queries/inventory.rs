@@ -37,7 +37,7 @@ fn structured(v: &Value) -> Cow<'_, Value> {
     Cow::Borrowed(v)
 }
 
-fn account_name(raw: &str, group: bool) -> bool {
+pub(super) fn account_name(raw: &str, group: bool) -> bool {
     !raw.is_empty()
         && raw.len() <= 256
         && !matches!(raw, "__proto__" | "constructor" | "prototype")

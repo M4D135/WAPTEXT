@@ -98,7 +98,7 @@ fn frame() -> WinResult<Frame> {
         let window = CreateWindowExW(
             Default::default(),
             CLASS,
-            w!("WAPTEXT  ·  Pilotage du parc"),
+            w!("WAPTEXT  ·  Parc WAPT & AD"),
             WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
             area.left + (area.right - area.left - width) / 2,
             area.top + (area.bottom - area.top - height) / 2,

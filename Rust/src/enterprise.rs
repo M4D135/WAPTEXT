@@ -83,7 +83,7 @@ fn config(domain: &str, netbios: &str, v: &Value) -> Result<Profile, String> {
     } else if !p.netbios.is_empty() {
         p.netbios.clone()
     } else {
-        "Parc WAPT".into()
+        "Parc WAPT & AD".into()
     };
     p.ask = v["ask"] == true;
     p.site_mode = if existing {

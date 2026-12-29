@@ -184,6 +184,21 @@ function mock(views){
   await page.selectOption('#Interventions [name=kind]','P');
   await page.fill('#Interventions [name=site]','AA');await page.fill('#Interventions [name=service]','808');
   await page.check('#Interventions [name=renumber]');
+  const pasted='P990001NO001003\nP990001CE001002\nP990001CE001002\nP990001YY170001';
+  await page.fill('#Interventions [name=names]',pasted);
+  assert.equal(await page.inputValue('#Interventions [name=source]'),'paste');
+  await invoke('Interventions',()=>click('#Interventions [data-op=preview]'),{
+   op:'preview',source:'paste',names:pasted,mode:'rename',kind:'P',site:'AA',service:'808',start:'001',exclude:'',renumber:'1'
+  });
+  assert.match(await page.innerText('#Interventions .pe-preview'),/Lot inchangé/i);
+  assert.equal(await page.locator('#Interventions table tbody tr').count(),4);
+  assert.match(await page.innerText('#Interventions .pe-preview'),/Doublons de la liste · 2/);
+  assert.match(await page.innerText('#Interventions .pe-preview [data-op=appendPreview]'),/1/);
+  await shot('ApercuPreparation');
+  await invoke('Interventions',()=>click('#Interventions .pe-preview [data-op=setup]'),{op:'setup'});
+  assert.equal(await page.inputValue('#Interventions [name=names]'),pasted);
+  await page.fill('#Interventions [name=names]','');
+  await page.selectOption('#Interventions [name=source]','selection');
   await invoke('Interventions',()=>click('#Interventions [data-op=plan]'),{
    op:'plan',source:'selection',names:'',mode:'rename',kind:'P',site:'AA',service:'808',start:'001',exclude:'',renumber:'1'
   });

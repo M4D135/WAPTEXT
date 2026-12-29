@@ -14,6 +14,8 @@ const PAGE: usize = 25;
 enum Operation {
     Rename,
     Move,
+    AccountEnable,
+    AccountUnlock,
     Deploy,
     Rights,
     Imaging,
@@ -36,6 +38,15 @@ impl Operation {
             "ApplyMenu" => Self::Menu,
             "RestoreMenu" => Self::Restore,
             "UploadWapt" => Self::Upload,
+            // Après accord, le contrôleur reconstitue ce formulaire minimal.
+            // Ni la demande de confirmation ni la lecture LDAP ne sont des tickets.
+            "Studio" if req["module"] == "Annuaire" && req["form"].as_object()?.len() == 1 => {
+                match req["form"]["op"].as_str()? {
+                    "accountEnable" => Self::AccountEnable,
+                    "accountUnlock" => Self::AccountUnlock,
+                    _ => return None,
+                }
+            }
             "Admin" => match req.get("op")?.as_str()? {
                 "DeployConfirm" => Self::Deploy,
                 "PermissionsApply" => Self::Rights,
@@ -47,7 +58,7 @@ impl Operation {
     }
     fn group(self) -> &'static str {
         match self {
-            Self::Rename | Self::Move => "directory",
+            Self::Rename | Self::Move | Self::AccountEnable | Self::AccountUnlock => "directory",
             Self::Deploy | Self::Imaging | Self::Rights | Self::Upload => "server",
             Self::StartService | Self::RestartService | Self::Restart => "remote",
             Self::Menu | Self::Restore => "local",
@@ -57,6 +68,8 @@ impl Operation {
         match self {
             Self::Rename => "Renommage",
             Self::Move => "Rangement OU",
+            Self::AccountEnable => "Réactivation de compte AD",
+            Self::AccountUnlock => "Déverrouillage de compte utilisateur AD",
             Self::Deploy => "Actions WAPT",
             Self::Rights => "Droits et ACL",
             Self::Imaging => "Attente WADS",
@@ -74,6 +87,8 @@ impl Operation {
                 "Relire le nom et l’unité dans l’annuaire. Prévoir séparément le redémarrage."
             }
             Self::Move => "Comparer l’unité effective à la destination attendue.",
+            Self::AccountEnable => "Relire la fiche dans l’annuaire et contrôler l’activation du compte.",
+            Self::AccountUnlock => "Relire le verrouillage du compte utilisateur dans l’annuaire. Cette action ne déverrouille pas la session Windows.",
             Self::Deploy => "Consulter les tâches et le dernier inventaire des postes concernés.",
             Self::Rights => "Relire les droits et les périmètres dans WAPT.",
             Self::Imaging => "Relire les attentes WADS. Le démarrage PXE ou WinPE reste distinct.",
@@ -90,6 +105,7 @@ impl Operation {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Outcome {
     Verified,
+    Failed,
     Sent,
     Partial,
     Unknown,
@@ -99,6 +115,7 @@ impl Outcome {
     fn describe(self) -> (&'static str, &'static str) {
         match self {
             Self::Verified => ("verified", "Vérifié"),
+            Self::Failed => ("failed", "Échec"),
             Self::Sent => ("sent", "Transmis"),
             Self::Partial => ("partial", "Partiel"),
             Self::Unknown => ("unknown", "Non confirmé"),
@@ -106,7 +123,10 @@ impl Outcome {
         }
     }
     fn needs_check(self) -> bool {
-        matches!(self, Self::Sent | Self::Partial | Self::Unknown)
+        matches!(
+            self,
+            Self::Sent | Self::Partial | Self::Unknown | Self::Failed
+        )
     }
 }
 
@@ -197,6 +217,20 @@ fn classify(op: Operation, data: Option<&Value>) -> (Outcome, String) {
         Move if d["Moved"] == true && d["Confirmed"] != false => {
             (Verified, "Destination et identité relues dans l’annuaire.")
         }
+        AccountEnable | AccountUnlock => match (d["verified"].as_bool(), d["failed"].as_bool()) {
+            (Some(true), Some(false)) if op == AccountEnable => {
+                (Verified, "Activation du compte vérifiée dans l’annuaire.")
+            }
+            (Some(true), Some(false)) => (
+                Verified,
+                "Déverrouillage du compte vérifié dans l’annuaire.",
+            ),
+            (Some(false), Some(true)) => (
+                Failed,
+                "Erreur lors de l’intervention. Contrôler le compte avant toute nouvelle demande.",
+            ),
+            _ => return fallback(),
+        },
         Rights if d["accounts"].is_array() && d["rights"].is_array() => {
             (Verified, "Droits relus et comparés après écriture.")
         }
@@ -410,6 +444,7 @@ const STATES: &[(&str, &str)] = &[
     ("pending", "À revoir"),
     ("reviewed", "Revus"),
     ("verified", "Vérifiés"),
+    ("failed", "Échecs"),
     ("sent", "Transmis"),
     ("partial", "Partiels"),
     ("unknown", "Non confirmés"),
@@ -474,7 +509,7 @@ impl Book {
         select(&mut html, "status", "État ou revue", STATES, &self.status);
         html.push_str(r#"<button type="button" class="soft" data-op="filter">Appliquer</button><button type="button" class="link" data-op="all">Tout afficher</button></form>"#);
         if self.items.is_empty() {
-            html.push_str(r#"<p class="note">Aucune intervention dans cette session. Les renommages, rangements, opérations WAPT, redémarrages et modifications du menu apparaîtront ici. Les consultations et les simulations restent hors du journal.</p>"#);
+            html.push_str(r#"<p class="note">Aucune intervention dans cette session. Les renommages, rangements, réactivations et déverrouillages de comptes AD, opérations WAPT, redémarrages et modifications du menu apparaîtront ici. Les consultations et les simulations restent hors du journal.</p>"#);
         } else if count == 0 {
             html.push_str(r#"<p class="note">Aucun reçu ne correspond à ces filtres.</p>"#);
         } else {
@@ -553,6 +588,13 @@ mod tests {
             json!({"action":"Admin","op":"PermissionsPreview"}),
             json!({"action":"Service"}),
             json!({"action":"SaveAccount"}),
+            json!({"action":"DirectoryBrowse","op":"detail"}),
+            json!({"action":"DirectoryRecover","operation":"accountUnlock"}),
+            json!({"action":"Studio","module":"Annuaire","form":{"op":"detail"}}),
+            json!({"action":"Studio","module":"Annuaire","form":{"op":"compareA"}}),
+            json!({"action":"Studio","module":"Annuaire","form":{"op":"observed","key":PRIVATE}}),
+            json!({"action":"Studio","module":"Annuaire","form":{"op":"accountEnable","dn":PRIVATE}}),
+            json!({"action":"Studio","module":"Operations","form":{"op":"accountUnlock"}}),
         ] {
             assert!(b.begin(&v).is_none());
         }
@@ -579,6 +621,102 @@ mod tests {
         }
         assert_eq!(b.items.len(), 8);
         assert!(b.items.iter().all(|r| r.outcome == Outcome::Unknown));
+    }
+    #[test]
+    fn account_receipts_use_the_final_card_check_and_never_export_identity() {
+        let mut studio = crate::studio::Studio::default();
+        let request = |form: Value| {
+            json!({"action":"Studio","module":"Annuaire","revision":2,
+            "selected":[],"form":form})
+        };
+        for (operation, mode, expected) in [
+            ("accountEnable", "verified", Outcome::Verified),
+            ("accountUnlock", "verified", Outcome::Verified),
+            ("accountUnlock", "denied", Outcome::Failed),
+            ("accountEnable", "uncertain", Outcome::Unknown),
+            ("accountUnlock", "reread", Outcome::Unknown),
+        ] {
+            let enable = operation == "accountEnable";
+            let mut row = json!({"kind":"user","id":"11111111-2222-4333-8444-555555555555",
+                "name":PRIVATE,"account":"compte-test","dn":"CN=Fictif,DC=example,DC=test",
+                "enabled":!enable,"flags":if enable {514} else {512},
+                "locked":true,"lockout":"7777"});
+            for form in [
+                json!({"op":"list","kind":"user"}),
+                json!({"op":"peek","key":"0"}),
+                json!({"op":"detail"}),
+            ] {
+                let req = request(form);
+                assert!(studio.book.begin(&req).is_none());
+                studio
+                    .run(&req, &[], 2, &mut |q| {
+                        assert_eq!(q["action"], "DirectoryBrowse");
+                        Ok(json!({"op":q["op"],"base":q["base"],"rows":[row]}))
+                    })
+                    .unwrap();
+            }
+            let req = request(json!({"op":operation}));
+            let native = studio.recovery_request(&req, 2, 0).unwrap();
+            let ticket = studio.book.begin(&req).unwrap();
+            let result = studio
+                .run(&req, &[], 2, &mut |q| {
+                    if q["action"] == "DirectoryRecover" {
+                        assert_eq!(q, &native);
+                        return match mode {
+                            "denied" => Err(PRIVATE.into()),
+                            "uncertain" => Ok(json!({"verified":false,"message":PRIVATE})),
+                            _ => Ok(json!({"verified":true,"message":PRIVATE})),
+                        };
+                    }
+                    assert_eq!(q["op"], "detail");
+                    if mode == "reread" {
+                        return Err(PRIVATE.into());
+                    }
+                    assert_eq!(mode, "verified");
+                    row["enabled"] = json!(true);
+                    row["flags"] = json!(512);
+                    row["locked"] = json!(false);
+                    row["lockout"] = json!("0");
+                    Ok(json!({"op":"detail","rows":[row]}))
+                })
+                .unwrap();
+            studio.book.finish(ticket, Some(&result));
+            let receipt = &studio.book.items[0];
+            assert_eq!(receipt.outcome, expected, "{mode}");
+            assert_eq!(receipt.pending(), expected != Outcome::Verified);
+            assert_eq!(receipt.op.group(), "directory");
+        }
+        let b = &mut studio.book;
+        let projection = b.run(&json!({"op":"export"})).unwrap();
+        let text = projection.to_string();
+        assert!(text.contains("Réactivation de compte AD"));
+        assert!(text.contains("Déverrouillage de compte utilisateur AD"));
+        for marker in ["demo-private", "compte-test", "CN=Fictif", "11111111-2222"] {
+            assert!(!text.contains(marker));
+        }
+        b.run(&json!({"op":"filter","area":"directory","status":"failed"}))
+            .unwrap();
+        let filtered = b.export();
+        assert!(filtered.contains("Échec") && !filtered.contains("Réactivation de compte AD"));
+    }
+
+    #[test]
+    fn inconsistent_recovery_receipts_cannot_confirm_success() {
+        let b = &mut Book::default();
+        for data in [
+            None,
+            Some(json!({"verified":true,"failed":true})),
+            Some(json!({"verified":"oui","failed":false})),
+            Some(json!({"verified":true,"failed":false,"error":PRIVATE})),
+        ] {
+            record(
+                b,
+                json!({"action":"Studio","module":"Annuaire","form":{"op":"accountUnlock"}}),
+                data,
+            );
+            assert_eq!(b.items[0].outcome, Outcome::Unknown);
+            assert!(b.items[0].pending());
+        }
     }
     #[test]
     fn review_never_changes_the_original_receipt_and_drops_payloads() {

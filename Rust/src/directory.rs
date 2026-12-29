@@ -6,13 +6,17 @@ pub(crate) mod domain;
 pub(crate) use ldap::reader;
 #[cfg_attr(not(any(windows, test)), allow(dead_code))]
 mod browse;
+
+pub(crate) fn relation_in_scope(dn: &str) -> bool {
+    browse::in_scope(dn, true)
+}
 #[cfg(any(windows, test))]
 #[path = "directory/ldap/card.rs"]
 mod card;
 mod laps;
-pub(crate) mod recovery;
 #[cfg(windows)]
 mod ldap;
+pub(crate) mod recovery;
 #[cfg(windows)]
 mod system;
 

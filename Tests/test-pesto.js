@@ -118,6 +118,14 @@ function bridge(){
   await confirmation('#rename','Rename',false);assert(await page.isDisabled('#rename'));
   await run('#findName');await confirmation('#rename','Rename',true);
   assert.match(await page.innerText('#peInfo'),/partiel/);assert(await page.isDisabled('#rename'));
+  assert(await page.isVisible('#peVerifyOu'));
+  const original=await page.inputValue('#target'),count=await page.evaluate(()=>calls.length);
+  await click('#peVerifyOu');
+  assert.equal(await page.evaluate(()=>calls.length),count);
+  assert(await page.isVisible('#Ou'));assert(await page.isDisabled('#move'));
+  assert.equal(await page.inputValue('#target'),'V990001'+(await page.inputValue('#ouSite'))+'808013');
+  await page.fill('#target',original);await goToPage(page,'Renommer');
+  assert(await page.isHidden('#peVerifyOu'));
   await click('#manualMode');await page.fill('#newName','poste-test');await run('#findName');
   assert.equal((await last()).newName,'POSTE-TEST');assert.equal((await last()).moveOnRename,false);
   await goToPage(page,'Ou');
