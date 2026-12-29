@@ -149,18 +149,7 @@ public static class WxTest {
   return found;
  }
  [DllImport("user32.dll",CharSet=CharSet.Unicode,EntryPoint="SendMessageW")] static extern IntPtr ReadText(IntPtr h,int id,IntPtr size,StringBuilder value);
- public static string Report(IntPtr dialog){
-  StringBuilder info=new StringBuilder();
-  EnumChildWindows(dialog,delegate(IntPtr h,IntPtr l){
-   string cl=C(h);
-   if(IsWindowVisible(h)&&(cl=="Button"||cl=="Edit"||cl=="ComboBox")){
-    IntPtr a=GetParent(h);
-    info.AppendFormat(" {0}#{1}/{2}#{3}",cl,GetDlgCtrlID(h),C(a),GetDlgCtrlID(a));
-   }
-   return true;
-  },IntPtr.Zero);
-  return info.ToString();
- }
+ [DllImport("user32.dll",CharSet=CharSet.Unicode,EntryPoint="SendMessageW")] static extern IntPtr SelectAll(IntPtr h,int id,IntPtr start,IntPtr end);
  public static string Write(int proc,IntPtr dialog,string file){
   uint pid;
   GetWindowThreadProcessId(dialog,out pid);
@@ -184,7 +173,14 @@ public static class WxTest {
     return true;
   },IntPtr.Zero);
   if(ed==IntPtr.Zero||ok==IntPtr.Zero)return "controle absent";
-  if(SendMessage(ed,12,IntPtr.Zero,file)==IntPtr.Zero)return "champ refuse";
+  // EM_REPLACESEL declenche les notifications d'edition du controle
+  // compose de FileSaveDialog, dont le nom est deja preregle.
+  SelectAll(ed,177,IntPtr.Zero,new IntPtr(-1));
+  SendMessage(ed,194,(IntPtr)1,file);
+  System.Threading.Thread.Sleep(450);
+  StringBuilder current=new StringBuilder(1024);
+  ReadText(ed,13,(IntPtr)current.Capacity,current);
+  if(current.ToString()!=file)return "champ refuse";
   return PostMessage(ok,245,IntPtr.Zero,IntPtr.Zero)?"validation":"clic refuse";
  }
 }
@@ -227,7 +223,6 @@ function Set-WaptextFile([string]$buttonName, [string]$file) {
     if ($dialog -eq [IntPtr]::Zero) { throw "Dialogue de fichier absent pour $buttonName" }
     Write-Output 'Dialogue de fichier ouvert'
     Start-Sleep -Milliseconds 700
-    Write-Output ("Controles du dialogue : " + [WxTest]::Report($dialog))
     $result = Wait-WaptextControl 'champ et validation du dialogue' {
         $active = [WxTest]::Dialog($handle, [int[]]$children)
         if ($active -ne [IntPtr]::Zero) {
@@ -240,19 +235,26 @@ function Set-WaptextFile([string]$buttonName, [string]$file) {
 }
 function Test-WaptextReceipt([string]$file) {
     $null = Find-WaptextButton 'Ouvrir le dossier'
-    if (!(Test-Path -LiteralPath $file -PathType Leaf)) { throw 'Fichier absent apres confirmation.' }
     $field = [System.Windows.Automation.PropertyCondition]::new($ui::NameProperty, 'Fichier relu et v' + [char]233 + 'rifi' + [char]233)
-    $null = Wait-WaptextControl 'chemin attendu du recu' {
+    $actual = Wait-WaptextControl 'chemin du recu' {
         foreach ($receipt in $window.FindAll($scope, $field)) {
+            if ($receipt.Current.ControlType -notin @([System.Windows.Automation.ControlType]::Edit,[System.Windows.Automation.ControlType]::Document)) { continue }
             $pattern = $null
             if ($receipt.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$pattern)) {
-                if ($pattern.Current.Value -ceq $file) { return $true }
+                if ($pattern.Current.Value) { return $pattern.Current.Value }
             }
             if ($receipt.TryGetCurrentPattern([System.Windows.Automation.TextPattern]::Pattern, [ref]$pattern)) {
-                if ($pattern.DocumentRange.GetText(-1).TrimEnd([char]13, [char]10) -ceq $file) { return $true }
+                return $pattern.DocumentRange.GetText(-1).TrimEnd([char]13, [char]10)
             }
         }
     }
+    if ($actual -ne $file) {
+        Write-Output "Nom attendu : $([IO.Path]::GetFileName($actual) -eq [IO.Path]::GetFileName($file))"
+        Write-Output "Dossier attendu : $([IO.Path]::GetDirectoryName($actual) -eq [IO.Path]::GetDirectoryName($file))"
+        Write-Output "Fichier affiche existant : $(Test-Path -LiteralPath $actual -PathType Leaf)"
+        throw 'Chemin du recu different du chemin choisi.'
+    }
+    if (!(Test-Path -LiteralPath $file -PathType Leaf)) { throw 'Fichier absent apres confirmation.' }
     Write-Output "Recu et chemin verifies : $([IO.Path]::GetFileName($file))"
 }
 $app = Start-Process $tool -PassThru
