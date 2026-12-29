@@ -96,6 +96,7 @@
  window.wxReports={load:loadReports,list:()=>directory,status:()=>message};
  }
  function launch(kind,value,execute=false){
+  if(window.wxFeatures&&(!wxFeatures.can('Requetes')||kind==='report'&&!wxFeatures.can('reports')))return wxFeatures.deny();
   show('Requetes');document.querySelector('[data-query-op="'+kind+'"]').click();param.value=value;
   param.dispatchEvent(new Event('input'));syncReport();if(execute)$('q-run').click()
  }

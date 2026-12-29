@@ -8,9 +8,10 @@
   for(const name of operations.split(' ').filter(Boolean))commands.set(name,key)
  }
  const extra={
+  Ou:'#peFollow,#peVerifyOu',acl:'#accessWaptAudit',
   Parc:'#viewServer',Postes:'#dash-postes',Supervision:'#sv-board',
   Accueil:'#dash-open-one,[data-command=host]',Inventaire:'[data-command=inventory]',
-  Lots:'#machineBatches,#openLots',deploiement:'#machineDeploy,#cart-check,#cart-prepare',
+  Lots:'#machineBatches,#openLots,#cart-return,#cart-settings',deploiement:'#machineDeploy,#cart-check,#cart-prepare,#cart-more,#hrsDeploy',
   Annuaire:'#fcRead,#fcComputer,#fcTabAnnuaire,#fcAnnuaire,[data-command=directory]',
   Interventions:'#machinePesto,#fcPrepare,[data-view=prepareOne]',Depot:'#native'
  };
@@ -43,8 +44,8 @@
   ['Parc','names','Import de noms et listes','#machineImport,#machineList','Convert ImportList'],
   ['Parc','map','Carte des sites','[data-map-tool=map]'],
   ['Déploiement','waves','Planification des vagues','#machineWaves,#waveBuild','Waves'],
-  ['Déploiement','campaign','Panier et campagnes','#lotsCart,#cart-add','Admin.CampaignPrepare Admin.CampaignRestore'],
-  ['Déploiement','send','Envoi des actions WAPT','#deploy-prepare,#cart-prepare,#deploy-send','Admin.Deploy Admin.DeployConfirm Admin.CampaignPrepare'],
+  ['Déploiement','campaign','Panier et campagnes','#lotsCart,#cart,#cart-return,#cart-add','Admin.CampaignPrepare Admin.CampaignRestore'],
+  ['Déploiement','send','Envoi des actions WAPT','#deploy-prepare,#cart-prepare,#deploy-send,#hrsDeploy','Admin.Deploy Admin.DeployConfirm Admin.CampaignPrepare'],
   ['Déploiement','tracking','File et journal des paquets','[data-command=tracking],.wx-track-link','Api.tracking Api.tasks'],
   ['Déploiement','repair','Dépannage de la file','[data-command=repair],.wx-repair-link','RepairHost'],
   ['Déploiement','imageWrite','Planifier ou annuler une réinstallation','#imaging-schedule,#imaging-cancel','Admin.ImagingPrepare Admin.ImagingConfirm'],
@@ -60,18 +61,18 @@
   ['Poste Windows','restart','Ordre de redémarrage','#restart','Restart'],
   ['Agent WAPT','startService','Démarrage du service','[data-job=StartService]','StartService'],
   ['Agent WAPT','restartService','Redémarrage du service','[data-job=RestartService]','RestartService'],
-  ['Agent WAPT','schedule','Horaires du service','#hoursDesk','Schedule'],
+  ['Agent WAPT','schedule','Horaires du service','#hoursDesk','CreateHours'],
   ['Agent WAPT','openCache','Ouverture du dossier de cache','[data-job=OpenCache]','OpenCache'],
   ['Agent WAPT','openLogs','Ouverture du dossier des journaux','[data-job=OpenLogs]','OpenLogs'],
   ['Annuaire','enableAccount','Réactiver un compte','[data-op=accountEnable]','Studio.accountEnable'],
   ['Annuaire','unlockAccount','Déverrouiller un utilisateur','[data-op=accountUnlock]','Studio.accountUnlock'],
-  ['Annuaire','move','Déplacement dans l’annuaire','#move','Move'],
+  ['Annuaire','move','Déplacement dans l’annuaire','#move,#peFollow','Move'],
   ['Annuaire','rename','Exécution du renommage','#rename','Rename'],
   ['Annuaire','copyLaps','Copie du mot de passe géré','#copyLaps','CopyLaps'],
   ['Serveur WAPT','aclWrite','Modification des autorisations','#perm-preview,#perm-apply,[id^=perm-right-]','Admin.PermissionsPreview Admin.PermissionsApply'],
   ['Serveur WAPT','build','Construction et signature','[data-package-action=build]','BuildWapt'],
   ['Serveur WAPT','sign','Signature d’une archive','#native,#hrsSign,[data-package-action=sign]','SignWapt'],
-  ['Serveur WAPT','upload','Publication d’une archive','#hrsDeploy,[data-package-action=upload]','UploadWapt'],
+  ['Serveur WAPT','upload','Publication d’une archive','[data-package-action=upload]','UploadWapt'],
   ['Configuration','privileges','Détail des privilèges','#accessPrivileges,#accessRights,#accessWaptRights'],
   ['Configuration','profiles','Création et modification des profils','#addProfile,#saveAccount,#accessScopes,#accessLogin','SaveAccount'],
   ['Configuration','siteImport','Import des sites','[data-op=importPlaces]','Studio.importPlaces'],
@@ -82,6 +83,10 @@
   ['Configuration','menuRestore','Restauration du menu WAPT','#restoreMenu','RestoreMenu']
  ];
  for(const item of controls)add(...item);
+ for(const b of document.querySelectorAll('[data-deploy-op]')){
+  const op=b.dataset.deployOp,others=op==='install'?',#hrsDeploy,#cart-prepare,#cart-more,#cart-add':'';
+  add('Déploiement','deploy.'+op,b.querySelector('strong').textContent,'[data-deploy-op="'+op+'"]'+others)
+ }
  const css=el('style');document.head.append(css);
  let disabled=new Set();
  const can=key=>!disabled.has(key);
@@ -173,6 +178,7 @@
   if(!can('auto')&&$('autoRefresh').value!=='0'){
    $('autoRefresh').value='0';$('autoRefresh').dispatchEvent(new Event('change'))
   }
+  window.dispatchEvent(new Event('wxFeaturesChanged'));
   if(items.size)restore();
   else{
    const count=Array.from(disabled).filter(k=>features.has(k)).length;
@@ -190,6 +196,7 @@
   if(!can(key))return deny();
   for(const [id,names] of Object.entries(nativePages))if(!can(id)&&names.split(' ').includes(action))return deny();
   if(action==='Admin'){
+   if(op==='Deploy'&&!can('deploy.'+params.operation)||op==='CampaignPrepare'&&!can('deploy.install'))return deny();
    if(!can('deploiement')&&/^(Deploy|Campaign)/.test(op)||!can('wads')&&/^(Wads|Imaging)/.test(op)||
     !can('acl')&&/^Permissions/.test(op)||!can('campaign')&&/^Campaign/.test(op))return deny()
   }

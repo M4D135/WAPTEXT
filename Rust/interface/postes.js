@@ -2,6 +2,8 @@
  'use strict';
  const root=document.getElementById('machines');
  if(!root||root.dataset.ready)return;
+ // Vérifier la destination avant de changer la sélection ou le poste cible.
+ const accessible=(...keys)=>keys.every(key=>window.wxFeatures?.can(key)!==false)||window.wxFeatures.deny();
  const node=(type,cls='',text='')=>{
   const n=document.createElement(type);n.className=cls;n.textContent=text;return n
  };
@@ -127,7 +129,7 @@
   window.wxSource.hosts(data=>{if(data!==snapshot)load(data)},true)
  });
  const importNames=action('Import','Importer des noms','upload','link',()=>{
-  if(!locked())toggleNames($('Liste').hidden)
+  if(!locked()&&accessible('names'))toggleNames($('Liste').hidden)
  });
  importNames.setAttribute('aria-controls','Liste');importNames.setAttribute('aria-expanded','false');
  const banner=box('pc-bar pc-source',stamp,importNames,refresh);
@@ -520,9 +522,11 @@
  const push=action('List','Reprendre la sélection','list','outline',()=>transfer('list'));
  $('allNames').after(push);
  const prepare=action('Windows','Préparer Windows','windows','',()=>transfer('prepare'));
+ prepare.dataset.view='Parc';prepare.dataset.command='fleet';
  const pesto=action('Pesto','Renommage par lot','edit','outline',()=>window.show('Interventions'));
  const deploy=action('Deploy','Déployer','fleet','gradient',()=>window.show('deploiement'));
  const wads=action('Wads','WADS','box','outline',()=>window.show('wads'));
+ wads.dataset.view='wads';
  const hint=box('between pc-hint'),hintText=node('span');
  hint.append(hintText,action('Reveal','Retirer les filtres','','link',resetFilters));
  const prev=identified(action('Prev','','right','outline',()=>go(page-1)),'','Page précédente');
@@ -646,6 +650,7 @@
  const metrics=identified(box(''),'Summary'),counters=new Map();
  for(const [id,title] of [['Total','Parc'],['View','Dans la vue'],['Picked','Cochés'],['Masked','Masqués'],['Eligible','Éligibles']]){
   const b=action(id,title,'','',()=>{
+   if(!accessible('Postes'))return;
    const entries=counters.get(id).items;
    if(id==='Total')setScope(null,'',true);
    else if(id!=='View')setScope(entries,title+' · lot',true);
@@ -718,6 +723,7 @@
   }
  });
  const gotoLots=action('OpenLots','Lots et vagues','right','link',()=>window.show('Lots'));
+ gotoLots.dataset.view='Lots';
  batchSummary.after(gotoLots);
  window.addEventListener('wxPage',e=>gotoLots.hidden=e.detail==='Lots');
  const dialog=identified(node('dialog'),'Comparison');
@@ -747,8 +753,10 @@
   for(const r of items){
    const th=node('th');th.scope='col';
    const open=action('','Ouvrir la fiche','external','link',()=>{
+    if(!accessible('Accueil'))return;
     dialog.close();window.wxSource.open(r.host)
    });
+   open.dataset.view='Accueil';
    open.setAttribute('aria-label','Ouvrir la fiche de '+r.name);
    th.append(node('strong','',r.name),open);heading.append(th)
   }
@@ -826,12 +834,14 @@
   },
   focus(hosts,label,asLot=false){
    if(!snapshot||!Array.isArray(hosts)||window.wxBusy?.())return false;
+   const destination=asLot?'Lots':'Postes';
+   if(!accessible(destination))return false;
    const refs=new Set(hosts),subset=rows.filter(r=>refs.has(r.host));
    if(new Set(subset.map(r=>r.host)).size!==refs.size)return false;
    if(asLot&&(!subset.length||!subset.some(r=>r.name)))return false;
    setScope(subset,label);
    if(asLot){preserveOnReturn=true;add.click()}
-   window.show(asLot?'Lots':'Postes');return true
+   window.show(destination);return true
   }
  };
  // Identité locale à la réponse. Deux fiches de même nom restent distinctes.
@@ -961,6 +971,7 @@
   go(1)
  }
  function transfer(method){
+  if(!(method==='prepare'?accessible('Parc','windows'):accessible('Postes','names')))return;
   const chosen=filtered.filter(r=>selected.has(r));
   if(!snapshot||!chosen.length||chosen.length!==selected.size)return;
   window.wxSource[method](chosen.map(r=>r.name))
@@ -1031,6 +1042,7 @@
      const b=action('',v||'Sans nom','','link',()=>{});b.title=r.fqdn||v;c.append(b)
     }else if(k==='user'&&Array.isArray(r.host.relationUsers)&&r.host.relationUsers.length){
      const b=action('',v||'Comptes','','link pc-account',()=>{
+      if(!accessible('Accueil','relations'))return;
       if(window.wxSource.selectTarget(r.host)){window.show('Accueil');window.wxFiche.showUsers()}
      });
      b.title='Utilisateurs du poste · '+(v||r.name);c.append(b)

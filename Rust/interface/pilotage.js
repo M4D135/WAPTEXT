@@ -272,7 +272,9 @@
   b.dataset.deployOp=item[0];b.replaceChildren(ico(item[3]),box('fill',el('strong','',item[1]),el('small','',item[2])));
   ops.append(b)
  }
+ const enabled=item=>window.wxFeatures?.can('deploy.'+item[0])!==false;
  function choose(item){
+  if(!enabled(item))return;
   operation=item;planSerial++;pkgRow.hidden=!item[4];addPkg.hidden=item[0]!=='install';err.set();
   for(const b of ops.children)b.setAttribute('aria-pressed',String(b.dataset.deployOp===item[0]));
   updateButtons()
@@ -284,7 +286,7 @@
    capability=data;
    capabilityMsg.textContent=[data.version?'wapt-get '+data.version:'',data.available?'Commandes disponibles. Les droits restent à vérifier à l’envoi.':data.reason||'Client incompatible.'].filter(Boolean).join(' · ');
    if(data.available&&!arr(data.actions).includes(operation[0])){
-    const possible=operations.find(i=>arr(data.actions).includes(i[0]));if(possible)choose(possible)
+    const possible=operations.find(i=>enabled(i)&&arr(data.actions).includes(i[0]));if(possible)choose(possible)
    }
    updateButtons()
   },text=>{capabilityMsg.textContent=text;updateButtons()})
@@ -294,12 +296,13 @@
  }
  function syncDirect(){
   const blocked=reserved();
-  preview.disabled=!directReady||blocked;
+  preview.disabled=!directReady||blocked||!enabled(operation);
+  if(!enabled(operation)){explanation.textContent='Aucune action activée dans les réglages.';return}
   explanation.textContent=blocked?'Ce paquet est dans la campagne ouverte. Utilisez son étape dans le panier ou fermez la simulation.':
    'L’envoi nécessite une confirmation distincte. Un échec interrompt les demandes suivantes.'
  }
  function prepareDeploy(){
-  if(reserved())return;
+  if(reserved()||!enabled(operation))return;
   const name=operation[4]?pkg.value.trim():'',op=operation[0],uuids=ids(selected());
   if(!capability?.available||!arr(capability.actions).includes(op)||!uuids.length)return;
   if(operation[4]&&!/^[a-z0-9][a-z0-9_.+-]{0,254}$/i.test(name)){
@@ -330,6 +333,7 @@
   howMany.oninput=()=>{confirm.disabled=!valid()};confirm.disabled=!valid();
   function approve(){
    if(!dialog.open||!valid())return;
+   if(window.wxFeatures?.can('deploy.'+plan.op)===false){dialog.close();return wxFeatures.deny()}
    dialog.close();
    if(serial!==planSerial||selectionKey!==signature(selected())){
     err.set('La sélection a changé. Préparez une nouvelle demande.','warning');return
@@ -577,6 +581,7 @@
   syncCart()
  }
  function cartAction(prepare){
+  if(prepare&&!enabled(operations[0]))return wxFeatures.deny();
   if(!campaign||!sameScope(campaign.source,scope()))return;
   const serial=++planSerial,{step,source,waves}=campaign,{id,wave,package:part}=step;
   const expected=waves[wave].indices.filter((_,k)=>['ready','skipped'].includes(step.states[k])).map(i=>window.wxSource.current().hosts[i]);
@@ -736,8 +741,18 @@
   profile.value='audit';resetReview();scanNotice.set();
   outcome.replaceChildren();outcome.hidden=true;media.replaceChildren();media.hidden=true;
   running.hidden=true;stageContext=stage.textContent='';progress.value=0;
-  choose(operations[0]);syncSelection(true)
+  choose(operations.find(enabled)||operations[0]);syncSelection(true)
  }
+ window.addEventListener('wxFeaturesChanged',()=>{
+  if(enabled(operation)){
+   if(pkgRow.hidden===operation[4])choose(operation);
+   else syncDirect();
+   return
+  }
+  const next=operations.find(i=>enabled(i)&&arr(capability?.actions).includes(i[0]))||operations.find(enabled);
+  if(next)choose(next);
+  else{planSerial++;pkgRow.hidden=true;syncDirect()}
+ });
  window.addEventListener('wxSelection',()=>syncSelection());
  window.addEventListener('wxClear',clear);
  window.addEventListener('wxLogout',clear);

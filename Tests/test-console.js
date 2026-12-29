@@ -212,6 +212,24 @@ try{
  await page.waitForFunction(()=>!displayState.pending());assert(await feature('Console').isChecked());
  assert(await page.locator('#finder').isVisible());
  assert.deepEqual(await page.evaluate(()=>styleSent.disabled),[]);
+ for(const key of ['deploy.install','names','windows','schedule'])await feature(key).uncheck();
+ await apply.click();await page.waitForFunction(()=>window.styleSent?.disabled?.length===4&&!displayState.pending());
+ assert.equal(await page.locator('[data-deploy-op=install]').getAttribute('aria-pressed'),'false');
+ assert.equal(await page.locator('[data-deploy-op=remove]').getAttribute('aria-pressed'),'true');
+ assert.deepEqual(await page.evaluate(()=>{
+  const before=calls.length,raw=$('raw').value,input=$('fleetInput').value;
+  show('Liste');wxSource.list(['TEST01']);wxSource.prepare(['TEST02']);
+  return [send('Admin',{op:'Deploy',operation:'install'}),send('Admin',{op:'CampaignPrepare'}),
+    send('CreateHours'),calls.length===before,$('raw').value===raw,$('fleetInput').value===input]
+ }),[false,false,false,true,true,true]);
+ assert(await page.locator('#Reglages').isVisible());
+ for(const key of ['remove','auditPackage','audit','update','upgrade'])await feature('deploy.'+key).uncheck();
+ await apply.click();await page.waitForFunction(()=>window.styleSent?.disabled?.length===9&&!displayState.pending());
+ assert(await page.locator('#deploy-prepare').isDisabled());
+ await feature('deploy.remove').check();await apply.click();
+ await page.waitForFunction(()=>window.styleSent?.disabled?.length===8&&!displayState.pending());
+ await nav('deploiement');await ready();
+ assert(await page.locator('#deploy-package').isVisible());
  assert.deepEqual(problems,[]);
  console.log('35 écrans dont Supervision, Lots et Console, menu compact et clavier à 510 px, 2 000 postes, import intégré, fiche, dépôt, rapport 24, épinglage, déconnexion/reconnexion. Aucun accès réseau.');
 }finally{await browser.close()}

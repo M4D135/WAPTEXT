@@ -99,6 +99,35 @@ function bridge(){
   await amount('Selected',1896);
   await fixture(48);await amount('Selected',0);assert(await id('Undo').isDisabled());
   assert.equal(await id('GroupSource').locator('option').count(),1);assert.equal(await id('GroupName').inputValue(),'');
+  // Une destination désactivée ne doit modifier ni le lot, ni les filtres, ni la cible.
+  const disable=(...disabled)=>page.evaluate(disabled=>displayState.restore({disabled}),disabled);
+  const transfer=lot=>page.evaluate(lot=>wxPostes.focus(wxSource.current().hosts.slice(0,3),'Exemple',lot),lot);
+  await page.evaluate(()=>{
+   const detail=wxSource.current();
+   detail.hosts[0].relationUsers=[{account:'demo',source:'last',stamp:''}];
+   window.dispatchEvent(new CustomEvent('wxData',{detail}));show('Postes')
+  });
+  await id('Query').fill('');
+  await page.locator('#target').fill('PC-CIBLE');
+  for(const key of ['Accueil','relations']){
+   await disable(key);
+   await id('Table').locator('.pc-account').click();
+   assert.equal(await page.inputValue('#target'),'PC-CIBLE');
+   assert(await page.isVisible('#Postes'))
+  }
+  await disable('Lots','windows','wads');
+  await id('Site').selectOption('AB');await click('All');
+  const before=await page.evaluate(()=>wxPostes.batchInfo());
+  assert.equal(before.indices.length,24);
+  assert(await id('Windows').isHidden());assert(await id('Wads').isHidden());
+  assert.equal(await transfer(true),false);
+  assert.deepEqual(await page.evaluate(()=>wxPostes.batchInfo()),before);
+  assert.equal(await id('Site').inputValue(),'AB');await amount('Selected',24);
+  await disable();await lots();await disable('Postes');
+  await click('Total');assert.equal(await transfer(false),false);
+  assert(await page.isVisible('#Lots'));assert.equal(await id('Site').inputValue(),'AB');
+  assert.deepEqual(await page.evaluate(()=>wxPostes.batchInfo()),before);
+  await disable();assert.equal(await transfer(true),true);await amount('Selected',3);
   assert.deepEqual(await page.evaluate(()=>calls),['Init']);assert.deepEqual(errors,[]);
   console.log('Lots et vagues · 10 effectifs de 0 à 10 000, périmètres, annulations, navigation, 5 largeurs et deux thèmes.')
  }finally{await browser.close()}

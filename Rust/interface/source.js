@@ -264,6 +264,7 @@
   return n.length>0&&n.length<=253&&n.split('.').every(p=>/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(p))&&!/^\d+$/.test(n.split('.')[0])&&(n.includes('.')||n.length<=15)
  }
  function prepare(names){
+  if(window.wxFeatures&&(!wxFeatures.can('Parc')||!wxFeatures.can('windows')))return wxFeatures.deny();
   let skipped=0;const chosen=new Map(),index=new Map(),ambiguous=new Set();
   for(const h of byName()){
    const key=lower(name(h)).split('.')[0];
@@ -283,6 +284,7 @@
   notice(chosen.size.toLocaleString('fr-FR')+' postes préparés. Le bilan démarre uniquement sur demande.',skipped?'warn':'ok')
  }
  function list(names){
+  if(window.wxFeatures&&(!wxFeatures.can('Postes')||!wxFeatures.can('names')))return wxFeatures.deny();
   const values=names.map(clean).filter(valid);
   $('raw').value=values.join('\n');scheduleConvert();show('Liste');
   if(values.length!==names.length)notice('Certaines fiches ne contiennent pas de nom utilisable.','warn')

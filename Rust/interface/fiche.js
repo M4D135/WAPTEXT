@@ -8,7 +8,9 @@
  const box=(css,...nodes)=>{const n=el('div',css);n.append(...nodes);return n};
  const id=(key,n)=>{n.id=key;return n};
  const run=(text,im,fn,css='outline')=>button(text,im,css,()=>{if(!locked())fn()});
- const jump=(text,im,name)=>run(text,im,()=>show(name));
+ const jump=(text,im,name)=>{
+  const b=run(text,im,()=>show(name));b.dataset.view=name;return b
+ };
  const labelled=(label,value)=>box('fc-value',el('span','caps',label),el('strong','',clean(value)||'Non communiqué'));
  document.head.append(el('style','',[
  '#fiche{gap:13px;min-width:0}#fiche button,#hostCard .actions button{min-height:32px;font-size:12.5px;padding:7px 10px}#fiche .fc-tabs{display:flex;flex-wrap:wrap;gap:4px;padding:4px;border-radius:12px;background:var(--wx-soft);border:1px solid var(--wx-grid)}#fiche .fc-tabs button{border:0;background:transparent;color:var(--secondary);box-shadow:none}',
@@ -28,6 +30,8 @@
  const panels=new Map(),buttons=new Map();
  let mode='Parcours',generation=0,request=null,host=null,ad=null,groupRows=[];
  function tab(name){
+  const key={Users:'relations',Synthese:'ticket',Annuaire:'Annuaire'}[name];
+  if(key&&window.wxFeatures?.can(key)===false)name='Parcours';
   mode=name;
   for(const [key,panel] of panels){panel.hidden=key!==name;buttons.get(key).setAttribute('aria-pressed',String(key===name))}
   if(page==='Accueil')window.wxAccess?.pageChanged();
@@ -49,6 +53,7 @@
   return box('',el('h3','',heading),description,box('actions',...buttons))
  }
  const toAD=run('Vérifier l’objet AD','tree',()=>tab('Annuaire'),'soft');
+ toAD.dataset.view='Annuaire';
  const plan=id('fcPrepare',run('Préparer ce poste','list',()=>studioView.link('prepareOne',host),'soft'));
  const computer=id('fcComputer',run('Rechercher le poste dans l’annuaire','tree',()=>studioView.link('prefillComputer',host)));
  const remoteLinks=[jump('Rangement OU','tree','Ou'),jump('Renommage','edit','Renommer')];

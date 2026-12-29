@@ -91,6 +91,7 @@
   request=null;host.inert=false;host.setAttribute('aria-busy','false');window.wxLock?.(false)
  }
  function send(action,params,label,done){
+  if(window.wxFeatures&&(!wxFeatures.can('Toolbox')))return wxFeatures.deny();
   if(request||window.wxBusy?.())return;
   if(!bridge){notice('Ouvrez WAPTEXT depuis le lanceur Windows pour cette action.','warn');return}
   request={action,done};host.inert=true;host.setAttribute('aria-busy','true');window.wxLock?.(true);notice(label,'busy');

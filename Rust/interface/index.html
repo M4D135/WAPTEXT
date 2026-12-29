@@ -1727,6 +1727,7 @@ const studioView=(()=>{
  }
  function navigate(btn){
   const {view,host,rename,site}=btn.dataset;
+  if(window.wxFeatures&&(view==='Liste'?(!wxFeatures.can('names')||!wxFeatures.can('Postes')):!wxFeatures.can(view)))return wxFeatures.deny();
   if(page==='Annuaire'&&['agentUsers','prepareOne'].includes(view)){
    if(/^(0|[1-9]\d*)$/.test(host))link(view,snapshot()?.hosts?.[Number(host)]);
    return
@@ -2105,6 +2106,7 @@ $('pageModes').onkeydown=e=>{
 };
 function show(next,studioEntry,back=false,loadingPage=false){
  const importNames=next==='Liste';
+ if(window.wxFeatures&&(importNames&&!wxFeatures.can('names')))return wxFeatures.deny();
  if(importNames)next='Postes';
  if(next==='Suivi'){next='Reboot';$('follow').checked=true;hide('followHelp',false)}
  if(!Object.prototype.hasOwnProperty.call(pages,next))next='Accueil';
@@ -2495,6 +2497,7 @@ $('fleetInput').oninput=resetFleet;$('fleetFilter').oninput=$('anomalies').oncha
  $('hrsCreate').onclick=()=>{preview();if(payload)send('CreateHours',payload)};
  $('hrsSign').onclick=()=>send('SignWapt');
  $('hrsDeploy').onclick=()=>{
+  if(window.wxFeatures&&(!wxFeatures.can('deploiement')||!wxFeatures.can('deploy.install')||!wxFeatures.can('send')))return wxFeatures.deny();
   show('deploiement');
   const op=document.querySelector('[data-deploy-op=install]'),f=$('deploy-package');
   if(op&&f&&!op.disabled){op.click();f.value='local-waptext-horaires';f.dispatchEvent(new Event('input',{bubbles:true}));f.scrollIntoView({block:'center'});notice('Vérifiez le dépôt, le paquet publié et les postes du lot avant de préparer la demande.')}

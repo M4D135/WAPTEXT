@@ -210,6 +210,7 @@
    (!h.name||short(h.name)===source)&&(!h.fqdn||short(h.fqdn)===source)
  }
  const verifyOu=button('Vérifier uniquement l’OU','tree','outline',()=>{
+  if(window.wxFeatures&&(!wxFeatures.can('Ou')))return wxFeatures.deny();
   if(locked())return;
   if(!canResume(resume)){
    verifyOu.hidden=true;resume=null;
@@ -262,7 +263,7 @@
  function params(op){
   if(op==='Move')return generic()?{siteDN:moving.choice()}:{site:upper('ouSite'),siteDN:moving.choice()};
   if(manual)return {manual:true,newName:upper('newName'),moveOnRename:false};
-  return {manual:false,kind,site:upper('site'),service:upper('service'),siteDN:naming.choice(),moveOnRename:$('moveOnRename').checked}
+  return {manual:false,kind,site:upper('site'),service:upper('service'),siteDN:naming.choice(),moveOnRename:$('moveOnRename').checked&&window.wxFeatures?.can('move')!==false&&window.wxFeatures?.can('Ou')!==false}
  }
  const fingerprint=op=>JSON.stringify([identity(),pc(),op,params(op)]);
  function problem(op,msg){
