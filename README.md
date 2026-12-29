@@ -1,49 +1,34 @@
 # WAPTEXT
 
-## [⬇ Télécharger WAPTEXT 3.5-3 · Setup Windows x64 (ZIP)](https://github.com/M4D135/WAPTEXT/releases/download/v3.5-3/WAPTEXT-3.5-3-Setup-x64.zip)
+## [⬇ Télécharger WAPTEXT 3.5-4 · ZIP portable Windows x64](https://github.com/M4D135/WAPTEXT/releases/download/v3.5-4/WAPTEXT-3.5-4-Portable-x64.zip)
 
-## [⬇ Télécharger WAPTEXT 3.5-3 · Version portable sans installation (ZIP)](https://github.com/M4D135/WAPTEXT/releases/download/v3.5-3/WAPTEXT-3.5-3-Portable-x64.zip)
+Extrayez **tout le ZIP** dans un dossier local accessible en écriture et lancez **`WAPTEXT.exe`**. La console, la ligne de commande et WAPTEXT Config sont réunies dans ce dossier. Aucun programme d’installation à lancer. Le moteur Microsoft Edge WebView2 Evergreen est requis. Les exécutables sont non signés.
 
-**Version portable** — Extrayez tout le ZIP et lancez `WAPTEXT.exe`. Pour utiliser une configuration existante, placez `WAPTEXT-Master.json` dans le même dossier avant le lancement.
+[Empreinte SHA-256](https://github.com/M4D135/WAPTEXT/releases/download/v3.5-4/SHA256.txt) · [Notes de version](https://github.com/M4D135/WAPTEXT/releases/tag/v3.5-4) · [Guide du technicien](https://github.com/M4D135/WAPTEXT/blob/v3.5-4/GUIDE.txt) · [Recette Windows](https://github.com/M4D135/WAPTEXT/blob/v3.5-4/docs/RECETTE-WINDOWS.md)
 
-**Installation** — Extrayez le ZIP du Setup et lancez `WAPTEXT-3.5-3-Setup-x64.exe`. La console et sa CLI s’installent pour votre compte Windows. Les deux versions nécessitent le runtime Microsoft Edge WebView2 Evergreen. Les programmes sont non signés.
+### Préparer et réutiliser sa configuration
 
-[Dernière version](https://github.com/M4D135/WAPTEXT/releases/latest) · [Empreintes SHA-256](https://github.com/M4D135/WAPTEXT/releases/download/v3.5-3/SHA256.txt) · [Guide du technicien](https://github.com/M4D135/WAPTEXT/blob/v3.5-3/GUIDE.txt) · [Résultats des tests Windows](https://github.com/M4D135/WAPTEXT/blob/eccefdb8f5e4438a6137bfcbe829bdd0f8a32f8a/docs/RECETTE-WINDOWS.md)
+1. Dans **Configuration → Configuration portable**, importez vos sites et le fichier de codes et de préproduction, dans l’ordre de votre choix.
+2. Contrôlez les correspondances, puis cliquez sur **Enregistrer dans ce dossier portable**. Le fichier actif est `WAPTEXT-Master.json`, à côté de `WAPTEXT.exe`. Gardez le marqueur `WAPTEXT.portable`. Les changements validés sont enregistrés automatiquement.
+3. Pour transférer l’ensemble, fermez la console et copiez le dossier complet sur un canal privé. Pour mettre l’application à jour, extrayez la nouvelle version dans un autre dossier, puis copiez votre fichier maître à côté du nouvel exécutable.
 
-WAPTEXT réunit la gestion des postes, les déploiements par vagues, le suivi des files et des journaux par paquet, la carte des sites et les requêtes WAPT.
+Pour préparer une configuration séparée, ouvrez **`Config/WAPTEXT-Config.exe`**. Après analyse, choisissez **Créer WAPTEXT-Master.json** ou **Exporter le ZIP**. Une fois le fichier relu et vérifié, l’outil indique son chemin et sa taille. **Ouvrir le dossier** permet de le retrouver dans l’Explorateur.
 
-### Préconfigurer WAPTEXT en trois étapes
+[Formats et fusion des sites](https://github.com/M4D135/WAPTEXT/blob/v3.5-4/docs/CONFIGURATION.md) · [Exemples pour Config](https://github.com/M4D135/WAPTEXT/blob/v3.5-4/Atelier/README.md)
 
-1. Dans **Configuration → Configuration portable**, importez vos sites et votre configuration des codes et services. L’ordre est libre.
-2. Contrôlez les communes, les correspondances et la préproduction dans le tableau. Cliquez sur **Exporter la configuration…**.
-3. Enregistrez `WAPTEXT-Master.json` à côté de `WAPTEXT.exe`. Relancez la console ou copiez le dossier complet sur un autre poste de recette.
+**Les fichiers de configuration sont privés et non chiffrés.** Gardez-les hors des dépôts et des téléchargements publics.
 
-Le fichier de configuration reste privé. Gardez-le hors de GitHub. [Exemples et règles d’import](https://github.com/M4D135/WAPTEXT/blob/v3.5-3/docs/CONFIGURATION.md) · [Carte des sites](https://github.com/M4D135/WAPTEXT/blob/v3.5-3/docs/CARTE.md) · [Explorateur AD](https://github.com/M4D135/WAPTEXT/blob/v3.5-3/docs/ANNUAIRE.md)
+### Piloter le parc
 
-### Autres téléchargements
-
-| Fichier | Contenu |
-| --- | --- |
-| [Archive complète 3.5-3 · ZIP](https://github.com/M4D135/WAPTEXT/releases/download/v3.5-3/WAPTEXT-3.5-3-x64.zip) | Setup, console portable, CLI et 16 exemples de commandes |
-| [WAPTEXT Config 1.1.2 · ZIP](https://github.com/M4D135/WAPTEXT/releases/download/v3.5-3/WAPTEXT-Config-1.1.2-x64.zip) | Préparation des configurations locales et exemples fictifs |
-| [Paquet technicien 3.5-3 · WAPT](https://github.com/M4D135/WAPTEXT/releases/download/v3.5-3/DEMO00-WaptExternalTools_3.5-3_x64_windows_10.0_DEV.wapt) | Installation gérée de la console et intégration au menu WAPT |
-| [Paquet horaires 1.1-1 · WAPT](https://github.com/M4D135/WAPTEXT/releases/download/v3.5-3/local-waptext-horaires_1.1-1_x64_windows_10.0_DEV.wapt) | Gestion des horaires du service WAPT sur la machine cible |
-| [Sources 3.5-3 · ZIP](https://github.com/M4D135/WAPTEXT/releases/download/v3.5-3/WAPTEXT-3.5-3-sources.zip) | Code, tests et instructions de reconstruction |
-
-Les deux paquets WAPT sont facultatifs, non signés et de maturité DEV. Réservez-les à un environnement de recette isolé. Le Setup suffit pour installer la console.
-
-### Utiliser WAPTEXT 3.5-3
-
-- [Préparer un lot de paquets, organiser les vagues et reprendre une campagne](https://github.com/M4D135/WAPTEXT/blob/v3.5-3/docs/CAMPAGNES.md)
-- [Consulter les files et les journaux, trouver un rapport et créer une requête](https://github.com/M4D135/WAPTEXT/blob/v3.5-3/docs/SUIVI-REQUETES.md)
-- [Vérifier les fonctions disponibles et les limites de la version](https://github.com/M4D135/WAPTEXT/blob/v3.5-3/docs/PARITE.md)
-- [Parcourir le code de la version publiée](https://github.com/M4D135/WAPTEXT/tree/v3.5-3) ou [reconstruire la version 3.5-3](https://github.com/M4D135/WAPTEXT/blob/v3.5-3/RECONSTRUCTION.txt)
+- **Postes** réunit l’inventaire, les filtres par site et les échanges de listes. La sélection suit la navigation entre les vues. [Sites et carte](https://github.com/M4D135/WAPTEXT/blob/v3.5-4/docs/CARTE.md) ouvre la liste des sites et affiche la carte à la demande.
+- [Lots et vagues](https://github.com/M4D135/WAPTEXT/blob/v3.5-4/docs/CAMPAGNES.md) permet de préparer une sélection, un pilote et les vagues suivantes.
+- [Suivi et requêtes](https://github.com/M4D135/WAPTEXT/blob/v3.5-4/docs/SUIVI-REQUETES.md) décrit la file, les journaux disponibles par paquet et l’assistant de requêtes WAPT.
 
 ---
 
 ## Sources de la branche principale
 
-La branche `main` conserve le code de référence **3.4-1**. Les liens de téléchargement ci-dessus pointent vers la version publiée **3.5-3**. Les indications suivantes concernent les sources de cette branche.
+La branche `main` conserve le code de référence **3.4-1**. Le [code de la version portable 3.5-4](https://github.com/M4D135/WAPTEXT/tree/v3.5-4) est disponible dans son tag. Les indications suivantes concernent les sources de cette branche.
 
 Le moteur, le client en ligne de commande et les installateurs sont en Rust. Les vues WebView2 emploient HTML, CSS et JavaScript. Les points d’entrée de l’agent WAPT restent en Python. Aucun exécutable PowerShell n’est requis par l’application.
 
