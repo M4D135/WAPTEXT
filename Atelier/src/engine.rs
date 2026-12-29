@@ -598,8 +598,16 @@ fn preview_with(
     if !blocked && !glpi.is_empty() && input["filesOnly"] != true {
         let count = docs.iter().filter(|d| d.catalog.has_roots()).count();
         if count == 1 {
+            let places = docs
+                .iter()
+                .filter(|d| d.kind == CSV_PLACES)
+                .flat_map(|d| d.rows.iter().flat_map(names))
+                .map(str::to_owned)
+                .collect::<Vec<_>>();
             if let Some(doc) = docs.iter_mut().find(|d| d.catalog.has_roots()) {
                 read(&mut doc.catalog);
+                doc.catalog
+                    .align_declared(&mut doc.rows, places.iter().map(String::as_str))?;
                 if let Some(status) = doc.catalog.directory_status() {
                     directory.insert(status.to_owned());
                 }
@@ -903,6 +911,28 @@ mod tests {
     fn site(label: &str, code: &str) -> String {
         json!({"format":FMT,"places":[{"label":label,"code":code}]}).to_string()
     }
+    #[test]
+    fn une_seule_fiche_quand_le_nom_declare_differe_du_lieu() {
+        let map = "Site;Alias\nAtelier;Rivage";
+        let cfg = json!({"OUSite":[{"Nom":"Groupe","OU":"OU=Groupe,DC=example,DC=invalid"}],
+            "V2DirectorySites":[{"Name":"Agence","OU":"OU=Rivage-BB,OU=Groupe,DC=example,DC=invalid","Code":"XY"}]})
+            .to_string();
+        for pair in [json!([map, cfg]), json!([cfg, map])] {
+            let result = preview_with(&json!({"files":pair}), None, |c| {
+                c.discover("example.invalid", "", |_, _| {
+                    Ok(vec![vec!["Rivage-BB".into()]])
+                })
+            })
+            .unwrap();
+            assert_eq!(result["blocked"], false);
+            let rows = result["master"]["sites"]["places"].as_array().unwrap();
+            assert_eq!(rows.len(), 2);
+            assert!(rows
+                .iter()
+                .any(|r| r["label"] == "Atelier" && r["code"] == "XY"));
+        }
+    }
+
     #[test]
     fn portabilite_des_codes_des_ou_apres_decouverte() {
         let map = "Site;Alias\nAtelier;Agence\nLilas;Siège\nSommet;Mont";

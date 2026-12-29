@@ -17,7 +17,7 @@ pub(super) struct Plan {
     reserved: BTreeSet<String>,
     special: Vec<String>,
     // Une même OU peut être visible sous deux racines avec le même code.
-    index: BTreeMap<String, BTreeSet<String>>,
+    index: BTreeMap<String, BTreeSet<(usize, String)>>,
     status: Option<String>,
 }
 
@@ -46,11 +46,21 @@ impl Plan {
                 .unwrap_or_default() as usize
         };
         let conf = array(value, "CONF")?;
+        // Les anciennes configurations acceptent les booléens au format texte.
+        // Un indicateur illisible ne doit jamais activer une lecture réelle.
+        let debug = &value["DEBUG"];
         if conf.len() > 1
             || value.get("Configured").is_some_and(|v| v != true)
-            || ["HorsDomaine", "Simulation", "GUI"]
+            || (!debug.is_null() && !debug.is_object())
+            || ["HorsDomaine", "Simulation", "GUI", "MauvaiseOU"]
                 .iter()
-                .any(|k| value["DEBUG"][*k] == true)
+                .filter_map(|k| debug.get(*k))
+                .any(|v| {
+                    v != false
+                        && !v
+                            .as_str()
+                            .is_some_and(|s| s.trim().eq_ignore_ascii_case("false"))
+                })
         {
             plan.width = 0;
         }
@@ -86,7 +96,7 @@ impl Plan {
     pub(super) fn has_codes(&self) -> bool {
         !self.index.is_empty()
     }
-    pub(super) fn lookup(&self, name: &str) -> Option<&BTreeSet<String>> {
+    pub(super) fn lookup(&self, name: &str) -> Option<&BTreeSet<(usize, String)>> {
         self.index.get(&normalize(name))
     }
 
@@ -167,6 +177,39 @@ fn keys(name: &str, width: usize, code: &str) -> BTreeSet<String> {
 }
 
 impl Catalog {
+    // Une OU explicitement codée possède déjà une fiche dans la projection.
+    // Utiliser les libellés des lieux qui lui correspondent pour la fusion,
+    // avant d’attribuer les codes restants. Ne recopier aucun nom lu dans AD.
+    pub(crate) fn align_declared<'a>(
+        &self,
+        rows: &mut [Value],
+        labels: impl Iterator<Item = &'a str>,
+    ) -> Result<(), String> {
+        if self.ad.declared.is_empty() || !self.ad.has_codes() {
+            return Ok(());
+        }
+        let by_code: BTreeMap<_, _> = rows
+            .iter()
+            .enumerate()
+            .filter_map(|(i, r)| Some((r["code"].as_str()?.to_owned(), i)))
+            .collect();
+        for label in labels {
+            let Some(found) = self.ad.lookup(label) else {
+                continue;
+            };
+            if found.len() != 1 {
+                continue;
+            }
+            let (score, code) = found.first().unwrap();
+            if *score == usize::MAX {
+                if let Some(&i) = by_code.get(code) {
+                    alias(&mut rows[i], label)?;
+                }
+            }
+        }
+        Ok(())
+    }
+
     pub(crate) fn directory_status(&self) -> Option<&str> {
         self.ad.status.as_deref()
     }
@@ -213,7 +256,7 @@ impl Catalog {
                 return;
             }
         };
-        let mut index: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+        let mut index: BTreeMap<String, BTreeSet<(usize, String)>> = BTreeMap::new();
         let mut budget = 1_000_000;
         let mut count = 0usize;
         for (parent, children) in paths.into_iter().zip(groups) {
@@ -232,13 +275,13 @@ impl Catalog {
                 {
                     continue;
                 }
-                let code = if let Some(c) = self.ad.declared.get(&path) {
-                    c.clone()
+                let (score, code) = if let Some(c) = self.ad.declared.get(&path) {
+                    (usize::MAX, c.clone())
                 } else {
                     match self.find(&json!({"label":name}), &mut budget) {
-                        Ok(Some((_, tag))) => tag.to_owned(),
+                        Ok(Some((score, tag))) => (score, tag.to_owned()),
                         Ok(None) => match suffix(name, self.ad.width) {
-                            Some((_, c)) => c.to_ascii_uppercase(),
+                            Some((_, c)) => (0, c.to_ascii_uppercase()),
                             None => continue,
                         },
                         Err(_) => {
@@ -251,7 +294,7 @@ impl Catalog {
                     continue;
                 }
                 for key in keys(name, self.ad.width, &code) {
-                    index.entry(key).or_default().insert(code.clone());
+                    index.entry(key).or_default().insert((score, code.clone()));
                 }
             }
         }

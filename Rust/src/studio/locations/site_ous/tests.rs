@@ -27,6 +27,7 @@ fn apply(catalog: &Catalog, rows: &mut [Value]) -> Result<(), String> {
 fn suffixes_des_ou_et_services_retrouves_par_alias() {
     let mut c = catalog(json!({
         "CONF":[{"Domaine":"EXAMPLE.INVALID"}],
+        "DEBUG":{"GUI":" false ","HorsDomaine":false,"Simulation":"FALSE"},
         "NameCatalogue":[{"Site":"QZ","Service":"007"}],
         "ReferenceData":{"ServiceLabels":[{"Site":"QZ","Service":"012","Name":"EXCLU"}]}
     }));
@@ -122,6 +123,10 @@ fn refus_avant_lecture_si_domaine_perimetre_ou_convention_invalides() {
         ),
         (json!({"Configured":false}), DOMAIN, SCOPE_DN),
         (json!({"DEBUG":{"HorsDomaine":true}}), DOMAIN, SCOPE_DN),
+        (json!({"DEBUG":{"Simulation":" TrUe "}}), DOMAIN, ""),
+        (json!({"DEBUG":{"GUI":"True"}}), DOMAIN, ""),
+        (json!({"DEBUG":{"MauvaiseOU":true}}), DOMAIN, ""),
+        (json!({"DEBUG":{"Simulation":0}}), DOMAIN, ""),
     ] {
         let mut c = catalog(cfg);
         c.discover(domain, scope, |_, _| panic!("Lecture interdite"));

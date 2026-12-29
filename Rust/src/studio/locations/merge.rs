@@ -46,7 +46,18 @@ impl Source {
         if (first.waiting() || second.waiting()) && first.kind != Input::Geographic {
             return Err(NEED_PLACES.into());
         }
-        let mut next = merge(&first.data, &second.data, second.kind, "complete")?;
+        let mut incoming = second.data.clone();
+        if first.kind == Input::Geographic {
+            second.catalog.align_declared(
+                incoming["places"].as_array_mut().ok_or(INVALID)?,
+                first.data["places"]
+                    .as_array()
+                    .ok_or(INVALID)?
+                    .iter()
+                    .flat_map(tokens),
+            )?;
+        }
+        let mut next = merge(&first.data, &incoming, second.kind, "complete")?;
         if first.kind == Input::Geographic {
             pesto::Catalog::apply(
                 &[(1, &second.catalog)],
@@ -121,10 +132,18 @@ pub(super) fn combine_with(
     let (mut next, kind, both) = match texts {
         [one] => {
             let mut item = project(one)?;
-            let mut next = merge(before, &item.data, item.kind, mode)?;
             if mode == "complete" && item.catalog.has_roots() && !labels(before).is_empty() {
                 read(&mut item.catalog);
+                item.catalog.align_declared(
+                    item.data["places"].as_array_mut().ok_or(INVALID)?,
+                    before["places"]
+                        .as_array()
+                        .ok_or(INVALID)?
+                        .iter()
+                        .flat_map(tokens),
+                )?;
             }
+            let mut next = merge(before, &item.data, item.kind, mode)?;
             if item.catalog.has_rules() && mode == "complete" {
                 pesto::Catalog::apply(
                     &[(1, &item.catalog)],

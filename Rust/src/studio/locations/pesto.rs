@@ -344,13 +344,13 @@ impl Catalog {
                 codes.insert(c.as_str());
             }
         }
-        let mut best = None;
+        let mut best = (!codes.is_empty()).then_some(usize::MAX);
         if codes.is_empty() {
             for name in &names {
                 *budget = budget.checked_sub(self.patterns.len()).ok_or(INVALID)?;
                 let mut winner = None;
                 for (p, c) in &self.patterns {
-                    let score = p.specificity();
+                    let score = p.specificity() + 1; // Zéro est réservé aux suffixes.
                     if winner.is_none_or(|(n, _)| score > n) && p.matches(name) {
                         winner = Some((score, c.as_str()));
                     }
@@ -366,14 +366,20 @@ impl Catalog {
                 }
             }
         }
-        // Les OU ne complètent que les lieux sans code fourni par les fichiers.
-        if codes.is_empty() && self.ad.has_codes() {
+        // Comparer les règles sur les noms d’OU et sur les lieux à priorité
+        // égale. Un joker sur le lieu ne doit pas masquer le tag exact de l’OU.
+        if self.ad.has_codes() {
             for name in names {
-                if let Some(found) = self.ad.lookup(name) {
-                    codes.extend(found.iter().map(String::as_str));
+                for (score, code) in self.ad.lookup(name).into_iter().flatten() {
+                    if Some(*score) > best {
+                        codes.clear();
+                        best = Some(*score);
+                    }
+                    if best == Some(*score) {
+                        codes.insert(code.as_str());
+                    }
                 }
             }
-            best = Some(0);
         }
         if codes.len() > 1 {
             return Err(CONFLICT.into());

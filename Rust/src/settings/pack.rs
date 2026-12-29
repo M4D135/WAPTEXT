@@ -324,7 +324,15 @@ impl Imports {
             "loadRules" => candidate.rules = Some(data),
             _ => return Err(ERROR.into()),
         }
-        candidate.combined()?;
+        // Les noms complets des OU peuvent départager un motif commun
+        // aux lieux. Dans ce cas, valider la paire seulement après refresh.
+        if ![&candidate.map, &candidate.rules]
+            .into_iter()
+            .flatten()
+            .any(|f| f.catalog.has_roots())
+        {
+            candidate.combined()?;
+        }
         Ok(candidate)
     }
     // Seulement lors d'une nouvelle sélection ou d'une relecture demandée.
@@ -338,7 +346,7 @@ impl Imports {
             file.catalog.clear_directory();
         }
         if offline {
-            return Ok(());
+            return self.combined().map(|_| ());
         }
         if let (Some(a), Some(b)) = (&mut self.map, &mut self.rules) {
             if a.catalog.has_roots() && !b.labels().is_empty() {
@@ -941,6 +949,57 @@ mod tests {
                     .is_none());
             }
         }
+    }
+
+    #[test]
+    fn fusion_du_site_declare_avec_le_lieu_reconnu_par_son_ou() {
+        let map = "Site;Alias\nRivage;Nord";
+        let cfg = json!({"OUSite":[{"Nom":"Groupe","OU":"OU=Groupe,DC=example,DC=invalid"}],
+            "V2DirectorySites":[{"Name":"Agence","OU":"OU=Rivage-BB,OU=Groupe,DC=example,DC=invalid","Code":"XY"}]});
+        let mut imports = Imports::default()
+            .with_file("loadMap", map)
+            .unwrap()
+            .with_file("loadRules", &cfg.to_string())
+            .unwrap();
+        imports
+            .refresh(false, |catalog| {
+                catalog.discover("example.invalid", "", |_, _| {
+                    Ok(vec![vec!["Rivage-BB".into()]])
+                })
+            })
+            .unwrap();
+        let data = imports.for_export("").unwrap().unwrap();
+        assert_eq!(data["places"].as_array().unwrap().len(), 2);
+        assert_eq!(data["places"][0]["label"], "Rivage");
+        assert_eq!(data["places"][0]["code"], "XY");
+    }
+
+    #[test]
+    fn deux_tags_sur_les_ou_priment_sur_un_motif_commun_aux_lieux() {
+        let map = "Site;Alias\nRivage;Nord\nRivage Sud;Sud";
+        let cfg = json!({
+            "OUSite":[{"Nom":"Groupe","OU":"OU=Groupe,DC=example,DC=invalid"}],
+            "TAGS":[{"Site":"Rivage*","Tag":"AA"},{"Site":"Rivage-BB","Tag":"XY"},
+                    {"Site":"Rivage Sud-*","Tag":"CD"}]
+        });
+        let mut imports = Imports::default()
+            .with_file("loadMap", map)
+            .unwrap()
+            .with_file("loadRules", &cfg.to_string())
+            .unwrap();
+        imports
+            .refresh(false, |catalog| {
+                catalog.discover("example.invalid", "", |_, _| {
+                    Ok(vec![vec!["Rivage-BB".into(), "Rivage Sud-EF".into()]])
+                })
+            })
+            .unwrap();
+        let data = imports.for_export("").unwrap().unwrap();
+        assert_eq!(data["places"][0]["code"], "XY");
+        assert_eq!(data["places"][1]["code"], "CD");
+        assert!(imports
+            .refresh(true, |_| panic!("Mode hors ligne"))
+            .is_err());
     }
 
     #[test]
