@@ -208,6 +208,7 @@ pub(crate) fn current(raw: Option<&str>) -> Data {
         Ok(defaults())
     }
 }
+const AMBIGUOUS_BINDING: &str = "Conflit à résoudre";
 struct Binding {
     code: String,
     why: &'static str,
@@ -263,7 +264,7 @@ fn bindings(cfg: &Value, hosts: &[Value]) -> Vec<Binding> {
                 if choices[i].len() == 1 && matches[c].len() == 1 {
                     (c, "Libellé de l’OU")
                 } else {
-                    ("", "Conflit à résoudre")
+                    ("", AMBIGUOUS_BINDING)
                 }
             };
             Binding {
@@ -732,6 +733,104 @@ pub(crate) fn changes(html: &mut String, before: &Value, after: &Value) {
     }
 }
 
+// Une ancienne configuration peut avoir identifié la préproduction sans
+// fournir sa destination. Réutiliser les correspondances déjà calculées et
+// le même choix du siège qu’à l’import. Ne jamais écrire à l’ouverture.
+fn preprod_choice(cfg: &Value, bindings: &[Binding], selected: Option<&str>) -> Data {
+    let source = unassigned_preprod(cfg).ok_or("Aucune préproduction à rattacher.")?;
+    let links = linked_codes(cfg)?;
+    let mut candidate = cfg.clone();
+    for (row, b) in candidate["places"]
+        .as_array_mut()
+        .ok_or(INVALID)?
+        .iter_mut()
+        .zip(bindings)
+    {
+        if !b.code.is_empty() {
+            row["code"] = json!(b.code);
+        } else if b.why == AMBIGUOUS_BINDING {
+            row["code"] = json!("-");
+        }
+    }
+    let suggested = headquarters::suggest(&mut candidate, None, "")?;
+    let mut options = String::new();
+    for (i, p) in candidate["places"]
+        .as_array()
+        .ok_or(INVALID)?
+        .iter()
+        .enumerate()
+    {
+        let code = string(&p["code"]);
+        if !valid_code(code)
+            || code == source
+            || links.contains_key(code)
+            || coords(p).is_none()
+            || p["linkedCodes"].as_array().is_some_and(|c| c.len() >= 32)
+        {
+            continue;
+        }
+        if selected == Some(code) {
+            // Seul le code choisi devient explicite. Les autres lieux
+            // continuent à suivre les OU et les règles de leur profil.
+            let mut next = cfg.clone();
+            next["places"][i]["code"] = json!(code);
+            attach(&mut next, source, code)?;
+            check(&next)?;
+            unambiguous(&next)?;
+            return Ok(next);
+        }
+        let auto = if suggested.as_deref() == Some(code) {
+            " selected"
+        } else {
+            ""
+        };
+        let _ = write!(
+            options,
+            r#"<option value="{code}"{auto}>{code} · {}</option>"#,
+            esc(string(&p["label"]))
+        );
+    }
+    if selected.is_some() {
+        return Err("Choisissez une destination avec un code et des coordonnées valides.".into());
+    }
+    Ok(json!(options))
+}
+
+fn preprod_notice(
+    html: &mut String,
+    cfg: &Value,
+    bindings: &[Binding],
+    counts: &BTreeMap<&str, usize>,
+) -> Result<(), String> {
+    let Some(source) = unassigned_preprod(cfg) else {
+        return Ok(());
+    };
+    if cfg["places"]
+        .as_array()
+        .ok_or(INVALID)?
+        .iter()
+        .any(|r| is_preprod(r) && coords(r).is_some())
+    {
+        return Ok(());
+    }
+    let options = preprod_choice(cfg, bindings, None)?;
+    let count = counts.get(source).copied().unwrap_or_default();
+    let _ = write!(
+        html,
+        r#"<div class="ws-alert"><strong>Préproduction {source} détectée · {count} postes</strong><p>Aucun site de destination ni coordonnées propres. Le code seul ne permet pas de localiser ces postes.</p>"#
+    );
+    if let Some(list) = options.as_str().filter(|v| !v.is_empty()) {
+        let _ = write!(
+            html,
+            r#"<form class="ws-row"><label class="field"><span>Site de destination</span><select name="target"><option value="">Choisir un lieu</option>{list}</select></label><button class="outline" data-op="linkPreprod">Vérifier le rattachement</button></form>"#
+        );
+    } else {
+        html.push_str("<p>Vérifiez le code site et les coordonnées du lieu de destination.</p>");
+    }
+    html.push_str("</div>");
+    Ok(())
+}
+
 impl State {
     pub fn run(&mut self, input: &Value, hosts: &[Value]) -> Data {
         let op = string(&input["op"]);
@@ -750,8 +849,10 @@ impl State {
         {
             self.previous = None;
         }
-        if matches!(op, "copyPlace" | "deletePlace" | "editPlace")
-            && self.shown.as_ref().is_some_and(|shown| shown != &cfg)
+        if matches!(
+            op,
+            "copyPlace" | "deletePlace" | "editPlace" | "linkPreprod"
+        ) && self.shown.as_ref().is_some_and(|shown| shown != &cfg)
         {
             return Err(
                 "Le référentiel a changé. Rouvrez les lieux avant de modifier cette fiche.".into(),
@@ -798,6 +899,11 @@ impl State {
                 );
             }
             "defaultPlaces" => self.pending = Some((cfg.clone(), defaults())),
+            "linkPreprod" => {
+                let next =
+                    preprod_choice(&cfg, &bindings(&cfg, hosts), Some(string(&input["target"])))?;
+                self.pending = Some((cfg.clone(), next));
+            }
             "copyPlace" | "deletePlace" => {
                 let rows = cfg["places"].as_array().ok_or(INVALID)?;
                 let i = index(input, rows.len())?;
@@ -861,6 +967,19 @@ impl State {
         let places = shown["places"].as_array().ok_or(INVALID)?;
         let bindings = bindings(shown, hosts);
         let counts = counts(shown, hosts);
+        let destinations = linked_codes(shown)?;
+        let mut transferred = BTreeMap::new();
+        if !destinations.is_empty() {
+            for h in hosts {
+                *transferred
+                    .entry(source(h).to_ascii_uppercase())
+                    .or_insert(0usize) += 1;
+            }
+        }
+        let points = places
+            .iter()
+            .filter_map(|p| coords(p).map(|xy| (string(&p["code"]), xy)))
+            .collect::<BTreeMap<_, _>>();
         let mut missing = counts.clone();
         let mut html = String::from(
             r#"<div class="stack"><section class="card tint"><div class="between"><h2>Correspondances entre WAPT et les lieux</h2><button class="soft" data-view="Terrain">Sites et carte</button></div><p>Le profil d’entreprise détermine le code métier. Chaque OU de site relie son code au nom ou à un alias du référentiel. En cas d’ambiguïté, attribuez un code manuellement. Aucun changement dans Active Directory.</p>"#,
@@ -880,6 +999,7 @@ impl State {
                 r#"<div class="actions"><button class="gradient" data-op="applyPlaces">{confirm}</button><button class="outline" data-op="cancelPlaces">Annuler</button></div>"#
             );
         } else {
+            preprod_notice(&mut html, shown, &bindings, &counts)?;
             if self.previous.is_some() {
                 html.push_str(r#"<div class="actions"><button class="outline" data-op="restorePlaces">Revoir la version précédente</button></div>"#);
             }
@@ -907,14 +1027,31 @@ impl State {
                     counts.get(b.code.as_str()).copied().unwrap_or(0)
                 }
             };
-            let _=write!(html,"<tr><td><strong>{}</strong></td><td>{}</td><td>{}</td><td>{}</td><td>{n}</td><td>{}</td><td>",esc(string(&p["label"])),esc(string(&p["town"])),if b.code.is_empty(){"—"}else{&b.code},b.why,coords(p).map(|(x,y)|format!("{x:.6} · {y:.6}")).unwrap_or_else(||"À localiser".to_owned()));
+            let target = destinations.get(b.code.as_str()).copied();
+            let point = match target {
+                Some(to) => points.get(to).copied(),
+                None => coords(p),
+            };
+            let display = match (point, target) {
+                (Some((x, y)), _) => format!("{x:.6} · {y:.6}"),
+                (None, Some(to)) => format!("À localiser sur {to}"),
+                (None, None) => "À localiser".to_owned(),
+            };
+            let _=write!(html,"<tr><td><strong>{}</strong></td><td>{}</td><td>{}</td><td>{}</td><td>{n}</td><td>{display}</td><td>",esc(string(&p["label"])),esc(string(&p["town"])),if b.code.is_empty(){"—"}else{&b.code},b.why);
             let links = joined(&p["linkedCodes"]);
             if is_preprod(p) {
                 html.push_str("<strong>Préproduction</strong>");
-            } else if links.is_empty() {
+            } else if links.is_empty() && target.is_none() {
                 html.push_str("—");
             }
-            if !links.is_empty() {
+            if let Some(to) = target {
+                let total = transferred.get(&b.code).copied().unwrap_or_default();
+                let _ = write!(
+                    html,
+                    "<p>{} → {to} · {total} postes comptés sur {to}</p>",
+                    b.code
+                );
+            } else if !links.is_empty() {
                 let _ = write!(html, "<p>{}</p>", esc(&links));
             }
             let _ = write!(
@@ -1044,6 +1181,59 @@ mod tests {
             {"label":"Beta","town":"","aliases":[],"code":"BB"},
             {"label":"Gamma","town":"","aliases":[],"code":"CC"}
         ]})
+    }
+    #[test]
+    fn preproduction_detectee_sans_destination_puis_reparee_sans_ressaisie() {
+        let mut cfg = sample_links();
+        cfg["places"][0]["lat"] = json!(46.5);
+        cfg["places"][0]["lon"] = json!(3.0);
+        cfg["places"][0]["aliases"] = json!(["Siège"]);
+        cfg["places"][2]["preprod"] = json!(true);
+        let hosts = vec![json!({"businessSite":"CC","siteOrigin":"Nom"}); 3];
+        let b = bindings(&cfg, &hosts);
+        let mut html = String::new();
+        preprod_notice(&mut html, &cfg, &b, &counts(&cfg, &hosts)).unwrap();
+        assert!(html.contains("Préproduction CC détectée · 3 postes"));
+        assert!(html.contains(r#"value="AA" selected"#));
+        assert!(unassigned_preprod(&cfg).is_some());
+        for invalid in ["", "CC", "BB", "XX"] {
+            assert!(preprod_choice(&cfg, &b, Some(invalid)).is_err());
+        }
+        let next = preprod_choice(&cfg, &b, Some("AA")).unwrap();
+        assert_eq!(next["places"][0]["linkedCodes"], json!(["BB", "CC"]));
+        assert!(unmapped(&next, &hosts).is_empty());
+        let mut screen = State {
+            previous: Some((defaults(), next)),
+            ..Default::default()
+        };
+        let preview = screen.run(&json!({"op":"restorePlaces"}), &hosts).unwrap();
+        let html = string(&preview["html"]);
+        assert!(html.contains("CC → AA · 3 postes comptés sur AA"));
+        assert!(!html.contains("postes sans coordonnées associées"));
+        assert!(html.contains("<td>0</td><td>46.500000 · 3.000000</td><td><strong>Préproduction"));
+    }
+    #[test]
+    fn proposition_du_siege_prefere_le_code_de_l_ou_et_ne_fige_pas_les_autres_lieux() {
+        let mut cfg = sample_links();
+        let parent = &mut cfg["places"][0];
+        parent.as_object_mut().unwrap().remove("linkedCodes");
+        parent["aliases"] = json!(["Siège"]);
+        parent["lat"] = json!(48.);
+        parent["lon"] = json!(2.);
+        parent["code"] = json!("");
+        cfg["places"][1]["code"] = json!("");
+        cfg["places"][2]["preprod"] = json!(true);
+        let hosts = [
+            json!({"ouSite":"ZX","siteLabelOU":"Alpha"}),
+            json!({"ouSite":"QZ","siteLabelOU":"Beta"}),
+        ];
+        let b = bindings(&cfg, &hosts);
+        let options = preprod_choice(&cfg, &b, None).unwrap();
+        assert!(string(&options).contains(r#"value="ZX" selected"#));
+        let next = preprod_choice(&cfg, &b, Some("ZX")).unwrap();
+        assert_eq!(next["places"][0]["code"], "ZX");
+        assert_eq!(next["places"][1]["code"], "");
+        assert_eq!(linked_codes(&next).unwrap()["CC"], "ZX");
     }
     #[test]
     fn le_bandeau_et_les_fiches_suivent_les_liens_sans_relire_le_parc() {
