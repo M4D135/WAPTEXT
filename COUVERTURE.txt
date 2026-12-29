@@ -1,4 +1,4 @@
-WAPTEXT 3.5-6 | Périmètre fonctionnel et limites
+WAPTEXT 3.5-7 | Périmètre fonctionnel et limites
 
 WAPTEXT réunit la consultation du parc WAPT, l’exploration de l’annuaire et
 la préparation des changements de nom ou d’unité. Plusieurs fonctions des
@@ -97,7 +97,7 @@ Console et suivi des opérations                                 | Partiel
   docs/SUIVI-REQUETES.md pour les limites et les preuves de recette.
 
 Configuration et distribution                                   | Disponible
-  WAPTEXT-3.5-6-Portable-x64.zip est l’unique archive de distribution.
+  WAPTEXT-3.5-7-Portable-x64.zip est l’unique archive de distribution.
   WAPTEXT.exe, waptext-cli.exe et WAPTEXT.portable sont à la racine avec
   les ressources et les licences. Banc contient les mesures et les fichiers
   Banc\Recettes\*.wx. Config contient l’atelier, sa notice et ses exemples.
@@ -123,6 +123,11 @@ Import des codes et de la préproduction                         | Disponible
   le site déclaré et codé le plus proche en remontant son unité d’annuaire.
   Un service commun, un site voisin ou un nom ressemblant ne suffit pas.
   Les chemins d’annuaire sont exclus du fichier maître.
+  Les lecteurs acceptent aussi les CSV sans identifiants, les communes
+  par nom, les tableaux simples de sites, les alias encodés et les lieux
+  du JSON de configuration. L’import des deux sources peut identifier le
+  siège unique dès le premier lancement. Son code déclaré prime sur le
+  préfixe déduit. Les conflits et les choix antérieurs sont respectés.
   Si la préproduction est codée et sans lien, le champ facultatif
   « Rattacher la préproduction au site » accepte un code existant ou neuf.
   Le référentiel admet 250 sites, dont une seule préproduction.
@@ -138,7 +143,7 @@ Import des codes et de la préproduction                         | Disponible
   Les autres liens et les anciennes coordonnées restent hors de la copie.
   Sans source, « Sites actuels » inclut tous les liens du dossier actif.
 
-Atelier de configuration 1.1.5                                 | Disponible
+Atelier de configuration 1.1.6                                 | Disponible
   Config\WAPTEXT-Config.exe prépare un nouveau fichier à partir des sources
   choisies. Dans « Enregistrer sous », WAPTEXT-Master.json est prérempli.
   Conservez le nom et choisissez un dossier où le fichier est absent.
