@@ -1,0 +1,328 @@
+//! Parcours en largeur à partir d’une fiche relue. Les seuls DN candidats
+//! sont les liens directs renvoyés par l’annuaire dans le périmètre actif.
+//! La file conserve un chemin court par objet, sans déduire de droits.
+use super::super::card::GROUP_LIMIT;
+use super::{in_scope, result::guid, Direction, Kind, Request, Result, BAD, STALE};
+use serde_json::{json, Value};
+use std::collections::{HashSet, VecDeque};
+use std::time::{Duration, Instant};
+
+const READS: usize = 128;
+const DEPTH: usize = 6;
+const NODES: usize = 2048;
+const PATHS: usize = 512;
+const BYTES: usize = 512 * 1024;
+
+pub(in super::super) struct Page {
+    pub(in super::super) dn: String,
+    pub(in super::super) guid: [u8; 16],
+    pub(in super::super) kind: Kind,
+    pub(in super::super) version: Option<u64>,
+    pub(in super::super) links: Vec<String>,
+    pub(in super::super) partial: bool,
+    pub(in super::super) more: bool,
+}
+
+pub(in super::super) fn walk(
+    req: &Request,
+    mut read: impl FnMut(&str, Kind, usize) -> Result<Option<Page>>,
+) -> Result<Value> {
+    let dir = req.nested.ok_or(BAD)?;
+    let id = req.id.as_deref().ok_or(BAD)?;
+    let (key, child) = match dir {
+        Direction::Groups => ("groups", Kind::Group),
+        Direction::Members if req.kind == Kind::Group => ("members", Kind::All),
+        _ => return Err(BAD.into()),
+    };
+    let clock = Instant::now();
+    let mut queue = VecDeque::from([Vec::<String>::new()]);
+    let mut known = HashSet::from([req.base.to_lowercase()]);
+    let mut ids = HashSet::new();
+    let mut direct = Vec::new();
+    let mut paths = Vec::new();
+    let (mut partial, mut limited) = (false, false);
+    let (mut reads, mut cycles, mut bytes) = (0usize, 0usize, 0usize);
+
+    'walk: while let Some(path) = queue.pop_front() {
+        let dn = path.last().unwrap_or(&req.base);
+        let kind = if path.is_empty() { req.kind } else { child };
+        if !in_scope(dn, true) {
+            return Err(STALE.into());
+        }
+        let mut start = 0;
+        let mut original = None;
+        let mut links = HashSet::new();
+        loop {
+            if reads >= READS || clock.elapsed() >= Duration::from_secs(20) {
+                limited = true;
+                break 'walk;
+            }
+            reads += 1;
+            let Some(page) = read(dn, kind, start)? else {
+                if path.is_empty() || start != 0 {
+                    return Err(STALE.into());
+                }
+                // Le DN est attesté par le lien, mais ses propres relations
+                // sont inconnues. Ne jamais rechercher un homonyme ailleurs.
+                partial = true;
+                break;
+            };
+            if !page.dn.eq_ignore_ascii_case(dn)
+                || page.guid == [0; 16]
+                || !matches!(page.kind, Kind::User | Kind::Computer | Kind::Group)
+                || (kind != Kind::All && kind != page.kind)
+                || (path.is_empty() && guid(page.guid) != id)
+                || (dir == Direction::Members
+                    && page.kind != Kind::Group
+                    && (page.more || !page.links.is_empty()))
+                || page.links.len() > GROUP_LIMIT
+                || (page.more && !page.partial && page.links.len() != GROUP_LIMIT)
+            {
+                return Err(STALE.into());
+            }
+            // Les intervalles ne sont assemblés que sur une même version,
+            // dans la même session signée et sur le même contrôleur.
+            let identity = (page.guid, page.kind, page.version);
+            if start == 0 {
+                if !ids.insert(page.guid) {
+                    return Err(STALE.into());
+                }
+                original = Some(identity);
+            } else if original != Some(identity) {
+                return Err(STALE.into());
+            }
+            partial |= page.partial;
+            for next in page.links {
+                if !in_scope(&next, true) {
+                    partial = true;
+                    continue;
+                }
+                let normalized = next.to_lowercase();
+                if !links.insert(normalized.clone()) {
+                    return Err(STALE.into());
+                }
+                if !known.insert(normalized.clone()) {
+                    if req.base.to_lowercase() == normalized
+                        || path.iter().any(|v| v.to_lowercase() == normalized)
+                    {
+                        cycles += 1;
+                    }
+                    continue;
+                }
+                bytes += next.len() + path.iter().map(String::len).sum::<usize>();
+                if known.len() > NODES + 1 || paths.len() >= PATHS || bytes > BYTES {
+                    limited = true;
+                    break 'walk;
+                }
+                let mut next_path = path.clone();
+                next_path.push(next);
+                if path.is_empty() {
+                    direct.push(next_path[0].clone());
+                } else {
+                    paths.push(next_path.clone());
+                }
+                if next_path.len() < DEPTH {
+                    queue.push_back(next_path);
+                } else {
+                    limited = true;
+                }
+            }
+            if !page.more {
+                break;
+            }
+            if page.version.is_none() {
+                partial = true;
+                break;
+            }
+            start += GROUP_LIMIT;
+        }
+    }
+    Ok(json!({
+        "op":"nestedGroups","id":id,"dn":req.base,"key":key,
+        "paths":paths,"direct":direct,"partial":partial||limited,
+        "limited":limited,"cycles":cycles,"reads":reads
+    }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn dn(n: usize) -> String {
+        format!("CN=Essai-{n},OU=Essais,{}", super::super::root())
+    }
+    fn request(kind: &str, key: &str) -> Value {
+        json!({"action":"DirectoryBrowse","op":"nestedGroups","key":key,
+            "dn":dn(1),"id":guid([1;16]),"kind":kind})
+    }
+    fn page(n: u8, children: &[usize]) -> Page {
+        Page {
+            dn: dn(n.into()),
+            guid: [n; 16],
+            kind: Kind::Group,
+            version: Some(12),
+            links: children.iter().map(|n| dn(*n)).collect(),
+            partial: false,
+            more: false,
+        }
+    }
+
+    #[test]
+    fn exact_object_and_direction_only() {
+        for kind in ["user", "computer", "group"] {
+            assert!(Request::parse(&request(kind, "groups")).is_ok());
+            assert_eq!(
+                Request::parse(&request(kind, "members")).is_ok(),
+                kind == "group"
+            );
+        }
+        let mut v = request("group", "groups");
+        for key in ["filter", "base", "recursive", "start", "attributes"] {
+            v[key] = json!("anything");
+            assert!(Request::parse(&v).is_err());
+            v.as_object_mut().unwrap().remove(key);
+        }
+        assert!(Request::parse(&request("all", "groups")).is_err());
+        assert!(Request::parse(&request("user", "groups ")).is_err());
+        v["dn"] = json!("CN=Externe,DC=autre,DC=invalid");
+        assert!(Request::parse(&v).is_err());
+    }
+
+    #[test]
+    fn upward_paths_skip_cycles_repeats_and_external_dns() {
+        let q = Request::parse(&request("user", "groups")).unwrap();
+        let mut seen = Vec::new();
+        let result = walk(&q, |base, kind, start| {
+            assert_eq!(start, 0);
+            seen.push(base.to_owned());
+            let mut item = if base == dn(1) {
+                assert_eq!(kind, Kind::User);
+                let mut root = page(1, &[2, 3]);
+                root.kind = Kind::User;
+                root
+            } else if base == dn(2) {
+                assert_eq!(kind, Kind::Group);
+                page(2, &[4])
+            } else if base == dn(3) {
+                page(3, &[4])
+            } else {
+                assert_eq!(base, dn(4));
+                page(4, &[2])
+            };
+            item.links.push("CN=Externe,DC=autre,DC=invalid".into());
+            Ok(Some(item))
+        })
+        .unwrap();
+        assert_eq!(seen, [dn(1), dn(2), dn(3), dn(4)]);
+        assert_eq!(result["paths"], json!([[dn(2), dn(4)]]));
+        assert_eq!(result["cycles"], 1);
+        assert_eq!(result["partial"], true);
+        assert_eq!(result["limited"], false);
+        assert!(!result.to_string().contains("Externe"));
+    }
+
+    #[test]
+    fn downward_members_do_not_follow_user_memberships() {
+        let q = Request::parse(&request("group", "members")).unwrap();
+        let result = walk(&q, |base, kind, _| {
+            if base == dn(1) {
+                assert_eq!(kind, Kind::Group);
+                return Ok(Some(page(1, &[2])));
+            }
+            assert_eq!(kind, Kind::All);
+            if base == dn(2) {
+                return Ok(Some(page(2, &[3, 4])));
+            }
+            let mut leaf = if base == dn(3) {
+                page(3, &[])
+            } else {
+                page(4, &[])
+            };
+            leaf.kind = if base == dn(3) {
+                Kind::User
+            } else {
+                Kind::Computer
+            };
+            Ok(Some(leaf))
+        })
+        .unwrap();
+        assert_eq!(result["paths"], json!([[dn(2), dn(3)], [dn(2), dn(4)]]));
+        assert_eq!(result["partial"], false);
+        assert_eq!(result["reads"], 4);
+    }
+
+    #[test]
+    fn ranges_resume_only_on_the_same_observed_version() {
+        let q = Request::parse(&request("group", "members")).unwrap();
+        for change in [false, true] {
+            let result = walk(&q, |base, _, start| {
+                if base != dn(1) {
+                    return Ok(None);
+                }
+                let mut p = page(1, &[]);
+                if start == 0 {
+                    p.links = (2..2 + GROUP_LIMIT).map(dn).collect();
+                    p.more = true;
+                } else {
+                    assert_eq!(start, GROUP_LIMIT);
+                    p.links.push(dn(2 + GROUP_LIMIT));
+                    if change {
+                        p.version = Some(13);
+                    }
+                }
+                Ok(Some(p))
+            });
+            if change {
+                assert_eq!(result.unwrap_err(), STALE);
+            } else {
+                let v = result.unwrap();
+                assert_eq!(v["direct"].as_array().unwrap().len(), GROUP_LIMIT + 1);
+                assert_eq!(v["reads"], READS);
+                assert_eq!(v["partial"], true);
+                assert_eq!(v["limited"], true);
+            }
+        }
+        let result = walk(&q, |_, _, start| {
+            assert_eq!(start, 0);
+            let mut p = page(1, &[]);
+            p.more = true;
+            p.partial = true;
+            p.version = None;
+            Ok(Some(p))
+        })
+        .unwrap();
+        assert_eq!(result["partial"], true);
+        assert_eq!(result["reads"], 1);
+    }
+
+    #[test]
+    fn stale_missing_ambiguous_and_cancelled_reads_fail_closed() {
+        let q = Request::parse(&request("group", "groups")).unwrap();
+        assert!(walk(&q, |_, _, _| Ok(None)).is_err());
+        assert!(walk(&q, |_, _, _| Ok(Some(page(2, &[])))).is_err());
+        assert!(walk(&q, |_, _, _| Ok(Some(page(1, &[2, 2])))).is_err());
+        assert!(walk(&q, |base, _, _| {
+            let mut p = page(1, &[2]);
+            p.dn = base.to_owned();
+            Ok(Some(p))
+        })
+        .is_err());
+        let err = walk(&q, |base, _, _| {
+            if base == dn(1) {
+                Ok(Some(page(1, &[2])))
+            } else {
+                Err("Interrompu".into())
+            }
+        });
+        assert_eq!(err.unwrap_err(), "Interrompu");
+        let mut level = 0u8;
+        let result = walk(&q, |_, _, _| {
+            level += 1;
+            Ok(Some(page(level, &[level as usize + 1])))
+        })
+        .unwrap();
+        assert_eq!(result["reads"], DEPTH);
+        assert_eq!(result["limited"], true);
+        assert_eq!(result["partial"], true);
+    }
+}

@@ -108,7 +108,7 @@ pub(crate) use win::reveal_export;
 #[cfg(windows)]
 pub use win::{forget, password, pick, remember, saved_user, windows_user};
 #[cfg(all(windows, not(test)))]
-pub(crate) use win::{seal_receipts, unseal_receipts};
+pub(crate) use win::{seal_directory, seal_receipts, unseal_directory, unseal_receipts};
 #[cfg(windows)]
 mod win {
     use super::*;
@@ -242,6 +242,15 @@ mod win {
             }
             String::from_utf16(units).map_err(|_| INVALID.into())
         }
+    }
+    pub(crate) fn seal_directory(data: &str) -> Result<String, String> {
+        protect_with_limit(&format!("WAPTEXT-Directory-1\n{data}"), 120_000)
+    }
+    pub(crate) fn unseal_directory(data: &str) -> Result<String, String> {
+        unprotect(data)?
+            .strip_prefix("WAPTEXT-Directory-1\n")
+            .map(str::to_owned)
+            .ok_or_else(|| INVALID.into())
     }
     pub(crate) fn seal_receipts(data: &str) -> Result<String, String> {
         protect_with_limit(&format!("WAPTEXT-Campaign-1\n{data}"), 120_000)

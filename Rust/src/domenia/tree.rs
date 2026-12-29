@@ -10,7 +10,7 @@ impl State {
         })
     }
 
-    fn load_children(&mut self, node: usize, read: &mut Read) -> Result<(), String> {
+    pub(super) fn load_children(&mut self, node: usize, read: &mut Read) -> Result<(), String> {
         let dn = &self.live_branch(node)?.dn;
         let reply = read(&json!({"action":"DirectoryBrowse","op":"tree","base":dn}))?;
         let base = field(&reply, "base").to_owned();

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-zJNIOG2bmCybCRMhS7dIM3dDoFO2Cn2fmeJL5s+SN44='; style-src 'unsafe-inline'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-Qmp3FX6Pi7qzjcIgvnfNxXgM/vPcB1Zi+yH8lacRSbg='; style-src 'unsafe-inline'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>WAPTEXT · Atelier de configuration</title>
 <style>
 :root{color-scheme:light;--bg:#f4f6fb;--paper:#fff;--soft:#f4f7fc;--ink:#17243a;--sub:#55657b;--rule:#dbe3ee;--accent:#1559c9;--wash:#eaf2ff;--green:#067259;--mint:#e1f7ed;--warn:#984607;--gold:#fff2dc;--danger:#ad2644;--shadow:0 3px 8px #18325b06;font:14px/1.48 "Segoe UI Variable","Segoe UI",sans-serif}
@@ -214,7 +214,12 @@ $('undo').onclick=()=>{
  restore(historyStack.pop());
  if(selected().length)preview()
 };
-$('resume').onclick=()=>$('choiceFile').click();
+function pick(op,input){
+ if(busy)return;
+ if(!bridge){$(input).click();return}
+ busy=op;update();post({op})
+}
+$('resume').onclick=()=>pick('pickChoices','choiceFile');
 $('choiceFile').onchange=async()=>{
  const file=$('choiceFile').files[0];$('choiceFile').value='';
  if(busy||!file)return;
@@ -302,20 +307,26 @@ function fileList(){
  }
  $('fileList').replaceChildren(fragment);dirty(true)
 }
+function addFiles(files,check){
+ if(!files.length){note('Aucun fichier JSON, CSV ou TXT dans ce choix.','bad');return}
+ for(const file of files)entries.push({file,checked:check&&valid(file)});
+ fileList()
+}
 for(const [button,id] of [['pickFiles','files'],['pickFolder','folder']]){
  const picker=$(id);
- $(button).onclick=()=>picker.click();
+ $(button).onclick=()=>pick(button,id);
  picker.onchange=()=>{
   const files=Array.from(picker.files).filter(f=>/\.(json|txt|csv)$/i.test(f.name));
   picker.value='';
-  if(!files.length){note('Aucun fichier JSON, CSV ou TXT dans ce choix.','bad');return}
-  for(const file of files)entries.push({file,checked:id==='files'&&valid(file)});
-  fileList()
+  addFiles(files,id==='files')
  }
 }
 for(const key of ['selectAll','selectNone','discard']){
  $(key).onclick=()=>{
-  if(key==='discard')entries=[];
+  if(key==='discard'){
+   if(bridge){busy='discard';update();post({op:'reset'});return}
+   entries=[]
+  }
   for(const e of entries)e.checked=key==='selectAll'&&valid(e.file);
   fileList()
  }
@@ -501,7 +512,7 @@ async function preview(format=''){
  busy=verify?'verify':'preview';clean=false;badge(verify?'Vérification…':'Analyse…');note($('readUnits').checked?'Analyse des fichiers et des OU de sites disponibles…':'Lecture des fichiers…');update();
  try{
   const files=[];
-  for(const {file} of list)files.push(await readFile(file));
+  for(const {file} of list)files.push(file.source??await readFile(file));
   post({op:busy,files,...options(),...($('readUnits').checked?{}:{filesOnly:true})})
  }catch{fail('Lecture impossible. Vérifiez le format UTF-8 ou UTF-16 LE avec marqueur.')}
 }
@@ -519,8 +530,16 @@ bridge?.addEventListener('message',e=>{
  try{
   const r=typeof e.data==='string'?JSON.parse(e.data):e.data;
   if(!r.ok){fail(r.error||'Opération impossible.');return}
-  if(busy==='preview')display(r.data);
-  else if(busy==='choices'&&r.choices){
+  if(busy.startsWith('pick')&&r.cancelled===true){
+   busy='';update();return
+  }
+  if(busy==='pickFiles'||busy==='pickFolder'){
+   if(!Array.isArray(r.files)||!r.files.every(f=>Number.isSafeInteger(f.source)&&f.source>0&&typeof f.name==='string'&&Number.isSafeInteger(f.size)&&f.size>=0))throw Error();
+   addFiles(r.files,busy==='pickFiles')
+  }
+  else if(busy==='discard'&&r.reset){entries=[];fileList()}
+  else if(busy==='preview')display(r.data);
+  else if((busy==='choices'||busy==='pickChoices')&&r.choices){
    const previous=lastOptions;restore(r.choices);lastOptions=previous;remember();
    note('Choix repris. Vérifiez les liens et codes puis analysez les sources pour contrôler les écarts.')
   }

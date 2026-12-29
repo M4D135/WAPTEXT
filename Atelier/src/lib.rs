@@ -1,7 +1,11 @@
 //! Atelier autonome. La vue ne donne ni chemin ni contenu à la commande d'export.
 pub mod engine;
 mod portable;
+mod sources;
 use serde_json::{json, Value};
+#[cfg(windows)]
+pub use sources::local_path;
+pub use sources::{pick_command, MAX_CANDIDATES};
 use std::io::{Cursor, Write};
 use zip::{write::SimpleFileOptions, CompressionMethod, ZipWriter};
 const BAD: &str = "Requête invalide. Vérifiez le choix des fichiers.";
@@ -122,6 +126,7 @@ pub fn write_new(path: &std::path::Path, bytes: &[u8]) -> Result<u64, String> {
 #[derive(Default)]
 pub struct Session {
     config_dir: Option<std::path::PathBuf>,
+    sources: sources::Sources,
     ready: Option<Value>,
     verified: bool,
 }
@@ -144,6 +149,9 @@ impl Session {
             if raw.len() > 16 * 1024 * 1024 {
                 return Err(BAD.into());
             }
+            if let Some(op) = pick_command(raw) {
+                return self.sources.pick(op);
+            }
             let mut input: Value = serde_json::from_str(raw).map_err(|_| BAD)?;
             if !engine::unique_keys(raw) {
                 return Err(BAD.into());
@@ -156,6 +164,7 @@ impl Session {
                 return Ok(json!({"ok":true, "choices":choices}));
             }
             if input["op"] == "reset" {
+                self.sources.clear();
                 return Ok(json!({"ok":true,"reset":true}));
             }
             let verify = input["op"] == "verify";
@@ -165,10 +174,11 @@ impl Session {
             if input["op"] != "preview" {
                 return Err(BAD.into());
             }
-            let files = input["files"].as_array().ok_or(BAD)?;
+            let files = input["files"].as_array_mut().ok_or(BAD)?;
             if files.len() > 32 || files.is_empty() {
                 return Err(BAD.into());
             }
+            self.sources.resolve(files)?;
             let mut size = 0;
             for item in files {
                 let s = item.as_str().ok_or(BAD)?;

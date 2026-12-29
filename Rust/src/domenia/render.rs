@@ -347,6 +347,7 @@ impl State {
             ("comparison", "Comparer les groupes"),
             ("archive", "Objets déjà lus"),
             ("history", "Historique"),
+            ("records", "Relevés et interventions"),
         ] {
             let style = if tab == self.tab {
                 "gradient"
@@ -371,6 +372,7 @@ impl State {
         match self.tab {
             "archive" => self.archive_panel(&mut out),
             "history" => self.history_panel(&mut out),
+            "records" => self.records_panel(&mut out),
             "observations" => self.users_panel(&mut out, index, selected),
             "comparison" => self.compare_panel(&mut out),
             _ => {
@@ -455,6 +457,7 @@ impl State {
             out,
             r#"<section class="card"><div class="between"><div><h2>{} sur {} objets · {}</h2><p>{} · {}</p></div>
           <div class="actions"><button class="outline" data-op="refresh">Actualiser</button>
+          <button class="outline" data-op="saveSearch"{}>Mémoriser la recherche</button>
           <button class="outline" data-op="saveList"{}>Enregistrer la liste</button>
           <button class="gradient" data-op="focus"{}>Afficher dans Postes · {linked}</button></div></div>"#,
             rows.len(),
@@ -462,6 +465,7 @@ impl State {
             e(&self.branches[r.branch].name),
             scope(r),
             e(&r.when),
+            disabled(r.relation.is_some() || r.request["op"] != "list"),
             disabled(rows.is_empty()),
             disabled(linked == 0)
         );
@@ -487,32 +491,38 @@ impl State {
         let f = &r.filter;
         let _ = write!(
             out,
-            r#"<form class="actions"><label class="field grow"><span>Dans les résultats</span>
+            r#"<form class="stack"><div class="actions"><label class="field grow"><span>Dans les résultats</span>
              <input type="search" name="filter" value="{}" maxlength="200" placeholder="Nom, compte, DNS ou unité"></label>"#,
             e(&f.text)
         );
         select(
             out,
-            "facet",
-            "Afficher",
-            &f.facet,
+            "column",
+            "Chercher dans",
+            &f.column,
             &[
-                ("", "Tous les résultats"),
-                ("computer", "Postes"),
-                ("user", "Utilisateurs"),
-                ("group", "Groupes"),
-                ("linked", "Avec lien WAPT"),
-                ("missing", "Postes sans lien WAPT"),
-                ("review", "Identité ou unité à vérifier"),
-                ("disabled", "Comptes désactivés"),
-                ("locked", "Utilisateurs verrouillés"),
-                ("pwdExpired", "Mot de passe expiré"),
-                ("mustChange", "Changement de mot de passe requis"),
-                ("expired", "Comptes expirés"),
-                ("soon", "Comptes expirant sous 14 jours"),
-                ("changed", "Nouveaux ou modifiés"),
+                ("", "Tous les champs"),
+                ("name", "Nom ou nom affiché"),
+                ("account", "Compte"),
+                ("dns", "Adresse DNS"),
+                ("unit", "Chemin de l’unité"),
             ],
         );
+        let object_kind = field(&r.request, "kind");
+        if object_kind == "all" || !f.facet.is_empty() {
+            select(
+                out,
+                "facet",
+                "Type d’objet",
+                &f.facet,
+                &[
+                    ("", "Tous les résultats"),
+                    ("computer", "Postes"),
+                    ("user", "Utilisateurs"),
+                    ("group", "Groupes"),
+                ],
+            );
+        }
         select(
             out,
             "sort",
@@ -522,10 +532,48 @@ impl State {
                 ("name", "Nom"),
                 ("account", "Compte"),
                 ("kind", "Type"),
+                ("modified", "Modification la plus récente"),
+                ("activity", "Connexion de poste la plus ancienne"),
                 ("count", "Nombre de postes"),
             ],
         );
-        out.push_str(r#"<button class="soft" data-op="filter">Filtrer</button></form><div class="between"><small>Ouvrez un nom pour consulter sa fiche.</small>"#);
+        let open = if f.rules.is_empty() { "" } else { " open" };
+        let _ = write!(
+            out,
+            r#"</div><details{open}><summary>Combiner les critères · {}</summary>
+            <small>Tous les critères doivent correspondre sur le même objet du relevé. Les valeurs inconnues restent distinctes.</small>
+            <div class="actions">"#,
+            f.rules.len()
+        );
+        for &(key, title, choices) in Filter::OPTIONS {
+            let applicable = match key {
+                "lock" | "expiry" | "passwordState" => matches!(object_kind, "all" | "user"),
+                "activity" => matches!(object_kind, "all" | "computer"),
+                "presence" | "state" => object_kind != "group",
+                _ => true,
+            };
+            let current = f.rules.get(key).copied().unwrap_or_default();
+            if applicable || !current.is_empty() {
+                select(out, key, title, current, choices);
+            }
+        }
+        out.push_str("</div>");
+        if matches!(object_kind, "all" | "computer") {
+            out.push_str("<small>La dernière connexion AD du poste est une estimation répliquée. Elle ne mesure pas son activité réseau ni son dernier contact WAPT.</small>");
+        }
+        if r.delta.is_empty() {
+            out.push_str("<small>La comparaison nécessite deux lectures complètes de la même recherche. Utilisez Actualiser.</small>");
+        }
+        out.push_str(r#"</details><div class="actions"><button type="submit" class="soft" data-op="filter">Filtrer</button></div></form><div class="between">"#);
+        if !f.text.is_empty() || !f.facet.is_empty() || !f.column.is_empty() || !f.rules.is_empty()
+        {
+            out.push_str(r#"<button type="button" class="link" data-op="filter">Effacer les critères</button>"#);
+        }
+        if r.warning.is_empty() {
+            out.push_str("<small>Ouvrez un nom pour consulter sa fiche.</small>");
+        } else {
+            out.push_str("<small>Lecture partielle. Les filtres portent uniquement sur les objets reçus. Une absence ici ne prouve pas une absence dans l’annuaire.</small>");
+        }
         let start = pager(out, "page", f.page, rows.len());
         out.push_str("</div>");
         if rows.is_empty() {
@@ -698,7 +746,9 @@ impl State {
             }
         }
         if detail {
+            self.render_lockouts(row, out);
             self.compare_detail(out, row);
+            out.push_str(r#"<div class="actions"><button class="outline" data-op="saveCard">Conserver pour comparaison</button><button class="link" data-op="records">Ouvrir les relevés locaux</button></div>"#);
             let _ = write!(
                 out,
                 r#"<form class="actions"><label class="field fill"><span>Relations directes</span>
@@ -737,6 +787,7 @@ impl State {
                 out.push_str("</div>");
             }
             out.push_str("</div>");
+            self.nested_panel(out, row);
         }
         out.push_str("</section>")
     }

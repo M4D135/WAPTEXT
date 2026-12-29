@@ -15,7 +15,8 @@ function pageSource(){
 }
 
 function bridge(views){
- const callbacks=[],steps=['open','root','expand','collapse','again','choose','pin','fold','filter','reveal','leaf','locked'];
+ const callbacks=[],steps=['open','root','expand','collapse','again','choose','pin','fold','filter','reveal','leaf','locked',
+  'users','combined','peekUser','userCard','audit','nested','searchSaved','cardSaved','records'];
  window.sent=[];window.chrome=window.chrome||{};
  window.chrome.webview={
   addEventListener(event,fn){if(event==='message')callbacks.push(fn)},
@@ -49,7 +50,11 @@ function bridge(views){
   page.on('pageerror',err=>{errors.push(err.message);console.error(err.message)});
   await page.addInitScript(bridge,views);
   const url='https://waptext.invalid/index.html';
-  await page.route('**/*',r=>r.request().url()===url?r.fulfill({contentType:'text/html; charset=utf-8',body:html}):r.abort());
+  let blocked=0;
+  await page.route('**/*',r=>{
+   if(r.request().url()===url)return r.fulfill({contentType:'text/html; charset=utf-8',body:html});
+   blocked++;return r.abort()
+  });
   await page.goto(url);
   const tree=page.locator('#Annuaire .ad-tree'),item=id=>tree.locator('.ad-unit[data-key="'+id+'"]');
   const menu=op=>page.locator('#Annuaire .ad-browser [data-op="'+op+'"]').first();
@@ -126,6 +131,66 @@ function bridge(views){
   assert.equal(await page.locator('#footer').getAttribute('data-kind'),'warn');
   assert.match(await page.textContent('#status'),/vérifier/);
   assert.equal(await unlock.count(),0);assert.deepEqual(errors,[]);
-  console.log('Explorateur AD simulé, arbre imbriqué, clavier, sélection, DN échappé, filtre, favori et branche vide OK.');
+  // À partir de la fiche suivante, chaque lecture doit rester volontaire.
+  // Seul le double Rust conserve les deux relevés dans son vecteur en mémoire.
+  const before=await page.evaluate(()=>sent.length),network=blocked;
+  const action=op=>page.locator('#Annuaire [data-op="'+op+'"]');
+  const read=op=>call({op},()=>action(op).click());
+  const query=page.locator('#Annuaire .ad-query');
+  await query.locator('[name=query]').fill('');
+  await query.locator('[name=kind]').selectOption('user');
+  await query.locator('[name=match]').selectOption('exact');
+  await query.locator('[name=recursive]').uncheck();
+  await call({op:'list',kind:'user',query:'',match:'exact'},()=>action('list').click());
+  assert.equal(await action('peek').count(),3);
+  assert.equal(await action('lockouts').count(),0);
+  const filters=page.locator('#Annuaire form:has([data-op=filter])');
+  const control=name=>filters.locator('[name="'+name+'"]');
+  await control('column').selectOption('account');
+  await control('filter').fill('exemple');
+  await filters.locator('summary').click();
+  await control('state').selectOption('enabled');
+  await control('lock').selectOption('locked');
+  await control('passwordState').selectOption('pwdNever');
+  await call({op:'filter',column:'account',filter:'exemple',sort:'name',state:'enabled',
+   lock:'locked',expiry:'',passwordState:'pwdNever',presence:'',modified:'',changes:''},
+   ()=>control('filter').press('Enter'));
+  assert.equal(await action('peek').count(),1);
+  assert.equal(await action('peek').textContent(),'Exemple');
+  assert.equal(await control('lock').inputValue(),'locked');
+  assert.equal(await filters.locator('details[open]').count(),1);
+  await call({op:'peek',key:'0'},()=>action('peek').click());
+  assert.equal(await action('nestedGroups').count(),0);
+  assert.equal(await action('lockouts').count(),0);
+  await read('detail');
+  assert.equal(await action('lockouts').count(),1);
+  assert.equal(await action('nestedGroups').count(),1);
+  const card=page.locator('#Annuaire section.card.tint');
+  assert.doesNotMatch(await card.textContent(),/PC-TEMOIN|Équipe indirecte/);
+  await read('lockouts');
+  assert.match(await card.textContent(),/10:42:00 UTC.*PC-TEMOIN/s);
+  assert.doesNotMatch(await card.textContent(),/Équipe indirecte/);
+  await call({op:'nestedGroups',key:'groups'},()=>action('nestedGroups').click());
+  assert.match(await card.textContent(),/Groupes imbriqués · 1/);
+  const chain=card.locator('details').filter({hasText:'Équipe indirecte'});
+  await chain.locator('summary').click();
+  assert.equal(await chain.locator('ol li').count(),2);
+  assert.match(await chain.locator('ol li').first().textContent(),/Lecture directe/);
+  assert.match(await chain.locator('ol li').last().textContent(),/Équipe indirecte/);
+  assert.match(await card.textContent(),/PC-TEMOIN/);
+  await read('saveSearch');
+  await read('saveCard');
+  await call({op:'records'},()=>card.locator('[data-op=records]').click());
+  const records=page.locator('#Annuaire section.card').filter({hasText:'Relevés et interventions'});
+  assert.equal(await records.locator('tbody tr').count(),2);
+  assert.equal(await records.locator('[data-op=reopenSearch]').count(),1);
+  assert.equal(await records.locator('[data-op=recordA]').count(),1);
+  assert.doesNotMatch(await records.textContent(),/PC-TEMOIN|Équipe indirecte/);
+  assert.deepEqual(await page.evaluate(n=>sent.slice(n).map(q=>q.op),before),
+   ['list','filter','peek','detail','lockouts','nestedGroups','saveSearch','saveCard','records']);
+  assert.equal(await page.locator('#confirmDialog[open]').count(),0);
+  assert.equal(blocked,network);
+  assert.deepEqual(errors,[]);
+  console.log('Explorateur AD simulé, arbre, clavier, filtres combinés, verrouillages, groupes imbriqués et relevés locaux OK.');
  }finally{await browser.close()}
 })().catch(err=>{console.error(err);process.exitCode=1});

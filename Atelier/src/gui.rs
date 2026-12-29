@@ -5,32 +5,77 @@ mod window;
 use serde_json::json;
 use std::{
     os::windows::fs::MetadataExt,
-    path::{Component, Path, PathBuf, Prefix},
+    path::{Path, PathBuf},
 };
 use waptext_config::{Export, Session, MASTER_NAME};
 use windows::{
     core::{w, Result as WinResult, HRESULT, HSTRING},
     Win32::{
         Foundation::{ERROR_CANCELLED, HWND},
-        Storage::FileSystem::{GetDriveTypeW, FILE_ATTRIBUTE_REPARSE_POINT},
-        System::{
-            Com::{CoCreateInstance, CoTaskMemFree, CLSCTX_INPROC_SERVER},
-            WindowsProgramming::{DRIVE_FIXED, DRIVE_REMOVABLE},
-        },
+        Storage::FileSystem::FILE_ATTRIBUTE_REPARSE_POINT,
+        System::Com::{CoCreateInstance, CoTaskMemFree, CLSCTX_INPROC_SERVER},
         UI::Shell::{Common::COMDLG_FILTERSPEC, *},
     },
 };
 
+fn dialog_options() -> FILEOPENDIALOGOPTIONS {
+    FOS_FORCEFILESYSTEM
+        | FOS_NOCHANGEDIR
+        | FOS_NODEREFERENCELINKS
+        | FOS_PATHMUSTEXIST
+        | FOS_DONTADDTORECENT
+}
+
+fn path_of(item: IShellItem) -> WinResult<PathBuf> {
+    unsafe {
+        let chosen = item.GetDisplayName(SIGDN_FILESYSPATH)?;
+        let text = chosen.to_string();
+        CoTaskMemFree(Some(chosen.0.cast()));
+        Ok(PathBuf::from(text?))
+    }
+}
+
+fn pick(owner: HWND, op: &str) -> WinResult<Vec<PathBuf>> {
+    unsafe {
+        let dlg: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER)?;
+        let options = dialog_options() | FOS_FILEMUSTEXIST;
+        match op {
+            "pickFolder" => {
+                dlg.SetTitle(w!("Choisir le dossier des sources"))?;
+                dlg.SetOptions(options | FOS_PICKFOLDERS)?;
+            }
+            "pickChoices" => {
+                dlg.SetTitle(w!("Reprendre les choix"))?;
+                dlg.SetOptions(options)?;
+                dlg.SetFileTypes(&[COMDLG_FILTERSPEC {
+                    pszName: w!("Fichier de choix JSON"),
+                    pszSpec: w!("*.json"),
+                }])?;
+            }
+            _ => {
+                dlg.SetTitle(w!("Choisir les fichiers sources"))?;
+                dlg.SetOptions(options | FOS_ALLOWMULTISELECT)?;
+                dlg.SetFileTypes(&[COMDLG_FILTERSPEC {
+                    pszName: w!("Fichiers de configuration (JSON, CSV, TXT)"),
+                    pszSpec: w!("*.json;*.csv;*.txt"),
+                }])?;
+            }
+        }
+        dlg.Show(Some(owner))?;
+        let items = dlg.GetResults()?;
+        let count = items.GetCount()?;
+        if count as usize > waptext_config::MAX_CANDIDATES {
+            return Ok(Vec::new());
+        }
+        (0..count).map(|i| path_of(items.GetItemAt(i)?)).collect()
+    }
+}
+
 fn choose(owner: HWND, format: Export) -> WinResult<PathBuf> {
     unsafe {
         // Déjà dans l'appartement STA de la fenêtre.
-        let options = FOS_FORCEFILESYSTEM
-            | FOS_NOCHANGEDIR
-            | FOS_NODEREFERENCELINKS
-            | FOS_PATHMUSTEXIST
-            | FOS_DONTADDTORECENT;
         let dlg: IFileDialog = CoCreateInstance(&FileSaveDialog, None, CLSCTX_INPROC_SERVER)?;
-        dlg.SetOptions(options | FOS_NOTESTFILECREATE | FOS_STRICTFILETYPES)?;
+        dlg.SetOptions(dialog_options() | FOS_NOTESTFILECREATE | FOS_STRICTFILETYPES)?;
         match format {
             Export::Master => {
                 dlg.SetTitle(w!(
@@ -54,64 +99,18 @@ fn choose(owner: HWND, format: Export) -> WinResult<PathBuf> {
             }
         };
         dlg.Show(Some(owner))?;
-        let chosen = dlg.GetResult()?.GetDisplayName(SIGDN_FILESYSPATH)?;
-        let text = chosen.to_string();
-        CoTaskMemFree(Some(chosen.0.cast()));
-        Ok(PathBuf::from(text?))
+        path_of(dlg.GetResult()?)
     }
 }
 
 fn local_destination(path: &Path, format: Export) -> bool {
-    let mut parts = path.components();
-    let Some(Component::Prefix(prefix)) = parts.next() else {
-        return false;
-    };
-    let Prefix::Disk(letter) = prefix.kind() else {
-        return false;
-    };
     let allowed_name = match format {
         Export::Archive => path
             .extension()
             .is_some_and(|ext| ext.eq_ignore_ascii_case("zip")),
         Export::Master => path.file_name().is_some_and(|name| name == MASTER_NAME),
     };
-    if parts.next() != Some(Component::RootDir)
-        || !allowed_name
-        || !parts.all(|part| {
-            let Component::Normal(name) = part else {
-                return false;
-            };
-            let Some(name) = name.to_str() else {
-                return false;
-            };
-            !name.ends_with(['.', ' '])
-                && !name.chars().any(|c| {
-                    c == ':'
-                        || c.is_control()
-                        || matches!(c,'\u{202a}'..='\u{202e}'|'\u{2066}'..='\u{2069}')
-                })
-        })
-    {
-        return false;
-    }
-    let root = HSTRING::from(format!("{}:\\", char::from(letter)));
-    if !matches!(
-        unsafe { GetDriveTypeW(&root) },
-        DRIVE_FIXED | DRIVE_REMOVABLE
-    ) {
-        return false;
-    }
-    // Ne pas suivre les jonctions ou les liens vers une ressource réseau.
-    path.ancestors()
-        .skip(1)
-        .collect::<Vec<_>>()
-        .into_iter()
-        .rev()
-        .all(|dir| {
-            std::fs::symlink_metadata(dir).is_ok_and(|m| {
-                m.is_dir() && m.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT.0 == 0
-            })
-        })
+    allowed_name && waptext_config::local_path(path)
 }
 
 fn save(owner: HWND, format: Export, bytes: &[u8]) -> Result<(PathBuf, u64), String> {
@@ -161,6 +160,23 @@ pub fn run() -> Result<(), String> {
         Session::installed(),
         Session::handle,
         move |owner, session, raw| {
+            // Le dialogue a pour propriétaire la fenêtre native. Énumération,
+            // lectures et contrôles sont délégués au fil d’analyse.
+            if let Some(op) = waptext_config::pick_command(raw) {
+                return match pick(owner, op) {
+                    Ok(paths) => {
+                        recent = None;
+                        session.selected_paths(paths);
+                        None
+                    }
+                    Err(err) if err.code() == HRESULT::from_win32(ERROR_CANCELLED.0) => {
+                        Some(json!({"ok":true,"cancelled":true}))
+                    }
+                    Err(_) => Some(
+                        json!({"ok":false,"error":"Impossible d’ouvrir la sélection Windows. Réessayez depuis un dossier local."}),
+                    ),
+                };
+            }
             // Seule cette commande fixe peut réutiliser la destination du sélecteur natif.
             if raw == r#"{"op":"openFolder"}"# {
                 return Some(match recent.as_ref() {

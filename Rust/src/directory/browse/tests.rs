@@ -179,6 +179,105 @@ fn list_checks_scope_type_and_identifiers() {
     let q = Request::parse(&v).unwrap();
     assert!(Rows::new(&q).push(sample("Group")).is_err());
 }
+
+fn identity(kind: &str) -> Value {
+    json!({"action":"DirectoryBrowse","op":"identity","kind":kind,
+        "id":"04030201-0605-0807-090A-0B0C0D0E0F10"})
+}
+
+#[test]
+fn identity_uses_only_the_binary_guid_type_and_authorized_root() {
+    let request = identity("computer");
+    let q = Request::parse(&request).unwrap();
+    assert_eq!(q.base, root());
+    assert!(q.recursive && q.id.is_none() && q.nested.is_none());
+    assert_eq!(
+        q.filter(),
+        r"(&(objectCategory=computer)(objectGUID=\01\02\03\04\05\06\07\08\09\0a\0b\0c\0d\0e\0f\10))"
+    );
+    let mut metacharacters = identity("user");
+    metacharacters["id"] = json!("2928002a-005c-0000-0000-000000000000");
+    assert_eq!(
+        Request::parse(&metacharacters).unwrap().filter(),
+        r"(&(&(objectCategory=person)(objectClass=user))(objectGUID=\2a\00\28\29\5c\00\00\00\00\00\00\00\00\00\00\00))"
+    );
+    for key in [
+        "target",
+        "base",
+        "dn",
+        "filter",
+        "query",
+        "recursive",
+        "prefix",
+        "key",
+    ] {
+        let mut bad = request.clone();
+        bad[key] = json!("");
+        assert!(Request::parse(&bad).is_err(), "{key}");
+    }
+    for kind in ["", "all", "ou", "container", "*"] {
+        assert!(Request::parse(&identity(kind)).is_err());
+    }
+    for id in [
+        "",
+        "00000000-0000-0000-0000-000000000000",
+        "04030201-0605-0807-090A-0B0C0D0E0F1*",
+        "04030201-0605-0807-090A-0B0C0D0E0Fé",
+        "0403020106050807090A0B0C0D0E0F10",
+    ] {
+        let mut bad = request.clone();
+        bad["id"] = json!(id);
+        assert!(Request::parse(&bad).is_err(), "{id}");
+    }
+}
+
+#[test]
+fn identity_tracks_one_moved_or_renamed_object_without_accepting_replacements() {
+    for (kind, category) in [
+        ("user", "Person"),
+        ("computer", "Computer"),
+        ("group", "Group"),
+    ] {
+        let q = Request::parse(&identity(kind)).unwrap();
+        let matching = || {
+            let mut item = sample(category);
+            item.guid = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16];
+            item.dn = format!("CN=Nouveau,OU=Destination,OU=Essai,{}", root());
+            item.name = "Nouveau".into();
+            item
+        };
+        let mut rows = Rows::new(&q);
+        rows.push(matching()).unwrap();
+        let reply = rows.finish().unwrap();
+        assert_eq!(reply["op"], "list");
+        assert_eq!(reply["base"], root());
+        assert_eq!(reply["partial"], false);
+        assert_eq!(reply["rows"].as_array().unwrap().len(), 1);
+        let row = &reply["rows"][0];
+        assert_eq!(row["id"], "04030201-0605-0807-090a-0b0c0d0e0f10");
+        assert_eq!(row["dn"], matching().dn);
+        assert_eq!(row["kind"], kind);
+        assert!(row.get("groups").is_none());
+        assert!(Rows::new(&q).finish().is_err());
+        let mut outside = matching();
+        outside.dn = "CN=Nouveau,OU=Autre,DC=ailleurs,DC=invalid".into();
+        assert!(Rows::new(&q).push(outside).is_err());
+        let mut recreated = matching();
+        recreated.guid[0] = 77;
+        assert!(Rows::new(&q).push(recreated).is_err());
+        let mut wrong = matching();
+        wrong.category = if kind == "group" {
+            "CN=Person"
+        } else {
+            "CN=Group"
+        }
+        .into();
+        assert!(Rows::new(&q).push(wrong).is_err());
+        let mut rows = Rows::new(&q);
+        rows.push(matching()).unwrap();
+        assert!(rows.push(matching()).is_err());
+    }
+}
 #[test]
 fn tree_uses_direct_branches_only() {
     let v = json!({"action":"DirectoryBrowse","op":"tree","base":""});

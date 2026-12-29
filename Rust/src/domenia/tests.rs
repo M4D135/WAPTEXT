@@ -965,6 +965,102 @@ fn arbre_synthetique() {
         )
         .unwrap();
     assert!(field(&list, "html").contains("Aucun objet visible"));
+    // Second parcours du même écran. Seul le double de test reçoit les
+    // demandes internes. Les relevés demeurent dans ce vecteur de test.
+    let mut explorer = State::default();
+    let mut records: Vec<Value> = Vec::new();
+    let mut user = account(false);
+    user["pwdNever"] = json!(true);
+    let mut other = user.clone();
+    other["id"] = json!("22222222-2222-4222-8222-222222222222");
+    other["name"] = json!("Autre exemple");
+    other["account"] = json!("exemple2");
+    other["locked"] = json!(false);
+    let mut unknown = user.clone();
+    unknown["id"] = json!("33333333-3333-4333-8333-333333333333");
+    unknown["name"] = json!("État inconnu");
+    unknown["account"] = json!("exemple3");
+    unknown["pwdNever"] = Value::Null;
+    let base = &crate::enterprise::active().scope;
+    let direct = format!("CN=Lecture directe,{base}");
+    let indirect = format!("CN=Équipe indirecte,{base}");
+    let mut detail = user.clone();
+    detail["groups"] = json!([direct]);
+    detail["groupsPartial"] = json!(false);
+    for (name, action, calls) in [
+        ("users", json!({"op":"list","kind":"user","match":"exact","query":""}), 1),
+        ("combined", json!({"op":"filter","column":"account","filter":"exemple","sort":"name",
+            "state":"enabled","lock":"locked","expiry":"","passwordState":"pwdNever","presence":"",
+            "modified":"","changes":""}), 0),
+        ("peekUser", json!({"op":"peek","key":"0"}), 0),
+        ("userCard", json!({"op":"detail"}), 1),
+        ("audit", json!({"op":"lockouts"}), 1),
+        ("nested", json!({"op":"nestedGroups","key":"groups"}), 1),
+        ("searchSaved", json!({"op":"saveSearch"}), 1),
+        ("cardSaved", json!({"op":"saveCard"}), 1),
+        ("records", json!({"op":"records"}), 1),
+    ] {
+        let mut count = 0;
+        let mut view = explorer.run(&action, &[], &[], &mut |q| {
+            count += 1;
+            match name {
+                "users" => {
+                    assert_eq!(q, &json!({"action":"DirectoryBrowse","op":"list","kind":"user",
+                        "base":"","prefix":false,"query":"","recursive":false}));
+                    Ok(answer("list", &[user.clone(), other.clone(), unknown.clone()]))
+                }
+                "userCard" => {
+                    assert_eq!(q, &json!({"action":"DirectoryBrowse","op":"detail","kind":"user",
+                        "dn":user["dn"],"id":user["id"]}));
+                    Ok(answer("detail", std::slice::from_ref(&detail)))
+                }
+                "audit" => {
+                    assert_eq!(q, &json!({"action":"DirectoryLockouts","dn":user["dn"],
+                        "id":user["id"],"account":user["account"]}));
+                    Ok(json!({"id":user["id"],"source":"dc.example.invalid","limited":false,
+                        "rows":[{"when":"10:42:00 UTC","caller":"PC-TEMOIN"}]}))
+                }
+                "nested" => {
+                    assert_eq!(q, &json!({"action":"DirectoryBrowse","op":"nestedGroups","key":"groups",
+                        "id":user["id"],"dn":user["dn"],"kind":"user"}));
+                    Ok(json!({"op":"nestedGroups","key":"groups","id":user["id"],"dn":user["dn"],
+                        "direct":[direct],"paths":[[direct,indirect]],"partial":false,
+                        "limited":false,"cycles":0,"reads":3}))
+                }
+                "searchSaved" | "cardSaved" => {
+                    assert_eq!(q["action"], "DirectoryRecords");
+                    assert_eq!(q["op"], "save");
+                    let mut item = q["item"].clone();
+                    if name == "searchSaved" {
+                        assert_eq!(item["type"], "search");
+                        assert_eq!(item["filter"]["lock"], "locked");
+                        assert_eq!(item["filter"]["passwordState"], "pwdNever");
+                    } else {
+                        assert_eq!(item["type"], "card");
+                        assert_eq!(item["groups"], json!([direct]));
+                    }
+                    assert!(!item.to_string().contains("PC-TEMOIN"));
+                    assert!(!item.to_string().contains("Équipe indirecte"));
+                    item["time"] = json!(1_750_000_000);
+                    item["token"] = json!(name);
+                    records.push(item);
+                    Ok(json!(records))
+                }
+                "records" => {
+                    assert_eq!(q, &json!({"action":"DirectoryRecords","op":"read"}));
+                    Ok(json!(records))
+                }
+                _ => panic!("Aucun appel d’annuaire attendu sur cette étape locale"),
+            }
+        }).unwrap();
+        assert_eq!(count, calls, "{name}");
+        view["module"] = json!("Annuaire");
+        view["revision"] = json!(0);
+        views[name] = view;
+    }
+    assert!(field(&views["combined"], "html").contains("1 sur 3 objets"));
+    assert!(field(&views["nested"], "html").contains("Équipe indirecte"));
+    assert!(field(&views["records"], "html").contains("Groupes directs"));
     if let Some(path) = std::env::var_os("WX_FIXTURES") {
         let mut state = State::default();
         let mut view = account_panel(&mut state, &account(false));
@@ -1014,4 +1110,108 @@ fn branch_refresh_keeps_valid_descendants_and_discards_replaced_guids() {
                 .is_err());
         }
     }
+}
+
+#[test]
+fn guided_filters_keep_only_known_user_states_and_restore_all_criteria() {
+    let mut matching = account(false);
+    matching["enabled"] = json!(false);
+    matching["pwdNever"] = json!(true);
+    matching["accountExpiry"] = json!("expired");
+    matching["changedDays"] = json!(6);
+    let mut unknown = matching.clone();
+    unknown["id"] = json!("unknown");
+    unknown["locked"] = Value::Null;
+    unknown["pwdNever"] = Value::Null;
+    let mut group = matching.clone();
+    group["id"] = json!("group");
+    group["kind"] = json!("group");
+    let mut s = State::default();
+    list(&mut s, &[matching, unknown, group], &[]);
+    let input = json!({"op":"filter","column":"account","filter":"EXEMPLE","state":"disabled",
+        "expiry":"expired","lock":"locked","passwordState":"pwdNever","modified":"week","sort":"account"});
+    let panel = local(&mut s, input.clone(), &[]);
+    let html = field(&panel, "html");
+    assert!(html.contains("1 sur 3 objets") && html.contains("Combiner les critères"));
+    assert!(html.contains(r#"value="pwdNever" selected"#));
+    let f = &s.current().unwrap().filter;
+    let stored = f.criteria();
+    assert!(stored.get("op").is_none());
+    for (key, value) in stored.as_object().unwrap() {
+        assert_eq!(input[key], *value);
+    }
+    assert_eq!(stored.as_object().unwrap().len(), 8);
+    assert_eq!(Filter::read(&stored).criteria(), stored);
+    local(&mut s, json!({"op":"filter","lock":"unlocked"}), &[]);
+    assert!(s.current().unwrap().filtered(&Index::new(&[])).is_empty());
+    local(&mut s, json!({"op":"filter","lock":"lockUnknown"}), &[]);
+    assert_eq!(s.current().unwrap().filtered(&Index::new(&[]))[0].0, 1);
+    let reset = local(&mut s, json!({"op":"filter"}), &[]);
+    assert!(field(&reset, "html").contains("3 sur 3 objets"));
+}
+
+#[test]
+fn guided_computer_filters_preserve_ambiguity_and_absent_inventory() {
+    let mut machines = (1..=4).map(object).collect::<Vec<_>>();
+    for (row, age) in machines.iter_mut().zip([Some(90), Some(89), None, Some(180)]) {
+        row["lastLogonDays"] = json!(age);
+    }
+    let hosts = vec![host(1, ""), host(4, ""), host(4, "")];
+    let mut s = State::default();
+    list(&mut s, &machines, &hosts);
+    let panel = local(
+        &mut s,
+        json!({"op":"filter","facet":"computer","presence":"linked","column":"unit",
+            "filter":"PARIS","activity":"inactive90"}),
+        &hosts,
+    );
+    assert!(field(&panel, "html").contains("1 sur 4 objets"));
+    assert_eq!(local(&mut s, json!({"op":"focus"}), &hosts)["focus"], json!([0]));
+    let index = Index::new(&hosts);
+    for (key, value, expected) in [
+        ("sort", "activity", vec![3, 0, 1, 2]),
+        ("presence", "ambiguous", vec![3]),
+        ("presence", "missing", vec![1, 2]),
+        ("activity", "inactive90", vec![0, 3]),
+        ("activity", "inactive180", vec![3]),
+        ("activity", "undated", vec![2]),
+    ] {
+        local(&mut s, json!({"op":"filter",(key):value}), &hosts);
+        let matched = s.current().unwrap().filtered(&index);
+        assert_eq!(matched.iter().map(|(i, _)| *i).collect::<Vec<_>>(), expected);
+    }
+    local(&mut s, json!({"op":"filter","facet":"missing"}), &[]);
+    assert!(s.current().unwrap().filtered(&Index::new(&[])).is_empty());
+    local(&mut s, json!({"op":"filter","column":"unit","filter":"PC-1"}), &hosts);
+    assert!(s.current().unwrap().filtered(&index).is_empty());
+}
+
+#[test]
+fn elapsed_days_alone_are_not_directory_changes() {
+    let mut rows = vec![object(1), object(2)];
+    for row in &mut rows {
+        row["changed"] = json!("2026-01-01T10:00:00Z");
+        row["changedDays"] = json!(0);
+        row["lastLogonDays"] = json!(89);
+    }
+    let mut s = State::default();
+    list(&mut s, &rows, &[]);
+    let criteria = json!({"op":"filter","changes":"unchanged","activity":"inactive90"});
+    local(&mut s, criteria.clone(), &[]);
+    let index = Index::new(&[]);
+    assert!(s.current().unwrap().filtered(&index).is_empty());
+    rows[0]["changedDays"] = json!(1);
+    rows[0]["lastLogonDays"] = json!(90);
+    rows[1]["changed"] = json!("2026-01-02T10:00:00Z");
+    s.run(&json!({"op":"refresh"}), &[], &[], &mut |_| Ok(answer("list", &rows))).unwrap();
+    let reading = s.current().unwrap();
+    assert_eq!(reading.changed, BTreeSet::from([1]));
+    assert_eq!(reading.filtered(&index)[0].0, 0);
+    let partial = s.run(&json!({"op":"refresh"}), &[], &[], &mut |_| {
+        let mut reply = answer("list", &rows);
+        reply["partial"] = json!(true);
+        Ok(reply)
+    }).unwrap();
+    assert!(field(&partial, "html").contains("uniquement sur les objets reçus"));
+    assert!(s.current().unwrap().filtered(&index).is_empty());
 }

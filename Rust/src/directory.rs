@@ -13,9 +13,11 @@ pub(crate) fn relation_in_scope(dn: &str) -> bool {
 #[cfg(any(windows, test))]
 #[path = "directory/ldap/card.rs"]
 mod card;
+mod journal;
 mod laps;
 #[cfg(windows)]
 mod ldap;
+mod lockouts;
 pub(crate) mod recovery;
 #[cfg(windows)]
 mod system;

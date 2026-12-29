@@ -351,7 +351,13 @@ impl<'a> Controller<'a> {
                                         "Confirmation de la fiche absente ou expirée.".into()
                                     );
                                 }
-                                return self.directory.recover(req, stop);
+                                return self.directory.recorded_recovery(req, stop);
+                            }
+                            if req["action"] == "DirectoryLockouts" {
+                                return self.directory.lockouts(req, stop);
+                            }
+                            if req["action"] == "DirectoryRecords" {
+                                return self.directory.records(req);
                             }
                             if req["action"] != "DirectoryBrowse" || stop() {
                                 return Err("Consultation interrompue.".into());
@@ -430,7 +436,11 @@ impl<'a> Controller<'a> {
                 ) {
                     ops::validate(string(&v["target"]))?;
                 }
-                let mut result = self.directory.run(v)?;
+                let mut result = if matches!(action, "Move" | "Rename") {
+                    self.directory.recorded_plan(v)?
+                } else {
+                    self.directory.run(v)?
+                };
                 if matches!(
                     action,
                     "UseAccount"

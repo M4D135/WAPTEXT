@@ -22,6 +22,7 @@ enum Entry {
     Sites,
     Company,
     Campaign,
+    Directory,
     Supervision,
 }
 
@@ -45,6 +46,32 @@ pub(crate) fn update_receipts<T>(
         let sealed = crate::native::seal_receipts(&next)?;
         storage::write(Entry::Campaign, &sealed)?;
         if storage::read(Entry::Campaign)?.as_ref() != Some(&sealed) {
+            return Err(REG_ERROR.into());
+        }
+    }
+    Ok(result)
+}
+
+// Les relevés d’annuaire ne font partie d’aucun export portable.
+#[cfg(all(windows, not(test)))]
+pub(crate) fn update_directory<T>(
+    apply: impl FnOnce(&mut Vec<Value>) -> Result<T, String>,
+) -> Result<T, String> {
+    let entry = Entry::Directory;
+    let _guard = storage::lock(entry)?;
+    let raw = storage::read(entry)?;
+    let plain = raw
+        .as_deref()
+        .map(crate::native::unseal_directory)
+        .transpose()?
+        .unwrap_or_else(|| "[]".into());
+    let mut records: Vec<Value> = serde_json::from_str(&plain).map_err(|_| REG_ERROR)?;
+    let result = apply(&mut records)?;
+    let next = serde_json::to_string(&records).map_err(|_| REG_ERROR)?;
+    if next != plain {
+        let sealed = crate::native::seal_directory(&next)?;
+        storage::write(entry, &sealed)?;
+        if storage::read(entry)?.as_ref() != Some(&sealed) {
             return Err(REG_ERROR.into());
         }
     }
@@ -342,9 +369,12 @@ fn decode(entry: Entry, text: Option<String>) -> Result<Vec<Value>, String> {
     match entry {
         Entry::Pins => pin_list(&value["pins"], None).map_err(|_| CORRUPT.into()),
         Entry::Views => view_list(&value["views"]),
-        Entry::Style | Entry::Sites | Entry::Company | Entry::Campaign | Entry::Supervision => {
-            Err(CORRUPT.into())
-        }
+        Entry::Style
+        | Entry::Sites
+        | Entry::Company
+        | Entry::Campaign
+        | Entry::Directory
+        | Entry::Supervision => Err(CORRUPT.into()),
     }
 }
 
@@ -810,6 +840,7 @@ mod storage {
             Entry::Sites => w!("Sites"),
             Entry::Company => w!("Company"),
             Entry::Campaign => w!("CampaignReceipts"),
+            Entry::Directory => w!("DirectoryHistory"),
             Entry::Supervision => w!("Supervision"),
         }
     }
@@ -839,6 +870,7 @@ mod storage {
             Entry::Sites => w!("Local\\DEMO00-WAPTEXT-Sites"),
             Entry::Company => w!("Local\\DEMO00-WAPTEXT-Company"),
             Entry::Campaign => w!("Global\\DEMO00-WAPTEXT-Campaign"),
+            Entry::Directory => w!("Global\\DEMO00-WAPTEXT-Directory"),
             Entry::Supervision => w!("Local\\DEMO00-WAPTEXT-Supervision"),
         };
         unsafe {

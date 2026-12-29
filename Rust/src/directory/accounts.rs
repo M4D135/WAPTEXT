@@ -274,6 +274,14 @@ impl Directory {
         }
         run(self.account.as_ref())
     }
+    pub(super) fn directory_profile(&self) -> &str {
+        self.bindings
+            .profiles
+            .iter()
+            .find(|r| Scope::Directory.matches(r))
+            .map(|r| field(r, "id"))
+            .unwrap_or(&self.active)
+    }
     pub(super) fn with_account<T>(
         &self,
         scope: Scope,

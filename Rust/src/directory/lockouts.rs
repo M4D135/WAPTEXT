@@ -1,0 +1,358 @@
+//! Consultation explicite des verrouillages récents d’un seul utilisateur.
+//! Le pont ne fournit ni serveur, ni SID, ni filtre de journal.
+use super::{active, browse, json, permitted, Data, Directory, Duration, Instant, Result, Value};
+
+const INVALID: &str = "Relisez la fiche utilisateur avant de consulter les verrouillages.";
+const UNREADABLE: &str = "Événement de verrouillage incomplet ou inattendu. Lecture interrompue.";
+const TIMEOUT: &str = "Délai de consultation du journal Sécurité dépassé. Résultat indéterminé.";
+const LIMIT: usize = 20;
+
+fn prepare(v: &Value) -> Result<(browse::Request, &str)> {
+    if v["action"] != "DirectoryLockouts" || v.as_object().map(|o| o.len()) != Some(4) {
+        return Err(INVALID.into());
+    }
+    let account = v["account"]
+        .as_str()
+        .filter(|s| !s.trim().is_empty() && s.len() <= 512 && !s.chars().any(char::is_control))
+        .ok_or(INVALID)?;
+    let request = browse::Request::parse(&json!({
+        "action":"DirectoryBrowse","op":"detail","kind":"user","id":v["id"],"dn":v["dn"]
+    }))?;
+    Ok((request, account))
+}
+
+fn hostname(name: &str) -> bool {
+    name.len() <= 253
+        && name.split('.').all(|label| {
+            !label.is_empty()
+                && label.len() <= 63
+                && !label.starts_with('-')
+                && !label.ends_with('-')
+                && label
+                    .bytes()
+                    .all(|c| c.is_ascii_alphanumeric() || c == b'-')
+        })
+}
+
+fn controller(name: &str, domain: &str) -> bool {
+    hostname(name)
+        && name
+            .split_once('.')
+            .is_some_and(|(_, suffix)| suffix.eq_ignore_ascii_case(domain))
+}
+
+// SID de domaine S-1-5-21-D1-D2-D3-RID. L’autorité est en grand-boutiste,
+// les cinq sous-autorités en petit-boutiste. Aucune chaîne de la vue n’entre
+// dans la requête XPath.
+fn sid_text(bytes: &[u8]) -> Result<String> {
+    let bad = "Identifiant de sécurité absent ou incompatible avec un compte du domaine.";
+    if bytes.len() != 28 || bytes[..12] != [1, 5, 0, 0, 0, 0, 0, 5, 21, 0, 0, 0] {
+        return Err(bad.into());
+    }
+    let n = |i: usize| u32::from_le_bytes([bytes[i], bytes[i + 1], bytes[i + 2], bytes[i + 3]]);
+    if n(24) == 0 {
+        return Err(bad.into());
+    }
+    Ok(format!("S-1-5-21-{}-{}-{}-{}", n(12), n(16), n(20), n(24)))
+}
+
+fn filter(sid: &[u8]) -> Result<String> {
+    let sid = sid_text(sid)?;
+    Ok(format!("*[System[Provider[@Name='Microsoft-Windows-Security-Auditing'] and EventID=4740 and TimeCreated[timediff(@SystemTime) >= 0 and timediff(@SystemTime) <= 86400000]] and EventData[Data[@Name='TargetSid']='{sid}']]"))
+}
+
+fn event(expected: &str, received: &str, ticks: u64, caller: &str) -> Data {
+    if received != expected {
+        return Err(UNREADABLE.into());
+    }
+    let t = super::recovery::filetime(&ticks.to_string()).ok_or(UNREADABLE)?;
+    let when = format!(
+        "{:02}/{:02}/{} · {:02}:{:02}:{:02} UTC",
+        t.day(),
+        t.month() as u8,
+        t.year(),
+        t.hour(),
+        t.minute(),
+        t.second()
+    );
+    let caller = if hostname(caller) { caller } else { "" };
+    Ok(json!({"when":when,"caller":caller}))
+}
+
+impl Directory {
+    pub(crate) fn lockouts(&mut self, v: &Value, stop: &(dyn Fn() -> bool + Sync)) -> Data {
+        self.expire();
+        permitted(false)?;
+        let (request, account) = prepare(v)?;
+        if stop() {
+            return Err(browse::CANCELLED.into());
+        }
+        #[cfg(not(windows))]
+        {
+            let _ = (request, account);
+            Err(super::WINDOWS.into())
+        }
+        #[cfg(windows)]
+        self.with_account(super::Scope::Directory, |credential| {
+            if credential.is_some_and(|c| !c.domain_account()) {
+                return Err(super::CREDENTIAL.into());
+            }
+            super::system::with_user(credential, || {
+                let started = Instant::now();
+                let check = || -> Result<()> {
+                    if stop() {
+                        Err(browse::CANCELLED.into())
+                    } else if started.elapsed() >= Duration::from_secs(30) {
+                        Err(TIMEOUT.into())
+                    } else {
+                        Ok(())
+                    }
+                };
+                let (dc, sid) = super::ldap::lockout_target(&request, account, &check)?;
+                check()?;
+                if !controller(&dc, &active().domain) {
+                    return Err(
+                        "Contrôleur non identifié dans le domaine actif. Journal non consulté."
+                            .into(),
+                    );
+                }
+                let mut result = journal::read(&dc, &sid, &check)?;
+                check()?;
+                result["id"] = v["id"].clone();
+                Ok(result)
+            })
+        })
+    }
+}
+
+#[cfg(windows)]
+mod journal {
+    use super::*;
+    use windows::core::{w, Error, HRESULT, HSTRING, PWSTR};
+    use windows::Win32::Security::{GetLengthSid, IsValidSid};
+    use windows::Win32::System::EventLog::*;
+
+    struct Handle(EVT_HANDLE);
+    impl Drop for Handle {
+        fn drop(&mut self) {
+            unsafe {
+                let _ = EvtClose(self.0);
+            }
+        }
+    }
+
+    fn failure(error: Error) -> String {
+        let code = error.code();
+        let is = |n| code == HRESULT::from_win32(n);
+        if is(5) {
+            "Accès refusé au journal Sécurité du contrôleur. Vérifiez le droit de lecture du compte d’annuaire.".into()
+        } else if is(1326) || is(1909) {
+            "Authentification refusée pour la lecture du journal Sécurité. Vérifiez le compte d’annuaire.".into()
+        } else if is(1460) || is(258) {
+            TIMEOUT.into()
+        } else {
+            "Journal Sécurité du contrôleur indisponible. Vérifiez Kerberos, l’accès distant au journal et les droits du compte.".into()
+        }
+    }
+
+    fn text(value: &EVT_VARIANT) -> Result<String> {
+        if value.Type != EvtVarTypeString.0 as u32 {
+            return Err(UNREADABLE.into());
+        }
+        // La chaîne appartient au tampon de rendu et reste valide jusqu’à
+        // la fin du traitement de cet événement.
+        unsafe {
+            let p = value.Anonymous.StringVal;
+            if p.is_null() || p.len() > 512 {
+                return Err(UNREADABLE.into());
+            }
+            p.to_string().map_err(|_| UNREADABLE.into())
+        }
+    }
+
+    fn project(context: &Handle, record: &Handle, expected: &str) -> Data {
+        // Trois propriétés ciblées uniquement. Jamais de texte intégral,
+        // d’identité du sujet, de description localisée ou de XML de l’audit.
+        let mut data = [EVT_VARIANT::default(); 256];
+        let (mut bytes, mut count) = (0, 0);
+        unsafe {
+            EvtRender(
+                Some(context.0),
+                record.0,
+                EvtRenderEventValues.0,
+                std::mem::size_of_val(&data) as u32,
+                Some(data.as_mut_ptr().cast()),
+                &mut bytes,
+                &mut count,
+            )
+            .map_err(failure)?;
+            if count != 3 || data[0].Type != EvtVarTypeFileTime.0 as u32 {
+                return Err(UNREADABLE.into());
+            }
+            let sid = if data[1].Type == EvtVarTypeSid.0 as u32 {
+                let p = data[1].Anonymous.SidVal;
+                if p.0.is_null() || !IsValidSid(p).as_bool() || GetLengthSid(p) != 28 {
+                    return Err(UNREADABLE.into());
+                }
+                sid_text(std::slice::from_raw_parts(p.0.cast::<u8>(), 28))?
+            } else {
+                text(&data[1])?
+            };
+            let caller = if data[2].Type == EvtVarTypeNull.0 as u32 {
+                String::new()
+            } else {
+                text(&data[2])?
+            };
+            event(expected, &sid, data[0].Anonymous.FileTimeVal, &caller)
+        }
+    }
+
+    pub(super) fn read(dc: &str, sid: &[u8], check: &dyn Fn() -> Result<()>) -> Data {
+        let query = HSTRING::from(filter(sid)?);
+        let expected = sid_text(sid)?;
+        let mut server: Vec<u16> = dc.encode_utf16().chain([0]).collect();
+        // Le contexte Windows délégué est déjà actif. Aucun identifiant
+        // explicite ni repli vers une autre méthode d’authentification.
+        let login = EVT_RPC_LOGIN {
+            Server: PWSTR(server.as_mut_ptr()),
+            Flags: EvtRpcLoginAuthKerberos.0,
+            ..Default::default()
+        };
+        let paths = [
+            w!("Event/System/TimeCreated/@SystemTime"),
+            w!("Event/EventData/Data[@Name='TargetSid']"),
+            // Schéma Microsoft de l’événement 4740 : l’ordinateur appelant
+            // est enregistré sous TargetDomainName.
+            w!("Event/EventData/Data[@Name='TargetDomainName']"),
+        ];
+        let mut rows = Vec::new();
+        let mut limited = false;
+        unsafe {
+            let context = Handle(
+                EvtCreateRenderContext(Some(&paths), EvtRenderContextValues.0).map_err(failure)?,
+            );
+            let session = Handle(
+                EvtOpenSession(
+                    EvtRpcLogin,
+                    (&login as *const EVT_RPC_LOGIN).cast(),
+                    None,
+                    None,
+                )
+                .map_err(failure)?,
+            );
+            check()?;
+            let events = Handle(
+                EvtQuery(
+                    Some(session.0),
+                    w!("Security"),
+                    &query,
+                    EvtQueryChannelPath.0 | EvtQueryReverseDirection.0,
+                )
+                .map_err(failure)?,
+            );
+            loop {
+                check()?;
+                let mut record = [0isize];
+                let mut count = 0;
+                match EvtNext(events.0, &mut record, 5000, 0, &mut count) {
+                    Err(e) if e.code() == HRESULT::from_win32(259) => break,
+                    Err(e) => return Err(failure(e)),
+                    Ok(()) => (),
+                }
+                let handle = Handle(EVT_HANDLE(record[0]));
+                if count != 1 || handle.0.is_invalid() {
+                    return Err(UNREADABLE.into());
+                }
+                if rows.len() == LIMIT {
+                    limited = true;
+                    break;
+                }
+                rows.push(project(&context, &handle, &expected)?);
+            }
+        }
+        Ok(json!({"source":dc,"rows":rows,"limited":limited}))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn request() -> Value {
+        json!({"action":"DirectoryLockouts","account":"exemple",
+            "dn":format!("CN=Exemple,OU=Test,{}",active().scope),
+            "id":"01010101-0101-0101-0101-010101010101"})
+    }
+    fn sid() -> Vec<u8> {
+        let mut data = vec![1, 5, 0, 0, 0, 0, 0, 5];
+        for n in [21u32, 100, 200, 300, 1234] {
+            data.extend(n.to_le_bytes());
+        }
+        data
+    }
+    #[test]
+    fn only_a_scoped_user_and_no_external_target() {
+        let raw = request();
+        assert!(prepare(&raw).is_ok());
+        for (k, v) in [
+            ("server", "dc.example.test"),
+            ("sid", "other"),
+            ("query", "*"),
+            ("kind", "group"),
+            ("dn", "CN=Outside,DC=elsewhere"),
+            ("account", ""),
+            ("id", "invalid"),
+        ] {
+            let mut bad = raw.clone();
+            bad[k] = json!(v);
+            assert!(prepare(&bad).is_err());
+        }
+        assert_eq!(
+            Directory::default().lockouts(&raw, &|| true),
+            Err(browse::CANCELLED.into())
+        );
+    }
+    #[test]
+    fn controller_must_belong_to_the_same_domain() {
+        for name in [
+            "example.test",
+            "dc.other.example.test",
+            "dc.example.test.invalid",
+            "dc\\path.example.test",
+            "dc..example.test",
+            "dc.example.test:42",
+            ".example.test",
+            "",
+        ] {
+            assert!(!controller(name, "example.test"));
+        }
+        assert!(controller("DC-1.EXAMPLE.TEST", "example.test"));
+    }
+    #[test]
+    fn single_user_audit_and_no_fields_from_other_events() {
+        let raw = sid();
+        let expected = "S-1-5-21-100-200-300-1234";
+        assert_eq!(sid_text(&raw).unwrap(), expected);
+        let query = filter(&raw).unwrap();
+        assert!(
+            query.contains("EventID=4740")
+                && query.contains("86400000")
+                && query.contains(expected)
+        );
+        let mut bad = raw.clone();
+        bad[1] = 4;
+        assert!(filter(&bad).is_err() && filter(&raw[..27]).is_err());
+        let tick = 116_444_736_010_000_000;
+        assert!(event(expected, "different", tick, "PC-1").is_err());
+        assert!(event(expected, expected, 0, "PC-1").is_err());
+        assert_eq!(
+            event(expected, expected, tick, "PC-1").unwrap(),
+            json!({"when":"01/01/1970 · 00:00:01 UTC","caller":"PC-1"})
+        );
+        for caller in ["<tag>", "-", "line\nbreak", "a/b", ""] {
+            assert_eq!(
+                event(expected, expected, tick, caller).unwrap()["caller"],
+                ""
+            );
+        }
+    }
+}

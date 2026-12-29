@@ -8,10 +8,23 @@ const samples=path.join(__dirname,'Exemples');
  try {
   const page=await browser.newPage({viewport:{width:1380,height:940}});
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
+  const dialogs=[],nativeRequests=[];
   let preview, exported=0, verified=false, master, direct=0, cancel=false, incomplete=false, written=0, opened=0;
   const jsonPath='C:\\Exemples & essais\\Équipe\\WAPTEXT-Master.json',zipPath='C:\\Exemples & essais\\Atelier.zip';
   await page.exposeFunction('invokeRust',raw=>{
     const op=JSON.parse(raw).op,zip=op==='export',json=op==='master';
+    if(op.startsWith('pick')){
+      assert.equal(raw,JSON.stringify({op}));
+      const [expected,reply]=dialogs.shift();
+      assert.equal(op,expected);
+      return reply
+    }
+    const request=JSON.parse(raw);
+    if(request.files?.some(Number.isInteger)){
+      nativeRequests.push([op,request.files]);
+      request.files=request.files.map(id=>fs.readFileSync(path.join(samples,['cartographie.csv','parametres.txt','preferences.txt'][id-1]),'utf8'));
+      raw=JSON.stringify(request)
+    }
     if(op==='openFolder'){
       assert.equal(raw,'{"op":"openFolder"}');
       opened++;return {ok:true,opened:true}
@@ -47,6 +60,28 @@ const samples=path.join(__dirname,'Exemples');
     window.chrome.webview={addEventListener:(_,f)=>receive=f,postMessage:async raw=>receive({data:await window.invokeRust(raw)})}
   });
   await page.goto(require('node:url').pathToFileURL(path.join(__dirname,'src/index.html')).href);
+  // Sélection WebView simulée. La source décochée ne part jamais à l’analyse.
+  dialogs.push(
+    ['pickFiles',{ok:true,files:[{source:1,name:'lieux.csv',size:128},{source:2,name:'codes.txt',size:512}]}],
+    ['pickFiles',{ok:true,files:[{source:3,name:'theme.txt',size:140}]}],
+    ['pickFolder',{ok:true,files:[{source:4,name:'hors.txt',size:12,webkitRelativePath:'Exemples/hors.txt'}]}],
+    ['pickFiles',{ok:true,cancelled:true}],
+    ['pickChoices',{ok:true,choices:{theme:'dark',policy:'complete',links:{},codes:{}}}]
+  );
+  const pick=async selector=>{
+    await page.click(selector);
+    await page.waitForFunction(()=>!document.querySelector('main').inert)
+  };
+  await pick('#pickFiles');await pick('#pickFiles');await pick('#pickFolder');
+  assert.equal(await page.locator('#fileList input:checked').count(),3);
+  assert.match(await page.textContent('#fileList'),/Exemples\/hors.txt/);
+  await pick('#preview');assert(await page.isEnabled('#master'));
+  await pick('#pickFiles');assert(await page.isEnabled('#master'));
+  cancel=true;await pick('#master');
+  assert.deepEqual(nativeRequests,[['preview',[1,2,3]],['verify',[1,2,3]]]);
+  await pick('#resume');assert.equal(await page.inputValue('#theme'),'dark');
+  await pick('#discard');assert.equal(await page.locator('#fileList input').count(),0);
+  await pick('#reset');assert.deepEqual(dialogs,[]);assert.deepEqual(errors,[]);
   const checkReceipt=async expected=>{
     assert.equal(await page.inputValue('#exportPath'),expected);
     assert.equal(await page.isVisible('#exportReceipt'),!!expected);

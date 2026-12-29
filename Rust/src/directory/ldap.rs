@@ -1,6 +1,8 @@
 //! WinLDAP v3 signé et chiffré. Connexion unique par opération en contexte
 //! Windows du technicien. Les bases, projections et filtres sont définis ici.
 use super::*;
+mod lockouts_reader;
+pub(super) use lockouts_reader::lockout_target;
 pub(crate) mod reader;
 mod recovery;
 use reader::{ok, Entry, Session, Values, INVALID};
@@ -52,14 +54,20 @@ impl Entry {
     fn card_groups(&self) -> card::Groups {
         self.relations("memberOf")
     }
-    // Une seule tranche de memberOf ou member. L’AD peut suffixer la projection
-    // retournée par 0-* (dernière tranche) ou par 0-499 (suite possible).
-    // Une valeur absente peut aussi provenir des droits de lecture du compte.
+    // La fiche courante reste une lecture rapide, limitée à la première tranche.
     fn relations(&self, attr: &str) -> card::Groups {
-        let last = format!("{attr};range=0-*");
-        let page = format!("{attr};range=0-499");
+        let (mut groups, more) = self.relation_range(attr, 0);
+        groups.partial |= more;
+        groups
+    }
+    // Une valeur absente peut aussi provenir des droits de lecture. Ne jamais
+    // traiter la projection sans suffixe comme une tranche de continuation.
+    fn relation_range(&self, attr: &str, start: usize) -> (card::Groups, bool) {
+        let last = format!("{attr};range={start}-*");
+        let page = format!("{attr};range={start}-{}", start + card::GROUP_LIMIT - 1);
         let mut groups = card::Groups::default();
-        for (attr, more) in [(last.as_str(), false), (page.as_str(), true), (attr, false)] {
+        let names = [(last.as_str(), false), (page.as_str(), true), (attr, false)];
+        for (attr, more) in names.into_iter().take(if start == 0 { 3 } else { 2 }) {
             unsafe {
                 let ptr = ldap_get_valuesW(self.0, self.1, &HSTRING::from(attr));
                 if ptr.is_null() {
@@ -70,7 +78,7 @@ impl Entry {
                 if count == 0 {
                     continue;
                 }
-                groups.partial = more || count > card::GROUP_LIMIT;
+                groups.partial = count > card::GROUP_LIMIT || (more && count != card::GROUP_LIMIT);
                 for index in 0..count.min(card::GROUP_LIMIT) {
                     let value = *values.0.add(index);
                     if value.is_null() || value.len() > card::GROUP_DN_LIMIT {
@@ -82,11 +90,11 @@ impl Entry {
                         Err(_) => groups.partial = true,
                     }
                 }
-                return groups;
+                return (groups, more && count == card::GROUP_LIMIT);
             }
         }
         groups.partial = true;
-        groups
+        (groups, false)
     }
     fn guid(&self) -> Result<[u8; 16]> {
         let bytes = self.bytes("objectGUID")?.ok_or(INVALID)?;
@@ -415,6 +423,61 @@ impl Session {
 /// fermé de `browse`. Les relations ne sont chargées que pour une fiche.
 pub(super) fn browse(request: &browse::Request, stop: &(dyn Fn() -> bool + Sync)) -> Data {
     let session = Session::open()?;
+    if let Some(direction) = request.nested {
+        let attr = match direction {
+            browse::Direction::Groups => "memberOf",
+            browse::Direction::Members => "member",
+        };
+        let check = || {
+            if stop() {
+                Err(browse::CANCELLED.to_owned())
+            } else {
+                Ok(())
+            }
+        };
+        return browse::nested::walk(request, |base, kind, start| {
+            let range = format!("{attr};range={start}-{}", start + card::GROUP_LIMIT - 1);
+            let keys = [
+                "distinguishedName",
+                "objectGUID",
+                "objectCategory",
+                "uSNChanged",
+                &range,
+            ];
+            let mut page = None;
+            session.visit(
+                base,
+                kind.filter(),
+                &keys,
+                LDAP_SCOPE_BASE,
+                &check,
+                |entry| {
+                    if page.is_some() {
+                        return Err(INVALID.into());
+                    }
+                    let (kind, _) = browse::category(&entry.get("objectCategory")?)?;
+                    let (groups, more) =
+                        if direction == browse::Direction::Members && kind != browse::Kind::Group {
+                            (card::Groups::default(), false)
+                        } else {
+                            entry.relation_range(attr, start)
+                        };
+                    page = Some(browse::nested::Page {
+                        dn: entry.dn()?,
+                        guid: entry.guid()?,
+                        kind,
+                        version: entry.get("uSNChanged")?.parse().ok(),
+                        links: groups.rows,
+                        partial: groups.partial,
+                        more,
+                    });
+                    Ok(true)
+                },
+            )?;
+            check()?;
+            Ok(page)
+        });
+    }
     read(&session, request, stop)
 }
 
@@ -430,6 +493,8 @@ fn read(session: &Session, request: &browse::Request, stop: &(dyn Fn() -> bool +
     let branch = request.kind == browse::Kind::Branch;
     let detail = request.id.is_some();
     let users = matches!(request.kind, browse::Kind::User | browse::Kind::All);
+    let logons =
+        matches!(request.kind, browse::Kind::Computer | browse::Kind::All) || detail && users;
     let members = detail && request.kind == browse::Kind::Group;
     let scope = if detail {
         LDAP_SCOPE_BASE
@@ -463,11 +528,11 @@ fn read(session: &Session, request: &browse::Request, stop: &(dyn Fn() -> bool +
             "displayName",
             "dNSHostName",
             "userAccountControl",
+            "whenChanged",
         ]);
     }
     if detail {
         keys.extend([
-            "whenChanged",
             "operatingSystem",
             "department",
             "physicalDeliveryOfficeName",
@@ -477,6 +542,9 @@ fn read(session: &Session, request: &browse::Request, stop: &(dyn Fn() -> bool +
     if members {
         keys.push("member;range=0-499");
     }
+    if logons {
+        keys.push("lastLogonTimestamp");
+    }
     if users {
         keys.extend([
             "msDS-User-Account-Control-Computed",
@@ -484,11 +552,7 @@ fn read(session: &Session, request: &browse::Request, stop: &(dyn Fn() -> bool +
             "accountExpires",
         ]);
         if detail {
-            keys.extend([
-                "lockoutTime",
-                "msDS-UserPasswordExpiryTimeComputed",
-                "lastLogonTimestamp",
-            ]);
+            keys.extend(["lockoutTime", "msDS-UserPasswordExpiryTimeComputed"]);
         }
     }
     session.visit(
@@ -510,9 +574,9 @@ fn read(session: &Session, request: &browse::Request, stop: &(dyn Fn() -> bool +
                 object.account = entry.get("sAMAccountName")?;
                 object.dns = entry.get("dNSHostName")?;
                 object.flags = entry.get("userAccountControl")?;
+                object.changed = entry.get("whenChanged")?;
             }
             if detail {
-                object.changed = entry.get("whenChanged")?;
                 object.os = entry.get("operatingSystem")?;
                 object.department = entry.get("department")?;
                 object.office = entry.get("physicalDeliveryOfficeName")?;
@@ -521,6 +585,9 @@ fn read(session: &Session, request: &browse::Request, stop: &(dyn Fn() -> bool +
             if members {
                 object.members = entry.relations("member");
             }
+            if logons {
+                object.last_logon = entry.get("lastLogonTimestamp")?;
+            }
             if users {
                 object.computed = entry.get("msDS-User-Account-Control-Computed")?;
                 object.pwd_set = entry.get("pwdLastSet")?;
@@ -528,7 +595,6 @@ fn read(session: &Session, request: &browse::Request, stop: &(dyn Fn() -> bool +
                 if detail {
                     object.lockout = entry.get("lockoutTime")?;
                     object.pwd_expires = entry.get("msDS-UserPasswordExpiryTimeComputed")?;
-                    object.last_logon = entry.get("lastLogonTimestamp")?;
                 }
             }
             rows.push(object)

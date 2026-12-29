@@ -34,7 +34,7 @@ impl Groups {
 
 // AD renvoie whenChanged en UTC au format GeneralizedTime, généralement
 // suffixé par ".0Z". Ne pas présenter une donnée incohérente comme valide.
-pub(super) fn changed(raw: &str) -> Option<String> {
+pub(super) fn changed(raw: &str) -> Option<(String, time::OffsetDateTime)> {
     let stamp = raw.strip_suffix('Z')?;
     let stamp = match stamp.split_once('.') {
         Some((base, fraction))
@@ -54,8 +54,8 @@ pub(super) fn changed(raw: &str) -> Option<String> {
     let h = stamp[8..10].parse().ok()?;
     let m = stamp[10..12].parse().ok()?;
     let s = stamp[12..14].parse().ok()?;
-    Time::from_hms(h, m, s).ok()?;
-    Some(format!("{date}T{h:02}:{m:02}:{s:02}Z"))
+    let utc = date.with_time(Time::from_hms(h, m, s).ok()?).assume_utc();
+    Some((format!("{date}T{h:02}:{m:02}:{s:02}Z"), utc))
 }
 
 pub(super) struct Details {
@@ -80,7 +80,7 @@ impl Details {
             .parse::<u32>()
             .ok()
             .map(|value| value & 0x02 == 0);
-        let date = changed(&self.modified);
+        let date = changed(&self.modified).map(|(iso, _)| iso);
         self.groups.rows.sort_unstable();
         self.groups.rows.dedup();
         let partial = enabled.is_none()

@@ -6,6 +6,8 @@ use super::{in_scope, text, Kind, Request, Result, STALE};
 
 const LIMIT: usize = 32 * 1024 * 1024;
 const INVALID: &str = "Objet d’annuaire non reconnu. Relisez la branche.";
+const UNRESOLVED: &str =
+    "Identité absente ou ambiguë dans le périmètre actuel. Aucune action relancée.";
 const REDUCED: &str =
     "Réponse volumineuse. Précisez l’unité ou la recherche pour obtenir une liste complète.";
 
@@ -39,6 +41,7 @@ fn user_status(row: &mut Value, o: &Object, detail: bool, now: time::OffsetDateT
     let flags = o.flags.parse::<u32>().ok();
     let computed = o.computed.parse::<u32>().ok();
     let never = flags.map(|v| v & 0x10000 != 0);
+    row["pwdNever"] = json!(never);
     row["locked"] = json!(computed.map(|n| n & 0x10 != 0));
     row["pwdExpired"] = json!(computed.map(|n| n & 0x800000 != 0));
     row["mustChange"] = json!(match o.pwd_set.as_str() {
@@ -65,15 +68,58 @@ fn user_status(row: &mut Value, o: &Object, detail: bool, now: time::OffsetDateT
         let date = |s| filetime(s).map(display_utc).unwrap_or_default();
         row["pwdSetAt"] = json!(date(&o.pwd_set));
         row["pwdUntil"] = json!(date(&o.pwd_expires));
-        row["pwdNever"] = json!(never);
         row["lastLogonApprox"] = json!(date(&o.last_logon));
     }
 }
 
-fn guid(bytes: [u8; 16]) -> String {
+fn days_since(when: time::OffsetDateTime, now: time::OffsetDateTime) -> Option<u64> {
+    (when <= now).then(|| (now - when).whole_days() as u64)
+}
+
+fn changed_status(row: &mut Value, raw: &str, now: time::OffsetDateTime) {
+    let (iso, age) = card::changed(raw)
+        .map(|(iso, when)| (iso, days_since(when, now)))
+        .unwrap_or_default();
+    row["changed"] = json!(iso);
+    row["changedDays"] = json!(age);
+}
+
+// lastLogonTimestamp est une approximation répliquée par AD. Une valeur
+// absente ou future ne permet aucune conclusion sur l’inactivité d’un poste.
+fn computer_logon(row: &mut Value, raw: &str, detail: bool, now: time::OffsetDateTime) {
+    use super::super::recovery::{display_utc, filetime};
+    let seen = filetime(raw);
+    row["lastLogonDays"] = json!(seen.and_then(|t| days_since(t, now)));
+    if detail {
+        row["lastLogonApprox"] = json!(seen
+            .filter(|t| *t <= now)
+            .map(display_utc)
+            .unwrap_or_default());
+    }
+}
+
+pub(in super::super) fn guid(bytes: [u8; 16]) -> String {
     // Les trois premiers champs de l’objectGUID sont en petit-boutiste.
     let [a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p] = bytes;
     format!("{d:02x}{c:02x}{b:02x}{a:02x}-{f:02x}{e:02x}-{h:02x}{g:02x}-{i:02x}{j:02x}-{k:02x}{l:02x}{m:02x}{n:02x}{o:02x}{p:02x}")
+}
+pub(in super::super) fn category(raw: &str) -> Result<(Kind, &'static str)> {
+    Ok(
+        match raw
+            .split(',')
+            .next()
+            .unwrap_or("")
+            .to_ascii_lowercase()
+            .as_str()
+        {
+            "cn=person" => (Kind::User, "user"),
+            "cn=computer" => (Kind::Computer, "computer"),
+            "cn=group" => (Kind::Group, "group"),
+            "cn=organizational-unit" => (Kind::Branch, "ou"),
+            "cn=container" => (Kind::Branch, "container"),
+            _ => return Err(INVALID.into()),
+        },
+    )
 }
 fn relation(mut list: card::Groups) -> (Vec<String>, bool) {
     let count = list.rows.len();
@@ -107,21 +153,7 @@ impl<'a> Rows<'a> {
     }
     fn project(&mut self, o: Object) -> Data {
         let q = self.request;
-        let (actual, kind) = match o
-            .category
-            .split(',')
-            .next()
-            .unwrap_or("")
-            .to_ascii_lowercase()
-            .as_str()
-        {
-            "cn=person" => (Kind::User, "user"),
-            "cn=computer" => (Kind::Computer, "computer"),
-            "cn=group" => (Kind::Group, "group"),
-            "cn=organizational-unit" => (Kind::Branch, "ou"),
-            "cn=container" => (Kind::Branch, "container"),
-            _ => return Err(INVALID.into()),
-        };
+        let (actual, kind) = category(&o.category)?;
         let branch = q.kind == Kind::Branch;
         if (q.kind != actual && q.kind != Kind::All)
             || branch != (actual == Kind::Branch)
@@ -159,8 +191,13 @@ impl<'a> Rows<'a> {
         let mut row = json!({"name":o.name,"id":id,"kind":kind,"dn":o.dn,
             "display":safe(&o.display),"account":safe(&o.account),"enabled":enabled,
             "dns":if actual==Kind::Computer {safe(&o.dns)} else {String::new()}});
+        if !branch {
+            changed_status(&mut row, &o.changed, self.now);
+        }
         if actual == Kind::User {
             user_status(&mut row, &o, q.id.is_some(), self.now);
+        } else if actual == Kind::Computer {
+            computer_logon(&mut row, &o.last_logon, q.id.is_some(), self.now);
         }
         if q.id.is_some() {
             if matches!(actual, Kind::User | Kind::Computer) {
@@ -173,7 +210,6 @@ impl<'a> Rows<'a> {
             row["department"] = json!(safe(&o.department));
             row["office"] = json!(safe(&o.office));
             row["os"] = json!(safe(&o.os));
-            row["changed"] = json!(card::changed(&o.changed).unwrap_or_default());
             if actual == Kind::Group {
                 let (members, partial) = relation(o.members);
                 self.missing |= partial;
@@ -185,6 +221,15 @@ impl<'a> Rows<'a> {
     }
     /// false demande l’arrêt de la pagination, avec avertissement explicite.
     pub(in super::super) fn push(&mut self, o: Object) -> Result<bool> {
+        // Même si un serveur renvoie un homonyme ou une seconde ligne,
+        // ne conserver aucune réponse ambiguë pour vérifier un reçu.
+        if self
+            .request
+            .identity
+            .is_some_and(|id| id != o.guid || !self.rows.is_empty())
+        {
+            return Err(UNRESOLVED.into());
+        }
         if !self.seen.insert(o.guid) {
             return Err(STALE.into());
         }
@@ -200,6 +245,9 @@ impl<'a> Rows<'a> {
     }
     pub(in super::super) fn finish(mut self) -> Data {
         let q = self.request;
+        if q.identity.is_some() && (self.rows.len() != 1 || self.limited || self.missing) {
+            return Err(UNRESOLVED.into());
+        }
         let op = if q.id.is_some() {
             if self.rows.len() != 1 {
                 return Err(STALE.into());
@@ -280,12 +328,14 @@ mod tests {
             ..Default::default()
         };
         let row = project(&user, false);
+        assert_eq!(row["pwdNever"], false);
         assert!(row.get("lastLogonApprox").is_none());
         assert!(row.get("lockout").is_none());
         for field in ["locked", "pwdExpired", "mustChange"] {
             assert_eq!(row[field], true);
         }
         user.flags = (512 + 0x10000).to_string();
+        assert_eq!(project(&user, false)["pwdNever"], true);
         user.computed = "0".into();
         let row = project(&user, true);
         assert_eq!(row["lastLogonApprox"], "01/01/1970 à 00 h 00 UTC");
@@ -294,6 +344,45 @@ mod tests {
         assert_eq!(row["pwdSetAt"], "");
         assert_eq!(row["pwdUntil"], "");
         user.flags.clear();
+        assert!(project(&user, false)["pwdNever"].is_null());
         assert!(project(&user, true)["mustChange"].is_null());
+    }
+
+    #[test]
+    fn modification_timestamp_is_projected_separately_from_its_age() {
+        let now = OffsetDateTime::UNIX_EPOCH;
+        let mut row = json!({});
+        for raw in ["", "19700230000000Z", "19700101000001Z"] {
+            changed_status(&mut row, raw, now);
+            assert!(row["changedDays"].is_null());
+        }
+        changed_status(
+            &mut row,
+            "19700101000000.0Z",
+            now + time::Duration::hours(47),
+        );
+        assert_eq!(row["changed"], "1970-01-01T00:00:00Z");
+        assert_eq!(row["changedDays"], 1);
+    }
+
+    #[test]
+    fn computer_last_logon_is_an_estimate_in_complete_days_or_unknown() {
+        let now = OffsetDateTime::UNIX_EPOCH;
+        let mut row = json!({});
+        for raw in ["", "0", "inconnu", "116444736000000001"] {
+            computer_logon(&mut row, raw, false, now);
+            assert!(row["lastLogonDays"].is_null());
+        }
+        computer_logon(&mut row, "116444736000000000", false, now);
+        assert_eq!(row["lastLogonDays"], 0);
+        assert!(row.get("lastLogonApprox").is_none());
+        computer_logon(
+            &mut row,
+            "116444736000000000",
+            true,
+            now + time::Duration::hours(49),
+        );
+        assert_eq!(row["lastLogonDays"], 2);
+        assert_eq!(row["lastLogonApprox"], "01/01/1970 à 00 h 00 UTC");
     }
 }

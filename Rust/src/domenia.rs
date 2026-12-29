@@ -6,9 +6,12 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use time::OffsetDateTime;
 
+mod groups;
+mod lockouts;
 mod relations;
 mod render;
 mod tree;
+mod workspace;
 pub(crate) use relations::account;
 use relations::{Index, Link};
 
@@ -88,16 +91,174 @@ struct Filter {
     page: usize,
     selected: bool,
     sort: String,
+    column: String,
+    rules: BTreeMap<&'static str, &'static str>,
 }
 impl Filter {
+    // Une entrée par critère. Les anciennes facettes de résultats retrouvent
+    // le bon sélecteur. Les facettes des autres onglets restent indépendantes.
+    const OPTIONS: &'static [(
+        &'static str,
+        &'static str,
+        &'static [(&'static str, &'static str)],
+    )] = &[
+        (
+            "state",
+            "Compte AD",
+            &[
+                ("", "Tous les états"),
+                ("enabled", "Comptes activés"),
+                ("disabled", "Comptes désactivés"),
+                ("stateUnknown", "État inconnu"),
+            ],
+        ),
+        (
+            "lock",
+            "Verrouillage utilisateur",
+            &[
+                ("", "Tous"),
+                ("locked", "Utilisateurs verrouillés"),
+                ("unlocked", "Non verrouillés"),
+                ("lockUnknown", "Verrouillage inconnu"),
+            ],
+        ),
+        (
+            "expiry",
+            "Échéance utilisateur",
+            &[
+                ("", "Toutes"),
+                ("expired", "Comptes expirés"),
+                ("soon", "Comptes expirant sous 14 jours"),
+                ("future", "Échéance au-delà de 14 jours"),
+                ("never", "Compte sans échéance"),
+                ("expiryUnknown", "Échéance inconnue"),
+            ],
+        ),
+        (
+            "passwordState",
+            "Mot de passe utilisateur",
+            &[
+                ("", "Tous"),
+                ("pwdExpired", "Mot de passe expiré"),
+                ("mustChange", "Changement de mot de passe requis"),
+                ("pwdNever", "Mot de passe sans expiration"),
+                ("pwdUnknown", "Expiration inconnue"),
+            ],
+        ),
+        (
+            "activity",
+            "Dernière connexion AD du poste",
+            &[
+                ("", "Toutes"),
+                ("recent", "Moins de 30 jours"),
+                ("inactive30", "Au moins 30 jours"),
+                ("inactive90", "Au moins 90 jours"),
+                ("inactive180", "Au moins 180 jours"),
+                ("undated", "Date inconnue"),
+            ],
+        ),
+        (
+            "presence",
+            "Rapprochement WAPT",
+            &[
+                ("", "Tous"),
+                ("linked", "Avec lien WAPT"),
+                ("missing", "Postes sans lien WAPT"),
+                ("review", "Identité ou unité à vérifier"),
+                ("ambiguous", "Identité ambiguë"),
+                ("mismatch", "Unité différente"),
+            ],
+        ),
+        (
+            "modified",
+            "Dernière modification AD",
+            &[
+                ("", "Toutes"),
+                ("today", "Moins de 24 heures"),
+                ("week", "Moins de 7 jours"),
+                ("month", "Moins de 30 jours"),
+                ("old", "Au moins 90 jours"),
+                ("changeUnknown", "Date inconnue"),
+            ],
+        ),
+        (
+            "changes",
+            "Depuis le relevé précédent",
+            &[
+                ("", "Tous"),
+                ("changed", "Nouveaux ou modifiés"),
+                ("unchanged", "Inchangés"),
+            ],
+        ),
+    ];
+
     fn read(v: &Value) -> Self {
+        let mut facet = field(v, "facet");
+        let mut rules = BTreeMap::new();
+        for &(key, _, options) in Self::OPTIONS {
+            let input = field(v, key);
+            let legacy = options
+                .iter()
+                .any(|&(code, _)| code == facet && !code.is_empty());
+            let wanted = if legacy && input.is_empty() {
+                facet
+            } else {
+                input
+            };
+            if let Some(&(code, _)) = options
+                .iter()
+                .find(|&&(code, _)| !code.is_empty() && code == wanted)
+            {
+                rules.insert(key, code);
+            }
+            if legacy {
+                facet = "";
+            }
+        }
         Self {
             text: field(v, "filter").chars().take(200).collect(),
-            facet: field(v, "facet").to_owned(),
+            facet: facet.to_owned(),
             selected: field(v, "selection") == "1",
             sort: field(v, "sort").to_owned(),
+            column: field(v, "column").to_owned(),
+            rules,
             page: 0,
         }
+    }
+
+    fn criteria(&self) -> Value {
+        let mut fields = json!(self.rules);
+        for (key, value) in [
+            ("filter", self.text.as_str()),
+            ("facet", &self.facet),
+            ("column", &self.column),
+            ("sort", &self.sort),
+        ] {
+            if !value.is_empty() {
+                fields[key] = json!(value);
+            }
+        }
+        fields
+    }
+
+    fn matches_text(&self, needle: &str, row: &Value) -> bool {
+        if needle.is_empty() {
+            return true;
+        }
+        let keys: &[&str] = match self.column.as_str() {
+            "name" => &["name", "display"],
+            "account" => &["account"],
+            "dns" => &["dns"],
+            "unit" => {
+                let Some((_, parent)) = crate::directory::split_dn(field(row, "dn")) else {
+                    return false;
+                };
+                let path = fold(parent);
+                return needle.split_whitespace().all(|word| path.contains(word));
+            }
+            _ => &["name", "display", "account", "dns", "dn"],
+        };
+        matches_terms(needle, row, keys)
     }
 }
 struct Reading {
@@ -115,46 +276,99 @@ struct Reading {
 }
 impl Reading {
     fn filtered(&self, index: &Index) -> Vec<(usize, Link)> {
-        let needle = fold(&self.filter.text);
+        let filter = &self.filter;
+        let needle = fold(&filter.text);
         let mut items = Vec::new();
         for (i, row) in self.rows.iter().enumerate() {
-            if !matches_terms(&needle, row, &["name", "display", "account", "dns", "dn"]) {
+            let kind = field(row, "kind");
+            let user = kind == "user";
+            let computer = kind == "computer";
+            if !filter.matches_text(&needle, row) {
                 continue;
             }
             let link = index.link(row);
-            let visible = match self.filter.facet.as_str() {
+            let age = row["lastLogonDays"].as_u64();
+            let modified = row["changedDays"].as_u64();
+            let visible = |criterion: &str| match criterion {
+                "" => true,
+                "user" | "group" | "computer" => kind == criterion,
+                "enabled" | "disabled" => {
+                    (user || computer) && row["enabled"].as_bool() == Some(criterion == "enabled")
+                }
+                "stateUnknown" => (user || computer) && !row["enabled"].is_boolean(),
+                "locked" | "unlocked" => {
+                    user && row["locked"].as_bool() == Some(criterion == "locked")
+                }
+                "lockUnknown" => user && !row["locked"].is_boolean(),
+                "pwdExpired" | "mustChange" | "pwdNever" => user && row[criterion] == true,
+                "pwdUnknown" => user && !row["pwdExpired"].is_boolean() && row["pwdNever"] != true,
+                "expired" | "soon" | "future" | "never" => {
+                    user && row["accountExpiry"] == criterion
+                }
+                "expiryUnknown" => {
+                    user && !matches!(
+                        field(row, "accountExpiry"),
+                        "expired" | "soon" | "future" | "never"
+                    )
+                }
+                "recent" => computer && age.is_some_and(|days| days < 30),
+                "inactive30" => computer && age.is_some_and(|days| days >= 30),
+                "inactive90" => computer && age.is_some_and(|days| days >= 90),
+                "inactive180" => computer && age.is_some_and(|days| days >= 180),
+                "undated" => computer && age.is_none(),
                 "linked" => !link.indices.is_empty(),
                 "missing" => {
-                    field(row, "kind") == "computer" && link.indices.is_empty() && !link.ambiguous
+                    computer
+                        && !index.hosts.is_empty()
+                        && link.indices.is_empty()
+                        && !link.ambiguous
                 }
                 "review" => link.mismatch || link.ambiguous,
-                "disabled" => row["enabled"] == false,
-                "locked" => row["kind"] == "user" && row["locked"] == true,
-                "pwdExpired" => row["kind"] == "user" && row["pwdExpired"] == true,
-                "mustChange" => row["kind"] == "user" && row["mustChange"] == true,
-                "expired" | "soon" => {
-                    row["kind"] == "user" && row["accountExpiry"] == self.filter.facet
+                "ambiguous" => link.ambiguous,
+                "mismatch" => link.mismatch,
+                "today" => modified == Some(0),
+                "week" => modified.is_some_and(|days| days < 7),
+                "month" => modified.is_some_and(|days| days < 30),
+                "old" => modified.is_some_and(|days| days >= 90),
+                "changeUnknown" => modified.is_none(),
+                "changed" | "unchanged" => {
+                    !self.delta.is_empty() && self.changed.contains(&i) == (criterion == "changed")
                 }
-                "changed" => self.changed.contains(&i),
-                "user" | "group" | "computer" => self.filter.facet == field(row, "kind"),
-                _ => true,
+                _ => false,
             };
-            if visible {
+            if visible(&filter.facet) && filter.rules.values().all(|v| visible(v)) {
                 items.push((i, link))
             }
         }
-        let k = match self.filter.sort.as_str() {
-            "account" => "account",
-            "kind" => "kind",
-            _ => "name",
-        };
-        if self.filter.sort == "count" {
-            items.sort_by_key(|(_, l)| std::cmp::Reverse(l.indices.len()))
-        } else {
-            items.sort_by_cached_key(|(i, _)| fold(field(&self.rows[*i], k)))
+        use std::cmp::Reverse;
+        match filter.sort.as_str() {
+            "count" => items.sort_by_key(|(_, link)| Reverse(link.indices.len())),
+            "modified" => items.sort_by_key(|(i, _)| Reverse(field(&self.rows[*i], "changed"))),
+            "activity" => {
+                items.sort_by_key(|(i, _)| Reverse(self.rows[*i]["lastLogonDays"].as_u64()))
+            }
+            key => {
+                let key = if matches!(key, "account" | "kind") {
+                    key
+                } else {
+                    "name"
+                };
+                items.sort_by_cached_key(|(i, _)| fold(field(&self.rows[*i], key)))
+            }
         }
         items
     }
+    // Les durées changent à minuit ou au fil des heures, sans modification AD.
+    // Conserver les dates sources, y compris celle de la dernière modification.
+    fn stable(row: &Value) -> Value {
+        let mut value = row.clone();
+        if let Some(fields) = value.as_object_mut() {
+            fields.remove("lastLogonDays");
+            fields.remove("changedDays");
+        }
+        value
+    }
+
     fn compare(&mut self, old: &Self) {
         if self.request != old.request || !old.warning.is_empty() || !self.warning.is_empty() {
             return;
@@ -171,7 +385,7 @@ impl Reading {
                     added += 1;
                     self.changed.insert(i);
                 }
-                Some(before) if before != row => {
+                Some(before) if before != row && Self::stable(before) != Self::stable(row) => {
                     self.changed.insert(i);
                 }
                 _ => (),
@@ -231,6 +445,7 @@ pub struct State {
     observed_login: Option<String>,
     archive: Filter,
     directory_form: Value,
+    records: Vec<Value>,
 }
 impl State {
     fn current(&self) -> Option<&Reading> {
@@ -303,6 +518,14 @@ impl State {
         self.live_branch(branch)?;
         let raw = read(&req)?;
         let (mut rows, warning) = rows(raw, "list", field(&req, "base"))?;
+        if req["op"] == "identity"
+            && (rows.len() != 1
+                || !warning.is_empty()
+                || rows[0]["kind"] != req["kind"]
+                || !field(&rows[0], "id").eq_ignore_ascii_case(field(&req, "id")))
+        {
+            return Err("Objet absent ou identité différente. Aucune opération relancée.".into());
+        }
         if let Some(target) = &relation {
             // Une recherche exacte peut aussi trouver un nom affiché homonyme.
             rows.retain(|row| field(row, "dn").eq_ignore_ascii_case(target));
@@ -577,6 +800,12 @@ impl State {
                 self.preview = Some(i)
             }
             "detail" => self.details(query)?,
+            "nestedGroups" => self.nested_groups(input, query)?,
+            "lockouts" => self.lockouts(input, query)?,
+            "saveCard" | "saveSearch" | "records" | "forgetRecord" | "recordA" | "recordB"
+            | "reopenSearch" | "checkRecord" => {
+                response = self.workspace_action(op, input, query, &index)?;
+            }
             "accountEnable" | "accountUnlock" => response = self.recover(input, query)?,
             "groups" => self.groups = field(input, "filter").chars().take(175).collect(),
             "close" => self.close(),

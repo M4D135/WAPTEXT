@@ -96,12 +96,47 @@ impl Kind {
     }
 }
 
+#[derive(Debug, Copy, Clone, PartialEq, Eq)]
+pub(super) enum Direction {
+    Groups,
+    Members,
+}
+
+// Inverse de la projection guid(). Les trois premiers champs de l’objectGUID
+// sont en petit-boutiste dans AD. Valider chaque octet avant toute indexation.
+fn object_guid(value: &str) -> Result<[u8; 16]> {
+    if value.len() != 36
+        || !value.bytes().enumerate().all(|(i, b)| {
+            if matches!(i, 8 | 13 | 18 | 23) {
+                b == b'-'
+            } else {
+                b.is_ascii_hexdigit()
+            }
+        })
+    {
+        return Err(STALE.into());
+    }
+    let mut bytes = [0; 16];
+    let offsets = [6, 4, 2, 0, 11, 9, 16, 14, 19, 21, 24, 26, 28, 30, 32, 34];
+    for (out, start) in bytes.iter_mut().zip(offsets) {
+        *out = u8::from_str_radix(&value[start..start + 2], 16).map_err(|_| STALE)?;
+    }
+    if bytes == [0; 16] {
+        return Err(STALE.into());
+    }
+    Ok(bytes)
+}
+
 #[derive(Debug)]
 pub(super) struct Request {
     pub(super) base: String,
     pub(super) kind: Kind,
     pub(super) recursive: bool,
+    // id est réservé aux fiches relues sur un DN précis, y compris pour
+    // le dépannage. identity sert exclusivement à retrouver un objet.
     pub(super) id: Option<String>,
+    identity: Option<[u8; 16]>,
+    pub(super) nested: Option<Direction>,
     query: String,
     prefix: bool,
 }
@@ -130,7 +165,9 @@ impl Request {
         let allowed: &[&str] = match op {
             "tree" => &["base"],
             "list" => &["base", "kind", "query", "prefix", "recursive"],
+            "identity" if o.len() == 4 => &["kind", "id"],
             "detail" => &["dn", "kind", "id"],
+            "nestedGroups" => &["dn", "kind", "id", "key"],
             _ => return Err(BAD.into()),
         };
         if o.keys().any(|k| {
@@ -138,34 +175,36 @@ impl Request {
         }) {
             return Err(BAD.into());
         }
-        let detail = op == "detail";
+        let detail = matches!(op, "detail" | "nestedGroups");
         let base = match string(if detail { "dn" } else { "base" })? {
             "" if !detail => root(),
             dn if in_scope(dn, detail) => dn,
             _ => return Err(RANGE.into()),
         };
-        let id = if detail {
+        let (id, identity) = if detail || op == "identity" {
             let id = string("id")?;
-            if id.len() != 36
-                || !id.as_bytes().iter().enumerate().all(|(i, b)| {
-                    if matches!(i, 8 | 13 | 18 | 23) {
-                        *b == b'-'
-                    } else {
-                        b.is_ascii_hexdigit()
-                    }
-                })
-                || id == "00000000-0000-0000-0000-000000000000"
-            {
-                return Err(STALE.into());
+            let bytes = object_guid(id)?;
+            if detail {
+                (Some(id.to_ascii_lowercase()), None)
+            } else {
+                (None, Some(bytes))
             }
-            Some(id.to_ascii_lowercase())
         } else {
-            None
+            (None, None)
         };
         let kind = if op == "tree" {
             Kind::Branch
         } else {
-            Kind::parse(string("kind")?, detail)?
+            Kind::parse(string("kind")?, detail || identity.is_some())?
+        };
+        let nested = if op == "nestedGroups" {
+            Some(match string("key")? {
+                "groups" => Direction::Groups,
+                "members" if kind == Kind::Group => Direction::Members,
+                _ => return Err(BAD.into()),
+            })
+        } else {
+            None
         };
         let raw = string("query")?;
         let query = raw.trim();
@@ -182,8 +221,10 @@ impl Request {
         Ok(Self {
             base: base.to_owned(),
             kind,
-            recursive: boolean("recursive")?,
+            recursive: identity.is_some() || boolean("recursive")?,
             id,
+            identity,
+            nested,
             query: query.to_owned(),
             prefix,
         })
@@ -191,6 +232,14 @@ impl Request {
 
     pub(super) fn filter(&self) -> String {
         let category = self.kind.filter();
+        if let Some(guid) = self.identity {
+            use std::fmt::Write;
+            let mut escaped = String::with_capacity(48);
+            for byte in guid {
+                let _ = write!(escaped, "\\{byte:02x}");
+            }
+            return format!("(&{category}(objectGUID={escaped}))");
+        }
         if self.query.is_empty() {
             return category.into();
         }
@@ -215,6 +264,8 @@ impl Request {
 
 #[cfg(any(test, windows))]
 pub(super) use result::*;
+#[cfg(any(test, windows))]
+pub(super) mod nested;
 #[cfg(any(test, windows))]
 mod result;
 
