@@ -569,7 +569,9 @@ impl<'a> Scene<'a> {
                 &fr(value),
             );
         }
-        let s = fr(total);
+        // Le centre décrit l'indicateur entier, même si les secteurs
+        // montrent seulement quelques catégories ou des moyennes.
+        let s = amount(w.value);
         let size = (radius * 1.15 / width(&s)).clamp(9., 36.);
         self.text(
             INK,
@@ -1389,6 +1391,23 @@ mod tests {
         assert_eq!(d.widgets[0].pages, [1, 2]);
         assert_eq!(d.widgets[0].rows.len(), 3);
         assert_eq!(d.widgets[0].visible.len(), 2);
+    }
+
+    #[test]
+    fn ring_keeps_the_indicator_when_only_some_values_are_visible() {
+        let mut source = sample();
+        let widget = &mut source["widgets"][0];
+        widget["type"] = json!("ring");
+        widget["raw"] = json!(true);
+        widget["value"] = json!(765);
+        let deck = validate(&source).unwrap();
+        assert_eq!(deck.widgets[0].visible.len(), 1);
+        let mut scene = Scene::default();
+        scene.ring(&deck.widgets[0], Rect(0., 0., 400., 160.));
+        assert!(matches!(
+            scene.0.last(),
+            Some((_, Shape::Text { content, .. })) if content == "765"
+        ));
     }
 
     #[test]

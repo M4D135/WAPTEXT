@@ -11,7 +11,16 @@ function bridge(){
    site:['Nord','Sud','Atelier','Ouest','Centre'][i%5],reachable:i%5!==2,status:i%12===0?'ERROR':i%7===0?'TO-UPGRADE':'OK',
    version:i%6===0?'2.6.1':i%4===0?'2.5.7':'2.6.2',model:'Modèle '+i%3,os:'Windows 11',
    contact:new Date(Date.now()-86400000*(i%73)).toISOString(),audit:i%18?'OK':'ERROR'}));
-  return {server,user:windowsUser,hosts,stamp:'01/06/2026 10:30',revision:++revision,supervision}
+  const data={server,user:windowsUser,hosts,stamp:'01/06/2026 10:30',revision:++revision,supervision};
+  if(window.testCategories){
+   hosts.forEach((h,i)=>h.contact=i%2?null:i%4?'2026-06-02':'2026-06-01');
+   data.insights={history:[{time:1000,total:950},{time:2000,total:384}]};
+   const list=supervision.boards[1].widgets;
+   if(!list.some(w=>w.id==='contacts'))list.push(
+    {...list[0],id:'contacts',title:'Contacts datés',metric:'pin-hosts-1',type:'bar'},
+    {...list[0],id:'evolution',title:'Évolution',metric:'trend-total',type:'line'})
+  }
+  return data
  };
  window.chrome=window.chrome||{};
  window.chrome.webview={
@@ -98,6 +107,24 @@ function bridge(){
   await page.setViewportSize({width:980,height:780});await shot('Supervision-compacte');
   await page.locator('nav [data-go="Parc"]').click();assert.equal(await page.locator('#dashboard #dash-site').count(),1);
   await page.locator('nav [data-go="Supervision"]').click();
+  await page.evaluate(()=>{
+   window.testCategories=true;
+   wxPins.init([],[{id:'hosts-1',title:'Contacts datés',config:{group:'Dernier contact',period:'day',type:'bar',metric:'count',limit:6}}])
+  });
+  await button('Actualiser le parc').click();await ready();
+  const contacts=page.locator('#Supervision [data-wid=contacts]');
+  for(const [target,step] of [[contacts.locator('button.sv-entry').filter({hasText:'01/06/2026'}),4],[contacts.locator('.sv-go'),2]]){
+   await target.click();await page.click('#machineAll');
+   const ids=await page.evaluate(()=>wxPostes.selected().map(h=>Number(h.name.split('-')[1])).sort((a,b)=>a-b));
+   assert.deepEqual(ids,Array.from({length:384/step},(_,i)=>i*step));
+   await page.locator('nav [data-go="Supervision"]').click()
+  }
+  const history=page.locator('#Supervision [data-wid=evolution]');
+  assert.equal(await history.locator('.sv-entry').count(),2);
+  await page.locator('.sv-filters summary').click();await page.fill('#dash-query','Windows');
+  assert.equal(await page.evaluate(()=>wxDashboard.scope().rows.length),384);
+  assert.equal(await history.locator('.sv-entry').count(),0);
+  await button('Effacer les filtres').click();assert.equal(await history.locator('.sv-entry').count(),2);
   await page.evaluate(()=>window.reject=true);
   await page.selectOption('#sv-board','b1');await ready();assert.equal(await page.inputValue('#sv-board'),'b2');
   await page.click('#sv-present');await page.evaluate(()=>window.dispatchEvent(new Event('wxClear')));

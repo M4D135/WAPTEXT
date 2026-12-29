@@ -482,8 +482,8 @@ try {
     if ($window.Current.ProcessId -ne $app.Id) { throw 'Fenetre inattendue.' }
     Use-WaptextControl (Find-WaptextButton 'Essayer la d?monstration')
     Use-WaptextControl (Find-WaptextButton 'Pr?senter')
-    $null = Find-WaptextButton 'Ajouter une diapo'
-    $pageFile = Join-Path $copies 'Bilan de test.html'
+    $null = Find-WaptextButton 'Composer automatiquement'
+    $pageFile = Join-Path $copies 'WAPTEXT-Supervision.html'
     Set-WaptextFile 'Exporter' $pageFile
     $null = Wait-WaptextControl 'export des diapositives' {
         if (Test-Path -LiteralPath $pageFile -PathType Leaf) {
@@ -491,12 +491,13 @@ try {
             $body.Contains('</html>') -and $body.Contains('donn') -and $body.Contains('<figure id="p2">') -and $body.Contains('Postes du parc')
         }
     }
-    if ([IO.File]::ReadAllText($pageFile) -match 'POSTE-|example\.invalid|<script') { throw 'Contenu inattendu.' }
+    if ([IO.File]::ReadAllText($pageFile) -match 'POSTE-|P990001|demo-\d{4}|192\.0\.2\.|00000000-0000-4000-8000-|example\.invalid|<script') { throw 'Contenu inattendu.' }
     Use-WaptextControl (Find-WaptextButton 'Pr?senter')
     $null = Find-WaptextButton 'Revenir ? la pr?paration'
     Use-WaptextControl (Find-WaptextButton 'Suivant')
+    $null = Find-WaptextButton 'Pr?c?dent'
     Use-WaptextControl (Find-WaptextButton 'Revenir ? la pr?paration')
-    $null = Find-WaptextButton 'Ajouter une diapo'
+    $null = Find-WaptextButton 'Composer automatiquement'
     if ((Get-FileHash $config).Hash -ne $original) { throw 'Configuration modifiee en demonstration.' }
     Write-Output 'Supervision demo, composition, HTML, projection et profil intact OK'
 } finally {

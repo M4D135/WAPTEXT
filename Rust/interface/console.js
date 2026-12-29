@@ -339,6 +339,13 @@
   if(kind==='package')api.package(p.param,done);
   if(kind==='host')api.host(p.param,done)
  }
+ // Une ligne d’inventaire et sa fiche partagent la même position.
+ // Les autres sources passent par les identifiants reconnus du rapport.
+ function categoryResolver(kind,data,snapshot){
+  if(kind!=='hosts')return rows=>window.wxMatch.report(hostIndex,data.columns,rows).hosts;
+  const byRow=new Map(data.values.map((row,i)=>[row,snapshot.hosts[i]]));
+  return rows=>rows.map(row=>byRow.get(row)).filter(Boolean)
+ }
  function draw(){
   for(const [k,g] of categories)if(g.widget)categories.delete(k);
   let inventoryData;
@@ -390,14 +397,13 @@
     if(data){
      if(p.summary)area.append(box('pw-num',el('strong','',format(m.supported?m.hosts.length:data.values.length)),el('span','',m.supported?'postes distincts':'lignes du rapport')));
      else{
+      let resolve;
       const select=m.supported&&kind!=='host'?b=>{
        if(locked())return;
        const id='widget/'+p.id+'/'+JSON.stringify([b.key??null,b.label]);
        if(categories.has(id)){categories.delete(id);update();return}
-       let hosts;
-       if(isInventory){
-        const rows=new Set(b.rows);hosts=snapshot.hosts.filter((_,i)=>rows.has(data.values[i]))
-       }else hosts=window.wxMatch.report(hostIndex,data.columns,b.rows).hosts;
+       resolve??=categoryResolver(kind,data,snapshot);
+       const hosts=resolve(b.rows);
        if(!hosts?.length){notice('Aucun poste identifié pour cette catégorie.','warn');return}
        checked.delete(p.id);
        categories.set(id,{widget:true,id,title:p.title+' · '+b.label,hosts});update()
@@ -461,6 +467,7 @@
   modal.close();store(items,{id,columns,values,stamp:new Date().toLocaleString('fr-FR')})
  }
  window.wxPins={
+  categoryResolver,
   supervision:()=>current().map(p=>({pin:p,data:cache.get(p.id),match:matches.get(p.id),kind:sourceOf(p.id)})),
   init(list,portable){
    const previous=current();
@@ -473,8 +480,12 @@
    if(window.wxPortableSave&&kind==='host'){notice('Les widgets liés à un poste précis ne peuvent pas être enregistrés dans le fichier portable.','warn');return}
    const param=['host','package'].includes(kind)?String(arg):'';
    const items=current();
-   const id=kind==='report'?String(arg):Array.from({length:40},(_,i)=>kind+'-'+(i+1)).find(k=>!items.some(p=>p.id===k));
-   if(!id){notice('Retirez un widget pour en ajouter un autre.','warn');return}
+   // Un identifiant supprimé peut encore être la source d'un autre tableau.
+   const used=new Set(items.map(p=>p.id));
+   for(const b of window.wxSource.current()?.supervision?.boards||[])
+    for(const w of b.widgets)if(w.metric.startsWith('pin-'))used.add(w.metric.slice(4));
+   const id=kind==='report'?String(arg):Array.from({length:40},(_,i)=>kind+'-'+(i+1)).find(k=>!used.has(k));
+   if(!id){notice('Retirez un widget inutilisé du tableau de bord et de la supervision.','warn');return}
    const old=items.find(p=>p.id===id);
    title.readOnly=!!window.wxPortableSave;
    description.textContent=(title.readOnly?'Le titre est automatique. Le widget sera enregistré dans WAPTEXT-Master.json':'Le widget sera enregistré dans le profil Windows')+(param?' avec la référence '+param:'')+'. '+(kind==='hosts'?'Le graphique suivra chaque actualisation du parc.':'Rechargement à la demande après reconnexion.')+' Les résultats restent en mémoire.';

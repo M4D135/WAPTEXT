@@ -75,7 +75,7 @@
   if(y<1000||m<1||m>12||d<1||d>new Date(Date.UTC(y,m,0)).getUTCDate())return '';
   return [y,String(m).padStart(2,'0'),String(d).padStart(2,'0')].join('-')
  }
- function aggregate(columns,rows,c){
+ function aggregate(columns,rows,c,{groupOther=true}={}){
   if(!Array.isArray(columns)||!Array.isArray(rows)||!rows.length)return {error:'Aucune donnée à représenter.'};
   const cols=columns.map(clean),i=cols.indexOf(c.group),j=cols.indexOf(c.value),measure=c.metric!=='count';
   if(!['pie','line','bar'].includes(c.type)||!Object.hasOwn(metrics,c.metric)||!Object.hasOwn(periods,c.period))return {error:'Réglages du graphique non reconnus.'};
@@ -99,7 +99,7 @@
    if(points.some(b=>b.y<0)||points.every(b=>b.y===0))return {error:'Le camembert nécessite des valeurs positives et un total non nul. Choisissez les barres ou la courbe.'};
    const limit=Math.max(1,Math.min(10,Math.floor(+c.limit)||10));
    points.sort((a,b)=>b.y-a.y||compare.compare(a.key,b.key));
-   if(points.length>limit){
+   if(groupOther&&points.length>limit){
     const rest=points.splice(limit),other={rows:rest.flatMap(b=>b.rows),label:'Autres ('+fmt.format(rest.length)+')',sum:0,n:0};
     for(const b of rest){other.sum+=b.sum;other.n+=b.n}
     other.y=calc(other);points.push(other)

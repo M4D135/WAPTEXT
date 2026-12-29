@@ -56,6 +56,8 @@ const {chromium}=require('playwright');
   await filter('Bureau-11');assert.equal(await graph.getAttribute('data-lines'),'178');
   await click('#q-pin');
   assert.deepEqual(await page.evaluate(()=>[pinned.id,pinned.config,pinned.rows.length]),['19',{type:'pie',group:'Site',metric:'count',period:'value',value:'',limit:3},2137]);
+  // L’annexe de supervision garde les douze catégories, même si le camembert en montre trois.
+  assert.equal(await page.evaluate(()=>wxChart.aggregate(pinned.columns,pinned.rows,pinned.config,{groupOther:false}).points.length),12);
   await filter('');await mode('line');await select('group','last_seen_on');
   assert.match(await text('.wc-tip'),/27\/12\/2026/);
   await page.locator('#q-chart [role=slider]').press('End');assert.match(await text('.wc-tip'),/28\/12\/2026/);

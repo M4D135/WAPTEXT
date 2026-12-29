@@ -121,16 +121,21 @@
   if(inventory)values=values.filter((_,i)=>set.has(owner.hosts[i]));
   const hosts=inventory?[...set]:match?.supported?match.hosts:[];
   if(pin.summary||w.type==='number')return {value:match?.supported?hosts.length:values.length,caption:match?.supported?'Postes distincts':'Lignes du rapport',hosts,points:[]};
-  const d=window.wxChart.aggregate(data.columns,values,pin.config);
+  const d=window.wxChart.aggregate(data.columns,values,pin.config,{groupOther:false});
   if(d.error)return {missing:d.error};
-  const points=d.points.map(b=>({label:b.label,value:b.y,hosts:[]}));
-  return {value:d.n,caption:clean(pin.config.group)+' · '+num(d.n)+' lignes'+(d.ignored?' · '+num(d.ignored)+' écartées':''),hosts,points,raw:true}
+  const resolve=match?.supported&&kind!=='host'?window.wxPins.categoryResolver(kind,data,owner):()=>[];
+  const points=d.points.map(b=>({label:b.label,value:b.y,hosts:resolve(b.rows)}));
+  const included=kind==='host'?hosts:[...new Set(points.flatMap(p=>p.hosts))];
+  return {value:d.n,caption:clean(pin.config.group)+' · '+num(d.n)+' lignes'+(d.ignored?' · '+num(d.ignored)+' écartées':''),hosts:included,points,raw:true}
  }
  function read(w,s,now){
   const rows=filtered(s.rows,w.filter,s.days,now),m=w.metric;
   const color=({error:'#c13453',upgrade:'#b65d00',online:'#008475',offline:'#7255bd',auditError:'#c13453'})[m]||palette[0];
   const base={...w,color,caption:'',value:null,points:[],hosts:[]};
-  const scoped=rows.length!==owner.hosts.length;
+  const c=s.criteria||{};
+  // Le filtre peut garder toutes les fiches du jour et en exclure hier.
+  const scoped=rows.length!==owner.hosts.length||w.filter!=='all'||s.group||c.site||c.status||c.version||
+   clean(c.query)||(c.scope&&c.scope!=='all');
   if(m.startsWith('pin-')){
    Object.assign(base,demo?{missing:'Épingle indisponible en démonstration.'}:pinData(w,new Set(rows.map(r=>r.h)),scoped));
    if(!demo){
@@ -215,7 +220,7 @@
    row.style.setProperty('--amount',Math.min(100,100*Math.abs(p.value)/amount)+'%');
    row.append(el('i'),el('span','',p.label),el('b','',num(p.value)));legends.append(row)
   }
-  if(w.type==='table'&&points.length>n)title.textContent+=' · '+n+' sur '+num(points.length);
+  if((w.type==='table'||w.raw||w.type==='line')&&points.length>n)title.textContent+=' · '+n+' sur '+num(points.length);
   chart.append(legends);view.append(chart,title);return view
  }
  function modal(title,content,submit,accept='Enregistrer'){
