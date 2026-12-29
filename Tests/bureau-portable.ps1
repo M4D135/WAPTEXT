@@ -142,11 +142,24 @@ public static class WxTest {
   IntPtr found=IntPtr.Zero;
   EnumWindows(delegate(IntPtr h,IntPtr l){
    if(!IsWindowVisible(h)||C(h)!="#32770")return true;
-   if(GetAncestor(h,3)!=owner && Array.IndexOf(children,ProcessOf(h))<0)return true;
+   if(Array.IndexOf(children,ProcessOf(h))<0 && (children.Length==1 || GetAncestor(h,3)!=owner))return true;
    found=h;
    return false;
   },IntPtr.Zero);
   return found;
+ }
+ [DllImport("user32.dll",CharSet=CharSet.Unicode,EntryPoint="SendMessageW")] static extern IntPtr ReadText(IntPtr h,int id,IntPtr size,StringBuilder value);
+ public static string Report(IntPtr dialog){
+  StringBuilder info=new StringBuilder();
+  EnumChildWindows(dialog,delegate(IntPtr h,IntPtr l){
+   string cl=C(h);
+   if(IsWindowVisible(h)&&(cl=="Button"||cl=="Edit"||cl=="ComboBox")){
+    IntPtr a=GetParent(h);
+    info.AppendFormat(" {0}#{1}/{2}#{3}",cl,GetDlgCtrlID(h),C(a),GetDlgCtrlID(a));
+   }
+   return true;
+  },IntPtr.Zero);
+  return info.ToString();
  }
  public static string Write(int proc,IntPtr dialog,string file){
   uint pid;
@@ -161,6 +174,10 @@ public static class WxTest {
     IntPtr a=GetParent(h),b=GetParent(a);
     string cl=C(h);
     if(cl=="Edit"){
+      StringBuilder value=new StringBuilder(128);
+      ReadText(h,13,(IntPtr)value.Capacity,value);
+      string name=System.IO.Path.GetFileName(file);
+      if(value.ToString()==name||value.ToString()==System.IO.Path.GetFileNameWithoutExtension(name))ed=h;
       if(id==1152||id==1148||GetDlgCtrlID(a)==1148||GetDlgCtrlID(b)==1148||C(a)=="ComboBox"&&C(b)=="ComboBoxEx32")ed=h;
     }
     if(cl=="Button"&&id==1)ok=h;
@@ -186,8 +203,8 @@ function Set-WaptextFile([string]$buttonName, [string]$file) {
     $button = Find-WaptextButton $buttonName
     Write-Output "Action $buttonName"
     $children = @($app.Id)
-    $children += @(Get-CimInstance Win32_Process -Filter "ParentProcessId=$($app.Id) AND Name='msedgewebview2.exe'" |
-        ForEach-Object { $_.ProcessId })
+    if ($buttonName -eq 'Fichiers') { $children += @(Get-CimInstance Win32_Process -Filter "ParentProcessId=$($app.Id) AND Name='msedgewebview2.exe'" |
+        ForEach-Object { $_.ProcessId }) }
     Start-Sleep -Milliseconds 500
     Use-WaptextControl $button
     $dialog = [IntPtr]::Zero
@@ -208,12 +225,15 @@ function Set-WaptextFile([string]$buttonName, [string]$file) {
         Start-Sleep -Milliseconds 200
     }
     if ($dialog -eq [IntPtr]::Zero) { throw "Dialogue de fichier absent pour $buttonName" }
-    $owner = [WxTest]::ProcessOf($dialog)
     Write-Output 'Dialogue de fichier ouvert'
     Start-Sleep -Milliseconds 700
+    Write-Output ("Controles du dialogue : " + [WxTest]::Report($dialog))
     $result = Wait-WaptextControl 'champ et validation du dialogue' {
-        $status = [WxTest]::Write($owner, $dialog, $file)
-        if ($status -ne 'controle absent') { $status }
+        $active = [WxTest]::Dialog($handle, [int[]]$children)
+        if ($active -ne [IntPtr]::Zero) {
+            $status = [WxTest]::Write([WxTest]::ProcessOf($active), $active, $file)
+            if ($status -ne 'controle absent') { $status }
+        }
     }
     if ($result -ne 'validation') { throw "Dialogue de fichier : $result" }
     Start-Sleep -Milliseconds 750
