@@ -5,6 +5,8 @@ mod lockouts_reader;
 pub(super) use lockouts_reader::lockout_target;
 pub(crate) mod reader;
 mod recovery;
+pub(super) mod membership;
+pub(super) mod password;
 use reader::{ok, Entry, Session, Values, INVALID};
 use std::ptr::null_mut;
 use windows::core::HSTRING;

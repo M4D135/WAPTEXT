@@ -64,6 +64,11 @@
   ['Agent WAPT','schedule','Horaires du service','#hoursDesk','CreateHours'],
   ['Agent WAPT','openCache','Ouverture du dossier de cache','[data-job=OpenCache]','OpenCache'],
   ['Agent WAPT','openLogs','Ouverture du dossier des journaux','[data-job=OpenLogs]','OpenLogs'],
+  ['Annuaire','ldapSearch','Recherche LDAP avancée','#Annuaire .ad-ldap,#Annuaire [data-op=ldapSearch],#Annuaire [data-ldap="1"]','Studio.ldapSearch'],
+  ['Annuaire','groupAdd','Ajouter un membre à un groupe','[data-op=groupAdd]','Studio.groupAdd'],
+  ['Annuaire','groupRemove','Retirer un membre d’un groupe','[data-op=groupRemove],[data-op=manageRelation]','Studio.groupRemove Studio.manageRelation'],
+  ['Annuaire','passwordChange','Changer le mot de passe d’un compte','[data-op=passwordChange]','Studio.passwordChange'],
+  ['Annuaire','passwordReset','Réinitialiser le mot de passe d’un compte','[data-op=passwordReset]','Studio.passwordReset'],
   ['Annuaire','nestedGroups','Groupes et membres imbriqués','[data-op=nestedGroups]','Studio.nestedGroups'],
   ['Annuaire','lockouts','Diagnostic des verrouillages','[data-op=lockouts]','Studio.lockouts'],
   ['Annuaire','records','Relevés et interventions de l’annuaire','[data-op=records],[data-op=saveCard],[data-op=saveSearch],#Annuaire [data-view=Ou][data-key]','Studio.records Studio.saveCard Studio.saveSearch Studio.reopenSearch Studio.checkRecord Studio.recordA Studio.recordB Studio.forgetRecord'],
@@ -163,6 +168,7 @@
    const selectors=features.get(key)?.selectors;
    if(selectors)hide.push(selectors)
   }
+  if(!can('groupAdd')&&!can('groupRemove'))hide.push('#Annuaire .ad-membership,#Annuaire [data-op=groupLookup]');
   css.textContent=(hide.length?hide.join(',')+'{display:none!important}':'')+
    (can('motion')?'':'*,*::before,*::after,dialog::backdrop{animation:none!important;transition:none!important}');
   if(!can('motion'))document.getAnimations().forEach(a=>a.cancel());
@@ -195,6 +201,14 @@
   if(!disabled.size)return true;
   if(action==='Studio'&&!can(params.module))return deny();
   const op=params.form?.op||params.op;
+  if(action==='Studio'&&params.module==='Annuaire'){
+   if(op==='groupLookup'&&!can('groupAdd')&&!can('groupRemove'))return deny();
+   // Historique et favoris partagent leurs commandes avec les lectures ordinaires.
+   if(!can('ldapSearch')&&['historyItem','reopenSearch','refresh','saveSearch'].includes(op)){
+    const marked=document.querySelectorAll('#Annuaire button[data-ldap="1"]');
+    if([...marked].some(b=>b.dataset.op===op&&b.dataset.key===params.form?.key))return deny()
+   }
+  }
   const key=op?commands.get(action+'.'+op):commands.get(action);
   if(!can(key))return deny();
   for(const [id,names] of Object.entries(nativePages))if(!can(id)&&names.split(' ').includes(action))return deny();

@@ -59,10 +59,14 @@ function bridge(size){
    await ready()
   };
   const filter=async(raw,value=raw.replace(/\n/g,'|'))=>{
-   if(raw.length>10000){
-    await page.locator('#raw').evaluate((node,value)=>{node.value=value;node.dispatchEvent(new Event('input',{bubbles:true}))},raw)
-   }else await page.fill('#raw',raw);
-   assert(await page.isDisabled('#listPostes'),'Un résultat précédent ne peut pas être utilisé pendant la saisie');
+   // Mesurer au traitement de l’événement. Un aller-retour Playwright sous
+   // charge peut durer plus longtemps que le délai de conversion.
+   const blocked=await page.locator('#raw').evaluate((node,value)=>{
+    node.value=value;
+    node.dispatchEvent(new Event('input',{bubbles:true}));
+    return document.getElementById('listPostes').disabled
+   },raw);
+   assert(blocked,'Un résultat précédent ne peut pas être utilisé pendant la saisie');
    await converted(value)
   };
   const verify=async expected=>{

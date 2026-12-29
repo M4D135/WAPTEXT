@@ -7,7 +7,9 @@ use std::fmt::Write as _;
 use time::OffsetDateTime;
 
 mod groups;
+mod ldap_query;
 mod lockouts;
+mod management;
 mod relations;
 mod render;
 mod tree;
@@ -439,6 +441,7 @@ pub struct State {
     position: Option<usize>,
     preview: Option<usize>,
     detail: Option<Value>,
+    membership: Option<Value>,
     pair: [Option<Value>; 2],
     groups: String,
     observations: Filter,
@@ -483,6 +486,7 @@ impl State {
         matches
     }
     fn close(&mut self) {
+        self.membership = None;
         self.detail = None;
         self.preview = None;
         self.groups.clear()
@@ -581,6 +585,7 @@ impl State {
         Ok(())
     }
     fn details(&mut self, read: &mut Read) -> Result<(), String> {
+        self.membership = None;
         self.detail = None;
         self.groups.clear();
         let current = self.current_row(self.preview.ok_or(STALE)?)?;
@@ -625,6 +630,12 @@ impl State {
     pub(crate) fn recovery_request(&self, input: &Value) -> Result<Value, String> {
         let form = input.as_object().filter(|v| v.len() == 1).ok_or(REREAD)?;
         let op = form.get("op").and_then(Value::as_str).ok_or(REREAD)?;
+        if matches!(
+            op,
+            "groupAdd" | "groupRemove" | "passwordChange" | "passwordReset"
+        ) {
+            return self.management_request(op);
+        }
         if !matches!(op, "accountEnable" | "accountUnlock") {
             return Err(REREAD.into());
         }
@@ -637,6 +648,11 @@ impl State {
 
     fn recover(&mut self, input: &Value, query: &mut Read) -> Data {
         let request = self.recovery_request(input)?;
+        let result = query(&request);
+        if result.as_ref().is_ok_and(|v| v["cancelled"] == true) {
+            return result;
+        }
+        self.membership = None;
         // Consommer l’état confirmé même en cas d’erreur de transport. Les
         // lignes de la liste gardent leur date et leurs filtres d’origine.
         self.detail = None;
@@ -644,8 +660,7 @@ impl State {
         self.current_mut()?.past = true;
         // Une erreur d’appel et une modification sans relecture concluante
         // méritent deux constats distincts, sans analyser le texte de l’erreur.
-        let result = query(&request);
-        let failed = result.is_err();
+        let failed = result.is_err() || result.as_ref().is_ok_and(|v| v["refused"] == true);
         let receipt = result.unwrap_or_else(|e| json!({"message":e,"verified":false}));
         let mut verified = receipt["verified"].as_bool() == Some(true);
         let mut message = field(&receipt, "message").to_owned();
@@ -666,11 +681,26 @@ impl State {
                 message = format!(
                     "Relecture du compte impossible. {reason} Vérifiez son état dans l’annuaire."
                 );
-            } else if !self.detail.as_ref().is_some_and(|row| {
-                row[key] == expected
-                    && field(row, "account")
-                        .eq_ignore_ascii_case(field(&request["object"], "account"))
-            }) {
+            } else if request["action"] == "DirectoryMembership" {
+                let row = self.detail.as_ref().ok_or(REREAD)?;
+                let (list, target) = if row["kind"] == "group" {
+                    ("members", &request["object"])
+                } else {
+                    ("groups", &request["group"])
+                };
+                if management::contains(row, list, field(target, "dn"))
+                    .is_some_and(|present| present != (request["operation"] == "groupAdd"))
+                {
+                    self.close();
+                    message.push_str(" La nouvelle fiche contredit le contrôleur d’écriture. Actualisez après réplication, sans relancer la modification.");
+                }
+            } else if request["action"] == "DirectoryRecover"
+                && !self.detail.as_ref().is_some_and(|row| {
+                    row[key] == expected
+                        && field(row, "account")
+                            .eq_ignore_ascii_case(field(&request["object"], "account"))
+                })
+            {
                 verified = false;
                 message = "La nouvelle fiche ne permet pas de confirmer le résultat. Actualisez la liste et vérifiez le compte.".into();
             }
@@ -722,6 +752,9 @@ impl State {
                     self.pins.insert(self.branch);
                 }
             }
+            "ldapSearch" => self.ldap_search(input, query)?,
+            "groupLookup" | "manageRelation" => self.lookup_member(input, query)?,
+            "cancelGroup" => self.membership = None,
             "list" | "find" => {
                 let kind = field(input, "kind");
                 if !matches!(kind, "all" | "computer" | "user" | "group") {
@@ -806,7 +839,8 @@ impl State {
             | "reopenSearch" | "checkRecord" => {
                 response = self.workspace_action(op, input, query, &index)?;
             }
-            "accountEnable" | "accountUnlock" => response = self.recover(input, query)?,
+            "accountEnable" | "accountUnlock" | "groupAdd" | "groupRemove" | "passwordChange"
+            | "passwordReset" => response = self.recover(input, query)?,
             "groups" => self.groups = field(input, "filter").chars().take(175).collect(),
             "close" => self.close(),
             "compareA" | "compareB" => {

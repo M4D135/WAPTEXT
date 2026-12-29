@@ -255,6 +255,13 @@ pub(super) fn pager(out: &mut String, op: &str, page: usize, len: usize) -> usiz
     }
     page * SIZE
 }
+fn ldap_marker(r: &Reading) -> &'static str {
+    if r.request["ldap"].is_string() {
+        r#" data-ldap="1""#
+    } else {
+        ""
+    }
+}
 fn scope(r: &Reading) -> String {
     if let Some(dn) = &r.relation {
         return format!("Relation directe · {}", e(dn));
@@ -265,6 +272,7 @@ fn scope(r: &Reading) -> String {
         _ => kind(req),
     };
     let term = match field(req, "query") {
+        _ if req["ldap"].is_string() => format!("LDAP · {}", e(field(req, "ldap"))),
         "" => "Contenu".into(),
         s if req["prefix"] == true => format!("Commence par « {} »", e(s)),
         s => format!("« {} »", e(s)),
@@ -333,7 +341,7 @@ fn directory_names<'a>(
     out: &mut String,
     title: &str,
     names: impl Iterator<Item = (usize, &'a str)>,
-    action: Option<&str>,
+    action: Option<(&str, bool)>,
 ) {
     let names = names.collect::<Vec<_>>();
     let _ = write!(
@@ -345,11 +353,17 @@ fn directory_names<'a>(
         out.push_str(r#"<div class="ws-scroll"><table><tbody>"#);
         for (i, dn) in names {
             let _ = write!(out, r#"<tr><td class="mono">{}</td>"#, e(dn));
-            if let Some(op) = action.filter(|_| relations::target(dn).is_some()) {
+            if let Some((op, manage)) = action.filter(|_| relations::target(dn).is_some()) {
                 let _ = write!(
                     out,
                     r#"<td><button class="link" data-op="{op}" data-key="{i}">Rechercher dans l’annuaire</button></td>"#
                 );
+                if manage {
+                    let _ = write!(
+                        out,
+                        r#"<td><button class="link" data-op="manageRelation" data-key="{i}">Préparer le retrait</button></td>"#
+                    );
+                }
             }
             out.push_str("</tr>");
         }
@@ -461,10 +475,12 @@ impl State {
             out,
             r#"</div><label class="check"><input type="checkbox" name="recursive" value="1"{1}>Inclure les sous-unités</label>
              <div class="actions"><button class="gradient" data-op="find"{0}>Rechercher</button>
-             <button class="outline" data-op="list"{0} title="Lister les objets du type choisi, sans critère de nom">Afficher le contenu</button></div></form></div>"#,
+             <button class="outline" data-op="list"{0} title="Lister les objets du type choisi, sans critère de nom">Afficher le contenu</button></div>"#,
             disabled(!b.live),
             check(req["recursive"] == true)
         );
+        self.ldap_panel(out);
+        out.push_str("</form></div>");
     }
 
     fn results(&self, out: &mut String, index: &Index, r: &Reading) {
@@ -477,8 +493,8 @@ impl State {
         let _ = write!(
             out,
             r#"<section class="card"><div class="between"><div><h2>{} sur {} objets · {}</h2><p>{} · {}</p></div>
-          <div class="actions"><button class="outline" data-op="refresh">Actualiser</button>
-          <button class="outline" data-op="saveSearch"{}>Mémoriser la recherche</button>
+          <div class="actions"><button class="outline" data-op="refresh"{ldap}>Actualiser</button>
+          <button class="outline" data-op="saveSearch"{ldap}{}>Mémoriser la recherche</button>
           <button class="outline" data-op="saveList"{}>Enregistrer la liste</button>
           <button class="gradient" data-op="focus"{}>Afficher dans Postes · {linked}</button></div></div>"#,
             rows.len(),
@@ -488,7 +504,8 @@ impl State {
             e(&r.when),
             disabled(r.relation.is_some() || r.request["op"] != "list"),
             disabled(rows.is_empty()),
-            disabled(linked == 0)
+            disabled(linked == 0),
+            ldap = ldap_marker(r)
         );
         if r.past {
             warn(
@@ -770,6 +787,7 @@ impl State {
             }
         }
         if detail {
+            self.management_panel(out, row);
             self.render_lockouts(row, out);
             self.compare_detail(out, row);
             out.push_str(r#"<div class="actions"><button class="outline" data-op="saveCard">Conserver pour comparaison</button><button class="link" data-op="records">Ouvrir les relevés locaux</button></div>"#);
@@ -802,11 +820,14 @@ impl State {
                         .enumerate()
                         .filter_map(|(i, v)| v.as_str().map(|s| (i, s)))
                         .filter(|(_, s)| !s.trim().is_empty() && fold(s).contains(&needle)),
-                    Some(if k == "groups" {
-                        "findGroup"
-                    } else {
-                        "findMember"
-                    }),
+                    Some((
+                        if k == "groups" {
+                            "findGroup"
+                        } else {
+                            "findMember"
+                        },
+                        (row["kind"] == "group") == (k == "members"),
+                    )),
                 );
                 out.push_str("</div>");
             }
@@ -1064,7 +1085,7 @@ impl State {
             let _ = write!(
                 out,
                 r#"<tr><td>{}</td><td title="{}">{}</td><td>{}</td><td>{} {}</td>
-                <td><button class="link" data-op="historyItem" data-key="{i}">Ouvrir</button></td></tr>"#,
+                <td><button class="link" data-op="historyItem" data-key="{i}"{}>Ouvrir</button></td></tr>"#,
                 e(&r.when),
                 e(&b.dn),
                 e(&b.name),
@@ -1074,7 +1095,8 @@ impl State {
                     ""
                 } else {
                     "· Partiel"
-                }
+                },
+                ldap_marker(r)
             );
         }
         out.push_str("</tbody></table></div></section>");

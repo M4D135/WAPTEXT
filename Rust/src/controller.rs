@@ -109,6 +109,7 @@ pub struct Controller<'a> {
     fleet: Vec<Value>,
     pending: Option<Pending>,
     started: bool,
+    disabled: Value,
 }
 impl<'a> Controller<'a> {
     pub fn new(root: &'a Path, args: Launch) -> Self {
@@ -123,6 +124,7 @@ impl<'a> Controller<'a> {
             fleet: vec![],
             pending: None,
             started: false,
+            disabled: Value::Null,
         }
     }
     pub fn expire(&mut self) {
@@ -150,6 +152,7 @@ impl<'a> Controller<'a> {
         for key in ["pins", "views", "style", "portablePins", "portableSave"] {
             result[key] = p[key].take();
         }
+        self.disabled = result["style"]["disabled"].clone();
         result["enterprise"] = crate::enterprise::active().info();
         result["api"] = json!(true);
         result["reportDirectory"] = json!(true);
@@ -163,20 +166,67 @@ impl<'a> Controller<'a> {
     }
     fn review(&mut self, v: &mut Value) -> Result<Option<Value>, String> {
         let action = string(&v["action"]).to_owned();
+        if action == "Studio" && v["module"] == "Annuaire" {
+            let op = string(&v["form"]["op"]);
+            let blocked = |id: &str| {
+                self.disabled
+                    .as_array()
+                    .is_some_and(|a| a.iter().any(|v| v == id))
+            };
+            let unavailable = match op {
+                "accountEnable" => blocked("enableAccount"),
+                "accountUnlock" => blocked("unlockAccount"),
+                "groupLookup" => blocked("groupAdd") && blocked("groupRemove"),
+                "manageRelation" => blocked("groupRemove"),
+                "passwordReset" | "passwordChange" | "groupAdd" | "groupRemove" | "ldapSearch" => {
+                    blocked(op)
+                }
+                _ => false,
+            };
+            if unavailable {
+                return Err("Fonction désactivée dans la configuration.".into());
+            }
+        }
         if action == "Studio"
             && v["module"] == "Annuaire"
-            && matches!(string(&v["form"]["op"]), "accountEnable" | "accountUnlock")
+            && matches!(
+                string(&v["form"]["op"]),
+                "accountEnable"
+                    | "accountUnlock"
+                    | "groupAdd"
+                    | "groupRemove"
+                    | "passwordChange"
+                    | "passwordReset"
+            )
         {
             let request =
                 self.studio
                     .recovery_request(v, self.session.revision, self.session.hosts.len())?;
-            let question = directory::recovery::question(&request)?;
+            let (question, label) = match string(&request["action"]) {
+                "DirectoryMembership" => (
+                    directory::membership::question(&request)?,
+                    if request["operation"] == "groupAdd" {
+                        "Ajouter au groupe"
+                    } else {
+                        "Retirer du groupe"
+                    },
+                ),
+                "DirectoryPassword" => (
+                    directory::password::question(&request)?,
+                    "Ouvrir la saisie Windows",
+                ),
+                _ => (
+                    directory::recovery::question(&request)?,
+                    "Confirmer l’action dans Active Directory",
+                ),
+            };
             let mut p = Pending::new(v)?;
             // Écarter la cible du bandeau et tout champ fourni en sus.
             p.request = json!({"action":"Studio","module":"Annuaire","revision":self.session.revision,
                 "form":{"op":request["operation"]},"selected":v["selected"]});
             p.recovery = Some(request);
-            let result = json!({"operation":"Studio","token":p.token,"question":question});
+            let result =
+                json!({"operation":"Studio","token":p.token,"question":question,"label":label});
             self.pending = Some(p);
             return Ok(Some(result));
         }
@@ -272,7 +322,9 @@ impl<'a> Controller<'a> {
         };
         let receipt = self.studio.book.begin(&v);
         let result = self.execute(&action, &mut v, &stop, &mut progress, recovery);
-        if let Some(ticket) = receipt {
+        if let Some(ticket) =
+            receipt.filter(|_| !result.as_ref().is_ok_and(|d| d["cancelled"] == true))
+        {
             self.studio.book.finish(ticket, result.as_ref().ok());
         }
         if let Some(Value::String(password)) = v.get_mut("password") {
@@ -343,7 +395,10 @@ impl<'a> Controller<'a> {
                 let mut result =
                     self.studio
                         .run(v, &self.session.hosts, self.session.revision, &mut |req| {
-                            if req["action"] == "DirectoryRecover" {
+                            if matches!(
+                                string(&req["action"]),
+                                "DirectoryRecover" | "DirectoryPassword" | "DirectoryMembership"
+                            ) {
                                 // Seule la décision native peut armer une écriture sur
                                 // la fiche exacte présentée au technicien.
                                 if recovery.take().as_ref() != Some(req) {
@@ -352,6 +407,19 @@ impl<'a> Controller<'a> {
                                     );
                                 }
                                 return self.directory.recorded_recovery(req, stop);
+                            }
+                            if req["action"] == "DirectoryMembershipCheck" {
+                                return self.directory.membership_check(req, stop);
+                            }
+                            if req["ldap"].is_string()
+                                && self
+                                    .disabled
+                                    .as_array()
+                                    .is_some_and(|a| a.iter().any(|v| v == "ldapSearch"))
+                            {
+                                return Err(
+                                    "Recherche LDAP désactivée dans la configuration.".into()
+                                );
                             }
                             if req["action"] == "DirectoryLockouts" {
                                 return self.directory.lockouts(req, stop);
@@ -420,7 +488,11 @@ impl<'a> Controller<'a> {
             }
             "SavePins" => prefs::save_pins(v, &self.session.identity()?),
             "SaveViews" => prefs::save_views(v),
-            "SaveStyle" => prefs::save_style(v),
+            "SaveStyle" => {
+                let saved = prefs::save_style(v)?;
+                self.disabled = saved["style"]["disabled"].clone();
+                Ok(saved)
+            }
             "CopyLaps" | "Laps" | "ResetLaps" | "Names" | "UseAccount" | "DeleteAccount"
             | "TestAccount" | "SaveAccount" | "SessionAccount" | "FindOU" | "FindName" | "Move"
             | "Rename" | "DirectoryCard" => {

@@ -41,7 +41,7 @@ function Remove-WaptextTestLink([string]$Path, [string]$Digest) {
 }
 function Test-WaptextOwned {
     return ((Test-Path -LiteralPath $marker) -and
-      ([IO.File]::ReadAllText($marker) -ceq "WAPTEXT/Windows/User/v1`n3.5-13") -and
+      ([IO.File]::ReadAllText($marker) -ceq "WAPTEXT/Windows/User/v1`n3.5-14") -and
       ((Get-FileHash -LiteralPath "$dest\Uninstall.exe").Hash -eq $setupHash))
 }
 try {
@@ -67,7 +67,7 @@ try {
         if (!(Test-Path -LiteralPath $shortcut)) { throw 'Raccourci absent.' }
         if ($pass -eq 2 -and (Get-FileHash -LiteralPath $shortcut).Hash -cne $original) { throw 'Migration non conforme a l octet pres.' }
         $entry=Get-ItemProperty -LiteralPath $reg
-        if ($entry.DisplayName -cne 'WAPTEXT' -or $entry.DisplayVersion -ne '3.5-13' -or $entry.InstallLocation -ne $dest) { throw 'Inscription incorrecte.' }
+        if ($entry.DisplayName -cne 'WAPTEXT' -or $entry.DisplayVersion -ne '3.5-14' -or $entry.InstallLocation -ne $dest) { throw 'Inscription incorrecte.' }
         foreach ($file in $files) {
             $to=Join-Path $dest $file.FullName.Substring($pack.Length+1)
             if ((Get-FileHash -LiteralPath $file.FullName).Hash -ne (Get-FileHash -LiteralPath $to).Hash) { throw 'Empreinte incorrecte.' }

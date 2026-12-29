@@ -55,9 +55,15 @@ struct Frame {
     instance: HINSTANCE,
 }
 
+static OWNER: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::new(0);
+pub(crate) fn owner() -> HWND {
+    HWND(OWNER.load(std::sync::atomic::Ordering::Acquire) as _)
+}
+
 impl Drop for Frame {
     fn drop(&mut self) {
         unsafe {
+            OWNER.store(0, std::sync::atomic::Ordering::Release);
             let _ = KillTimer(Some(self.handle), TIMER);
             if let Some(controller) = VIEW.take() {
                 let _ = controller.Close();
@@ -390,6 +396,7 @@ pub fn run(
     FAILED.set(false);
     let frame = frame().map_err(runtime_error)?;
     let hwnd = frame.handle;
+    OWNER.store(hwnd.0 as isize, std::sync::atomic::Ordering::Release);
     let started = Instant::now();
     let ready = start(hwnd, &profile).map_err(runtime_error)?;
     let (incoming, requests) = mpsc::sync_channel(24);

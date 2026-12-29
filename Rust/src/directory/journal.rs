@@ -34,6 +34,13 @@ fn scope_key(domain: &str, scope: &str, account: Option<&str>) -> String {
     URL_SAFE_NO_PAD.encode(digest(&SHA256, text.to_string().as_bytes()))
 }
 
+// Le pilote distingue un refus certain d’une réponse perdue après envoi.
+// Un échec du contexte Windows au retour reste indéterminé.
+#[cfg(any(windows, test))]
+pub(super) fn classify_change(result: Data) -> Data {
+    Ok(result.unwrap_or_else(|message| json!({"verified":false,"refused":true,"message":message})))
+}
+
 fn edit(owner: &str, access: Access, f: impl FnOnce(&mut Vec<Value>, i64) -> Data) -> Data {
     let now = OffsetDateTime::now_utc().unix_timestamp();
     let apply = |book: &mut Vec<Value>| -> Data {
@@ -77,7 +84,9 @@ fn edit(owner: &str, access: Access, f: impl FnOnce(&mut Vec<Value>, i64) -> Dat
             let Some(i) = book.iter().position(|r| {
                 (matches!(access, Access::Receipt) || r["owner"] == owner)
                     && r["type"] == "action"
-                    && (r["state"] == "verified" || r["confirmedAt"].is_i64())
+                    && (r["state"] == "verified"
+                        || r["state"] == "refused"
+                        || r["confirmedAt"].is_i64())
             }) else {
                 return Err(FULL.into());
             };
@@ -285,9 +294,18 @@ impl Directory {
         stop: &(dyn Fn() -> bool + Sync),
     ) -> Data {
         let o = &req["object"];
-        let item = json!({"type":"action","operation":req["operation"],"kind":o["kind"],
+        let mut item = json!({"type":"action","operation":req["operation"],"kind":o["kind"],
             "name":o["name"],"id":o["id"],"dn":o["dn"],"state":"pending"});
-        self.recorded(item, |directory| directory.recover(req, stop))
+        match field(req, "action") {
+            "DirectoryMembership" => {
+                super::membership::question(req)?;
+                item["group"] = req["group"].clone();
+                self.recorded(item, |directory| directory.membership(req, stop))
+            }
+            "DirectoryPassword" => self.password(req, item, stop),
+            "DirectoryRecover" => self.recorded(item, |directory| directory.recover(req, stop)),
+            _ => Err("Intervention inconnue.".into()),
+        }
     }
     pub(crate) fn recorded_plan(&mut self, v: &Value) -> Data {
         let p = self
@@ -318,7 +336,7 @@ impl Directory {
         }
         Ok(result)
     }
-    fn recorded(&mut self, item: Value, act: impl FnOnce(&mut Self) -> Data) -> Data {
+    pub(super) fn recorded(&mut self, item: Value, act: impl FnOnce(&mut Self) -> Data) -> Data {
         let op = field(&item, "operation").to_owned();
         let owner = self.journal_owner()?;
         // Inscrire l'intention AVANT l'opération. Une interruption ne vaut
@@ -332,6 +350,7 @@ impl Directory {
         };
         let mut reply = act(self);
         let state = match &reply {
+            Ok(data) if data["refused"] == true => "refused",
             Ok(data)
                 if data["verified"] == true
                     || data["Moved"] == true
@@ -523,4 +542,13 @@ mod tests {
         assert!(insert(&a, json!({"type":"card","data":"x".repeat(MAX_BYTES)})).is_err());
         assert_eq!(snapshot(&a, &read).unwrap(), rest);
     }
+}
+
+#[test]
+fn confirmed_rejection_is_distinct_from_an_ambiguous_network_result() {
+    let denied = classify_change(Err("Refus".into())).unwrap();
+    assert_eq!(denied["refused"], true);
+    assert_eq!(denied["verified"], false);
+    let unknown = json!({"verified":false,"message":"À vérifier"});
+    assert_eq!(classify_change(Ok(unknown.clone())).unwrap(), unknown);
 }

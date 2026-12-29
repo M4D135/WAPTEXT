@@ -1282,3 +1282,170 @@ fn elapsed_days_alone_are_not_directory_changes() {
     assert!(field(&partial, "html").contains("uniquement sur les objets reçus"));
     assert!(s.current().unwrap().filtered(&index).is_empty());
 }
+
+fn relation_pair(linked: bool, computer: bool) -> (Value, Value) {
+    let mut member = account(computer);
+    member["enabled"] = json!(true);
+    member["flags"] = json!(if computer { 4096 } else { 512 });
+    let mut group = json!({"kind":"group","id":"eeeeeeee-1111-4333-8444-aaaaaaaaaaaa",
+        "dn":format!("CN=Lecture,{}",crate::enterprise::active().scope),"name":"Lecture",
+        "account":"g-lecture","membersPartial":false,"members":[]});
+    member["groupsPartial"] = json!(false);
+    member["groups"] = json!([]);
+    if linked {
+        member["groups"] = json!([group["dn"]]);
+        group["members"] = json!([member["dn"]]);
+    }
+    (member, group)
+}
+
+#[test]
+fn direct_group_changes_require_a_single_pair_and_a_fresh_card_in_both_directions() {
+    for linked in [true, false] {
+        for computer in [true, false] {
+            for group_card in [true, false] {
+                let (member, group) = relation_pair(linked, computer);
+                let (card, other) = if group_card {
+                    (&group, &member)
+                } else {
+                    (&member, &group)
+                };
+                let mut state = State::default();
+                let html = account_panel(&mut state, card);
+                assert!(field(&html, "html").contains("groupLookup"));
+                let (op, opposite) = if linked {
+                    ("groupRemove", "groupAdd")
+                } else {
+                    ("groupAdd", "groupRemove")
+                };
+                let command = json!({"op":op});
+                assert!(state.recovery_request(&command).is_err());
+                let search = if linked {
+                    json!({"op":"manageRelation","key":"0"})
+                } else {
+                    json!({"op":"groupLookup","targetKind":other["kind"],"lookup":other["name"]})
+                };
+                let view = state
+                    .run(&search, &[], &[], &mut |q| {
+                        if q["action"] == "DirectoryMembershipCheck" {
+                            assert_eq!(q["group"]["id"], group["id"]);
+                            assert_eq!(q["object"]["id"], member["id"]);
+                            return Ok(json!({"member":linked}));
+                        }
+                        assert_eq!(q["action"], "DirectoryBrowse");
+                        Ok(json!({"op":q["op"],"base":q["base"],"rows":[other]}))
+                    })
+                    .unwrap();
+                assert!(field(&view, "html").contains(op));
+                assert!(state.recovery_request(&json!({"op":opposite})).is_err());
+                assert!(state.recovery_request(&json!({"op":op,"key":"0"})).is_err());
+                let plan = state.recovery_request(&command).unwrap();
+                assert_eq!(plan["object"]["id"], member["id"]);
+                assert_eq!(plan["group"]["id"], group["id"]);
+                let mut writes = 0;
+                let result = state
+                    .run(&command, &[], &[], &mut |q| {
+                        if q["action"] == "DirectoryMembership" {
+                            assert_eq!(*q, plan);
+                            writes += 1;
+                            return Ok(json!({"verified":true,"message":"Lien contrôlé"}));
+                        }
+                        assert_eq!(q["op"], "detail");
+                        let (m, g) = relation_pair(!linked, computer);
+                        Ok(answer("detail", &[if group_card { g } else { m }]))
+                    })
+                    .unwrap();
+                assert_eq!(result["verified"], true);
+                assert_eq!(writes, 1);
+                assert!(state.recovery_request(&command).is_err());
+            }
+        }
+    }
+}
+
+#[test]
+fn ambiguous_partial_or_inconsistent_groups_do_not_arm_a_change() {
+    let (member, mut group) = relation_pair(false, false);
+    let mut state = State::default();
+    account_panel(&mut state, &member);
+    let search = json!({"op":"groupLookup","lookup":"Lecture"});
+    for partial in [true, false] {
+        let mut other = group.clone();
+        other["id"] = json!("autre");
+        let choices = if partial {
+            json!([group])
+        } else {
+            json!([group, other])
+        };
+        assert!(state
+            .run(&search, &[], &[], &mut |q| Ok(
+                json!({"op":q["op"],"partial":partial,"rows":choices})
+            ))
+            .is_err());
+        assert!(state.membership.is_none());
+    }
+    group["members"] = json!([member["dn"]]);
+    assert!(state
+        .run(&search, &[], &[], &mut |q| Ok(
+            json!({"op":q["op"],"rows":[group]})
+        ))
+        .is_err());
+    assert!(state.membership.is_none());
+}
+
+#[test]
+fn native_password_cancellation_preserves_the_card_without_exposing_state() {
+    let mut row = account(false);
+    row["pwdStamp"] = json!("134000000000000006");
+    let mut state = State::default();
+    let view = account_panel(&mut state, &row);
+    assert!(!view.to_string().contains("134000000000000006"));
+    for op in ["passwordChange", "passwordReset"] {
+        assert!(field(&view, "html").contains(op));
+        let input = json!({"op":op});
+        assert!(state.recovery_request(&json!({"op":op,"new":""})).is_err());
+        let result = state
+            .run(&input, &[], &[], &mut |req| {
+                assert_eq!(req["action"], "DirectoryPassword");
+                assert_eq!(req["object"]["pwdStamp"], row["pwdStamp"]);
+                Ok(json!({"cancelled":true,"message":"Annulé"}))
+            })
+            .unwrap();
+        assert_eq!(result["cancelled"], true);
+        assert!(state.recovery_request(&input).is_ok());
+        local(&mut state, json!({"op":"peek","key":"0"}), &[]);
+        assert!(state.recovery_request(&input).is_err());
+        account_panel(&mut state, &row);
+    }
+}
+
+#[test]
+fn first_member_needs_a_direct_comparison_if_both_lists_are_incomplete() {
+    let (mut member, mut group) = relation_pair(false, false);
+    member["groupsPartial"] = json!(true);
+    group["membersPartial"] = json!(true);
+    let mut state = State::default();
+    account_panel(&mut state, &member);
+    for verified in [false, true] {
+        let response = state.run(
+            &json!({"op":"groupLookup","lookup":"Lecture"}),
+            &[],
+            &[],
+            &mut |q| {
+                if q["action"] == "DirectoryMembershipCheck" {
+                    return if verified {
+                        Ok(json!({"member":false}))
+                    } else {
+                        Err("Indisponible".into())
+                    };
+                }
+                Ok(json!({"op":q["op"],"rows":[group]}))
+            },
+        );
+        assert_eq!(response.is_ok(), verified);
+        assert_eq!(
+            state.recovery_request(&json!({"op":"groupAdd"})).is_ok(),
+            verified
+        );
+    }
+}

@@ -17,6 +17,22 @@ function pageSource(){
 function bridge(views){
  const callbacks=[],steps=['open','root','expand','collapse','again','choose','pin','fold','filter','reveal','leaf','locked',
   'users','combined','peekUser','userCard','audit','nested','searchSaved','cardSaved','records'];
+ // Doubles des boutons natifs. Aucune saisie de mot de passe dans la WebView.
+ const labels={groupAdd:'Ajouter au groupe',groupRemove:'Retirer du groupe',passwordChange:'Changer le mot de passe',passwordReset:'Réinitialiser le mot de passe'};
+ const advanced={...views.open,html:views.open.html+`
+  <section class="ad-test card">
+   <div class="ad-membership"><form><label class="field">Objet<input name="lookup" value="Exemple"></label>
+    <select name="targetKind"><option value="user">Utilisateur</option></select>
+    <button data-op="groupLookup">Rechercher le membre</button></form>
+    <button data-op="groupAdd">Ajouter</button><button data-op="groupRemove">Retirer</button>
+   </div>
+   <button data-op="manageRelation" data-key="0">Préparer le retrait</button>
+   <button data-op="passwordChange">Changer</button><button data-op="passwordReset">Réinitialiser</button>
+   <button data-op="refresh" data-ldap="1">Relire</button>
+   <button data-op="saveSearch" data-ldap="1">Mémoriser</button>
+   <button data-op="historyItem" data-key="0" data-ldap="1">Historique LDAP</button>
+   <button data-op="reopenSearch" data-key="1" data-ldap="1">Reprendre LDAP</button>
+  </section>`};
  window.sent=[];window.chrome=window.chrome||{};
  window.chrome.webview={
   addEventListener(event,fn){if(event==='message')callbacks.push(fn)},
@@ -25,6 +41,15 @@ function bridge(views){
    function reply(data){setTimeout(()=>callbacks.forEach(f=>f({data:{action,data,ok:true}})),8)}
    if(action==='Init')return reply({api:false,page:'Annuaire',accounts:[],active:'',local:'LAB',target:''});
    if(action==='SaveStyle')return reply({style:req.style});
+   if(action==='Studio'&&module==='Annuaire'){
+    if(form.op==='ldapSearch'||form.op==='groupLookup'){window.sent.push(form);return reply(advanced)}
+    if(form.op==='historyItem'){window.sent.push(form);return reply(views.open)}
+    if(Object.hasOwn(labels,form.op)){
+     window.sent.push(form);
+     return setTimeout(()=>callbacks.forEach(f=>f({data:{action:'Confirmation',ok:true,
+      data:{operation:'Studio',token:'test-'+form.op,question:'Vérifiez la fiche de démonstration.',label:labels[form.op]}}})),8)
+    }
+   }
    if(action==='FindOU'&&req.resumeReceipt){
     window.sent.push(req);
     return reply({CurrentDN:'CN=EXEMPLE-4,OU=Ancien,DC=example,DC=test',TargetDN:'OU=Sud,DC=example,DC=test',NewName:'',AlreadyThere:false})
@@ -89,6 +114,15 @@ function bridge(views){
   await page.fill('#Annuaire [name=query]','Équipe');
   await page.selectOption('#Annuaire [name=kind]','group');
   await page.check('#Annuaire [name=recursive]');
+  const query=page.locator('#Annuaire .ad-query'),ldap=query.locator('details.ad-ldap');
+  const examples=ldap.locator('.ad-ldap-examples'),expression=ldap.locator('textarea[name=ldap]');
+  await ldap.locator(':scope > summary').click();
+  assert.equal(await ldap.locator('[data-op=ldapSearch]').getAttribute('aria-keyshortcuts'),'Control+Enter');
+  assert.equal(await examples.locator('option').count(),6);
+  const [sample]=await examples.selectOption({index:5});
+  assert.equal(await expression.inputValue(),sample);
+  assert.match(sample,/objectCategory=group/);
+  assert.equal(await page.evaluate(()=>sent.length),1);
   await button('tree');await focus(0);
   await press('ArrowDown');await focus(1);
   assert.equal(await item(1).getAttribute('aria-level'),'2');
@@ -104,9 +138,13 @@ function bridge(views){
   assert.equal(await page.inputValue('#Annuaire [name=query]'),'Équipe');
   assert.equal(await page.inputValue('#Annuaire [name=kind]'),'group');
   assert(await page.isChecked('#Annuaire [name=recursive]'));
+  assert(await expression.isVisible());
+  assert.equal(await examples.inputValue(),sample);
+  assert.equal(await expression.inputValue(),sample);
+  await ldap.locator(':scope > summary').click();
   await button('pin');
   assert.match(await page.textContent('#Annuaire .ad-pins'),/Équipe\+1 · Centre, Nord/);
-  await page.click('#Annuaire .ad-query summary');
+  await page.click('#Annuaire .ad-query > details:not(.ad-ldap) > summary');
   assert.equal(await page.textContent('#Annuaire .ad-path'),String.raw`CN=\C3\89quipe\2B1,OU=Centre\, Nord,OU=Laboratoire,DC=example,DC=invalid`);
   await layout();await shot('arbre');
   await button('treeFold');assert.equal(await item(4).count(),0);
@@ -122,6 +160,9 @@ function bridge(views){
   assert.equal(await page.locator('#Annuaire .ad-query details[open]').count(),1);
   await page.evaluate(()=>document.documentElement.dataset.theme='dark');
   await page.setViewportSize({width:510,height:800});await layout();
+  await ldap.locator(':scope > summary').click();
+  await ldap.locator('details summary').click();await layout();
+  await ldap.locator(':scope > summary').click();
   await tree.evaluate(n=>n.scrollIntoView({block:'center'}));await shot('compact');
   assert.equal(await page.evaluate(()=>sent.length),11);
   await button('tree');
@@ -146,10 +187,61 @@ function bridge(views){
   assert.equal(await unlock.count(),0);assert.deepEqual(errors,[]);
   // À partir de la fiche suivante, chaque lecture doit rester volontaire.
   // Seul le double Rust conserve les deux relevés dans son vecteur en mémoire.
-  const before=await page.evaluate(()=>sent.length),network=blocked;
+  const network=blocked;
   const action=op=>page.locator('#Annuaire [data-op="'+op+'"]');
   const read=op=>call({op},()=>action(op).click());
-  const query=page.locator('#Annuaire .ad-query');
+  const prefs=disabled=>page.evaluate(disabled=>dispatchEvent(new CustomEvent('wxPrefs',{detail:{disabled}})),disabled);
+  const switches=['ldapSearch','groupAdd','groupRemove','passwordChange','passwordReset'];
+  await page.evaluate(()=>document.getElementById('wxFeatures').open=true);
+  await page.waitForFunction(()=>document.querySelector('[data-feature=ldapSearch]'));
+  const total=await page.locator('#wxFeatures [data-feature]').count();
+  for(const key of switches)assert.equal(await page.locator('[data-feature="'+key+'"]').count(),1);
+  await query.locator('[name=query]').fill('Ce champ ne part pas avec LDAP');
+  await query.locator('[name=kind]').selectOption('computer');
+  await query.locator('[name=recursive]').check();
+  await ldap.locator(':scope > summary').click();
+  const [systems]=await examples.selectOption({index:1});
+  await expression.press('End');
+  const typed=await page.evaluate(()=>sent.length);
+  await expression.press('Enter');
+  assert.equal(await expression.inputValue(),systems+'\n');
+  assert.equal(await examples.inputValue(),'');
+  assert.equal(await page.evaluate(()=>sent.length),typed);
+  await expression.fill(systems);
+  await call({op:'ldapSearch',kind:'computer',recursive:'1',ldap:systems},()=>expression.press('Control+Enter'));
+  const panel=page.locator('#Annuaire .ad-test');
+  const command=op=>panel.locator('[data-op="'+op+'"]');
+  const forced=op=>command(op).evaluate(b=>b.click());
+  const guarded=await page.evaluate(()=>sent.length);
+  await prefs(switches);
+  assert.match(await page.textContent('#wxFeatures summary small'),/5 désactivées/);
+  assert(await ldap.isHidden());assert(await panel.locator('.ad-membership').isHidden());
+  assert.equal(await panel.locator('[data-ldap="1"]').count(),4);
+  assert.equal(await page.evaluate(()=>send('Studio',{module:'Annuaire',form:{op:'historyItem',key:'0'}})),false);
+  await action('ldapSearch').evaluate(b=>b.click());
+  for(const op of ['historyItem','reopenSearch','refresh','saveSearch','groupLookup','manageRelation',...switches.slice(1)]){
+   assert(await command(op).isHidden());await forced(op)
+  }
+  assert.equal(await page.evaluate(()=>sent.length),guarded);
+  await prefs(['groupRemove']);
+  assert(await command('groupAdd').isVisible());assert(await command('manageRelation').isHidden());
+  await call({op:'groupLookup',lookup:'Exemple',targetKind:'user'},()=>command('groupLookup').click());
+  await prefs(['groupAdd']);
+  assert(await command('groupRemove').isVisible());assert(await command('groupAdd').isHidden());
+  assert(await command('manageRelation').isVisible());
+  await prefs([]);
+  assert.match(await page.textContent('#wxFeatures summary small'),/Tout activé/);
+  const verbs=['Ajouter au groupe','Retirer du groupe','Changer le mot de passe','Réinitialiser le mot de passe'];
+  for(const [i,op] of switches.slice(1).entries()){
+   await command(op).click();await page.waitForSelector('#confirmDialog[open]');
+   assert.deepEqual(await page.evaluate(()=>sent.at(-1)),{op});
+   assert.equal(await page.textContent('#approve'),verbs[i]);
+   assert(await page.isDisabled('#approve'));assert(await page.locator('#stop').isHidden());
+   await page.click('#cancelConfirm');await page.waitForFunction(()=>!wxBusy());
+   assert.deepEqual(await page.evaluate(()=>sent.at(-1)),{action:'Decision',token:'test-'+op,approved:false})
+  }
+  await call({op:'historyItem',key:'0'},()=>command('historyItem').click());
+  const before=await page.evaluate(()=>sent.length);
   await query.locator('[name=query]').fill('');
   await query.locator('[name=kind]').selectOption('user');
   await query.locator('[name=match]').selectOption('exact');
@@ -203,7 +295,6 @@ function bridge(views){
    ['list','filter','peek','detail','lockouts','nestedGroups','saveSearch','saveCard','records']);
   assert.equal(await page.locator('#confirmDialog[open]').count(),0);
   const resume=records.getByRole('button',{name:'Vérifier le déplacement restant'});
-  const prefs=disabled=>page.evaluate(disabled=>dispatchEvent(new CustomEvent('wxPrefs',{detail:{disabled}})),disabled);
   for(const key of ['records','Ou','move']){
    await prefs([key]);
    assert.equal(await resume.count(),0);
@@ -229,6 +320,6 @@ function bridge(views){
   assert(await page.isDisabled('#move'));
   assert.equal(blocked,network);
   assert.deepEqual(errors,[]);
-  console.log('Explorateur AD simulé, arbre, clavier, filtres combinés, verrouillages, groupes imbriqués et relevés locaux OK.');
+  console.log('Explorateur AD simulé, arbre, clavier, filtres combinés et LDAP, confirmations, groupes, relevés et '+total+' fonctions OK.');
  }finally{await browser.close()}
 })().catch(err=>{console.error(err);process.exitCode=1});

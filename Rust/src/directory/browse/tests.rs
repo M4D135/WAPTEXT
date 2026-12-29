@@ -428,3 +428,157 @@ fn no_hundred_or_thousand_machine_ceiling() {
     assert_eq!(result["rows"][2842]["enabled"], true);
     assert_eq!(result["partial"], false);
 }
+
+fn ldap_request(expr: &str) -> Value {
+    json!({"action":"DirectoryBrowse","op":"list","base":format!("OU=Test,{}",root()),
+        "kind":"computer","recursive":false,"ldap":expr})
+}
+
+#[test]
+fn ldap_filter_normalizes_utf8_and_escapes_inside_fixed_type_and_scope() {
+    let v = ldap_request("  (&\n (NAME=PC-*) (| (department=Équipe A)(department=\\c3\\89quipe B))\n (!(dNSHostName=*)) ) ");
+    let q = Request::parse(&v).unwrap();
+    assert_eq!(q.base, format!("OU=Test,{}", root()));
+    assert!(!q.recursive && q.id.is_none() && q.identity.is_none() && q.nested.is_none());
+    assert_eq!(q.filter(), "(&(objectCategory=computer)(&(name=PC-*)(|(department=Équipe A)(department=Équipe B))(!(dNSHostName=*))))");
+    let mut rows = Rows::new(&q);
+    assert!(rows.push(sample("Computer")).unwrap());
+    assert_eq!(rows.finish().unwrap()["op"], "list");
+    assert!(Rows::new(&q).push(sample("Person")).is_err());
+    let mut outside = sample("Computer");
+    outside.dn = format!("CN=Exemple,OU=Voisine,{}", root());
+    assert!(Rows::new(&q).push(outside).is_err());
+    let mut descendant = sample("Computer");
+    descendant.dn = format!("CN=Exemple,OU=Deux,OU=Test,{}", root());
+    assert!(Rows::new(&q).push(descendant).is_err());
+    let mut v = ldap_request(r"(cn=Anne\28test\29\2A\5C/É*)");
+    v["recursive"] = json!(true);
+    let q = Request::parse(&v).unwrap();
+    assert!(q.recursive);
+    let mut descendant = sample("Computer");
+    descendant.dn = format!("CN=Exemple,OU=Deux,OU=Test,{}", root());
+    assert!(Rows::new(&q).push(descendant).unwrap());
+    assert_eq!(
+        q.filter(),
+        r"(&(objectCategory=computer)(cn=Anne\28test\29\2a\5c\2fÉ*))"
+    );
+    let stored = q.ldap.as_deref().unwrap();
+    assert_eq!(validate_ldap_filter(stored).unwrap(), stored);
+    for attr in LDAP_ATTRIBUTES {
+        let expr = format!("({attr}=*)");
+        assert_eq!(validate_ldap_filter(&expr).unwrap(), expr);
+    }
+}
+
+#[test]
+fn ldap_filter_refuses_extensions_unlisted_fields_and_ambiguous_scope() {
+    for expr in [
+        "",
+        " ",
+        "name=Exemple",
+        "(&)",
+        "(|)",
+        "(!)",
+        "(!(cn=abc)(cn=def))",
+        "(department=)",
+        "(name= )",
+        "(name=A)(name=B)",
+        "(&(cn=ab)",
+        "(cn=ab))",
+        "(cn=ab(cd))",
+        "(cn=\\)",
+        "(cn=\\GG)",
+        "(cn=\\c3)",
+        "(cn=\\00)",
+        "(cn=\\0a)",
+        "(cn=\n)",
+        "(cn=\\ff)",
+        "(cn=ldap://example.test)",
+        "(cn~=abc)",
+        "(cn>=abc)",
+        "(cn<=abc)",
+        "(cn;binary=abc)",
+        "(cn:dn:=abc)",
+        "(member=*)",
+        "(memberOf=*)",
+        "(distinguishedName=*)",
+        "(objectSid=*)",
+        "(objectGUID=*)",
+        "(unicodePwd=*)",
+        "(msLAPS-Password=*)",
+        "(nTSecurityDescriptor=*)",
+        "(objectClass=other)",
+        "(objectCategory=pe*)",
+        "(objectCategory=contact)",
+        "(cn=**)",
+        "(cn=*x*)",
+        "(cn=ab**cd)",
+        "(cn=*aa*bb*cc*)",
+    ] {
+        assert!(Request::parse(&ldap_request(expr)).is_err(), "{expr:?}");
+    }
+    for key in [
+        "target",
+        "dn",
+        "filter",
+        "query",
+        "prefix",
+        "server",
+        "attributes",
+        "id",
+        "key",
+    ] {
+        let mut v = ldap_request("(name=Exemple)");
+        v[key] = json!("");
+        assert!(Request::parse(&v).is_err(), "{key}");
+    }
+    for key in ["base", "kind", "recursive"] {
+        let mut v = ldap_request("(name=Exemple)");
+        v.as_object_mut().unwrap().remove(key);
+        assert!(Request::parse(&v).is_err(), "{key}");
+    }
+    let mut v = ldap_request("(name=Exemple)");
+    v["base"] = json!("OU=Extérieure,DC=ailleurs,DC=invalid");
+    assert!(Request::parse(&v).is_err());
+    for mut bad in [
+        detail("user"),
+        identity("computer"),
+        json!({"action":"DirectoryBrowse","op":"tree","base":""}),
+    ] {
+        bad["ldap"] = json!("(name=Exemple)");
+        assert!(Request::parse(&bad).is_err());
+    }
+}
+
+#[test]
+fn ldap_escaped_octets_cannot_add_a_wildcard_or_parenthesis() {
+    for octet in 0u8..=255 {
+        let result = validate_ldap_filter(&format!(r"(name=\{octet:02x}a)"));
+        if !octet.is_ascii() || octet.is_ascii_control() {
+            assert!(result.is_err());
+            continue;
+        }
+        let value = result.unwrap();
+        assert_eq!(validate_ldap_filter(&value).unwrap(), value);
+        assert_eq!(value.chars().filter(|c| matches!(c, '(' | ')')).count(), 2);
+        assert!(!value.contains('*'));
+    }
+}
+
+#[test]
+fn ldap_filter_limits_depth_length_conditions_and_substring_cost() {
+    let nested = |n| format!("{}(name=Exemple){}", "(!".repeat(n), ")".repeat(n));
+    assert!(validate_ldap_filter(&nested(5)).is_ok());
+    assert!(validate_ldap_filter(&nested(6)).is_err());
+    let group = |n, clause: &str| format!("(|{})", clause.repeat(n));
+    assert!(validate_ldap_filter(&group(16, "(cn=Test)")).is_ok());
+    assert!(validate_ldap_filter(&group(17, "(cn=Test)")).is_err());
+    assert!(validate_ldap_filter(&group(16, "(!(cn=Test))")).is_err());
+    assert!(validate_ldap_filter(&group(12, "(cn=PC-*)")).is_ok());
+    assert!(validate_ldap_filter(&group(13, "(cn=PC-*)")).is_err());
+    assert!(validate_ldap_filter(&group(4, "(cn=*est*)")).is_ok());
+    assert!(validate_ldap_filter(&group(5, "(cn=*est*)")).is_err());
+    assert!(validate_ldap_filter(&format!("(cn={})", "a".repeat(129))).is_err());
+    assert!(validate_ldap_filter(&format!("(cn=Exemple){}", " ".repeat(1024))).is_err());
+    assert!(validate_ldap_filter(&group(3, &format!("(cn={})", "/".repeat(128)))).is_err());
+}

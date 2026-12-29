@@ -97,6 +97,7 @@ fn user_status(row: &mut Value, o: &Object, detail: bool, now: time::OffsetDateT
             .map(|v| v.to_string())
             .unwrap_or_default());
         let date = |s| filetime(s).map(display_utc).unwrap_or_default();
+        row["pwdStamp"] = json!(o.pwd_set);
         row["pwdSetAt"] = json!(date(&o.pwd_set));
         row["pwdUntil"] = json!(date(&o.pwd_expires));
         row["lastLogonApprox"] = json!(date(&o.last_logon));

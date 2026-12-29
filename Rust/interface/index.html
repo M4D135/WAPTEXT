@@ -398,6 +398,13 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
 #Annuaire .ad-name{min-width:0;overflow-wrap:anywhere}
 #Annuaire .ad-kind{padding:2px 4px;font-size:10px;letter-spacing:.04em;border:1px solid var(--line);border-radius:5px;color:var(--secondary)}
 #Annuaire .ad-path{display:block;user-select:text;white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;padding:10px;background:var(--wx-soft);border-radius:8px}
+#Annuaire :is(.ad-ldap,.ad-membership){min-width:0;max-width:100%;overflow-wrap:anywhere;border-block-start:1px solid var(--line);padding-block-start:10px}
+#Annuaire :is(.ad-ldap,.ad-membership) :is(.field,.stack,input,select,textarea,button,code){min-width:0;max-width:100%;overflow-wrap:anywhere}
+#Annuaire :is(.ad-ldap,.ad-membership) :is(button,code){white-space:normal}
+#Annuaire .ad-ldap>.stack,#Annuaire .ad-membership form:has([data-op=groupLookup]){display:grid;grid-template-columns:minmax(0,1fr);gap:10px;margin-top:10px}
+#Annuaire .ad-membership form:has([data-op=groupLookup]){grid-template-columns:repeat(auto-fit,minmax(min(185px,100%),1fr));align-items:end}
+#Annuaire .ad-ldap :is(textarea,select){width:100%;text-overflow:ellipsis}
+#Annuaire .ad-ldap textarea{min-height:5.2em;line-height:1.45;resize:vertical;white-space:pre-wrap}
 .ws-out .ws-metric{display:flex;flex-direction:column;align-items:start;gap:5px;border:1px solid var(--line);border-radius:12px;padding:14px 16px;background:linear-gradient(115deg,var(--wx-raised),var(--wx-soft));color:var(--secondary);font-size:13px;font-weight:600;min-width:0}
 .ws-out .ws-metric>strong{font-variant-numeric:tabular-nums;font-weight:720;letter-spacing:-.03em;color:var(--wx-accent);font-size:25px;line-height:1.25}
 .ws-out .ws-metric:nth-child(3n+2)>strong{color:var(--teal)}
@@ -621,7 +628,7 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
 <aside>
  <div class="brand">
   <svg viewBox="0 0 40 40" aria-hidden="true"><defs><linearGradient id="brand" x2="95%" y2="100%"><stop stop-color="#02bfd2"/><stop offset=".5" stop-color="#1768ff"/><stop offset="1" stop-color="#8156f5"/></linearGradient></defs><rect width="40" height="40" rx="12" fill="url(#brand)"/><path d="M7.5 12 14 29 20 17 26 29 32.5 12" stroke="white" stroke-width="3.5" fill="none"/><circle cx="20" cy="10" r="2.3" fill="#93fbfa"/></svg>
-  <div><strong>WAPTEXT</strong><span>Parc WAPT &amp; AD · 3.5-13</span></div>
+  <div><strong>WAPTEXT</strong><span>Parc WAPT &amp; AD · 3.5-14</span></div>
  </div>
 
  <nav aria-label="Outils" id="nav"></nav>
@@ -1236,7 +1243,7 @@ function send(action,params={}){
 function confirmBox(title,description,label,run,danger=true){
  set('confirmTitle',title);set('confirmText',description);set('approve',label);$('approve').className=danger?'danger':'';
  const risk={
-  Studio:'La modification de l’annuaire prend effet sur le compte indiqué et peut rétablir son accès.',
+  Studio:'Vérifiez les objets indiqués et les effets de la modification sur leurs accès.',
   Rename:'Le nom du poste et son compte dans l’annuaire vont changer. Une reconnexion peut être nécessaire.',
   Move:'Le poste peut recevoir de nouvelles stratégies dans son unité de destination.',
   Restart:'Les sessions seront interrompues. Les travaux non enregistrés risquent d’être perdus.',
@@ -1571,6 +1578,7 @@ const studioView=(()=>{
  // Les flèches déplacent le focus. Entrée choisit le périmètre et seule
  // l’ouverture d’un niveau inconnu demande une lecture des enfants directs.
  for(const attr of ['aria-expanded','aria-level','aria-selected'])attrs.add(attr);
+ const adChanges=new Set(['accountEnable','accountUnlock','groupAdd','groupRemove','passwordChange','passwordReset']);
  let branchAction=null;
  function moveBranch(e){
   if(e.ctrlKey||e.altKey||e.metaKey||!e.target.matches('.ad-unit'))return;
@@ -1598,13 +1606,25 @@ const studioView=(()=>{
   if(next){for(const item of items)item.tabIndex=item===next?0:-1;next.focus()}
  }
  function restoreBranch(n,action){
+  const search=n.querySelector('.ad-ldap [data-op=ldapSearch]');
+  if(search){
+   search.setAttribute('aria-keyshortcuts','Control+Enter');
+   search.after(el('small','','Ctrl + Entrée'))
+  }
   const tree=n.querySelector('.ad-tree');
   if(!action||!tree)return;
   const form=n.querySelector('.ad-query');
   if(form&&action.form){
    for(const name of ['kind','match','query'])form.elements[name].value=action.form.elements[name].value;
    form.elements.recursive.checked=action.form.elements.recursive.checked;
-   form.querySelector('details').open=action.form.querySelector('details').open
+   form.querySelector('details').open=action.form.querySelector('details').open;
+   const ldap=form.querySelector('details.ad-ldap'),previous=action.form.querySelector('details.ad-ldap');
+   if(ldap&&previous&&window.wxFeatures?.can('ldapSearch')!==false){
+    ldap.open=previous.open;
+    form.elements.ldap.value=action.form.elements.ldap.value;
+    ldap.querySelector('.ad-ldap-examples').value=previous.querySelector('.ad-ldap-examples').value;
+    ldap.querySelector('details').open=previous.querySelector('details').open
+   }
   }
   tree.scrollTop=action.scroll;
   const items=[...tree.querySelectorAll('.ad-unit')];
@@ -1641,9 +1661,16 @@ const studioView=(()=>{
  }
  function submit(button,form){
   if(locked()||!root())return;
-  const args=form?Object.fromEntries(new FormData(form)):{};
-  args.op=button?.dataset.op||form?.dataset.op||'open';
-  if(button?.dataset.key!=null)args.key=button.dataset.key;
+  const op=button?.dataset.op||form?.dataset.op||'open';
+  const change=page==='Annuaire'&&adChanges.has(op);
+  // La cible et les valeurs sensibles restent dans le contrôleur natif.
+  const args=form&&!change?Object.fromEntries(new FormData(form)):{};
+  args.op=op;
+  if(!change&&button?.dataset.key!=null)args.key=button.dataset.key;
+  if(page==='Annuaire'&&form?.matches('.ad-query')){
+   if(op==='ldapSearch'){delete args.query;delete args.match}
+   else delete args.ldap
+  }
   if(page==='Pack'&&['loadMap','clearMap','loadRules','clearRules','readUnits','filesOnly'].includes(args.op)){
    const pending=root().querySelector('input[name=preprodTarget]')?.value.trim();
    if(pending)args.preprodTarget=pending
@@ -1677,7 +1704,7 @@ const studioView=(()=>{
     form:root().querySelector('.ad-query')}:null;
   const map=new Map((snapshot()?.hosts||[]).map((h,i)=>[h,i]));
   const selected=(window.wxPostes?.selected?.()||[]).map(h=>map.get(h));
-  if(send('Studio',{module:page,form:args,selected,revision:revision()})&&page==='Annuaire'&&!['open','accountEnable','accountUnlock'].includes(args.op))hide('stop',false)
+  if(send('Studio',{module:page,form:args,selected,revision:revision()})&&page==='Annuaire'&&op!=='open'&&!change)hide('stop',false)
  }
  function link(action,h,login){
   if(locked())return;
@@ -1745,6 +1772,18 @@ const studioView=(()=>{
   if(view==='Ou'&&site){$('ouSite').value=site;$('ouSite').dispatchEvent(new Event('input',{bubbles:true}))}
  }
  for(const n of sections){
+  n.addEventListener('change',e=>{
+   const example=e.target;
+   if(page!=='Annuaire'||!example.matches('.ad-query .ad-ldap-examples')||!example.value||locked()||!current(n))return;
+   if(window.wxFeatures?.can('ldapSearch')===false)return wxFeatures.deny();
+   const field=example.form.elements.ldap;
+   field.value=example.value;field.focus()
+  });
+  n.addEventListener('input',e=>{
+   if(page!=='Annuaire'||!e.target.matches('.ad-query textarea[name=ldap]'))return;
+   const examples=e.target.form.querySelector('.ad-ldap-examples');
+   if(examples&&examples.value!==e.target.value)examples.value=''
+  });
   n.addEventListener('click',e=>{
    const b=e.target.closest('button,g[data-op]');
    if(!b)return;
@@ -1760,6 +1799,11 @@ const studioView=(()=>{
   });
   n.addEventListener('keydown',e=>{
    if(page==='Annuaire'&&!locked()&&e.target.matches('.ad-unit'))moveBranch(e);
+   if(page==='Annuaire'&&e.key==='Enter'&&e.ctrlKey&&!e.altKey&&!e.metaKey&&!e.isComposing&&e.target.matches('.ad-query textarea[name=ldap]')){
+    e.preventDefault();
+    if(!locked()&&!e.repeat&&current(n))e.target.form.querySelector('[data-op=ldapSearch]')?.click();
+    return
+   }
    if(['Enter',' '].includes(e.key)&&e.target.matches('g[data-op]')){e.preventDefault();if(!locked()&&current(n))submit(e.target);return}
    if(e.key==='Enter'&&e.target.matches('input:not([type=checkbox])')&&e.target.form&&!e.isComposing){
     if(page==='Pack'&&e.target.name==='preprodTarget')return;
@@ -1818,6 +1862,7 @@ const studioView=(()=>{
    if(!codes&&!allow.includes(tag.tagName.toUpperCase())){tag.remove();continue}
    for(const a of tag.getAttributeNames()){
     if(attrs.has(a)||data.module==='Terrain'&&geoAttributes.has(a))continue;
+    if(data.module==='Annuaire'&&a==='data-ldap'&&tag.matches('button[data-ldap="1"]'))continue;
     if(data.module==='Lieux'&&(a==='data-places'&&tag.tagName==='TABLE'||a==='data-sort-value'&&tag.tagName==='TD'))continue;
     if(pack&&a==='id'&&(codes||tag.matches('small#packPreprodHelp')))continue;
     if(pack&&tag.matches('input[name=preprodTarget]')&&(
@@ -2307,7 +2352,8 @@ function receive(event){
   const verbs={Studio:'Confirmer l’action dans Active Directory',Move:'Déplacer le poste',Rename:'Renommer le poste',Restart:'Redémarrer le poste',StartService:'Démarrer le service',RestartService:'Redémarrer le service'};
   if(data.operation===pending&&Object.prototype.hasOwnProperty.call(verbs,pending)&&!decision&&data.token){
    decision=data.token;
-   confirmBox('Opération sensible',data.question,verbs[pending],()=>resolveDecision(true))
+   const label=pending==='Studio'&&typeof data.label==='string'&&data.label.trim()||verbs[pending];
+   confirmBox('Opération sensible',data.question,label,()=>resolveDecision(true))
   }
   return
  }
@@ -2338,7 +2384,7 @@ function receive(event){
    case 'Init':
     window.wxPortableSave=data.portableSave===true;
     displayState.restore(data.style);
-    if(data.enterprise){window.wxEnterprise=data.enterprise;document.querySelector('.brand span').textContent=data.enterprise.label+' · 3.5-13'}
+    if(data.enterprise){window.wxEnterprise=data.enterprise;document.querySelector('.brand span').textContent=data.enterprise.label+' · 3.5-14'}
     if(data.engine)document.querySelector('.brand span').title='Moteur '+data.engine;
     window.wxPins?.init?.(data.pins||[],data.portablePins||[]);initialTarget=str(data.target);initialIP=str(data.ip);$('target').value=initialTarget;
     profileData(data);show(data.page,null,false,true);notice(data.message||'Prêt.');window.wxSource?.init?.(data);break;

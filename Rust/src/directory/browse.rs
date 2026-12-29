@@ -1,6 +1,8 @@
 //! Consultation de l’annuaire depuis la console. L’interface choisit une
-//! branche et un type, jamais un serveur, un filtre LDAP ou des attributs.
+//! branche et un type. Les filtres avancés sont analysés côté natif.
 use super::{active, split_dn, Result, Value};
+mod filter;
+pub(crate) use filter::{validate_ldap_filter, LDAP_ATTRIBUTES};
 
 pub(super) const CANCELLED: &str = "Consultation de l’annuaire interrompue.";
 const BAD: &str = "Critères de consultation d’annuaire incorrects.";
@@ -137,6 +139,7 @@ pub(super) struct Request {
     pub(super) id: Option<String>,
     identity: Option<[u8; 16]>,
     pub(super) nested: Option<Direction>,
+    ldap: Option<String>,
     query: String,
     prefix: bool,
 }
@@ -164,6 +167,7 @@ impl Request {
         let op = string("op")?;
         let allowed: &[&str] = match op {
             "tree" => &["base"],
+            "list" if o.contains_key("ldap") => &["base", "kind", "recursive", "ldap"],
             "list" => &["base", "kind", "query", "prefix", "recursive"],
             "identity" if o.len() == 4 => &["kind", "id"],
             "detail" => &["dn", "kind", "id"],
@@ -176,6 +180,15 @@ impl Request {
             return Err(BAD.into());
         }
         let detail = matches!(op, "detail" | "nestedGroups");
+        let ldap = if o.contains_key("ldap") {
+            // Pas de valeur implicite pour le périmètre d’un filtre avancé.
+            if o.contains_key("target") || !o.contains_key("base") || !o.contains_key("recursive") {
+                return Err(BAD.into());
+            }
+            Some(validate_ldap_filter(string("ldap")?)?)
+        } else {
+            None
+        };
         let base = match string(if detail { "dn" } else { "base" })? {
             "" if !detail => root(),
             dn if in_scope(dn, detail) => dn,
@@ -225,6 +238,7 @@ impl Request {
             id,
             identity,
             nested,
+            ldap,
             query: query.to_owned(),
             prefix,
         })
@@ -239,6 +253,10 @@ impl Request {
                 let _ = write!(escaped, "\\{byte:02x}");
             }
             return format!("(&{category}(objectGUID={escaped}))");
+        }
+        if let Some(ldap) = &self.ldap {
+            // Le type imposé par la vue englobe toujours le filtre de lecture.
+            return format!("(&{category}{ldap})");
         }
         if self.query.is_empty() {
             return category.into();

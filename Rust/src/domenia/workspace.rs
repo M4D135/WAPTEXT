@@ -168,11 +168,29 @@ impl State {
             return Err(e);
         }
         self.preview = Some(0);
-        self.details(query)?;
+        if self.details(query).is_err() {
+            return Ok(
+                "Objet retrouvé, fiche indisponible. Reçu inchangé, aucune opération relancée."
+                    .into(),
+            );
+        }
         let current = self.detail.as_ref().ok_or(STALE)?;
         let correct=match field(r,"operation"){
             "accountEnable"=>current["enabled"]==true,
             "accountUnlock"=>current["locked"]==false,
+            "passwordChange"|"passwordReset"=>return Ok("Fiche relue. La date de modification ne prouve pas quelle opération a abouti. Aucun mot de passe testé.".into()),
+            "groupAdd"|"groupRemove"=>{
+                let id=&r["group"]["id"];
+                let req=json!({"action":"DirectoryBrowse","op":"identity","kind":"group","id":id});
+                let member=query(&req).and_then(|v| rows(v,"list","")).and_then(|(groups,warning)|{
+                    let group=groups.first().filter(|v|groups.len()==1 && warning.is_empty() && v["id"]==*id && v["kind"]=="group").ok_or(STALE)?;
+                    management::direct_membership(query,current,group)
+                });
+                let Ok(present)=member else{
+                    return Ok("Compte relu. Groupe ou appartenance non vérifiable, reçu inchangé.".into());
+                };
+                present==(r["operation"]=="groupAdd")
+            },
             "Move"|"Rename"=>machine_matches(r,current),
             _=>return Ok("Fiche relue. Utilisez Comparer pour examiner les groupes actuels et ceux du relevé.".into())
         };
@@ -298,6 +316,10 @@ impl State {
                 (_, "Rename") => "Renommage",
                 (_, "accountEnable") => "Réactivation",
                 (_, "accountUnlock") => "Déverrouillage",
+                (_, "passwordChange") => "Changement du mot de passe",
+                (_, "passwordReset") => "Réinitialisation du mot de passe",
+                (_, "groupAdd") => "Ajout au groupe",
+                (_, "groupRemove") => "Retrait du groupe",
                 _ => continue,
             };
             let status = match role {
@@ -317,6 +339,7 @@ impl State {
                 ),
                 _ => match field(r, "state") {
                     "verified" => "Vérifié après écriture",
+                    "refused" => "Opération refusée ou interrompue avant modification",
                     "partial" => "Nom confirmé, rangement à vérifier",
                     "unknown" => "Résultat à contrôler",
                     _ => "Interrompu ou en cours",
@@ -336,6 +359,12 @@ impl State {
                 e(path),
                 e(&status)
             );
+            if !field(&r["group"], "dn").is_empty() {
+                let _ = write!(out, "<br>Groupe · {}", e(field(&r["group"], "dn")));
+            }
+            if let Some(ldap) = r["request"]["ldap"].as_str() {
+                let _ = write!(out, "<br>LDAP · {}", e(ldap));
+            }
             if !field(r, "resumedFrom").is_empty() {
                 out.push_str("<br>Reprise après renommage");
             }
@@ -351,9 +380,14 @@ impl State {
             }
             out.push_str(r#"</td><td><div class="actions">"#);
             let mut button = |op: &str, label: &str| {
+                let ldap = if op == "reopenSearch" && r["request"]["ldap"].is_string() {
+                    r#" data-ldap="1""#
+                } else {
+                    ""
+                };
                 let _ = write!(
                     out,
-                    r#"<button class="outline" data-op="{op}" data-key="{i}">{label}</button>"#
+                    r#"<button class="outline" data-op="{op}" data-key="{i}"{ldap}>{label}</button>"#
                 );
             };
             if role == "search" {

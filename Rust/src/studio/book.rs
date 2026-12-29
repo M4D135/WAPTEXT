@@ -16,6 +16,10 @@ enum Operation {
     Move,
     AccountEnable,
     AccountUnlock,
+    GroupAdd,
+    GroupRemove,
+    PasswordChange,
+    PasswordReset,
     Deploy,
     Rights,
     Imaging,
@@ -44,6 +48,10 @@ impl Operation {
                 match req["form"]["op"].as_str()? {
                     "accountEnable" => Self::AccountEnable,
                     "accountUnlock" => Self::AccountUnlock,
+                    "groupAdd" => Self::GroupAdd,
+                    "groupRemove" => Self::GroupRemove,
+                    "passwordChange" => Self::PasswordChange,
+                    "passwordReset" => Self::PasswordReset,
                     _ => return None,
                 }
             }
@@ -58,7 +66,14 @@ impl Operation {
     }
     fn group(self) -> &'static str {
         match self {
-            Self::Rename | Self::Move | Self::AccountEnable | Self::AccountUnlock => "directory",
+            Self::Rename
+            | Self::Move
+            | Self::AccountEnable
+            | Self::AccountUnlock
+            | Self::GroupAdd
+            | Self::GroupRemove
+            | Self::PasswordChange
+            | Self::PasswordReset => "directory",
             Self::Deploy | Self::Imaging | Self::Rights | Self::Upload => "server",
             Self::StartService | Self::RestartService | Self::Restart => "remote",
             Self::Menu | Self::Restore => "local",
@@ -69,6 +84,10 @@ impl Operation {
             Self::Rename => "Renommage",
             Self::Move => "Rangement OU",
             Self::AccountEnable => "Réactivation de compte AD",
+            Self::GroupAdd => "Ajout à un groupe AD",
+            Self::GroupRemove => "Retrait d’un groupe AD",
+            Self::PasswordChange => "Changement du mot de passe AD",
+            Self::PasswordReset => "Réinitialisation du mot de passe AD",
             Self::AccountUnlock => "Déverrouillage de compte utilisateur AD",
             Self::Deploy => "Actions WAPT",
             Self::Rights => "Droits et ACL",
@@ -88,6 +107,8 @@ impl Operation {
             }
             Self::Move => "Comparer l’unité effective à la destination attendue.",
             Self::AccountEnable => "Relire la fiche dans l’annuaire et contrôler l’activation du compte.",
+            Self::GroupAdd | Self::GroupRemove => "Contrôler le lien direct sur les deux fiches avant toute nouvelle intervention.",
+            Self::PasswordChange | Self::PasswordReset => "Consulter le reçu et la date sur la fiche. Une date seule ne prouve pas quelle opération a abouti.",
             Self::AccountUnlock => "Relire le verrouillage du compte utilisateur dans l’annuaire. Cette action ne déverrouille pas la session Windows.",
             Self::Deploy => "Consulter les tâches et le dernier inventaire des postes concernés.",
             Self::Rights => "Relire les droits et les périmètres dans WAPT.",
@@ -217,7 +238,9 @@ fn classify(op: Operation, data: Option<&Value>) -> (Outcome, String) {
         Move if d["Moved"] == true && d["Confirmed"] != false => {
             (Verified, "Destination et identité relues dans l’annuaire.")
         }
-        AccountEnable | AccountUnlock => match (d["verified"].as_bool(), d["failed"].as_bool()) {
+        AccountEnable | AccountUnlock | GroupAdd | GroupRemove | PasswordChange | PasswordReset => match (d["verified"].as_bool(), d["failed"].as_bool()) {
+            (Some(true), Some(false)) if matches!(op, GroupAdd|GroupRemove) => (Verified, "Appartenance directe contrôlée dans l’annuaire."),
+            (Some(true), Some(false)) if matches!(op, PasswordChange|PasswordReset) => (Verified, "Opération acceptée par l’annuaire et état du compte relu."),
             (Some(true), Some(false)) if op == AccountEnable => {
                 (Verified, "Activation du compte vérifiée dans l’annuaire.")
             }
