@@ -1,6 +1,6 @@
-# Reprise de WAPTEXT 3.5-9
+# Reprise de WAPTEXT 3.5-10
 
-État du 29 décembre 2026. Repartir du tag `v3.5-9` ou de la branche `dev/console-3.5` après vérification de leur contenu. La branche principale conserve la référence 3.4-1. Les configurations privées restent hors des sources et des archives publiques. Lire [le relais](../RELAIS-CODEX.md), [la matrice](PARITE.md) et [la recette](RECETTE-WINDOWS.md).
+État du 29 décembre 2026. Repartir du tag `v3.5-10` ou de la branche `dev/console-3.5` après vérification de leur contenu. La branche principale conserve la référence 3.4-1. Les configurations privées restent hors des sources et des archives publiques. Lire [le relais](../RELAIS-CODEX.md), [la matrice](PARITE.md) et [la recette](RECETTE-WINDOWS.md).
 
 ## Reproduire sans serveur
 
@@ -43,8 +43,14 @@ La première lecture doit retrouver 1 896 fiches prêtes dans le jeu des 2 844 p
 | `86244d8` | Associations manuelles repliées et retrait de l’alerte pour une préproduction distincte du siège |
 | `0546a5a` | Lecture des OU enfants des branches de sites avec la session Windows, résolution des codes dans les deux applications, bilan et mode hors ligne |
 | `8bbc8e4` | Simulation en format texte, priorité des règles exactes sur les OU et fusion des unités déjà déclarées avec les lieux |
+| `3e333c6` | [Supervision](SUPERVISION.md), disposition par tableau, projection 16:9 et cinq formats de bilan |
+| `479fc37` | Contrôle d’une seule entrée de supervision dans la rubrique Parc |
+| `67f80c6` | Rapprochement des lignes exploitables, historique du parc sans filtre et contrôle du chiffre central des anneaux |
+| `fbec8dc` | Comparaisons des seuils lisibles dans le PDF |
 
-La [compilation précédente](https://github.com/M4D135/WAPTEXT/actions/runs/52501437169) portait sur `86244d8`. Depuis la 3.5-9, `site_ous.rs` valide les racines, rapproche les noms et exclut la préproduction. Le lecteur Windows partagé dans `directory/ldap/reader.rs` ne demande que les noms des enfants directs pour cette opération. Préserver la limite de domaine, le périmètre de la console et le rejet des réponses partielles. Les tests injectent les réponses. Sur un domaine de recette, vérifier les noms réels, la pagination, les autorisations et le bilan de lecture.
+La supervision réutilise le périmètre du tableau de bord, les définitions du panorama et le rapprochement des lignes des widgets épinglés. L’éditeur utilise une copie des données du tableau à son ouverture. Conserver la séparation entre les préférences dans `Rust/src/prefs/supervision.rs` et les bilans dans `Rust/src/presentation_export.rs`. Les données détaillées et les cibles des actions ne doivent jamais être enregistrées dans la composition.
+
+La [compilation précédente](https://github.com/M4D135/WAPTEXT/actions/runs/52507754794) portait sur `8bbc8e4`. Depuis la 3.5-9, `site_ous.rs` valide les racines, rapproche les noms et exclut la préproduction. Le lecteur Windows partagé dans `directory/ldap/reader.rs` ne demande que les noms des enfants directs pour cette opération. Préserver la limite de domaine, le périmètre de la console et le rejet des réponses partielles. Les tests injectent les réponses. Sur un domaine de recette, vérifier les noms réels, la pagination, les autorisations et le bilan de lecture.
 
 Les lecteurs partagés sont regroupés sous `Rust/src/studio/locations`. Le module `glpi.rs` lit les lieux, `pesto.rs` les codes et `headquarters.rs` rapproche les deux projections. Conserver les tests avec un seul siège, des préfixes concurrents, un code désactivé et des rattachements existants. Un préfixe ne doit jamais classer directement un poste.
 
@@ -54,7 +60,7 @@ Les vues doivent continuer à utiliser les mêmes panneaux de sélection, de cam
 
 ## Livraison
 
-[Compilation Windows x64](https://github.com/M4D135/WAPTEXT/actions/runs/52507754794) du code `8bbc8e4`. Le seul ZIP de la distribution doit correspondre octet pour octet à celui de cette exécution. Voir les [preuves de recette](RECETTE-WINDOWS.md) et la [procédure portable](CONFIGURATION.md). Conserver le lecteur des versions 1 à 3, le ZIP de la 3.5-2 et le mode commun sous ProgramData.
+[Compilation Windows x64](https://github.com/M4D135/WAPTEXT/actions/runs/52514111234) du code `fbec8dc`. Le seul ZIP de la distribution doit correspondre octet pour octet à celui de cette exécution. Voir les [preuves de recette](RECETTE-WINDOWS.md) et la [procédure portable](CONFIGURATION.md). Conserver le lecteur des versions 1 à 3, le ZIP de la 3.5-2 et le mode commun sous ProgramData.
 
 La console et le préparateur partagent la projection des sources de sites. Rejouer les tests des deux projets pour toute modification de cet import. Conserver les zéros initiaux des services. L’enveloppe de configuration schéma 1 est lue par projection des champs autorisés, sans authentification de son empreinte. Les tests ne doivent utiliser que des données fictives.
 
@@ -62,6 +68,7 @@ Pour les rattachements, contrôler la source directe, son enveloppe et les deux 
 
 ## Suite des contrôles
 
+- En recette, vérifier l’ouverture des fichiers dans PowerPoint et Excel, la reprise des tableaux enregistrés avec deux comptes de droits différents et le filtrage sur une épingle réelle. Comparer les chiffres affichés, les postes ouverts et le bilan exporté sans actualisation intermédiaire.
 - Sur le second banc Windows, ouvrir manuellement **Fichiers** dans WAPTEXT Config, puis vérifier les deux exports et **Ouvrir le dossier**. Le pilote de test a retrouvé les sélecteurs de la console mais pas celui de l’atelier sur ce banc. Les deux parcours ont réussi sur le bureau GitHub.
 - Vérifier le client, le serveur par défaut et l’import de widgets sur deux profils Windows distincts en suivant [Configuration](CONFIGURATION.md). Le choix du fichier local signé est limité à la session.
 - Vérifier l’arbre avec une branche déléguée, un conteneur et une réponse incomplète. Les scénarios actuels utilisent des données fictives.

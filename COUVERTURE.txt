@@ -1,4 +1,4 @@
-WAPTEXT 3.5-9 | Périmètre fonctionnel et limites
+WAPTEXT 3.5-10 | Périmètre fonctionnel et limites
 
 WAPTEXT réunit la consultation du parc WAPT, l’exploration de l’annuaire et
 la préparation des changements de nom ou d’unité. Plusieurs fonctions des
@@ -90,14 +90,14 @@ Sites et carte                                                   | Disponible
   ne permet pas de déduire la position physique du poste.
 
 Console et suivi des opérations                                 | Partiel
-  La navigation regroupe 34 vues en huit rubriques. Les campagnes
+  La navigation regroupe 35 vues en huit rubriques. Les campagnes
   traitent plusieurs paquets avec confirmation et relecture par étape.
   Le suivi des files, les extraits de journaux et les rapports dépendent
   de la version, des modules et des droits. Voir docs/PARITE.md et
   docs/SUIVI-REQUETES.md pour les limites et les preuves de recette.
 
 Configuration et distribution                                   | Disponible
-  WAPTEXT-3.5-9-Portable-x64.zip est l’unique archive de distribution.
+  WAPTEXT-3.5-10-Portable-x64.zip est l’unique archive de distribution.
   WAPTEXT.exe, waptext-cli.exe et WAPTEXT.portable sont à la racine avec
   les ressources et les licences. Banc contient les mesures et les fichiers
   Banc\Recettes\*.wx. Config contient l’atelier, sa notice et ses exemples.
@@ -156,7 +156,7 @@ Import des codes et de la préproduction                         | Disponible
   Les autres liens et les anciennes coordonnées restent hors de la copie.
   Sans source, « Sites actuels » inclut tous les liens du dossier actif.
 
-Atelier de configuration 1.1.8                                 | Disponible
+Atelier de configuration 1.1.9                                 | Disponible
   Config\WAPTEXT-Config.exe prépare un nouveau fichier à partir des sources
   choisies. Dans « Enregistrer sous », WAPTEXT-Master.json est prérempli.
   Conservez le nom et choisissez un dossier où le fichier est absent.
@@ -232,6 +232,19 @@ Tableau de bord et widgets                                      | Partiel
   intersection, puis de voir les postes concernés.
   Les dispositions, bibliothèques et historiques externes ne sont pas
   importés. Les courbes de session commencent à la première lecture du parc.
+
+Supervision et présentations                                    | Disponible
+  Dans Parc, Supervision partage le relevé et les filtres du tableau de
+  bord. Jusqu’à 8 tableaux de 40 widgets, 4 modèles et un tableau vide.
+  Les seuils restent visuels. Une catégorie dont les postes sont connus
+  ouvre le groupe sans le cocher. Les rapports globaux et l’historique
+  ne sont disponibles que sur le parc entier, sans filtre actif.
+  Présenter répartit les indicateurs par section et ouvre un éditeur 16:9.
+  La composition portable conserve les placements, les titres et les
+  réglages. Les données restent dans le relevé de session. Les bilans
+  exportés en PDF, HTML, PPTX, XLSX et CSV contiennent des données du parc.
+  La démonstration fonctionne sans serveur et sans modifier le profil.
+  Voir docs/SUPERVISION.md pour les limites et les formats.
 
 Recherche dans l’annuaire                                       | Disponible
   Dans Annuaire, dépliez les niveaux à la demande. Le fil d’Ariane, les

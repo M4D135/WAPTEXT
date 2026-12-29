@@ -1,0 +1,78 @@
+# Supervision et présentations
+
+Dans **Parc → Supervision**, préparez un tableau pour le suivi du parc et une présentation pour la réunion. Chaque tableau possède ses propres widgets et ses diapositives. Vous pouvez réutiliser la même composition à chaque actualisation.
+
+## Préparer un bilan
+
+1. Ouvrez **Parc → Supervision** et cliquez sur **Charger le parc** si nécessaire. Vérifiez la date du relevé et le nombre de postes accessibles.
+2. Dépliez **Filtres**. Pour le bilan d’un seul site, sélectionnez-le dans **Site métier**. Les filtres sont communs avec **Tableau de bord**. Le compteur et les widgets tiennent compte de toutes les pages du résultat.
+3. Cliquez sur **Nouveau tableau**, donnez-lui un titre, choisissez le modèle **Maintenance** puis **Créer**. Comparez les indicateurs **En erreur**, **À mettre à jour** et **Audits en erreur**. Une même fiche peut relever de plusieurs indicateurs.
+4. Cliquez sur un chiffre clé, une catégorie active ou la flèche **Ouvrir dans Postes** pour vérifier les fiches concernées. L’ouverture du groupe ne coche aucun poste. Revenez dans **Supervision** et cliquez sur **Présenter** pour préparer les diapositives.
+
+**Pour essayer sans connexion**, choisissez **Essayer la démonstration** avant de charger le parc. Les 2 844 postes sont fictifs. Vous pouvez composer un tableau, présenter les pages et exporter un exemple. Les épingles du compte et les liens vers les postes sont indisponibles. **Quitter la démo** ou changer de vue efface les modifications de cet essai. Les fichiers d’exemple que vous avez explicitement exportés restent sur le disque.
+
+## Personnaliser un tableau
+
+La liste en haut de la vue permet de passer d’un tableau à l’autre. Vous pouvez créer **8 tableaux** de **40 widgets** chacun. Les modèles proposés sont **Vue d’ensemble**, **Implantation**, **Maintenance**, **Équipement** et **Tableau vide**.
+
+1. Cliquez sur **Personnaliser → Ajouter un widget**. Choisissez l’**Indicateur** avant de modifier son titre. Renseignez la **Section** qui regroupera les widgets sur le tableau et dans la composition automatique.
+2. Choisissez la **Représentation** parmi **Chiffre clé**, **Barres**, **Anneau**, **Colonnes**, **Courbe** et **Tableau**. La **Largeur** occupe un quart, la moitié ou toute la ligne. Vérifiez l’aperçu.
+3. Réglez **Périmètre du widget** pour affiner le filtre commun. Choisissez de 1 à 20 **Catégories visibles**. Pour signaler la première erreur, choisissez **En erreur** et saisissez 1 dans **Alerte à partir de**. Le seuil accepte un entier de 0 à 10 000 000. Il est atteint dès que la valeur est supérieure ou égale à ce nombre. Laissez le champ vide pour désactiver le signal. Ce réglage ne déclenche aucune action distante.
+4. Cliquez sur **Enregistrer**. Déplacez les widgets avec les flèches ou par glissement. Un déplacement vers une autre section adopte la section d’arrivée. Cliquez sur **Terminer** pour retrouver les liens vers les postes.
+
+**Dupliquer** reprend le tableau et sa présentation. **Retirer** depuis le tableau enlève également les placements du widget dans les diapositives. **Supprimer** retire le tableau avec sa présentation après confirmation. Le dernier tableau reste disponible. Utilisez **Annuler** ou **Rétablir** avant d’actualiser le relevé pour reprendre une modification récente.
+
+## Choisir les sources et actualiser les chiffres
+
+| Source | Périmètre et mise à jour |
+| --- | --- |
+| Indicateurs du parc | Le calcul part des fiches retenues dans **Tableau de bord**. Chaque widget peut ensuite appliquer son propre filtre. **Contact ancien** reprend le nombre de jours réglé dans le tableau de bord. |
+| Évolution de la session | Deux chargements du parc entier sont nécessaires. Retirez tous les filtres, même si toutes les fiches du dernier relevé correspondent. La déconnexion efface l’historique de la session. |
+| Épingle d’inventaire | Les lignes suivent le relevé WAPT et les filtres appliqués aux postes. |
+| Autre épingle | Dans **Tableau de bord → Mes widgets**, cliquez sur **Actualiser** sur le rapport concerné. Ces données portent sur le relevé entier. Si un filtre est actif, la supervision le signale et masque le résultat global. |
+
+Une épingle est un widget ajouté au tableau de bord depuis une requête ou un rapport. Dans **Indicateur**, les épingles du compte actif portent la mention **Épinglé**. Vérifiez leur date de lecture. **Postes distincts** compte les fiches reconnues une seule fois. **Lignes du rapport** peut inclure plusieurs lignes pour un poste. Sans correspondance fiable, le résultat ne permet pas de cibler des postes.
+
+Le lien d’un graphique ouvre les postes reconnus parmi les lignes utilisées pour son calcul. Un clic sur une catégorie ouvre uniquement les fiches de cette catégorie. Par exemple, si un graphique regroupe les postes par jour du dernier contact, les lignes sans date exploitable sont écartées. Le centre d’un anneau issu d’une épingle indique le nombre de lignes exploitables, même si la légende ne montre que les premières catégories.
+
+**Actualiser le parc** relance la lecture de l’inventaire. Dans **Filtres → Actualisation**, choisissez la lecture manuelle ou un intervalle de 5, 15, 30 ou 60 minutes. L’actualisation automatique attend que la console soit disponible et les fenêtres de dialogue fermées.
+
+L’éditeur de présentation utilise les chiffres disponibles à son ouverture. Dans **Source et limites**, vérifiez le périmètre et les réserves du relevé. La projection et l’export ne relancent aucune requête. Pour actualiser un bilan, enregistrez la composition, revenez à la supervision, actualisez le parc et les rapports utiles, puis rouvrez la présentation.
+
+## Composer les diapositives
+
+À la première ouverture, les widgets sont répartis par section sur des pages au format 16:9. **Composer automatiquement** remplace l’ensemble des pages par une nouvelle proposition. **Répartir les widgets** réorganise seulement la page courante. **Annuler** et **Rétablir** permettent de reprendre les dernières modifications.
+
+1. Dans **Diapos**, sélectionnez une miniature. **Ajouter une diapo** insère une page après celle-ci. Renseignez son titre au-dessus de la page. Les commandes de déplacement, de duplication et de suppression agissent sur la page sélectionnée.
+2. Dans **Widgets du tableau**, recherchez un titre ou une section. Cliquez sur un widget ou faites-le glisser sur la page. Vous pouvez réutiliser le même widget sur plusieurs pages. Sur une page où il figure déjà, un clic le sélectionne.
+3. Déplacez le widget à la souris. Les huit poignées règlent sa taille. Maintenez **Alt** pendant le déplacement pour suspendre la **Grille magnétique** ou décochez cette option.
+4. Pour une position précise, réglez **Gauche**, **Haut**, **Largeur** et **Hauteur** en pourcentage de la zone utile. Les flèches déplacent le widget de 0,1 %. **Ctrl + flèche** modifie sa taille. Ajoutez **Maj** pour un pas de 1 %. La largeur et la hauteur minimales sont de 5 %.
+5. **Premier plan** et **Arrière-plan** règlent les superpositions. **Retirer le widget** ou **Suppr** enlève uniquement le placement sélectionné. Le widget reste disponible dans le tableau.
+
+Chaque présentation accepte **40 diapositives**, **20 widgets distincts par page** et **300 placements au total**. Le compteur au bas de l’éditeur indique les trois limites. Une page vide peut être enregistrée pendant la préparation. Remplissez-la ou supprimez-la avant de présenter ou d’exporter.
+
+## Enregistrer et projeter
+
+**Enregistrer** ou **Ctrl + S** conserve les pages avec le tableau. **Retour à la supervision** propose d’enregistrer ou d’abandonner les modifications en attente. Si une autre fenêtre a modifié la composition, rechargez les tableaux avant de reprendre le travail.
+
+**Présenter** enregistre les modifications puis ouvre la projection sur la page courante. Utilisez les flèches gauche et droite, **Précédent**, **Suivant** ou la liste des diapositives. Les touches **Début** et **Fin** atteignent la première et la dernière page. **Source et limites** reste accessible pendant la projection. **Revenir à la préparation** ou **Échap** ramène à l’éditeur.
+
+La [configuration portable](CONFIGURATION.md#transférer-les-tableaux-et-les-présentations) conserve les compositions dans `WAPTEXT-Master.json`, à côté de l’exécutable. Les titres, sections, seuils et placements suivent le dossier. Les chiffres sont recalculés à partir du relevé accessible au compte connecté. Hors mode portable, les compositions sont séparées par compte WAPT et par serveur dans le profil Windows.
+
+## Exporter le bilan
+
+Choisissez le format puis cliquez sur **Exporter**. Indiquez un nouveau nom de fichier et gardez l’extension proposée. Après relecture, **Fichier vérifié** indique le chemin et la taille. L’export utilise les pages en cours de préparation. Pour retrouver les changements à la prochaine ouverture, cliquez aussi sur **Enregistrer**.
+
+| Format | Contenu |
+| --- | --- |
+| HTML | Diapositives consultables hors ligne avec liens de navigation et annexe **Données détaillées**. |
+| PDF | Pages 16:9 avec texte sélectionnable. L’encodage WinAnsi conserve les accents français. Les comparaisons de seuils utilisent `>=`, `<=` et `!=`. Les autres caractères non pris en charge peuvent apparaître sous la forme `?`. Utilisez le HTML si ces caractères sont nécessaires. |
+| PPTX | Diapositives 16:9 avec textes et formes modifiables. Les valeurs correspondent au relevé utilisé pour l’export. |
+| XLSX | La feuille **Présentation** rappelle le contexte et les pages. La feuille **Données** contient les indicateurs et les valeurs par catégorie. |
+| CSV | Données en UTF-8 avec séparateur point-virgule et virgule décimale. Chaque ligne indique les diapositives concernées et le contexte du relevé. |
+
+Seuls les widgets placés dans la présentation sont exportés. Dans les données détaillées, un widget répété sur plusieurs pages apparaît une seule fois, dans l’ordre de sa première apparition. Un emplacement étroit peut limiter le nombre de lignes visibles sur une diapositive. Agrandissez-le ou consultez les données détaillées. Si les informations de contexte sont longues, des pages **Contexte du relevé** complètent le PDF et le PPTX.
+
+Si une source est indisponible, rechargez le widget ou retirez ses placements avant l’export. La préparation accepte jusqu’à 6 Mio de données et 100 000 lignes cumulées. Le moteur de génération limite les documents à 48 Mio. Si le bilan est trop volumineux, réduisez le périmètre ou répartissez les widgets entre plusieurs bilans.
+
+**Gardez les bilans privés.** Les exports contiennent des chiffres et des libellés, y compris des catégories absentes de l’aperçu. Vérifiez le périmètre et les données détaillées avant toute diffusion. N’inscrivez aucun secret dans les titres ou les sections.

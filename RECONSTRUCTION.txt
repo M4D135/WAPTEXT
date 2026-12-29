@@ -1,6 +1,6 @@
-WAPTEXT 3.5-9   |   Reconstruction de la version portable sous Windows x64
+WAPTEXT 3.5-10   |   Reconstruction de la version portable sous Windows x64
 
-La distribution tient dans WAPTEXT-3.5-9-Portable-x64.zip. Le workflow manuel .github/workflows/windows.yml définit les versions des dépendances, les contrôles de fabrication, les fichiers de l’archive et le calcul de SHA256.txt. Il ne publie pas de release et n’effectue aucun déploiement.
+La distribution tient dans WAPTEXT-3.5-10-Portable-x64.zip. Le workflow manuel .github/workflows/windows.yml définit les versions des dépendances, les contrôles de fabrication, les fichiers de l’archive et le calcul de SHA256.txt. Il ne publie pas de release et n’effectue aucun déploiement.
 
 1. Préparer une copie de construction
 
@@ -8,7 +8,7 @@ Utilisez une copie isolée du dépôt et une invite développeur MSVC x64 (cmd.e
 
 Suivez l’étape de récupération du chargeur WebView2 x64 dans le workflow. Vérifiez la version et l’empreinte avant extraction. Placez WebView2Loader.dll dans DEMO00-WaptExternalTools\pack\WAPTEXT et créez le sous-dossier Web s’il manque. Conservez les ressources WebView2 et les licences Rust. Actualisez les notices si les dépendances changent. Les fichiers de construction, les mesures et les empreintes générées restent hors du dépôt.
 
-2. Construire WAPTEXT Config 1.1.8 puis le moteur des horaires
+2. Construire WAPTEXT Config 1.1.9 puis le moteur des horaires
 
 Depuis Rust, lancez les commandes suivantes une par une. Le moteur des horaires est une dépendance de compilation de la bibliothèque, y compris pour assembler la WebView. Le modèle d’horaires sert à la génération à la demande dans la console. L’exemple de test de la CI reste dans son espace de travail.
 
@@ -81,6 +81,12 @@ Utilisez une extraction de test et des sources fictives. Conservez chaque résul
 • Dans un dossier de test, enregistrez le premier exemple dans la console. Réimportez le CSV et la préproduction BB après retrait du parent dans la source. Modifiez le service en 008. Sans saisir de destination ni enregistrer dans le dossier, créez un JSON et un ZIP dans la console, puis dans Config. Vérifiez le lien BB → AA et le service 008 dans les deux copies et les rubriques de sites. Comparez les fichiers maîtres de chaque paire. Vérifiez que l’empreinte du fichier actif est inchangée. Enregistrez ensuite dans le dossier et contrôlez le résultat après redémarrage.
 • Avec les tests Rust de site_ous, vérifiez les noms fictifs d’OU, les longueurs de suffixe, les refus de domaine, les collisions et les lectures interrompues. Le test du bureau Windows fournit un domaine volontairement incompatible. Sur un annuaire de recette autorisé, vérifiez séparément le nombre d’enfants directs, puis « Fichiers seuls » et « Lire les OU du domaine ». Ne copiez aucune configuration de recette dans le projet.
 • Refusez la livraison si une ambiguïté, une chaîne ou une boucle peut être enregistrée. Un numéro de service commun à deux sites ne doit produire aucun rattachement.
+
+7. Contrôler la supervision et les présentations
+
+• Après assemblage de l’interface, exécutez Tests\test-supervision.js et Tests\test-presentation.js avec Node. Le premier vérifie le passage des filtres aux postes, les modifications des tableaux et les échanges avec un moteur simulé. Le second contrôle l’éditeur au clavier et à la souris, en mode large et compact.
+• Depuis Rust, lancez cargo test --locked --lib presentation_export puis cargo test --locked --lib supervision. Les tests contrôlent la structure des cinq formats, les valeurs, le rejet des compositions invalides et la sauvegarde des dispositions.
+• Dans une extraction isolée, lancez WAPTEXT.exe --outil Supervision, puis « Essayer la démonstration » et « Présenter ». Parcourez les diapositives. Exportez chaque format sous un nouveau nom, dans un dossier de recette privé. Comparez les chiffres, la source et les pages. Vérifiez que le fichier maître est inchangé ou toujours absent. Le scénario de bureau automatique couvre le HTML. Voir docs/SUPERVISION.md.
 
 MAINTENANCE DES ANCIENNES INSTALLATIONS
 

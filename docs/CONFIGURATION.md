@@ -1,13 +1,13 @@
 # Sites et configuration portable
 
-[**Télécharger la version portable pour Windows x64**](https://github.com/M4D135/WAPTEXT/releases/download/v3.5-9/WAPTEXT-3.5-9-Portable-x64.zip)
+[**Télécharger la version portable pour Windows x64**](https://github.com/M4D135/WAPTEXT/releases/download/v3.5-10/WAPTEXT-3.5-10-Portable-x64.zip)
 
-La version 3.5-9 tient dans **une seule archive**. Extrayez tout le ZIP dans un dossier Windows local accessible en écriture. Conservez les ressources Web, les chargeurs WebView2 et les licences à leur emplacement. Le moteur WebView2 Evergreen x64 doit être disponible. La préparation hors ligne fonctionne sans serveur WAPT ni droit administrateur. Pour compléter les codes depuis Active Directory, utilisez un poste Windows du domaine concerné avec accès en lecture aux unités de sites.
+La version 3.5-10 tient dans **une seule archive**. Extrayez tout le ZIP dans un dossier Windows local accessible en écriture. Conservez les ressources Web, les chargeurs WebView2 et les licences à leur emplacement. Le moteur WebView2 Evergreen x64 doit être disponible. La préparation hors ligne fonctionne sans serveur WAPT ni droit administrateur. Pour compléter les codes depuis Active Directory, utilisez un poste Windows du domaine concerné avec accès en lecture aux unités de sites.
 
 | Besoin | Programme du dossier extrait |
 | --- | --- |
 | Modifier le dossier portable et travailler sur le parc | `WAPTEXT.exe` à la racine. Le marqueur `WAPTEXT.portable` active la sauvegarde automatique. |
-| Préparer un nouveau fichier à partir de plusieurs sources | [WAPTEXT Config 1.1.8](../Atelier/README.md) dans `Config/WAPTEXT-Config.exe`. Exemples fictifs dans `Config/Exemples`. |
+| Préparer un nouveau fichier à partir de plusieurs sources | [WAPTEXT Config 1.1.9](../Atelier/README.md) dans `Config/WAPTEXT-Config.exe`. Exemples fictifs dans `Config/Exemples`. |
 | Contrôler le fichier actif ou utiliser le banc hors ligne | `waptext-cli.exe` à la racine. Les mesures sont dans `Banc` et les recettes dans `Banc/Recettes`. |
 
 ## Enregistrer dans le dossier portable
@@ -145,7 +145,7 @@ Dans **Vérification**, cliquez sur le nombre de lieux **sans code** pour examin
 
 Dans l’aperçu, **Avec rattachements** affiche les destinations. La recherche accepte aussi un code rattaché. Après un choix manuel, relancez **Analyser la sélection** avant l’export. Pour corriger la destination, modifiez le code ou cliquez sur **Retirer le choix**, puis relancez l’analyse. L’atelier contrôle les sources et les choix avant chaque export.
 
-Le JSON et le ZIP de l’atelier contiennent le même fichier **WAPTEXT-Master-1**, avec les sites, leurs rattachements, les services, la préproduction et le thème choisi. La console prend aussi en charge les formats 2 et 3. Pour conserver les règles de lecture et les widgets d’une configuration avancée, importez les sites dans la console en mode **Compléter**. Sauvegardez toujours le fichier actif avant de le remplacer par une configuration préparée séparément.
+Le JSON et le ZIP de l’atelier contiennent le même fichier **WAPTEXT-Master-1**, avec les sites, leurs rattachements, les services, la préproduction et le thème choisi. La console prend aussi en charge les formats 2 et 3. Pour conserver les règles de lecture, les widgets et les tableaux de supervision d’une configuration avancée, utilisez **Configuration → Configuration portable** dans la console. Si vous voulez aussi garder les lieux absents du nouvel import, utilisez **Configuration → Sites et lieux → Importer des sites → Compléter les champs vides et les alias**. Sauvegardez toujours le fichier actif avant de le remplacer par une configuration préparée séparément.
 
 ## Vérifier le chargement
 
@@ -160,7 +160,7 @@ Dans le dossier de l’application, lancez `waptext-cli.exe --config` ou `waptex
 
 La recherche s’arrête au premier fichier présent, y compris si sa validation échoue. Contrôlez le fichier signalé avant de relancer. Le lecteur accepte les formats 1 à 3 et limite le JSON à 1 Mio. Il refuse les chemins réseau, les liens, les fichiers ambigus et les champs inconnus du format maître. Un dossier de démarrage différent ne modifie pas la recherche.
 
-**Sauvegarde directe et sécurité d’écriture.** En mode portable, chaque modification validée (thème, indicateurs du panorama, filtres transférables, widgets transférables, référentiel des sites, règles de lecture des codes ou application directe dans **Configuration portable**) remplace atomiquement `WAPTEXT-Master.json` à côté de `WAPTEXT.exe`. Si l’écriture échoue (support en lecture seule, droits insuffisants ou modification concurrente), le fichier précédent reste intact et l’interface rétablit le dernier état enregistré. Pour revenir au profil Windows local, fermez la console, retirez les fichiers portables (`WAPTEXT-Master.json`, archives et `WAPTEXT.portable`) et relancez-la.
+**Sauvegarde directe et sécurité d’écriture.** En mode portable, chaque modification validée (thème, indicateurs du panorama, filtres transférables, widgets transférables, tableaux de supervision et présentations, référentiel des sites, règles de lecture des codes ou application directe dans **Configuration portable**) remplace atomiquement `WAPTEXT-Master.json` à côté de `WAPTEXT.exe`. Si l’écriture échoue (support en lecture seule, droits insuffisants ou modification concurrente), le fichier précédent reste intact et l’interface rétablit le dernier état enregistré. Pour revenir au profil Windows local, fermez la console, retirez les fichiers portables (`WAPTEXT-Master.json`, archives et `WAPTEXT.portable`) et relancez-la.
 
 ## Vérifier le site métier
 
@@ -188,6 +188,16 @@ Dans [**Sites et carte**](CARTE.md), la liste s’ouvre en premier. Les compteur
 Dépliez **Autres réglages et export ZIP** pour ajuster les rubriques. L’apparence, les graphiques, les filtres compatibles et la lecture des codes de sites sont proposés par défaut. Les widgets transférables sont proposés si le compte actif en possède. Le format 3 les transporte sans identité. Les résultats des rapports restent exclus. L’adresse HTTPS du serveur est facultative et exige un choix explicite. Le profil de connexion existant est conservé. En l’absence de profil et de serveur détecté, validez l’adresse suggérée avant la connexion.
 
 **Gardez les exports privés.** Le JSON et le ZIP ne sont pas chiffrés. Les libellés, les coordonnées, les codes, les références de paquets et l’adresse du serveur choisie peuvent être confidentiels. Contrôlez-les avant diffusion. Comptes, mots de passe, certificats, clés, droits, historique et scripts ne font pas partie des rubriques exportables. Les empreintes du ZIP servent à vérifier les octets. Distribuez le dossier préconfiguré uniquement sur un canal interne autorisé.
+
+## Transférer les tableaux et les présentations
+
+Dans [**Parc → Supervision**](SUPERVISION.md), la validation d’un tableau et l’enregistrement de sa présentation mettent à jour la rubrique `supervision` du fichier maître au format 3. Les personnes qui utilisent le même dossier portable retrouvent la même composition. Chacune consulte les données accessibles à son compte. Hors mode portable, la console conserve les tableaux dans le profil Windows, séparément pour chaque serveur et chaque compte WAPT.
+
+1. Dans **Configuration → Configuration portable**, dépliez **Autres réglages et export ZIP**. La case **Supervision et présentations, titres inclus, sans relevés** apparaît cochée quand une composition est enregistrée. Décochez-la pour exclure les tableaux de la copie.
+2. Si un tableau utilise des épingles, connectez-vous au compte concerné et cochez aussi **Widgets transférables** quand la case est proposée. La composition conserve une référence à chaque épingle. Sur le poste destinataire, vérifiez les sources dans **Tableau de bord → Mes widgets** et rechargez les rapports nécessaires.
+3. Créez la copie JSON ou le ZIP. Dans les deux cas, les compositions se trouvent dans `WAPTEXT-Master.json`. Le fichier d’affichage séparé ne suffit pas à les transférer. Pour les retrouver, placez le fichier maître à la racine du dossier portable de destination après avoir sauvegardé son éventuelle configuration.
+
+La composition conserve les titres, les sections, les paramètres des widgets, les seuils et les placements. Les relevés du parc et les résultats des rapports restent hors de la configuration. N’inscrivez aucun secret dans les titres ou les sections. Les documents créés par **Exporter** dans une présentation contiennent les chiffres du relevé. Conservez-les séparément dans un emplacement protégé.
 
 ## Retrouver un client installé ailleurs
 
