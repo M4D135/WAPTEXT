@@ -116,6 +116,9 @@ function bridge(views){
    assert.match(await page.textContent('#confirmText'),/Déverrouiller.*exemple/);
    assert.deepEqual(await page.evaluate(()=>sent.at(-1)),{op:'accountUnlock'});
    if(!approved)await shot('confirmation');
+   assert(await page.isDisabled('#approve'));
+   assert.equal(await page.evaluate(()=>document.activeElement.id),'cancelConfirm');
+   if(approved)await page.check('#confirmReviewed');
    await page.click(approved?'#approve':'#cancelConfirm');
    await page.waitForFunction(()=>!wxBusy());
    assert.deepEqual(await page.evaluate(()=>sent.at(-1)),{action:'Decision',token:'test',approved})

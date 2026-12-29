@@ -612,6 +612,8 @@
   el('small','','Pour une publication, vérifiez l’URL du dépôt dans la confirmation Windows. La configuration de publication peut différer du serveur consulté ici.'));
  root.append(box('card tint dp-head',box('between',box('title-row',box('icon-box',icon('box')),el('h2','','Catalogue WAPT')),load),
    box('between',search,summary),list,pager),author);
+ const actions=author.querySelectorAll('button');
+ ['inspect','build','sign','upload'].forEach((key,i)=>actions[i].dataset.packageAction=key);
  $('native').onclick=()=>{if(locked())return;show('Depot');author.scrollIntoView({block:'nearest'})};
  render();
  window.addEventListener('wxClear',()=>{

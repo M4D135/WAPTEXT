@@ -37,7 +37,7 @@
  motion.addEventListener('change',()=>slide?.cancel());
  function highlight(){
   const target=active();
-  const moving=target&&previous&&target!==previous&&motion.matches&&canSlide;
+  const moving=target&&previous&&target!==previous&&motion.matches&&canSlide&&window.wxFeatures?.can("motion")!==false;
   const from=moving?previous.getBoundingClientRect():null;
   for(const g of groups){
    const current=g.items.includes(target);
@@ -113,7 +113,7 @@
   if(e.key==='ArrowLeft'){
    if(g.control===origin){g.pinned=false;g.display(false)}else g.control.focus()
   }else if(g.control===origin){
-   g.pinned=true;g.display(true);g.items[0].focus()
+   g.pinned=true;g.display(true);g.items.find(item=>!item.hidden)?.focus()
   }
  })
 })();

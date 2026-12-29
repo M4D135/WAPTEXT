@@ -23,7 +23,20 @@
  '#accessBar small,#accessBar .check{font-size:12px;color:var(--secondary)}#accessBar .check input{width:15px;height:15px}#accessBar .ac-hint{margin-top:3px;display:block;overflow-wrap:anywhere}',
  '#accessDialog{width:min(482px,calc(100vw - 24px))}#accessDialog .field input{width:100%;font-size:14px}#accessDialog .check{align-items:flex-start;font-weight:600;line-height:1.55}',
  '#accessDialog .ac-protect{line-height:1.55;color:var(--secondary);font-size:12px;padding:10px 12px;border-radius:10px;background:var(--wx-soft)}',
- '#accessError,#accessIssue{white-space:normal;overflow-wrap:anywhere;line-height:1.55;font-size:13px;color:var(--danger);padding:10px 12px;border-radius:10px;background:var(--wx-red,#fff1f4)}'
+ '#accessError,#accessIssue{white-space:normal;overflow-wrap:anywhere;line-height:1.55;font-size:13px;color:var(--danger);padding:10px 12px;border-radius:10px;background:var(--wx-red,#fff1f4)}',
+ '#accessPrivileges,#accessScopes details,#accessWaptRights{font-size:13px;overflow-wrap:anywhere;min-width:0}',
+ '#accessPrivileges{display:grid;gap:8px;padding:12px 14px;background:var(--wx-soft);border-radius:12px}',
+ '#accessPrivileges .ac-facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:10px}',
+ '#accessPrivileges .ac-facts>div{display:grid;gap:3px}#accessPrivileges small,#accessScopes details p,#accessWaptRights small{font-size:12px;color:var(--secondary)}',
+ '#accessScopes details,#accessWaptRights{margin-top:7px}#accessScopes summary,#accessWaptRights summary{color:var(--wx-accent);font-weight:550;cursor:pointer}',
+ '#accessScopes summary:focus-visible,#accessWaptRights summary:focus-visible{outline:2px solid currentColor;outline-offset:3px;border-radius:4px}',
+ '#accessScopes .ac-assignment:has(details[open]){border-top-color:var(--wx-accent)}',
+ '#accessScopes .ac-blocked,#accessBar .ac-blocked{color:var(--danger)}',
+ '#accessWaptRights .ac-list{max-height:36vh;overflow:auto;scrollbar-width:thin;margin-block:8px;overscroll-behavior:contain}',
+ '#accessWaptRights .ac-item{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 5px;border-bottom:1px solid var(--line)}',
+ '#accessWaptRights .ac-item>div{display:grid;gap:3px;min-width:0}#accessWaptRights .ac-item .tag{flex:none;max-width:45%}',
+ '#accessWaptRights .ac-item b{font-weight:550}#accessWaptRights small{display:block;margin-block:5px}',
+ '#accessBar button#accessRights{padding:7px;min-width:33px;color:var(--wx-accent);border-radius:10px;background:var(--wx-hover)}#accessRights span{display:none}'
  ].join('\n')));
  const head=el('h3'),hint=el('small','ac-hint'),error=node('div','accessError');error.setAttribute('role','alert');error.hidden=true;
  const select=node('select','accessSelect');select.setAttribute('aria-label','Profil Windows pour les outils distants');
@@ -39,22 +52,88 @@
  const controls=box('ac-choose',select,defaultLabel,use,login,manage);
  const assignments=box('card',box('title-row',box('icon-box',icon('shield')),el('h2','','Comptes par usage')),el('p','','Un compte dédié remplace le compte commun pour les tâches choisies, y compris au prochain lancement. La connexion au serveur WAPT reste indépendante.'));
  assignments.id='accessScopes';$('profiles').before(assignments);
- const picks={};
+ // Le jeton du processus local ne décrit jamais les autorisations d’un
+ // profil d’assistance, même si les deux noms d’utilisateur coïncident.
+ let token={};
+ const privileges=node('section','accessPrivileges');
+ privileges.setAttribute('aria-label','Privilèges locaux');assignments.append(privileges);
+ const requirements={
+  remote:'Vérifiez sur le poste les autorisations utiles à l’opération choisie. L’accès à un partage, la lecture WMI, le pilotage du service et le redémarrage sont distincts.',
+  directory:'Vérifiez la délégation sur l’objet et les unités concernés. Consulter une fiche ne confirme pas le droit de déplacer, de renommer ou de dépanner un compte.',
+  laps:'Vérifiez la délégation de lecture du mot de passe géré sur le poste concerné. Elle dépend du périmètre défini dans l’annuaire.'
+ };
+ const picks={},usageDetails={};
+ const blocked=usage=>token.bookUnreadable===true?'Carnet de comptes illisible':
+  !assignment(usage)&&token.commonBlocked===true?'Profil commun indisponible':'';
+ const commonName=()=>accounts.find(a=>a.id===active)?.user||
+  (active==='session'?temporary||'Compte temporaire':active?'Profil Windows':'Session Windows');
+ function renderToken(){
+  const facts=box('ac-facts');
+  for(const [key,title,yes,no] of [
+   ['elevated','Exécution de WAPTEXT','Élevée','Non élevée'],
+   ['localAdmin','Groupe Administrateurs local','Présent','Absent du jeton'],
+   ['adminEnabled','Groupe actif dans la session','Oui','Non']
+  ]){
+   const fact=box('',el('small','',title),el('strong','',token[key]===true?yes:token[key]===false?no:'Indéterminé'));
+   fact.dataset.fact=key;facts.append(fact)
+  }
+  const name=typeof token.user==='string'&&token.user.trim();
+  privileges.replaceChildren(el('h3','','Session Windows locale · '+(name||'Utilisateur non communiqué')),facts,
+   el('small','','Ces privilèges concernent la console sur ce PC. Les accès distants et les délégations dans l’annuaire se vérifient séparément.'));
+  if(token.bookUnreadable===true||token.commonBlocked===true)privileges.append(el('strong','ac-blocked',
+   token.bookUnreadable===true?'Carnet illisible. Les trois usages Windows sont bloqués.':'Profil commun indisponible. Les usages sans profil dédié sont bloqués.'))
+ }
+ const waptRights=node('details','accessWaptRights');
+ $('apiAccount').closest('.card').append(waptRights);
+ function renderWapt(snapshot){
+  waptRights.replaceChildren();waptRights.open=false;waptRights.hidden=!snapshot;
+  if(!snapshot)return;
+  const acl=snapshot.sessionAcl,rows=Array.isArray(acl?.rows)?acl.rows:[];
+  const summary=el('summary','',rows.length?'Droits de la session WAPT · '+rows.length+' entrées':'Droits WAPT non déterminés');
+  waptRights.append(summary);
+  // La projection native a déjà masqué les empreintes et écarté les champs
+  // inconnus. La compatibilité en écriture du serveur n’est pas un droit.
+  if(rows.length){
+   const list=box('ac-list');list.tabIndex=0;
+   list.setAttribute('role','region');list.setAttribute('aria-label','Droits déclarés à la connexion WAPT');
+   for(const r of rows){
+    const status=typeof r?.status==='string'&&r.status||'Indéterminé';
+    const badge=el('span','tag'+(status==='Autorisé'?' ok':status==='Restreint'?' blue':''),status);
+    list.append(box('ac-item',box('',el('b','',r?.name||'Droit inconnu'),el('small','',r?.scope||'Périmètre inconnu')),badge))
+   }
+   waptRights.append(list)
+  }
+  waptRights.append(el('small','',acl?.warning||'Les droits absents de ce relevé restent indéterminés. Chaque accès est contrôlé par WAPT.'),
+   cmd('accessWaptAudit','Examiner les droits','shield','link',()=>show('acl')))
+ }
+ window.addEventListener('wxData',e=>renderWapt(e.detail));
+ for(const event of ['wxClear','wxLogout'])window.addEventListener(event,()=>renderWapt(null));
+ renderWapt(null);
  for(const [usage,[label,info]] of Object.entries(scopes)){
   const pick=node('select','accessFor-'+usage);pick.setAttribute('aria-label','Compte dédié · '+label);
   const apply=cmd('accessApply-'+usage,'Appliquer','ok','soft',()=>send('UseAccount',{id:pick.value,scope:usage}));
   pick.onchange=()=>{apply.disabled=pick.value===(assignment(usage)?.id||'')};
-  assignments.append(box('ac-assignment',box('fill',el('h3','',label),el('p','',info)),pick,apply));picks[usage]=[pick,apply]
+  const details=node('details','accessUsage-'+usage);
+  details.append(el('summary'),el('p','',requirements[usage]));usageDetails[usage]=details;
+  assignments.append(box('ac-assignment',box('fill',el('h3','',label),el('p','',info),details),pick,apply));picks[usage]=[pick,apply]
  }
  function renderAssignments(){
-  const common=accounts.find(a=>a.id===active)?.user||(active==='session'?temporary||'Compte temporaire':'Session Windows');
+  renderToken();
   for(const [usage,[pick,apply]] of Object.entries(picks)){
-   pick.replaceChildren(new Option('Compte commun · '+common,''));
+   const assigned=assignment(usage),issue=blocked(usage),summary=usageDetails[usage].firstChild;
+   const origin=assigned?'Compte dédié':active==='session'?'Compte temporaire':active?'Profil commun':'Session Windows';
+   summary.textContent=issue||[origin,assigned?.user||(active?commonName():token.user),'Droits non vérifiés'].filter(Boolean).join(' · ');
+   summary.classList.toggle('ac-blocked',!!issue);
+   pick.replaceChildren(new Option('Compte commun · '+(token.commonBlocked===true?'Indisponible':commonName()),''));
    for(const a of accounts)pick.add(new Option(a.label===a.user?a.label:a.label+' · '+a.user,a.id));
    pick.value=assignment(usage)?.id||'';pick.disabled=!accounts.length;apply.disabled=true
   }
  }
- const bar=box('card tint',box('ac-line',box('ac-main',box('icon-box',icon('shield')),box('fill',head,hint)),controls),error);bar.id='accessBar';bar.hidden=true;document.body.append(bar);
+ const rights=cmd('accessRights','Voir les privilèges','shield','link',()=>{
+  const details=usageDetails[scope()];
+  show('Compte');details.open=true;details.firstChild.focus({preventScroll:true});details.scrollIntoView({block:'nearest'})
+ });
+ const bar=box('card tint',box('ac-line',box('ac-main',rights,box('fill',head,hint)),controls),error);bar.id='accessBar';bar.hidden=true;document.body.append(bar);
  const dialog=node('dialog','accessDialog'),user=node('input','accessUser'),password=node('input','accessPassword');
  dialog.setAttribute('aria-labelledby','accessHeading');
  for(const n of [user,password]){n.autocomplete='off';n.spellcheck=false;n.autocapitalize='off'}
@@ -127,9 +206,14 @@
  select.onchange=()=>{$('accessDefault').checked=false;adjust()};$('accessDefault').onchange=adjust;
  function describe(){
   const assigned=assignment(scope()),saved=assigned||accounts.find(a=>a.id===active);
-  head.textContent=saved?.user||(active==='session'?temporary||'Compte temporaire':'Session Windows');
+  const issue=blocked(scope());
+  rights.title='Voir les privilèges · '+scopes[scope()][0];
+  rights.setAttribute('aria-label',rights.title);rights.setAttribute('aria-controls',usageDetails[scope()].id);
+  head.textContent=issue||saved?.user||commonName();
   hint.textContent=saved?.default?'Profil Windows par défaut · Outils distants':active==='session'?'Compte temporaire · Cette fenêtre':active?'Profil Windows actif · Outils distants':'Accès distant · Utilisez un compte habilité';
   hint.textContent=assigned?'Compte dédié · '+scopes[scope()][0]:scopes[scope()][0]+' · '+hint.textContent;
+  if(issue)hint.textContent=scopes[scope()][0]+' · Accès bloqué';
+  hint.classList.toggle('ac-blocked',!!issue);
   login.lastElementChild.textContent=assigned?'Nouveau profil':active?'Autre compte':'Se connecter';
   login.title='Choisir un compte d’assistance Windows';
   select.replaceChildren(new Option(assigned?'Reprendre le compte commun':'Session Windows',''));
@@ -147,6 +231,12 @@
   describe()
  }
  function result(action,r){
+  if(r.ok&&['Init','UseAccount','SaveAccount','SessionAccount','DeleteAccount','TestAccount'].includes(action)){
+   const t=r.data?.windowsToken;
+   token={user:typeof t?.user==='string'?t.user:'',elevated:t?.elevated,localAdmin:t?.localAdmin,adminEnabled:t?.adminEnabled,
+    bookUnreadable:t?.bookUnreadable,commonBlocked:t?.commonBlocked};
+   if(action==='TestAccount')renderToken()
+  }
   if(!dialog.open&&action==='SessionAccount'&&r.ok)temporary=$('user').value.trim();
   if(dialog.open&&['SessionAccount','SaveAccount'].includes(action)){
    password.value='';

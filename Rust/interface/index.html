@@ -975,10 +975,13 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
   <div class="between"><button class="outline" id="testAccount"><i data-i="shield"></i>Tester</button><div class="actions"><button class="link" id="cancelProfile">Annuler</button><button id="saveAccount">Enregistrer</button></div></div>
  </div>
 </dialog>
-<dialog id="confirmDialog" aria-labelledby="confirmTitle">
+<dialog id="confirmDialog" aria-labelledby="confirmTitle" aria-describedby="confirmText confirmImpact">
  <div class="dialog-content stack">
   <div class="title-row"><span class="icon-box amber"><i data-i="alert"></i></span><h2 id="confirmTitle"></h2></div>
-  <p id="confirmText" style="overflow-wrap:anywhere;white-space:pre-line"></p><div class="actions" style="justify-content:flex-end"><button class="outline" id="cancelConfirm" autofocus>Annuler</button><button id="approve"></button></div>
+  <p id="confirmText" style="overflow-wrap:anywhere;white-space:pre-line"></p>
+  <div id="confirmImpact" class="note warning"></div>
+  <label id="confirmCheck" class="check"><input id="confirmReviewed" type="checkbox" autocomplete="off">J’ai vérifié la cible et les conséquences de cette opération.</label>
+  <div class="actions" style="justify-content:flex-end"><button class="outline" id="cancelConfirm" autofocus>Annuler</button><button id="approve"></button></div>
  </div>
 </dialog>
 <dialog id="apiDialog" aria-labelledby="apiTitle"><div class="dialog-content stack">
@@ -1195,7 +1198,7 @@ const displayState=(()=>{
  let saved={},writing=null,queued=null;
  const render=detail=>window.dispatchEvent(new CustomEvent('wxPrefs',{detail}));
  function restore(style){
-  saved={theme:'system',pane:'none',charts:null,...style};
+  saved={theme:'system',pane:'none',charts:null,disabled:[],...style};
   render(saved)
  }
  function submit(style){
@@ -1224,7 +1227,7 @@ const displayState=(()=>{
 })();
 window.wxSaveStyle=displayState.submit;
 function send(action,params={}){
- if(locked())return false;
+ if(locked()||window.wxFeatures?.allow(action,params)===false)return false;
  if(!bridge){notice('Ouvrez WAPTEXT depuis le lanceur Windows pour utiliser les outils.','warn');return false}
  pending=action;sync();notice(prompts[action]||'Opération en cours…','busy');
  try{bridge.postMessage({action,target:pc(),...params});return true}
@@ -1232,10 +1235,24 @@ function send(action,params={}){
 }
 function confirmBox(title,description,label,run,danger=true){
  set('confirmTitle',title);set('confirmText',description);set('approve',label);$('approve').className=danger?'danger':'';
+ const risk={
+  Studio:'La modification de l’annuaire prend effet sur le compte indiqué et peut rétablir son accès.',
+  Rename:'Le nom du poste et son compte dans l’annuaire vont changer. Une reconnexion peut être nécessaire.',
+  Move:'Le poste peut recevoir de nouvelles stratégies dans son unité de destination.',
+  Restart:'Les sessions seront interrompues. Les travaux non enregistrés risquent d’être perdus.',
+  StartService:'Le démarrage du service peut reprendre les installations en attente.',
+  RestartService:'Une installation en cours peut être interrompue. Vérifiez la file de l’agent.'
+ };
+ set('confirmImpact',decision?risk[pending]:'Cette opération modifie votre configuration. Vérifiez que vous disposez d’une sauvegarde.');
+ hide('confirmImpact',!danger);hide('confirmCheck',!danger);
+ $('confirmReviewed').checked=false;$('approve').disabled=danger;
+ $('confirmReviewed').onchange=()=>{$('approve').disabled=danger&&!$('confirmReviewed').checked};
  confirmAction=run;$('confirmDialog').showModal();$('cancelConfirm').focus()
 }
 $('cancelConfirm').onclick=()=>$('confirmDialog').close();
-$('approve').onclick=()=>{const fn=confirmAction;confirmAction=null;$('confirmDialog').close();if(fn)fn()};
+$('approve').onclick=()=>{
+ if(!$('confirmDialog').open||(!$('confirmCheck').hidden&&!$('confirmReviewed').checked))return;
+ const fn=confirmAction;confirmAction=null;$('confirmDialog').close();if(fn)fn()};
 $('confirmDialog').addEventListener('close',()=>{
  confirmAction=null;
  if(decision)resolveDecision(false)
@@ -1427,7 +1444,7 @@ const studioView=(()=>{
     const field=key=>form.elements.namedItem(key).closest('label');
     grid.append(field('siteType'),field('aliases'),field('linkedCodes'),field('lat'),field('lon'))
    }
-   const panel=el('details','place-map'),body=el('div','stack');
+   const panel=el('details','place-map wx-google'),body=el('div','stack');
    panel.style.minWidth='0';
    panel.append(el('summary','','Chercher sur Google Maps'),body);
    body.append(el('small','','Adresse publique uniquement. Votre navigateur transmettra à Google Maps le texte saisi ci-dessous. Ne saisissez aucune information interne.'));
@@ -2066,12 +2083,14 @@ function updateModes(group){
  if(bar.dataset.home!==group.home){
   bar.dataset.home=group.home;bar.setAttribute('aria-label',group.title);bar.replaceChildren();
   for(const [id,label] of Object.entries(group.modes)){
+   if(window.wxFeatures?.can(id)===false)continue;
    const b=button(label,'','',()=>{if(!locked()&&page!==id)show(id)});
    b.dataset.modePage=id;b.title=pages[id][1];b.setAttribute('aria-controls',id);
    bar.append(b)
   }
  }
  for(const [i,b] of Array.from(bar.children).entries()){
+  bar.style.setProperty('--modes',bar.childElementCount);
   const selected=page===b.dataset.modePage;
   b.setAttribute('aria-pressed',String(selected));b.tabIndex=selected?0:-1;
   if(selected)bar.style.setProperty('--mode',i)
@@ -2084,13 +2103,18 @@ $('pageModes').onkeydown=e=>{
  if(i<0||!Number.isInteger(next))return;
  e.preventDefault();buttons[next].focus();buttons[next].click()
 };
-function show(next,studioEntry,back=false){
+function show(next,studioEntry,back=false,loadingPage=false){
  const importNames=next==='Liste';
  if(importNames)next='Postes';
  if(next==='Suivi'){next='Reboot';$('follow').checked=true;hide('followHelp',false)}
  if(!Object.prototype.hasOwnProperty.call(pages,next))next='Accueil';
+ const prefs=window.wxFeatures;
+ if(prefs&&!prefs.can(next)){
+  if(prefs.can(page)&&page&&!loadingPage)return prefs.deny();
+  next='Reglages';studioEntry=null
+ }
  const old=page;
- if(old&&old!==next&&!back){
+ if(old&&old!==next&&!back&&prefs?.can('recent')!==false&&prefs?.can(old)!==false){
   recentPages.push(old);
   if(recentPages.length>24)recentPages.shift()
  }
@@ -2278,7 +2302,7 @@ function receive(event){
   const verbs={Studio:'Confirmer l’action dans Active Directory',Move:'Déplacer le poste',Rename:'Renommer le poste',Restart:'Redémarrer le poste',StartService:'Démarrer le service',RestartService:'Redémarrer le service'};
   if(data.operation===pending&&Object.prototype.hasOwnProperty.call(verbs,pending)&&!decision&&data.token){
    decision=data.token;
-   confirmBox('Confirmer l’opération',data.question,verbs[pending],()=>resolveDecision(true))
+   confirmBox('Opération sensible',data.question,verbs[pending],()=>resolveDecision(true))
   }
   return
  }
@@ -2312,7 +2336,7 @@ function receive(event){
     if(data.enterprise){window.wxEnterprise=data.enterprise;document.querySelector('.brand span').textContent=data.enterprise.label+' · 3.5-12'}
     if(data.engine)document.querySelector('.brand span').title='Moteur '+data.engine;
     window.wxPins?.init?.(data.pins||[],data.portablePins||[]);initialTarget=str(data.target);initialIP=str(data.ip);$('target').value=initialTarget;
-    profileData(data);show(data.page);notice(data.message||'Prêt.');window.wxSource?.init?.(data);break;
+    profileData(data);show(data.page,null,false,true);notice(data.message||'Prêt.');window.wxSource?.init?.(data);break;
    case 'ResetLaps':notice();if(page==='Console')commandView.enter(page);break;
    case 'Network':
     set('dns',data.DNS);set('latency',data.Ping);hide('netWarning',!data.Warning);set('netWarning',data.Warning);
@@ -2366,10 +2390,17 @@ const handlers={
  cancelProfile:()=>$('accountDialog').close(),closeProfile:()=>$('accountDialog').close(),
  testAccount:()=>submitProfile(true),saveAccount:()=>submitProfile(false),
  applyMenu:()=>confirmBox('Remplacer tout le menu ?','Les outils externes actuels, y compris les ajouts personnels, seront remplacés par le menu complet WAPTEXT. Vérifiez que la console WAPT est fermée.','Remplacer le menu',()=>send('ApplyMenu')),
- restoreMenu:()=>send('RestoreMenu')
+ restoreMenu:()=>confirmBox('Restaurer le menu ?','La sauvegarde choisie remplacera les outils externes du menu actuel. Fermez la console WAPT avant de continuer.','Choisir la sauvegarde',()=>send('RestoreMenu'))
 };
 for(const [id,run] of Object.entries(handlers))$(id).onclick=()=>{if(!locked())run()};
-all('[data-go]').forEach(n=>n.onclick=()=>{if(!locked())show(n.dataset.go)});
+all('[data-go]').forEach(n=>n.onclick=()=>{
+ if(locked())return;
+ const id=n.dataset.go,modes=modeSet(id)?.modes;
+ if(n.closest('nav')&&modes&&window.wxFeatures){
+  const first=Object.keys(modes).find(window.wxFeatures.can);
+  if(first)show(first);else window.wxFeatures.deny()
+ }else show(id)
+});
 all('[data-job]').forEach(n=>n.onclick=()=>{
  if(locked())return;
  const action=n.dataset.job;

@@ -54,7 +54,12 @@ pub(crate) fn apply(current: &Value, changes: &[(&str, &Value)]) -> Result<Value
         match key {
             // Le serveur ne change que sur sélection explicite à l'export.
             "sites" | "rules" | "server" => next[key] = value.clone(),
-            "style" => appearance(&mut next)["display"] = value.clone(),
+            "style" => {
+                let display = &mut appearance(&mut next)["display"];
+                let mut updated = value.clone();
+                settings::preserve_switches(display, &mut updated);
+                *display = updated;
+            }
             "views" => appearance(&mut next)["filters"] = value.clone(),
             "supervision" => {
                 next["format"] = json!("WAPTEXT-Master-3");
@@ -88,7 +93,7 @@ mod tests {
     fn export() -> Value {
         let owner = json!({"server":"https://demo.invalid","user":"local"});
         let profile = json!({
-            "style":{"theme":"dark","pane":"charts","charts":[{"id":"status","type":"ring"}]},
+            "style":{"theme":"dark","pane":"charts","disabled":["tool.a","view-b"],"charts":[{"id":"status","type":"ring"}]},
             "views":[
                 {"title":"privé","scope":"error","days":30,"status":"ERROR","version":""},
                 {"title":"privé","scope":"all","days":30,"query":"privé","status":"","version":""}
@@ -170,6 +175,10 @@ mod tests {
         .unwrap();
         assert_eq!(changed["appearance"]["widgets"], data["widgets"]);
         assert_eq!(changed["appearance"]["filters"], data["filters"]);
+        assert_eq!(
+            changed["appearance"]["display"]["disabled"],
+            data["display"]["disabled"]
+        );
         let empty = apply(&changed, &[("pins", &json!([])), ("views", &json!([]))]).unwrap();
         let profile = normalized_display(&empty).unwrap();
         assert_eq!(profile["pins"], json!([]));

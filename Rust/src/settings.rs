@@ -418,6 +418,7 @@ fn decode(source: &str, owner: Option<&Value>) -> Data {
     }
     let mut next = json!({"style":{},"views":[],"pins":[]});
     if let Some(style) = file.get("display") {
+        distinct(fields.get("display").ok_or(BAD)?.get())?;
         if !style["theme"].is_string() || !style["pane"].is_string() {
             return Err(BAD.into());
         }
@@ -476,6 +477,16 @@ fn decode(source: &str, owner: Option<&Value>) -> Data {
     Ok(checked)
 }
 
+// Un profil antérieur aux interrupteurs ne se prononce pas sur leur état.
+// Une liste vide explicite, en revanche, réactive toutes les fonctions.
+pub(crate) fn preserve_switches(current: &Value, next: &mut Value) {
+    if next.is_object() && next.get("disabled").is_none() {
+        if let Some(ids) = current.get("disabled") {
+            next["disabled"] = ids.clone();
+        }
+    }
+}
+
 fn combine(current: &Value, imported: &Value, owner: Option<&Value>, choices: Choices) -> Data {
     let mut next = current.clone();
     if let Some(theme) = imported.get("themeOnly") {
@@ -490,6 +501,7 @@ fn combine(current: &Value, imported: &Value, owner: Option<&Value>, choices: Ch
     let mut used = false;
     if choices.display && !imported["style"].is_null() {
         next["style"] = imported["style"].clone();
+        preserve_switches(&current["style"], &mut next["style"]);
         used = true
     }
     if choices.filters && !imported["views"].is_null() {
@@ -542,13 +554,14 @@ fn preset(input: &Value, current: &Value, owner: Option<&Value>) -> Data {
         }
         _ => return Err(BAD.into()),
     }
+    preserve_switches(&current["style"], &mut display);
     next["style"] = display;
     prefs::check_display(owner, &next)
 }
 fn defaults(current: &Value, owner: Option<&Value>, choices: Choices) -> Data {
     let mut next = current.clone();
     if choices.display {
-        next["style"] = json!({"theme":"system","pane":"none"})
+        next["style"] = json!({"theme":"system","pane":"none","disabled":[]})
     }
     if choices.filters {
         next["views"] = json!([])
@@ -711,6 +724,15 @@ fn summary(v: &Value) -> String {
         let _ = write!(out, " · {} graphiques", a.len());
     } else {
         out.push_str(" · Graphiques par défaut")
+    }
+    if let Some(ids) = s["disabled"].as_array() {
+        match ids.len() {
+            0 => out.push_str(" · Toutes les fonctions activées"),
+            1 => out.push_str(" · 1 fonction désactivée"),
+            count => {
+                let _ = write!(out, " · {count} fonctions désactivées");
+            }
+        }
     }
     out
 }
@@ -1098,9 +1120,35 @@ mod tests {
         assert!(Choices::parse(&json!({"widgets":"1"}), false).is_err());
     }
     #[test]
+    fn feature_switches_survive_legacy_imports_and_only_clear_explicitly() {
+        let legacy = json!({"style":{"theme":"system","pane":"none"},"pins":[],"views":[]});
+        let mut current = legacy.clone();
+        current["style"]["disabled"] = json!(["tool.alpha", "module-B"]);
+        let export = |v: &Value| transfer(v, None, true, false, false);
+        let import = |v: &Value| decode(&export(v).to_string(), None).unwrap();
+        assert!(export(&legacy)["display"].get("disabled").is_none());
+        assert_eq!(
+            combine(&current, &import(&legacy), None, all()).unwrap(),
+            current
+        );
+        assert_eq!(
+            combine(&legacy, &import(&current), None, all()).unwrap(),
+            current
+        );
+        let mut empty = legacy.clone();
+        empty["style"]["disabled"] = json!([]);
+        assert_eq!(
+            combine(&current, &import(&empty), None, all()).unwrap(),
+            empty
+        );
+        assert!(decode(r#"{"format":"WAPTEXT-affichage","version":1,"display":{"theme":"dark","pane":"none","disabled":[],"disabled":["x"]}}"#,None).is_err());
+    }
+
+    #[test]
     fn presets_and_reset_are_independent() {
         let owner = account();
-        let initial = profile();
+        let mut initial = profile();
+        initial["style"]["disabled"] = json!(["feature.one", "feature.two"]);
         for mode in ["fleet", "sites", "system", "current"] {
             let next = preset(
                 &json!({"theme":"light","pane":"priority","preset":mode}),
@@ -1111,6 +1159,7 @@ mod tests {
             assert_eq!(next["views"], initial["views"]);
             assert_eq!(next["pins"], initial["pins"]);
             assert_eq!(next["style"]["theme"], "light");
+            assert_eq!(next["style"]["disabled"], initial["style"]["disabled"]);
         }
         let reset = defaults(
             &initial,
@@ -1121,7 +1170,10 @@ mod tests {
             },
         )
         .unwrap();
-        assert_eq!(reset["style"], json!({"theme":"system","pane":"none"}));
+        assert_eq!(
+            reset["style"],
+            json!({"theme":"system","pane":"none","disabled":[]})
+        );
         assert_eq!(reset["views"], initial["views"]);
         let cleared = defaults(&initial, Some(&owner), all()).unwrap();
         assert_eq!(cleared["pins"], json!([]));

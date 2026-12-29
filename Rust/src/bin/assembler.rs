@@ -32,6 +32,7 @@ const MODULES: &[&str] = &[
     "qualite",
     "theme",
     "nav",
+    "features",
 ];
 
 fn read(p: &Path) -> Result<String, String> {

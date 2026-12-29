@@ -325,8 +325,8 @@
   const confirm=identify(button('Confirmer l’envoi','play',approve,'danger'),'deploy-send');
   const howMany=input('deploy-number','Nombre de postes');howMany.inputMode='numeric';
   const verifyCount=field('Saisissez le nombre de postes pour confirmer',howMany);
-  verifyCount.hidden=plan.count===1;
-  function valid(){return plan.count===1||howMany.value.trim()===String(plan.count)}
+  howMany.autocomplete='off';
+  function valid(){return plan.count>0&&howMany.value.trim()===String(plan.count)}
   howMany.oninput=()=>{confirm.disabled=!valid()};confirm.disabled=!valid();
   function approve(){
    if(!dialog.open||!valid())return;
@@ -343,6 +343,7 @@
    },text=>{finish();err.set(text+' Vérifiez le journal WAPT avant toute relance.','warning')})
   }
   const review=box('stack dialog-content',title,el('p','',plan.question),
+    el('div','note warning','Envoi réel à l’agent. Vérifiez les cibles et le paquet. Arrêter le suivi ne retire pas les ordres déjà transmis.'),
     disclosure('Examiner les '+fmt(plan.count)+' cibles',targetGrid(plan.targets)),verifyCount,
     box('pa-dialog-controls',cancel,confirm));
   dialog.replaceChildren(review);dialog.showModal();cancel.focus()

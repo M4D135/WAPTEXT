@@ -342,7 +342,7 @@
  function revealMetrics(){
   if(!revealPending||root.closest('[hidden]'))return;
   revealPending=false;
-  if(matchMedia('print, (prefers-reduced-motion: reduce)').matches)return;
+  if(window.wxFeatures?.can('motion')===false||matchMedia('print, (prefers-reduced-motion: reduce)').matches)return;
   // Les valeurs restent lisibles dès réception. Seules les barres et les
   // valeurs du nouveau relevé sont animées, jamais les saisies de filtres.
   const ease='cubic-bezier(.2,.8,.2,1)';

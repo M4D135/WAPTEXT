@@ -369,6 +369,22 @@ fn style(current: &Value, patch: &Value) -> Data {
                     value.as_str(),
                     Some("none" | "charts" | "priority" | "changes")
                 ) => {}
+            "disabled" => {
+                const BAD: &str = "Liste des fonctionnalités désactivées invalide.";
+                let ids = value.as_array().filter(|v| v.len() <= 512).ok_or(BAD)?;
+                let mut seen = std::collections::BTreeSet::new();
+                for id in ids {
+                    let id = id.as_str().ok_or(BAD)?;
+                    if !(1..=80).contains(&id.len())
+                        || !id
+                            .bytes()
+                            .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+                        || !seen.insert(id)
+                    {
+                        return Err(BAD.into());
+                    }
+                }
+            }
             "charts" => {
                 let rows = value
                     .as_array()
@@ -440,6 +456,46 @@ fn preferences_strictes_et_independantes() {
         json!({"charts":[{"id":"os","type":"ring"},{"id":"os","type":"bar"}]}),
     ] {
         assert!(style(&settings, &invalid).is_err())
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn feature_ids_are_optional_bounded_and_preserved_by_style_patches() {
+    let legacy = json!({"theme":"light","pane":"none"});
+    assert_eq!(style(&legacy, &json!({})).unwrap(), legacy);
+    let mut ids = (0..511)
+        .map(|i| format!("Group.{i}_page-A"))
+        .collect::<Vec<_>>();
+    ids.push("x".repeat(80));
+    let disabled = json!({"disabled":ids});
+    let current = style(&legacy, &disabled).unwrap();
+    let update = style(&current, &json!({"theme":"dark","pane":"changes"})).unwrap();
+    assert_eq!(update["disabled"], disabled["disabled"]);
+    assert_eq!(
+        style(&update, &json!({"disabled":[]})).unwrap()["disabled"],
+        json!([])
+    );
+    ids.push("extra".into());
+    for invalid in [
+        json!(ids),
+        json!(null),
+        json!("feature"),
+        json!({}),
+        json!([false]),
+        json!([null]),
+        json!([0]),
+        json!([{}]),
+        json!([[]]),
+        json!([""]),
+        json!(["x".repeat(81)]),
+        json!(["a", "a"]),
+        json!([" espace"]),
+        json!(["é"]),
+        json!(["a/b"]),
+        json!(["a\nb"]),
+    ] {
+        assert!(style(&legacy, &json!({"disabled":invalid})).is_err());
     }
 }
 
@@ -563,11 +619,12 @@ fn read_locked(owner: Option<&Value>) -> Result<(Value, Vec<Value>, Vec<String>)
             storage::read(*key)?.unwrap_or_default()
         });
     }
-    let style: Value = if previous[0].is_empty() {
-        crate::master::appearance()
-    } else {
-        serde_json::from_str(&previous[0]).map_err(|_| REG_ERROR)?
-    };
+    let mut style = crate::master::appearance();
+    if !previous[0].is_empty() {
+        let mut stored = serde_json::from_str(&previous[0]).map_err(|_| REG_ERROR)?;
+        crate::settings::preserve_switches(&style, &mut stored);
+        style = stored;
+    }
     let views = decode(Entry::Views, Some(previous[1].clone()))?;
     let all = decode(Entry::Pins, Some(previous[2].clone()))?;
     let selected = if let Some(owner) = owner {

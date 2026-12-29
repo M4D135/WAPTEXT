@@ -1,0 +1,217 @@
+;(()=>{
+ 'use strict';
+ // Préférences d'interface de la console. Les autorisations sont toujours
+ // contrôlées séparément par Windows, l’annuaire et le serveur WAPT.
+ const features=new Map(),commands=new Map(),groups=new Map();
+ function add(section,key,label,selectors='',operations=''){
+  features.set(key,{section,label,selectors});
+  for(const name of operations.split(' ').filter(Boolean))commands.set(name,key)
+ }
+ const extra={
+  Parc:'#viewServer',Postes:'#dash-postes',Supervision:'#sv-board',
+  Accueil:'#dash-open-one,[data-command=host]',Inventaire:'[data-command=inventory]',
+  Lots:'#machineBatches,#openLots',deploiement:'#machineDeploy,#cart-check,#cart-prepare',
+  Annuaire:'#fcRead,#fcComputer,#fcTabAnnuaire,#fcAnnuaire,[data-command=directory]',
+  Interventions:'#machinePesto,#fcPrepare,[data-view=prepareOne]',Depot:'#native'
+ };
+ const nativePages={
+  Interventions:'Studio.prepareHost',Console:'Console',Ping:'Ping',Partage:'Share',Reboot:'Restart',
+  Cache:'Cache OpenCache',Journaux:'Journaux OpenLogs',Laps:'Laps CopyLaps',
+  Service:'Service StartService RestartService',Ou:'FindOU Move',Renommer:'Names FindName Rename',
+  Annuaire:'DirectoryCard',Menu:'ApplyMenu RestoreMenu',Lots:'Waves',Inventaire:'Api.inventory'
+ };
+ for(const [key,[section,title]] of Object.entries(pages)){
+  if(key==='Reglages')continue;
+  const g=modeSet(key);
+  const links='[data-go="'+key+'"]:not(nav button),[data-view="'+key+'"],[data-command="'+key+'"]';
+  add(section,key,g?g.title+' · '+g.modes[key]:title,links+(extra[key]?','+extra[key]:''),nativePages[key])
+ }
+ const controls=[
+  ['Interface','motion','Animations'],
+  ['Interface','quick','Recherche rapide et Ctrl + K','#finder'],
+  ['Interface','recent','Vues récentes et retour','#navBack'],
+  ['Interface','theme','Choix du thème','#wxTheme'],
+  ['Interface','hints','Aide des écrans','#toggleHint,#subtitle'],
+  ['Interface','auto','Actualisation automatique','#autoLabel'],
+  ['Interface','context','Menu contextuel des postes','#wxMenu'],
+  ['Parc','widgets','Widgets de requêtes','#pinAdd,#q-pin,#pins,#widgetReportsLoad','SavePins'],
+  ['Parc','editBoard','Personnalisation des tableaux','#sv-edit,#sv-board + button'],
+  ['Parc','inspect','Détail des indicateurs','.sv-expand'],
+  ['Parc','slides','Présentations et projection','#sv-present','ExportPresentation'],
+  ['Parc','windows','Bilan Windows','#viewWindows,#desktopChecks,[data-command=fleet],#toFleet,#fleetStart','Fleet ExportFleet'],
+  ['Parc','compare','Comparaison des postes','#machineCompare'],
+  ['Parc','names','Import de noms et listes','#machineImport,#machineList','Convert ImportList'],
+  ['Parc','map','Carte des sites','[data-map-tool=map]'],
+  ['Déploiement','waves','Planification des vagues','#machineWaves,#waveBuild','Waves'],
+  ['Déploiement','campaign','Panier et campagnes','#lotsCart,#cart-add','Admin.CampaignPrepare Admin.CampaignRestore'],
+  ['Déploiement','send','Envoi des actions WAPT','#deploy-prepare,#cart-prepare,#deploy-send','Admin.Deploy Admin.DeployConfirm Admin.CampaignPrepare'],
+  ['Déploiement','tracking','File et journal des paquets','[data-command=tracking],.wx-track-link','Api.tracking Api.tasks'],
+  ['Déploiement','repair','Dépannage de la file','[data-command=repair],.wx-repair-link','RepairHost'],
+  ['Déploiement','imageWrite','Planifier ou annuler une réinstallation','#imaging-schedule,#imaging-cancel','Admin.ImagingPrepare Admin.ImagingConfirm'],
+  ['Analyse','reports','Rapports WAPT et titres du serveur','[data-query-op=report],#widgetReportsLoad,#repSelect','Api.report Api.reports'],
+  ['Analyse','charts','Graphiques de requêtes','#q-chart,[data-chart-type]'],
+  ['Poste Windows','software','Logiciels installés','#hostSoftware,[data-command=software]','Api.software'],
+  ['Poste Windows','packages','Paquets du poste','#hostPackages,[data-command=packages]','Api.host'],
+  ['Poste Windows','updates','Windows Update','#hostUpdates,[data-command=updates]','Api.updates'],
+  ['Poste Windows','hardware','Matériel et WMI','#hostEquipment,[data-command=equipment]','Api.equipment'],
+  ['Poste Windows','relations','Liens entre utilisateurs et postes','#fcTabUsers,#fcUsers,[data-view=agentUsers]'],
+  ['Poste Windows','agentUsers','Relevé utilisateur WMI du serveur','#fcAgentUsers,[data-view=agentUsers]','Api.agentUsers'],
+  ['Poste Windows','ticket','Synthèse du poste','#fcTabSynthese,#fcSynthese'],
+  ['Poste Windows','restart','Ordre de redémarrage','#restart','Restart'],
+  ['Agent WAPT','startService','Démarrage du service','[data-job=StartService]','StartService'],
+  ['Agent WAPT','restartService','Redémarrage du service','[data-job=RestartService]','RestartService'],
+  ['Agent WAPT','schedule','Horaires du service','#hoursDesk','Schedule'],
+  ['Agent WAPT','openCache','Ouverture du dossier de cache','[data-job=OpenCache]','OpenCache'],
+  ['Agent WAPT','openLogs','Ouverture du dossier des journaux','[data-job=OpenLogs]','OpenLogs'],
+  ['Annuaire','enableAccount','Réactiver un compte','[data-op=accountEnable]','Studio.accountEnable'],
+  ['Annuaire','unlockAccount','Déverrouiller un utilisateur','[data-op=accountUnlock]','Studio.accountUnlock'],
+  ['Annuaire','move','Déplacement dans l’annuaire','#move','Move'],
+  ['Annuaire','rename','Exécution du renommage','#rename','Rename'],
+  ['Annuaire','copyLaps','Copie du mot de passe géré','#copyLaps','CopyLaps'],
+  ['Serveur WAPT','aclWrite','Modification des autorisations','#perm-preview,#perm-apply,[id^=perm-right-]','Admin.PermissionsPreview Admin.PermissionsApply'],
+  ['Serveur WAPT','build','Construction et signature','[data-package-action=build]','BuildWapt'],
+  ['Serveur WAPT','sign','Signature d’une archive','#native,#hrsSign,[data-package-action=sign]','SignWapt'],
+  ['Serveur WAPT','upload','Publication d’une archive','#hrsDeploy,[data-package-action=upload]','UploadWapt'],
+  ['Configuration','privileges','Détail des privilèges','#accessPrivileges,#accessRights,#accessWaptRights'],
+  ['Configuration','profiles','Création et modification des profils','#addProfile,#saveAccount,#accessScopes,#accessLogin','SaveAccount'],
+  ['Configuration','siteImport','Import des sites','[data-op=importPlaces]','Studio.importPlaces'],
+  ['Configuration','siteExport','Export des sites','[data-op=exportPlaces]','Studio.exportPlaces'],
+  ['Configuration','removeSite','Suppression de lieux','[data-op=deletePlace]','Studio.deletePlace'],
+  ['Configuration','geo','Recherche Google Maps','.wx-google','Studio.googleMaps'],
+  ['Configuration','menuWrite','Remplacement du menu WAPT','#applyMenu','ApplyMenu'],
+  ['Configuration','menuRestore','Restauration du menu WAPT','#restoreMenu','RestoreMenu']
+ ];
+ for(const item of controls)add(...item);
+ const css=el('style');document.head.append(css);
+ let disabled=new Set();
+ const can=key=>!disabled.has(key);
+ const panel=el('details','card'),summary=el('summary'),counts=el('small'),filter=el('input');
+ panel.id='wxFeatures';panel.append(summary);
+ summary.append(icon('settings'),el('strong','','Fonctionnalités'),counts);
+ filter.type='search';filter.placeholder='Rechercher une fonction…';filter.setAttribute('aria-label','Filtrer les fonctionnalités');
+ const bar=el('div','actions'),list=el('div','wx-features'),items=new Map();
+ const help=el('small','','Ces préférences personnalisent la console. Les droits restent gérés par Windows, Active Directory et WAPT. Les confirmations critiques restent obligatoires.');
+ const save=button('Appliquer','ok','gradient',()=>{
+  if(locked()||save.disabled)return;
+  const next=Array.from(items).filter(([,n])=>!n.checked).map(([key])=>key);
+  // Conserver les clés d’une version plus récente sans les interpréter.
+  for(const k of disabled)if(!features.has(k))next.push(k);
+  apply(next);window.wxSaveStyle({disabled:next})
+ });
+ const reset=button('Tout réactiver','','outline',()=>{for(const n of items.values())n.checked=true;update()});
+ const cancel=button('Annuler','','link',restore);
+ bar.append(filter,reset,cancel,save);
+ panel.append(help,bar,list);
+ $('Reglages').prepend(panel);
+ function tick(text){
+  const n=el('input');n.type='checkbox';
+  const label=el('label','check');label.append(n,el('span','',text));return {n,label}
+ }
+ function build(){
+  if(items.size)return;
+  for(const [key,{label,section}] of features){
+   if(!groups.has(section)){
+    const group=el('div','wx-group-switch'),head=tick(section),children=[];
+    head.n.onchange=()=>{for(const n of children)if(!n.parentElement.hidden)n.checked=head.n.checked;update()};
+    group.append(head.label);list.append(group);
+    groups.set(section,{group,head:head.n,children})
+   }
+   const {group,children}=groups.get(section),row=tick(label);
+   row.n.dataset.feature=key;row.n.onchange=update;
+   items.set(key,row.n);children.push(row.n);group.append(row.label)
+  }
+  restore()
+ }
+ function update(){
+  let off=0,dirty=false;
+  for(const [key,n] of items){if(!n.checked)off++;if(n.checked!==can(key))dirty=true}
+  for(const {group,head,children} of groups.values()){
+   const shown=children.filter(n=>!n.parentElement.hidden);
+   group.hidden=!shown.length;head.checked=shown.length>0&&shown.every(n=>n.checked);
+   head.indeterminate=!head.checked&&shown.some(n=>n.checked)
+  }
+  counts.textContent=(dirty?'En attente · ':'')+(off?off+' désactivée'+(off===1?'':'s'):'Tout activé');
+  save.disabled=cancel.disabled=!dirty;reset.disabled=!off
+ }
+ function restore(){
+  for(const [key,n] of items)n.checked=can(key);
+  update()
+ }
+ panel.ontoggle=()=>{if(panel.open)build()};
+ const fold=s=>s.toLowerCase().normalize('NFD').replace(/\p{M}/gu,'');
+ filter.oninput=()=>{
+  const words=fold(filter.value.trim()).split(/\s+/);
+  for(const [key,n] of items){
+   const f=features.get(key),text=fold(f.label+' '+f.section);
+   n.parentElement.hidden=!words.every(word=>text.includes(word))
+  }
+  update()
+ };
+ function apply(keys){
+  disabled=new Set(Array.isArray(keys)?keys:[]);
+  disabled.delete('Reglages');
+  const hide=[];
+  for(const key of disabled){
+   const selectors=features.get(key)?.selectors;
+   if(selectors)hide.push(selectors)
+  }
+  css.textContent=(hide.length?hide.join(',')+'{display:none!important}':'')+
+   (can('motion')?'':'*,*::before,*::after,dialog::backdrop{animation:none!important;transition:none!important}');
+  if(!can('motion'))document.getAnimations().forEach(a=>a.cancel());
+  for(let i=recentPages.length-1;i>=0;i--)if(!can('recent')||!can(recentPages[i]))recentPages.splice(i,1);
+  updateBack();
+  for(const heading of $('nav').querySelectorAll('h2')){
+   let visible=false;
+   for(let b=heading.nextElementSibling;b?.dataset.go;b=b.nextElementSibling){
+    const id=b.dataset.go,g=modeSet(id);
+    b.hidden=g?!Object.keys(g.modes).some(can):!can(id);
+    if(!b.hidden)visible=true
+   }
+   heading.hidden=!visible
+  }
+  $('pageModes').removeAttribute('data-home');
+  if(!can('auto')&&$('autoRefresh').value!=='0'){
+   $('autoRefresh').value='0';$('autoRefresh').dispatchEvent(new Event('change'))
+  }
+  if(items.size)restore();
+  else{
+   const count=Array.from(disabled).filter(k=>features.has(k)).length;
+   counts.textContent=count?count+' désactivée'+(count===1?'':'s'):'Tout activé'
+  }
+ }
+ function deny(){
+  notice('Fonction désactivée dans Configuration → Réglages et transferts → Fonctionnalités.','warn');return false
+ }
+ function allow(action,params){
+  if(!disabled.size)return true;
+  if(action==='Studio'&&!can(params.module))return deny();
+  const op=params.form?.op||params.op;
+  const key=op?commands.get(action+'.'+op):commands.get(action);
+  if(!can(key))return deny();
+  for(const [id,names] of Object.entries(nativePages))if(!can(id)&&names.split(' ').includes(action))return deny();
+  if(action==='Admin'){
+   if(!can('deploiement')&&/^(Deploy|Campaign)/.test(op)||!can('wads')&&/^(Wads|Imaging)/.test(op)||
+    !can('acl')&&/^Permissions/.test(op)||!can('campaign')&&/^Campaign/.test(op))return deny()
+  }
+  return true
+ }
+ window.wxFeatures={can,allow,deny};
+ window.addEventListener('wxPrefs',e=>{if(Object.hasOwn(e.detail||{},'disabled'))apply(e.detail.disabled)});
+ document.head.append(el('style','',`
+ #wxFeatures{display:block;padding:13px 17px}
+ #wxFeatures summary{display:flex;align-items:center;gap:10px;font-size:15px;cursor:pointer}
+ #wxFeatures summary svg{color:var(--wx-accent)}
+ #wxFeatures summary small{margin-left:auto;font-weight:500}
+ #wxFeatures summary:after{content:'›';font-size:21px;line-height:1;color:var(--secondary)}
+ #wxFeatures[open] summary:after{transform:rotate(90deg)}
+ #wxFeatures>small{display:block;margin:10px 0}
+ #wxFeatures .actions{position:sticky;top:0;padding:8px 0;z-index:2;background:var(--surface)}
+ #wxFeatures input[type=search]{flex:1;min-width:min(100%,210px)}
+ .wx-features{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,248px),1fr));gap:13px;align-items:start}
+ .wx-group-switch{border:1px solid var(--line);border-radius:12px;padding:4px 11px 9px}
+ #wxFeatures label{display:flex;padding:5px 0;gap:9px;font-size:13px}
+ #wxFeatures label:first-child{font-weight:680;color:var(--wx-accent);padding-block:10px;margin-bottom:3px;border-bottom:1px solid var(--line)}
+ #wxFeatures label:hover{color:var(--wx-accent)}
+ @media screen and (prefers-reduced-motion:no-preference){#wxFeatures[open] .wx-features{animation:wx-detail .18s var(--wx-ease)}}
+ `))
+})();

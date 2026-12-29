@@ -593,7 +593,8 @@ mod tests {
         assert!(stored.get("server").is_none());
         let reopened = lab.read();
         assert_eq!(reopened.value().unwrap(), stored);
-        let style = json!({"theme":"light","pane":"charts"});
+        let style =
+            json!({"theme":"light","pane":"charts","disabled":["module.sample","widget-1"]});
         reopened
             .update(|current| edits::apply(current, &[("style", &style)]))
             .unwrap();

@@ -81,6 +81,9 @@ function bridge(){
    await click(q);await page.waitForSelector('#confirmDialog[open]');
    assert.match(await page.innerText('#confirmText'),new RegExp(op));
    assert.deepEqual(Object.keys(await last()).sort(),['action','target']);
+   assert(await page.isDisabled('#approve'));
+   assert.equal(await page.evaluate(()=>document.activeElement.id),'cancelConfirm');
+   if(approved)await page.check('#confirmReviewed');
    await run(approved?'#approve':'#cancelConfirm');
    assert.deepEqual(await last(),{action:'Decision',approved,token:'simulation'})
   };

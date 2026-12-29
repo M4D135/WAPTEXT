@@ -9,6 +9,8 @@ const {chromium}=require('playwright');
 
 function bridge({remote,local,user,secret,savedId}){
  const subscribers=[];
+ const server='https://wapt.example.invalid',windowsUser='session-fictive';
+ const windowsToken={user:windowsUser,elevated:false,localAdmin:true,adminEnabled:false,bookUnreadable:false,commonBlocked:false};
  let active='',accounts=[],refuseOnce=true;
  window.interactions=[];window.unexpected=[];
  window.chrome=window.chrome||{};
@@ -17,13 +19,26 @@ function bridge({remote,local,user,secret,savedId}){
   postMessage(v){
    const {action,target}=v,account=['SessionAccount','SaveAccount'].includes(action);
    const send=(data={},error='')=>setTimeout(()=>{
+    if(['Init','UseAccount','SaveAccount','SessionAccount'].includes(action)&&!error){
+     data.windowsToken=window.fixtureToken||windowsToken
+    }
     for(const fn of subscribers)fn({data:{action,data,ok:!error,error}})
    },25);
    const invalid=message=>{window.unexpected.push(message);return send({},message)};
    // Seuls le nom de commande et les résultats des contrôles sont conservés.
    window.interactions.push(action);
    if(!account&&('password' in v||JSON.stringify(v).includes(secret)))return invalid('Secret dans une commande ordinaire');
-   if(action==='Init')return send({api:false,page:'Partage',accounts,active,local,target:remote,engine:'Simulation',ip:''});
+   if(action==='Init')return send({api:true,connection:{server,windowsUser},page:'Partage',accounts,active,local,target:remote,engine:'Simulation',ip:''});
+   if(action==='Api'&&v.op==='probe')return send({server,windowsUser});
+   if(action==='Api'&&['connect','hosts'].includes(v.op)){
+    const sessionAcl=window.noAcl?undefined:{rows:[
+     {name:'Consultation du parc',status:'Autorisé',scope:'Sans restriction déclarée'},
+     {name:'Rapports <exemple>',status:'Restreint',scope:'Périmètres déclarés · 2'},
+     {name:'Administration',status:'Non accordé',scope:'Aucun'}],
+     warning:'Lecture partielle. Données de la connexion.'};
+    return send({user:'compte-wapt',server,hosts:[],revision:3,method:'kerberos',writable:true,sessionAcl})
+   }
+   if(action==='ApiLogout')return send();
    if(action==='Share'||action==='Service'){
     if(target!==remote||'user' in v||'label' in v||'id' in v)return invalid('Cible ou identité incorrecte');
     if(!active)return send({},action==='Share'?'Partage SMB inaccessible. Vérifiez le réseau et vos droits.':'Accès WMI refusé. Vérifiez le compte et ses droits.');
@@ -42,6 +57,10 @@ function bridge({remote,local,user,secret,savedId}){
     return send({accounts,active})
    }
    if(action==='UseAccount'){
+    if(v.scope==='directory'){
+     if(v.id!==savedId)return invalid('Compte dédié inattendu');
+     accounts[0].scopes=['directory'];return send({accounts,active})
+    }
     if(v.id!==''){
      if(!accounts.some(a=>a.id===v.id))return invalid('Profil absent');
      if(window.expectDefault&&v.makeDefault!==true)return invalid('Défaut non transmis')
@@ -106,6 +125,16 @@ function bridge({remote,local,user,secret,savedId}){
   await page.goto(url);await page.waitForFunction(()=>window.interactions.includes('Init'));await ready();
   assert.equal(await page.inputValue('#target'),options.remote);
   assert.equal(await page.textContent('#active'),'Session Windows');
+  await click('#accessRights');
+  assert(await page.isVisible('#Compte #accessPrivileges'));
+  assert(await page.locator('#accessUsage-remote[open] summary').evaluate(n=>n===document.activeElement));
+  assert.match(await page.textContent('#accessPrivileges'),/session-fictive/);
+  for(const [fact,value] of [['elevated','Non élevée'],['localAdmin','Présent'],['adminEnabled','Non']]){
+   assert.equal(await page.textContent('#accessPrivileges [data-fact='+fact+'] strong'),value)
+  }
+  assert(await page.isHidden('#accessWaptRights'));
+  await page.keyboard.press('Alt+ArrowLeft');await ready();
+  assert.deepEqual(await calls(),['Init']);
   await refused('Share');
   await login();await page.keyboard.press('Escape');
   await page.waitForSelector('#accessDialog',{state:'hidden'});await clean();
@@ -120,6 +149,8 @@ function bridge({remote,local,user,secret,savedId}){
   await submit('#accessSubmit','SessionAccount');await clean();
   assert(await page.isHidden('#accessDialog'));
   assert.match(await page.textContent('#active'),/temporaire|assistance/i);
+  assert.match(await page.textContent('#accessUsage-remote summary'),/Compte temporaire.*Assistance.*Droits non vérifiés/);
+  assert(!(await page.textContent('#accessPrivileges')).includes(options.user));
   await submit('[data-job=Service]','Service');assert.equal(await page.textContent('#serviceState'),'Running');
   await navigate('Partage');await submit('[data-job=Share]','Share');
   await login();await page.check('#accessRemember');
@@ -151,6 +182,29 @@ function bridge({remote,local,user,secret,savedId}){
   await clean();
   assert.deepEqual(await calls(),['Init','Share','Service','SessionAccount','SessionAccount','Service','Share','SaveAccount','UseAccount','UseAccount','Service'],
    'Aucune relance automatique ou modification du service');
+  await navigate('Compte');
+  await page.evaluate(()=>window.fixtureToken={user:'session-fictive',localAdmin:null,adminEnabled:null,elevated:null,commonBlocked:true});
+  await page.selectOption('#accessFor-directory',options.savedId);await submit('#accessApply-directory','UseAccount');
+  assert.equal(await page.locator('#accessPrivileges strong').filter({hasText:'Indéterminé'}).count(),3);
+  assert.match(await page.textContent('#accessUsage-directory summary'),/Compte dédié.*Assistance.*Droits non vérifiés/);
+  assert.match(await page.textContent('#accessUsage-laps summary'),/indisponible/);
+  await submit('#manageApi','Api');await submit('#apiSubmit','Api');
+  assert.match(await page.textContent('#apiAccount'),/compte-wapt/);
+  const before=await calls();
+  await click('#accessWaptRights summary');
+  assert.equal(await page.locator('#accessWaptRights .ac-item').count(),3);
+  assert.match(await page.innerText('#accessWaptRights'),/Lecture partielle/);
+  assert.match(await page.innerText('#accessWaptRights'),/Rapports <exemple>/);
+  assert.equal(await page.locator('#accessWaptRights exemple').count(),0);
+  assert.equal(await page.locator('#accessWaptRights .ac-item').filter({hasText:'Administration'}).locator('.tag').textContent(),'Non accordé');
+  assert.deepEqual(await calls(),before,'Aucun accès supplémentaire pour lire les droits déjà disponibles');
+  await page.evaluate(()=>{window.noAcl=true;wxSource.hosts(()=>{},true)});await ready();
+  assert.equal(await page.locator('#accessWaptRights .ac-item').count(),0);
+  assert.match(await page.textContent('#accessWaptRights summary'),/non déterminés/);
+  await click('#manageApi');await submit('#apiLogout','ApiLogout');
+  assert.equal(await page.textContent('#accessWaptRights'),'');
+  assert(!(await page.textContent('#apiAccount')).includes('compte-wapt'));
+  await clean();
   console.log('Accès distant simulé. Refus SMB et service, annulation et erreur, session temporaire puis profil enregistré, bascule Windows, contrôle local, absence de fuite et de relance automatique.')
  }finally{await browser.close()}
 })().catch(err=>{console.error(err);process.exitCode=1});

@@ -145,6 +145,7 @@ impl<'a> Controller<'a> {
         }
         self.started = true;
         let mut result = self.directory.init();
+        result["windowsToken"] = self.directory.windows_token();
         let mut p = prefs::init();
         for key in ["pins", "views", "style", "portablePins", "portableSave"] {
             result[key] = p[key].take();
@@ -429,15 +430,22 @@ impl<'a> Controller<'a> {
                 ) {
                     ops::validate(string(&v["target"]))?;
                 }
-                let result = self.directory.run(v)?;
+                let mut result = self.directory.run(v)?;
                 if matches!(
                     action,
-                    "UseAccount" | "SaveAccount" | "SessionAccount" | "DeleteAccount"
+                    "UseAccount"
+                        | "SaveAccount"
+                        | "SessionAccount"
+                        | "DeleteAccount"
+                        | "TestAccount"
                 ) {
-                    self.fleet.clear();
-                    self.session.invalidate_deployment();
-                    self.simulation = Default::default();
-                    self.studio.forget();
+                    result["windowsToken"] = self.directory.windows_token();
+                    if action != "TestAccount" {
+                        self.fleet.clear();
+                        self.session.invalidate_deployment();
+                        self.simulation = Default::default();
+                        self.studio.forget();
+                    }
                 }
                 Ok(result)
             }
@@ -577,8 +585,21 @@ mod tests {
         let reject = host.handle(json!({"action":"UseAccount","id":"incorrect"}), &tx, &flag);
         assert_eq!(serde_json::from_str::<Value>(&reject).unwrap()["ok"], false);
         assert_eq!(host.fleet.len(), 1);
-        let ok = host.handle(json!({"action":"UseAccount","id":""}), &tx, &flag);
-        assert_eq!(serde_json::from_str::<Value>(&ok).unwrap()["ok"], true);
+        let ok = host.handle(
+            json!({"action":"UseAccount","id":"",
+            "windowsToken":{"elevated":true,"localAdmin":true}}),
+            &tx,
+            &flag,
+        );
+        let reply = serde_json::from_str::<Value>(&ok).unwrap();
+        assert_eq!(reply["ok"], true);
+        assert_eq!(
+            reply["data"]["windowsToken"],
+            json!({
+                "user":"","elevated":null,"localAdmin":null,"adminEnabled":null,
+                "bookUnreadable":false,"commonBlocked":false
+            })
+        );
         assert!(host.fleet.is_empty());
     }
     #[test]

@@ -41,6 +41,35 @@ mod receipts;
 mod task_signature;
 use campaign::Campaign;
 
+// Réutiliser uniquement la projection de l'audit de connexion. Le relevé
+// n’embarque ni les ACL brutes, ni les empreintes des certificats.
+fn session_acl(rights: &Value) -> Value {
+    const LIMIT: usize = 128;
+    let audit = acl::audit(rights, "audit");
+    let all = audit["rows"]
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or_default();
+    let rows = all
+        .iter()
+        .take(LIMIT)
+        .map(|row| {
+            let scope = string(&row["scope"]);
+            let scope = if scope.starts_with("Certificat ") {
+                "Certificat"
+            } else {
+                scope
+            };
+            json!({"name":row["name"],"scope":scope,"status":row["status"],"level":row["level"]})
+        })
+        .collect::<Vec<_>>();
+    let mut warning = string(&audit["warning"]).to_owned();
+    if all.len() > LIMIT {
+        warning.push_str(&format!(" Aperçu limité aux {LIMIT} premières entrées."));
+    }
+    json!({"summary":audit["summary"],"warning":warning,"rows":rows})
+}
+
 fn selected(input: &Value, hosts: &[Value]) -> Result<Vec<Value>, String> {
     let ids = input["uuids"]
         .as_array()
@@ -372,6 +401,7 @@ impl Session {
             self.revision = NEXT.fetch_add(1, Ordering::Relaxed);
             data["revision"] = json!(self.revision);
             self.inventory.process(&mut data);
+            data["sessionAcl"] = session_acl(&self.rights);
             data["supervision"] =
                 crate::prefs::supervision(&json!({"server": self.server, "user": self.user}));
         }
@@ -710,6 +740,29 @@ impl Session {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn session_acl_shows_only_recognized_rights_and_masks_scopes() {
+        let hash = "abcd".repeat(10);
+        let rights = json!({"user_acls":{
+            "admin":false,"view":true,"edit_packages":["HORS-VUE"],
+            "inconnu":"HORS-VUE",(hash):["run_reports","HORS-VUE"]
+        }});
+        let result = session_acl(&rights);
+        let text = result.to_string();
+        assert!(
+            !text.contains("HORS-VUE") && !text.contains("abcd") && !text.contains("user_acls")
+        );
+        let rows = result["rows"].as_array().unwrap();
+        assert!(rows.iter().any(|r| r["status"] == "Non accordé"));
+        assert!(rows.iter().any(|r| r["status"] == "Autorisé"));
+        assert!(rows.iter().any(|r| r["status"] == "Restreint"));
+        assert!(rows
+            .iter()
+            .any(|r| r["scope"] == "Certificat" && r["status"] == "Mentionné dans les ACL"));
+        let absent = session_acl(&Value::Null);
+        assert_eq!(absent["summary"], "Droits non déterminés");
+        assert_eq!(absent["rows"], json!([]));
+    }
     #[test]
     fn agent_observation_is_bound_to_one_revision_and_replaced_even_when_empty() {
         let host = json!({"uuid":"W1","user":"Ana","relationUsers":[

@@ -1484,6 +1484,38 @@ mod tests {
         assert_eq!(zip.len(), 3);
     }
     #[test]
+    fn feature_switches_roundtrip_through_both_zip_entries_and_master_versions() {
+        let style = json!({"theme":"light","pane":"none","disabled":["module.a","tool-B_1"]});
+        let appearance = super::super::transfer(&json!({"style":style}), None, true, false, false);
+        for version in [2, 3] {
+            let bundle = Bundle {
+                master: json!({"format":format!("WAPTEXT-Master-{version}"),"appearance":appearance}),
+                exported: Some(appearance.clone()),
+            };
+            let single = bundle.single().unwrap();
+            let mut archive = zip::ZipArchive::new(Cursor::new(bundle.zip().unwrap())).unwrap();
+            let mut master_text = String::new();
+            archive
+                .by_name(FILE)
+                .unwrap()
+                .read_to_string(&mut master_text)
+                .unwrap();
+            assert_eq!(master_text.as_bytes(), single.as_slice());
+            let mut doc = master::checked(&master_text).unwrap();
+            assert_eq!(doc["appearance"]["display"], style);
+            let mut display_text = String::new();
+            archive
+                .by_name("WAPTEXT-Affichage.json")
+                .unwrap()
+                .read_to_string(&mut display_text)
+                .unwrap();
+            assert_eq!(decode(&display_text, None).unwrap()["style"], style);
+            doc["appearance"]["display"]["disabled"] = json!(["duplicate", "duplicate"]);
+            assert!(master::checked(&doc.to_string()).is_none());
+        }
+    }
+
+    #[test]
     fn roundtrip() {
         let o = json!({"server":"https://example.invalid","user":"never_export","secret":"private_test"});
         let p = Parts::parse(

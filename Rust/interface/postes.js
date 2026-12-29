@@ -667,7 +667,7 @@
   if(badge.textContent!==label){
    badge.textContent=label;
    $('openLots').classList.toggle('has-selection',selected.size>0);
-   if(matchMedia('screen and (prefers-reduced-motion:no-preference)').matches){
+   if(window.wxFeatures?.can('motion')!==false&&matchMedia('screen and (prefers-reduced-motion:no-preference)').matches){
     badge.getAnimations().forEach(a=>a.cancel());
     badge.animate?.([{transform:'scale(.88)'},{transform:'scale(1.09)',offset:.42},{transform:'none'}],{duration:195,easing:'ease-out'})
    }

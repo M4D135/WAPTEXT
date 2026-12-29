@@ -237,6 +237,7 @@
   filter.value=pkg;panel.scrollTop=0;read(true)
  }
  function open(entries){
+  if(window.wxFeatures?.can('tracking')===false)return window.wxFeatures.deny();
   if(locked()||panel.open||document.querySelector('dialog[open]'))return false;
   const snapshot=wxSource.current(),ids=new Map();
   for(const h of snapshot?.hosts||[]){const id=key(h.uuid);if(id)ids.set(id,ids.has(id)?null:h)}

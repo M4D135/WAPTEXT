@@ -1,7 +1,32 @@
-//! Sélecteurs de fichiers et préférences du seul utilisateur courant.
+//! Sélecteurs de fichiers, jeton local et préférences du seul utilisateur courant.
 //! Le format du profil API reste compatible avec les versions précédentes.
 //! Aucun accès aux valeurs Accounts, Views ou Pins.
 use serde_json::Value;
+
+// Bits de SID_AND_ATTRIBUTES (winnt.h). Le groupe Administrateurs peut
+// être présent uniquement pour les refus dans un jeton filtré par UAC.
+fn administrator(attributes: Option<u32>) -> (bool, bool) {
+    const SE_GROUP_ENABLED: u32 = 0x4;
+    const SE_GROUP_USE_FOR_DENY_ONLY: u32 = 0x10;
+    let enabled = attributes.is_some_and(|bits| {
+        bits & (SE_GROUP_ENABLED | SE_GROUP_USE_FOR_DENY_ONLY) == SE_GROUP_ENABLED
+    });
+    (attributes.is_some(), enabled)
+}
+
+/// Le contrôleur ne s'exécute jamais sous l'identité d'un profil distant.
+/// Aucun identifiant de groupe ni autre donnée du jeton ne quitte cette lecture.
+pub(crate) fn windows_token() -> Value {
+    #[cfg(windows)]
+    let (user, (elevated, group)) = (windows_user(), win::process_rights());
+    #[cfg(not(windows))]
+    let (user, (elevated, group)) = ("", (None::<bool>, None::<(bool, bool)>));
+    serde_json::json!({
+        "user":user, "elevated":elevated,
+        "localAdmin":group.map(|(member, _)| member),
+        "adminEnabled":group.map(|(_, enabled)| enabled)
+    })
+}
 
 const LIMIT: usize = 1024 * 1024;
 const INVALID: &str = "Profil WAPT indisponible pour ce serveur et ce compte.";
@@ -326,6 +351,80 @@ mod win {
         String::from_utf16_lossy(&buf[..len.saturating_sub(1) as usize])
     }
 
+    pub(super) fn process_rights() -> (Option<bool>, Option<(bool, bool)>) {
+        use std::mem::{offset_of, size_of};
+        use windows::Win32::{
+            Foundation::HANDLE,
+            Security::{
+                GetTokenInformation, IsWellKnownSid, TokenElevation, TokenGroups,
+                WinBuiltinAdministratorsSid, SID_AND_ATTRIBUTES, TOKEN_ELEVATION, TOKEN_GROUPS,
+                TOKEN_QUERY,
+            },
+            System::Threading::{GetCurrentProcess, OpenProcessToken},
+        };
+        // Les SID renvoyés font partie du tampon. Le conserver aligné et
+        // vivant pendant le seul contrôle du groupe local intégré.
+        fn group(token: HANDLE) -> Option<(bool, bool)> {
+            let mut required = 0;
+            unsafe {
+                let _ = GetTokenInformation(token, TokenGroups, None, 0, &mut required);
+            }
+            if required == 0 || required > 1024 * 1024 {
+                return None;
+            }
+            let mut buffer = vec![0usize; (required as usize).div_ceil(size_of::<usize>())];
+            let mut written = 0;
+            unsafe {
+                GetTokenInformation(
+                    token,
+                    TokenGroups,
+                    Some(buffer.as_mut_ptr().cast()),
+                    required,
+                    &mut written,
+                )
+                .ok()?;
+                let offset = offset_of!(TOKEN_GROUPS, Groups);
+                let body = (written as usize).checked_sub(offset)?;
+                let count = buffer.as_ptr().cast::<u32>().read() as usize;
+                if written > required || count > body / size_of::<SID_AND_ATTRIBUTES>() {
+                    return None;
+                }
+                let groups = slice::from_raw_parts(
+                    buffer
+                        .as_ptr()
+                        .byte_add(offset)
+                        .cast::<SID_AND_ATTRIBUTES>(),
+                    count,
+                );
+                let entry = groups
+                    .iter()
+                    .find(|g| IsWellKnownSid(g.Sid, WinBuiltinAdministratorsSid).as_bool());
+                Some(administrator(entry.map(|g| g.Attributes)))
+            }
+        }
+        unsafe {
+            let mut handle = HANDLE::default();
+            if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut handle).is_err() {
+                return (None, None);
+            }
+            let token = windows::core::Owned::new(handle);
+            let mut info = TOKEN_ELEVATION::default();
+            let mut written = 0;
+            let size = size_of::<TOKEN_ELEVATION>() as u32;
+            let elevated = GetTokenInformation(
+                *token,
+                TokenElevation,
+                Some(std::ptr::addr_of_mut!(info).cast()),
+                size,
+                &mut written,
+            )
+            .ok()
+            .filter(|_| written == size)
+            .map(|_| info.TokenIsElevated != 0);
+            (elevated, group(*token))
+        }
+    }
+
     // Le dialogue tourne sur un STA dédié, y compris si l'appelant emploie
     // déjà un appartement COM multithread.
     unsafe fn dialog(kind: &str) -> windows::core::Result<PathBuf> {
@@ -625,6 +724,23 @@ mod win {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn administrators_may_be_present_without_effective_rights() {
+        assert_eq!(administrator(None), (false, false));
+        assert_eq!(administrator(Some(0)), (true, false));
+        assert_eq!(administrator(Some(0x10)), (true, false));
+        assert_eq!(administrator(Some(0x14)), (true, false));
+        assert_eq!(administrator(Some(0x07)), (true, true));
+    }
+    #[cfg(windows)]
+    #[test]
+    fn reads_own_process_without_requiring_elevation() {
+        let token = windows_token();
+        assert!(token["elevated"].is_boolean());
+        assert!(token["localAdmin"].is_boolean());
+        assert!(token["adminEnabled"].is_boolean());
+        assert!(token["adminEnabled"] != true || token["localAdmin"] == true);
+    }
     #[cfg(windows)]
     #[test]
     fn protected_campaign_roundtrip_without_registry() {

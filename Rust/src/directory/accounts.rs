@@ -245,6 +245,15 @@ fn restore(_: &Value) -> Result<Credential> {
     Err(WINDOWS.into())
 }
 impl Directory {
+    // Les restrictions du carnet concernent la résolution des profils.
+    // Elles ne changent ni l'identité ni les privilèges du processus local.
+    pub(crate) fn windows_token(&self) -> Value {
+        let mut token = crate::native::windows_token();
+        token["bookUnreadable"] = json!(self.bindings.unreadable);
+        token["commonBlocked"] = json!(self.bindings.default_blocked);
+        token
+    }
+
     // Résoudre exactement une identité. Une affectation illisible ne tente
     // jamais le compte commun ni l’identité implicite de la session Windows.
     fn resolve<T>(
@@ -522,6 +531,23 @@ mod tests {
     }
     fn book(rows: &[Value]) -> Result<Vec<Value>> {
         parse_book(&json!({"Version":1,"Entries":rows}).to_string())
+    }
+    #[test]
+    fn local_diagnostic_is_separate_from_profiles_and_book_errors() {
+        let mut directory = Directory::default();
+        let before = directory.windows_token();
+        directory.activate("session", Some(fake(r"WXDEMO\utilisateur")));
+        directory.bindings.refresh(&[row()]);
+        let after = directory.windows_token();
+        assert!(before == after);
+        assert_eq!(after["bookUnreadable"], false);
+        assert_eq!(after["commonBlocked"], false);
+        directory.bindings.default_blocked = true;
+        directory.bindings.unreadable = true;
+        let blocked = directory.windows_token();
+        assert_eq!(blocked["bookUnreadable"], true);
+        assert_eq!(blocked["commonBlocked"], true);
+        assert!(blocked.get("protected").is_none() && blocked.get("password").is_none());
     }
     #[test]
     fn v1_sans_affectation_ou_liste_restreinte_par_profil() {

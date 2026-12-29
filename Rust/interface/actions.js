@@ -24,6 +24,7 @@
   if(returnFocus&&previous?.isConnected)previous.focus({preventScroll:true});anchor=null;previous=null
  }
  function popup(row,host,event,keyboard,packageName=''){
+  if(window.wxFeatures?.can('context')===false)return;
   event.preventDefault();event.stopPropagation();close();
   if(locked()||!row.isConnected||document.querySelector('dialog[open]'))return;
   const name=txt(host.name)||txt(host.fqdn),dns=txt(host.fqdn)||name;
@@ -31,6 +32,9 @@
   const box=row.getBoundingClientRect();previous=keyboard?event.target:row;anchor=row;row.classList.add('cx-active');
   menu.setAttribute('aria-label','Outils de '+name);menu.append(el('div','cx-head',dns));
   function add(id,title,img,run){
+   const key=({host:'Accueil',inventory:'Inventaire',equipment:'hardware',directory:'Annuaire',fleet:'windows'})[id]||id;
+   if(window.wxFeatures?.can(key)===false)return;
+   if(['equipment','directory','software','packages','updates'].includes(id)&&window.wxFeatures?.can('Accueil')===false)return;
    const b=btn(title,img,()=>{
     const ok=row.isConnected&&anchor===row;close();
     if(ok)run();else notice('La liste a changé. Sélectionnez de nouveau le poste.','warn')
@@ -226,6 +230,7 @@
   queueTab.setAttribute('aria-pressed',String(!dep));depsTab.setAttribute('aria-pressed',String(dep))
  }
  function open(host,packageName=''){
+  if(window.wxFeatures?.can('repair')===false)return window.wxFeatures.deny();
   if(locked()||dlg.open)return;
   if(host&&(!wxSource.current()?.hosts.includes(host)||!wxSource.selectTarget(host)))return;
   const h=unique();

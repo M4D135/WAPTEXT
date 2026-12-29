@@ -125,9 +125,9 @@ const mock=()=>{
  await page.selectOption('#deploiement select','unknown');assert.equal(await results.count(),1);
  assert.equal(await page.locator('#deploiement img').count(),0);
  await change(1);await click('[data-deploy-op=audit]');await click('#deploy-prepare');
- assert.ok(!await disabled('#deploy-send'));assert.equal((await last())[1].package,'');await page.keyboard.press('Escape');
+ assert.ok(await disabled('#deploy-send'));assert.equal((await last())[1].package,'');await page.keyboard.press('Escape');
  assert.equal((await last())[0],'Deploy');
- await page.evaluate(()=>window.defer=true);await click('#deploy-prepare');await click('#deploy-send');
+ await page.evaluate(()=>window.defer=true);await click('#deploy-prepare');assert.ok(await disabled('#deploy-send'));await page.fill('#deploy-number','1');await click('#deploy-send');
  assert.ok(await visible('#deploiement progress'));
  assert.ok(await visible('#stop'));
  await click('#stop');

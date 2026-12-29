@@ -24,7 +24,7 @@ try{
    window.calls=[];
    window.chrome.webview={
      addEventListener(event,fn){if(event==='message')callbacks.push(fn)},
-     postMessage({action,op,arg,pins,text,seq,module,revision,form,line}){let data={},ok=true;window.calls.push([action,op,arg]);
+     postMessage({action,op,arg,pins,text,seq,module,revision,form,line,style}){let data={},ok=true;window.calls.push([action,op,arg]);
       if(action==='Console'){
        if(line!=='help')throw new Error('Une visite ne doit demander que la liste des commandes.');
        data={revision:revision??0,commands:[{name:'help',usage:'help',summary:'Afficher les commandes',example:'help',cli:true}],
@@ -36,6 +36,11 @@ try{
        data={...vue,revision};
       }
       if(action==='Init')data={api:true,views:[],pins:[],page:'Parc',accounts:[],active:'',message:'Données fictives.',target:'',local:'PILOTE'};
+      if(action==='SaveStyle'){
+       window.styleSent=style;
+       if(window.rejectStyle)ok=false;
+       else data={style}
+      }
       if(action==='SavePins'){window.captured=pins;data={pins:pins.map(p=>({...p,server,user}))}}
       if(action==='Convert'){const parts=text.split('\n');data={seq,count:parts.length,value:parts.join('|')}}
       if(action==='Api'){
@@ -169,6 +174,44 @@ try{
  assert.equal(await page.locator('#pins .wx-graph').count(),0);
  await click('#pinGrid .actions button');await ready();assert.equal(await page.locator('#pins .wx-graph').count(),1);
  await click('#pinGrid button.red');await ready();assert.equal(await page.locator('#pinGrid .card').count(),0);
+ await nav('Reglages');await ready();
+ const settings=page.locator('#wxFeatures');
+ await settings.locator('summary').click();
+ const feature=key=>settings.locator('[data-feature="'+key+'"]');
+ const apply=settings.getByRole('button',{name:'Appliquer',exact:true});
+ await feature('Console').waitFor();
+ assert(await settings.locator('[data-feature]').count()>=80);
+ for(const key of ['Console','Renommer','Ou','motion','unlockAccount','startService','Supervision','quick','send']){
+  await feature(key).uncheck()
+ }
+ await settings.getByRole('searchbox').fill('dEverrouiller');
+ assert.equal(await settings.locator('[data-feature]:visible').count(),1);
+ await settings.getByRole('searchbox').fill('');
+ await screen('Fonctionnalites');
+ await apply.click();await page.waitForFunction(()=>window.styleSent?.disabled?.length===9&&!displayState.pending());
+ assert(await page.locator('#finder').isHidden());
+ assert(await page.locator('nav [data-go="Supervision"]').isHidden());
+ await page.keyboard.press('F12');await page.keyboard.press('Control+k');
+ assert(await page.locator('#Reglages').isVisible());assert(!await page.locator('#searchBox').isVisible());
+ const sentBefore=await page.evaluate(()=>calls.length);
+ assert.equal(await page.evaluate(()=>send('Studio',{module:'Annuaire',form:{op:'accountUnlock'}})),false);
+ assert.equal(await page.evaluate(()=>send('Admin',{op:'DeployConfirm'})),false);
+ assert.equal(await page.evaluate(()=>send('StartService')),false);
+ assert.equal(await page.evaluate(()=>calls.length),sentBefore);
+ await page.evaluate(()=>show('Renommer'));assert(await page.locator('#Reglages').isVisible());
+ await page.evaluate(()=>document.querySelector('nav [data-go=Renommer]').click());await ready();
+ assert(await page.locator('#Interventions').isVisible());
+ assert.equal(await page.locator('#pageModes button').count(),1);
+ assert.equal(await page.locator('#Interventions').evaluate(n=>getComputedStyle(n).animationName),'none');
+ await nav('Reglages');await ready();
+ await page.evaluate(()=>{window.rejectStyle=true});
+ await settings.getByRole('button',{name:'Tout réactiver'}).click();await apply.click();
+ await page.waitForFunction(()=>!displayState.pending());assert(!await feature('Console').isChecked());
+ await page.evaluate(()=>{window.rejectStyle=false});
+ await settings.getByRole('button',{name:'Tout réactiver'}).click();await apply.click();
+ await page.waitForFunction(()=>!displayState.pending());assert(await feature('Console').isChecked());
+ assert(await page.locator('#finder').isVisible());
+ assert.deepEqual(await page.evaluate(()=>styleSent.disabled),[]);
  assert.deepEqual(problems,[]);
  console.log('35 écrans dont Supervision, Lots et Console, menu compact et clavier à 510 px, 2 000 postes, import intégré, fiche, dépôt, rapport 24, épinglage, déconnexion/reconnexion. Aucun accès réseau.');
 }finally{await browser.close()}

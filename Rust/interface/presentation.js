@@ -216,6 +216,7 @@
  let active=null;
  function close(){active?.dispose(false)}
  function open({title,source,date,context,widgets,slides,onSave,onExport,onClose}){
+  if(window.wxFeatures?.can("slides")===false)return window.wxFeatures.deny();
   close();
   const catalog=new Map(widgets.map(w=>[w.id,clone(w)]));
   let deck,initialWarning='';
