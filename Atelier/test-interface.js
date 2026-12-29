@@ -1,7 +1,7 @@
 // Exécuter avec Node.js, Playwright et le binaire du harnais hors Windows.
 const {chromium}=require('playwright'),assert=require('node:assert/strict'),
  path=require('node:path'),fs=require('node:fs'),cp=require('node:child_process');
-const bin=process.env.WX_CONFIG_TEST_BIN||path.join(__dirname,'target/debug/waptext-config');
+let bin=process.env.WX_CONFIG_TEST_BIN||path.join(__dirname,'target/debug/waptext-config');
 const samples=path.join(__dirname,'Exemples');
 (async()=>{
  const browser=await chromium.launch({executablePath:process.env.CHROME,headless:true});
@@ -260,6 +260,37 @@ const samples=path.join(__dirname,'Exemples');
   assert.match(await page.textContent('#warnings'),/BB est déjà rattaché/);
   assert(await page.isDisabled('#export'));assert(await page.isDisabled('#master'));
   assert.deepEqual(errors,[]);
+  // Lancer le harnais dans un vrai sous-dossier Config adjacent au maître.
+  const portable=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'wx-atelier-'));
+  try{
+   const folder=path.join(portable,'Config'),local=path.join(folder,'waptext-config');
+   fs.mkdirSync(folder);fs.copyFileSync(bin,local);bin=local;
+   fs.writeFileSync(path.join(portable,'WAPTEXT.portable'),'WAPTEXT-Portable-1\n');
+   const file=path.join(portable,'WAPTEXT-Master.json');
+   const active={format:'WAPTEXT-Master-3',sites:{format:'WAPTEXT-Sites-1',places:[
+    {label:'Campus',town:'',aliases:[],code:'AA',linkedCodes:['BB','XX']},
+    {label:'CHAMP_EXCLU',town:'',aliases:[],code:'XX'}
+   ]}};
+   fs.writeFileSync(file,JSON.stringify(active));
+   await page.click('#reset');await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('effacés'));
+   await page.setInputFiles('#files',path.join(samples,'cartographie.csv'));
+   const raw={CONF:[{PreprodSite:'008'}],TAGS:[{Site:'PREPROD',Tag:'BB'}]};
+   await page.setInputFiles('#files',{name:'codes.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(raw))});
+   await page.click('#preview');await page.waitForSelector('#master:enabled');
+   assert.equal(await page.inputValue('#preprodTarget'),'AA');
+   assert.match(await page.textContent('#preprodInfo'),/dossier portable · BB → AA/);
+   assert.equal(await page.textContent('#nLinked'),'1');
+   await createMaster();
+   assert.deepEqual(master.sites.places.find(p=>p.code==='AA').linkedCodes,['BB']);
+   await page.click('#export');await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('enregistrée'));
+   assert.deepEqual(JSON.parse(fs.readFileSync(file,'utf8')),active);
+   await page.fill('#preprodTarget','CC');await page.click('#preview');await page.waitForSelector('#master:enabled');
+   await createMaster();
+   assert.deepEqual(master.sites.places.find(p=>p.code==='CC').linkedCodes,['BB']);
+   await page.click('#clearPreprod');await page.waitForSelector('#master:enabled');
+   assert.equal(await page.inputValue('#preprodTarget'),'AA');
+   assert.deepEqual(errors,[]);
+  }finally{fs.rmSync(portable,{recursive:true})}
   console.log('Atelier OK • association, codes rattachés, conflits, renommage, destination de préproduction, export JSON et ZIP, annulation et effacement.')
  } finally {await browser.close()}
 })().catch(err=>{console.error(err);process.exitCode=1})

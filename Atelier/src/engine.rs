@@ -264,6 +264,47 @@ fn source(raw: &str) -> Result<Source, String> {
     })
 }
 
+// Seule la section sites du dossier portable sert à retrouver une destination.
+// Les préférences et identités du profil ne font jamais partie des sources.
+pub(super) fn portable_sites(raw: &str) -> Result<Option<Value>, String> {
+    let raw = raw.trim_start_matches('\u{feff}');
+    let v: Value = serde_json::from_str(raw).map_err(|_| BAD)?;
+    if !unique_keys(raw) {
+        return Err(BAD.into());
+    }
+    match text(&v["format"]) {
+        MASTER
+            if allowed(&v, &["format", "theme", "sites"])
+                && v.get("theme")
+                    .is_some_and(|t| t.is_null() || theme(text(t))) => {}
+        "WAPTEXT-Master-2" | "WAPTEXT-Master-3"
+            if allowed(&v, &["format", "sites", "rules", "appearance", "server"]) =>
+        {
+            if v.get("sites").is_none() {
+                return Ok(None);
+            }
+        }
+        _ => return Err(BAD.into()),
+    }
+    if v["sites"]["format"] != FMT {
+        return Err(BAD.into());
+    }
+    let rows = source(&v["sites"].to_string())?.rows;
+    let mut seen = BTreeSet::new();
+    let mut labels = BTreeMap::new();
+    let mut stage = false;
+    for (i, row) in rows.iter().enumerate() {
+        let code = text(&row["code"]);
+        if (valid_code(code) && !seen.insert(code))
+            || (naming::status(row) == Some(true) && std::mem::replace(&mut stage, true))
+            || names(row).any(|s| labels.insert(normalize(s), i).is_some_and(|j| i != j))
+        {
+            return Err(BAD.into());
+        }
+    }
+    Ok(Some(json!({"format":FMT,"places":rows})))
+}
+
 fn options(v: Option<&Value>, codes: bool) -> Result<BTreeMap<String, String>, String> {
     let mut out = BTreeMap::new();
     if let Some(v) = v {
@@ -381,26 +422,19 @@ fn combine(dest: &mut Value, row: &Value, policy: &str, chosen: bool) -> bool {
 // Le service de préproduction ne désigne jamais un site de rattachement.
 // Le choix manuel est lié au code d’origine, y compris après restauration.
 fn attachable(sites: &Value) -> Option<String> {
+    let source = pesto::unassigned_preprod(sites)?;
     let places = sites["places"].as_array()?;
-    let mut staging = places
-        .iter()
-        .filter(|row| naming::status(row) == Some(true));
-    let row = staging.next()?;
-    let source = text(&row["code"]);
-    if staging.next().is_some()
-        || !valid_code(source)
-        || places.iter().filter(|p| p["code"] == source).count() != 1
-        || row["linkedCodes"]
-            .as_array()
-            .is_some_and(|codes| !codes.is_empty())
-        || pesto::linked_codes(sites).ok()?.contains_key(source)
-    {
+    if places.iter().filter(|p| p["code"] == source).count() != 1 {
         return None;
     }
     Some(source.to_owned())
 }
 
 pub fn preview(input: &Value) -> Data {
+    preview_in(input, None)
+}
+
+pub(super) fn preview_in(input: &Value, config_dir: Option<&std::path::Path>) -> Data {
     if !allowed(
         input,
         &[
@@ -675,6 +709,7 @@ pub fn preview(input: &Value) -> Data {
     }
     let mut sites = json!({"format":FMT,"places":rows});
     let source = attachable(&sites);
+    let mut portable_target = None;
     if let Some(choice) = decisions.get("preprodLink") {
         if source.as_deref() != choice["source"].as_str() {
             warnings.insert("Le rattachement manuel ne correspond plus à la préproduction. Retirez le choix puis vérifiez les sources.".into());
@@ -709,6 +744,21 @@ pub fn preview(input: &Value) -> Data {
                 }
             }
         }
+    } else if let (Some(_), Some(dir)) = (&source, config_dir) {
+        if let Some(previous) = super::portable::sites(dir)? {
+            match pesto::restore_preprod(&mut sites, &previous) {
+                Ok(Some((_, target))) => {
+                    let places = sites["places"].as_array().ok_or(BAD)?;
+                    origins.resize_with(places.len(), Vec::new);
+                    portable_target = Some(target);
+                }
+                Ok(None) => {}
+                Err(message) => {
+                    warnings.insert(message);
+                    blocked = true;
+                }
+            }
+        }
     }
     // Des sources valides séparément peuvent former une chaîne après
     // association, ou partager un code source après une correction manuelle.
@@ -721,7 +771,7 @@ pub fn preview(input: &Value) -> Data {
         blocked = true;
     }
     Ok(json!({
-        "preprodSource":source, "origins":origins,
+        "preprodSource":source, "portableTarget":portable_target, "origins":origins,
         "sources":sources,"warnings":warnings,"blocked":blocked,"pesto":pesto,"glpi":glpi,
         "master":{"format":MASTER,"sites":sites,"theme":chosen_theme}
     }))

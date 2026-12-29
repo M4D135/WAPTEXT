@@ -1,5 +1,6 @@
 //! Atelier autonome. La vue ne donne ni chemin ni contenu à la commande d'export.
 pub mod engine;
+mod portable;
 use serde_json::{json, Value};
 use std::io::{Cursor, Write};
 use zip::{write::SimpleFileOptions, CompressionMethod, ZipWriter};
@@ -10,7 +11,7 @@ const HELP: &str = r#"Configuration privée WAPTEXT
 
 Conservez cette archive en interne. Ne la publiez pas sur Internet, dans Git ou dans les artefacts CI.
 
-Pour WAPTEXT 3.5-5, fermez la console et déposez uniquement WAPTEXT-Master.json à côté de WAPTEXT.exe, dans un dossier local protégé. Sauvegardez tout master existant avant de le remplacer. Rouvrez la console et contrôlez les sites et le thème. Les rubriques fournies par ce fichier portable sont prioritaires. La console y enregistre les modifications validées.
+Pour WAPTEXT 3.5-6, fermez la console et déposez uniquement WAPTEXT-Master.json à côté de WAPTEXT.exe, dans un dossier local protégé. Sauvegardez tout master existant avant de le remplacer. Rouvrez la console et contrôlez les sites et le thème. Les rubriques fournies par ce fichier portable sont prioritaires. La console y enregistre les modifications validées.
 Pour une configuration commune, un administrateur peut aussi placer le master dans %ProgramData%\WAPTEXT avec écriture réservée aux administrateurs. Évitez les configurations concurrentes.
 
 WAPTEXT-Master.json s’ouvre aussi dans l’atelier pour reprendre la préparation. Les correspondances validées y sont matérialisées. Il ne contient pas les documents d’origine.
@@ -120,11 +121,22 @@ pub fn write_new(path: &std::path::Path, bytes: &[u8]) -> Result<u64, String> {
 
 #[derive(Default)]
 pub struct Session {
+    config_dir: Option<std::path::PathBuf>,
     ready: Option<Value>,
     verified: bool,
 }
 
 impl Session {
+    // Le chemin est fixé par le processus, jamais transmis par la WebView.
+    pub fn installed() -> Self {
+        Self {
+            config_dir: std::env::current_exe()
+                .ok()
+                .and_then(|p| p.parent().map(std::path::Path::to_owned)),
+            ..Self::default()
+        }
+    }
+
     pub fn handle(&mut self, raw: &str) -> Value {
         let previous = self.ready.take();
         self.verified = false;
@@ -168,7 +180,7 @@ impl Session {
             if size > 6 * 1024 * 1024 {
                 return Err(BAD.into());
             }
-            let data = engine::preview(&input)?;
+            let data = engine::preview_in(&input, self.config_dir.as_deref())?;
             if data["blocked"] == false && data["master"]["format"] == "WAPTEXT-Master-1" {
                 self.ready =
                     Some(json!({"master":data["master"],"choices":engine::choices(&input)?}))

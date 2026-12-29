@@ -40,6 +40,81 @@ pub(crate) fn linked_codes(cfg: &Value) -> Result<BTreeMap<&str, &str>, String> 
     Ok(links)
 }
 
+pub(crate) fn unassigned_preprod(cfg: &Value) -> Option<&str> {
+    let mut staging = cfg["places"]
+        .as_array()?
+        .iter()
+        .filter(|s| s["preprod"] == true || s["siteType"] == "preprod");
+    let site = staging.next()?;
+    let source = site["code"].as_str().filter(|c| valid_code(c))?;
+    let links = linked_codes(cfg).ok()?;
+    if staging.next().is_some()
+        || links.contains_key(source)
+        || links.values().any(|&c| c == source)
+    {
+        return None;
+    }
+    Some(source)
+}
+
+/// Une copie récupère uniquement le lien de la préproduction importée.
+/// Les données du dossier servent à identifier la destination, sans recopier
+/// ses coordonnées, ses services, ses autres liens ou les fiches voisines.
+pub(crate) fn restore_preprod(
+    cfg: &mut Value,
+    previous: &Value,
+) -> Result<Option<(String, String)>, String> {
+    let Some(source) = unassigned_preprod(cfg) else {
+        return Ok(None);
+    };
+    let links = linked_codes(previous)?;
+    let Some(&target) = links.get(source) else {
+        return Ok(None);
+    };
+    let places = cfg["places"].as_array().ok_or(INVALID)?;
+    let mut index = places.iter().position(|p| p["code"] == target);
+    if index.is_none() {
+        // Le CSV peut fournir la fiche du parent sans son code.
+        let parent = previous["places"]
+            .as_array()
+            .ok_or(INVALID)?
+            .iter()
+            .find(|p| p["code"] == target)
+            .ok_or(INVALID)?;
+        let names = |row: &Value| {
+            std::iter::once(&row["label"])
+                .chain(row["aliases"].as_array().into_iter().flatten())
+                .filter_map(Value::as_str)
+                .map(normalize)
+                .collect::<BTreeSet<_>>()
+        };
+        let mut keys = names(parent);
+        keys.insert(normalize(target));
+        let mut matches = places
+            .iter()
+            .enumerate()
+            .filter(|(_, row)| !names(row).is_disjoint(&keys));
+        if let Some((i, row)) = matches.next() {
+            if matches.next().is_some() || !row["code"].as_str().unwrap_or("").is_empty() {
+                return Err(AMBIGUOUS.into());
+            }
+            index = Some(i);
+        }
+    }
+    // Une liste explicitement importée, même vide, est prioritaire.
+    if index.is_some_and(|i| places[i].get("linkedCodes").is_some()) {
+        return Ok(None);
+    }
+    let source = source.to_owned();
+    let mut next = cfg.clone();
+    if let Some(i) = index {
+        next["places"][i]["code"] = json!(target);
+    }
+    attach(&mut next, &source, target)?;
+    *cfg = next;
+    Ok(Some((source, target.to_owned())))
+}
+
 /// Ajout explicite sur une projection de sites. Un même lien réimporté
 /// est sans effet. Ne jamais modifier les fiches si la règle est refusée.
 pub(crate) fn attach(cfg: &mut Value, source: &str, target: &str) -> Result<(), String> {

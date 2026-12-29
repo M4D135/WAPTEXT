@@ -123,13 +123,12 @@ function Test-WaptextTheme([string]$name, [string]$mode) {
     }
 }
 
-# L'outil Config s'execute depuis le meme ZIP, sur les seuls exemples livres.
+# L'outil Config s'execute depuis le meme ZIP, sur des donnees fictives.
 $tool = Join-Path $root 'Config\WAPTEXT-Config.exe'
 $source = Join-Path $root 'Config\Exemples\cartographie.csv'
 if (!(Test-Path $tool) -or !(Test-Path $source)) { throw 'Config ou exemple absent du ZIP.' }
-$exports = Join-Path $root 'Mes exports'
-New-Item $exports -ItemType Directory | Out-Null
-$env:WEBVIEW2_USER_DATA_FOLDER = Join-Path $root 'WebViewConfig'
+$copies = Join-Path $root 'Mes exports'
+New-Item $copies -ItemType Directory | Out-Null
 
 # Les boites Ouvrir et Enregistrer sous sont natives. Limiter les controles
 # au dialogue de l'application ou de son propre processus WebView2.
@@ -306,10 +305,14 @@ $fixture = @{
     NameCatalogue = @(@{Site='AA'; Service='015'})
 }
 [IO.File]::WriteAllText($rules, ($fixture | ConvertTo-Json -Depth 8))
-function Test-WaptextSites([string]$path) {
+function Test-WaptextSites([string]$path, [switch]$SitesOnly) {
     $text = [IO.File]::ReadAllText($path)
     if ($text -match 'OU=|DC=|V2DirectorySites|NameCatalogue') { throw 'Donnees non portables dans la configuration.' }
-    $sites = @((ConvertFrom-Json $text).sites.places)
+    $doc = ConvertFrom-Json $text
+    if ($SitesOnly) {
+        if ($doc.format -cne 'WAPTEXT-Sites-1') { throw 'Fichier de sites incorrect.' }
+    } else { $doc = $doc.sites }
+    $sites = @($doc.places)
     $parent = @($sites | Where-Object { $_.code -ceq 'AA' })
     $stage = @($sites | Where-Object { $_.code -ceq 'BB' })
     if ($sites.Count -ne 3 -or $parent.Count -ne 1 -or $stage.Count -ne 1 -or
@@ -319,40 +322,75 @@ function Test-WaptextSites([string]$path) {
         throw 'Sites, geographie, rattachement ou services incorrects.'
     }
 }
-$app = Start-Process $tool -PassThru
-try {
-    $handle = Wait-WaptextControl 'fenetre Config' {
-        $app.Refresh()
-        if ($app.MainWindowHandle -ne 0) { $app.MainWindowHandle }
-    }
-    $window = $ui::FromHandle($handle)
-    if ($window.Current.ProcessId -ne $app.Id) { throw 'Fenetre inattendue.' }
-    Set-WaptextFile 'Fichiers' $source
-    Set-WaptextFile 'Fichiers' $rules
-    Use-WaptextControl (Find-WaptextButton 'Analyser la s*lection')
-    $zip = Join-Path $exports 'WAPTEXT-configuration.zip'
-    $json = Join-Path $exports 'WAPTEXT-Master.json'
-    Set-WaptextFile 'Exporter le ZIP' $zip
-    Test-WaptextReceipt $zip
-    Set-WaptextFile 'Cr*er WAPTEXT-Master.json' $json
-    Test-WaptextReceipt $json
-    if (@(Get-ChildItem $exports -File).Count -ne 2) { throw 'Nombre de fichiers inattendu.' }
-    $control = Join-Path $root 'Copie'
+function Test-WaptextCopies([string]$json, [string]$zip) {
+    $control = Join-Path ([IO.Path]::GetDirectoryName($zip)) 'Copie'
     Expand-Archive -LiteralPath $zip -DestinationPath $control
     $part = Join-Path $control 'WAPTEXT-Master.json'
     if ((Get-FileHash $json).Hash -ne (Get-FileHash $part).Hash) { throw 'JSON et ZIP differents.' }
     Test-WaptextSites $json
-    Write-Output 'Exports Config verifies, rattachement automatique et contenu identique dans le ZIP et le JSON'
-} finally {
-    if (!$app.HasExited) {
-        $null = $app.CloseMainWindow()
-        if (!$app.WaitForExit(5000)) { $app.Kill() }
+    Test-WaptextSites (Join-Path $control 'WAPTEXT-Sites.json') -SitesOnly
+}
+function Test-WaptextConfig([string]$folder) {
+    $exports = Join-Path $copies $folder
+    New-Item $exports -ItemType Directory | Out-Null
+    $env:WEBVIEW2_USER_DATA_FOLDER = Join-Path $root 'WebViewConfig'
+    $app = Start-Process $tool -PassThru
+    try {
+        $handle = Wait-WaptextControl 'fenetre Config' {
+            $app.Refresh()
+            if ($app.MainWindowHandle -ne 0) { $app.MainWindowHandle }
+        }
+        $window = $ui::FromHandle($handle)
+        if ($window.Current.ProcessId -ne $app.Id) { throw 'Fenetre inattendue.' }
+        Set-WaptextFile 'Fichiers' $source
+        Set-WaptextFile 'Fichiers' $rules
+        Use-WaptextControl (Find-WaptextButton 'Analyser la s*lection')
+        $zip = Join-Path $exports 'WAPTEXT-configuration.zip'
+        $json = Join-Path $exports 'WAPTEXT-Master.json'
+        Set-WaptextFile 'Exporter le ZIP' $zip
+        Test-WaptextReceipt $zip
+        Set-WaptextFile 'Cr*er WAPTEXT-Master.json' $json
+        Test-WaptextReceipt $json
+        if (@(Get-ChildItem $exports -File).Count -ne 2) { throw 'Nombre de fichiers inattendu.' }
+        Test-WaptextCopies $json $zip
+        Write-Output 'Exports Config verifies, rattachement automatique et contenu identique dans le ZIP et le JSON'
+    } finally {
+        if (!$app.HasExited) {
+            $null = $app.CloseMainWindow()
+            if (!$app.WaitForExit(5000)) { $app.Kill() }
+        }
     }
 }
+function Test-WaptextConsoleCopies {
+    # Pendant le reimport, le dossier contient toujours le service precedent.
+    # Les deux copies doivent deja contenir la mise a jour et le lien conserve.
+    $before = (Get-FileHash $config).Hash
+    $jsonFolder = New-Item (Join-Path $copies 'Console JSON') -ItemType Directory
+    $zipFolder = New-Item (Join-Path $copies 'Console ZIP') -ItemType Directory
+    $json = Join-Path $jsonFolder.FullName 'WAPTEXT-Master.json'
+    $zip = Join-Path $zipFolder.FullName 'WAPTEXT-Configuration.zip'
+    Set-WaptextFile 'Exporter une copie ailleurs*' $json
+    $null = Find-WaptextButton 'Ouvrir le dossier'
+    Test-WaptextSites $json
+    if ((Get-FileHash $config).Hash -ne $before) { throw 'Profil modifie par la copie JSON.' }
 
+    $title = 'Autres r' + [char]233 + 'glages et export ZIP'
+    $summary = Wait-WaptextControl 'options du ZIP' {
+        $window.FindFirst($scope, [System.Windows.Automation.PropertyCondition]::new($ui::NameProperty, $title))
+    }
+    Use-WaptextControl $summary
+    Use-WaptextControl (Find-WaptextButton 'Pr?parer un ZIP avec fichiers s?par?s')
+    Set-WaptextFile 'Cr?er le ZIP*' $zip
+    $null = Find-WaptextButton 'Ouvrir le dossier'
+    Test-WaptextCopies $json $zip
+    if ((Get-FileHash $config).Hash -ne $before) { throw 'Profil modifie par la copie ZIP.' }
+    Write-Output 'Console avant enregistrement direct, lien et nouveau service verifies dans le JSON, le ZIP et les sites, profil intact'
+}
+
+Test-WaptextConfig 'Config initial'
 $env:WEBVIEW2_USER_DATA_FOLDER = Join-Path $root 'WebView'
 Test-WaptextTheme 'Sombre' 'dark'
-function Import-WaptextSites {
+function Import-WaptextSites([switch]$CheckCopies) {
     # Le premier Importer charge les lieux. Une fois le CSV choisi, seul
     # le bouton de la configuration de codes porte encore le nom Importer.
     $app = Start-Process $exe -ArgumentList '--outil Pack' -PassThru
@@ -370,6 +408,7 @@ function Import-WaptextSites {
         $null = Wait-WaptextControl 'apercu du rattachement' {
             $window.FindFirst($scope, [System.Windows.Automation.PropertyCondition]::new($ui::NameProperty, 'BB'))
         }
+        if ($CheckCopies) { Test-WaptextConsoleCopies }
         Use-WaptextControl (Find-WaptextButton 'Enregistrer dans ce dossier portable')
         $null = Wait-WaptextControl 'enregistrement des sites' {
             $stored = Read-WaptextProfile
@@ -395,7 +434,12 @@ Write-Output 'Import direct et sauvegarde des trois fiches, services et rattache
 $fixture.OUBase[0].OU = 'OU=Pilote,OU=Autre,DC=example,DC=invalid'
 $fixture.CONF[0].PreprodSite = '008'
 [IO.File]::WriteAllText($rules, ($fixture | ConvertTo-Json -Depth 8))
-Import-WaptextSites
+$before = (Get-FileHash $config).Hash
+Test-WaptextConfig 'Config reimport'
+if ((Get-FileHash $config).Hash -ne $before) { throw 'Profil modifie par Config.' }
+Write-Output 'Config sans parent, lien du dossier et nouveau service verifies, profil intact'
+$env:WEBVIEW2_USER_DATA_FOLDER = Join-Path $root 'WebView'
+Import-WaptextSites -CheckCopies
 Write-Output 'Reimport sans parent, service actualise et rattachement conserve OK'
 Test-WaptextTheme 'Clair' 'light'
 Test-WaptextSites $config

@@ -2,7 +2,7 @@
 //! sont portables. Pas de DN, de poste, de résultat de requête ou de profil.
 use super::{escape as esc, Data};
 use crate::{prefs, string};
-pub(crate) use pesto::{attach, linked_codes};
+pub(crate) use pesto::{attach, linked_codes, restore_preprod, unassigned_preprod};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;

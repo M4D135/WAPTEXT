@@ -17,7 +17,7 @@ fn main() {
 #[cfg(not(windows))]
 fn main() {
     use std::io::{self, BufRead};
-    let mut session = waptext_config::Session::default();
+    let mut session = waptext_config::Session::installed();
     for line in io::stdin().lock().lines().map_while(Result::ok) {
         let reply = session.handle(&line);
         if reply["ok"] == true && reply["data"]["blocked"] == false {

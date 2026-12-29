@@ -1,6 +1,6 @@
-# WAPTEXT Config 1.1.4
+# WAPTEXT Config 1.1.5
 
-L’atelier est inclus dans **WAPTEXT-3.5-5-Portable-x64.zip**. Extrayez tout le ZIP dans un dossier Windows local accessible en écriture. Ouvrez `Config/WAPTEXT-Config.exe` pour préparer les lieux, les codes, la préproduction et le thème sans connexion au serveur ni à l’annuaire. Laissez le chargeur `WebView2Loader.dll` à côté de l’exécutable et conservez les licences. Le moteur WebView2 doit être disponible sur le poste.
+L’atelier est inclus dans **WAPTEXT-3.5-6-Portable-x64.zip**. Extrayez tout le ZIP dans un dossier Windows local accessible en écriture. Ouvrez `Config/WAPTEXT-Config.exe` pour préparer les lieux, les codes, la préproduction et le thème sans connexion au serveur ni à l’annuaire. Laissez le chargeur `WebView2Loader.dll` à côté de l’exécutable et conservez les licences. Le moteur WebView2 doit être disponible sur le poste.
 
 Pour modifier directement le dossier portable, ouvrez plutôt `WAPTEXT.exe` à la racine et choisissez **Configuration → Configuration portable**. La console enregistre chaque réglage validé à côté de cet exécutable. L’atelier sert à préparer un nouveau fichier séparément et conserve les fichiers existants.
 
@@ -22,11 +22,15 @@ Avant chaque export, l’atelier relit les fichiers cochés et compare le résul
 
 La configuration des codes et de préproduction peut être importée seule ou avec le CSV des sites. Le lecteur reconnaît la configuration brute et l’enveloppe d’export de schéma 1. Il rapproche les tags littéraux et les sites déclarés. Si l’unité de préproduction se trouve sous un site identifié par son code, son code est rattaché à ce site. Les chemins d’annuaire restent exclus du fichier maître.
 
-**Avec rattachements** affiche les destinations. La recherche accepte aussi un code rattaché. Pour une préproduction dont la destination manque, renseignez **Rattacher la préproduction au site**, puis relancez l’analyse pour vérifier le résultat. Vous pouvez saisir un code même s’il est absent des sources. Laissez le champ vide pour conserver une préproduction autonome. Les codes en conflit, les chaînes et les cycles bloquent la création du fichier.
+**Réimport sans ressaisie.** Si les fichiers identifient la préproduction mais omettent son rattachement, l’atelier consulte le fichier maître du dossier portable. Il reprend la destination enregistrée pour ce code et affiche le lien dans l’aperçu. Vérifiez **Avec rattachements**, puis créez le JSON ou le ZIP. Les deux exports incluent le lien sans modifier le fichier actif. Les autres sites, les coordonnées, le thème et les réglages de ce dernier restent exclus.
+
+L’atelier lit uniquement `WAPTEXT-Master.json` à la racine de la distribution, avec le marqueur `WAPTEXT.portable` et l’exécutable dans `Config`. Les versions 1 à 3 du fichier actif sont acceptées pour cette reprise. Un site de destination absent des sources peut être créé à partir de son code. Un rattachement explicite dans les sources, ou une liste de codes rattachés explicitement vide sur la destination, reste prioritaire.
+
+Pour indiquer une autre destination ou la définir si elle manque, saisissez son code dans **Rattacher la préproduction au site**, puis relancez l’analyse. **Retirer le choix** rétablit la détection automatique. Les codes en conflit, les chaînes et les cycles bloquent l’export. Utilisez un dossier portable vierge si vous préparez des fichiers pour une autre organisation.
 
 Les rattachements sont inclus dans la rubrique `sites` du fichier maître, dans la liste `linkedCodes` de la destination. Le ZIP contient le même fichier. Aucun fichier de rattachement complémentaire n’est nécessaire.
 
-## Utiliser le fichier unique avec WAPTEXT 3.5-5
+## Utiliser le fichier unique avec WAPTEXT 3.5-6
 
 1. Fermez la console. Repérez la racine du dossier extrait, au même niveau que `WAPTEXT.exe`, `waptext-cli.exe` et `WAPTEXT.portable`. Sauvegardez en lieu sûr le fichier maître déjà présent avant de le remplacer.
 2. Placez `WAPTEXT-Master.json` à cette racine, en dehors du sous-dossier `Config`. Vous pouvez aussi créer directement le fichier dans la racine si celle-ci ne contient encore aucun fichier de ce nom. Seul le JSON est nécessaire à la console. Gardez les sources et le fichier de choix dans votre espace de préparation.
@@ -75,7 +79,7 @@ Utilisez les exports d’origine, sans modifier les identifiants de format. Les 
 | `WAPTEXT-Affichage.json` | Présent si un thème a été retenu. Dans **Configuration → Réglages et transferts**, sélectionnez **Affichage**. L’import applique le thème et remet le volet initial sur « aucun ». |
 | `LISEZ-MOI.txt` | Mode d’emploi à conserver avec l’archive. |
 
-Le format `WAPTEXT-Choix-1` conserve uniquement `format`, `policy` (complete, keep ou replace), `theme` (auto, light, dark ou system), `links` (nom du site vers lieu du CSV) et `codes` (libellé vers code ou tiret). L’atelier refuse les champs inconnus ou dupliqués dans ce fichier. Les documents originaux et leurs chemins ne sont pas inclus dans le ZIP.
+Le format `WAPTEXT-Choix-1` conserve uniquement `format`, `policy` (complete, keep ou replace), `theme` (auto, light, dark ou system), `links` (nom du site vers lieu du CSV) et `codes` (libellé vers code ou tiret), ainsi que `preprodLink` si vous avez choisi une destination manuellement. L’atelier refuse les champs inconnus ou dupliqués dans ce fichier. Les documents originaux et leurs chemins ne sont pas inclus dans le ZIP.
 
 ## Vérification en développement
 

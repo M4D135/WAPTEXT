@@ -1,6 +1,9 @@
 //! Projection des seules rubriques transférables. Aucun binaire ni script dans le ZIP.
 use super::{decode, identity, portable, rows, Choices, Data};
-use crate::{master, prefs, studio::locations};
+use crate::{
+    master, prefs,
+    studio::locations::{self, unassigned_preprod},
+};
 use serde_json::{json, Value};
 use std::io::{Cursor, Write};
 const ERROR: &str = "Impossible de générer un pack valide. Vérifiez les rubriques choisies.";
@@ -41,21 +44,25 @@ fn active_server(owner: Option<&Value>) -> Data {
     Ok(json!(url))
 }
 
-fn unassigned_preprod(cfg: &Value) -> Option<&str> {
-    let site = rows(cfg, "places")
-        .iter()
-        .find(|s| locations::is_preprod(s))?;
-    let code = super::text(site, "code");
-    if matches!(code, "" | "-")
-        || !rows(site, "linkedCodes").is_empty()
-        || locations::linked_codes(cfg).ok()?.contains_key(code)
-    {
-        return None;
-    }
-    Some(code)
+// Une copie peut réutiliser le rattachement du dossier portable actif.
+// Ne pas consulter les valeurs communes de la machine ou du profil Windows.
+fn portable_sites() -> Option<Value> {
+    master::portable_active().then(master::sites).flatten()
 }
 
-fn target_field(cfg: &Value, selected: &str, current: Option<&Value>) -> Result<String, String> {
+fn sites_for_export(mut incoming: Value, previous: Option<&Value>, requested: &str) -> Data {
+    if !requested.is_empty() {
+        return sites_for_save(&empty(), &incoming, requested);
+    }
+    if let Some(previous) = previous {
+        locations::restore_preprod(&mut incoming, previous)?;
+        locations::check(&incoming)?;
+        locations::unambiguous(&incoming)?;
+    }
+    Ok(incoming)
+}
+
+fn target_field(cfg: &Value, selected: &str, projected: Option<&Value>) -> Result<String, String> {
     use crate::studio::escape as e;
     use std::fmt::Write as _;
     let Some(source) = unassigned_preprod(cfg) else {
@@ -75,9 +82,9 @@ fn target_field(cfg: &Value, selected: &str, current: Option<&Value>) -> Result<
         }
     }
     let mut hint = format!("Code de préproduction {}. Sélectionnez un code ou saisissez celui du site de destination, même absent des fichiers.", e(source));
-    if let Some(before) = current {
-        if let Some(target) = locations::linked_codes(before)?.get(source) {
-            let _ = write!(hint, " Si ce champ reste vide, seul l’enregistrement direct reprend le rattachement vers {}.", e(target));
+    if let Some(projected) = projected.filter(|_| selected.is_empty()) {
+        if let Some(target) = locations::linked_codes(projected)?.get(source) {
+            hint = format!("Rattachement {} → {} repris du dossier portable. Laissez ce champ vide pour le conserver dans le JSON et le ZIP, ou indiquez une autre destination.", e(source), e(target));
         }
     }
     Ok(format!(
@@ -86,8 +93,7 @@ fn target_field(cfg: &Value, selected: &str, current: Option<&Value>) -> Result<
     ))
 }
 
-// Seul l’enregistrement direct reçoit le référentiel du dossier courant.
-// Les exports séparés restent limités aux sources et au choix du formulaire.
+// Lors du remplacement sur place, conserver aussi les autres liens du dossier.
 fn sites_for_save(current: &Value, incoming: &Value, requested: &str) -> Data {
     let source = unassigned_preprod(incoming);
     if !requested.is_empty() && source.is_none() {
@@ -316,6 +322,13 @@ impl Imports {
             }
         }
     }
+    fn for_export(&self, target: &str) -> Result<Option<Value>, String> {
+        match self.combined()? {
+            Some(data) => sites_for_export(data, portable_sites().as_ref(), target).map(Some),
+            None if target.is_empty() => Ok(None),
+            None => Err(STALE.into()),
+        }
+    }
     fn prepared(&self, current: &Value, target: &str) -> Result<Option<Value>, String> {
         match self.combined()? {
             Some(data) => sites_for_save(current, &data, target).map(Some),
@@ -421,7 +434,7 @@ impl State {
             }
             "exportPortable" | "preview" => {
                 let mut parts = Parts::parse(f, owner.is_some())?;
-                let imported = self.imports.prepared(&empty(), &target)?;
+                let imported = self.imports.for_export(&target)?;
                 if imported.is_some() {
                     parts.sites = true
                 }
@@ -469,9 +482,7 @@ impl State {
                     || identity(owner) != *account
                     || parts.collect(
                         owner,
-                        self.imports
-                            .prepared(&empty(), &self.preprod_target)?
-                            .as_ref(),
+                        self.imports.for_export(&self.preprod_target)?.as_ref(),
                     )? != *data
                 {
                     return Err(STALE.into());
@@ -491,15 +502,23 @@ impl State {
         use crate::studio::escape as e;
         use std::fmt::Write as _;
         let combined = self.imports.combined()?;
-        let current = if combined.is_none() {
-            locations::current(prefs::site_data()?.as_deref())?
-        } else {
-            empty()
-        };
-        let value = combined.as_ref().unwrap_or(&current);
-        let places = rows(value, "places");
-        let n = places.len();
         let staged = combined.is_some();
+        let previous = staged.then(portable_sites).flatten();
+        let mut warning = None;
+        let projected = if let Some(raw) = &combined {
+            match sites_for_export(raw.clone(), previous.as_ref(), &self.preprod_target) {
+                Ok(data) => data,
+                Err(reason) => {
+                    // Laisser le choix de destination accessible en cas de conflit.
+                    warning = Some(reason);
+                    raw.clone()
+                }
+            }
+        } else {
+            locations::current(prefs::site_data()?.as_deref())?
+        };
+        let places = rows(&projected, "places");
+        let n = places.len();
         let mut html = String::new();
         if !note.is_empty() {
             let _ = write!(html, r#"<div class="ws-alert">{}</div>"#, e(note));
@@ -545,7 +564,14 @@ impl State {
         html.push_str("</div>");
         let mut allow_direct = master::writable();
         let mut target = String::new();
-        if staged {
+        if let Some(value) = &combined {
+            if let Some(reason) = warning {
+                let _ = write!(
+                    html,
+                    r#"<div class="ws-alert">Export à vérifier. {} Corrigez la destination ou les fichiers importés.</div>"#,
+                    e(&reason)
+                );
+            }
             let mut list = String::new();
             let mut attached = 0;
             for row in places {
@@ -585,29 +611,25 @@ impl State {
                 .filter(|v| v["lat"].is_number() && v["lon"].is_number())
                 .count();
             let help = if allow_direct {
-                "L’enregistrement direct remplace la liste des sites par les données ci-dessus. L’export crée une copie séparée."
+                "Ce tableau présente la copie à exporter. L’enregistrement direct remplace la liste des sites et conserve les autres rattachements du dossier pour les mêmes codes."
             } else {
-                "Seuls les sites des fichiers choisis seront exportés. Vos réglages actuels restent inchangés."
+                "L’export crée une copie et laisse vos réglages actuels inchangés."
             };
             let _ = write!(
                 html,
                 r#"<p><strong>{n} site{plural} à exporter</strong> · Avec coordonnées ({with_coords}) · Préproduction ({count}) · Rattachements ({attached})</p><div class="portable-table"><table><thead><tr><th>Site</th><th>Commune</th><th>Code</th><th>Codes rattachés</th><th>Préproduction</th><th>Services</th></tr></thead><tbody>{list}</tbody></table></div><small>{help}</small>"#
             );
-            let previous = master::sites().filter(|_| allow_direct);
-            target = target_field(value, &self.preprod_target, previous.as_ref())?;
-            if let Some(before) = previous {
+            target = target_field(value, &self.preprod_target, Some(&projected))?;
+            if let Some(before) = previous.filter(|_| allow_direct) {
                 match sites_for_save(&before, value, &self.preprod_target) {
                     Ok(after) => {
-                        if after != *value {
-                            html.push_str("<p>Les rattachements absents des fichiers importés sont conservés dans ce dossier pour les mêmes codes de site. Les copies exportées incluent uniquement les données importées.</p>");
-                        }
                         locations::changes(&mut html, &before, &after);
                     }
                     Err(reason) => {
                         allow_direct = false;
                         let _ = write!(
                             html,
-                            r#"<div class="ws-alert">Enregistrement direct indisponible. {} Vérifiez les rattachements dans les lieux ou exportez une copie séparée.</div>"#,
+                            r#"<div class="ws-alert">Enregistrement direct indisponible. {} Vérifiez les rattachements dans les lieux.</div>"#,
                             e(&reason)
                         );
                     }
@@ -711,10 +733,7 @@ mod tests {
             .unwrap();
         assert!(reply["html"].as_str().unwrap().contains("AA → XY"));
         let (parts, _, bundle) = screen.pending.as_ref().unwrap();
-        let replay = screen
-            .imports
-            .prepared(&empty(), &screen.preprod_target)
-            .unwrap();
+        let replay = screen.imports.for_export(&screen.preprod_target).unwrap();
         assert!(parts.collect(None, replay.as_ref()).unwrap() == *bundle);
         let mut zip = zip::ZipArchive::new(Cursor::new(bundle.zip().unwrap())).unwrap();
         let mut body = String::new();
@@ -732,7 +751,7 @@ mod tests {
     }
 
     #[test]
-    fn direct_save_recovers_the_known_preprod_parent_without_leaking_into_exports() {
+    fn direct_save_recovers_parent_details_but_exports_only_the_matching_link() {
         let mut sites = pilot_sites();
         let current = json!({"format":"WAPTEXT-Sites-1","places":[
             {"label":"Nord","town":"Ville","aliases":[],"code":"XY","lat":45.0,"lon":3.0,"linkedCodes":["AA","ZZ"]}
@@ -740,8 +759,12 @@ mod tests {
         let direct = sites_for_save(&current, &sites, "").unwrap();
         assert_eq!(direct["places"][2], current["places"][0]);
         assert_eq!(sites_for_save(&empty(), &sites, "").unwrap(), sites);
-        let hint = target_field(&sites, "", Some(&current)).unwrap();
-        assert!(hint.contains("rattachement vers XY"));
+        let export = sites_for_export(sites.clone(), Some(&current), "").unwrap();
+        assert_eq!(export["places"][2]["code"], "XY");
+        assert_eq!(export["places"][2]["linkedCodes"], json!(["AA"]));
+        assert!(export["places"][2]["lat"].is_null());
+        let hint = target_field(&sites, "", Some(&export)).unwrap();
+        assert!(hint.contains("AA → XY") && hint.contains("JSON et le ZIP"));
         sites["places"]
             .as_array_mut()
             .unwrap()
@@ -753,6 +776,111 @@ mod tests {
         let changed = sites_for_save(&current, &sites, "BC").unwrap();
         assert_eq!(changed["places"][1]["linkedCodes"], json!(["AA"]));
         assert_eq!(changed["places"][2]["linkedCodes"], json!(["ZZ"]));
+    }
+
+    #[test]
+    fn reimport_du_csv_et_des_codes_restitue_le_lien_dans_les_deux_copies() {
+        let old = json!({"format":"WAPTEXT-Sites-1","places":[
+            {"label":"Site source","town":"Ancienne","aliases":["Bâtiment A"],"code":"XY","services":["999"],"linkedCodes":["BB","ZZ"]},
+            {"label":"Autre","town":"","aliases":[],"code":"ZZ"}
+        ]});
+        let cfg = json!({"CONF":[{"PreprodSite":"008"}],"TAGS":[{"Site":"PREPROD","Tag":"BB"}]});
+        let wrapped =
+            json!({"kind":"pesto.configuration","schema":1,"version":"test","configuration":cfg});
+        let mut reference = None;
+        for data in [cfg, wrapped] {
+            let rules = data.to_string();
+            let a = ("loadMap", CSV);
+            let b = ("loadRules", rules.as_str());
+            for [(k, first), (l, last)] in [[a, b], [b, a]] {
+                let imports = Imports::default()
+                    .with_file(k, first)
+                    .unwrap()
+                    .with_file(l, last)
+                    .unwrap();
+                let raw = imports.combined().unwrap().unwrap();
+                let result = sites_for_export(raw.clone(), Some(&old), "").unwrap();
+                assert_eq!(rows(&result, "places").len(), 2);
+                let parent = &result["places"][0];
+                assert_eq!(parent["label"], "Atelier");
+                assert_eq!(parent["code"], "XY");
+                assert_eq!(parent["lat"], 43.5);
+                assert_eq!(parent["linkedCodes"], json!(["BB"]));
+                assert_eq!(result["places"][1]["preprodService"], "008");
+                assert_eq!(imports.combined().unwrap().unwrap(), raw);
+                assert_eq!(sites_for_export(raw.clone(), None, "").unwrap(), raw);
+                let bundle = Parts::parse(&json!({"sites":"1"}), false)
+                    .unwrap()
+                    .collect(None, Some(&result))
+                    .unwrap();
+                let single = bundle.single().unwrap();
+                let body = std::str::from_utf8(&single).unwrap();
+                for forbidden in ["Ancienne", "999", "ZZ", "Site source", "Autre"] {
+                    assert!(!body.contains(forbidden));
+                }
+                assert_eq!(master::checked(body).unwrap()["sites"], result);
+                let mut zip = zip::ZipArchive::new(Cursor::new(bundle.zip().unwrap())).unwrap();
+                let mut entry = Vec::new();
+                zip.by_name(FILE).unwrap().read_to_end(&mut entry).unwrap();
+                assert_eq!(entry, single);
+                let section: Value =
+                    serde_json::from_reader(zip.by_name("WAPTEXT-Sites.json").unwrap()).unwrap();
+                assert_eq!(section, result);
+                if let Some(expected) = reference.as_ref() {
+                    assert_eq!(expected, &single);
+                }
+                reference = Some(single);
+            }
+        }
+    }
+
+    #[test]
+    fn la_destination_explicite_et_la_suppression_priment_sur_le_lien_portable() {
+        let old = json!({"format":"WAPTEXT-Sites-1","places":[
+            {"label":"Centre","town":"","aliases":[],"code":"BC","linkedCodes":["AA","ZZ"]}
+        ]});
+        let mut data = pilot_sites();
+        let exported = sites_for_export(data.clone(), Some(&old), "").unwrap();
+        assert_eq!(exported["places"][1]["linkedCodes"], json!(["AA"]));
+        let other = sites_for_export(data.clone(), Some(&old), "DE").unwrap();
+        assert_eq!(locations::linked_codes(&other).unwrap()["AA"], "DE");
+        assert_eq!(
+            sites_for_export(other.clone(), Some(&old), "").unwrap(),
+            other
+        );
+        data["places"][1]["linkedCodes"] = json!([]);
+        assert_eq!(
+            sites_for_export(data.clone(), Some(&old), "").unwrap(),
+            data
+        );
+        data["places"][1]["linkedCodes"] = json!(["GH"]);
+        assert_eq!(
+            sites_for_export(data.clone(), Some(&old), "").unwrap(),
+            data
+        );
+        let mut different = pilot_sites();
+        different["places"][0]["code"] = json!("DD");
+        assert_eq!(
+            sites_for_export(different.clone(), Some(&old), "").unwrap(),
+            different
+        );
+    }
+
+    #[test]
+    fn le_lien_recupere_ne_cree_pas_de_chaine_ni_de_doublon() {
+        let old = json!({"format":"WAPTEXT-Sites-1","places":[
+            {"label":"Centre","town":"","aliases":["Ouest"],"code":"XY","linkedCodes":["AA"]}
+        ]});
+        let mut data = pilot_sites();
+        data["places"][1]["linkedCodes"] = json!(["XY"]);
+        assert!(sites_for_export(data.clone(), Some(&old), "").is_err());
+        data["places"][1] = json!({"label":"Centre","town":"","aliases":[]});
+        data["places"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"label":"Ouest","town":"","aliases":[]}));
+        assert!(sites_for_export(data.clone(), Some(&old), "").is_err());
+        assert_eq!(sites_for_export(data.clone(), None, "").unwrap(), data);
     }
 
     #[test]

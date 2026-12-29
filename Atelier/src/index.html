@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-ZOgiHSb5wfJSJQOCZVEhdokBbbqolJNOMpVdaFKJPAA='; style-src 'unsafe-inline'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-EuR7RtBYcnCBIzhF8ow1UwsGI76DfLo2oXf7Dm9MD4U='; style-src 'unsafe-inline'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>WAPTEXT · Atelier de configuration</title>
 <style>
 :root{color-scheme:light;--bg:#f4f6fb;--paper:#fff;--soft:#f4f7fc;--ink:#17243a;--sub:#55657b;--rule:#dbe3ee;--accent:#1559c9;--wash:#eaf2ff;--green:#067259;--mint:#e1f7ed;--warn:#984607;--gold:#fff2dc;--danger:#ad2644;--shadow:0 3px 8px #18325b06;font:14px/1.48 "Segoe UI Variable","Segoe UI",sans-serif}
@@ -119,7 +119,7 @@ td:nth-child(3){font-variant-numeric:tabular-nums;min-width:90px}
       <button id="pickFolder"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6V4h7l3 3h8v13H3zM3 10h18"/></svg>Dossier</button>
     </div>
     <input id="files" type="file" accept=".json,.csv,.txt" multiple hidden><input id="folder" type="file" webkitdirectory multiple hidden>
-    <small>JSON, TXT ou CSV · UTF-8 ou UTF-16 LE avec marqueur. Seuls les fichiers cochés seront lus lors de l’analyse.</small>
+    <small>JSON, TXT ou CSV · UTF-8 ou UTF-16 LE avec marqueur. L’analyse lit les fichiers cochés et reprend le rattachement de la préproduction du dossier portable s’il manque.</small>
     <div class="stack" id="sourcePanel" hidden>
       <div class="tools"><button id="selectAll" class="low">Tout cocher</button><button id="selectNone" class="low">Tout décocher</button><button class="low" id="discard">Vider la liste</button></div>
       <div class="filelist" id="fileList" aria-label="Fichiers proposés"></div>
@@ -141,7 +141,7 @@ td:nth-child(3){font-variant-numeric:tabular-nums;min-width:90px}
   <div class="stack">
    <section class="card">
     <div class="bar"><div class="row"><span class="step">3</span><h2>Vérification</h2></div><span class="pill" id="state">En attente</span></div>
-    <small>Pour WAPTEXT 3.5-5, placez le fichier JSON seul à côté de WAPTEXT.exe. Le ZIP contient aussi vos choix de fusion et les fichiers à importer séparément. Gardez ces exports privés.</small>
+    <small>Pour WAPTEXT 3.5-6, placez le fichier JSON seul à côté de WAPTEXT.exe. Le ZIP contient aussi vos choix de fusion et les fichiers à importer séparément. Gardez ces exports privés.</small>
     <p id="status" role="status" aria-live="polite">Ajoutez vos sources pour commencer.</p>
     <div id="exportReceipt" hidden>
      <div class="bar"><label for="exportPath">Fichier relu et vérifié</label><strong id="exportSize"></strong></div>
@@ -402,11 +402,15 @@ function showPreprodChoice(){
   set('preprodInfo',preprodLink?'Choix à vérifier · '+preprodLink.source+' → '+preprodLink.target:'');
   return
  }
- $('preprodTarget').value=preprodLink?.target||'';
+ $('preprodTarget').value=preprodLink?.target||report.portableTarget||'';
  const rows=report.master.sites.places;
  const reserved=new Set(rows.flatMap(p=>p.linkedCodes||[]));
  const targets=rows.filter(p=>p.code&&p.code!=='-'&&p.code!==source&&!reserved.has(p.code));
  $('destinations').replaceChildren(...targets.map(p=>new Option(p.label,p.code)));
+ if(report.portableTarget){
+  set('preprodInfo','Rattachement du dossier portable · '+source+' → '+report.portableTarget+'. Le JSON et le ZIP conservent ce lien. Pour le changer, saisissez un autre code et relancez l’analyse.');
+  return
+ }
  set('preprodInfo','Préproduction · '+source+'. Choisissez une destination ou entrez son code. Un nouveau code crée un lieu sans coordonnées. Relancez l’analyse pour le vérifier.')
 }
 let editingPreprod=false;

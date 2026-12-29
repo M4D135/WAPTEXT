@@ -370,7 +370,7 @@ fn controller() {
     assert_eq!(path.extension().unwrap(), "txt");
     let report = fs::read_to_string(path).unwrap();
     let (version, content) = report.split_once("\r\n").unwrap();
-    assert!(version.starts_with("WAPTEXT 3.5-5 |"));
+    assert!(version.starts_with("WAPTEXT 3.5-6 |"));
     assert_eq!(content, journal);
     for marker in [
         "MARQUEUR-INTERNE",

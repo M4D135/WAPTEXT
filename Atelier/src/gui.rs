@@ -156,7 +156,7 @@ fn open_folder(path: &Path, format: Export) -> Result<(), String> {
 }
 
 pub fn run() -> Result<(), String> {
-    let mut session = waptext_config::Session::default();
+    let mut session = waptext_config::Session::installed();
     let mut recent: Option<(PathBuf, Export)> = None;
     window::run(move |owner, raw| {
         // Seule cette commande fixe peut réutiliser la destination du sélecteur natif.
