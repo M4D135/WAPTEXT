@@ -1,4 +1,4 @@
-WAPTEXT 3.5-4 | Périmètre fonctionnel et limites
+WAPTEXT 3.5-5 | Périmètre fonctionnel et limites
 
 WAPTEXT réunit la consultation du parc WAPT, l’exploration de l’annuaire et
 la préparation des changements de nom ou d’unité. Plusieurs fonctions des
@@ -97,7 +97,7 @@ Console et suivi des opérations                                 | Partiel
   docs/SUIVI-REQUETES.md pour les limites et les preuves de recette.
 
 Configuration et distribution                                   | Disponible
-  WAPTEXT-3.5-4-Portable-x64.zip est l’unique archive de distribution.
+  WAPTEXT-3.5-5-Portable-x64.zip est l’unique archive de distribution.
   WAPTEXT.exe, waptext-cli.exe et WAPTEXT.portable sont à la racine avec
   les ressources et les licences. Banc contient les mesures et les fichiers
   Banc\Recettes\*.wx. Config contient l’atelier, sa notice et ses exemples.
@@ -116,12 +116,37 @@ Configuration et distribution                                   | Disponible
   Les fichiers exportés ne sont pas chiffrés. Conservez-les hors du dépôt
   public. Voir docs/CONFIGURATION.md pour les limites et la reprise.
 
-Atelier de configuration                                       | Disponible
+Import des codes et de la préproduction                         | Disponible
+  La console et l’atelier acceptent la configuration JSON brute ou son
+  enveloppe reconnue de schéma 1, avec ou sans CSV. Les noms littéraux
+  et les alias identifient les sites. Le code de préproduction rejoint
+  le site déclaré et codé le plus proche en remontant son unité d’annuaire.
+  Un service commun, un site voisin ou un nom ressemblant ne suffit pas.
+  Les chemins d’annuaire sont exclus du fichier maître.
+  Si la préproduction est codée et sans lien, le champ facultatif
+  « Rattacher la préproduction au site » accepte un code existant ou neuf.
+  Le référentiel admet 250 sites, dont une seule préproduction.
+
+  Un import enregistré directement remplace la liste des sites. Pour un
+  même code de destination, les rattachements restent en place si le champ
+  linkedCodes manque. Une liste fournie, même vide, fait foi. Si l’import
+  ne contient que la préproduction BB et que le dossier connaît BB → AA,
+  le choix vide reprend le lien et la fiche AA avec ses coordonnées.
+  Une copie JSON ou ZIP avec des sources reprend les sites importés et
+  le choix explicite. Sans source, « Sites actuels » inclut les liens
+  du dossier actif. Un conflit de destination bloque l’écriture concernée.
+
+Atelier de configuration 1.1.4                                 | Disponible
   Config\WAPTEXT-Config.exe prépare un nouveau fichier à partir des sources
   choisies. Dans « Enregistrer sous », WAPTEXT-Master.json est prérempli.
   Conservez le nom et choisissez un dossier où le fichier est absent.
   Après relecture, le chemin complet et la taille en octets s’affichent.
   « Ouvrir le dossier » sélectionne le fichier dans l’Explorateur.
+  La recherche accepte un code rattaché. « Avec rattachements » montre
+  les destinations. Après une correction, relancez l’analyse. L’atelier
+  vérifie les sources et les choix avant l’export. Le JSON et le ZIP
+  contiennent le même fichier WAPTEXT-Master-1 avec ses rattachements.
+  Les règles de lecture et les widgets avancés relèvent de la console.
   Pour modifier directement un dossier existant, utilisez la console.
   Voir Config\README.md pour les formats acceptés et les exemples.
 

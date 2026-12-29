@@ -1,15 +1,18 @@
-WAPTEXT 3.5-4 • édition portable Windows x64 • 29 décembre 2026
+WAPTEXT 3.5-5 • édition portable Windows x64 • 29 décembre 2026
 
 Les parcours reproductibles et les mesures figurent dans docs/RECETTE-WINDOWS.md. La matrice des fonctions et limites est dans docs/PARITE.md.
 
-Compilation GitHub Actions Windows x64, exécution 52474220828, code 5316e17
-422 tests Rust, sept tests Python du moteur d’horaires, cinq points d’entrée de l’adaptateur simulés, lecture portable JSON et ZIP, 16 recettes CLI, quatre aperçus d’horaires et 42 suites JavaScript réussis. Une seule distribution, WAPTEXT-3.5-4-Portable-x64.zip. Vérification des 34 fichiers, de leur intégrité et de l’empreinte du ZIP.
+Compilation GitHub Actions Windows x64, exécution 52480875373, code 200408c
+444 tests Rust, sept tests Python du moteur d’horaires, cinq points d’entrée de l’adaptateur simulés, lecture portable JSON et ZIP, 16 recettes CLI, quatre aperçus d’horaires et 42 suites JavaScript réussis. Une seule distribution, WAPTEXT-3.5-5-Portable-x64.zip. Vérification des 34 fichiers et de l’empreinte du ZIP.
 
-Bureau Windows éphémère, exécution 52477760964
-Le test utilise le ZIP exact de cette compilation. Ouverture de la console, changement de thème, redémarrage, nouvelle écriture automatique et relecture par la CLI. Dans Config, ouverture du CSV d’exemple puis export du ZIP et du JSON. Les chemins affichés correspondent aux deux fichiers du dossier choisi. Le JSON et celui du ZIP sont identiques.
+Bureau Windows éphémère, exécution 52483656345
+Les deux applications ont importé le CSV et une configuration fictive. Le rattachement, les services et les coordonnées ont été relus après fusion des trois fiches. Config a créé le ZIP et le JSON aux chemins affichés. Les deux fichiers maîtres sont identiques. La console a enregistré les sites et les changements de thème à côté de l’exécutable. Après réouverture, la CLI a retrouvé trois sites dont une préproduction.
+
+PC de recette Windows 11 x64
+L’import dans la console a retrouvé le rattachement automatique et le réimport sans parent a conservé le lien tout en changeant le service. Le thème, le service et le lien ont été relus après redémarrage. Les 16 recettes CLI ont réussi. L’automatisation de WAPTEXT Config s’est arrêtée au sélecteur de fichiers de ce PC. Les exports de Config sont validés sur le bureau GitHub.
 
 Contrôles complémentaires sur macOS
-362 tests de bibliothèque, 21 du préparateur et 42 suites JavaScript. Douze combinaisons de sources vérifiées par export et relecture. Vingt cycles dans Chromium sur 3 000 postes fictifs, sans erreur.
+373 tests de bibliothèque, 32 du préparateur et 42 suites JavaScript. Douze combinaisons de sources vérifiées par export et relecture. Vingt cycles dans Chromium sur 3 000 postes fictifs, sans erreur.
 
 Limites
-Les réponses WAPT et AD sont simulées. La signature, les délégations, l’installation personnalisée du client et les effets réels des paquets restent à vérifier en environnement de recette. Le PC de recette habituel était indisponible pour cette version. Aucun déploiement sur le parc. Les trois exécutables sont non signés.
+Les réponses WAPT et AD sont simulées. La signature, les délégations, l’installation personnalisée du client et les effets réels des paquets restent à vérifier en environnement de recette. Aucun déploiement sur le parc. Les trois exécutables sont non signés.

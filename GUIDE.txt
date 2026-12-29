@@ -1,11 +1,11 @@
 ÉDITION PORTABLE • Les exemples et les lieux de démonstration sont fictifs. Conservez les données de votre organisation et les configurations préparées hors des dépôts publics.
 
-WAPTEXT 3.5-4   |   Windows 10 et 11 x64
+WAPTEXT 3.5-5   |   Windows 10 et 11 x64
 Guide du technicien et de l’administrateur
 
 DÉMARRAGE RAPIDE
 
-1. Extrayez tout WAPTEXT-3.5-4-Portable-x64.zip dans un dossier Windows local accessible en écriture. Ouvrez WAPTEXT.exe à la racine. Microsoft Edge WebView2 Evergreen x64 est requis. La console WAPT peut rester fermée.
+1. Extrayez tout WAPTEXT-3.5-5-Portable-x64.zip dans un dossier Windows local accessible en écriture. Ouvrez WAPTEXT.exe à la racine. Microsoft Edge WebView2 Evergreen x64 est requis. La console WAPT peut rester fermée.
 2. Ouvrez « Connexion WAPT ». Vérifiez le serveur HTTPS, choisissez « Session Windows » ou « Mot de passe », puis « Se connecter ».
 3. Dans « Postes », vérifiez le nombre de fiches et les avertissements. Le parc est lu directement dans WAPT, sans export CSV ni plafond de 100 postes. Les droits du compte et les réponses du serveur déterminent le périmètre visible.
 4. Filtrez par site, unité d’organisation, système, agent ou état. Pour plusieurs noms, saisissez PC01|PC02. La case d’en-tête sélectionne la page affichée. « Tout sélectionner » couvre toutes les pages du filtre. Pour reprendre 2 000 postes, retirez les filtres inutiles et contrôlez le compteur des postes sélectionnés.
@@ -95,22 +95,30 @@ IMPORTS ET RÉGLAGES
 
 Sites et lieux accepte le CSV de cartographie, les lieux WAPTEXT et la projection compatible des codes de sites. Examinez l’aperçu puis choisissez de compléter les champs vides, conserver vos valeurs, remplacer les conflits ou remplacer la liste entière. Contrôlez les conflits de code ou d’alias. Dans Réglages et transferts, l’import d’un export de préférences compatible reprend le thème. Les identifiants, scripts et secrets des outils précédents restent exclus.
 
-CONFIGURATION PORTABLE 3.5-4
+CONFIGURATION PORTABLE 3.5-5
 
 1. Conservez WAPTEXT.portable à côté de WAPTEXT.exe. Ce marqueur active la sauvegarde automatique dès le premier réglage validé, même sans import.
-2. Dans Configuration → Configuration portable, utilisez « Sites et communes » pour le CSV et « Codes et préproduction » pour le fichier JSON ou TXT, dans l’ordre de votre choix. Vérifiez les lieux fusionnés, les alias et les codes de services. Le service de préproduction est distinct du code du site. Dès qu’une source est choisie, seuls les sites des sources retenues sont inclus. Pour compléter un référentiel existant, passez d’abord par « Sites et lieux ».
-3. Cliquez sur « Enregistrer dans ce dossier portable ». WAPTEXT écrit WAPTEXT-Master.json à côté de WAPTEXT.exe. Chaque modification validée des sites, des règles de lecture, du thème, des indicateurs, des filtres et des widgets transférables met directement à jour le fichier. Aucun réexport n’est nécessaire. Les résultats des rapports, comptes, certificats et secrets restent exclus. L’adresse du serveur nécessite un choix explicite.
-4. Pour distribuer la configuration, fermez la console et copiez le dossier complet sur un canal privé autorisé. « Exporter une copie ailleurs… » sert à créer une copie distincte. Vérifiez la source active avec waptext-cli.exe --config depuis le dossier concerné.
+2. Dans Configuration → Configuration portable, utilisez « Sites et communes » pour le CSV et « Codes et préproduction » pour le fichier JSON ou TXT, dans l’ordre de votre choix. La configuration brute et son enveloppe d’export reconnue de schéma 1 sont acceptées.
+3. Contrôlez les lieux, les services et la colonne « Codes rattachés ». Quand l’unité de préproduction est placée sous un site déclaré et codé, son code rejoint le site codé le plus proche en remontant l’arborescence. Un même service sur deux sites ne les rattache jamais.
+4. Si la préproduction a un code indépendant, « Rattacher la préproduction au site » permet de choisir ou de saisir la destination. Pour rattacher BB à AA, saisissez AA. Une fiche peut être créée si AA est absent. Sans code de site, le seul numéro du service ne permet pas ce choix.
+5. Vérifiez les suppressions puis cliquez sur « Enregistrer dans ce dossier portable ». WAPTEXT écrit WAPTEXT-Master.json à côté de WAPTEXT.exe. Actualisez le parc et contrôlez les postes avec site:AA sitenom:BB. Chaque modification validée des réglages portables est ensuite enregistrée directement. Aucun réexport n’est nécessaire.
+6. Pour distribuer la configuration, fermez la console et copiez le dossier complet sur un canal privé autorisé. Vérifiez la source active avec waptext-cli.exe --config depuis le dossier concerné.
+
+CHOISIR ENTRE ENREGISTRER ET EXPORTER
+
+• L’enregistrement direct d’un import remplace la liste. Pour un même code de destination, il conserve les rattachements existants quand la source omet la liste « linkedCodes ». Une liste explicite, même vide, la remplace. Si le dossier connaît déjà BB → AA et que vous réimportez BB seul, laissez la destination vide pour retrouver AA, sa fiche et ses coordonnées. Pour compléter la liste sans retirer les autres sites, utilisez Configuration → Sites et lieux → Importer des sites.
+• Avec des sources sélectionnées, « Exporter une copie ailleurs… » et le ZIP reprennent les sites importés et votre choix explicite. Pour que BB seul rejoigne AA dans la copie, renseignez AA. Sans source sélectionnée, cochez « Sites actuels » pour copier les sites et les rattachements déjà enregistrés.
+• En cas de conflit, vérifiez les codes dans « Sites et lieux ». Chaque source doit mener à une seule destination, sans chaîne ni boucle. Les résultats des rapports, comptes, certificats et secrets restent exclus. L’adresse du serveur nécessite un choix explicite.
 
 Le JSON et le ZIP privé ne sont pas chiffrés. Gardez-les hors des dépôts publics. Si une écriture échoue, l’ancien fichier reste intact. Vérifiez les droits du dossier et les autres fenêtres avant de recommencer. Pour revenir au profil Windows, fermez la console, mettez de côté le fichier maître, les archives de configuration et le marqueur portable, puis relancez WAPTEXT. Voir docs/CONFIGURATION.md.
 
 PRÉPARER UN NOUVEAU FICHIER AVEC L’ATELIER
 
-L’atelier est facultatif. Pour préparer un fichier à partir de plusieurs sources, ouvrez Config\WAPTEXT-Config.exe. Avec « Dossier » ou « Fichiers », choisissez vos sources, puis « Analyser la sélection ». Contrôlez les sites, les codes et la préproduction. Un conflit doit être résolu avant l’export.
+WAPTEXT Config 1.1.4 est facultatif. Pour préparer un fichier à partir de plusieurs sources, ouvrez Config\WAPTEXT-Config.exe. Avec « Dossier » ou « Fichiers », choisissez vos sources, puis « Analyser la sélection ». Recherchez un code ou cochez « Avec rattachements » pour voir les destinations. Si le champ « Rattacher la préproduction au site » apparaît, indiquez la destination ou laissez le champ vide pour garder la préproduction indépendante. Pour corriger le choix, modifiez le code ou cliquez sur « Retirer le choix ». Relancez l’analyse après modification et résolvez les conflits avant l’export.
 
 Cliquez sur « Créer WAPTEXT-Master.json ». Dans « Enregistrer sous », gardez le nom prérempli WAPTEXT-Master.json. Choisissez un dossier local où le fichier est absent. L’atelier refuse les remplacements. Après écriture et relecture, « Fichier relu et vérifié » indique le chemin complet et la taille en octets. Cliquez sur le chemin puis faites Ctrl+C pour le copier. « Ouvrir le dossier » sélectionne le fichier dans l’Explorateur.
 
-Pour utiliser ce fichier, fermez la console et placez-le à côté de WAPTEXT.exe, à la racine du dossier extrait. Sauvegardez le fichier maître existant avant tout remplacement. Pour enrichir une configuration avancée, utilisez l’import de sites dans la console afin de conserver ses réglages et ses widgets. Voir Config\README.md.
+Le JSON et le ZIP de l’atelier contiennent le même fichier maître au format 1 avec ses rattachements. Pour l’utiliser, fermez la console et placez le JSON à côté de WAPTEXT.exe, à la racine du dossier extrait. Sauvegardez le fichier maître existant avant tout remplacement. Pour enrichir une configuration avancée, utilisez l’import de sites dans la console afin de conserver ses règles et ses widgets. Voir Config\README.md.
 
 REPÈRES DE LA SÉRIE 3.5
 
@@ -164,7 +172,7 @@ LISTE DES PAQUETS
 
 Dans les actions à distance, les requêtes de déploiement et le suivi de versions, ouvrez la liste des paquets. Cherchez par nom, description, architecture ou version disponible, triez les colonnes et choisissez une ligne avec la souris ou le clavier. La pagination ne limite pas la recherche. La saisie manuelle reste disponible. Les actions par nom utilisent le nom seul. Le suivi permet de choisir une version. Un clic dans la liste ne déclenche ni requête de déploiement ni installation.
 
-AUTRES OUTILS DE LA VERSION 3.5-4
+AUTRES OUTILS DE LA VERSION 3.5-5
 
 • Apparence. À côté du compte actif, choisissez Clair, Sombre ou Système. WAPTEXT enregistre ce choix dans le fichier portable ou le profil Windows selon le mode utilisé. Le mode Système suit les changements de thème du bureau.
 • Tableau de bord → Graphiques → Personnaliser. Cochez les indicateurs utiles, appliquez la sélection et choisissez Anneau, Barres ou Colonnes sur chaque carte. La configuration et le volet choisi sont mémorisés indépendamment des favoris de rapports. Aucune donnée de parc n’est enregistrée par cette préférence.

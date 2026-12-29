@@ -1,6 +1,6 @@
-WAPTEXT 3.5-4   |   Reconstruction de la version portable sous Windows x64
+WAPTEXT 3.5-5   |   Reconstruction de la version portable sous Windows x64
 
-La distribution tient dans WAPTEXT-3.5-4-Portable-x64.zip. Le workflow manuel .github/workflows/windows.yml définit les versions des dépendances, les contrôles de fabrication, les fichiers de l’archive et le calcul de SHA256.txt. Il ne publie pas de release et n’effectue aucun déploiement.
+La distribution tient dans WAPTEXT-3.5-5-Portable-x64.zip. Le workflow manuel .github/workflows/windows.yml définit les versions des dépendances, les contrôles de fabrication, les fichiers de l’archive et le calcul de SHA256.txt. Il ne publie pas de release et n’effectue aucun déploiement.
 
 1. Préparer une copie de construction
 
@@ -8,7 +8,7 @@ Utilisez une copie isolée du dépôt et une invite développeur MSVC x64 (cmd.e
 
 Suivez l’étape de récupération du chargeur WebView2 x64 dans le workflow. Vérifiez la version et l’empreinte avant extraction. Placez WebView2Loader.dll dans DEMO00-WaptExternalTools\pack\WAPTEXT et créez le sous-dossier Web s’il manque. Conservez les ressources WebView2 et les licences Rust. Actualisez les notices si les dépendances changent. Les fichiers de construction, les mesures et les empreintes générées restent hors du dépôt.
 
-2. Construire l’atelier puis le moteur des horaires
+2. Construire WAPTEXT Config 1.1.4 puis le moteur des horaires
 
 Depuis Rust, lancez les commandes suivantes une par une. Le moteur des horaires est une dépendance de compilation de la bibliothèque, y compris pour assembler la WebView. Le modèle d’horaires sert à la génération à la demande dans la console. L’exemple de test de la CI reste dans son espace de travail.
 
@@ -67,9 +67,18 @@ Lancez le workflow Windows sans renseigner portable_run pour construire l’arch
 
 Le ZIP contient exactement trois exécutables, WAPTEXT.exe, waptext-cli.exe et Config\WAPTEXT-Config.exe. Aucun WAPTEXT-Master.json, export privé, paquet d’installation ou fichier de contrôle de construction ne doit y figurer. Placez directement les fichiers à la racine de l’archive, sans dossier parent. Relisez chaque entrée, comparez les octets aux sources prévues et vérifiez SHA256.txt sur le ZIP final. Conservez cette empreinte hors du ZIP. Le lien du README doit reprendre le nom et la version de l’archive.
 
-Pour la recette Windows, relancez le workflow sur la même branche en indiquant dans portable_run le numéro de l’exécution de construction réussie. La tâche vérifie la provenance et l’empreinte du ZIP puis lance Tests\bureau-portable.ps1 sur un bureau éphémère. Le contrôle porte notamment sur le démarrage de WebView2, la sauvegarde automatique du thème et la relecture du fichier maître.
+Pour la recette Windows, relancez le workflow sur la même branche en indiquant dans portable_run le numéro de l’exécution de construction réussie. La tâche vérifie la provenance et l’empreinte du ZIP puis lance Tests\bureau-portable.ps1 sur un bureau éphémère. Le contrôle porte notamment sur le démarrage de WebView2, la sauvegarde automatique du thème et la relecture du fichier maître. Le scénario de rattachement vérifie les coordonnées, les services et le lien BB → AA après fusion de deux sources fictives. Il contrôle aussi l’absence de chemins d’annuaire dans le JSON.
 
 Pour la recette manuelle de l’atelier, lancez Config\WAPTEXT-Config.exe depuis une extraction neuve. Analysez les trois fichiers fictifs de Config\Exemples. Vérifiez le nom WAPTEXT-Master.json prérempli dans « Enregistrer sous ». Enregistrez-le dans un dossier de test vide. Après relecture, comparez le chemin et la taille en octets au fichier réel. « Ouvrir le dossier » doit sélectionner ce fichier. Vérifiez aussi l’annulation et le refus de remplacement. Ne réutilisez jamais le dossier de recette pour fabriquer le ZIP public.
+
+6. Contrôler les rattachements hors ligne
+
+Utilisez une extraction de test et des sources fictives. Conservez chaque résultat dans un dossier distinct. Le cas de référence est le JSON de la rubrique « Comprendre le rattachement automatique » dans docs/CONFIGURATION.md.
+
+• Importez cette configuration brute seule, puis avec un CSV compatible dans chaque ordre. Contrôlez BB dans les codes rattachés à AA et 001 dans le service de préproduction de BB. Les tests Rust comparent aussi la forme directe et l’enveloppe reconnue de schéma 1. Vérifiez l’absence des chemins d’annuaire dans les fichiers produits.
+• Pour tester le choix manuel, retirez les rubriques V2DirectorySites et OUBase du JSON fictif. Gardez CONF et TAGS. Dans WAPTEXT Config, analysez ce fichier seul. Renseignez AA dans « Rattacher la préproduction au site ». Relancez l’analyse et vérifiez « Avec rattachements ». Essayez aussi de retirer ou corriger le choix. Rétablissez AA, analysez et comparez le JSON au fichier maître contenu dans le ZIP.
+• Dans la console de test, enregistrez directement le premier exemple. Réimportez ensuite BB seul et laissez la destination vide. Avant l’enregistrement direct, exportez une copie JSON et un ZIP. La rubrique des sites de ces deux copies doit contenir BB seul. L’enregistrement direct doit retrouver AA et son lien avec BB. Vérifiez le fichier à côté de WAPTEXT.exe après redémarrage.
+• Refusez la livraison si une ambiguïté, une chaîne ou une boucle peut être enregistrée. Un numéro de service commun à deux sites ne doit produire aucun rattachement.
 
 MAINTENANCE DES ANCIENNES INSTALLATIONS
 

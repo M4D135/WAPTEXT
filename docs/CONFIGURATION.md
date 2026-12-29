@@ -1,19 +1,19 @@
 # Sites et configuration portable
 
-[**Télécharger la version portable pour Windows x64**](https://github.com/M4D135/WAPTEXT/releases/download/v3.5-4/WAPTEXT-3.5-4-Portable-x64.zip)
+[**Télécharger la version portable pour Windows x64**](https://github.com/M4D135/WAPTEXT/releases/download/v3.5-5/WAPTEXT-3.5-5-Portable-x64.zip)
 
-La version 3.5-4 tient dans **une seule archive**. Extrayez tout le ZIP dans un dossier Windows local accessible en écriture. Conservez les ressources Web, les chargeurs WebView2 et les licences à leur emplacement. Le moteur WebView2 Evergreen x64 doit être disponible. Aucun serveur ni droit administrateur n’est requis pour préparer la configuration.
+La version 3.5-5 tient dans **une seule archive**. Extrayez tout le ZIP dans un dossier Windows local accessible en écriture. Conservez les ressources Web, les chargeurs WebView2 et les licences à leur emplacement. Le moteur WebView2 Evergreen x64 doit être disponible. Aucun serveur ni droit administrateur n’est requis pour préparer la configuration.
 
 | Besoin | Programme du dossier extrait |
 | --- | --- |
 | Modifier le dossier portable et travailler sur le parc | `WAPTEXT.exe` à la racine. Le marqueur `WAPTEXT.portable` active la sauvegarde automatique. |
-| Préparer un nouveau fichier à partir de plusieurs sources | [Atelier intégré](../Atelier/README.md) dans `Config/WAPTEXT-Config.exe`. Exemples fictifs dans `Config/Exemples`. |
+| Préparer un nouveau fichier à partir de plusieurs sources | [WAPTEXT Config 1.1.4](../Atelier/README.md) dans `Config/WAPTEXT-Config.exe`. Exemples fictifs dans `Config/Exemples`. |
 | Contrôler le fichier actif ou utiliser le banc hors ligne | `waptext-cli.exe` à la racine. Les mesures sont dans `Banc` et les recettes dans `Banc/Recettes`. |
 
 ## Enregistrer dans le dossier portable
 
 1. Lancez `WAPTEXT.exe` et ouvrez **Configuration → Configuration portable**. Dans **Sites et communes**, importez votre CSV. Dans **Codes et préproduction**, importez le fichier JSON ou TXT. L’ordre est libre.
-2. Contrôlez les lignes fusionnées. **Enregistrer dans ce dossier portable** remplace la liste des sites par celle des sources retenues. Pour compléter une liste existante, passez par **Configuration → Sites et lieux → Importer des sites** avec le mode **Compléter les champs vides et les alias**.
+2. Vérifiez la colonne **Codes rattachés** et les éventuelles suppressions. Si le champ **Rattacher la préproduction au site** apparaît, choisissez ou saisissez le code du site de destination. Ce choix est facultatif. **Enregistrer dans ce dossier portable** remplace la liste des sites, avec les exceptions décrites ci-dessous. Pour enrichir la liste sans retirer les autres lieux, utilisez **Configuration → Sites et lieux → Importer des sites** en mode **Compléter les champs vides et les alias**.
 3. Le fichier actif est `WAPTEXT-Master.json`, à côté de `WAPTEXT.exe`. La console y enregistre ensuite chaque réglage portable validé, sans réexport. Même sans import initial, le premier réglage validé crée le fichier. Le bouton d’enregistrement direct sert aux sites importés et, sur choix explicite, au serveur HTTPS actif. Les autres cases du volet de configuration servent uniquement aux copies exportées.
 4. Actualisez le parc pour recalculer les rattachements. Pour distribuer la configuration, fermez la console et copiez le dossier complet sur un canal privé autorisé. Conservez les fichiers sources séparément.
 
@@ -21,9 +21,40 @@ La version 3.5-4 tient dans **une seule archive**. Extrayez tout le ZIP dans un 
 
 Les deux exemples [cartographie.csv](../Atelier/Exemples/cartographie.csv) et [parametres.txt](../Atelier/Exemples/parametres.txt) sont fictifs. L’alias Campus rattache le code ZA à Atelier / Est. L’aperçu doit montrer deux sites dont un en préproduction. Son service de préproduction est **004** et son service au catalogue **015**. Les zéros initiaux sont conservés.
 
-Le rapprochement utilise les libellés, les alias littéraux et les codes uniques. Le référentiel accepte 250 sites au maximum, dont un seul désigné pour la préproduction. Les correspondances ambiguës sont refusées. **Changer le fichier** remplace une source et **Retirer** l’enlève. Une erreur laisse la sélection précédente intacte. Dès qu’une source est choisie, seuls les sites des fichiers retenus partent à l’export. Pour intégrer d’abord des sites au référentiel existant, passez par **Sites et lieux** et vérifiez le mode de fusion.
+Le rapprochement utilise les libellés, les alias littéraux et les codes uniques. Le référentiel accepte 250 sites au maximum, dont un seul désigné pour la préproduction. Les correspondances ambiguës sont refusées. **Changer le fichier** remplace une source et **Retirer** l’enlève. Une erreur laisse la sélection précédente intacte.
 
-Le logiciel sait lire la configuration brute et son enveloppe d’export au schéma 1. Les entrées `OUSite`, `V2DirectorySites` et `TAGS` fournissent les correspondances. `OUBase` identifie la préproduction. Dans `CONF`, la valeur `PreprodSite` indique le **service** associé. `NameCatalogue` fournit les codes de services. Les chemins d’annuaire servent au rapprochement puis sont écartés. Les règles à jokers, les scripts et les opérations sur l’annuaire ne sont pas repris. L’empreinte déclarée dans un export source ne prouve pas sa provenance. Utilisez des fichiers de confiance.
+### Comprendre le rattachement automatique
+
+La console et l’atelier lisent le JSON de configuration directement ou dans son enveloppe d’export reconnue de schéma 1, avec une version renseignée et un objet `configuration`. Dans ce second cas, conservez l’enveloppe d’origine. Son empreinte déclarée ne garantit pas sa provenance. Utilisez des sources de confiance. Un fichier `WAPTEXT-Sites-1` peut aussi fournir directement les listes `linkedCodes`.
+
+- `OUSite` et `V2DirectorySites` déclarent les sites. Les noms littéraux de `TAGS` sont rapprochés des libellés et des alias. Si une fiche porte un `Code` explicite, un autre code trouvé sur un de ses alias peut lui être rattaché. Sans destination certaine, les codes concurrents sont refusés.
+- `OUBase` peut désigner l’unité `PREPROD`. Dans `CONF`, `PreprodSite` est un **code de service**. Avec le service fictif `001`, les libellés de tag `PREPROD`, `001`, `001_PREPROD` et `001_PROD_A_NOMMER` peuvent préciser le code de site. Ils doivent s’accorder. `NameCatalogue` fournit les services du catalogue.
+- Sans unité de préproduction déclarée, une fiche existante peut être réutilisée si son libellé, son alias ou son code identifie la préproduction sans ambiguïté. Plusieurs fiches candidates bloquent l’import.
+- Quand l’unité de préproduction possède un code de site, il rejoint le premier site déclaré et codé en remontant son chemin d’annuaire. Une unité intermédiaire sans code est ignorée. Une unité voisine, un nom ressemblant ou un service partagé ne créent aucun lien. Les chemins, les scripts et les règles à jokers restent exclus du fichier maître.
+
+Exemple fictif à importer seul dans **Codes et préproduction**. La fiche de préproduction garde son code BB. Le site AA reçoit BB dans sa colonne **Codes rattachés**.
+
+```json
+{
+  "V2DirectorySites": [{"Name":"Centre","Code":"AA","OU":"OU=Centre,DC=example"}],
+  "OUBase": [{"Nom":"PREPROD","OU":"OU=Essai,OU=Centre,DC=example"}],
+  "CONF": [{"PreprodSite":"001"}],
+  "TAGS": [{"Site":"001_PREPROD","Tag":"BB"}]
+}
+```
+
+### Quand la destination manque
+
+Le champ **Rattacher la préproduction au site** apparaît si la préproduction importée possède un code et ne participe encore à aucun rattachement. Pour rattacher BB à AA, saisissez **AA**. Une destination absente peut être créée. Si une fiche sans code correspond déjà par son libellé ou un alias unique, elle reçoit ce code. Un service seul ne suffit pas pour proposer ce choix. Dans la console, l’ajout du CSV conserve la saisie tant que la même préproduction attend une destination.
+
+| Action | Sites et rattachements conservés |
+| --- | --- |
+| **Enregistrer dans ce dossier portable** avec des sources | Les fiches importées remplacent la liste. Pour un même code de destination, l’absence du champ `linkedCodes` conserve les rattachements du fichier actif. Une liste fournie fait foi, même vide. |
+| Enregistrement direct de BB seul, déjà rattaché à AA dans le dossier | Laissez le champ vide pour reprendre le lien connu. Si AA manque dans les sources, sa fiche et ses coordonnées sont récupérées. Pour changer la destination, saisissez un autre code admissible. |
+| Nouvelle copie JSON ou ZIP avec des sources | La rubrique des sites reprend uniquement les fichiers retenus et le choix explicite. Pour BB seul, indiquez AA afin d’inclure ce lien. Un champ vide laisse BB autonome, même si le dossier actif connaît AA. |
+| Copie sans source sélectionnée | Cochez **Sites actuels** pour exporter le référentiel actif et ses rattachements. |
+
+Une destination en conflit, une chaîne ou une boucle bloque l’enregistrement concerné. Si la reprise des liens du dossier crée le conflit, contrôlez **Sites et lieux** avant de réessayer. Une copie séparée reste possible si ses propres données sont valides.
 
 ## Créer une copie et la retrouver
 
@@ -37,7 +68,9 @@ Pour ces quatre exports, la console ferme le fichier, le relit et compare les oc
 
 Ouvrez `Config/WAPTEXT-Config.exe`, choisissez **Fichiers** ou **Dossier**, puis **Analyser la sélection**. Résolvez les conflits et cliquez sur **Créer WAPTEXT-Master.json**. Gardez le nom prérempli dans **Enregistrer sous**. La zone **Fichier relu et vérifié** affiche le chemin et la taille. **Ouvrir le dossier** sélectionne le fichier dans l’Explorateur. Fermez la console avant de placer le JSON à côté de `WAPTEXT.exe`, à la racine du dossier portable.
 
-L’atelier prépare les sites, les services, la préproduction et le thème au format **WAPTEXT-Master-1**. La console prend aussi en charge les formats 2 et 3. Pour conserver les codes rattachés, les règles de lecture et les widgets d’une configuration avancée, importez les sites dans la console en mode **Compléter**. Sauvegardez toujours le fichier actif avant de le remplacer par une configuration préparée séparément.
+Dans l’aperçu, **Avec rattachements** affiche les destinations. La recherche accepte aussi un code rattaché. Après un choix manuel, relancez **Analyser la sélection** avant l’export. Pour corriger la destination, modifiez le code ou cliquez sur **Retirer le choix**, puis relancez l’analyse. L’atelier contrôle les sources et les choix avant chaque export.
+
+Le JSON et le ZIP de l’atelier contiennent le même fichier **WAPTEXT-Master-1**, avec les sites, leurs rattachements, les services, la préproduction et le thème choisi. La console prend aussi en charge les formats 2 et 3. Pour conserver les règles de lecture et les widgets d’une configuration avancée, importez les sites dans la console en mode **Compléter**. Sauvegardez toujours le fichier actif avant de le remplacer par une configuration préparée séparément.
 
 ## Vérifier le chargement
 

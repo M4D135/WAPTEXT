@@ -1,6 +1,6 @@
-# Reprise de WAPTEXT 3.5-4
+# Reprise de WAPTEXT 3.5-5
 
-État du 29 décembre 2026. Repartir du tag `v3.5-4` ou de la branche `dev/console-3.5` après vérification de leur contenu. La branche principale conserve la référence 3.4-1. Les configurations privées ne font partie ni des sources, ni des archives. Lire [le relais](../RELAIS-CODEX.md), [la matrice](PARITE.md) et [la recette](RECETTE-WINDOWS.md).
+État du 29 décembre 2026. Repartir du tag `v3.5-5` ou de la branche `dev/console-3.5` après vérification de leur contenu. La branche principale conserve la référence 3.4-1. Les configurations privées restent hors des sources et des archives publiques. Lire [le relais](../RELAIS-CODEX.md), [la matrice](PARITE.md) et [la recette](RECETTE-WINDOWS.md).
 
 ## Reproduire sans serveur
 
@@ -34,17 +34,23 @@ La première lecture doit retrouver 1 896 fiches prêtes dans le jeu des 2 844 p
 | `f21ffec` | Pilotage des menus accessibles WebView2 et vérification de la persistance du thème |
 | `10a9d6a` | Pilotage des dialogues natifs de Config et comparaison des deux exports |
 | `6588f3c` | [Recette complète du ZIP](https://github.com/M4D135/WAPTEXT/actions/runs/52477760964), dialogue de Config et écriture après redémarrage |
+| `b0dae7f` | Rattachement des codes dès l’import, destination de préproduction facultative et conservation dans le profil portable |
+| `200408c` | Réutilisation des fiches de préproduction sans unité de base, maintien du choix lors de l’ajout du CSV, protection des codes liés et test du double import sur Windows |
+| `5320b4c` | [Réimport sans parent et contrôle du service modifié](https://github.com/M4D135/WAPTEXT/actions/runs/52483656345) sur le même ZIP après attente de la fin de l’écriture |
 
 Les vues doivent continuer à utiliser les mêmes panneaux de sélection, de campagne et de suivi. La carte sert les postes et les lots. Les pages de configuration partagent le même sélecteur natif et la validation Rust. Aucune autre version exécutable de WAPTEXT antérieure à 3.4-1 n’a été retrouvée pour la comparaison.
 
 ## Livraison
 
-[Compilation Windows x64](https://github.com/M4D135/WAPTEXT/actions/runs/52474220828) du code `5316e17`. Le seul ZIP de la distribution doit correspondre octet pour octet à celui de cette exécution. Voir les [preuves de recette](RECETTE-WINDOWS.md) et la [procédure portable](CONFIGURATION.md). Conserver le lecteur des versions 1 à 3, le ZIP de la 3.5-2 et le mode commun sous ProgramData.
+[Compilation Windows x64](https://github.com/M4D135/WAPTEXT/actions/runs/52480875373) du code `200408c`. Le seul ZIP de la distribution doit correspondre octet pour octet à celui de cette exécution. Voir les [preuves de recette](RECETTE-WINDOWS.md) et la [procédure portable](CONFIGURATION.md). Conserver le lecteur des versions 1 à 3, le ZIP de la 3.5-2 et le mode commun sous ProgramData.
 
 La console et le préparateur partagent la projection des sources de sites. Rejouer les tests des deux projets pour toute modification de cet import. Conserver les zéros initiaux des services. L’enveloppe de configuration schéma 1 est lue par projection des champs autorisés, sans authentification de son empreinte. Les tests ne doivent utiliser que des données fictives.
 
+Pour les rattachements, contrôler la source directe, son enveloppe et les deux ordres de lecture avec le CSV. Le traitement commun se trouve dans `Rust/src/studio/locations/pesto.rs`. Ne pas déduire une destination du service ou du nom d’un poste particulier. Le choix facultatif s’applique à une préproduction identifiée. L’enregistrement dans le dossier peut réutiliser une règle déjà connue, les copies à partir de nouvelles sources doivent rester indépendantes du profil actif.
+
 ## Suite des contrôles
 
+- Sur le second banc Windows, ouvrir manuellement **Fichiers** dans WAPTEXT Config, puis vérifier les deux exports et **Ouvrir le dossier**. Le pilote de test a retrouvé les sélecteurs de la console mais pas celui de l’atelier sur ce banc. Les deux parcours ont réussi sur le bureau GitHub.
 - Vérifier le client, le serveur par défaut et l’import de widgets sur deux profils Windows distincts en suivant [Configuration](CONFIGURATION.md). Le choix du fichier local signé est limité à la session.
 - Vérifier l’arbre avec une branche déléguée, un conteneur et une réponse incomplète. Les scénarios actuels utilisent des données fictives.
 - Revoir le fond local avec des lieux extérieurs à la métropole. Le passage vers un lot reste soumis à la révision du relevé.
