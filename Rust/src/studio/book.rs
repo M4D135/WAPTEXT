@@ -678,6 +678,7 @@ mod tests {
             ("accountEnable", "verified", Outcome::Verified),
             ("accountUnlock", "verified", Outcome::Verified),
             ("accountUnlock", "denied", Outcome::Failed),
+            ("accountUnlock", "interrupted", Outcome::Unknown),
             ("accountEnable", "uncertain", Outcome::Unknown),
             ("accountUnlock", "reread", Outcome::Unknown),
         ] {
@@ -708,7 +709,10 @@ mod tests {
                     if q["action"] == "DirectoryRecover" {
                         assert_eq!(q, &native);
                         return match mode {
-                            "denied" => Err(PRIVATE.into()),
+                            "denied" => {
+                                Ok(json!({"verified":false,"refused":true,"message":PRIVATE}))
+                            }
+                            "interrupted" => Err(PRIVATE.into()),
                             "uncertain" => Ok(json!({"verified":false,"message":PRIVATE})),
                             _ => Ok(json!({"verified":true,"message":PRIVATE})),
                         };

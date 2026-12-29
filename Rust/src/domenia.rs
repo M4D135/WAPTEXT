@@ -27,6 +27,14 @@ const SIZE: usize = 40;
 const HISTORY: usize = 40;
 const HISTORY_BYTES: usize = 12 * 1024 * 1024;
 
+// Une interruption de la session Windows peut survenir après l’écriture.
+// Seul un refus explicite doit apparaître en échec dans le suivi.
+fn intervention_receipt(result: Data) -> Value {
+    result.unwrap_or_else(|reason| {
+        json!({"verified":false,"message":format!("{reason} Résultat à vérifier dans l’annuaire. Ne relancez pas la commande.")})
+    })
+}
+
 fn field<'a>(v: &'a Value, k: &str) -> &'a str {
     v[k].as_str().unwrap_or("").trim()
 }
@@ -695,11 +703,9 @@ impl State {
         self.detail = None;
         self.groups.clear();
         self.current_mut()?.past = true;
-        // Une erreur d’appel et une modification sans relecture concluante
-        // méritent deux constats distincts, sans analyser le texte de l’erreur.
-        let failed = result.is_err() || result.as_ref().is_ok_and(|v| v["refused"] == true);
-        let receipt = result.unwrap_or_else(|e| json!({"message":e,"verified":false}));
-        let mut verified = receipt["verified"].as_bool() == Some(true);
+        let receipt = intervention_receipt(result);
+        let failed = receipt["refused"] == true;
+        let mut verified = !failed && receipt["verified"] == true;
         let mut message = field(&receipt, "message").to_owned();
         if message.is_empty() || !receipt["verified"].is_boolean() {
             verified = false;

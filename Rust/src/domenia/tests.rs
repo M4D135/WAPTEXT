@@ -1546,6 +1546,32 @@ fn group_views(views: &mut Value) {
 fn group_identity_is_bound_to_the_tree_and_confirmed_once() {
     group_views(&mut json!({}));
 }
+
+#[test]
+fn interrupted_group_write_is_unknown_and_cannot_be_replayed() {
+    for refused in [false, true] {
+        let mut state = State::default();
+        group_container(&mut state);
+        state.run(&create_form(), &[], &[], &mut inspected).unwrap();
+        let command = json!({"op":"groupCreate"});
+        let result = state
+            .run(&command, &[], &[], &mut |_| {
+                if refused {
+                    Ok(json!({"verified":false,"refused":true,"message":"Refus explicite"}))
+                } else {
+                    Err("Session interrompue.".into())
+                }
+            })
+            .unwrap();
+        assert_eq!(result["verified"], false);
+        assert_eq!(result["failed"], refused);
+        if !refused {
+            assert!(field(&result, "message").contains("Ne relancez pas"));
+        }
+        assert!(state.run(&command, &[], &[], &mut no_network).is_err());
+    }
+}
+
 #[test]
 fn group_preview_expires_on_navigation_cancellation_or_replaced_unit() {
     let mut state = State::default();

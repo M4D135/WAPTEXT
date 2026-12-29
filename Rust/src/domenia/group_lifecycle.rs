@@ -139,13 +139,13 @@ impl State {
         if let Ok(r) = self.current_mut() {
             r.past = true
         }
-        let outcome = read(&plan);
-        let mut reply = outcome
-            .unwrap_or_else(|message| json!({"message":message,"verified":false,"refused":true}));
+        let mut reply = intervention_receipt(read(&plan));
         let create = plan["operation"] == "groupCreate";
         let id = field(&reply, "id").to_owned();
-        if reply["verified"] == true && create && !groups::guid(&id) {
-            reply = json!({"verified":false,"message":"Identité du nouveau groupe non vérifiable. Contrôlez l’unité avant toute nouvelle demande."});
+        if reply["verified"] == true
+            && (!groups::guid(&id) || (!create && plan["object"]["id"] != id))
+        {
+            reply = json!({"verified":false,"message":"Identité du groupe non vérifiable. Contrôlez l’unité avant toute nouvelle demande."});
         }
         let verified = reply["verified"] == true
             && !field(&reply, "message").is_empty()

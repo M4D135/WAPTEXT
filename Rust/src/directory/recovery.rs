@@ -159,7 +159,7 @@ impl Directory {
                     return Err(super::CREDENTIAL.into());
                 }
                 super::system::with_user(credential, || {
-                    super::ldap::recover(&target, &expected, stop)
+                    super::journal::classify_change(super::ldap::recover(&target, &expected, stop))
                 })
             })
         }
