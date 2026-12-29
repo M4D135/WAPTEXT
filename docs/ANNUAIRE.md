@@ -51,6 +51,56 @@ Le filtre de l’arbre porte sur toutes les branches déjà lues, même repliée
 | Entrée ou Espace | Choisir le périmètre de recherche |
 | F5 | Actualiser la branche sélectionnée |
 
+## Travailler sur une sélection
+
+1. Choisissez une unité dans l’arbre. Sous **Unité de travail**, mémorisez-la pour la reprendre depuis **Espace local**. À la reprise, WAPTEXT relit le chemin et vérifie le GUID. Une unité recréée au même emplacement est refusée. La préférence ne change pas le périmètre défini dans le profil.
+2. Choisissez le type d’objet, puis lancez la recherche. En mode exact, saisissez `guid:` suivi de l’identifiant complet ou `sid:` suivi du SID du domaine et de l’objet. Les préfixes ne fonctionnent pas en mode **Commence par**.
+3. Affinez les critères et cochez des lignes, une page ou les résultats. La sélection conserve jusqu’à 100 identités et signale les lignes masquées par le filtre. Pour limiter un relevé aux lignes cochées, activez la vue de la sélection puis contrôlez le nombre de résultats. L’export de sélection et les commandes portant sur les résultats visibles ont des périmètres différents.
+4. Adaptez les colonnes au type recherché. Le profil de colonnes est indépendant du fichier maître. Vérifiez la synthèse des comptes à traiter. Un même compte peut présenter plusieurs alertes.
+5. Pour réactiver ou déverrouiller, préparez une série puis examinez la prochaine cible. La console relit la fiche avant chaque confirmation. Passez une ligne en cas de doute. Arrêter la série conserve les résultats des étapes terminées. Une action en cours ou déjà acceptée ne peut pas être annulée par cet arrêt.
+
+**Exporter le bilan AD** produit deux diapositives en HTML autonome, PDF ou PowerPoint. Les compteurs portent sur les résultats filtrés de toutes les pages. Le bilan signale les lectures partielles ou historiques. Il n’exporte ni noms, ni chemins, ni identifiants. De petits effectifs peuvent suffire à reconnaître une personne. Vérifiez le périmètre avant diffusion.
+
+## Intervenir sur une fiche
+
+Depuis **Lire la fiche et les groupes**, consultez les droits indiqués par le serveur. Une valeur inconnue n’accorde aucun droit. Pour une correction, ouvrez **Corriger la fiche**, sélectionnez le champ puis dépliez **Attribut sélectionné** pour consulter son nom LDAP, sa syntaxe, sa limite et la valeur relevée. Une correction traite un seul champ. Pour retirer une valeur autorisée, laissez la saisie vide et cochez la case d’effacement.
+
+**Vérifier la correction** relit l’objet. Comparez l’ancienne et la nouvelle valeur. Les contrôles portent sur l’identité, la délégation annoncée, les protections et la révision relue. Utilisez l’identifiant demandé dans la confirmation. Si la fiche a changé, recommencez la préparation après vérification. La liste se limite aux attributs proposés pour le type d’objet. Elle exclut les écritures libres et les données binaires.
+
+- **Désactivation** peut interrompre des services et bloquer de nouvelles connexions. Les sessions ouvertes peuvent rester actives.
+- **Échéance** indique le dernier jour d’accès inclus en UTC. Repousser ou retirer une échéance peut redonner accès au compte.
+- **Changement obligatoire** intervient à la prochaine connexion. Vérifiez les conditions d’accès à distance. Le générateur de 16 à 64 caractères avec symboles facultatifs est disponible dans la fenêtre Windows de réinitialisation. La stratégie du domaine peut refuser la proposition. L’affichage temporaire disparaît après huit secondes, à la modification ou à la perte d’activation.
+- **Déplacement** d’un utilisateur exige une destination déjà chargée et contrôlée. Comparez l’ancienne et la nouvelle branche. Les règles et autorisations héritées peuvent changer. Le nom est conservé.
+
+### Créer une unité et annuler une création récente
+
+Sélectionnez l’unité parente gérée, saisissez le nom de la nouvelle unité et vérifiez la création. Contrôlez le nom et le parent avant confirmation. Actualisez le parent pour vérifier le résultat.
+
+En cas d’erreur, sélectionnez l’unité créée. Si besoin, ouvrez d’abord **Relevés et interventions** pour charger le reçu. L’annulation exige une création vérifiée, le même profil et un délai de moins de deux heures. La console contrôle les identités de l’unité et du parent, le contrôleur, la révision, les protections, les enfants et les liens visibles. Toute incertitude sur ces contrôles bloque la préparation. La suppression cible uniquement la feuille par son GUID. Elle ne s’étend ni aux descendants, ni aux comptes, ni aux ordinateurs.
+
+**Attention aux modifications concurrentes.** La dernière lecture et la suppression sont deux opérations LDAP distinctes. Une autre console peut intervenir entre les deux. Réservez ce parcours à la correction immédiate d’une création. En cas d’interruption ou d’état incertain, contrôlez d’abord le reçu et la branche. Un visa manuel date votre constat et laisse le résultat technique inchangé.
+
+## Diagnostic des contrôleurs
+
+Ouvrez **État des contrôleurs** pour lire les indications de synchronisation, de catalogue global et d’heure sur le contrôleur de session et le PDC identifié lorsqu’il est distinct. Une durée de réponse ne mesure pas la réplication entre partenaires. Les réponses manquantes restent inconnues.
+
+Depuis une fiche utilisateur, demandez la dernière connexion pour rapprocher les deux sources disponibles. Le résultat ne décrit pas l’ensemble des contrôleurs du domaine. Le diagnostic de stratégie distingue les éléments lus sur l’objet de stratégie de mot de passe et les règles de référence du domaine. Jusqu’à six liens directs de l’unité peuvent être présentés. La liste ne détermine pas les stratégies effectivement appliquées.
+
+## Espace local
+
+| Besoin | Parcours |
+| --- | --- |
+| Relire des objets hors connexion | Dans les résultats, **Conserver hors connexion** enregistre jusqu’à 2 000 lignes filtrées. Les trois dernières copies sont conservées. Recherchez un nom ou un GUID. **Relire dans l’annuaire** vérifie l’identité avant de revenir à une fiche active. |
+| Comparer ou restaurer | **Écarts** contrôle les changements de chemin et les doublons possibles. Dans **Hors connexion**, ouvrez les versions précédentes pour remettre une copie en tête. L’annuaire reste inchangé. |
+| Relire un lot | **Préparer une collecte** fige les cibles sans les interroger. Lancez chaque étape dans **Collecte**. Une cible différée rejoint les réponses à vérifier. Les lots enregistrés restent disponibles après fermeture. |
+| Déclarer une affectation | Conservez une copie des comptes et des postes. Dans **Affectations**, indiquez les deux identités ou collez une paire par ligne, séparée par un point-virgule. Utilisez le GUID en cas d’homonymie. Comparez avant confirmation. Les observations WAPT restent distinctes de la déclaration. |
+| Construire un compte rendu | Épinglez une fiche détaillée avant l’intervention, ajoutez des notes sans secret puis épinglez la même identité après relecture. **Assistance** compare les observations par GUID. Relisez le texte avant copie. Le dossier contient au maximum 50 entrées. |
+| Retrouver un filtre | Dans le filtre LDAP, utilisez **Construire un filtre** puis **Préparer le filtre**. Vérifiez l’expression et l’unité avant exécution. Dans **Filtres LDAP**, donnez un même titre aux révisions successives, comparez puis confirmez. La bibliothèque conserve les 40 dernières versions. Charger un modèle ne lance aucune recherche. |
+| Régler la collecte | Dans **Entretien**, définissez la fraîcheur des copies, de 1 à 720 heures, la taille d’étape, de 1 à 20 lectures, et la plage autorisée en UTC. La collecte est manuelle. Les mesures portent sur les 500 dernières lectures enregistrées. |
+
+Les données de travail sont protégées par Windows dans le profil courant, séparées par compte et périmètre. La limite est de 4 Mio avant protection. Ces données restent hors du fichier maître et du ZIP portable. **Entretien** permet une purge par rubrique après aperçu et confirmation. Retirer les copies ne retire pas les affectations, les constats et les campagnes conservés dans les autres rubriques. Le journal des interventions suit ses propres règles de conservation.
+
+
 ## Combiner les critères et reprendre une recherche
 
 Après **Afficher le contenu** ou **Rechercher**, ouvrez **Combiner les critères**. Chaque résultat doit satisfaire toutes les conditions. Pour retrouver les postes à examiner, associez par exemple un état de compte, une ancienneté de connexion et une absence de correspondance WAPT. Chargez d’abord le parc pour le dernier critère. Un poste ambigu, un parc non chargé et une date inconnue sont des cas distincts. Les filtres travaillent sur les lignes reçues. Une liste partielle ne permet pas de conclure à l’absence d’un objet.
@@ -73,7 +123,7 @@ Ouvrez la fiche détaillée pour voir les coordonnées professionnelles disponib
 
 ### Examiner les verrouillages
 
-Sur une fiche utilisateur relue, choisissez **Lire les verrouillages récents**. La console fait une nouvelle vérification du compte puis recherche les [événements 4740](https://learn.microsoft.com/en-us/previous-versions/windows/it-pro/windows-10/security/threat-protection/auditing/event-4740) de son identifiant de sécurité sur le contrôleur interrogé. Elle affiche jusqu’à 20 événements des dernières 24 heures avec la date UTC et le poste appelant lorsqu’il est connu. Ce nom donne une piste de diagnostic. Vérifiez séparément la session observée dans WAPT.
+Sur une fiche utilisateur relue, choisissez **Lire les verrouillages récents**. La console fait une nouvelle vérification du compte puis recherche les [événements 4740](https://learn.microsoft.com/en-us/previous-versions/windows/it-pro/windows-10/security/threat-protection/auditing/event-4740) de son identifiant de sécurité sur le contrôleur interrogé. La lecture privilégie le PDC identifié et signale le contrôleur utilisé. Choisissez une période de 24 heures, 3, 7 ou 30 jours. La liste contient jusqu’à 20 événements avec la date UTC et le poste appelant lorsqu’il est connu. Ce nom donne une piste de diagnostic. Vérifiez séparément la session observée dans WAPT.
 
 Kerberos et la lecture à distance du journal Sécurité sont nécessaires. Un refus est signalé séparément. Une réponse vide concerne ce seul contrôleur et la période lue. La console n’exporte ni le journal brut ni les événements avec la fiche mémorisée.
 
@@ -81,13 +131,15 @@ Kerberos et la lecture à distance du journal Sécurité sont nécessaires. Un r
 
 Cliquez sur **Lire les groupes imbriqués** depuis une fiche relue. Sur un groupe, **Lire les membres imbriqués** parcourt les liens dans l’autre sens. Dépliez un résultat indirect pour voir le chemin. La console affiche un chemin par objet indirect, signale les cycles et précise quand la lecture est partielle. Les lectures restent dans le périmètre du compte.
 
-Les relations sont lues par tranches de 500. Un parcours est limité à six niveaux, 128 lectures, 2 048 relations, 512 chemins et 512 Kio. Pour poursuivre, ouvrez un groupe intermédiaire. Le groupe principal et les droits effectifs ne sont pas déduits des appartenances.
+Les relations sont lues par tranches de 500. Un parcours est limité à six niveaux, 128 lectures, 2 048 relations, 512 chemins et 512 Kio. Pour poursuivre, ouvrez un groupe intermédiaire. Le groupe principal peut être retrouvé séparément si son identité est lisible. Les repères de privilèges et les chemins ne calculent pas les droits effectifs. Utilisez **Appartenance à un groupe précis** pour contrôler une relation. Si le parcours est incomplet, une absence reste indéterminée.
 
 ## Comparer deux fiches
 
 Ouvrez **Lire la fiche et les groupes**, puis **Comparer les groupes directs → Définir comme référence A**. Ouvrez le détail d’un autre utilisateur ou d’un autre ordinateur du même type. Le comparatif distingue les groupes communs et ceux visibles d’un seul côté. Les groupes homonymes sont distingués par leur chemin complet. Une vue partielle impose de vérifier les différences dans l’annuaire.
 
 Le lien d’un membre ou d’un groupe vérifie le chemin exact dans son unité parente. Le comparatif reste disponible dans l’onglet **Comparer les groupes**. Il ne modifie aucune appartenance et ne calcule pas les droits effectifs.
+
+Pour comparer les groupes indirects, relisez les deux identités depuis le comparatif et examinez les chemins trouvés. Une lecture partielle impose de vérifier les différences.
 
 Pour reprendre la comparaison un autre jour, cliquez sur **Conserver pour comparaison** dans la fiche. Dans **Relevés et interventions**, utilisez **Placer en A** et **Placer en B**. La date de chaque relevé permet de distinguer la photographie enregistrée de la fiche en cours. **Vérifier la fiche** relit l’objet par GUID. Un homonyme recréé avec un autre identifiant ne le remplace pas.
 
@@ -105,6 +157,42 @@ Pour reprendre la comparaison un autre jour, cliquez sur **Conserver pour compar
 | Objets dont le service ou le bureau contient « atelier » | `(\|(department=*atelier*)(physicalDeliveryOfficeName=*atelier*))` |
 
 La console reconstruit le filtre selon un sous-ensemble de la [syntaxe LDAP](https://www.rfc-editor.org/rfc/rfc4515.html) utilisable en [recherche AD](https://learn.microsoft.com/en-us/windows/win32/adsi/search-filter-syntax). **Attributs et syntaxe** donne les 11 attributs admis. Sont pris en charge l’égalité, la présence, les sous-chaînes, ET, OU et NON. Limites de 1 024 octets après échappement, six niveaux, seize conditions et trente-deux expressions. La racine, la projection des résultats et le serveur restent imposés. Une expression refusée ne déclenche aucune requête.
+
+### Catalogue des propriétés de lecture
+
+**Rechercher** teste le texte sur cinq propriétés. **Rechercher avec LDAP** permet de choisir exactement lesquelles. **Combiner les critères** affine les lignes déjà reçues. Ce dernier filtre ne peut pas retrouver les objets qui n’ont pas été renvoyés par le serveur.
+
+| Propriété | Valeur recherchée | Incluse dans Rechercher | Exemple |
+| --- | --- | --- | --- |
+| `name` | Nom de l’objet | Oui | `(name=Client01)` |
+| `cn` | Nom commun | Non | `(cn=Exemple)` |
+| `displayName` | Nom affiché | Oui | `(displayName=*Atelier*)` |
+| `sAMAccountName` | Identifiant Windows | Oui | `(sAMAccountName=exemple)` |
+| `userPrincipalName` | Identifiant de connexion complet | Oui | `(userPrincipalName=exemple@example.invalid)` |
+| `dNSHostName` | Nom DNS du poste | Oui | `(dNSHostName=client01.example.invalid)` |
+| `operatingSystem` | Système déclaré | Non | `(operatingSystem=Windows*)` |
+| `department` | Service | Non | `(department=Atelier)` |
+| `physicalDeliveryOfficeName` | Bureau | Non | `(physicalDeliveryOfficeName=Aile Est)` |
+| `objectCategory` | Catégorie de l’objet | Non | `(objectCategory=computer)` |
+| `objectClass` | Classe de l’objet | Non | `(objectClass=group)` |
+
+### Correspondances avec le constructeur
+
+Choisissez les attributs et opérateurs dans **Construire un filtre**. Les huit conditions possibles partagent une même combinaison. **Préparer le filtre** remplit l’éditeur sans envoyer de requête. Dans la valeur, saisissez l’étoile uniquement si vous cherchez une étoile littérale. L’opérateur ajoute les jokers nécessaires.
+
+| Choix | Expression préparée |
+| --- | --- |
+| Est égal à | `(department=Atelier)` |
+| Commence par | `(department=Atel*)` |
+| Contient | `(department=*tel*)` |
+| Est différent de | `(!(department=Atelier))` |
+| Est renseigné | `(department=*)` |
+| Est absent | `(!(department=*))` |
+| Toutes les conditions | `(&(department=Atelier)(name=Ex*))` |
+| Une condition au moins | `(\|(department=Atelier)(name=Ex*))` |
+
+Pour demander un service **renseigné et différent** d’une valeur, combinez les deux conditions. Vérifiez le type d’objet et l’unité avant de lancer une recherche. Un filtre sur la catégorie ne remplace pas le choix du type dans le formulaire.
+
 
 ## Créer un groupe
 

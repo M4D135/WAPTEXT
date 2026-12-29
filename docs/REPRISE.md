@@ -1,6 +1,6 @@
-# Reprise de WAPTEXT 3.5-15
+# Reprise de WAPTEXT 3.5-16
 
-État du 29 décembre 2026. Repartir du tag `v3.5-15` ou de la branche `dev/console-3.5` après vérification de leur contenu. La branche principale conserve la référence 3.4-1. Les configurations privées restent hors des sources et des archives publiques. Lire [le relais](../RELAIS-CODEX.md), [la matrice](PARITE.md) et [la recette](RECETTE-WINDOWS.md).
+État du 29 décembre 2026. Repartir du tag `v3.5-16` ou de la branche `dev/console-3.5` après vérification de leur contenu. La branche principale conserve la référence 3.4-1. Les configurations privées restent hors des sources et des archives publiques. Lire [le relais](../RELAIS-CODEX.md), [la matrice](PARITE.md) et [la recette](RECETTE-WINDOWS.md).
 
 ## Reproduire sans serveur
 
@@ -64,6 +64,8 @@ La première lecture doit retrouver 1 896 fiches prêtes dans le jeu des 2 844 p
 | `2900f10` | Ajout et retrait directs, saisie Windows, filtres LDAP bornés et cinq options |
 | `817e9a3` | Création et suppression de groupes vides, activité, échéance du mot de passe, responsable, historique individuel et trois options |
 | `23f5b92` | Distinction entre refus et interruption Windows, contrôle du GUID dans le résultat de suppression |
+| `f7942f4` | Espace local protégé, collecte, assistant LDAP, modifications de fiche et d’unité, séries, diagnostics et présentation |
+| `f779433` | Délégation du parent et réservation du reçu lors de l’annulation de création d’une unité |
 
 Consulter la [couverture de l’annuaire](COUVERTURE-ANNUAIRE.md) et la [recette des groupes](ANNUAIRE.md#recette-sur-un-domaine-de-test). Le dernier contrôle couvre les parcours de l’interface 2.1.10 et les 15 familles de son catalogue fonctionnel. Les 993 entrées recensées ne constituent pas 993 essais exécutés. Les sources de référence restent privées.
 
@@ -97,13 +99,19 @@ Les vues doivent continuer à utiliser les mêmes panneaux de sélection, de cam
 
 ## Livraison
 
-[Compilation Windows x64](https://github.com/M4D135/WAPTEXT/actions/runs/52551426369) du code `b3ff2f1`. Le seul ZIP de la distribution doit correspondre octet pour octet à celui de cette exécution. Voir les [preuves de recette](RECETTE-WINDOWS.md) et la [procédure portable](CONFIGURATION.md). Conserver le lecteur des versions 1 à 3, le ZIP de la 3.5-2 et le mode commun sous ProgramData.
+[Compilation Windows x64](https://github.com/M4D135/WAPTEXT/actions/runs/52606150832) du code `f779433`. Le seul ZIP de la distribution doit correspondre octet pour octet à celui de cette exécution. Voir les [preuves de recette](RECETTE-WINDOWS.md) et la [procédure portable](CONFIGURATION.md). Conserver le lecteur des versions 1 à 3, le ZIP de la 3.5-2 et le mode commun sous ProgramData.
 
 La console et le préparateur partagent la projection des sources de sites. Rejouer les tests des deux projets pour toute modification de cet import. Conserver les zéros initiaux des services. L’enveloppe de configuration schéma 1 est lue par projection des champs autorisés, sans authentification de son empreinte. Les tests ne doivent utiliser que des données fictives.
 
 Pour les rattachements, contrôler la source directe, son enveloppe et les deux ordres de lecture avec le CSV. Le traitement commun se trouve dans `Rust/src/studio/locations/pesto.rs`. Ne pas déduire une destination du service ou du nom d’un poste particulier. Le choix facultatif s’applique à une préproduction identifiée. La console et Config utilisent `restore_preprod` pour retrouver le lien du même code dans le dossier portable. Vérifier les deux exports avant enregistrement direct, y compris les services actualisés, le refus des conflits et l’absence de données étrangères au lien. Une copie ne modifie pas le fichier actif.
 
 ## Suite des contrôles
+
+- Retirer l’import inutilisé `Value` dans `directory/ldap/policy.rs` lors de la prochaine compilation Windows. Le code publié conserve la révision testée.
+
+- Rejouer les tests des séries avec une identité remplacée, une sélection filtrée, une annulation et une réponse perdue. Tester les droits du parent et de l’unité créés sur une branche de recette isolée. Vérifier la concurrence avec une autre console.
+- Contrôler les copies protégées sur deux profils Windows et deux périmètres, la reprise après interruption, le refus d’un fichier altéré, les seuils de collecte et le retrait par rubrique. Le catalogue et les présentations ne remplacent pas les copies.
+- Qualifier les stratégies, les dates de connexion et le diagnostic des contrôleurs sur un domaine de test à plusieurs contrôleurs. La console interroge le contrôleur de session et le PDC identifié, sans vue exhaustive de réplication.
 
 - En recette, vérifier l’ouverture des fichiers dans PowerPoint et Excel, la reprise des tableaux enregistrés avec deux comptes de droits différents et le filtrage sur une épingle réelle. Comparer les chiffres affichés, les postes ouverts et le bilan exporté sans actualisation intermédiaire.
 - Sur le second banc Windows, ouvrir manuellement **Fichiers** dans WAPTEXT Config, puis vérifier les deux exports et **Ouvrir le dossier**. Le pilote de test a retrouvé les sélecteurs de la console mais pas celui de l’atelier sur ce banc. Les deux parcours ont réussi sur le bureau GitHub.

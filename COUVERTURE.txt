@@ -1,4 +1,4 @@
-WAPTEXT 3.5-15 | Périmètre fonctionnel et limites
+WAPTEXT 3.5-16 | Périmètre fonctionnel et limites
 
 WAPTEXT réunit la consultation du parc WAPT, l’exploration de l’annuaire et
 la préparation des changements de nom ou d’unité. Plusieurs fonctions des
@@ -110,7 +110,7 @@ Console et suivi des opérations                                 | Partiel
   docs/SUIVI-REQUETES.md pour les limites et les preuves de recette.
 
 Configuration et distribution                                   | Disponible
-  WAPTEXT-3.5-15-Portable-x64.zip est l’unique archive de distribution.
+  WAPTEXT-3.5-16-Portable-x64.zip est l’unique archive de distribution.
   WAPTEXT.exe, waptext-cli.exe et WAPTEXT.portable sont à la racine avec
   les ressources et les licences. Banc contient les mesures et les fichiers
   Banc\Recettes\*.wx. Config contient l’atelier, sa notice et ses exemples.
@@ -273,6 +273,8 @@ Recherche dans l’annuaire                                       | Disponible
   y compris celui d’un conteneur imbriqué. Choisissez le type d’objet et
   l’inclusion des sous-unités. La recherche porte sur un nom, un compte
   ou une adresse DNS, par valeur exacte ou par début de nom.
+  Identifiants exacts avec les préfixes guid: et sid:. Assistant LDAP,
+  modèles versionnés, unité préférée et colonnes par type d’objet.
   Le périmètre est celui de l’établissement. Chaque lecture dépend des
   droits du compte. Les résultats partiels sont signalés.
 
@@ -295,7 +297,7 @@ Fiches des utilisateurs, des postes et des groupes              | Partiel
   Les listes sont limitées à 500 relations directes chacune et au périmètre
   autorisé. « Lire les groupes imbriqués » et « Lire les membres imbriqués »
   demandent un parcours séparé limité à six niveaux. Les résultats partiels
-  sont signalés. Aucun calcul du groupe principal ou des droits effectifs.
+  sont signalés. Groupe principal si lisible. Droits effectifs non calculés.
 
 Relevés et interventions de l’annuaire                         | Partiel
   Filtres combinés et relecture des critères après fermeture. Comparaison
@@ -305,7 +307,7 @@ Relevés et interventions de l’annuaire                         | Partiel
   Pour un nom confirmé et un déplacement non confirmé, la reprise vérifie
   le poste et l’unité avant de proposer uniquement le déplacement.
   La fiche indique les délégations signalées pour l’objet. Pour un utilisateur,
-  lecture volontaire de 20 événements 4740 au plus sur un contrôleur en 24 h.
+  lecture volontaire de 20 événements 4740 au plus sur 24 h, 3, 7 ou 30 jours.
 
 Rapprochement entre annuaire et inventaire                       | Disponible
   La colonne Utilisateur rejoint la fiche. Le relevé WMI à la demande
@@ -358,9 +360,18 @@ Dépannage des comptes dans l’annuaire                          | Partiel
   concerne les autorisations du serveur WAPT. Ces deux écrans ne modifient
   pas les comptes de l’annuaire.
 
-Données historiques, synchronisation et démonstration           | Non repris
-  Les bases locales et partagées, les sauvegardes, les campagnes de collecte
-  et l’environnement de démonstration isolé ne sont pas repris.
+Interventions et supervision AD                                 | Partiel
+  Un champ par correction, échéance, désactivation, changement obligatoire,
+  déplacement d’un utilisateur, création d’unité et annulation récente
+  sous contrôle. Sélection de 100 objets, réactivations et déverrouillages
+  guidés. Bilan HTML, PDF ou PowerPoint des résultats filtrés.
+  Diagnostic sur le contrôleur de session et le PDC identifié. Lecture
+  ciblée des stratégies et des liens directs. Réplication non qualifiée.
+
+Données historiques, synchronisation et démonstration           | Partiel
+  Trois copies filtrées de 2 000 objets maximum, collecte par étapes,
+  affectations et assistance dans le profil Windows. Aucun import des
+  anciennes bases, partage de l’index ou synchronisation en arrière-plan.
   Conservez les données et archives nécessaires dans leur outil d’origine.
 
 INTERVENTIONS ET RENOMMAGE

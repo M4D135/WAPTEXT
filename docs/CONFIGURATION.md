@@ -1,8 +1,8 @@
 # Sites et configuration portable
 
-[**Télécharger la version portable pour Windows x64**](https://github.com/M4D135/WAPTEXT/releases/download/v3.5-15/WAPTEXT-3.5-15-Portable-x64.zip)
+[**Télécharger la version portable pour Windows x64**](https://github.com/M4D135/WAPTEXT/releases/download/v3.5-16/WAPTEXT-3.5-16-Portable-x64.zip)
 
-La version 3.5-15 tient dans **une seule archive**. Extrayez tout le ZIP dans un dossier Windows local accessible en écriture. Conservez les ressources Web, les chargeurs WebView2 et les licences à leur emplacement. Le moteur WebView2 Evergreen x64 doit être disponible. La préparation hors ligne fonctionne sans serveur WAPT ni droit administrateur. Pour compléter les codes depuis Active Directory, utilisez un poste Windows du domaine concerné avec accès en lecture aux unités de sites.
+La version 3.5-16 tient dans **une seule archive**. Extrayez tout le ZIP dans un dossier Windows local accessible en écriture. Conservez les ressources Web, les chargeurs WebView2 et les licences à leur emplacement. Le moteur WebView2 Evergreen x64 doit être disponible. La préparation hors ligne fonctionne sans serveur WAPT ni droit administrateur. Pour compléter les codes depuis Active Directory, utilisez un poste Windows du domaine concerné avec accès en lecture aux unités de sites.
 
 | Besoin | Programme du dossier extrait |
 | --- | --- |
@@ -25,6 +25,10 @@ Ouvrez **Configuration → Réglages et transferts → Fonctionnalités**. Utili
 - **Annuler** écarte les changements en attente. **Tout réactiver** puis **Appliquer** annule les choix enregistrés. L’accès aux réglages reste disponible. En cas d’échec de l’écriture, contrôlez le message et le retour aux préférences précédentes.
 
 En mode portable, la console sauvegarde le tableau des identifiants désactivés dans `appearance.display.disabled` du fichier maître. Les packs complets JSON et ZIP le conservent avec l’affichage. Une ancienne source sans cette liste préserve le choix existant lors d’une fusion. La réinitialisation de l’affichage fournit une liste vide. Le format initial du préparateur distinct reste limité aux sites et au thème.
+
+Les 131 options comprennent les séries, la sélection, les colonnes, l’assistant de filtre, le bilan AD, les diagnostics et les commandes de modification. Pour réserver la console à la lecture, contrôlez également les actions sur une fiche, la gestion des groupes, les opérations sur les unités et les interventions Windows. Le refus des écritures se configure dans les délégations du domaine.
+
+**Espace local** commande l’ensemble des copies, campagnes, affectations, modèles de filtre, dossiers et préférences d’unité. Chaque rubrique peut aussi être masquée séparément. La désactivation conserve les données. Pour retirer une rubrique du profil Windows, utilisez **Espace local → Entretien**. Les données de cet espace et les reçus restent hors des configurations distribuées.
 
 Ces options concernent les fonctions répertoriées de l’interface. Elles ne constituent pas une politique de sécurité. Les données utilisées par plusieurs vues peuvent rester chargées. La CLI autonome, les autorisations du serveur et les délégations d’annuaire restent indépendantes. Les confirmations sensibles restent obligatoires.
 
