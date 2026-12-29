@@ -73,7 +73,7 @@ function Test-WaptextTheme([string]$name, [string]$mode) {
         Start-Sleep -Milliseconds 1200
         $condition = [System.Windows.Automation.PropertyCondition]::new($ui::NameProperty, $name)
         $saved = $false
-        for ($attempt=0; $attempt -lt 3; $attempt++) {
+        for ($attempt=0; $attempt -lt 6; $attempt++) {
             try {
                 if (!$window.FindFirst($scope, $condition)) {
                     $toggle = Find-WaptextButton 'Th?me de l?interface*'
@@ -82,27 +82,21 @@ function Test-WaptextTheme([string]$name, [string]$mode) {
                 }
                 $choice = Wait-WaptextControl 'choix du theme' { $window.FindFirst($scope, $condition) }
                 Write-Output "Choix $mode : $($choice.Current.ControlType.ProgrammaticName)"
-                $selection = $null
-                if ($attempt -eq 0 -and $choice.TryGetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern, [ref]$selection)) {
-                    Write-Output 'Selection du bouton radio'
-                    $selection.Select()
-                } elseif ($attempt -eq 1) {
-                    Add-Type -AssemblyName System.Windows.Forms
-                    $choice.SetFocus()
-                    Start-Sleep -Milliseconds 200
-                    if ($choice.Current.HasKeyboardFocus) {
-                        Write-Output 'Validation au clavier'
-                        [System.Windows.Forms.SendKeys]::SendWait('{ENTER}')
+                $clicked = $false
+                if ($attempt % 2 -eq 0) {
+                    $rect = $choice.Current.BoundingRectangle
+                    if (!$rect.IsEmpty) {
+                        $clicked = [WxTest]::ClickWebChoice($handle, [int]($rect.X+$rect.Width/2), [int]($rect.Y+$rect.Height/2))
                     }
-                } else {
-                    Use-WaptextControl $choice
                 }
+                if ($clicked) { Write-Output 'Clic sur le choix dans la WebView de test' }
+                else { Use-WaptextControl $choice }
             } catch [System.Windows.Automation.ElementNotAvailableException] {
                 Write-Output 'Menu referme pendant le clic, verification du fichier'
             }
             # Le choix peut disparaitre avant le retour d'Invoke. Ne pas
             # rejouer un clic ayant deja modifie le fichier.
-            for ($n=0; $n -lt 25; $n++) {
+            for ($n=0; $n -lt 12; $n++) {
                 Start-Sleep -Milliseconds 200
                 if (Test-Path $config) {
                     $storedTheme = ([IO.File]::ReadAllText($config) | ConvertFrom-Json).appearance.display.theme
@@ -149,6 +143,26 @@ public static class WxTest {
  [DllImport("user32.dll")] static extern bool EnumWindows(Iter f,IntPtr d);
  [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h,int flag);
  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+ [StructLayout(LayoutKind.Sequential)] struct Point {public int x,y;}
+ [StructLayout(LayoutKind.Sequential)] struct Rect {public int left,top,right,bottom;}
+ [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h,out Rect r);
+ [DllImport("user32.dll")] static extern bool ScreenToClient(IntPtr h,ref Point p);
+ // Limiter le clic a un enfant WebView2 visible du processus teste.
+ public static bool ClickWebChoice(IntPtr owner,int x,int y){
+  IntPtr target=IntPtr.Zero;
+  EnumChildWindows(owner,delegate(IntPtr h,IntPtr l){
+   string c=C(h);
+   if(!IsWindowVisible(h)||(!c.StartsWith("Chrome_WidgetWin_")&&c!="Chrome_RenderWidgetHostHWND"))return true;
+   Rect r;
+   if(!GetWindowRect(h,out r)||x<r.left||x>=r.right||y<r.top||y>=r.bottom)return true;
+   target=h;
+   return c!="Chrome_RenderWidgetHostHWND";
+  },IntPtr.Zero);
+  Point p=new Point{x=x,y=y};
+  if(target==IntPtr.Zero||!ScreenToClient(target,ref p))return false;
+  IntPtr pos=(IntPtr)((p.y<<16)|(p.x&65535));
+  return PostMessage(target,512,IntPtr.Zero,pos)&&PostMessage(target,513,(IntPtr)1,pos)&&PostMessage(target,514,IntPtr.Zero,pos);
+ }
  public static int ProcessOf(IntPtr window){
   uint pid;
   GetWindowThreadProcessId(window,out pid);
