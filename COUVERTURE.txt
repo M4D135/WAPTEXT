@@ -1,4 +1,4 @@
-WAPTEXT 3.5-18 | Périmètre fonctionnel et limites
+WAPTEXT 3.5-19 | Périmètre fonctionnel et limites
 
 WAPTEXT réunit la consultation du parc WAPT, l’exploration de l’annuaire et
 la préparation des changements de nom ou d’unité. Plusieurs fonctions des
@@ -88,9 +88,10 @@ Sites et carte                                                   | Disponible
   avec signal dans Postes. Chaque fiche compte une fois, même si plusieurs
   motifs la concernent. « Lot » ou « Préparer un lot » sélectionne les fiches
   nommées du site filtré et ouvre Lots et vagues sans envoyer de commande.
-  Lorsqu’un lieu est géolocalisé, la carte facultative reprend les mêmes
-  filtres, le site actif et la sélection. Son fond local, ses repères groupés
-  et ses couches sont décrits dans docs/CARTE.md. Le lieu de rattachement
+  La carte reprend les mêmes filtres, le site actif et la sélection.
+  Elle distingue un filtre vide d’un lieu sans coordonnées. Les fonds IGN
+  en ligne nécessitent un accord et sont désactivables. Le fond local
+  reste disponible. Voir docs/CARTE.md. Le lieu de rattachement
   ne permet pas de déduire la position physique du poste.
 
 Personnalisation et visibilité des accès                       | Disponible
@@ -110,7 +111,7 @@ Console et suivi des opérations                                 | Partiel
   docs/SUIVI-REQUETES.md pour les limites et les preuves de recette.
 
 Configuration et distribution                                   | Disponible
-  WAPTEXT-3.5-18-Portable-x64.zip est l’unique archive de distribution.
+  WAPTEXT-3.5-19-Portable-x64.zip est l’unique archive de distribution.
   WAPTEXT.exe, waptext-cli.exe et WAPTEXT.portable sont à la racine avec
   les ressources et les licences. Banc contient les mesures et les fichiers
   Banc\Recettes\*.wx. Config contient l’atelier, sa notice et ses exemples.

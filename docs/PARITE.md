@@ -1,6 +1,6 @@
-# Matrice de parité de WAPTEXT 3.5-18
+# Matrice de parité de WAPTEXT 3.5-19
 
-[WAPTEXT 3.5-18 pour Windows x64](https://github.com/M4D135/WAPTEXT/releases/download/v3.5-18/WAPTEXT-3.5-18-Portable-x64.zip) est distribué sous forme d’un seul ZIP portable. La console, la CLI et le marqueur de sauvegarde sont à la racine. L’atelier et ses exemples sont dans `Config`. Le dossier `Banc` contient les recettes et les mesures. Voir [le guide de configuration](CONFIGURATION.md).
+[WAPTEXT 3.5-19 pour Windows x64](https://github.com/M4D135/WAPTEXT/releases/download/v3.5-19/WAPTEXT-3.5-19-Portable-x64.zip) est distribué sous forme d’un seul ZIP portable. La console, la CLI et le marqueur de sauvegarde sont à la racine. L’atelier et ses exemples sont dans `Config`. Le dossier `Banc` contient les recettes et les mesures. Voir [le guide de configuration](CONFIGURATION.md).
 
 Cette matrice décrit les fonctions et la portée des tests. Les scénarios de navigateur utilisent des réponses simulées. Ils vérifient le comportement de la vue sans prouver une écriture sur disque, un dialogue Windows natif ou une opération sur le serveur. Consultez [la recette Windows](RECETTE-WINDOWS.md) pour les résultats datés et vérifiez la version indiquée avant de les appliquer à une autre livraison.
 
@@ -23,7 +23,7 @@ Cette matrice décrit les fonctions et la portée des tests. Les scénarios de n
 | Catalogue des API | Référence hors ligne du serveur 2.6.1.17896 | Inventaire statique de 236 opérations sur 160 chemins | Refaire la comparaison à chaque version du serveur |
 | Rattachement des postes | 23 colonnes dans Postes, lecture du nom court, règle explicite du profil et codes rattachés. `site:AA` cible le site métier exact et `sitenom:AA` le code exact du nom | Rust, Postes, groupes et actualisation sur données fictives | Vérifier les règles avec un inventaire de recette représentatif |
 | Sites et lieux | Tri, duplication, suppression avec aperçu et retour à la version précédente. Calcul immédiat des rattachements sur le relevé courant. Recherche Google Maps sur demande et collage manuel | Rust et Chromium sur des fiches fictives, aucune transmission à Google pendant les tests | Vérifier le navigateur par défaut et la recherche avec une adresse publique autorisée |
-| Sites et carte | Liste par priorité, compteurs cliquables et lot par site. Carte locale facultative, signaux, zoom et méridien 180° | Terrain, tests Rust et DOM sur 26 lieux | Élargir la couverture du fond local et tester les zones très denses |
+| Sites et carte | Liste par priorité, lot par site, repères groupés et fond local. Plan et photo aérienne IGN sur demande. Carte et liste côte à côte sur écran très large | Tests Rust du cadrage et du blocage. Tests DOM sur 26 lieux avec image simulée et cas sans lieu | Vérifier la couverture et l’accès HTTPS depuis le réseau de recette |
 | Inventaire | Dernier relevé WAPT en premier, détail de fiche et WMI manuel | Inventaire, ciblage, accès, inventaire direct, simulé | Machine hors ligne, C$ et délégations WMI réelles |
 | Service et horaires | Moteur Rust, aperçus sans effet et génération à la demande du paquet horaire | Tests Rust et Python, simulation du déploiement | Reprise de veille, changement de fuseau, agent occupé et désinstallation en machine jetable |
 | Console | 18 commandes communes, aide, audit, scripts et banc | Tests CLI et 16 recettes de démonstration | SSO réel, commandes supplémentaires et équivalence graphique |

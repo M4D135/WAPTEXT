@@ -1,4 +1,26 @@
-# Recette Windows de WAPTEXT 3.5-18
+# Recette Windows de WAPTEXT 3.5-19
+
+Le 30 décembre 2026, la [compilation Windows x64](https://github.com/M4D135/WAPTEXT/actions/runs/52724317142) du [code f4601db](https://github.com/M4D135/WAPTEXT/commit/f4601db670eb5c3642de4c4332084dd212970c18) a réussi avec 700 tests Rust, sept tests Python du moteur d’horaires et 50 suites JavaScript. Le compilateur signale encore un import inutilisé et du code inutilisé dans les cibles de test. L’archive de 5 490 679 octets contient 34 fichiers, dont trois exécutables et 16 recettes CLI. Son SHA-256 est `7a91b3a97b4640980f5528961d1dffcf3d3285ae2f8dae0dad7a8c856a5d787b`.
+
+## Carte, tableau de bord et supervision
+
+| Contrôle | Constat |
+| --- | --- |
+| Tableau de bord | Chromium à 3 440 × 1 440 et 3 840 × 2 160. Une alerte reste visible et la grille remplit l’espace sous les filtres. Défilement interne et pagination conservés. |
+| Supervision | Graphiques agrandis, alerte unique à l’écran et conservée dans le contexte des présentations. Les deux fiches qui partagent un même UUID sont comptabilisées. |
+| Sites et carte | Cas de 26 lieux et 2 844 postes fictifs, bascule liste et carte, trois colonnes en grande largeur, agrandissement, périmètres et lot. La carte vide permet de revenir à la configuration. |
+| Fonds simulés | Le pont de test vérifie l’annulation sans demande, le chargement d’une image synthétique, le retour hors ligne et le repli en absence d’image. Aucun service externe dans les tests automatisés du dépôt. |
+| Cadrage | Rust vérifie la zone arrondie, la position du centre et le refus des couches arbitraires. À part, le client Rust a reçu deux images JPEG réelles de la Géoplateforme depuis le Mac sur des zones publiques. |
+
+## ZIP testé sur deux bureaux
+
+Le [bureau Windows hébergé](https://github.com/M4D135/WAPTEXT/actions/runs/52727271624) a contrôlé la provenance, l’empreinte, le démarrage WebView2, les dialogues de fichiers, la persistance du thème, les imports et exports, la relecture des rattachements et la présentation de démonstration.
+
+Sur le PC Windows de recette, une extraction isolée du même ZIP a chargé les trois fiches fictives issues des imports. La console native a proposé l’accord pour l’accès externe. Après une annulation, le test a confirmé la demande puis vérifié dans WebView2 le passage au crédit des photographies aériennes, au crédit du plan IGN, puis le retour hors ligne et la conservation de l’empreinte du fichier maître. Il s’agit du contrôle de l’affichage du fond, sans mesure de la précision géographique. Le tri, la duplication annulée, la suppression d’une fiche fictive et sa restauration ont aussi été contrôlés.
+
+Les neuf scénarios Edge avec pont simulé ont réussi, dont celui de la carte en 3 440 × 1 440 avec image fictive et référentiel vide. Les 16 recettes CLI ont abouti. Aucun inventaire privé ni poste de production n’a participé aux essais. L’accès aux fonds distants reste tributaire du réseau de chaque poste.
+
+## Historique de recette de la 3.5-18
 
 Le 30 décembre 2026, la [compilation Windows x64](https://github.com/M4D135/WAPTEXT/actions/runs/52718028882) du [code 548dc4b](https://github.com/M4D135/WAPTEXT/commit/548dc4ba8d7269624a0f9389b1f8c56e821a8be3) a réussi avec 698 tests Rust, sept tests Python du moteur d’horaires et 50 suites JavaScript. Le compilateur signale toujours un import inutilisé dans le lecteur de stratégie LDAP. Le ZIP contient 34 fichiers, dont trois exécutables et 16 recettes.
 

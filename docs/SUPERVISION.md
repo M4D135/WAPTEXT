@@ -2,6 +2,10 @@
 
 Dans **Parc → Supervision**, préparez un tableau pour le suivi du parc et une présentation pour la réunion. Chaque tableau possède ses propres widgets et ses diapositives. Vous pouvez réutiliser la même composition à chaque actualisation.
 
+Sur grand écran, les graphiques utilisent la largeur du panneau et grandissent en fonction de la hauteur de la fenêtre. La taille des diapositives reste indépendante.
+
+Si un UUID manque ou se retrouve sur plusieurs fiches, le résumé affiche une seule alerte. Deux fiches ayant le même UUID comptent pour deux fiches concernées. Les détails individuels restent bloqués pour ces identités. L’avertissement accompagne le contexte des graphiques et des présentations.
+
 ## Préparer un bilan
 
 1. Ouvrez **Parc → Supervision** et cliquez sur **Charger le parc** si nécessaire. Vérifiez la date du relevé et le nombre de postes accessibles.

@@ -1,3 +1,13 @@
+WAPTEXT 3.5-19 • édition portable Windows x64 • 30 décembre 2026
+
+Plan et photo aérienne IGN sur demande, carte vide explicite, vues du parc en pleine largeur et alerte UUID unique.
+Code f4601db, compilation Windows 52724317142, recette du ZIP 52727271624.
+700 tests Rust, 50 suites JavaScript et sept tests Python du moteur d’horaires sur Windows.
+Sur Mac, 588 tests de bibliothèque Rust et 50 suites JavaScript. Contrôle séparé des deux fonds publics avec le client Rust.
+Le même ZIP a passé sur PC Windows les essais de la carte native, de l’accord, de l’annulation, des deux fonds IGN et du retour local. Fichier maître de recette inchangé par cette consultation. Neuf scénarios Edge simulés et 16 recettes CLI hors ligne validés.
+Voir docs/RECETTE-WINDOWS.md pour les conditions et les limites.
+
+Historique de validation
 WAPTEXT 3.5-18 • édition portable Windows x64 • 30 décembre 2026
 
 Connexion Kerberos avec certificat client temporaire pour WAPT Enterprise 2.7.0.19718

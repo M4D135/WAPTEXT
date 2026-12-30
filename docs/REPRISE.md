@@ -1,6 +1,12 @@
-# Reprise de WAPTEXT 3.5-18
+# Reprise de WAPTEXT 3.5-19
 
-État du 30 décembre 2026. Repartir du tag `v3.5-18` ou de la branche `dev/console-3.5` après vérification de leur contenu. La branche principale conserve la référence 3.4-1. Les configurations privées restent hors des sources et des archives publiques. Lire [le relais](../RELAIS-CODEX.md), [la matrice](PARITE.md) et [la recette](RECETTE-WINDOWS.md).
+État du 30 décembre 2026. Repartir du tag `v3.5-19` ou de la branche `dev/console-3.5` après vérification de leur contenu. La branche principale conserve la référence 3.4-1. Les configurations privées restent hors des sources et des archives publiques. Lire [le relais](../RELAIS-CODEX.md), [la matrice](PARITE.md) et [la recette](RECETTE-WINDOWS.md).
+
+## Carte et grands écrans
+
+La 3.5-19 ajoute les fonds IGN à la demande dans `studio/terrain/raster.rs`. Le rendu local et les repères conservent la même projection. Un client HTTPS distinct reçoit uniquement la couche autorisée et l’emprise arrondie. La WebView n’a aucun accès réseau direct. L’option `mapOnline` désactive les fonds distants. La validation d’un import par la configuration portable ou par les lieux réinitialise la carte, même lors d’un simple changement de coordonnées.
+
+Les tests de géométrie sur grand écran sont dans `test-dashboard.js`, `test-supervision.js` et `test-terrain.js`. La recette du fond distant utilise une image synthétique. Le test du cadrage s’exécute hors ligne. Voir [le guide de la carte](CARTE.md) pour le contrôle en ligne facultatif. Le nombre de fiches à UUID absent ou partagé est calculé dans `queries.rs`. Garder le blocage des détails et l’avertissement dans les présentations.
 
 ## Connexion Windows
 
@@ -103,7 +109,7 @@ Les vues doivent continuer à utiliser les mêmes panneaux de sélection, de cam
 
 ## Livraison
 
-[Compilation Windows x64](https://github.com/M4D135/WAPTEXT/actions/runs/52606150832) du code `f779433`. Le seul ZIP de la distribution doit correspondre octet pour octet à celui de cette exécution. Voir les [preuves de recette](RECETTE-WINDOWS.md) et la [procédure portable](CONFIGURATION.md). Conserver le lecteur des versions 1 à 3, le ZIP de la 3.5-2 et le mode commun sous ProgramData.
+[Compilation Windows x64](https://github.com/M4D135/WAPTEXT/actions/runs/52724317142) du code `f4601db`. Le seul ZIP de la distribution doit correspondre octet pour octet à celui de cette exécution. Voir les [preuves de recette](RECETTE-WINDOWS.md) et la [procédure portable](CONFIGURATION.md). Conserver le lecteur des versions 1 à 3, le ZIP de la 3.5-2 et le mode commun sous ProgramData.
 
 La console et le préparateur partagent la projection des sources de sites. Rejouer les tests des deux projets pour toute modification de cet import. Conserver les zéros initiaux des services. L’enveloppe de configuration schéma 1 est lue par projection des champs autorisés, sans authentification de son empreinte. Les tests ne doivent utiliser que des données fictives.
 

@@ -1,11 +1,11 @@
 ÉDITION PORTABLE • Les exemples et les lieux de démonstration sont fictifs. Conservez les données de votre organisation et les configurations préparées hors des dépôts publics.
 
-WAPTEXT 3.5-18   |   Windows 10 et 11 x64
+WAPTEXT 3.5-19   |   Windows 10 et 11 x64
 Guide du technicien et de l’administrateur
 
 DÉMARRAGE RAPIDE
 
-1. Extrayez tout WAPTEXT-3.5-18-Portable-x64.zip dans un dossier Windows local accessible en écriture. Ouvrez WAPTEXT.exe à la racine. Microsoft Edge WebView2 Evergreen x64 est requis. La console WAPT peut rester fermée.
+1. Extrayez tout WAPTEXT-3.5-19-Portable-x64.zip dans un dossier Windows local accessible en écriture. Ouvrez WAPTEXT.exe à la racine. Microsoft Edge WebView2 Evergreen x64 est requis. La console WAPT peut rester fermée.
 2. Ouvrez « Connexion WAPT ». Vérifiez le serveur HTTPS, choisissez « Session Windows » ou « Mot de passe », puis « Se connecter ».
 3. Dans « Postes », vérifiez le nombre de fiches et les avertissements. Le parc est lu directement dans WAPT, sans export CSV ni plafond de 100 postes. Les droits du compte et les réponses du serveur déterminent le périmètre visible.
 4. Filtrez par site, unité d’organisation, système, agent ou état. Pour plusieurs noms, saisissez PC01|PC02. La case d’en-tête sélectionne la page affichée. « Tout sélectionner » couvre toutes les pages du filtre. Pour reprendre 2 000 postes, retirez les filtres inutiles et contrôlez le compteur des postes sélectionnés.
@@ -46,7 +46,9 @@ RETROUVER LES POSTES D’UN SITE
 1. Dans Parc → Sites et carte, la liste classe les sites par nombre de postes avec signal puis par effectif. Elle inclut les sites sans coordonnées. Saisissez un code métier connu pour cibler ce site exactement. Vous pouvez aussi rechercher une commune, un service ou un poste. Choisissez un motif, cochez éventuellement « Sélection » pour limiter la recherche aux fiches déjà cochées, puis cliquez sur « Appliquer ».
 2. Cliquez sur un site pour consulter ses motifs d’intervention et ses principaux services. Dans sa ligne, le nombre « Postes » ouvre les fiches du site qui satisfont le filtre. Le nombre « Avec signal » ouvre seulement les fiches à examiner. Un poste qui cumule plusieurs motifs compte une seule fois. Cette consultation laisse les cases du groupe décochées.
 3. Pour préparer une intervention sur le site filtré, cliquez sur « Lot » dans sa ligne ou « Préparer un lot » dans le panneau actif. Cette commande remplace la sélection par les fiches nommées du périmètre et ouvre Déploiement → Lots et vagues. Contrôlez les cibles avant toute action. Aucun ordre ne part à cette étape.
-4. Si le filtre contient des lieux géolocalisés, « Carte » et « Liste des sites » partagent le filtre, le site actif et la sélection. La carte est facultative. Ses repères montrent les lieux de rattachement et les effectifs. Un clic sur un groupe rapproche la vue. La couche « Avec signal » affiche les postes à examiner. Le fond est local. Une coordonnée de site ne donne pas la position d’une machine. Voir docs/CARTE.md.
+4. « Carte » et « Liste des sites » partagent le filtre, le site actif et la sélection. La carte est facultative. Ses repères montrent les lieux de rattachement et les effectifs. Un clic sur un groupe rapproche la vue. La couche « Avec signal » affiche les postes à examiner. Une coordonnée de site ne donne pas la position d’une machine.
+5. Pour changer le fond local, cliquez sur « Plan IGN » ou « Photo aérienne » puis confirmez. L’IGN reçoit la zone arrondie de la vue et votre adresse IP. Les noms et les effectifs restent locaux. « Hors ligne » arrête les demandes. Sur écran très large, la liste reste à côté de la carte. Cliquez sur « Agrandir la carte » pour donner la priorité au fond.
+6. Si la carte est vide, vérifiez l’indication sous « Carte ». Le bouton permet de réinitialiser un filtre trop restrictif ou de rejoindre les lieux. Après un import, confirmez les changements avant de revenir à la carte. Voir docs/CARTE.md.
 
 VÉRIFIER LE CODE MÉTIER
 
@@ -120,7 +122,7 @@ IMPORTS ET RÉGLAGES
 
 Sites et lieux accepte le CSV de cartographie, les lieux WAPTEXT et la projection compatible des codes de sites. Examinez l’aperçu puis choisissez de compléter les champs vides, conserver vos valeurs, remplacer les conflits ou remplacer la liste entière. Contrôlez les conflits de code ou d’alias. Dans Réglages et transferts, l’import d’un export de préférences compatible reprend le thème. Les identifiants, scripts et secrets des outils précédents restent exclus.
 
-CONFIGURATION PORTABLE 3.5-18
+CONFIGURATION PORTABLE 3.5-19
 
 1. Conservez WAPTEXT.portable à côté de WAPTEXT.exe. Ce marqueur active la sauvegarde automatique dès le premier réglage validé, même sans import.
 2. Dans Configuration → Configuration portable, utilisez « Sites et communes » pour le CSV ou le JSON de lieux et « Codes et préproduction » pour le fichier JSON ou TXT, dans l’ordre de votre choix. La configuration brute et son enveloppe d’export reconnue de schéma 1 sont acceptées.
@@ -225,7 +227,7 @@ LISTE DES PAQUETS
 
 Dans les actions à distance, les requêtes de déploiement et le suivi de versions, ouvrez la liste des paquets. Cherchez par nom, description, architecture ou version disponible, triez les colonnes et choisissez une ligne avec la souris ou le clavier. La pagination ne limite pas la recherche. La saisie manuelle reste disponible. Les actions par nom utilisent le nom seul. Le suivi permet de choisir une version. Un clic dans la liste ne déclenche ni requête de déploiement ni installation.
 
-AUTRES OUTILS DE LA VERSION 3.5-18
+AUTRES OUTILS DE LA VERSION 3.5-19
 
 • Apparence. À côté du compte actif, choisissez Clair, Sombre ou Système. WAPTEXT enregistre ce choix dans le fichier portable ou le profil Windows selon le mode utilisé. Le mode Système suit les changements de thème du bureau.
 • Tableau de bord → Graphiques → Personnaliser. Cochez les indicateurs utiles, appliquez la sélection et choisissez Anneau, Barres ou Colonnes sur chaque carte. La configuration et le volet choisi sont mémorisés indépendamment des favoris de rapports. Aucune donnée de parc n’est enregistrée par cette préférence.
