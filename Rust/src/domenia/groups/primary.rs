@@ -77,14 +77,17 @@ impl PrimaryObservations {
     }
 
     pub(super) fn panel(&self, out: &mut String, group: &Value, filter: &str) {
+        self.panel_at(out, group, filter, Instant::now());
+    }
+
+    fn panel_at(&self, out: &mut String, group: &Value, filter: &str, now: Instant) {
         let mut matched = Vec::new();
         let (mut visible, mut unknown) = (0, 0);
         let terms = fold(filter);
-        for row in self
-            .0
-            .iter()
-            .rev()
-            .filter(|v| v.at.elapsed() < LIFETIME && relation_in_scope(&v.dn))
+        for row in
+            self.0.iter().rev().filter(|v| {
+                now.saturating_duration_since(v.at) < LIFETIME && relation_in_scope(&v.dn)
+            })
         {
             visible += 1;
             let Some((id, dn)) = &row.primary else {
@@ -180,7 +183,15 @@ mod tests {
         replacement["id"] = json!("new");
         list.forget(&replacement);
         assert_eq!(list.0.len(), CAPACITY - 1);
-        list.0.back_mut().unwrap().at -= LIFETIME;
-        assert!(!render(&list, "group", "").contains("CN=Essai128,"));
+        // Une VM neuve peut avoir moins de 30 minutes de temps monotone.
+        // Avancer l'instant de lecture pour vérifier les deux côtés du seuil.
+        let expiry = list.0.back().unwrap().at + LIFETIME;
+        let group = json!({"id":"group","dn":dn("Principal")});
+        let mut html = String::new();
+        list.panel_at(&mut html, &group, "", expiry - Duration::from_millis(1));
+        assert!(html.contains("CN=Essai128,"));
+        html.clear();
+        list.panel_at(&mut html, &group, "", expiry);
+        assert!(!html.contains("CN=Essai128,"));
     }
 }
