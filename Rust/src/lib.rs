@@ -188,9 +188,6 @@ impl Inventory {
         if same && self.count >= 10 && count * 4 < self.count * 3 {
             warnings.push(format!("Périmètre réduit de {} à {} fiches. Contrôlez les droits, les filtres et la réponse du serveur avant toute conclusion.",self.count,count));
         }
-        if missing > 0 || duplicate > 0 {
-            warnings.push(format!("Identifiants absents ou répétés sur {} lignes. Les écarts par UUID peuvent être incomplets.",missing+duplicate));
-        }
         data["warning"] = Value::String(warnings.join(" ").trim().to_owned());
         self.owner = Some(identity);
         self.previous = current;

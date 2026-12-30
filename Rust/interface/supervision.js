@@ -191,10 +191,10 @@
   const {id,title,section,type,value,caption,color,rows,limit}=w;
   return {id,title,section,type,value,caption,color,rows,limit,raw:!!w.raw}
  }
- function reportData(s){
+ function reportData(s,withWarning=true){
   const c=s.criteria||{},total=s.snapshot.hosts.length;
   const details=[num(s.rows.length)+' / '+num(total)+' postes',s.group,c.site&&'Site '+c.site,c.version&&'Agent '+c.version,c.status,
-   c.scope&&c.scope!=='all'&&dash.scopes[c.scope],c.query&&'Recherche active', 'Contact ancien au-delà de '+s.days+' jours',s.snapshot.warning];
+   c.scope&&c.scope!=='all'&&dash.scopes[c.scope],c.query&&'Recherche active', 'Contact ancien au-delà de '+s.days+' jours',withWarning&&s.snapshot.warning];
   return {title:active().title,source:demo?'Démonstration · données fictives':'Inventaire WAPT',
    date:clean(s.snapshot.stamp)||'Date non communiquée',context:details.filter(Boolean).map(clean).filter(Boolean).join(' · ')}
  }
@@ -663,7 +663,7 @@
    jump.title='Aller au prochain indicateur en alerte';summary.append(jump)
   }
   if(owner.warning)summary.append(el('small','sv-alarm',owner.warning));
-  filterLabel.textContent='Filtres · '+context.context;
+  filterLabel.textContent='Filtres · '+reportData(s,false).context;
   const groups=new Map();
   for(const w of readings){
    if(!groups.has(w.section))groups.set(w.section,[]);
@@ -797,6 +797,10 @@
 .sv-card[data-alert=true]:is(:hover,:focus-within){border-color:var(--danger)}
 .sv-frame{container-type:size;min-width:0;height:197px}
 .sv-frame:has(.sv-key){height:93px}
+@media screen and (min-width:1101px){
+ #Supervision .sv-card .sv-frame{height:clamp(197px,40vh - 245px,640px)}
+ #Supervision .sv-card .sv-frame:has(.sv-key){height:clamp(93px,20vh - 150px,260px)}
+}
 .sv-frame[role=button],.sv-card[draggable=true]{cursor:pointer}
 .sv-frame[role=button]:hover .sv-caption{color:var(--wx-accent)}
 .sv-edit{border-top:1px solid var(--line);padding-top:8px;margin-top:auto;gap:4px}

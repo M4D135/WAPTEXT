@@ -103,7 +103,9 @@
  '#dashboard .db-nav select{width:auto;min-height:30px;padding:4px 6px}',
  '#dashboard .db-nav button{padding:4px 7px}',
  '#dashboard .db-prev svg{transform:rotate(180deg)}',
- '#dashboard .db-table{overflow:auto;max-height:46vh;border:1px solid var(--border);border-radius:9px;scrollbar-width:thin}',
+ // La table défile dans l’espace restant, même avec les alertes et les filtres ouverts.
+ '@media screen{#dashboard .db-table{contain:size;min-height:170px;flex:1 0 auto}}',
+ '#dashboard .db-table{overflow:auto;border:1px solid var(--border);border-radius:9px;scrollbar-width:thin}',
  '#dashboard table{width:100%;border-collapse:separate;border-spacing:0;text-align:left;font-size:12px}',
  '#dashboard table td,#dashboard table th{border-bottom:1px solid #e8eef5;padding:6px 10px;white-space:nowrap;max-width:19em;overflow:hidden;text-overflow:ellipsis;background:white}',
  '#dashboard table th{position:sticky;top:0;z-index:1;background:#f1f5fb}',

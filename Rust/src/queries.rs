@@ -977,10 +977,18 @@ impl Queries {
                 .and_modify(|v| *v = None)
                 .or_insert_with(|| Some(text(&h["name"])));
         }
-        if by_id.values().any(Option::is_none) {
-            reader.warnings.push(
-                "UUID répétés. Détails individuels bloqués pour les identités ambiguës.".into(),
-            );
+        // Compter toutes les fiches concernées, y compris la première occurrence
+        // d’un UUID partagé. Un seul avertissement pour le tableau et les rapports.
+        let affected = hosts.len() - by_id.values().filter(|name| name.is_some()).count();
+        if affected > 0 {
+            let count = if affected == 1 {
+                "1 fiche".into()
+            } else {
+                format!("{affected} fiches")
+            };
+            reader.warnings.push(format!(
+                "UUID absent ou partagé sur {count}. Détails bloqués pour ces fiches et écarts potentiellement incomplets."
+            ));
         }
         if hosts.is_empty() {
             reader
@@ -1532,6 +1540,11 @@ mod tests {
             "fields":["uuid","computer_name"],"hosts":[["a","PC1"],["A","PC2"],["b","PC3"],["c&field","PC4"]]
         }))).unwrap();
         assert!(text(&result["warning"]).contains("UUID"));
+        let mut sample = result;
+        crate::Inventory::default().process(&mut sample);
+        assert!(text(&sample["warning"]).contains("2 fiches"));
+        assert_eq!(text(&sample["warning"]).matches("UUID").count(), 1);
+        assert_eq!(sample["delta"]["duplicate"], 1);
         for uid in ["a", "A", "inconnu", "c&field", ""] {
             assert!(q.run(&json!({"op":"host","uuid":uid}), no_network).is_err());
         }

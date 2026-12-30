@@ -43,6 +43,7 @@
   ['Parc','compare','Comparaison des postes','#machineCompare'],
   ['Parc','names','Import de noms et listes','#machineImport,#machineList','Convert ImportList'],
   ['Parc','map','Carte des sites','[data-map-tool=map]'],
+  ['Parc','mapOnline','Plan IGN et photos aériennes en ligne','.geo-background','Studio.background'],
   ['Déploiement','waves','Planification des vagues','#machineWaves,#waveBuild','Waves'],
   ['Déploiement','campaign','Panier et campagnes','#lotsCart,#cart,#cart-return,#cart-add','Admin.CampaignPrepare Admin.CampaignRestore'],
   ['Déploiement','send','Envoi des actions WAPT','#deploy-prepare,#cart-prepare,#deploy-send,#hrsDeploy','Admin.Deploy Admin.DeployConfirm Admin.CampaignPrepare'],

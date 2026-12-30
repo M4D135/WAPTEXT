@@ -11,7 +11,7 @@ function bridge(){
    site:['Nord','Sud','Atelier','Ouest','Centre'][i%5],reachable:i%5!==2,status:i%12===0?'ERROR':i%7===0?'TO-UPGRADE':'OK',
    version:i%6===0?'2.6.1':i%4===0?'2.5.7':'2.6.2',model:'Modèle '+i%3,os:'Windows 11',
    contact:new Date(Date.now()-86400000*(i%73)).toISOString(),audit:i%18?'OK':'ERROR'}));
-  const data={server,user:windowsUser,hosts,stamp:'01/06/2026 10:30',revision:++revision,supervision};
+  const data={server,user:windowsUser,hosts,warning:'UUID partagé sur 2 fiches.',stamp:'01/06/2026 10:30',revision:++revision,supervision};
   if(window.testCategories){
    hosts.forEach((h,i)=>h.contact=i%2?null:i%4?'2026-06-02':'2026-06-01');
    data.insights={history:[{time:1000,total:950},{time:2000,total:384}]};
@@ -71,6 +71,11 @@ function bridge(){
   await page.waitForSelector('#sv-present');
   assert.equal(await number('w3'),32);await shot('Supervision');
   assert.equal(await page.locator('#Supervision .sv-grid:not(.sv-enter)').count(),0,'Le premier rendu ne doit pas être remplacé');
+  assert.equal((await page.locator('#Supervision').innerText()).split('UUID partagé').length,2);
+  await page.setViewportSize({width:3440,height:1440});
+  assert(await page.locator('#Supervision').evaluate(n=>n.clientWidth>3000&&n.scrollWidth===n.clientWidth&&
+   n.querySelector('.sv-card .sv-frame:not(:has(.sv-key))').clientHeight>=300));
+  await page.setViewportSize({width:1440,height:960});
   const tiny=await page.evaluate(()=>{
    const rows=[{label:'Groupe A',value:2999},{label:'Groupe B',value:1}];
    const chart=wxSupervision.render({type:'bar',caption:'Par site',color:'#245bda',value:3000,rows},null,true);
@@ -152,6 +157,7 @@ function bridge(){
    await page.waitForFunction(ext=>document.querySelector('#wxPresentation').textContent.includes('Supervision.'+ext),key)
   }
   const state=await page.evaluate(()=>({saved,report,requests,unexpected:window.unexpected}));
+  assert.equal(state.report.context.split('UUID partagé').length,2);
   assert(!state.unexpected);assert(!state.report.context.includes('false'));assert(state.saved.boards[1].slides.length>=2);
   assert(!/demo-|POSTE-|example.invalid|hosts|caption/.test(JSON.stringify(state.saved)));
   assert(!/POSTE-|demo-|example.invalid/.test(JSON.stringify(state.report)));

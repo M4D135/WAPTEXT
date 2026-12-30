@@ -39,6 +39,21 @@ fn no_coordinates_never_creates_false_locations() {
     let v = req(&mut s, &p, "open", "");
     let html = v["html"].as_str().unwrap();
     assert!(html.contains("Répartition des postes"));
+    assert!(html.contains(r#"data-map-tool="map""#));
+    assert!(html.contains("Aucun lieu chargé"));
+    assert!(html.contains(r#"data-view="Lieux""#));
+    let unlocated = Places::from([(
+        "CC".into(),
+        Place {
+            coords: None,
+            ..place("Exemple", 0., 0.)
+        },
+    )]);
+    let other = req(&mut State::default(), &unlocated, "open", "");
+    assert!(other["html"]
+        .as_str()
+        .unwrap()
+        .contains("Complétez la latitude"));
     assert!(html.contains("4 sites sans coordonnées · 1 poste sans site identifié"));
     assert!(!html.contains("<circle") && !html.contains("data-op=\"zoom\""));
     assert_eq!(req(&mut s, &p, "focus", "?")["focus"], json!([5]));
@@ -298,6 +313,10 @@ fn exact_code_wins_over_ou_names_and_service_even_in_a_subset() {
             "",
         )
         .unwrap();
+    assert!(empty["html"]
+        .as_str()
+        .unwrap()
+        .contains("Afficher tous les lieux"));
     assert!(empty["html"]
         .as_str()
         .unwrap()

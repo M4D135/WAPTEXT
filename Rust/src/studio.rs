@@ -123,16 +123,13 @@ impl Studio {
             "ClientWapt" => crate::profile::client::run(input),
             "Pack" => self.pack.run(input, self.owner.as_ref()),
             "Entreprise" => self.company.run(input, hosts),
-            "Lieux" => {
-                let res = self.places.run(input, hosts)?;
-                if input["op"] == "applyPlaces" {
-                    self.map = Default::default();
-                }
-                Ok(res)
-            }
+            "Lieux" => self.places.run(input, hosts),
             "Terrain" => self.map.run(input, hosts, &selected),
             _ => Err("Outil inconnu.".into()),
         }?;
+        if result.get("savedSites").is_some() {
+            self.map = Default::default();
+        }
         if module == "Lieux" {
             if let Some(Value::String(content)) =
                 result.as_object_mut().and_then(|o| o.remove("export"))
@@ -264,6 +261,18 @@ mod tests {
             }
             outputs[key] = rendered;
         }
+        let mut empty = terrain::State::default()
+            .update(
+                &json!({"op":"open"}),
+                &hosts,
+                &[0, 1, 2],
+                &Default::default(),
+                "",
+            )
+            .unwrap();
+        empty["revision"] = json!(7);
+        empty["module"] = json!("Terrain");
+        outputs["Terrain-empty"] = empty;
         if let Some(path) = std::env::var_os("WX_FIXTURES") {
             std::fs::write(path, outputs.to_string()).unwrap()
         }

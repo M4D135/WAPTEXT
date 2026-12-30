@@ -102,6 +102,21 @@ const {chromium}=require('playwright');
   assert(await db.locator('#pins').isHidden());
   assert(await db.getByRole('button',{name:'Ajouter un widget'}).isVisible());
   assert(await db.locator('.db-version-keys').isHidden());
+  // En situation connectée, la source retire les raccourcis et peut afficher une alerte.
+  await page.evaluate(()=>{document.getElementById('homeLinks').hidden=true;emit('wxData',{...fixture(),warning:'UUID partagé sur 2 fiches.'})});
+  for(const [width,height] of [[3440,1440],[3840,2160]]){
+   await page.setViewportSize({width,height});
+   const box=await db.evaluate(d=>{
+    const main=document.getElementById('main'),css=getComputedStyle(main),r=d.getBoundingClientRect();
+    const grid=d.querySelector('.db-table'),bottom=grid.getBoundingClientRect().bottom;
+    const rows=[...grid.querySelectorAll('tbody tr')].filter(row=>row.getBoundingClientRect().bottom<=bottom).length;
+    return {gap:main.getBoundingClientRect().bottom-parseFloat(css.paddingBottom)-bottom,rows,
+     width:main.clientWidth-parseFloat(css.paddingLeft)-parseFloat(css.paddingRight)-r.width,
+     inside:main.scrollHeight===main.clientHeight&&grid.scrollHeight>grid.clientHeight}
+   });
+   assert(Math.abs(box.width)<2&&box.gap>=0&&box.gap<20&&box.inside&&box.rows>=(height>2000?39:19),JSON.stringify(box))
+  }
+  await load(2057);
   await page.setViewportSize({width:1366,height:768});
   assert(await db.locator('tbody tr').nth(2).evaluate(row=>row.getBoundingClientRect().bottom<=document.querySelector('#main').getBoundingClientRect().bottom),'Trois postes visibles dès l’ouverture');
   assert(await db.locator('.db-count small').isVisible());

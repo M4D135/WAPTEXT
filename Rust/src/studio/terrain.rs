@@ -11,6 +11,7 @@ use std::fmt::Write;
 
 mod fond;
 mod map;
+mod raster;
 #[cfg(test)]
 mod tests;
 
@@ -134,6 +135,7 @@ pub struct State {
     center: String,
     pan: (i32, i32),
     layer: String,
+    cache: raster::Cache,
 }
 
 impl State {
@@ -206,7 +208,7 @@ impl State {
         let (places, note) = locations::load(hosts);
         self.update(input, hosts, selected, &places, &note)
     }
-    fn update(
+    pub(super) fn update(
         &mut self,
         input: &Value,
         hosts: &[Value],
@@ -216,6 +218,26 @@ impl State {
     ) -> Result<Value, String> {
         let op = field(input, "op");
         let key = field(input, "key");
+        let background = field(input, "background");
+        if !background.is_empty()
+            && (!matches!(background, "plan" | "photo")
+                || !matches!(
+                    op,
+                    "background"
+                        | "previous"
+                        | "next"
+                        | "site"
+                        | "zoom"
+                        | "out"
+                        | "wide"
+                        | "pan"
+                        | "layer"
+                        | "filter"
+                        | "all"
+                ))
+        {
+            return Err("Fond de carte invalide.".into());
+        }
         if op == "filter" || op == "all" {
             let reason = if op == "all" {
                 ""
@@ -255,7 +277,7 @@ impl State {
         }
         let mut out = json!({});
         match op {
-            "open" | "filter" | "all" => (),
+            "open" | "filter" | "all" | "background" => (),
             "wide" => {
                 self.zoom = 0;
                 self.pan = (0, 0);
@@ -348,7 +370,15 @@ impl State {
             }
             _ => return Err("Commande de carte inconnue.".into()),
         }
-        out["html"] = Value::String(self.render(&sites, &ranking, places, note, selected.len()));
+        let (html, frame) = self.render(&sites, &ranking, places, note, selected.len());
+        out["html"] = Value::String(html);
+        if !background.is_empty() {
+            out["background"] = frame
+                .and_then(|f| self.cache.render(f, background))
+                .unwrap_or(Value::Null);
+        } else {
+            self.cache = Default::default();
+        }
         Ok(out)
     }
 }
@@ -375,7 +405,8 @@ impl State {
         places: &Places,
         note: &str,
         selected: usize,
-    ) -> String {
+    ) -> (String, Option<raster::Frame>) {
+        let mut frame = None;
         let located = rank.iter().filter(|c| coords(c, places).is_some()).count();
         let count: usize = sites.values().map(|s| s.hosts.len()).sum();
         let alert: usize = sites.values().map(|s| s.attention).sum();
@@ -413,9 +444,7 @@ impl State {
         btn(&mut h, "filter", "", "Appliquer", "gradient");
         btn(&mut h, "all", "", "Réinitialiser", "link");
         h.push_str("</form></section>");
-        if located > 0 {
-            h.push_str(r#"<div class="ws-row geo-layers geo-modes" role="group" aria-label="Affichage des sites"><button type="button" class="link" data-map-tool="list" aria-pressed="true">Liste des sites</button><button type="button" class="link" data-map-tool="map" aria-pressed="false">Carte</button></div>"#);
-        }
+        h.push_str(r#"<div class="ws-row geo-layers geo-modes" role="group" aria-label="Affichage des sites"><button type="button" class="link" data-map-tool="list" aria-pressed="true">Liste des sites</button><button type="button" class="link" data-map-tool="map" aria-pressed="false">Carte</button></div>"#);
         h.push_str(r#"<div class="geo-layout" data-atlas=""><section class="card geo-list">"#);
         self.render_list(&mut h, sites, rank, places);
         h.push_str("</section>");
@@ -461,7 +490,7 @@ impl State {
                 );
             }
             h.push_str("</div></div>");
-            map::draw(&mut h, sites, places, self);
+            frame = map::draw(&mut h, sites, places, self);
             h.push_str(r#"<div class="geo-legend"><span>Groupe</span><span>Erreur</span><span>Autre signal</span><span>Aucun signal</span><span>Sans poste</span></div>"#);
             let hint = if self.zoom == 0 {
                 "Cliquez sur un groupe pour l’agrandir."
@@ -474,6 +503,20 @@ impl State {
                 escape(super::coast::CREDIT),
                 fond::CREDIT
             );
+            h.push_str("</section>");
+        } else {
+            h.push_str(r#"<section class="card geo-view geo-empty"><h3>Carte des sites</h3>"#);
+            if places.values().any(|place| place.coords.is_some()) {
+                h.push_str("<p>Aucun lieu géolocalisé dans ce filtre. Les coordonnées enregistrées sont conservées.</p>");
+                btn(&mut h, "all", "", "Afficher tous les lieux", "soft");
+            } else {
+                if places.is_empty() {
+                    h.push_str("<p>Aucun lieu chargé. Importez vos sites et confirmez les changements. Si vous avez changé de dossier portable, vérifiez le fichier WAPTEXT-Master.json à côté de l’exécutable.</p>");
+                } else {
+                    h.push_str("<p>Les lieux chargés n’ont pas de coordonnées. Complétez la latitude et la longitude pour afficher les repères.</p>");
+                }
+                h.push_str(r#"<div class="actions"><button type="button" class="gradient" data-view="Lieux">Sites et lieux</button><button type="button" class="outline" data-view="Pack">Configuration portable</button></div>"#);
+            }
             h.push_str("</section>");
         }
         h.push_str(r#"<section class="card geo-info">"#);
@@ -575,7 +618,7 @@ impl State {
             h.push_str("</details>");
         }
         h.push_str("</section></div></div>");
-        h
+        (h, frame)
     }
 
     fn render_list(&mut self, h: &mut String, sites: &Sites, rank: &[&str], places: &Places) {

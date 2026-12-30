@@ -175,6 +175,16 @@ impl<'a> Controller<'a> {
     }
     fn review(&mut self, v: &mut Value) -> Result<Option<Value>, String> {
         let action = string(&v["action"]).to_owned();
+        if action == "Studio"
+            && v["module"] == "Terrain"
+            && v["form"].get("background").is_some()
+            && self.disabled.as_array().is_some_and(|ids| {
+                ids.iter()
+                    .any(|id| matches!(id.as_str(), Some("Terrain" | "map" | "mapOnline")))
+            })
+        {
+            return Err("Fonction désactivée dans la configuration.".into());
+        }
         if action == "Studio" && v["module"] == "Annuaire" {
             let op = string(&v["form"]["op"]);
             let blocked = |id: &str| {
@@ -533,6 +543,7 @@ impl<'a> Controller<'a> {
                 // Le référentiel reste natif. Seuls les champs de site modifiés
                 // repartent vers les mêmes lignes, sans remplacer le relevé ou les lots.
                 if let Some(cfg) = result.as_object_mut().and_then(|r| r.remove("savedSites")) {
+                    result["sitesSaved"] = json!(true);
                     if !self.session.hosts.is_empty() {
                         result["siteChanges"] =
                             crate::studio::locations::refresh(&cfg, &mut self.session.hosts);
@@ -890,6 +901,18 @@ mod tests {
             for op in actions {
                 let mut v =
                     json!({"action":"Studio","module":"Annuaire","revision":0,"form":{"op":op}});
+                assert!(host.review(&mut v).unwrap_err().contains("désactivée"));
+            }
+        }
+    }
+
+    #[test]
+    fn disabled_map_never_requests_imagery() {
+        for key in ["Terrain", "map", "mapOnline"] {
+            let mut host = Controller::new(Path::new("."), Launch::default());
+            host.disabled = json!([key]);
+            for op in ["background", "pan", "zoom"] {
+                let mut v = json!({"action":"Studio","module":"Terrain","form":{"op":op,"background":"photo"}});
                 assert!(host.review(&mut v).unwrap_err().contains("désactivée"));
             }
         }

@@ -37,13 +37,18 @@ fn spread(x: f64, y: f64, used: &[(f64, f64)]) -> (f64, f64) {
     (x, y)
 }
 
-pub(super) fn draw(h: &mut String, sites: &Sites, p: &Places, current: &State) {
+pub(super) fn draw(
+    h: &mut String,
+    sites: &Sites,
+    p: &Places,
+    current: &State,
+) -> Option<raster::Frame> {
     let pts = sites
         .keys()
         .filter_map(|k| coords(k, p).map(|pos| (k.as_str(), pos)))
         .collect::<Vec<_>>();
     if pts.is_empty() {
-        return;
+        return None;
     }
     let mut lo = pts[0].1;
     let mut hi = lo;
@@ -83,8 +88,9 @@ pub(super) fn draw(h: &mut String, sites: &Sites, p: &Places, current: &State) {
         base
     };
     let width = (hi.1 - lo.1) * base.0.to_radians().cos().max(0.01);
-    let scale =
-        (570. / width.max(0.01)).min(294. / (hi.0 - lo.0).max(0.015)) * 5f64.powi(i32::from(zoom));
+    let scale = ((570. / width.max(0.01)).min(294. / (hi.0 - lo.0).max(0.015))
+        * 5f64.powi(i32::from(zoom)))
+    .min(100_000.);
     let center = (
         (origin.0 - f64::from(current.pan.1) / scale).clamp(-90., 90.),
         (origin.1
@@ -218,7 +224,7 @@ pub(super) fn draw(h: &mut String, sites: &Sites, p: &Places, current: &State) {
     };
     let grid = nice(130. / scale);
     let meridian = nice(130. / (scale * center.0.to_radians().cos().max(0.01))).min(180.);
-    h.push_str(r#"<g class="geo-grid">"#);
+    h.push_str(r#"<g class="geo-offline"><g class="geo-grid">"#);
     for i in -8..=8 {
         let lat = ((center.0 / grid).round() + f64::from(i)) * grid;
         let lon = ((center.1 / meridian).round() + f64::from(i)) * meridian;
@@ -239,6 +245,7 @@ pub(super) fn draw(h: &mut String, sites: &Sites, p: &Places, current: &State) {
         |p| anchor(p, center, scale),
         &used,
     );
+    h.push_str("</g>");
     h.push_str(&lines);
     h.push_str(&overlays);
     h.push_str(r#"</g><g class="geo-compass"><circle cx="27" cy="27" r="20"/><path d="M21 29 L27 11 L33 29 L27 25 Z"/><text x="27" y="41" text-anchor="middle" font-size="11" font-weight="700">N</text></g>"#);
@@ -259,4 +266,5 @@ pub(super) fn draw(h: &mut String, sites: &Sites, p: &Places, current: &State) {
     if visible == 0 {
         h.push_str("<small>Aucun site dans ce cadre. Revenez à la vue d’ensemble pour les retrouver.</small>");
     }
+    Some(raster::Frame { center, scale })
 }

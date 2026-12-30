@@ -32,9 +32,21 @@ function mock(views){
    if(action==='Api'&&v.op==='connect')return reply({...connection,hosts,revision:7});
    if(action==='SaveStyle'||action==='Convert')return reply();
    if(action==='Studio'){
-    const key=module+'-'+form.op+(form.op==='layer'?'-'+form.key:'');
+    let key=module+'-'+form.op+(form.op==='layer'?'-'+form.key:'');
+    if(module==='Terrain'&&form.op==='open'&&window.emptyMap)key='Terrain-empty';
+    if(module==='Terrain'&&form.op==='background')key='Terrain-open';
     const view=views[key];
     if(!view||view.module!==module||view.revision!==revision)throw new Error('Vue Rust absente ou périmée pour '+module+' / '+form.op);
+    if(module==='Terrain'&&form.op==='background'){
+     if(window.noBackground)return reply({...view,background:null});
+     // Un minuscule fond synthétique, sans fichier ni accès au fournisseur.
+     const tile=document.createElement('canvas');
+     tile.width=16;tile.height=10;
+     const ctx=tile.getContext('2d');
+     ctx.fillStyle='#89b8cf';ctx.fillRect(0,0,tile.width,tile.height);
+     const jpeg=tile.toDataURL('image/jpeg').split(',')[1];
+     return reply({...view,background:{kind:form.background,jpeg,x:0,y:0,width:640,height:400}})
+    }
     if(['site','zoom','lots','focus','focusFlags'].includes(form.op)&&form.key!=='VA')throw new Error('Code de site inattendu');
     if(form.op==='lots'&&window.staleLot)return reply({...view,revision:revision-1});
     return reply(view)
@@ -407,8 +419,59 @@ function mock(views){
   assert.deepEqual(await page.evaluate(()=>wxPostes.batchInfo().indices.sort((a,b)=>a-b)),va);
   await click('#machinePicked');assert(await page.isVisible('#Postes'));
   await click('#machineAllHosts');assert.equal(await page.locator('#machineSelected').getAttribute('data-count'),'218');
+  await page.setViewportSize(viewport);
+  await click('#machineClear');await selectThree();
+  await open('Terrain');await switchMode('map');
+  const image=map.locator('.geo-plane image');
+  const checkSelection=async()=>assert.deepEqual(await page.evaluate(()=>wxPostes.batchInfo()),{revision:7,indices:[0,1,2]});
+  const chooseBackground=async kind=>{
+   const before=await studioCalls();
+   await tool(kind).click();
+   await page.locator('#confirmDialog[open]').waitFor();
+   assert.deepEqual(await studioCalls(),before,'Aucun fond distant avant accord')
+  };
+  assert.equal(await tool('local').getAttribute('aria-pressed'),'true');
+  const offline=await studioCalls();
+  await chooseBackground('plan');await click('#cancelConfirm');
+  assert.deepEqual(await studioCalls(),offline);
+  assert.equal(await image.count(),0);
+  await chooseBackground('photo');
+  const requestPhoto=()=>invoke('Terrain',()=>click('#approve'),{op:'background',background:'photo'});
+  await requestPhoto();
+  assert.equal(await tool('photo').getAttribute('aria-pressed'),'true');
+  await image.waitFor({state:'visible'});
+  assert.match(await image.getAttribute('href'),/^data:image\/jpeg;base64,/);
+  await checkMap();await checkSelection();
+  await page.setViewportSize({width:3440,height:1440});
+  assert(await terrain.locator('.geo-list').isVisible(),'Liste et photo côte à côte sur écran large');
+  await layout('Terrain',3440);
+  await tool('expand').click();assert(!await terrain.locator('.geo-list').isVisible());
+  await page.keyboard.press('Escape');await expanded(false);
+  await page.setViewportSize(viewport);
+  const online=await studioCalls();
+  await tool('local').click();
+  assert.deepEqual(await studioCalls(),online,'Le retour au fond local ne contacte pas le serveur');
+  assert.equal(await image.count(),0);
+  assert.equal(await tool('local').getAttribute('aria-pressed'),'true');
+  await page.evaluate(()=>window.noBackground=true);
+  await chooseBackground('photo');await requestPhoto();
+  assert.equal(await image.count(),0);
+  assert.equal(await tool('local').getAttribute('aria-pressed'),'true');
+  assert.match(await terrain.locator('.geo-feedback').innerText(),/Fond IGN indisponible/);
+  await checkMap();await checkSelection();
+  await nav('Postes');await ready();
+  await page.evaluate(()=>window.emptyMap=true);
+  await open('Terrain');
+  const empty=await studioCalls();
+  await tool('map').click();
+  assert.equal(await tool('map').getAttribute('aria-pressed'),'true');
+  assert.equal(await map.count(),0);
+  assert(await terrain.locator('.geo-empty [data-view=Lieux]').isVisible());
+  await switchMode('list');
+  assert.deepEqual(await studioCalls(),empty);
+  await checkSelection();
   assert.deepEqual(failures,[]);
-  console.log('Carte et lot par site validés. 26 lieux, couches, infobulles, agrandissement, zoom, déplacement, signaux, rejet de révision périmée, deux thèmes, trois largeurs. Aucun accès réseau ni écriture de profil.');
+  console.log('Carte et lot par site validés. 26 lieux, couches, infobulles, agrandissement, zoom, déplacement, signaux, rejet de révision périmée, deux thèmes, écran ultralarge, fonds simulés et référentiel vide. Aucun accès réseau ni écriture de profil.');
  }finally{await browser.close()}
 })().catch(err=>{console.error(err);process.exit(1)});
 
