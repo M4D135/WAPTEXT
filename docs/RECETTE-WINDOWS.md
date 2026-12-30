@@ -1,4 +1,48 @@
-# Recette Windows de WAPTEXT 3.5-23
+# Recette Windows de WAPTEXT 3.5-24
+
+Le 30 décembre 2026, la [compilation Windows x64](https://github.com/M4D135/WAPTEXT/actions/runs/52846354138) du [code 5eb03d9](https://github.com/M4D135/WAPTEXT/commit/5eb03d986d4dee1a4ce26f51ac4bf48a3281a14e) a validé **1 062 tests Rust, 54 suites JavaScript et 7 tests Python**. Le ZIP a ensuite été testé sur un [bureau Windows hébergé](https://github.com/M4D135/WAPTEXT/actions/runs/52849986026). Toutes les données de parc et d’annuaire employées pour ces vérifications sont fictives.
+
+Archive portable `WAPTEXT-3.5-24-Portable-x64.zip` de 6 094 442 octets. L’empreinte SHA-256 est `2b8105335a4d6fdec137315aa005a7b274cf674ed669f7bb28139e1ab794e470`. Le contrôle du contenu porte sur 34 fichiers dont trois exécutables, deux chargeurs WebView2, les recettes CLI, les mesures et l’interface assemblée.
+
+Le commit testé contient tout le code livré. Les commits suivants ne modifient que des guides absents du paquet. Le contrôle de l’archive compare aussi son interface à l’assemblage du dépôt.
+
+## Contrôles de l’annuaire
+
+Les [onze contrôles](ANNUAIRE.md#rejouer-les-onze-contrôles-sur-un-annuaire-fictif) sont rejoués pour la première fois dans la page livrée, sous Windows comme sur Mac. Le contrôleur natif de la console répond avec ses vrais contrôles. Seuls l’annuaire et les services Windows sont remplacés, en mémoire.
+
+| Ajout de la 3.5-24 | Vérifications sur données simulées |
+| --- | --- |
+| Lecture d’un seul champ | Champ renseigné, vide, à plusieurs valeurs, protégé ou illisible. Résultat effacé au changement de fiche, de compte, d’unité, de page et de réglage. Aucune valeur dans les copies, les reçus ni l’historique. |
+| Édition technique | Interrupteur séparé de la fiche courante, y compris pour un aperçu déjà préparé. Texte trop long signalé avant l’envoi, collé, saisi ou glissé. |
+| Options de compte | Renforcements seuls. Chaque refus donne sa cause avant l’aperçu, à la confirmation et à l’envoi. L’exception d’expiration demande une échéance connue. |
+| Listes masquées | Un groupe ou une unité dont les liens sont illisibles n’est plus tenu pour vide. La suppression, le déplacement et le retrait s’arrêtent avant l’envoi. |
+| Pannes | Réponse perdue, coupure, révision dépassée, changement concurrent. Aucune écriture n’est relancée d’office. |
+
+## Contrôles du parc
+
+Dix-sept défauts du parc ont été reproduits sur données fictives, puis corrigés. Le [tableau de reprise](REPRISE.md#vérifier-la-35-24) donne le comportement à conserver et le test associé. Ils portent sur les vagues et leur suivi, l’actualisation automatique, les fonctions désactivées, l’import des lieux et des codes, le fichier maître, les réglages, la supervision et les exports.
+
+## Bureau Windows hébergé
+
+Le bureau hébergé a repris le ZIP de la compilation indiquée, après contrôle de sa provenance et de son empreinte. Il a ouvert la console et l’atelier, enregistré les thèmes, importé les lieux et les codes, exporté le JSON et le ZIP privé, relu la configuration après réouverture et créé un tableau de supervision en démonstration. Le premier affichage WebView2 a pris 4 997 ms, sur un seul démarrage. La [compilation](https://github.com/M4D135/WAPTEXT/actions/runs/52846354138) avait auparavant rejoué les onze contrôles de l’annuaire dans la page assemblée, sous Windows.
+
+Le PC de recette hors domaine n’était pas joignable pendant cette livraison. Aucun passage n’y a eu lieu. Les scénarios Edge, le second passage des 16 recettes CLI et les mesures locales sur ce poste restent à refaire avec ce ZIP.
+
+## Performances du portable
+
+Chaque série utilise 2 844 postes fictifs, cinq échauffements et 50 mesures. Le tableau donne le 95ᵉ percentile en millisecondes sur les trois passages intégrés au ZIP. Les médianes et percentiles ont été recalculés. Ces durées mesurent les calculs locaux, hors réseau et rendu de la fenêtre.
+
+| Calcul | GitHub Windows, plage en ms |
+| --- | ---: |
+| Filtre cumulatif | 0,868 à 1,442 |
+| Répartition des sites | 0,470 à 0,694 |
+| Plan de vagues | 5,413 à 5,992 |
+
+Sur le Mac, 953 tests de bibliothèque Rust, 54 suites JavaScript, huit tests du vérificateur et dix scénarios Chrome ont réussi. Cinquante-cinq protections ont été retirées une à une, 41 en Rust et 14 dans la page. Un test a échoué à chaque fois.
+
+Aucun domaine réel ni parc de production n’a été sollicité. La [grille de couverture](COUVERTURE-ANNUAIRE.md) compte 43 parcours acquis, deux bornés par décision et deux hors périmètre sur 47. Les droits, la réplication et les délégations restent à qualifier dans un domaine de test isolé avant de retirer un outil existant.
+
+## Historique de recette de la 3.5-23
 
 Le 30 décembre 2026, la [compilation Windows x64](https://github.com/M4D135/WAPTEXT/actions/runs/52790785482) du [code dc53041](https://github.com/M4D135/WAPTEXT/commit/dc53041c51630510ee2d54e48b36f488246a947f) a validé **907 tests Rust, 51 suites JavaScript et 7 tests Python**. Le ZIP a été testé sur un [bureau Windows hébergé](https://github.com/M4D135/WAPTEXT/actions/runs/52794404854) et sur un PC Windows hors domaine. Toutes les données de parc et d’annuaire employées pour ces vérifications sont fictives.
 

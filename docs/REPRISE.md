@@ -171,7 +171,7 @@ Les vues doivent continuer à utiliser les mêmes panneaux de sélection, de cam
 
 ## Livraison
 
-[Compilation Windows x64](https://github.com/M4D135/WAPTEXT/actions/runs/52790785482) du code `dc53041`. Le seul ZIP de la distribution doit correspondre octet pour octet à celui de cette exécution. Voir les [preuves de recette](RECETTE-WINDOWS.md) et la [procédure portable](CONFIGURATION.md). Conserver le lecteur des versions 1 à 3, le ZIP de la 3.5-2 et le mode commun sous ProgramData.
+[Compilation Windows x64](https://github.com/M4D135/WAPTEXT/actions/runs/52846354138) du code `5eb03d9`, relue sur un [bureau Windows](https://github.com/M4D135/WAPTEXT/actions/runs/52849986026). Le seul ZIP de la distribution doit correspondre octet pour octet à celui de cette exécution. Son empreinte SHA-256 est `2b8105335a4d6fdec137315aa005a7b274cf674ed669f7bb28139e1ab794e470`. La 3.5-24 n’est pas encore publiée. La dernière version publique reste la 3.5-23. Voir les [preuves de recette](RECETTE-WINDOWS.md) et la [procédure portable](CONFIGURATION.md). Conserver le lecteur des versions 1 à 3, le ZIP de la 3.5-2 et le mode commun sous ProgramData.
 
 La console et le préparateur partagent la projection des sources de sites. Rejouer les tests des deux projets pour toute modification de cet import. Conserver les zéros initiaux des services. L’enveloppe de configuration schéma 1 est lue par projection des champs autorisés, sans authentification de son empreinte. Les tests ne doivent utiliser que des données fictives.
 

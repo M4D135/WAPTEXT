@@ -1,3 +1,15 @@
+WAPTEXT 3.5-24 • édition portable Windows x64 • 30 décembre 2026
+
+Lecture d’un seul champ AD, édition technique séparée, refus expliqués avant l’envoi, listes masquées, onze recettes AD rejouables sans domaine et dix-sept corrections du parc.
+Code 5eb03d9, compilation Windows 52846354138, recette du ZIP 52849986026.
+1 062 tests Rust, 54 suites JavaScript et 7 tests Python sur Windows.
+Sur Mac, 953 tests de bibliothèque Rust, 54 suites JavaScript et dix scénarios Chrome.
+SHA-256 du ZIP portable x64 2b8105335a4d6fdec137315aa005a7b274cf674ed669f7bb28139e1ab794e470
+PC de recette hors domaine non joignable pendant cette livraison. Aucun passage sur ce poste.
+Aucune intervention sur un annuaire réel ni sur un poste de production.
+Voir docs/COUVERTURE-ANNUAIRE.md et docs/RECETTE-WINDOWS.md pour les écarts et les mesures.
+
+Historique de validation
 WAPTEXT 3.5-23 • édition portable Windows x64 • 30 décembre 2026
 
 Code dc53041, compilation Windows 52790785482, recette du ZIP 52794404854.
@@ -9,7 +21,6 @@ Onze parcours AD réexaminés. Les écritures techniques et les indicateurs de c
 Aucune intervention sur un annuaire réel ni sur un poste de production.
 Voir docs/COUVERTURE-ANNUAIRE.md et docs/RECETTE-WINDOWS.md pour les écarts et les mesures.
 
-Historique de validation
 Complément de la 3.5-22 après reprise de la liaison au banc, 16 recettes CLI et mesures validées, dossier de recette retiré.
 WAPTEXT 3.5-22 • édition portable Windows x64 • 30 décembre 2026
 
