@@ -42,10 +42,7 @@ fn hardening_enabled(row: &Value, key: &str, request: Option<&Value>) -> bool {
             .and_then(|n| u32::try_from(n).ok())
             .is_some_and(|flags| {
                 request.is_none_or(|req| req["snapshot"]["before"] == flags.to_string())
-                    && edits::OPTIONS.iter().any(|option| {
-                        option.correction.is_some_and(|(id, _, _)| id == key)
-                            && option.available(flags)
-                    })
+                    && edits::hardened_flags(key, flags).is_ok()
             })
 }
 
@@ -65,17 +62,19 @@ fn options_panel(out: &mut String, row: &Value, editable: bool) {
         let _ = write!(out, "<div><dt>{}</dt><dd>{state}</dd></div>", option.title);
         if let Some((id, label, _)) = option.correction {
             if editable && hardening_enabled(row, id, None) {
-                let _ = write!(choices, r#"<option value="{id}">{label}</option>"#);
+                let _ = write!(
+                    choices,
+                    r#"<label><input type="checkbox" name="{id}" value="1"> {label}</label>"#
+                );
             }
         }
     }
-    out.push_str("</dl><small>Les neuf options sont affichées. Seuls les renforcements compatibles sont proposés, un par confirmation. La carte à puce et les délégations de services restent en lecture seule. L’expiration se règle séparément.</small>");
+    out.push_str("</dl><small>Les neuf options sont affichées. Cochez les renforcements à appliquer ensemble. Vérifiez leurs effets avant de confirmer. La carte à puce et les délégations de services restent en lecture seule. L’expiration se règle séparément.</small>");
     if !choices.is_empty() {
         let _ = write!(
             out,
-            r#"<form><label class="field"><span>Renforcer la protection</span>
-            <select name="value" required><option value="">Choisir une correction…</option>{choices}</select></label>
-            <button class="outline" data-op="prepareAccountHarden">Vérifier l’option</button></form>"#
+            r#"<form class="stack"><strong>Renforcer la protection</strong>{choices}
+            <button class="outline" data-op="prepareAccountHarden">Vérifier les options</button></form>"#
         );
     }
     out.push_str("</details>");
@@ -207,10 +206,18 @@ impl State {
             "accountHarden" => &["value"],
             _ => &[],
         };
+        let corrections: Vec<_> = edits::OPTIONS
+            .iter()
+            .filter_map(|option| {
+                let (key, _, _) = option.correction?;
+                (op == "accountHarden" && input[key] == "1").then_some(key)
+            })
+            .collect();
         if form.iter().any(|(k, v)| {
             !v.is_string()
                 || k != "op"
                     && !allowed.contains(&k.as_str())
+                    && !corrections.contains(&k.as_str())
                     && !(op == "ouCreate" && edits::address_fields().any(|(key, _, _, _)| key == k))
         }) || form.get("clear").is_some_and(|v| v != "1")
             || form.get("requireParentDenial").is_some_and(|v| v != "1")
@@ -218,18 +225,40 @@ impl State {
             return Err(STALE.into());
         }
         let clear = input["clear"] == "1";
-        let value = field(
-            input,
-            if op == "ouCreate" {
-                "description"
+        let selection = corrections.join(",");
+        let value = if op == "accountHarden" {
+            if form.contains_key("value") {
+                // Ancienne fiche à choix unique. Ne pas mélanger deux formats.
+                let single = field(input, "value");
+                if !selection.is_empty() || input["value"] != single || single.contains(',') {
+                    return Err(STALE.into());
+                }
+                single
+            } else if selection.is_empty() {
+                return Err("Cochez au moins une correction à vérifier.".into());
             } else {
-                "value"
-            },
-        );
+                selection.as_str()
+            }
+        } else {
+            field(
+                input,
+                if op == "ouCreate" {
+                    "description"
+                } else {
+                    "value"
+                },
+            )
+        };
         if matches!(op, "directoryEdit" | "accountExpiry") && value.is_empty() != clear {
             return Err(
                 "Indiquez une valeur ou cochez la suppression en laissant le champ vide.".into(),
             );
+        }
+        if op == "directoryEdit"
+            && (input["field"] != field(input, "field")
+                || form.get("value").is_some_and(|raw| raw != value))
+        {
+            return Err("Retirez les espaces en début ou fin de saisie.".into());
         }
         let object = if op == "ouDelete" {
             self.undo_target(b).ok_or(EXPIRED)?
@@ -583,7 +612,15 @@ impl State {
         for (key, label) in edits::fields(field(row, "kind")) {
             let _ = write!(out, r#"<option value="{key}">{label}</option>"#);
         }
+        if row["kind"] == "user" {
+            for &(name, _) in edits::TECHNICAL {
+                let _ = write!(out, r#"<option value="{name}">LDAP · {name}</option>"#);
+            }
+        }
         out.push_str("</select></label>");
+        if row["kind"] == "user" {
+            out.push_str("<small>Champs LDAP · la vérification lit uniquement la propriété choisie et affiche son ancienne valeur. Les extensions nécessitent un schéma et des droits compatibles.</small>");
+        }
         attributes::panel(out, row);
         out.push_str(r#"
           <label class="field"><span>Nouvelle valeur</span><input name="value" maxlength="256" autocomplete="off"></label>
@@ -649,6 +686,55 @@ mod tests {
         assert_eq!(q["object"]["id"], ID);
         Ok(json!({"id":ID,"stamp":format!("{OTHER}:15"),"before":"Avant","link":"","linkedId":""}))
     }
+
+    #[test]
+    fn technical_field_uses_preview_only_and_discards_values_after_verification() {
+        let mut s = card();
+        let mut page = String::new();
+        s.edit_fields(&mut page, &row());
+        for &(name, _) in edits::TECHNICAL {
+            assert!(page.contains(&format!("LDAP · {name}")));
+            assert!(!page.contains(&format!("set_{name}")));
+        }
+        let mut ask = input();
+        ask["field"] = json!("employeeID ");
+        assert!(s.run(&ask, &[], &[], &mut no_read).is_err());
+        ask["field"] = json!("extensionAttribute15");
+        assert!(s.run(&ask, &[], &[], &mut |_| Err("Refus".into())).is_err());
+        let preview = s
+            .run(&ask, &[], &[], &mut |q| {
+                assert_eq!(q["field"], "extensionAttribute15");
+                let mut result = inspect(q)?;
+                result["before"] = json!("Test <avant>");
+                Ok(result)
+            })
+            .unwrap();
+        let html = field(&preview, "html");
+        assert!(html.contains("Test &lt;avant&gt;") && html.contains("Après &lt;&amp;&gt;"));
+        let cmd = json!({"op":"directoryEdit"});
+        let reply = s
+            .run(&cmd, &[], &[], &mut |q| {
+                if q["action"] == "DirectoryEdit" {
+                    assert_eq!(q["snapshot"]["before"], "Test <avant>");
+                    assert_eq!(q["field"], "extensionAttribute15");
+                    return Ok(json!({"id":ID,"verified":true,"message":"Contrôle"}));
+                }
+                assert_eq!(q["op"], "detail");
+                assert!(q.get("field").is_none());
+                Ok(json!({"op":"detail","rows":[row()]}))
+            })
+            .unwrap();
+        assert_eq!(reply["verified"], true);
+        assert!(s
+            .detail
+            .as_ref()
+            .unwrap()
+            .get("extensionAttribute15")
+            .is_none());
+        assert!(!reply.to_string().contains("Test &lt;avant&gt;"));
+        assert!(s.recovery_request(&cmd).is_err());
+    }
+
     #[test]
     fn technical_profile_on_disabled_cards_is_read_only() {
         let mut row = row();
@@ -661,6 +747,37 @@ mod tests {
         assert!(!html.contains("<form") && !html.contains("data-op="));
         assert!(!html.contains("exclu") && !html.contains("<exemple>"));
     }
+    #[test]
+    fn checkbox_set_has_one_preview_bound_to_all_flags() {
+        let mut s = card();
+        s.detail.as_mut().unwrap()["flags"] = json!(0x220);
+        for bad in [
+            json!({}),
+            json!({"required":"0"}),
+            json!({"value":"sensitive","required":"1"}),
+            json!({"preauth":"1","required":"1"}),
+            json!({"delegate":"1"}),
+        ] {
+            let mut input = bad;
+            input["op"] = json!("prepareAccountHarden");
+            assert!(s.run(&input, &[], &[], &mut no_read).is_err());
+        }
+        let prep = json!({"op":"prepareAccountHarden","required":"1","sensitive":"1"});
+        s.run(&prep, &[], &[], &mut |q| {
+            assert_eq!(q["value"], "sensitive,required");
+            let mut response = inspect(q)?;
+            response["before"] = json!("544");
+            Ok(response)
+        })
+        .unwrap();
+        let action = json!({"op":"accountHarden"});
+        let plan = s.recovery_request(&action).unwrap();
+        let message = edits::question(&plan).unwrap();
+        assert!(message.contains("délégation") && message.contains("Exiger un mot de passe"));
+        s.detail.as_mut().unwrap()["flags"] = json!(0x200);
+        assert!(s.recovery_request(&action).is_err());
+    }
+
     #[test]
     fn options_are_bound_to_the_card_and_must_be_rechecked_before_send() {
         let mut s = card();

@@ -123,7 +123,7 @@ impl Operation {
             Self::Rename => "Renommage",
             Self::Move => "Rangement OU",
             Self::UserMove => "Déplacement d’un utilisateur AD",
-            Self::GroupMove => "Déplacement d’un groupe de distribution AD",
+            Self::GroupMove => "Déplacement d’un groupe AD",
             Self::AccountHarden => "Renforcement des options du compte AD",
             Self::AccountEnforceExpiry => "Rétablissement de l’expiration du mot de passe AD",
             Self::DirectoryEdit => "Correction de fiche AD",
@@ -699,6 +699,19 @@ mod tests {
     fn record(b: &mut Book, req: Value, reply: Option<Value>) {
         let t = b.begin(&req).expect("intervention reconnue");
         b.finish(t, reply.as_ref());
+    }
+    #[test]
+    fn group_move_receipts_do_not_assume_a_group_type() {
+        let mut b = Book::default();
+        record(
+            &mut b,
+            json!({"action":"Studio","module":"Annuaire","form":{"op":"groupMove"}}),
+            Some(json!({"verified":true,"failed":false})),
+        );
+        for result in [b.render(), b.export()] {
+            assert!(result.contains("Déplacement d’un groupe AD"));
+            assert!(!result.contains("distribution"));
+        }
     }
     #[test]
     fn annuaire_edit_receipts_exclude_previews_and_doubtful_success() {

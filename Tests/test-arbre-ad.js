@@ -237,8 +237,8 @@ function bridge(views){
   assert.equal(await editForm.locator('[name=field]').inputValue(),'otherMobile');
   assert(await editForm.locator('[name=value]').evaluate(n=>n.maxLength>256&&n===document.activeElement));
   assert.equal(await page.locator('#Annuaire .ad-accountHarden dt').count(),9);
-  assert.equal(await page.locator('#Annuaire .ad-accountHarden option[value=sensitive]').count(),1);
-  assert.equal(await page.locator('#Annuaire .ad-accountHarden option[value=preauth]').count(),0);
+  assert.equal(await page.locator('#Annuaire .ad-accountHarden input[name=sensitive]').count(),1);
+  assert.equal(await page.locator('#Annuaire .ad-accountHarden input[name=preauth]').count(),0);
   await tech.locator('summary').click();
   await editForm.locator('xpath=..').locator(':scope > summary').click();
   assert.equal(await page.locator('#Annuaire [data-op=accountEnable]').count(),0);

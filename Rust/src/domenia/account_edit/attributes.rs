@@ -35,6 +35,14 @@ pub(super) fn panel(out: &mut String, row: &Value) {
             e(value)
         );
     }
+    if kind == "user" {
+        for &(name, limit) in edits::TECHNICAL {
+            let _ = write!(
+                out,
+                r#"<div hidden data-attr="{name}" data-limit="{limit}"><code>{name}</code><p>Texte sur une ligne · {limit} caractères maximum</p><small>Lecture à l’aperçu uniquement. Hors brouillon multiple.</small></div>"#
+            );
+        }
+    }
     out.push_str("<small>La vérification relit la valeur sur le serveur avant la confirmation. Pour corriger plusieurs attributs, utilisez le brouillon de la fiche.</small></details>");
 }
 

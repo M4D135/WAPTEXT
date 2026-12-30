@@ -27,6 +27,19 @@ fn recorded_at(r: &Value) -> String {
     )
 }
 
+// Une unité se contrôle depuis son parent. Ne jamais rechercher une fiche
+// déjà supprimée ni déduire d’une lecture vide que l’écriture a abouti.
+fn receipt_guidance(record: &Value) -> Option<&'static str> {
+    let op = field(record, "operation");
+    if matches!(op, "ouCreate" | "ouDelete") || op == "leafDelete" && record["kind"] == "ou" {
+        Some("Actualisez l’unité parente pour contrôler le résultat.")
+    } else if matches!(op, "groupDelete" | "leafDelete") && record["state"] == "verified" {
+        Some("Absence vérifiée après suppression. Une fiche recréée aura une autre identité.")
+    } else {
+        None
+    }
+}
+
 fn machine_matches(record: &Value, current: &Value) -> bool {
     let name = field(record, "name");
     let Some((rdn, parent)) = crate::directory::split_dn(field(current, "dn")) else {
@@ -214,6 +227,9 @@ impl State {
     }
 
     fn check_record(&mut self, r: &Value, query: &mut Read) -> Result<String, String> {
+        if let Some(message) = receipt_guidance(r) {
+            return Ok(message.into());
+        }
         let name = field(r, "name");
         let kind = field(r, "kind");
         if name.is_empty() || !matches!(kind, "computer" | "user" | "group") {
@@ -224,15 +240,12 @@ impl State {
         {
             return Ok("Identité du groupe non confirmée. Recherchez le nom dans son unité et contrôlez le résultat avant toute autre intervention.".into());
         }
-        if r["operation"] == "groupDelete" && r["state"] == "verified" {
-            return Ok("La suppression a été vérifiée sur le contrôleur d’écriture. Un groupe recréé aura une autre identité.".into());
-        }
         let request = json!({"action":"DirectoryBrowse","op":"identity","id":r["id"],"kind":kind});
         let old = self.branch;
         self.branch = 0;
         if let Err(e) = self.search(request, query, false, None) {
             self.branch = old;
-            if r["operation"] == "groupDelete" {
+            if matches!(field(r, "operation"), "groupDelete" | "leafDelete") {
                 return Ok("Objet non retrouvé ou invisible. Une absence ne suffit pas à confirmer une suppression. Reçu inchangé.".into());
             }
             return Err(e);
@@ -255,7 +268,7 @@ impl State {
             "accountEnable"=>current["enabled"]==true,
             "accountUnlock"=>current["locked"]==false,
             "groupCreate"=>current["kind"]=="group" && current["dn"]==r["dn"] && current["groupType"]==r["groupType"],
-            "groupDelete"=>return Ok("L’identité initiale du groupe est encore visible. Contrôlez la réplication. Aucune suppression relancée.".into()),
+            "groupDelete"|"leafDelete"=>return Ok("L’identité initiale est encore visible. Contrôlez la réplication. Aucune suppression relancée.".into()),
             "passwordChange"|"passwordReset"=>return Ok("Fiche relue. La date de modification ne prouve pas quelle opération a abouti. Aucun mot de passe testé.".into()),
             "groupAdd"|"groupRemove"=>{
                 let id=&r["group"]["id"];
@@ -410,7 +423,7 @@ impl State {
                 (_, "Move") => "Déplacement",
                 (_, "Rename") => "Renommage",
                 (_, "userMove") => "Déplacement de l’utilisateur",
-                (_, "groupMove") => "Déplacement du groupe de distribution",
+                (_, "groupMove") => "Déplacement du groupe AD",
                 (_, "accountHarden") => "Renforcement des options du compte",
                 (_, "accountEnforceExpiry") => "Rétablissement de l’expiration du mot de passe",
                 (_, "accountDisable") => "Désactivation",
@@ -513,12 +526,8 @@ impl State {
             if role == "search" {
                 button(out, "reopenSearch", "Relire et reprendre")
             } else {
-                if matches!(field(r, "operation"), "ouCreate" | "ouDelete") {
-                    out.push_str(
-                        "<small>Actualisez l’unité parente pour contrôler le résultat.</small>",
-                    );
-                } else if r["operation"] == "groupDelete" && r["state"] == "verified" {
-                    out.push_str("<small>Absence vérifiée après suppression</small>");
+                if let Some(message) = receipt_guidance(r) {
+                    let _ = write!(out, "<small>{message}</small>");
                 } else if r["operation"] == "groupCreate" && field(r, "id").is_empty() {
                     out.push_str("<small>Aucune identité confirmée. Contrôlez l’unité.</small>");
                 } else {
@@ -671,6 +680,50 @@ mod tests {
                 json!([])
             ))
             .is_err());
+    }
+    #[test]
+    fn deletion_receipts_only_offer_meaningful_checks() {
+        let mut s = State::default();
+        let mut r = row(1);
+        r["type"] = json!("action");
+        r["operation"] = json!("leafDelete");
+        for (kind, state, expected) in [
+            ("ou", "unknown", "unité parente"),
+            ("ou", "verified", "unité parente"),
+            ("computer", "verified", "Absence vérifiée"),
+            ("user", "verified", "Absence vérifiée"),
+        ] {
+            r["kind"] = json!(kind);
+            r["state"] = json!(state);
+            s.records = vec![r.clone()];
+            let mut html = String::new();
+            s.records_panel(&mut html);
+            assert!(html.contains(expected) && !html.contains("checkRecord"));
+            assert!(s.check_record(&r, &mut no_query).unwrap().contains(expected));
+        }
+        r["state"] = json!("unknown");
+        s.records = vec![r.clone()];
+        let mut html = String::new();
+        s.records_panel(&mut html);
+        assert!(html.contains("checkRecord") && html.contains("reviewRecord"));
+        let message = s
+            .check_record(&r, &mut |q| {
+                assert_eq!(q["action"], "DirectoryBrowse");
+                assert_eq!(q["op"], "identity");
+                assert_eq!(q["id"], r["id"]);
+                Ok(answer(&[]))
+            })
+            .unwrap();
+        assert!(message.contains("Reçu inchangé"));
+        assert_eq!(s.records, vec![r]);
+    }
+    #[test]
+    fn group_move_receipt_does_not_assume_distribution() {
+        let mut s = State::default();
+        s.records = vec![json!({"type":"action","operation":"groupMove","kind":"group"})];
+        let mut html = String::new();
+        s.records_panel(&mut html);
+        assert!(html.contains("Déplacement du groupe AD") && !html.contains("distribution"));
     }
     #[test]
     fn confirmed_identity_never_follows_a_reused_name_or_repeats_a_write() {

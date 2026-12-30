@@ -240,6 +240,13 @@ impl State {
             return Err(STALE.into());
         }
         let pending = match op {
+            "deskCensusExport" if input["key"] == "localSurvey" => {
+                let body = shared::export_local(doc)?;
+                Some((
+                    "deskCensusExportSave",
+                    json!({"body":body,"localSurvey":true,"preview":format!("Créer un relevé privé à partir des {count} unité(s) de la copie locale seule ? Le relevé précédent est incompatible. Ses observations sont exclues de ce fichier et restent conservées sur ce poste. Protégez le fichier hors du dossier portable.")}),
+                ))
+            }
             "deskCensusExport" if input["key"] == "survey" => {
                 let body = shared::export(doc)?;
                 Some((
@@ -328,7 +335,9 @@ impl State {
 }
 pub(in crate::domenia::desk) fn save(doc: &Value, prior: Pending) -> Data {
     let plan = consume(prior, "deskCensusExportSave")?;
-    let body = if plan["survey"] == true {
+    let body = if plan["localSurvey"] == true {
+        shared::export_local(doc)?
+    } else if plan["survey"] == true {
         shared::export(doc)?
     } else {
         export(&doc["snapshots"][0])?
@@ -450,6 +459,39 @@ mod tests {
         data["units"][1] = data["units"][0].clone();
         assert!(shared::plan(&doc, &data.to_string()).is_err());
         assert!(shared::plan(&doc, &"a".repeat(32769)).is_err());
+    }
+    #[test]
+    fn incompatible_saved_survey_never_claims_convergence_or_exports_a_false_merge() {
+        let fresh = json!({"snapshots":[sample()]});
+        let local = shared::export(&fresh).unwrap();
+        let mut previous: Value = serde_json::from_str(&local).unwrap();
+        previous["units"][0]["at"] = json!(now() + 10);
+        previous["units"][0]["content"] = json!("f".repeat(64));
+        for reason in ["structure", "date", "format"] {
+            let mut doc = fresh.clone();
+            doc["surveyAt"] = json!(now());
+            doc["survey"] = previous.clone();
+            match reason {
+                "structure" => doc["survey"]["units"][1]["unit"] = json!("e".repeat(64)),
+                "date" => doc["survey"]["units"][1]["at"] = json!(now() + 600),
+                _ => doc["survey"]["version"] = json!(0),
+            }
+            let mut html = String::new();
+            render(&mut html, &doc);
+            assert!(html.contains("Relevé précédent incompatible"));
+            assert!(html.contains("Préparer le relevé local seul"));
+            assert!(!html.contains("Préparer le relevé fusionné"));
+            assert!(!html.contains("0 unité(s) en écart"));
+            assert!(shared::differences(&doc).is_err());
+            assert!(shared::export(&doc).is_err());
+            assert_eq!(shared::export_local(&doc).unwrap(), local);
+            let plan = shared::plan(&doc, &local).unwrap();
+            assert!(field(&plan, "preview").contains("remplacera le relevé précédent"));
+            doc["survey"] = plan["survey"].clone();
+            assert_eq!(shared::export(&doc).unwrap(), local);
+            assert!(shared::export_local(&doc).is_err());
+            assert!(shared::differences(&doc).unwrap().is_empty());
+        }
     }
     #[test]
     fn shared_survey_never_trusts_foreign_units_or_incomplete_scopes() {

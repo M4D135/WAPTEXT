@@ -1,7 +1,7 @@
 //! Le même contrôleur, le même GUID et la même valeur sont exigés entre
 //! aperçu et confirmation. Pas de nouvelle tentative après envoi.
 use super::super::{
-    account_edit::{phones, unit_dn, Plan, STALE},
+    account_edit::{phones, schema, technical, unit_dn, Plan, STALE},
     active,
     browse::{self, Kind},
     membership as guards, system, Data, Result,
@@ -315,7 +315,10 @@ fn read_target(
         }
         Ok((entry.contact(p.attribute)?, usn(entry)?))
     })?;
-    if !after && phones::multiple(p.attribute) && values.0.is_empty() {
+    if !after
+        && values.0.is_empty()
+        && (phones::multiple(p.attribute) || technical(p.attribute).is_some())
+    {
         // Une réponse par tranches peut sembler vide sous le nom sans
         // suffixe. Confirmer l’absence avant un premier ajout.
         one(
@@ -426,11 +429,84 @@ fn link(session: &Session, p: &Plan<'_>, check: &Check, after: bool) -> Result<(
     )
 }
 
+fn technical_schema(session: &Session, key: &str, check: &Check) -> Result<schema::Bounds> {
+    let (name, _) = technical(key).ok_or(schema::INVALID)?;
+    let base = one(
+        session,
+        "",
+        "(objectClass=*)",
+        &[
+            "defaultNamingContext",
+            "rootDomainNamingContext",
+            "configurationNamingContext",
+            "schemaNamingContext",
+        ],
+        check,
+        |entry| {
+            let schema = entry.get("schemaNamingContext")?;
+            schema::context(
+                &active().root,
+                &entry.get("defaultNamingContext")?,
+                &entry.get("rootDomainNamingContext")?,
+                &entry.get("configurationNamingContext")?,
+                &schema,
+            )?;
+            Ok(schema)
+        },
+    )?;
+    let filter = format!(
+        "(&(objectClass=attributeSchema)(lDAPDisplayName={}))",
+        literal(name)
+    );
+    let mut bounds = None;
+    session.visit(
+        &base,
+        &filter,
+        &[
+            "distinguishedName",
+            "lDAPDisplayName",
+            "attributeSyntax",
+            "oMSyntax",
+            "isSingleValued",
+            "isDefunct",
+            "systemOnly",
+            "systemFlags",
+            "linkID",
+            "searchFlags",
+            "rangeLower",
+            "rangeUpper",
+        ],
+        LDAP_SCOPE_ONELEVEL,
+        check,
+        |entry| {
+            if bounds.is_some() {
+                return Err(schema::INVALID.into());
+            }
+            bounds = Some(schema::Bounds::read(&base, name, |key| entry.get(key))?);
+            Ok(true)
+        },
+    )?;
+    check()?;
+    bounds.ok_or_else(|| schema::INVALID.into())
+}
+
 fn preflight(session: &Session, p: &Plan<'_>, operator: &Operator<'_>, check: &Check) -> Data {
     let invocation = invocation(session, check)?;
     let (link, linked_id) = link(session, p, check, false)?;
     let (id, previous, version) = if let Some(ref target) = p.object {
+        // Même chemin à l'aperçu et juste avant l'envoi. Aucune valeur
+        // technique n'est lue sans validation du schéma sur cette session.
+        let limits = if technical(p.attribute).is_some() {
+            let limits = technical_schema(session, p.attribute, check)?;
+            limits.check(p.value)?;
+            Some(limits)
+        } else {
+            None
+        };
         let (before, version) = read_target(session, p, operator, check, false)?;
+        if let Some(limits) = limits {
+            limits.check(&before)?;
+        }
         (target.id.to_owned(), before, version)
     } else {
         if exists(

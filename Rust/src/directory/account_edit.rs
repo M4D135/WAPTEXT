@@ -15,7 +15,9 @@ use time::{Date, Month, OffsetDateTime};
 
 mod options;
 pub(super) mod phones;
-pub(crate) use options::OPTIONS;
+#[cfg(any(windows, test))]
+pub(super) mod schema;
+pub(crate) use options::{after as hardened_flags, OPTIONS};
 
 pub(super) const STALE:&str="Objet, valeur ou contrôleur modifié. Relisez la fiche avant de préparer une nouvelle intervention.";
 const INVALID: &str =
@@ -132,6 +134,34 @@ pub(crate) const FIELDS: &[(&str, &str, &str, usize, &[&str])] = &[
     ),
     ("location", "Emplacement", "location", 128, &["computer"]),
 ];
+
+// Hors FIELDS pour ne jamais charger ces valeurs dans une fiche, un brouillon
+// multiple ou une copie locale. Seule la clé choisie est relue à l'aperçu.
+pub(crate) const TECHNICAL: &[(&str, usize)] = &[
+    ("info", 256),
+    ("employeeID", 16),
+    ("employeeType", 256),
+    ("extensionAttribute1", 256),
+    ("extensionAttribute2", 256),
+    ("extensionAttribute3", 256),
+    ("extensionAttribute4", 256),
+    ("extensionAttribute5", 256),
+    ("extensionAttribute6", 256),
+    ("extensionAttribute7", 256),
+    ("extensionAttribute8", 256),
+    ("extensionAttribute9", 256),
+    ("extensionAttribute10", 256),
+    ("extensionAttribute11", 256),
+    ("extensionAttribute12", 256),
+    ("extensionAttribute13", 256),
+    ("extensionAttribute14", 256),
+    ("extensionAttribute15", 256),
+];
+
+pub(super) fn technical(key: &str) -> Option<(&'static str, usize)> {
+    TECHNICAL.iter().copied().find(|&(name, _)| name == key)
+}
+
 pub(crate) fn ldap_guid(id: &str) -> Option<String> {
     browse::object_guid(id)
         .ok()
@@ -500,11 +530,17 @@ impl<'a> Plan<'a> {
         let empty = value.is_empty();
         let (attribute, label) = match op {
             "directoryEdit" if empty == clear => {
-                let (_, label, attribute, max, _) = FIELDS
+                let (label, attribute, max) = FIELDS
                     .iter()
                     .find(|f| f.0 == key && f.4.contains(&kind))
+                    .map(|&(_, label, name, max, _)| (label, name, max))
+                    .or_else(|| {
+                        technical(key)
+                            .filter(|_| kind == "user")
+                            .map(|(name, max)| (name, name, max))
+                    })
                     .ok_or(INVALID)?;
-                if !safe(value, *max) {
+                if !safe(value, max) {
                     return Err(format!(
                         "Limite du champ {label} dépassée ({max} caractères)."
                     ));
@@ -529,7 +565,7 @@ impl<'a> Plan<'a> {
                         _ => (),
                     }
                 }
-                (*attribute, *label)
+                (attribute, label)
             }
             "accountDisable" if matches!(kind, "user" | "computer") && empty && !clear => {
                 ("userAccountControl", "Désactiver le compte")
@@ -579,6 +615,8 @@ impl<'a> Plan<'a> {
                 || !guid(get(snapshot, "id")?)
                 || !id.is_empty() && snapshot["id"] != id
                 || !safe(before, 4096)
+                || technical(attribute)
+                    .is_some_and(|(_, max)| !safe(before, max) || before != before.trim())
                 || !safe(link, 4096)
                 || !get(snapshot, "stamp")?
                     .split_once(':')
@@ -740,11 +778,12 @@ pub(crate) fn question(req: &Value) -> Result<String> {
     }
     let next = p.after()?;
     let diff=match p.attribute{
-        "userAccountControl" if p.hardening => format!("Seule cette option de sécurité sera modifiée. {}\nIndicateurs avant · {}\nIndicateurs après · {}", options::describe(p.value)?.1, p.before(), next),
+        "userAccountControl" if p.hardening => format!("Modifications de sécurité proposées\n{}\nIndicateurs avant · {}\nIndicateurs après · {}", options::describe(p.value)?.1, p.before(), next),
         "userAccountControl" if p.normalizing=>"Exemption d’expiration active → retrait de cette seule exemption. La stratégie du domaine s’appliquera. Si le mot de passe est ancien, le changement peut être exigé immédiatement et des accès interrompus. Vérifiez la disponibilité de l’utilisateur.".into(),
         "userAccountControl"=>"Compte actif → désactivé. Les nouvelles connexions peuvent être bloquées et les services interrompus. Les sessions existantes peuvent rester ouvertes.".into(),
         "pwdLastSet"=>"Le changement de mot de passe sera obligatoire à la prochaine connexion. Vérifiez que l’utilisateur peut le changer. Les accès distants et services peuvent être bloqués.".into(),
         "accountExpires"=>format!("Avant · {}\nAprès · {}\nUne échéance repoussée ou retirée peut rendre l’accès à un compte expiré.",display_expiry(p.before())?,display_expiry(&next)?),
+        attr if technical(attr).is_some()=>format!("Avant · {}\nAprès · {}\nVérifiez les synchronisations et les règles qui utilisent cet attribut. Une seule valeur sera modifiée.", if p.before().is_empty() {"Non renseigné"} else {p.before()}, if p.clear {"Champ effacé"} else {&next}),
         _=>format!("Avant · {}\nAprès · {}\nSeul ce champ sera modifié.",if p.before().is_empty(){"Non renseigné"}else{p.before()},if p.clear{"Champ effacé"}else{&next}),
     };
     Ok(format!(
@@ -864,6 +903,9 @@ pub(crate) fn matches_detail(req: &Value, row: &Value) -> bool {
         "accountExpires" if p.clear => row["accountExpiry"] == "never",
         "accountExpires" => filetime(&value).is_some_and(|v| row["accountUntil"] == display_utc(v)),
         "manager" | "managedBy" => row["manager"] == value,
+        // La relecture de cette valeur appartient à verify() sur le contrôleur
+        // d'écriture. La fiche ordinaire ne doit pas la réclamer ni la stocker.
+        attr if technical(attr).is_some() => row.get(attr).is_none_or(|v| v == &value),
         _ => row[field(req, "field")] == value,
     }
 }
@@ -879,6 +921,62 @@ mod tests {
          "snapshot":{"id":GUID,"stamp":format!("{SECOND}:100"),"before":before,"link":"","linkedId":""},
          "field":key,"value":value,"clear":false})
     }
+
+    #[test]
+    fn technical_attributes_are_exact_user_only_and_excluded_from_bulk_reads() {
+        assert_eq!(TECHNICAL.len(), 18);
+        for i in 1..=15 {
+            assert!(technical(&format!("extensionAttribute{i}")).is_some());
+        }
+        for &(name, limit) in TECHNICAL {
+            let req = change("directoryEdit", name, "", "Essai");
+            let plan = Plan::parse(&req, false).unwrap();
+            assert_eq!(plan.attribute, name);
+            assert!(question(&req).unwrap().contains(name));
+            assert!(!profile_fields()
+                .chain(contact_fields())
+                .any(|(_, k)| k == name));
+            assert!(!fields("user").any(|(k, _)| k == name));
+            for kind in ["group", "computer"] {
+                let mut wrong = req.clone();
+                wrong["object"]["kind"] = json!(kind);
+                assert!(question(&wrong).is_err());
+            }
+            let too_long = "x".repeat(limit + 1);
+            for v in [too_long.as_str(), "a\nb", "a\u{202e}b", " avant"] {
+                assert!(question(&change("directoryEdit", name, "", v)).is_err());
+                assert!(question(&change("directoryEdit", name, v, "ok")).is_err());
+            }
+            let mut clear = change("directoryEdit", name, "Essai", "");
+            clear["clear"] = json!(true);
+            assert!(question(&clear).unwrap().contains("effacé"));
+            clear["snapshot"]["before"] = json!(["a", "b"]);
+            assert!(question(&clear).is_err());
+        }
+        for name in [
+            "extensionAttribute0",
+            "extensionAttribute16",
+            "extensionAttribute01",
+            "employeeId",
+            "info;binary",
+            "info;range=0-*",
+            "info ",
+            "objectSid",
+            "unicodePwd",
+            "sAMAccountName",
+            "userPrincipalName",
+            "scriptPath",
+            "homeDirectory",
+            "userAccountControl",
+            "info)(name=*",
+        ] {
+            let mut req = change("directoryEdit", name, "", "Essai");
+            req["action"] = json!("DirectoryEditInspect");
+            req["snapshot"] = Value::Null;
+            assert!(preview(req, &mut |_| panic!("lecture imprévue")).is_err());
+        }
+    }
+
     #[test]
     fn phone_lists_preserve_other_values_and_never_clear_a_whole_collection() {
         for (key, attr) in [

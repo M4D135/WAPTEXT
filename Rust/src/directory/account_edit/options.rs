@@ -46,31 +46,49 @@ impl OptionFlag {
     }
 }
 
-fn lookup(key: &str) -> Result<&'static OptionFlag> {
-    OPTIONS
-        .iter()
-        .find(|f| f.correction.is_some_and(|(k, _, _)| k == key))
-        .ok_or_else(|| INVALID.into())
+// Une seule écriture sur la valeur relue. Les noms doivent suivre l’ordre
+// du catalogue, ce qui exclut doublons, valeurs numériques et options libres.
+fn selected(keys: &str) -> Result<Vec<&'static OptionFlag>> {
+    let mut remaining = OPTIONS.iter();
+    keys.split(',')
+        .map(|key| {
+            remaining
+                .find(|f| f.correction.is_some_and(|(k, _, _)| k == key))
+                .ok_or_else(|| INVALID.into())
+        })
+        .collect()
 }
-pub(super) fn describe(key: &str) -> Result<(&'static str, &'static str)> {
-    let (_, label, warning) = lookup(key)?.correction.ok_or(INVALID)?;
-    Ok((label, warning))
-}
-pub(super) fn after(key: &str, flags: u32) -> Result<String> {
-    let option = lookup(key)?;
-    if !option.available(flags) {
-        return Err(
-            "Option déjà appliquée ou état du compte incompatible. Relisez la fiche.".into(),
-        );
+pub(super) fn describe(keys: &str) -> Result<(&'static str, String)> {
+    let choices = selected(keys)?;
+    let mut title = "Renforcer les options du compte";
+    let mut impacts = Vec::new();
+    for option in &choices {
+        let (_, label, warning) = option.correction.ok_or(INVALID)?;
+        if choices.len() == 1 {
+            title = label;
+        }
+        impacts.push(format!("• {label}. {warning}"));
     }
-    Ok((flags ^ option.mask).to_string())
+    Ok((title, impacts.join("\n")))
+}
+pub(crate) fn after(keys: &str, flags: u32) -> Result<String> {
+    let mut next = flags;
+    for option in selected(keys)? {
+        if !option.available(flags) {
+            return Err(
+                "Option déjà appliquée ou état du compte incompatible. Relisez la fiche.".into(),
+            );
+        }
+        next ^= option.mask;
+    }
+    Ok(next.to_string())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     #[test]
-    fn only_a_single_named_protective_change_is_possible() {
+    fn only_named_protective_changes_are_possible() {
         for (key, before, expected) in [
             ("sensitive", 0x10200, 0x110200),
             ("required", 0x1102a0, 0x110280),
@@ -87,5 +105,34 @@ mod tests {
         for key in ["512", "flags", "expiry", "delegation", ""] {
             assert!(after(key, 0x200).is_err());
         }
+    }
+
+    #[test]
+    fn selected_set_is_exact_and_preserves_every_unselected_bit() {
+        let before = 0x6102a0;
+        assert_eq!(
+            after("sensitive,required,irreversible,preauth,modern", before).unwrap(),
+            0x110200u32.to_string()
+        );
+        assert_eq!(
+            after("required,modern", before).unwrap(),
+            0x410280u32.to_string()
+        );
+        let (_, impact) = describe("required,modern").unwrap();
+        assert_eq!(impact.lines().count(), 2);
+        assert!(impact.contains("DES") && impact.contains("mot de passe"));
+        for keys in [
+            "required,required",
+            "modern,required",
+            "required,",
+            "required,delegate",
+            "512,sensitive",
+            "sensitive, required",
+        ] {
+            assert!(describe(keys).is_err());
+            assert!(after(keys, before).is_err());
+        }
+        assert!(after("sensitive,required", 0x200).is_err());
+        assert!(after("required,modern", before | 0x40000).is_err());
     }
 }

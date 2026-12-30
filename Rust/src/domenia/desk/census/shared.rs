@@ -1,14 +1,12 @@
 //! Fusion explicite de constats par unité. Seuls les comptes et les empreintes
 //! circulent. Aucune identité ni cible ne peut être fournie par le fichier.
-use super::{
-    reconcile::{complete, unit_key},
-    *,
-};
+use super::{reconcile::complete, *};
 use serde::{Deserialize, Serialize};
 
 const FORMAT: &str = "waptext-ad-survey";
 const INVALID_SURVEY: &str =
     "Relevé de synchronisation invalide. Vérifiez le format, la branche, les unités et les dates.";
+const INCOMPATIBLE: &str = "Relevé précédent incompatible. Vérifiez la branche, les unités et l’horloge. Les écarts avec ce relevé sont indisponibles.";
 const MAX_BYTES: usize = 32768;
 
 #[derive(Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -26,6 +24,18 @@ struct Survey {
     version: u8,
     scope: String,
     units: Vec<Observation>,
+}
+enum Current {
+    Ready(Survey),
+    LocalOnly(Survey),
+}
+impl Current {
+    fn ready(self) -> Result<Survey, String> {
+        match self {
+            Self::Ready(survey) => Ok(survey),
+            Self::LocalOnly(_) => Err(INCOMPATIBLE.into()),
+        }
+    }
 }
 impl Survey {
     fn local(snap: &Value) -> Result<Self, String> {
@@ -111,17 +121,21 @@ impl Survey {
         }
         Ok((wins, ties))
     }
-    fn latest(doc: &Value) -> Result<Self, String> {
-        let mut merged = Self::local(&doc["snapshots"][0])?;
-        merged.validate()?;
-        // Un changement de racine ou de structure repart du constat local.
+    fn latest(doc: &Value) -> Result<Current, String> {
+        let local = Self::local(&doc["snapshots"][0])?;
+        local.validate()?;
+        if doc["survey"].is_null() && doc["surveyAt"].is_null() {
+            return Ok(Current::Ready(local));
+        }
+        // Une fusion interrompue a pu remplacer les premières unités du candidat.
+        // Garder le constat local intact pour un nouveau départ explicite.
         if let Ok(previous) = serde_json::from_value::<Self>(doc["survey"].clone()) {
-            let mut candidate = merged.clone();
+            let mut candidate = local.clone();
             if candidate.combine(previous).is_ok() {
-                merged = candidate;
+                return Ok(Current::Ready(candidate));
             }
         }
-        Ok(merged)
+        Ok(Current::LocalOnly(local))
     }
     fn differences(&self, snap: &Value) -> Result<Vec<usize>, String> {
         let local = Self::local(snap)?;
@@ -142,11 +156,20 @@ impl Survey {
 }
 
 pub(super) fn export(doc: &Value) -> Result<String, String> {
-    serde_json::to_string_pretty(&Survey::latest(doc)?).map_err(|_| INVALID_SURVEY.into())
+    serde_json::to_string_pretty(&Survey::latest(doc)?.ready()?).map_err(|_| INVALID_SURVEY.into())
+}
+pub(super) fn export_local(doc: &Value) -> Result<String, String> {
+    let Current::LocalOnly(local) = Survey::latest(doc)? else {
+        return Err(STALE.into());
+    };
+    serde_json::to_string_pretty(&local).map_err(|_| INVALID_SURVEY.into())
 }
 pub(super) fn plan(doc: &Value, body: &str) -> Data {
     let snap = &doc["snapshots"][0];
-    let mut latest = Survey::latest(doc)?;
+    let (mut latest, replacing) = match Survey::latest(doc)? {
+        Current::Ready(survey) => (survey, false),
+        Current::LocalOnly(local) => (local, true),
+    };
     let (updated, ties) = latest.combine(Survey::parse(body)?)?;
     let diff = latest.differences(snap)?;
     let mut preview=format!("Fusionner le relevé privé de {} unités ?\n{updated} observations plus récentes · {ties} divergences à date égale conservées localement.\n{} unités à relire avec votre compte. Les fiches locales et leurs dates restent intactes. Aucune publication automatique.",latest.units.len(),diff.len());
@@ -160,7 +183,9 @@ pub(super) fn plan(doc: &Value, body: &str) -> Data {
             date(&json!(item.at))
         );
     }
-    if doc["survey"].is_object() {
+    if replacing {
+        let _ = write!(preview, "\n{INCOMPATIBLE} La confirmation remplacera le relevé précédent en utilisant uniquement la copie locale et le fichier choisi.");
+    } else if doc["survey"].is_object() {
         preview.push_str(
             "\nLe relevé partagé précédent sera remplacé. Les autres copies restent disponibles.",
         );
@@ -168,14 +193,25 @@ pub(super) fn plan(doc: &Value, body: &str) -> Data {
     Ok(json!({"survey":latest,"preview":preview}))
 }
 pub(super) fn differences(doc: &Value) -> Result<Vec<usize>, String> {
-    Survey::latest(doc)?.differences(&doc["snapshots"][0])
+    Survey::latest(doc)?
+        .ready()?
+        .differences(&doc["snapshots"][0])
 }
 pub(super) fn render(s: &mut String, doc: &Value) {
-    s.push_str(r#"<details><summary>Fusionner les relevés de plusieurs consoles</summary><p class="note">Échangez un fichier privé sans noms ni chemins. La date la plus récente l’emporte par unité. Les fiches restent issues de vos propres lectures.</p><div class="actions"><button class="outline" data-op="deskCensusExport" data-key="survey">Préparer le relevé fusionné</button><button class="outline" data-op="deskCensusOpen" data-key="survey">Comparer un relevé</button></div>"#);
-    if let Some(at) = doc["surveyAt"].as_i64() {
-        let snap = &doc["snapshots"][0];
-        if doc["survey"]["scope"] == unit_key(&snap["units"][0]) {
-            if let Ok(diff) = differences(doc) {
+    s.push_str(r#"<details><summary>Fusionner les relevés de plusieurs consoles</summary><p class="note">Échangez un fichier privé sans noms ni chemins. La date la plus récente l’emporte par unité. Les fiches restent issues de vos propres lectures.</p>"#);
+    match Survey::latest(doc) {
+        Ok(Current::LocalOnly(_)) => {
+            let _ = write!(
+                s,
+                r#"<p class="warning">{INCOMPATIBLE} Comparez un nouveau relevé pour reprendre la fusion.</p><div class="actions"><button class="outline" data-op="deskCensusExport" data-key="localSurvey">Préparer le relevé local seul</button>"#
+            );
+        }
+        Ok(Current::Ready(survey)) => {
+            if let Some(at) = doc["surveyAt"].as_i64() {
+                let Ok(diff) = survey.differences(&doc["snapshots"][0]) else {
+                    let _ = write!(s, "<p>{INCOMPATIBLE}</p></details>");
+                    return;
+                };
                 let _ = write!(
                     s,
                     "<p>Dernière fusion le {} · {} unité(s) en écart</p>",
@@ -186,7 +222,12 @@ pub(super) fn render(s: &mut String, doc: &Value) {
                     s.push_str(r#"<button class="soft" data-op="deskCensusPlan" data-key="survey">Préparer la relecture des écarts</button>"#);
                 }
             }
+            s.push_str(r#"<div class="actions"><button class="outline" data-op="deskCensusExport" data-key="survey">Préparer le relevé fusionné</button>"#);
+        }
+        Err(_) => {
+            let _ = write!(s, "<p>{INVALID_SURVEY}</p></details>");
+            return;
         }
     }
-    s.push_str("</details>");
+    s.push_str(r#"<button class="outline" data-op="deskCensusOpen" data-key="survey">Comparer un relevé</button></div></details>"#);
 }
