@@ -111,6 +111,17 @@ fn feature(op: &str) -> Option<&'static str> {
         | "deskTemplateApply"
         | "deskTemplateRestore" => "adLibrary",
         "deskTicket" | "deskPin" | "deskNote" => "adTicket",
+        "deskProcedures"
+        | "deskProcedureTemplate"
+        | "deskProcedureApply"
+        | "deskProcedureRestore"
+        | "deskProcedureUse"
+        | "deskProcedureFocus"
+        | "deskProcedureStep"
+        | "deskProcedureNote"
+        | "deskProcedureBefore"
+        | "deskProcedureAfter"
+        | "deskProcedureFinish" => "adProcedures",
         "deskAssignments" | "deskAssign" | "deskImport" | "deskImportApply" | "deskUndo" => {
             "adAssignments"
         }
@@ -133,6 +144,7 @@ fn category(op: &str) -> Option<&'static str> {
         "adIndex" => "index",
         "adCollect" => "campaign",
         "adTicket" => "ticket",
+        "adProcedures" => "procedures",
         "adAssignments" => "assign",
         "adLibrary" => "library",
         "adMaintenance" => "settings",
@@ -193,7 +205,13 @@ impl State {
         let (rev, mut doc) = fetch(read)?;
         let source = matches!(
             op,
-            "deskBase" | "deskSave" | "deskQueue" | "deskPin" | "deskTemplate"
+            "deskBase"
+                | "deskSave"
+                | "deskQueue"
+                | "deskPin"
+                | "deskTemplate"
+                | "deskProcedureBefore"
+                | "deskProcedureAfter"
         );
         let opening = matches!(
             op,
@@ -204,6 +222,7 @@ impl State {
                 | "deskAssignments"
                 | "deskCampaign"
                 | "deskTicket"
+                | "deskProcedures"
                 | "deskAudit"
         );
         if !opening
@@ -392,7 +411,14 @@ impl State {
                 let k = field(input, "family");
                 if !matches!(
                     k,
-                    "snapshots" | "campaign" | "templates" | "ticket" | "links" | "measurements"
+                    "snapshots"
+                        | "campaign"
+                        | "templates"
+                        | "ticket"
+                        | "links"
+                        | "measurements"
+                        | "procedures"
+                        | "runs"
                 ) {
                     return Err(STALE.into());
                 }
@@ -407,9 +433,12 @@ impl State {
             }
             "deskPurgeApply" => {
                 let item = consume(prior, op)?;
-                doc.as_object_mut()
-                    .ok_or(INVALID)?
-                    .remove(field(&item, "field"));
+                let family = field(&item, "field");
+                let entries = doc.as_object_mut().ok_or(INVALID)?;
+                entries.remove(family);
+                if family == "runs" {
+                    entries.remove("activeRun");
+                }
                 self.desk.detail = None;
                 self.desk.page = 0;
                 notice = "Rubrique locale effacée.".into();
@@ -436,8 +465,22 @@ impl State {
                 notice = result;
                 modified = true
             }
-            "deskPin" | "deskNote" | "deskImport" | "deskAssign" | "deskImportApply"
-            | "deskUndo" => {
+            "deskPin"
+            | "deskNote"
+            | "deskImport"
+            | "deskAssign"
+            | "deskImportApply"
+            | "deskUndo"
+            | "deskProcedureTemplate"
+            | "deskProcedureApply"
+            | "deskProcedureRestore"
+            | "deskProcedureUse"
+            | "deskProcedureFocus"
+            | "deskProcedureStep"
+            | "deskProcedureNote"
+            | "deskProcedureBefore"
+            | "deskProcedureAfter"
+            | "deskProcedureFinish" => {
                 let (changed, msg, pending) = self.support_action(&mut doc, input, prior, index)?;
                 notice = msg;
                 modified = changed;
@@ -485,6 +528,8 @@ fn family_label(k: &str) -> &'static str {
         "links" => "Affectations et historique",
         "campaign" => "Campagne",
         "measurements" => "Mesures de collecte",
+        "procedures" => "Procédures guidées",
+        "runs" => "Suivis de procédures",
         _ => "Données locales",
     }
 }

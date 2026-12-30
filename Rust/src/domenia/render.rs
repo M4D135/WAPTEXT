@@ -1023,7 +1023,7 @@ impl State {
             self.render_lockouts(row, out);
             self.object_history(out, row);
             self.compare_detail(out, row);
-            out.push_str(r#"<div class="actions"><button class="outline" data-op="saveCard">Conserver pour comparaison</button><button class="outline" data-op="deskPin">Épingler au dossier</button><button class="link" data-op="records">Ouvrir les relevés locaux</button></div>"#);
+            out.push_str(r#"<div class="actions"><button class="outline" data-op="saveCard">Conserver pour comparaison</button><button class="outline" data-op="deskPin">Épingler au dossier</button><button class="outline" data-op="deskProcedureBefore">Constat avant (procédure)</button><button class="outline" data-op="deskProcedureAfter">Constat après (procédure)</button><button class="link" data-op="records">Ouvrir les relevés locaux</button></div>"#);
             let _ = write!(
                 out,
                 r#"<form class="actions"><label class="field fill"><span>Relations directes</span>

@@ -67,8 +67,44 @@
   const save=make('button','Comparer et enregistrer','outline');
   save.type='button';save.dataset.op='deskTemplate';target.closest('label').nextElementSibling.append(save)
  }
+ function procedureEditor(editor){
+  if(editor.querySelector('.ad-step-helper'))return;
+  const target=editor.querySelector('textarea[name=steps]');
+  if(!target)return;
+  const helper=make('div','','actions ad-step-helper');
+  const phase=select('Phase de l’étape',[['diagnostic','Diagnostic'],['intervention','Intervention'],['controle','Contrôle']]);
+  const title=make('input');
+  title.type='text';title.maxLength=128;title.placeholder='Libellé d’étape sans point-virgule';
+  title.setAttribute('aria-label','Libellé d’étape à insérer');
+  const msg=make('small');msg.setAttribute('role','status');
+  const insert=()=>{
+   const text=title.value.trim();
+   if(!text||text.includes(';')){
+    msg.textContent='Saisissez un libellé d’étape sans point-virgule.';title.focus();return
+   }
+   const existing=target.value.split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
+   if(existing.length>=12){msg.textContent='Douze étapes au maximum par modèle.';return}
+   existing.push(phase.value+';'+text);
+   target.value=existing.join('\n');
+   title.value='';msg.textContent='Étape ajoutée au brouillon ('+existing.length+' / 12).';
+   title.focus()
+  };
+  title.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();e.stopPropagation();insert()}};
+  helper.append(phase,title,button('Insérer l’étape',insert));
+  target.closest('label').before(helper,msg)
+ }
+ function focusCancel(root){
+  if(!root.isConnected||page!=='Annuaire'||window.wxBusy()||document.querySelector('dialog[open]'))return;
+  const plan=[...root.querySelectorAll('.ad-desk .ws-alert button[data-op=deskCancel]')].find(
+   b=>!b.disabled&&!b.closest('[inert],[hidden]')&&b.getClientRects().length>0);
+  if(!plan)return;
+  plan.focus({preventScroll:true});
+  plan.scrollIntoView({block:'nearest'})
+ }
  function render(root,previous){
   const ldap=root.querySelector('.ad-ldap');if(ldap)builder(ldap,draft(previous));
+  const editor=root.querySelector('.ad-procedure-editor');
+  if(editor&&window.wxFeatures?.can('adProcedures')!==false)procedureEditor(editor);
   for(const panel of root.querySelectorAll('.ad-attributes')){
    const form=panel.closest('form'),fields=form.elements.namedItem('field');
    const value=form.elements.namedItem('value'),clear=form.elements.namedItem('clear');
@@ -82,8 +118,21 @@
    fields.addEventListener('change',()=>{value.value='';clear.checked=false;update()});
    update()
   }
-  const plan=root.querySelector('.ad-desk .ws-alert button[data-op=deskCancel]');
-  if(plan)plan.focus({preventScroll:true})
+  if(root.querySelector('.ad-desk .ws-alert button[data-op=deskCancel]'))queueMicrotask(()=>focusCancel(root))
  }
+ document.head.append(make('style',`
+ #Annuaire .ad-section-procedures :is(.ad-procedure-run,.ad-step-row,button,code,li){min-width:0;max-width:100%;overflow-wrap:anywhere}
+ #Annuaire .ad-section-procedures :is(button,code){white-space:normal}
+ #Annuaire .ad-procedure-run progress{width:100%;accent-color:var(--wx-accent)}
+ #Annuaire .ad-step-row{padding:6px 0;border-bottom:1px solid var(--line);gap:8px}
+ #Annuaire .ad-step-row:last-child{border-bottom:0}
+ #Annuaire .ad-step-done>div>span:last-child{color:var(--teal);font-weight:600}
+ #Annuaire .ad-diff-grid{align-items:start}
+ #Annuaire .ad-diff-added{color:var(--teal);font-weight:600}
+ #Annuaire .ad-diff-removed{color:var(--wx-warn);font-weight:600}
+ #Annuaire .ad-step-helper{margin-bottom:4px}
+ #Annuaire .ad-step-helper select{width:auto;max-width:100%}
+ #Annuaire .ad-step-helper input{flex:1 1 180px}
+ `));
  window.wxAdDesk={render}
 })();

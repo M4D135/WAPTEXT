@@ -19,6 +19,7 @@ impl Desk {
             ("assign", "deskAssignments", "Affectations"),
             ("campaign", "deskCampaign", "Collecte"),
             ("ticket", "deskTicket", "Assistance"),
+            ("procedures", "deskProcedures", "Procédures"),
             ("library", "deskLibrary", "Filtres LDAP"),
             ("settings", "deskSettings", "Entretien"),
         ] {
@@ -59,6 +60,7 @@ impl Desk {
             match self.family{
             "home"=>empty(s,"Pour conserver des objets ou préparer une collecte, lancez une recherche dans l’explorateur. Depuis une fiche détaillée, épinglez un constat au dossier d’assistance. Retrouvez ici vos données locales sans contacter le serveur."),
             "ticket"=>ticket(s,d),
+            "procedures"=>procedures(s,d),
             "settings"=>settings(s,d),
             "assign"=>assignments(s,d,index),
             "library"=>templates(s,d),
@@ -278,13 +280,303 @@ fn templates(s: &mut String, d: &Value) {
     }
 }
 fn ticket(s: &mut String, d: &Value) {
-    s.push_str(r#"<h3>Dossier d’assistance</h3><p>Depuis la fiche détaillée, épinglez un constat avant l’intervention, puis un second après relecture. Le dossier compare les états sur le même identifiant. Relisez le contenu avant de le transmettre.</p><form class="stack"><select aria-label="Étape" name="phase"><option value="diagnostic">Diagnostic</option><option value="intervention">Intervention</option><option value="controle">Contrôle</option></select><label class="field">Note sans mot de passe ni donnée confidentielle<textarea name="note" rows="3" required maxlength="800"></textarea></label><button class="soft" data-op="deskNote">Ajouter au dossier</button></form>"#);
+    s.push_str(r#"<h3>Dossier d’assistance</h3><p>Depuis la fiche détaillée, épinglez un constat avant l’intervention, puis un second après relecture. Le dossier compare les états sur le même identifiant et intègre les suivis de procédures enregistrés. Relisez le contenu avant de le transmettre.</p><form class="stack"><select aria-label="Étape" name="phase"><option value="diagnostic">Diagnostic</option><option value="intervention">Intervention</option><option value="controle">Contrôle</option></select><label class="field">Note sans mot de passe ni donnée confidentielle<textarea name="note" rows="3" required maxlength="800"></textarea></label><button class="soft" data-op="deskNote">Ajouter au dossier</button></form>"#);
     let _ = write!(
         s,
         r#"<label class="field">Compte rendu à copier · {} / 50 entrées<textarea readonly rows="11">{}</textarea></label><small>Pour ouvrir un nouveau dossier, copiez le compte rendu puis effacez le dossier dans Entretien.</small>"#,
         list(d, "ticket").len(),
         e(&support::report(d))
     );
+}
+fn constat_card(s: &mut String, heading: &str, c: &Value, hint: &str) {
+    let _ = write!(s, r#"<div class="inset stack"><h4>{heading}</h4>"#);
+    if c.is_null() {
+        empty(s, hint);
+        s.push_str("</div>");
+        return;
+    }
+    let _ = write!(
+        s,
+        r#"<small>{}</small><p><strong>{}</strong> · {}</p><code class="mono">{}</code><dl class="ws-grid"><div><dt>Actif</dt><dd>{}</dd></div><div><dt>Verrouillé</dt><dd>{}</dd></div><div><dt>Groupes directs</dt><dd>{}</dd></div><div><dt>Postes WAPT</dt><dd>{}</dd></div></dl>"#,
+        date(&c["at"]),
+        e(field(c, "name")),
+        e(field(c, "account")),
+        e(field(c, "dn")),
+        e(&support::value_label(&c["enabled"])),
+        e(&support::value_label(&c["locked"])),
+        e(&support::value_label(&c["groups"])),
+        e(&support::value_label(&c["observations"]))
+    );
+    if !field(c, "primaryGroup").is_empty() {
+        let _ = write!(
+            s,
+            r#"<small>Groupe principal · {}</small>"#,
+            e(field(c, "primaryGroup"))
+        );
+    }
+    let assigned = support::strings_joined(&c["assignments"]);
+    if assigned != "aucune" {
+        let _ = write!(
+            s,
+            r#"<small>Affectations déclarées · {}</small>"#,
+            e(&assigned)
+        );
+    }
+    if c["partial"] == true {
+        empty(
+            s,
+            "Liste de groupes partielle ou indisponible lors de cette lecture.",
+        );
+    }
+    s.push_str("</div>");
+}
+fn procedures(s: &mut String, d: &Value) {
+    s.push_str(r#"<h3>Procédures guidées de support</h3><p>Modèles réutilisables et suivis locaux du profil Windows. Chaque étape est cochée manuellement après vérification et n’exécute aucune commande. Depuis une fiche détaillée de l’explorateur AD, capturez un constat avant puis après intervention sur la même identité (GUID). Les 20 dernières versions de modèles et les 10 derniers suivis sont conservés.</p>"#);
+    let runs = list(d, "runs");
+    if runs.is_empty() {
+        empty(
+            s,
+            "Aucun suivi actif. Démarrez une procédure prête à l’emploi ou un modèle personnalisé ci-dessous.",
+        );
+    } else {
+        let active_idx = support::active_run_index(d).unwrap_or(0);
+        let _ = write!(
+            s,
+            r#"<div class="between"><h4>Suivis enregistrés · {} / 10</h4><small>Sélectionnez un dossier pour le consulter ou y rattacher un constat avant/après.</small></div><div class="actions">"#,
+            runs.len()
+        );
+        for (ri, run) in runs.iter().enumerate() {
+            let steps = list(run, "steps");
+            let done = steps.iter().filter(|x| x["done"] == true).count();
+            let selected = ri == active_idx;
+            let class = if selected { "soft" } else { "outline" };
+            let subject = field(run, "subject");
+            let caption = if subject.is_empty() {
+                format!(
+                    "{} · {} · {done}/{}",
+                    field(run, "template"),
+                    field(run, "status"),
+                    steps.len()
+                )
+            } else {
+                format!(
+                    "{subject} · {} · {} · {done}/{}",
+                    field(run, "template"),
+                    field(run, "status"),
+                    steps.len()
+                )
+            };
+            let _ = write!(
+                s,
+                r#"<button class="{class}" data-op="deskProcedureFocus" data-key="{ri}" aria-pressed="{selected}">{}</button>"#,
+                e(&caption)
+            );
+        }
+        s.push_str("</div>");
+        let run = &runs[active_idx];
+        let steps = list(run, "steps");
+        let done = steps.iter().filter(|x| x["done"] == true).count();
+        let finished = run["status"] == "Terminée";
+        let version = match run["v"].as_u64().unwrap_or_default() {
+            0 => String::from("Modèle inclus"),
+            v => format!("v{v}"),
+        };
+        let _ = write!(
+            s,
+            r#"<div class="card stack ad-procedure-run"><div class="between"><div><h4>{} · {version}</h4>"#,
+            e(field(run, "template"))
+        );
+        if !field(run, "subject").is_empty() {
+            let _ = write!(s, "<p>Référence · {}</p>", e(field(run, "subject")));
+        }
+        let _ = write!(
+            s,
+            r#"<small>Début · {}"#,
+            date(&run["at"])
+        );
+        if run["finishedAt"].is_i64() {
+            let _ = write!(s, " · Fin · {}", date(&run["finishedAt"]));
+        }
+        let _ = write!(
+            s,
+            r#"</small></div><span class="tag{}">{} · {done}/{} étapes</span></div><progress max="{}" value="{done}" aria-label="Progression de la procédure"></progress>"#,
+            if finished { " ok" } else { " blue" },
+            e(field(run, "status")),
+            steps.len(),
+            steps.len().max(1)
+        );
+        if !field(run, "goal").is_empty() {
+            let _ = write!(s, "<p>{}</p>", e(field(run, "goal")));
+        }
+        s.push_str(r#"<div class="ws-pair ad-diff-grid">"#);
+        constat_card(
+            s,
+            "Constat avant",
+            &run["before"],
+            "Ouvrez une fiche détaillée dans l’explorateur AD puis cliquez sur « Constat avant (procédure) ».",
+        );
+        constat_card(
+            s,
+            "Constat après",
+            &run["after"],
+            "Après intervention, relisez la même fiche dans l’explorateur AD puis cliquez sur « Constat après (procédure) ».",
+        );
+        s.push_str("</div>");
+        if let Some(diff) = support::constat_diff(&run["before"], &run["after"]) {
+            s.push_str(r#"<div class="inset stack"><h4>Comparaison avant → après</h4>"#);
+            if diff.state_changes.is_empty()
+                && diff.groups_added.is_empty()
+                && diff.groups_removed.is_empty()
+            {
+                empty(s, "Aucun écart constaté sur les champs suivis entre les deux lectures.");
+            } else {
+                s.push_str("<ul>");
+                for change in &diff.state_changes {
+                    let _ = write!(s, "<li>{}</li>", e(change));
+                }
+                for added in &diff.groups_added {
+                    let _ = write!(
+                        s,
+                        r#"<li class="ad-diff-added">Groupe ajouté · <span class="mono">{}</span></li>"#,
+                        e(added)
+                    );
+                }
+                for removed in &diff.groups_removed {
+                    let _ = write!(
+                        s,
+                        r#"<li class="ad-diff-removed">Groupe retiré · <span class="mono">{}</span></li>"#,
+                        e(removed)
+                    );
+                }
+                s.push_str("</ul>");
+            }
+            if diff.partial {
+                empty(
+                    s,
+                    "Liste de groupes partielle sur au moins un constat. Confirmez les écarts dans l’annuaire.",
+                );
+            }
+            s.push_str("</div>");
+        }
+        s.push_str(r#"<div class="stack"><h4>Étapes du suivi</h4>"#);
+        for (si, step) in steps.iter().enumerate() {
+            let is_done = step["done"] == true;
+            let disabled = if finished { " disabled" } else { "" };
+            let _ = write!(
+                s,
+                r#"<div class="between ad-step-row{}"><div class="actions"><button class="{}" data-op="deskProcedureStep" data-key="{}" aria-pressed="{is_done}"{disabled}>{}</button><span class="tag">{}</span><span>{}</span></div>"#,
+                if is_done { " ad-step-done" } else { "" },
+                if is_done { "soft" } else { "outline" },
+                active_idx * 16 + si,
+                if is_done { "Fait" } else { "À faire" },
+                e(field(step, "phase")),
+                e(field(step, "title"))
+            );
+            if is_done && step["at"].is_i64() {
+                let _ = write!(s, "<small>{}</small>", date(&step["at"]));
+            }
+            s.push_str("</div>");
+        }
+        s.push_str("</div>");
+        if !finished {
+            let can_finish = done == steps.len() && !steps.is_empty();
+            let disabled = if can_finish { "" } else { " disabled" };
+            let _ = write!(
+                s,
+                r#"<div class="actions"><button class="gradient" data-op="deskProcedureFinish" data-key="{active_idx}"{disabled}>Clôturer le suivi</button>"#
+            );
+            if !can_finish {
+                s.push_str("<small>Cochez toutes les étapes après vérification avant de clôturer.</small>");
+            }
+            s.push_str("</div>");
+            let _ = write!(
+                s,
+                r#"<form class="stack"><div class="actions"><select aria-label="Phase de la note" name="phase"><option value="diagnostic">Diagnostic</option><option value="intervention">Intervention</option><option value="controle">Contrôle</option></select></div><label class="field">Note du suivi (sans mot de passe ni donnée confidentielle)<textarea name="note" rows="2" required maxlength="800"></textarea></label><button class="soft" data-op="deskProcedureNote" data-key="{active_idx}">Ajouter une note au suivi</button></form>"#
+            );
+        }
+        let notes = list(run, "notes");
+        if !notes.is_empty() {
+            let _ = write!(s, "<details open><summary>Notes du suivi · {} / 20</summary><ul>", notes.len());
+            for n in notes {
+                let _ = write!(
+                    s,
+                    "<li><small>{} · {}</small> · {}</li>",
+                    date(&n["at"]),
+                    e(field(n, "phase")),
+                    e(field(n, "note"))
+                );
+            }
+            s.push_str("</ul></details>");
+        }
+        let _ = write!(
+            s,
+            r#"<label class="field">Compte rendu intégré à copier · {} / 10 suivis<textarea readonly rows="12" aria-label="Compte rendu intégré de la procédure">{}</textarea></label><small>Ce suivi est également inclus dans le compte rendu global d’Assistance. Utilisez Entretien pour purger les modèles ou les suivis séparément.</small></div>"#,
+            runs.len(),
+            e(&support::run_report(run))
+        );
+    }
+    let presets_open = if runs.is_empty() { " open" } else { "" };
+    let _ = write!(
+        s,
+        r#"<details class="ad-procedure-presets"{presets_open}><summary>Procédures prêtes à l’emploi · {} modèles</summary><div class="stack">"#,
+        support::PRESETS.len()
+    );
+    for (pi, preset) in support::PRESETS.iter().enumerate() {
+        let _ = write!(
+            s,
+            r#"<div class="inset stack"><h4>{}</h4><p>{}</p><ol>"#,
+            e(preset.name),
+            e(preset.goal)
+        );
+        for (phase, title) in preset.steps {
+            let _ = write!(s, "<li><strong>{}</strong> · {}</li>", e(phase), e(title));
+        }
+        let _ = write!(
+            s,
+            r#"</ol><form class="actions"><input type="hidden" name="preset" value="{pi}"><label class="field grow"><span>Référence du dossier · facultatif</span><input name="subject" maxlength="64" placeholder="Ex. Ticket 2026-042"></label><button class="soft" data-op="deskProcedureUse">Démarrer ce suivi</button></form></div>"#
+        );
+    }
+    s.push_str("</div></details>");
+    s.push_str(r#"<details class="ad-procedure-editor"><summary>Créer ou réviser un modèle réutilisable</summary><form class="stack"><label class="field"><span>Titre du modèle</span><input name="title" maxlength="64" required placeholder="Ex. Vérification d’accès applicatif"></label><label class="field"><span>Objectif · facultatif</span><input name="goal" maxlength="160" placeholder="Finalité et résultat vérifiable"></label><label class="field"><span>Étapes · phase;titre, une par ligne (12 maximum)</span><textarea name="steps" rows="5" maxlength="4000" required placeholder="diagnostic;Relire la fiche et épingler le constat avant&#10;intervention;Appliquer la correction validée&#10;controle;Relire la fiche et comparer avant/après"></textarea></label><small>Phases admises · diagnostic, intervention, controle. Texte uniquement, aucune commande ni secret.</small><button class="soft" data-op="deskProcedureTemplate">Vérifier et comparer le modèle</button></form></details>"#);
+    let templates = list(d, "procedures");
+    if !templates.is_empty() {
+        let _ = write!(s, "<h4>Modèles personnalisés · {} / 20 versions</h4>", templates.len());
+        let mut names = BTreeSet::new();
+        for (i, item) in templates.iter().enumerate() {
+            let current = names.insert(field(item, "name"));
+            let _ = write!(
+                s,
+                r#"<details><summary>{} · v{} · {} · {} étapes{}</summary>"#,
+                e(field(item, "name")),
+                item["v"].as_u64().unwrap_or_default(),
+                date(&item["at"]),
+                list(item, "steps").len(),
+                if current { " · Actif" } else { "" }
+            );
+            if !field(item, "goal").is_empty() {
+                let _ = write!(s, "<p>{}</p>", e(field(item, "goal")));
+            }
+            s.push_str("<ol>");
+            for step in list(item, "steps") {
+                let _ = write!(
+                    s,
+                    "<li><strong>{}</strong> · {}</li>",
+                    e(field(step, "phase")),
+                    e(field(step, "title"))
+                );
+            }
+            let _ = write!(
+                s,
+                r#"</ol><form class="actions"><label class="field grow"><span>Référence du dossier · facultatif</span><input name="subject" maxlength="64" placeholder="Ex. Ticket 2026-042"></label><button class="soft" data-op="deskProcedureUse" data-key="{i}">Démarrer un suivi</button></form>"#
+            );
+            if !current {
+                s.push_str(r#"<div class="actions">"#);
+                button(s, "deskProcedureRestore", i, "Comparer pour restaurer");
+                s.push_str("</div>");
+            }
+            s.push_str("</details>");
+        }
+    }
 }
 fn assignments(s: &mut String, d: &Value, index: &Index) {
     s.push_str(r#"<h3>Affectations déclarées</h3><p>Conservez les utilisateurs et postes concernés dans les copies hors connexion. Indiquez leur nom exact, compte ou GUID. Les observations WAPT restent distinctes de votre déclaration.</p>
@@ -435,6 +727,8 @@ fn settings(s: &mut String, d: &Value) {
         "campaign",
         "links",
         "ticket",
+        "procedures",
+        "runs",
         "measurements",
     ] {
         let _ = write!(s, r#"<option value="{k}">{}</option>"#, family_label(k));

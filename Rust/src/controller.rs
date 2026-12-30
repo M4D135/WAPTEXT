@@ -884,6 +884,7 @@ mod tests {
             ("ouDelete", ["prepareOuDelete", "ouDelete"]),
             ("groupDelete", ["prepareGroupDelete", "groupDelete"]),
             ("groupCreate", ["prepareGroupCreate", "groupCreate"]),
+            ("adProcedures", ["deskProcedures", "deskProcedureUse"]),
         ] {
             let mut host = Controller::new(Path::new("."), Launch::default());
             host.disabled = json!([feature]);
@@ -893,6 +894,26 @@ mod tests {
                 assert!(host.review(&mut v).unwrap_err().contains("désactivée"));
             }
         }
+        let mut host = Controller::new(Path::new("."), Launch::default());
+        host.disabled = json!(["adProcedures"]);
+        for op in [
+            "deskProcedureTemplate",
+            "deskProcedureApply",
+            "deskProcedureRestore",
+            "deskProcedureFocus",
+            "deskProcedureStep",
+            "deskProcedureNote",
+            "deskProcedureBefore",
+            "deskProcedureAfter",
+            "deskProcedureFinish",
+        ] {
+            let mut v =
+                json!({"action":"Studio","module":"Annuaire","revision":0,"form":{"op":op}});
+            assert!(host.review(&mut v).unwrap_err().contains("désactivée"));
+        }
+        let mut ticket =
+            json!({"action":"Studio","module":"Annuaire","revision":0,"form":{"op":"deskTicket"}});
+        assert!(host.review(&mut ticket).unwrap().is_none());
     }
 
     #[test]

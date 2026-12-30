@@ -17,7 +17,11 @@ function source(){
 function bridge(views){
  const {users}=views;
  const deskViews={desk:'deskHome',deskSave:'deskSaved',deskIndex:'deskSaved',deskFilter:'deskFilter',
-  deskTicket:'deskTicket',deskNote:'deskNote',deskSettings:'deskPolicy',deskQueue:'deskQueue'};
+  deskTicket:'deskTicket',deskNote:'deskNote',deskSettings:'deskPolicy',deskQueue:'deskQueue',
+  deskProcedures:'deskProcedures',deskProcedureTemplate:'deskProcedurePreview',
+  deskProcedureApply:'deskProcedureSaved',deskProcedureUse:'deskProcedureRun',
+  deskProcedureBefore:'deskProcedureBefore',deskProcedureAfter:'deskProcedureAfter',
+  deskProcedureFinish:'deskProcedureDone'};
  const callbacks=[];
  const respond=(action,data,ok=true)=>setTimeout(()=>callbacks.forEach(f=>f({data:{action,data,ok,error:ok?'':'Annulé'}})),10);
  const studio=html=>respond('Studio',{...users,html});
@@ -43,6 +47,7 @@ function bridge(views){
    }
    if(action!=='Studio'||req.module!=='Annuaire'||req.revision!==0)throw new Error('Opération inattendue');
    window.sent.push(form);
+   if(form.op==='deskProcedureStep')return respond('Studio',views[form.key==='1'?'deskProcedureReady':'deskProcedureStep']);
    if(Object.hasOwn(deskViews,form.op))return respond('Studio',views[deskViews[form.op]]);
    switch(form.op){
     case 'open':case 'search':case 'adColumnsSave':case 'adDismiss':return studio(users.html);
@@ -151,8 +156,8 @@ function bridge(views){
   await command({op:'desk'});
   assert(await desk.isVisible());
   for(const [key,ops] of [
-   ['adIndex',['deskIndex','deskAudit']],['adTicket',['deskTicket']],['adCollect',['deskCampaign']],
-   ['adAssignments',['deskAssignments']],['adMaintenance',['deskSettings']],
+   ['adIndex',['deskIndex','deskAudit']],['adTicket',['deskTicket']],['adProcedures',['deskProcedures']],
+   ['adCollect',['deskCampaign']],['adAssignments',['deskAssignments']],['adMaintenance',['deskSettings']],
    ['adLibrary',['deskLibrary']],['ldapSearch',['deskLibrary']]
   ])await blocked(key,ops);
   await command({op:'search'});
@@ -187,8 +192,75 @@ function bridge(views){
   assert.deepEqual((await calls()).slice(start).map(f=>f.op),[
    'desk','search','deskSave','deskFilter','deskTicket','deskNote','deskSettings','search','deskQueue'
   ]);
+  await page.evaluate(()=>document.getElementById('wxFeatures').open=true);
+  await page.waitForFunction(()=>document.querySelector('[data-feature=adProcedures]'));
+  assert.equal(await page.locator('[data-feature=adProcedures]').count(),1);
+  const procStart=(await calls()).length;
+  await command({op:'deskProcedures'});
+  await prefs(['adProcedures']);
+  assert(await desk.locator('.ad-section-procedures').isHidden());
+  assert(await action('deskProcedures').isHidden());
+  assert(await action('deskTicket').isVisible());
+  for(const op of [
+   'deskProcedures','deskProcedureTemplate','deskProcedureApply','deskProcedureRestore',
+   'deskProcedureUse','deskProcedureFocus','deskProcedureStep','deskProcedureNote',
+   'deskProcedureBefore','deskProcedureAfter','deskProcedureFinish'
+  ])assert.equal(await page.evaluate(op=>send('Studio',{module:'Annuaire',revision:0,selected:[],form:{op}}),op),false);
+  await prefs([]);
+  assert(await desk.locator('.ad-section-procedures').isVisible());
+  const editor=desk.locator('.ad-procedure-editor');
+  await editor.locator(':scope > summary').click();
+  const helper=editor.locator('.ad-step-helper');
+  await helper.getByLabel('Phase de l’étape').selectOption('diagnostic');
+  await helper.getByLabel('Libellé d’étape à insérer').fill('Relire la fiche et épingler le constat avant');
+  await helper.getByRole('button',{name:'Insérer l’étape'}).click();
+  await helper.getByLabel('Phase de l’étape').selectOption('controle');
+  await helper.getByLabel('Libellé d’étape à insérer').fill('Relire la fiche et vérifier l’évolution');
+  await helper.getByRole('button',{name:'Insérer l’étape'}).click();
+  const stepsText='diagnostic;Relire la fiche et épingler le constat avant\ncontrole;Relire la fiche et vérifier l’évolution';
+  assert.equal(await editor.locator('[name=steps]').inputValue(),stepsText);
+  await editor.locator('[name=title]').fill('Revue d’accès');
+  await editor.locator('[name=goal]').fill('Contrôler les groupes avant et après');
+  await command({op:'deskProcedureTemplate',title:'Revue d’accès',goal:'Contrôler les groupes avant et après',steps:stepsText});
+  assert.equal(await page.evaluate(()=>document.activeElement?.dataset.op),'deskCancel');
+  await command({op:'deskProcedureApply'});
+  assert.match(await desk.textContent(),/Revue d’accès · v1/);
+  const savedTemplate=desk.locator('details').filter({hasText:'Revue d’accès · v1'});
+  await savedTemplate.locator(':scope > summary').click();
+  await savedTemplate.locator('[name=subject]').fill('Ticket 2026-042');
+  await command({op:'deskProcedureUse',key:'0',subject:'Ticket 2026-042'});
+  assert(await action('deskProcedureFinish').isDisabled());
+  assert.equal(await page.evaluate(()=>send('Studio',{module:'Annuaire',revision:0,selected:[],form:{op:'deskProcedureBefore'}})),true);
+  await page.waitForFunction(n=>sent.length>n&&!wxBusy(),procStart+4);
+  assert.match(await desk.textContent(),/Constat avant/);
+  await command({op:'deskProcedureStep',key:'0'});
+  assert.equal(await page.evaluate(()=>send('Studio',{module:'Annuaire',revision:0,selected:[],form:{op:'deskProcedureAfter'}})),true);
+  await page.waitForFunction(n=>sent.length>n&&!wxBusy(),procStart+6);
+  assert.match(await desk.textContent(),/Comparaison avant → après/);
+  assert.match(await desk.textContent(),/Groupe ajouté/);
+  assert.match(await desk.textContent(),/Groupe retiré/);
+  assert(await action('deskProcedureFinish').isDisabled());
+  await command({op:'deskProcedureStep',key:'1'});
+  assert(await action('deskProcedureFinish').isEnabled());
+  await command({op:'deskProcedureFinish',key:'0'});
+  const reportText=await desk.locator('textarea[readonly]').inputValue();
+  assert(reportText.includes('Revue d’accès'));
+  assert(reportText.includes('Ticket 2026-042'));
+  assert(reportText.includes('Actif · non → oui'));
+  assert(reportText.includes('Groupes ajoutés'));
+  assert(reportText.includes('Groupes retirés'));
+  assert(reportText.includes('Terminée'));
+  for(const width of [510,800,1366]){
+   await page.setViewportSize({width,height:850});
+   assert(await desk.evaluate(n=>n.scrollWidth<=n.clientWidth+1),'Procédures déborde à '+width)
+  }
+  await page.setViewportSize({width:1366,height:850});
+  assert.deepEqual((await calls()).slice(procStart).map(f=>f.op),[
+   'deskProcedures','deskProcedureTemplate','deskProcedureApply','deskProcedureUse',
+   'deskProcedureBefore','deskProcedureStep','deskProcedureAfter','deskProcedureStep','deskProcedureFinish'
+  ]);
   assert.equal(await page.locator('#confirmDialog[open]').count(),0);
   assert.deepEqual(errors,[]);
-  console.log('Annuaire · sélection, colonnes, bilan agrégé, confirmations individuelles et espace local validés sur données simulées.')
+  console.log('Annuaire · sélection, colonnes, bilan agrégé, confirmations individuelles, espace local et procédures guidées validés sur données simulées.')
  }finally{await browser.close()}
 })().catch(err=>{console.error(err);process.exitCode=1});
