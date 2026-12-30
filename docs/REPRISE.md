@@ -1,6 +1,10 @@
-# Reprise de WAPTEXT 3.5-16
+# Reprise de WAPTEXT 3.5-17
 
-État du 29 décembre 2026. Repartir du tag `v3.5-16` ou de la branche `dev/console-3.5` après vérification de leur contenu. La branche principale conserve la référence 3.4-1. Les configurations privées restent hors des sources et des archives publiques. Lire [le relais](../RELAIS-CODEX.md), [la matrice](PARITE.md) et [la recette](RECETTE-WINDOWS.md).
+État du 30 décembre 2026. Repartir du tag `v3.5-17` ou de la branche `dev/console-3.5` après vérification de leur contenu. La branche principale conserve la référence 3.4-1. Les configurations privées restent hors des sources et des archives publiques. Lire [le relais](../RELAIS-CODEX.md), [la matrice](PARITE.md) et [la recette](RECETTE-WINDOWS.md).
+
+## Connexion Windows
+
+La 3.5-17 isole la compatibilité avec le SSO de WAPT Enterprise 2.7.0.19718. Le contrat figure dans [Configuration](CONFIGURATION.md#connexion-windows-avec-wapt-27). Les tests `http::sso_tests` reproduisent les réponses sous HTTPS sur la boucle locale avec un ticket fictif. Valider séparément sur un domaine de recette avec un compte habilité avant généralisation. Les droits d’écriture restent inchangés.
 
 ## Reproduire sans serveur
 

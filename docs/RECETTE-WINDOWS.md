@@ -1,4 +1,23 @@
-# Recette Windows de WAPTEXT 3.5-16
+# Recette Windows de WAPTEXT 3.5-17
+
+Le 30 décembre 2026, la [compilation Windows x64](https://github.com/M4D135/WAPTEXT/actions/runs/52713393482) du [code d99f1d9](https://github.com/M4D135/WAPTEXT/commit/d99f1d9eff9a3886914fc2c82d3fa3835694ad99) a réussi avec 695 tests Rust, sept tests Python du moteur d’horaires et 50 suites JavaScript. Le compilateur signale un import inutilisé dans le lecteur de stratégie LDAP. Le ZIP contient 34 fichiers, dont trois exécutables et 16 recettes.
+
+## Connexion par session Windows
+
+Les tests Rust de `http::sso_tests` ouvrent une connexion HTTPS sur la boucle locale avec un certificat éphémère. Le ticket SSPI est fictif. La réponse reproduit le contrat WAPT Enterprise 2.7.0.19718. Le serveur de test exige un cookie propre à chaque étape et vérifie que les demandes suivantes ne renvoient pas le ticket.
+
+- La réponse de connexion sans en-tête d’authentification est suivie d’une vérification du serveur et de la session avant toute lecture de l’inventaire.
+- Un ping anonyme, un identifiant de serveur absent, une méthode, un compte ou une date différents interrompent le parcours.
+- Un jeton Negotiate illisible ou en double, une négociation interrompue et une réponse 2.6.1 sans preuve échouent.
+- Les contrôles de version des écritures restent actifs. Aucune opération sur un parc ni sur un compte de domaine réel.
+
+La [recette sur bureau Windows éphémère](https://github.com/M4D135/WAPTEXT/actions/runs/52715234368) a vérifié l’empreinte du ZIP, les dialogues de fichiers, les imports, l’export JSON et ZIP, le thème portable et la relecture des rattachements après réouverture.
+
+Le ZIP identique a également été relu sur un PC Windows de recette. Le lancement, les dialogues, la réouverture, les imports de sites, les rattachements, la persistance du thème, les contrôles d’interface et les 16 recettes CLI sur données fictives ont réussi.
+
+Pour la validation sur un domaine de recette, utiliser le même compte Windows dans la console officielle et WAPTEXT. Vérifier le nom DNS et la CA du profil puis choisir **Session Windows**. Contrôler l’identité affichée et le chargement du parc. Se déconnecter et recommencer. Ne joindre aucun en-tête, identifiant, cookie ou certificat au rapport. Ce contrôle avec un vrai ticket de domaine reste à effectuer.
+
+## Historique de recette de la 3.5-16
 
 Le 29 décembre 2026, [GitHub Actions sur Windows x64](https://github.com/M4D135/WAPTEXT/actions/runs/52606150832) a construit le [code f779433](https://github.com/M4D135/WAPTEXT/commit/f779433). Le [test sur le bureau Windows](https://github.com/M4D135/WAPTEXT/actions/runs/52609201127) réutilise le ZIP issu de cette compilation. La [recette 3.5-15](https://github.com/M4D135/WAPTEXT/blob/v3.5-15/docs/RECETTE-WINDOWS.md) reste disponible.
 

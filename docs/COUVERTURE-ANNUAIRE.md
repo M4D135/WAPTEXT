@@ -1,8 +1,8 @@
-# Couverture de l’annuaire dans WAPTEXT 3.5-16
+# Couverture de l’annuaire dans WAPTEXT 3.5-17
 
 Pour une intervention courante, partez de **Explorateur AD**, ouvrez une fiche et vérifiez ses groupes avant de rejoindre **Postes**. Pour conserver une copie hors connexion ou comparer deux constats, utilisez **Espace local**. Les principaux écarts concernent l’édition des attributs, les opérations en série, les stratégies appliquées et la synchronisation entre consoles.
 
-Le [guide de l’annuaire](ANNUAIRE.md) décrit les commandes. Cette comparaison complète la [matrice générale](PARITE.md) pour WAPTEXT 3.5-16. Elle s’appuie sur l’interface de référence **2.1.10**, son catalogue fonctionnel et sa documentation des écritures.
+Le [guide de l’annuaire](ANNUAIRE.md) décrit les commandes. Cette comparaison complète la [matrice générale](PARITE.md) pour WAPTEXT 3.5-17. Elle s’appuie sur l’interface de référence **2.1.10**, son catalogue fonctionnel et sa documentation des écritures.
 
 Sur les 167 modules de pages de la référence, 152 ont la même empreinte que dans la version 2.0.8 examinée auparavant. Les 15 modules modifiés ont été revus. La colonne **Référence** indique les modules concernés ou les identifiants du catalogue. La mention **Écritures** signale une opération décrite dans la documentation technique. Sa présence dans cette documentation ne garantit pas qu’une commande soit accessible dans chaque interface. Les règles signalées comme non raccordées ne sont pas comptées comme des parcours opérationnels.
 
