@@ -1,8 +1,8 @@
 # Sites et configuration portable
 
-[**Télécharger la version portable pour Windows x64**](https://github.com/M4D135/WAPTEXT/releases/download/v3.5-17/WAPTEXT-3.5-17-Portable-x64.zip)
+[**Télécharger la version portable pour Windows x64**](https://github.com/M4D135/WAPTEXT/releases/download/v3.5-18/WAPTEXT-3.5-18-Portable-x64.zip)
 
-La version 3.5-17 tient dans **une seule archive**. Extrayez tout le ZIP dans un dossier Windows local accessible en écriture. Conservez les ressources Web, les chargeurs WebView2 et les licences à leur emplacement. Le moteur WebView2 Evergreen x64 doit être disponible. La préparation hors ligne fonctionne sans serveur WAPT ni droit administrateur. Pour compléter les codes depuis Active Directory, utilisez un poste Windows du domaine concerné avec accès en lecture aux unités de sites.
+La version 3.5-18 tient dans **une seule archive**. Extrayez tout le ZIP dans un dossier Windows local accessible en écriture. Conservez les ressources Web, les chargeurs WebView2 et les licences à leur emplacement. Le moteur WebView2 Evergreen x64 doit être disponible. La préparation hors ligne fonctionne sans serveur WAPT ni droit administrateur. Pour compléter les codes depuis Active Directory, utilisez un poste Windows du domaine concerné avec accès en lecture aux unités de sites.
 
 | Besoin | Programme du dossier extrait |
 | --- | --- |
@@ -14,13 +14,29 @@ La version 3.5-17 tient dans **une seule archive**. Extrayez tout le ZIP dans un
 
 Dans **Connexion WAPT**, vérifiez le nom DNS complet et le certificat HTTPS, choisissez **Session Windows** et cliquez sur **Se connecter**. WAPTEXT utilise le compte Windows courant via SSPI. Il ne consulte aucun mot de passe mémorisé dans ce mode.
 
-Depuis [WAPT 2.7](https://www.wapt.fr/fr/doc-2.7/wapt-changelog.html), le serveur peut traiter Kerberos directement. Le paquet officiel 2.7.0.19718 renvoie alors une session valide sans en-tête final `WWW-Authenticate`. La 3.5-17 distingue les deux parcours.
+Depuis [WAPT 2.7](https://www.wapt.fr/fr/doc-2.7/wapt-changelog.html), le serveur peut traiter Kerberos directement. Le paquet officiel 2.7.0.19718 renvoie alors une session valide sans en-tête final `WWW-Authenticate`. La 3.5-18 distingue les deux parcours.
 
 - Si le serveur fournit un jeton Negotiate, SSPI doit le valider. Un jeton illisible, refusé ou en double interrompt la connexion. L’absence de preuve après un échange en plusieurs étapes interrompt également la connexion.
 - Pour une première réponse HTTP 200 sans cet en-tête, seule une session Kerberos WAPT Enterprise 2.7.0 reconnue est admissible. L’identité du serveur repose ici sur le certificat HTTPS. WAPTEXT exige un cookie valide et la concordance du compte Windows, puis vérifie la version et l’identifiant du serveur avec `/api/v3/ping?with_version=1`. Il contrôle le compte, la méthode et la date d’authentification avec `/api/v3/user_infos`. Ces deux lectures utilisent la même origine HTTPS. Un ping anonyme ne suffit pas.
 - Sur les anciens serveurs, le contrôle d’authentification mutuelle SPNEGO reste obligatoire. La vérification TLS reste active pour tous les modes. Les redirections sont refusées.
 
-En cas d’erreur, ouvrez **Diagnostic et journaux**. Le couple `kerberos / native_wapt` indique que la session native a été confirmée. Pour une demande de support, indiquez seulement la version, l’étape, le statut et le code HTTP. Gardez les certificats, les en-têtes et les comptes dans l’environnement privé.
+### Certificat temporaire et erreur HTTP 401
+
+Le serveur peut traiter le nom court de la session Windows et renvoyer un compte qualifié par le domaine. Pour signer la demande de certificat, WAPT compare son nom commun au compte authentifié. En cas de différence, le serveur peut ouvrir la session sans fournir le certificat nécessaire à certaines lectures.
+
+Si WAPT confirme le serveur et la session, mais refuse la lecture du compte avec un HTTP 401 ou 403 sans certificat client, WAPTEXT utilise une seule fois `/api/v3/get_temp_client_cert`. La demande de signature reprend exactement le compte confirmé par WAPT. La clé privée reste en mémoire. WAPTEXT établit une nouvelle connexion TLS avec le certificat reçu, puis vérifie à nouveau le serveur et le compte. Un second refus interrompt la connexion. Il n’y a ni nouvelle saisie, ni changement du compte, ni reprise automatique d’une opération sur le parc.
+
+Dans **Diagnostic et journaux**, suivez ces étapes.
+
+| Étape | Contrôle |
+| --- | --- |
+| `session_server` | Identifiant du serveur et version accessibles avec une session authentifiée |
+| `session_account` | Compte, méthode Kerberos et date de la session |
+| `session_cert` | Demande du certificat temporaire, uniquement si nécessaire |
+| `kerberos / native_wapt` | Session entièrement confirmée |
+| `client_cert / configured` | Certificat chargé pour les prochaines lectures |
+
+Un premier 401 sur `session_account` peut donc être suivi d’une connexion réussie. En cas d’échec persistant, relevez uniquement les étapes, statuts et codes HTTP. Gardez les en-têtes, identifiants, cookies, journaux et certificats dans votre environnement privé.
 
 La connexion à la console ne déverrouille pas les écritures directes des ACL ou des attentes WADS. Le contrôle de version correspondant reste limité aux serveurs déjà validés. Pour la configuration du serveur, consultez les [méthodes d’authentification WAPT](https://www.wapt.fr/fr/doc-2.7/wapt-security-configuration-console.html).
 

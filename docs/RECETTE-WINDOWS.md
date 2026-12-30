@@ -1,4 +1,21 @@
-# Recette Windows de WAPTEXT 3.5-17
+# Recette Windows de WAPTEXT 3.5-18
+
+Le 30 décembre 2026, la [compilation Windows x64](https://github.com/M4D135/WAPTEXT/actions/runs/52718028882) du [code 548dc4b](https://github.com/M4D135/WAPTEXT/commit/548dc4ba8d7269624a0f9389b1f8c56e821a8be3) a réussi avec 698 tests Rust, sept tests Python du moteur d’horaires et 50 suites JavaScript. Le compilateur signale toujours un import inutilisé dans le lecteur de stratégie LDAP. Le ZIP contient 34 fichiers, dont trois exécutables et 16 recettes.
+
+## Connexion Kerberos et certificat temporaire
+
+La recette locale de `http::sso_tests` reproduit le cas où le serveur accepte la connexion, confirme le cookie et la version, puis renvoie HTTP 401 sur la lecture du compte. Le ticket SSPI et le compte sont fictifs. L’échange TLS, la demande de signature et le contrôle du certificat sont exécutés avec une autorité éphémère en mémoire.
+
+1. Le serveur compare le nom court de la demande initiale au nom qualifié attendu pour la session.
+2. Après le premier refus, il vérifie le cookie de session, contrôle la signature de la nouvelle demande et vérifie que le nom commun correspond exactement au compte authentifié. Le ticket initial n’est pas renvoyé.
+3. Il signe le certificat et exige sa présentation pour les deux lectures suivantes. Il vérifie que le certificat présenté en TLS est bien celui qu’il a délivré.
+4. Le client contrôle de nouveau le serveur et le compte. Une réponse de refus, un certificat absent ou invalide, un changement de serveur ou d’identité et une deuxième erreur 401 arrêtent la connexion.
+
+La [recette sur bureau Windows éphémère](https://github.com/M4D135/WAPTEXT/actions/runs/52720983857) a contrôlé le ZIP et son empreinte, les fenêtres de fichiers, les exports, la persistance du thème et la relecture des rattachements. La copie identique sur un PC Windows de recette a passé les contrôles WebView2, les imports, la réouverture et les 16 recettes CLI sur données fictives.
+
+Ce test ne valide pas les politiques de certificat ou la délégation d’un domaine réel. Pour un essai sur domaine de recette, vérifier le chargement du parc avec **Session Windows** puis se déconnecter. Le détail des étapes figure dans le [guide du SSO](CONFIGURATION.md#certificat-temporaire-et-erreur-http-401).
+
+## Historique de recette de la 3.5-17
 
 Le 30 décembre 2026, la [compilation Windows x64](https://github.com/M4D135/WAPTEXT/actions/runs/52713393482) du [code d99f1d9](https://github.com/M4D135/WAPTEXT/commit/d99f1d9eff9a3886914fc2c82d3fa3835694ad99) a réussi avec 695 tests Rust, sept tests Python du moteur d’horaires et 50 suites JavaScript. Le compilateur signale un import inutilisé dans le lecteur de stratégie LDAP. Le ZIP contient 34 fichiers, dont trois exécutables et 16 recettes.
 

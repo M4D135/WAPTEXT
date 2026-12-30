@@ -1,3 +1,13 @@
+WAPTEXT 3.5-18 • édition portable Windows x64 • 30 décembre 2026
+
+Connexion Kerberos avec certificat client temporaire pour WAPT Enterprise 2.7.0.19718
+Code 548dc4b, compilation Windows 52718028882, recette du ZIP 52720983857.
+Le ZIP a également passé les essais sur PC Windows, dont les 16 recettes CLI hors ligne.
+698 tests Rust, 50 suites JavaScript et sept tests Python du moteur d’horaires.
+La recette locale provoque un HTTP 401, signe une demande avec le nom exact de la session et contrôle la présentation du certificat client sur une nouvelle connexion TLS. Le ticket SSPI est fictif. La validation sur domaine réel reste à effectuer.
+Les conditions de reproduction et les limites figurent dans docs/RECETTE-WINDOWS.md.
+
+Historique de validation
 WAPTEXT 3.5-17 • édition portable Windows x64 • 30 décembre 2026
 
 Connexion Kerberos SSO avec WAPT Enterprise 2.7.0.19718
@@ -7,7 +17,6 @@ Le scénario HTTPS local utilise un ticket fictif. Les contrôles de version, de
 Le même ZIP a passé sur PC Windows les vérifications de lancement, de persistance et les 16 recettes CLI hors ligne.
 Les conditions de reproduction et les limites figurent dans docs/RECETTE-WINDOWS.md.
 
-Historique de validation
 WAPTEXT 3.5-16 • édition portable Windows x64 • 29 décembre 2026
 
 Les parcours reproductibles et les mesures figurent dans docs/RECETTE-WINDOWS.md. La matrice des fonctions et limites est dans docs/PARITE.md.

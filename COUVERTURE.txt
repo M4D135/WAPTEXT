@@ -1,4 +1,4 @@
-WAPTEXT 3.5-17 | Périmètre fonctionnel et limites
+WAPTEXT 3.5-18 | Périmètre fonctionnel et limites
 
 WAPTEXT réunit la consultation du parc WAPT, l’exploration de l’annuaire et
 la préparation des changements de nom ou d’unité. Plusieurs fonctions des
@@ -110,7 +110,7 @@ Console et suivi des opérations                                 | Partiel
   docs/SUIVI-REQUETES.md pour les limites et les preuves de recette.
 
 Configuration et distribution                                   | Disponible
-  WAPTEXT-3.5-17-Portable-x64.zip est l’unique archive de distribution.
+  WAPTEXT-3.5-18-Portable-x64.zip est l’unique archive de distribution.
   WAPTEXT.exe, waptext-cli.exe et WAPTEXT.portable sont à la racine avec
   les ressources et les licences. Banc contient les mesures et les fichiers
   Banc\Recettes\*.wx. Config contient l’atelier, sa notice et ses exemples.
@@ -218,6 +218,8 @@ ADMINISTRATION WAPT
 
   « Session Windows » accepte le mode Kerberos natif de WAPT Enterprise
   2.7.0.19718 après confirmation de la session sur la même origine HTTPS.
+  Si le serveur exige ensuite un certificat client, WAPTEXT peut demander
+  un certificat temporaire lié au compte authentifié.
   Les contrôles de version des écritures restent indépendants du SSO.
 
   Pour modifier les ACL ou les attentes WADS, WAPTEXT doit reconnaître
