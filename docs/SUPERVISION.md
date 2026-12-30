@@ -60,6 +60,16 @@ Le lien d’un graphique ouvre les postes reconnus parmi les lignes utilisées p
 
 L’éditeur de présentation utilise les chiffres disponibles à son ouverture. Dans **Source et limites**, vérifiez le périmètre et les réserves du relevé. La projection et l’export ne relancent aucune requête. Pour actualiser un bilan, enregistrez la composition, revenez à la supervision, actualisez le parc et les rapports utiles, puis rouvrez la présentation.
 
+## Mesures de l’annuaire et sondes
+
+1. Dans **Annuaire → Explorateur AD → Espace local → Filtres LDAP**, enregistrez une expression autorisée. Ouvrez **Supervision AD**, choisissez le modèle, le périmètre, le type d’objet et la mesure. Définissez un seuil et une durée de validité, puis vérifiez l’aperçu.
+2. Après confirmation, cliquez sur **Actualiser** pour lire l’annuaire. Une durée de validité dépassée indique qu’il faut relancer la lecture. Elle ne programme aucune requête.
+3. Pour une mesure sur les données déjà disponibles, ouvrez **Sondes**. Choisissez un indicateur de l’inventaire WAPT chargé ou d’une copie AD. Vérifiez le périmètre avant le relevé. Ces sondes n’exécutent aucun script distant.
+4. Dans **Parc → Supervision**, ajoutez un widget et choisissez une entrée **AD** ou **Sonde**. La console reprend les dernières mesures locales dès le chargement du parc. Elle signale les mesures expirées. Le périmètre dépend de la source choisie lors de la création. Les filtres appliqués aux postes ne recalculent pas la lecture AD.
+5. Pour une courbe, effectuez au moins deux relevés. Pour un bilan mixte, organisez les diapositives et contrôlez les légendes avant l’export. Les titres, les libellés de catégories, les sites et les petits effectifs peuvent être confidentiels.
+
+Le profil conserve jusqu’à 20 widgets AD et 20 sondes. L’historique retient respectivement 24 et 30 mesures par indicateur. Réglez la validité entre 5 minutes et 7 jours. Le fichier portable peut conserver la composition des tableaux. Les lectures, filtres LDAP et copies privées restent dans l’espace Windows du compte concerné. Sur un autre profil, les mesures locales devront être recréées et associées au tableau.
+
 ## Composer les diapositives
 
 À la première ouverture, les widgets sont répartis par section sur des pages au format 16:9. **Composer automatiquement** remplace l’ensemble des pages par une nouvelle proposition. **Répartir les widgets** réorganise seulement la page courante. **Annuler** et **Rétablir** permettent de reprendre les dernières modifications.

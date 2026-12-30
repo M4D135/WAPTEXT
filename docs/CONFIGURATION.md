@@ -1,8 +1,8 @@
 # Sites et configuration portable
 
-[**Télécharger la version portable pour Windows x64**](https://github.com/M4D135/WAPTEXT/releases/download/v3.5-19/WAPTEXT-3.5-19-Portable-x64.zip)
+[**Télécharger la version portable pour Windows x64**](https://github.com/M4D135/WAPTEXT/releases/download/v3.5-20/WAPTEXT-3.5-20-Portable-x64.zip)
 
-La version 3.5-19 tient dans **une seule archive**. Extrayez tout le ZIP dans un dossier Windows local accessible en écriture. Conservez les ressources Web, les chargeurs WebView2 et les licences à leur emplacement. Le moteur WebView2 Evergreen x64 doit être disponible. La préparation hors ligne fonctionne sans serveur WAPT ni droit administrateur. Pour compléter les codes depuis Active Directory, utilisez un poste Windows du domaine concerné avec accès en lecture aux unités de sites.
+La version 3.5-20 tient dans **une seule archive**. Extrayez tout le ZIP dans un dossier Windows local accessible en écriture. Conservez les ressources Web, les chargeurs WebView2 et les licences à leur emplacement. Le moteur WebView2 Evergreen x64 doit être disponible. La préparation hors ligne fonctionne sans serveur WAPT ni droit administrateur. Pour compléter les codes depuis Active Directory, utilisez un poste Windows du domaine concerné avec accès en lecture aux unités de sites.
 
 | Besoin | Programme du dossier extrait |
 | --- | --- |
@@ -14,7 +14,7 @@ La version 3.5-19 tient dans **une seule archive**. Extrayez tout le ZIP dans un
 
 Dans **Connexion WAPT**, vérifiez le nom DNS complet et le certificat HTTPS, choisissez **Session Windows** et cliquez sur **Se connecter**. WAPTEXT utilise le compte Windows courant via SSPI. Il ne consulte aucun mot de passe mémorisé dans ce mode.
 
-Depuis [WAPT 2.7](https://www.wapt.fr/fr/doc-2.7/wapt-changelog.html), le serveur peut traiter Kerberos directement. Le paquet officiel 2.7.0.19718 renvoie alors une session valide sans en-tête final `WWW-Authenticate`. La 3.5-19 distingue les deux parcours.
+Depuis [WAPT 2.7](https://www.wapt.fr/fr/doc-2.7/wapt-changelog.html), le serveur peut traiter Kerberos directement. Le paquet officiel 2.7.0.19718 renvoie alors une session valide sans en-tête final `WWW-Authenticate`. La 3.5-20 distingue les deux parcours.
 
 - Si le serveur fournit un jeton Negotiate, SSPI doit le valider. Un jeton illisible, refusé ou en double interrompt la connexion. L’absence de preuve après un échange en plusieurs étapes interrompt également la connexion.
 - Pour une première réponse HTTP 200 sans cet en-tête, seule une session Kerberos WAPT Enterprise 2.7.0 reconnue est admissible. L’identité du serveur repose ici sur le certificat HTTPS. WAPTEXT exige un cookie valide et la concordance du compte Windows, puis vérifie la version et l’identifiant du serveur avec `/api/v3/ping?with_version=1`. Il contrôle le compte, la méthode et la date d’authentification avec `/api/v3/user_infos`. Ces deux lectures utilisent la même origine HTTPS. Un ping anonyme ne suffit pas.
@@ -56,9 +56,9 @@ Ouvrez **Configuration → Réglages et transferts → Fonctionnalités**. Utili
 
 En mode portable, la console sauvegarde le tableau des identifiants désactivés dans `appearance.display.disabled` du fichier maître. Les packs complets JSON et ZIP le conservent avec l’affichage. Une ancienne source sans cette liste préserve le choix existant lors d’une fusion. La réinitialisation de l’affichage fournit une liste vide. Le format initial du préparateur distinct reste limité aux sites et au thème.
 
-Les 132 options comprennent les séries, la sélection, les colonnes, l’assistant de filtre, le bilan AD, les diagnostics et les commandes de modification. Pour réserver la console à la lecture, contrôlez également les actions sur une fiche, la gestion des groupes, les opérations sur les unités et les interventions Windows. Le refus des écritures se configure dans les délégations du domaine.
+Les 138 options comprennent le recensement, la migration hors ligne, le partage de filtres, les procédures, les indicateurs AD, les sondes, les séries, la sélection, les colonnes, l’assistant de filtre, le bilan AD, les diagnostics et les commandes de modification. Pour réserver la console à la lecture, contrôlez également les actions sur une fiche, la gestion des groupes, les opérations sur les unités et les interventions Windows. Le refus des écritures se configure dans les délégations du domaine.
 
-**Espace local** commande l’ensemble des copies, campagnes, affectations, modèles de filtre, dossiers et préférences d’unité. Chaque rubrique peut aussi être masquée séparément. La désactivation conserve les données. Pour retirer une rubrique du profil Windows, utilisez **Espace local → Entretien**. Les données de cet espace et les reçus restent hors des configurations distribuées.
+**Espace local** commande l’ensemble des copies, campagnes, affectations, modèles de filtre, dossiers et préférences d’unité. Chaque rubrique peut aussi être masquée séparément. La désactivation conserve les données. Pour retirer une rubrique du profil Windows, utilisez **Espace local → Entretien**. Les données de cet espace et les reçus restent hors des configurations distribuées. La désactivation de **Copies hors connexion et écarts** bloque aussi le recensement et la migration. Celle de la recherche LDAP bloque la bibliothèque, le partage de filtres et les indicateurs de supervision AD. Désactiver **Entretien** suspend les nouvelles sauvegardes automatiques. Les [sauvegardes de l’espace local](ANNUAIRE.md#sauvegarder-et-restaurer-lespace) sont indépendantes de la copie du fichier maître portable.
 
 Ces options concernent les fonctions répertoriées de l’interface. Elles ne constituent pas une politique de sécurité. Les données utilisées par plusieurs vues peuvent rester chargées. La CLI autonome, les autorisations du serveur et les délégations d’annuaire restent indépendantes. Les confirmations sensibles restent obligatoires.
 

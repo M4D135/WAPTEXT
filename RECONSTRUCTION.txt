@@ -1,6 +1,6 @@
-WAPTEXT 3.5-19   |   Reconstruction de la version portable sous Windows x64
+WAPTEXT 3.5-20   |   Reconstruction de la version portable sous Windows x64
 
-La distribution tient dans WAPTEXT-3.5-19-Portable-x64.zip. Le workflow manuel .github/workflows/windows.yml définit les versions des dépendances, les contrôles de fabrication, les fichiers de l’archive et le calcul de SHA256.txt. Il ne publie pas de release et n’effectue aucun déploiement.
+La distribution tient dans WAPTEXT-3.5-20-Portable-x64.zip. Le workflow manuel .github/workflows/windows.yml définit les versions des dépendances, les contrôles de fabrication, les fichiers de l’archive et le calcul de SHA256.txt. Il ne publie pas de release et n’effectue aucun déploiement.
 
 1. Préparer une copie de construction
 
@@ -91,6 +91,9 @@ Contrôles des rapports et de l’annuaire
 • Pour les reçus, lancer cargo test --locked --lib directory::journal puis cargo test --locked --lib domenia::workspace. Sur un annuaire de test autorisé, vérifier les délégations sur une fiche, la lecture limitée au contrôleur courant et le refus de préparer un déplacement vers une unité recréée. Aucun test automatisé ne requiert une écriture sur un domaine.
 
 7. Contrôler la supervision et les présentations
+
+• Avec les vues fictives produites par les tests Rust, lancez Tests\test-selection-ad.js puis Tests\test-supervision-ad.js. Vérifiez les confirmations locales, les indicateurs au premier chargement, l’expiration et le changement d’identité. Les réponses d’annuaire sont simulées.
+• Sur Windows, le test windows_encrypted_desk_roundtrip_in_isolated_profile utilise le stockage chiffré du compte de test dans un dossier temporaire. Vérifiez le premier enregistrement, la restauration, le refus des révisions périmées et la conservation du fichier INI témoin.
 
 • Après assemblage de l’interface, exécutez Tests\test-supervision.js et Tests\test-presentation.js avec Node. Le premier vérifie le passage des filtres aux postes, les modifications des tableaux et les échanges avec un moteur simulé. Le second contrôle l’éditeur au clavier et à la souris, en mode large et compact.
 • Depuis Rust, lancez cargo test --locked --lib presentation_export puis cargo test --locked --lib supervision. Les tests contrôlent la structure des cinq formats, les valeurs, le rejet des compositions invalides et la sauvegarde des dispositions.

@@ -1,3 +1,14 @@
+WAPTEXT 3.5-20 • édition portable Windows x64 • 30 décembre 2026
+
+Annuaire et parc réunis dans les tableaux de supervision, vues nommées, recherche exacte par DN, recensement avec reprise, procédures et sauvegardes.
+Code 4117810, compilation Windows 52734194989, recette du ZIP 52736867691.
+746 tests Rust, 51 suites JavaScript et sept tests Python du moteur d’horaires sur Windows.
+Sur Mac, 633 tests de bibliothèque Rust et 51 suites JavaScript.
+Essais sur le PC de recette avec données fictives. Contrôles de l’application portable, neuf scénarios Edge et 16 recettes CLI.
+Aucune intervention sur un annuaire réel ni sur un poste de production.
+Voir docs/COUVERTURE-ANNUAIRE.md pour les écarts et docs/RECETTE-WINDOWS.md pour les conditions de validation.
+
+Historique de validation
 WAPTEXT 3.5-19 • édition portable Windows x64 • 30 décembre 2026
 
 Plan et photo aérienne IGN sur demande, carte vide explicite, vues du parc en pleine largeur et alerte UUID unique.
@@ -7,7 +18,6 @@ Sur Mac, 588 tests de bibliothèque Rust et 50 suites JavaScript. Contrôle sép
 Le même ZIP a passé sur PC Windows les essais de la carte native, de l’accord, de l’annulation, des deux fonds IGN et du retour local. Fichier maître de recette inchangé par cette consultation. Neuf scénarios Edge simulés et 16 recettes CLI hors ligne validés.
 Voir docs/RECETTE-WINDOWS.md pour les conditions et les limites.
 
-Historique de validation
 WAPTEXT 3.5-18 • édition portable Windows x64 • 30 décembre 2026
 
 Connexion Kerberos avec certificat client temporaire pour WAPT Enterprise 2.7.0.19718

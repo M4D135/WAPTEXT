@@ -1,6 +1,15 @@
-# Reprise de WAPTEXT 3.5-19
+# Reprise de WAPTEXT 3.5-20
 
-État du 30 décembre 2026. Repartir du tag `v3.5-19` ou de la branche `dev/console-3.5` après vérification de leur contenu. La branche principale conserve la référence 3.4-1. Les configurations privées restent hors des sources et des archives publiques. Lire [le relais](../RELAIS-CODEX.md), [la matrice](PARITE.md) et [la recette](RECETTE-WINDOWS.md).
+État du 30 décembre 2026. Repartir du tag `v3.5-20` ou de la branche `dev/console-3.5` après vérification de leur contenu. La branche principale conserve la référence 3.4-1. Les configurations privées restent hors des sources et des archives publiques. Lire [le relais](../RELAIS-CODEX.md), [la matrice](PARITE.md) et [la recette](RECETTE-WINDOWS.md).
+
+## Annuaire et supervision
+
+La 3.5-20 réunit les parcours AD et la branche de la console portable. Les mesures conservées se chargent avec le premier inventaire et à son actualisation. Le chargement lit seulement les agrégats locaux du compte AD actif. Les lectures LDAP restent volontaires. Les identifiants aléatoires des indicateurs empêchent de rattacher une composition portable à la mauvaise mesure sur un autre profil.
+
+- Pour reprendre la couverture, partir de la [matrice des 47 parcours](COUVERTURE-ANNUAIRE.md), puis contrôler les sources et les tests associés.
+- Le stockage protégé se trouve dans `Rust/src/directory/desk.rs`. Vérifier sur Windows le premier enregistrement sans dossier, la présence du fichier INI, la conservation par profil et la restauration concurrente. Le test utilise un répertoire temporaire.
+- Les [modules de l’espace local](../Rust/src/domenia/desk/) ont chacun leurs contrôles de périmètre. Le [contrat des lots hors ligne](MIGRATION-HORS-LIGNE.md) exclut leur activation comme fiches ou cibles.
+- Rejouer les tests Rust avec `WX_FIXTURES` puis les parcours `test-selection-ad.js`, `test-arbre-ad.js`, `test-supervision-ad.js`, `test-supervision.js` et `test-presentation.js`. Les confirmations et les réponses LDAP simulées doivent être complétées sur une unité de recette isolée.
 
 ## Carte et grands écrans
 

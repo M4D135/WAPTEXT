@@ -1,4 +1,27 @@
-# Recette Windows de WAPTEXT 3.5-19
+# Recette Windows de WAPTEXT 3.5-20
+
+Le 30 décembre 2026, la [compilation Windows x64](https://github.com/M4D135/WAPTEXT/actions/runs/52734194989) du [code 4117810](https://github.com/M4D135/WAPTEXT/commit/411781073e45e46edb338ad53e706d2aba90fbef) a réussi avec 746 tests Rust, sept tests Python du moteur d’horaires et 51 suites JavaScript. Le compilateur signale encore un import inutilisé et du code inutilisé dans les cibles de test. Le ZIP portable de 5 646 278 octets contient 34 fichiers, dont trois exécutables et 16 recettes CLI. Son SHA-256 est `04f80252193036b35c551dc35186925d093897582148cf9a863f279f1156e0cf`.
+
+## Annuaire et supervision
+
+| Contrôle | Constat |
+| --- | --- |
+| Recherche et vues | DN complet, contrôle de branche et de type, refus des descendants sans option, conservation et restauration des vues de colonnes par type. |
+| Recensement | Reprise après réouverture, contrôle des GUID, limites de volume et lectures partielles. Le test du parseur natif s’arrête avant tout accès LDAP. |
+| Procédures et partage | Suivi actif, fenêtres concurrentes, comparaison de groupes incomplets et contrôle des limites. Validation du format du filtre, aperçu du conflit, annulation et refus après changement de révision. |
+| Stockage Windows | Premier enregistrement dans un dossier temporaire, conservation du fichier INI témoin, sauvegardes protégées manuelle et automatique, restauration, copie de protection et isolement du périmètre. |
+| Supervision et exports | Catalogue local chargé avec le parc, indicateurs AD et sondes, seuils, expiration, changement d’identité, composition des diapositives et exports sur données fictives. |
+| Compatibilité | Sur Mac, 633 tests de bibliothèque Rust et 51 suites JavaScript. Les pages de la carte, de la connexion et du déploiement ont été rejouées sur données de test. |
+
+## Contrôles du portable
+
+La [recette sur le bureau Windows hébergé](https://github.com/M4D135/WAPTEXT/actions/runs/52736867691) porte sur l’archive de la compilation indiquée ci-dessus. Elle contrôle notamment le lancement WebView2, les dialogues, les importations, les exportations et la conservation des réglages.
+
+Le PC Windows de recette a reçu une extraction isolée du même ZIP. Les contrôles natifs couvrent le démarrage, le fichier maître portable, la présentation et la carte sur données fictives. Les 16 recettes CLI et les neuf scénarios Edge ont abouti. Dans le scénario d’annuaire, Edge rejoue des réponses simulées de l’application pour vérifier le partage du filtre, les procédures, les indicateurs, l’import hors ligne et le focus sur **Annuler** lors de la restauration.
+
+Les essais ne qualifient ni les délégations ni les écritures sur un annuaire réel. Le [périmètre des 47 parcours](COUVERTURE-ANNUAIRE.md) et le [protocole de recette en domaine de test](ANNUAIRE.md#recette-sur-un-domaine-de-test) restent les références avant tout remplacement.
+
+## Historique de recette de la 3.5-19
 
 Le 30 décembre 2026, la [compilation Windows x64](https://github.com/M4D135/WAPTEXT/actions/runs/52724317142) du [code f4601db](https://github.com/M4D135/WAPTEXT/commit/f4601db670eb5c3642de4c4332084dd212970c18) a réussi avec 700 tests Rust, sept tests Python du moteur d’horaires et 50 suites JavaScript. Le compilateur signale encore un import inutilisé et du code inutilisé dans les cibles de test. L’archive de 5 490 679 octets contient 34 fichiers, dont trois exécutables et 16 recettes CLI. Son SHA-256 est `7a91b3a97b4640980f5528961d1dffcf3d3285ae2f8dae0dad7a8c856a5d787b`.
 

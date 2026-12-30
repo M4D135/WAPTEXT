@@ -1,4 +1,4 @@
-WAPTEXT 3.5-19 | Périmètre fonctionnel et limites
+WAPTEXT 3.5-20 | Périmètre fonctionnel et limites
 
 WAPTEXT réunit la consultation du parc WAPT, l’exploration de l’annuaire et
 la préparation des changements de nom ou d’unité. Plusieurs fonctions des
@@ -111,7 +111,7 @@ Console et suivi des opérations                                 | Partiel
   docs/SUIVI-REQUETES.md pour les limites et les preuves de recette.
 
 Configuration et distribution                                   | Disponible
-  WAPTEXT-3.5-19-Portable-x64.zip est l’unique archive de distribution.
+  WAPTEXT-3.5-20-Portable-x64.zip est l’unique archive de distribution.
   WAPTEXT.exe, waptext-cli.exe et WAPTEXT.portable sont à la racine avec
   les ressources et les licences. Banc contient les mesures et les fichiers
   Banc\Recettes\*.wx. Config contient l’atelier, sa notice et ses exemples.
@@ -333,8 +333,9 @@ Diagnostic, inventaire et assistance                             | Partiel
   WAPT, dont les données WMI et DMI reconnues. Les outils de service,
   de partage, de cache et de journaux proposent des contrôles complémentaires
   selon les droits Windows. Le bilan Windows à distance est une action
-  explicite. Les sondes personnalisées et les procédures d’assistance
-  externes ne sont pas importées.
+  explicite. Les sondes personnalisées utilisent les relevés chargés.
+  Les procédures guidées conservent les étapes et les constats avant
+  et après intervention. Les anciens scripts restent externes.
 
 Requêtes et qualité du parc                                      | Partiel
   Après connexion, le répertoire des titres autorisés alimente les
@@ -345,8 +346,9 @@ Requêtes et qualité du parc                                      | Partiel
   d’inventaire et les incohérences de noms.
   Les filtres LDAP portent sur onze attributs avec cinq exemples,
   reprise locale des critères et validation dans le périmètre géré.
-  Les requêtes LDAP arbitraires, WMI libre, l’exploration du schéma AD
-  et la bibliothèque partagée de requêtes restent hors périmètre.
+  Un document de partage transmet un modèle LDAP pour comparaison.
+  La synchronisation de bibliothèques, les requêtes LDAP arbitraires,
+  WMI libre et l’exploration du schéma AD restent hors périmètre.
 
 Dépannage des comptes dans l’annuaire                          | Partiel
   La fiche détaillée propose de réactiver le compte d’un utilisateur
@@ -372,13 +374,17 @@ Interventions et supervision AD                                 | Partiel
   déplacement d’un utilisateur, création d’unité et annulation récente
   sous contrôle. Sélection de 100 objets, réactivations et déverrouillages
   guidés. Bilan HTML, PDF ou PowerPoint des résultats filtrés.
+  Vues nommées, recherche exacte par DN, indicateurs AD et sondes
+  réutilisables dans la supervision et ses présentations.
   Diagnostic sur le contrôleur de session et le PDC identifié. Lecture
   ciblée des stratégies et des liens directs. Réplication non qualifiée.
 
 Données historiques, synchronisation et démonstration           | Partiel
   Trois copies filtrées de 2 000 objets maximum, collecte par étapes,
-  affectations et assistance dans le profil Windows. Aucun import des
-  anciennes bases, partage de l’index ou synchronisation en arrière-plan.
+  affectations et assistance dans le profil Windows. Recensement avec
+  reprise et sauvegarde locale facultative. Import de lots au format
+  waptext-index v1 pour comparaison. Aucun accès direct aux anciennes
+  bases, partage de l’index ou synchronisation en arrière-plan.
   Conservez les données et archives nécessaires dans leur outil d’origine.
 
 INTERVENTIONS ET RENOMMAGE

@@ -54,9 +54,9 @@ Le filtre de l’arbre porte sur toutes les branches déjà lues, même repliée
 ## Travailler sur une sélection
 
 1. Choisissez une unité dans l’arbre. Sous **Unité de travail**, mémorisez-la pour la reprendre depuis **Espace local**. À la reprise, WAPTEXT relit le chemin et vérifie le GUID. Une unité recréée au même emplacement est refusée. La préférence ne change pas le périmètre défini dans le profil.
-2. Choisissez le type d’objet, puis lancez la recherche. En mode exact, saisissez `guid:` suivi de l’identifiant complet ou `sid:` suivi du SID du domaine et de l’objet. Les préfixes ne fonctionnent pas en mode **Commence par**.
+2. Choisissez le type d’objet, puis lancez la recherche. En mode exact, saisissez `guid:` suivi de l’identifiant complet ou `sid:` suivi du SID du domaine et de l’objet. Vous pouvez aussi coller le nom distinctif complet de l’objet, avec ou sans `dn:`. L’unité et le type choisis continuent de borner la recherche. Cochez **Inclure les sous-unités** pour atteindre un descendant. Les identifiants complets exigent le mode exact.
 3. Affinez les critères et cochez des lignes, une page ou les résultats. La sélection conserve jusqu’à 100 identités et signale les lignes masquées par le filtre. Pour limiter un relevé aux lignes cochées, activez la vue de la sélection puis contrôlez le nombre de résultats. L’export de sélection et les commandes portant sur les résultats visibles ont des périmètres différents.
-4. Adaptez les colonnes au type recherché. Le profil de colonnes est indépendant du fichier maître. Vérifiez la synthèse des comptes à traiter. Un même compte peut présenter plusieurs alertes.
+4. Adaptez les colonnes au type recherché. Dans **Colonnes**, saisissez un nom avant **Appliquer et mémoriser** pour conserver jusqu’à 20 vues par type. Sans nom, vous réglez seulement les colonnes courantes. **Charger mes vues sur ce poste** relit la liste si une autre fenêtre l’a modifiée. La dernière suppression de chaque type est réversible. Les vues restent dans le profil Windows. Vérifiez la synthèse des comptes à traiter. Un même compte peut présenter plusieurs alertes.
 5. Pour réactiver ou déverrouiller, préparez une série puis examinez la prochaine cible. La console relit la fiche avant chaque confirmation. Passez une ligne en cas de doute. Arrêter la série conserve les résultats des étapes terminées. Une action en cours ou déjà acceptée ne peut pas être annulée par cet arrêt.
 
 **Exporter le bilan AD** produit deux diapositives en HTML autonome, PDF ou PowerPoint. Les compteurs portent sur les résultats filtrés de toutes les pages. Le bilan signale les lectures partielles ou historiques. Il n’exporte ni noms, ni chemins, ni identifiants. De petits effectifs peuvent suffire à reconnaître une personne. Vérifiez le périmètre avant diffusion.
@@ -100,6 +100,32 @@ Depuis une fiche utilisateur, demandez la dernière connexion pour rapprocher le
 
 Les données de travail sont protégées par Windows dans le profil courant, séparées par compte et périmètre. La limite est de 4 Mio avant protection. Ces données restent hors du fichier maître et du ZIP portable. **Entretien** permet une purge par rubrique après aperçu et confirmation. Retirer les copies ne retire pas les affectations, les constats et les campagnes conservés dans les autres rubriques. Le journal des interventions suit ses propres règles de conservation.
 
+
+### Recenser une branche
+
+Choisissez une unité sous la racine du profil. Dans **Hors connexion → Recenser une unité et ses sous-unités**, vérifiez le point de départ, puis cliquez sur **Lire la première unité**. Chaque clic sur **Lire la suite** traite une unité supplémentaire. Pour reprendre après fermeture, resélectionnez la même unité de départ. La console contrôle son identité avant de continuer.
+
+Le recensement accepte jusqu’à 64 unités, départ compris, et 2 000 objets uniques dans les limites de l’espace local. Le détail signale les branches ignorées, réponses incomplètes, doublons et dépassements de plafond. Classez le résultat comme copie après vérification. Un relevé partiel ne permet pas de déduire qu’un objet a disparu.
+
+### Suivre une intervention
+
+Dans **Procédures**, démarrez un suivi à partir d’un modèle existant ou préparez le vôtre. Décrivez le diagnostic, l’intervention et le contrôle en douze étapes au maximum. La bibliothèque conserve vingt versions de modèles, tous titres confondus. Jusqu’à dix suivis peuvent coexister. En cas de saturation, terminez un suivi et relisez le remplacement proposé avant de confirmer.
+
+Ouvrez le suivi voulu puis relisez la fiche et épinglez le constat initial. Après l’intervention autorisée, relisez la même identité et ajoutez le constat final. Les listes de groupes incomplètes sont signalées. Elles ne suffisent pas à établir un retrait. Une modification dans une autre fenêtre impose de rouvrir le dossier. Vérifiez le compte rendu dans **Assistance** avant de le copier. Écartez tout secret de vos notes.
+
+### Partager un filtre
+
+Dans **Filtres LDAP**, dépliez la version voulue et cliquez sur **Préparer le partage**. Vérifiez le titre et les valeurs de l’expression, susceptibles de contenir des informations internes. Le document exclut les résultats, le profil et l’unité de recherche. Transmettez-le seulement par un canal autorisé.
+
+Dans **Importer un filtre partagé**, collez le document puis cliquez sur **Comparer avant import**. Un conflit de numéro propose une nouvelle version locale. Relisez la comparaison et confirmez. Le filtre reste inactif jusqu’à sa préparation puis son lancement explicite dans l’explorateur.
+
+### Sauvegarder et restaurer l’espace
+
+Dans **Entretien**, choisissez **Créer une sauvegarde** puis confirmez. Vous pouvez aussi activer la sauvegarde périodique. Elle conserve l’état précédent lors du premier enregistrement admissible de la journée UTC. Elle ne lance aucun service. Le réglage de conservation accepte de 1 à 30 sauvegardes. Une réduction prend effet au prochain archivage.
+
+Pour revenir à une révision, actualisez la liste et choisissez **Préparer la restauration**. Contrôlez la date, la révision et le compte. La confirmation remplace tout l’espace local, réglages compris, après sauvegarde de protection de l’état courant. Rouvrez l’espace dans les autres fenêtres. Le serveur, les objets AD, les reçus indépendants et le fichier maître portable restent inchangés.
+
+Pour comparer un index externe, consultez le [format de migration hors ligne](MIGRATION-HORS-LIGNE.md). Les lots importés restent séparés des copies et des cibles de travail. Pour afficher les mesures de l’annuaire et de l’inventaire dans un même tableau, suivez le [guide de supervision](SUPERVISION.md#mesures-de-lannuaire-et-sondes).
 
 ## Combiner les critères et reprendre une recherche
 
