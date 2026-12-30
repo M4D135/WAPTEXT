@@ -1,3 +1,4 @@
+mod cadence;
 mod durations;
 use super::*;
 mod accounts;
@@ -12,6 +13,9 @@ fn empty(s: &mut String, what: &str) {
     let _ = write!(s, r#"<p class="note">{}</p>"#, e(what));
 }
 impl Desk {
+    pub(super) fn verified_copy_row(&self, row: &Value) -> bool {
+        self.copy_contains(row) && accounts::unique(&self.doc["snapshots"][0], row).is_some()
+    }
     pub(in crate::domenia) fn panel(&self, s: &mut String, index: &Index, branch: Option<&str>) {
         let d = &self.doc;
         s.push_str(r#"<section class="card stack ad-desk"><div class="between"><h2>Espace local</h2><small>Profil Windows · Données protégées hors du pack portable</small></div><div class="actions">"#);
@@ -59,6 +63,7 @@ impl Desk {
                 "deskBackupRestoreApply"
                     | "deskCensusClearApply"
                     | "deskPurgeApply"
+                    | "deskCampaignRemoveApply"
                     | "deskWidgetDeleteApply"
                     | "deskProbeDeleteApply"
             ) {
@@ -92,9 +97,14 @@ impl Desk {
                 }
                 s.push_str("</tbody></table></div>");
             }
+            let confirm = if *op == "deskLinksSave" {
+                "Choisir où enregistrer le fichier privé"
+            } else {
+                "Confirmer les changements"
+            };
             let _ = write!(
                 s,
-                r#"<div class="actions"><button type="button" class="outline" data-op="deskCancel">Annuler</button><button class="{class}" data-op="{op}">Confirmer les changements</button></div>"#
+                r#"<div class="actions"><button type="button" class="outline" data-op="deskCancel">Annuler</button><button class="{class}" data-op="{op}">{confirm}</button></div>"#
             );
             if *op == "deskImportApply" && !choices.is_empty() {
                 s.push_str("</form>")
@@ -108,7 +118,7 @@ impl Desk {
                 "migration" => migration::render(s, d),
                 "settings" => settings(s, d, self.backups.as_deref()),
                 "assign" => assignments(s, d, index,&self.candidates),
-                "library" => templates(s, d, self.exported.as_deref()),
+                "library" => templates(s, d, self.exported.as_deref(), self.source.is_some()),
                 "supervision" => supervision::render_supervision(
                     s,
                     d,
@@ -116,10 +126,20 @@ impl Desk {
                     branch.is_some(),
                 ),
                 "probes" => supervision::render_probes(s, d, index.hosts.len()),
-                "campaign" => campaign(s, d),
+                "campaign" => campaign(s, d,self.page),
                 "audit" => audit::render(s,d,&self.audit),
                 _ => {
-                    census::render(s, d, branch);
+                    let preferred = self.census_scope(d);
+                    match &preferred {
+                        Ok(Some(unit)) => census::render(s, d, Some(&unit.dn)),
+                        Ok(None) => census::render(s, d, branch),
+                        Err(reason) => {
+                            empty(s, reason);
+                            if d["census"].is_object() {
+                                census::render(s, d, None);
+                            }
+                        }
+                    }
                     self.index(s, index);
                 }
             }
@@ -127,6 +147,7 @@ impl Desk {
         s.push_str("</div></section>")
     }
     fn index(&self, s: &mut String, index: &Index) {
+        self.copy_scope_panel(s);
         let copies = list(&self.doc, "snapshots");
         if copies.is_empty() {
             empty(s,"Dans l’explorateur, lancez une recherche et choisissez « Conserver hors connexion ». Seuls les résultats visibles sont copiés.");
@@ -172,6 +193,7 @@ impl Desk {
         let mut filtered: Vec<_> = rows
             .iter()
             .enumerate()
+            .filter(|(_, row)| self.copy_contains(row))
             .filter(|(_, r)| {
                 needle.is_empty()
                     || ["name", "id", "account", "dn", "dns"]
@@ -193,7 +215,11 @@ impl Desk {
         if !self.text.is_empty() || !self.alerts.is_empty() {
             button(s, "deskIndex", 0, "Effacer les filtres")
         }
-        if let Some((i, r)) = self.detail.and_then(|i| rows.get(i).map(|row| (i, row))) {
+        if let Some((i, r)) = self.detail.and_then(|i| {
+            rows.get(i)
+                .filter(|row| self.copy_contains(row))
+                .map(|row| (i, row))
+        }) {
             let _ = write!(
                 s,
                 r#"<div class="card stack"><h3>{}</h3><code>{}</code><code>{}</code><small>Lectures conservées de cette identité</small>"#,
@@ -214,7 +240,7 @@ impl Desk {
                     );
                 }
             }
-            if accounts::unique(snap, r).is_some() {
+            if self.verified_copy_row(r) {
                 accounts::detail(s, r);
                 button(s, "deskLive", i, "Relire dans l’annuaire");
             } else {
@@ -261,10 +287,13 @@ fn status(row: &Value) -> &'static str {
         "—"
     }
 }
-fn templates(s: &mut String, d: &Value, exported: Option<&str>) {
+fn templates(s: &mut String, d: &Value, exported: Option<&str>, following: bool) {
+    if following {
+        s.push_str(r#"<div class="ad-share ad-bundle actions"><strong>Fichier suivi pendant cette session</strong><button class="soft" data-op="deskBundleCheck">Comparer à nouveau</button><button class="outline" data-op="deskBundleStop">Arrêter le suivi</button></div>"#);
+    }
     s.push_str(r#"<h3>Bibliothèque de filtres</h3><p>Copiez une expression depuis un modèle ou collez celle d’un collègue. Le titre regroupe ses versions. Le filtre reste soumis aux contrôles de la console et n’inclut aucun résultat. Les 40 dernières versions sont conservées.</p><form class="stack"><label class="field">Titre<input name="title" maxlength="64" required></label><label class="field">Expression LDAP<textarea name="ldap" rows="3" maxlength="1024" required></textarea></label><button class="soft" data-op="deskTemplate">Vérifier et comparer</button></form><div class="actions"><button class="outline" data-op="deskSupervision">Superviser avec ces filtres</button></div>"#);
     s.push_str(r#"<details class="ad-share"><summary>Importer un filtre partagé</summary><form class="stack"><label class="field">Document de partage<textarea name="share" rows="4" maxlength="4096" required></textarea></label><button class="soft" data-op="deskShareImport">Comparer avant import</button></form></details>"#);
-    s.push_str(r#"<details class="ad-share ad-bundle"><summary>Partager la bibliothèque et les réglages</summary><p>Versions actives des filtres, vues nommées et cadence de collecte. Les résultats, unités, comptes connectés, affectations et reçus restent locaux. Vérifiez les valeurs des filtres avant de transmettre le fichier.</p><div class="actions"><button class="outline" data-op="deskBundleExport">Vérifier le contenu à exporter</button><button class="soft" data-op="deskBundleImport">Comparer un fichier JSON</button></div></details>"#);
+    s.push_str(r#"<details class="ad-share ad-bundle"><summary>Partager la bibliothèque et les réglages</summary><p>Versions actives des filtres, vues nommées et cadence de collecte. Les résultats, unités, comptes connectés, affectations et reçus restent locaux. Vérifiez les valeurs des filtres avant de transmettre le fichier.</p><div class="actions"><button class="outline" data-op="deskBundleExport">Vérifier le contenu à exporter</button><button class="soft" data-op="deskBundleImport">Comparer un fichier JSON</button></div><p>Suivre un fichier vérifie ses mises à jour à chaque ouverture de cet onglet, pour cette session seulement. Choisissez un fichier de confiance. Vous confirmez chaque import. La source reste en lecture seule.</p><button class="outline" data-op="deskBundleFollow">Suivre un fichier partagé…</button></details>"#);
     if let Some(text) = exported {
         if text.contains("\"waptext-ad-library\"") {
             s.push_str(r#"<button class="soft ad-bundle ad-share" data-op="deskBundleSave">Enregistrer le fichier JSON vérifié</button>"#)
@@ -631,6 +660,11 @@ fn assignments(s: &mut String, d: &Value, index: &Index, search: &candidates::Se
     s.push_str(r#"<h3>Affectations déclarées</h3><p>Conservez les utilisateurs et postes concernés dans les copies hors connexion. Indiquez leur nom exact, compte ou GUID. Les observations WAPT restent distinctes de votre déclaration.</p>
  <form class="actions"><label class="field">Utilisateur<input name="person" required maxlength="128"></label><label class="field">Ordinateur<input name="pc" required maxlength="128"></label><button data-op="deskAssign" class="soft">Préparer le lien</button></form>
  <details><summary>Importer plusieurs affectations</summary><form class="stack"><label class="field">Une ligne par poste · utilisateur;poste<textarea name="pairs" rows="5" maxlength="16000"></textarea></label><label class="field">Si le poste est déjà affecté<select name="conflicts"><option value="review">Décider poste par poste</option><option value="keep">Garder ma déclaration</option><option value="replace">Proposer le remplacement</option></select></label><button class="soft" data-op="deskImport">Contrôler les lignes</button></form></details>"#);
+    s.push_str(r#"<details><summary>Fusionner les affectations entre consoles</summary><p>Le fichier privé contient les GUID des liens actifs. Les deux fiches doivent déjà exister dans vos copies. Les absences ne retirent aucun lien. Vérifiez les conflits avant de confirmer.</p><div class="actions"><button class="soft" data-op="deskLinksOpen">Comparer un fichier JSON</button>"#);
+    if !list(&d["links"][0], "rows").is_empty() {
+        s.push_str(r#"<button class="outline" data-op="deskLinksExport">Préparer le fichier privé</button>"#);
+    }
+    s.push_str("</div></details>");
     candidates::render(s, d, index, search);
     let links = list(d, "links");
     if links.len() > 1 {
@@ -669,23 +703,27 @@ fn assignments(s: &mut String, d: &Value, index: &Index, search: &candidates::Se
     }
     s.push_str("</tbody></table></div>")
 }
-fn campaign(s: &mut String, d: &Value) {
+fn campaign(s: &mut String, d: &Value, page: usize) {
     let c = &d["campaign"];
     let rows = list(c, "rows");
     if rows.is_empty() {
         empty(s,"Dans l’explorateur, sélectionnez une unité et lancez la recherche. Choisissez « Préparer une collecte » sous les résultats.");
         return;
     }
+    campaign::queue::names(s, c);
     let results = list(c, "results");
     let left = remaining(c);
     let failed = results.iter().filter(|r| campaign::retry(r)).count();
-    let ttl = campaign::ttl(&d["policy"]);
+    let policy = &d["policy"];
     let at = now();
     let stale = results
         .iter()
-        .filter(|r| campaign::stale(r, at, ttl))
+        .zip(rows)
+        .filter(|(result, row)| {
+            campaign::stale(result, at, campaign::cadence::ttl_for(policy, row))
+        })
         .count();
-    let _=write!(s,"<p>Périmètre · {} · validité {} min · {stale} à actualiser. Les informations WAPT proviennent de l’inventaire chargé.</p>",e(field(c,"base")),ttl/60);
+    let _=write!(s,"<p>Périmètre · {} · {}–{} h UTC · {stale} à actualiser. La validité dépend du type de cible. Les informations WAPT proviennent de l’inventaire chargé.</p>",if field(c,"base").is_empty(){"Racine du profil".into()}else{e(field(c,"base"))},limit(policy,"start",0),limit(policy,"end",24));
     let _ = write!(
         s,
         r#"<h3>Collecte · {} / {} objets</h3><progress max="{}" value="{}"></progress><p>Lecture individuelle de l’identité et rapprochement avec l’inventaire WAPT chargé. Une lecture simultanée. Une interruption conserve les lots enregistrés. {} à vérifier.</p><div class="actions">"#,
@@ -721,8 +759,16 @@ fn campaign(s: &mut String, d: &Value) {
         button(s, "deskRetry", 0, "Relire les réponses incomplètes")
     }
     s.push_str(r#"</div><div class="ws-scroll"><table><thead><tr><th>Cible</th><th>État</th><th>Postes WAPT</th><th>Lecture</th><th>Durée</th></tr></thead><tbody>"#);
-    for (i, r) in rows.iter().enumerate() {
-        let _ = write!(s, "<tr><td>{}</td>", e(field(r, "name")));
+    let pages = rows.len().div_ceil(SIZE);
+    let page = page.min(pages - 1);
+    for (i, r) in rows.iter().enumerate().skip(page * SIZE).take(SIZE) {
+        let ttl = campaign::cadence::ttl_for(policy, r);
+        let _ = write!(
+            s,
+            "<tr><td>{}<br><small>Validité · {} min</small></td>",
+            e(field(r, "name")),
+            ttl / 60
+        );
         if let Some(v) = results.get(i) {
             let state = if v["failedAt"].is_number() {
                 "Relecture incomplète · ancien relevé conservé"
@@ -769,47 +815,21 @@ fn campaign(s: &mut String, d: &Value) {
         }
         s.push_str("</tr>")
     }
-    s.push_str("</tbody></table></div>")
+    s.push_str("</tbody></table></div>");
+    if pages > 1 {
+        s.push_str(r#"<div class="actions">"#);
+        if page > 0 {
+            button(s, "deskCampaignPage", page - 1, "Précédent")
+        }
+        let _ = write!(s, "<small>Page {} sur {pages}</small>", page + 1);
+        if page + 1 < pages {
+            button(s, "deskCampaignPage", page + 1, "Suivant")
+        }
+        s.push_str("</div>");
+    }
 }
 fn settings(s: &mut String, d: &Value, backups: Option<&[Value]>) {
-    let p = &d["policy"];
-    s.push_str(r#"<h3>Profil de collecte et fraîcheur par famille</h3><form class="stack"><div class="actions">"#);
-    for (k, label, min, max, default) in [
-        ("hours", "Fraîcheur des copies (h)", 1, 720, 24),
-        (
-            "widgetMinutes",
-            "Validité des widgets AD (min)",
-            supervision::MIN_TTL_MINUTES,
-            supervision::MAX_TTL_MINUTES,
-            60,
-        ),
-        (
-            "probeMinutes",
-            "Validité des sondes (min)",
-            supervision::MIN_TTL_MINUTES,
-            supervision::MAX_TTL_MINUTES,
-            60,
-        ),
-        (
-            "campaignMinutes",
-            "Validité des relevés individuels (min)",
-            5,
-            10080,
-            60,
-        ),
-        ("batch", "Lectures par lot", 1, 20, 5),
-        ("start", "Début UTC inclus", 0, 23, 0),
-        ("end", "Fin UTC exclue", 1, 24, 24),
-    ] {
-        let _ = write!(
-            s,
-            r#"<label class="field">{label}<input type="number" name="{k}" min="{min}" max="{max}" value="{}" required></label>"#,
-            limit(p, k, default)
-        );
-    }
-    s.push_str(
-        r#"</div><button class="soft" data-op="deskPolicy">Enregistrer le profil</button></form>"#,
-    );
+    cadence::form(s, &d["policy"]);
     backup::render(s, d, backups);
     durations::render(s, d);
     let _ = write!(

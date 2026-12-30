@@ -767,7 +767,6 @@ impl State {
             }
             "deskWidgetRefreshAll" => {
                 let current = now();
-                let batch = limit(&doc["policy"], "batch", 5).clamp(1, 20) as usize;
                 let due: Vec<usize> = list(doc, "adWidgets")
                     .iter()
                     .enumerate()
@@ -777,13 +776,19 @@ impl State {
                 if due.is_empty() {
                     message = "Tous les widgets AD sont encore dans leur durée de validité.".into();
                 } else {
+                    let batch = campaign::cadence::bulk(
+                        &doc["policy"],
+                        true,
+                        OffsetDateTime::now_utc().hour() as u64,
+                    )?;
                     let mut refreshed = 0usize;
                     let mut stopped = false;
                     for &idx in due.iter().take(batch) {
                         let target = list(doc, "adWidgets").get(idx).ok_or(STALE)?.clone();
                         let started = std::time::Instant::now();
                         match refresh_single_widget(&target, read, index) {
-                            Ok((reading, point, measure)) => {
+                            Ok((reading, point, mut measure)) => {
+                                measure["operation"] = json!("deskWidgetRefreshAll");
                                 prepend(doc, "measurements", measure, 500)?;
                                 if let Some(w) =
                                     doc["adWidgets"].as_array_mut().and_then(|v| v.get_mut(idx))
@@ -796,7 +801,7 @@ impl State {
                                 prepend(
                                     doc,
                                     "measurements",
-                                    json!({"ms": started.elapsed().as_millis() as u64, "ok": false, "at": now(), "family": "widget"}),
+                                    json!({"ms": started.elapsed().as_millis() as u64, "ok": false, "at": now(), "family": "widget","operation":"deskWidgetRefreshAll"}),
                                     500,
                                 )?;
                                 stopped = true;
@@ -893,7 +898,7 @@ impl State {
             "deskProbeRun" => {
                 let idx = key(input)?;
                 let target = list(doc, "probes").get(idx).ok_or(STALE)?.clone();
-                let (latest, point) = evaluate_probe(&target, doc, index)?;
+                let (latest, point) = measured_probe(&target, doc, index, "deskProbeRun")?;
                 let probes = doc["probes"].as_array_mut().ok_or(STALE)?;
                 let p = probes.get_mut(idx).ok_or(STALE)?;
                 apply_probe_reading(p, latest, point)?;
@@ -906,18 +911,56 @@ impl State {
                 if count == 0 {
                     return Err("Aucune sonde configurée.".into());
                 }
+                let expired = match field(input, "key") {
+                    "" => false,
+                    "due" => true,
+                    _ => return Err(STALE.into()),
+                };
+                let current = now();
+                let mut targets: Vec<_> = list(doc, "probes")
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, p)| !expired || is_expired(&p["latest"], current))
+                    .map(|(i, _)| i)
+                    .collect();
+                if targets.is_empty() {
+                    return Ok((false, "Toutes les sondes sont encore valides.".into(), None));
+                }
+                let mut deferred = 0;
+                if expired {
+                    let batch = campaign::cadence::bulk(
+                        &doc["policy"],
+                        false,
+                        OffsetDateTime::now_utc().hour() as u64,
+                    )?;
+                    // Éviter qu’une source indisponible monopolise le premier lot.
+                    targets.sort_by_key(|i| {
+                        let probe = &doc["probes"][*i];
+                        let missing = if field(probe, "source") == "wapt" {
+                            index.hosts.is_empty()
+                        } else {
+                            list(&doc["snapshots"][0], "rows").is_empty()
+                                || field(probe, "metric") == "ad_copy_unlinked"
+                                    && index.hosts.is_empty()
+                        };
+                        (missing, probe["latest"]["at"].as_i64().unwrap_or_default())
+                    });
+                    deferred = targets.len().saturating_sub(batch);
+                    targets.truncate(batch);
+                }
                 let mut done = 0usize;
                 let mut skipped = 0usize;
-                for idx in 0..count {
+                for idx in targets {
                     let target = list(doc, "probes")[idx].clone();
-                    match evaluate_probe(&target, doc, index) {
+                    let operation = if expired {
+                        "probeDue"
+                    } else {
+                        "deskProbeRunAll"
+                    };
+                    match measured_probe(&target, doc, index, operation) {
                         Ok((latest, point)) => {
-                            if let Some(p) =
-                                doc["probes"].as_array_mut().and_then(|v| v.get_mut(idx))
-                            {
-                                apply_probe_reading(p, latest, point)?;
-                                done += 1;
-                            }
+                            apply_probe_reading(&mut doc["probes"][idx], latest, point)?;
+                            done += 1;
                         }
                         Err(_) => skipped += 1,
                     }
@@ -926,13 +969,7 @@ impl State {
                     return Err("Aucune sonde n’a pu être relevée. Chargez le parc WAPT ou enregistrez une copie AD locale.".into());
                 }
                 modified = true;
-                message = if skipped > 0 {
-                    format!(
-                        "{done} sonde(s) relevée(s) en mémoire · {skipped} ignorée(s) faute de source chargée."
-                    )
-                } else {
-                    format!("{done} sonde(s) relevée(s) en mémoire, sans appel réseau.")
-                };
+                message=format!("{done} sonde(s) relevée(s) en mémoire · {skipped} sans source disponible · {deferred} à reprendre au prochain lot.");
             }
             "deskProbeDelete" => {
                 let idx = key(input)?;
@@ -1066,6 +1103,7 @@ fn refresh_single_widget(
         "ok": true,
         "at": ts,
         "family": "widget",
+        "operation":"deskWidgetRefresh",
         "partial": partial
     });
     Ok((reading, point, measure))
@@ -1200,6 +1238,27 @@ fn build_probe_plan(doc: &Value, input: &Value) -> Data {
         "history": []
     });
     Ok(json!({"item": item, "preview": preview}))
+}
+
+fn measured_probe(
+    target: &Value,
+    doc: &mut Value,
+    index: &Index,
+    operation: &str,
+) -> Result<(Value, Value), String> {
+    let start = std::time::Instant::now();
+    let result = evaluate_probe(target, doc, index);
+    let elapsed = start.elapsed().as_millis() as u64;
+    let partial = result
+        .as_ref()
+        .is_ok_and(|(latest, _)| latest["partial"] == true);
+    prepend(
+        doc,
+        "measurements",
+        json!({"ms":elapsed,"at":now(),"ok":result.is_ok(),"partial":partial,"family":"probe","operation":operation}),
+        500,
+    )?;
+    result
 }
 
 fn evaluate_probe(probe: &Value, doc: &Value, index: &Index) -> Result<(Value, Value), String> {
@@ -2166,7 +2225,15 @@ pub(super) fn render_probes(s: &mut String, d: &Value, hosts_count: usize) {
     );
 
     if !probes.is_empty() {
-        s.push_str(r#"<div class="actions"><button class="gradient" data-op="deskProbeRunAll">Relever toutes les sondes (en mémoire)</button><button class="outline" type="button" data-view="Supervision">Ouvrir Parc → Supervision</button></div>"#);
+        let due = probes
+            .iter()
+            .filter(|p| is_expired(&p["latest"], current))
+            .count();
+        let _ = write!(
+            s,
+            r#"<div class="actions"><button class="gradient" data-op="deskProbeRunAll">Relever toutes les sondes (en mémoire)</button><button class="outline" data-op="deskProbeRunAll" data-key="due"{}>Relever les expirées par lot ({due})</button><button class="outline" type="button" data-view="Supervision">Ouvrir Parc → Supervision</button></div>"#,
+            if due == 0 { " disabled" } else { "" }
+        );
         if measured > 0 {
             s.push_str(r#"<details class="ad-probes-export"><summary>Synthèse et présentation des sondes</summary><small>Export anonyme multi-diapositives des sondes relevées et de leur historique borné. Aucun nom de poste, UUID, IP ou compte n’est exporté.</small><form class="actions"><label class="field"><span>Format</span><select name="format"><option value="html">HTML autonome</option><option value="pdf">PDF</option><option value="pptx">PowerPoint</option><option value="xlsx">Excel (XLSX)</option><option value="csv">CSV</option></select></label><button type="submit" class="soft" data-op="deskProbeExport">Exporter la synthèse des sondes</button></form></details>"#);
         }

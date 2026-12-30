@@ -405,6 +405,11 @@ mod tests {
         for expected in [
             "Comparaison partielle",
             "Chemins différents · 1",
+            "<details open><summary>Voir les parcours",
+            "Parcours du compte A",
+            "Parcours du compte B",
+            "1 groupe commun en fin de parcours",
+            "Un seul chemin court",
             "Indéterminé · 1",
             "<strong>Indirect</strong>",
             "<strong>Direct</strong>",

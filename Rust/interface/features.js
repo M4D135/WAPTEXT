@@ -78,9 +78,9 @@
   ['Annuaire','adIndex','Copies hors connexion et écarts','#Annuaire .ad-section-index,#Annuaire .ad-section-audit,#Annuaire [data-op=deskIndex],#Annuaire [data-op=deskAudit],#Annuaire [data-op=deskSave],#Annuaire [data-op=deskRestore],#Annuaire [data-op=deskRestoreApply],#Annuaire [data-op=deskItem],#Annuaire [data-op=deskPage],#Annuaire [data-op=deskLive],#Annuaire [data-op=deskFilter],#Annuaire [data-op=deskAuditCompare],#Annuaire [data-op=deskAuditPage]','Studio.deskIndex Studio.deskAudit Studio.deskSave Studio.deskRestore Studio.deskRestoreApply Studio.deskItem Studio.deskPage Studio.deskLive Studio.deskFilter Studio.deskAuditCompare Studio.deskAuditPage'],
   ['Annuaire','adCensus','Recensement des unités','#Annuaire .ad-census,#Annuaire [data-op^=deskCensus],#Annuaire [data-op=deskCensusSync],#Annuaire [data-op=deskCensusSyncApply]','Studio.deskCensusStart Studio.deskCensusResume Studio.deskCensusSkip Studio.deskCensusClear Studio.deskCensusClearApply Studio.deskCensusSave Studio.deskCensusSaveApply Studio.deskCensusSync Studio.deskCensusSyncApply'],
   ['Annuaire','adMigration','Import hors connexion','#Annuaire .ad-section-migration,#Annuaire [data-op^=deskMigration]','Studio.deskMigration Studio.deskMigrationToggle Studio.deskMigrationPreview Studio.deskMigrationApply Studio.deskMigrationRestore Studio.deskMigrationRestoreApply'],
-  ['Annuaire','adShare','Partage de filtres LDAP','#Annuaire .ad-share,#Annuaire [data-op^=deskShare],#Annuaire [data-op=deskBundleExport],#Annuaire [data-op=deskBundleImport],#Annuaire [data-op=deskBundleApply]','Studio.deskShareExport Studio.deskShareImport Studio.deskShareImportApply Studio.deskBundleExport Studio.deskBundleSave Studio.deskBundleImport Studio.deskBundleApply'],
-  ['Annuaire','adCollect','Campagne de relevés AD','#Annuaire .ad-section-campaign,#Annuaire [data-op=deskQueue],#Annuaire [data-op=deskCampaign],#Annuaire [data-op=deskCollect],#Annuaire [data-op=deskRetry],#Annuaire [data-op=deskSkip],#Annuaire [data-op=deskRefreshStale]','Studio.deskQueue Studio.deskCampaign Studio.deskCollect Studio.deskRetry Studio.deskSkip Studio.deskRefreshStale'],
-  ['Annuaire','adAssignments','Affectations déclarées','#Annuaire .ad-section-assign,#Annuaire [data-op=deskAssignments],#Annuaire [data-op=deskAssign],#Annuaire [data-op=deskImport],#Annuaire [data-op=deskImportApply],#Annuaire [data-op=deskUndo],#Annuaire [data-op=deskCandidates],#Annuaire [data-op=deskUnassign]','Studio.deskAssignments Studio.deskAssign Studio.deskImport Studio.deskImportApply Studio.deskUndo Studio.deskCandidates Studio.deskUnassign'],
+  ['Annuaire','adShare','Partage de filtres LDAP','#Annuaire .ad-share,#Annuaire [data-op^=deskShare],#Annuaire [data-op=deskBundleExport],#Annuaire [data-op=deskBundleImport],#Annuaire [data-op=deskBundleApply],#Annuaire [data-op^=deskBundle]','Studio.deskShareExport Studio.deskShareImport Studio.deskShareImportApply Studio.deskBundleExport Studio.deskBundleSave Studio.deskBundleImport Studio.deskBundleApply Studio.deskBundleFollow Studio.deskBundleFollowApply Studio.deskBundleCheck Studio.deskBundleStop'],
+  ['Annuaire','adCollect','Campagne de relevés AD','#Annuaire .ad-section-campaign,#Annuaire [data-op=deskQueue],#Annuaire [data-op=deskCampaign],#Annuaire [data-op=deskCollect],#Annuaire [data-op=deskRetry],#Annuaire [data-op=deskSkip],#Annuaire [data-op=deskRefreshStale],#Annuaire [data-op^=deskCampaign]','Studio.deskQueue Studio.deskCampaign Studio.deskCollect Studio.deskRetry Studio.deskSkip Studio.deskRefreshStale Studio.deskCampaignSwitch Studio.deskCampaignRemove Studio.deskCampaignRemoveApply Studio.deskCampaignName Studio.deskCampaignPage'],
+  ['Annuaire','adAssignments','Affectations déclarées','#Annuaire .ad-section-assign,#Annuaire [data-op=deskAssignments],#Annuaire [data-op=deskAssign],#Annuaire [data-op=deskImport],#Annuaire [data-op=deskImportApply],#Annuaire [data-op=deskUndo],#Annuaire [data-op=deskCandidates],#Annuaire [data-op=deskUnassign],#Annuaire [data-op^=deskLinks]','Studio.deskAssignments Studio.deskAssign Studio.deskImport Studio.deskImportApply Studio.deskUndo Studio.deskCandidates Studio.deskUnassign Studio.deskLinksOpen Studio.deskLinksExport Studio.deskLinksSave'],
   ['Annuaire','adTicket','Dossier d’assistance','#Annuaire .ad-section-ticket,#Annuaire [data-op=deskTicket],#Annuaire [data-op=deskPin],#Annuaire [data-op=deskNote]','Studio.deskTicket Studio.deskPin Studio.deskNote'],
   ['Annuaire','adProcedures','Procédures guidées de support','#Annuaire .ad-section-procedures,#Annuaire [data-op=deskProcedures],#Annuaire [data-op=deskProcedureTemplate],#Annuaire [data-op=deskProcedureApply],#Annuaire [data-op=deskProcedureRestore],#Annuaire [data-op=deskProcedureUse],#Annuaire [data-op=deskProcedureFocus],#Annuaire [data-op=deskProcedureStep],#Annuaire [data-op=deskProcedureNote],#Annuaire [data-op=deskProcedureBefore],#Annuaire [data-op=deskProcedureAfter],#Annuaire [data-op=deskProcedureFinish]','Studio.deskProcedures Studio.deskProcedureTemplate Studio.deskProcedureApply Studio.deskProcedureRestore Studio.deskProcedureUse Studio.deskProcedureFocus Studio.deskProcedureStep Studio.deskProcedureNote Studio.deskProcedureBefore Studio.deskProcedureAfter Studio.deskProcedureFinish'],
   ['Annuaire','adLibrary','Bibliothèque des filtres LDAP','#Annuaire .ad-section-library,#Annuaire [data-op=deskLibrary],#Annuaire [data-op=deskUse],#Annuaire [data-op=deskTemplate],#Annuaire [data-op=deskTemplateApply],#Annuaire [data-op=deskTemplateRestore]','Studio.deskLibrary Studio.deskUse Studio.deskTemplate Studio.deskTemplateApply Studio.deskTemplateRestore'],
@@ -102,7 +102,7 @@
   ['Annuaire','userMove','Déplacer un utilisateur','#Annuaire .ad-userMove,#Annuaire [data-op=prepareUserMove],#Annuaire [data-op=userMove]','Studio.prepareUserMove Studio.userMove'],
   ['Annuaire','adPolicy','Stratégie du compte','#Annuaire .ad-policy,#Annuaire [data-op=adPolicy]','Studio.adPolicy'],
   ['Annuaire','adReview','Visa manuel d’un reçu','#Annuaire .ad-receipt-review,#Annuaire [data-op=reviewRecord]','Studio.reviewRecord'],
-  ['Annuaire','adDefault','Unité de travail préférée','#Annuaire .ad-default,#Annuaire [data-op=deskBase],#Annuaire [data-op=deskApplyBase],#Annuaire [data-op=deskBaseAuto]','Studio.deskBase Studio.deskApplyBase Studio.deskBaseAuto'],
+  ['Annuaire','adDefault','Unité de travail préférée','#Annuaire .ad-default,#Annuaire [data-op=deskBase],#Annuaire [data-op=deskApplyBase],#Annuaire [data-op=deskBaseAuto],#Annuaire [data-op^=deskScope]','Studio.deskBase Studio.deskApplyBase Studio.deskBaseAuto Studio.deskScopeArchive Studio.deskScopeCopy Studio.deskScopeCensus Studio.deskScopeRead Studio.deskScopeApply'],
   ['Annuaire','groupCreate','Créer un groupe','#Annuaire .ad-group-create,[data-op=prepareGroupCreate],[data-op=groupCreate]','Studio.prepareGroupCreate Studio.groupCreate'],
   ['Annuaire','groupDelete','Supprimer un groupe vide','#Annuaire .ad-group-delete,[data-op=prepareGroupDelete],[data-op=groupDelete]','Studio.prepareGroupDelete Studio.groupDelete'],
   ['Annuaire','groupAdd','Ajouter un membre à un groupe','[data-op=groupAdd],#Annuaire .ad-groupAdd','Studio.groupAdd'],
@@ -209,6 +209,10 @@
    const selectors=features.get(key)?.selectors;
    if(selectors)hide.push(selectors)
   }
+  if(!can('adSummary'))hide.push('#Annuaire [data-op^=deskScope]:not([data-op=deskScopeCensus])');
+  if(!can('adIndex'))hide.push('#Annuaire [data-op^=deskScope]:not([data-op=deskScopeArchive])');
+  if(!can('adCensus'))hide.push('#Annuaire [data-op=deskScopeCensus]');
+  if(!can('adLibrary'))hide.push(features.get('adShare').selectors);
   if(!can('privileges'))hide.push(features.get('adDelegation').selectors);
   if(!can('adReport')||!can('adTicket')||!can('adProbes'))hide.push('#Annuaire .ad-selection-summary');
   if(!can('adMaintenance')||!can('adColumns'))hide.push('#Annuaire .ad-bundle,#Annuaire [data-op^=deskBundle]');
@@ -254,6 +258,10 @@
    if(op?.startsWith('desk')&&op!=='deskCancel'&&!can('adDesk'))return deny();
    const feature=commands.get('Studio.'+op);
    if(['adLibrary','adShare','adSupervision'].includes(feature)&&!can('ldapSearch'))return deny();
+   if(op?.startsWith('deskScope')){
+    if(op==='deskScopeCensus'?!can('adCensus'):!can('adSummary'))return deny();
+    if(op!=='deskScopeArchive'&&!can('adIndex'))return deny();
+   }
    if(op?.startsWith('deskBundle')&&(!can('adMaintenance')||!can('adColumns')))return deny();
    if(feature==='adShare'&&!can('adLibrary'))return deny();
    if(['adCensus','adMigration'].includes(feature)&&!can('adIndex'))return deny();

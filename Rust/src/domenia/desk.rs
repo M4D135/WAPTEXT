@@ -8,13 +8,17 @@ mod bundle;
 mod campaign;
 mod candidates;
 mod census;
+mod distribution;
+mod links;
 mod migration;
 mod render;
+mod scopes;
 mod share;
 pub(super) mod supervision;
 mod support;
 #[derive(Default)]
 pub(super) struct Desk {
+    scopes: scopes::Preferences,
     audit: audit::View,
     candidates: candidates::Search,
     rev: Option<u64>,
@@ -27,6 +31,7 @@ pub(super) struct Desk {
     pub(super) pending: Option<(&'static str, Value)>,
     notice: String,
     exported: Option<String>,
+    source: Option<distribution::Source>,
     backups: Option<Vec<Value>>,
 }
 impl Desk {
@@ -134,6 +139,10 @@ fn feature(op: &str) -> Option<&'static str> {
         | "deskBundleExport"
         | "deskBundleImport"
         | "deskBundleApply"
+        | "deskBundleStop"
+        | "deskBundleFollow"
+        | "deskBundleCheck"
+        | "deskBundleFollowApply"
         | "deskBundleSave" => "adShare",
         "deskCensusStart"
         | "deskCensusResume"
@@ -145,8 +154,19 @@ fn feature(op: &str) -> Option<&'static str> {
         | "deskCensusSync"
         | "deskCensusSyncApply" => "adCensus",
         "deskBase" | "deskBaseAuto" | "deskApplyBase" => "adDefault",
-        "deskQueue" | "deskSkip" | "deskCollect" | "deskRetry" | "deskCampaign"
-        | "deskRefreshStale" => "adCollect",
+        "deskScopeArchive" | "deskScopeCopy" | "deskScopeCensus" | "deskScopeRead"
+        | "deskScopeApply" => "adDefault",
+        "deskQueue"
+        | "deskSkip"
+        | "deskCollect"
+        | "deskRetry"
+        | "deskCampaign"
+        | "deskRefreshStale"
+        | "deskCampaignSwitch"
+        | "deskCampaignRemove"
+        | "deskCampaignRemoveApply"
+        | "deskCampaignName"
+        | "deskCampaignPage" => "adCollect",
         "deskLibrary"
         | "deskTemplate"
         | "deskUse"
@@ -183,7 +203,8 @@ fn feature(op: &str) -> Option<&'static str> {
         | "deskProcedureAfter"
         | "deskProcedureFinish" => "adProcedures",
         "deskAssignments" | "deskAssign" | "deskImport" | "deskImportApply" | "deskUndo"
-        | "deskCandidates" | "deskUnassign" => "adAssignments",
+        | "deskCandidates" | "deskUnassign" | "deskLinksOpen" | "deskLinksExport"
+        | "deskLinksSave" => "adAssignments",
         "deskSettings"
         | "deskPolicy"
         | "deskPurge"
@@ -208,6 +229,15 @@ pub(crate) fn blocked(op: &str, disabled: impl Fn(&str) -> bool) -> bool {
     feature(op).is_some_and(|k| {
         disabled("adDesk")
             || disabled(k)
+            || matches!(
+                op,
+                "deskScopeArchive" | "deskScopeCopy" | "deskScopeRead" | "deskScopeApply"
+            ) && disabled("adSummary")
+            || matches!(
+                op,
+                "deskScopeCopy" | "deskScopeRead" | "deskScopeApply" | "deskScopeCensus"
+            ) && disabled("adIndex")
+            || op == "deskScopeCensus" && disabled("adCensus")
             || op.starts_with("deskBundle") && (disabled("adMaintenance") || disabled("adColumns"))
             || (matches!(k, "adCensus" | "adMigration") && disabled("adIndex"))
             || (k == "adShare" && disabled("adLibrary"))
@@ -247,6 +277,7 @@ pub(super) fn handles(op: &str) -> bool {
 }
 fn category(op: &str) -> Option<&'static str> {
     Some(match feature(op)? {
+        "adDefault" if op.starts_with("deskScope") => "index",
         "adDesk" | "adDefault" => "home",
         "adIndex" if op.starts_with("deskAudit") => "audit",
         "adIndex" => "index",
@@ -264,6 +295,17 @@ fn category(op: &str) -> Option<&'static str> {
     })
 }
 impl State {
+    pub(crate) fn stop_following_library(&mut self) {
+        self.desk.source = None;
+        if self
+            .desk
+            .pending
+            .as_ref()
+            .is_some_and(|(op, _)| op.starts_with("deskBundle"))
+        {
+            self.desk.pending = None;
+        }
+    }
     pub(crate) fn clear_alert_filter(&mut self) {
         self.desk.alerts.clear();
     }
@@ -343,6 +385,7 @@ impl State {
     }
     pub(super) fn resume_default(&mut self, read: &mut Read) -> Option<&'static str> {
         let (_, doc) = fetch(read).ok()?;
+        self.desk.scopes.remember(&doc);
         let entry = &doc["base"];
         if entry["auto"] != true {
             return None;
@@ -368,6 +411,9 @@ impl State {
             op,
             "deskBase"
                 | "deskBaseAuto"
+                | "deskScopeArchive"
+                | "deskScopeCopy"
+                | "deskScopeCensus"
                 | "deskSave"
                 | "deskQueue"
                 | "deskPin"
@@ -416,8 +462,32 @@ impl State {
             self.desk.detail = None
         }
         match op {
+            "deskLibrary" if self.desk.source.is_some() => {
+                notice = self
+                    .desk
+                    .compare_source(&doc, false, false)
+                    .unwrap_or_else(|e| e);
+            }
             _ if opening => (),
             "deskCancel" => (),
+            "deskScopeArchive" | "deskScopeCopy" | "deskScopeCensus" => {
+                notice = self.save_scope(&mut doc, op)?;
+                modified = true;
+            }
+            "deskScopeRead" => {
+                self.desk.pending = Some(("deskScopeApply", self.preview_scope(&doc, read)?));
+            }
+            "deskScopeApply" => {
+                let mut plan = consume(prior, op)?;
+                prepend(&mut doc, "snapshots", plan["item"].take(), 3)?;
+                self.desk.page = 0;
+                self.desk.text.clear();
+                self.desk.alerts = "any".to_owned();
+                self.desk.detail = None;
+                modified = true;
+                notice =
+                    "Copie classée. Le filtre affiche les comptes avec au moins une alerte.".into();
+            }
             "deskAuditCompare" => self.desk.audit.select(&doc, input)?,
             "deskAuditPage" => self.desk.audit.page(input)?,
             "deskCandidates" => self.desk.candidates.select(&doc, input)?,
@@ -465,11 +535,7 @@ impl State {
                     notice =
                         "Copie enregistrée. Les trois derniers instantanés sont conservés.".into()
                 } else {
-                    if doc["campaign"].is_object() && remaining(&doc["campaign"]) > 0 {
-                        return Err("Une campagne reste ouverte. Terminez-la ou contrôlez sa purge dans Entretien.".into());
-                    }
-                    doc["campaign"] = snap;
-                    notice = "Cibles figées. Aucune lecture lancée.".into()
+                    notice = campaign::queue::start(&mut doc, snap)?;
                 }
                 modified = true;
             }
@@ -511,12 +577,15 @@ impl State {
             }
             "deskItem" => {
                 let n = key(input)?;
-                doc["snapshots"][0]["rows"].get(n).ok_or(STALE)?;
+                doc["snapshots"][0]["rows"]
+                    .get(n)
+                    .filter(|r| self.desk.copy_contains(r))
+                    .ok_or(STALE)?;
                 self.desk.detail = Some(n)
             }
             "deskLive" => {
                 let row = &doc["snapshots"][0]["rows"][self.desk.detail.ok_or(STALE)?];
-                if row["id"].is_null() {
+                if !self.desk.verified_copy_row(row) {
                     return Err(STALE.into());
                 }
                 let before = self.branch;
@@ -566,6 +635,29 @@ impl State {
                     json!({"item":{"name":name,"v":version,"ldap":ldap,"at":now()},"preview":preview}),
                 ));
             }
+            "deskLinksExport" | "deskLinksOpen" | "deskLinksSave" => {
+                if self.desk.family != "assign" {
+                    return Err(STALE.into());
+                }
+                match op {
+                    "deskLinksExport" => {
+                        self.desk.pending = Some(("deskLinksSave", links::preview(&doc)?))
+                    }
+                    "deskLinksOpen" => {
+                        let body = crate::desktop::import(&bundle::pick_path()?)?;
+                        self.desk.pending = Some(("deskImportApply", links::prepare(&doc, &body)?));
+                    }
+                    _ => {
+                        let plan = consume(prior, op)?;
+                        let body = links::export(&doc)?;
+                        if field(&plan, "body") != body {
+                            return Err(STALE.into());
+                        }
+                        let receipt = crate::desktop::export_config("linksJson", body.as_bytes())?;
+                        return Ok(json!({"exportReceipt":receipt}));
+                    }
+                }
+            }
             "deskBundleExport" => {
                 self.desk.exported = Some(bundle::export(&doc)?);
             }
@@ -582,12 +674,27 @@ impl State {
                 let body = if input.get("share").is_some() {
                     field(input, "share").to_owned()
                 } else {
-                    bundle::pick()?
+                    crate::desktop::import(&bundle::pick_path()?)?
                 };
                 self.desk.pending = Some(("deskBundleApply", bundle::prepare(&doc, &body)?));
             }
-            "deskBundleApply" => {
+            "deskBundleFollow" | "deskBundleCheck" => {
+                if self.desk.family != "library" {
+                    return Err(STALE.into());
+                }
+                notice = self
+                    .desk
+                    .compare_source(&doc, op == "deskBundleFollow", true)?;
+            }
+            "deskBundleStop" => {
+                self.stop_following_library();
+                notice = "Suivi arrêté. Les filtres déjà importés sont conservés.".into();
+            }
+            "deskBundleApply" | "deskBundleFollowApply" => {
                 let mut plan = consume(prior, op)?;
+                if op == "deskBundleFollowApply" {
+                    self.desk.source.as_ref().ok_or(STALE)?.verify()?;
+                }
                 doc = plan["next"].take();
                 modified = true;
                 notice = "Bibliothèque et réglages fusionnés. Aucune recherche lancée.".into()
@@ -677,7 +784,9 @@ impl State {
                 if start >= end {
                     return Err("L’heure de fin doit suivre celle du début.".into());
                 }
+                let cadence = campaign::cadence::parse(&doc["policy"], input, batch)?;
                 doc["policy"] = json!({
+                    "cadence":cadence,
                     "hours": hours,
                     "batch": batch,
                     "start": start,
@@ -758,6 +867,17 @@ impl State {
                     }
                 }
             }
+            "deskCampaignSwitch"
+            | "deskCampaignRemove"
+            | "deskCampaignRemoveApply"
+            | "deskCampaignName"
+            | "deskCampaignPage" => {
+                if self.desk.family != "campaign" {
+                    return Err(STALE.into());
+                }
+                (modified, notice, self.desk.pending) =
+                    campaign::queue::action(&mut doc, op, input, prior, &mut self.desk.page)?;
+            }
             "deskSkip" => {
                 let c = &mut doc["campaign"];
                 if remaining(c) == 0 {
@@ -770,12 +890,17 @@ impl State {
                     .as_array_mut()
                     .ok_or(STALE)?
                     .push(json!({"ok":false,"skipped":true,"at":now()}));
+                self.desk.page = list(c, "results").len().saturating_sub(1) / SIZE;
                 notice = "Cible différée. Vous pourrez la reprendre avec les réponses à vérifier."
                     .into();
                 modified = true
             }
             "deskCollect" | "deskRetry" | "deskRefreshStale" => {
                 let result = collect(&mut doc, read, op, index)?;
+                if op == "deskCollect" {
+                    self.desk.page =
+                        list(&doc["campaign"], "results").len().saturating_sub(1) / SIZE;
+                }
                 notice = result;
                 modified = true
             }
@@ -840,15 +965,26 @@ impl State {
         {
             self.desk.reload_backups(read);
         }
-        if op == "deskBundleApply" {
+        if op == "deskBundleFollowApply" {
+            if let Some(src) = self.desk.source.as_mut() {
+                src.mark_applied();
+            }
+        }
+        if matches!(op, "deskBundleApply" | "deskBundleFollowApply") {
             self.columns = doc["columns"].clone();
         }
         self.desk.rev = Some(version);
+        self.desk.scopes.remember(&doc);
         self.desk.doc = doc;
         self.desk.family = target;
         self.desk.notice = notice;
         self.close();
         self.tab = "desk";
+        if op == "deskScopeArchive" {
+            self.archive = Filter::default();
+            self.tab = "archive";
+            return Ok(json!({"message":self.desk.notice}));
+        }
         Ok(json!({}))
     }
 }
@@ -875,7 +1011,7 @@ fn family_label(k: &str) -> &'static str {
         "probes" => "Sondes personnalisées d’inventaire",
         "ticket" => "Dossier d’assistance",
         "links" => "Affectations et historique",
-        "campaign" => "Campagne",
+        "campaign" => "Toutes les campagnes et leurs relevés",
         "measurements" => "Mesures de collecte",
         "procedures" => "Procédures guidées",
         "runs" => "Suivis de procédures",
@@ -893,7 +1029,7 @@ fn collect(doc: &mut Value, read: &mut Read, op: &str, index: &Index) -> Result<
     if hour < limit(policy, "start", 0) || hour >= limit(policy, "end", 24) {
         return Err("En dehors de la plage de collecte configurée en UTC.".into());
     }
-    let ttl = campaign::ttl(policy);
+    let policy = policy.clone();
     let at = now();
     let c = &mut doc["campaign"];
     if list(c, "rows").is_empty() {
@@ -904,9 +1040,9 @@ fn collect(doc: &mut Value, read: &mut Read, op: &str, index: &Index) -> Result<
         results
             .iter()
             .enumerate()
-            .filter(|(_, r)| {
+            .filter(|(i, r)| {
                 if op == "deskRefreshStale" {
-                    campaign::stale(r, at, ttl)
+                    campaign::stale(r, at, campaign::cadence::ttl_for(&policy, &c["rows"][*i]))
                 } else {
                     campaign::retry(r)
                 }
@@ -931,6 +1067,7 @@ fn collect(doc: &mut Value, read: &mut Read, op: &str, index: &Index) -> Result<
         let duration = timer.elapsed().as_millis() as u64;
         let mut v = json!({"ok":false,"at":now(),"ms":duration});
         if let Ok((rows, warning)) = rows(data, "list", "") {
+            v["partial"] = json!(!warning.is_empty());
             if rows.len() == 1
                 && warning.is_empty()
                 && rows[0]["id"] == r["id"]
@@ -955,7 +1092,7 @@ fn collect(doc: &mut Value, read: &mut Read, op: &str, index: &Index) -> Result<
                 v["moved"] = json!(item["dn"] != r["dn"]);
             }
         }
-        measured.push(json!({"ms":duration,"ok":v["ok"],"at":v["at"],"family":"collect","id":r["id"],"changed":v["changed"],"inventory":v["inventory"]}));
+        measured.push(json!({"ms":duration,"ok":v["ok"],"at":v["at"],"family":"collect","operation":op,"partial":v["partial"],"id":r["id"],"changed":v["changed"],"inventory":v["inventory"]}));
         if v["ok"] != true && results.get(i).is_some_and(|last| last["ok"] == true) {
             results[i]["failedAt"] = v["at"].take();
             continue;

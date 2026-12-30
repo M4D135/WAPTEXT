@@ -132,7 +132,27 @@
   plan.focus({preventScroll:true});
   plan.scrollIntoView({block:'nearest'})
  }
+ function cadenceEditor(form){
+  if(!form||form.dataset.cadenceBound)return;
+  form.dataset.cadenceBound='1';
+  const picker=form.querySelector('.ad-presets'),info=form.querySelector('.ad-preset-info');
+  if(!picker||!info)return;
+  const saved=Object.fromEntries(new FormData(form));
+  // Les plages restent celles du technicien, y compris pour un profil proposé.
+  const presets={
+   saved,
+   support:{hours:8,batch:5,widgetBatch:5,probeBatch:10,campaignMinutes:30,userMinutes:10,computerMinutes:15,groupMinutes:60,widgetMinutes:15,probeMinutes:15,slowMs:1500},
+   inventory:{hours:24,batch:15,widgetBatch:10,probeBatch:20,campaignMinutes:120,userMinutes:60,computerMinutes:90,groupMinutes:240,widgetMinutes:60,probeMinutes:90,slowMs:3000},
+   light:{hours:48,batch:2,widgetBatch:1,probeBatch:5,campaignMinutes:240,userMinutes:120,computerMinutes:240,groupMinutes:480,widgetMinutes:180,probeMinutes:180,slowMs:5000}
+  };
+  picker.onchange=()=>{
+   for(const [k,v] of Object.entries(presets[picker.value]))form.elements.namedItem(k).value=v;
+   info.textContent=picker.value==='saved'?'Réglages enregistrés rétablis dans le formulaire.':'Proposition chargée. Les plages UTC sont conservées. Enregistrez pour appliquer.'
+  };
+  form.addEventListener('input',e=>{if(e.target!==picker)info.textContent='Réglages modifiés, à enregistrer.'})
+ }
  function render(root,previous){
+  cadenceEditor(root.querySelector('.ad-policy'));
   const ldap=root.querySelector('.ad-ldap');if(ldap)builder(ldap,draft(previous));
   const editor=root.querySelector('.ad-procedure-editor');
   if(editor&&window.wxFeatures?.can('adProcedures')!==false)procedureEditor(editor);
@@ -179,6 +199,12 @@
  #Annuaire .ad-spark{width:100%;height:68px;display:block;border-radius:8px;background:var(--wx-soft,rgba(128,144,170,.08))}
  #Annuaire .ad-agg-table meter{width:min(100%,110px)}
  #Annuaire .ad-probe-stats{margin:0}
+ #Annuaire .ad-cadences{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:12px}
+ #Annuaire .ad-cadences .ad-family{display:grid;gap:8px;min-width:0;border:1px solid var(--line);border-radius:10px;padding:12px}
+ #Annuaire .ad-cadences .ad-family>strong{padding:0 6px;font-weight:650}
+ #Annuaire .ad-cadences :is(input,label){min-width:0;width:100%}
+ #Annuaire .ad-section-campaign :is(td,small,p){overflow-wrap:anywhere;white-space:normal}
+ #Annuaire .ad-section-campaign progress{width:100%;accent-color:var(--wx-accent)}
  `));
  window.wxAdDesk={render}
 })();

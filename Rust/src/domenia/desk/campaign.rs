@@ -1,6 +1,10 @@
 //! Chronologie bornée des rapprochements. L'inventaire est celui déjà chargé
 //! dans la console, sans lancer de connexion ou de sonde sur une machine.
 use super::*;
+pub(super) mod cadence;
+pub(super) mod queue;
+#[cfg(test)]
+mod workflows;
 
 pub(super) fn ttl(policy: &Value) -> i64 {
     limit(policy, "campaignMinutes", 60).clamp(5, 10080) as i64 * 60

@@ -13,6 +13,8 @@ struct Policy {
     campaign_minutes: u64,
     widget_minutes: u64,
     probe_minutes: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    cadence: Option<campaign::cadence::Cadence>,
 }
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -31,7 +33,7 @@ struct Bundle {
     templates: Vec<Template>,
 }
 #[cfg(windows)]
-pub(super) fn pick() -> Result<String, String> {
+pub(super) fn pick_path() -> Result<std::path::PathBuf, String> {
     let path = crate::native::pick("portable")?;
     if path
         .extension()
@@ -40,10 +42,10 @@ pub(super) fn pick() -> Result<String, String> {
     {
         return Err(INVALID.into());
     }
-    crate::desktop::import(&path)
+    Ok(path)
 }
 #[cfg(not(windows))]
-pub(super) fn pick() -> Result<String, String> {
+pub(super) fn pick_path() -> Result<std::path::PathBuf, String> {
     Err("Ouvrez la bibliothèque sous Windows.".into())
 }
 
@@ -113,7 +115,15 @@ pub(super) fn prepare(doc: &Value, body: &str) -> Data {
             return Err(INVALID.into());
         }
         let _=writeln!(preview,"Collecte · {}–{} h UTC · lots de {} · copies {} h · campagnes {} min · widgets {} min · sondes {} min",p.start,p.end,p.batch,p.hours,p.campaign_minutes,p.widget_minutes,p.probe_minutes);
+        if let Some(extra) = &p.cadence {
+            extra.validate()?;
+            let _ = writeln!(preview, "{}", extra.describe());
+        }
         next["policy"] = json!(p);
+        if next["policy"]["cadence"].is_null() && doc["policy"]["cadence"].is_object() {
+            next["policy"]["cadence"] = doc["policy"]["cadence"].clone();
+            let _ = writeln!(preview, "Cadences avancées locales conservées.");
+        }
     }
     for k in KINDS {
         let Some(items) = b.views.get(k) else {

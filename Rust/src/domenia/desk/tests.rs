@@ -1674,3 +1674,62 @@ fn refresh_from_board_checks_switches_and_uses_only_saved_queries() {
     }
     assert_eq!(reads, 1);
 }
+
+#[test]
+fn followed_library_reloads_on_open_checks_both_revisions_and_stays_private() {
+    let dir = std::env::temp_dir().join(format!(
+        "wx-follow-test-{}-{}",
+        std::process::id(),
+        OffsetDateTime::now_utc().unix_timestamp_nanos()
+    ));
+    std::fs::create_dir(&dir).unwrap();
+    let path = dir.join("no-private-name.json");
+    let file = |v: u64| {
+        bundle::export(
+            &json!({"templates":[{"name":"Liste", "ldap":format!("(name=Test{v}*)"),"v":v}]}),
+        )
+        .unwrap()
+    };
+    std::fs::write(&path, file(1)).unwrap();
+    let mut s = State::default();
+    s.desk.source = Some(distribution::Source::select(path.clone()));
+    let ui = run(&mut s, "deskLibrary");
+    assert!(field(&ui, "html").contains("deskBundleFollowApply"));
+    assert!(!ui.to_string().contains("no-private-name"));
+    run(&mut s, "deskCancel");
+    assert!(s.desk.doc["templates"].is_null());
+    run(&mut s, "deskBundleCheck");
+    std::fs::write(&path, file(2)).unwrap();
+    assert!(local(&mut s, json!({"op":"deskBundleFollowApply"}))
+        .unwrap_err()
+        .contains("changé"));
+    assert!(s.desk.doc["templates"].is_null());
+    run(&mut s, "deskLibrary");
+    run(&mut s, "deskBundleFollowApply");
+    assert_eq!(s.desk.doc["templates"][0]["v"], 2);
+    assert!(!s.desk.doc.to_string().contains("no-private-name"));
+    assert!(field(&run(&mut s, "deskLibrary"), "html").contains("Fichier partagé inchangé"));
+    assert!(s.desk.pending.is_none());
+    std::fs::write(&path, file(3)).unwrap();
+    run(&mut s, "deskLibrary");
+    assert!(s.desk.pending.is_some());
+    let mut other = State::default();
+    run(&mut other, "deskLibrary");
+    local(
+        &mut other,
+        json!({"op":"deskTemplate","title":"Autre","ldap":"(name=Autre*)"}),
+    )
+    .unwrap();
+    run(&mut other, "deskTemplateApply");
+    assert!(local(&mut s, json!({"op":"deskBundleFollowApply"})).is_err());
+    run(&mut s, "deskLibrary");
+    run(&mut s, "deskCancel");
+    std::fs::remove_file(&path).unwrap();
+    let offline = run(&mut s, "deskLibrary");
+    assert!(field(&offline, "html").contains("indisponible"));
+    assert_eq!(s.desk.doc["templates"][0]["name"], "Autre");
+    run(&mut s, "deskBundleStop");
+    assert!(s.desk.source.is_none());
+    assert!(!field(&run(&mut s, "deskLibrary"), "html").contains("indisponible"));
+    std::fs::remove_dir(&dir).unwrap();
+}

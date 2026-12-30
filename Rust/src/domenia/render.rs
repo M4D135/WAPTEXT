@@ -506,7 +506,7 @@ impl State {
             "records" => self.records_panel(&mut out),
             "desk" => {
                 let branch = (self.branch != 0 && self.branches[self.branch].live)
-                    .then_some(self.branches[self.branch].name.as_str());
+                    .then_some(self.branches[self.branch].dn.as_str());
                 self.desk.panel(&mut out, index, branch);
             }
             "observations" => self.users_panel(&mut out, index, selected),
@@ -525,6 +525,7 @@ impl State {
                 if self.branch != 0 {
                     out.push_str(r#"<button class="link ad-default" data-op="deskBaseAuto">Ouvrir cette unité par défaut</button>"#);
                 }
+                self.scope_controls(&mut out);
                 self.group_tools(&mut out);
                 self.edit_tools(&mut out);
                 self.retirement_panel(&mut out, true);
@@ -1314,6 +1315,7 @@ impl State {
     }
     fn archive_panel(&self, out: &mut String) {
         let mut rows = self.archived();
+        self.archive_scope(out, &mut rows);
         let mut alerts = String::new();
         self.archived_alerts(&mut alerts, &mut rows);
         let _ = write!(

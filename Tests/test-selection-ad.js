@@ -108,7 +108,8 @@ function bridge(views){
   await prefs(['adSelection','adColumns','adSummary','adReport']);
   assert(await action('adPick').first().isHidden());
   assert(await app.locator('.ad-columns').isHidden());
-  assert(await app.locator('.ad-summary').isHidden());
+  assert(await app.locator('.ad-summary.actions').count()>0);
+  assert.equal(await app.locator('.ad-summary:visible').count(),0);
   assert(await app.locator('.ad-report').isHidden());
   assert.equal(await page.evaluate(()=>send('Studio',{module:'Annuaire',form:{op:'adReport'}})),false);
   await prefs([]);
@@ -171,7 +172,7 @@ function bridge(views){
   assert(await desk.isVisible());
   for(const [key,ops] of [
    ['adIndex',['deskIndex','deskAudit']],['adTicket',['deskTicket']],['adProcedures',['deskProcedures']],
-   ['adCollect',['deskCampaign']],['adAssignments',['deskAssignments']],['adMaintenance',['deskSettings']],
+   ['adCollect',['deskCampaign']],['adAssignments',['deskAssignments','deskLinksExport','deskLinksOpen','deskLinksSave']],['adMaintenance',['deskSettings']],
    ['adLibrary',['deskLibrary']],['ldapSearch',['deskLibrary']],
    ['adIndex',['deskMigration','deskCensusStart','deskMigrationApply']],['adMigration',['deskMigration']]
   ])await blocked(key,ops);
@@ -197,6 +198,16 @@ function bridge(views){
   assert.equal(await desk.locator('[name=note]').inputValue(),'');
   await command({op:'deskSettings'});
   assert.equal(await desk.locator('[name=batch]').getAttribute('max'),'20');
+  const preset=desk.locator('select.ad-presets');
+  const currentBatch=await desk.locator('[name=batch]').inputValue();
+  await desk.locator('[name=probeStart]').fill('2');
+  await preset.selectOption('light');
+  assert.equal(await desk.locator('[name=batch]').inputValue(),'2');
+  assert.equal(await desk.locator('[name=probeStart]').inputValue(),'2');
+  assert.equal(await desk.locator('[name=userMinutes]').inputValue(),'120');
+  await preset.selectOption('saved');
+  assert.equal(await desk.locator('[name=batch]').inputValue(),currentBatch);
+  assert.equal(await desk.locator('[name=probeStart]').inputValue(),'0');
   await blocked('adMaintenance',['deskPolicy','deskPurge','deskBackupCreate','deskBackupSettings','deskBackupRestoreApply']);
   await command({op:'search'});
   await command({op:'deskQueue'});
@@ -204,7 +215,11 @@ function bridge(views){
   assert.equal(await desk.locator('progress').getAttribute('max'),'2');
   assert.equal(await action('deskCollect').count(),1);
   assert.equal(await action('deskSkip').count(),1);
-  await blocked('adCollect',['deskCollect','deskSkip']);
+  await blocked('adCollect',['deskCollect','deskSkip','deskCampaignName','deskCampaignSwitch','deskCampaignPage','deskCampaignRemove','deskCampaignRemoveApply']);
+  await blocked('adDefault',['deskScopeArchive','deskScopeCopy','deskScopeRead','deskScopeApply','deskScopeCensus']);
+  await blocked('adSummary',['deskScopeArchive','deskScopeCopy','deskScopeRead','deskScopeApply']);
+  await blocked('adCensus',['deskScopeCensus']);
+  await blocked('adIndex',['deskScopeCopy','deskScopeRead','deskScopeApply','deskScopeCensus']);
   assert.deepEqual((await calls()).slice(start).map(f=>f.op),[
    'desk','search','deskSave','deskFilter','deskTicket','deskNote','deskSettings','search','deskQueue'
   ]);
@@ -385,7 +400,7 @@ function bridge(views){
   assert.equal(await page.locator('#confirmDialog[open]').count(),0);
   await command({op:'deskLibrary'});
   await desk.locator('details.ad-bundle summary').click();
-  for(const key of ['adMaintenance','adColumns','adShare','ldapSearch','adLibrary'])await blocked(key,['deskBundleExport','deskBundleImport','deskBundleApply','deskBundleSave']);
+  for(const key of ['adMaintenance','adColumns','adShare','ldapSearch','adLibrary'])await blocked(key,['deskBundleExport','deskBundleImport','deskBundleApply','deskBundleSave','deskBundleFollow','deskBundleFollowApply','deskBundleCheck','deskBundleStop']);
   await command({op:'deskBundleExport'});
   const bundle=JSON.parse(await desk.locator('.ad-share textarea[readonly]').inputValue());
   assert.equal(bundle.format,'waptext-ad-library');

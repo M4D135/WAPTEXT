@@ -53,7 +53,7 @@ fn tree(read: &mut Read, base: &str) -> Result<(Vec<Value>, String), String> {
 
 // Le DN peut désigner une unité recréée depuis l'étape précédente. Retrouver
 // son GUID chez le parent avant de lire ses seuls enfants directs.
-fn verify_unit(read: &mut Read, dn: &str, id: &str) -> Result<(), String> {
+pub(super) fn verify_unit(read: &mut Read, dn: &str, id: &str) -> Result<(), String> {
     let (_, parent) = split_dn(dn).ok_or(STALE)?;
     let (siblings, warning) = tree(read, parent)?;
     if !warning.is_empty() {
@@ -210,7 +210,11 @@ impl State {
         let count = list(c, "rows").len();
         let notice = match op {
             "deskCensusStart" | "deskCensusResume" | "deskCensusSkip" => {
-                let b = self.live_branch(self.branch)?;
+                let preferred = self.desk.census_scope(doc)?;
+                let b = match &preferred {
+                    Some(branch) => branch,
+                    None => self.live_branch(self.branch)?,
+                };
                 if op == "deskCensusStart" {
                     if !c.is_null() {
                         return Err(
@@ -397,10 +401,14 @@ impl State {
         }
         match op {
             "deskCensusSync" => {
+                let preferred = self.desk.census_scope(doc)?;
                 let plan = refresh(
                     &doc["snapshots"][0],
                     key(input)?,
-                    self.live_branch(self.branch)?,
+                    match &preferred {
+                        Some(branch) => branch,
+                        None => self.live_branch(self.branch)?,
+                    },
                     read,
                 )?;
                 Ok((false, String::new(), Some(("deskCensusSyncApply", plan))))

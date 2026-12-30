@@ -192,6 +192,13 @@ impl<'a> Controller<'a> {
                     .as_array()
                     .is_some_and(|a| a.iter().any(|v| v == id))
             };
+            self.studio.directory.set_scopes(
+                !blocked("adDefault") && !blocked("adDesk"),
+                !blocked("adSummary"),
+            );
+            if crate::domenia::desk::blocked("deskBundleFollow", blocked) {
+                self.studio.directory.stop_following_library();
+            }
             if blocked("adSummary") {
                 self.studio.directory.clear_alert_filter();
                 if op == "deskFilter" && !string(&v["form"]["column"]).is_empty() {
@@ -1013,8 +1020,24 @@ mod tests {
             ("directoryEdit", ["adPrepareDraft", "adDraftNext"]),
             ("ldapSearch", ["ldapPreview", "deskBundleImport"]),
             ("adDefault", ["deskBaseAuto", "deskApplyBase"]),
+            ("adDefault", ["deskScopeCopy", "deskScopeCensus"]),
+            ("adSummary", ["deskScopeArchive", "deskScopeCopy"]),
+            ("adSummary", ["deskScopeRead", "deskScopeApply"]),
+            ("adCensus", ["deskScopeCensus", "deskCensusStart"]),
+            ("adIndex", ["deskScopeRead", "deskScopeApply"]),
+            ("adIndex", ["deskScopeCopy", "deskScopeCensus"]),
+            ("adCollect", ["deskCampaignName", "deskCampaignSwitch"]),
+            (
+                "adCollect",
+                ["deskCampaignRemove", "deskCampaignRemoveApply"],
+            ),
+            ("adCollect", ["deskCampaignPage", "deskCollect"]),
+            ("adShare", ["deskBundleCheck", "deskBundleStop"]),
+            ("adLibrary", ["deskBundleFollow", "deskBundleFollowApply"]),
             ("adIndex", ["deskAuditCompare", "deskCensusSyncApply"]),
             ("adAssignments", ["deskCandidates", "deskUnassign"]),
+            ("adAssignments", ["deskLinksOpen", "deskLinksSave"]),
+            ("adAssignments", ["deskLinksExport", "deskImportApply"]),
             ("adLibrary", ["deskShareImport", "deskShareImportApply"]),
             ("adMigration", ["deskMigration", "deskMigrationApply"]),
             ("adIndex", ["deskCensusResume", "deskMigrationApply"]),

@@ -416,18 +416,32 @@ fn association_plan(doc: &Value, lines: &str, mode: &str) -> Data {
     if !matches!(mode, "review" | "keep" | "replace") {
         return Err(STALE.into());
     }
-    let mut conflicts = Vec::new();
-    let mut proposed = BTreeMap::new();
-    let mut preview = String::new();
+    let mut resolved = Vec::new();
     for line in lines.lines().map(str::trim).filter(|s| !s.is_empty()) {
         let Some((person, pc)) = line.split_once(';') else {
             return Err("Format attendu sur chaque ligne · identifiant utilisateur puis point-virgule et poste.".into());
         };
         let person = resolve(doc, "user", person.trim())?;
         let pc = resolve(doc, "computer", pc.trim())?;
+        if resolved.len() >= 100 {
+            return Err("Maximum 100 postes par saisie.".into());
+        }
+        resolved.push((person, pc));
+    }
+    pairs_plan(doc, resolved, mode)
+}
+pub(super) fn pairs_plan<'a>(
+    doc: &'a Value,
+    pairs: Vec<(&'a Value, &'a Value)>,
+    mode: &str,
+) -> Data {
+    let mut conflicts = Vec::new();
+    let mut proposed = BTreeMap::new();
+    let mut preview = String::new();
+    for (person, pc) in pairs {
         let id = field(pc, "id");
-        if proposed.contains_key(id) || proposed.len() >= 100 {
-            return Err("Maximum 100 postes distincts. Un poste ne peut figurer deux fois.".into());
+        if proposed.contains_key(id) {
+            return Err("Un poste ne peut figurer deux fois.".into());
         }
         let existing = list(&doc["links"][0], "rows")
             .iter()

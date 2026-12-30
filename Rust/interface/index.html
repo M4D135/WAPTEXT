@@ -1756,7 +1756,7 @@ const studioView=(()=>{
    if(tree.contains(focus))focus.scrollIntoView({block:'nearest'})
   })
  }
- const exportsByPage={Annuaire:['adReport','deskBundleSave','deskWidgetExport','deskProbeExport'],Pack:['exportPortable','save'],Reglages:['export'],Lieux:['exportPlaces']};
+ const exportsByPage={Annuaire:['adReport','deskBundleSave','deskLinksSave','deskWidgetExport','deskProbeExport'],Pack:['exportPortable','save'],Reglages:['export'],Lieux:['exportPlaces']};
  let exportRequest=null;
  function exportError(n,message){
   const alert=el('div','ws-alert export-error',message);

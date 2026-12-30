@@ -86,7 +86,9 @@ fn validate_choice(kind: &str, name: &str) -> bool {
         "client" => lower == "wapt-get.exe",
         "masterJson" => lower == "waptext-master.json",
         "masterZip" => lower == "waptext-configuration.zip",
-        "sitesJson" | "adJson" | "displayJson" => ext == Some("json") && lower.len() > 5,
+        "sitesJson" | "adJson" | "linksJson" | "displayJson" => {
+            ext == Some("json") && lower.len() > 5
+        }
         "ini" => lower == "waptserver.ini",
         "pack" | "hours" | "folder" | "source" => true,
         "package" => ext == Some("wapt") && lower.len() > 5,
@@ -104,9 +106,9 @@ fn validate_choice(kind: &str, name: &str) -> bool {
 }
 
 #[cfg(windows)]
-pub(crate) use win::reveal_export;
-#[cfg(windows)]
 pub use win::{forget, password, pick, remember, saved_user, windows_user};
+#[cfg(windows)]
+pub(crate) use win::{recheck_library, reveal_export};
 #[cfg(windows)]
 pub(crate) use win::{seal_directory, unseal_directory};
 #[cfg(all(windows, not(test)))]
@@ -448,6 +450,7 @@ mod win {
                 | "masterZip"
                 | "sitesJson"
                 | "adJson"
+                | "linksJson"
                 | "displayJson"
                 | "pptx"
                 | "xlsx"
@@ -488,6 +491,7 @@ mod win {
             "html" => (w!("Exporter la présentation · HTML"), w!("*.html")),
             "xlsx" => (w!("Exporter la présentation · XLSX"), w!("*.xlsx")),
             "csv" => (w!("Exporter la présentation · CSV"), w!("*.csv")),
+            "linksJson" => (w!("Exporter les affectations privées"), w!("*.json")),
             "adJson" => (w!("Exporter la bibliothèque d’annuaire"), w!("*.json")),
             "displayJson" => (w!("Exporter les réglages"), w!("*.json")),
             "pack" => (w!("Choisissez le dossier de destination"), w!("*")),
@@ -535,6 +539,7 @@ mod win {
                 "html" => (w!("html"), w!("WAPTEXT-Supervision.html")),
                 "xlsx" => (w!("xlsx"), w!("WAPTEXT-Supervision.xlsx")),
                 "csv" => (w!("csv"), w!("WAPTEXT-Supervision.csv")),
+                "linksJson" => (w!("json"), w!("WAPTEXT-Affectations.json")),
                 "adJson" => (w!("json"), w!("WAPTEXT-Annuaire.json")),
                 "displayJson" => (w!("json"), w!("WAPTEXT-Affichage.json")),
                 "text" => (w!("txt"), w!("WAPTEXT.txt")),
@@ -564,6 +569,7 @@ mod win {
                 | "masterZip"
                 | "sitesJson"
                 | "adJson"
+                | "linksJson"
                 | "displayJson"
                 | "pptx"
                 | "xlsx"
@@ -635,6 +641,7 @@ mod win {
                         | "masterZip"
                         | "sitesJson"
                         | "adJson"
+                        | "linksJson"
                         | "displayJson"
                         | "pptx"
                         | "xlsx"
@@ -674,6 +681,9 @@ mod win {
         }
         Ok(path)
     }
+    pub(crate) fn recheck_library(path: &std::path::Path) -> Result<(), String> {
+        checked("portable", path.to_owned()).map(|_| ())
+    }
     pub(crate) fn reveal_export(path: &std::path::Path) -> Result<(), String> {
         let dir = checked(
             "pack",
@@ -697,6 +707,7 @@ mod win {
                 | "masterZip"
                 | "sitesJson"
                 | "adJson"
+                | "linksJson"
                 | "displayJson"
                 | "pptx"
                 | "xlsx"

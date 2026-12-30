@@ -1,5 +1,6 @@
 //! Comparer deux parcours explicitement relus. Les fiches datées restent
 //! intactes. Un DN seul ne suffit pas à reconnaître un groupe recréé.
+mod comparison;
 use super::*;
 use crate::{directory::relation_in_scope, studio::escape as e};
 
@@ -429,7 +430,8 @@ impl<'a> Memberships<'a> {
     fn from_read(reply: &'a Value) -> Self {
         let mut by_id = BTreeMap::new();
         let primary = field(reply, "primary");
-        let mut unknown = reply["partial"] != false || primary.is_empty();
+        let mut unknown =
+            reply["partial"] != false || reply["limited"] == true || primary.is_empty();
         let verified = reply["verified"]
             .as_array()
             .into_iter()
@@ -487,7 +489,7 @@ impl<'a> Memberships<'a> {
 
     fn show(&self, out: &mut String, id: &str, expected_dn: &str) {
         if let Some(link) = self.by_id.get(id) {
-            if link.dn.eq_ignore_ascii_case(expected_dn) {
+            if link.dn.to_lowercase() == expected_dn.to_lowercase() {
                 link.render(out);
             } else {
                 out.push_str("Indéterminé · chemin modifié entre les lectures");
@@ -496,7 +498,7 @@ impl<'a> Memberships<'a> {
             || self
                 .by_id
                 .values()
-                .any(|link| link.dn.eq_ignore_ascii_case(expected_dn))
+                .any(|link| link.dn.to_lowercase() == expected_dn.to_lowercase())
         {
             out.push_str("Indéterminé · lecture incomplète ou identité différente");
         } else {
@@ -571,80 +573,5 @@ pub(super) fn comparison(out: &mut String, a: &Value, b: &Value) {
     if !a.is_object() || !b.is_object() {
         return;
     }
-    let (left, right) = (Memberships::from_read(a), Memberships::from_read(b));
-    let mut ids = left
-        .by_id
-        .keys()
-        .chain(right.by_id.keys())
-        .copied()
-        .collect::<BTreeSet<_>>()
-        .into_iter()
-        .collect::<Vec<_>>();
-    let link = |id: &str| left.by_id.get(id).or_else(|| right.by_id.get(id)).unwrap();
-    ids.sort_by_cached_key(|id| (!link(id).privileged, link(id).dn.to_lowercase()));
-    let _ = write!(
-        out,
-        r#"<h3>Groupes directs, principaux et indirects · {}</h3><p>Identités vérifiées par GUID. A · {} · B · {}</p>"#,
-        ids.len(),
-        e(field(a, "when")),
-        e(field(b, "when"))
-    );
-    if left.unknown || right.unknown {
-        out.push_str(r#"<p class="ws-alert">Comparaison partielle. Certaines identités ou certains chemins restent indéterminés. Vérifiez le périmètre et les droits de lecture.</p>"#);
-    }
-    if ids.is_empty() {
-        out.push_str("<p>Aucun groupe vérifié pour ces deux lectures.</p>");
-        return;
-    }
-    let classify = |id: &str| match (left.by_id.get(id), right.by_id.get(id)) {
-        (Some(a), Some(b)) if !a.dn.eq_ignore_ascii_case(b.dn) => 4,
-        (Some(a), Some(b)) if a.role != b.role || a.path != b.path => 1,
-        (Some(_), Some(_)) => 0,
-        (Some(a), None)
-            if !right.unknown
-                && !right
-                    .by_id
-                    .values()
-                    .any(|b| b.dn.eq_ignore_ascii_case(a.dn)) =>
-        {
-            2
-        }
-        (None, Some(b))
-            if !left.unknown && !left.by_id.values().any(|a| a.dn.eq_ignore_ascii_case(b.dn)) =>
-        {
-            3
-        }
-        _ => 4,
-    };
-    let labels = [
-        "Même chemin",
-        "Chemins différents",
-        "A seulement",
-        "B seulement",
-        "Indéterminé",
-    ];
-    let mut counts = [0usize; 5];
-    for id in &ids {
-        counts[classify(id)] += 1;
-    }
-    out.push_str(r#"<div class="actions">"#);
-    for (label, count) in labels.iter().zip(counts) {
-        if count > 0 {
-            let _ = write!(out, r#"<span class="tag">{label} · {count}</span>"#);
-        }
-    }
-    out.push_str(r#"</div><div class="ws-scroll"><table><thead><tr><th>Groupe</th><th>A</th><th>B</th><th>Observation</th></tr></thead><tbody>"#);
-    for id in ids {
-        let name = link(id).dn;
-        let _ = write!(
-            out,
-            r#"<tr><th scope="row" class="mono">{}</th><td>"#,
-            e(name)
-        );
-        left.show(out, id, name);
-        out.push_str("</td><td>");
-        right.show(out, id, name);
-        let _ = write!(out, "</td><td>{}</td></tr>", labels[classify(id)]);
-    }
-    out.push_str("</tbody></table></div><small>Seuls les groupes à privilèges reconnus sont signalés. Cette lecture ne calcule aucun droit effectif.</small>");
+    comparison::render(out, a, b);
 }
