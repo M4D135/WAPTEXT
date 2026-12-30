@@ -17,7 +17,15 @@ function source(){
 function bridge(views){
  const {users}=views;
  const deskViews={desk:'deskHome',deskSave:'deskSaved',deskIndex:'deskSaved',deskFilter:'deskFilter',
-  deskTicket:'deskTicket',deskNote:'deskNote',deskSettings:'deskPolicy',deskQueue:'deskQueue'};
+  deskTicket:'deskTicket',deskNote:'deskNote',deskSettings:'deskPolicy',deskQueue:'deskQueue',
+  deskProcedures:'deskProcedures',deskProcedureTemplate:'deskProcedurePreview',
+  deskProcedureApply:'deskProcedureSaved',deskProcedureUse:'deskProcedureRun',
+  deskProcedureBefore:'deskProcedureBefore',deskProcedureAfter:'deskProcedureAfter',
+  deskProcedureFinish:'deskProcedureDone',
+  deskSupervision:'deskSupervision',deskWidgetCreate:'deskWidgetPreview',
+  deskWidgetApply:'deskWidgetSaved',deskWidgetRefresh:'deskWidgetRefreshed',
+  deskProbes:'deskProbes',deskProbeCreate:'deskProbePreview',
+  deskProbeApply:'deskProbeSaved',deskProbeRun:'deskProbeRun'};
  const callbacks=[];
  const respond=(action,data,ok=true)=>setTimeout(()=>callbacks.forEach(f=>f({data:{action,data,ok,error:ok?'':'Annulé'}})),10);
  const studio=html=>respond('Studio',{...users,html});
@@ -43,6 +51,7 @@ function bridge(views){
    }
    if(action!=='Studio'||req.module!=='Annuaire'||req.revision!==0)throw new Error('Opération inattendue');
    window.sent.push(form);
+   if(form.op==='deskProcedureStep')return respond('Studio',views[form.key==='1'?'deskProcedureReady':'deskProcedureStep']);
    if(Object.hasOwn(deskViews,form.op))return respond('Studio',views[deskViews[form.op]]);
    switch(form.op){
     case 'open':case 'search':case 'adColumnsSave':case 'adDismiss':return studio(users.html);
@@ -50,6 +59,12 @@ function bridge(views){
      if(req.selected.length)throw new Error('Données de postes inattendues');
      const exportReceipt=window.missingReceipt?{}:{path:'C:\\Exemple\\Bilan.'+form.format,bytes:4800};
      return respond('Studio',{...users,exportReceipt})
+    }
+    case 'deskWidgetExport':case 'deskProbeExport':{
+     if(req.selected.length)throw new Error('Données de postes inattendues');
+     const base=form.op==='deskWidgetExport'?views.deskWidgetRefreshed:views.deskProbeRun;
+     const exportReceipt={path:'C:\\Exemple\\'+form.op+'.'+form.format,bytes:3200};
+     return respond('Studio',{...base,exportReceipt})
     }
     case 'revealExport':return respond('Studio',{module:'Annuaire',revision:0,revealed:true});
     case 'adPick':return studio(list());
@@ -151,8 +166,8 @@ function bridge(views){
   await command({op:'desk'});
   assert(await desk.isVisible());
   for(const [key,ops] of [
-   ['adIndex',['deskIndex','deskAudit']],['adTicket',['deskTicket']],['adCollect',['deskCampaign']],
-   ['adAssignments',['deskAssignments']],['adMaintenance',['deskSettings']],
+   ['adIndex',['deskIndex','deskAudit']],['adTicket',['deskTicket']],['adProcedures',['deskProcedures']],
+   ['adCollect',['deskCampaign']],['adAssignments',['deskAssignments']],['adMaintenance',['deskSettings']],
    ['adLibrary',['deskLibrary']],['ldapSearch',['deskLibrary']]
   ])await blocked(key,ops);
   await command({op:'search'});
@@ -187,8 +202,182 @@ function bridge(views){
   assert.deepEqual((await calls()).slice(start).map(f=>f.op),[
    'desk','search','deskSave','deskFilter','deskTicket','deskNote','deskSettings','search','deskQueue'
   ]);
+  await page.evaluate(()=>document.getElementById('wxFeatures').open=true);
+  await page.waitForFunction(()=>document.querySelector('[data-feature=adProcedures]'));
+  assert.equal(await page.locator('[data-feature=adProcedures]').count(),1);
+  const procStart=(await calls()).length;
+  await command({op:'deskProcedures'});
+  await prefs(['adProcedures']);
+  assert(await desk.locator('.ad-section-procedures').isHidden());
+  assert(await action('deskProcedures').isHidden());
+  assert(await action('deskTicket').isVisible());
+  for(const op of [
+   'deskProcedures','deskProcedureTemplate','deskProcedureApply','deskProcedureRestore',
+   'deskProcedureUse','deskProcedureFocus','deskProcedureStep','deskProcedureNote',
+   'deskProcedureBefore','deskProcedureAfter','deskProcedureFinish'
+  ])assert.equal(await page.evaluate(op=>send('Studio',{module:'Annuaire',revision:0,selected:[],form:{op}}),op),false);
+  await prefs([]);
+  assert(await desk.locator('.ad-section-procedures').isVisible());
+  const editor=desk.locator('.ad-procedure-editor');
+  await editor.locator(':scope > summary').click();
+  const helper=editor.locator('.ad-step-helper');
+  await helper.getByLabel('Phase de l’étape').selectOption('diagnostic');
+  await helper.getByLabel('Libellé d’étape à insérer').fill('Relire la fiche et épingler le constat avant');
+  await helper.getByRole('button',{name:'Insérer l’étape'}).click();
+  await helper.getByLabel('Phase de l’étape').selectOption('controle');
+  await helper.getByLabel('Libellé d’étape à insérer').fill('Relire la fiche et vérifier l’évolution');
+  await helper.getByRole('button',{name:'Insérer l’étape'}).click();
+  const stepsText='diagnostic;Relire la fiche et épingler le constat avant\ncontrole;Relire la fiche et vérifier l’évolution';
+  assert.equal(await editor.locator('[name=steps]').inputValue(),stepsText);
+  await editor.locator('[name=title]').fill('Revue d’accès');
+  await editor.locator('[name=goal]').fill('Contrôler les groupes avant et après');
+  await command({op:'deskProcedureTemplate',title:'Revue d’accès',goal:'Contrôler les groupes avant et après',steps:stepsText});
+  assert.equal(await page.evaluate(()=>document.activeElement?.dataset.op),'deskCancel');
+  await command({op:'deskProcedureApply'});
+  assert.match(await desk.textContent(),/Revue d’accès · v1/);
+  const savedTemplate=desk.locator('details').filter({hasText:'Revue d’accès · v1'});
+  await savedTemplate.locator(':scope > summary').click();
+  await savedTemplate.locator('[name=subject]').fill('Ticket 2026-042');
+  await command({op:'deskProcedureUse',key:'0',subject:'Ticket 2026-042'});
+  assert(await action('deskProcedureFinish').isDisabled());
+  assert.equal(await page.evaluate(()=>send('Studio',{module:'Annuaire',revision:0,selected:[],form:{op:'deskProcedureBefore'}})),true);
+  await page.waitForFunction(n=>sent.length>n&&!wxBusy(),procStart+4);
+  assert.match(await desk.textContent(),/Constat avant/);
+  await command({op:'deskProcedureStep',key:'0'});
+  assert.equal(await page.evaluate(()=>send('Studio',{module:'Annuaire',revision:0,selected:[],form:{op:'deskProcedureAfter'}})),true);
+  await page.waitForFunction(n=>sent.length>n&&!wxBusy(),procStart+6);
+  assert.match(await desk.textContent(),/Comparaison avant → après/);
+  assert.match(await desk.textContent(),/Groupe ajouté/);
+  assert.match(await desk.textContent(),/Groupe retiré/);
+  assert(await action('deskProcedureFinish').isDisabled());
+  await command({op:'deskProcedureStep',key:'1'});
+  assert(await action('deskProcedureFinish').isEnabled());
+  await command({op:'deskProcedureFinish',key:'0'});
+  const reportText=await desk.locator('textarea[readonly]').inputValue();
+  assert(reportText.includes('Revue d’accès'));
+  assert(reportText.includes('Ticket 2026-042'));
+  assert(reportText.includes('Actif · non → oui'));
+  assert(reportText.includes('Groupes ajoutés'));
+  assert(reportText.includes('Groupes retirés'));
+  assert(reportText.includes('Terminée'));
+  for(const width of [510,800,1366]){
+   await page.setViewportSize({width,height:850});
+   assert(await desk.evaluate(n=>n.scrollWidth<=n.clientWidth+1),'Procédures déborde à '+width)
+  }
+  await page.setViewportSize({width:1366,height:850});
+  assert.deepEqual((await calls()).slice(procStart).map(f=>f.op),[
+   'deskProcedures','deskProcedureTemplate','deskProcedureApply','deskProcedureUse',
+   'deskProcedureBefore','deskProcedureStep','deskProcedureAfter','deskProcedureStep','deskProcedureFinish'
+  ]);
+
+  // Lot 2 : Supervision AD (widgets sur filtres sauvegardés) et Sondes d’inventaire (liste fermée).
+  assert.equal(await page.locator('[data-feature=adSupervision]').count(),1);
+  assert.equal(await page.locator('[data-feature=adProbes]').count(),1);
+  const supStart=(await calls()).length;
+  await command({op:'deskSupervision'});
+  await prefs(['adSupervision']);
+  assert(await desk.locator('.ad-section-supervision').isHidden());
+  assert(await action('deskSupervision').isHidden());
+  assert(await action('deskProbes').isVisible());
+  for(const op of [
+   'deskSupervision','deskWidgetCreate','deskWidgetApply','deskWidgetRefresh',
+   'deskWidgetRefreshAll','deskWidgetDelete','deskWidgetDeleteApply','deskWidgetOpen','deskWidgetExport'
+  ])assert.equal(await page.evaluate(op=>send('Studio',{module:'Annuaire',revision:0,selected:[],form:{op}}),op),false);
+  await prefs(['ldapSearch']);
+  assert(await desk.locator('.ad-section-supervision').isHidden());
+  assert(await action('deskSupervision').isHidden());
+  assert(await action('deskProbes').isVisible());
+  assert.equal(await page.evaluate(()=>send('Studio',{module:'Annuaire',revision:0,selected:[],form:{op:'deskWidgetRefresh'}})),false);
+  await prefs([]);
+  assert(await desk.locator('.ad-section-supervision').isVisible());
+  const widgetForm=desk.locator('.ad-widget-editor');
+  await widgetForm.locator('[name=template]').selectOption('0');
+  await widgetForm.locator('[name=scope]').selectOption('root');
+  await widgetForm.locator('[name=title]').fill('Alertes comptes');
+  await widgetForm.locator('[name=section]').fill('Supervision AD');
+  await widgetForm.locator('[name=metric]').selectOption('alerts');
+  await widgetForm.locator('[name=kind]').selectOption('user');
+  await widgetForm.locator('[name=chart]').selectOption('bar');
+  await widgetForm.locator('[name=ttl]').fill('60');
+  await widgetForm.locator('[name=threshold]').fill('1');
+  await command({
+   op:'deskWidgetCreate',template:'0',scope:'root',title:'Alertes comptes',section:'Supervision AD',
+   metric:'alerts',kind:'user',chart:'bar',ttl:'60',threshold:'1',recursive:'1'
+  });
+  assert.equal(await page.evaluate(()=>document.activeElement?.dataset.op),'deskCancel');
+  await command({op:'deskWidgetApply'});
+  assert.match(await desk.textContent(),/Alertes comptes/);
+  await command({op:'deskWidgetRefresh',key:'0'});
+  assert.match(await desk.textContent(),/Seuil d’alerte atteint/);
+  assert.match(await desk.textContent(),/Valide · expire dans/);
+  const supExport=desk.locator('.ad-supervision-export');
+  await supExport.locator(':scope > summary').click();
+  await supExport.locator('select[name=format]').selectOption('pptx');
+  await command({op:'deskWidgetExport',format:'pptx'});
+  assert.equal(await app.locator('.export-receipt code').textContent(),'C:\\Exemple\\deskWidgetExport.pptx');
+  await command({op:'revealExport'});
+  for(const width of [510,800,1366]){
+   await page.setViewportSize({width,height:850});
+   assert(await desk.evaluate(n=>n.scrollWidth<=n.clientWidth+1),'Supervision AD déborde à '+width)
+  }
+  await page.setViewportSize({width:1366,height:850});
+
+  await command({op:'deskProbes'});
+  await prefs(['adProbes']);
+  assert(await desk.locator('.ad-section-probes').isHidden());
+  assert(await action('deskProbes').isHidden());
+  assert(await action('deskSupervision').isVisible());
+  for(const op of [
+   'deskProbes','deskProbeCreate','deskProbePreset','deskProbeApply',
+   'deskProbeRun','deskProbeRunAll','deskProbeDelete','deskProbeDeleteApply','deskProbeExport'
+  ])assert.equal(await page.evaluate(op=>send('Studio',{module:'Annuaire',revision:0,selected:[],form:{op}}),op),false);
+  await prefs([]);
+  assert(await desk.locator('.ad-section-probes').isVisible());
+  const probeForm=desk.locator('.ad-probe-editor');
+  await probeForm.locator(':scope > summary').click();
+  await probeForm.locator('[name=metric]').selectOption('ad_copy_locked');
+  assert(await probeForm.locator('[name=siteFilter]').isDisabled());
+  assert(await probeForm.locator('[name=days]').isDisabled());
+  await probeForm.locator('[name=metric]').selectOption('wapt_stale_contact');
+  assert(await probeForm.locator('[name=days]').isEnabled());
+  await probeForm.locator('[name=scope]').selectOption('site');
+  assert(await probeForm.locator('[name=siteFilter]').isEnabled());
+  await probeForm.locator('[name=scope]').selectOption('all');
+  assert(await probeForm.locator('[name=siteFilter]').isDisabled());
+  await probeForm.locator('[name=metric]').selectOption('wapt_errors');
+  await probeForm.locator('[name=title]').fill('Erreurs WAPT par système');
+  await probeForm.locator('[name=section]').fill('Sondes WAPT');
+  await probeForm.locator('[name=groupBy]').selectOption('os');
+  await probeForm.locator('[name=chart]').selectOption('bar');
+  await probeForm.locator('[name=ttl]').fill('60');
+  await probeForm.locator('[name=threshold]').fill('1');
+  await command({
+   op:'deskProbeCreate',title:'Erreurs WAPT par système',section:'Sondes WAPT',
+   metric:'wapt_errors',scope:'all',groupBy:'os',chart:'bar',ttl:'60',threshold:'1'
+  });
+  assert.equal(await page.evaluate(()=>document.activeElement?.dataset.op),'deskCancel');
+  await command({op:'deskProbeApply'});
+  await command({op:'deskProbeRun',key:'0'});
+  assert.match(await desk.textContent(),/Erreurs WAPT par système/);
+  assert.match(await desk.textContent(),/Seuil d’alerte atteint/);
+  assert.match(await desk.textContent(),/Historique/);
+  const probeExport=desk.locator('.ad-probes-export');
+  await probeExport.locator(':scope > summary').click();
+  await probeExport.locator('select[name=format]').selectOption('pdf');
+  await command({op:'deskProbeExport',format:'pdf'});
+  assert.equal(await app.locator('.export-receipt code').textContent(),'C:\\Exemple\\deskProbeExport.pdf');
+  await command({op:'revealExport'});
+  for(const width of [510,800,1366]){
+   await page.setViewportSize({width,height:850});
+   assert(await desk.evaluate(n=>n.scrollWidth<=n.clientWidth+1),'Sondes déborde à '+width)
+  }
+  await page.setViewportSize({width:1366,height:850});
+  assert.deepEqual((await calls()).slice(supStart).map(f=>f.op),[
+   'deskSupervision','deskWidgetCreate','deskWidgetApply','deskWidgetRefresh','deskWidgetExport','revealExport',
+   'deskProbes','deskProbeCreate','deskProbeApply','deskProbeRun','deskProbeExport','revealExport'
+  ]);
   assert.equal(await page.locator('#confirmDialog[open]').count(),0);
   assert.deepEqual(errors,[]);
-  console.log('Annuaire · sélection, colonnes, bilan agrégé, confirmations individuelles et espace local validés sur données simulées.')
+  console.log('Annuaire · sélection, colonnes, bilan agrégé, confirmations individuelles, espace local, procédures guidées, supervision AD et sondes validés sur données simulées.')
  }finally{await browser.close()}
 })().catch(err=>{console.error(err);process.exitCode=1});

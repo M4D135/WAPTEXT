@@ -481,7 +481,11 @@ impl State {
             "archive" => self.archive_panel(&mut out),
             "history" => self.history_panel(&mut out),
             "records" => self.records_panel(&mut out),
-            "desk" => self.desk.panel(&mut out, index),
+            "desk" => {
+                let branch = (self.branch != 0 && self.branches[self.branch].live)
+                    .then_some(self.branches[self.branch].name.as_str());
+                self.desk.panel(&mut out, index, branch);
+            }
             "observations" => self.users_panel(&mut out, index, selected),
             "comparison" => self.compare_panel(&mut out),
             _ => {
@@ -1023,7 +1027,7 @@ impl State {
             self.render_lockouts(row, out);
             self.object_history(out, row);
             self.compare_detail(out, row);
-            out.push_str(r#"<div class="actions"><button class="outline" data-op="saveCard">Conserver pour comparaison</button><button class="outline" data-op="deskPin">Épingler au dossier</button><button class="link" data-op="records">Ouvrir les relevés locaux</button></div>"#);
+            out.push_str(r#"<div class="actions"><button class="outline" data-op="saveCard">Conserver pour comparaison</button><button class="outline" data-op="deskPin">Épingler au dossier</button><button class="outline" data-op="deskProcedureBefore">Constat avant (procédure)</button><button class="outline" data-op="deskProcedureAfter">Constat après (procédure)</button><button class="link" data-op="records">Ouvrir les relevés locaux</button></div>"#);
             let _ = write!(
                 out,
                 r#"<form class="actions"><label class="field fill"><span>Relations directes</span>

@@ -30,6 +30,12 @@
   blank:['Tableau vide',[]]
  };
  const defs=window.wxPanorama.definitions;
+ let adBridge={adWidgets:[],probes:[]};
+ const canAdWidgets=()=>window.wxFeatures?.can('adDesk')!==false&&window.wxFeatures?.can('adSupervision')!==false&&window.wxFeatures?.can('ldapSearch')!==false;
+ const canProbes=()=>window.wxFeatures?.can('adDesk')!==false&&window.wxFeatures?.can('adProbes')!==false;
+ const bridgeItem=metric=>metric.startsWith('adw-')
+  ?adBridge.adWidgets.find(x=>x.id===metric)
+  :metric.startsWith('probe-')?adBridge.probes.find(x=>x.id===metric):null;
  const reportId=metric=>/^pin-([1-9]\d{0,8})$/.exec(metric)?.[1];
  function reportLabel(entries,id,custom=''){
   const report=entries.get(id),title=report?.title;
@@ -46,10 +52,24 @@
     const key='pin-'+pin.id,id=reportId(key);
     metrics[key]='Épinglé · '+(id?reportLabel(entries,id,pin.title):pin.title)
    }
+   if(canAdWidgets()){
+    for(const item of adBridge.adWidgets)metrics[item.id]='AD · '+clean(item.title)
+   }
+   if(canProbes()){
+    for(const item of adBridge.probes)metrics[item.id]='Sonde · '+clean(item.title)
+   }
   }
   return metrics
  }
  function widget(metric,id,section){
+  const bridged=bridgeItem(metric);
+  if(bridged){
+   const type=Object.hasOwn(types,bridged.type)?bridged.type:'bar';
+   return {id,metric,title:clean(bridged.title||metric).slice(0,64),
+    section:section??(clean(bridged.section).slice(0,40)||(metric.startsWith('adw-')?'Supervision AD':'Sondes d’inventaire')),
+    type,size:type==='number'?'compact':'normal',filter:'all',limit:6,
+    threshold:Number.isInteger(bridged.threshold)?bridged.threshold:null}
+  }
   const kpi=Object.hasOwn(fieldNames,metric);
   return {id,metric,title:clean(available(false)[metric]||metric).slice(0,64),section:section??(kpi?'Chiffres clés':'Répartition'),
    type:kpi?'number':metric.startsWith('trend-')?'line':defs[metric]?.[2]||'bar',size:kpi?'compact':'normal',filter:'all',limit:6,threshold:null}
@@ -149,7 +169,38 @@
   // Le filtre peut garder toutes les fiches du jour et en exclure hier.
   const scoped=rows.length!==owner.hosts.length||w.filter!=='all'||s.group||c.site||c.status||c.version||
    clean(c.query)||(c.scope&&c.scope!=='all');
-  if(m.startsWith('pin-')){
+  if(m.startsWith('adw-')||m.startsWith('probe-')){
+   const isAd=m.startsWith('adw-');
+   if(demo){
+    base.missing='Indisponible en démonstration.'
+   }else if(isAd?!canAdWidgets():!canProbes()){
+    base.missing=isAd?'Widgets AD désactivés dans les réglages.':'Sondes d’inventaire désactivées dans les réglages.'
+   }else{
+    const item=bridgeItem(m);
+    if(!item||item.at==null||item.value==null){
+     base.missing=isAd?'Actualisez ce widget dans Annuaire → Espace local → Supervision AD.':'Relevez cette sonde dans Annuaire → Espace local → Sondes.'
+    }else{
+     const expired=Number.isFinite(item.expiresAt)&&now>=item.expiresAt*1000;
+     const fresh=expired?'Expiré · à actualiser':'Valide · '+num(item.ttlMinutes||60)+' min';
+     base.color=isAd?'#315ab8':'#087c81';
+     base.expired=expired;
+     if(w.type==='line'){
+      const hist=(item.history||[]).filter(pt=>Number.isFinite(pt?.value))
+       .map(pt=>({label:clean(pt.label),value:pt.value,hosts:[]}));
+      if(hist.length<2)base.missing='Deux mesures sont nécessaires pour la courbe.';
+      else Object.assign(base,{points:hist,raw:true,value:item.value,
+       caption:[clean(item.sourceLabel),clean(item.scope),fresh,num(hist.length)+' mesures'].filter(Boolean).join(' · ')})
+     }else{
+      const pts=(item.rows||[]).filter(pt=>Number.isFinite(pt?.value))
+       .map(pt=>({label:clean(pt.label),value:pt.value,hosts:[]}));
+      const additive=pts.length>0&&pts.reduce((a,b)=>a+b.value,0)===item.value;
+      Object.assign(base,{points:pts,value:item.value,raw:!additive,counts:additive,
+       caption:[clean(item.sourceLabel),clean(item.scope),fresh,item.partial?'Lecture partielle':''].filter(Boolean).join(' · ')})
+     }
+    }
+   }
+  }
+  else if(m.startsWith('pin-')){
    Object.assign(base,demo?{missing:'Épingle indisponible en démonstration.'}:pinData(w,new Set(rows.map(r=>r.h)),scoped));
    if(!demo){
     const stamp=window.wxPins.supervision().find(p=>'pin-'+p.pin.id===m)?.data?.stamp;
@@ -395,7 +446,10 @@
    // Le libellé de session accompagne le choix. Le titre reste celui de l’épingle, modifiable.
    title.value=pin?('Épinglé · '+pin.title).slice(0,64).replace(/[\uD800-\uDBFF]$/,''):defaults.title;size.value=defaults.size;
    type.value=pin?(pin.summary?'number':pin.config.type==='pie'?'ring':pin.config.type):defaults.type;
-   if(!old)section.value=defaults.section;
+   if(!old){
+    section.value=defaults.section;
+    if(bridgeItem(metric.value))threshold.value=defaults.threshold??''
+   }
    update()
   };
   for(const n of [type,filter,limit,threshold])n.oninput=update;
@@ -578,6 +632,7 @@
    caption.title=caption.textContent;head.after(caption)
   }
   if(w.alert){n.dataset.alert='true';n.tabIndex=-1;head.after(el('small','sv-alarm','Seuil atteint · ≥ '+num(w.threshold)))}
+  if(w.expired&&!w.missing){head.after(el('small','sv-stale','Validité dépassée · actualisez dans Annuaire'))}
   const link=!demo&&!edit&&w.hosts.length;
   body.append(render(w,link?(hosts,label)=>drill(hosts,w.title+' · '+label):null,!demo));
   body.title=w.caption;
@@ -701,8 +756,19 @@
  });
  window.addEventListener('wxData',()=>{demo=null;queueRefresh()});
  window.addEventListener('wxReportsChanged',refresh);
- window.addEventListener('wxClear',clear);
- window.addEventListener('wxLogout',clear);
+ window.addEventListener('wxFeaturesChanged',refresh);
+ window.addEventListener('wxAdSupervision',e=>{
+  const d=e.detail||{};
+  adBridge={
+   adWidgets:Array.isArray(d.adWidgets)?d.adWidgets:[],
+   probes:Array.isArray(d.probes)?d.probes:[]
+  };
+  refresh()
+ });
+ const clearBridge=()=>{adBridge={adWidgets:[],probes:[]}};
+ window.addEventListener('wxClear',()=>{clearBridge();clear()});
+ window.addEventListener('wxLogout',()=>{clearBridge();clear()});
+ window.addEventListener('wxCredentialsChanged',()=>{clearBridge();refresh()});
  window.wxSupervision={render,refresh,result};
  ready.hidden=true;
  document.head.append(el("style","",`
@@ -758,6 +824,7 @@
 .sv-card{display:flex;flex-direction:column;border:1px solid var(--line);background:var(--surface);padding:12px 16px 15px;min-width:0;border-radius:16px;box-shadow:0 2px 4px #20375805;gap:8px;--sv-paper:var(--surface)}
 .sv-card[data-alert=true]{border-color:#e4a4b0;box-shadow:inset 3px 0 #cb3b59}
 .sv-alarm,.sv-error{color:var(--danger);font-weight:600;overflow-wrap:anywhere}
+.sv-stale{color:var(--wx-warn,#b65d00);font-weight:600;overflow-wrap:anywhere}
 .sv-card[data-drop]{outline:2px dashed var(--wx-accent)}
 .sv-card[data-width=normal]{grid-column:span 2}
 .sv-card[data-width=wide]{grid-column:1/-1}
