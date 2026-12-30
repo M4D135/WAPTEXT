@@ -55,7 +55,7 @@ fn template(label: &str, change: bool) -> Vec<u32> {
     };
     let style =
         (WS_POPUP | WS_CAPTION | WS_SYSMENU).0 | (DS_SETFONT | DS_MODALFRAME | DS_CENTER) as u32;
-    let height = if change { 214 } else { 266 };
+    let height = if change { 214 } else { 294 };
     let mut words = vec![
         style as u16,
         (style >> 16) as u16,
@@ -140,8 +140,23 @@ fn template(label: &str, change: bool) -> Vec<u32> {
             [236, y, 68, 18],
             "A&perçu 8 s",
         );
-        add(STATIC, reset::PREVIEW, 0, [12, y + 22, 292, 41], "");
-        y += 65;
+        add(
+            BUTTON,
+            reset::SAVE,
+            WS_TABSTOP.0,
+            [12, y + 21, 103, 16],
+            "&Mémoriser les règles",
+        );
+        add(
+            STATIC,
+            -1,
+            0,
+            [120, y + 23, 184, 15],
+            "Longueur et symboles sur ce profil Windows",
+        );
+        add(STATIC, reset::SCORE, 0, [12, y + 39, 292, 12], "");
+        add(STATIC, reset::PREVIEW, 0, [12, y + 51, 292, 41], "");
+        y += 93;
         add(
             BUTTON,
             MUST_CHANGE,
@@ -334,6 +349,9 @@ unsafe extern "system" fn dialog_proc(dialog: HWND, msg: u32, wp: WPARAM, lp: LP
             && matches!((wp.0 & 0xffff) as i32, NEW | REPEAT)
         {
             prompt.reset.changed(dialog);
+            if (wp.0 & 0xffff) as i32 == NEW {
+                reset::score(dialog);
+            }
         }
     }
     let action = match msg {
@@ -341,7 +359,7 @@ unsafe extern "system" fn dialog_proc(dialog: HWND, msg: u32, wp: WPARAM, lp: LP
         WM_COMMAND if (wp.0 >> 16) == BN_CLICKED as usize => (wp.0 & 0xffff) as i32,
         _ => return 0,
     };
-    let generate = !prompt.change && matches!(action, reset::GENERATE | reset::SHOW);
+    let generate = !prompt.change && matches!(action, reset::GENERATE | reset::SHOW | reset::SAVE);
     if action != IDCANCEL.0 && action != IDOK.0 && !generate {
         return 0;
     }

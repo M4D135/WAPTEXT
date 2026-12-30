@@ -463,7 +463,11 @@ fn lines<const N: usize>(labels: [&'static str; N], counts: [u64; N]) -> Vec<Val
 
 // Calcule exclusivement des effectifs anonymes (étiquettes fermées + entiers).
 // Aucun nom, compte, DN, GUID, SID ou message brut ne quitte cette fonction.
-fn compute_ad_aggregate(found: &[Value], metric: &str, index: &Index) -> (u64, Vec<Value>) {
+pub(in crate::domenia) fn compute_ad_aggregate(
+    found: &[Value],
+    metric: &str,
+    index: &Index,
+) -> (u64, Vec<Value>) {
     let mut kinds = [0u64; 3];
     let mut alerts = [0u64; 6];
     let mut alert_objects = 0u64;

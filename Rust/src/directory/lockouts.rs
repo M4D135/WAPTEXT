@@ -139,7 +139,95 @@ fn precise_utc(t: time::OffsetDateTime) -> String {
     )
 }
 
-fn logon_view(dc: &str, observed: &str, pdc: Option<&str>, other: Option<&str>) -> Value {
+// La liste provient du localisateur de contrôleurs Windows. Le pont ne
+// fournit jamais de serveur. Une liste tronquée ne prouve aucune absence.
+#[cfg(windows)]
+fn locate(domain: &str, check: &dyn Fn() -> Result<()>) -> Result<(Vec<String>, bool)> {
+    use windows::core::{HSTRING, PCWSTR, PWSTR};
+    use windows::Win32::Foundation::{ERROR_NO_MORE_ITEMS, HANDLE};
+    use windows::Win32::NetworkManagement::NetManagement::NetApiBufferFree;
+    use windows::Win32::Networking::ActiveDirectory::{DsGetDcCloseW, DsGetDcNextW, DsGetDcOpenW};
+    struct Context(HANDLE);
+    impl Drop for Context {
+        fn drop(&mut self) {
+            unsafe { DsGetDcCloseW(self.0) }
+        }
+    }
+    check()?;
+    let mut handle = HANDLE::default();
+    let mut targets = vec![];
+    unsafe {
+        if DsGetDcOpenW(
+            &HSTRING::from(domain),
+            0,
+            PCWSTR::null(),
+            None,
+            PCWSTR::null(),
+            0,
+            &mut handle,
+        ) != 0
+            || handle.is_invalid()
+        {
+            return Ok((targets, false));
+        }
+        let ctx = Context(handle);
+        let mut complete = true;
+        for _ in 0..64 {
+            check()?;
+            let mut ptr = PWSTR::null();
+            let status = DsGetDcNextW(ctx.0, None, None, Some(&mut ptr));
+            if status == ERROR_NO_MORE_ITEMS.0 {
+                return Ok((targets, complete));
+            }
+            if status != 0 {
+                return Ok((targets, false));
+            }
+            if ptr.is_null() {
+                complete = false;
+                continue;
+            }
+            let name = ptr.to_string();
+            let _ = NetApiBufferFree(Some(ptr.0.cast()));
+            match name {
+                Ok(v) if controller(&v, domain) => targets.push(v),
+                _ => complete = false,
+            }
+        }
+        Ok((targets, false))
+    }
+}
+fn others(domain: &str, first: &str, pdc: Option<&str>, list: Vec<String>) -> (Vec<String>, bool) {
+    let mut targets = Vec::new();
+    let mut complete = true;
+    for name in list {
+        if !controller(&name, domain) {
+            complete = false;
+            continue;
+        }
+        if name.eq_ignore_ascii_case(first)
+            || pdc.is_some_and(|p| name.eq_ignore_ascii_case(p))
+            || targets
+                .iter()
+                .any(|v: &String| v.eq_ignore_ascii_case(&name))
+        {
+            continue;
+        }
+        if targets.len() >= 14 {
+            complete = false;
+            break;
+        }
+        targets.push(name);
+    }
+    (targets, complete)
+}
+fn logon_report(
+    dc: &str,
+    observed: &str,
+    pdc: Option<&str>,
+    mut other: impl FnMut(&str) -> Option<String>,
+    targets: Vec<String>,
+    complete: bool,
+) -> Value {
     use super::recovery::filetime;
     let mut rows = Vec::new();
     let mut latest = None;
@@ -154,9 +242,41 @@ fn logon_view(dc: &str, observed: &str, pdc: Option<&str>, other: Option<&str>) 
     let same = pdc.is_some_and(|v| v.eq_ignore_ascii_case(dc));
     add(dc, Some(observed), same);
     if let Some(name) = pdc.filter(|_| !same) {
-        add(name, other, true);
+        add(name, other(name).as_deref(), true);
     }
-    json!({"rows":rows,"latest":latest.map(precise_utc).unwrap_or_default(),"pdcKnown":pdc.is_some()})
+    for name in targets {
+        add(&name, other(&name).as_deref(), false);
+    }
+    json!({"rows":rows,"latest":latest.map(precise_utc).unwrap_or_default(),"pdcKnown":pdc.is_some(),"locatorComplete":complete})
+}
+#[cfg(test)]
+fn logon_view(dc: &str, observed: &str, pdc: Option<&str>, other: Option<&str>) -> Value {
+    logon_report(
+        dc,
+        observed,
+        pdc,
+        |_| other.map(str::to_owned),
+        vec![],
+        false,
+    )
+}
+fn annotate_failures(result: &mut Value, bad_time: &str, count: Option<u32>) {
+    let last = super::recovery::filetime(bad_time);
+    result["lastBad"] = json!(last.map(precise_utc));
+    result["badCount"] = json!(count);
+    if let Some(rows) = result["rows"].as_array_mut() {
+        for row in rows {
+            if let (Some(t), Some(seconds)) = (last, row["at"].as_i64()) {
+                let delta = seconds - t.unix_timestamp();
+                if (0..=300).contains(&delta) {
+                    row["nearby"] = json!(delta);
+                }
+            }
+            if let Some(o) = row.as_object_mut() {
+                o.remove("at");
+            }
+        }
+    }
 }
 
 fn event(expected: &str, received: &str, ticks: u64, caller: &str) -> Data {
@@ -223,13 +343,37 @@ impl Directory {
                             })?;
                         result["pdc"] = json!(pdc.is_some());
                         result["days"] = json!(days);
+                        if source.eq_ignore_ascii_case(&user.dc) {
+                            annotate_failures(&mut result, &user.bad_time, user.bad_count);
+                        } else if let Ok(other) = super::ldap::lockout_target(
+                            &request,
+                            account,
+                            true,
+                            Some(source),
+                            &check,
+                        ) {
+                            if other.sid == user.sid {
+                                annotate_failures(&mut result, &other.bad_time, other.bad_count);
+                            }
+                        }
+                        if let Some(rows) = result["rows"].as_array_mut() {
+                            for v in rows {
+                                if let Some(obj) = v.as_object_mut() {
+                                    obj.remove("at");
+                                }
+                            }
+                        }
                         result
                     }
                     Lookup::Logons => {
-                        let other = pdc
-                            .as_deref()
-                            .filter(|dc| !user.dc.eq_ignore_ascii_case(dc))
-                            .and_then(|dc| {
+                        let (located, complete) = locate(&active().domain, &check)?;
+                        let (targets, all) =
+                            others(&active().domain, &user.dc, pdc.as_deref(), located);
+                        logon_report(
+                            &user.dc,
+                            &user.last_logon,
+                            pdc.as_deref(),
+                            |dc| {
                                 super::ldap::lockout_target(
                                     &request,
                                     account,
@@ -240,8 +384,10 @@ impl Directory {
                                 .ok()
                                 .filter(|found| found.sid == user.sid)
                                 .map(|found| found.last_logon)
-                            });
-                        logon_view(&user.dc, &user.last_logon, pdc.as_deref(), other.as_deref())
+                            },
+                            targets,
+                            complete && all,
+                        )
                     }
                 };
                 check()?;
@@ -330,7 +476,12 @@ mod journal {
             } else {
                 text(&data[2])?
             };
-            event(expected, &sid, data[0].Anonymous.FileTimeVal, &caller)
+            let ticks = data[0].Anonymous.FileTimeVal;
+            let mut row = event(expected, &sid, ticks, &caller)?;
+            row["at"] = json!(super::super::recovery::filetime(&ticks.to_string())
+                .ok_or(UNREADABLE)?
+                .unix_timestamp());
+            Ok(row)
         }
     }
 
@@ -460,6 +611,35 @@ mod tests {
         assert!(prepare(&v).is_err());
     }
 
+    #[test]
+    fn last_seen_is_the_maximum_and_proximity_never_infers_causation() {
+        let (names, complete) = others(
+            "example.test",
+            "dc.example.test",
+            None,
+            vec![
+                "DC.example.test".into(),
+                "dc2.example.test".into(),
+                "dc.external.test".into(),
+            ],
+        );
+        assert!(!complete);
+        assert_eq!(names, ["dc2.example.test"]);
+        let view = logon_report(
+            "dc.example.test",
+            "0",
+            None,
+            |_| Some("116445600000000000".into()),
+            names,
+            false,
+        );
+        assert_eq!(view["latest"], view["rows"][1]["when"]);
+        let mut v = json!({"rows":[{"at":-1},{"at":5},{"at":301}]});
+        annotate_failures(&mut v, "116444736000000000", Some(2));
+        assert_eq!(v["rows"][1]["nearby"], 5);
+        assert!(v["rows"][0]["nearby"].is_null() && v["rows"][2]["nearby"].is_null());
+        assert!(!v.to_string().contains("\"at\""));
+    }
     #[test]
     fn logons_preserve_unknowns_and_deduplicate_the_session_controller() {
         let earlier = "116444736000000000";

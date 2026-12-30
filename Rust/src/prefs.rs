@@ -23,7 +23,39 @@ enum Entry {
     Company,
     Campaign,
     Directory,
+    #[cfg(any(windows, test))]
+    Generator,
     Supervision,
+}
+
+// Le profil du générateur reste local. L’API ne reçoit que deux réglages
+// bornés, jamais une valeur proposée, une identité ou un texte libre.
+#[cfg(any(windows, test))]
+fn generation_rules(text: &str) -> Result<(usize, bool), String> {
+    let rules: (usize, bool) = serde_json::from_str(text).map_err(|_| REG_ERROR)?;
+    if !(16..=64).contains(&rules.0) {
+        return Err(REG_ERROR.into());
+    }
+    Ok(rules)
+}
+
+#[cfg(windows)]
+pub(crate) fn generator_profile(update: Option<(usize, bool)>) -> Result<(usize, bool), String> {
+    let entry = Entry::Generator;
+    let _guard = storage::lock(entry)?;
+    if let Some(pair) = update {
+        let text = serde_json::to_string(&pair).map_err(|_| REG_ERROR)?;
+        generation_rules(&text)?;
+        storage::write(entry, &text)?;
+    }
+    let rules = storage::read(entry)?
+        .as_deref()
+        .map(generation_rules)
+        .transpose()?;
+    if update.is_some() && update != rules {
+        return Err(REG_ERROR.into());
+    }
+    Ok(rules.unwrap_or((24, true)))
 }
 
 // Le journal n'est pas une préférence portable. Le verrou couvre la lecture,
@@ -369,6 +401,8 @@ fn decode(entry: Entry, text: Option<String>) -> Result<Vec<Value>, String> {
     match entry {
         Entry::Pins => pin_list(&value["pins"], None).map_err(|_| CORRUPT.into()),
         Entry::Views => view_list(&value["views"]),
+        #[cfg(any(windows, test))]
+        Entry::Generator => Err(CORRUPT.into()),
         Entry::Style
         | Entry::Sites
         | Entry::Company
@@ -841,6 +875,7 @@ mod storage {
             Entry::Company => w!("Company"),
             Entry::Campaign => w!("CampaignReceipts"),
             Entry::Directory => w!("DirectoryHistory"),
+            Entry::Generator => w!("GeneratorProfile"),
             Entry::Supervision => w!("Supervision"),
         }
     }
@@ -871,6 +906,7 @@ mod storage {
             Entry::Company => w!("Local\\DEMO00-WAPTEXT-Company"),
             Entry::Campaign => w!("Global\\DEMO00-WAPTEXT-Campaign"),
             Entry::Directory => w!("Global\\DEMO00-WAPTEXT-Directory"),
+            Entry::Generator => w!("Local\\DEMO00-WAPTEXT-Generator"),
             Entry::Supervision => w!("Local\\DEMO00-WAPTEXT-Supervision"),
         };
         unsafe {
@@ -981,6 +1017,16 @@ mod tests {
         json!({"title":"  Sites  ","id":"42","config":{
             "type":"bar","metric":"count","period":"value","group":"Agence","value":"","limit":10
         }})
+    }
+
+    #[test]
+    fn generator_accepts_only_the_two_bounded_rules() {
+        for raw in ["[15,true]", "[65,false]", "[20,1]", "[32,false,0]", "{}"] {
+            assert!(generation_rules(raw).is_err());
+        }
+        assert_eq!(generation_rules("[16,false]").unwrap(), (16, false));
+        assert_eq!(generation_rules("[64,true]").unwrap(), (64, true));
+        assert!(decode(Entry::Generator, Some("[24,true]".into())).is_err());
     }
 
     #[test]

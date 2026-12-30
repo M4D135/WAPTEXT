@@ -26,7 +26,7 @@ type Data = Result<Value, String>;
 
 #[derive(Default)]
 pub struct Studio {
-    directory: crate::domenia::State,
+    pub(crate) directory: crate::domenia::State,
     work: crate::pesto_work::State,
     analysis: analysis::State,
     pub book: book::Book,

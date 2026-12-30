@@ -1,7 +1,9 @@
 //! Les chemins sont relus à la demande et restent hors des relevés persistés.
+mod batch;
 use super::*;
 use crate::directory::relation_in_scope;
 use crate::studio::escape as e;
+pub(super) use batch::LinkBatch;
 
 fn valid_paths(reply: &Value) -> bool {
     let (Some(direct), Some(paths)) = (reply["direct"].as_array(), reply["paths"].as_array())
@@ -42,10 +44,23 @@ fn valid_paths(reply: &Value) -> bool {
 }
 
 pub(super) fn read_paths(row: &Value, key: &str, query: &mut Read) -> Data {
-    let mut reply = query(&json!({
+    read_paths_to(row, key, None, query)
+}
+
+pub(super) fn read_paths_to(
+    row: &Value,
+    key: &str,
+    target: Option<&Value>,
+    query: &mut Read,
+) -> Data {
+    let mut request = json!({
         "action":"DirectoryBrowse","op":"nestedGroups","key":key,
         "id":row["id"],"dn":row["dn"],"kind":row["kind"]
-    }))?;
+    });
+    if let Some(target) = target {
+        request["explain"] = json!({"dn":target["dn"],"id":target["id"]});
+    }
+    let mut reply = query(&request)?;
     if reply["op"] != "nestedGroups"
         || reply["key"] != key
         || reply["id"] != row["id"]
@@ -87,8 +102,14 @@ impl State {
         out.push_str("</div>");
         if matches!(field(row, "kind"), "user" | "computer") {
             out.push_str(r#"<form class="actions ad-explain"><label class="field fill"><span>Appartenance à un groupe précis</span><input type="search" name="lookup" maxlength="128" placeholder="Nom exact du groupe ou guid:…" autocomplete="off"></label><button class="outline" data-op="explainGroup">Expliquer le lien</button></form>"#);
+        } else if row["kind"] == "group" {
+            out.push_str(r#"<form class="actions ad-explain"><label class="field"><span>Membre</span><select name="targetKind"><option value="user">Utilisateur</option><option value="computer">Poste</option></select></label><label class="field fill"><span>Vérifier aussi le groupe principal</span><input type="search" name="lookup" maxlength="128" placeholder="Compte exact ou guid:…" autocomplete="off"></label><button class="outline" data-op="explainGroup">Expliquer le lien</button></form>"#);
         }
         let result = &row["nested"];
+        if row["kind"] == "group" && result["explain"].is_object() {
+            access::summary(out, row);
+            return;
+        }
         let (Some(paths), Some(direct)) = (result["paths"].as_array(), result["direct"].as_array())
         else {
             return;
@@ -109,6 +130,8 @@ impl State {
         );
         if !members {
             access::summary(out, row);
+        } else {
+            out.push_str("<small>Le groupe principal ne figure pas dans la liste des membres directs. Utilisez « Expliquer le lien » pour vérifier un compte précis.</small>");
         }
         if result["partial"] != false {
             let why = if result["limited"] == true {
@@ -283,6 +306,64 @@ mod tests {
     }
 
     #[test]
+    fn inverse_check_finds_primary_members_and_never_arms_a_change() {
+        let mut s = loaded("group");
+        let target = s.current_row(0).unwrap().clone();
+        for kind in ["user", "computer"] {
+            let req = json!({"op":"explainGroup","targetKind":kind,"lookup":"Essai"});
+            for primary in [true, false] {
+                let mut calls = 0;
+                let reply = s
+                    .run(&req, &[], &[], &mut |q| {
+                        calls += 1;
+                        assert_eq!(q["action"], "DirectoryBrowse");
+                        assert_eq!(q["kind"], kind);
+                        if calls == 1 {
+                            assert_eq!(q["op"], "list");
+                            assert_eq!(q["prefix"], false);
+                            return Ok(json!({"op":"list","rows":[{"dn":dn("Essai"),"kind":kind,
+                            "id":"a2222222-2222-4222-8222-222222222222"}]}));
+                        }
+                        assert_eq!(q["op"], "nestedGroups");
+                        assert_eq!(q["explain"]["id"], target["id"]);
+                        assert_eq!(q["explain"]["dn"], target["dn"]);
+                        let mut reply = with_primary(q);
+                        let index = if primary { 0 } else { 1 };
+                        reply["verified"][index]["id"] = target["id"].clone();
+                        reply["verified"][index]["dn"] = target["dn"].clone();
+                        if primary {
+                            reply["primary"] = target["dn"].clone();
+                        } else {
+                            reply["direct"][0] = target["dn"].clone();
+                            reply["paths"] = json!([]);
+                            reply["chainConfirmed"] = json!(true);
+                        }
+                        Ok(reply)
+                    })
+                    .unwrap();
+                let html = field(&reply, "html");
+                assert!(html.contains(if primary {
+                    "<strong>Principal</strong>"
+                } else {
+                    "recherche transitive"
+                }));
+                assert_eq!(calls, 2);
+                assert!(s.membership.is_none());
+            }
+        }
+        for kind in ["group", "all"] {
+            assert!(s
+                .run(
+                    &json!({"op":"explainGroup","lookup":"Essai","targetKind":kind}),
+                    &[],
+                    &[],
+                    &mut no_read
+                )
+                .is_err());
+        }
+    }
+
+    #[test]
     fn extended_comparison_requires_two_distinct_cards_and_rechecks_both_explicitly() {
         let mut s = loaded("computer");
         let compare = json!({"op":"compareNested"});
@@ -323,7 +404,8 @@ mod tests {
         let html = field(&result, "html");
         for expected in [
             "Comparaison partielle",
-            "Indéterminé",
+            "Chemins différents · 1",
+            "Indéterminé · 1",
             "<strong>Indirect</strong>",
             "<strong>Direct</strong>",
             "CN=Nord &amp; Sud",

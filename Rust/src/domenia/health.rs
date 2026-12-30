@@ -9,8 +9,7 @@ pub(super) fn read(input: &Value, query: &mut Read) -> Data {
     let mut health = query(&json!({"action":"DirectoryHealth"}))?;
     if !health["pdcKnown"].is_boolean()
         || !health["rows"].as_array().is_some_and(|rows| {
-            (1..=2).contains(&rows.len())
-                && (rows.len() == 1 || health["pdcKnown"] == true)
+            (1..=16).contains(&rows.len())
                 && rows.iter().all(|v| {
                     !field(v, "source").is_empty()
                         && v["ms"].is_u64()
@@ -37,21 +36,23 @@ pub(super) fn panel(out: &mut String, health: &Value) {
     let open = if rows.is_some() { " open" } else { "" };
     let _ = write!(
         out,
-        r#"<details class="card ad-health"{open}><summary>État des contrôleurs</summary><div class="actions"><button type="button" class="outline" data-op="adHealth">Lire l’état des contrôleurs</button><small>Lecture RootDSE · contrôleur de session et émulateur PDC uniquement.</small></div>"#
+        r#"<details class="card ad-health"{open}><summary>État des contrôleurs</summary><div class="actions"><button type="button" class="outline" data-op="adHealth">Lire l’état des contrôleurs</button><small>Lecture RootDSE · jusqu’à 16 contrôleurs du domaine identifiés par Windows.</small></div>"#
     );
     if let Some(rows) = rows {
         let _ = write!(
             out,
-            r#"<p role="status">Relevé du {}</p><div class="ws-scroll"><table><thead><tr><th>Source</th><th>Contrôleur</th><th>Synchronisé</th><th>Catalogue global prêt</th><th>Heure déclarée</th><th>Durée de lecture</th></tr></thead><tbody>"#,
+            r#"<p role="status">Relevé du {}</p><div class="ws-scroll"><table><thead><tr><th>Source</th><th>Contrôleur</th><th>Synchronisé</th><th>Catalogue global prêt</th><th>Heure déclarée</th><th>Écart avec ce poste</th><th>Durée de lecture</th></tr></thead><tbody>"#,
             e(field(health, "at"))
         );
         for (i, row) in rows.iter().enumerate() {
-            let role = if i == 1 {
-                "Émulateur PDC"
-            } else if rows.len() == 1 && health["pdcKnown"] == true {
-                "Session et PDC"
-            } else {
-                "Session"
+            let pdc = health["pdc"]
+                .as_str()
+                .is_some_and(|p| p.eq_ignore_ascii_case(field(row, "source")));
+            let role = match (i, pdc) {
+                (0, true) => "Session et PDC",
+                (0, false) => "Session",
+                (_, true) => "Émulateur PDC",
+                _ => "Domaine",
             };
             let _ = write!(
                 out,
@@ -73,12 +74,28 @@ pub(super) fn panel(out: &mut String, health: &Value) {
             } else {
                 out.push_str(r#"<td colspan="3">Lecture indisponible · état inconnu</td>"#);
             }
+            match row["skew"].as_i64() {
+                Some(diff) => {
+                    let _ = write!(out, "<td>{diff:+} s</td>");
+                }
+                None => out.push_str("<td>Inconnu</td>"),
+            }
             let _ = write!(out, "<td>{} ms</td></tr>", row["ms"]);
         }
         out.push_str("</tbody></table></div>");
         if health["pdcKnown"] != true {
-            out.push_str("<p>PDC non identifié. Seul le contrôleur de session a été consulté.</p>");
+            out.push_str("<p>PDC non identifié.</p>");
         }
+        if health["locatorComplete"] != true {
+            out.push_str("<p>Liste des contrôleurs incomplète.</p>");
+        }
+        let unavailable = rows.iter().filter(|v| v["available"] != true).count();
+        let unsynced = rows.iter().filter(|v| v["sync"] == false).count();
+        let drift = rows
+            .iter()
+            .filter(|v| v["skew"].as_i64().is_some_and(|s| s.unsigned_abs() >= 60))
+            .count();
+        let _=write!(out,"<p>{unavailable} indisponibles · {unsynced} non synchronisés · {drift} écarts d’au moins une minute avec ce poste.</p>");
         out.push_str("<small>Chaque serveur déclare son propre état. La durée inclut la connexion LDAP. Ce relevé ne vérifie ni les partenaires de réplication ni les services Windows.</small>");
     }
     out.push_str("</details>");

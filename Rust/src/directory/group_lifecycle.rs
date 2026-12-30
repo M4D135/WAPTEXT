@@ -1,5 +1,7 @@
 //! Contrat natif partagé entre l’aperçu en lecture seule et l’écriture unique.
 //! Seule une OU choisie dans l’arbre ou la fiche d’un groupe relu fournit le DN.
+#[cfg(any(windows, test))]
+pub(super) mod protection;
 use super::{
     active, browse, field, json, membership, permitted, split_dn, Data, Directory, Result, Value,
 };

@@ -9,7 +9,7 @@ pub(super) const INVALID: &str =
     "Identité, périmètre ou état non confirmé. Relisez le compte et le groupe dans l’annuaire.";
 pub(super) const PROTECTED: &str =
     "Compte ou groupe protégé, privilégié, imbriqué ou non vérifiable. Aucun changement.";
-pub(super) const DENIED: &str =
+pub(crate) const DENIED: &str =
     "L’annuaire ne confirme pas la délégation pour modifier les membres de ce groupe.";
 
 #[derive(Debug, PartialEq)]

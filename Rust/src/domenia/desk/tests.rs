@@ -446,6 +446,12 @@ pub(in crate::domenia) fn fixtures(views: &mut Value) {
     );
     for (name, args) in [
         ("deskLibrary", json!({"op":"deskLibrary"})),
+        ("deskBundleExport", json!({"op":"deskBundleExport"})),
+        (
+            "deskBundleImport",
+            json!({"op":"deskBundleImport","share":r#"{"format":"waptext-ad-library","version":1,"policy":null,"views":{"user":[{"title":"Activité","mask":64}]},"templates":[]}"#}),
+        ),
+        ("deskBundleApply", json!({"op":"deskBundleApply"})),
         ("deskShareExport", json!({"op":"deskShareExport","key":"0"})),
         (
             "deskShareImport",
@@ -479,7 +485,31 @@ fn preferred_branch_is_reloaded_and_refuses_a_reused_dn() {
     s.run(&json!({"op":"tree"}), &[], &[], &mut |_| Ok(branch(U)))
         .unwrap();
     local(&mut s, json!({"op":"branch","key":"1"})).unwrap();
-    run(&mut s, "deskBase");
+    run(&mut s, "deskBaseAuto");
+    let mut automatic = State {
+        allow_default: true,
+        ..Default::default()
+    };
+    let mut dir = crate::directory::Directory::default();
+    automatic
+        .run(&json!({"op":"open"}), &[], &[], &mut |q| {
+            if q["action"] == "DirectoryDesk" {
+                return dir.desk(q);
+            }
+            assert_eq!(q["op"], "tree");
+            Ok(branch(U))
+        })
+        .unwrap();
+    assert_eq!(automatic.branch, 1);
+    automatic
+        .run(&json!({"op":"open"}), &[], &[], &mut |_| {
+            panic!("Pas de seconde ouverture")
+        })
+        .unwrap();
+    automatic
+        .run(&json!({"op":"deskBase"}), &[], &[], &mut |q| dir.desk(q))
+        .unwrap();
+    assert!(automatic.desk.doc["base"]["auto"].is_null());
     let mut d = crate::directory::Directory::default();
     for (id, ok) in [(C, false), (U, true)] {
         let mut fresh = State::default();
@@ -1597,4 +1627,50 @@ fn saved_dashboard_is_local_scoped_and_honors_feature_switches() {
         saved_metrics(&mut directory, &json!(["adProbes"])).unwrap()["probes"],
         json!([])
     );
+}
+
+#[test]
+fn refresh_from_board_checks_switches_and_uses_only_saved_queries() {
+    let mut s = State::default();
+    for key in [
+        "Annuaire",
+        "Supervision",
+        "adDesk",
+        "ldapSearch",
+        "adSupervision",
+    ] {
+        assert!(s
+            .refresh_metrics("widgets", &[], |k| k == key, &mut |_| panic!(
+                "Lecture interdite"
+            ))
+            .is_err());
+    }
+    run(&mut s, "deskLibrary");
+    local(
+        &mut s,
+        json!({"op":"deskTemplate","title":"Utilisateurs","ldap":"(name=Test*)"}),
+    )
+    .unwrap();
+    run(&mut s, "deskTemplateApply");
+    run(&mut s, "deskSupervision");
+    local(&mut s,json!({"op":"deskWidgetCreate","template":"0","scope":"root","title":"Démo","metric":"alerts","kind":"user","chart":"bar","ttl":"60"})).unwrap();
+    run(&mut s, "deskWidgetApply");
+    let mut dir = crate::directory::Directory::default();
+    let mut reads = 0;
+    for _ in 0..2 {
+        let v = s
+            .refresh_metrics("widgets", &[], |_| false, &mut |q| {
+                if q["action"] == "DirectoryDesk" {
+                    return dir.desk(q);
+                }
+                assert_eq!(q["op"], "list");
+                assert_eq!(q["ldap"], "(name=Test*)");
+                reads += 1;
+                Ok(json!({"op":"list","rows":[]}))
+            })
+            .unwrap();
+        assert_eq!(v["supervisionBridge"]["adWidgets"][0]["title"], "Démo");
+        assert!(!v.to_string().contains("(name=Test*)"));
+    }
+    assert_eq!(reads, 1);
 }

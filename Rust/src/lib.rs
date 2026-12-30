@@ -245,15 +245,15 @@ fn route(raw: &str) -> Route {
             }
         }
         "CreateHours" | "LiveHardware" | "Waves" | "Console" | "Admin" | "Stop" | "Init"
-        | "SupervisionDemo" | "SaveSupervision" | "ExportPresentation" | "SaveViews"
-        | "SaveStyle" | "SavePins" | "ApiLogout" | "BuildWapt" | "SignWapt" | "UploadWapt"
-        | "Paste" | "Copy" | "AtelierCopy" | "ImportList" | "ExportFleet" | "SaveList"
-        | "AtelierSave" | "Inspect" | "UseAccount" | "DeleteAccount" | "TestAccount"
-        | "SaveAccount" | "SessionAccount" | "ApplyMenu" | "RestoreMenu" | "CopyLaps" | "Fleet"
-        | "Names" | "Network" | "Ping" | "Service" | "StartService" | "RestartService"
-        | "Cache" | "Journaux" | "OpenLogs" | "OpenCache" | "Share" | "Laps" | "FindOU"
-        | "Move" | "FindName" | "Rename" | "Restart" | "Diagnostic" | "Decision" | "ResetLaps"
-        | "DirectoryCard" | "Studio" => (),
+        | "SupervisionDemo" | "RefreshAdMetrics" | "SaveSupervision" | "ExportPresentation"
+        | "SaveViews" | "SaveStyle" | "SavePins" | "ApiLogout" | "BuildWapt" | "SignWapt"
+        | "UploadWapt" | "Paste" | "Copy" | "AtelierCopy" | "ImportList" | "ExportFleet"
+        | "SaveList" | "AtelierSave" | "Inspect" | "UseAccount" | "DeleteAccount"
+        | "TestAccount" | "SaveAccount" | "SessionAccount" | "ApplyMenu" | "RestoreMenu"
+        | "CopyLaps" | "Fleet" | "Names" | "Network" | "Ping" | "Service" | "StartService"
+        | "RestartService" | "Cache" | "Journaux" | "OpenLogs" | "OpenCache" | "Share" | "Laps"
+        | "FindOU" | "Move" | "FindName" | "Rename" | "Restart" | "Diagnostic" | "Decision"
+        | "ResetLaps" | "DirectoryCard" | "Studio" => (),
         _ => return reject(op, "Action indisponible."),
     }
     Route::Native(v)

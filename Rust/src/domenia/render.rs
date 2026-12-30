@@ -39,7 +39,7 @@ fn account_status(row: &Value) -> String {
             ("pwdExpired", "Mot de passe expiré"),
             ("mustChange", "Changement requis"),
         ] {
-            if row[flag] == true {
+            if row[flag] == true || flag == "pwdExpired" && row["pwdExpiry"] == "expired" {
                 parts.push(title)
             }
         }
@@ -411,7 +411,8 @@ impl selection::Columns {
                 let _ = write!(
                     out,
                     r#"<div class="actions"><button class="outline" data-op="adColumnsUse" data-key="{i}">{}</button><button class="link" data-op="adColumnsDelete" data-key="{i}" aria-label="Supprimer la vue {}">Supprimer</button></div>"#,
-                    e(&view.title), e(&view.title)
+                    e(&view.title),
+                    e(&view.title)
                 );
             }
             if let Some(removed) = views.removed {
@@ -459,6 +460,9 @@ impl selection::Columns {
 
 impl State {
     pub(super) fn render(&self, index: &Index, selected: &[usize], response: &Value) -> String {
+        if let Some(panel) = self.link_panel(response) {
+            return panel;
+        }
         if let Some(panel) = self.series_panel(response) {
             return panel;
         }
@@ -484,6 +488,7 @@ impl State {
                 self.tab == tab
             );
         }
+        self.links_button(&mut out);
         out.push_str(r#"</div><span class="tag">Active Directory</span></div>"#);
         access::rights_panel(&mut out);
         health::panel(&mut out, &response["health"]);
@@ -517,8 +522,12 @@ impl State {
                     out,
                     r#"<details class="ad-default"><summary>Unité de travail</summary><p>Retrouvez votre unité dans Espace local. Son chemin et son identité seront vérifiés avant de la sélectionner.</p><button class="outline" data-op="deskBase">{label}</button></details>"#
                 );
+                if self.branch != 0 {
+                    out.push_str(r#"<button class="link ad-default" data-op="deskBaseAuto">Ouvrir cette unité par défaut</button>"#);
+                }
                 self.group_tools(&mut out);
                 self.edit_tools(&mut out);
+                self.retirement_panel(&mut out, true);
                 if let Some(reading) = self.current() {
                     if let Some(i) = self.preview {
                         self.object_panel(
@@ -596,6 +605,7 @@ impl State {
 
     fn selection_toolbar(
         &self,
+        index: &Index,
         out: &mut String,
         r: &Reading,
         rows: &[(usize, Link)],
@@ -653,30 +663,46 @@ impl State {
                 <button class="link" data-op="adUnpick">Tout décocher</button>"#
             );
             if !r.past {
-                let (mut enable, mut unlock) = (0, 0);
-                for row in r.rows.iter().filter(|row| self.selection.contains(row)) {
-                    enable += usize::from(selection::candidate(row, true));
-                    unlock += usize::from(selection::candidate(row, false));
-                }
-                if enable > 0 || unlock > 0 {
-                    out.push_str(r#"<div class="ad-series actions">"#);
-                    if enable > 0 {
-                        let _ = write!(
-                            out,
-                            r#"<button class="outline" data-op="adPlanEnable">Préparer les réactivations · {enable}</button>"#
-                        );
-                    }
-                    if unlock > 0 {
-                        let _ = write!(
-                            out,
-                            r#"<button class="outline" data-op="adPlanUnlock">Préparer les déverrouillages · {unlock}</button>"#
-                        );
-                    }
-                    out.push_str("</div>");
-                }
+                self.selection.series_options(out, r);
             }
         }
         out.push_str("</div>");
+        if count > 0 {
+            let selected: Vec<_> = r
+                .rows
+                .iter()
+                .filter(|o| self.selection.contains(o))
+                .cloned()
+                .collect();
+            let mut title = format!(
+                "Sélection · {} objets dont {hidden} hors filtre · relevé du {}",
+                selected.len(),
+                r.when
+            );
+            if !r.warning.is_empty() {
+                title.push_str(" · résultat partiel");
+            }
+            if r.past {
+                title.push_str(" · archive");
+            }
+            let mut text = title.clone();
+            for metric in ["types", "alerts", "activity", "waptLink"] {
+                let (_, lines) = desk::supervision::compute_ad_aggregate(&selected, metric, index);
+                text.push('\n');
+                text.push_str(
+                    &lines
+                        .iter()
+                        .map(|line| format!("{} · {}", field(line, "label"), line["value"]))
+                        .collect::<Vec<_>>()
+                        .join(" / "),
+                );
+            }
+            let _ = write!(
+                out,
+                r#"<details class="ad-selection ad-selection-summary"><summary>Bilan de sélection pour ticket · {count}</summary><small>Mesures locales sur les objets cochés. Plusieurs alertes peuvent concerner un même objet.</small><textarea rows="6" readonly aria-label="Résumé de sélection sans identifiants">{}</textarea></details>"#,
+                e(&text)
+            );
+        }
     }
 
     fn results(&self, out: &mut String, index: &Index, r: &Reading, columns_open: bool) {
@@ -813,7 +839,7 @@ impl State {
         let start = pager(out, "page", f.page, rows.len());
         out.push_str("</div>");
         let columns = selection::Columns::for_list(r, &self.columns);
-        self.selection_toolbar(out, r, &rows, start);
+        self.selection_toolbar(index, out, r, &rows, start);
         selection::report::summary(out, r, &rows);
         columns.controls(out, &self.columns, columns_open);
         if rows.is_empty() {
@@ -956,6 +982,7 @@ impl State {
         }
         if let Some(object) = self.recovery_object() {
             policy::panel(out, row);
+            self.retirement_panel(out, false);
             self.edit_fields(out, row);
             let computer = object["kind"] == "computer";
             let enable = crate::directory::recovery::eligible("accountEnable", &object);
@@ -974,7 +1001,9 @@ impl State {
                         r#"<button class="outline" data-op="accountEnable">Réactiver le compte {kind}</button>"#
                     );
                 }
-                if unlock {
+                if unlock && row["localAfterReset"] == true {
+                    out.push_str(r#"<button class="soft" data-op="accountUnlock">Après réinitialisation · déverrouiller ce compte…</button>"#);
+                } else if unlock {
                     out.push_str(r#"<button class="outline" data-op="accountUnlock">Déverrouiller le compte utilisateur</button>"#);
                 }
                 out.push_str("</div><small>La confirmation concerne uniquement le compte Active Directory. Aucune session Windows ne sera déverrouillée.</small>");
@@ -1041,6 +1070,7 @@ impl State {
         }
         if detail {
             self.management_panel(out, row);
+            self.queue_link_button(out);
             self.group_delete_button(out, row);
             self.render_lockouts(row, out);
             self.object_history(out, row);
@@ -1281,7 +1311,9 @@ impl State {
         out.push_str("</section>");
     }
     fn archive_panel(&self, out: &mut String) {
-        let rows = self.archived();
+        let mut rows = self.archived();
+        let mut alerts = String::new();
+        self.archived_alerts(&mut alerts, &mut rows);
         let _ = write!(
             out,
             r#"<section class="card"><div class="between"><h2>Objets déjà lus · {}</h2><span class="tag">Session en cours</span></div>
@@ -1303,7 +1335,9 @@ impl State {
                 ("group", "Groupes"),
             ],
         );
-        out.push_str(r#"<button class="soft" data-op="archiveFilter">Filtrer</button></form>"#);
+        out.push_str(&alerts);
+        out.push_str(r#"<button class="soft" data-op="archiveFilter">Filtrer</button></form>
+            <small class="ad-summary">Un compte peut cumuler plusieurs alertes. Seule sa dernière apparition dans les recherches de cette session est comptée. Vérifiez la date avant toute intervention.</small>"#);
         if rows.is_empty() {
             out.push_str(r#"<div class="actions"><span>Aucun objet correspondant en mémoire.</span><button class="outline" data-op="search">Ouvrir l’explorateur</button></div></section>"#);
             return;

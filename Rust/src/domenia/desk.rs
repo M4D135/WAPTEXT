@@ -2,15 +2,21 @@
 //! actives et ne peuvent pas armer une commande d’écriture dans l’annuaire.
 use super::*;
 use crate::studio::escape as e;
+mod audit;
 mod backup;
+mod bundle;
+mod campaign;
+mod candidates;
 mod census;
 mod migration;
 mod render;
 mod share;
-mod supervision;
+pub(super) mod supervision;
 mod support;
 #[derive(Default)]
 pub(super) struct Desk {
+    audit: audit::View,
+    candidates: candidates::Search,
     rev: Option<u64>,
     doc: Value,
     page: usize,
@@ -118,17 +124,27 @@ fn feature(op: &str) -> Option<&'static str> {
     Some(match op {
         "desk" => "adDesk",
         "deskSave" | "deskFilter" | "deskItem" | "deskPage" | "deskRestore"
-        | "deskRestoreApply" | "deskIndex" | "deskLive" | "deskAudit" => "adIndex",
-        "deskShareExport" | "deskShareImport" | "deskShareImportApply" => "adShare",
+        | "deskRestoreApply" | "deskIndex" | "deskLive" | "deskAudit" | "deskAuditCompare"
+        | "deskAuditPage" => "adIndex",
+        "deskShareExport"
+        | "deskShareImport"
+        | "deskShareImportApply"
+        | "deskBundleExport"
+        | "deskBundleImport"
+        | "deskBundleApply"
+        | "deskBundleSave" => "adShare",
         "deskCensusStart"
         | "deskCensusResume"
         | "deskCensusSkip"
         | "deskCensusClear"
         | "deskCensusClearApply"
         | "deskCensusSave"
-        | "deskCensusSaveApply" => "adCensus",
-        "deskBase" | "deskApplyBase" => "adDefault",
-        "deskQueue" | "deskSkip" | "deskCollect" | "deskRetry" | "deskCampaign" => "adCollect",
+        | "deskCensusSaveApply"
+        | "deskCensusSync"
+        | "deskCensusSyncApply" => "adCensus",
+        "deskBase" | "deskBaseAuto" | "deskApplyBase" => "adDefault",
+        "deskQueue" | "deskSkip" | "deskCollect" | "deskRetry" | "deskCampaign"
+        | "deskRefreshStale" => "adCollect",
         "deskLibrary"
         | "deskTemplate"
         | "deskUse"
@@ -164,9 +180,8 @@ fn feature(op: &str) -> Option<&'static str> {
         | "deskProcedureBefore"
         | "deskProcedureAfter"
         | "deskProcedureFinish" => "adProcedures",
-        "deskAssignments" | "deskAssign" | "deskImport" | "deskImportApply" | "deskUndo" => {
-            "adAssignments"
-        }
+        "deskAssignments" | "deskAssign" | "deskImport" | "deskImportApply" | "deskUndo"
+        | "deskCandidates" | "deskUnassign" => "adAssignments",
         "deskSettings"
         | "deskPolicy"
         | "deskPurge"
@@ -191,6 +206,7 @@ pub(crate) fn blocked(op: &str, disabled: impl Fn(&str) -> bool) -> bool {
     feature(op).is_some_and(|k| {
         disabled("adDesk")
             || disabled(k)
+            || op.starts_with("deskBundle") && (disabled("adMaintenance") || disabled("adColumns"))
             || (matches!(k, "adCensus" | "adMigration") && disabled("adIndex"))
             || (k == "adShare" && disabled("adLibrary"))
             || (matches!(k, "adShare" | "adLibrary" | "adSupervision") && disabled("ldapSearch"))
@@ -230,7 +246,7 @@ pub(super) fn handles(op: &str) -> bool {
 fn category(op: &str) -> Option<&'static str> {
     Some(match feature(op)? {
         "adDesk" | "adDefault" => "home",
-        "adIndex" if op == "deskAudit" => "audit",
+        "adIndex" if op.starts_with("deskAudit") => "audit",
         "adIndex" => "index",
         "adMigration" => "migration",
         "adCollect" => "campaign",
@@ -246,6 +262,40 @@ fn category(op: &str) -> Option<&'static str> {
     })
 }
 impl State {
+    pub(crate) fn refresh_metrics(
+        &mut self,
+        family: &str,
+        hosts: &[Value],
+        off: impl Fn(&str) -> bool,
+        read: &mut Read,
+    ) -> Data {
+        let op = match family {
+            "widgets" => "deskWidgetRefreshAll",
+            "probes" => "deskProbeRunAll",
+            _ => return Err(INVALID.into()),
+        };
+        if off("Annuaire") || off("Supervision") || blocked(op, &off) {
+            return Err("Fonction désactivée dans la configuration.".into());
+        }
+        let (rev, mut doc) = fetch(read)?;
+        let current = self.desk.rev == Some(rev) && doc == self.desk.doc;
+        let (modified, message, _) =
+            self.supervision_action(&mut doc, &json!({"op":op}), None, read, &Index::new(hosts))?;
+        if modified {
+            let saved = store(read, rev, &doc)?;
+            if current && self.desk.pending.is_none() {
+                self.desk.doc = doc.clone();
+                self.desk.rev = Some(saved);
+            }
+        }
+        if blocked("deskSupervision", &off) {
+            doc["adWidgets"] = json!([]);
+        }
+        if blocked("deskProbes", &off) {
+            doc["probes"] = json!([]);
+        }
+        Ok(json!({"message":message,"supervisionBridge":supervision::bridge(&doc)}))
+    }
     pub(super) fn desk_columns(
         read: &mut Read,
         update: impl FnOnce(&mut Value) -> Result<bool, String>,
@@ -283,6 +333,21 @@ impl State {
             json!({"when":r.when,"base":r.request["base"],"at":now(),"partial":!r.warning.is_empty(),"rows":snapshot}),
         )
     }
+    pub(super) fn resume_default(&mut self, read: &mut Read) -> Option<&'static str> {
+        let (_, doc) = fetch(read).ok()?;
+        let entry = &doc["base"];
+        if entry["auto"] != true {
+            return None;
+        }
+        match self.saved_branch(entry,read) {
+            Ok(pos) if pos>0 => {
+                self.branch=pos;
+                self.reveal(pos);
+                Some("Unité de travail vérifiée et sélectionnée.")
+            }
+            _ => Some("Unité préférée indisponible ou remplacée. Choisissez une unité avant de lancer une recherche.")
+        }
+    }
     pub(super) fn desk_action(
         &mut self,
         op: &str,
@@ -294,6 +359,7 @@ impl State {
         let source = matches!(
             op,
             "deskBase"
+                | "deskBaseAuto"
                 | "deskSave"
                 | "deskQueue"
                 | "deskPin"
@@ -327,11 +393,13 @@ impl State {
         }
         let prior = self.desk.pending.take();
         self.desk.notice.clear();
-        self.desk.exported = None;
+        let previous_export = self.desk.exported.take();
         let mut target = category(op).unwrap_or(self.desk.family);
         let mut modified = false;
         let mut notice = String::new();
         if opening || source {
+            self.desk.audit = Default::default();
+            self.desk.candidates = Default::default();
             self.desk.page = 0;
             self.desk.text.clear();
             self.desk.detail = None
@@ -339,7 +407,14 @@ impl State {
         match op {
             _ if opening => (),
             "deskCancel" => (),
-            "deskBase" => {
+            "deskAuditCompare" => self.desk.audit.select(&doc, input)?,
+            "deskAuditPage" => self.desk.audit.page(input)?,
+            "deskCandidates" => self.desk.candidates.select(&doc, input)?,
+            "deskCensusSync" | "deskCensusSyncApply" => {
+                (modified, notice, self.desk.pending) =
+                    self.sync_unit(&mut doc, input, op, prior, read)?;
+            }
+            "deskBase" | "deskBaseAuto" => {
                 if self.tab != "search" {
                     return Err(STALE.into());
                 }
@@ -352,7 +427,13 @@ impl State {
                         return Err(STALE.into());
                     }
                     doc["base"] = json!({"baseId":b.guid,"request":{"base":b.dn}});
-                    notice="Unité préférée enregistrée. Utilisez Reprendre mon unité pour relire son chemin.".into()
+                    if op == "deskBaseAuto" {
+                        doc["base"]["auto"] = json!(true);
+                        notice =
+                            "L’unité sera vérifiée à la prochaine ouverture de l’annuaire.".into()
+                    } else {
+                        notice="Unité préférée enregistrée. Utilisez Reprendre mon unité pour relire son chemin.".into()
+                    }
                 }
                 modified = true;
             }
@@ -473,6 +554,31 @@ impl State {
                     json!({"item":{"name":name,"v":version,"ldap":ldap,"at":now()},"preview":preview}),
                 ));
             }
+            "deskBundleExport" => {
+                self.desk.exported = Some(bundle::export(&doc)?);
+            }
+            "deskBundleSave" => {
+                let body = bundle::export(&doc)?;
+                if self.desk.family != "library" || previous_export.as_deref() != Some(&body) {
+                    return Err(STALE.into());
+                }
+                let receipt = crate::desktop::export_config("adJson", body.as_bytes())?;
+                return Ok(json!({"exportReceipt":receipt}));
+            }
+            "deskBundleImport" => {
+                let body = if input.get("share").is_some() {
+                    field(input, "share").to_owned()
+                } else {
+                    bundle::pick()?
+                };
+                self.desk.pending = Some(("deskBundleApply", bundle::prepare(&doc, &body)?));
+            }
+            "deskBundleApply" => {
+                let mut plan = consume(prior, op)?;
+                doc = plan["next"].take();
+                modified = true;
+                notice = "Bibliothèque et réglages fusionnés. Aucune recherche lancée.".into()
+            }
             "deskShareExport" => {
                 let t = list(&doc, "templates").get(key(input)?).ok_or(STALE)?;
                 self.desk.exported = Some(share::export(t)?);
@@ -548,6 +654,7 @@ impl State {
                     supervision::MAX_TTL_MINUTES,
                     60,
                 )?;
+                let campaign_minutes = optional_number("campaignMinutes", 5, 10080, 60)?;
                 let probe_minutes = optional_number(
                     "probeMinutes",
                     supervision::MIN_TTL_MINUTES,
@@ -563,6 +670,7 @@ impl State {
                     "start": start,
                     "end": end,
                     "widgetMinutes": widget_minutes,
+                    "campaignMinutes":campaign_minutes,
                     "probeMinutes": probe_minutes
                 });
                 notice = "Profil local enregistré.".into();
@@ -653,8 +761,8 @@ impl State {
                     .into();
                 modified = true
             }
-            "deskCollect" | "deskRetry" => {
-                let result = collect(&mut doc, read, op == "deskRetry", index)?;
+            "deskCollect" | "deskRetry" | "deskRefreshStale" => {
+                let result = collect(&mut doc, read, op, index)?;
                 notice = result;
                 modified = true
             }
@@ -684,6 +792,7 @@ impl State {
             | "deskNote"
             | "deskImport"
             | "deskAssign"
+            | "deskUnassign"
             | "deskImportApply"
             | "deskUndo"
             | "deskProcedureTemplate"
@@ -717,6 +826,9 @@ impl State {
                 || matches!(op, "deskBackupRestoreApply" | "deskBackupCreateApply"))
         {
             self.desk.reload_backups(read);
+        }
+        if op == "deskBundleApply" {
+            self.columns = doc["columns"].clone();
         }
         self.desk.rev = Some(version);
         self.desk.doc = doc;
@@ -761,23 +873,31 @@ fn family_label(k: &str) -> &'static str {
 fn limit(policy: &Value, k: &str, default: u64) -> u64 {
     policy[k].as_u64().unwrap_or(default)
 }
-fn collect(doc: &mut Value, read: &mut Read, retry: bool, index: &Index) -> Result<String, String> {
+fn collect(doc: &mut Value, read: &mut Read, op: &str, index: &Index) -> Result<String, String> {
     let hour = OffsetDateTime::now_utc().hour() as u64;
     let policy = &doc["policy"];
     let batch = limit(policy, "batch", 5).clamp(1, 20) as usize;
     if hour < limit(policy, "start", 0) || hour >= limit(policy, "end", 24) {
         return Err("En dehors de la plage de collecte configurée en UTC.".into());
     }
+    let ttl = campaign::ttl(policy);
+    let at = now();
     let c = &mut doc["campaign"];
     if list(c, "rows").is_empty() {
         return Err(STALE.into());
     }
     let mut results = list(c, "results").to_vec();
-    let indices: Vec<usize> = if retry {
+    let indices: Vec<usize> = if op != "deskCollect" {
         results
             .iter()
             .enumerate()
-            .filter(|(_, r)| r["ok"] != true)
+            .filter(|(_, r)| {
+                if op == "deskRefreshStale" {
+                    campaign::stale(r, at, ttl)
+                } else {
+                    campaign::retry(r)
+                }
+            })
             .map(|(i, _)| i)
             .take(batch)
             .collect()
@@ -807,12 +927,26 @@ fn collect(doc: &mut Value, read: &mut Read, retry: bool, index: &Index) -> Resu
                 let link = index.link(&item);
                 v["ok"] = json!(true);
                 v["changed"] = json!(item != *r);
+                if item != *r {
+                    v["delta"] = json!(audit::delta(r, &item));
+                }
+                if item["kind"] == "computer" {
+                    let summary =
+                        campaign::inventory(index, &link.indices, link.ambiguous || link.mismatch);
+                    if !summary.is_empty() {
+                        v["inventory"] = json!(summary);
+                    }
+                }
                 v["links"] = json!(link.indices.len());
                 v["uncertain"] = json!(link.ambiguous || link.mismatch);
                 v["moved"] = json!(item["dn"] != r["dn"]);
             }
         }
-        measured.push(json!({"ms":duration,"ok":v["ok"],"at":now(),"family":"collect"}));
+        measured.push(json!({"ms":duration,"ok":v["ok"],"at":v["at"],"family":"collect","id":r["id"],"changed":v["changed"],"inventory":v["inventory"]}));
+        if v["ok"] != true && results.get(i).is_some_and(|last| last["ok"] == true) {
+            results[i]["failedAt"] = v["at"].take();
+            continue;
+        }
         if i == results.len() {
             results.push(v)
         } else {

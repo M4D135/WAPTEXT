@@ -13,6 +13,7 @@ impl State {
             .filter(|v| v["kind"] == "user")
             .ok_or(REREAD)?;
         let object = json!({"id":row["id"],"kind":"user","name":row["name"],"dn":row["dn"],"account":row["account"]});
+        self.detail.as_mut().ok_or(REREAD)?["policy"] = Value::Null;
         let mut policy = read(&json!({"action":"DirectoryPolicy","object":object}))?;
         if policy["id"] != row["id"]
             || !matches!(
@@ -22,6 +23,14 @@ impl State {
             || policy["gpo"]["entries"]
                 .as_array()
                 .is_some_and(|v| v.len() > crate::directory::policy::LIMIT)
+            || policy["gpo"]["parents"].as_array().is_some_and(|levels| {
+                levels.len() >= crate::directory::policy::LEVELS
+                    || levels.iter().any(|v| {
+                        v["entries"]
+                            .as_array()
+                            .is_some_and(|entries| entries.len() > crate::directory::policy::LIMIT)
+                    })
+            })
         {
             return Err(INVALID.into());
         }
@@ -49,7 +58,7 @@ pub(super) fn panel(out: &mut String, row: &Value) {
     let _ = write!(
         out,
         r#"<details class="ad-policy stack"{}><summary>Stratégie du compte</summary>
-      <div class="actions"><button class="outline" data-op="adPolicy">{}</button><small>Lecture seule · utilisateur et liens directs de son unité</small></div>"#,
+      <div class="actions"><button class="outline" data-op="adPolicy">{}</button><small>Lecture seule · utilisateur et unités parentes du périmètre</small></div>"#,
         if ready { " open" } else { "" },
         if ready {
             "Actualiser la stratégie"
@@ -86,6 +95,30 @@ pub(super) fn panel(out: &mut String, row: &Value) {
     }
     out.push_str("</dl><h3>Stratégies de groupe liées à l’unité</h3>");
     let links = &p["gpo"];
+    show_links(out, links, false);
+    if let Some(parents) = links["parents"].as_array().filter(|v| !v.is_empty()) {
+        let _ = write!(
+            out,
+            "<details><summary>Héritage · {} unités parentes</summary>",
+            parents.len()
+        );
+        for (i, parent) in parents.iter().enumerate() {
+            let _ = write!(out, "<h4>Unité parente · niveau {}</h4>", i + 1);
+            show_links(out, parent, true);
+        }
+        if links["limited"] == true {
+            out.push_str("<p>Lecture limitée aux six unités les plus proches.</p>");
+        }
+        out.push_str("</details>");
+    }
+    out.push_str("<small>Lecture limitée aux unités du périmètre. Les filtres de sécurité, le poste, le site et le résultat effectif des stratégies ne sont pas évalués.</small></details>");
+}
+
+fn show_links(out: &mut String, links: &Value, ancestor: bool) {
+    if !links.is_object() || links["unavailable"] == true {
+        out.push_str("<p>Lecture de cette unité indisponible.</p>");
+        return;
+    }
     if let Some(inherit) = links["inherit"].as_bool() {
         out.push_str(if inherit {
             "<small>Héritage autorisé</small>"
@@ -99,19 +132,29 @@ pub(super) fn panel(out: &mut String, row: &Value) {
             let label = field(item, "label");
             let _ = write!(
                 out,
-                "<li>{} · {}{}</li>",
+                "<li>{} · {}{}{}</li>",
                 if label.is_empty() {
                     "Nom indisponible".to_string()
                 } else {
                     e(label)
                 },
-                if item["enabled"] == true {
-                    "Lien actif"
-                } else {
-                    "Lien désactivé"
+                match item["enabled"].as_bool() {
+                    Some(true) => "Lien actif",
+                    Some(false) => "Lien désactivé",
+                    None => "État inconnu",
                 },
                 if item["enforced"] == true {
                     " · Imposé"
+                } else {
+                    ""
+                },
+                if ancestor && item["enabled"] == true {
+                    match (item["enforced"].as_bool(), links["passes"].as_bool()) {
+                        (Some(true), Some(false)) => " · Non bloqué par l’unité inférieure",
+                        (Some(false), Some(false)) => " · Héritage bloqué en aval",
+                        (_, Some(true)) => " · Héritage possible",
+                        _ => " · Héritage indéterminé",
+                    }
                 } else {
                     ""
                 }
@@ -124,12 +167,28 @@ pub(super) fn panel(out: &mut String, row: &Value) {
     } else {
         out.push_str("<p>Aucun lien direct visible ou lecture indisponible.</p>");
     }
-    out.push_str("<small>Les liens directs ne prouvent pas l’application effective des stratégies de groupe.</small></details>");
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn blocked_enforced_and_disabled_links_do_not_claim_effective_rights() {
+        let mut html = String::new();
+        show_links(
+            &mut html,
+            &json!({"passes":false,"entries":[
+            {"label":"Courant","enabled":true,"enforced":false},
+            {"label":"Imposé","enabled":true,"enforced":true},
+            {"label":"Désactivé","enabled":false,"enforced":false}]}),
+            true,
+        );
+        assert_eq!(html.matches("Héritage bloqué en aval").count(), 1);
+        assert_eq!(html.matches("Non bloqué").count(), 1);
+        assert!(html.contains("Lien désactivé"));
+        assert!(!html.contains("Héritage possible"));
+    }
+
     #[test]
     fn policy_only_on_a_fresh_user_card_and_no_paths_in_html() {
         let mut s = State::default();

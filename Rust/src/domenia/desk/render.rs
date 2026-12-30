@@ -1,5 +1,5 @@
 use super::*;
-fn button(s: &mut String, op: &str, key: usize, label: &str) {
+pub(super) fn button(s: &mut String, op: &str, key: usize, label: &str) {
     let _ = write!(
         s,
         r#"<button class="outline" data-op="{op}" data-key="{key}">{}</button>"#,
@@ -45,13 +45,20 @@ impl Desk {
                 e(field(&d["base"]["request"], "base"))
             );
         }
+        if d["base"]["auto"] == true {
+            s.push_str(r#"<small class="ad-default">Ouverture automatique après vérification de l’identité. Mémorisez de nouveau l’unité en mode manuel pour la désactiver.</small>"#)
+        }
         if !self.notice.is_empty() {
             empty(s, &self.notice)
         }
         if let Some((op, plan)) = &self.pending {
             let class = if matches!(
                 *op,
-                "deskBackupRestoreApply" | "deskCensusClearApply" | "deskPurgeApply" | "deskWidgetDeleteApply" | "deskProbeDeleteApply"
+                "deskBackupRestoreApply"
+                    | "deskCensusClearApply"
+                    | "deskPurgeApply"
+                    | "deskWidgetDeleteApply"
+                    | "deskProbeDeleteApply"
             ) {
                 "danger"
             } else {
@@ -69,7 +76,7 @@ impl Desk {
                 "procedures" => procedures(s, d),
                 "migration" => migration::render(s, d),
                 "settings" => settings(s, d, self.backups.as_deref()),
-                "assign" => assignments(s, d, index),
+                "assign" => assignments(s, d, index,&self.candidates),
                 "library" => templates(s, d, self.exported.as_deref()),
                 "supervision" => supervision::render_supervision(
                     s,
@@ -79,7 +86,7 @@ impl Desk {
                 ),
                 "probes" => supervision::render_probes(s, d, index.hosts.len()),
                 "campaign" => campaign(s, d),
-                "audit" => audit(s, d),
+                "audit" => audit::render(s,d,&self.audit),
                 _ => {
                     census::render(s, d, branch);
                     self.index(s, index);
@@ -205,81 +212,19 @@ fn status(row: &Value) -> &'static str {
         "—"
     }
 }
-fn audit(s: &mut String, d: &Value) {
-    let rows = list(&d["snapshots"][0], "rows");
-    if rows.is_empty() {
-        empty(
-            s,
-            "Enregistrez une copie hors connexion pour comparer les identités.",
-        );
-        return;
-    }
-    let mut seen = BTreeMap::<(&str, String), Vec<String>>::new();
-    let mut changes = Vec::new();
-    let old: BTreeMap<_, _> = list(&d["snapshots"][1], "rows")
-        .iter()
-        .map(|r| (field(r, "id"), r))
-        .collect();
-    for r in rows {
-        for k in ["account", "dns", "name"] {
-            let val = fold(field(r, k));
-            if !val.is_empty() {
-                seen.entry((k, val))
-                    .or_default()
-                    .push(field(r, "dn").to_string());
-            }
-        }
-        if let Some(prev) = old.get(field(r, "id")) {
-            let keys = [
-                ("name", "Nom"),
-                ("account", "Compte"),
-                ("dn", "Chemin"),
-                ("enabled", "Activation"),
-                ("locked", "Verrouillage"),
-                ("dns", "DNS"),
-            ];
-            let labels = keys
-                .into_iter()
-                .filter(|(k, _)| r[*k] != prev[*k])
-                .map(|(_, label)| label)
-                .collect::<Vec<_>>();
-            if !labels.is_empty() {
-                changes.push(format!(
-                    "{} · {} · {} → {}",
-                    field(r, "name"),
-                    labels.join(", "),
-                    field(prev, "dn"),
-                    field(r, "dn")
-                ))
-            }
-        }
-    }
-    let duplicates = seen.iter().filter(|(_, v)| v.len() > 1).collect::<Vec<_>>();
-    let _=write!(s,"<h3>{} homonymies à contrôler · {} identités modifiées</h3><small>Comparaison des deux dernières copies sur les seuls GUID communs. Un nom commun peut être légitime. Les détails sont limités à 100 lignes par rubrique.</small>",duplicates.len(),changes.len());
-    for ((k, v), names) in duplicates.iter().take(100) {
-        let _ = write!(
-            s,
-            "<details><summary>{} · {} · {} objets</summary><pre>{}</pre></details>",
-            k,
-            e(v),
-            names.len(),
-            e(&names
-                .iter()
-                .take(20)
-                .cloned()
-                .collect::<Vec<_>>()
-                .join("\n"))
-        );
-    }
-    for change in changes.iter().take(100) {
-        let _ = write!(s, "<p>{}</p>", e(change));
-    }
-}
 fn templates(s: &mut String, d: &Value, exported: Option<&str>) {
     s.push_str(r#"<h3>Bibliothèque de filtres</h3><p>Copiez une expression depuis un modèle ou collez celle d’un collègue. Le titre regroupe ses versions. Le filtre reste soumis aux contrôles de la console et n’inclut aucun résultat. Les 40 dernières versions sont conservées.</p><form class="stack"><label class="field">Titre<input name="title" maxlength="64" required></label><label class="field">Expression LDAP<textarea name="ldap" rows="3" maxlength="1024" required></textarea></label><button class="soft" data-op="deskTemplate">Vérifier et comparer</button></form><div class="actions"><button class="outline" data-op="deskSupervision">Superviser avec ces filtres</button></div>"#);
     s.push_str(r#"<details class="ad-share"><summary>Importer un filtre partagé</summary><form class="stack"><label class="field">Document de partage<textarea name="share" rows="4" maxlength="4096" required></textarea></label><button class="soft" data-op="deskShareImport">Comparer avant import</button></form></details>"#);
+    s.push_str(r#"<details class="ad-share ad-bundle"><summary>Partager la bibliothèque et les réglages</summary><p>Versions actives des filtres, vues nommées et cadence de collecte. Les résultats, unités, comptes connectés, affectations et reçus restent locaux. Vérifiez les valeurs des filtres avant de transmettre le fichier.</p><div class="actions"><button class="outline" data-op="deskBundleExport">Vérifier le contenu à exporter</button><button class="soft" data-op="deskBundleImport">Comparer un fichier JSON</button></div></details>"#);
     if let Some(text) = exported {
-        let _ = write!(s, r#"<label class="field ad-share">Document à copier<textarea readonly rows="4">{}</textarea><small>Vérifiez le titre et les valeurs du filtre avant transmission. Ils peuvent identifier des personnes ou des sites.</small></label>"#, e(text));
+        if text.contains("\"waptext-ad-library\"") {
+            s.push_str(r#"<button class="soft ad-bundle ad-share" data-op="deskBundleSave">Enregistrer le fichier JSON vérifié</button>"#)
+        }
+        let _ = write!(
+            s,
+            r#"<label class="field ad-share">Document à copier<textarea readonly rows="4">{}</textarea><small>Vérifiez le titre et les valeurs du filtre avant transmission. Ils peuvent identifier des personnes ou des sites.</small></label>"#,
+            e(text)
+        );
     }
     let mut names = BTreeSet::new();
     for (i, item) in list(d, "templates").iter().enumerate() {
@@ -357,13 +302,29 @@ impl Desk {
         out.push_str(r#"<div class="ad-section-procedures ad-copy">"#);
         if let Some(i) = support::active_run_index(&self.doc) {
             let run = &self.doc["runs"][i];
-            let _ = write!(out, "<small>{} · {}</small>", e(&support::run_label(run)), e(field(run, "status")));
+            let _ = write!(
+                out,
+                "<small>{} · {}</small>",
+                e(&support::run_label(run)),
+                e(field(run, "status"))
+            );
             let before = &run["before"];
             let matches = before.is_null() || support::same_object(before, row);
             let open = run["status"] == "En cours" && matches;
-            let disabled_before = if open && run["after"].is_null() { "" } else { " disabled" };
-            let disabled_after = if open && !before.is_null() { "" } else { " disabled" };
-            let _ = write!(out, r#"<button class="outline" data-op="deskProcedureBefore"{disabled_before}>Constat avant (procédure)</button><button class="outline" data-op="deskProcedureAfter"{disabled_after}>Constat après (procédure)</button>"#);
+            let disabled_before = if open && run["after"].is_null() {
+                ""
+            } else {
+                " disabled"
+            };
+            let disabled_after = if open && !before.is_null() {
+                ""
+            } else {
+                " disabled"
+            };
+            let _ = write!(
+                out,
+                r#"<button class="outline" data-op="deskProcedureBefore"{disabled_before}>Constat avant (procédure)</button><button class="outline" data-op="deskProcedureAfter"{disabled_after}>Constat après (procédure)</button>"#
+            );
             if !matches {
                 out.push_str("<small>Ce suivi concerne une autre identité.</small>");
             }
@@ -418,11 +379,7 @@ fn procedures(s: &mut String, d: &Value) {
         if !field(run, "subject").is_empty() {
             let _ = write!(s, "<p>Référence · {}</p>", e(field(run, "subject")));
         }
-        let _ = write!(
-            s,
-            r#"<small>Début · {}"#,
-            date(&run["at"])
-        );
+        let _ = write!(s, r#"<small>Début · {}"#, date(&run["at"]));
         if run["finishedAt"].is_i64() {
             let _ = write!(s, " · Fin · {}", date(&run["finishedAt"]));
         }
@@ -458,7 +415,10 @@ fn procedures(s: &mut String, d: &Value) {
                 && diff.groups_removed.is_empty()
             {
                 if !diff.partial {
-                    empty(s, "Aucun écart constaté sur les champs suivis entre les deux lectures.");
+                    empty(
+                        s,
+                        "Aucun écart constaté sur les champs suivis entre les deux lectures.",
+                    );
                 }
             } else {
                 s.push_str("<ul>");
@@ -517,7 +477,9 @@ fn procedures(s: &mut String, d: &Value) {
                 r#"<div class="actions"><button class="gradient" data-op="deskProcedureFinish" data-key="{active_idx}"{disabled}>Clôturer le suivi</button>"#
             );
             if !can_finish {
-                s.push_str("<small>Cochez toutes les étapes après vérification avant de clôturer.</small>");
+                s.push_str(
+                    "<small>Cochez toutes les étapes après vérification avant de clôturer.</small>",
+                );
             }
             s.push_str("</div>");
             let _ = write!(
@@ -527,7 +489,11 @@ fn procedures(s: &mut String, d: &Value) {
         }
         let notes = list(run, "notes");
         if !notes.is_empty() {
-            let _ = write!(s, "<details open><summary>Notes du suivi · {} / 20</summary><ul>", notes.len());
+            let _ = write!(
+                s,
+                "<details open><summary>Notes du suivi · {} / 20</summary><ul>",
+                notes.len()
+            );
             for n in notes {
                 let _ = write!(
                     s,
@@ -570,7 +536,11 @@ fn procedures(s: &mut String, d: &Value) {
     s.push_str(r#"<details class="ad-procedure-editor"><summary>Créer ou réviser un modèle réutilisable</summary><form class="stack"><label class="field"><span>Titre du modèle</span><input name="title" maxlength="64" required placeholder="Ex. Vérification d’accès applicatif"></label><label class="field"><span>Objectif · facultatif</span><input name="goal" maxlength="160" placeholder="Finalité et résultat vérifiable"></label><label class="field"><span>Étapes · phase;titre, une par ligne (12 maximum)</span><textarea name="steps" rows="5" maxlength="4000" required placeholder="diagnostic;Relire la fiche et épingler le constat avant&#10;intervention;Appliquer la correction validée&#10;controle;Relire la fiche et comparer avant/après"></textarea></label><small>Phases admises · diagnostic, intervention, controle. Texte uniquement, aucune commande ni secret.</small><button class="soft" data-op="deskProcedureTemplate">Vérifier et comparer le modèle</button></form></details>"#);
     let templates = list(d, "procedures");
     if !templates.is_empty() {
-        let _ = write!(s, "<h4>Modèles personnalisés · {} / 20 versions</h4>", templates.len());
+        let _ = write!(
+            s,
+            "<h4>Modèles personnalisés · {} / 20 versions</h4>",
+            templates.len()
+        );
         let mut names = BTreeSet::new();
         for (i, item) in templates.iter().enumerate() {
             let current = names.insert(field(item, "name"));
@@ -608,10 +578,11 @@ fn procedures(s: &mut String, d: &Value) {
         }
     }
 }
-fn assignments(s: &mut String, d: &Value, index: &Index) {
+fn assignments(s: &mut String, d: &Value, index: &Index, search: &candidates::Search) {
     s.push_str(r#"<h3>Affectations déclarées</h3><p>Conservez les utilisateurs et postes concernés dans les copies hors connexion. Indiquez leur nom exact, compte ou GUID. Les observations WAPT restent distinctes de votre déclaration.</p>
  <form class="actions"><label class="field">Utilisateur<input name="person" required maxlength="128"></label><label class="field">Ordinateur<input name="pc" required maxlength="128"></label><button data-op="deskAssign" class="soft">Préparer le lien</button></form>
- <details><summary>Importer plusieurs affectations</summary><form class="stack"><label class="field">Une ligne par poste · utilisateur;poste<textarea name="pairs" rows="5" maxlength="16000"></textarea></label><button class="soft" data-op="deskImport">Contrôler les lignes</button></form></details>"#);
+ <details><summary>Importer plusieurs affectations</summary><form class="stack"><label class="field">Une ligne par poste · utilisateur;poste<textarea name="pairs" rows="5" maxlength="16000"></textarea></label><label class="field">Si le poste est déjà affecté<select name="conflicts"><option value="keep">Garder ma déclaration</option><option value="replace">Proposer le remplacement</option></select></label><button class="soft" data-op="deskImport">Contrôler les lignes</button></form></details>"#);
+    candidates::render(s, d, index, search);
     let links = list(d, "links");
     if links.len() > 1 {
         s.push_str(
@@ -635,15 +606,17 @@ fn assignments(s: &mut String, d: &Value, index: &Index) {
     if entries.is_empty() {
         return;
     }
-    s.push_str(r#"<div class="ws-scroll"><table><thead><tr><th>Poste</th><th>Utilisateur déclaré</th><th>Observations WAPT</th></tr></thead><tbody>"#);
-    for v in entries {
+    s.push_str(r#"<div class="ws-scroll"><table><thead><tr><th>Poste</th><th>Utilisateur déclaré</th><th>Observations WAPT</th><th>Affectation</th></tr></thead><tbody>"#);
+    for (n, v) in entries.iter().enumerate() {
         let _ = write!(
             s,
-            "<tr><td>{}</td><td>{}</td><td>{}</td></tr>",
+            "<tr><td>{}</td><td>{}</td><td>{}</td><td>",
             e(field(&v["pc"], "name")),
             e(field(&v["user"], "account")),
             e(&support::observation(v, index))
         );
+        button(s, "deskUnassign", n, "Retirer");
+        s.push_str("</td></tr>");
     }
     s.push_str("</tbody></table></div>")
 }
@@ -656,7 +629,14 @@ fn campaign(s: &mut String, d: &Value) {
     }
     let results = list(c, "results");
     let left = remaining(c);
-    let failed = results.iter().filter(|r| r["ok"] != true).count();
+    let failed = results.iter().filter(|r| campaign::retry(r)).count();
+    let ttl = campaign::ttl(&d["policy"]);
+    let at = now();
+    let stale = results
+        .iter()
+        .filter(|r| campaign::stale(r, at, ttl))
+        .count();
+    let _=write!(s,"<p>Périmètre · {} · validité {} min · {stale} à actualiser. Les informations WAPT proviennent de l’inventaire chargé.</p>",e(field(c,"base")),ttl/60);
     let _ = write!(
         s,
         r#"<h3>Collecte · {} / {} objets</h3><progress max="{}" value="{}"></progress><p>Lecture individuelle de l’identité et rapprochement avec l’inventaire WAPT chargé. Une lecture simultanée. Une interruption conserve les lots enregistrés. {} à vérifier.</p><div class="actions">"#,
@@ -685,14 +665,19 @@ fn campaign(s: &mut String, d: &Value) {
             &format!("Différer · {}", field(&rows[results.len()], "name")),
         )
     }
+    if stale > 0 {
+        button(s, "deskRefreshStale", 0, "Relire les résultats périmés")
+    }
     if failed > 0 {
         button(s, "deskRetry", 0, "Relire les réponses incomplètes")
     }
-    s.push_str(r#"</div><div class="ws-scroll"><table><thead><tr><th>Cible</th><th>État</th><th>Postes WAPT</th><th>Durée</th></tr></thead><tbody>"#);
+    s.push_str(r#"</div><div class="ws-scroll"><table><thead><tr><th>Cible</th><th>État</th><th>Postes WAPT</th><th>Lecture</th><th>Durée</th></tr></thead><tbody>"#);
     for (i, r) in rows.iter().enumerate() {
         let _ = write!(s, "<tr><td>{}</td>", e(field(r, "name")));
         if let Some(v) = results.get(i) {
-            let state = if v["skipped"] == true {
+            let state = if v["failedAt"].is_number() {
+                "Relecture incomplète · ancien relevé conservé"
+            } else if v["skipped"] == true {
                 "Différé"
             } else if v["ok"] != true {
                 "À vérifier"
@@ -713,11 +698,25 @@ fn campaign(s: &mut String, d: &Value) {
             };
             let _ = write!(
                 s,
-                "<td>{state}</td><td>{links}</td><td>{} ms</td>",
-                v["ms"].as_u64().unwrap_or_default()
+                "<td>{state}</td><td>{links}</td><td>{}{}",
+                date(&v["at"]),
+                if campaign::stale(v, at, ttl) {
+                    " · à relire"
+                } else {
+                    ""
+                }
+            );
+            campaign::details(s, r, v, list(d, "measurements"));
+            let _ = write!(
+                s,
+                "</td><td>{}</td>",
+                v["ms"]
+                    .as_u64()
+                    .map(|ms| format!("{ms} ms"))
+                    .unwrap_or_else(|| "—".into())
             );
         } else {
-            s.push_str(r#"<td colspan="3">En attente</td>"#)
+            s.push_str(r#"<td colspan="4">En attente</td>"#)
         }
         s.push_str("</tr>")
     }
@@ -740,6 +739,13 @@ fn settings(s: &mut String, d: &Value, backups: Option<&[Value]>) {
             "Validité des sondes (min)",
             supervision::MIN_TTL_MINUTES,
             supervision::MAX_TTL_MINUTES,
+            60,
+        ),
+        (
+            "campaignMinutes",
+            "Validité des relevés individuels (min)",
+            5,
+            10080,
             60,
         ),
         ("batch", "Lectures par lot", 1, 20, 5),
@@ -776,6 +782,7 @@ fn settings(s: &mut String, d: &Value, backups: Option<&[Value]>) {
             if let Some(ms) = m["ms"].as_u64() {
                 let fam = match field(m, "family") {
                     "collect" => "Collecte individuelle",
+                    "census" => "Relecture d’une unité",
                     "widget" => "Widgets de supervision AD",
                     _ => "Autres lectures AD",
                 };

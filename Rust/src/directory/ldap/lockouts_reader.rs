@@ -12,6 +12,8 @@ pub(in crate::directory) struct CheckedUser {
     pub(in crate::directory) dc: String,
     pub(in crate::directory) sid: Vec<u8>,
     pub(in crate::directory) last_logon: String,
+    pub(in crate::directory) bad_time: String,
+    pub(in crate::directory) bad_count: Option<u32>,
 }
 
 fn root_dse(
@@ -92,7 +94,11 @@ pub(in crate::directory) fn lockout_target(
     let mut rows = browse::Rows::new(request);
     let mut sid = None;
     let mut last_logon = String::new();
+    let mut bad_time = String::new();
+    let mut bad_count = None;
     let mut keys = vec![
+        "badPasswordTime",
+        "badPwdCount",
         "distinguishedName",
         "objectGUID",
         "objectCategory",
@@ -121,6 +127,8 @@ pub(in crate::directory) fn lockout_target(
                 ..Default::default()
             })?;
             sid = entry.bytes("objectSid")?;
+            bad_time = entry.get("badPasswordTime").unwrap_or_default();
+            bad_count = entry.get("badPwdCount").ok().and_then(|v| v.parse().ok());
             if logon {
                 last_logon = entry.get("lastLogon").unwrap_or_default();
             }
@@ -138,5 +146,7 @@ pub(in crate::directory) fn lockout_target(
         dc,
         sid: sid.to_vec(),
         last_logon,
+        bad_count,
+        bad_time,
     })
 }

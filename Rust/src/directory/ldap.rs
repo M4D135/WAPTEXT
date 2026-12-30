@@ -4,11 +4,11 @@ use super::*;
 mod lockouts_reader;
 pub(super) use lockouts_reader::{health_root, lockout_target};
 pub(super) mod account_edit;
-pub(super) mod policy;
-pub(super) mod ou_undo;
 pub(super) mod group_lifecycle;
 pub(super) mod membership;
+pub(super) mod ou_undo;
 pub(super) mod password;
+pub(super) mod policy;
 pub(crate) mod reader;
 mod recovery;
 use reader::{ok, Entry, Session, Values, INVALID};
@@ -460,7 +460,7 @@ pub(super) fn browse(request: &browse::Request, stop: &(dyn Fn() -> bool + Sync)
                 Ok(())
             }
         };
-        return browse::nested::walk(request, |base, kind, start| {
+        let mut answer = browse::nested::walk(request, |base, kind, start| {
             let range = format!("{attr};range={start}-{}", start + card::GROUP_LIMIT - 1);
             let mut keys = vec![
                 "distinguishedName",
@@ -558,7 +558,40 @@ pub(super) fn browse(request: &browse::Request, stop: &(dyn Fn() -> bool + Sync)
                 }
             }
             Ok(page)
-        });
+        })?;
+        // Deux lectures BASE au plus, sur la même session signée. Une
+        // absence ou un refus n’est jamais une preuve d’absence du lien.
+        if let (Some((group, id)), Some(filter)) = (
+            &request.explain,
+            browse::nested::chain_filter(request, &answer),
+        ) {
+            let confirm = |dn: &str, guid: &str, filter: &str| {
+                group_lifecycle::one(
+                    &session,
+                    dn,
+                    filter,
+                    &["distinguishedName", "objectGUID"],
+                    &check,
+                    |e| {
+                        if !e.dn()?.eq_ignore_ascii_case(dn) || browse::guid(e.guid()?) != guid {
+                            return Err(INVALID.into());
+                        }
+                        Ok(())
+                    },
+                )
+                .is_ok()
+            };
+            let ok = confirm(
+                &request.base,
+                request.id.as_deref().ok_or(INVALID)?,
+                &filter,
+            );
+            let same = confirm(group, id, browse::Kind::Group.filter());
+            check()?;
+            answer["chainConfirmed"] = json!(ok && same);
+            answer["reads"] = json!(answer["reads"].as_u64().ok_or(INVALID)? + 2);
+        }
+        return Ok(answer);
     }
     read_object(&session, request, stop, true)
 }

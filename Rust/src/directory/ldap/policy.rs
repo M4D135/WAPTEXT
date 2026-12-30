@@ -7,7 +7,7 @@ use super::super::{
     membership::Target,
     policy::{self, STALE},
     recovery::{display_utc, filetime},
-    split_dn, Data, Result, Value,
+    Data, Result, Value,
 };
 use super::{group_lifecycle::one, Session};
 use std::time::{Duration, Instant};
@@ -114,13 +114,7 @@ fn settings(session: &Session, dn: &str, pso: bool, check: &Check) -> Data {
     })
 }
 
-fn gpos(session: &Session, t: &Target<'_>, check: &Check) -> Data {
-    let (_, unit) = split_dn(t.dn).ok_or(STALE)?;
-    if !unit.get(..3).is_some_and(|s| s.eq_ignore_ascii_case("OU="))
-        || !browse::in_scope(unit, false)
-    {
-        return Err(STALE.into());
-    }
+fn gpos(session: &Session, unit: &str, check: &Check) -> Data {
     let (raw, inherit) = one(
         session,
         unit,
@@ -205,7 +199,13 @@ pub(in crate::directory) fn read(t: &Target<'_>, stop: &(dyn Fn() -> bool + Sync
         _ => None,
     };
     check()?;
-    let links = gpos(&session, t, &check).ok();
+    let (units, limited) = policy::units(t.dn);
+    let mut levels = Vec::new();
+    for unit in units {
+        check()?;
+        levels.push(gpos(&session, unit, &check).unwrap_or(Value::Null));
+    }
+    let links = policy::inheritance(levels, limited);
     check()?;
     if user(&session, t, &check)? != first {
         return Err(STALE.into());

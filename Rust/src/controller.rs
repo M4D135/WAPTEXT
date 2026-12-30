@@ -197,6 +197,13 @@ impl<'a> Controller<'a> {
                 || matches!(op, "compareNested" | "explainGroup" | "nestedGroups")
                     && blocked("nestedGroups")
                 || op == "reviewRecord" && (blocked("records") || blocked("adReview"))
+                || (op.starts_with("adLink") && !matches!(op, "adLinkClose" | "adLinkSkip")
+                    || self.studio.directory.reviewing_links()
+                        && matches!(op, "groupAdd" | "groupRemove"))
+                    && blocked("adMembershipBatch")
+                || matches!(op, "adPrepareDraft" | "adDraftNext") && blocked("directoryEdit")
+                || op == "ldapPreview" && blocked("ldapSearch")
+                || op.starts_with("adRetire") && blocked("adRetire")
                 || op == "adReport" && blocked("adReport")
                 || op == "adHealth" && blocked("adHealth")
                 || op == "adPolicy" && blocked("adPolicy")
@@ -221,8 +228,33 @@ impl<'a> Controller<'a> {
                 ) && blocked("adColumns")
                 || matches!(
                     op,
-                    "adPlanEnable" | "adPlanUnlock" | "adReviewNext" | "adSkip" | "adSaveSeries"
+                    "adPlanEnable"
+                        | "adPlanUnlock"
+                        | "adPlanDisable"
+                        | "adPlanExpiry"
+                        | "adPlanForceChange"
+                        | "adResumeSeries"
+                        | "adReviewNext"
+                        | "adSkip"
+                        | "adSaveSeries"
                 ) && (blocked("adSeries") || blocked("adSelection"))
+                || op == "adPlanDisable" && blocked("accountDisable")
+                || op == "adPlanExpiry" && blocked("accountExpiry")
+                || op == "adPlanForceChange" && blocked("accountForceChange")
+                || matches!(
+                    op,
+                    "adReviewNext"
+                        | "adResumeSeries"
+                        | "accountEnable"
+                        | "accountUnlock"
+                        | "accountDisable"
+                        | "accountExpiry"
+                        | "accountForceChange"
+                ) && self
+                    .studio
+                    .directory
+                    .series_feature()
+                    .is_some_and(|id| blocked(id) || blocked("adSeries") || blocked("adSelection"))
                 || op == "adPlanEnable" && blocked("enableAccount")
                 || op == "adPlanUnlock" && blocked("unlockAccount")
                 || match op {
@@ -492,6 +524,14 @@ impl<'a> Controller<'a> {
                 if matches!(string(&v["module"]), "Reglages" | "Pack") {
                     self.studio.owner = self.session.identity().ok();
                 }
+                if v["module"] == "Annuaire" && v["form"]["op"] == "open" {
+                    self.studio.directory.allow_default =
+                        !crate::domenia::desk::blocked("deskBase", |id| {
+                            self.disabled
+                                .as_array()
+                                .is_some_and(|ids| ids.iter().any(|k| k == id))
+                        });
+                }
                 let mut result =
                     self.studio
                         .run(v, &self.session.hosts, self.session.revision, &mut |req| {
@@ -580,6 +620,42 @@ impl<'a> Controller<'a> {
                     }
                 }
                 Ok(result)
+            }
+            "RefreshAdMetrics" => {
+                if self.session.revision == 0
+                    || v["revision"].as_u64() != Some(self.session.revision)
+                {
+                    return Err("Le parc a changé. Rechargez la supervision.".into());
+                }
+                self.session.identity()?;
+                let off = |id: &str| {
+                    self.disabled
+                        .as_array()
+                        .is_some_and(|ids| ids.iter().any(|k| k == id))
+                };
+                self.studio.directory.refresh_metrics(
+                    string(&v["family"]),
+                    &self.session.hosts,
+                    off,
+                    &mut |req| {
+                        if stop() {
+                            return Err("Relevé interrompu.".into());
+                        }
+                        match string(&req["action"]) {
+                            "DirectoryDesk" => {
+                                self.directory.desk_with_policy(req, !off("adMaintenance"))
+                            }
+                            "DirectoryBrowse"
+                                if v["family"] == "widgets"
+                                    && req["op"] == "list"
+                                    && req["ldap"].is_string() =>
+                            {
+                                self.directory.browse(req, stop)
+                            }
+                            _ => Err("Lecture de supervision inconnue.".into()),
+                        }
+                    },
+                )
             }
             "SupervisionDemo" if self.session.revision == 0 => {
                 Ok(json!({"hosts":crate::terminal::demo()}))
@@ -916,6 +992,17 @@ mod tests {
             ("adColumns", ["adColumnsSave", "adColumnsDelete"]),
             ("adCensus", ["deskCensusStart", "deskCensusSaveApply"]),
             ("adShare", ["deskShareExport", "deskShareImportApply"]),
+            ("adMaintenance", ["deskBundleExport", "deskBundleImport"]),
+            ("adColumns", ["deskBundleApply", "deskBundleSave"]),
+            ("adMembershipBatch", ["adLinkQueue", "adLinkReview"]),
+            ("adRetire", ["adRetireUnit", "adRetireAccount"]),
+            ("adSeries", ["adPlanExpiry", "adResumeSeries"]),
+            ("adSelection", ["adPlanDisable", "adPlanForceChange"]),
+            ("directoryEdit", ["adPrepareDraft", "adDraftNext"]),
+            ("ldapSearch", ["ldapPreview", "deskBundleImport"]),
+            ("adDefault", ["deskBaseAuto", "deskApplyBase"]),
+            ("adIndex", ["deskAuditCompare", "deskCensusSyncApply"]),
+            ("adAssignments", ["deskCandidates", "deskUnassign"]),
             ("adLibrary", ["deskShareImport", "deskShareImportApply"]),
             ("adMigration", ["deskMigration", "deskMigrationApply"]),
             ("adIndex", ["deskCensusResume", "deskMigrationApply"]),

@@ -23,6 +23,49 @@ fn alert_flags(row: &Value) -> [bool; 6] {
     ]
 }
 
+impl State {
+    // L’archive a déjà retenu la dernière occurrence de chaque GUID.
+    // Ne jamais réintroduire une ancienne alerte résolue via le filtre.
+    pub(in crate::domenia) fn archived_alerts(
+        &self,
+        out: &mut String,
+        rows: &mut Vec<(usize, usize)>,
+    ) {
+        let mut totals = [0usize; 6];
+        let mut affected = 0;
+        let wanted = self.archive.column.as_str();
+        let choice = wanted.parse::<usize>().ok().filter(|n| *n < ALERTS.len());
+        rows.retain(|&(i, j)| {
+            let flags = alert_flags(&self.history[i].rows[j]);
+            let any = flags.contains(&true);
+            affected += usize::from(any);
+            for (count, flag) in totals.iter_mut().zip(flags) {
+                *count += usize::from(flag);
+            }
+            if wanted == "any" {
+                any
+            } else {
+                choice.is_none_or(|n| flags[n])
+            }
+        });
+        let selected = |on| if on { " selected" } else { "" };
+        let _ = write!(
+            out,
+            r#"<label class="field ad-summary"><span>Alertes des derniers relevés</span><select name="column">
+            <option value="">Tous les objets</option><option value="any"{}>Au moins une alerte · {affected}</option>"#,
+            selected(wanted == "any")
+        );
+        for (i, (label, count)) in ALERTS.into_iter().zip(totals).enumerate() {
+            let _ = write!(
+                out,
+                r#"<option value="{i}"{}>{label} · {count}</option>"#,
+                selected(choice == Some(i))
+            );
+        }
+        out.push_str("</select></label>");
+    }
+}
+
 fn counts(list: &Reading, rows: &[(usize, Link)]) -> [usize; 6] {
     let mut totals = [0; 6];
     for (i, _) in rows {

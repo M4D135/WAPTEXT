@@ -1,9 +1,8 @@
-//! Diagnostic explicite. Une lecture RootDSE sur la session, une seconde
-//! uniquement si Windows identifie un PDC distinct du même domaine.
+//! Diagnostic explicite. Seul le localisateur Windows fournit les autres contrôleurs.
 use super::*;
 use crate::directory;
 
-const REFUSED: &str = "Diagnostic limité aux contrôleurs de session et au PDC du domaine courant.";
+const REFUSED: &str = "Diagnostic limité aux contrôleurs du domaine courant.";
 
 #[cfg(any(test, windows))]
 pub(in crate::directory) struct Root {
@@ -25,7 +24,8 @@ fn flag(value: &str) -> Option<bool> {
 }
 
 #[cfg(any(test, windows))]
-fn collect(
+fn inspect(
+    located: (Vec<String>, bool),
     domain: &str,
     lookup: impl FnOnce(&str) -> Option<String>,
     mut read: impl FnMut(Option<&str>) -> Result<Root>,
@@ -40,9 +40,11 @@ fn collect(
         check()?;
         match result {
             Ok(root) if controller(&root.dc,domain) && target.is_none_or(|name|name.eq_ignore_ascii_case(&root.dc)) => {
-                let clock=directory::card::changed(&root.clock).map(|(_,t)|precise_utc(t));
+                let observed=directory::card::changed(&root.clock).map(|(_,t)|t);
+                let skew=observed.map(|t|t.unix_timestamp()-time::OffsetDateTime::now_utc().unix_timestamp());
+                let clock=observed.map(precise_utc);
                 Ok(json!({"source":root.dc,"ms":ms,"available":true,
-                    "sync":flag(&root.sync),"catalog":flag(&root.catalog),"clock":clock}))
+                    "sync":flag(&root.sync),"catalog":flag(&root.catalog),"clock":clock,"skew":skew}))
             }
             Err(_) if target.is_some()=>Ok(json!({"source":target,"ms":ms,"available":false})),
             _=>Err("Contrôleur de session indisponible ou identité de domaine non confirmée. État inconnu.".into())
@@ -60,7 +62,25 @@ fn collect(
     if let Some(name) = pdc.as_deref().filter(|_| !same) {
         rows.push(query(Some(name))?);
     }
-    Ok(json!({"rows":rows,"pdcKnown":pdc.is_some()}))
+    let (others, all) = others(
+        domain,
+        rows[0]["source"].as_str().ok_or(REFUSED)?,
+        pdc.as_deref(),
+        located.0,
+    );
+    for dc in others {
+        rows.push(query(Some(&dc))?);
+    }
+    Ok(json!({"rows":rows,"pdcKnown":pdc.is_some(),"pdc":pdc,"locatorComplete":located.1&&all}))
+}
+#[cfg(test)]
+fn collect(
+    domain: &str,
+    lookup: impl FnOnce(&str) -> Option<String>,
+    read: impl FnMut(Option<&str>) -> Result<Root>,
+    check: &dyn Fn() -> Result<()>,
+) -> Data {
+    inspect((vec![], false), domain, lookup, read, check)
 }
 
 impl Directory {
@@ -92,7 +112,8 @@ impl Directory {
                         Ok(())
                     }
                 };
-                collect(
+                inspect(
+                    locate(&active().domain, &check)?,
                     &active().domain,
                     pdc,
                     |dc| directory::ldap::health_root(dc, &check),

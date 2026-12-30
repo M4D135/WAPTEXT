@@ -1,4 +1,4 @@
-//! Lecture ciblée des règles de mot de passe et des liens directs d’une OU.
+//! Lecture ciblée des règles de mot de passe et des liens des unités parentes.
 //! Aucune recherche libre. Les seuls chemins hors périmètre possibles sont
 //! des objets de stratégie du domaine actif référencés par l’annuaire.
 use super::{
@@ -8,6 +8,7 @@ use super::{
 };
 
 pub(crate) const LIMIT: usize = 6;
+pub(crate) const LEVELS: usize = 6;
 pub(super) const STALE: &str =
     "La stratégie n’a pas pu être reliée à cette fiche. Relisez l’utilisateur.";
 
@@ -124,6 +125,55 @@ pub(super) fn links(mut raw: &str) -> Option<(Vec<Link>, bool)> {
     Some((found, false))
 }
 
+// Lecture du conteneur le plus proche vers la racine gérée. Une unité
+// illisible n'autorise aucune déduction sur les liens hérités de plus haut.
+#[cfg(any(test, windows))]
+pub(super) fn units(dn: &str) -> (Vec<&str>, bool) {
+    let mut list = Vec::new();
+    let mut child = dn;
+    while let Some((_, parent)) = split_dn(child) {
+        if !parent
+            .get(..3)
+            .is_some_and(|s| s.eq_ignore_ascii_case("OU="))
+            || !browse::in_scope(parent, false)
+        {
+            break;
+        }
+        if list.len() == LEVELS {
+            return (list, true);
+        }
+        list.push(parent);
+        if parent.eq_ignore_ascii_case(&active().scope) {
+            break;
+        }
+        child = parent;
+    }
+    (list, false)
+}
+
+#[cfg(any(test, windows))]
+pub(super) fn inheritance(mut levels: Vec<Value>, limited: bool) -> Value {
+    if levels.is_empty() {
+        return Value::Null;
+    }
+    let mut allowed = Some(true);
+    for level in &mut levels {
+        if !level.is_object() {
+            *level = json!({"unavailable":true});
+        }
+        level["passes"] = json!(allowed);
+        allowed = match (allowed, level["inherit"].as_bool()) {
+            (Some(false), _) | (_, Some(false)) => Some(false),
+            (Some(true), Some(true)) => Some(true),
+            _ => None,
+        };
+    }
+    let mut first = levels.remove(0);
+    first["parents"] = json!(levels);
+    first["limited"] = json!(limited);
+    first
+}
+
 impl Directory {
     pub(crate) fn read_policy(&self, req: &Value, stop: &(dyn Fn() -> bool + Sync)) -> Data {
         let user = target(req)?;
@@ -186,6 +236,34 @@ mod tests {
             assert!(duration(value, false).is_none())
         }
     }
+    #[test]
+    fn inheritance_is_bounded_and_unknown_when_an_intermediate_unit_is_unreadable() {
+        let dn = format!(
+            "CN=Essai,{}{}",
+            "OU=Local,".repeat(LEVELS + 1),
+            active().scope
+        );
+        let (units, limited) = units(&dn);
+        assert!(
+            limited && units.len() == LEVELS && units.iter().all(|v| browse::in_scope(v, false))
+        );
+        let tree = inheritance(
+            vec![
+                json!({"inherit":true}),
+                Value::Null,
+                json!({"inherit":false}),
+                json!({"inherit":true}),
+            ],
+            true,
+        );
+        assert_eq!(tree["parents"][0]["unavailable"], true);
+        assert!(tree["parents"][1]["passes"].is_null());
+        assert_eq!(tree["parents"][2]["passes"], false);
+        assert_eq!(tree["limited"], true);
+        assert!(!tree.to_string().contains("OU="));
+        assert!(inheritance(Vec::new(), false).is_null());
+    }
+
     #[test]
     fn only_direct_local_policy_guids_can_be_resolved() {
         let item = format!(

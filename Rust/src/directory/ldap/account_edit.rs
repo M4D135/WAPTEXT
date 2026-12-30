@@ -7,7 +7,9 @@ use super::super::{
     membership as guards, system, Data, Result,
 };
 use super::{
-    group_lifecycle::{add_fields, can_create, cancelled, exists, invocation, literal, one},
+    group_lifecycle::{
+        add_fields, can_create, cancelled, exists, invocation, literal, one, ou_denial,
+    },
     membership,
     recovery::modify_value,
     Entry, Session, EFFECTIVE,
@@ -175,7 +177,7 @@ fn read_target(
             dn: &path,
             id: t.id,
             kind: t.kind,
-            name: t.name,
+            name: dest.name,
             account: t.account,
         };
         &moved
@@ -201,7 +203,12 @@ fn read_target(
         filter.push_str(&format!("(!({}=*))", p.attribute))
     }
     membership::read(session, t, check, &keys, &filter, |entry, sid| {
-        if !after && !membership::delegated(entry, p.attribute)? {
+        if !after
+            && (!membership::delegated(entry, p.attribute)?
+                || p.destination.is_some()
+                    && !p.value.is_empty()
+                    && !membership::delegated(entry, "cn")?)
+        {
             return Err(DENIED.into());
         }
         if t.kind == Kind::Group {
@@ -244,7 +251,7 @@ fn link(session: &Session, p: &Plan<'_>, check: &Check, after: bool) -> Result<(
         if exists(
             session,
             dest.dn,
-            &format!("(name={})", literal(p.name)),
+            &format!("(name={})", literal(dest.name)),
             LDAP_SCOPE_ONELEVEL,
             check,
         )? {
@@ -302,6 +309,13 @@ fn preflight(session: &Session, p: &Plan<'_>, operator: &Operator<'_>, check: &C
             return Err("Ce nom est déjà utilisé dans cette unité.".into());
         }
         let (id, version) = parent(session, p, check, true)?;
+        if p.require_parent_denial {
+            let denied = ou_denial(session, p.dn, &id, true, check);
+            check()?;
+            if !matches!(denied, Ok(true)) {
+                return Err("Création bloquée. Refus explicite de supprimer les enfants absent ou invérifiable sur le parent. Aucune permission modifiée.".into());
+            }
+        }
         (id, String::new(), version)
     };
     let snapshot = json!({"id":id,"stamp":format!("{invocation}:{version}"),"before":previous,"link":link,"linkedId":linked_id});
@@ -413,7 +427,7 @@ pub(in crate::directory) fn run(
             ldap_rename_ext_sW(
                 session.0,
                 &source,
-                &HSTRING::from(dest.rdn),
+                &HSTRING::from(dest.rdn.as_str()),
                 &parent,
                 1,
                 std::ptr::null_mut(),
@@ -437,9 +451,24 @@ pub(in crate::directory) fn run(
         _=>return Ok(json!({"verified":false,"message":"Réponse interrompue ou inconnue. Vérifiez dans l’annuaire avant toute nouvelle intervention."})),
     }
     match verify(&session, p, &operator, &next) {
-        Ok((id, created_stamp)) => Ok(
-            json!({"verified":true,"id":id,"createdStamp":created_stamp,"message":if p.object.is_none(){"Unité créée et identité vérifiée dans l’annuaire."}else{"Modification vérifiée sur le contrôleur d’écriture."}}),
-        ),
+        Ok((id, created_stamp)) => {
+            let message = if p.object.is_none() {
+                let check = || cancelled(stop);
+                let child = format!("OU={},{}", p.name, p.dn);
+                let parent_id = p.snapshot["id"].as_str().unwrap_or_default();
+                let parent = ou_denial(&session, p.dn, parent_id, true, &check);
+                let unit = ou_denial(&session, &child, &id, false, &check);
+                match (parent,unit) {
+                    (Ok(true),Ok(true))=>"Unité créée et identité vérifiée. Refus de suppression explicites détectés sur le parent et la nouvelle unité.",
+                    (Ok(false),Ok(true))=>"Unité créée. Attention, refus de suppression non confirmé sur le parent. Vérifiez la protection avant utilisation.",
+                    (Ok(true),Ok(false))=>"Unité créée. Attention, refus de suppression non confirmé sur la nouvelle unité. Vérifiez la protection avant utilisation.",
+                    _=>"Unité créée. Attention, protection contre la suppression incomplète ou invérifiable. Vérifiez les permissions du parent et de l’unité avant utilisation.",
+                }
+            } else {
+                "Modification vérifiée sur le contrôleur d’écriture."
+            };
+            Ok(json!({"verified":true,"id":id,"createdStamp":created_stamp,"message":message}))
+        }
         Err(_) => Ok(
             json!({"verified":false,"message":"Opération acceptée, relecture non concluante. Contrôlez l’annuaire sans relancer la demande."}),
         ),

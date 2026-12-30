@@ -55,7 +55,10 @@ fn tree(read: &mut Read, base: &str) -> Result<(Vec<Value>, String), String> {
 // son GUID chez le parent avant de lire ses seuls enfants directs.
 fn verify_unit(read: &mut Read, dn: &str, id: &str) -> Result<(), String> {
     let (_, parent) = split_dn(dn).ok_or(STALE)?;
-    let (siblings, _) = tree(read, parent)?;
+    let (siblings, warning) = tree(read, parent)?;
+    if !warning.is_empty() {
+        return Err("Lecture partielle du parent. L’identité de l’unité reste à vérifier.".into());
+    }
     let mut found = siblings
         .iter()
         .filter(|r| field(r, "dn").eq_ignore_ascii_case(dn));
@@ -148,6 +151,7 @@ fn read_unit(c: &mut Value, i: usize, read: &mut Read) -> Result<(), String> {
     c["units"].as_array_mut().ok_or(STALE)?.extend(next);
     c["rows"].as_array_mut().ok_or(STALE)?.extend(additions);
     c["units"][i]["count"] = json!(n);
+    c["units"][i]["at"] = json!(now());
     if !alerts.is_empty() {
         c["units"][i]["warning"] = json!(alerts.join(" · "));
         c["partial"] = json!(true);
@@ -266,7 +270,7 @@ impl State {
                     .ok_or(STALE)?;
                 let rows = c["rows"].take();
                 let snap = json!({
-                    "at": c["started"], "base":c["units"][0]["dn"], "rows":rows,
+                    "at": c["started"], "latest": c["last"], "base":c["units"][0]["dn"], "units":c["units"], "rows":rows,
                     "partial":c["partial"] != false, "when":format!("du {} au {}",date(&c["started"]),date(&c["last"]))
                 });
                 prepend(doc, "snapshots", snap, 3)?;
@@ -284,9 +288,181 @@ impl State {
     }
 }
 
+// Seul un recensement classé conserve les identités des unités. Aucune
+// requête de recherche ne peut ainsi devenir une copie complète par erreur.
+fn refresh(snap: &Value, n: usize, branch: &Branch, read: &mut Read) -> Data {
+    let units = list(snap, "units");
+    let source = units.get(n).ok_or(STALE)?;
+    let base = field(snap, "base");
+    let dn = field(source, "dn");
+    if !base.eq_ignore_ascii_case(&branch.dn)
+        || !guid(&branch.guid)
+        || !field(&units[0], "id").eq_ignore_ascii_case(&branch.guid)
+        || !field(&units[0], "dn").eq_ignore_ascii_case(base)
+        || !within(dn, base)
+        || units.len() > MAX_UNITS
+    {
+        return Err(SELECT.into());
+    }
+    let timer = std::time::Instant::now();
+    if n != 0 {
+        verify_unit(read, base, &branch.guid)?;
+    }
+    let mut local = json!({"units":[unit(dn,field(source,"id"),field(source,"name"))],"rows":[],"partial":false});
+    read_unit(&mut local, 0, read)?;
+    if local["partial"] != false {
+        return Err("Lecture incomplète. Copie conservée. Relancez cette unité après vérification des accès et plafonds.".into());
+    }
+    let children = |u: &[Value]| {
+        u.iter()
+            .filter(|v| direct_child(field(v, "dn"), dn))
+            .map(|v| {
+                (
+                    field(v, "dn").to_lowercase(),
+                    field(v, "id").to_ascii_lowercase(),
+                )
+            })
+            .collect::<BTreeSet<_>>()
+    };
+    if children(units) != children(list(&local, "units")) {
+        return Err(
+            "Les sous-unités ont changé. Copie conservée. Lancez un recensement de la branche."
+                .into(),
+        );
+    }
+    let mut updated = snap.clone();
+    let rows = updated["rows"].as_array_mut().ok_or(STALE)?;
+    let mut old = Vec::new();
+    rows.retain(|r| {
+        if direct_child(field(r, "dn"), dn) {
+            old.push(r.clone());
+            false
+        } else {
+            true
+        }
+    });
+    let changes = audit::compare(&json!({"rows":old}), &local);
+    rows.extend_from_slice(list(&local, "rows"));
+    if rows.len() > MAX_ITEMS {
+        return Err("Plafond de 2 000 objets dépassé. Copie conservée.".into());
+    }
+    let mut ids = BTreeSet::new();
+    let mut paths = BTreeSet::new();
+    if units.iter().chain(rows.iter()).any(|r| {
+        !ids.insert(field(r, "id").to_ascii_lowercase())
+            || !paths.insert(field(r, "dn").to_lowercase())
+    }) {
+        return Err("Chemin ou identité déjà présent dans une autre unité. Relancez le recensement de la branche.".into());
+    }
+    let mut preview=format!("Actualiser uniquement les enfants directs de {dn} ?\n{} nouveaux · {} absents · {} modifiés · {} alertes. Les autres unités conservent leurs dates. Aucune écriture dans l’annuaire. Seules les trois dernières copies sont conservées.",changes.added,changes.missing,changes.changed,changes.warnings);
+    for (title, details) in changes.entries.iter().take(30) {
+        let _ = write!(preview, "\n{title}\n{details}");
+    }
+    if changes.entries.len() > 30 {
+        preview.push_str("\nAperçu limité aux 30 premiers écarts. La comparaison complète sera disponible dans Écarts.");
+    }
+    updated["units"][n] = local["units"][0].take();
+    updated["latest"] = json!(now());
+    updated["when"] = json!(format!(
+        "Mise à jour de {} le {}",
+        field(source, "name"),
+        date(&updated["latest"])
+    ));
+    // at reste la date d'origine. Une mise à jour isolée ne rajeunit pas les autres unités.
+    Ok(json!({"item":updated,"preview":preview,"ms":timer.elapsed().as_millis() as u64}))
+}
+
+impl State {
+    pub(super) fn sync_unit(
+        &mut self,
+        doc: &mut Value,
+        input: &Value,
+        op: &str,
+        prior: Pending,
+        read: &mut Read,
+    ) -> Result<(bool, String, Pending), String> {
+        if !doc["census"].is_null() {
+            return Err("Terminez d’abord le recensement en cours.".into());
+        }
+        match op {
+            "deskCensusSync" => {
+                let plan = refresh(
+                    &doc["snapshots"][0],
+                    key(input)?,
+                    self.live_branch(self.branch)?,
+                    read,
+                )?;
+                Ok((false, String::new(), Some(("deskCensusSyncApply", plan))))
+            }
+            "deskCensusSyncApply" => {
+                let mut plan = consume(prior, op)?;
+                prepend(doc, "snapshots", plan["item"].take(), 3)?;
+                prepend(
+                    doc,
+                    "measurements",
+                    json!({"family":"census","ms":plan["ms"],"at":now(),"ok":true}),
+                    500,
+                )?;
+                self.desk.page = 0;
+                self.desk.text.clear();
+                self.desk.detail = None;
+                Ok((
+                    true,
+                    "Nouvelle copie enregistrée. Consultez Écarts pour comparer les versions."
+                        .into(),
+                    None,
+                ))
+            }
+            _ => Err(STALE.into()),
+        }
+    }
+}
+
+fn sync_controls(s: &mut String, doc: &Value, branch: Option<&str>) {
+    let snap = &doc["snapshots"][0];
+    let units = list(snap, "units");
+    if units.is_empty() {
+        return;
+    }
+    s.push_str(r#"<details class="ad-census"><summary>Actualiser une unité de la copie</summary>"#);
+    if !branch.is_some_and(|b| b.eq_ignore_ascii_case(field(snap, "base"))) {
+        let _=write!(s,"<p>Dans l’explorateur, sélectionnez d’abord la racine du recensement · {}</p></details>",e(field(snap,"base")));
+        return;
+    }
+    s.push_str(r#"<p>Les sous-unités gardent leur dernière lecture. Si la réponse est partielle ou si la branche a changé, la copie reste intacte.</p><div class="ws-scroll"><table><thead><tr><th>Unité</th><th>Lecture</th><th>Objets directs</th><th>Actualisation</th></tr></thead><tbody>"#);
+    let ttl = limit(&doc["policy"], "hours", 24).clamp(1, 720) as i64 * 3600;
+    let at = now();
+    for (i, u) in units.iter().enumerate() {
+        let state = if !field(u, "warning").is_empty() {
+            " · partielle"
+        } else if u["at"]
+            .as_i64()
+            .is_none_or(|t| t > at || at.saturating_sub(t) >= ttl)
+        {
+            " · à relire"
+        } else {
+            ""
+        };
+        let _ = write!(
+            s,
+            "<tr><td>{}</td><td>{}{state}</td><td>{}</td><td>",
+            e(field(u, "dn")),
+            date(&u["at"]),
+            u["count"]
+                .as_u64()
+                .map(|n| n.to_string())
+                .unwrap_or_else(|| "—".into())
+        );
+        render::button(s, "deskCensusSync", i, "Relire");
+        s.push_str("</td></tr>");
+    }
+    s.push_str("</tbody></table></div></details>");
+}
+
 pub(super) fn render(s: &mut String, doc: &Value, branch: Option<&str>) {
     let c = &doc["census"];
     if !c.is_object() {
+        sync_controls(s, doc, branch);
         s.push_str(r#"<details class="ad-census"><summary>Recenser une unité et ses sous-unités</summary>"#);
         if let Some(b) = branch {
             let _ = write!(
@@ -572,9 +748,56 @@ mod tests {
     }
 
     #[test]
+    fn refresh_updates_direct_children_only_and_never_ages_other_units() {
+        let b = branch();
+        let other = child(BASE, 1);
+        let nested = project(&object(field(&other, "dn"), 101));
+        let snap = json!({"at":42,"partial":false,"base":BASE,
+            "units":[unit(BASE,&b.guid,&b.name),other],
+            "rows":[project(&object(BASE,100)),nested]});
+        let plan = refresh(&snap, 0, &b, &mut first).unwrap();
+        let updated = &plan["item"];
+        assert_eq!(updated["at"], 42);
+        assert!(updated["latest"].as_i64().is_some());
+        assert_eq!(updated["units"][1], other);
+        assert_eq!(updated["units"][0]["count"], 1);
+        assert_eq!(updated["rows"], json!([nested, project(&object(BASE, 99))]));
+        assert!(field(&plan, "preview").contains("1 nouveaux · 1 absents"));
+        assert!(!plan.to_string().contains("NE_PAS_COPIER"));
+        assert!(refresh(&snap, 0, &b, &mut |q| {
+            let mut answer = first(q)?;
+            if q["op"] == "list" {
+                answer["partial"] = json!(true);
+            }
+            Ok(answer)
+        })
+        .is_err());
+        assert!(refresh(&snap, 0, &b, &mut |q| {
+            let mut answer = first(q)?;
+            if q["base"] == BASE && q["op"] == "tree" {
+                answer["rows"] = json!([]);
+            }
+            Ok(answer)
+        })
+        .is_err());
+        let mut moved = snap.clone();
+        moved["rows"][1]["id"] = json!(id(99));
+        assert!(refresh(&moved, 0, &b, &mut first).is_err());
+        let mut wrong = b;
+        wrong.guid = id(7);
+        assert!(refresh(&snap, 0, &wrong, &mut |_| panic!(
+            "Aucune lecture pour une autre unité"
+        ))
+        .is_err());
+        assert_eq!(snap["rows"][0]["id"], id(100));
+    }
+
+    #[test]
     fn census_interface_resumes_across_windows_and_requires_local_confirmation() {
         for op in [
             "deskCensusStart",
+            "deskCensusSync",
+            "deskCensusSyncApply",
             "deskCensusResume",
             "deskCensusSkip",
             "deskCensusSave",
@@ -602,7 +825,7 @@ mod tests {
         };
         let mut run = |s: &mut State, op: &str| {
             s.run(
-                &json!({"op":op,"base":"OU=Interdit,DC=demo,DC=invalid"}),
+                &json!({"op":op,"key":"0","base":"OU=Interdit,DC=demo,DC=invalid"}),
                 &[],
                 &[],
                 &mut read,
@@ -643,5 +866,17 @@ mod tests {
         run(&mut other, "deskCensusClearApply").unwrap();
         assert!(other.desk.doc["census"].is_null());
         assert_eq!(list(&other.desk.doc, "snapshots").len(), 1);
+        let saved = other.desk.doc.clone();
+        assert!(run(&mut other, "deskCensusSyncApply").is_err());
+        let page = run(&mut other, "deskCensusSync").unwrap();
+        assert!(field(&page, "html").contains("deskCensusSyncApply"));
+        assert_eq!(other.desk.doc, saved);
+        run(&mut other, "deskCancel").unwrap();
+        assert!(run(&mut other, "deskCensusSyncApply").is_err());
+        run(&mut other, "deskCensusSync").unwrap();
+        run(&mut other, "deskCensusSyncApply").unwrap();
+        assert_eq!(other.desk.doc["snapshots"][1], saved["snapshots"][0]);
+        assert_eq!(other.desk.doc["snapshots"][0]["partial"], true);
+        assert_eq!(other.desk.doc["measurements"][0]["family"], "census");
     }
 }

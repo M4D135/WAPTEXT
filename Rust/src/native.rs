@@ -86,7 +86,7 @@ fn validate_choice(kind: &str, name: &str) -> bool {
         "client" => lower == "wapt-get.exe",
         "masterJson" => lower == "waptext-master.json",
         "masterZip" => lower == "waptext-configuration.zip",
-        "sitesJson" | "displayJson" => ext == Some("json") && lower.len() > 5,
+        "sitesJson" | "adJson" | "displayJson" => ext == Some("json") && lower.len() > 5,
         "ini" => lower == "waptserver.ini",
         "pack" | "hours" | "folder" | "source" => true,
         "package" => ext == Some("wapt") && lower.len() > 5,
@@ -107,10 +107,10 @@ fn validate_choice(kind: &str, name: &str) -> bool {
 pub(crate) use win::reveal_export;
 #[cfg(windows)]
 pub use win::{forget, password, pick, remember, saved_user, windows_user};
-#[cfg(all(windows, not(test)))]
-pub(crate) use win::{seal_receipts, unseal_receipts};
 #[cfg(windows)]
 pub(crate) use win::{seal_directory, unseal_directory};
+#[cfg(all(windows, not(test)))]
+pub(crate) use win::{seal_receipts, unseal_receipts};
 #[cfg(windows)]
 mod win {
     use super::*;
@@ -447,6 +447,7 @@ mod win {
                 | "masterJson"
                 | "masterZip"
                 | "sitesJson"
+                | "adJson"
                 | "displayJson"
                 | "pptx"
                 | "xlsx"
@@ -487,6 +488,7 @@ mod win {
             "html" => (w!("Exporter la présentation · HTML"), w!("*.html")),
             "xlsx" => (w!("Exporter la présentation · XLSX"), w!("*.xlsx")),
             "csv" => (w!("Exporter la présentation · CSV"), w!("*.csv")),
+            "adJson" => (w!("Exporter la bibliothèque d’annuaire"), w!("*.json")),
             "displayJson" => (w!("Exporter les réglages"), w!("*.json")),
             "pack" => (w!("Choisissez le dossier de destination"), w!("*")),
             "hours" => (
@@ -533,6 +535,7 @@ mod win {
                 "html" => (w!("html"), w!("WAPTEXT-Supervision.html")),
                 "xlsx" => (w!("xlsx"), w!("WAPTEXT-Supervision.xlsx")),
                 "csv" => (w!("csv"), w!("WAPTEXT-Supervision.csv")),
+                "adJson" => (w!("json"), w!("WAPTEXT-Annuaire.json")),
                 "displayJson" => (w!("json"), w!("WAPTEXT-Affichage.json")),
                 "text" => (w!("txt"), w!("WAPTEXT.txt")),
                 "fleet" => (w!("csv"), w!("Parc-WAPTEXT.csv")),
@@ -560,6 +563,7 @@ mod win {
                 | "masterJson"
                 | "masterZip"
                 | "sitesJson"
+                | "adJson"
                 | "displayJson"
                 | "pptx"
                 | "xlsx"
@@ -630,6 +634,7 @@ mod win {
                         | "masterJson"
                         | "masterZip"
                         | "sitesJson"
+                        | "adJson"
                         | "displayJson"
                         | "pptx"
                         | "xlsx"
@@ -691,6 +696,7 @@ mod win {
                 | "masterJson"
                 | "masterZip"
                 | "sitesJson"
+                | "adJson"
                 | "displayJson"
                 | "pptx"
                 | "xlsx"

@@ -26,6 +26,34 @@ pub(in super::super) struct Page {
     pub(in super::super) more: bool,
 }
 
+// Vérifier seulement une relation déjà observée dans la branche. La règle
+// transitive ne couvre pas le groupe principal, qui est lié par SID.
+pub(in super::super) fn chain_filter(req: &Request, observed: &Value) -> Option<String> {
+    let (dn, id) = req.explain.as_ref()?;
+    if observed["reads"].as_u64()? > (READS - 2) as u64
+        || !observed["verified"]
+            .as_array()?
+            .iter()
+            .any(|g| g["id"] == *id && g["dn"] == *dn)
+    {
+        return None;
+    }
+    let direct = observed["direct"].as_array()?.iter().any(|v| v == dn);
+    let indirect = observed["paths"].as_array()?.iter().any(|v| {
+        v.as_array().is_some_and(|path| {
+            path.last().is_some_and(|v| v == dn) && path.first() != Some(&observed["primary"])
+        })
+    });
+    if !direct && !indirect {
+        return None;
+    }
+    Some(format!(
+        "(&{}(memberOf:1.2.840.113556.1.4.1941:={}))",
+        req.kind.filter(),
+        super::identifiers::escaped(dn.as_bytes())
+    ))
+}
+
 pub(in super::super) fn walk(
     req: &Request,
     mut read: impl FnMut(&str, Kind, usize) -> Result<Option<Page>>,
@@ -205,6 +233,37 @@ mod tests {
             links: children.iter().map(|n| dn(*n)).collect(),
             partial: false,
             more: false,
+        }
+    }
+
+    #[test]
+    fn chain_confirmation_targets_only_a_verified_non_primary_group() {
+        let mut raw = request("user", "groups");
+        let target = format!("CN=Lecture (*),OU=Essai,{}", super::super::root());
+        raw["explain"] = json!({"id":guid([2;16]),"dn":target});
+        let req = Request::parse(&raw).unwrap();
+        let mut observed =
+            json!({"verified":[raw["explain"]],"reads":2,"direct":[target],"paths":[]});
+        let filter = chain_filter(&req, &observed).unwrap();
+        assert!(
+            filter.contains("1.2.840.113556.1.4.1941")
+                && !filter.contains("(*)")
+                && !filter.contains("Lecture")
+        );
+        observed["direct"] = json!([]);
+        observed["primary"] = json!(target);
+        assert!(chain_filter(&req, &observed).is_none());
+        observed["paths"] = json!([[dn(3), target]]);
+        assert!(chain_filter(&req, &observed).is_some());
+        observed["verified"][0]["id"] = json!(guid([3; 16]));
+        assert!(chain_filter(&req, &observed).is_none());
+        for fail in [
+            json!({"dn":target,"id":guid([1;16])}),
+            json!({"dn":"CN=Autre,DC=ailleurs,DC=invalid","id":guid([2;16])}),
+            json!({"dn":target,"id":guid([2;16]),"filter":"*"}),
+        ] {
+            raw["explain"] = fail;
+            assert!(Request::parse(&raw).is_err());
         }
     }
 

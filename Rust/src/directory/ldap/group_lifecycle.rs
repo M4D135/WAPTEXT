@@ -190,73 +190,7 @@ pub(super) fn invocation(session: &Session, check: &Check) -> Result<String> {
     )
 }
 
-// MS-DTYP §2.4.6. Filtre conservateur sur la DACL auto-relative renvoyée
-// par AD, jamais une attribution de droit. Un refus de suppression ou une
-// ACL illisible bloque l’action. Seul le serveur décide des droits effectifs.
-fn deletion_allowed(sd: &[u8], child: bool) -> Option<bool> {
-    fn u16_at(data: &[u8], offset: usize) -> Option<u16> {
-        Some(u16::from_le_bytes(
-            data.get(offset..offset + 2)?.try_into().ok()?,
-        ))
-    }
-    fn u32_at(data: &[u8], offset: usize) -> Option<u32> {
-        Some(u32::from_le_bytes(
-            data.get(offset..offset + 4)?.try_into().ok()?,
-        ))
-    }
-    if sd.first() != Some(&1) || u16_at(sd, 2)? & 0x8004 != 0x8004 {
-        return None;
-    }
-    let offset = u32_at(sd, 16)? as usize;
-    if offset < 20 || offset % 4 != 0 {
-        return None;
-    }
-    let acl = sd.get(offset..)?;
-    let count = u16_at(acl, 4)?;
-    if !matches!(acl.first(), Some(2 | 4)) || count == 0 {
-        return None;
-    }
-    let mut entries = acl.get(8..usize::from(u16_at(acl, 2)?))?;
-    for _ in 0..count {
-        let size = usize::from(u16_at(entries, 2)?);
-        if size < 16 || size % 4 != 0 {
-            return None;
-        }
-        let ace = entries.get(..size)?;
-        let mask = u32_at(ace, 4)?;
-        // Une ACE d’objet peut précéder le SID d’un ou deux GUID.
-        let sid_start = if matches!(ace[0], 5 | 6 | 11 | 12) {
-            let flags = u32_at(ace, 8)?;
-            if flags > 3 || acl[0] != 4 {
-                return None;
-            }
-            12 + 16 * flags.count_ones() as usize
-        } else {
-            8
-        };
-        let sid = ace.get(sid_start..)?;
-        let count = usize::from(*sid.get(1)?);
-        if sid[0] != 1 || count > 15 || sid.len() < 8 + 4 * count {
-            return None;
-        }
-        match ace[0] {
-            0 | 5 | 9 | 11 => (), // autorisation simple, objet ou rappel
-            1 | 6 | 10 | 12 => {
-                // DELETE, DELETE_TREE, GENERIC_ALL ou interdiction de lire
-                // des propriétés. Ne pas déduire une absence d’un attribut caché.
-                // Sur le parent, contrôler DELETE_CHILD. Un refus de
-                // supprimer le parent lui-même concerne une autre cible.
-                let deletion = if child { 0x2 } else { 0x10000 | 0x40 };
-                if ace[1] & 8 == 0 && mask & (deletion | 0x1000_0000 | 0x10 | 0x8000_0000) != 0 {
-                    return Some(false);
-                }
-            }
-            _ => return None,
-        }
-        entries = entries.get(size..)?;
-    }
-    Some(true)
-}
+use super::super::group_lifecycle::protection::{deletion_allowed, explicit_denial};
 
 pub(super) fn protection(
     session: &Session,
@@ -285,6 +219,33 @@ fn check_acl(
     child: bool,
     check: &Check,
 ) -> Result<()> {
+    let sd = read_dacl(session, dn, id, kind, check)?;
+    if deletion_allowed(&sd, child) != Some(true) {
+        return Err(UNSAFE.into());
+    }
+    Ok(())
+}
+
+// Lecture seule. Contrôle les deux refus de suppression séparément, sans
+// confondre une ACL illisible et un refus explicite concernant tout le monde.
+pub(super) fn ou_denial(
+    session: &Session,
+    dn: &str,
+    id: &str,
+    parent: bool,
+    check: &Check,
+) -> Result<bool> {
+    let sd = read_dacl(session, dn, id, browse::Kind::Branch, check)?;
+    explicit_denial(&sd, parent).ok_or_else(|| UNSAFE.into())
+}
+
+fn read_dacl(
+    session: &Session,
+    dn: &str,
+    id: &str,
+    kind: browse::Kind,
+    check: &Check,
+) -> Result<zeroize::Zeroizing<Vec<u8>>> {
     // SD_FLAGS critique, DACL_SECURITY_INFORMATION uniquement. Aucun
     // droit de lecture de la SACL ni droit d’écriture des ACL requis.
     check()?;
@@ -325,7 +286,7 @@ fn check_acl(
         if result.is_null() {
             return Err(UNSAFE.into());
         }
-        let allowed = (|| -> Result<bool> {
+        let result_sd = (|| -> Result<zeroize::Zeroizing<Vec<u8>>> {
             if code != 0 || ldap_count_entries(session.0, result) != 1 {
                 return Err(UNSAFE.into());
             }
@@ -337,15 +298,12 @@ fn check_acl(
             if browse::guid(e.guid()?) != id {
                 return Err(STALE.into());
             }
-            let sd = e.bytes("nTSecurityDescriptor")?.ok_or(UNSAFE)?;
-            Ok(deletion_allowed(&sd, child) == Some(true))
+            e.bytes("nTSecurityDescriptor")?
+                .ok_or_else(|| UNSAFE.into())
         })();
         ldap_msgfree(result);
-        if !allowed? {
-            return Err(UNSAFE.into());
-        }
+        result_sd
     }
-    Ok(())
 }
 
 struct Group {

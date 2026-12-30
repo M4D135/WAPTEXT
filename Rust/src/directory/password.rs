@@ -85,7 +85,7 @@ impl Directory {
             if stop() || start.elapsed() > Duration::from_secs(120) {
                 return Err("Saisie interrompue ou expirée. Aucune modification envoyée.".into());
             }
-            self.recorded(item, |directory| {
+            let mut receipt = self.recorded(item, |directory| {
                 directory.with_account(Scope::Directory, |credential| {
                     if credential.is_some_and(|c| !c.domain_account()) {
                         return Err(CREDENTIAL.into());
@@ -94,7 +94,13 @@ impl Directory {
                         journal::classify_change(ldap::password::run(req, &secrets, stop))
                     })
                 })
-            })
+            })?;
+            // Indication de relecture interne, ajoutée après journalisation.
+            // La vue ne reçoit ni la saisie ni ce critère de vérification.
+            if receipt["verified"] == true {
+                receipt["mustChange"] = json!(secrets.must_change);
+            }
+            Ok(receipt)
         }
         #[cfg(not(windows))]
         {

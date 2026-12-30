@@ -88,7 +88,8 @@ pub(crate) fn fields(kind: &str) -> impl Iterator<Item = (&'static str, &'static
 pub(super) struct Destination<'a> {
     pub(super) id: &'a str,
     pub(super) dn: &'a str,
-    pub(super) rdn: &'a str,
+    pub(super) rdn: String,
+    pub(super) name: &'a str,
 }
 impl Destination<'_> {
     pub(super) fn path(&self) -> String {
@@ -98,6 +99,7 @@ impl Destination<'_> {
 
 pub(super) struct Plan<'a> {
     pub(super) object: Option<Target<'a>>,
+    pub(super) require_parent_denial: bool,
     pub(super) destination: Option<Destination<'a>>,
     pub(super) dn: &'a str,
     pub(super) id: &'a str,
@@ -109,7 +111,7 @@ pub(super) struct Plan<'a> {
     clear: bool,
 }
 
-fn expiry(day: &str, now: OffsetDateTime) -> Result<String> {
+pub(crate) fn expiry(day: &str, now: OffsetDateTime) -> Result<String> {
     if day.len() != 10
         || !day.bytes().enumerate().all(|(i, b)| {
             if i == 4 || i == 7 {
@@ -172,7 +174,17 @@ impl<'a> Plan<'a> {
         let value = get(req, "value")?;
         let clear = req["clear"].as_bool().ok_or(INVALID)?;
         let snapshot = &req["snapshot"];
-        if req.as_object().map(|m| m.len()) != Some(if op == "userMove" { 8 } else { 7 })
+        let require_parent_denial = match req.get("requireParentDenial") {
+            None => false,
+            Some(Value::Bool(true)) if op == "ouCreate" => true,
+            _ => return Err(INVALID.into()),
+        };
+        let fields = if op == "userMove" || require_parent_denial {
+            8
+        } else {
+            7
+        };
+        if req.as_object().map(|m| m.len()) != Some(fields)
             || req["action"]
                 != if inspect {
                     "DirectoryEditInspect"
@@ -223,7 +235,20 @@ impl<'a> Plan<'a> {
             let dest = &req["destination"];
             let dest_dn = get(dest, "dn")?;
             let dest_id = get(dest, "id")?;
-            let (rdn, source) = super::split_dn(dn).ok_or(STALE)?;
+            let (source_rdn, source) = super::split_dn(dn).ok_or(STALE)?;
+            let (rdn, next_name) = if value.is_empty() {
+                (source_rdn.to_owned(), name)
+            } else {
+                if !source_rdn
+                    .get(..3)
+                    .is_some_and(|s| s.eq_ignore_ascii_case("CN="))
+                    || !segment(value, true)
+                    || value.eq_ignore_ascii_case(name)
+                {
+                    return Err("Indiquez un autre nom commun simple de 1 à 64 caractères ou laissez le champ vide pour le conserver.".into());
+                }
+                (format!("CN={value}"), value)
+            };
             let ou = |s: &str| s.get(..3).is_some_and(|s| s.eq_ignore_ascii_case("OU="));
             if dest.as_object().map(|m| m.len()) != Some(2)
                 || !guid(dest_id)
@@ -242,6 +267,7 @@ impl<'a> Plan<'a> {
                 id: dest_id,
                 dn: dest_dn,
                 rdn,
+                name: next_name,
             })
         } else {
             None
@@ -293,11 +319,12 @@ impl<'a> Plan<'a> {
             "accountForceChange" if kind == "user" && empty && !clear => {
                 ("pwdLastSet", "Exiger un nouveau mot de passe")
             }
-            "userMove" if kind == "user" && empty && !clear => ("name", "Déplacer l’utilisateur"),
+            "userMove" if kind == "user" && !clear => ("name", "Déplacer l’utilisateur"),
             "ouCreate" => ("ou", "Créer une unité d’organisation"),
             _ => return Err(INVALID.into()),
         };
         let plan = Self {
+            require_parent_denial,
             destination,
             object,
             dn,
@@ -382,7 +409,9 @@ impl<'a> Plan<'a> {
                 )?;
                 Ok((flags | 2).to_string())
             }
-            "name" if self.destination.is_some() => Ok(self.name.into()),
+            "name" if self.destination.is_some() => {
+                Ok(self.destination.as_ref().ok_or(STALE)?.name.into())
+            }
             "pwdLastSet" => Ok("0".into()),
             "accountExpires" => {
                 if self.clear {
@@ -420,10 +449,20 @@ pub(crate) fn question(req: &Value) -> Result<String> {
         } else {
             format!("\nDescription · {}", p.value)
         };
-        return Ok(format!("Créer l’unité « {} » ?\nDans {}{note}\n\nL’unité sera vide. Les droits et stratégies hérités peuvent s’appliquer aux futurs objets. Aucune protection supplémentaire contre la suppression ne sera ajoutée.",p.name,p.dn));
+        let check = if p.require_parent_denial {
+            "La création exige un refus explicite de supprimer les enfants sur le parent. Ce contrôle seul ne garantit pas la protection de la nouvelle unité."
+        } else {
+            "La création reste possible sans protection du parent."
+        };
+        return Ok(format!("Créer l’unité « {} » ?\nDans {}{note}\n\nL’unité sera vide. Les droits et stratégies hérités peuvent s’appliquer aux futurs objets. {check} Aucune permission ne sera modifiée. Les protections seront vérifiées après création.",p.name,p.dn));
     };
     if let Some(ref dest) = p.destination {
-        return Ok(format!("Déplacer l’utilisateur « {} » ({}) ?\nDepuis {}\nVers {}\n\nLe nom sera conservé. Les stratégies de groupe et les droits hérités peuvent changer. Vérifiez la destination avant de continuer.",p.name,target.account,p.dn,dest.path()));
+        let effect = if p.value.is_empty() {
+            "Le nom sera conservé.".into()
+        } else {
+            format!("Renommer le nom commun en « {} » pendant le déplacement. L’identifiant de connexion est conservé. Les liens utilisant l’ancien chemin peuvent cesser de fonctionner.",dest.name)
+        };
+        return Ok(format!("Déplacer l’utilisateur « {} » ({}) ?\nDepuis {}\nVers {}\n\n{effect} Les stratégies de groupe et les droits hérités peuvent changer. Vérifiez la destination avant de continuer.",p.name,target.account,p.dn,dest.path()));
     }
     let next = p.after()?;
     let diff=match p.attribute{
@@ -514,16 +553,16 @@ pub(crate) fn matches_detail(req: &Value, row: &Value) -> bool {
         return false;
     };
     let Ok(value) = p.after() else { return false };
-    if ["kind", "name", "id", "account"]
+    if ["kind", "id", "account"]
         .iter()
         .any(|k| req["object"][*k] != row[*k])
     {
         return false;
     }
     if let Some(ref dest) = p.destination {
-        return row["dn"] == dest.path();
+        return row["dn"] == dest.path() && row["name"] == dest.name;
     }
-    if row["dn"] != p.dn {
+    if row["dn"] != p.dn || row["name"] != p.name {
         return false;
     }
     match p.attribute {
@@ -687,10 +726,65 @@ mod tests {
         assert!(question(&req).is_err());
     }
     #[test]
+    fn moving_and_renaming_changes_only_the_rdn_inside_the_selected_ou() {
+        let mut req = change("userMove", "", "Exemple", "Exemple Déplacé");
+        let destination = format!("OU=Destination,{}", active().scope);
+        req["destination"] = json!({"id":SECOND,"dn":destination});
+        req["snapshot"]["link"] = json!(destination);
+        req["snapshot"]["linkedId"] = json!(SECOND);
+        let path = format!("CN=Exemple Déplacé,{destination}");
+        assert!(question(&req).unwrap().contains(&path));
+        let p = Plan::parse(&req, false).unwrap();
+        assert_eq!(p.after().unwrap(), "Exemple Déplacé");
+        let mut row = req["object"].clone();
+        row["dn"] = json!(path);
+        assert!(!matches_detail(&req, &row));
+        row["name"] = json!("Exemple Déplacé");
+        assert!(matches_detail(&req, &row));
+        for (field, raw) in [
+            ("id", SECOND),
+            ("account", "autre"),
+            ("kind", "group"),
+            ("dn", &format!("CN=Exemple,{destination}")),
+        ] {
+            let mut other = row.clone();
+            other[field] = json!(raw);
+            assert!(!matches_detail(&req, &other));
+        }
+        for raw in [
+            "Exemple",
+            "exemple",
+            "Nom,OU=Ailleurs",
+            "CN=Nom",
+            "Nom+UID=1",
+            "Nom.",
+            "Nom ",
+            "#Nom",
+            "Nom\n",
+            &"X".repeat(65),
+        ] {
+            let mut bad = req.clone();
+            bad["value"] = json!(raw);
+            assert!(question(&bad).is_err());
+        }
+        req["clear"] = json!(true);
+        assert!(question(&req).is_err());
+    }
+    #[test]
     fn ou_creation_requires_a_managed_parent_and_simple_name() {
         let mut req = change("ouCreate", "", "", "Salle");
         req["object"] = json!({"id":GUID,"dn":format!("OU=Division,{}",active().scope),"kind":"ou","name":"Salle 1","account":""});
         assert!(question(&req).unwrap().contains("Salle 1"));
+        req["requireParentDenial"] = json!(true);
+        assert!(question(&req).unwrap().contains("refus explicite"));
+        for invalid in [json!(false), json!("1"), Value::Null] {
+            let mut bad = req.clone();
+            bad["requireParentDenial"] = invalid;
+            assert!(question(&bad).is_err());
+        }
+        let mut bad = change("directoryEdit", "office", "Ancien", "Nouveau");
+        bad["requireParentDenial"] = json!(true);
+        assert!(question(&bad).is_err());
         for (key, value) in [
             ("kind", "user"),
             ("name", "Test,OU=Autre"),

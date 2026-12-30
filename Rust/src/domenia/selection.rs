@@ -104,6 +104,8 @@ impl Step {
 
 struct Series {
     operation: &'static str,
+    // L'échéance est validée avant la première lecture et à chaque aperçu.
+    edit: Option<Value>,
     // La liste reste immuable jusqu’à la fermeture du bilan.
     items: Vec<(usize, Step)>,
 }
@@ -127,31 +129,112 @@ impl Series {
         }
     }
 
-    fn title(&self) -> &'static str {
-        if self.operation == "accountEnable" {
-            "Réactivation de comptes"
-        } else {
-            "Déverrouillage d’utilisateurs"
+    fn resumable(&self) -> bool {
+        self.current().is_none()
+            && self.items.iter().any(|(_, step)| *step == Step::Stopped)
+            && !self.items.iter().any(|(_, step)| *step == Step::Uncertain)
+    }
+
+    fn title(&self) -> String {
+        match self.operation {
+            "accountEnable" => "Réactivation de comptes".into(),
+            "accountUnlock" => "Déverrouillage d’utilisateurs".into(),
+            "accountDisable" => "Désactivation de comptes".into(),
+            "accountForceChange" => "Changement obligatoire à la prochaine connexion".into(),
+            "accountExpiry" => match self.edit.as_ref().map(|v| field(v, "value")) {
+                Some(day) if !day.is_empty() => format!("Dernier jour d’accès inclus · {day} UTC"),
+                _ => "Retrait de l’échéance des comptes".into(),
+            },
+            _ => unreachable!(),
         }
     }
 }
 
-pub(super) fn candidate(row: &Value, enable: bool) -> bool {
+fn candidate(row: &Value, operation: &str) -> bool {
     if field(row, "account").is_empty() {
         return false;
     }
-    if enable {
-        matches!(field(row, "kind"), "user" | "computer") && row["enabled"] == false
-    } else {
-        row["kind"] == "user" && row["locked"] == true
+    let user = row["kind"] == "user";
+    let account = user || row["kind"] == "computer";
+    match operation {
+        "accountEnable" => account && row["enabled"] == false,
+        "accountUnlock" => user && row["locked"] == true,
+        "accountDisable" => account && row["enabled"] == true,
+        "accountExpiry" => user && row["enabled"] == true,
+        "accountForceChange" => {
+            user && row["enabled"] == true && row["mustChange"] == false && row["pwdNever"] == false
+        }
+        _ => false,
+    }
+}
+
+const ACTIONS: &[(&str, &str, &str)] = &[
+    (
+        "adPlanEnable",
+        "accountEnable",
+        "Préparer les réactivations",
+    ),
+    (
+        "adPlanUnlock",
+        "accountUnlock",
+        "Préparer les déverrouillages",
+    ),
+    (
+        "adPlanDisable",
+        "accountDisable",
+        "Préparer les désactivations",
+    ),
+    (
+        "adPlanForceChange",
+        "accountForceChange",
+        "Exiger le changement de mot de passe",
+    ),
+    ("adPlanExpiry", "accountExpiry", "Préparer les échéances"),
+];
+
+impl Selection {
+    pub(super) fn series_options(&self, out: &mut String, list: &Reading) {
+        let chosen: Vec<_> = list.rows.iter().filter(|row| self.contains(row)).collect();
+        for &(plan, operation, label) in ACTIONS {
+            let count = chosen
+                .iter()
+                .filter(|row| candidate(row, operation))
+                .count();
+            if count == 0 {
+                continue;
+            }
+            if operation == "accountExpiry" {
+                let _ = write!(
+                    out,
+                    r#"<details class="ad-series ad-accountExpiry"><summary>Échéance des comptes · {count}</summary>
+                 <form class="actions"><label class="field"><span>Dernier jour d’accès inclus · UTC</span><input type="date" name="value"></label>
+                 <label><input type="checkbox" name="clear" value="1"> Retirer l’échéance</label>
+                 <button class="outline" data-op="{plan}">{label}</button></form></details>"#
+                );
+            } else {
+                let _ = write!(
+                    out,
+                    r#"<button class="outline ad-series ad-{operation}" data-op="{plan}">{label} · {count}</button>"#
+                );
+            }
+        }
     }
 }
 
 impl State {
+    pub(crate) fn series_feature(&self) -> Option<&'static str> {
+        self.selection.series.as_ref().map(|s| match s.operation {
+            "accountEnable" => "enableAccount",
+            "accountUnlock" => "unlockAccount",
+            op => op,
+        })
+    }
+
     pub(super) fn selection_action(&mut self, input: &Value, index: &Index) -> Result<(), String> {
         let op = field(input, "op");
         if self.tab != "search"
-            || input.as_object().map(|o| o.len()) != Some(if op == "adPick" { 2 } else { 1 })
+            || op != "adPlanExpiry"
+                && input.as_object().map(|o| o.len()) != Some(if op == "adPick" { 2 } else { 1 })
         {
             return Err(STALE.into());
         }
@@ -190,12 +273,38 @@ impl State {
             }
             "adUnpick" => ids.clear(),
             "adOnly" if !ids.is_empty() => only = !only,
-            "adPlanEnable" | "adPlanUnlock" => {
+            _ => {
+                let &(_, operation, _) = ACTIONS.iter().find(|a| a.0 == op).ok_or(STALE)?;
                 if list.past {
                     return Err("Actualisez le relevé avant de préparer une intervention.".into());
                 }
                 self.live_branch(list.branch)?;
-                let enable = op == "adPlanEnable";
+                let edit = if let Some(&(prepare, _)) = crate::directory::account_edit::ACTIONS
+                    .iter()
+                    .find(|a| a.1 == operation)
+                {
+                    if operation == "accountExpiry" {
+                        let value = input["value"].as_str().ok_or(STALE)?;
+                        let clear = input.get("clear").is_some();
+                        if input.as_object().map(|o| o.len()) != Some(2 + usize::from(clear))
+                            || clear && input["clear"] != "1"
+                            || value.is_empty() != clear
+                        {
+                            return Err("Indiquez une date ou cochez le retrait de l’échéance en laissant la date vide.".into());
+                        }
+                        if !clear {
+                            crate::directory::account_edit::expiry(
+                                value,
+                                OffsetDateTime::now_utc(),
+                            )?;
+                        }
+                    }
+                    let mut form = input.clone();
+                    form["op"] = json!(prepare);
+                    Some(form)
+                } else {
+                    None
+                };
                 let mut items: Vec<_> = list
                     .rows
                     .iter()
@@ -204,7 +313,7 @@ impl State {
                     .map(|(i, row)| {
                         (
                             i,
-                            if candidate(row, enable) {
+                            if candidate(row, operation) {
                                 Step::Pending
                             } else {
                                 Step::Excluded
@@ -214,11 +323,8 @@ impl State {
                     .collect();
                 items.sort_by_cached_key(|(i, _)| fold(field(&list.rows[*i], "account")));
                 let series = Series {
-                    operation: if enable {
-                        "accountEnable"
-                    } else {
-                        "accountUnlock"
-                    },
+                    operation,
+                    edit,
                     items,
                 };
                 if series.current().is_none() {
@@ -228,7 +334,6 @@ impl State {
                 self.selection.series = Some(series);
                 return Ok(());
             }
-            _ => return Err(STALE.into()),
         }
         if op == "adOnly" || op == "adUnpick" {
             self.current_mut()?.filter.page = 0;
@@ -271,8 +376,18 @@ impl State {
         };
         if !self.selection.contains(row)
             || ["name", "account"].iter().any(|k| object[*k] != row[*k])
-            || !crate::directory::recovery::eligible(operation, &object)
         {
+            return Step::Changed;
+        }
+        if let Some(form) = self.selection.series.as_ref().and_then(|s| s.edit.clone()) {
+            if !self.detail.as_ref().is_some_and(|row| {
+                candidate(row, operation) && field(row, "localWarning").is_empty()
+            }) || self.prepare_edit(&form, query).is_err()
+                || self.edit_request(operation).is_err()
+            {
+                return Step::Changed;
+            }
+        } else if !crate::directory::recovery::eligible(operation, &object) {
             return Step::Changed;
         }
         Step::Ready
@@ -306,6 +421,15 @@ impl State {
                 }
                 return Ok(json!({"export":out}));
             }
+            ("adResumeSeries", None) if series.resumable() => {
+                self.live_branch(self.current().ok_or(STALE)?.branch)?;
+                for (_, step) in &mut self.selection.series.as_mut().ok_or(STALE)?.items {
+                    if *step == Step::Stopped {
+                        *step = Step::Pending;
+                    }
+                }
+                return Ok(response);
+            }
             ("adDismiss", None) => {
                 self.selection.series = None;
                 return Ok(response);
@@ -314,7 +438,11 @@ impl State {
             ("adSkip", Some(_)) => Step::Skipped,
             ("adReviewNext", Some((i, Step::Pending))) => self.review_next(i, operation, query),
             (op, Some((_, Step::Ready))) if op == operation => {
-                response = self.recover(input, query)?;
+                response = if series.edit.is_some() {
+                    self.execute_edit(input, query)?
+                } else {
+                    self.recover(input, query)?
+                };
                 if response["cancelled"] == true {
                     Step::Skipped
                 } else if response["verified"] == true {
@@ -372,12 +500,19 @@ impl State {
             .count();
         let mut out = format!(
             r#"<section class="card stack ad-queue"><div class="between"><div><h2>{}</h2><p>{total} sélectionnés · {excluded} hors critères · relevé du {}</p></div><div class="actions"><button class="outline ad-series" data-op="adSaveSeries">Exporter le suivi</button>"#,
-            series.title(),
+            e(&series.title()),
             e(&list.when)
         );
         if remaining > 0 {
             out.push_str(r#"<button class="outline" data-op="adStop">Arrêter la série</button>"#);
         } else {
+            if series.resumable() {
+                let _ = write!(
+                    out,
+                    r#"<button class="outline ad-series ad-{}" data-op="adResumeSeries">Reprendre les comptes non traités · {stopped}</button>"#,
+                    series.operation
+                );
+            }
             out.push_str(
                 r#"<button class="soft" data-op="adDismiss">Retour aux résultats</button>"#,
             );
@@ -414,16 +549,37 @@ impl State {
                 e(field(row, "dn"))
             );
             if state == Step::Ready {
-                let label = if series.operation == "accountEnable" {
-                    "Réactiver ce compte"
-                } else {
-                    "Déverrouiller ce compte"
+                let operation = series.operation;
+                let label = match operation {
+                    "accountEnable" => "Réactiver ce compte",
+                    "accountUnlock" => "Déverrouiller ce compte",
+                    "accountDisable" => "Désactiver ce compte…",
+                    "accountExpiry" => "Modifier cette échéance…",
+                    "accountForceChange" => "Exiger le changement…",
+                    _ => unreachable!(),
                 };
-                let _ = write!(
-                    out,
-                    r#"<button class="gradient" data-op="{}">{label}</button>"#,
-                    series.operation
-                );
+                let ready = if series.edit.is_some() {
+                    if let Ok(question) = self
+                        .edit_request(operation)
+                        .and_then(|q| crate::directory::account_edit::question(&q))
+                    {
+                        let _ = write!(out, r#"<p class="ws-alert">{}</p>"#, e(&question));
+                        true
+                    } else {
+                        out.push_str(
+                            "<small>Aperçu expiré. Passez ce compte ou arrêtez la série.</small>",
+                        );
+                        false
+                    }
+                } else {
+                    true
+                };
+                if ready {
+                    let _ = write!(
+                        out,
+                        r#"<button class="danger ad-{operation}" data-op="{operation}">{label}</button>"#
+                    );
+                }
             } else {
                 out.push_str(
                     r#"<button class="soft" data-op="adReviewNext">Relire ce compte</button>"#,
@@ -472,6 +628,9 @@ impl Columns {
             "group" => "group",
             _ => "all",
         };
+        Self::for_kind(kind, saved)
+    }
+    pub(super) fn for_kind(kind: &'static str, saved: &Value) -> Self {
         let default = match kind {
             "group" => 2 | 16 | 32,
             "all" => 15,

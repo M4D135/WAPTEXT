@@ -8,7 +8,6 @@ use time::OffsetDateTime;
 
 mod access;
 mod account_edit;
-mod policy;
 pub(crate) mod desk;
 mod group_lifecycle;
 mod groups;
@@ -16,8 +15,10 @@ mod health;
 mod ldap_query;
 mod lockouts;
 mod management;
+mod policy;
 mod relations;
 mod render;
+mod retirement;
 mod selection;
 mod tree;
 mod workspace;
@@ -490,6 +491,8 @@ pub struct State {
     preview: Option<usize>,
     detail: Option<Value>,
     membership: Option<Value>,
+    link_batch: groups::LinkBatch,
+    retirement: Option<retirement::Report>,
     edit_plan: Option<account_edit::Draft>,
     recent_ous: BTreeMap<String, std::time::Instant>,
     group_plan: Option<group_lifecycle::Draft>,
@@ -498,6 +501,8 @@ pub struct State {
     observations: Filter,
     observed_login: Option<String>,
     archive: Filter,
+    pub(crate) allow_default: bool,
+    ldap_comparison: Option<String>,
     directory_form: Value,
     records: Vec<Value>,
     desk: desk::Desk,
@@ -689,6 +694,9 @@ impl State {
     pub(crate) fn recovery_request(&self, input: &Value) -> Result<Value, String> {
         let form = input.as_object().filter(|v| v.len() == 1).ok_or(REREAD)?;
         let op = form.get("op").and_then(Value::as_str).ok_or(REREAD)?;
+        if self.reviewing_links() {
+            return self.link_request(op);
+        }
         self.check_series_target(op)?;
         if crate::directory::account_edit::operation(op) == Some(op) {
             return self.edit_request(op);
@@ -745,6 +753,8 @@ impl State {
                 message = format!(
                     "Relecture du compte impossible. {reason} Vérifiez son état dans l’annuaire."
                 );
+            } else if request["action"] == "DirectoryPassword" {
+                verified = self.after_password(&request, &receipt, &mut message);
             } else if request["action"] == "DirectoryMembership" {
                 let row = self.detail.as_ref().ok_or(REREAD)?;
                 let (list, target) = if row["kind"] == "group" {
@@ -755,6 +765,7 @@ impl State {
                 if management::contains(row, list, field(target, "dn"))
                     .is_some_and(|present| present != (request["operation"] == "groupAdd"))
                 {
+                    verified = false;
                     self.close();
                     message.push_str(" La nouvelle fiche contredit le contrôleur d’écriture. Actualisez après réplication, sans relancer la modification.");
                 }
@@ -782,7 +793,8 @@ impl State {
         selected: &[usize],
         query: &mut Read,
     ) -> Data {
-        if self.branches.is_empty() {
+        let first = self.branches.is_empty();
+        if first {
             self.branches.push(Branch {
                 name: crate::enterprise::active().label.clone(),
                 live: true,
@@ -793,26 +805,46 @@ impl State {
         let index = Index::new(hosts);
         let mut response = json!({});
         let op = field(input, "op");
+        if op != "open" {
+            self.ldap_comparison = None;
+        }
+        if first && op == "open" && self.allow_default {
+            self.allow_default = false;
+            if let Some(message) = self.resume_default(query) {
+                response["message"] = json!(message);
+            }
+        }
+        if !matches!(op, "open" | "adRetireExport") {
+            self.retirement = None;
+        }
         if !desk::handles(op) && op != "open" {
             self.desk.pending = None;
         }
         let edit = crate::directory::account_edit::operation(op);
-        if edit != Some(op) && op != "open" {
+        if edit != Some(op) && !matches!(op, "open" | "adDraftNext") && !self.selection.in_series()
+        {
             self.edit_plan = None;
         }
         if !matches!(op, "groupCreate" | "groupDelete" | "open") {
             self.group_plan = None;
         }
         match op {
+            _ if self.reviewing_links() && !matches!(op, "open" | "clear") => {
+                response = self.links_action(input, query)?;
+            }
             _ if self.selection.in_series() && !matches!(op, "open" | "clear") => {
                 response = self.series_action(input, query)?;
             }
             "adPick" | "adPickPage" | "adPickResults" | "adOnly" | "adUnpick" | "adPlanEnable"
-            | "adPlanUnlock" => self.selection_action(input, &index)?,
+            | "adPlanUnlock" | "adPlanExpiry" | "adPlanDisable" | "adPlanForceChange" => {
+                self.selection_action(input, &index)?
+            }
             "adColumnsSave" | "adColumnsLoad" | "adColumnsUse" | "adColumnsDelete"
             | "adColumnsRestore" => response = self.columns_action(input, query)?,
             "adReport" => response = self.export_report(input, &index)?,
             "cancelEditPlan" => self.edit_plan = None,
+            "adPrepareDraft" => self.prepare_draft(input, query)?,
+            "adDraftNext" => self.draft_next(input, query)?,
             _ if edit == Some(op) => response = self.execute_edit(input, query)?,
             _ if edit.is_some() => self.prepare_edit(input, query)?,
             _ if desk::handles(op) => response = self.desk_action(op, input, query, &index)?,
@@ -841,7 +873,11 @@ impl State {
                     self.pins.insert(self.branch);
                 }
             }
-            "ldapSearch" => self.ldap_search(input, query)?,
+            "ldapSearch" | "ldapPreview" => self.ldap_search(input, query)?,
+            "adRetireUnit" | "adRetireAccount" | "adRetireExport" => {
+                response = self.retirement_action(input, &index, query)?;
+            }
+            "adLinkQueue" | "adLinkBoard" => response = self.links_action(input, query)?,
             "groupLookup" | "manageRelation" => self.lookup_member(input, query)?,
             "cancelGroup" => self.membership = None,
             "list" | "find" => {

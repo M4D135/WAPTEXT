@@ -31,7 +31,7 @@ impl State {
     pub(super) fn ldap_search(&mut self, input: &Value, read: &mut Read) -> Result<(), String> {
         let form = input.as_object().ok_or(STALE)?;
         if self.tab != "search"
-            || input["op"] != "ldapSearch"
+            || !matches!(field(input, "op"), "ldapSearch" | "ldapPreview")
             || form.keys().any(|k| {
                 !matches!(
                     k.as_str(),
@@ -54,6 +54,57 @@ impl State {
         let ldap = validate_ldap_filter(input["ldap"].as_str().ok_or(STALE)?)?;
         let req = json!({"action":"DirectoryBrowse","op":"list","base":branch.dn,
             "kind":kind,"recursive":recursive,"ldap":ldap});
+        if input["op"] == "ldapPreview" {
+            let describe = |r: &Value| {
+                let level = if r["recursive"] == true {
+                    "Sous-unités incluses"
+                } else {
+                    "Unité seule"
+                };
+                let kind = match field(r, "kind") {
+                    "user" => "Utilisateurs",
+                    "computer" => "Postes",
+                    "group" => "Groupes",
+                    _ => "Tous les objets",
+                };
+                let base = field(r, "base");
+                let unit = if base.is_empty() {
+                    crate::enterprise::active().scope.as_str()
+                } else {
+                    base
+                };
+                let filter = field(r, "ldap");
+                let text = if filter.is_empty() {
+                    format!("Recherche simple · {}", field(r, "query"))
+                } else {
+                    filter.to_string()
+                };
+                format!(
+                    "{unit} · {kind} · {level}
+{text}"
+                )
+            };
+            let old = self
+                .current()
+                .map(|r| {
+                    format!(
+                        "Dernier résultat · {} ligne(s)
+{}",
+                        r.rows.len(),
+                        describe(&r.request)
+                    )
+                })
+                .unwrap_or_else(|| "Aucun résultat antérieur".into());
+            self.ldap_comparison = Some(format!(
+                "{old}
+
+Lecture proposée
+{}",
+                describe(&req)
+            ));
+            self.directory_form = req;
+            return Ok(());
+        }
         self.search(req, read, false, None)
     }
 
@@ -71,6 +122,7 @@ impl State {
             <div class="stack"><small>Lecture dans l’unité et le type choisis ci-dessus. Seul le filtre LDAP est appliqué.</small>
             <label class="field"><span>Exemples</span><select class="ad-ldap-examples"><option value="">Choisir un exemple</option>"#
         );
+        let preview = self.ldap_comparison.as_ref().map(|text|format!(r#"<div class="ws-alert ad-ldap-preview"><strong>Aperçu validé · aucune lecture lancée</strong><pre>{}</pre></div>"#,e(text))).unwrap_or_default();
         for (label, expr) in EXAMPLES {
             let _ = write!(out, r#"<option value="{}">{}</option>"#, e(expr), e(label));
         }
@@ -79,8 +131,8 @@ impl State {
             r#"</select></label>
             <label class="field"><span>Expression LDAP</span>
             <textarea name="ldap" class="mono" rows="3" maxlength="1024" spellcheck="false" autocomplete="off" placeholder="(name=PC-*)">{}</textarea></label>
-            <div class="actions"><button type="submit" class="soft" data-op="ldapSearch"{disabled}>Rechercher avec LDAP</button></div>
-            <details><summary>Attributs et syntaxe</summary>
+            <div class="actions"><button type="submit" class="outline" data-op="ldapPreview"{disabled}>Comparer avant lecture</button><button type="submit" class="soft" data-op="ldapSearch"{disabled}>Rechercher avec LDAP</button></div>
+            {preview}<details><summary>Attributs et syntaxe</summary>
             <p class="mono">{}</p>
             <p>Égalité <code>(name=Exemple)</code> · Présence <code>(department=*)</code> · Texte <code>(cn=*atelier*)</code>. Combinez avec <code>&amp;</code> (et), <code>|</code> (ou) et <code>!</code> (sauf).</p>
             <p>Étoile littérale <code>\2a</code> · Parenthèses <code>\28</code> et <code>\29</code> · Barre inverse <code>\5c</code>. Préférez un préfixe pour limiter le coût.</p>
@@ -146,6 +198,16 @@ mod tests {
             assert_eq!(request, &expected);
             Ok(json!({"op":"list","base":base,"rows":[]}))
         };
+        let mut preview = input.clone();
+        preview["op"] = json!("ldapPreview");
+        let draft = state.run(&preview, &[], &[], &mut no_read).unwrap();
+        let panel = field(&draft, "html");
+        assert!(
+            panel.contains("Aperçu validé")
+                && panel.contains("Sous-unités incluses")
+                && panel.contains("Essai &amp; Démo")
+        );
+        assert!(state.current().is_none());
         let reply = state.run(&input, &[], &[], &mut mock).unwrap();
         let html = field(&reply, "html");
         assert!(html.contains("class=\"ad-ldap\" open"));

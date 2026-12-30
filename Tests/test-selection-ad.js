@@ -18,7 +18,7 @@ function bridge(views){
  const {users}=views;
  const deskViews={desk:'deskHome',deskSave:'deskSaved',deskIndex:'deskSaved',deskFilter:'deskFilter',
   deskTicket:'deskTicket',deskNote:'deskNote',deskSettings:'deskPolicy',deskQueue:'deskQueue',
-  deskLibrary:'deskLibrary',deskShareExport:'deskShareExport',deskShareImport:'deskShareImport',
+  deskLibrary:'deskLibrary',deskBundleExport:'deskBundleExport',deskBundleImport:'deskBundleImport',deskBundleApply:'deskBundleApply',deskShareExport:'deskShareExport',deskShareImport:'deskShareImport',
   deskShareImportApply:'deskShareImportApply',deskMigration:'deskMigration',
   deskBackupCreate:'deskBackupCreate',deskBackupCreateApply:'deskBackupCreateApply',deskBackupRestore:'deskBackupRestore',
   deskProcedures:'deskProcedures',deskProcedureTemplate:'deskProcedurePreview',
@@ -58,6 +58,7 @@ function bridge(views){
    if(Object.hasOwn(deskViews,form.op))return respond('Studio',views[deskViews[form.op]]);
    switch(form.op){
     case 'open':case 'search':case 'adColumnsSave':case 'adDismiss':return studio(users.html);
+    case 'deskBundleSave':return respond('Studio',{...views.deskLibrary,exportReceipt:{path:'C:\\Exemple\\WAPTEXT-Annuaire.json',bytes:1200}});
     case 'adReport':{
      if(req.selected.length)throw new Error('Données de postes inattendues');
      const exportReceipt=window.missingReceipt?{}:{path:'C:\\Exemple\\Bilan.'+form.format,bytes:4800};
@@ -383,12 +384,24 @@ function bridge(views){
   ]);
   assert.equal(await page.locator('#confirmDialog[open]').count(),0);
   await command({op:'deskLibrary'});
+  await desk.locator('details.ad-bundle summary').click();
+  for(const key of ['adMaintenance','adColumns','adShare','ldapSearch','adLibrary'])await blocked(key,['deskBundleExport','deskBundleImport','deskBundleApply','deskBundleSave']);
+  await command({op:'deskBundleExport'});
+  const bundle=JSON.parse(await desk.locator('.ad-share textarea[readonly]').inputValue());
+  assert.equal(bundle.format,'waptext-ad-library');
+  assert.equal('snapshots' in bundle,false);
+  await command({op:'deskBundleSave'});
+  assert.match(await app.locator('.export-receipt code').textContent(),/WAPTEXT-Annuaire.json$/);
+  await desk.locator('details.ad-bundle summary').click();
+  await command({op:'deskBundleImport'});
+  assert.equal(await page.evaluate(()=>document.activeElement?.dataset.op),'deskCancel');
+  await command({op:'deskBundleApply'});
   await desk.locator('details:has([data-op=deskShareExport])').first().locator('summary').click();
   for(const key of ['adShare','ldapSearch','adLibrary'])await blocked(key,['deskShareExport','deskShareImport','deskShareImportApply']);
   await command({op:'deskShareExport',key:'0'});
   const exported=JSON.parse(await desk.locator('.ad-share textarea[readonly]').inputValue());
   assert.deepEqual(Object.keys(exported).sort(),['format','ldap','name','v','version']);
-  await desk.locator('.ad-share summary').click();
+  await desk.locator('details.ad-share:not(.ad-bundle) summary').click();
   const share=JSON.stringify({...exported,name:'Postes',v:1,ldap:'(objectCategory=computer)'});
   await desk.locator('[name=share]').fill(share);
   await command({op:'deskShareImport',share});

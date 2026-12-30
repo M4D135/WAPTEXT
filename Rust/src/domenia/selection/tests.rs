@@ -317,3 +317,224 @@ fn named_columns_validate_titles_and_commands_before_touching_storage() {
         assert!(local(&mut s, input).is_err());
     }
 }
+
+fn enabled_user(i: usize) -> Value {
+    let mut row = user(i);
+    row["enabled"] = json!(true);
+    row["flags"] = json!(512);
+    row["mustChange"] = json!(false);
+    row["pwdNever"] = json!(false);
+    row
+}
+
+fn prepare_current(state: &mut State, row: &Value, operation: &str) -> Value {
+    let mut calls = 0;
+    let response = state.run(&json!({"op":"adReviewNext"}),&[], &[], &mut |q| {
+        calls += 1;
+        if calls==1 {
+            assert_eq!(q["op"], "detail");
+            assert_eq!(q["id"],row["id"]);
+            return Ok(json!({"op":"detail","rows":[row]}))
+        }
+        assert_eq!(q["action"],"DirectoryEditInspect");
+        assert_eq!(q["operation"],operation);
+        let before = if operation=="accountDisable" {"512"} else {"134000000000000000"};
+        Ok(json!({"id":row["id"],"stamp":"bbbbbbbb-1111-4333-8444-000000000001:42","before":before,"link":"","linkedId":""}))
+    }).unwrap();
+    assert_eq!(calls, 2);
+    response
+}
+
+#[test]
+fn three_edit_series_freeze_the_intention_and_review_each_identity_independently() {
+    for (form, operation) in [
+        (json!({"op":"adPlanDisable"}), "accountDisable"),
+        (
+            json!({"op":"adPlanExpiry","value":"","clear":"1"}),
+            "accountExpiry",
+        ),
+        (
+            json!({"op":"adPlanExpiry","value":"2098-01-01"}),
+            "accountExpiry",
+        ),
+        (json!({"op":"adPlanForceChange"}), "accountForceChange"),
+    ] {
+        let mut state = State::default();
+        let rows = [enabled_user(0), enabled_user(1), user(2)];
+        read(&mut state, "list", &rows);
+        let options = run(&mut state, "adPickResults");
+        assert!(field(&options, "html").contains(field(&form, "op")));
+        local(&mut state, form.clone()).unwrap();
+        assert_eq!(state.series_feature(), Some(operation));
+        let action = json!({"op":operation});
+        assert!(state.recovery_request(&action).is_err());
+        let preview = prepare_current(&mut state, &rows[0], operation);
+        assert!(field(&preview, "html").contains(operation));
+        let expected = state.recovery_request(&action).unwrap();
+        assert_eq!(expected["object"]["id"], rows[0]["id"]);
+        assert_eq!(expected["value"], field(&form, "value"));
+        assert_eq!(expected["clear"], form["clear"] == "1");
+        assert!(state
+            .recovery_request(&json!({"op":operation,"value":"2098-02-01"}))
+            .is_err());
+        run(&mut state, "adSaveSeries");
+        assert_eq!(expected, state.recovery_request(&action).unwrap());
+        let mut changed = rows[0].clone();
+        match operation {
+            "accountDisable" => {
+                changed["enabled"] = json!(false);
+                changed["flags"] = json!(514);
+            }
+            "accountForceChange" => changed["mustChange"] = json!(true),
+            _ if form["clear"] == "1" => changed["accountExpiry"] = json!("never"),
+            _ => changed["accountUntil"] = json!("02/01/2098 à 00 h 00 UTC"),
+        }
+        let mut calls = 0;
+        let result = state
+            .run(&action, &[], &[], &mut |q| {
+                calls += 1;
+                if calls == 1 {
+                    assert_eq!(q, &expected);
+                    Ok(json!({"id":changed["id"],"verified":true,"message":"Vérifié"}))
+                } else {
+                    assert_eq!(q["op"], "detail");
+                    Ok(json!({"op":"detail","rows":[changed]}))
+                }
+            })
+            .unwrap();
+        assert_eq!(calls, 2);
+        assert_eq!(result["verified"], true);
+        assert!(state.recovery_request(&action).is_err());
+        prepare_current(&mut state, &rows[1], operation);
+        run(&mut state, "adStop");
+        assert!(state.recovery_request(&action).is_err());
+        run(&mut state, "adResumeSeries");
+        assert!(state.recovery_request(&action).is_err());
+        prepare_current(&mut state, &rows[1], operation);
+        assert_eq!(
+            state.recovery_request(&action).unwrap()["object"]["id"],
+            rows[1]["id"]
+        );
+        run(&mut state, "adSkip");
+        let report = run(&mut state, "adSaveSeries");
+        for label in [Step::Verified, Step::Skipped, Step::Excluded] {
+            assert!(field(&report, "export").contains(label.label()));
+        }
+        assert!(local(&mut state, json!({"op":"adResumeSeries"})).is_err());
+    }
+}
+
+#[test]
+fn invalid_or_ambiguous_series_never_start_or_resume() {
+    let mut state = State::default();
+    let rows = [enabled_user(0), enabled_user(1)];
+    read(&mut state, "list", &rows);
+    run(&mut state, "adPickResults");
+    for form in [
+        json!({"op":"adPlanExpiry","value":""}),
+        json!({"op":"adPlanExpiry","value":"2000-01-01"}),
+        json!({"op":"adPlanExpiry","value":"2099-02-29"}),
+        json!({"op":"adPlanExpiry","value":"2099-01-01","clear":"1"}),
+        json!({"op":"adPlanExpiry","value":"","clear":"0"}),
+        json!({"op":"adPlanExpiry","value":"","clear":"1","account":"exemple"}),
+        json!({"op":"adPlanDisable","key":"1"}),
+        json!({"op":"adPlanForceChange","value":"1"}),
+    ] {
+        assert!(local(&mut state, form).is_err());
+        assert!(!state.selection.in_series());
+    }
+    run(&mut state, "adPlanDisable");
+    prepare_current(&mut state, &rows[0], "accountDisable");
+    let result = state
+        .run(&json!({"op":"accountDisable"}), &[], &[], &mut |q| {
+            if q["action"] == "DirectoryEdit" {
+                return Ok(json!({"verified":true,"id":rows[0]["id"],"message":"Vérifié"}));
+            }
+            Ok(json!({"op":"detail","rows":[rows[0]]}))
+        })
+        .unwrap();
+    assert_eq!(result["verified"], false);
+    assert!(!field(&result, "html").contains("adResumeSeries"));
+    assert!(local(&mut state, json!({"op":"adResumeSeries"})).is_err());
+    assert!(local(&mut state, json!({"op":"adReviewNext"})).is_err());
+    assert!(state
+        .recovery_request(&json!({"op":"accountDisable"}))
+        .is_err());
+}
+
+#[test]
+fn series_excludes_renamed_and_non_ordinary_targets_before_confirmation() {
+    let mut state = State::default();
+    let mut rows = [enabled_user(0), enabled_user(1), enabled_user(2)];
+    rows[2]["pwdNever"] = json!(true);
+    read(&mut state, "list", &rows);
+    run(&mut state, "adPickResults");
+    run(&mut state, "adPlanForceChange");
+    rows[0]["mustChange"] = json!(true);
+    rows[1]["account"] = json!("autre");
+    for row in &rows[..2] {
+        review(&mut state, row);
+        assert!(state
+            .recovery_request(&json!({"op":"accountForceChange"}))
+            .is_err());
+    }
+    assert!(local(&mut state, json!({"op":"adReviewNext"})).is_err());
+}
+
+#[test]
+fn archived_alerts_count_only_the_last_occurrence_and_combine_with_search() {
+    let mut state = State::default();
+    let mut user_two = enabled_user(2);
+    user_two["accountExpiry"] = json!("soon");
+    read(&mut state, "list", &[user(1), user_two]);
+    let mut resolved = enabled_user(1);
+    resolved["locked"] = json!(false);
+    read(&mut state, "list", &[resolved]);
+    run(&mut state, "archive");
+    let result = local(&mut state, json!({"op":"archiveFilter","column":"any"})).unwrap();
+    let html = field(&result, "html");
+    for text in [
+        "Au moins une alerte · 1",
+        "Verrouillés · 1",
+        "Échéance sous 14 jours · 1",
+        "Désactivés · 0",
+        "exemple-002",
+    ] {
+        assert!(html.contains(text), "{text}");
+    }
+    assert!(!html.contains("exemple-001"));
+    let empty = local(
+        &mut state,
+        json!({"op":"archiveFilter","column":"0","filter":"exemple-001"}),
+    )
+    .unwrap();
+    assert!(field(&empty, "html").contains("Aucun objet correspondant"));
+}
+
+#[test]
+fn closing_stopped_series_releases_the_feature_gate_and_requires_a_new_card() {
+    let mut state = State::default();
+    let row = enabled_user(0);
+    read(&mut state, "list", std::slice::from_ref(&row));
+    run(&mut state, "adPickResults");
+    run(&mut state, "adPlanDisable");
+    prepare_current(&mut state, &row, "accountDisable");
+    let stopped = run(&mut state, "adStop");
+    assert!(field(&stopped, "html").contains(r#"class="soft" data-op="adDismiss""#));
+    assert!(state
+        .recovery_request(&json!({"op":"accountDisable"}))
+        .is_err());
+    run(&mut state, "adDismiss");
+    assert_eq!(state.series_feature(), None);
+    let unlock = json!({"op":"accountUnlock"});
+    assert!(state.recovery_request(&unlock).is_err());
+    local(&mut state, json!({"op":"peek","key":"0"})).unwrap();
+    state
+        .run(&json!({"op":"detail"}), &[], &[], &mut |_| {
+            Ok(json!({"op":"detail","rows":[row]}))
+        })
+        .unwrap();
+    assert!(state.recovery_request(&unlock).is_ok());
+    assert_eq!(state.series_feature(), None);
+    assert!(state.edit_plan.is_none());
+}

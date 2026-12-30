@@ -2,6 +2,7 @@
 //! native, liée à la branche et à la fiche courantes, est exécutable.
 use super::*;
 mod attributes;
+mod multi;
 use crate::{directory::account_edit as edits, studio::escape as e};
 use std::time::{Duration, Instant};
 const EXPIRED: &str = "Aperçu absent ou expiré. Vérifiez à nouveau l’intervention.";
@@ -9,6 +10,9 @@ pub(super) struct Draft {
     request: Value,
     created: Instant,
     branch: usize,
+    waiting: bool,
+    completed: Vec<Value>,
+    remaining: Vec<Value>,
 }
 
 fn target(row: &Value) -> Value {
@@ -16,7 +20,7 @@ fn target(row: &Value) -> Value {
 }
 
 impl State {
-    fn undo_target(&self, b: &Branch) -> Option<Value> {
+    pub(super) fn undo_target(&self, b: &Branch) -> Option<Value> {
         use crate::directory::ou_undo::WINDOW;
         if self.branch == 0
             || !group_lifecycle::creatable(b)
@@ -53,6 +57,7 @@ impl State {
             .as_ref()
             .filter(|d| {
                 self.tab == "search"
+                    && !d.waiting
                     && d.branch == self.branch
                     && d.request["operation"] == op
                     && d.created.elapsed() < Duration::from_secs(120)
@@ -98,8 +103,8 @@ impl State {
         let op = edits::operation(verb).filter(|v| *v != verb).ok_or(STALE)?;
         let form = input.as_object().ok_or(STALE)?;
         let allowed: &[&str] = match op {
-            "userMove" => &["destination"],
-            "ouCreate" => &["name", "description"],
+            "userMove" => &["destination", "value"],
+            "ouCreate" => &["name", "description", "requireParentDenial"],
             "directoryEdit" => &["field", "value", "clear"],
             "accountExpiry" => &["value", "clear"],
             _ => &[],
@@ -108,6 +113,7 @@ impl State {
             .iter()
             .any(|(k, v)| !v.is_string() || k != "op" && !allowed.contains(&k.as_str()))
             || form.get("clear").is_some_and(|v| v != "1")
+            || form.get("requireParentDenial").is_some_and(|v| v != "1")
         {
             return Err(STALE.into());
         }
@@ -141,6 +147,9 @@ impl State {
         };
         let mut req = json!({"action":"DirectoryEditInspect","operation":op,"object":object,"field":field(input,"field"),"value":value,"clear":clear,"snapshot":null});
         if op == "userMove" {
+            if form.get("value").is_some_and(|raw| raw != value) {
+                return Err("Retirez les espaces en début ou fin de nom commun.".into());
+            }
             let index = field(input, "destination")
                 .parse::<usize>()
                 .map_err(|_| STALE)?;
@@ -150,18 +159,24 @@ impl State {
             }
             req["destination"] = json!({"dn":dest.dn,"id":dest.guid});
         }
+        if op == "ouCreate" && input["requireParentDenial"] == "1" {
+            req["requireParentDenial"] = json!(true);
+        }
         let request = edits::preview(req, read)?;
         self.edit_plan = Some(Draft {
             request,
             branch: self.branch,
             created: Instant::now(),
+            waiting: false,
+            completed: Vec::new(),
+            remaining: Vec::new(),
         });
         Ok(())
     }
 
     pub(super) fn execute_edit(&mut self, input: &Value, read: &mut Read) -> Data {
         let plan = self.recovery_request(input)?;
-        self.edit_plan = None;
+        let mut draft = self.edit_plan.take().ok_or(EXPIRED)?;
         let create = plan["operation"] == "ouCreate";
         let deleting = plan["operation"] == "ouDelete";
         if !create && !deleting {
@@ -232,8 +247,28 @@ impl State {
                     .as_ref()
                     .is_some_and(|row| edits::matches_detail(&plan, row))
             {
+                verified = false;
                 self.close();
-                message.push_str(" La fiche n’est pas encore à jour ou reste indisponible. Actualisez après réplication.");
+                message.push_str(" La fiche n’est pas encore à jour ou reste indisponible. Actualisez après réplication sans relancer la modification.");
+            }
+        }
+        if !draft.remaining.is_empty() || !draft.completed.is_empty() {
+            if verified && self.detail.is_some() {
+                draft.completed.push(plan);
+                let _ = write!(
+                    message,
+                    " Corrections vérifiées · {} sur {}.",
+                    draft.completed.len(),
+                    draft.completed.len() + draft.remaining.len()
+                );
+                if !draft.remaining.is_empty() {
+                    draft.request = draft.remaining.remove(0);
+                    draft.waiting = true;
+                    draft.created = Instant::now();
+                    self.edit_plan = Some(draft);
+                }
+            } else {
+                message.push_str(" Brouillon arrêté. Aucun autre champ ne sera envoyé. Les corrections déjà vérifiées restent en place.");
             }
         }
         Ok(json!({"verified":verified,"message":message,"failed":failed}))
@@ -280,14 +315,18 @@ impl State {
         }
         let _ = write!(
             out,
-            r#"</select></label><button class="outline" data-op="prepareUserMove"{}>Vérifier le déplacement</button>
-            <small>Dépliez les branches dans l’arbre pour charger les destinations. Le compte conserve son nom.</small></form></details>"#,
+            r#"</select></label><label class="field"><span>Nouveau nom commun (CN) · facultatif</span><input name="value" maxlength="64" autocomplete="off" placeholder="Conserver le nom actuel"></label>
+            <button class="outline" data-op="prepareUserMove"{}>Vérifier le déplacement</button>
+            <small>Dépliez les branches pour charger les destinations. L’identifiant de connexion reste inchangé. Le nouveau nom éventuel prend effet en même temps que le déplacement.</small></form></details>"#,
             if choices == 0 { " disabled" } else { "" }
         );
     }
 
     pub(super) fn edit_tools(&self, out: &mut String) {
         if let Some(d) = &self.edit_plan {
+            if d.multi_panel(out) {
+                return;
+            }
             let op = field(&d.request, "operation");
             let Ok(question) = edits::question(&d.request) else {
                 return;
@@ -312,6 +351,8 @@ impl State {
             <p class="mono">{}</p><form>
             <label class="field"><span>Nom de l’unité</span><input name="name" maxlength="64" required autocomplete="off"></label>
             <label class="field"><span>Description facultative</span><input name="description" maxlength="256" autocomplete="off"></label>
+            <label><input type="checkbox" name="requireParentDenial" value="1"> Exiger que le parent refuse déjà la suppression de ses enfants</label>
+            <small>La console contrôle les protections existantes sans changer les permissions. Le parent seul ne suffit pas à protéger la nouvelle unité.</small>
             <button class="outline" data-op="prepareOuCreate">Vérifier la création</button></form></details>"#,
             e(group_lifecycle::parent(b))
         );
@@ -344,6 +385,7 @@ impl State {
           <button class="outline" data-op="prepareDirectoryEdit">Vérifier la correction</button>
           <small>Un champ par intervention. Pour effacer sa valeur, laissez la saisie vide et cochez la case.</small>
           </form></details>"#);
+        multi::form(out, row);
         if row["kind"] == "group" {
             return;
         }
@@ -365,6 +407,7 @@ impl State {
 #[cfg(test)]
 mod tests {
     use super::*;
+    mod multi;
     const ID: &str = "abbbbbbb-1111-4333-8444-aaaaaaaaaaaa";
     const OTHER: &str = "11111111-2222-4333-8444-555555555555";
     fn row() -> Value {

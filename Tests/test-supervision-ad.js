@@ -71,6 +71,10 @@ function bridge(){
    if(action==='Studio'&&v.module==='Annuaire'){
     return answer({module:'Annuaire',revision,html:'<section class="card ad-desk"><h2>Espace local</h2></section>',supervisionBridge:adPayload})
    }
+   if(action==='RefreshAdMetrics'){
+    if(v.revision!==revision||!['widgets','probes'].includes(v.family))return answer({},false);
+    (window.refreshes??=[]).push(v.family);return answer({supervisionBridge:adPayload,message:'Relevé terminé'})
+   }
    if(action==='SaveSupervision'){
     supervision=structuredClone(v.supervision);window.saved=supervision;return answer({supervision})
    }
@@ -106,6 +110,13 @@ function bridge(){
   // Le catalogue doit être prêt dès le premier inventaire, avant toute ouverture de l’annuaire.
   assert.equal(await page.evaluate(()=>window.requests.includes('Studio')),false);
 
+  await button('Relire les widgets AD expirés').click();await ready();
+  await button('Recalculer les sondes').click();await ready();
+  assert.deepEqual(await page.evaluate(()=>window.refreshes),['widgets','probes']);
+  await prefs(['ldapSearch','adProbes']);
+  assert.equal(await button('Relire les widgets AD expirés').count(),0);
+  assert.equal(await button('Recalculer les sondes').count(),0);
+  await prefs([]);
   // Personnaliser le tableau et ajouter les widgets AD (valide + expiré) et la sonde d’inventaire.
   await page.click('#sv-edit');
   for(const [metric,expectedTitle] of [

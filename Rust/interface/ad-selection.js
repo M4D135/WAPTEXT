@@ -30,7 +30,7 @@
    heading.scrollIntoView({block:'nearest'});
    return
   }
-  if(!action)return;
+  if(!action||root.querySelector('.ad-edit-plan,.ad-group-plan'))return;
   const scroll=root.querySelector('.ad-results');
   const same=[...root.querySelectorAll('.ad-selection button[data-op]')].find(
    b=>!b.disabled&&b.dataset.op===action.op&&b.dataset.key===action.key);

@@ -390,7 +390,7 @@ pub(super) fn constat_diff(before: &Value, after: &Value) -> Option<ConstatDiff>
 
 // Une affectation déclarée est indépendante du dernier utilisateur observé.
 // Les deux extrémités proviennent des copies AD. Un nom ambigu exige un GUID.
-fn resolve<'a>(doc: &'a Value, kind: &str, key: &str) -> Result<&'a Value, String> {
+pub(super) fn resolve<'a>(doc: &'a Value, kind: &str, key: &str) -> Result<&'a Value, String> {
     let mut ids = BTreeMap::new();
     for s in list(doc, "snapshots") {
         for r in list(s, "rows") {
@@ -412,7 +412,7 @@ fn resolve<'a>(doc: &'a Value, kind: &str, key: &str) -> Result<&'a Value, Strin
     }
     Ok(row)
 }
-fn association_plan(doc: &Value, lines: &str) -> Data {
+fn association_plan(doc: &Value, lines: &str, keep: bool) -> Data {
     let mut proposed = BTreeMap::new();
     let mut preview = String::new();
     for line in lines.lines().map(str::trim).filter(|s| !s.is_empty()) {
@@ -425,11 +425,29 @@ fn association_plan(doc: &Value, lines: &str) -> Data {
         if proposed.contains_key(id) || proposed.len() >= 100 {
             return Err("Maximum 100 postes distincts. Un poste ne peut figurer deux fois.".into());
         }
-        let old = list(&doc["links"][0], "rows")
+        let existing = list(&doc["links"][0], "rows")
             .iter()
-            .find(|r| r["pc"]["id"] == id)
+            .find(|r| r["pc"]["id"] == id);
+        let old = existing
             .map(|r| field(&r["user"], "account"))
             .unwrap_or("—");
+        if let Some(pair) = existing.filter(|r| r["user"]["id"] != person["id"]) {
+            let _ = writeln!(
+                preview,
+                "Conflit · {} est déjà affecté à {} · {}.",
+                field(pc, "name"),
+                old,
+                if keep {
+                    "déclaration conservée"
+                } else {
+                    "remplacement proposé"
+                }
+            );
+            if keep {
+                proposed.insert(id, pair.clone());
+                continue;
+            }
+        }
         let _ = writeln!(
             preview,
             "{} · {} → {} ({})",
@@ -502,7 +520,22 @@ impl State {
                     }
                     format!("{user};{pc}")
                 };
-                pending = Some(("deskImportApply", association_plan(doc, &lines)?));
+                pending = Some((
+                    "deskImportApply",
+                    association_plan(
+                        doc,
+                        &lines,
+                        op == "deskImport" && field(input, "conflicts") == "keep",
+                    )?,
+                ));
+            }
+            "deskUnassign" => {
+                let mut entries = list(&doc["links"][0], "rows").to_vec();
+                let n = key(input)?;
+                let pair = entries.get(n).ok_or(STALE)?;
+                let preview=format!("Retirer l’affectation locale de {} à {} ?\n{}\nL’annuaire et les observations ne changent pas.",field(&pair["pc"],"name"),field(&pair["user"],"account"),field(&pair["pc"],"dn"));
+                entries.remove(n);
+                pending = Some(("deskImportApply", json!({"rows":entries,"preview":preview})));
             }
             "deskUndo" => {
                 let previous = list(doc, "links")
@@ -991,4 +1024,38 @@ pub(super) fn procedure_report(doc: &Value) -> String {
         .map(run_report)
         .collect::<Vec<_>>()
         .join("\n")
+}
+
+#[cfg(test)]
+mod assignment_tests {
+    use super::*;
+    #[test]
+    fn conflicts_can_be_kept_replaced_and_removed_with_confirmation() {
+        let a = json!({"id":"a","kind":"user","account":"ancien"});
+        let b = json!({"id":"b","kind":"user","account":"nouveau"});
+        let c = json!({"id":"c","kind":"computer","name":"Poste"});
+        let mut doc =
+            json!({"snapshots":[{"rows":[a,b,c]}],"links":[{"rows":[{"pc":c,"user":a}]}]});
+        let keep = association_plan(&doc, "nouveau;Poste", true).unwrap();
+        assert_eq!(keep["rows"][0]["user"], a);
+        assert!(field(&keep, "preview").contains("Conflit"));
+        let replace = association_plan(&doc, "nouveau;Poste", false).unwrap();
+        assert_eq!(replace["rows"][0]["user"], b);
+        let state = State::default();
+        let index = Index::new(&[]);
+        let input = json!({"op":"deskUnassign","key":"0"});
+        let (modified, _, pending) = state
+            .support_action(&mut doc, &input, None, &index)
+            .unwrap();
+        assert!(!modified);
+        assert_eq!(doc["links"][0]["rows"][0]["user"], a);
+        state
+            .support_action(&mut doc, &json!({"op":"deskImportApply"}), pending, &index)
+            .unwrap();
+        assert_eq!(doc["links"][0]["rows"], json!([]));
+        assert_eq!(doc["links"][1]["rows"][0]["user"], a);
+        assert!(state
+            .support_action(&mut doc, &input, None, &index)
+            .is_err());
+    }
 }

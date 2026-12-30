@@ -78,7 +78,7 @@ impl State {
                     || !raw["latest"].is_string()
                     || !raw["pdcKnown"].is_boolean()
                     || !raw["rows"].as_array().is_some_and(|rows| {
-                        (1..=2).contains(&rows.len())
+                        (1..=16).contains(&rows.len())
                             && rows.iter().all(|v| {
                                 !field(v, "source").is_empty()
                                     && v["pdc"].is_boolean()
@@ -105,7 +105,7 @@ impl State {
         {
             return;
         }
-        out.push_str(r#"<div class="ad-logons"><div class="actions"><button type="button" class="outline" data-op="lastLogons">Vérifier la dernière connexion</button><small>Contrôleur de session et émulateur PDC uniquement</small></div>"#);
+        out.push_str(r#"<div class="ad-logons"><div class="actions"><button type="button" class="outline" data-op="lastLogons">Vérifier la dernière connexion</button><small>Contrôleurs du domaine identifiés par Windows · 16 au maximum</small></div>"#);
         logon_sources(out, &row["logonSources"]);
         out.push_str(r#"</div><div class="ad-lockouts">"#);
         self.lockout_results(row, out);
@@ -141,6 +141,13 @@ impl State {
         let Some(rows) = audit["rows"].as_array() else {
             return;
         };
+        if let Some(last) = audit["lastBad"].as_str() {
+            let count = audit["badCount"]
+                .as_u64()
+                .map(|n| n.to_string())
+                .unwrap_or_else(|| "inconnu".into());
+            let _=write!(out,"<p>Dernier refus de mot de passe observé · {} · compteur courant de cette source · {count}</p><small>La proximité temporelle ne permet pas de déduire la cause du verrouillage. Le compteur est propre au contrôleur.</small>",e(last));
+        }
         let source = match audit["pdc"].as_bool() {
             Some(true) => "Émulateur PDC",
             Some(false) => "PDC non identifié, repli sur le contrôleur de session",
@@ -173,8 +180,12 @@ impl State {
                 };
                 let _ = write!(
                     out,
-                    "<tr><td>{}</td><td>{}</td></tr>",
+                    "<tr><td>{}{}</td><td>{}</td></tr>",
                     e(field(item, "when")),
+                    item["nearby"]
+                        .as_u64()
+                        .map(|n| format!(" · refus {n} s avant"))
+                        .unwrap_or_default(),
                     e(caller)
                 );
             }
@@ -210,7 +221,8 @@ fn logon_sources(out: &mut String, view: &Value) {
         let role = match (i, row["pdc"] == true) {
             (0, true) => "Session et PDC",
             (0, false) => "Session",
-            _ => "Émulateur PDC",
+            (_, true) => "Émulateur PDC",
+            _ => "Domaine",
         };
         let value = match field(row, "when") {
             "" if row["unavailable"] == true => "Lecture indisponible ou identité non confirmée",
@@ -226,7 +238,10 @@ fn logon_sources(out: &mut String, view: &Value) {
     }
     out.push_str("</ul>");
     if view["pdcKnown"] != true {
-        out.push_str("<p>PDC non identifié. Seul le contrôleur de session a été consulté.</p>");
+        out.push_str("<p>PDC non identifié.</p>");
+    }
+    if view["locatorComplete"] != true {
+        out.push_str("<p>Liste des contrôleurs incomplète.</p>");
     }
     out.push_str("<small>Chaque contrôleur conserve sa propre date. Une connexion plus récente peut exister sur un autre contrôleur.</small></div>");
 }

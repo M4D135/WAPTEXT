@@ -19,6 +19,8 @@ pub(super) const SYMBOLS: i32 = 107;
 pub(super) const GENERATE: i32 = 108;
 pub(super) const SHOW: i32 = 109;
 pub(super) const PREVIEW: i32 = 110;
+pub(super) const SAVE: i32 = 111;
+pub(super) const SCORE: i32 = 112;
 pub(super) const TIMER: usize = 0x7051;
 
 #[derive(Default)]
@@ -35,8 +37,47 @@ pub(super) unsafe fn setup(dialog: HWND) -> bool {
         return false;
     };
     SendMessageW(length, EM_SETLIMITTEXT, Some(WPARAM(2)), None);
-    CheckDlgButton(dialog, SYMBOLS, BST_CHECKED).is_ok()
+    let (size, symbols) = crate::prefs::generator_profile(None).unwrap_or((24, true));
+    SetDlgItemInt(dialog, LENGTH, size as u32, false).is_ok()
+        && CheckDlgButton(
+            dialog,
+            SYMBOLS,
+            if symbols { BST_CHECKED } else { BST_UNCHECKED },
+        )
+        .is_ok()
         && SetWindowSubclass(preview, Some(paint), 2, 0).as_bool()
+}
+
+pub(super) unsafe fn score(dialog: HWND) {
+    // Une lecture bornée sans nettoyage réentrant pendant EN_CHANGE.
+    let Ok(edit) = GetDlgItem(Some(dialog), NEW) else {
+        return;
+    };
+    let size = GetWindowTextLengthW(edit);
+    let status = if size > 0 && size as usize <= LIMIT {
+        let mut words = Zeroizing::new(vec![0u16; size as usize + 1]);
+        if GetWindowTextW(edit, words.as_mut_slice()) == size {
+            super::super::password::generator::composition(&words[..size as usize])
+        } else {
+            ""
+        }
+    } else {
+        ""
+    };
+    let _ = SetDlgItemTextW(dialog, SCORE, &HSTRING::from(status));
+}
+
+unsafe fn save_rules(dialog: HWND) -> &'static str {
+    let size = GetDlgItemInt(dialog, LENGTH, None, false) as usize;
+    if !(16..=64).contains(&size) {
+        return "Choisissez une longueur de 16 à 64 caractères.";
+    }
+    let symbols = IsDlgButtonChecked(dialog, SYMBOLS) == BST_CHECKED.0;
+    if crate::prefs::generator_profile(Some((size, symbols))).is_ok() {
+        "Règles enregistrées pour les prochaines réinitialisations. Le domaine reste décisionnaire."
+    } else {
+        "Enregistrement des règles non confirmé. Saisie inchangée."
+    }
 }
 
 unsafe extern "system" fn paint(
@@ -159,10 +200,13 @@ impl Reset {
     }
 
     pub(super) unsafe fn command(&self, dialog: HWND, action: i32) {
-        let status = if action == GENERATE {
-            self.generate(dialog)
-        } else {
-            self.preview(dialog)
+        let status = match action {
+            GENERATE => self.generate(dialog),
+            SAVE => {
+                self.hide(dialog);
+                save_rules(dialog)
+            }
+            _ => self.preview(dialog),
         };
         let _ = SetDlgItemTextW(dialog, STATUS, &HSTRING::from(status));
     }
@@ -174,7 +218,7 @@ mod tests {
 
     unsafe fn check_controls(hwnd: HWND, prompt: &Prompt) -> bool {
         let click = |id: i32| SendMessageW(hwnd, WM_COMMAND, Some(WPARAM(id as usize)), None);
-        if ![GENERATE, SHOW, LENGTH, SYMBOLS, PREVIEW]
+        if ![GENERATE, SHOW, LENGTH, SYMBOLS, PREVIEW, SCORE, SAVE]
             .into_iter()
             .all(|id| GetDlgItem(Some(hwnd), id).is_ok() != prompt.change)
         {
@@ -198,6 +242,7 @@ mod tests {
         click(GENERATE);
         if !collect(hwnd, false).is_ok_and(|v| v.new.len() == 24 && v.must_change)
             || prompt.reset.visible.get()
+            || !GetDlgItem(Some(hwnd), SCORE).is_ok_and(|c| GetWindowTextLengthW(c) > 0)
         {
             return false;
         }

@@ -77,7 +77,44 @@ pub(super) fn field_rights(out: &mut String, row: &Value) {
     } else if kind == "group" {
         add("member", "Membres directs du groupe");
     }
-    out.push_str("</tbody></table></div><small>La modification de l’objet reste soumise aux règles du serveur et aux contrôles de la console. Le droit de réinitialiser un mot de passe n’est pas déduit de ces champs.</small></details>");
+    out.push_str("</tbody></table></div>");
+    let mut origins = Vec::new();
+    if kind == "group" {
+        origins.push(("Ajouter ou retirer un compte", &row["fieldRights"]["member"],"Le contrôle porte sur les membres du groupe. Les comptes protégés et les groupes imbriqués restent exclus."));
+    } else {
+        origins.push((
+            "Activer ou désactiver",
+            &row["delegation"]["enable"],
+            "Le compte doit aussi satisfaire les protections de la console et du serveur.",
+        ));
+        if kind == "user" {
+            origins.push((
+                "Déverrouiller",
+                &row["delegation"]["unlock"],
+                "Une relecture doit confirmer le verrouillage actuel.",
+            ));
+            origins.push((
+                "Fixer une échéance",
+                &row["fieldRights"]["accountExpires"],
+                "La date et l’état du compte sont relus avant confirmation.",
+            ));
+            origins.push((
+                "Imposer un changement de mot de passe",
+                &row["fieldRights"]["pwdLastSet"],
+                "La réinitialisation relève d’un droit distinct.",
+            ));
+        }
+    }
+    out.push_str("<h4>Conséquences pour cette fiche</h4><ul>");
+    for (title, hint, why) in origins {
+        let signal = match hint.as_bool() {
+            Some(true) => "écriture signalée",
+            Some(false) => "écriture non signalée",
+            None => "délégation indéterminée",
+        };
+        let _ = write!(out, "<li><strong>{title}</strong> · {signal}. {why}</li>");
+    }
+    out.push_str("</ul><small>La modification de l’objet reste soumise aux règles du serveur et aux contrôles de la console. Le droit de réinitialiser un mot de passe n’est pas déduit de ces champs.</small></details>");
 }
 
 #[cfg(test)]
@@ -153,31 +190,49 @@ impl State {
     }
 
     pub(super) fn explain_group(&mut self, input: &Value, query: &mut Read) -> Result<(), String> {
-        let row = self.recovery_object().filter(account_card).ok_or(STALE)?;
+        let row = self.recovery_object().ok_or(STALE)?;
+        let reverse = row["kind"] == "group" && relation_in_scope(field(&row, "dn"));
+        let target_kind = if reverse {
+            match field(input, "targetKind") {
+                "user" => "user",
+                "computer" => "computer",
+                _ => return Err(STALE.into()),
+            }
+        } else if account_card(&row) {
+            "group"
+        } else {
+            return Err(STALE.into());
+        };
         let term = field(input, "lookup");
-        if input.as_object().map(|o| o.len()) != Some(2)
+        if input.as_object().map(|o| o.len()) != Some(if reverse { 3 } else { 2 })
             || term.is_empty()
             || term.chars().count() > 128
             || term.chars().any(char::is_control)
         {
-            return Err("Indiquez le nom exact ou l’identifiant du groupe.".into());
+            return Err("Indiquez un nom exact ou un identifiant unique.".into());
         }
         let detail = self.detail.as_mut().ok_or(STALE)?;
         detail["nested"] = Value::Null;
         let reply = query(
-            &json!({"action":"DirectoryBrowse","op":"list","base":"","kind":"group",
+            &json!({"action":"DirectoryBrowse","op":"list","base":"","kind":target_kind,
             "query":term,"prefix":false,"recursive":true}),
         )?;
         let (found, warning) = rows(reply, "list", "")?;
         if found.len() != 1
             || !warning.is_empty()
-            || found[0]["kind"] != "group"
+            || found[0]["kind"] != target_kind
             || !relation_in_scope(field(&found[0], "dn"))
+            || field(&found[0], "id").eq_ignore_ascii_case(field(&row, "id"))
         {
-            return Err("Appartenance indéterminée. Groupe absent, ambigu ou inaccessible. Essayez son GUID dans le périmètre géré.".into());
+            return Err("Appartenance indéterminée. Objet absent, ambigu ou inaccessible. Essayez son GUID dans le périmètre géré.".into());
         }
-        let mut reply = groups::read_paths(&row, "groups", query)?;
-        reply["explain"] = json!({"id":found[0]["id"],"dn":found[0]["dn"]});
+        let (member, group) = if reverse {
+            (&found[0], &row)
+        } else {
+            (&row, &found[0])
+        };
+        let mut reply = groups::read_paths_to(member, "groups", Some(group), query)?;
+        reply["explain"] = json!({"id":group["id"],"dn":group["dn"],"member":member["dn"]});
         detail["nested"] = reply;
         Ok(())
     }
@@ -301,11 +356,31 @@ pub(super) fn summary(out: &mut String, row: &Value) {
     if let Some(target) = reply.get("explain") {
         let _ = write!(
             out,
-            r#"<div class="note" role="status"><h4>Appartenance · {}</h4>"#,
-            e(field(target, "dn"))
+            r#"<div class="note" role="status"><h4>Appartenance · {} → {}</h4><small>{}</small><br>"#,
+            e(field(target, "member")),
+            e(field(target, "dn")),
+            e(field(reply, "when"))
         );
         links.show(out, field(target, "id"), field(target, "dn"));
+        if let Some(link) = links
+            .by_id
+            .get(field(target, "id"))
+            .filter(|l| l.dn.eq_ignore_ascii_case(field(target, "dn")))
+        {
+            if matches!(link.role, "Principal" | "Indirect via le groupe principal") {
+                out.push_str("<p>Le groupe principal est lié au compte par SID. Il ne peut pas être retiré comme membre direct.</p>");
+            } else {
+                out.push_str(if reply["chainConfirmed"] == true {
+                    "<p>Le contrôleur confirme également ce lien par recherche transitive sur le compte.</p>"
+                } else {
+                    "<p>Confirmation transitive indisponible. Relisez le compte et le groupe avant de conclure.</p>"
+                });
+            }
+        }
         out.push_str("</div>");
+        if row["kind"] == "group" {
+            return;
+        }
     }
     if account_card(row) {
         if let Some(group) = links.by_id.values().find(|link| link.role == "Principal") {
@@ -366,7 +441,44 @@ pub(super) fn comparison(out: &mut String, a: &Value, b: &Value) {
         out.push_str("<p>Aucun groupe vérifié pour ces deux lectures.</p>");
         return;
     }
-    out.push_str(r#"<div class="ws-scroll"><table><thead><tr><th>Groupe</th><th>A</th><th>B</th></tr></thead><tbody>"#);
+    let classify = |id: &str| match (left.by_id.get(id), right.by_id.get(id)) {
+        (Some(a), Some(b)) if !a.dn.eq_ignore_ascii_case(b.dn) => 4,
+        (Some(a), Some(b)) if a.role != b.role || a.path != b.path => 1,
+        (Some(_), Some(_)) => 0,
+        (Some(a), None)
+            if !right.unknown
+                && !right
+                    .by_id
+                    .values()
+                    .any(|b| b.dn.eq_ignore_ascii_case(a.dn)) =>
+        {
+            2
+        }
+        (None, Some(b))
+            if !left.unknown && !left.by_id.values().any(|a| a.dn.eq_ignore_ascii_case(b.dn)) =>
+        {
+            3
+        }
+        _ => 4,
+    };
+    let labels = [
+        "Même chemin",
+        "Chemins différents",
+        "A seulement",
+        "B seulement",
+        "Indéterminé",
+    ];
+    let mut counts = [0usize; 5];
+    for id in &ids {
+        counts[classify(id)] += 1;
+    }
+    out.push_str(r#"<div class="actions">"#);
+    for (label, count) in labels.iter().zip(counts) {
+        if count > 0 {
+            let _ = write!(out, r#"<span class="tag">{label} · {count}</span>"#);
+        }
+    }
+    out.push_str(r#"</div><div class="ws-scroll"><table><thead><tr><th>Groupe</th><th>A</th><th>B</th><th>Observation</th></tr></thead><tbody>"#);
     for id in ids {
         let name = link(id).dn;
         let _ = write!(
@@ -377,7 +489,7 @@ pub(super) fn comparison(out: &mut String, a: &Value, b: &Value) {
         left.show(out, id, name);
         out.push_str("</td><td>");
         right.show(out, id, name);
-        out.push_str("</td></tr>");
+        let _ = write!(out, "</td><td>{}</td></tr>", labels[classify(id)]);
     }
     out.push_str("</tbody></table></div><small>Seuls les groupes à privilèges reconnus sont signalés. Cette lecture ne calcule aucun droit effectif.</small>");
 }

@@ -48,9 +48,49 @@ pub(in crate::directory) fn generate(length: usize, symbols: bool) -> Option<Zer
     None
 }
 
+// Indice de composition uniquement. Ni estimation de robustesse, ni
+// validation de la stratégie du domaine. N’expose aucune valeur saisie.
+pub(in crate::directory) fn composition(words: &[u16]) -> &'static str {
+    let mut groups = 0u8;
+    let mut length = 0;
+    for scalar in char::decode_utf16(words.iter().copied()) {
+        let Ok(ch) = scalar else {
+            return "Composition indisponible";
+        };
+        length += 1;
+        groups |= if ch.is_lowercase() {
+            1
+        } else if ch.is_uppercase() {
+            2
+        } else if ch.is_numeric() {
+            4
+        } else if !ch.is_alphanumeric() && !ch.is_whitespace() && !ch.is_control() {
+            8
+        } else {
+            0
+        };
+    }
+    match (length, groups.count_ones()) {
+        (0, _) => "",
+        (0..=15, _) => "Composition · longueur inférieure à 16 caractères",
+        (_, 0..=2) => "Composition · diversité limitée",
+        (_, 3) => "Composition · trois types de caractères",
+        _ => "Composition · quatre types de caractères",
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn composition_reveals_no_input_or_length_above_the_threshold() {
+        assert_eq!(composition(&[]), "");
+        assert_eq!(composition(&[0xD800]), "Composition indisponible");
+        assert!(composition(&[65; 15]).contains("inférieure"));
+        assert!(composition(&[65; 16]).contains("limitée"));
+        assert_eq!(composition(&[65; 16]), composition(&[98; 100]));
+    }
+
     #[test]
     fn rejects_invalid_lengths_and_returns_only_requested_classes() {
         for length in [0, 15, 65, usize::MAX] {
@@ -62,6 +102,7 @@ mod tests {
                 assert_eq!(output.len(), length + 1);
                 assert!(output[length] == 0);
                 let body = &output[..length];
+                assert!(composition(body).contains(if symbols { "quatre" } else { "trois" }));
                 assert!(body.iter().all(|&x| x < 128
                     && (LETTERS_DIGITS.contains(&(x as u8))
                         || (symbols && SYMBOLS.contains(&(x as u8))))));

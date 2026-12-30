@@ -140,6 +140,7 @@ pub(super) struct Request {
     pub(super) id: Option<String>,
     identity: Option<[u8; 16]>,
     pub(super) nested: Option<Direction>,
+    pub(super) explain: Option<(String, String)>,
     ldap: Option<String>,
     exact_dn: Option<String>,
     query: String,
@@ -173,7 +174,7 @@ impl Request {
             "list" => &["base", "kind", "query", "prefix", "recursive"],
             "identity" if o.len() == 4 => &["kind", "id"],
             "detail" => &["dn", "kind", "id"],
-            "nestedGroups" => &["dn", "kind", "id", "key"],
+            "nestedGroups" => &["dn", "kind", "id", "key", "explain"],
             _ => return Err(BAD.into()),
         };
         if o.keys().any(|k| {
@@ -221,6 +222,24 @@ impl Request {
         } else {
             None
         };
+        let explain = match o.get("explain") {
+            Some(target) => {
+                let dn = target["dn"].as_str().ok_or(BAD)?;
+                let group = target["id"].as_str().ok_or(BAD)?;
+                object_guid(group)?;
+                if target.as_object().map(|v| v.len()) != Some(2)
+                    || nested != Some(Direction::Groups)
+                    || !matches!(kind, Kind::User | Kind::Computer)
+                    || !in_scope(dn, true)
+                    || dn.eq_ignore_ascii_case(base)
+                    || id.as_deref().is_none_or(|v| v.eq_ignore_ascii_case(group))
+                {
+                    return Err(BAD.into());
+                }
+                Some((dn.to_owned(), group.to_ascii_lowercase()))
+            }
+            None => None,
+        };
         let raw = string("query")?;
         let query = raw.trim();
         let prefix = boolean("prefix")?;
@@ -246,6 +265,7 @@ impl Request {
             id,
             identity,
             nested,
+            explain,
             ldap,
             exact_dn: exact_dn.map(str::to_owned),
             query: query.to_owned(),

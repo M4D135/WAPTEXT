@@ -31,6 +31,44 @@ pub(super) fn direct_membership(
 }
 
 impl State {
+    // L'écriture du mot de passe est déjà vérifiée sur le contrôleur.
+    // Ne proposer la suite que si la fiche relue concorde et reste verrouillée.
+    pub(super) fn after_password(
+        &mut self,
+        req: &Value,
+        receipt: &Value,
+        message: &mut String,
+    ) -> bool {
+        let before = &req["object"];
+        let Some(row) = self.detail.as_mut() else {
+            return false;
+        };
+        let reset = req["operation"] == "passwordReset";
+        let stamp = |value: &Value| field(value, "pwdStamp").parse::<u64>().ok();
+        let matches_stamp = match receipt["mustChange"].as_bool() {
+            Some(true) => reset && row["pwdStamp"] == "0",
+            Some(false) => stamp(row)
+                .zip(stamp(before))
+                .is_some_and(|(new, old)| new > old),
+            None => false,
+        };
+        if !field(row, "localWarning").is_empty()
+            || !directory::password::eligible(row)
+            || ["id", "kind", "dn", "account", "name", "flags"]
+                .iter()
+                .any(|key| before[*key] != row[*key])
+            || !matches_stamp
+        {
+            message.push_str(" La nouvelle fiche ne concorde pas encore. Actualisez après réplication avant toute autre intervention.");
+            return false;
+        }
+        if reset && directory::recovery::eligible("accountUnlock", row) {
+            row["localAfterReset"] = json!(true);
+            message.push_str(" Le compte reste verrouillé. Vous pouvez confirmer son déverrouillage séparément depuis la fiche.");
+        }
+        true
+    }
+
     pub(super) fn management_request(&self, op: &str) -> Data {
         let detail = self
             .detail

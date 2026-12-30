@@ -98,6 +98,14 @@
   if(reply.ok){notice(reply.data?.path?'Fichier vérifié · '+reply.data.path:'Prêt.','ok');request.resolve(reply.data)}
   else{const error=reply.error||'Opération interrompue.';notice(error,'error');request.reject(Error(error))}
  }
+ function updateMetrics(family){
+  const snap=owner;
+  if(!snap||pending||demo)return;
+  native('RefreshAdMetrics',{family,revision:snap.revision}).then(data=>{
+   if(snap!==owner||demo)return;
+   loadMetrics(data.supervisionBridge);refresh();notice(data.message,'ok')
+  }).catch(fail)
+ }
  function fail(e){notice(e.message||'Opération impossible.','error')}
  function commit(next,step='change'){
   const before=doc,snap=owner;
@@ -693,6 +701,8 @@
   const project=btn('Présenter','play',present,'gradient');project.id='sv-present';project.disabled=!b.widgets.length;
   const more=box('sv-tools',configure,project);
   if(!demo){
+   if(canAdWidgets()&&adBridge.adWidgets.length)more.prepend(btn('Relire les widgets AD expirés','rotate',()=>updateMetrics('widgets'),'link'));
+   if(canProbes()&&adBridge.probes.length)more.prepend(btn('Recalculer les sondes','rotate',()=>updateMetrics('probes'),'link'));
    const reload=btn('','rotate',reloadHosts);reload.title='Actualiser le parc';reload.setAttribute('aria-label',reload.title);more.prepend(reload)
   }else more.prepend(action('Quitter la démo',clear,'link'));
   controls.replaceChildren(box('sv-tools',board,create),more);
