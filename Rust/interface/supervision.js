@@ -31,8 +31,9 @@
  };
  const defs=window.wxPanorama.definitions;
  let adBridge={adWidgets:[],probes:[]};
- const canAdWidgets=()=>window.wxFeatures?.can('adDesk')!==false&&window.wxFeatures?.can('adSupervision')!==false&&window.wxFeatures?.can('ldapSearch')!==false;
- const canProbes=()=>window.wxFeatures?.can('adDesk')!==false&&window.wxFeatures?.can('adProbes')!==false;
+ const canDesk=()=>window.wxFeatures?.can('Annuaire')!==false&&window.wxFeatures?.can('adDesk')!==false;
+ const canAdWidgets=()=>canDesk()&&window.wxFeatures?.can('adSupervision')!==false&&window.wxFeatures?.can('ldapSearch')!==false;
+ const canProbes=()=>canDesk()&&window.wxFeatures?.can('adProbes')!==false;
  const bridgeItem=metric=>metric.startsWith('adw-')
   ?adBridge.adWidgets.find(x=>x.id===metric)
   :metric.startsWith('probe-')?adBridge.probes.find(x=>x.id===metric):null;
@@ -754,17 +755,17 @@
   if(visible)refreshView();
   else{inspector?.close();if(demo)clear()}
  });
- window.addEventListener('wxData',()=>{demo=null;queueRefresh()});
+ window.addEventListener('wxData',e=>{demo=null;loadMetrics(e.detail?.supervisionBridge);queueRefresh()});
  window.addEventListener('wxReportsChanged',refresh);
  window.addEventListener('wxFeaturesChanged',refresh);
- window.addEventListener('wxAdSupervision',e=>{
-  const d=e.detail||{};
+ function loadMetrics(data){
+  const d=data||{};
   adBridge={
    adWidgets:Array.isArray(d.adWidgets)?d.adWidgets:[],
    probes:Array.isArray(d.probes)?d.probes:[]
   };
-  refresh()
- });
+ }
+ window.addEventListener('wxAdSupervision',e=>{loadMetrics(e.detail);refresh()});
  const clearBridge=()=>{adBridge={adWidgets:[],probes:[]}};
  window.addEventListener('wxClear',()=>{clearBridge();clear()});
  window.addEventListener('wxLogout',()=>{clearBridge();clear()});

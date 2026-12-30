@@ -670,6 +670,19 @@ impl Session {
         gui: &Sender<String>,
         flag: &AtomicU8,
     ) -> String {
+        self.handle_with_metrics(v, root, gui, flag, || None)
+    }
+    // Les agrégats locaux rejoignent uniquement une réponse d’inventaire réussie.
+    // Le CLI garde son contrat et le chargement de WAPT reste indépendant de l’AD.
+    pub(crate) fn handle_with_metrics(
+        &mut self,
+        v: Value,
+        root: &Path,
+        gui: &Sender<String>,
+        flag: &AtomicU8,
+        metrics: impl FnOnce() -> Option<Value>,
+    ) -> String {
+        let inventory = v["action"] == "Api" && matches!(string(&v["op"]), "connect" | "hosts");
         let action = string(&v["action"]).to_owned();
         flag.store(1, Ordering::SeqCst);
         let stopped = || flag.load(Ordering::SeqCst) == 2;
@@ -727,7 +740,14 @@ impl Session {
             *self = Default::default()
         }
         match result {
-            Ok(data) => json!({"ok":true,"action":action,"data":data,"closed":closed}).to_string(),
+            Ok(mut data) => {
+                if inventory && !closed && data["hosts"].is_array() && data["error"].is_null() {
+                    if let Some(local) = metrics() {
+                        data["supervisionBridge"] = local;
+                    }
+                }
+                json!({"ok":true,"action":action,"data":data,"closed":closed}).to_string()
+            }
             Err(e) => {
                 if action == "Api" {
                     *self = Self::default()

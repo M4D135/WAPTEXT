@@ -2,7 +2,11 @@
 //! actives et ne peuvent pas armer une commande d’écriture dans l’annuaire.
 use super::*;
 use crate::studio::escape as e;
+mod backup;
+mod census;
+mod migration;
 mod render;
+mod share;
 mod supervision;
 mod support;
 #[derive(Default)]
@@ -15,6 +19,8 @@ pub(super) struct Desk {
     family: &'static str,
     pub(super) pending: Option<(&'static str, Value)>,
     notice: String,
+    exported: Option<String>,
+    backups: Option<Vec<Value>>,
 }
 impl Desk {
     pub(in crate::domenia) fn loaded(&self) -> bool {
@@ -68,6 +74,7 @@ fn project(row: &Value) -> Value {
         "locked",
         "changed",
         "lastLogon",
+        "lastLogonDays",
         "pwdExpired",
         "accountUntil",
         "pwdExpiry",
@@ -112,6 +119,14 @@ fn feature(op: &str) -> Option<&'static str> {
         "desk" => "adDesk",
         "deskSave" | "deskFilter" | "deskItem" | "deskPage" | "deskRestore"
         | "deskRestoreApply" | "deskIndex" | "deskLive" | "deskAudit" => "adIndex",
+        "deskShareExport" | "deskShareImport" | "deskShareImportApply" => "adShare",
+        "deskCensusStart"
+        | "deskCensusResume"
+        | "deskCensusSkip"
+        | "deskCensusClear"
+        | "deskCensusClearApply"
+        | "deskCensusSave"
+        | "deskCensusSaveApply" => "adCensus",
         "deskBase" | "deskApplyBase" => "adDefault",
         "deskQueue" | "deskSkip" | "deskCollect" | "deskRetry" | "deskCampaign" => "adCollect",
         "deskLibrary"
@@ -152,7 +167,23 @@ fn feature(op: &str) -> Option<&'static str> {
         "deskAssignments" | "deskAssign" | "deskImport" | "deskImportApply" | "deskUndo" => {
             "adAssignments"
         }
-        "deskSettings" | "deskPolicy" | "deskPurge" | "deskPurgeApply" => "adMaintenance",
+        "deskSettings"
+        | "deskPolicy"
+        | "deskPurge"
+        | "deskPurgeApply"
+        | "deskBackupList"
+        | "deskBackupSettings"
+        | "deskBackupSettingsApply"
+        | "deskBackupCreate"
+        | "deskBackupCreateApply"
+        | "deskBackupRestore"
+        | "deskBackupRestoreApply" => "adMaintenance",
+        "deskMigration"
+        | "deskMigrationToggle"
+        | "deskMigrationPreview"
+        | "deskMigrationApply"
+        | "deskMigrationRestore"
+        | "deskMigrationRestoreApply" => "adMigration",
         _ => return None,
     })
 }
@@ -160,9 +191,39 @@ pub(crate) fn blocked(op: &str, disabled: impl Fn(&str) -> bool) -> bool {
     feature(op).is_some_and(|k| {
         disabled("adDesk")
             || disabled(k)
-            || (matches!(k, "adLibrary" | "adSupervision") && disabled("ldapSearch"))
+            || (matches!(k, "adCensus" | "adMigration") && disabled("adIndex"))
+            || (k == "adShare" && disabled("adLibrary"))
+            || (matches!(k, "adShare" | "adLibrary" | "adSupervision") && disabled("ldapSearch"))
     })
 }
+/// Ne relit que le stockage privé du compte AD actif. Ni LDAP ni serveur WAPT.
+pub(crate) fn saved_metrics(
+    directory: &mut crate::directory::Directory,
+    disabled: &Value,
+) -> Option<Value> {
+    let off = |id: &str| {
+        disabled
+            .as_array()
+            .is_some_and(|ids| ids.iter().any(|k| k == id))
+    };
+    let widgets = !blocked("deskSupervision", off);
+    let probes = !blocked("deskProbes", off);
+    if off("Annuaire") || off("Supervision") || (!widgets && !probes) {
+        return None;
+    }
+    let mut stored = directory
+        .desk_with_policy(&json!({"action":"DirectoryDesk","op":"load"}), false)
+        .ok()?;
+    let doc = &mut stored["data"];
+    if !widgets {
+        doc["adWidgets"] = json!([]);
+    }
+    if !probes {
+        doc["probes"] = json!([]);
+    }
+    Some(supervision::bridge(doc))
+}
+
 pub(super) fn handles(op: &str) -> bool {
     feature(op).is_some() || op == "deskCancel"
 }
@@ -171,11 +232,13 @@ fn category(op: &str) -> Option<&'static str> {
         "adDesk" | "adDefault" => "home",
         "adIndex" if op == "deskAudit" => "audit",
         "adIndex" => "index",
+        "adMigration" => "migration",
         "adCollect" => "campaign",
         "adTicket" => "ticket",
         "adProcedures" => "procedures",
         "adAssignments" => "assign",
-        "adLibrary" => "library",
+        "adLibrary" | "adShare" => "library",
+        "adCensus" => "index",
         "adSupervision" => "supervision",
         "adProbes" => "probes",
         "adMaintenance" => "settings",
@@ -183,24 +246,18 @@ fn category(op: &str) -> Option<&'static str> {
     })
 }
 impl State {
-    pub(super) fn desk_columns(read: &mut Read, next: Option<Value>) -> Data {
+    pub(super) fn desk_columns(
+        read: &mut Read,
+        update: impl FnOnce(&mut Value) -> Result<bool, String>,
+    ) -> Data {
         let (version, mut doc) = fetch(read)?;
-        if let Some(value) = next {
-            if !value.as_object().is_some_and(|v| {
-                v.iter().all(|(k, n)| {
-                    matches!(k.as_str(), "user" | "computer" | "group" | "all")
-                        && n.as_u64().is_some_and(|x| x < 256)
-                })
-            }) {
-                return Err(INVALID.into());
-            }
-            if doc["columns"].is_null() {
-                doc["columns"] = json!({})
-            }
-            doc["columns"]
-                .as_object_mut()
-                .ok_or(INVALID)?
-                .extend(value.as_object().ok_or(INVALID)?.clone());
+        if doc["columns"].is_null() {
+            doc["columns"] = json!({});
+        }
+        if !doc["columns"].is_object() {
+            return Err(INVALID.into());
+        }
+        if update(&mut doc["columns"])? {
             store(read, version, &doc)?;
         }
         Ok(doc["columns"].take())
@@ -233,7 +290,7 @@ impl State {
         read: &mut Read,
         index: &Index,
     ) -> Data {
-        let (rev, mut doc) = fetch(read)?;
+        let (mut rev, mut doc) = fetch(read)?;
         let source = matches!(
             op,
             "deskBase"
@@ -249,6 +306,8 @@ impl State {
             "desk"
                 | "deskIndex"
                 | "deskSettings"
+                | "deskBackupList"
+                | "deskMigration"
                 | "deskLibrary"
                 | "deskSupervision"
                 | "deskProbes"
@@ -268,6 +327,7 @@ impl State {
         }
         let prior = self.desk.pending.take();
         self.desk.notice.clear();
+        self.desk.exported = None;
         let mut target = category(op).unwrap_or(self.desk.family);
         let mut modified = false;
         let mut notice = String::new();
@@ -396,7 +456,11 @@ impl State {
                 if previous.is_some_and(|v| v["ldap"] == ldap) {
                     return Err("Cette version est déjà active.".into());
                 }
-                let version = previous.and_then(|t| t["v"].as_u64()).unwrap_or_default() + 1;
+                let version = previous
+                    .and_then(|t| t["v"].as_u64())
+                    .unwrap_or_default()
+                    .checked_add(1)
+                    .ok_or(INVALID)?;
                 let preview = format!(
                     "{} · v{}\nAvant · {}\nAprès · {}",
                     name,
@@ -409,7 +473,27 @@ impl State {
                     json!({"item":{"name":name,"v":version,"ldap":ldap,"at":now()},"preview":preview}),
                 ));
             }
-            "deskTemplateApply" => {
+            "deskShareExport" => {
+                let t = list(&doc, "templates").get(key(input)?).ok_or(STALE)?;
+                self.desk.exported = Some(share::export(t)?);
+            }
+            "deskShareImport" => {
+                self.desk.pending = Some((
+                    "deskShareImportApply",
+                    share::prepare(&doc, field(input, "share"))?,
+                ));
+            }
+            "deskCensusStart"
+            | "deskCensusResume"
+            | "deskCensusSkip"
+            | "deskCensusClear"
+            | "deskCensusClearApply"
+            | "deskCensusSave"
+            | "deskCensusSaveApply" => {
+                (modified, notice, self.desk.pending) =
+                    self.census_action(&mut doc, op, prior, read)?;
+            }
+            "deskTemplateApply" | "deskShareImportApply" => {
                 let mut item = consume(prior, op)?;
                 prepend(&mut doc, "templates", item["item"].take(), 40)?;
                 notice = "Modèle enregistré sans lancer la recherche.".into();
@@ -424,6 +508,16 @@ impl State {
                 return Ok(
                     json!({"message":"Filtre chargé. Vérifiez l’unité et le type avant la lecture."}),
                 );
+            }
+            "deskBackupSettings"
+            | "deskBackupSettingsApply"
+            | "deskBackupCreate"
+            | "deskBackupCreateApply"
+            | "deskBackupRestore"
+            | "deskBackupRestoreApply" => {
+                (modified, notice) = self
+                    .desk
+                    .backup_action(op, input, prior, read, &mut rev, &mut doc)?;
             }
             "deskPolicy" => {
                 let number = |k: &str, min: u64, max: u64| {
@@ -488,6 +582,7 @@ impl State {
                         | "measurements"
                         | "procedures"
                         | "runs"
+                        | "migrations"
                 ) {
                     return Err(STALE.into());
                 }
@@ -497,7 +592,7 @@ impl State {
                 }
                 self.desk.pending = Some((
                     "deskPurgeApply",
-                    json!({"field":k,"preview":format!("Retirer définitivement les données locales de la rubrique « {} » ({} octets avant protection) ? Les reçus des écritures AD seront conservés.",family_label(k),bytes)}),
+                    json!({"field":k,"preview":format!("Retirer de l’espace local la rubrique « {} » ({} octets avant protection) ? Les reçus des écritures AD et les sauvegardes restent conservés selon leurs règles habituelles.",family_label(k),bytes)}),
                 ))
             }
             "deskPurgeApply" => {
@@ -512,6 +607,35 @@ impl State {
                 self.desk.page = 0;
                 notice = "Rubrique locale effacée.".into();
                 modified = true
+            }
+            "deskMigrationToggle"
+            | "deskMigrationPreview"
+            | "deskMigrationApply"
+            | "deskMigrationRestore"
+            | "deskMigrationRestoreApply" => {
+                if self.desk.family != "migration" {
+                    return Err(STALE.into());
+                }
+                match op {
+                    "deskMigrationPreview" => {
+                        self.desk.pending =
+                            Some(("deskMigrationApply", migration::preview(&doc, input)?))
+                    }
+                    "deskMigrationRestore" => {
+                        self.desk.pending = Some((
+                            "deskMigrationRestoreApply",
+                            migration::restore_preview(&doc, input)?,
+                        ))
+                    }
+                    _ => {
+                        notice = match op {
+                            "deskMigrationToggle" => migration::toggle(&mut doc),
+                            "deskMigrationApply" => migration::apply(&mut doc, prior, op)?,
+                            _ => migration::apply_restore(&mut doc, prior, op)?,
+                        };
+                        modified = true;
+                    }
+                }
             }
             "deskSkip" => {
                 let c = &mut doc["campaign"];
@@ -587,6 +711,13 @@ impl State {
         if target.is_empty() {
             target = "index"
         }
+        if target == "settings"
+            && (opening
+                || modified
+                || matches!(op, "deskBackupRestoreApply" | "deskBackupCreateApply"))
+        {
+            self.desk.reload_backups(read);
+        }
         self.desk.rev = Some(version);
         self.desk.doc = doc;
         self.desk.family = target;
@@ -623,6 +754,7 @@ fn family_label(k: &str) -> &'static str {
         "measurements" => "Mesures de collecte",
         "procedures" => "Procédures guidées",
         "runs" => "Suivis de procédures",
+        "migrations" => "Lots de migration hors ligne",
         _ => "Données locales",
     }
 }

@@ -4,7 +4,7 @@ use super::*;
 const INVALID: &str = "Espace local illisible. Le fichier existant est conservé.";
 const STALE: &str = "L’espace local a changé. Rouvrez-le avant de modifier les relevés.";
 const LIMIT: usize = 4 * 1024 * 1024;
-const MAX_BACKUPS: usize = 30;
+pub(crate) const MAX_BACKUPS: usize = 30;
 
 #[cfg(any(test, not(windows)))]
 #[derive(Clone)]
@@ -59,7 +59,7 @@ fn valid_document(document: &Value) -> bool {
         && document["data"].to_string().len() <= LIMIT
 }
 
-fn backup_enabled(data: &Value) -> bool {
+pub(crate) fn backup_enabled(data: &Value) -> bool {
     match data.get("backup") {
         Some(Value::Bool(enabled)) => *enabled,
         Some(Value::Object(_)) => data["backup"]["enabled"].as_bool().unwrap_or(false),
@@ -67,7 +67,7 @@ fn backup_enabled(data: &Value) -> bool {
     }
 }
 
-fn backup_limit(data: &Value) -> usize {
+pub(crate) fn backup_limit(data: &Value) -> usize {
     let max = match data.get("backup") {
         Some(Value::Object(_)) => data["backup"]["max"].as_u64().unwrap_or(MAX_BACKUPS as u64),
         _ => MAX_BACKUPS as u64,
@@ -176,7 +176,7 @@ fn new_backup_id() -> Result<String> {
     }
 }
 
-fn is_safe_backup_id(id: &str) -> bool {
+pub(crate) fn is_safe_backup_id(id: &str) -> bool {
     id.len() == 32
         && id
             .bytes()
@@ -200,7 +200,7 @@ struct BackupName {
 fn parse_backup_name(name: &str, owner: &str) -> Option<BackupName> {
     let prefix = format!("Annuaire-{owner}.backup-");
     let rest = name.strip_prefix(&prefix)?.strip_suffix(".bin")?;
-    if rest.len() != 8 + 1 + 6 + 1 + 32 {
+    if !rest.is_ascii() || rest.len() != 8 + 1 + 6 + 1 + 32 {
         return None;
     }
     let (date_part, rest) = rest.split_at(8);
@@ -401,13 +401,25 @@ fn restore_local_backup(state: &mut LocalState, req: &Value) -> Result<Value> {
     if !valid_document(&target.document) {
         return Err(INVALID.into());
     }
+    let restored = restored_revision(&state.document, target.document)?;
     let limit = backup_limit(&state.document["data"]);
     create_local_backup(state, "safety", limit)?;
-    state.document = target.document.clone();
-    Ok(target.document)
+    state.document = restored.clone();
+    Ok(restored)
 }
 
-#[cfg(all(windows, not(test)))]
+// Réutiliser la révision sauvegardée permettrait à une autre fenêtre
+// antérieure à la restauration d'écraser les nouvelles données.
+fn restored_revision(current: &Value, mut restored: Value) -> Data {
+    let n = current["revision"]
+        .as_u64()
+        .and_then(|n| n.checked_add(1))
+        .ok_or(INVALID)?;
+    restored["revision"] = json!(n);
+    Ok(restored)
+}
+
+#[cfg(any(test, windows))]
 struct BackupFile {
     id: String,
     date: String,
@@ -415,11 +427,17 @@ struct BackupFile {
     path: std::path::PathBuf,
 }
 
-#[cfg(all(windows, not(test)))]
+#[cfg(any(test, windows))]
 fn scan_backup_files(dir: &std::path::Path, owner: &str) -> Result<Vec<BackupFile>> {
+    #[cfg(windows)]
     use std::os::windows::fs::MetadataExt;
     let mut files = Vec::new();
-    for entry in std::fs::read_dir(dir).map_err(|_| INVALID)? {
+    let entries = match std::fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(files),
+        Err(_) => return Err(INVALID.into()),
+    };
+    for entry in entries {
         let entry = entry.map_err(|_| INVALID)?;
         let name = entry.file_name().to_string_lossy().into_owned();
         let Some(parsed) = parse_backup_name(&name, owner) else {
@@ -427,7 +445,11 @@ fn scan_backup_files(dir: &std::path::Path, owner: &str) -> Result<Vec<BackupFil
         };
         let path = entry.path();
         let metadata = std::fs::symlink_metadata(&path).map_err(|_| INVALID)?;
-        if !metadata.is_file() || metadata.file_attributes() & 0x400 != 0 {
+        if !metadata.is_file() {
+            continue;
+        }
+        #[cfg(windows)]
+        if metadata.file_attributes() & 0x400 != 0 {
             continue;
         }
         files.push(BackupFile {
@@ -446,13 +468,24 @@ fn scan_backup_files(dir: &std::path::Path, owner: &str) -> Result<Vec<BackupFil
     Ok(files)
 }
 
-#[cfg(all(windows, not(test)))]
-fn prune_backups_on_disk(dir: &std::path::Path, owner: &str, limit: usize) -> Result<()> {
+#[cfg(any(test, windows))]
+fn prune_backups_on_disk(
+    dir: &std::path::Path,
+    owner: &str,
+    limit: usize,
+    latest: &str,
+) -> Result<()> {
     let files = scan_backup_files(dir, owner)?;
     if files.len() <= limit {
         return Ok(());
     }
-    for file in files[..files.len() - limit].iter() {
+    // Deux copies peuvent porter la même seconde UTC. La copie de protection
+    // tout juste vérifiée est conservée indépendamment du tri des identifiants.
+    for file in files
+        .iter()
+        .filter(|file| file.id != latest)
+        .take(files.len() - limit)
+    {
         match std::fs::remove_file(&file.path) {
             Ok(()) => {}
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
@@ -462,23 +495,15 @@ fn prune_backups_on_disk(dir: &std::path::Path, owner: &str, limit: usize) -> Re
     Ok(())
 }
 
-#[cfg(all(windows, not(test)))]
-fn has_backup_for_day_on_disk(
-    dir: &std::path::Path,
-    owner: &str,
-    date: &str,
-) -> Result<bool> {
+#[cfg(windows)]
+fn has_backup_for_day_on_disk(dir: &std::path::Path, owner: &str, date: &str) -> Result<bool> {
     Ok(scan_backup_files(dir, owner)?
         .iter()
         .any(|file| file.date == date))
 }
 
-#[cfg(all(windows, not(test)))]
-fn load_backup_wrapper(
-    path: &std::path::Path,
-    owner: &str,
-    expected_id: &str,
-) -> Result<Value> {
+#[cfg(windows)]
+fn load_backup_wrapper(path: &std::path::Path, owner: &str, expected_id: &str) -> Result<Value> {
     use std::os::windows::fs::MetadataExt;
     let metadata = std::fs::symlink_metadata(path).map_err(|_| INVALID)?;
     if !metadata.is_file()
@@ -493,17 +518,13 @@ fn load_backup_wrapper(
     Ok(wrapper)
 }
 
-#[cfg(all(windows, not(test)))]
-fn load_backup_document(
-    path: &std::path::Path,
-    owner: &str,
-    expected_id: &str,
-) -> Result<Value> {
+#[cfg(windows)]
+fn load_backup_document(path: &std::path::Path, owner: &str, expected_id: &str) -> Result<Value> {
     let wrapper = load_backup_wrapper(path, owner, expected_id)?;
     Ok(wrapper["document"].clone())
 }
 
-#[cfg(all(windows, not(test)))]
+#[cfg(windows)]
 fn create_backup_on_disk(
     dir: &std::path::Path,
     owner: &str,
@@ -517,7 +538,7 @@ fn create_backup_on_disk(
     for _ in 0..8 {
         let id = new_backup_id()?;
         let (date, time) = now_date_time();
-        let path = dir.with_file_name(backup_file_name(owner, &date, &time, &id));
+        let path = dir.join(backup_file_name(owner, &date, &time, &id));
         match std::fs::symlink_metadata(&path) {
             Ok(_) => continue,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
@@ -529,7 +550,7 @@ fn create_backup_on_disk(
         if std::fs::read_to_string(&path).map_err(|_| INVALID)? != sealed {
             return Err(INVALID.into());
         }
-        prune_backups_on_disk(dir, owner, limit)?;
+        prune_backups_on_disk(dir, owner, limit, &id)?;
         return Ok(backup_metadata(
             &id,
             &date,
@@ -541,7 +562,7 @@ fn create_backup_on_disk(
     Err(INVALID.into())
 }
 
-#[cfg(all(windows, not(test)))]
+#[cfg(windows)]
 fn list_backups_on_disk(dir: &std::path::Path, owner: &str) -> Result<Value> {
     let mut files = scan_backup_files(dir, owner)?;
     files.reverse();
@@ -559,7 +580,7 @@ fn list_backups_on_disk(dir: &std::path::Path, owner: &str) -> Result<Value> {
     Ok(json!(result))
 }
 
-#[cfg(all(windows, not(test)))]
+#[cfg(windows)]
 fn restore_backup_on_disk(
     dir: &std::path::Path,
     owner: &str,
@@ -579,6 +600,7 @@ fn restore_backup_on_disk(
     if !valid_document(&restored) {
         return Err(INVALID.into());
     }
+    let restored = restored_revision(current, restored)?;
     create_backup_on_disk(
         dir,
         owner,
@@ -586,7 +608,7 @@ fn restore_backup_on_disk(
         "safety",
         backup_limit(&current["data"]),
     )?;
-    let path = dir.with_file_name(format!("Annuaire-{owner}.bin"));
+    let path = dir.join(format!("Annuaire-{owner}.bin"));
     let sealed = encode(&restored, owner, crate::native::seal_directory)?;
     crate::profile::atomic_write(&path, sealed.as_bytes())?;
     if std::fs::read_to_string(&path).map_err(|_| INVALID)? != sealed {
@@ -595,8 +617,72 @@ fn restore_backup_on_disk(
     Ok(restored)
 }
 
+#[cfg(windows)]
+fn desk_on_disk(config: &std::path::Path, owner: &str, req: &Value, maintenance: bool) -> Data {
+    use std::{fs, os::windows::fs::MetadataExt};
+    let dir = config.parent().ok_or(INVALID)?;
+    let path = dir.join(format!("Annuaire-{owner}.bin"));
+    let current = match fs::symlink_metadata(&path) {
+        Ok(m) if m.is_file() && m.file_attributes() & 0x400 == 0 && m.len() < 30_000_000 => decode(
+            &fs::read_to_string(&path).map_err(|_| INVALID)?,
+            owner,
+            crate::native::unseal_directory,
+        )?,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => empty(),
+        _ => return Err(INVALID.into()),
+    };
+    if req["op"] == "load" {
+        return Ok(current);
+    }
+    if req["op"] == "backupList" {
+        return list_backups_on_disk(dir, owner);
+    }
+    if req["op"] == "backupCreate" {
+        require_current_revision(req, &current)?;
+        return create_backup_on_disk(
+            dir,
+            owner,
+            &current,
+            "manual",
+            backup_limit(&current["data"]),
+        );
+    }
+    if req["op"] == "backupRestore" {
+        return restore_backup_on_disk(dir, owner, &current, req);
+    }
+    if req["op"] != "save" {
+        return Err(STALE.into());
+    }
+    let next = change(&current, req)?;
+    let today = today_key();
+    if maintenance
+        && should_auto_backup(&current, &req["data"], None, &today)
+        && !has_backup_for_day_on_disk(dir, owner, &today)?
+    {
+        create_backup_on_disk(dir, owner, &current, "auto", backup_limit(&req["data"]))?;
+    }
+    let sealed = encode(&next, owner, crate::native::seal_directory)?;
+    crate::profile::atomic_write(&path, sealed.as_bytes())?;
+    if fs::read_to_string(&path).map_err(|_| INVALID)? != sealed {
+        return Err(INVALID.into());
+    }
+    Ok(next)
+}
+
 impl Directory {
+    #[cfg(test)]
     pub(crate) fn desk(&mut self, req: &Value) -> Data {
+        self.desk_with_policy(req, true)
+    }
+    pub(crate) fn desk_with_policy(&mut self, req: &Value, maintenance: bool) -> Data {
+        if !maintenance
+            && matches!(
+                req["op"].as_str(),
+                Some("backupCreate" | "backupList" | "backupRestore")
+            )
+        {
+            return Err("Entretien désactivé dans la configuration.".into());
+        }
         self.expire();
         let owner = self.journal_owner()?;
         #[cfg(any(test, not(windows)))]
@@ -610,6 +696,7 @@ impl Directory {
                 } else if req["op"] == "backupList" {
                     Ok(local_backup_list(state))
                 } else if req["op"] == "backupCreate" {
+                    require_current_revision(req, &current)?;
                     create_local_backup(state, "manual", backup_limit(&current["data"]))
                 } else if req["op"] == "backupRestore" {
                     restore_local_backup(state, req)
@@ -617,12 +704,14 @@ impl Directory {
                     Err(STALE.into())
                 } else {
                     let next = change(&current, req)?;
-                    if should_auto_backup(
-                        &current,
-                        &req["data"],
-                        state.last_backup_day.as_deref(),
-                        &today_key(),
-                    ) {
+                    if maintenance
+                        && should_auto_backup(
+                            &current,
+                            &req["data"],
+                            state.last_backup_day.as_deref(),
+                            &today_key(),
+                        )
+                    {
                         create_local_backup(state, "auto", backup_limit(&req["data"]))?;
                     }
                     state.document = next.clone();
@@ -632,65 +721,8 @@ impl Directory {
         }
         #[cfg(all(windows, not(test)))]
         {
-            use std::{fs, os::windows::fs::MetadataExt};
             let _guard = system::lock("Desk")?;
-            let dir = crate::profile::config()?;
-            let path = dir.with_file_name(format!("Annuaire-{owner}.bin"));
-            let current = match fs::symlink_metadata(&path) {
-                Ok(m)
-                    if m.is_file() && m.file_attributes() & 0x400 == 0 && m.len() < 30_000_000 =>
-                {
-                    decode(
-                        &fs::read_to_string(&path).map_err(|_| INVALID)?,
-                        &owner,
-                        crate::native::unseal_directory,
-                    )?
-                }
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => empty(),
-                _ => return Err(INVALID.into()),
-            };
-            if req["op"] == "load" {
-                return Ok(current);
-            }
-            if req["op"] == "backupList" {
-                return list_backups_on_disk(&dir, &owner);
-            }
-            if req["op"] == "backupCreate" {
-                return create_backup_on_disk(
-                    &dir,
-                    &owner,
-                    &current,
-                    "manual",
-                    backup_limit(&current["data"]),
-                );
-            }
-            if req["op"] == "backupRestore" {
-                return restore_backup_on_disk(&dir, &owner, &current, req);
-            }
-            if req["op"] != "save" {
-                return Err(STALE.into());
-            }
-            let next = change(&current, req)?;
-            let today = today_key();
-            let has_today = has_backup_for_day_on_disk(&dir, &owner, &today)?;
-            if should_auto_backup(
-                &current,
-                &req["data"],
-                if has_today {
-                    Some(today.as_str())
-                } else {
-                    None
-                },
-                &today,
-            ) {
-                create_backup_on_disk(&dir, &owner, &current, "auto", backup_limit(&req["data"]))?;
-            }
-            let sealed = encode(&next, &owner, crate::native::seal_directory)?;
-            crate::profile::atomic_write(&path, sealed.as_bytes())?;
-            if fs::read_to_string(&path).map_err(|_| INVALID)? != sealed {
-                return Err(INVALID.into());
-            }
-            Ok(next)
+            desk_on_disk(&crate::profile::config()?, &owner, req, maintenance)
         }
     }
 }
@@ -761,6 +793,68 @@ mod tests {
         .is_none());
     }
     #[test]
+    fn disk_history_handles_a_new_profile_and_protects_the_latest_copy() {
+        let dir = std::env::temp_dir().join(format!("waptext-test-{}", new_backup_id().unwrap()));
+        assert!(scan_backup_files(&dir, "test").unwrap().is_empty());
+        std::fs::create_dir(&dir).unwrap();
+        let latest = "0".repeat(32);
+        for id in ["f".repeat(32), latest.clone()] {
+            let path = dir.join(backup_file_name("test", "2026-01-03", "19:00:00", &id));
+            std::fs::write(path, []).unwrap();
+        }
+        assert!(scan_backup_files(&dir, "other").unwrap().is_empty());
+        prune_backups_on_disk(&dir, "test", 1, &latest).unwrap();
+        let kept = scan_backup_files(&dir, "test").unwrap();
+        assert_eq!(kept.len(), 1);
+        assert_eq!(kept[0].id, latest);
+        std::fs::remove_file(&kept[0].path).unwrap();
+        std::fs::remove_dir(&dir).unwrap();
+    }
+    #[cfg(windows)]
+    #[test]
+    fn windows_encrypted_desk_roundtrip_in_isolated_profile() {
+        let root = std::env::temp_dir().join(format!("waptext-test-{}", new_backup_id().unwrap()));
+        std::fs::create_dir(&root).unwrap();
+        struct Temp(std::path::PathBuf);
+        impl Drop for Temp {
+            fn drop(&mut self) {
+                let _ = std::fs::remove_dir_all(&self.0);
+            }
+        }
+        let _owned = Temp(root.clone());
+        let config = root.join("Profil").join("waptconsole.ini");
+        let run = |req: Value| desk_on_disk(&config, "test", &req, true);
+        assert_eq!(run(json!({"op":"backupList"})).unwrap(), json!([]));
+        assert_eq!(run(json!({"op":"load"})).unwrap(), empty());
+        assert!(!config.parent().unwrap().exists());
+        run(json!({"op":"save","expected":0,"data":{"list":[1],"backup":true}})).unwrap();
+        assert!(!config.exists());
+        std::fs::write(&config, b"unchanged").unwrap();
+        run(json!({"op":"save","expected":1,"data":{"list":[2],"backup":true}})).unwrap();
+        let copies = run(json!({"op":"backupList"})).unwrap();
+        assert_eq!(copies[0]["kind"], "auto");
+        let manual = run(json!({"op":"backupCreate","expected":2})).unwrap();
+        assert_eq!(manual["kind"], "manual");
+        assert!(run(json!({"op":"backupRestore","expected":1,"backup":copies[0]["id"]})).is_err());
+        let restored =
+            run(json!({"op":"backupRestore","expected":2,"backup":copies[0]["id"]})).unwrap();
+        assert_eq!(restored["data"]["list"], json!([1]));
+        assert_eq!(restored["revision"], 3);
+        assert_eq!(run(json!({"op":"load"})).unwrap(), restored);
+        let history = run(json!({"op":"backupList"})).unwrap();
+        assert!(history
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|entry| entry["kind"] == "safety" && entry["revision"] == 2));
+        assert_eq!(
+            desk_on_disk(&config, "other", &json!({"op":"backupList"}), true).unwrap(),
+            json!([])
+        );
+        assert_eq!(std::fs::read_to_string(&config).unwrap(), "unchanged");
+    }
+
+    #[test]
     fn backup_wrapper_requires_matching_id_and_revision() {
         let document = json!({"revision": 3, "data": {"list": [1]}});
         let wrapper = backup_wrapper(
@@ -823,10 +917,16 @@ mod tests {
             &json!({"op": "backupRestore", "expected": 2, "backup": first["id"]}),
         )
         .unwrap();
-        assert_eq!(restored["revision"], json!(1));
+        assert_eq!(restored["revision"], json!(3));
+        assert_eq!(restored["data"]["list"], json!([1]));
         assert_eq!(state.backups.len(), 2);
         assert_eq!(state.backups.last().unwrap().kind, "safety");
-        assert_eq!(state.document["revision"], json!(1));
+        assert_eq!(state.document["revision"], json!(3));
+        assert!(change(
+            &state.document,
+            &json!({"op":"save","expected":1,"data":{}})
+        )
+        .is_err());
         assert!(restore_local_backup(
             &mut state,
             &json!({"op": "backupRestore", "expected": 2, "backup": first["id"]})

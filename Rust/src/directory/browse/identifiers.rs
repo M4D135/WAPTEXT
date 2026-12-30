@@ -1,5 +1,5 @@
-//! Identifiants binaires. Une recherche exacte reste limitée à la branche
-//! et au type demandés. Aucun chemin LDAP ni octet brut ne vient de la saisie.
+//! Les identifiants exacts sont des valeurs de filtre, jamais des bases
+//! de recherche. Le type et le périmètre restent ceux de l’explorateur.
 use super::{object_guid, Result};
 use std::fmt::Write;
 
@@ -29,6 +29,38 @@ pub(in super::super) fn escaped(bytes: &[u8]) -> String {
         let _ = write!(value, "\\{b:02x}");
     }
     value
+}
+
+pub(super) fn exact_dn<'a>(
+    raw: &'a str,
+    base: &str,
+    prefix: bool,
+    recursive: bool,
+) -> Result<Option<&'a str>> {
+    let q = raw.trim();
+    let dn = if q.get(..3).is_some_and(|p| p.eq_ignore_ascii_case("dn:")) {
+        q[3..].trim()
+    } else if q.get(..3).is_some_and(|p| p.eq_ignore_ascii_case("CN=")) && q.contains(',') {
+        q
+    } else {
+        return Ok(None);
+    };
+    if prefix || !super::text(raw, super::MAX_DN + 4) || !super::in_scope(dn, true) {
+        return Err(
+            "Indiquez le DN complet d’un objet du périmètre en correspondance exacte.".into(),
+        );
+    }
+    let (_, parent) = super::split_dn(dn).ok_or(super::RANGE)?;
+    if !super::super::beneath(parent, base) {
+        return Err("Ce DN ne relève pas de l’unité sélectionnée.".into());
+    }
+    if !recursive && !parent.eq_ignore_ascii_case(base) {
+        return Err(
+            "Cochez « Inclure les sous-unités » ou sélectionnez directement l’unité de l’objet."
+                .into(),
+        );
+    }
+    Ok(Some(dn))
 }
 
 pub(super) fn lookup(query: &str, prefix: bool) -> Result<Option<String>> {

@@ -514,6 +514,89 @@ impl Columns {
     }
 }
 
+// Les anciens masques restent aux mêmes clés. Seuls les titres et les
+// masques des vues nommées sont ajoutés sous columns.views[type].
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct ColumnView {
+    pub(super) title: String,
+    mask: u8,
+}
+
+#[derive(Default, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct ColumnViews {
+    pub(super) items: Vec<ColumnView>,
+    pub(super) removed: Option<ColumnView>,
+}
+
+impl ColumnViews {
+    fn insert(&mut self, view: ColumnView) -> Result<(), String> {
+        if self.items.len() >= 20 {
+            return Err(
+                "Vingt vues par type au maximum. Supprimez une vue avant de continuer.".into(),
+            );
+        }
+        let name = fold(&view.title);
+        if self.items.iter().any(|v| fold(&v.title) == name) {
+            return Err("Une vue porte déjà ce nom pour ce type de résultat.".into());
+        }
+        self.items.insert(0, view);
+        Ok(())
+    }
+}
+
+impl Columns {
+    pub(super) fn views(&self, saved: &Value) -> Result<ColumnViews, String> {
+        if !saved["views"].is_null() && !saved["views"].is_object() {
+            return Err(INVALID.into());
+        }
+        let raw = &saved["views"][self.kind];
+        if raw.is_null() {
+            return Ok(ColumnViews::default());
+        }
+        let views: ColumnViews = serde_json::from_value(raw.clone()).map_err(|_| INVALID)?;
+        if views.items.len() > 20
+            || views.items.iter().chain(&views.removed).any(|v| {
+                v.title.trim().is_empty()
+                    || v.title.chars().count() > 48
+                    || v.title.chars().any(char::is_control)
+                    || self
+                        .choices
+                        .iter()
+                        .any(|(bit, name)| name.is_empty() && v.mask & bit != 0)
+            })
+        {
+            return Err(INVALID.into());
+        }
+        Ok(views)
+    }
+
+    fn from_form(&self, input: &Value) -> Result<ColumnView, String> {
+        let mut mask = 0u8;
+        for (bit, title) in self.choices {
+            if !title.is_empty() && field(input, &format!("c{bit}")) == "1" {
+                mask |= bit;
+            }
+        }
+        let form = input.as_object().ok_or(STALE)?;
+        let title = match form.get("title") {
+            Some(raw) => raw.as_str().ok_or(STALE)?.trim(),
+            None => "",
+        };
+        if form.len() != 1 + mask.count_ones() as usize + usize::from(form.contains_key("title")) {
+            return Err(STALE.into());
+        }
+        if title.chars().count() > 48 || title.chars().any(char::is_control) {
+            return Err("Nom de vue invalide. Utilisez 48 caractères au maximum.".into());
+        }
+        Ok(ColumnView {
+            title: title.into(),
+            mask,
+        })
+    }
+}
+
 impl State {
     pub(super) fn columns_action(&mut self, input: &Value, query: &mut Read) -> Data {
         let list = self
@@ -521,29 +604,78 @@ impl State {
             .filter(|_| self.tab == "search")
             .ok_or(STALE)?;
         let columns = Columns::for_list(list, &self.columns);
-        let mut next = None;
-        if input["op"] == "adColumnsSave" {
-            let mut mask = 0u8;
-            for (bit, title) in columns.choices {
-                if !title.is_empty() && field(input, &format!("c{bit}")) == "1" {
-                    mask |= bit;
-                }
+        let kind = columns.kind;
+        let op = field(input, "op");
+        let save = match op {
+            "adColumnsSave" => Some(columns.from_form(input)?),
+            "adColumnsUse" | "adColumnsDelete"
+                if input.as_object().is_some_and(|v| v.len() == 2) =>
+            {
+                key(input)?;
+                None
             }
-            if input.as_object().map(|o| o.len()) != Some(1 + mask.count_ones() as usize) {
-                return Err(STALE.into());
+            "adColumnsLoad" | "adColumnsRestore"
+                if input.as_object().is_some_and(|v| v.len() == 1) =>
+            {
+                None
             }
-            next = Some(json!({(columns.kind): mask}));
-        }
-        let stored = Self::desk_columns(query, next)?;
-        let message = if input["op"] == "adColumnsSave" {
-            "Colonnes enregistrées sur ce poste."
-        } else if stored[columns.kind].is_null() {
-            "Aucune vue enregistrée pour ce type. Colonnes par défaut rétablies."
-        } else {
-            "Colonnes enregistrées chargées."
+            _ => return Err(STALE.into()),
         };
+        let mut message = "Colonnes enregistrées chargées.";
+        let stored = Self::desk_columns(query, |saved| {
+            let mut views = columns.views(saved)?;
+            if op == "adColumnsLoad" {
+                if saved[kind].is_null() {
+                    message = "Aucune vue enregistrée pour ce type. Colonnes par défaut rétablies.";
+                }
+                return Ok(false);
+            }
+            // Relire la rubrique avant d'interpréter un indice de la fenêtre.
+            // Les modifications d'un autre type ou dossier restent indépendantes.
+            if (self.columns.is_null() && op != "adColumnsSave")
+                || (!self.columns.is_null()
+                    && (saved[kind] != self.columns[kind]
+                        || saved["views"][kind] != self.columns["views"][kind]))
+            {
+                return Err("Ces vues ont changé dans une autre fenêtre. Rechargez vos vues avant de continuer.".into());
+            }
+            match op {
+                "adColumnsSave" => {
+                    let view = save.ok_or(STALE)?;
+                    saved[kind] = json!(view.mask);
+                    if view.title.is_empty() {
+                        message = "Colonnes enregistrées sur ce poste.";
+                        return Ok(true);
+                    }
+                    views.insert(view)?;
+                    message = "Vue enregistrée et appliquée.";
+                }
+                "adColumnsUse" => {
+                    saved[kind] = json!(views.items.get(key(input)?).ok_or(STALE)?.mask);
+                    message = "Vue appliquée et mémorisée.";
+                    return Ok(true);
+                }
+                "adColumnsDelete" => {
+                    let i = key(input)?;
+                    if i >= views.items.len() {
+                        return Err(STALE.into());
+                    }
+                    views.removed = Some(views.items.remove(i));
+                    message =
+                        "Vue supprimée. Vous pouvez rétablir la dernière vue supprimée de ce type.";
+                }
+                "adColumnsRestore" => {
+                    let view = views.removed.take().ok_or(STALE)?;
+                    views.insert(view)?;
+                    message = "Vue rétablie dans la liste.";
+                }
+                _ => return Err(STALE.into()),
+            }
+            saved["views"][kind] = json!(views);
+            Ok(true)
+        })?;
         self.columns = stored;
-        Ok(json!({"message":message}))
+        Ok(json!({"message":message, "columnsOpen":op != "adColumnsUse"}))
     }
 }
 

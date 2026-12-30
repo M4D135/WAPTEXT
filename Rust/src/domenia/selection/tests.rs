@@ -213,3 +213,107 @@ fn column_views_persist_only_whitelisted_masks_and_preserve_other_types() {
     let html = field(&loaded, "html");
     assert!(!html.contains("<th>Connexion AD estimée</th>") && html.contains("<th>État</th>"));
 }
+
+#[test]
+fn named_columns_are_local_scoped_recoverable_and_check_the_displayed_version() {
+    let mut document =
+        json!({"revision":4,"data":{"columns":{"group":2,"user":4},"ticket":[{"note":"Test"}]}});
+    let mut action = |s: &mut State, input: Value| {
+        s.run(&input, &[], &[], &mut |q| {
+            assert_eq!(q["action"], "DirectoryDesk");
+            if q["op"] == "save" {
+                assert_eq!(q["expected"], document["revision"]);
+                assert_eq!(q["data"]["ticket"], document["data"]["ticket"]);
+                assert!(!q["data"].to_string().contains("exemple-001"));
+                document =
+                    json!({"revision":document["revision"].as_u64().unwrap() + 1,"data":q["data"]});
+            } else {
+                assert_eq!(q["op"], "load");
+            }
+            Ok(document.clone())
+        })
+    };
+    let mut a = State::default();
+    let mut b = State::default();
+    for s in [&mut a, &mut b] {
+        read(s, "list", &[user(1)]);
+    }
+    let load = json!({"op":"adColumnsLoad"});
+    let use_first = json!({"op":"adColumnsUse","key":"0"});
+    let delete = json!({"op":"adColumnsDelete","key":"0"});
+    let restore = json!({"op":"adColumnsRestore"});
+    let save = |title: &str| json!({"op":"adColumnsSave","title":title,"c2":"1","c64":"1"});
+    let saved = action(&mut a, save("  Activité  ")).unwrap();
+    assert!(field(&saved, "html").contains(">Activité</button>"));
+    assert_eq!(a.columns["user"], 66);
+    assert_eq!(a.columns["group"], 2);
+    assert!(action(&mut b, delete.clone()).is_err());
+    action(&mut b, load.clone()).unwrap();
+    assert!(action(&mut b, save("ACTIVITE")).is_err());
+    let saved = action(
+        &mut b,
+        json!({"op":"adColumnsSave","title":"<Test>","c8":"1"}),
+    )
+    .unwrap();
+    assert!(field(&saved, "html").contains("&lt;Test&gt;"));
+    assert_eq!(b.columns["user"], 8);
+    assert!(action(&mut a, delete.clone()).is_err());
+    assert!(action(&mut a, use_first.clone()).is_err());
+    action(&mut a, load.clone()).unwrap();
+    let deleted = action(&mut a, delete.clone()).unwrap();
+    assert!(field(&deleted, "html").contains("Rétablir « &lt;Test&gt; »"));
+    action(&mut a, use_first.clone()).unwrap();
+    assert_eq!(a.columns["user"], 66);
+    assert!(action(&mut b, restore.clone()).is_err());
+    action(&mut b, load.clone()).unwrap();
+    action(&mut b, restore.clone()).unwrap();
+    assert!(action(&mut b, restore.clone()).is_err());
+    action(&mut b, use_first).unwrap();
+    assert_eq!(b.columns["user"], 8);
+    for _ in 0..2 {
+        action(&mut b, delete.clone()).unwrap();
+    }
+    action(&mut b, restore).unwrap();
+    let gallery = &b.columns["views"]["user"]["items"];
+    assert_eq!(gallery.as_array().unwrap().len(), 1);
+    assert_eq!(gallery[0]["title"], "Activité");
+    b.history[b.position.unwrap()].filter.facet = "group".into();
+    let group = action(&mut b, load).unwrap();
+    assert!(!field(&group, "html").contains(">Activité</button>"));
+    action(
+        &mut b,
+        json!({"op":"adColumnsSave","title":"Activité","c32":"1"}),
+    )
+    .unwrap();
+    assert_eq!(b.columns["group"], 32);
+    assert_eq!(b.columns["user"], 8);
+    action(&mut a, json!({"op":"adColumnsLoad"})).unwrap();
+    for i in 1..20 {
+        action(&mut a, save(&format!("Vue {i}"))).unwrap();
+    }
+    assert!(action(&mut a, save("Vue excédentaire")).is_err());
+    assert_eq!(
+        a.columns["views"]["user"]["items"]
+            .as_array()
+            .unwrap()
+            .len(),
+        20
+    );
+}
+
+#[test]
+fn named_columns_validate_titles_and_commands_before_touching_storage() {
+    let mut s = State::default();
+    read(&mut s, "list", &[user(1)]);
+    for input in [
+        json!({"op":"adColumnsSave","title":"X\nY"}),
+        json!({"op":"adColumnsSave","title":"X".repeat(49)}),
+        json!({"op":"adColumnsSave","title":true}),
+        json!({"op":"adColumnsSave","title":"X","mask":12}),
+        json!({"op":"adColumnsDelete","key":"-1"}),
+        json!({"op":"adColumnsUse","key":"0","mask":1}),
+        json!({"op":"adColumnsRestore","key":"0"}),
+    ] {
+        assert!(local(&mut s, input).is_err());
+    }
+}

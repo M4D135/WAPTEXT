@@ -6,7 +6,7 @@ pub(crate) mod domain;
 pub(crate) use ldap::reader;
 #[cfg_attr(not(any(windows, test)), allow(dead_code))]
 mod browse;
-pub(crate) use browse::{validate_ldap_filter, LDAP_ATTRIBUTES};
+pub(crate) use browse::{rdn_valid, validate_ldap_filter, LDAP_ATTRIBUTES};
 pub(crate) mod account_edit;
 pub(crate) mod policy;
 pub(crate) mod ou_undo;
@@ -26,7 +26,7 @@ pub(crate) fn branch_in_scope(dn: &str) -> bool {
 #[path = "directory/ldap/card.rs"]
 mod card;
 mod journal;
-mod desk;
+pub(crate) mod desk;
 mod laps;
 #[cfg(windows)]
 mod ldap;

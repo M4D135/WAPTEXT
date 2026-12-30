@@ -211,7 +211,14 @@ impl<'a> Controller<'a> {
                         | "adUnpick"
                         | "adSaveSelection"
                 ) && blocked("adSelection")
-                || matches!(op, "adColumnsSave" | "adColumnsLoad") && blocked("adColumns")
+                || matches!(
+                    op,
+                    "adColumnsSave"
+                        | "adColumnsLoad"
+                        | "adColumnsUse"
+                        | "adColumnsDelete"
+                        | "adColumnsRestore"
+                ) && blocked("adColumns")
                 || matches!(
                     op,
                     "adPlanEnable" | "adPlanUnlock" | "adReviewNext" | "adSkip" | "adSaveSeries"
@@ -383,7 +390,11 @@ impl<'a> Controller<'a> {
             let reset = action == "ApiLogout"
                 || matches!(string(&v["op"]), "probe" | "connect" | "SetupTLS");
             let previous = self.session.revision;
-            let response = self.session.handle(v, self.root, gui, active);
+            let response = self
+                .session
+                .handle_with_metrics(v, self.root, gui, active, || {
+                    crate::domenia::desk::saved_metrics(&mut self.directory, &self.disabled)
+                });
             if reset || previous != self.session.revision {
                 self.simulation = Default::default();
             }
@@ -530,7 +541,10 @@ impl<'a> Controller<'a> {
                                 return self.directory.lockouts(req, stop);
                             }
                             if req["action"] == "DirectoryDesk" {
-                                return self.directory.desk(req);
+                                let maintenance = !self.disabled.as_array().is_some_and(|ids| {
+                                    ids.iter().any(|id| id == "adMaintenance" || id == "adDesk")
+                                });
+                                return self.directory.desk_with_policy(req, maintenance);
                             }
                             if req["action"] == "DirectoryRecords" {
                                 return self.directory.records(req);
@@ -898,6 +912,17 @@ mod tests {
             ("adProcedures", ["deskProcedures", "deskProcedureUse"]),
             ("adSupervision", ["deskSupervision", "deskWidgetRefresh"]),
             ("adProbes", ["deskProbes", "deskProbeRun"]),
+            ("adColumns", ["adColumnsUse", "adColumnsRestore"]),
+            ("adColumns", ["adColumnsSave", "adColumnsDelete"]),
+            ("adCensus", ["deskCensusStart", "deskCensusSaveApply"]),
+            ("adShare", ["deskShareExport", "deskShareImportApply"]),
+            ("adLibrary", ["deskShareImport", "deskShareImportApply"]),
+            ("adMigration", ["deskMigration", "deskMigrationApply"]),
+            ("adIndex", ["deskCensusResume", "deskMigrationApply"]),
+            (
+                "adMaintenance",
+                ["deskBackupSettingsApply", "deskBackupRestoreApply"],
+            ),
         ] {
             let mut host = Controller::new(Path::new("."), Launch::default());
             host.disabled = json!([feature]);
@@ -969,7 +994,10 @@ mod tests {
 
         host.disabled = json!(["ldapSearch"]);
         let mut refresh = json!({"action":"Studio","module":"Annuaire","revision":0,"form":{"op":"deskWidgetRefresh"}});
-        assert!(host.review(&mut refresh).unwrap_err().contains("désactivée"));
+        assert!(host
+            .review(&mut refresh)
+            .unwrap_err()
+            .contains("désactivée"));
         let mut probe_run = json!({"action":"Studio","module":"Annuaire","revision":0,"form":{"op":"deskProbeRun"}});
         assert!(host.review(&mut probe_run).unwrap().is_none());
     }

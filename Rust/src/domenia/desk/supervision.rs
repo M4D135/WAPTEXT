@@ -290,10 +290,7 @@ fn parse_days(input: &Value) -> Result<u64, String> {
 }
 
 fn ad_metric_info(code: &str) -> Option<(&'static str, &'static str, &'static str)> {
-    AD_WIDGET_METRICS
-        .iter()
-        .find(|m| m.0 == code)
-        .copied()
+    AD_WIDGET_METRICS.iter().find(|m| m.0 == code).copied()
 }
 
 fn chart_label(code: &str) -> Option<&'static str> {
@@ -343,7 +340,10 @@ fn freshness(expires_at: i64, current: i64) -> (bool, String) {
     } else {
         (
             false,
-            format!("Valide · expire dans {}", duration_label(expires_at - current)),
+            format!(
+                "Valide · expire dans {}",
+                duration_label(expires_at - current)
+            ),
         )
     }
 }
@@ -603,6 +603,16 @@ fn probe_scope_summary(p: &Value) -> String {
 // Actions de supervision AD (widgets actualisables sur filtres sauvegardés)
 // ============================================================================
 
+// La composition portable peut être chargée sous un autre profil. Une nouvelle
+// mesure locale ne doit jamais prendre la place d’un ancien indicateur.
+fn metric_id(prefix: &str) -> Result<String, String> {
+    use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
+    use ring::rand::{SecureRandom, SystemRandom};
+    let mut random = [0u8; 16];
+    SystemRandom::new().fill(&mut random).map_err(|_| INVALID)?;
+    Ok(format!("{prefix}-{}", URL_SAFE_NO_PAD.encode(random)))
+}
+
 impl State {
     pub(super) fn supervision_action(
         &mut self,
@@ -623,12 +633,12 @@ impl State {
                         "Limite de {MAX_WIDGETS} widgets AD atteinte. Retirez un widget avant d’en créer un nouveau."
                     ));
                 }
-                let tpl_idx = field(input, "template")
-                    .parse::<usize>()
-                    .map_err(|_| "Choisissez un filtre LDAP enregistré dans la bibliothèque.".to_string())?;
-                let tpl = list(doc, "templates")
-                    .get(tpl_idx)
-                    .ok_or("Filtre LDAP introuvable. Enregistrez d’abord un filtre dans Filtres LDAP.")?;
+                let tpl_idx = field(input, "template").parse::<usize>().map_err(|_| {
+                    "Choisissez un filtre LDAP enregistré dans la bibliothèque.".to_string()
+                })?;
+                let tpl = list(doc, "templates").get(tpl_idx).ok_or(
+                    "Filtre LDAP introuvable. Enregistrez d’abord un filtre dans Filtres LDAP.",
+                )?;
                 let ldap = validate_ldap_filter(field(tpl, "ldap"))?;
                 let tpl_name = field(tpl, "name").to_owned();
                 let tpl_version = tpl["v"].as_u64().unwrap_or(1);
@@ -721,45 +731,35 @@ impl State {
                     "reading": null,
                     "history": []
                 });
-                pending = Some((
-                    "deskWidgetApply",
-                    json!({"item": item, "preview": preview}),
-                ));
+                pending = Some(("deskWidgetApply", json!({"item": item, "preview": preview})));
             }
             "deskWidgetApply" => {
                 let mut data = consume(prior, op)?;
                 if list(doc, "adWidgets").len() >= MAX_WIDGETS {
                     return Err(format!("Limite de {MAX_WIDGETS} widgets AD atteinte."));
                 }
-                let next_id = doc["adWidgetSeq"].as_u64().unwrap_or_default() + 1;
-                doc["adWidgetSeq"] = json!(next_id);
                 let mut item = data["item"].take();
-                item["id"] = json!(format!("adw-{next_id}"));
+                item["id"] = json!(metric_id("adw")?);
                 if doc["adWidgets"].is_null() {
                     doc["adWidgets"] = json!([]);
                 }
-                doc["adWidgets"]
-                    .as_array_mut()
-                    .ok_or(INVALID)?
-                    .push(item);
+                doc["adWidgets"].as_array_mut().ok_or(INVALID)?.push(item);
                 modified = true;
-                message = "Widget AD enregistré. Cliquez sur Actualiser pour lancer sa lecture."
-                    .into();
+                message =
+                    "Widget AD enregistré. Cliquez sur Actualiser pour lancer sa lecture.".into();
             }
             "deskWidgetRefresh" => {
                 let idx = key(input)?;
-                let target = list(doc, "adWidgets")
-                    .get(idx)
-                    .ok_or(STALE)?
-                    .clone();
+                let target = list(doc, "adWidgets").get(idx).ok_or(STALE)?.clone();
                 let (reading, point, measure) = refresh_single_widget(&target, read, index)?;
                 prepend(doc, "measurements", measure, 500)?;
                 let widgets = doc["adWidgets"].as_array_mut().ok_or(STALE)?;
                 let w = widgets.get_mut(idx).ok_or(STALE)?;
                 apply_widget_reading(w, reading, point)?;
                 modified = true;
-                message = "Widget AD actualisé. Seuls les agrégats sans identifiant sont conservés."
-                    .into();
+                message =
+                    "Widget AD actualisé. Seuls les agrégats sans identifiant sont conservés."
+                        .into();
             }
             "deskWidgetRefreshAll" => {
                 let current = now();
@@ -771,16 +771,12 @@ impl State {
                     .map(|(i, _)| i)
                     .collect();
                 if due.is_empty() {
-                    message = "Tous les widgets AD sont encore dans leur durée de validité."
-                        .into();
+                    message = "Tous les widgets AD sont encore dans leur durée de validité.".into();
                 } else {
                     let mut refreshed = 0usize;
                     let mut stopped = false;
                     for &idx in due.iter().take(batch) {
-                        let target = list(doc, "adWidgets")
-                            .get(idx)
-                            .ok_or(STALE)?
-                            .clone();
+                        let target = list(doc, "adWidgets").get(idx).ok_or(STALE)?.clone();
                         match refresh_single_widget(&target, read, index) {
                             Ok((reading, point, measure)) => {
                                 prepend(doc, "measurements", measure, 500)?;
@@ -879,17 +875,12 @@ impl State {
                 if list(doc, "probes").len() >= MAX_PROBES {
                     return Err(format!("Limite de {MAX_PROBES} sondes atteinte."));
                 }
-                let next_id = doc["probeSeq"].as_u64().unwrap_or_default() + 1;
-                doc["probeSeq"] = json!(next_id);
                 let mut item = data["item"].take();
-                item["id"] = json!(format!("probe-{next_id}"));
+                item["id"] = json!(metric_id("probe")?);
                 if doc["probes"].is_null() {
                     doc["probes"] = json!([]);
                 }
-                doc["probes"]
-                    .as_array_mut()
-                    .ok_or(INVALID)?
-                    .push(item);
+                doc["probes"].as_array_mut().ok_or(INVALID)?.push(item);
                 modified = true;
                 message = "Sonde d’inventaire enregistrée. Cliquez sur Relever pour calculer sa mesure en mémoire."
                     .into();
@@ -902,8 +893,8 @@ impl State {
                 let p = probes.get_mut(idx).ok_or(STALE)?;
                 apply_probe_reading(p, latest, point)?;
                 modified = true;
-                message = "Sonde relevée à partir de l’inventaire en mémoire, sans appel réseau."
-                    .into();
+                message =
+                    "Sonde relevée à partir de l’inventaire en mémoire, sans appel réseau.".into();
             }
             "deskProbeRunAll" => {
                 let count = list(doc, "probes").len();
@@ -1004,7 +995,9 @@ impl State {
         });
         self.tab = "search";
         self.close();
-        Ok(json!({"message": "Filtre du widget chargé. Vérifiez l’unité et le type avant la lecture."}))
+        Ok(
+            json!({"message": "Filtre du widget chargé. Vérifiez l’unité et le type avant la lecture."}),
+        )
     }
 }
 
@@ -1113,7 +1106,9 @@ fn build_probe_plan(doc: &Value, input: &Value) -> Data {
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
         {
-            return Err("Code de site invalide (lettres, chiffres, tiret ou souligné uniquement).".into());
+            return Err(
+                "Code de site invalide (lettres, chiffres, tiret ou souligné uniquement).".into(),
+            );
         }
         s.to_ascii_uppercase()
     } else {
@@ -1283,9 +1278,7 @@ fn evaluate_wapt_probe(
         }
         let max = counts.values().max().copied().unwrap_or_default();
         let mut top = counts.into_iter().filter(|(_, n)| *n == max);
-        top.next()
-            .filter(|_| top.next().is_none())
-            .map(|(v, _)| v)
+        top.next().filter(|_| top.next().is_none()).map(|(v, _)| v)
     } else {
         None
     };
@@ -1595,9 +1588,7 @@ pub(super) fn widgets_deck(doc: &Value) -> Data {
     let all = list(doc, "adWidgets");
     let refreshed: Vec<&Value> = all.iter().filter(|w| w["reading"].is_object()).collect();
     if refreshed.is_empty() {
-        return Err(
-            "Actualisez au moins un widget AD avant d’exporter la présentation.".into(),
-        );
+        return Err("Actualisez au moins un widget AD avant d’exporter la présentation.".into());
     }
     let current = now();
     let valid_count = refreshed
@@ -1944,7 +1935,12 @@ fn render_rows(s: &mut String, rows: &[Value]) {
     s.push_str("</tbody></table></div>");
 }
 
-pub(super) fn render_supervision(s: &mut String, d: &Value, current_branch_name: &str, has_branch: bool) {
+pub(super) fn render_supervision(
+    s: &mut String,
+    d: &Value,
+    current_branch_name: &str,
+    has_branch: bool,
+) {
     let widgets = list(d, "adWidgets");
     let templates = list(d, "templates");
     let current = now();
@@ -2008,7 +2004,9 @@ pub(super) fn render_supervision(s: &mut String, d: &Value, current_branch_name:
                 r#"<section class="{card_cls}"><div class="between"><div><h4>{}</h4><small>{} · {}</small></div><span class="{badge_cls}">{}</span></div>"#,
                 e(field(w, "title")),
                 e(field(w, "section")),
-                e(ad_metric_info(field(w, "metric")).map(|m| m.1).unwrap_or("Indicateur")),
+                e(ad_metric_info(field(w, "metric"))
+                    .map(|m| m.1)
+                    .unwrap_or("Indicateur")),
                 e(&fresh_text)
             );
             if alert {
@@ -2128,10 +2126,7 @@ pub(super) fn render_supervision(s: &mut String, d: &Value, current_branch_name:
         }
         s.push_str(r#"</select></label></div><div class="actions"><label class="field grow"><span>Titre du widget</span><input name="title" maxlength="64" placeholder="Ex. Comptes verrouillés du secteur"></label><label class="field"><span>Section</span><input name="section" maxlength="40" value="Supervision AD"></label></div><div class="actions"><label class="field grow"><span>Indicateur agrégé (liste fermée)</span><select name="metric">"#);
         for (code, label, hint) in AD_WIDGET_METRICS {
-            let _ = write!(
-                s,
-                r#"<option value="{code}">{label} — {hint}</option>"#
-            );
+            let _ = write!(s, r#"<option value="{code}">{label} — {hint}</option>"#);
         }
         s.push_str(r#"</select></label><label class="field"><span>Type d’objet</span><select name="kind"><option value="all">Tous les objets</option><option value="user">Utilisateurs</option><option value="computer">Ordinateurs</option><option value="group">Groupes</option></select></label><label class="field"><span>Représentation</span><select name="chart">"#);
         for (code, label) in WIDGET_CHARTS {
@@ -2316,7 +2311,9 @@ pub(super) fn render_probes(s: &mut String, d: &Value, hosts_count: usize) {
             m.id, m.label, m.hint
         );
     }
-    s.push_str(r#"</select></label><label class="field"><span>Périmètre</span><select name="scope">"#);
+    s.push_str(
+        r#"</select></label><label class="field"><span>Périmètre</span><select name="scope">"#,
+    );
     for (code, label) in PROBE_SCOPES {
         let _ = write!(s, r#"<option value="{code}">{label}</option>"#);
     }
@@ -2324,7 +2321,9 @@ pub(super) fn render_probes(s: &mut String, d: &Value, hosts_count: usize) {
     for (code, label, _) in PROBE_GROUPS {
         let _ = write!(s, r#"<option value="{code}">{label}</option>"#);
     }
-    s.push_str(r#"</select></label><label class="field"><span>Représentation</span><select name="chart">"#);
+    s.push_str(
+        r#"</select></label><label class="field"><span>Représentation</span><select name="chart">"#,
+    );
     for (code, label) in WIDGET_CHARTS {
         let _ = write!(s, r#"<option value="{code}">{label}</option>"#);
     }

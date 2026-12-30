@@ -66,7 +66,7 @@ function bridge(){
    const answer=(data={},ok=true)=>setTimeout(()=>handlers.forEach(fn=>fn({data:{action,data,ok,error:ok?'':'Erreur simulée'}})),8);
    if(action==='Init')return answer({api:true,page:'Supervision',accounts:[],active:'',portableSave:true,style:{theme:'light'},connection:{server,windowsUser}});
    if(action==='Api'&&op==='probe')return answer({server,windowsUser});
-   if(action==='Api'&&(op==='connect'||op==='hosts'))return answer({server,user:windowsUser,hosts,stamp:'30/12/2026 09:00',revision:++revision,supervision});
+   if(action==='Api'&&(op==='connect'||op==='hosts'))return answer({server,user:windowsUser,hosts,stamp:'30/12/2026 09:00',revision:++revision,supervision,supervisionBridge:adPayload});
    if(action==='ApiLogout')return answer();
    if(action==='Studio'&&v.module==='Annuaire'){
     return answer({module:'Annuaire',revision,html:'<section class="card ad-desk"><h2>Espace local</h2></section>',supervisionBridge:adPayload})
@@ -103,11 +103,8 @@ function bridge(){
   await page.click('#apiSubmit');await ready();
   await page.waitForSelector('#sv-present');
 
-  // Ouvrir Annuaire pour charger le pont sans identifiants supervisionBridge, puis revenir à Supervision.
-  await goToPage(page,'Annuaire');
-  await page.waitForSelector('#Annuaire .ad-desk');await ready();
-  await goToPage(page,'Supervision');
-  await page.waitForSelector('#sv-present');await ready();
+  // Le catalogue doit être prêt dès le premier inventaire, avant toute ouverture de l’annuaire.
+  assert.equal(await page.evaluate(()=>window.requests.includes('Studio')),false);
 
   // Personnaliser le tableau et ajouter les widgets AD (valide + expiré) et la sonde d’inventaire.
   await page.click('#sv-edit');
@@ -169,12 +166,21 @@ function bridge(){
    assert(!reportText.includes(forbidden),'Fuite présentation: '+forbidden)
   }
   await button('Retour à la supervision',editor).click();
+  await button('Quitter sans enregistrer',editor).click();
+  await page.waitForSelector(editor,{state:'detached'});
 
   // Vérifier le responsive sans débordement horizontal.
   for(const width of [510,980,1366]){
    await page.setViewportSize({width,height:850});
    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Débordement à '+width)
   }
+
+  // Le retour de l’espace local recharge également les derniers relevés.
+  await goToPage(page,'Annuaire');
+  await page.waitForSelector('#Annuaire .ad-desk');await ready();
+  await goToPage(page,'Supervision');
+  await page.waitForSelector('#sv-present');await ready();
+  assert.equal(await adCard.getAttribute('data-alert'),'true');
 
   // Vérifier le nettoyage à la déconnexion / changement d’identifiants.
   await page.evaluate(()=>window.dispatchEvent(new Event('wxCredentialsChanged')));

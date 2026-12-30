@@ -18,6 +18,9 @@ function bridge(views){
  const {users}=views;
  const deskViews={desk:'deskHome',deskSave:'deskSaved',deskIndex:'deskSaved',deskFilter:'deskFilter',
   deskTicket:'deskTicket',deskNote:'deskNote',deskSettings:'deskPolicy',deskQueue:'deskQueue',
+  deskLibrary:'deskLibrary',deskShareExport:'deskShareExport',deskShareImport:'deskShareImport',
+  deskShareImportApply:'deskShareImportApply',deskMigration:'deskMigration',
+  deskBackupCreate:'deskBackupCreate',deskBackupCreateApply:'deskBackupCreateApply',deskBackupRestore:'deskBackupRestore',
   deskProcedures:'deskProcedures',deskProcedureTemplate:'deskProcedurePreview',
   deskProcedureApply:'deskProcedureSaved',deskProcedureUse:'deskProcedureRun',
   deskProcedureBefore:'deskProcedureBefore',deskProcedureAfter:'deskProcedureAfter',
@@ -124,7 +127,7 @@ function bridge(views){
   assert.match(await app.locator('.export-error').textContent(),/non confirmé/);
   await app.locator('.ad-columns summary').click();
   await app.locator('.ad-columns input[name=c64]').check();
-  await command({op:'adColumnsSave',c2:'1',c4:'1',c8:'1',c64:'1'});
+  await command({op:'adColumnsSave',c2:'1',c4:'1',c8:'1',c64:'1',title:''});
   await command({op:'adPick',key:'0'});
   assert.equal(await app.locator('[data-op=adPick][data-key="0"]').getAttribute('aria-pressed'),'true');
   assert(await app.locator('[data-op=adPick][data-key="0"]').evaluate(n=>n===document.activeElement));
@@ -168,13 +171,15 @@ function bridge(views){
   for(const [key,ops] of [
    ['adIndex',['deskIndex','deskAudit']],['adTicket',['deskTicket']],['adProcedures',['deskProcedures']],
    ['adCollect',['deskCampaign']],['adAssignments',['deskAssignments']],['adMaintenance',['deskSettings']],
-   ['adLibrary',['deskLibrary']],['ldapSearch',['deskLibrary']]
+   ['adLibrary',['deskLibrary']],['ldapSearch',['deskLibrary']],
+   ['adIndex',['deskMigration','deskCensusStart','deskMigrationApply']],['adMigration',['deskMigration']]
   ])await blocked(key,ops);
   await command({op:'search'});
   await command({op:'deskSave'});
   assert.equal(await action('deskItem').count(),2);
   assert.equal(await action('accountEnable').count(),0);
   assert.equal(await action('accountUnlock').count(),0);
+  await blocked('adCensus',['deskCensusStart','deskCensusSaveApply','deskCensusResume']);
   const term=desk.locator('input[name=term]');
   await term.fill('usertest');
   await command({op:'deskFilter',term:'usertest'});
@@ -191,7 +196,7 @@ function bridge(views){
   assert.equal(await desk.locator('[name=note]').inputValue(),'');
   await command({op:'deskSettings'});
   assert.equal(await desk.locator('[name=batch]').getAttribute('max'),'20');
-  await blocked('adMaintenance',['deskPolicy','deskPurge']);
+  await blocked('adMaintenance',['deskPolicy','deskPurge','deskBackupCreate','deskBackupSettings','deskBackupRestoreApply']);
   await command({op:'search'});
   await command({op:'deskQueue'});
   assert.equal(await desk.locator('progress').getAttribute('value'),'0');
@@ -377,6 +382,29 @@ function bridge(views){
    'deskProbes','deskProbeCreate','deskProbeApply','deskProbeRun','deskProbeExport','revealExport'
   ]);
   assert.equal(await page.locator('#confirmDialog[open]').count(),0);
+  await command({op:'deskLibrary'});
+  await desk.locator('details:has([data-op=deskShareExport])').first().locator('summary').click();
+  for(const key of ['adShare','ldapSearch','adLibrary'])await blocked(key,['deskShareExport','deskShareImport','deskShareImportApply']);
+  await command({op:'deskShareExport',key:'0'});
+  const exported=JSON.parse(await desk.locator('.ad-share textarea[readonly]').inputValue());
+  assert.deepEqual(Object.keys(exported).sort(),['format','ldap','name','v','version']);
+  await desk.locator('.ad-share summary').click();
+  const share=JSON.stringify({...exported,name:'Postes',v:1,ldap:'(objectCategory=computer)'});
+  await desk.locator('[name=share]').fill(share);
+  await command({op:'deskShareImport',share});
+  assert.equal(await page.evaluate(()=>document.activeElement?.dataset.op),'deskCancel');
+  assert.match(await desk.textContent(),/Aucune recherche lancée/);
+  await command({op:'deskShareImportApply'});
+  assert.match(await desk.textContent(),/Postes · v1/);
+  await command({op:'deskMigration'});
+  await blocked('adMigration',['deskMigrationToggle','deskMigrationPreview','deskMigrationApply']);
+  await command({op:'deskSettings'});
+  await command({op:'deskBackupCreate'});
+  assert.equal(await page.evaluate(()=>document.activeElement?.dataset.op),'deskCancel');
+  await command({op:'deskBackupCreateApply'});
+  await command({op:'deskBackupRestore',key:'0'});
+  assert.equal(await page.evaluate(()=>document.activeElement?.dataset.op),'deskCancel');
+  await blocked('adMaintenance',['deskBackupRestoreApply']);
   assert.deepEqual(errors,[]);
   console.log('Annuaire · sélection, colonnes, bilan agrégé, confirmations individuelles, espace local, procédures guidées, supervision AD et sondes validés sur données simulées.')
  }finally{await browser.close()}

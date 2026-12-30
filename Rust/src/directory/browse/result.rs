@@ -349,6 +349,14 @@ impl<'a> Rows<'a> {
         {
             return Err(UNRESOLVED.into());
         }
+        if self
+            .request
+            .exact_dn
+            .as_ref()
+            .is_some_and(|dn| !dn.eq_ignore_ascii_case(&o.dn) || !self.rows.is_empty())
+        {
+            return Err(STALE.into());
+        }
         if !self.seen.insert(o.guid) {
             return Err(STALE.into());
         }

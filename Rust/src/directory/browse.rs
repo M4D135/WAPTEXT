@@ -18,7 +18,7 @@ fn root() -> &'static str {
 fn text(s: &str, max: usize) -> bool {
     !s.is_empty() && s.len() <= max && !s.chars().any(char::is_control)
 }
-pub(super) fn rdn_valid(rdn: &str, object: bool) -> bool {
+pub(crate) fn rdn_valid(rdn: &str, object: bool) -> bool {
     let Some((kind, value)) = rdn.split_once('=') else {
         return false;
     };
@@ -141,6 +141,7 @@ pub(super) struct Request {
     identity: Option<[u8; 16]>,
     pub(super) nested: Option<Direction>,
     ldap: Option<String>,
+    exact_dn: Option<String>,
     query: String,
     prefix: bool,
 }
@@ -222,13 +223,18 @@ impl Request {
         };
         let raw = string("query")?;
         let query = raw.trim();
-        if !raw.is_empty() && (!text(raw, 512) || query.is_empty() || query.chars().count() > 128) {
+        let prefix = boolean("prefix")?;
+        let recursive = identity.is_some() || boolean("recursive")?;
+        let exact_dn = identifiers::exact_dn(raw, base, prefix, recursive)?;
+        if exact_dn.is_none()
+            && !raw.is_empty()
+            && (!text(raw, 512) || query.is_empty() || query.chars().count() > 128)
+        {
             return Err(
                 "Indiquez un nom, un identifiant ou un début de nom de 128 caractères au maximum."
                     .into(),
             );
         }
-        let prefix = boolean("prefix")?;
         let ldap = ldap.or(identifiers::lookup(query, prefix)?);
         if prefix && !query.is_empty() && query.chars().count() < 2 {
             return Err("Précisez au moins deux caractères du début du nom.".into());
@@ -236,11 +242,12 @@ impl Request {
         Ok(Self {
             base: base.to_owned(),
             kind,
-            recursive: identity.is_some() || boolean("recursive")?,
+            recursive,
             id,
             identity,
             nested,
             ldap,
+            exact_dn: exact_dn.map(str::to_owned),
             query: query.to_owned(),
             prefix,
         })
@@ -251,6 +258,12 @@ impl Request {
         if let Some(guid) = self.identity {
             let escaped = identifiers::escaped(&guid);
             return format!("(&{category}(objectGUID={escaped}))");
+        }
+        if let Some(dn) = &self.exact_dn {
+            // Le DN reste une valeur d’égalité. La base et le type de
+            // recherche proviennent toujours de la branche active.
+            let escaped = identifiers::escaped(dn.as_bytes());
+            return format!("(&{category}(distinguishedName={escaped}))");
         }
         if let Some(ldap) = &self.ldap {
             // Le type imposé par la vue englobe toujours le filtre de lecture.

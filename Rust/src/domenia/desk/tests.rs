@@ -444,6 +444,28 @@ pub(in crate::domenia) fn fixtures(views: &mut Value) {
         )
         .unwrap(),
     );
+    for (name, args) in [
+        ("deskLibrary", json!({"op":"deskLibrary"})),
+        ("deskShareExport", json!({"op":"deskShareExport","key":"0"})),
+        (
+            "deskShareImport",
+            json!({"op":"deskShareImport","share":r#"{"format":"waptext-ad-filter-share","version":1,"name":"Postes","v":1,"ldap":"(objectCategory=computer)"}"#}),
+        ),
+        ("deskShareImportApply", json!({"op":"deskShareImportApply"})),
+        ("deskMigration", json!({"op":"deskMigration"})),
+        ("deskMaintenance", json!({"op":"deskSettings"})),
+        ("deskBackupCreate", json!({"op":"deskBackupCreate"})),
+        (
+            "deskBackupCreateApply",
+            json!({"op":"deskBackupCreateApply"}),
+        ),
+        (
+            "deskBackupRestore",
+            json!({"op":"deskBackupRestore","key":"0"}),
+        ),
+    ] {
+        save_view(name, local(&mut s, args).unwrap());
+    }
     for fam in ["templates", "adWidgets", "probes", "measurements"] {
         clear_family(&mut s, fam);
     }
@@ -533,6 +555,7 @@ fn procedure_template_validates_steps_versions_and_restores_with_preview() {
         .join("\n");
     for input in [
         json!({"op":"deskProcedureTemplate","title":"","steps":"diagnostic;Vérifier"}),
+        json!({"op":"deskProcedureTemplate","title":"  \t  ","steps":"diagnostic;Vérifier"}),
         json!({"op":"deskProcedureTemplate","title":"X\nY","steps":"diagnostic;Vérifier"}),
         json!({"op":"deskProcedureTemplate","title":"X","goal":"A\nB","steps":"diagnostic;Vérifier"}),
         json!({"op":"deskProcedureTemplate","title":"X","steps":"autre;Vérifier"}),
@@ -561,14 +584,16 @@ fn procedure_template_validates_steps_versions_and_restores_with_preview() {
         &mut s,
         json!({
             "op":"deskProcedureTemplate",
-            "title":"Connexion",
-            "goal":"Contrôler le compte",
+            "title":"   Connexion  ",
+            "goal":"   Contrôler le compte  ",
             "steps":"diagnostic;Vérifier le constat\nContrôle;Relire le résultat"
         }),
     )
     .unwrap();
     run(&mut s, "deskProcedureApply");
     assert_eq!(s.desk.doc["procedures"][0]["v"], 1);
+    assert_eq!(s.desk.doc["procedures"][0]["name"], "Connexion");
+    assert_eq!(s.desk.doc["procedures"][0]["goal"], "Contrôler le compte");
     assert_eq!(s.desk.doc["procedures"][0]["steps"][1]["phase"], "Contrôle");
     assert!(local(
         &mut s,
@@ -634,6 +659,14 @@ fn procedure_run_tracks_steps_notes_multiple_runs_and_freezes_on_finish() {
     let first_id = s.desk.doc["runs"][1]["id"].as_u64().unwrap();
     assert_eq!(s.desk.doc["activeRun"], second_id);
     local(&mut s, json!({"op":"deskProcedureFocus","key":"1"})).unwrap();
+    assert_eq!(s.desk.doc["activeRun"], first_id);
+    for input in [
+        json!({"op":"deskProcedureStep","key":"0"}),
+        json!({"op":"deskProcedureNote","key":"0","phase":"diagnostic","note":"Autre suivi"}),
+        json!({"op":"deskProcedureFinish","key":"0"}),
+    ] {
+        assert!(local(&mut s, input).is_err());
+    }
     assert_eq!(s.desk.doc["activeRun"], first_id);
     local(&mut s, json!({"op":"deskProcedureFocus","key":"0"})).unwrap();
     assert_eq!(s.desk.doc["activeRun"], second_id);
@@ -718,7 +751,7 @@ fn procedure_constats_compare_before_after_same_guid_groups_and_assignments() {
         "account": "usertest",
         "enabled": false,
         "locked": true,
-        "groups": [format!("CN=Ancien,{scope}"), format!("CN=Commun,{scope}")],
+        "groups": [format!("CN=Ancien,{scope}"), format!("CN=Commun,{scope}"),format!("cn=commun,{scope}")],
         "groupsPartial": false,
         "nested": {
             "primary": format!("CN=Utilisateurs,{scope}"),
@@ -726,16 +759,14 @@ fn procedure_constats_compare_before_after_same_guid_groups_and_assignments() {
         }
     });
     let card_html = open_detail(&mut s, &before_user, &hosts);
+    assert!(field(&card_html, "html").contains("Accès 2026-099"));
+    assert!(field(&card_html, "html").contains("data-op=\"deskProcedureAfter\" disabled"));
     assert!(field(&card_html, "html").contains("data-op=\"deskProcedureBefore\""));
     assert!(field(&card_html, "html").contains("data-op=\"deskProcedureAfter\""));
     let mut d = crate::directory::Directory::default();
     assert!(s
-        .run(
-            &json!({"op":"deskProcedureAfter"}),
-            &hosts,
-            &[],
-            &mut |q| d.desk(q)
-        )
+        .run(&json!({"op":"deskProcedureAfter"}), &hosts, &[], &mut |q| d
+            .desk(q))
         .is_err());
     s.run(
         &json!({"op":"deskProcedureBefore"}),
@@ -749,16 +780,14 @@ fn procedure_constats_compare_before_after_same_guid_groups_and_assignments() {
     .unwrap();
     assert_eq!(s.desk.doc["runs"][0]["before"]["id"], U);
     assert_eq!(s.desk.doc["runs"][0]["before"]["enabled"], false);
+    assert_eq!(s.desk.doc["runs"][0]["before"]["groups"], 2);
     // Une autre identité (GUID différent) est refusée pour le constat après.
     let other_pc = pair()[1].clone();
     open_detail(&mut s, &other_pc, &hosts);
+    assert!(local(&mut s, json!({"op":"deskProcedureBefore"})).is_err());
     assert!(s
-        .run(
-            &json!({"op":"deskProcedureAfter"}),
-            &hosts,
-            &[],
-            &mut |q| d.desk(q)
-        )
+        .run(&json!({"op":"deskProcedureAfter"}), &hosts, &[], &mut |q| d
+            .desk(q))
         .is_err());
     // Une copie hors connexion ne peut pas enregistrer un constat.
     run(&mut s, "deskIndex");
@@ -778,15 +807,10 @@ fn procedure_constats_compare_before_after_same_guid_groups_and_assignments() {
     });
     open_detail(&mut s, &after_user, &hosts);
     let view = s
-        .run(
-            &json!({"op":"deskProcedureAfter"}),
-            &hosts,
-            &[],
-            &mut |q| {
-                assert_eq!(q["action"], "DirectoryDesk");
-                d.desk(q)
-            },
-        )
+        .run(&json!({"op":"deskProcedureAfter"}), &hosts, &[], &mut |q| {
+            assert_eq!(q["action"], "DirectoryDesk");
+            d.desk(q)
+        })
         .unwrap();
     let html = field(&view, "html");
     assert!(html.contains("Comparaison avant → après"));
@@ -794,6 +818,8 @@ fn procedure_constats_compare_before_after_same_guid_groups_and_assignments() {
     assert!(html.contains("Verrouillé · oui → non"));
     assert!(html.contains("Groupe ajouté"));
     assert!(html.contains("Groupe retiré"));
+    assert!(!html.contains("Groupes directs visibles · 3 → 2"));
+    assert!(html.contains("Compte rendu du suivi sélectionné"));
     assert!(html.contains("Client01 (Compte observé)"));
     let diff = support::constat_diff(
         &s.desk.doc["runs"][0]["before"],
@@ -826,17 +852,114 @@ fn procedure_constats_compare_before_after_same_guid_groups_and_assignments() {
     let mut partial_after = after_user.clone();
     partial_after["groupsPartial"] = json!(true);
     open_detail(&mut s, &partial_after, &hosts);
-    s.run(
-        &json!({"op":"deskProcedureAfter"}),
-        &hosts,
-        &[],
-        &mut |q| d.desk(q),
-    )
+    s.run(&json!({"op":"deskProcedureAfter"}), &hosts, &[], &mut |q| {
+        d.desk(q)
+    })
     .unwrap();
-    assert!(support::run_report(&s.desk.doc["runs"][0]).contains("Liste de groupes partielle"));
+    assert_eq!(s.desk.doc["runs"][0]["after"]["partial"], false);
+    assert!(s.desk.pending.is_some());
+    let updated = run(&mut s, "deskProcedureApply");
+    let report = support::run_report(&s.desk.doc["runs"][0]);
+    assert!(report.contains("Liste de groupes partielle"));
+    assert!(report.contains("Actif · non → oui"));
+    assert!(!report.contains("Groupes ajoutés"));
+    assert!(!report.contains("Groupes retirés"));
+    assert!(!field(&updated, "html").contains("Groupe ajouté"));
+    assert!(!field(&updated, "html").contains("Groupe retiré"));
+    assert!(local(&mut s, json!({"op":"deskProcedureApply"})).is_err());
     clear_family(&mut s, "runs");
     clear_family(&mut s, "links");
     clear_family(&mut s, "snapshots");
+}
+
+#[test]
+fn procedure_constats_require_a_single_current_run_and_complete_memberships() {
+    let runs = json!([{"id":1},{"id":2}]);
+    for doc in [
+        json!({"runs":runs}),
+        json!({"runs":runs,"activeRun":3}),
+        json!({"runs":[{"id":1},{"id":1}],"activeRun":1}),
+    ] {
+        assert!(support::active_run_index(&doc).is_none());
+    }
+
+    let mut s = State::default();
+    clear_family(&mut s, "runs");
+    run(&mut s, "deskProcedures");
+    let start = json!({"op":"deskProcedureUse","preset":"1"});
+    local(&mut s, start.clone()).unwrap();
+    let mut user = pair()[0].clone();
+    user["groupsPartial"] = json!(false);
+    user["groups"] = json!((0..201)
+        .map(|i| format!("CN=Groupe{i}"))
+        .collect::<Vec<_>>());
+    open_detail(&mut s, &user, &[]);
+
+    // Une seconde fenêtre sélectionne un autre suivi pendant la lecture de la fiche.
+    let mut other = State::default();
+    run(&mut other, "deskProcedures");
+    local(&mut other, start).unwrap();
+    assert!(local(&mut s, json!({"op":"deskProcedureBefore"})).is_err());
+    run(&mut s, "deskProcedures");
+    assert!(list(&s.desk.doc, "runs")
+        .iter()
+        .all(|r| r["before"].is_null()));
+    open_detail(&mut s, &user, &[]);
+    run(&mut s, "deskProcedureBefore");
+    let before = &s.desk.doc["runs"][0]["before"];
+    assert_eq!(before["groups"], 200);
+    assert_eq!(before["partial"], true);
+    user["groups"] = json!(["CN=Autre"]);
+    open_detail(&mut s, &user, &[]);
+    let view = run(&mut s, "deskProcedureAfter");
+    let html = field(&view, "html");
+    assert!(html.contains("Les appartenances directes ne sont pas comparées"));
+    assert!(!html.contains("Aucun écart constaté"));
+    assert!(!html.contains("Groupe ajouté"));
+    assert!(!html.contains("Groupe retiré"));
+    assert!(!html.contains("Groupes directs visibles · 200 → 1"));
+    clear_family(&mut s, "runs");
+}
+
+#[test]
+fn procedure_capacity_preserves_open_runs_and_requires_explicit_replacement() {
+    let mut s = State::default();
+    clear_family(&mut s, "runs");
+    clear_family(&mut s, "procedures");
+    run(&mut s, "deskProcedures");
+    let template = |n| json!({"op":"deskProcedureTemplate","title":format!("Modèle {n}"),"steps":"controle;Relire"});
+    for n in 0..20 {
+        local(&mut s, template(n)).unwrap();
+        run(&mut s, "deskProcedureApply");
+    }
+    let preview = local(&mut s, template(20)).unwrap();
+    assert!(field(&preview, "html").contains("Modèle 0 v1"));
+    run(&mut s, "deskCancel");
+    assert_eq!(s.desk.doc["procedures"][19]["name"], "Modèle 0");
+    let start = |n| json!({"op":"deskProcedureUse","key":"0","subject":format!("Dossier {n}")});
+    for i in 0..10 {
+        local(&mut s, start(i)).unwrap();
+    }
+    assert!(local(&mut s, start(10)).is_err());
+    local(&mut s, json!({"op":"deskProcedureFocus","key":"4"})).unwrap();
+    local(&mut s, json!({"op":"deskProcedureStep","key":"64"})).unwrap();
+    local(&mut s, json!({"op":"deskProcedureFinish","key":"4"})).unwrap();
+    let original = s.desk.doc.clone();
+    let preview = local(&mut s, start(10)).unwrap();
+    assert!(field(&preview, "html").contains("Dossier 5"));
+    assert!(field(&preview, "html").contains("Dossier 10"));
+    run(&mut s, "deskCancel");
+    assert!(local(&mut s, json!({"op":"deskProcedureApply"})).is_err());
+    assert_eq!(s.desk.doc, original);
+    local(&mut s, start(10)).unwrap();
+    run(&mut s, "deskProcedureApply");
+    let runs = list(&s.desk.doc, "runs");
+    assert_eq!(runs.len(), 10);
+    assert_eq!(runs[0]["subject"], "Dossier 10");
+    assert_eq!(runs[9]["subject"], "Dossier 0");
+    assert!(runs.iter().all(|run| run["subject"] != "Dossier 5"));
+    clear_family(&mut s, "runs");
+    clear_family(&mut s, "procedures");
 }
 
 #[test]
@@ -906,8 +1029,10 @@ fn ad_supervision_widgets_link_saved_filters_respect_ttl_scope_and_leak_no_ident
         "base": scope,
         "rows": [{"kind":"ou","id":U,"name":"Zone-Exemple","dn":branch_dn}]
     });
-    s.run(&json!({"op":"tree"}), &[], &[], &mut |_| Ok(tree_reply.clone()))
-        .unwrap();
+    s.run(&json!({"op":"tree"}), &[], &[], &mut |_| {
+        Ok(tree_reply.clone())
+    })
+    .unwrap();
     local(&mut s, json!({"op":"branch","key":"1"})).unwrap();
 
     // Enregistrer un filtre LDAP validé dans la bibliothèque.
@@ -996,19 +1121,24 @@ fn ad_supervision_widgets_link_saved_filters_respect_ttl_scope_and_leak_no_ident
     let mut d = crate::directory::Directory::default();
     let mut calls = 0usize;
     let refreshed = s
-        .run(&json!({"op":"deskWidgetRefresh","key":"0"}), &[], &[], &mut |q| {
-            if field(q, "action") == "DirectoryDesk" {
-                return d.desk(q);
-            }
-            calls += 1;
-            assert_eq!(q["action"], "DirectoryBrowse");
-            assert_eq!(q["op"], "list");
-            assert_eq!(q["base"], branch_dn);
-            assert_eq!(q["kind"], "user");
-            assert_eq!(q["recursive"], true);
-            assert_eq!(q["ldap"], "(&(objectCategory=person)(objectClass=user))");
-            Ok(json!({"op":"list","base":branch_dn,"rows":rows,"warning":"MessageExemple"}))
-        })
+        .run(
+            &json!({"op":"deskWidgetRefresh","key":"0"}),
+            &[],
+            &[],
+            &mut |q| {
+                if field(q, "action") == "DirectoryDesk" {
+                    return d.desk(q);
+                }
+                calls += 1;
+                assert_eq!(q["action"], "DirectoryBrowse");
+                assert_eq!(q["op"], "list");
+                assert_eq!(q["base"], branch_dn);
+                assert_eq!(q["kind"], "user");
+                assert_eq!(q["recursive"], true);
+                assert_eq!(q["ldap"], "(&(objectCategory=person)(objectClass=user))");
+                Ok(json!({"op":"list","base":branch_dn,"rows":rows,"warning":"MessageExemple"}))
+            },
+        )
         .unwrap();
     assert_eq!(calls, 1);
     assert_eq!(s.desk.doc["adWidgets"][0]["reading"]["value"], 2);
@@ -1437,4 +1567,34 @@ fn supervision_and_probe_switches_policy_freshness_and_purges_are_independent() 
         json!({"op":"deskPolicy","hours":"24","batch":"5","start":"0","end":"24","widgetMinutes":"60","probeMinutes":"60"}),
     )
     .unwrap();
+}
+
+#[test]
+fn saved_dashboard_is_local_scoped_and_honors_feature_switches() {
+    let mut directory = crate::directory::Directory::default();
+    let mut s = State::default();
+    run(&mut s, "desk");
+    let doc = json!({
+        "adWidgets":[{"id":"adw-1","title":"Bilan","ldap":"(name=Exclu)","base":"OU=Exclu"}],
+        "probes":[{"id":"probe-1","title":"Totaux"}],
+        "ticket":[{"text":"Exclu"}]
+    });
+    let mut query = |q: &Value| directory.desk(q);
+    store(&mut query, s.desk.rev.unwrap(), &doc).unwrap();
+    let loaded = saved_metrics(&mut directory, &json!([])).unwrap();
+    assert_eq!(loaded["adWidgets"][0]["id"], "adw-1");
+    assert_eq!(loaded["probes"][0]["id"], "probe-1");
+    assert!(!loaded.to_string().contains("Exclu"));
+    for k in ["adDesk", "Annuaire", "Supervision"] {
+        assert!(saved_metrics(&mut directory, &json!([k])).is_none());
+    }
+    for k in ["adSupervision", "ldapSearch"] {
+        let v = saved_metrics(&mut directory, &json!([k])).unwrap();
+        assert_eq!(v["adWidgets"], json!([]));
+        assert_eq!(v["probes"][0]["id"], "probe-1");
+    }
+    assert_eq!(
+        saved_metrics(&mut directory, &json!(["adProbes"])).unwrap()["probes"],
+        json!([])
+    );
 }

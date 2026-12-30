@@ -128,7 +128,11 @@ fn procedure_plan(doc: &Value, name: String, goal: String, steps: Value) -> Data
     if previous.is_some_and(|v| v["steps"] == steps && field(v, "goal") == goal.as_str()) {
         return Err("Cette version est déjà active.".into());
     }
-    let version = previous.and_then(|t| t["v"].as_u64()).unwrap_or_default() + 1;
+    let version = previous
+        .and_then(|t| t["v"].as_u64())
+        .unwrap_or_default()
+        .checked_add(1)
+        .ok_or(INVALID)?;
     let count = steps.as_array().map(Vec::len).unwrap_or_default();
     let before_text = match previous {
         Some(prev) => {
@@ -150,7 +154,19 @@ fn procedure_plan(doc: &Value, name: String, goal: String, steps: Value) -> Data
         let _ = write!(after_text, "\nObjectif · {goal}");
     }
     let _ = write!(after_text, "\n{}", format_steps_preview(&steps));
-    let preview = format!("{name} · v{version}\nAvant · {before_text}\nAprès · {after_text}");
+    let mut preview = format!("{name} · v{version}\nAvant · {before_text}\nAprès · {after_text}");
+    let versions = list(doc, "procedures");
+    if versions.len() > 20 {
+        return Err(INVALID.into());
+    }
+    if let Some(old) = versions.get(19) {
+        let _ = write!(
+            preview,
+            "\nLimite de 20 versions, tous modèles confondus. Confirmer supprimera la version la plus ancienne · {} v{}.",
+            field(old, "name"),
+            value_label(&old["v"])
+        );
+    }
     Ok(json!({
         "item": {"name": name, "v": version, "goal": goal, "steps": steps, "at": now()},
         "preview": preview
@@ -158,16 +174,56 @@ fn procedure_plan(doc: &Value, name: String, goal: String, steps: Value) -> Data
 }
 
 pub(super) fn active_run_index(doc: &Value) -> Option<usize> {
-    let runs = list(doc, "runs");
-    if runs.is_empty() {
-        return None;
+    let id = doc["activeRun"].as_u64().filter(|n| *n > 0)?;
+    let mut matches = list(doc, "runs")
+        .iter()
+        .enumerate()
+        .filter(|(_, r)| r["id"] == id);
+    let (pos, _) = matches.next()?;
+    matches.next().is_none().then_some(pos)
+}
+
+fn open_run(doc: &mut Value, expected: Option<usize>) -> Result<&mut Value, String> {
+    let i = active_run_index(doc).ok_or("Sélectionnez un suivi dans Espace local → Procédures.")?;
+    if expected.is_some_and(|target| target != i) {
+        return Err(STALE.into());
     }
-    if let Some(id) = doc["activeRun"].as_u64() {
-        if let Some(pos) = runs.iter().position(|r| r["id"].as_u64() == Some(id)) {
-            return Some(pos);
-        }
+    let run = &mut doc["runs"][i];
+    if run["status"] != "En cours" {
+        return Err("Le suivi sélectionné est terminé. Choisissez un suivi en cours ou démarrez une procédure.".into());
     }
-    Some(0)
+    Ok(run)
+}
+
+pub(super) fn same_object(before: &Value, row: &Value) -> bool {
+    crate::directory::group_lifecycle::guid(field(row, "id"))
+        && field(before, "id").eq_ignore_ascii_case(field(row, "id"))
+        && before["kind"] == row["kind"]
+}
+
+pub(super) fn run_label(run: &Value) -> String {
+    let mut label = format!(
+        "Suivi n°{} · {}",
+        value_label(&run["id"]),
+        field(run, "template")
+    );
+    if !field(run, "subject").is_empty() {
+        let _ = write!(label, " · {}", field(run, "subject"));
+    }
+    label
+}
+
+fn start_run(doc: &mut Value, mut run: Value) -> Result<String, String> {
+    let id = run["id"].as_u64().ok_or(INVALID)?;
+    run["at"] = json!(now());
+    let message = format!(
+        "{} · créé et sélectionné. Cochez les étapes après vérification.",
+        run_label(&run)
+    );
+    prepend(doc, "runs", run, 10)?;
+    doc["activeRun"] = json!(id);
+    doc["runSeq"] = json!(id);
+    Ok(message)
 }
 
 pub(super) fn value_label(v: &Value) -> String {
@@ -197,28 +253,32 @@ pub(super) fn strings_joined(v: &Value) -> String {
     }
 }
 
+fn direct_groups(groups: &Value) -> (BTreeMap<String, String>, bool) {
+    let mut group_map = BTreeMap::new();
+    let mut partial = !groups.is_array();
+    for g in groups.as_array().into_iter().flatten() {
+        let dn = g.as_str().unwrap_or_default().trim();
+        if dn.is_empty() || dn.chars().count() > 512 || dn.chars().any(char::is_control) {
+            partial = true;
+            continue;
+        }
+        let key = dn.to_lowercase();
+        if group_map.len() >= 200 && !group_map.contains_key(&key) {
+            partial = true;
+            break;
+        }
+        group_map.entry(key).or_insert_with(|| dn.to_owned());
+    }
+    (group_map, partial)
+}
+
 fn capture_constat(row: &Value, doc: &Value, index: &Index) -> Value {
     let link = index.link(row);
     let mut point = project(row);
-    let raw_groups = list(row, "groups");
-    let mut group_map = BTreeMap::new();
-    let mut truncated = false;
-    for g in raw_groups.iter().filter_map(Value::as_str) {
-        let dn = g.trim();
-        if dn.is_empty() || dn.chars().count() > 512 || dn.chars().any(char::is_control) {
-            continue;
-        }
-        if group_map.len() >= 200 && !group_map.contains_key(&dn.to_lowercase()) {
-            truncated = true;
-            continue;
-        }
-        group_map
-            .entry(dn.to_lowercase())
-            .or_insert_with(|| dn.to_owned());
-    }
+    let (group_map, incomplete) = direct_groups(&row["groups"]);
     let group_names: Vec<String> = group_map.into_values().collect();
-    let partial = row["groupsPartial"] != false || !row["groups"].is_array() || truncated;
-    point["groups"] = json!(raw_groups.len());
+    let partial = row["groupsPartial"] != false || incomplete;
+    point["groups"] = json!(group_names.len());
     point["groupNames"] = json!(group_names);
     point["partial"] = json!(partial);
     point["observations"] = json!(link.indices.len());
@@ -262,13 +322,17 @@ fn capture_constat(row: &Value, doc: &Value, index: &Index) -> Value {
 }
 
 pub(super) fn constat_diff(before: &Value, after: &Value) -> Option<ConstatDiff> {
-    let id = field(before, "id");
-    if id.is_empty()
-        || !id.eq_ignore_ascii_case(field(after, "id"))
-        || before["kind"] != after["kind"]
-    {
+    if !same_object(before, after) {
         return None;
     }
+    let (left, left_partial) = direct_groups(&before["groupNames"]);
+    let (right, right_partial) = direct_groups(&after["groupNames"]);
+    let partial = left_partial
+        || right_partial
+        || before["partial"] != false
+        || after["partial"] != false
+        || before["groups"] != left.len() as u64
+        || after["groups"] != right.len() as u64;
     let mut state_changes = Vec::new();
     for (k, label) in [
         ("dn", "Chemin AD"),
@@ -283,7 +347,7 @@ pub(super) fn constat_diff(before: &Value, after: &Value) -> Option<ConstatDiff>
         ("groups", "Groupes directs visibles"),
         ("observations", "Postes WAPT rapprochés"),
     ] {
-        if before[k] != after[k] {
+        if before[k] != after[k] && !(partial && k == "groups") {
             state_changes.push(format!(
                 "{label} · {} → {}",
                 value_label(&before[k]),
@@ -298,17 +362,14 @@ pub(super) fn constat_diff(before: &Value, after: &Value) -> Option<ConstatDiff>
             "Affectations déclarées · {before_assign} → {after_assign}"
         ));
     }
-    let group_map = |c: &Value| -> BTreeMap<String, String> {
-        c["groupNames"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(Value::as_str)
-            .map(|s| (s.to_lowercase(), s.to_owned()))
-            .collect()
-    };
-    let left = group_map(before);
-    let right = group_map(after);
+    if partial {
+        return Some(ConstatDiff {
+            state_changes,
+            groups_added: Vec::new(),
+            groups_removed: Vec::new(),
+            partial,
+        });
+    }
     let groups_added = right
         .iter()
         .filter(|(k, _)| !left.contains_key(*k))
@@ -323,7 +384,7 @@ pub(super) fn constat_diff(before: &Value, after: &Value) -> Option<ConstatDiff>
         state_changes,
         groups_added,
         groups_removed,
-        partial: before["partial"] == true || after["partial"] == true,
+        partial,
     })
 }
 
@@ -479,8 +540,9 @@ impl State {
                     .ok_or(STALE)?;
                 let link = index.link(row);
                 let mut point = project(row);
-                point["groups"] = json!(list(row, "groups").len());
-                point["partial"] = json!(row["groupsPartial"] == true);
+                let (groups, partial) = direct_groups(&row["groups"]);
+                point["groups"] = json!(groups.len());
+                point["partial"] = json!(row["groupsPartial"] != false || partial);
                 point["observations"] = json!(link.indices.len());
                 point["at"] = json!(now());
                 if list(doc, "ticket").len() >= 50 {
@@ -532,8 +594,27 @@ impl State {
             }
             "deskProcedureApply" => {
                 let mut item = consume(prior, op)?;
-                prepend(doc, "procedures", item["item"].take(), 20)?;
-                message = "Modèle de procédure enregistré. Aucune étape n’a été lancée.".into();
+                if item["newRun"].is_object() {
+                    let runs = doc["runs"].as_array_mut().ok_or(STALE)?;
+                    let old = runs
+                        .iter()
+                        .position(|run| run["id"] == item["discard"] && run["status"] == "Terminée")
+                        .ok_or(STALE)?;
+                    runs.remove(old);
+                    message = start_run(doc, item["newRun"].take())?;
+                } else if let Some(key @ ("before" | "after")) = item["replace"].as_str() {
+                    let run = open_run(doc, None)?;
+                    if item["runId"] != run["id"] {
+                        return Err(STALE.into());
+                    }
+                    run[key] = item["point"].clone();
+                    message = format!("{} · constat remplacé.", run_label(run));
+                } else if item["item"].is_object() {
+                    prepend(doc, "procedures", item["item"].take(), 20)?;
+                    message = "Modèle de procédure enregistré. Aucune étape n’a été lancée.".into();
+                } else {
+                    return Err(STALE.into());
+                }
             }
             "deskProcedureUse" => {
                 let subject = single_line(input, "subject", 64, false)?;
@@ -576,29 +657,44 @@ impl State {
                 if template_steps.is_empty() {
                     return Err(STALE.into());
                 }
-                let next_id = doc["runSeq"].as_u64().unwrap_or_default() + 1;
-                doc["runSeq"] = json!(next_id);
-                doc["activeRun"] = json!(next_id);
-                prepend(
-                    doc,
-                    "runs",
-                    json!({
+                let runs = list(doc, "runs");
+                if runs.len() > 10 {
+                    return Err(INVALID.into());
+                }
+                let next_id = runs
+                    .iter()
+                    .filter_map(|run| run["id"].as_u64())
+                    .fold(doc["runSeq"].as_u64().unwrap_or_default(), u64::max)
+                    .checked_add(1)
+                    .ok_or(INVALID)?;
+                let new_run = json!({
                         "id": next_id,
                         "template": template_name,
                         "v": version,
                         "goal": goal,
                         "subject": subject,
                         "status": "En cours",
-                        "at": now(),
                         "finishedAt": null,
                         "steps": template_steps,
                         "before": null,
                         "after": null,
                         "notes": []
-                    }),
-                    10,
-                )?;
-                message = "Suivi créé et sélectionné. Les étapes sont cochées manuellement.".into();
+                });
+                if runs.len() == 10 {
+                    let old = runs.iter().rfind(|r| r["status"] == "Terminée").ok_or(
+                        "Dix suivis en cours. Terminez un suivi avant d’en démarrer un autre.",
+                    )?;
+                    let preview = format!(
+                        "Dix suivis enregistrés. Pour ouvrir « {} », le suivi clôturé « {} » et son compte rendu seront supprimés. Annulez pour en copier le bilan avant de continuer.",
+                        run_label(&new_run), run_label(old)
+                    );
+                    pending = Some((
+                        "deskProcedureApply",
+                        json!({"preview":preview,"newRun":new_run,"discard":old["id"]}),
+                    ));
+                } else {
+                    message = start_run(doc, new_run)?;
+                }
             }
             "deskProcedureFocus" => {
                 let idx = key(input)?;
@@ -617,33 +713,23 @@ impl State {
                 if si >= 12 {
                     return Err(STALE.into());
                 }
-                let run_id = {
-                    let runs = doc["runs"].as_array_mut().ok_or(STALE)?;
-                    let run = runs.get_mut(ri).ok_or(STALE)?;
-                    if run["status"] == "Terminée" {
-                        return Err("Ce suivi est terminé et ne peut plus être modifié.".into());
-                    }
-                    let steps = run["steps"].as_array_mut().ok_or(STALE)?;
-                    let step = steps.get_mut(si).ok_or(STALE)?;
-                    let was_done = step["done"].as_bool().unwrap_or(false);
-                    step["done"] = json!(!was_done);
-                    step["at"] = if was_done { json!(null) } else { json!(now()) };
-                    message = if was_done {
-                        "Étape rouverte.".into()
-                    } else {
-                        "Étape marquée faite.".into()
-                    };
-                    run["id"].as_u64()
+                let run = open_run(doc, Some(ri))?;
+                let steps = run["steps"].as_array_mut().ok_or(STALE)?;
+                let step = steps.get_mut(si).ok_or(STALE)?;
+                let was_done = step["done"].as_bool().unwrap_or(false);
+                step["done"] = json!(!was_done);
+                step["at"] = if was_done { json!(null) } else { json!(now()) };
+                message = if was_done {
+                    "Étape rouverte.".into()
+                } else {
+                    "Étape marquée faite.".into()
                 };
-                if let Some(id) = run_id {
-                    doc["activeRun"] = json!(id);
-                }
             }
             "deskProcedureNote" => {
-                let ri = if !field(input, "key").is_empty() {
-                    key(input)?
+                let expected = if field(input, "key").is_empty() {
+                    None
                 } else {
-                    active_run_index(doc).ok_or(STALE)?
+                    Some(key(input)?)
                 };
                 let text = limited(input, "note", 800)?;
                 let phase = match field(input, "phase") {
@@ -652,25 +738,15 @@ impl State {
                     "controle" => "Contrôle",
                     _ => return Err(STALE.into()),
                 };
-                let run_id = {
-                    let runs = doc["runs"].as_array_mut().ok_or(STALE)?;
-                    let run = runs.get_mut(ri).ok_or(STALE)?;
-                    if run["status"] == "Terminée" {
-                        return Err("Ce suivi est terminé et ne peut plus être modifié.".into());
-                    }
-                    if run["notes"].is_null() {
-                        run["notes"] = json!([]);
-                    }
-                    let notes = run["notes"].as_array_mut().ok_or(INVALID)?;
-                    if notes.len() >= 20 {
-                        return Err("Maximum 20 notes pour ce suivi.".into());
-                    }
-                    notes.push(json!({"at":now(),"phase":phase,"note":text}));
-                    run["id"].as_u64()
-                };
-                if let Some(id) = run_id {
-                    doc["activeRun"] = json!(id);
+                let run = open_run(doc, expected)?;
+                if run["notes"].is_null() {
+                    run["notes"] = json!([]);
                 }
+                let notes = run["notes"].as_array_mut().ok_or(INVALID)?;
+                if notes.len() >= 20 {
+                    return Err("Maximum 20 notes pour ce suivi.".into());
+                }
+                notes.push(json!({"at":now(),"phase":phase,"note":text}));
                 message = "Note ajoutée au suivi de procédure.".into();
             }
             "deskProcedureBefore" | "deskProcedureAfter" => {
@@ -679,55 +755,54 @@ impl State {
                     .as_ref()
                     .filter(|_| self.recovery_object().is_some() && self.tab == "search")
                     .ok_or(STALE)?;
-                let ri = active_run_index(doc).ok_or(
-                    "Aucun suivi de procédure ouvert. Démarrez une procédure dans Espace local → Procédures.",
-                )?;
-                let point = capture_constat(row, doc, index);
-                let runs = doc["runs"].as_array_mut().ok_or(STALE)?;
-                let run = runs.get_mut(ri).ok_or(STALE)?;
-                if run["status"] == "Terminée" {
-                    return Err("Le suivi sélectionné est terminé. Sélectionnez un suivi en cours ou démarrez une nouvelle procédure.".into());
+                if self.desk.doc != *doc {
+                    return Err("Le dossier a changé. Vérifiez le suivi sélectionné dans Espace local → Procédures avant de relire la fiche.".into());
                 }
-                if op == "deskProcedureBefore" {
+                let point = capture_constat(row, doc, index);
+                let run = open_run(doc, None)?;
+                let (key, label) = if op == "deskProcedureBefore" {
                     if !run["after"].is_null() {
                         return Err("Un constat après est déjà enregistré sur ce suivi. Démarrez un nouveau suivi pour un autre constat initial.".into());
                     }
-                    run["before"] = point;
-                    message = "Constat avant enregistré dans le suivi de procédure.".into();
+                    ("before", "avant")
                 } else {
                     if run["before"].is_null() {
                         return Err("Enregistrez d’abord un constat avant sur la fiche relue avant le constat après.".into());
                     }
-                    if field(&run["before"], "id").is_empty()
-                        || !field(&run["before"], "id").eq_ignore_ascii_case(field(&point, "id"))
-                        || run["before"]["kind"] != point["kind"]
-                    {
-                        return Err("Le constat après doit porter sur la même identité (GUID) que le constat avant.".into());
-                    }
-                    run["after"] = point;
-                    message = "Constat après enregistré et comparé au constat avant.".into();
+                    ("after", "après")
+                };
+                if !crate::directory::group_lifecycle::guid(field(&point, "id"))
+                    || (!run["before"].is_null() && !same_object(&run["before"], &point))
+                {
+                    return Err(
+                        "Les constats du suivi doivent porter sur la même identité (GUID).".into(),
+                    );
+                }
+                if !run[key].is_null() {
+                    let preview = format!(
+                        "{} · remplacer le constat {label} du {} par la nouvelle lecture de « {} » ? L’ancien constat sera supprimé.",
+                        run_label(run), date(&run[key]["at"]), field(&point, "name")
+                    );
+                    pending = Some((
+                        "deskProcedureApply",
+                        json!({"preview":preview,"runId":run["id"],"replace":key,"point":point}),
+                    ));
+                } else {
+                    run[key] = point;
+                    message = format!("{} · constat {label} enregistré.", run_label(run));
                 }
             }
             "deskProcedureFinish" => {
-                let ri = key(input)?;
-                let run_id = {
-                    let runs = doc["runs"].as_array_mut().ok_or(STALE)?;
-                    let run = runs.get_mut(ri).ok_or(STALE)?;
-                    if run["status"] == "Terminée" {
-                        return Err("Ce suivi est déjà terminé.".into());
-                    }
-                    let steps = list(run, "steps");
-                    if steps.is_empty() || steps.iter().any(|s| s["done"] != true) {
-                        return Err("Toutes les étapes doivent être faites avant de terminer.".into());
-                    }
-                    run["status"] = json!("Terminée");
-                    run["finishedAt"] = json!(now());
-                    run["id"].as_u64()
-                };
-                if let Some(id) = run_id {
-                    doc["activeRun"] = json!(id);
+                let run = open_run(doc, Some(key(input)?))?;
+                let steps = list(run, "steps");
+                if steps.is_empty() || steps.iter().any(|s| s["done"] != true) {
+                    return Err("Toutes les étapes doivent être faites avant de terminer.".into());
                 }
-                message = "Procédure terminée. Le suivi et son compte rendu restent dans le dossier.".into();
+                run["status"] = json!("Terminée");
+                run["finishedAt"] = json!(now());
+                message =
+                    "Procédure terminée. Le suivi et son compte rendu restent dans le dossier."
+                        .into();
             }
             _ => return Err(STALE.into()),
         }
@@ -805,7 +880,10 @@ fn write_constat_text(text: &mut String, title: &str, c: &Value) {
         let _ = writeln!(text, "  Groupe principal · {}", field(c, "primaryGroup"));
     }
     if c["partial"] == true {
-        let _ = writeln!(text, "  Attention · Liste de groupes partielle ou indisponible");
+        let _ = writeln!(
+            text,
+            "  Attention · Liste de groupes partielle ou indisponible"
+        );
     }
     let assigned = strings_joined(&c["assignments"]);
     if assigned != "aucune" {
@@ -861,22 +939,32 @@ pub(super) fn run_report(run: &Value) -> String {
             && diff.groups_added.is_empty()
             && diff.groups_removed.is_empty()
         {
-            let _ = writeln!(text, "  Aucun écart constaté sur les champs suivis.");
+            if !diff.partial {
+                let _ = writeln!(text, "  Aucun écart constaté sur les champs suivis.");
+            }
         } else {
             for change in &diff.state_changes {
                 let _ = writeln!(text, "  {change}");
             }
             if !diff.groups_added.is_empty() {
-                let _ = writeln!(text, "  Groupes ajoutés · {}", diff.groups_added.join(" ; "));
+                let _ = writeln!(
+                    text,
+                    "  Groupes ajoutés · {}",
+                    diff.groups_added.join(" ; ")
+                );
             }
             if !diff.groups_removed.is_empty() {
-                let _ = writeln!(text, "  Groupes retirés · {}", diff.groups_removed.join(" ; "));
+                let _ = writeln!(
+                    text,
+                    "  Groupes retirés · {}",
+                    diff.groups_removed.join(" ; ")
+                );
             }
         }
         if diff.partial {
             let _ = writeln!(
                 text,
-                "  Note · Liste de groupes partielle sur au moins un constat."
+                "  Liste de groupes partielle. Les appartenances directes ne sont pas comparées."
             );
         }
     }

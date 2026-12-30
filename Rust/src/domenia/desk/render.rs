@@ -23,6 +23,7 @@ impl Desk {
             ("library", "deskLibrary", "Filtres LDAP"),
             ("supervision", "deskSupervision", "Supervision AD"),
             ("probes", "deskProbes", "Sondes"),
+            ("migration", "deskMigration", "Migration hors ligne"),
             ("settings", "deskSettings", "Entretien"),
         ] {
             let class = if f == self.family {
@@ -50,7 +51,7 @@ impl Desk {
         if let Some((op, plan)) = &self.pending {
             let class = if matches!(
                 *op,
-                "deskPurgeApply" | "deskWidgetDeleteApply" | "deskProbeDeleteApply"
+                "deskBackupRestoreApply" | "deskCensusClearApply" | "deskPurgeApply" | "deskWidgetDeleteApply" | "deskProbeDeleteApply"
             ) {
                 "danger"
             } else {
@@ -66,9 +67,10 @@ impl Desk {
                 "home" => empty(s, "Pour conserver des objets ou préparer une collecte, lancez une recherche dans l’explorateur. Depuis une fiche détaillée, épinglez un constat au dossier d’assistance. Retrouvez ici vos données locales sans contacter le serveur."),
                 "ticket" => ticket(s, d),
                 "procedures" => procedures(s, d),
-                "settings" => settings(s, d),
+                "migration" => migration::render(s, d),
+                "settings" => settings(s, d, self.backups.as_deref()),
                 "assign" => assignments(s, d, index),
-                "library" => templates(s, d),
+                "library" => templates(s, d, self.exported.as_deref()),
                 "supervision" => supervision::render_supervision(
                     s,
                     d,
@@ -78,7 +80,10 @@ impl Desk {
                 "probes" => supervision::render_probes(s, d, index.hosts.len()),
                 "campaign" => campaign(s, d),
                 "audit" => audit(s, d),
-                _ => self.index(s, index),
+                _ => {
+                    census::render(s, d, branch);
+                    self.index(s, index);
+                }
             }
         }
         s.push_str("</div></section>")
@@ -270,8 +275,12 @@ fn audit(s: &mut String, d: &Value) {
         let _ = write!(s, "<p>{}</p>", e(change));
     }
 }
-fn templates(s: &mut String, d: &Value) {
+fn templates(s: &mut String, d: &Value, exported: Option<&str>) {
     s.push_str(r#"<h3>Bibliothèque de filtres</h3><p>Copiez une expression depuis un modèle ou collez celle d’un collègue. Le titre regroupe ses versions. Le filtre reste soumis aux contrôles de la console et n’inclut aucun résultat. Les 40 dernières versions sont conservées.</p><form class="stack"><label class="field">Titre<input name="title" maxlength="64" required></label><label class="field">Expression LDAP<textarea name="ldap" rows="3" maxlength="1024" required></textarea></label><button class="soft" data-op="deskTemplate">Vérifier et comparer</button></form><div class="actions"><button class="outline" data-op="deskSupervision">Superviser avec ces filtres</button></div>"#);
+    s.push_str(r#"<details class="ad-share"><summary>Importer un filtre partagé</summary><form class="stack"><label class="field">Document de partage<textarea name="share" rows="4" maxlength="4096" required></textarea></label><button class="soft" data-op="deskShareImport">Comparer avant import</button></form></details>"#);
+    if let Some(text) = exported {
+        let _ = write!(s, r#"<label class="field ad-share">Document à copier<textarea readonly rows="4">{}</textarea><small>Vérifiez le titre et les valeurs du filtre avant transmission. Ils peuvent identifier des personnes ou des sites.</small></label>"#, e(text));
+    }
     let mut names = BTreeSet::new();
     for (i, item) in list(d, "templates").iter().enumerate() {
         let current = names.insert(field(item, "name"));
@@ -285,6 +294,7 @@ fn templates(s: &mut String, d: &Value) {
             e(field(item, "ldap"))
         );
         button(s, "deskUse", i, "Préparer dans l’explorateur");
+        button(s, "deskShareExport", i, "Préparer le partage");
         if !current {
             button(s, "deskTemplateRestore", i, "Comparer pour restaurer")
         }
@@ -342,16 +352,35 @@ fn constat_card(s: &mut String, heading: &str, c: &Value, hint: &str) {
     }
     s.push_str("</div>");
 }
+impl Desk {
+    pub(in crate::domenia) fn procedure_actions(&self, out: &mut String, row: &Value) {
+        out.push_str(r#"<div class="ad-section-procedures ad-copy">"#);
+        if let Some(i) = support::active_run_index(&self.doc) {
+            let run = &self.doc["runs"][i];
+            let _ = write!(out, "<small>{} · {}</small>", e(&support::run_label(run)), e(field(run, "status")));
+            let before = &run["before"];
+            let matches = before.is_null() || support::same_object(before, row);
+            let open = run["status"] == "En cours" && matches;
+            let disabled_before = if open && run["after"].is_null() { "" } else { " disabled" };
+            let disabled_after = if open && !before.is_null() { "" } else { " disabled" };
+            let _ = write!(out, r#"<button class="outline" data-op="deskProcedureBefore"{disabled_before}>Constat avant (procédure)</button><button class="outline" data-op="deskProcedureAfter"{disabled_after}>Constat après (procédure)</button>"#);
+            if !matches {
+                out.push_str("<small>Ce suivi concerne une autre identité.</small>");
+            }
+        }
+        out.push_str(r#"<button class="link" data-op="deskProcedures">Choisir un suivi de procédure</button></div>"#);
+    }
+}
 fn procedures(s: &mut String, d: &Value) {
-    s.push_str(r#"<h3>Procédures guidées de support</h3><p>Modèles réutilisables et suivis locaux du profil Windows. Chaque étape est cochée manuellement après vérification et n’exécute aucune commande. Depuis une fiche détaillée de l’explorateur AD, capturez un constat avant puis après intervention sur la même identité (GUID). Les 20 dernières versions de modèles et les 10 derniers suivis sont conservés.</p>"#);
+    s.push_str(r#"<h3>Procédures guidées de support</h3><p>Cochez les étapes après vérification. Elles n’exécutent aucune commande. Dans l’explorateur AD, relevez les constats avant et après sur la même identité (GUID). Ce profil conserve 20 versions, tous modèles confondus, et jusqu’à 10 suivis. Seuls les suivis clôturés peuvent être remplacés sur confirmation.</p>"#);
     let runs = list(d, "runs");
+    let active = support::active_run_index(d);
     if runs.is_empty() {
         empty(
             s,
             "Aucun suivi actif. Démarrez une procédure prête à l’emploi ou un modèle personnalisé ci-dessous.",
         );
     } else {
-        let active_idx = support::active_run_index(d).unwrap_or(0);
         let _ = write!(
             s,
             r#"<div class="between"><h4>Suivis enregistrés · {} / 10</h4><small>Sélectionnez un dossier pour le consulter ou y rattacher un constat avant/après.</small></div><div class="actions">"#,
@@ -360,31 +389,19 @@ fn procedures(s: &mut String, d: &Value) {
         for (ri, run) in runs.iter().enumerate() {
             let steps = list(run, "steps");
             let done = steps.iter().filter(|x| x["done"] == true).count();
-            let selected = ri == active_idx;
+            let selected = active == Some(ri);
             let class = if selected { "soft" } else { "outline" };
-            let subject = field(run, "subject");
-            let caption = if subject.is_empty() {
-                format!(
-                    "{} · {} · {done}/{}",
-                    field(run, "template"),
-                    field(run, "status"),
-                    steps.len()
-                )
-            } else {
-                format!(
-                    "{subject} · {} · {} · {done}/{}",
-                    field(run, "template"),
-                    field(run, "status"),
-                    steps.len()
-                )
-            };
             let _ = write!(
                 s,
-                r#"<button class="{class}" data-op="deskProcedureFocus" data-key="{ri}" aria-pressed="{selected}">{}</button>"#,
-                e(&caption)
+                r#"<button class="{class}" data-op="deskProcedureFocus" data-key="{ri}" aria-pressed="{selected}">{} · {} · {done}/{}</button>"#,
+                e(&support::run_label(run)),
+                e(field(run, "status")),
+                steps.len()
             );
         }
         s.push_str("</div>");
+    }
+    if let Some(active_idx) = active {
         let run = &runs[active_idx];
         let steps = list(run, "steps");
         let done = steps.iter().filter(|x| x["done"] == true).count();
@@ -440,7 +457,9 @@ fn procedures(s: &mut String, d: &Value) {
                 && diff.groups_added.is_empty()
                 && diff.groups_removed.is_empty()
             {
-                empty(s, "Aucun écart constaté sur les champs suivis entre les deux lectures.");
+                if !diff.partial {
+                    empty(s, "Aucun écart constaté sur les champs suivis entre les deux lectures.");
+                }
             } else {
                 s.push_str("<ul>");
                 for change in &diff.state_changes {
@@ -465,7 +484,7 @@ fn procedures(s: &mut String, d: &Value) {
             if diff.partial {
                 empty(
                     s,
-                    "Liste de groupes partielle sur au moins un constat. Confirmez les écarts dans l’annuaire.",
+                    "Liste de groupes partielle. Les appartenances directes ne sont pas comparées.",
                 );
             }
             s.push_str("</div>");
@@ -522,8 +541,7 @@ fn procedures(s: &mut String, d: &Value) {
         }
         let _ = write!(
             s,
-            r#"<label class="field">Compte rendu intégré à copier · {} / 10 suivis<textarea readonly rows="12" aria-label="Compte rendu intégré de la procédure">{}</textarea></label><small>Ce suivi est également inclus dans le compte rendu global d’Assistance. Utilisez Entretien pour purger les modèles ou les suivis séparément.</small></div>"#,
-            runs.len(),
+            r#"<label class="field">Compte rendu du suivi sélectionné<textarea readonly rows="12">{}</textarea></label><small>Ce suivi est également inclus dans le compte rendu global d’Assistance. Utilisez Entretien pour purger les modèles ou les suivis séparément.</small></div>"#,
             e(&support::run_report(run))
         );
     }
@@ -705,7 +723,7 @@ fn campaign(s: &mut String, d: &Value) {
     }
     s.push_str("</tbody></table></div>")
 }
-fn settings(s: &mut String, d: &Value) {
+fn settings(s: &mut String, d: &Value, backups: Option<&[Value]>) {
     let p = &d["policy"];
     s.push_str(r#"<h3>Profil de collecte et fraîcheur par famille</h3><form class="stack"><div class="actions">"#);
     for (k, label, min, max, default) in [
@@ -737,6 +755,7 @@ fn settings(s: &mut String, d: &Value) {
     s.push_str(
         r#"</div><button class="soft" data-op="deskPolicy">Enregistrer le profil</button></form>"#,
     );
+    backup::render(s, d, backups);
     let measurements = list(d, "measurements");
     let mut values = measurements
         .iter()
@@ -800,6 +819,7 @@ fn settings(s: &mut String, d: &Value) {
         "procedures",
         "runs",
         "measurements",
+        "migrations",
     ] {
         let _ = write!(s, r#"<option value="{k}">{}</option>"#, family_label(k));
     }

@@ -809,7 +809,8 @@ impl State {
             }
             "adPick" | "adPickPage" | "adPickResults" | "adOnly" | "adUnpick" | "adPlanEnable"
             | "adPlanUnlock" => self.selection_action(input, &index)?,
-            "adColumnsSave" | "adColumnsLoad" => response = self.columns_action(input, query)?,
+            "adColumnsSave" | "adColumnsLoad" | "adColumnsUse" | "adColumnsDelete"
+            | "adColumnsRestore" => response = self.columns_action(input, query)?,
             "adReport" => response = self.export_report(input, &index)?,
             "cancelEditPlan" => self.edit_plan = None,
             _ if edit == Some(op) => response = self.execute_edit(input, query)?,

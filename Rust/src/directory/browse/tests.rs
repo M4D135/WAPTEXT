@@ -734,3 +734,90 @@ fn ldap_filter_limits_depth_length_conditions_and_substring_cost() {
     assert!(validate_ldap_filter(&format!("(cn=Exemple){}", " ".repeat(1024))).is_err());
     assert!(validate_ldap_filter(&group(3, &format!("(cn={})", "/".repeat(128)))).is_err());
 }
+
+#[test]
+fn exact_dn_is_a_literal_scoped_equality_and_keeps_the_requested_type() {
+    let base = format!("OU=Essai,{}", root());
+    let dn = format!(r"CN=Nom\, Test*)(test,{}", base);
+    let mut input = list();
+    input["base"] = json!(base);
+    input["kind"] = json!("group");
+    for term in [dn.clone(), format!("DN: {dn}")] {
+        input["query"] = json!(term);
+        let q = Request::parse(&input).unwrap();
+        assert_eq!(q.base, base);
+        assert!(!q.recursive);
+        assert!(q.id.is_none() && q.ldap.is_none());
+        let filter = q.filter();
+        assert_eq!(
+            filter,
+            format!(
+                "(&(objectCategory=group)(distinguishedName={}))",
+                identifiers::escaped(dn.as_bytes())
+            )
+        );
+        assert!(!filter.contains('*'));
+        assert!(filter.contains(r"\5c\2c"));
+        assert!(filter.contains(r"\2a\29\28"));
+    }
+    input["prefix"] = json!(true);
+    assert!(Request::parse(&input).is_err());
+    input["query"] = json!("cn=Nom");
+    assert!(Request::parse(&input)
+        .unwrap()
+        .filter()
+        .contains("(name=cn=Nom*)"));
+}
+
+#[test]
+fn exact_dn_respects_branch_boundaries_and_recursive_opt_in() {
+    let mut input = list();
+    let base = format!("OU=Exemple,{}", root());
+    input["base"] = json!(base);
+    let dn = format!("CN=Personne,{}{base}", "OU=Unite,".repeat(18));
+    assert!(dn.len() > 128);
+    input["query"] = json!(dn);
+    let err = Request::parse(&input).unwrap_err();
+    assert!(err.contains("Inclure les sous-unités"));
+    input["recursive"] = json!(true);
+    assert_eq!(
+        Request::parse(&input).unwrap().exact_dn.as_deref(),
+        Some(dn.as_str())
+    );
+    for term in [
+        "dn:".into(),
+        format!("dn: OU=Equipe,{base}"),
+        format!("dn: LDAP://CN=Personne,{base}"),
+        format!("CN=Personne,OU=Voisins,{}", root()),
+        format!(r"CN=Personne,OU=Autre\,{base}"),
+        format!("CN=Personne,{base},DC=ailleurs"),
+        format!(r"CN=Personne\00,{base}"),
+        format!("CN=Personne\n,{base}"),
+        format!("CN=Personne+UID=1,{base}"),
+        format!("CN=,{}", base),
+        format!("CN={},{base}", "x".repeat(MAX_DN)),
+    ] {
+        input["query"] = json!(term);
+        assert!(Request::parse(&input).is_err(), "{term}");
+    }
+}
+
+#[test]
+fn exact_dn_rejects_another_or_repeated_object_but_allows_empty_results() {
+    let mut input = list();
+    input["recursive"] = json!(true);
+    input["query"] = json!(sample("Person").dn);
+    let q = Request::parse(&input).unwrap();
+    assert_eq!(Rows::new(&q).finish().unwrap()["rows"], json!([]));
+    let mut rows = Rows::new(&q);
+    let mut other = sample("Person");
+    other.dn = format!("CN=Autre,OU=Test,{}", root());
+    assert!(rows.push(other).is_err());
+    rows.push(sample("Person")).unwrap();
+    let mut recreated = sample("Person");
+    recreated.guid = [9; 16];
+    assert!(rows.push(recreated).is_err());
+    let result = rows.finish().unwrap();
+    assert_eq!(result["op"], "list");
+    assert_eq!(result["rows"][0]["dn"], input["query"]);
+}

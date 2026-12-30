@@ -383,7 +383,7 @@ fn directory_names<'a>(
 }
 
 impl selection::Columns {
-    fn controls(&self, out: &mut String) {
+    fn controls(&self, out: &mut String, saved: &Value, expanded: bool) {
         let title = match self.kind {
             "user" => "Utilisateurs",
             "computer" => "Postes",
@@ -392,7 +392,8 @@ impl selection::Columns {
         };
         let _ = write!(
             out,
-            r#"<details class="ad-columns"><summary>Colonnes · {title}</summary><form class="actions">"#
+            r#"<details class="ad-columns"{}><summary>Colonnes · {title}</summary><form class="actions">"#,
+            if expanded { " open" } else { "" }
         );
         for (bit, name) in self.choices {
             if !name.is_empty() {
@@ -403,8 +404,25 @@ impl selection::Columns {
                 );
             }
         }
-        out.push_str(r#"<button class="soft" data-op="adColumnsSave">Appliquer et mémoriser</button></form>
-            <button class="link" data-op="adColumnsLoad">Charger mes vues sur ce poste</button></details>"#);
+        out.push_str(r#"<label>Nom de la vue<input name="title" maxlength="48" placeholder="Facultatif"></label><button class="soft" data-op="adColumnsSave">Appliquer et mémoriser</button></form>
+            <div class="actions"><button class="link" data-op="adColumnsLoad">Charger mes vues sur ce poste</button><small>Donnez un nom pour conserver plusieurs vues de ce type.</small></div>"#);
+        if let Ok(views) = self.views(saved) {
+            for (i, view) in views.items.iter().enumerate() {
+                let _ = write!(
+                    out,
+                    r#"<div class="actions"><button class="outline" data-op="adColumnsUse" data-key="{i}">{}</button><button class="link" data-op="adColumnsDelete" data-key="{i}" aria-label="Supprimer la vue {}">Supprimer</button></div>"#,
+                    e(&view.title), e(&view.title)
+                );
+            }
+            if let Some(removed) = views.removed {
+                let _ = write!(
+                    out,
+                    r#"<div class="actions"><button class="soft" data-op="adColumnsRestore">Rétablir « {} »</button><small>Seule la dernière suppression de ce type peut être annulée.</small></div>"#,
+                    e(&removed.title)
+                );
+            }
+        }
+        out.push_str("</details>");
     }
 
     fn cells(&self, out: &mut String, row: &Value, link: &Link) {
@@ -509,7 +527,7 @@ impl State {
                             self.detail.as_ref().unwrap_or(&reading.rows[i]),
                         )
                     }
-                    self.results(&mut out, index, reading);
+                    self.results(&mut out, index, reading, response["columnsOpen"] == true);
                     if !reading.past && !reading.rows.is_empty() {
                         out.push_str(r#"<div class="actions ad-copy"><button class="outline" data-op="deskSave">Conserver hors connexion</button><button class="outline" data-op="deskQueue">Préparer une collecte</button><small>Sur les résultats visibles, toutes pages confondues.</small></div>"#);
                     }
@@ -529,9 +547,9 @@ impl State {
             out,
             r#"<form class="card ad-query"><h2>Rechercher dans {}</h2>
              <details><summary>Chemin LDAP</summary><code class="ad-path">{}</code></details>
-             <label class="field"><span>Nom, compte ou adresse DNS</span>
-             <input name="query" type="search" value="{}" maxlength="128" placeholder="Nom, compte, DNS, guid:… ou sid:…" autocomplete="off">
-             <small>En mode exact, utilisez aussi guid: ou sid: suivi de l’identifiant complet.</small></label>
+             <label class="field"><span>Nom, compte, DNS ou identifiant</span>
+             <input name="query" type="search" value="{}" maxlength="4100" placeholder="Nom, compte, DNS, DN, guid:… ou sid:…" autocomplete="off">
+             <small>En mode exact, collez le DN complet de l’objet ou utilisez guid: ou sid: avec l’identifiant complet. Pour un objet sous l’unité choisie, cochez « Inclure les sous-unités ».</small></label>
              <div class="actions">"#,
             e(&b.name),
             e(if self.branch == 0 {
@@ -661,7 +679,7 @@ impl State {
         out.push_str("</div>");
     }
 
-    fn results(&self, out: &mut String, index: &Index, r: &Reading) {
+    fn results(&self, out: &mut String, index: &Index, r: &Reading, columns_open: bool) {
         let rows = self.selection.visible(r, index);
         let linked = rows
             .iter()
@@ -797,7 +815,7 @@ impl State {
         let columns = selection::Columns::for_list(r, &self.columns);
         self.selection_toolbar(out, r, &rows, start);
         selection::report::summary(out, r, &rows);
-        columns.controls(out);
+        columns.controls(out, &self.columns, columns_open);
         if rows.is_empty() {
             out.push_str("<p>Aucun résultat pour ce filtre.</p></section>");
             return;
@@ -1027,7 +1045,8 @@ impl State {
             self.render_lockouts(row, out);
             self.object_history(out, row);
             self.compare_detail(out, row);
-            out.push_str(r#"<div class="actions"><button class="outline" data-op="saveCard">Conserver pour comparaison</button><button class="outline" data-op="deskPin">Épingler au dossier</button><button class="outline" data-op="deskProcedureBefore">Constat avant (procédure)</button><button class="outline" data-op="deskProcedureAfter">Constat après (procédure)</button><button class="link" data-op="records">Ouvrir les relevés locaux</button></div>"#);
+            out.push_str(r#"<div class="actions"><button class="outline" data-op="saveCard">Conserver pour comparaison</button><button class="outline" data-op="deskPin">Épingler au dossier</button><button class="link" data-op="records">Ouvrir les relevés locaux</button></div>"#);
+            self.desk.procedure_actions(out, row);
             let _ = write!(
                 out,
                 r#"<form class="actions"><label class="field fill"><span>Relations directes</span>
