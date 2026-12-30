@@ -1,10 +1,15 @@
-# Reprise de WAPTEXT 3.5-20
+# Reprise de WAPTEXT 3.5-21
 
-État du 30 décembre 2026. Repartir du tag `v3.5-20` ou de la branche `dev/console-3.5` après vérification de leur contenu. La branche principale conserve la référence 3.4-1. Les configurations privées restent hors des sources et des archives publiques. Lire [le relais](../RELAIS-CODEX.md), [la matrice](PARITE.md) et [la recette](RECETTE-WINDOWS.md).
+État du 30 décembre 2026. Repartir du tag `v3.5-21` ou de la branche `dev/console-3.5` après vérification de leur contenu. La branche principale conserve la référence 3.4-1. Les configurations privées restent hors des sources et des archives publiques. Lire [le relais](../RELAIS-CODEX.md), [la matrice](PARITE.md) et [la recette](RECETTE-WINDOWS.md).
 
 ## Annuaire et supervision
 
-La 3.5-20 réunit les parcours AD et la branche de la console portable. Les mesures conservées se chargent avec le premier inventaire et à son actualisation. Le chargement lit seulement les agrégats locaux du compte AD actif. Les lectures LDAP restent volontaires. Les identifiants aléatoires des indicateurs empêchent de rattacher une composition portable à la mauvaise mesure sur un autre profil.
+La [matrice de couverture](COUVERTURE-ANNUAIRE.md) distingue 29 parcours acquis, 16 partiels et 2 hors périmètre. Conserver les protections et les confirmations par objet. Le contrôle du code ne vaut pas une recette avec des comptes délégués.
+
+Les deux changements principaux sont les séries et les contrôles de reprise. Lors d’un test de non-régression, vérifier la suspension après réponse incertaine, le refus d’un GUID remplacé, la fermeture sans réutilisation d’un plan et le refus des fonctions désactivées. Côté lecture, vérifier les attributs après filtrage HTML, l’héritage des autorisations, les contrôleurs injoignables et les conflits de vues à l’import.
+
+
+La 3.5-21 réunit les parcours AD et la branche de la console portable. Les mesures conservées se chargent avec le premier inventaire et à son actualisation. Le chargement lit seulement les agrégats locaux du compte AD actif. Les lectures LDAP restent volontaires. Les identifiants aléatoires des indicateurs empêchent de rattacher une composition portable à la mauvaise mesure sur un autre profil.
 
 - Pour reprendre la couverture, partir de la [matrice des 47 parcours](COUVERTURE-ANNUAIRE.md), puis contrôler les sources et les tests associés.
 - Le stockage protégé se trouve dans `Rust/src/directory/desk.rs`. Vérifier sur Windows le premier enregistrement sans dossier, la présence du fichier INI, la conservation par profil et la restauration concurrente. Le test utilise un répertoire temporaire.
@@ -126,11 +131,11 @@ Pour les rattachements, contrôler la source directe, son enveloppe et les deux 
 
 ## Suite des contrôles
 
-- Retirer l’import inutilisé `Value` dans `directory/ldap/policy.rs` lors de la prochaine compilation Windows. Le code publié conserve la révision testée.
+- Après une modification de la collecte, rejouer les profils d’usage dans la WebView. Vérifier la conservation des plages UTC et le retour aux valeurs enregistrées. Modifier aussi le fichier suivi entre aperçu et confirmation pour vérifier le refus de fusion.
 
 - Rejouer les tests des séries avec une identité remplacée, une sélection filtrée, une annulation et une réponse perdue. Tester les droits du parent et de l’unité créés sur une branche de recette isolée. Vérifier la concurrence avec une autre console.
 - Contrôler les copies protégées sur deux profils Windows et deux périmètres, la reprise après interruption, le refus d’un fichier altéré, les seuils de collecte et le retrait par rubrique. Le catalogue et les présentations ne remplacent pas les copies.
-- Qualifier les stratégies, les dates de connexion et le diagnostic des contrôleurs sur un domaine de test à plusieurs contrôleurs. La console interroge le contrôleur de session et le PDC identifié, sans vue exhaustive de réplication.
+- Qualifier les stratégies, les dates de connexion et le diagnostic des contrôleurs sur un domaine de test à plusieurs contrôleurs. La console interroge jusqu’à 16 contrôleurs identifiés par Windows. Les partenaires de réplication restent à qualifier.
 
 - En recette, vérifier l’ouverture des fichiers dans PowerPoint et Excel, la reprise des tableaux enregistrés avec deux comptes de droits différents et le filtrage sur une épingle réelle. Comparer les chiffres affichés, les postes ouverts et le bilan exporté sans actualisation intermédiaire.
 - Sur le second banc Windows, ouvrir manuellement **Fichiers** dans WAPTEXT Config, puis vérifier les deux exports et **Ouvrir le dossier**. Le pilote de test a retrouvé les sélecteurs de la console mais pas celui de l’atelier sur ce banc. Les deux parcours ont réussi sur le bureau GitHub.

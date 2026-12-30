@@ -1,4 +1,4 @@
-WAPTEXT 3.5-20 | Périmètre fonctionnel et limites
+WAPTEXT 3.5-21 | Périmètre fonctionnel et limites
 
 WAPTEXT réunit la consultation du parc WAPT, l’exploration de l’annuaire et
 la préparation des changements de nom ou d’unité. Plusieurs fonctions des
@@ -111,7 +111,7 @@ Console et suivi des opérations                                 | Partiel
   docs/SUIVI-REQUETES.md pour les limites et les preuves de recette.
 
 Configuration et distribution                                   | Disponible
-  WAPTEXT-3.5-20-Portable-x64.zip est l’unique archive de distribution.
+  WAPTEXT-3.5-21-Portable-x64.zip est l’unique archive de distribution.
   WAPTEXT.exe, waptext-cli.exe et WAPTEXT.portable sont à la racine avec
   les ressources et les licences. Banc contient les mesures et les fichiers
   Banc\Recettes\*.wx. Config contient l’atelier, sa notice et ses exemples.
@@ -356,7 +356,8 @@ Dépannage des comptes dans l’annuaire                          | Partiel
   le justifie. Chaque intervention exige confirmation et relecture.
   Les essais utilisent des réponses simulées. Les droits délégués et
   les écritures restent à vérifier sur une unité de recette.
-  Ajout ou retrait individuel sur les groupes directs autorisés.
+  Changements de groupes préparés par séries de 25 au maximum.
+  Chaque paire autorisée nécessite une confirmation individuelle.
   Changement et réinitialisation du mot de passe utilisateur avec saisie
   native et contrôle de l’état. Création d’un groupe vide dans une unité
   gérée et suppression individuelle après contrôle des liens visibles,
@@ -370,14 +371,16 @@ Dépannage des comptes dans l’annuaire                          | Partiel
   pas les comptes de l’annuaire.
 
 Interventions et supervision AD                                 | Partiel
-  Un champ par correction, échéance, désactivation, changement obligatoire,
-  déplacement d’un utilisateur, création d’unité et annulation récente
-  sous contrôle. Sélection de 100 objets, réactivations et déverrouillages
-  guidés. Bilan HTML, PDF ou PowerPoint des résultats filtrés.
+  Brouillon multichamp, échéance, désactivation, changement obligatoire,
+  déplacement et changement de nom commun, création d’unité et annulation
+  récente sous contrôle. Sélection de 100 objets et cinq types de séries.
+  Bilan HTML, PDF ou PowerPoint des résultats filtrés.
   Vues nommées, recherche exacte par DN, indicateurs AD et sondes
   réutilisables dans la supervision et ses présentations.
-  Diagnostic sur le contrôleur de session et le PDC identifié. Lecture
-  ciblée des stratégies et des liens directs. Réplication non qualifiée.
+  Jusqu’à 16 contrôleurs du domaine. Lecture ciblée des délégations,
+  des stratégies et de leurs liens. Réplication non qualifiée.
+  Les 47 parcours et la portée des tests sont détaillés dans
+  docs/COUVERTURE-ANNUAIRE.md.
 
 Données historiques, synchronisation et démonstration           | Partiel
   Trois copies filtrées de 2 000 objets maximum, collecte par étapes,

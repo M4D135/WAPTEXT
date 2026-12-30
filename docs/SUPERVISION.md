@@ -68,6 +68,10 @@ L’éditeur de présentation utilise les chiffres disponibles à son ouverture.
 4. Dans **Parc → Supervision**, ajoutez un widget et choisissez une entrée **AD** ou **Sonde**. La console reprend les dernières mesures locales dès le chargement du parc. Elle signale les mesures expirées. Le périmètre dépend de la source choisie lors de la création. Les filtres appliqués aux postes ne recalculent pas la lecture AD.
 5. Pour une courbe, effectuez au moins deux relevés. Pour un bilan mixte, organisez les diapositives et contrôlez les légendes avant l’export. Les titres, les libellés de catégories, les sites et les petits effectifs peuvent être confidentiels.
 
+**Relire les widgets AD expirés** relance les lectures nécessaires, dans la limite du lot défini dans Entretien. **Recalculer les sondes** utilise les données déjà disponibles. L’option **AD · 5 min**, désactivée au départ, déclenche un contrôle des expirations toutes les cinq minutes. Elle attend si la fenêtre est masquée, si un dialogue est ouvert ou si une opération est en cours. Elle s’arrête à la sortie de Supervision, au changement de compte ou si la fonction est désactivée. La fraîcheur reste propre à chaque mesure.
+
+Dans **Espace local → Entretien**, réglez séparément les plages UTC et le nombre de lectures par lot des campagnes, des widgets expirés et des sondes expirées. Le profil fixe les valeurs proposées à la création. Il ne modifie pas la validité des indicateurs existants.
+
 Le profil conserve jusqu’à 20 widgets AD et 20 sondes. L’historique retient respectivement 24 et 30 mesures par indicateur. Réglez la validité entre 5 minutes et 7 jours. Le fichier portable peut conserver la composition des tableaux. Les lectures, filtres LDAP et copies privées restent dans l’espace Windows du compte concerné. Sur un autre profil, les mesures locales devront être recréées et associées au tableau.
 
 ## Composer les diapositives

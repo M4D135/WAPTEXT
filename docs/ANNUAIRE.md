@@ -1,6 +1,8 @@
 # Explorateur AD
 
-L’écran **Annuaire → Explorateur AD** consulte les unités d’organisation, les conteneurs et leurs objets avec le compte d’annuaire actif. Ouvrir cet écran ne déclenche aucune requête LDAP.
+L’écran **Annuaire → Explorateur AD** consulte les unités d’organisation, les conteneurs et leurs objets avec le compte d’annuaire actif. La première ouverture reste locale par défaut. Pour retrouver votre branche à la prochaine ouverture, sélectionnez-la et choisissez **Ouvrir cette unité par défaut**. La console relit alors le chemin et vérifie l’identité avant de sélectionner la branche. Contrôlez l’unité affichée si le chemin a changé. **Mémoriser cette unité** rétablit la reprise manuelle.
+
+[Comptes et séries](COMPTES-AD.md) · [Groupes et délégations](APPARTENANCES-AD.md) · [Copies et campagnes](COPIES-AD.md) · [Limites par parcours](COUVERTURE-ANNUAIRE.md)
 
 ## Vérifier le compte utilisé
 
@@ -82,9 +84,21 @@ En cas d’erreur, sélectionnez l’unité créée. Si besoin, ouvrez d’abord
 
 ## Diagnostic des contrôleurs
 
-Ouvrez **État des contrôleurs** pour lire les indications de synchronisation, de catalogue global et d’heure sur le contrôleur de session et le PDC identifié lorsqu’il est distinct. Une durée de réponse ne mesure pas la réplication entre partenaires. Les réponses manquantes restent inconnues.
+Ouvrez **État des contrôleurs** pour comparer les états de synchronisation et de catalogue global, la durée de lecture et les écarts d’horloge. Les contrôleurs sont fournis par [le localisateur Windows](https://learn.microsoft.com/en-us/windows/win32/api/dsgetdc/nf-dsgetdc-dsgetdcopenw). La console accepte uniquement des sources du domaine courant, dans la limite de 16. Une lecture lente ne renseigne pas sur la réplication entre partenaires.
 
-Depuis une fiche utilisateur, demandez la dernière connexion pour rapprocher les deux sources disponibles. Le résultat ne décrit pas l’ensemble des contrôleurs du domaine. Le diagnostic de stratégie distingue les éléments lus sur l’objet de stratégie de mot de passe et les règles de référence du domaine. Jusqu’à six liens directs de l’unité peuvent être présentés. La liste ne détermine pas les stratégies effectivement appliquées.
+Sur une fiche utilisateur relue, choisissez **Vérifier la dernière connexion**. La [date de connexion locale au contrôleur](https://learn.microsoft.com/en-us/windows/win32/ad/attributes) peut différer d’une source à l’autre. La console retient la plus récente après contrôle de l’identité. Une source indisponible ou une liste tronquée laisse une incertitude sur le résultat.
+
+La stratégie de mot de passe de l’utilisateur est distinguée de la référence du domaine. Les liens de stratégie sont examinés en remontant jusqu’à six unités du périmètre. Vérifiez le résultat effectif sur le poste concerné.
+
+## Distribuer la bibliothèque
+
+1. Dans le filtre LDAP, choisissez **Comparer avant lecture**. L’aperçu indique le périmètre, le type et l’expression proposée, à côté du dernier résultat. Seul **Rechercher avec LDAP** lance la requête.
+2. Ouvrez **Espace local → Filtres LDAP → Partager la bibliothèque et les réglages**. Vérifiez le contenu puis choisissez **Enregistrer le fichier JSON vérifié**. Les titres, noms de vues et valeurs des filtres peuvent être confidentiels.
+3. Sur la console de destination, utilisez **Comparer un fichier JSON**. Les filtres reçus plus récents s’ajoutent à l’historique. En cas de conflit à version égale, le filtre local reste actif. Les vues portant le même nom sont conservées et les cadences proposées apparaissent dans l’aperçu. Confirmez après relecture.
+
+Seules les versions actives des filtres sont transmises, avec les vues nommées et les cadences enregistrées. Les résultats, reçus, comptes de connexion, affectations et unités de travail restent dans le profil Windows. Une fusion qui dépasserait les limites locales est refusée.
+
+Pour vérifier régulièrement une diffusion, choisissez **Suivre un fichier partagé** dans la bibliothèque. La console compare le fichier sélectionné à chaque ouverture de **Filtres LDAP** pendant cette session. Utilisez un fichier de confiance sur un lecteur autorisé. Le chemin n’est jamais transmis à la page ni enregistré dans la configuration. Si le fichier est indisponible, vous conservez les versions locales. Si son contenu ou votre espace local a changé après l’aperçu, recommencez la comparaison. **Arrêter le suivi** conserve les imports confirmés.
 
 ## Espace local
 
@@ -92,8 +106,8 @@ Depuis une fiche utilisateur, demandez la dernière connexion pour rapprocher le
 | --- | --- |
 | Relire des objets hors connexion | Dans les résultats, **Conserver hors connexion** enregistre jusqu’à 2 000 lignes filtrées. Les trois dernières copies sont conservées. Recherchez un nom ou un GUID. **Relire dans l’annuaire** vérifie l’identité avant de revenir à une fiche active. |
 | Comparer ou restaurer | **Écarts** contrôle les changements de chemin et les doublons possibles. Dans **Hors connexion**, ouvrez les versions précédentes pour remettre une copie en tête. L’annuaire reste inchangé. |
-| Relire un lot | **Préparer une collecte** fige les cibles sans les interroger. Lancez chaque étape dans **Collecte**. Une cible différée rejoint les réponses à vérifier. Les lots enregistrés restent disponibles après fermeture. |
-| Déclarer une affectation | Conservez une copie des comptes et des postes. Dans **Affectations**, indiquez les deux identités ou collez une paire par ligne, séparée par un point-virgule. Utilisez le GUID en cas d’homonymie. Comparez avant confirmation. Les observations WAPT restent distinctes de la déclaration. |
+| Relire un lot | **Préparer une collecte** fige les cibles sans les interroger. Lancez chaque étape dans **Collecte**. Une cible différée rejoint les réponses à vérifier. Les six campagnes possibles restent disponibles après fermeture. [Reprendre une campagne](COPIES-AD.md#reprendre-une-campagne). |
+| Déclarer une affectation | Conservez une copie des comptes et des postes. Dans **Affectations**, indiquez les deux identités ou collez une paire par ligne, séparée par un point-virgule. Utilisez le GUID en cas d’homonymie. Comparez avant confirmation. Les observations WAPT restent distinctes de la déclaration. [Transférer les liens par GUID](COPIES-AD.md#échanger-les-affectations-entre-deux-consoles). |
 | Construire un compte rendu | Épinglez une fiche détaillée avant l’intervention, ajoutez des notes sans secret puis épinglez la même identité après relecture. **Assistance** compare les observations par GUID. Relisez le texte avant copie. Le dossier contient au maximum 50 entrées. |
 | Retrouver un filtre | Dans le filtre LDAP, utilisez **Construire un filtre** puis **Préparer le filtre**. Vérifiez l’expression et l’unité avant exécution. Dans **Filtres LDAP**, donnez un même titre aux révisions successives, comparez puis confirmez. La bibliothèque conserve les 40 dernières versions. Charger un modèle ne lance aucune recherche. |
 | Régler la collecte | Dans **Entretien**, définissez la fraîcheur des copies, de 1 à 720 heures, la taille d’étape, de 1 à 20 lectures, et la plage autorisée en UTC. La collecte est manuelle. Les mesures portent sur les 500 dernières lectures enregistrées. |
@@ -150,6 +164,8 @@ Ouvrez la fiche détaillée pour voir les coordonnées professionnelles disponib
 ### Examiner les verrouillages
 
 Sur une fiche utilisateur relue, choisissez **Lire les verrouillages récents**. La console fait une nouvelle vérification du compte puis recherche les [événements 4740](https://learn.microsoft.com/en-us/previous-versions/windows/it-pro/windows-10/security/threat-protection/auditing/event-4740) de son identifiant de sécurité sur le contrôleur interrogé. La lecture privilégie le PDC identifié et signale le contrôleur utilisé. Choisissez une période de 24 heures, 3, 7 ou 30 jours. La liste contient jusqu’à 20 événements avec la date UTC et le poste appelant lorsqu’il est connu. Ce nom donne une piste de diagnostic. Vérifiez séparément la session observée dans WAPT.
+
+Pour chaque verrouillage, la console rapproche les [échecs de préauthentification Kerberos 4771](https://learn.microsoft.com/en-us/windows/security/threat-protection/auditing/event-4771) des cinq minutes précédentes, dans la période lue. Elle vérifie le même identifiant de sécurité sur la même source. Au plus 100 échecs sont examinés. Une lecture partielle est signalée. La [date du dernier refus de mot de passe](https://learn.microsoft.com/en-us/windows/win32/adschema/a-badpasswordtime) est propre au contrôleur. Vérifiez la chronologie avant de conclure sur la cause.
 
 Kerberos et la lecture à distance du journal Sécurité sont nécessaires. Un refus est signalé séparément. Une réponse vide concerne ce seul contrôleur et la période lue. La console n’exporte ni le journal brut ni les événements avec la fiche mémorisée.
 

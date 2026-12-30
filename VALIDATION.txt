@@ -1,3 +1,14 @@
+WAPTEXT 3.5-21 • édition portable Windows x64 • 30 décembre 2026
+
+Périmètres distincts, alertes, brouillon de fiche, séries de comptes et de groupes, délégations, campagnes, affectations et partage de filtres.
+Code 7dda164, compilation Windows 52744092877, recette du ZIP 52746756364.
+806 tests Rust, 51 suites JavaScript et sept tests Python du moteur d’horaires sur Windows.
+Sur Mac, 693 tests de bibliothèque Rust et 51 suites JavaScript.
+PC de recette Windows, application portable, neuf scénarios Edge et 16 recettes CLI sur données fictives.
+Aucune intervention sur un annuaire réel ni sur un poste de production.
+Voir docs/COUVERTURE-ANNUAIRE.md et docs/RECETTE-WINDOWS.md pour les écarts et les conditions de validation.
+
+Historique de validation
 WAPTEXT 3.5-20 • édition portable Windows x64 • 30 décembre 2026
 
 Annuaire et parc réunis dans les tableaux de supervision, vues nommées, recherche exacte par DN, recensement avec reprise, procédures et sauvegardes.
@@ -8,7 +19,6 @@ Essais sur le PC de recette avec données fictives. Contrôles de l’applicatio
 Aucune intervention sur un annuaire réel ni sur un poste de production.
 Voir docs/COUVERTURE-ANNUAIRE.md pour les écarts et docs/RECETTE-WINDOWS.md pour les conditions de validation.
 
-Historique de validation
 WAPTEXT 3.5-19 • édition portable Windows x64 • 30 décembre 2026
 
 Plan et photo aérienne IGN sur demande, carte vide explicite, vues du parc en pleine largeur et alerte UUID unique.

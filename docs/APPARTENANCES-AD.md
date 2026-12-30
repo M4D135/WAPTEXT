@@ -12,6 +12,10 @@ Les indices de délégation concernent le compte qui a relu la fiche. Ils ne don
 
 La stratégie d’un utilisateur montre jusqu’à six liens par unité, sur six unités du périmètre. Elle distingue héritage possible, bloqué ou inconnu et [liens imposés](https://learn.microsoft.com/en-us/windows-server/identity/ad-ds/manage/group-policy/group-policy-scope). L’application effective au poste reste à vérifier séparément.
 
+### Comparer deux comptes
+
+Les deux chemins se lisent côte à côte. Repérez la première étape commune puis vérifiez les identités de chaque branche. La console signale les étapes impossibles à vérifier et les réponses partielles pour chaque compte. Un chemin court par groupe et par compte est conservé, dans la limite de six niveaux. Les autres chemins possibles et les droits effectifs sur une ressource restent à contrôler séparément.
+
 ## Préparer plusieurs changements
 
 1. Vérifier un lien direct depuis une fiche de compte ou de groupe puis choisir **Préparer ce lien avec d’autres changements**. Répéter pour chaque paire, dans la limite de 25. Une paire ne figure qu’une fois.
