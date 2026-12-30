@@ -412,7 +412,11 @@ pub(super) fn resolve<'a>(doc: &'a Value, kind: &str, key: &str) -> Result<&'a V
     }
     Ok(row)
 }
-fn association_plan(doc: &Value, lines: &str, keep: bool) -> Data {
+fn association_plan(doc: &Value, lines: &str, mode: &str) -> Data {
+    if !matches!(mode, "review" | "keep" | "replace") {
+        return Err(STALE.into());
+    }
+    let mut conflicts = Vec::new();
     let mut proposed = BTreeMap::new();
     let mut preview = String::new();
     for line in lines.lines().map(str::trim).filter(|s| !s.is_empty()) {
@@ -432,6 +436,12 @@ fn association_plan(doc: &Value, lines: &str, keep: bool) -> Data {
             .map(|r| field(&r["user"], "account"))
             .unwrap_or("—");
         if let Some(pair) = existing.filter(|r| r["user"]["id"] != person["id"]) {
+            if mode == "review" {
+                conflicts.push(json!({"old":pair,"incoming":person}));
+                proposed.insert(id, json!({"pc":pc,"user":person}));
+                continue;
+            }
+            let keep = mode == "keep";
             let _ = writeln!(
                 preview,
                 "Conflit · {} est déjà affecté à {} · {}.",
@@ -469,7 +479,45 @@ fn association_plan(doc: &Value, lines: &str, keep: bool) -> Data {
     if proposed.len() > 500 {
         return Err("Maximum 500 affectations dans ce profil.".into());
     }
-    Ok(json!({"rows":proposed.into_values().collect::<Vec<_>>(),"preview":preview}))
+    if !conflicts.is_empty() {
+        let _ = writeln!(
+            preview,
+            "{} conflits à arbitrer. Les liens actuels sont conservés par défaut.",
+            conflicts.len()
+        );
+    }
+    Ok(
+        json!({"rows":proposed.into_values().collect::<Vec<_>>(),"preview":preview,"conflicts":conflicts}),
+    )
+}
+
+// Les deux options et les identités sont issues de la préparation native.
+// Le formulaire ne fournit qu’un choix par rang, lié à la révision du bureau.
+fn resolve_conflicts(plan: &mut Value, input: &Value) -> Result<(), String> {
+    let choices = plan["conflicts"].take();
+    let Some(choices) = choices.as_array() else {
+        return Ok(());
+    };
+    if choices.is_empty() {
+        return Ok(());
+    }
+    if input.as_object().map(|m| m.len()) != Some(choices.len() + 1) {
+        return Err(STALE.into());
+    }
+    let rows = plan["rows"].as_array_mut().ok_or(STALE)?;
+    for (n, item) in choices.iter().enumerate() {
+        let old = &item["old"];
+        let row = rows
+            .iter_mut()
+            .find(|r| r["pc"]["id"] == old["pc"]["id"] && r["user"]["id"] == item["incoming"]["id"])
+            .ok_or(STALE)?;
+        match field(input, &format!("choice{n}")) {
+            "keep" => *row = old.clone(),
+            "replace" => (),
+            _ => return Err(STALE.into()),
+        }
+    }
+    Ok(())
 }
 pub(super) fn observation(item: &Value, index: &Index) -> String {
     let link = index.link(&item["pc"]);
@@ -525,7 +573,14 @@ impl State {
                     association_plan(
                         doc,
                         &lines,
-                        op == "deskImport" && field(input, "conflicts") == "keep",
+                        if op == "deskImport" {
+                            input
+                                .get("conflicts")
+                                .map(|_| field(input, "conflicts"))
+                                .unwrap_or("review")
+                        } else {
+                            "replace"
+                        },
                     )?,
                 ));
             }
@@ -554,6 +609,7 @@ impl State {
             }
             "deskImportApply" => {
                 let mut item = consume(prior, op)?;
+                resolve_conflicts(&mut item, input)?;
                 if list(doc, "links").is_empty() {
                     prepend(doc, "links", json!({"rows":[],"at":now()}), 6)?
                 }
@@ -1030,16 +1086,40 @@ pub(super) fn procedure_report(doc: &Value) -> String {
 mod assignment_tests {
     use super::*;
     #[test]
+    fn choose_each_conflict_without_accepting_a_target_from_the_page() {
+        let a = json!({"id":"a","kind":"user","account":"ancien"});
+        let b = json!({"id":"b","kind":"user","account":"nouveau"});
+        let c = json!({"id":"c","kind":"computer","name":"Pc1"});
+        let d = json!({"id":"d","kind":"computer","name":"Pc2"});
+        let doc = json!({"snapshots":[{"rows":[a,b,c,d]}],"links":[{"rows":[{"pc":c,"user":a},{"pc":d,"user":a}]}]});
+        let mut plan = association_plan(&doc, "nouveau;Pc2\nnouveau;Pc1", "review").unwrap();
+        assert_eq!(list(&plan, "conflicts").len(), 2);
+        for bad in [
+            json!({"op":"deskImportApply","choice0":"replace"}),
+            json!({"op":"deskImportApply","choice0":"replace","choice1":"keep","pc":"X"}),
+            json!({"op":"deskImportApply","choice0":"replace","choice1":"other"}),
+        ] {
+            assert!(resolve_conflicts(&mut plan.clone(), &bad).is_err());
+        }
+        resolve_conflicts(
+            &mut plan,
+            &json!({"op":"deskImportApply","choice0":"keep","choice1":"replace"}),
+        )
+        .unwrap();
+        assert_eq!(plan["rows"][0]["user"], b);
+        assert_eq!(plan["rows"][1]["user"], a);
+    }
+    #[test]
     fn conflicts_can_be_kept_replaced_and_removed_with_confirmation() {
         let a = json!({"id":"a","kind":"user","account":"ancien"});
         let b = json!({"id":"b","kind":"user","account":"nouveau"});
         let c = json!({"id":"c","kind":"computer","name":"Poste"});
         let mut doc =
             json!({"snapshots":[{"rows":[a,b,c]}],"links":[{"rows":[{"pc":c,"user":a}]}]});
-        let keep = association_plan(&doc, "nouveau;Poste", true).unwrap();
+        let keep = association_plan(&doc, "nouveau;Poste", "keep").unwrap();
         assert_eq!(keep["rows"][0]["user"], a);
         assert!(field(&keep, "preview").contains("Conflit"));
-        let replace = association_plan(&doc, "nouveau;Poste", false).unwrap();
+        let replace = association_plan(&doc, "nouveau;Poste", "replace").unwrap();
         assert_eq!(replace["rows"][0]["user"], b);
         let state = State::default();
         let index = Index::new(&[]);

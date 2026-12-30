@@ -1,4 +1,6 @@
+mod durations;
 use super::*;
+mod accounts;
 pub(super) fn button(s: &mut String, op: &str, key: usize, label: &str) {
     let _ = write!(
         s,
@@ -66,9 +68,38 @@ impl Desk {
             };
             let _ = write!(
                 s,
-                r#"<div class="stack ws-alert"><h3>Vérifiez les changements locaux</h3><pre>{}</pre><div class="actions"><button class="outline" data-op="deskCancel">Annuler</button><button class="{class}" data-op="{op}">Confirmer les changements</button></div></div>"#,
+                r#"<div class="stack ws-alert"><h3>Vérifiez les changements locaux</h3><pre>{}</pre>"#,
                 e(field(plan, "preview"))
             );
+            let choices = list(plan, "conflicts");
+            if *op == "deskImportApply" && !choices.is_empty() {
+                s.push_str(r#"<form class="stack"><div class="ws-scroll"><table><thead><tr><th>Poste</th><th>Affectation à conserver</th></tr></thead><tbody>"#);
+                for (n, item) in choices.iter().enumerate() {
+                    let current = &item["old"];
+                    let user = &current["user"];
+                    let incoming = &item["incoming"];
+                    let _ = write!(
+                        s,
+                        r#"<tr><td>{}<br><small>{}</small></td><td><select name="choice{n}" aria-label="Affectation de {}"><option value="keep">Conserver · {} · {}</option><option value="replace">Remplacer par · {} · {}</option></select></td></tr>"#,
+                        e(field(&current["pc"], "name")),
+                        e(field(&current["pc"], "dn")),
+                        e(field(&current["pc"], "name")),
+                        e(field(user, "account")),
+                        e(field(user, "id")),
+                        e(field(incoming, "account")),
+                        e(field(incoming, "id"))
+                    );
+                }
+                s.push_str("</tbody></table></div>");
+            }
+            let _ = write!(
+                s,
+                r#"<div class="actions"><button type="button" class="outline" data-op="deskCancel">Annuler</button><button class="{class}" data-op="{op}">Confirmer les changements</button></div>"#
+            );
+            if *op == "deskImportApply" && !choices.is_empty() {
+                s.push_str("</form>")
+            }
+            s.push_str("</div>");
         } else {
             match self.family {
                 "home" => empty(s, "Pour conserver des objets ou préparer une collecte, lancez une recherche dans l’explorateur. Depuis une fiche détaillée, épinglez un constat au dossier d’assistance. Retrouvez ici vos données locales sans contacter le serveur."),
@@ -138,7 +169,7 @@ impl Desk {
             s.push_str("</div></details>")
         }
         let needle = fold(&self.text);
-        let filtered: Vec<_> = rows
+        let mut filtered: Vec<_> = rows
             .iter()
             .enumerate()
             .filter(|(_, r)| {
@@ -150,10 +181,18 @@ impl Desk {
             .collect();
         let _ = write!(
             s,
-            r#"<form class="actions"><input type="search" aria-label="Rechercher dans la copie" name="term" placeholder="Nom, identifiant, unité ou GUID" value="{}"><button class="soft" data-op="deskFilter">Filtrer</button><small>{} résultats</small></form>"#,
-            e(&self.text),
+            r#"<form class="actions"><input type="search" aria-label="Rechercher dans la copie" name="term" maxlength="128" placeholder="Nom, identifiant, unité ou GUID" value="{}">"#,
+            e(&self.text)
+        );
+        accounts::filter(s, rows, &mut filtered, &self.alerts);
+        let _ = write!(
+            s,
+            r#"<button class="soft" data-op="deskFilter">Filtrer</button><small>{} résultats</small></form>"#,
             filtered.len()
         );
+        if !self.text.is_empty() || !self.alerts.is_empty() {
+            button(s, "deskIndex", 0, "Effacer les filtres")
+        }
         if let Some((i, r)) = self.detail.and_then(|i| rows.get(i).map(|row| (i, row))) {
             let _ = write!(
                 s,
@@ -163,18 +202,27 @@ impl Desk {
                 e(field(r, "id"))
             );
             for c in copies {
-                if let Some(x) = list(c, "rows").iter().find(|x| x["id"] == r["id"]) {
+                if let Some(x) = accounts::unique(c, r) {
                     let _ = write!(
                         s,
-                        "<p>{} · {} · {} · {}</p>",
-                        date(&c["at"]),
+                        "<p>{} · {} · {} · {}{}</p>",
+                        accounts::observed(c, x),
                         e(field(x, "account")),
                         e(field(x, "dn")),
-                        status(x)
+                        status(x),
+                        accounts::signals(x)
                     );
                 }
             }
-            button(s, "deskLive", i, "Relire dans l’annuaire");
+            if accounts::unique(snap, r).is_some() {
+                accounts::detail(s, r);
+                button(s, "deskLive", i, "Relire dans l’annuaire");
+            } else {
+                empty(
+                    s,
+                    "GUID absent, invalide ou répété. Vérifiez l’identité dans l’explorateur.",
+                );
+            }
             s.push_str("</div>")
         }
         s.push_str(r#"<div class="ws-scroll"><table><thead><tr><th>Objet</th><th>Compte</th><th>État au relevé</th><th>Postes WAPT actuels</th></tr></thead><tbody>"#);
@@ -183,9 +231,10 @@ impl Desk {
             button(s, "deskItem", *i, field(row, "name"));
             let _ = write!(
                 s,
-                "</td><td>{}</td><td>{}</td><td>{}</td></tr>",
+                "</td><td>{}</td><td>{}{}</td><td>{}</td></tr>",
                 e(field(row, "account")),
                 status(row),
+                accounts::signals(row),
                 e(&index.link(row).status(field(row, "kind")))
             );
         }
@@ -581,7 +630,7 @@ fn procedures(s: &mut String, d: &Value) {
 fn assignments(s: &mut String, d: &Value, index: &Index, search: &candidates::Search) {
     s.push_str(r#"<h3>Affectations déclarées</h3><p>Conservez les utilisateurs et postes concernés dans les copies hors connexion. Indiquez leur nom exact, compte ou GUID. Les observations WAPT restent distinctes de votre déclaration.</p>
  <form class="actions"><label class="field">Utilisateur<input name="person" required maxlength="128"></label><label class="field">Ordinateur<input name="pc" required maxlength="128"></label><button data-op="deskAssign" class="soft">Préparer le lien</button></form>
- <details><summary>Importer plusieurs affectations</summary><form class="stack"><label class="field">Une ligne par poste · utilisateur;poste<textarea name="pairs" rows="5" maxlength="16000"></textarea></label><label class="field">Si le poste est déjà affecté<select name="conflicts"><option value="keep">Garder ma déclaration</option><option value="replace">Proposer le remplacement</option></select></label><button class="soft" data-op="deskImport">Contrôler les lignes</button></form></details>"#);
+ <details><summary>Importer plusieurs affectations</summary><form class="stack"><label class="field">Une ligne par poste · utilisateur;poste<textarea name="pairs" rows="5" maxlength="16000"></textarea></label><label class="field">Si le poste est déjà affecté<select name="conflicts"><option value="review">Décider poste par poste</option><option value="keep">Garder ma déclaration</option><option value="replace">Proposer le remplacement</option></select></label><button class="soft" data-op="deskImport">Contrôler les lignes</button></form></details>"#);
     candidates::render(s, d, index, search);
     let links = list(d, "links");
     if links.len() > 1 {
@@ -762,53 +811,7 @@ fn settings(s: &mut String, d: &Value, backups: Option<&[Value]>) {
         r#"</div><button class="soft" data-op="deskPolicy">Enregistrer le profil</button></form>"#,
     );
     backup::render(s, d, backups);
-    let measurements = list(d, "measurements");
-    let mut values = measurements
-        .iter()
-        .filter_map(|m| m["ms"].as_u64())
-        .collect::<Vec<_>>();
-    values.sort_unstable();
-    if !values.is_empty() {
-        let _ = write!(
-            s,
-            "<h3>Temps de lecture AD · {} mesures</h3><p>Médiane {} ms · 95ᵉ percentile {} ms · Maximum {} ms</p>",
-            values.len(),
-            values[(values.len() - 1) / 2],
-            values[(values.len() * 95).div_ceil(100) - 1],
-            values.last().unwrap()
-        );
-        let mut by_family = BTreeMap::<&str, (Vec<u64>, usize)>::new();
-        for m in measurements {
-            if let Some(ms) = m["ms"].as_u64() {
-                let fam = match field(m, "family") {
-                    "collect" => "Collecte individuelle",
-                    "census" => "Relecture d’une unité",
-                    "widget" => "Widgets de supervision AD",
-                    _ => "Autres lectures AD",
-                };
-                let entry = by_family.entry(fam).or_default();
-                entry.0.push(ms);
-                if m["ok"] != true {
-                    entry.1 += 1;
-                }
-            }
-        }
-        if !by_family.is_empty() {
-            s.push_str(r#"<div class="ws-scroll"><table><thead><tr><th>Famille de lecture</th><th>Mesures</th><th>Échecs</th><th>Médiane</th><th>95ᵉ percentile</th><th>Maximum</th></tr></thead><tbody>"#);
-            for (fam, (mut list_ms, failed)) in by_family {
-                list_ms.sort_unstable();
-                let n = list_ms.len();
-                let med = list_ms[(n - 1) / 2];
-                let p95 = list_ms[(n * 95).div_ceil(100) - 1];
-                let max = *list_ms.last().unwrap();
-                let _ = write!(
-                    s,
-                    "<tr><td>{fam}</td><td>{n}</td><td>{failed}</td><td>{med} ms</td><td>{p95} ms</td><td>{max} ms</td></tr>"
-                );
-            }
-            s.push_str("</tbody></table></div>");
-        }
-    }
+    durations::render(s, d);
     let _ = write!(
         s,
         "<h3>Conservation · {} Kio sur 4 Mio</h3><p>Le fichier local est contrôlé à l’ouverture. Choisissez une seule rubrique pour afficher son aperçu avant retrait. Les reçus d’écriture sont séparés.</p>",

@@ -126,7 +126,7 @@ pub(super) fn prepare(doc: &Value, body: &str) -> Data {
             if local
                 .items
                 .iter()
-                .any(|u| u.title.eq_ignore_ascii_case(&v.title))
+                .any(|u| fold(u.title.trim()) == fold(v.title.trim()))
             {
                 let _ = writeln!(preview, "Vue locale conservée · {k} · {}", v.title);
             } else {
@@ -194,6 +194,11 @@ mod tests {
         assert_eq!(
             p["next"]["columns"]["views"]["user"]["items"][0]["mask"],
             64
+        );
+        let equiv = json!({"columns":{"views":{"user":{"items":[{"title":"Activite","mask":1}]}}}});
+        assert_eq!(
+            prepare(&equiv, &raw).unwrap()["next"]["columns"]["views"]["user"]["items"],
+            equiv["columns"]["views"]["user"]["items"]
         );
         let fresh = prepare(&json!({}), &raw).unwrap();
         assert_eq!(fresh["next"]["templates"][0]["v"], 2);

@@ -171,7 +171,7 @@ impl State {
             };
             let _ = write!(
                 out,
-                r#"{count}</p><div class="ws-scroll"><table aria-label="Verrouillages récents"><thead><tr><th>Heure UTC</th><th>Poste appelant signalé</th></tr></thead><tbody>"#
+                r#"{count}</p><div class="ws-scroll"><table aria-label="Verrouillages récents"><thead><tr><th>Heure UTC</th><th>Poste appelant signalé</th><th>Échecs Kerberos dans les 5 min avant</th></tr></thead><tbody>"#
             );
             for item in rows {
                 let caller = match field(item, "caller") {
@@ -180,16 +180,30 @@ impl State {
                 };
                 let _ = write!(
                     out,
-                    "<tr><td>{}{}</td><td>{}</td></tr>",
+                    "<tr><td>{}{}</td><td>{}</td><td>{}</td></tr>",
                     e(field(item, "when")),
                     item["nearby"]
                         .as_u64()
                         .map(|n| format!(" · refus {n} s avant"))
                         .unwrap_or_default(),
-                    e(caller)
+                    e(caller),
+                    item["preauth"]
+                        .as_u64()
+                        .map(|n| n.to_string())
+                        .unwrap_or_else(|| "Inconnu".into())
                 );
             }
             out.push_str("</tbody></table></div>");
+        }
+        if audit["failureUnavailable"] == true || audit["timedOut"] == true {
+            out.push_str(
+                "<p>Lecture complémentaire indisponible ou interrompue. Résultat partiel.</p>",
+            );
+        } else if audit["failureLimited"] == true {
+            out.push_str("<p>Historique limité aux 100 derniers échecs Kerberos. Les nombres sont des minimums.</p>");
+        }
+        if !rows.is_empty() {
+            out.push_str("<small>Les échecs de préauthentification Kerberos (4771) concernent le même compte et la même source, dans la période choisie. Ils ne prouvent pas la cause du verrouillage.</small>");
         }
         out.push_str("<small>Seuls les événements audités et conservés sur ce contrôleur sont visibles. Le poste signalé est un indice. L’état actuel figure sur la fiche.</small>");
     }
@@ -240,7 +254,7 @@ fn logon_sources(out: &mut String, view: &Value) {
     if view["pdcKnown"] != true {
         out.push_str("<p>PDC non identifié.</p>");
     }
-    if view["locatorComplete"] != true {
+    if view["locatorComplete"] != true || view["timedOut"] == true {
         out.push_str("<p>Liste des contrôleurs incomplète.</p>");
     }
     out.push_str("<small>Chaque contrôleur conserve sa propre date. Une connexion plus récente peut exister sur un autre contrôleur.</small></div>");

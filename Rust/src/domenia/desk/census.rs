@@ -219,7 +219,18 @@ impl State {
                     }
                     doc["census"] = open(b)?;
                 }
+                let timer = std::time::Instant::now();
                 advance(&mut doc["census"], b, read, op == "deskCensusSkip")?;
+                if op != "deskCensusSkip" {
+                    let cursor = doc["census"]["cursor"].as_u64().ok_or(STALE)? as usize;
+                    let partial = !field(&doc["census"]["units"][cursor - 1], "warning").is_empty();
+                    prepend(
+                        doc,
+                        "measurements",
+                        json!({"family":"scan","ms":timer.elapsed().as_millis() as u64,"at":now(),"ok":true,"partial":partial}),
+                        500,
+                    )?;
+                }
                 "Étape enregistrée dans l’espace local."
             }
             "deskCensusClear" => {

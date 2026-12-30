@@ -4,6 +4,10 @@
 
 Dans **Objets déjà lus**, filtrez les alertes par nom, unité ou type. Les compteurs utilisent la dernière apparition de chaque GUID dans les recherches de la session. Un compte peut cumuler plusieurs alertes. Les recherches partielles, les objets jamais consultés et les changements intervenus depuis la lecture limitent cette synthèse. Relisez une fiche avant de décider.
 
+Dans **Espace local → Hors connexion**, **Comptes à traiter** utilise la dernière copie conservée ou celle que vous avez rétablie. Combinez une recherche et un filtre d’alerte, puis cliquez sur **Filtrer**. Les compteurs couvrent toutes les pages du résultat de la recherche. Ils excluent les groupes et les GUID absents, invalides ou répétés sur l’ensemble de la copie. Le filtre **État incomplet** inclut les comptes dont certains indicateurs manquent, notamment dans les anciennes copies.
+
+Les échéances et les délais s’entendent à la date du relevé. Ouvrez un objet pour consulter les dates disponibles et retrouver les lectures de la même identité. Lors d’un recensement, la date affichée est celle de l’unité concernée. Seule l’action **Relire dans l’annuaire** demande une lecture en ligne de l’objet par GUID et type.
+
 ## Préparer une série
 
 Cochez jusqu’à 100 objets dans un relevé actuel. Contrôlez aussi les objets cochés hors du filtre. La sélection entière participe au bilan.

@@ -50,7 +50,7 @@ pub(super) fn field_rights(out: &mut String, row: &Value) {
         .count();
     let _ = write!(
         out,
-        r#"<details class="ad-field-rights ad-delegation"><summary>Droits sur les champs de la fiche · {count} sur {} signalés modifiables</summary><p>Indications de l’annuaire pour le compte actif et l’objet relu. Les délégations héritées et le propriétaire ne sont pas détaillés.</p><div class="ws-scroll"><table><thead><tr><th>Champ ou opération</th><th>Écriture</th></tr></thead><tbody>"#,
+        r#"<details class="ad-field-rights ad-delegation"><summary>Droits sur les champs de la fiche · {count} sur {} signalés modifiables</summary><p>Indications de l’annuaire pour le compte actif et l’objet relu. Ces indices de champ sont distincts des autorisations héritées.</p><div class="ws-scroll"><table><thead><tr><th>Champ ou opération</th><th>Écriture</th></tr></thead><tbody>"#,
         rights.len()
     );
     let mut add = |key: &str, title: &str| {
@@ -117,9 +117,164 @@ pub(super) fn field_rights(out: &mut String, row: &Value) {
     out.push_str("</ul><small>La modification de l’objet reste soumise aux règles du serveur et aux contrôles de la console. Le droit de réinitialiser un mot de passe n’est pas déduit de ces champs.</small></details>");
 }
 
+// Seule la fiche native relue fournit une cible. La réponse ne dure que le
+// temps du rendu et ne rejoint ni l’historique, ni les copies de travail.
+impl State {
+    pub(super) fn read_delegation(&self, input: &Value, read: &mut Read) -> Data {
+        if input != &json!({"op":"adDelegation"}) {
+            return Err(STALE.into());
+        }
+        let row = self
+            .recovery_object()
+            .filter(|v| {
+                matches!(field(v, "kind"), "user" | "group" | "computer")
+                    && relation_in_scope(field(v, "dn"))
+            })
+            .ok_or(REREAD)?;
+        let request = json!({"action":"DirectoryDelegation","id":row["id"],"dn":row["dn"],"kind":row["kind"]});
+        let Ok(mut summary) = read(&request) else {
+            return Ok(json!({"unavailable":true}));
+        };
+        let count = |v: &Value| v.as_u64().is_some_and(|n| n <= 4096);
+        let pairs = |v: &Value, n: usize| {
+            v.as_array().is_some_and(|rows| {
+                rows.len() == n
+                    && rows.iter().all(|row| {
+                        row.as_array()
+                            .is_some_and(|pair| pair.len() == 2 && pair.iter().all(count))
+                    })
+            })
+        };
+        let sid = field(&summary, "owner");
+        if summary["id"] != row["id"]
+            || !summary["protected"].is_boolean()
+            || !sid.starts_with("S-1-")
+            || sid.len() > 192
+            || !sid[4..].bytes().all(|v| v == b'-' || v.is_ascii_digit())
+            || !pairs(&summary["counts"], 3)
+            || !pairs(&summary["properties"], 2)
+            || !count(&summary["scoped"])
+            || !count(&summary["conditional"])
+        {
+            return Err(INVALID.into());
+        }
+        summary["at"] = json!(stamp());
+        Ok(summary)
+    }
+}
+
+pub(super) fn delegation_panel(out: &mut String, acl: &Value) {
+    let _ = write!(
+        out,
+        r#"<details class="ad-acl ad-delegation"{}><summary>Propriétaire et autorisations de la fiche</summary><button class="outline" type="button" data-op="adDelegation">Lire la délégation</button>"#,
+        if acl.is_null() { "" } else { " open" }
+    );
+    if acl["unavailable"] == true {
+        out.push_str(r#"<p class="ws-alert">Délégation indisponible. Relisez la fiche et vérifiez les droits de lecture. Aucune conclusion possible.</p>"#);
+    } else if acl.is_object() {
+        let _ = write!(
+            out,
+            "<p>{} · Propriétaire (SID) · <code>{}</code></p><p>{}</p>",
+            e(field(acl, "at")),
+            e(field(acl, "owner")),
+            if acl["protected"] == true {
+                "Liste protégée contre l’héritage automatique"
+            } else {
+                "Liste non protégée contre l’héritage automatique"
+            }
+        );
+        out.push_str(r#"<div class="ws-scroll"><table><thead><tr><th>Entrées de la liste de contrôle</th><th>Autorisations</th><th>Refus</th></tr></thead><tbody>"#);
+        for (label, pair) in [
+            ("Directes", &acl["counts"][0]),
+            ("Héritées", &acl["counts"][1]),
+            ("Destinées aux descendants seuls", &acl["counts"][2]),
+            (
+                "Dont lecture de propriétés sur cet objet",
+                &acl["properties"][0],
+            ),
+            (
+                "Dont écriture de propriétés sur cet objet",
+                &acl["properties"][1],
+            ),
+        ] {
+            let _ = write!(
+                out,
+                r#"<tr><th scope="row">{label}</th><td>{}</td><td>{}</td></tr>"#,
+                pair[0], pair[1]
+            );
+        }
+        let _=write!(out,"</tbody></table></div><p>Entrées de type objet · {} · Entrées conditionnelles ou de rappel · {}</p>",acl["scoped"],acl["conditional"]);
+        out.push_str("<small>Les compteurs de propriétés peuvent se recouper. Ils comptent uniquement les indicateurs explicites de lecture ou d’écriture. Les règles concernent plusieurs bénéficiaires et ne permettent pas de déduire un droit effectif pour le compte actif.</small>");
+    }
+    out.push_str("</details>");
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn delegation_requires_a_fresh_card_and_expires_after_rendering() {
+        let row = json!({"id":"11111111-2222-4333-8444-555555555555","kind":"group",
+            "dn":format!("CN=Lecture,{}",crate::enterprise::active().scope),"name":"Lecture","account":"lecture"});
+        let mut state = State::default();
+        let mut never = |_: &Value| -> Data { panic!("Lecture inattendue") };
+        let action = json!({"op":"adDelegation"});
+        for input in [
+            json!({"op":"list","kind":"group"}),
+            json!({"op":"peek","key":"0"}),
+        ] {
+            let reply = state
+                .run(&input, &[], &[], &mut |q| {
+                    Ok(json!({"op":q["op"],"rows":[row]}))
+                })
+                .unwrap();
+            assert!(!field(&reply, "html").contains("adDelegation"));
+            assert!(state.run(&action, &[], &[], &mut never).is_err());
+        }
+        let view = state
+            .run(&json!({"op":"detail"}), &[], &[], &mut |_| {
+                Ok(json!({"op":"detail","rows":[row]}))
+            })
+            .unwrap();
+        assert!(field(&view, "html").contains("adDelegation"));
+        assert!(state
+            .run(
+                &json!({"op":"adDelegation","id":row["id"]}),
+                &[],
+                &[],
+                &mut never
+            )
+            .is_err());
+        let reply = json!({"id":row["id"],"owner":"S-1-5-18","counts":[[1,2],[0,4],[0,0]],
+            "properties":[[1,0],[0,1]],"protected":true,"conditional":0,"scoped":0});
+        let mut invalid = reply.clone();
+        invalid["id"] = json!("autre");
+        assert!(state
+            .run(&action, &[], &[], &mut |_| Ok(invalid.clone()))
+            .is_err());
+        let view=state.run(&action,&[],&[],&mut |q|{
+            assert_eq!(q,&json!({"action":"DirectoryDelegation","kind":"group","dn":row["dn"],"id":row["id"]}));
+            Ok(reply.clone())
+        }).unwrap();
+        assert!(field(&view, "html").contains("S-1-5-18"));
+        assert!(view.get("acl").is_none());
+        assert!(!state
+            .detail
+            .as_ref()
+            .unwrap()
+            .to_string()
+            .contains("S-1-5-18"));
+        let refreshed = state
+            .run(&json!({"op":"open"}), &[], &[], &mut never)
+            .unwrap();
+        assert!(!field(&refreshed, "html").contains("S-1-5-18"));
+        let denied = state
+            .run(&action, &[], &[], &mut |_| Err("Détail privé".into()))
+            .unwrap();
+        assert!(field(&denied, "html").contains("Délégation indisponible"));
+        assert!(!denied.to_string().contains("Détail privé"));
+    }
+
     #[test]
     fn operations_matrix_starts_collapsed_and_makes_no_grants() {
         let mut html = String::new();

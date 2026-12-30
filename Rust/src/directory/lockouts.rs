@@ -78,12 +78,16 @@ fn sid_text(bytes: &[u8]) -> Result<String> {
 }
 
 fn filter(sid: &[u8], days: u64) -> Result<String> {
+    event_filter(sid, days, false)
+}
+fn event_filter(sid: &[u8], days: u64, failures: bool) -> Result<String> {
+    let id = if failures { 4771 } else { 4740 };
     let sid = sid_text(sid)?;
     if !matches!(days, 1 | 3 | 7 | 30) {
         return Err(INVALID.into());
     }
     let age = days * 86_400_000;
-    Ok(format!("*[System[Provider[@Name='Microsoft-Windows-Security-Auditing'] and EventID=4740 and TimeCreated[timediff(@SystemTime) >= 0 and timediff(@SystemTime) <= {age}]] and EventData[Data[@Name='TargetSid']='{sid}']]"))
+    Ok(format!("*[System[Provider[@Name='Microsoft-Windows-Security-Auditing'] and EventID={id} and TimeCreated[timediff(@SystemTime) >= 0 and timediff(@SystemTime) <= {age}]] and EventData[Data[@Name='TargetSid']='{sid}']]"))
 }
 
 // Windows choisit un seul émulateur PDC dans le domaine actif. Ni le
@@ -260,6 +264,29 @@ fn logon_view(dc: &str, observed: &str, pdc: Option<&str>, other: Option<&str>) 
         false,
     )
 }
+// Pas d’agrégation entre utilisateurs ni entre contrôleurs. La lecture
+// complémentaire ne restitue aucun identifiant, adresse ou texte d’événement.
+fn correlate(events: &mut Value, failures: &Value) {
+    events["failureLimited"] = json!(failures["limited"] == true);
+    if let (Some(rows), Some(history)) =
+        (events["rows"].as_array_mut(), failures["rows"].as_array())
+    {
+        for row in rows {
+            let Some(at) = row["at"].as_i64() else {
+                continue;
+            };
+            let count = history
+                .iter()
+                .filter_map(|f| f["at"].as_i64())
+                .filter(|t| {
+                    at.checked_sub(*t)
+                        .is_some_and(|delta| (0..=300).contains(&delta))
+                })
+                .count();
+            row["preauth"] = json!(count);
+        }
+    }
+}
 fn annotate_failures(result: &mut Value, bad_time: &str, count: Option<u32>) {
     let last = super::recovery::filetime(bad_time);
     result["lastBad"] = json!(last.map(precise_utc));
@@ -390,7 +417,10 @@ impl Directory {
                         )
                     }
                 };
-                check()?;
+                match check() {
+                    Err(reason) if reason == TIMEOUT => result["timedOut"] = json!(true),
+                    other => other?,
+                }
                 result["id"] = v["id"].clone();
                 Ok(result)
             })
@@ -486,7 +516,29 @@ mod journal {
     }
 
     pub(super) fn read(dc: &str, sid: &[u8], days: u64, check: &dyn Fn() -> Result<()>) -> Data {
-        let query = HSTRING::from(filter(sid, days)?);
+        let mut events = read_kind(dc, sid, days, false, check)?;
+        if events["rows"].as_array().is_some_and(|r| !r.is_empty()) {
+            match read_kind(dc, sid, days, true, check) {
+                Ok(failures) => correlate(&mut events, &failures),
+                Err(_) => events["failureUnavailable"] = json!(true),
+            }
+        }
+        Ok(events)
+    }
+    fn read_kind(
+        dc: &str,
+        sid: &[u8],
+        days: u64,
+        failed: bool,
+        check: &dyn Fn() -> Result<()>,
+    ) -> Data {
+        check()?;
+        let limit = if failed { 100 } else { LIMIT };
+        let query = HSTRING::from(if failed {
+            event_filter(sid, days, true)?
+        } else {
+            filter(sid, days)?
+        });
         let expected = sid_text(sid)?;
         let mut server: Vec<u16> = dc.encode_utf16().chain([0]).collect();
         // Le contexte Windows délégué est déjà actif. Aucun identifiant
@@ -541,7 +593,7 @@ mod journal {
                 if count != 1 || handle.0.is_invalid() {
                     return Err(UNREADABLE.into());
                 }
-                if rows.len() == LIMIT {
+                if rows.len() == limit {
                     limited = true;
                     break;
                 }
@@ -674,6 +726,18 @@ mod tests {
             assert!(!controller(name, "example.test"));
         }
         assert!(controller("DC-1.EXAMPLE.TEST", "example.test"));
+    }
+    #[test]
+    fn failed_preauth_is_scoped_to_the_same_sid_and_five_preceding_minutes() {
+        let q = event_filter(&sid(), 1, true).unwrap();
+        assert!(q.contains("EventID=4771") && q.contains("TargetSid") && !q.contains("4740"));
+        let mut events = json!({"rows":[{"at":310},{"at":720}]});
+        let history =
+            json!({"limited":true,"rows":[{"at":9},{"at":10},{"at":300},{"at":311},{"at":720}]});
+        correlate(&mut events, &history);
+        assert_eq!(events["rows"][0]["preauth"], 2);
+        assert_eq!(events["rows"][1]["preauth"], 1);
+        assert_eq!(events["failureLimited"], true);
     }
     #[test]
     fn single_user_audit_and_no_fields_from_other_events() {

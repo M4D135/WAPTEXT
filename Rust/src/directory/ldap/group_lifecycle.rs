@@ -219,7 +219,7 @@ fn check_acl(
     child: bool,
     check: &Check,
 ) -> Result<()> {
-    let sd = read_dacl(session, dn, id, kind, check)?;
+    let sd = read_descriptor(session, dn, id, kind, false, check)?;
     if deletion_allowed(&sd, child) != Some(true) {
         return Err(UNSAFE.into());
     }
@@ -235,21 +235,33 @@ pub(super) fn ou_denial(
     parent: bool,
     check: &Check,
 ) -> Result<bool> {
-    let sd = read_dacl(session, dn, id, browse::Kind::Branch, check)?;
+    let sd = read_descriptor(session, dn, id, browse::Kind::Branch, false, check)?;
     explicit_denial(&sd, parent).ok_or_else(|| UNSAFE.into())
 }
 
-fn read_dacl(
+pub(in crate::directory) fn delegation(req: &browse::Request, stop: &dyn Fn() -> bool) -> Data {
+    let check = || cancelled(stop);
+    check()?;
+    let session = Session::open()?;
+    let id = req.id.as_deref().ok_or(INVALID)?;
+    let raw = read_descriptor(&session, &req.base, id, req.kind, true, &check);
+    check()?;
+    let raw = raw.map_err(|_| super::super::delegation::UNAVAILABLE)?;
+    super::super::delegation::project(id, &raw)
+}
+
+fn read_descriptor(
     session: &Session,
     dn: &str,
     id: &str,
     kind: browse::Kind,
+    owner: bool,
     check: &Check,
 ) -> Result<zeroize::Zeroizing<Vec<u8>>> {
-    // SD_FLAGS critique, DACL_SECURITY_INFORMATION uniquement. Aucun
-    // droit de lecture de la SACL ni droit d’écriture des ACL requis.
+    // SD_FLAGS critique. Les gardes ne demandent que la DACL (4), la
+    // consultation volontaire ajoute le propriétaire (1). Jamais la SACL.
     check()?;
-    let mut ber = [0x30u8, 3, 2, 1, 4];
+    let mut ber = [0x30u8, 3, 2, 1, if owner { 5 } else { 4 }];
     let flag = LDAPControlW {
         ldctl_oid: PWSTR(LDAP_SERVER_SD_FLAGS_OID_W.0.cast_mut()),
         ldctl_iscritical: true,
@@ -262,6 +274,11 @@ fn read_dacl(
     let attrs = [
         w!("objectGUID").as_ptr(),
         w!("nTSecurityDescriptor").as_ptr(),
+        if owner {
+            w!("distinguishedName").as_ptr()
+        } else {
+            null()
+        },
         null(),
     ];
     let mut timeout = LDAP_TIMEVAL {
@@ -295,7 +312,7 @@ fn read_dacl(
                 return Err(UNSAFE.into());
             }
             let e = Entry(session.0, raw);
-            if browse::guid(e.guid()?) != id {
+            if browse::guid(e.guid()?) != id || owner && !e.dn()?.eq_ignore_ascii_case(dn) {
                 return Err(STALE.into());
             }
             e.bytes("nTSecurityDescriptor")?

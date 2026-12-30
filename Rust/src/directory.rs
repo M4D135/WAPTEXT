@@ -1,6 +1,7 @@
 //! Annuaire et profils du technicien. Les actions d’écriture reçoivent uniquement
 //! le poste. Le nom proposé, l’OU et l’identité de l’objet restent côté natif.
 mod accounts;
+mod delegation;
 pub(crate) mod domain;
 #[cfg(all(windows, not(test)))]
 pub(crate) use ldap::reader;
@@ -8,13 +9,13 @@ pub(crate) use ldap::reader;
 mod browse;
 pub(crate) use browse::{rdn_valid, validate_ldap_filter, LDAP_ATTRIBUTES};
 pub(crate) mod account_edit;
-pub(crate) mod policy;
-pub(crate) mod ou_undo;
 pub(crate) mod group_lifecycle;
 pub(crate) mod membership;
+pub(crate) mod ou_undo;
 pub(crate) mod password;
 #[cfg(windows)]
 mod password_prompt;
+pub(crate) mod policy;
 
 pub(crate) fn relation_in_scope(dn: &str) -> bool {
     browse::in_scope(dn, true)
@@ -25,8 +26,8 @@ pub(crate) fn branch_in_scope(dn: &str) -> bool {
 #[cfg(any(windows, test))]
 #[path = "directory/ldap/card.rs"]
 mod card;
-mod journal;
 pub(crate) mod desk;
+mod journal;
 mod laps;
 #[cfg(windows)]
 mod ldap;

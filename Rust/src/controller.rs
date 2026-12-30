@@ -192,6 +192,12 @@ impl<'a> Controller<'a> {
                     .as_array()
                     .is_some_and(|a| a.iter().any(|v| v == id))
             };
+            if blocked("adSummary") {
+                self.studio.directory.clear_alert_filter();
+                if op == "deskFilter" && !string(&v["form"]["column"]).is_empty() {
+                    return Err("Fonction désactivée dans la configuration.".into());
+                }
+            }
             let unavailable = blocked("Annuaire")
                 || crate::domenia::desk::blocked(op, blocked)
                 || matches!(op, "compareNested" | "explainGroup" | "nestedGroups")
@@ -205,6 +211,9 @@ impl<'a> Controller<'a> {
                 || op == "ldapPreview" && blocked("ldapSearch")
                 || op.starts_with("adRetire") && blocked("adRetire")
                 || op == "adReport" && blocked("adReport")
+                || op == "adDelegation" && (blocked("adDelegation") || blocked("privileges"))
+                || matches!(op, "adLinkQueue" | "adLinkReview")
+                    && self.studio.directory.link_feature(op).is_some_and(blocked)
                 || op == "adHealth" && blocked("adHealth")
                 || op == "adPolicy" && blocked("adPolicy")
                 || op == "lastLogons" && blocked("lastLogons")
@@ -570,6 +579,9 @@ impl<'a> Controller<'a> {
                                 return Err(
                                     "Recherche LDAP désactivée dans la configuration.".into()
                                 );
+                            }
+                            if req["action"] == "DirectoryDelegation" {
+                                return self.directory.read_delegation(req, stop);
                             }
                             if req["action"] == "DirectoryHealth" {
                                 return self.directory.read_health(req, stop);
@@ -1020,6 +1032,10 @@ mod tests {
             }
         }
         let mut host = Controller::new(Path::new("."), Launch::default());
+        for key in ["privileges", "adDelegation"] {
+            host.disabled = json!([key]);
+            assert!(host.review(&mut json!({"action":"Studio","module":"Annuaire","revision":0,"form":{"op":"adDelegation"}})).is_err());
+        }
         host.disabled = json!(["adProcedures"]);
         for op in [
             "deskProcedureTemplate",

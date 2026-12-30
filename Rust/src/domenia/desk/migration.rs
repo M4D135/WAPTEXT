@@ -127,7 +127,7 @@ fn project_row(row: &Value, scope: &str) -> Result<(Value, usize), String> {
     if row.get("dns").is_some_and(|v| v != "") {
         let _ = text_field(row, "dns", MAX_DNS_CHARS)?;
     }
-    for key in ["enabled", "locked", "pwdExpired"] {
+    for key in ["enabled", "locked", "pwdExpired", "mustChange"] {
         if let Some(value) = row.get(key) {
             if !value.is_boolean() {
                 return Err(format!(

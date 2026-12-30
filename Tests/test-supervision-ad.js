@@ -113,10 +113,14 @@ function bridge(){
   await button('Relire les widgets AD expirés').click();await ready();
   await button('Recalculer les sondes').click();await ready();
   assert.deepEqual(await page.evaluate(()=>window.refreshes),['widgets','probes']);
+  assert.equal(await page.getAttribute('#sv-ad-auto','aria-pressed'),'false');
+  await page.click('#sv-ad-auto');
+  assert.equal(await page.getAttribute('#sv-ad-auto','aria-pressed'),'true');
   await prefs(['ldapSearch','adProbes']);
   assert.equal(await button('Relire les widgets AD expirés').count(),0);
   assert.equal(await button('Recalculer les sondes').count(),0);
   await prefs([]);
+  assert.equal(await page.getAttribute('#sv-ad-auto','aria-pressed'),'false');
   // Personnaliser le tableau et ajouter les widgets AD (valide + expiré) et la sonde d’inventaire.
   await page.click('#sv-edit');
   for(const [metric,expectedTitle] of [

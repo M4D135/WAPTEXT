@@ -2,7 +2,7 @@
 //! Le constructeur de diapositives ne reçoit ni les lignes ni la requête.
 use super::*;
 
-const ALERTS: [&str; 6] = [
+pub(in crate::domenia) const ALERTS: [&str; 6] = [
     "Verrouillés",
     "Désactivés",
     "Comptes expirés",
@@ -11,7 +11,7 @@ const ALERTS: [&str; 6] = [
     "Changement obligatoire",
 ];
 
-fn alert_flags(row: &Value) -> [bool; 6] {
+pub(in crate::domenia) fn alert_flags(row: &Value) -> [bool; 6] {
     let user = row["kind"] == "user";
     [
         user && row["locked"] == true,

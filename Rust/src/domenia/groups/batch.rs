@@ -141,6 +141,18 @@ impl LinkBatch {
 }
 
 impl State {
+    pub(crate) fn link_feature(&self, op: &str) -> Option<&str> {
+        let req = if op == "adLinkQueue" {
+            self.membership.as_ref()?
+        } else {
+            &self
+                .link_batch
+                .items
+                .get(self.link_batch.current()?)?
+                .request
+        };
+        req["operation"].as_str()
+    }
     pub(crate) fn reviewing_links(&self) -> bool {
         self.link_batch.open
     }
@@ -241,7 +253,15 @@ impl State {
 
     pub(in crate::domenia) fn queue_link_button(&self, out: &mut String) {
         if self.membership.is_some() && self.recovery_object().is_some() {
-            out.push_str(r#"<button type="button" class="outline ad-link-batch" data-op="adLinkQueue">Préparer ce lien avec d’autres changements</button>"#);
+            let feature = if self.link_feature("adLinkQueue") == Some("groupAdd") {
+                "groupAdd"
+            } else {
+                "groupRemove"
+            };
+            let _ = write!(
+                out,
+                r#"<button type="button" class="outline ad-link-batch ad-{feature}" data-op="adLinkQueue">Préparer ce lien avec d’autres changements</button>"#
+            );
         }
     }
 

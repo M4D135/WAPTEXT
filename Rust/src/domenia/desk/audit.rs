@@ -57,7 +57,7 @@ const FIELDS: &[(&str, &str)] = &[
     ("locked", "Verrouillage"),
     ("changed", "Modification"),
     ("lastLogon", "Dernière connexion"),
-    ("lastLogonDays", "Jours depuis la connexion"),
+    ("mustChange", "Changement obligatoire"),
     ("pwdExpired", "Mot de passe expiré"),
     ("pwdExpiry", "Échéance du mot de passe"),
     ("accountUntil", "Validité du compte"),
@@ -243,6 +243,14 @@ pub(super) fn render(s: &mut String, d: &Value, view: &View) {
         s.push_str("<p>Contrôle des noms et identités de cette copie. Enregistrez une deuxième lecture pour voir les écarts.</p>");
     } else {
         let _=write!(s,"<p>{} → {} · Une absence peut provenir des filtres, des droits ou du périmètre. Relisez l’identité avant toute intervention.</p>",e(field(a,"base")),e(field(b,"base")));
+        if a["criteria"].is_null() || b["criteria"].is_null() {
+            s.push_str("<p>Les critères de recherche d’au moins une copie sont inconnus.</p>");
+        } else if a["criteria"] != b["criteria"]
+            || a["criteria"]["limitedToSelection"] == true
+            || a["criteria"]["linked"] == true
+        {
+            s.push_str(r#"<p class="ws-alert">Filtres différents ou sélection limitée. Comparez les recherches avant d’interpréter les absences.</p>"#);
+        }
         if a["partial"] == true || b["partial"] == true || a["base"] != b["base"] {
             s.push_str(r#"<p class="ws-alert">Lecture partielle ou périmètres différents. Les résultats ne prouvent aucun ajout ni suppression dans l’annuaire.</p>"#);
         }
@@ -280,6 +288,14 @@ pub(super) fn render(s: &mut String, d: &Value, view: &View) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn aging_a_day_does_not_change_the_account() {
+        assert_eq!(
+            delta(&json!({"lastLogonDays":6}), &json!({"lastLogonDays":7})),
+            ""
+        );
+        assert!(!delta(&json!({"mustChange":false}), &json!({"mustChange":true})).is_empty());
+    }
     #[test]
     fn identity_change_does_not_merge_equal_names() {
         let a = json!({"rows":[{"id":"a","account":"xx","name":"<test>"},{"id":"B","name":"z","locked":false}]});

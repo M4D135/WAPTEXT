@@ -59,19 +59,28 @@ fn inspect(
             .is_some_and(|dc| name.eq_ignore_ascii_case(dc))
     });
     rows.push(first);
-    if let Some(name) = pdc.as_deref().filter(|_| !same) {
-        rows.push(query(Some(name))?);
-    }
+
     let (others, all) = others(
         domain,
         rows[0]["source"].as_str().ok_or(REFUSED)?,
         pdc.as_deref(),
         located.0,
     );
-    for dc in others {
-        rows.push(query(Some(&dc))?);
+    let mut due = pdc.iter().filter(|_| !same).chain(&others);
+    let mut finished = true;
+    for dc in &mut due {
+        match query(Some(dc)) {
+            Ok(row) => rows.push(row),
+            Err(why) if why == TIMEOUT => {
+                finished = false;
+                break;
+            }
+            Err(why) => return Err(why),
+        }
     }
-    Ok(json!({"rows":rows,"pdcKnown":pdc.is_some(),"pdc":pdc,"locatorComplete":located.1&&all}))
+    Ok(
+        json!({"rows":rows,"pdcKnown":pdc.is_some(),"pdc":pdc,"locatorComplete":located.1&&all&&finished}),
+    )
 }
 #[cfg(test)]
 fn collect(

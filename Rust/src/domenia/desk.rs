@@ -21,6 +21,7 @@ pub(super) struct Desk {
     doc: Value,
     page: usize,
     text: String,
+    alerts: String,
     detail: Option<usize>,
     family: &'static str,
     pub(super) pending: Option<(&'static str, Value)>,
@@ -82,6 +83,7 @@ fn project(row: &Value) -> Value {
         "lastLogon",
         "lastLogonDays",
         "pwdExpired",
+        "mustChange",
         "accountUntil",
         "pwdExpiry",
         "accountExpiry",
@@ -262,6 +264,9 @@ fn category(op: &str) -> Option<&'static str> {
     })
 }
 impl State {
+    pub(crate) fn clear_alert_filter(&mut self) {
+        self.desk.alerts.clear();
+    }
     pub(crate) fn refresh_metrics(
         &mut self,
         family: &str,
@@ -329,8 +334,11 @@ impl State {
             }
             snapshot.push(row)
         }
+        let mut filters = r.filter.criteria();
+        filters.as_object_mut().ok_or(INVALID)?.remove("sort");
+        let criteria = json!({"search":r.request,"filter":filters,"limitedToSelection":self.selection.only(),"linked":r.filter.selected});
         Ok(
-            json!({"when":r.when,"base":r.request["base"],"at":now(),"partial":!r.warning.is_empty(),"rows":snapshot}),
+            json!({"when":r.when,"base":r.request["base"],"at":now(),"partial":!r.warning.is_empty(),"criteria":criteria,"rows":snapshot}),
         )
     }
     pub(super) fn resume_default(&mut self, read: &mut Read) -> Option<&'static str> {
@@ -393,7 +401,9 @@ impl State {
         }
         let prior = self.desk.pending.take();
         self.desk.notice.clear();
-        let previous_export = self.desk.exported.take();
+        if op != "deskBundleSave" {
+            self.desk.exported = None;
+        }
         let mut target = category(op).unwrap_or(self.desk.family);
         let mut modified = false;
         let mut notice = String::new();
@@ -402,6 +412,7 @@ impl State {
             self.desk.candidates = Default::default();
             self.desk.page = 0;
             self.desk.text.clear();
+            self.desk.alerts.clear();
             self.desk.detail = None
         }
         match op {
@@ -489,6 +500,7 @@ impl State {
                 }
             }
             "deskFilter" => {
+                self.desk.alerts = field(input, "column").chars().take(7).collect();
                 self.desk.text = field(input, "term").chars().take(128).collect();
                 self.desk.page = 0;
                 self.desk.detail = None
@@ -559,10 +571,11 @@ impl State {
             }
             "deskBundleSave" => {
                 let body = bundle::export(&doc)?;
-                if self.desk.family != "library" || previous_export.as_deref() != Some(&body) {
+                if self.desk.family != "library" || self.desk.exported.as_deref() != Some(&body) {
                     return Err(STALE.into());
                 }
                 let receipt = crate::desktop::export_config("adJson", body.as_bytes())?;
+                self.desk.exported = None;
                 return Ok(json!({"exportReceipt":receipt}));
             }
             "deskBundleImport" => {

@@ -1786,6 +1786,7 @@ const studioView=(()=>{
   // La cible et les valeurs sensibles restent dans le contrôleur natif.
   const args=form&&!change?Object.fromEntries(new FormData(form)):{};
   args.op=op;
+  if(page==='Annuaire'&&op==='deskFilter'&&(!args.column||!wxFeatures.can('adSummary')))delete args.column;
   if(page==='Terrain'&&geoMap&&['background','previous','next','site','layer','zoom','wide','out','pan','filter','all'].includes(op)){
    const kind=op==='background'?button.dataset.background:geoBase;
    if(kind&&wxFeatures.can('mapOnline')&&wxFeatures.can('map'))args.background=kind
@@ -1991,6 +1992,8 @@ const studioView=(()=>{
    if(!codes&&!allow.includes(tag.tagName.toUpperCase())){tag.remove();continue}
    for(const a of tag.getAttributeNames()){
     if(attrs.has(a)||data.module==='Terrain'&&geoAttributes.has(a))continue;
+    if(data.module==='Annuaire'&&tag.matches('details.ad-attributes > div[data-attr][data-limit]')&&
+       ['hidden','data-attr','data-limit'].includes(a)&&/^[A-Za-z][A-Za-z0-9]{0,40}$/.test(tag.dataset.attr)&&/^[1-9][0-9]{0,3}$/.test(tag.dataset.limit))continue;
     if(data.module==='Annuaire'&&a==='data-ldap'&&tag.matches('button[data-ldap="1"]'))continue;
     if(data.module==='Lieux'&&(a==='data-places'&&tag.tagName==='TABLE'||a==='data-sort-value'&&tag.tagName==='TD'))continue;
     if(pack&&a==='id'&&(codes||tag.matches('small#packPreprodHelp')))continue;

@@ -966,6 +966,7 @@ impl State {
             }
             "detail" => self.details(query)?,
             "adPolicy" => self.account_policy(input, query)?,
+            "adDelegation" => response["acl"] = self.read_delegation(input, query)?,
             "adHealth" => response["health"] = health::read(input, query)?,
             "nestedGroups" => self.nested_groups(input, query)?,
             "compareNested" => self.compare_nested(input, query)?,
@@ -1142,6 +1143,7 @@ impl State {
         }
         if let Some(values) = response.as_object_mut() {
             values.remove("health");
+            values.remove("acl");
         }
         Ok(response)
     }

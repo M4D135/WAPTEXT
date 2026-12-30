@@ -534,6 +534,7 @@ impl State {
                             &mut out,
                             index,
                             self.detail.as_ref().unwrap_or(&reading.rows[i]),
+                            &response["acl"],
                         )
                     }
                     self.results(&mut out, index, reading, response["columnsOpen"] == true);
@@ -876,7 +877,7 @@ impl State {
         out.push_str("</tbody></table></div><p>Le rapprochement utilise le parc actuellement visible. Un lien utilisateur signale un compte relevé par WAPT, sans indication de propriété du poste.</p></section>");
     }
 
-    fn object_panel(&self, out: &mut String, index: &Index, row: &Value) {
+    fn object_panel(&self, out: &mut String, index: &Index, row: &Value, acl: &Value) {
         let detail = self.detail.is_some();
         let _ = write!(
             out,
@@ -981,6 +982,7 @@ impl State {
             delegation(out, row);
         }
         if let Some(object) = self.recovery_object() {
+            access::delegation_panel(out, acl);
             policy::panel(out, row);
             self.retirement_panel(out, false);
             self.edit_fields(out, row);

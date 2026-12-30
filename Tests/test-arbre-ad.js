@@ -210,6 +210,15 @@ function bridge(views){
   await page.setViewportSize({width:1366,height:900});
   const unlock=page.locator('#Annuaire [data-op=accountUnlock]');
   assert.equal(await unlock.count(),1);
+  const fields=page.locator('#Annuaire .ad-attributes');
+  const editForm=fields.locator('xpath=..');
+  for(const name of ['description','phone','mail']){
+   await editForm.locator('[name=field]').selectOption(name,{force:true});
+   const shown=fields.locator('[data-attr]:not([hidden])');
+   assert.equal(await shown.count(),1);
+   assert.equal(await shown.getAttribute('data-attr'),name);
+   assert.equal(await editForm.locator('[name=value]').getAttribute('maxlength'),await shown.getAttribute('data-limit'))
+  }
   assert.equal(await page.locator('#Annuaire [data-op=accountEnable]').count(),0);
   for(const approved of [false,true]){
    await unlock.click();await page.waitForSelector('#confirmDialog[open]');

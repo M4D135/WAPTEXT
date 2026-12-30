@@ -95,6 +95,7 @@
   ['Annuaire','accountForceChange','Exiger un nouveau mot de passe','#Annuaire .ad-accountForceChange,#Annuaire [data-op=prepareAccountForceChange],#Annuaire [data-op=accountForceChange]','Studio.prepareAccountForceChange Studio.accountForceChange'],
   ['Annuaire','ouCreate','Créer une unité d’organisation','#Annuaire .ad-ouCreate,#Annuaire [data-op=prepareOuCreate],#Annuaire [data-op=ouCreate]','Studio.prepareOuCreate Studio.ouCreate'],
   ['Annuaire','ouDelete','Annuler la création d’une unité vide','#Annuaire .ad-ouDelete,#Annuaire [data-op=prepareOuDelete],#Annuaire [data-op=ouDelete]','Studio.prepareOuDelete Studio.ouDelete'],
+  ['Annuaire','adDelegation','Lire la délégation de cette fiche','#Annuaire .ad-acl,#Annuaire [data-op=adDelegation]','Studio.adDelegation'],
   ['Annuaire','adHealth','État des contrôleurs','#Annuaire .ad-health,#Annuaire [data-op=adHealth]','Studio.adHealth'],
   ['Annuaire','adAttributes','Détail des attributs de la fiche','#Annuaire .ad-attributes',''],
   ['Annuaire','adReport','Bilan anonyme des résultats AD','#Annuaire .ad-report,#Annuaire [data-op=adReport]','Studio.adReport'],
@@ -104,8 +105,8 @@
   ['Annuaire','adDefault','Unité de travail préférée','#Annuaire .ad-default,#Annuaire [data-op=deskBase],#Annuaire [data-op=deskApplyBase],#Annuaire [data-op=deskBaseAuto]','Studio.deskBase Studio.deskApplyBase Studio.deskBaseAuto'],
   ['Annuaire','groupCreate','Créer un groupe','#Annuaire .ad-group-create,[data-op=prepareGroupCreate],[data-op=groupCreate]','Studio.prepareGroupCreate Studio.groupCreate'],
   ['Annuaire','groupDelete','Supprimer un groupe vide','#Annuaire .ad-group-delete,[data-op=prepareGroupDelete],[data-op=groupDelete]','Studio.prepareGroupDelete Studio.groupDelete'],
-  ['Annuaire','groupAdd','Ajouter un membre à un groupe','[data-op=groupAdd]','Studio.groupAdd'],
-  ['Annuaire','groupRemove','Retirer un membre d’un groupe','[data-op=groupRemove],[data-op=manageRelation]','Studio.groupRemove Studio.manageRelation'],
+  ['Annuaire','groupAdd','Ajouter un membre à un groupe','[data-op=groupAdd],#Annuaire .ad-groupAdd','Studio.groupAdd'],
+  ['Annuaire','groupRemove','Retirer un membre d’un groupe','[data-op=groupRemove],[data-op=manageRelation],#Annuaire .ad-groupRemove','Studio.groupRemove Studio.manageRelation'],
   ['Annuaire','passwordChange','Changer le mot de passe d’un compte','[data-op=passwordChange]','Studio.passwordChange'],
   ['Annuaire','passwordReset','Réinitialiser le mot de passe d’un compte','[data-op=passwordReset]','Studio.passwordReset'],
   ['Annuaire','nestedGroups','Groupes et membres imbriqués','[data-op=nestedGroups],[data-op=compareNested],[data-op=explainGroup],#Annuaire .ad-explain','Studio.nestedGroups Studio.compareNested Studio.explainGroup'],
@@ -208,6 +209,7 @@
    const selectors=features.get(key)?.selectors;
    if(selectors)hide.push(selectors)
   }
+  if(!can('privileges'))hide.push(features.get('adDelegation').selectors);
   if(!can('adReport')||!can('adTicket')||!can('adProbes'))hide.push('#Annuaire .ad-selection-summary');
   if(!can('adMaintenance')||!can('adColumns'))hide.push('#Annuaire .ad-bundle,#Annuaire [data-op^=deskBundle]');
   if(!can('ldapSearch'))hide.push(features.get('adLibrary').selectors,features.get('adSupervision').selectors);
@@ -255,6 +257,7 @@
    if(op?.startsWith('deskBundle')&&(!can('adMaintenance')||!can('adColumns')))return deny();
    if(feature==='adShare'&&!can('adLibrary'))return deny();
    if(['adCensus','adMigration'].includes(feature)&&!can('adIndex'))return deny();
+   if(op==='adDelegation'&&!can('privileges'))return deny();
    if(op==='groupLookup'&&!can('groupAdd')&&!can('groupRemove'))return deny();
    // Historique et favoris partagent leurs commandes avec les lectures ordinaires.
    if(!can('ldapSearch')&&['historyItem','reopenSearch','refresh','saveSearch'].includes(op)){

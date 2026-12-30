@@ -781,6 +781,7 @@ impl State {
                     let mut stopped = false;
                     for &idx in due.iter().take(batch) {
                         let target = list(doc, "adWidgets").get(idx).ok_or(STALE)?.clone();
+                        let started = std::time::Instant::now();
                         match refresh_single_widget(&target, read, index) {
                             Ok((reading, point, measure)) => {
                                 prepend(doc, "measurements", measure, 500)?;
@@ -795,7 +796,7 @@ impl State {
                                 prepend(
                                     doc,
                                     "measurements",
-                                    json!({"ms": 0, "ok": false, "at": now(), "family": "widget"}),
+                                    json!({"ms": started.elapsed().as_millis() as u64, "ok": false, "at": now(), "family": "widget"}),
                                     500,
                                 )?;
                                 stopped = true;
@@ -1064,7 +1065,8 @@ fn refresh_single_widget(
         "ms": duration,
         "ok": true,
         "at": ts,
-        "family": "widget"
+        "family": "widget",
+        "partial": partial
     });
     Ok((reading, point, measure))
 }
@@ -2124,7 +2126,7 @@ pub(super) fn render_supervision(
         if has_branch {
             let _ = write!(
                 s,
-                r#"<option value="branch">Unité sélectionnée · {}</option>"#,
+                r#"<option value="branch" selected>Unité sélectionnée · {}</option>"#,
                 e(current_branch_name)
             );
         }
