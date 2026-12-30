@@ -1,11 +1,14 @@
-# Matrice de parité de WAPTEXT 3.5-21
+# Matrice de parité de WAPTEXT 3.5-22
 
-[WAPTEXT 3.5-21 pour Windows x64](https://github.com/M4D135/WAPTEXT/releases/download/v3.5-21/WAPTEXT-3.5-21-Portable-x64.zip) est distribué sous forme d’un seul ZIP portable. La console, la CLI et le marqueur de sauvegarde sont à la racine. L’atelier et ses exemples sont dans `Config`. Le dossier `Banc` contient les recettes et les mesures. Voir [le guide de configuration](CONFIGURATION.md).
+[WAPTEXT 3.5-22 pour Windows x64](https://github.com/M4D135/WAPTEXT/releases/download/v3.5-22/WAPTEXT-3.5-22-Portable-x64.zip) est distribué sous forme d’un seul ZIP portable. La console, la CLI et le marqueur de sauvegarde sont à la racine. L’atelier et ses exemples sont dans `Config`. Le dossier `Banc` contient les recettes et les mesures. Voir [le guide de configuration](CONFIGURATION.md).
 
 Cette matrice décrit les fonctions et la portée des tests. Les scénarios de navigateur utilisent des réponses simulées. Ils vérifient le comportement de la vue sans prouver une écriture sur disque, un dialogue Windows natif ou une opération sur le serveur. Consultez [la recette Windows](RECETTE-WINDOWS.md) pour les résultats datés et vérifiez la version indiquée avant de les appliquer à une autre livraison.
 
 | Besoin | Implémentation | Suite et état | Prochaine vérification |
 | --- | --- | --- | --- |
+| Inventaire logiciel | Colonnes explicites, libellé normalisé, repli et regroupement des paquets par identifiant de ligne | Réponses simulées, tri et recherche dans la fiche | Vérifier les valeurs renvoyées par un serveur 2.7 de recette |
+| Identité des postes | Un seul diagnostic des UUID dans les vues du parc. Filtres sans sélection, motifs séparés, exclusion des identités douteuses des comparaisons | Tests de comptage et de non-ciblage, réponses fictives | Vérifier après correction des agents concernés |
+| Consultation sans écriture | Graphiques, Priorités et Évolutions disponibles pour la session, nouvelle tentative explicite | Pont simulé, refus d’écriture et succès ultérieur | Contrôler le chemin du raccourci en cas de refus au lancement |
 | Fonctionnalités | Réglages des vues, des modes et des actions répertoriées, import et export avec l’affichage | Navigation, raccourcis, refus d’écriture, tests Rust du fichier maître | Les seuils de sécurité et la CLI restent indépendants |
 | Compte effectif | Diagnostic du processus Windows, distinction des profils affectés et des ACL déclarées par WAPT | Données simulées du contrôleur et test de lecture locale Windows | Délégations AD et droits effectifs sur les cibles |
 | Validation des opérations | Case de vérification pour les confirmations sensibles du contrôleur et nombre obligatoire dès un poste pour un envoi WAPT | Pont simulé, annulation et refus d’une quantité erronée | Aucune exécution sur le parc |

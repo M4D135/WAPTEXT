@@ -1,3 +1,15 @@
+WAPTEXT 3.5-22 • édition portable Windows x64 • 30 décembre 2026
+
+Logiciels, UUID, panneaux du tableau de bord, configuration portable, séries AD et reprise après interruption, historique, observations de groupes et de stratégies, copies et délégations.
+Code fb5bcb3, compilation Windows 52771287863, recette du ZIP 52774283270.
+867 tests Rust, 51 suites JavaScript et sept tests Python du moteur d’horaires sur Windows.
+Sur Mac, 752 tests de bibliothèque Rust et 51 suites JavaScript.
+Les 16 recettes CLI ont réussi sur le banc Windows hébergé.
+PC Windows de recette, application portable, relecture CLI et dix scénarios Edge sur données fictives. La connexion au banc s’est interrompue après les contrôles d’interface. Le second passage des 16 recettes et les mesures supplémentaires sur ce PC ne sont donc pas validés.
+Aucune intervention sur un annuaire réel ni sur un poste de production.
+Voir docs/COUVERTURE-ANNUAIRE.md et docs/RECETTE-WINDOWS.md pour les écarts et les conditions de validation.
+
+Historique de validation
 WAPTEXT 3.5-21 • édition portable Windows x64 • 30 décembre 2026
 
 Périmètres distincts, alertes, brouillon de fiche, séries de comptes et de groupes, délégations, campagnes, affectations et partage de filtres.
@@ -8,7 +20,6 @@ PC de recette Windows, application portable, neuf scénarios Edge et 16 recettes
 Aucune intervention sur un annuaire réel ni sur un poste de production.
 Voir docs/COUVERTURE-ANNUAIRE.md et docs/RECETTE-WINDOWS.md pour les écarts et les conditions de validation.
 
-Historique de validation
 WAPTEXT 3.5-20 • édition portable Windows x64 • 30 décembre 2026
 
 Annuaire et parc réunis dans les tableaux de supervision, vues nommées, recherche exacte par DN, recensement avec reprise, procédures et sauvegardes.

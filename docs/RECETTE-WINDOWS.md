@@ -1,4 +1,40 @@
-# Recette Windows de WAPTEXT 3.5-21
+# Recette Windows de WAPTEXT 3.5-22
+
+Le 30 décembre 2026, la [compilation Windows x64](https://github.com/M4D135/WAPTEXT/actions/runs/52771287863) du [code fb5bcb3](https://github.com/M4D135/WAPTEXT/commit/fb5bcb379b5b2d60c1946aad0472db03fd490b57) a validé 867 tests Rust, sept tests Python du moteur d’horaires et 51 suites JavaScript. La cible de tests de la bibliothèque signale six avertissements de code inutilisé. L’archive de 5 945 191 octets contient 34 fichiers, dont trois exécutables et 16 recettes CLI. Son SHA-256 est `af2892d6b4562a671814696dbed28690942abceffbf5ed2fee392f27c254ee3c`.
+
+Le [premier essai du test de durée](https://github.com/M4D135/WAPTEXT/actions/runs/52769366560) a échoué sur un Windows démarré depuis moins de trente minutes. La simulation reculait l’horloge monotone au-delà de son origine. Elle avance désormais la date de lecture jusqu’à la limite exacte et vérifie l’affichage une milliseconde avant l’échéance puis sa disparition à l’échéance. Le seuil reste fixé à trente minutes.
+
+## Ce qui a été vérifié
+
+| Contrôle | Constat |
+| --- | --- |
+| Inventaire | Jeux de logiciels fictifs, champs absents, lignes sans nom, regroupement des paquets et affichage d’un résultat vide. Le serveur réel du poste signalé n’a pas été interrogé. |
+| UUID | Fiches manquantes, partagées ou invalides. Le filtre montre les seules fiches concernées, sans sélection. Contrôle du recalcul à l’actualisation. |
+| Affichage | Les trois panneaux restent visibles malgré le refus d’enregistrement et l’affichage peut être enregistré à la tentative suivante. Les paramètres du thème conservent leur retour arrière. Trois clics rapides sur les panneaux ont aussi été testés dans Chrome, à 1 280, 1 920 et 3 440 pixels. Le dernier choix reste affiché. |
+| Reprise | Réservation avant envoi, interruption simulée, concurrence entre deux fenêtres, aperçu invalide, retrait d’une liste et restauration de sauvegarde sans réintroduction des comptes traités. |
+| Diagnostic | Historique des identités, interruption de la comparaison matérielle sur incohérence, constat de stratégies, rapprochement de services et de réplication, mesures agrégées. |
+| Comptes et périmètre | Sélections filtrées, alertes de copie, recensement et unités indépendantes. Les tests refusent les branches remplacées, les doublons et les réponses incomplètes au classement d’un relevé. |
+| Modifications | Brouillon multichamp, expiration et suspension d’une série. Les scénarios contrôlent la révision, le GUID et la confirmation cible par cible. Les écritures dans un domaine sont simulées. |
+| Groupes | Comparaison des chemins observés, vérification des étapes communes, refus des étapes incohérentes et confirmation par paire. La sortie de délégation ne présume aucun droit effectif. |
+| Filtres et affectations | Un fichier modifié après prévisualisation bloque la fusion. L’import conserve les choix locaux et interdit les identifiants absents ou de mauvais type. Les fichiers d’essai utilisent des GUID fictifs. |
+| Campagnes | Reprise après changement de campagne, refus d’une septième campagne, retrait confirmé et réglages par type. La sélection d’un profil conserve les horaires. Dans Chrome, les 17 champs sont présents en 1 280 × 720, 1 920 × 1 080 et 3 440 × 1 440. Aucun débordement horizontal constaté pour la collecte, la bibliothèque ou le formulaire de réglages. |
+| Compatibilité | Sur Mac, 752 tests de bibliothèque Rust et 51 suites JavaScript dans Chrome. Clippy termine avec 27 avertissements sur la bibliothèque, dont des suggestions de simplification. La compilation croisée depuis le Mac a échoué dans la dépendance native aws-lc-sys. Le ZIP provient exclusivement du banc GitHub Windows. |
+
+## Mesures intégrées au ZIP
+
+GitHub Actions a exécuté les 16 recettes CLI du ZIP en mode démonstration. Sur 2 844 postes fictifs, les trois passages Windows comprennent chacun cinq échauffements et 50 mesures par opération. Le 95ᵉ percentile se situe entre 0,805 et 1,193 ms pour le filtre cumulatif, entre 0,379 et 0,383 ms pour la répartition des sites et entre 4,760 et 8,989 ms pour la préparation des vagues. Les calculs ont été revérifiés dans les trois fichiers JSON livrés. Ces durées mesurent les calculs locaux, hors réseau et rendu de la fenêtre.
+
+## Deux essais du même ZIP
+
+La [recette sur le bureau Windows hébergé](https://github.com/M4D135/WAPTEXT/actions/runs/52774283270) utilise l’archive de la compilation indiquée ci-dessus. Le contrôle porte sur les exécutables, le lancement WebView2, les dialogues, l’enregistrement des préférences, les imports et les reçus d’export.
+
+Sur le PC Windows de recette, l’archive a été extraite dans un dossier isolé après contrôle de son empreinte. La réouverture et la lecture de la configuration en ligne de commande ont été vérifiées. Les dix scénarios Edge ont réussi. La connexion au banc s’est interrompue après les contrôles d’interface. Le second passage des 16 recettes et les mesures supplémentaires sur ce PC ne sont donc pas validés. Le scénario Inventaire vérifie la navigation en lecture seule, l’ouverture des quatre fiches UUID fictives et la recherche dans un inventaire logiciel simulé. Les vues de l’annuaire utilisent des réponses simulées de la console. Le scénario de l’espace local passe par les commandes de campagne, la bibliothèque, l’import, le focus sur **Annuler**, les profils de collecte et la restauration.
+
+Les fonds photo et plan ont été affichés sur ce PC. Le retour hors ligne a conservé le fichier de configuration intact. Le scénario Edge de la carte utilise une image simulée.
+
+La [matrice des 47 parcours](COUVERTURE-ANNUAIRE.md) décrit les limites. Aucun compte de production n’a été utilisé. Les écritures, l’héritage des autorisations, les réponses de plusieurs contrôleurs et les droits des comptes délégués restent à qualifier selon le [protocole de recette sur domaine de test](ANNUAIRE.md#recette-sur-un-domaine-de-test).
+
+## Historique de recette de la 3.5-21
 
 Le 30 décembre 2026, la [compilation Windows x64](https://github.com/M4D135/WAPTEXT/actions/runs/52744092877) du [code 7dda164](https://github.com/M4D135/WAPTEXT/commit/7dda164fdab1c8555d98d0dfed180a2402359601) a validé 806 tests Rust, sept tests Python du moteur d’horaires et 51 suites JavaScript. Le compilateur signale six avertissements de code inutilisé dans la cible de tests de la bibliothèque. L’archive de 5 804 932 octets contient 34 fichiers, dont trois exécutables et 16 recettes CLI. Son SHA-256 est `7aa4370cc3ae89699f58f69cf4f0aad6696d07c5a6acf9d13c89c40688ca9f74`.
 

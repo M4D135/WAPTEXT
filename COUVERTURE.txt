@@ -1,4 +1,4 @@
-WAPTEXT 3.5-21 | Périmètre fonctionnel et limites
+WAPTEXT 3.5-22 | Périmètre fonctionnel et limites
 
 WAPTEXT réunit la consultation du parc WAPT, l’exploration de l’annuaire et
 la préparation des changements de nom ou d’unité. Plusieurs fonctions des
@@ -111,7 +111,7 @@ Console et suivi des opérations                                 | Partiel
   docs/SUIVI-REQUETES.md pour les limites et les preuves de recette.
 
 Configuration et distribution                                   | Disponible
-  WAPTEXT-3.5-21-Portable-x64.zip est l’unique archive de distribution.
+  WAPTEXT-3.5-22-Portable-x64.zip est l’unique archive de distribution.
   WAPTEXT.exe, waptext-cli.exe et WAPTEXT.portable sont à la racine avec
   les ressources et les licences. Banc contient les mesures et les fichiers
   Banc\Recettes\*.wx. Config contient l’atelier, sa notice et ses exemples.
@@ -378,7 +378,11 @@ Interventions et supervision AD                                 | Partiel
   Vues nommées, recherche exacte par DN, indicateurs AD et sondes
   réutilisables dans la supervision et ses présentations.
   Jusqu’à 16 contrôleurs du domaine. Lecture ciblée des délégations,
-  des stratégies et de leurs liens. Réplication non qualifiée.
+  des stratégies et de leurs liens. Comparaison facultative de constats
+  fournis par le technicien. Aucun contrôle distant des services.
+  Historique par GUID, matériel à UUID constant, reprise des identités
+  restantes et mesures de session. Les modifications d’annuaire ont
+  été simulées. Les délégations réelles restent à qualifier.
   Les 47 parcours et la portée des tests sont détaillés dans
   docs/COUVERTURE-ANNUAIRE.md.
 
@@ -388,6 +392,9 @@ Données historiques, synchronisation et démonstration           | Partiel
   reprise et sauvegarde locale facultative. Import de lots au format
   waptext-index v1 pour comparaison. Aucun accès direct aux anciennes
   bases, partage de l’index ou synchronisation en arrière-plan.
+  Les empreintes de deux recensements permettent de préparer la
+  relecture des seules unités en écart. Rattrapage des sauvegardes
+  périodiques lors de l’ouverture de l’espace ou d’une écriture.
   Conservez les données et archives nécessaires dans leur outil d’origine.
 
 INTERVENTIONS ET RENOMMAGE
@@ -461,3 +468,10 @@ Références de comparaison
   Renommage, pack fourni et notes de vérification des versions 2.1.6 à 2.1.11.
   WAPTEXT 3.4-1, fonctions disponibles et guide d’utilisation.
 
+
+
+Vérifications de la 3.5-22
+  Inventaire logiciel par colonnes, avec repli et indication des pertes.
+  UUID manquants, partagés et invalides distingués dans les vues du parc.
+  Navigation disponible en session si la préférence ne peut être écrite.
+  Un dossier réseau reste exclu de la configuration portable.

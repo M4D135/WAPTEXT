@@ -1,8 +1,8 @@
 # Sites et configuration portable
 
-[**Télécharger la version portable pour Windows x64**](https://github.com/M4D135/WAPTEXT/releases/download/v3.5-21/WAPTEXT-3.5-21-Portable-x64.zip)
+[**Télécharger la version portable pour Windows x64**](https://github.com/M4D135/WAPTEXT/releases/download/v3.5-22/WAPTEXT-3.5-22-Portable-x64.zip)
 
-La version 3.5-21 tient dans **une seule archive**. Extrayez tout le ZIP dans un dossier Windows local accessible en écriture. Conservez les ressources Web, les chargeurs WebView2 et les licences à leur emplacement. Le moteur WebView2 Evergreen x64 doit être disponible. La préparation hors ligne fonctionne sans serveur WAPT ni droit administrateur. Pour compléter les codes depuis Active Directory, utilisez un poste Windows du domaine concerné avec accès en lecture aux unités de sites.
+La version 3.5-22 tient dans **une seule archive**. Extrayez tout le ZIP dans un dossier Windows local accessible en écriture. Conservez les ressources Web, les chargeurs WebView2 et les licences à leur emplacement. Le moteur WebView2 Evergreen x64 doit être disponible. La préparation hors ligne fonctionne sans serveur WAPT ni droit administrateur. Pour compléter les codes depuis Active Directory, utilisez un poste Windows du domaine concerné avec accès en lecture aux unités de sites.
 
 | Besoin | Programme du dossier extrait |
 | --- | --- |
@@ -10,11 +10,18 @@ La version 3.5-21 tient dans **une seule archive**. Extrayez tout le ZIP dans un
 | Préparer un nouveau fichier à partir de plusieurs sources | [WAPTEXT Config 1.1.11](../Atelier/README.md) dans `Config/WAPTEXT-Config.exe`. Exemples fictifs dans `Config/Exemples`. |
 | Contrôler le fichier actif ou utiliser le banc hors ligne | `waptext-cli.exe` à la racine. Les mesures sont dans `Banc` et les recettes dans `Banc/Recettes`. |
 
+
+### Le panneau se referme ou le fichier est refusé
+
+Vérifiez où se trouve l’exécutable **effectivement lancé**, y compris la cible d’un raccourci. Un lecteur réseau mappé garde une lettre de lecteur mais reste un partage. Fermez la console, copiez le dossier entier sur un disque local inscriptible et ouvrez sa copie de `WAPTEXT.exe`. Conservez votre fichier privé à côté. Une jonction ou un lien vers le partage reste refusé.
+
+Quand l’enregistrement échoue, **Graphiques**, **Priorités** et **Évolutions** conservent le choix courant dans la fenêtre. **Session seule · Réessayer** écrit le panneau et les graphiques actuels si le support est redevenu accessible. Un refus au lancement exige de rouvrir l’application depuis un emplacement valide. Le profil Windows ne reçoit pas de copie de secours automatique.
+
 ## Connexion Windows avec WAPT 2.7
 
 Dans **Connexion WAPT**, vérifiez le nom DNS complet et le certificat HTTPS, choisissez **Session Windows** et cliquez sur **Se connecter**. WAPTEXT utilise le compte Windows courant via SSPI. Il ne consulte aucun mot de passe mémorisé dans ce mode.
 
-Depuis [WAPT 2.7](https://www.wapt.fr/fr/doc-2.7/wapt-changelog.html), le serveur peut traiter Kerberos directement. Le paquet officiel 2.7.0.19718 renvoie alors une session valide sans en-tête final `WWW-Authenticate`. La 3.5-21 distingue les deux parcours.
+Depuis [WAPT 2.7](https://www.wapt.fr/fr/doc-2.7/wapt-changelog.html), le serveur peut traiter Kerberos directement. Le paquet officiel 2.7.0.19718 renvoie alors une session valide sans en-tête final `WWW-Authenticate`. La 3.5-22 distingue les deux parcours.
 
 - Si le serveur fournit un jeton Negotiate, SSPI doit le valider. Un jeton illisible, refusé ou en double interrompt la connexion. L’absence de preuve après un échange en plusieurs étapes interrompt également la connexion.
 - Pour une première réponse HTTP 200 sans cet en-tête, seule une session Kerberos WAPT Enterprise 2.7.0 reconnue est admissible. L’identité du serveur repose ici sur le certificat HTTPS. WAPTEXT exige un cookie valide et la concordance du compte Windows, puis vérifie la version et l’identifiant du serveur avec `/api/v3/ping?with_version=1`. Il contrôle le compte, la méthode et la date d’authentification avec `/api/v3/user_infos`. Ces deux lectures utilisent la même origine HTTPS. Un ping anonyme ne suffit pas.
@@ -58,7 +65,7 @@ En mode portable, la console sauvegarde le tableau des identifiants désactivés
 
 Pour distribuer les filtres et réglages de collecte à part, utilisez [le transfert de bibliothèque](ANNUAIRE.md#distribuer-la-bibliothèque). Le fichier peut contenir des valeurs sensibles dans ses titres et expressions. Ne le joignez pas à l’archive publique. Les filtres importés attendent toujours une demande explicite avant exécution.
 
-Les 142 options comprennent le recensement, la migration hors ligne, le partage de filtres, les procédures, les indicateurs AD, les sondes, les séries, la sélection, les colonnes, l’assistant de filtre, le bilan AD, les diagnostics et les commandes de modification. Pour réserver la console à la lecture, contrôlez également les actions sur une fiche, la gestion des groupes, les opérations sur les unités et les interventions Windows. Le refus des écritures se configure dans les délégations du domaine.
+Les 145 options comprennent le suivi des temps de réponse de l’annuaire, le déplacement de groupes de distribution vides, le rétablissement de l’expiration normale des mots de passe, le recensement, la migration hors ligne, le partage de filtres, les procédures, les indicateurs AD, les sondes, les séries, la sélection, les colonnes, l’assistant de filtre, le bilan AD, les diagnostics et les commandes de modification. Pour réserver la console à la lecture, contrôlez également les actions sur une fiche, la gestion des groupes, les opérations sur les unités et les interventions Windows. Le refus des écritures se configure dans les délégations du domaine.
 
 **Filtres LDAP → Suivre un fichier partagé** garde le choix du fichier en mémoire pendant la session. Le blocage du partage interrompt ce suivi. **Affectations** possède son propre transfert privé de GUID. Ni le fichier suivi ni les affectations ne sont joints au ZIP de configuration.
 

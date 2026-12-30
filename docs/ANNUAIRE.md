@@ -59,7 +59,7 @@ Le filtre de l’arbre porte sur toutes les branches déjà lues, même repliée
 2. Choisissez le type d’objet, puis lancez la recherche. En mode exact, saisissez `guid:` suivi de l’identifiant complet ou `sid:` suivi du SID du domaine et de l’objet. Vous pouvez aussi coller le nom distinctif complet de l’objet, avec ou sans `dn:`. L’unité et le type choisis continuent de borner la recherche. Cochez **Inclure les sous-unités** pour atteindre un descendant. Les identifiants complets exigent le mode exact.
 3. Affinez les critères et cochez des lignes, une page ou les résultats. La sélection conserve jusqu’à 100 identités et signale les lignes masquées par le filtre. Pour limiter un relevé aux lignes cochées, activez la vue de la sélection puis contrôlez le nombre de résultats. L’export de sélection et les commandes portant sur les résultats visibles ont des périmètres différents.
 4. Adaptez les colonnes au type recherché. Dans **Colonnes**, saisissez un nom avant **Appliquer et mémoriser** pour conserver jusqu’à 20 vues par type. Sans nom, vous réglez seulement les colonnes courantes. **Charger mes vues sur ce poste** relit la liste si une autre fenêtre l’a modifiée. La dernière suppression de chaque type est réversible. Les vues restent dans le profil Windows. Vérifiez la synthèse des comptes à traiter. Un même compte peut présenter plusieurs alertes.
-5. Préparez une [série guidée](COMPTES-AD.md) de réactivation, de déverrouillage, de désactivation, de réglage d’échéance ou de changement de mot de passe obligatoire. La console relit la fiche avant chaque confirmation. Passez une ligne en cas de doute. Après un arrêt volontaire, reprenez les comptes non traités depuis le bilan. Une action déjà envoyée reste engagée. Un résultat incertain bloque la reprise.
+5. Préparez une [série guidée](COMPTES-AD.md) de réactivation, de déverrouillage, de désactivation, de réglage d’échéance ou de changement de mot de passe obligatoire. La console relit la fiche avant chaque confirmation. Passez une ligne en cas de doute. Après un arrêt volontaire, reprenez les comptes non traités depuis le bilan. Une action déjà envoyée reste engagée. Un résultat incertain bloque la reprise directe. Pour préparer une fermeture de la fenêtre, consultez [la reprise des identités restantes](COMPTES-AD.md#reprendre-après-fermeture).
 
 **Exporter le bilan AD** produit deux diapositives en HTML autonome, PDF ou PowerPoint. Les compteurs portent sur les résultats filtrés de toutes les pages. Le bilan signale les lectures partielles ou historiques. Il n’exporte ni noms, ni chemins, ni identifiants. De petits effectifs peuvent suffire à reconnaître une personne. Vérifiez le périmètre avant diffusion.
 
@@ -82,9 +82,32 @@ En cas d’erreur, sélectionnez l’unité créée. Si besoin, ouvrez d’abord
 
 **Attention aux modifications concurrentes.** La dernière lecture et la suppression sont deux opérations LDAP distinctes. Une autre console peut intervenir entre les deux. Réservez ce parcours à la correction immédiate d’une création. En cas d’interruption ou d’état incertain, contrôlez d’abord le reçu et la branche. Un visa manuel date votre constat et laisse le résultat technique inchangé.
 
+## Performance de la session
+
+Ouvrez **Explorateur AD → Historique → Performance de la session**. La console regroupe les 256 dernières commandes de l’annuaire. Une durée totale élevée accompagnée d’une attente importante invite à vérifier le délai des appels natifs. Le temps passé à confirmer une action peut aussi contribuer à la durée. Les volumes représentent les octets du JSON de lecture projeté, sans en-têtes réseau ni données du profil local.
+
+**Exporter les mesures** produit un tableau agrégé, sans cible, identifiant, contenu des réponses ni texte d’erreur. **Effacer les mesures** laisse les fiches et les reçus en place. La désactivation de cette option arrête le relevé et efface les mesures de session lors de la prochaine commande annuaire.
+
 ## Diagnostic des contrôleurs
 
 Ouvrez **État des contrôleurs** pour comparer les états de synchronisation et de catalogue global, la durée de lecture et les écarts d’horloge. Les contrôleurs sont fournis par [le localisateur Windows](https://learn.microsoft.com/en-us/windows/win32/api/dsgetdc/nf-dsgetdc-dsgetdcopenw). La console accepte uniquement des sources du domaine courant, dans la limite de 16. Une lecture lente ne renseigne pas sur la réplication entre partenaires.
+
+### Comparer un constat de réplication ou de services
+
+Après la lecture, dépliez **Comparer un constat de réplication ou de services**. Indiquez la date réelle de l’observation. Collez un tableau JSON de 256 lignes au plus, limité à 65 536 octets. Utilisez les noms DNS complets des contrôleurs déjà présents dans le relevé Windows. Cet exemple est fictif.
+
+```json
+[
+  {"Server":"dc1.example.invalid","Partner":"dc2.example.invalid","Partition":"DC=example,DC=invalid","LastReplicationResult":0,"ConsecutiveReplicationFailures":0},
+  {"MachineName":"dc1.example.invalid","Name":"Netlogon","Status":"Running"}
+]
+```
+
+La première ligne représente un couple partenaire et partition issu d’un [relevé de réplication](https://learn.microsoft.com/en-us/powershell/module/activedirectory/get-adreplicationpartnermetadata). Un résultat non nul ou des échecs consécutifs appellent une vérification. La seconde ligne porte l’[état textuel d’un service Windows](https://learn.microsoft.com/en-us/dotnet/api/system.serviceprocess.servicecontrollerstatus). Les services acceptés sont NTDS, Netlogon, KDC, DFSR, DNS et W32Time. Vérifiez le rôle attendu avant de conclure à une panne.
+
+**Relire les contrôleurs et comparer** actualise les sources fournies par Windows. Les noms collés ne déterminent jamais les cibles de lecture. Les doublons, les champs supplémentaires, une date future ou une source étrangère bloquent le rapprochement. Le constat temporaire reste distinct des résultats de la lecture directe.
+
+### Dernière connexion
 
 Sur une fiche utilisateur relue, choisissez **Vérifier la dernière connexion**. La [date de connexion locale au contrôleur](https://learn.microsoft.com/en-us/windows/win32/ad/attributes) peut différer d’une source à l’autre. La console retient la plus récente après contrôle de l’identité. Une source indisponible ou une liste tronquée laisse une incertitude sur le résultat.
 
@@ -135,7 +158,7 @@ Dans **Importer un filtre partagé**, collez le document puis cliquez sur **Comp
 
 ### Sauvegarder et restaurer l’espace
 
-Dans **Entretien**, choisissez **Créer une sauvegarde** puis confirmez. Vous pouvez aussi activer la sauvegarde périodique. Elle conserve l’état précédent lors du premier enregistrement admissible de la journée UTC. Elle ne lance aucun service. Le réglage de conservation accepte de 1 à 30 sauvegardes. Une réduction prend effet au prochain archivage.
+Dans **Entretien**, choisissez **Créer une sauvegarde** puis confirmez. Vous pouvez aussi activer la sauvegarde périodique. Elle vérifie l’échéance lors de la réouverture de l’espace ou du premier enregistrement admissible, selon une cadence de 1 à 30 jours UTC. Elle ne lance aucun service. Le réglage de conservation accepte de 1 à 30 sauvegardes. La réduction peut être appliquée après vérification des copies et confirmation.
 
 Pour revenir à une révision, actualisez la liste et choisissez **Préparer la restauration**. Contrôlez la date, la révision et le compte. La confirmation remplace tout l’espace local, réglages compris, après sauvegarde de protection de l’état courant. Rouvrez l’espace dans les autres fenêtres. Le serveur, les objets AD, les reçus indépendants et le fichier maître portable restent inchangés.
 
