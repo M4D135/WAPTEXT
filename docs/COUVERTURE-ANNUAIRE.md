@@ -1,14 +1,26 @@
-# Couverture de l’annuaire dans WAPTEXT 3.5-22
+# Couverture de l’annuaire dans WAPTEXT 3.5-23
 
-Pour une intervention courante, partez de **Explorateur AD**, ouvrez une fiche et vérifiez ses groupes avant de rejoindre **Postes**. Pour conserver une copie hors connexion ou comparer deux constats, utilisez **Espace local**. Les principaux écarts concernent l’édition des attributs techniques, les droits effectifs, les stratégies appliquées et la réplication des copies entre consoles.
+Pour une intervention courante, partez de **Explorateur AD**, ouvrez une fiche et vérifiez ses groupes avant de rejoindre **Postes**. Pour conserver une copie hors connexion ou comparer deux constats, utilisez **Espace local**. La console encadre les écritures techniques et les options de compte. Les droits affichés sont des prérequis. Les résultats de stratégies se comparent à un constat fourni et le rapprochement de deux copies se lance manuellement, sans réplication automatique.
 
-Le [guide de l’annuaire](ANNUAIRE.md) décrit les commandes. Cette comparaison complète la [matrice générale](PARITE.md) pour WAPTEXT 3.5-22. Elle s’appuie sur l’interface de référence **2.1.10**, son catalogue fonctionnel et sa documentation des écritures.
+Le [guide de l’annuaire](ANNUAIRE.md) décrit les commandes. Cette comparaison complète la [matrice générale](PARITE.md) pour WAPTEXT 3.5-23. Elle s’appuie sur l’interface de référence **2.1.10**, son catalogue fonctionnel et sa documentation des écritures.
 
 Sur les 167 modules de pages de la référence, 152 ont la même empreinte que dans la version 2.0.8 examinée auparavant. Les 15 modules modifiés ont été revus. La colonne **Référence** indique les modules concernés ou les identifiants du catalogue. La mention **Écritures** signale une opération décrite dans la documentation technique. Sa présence dans cette documentation ne garantit pas qu’une commande soit accessible dans chaque interface. Les règles signalées comme non raccordées ne sont pas comptées comme des parcours opérationnels.
 
-Sur les **47 parcours** examinés, **34 sont acquis, 11 partiels, 0 manquant et 2 hors périmètre**. La 3.5-21 en couvrait 29 et en laissait 16 partiels. La présente version a fait évoluer ces 16 parcours. Les cinq changements de statut sont détaillés ci-dessous.
+Sur les **47 parcours** examinés, **43 sont acquis, 2 partiels, 0 manquant et 2 hors périmètre**. Les onze parcours précédemment partiels ont évolué. Le classement porte sur les fonctions accessibles et leurs garde-fous. Les écritures et délégations restent à vérifier en domaine de recette.
 
 **Acquis** désigne un parcours couvert dans les limites du besoin nommé. **Partiel** indique un écart fonctionnel explicite. **Manquant** signifie qu’aucun équivalent n’a été identifié. **Hors périmètre** signale une exclusion explicite. Ce bilan de code ne constitue ni une recette sur un domaine réel ni un pourcentage d’avancement.
+
+## Ce qui change en 3.5-23
+
+| Parcours réexaminé | Comment le vérifier |
+| --- | --- |
+| Index et entretien | Dans [Espace local](COPIES-AD.md), rapprocher deux relevés d’unités, relire les écarts et régler l’intervalle en heures. Vérifier la préservation des copies protégées. |
+| Appartenances et privilèges | Ouvrir un groupe et demander ses membres principaux. Comparer les indices par SID, nom et trace de protection avec la [fiche du groupe](APPARTENANCES-AD.md). |
+| Unité, déplacement, retrait | Préparer une [création avec ponctuation](ANNUAIRE.md), un déplacement de groupe avec membres et le [retrait d’une feuille](COMPTES-AD.md). Vérifier que le changement d’identité annule la préparation. |
+| Droits et contrôleurs | Filtrer les prérequis, copier le tableau, puis [contrôler les services](ANNUAIRE.md#diagnostic-des-contrôleurs) sur une sélection explicite. |
+| Attributs et options | Vérifier les propriétés proposées et les indicateurs du compte. Les deux lignes partielles ci-dessous détaillent les limites d’écriture. |
+
+La comparaison reprend les mêmes 47 lignes. La référence 2.1.10 entretient ses sauvegardes quand elle est ouverte et fusionne un relevé du parc sur action de l’opérateur. Son écran de droits décrit les prérequis hors connexion. La création d’une unité n’ajoute pas automatiquement de règles d’accès et le déplacement depuis la fiche exclut les branches. Ces distinctions ont guidé la vérification des parcours.
 
 ## Ce qui change en 3.5-22
 
@@ -20,7 +32,7 @@ Sur les **47 parcours** examinés, **34 sont acquis, 11 partiels, 0 manquant et 
 | [Reprise après interruption](COMPTES-AD.md) | Fermer la fenêtre, refaire la recherche et rétablir les identités restant à traiter. Les instructions et les confirmations ne sont jamais réutilisées. |
 | [Origine d’un ralentissement](ANNUAIRE.md) | Comparer les attentes natives, les temps de traitement et les volumes de lecture par famille de commandes. Les mesures ne représentent pas les octets transmis sur le réseau. |
 
-Les onze écarts restants concernent les copies, leur entretien, les attributs techniques, les options avancées, la lecture inverse du groupe principal, l’analyse des privilèges, la protection des unités, les déplacements, les suppressions, les contrôles d’accès et la santé des contrôleurs. L’activation d’une action dans les préférences ne lui confère aucun droit dans le domaine.
+En 3.5-22, onze parcours restaient partiels. La grille ci-dessous décrit leur état en 3.5-23.
 
 ## Ce qui change en 3.5-21
 
@@ -63,8 +75,8 @@ La gestion des groupes métier reste disponible depuis la 3.5-15. Les contrôles
 | Choisir les résultats à conserver | Acquis | Jusqu’à 100 identités par GUID. Le bilan pour ticket couvre aussi les objets cochés hors filtre. L’état des comptes, l’activité et les rapprochements WAPT sont calculés localement. Export de la sélection ou des résultats visibles. | RCH-060, 097 et 126, TRV-149, `rechercher/results.js`, `rechercher/query-selection.js` |
 | Préparer des vues de recherche réutilisables | Acquis | Jusqu’à 20 vues de colonnes nommées par type, rappel local, contrôle de concurrence et restauration de la dernière suppression pour chaque type. | RCH-053, 054, 134 et 136, `rechercher/library.js` |
 | Examiner les écarts entre deux lectures | Acquis | Comparaison de deux copies au choix, écarts par champ, alertes sur les périmètres et les identités réutilisées. Un objet absent d’une copie peut encore exister. Les jours écoulés seuls ne modifient pas une fiche. | `rechercher/reconcile.js`, `synchro/snapshots.js` |
-| Travailler hors connexion sur un index d’annuaire | Partiel | Trois copies de 2 000 objets maximum. Recensement par unité et reprise sur 64 unités. Les empreintes échangées permettent de proposer des relectures sur différence, sur échéance ou par branche. Pas de réplication automatique entre consoles. | `synchro/data.js`, `synchro/run.js`, `synchro/park.js` |
-| Conserver et entretenir une copie locale du parc | Partiel | Sauvegarde manuelle et périodique de 1 à 30 jours UTC, rattrapage lors de la réouverture et contrôle avant rotation. La console fermée ne lance aucune tâche. | PAR-010 à 029, PAR-031 à 036, `parametres/donnees.js` |
+| Travailler hors connexion sur un index d’annuaire | Acquis | Trois copies de 2 000 objets maximum. Relevés par unité, rapprochement à la demande avec aperçu et confirmation, relecture des écarts par lots de huit. Les fiches nominatives restent locales. Limite de 64 unités et 4 Mio. | `synchro/data.js`, `synchro/run.js`, `synchro/park.js` |
+| Conserver et entretenir une copie locale du parc | Acquis | Sauvegarde manuelle et périodique de 1 à 720 heures. Contrôle chaque minute au repos et rattrapage à la réouverture. Rotation avec préservation des protections. Aucun service en arrière-plan. | PAR-010 à 029, PAR-031 à 036, `parametres/donnees.js` |
 | Écrire puis rejouer un filtre LDAP | Acquis | Assistant de huit conditions et filtre LDAP validé côté natif. **Comparer avant lecture** rapproche l’expression, le type, l’unité et la récursivité du résultat précédent, sans interroger le serveur. L’exécution reste volontaire. | `requetes/compose.js`, `requetes/ldap-editor.js` |
 | Partager et versionner les requêtes d’annuaire | Acquis | Historique local de 40 versions, partage unitaire et bibliothèque JSON. Un fichier choisi peut être suivi à chaque ouverture de l’onglet pendant la session. Comparaison avant fusion et refus si le fichier ou l’espace local change. Les conflits à version égale conservent le filtre local. Pas de publication automatique. | `requetes/library.js`, `requetes/share.js`, `requetes/preview.js` |
 | Explorer le schéma et exécuter des expressions arbitraires | Hors périmètre | Le catalogue de classes, l’analyse des index et les requêtes libres LDAP et WMI sont exclus du périmètre publié. | `schema/catalog.js`, `schema/workbench.js`, `requetes/wmi.js` |
@@ -77,13 +89,13 @@ Sources WAPTEXT – [recherche par identifiant](../Rust/src/directory/browse/id
 | --- | --- | --- | --- |
 | Examiner les comptes à traiter | Acquis | Six alertes sur les résultats ou la copie, périmètres séparés et relecture volontaire de l’unité des alertes. Le contrôle écarte les lectures incomplètes, les identités ambiguës et les branches remplacées. Jusqu’à 2 000 comptes par relevé. Pas de surveillance permanente du domaine. | `comptes/gestion.js`, `comptes/scope.js` |
 | Vérifier et corriger une fiche | Acquis | Correction unitaire ou brouillon multichamp. L’aperçu vérifie la même révision initiale. Chaque champ est confirmé puis relu séparément. Une série interrompue peut avoir appliqué les premiers champs. | FIC-007, FIC-009 à 011, `fiche/general.js` |
-| Consulter et éditer des attributs techniques | Partiel | Lecture technique y compris sur compte désactivé. Huit champs professionnels supplémentaires en édition contrôlée. Les valeurs binaires, les attributs libres et les champs multivalués restent en dehors de l’éditeur. | FIC-001 et 002, `fiche/attributes.js`, Écritures |
+| Consulter et éditer des attributs techniques | Partiel | Recherche, tri, copie locale et édition de propriétés autorisées. Trois listes téléphoniques modifiables par différence et [18 propriétés LDAP](COMPTES-AD.md) contrôlées dans le schéma à l’aperçu et avant envoi. Pas de remplacement libre d’une valeur binaire ou d’un attribut inconnu. | FIC-001 et 002, `fiche/attributes.js`, Écritures |
 | Déverrouiller un utilisateur ou réactiver un compte | Acquis | Déverrouillage d’un utilisateur et réactivation d’un utilisateur ou d’un ordinateur, selon l’état relu. | `fiche/account.js`, `comptes/detail.js` |
 | Vérifier la dernière connexion sur le domaine | Acquis | Date la plus récente observée sur les contrôleurs identifiés par Windows, jusqu’à 16 sources, avec vérification d’identité et indication des lectures manquantes. La date peut rester inconnue. | FIC-041 et 042, `fiche/account.js` |
 | Comprendre les verrouillages successifs | Acquis | Rapprochement de 20 verrouillages et de 100 échecs Kerberos au plus sur le même contrôleur et le même compte. Fenêtre de cinq minutes, période de 1 à 30 jours. Un rapprochement temporel ne suffit pas à établir la cause. | FIC-040 et 045, `comptes/lockouts.js` |
 | Changer ou réinitialiser un mot de passe | Acquis | Saisie native, changement obligatoire facultatif à la réinitialisation et proposition de déverrouillage après vérification de la fiche. Le déverrouillage garde sa confirmation indépendante. | `fiche/account.js`, `comptes/detail.js` |
 | Définir les règles de génération de mots de passe | Acquis | Générateur dans le dialogue Windows, de 16 à 64 caractères. Mémorisation facultative de la longueur et du choix des symboles. Indice local de composition, sans conservation de la valeur générée. | `comptes/rules.js` |
-| Régler les options d’un compte | Partiel | Activation, désactivation, échéance, changement obligatoire et retrait individuel d’une exemption d’expiration existante. Les autres indicateurs de sécurité ne sont pas modifiables librement. | FIC-013 et 015 à 017, `fiche/account.js`, Écritures |
+| Régler les options d’un compte | Partiel | Neuf indicateurs, cinq renforcements combinables sur le même compte et retrait d’une exemption d’expiration, en plus de l’activation, de la désactivation et des échéances. Pas de bascule libre des indicateurs de délégation, de carte à puce ou d’affaiblissement de l’authentification. | FIC-013 et 015 à 017, `fiche/account.js`, Écritures |
 | Traiter plusieurs comptes | Acquis | Séries guidées de réactivation, déverrouillage, désactivation, échéance et changement obligatoire. Relecture par cible, confirmation individuelle, arrêt, bilan et reprise des comptes non envoyés. | `comptes/batch.js` |
 
 Sources WAPTEXT – [profils de connexion](../Rust/src/directory/accounts.rs), [édition des comptes](../Rust/src/directory/account_edit.rs), [verrouillages et dernières connexions](../Rust/src/directory/lockouts.rs), [mots de passe](../Rust/src/directory/password.rs) et [générateur Windows](../Rust/src/directory/password/generator.rs).
@@ -92,14 +104,14 @@ Sources WAPTEXT – [profils de connexion](../Rust/src/directory/accounts.rs), 
 
 | Parcours | État | Couverture et limite | Référence |
 | --- | --- | --- | --- |
-| Lire les appartenances dans les deux sens | Partiel | Lecture directe et indirecte avec vérification du groupe principal. Depuis le groupe, au plus 128 observations récentes de moins de 30 minutes. Pas de recensement de tous les membres principaux du domaine. | `fiche/groups.js`, `fiche/members.js` |
+| Lire les appartenances dans les deux sens | Acquis | Liens directs, imbriqués et membres du groupe principal recherchés depuis le groupe sur le périmètre AD géré. Vérification du SID, de l’identité et de la révision. Jusqu’à 20 000 entrées, 4 Mio et 30 secondes. Une coupure laisse un résultat partiel. | `fiche/groups.js`, `fiche/members.js` |
 | Expliquer le lien entre un compte et un groupe précis | Acquis | Explication depuis l’une ou l’autre fiche. Distinction du groupe principal, du lien direct et du chemin indirect. Vérification transitive indépendante du chemin observé hors groupe principal. Un refus laisse le résultat indéterminé. | FIC-021 et 027, AUD-013, `fiche/groups.js` |
-| Repérer les groupes à privilèges et le groupe principal | Partiel | Correspondances par SID, chemins connus et contexte de délégation. Les droits effectifs induits par toutes les imbrications et délégations ne sont pas calculés. | FIC-005 et 026, TRV-195, `relations/compare.js` |
+| Repérer les groupes à privilèges et le groupe principal | Acquis | Indice par SID reconnu, nom usuel et trace de protection. Contrôle du groupe principal et comparaison des relations. Un indice ne démontre aucun droit effectif sur une ressource. | FIC-005 et 026, TRV-195, `relations/compare.js` |
 | Comparer deux comptes | Acquis | Comparaison des groupes, des chemins observés et du groupe principal. Les deux parcours indiquent leurs étapes communes et les données manquantes. Un chemin court par groupe et par compte, jusqu’à six niveaux. Les chemins alternatifs et les droits effectifs ne sont pas calculés. | `relations/compare.js`, `relations/graph.js` |
 | Ajouter ou retirer des membres | Acquis | Préparation de 25 liens au plus, contrôle des deux identités et de la délégation, confirmation par lien et suivi exportable. Une réponse incertaine arrête la série. | `fiche/groups.js`, `fiche/members.js`, Écritures |
-| Créer une unité d’organisation | Partiel | Création sous un parent vérifié avec cinq champs facultatifs de bureau et d’adresse. Contrôle de la protection du parent et de l’unité créée. Aucune modification automatique des ACL. | FIC-020, `fiche/members.js`, Écritures |
-| Déplacer un objet | Partiel | Rangement de postes, déplacement d’un utilisateur avec changement facultatif de nom commun et d’un groupe de distribution vide et sans parent. Pas de déplacement arbitraire des groupes de sécurité ou sous-arbres. | FIC-018, Écritures |
-| Supprimer un objet autre qu’un groupe | Partiel | Diagnostic et export des dépendances, préparation de la désactivation ou de l’annulation après double vérification. Seule une création d’unité récente, vérifiée, vide et inchangée est annulable. Aucune suppression générale de comptes ou d’unités. | FIC-008, Écritures |
+| Créer une unité d’organisation | Acquis | Parent géré, contrôle d’unicité, ponctuation échappée, adresse et description facultatives. Lecture des protections avant et après. Les permissions ne sont pas modifiées. | FIC-020, `fiche/members.js`, Écritures |
+| Déplacer un objet | Acquis | Poste, utilisateur et groupes ordinaires de distribution ou de sécurité sans parent, y compris avec membres directs. Liste complète de 500 membres au plus vérifiée par chemin. Pas de branche, groupe protégé, groupe principal détecté ou destination hors des unités gérées. | FIC-018, Écritures |
+| Supprimer un objet autre qu’un groupe | Acquis | Sur diagnostic, une unité vide ou un compte utilisateur ou ordinateur désactivé sans groupe direct. Deux contrôles du dossier et deux saisies, relecture native, refus des dépendances détectées, reçu et vérification. Pas de suppression en cascade. | FIC-008, Écritures |
 
 Vérifications disponibles dans [les appartenances](../Rust/src/directory/membership.rs), [les contrôles de protection](../Rust/src/directory/ldap/membership.rs), [les chemins imbriqués](../Rust/src/directory/browse/nested.rs), [la suppression de groupe](../Rust/src/directory/ldap/group_lifecycle.rs) et [l’annulation d’une création d’unité](../Rust/src/directory/ou_undo.rs).
 
@@ -107,10 +119,10 @@ Vérifications disponibles dans [les appartenances](../Rust/src/directory/member
 
 | Parcours | État | Couverture et limite | Référence |
 | --- | --- | --- | --- |
-| Déterminer le compte et l’accès requis | Partiel | Compte, transport et droit requis par opération, avec interprétation des indications de délégation sur la fiche. Pas de contrôle automatique de tous les services et accès requis. | CPT-010, CPT-019 et 020, `comptes/droits.js` |
+| Déterminer le compte et l’accès requis | Acquis | Table de 41 opérations, familles, effets, transports, profils et droits nécessaires. Recherche, tri, état des fonctionnalités et copie CSV. Les indices de délégation de la fiche restent distincts des prérequis. | CPT-010, CPT-019 et 020, `comptes/droits.js` |
 | Lire les délégations sur un objet | Acquis | Lecture volontaire sur une fiche relue. Propriétaire par SID, héritage, autorisations et refus agrégés, droits de lecture et d’écriture des propriétés. Aucun calcul des droits effectifs d’une personne. | AUD-014, 015 et 021, `fiche/rights.js` |
 | Expliquer les stratégies applicables | Acquis | Stratégie de mot de passe, liens directs, héritage sur six unités et blocage. Comparaison locale avec un constat daté de 100 noms ou GUID maximum fourni par le technicien. Les liens ne prouvent pas à eux seuls l’application des stratégies. | AUD-011, 016 et 017, `audit/object.js` |
-| Vérifier la santé des contrôleurs | Partiel | Jusqu’à 16 sources, synchronisation, catalogue, écarts d’horloge, dispersion et durées. Comparaison à un constat daté des services et des partenaires fourni par le technicien. Aucune interrogation directe de ces services ou partenaires. | AUD-004 à 007, `audit/controllers.js` |
+| Vérifier la santé des contrôleurs | Acquis | RootDSE sur 16 contrôleurs au plus. Sur confirmation, état de six services et partenaires de réplication entrants de la partition du domaine pour un à dix contrôleurs. Les échecs de lecture sont distingués des services arrêtés. Comparaison avec un relevé fourni toujours disponible. | AUD-004 à 007, `audit/controllers.js` |
 | Examiner l’historique individuel et les anomalies d’identité | Acquis | Historique individuel sur demande, par GUID. Écarts entre copies, affectations et collectes, réutilisation de compte, de chemin ou de DNS. Limité aux lectures conservées. Une absence ne démontre pas une suppression. | `fiche/history.js`, `audit/identities.js` |
 
 Sources WAPTEXT – [guide des droits](ANNUAIRE.md), [champs visibles sur la fiche](../Rust/src/directory/browse/result.rs), [lecture de la stratégie](../Rust/src/directory/ldap/policy.rs), [état des contrôleurs](../Rust/src/directory/lockouts/health.rs) et [contrôle des permissions](../Tests/test-permissions.js).
@@ -138,7 +150,7 @@ Sources WAPTEXT pour ces parcours – [relations entre comptes et postes](../Te
 
 1. Contrôler les délégations, l’héritage des stratégies et les lectures partielles sur une unité de recette isolée.
 2. Étendre les opérations en série en conservant une validation indépendante de chaque cible et la distinction entre refus et résultat incertain.
-3. Évaluer une réplication protégée des index et le suivi des suppressions. Le transfert actuel des affectations reste volontaire et réversible.
+3. Examiner les deux écarts d’écriture avec les personnes chargées du schéma et de la sécurité. Les noms d’attribut ne sont jamais une autorisation à eux seuls.
 
 ## Vérifications avant remplacement
 
@@ -149,3 +161,6 @@ Sources WAPTEXT pour ces parcours – [relations entre comptes et postes](../Te
 5. Contrôler une série interrompue, la reprise d’une collecte et la restauration d’une copie locale. Vérifier qu’aucune lecture en cache ne remplace la relecture préalable à une écriture.
 6. Dans une unité de test jetable, vérifier que l’annulation est refusée après modification, ajout d’un enfant, changement de compte ou expiration du délai. Ouvrir les trois formats du bilan et vérifier que les totaux suivent le filtre sans afficher les identités.
 7. Rejouer les parcours reliant utilisateur, groupe et poste avec des homonymes, un relevé incomplet et une observation ancienne. Conserver les limites rencontrées dans la [recette Windows](RECETTE-WINDOWS.md).
+
+8. Dans le domaine de test, vérifier le refus de retrait d’un compte actif, d’une unité avec un enfant masqué, et d’un objet dont la révision change après aperçu. Utiliser uniquement des objets jetables pour le contrôle positif.
+9. Sur un contrôleur de test autorisé, distinguer un service arrêté d’une lecture interdite. Vérifier qu’aucune lecture de service n’a lieu sans sélection et confirmation et qu’un ancien choix est refusé après actualisation.

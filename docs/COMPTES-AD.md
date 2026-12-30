@@ -48,9 +48,18 @@ Les sauvegardes locales excluent la liste de reprise. Une restauration conserve 
 Sur la fiche d’un compte ou dans l’unité sélectionnée, ouvrez **Étudier le retrait** puis **Relire et examiner les dépendances**. Exportez le diagnostic privé avant de poursuivre si vous devez conserver le constat. Il récapitule l’identité, les contrôles et les points à vérifier. Il ne contient pas la liste des appartenances et ne fait pas office de reçu.
 
 - Pour un compte actif, vérifiez les groupes, les liens avec le parc et la reprise des accès nécessaires. Une lecture partielle, un rapprochement ambigu ou une délégation indéterminée bloquent la préparation depuis ce diagnostic. Si le parc est indisponible, contrôlez les affectations séparément.
-- Pour une unité, seule l’annulation de sa création récente peut être proposée. Une unité apparemment vide peut contenir des objets invisibles au profil utilisé. Le contrôleur vérifie encore le reçu du même profil, le parent, le délai de deux heures, les modifications, les protections et l’absence de contenu. L’annulation est définitive.
+- Pour une unité créée depuis moins de deux heures, vous pouvez encore annuler la création depuis le reçu du même profil. Le contrôle exige la même unité vide, inchangée et sans protection, sous le même parent.
 
-Après validation du retrait, cochez les deux contrôles dans les deux minutes. **Relire et préparer** compare les observations et ouvre l’aperçu habituel. Toute nouvelle tentative demande un nouveau diagnostic. La confirmation reste distincte. Consultez le reçu après intervention. Aucune suppression de compte n’est proposée.
+**Relire et préparer** conserve le circuit de désactivation ou d’annulation. Validez les deux contrôles dans les deux minutes. L’aperçu et la confirmation restent séparés.
+
+### Supprimer un compte désactivé ou une unité vide
+
+Cette suppression est définitive dans la console. L’inventaire WAPT reste en place. Une unité apparemment vide peut contenir des objets invisibles à votre profil. Vérifiez les dépendances, les obligations de conservation et la procédure de récupération avec l’administrateur de l’annuaire.
+
+1. Refaites le diagnostic après la désactivation. **Suppression définitive de cet objet** est réservée aux comptes ordinaires désactivés sans groupe direct et aux unités vides. Un objet protégé, un lien bloquant ou une identité incertaine empêche la préparation.
+2. Dans les deux minutes, confirmez l’autorisation de retrait et le contrôle de la sauvegarde. Saisissez `SUPPRIMER` puis choisissez **Vérifier avant suppression**. L’export du diagnostic ne constitue pas une sauvegarde.
+3. Vérifiez le nom, le chemin complet et le parent. La confirmation nominative reste obligatoire. La console contrôle à nouveau le contrôleur, les identités et la révision. Elle ne demande jamais de suppression récursive.
+4. Lisez le reçu. En cas de résultat incertain, contrôlez le parent et l’objet sur le même contrôleur avant toute nouvelle intervention.
 
 ## Corriger une fiche
 
@@ -66,19 +75,29 @@ Pour les téléphones, mobiles et télécopies supplémentaires, la console repr
 
 **Corriger plusieurs champs** prépare un tableau avant/après à partir des attributs autorisés. Pour retirer une valeur, laissez le champ vide et cochez **Effacer**. L’aperçu exige une même révision initiale. Après chaque confirmation, **Relire le champ suivant** vérifie les corrections précédentes, le contrôleur, la valeur d’origine et les liens éventuels. Un conflit arrête le brouillon. Chaque étape expire après deux minutes. Les corrections déjà vérifiées restent acquises.
 
+### Corriger une propriété LDAP à la demande
+
+Sur la fiche d’un utilisateur actif, ouvrez **Corriger la fiche** et choisissez une entrée **LDAP** à la fin de la liste des champs. Le catalogue accepte `info`, `employeeID`, `employeeType` et les quinze noms exacts de `extensionAttribute1` à `extensionAttribute15`. Les extensions nécessitent un schéma compatible et une délégation d’écriture confirmée. Ne placez aucun secret dans ces champs.
+
+1. Saisissez une valeur sur une seule ligne, limitée à 16 unités UTF-16 pour `employeeID` et 256 pour les autres champs. Pour supprimer une valeur, laissez la saisie vide et cochez **Effacer le champ**.
+2. Cliquez sur **Vérifier la correction**. À l’aperçu puis avant l’envoi, la console vérifie le schéma du contrôleur pour la seule propriété choisie. Elle exige une définition unique de texte Unicode à valeur unique et contrôle les limites du schéma sur les deux valeurs. Un champ système, calculé, lié, désactivé, marqué confidentiel ou illisible bloque l’édition. Si la propriété paraît vide sur la fiche, une seconde requête ciblée doit confirmer son absence sur le même objet à la même révision.
+3. Contrôlez l’ancienne et la nouvelle valeur et vérifiez les règles de synchronisation qui peuvent dépendre de cette propriété. Après confirmation, le contrôleur d’écriture vérifie le changement. Le journal de la console ne conserve aucune des deux valeurs.
+
+Ces propriétés sont exclues des lectures générales, des copies et des brouillons multiples. La fiche rafraîchie ne les affiche pas automatiquement. Le réglage **Corriger les champs de la fiche** contrôle cette intervention.
+
 ## Créer une unité et déplacer un objet
 
 Sélectionnez le parent dans l’arbre, puis ouvrez **Créer une sous-unité**. **Adresse et bureau** permet d’ajouter bureau, rue, ville, région et code postal. Le contrôle relit chaque valeur renseignée après création. Si la protection contre la suppression est obligatoire, cochez le contrôle préalable du parent et vérifiez le résultat sur l’unité créée. La console ne modifie aucune autorisation.
 
 Dans **Déplacer l’utilisateur**, sélectionnez une autre unité gérée dans l’arbre. Le nouveau nom commun facultatif est contrôlé avec la destination. Le déplacement et le changement de CN font partie de la même demande. La vérification contrôle le GUID, le nom, le chemin et l’identifiant du compte. Les références à l’ancien chemin peuvent cesser de fonctionner.
 
-**Déplacer le groupe de distribution vide** requiert une fiche complète, sans membre ni groupe parent. La vérification exclut les groupes protégés, les groupes de sécurité et les groupes principaux détectés dans le périmètre géré. Le nom, le type et l’identifiant sont conservés. Contrôlez les permissions héritées dans la destination.
+**Déplacer le groupe** accepte les groupes de sécurité ou de distribution ordinaires, avec une fiche complète, sans groupe parent et avec au plus 500 membres directs. La vérification contrôle les appartenances et exclut les groupes protégés ou principaux détectés dans le périmètre géré. Vérifiez la destination et les permissions héritées. Le nom, le type et l’identifiant sont conservés. Une lecture incomplète ou une liste de membres modifiée oblige à reprendre la vérification.
 
 ## Vérifier les options de sécurité du compte
 
-Sur une fiche utilisateur, ouvrez **Options de sécurité du compte**. Les neuf indicateurs affichés sont issus de [userAccountControl](https://learn.microsoft.com/fr-fr/troubleshoot/windows-server/active-directory/useraccountcontrol-manipulate-account-properties). Lorsqu’une correction est disponible, choisissez **Renforcer la protection** puis **Vérifier l’option**. Contrôlez l’identité, les conséquences indiquées et les valeurs avant et après. La confirmation demande de ressaisir le compte. Une nouvelle lecture est nécessaire si un indicateur a changé.
+Sur une fiche utilisateur, ouvrez **Options de sécurité du compte**. Les neuf indicateurs affichés sont issus de [userAccountControl](https://learn.microsoft.com/fr-fr/troubleshoot/windows-server/active-directory/useraccountcontrol-manipulate-account-properties). Lorsqu’une correction est disponible, cochez une ou plusieurs mesures sous **Renforcer la protection** puis choisissez **Vérifier les options**. Contrôlez l’identité, les conséquences indiquées et les valeurs avant et après. La confirmation demande de ressaisir le compte. Une nouvelle lecture est nécessaire si un indicateur a changé.
 
-Chaque intervention modifie un seul indicateur. Les cinq corrections possibles consistent à interdire la délégation du compte, exiger un mot de passe, retirer l’autorisation de stockage réversible, exiger la préauthentification Kerberos ou retirer la restriction à DES. Prévenez l’utilisateur et vérifiez la compatibilité des services concernés. Le retrait d’une exemption d’expiration est une intervention distincte.
+La console réunit les protections sélectionnées dans une seule écriture sur le compte relu. Si une option est devenue incompatible, la demande entière est refusée. Les cinq corrections possibles consistent à interdire la délégation du compte, exiger un mot de passe, retirer l’autorisation de stockage réversible, exiger la préauthentification Kerberos ou retirer la restriction à DES. Prévenez l’utilisateur et vérifiez la compatibilité des services concernés. Le retrait d’une exemption d’expiration est une intervention distincte.
 
 La carte à puce obligatoire et les deux options de délégation de services sont consultables uniquement. Le formulaire ne permet pas de désactiver une protection. Les comptes protégés, les comptes de service identifiés et les combinaisons inconnues sont exclus de ces corrections. Vous pouvez masquer et bloquer cette fonction dans les réglages de l’annuaire sous **Renforcer les options de sécurité du compte**.
 

@@ -74,9 +74,13 @@ Depuis **Lire la fiche et les groupes**, consultez les droits indiqués par le s
 - **Changement obligatoire** intervient à la prochaine connexion. Vérifiez les conditions d’accès à distance. Le générateur de 16 à 64 caractères avec symboles facultatifs est disponible dans la fenêtre Windows de réinitialisation. **Mémoriser les règles** conserve la longueur et le choix des symboles dans le profil Windows. L’indice de composition est indicatif. La stratégie du domaine peut refuser la proposition. L’affichage temporaire disparaît après huit secondes, à la modification ou à la perte d’activation.
 - **Déplacement** d’un utilisateur exige une destination déjà chargée et contrôlée. Comparez l’ancienne et la nouvelle branche. Les règles et autorisations héritées peuvent changer. Laissez le nom commun vide pour le conserver ou indiquez le nouveau CN à utiliser lors du déplacement. Vérifiez le chemin complet. L’identifiant de connexion reste inchangé.
 
+La fiche d’un groupe ordinaire offre aussi **Déplacer le groupe**. Vérifiez les membres et le type avant de choisir la nouvelle unité. Le [guide des interventions](COMPTES-AD.md) détaille les restrictions et le retrait définitif sur diagnostic.
+
 ### Créer une unité et annuler une création récente
 
 Sélectionnez l’unité parente gérée, saisissez le nom de la nouvelle unité et vérifiez la création. Contrôlez le nom et le parent avant confirmation. Actualisez le parent pour vérifier le résultat.
+
+Le nom peut contenir des accents, une virgule ou un signe plus. La console échappe ces caractères dans le chemin et vérifie le nom littéral après création. Ne saisissez pas de chemin LDAP dans le champ du nom.
 
 En cas d’erreur, sélectionnez l’unité créée. Si besoin, ouvrez d’abord **Relevés et interventions** pour charger le reçu. L’annulation exige une création vérifiée, le même profil et un délai de moins de deux heures. La console contrôle les identités de l’unité et du parent, le contrôleur, la révision, les protections, les enfants et les liens visibles. Toute incertitude sur ces contrôles bloque la préparation. La suppression cible uniquement la feuille par son GUID. Elle ne s’étend ni aux descendants, ni aux comptes, ni aux ordinateurs.
 
@@ -88,9 +92,22 @@ Ouvrez **Explorateur AD → Historique → Performance de la session**. La conso
 
 **Exporter les mesures** produit un tableau agrégé, sans cible, identifiant, contenu des réponses ni texte d’erreur. **Effacer les mesures** laisse les fiches et les reçus en place. La désactivation de cette option arrête le relevé et efface les mesures de session lors de la prochaine commande annuaire.
 
+### Retrait définitif d’un objet
+
+Consultez [les conditions de retrait](COMPTES-AD.md) avant de préparer une suppression. L’annulation d’une création récente garde son reçu et son propre circuit. Une suppression de compte AD laisse l’inventaire WAPT en place.
+
 ## Diagnostic des contrôleurs
 
 Ouvrez **État des contrôleurs** pour comparer les états de synchronisation et de catalogue global, la durée de lecture et les écarts d’horloge. Les contrôleurs sont fournis par [le localisateur Windows](https://learn.microsoft.com/en-us/windows/win32/api/dsgetdc/nf-dsgetdc-dsgetdcopenw). La console accepte uniquement des sources du domaine courant, dans la limite de 16. Une lecture lente ne renseigne pas sur la réplication entre partenaires.
+
+### Lire les services et la réplication
+
+1. Dans **État des contrôleurs**, lancez la lecture initiale. Seules les sources disponibles du domaine courant sont proposées.
+2. Cochez entre un et dix contrôleurs. La sélection est valable deux minutes et ne survit pas à une nouvelle lecture. Vérifiez le profil Annuaire et confirmez la lecture. **Contrôler la sélection** vérifie de nouveau le périmètre.
+3. Examinez les états de NTDS, Netlogon, Kdc, DNS, DFSR et W32Time. Le gestionnaire de services Windows est ouvert en consultation. Un accès refusé ou un état inconnu ne prouve pas une panne.
+4. Dans le tableau de réplication entrante, vérifiez le dernier succès, la dernière tentative, les échecs consécutifs et le code Windows. L’API [DsReplicaGetInfoW](https://learn.microsoft.com/en-us/windows/win32/api/ntdsapi/nf-ntdsapi-dsreplicagetinfow) est utilisée pour la partition du domaine. Les autres partitions ne sont pas mesurées. Aucun service n’est redémarré et aucune réplication n’est déclenchée.
+
+La console contrôle le délai et l’annulation entre les appels. Un appel Windows déjà engagé peut dépasser le délai. En cas d’accès indisponible, la comparaison ci-dessous reste utilisable.
 
 ### Comparer un constat de réplication ou de services
 
@@ -368,3 +385,21 @@ Les essais automatisés utilisent des objets fictifs. Pour qualifier une délég
 | Tenter une modification sans délégation sur un groupe de recette | L’opération est refusée. Aucun autre membre n’a changé. |
 | Annuler la fenêtre de saisie Windows | La fiche reste ouverte. Aucun envoi de modification et aucun reçu de mot de passe. |
 | Changer puis réinitialiser un compte utilisateur jetable de recette | Vérifier les délégations avec l’administrateur du domaine, le refus par la stratégie, la date et l’obligation éventuelle de changement. Aucun secret dans les relevés. |
+
+### Contrôles complémentaires de la 3.5-23
+
+Ces onze contrôles sont à réaliser sur le banc isolé. Pour chacun, noter le profil de test, la version, le résultat de la lecture indépendante et le statut du reçu. Conserver les preuves dans l’espace privé de recette. Ne retirer les outils actuels qu’après avoir vérifié les usages indispensables.
+
+| Parcours | Manipulation et résultat à contrôler |
+| --- | --- |
+| Index hors connexion | Comparer deux relevés compatibles avec une unité modifiée. Changer ensuite la structure de la branche. Le relevé incompatible déclenche un avertissement et ne produit aucun export présenté comme fusionné. |
+| Sauvegardes | Choisir le délai minimal et rester dans une autre vue. Contrôler le passage à l’échéance et la conservation des copies protégées. Fermer puis rouvrir après une autre échéance pour vérifier le rattrapage. |
+| Attributs | Utiliser une valeur fictive sur un utilisateur jetable. Vérifier la limite du schéma et le refus d’une extension indisponible. Modifier la fiche entre aperçu et envoi. Le changement concurrent doit rester intact. |
+| Options de compte | Sur une fiche éligible, sélectionner les protections disponibles, comparer chaque effet, puis annuler. Vérifier l’absence de modification. Sur un compte jetable autorisé, vérifier que les autres indicateurs sont conservés. |
+| Appartenances | Partir d’un utilisateur et revenir depuis son groupe principal. Vérifier séparément les membres directs et principaux, les unités hors périmètre et les résultats partiels. |
+| Privilèges | Comparer un groupe connu et un homonyme de test. Vérifier que la console distingue l’identifiant du groupe, un indice de protection et un simple nom. Aucun de ces indices ne prouve à lui seul un droit effectif. |
+| Création d’unité | Essayer un nom contenant une virgule. Relire le chemin et les propriétés, puis vérifier le refus si la protection demandée sur le parent est absente. |
+| Déplacement | Choisir un groupe de test avec membres. Modifier son appartenance avant confirmation pour provoquer un refus. Reprendre sur une fiche fraîche puis vérifier GUID, membres et chemin de destination. |
+| Retrait | Vérifier le refus d’une unité non vide, d’un compte actif et d’une confirmation expirée. Sur un seul objet jetable éligible et sauvegardé, vérifier séparément l’absence de la cible et la présence du parent et des objets voisins. |
+| Droits | Filtrer et copier les prérequis d’une action. Relire la même fiche avec un profil délégué puis un profil restreint. Les indications inconnues doivent rester distinctes d’une autorisation. |
+| Contrôleurs | Choisir deux sources du banc. Comparer les six services et les partenaires à un constat indépendant. Vérifier la restitution d’un refus et le rejet d’une sélection expirée. Aucun service ne doit changer d’état. |

@@ -1,4 +1,4 @@
-WAPTEXT 3.5-22 | Périmètre fonctionnel et limites
+WAPTEXT 3.5-23 | Périmètre fonctionnel et limites
 
 WAPTEXT réunit la consultation du parc WAPT, l’exploration de l’annuaire et
 la préparation des changements de nom ou d’unité. Plusieurs fonctions des
@@ -111,7 +111,7 @@ Console et suivi des opérations                                 | Partiel
   docs/SUIVI-REQUETES.md pour les limites et les preuves de recette.
 
 Configuration et distribution                                   | Disponible
-  WAPTEXT-3.5-22-Portable-x64.zip est l’unique archive de distribution.
+  WAPTEXT-3.5-23-Portable-x64.zip est l’unique archive de distribution.
   WAPTEXT.exe, waptext-cli.exe et WAPTEXT.portable sont à la racine avec
   les ressources et les licences. Banc contient les mesures et les fichiers
   Banc\Recettes\*.wx. Config contient l’atelier, sa notice et ses exemples.
@@ -236,7 +236,7 @@ Droits et ACL                                                    | Partiel
   avant et après l’envoi. Chaque confirmation porte sur un seul compte.
   Les règles génériques, les entrées signées, les périmètres, les rôles,
   le compte de la session et le compte principal sont protégés.
-  La création et la suppression de comptes restent hors périmètre.
+  La création et la suppression de comptes WAPT restent hors périmètre.
 
 Déploiement de système avec WADS                                 | Partiel
   Choisissez une configuration existante avec une image ISO disponible.
@@ -475,3 +475,11 @@ Vérifications de la 3.5-22
   UUID manquants, partagés et invalides distingués dans les vues du parc.
   Navigation disponible en session si la préférence ne peut être écrite.
   Un dossier réseau reste exclu de la configuration portable.
+
+Annuaire en 3.5-23
+  Les onze parcours réexaminés sont détaillés dans docs/COUVERTURE-ANNUAIRE.md.
+  Le retrait d’une feuille est réservé aux comptes AD désactivés sans groupe
+  direct et aux unités vides, après diagnostic et confirmations séparées.
+  Les groupes de sécurité ordinaires peuvent être déplacés sous conditions.
+  Les propriétés modifiables et les options de sécurité restent encadrées.
+  Les droits délégués doivent être vérifiés sur un domaine de recette.

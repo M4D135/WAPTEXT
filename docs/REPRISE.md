@@ -1,6 +1,15 @@
-# Reprise de WAPTEXT 3.5-22
+# Reprise de WAPTEXT 3.5-23
 
-État du 30 décembre 2026. Repartir du tag `v3.5-22` ou de la branche `dev/console-3.5` après vérification de leur contenu. La branche principale conserve la référence 3.4-1. Les configurations privées restent hors des sources et des archives publiques. Lire [le relais](../RELAIS-CODEX.md), [la matrice](PARITE.md) et [la recette](RECETTE-WINDOWS.md).
+État du 30 décembre 2026. Repartir du tag `v3.5-23` ou de la branche `dev/console-3.5` après vérification de leur contenu. La branche principale conserve la référence 3.4-1. Les configurations privées restent hors des sources et des archives publiques. Lire [le relais](../RELAIS-CODEX.md), [la matrice](PARITE.md) et [la recette](RECETTE-WINDOWS.md).
+
+[Reprendre dans Claude Code](../RELAIS-CLAUDE-CODE.md) avec le contexte, les limites et les commandes de recette.
+
+## Vérifier la 3.5-23
+
+- Rejouer les tests de `directory::account_edit`, `directory::leaf`, `domenia::retirement`, `domenia::workspace` et `domenia::desk::census`. Vérifier une révision modifiée, une réponse partielle et une extension absente du schéma.
+- Contrôler les départs depuis l’arbre et les fiches avec `test-arbre-ad.js` et `test-selection-ad.js`. Vérifier les réglages, les confirmations et la portée des reçus.
+- Sur un domaine de test isolé, vérifier le groupe principal, les groupes avec membres, les droits limités, les contrôleurs et leurs partenaires. Prévoir des objets jetables et des sauvegardes pour les essais de retrait.
+- Les limites des deux parcours partiels restent dans la [matrice](COUVERTURE-ANNUAIRE.md). Aucun test sur un domaine réel n’est attesté.
 
 ## Vérifier la 3.5-22
 
@@ -11,7 +20,7 @@
 
 ## Annuaire et supervision
 
-La [matrice de couverture](COUVERTURE-ANNUAIRE.md) distingue 34 parcours acquis, 11 partiels et 2 hors périmètre. Conserver les protections et les confirmations par objet. Le contrôle du code ne vaut pas une recette avec des comptes délégués.
+La [matrice de couverture](COUVERTURE-ANNUAIRE.md) distingue 43 parcours acquis, 2 partiels et 2 hors périmètre. Conserver les protections et les confirmations par objet. Le contrôle du code ne vaut pas une recette avec des comptes délégués.
 
 Les deux changements principaux sont les séries et les contrôles de reprise. Lors d’un test de non-régression, vérifier la suspension après réponse incertaine, le refus d’un GUID remplacé, la fermeture sans réutilisation d’un plan et le refus des fonctions désactivées. Côté lecture, vérifier les attributs après filtrage HTML, l’héritage des autorisations, les contrôleurs injoignables et les conflits de vues à l’import.
 
@@ -130,7 +139,7 @@ Les vues doivent continuer à utiliser les mêmes panneaux de sélection, de cam
 
 ## Livraison
 
-[Compilation Windows x64](https://github.com/M4D135/WAPTEXT/actions/runs/52771287863) du code `fb5bcb3`. Le seul ZIP de la distribution doit correspondre octet pour octet à celui de cette exécution. Voir les [preuves de recette](RECETTE-WINDOWS.md) et la [procédure portable](CONFIGURATION.md). Conserver le lecteur des versions 1 à 3, le ZIP de la 3.5-2 et le mode commun sous ProgramData.
+[Compilation Windows x64](https://github.com/M4D135/WAPTEXT/actions/runs/52790785482) du code `dc53041`. Le seul ZIP de la distribution doit correspondre octet pour octet à celui de cette exécution. Voir les [preuves de recette](RECETTE-WINDOWS.md) et la [procédure portable](CONFIGURATION.md). Conserver le lecteur des versions 1 à 3, le ZIP de la 3.5-2 et le mode commun sous ProgramData.
 
 La console et le préparateur partagent la projection des sources de sites. Rejouer les tests des deux projets pour toute modification de cet import. Conserver les zéros initiaux des services. L’enveloppe de configuration schéma 1 est lue par projection des champs autorisés, sans authentification de son empreinte. Les tests ne doivent utiliser que des données fictives.
 
