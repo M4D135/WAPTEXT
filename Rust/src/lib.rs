@@ -1,5 +1,6 @@
 #![cfg_attr(not(windows), allow(dead_code, unused_imports))]
 // WAPTEXT • Hôte WebView2 et contrôleur. Aucun serveur HTTP local.
+mod clock;
 mod command_lang;
 mod commands;
 mod terminal;
@@ -272,6 +273,34 @@ fn route(raw: &str) -> Route {
     }
     Route::Native(v)
 }
+/// Un message de la page, du routage à la réponse. None demande la fermeture.
+#[cfg(any(windows, test))]
+fn answer(
+    raw: String,
+    state: &mut controller::Controller<'_>,
+    view: &std::sync::mpsc::Sender<String>,
+    active: &std::sync::atomic::AtomicU8,
+) -> Option<String> {
+    let mut raw = zeroize::Zeroizing::new(raw);
+    let route = route(&raw);
+    zeroize::Zeroize::zeroize(&mut *raw);
+    match route {
+        Route::Close => None,
+        Route::Native(v) => Some(state.handle(v, view, active)),
+        Route::Local(s) => Some(s),
+    }
+}
+/// Une demande d’arrêt n’attend pas son tour derrière l’opération en cours.
+#[cfg(any(windows, test))]
+fn stops(raw: &str, active: &std::sync::atomic::AtomicU8) -> bool {
+    use std::sync::atomic::Ordering::SeqCst;
+    let stop = raw.len() < 4096
+        && serde_json::from_str::<Value>(raw).is_ok_and(|v| v["action"] == "Stop");
+    if stop || raw == END {
+        let _ = active.compare_exchange(1, 2, SeqCst, SeqCst);
+    }
+    stop
+}
 
 #[cfg(windows)]
 fn app() -> Result<(), String> {
@@ -310,13 +339,8 @@ fn app() -> Result<(), String> {
                         continue;
                     }
                 };
-                let mut raw = zeroize::Zeroizing::new(raw);
-                let route = route(&raw);
-                zeroize::Zeroize::zeroize(&mut *raw);
-                let answer = match route {
-                    Route::Close => break,
-                    Route::Native(v) => state.handle(v, &to_view, &active),
-                    Route::Local(s) => s,
+                let Some(answer) = answer(raw, &mut state, &to_view, &active) else {
+                    break;
                 };
                 if to_view.send(answer).is_err() {
                     break;
@@ -332,15 +356,9 @@ fn app() -> Result<(), String> {
         root,
         false,
         move |s| {
-            if s == END {
-                let _ = flag.compare_exchange(1, 2, Ordering::SeqCst, Ordering::SeqCst);
-            } else if s.len() < 4096
-                && serde_json::from_str::<Value>(&s).is_ok_and(|v| v["action"] == "Stop")
-            {
-                let _ = flag.compare_exchange(1, 2, Ordering::SeqCst, Ordering::SeqCst);
-                return;
+            if !stops(&s, &flag) {
+                let _ = incoming.send(s);
             }
-            let _ = incoming.send(s);
         },
         from_engine,
     );

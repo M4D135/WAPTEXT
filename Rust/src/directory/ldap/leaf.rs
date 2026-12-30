@@ -3,17 +3,16 @@ use super::{
     super::{
         active,
         browse::{self, Kind},
-        field, json,
-        leaf::{Leaf, BLOCK},
-        membership as guards, system, Data, Result, Value,
+        field,
+        field::Property,
+        json,
+        leaf::{Leaf, BLOCK, DENIED, HIDDEN, OCCUPIED},
+        membership as guards, system, Data, Result,
     },
     account_edit::Operator,
+    api::{ldap_delete_sW, HSTRING, LDAP_SCOPE_ONELEVEL, LDAP_SCOPE_SUBTREE},
     group_lifecycle::{cancelled, exists, invocation, literal, one, parent_protection, protection},
     membership, Session,
-};
-use windows::{
-    core::HSTRING,
-    Win32::Networking::Ldap::{ldap_delete_sW, LDAP_SCOPE_ONELEVEL, LDAP_SCOPE_SUBTREE},
 };
 type Check<'a> = dyn Fn() -> Result<()> + 'a;
 fn parent(s: &Session, t: &Leaf<'_>, check: &Check) -> Result<String> {
@@ -48,6 +47,11 @@ fn inspect(s: &Session, t: &Leaf<'_>, op: &Operator<'_>, check: &Check) -> Data 
     } else {
         Some(guards::target(o)?)
     };
+    if let Some(a) = &account {
+        if super::field::hidden(s, a.dn, a.id, a.kind, &[Property::GROUPS], check)? {
+            return Err(HIDDEN.into());
+        }
+    }
     protection(
         s,
         dn,
@@ -179,9 +183,9 @@ pub(in crate::directory) fn run(
         0 if matches!(absent(&s, t, &|| Ok(())), Ok(true)) => Ok(
             json!({"verified":true,"id":id,"message":"Suppression vérifiée sur le contrôleur. Les copies locales restent historiques."}),
         ),
-        16 | 17 | 19 | 20 | 21 | 32 | 34 | 49 | 50 | 53 | 64 | 65 | 66 | 67 | 68 | 69 => {
-            Err(BLOCK.into())
-        }
+        49 | 50 => Err(DENIED.into()),
+        66 => Err(OCCUPIED.into()),
+        16 | 17 | 19 | 20 | 21 | 32 | 34 | 53 | 64 | 65 | 67 | 68 | 69 => Err(BLOCK.into()),
         _ => Ok(
             json!({"verified":false,"message":"Résultat incertain. Relisez le parent et le journal sans renvoyer la suppression."}),
         ),

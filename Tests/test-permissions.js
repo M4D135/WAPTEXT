@@ -62,7 +62,14 @@ function fake(){
    assert.ok(await page.locator('#perm-panel').evaluate(n=>n.scrollWidth<=n.clientWidth+1),'Débordement '+width)
   }
   await page.setViewportSize({width:1250,height:940});
+  // Un nouveau relevé vide ce panneau. L’actualisation automatique attend donc la fin de la modification.
+  const auto=()=>page.evaluate(()=>{
+   const e=new CustomEvent('wxAutoRefresh',{cancelable:true,detail:{}});
+   return [window.dispatchEvent(e),e.detail.reason||'']
+  });
+  assert.deepEqual(await auto(),[true,'']);
   await page.selectOption('#perm-right-view','deny');assert.ok(await disabled('filter'));
+  assert.deepEqual(await auto(),[false,'Des autorisations sont en cours de modification.']);
   await click('reset');assert.equal(await page.inputValue('#perm-right-view'),'allow');
   await page.selectOption('#perm-right-view','deny');await click('preview');
   assert.deepEqual(await last(),['PermissionsPreview',{id:2,changes:{view:false}}]);

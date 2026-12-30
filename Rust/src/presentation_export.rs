@@ -20,6 +20,7 @@ struct Widget<'a> {
     caption: &'a str,
     rows: Vec<(&'a str, f64)>,
     visible: Vec<(String, f64)>,
+    hidden: usize, // Lignes absentes de l’extrait, hors ligne « Autres ».
     pages: Vec<usize>,
 }
 struct Slide<'a> {
@@ -107,8 +108,16 @@ fn widget(v: &Value) -> Result<Widget<'_>> {
         Some(v) => v.as_bool().ok_or(BAD)?,
         None => false,
     };
+    let shown = visible(&rows, kind, limit, raw);
+    // La ligne « Autres » dépasse la limite et annonce déjà le reste.
+    let hidden = if shown.len() > limit {
+        0
+    } else {
+        rows.len() - shown.len()
+    };
     Ok(Widget {
-        visible: visible(&rows, kind, limit, raw),
+        visible: shown,
+        hidden,
         title: title(&v["title"], 256)?,
         section: text(&v["section"], 256)?,
         caption: text(&v["caption"], 1024)?,
@@ -474,7 +483,8 @@ impl<'a> Scene<'a> {
     }
     fn list(&mut self, w: &Widget<'a>, Rect(x, y, dx, dy): Rect) {
         let n = w.visible.len().min((dy / 20.) as usize).clamp(1, 21);
-        let overflow = n < w.visible.len();
+        let total = w.visible.len() + w.hidden;
+        let overflow = n < total;
         let stride = ((dy - if overflow { 16. } else { 0. }) / n as f64).min(42.);
         let size = (stride * 0.62).clamp(9., 16.);
         let bar = w.kind != "table" && dx > 190. && w.visible.iter().all(|r| r.1 >= 0.);
@@ -521,7 +531,7 @@ impl<'a> Scene<'a> {
                 MUTED,
                 Rect(x, y + dy - 12., dx, 11.),
                 false,
-                &format!("Aperçu de {n} lignes sur {}", w.visible.len()),
+                &format!("Aperçu de {n} lignes sur {total}"),
             );
         }
     }
@@ -595,7 +605,8 @@ impl<'a> Scene<'a> {
         let sample = &w.visible[start..start + n];
         let low = sample.iter().map(|r| r.1).fold(0., f64::min);
         let high = sample.iter().map(|r| r.1).fold(0., f64::max);
-        let bottom = y + dy - if w.visible.len() > n { 39. } else { 21. };
+        let total = w.visible.len() + w.hidden;
+        let bottom = y + dy - if total > n { 39. } else { 21. };
         let top = y + 21.;
         let level = |v: f64| bottom - (bottom - top) * (v - low) / (high - low).max(1e-12);
         let stride = dx / n as f64;
@@ -644,12 +655,12 @@ impl<'a> Scene<'a> {
                 label,
             );
         }
-        if w.visible.len() > n {
+        if total > n {
             self.text(
                 MUTED,
                 Rect(x, y + dy - 12., dx, 11.),
                 false,
-                &format!("Aperçu de {n} points sur {}", w.visible.len()),
+                &format!("Aperçu de {n} points sur {total}"),
             );
         }
     }
@@ -1396,6 +1407,36 @@ mod tests {
         assert_eq!(d.widgets[0].pages, [1, 2]);
         assert_eq!(d.widgets[0].rows.len(), 3);
         assert_eq!(d.widgets[0].visible.len(), 2);
+    }
+
+    #[test]
+    fn a_truncated_slide_announces_the_missing_rows() {
+        // À l’écran, Supervision affiche « Synthèse · 1 sur 3 » pour ces quatre widgets.
+        for (kind, raw) in [
+            ("table", false),
+            ("bar", true),
+            ("column", true),
+            ("line", true),
+        ] {
+            let mut source = sample();
+            source["widgets"][0]["type"] = json!(kind);
+            source["widgets"][0]["raw"] = json!(raw);
+            let deck = validate(&source).unwrap();
+            let texts = scenes(&deck, false)[0]
+                .0
+                .iter()
+                .filter_map(|(_, shape)| match shape {
+                    Shape::Text { content, .. } => Some(content.to_string()),
+                    _ => None,
+                })
+                .collect::<Vec<_>>();
+            assert!(
+                texts.iter().any(|t| t.contains("sur 3")),
+                "{kind} brut={raw} · {texts:?}"
+            );
+            let html = String::from_utf8(build("html", &source).unwrap()).unwrap();
+            assert!(html.contains("sur 3"), "{kind} brut={raw}");
+        }
     }
 
     #[test]

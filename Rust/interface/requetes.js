@@ -230,7 +230,7 @@
   if(!data||typeof data!=='object')throw Error('format');
   const spec={
    hosts:['hosts',['Poste','Dernier contact','État','Agent','Système','IP','Inventaire','Domaine complet','UUID','Site AD','Unité d’organisation','Modèle','Audit','Connexion','Site métier','Lieu','Ville','Service','Écart de site','Origine du site'],
-    h=>[clean(h.name)||h.fqdn,h.contact,h.status,h.version,h.os,h.ip,h.inventory,h.fqdn,h.uuid,h.site,h.ou,h.model,h.audit,h.reachable===true?'Joignable':h.reachable===false?'Hors ligne':h.reachable,h.businessSite??h.site,h.siteName,h.siteTown,h.serviceCode,h.siteIssue,h.siteOrigin]],
+    h=>[clean(h.name)||h.fqdn,h.contact,h.status,h.version,h.os,h.ip,h.inventory,h.fqdn,h.uuid,h.site,h.ou,h.model,h.audit,window.wxPostes?.reach(h.reachable)||h.reachable,h.businessSite??h.site,h.siteName,h.siteTown,h.serviceCode,h.siteIssue,h.siteOrigin]],
    package:['rows',['Poste','Paquet','Version','État','UUID du poste'],r=>[clean(r.name)||r.fqdn,r.package,r.version,r.status,r.uuid]],
    catalog:['packages',['Paquet','Version'],p=>[p.name,p.version]],
    host:['packages',['Paquet','Version','Installation','Date','Audit'],p=>[p.name,p.version,p.status,p.date,p.audit]]

@@ -2,7 +2,8 @@
 //! L’aperçu ne survit ni à une navigation, ni à un autre compte.
 use super::*;
 use crate::{directory::group_lifecycle as groups, studio::escape as e};
-use std::time::{Duration, Instant};
+use crate::clock::Instant;
+use std::time::Duration;
 
 const STALE_GROUP: &str =
     "Aperçu absent ou expiré. Vérifiez à nouveau le groupe dans l’explorateur.";
@@ -187,7 +188,7 @@ impl State {
                     "La création ne donne aucun accès et n’ajoute aucun membre.",
                 )
             } else {
-                ("Supprimer ce groupe vide","groupDelete","Supprimer le groupe…","Vérifiez les droits sur les partages et les applications. Même vide, un groupe peut porter des autorisations. Recréer son nom ne les rétablit pas.")
+                ("Supprimer ce groupe vide","groupDelete","Supprimer le groupe…","Seuls les liens visibles par le compte actif ont été contrôlés. Vérifiez les droits sur les partages et les applications. Même vide, un groupe peut porter des autorisations. Recréer son nom ne les rétablit pas.")
             };
             let _ = write!(
                 out,

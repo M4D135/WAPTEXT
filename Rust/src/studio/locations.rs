@@ -154,7 +154,6 @@ pub(crate) fn check(cfg: &Value) -> Result<(), String> {
             || !clean(string(&r["label"]))
             || !r["town"].as_str().is_some_and(|s| s.is_empty() || clean(s))
             || key.is_empty()
-            || !names.insert(key)
             || (coords(r).is_none() && !(r["lat"].is_null() && r["lon"].is_null()))
             || !r["aliases"]
                 .as_array()
@@ -162,10 +161,19 @@ pub(crate) fn check(cfg: &Value) -> Result<(), String> {
         {
             return Err(INVALID.into());
         }
+        let label = string(&r["label"]);
+        if !names.insert(key) {
+            return Err(glpi::twice(label));
+        }
         if let Some(value) = r.get("code") {
             let c = value.as_str().ok_or(INVALID)?;
-            if !c.is_empty() && c != "-" && (!valid_code(c) || !codes.insert(c)) {
-                return Err(INVALID.into());
+            if !c.is_empty() && c != "-" {
+                if !valid_code(c) {
+                    return Err(INVALID.into());
+                }
+                if !codes.insert(c) {
+                    return Err(format!("Le code {c} est attribué à deux lieux, dont « {label} ». Gardez-le sur une seule fiche."));
+                }
             }
         }
     }
@@ -183,11 +191,10 @@ pub(crate) fn unambiguous(cfg: &Value) -> Result<(), String> {
             .iter()
             .chain([&row["label"]])
         {
-            let k = normalize(string(name));
+            let name = string(name);
+            let k = normalize(name);
             if k.is_empty() || keys.insert(k, i).is_some_and(|j| i != j) {
-                return Err(
-                    "Libellé ou alias ambigu. Corrigez la correspondance avant validation.".into(),
-                );
+                return Err(format!("Libellé ou alias ambigu · « {name} ». Corrigez la correspondance avant validation."));
             }
         }
     }
@@ -327,18 +334,26 @@ pub fn enrich(hosts: &mut [Value]) {
 fn source(h: &Value) -> &str {
     string(h.get("siteBeforeLink").unwrap_or(&h["businessSite"]))
 }
+// La carte lit les codes en majuscules. Un site AD « Nord » rejoint le lieu NORD.
+fn routes(cfg: &Value) -> BTreeMap<&str, &str> {
+    let mut map = linked_codes(cfg).unwrap_or_default();
+    for p in cfg["places"].as_array().into_iter().flatten() {
+        let code = string(&p["code"]);
+        if valid_code(code) {
+            map.entry(code).or_insert(code);
+        }
+    }
+    map
+}
 fn destination<'a>(h: &'a Value, links: &BTreeMap<&str, &'a str>) -> &'a str {
     let code = source(h);
-    if links.is_empty() {
-        return code;
-    }
     links
         .get(code.to_ascii_uppercase().as_str())
         .copied()
         .unwrap_or(code)
 }
 fn counts<'a>(cfg: &'a Value, hosts: &'a [Value]) -> BTreeMap<&'a str, usize> {
-    let links = linked_codes(cfg).unwrap_or_default();
+    let links = routes(cfg);
     let mut result = BTreeMap::new();
     for h in hosts {
         *result.entry(destination(h, &links)).or_default() += 1;
@@ -347,7 +362,7 @@ fn counts<'a>(cfg: &'a Value, hosts: &'a [Value]) -> BTreeMap<&'a str, usize> {
 }
 fn unmapped(cfg: &Value, hosts: &[Value]) -> Vec<usize> {
     let (map, _) = resolve(cfg, hosts);
-    let links = linked_codes(cfg).unwrap_or_default();
+    let links = routes(cfg);
     hosts
         .iter()
         .enumerate()
@@ -369,13 +384,26 @@ pub(crate) fn refresh(cfg: &Value, hosts: &mut [Value]) -> Value {
 }
 fn update(cfg: &Value, hosts: &mut [Value], mut changed: Option<&mut Vec<Value>>) {
     let (places, _) = resolve(cfg, hosts);
-    let links = linked_codes(cfg).unwrap_or_default();
+    let links = routes(cfg);
+    let site = |v: &Value| {
+        let code = string(v).to_ascii_uppercase();
+        links.get(code.as_str()).map_or(code.clone(), |t| (*t).to_owned())
+    };
     for (i, h) in hosts.iter_mut().enumerate() {
         let code = source(h);
         let target = destination(h, &links);
         let origin = string(h.get("originBeforeLink").unwrap_or(&h["siteOrigin"]));
-        let linked = target != code;
-        let new_origin = if linked {
+        let moved = target != code;
+        // Un écart entre deux codes réunis par un rattachement n’en est plus un.
+        let seen = string(h.get("issueBeforeLink").unwrap_or(&h["siteIssue"])).to_owned();
+        let settled = match seen.as_str() {
+            "Écart nom / OU" => site(&h["nameSite"]) == site(&h["ouSite"]),
+            "Écart nom / AD" => site(&h["nameSite"]) == site(&h["site"]),
+            _ => false,
+        };
+        let issue = if settled { "" } else { seen.as_str() };
+        let issue_changed = issue != string(&h["siteIssue"]);
+        let new_origin = if moved && !target.eq_ignore_ascii_case(code) {
             format!(
                 "{origin} · Rattachement {} → {target}",
                 code.to_ascii_uppercase()
@@ -391,12 +419,18 @@ fn update(cfg: &Value, hosts: &mut [Value], mut changed: Option<&mut Vec<Value>>
                 || new_origin != string(&h["siteOrigin"])
                 || name != string(&h["siteName"])
                 || town != string(&h["siteTown"])
+                || issue_changed
             {
-                delta.push(json!([i, target, new_origin, name, town]));
+                let mut entry = json!([i, target, new_origin, name, town]);
+                if issue_changed {
+                    entry.as_array_mut().unwrap().push(json!(issue));
+                }
+                delta.push(entry);
             }
         }
-        let base = linked.then(|| (json!(code), json!(origin)));
+        let base = moved.then(|| (json!(code), json!(origin)));
         let target = json!(target);
+        let issue = json!(issue);
         let Some(row) = h.as_object_mut() else {
             continue;
         };
@@ -406,6 +440,14 @@ fn update(cfg: &Value, hosts: &mut [Value], mut changed: Option<&mut Vec<Value>>
         } else {
             row.remove("siteBeforeLink");
             row.remove("originBeforeLink");
+        }
+        if issue_changed {
+            row.insert("siteIssue".into(), issue);
+        }
+        if settled {
+            row.insert("issueBeforeLink".into(), json!(seen));
+        } else {
+            row.remove("issueBeforeLink");
         }
         row.insert("businessSite".into(), target);
         row.insert("siteOrigin".into(), json!(new_origin));
@@ -423,6 +465,23 @@ pub struct State {
     shown: Option<Value>,
     pending: Option<(Value, Value)>,
     previous: Option<(Value, Value)>,
+    codes: Option<Codes>,
+    // Ce que devient `codes` si l’aperçu en cours est confirmé.
+    next_codes: Option<Option<Codes>>,
+}
+// Codes importés avant les lieux et liste obtenue avec eux. Les motifs et les
+// chemins d’annuaire restent en mémoire, hors du référentiel enregistré.
+struct Codes {
+    source: Source,
+    list: Value,
+}
+// Le sélecteur Windows, ou le fichier fictif d’un essai.
+#[cfg(any(windows, test))]
+fn choose() -> Result<String, String> {
+    #[cfg(test)]
+    return Ok(tests::FILE.with_borrow(Clone::clone));
+    #[cfg(not(test))]
+    crate::desktop::import(&crate::native::pick("portable")?)
 }
 fn index(input: &Value, n: usize) -> Result<usize, String> {
     string(&input["key"])
@@ -509,7 +568,10 @@ fn edited(mut cfg: Value, input: &Value) -> Data {
             .filter(|s| !s.is_empty())
             .map(str::to_ascii_uppercase)
             .collect::<Vec<_>>();
-        if codes.is_empty() {
+        if codes.is_empty() && key == "linkedCodes" && prior.get(key).is_some() {
+            // Une liste vide garde la trace d’un retrait, lue par headquarters::resolve.
+            p[key] = json!([]);
+        } else if codes.is_empty() {
             p.as_object_mut().unwrap().remove(key);
         } else {
             p[key] = json!(codes);
@@ -736,9 +798,7 @@ pub(crate) fn changes(html: &mut String, before: &Value, after: &Value) {
 // Une ancienne configuration peut avoir identifié la préproduction sans
 // fournir sa destination. Réutiliser les correspondances déjà calculées et
 // le même choix du siège qu’à l’import. Ne jamais écrire à l’ouverture.
-fn preprod_choice(cfg: &Value, bindings: &[Binding], selected: Option<&str>) -> Data {
-    let source = unassigned_preprod(cfg).ok_or("Aucune préproduction à rattacher.")?;
-    let links = linked_codes(cfg)?;
+fn with_codes(cfg: &Value, bindings: &[Binding]) -> Data {
     let mut candidate = cfg.clone();
     for (row, b) in candidate["places"]
         .as_array_mut()
@@ -752,6 +812,55 @@ fn preprod_choice(cfg: &Value, bindings: &[Binding], selected: Option<&str>) -> 
             row["code"] = json!("-");
         }
     }
+    Ok(candidate)
+}
+// Liste complétée par les codes lus sur les OU des postes chargés.
+fn observed(cfg: &Value, hosts: &[Value]) -> Result<Option<Value>, String> {
+    if hosts.is_empty() {
+        return Ok(None);
+    }
+    with_codes(cfg, &bindings(cfg, hosts)).map(Some)
+}
+/// Siège proposé pour la préproduction. L’OU des postes chargés donne un code
+/// certain. Le préfixe du nom ne sert qu’à défaut.
+pub(crate) fn suggest_seat(
+    sites: &mut Value,
+    previous: Option<&Value>,
+    requested: &str,
+    hosts: &[Value],
+) -> Result<Option<String>, String> {
+    let seen = observed(sites, hosts)?;
+    headquarters::suggest_from(sites, seen.as_ref(), previous, requested)
+}
+/// Rattache la préproduction au siège après un import. Rend le code du siège
+/// quand il est déduit de son nom, pour l’annoncer dans l’aperçu.
+fn join_preprod(
+    before: &Value,
+    sites: &mut Value,
+    hosts: &[Value],
+) -> Result<Option<String>, String> {
+    let Some(source) = unassigned_preprod(sites).map(str::to_owned) else {
+        return Ok(None);
+    };
+    // Un lien déjà possible avant cet import, et absent, est un retrait ou un
+    // choix laissé au bandeau. Ne pas le rétablir sans demande.
+    if suggest_seat(&mut before.clone(), None, "", hosts)?.is_some() {
+        return Ok(None);
+    }
+    let view = observed(sites, hosts)?.unwrap_or_else(|| sites.clone());
+    let Some(target) = headquarters::suggest_from(sites, Some(&view), None, "")? else {
+        return Ok(None);
+    };
+    attach(sites, &source, &target)?;
+    check(sites)?;
+    let known = view["places"].as_array().ok_or(INVALID)?;
+    let guessed = !known.iter().any(|p| p["code"] == target);
+    Ok(guessed.then_some(target))
+}
+fn preprod_choice(cfg: &Value, bindings: &[Binding], selected: Option<&str>) -> Data {
+    let source = unassigned_preprod(cfg).ok_or("Aucune préproduction à rattacher.")?;
+    let links = linked_codes(cfg)?;
+    let mut candidate = with_codes(cfg, bindings)?;
     let suggested = headquarters::suggest(&mut candidate, None, "")?;
     let mut options = String::new();
     for (i, p) in candidate["places"]
@@ -832,6 +941,111 @@ fn preprod_notice(
 }
 
 impl State {
+    /// Prépare l’aperçu d’un fichier de Sites et lieux. Des codes importés avant
+    /// les lieux s’appliquent au premier fichier de lieux de la même session.
+    #[cfg(any(windows, test))]
+    fn import(
+        &mut self,
+        cfg: &Value,
+        text: &str,
+        mode: &str,
+        hosts: &[Value],
+        mut read: impl FnMut(&mut Catalog),
+    ) -> Result<String, String> {
+        let source = project(text)?;
+        let complete = mode == "complete";
+        // Les racines d’OU ne donnent leurs codes qu’à la lecture de l’annuaire.
+        let rules = complete && (source.catalog.has_rules() || source.catalog.has_roots());
+        let known = cfg["places"].as_array().ok_or(INVALID)?;
+        let early = rules && known.iter().all(is_preprod);
+        if early && source.waiting() && known.is_empty() {
+            self.codes = Some(Codes {
+                source,
+                list: cfg.clone(),
+            });
+            return Ok("Codes lus. Importez maintenant les lieux. Les deux fichiers seront réunis dans l’aperçu.".into());
+        }
+        let mut notes = Vec::new();
+        let mut status = None;
+        let mut directory = |catalog: &mut Catalog| {
+            read(catalog);
+            status = catalog.directory_status().map(str::to_owned);
+        };
+        // Une liste modifiée entre-temps garde les choix de l’opérateur. Des
+        // règles ambiguës ne bloquent pas non plus l’import des lieux.
+        let places = source.labels();
+        let kept = self.codes.as_ref().filter(|_| complete && !places.is_empty());
+        let mut joined = None;
+        if let Some(codes) = kept {
+            let result = if codes.list == *cfg {
+                let mut pair = [source.clone(), codes.source.clone()];
+                merge::assemble(cfg, &mut pair, mode, &mut directory)
+            } else {
+                Err("La liste a changé depuis leur import.".into())
+            };
+            match result {
+                Ok(value) => {
+                    notes.push("Codes importés plus tôt appliqués à ces lieux.".to_owned());
+                    joined = Some(value);
+                }
+                Err(why) => notes.push(format!("Codes importés plus tôt non appliqués. {why}")),
+            }
+        }
+        let applied = joined.is_some();
+        let (mut next, offer) = match joined {
+            Some(value) => value,
+            None => merge::assemble(cfg, &mut [source.clone()], mode, &mut directory)?,
+        };
+        // Sans les codes attendus, ne rien déduire du nom du siège.
+        if offer && (applied || kept.is_none()) {
+            if let Some(code) = join_preprod(cfg, &mut next, hosts)? {
+                notes.push(format!(
+                    "Code {code} déduit du nom du siège. Vérifiez-le avant de confirmer."
+                ));
+            }
+        }
+        if early {
+            notes.push("Importez ensuite les lieux dans cette session. Les règles de ce fichier leur seront appliquées.".into());
+        }
+        let names = places.iter().map(|s| normalize(s)).collect::<BTreeSet<_>>();
+        let missing = next["places"]
+            .as_array()
+            .ok_or(INVALID)?
+            .iter()
+            .zip(bindings(&next, hosts))
+            .filter(|(p, b)| {
+                b.code.is_empty()
+                    && p["code"] != "-"
+                    && !is_preprod(p)
+                    && merge::tokens(p).any(|s| names.contains(&normalize(s)))
+            })
+            .count();
+        if missing > 0 {
+            let plural = if missing > 1 { "x" } else { "" };
+            notes.push(format!("{missing} lieu{plural} sans code de site. Importez le fichier de codes après les lieux ou saisissez les codes."));
+        }
+        if let Some(text) = status {
+            notes.insert(0, text);
+        }
+        let codes = if early {
+            Some(Some(Codes {
+                source,
+                list: next.clone(),
+            }))
+        } else {
+            kept.map(|_| None)
+        };
+        if next == *cfg {
+            notes.push("Le référentiel reste identique avec cette stratégie. Aucun changement à confirmer.".into());
+            if let Some(codes) = codes {
+                self.codes = codes;
+            }
+        } else {
+            self.pending = Some((cfg.clone(), next));
+            self.next_codes = codes;
+        }
+        Ok(notes.join(" "))
+    }
     pub fn run(&mut self, input: &Value, hosts: &[Value]) -> Data {
         let op = string(&input["op"]);
         if op == "googleMaps" {
@@ -840,6 +1054,7 @@ impl State {
         }
         // Un échec de lecture ou un second aperçu invalide la confirmation précédente.
         let pending = self.pending.take();
+        let next_codes = self.next_codes.take();
         let raw = prefs::site_data()?;
         let mut cfg = current(raw.as_deref())?;
         if self
@@ -867,28 +1082,12 @@ impl State {
                 result["export"] = json!(serde_json::to_string_pretty(&cfg).map_err(|_| INVALID)?)
             }
             "importPlaces" => {
-                self.pending = None;
-                #[cfg(windows)]
+                #[cfg(any(windows, test))]
                 {
-                    let path = crate::native::pick("portable")?;
-                    let text = crate::desktop::import(&path)?;
                     let mode = input["mode"].as_str().unwrap_or("complete");
-                    let value = merge::combine_with(&cfg, &[&text], mode, |catalog| {
-                        read_units(catalog);
-                        if let Some(status) = catalog.directory_status() {
-                            note.push_str(status);
-                        }
-                    })?;
-                    if value == cfg {
-                        if !note.is_empty() {
-                            note.push(' ');
-                        }
-                        note.push_str("Le référentiel reste identique avec cette stratégie. Aucun changement à confirmer.")
-                    } else {
-                        self.pending = Some((cfg.clone(), value))
-                    }
+                    note = self.import(&cfg, &choose()?, mode, hosts, read_units)?;
                 }
-                #[cfg(not(windows))]
+                #[cfg(not(any(windows, test)))]
                 return Err("Import réservé à Windows.".into());
             }
             "restorePlaces" => {
@@ -937,13 +1136,22 @@ impl State {
                     );
                 }
                 check(&after)?;
-                if crate::master::writable() {
-                    unambiguous(&after)?;
-                    crate::master::save(&[("sites", &after)])?;
+                let saved = if crate::master::writable() {
+                    unambiguous(&after)
+                        .and_then(|_| crate::master::save(&[("sites", &after)]).map(|_| ()))
                 } else {
-                    prefs::save_site_data(raw.as_deref(), &json!({"domain":crate::enterprise::active().domain,"lab0":crate::enterprise::active().lab0,"data":after}).to_string())?;
+                    prefs::save_site_data(raw.as_deref(), &json!({"domain":crate::enterprise::active().domain,"lab0":crate::enterprise::active().lab0,"data":after}).to_string()).map(|_| ())
+                };
+                if let Err(e) = saved {
+                    // Un refus d’écriture passager garde l’aperçu confirmable.
+                    self.pending = Some((before, after));
+                    self.next_codes = next_codes;
+                    return Err(e);
                 }
                 self.previous = Some((after.clone(), before));
+                if let Some(codes) = next_codes {
+                    self.codes = codes;
+                }
                 cfg = after;
                 result["savedSites"] = cfg.clone();
                 note = if crate::master::writable() {
@@ -1003,7 +1211,7 @@ impl State {
             if self.previous.is_some() {
                 html.push_str(r#"<div class="actions"><button class="outline" data-op="restorePlaces">Revoir la version précédente</button></div>"#);
             }
-            html.push_str(r#"<form class="ws-row"><label class="field"><span>Fusion des sites</span><select name="mode"><option value="complete">Compléter les champs vides et les alias</option><option value="keep">Garder les fiches existantes</option><option value="replace">Remplacer les fiches en conflit</option><option value="all">Remplacer tout le référentiel</option></select></label><button class="outline" data-op="importPlaces">Importer des sites</button><button class="outline" data-op="exportPlaces">Exporter les sites</button><button class="link" data-op="defaultPlaces">Rétablir les lieux d’origine</button></form><details><summary>Formats et règles d’import</summary><small>Choisissez un export WAPTEXT, une configuration JSON de sites et de préproduction, un référentiel de codes ou un CSV de sites et communes. Les noms et les alias doivent correspondre littéralement ou partager un code unique. Les trois premières options ajoutent les nouveaux lieux. Le CSV conserve les codes et les règles des lieux reconnus. Si la préproduction est sans parent, vérifiez le rattachement au siège unique. Son code peut être déduit du début du nom. Les motifs, chemins d’annuaire et contacts sont exclus.</small></details>"#);
+            html.push_str(r#"<form class="ws-row"><label class="field"><span>Fusion des sites</span><select name="mode"><option value="complete">Compléter les champs vides et les alias</option><option value="keep">Garder les fiches existantes</option><option value="replace">Remplacer les fiches en conflit</option><option value="all">Remplacer tout le référentiel</option></select></label><button class="outline" data-op="importPlaces">Importer des sites</button><button class="outline" data-op="exportPlaces">Exporter les sites</button><button class="link" data-op="defaultPlaces">Rétablir les lieux d’origine</button></form><details><summary>Formats et règles d’import</summary><small>Choisissez un export WAPTEXT, une configuration JSON de sites et de préproduction, un référentiel de codes ou un CSV de sites et communes. Les noms et les alias se correspondent sans tenir compte de la casse, des accents, des espaces ni de la ponctuation. Un code unique suffit aussi. Les trois premières options ajoutent les nouveaux lieux. Le CSV conserve les codes et les règles des lieux reconnus. Si la préproduction est sans parent, vérifiez le rattachement au siège unique. Son code peut être déduit du début du nom. Les motifs, chemins d’annuaire et contacts ne sont jamais enregistrés.</small></details>"#);
             if let Some(seed) = copy {
                 html.push_str(r#"<details open><summary>Dupliquer le lieu</summary>"#);
                 editor(&mut html, &seed, "new");
@@ -1105,6 +1313,207 @@ impl State {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::cell::RefCell;
+    thread_local! {
+        // Fichier fictif rendu à la place du sélecteur Windows.
+        pub(super) static FILE: RefCell<String> = const { RefCell::new(String::new()) };
+    }
+    // Exemple de docs/CONFIGURATION.md, « Rattacher la préproduction au siège ».
+    const PLACES: &str = "Type;Id;VilleId;Nom;Alias;Latitude;Longitude\nVille;;;Village;;;\nSite;;Village;Lilas;Campus|Siège;46.5;2.5\nSite;;Village;Atelier Ouest;Rivage Bleu;46.7;2.1\nSite;;Village;Montagne;Alpage;46.8;2.2";
+    const CODES: &str = r#"{"CONF":[{"PreprodSite":"004"}],
+        "TAGS":[{"Site":"004_PREPROD","Tag":"ZX"},{"Site":"Rivage *","Tag":"QZ"}],
+        "NameCatalogue":[{"Site":"QZ","Service":"024"}]}"#;
+
+    /// Sites et lieux ouvert sur une liste vide, comme au premier lancement.
+    struct Screen {
+        state: State,
+        hosts: Vec<Value>,
+    }
+    impl Screen {
+        fn open() -> Self {
+            prefs::memory_sites(&json!({"format":FMT,"places":[]}));
+            Self {
+                state: State::default(),
+                hosts: vec![],
+            }
+        }
+        fn play(&mut self, op: &str) -> String {
+            let input = json!({"op":op,"mode":"complete"});
+            let reply = self.state.run(&input, &self.hosts).unwrap();
+            string(&reply["html"]).to_owned()
+        }
+        /// Aperçu du fichier, sans confirmation.
+        fn preview(&mut self, text: &str) -> String {
+            FILE.set(text.to_owned());
+            self.play("importPlaces")
+        }
+        fn import(&mut self, text: &str) -> String {
+            let html = self.preview(text);
+            if self.state.pending.is_some() {
+                self.play("applyPlaces");
+            }
+            html
+        }
+        fn list(&self) -> Value {
+            current(prefs::site_data().unwrap().as_deref()).unwrap()
+        }
+        /// Code, services et codes rattachés de chaque lieu.
+        fn codes(&self) -> BTreeMap<String, Value> {
+            let list = self.list();
+            let rows = list["places"].as_array().unwrap();
+            let read = |p: &Value| json!([p["code"], p["services"], p["linkedCodes"]]);
+            rows.iter()
+                .map(|p| (string(&p["label"]).to_owned(), read(p)))
+                .collect()
+        }
+    }
+
+    #[test]
+    fn les_codes_par_motif_survivent_aux_deux_ordres_d_import() {
+        let read = |files: [&str; 2]| {
+            let mut screen = Screen::open();
+            let pages = files.map(|text| screen.import(text));
+            (screen.codes(), pages)
+        };
+        let (expected, _) = read([PLACES, CODES]);
+        assert_eq!(expected["Atelier Ouest"], json!(["QZ", ["024"], null]));
+        assert_eq!(expected["Lilas"], json!(["LI", null, ["ZX"]]));
+        let (codes, [first, second]) = read([CODES, PLACES]);
+        assert_eq!(codes, expected);
+        assert!(first.contains("Les règles de ce fichier leur seront appliquées."));
+        assert!(second.contains("Codes importés plus tôt appliqués à ces lieux."));
+        // Un code deviné et un lieu sans code se lisent avant la confirmation.
+        assert!(second.contains("Code LI déduit du nom du siège."));
+        assert!(second.contains("1 lieu sans code de site."));
+    }
+
+    #[test]
+    fn un_code_corrige_a_la_main_survit_au_reimport_des_lieux() {
+        for files in [[PLACES, CODES], [CODES, PLACES]] {
+            let mut screen = Screen::open();
+            for text in files {
+                screen.import(text);
+            }
+            let list = screen.list();
+            let mut rows = list["places"].as_array().unwrap().iter();
+            let i = rows.position(|p| p["label"] == "Atelier Ouest").unwrap();
+            let form = json!({"op":"editPlace","key":i.to_string(),"label":"Atelier Ouest","town":"Village",
+                "aliases":"Rivage Bleu","lat":"46.7","lon":"2.1","code":"XX"});
+            screen.state.run(&form, &[]).unwrap();
+            screen.play("applyPlaces");
+            let html = screen.import(PLACES);
+            assert!(html.contains("Aucun changement à confirmer."));
+            assert_eq!(screen.codes()["Atelier Ouest"], json!(["XX", ["024"], null]));
+        }
+    }
+
+    #[test]
+    fn les_codes_seuls_attendent_les_lieux() {
+        let mut screen = Screen::open();
+        let html = screen.import(r#"{"TAGS":[{"Site":"Rivage *","Tag":"QZ"}]}"#);
+        assert!(html.contains("Importez maintenant les lieux."));
+        assert!(!html.contains("applyPlaces"), "rien à confirmer");
+        screen.import(PLACES);
+        assert_eq!(screen.codes()["Atelier Ouest"][0], "QZ");
+        // Le motif désigne aussi ce nouveau lieu. Il garde sa propre fiche.
+        let html = screen.import("Site;Alias\nPort;Rivage Vert");
+        assert_eq!(screen.codes()["Port"][0], json!(null));
+        assert!(html.contains("1 lieu sans code de site."));
+    }
+
+    #[test]
+    fn un_apercu_abandonne_ou_une_liste_modifiee_oublie_les_codes() {
+        // Codes refusés par l’opérateur.
+        let mut screen = Screen::open();
+        screen.preview(CODES);
+        screen.play("cancelPlaces");
+        let html = screen.import(PLACES);
+        assert!(!html.contains("Codes importés plus tôt"));
+        assert!(html.contains("3 lieux sans code de site."));
+        assert!(!screen.codes().contains_key("Préproduction"));
+        // Fiche corrigée à la main entre les deux fichiers.
+        let mut screen = Screen::open();
+        screen.import(CODES);
+        let form = json!({"op":"editPlace","key":"0","label":"Pilote","code":"ZY","siteType":"preprod"});
+        screen.state.run(&form, &[]).unwrap();
+        screen.play("applyPlaces");
+        let html = screen.import(PLACES);
+        assert!(html.contains("non appliqués. La liste a changé depuis leur import."));
+        let codes = screen.codes();
+        assert_eq!(codes["Pilote"][0], "ZY");
+        assert_eq!(codes["Lilas"], json!([null, null, null]), "aucun code deviné");
+        // Le même fichier de codes, redonné après les lieux, les complète.
+        screen.import(r#"{"TAGS":[{"Site":"Rivage *","Tag":"QZ"}]}"#);
+        assert_eq!(screen.codes()["Atelier Ouest"][0], "QZ");
+    }
+
+    #[test]
+    fn un_mauvais_fichier_de_lieux_ne_perd_pas_les_codes() {
+        let mut screen = Screen::open();
+        screen.import(CODES);
+        screen.preview("Site;Alias\nAutre;Essai");
+        screen.play("cancelPlaces");
+        FILE.set("illisible".into());
+        let input = json!({"op":"importPlaces","mode":"complete"});
+        assert!(screen.state.run(&input, &[]).is_err());
+        screen.import(PLACES);
+        assert_eq!(screen.codes()["Atelier Ouest"][0], "QZ");
+    }
+
+    #[test]
+    fn des_regles_ambigues_ne_bloquent_pas_l_import_des_lieux() {
+        let mut screen = Screen::open();
+        screen.import(
+            r#"{"CONF":[{"PreprodSite":"004"}],"TAGS":[{"Site":"004_PREPROD","Tag":"ZX"},
+            {"Site":"Rivage *","Tag":"QZ"},{"Site":"Alpage*","Tag":"QZ"}]}"#,
+        );
+        let html = screen.import(PLACES);
+        assert!(html.contains("non appliqués. Plusieurs lieux ou codes correspondent"));
+        let codes = screen.codes();
+        assert_eq!(codes.len(), 4);
+        assert_eq!(codes["Lilas"], json!([null, null, null]), "aucun code deviné");
+    }
+
+    #[test]
+    fn les_codes_lus_dans_l_annuaire_ne_dependent_pas_de_l_ordre() {
+        let codes = json!({
+            "OUSite":[{"Nom":"Groupe","OU":"OU=Groupe,DC=example,DC=invalid"}],
+            "TAGS":[{"Site":"PREPROD","Tag":"ZX"}]
+        })
+        .to_string();
+        let read = |files: [&str; 2]| {
+            let mut list = json!({"format":FMT,"places":[]});
+            let mut state = State::default();
+            for text in files {
+                state
+                    .import(&list, text, "complete", &[], |catalog| {
+                        catalog.discover("example.invalid", "", |_, _| {
+                            Ok(vec![vec![
+                                "Atelier OuestMN".into(),
+                                "Lilas-KZ".into(),
+                                "MontagneGH".into(),
+                            ]])
+                        })
+                    })
+                    .unwrap();
+                // Confirmation, sans écrire de fichier.
+                list = state.pending.take().unwrap().1;
+                if let Some(codes) = state.next_codes.take() {
+                    state.codes = codes;
+                }
+            }
+            ["Lilas", "Atelier Ouest", "Montagne"].map(|name| {
+                let rows = list["places"].as_array().unwrap();
+                let p = rows.iter().find(|p| p["label"] == name).unwrap();
+                (string(&p["code"]).to_owned(), p["linkedCodes"].clone())
+            })
+        };
+        let expected = [("KZ", json!(["ZX"])), ("MN", json!(null)), ("GH", json!(null))]
+            .map(|(code, links)| (code.to_owned(), links));
+        assert_eq!(read([PLACES, &codes]), expected);
+        assert_eq!(read([&codes, PLACES]), expected);
+    }
+
     #[test]
     fn differences_independantes_de_l_ordre_et_reprise() {
         let mut state = State::default();
@@ -1360,6 +1769,111 @@ mod tests {
         assert_eq!(hosts[2]["siteOrigin"], "Nom du poste");
     }
     #[test]
+    fn le_siege_importe_garde_le_code_lu_sur_son_ou() {
+        let map = "Site;Alias;Commune;Latitude site;Longitude site\nMarbre;Siège;Ville;46,5;3";
+        let rules = json!({"TAGS":[{"Site":"PREPROD","Tag":"ZX"}]}).to_string();
+        let places =
+            prepare_import(&json!({"format":FMT,"places":[]}), &[map], "complete").unwrap();
+        let hosts = vec![json!({"businessSite":"KZ","ouSite":"KZ","siteLabelOU":"Marbre"}); 40];
+        assert_eq!(unmapped(&places, &hosts).len(), 0);
+        let next = merge::combine_with(&places, &[&rules], "complete", &hosts, |_| {}).unwrap();
+        assert_eq!(unmapped(&next, &hosts).len(), 0, "{}", next["places"]);
+        assert_eq!(linked_codes(&next).unwrap()["ZX"], "KZ");
+    }
+    #[test]
+    fn le_retrait_du_lien_de_preproduction_survit_a_l_import_suivant() {
+        let rules = json!({"TAGS":[{"Site":"PREPROD","Tag":"ZX"}]}).to_string();
+        let first = prepare_import(
+            &json!({"format":FMT,"places":[]}),
+            &["Site;Alias\nMarbre;Siège", &rules],
+            "complete",
+        )
+        .unwrap();
+        assert_eq!(linked_codes(&first).unwrap()["ZX"], "MA");
+        // « Codes rattachés à ce site » vidé : « Laissez vide pour ne rien regrouper ».
+        let split = edited(
+            first,
+            &json!({"key":"0","label":"Marbre","aliases":"Siège","code":"MA","siteType":"","linkedCodes":""}),
+        )
+        .unwrap();
+        let hosts = [json!({"businessSite":"ZX"}), json!({"businessSite":"MA"})];
+        assert_eq!(counts(&split, &hosts).get("ZX"), Some(&1));
+        // Nouveau fichier d’agences, sans rapport avec la préproduction.
+        let next = prepare_import(&split, &["Site;Alias\nAgence;Quai"], "complete").unwrap();
+        assert_eq!(counts(&next, &hosts).get("ZX"), Some(&1), "{}", next["places"]);
+    }
+    #[test]
+    fn le_retrait_de_la_preproduction_tient_avec_d_autres_codes_rattaches() {
+        let form = |codes: &str| json!({"key":"0","label":"Marbre","aliases":"Siège","code":"MA","siteType":"","linkedCodes":codes});
+        let rules = json!({"TAGS":[{"Site":"PREPROD","Tag":"ZX"}]}).to_string();
+        let first = prepare_import(
+            &json!({"format":FMT,"places":[]}),
+            &["Site;Alias\nMarbre;Siège", &rules],
+            "complete",
+        )
+        .unwrap();
+        let several = edited(first, &form("BB | ZX")).unwrap();
+        let split = edited(several, &form("BB")).unwrap();
+        for raw in ["Site;Alias\nAgence;Quai", rules.as_str()] {
+            let next = prepare_import(&split, &[raw], "complete").unwrap();
+            assert_eq!(next["places"][0]["linkedCodes"], json!(["BB"]), "{raw}");
+        }
+        // Le bandeau permet toujours de revenir en arrière.
+        let mut none = edited(split, &form("")).unwrap();
+        assert_eq!(none["places"][0]["linkedCodes"], json!([]));
+        none["places"][0]["lat"] = json!(46.5);
+        none["places"][0]["lon"] = json!(3.0);
+        let options = preprod_choice(&none, &bindings(&none, &[]), None).unwrap();
+        assert_eq!(options, r#"<option value="MA">MA · Marbre</option>"#);
+        let back = preprod_choice(&none, &bindings(&none, &[]), Some("MA")).unwrap();
+        assert_eq!(back["places"][0]["linkedCodes"], json!(["ZX"]));
+    }
+    #[test]
+    fn un_ecart_explique_par_le_rattachement_n_est_plus_signale() {
+        let cfg = sample_links(); // BB → AA
+        let mut hosts = [
+            ("P123456BB123000", "AA"),
+            ("P123456AA123000", "BB"),
+            ("P123456AA123001", "CC"),
+        ]
+        .map(|(name, unit)| json!({"name":name,"ou":format!("OU=Lieu-{unit},OU=Sites,DC=test")}));
+        for h in &mut hosts {
+            crate::sites::annotate(h);
+        }
+        let issues = |list: &[Value]| {
+            list.iter()
+                .map(|h| string(&h["siteIssue"]).to_owned())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(issues(&hosts), ["Écart nom / OU"; 3]);
+        enrich_with(&cfg, &mut hosts);
+        assert_eq!(issues(&hosts), ["", "", "Écart nom / OU"]);
+        // Le retrait du lien rend l’écart observé.
+        let mut without = cfg.clone();
+        without["places"][0].as_object_mut().unwrap().remove("linkedCodes");
+        refresh(&without, &mut hosts);
+        assert_eq!(issues(&hosts), ["Écart nom / OU"; 3]);
+    }
+    #[test]
+    fn un_site_ad_en_minuscules_rejoint_le_meme_lieu_que_la_carte() {
+        let cfg = json!({"format":FMT,"places":[
+            {"label":"Centre","town":"Ville","aliases":[],"code":"NORD","lat":45.7,"lon":4.8}
+        ]});
+        let mut hosts = ["Nord", "Nord", "NORD"].map(|site| json!({"name":"PC","site":site}));
+        for h in &mut hosts {
+            crate::sites::annotate(h);
+        }
+        enrich_with(&cfg, &mut hosts);
+        let (places, _) = resolve(&cfg, &hosts);
+        let map = crate::studio::terrain::State::default()
+            .update(&json!({"op":"focus","key":"NORD"}), &hosts, &[], &places, "")
+            .unwrap();
+        assert_eq!(map["focus"], json!([0, 1, 2]));
+        assert_eq!(unmapped(&cfg, &hosts), Vec::<usize>::new());
+        assert_eq!(counts(&cfg, &hosts)["NORD"], 3);
+        assert!(hosts.iter().all(|h| h["siteTown"] == "Ville"));
+    }
+    #[test]
     fn reject_ambiguous_chained_or_invalid_links() {
         let cfg = sample_links();
         for (index, bad) in [
@@ -1398,9 +1912,10 @@ mod tests {
             assert!(html.contains(r#"name="linkedCodes" value="BB | CC""#));
         }
         form["linkedCodes"] = json!("");
-        assert!(edited(cfg, &form).unwrap()["places"][0]
-            .get("linkedCodes")
-            .is_none());
+        assert_eq!(
+            edited(cfg, &form).unwrap()["places"][0]["linkedCodes"],
+            json!([])
+        );
     }
 
     #[test]
@@ -1477,5 +1992,25 @@ mod tests {
         html.clear();
         changes(&mut html, &changed, &initial);
         assert!(html.contains("service 008") && !html.contains("service à préciser"));
+    }
+
+    #[test]
+    fn un_refus_d_ecriture_garde_l_apercu_du_lieu() {
+        let Some(dossier) = crate::master::dossier_portable(
+            "studio::locations::tests::un_refus_d_ecriture_garde_l_apercu_du_lieu",
+            r#"{"format":"WAPTEXT-Master-2","server":"https://demo.invalid"}"#,
+        ) else {
+            return;
+        };
+        let mut state = State::default();
+        state.run(&json!({"op":"open"}), &[]).unwrap();
+        state.run(&json!({"op":"editPlace","key":"new","label":"Antenne Nord","town":"Exemple","code":"ZN","aliases":"Nord|AN","linkedCodes":"","siteType":"site","lat":"46.5","lon":"2.5"}), &[]).unwrap();
+        let autre = std::fs::File::open(dossier.join("WAPTEXT-Master.json")).unwrap();
+        autre.lock().unwrap();
+        let refus = state.run(&json!({"op":"applyPlaces"}), &[]).unwrap_err();
+        assert!(refus.contains("Réessayez"));
+        autre.unlock().unwrap();
+        drop(autre);
+        state.run(&json!({"op":"applyPlaces"}), &[]).unwrap();
     }
 }

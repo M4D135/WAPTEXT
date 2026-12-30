@@ -1,12 +1,15 @@
 //! Le même contrôleur, le même GUID et la même valeur sont exigés entre
 //! aperçu et confirmation. Pas de nouvelle tentative après envoi.
 use super::super::{
-    account_edit::{phones, schema, technical, unit_dn, Plan, STALE},
+    account_edit::{phones, schema, technical, unit_dn, Plan, STALE, UNVERSIONED},
     active,
     browse::{self, Kind},
+    field::{verifiable, Property},
     membership as guards, system, Data, Result,
 };
 use super::{
+    api::{ldap_rename_ext_sW, HSTRING, LDAP_SCOPE_ONELEVEL, LDAP_SCOPE_SUBTREE},
+    field::{readable, Definition},
     group_lifecycle::{
         add_fields, can_create, cancelled, exists, invocation, literal, one, ou_denial,
     },
@@ -15,10 +18,6 @@ use super::{
     Entry, Session, EFFECTIVE,
 };
 use serde_json::json;
-use windows::core::HSTRING;
-use windows::Win32::Networking::Ldap::{
-    ldap_rename_ext_sW, LDAP_SCOPE_ONELEVEL, LDAP_SCOPE_SUBTREE,
-};
 
 type Check<'a> = dyn Fn() -> Result<()> + 'a;
 const DENIED: &str = "Délégation non confirmée pour cette modification dans l’annuaire.";
@@ -35,7 +34,7 @@ impl Entry {
         if !phones::multiple(attr) {
             return self.get(attr);
         }
-        use windows::Win32::Networking::Ldap::{ldap_count_valuesW, ldap_get_valuesW};
+        use super::api::{ldap_count_valuesW, ldap_get_valuesW};
         unsafe {
             let ptr = ldap_get_valuesW(self.0, self.1, &HSTRING::from(attr));
             if ptr.is_null() {
@@ -65,7 +64,7 @@ fn usn(e: &Entry) -> Result<u64> {
         .parse::<u64>()
         .ok()
         .filter(|n| *n != 0)
-        .ok_or_else(|| STALE.into())
+        .ok_or_else(|| UNVERSIONED.into())
 }
 
 fn parent(session: &Session, p: &Plan<'_>, check: &Check, creating: bool) -> Result<(String, u64)> {
@@ -315,12 +314,16 @@ fn read_target(
         }
         Ok((entry.contact(p.attribute)?, usn(entry)?))
     })?;
+    if !after && t.kind == Kind::Group {
+        membership::parents(session, t, check)?;
+    }
     if !after
         && values.0.is_empty()
         && (phones::multiple(p.attribute) || technical(p.attribute).is_some())
     {
         // Une réponse par tranches peut sembler vide sous le nom sans
-        // suffixe. Confirmer l’absence avant un premier ajout.
+        // suffixe. Ce filtre écarte ce cas et une révision différente, mais
+        // il vaut aussi pour une valeur masquée. preflight() vérifie ce droit.
         one(
             session,
             t.dn,
@@ -429,9 +432,8 @@ fn link(session: &Session, p: &Plan<'_>, check: &Check, after: bool) -> Result<(
     )
 }
 
-fn technical_schema(session: &Session, key: &str, check: &Check) -> Result<schema::Bounds> {
-    let (name, _) = technical(key).ok_or(schema::INVALID)?;
-    let base = one(
+fn schema_base(session: &Session, check: &Check) -> Result<String> {
+    one(
         session,
         "",
         "(objectClass=*)",
@@ -453,12 +455,48 @@ fn technical_schema(session: &Session, key: &str, check: &Check) -> Result<schem
             )?;
             Ok(schema)
         },
-    )?;
+    )
+}
+
+/// Identifiants d’un champ courant de la fiche. Un schéma illisible laisse son
+/// droit de lecture indéterminé, sans empêcher la correction.
+fn common_property(session: &Session, name: &str, check: &Check) -> Result<Option<Property>> {
+    let found = schema_base(session, check).and_then(|base| {
+        let filter = format!(
+            "(&(objectClass=attributeSchema)(lDAPDisplayName={}))",
+            literal(name)
+        );
+        let keys = ["schemaIDGUID", "attributeSecurityGUID"];
+        let mut found = Vec::new();
+        session.visit(&base, &filter, &keys, LDAP_SCOPE_ONELEVEL, check, |entry| {
+            found.push(property(entry));
+            Ok(found.len() < 2)
+        })?;
+        Ok(found)
+    });
+    check()?;
+    Ok(match found.unwrap_or_default().as_mut_slice() {
+        [single] => single.take(),
+        _ => None,
+    })
+}
+
+// Le témoin est demandé dans la même recherche. Il distingue un champ absent
+// du schéma d’un schéma illisible pour ce compte.
+pub(super) fn technical_schema(
+    session: &Session,
+    key: &str,
+    check: &Check,
+) -> Result<std::result::Result<Definition, schema::Refusal>> {
+    let (name, _) = technical(key).ok_or(schema::INVALID)?;
+    let base = schema_base(session, check)?;
     let filter = format!(
-        "(&(objectClass=attributeSchema)(lDAPDisplayName={}))",
-        literal(name)
+        "(&(objectClass=attributeSchema)(|(lDAPDisplayName={})(lDAPDisplayName={})))",
+        literal(name),
+        schema::WITNESS
     );
-    let mut bounds = None;
+    let mut found = None;
+    let mut witness = false;
     session.visit(
         &base,
         &filter,
@@ -475,19 +513,42 @@ fn technical_schema(session: &Session, key: &str, check: &Check) -> Result<schem
             "searchFlags",
             "rangeLower",
             "rangeUpper",
+            "schemaIDGUID",
+            "attributeSecurityGUID",
         ],
         LDAP_SCOPE_ONELEVEL,
         check,
         |entry| {
-            if bounds.is_some() {
-                return Err(schema::INVALID.into());
+            if entry
+                .get("lDAPDisplayName")?
+                .eq_ignore_ascii_case(schema::WITNESS)
+            {
+                witness = true;
+            } else if found.is_some() {
+                found = Some(Err(schema::Refusal::Unclear));
+            } else {
+                found = Some(schema::Bounds::read(&base, name, |key| entry.get(key)).map(
+                    |bounds| Definition {
+                        bounds,
+                        property: property(entry),
+                    },
+                ));
             }
-            bounds = Some(schema::Bounds::read(&base, name, |key| entry.get(key))?);
             Ok(true)
         },
     )?;
     check()?;
-    bounds.ok_or_else(|| schema::INVALID.into())
+    Ok(schema::conclude(found, witness))
+}
+
+fn property(entry: &Entry) -> Option<Property> {
+    let guid = |raw: &[u8]| <[u8; 16]>::try_from(raw).ok().filter(|v| *v != [0; 16]);
+    let id = guid(&entry.bytes("schemaIDGUID").ok()??)?;
+    let set = match entry.bytes("attributeSecurityGUID").ok()? {
+        Some(raw) => Some(guid(&raw)?),
+        None => None,
+    };
+    Some(Property { id, set })
 }
 
 fn preflight(session: &Session, p: &Plan<'_>, operator: &Operator<'_>, check: &Check) -> Data {
@@ -496,17 +557,32 @@ fn preflight(session: &Session, p: &Plan<'_>, operator: &Operator<'_>, check: &C
     let (id, previous, version) = if let Some(ref target) = p.object {
         // Même chemin à l'aperçu et juste avant l'envoi. Aucune valeur
         // technique n'est lue sans validation du schéma sur cette session.
-        let limits = if technical(p.attribute).is_some() {
-            let limits = technical_schema(session, p.attribute, check)?;
-            limits.check(p.value)?;
-            Some(limits)
+        let definition = if technical(p.attribute).is_some() {
+            let definition = technical_schema(session, p.attribute, check)??;
+            definition.bounds.check(p.value)?;
+            Some(definition)
         } else {
             None
         };
         let (before, version) = read_target(session, p, operator, check, false)?;
-        if let Some(limits) = limits {
-            limits.check(&before)?;
-        }
+        // Une valeur masquée ressemble à une absence. La compléter ou la
+        // remplacer se ferait sans connaître ce qui existe déjà.
+        let property = match definition {
+            Some(definition) => {
+                definition
+                    .bounds
+                    .check(&before)
+                    .map_err(|issue| format!("Valeur actuelle non modifiable ici. {issue}"))?;
+                definition.property
+            }
+            None if before.is_empty() && p.destination.is_none() => {
+                common_property(session, p.attribute, check)?
+            }
+            None => None,
+        };
+        verifiable(&before, || {
+            readable(session, target, property.as_ref(), check)
+        })?;
         (target.id.to_owned(), before, version)
     } else {
         if exists(

@@ -342,6 +342,12 @@ fn direct_groups_compare_distinct_accounts_by_full_dn_on_the_open_sheet() {
 
 #[test]
 fn forgetting_the_session_discards_the_group_reference() {
+    use crate::studio::Studio;
+    for forget in [Studio::forget as fn(&mut Studio), Studio::change_context] {
+        discards_the_group_reference(forget);
+    }
+}
+fn discards_the_group_reference(forget: fn(&mut crate::studio::Studio)) {
     let mut studio = crate::studio::Studio::default();
     let req = |form: Value| json!({"module":"Annuaire","revision":4,"selected":[],"form":form});
     let row = account(false);
@@ -361,7 +367,7 @@ fn forgetting_the_session_discards_the_group_reference() {
     let show = req(json!({"op":"comparison"}));
     let before = studio.run(&show, &[], 4, &mut no_network).unwrap();
     assert!(field(&before, "html").contains(field(&row, "dn")));
-    studio.forget();
+    forget(&mut studio);
     let after = studio.run(&show, &[], 4, &mut no_network).unwrap();
     assert!(!field(&after, "html").contains(field(&row, "dn")));
 }
@@ -1118,6 +1124,7 @@ fn arbre_synthetique() {
         views["locked"] = view;
         group_views(&mut views);
         desk::tests::fixtures(&mut views);
+        account_edit::tests::reading::fixtures(&mut views);
         let output = std::path::PathBuf::from(path).with_file_name("arbre-ad.json");
         std::fs::write(output, views.to_string()).unwrap();
     }
@@ -1418,6 +1425,38 @@ fn native_password_cancellation_preserves_the_card_without_exposing_state() {
         local(&mut state, json!({"op":"peek","key":"0"}), &[]);
         assert!(state.recovery_request(&input).is_err());
         account_panel(&mut state, &row);
+    }
+}
+
+#[test]
+fn a_group_outside_the_branch_does_not_question_a_verified_reset() {
+    let mut row = account(false);
+    row["pwdStamp"] = json!("134000000000000006");
+    // La fiche relue est à jour, avec une liste de groupes partielle.
+    let mut fresh = row.clone();
+    fresh["pwdStamp"] = json!("0");
+    fresh["groupsPartial"] = json!(true);
+    for current in [true, false] {
+        let mut state = State::default();
+        account_panel(&mut state, &row);
+        let mut reread = fresh.clone();
+        if !current {
+            reread["pwdStamp"] = row["pwdStamp"].clone();
+        }
+        let view = state
+            .run(&json!({"op":"passwordReset"}), &[], &[], &mut |q| {
+                if q["action"] == "DirectoryPassword" {
+                    return Ok(json!({"id":row["id"],"verified":true,"mustChange":true,
+                        "message":"Mot de passe vérifié."}));
+                }
+                Ok(json!({"op":q["op"],"rows":[reread],"partial":true}))
+            })
+            .unwrap();
+        assert_eq!(view["verified"], current, "{}", view["message"]);
+        assert_eq!(
+            field(&view, "message").contains("ne concorde pas encore"),
+            !current
+        );
     }
 }
 

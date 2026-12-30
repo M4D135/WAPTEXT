@@ -71,7 +71,7 @@ fn key(v: &Value) -> Result<usize, String> {
     field(v, "key").parse().map_err(|_| STALE.to_string())
 }
 fn stamp() -> String {
-    let now = OffsetDateTime::now_utc();
+    let now = crate::clock::utc();
     let t = now.to_offset(time::UtcOffset::current_local_offset().unwrap_or(time::UtcOffset::UTC));
     let zone = if t.offset().is_utc() { " UTC" } else { "" };
     format!(
@@ -519,7 +519,7 @@ pub struct State {
     primary_observations: groups::PrimaryObservations,
     retirement: Option<retirement::Report>,
     edit_plan: Option<account_edit::Draft>,
-    recent_ous: BTreeMap<String, std::time::Instant>,
+    recent_ous: BTreeMap<String, crate::clock::Instant>,
     group_plan: Option<group_lifecycle::Draft>,
     pair: [Option<Value>; 2],
     groups: String,
@@ -1009,6 +1009,15 @@ impl State {
             "adPolicy" => self.account_policy(input, query)?,
             "adPolicyCompare" => self.compare_policy(input)?,
             "adDelegation" => response["acl"] = self.read_delegation(input, query)?,
+            "adFieldRead" => {
+                let reading = self.read_field(input, query)?;
+                let (message, established) = account_edit::reading::notice(&reading);
+                response["message"] = json!(message);
+                if !established {
+                    response["verified"] = json!(false);
+                }
+                response["fieldRead"] = reading;
+            }
             "adHealthLive" => {
                 response["health"] = health_sources.ok_or(STALE)?.run(input, query)?
             }
@@ -1037,7 +1046,7 @@ impl State {
                 self.pair[usize::from(op == "compareB")] = Some(json!({
                     "id":row["id"], "name":row["name"], "kind":row["kind"], "dn":row["dn"],
                     "groups":row["groups"], "groupsPartial":row["groupsPartial"],
-                    "localDate":row["localDate"]
+                    "groupsDoubt":row["groupsDoubt"], "localDate":row["localDate"]
                 }));
                 if self.pair.iter().all(Option::is_some) {
                     self.tab = "comparison"
@@ -1192,14 +1201,23 @@ impl State {
             self.health_sources = values
                 .get("health")
                 .and_then(health::live::Selection::capture);
+            // Lectures ponctuelles. Seul le rendu les a reçues.
             values.remove("health");
             values.remove("acl");
+            values.remove("fieldRead");
         }
         Ok(response)
     }
     fn visible_observations(&self, index: &Index, selected: &[usize]) -> Vec<usize> {
         index.observations(selected, &self.observations, self.observed_login.as_deref())
     }
+}
+/// Relevé de liens où une absence ne prouve rien, parce que la liste est
+/// incomplète, masquée ou que son droit de lecture reste indéterminé.
+fn uncertain(row: &Value, key: &str) -> bool {
+    row[format!("{key}Partial")] != false
+        || !row[key].is_array()
+        || row[format!("{key}Doubt")].is_string()
 }
 fn kind(v: &Value) -> &'static str {
     match field(v, "kind") {

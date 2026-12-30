@@ -90,6 +90,9 @@
   ['Annuaire','adBuilder','Assistant de filtre LDAP','#Annuaire .ad-builder',''],
   ['Annuaire','adRights','Droits nécessaires par opération','#Annuaire .ad-rights',''],
   ['Annuaire','directoryEdit','Corriger les champs de la fiche','#Annuaire .ad-directoryEdit,#Annuaire [data-op=prepareDirectoryEdit],#Annuaire [data-op=directoryEdit],#Annuaire [data-op=adPrepareDraft],#Annuaire [data-op=adDraftNext]','Studio.prepareDirectoryEdit Studio.directoryEdit Studio.adPrepareDraft Studio.adDraftNext'],
+  ['Annuaire','technicalEdit','Corriger les champs techniques','#Annuaire .ad-technical-edit'],
+  ['Annuaire','adFieldRead','Relire un champ technique','#Annuaire .ad-field-read','Studio.adFieldRead'],
+  ['Annuaire','adGestures','Actions possibles sur un compte','#Annuaire .ad-gestures'],
   ['Annuaire','accountDisable','Désactiver un compte','#Annuaire .ad-accountDisable,#Annuaire [data-op=prepareAccountDisable],#Annuaire [data-op=accountDisable]','Studio.prepareAccountDisable Studio.accountDisable'],
   ['Annuaire','accountExpiry','Modifier l’échéance du compte','#Annuaire .ad-accountExpiry,#Annuaire [data-op=prepareAccountExpiry],#Annuaire [data-op=accountExpiry]','Studio.prepareAccountExpiry Studio.accountExpiry'],
   ['Annuaire','accountForceChange','Exiger un nouveau mot de passe','#Annuaire .ad-accountForceChange,#Annuaire [data-op=prepareAccountForceChange],#Annuaire [data-op=accountForceChange]','Studio.prepareAccountForceChange Studio.accountForceChange'],
@@ -113,14 +116,14 @@
   ['Annuaire','groupAdd','Ajouter un membre à un groupe','[data-op=groupAdd],#Annuaire .ad-groupAdd','Studio.groupAdd'],
   ['Annuaire','groupRemove','Retirer un membre d’un groupe','[data-op=groupRemove],[data-op=manageRelation],#Annuaire .ad-groupRemove','Studio.groupRemove Studio.manageRelation'],
   ['Annuaire','passwordChange','Changer le mot de passe d’un compte','[data-op=passwordChange]','Studio.passwordChange'],
-  ['Annuaire','passwordReset','Réinitialiser le mot de passe d’un compte','[data-op=passwordReset]','Studio.passwordReset'],
+  ['Annuaire','passwordReset','Réinitialiser le mot de passe d’un compte','[data-op=passwordReset],#Annuaire .ad-can-reset','Studio.passwordReset'],
   ['Annuaire','nestedGroups','Groupes et membres imbriqués','[data-op=nestedGroups],[data-op=compareNested],[data-op=explainGroup],#Annuaire .ad-explain','Studio.nestedGroups Studio.compareNested Studio.explainGroup'],
   ['Annuaire','lockouts','Diagnostic des verrouillages','#Annuaire .ad-lockouts,[data-op=lockouts]','Studio.lockouts'],
   ['Annuaire','objectHistory','Historique individuel des fiches','#Annuaire .ad-object-history,#Annuaire .ad-timeline','Studio.adTimeline'],
   ['Annuaire','adPerformance','Mesures de la session annuaire','#Annuaire .ad-performance','Studio.adTimingsClear Studio.adTimingsExport'],
   ['Annuaire','records','Relevés et interventions de l’annuaire','[data-op=records],[data-op=saveCard],[data-op=saveSearch],#Annuaire [data-view=Ou][data-key]','Studio.records Studio.saveCard Studio.saveSearch Studio.reopenSearch Studio.checkRecord Studio.recordA Studio.recordB Studio.forgetRecord'],
-  ['Annuaire','enableAccount','Réactiver un compte','[data-op=accountEnable],[data-op=adPlanEnable]','Studio.accountEnable'],
-  ['Annuaire','unlockAccount','Déverrouiller un utilisateur','[data-op=accountUnlock],[data-op=adPlanUnlock]','Studio.accountUnlock'],
+  ['Annuaire','enableAccount','Réactiver un compte','[data-op=accountEnable],[data-op=adPlanEnable],#Annuaire .ad-can-enable','Studio.accountEnable'],
+  ['Annuaire','unlockAccount','Déverrouiller un utilisateur','[data-op=accountUnlock],[data-op=adPlanUnlock],#Annuaire .ad-can-unlock','Studio.accountUnlock'],
   ['Annuaire','move','Déplacement dans l’annuaire','#move,#peFollow,#Annuaire [data-view=Ou][data-key]','Move'],
   ['Annuaire','rename','Exécution du renommage','#rename','Rename'],
   ['Annuaire','copyLaps','Copie du mot de passe géré','#copyLaps','CopyLaps'],
@@ -279,6 +282,12 @@
    if(feature==='adShare'&&!can('adLibrary'))return deny();
    if(['adCensus','adMigration'].includes(feature)&&!can('adIndex'))return deny();
    if(op==='adDelegation'&&!can('privileges'))return deny();
+   // Le catalogue des champs techniques vient de la fiche rendue par Rust.
+   if(!can('technicalEdit')){
+    const names=[...document.querySelectorAll('#Annuaire option.ad-technical-edit')].map(o=>o.value);
+    if(op==='prepareDirectoryEdit'&&names.includes(params.form?.field)||
+     op==='directoryEdit'&&document.querySelector('#Annuaire .ad-technical-edit[data-op=directoryEdit]'))return deny()
+   }
    if(op==='groupLookup'&&!can('groupAdd')&&!can('groupRemove'))return deny();
    // Historique et favoris partagent leurs commandes avec les lectures ordinaires.
    if(!can('ldapSearch')&&['historyItem','reopenSearch','refresh','saveSearch'].includes(op)){

@@ -10,6 +10,9 @@ mod glpi;
 mod headquarters;
 mod naming;
 #[cfg(all(windows, not(test)))]
+#[path = "../../Rust/src/directory/ldap/api.rs"]
+mod api;
+#[cfg(all(windows, not(test)))]
 #[path = "../../Rust/src/directory/ldap/reader.rs"]
 mod reader;
 #[cfg(any(not(windows), test))]
@@ -34,6 +37,7 @@ mod pesto;
 type Data = Result<Value, String>;
 const FMT: &str = "WAPTEXT-Sites-1";
 const MASTER: &str = "WAPTEXT-Master-1";
+const CONSOLE: &str = "Fichier enregistré par la console. Dans la console, exportez les sites depuis Configuration → Sites et lieux, puis choisissez ce fichier.";
 const BAD: &str = "Format inconnu ou contenu non conforme.";
 const BAD_LINKS: &str = "Rattachements invalides. Vérifiez le code de destination, les 32 codes sources maximum par site, les doublons, les chaînes et les cycles.";
 const BAD_INPUT: &str = "Paramètres de fusion invalides.";
@@ -230,6 +234,7 @@ fn source(raw: &str) -> Result<Source, String> {
                 ("WAPTEXT Master", v["sites"].clone(), t)
             }
             Some(FMT) => ("WAPTEXT Sites", v, None),
+            Some("WAPTEXT-Master-2" | "WAPTEXT-Master-3") => return Err(CONSOLE.into()),
             Some("domenia.preferencesExport") => {
                 let t = text(&v["interface"]["theme"]);
                 if !allowed(
@@ -542,7 +547,8 @@ fn preview_with(
                 | pesto::SERVICE
                 | pesto::AMBIGUOUS
                 | pesto::INVALID
-                | BAD_LINKS) => known,
+                | BAD_LINKS
+                | CONSOLE) => known,
                 _ => BAD,
             };
             format!("Fichier {n} · {reason}")

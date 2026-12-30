@@ -171,6 +171,7 @@ function bridge({local,remote,count}){
   await click('[data-key=name].eq-sort');assert.equal(await page.locator('#pkgRows strong').first().innerText(),'Zephyr');
   await page.fill('#hostSearch','atelier 3.2');assert.equal(await page.locator('#pkgRows strong').count(),1);
   await page.fill('#hostSearch','absent-du-relevé');assert.match(await page.textContent('#pkgRows'),/Aucun résultat/);
+  await page.fill('#hostSearch','editeur');assert.equal(await page.locator('#pkgRows strong').count(),1,'Recherche de logiciel sans accent');
   await page.evaluate(()=>window.badApps=true);
   await click('#hostSoftware');await ready();
   assert(await page.isHidden('#hostApps'));assert.equal(await page.locator('#pkgRows strong').count(),0);

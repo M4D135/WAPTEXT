@@ -306,6 +306,7 @@ impl Campaign {
                 let host = &hosts[index.as_u64().ok_or(BAD)? as usize];
                 let (uid, name, fqdn) = deploy::identity(host)?;
                 let row = by_id.get(&uid.to_ascii_lowercase()).copied();
+                let mut refused = false;
                 let known = match row {
                     Some(None) => false,
                     None => true,
@@ -325,10 +326,12 @@ impl Campaign {
                         {
                             return Ok(State::Verified);
                         }
+                        refused = consistent && r["install_status"] == "ERROR";
                         false
                     }
                 };
                 Ok(match previous {
+                    State::Accepted if refused => State::Failed,
                     State::Accepted | State::Failed | State::Unknown => previous,
                     State::Verified => State::Unknown,
                     State::Skipped if known => State::Skipped,
@@ -401,12 +404,11 @@ impl Campaign {
                 continue;
             }
             let uid = &hosts[indices[i].as_u64().unwrap() as usize]["uuid"];
-            *state = match rows
-                .next()
-                .filter(|r| r["uuid"] == *uid)
-                .map(|r| string(&r["status"]))
-            {
+            let row = rows.next().filter(|r| r["uuid"] == *uid);
+            *state = match row.map(|r| string(&r["status"])) {
                 Some("sent") => State::Accepted,
+                // Contrôle refusé avant toute commande d’envoi, donc non-envoi certain.
+                Some("failed") if row.is_some_and(|r| r["emitted"] == false) => State::Skipped,
                 Some("failed") => State::Failed,
                 Some("skipped") => State::Skipped,
                 _ => State::Unknown,
@@ -541,6 +543,21 @@ mod tests {
         assert_eq!(c.view()["complete"], true);
         assert_eq!(c.verified, 8);
         assert!(!c.can_prepare());
+    }
+
+    #[test]
+    fn reported_install_error_is_not_left_as_accepted() {
+        let mut c = create();
+        let h = hosts();
+        c.inspect_test(&h, &[]).unwrap();
+        c.record(
+            &h,
+            &json!({"rows":(0..3).map(|i| json!({"uuid":h[i]["uuid"],"status":"sent"})).collect::<Vec<_>>()}),
+        );
+        let mut refused = proof(1, 0);
+        refused["install_status"] = json!("ERROR");
+        let view = c.inspect_test(&h, &[proof(0, 0), refused]).unwrap();
+        assert_eq!(view["states"], json!(["verified", "failed", "sent"]));
     }
 
     #[test]

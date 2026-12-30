@@ -123,6 +123,11 @@ const mock=()=>{
  const results=page.locator('#deploiement .pa-holder tbody tr');
  assert.equal(await results.count(),50);
  await page.selectOption('#deploiement select','unknown');assert.equal(await results.count(),1);
+ assert.notEqual(await page.locator('#footer').getAttribute('data-kind'),'ok','Pied de page vert avec une demande sans confirmation');
+ // Une demande déjà acceptée ne repart jamais sans avertissement.
+ await click('#deploy-prepare');
+ assert.match(await page.locator('#deploy-confirm').innerText(),/déjà accepté/i,'1 999 postes déjà acceptés repartent sans avertissement');
+ await page.keyboard.press('Escape');
  assert.equal(await page.locator('#deploiement img').count(),0);
  await change(1);await click('[data-deploy-op=audit]');await click('#deploy-prepare');
  assert.ok(await disabled('#deploy-send'));assert.equal((await last())[1].package,'');await page.keyboard.press('Escape');

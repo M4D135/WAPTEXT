@@ -27,12 +27,27 @@ fn label(op: &str) -> &'static str {
         "list" | "find" | "refresh" | "findManager" | "findMember" | "findGroup" => "Recherches",
         "ldapSearch" | "ldapPreview" => "Requêtes LDAP",
         "detail" | "adTimeline" => "Fiches et historique",
-        "adHealth" | "adHealthCompare" | "adHealthLive" | "adDelegation" | "adPolicy"
-        | "adPolicyCompare" | "lastLogons" | "lockouts" => "Diagnostics",
-        "accountEnable" | "accountUnlock" | "accountDisable" | "accountExpiry"
-        | "accountForceChange" | "directoryEdit" | "groupCreate" | "groupDelete" | "groupAdd"
-        | "groupRemove" | "passwordReset" | "passwordChange" | "ouCreate" | "ouDelete"
-        | "leafDelete" | "groupMove" | "userMove" => "Interventions",
+        "adHealth" | "adHealthCompare" | "adHealthLive" | "adDelegation" | "adFieldRead"
+        | "adPolicy" | "adPolicyCompare" | "lastLogons" | "lockouts" => "Diagnostics",
+        "accountEnable"
+        | "accountUnlock"
+        | "accountDisable"
+        | "accountExpiry"
+        | "accountForceChange"
+        | "accountHarden"
+        | "accountEnforceExpiry"
+        | "directoryEdit"
+        | "groupCreate"
+        | "groupDelete"
+        | "groupAdd"
+        | "groupRemove"
+        | "passwordReset"
+        | "passwordChange"
+        | "ouCreate"
+        | "ouDelete"
+        | "leafDelete"
+        | "groupMove"
+        | "userMove" => "Interventions",
         op if op.starts_with("tree") || op == "branch" => "Arborescence",
         op if op.starts_with("deskCensus") => "Recensement",
         op if op.starts_with("desk") => "Espace local",
@@ -77,6 +92,7 @@ impl Sample {
                 | "DirectoryHealth"
                 | "DirectoryLockouts"
                 | "DirectoryDelegation"
+                | "DirectoryField"
         ) {
             let mut size = Counter::default();
             if serde_json::to_writer(&mut size, value).is_ok() {

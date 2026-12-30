@@ -35,6 +35,8 @@ const ACCESS: &str = "Fichier ou dossier inaccessible.";
 const LARGE: &str = "Fichier trop volumineux.";
 const ARCHIVE: &str = "Archive non valide. Un seul WAPTEXT-Master.json à la racine est requis.";
 const FORMAT: &str = "Format ou contenu du fichier maître invalide.";
+const NEWER: &str =
+    "Fichier créé par une version plus récente. Utilisez la même version de WAPTEXT sur ce poste.";
 type Result<T> = std::result::Result<T, &'static str>;
 
 pub(super) struct Master {
@@ -62,15 +64,18 @@ impl Master {
                 message,
                 NETWORK | DRIVE | REDIRECTED | OFFLINE | MULTIPLE | BAD_PATH
             ) {
-            " Fermez WAPTEXT, copiez le dossier complet sur un disque local accessible en écriture, puis lancez WAPTEXT.exe depuis cette copie."
+            "Fermez WAPTEXT, copiez le dossier complet sur un disque local accessible en écriture, puis lancez WAPTEXT.exe depuis cette copie."
+        } else if matches!(message, FORMAT | ARCHIVE | LARGE | NOT_FILE) {
+            "Corrigez, remplacez ou retirez ce fichier, puis relancez WAPTEXT."
         } else {
-            ""
+            // Un fichier verrouillé, illisible ou plus récent peut être valide.
+            "Conservez ce fichier et relancez WAPTEXT une fois la cause levée."
         };
         Self {
             source: None,
             state: Mutex::new((
                 None,
-                format!("Configuration refusée ({source}). {message}{advice}"),
+                format!("Configuration refusée ({source}). {message} {advice} D’ici là, ses réglages, ses lieux et ses restrictions ne s’appliquent pas."),
             )),
             portable: false,
             refused: true,
@@ -118,7 +123,9 @@ impl Master {
 #[cfg(test)]
 pub(super) fn read() -> Master {
     // Les tests ne consultent jamais les réglages réels du poste de compilation.
-    Master::absent()
+    std::env::var_os("WX_TEST_PORTABLE").map_or_else(Master::absent, |dir| {
+        load(&Path::new(&dir).join("WAPTEXT.exe"), None)
+    })
 }
 
 #[cfg(not(test))]
@@ -373,7 +380,19 @@ fn from_file(file: &File, name: &str) -> Result<Value> {
     } else {
         unpack(&raw).ok_or(ARCHIVE)?
     };
-    checked(std::str::from_utf8(&body).map_err(|_| FORMAT)?).ok_or(FORMAT)
+    let text = std::str::from_utf8(&body).map_err(|_| FORMAT)?;
+    checked(text).ok_or_else(|| if newer(text) { NEWER } else { FORMAT })
+}
+
+fn newer(text: &str) -> bool {
+    let known = |v: &Value| {
+        let version = v["format"].as_str()?.strip_prefix("WAPTEXT-Master-")?;
+        version.parse::<u32>().ok()
+    };
+    serde_json::from_str(text)
+        .ok()
+        .and_then(|v| known(&v))
+        .is_some_and(|n| n > 3)
 }
 
 // Les packs 3.5-2 sont de petits ZIP classiques, sans répertoires, commentaires
@@ -843,5 +862,35 @@ mod tests {
         assert_eq!(migrated["appearance"]["display"], light);
         assert_eq!(fs::read(lab.side(ZIP)).unwrap(), archive_bytes);
         assert_eq!(lab.read().value().unwrap(), migrated);
+    }
+
+    /// Un fichier valide mais illisible ne doit pas être retiré sur un mauvais conseil.
+    #[cfg(unix)]
+    #[test]
+    fn un_fichier_seulement_illisible_est_a_conserver() {
+        use std::os::unix::fs::PermissionsExt;
+        let lab = Lab::new();
+        fs::write(lab.side(JSON), V2).unwrap();
+        let droits = |m| fs::set_permissions(lab.side(JSON), fs::Permissions::from_mode(m)).unwrap();
+        droits(0);
+        let m = lab.read();
+        assert!(m.refused && m.summary().contains("Conservez ce fichier"), "{}", m.summary());
+        assert!(!m.summary().contains("retirez"));
+        droits(0o600);
+        assert!(!lab.read().refused);
+    }
+
+    #[test]
+    fn chaque_refus_dit_ce_qui_manque_et_comment_repartir() {
+        let lab = Lab::new();
+        let vus = [V2[..V2.len() - 9].to_owned(), V2.replace("Master-2", "Master-4")].map(|corps| {
+            fs::write(lab.side(JSON), corps).unwrap();
+            let m = lab.read();
+            assert!(m.refused);
+            m.summary()
+        });
+        assert_ne!(vus[0], vus[1]);
+        assert!(vus.iter().all(|s| s.contains("relancez")), "{vus:?}");
+        assert!(vus.iter().all(|s| s.contains("ses restrictions ne s’appliquent pas")));
     }
 }

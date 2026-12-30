@@ -101,6 +101,8 @@ jobs:
           set "WX_PACKAGE_DEMO=%GITHUB_WORKSPACE%\horaire-dev"
           set "WX_FIXTURES=%GITHUB_WORKSPACE%\Tests\vues.json"
           cargo test --locked || exit /b 1
+          rem La recette AD du navigateur relance ce programme sans recompiler.
+          cargo test --locked --lib --no-run --message-format=json > "%RUNNER_TEMP%\banc-ad.json" || exit /b 1
           set "WX_FIXTURES="
           cargo check --locked --all-targets || exit /b 1
           set "WX_PACKAGE_DEMO="
@@ -209,6 +211,7 @@ jobs:
           if ($LASTEXITCODE) { exit 1 }
           $env:CHROME = Join-Path $env:ProgramFiles "Google/Chrome/Application/chrome.exe"
           if (!(Test-Path $env:CHROME)) { throw "Chromium absent" }
+          $env:WX_BANC = Join-Path $env:RUNNER_TEMP "banc-ad.json"
           $failed = @()
           foreach ($case in Get-ChildItem Tests/test-*.js) {
             Write-Output $case.Name

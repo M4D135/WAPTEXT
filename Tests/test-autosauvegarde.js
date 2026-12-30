@@ -32,7 +32,8 @@ function mock(){
     return emit(true,{
      api:true,portableSave:true,views:[],pins:[],
      portablePins:[{id:'hosts-1',title:'Inventaire · État',size:'normal',config:{type:'bar',metric:'count',period:'value',value:'',group:'État',limit:10}}],
-     page:'Parc',local:'PORTABLE',target:'',style:{theme:'light',pane:'none'},active:'',accounts:[]
+     page:'Parc',local:'PORTABLE',target:'',style:{theme:'light',pane:'none'},active:'',accounts:[],
+     ...(window.refused?{masterRefused:window.refused}:{})
     });
    }
    if(action==='Api'&&v.op==='probe')return emit(true,{server,user,stamp:'28/12/2026 11:00:00'});
@@ -189,7 +190,15 @@ function mock(){
   assert.equal(await page.locator('#pinGrid .card').count(),0);
   assert.equal(await writes(),before);
 
+  // 6. Un fichier refusé est signalé dès l’ouverture. L’alerte reste après la détection.
+  await page.addInitScript(()=>{window.refused='Configuration refusée (portable · WAPTEXT-Master.json). <img src=x>'});
+  await page.reload();
+  await page.waitForFunction(()=>window.calls.some(c=>c.op==='probe'));await ready();
+  await goToPage(page,'Postes');await ready();
+  const alert=page.getByRole('alert').filter({hasText:'Configuration refusée'});
+  assert(await alert.isVisible());assert.equal(await alert.locator('img').count(),0);
+
   assert.deepEqual(failures,[]);
-  console.log('Autosauvegarde portable validée pour le thème, les filtres et les widgets, avec reconnexion, synchronisation et retour arrière sur erreur.');
+  console.log('Autosauvegarde portable validée pour le thème, les filtres et les widgets, avec reconnexion, synchronisation, retour arrière sur erreur et fichier refusé signalé.');
  }finally{await browser.close()}
 })().catch(err=>{console.error(err);process.exit(1)});

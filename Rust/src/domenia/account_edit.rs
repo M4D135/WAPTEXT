@@ -2,9 +2,14 @@
 //! native, liée à la branche et à la fiche courantes, est exécutable.
 use super::*;
 mod attributes;
+mod availability;
 mod multi;
+pub(super) mod reading;
 use crate::{directory::account_edit as edits, studio::escape as e};
-use std::time::{Duration, Instant};
+pub(super) use availability::obstacle;
+use availability::{gestures_panel, hardening_enabled, options_panel};
+use crate::clock::Instant;
+use std::time::Duration;
 const EXPIRED: &str = "Aperçu absent ou expiré. Vérifiez à nouveau l’intervention.";
 pub(super) struct Draft {
     request: Value,
@@ -19,68 +24,20 @@ fn target(row: &Value) -> Value {
     json!({"kind":row["kind"],"dn":row["dn"],"id":row["id"],"account":row["account"],"name":row["name"]})
 }
 fn can_restore_expiry(row: &Value) -> bool {
-    row["kind"] == "user"
-        && row["enabled"] == true
-        && row["pwdNever"] == true
-        && row["flags"]
-            .as_u64()
-            .and_then(|n| u32::try_from(n).ok())
-            .is_some_and(edits::expiry_normalization)
-        && !field(row, "pwdSetAt").is_empty()
-        && row["delegation"]["enable"] != false
+    row["kind"] == "user" && obstacle("accountEnforceExpiry", row).is_none()
 }
 fn same_exemption(row: &Value, request: &Value) -> bool {
     can_restore_expiry(row) && request["snapshot"]["before"] == row["flags"].to_string()
 }
 
-fn hardening_enabled(row: &Value, key: &str, request: Option<&Value>) -> bool {
-    row["kind"] == "user"
-        && row["enabled"] == true
-        && row["delegation"]["enable"] != false
-        && row["flags"]
-            .as_u64()
-            .and_then(|n| u32::try_from(n).ok())
-            .is_some_and(|flags| {
-                request.is_none_or(|req| req["snapshot"]["before"] == flags.to_string())
-                    && edits::hardened_flags(key, flags).is_ok()
-            })
-}
-
-fn options_panel(out: &mut String, row: &Value, editable: bool) {
-    if row["kind"] != "user" {
-        return;
-    }
-    out.push_str(r#"<details class="ad-edit ad-accountHarden"><summary>Options de sécurité du compte</summary>"#);
-    let Some(flags) = row["flags"].as_u64().and_then(|n| u32::try_from(n).ok()) else {
-        out.push_str("<p>Options illisibles. Relisez la fiche.</p></details>");
-        return;
-    };
-    out.push_str(r#"<dl class="ws-grid">"#);
-    let mut choices = String::new();
-    for option in edits::OPTIONS {
-        let state = if option.enabled(flags) { "Oui" } else { "Non" };
-        let _ = write!(out, "<div><dt>{}</dt><dd>{state}</dd></div>", option.title);
-        if let Some((id, label, _)) = option.correction {
-            if editable && hardening_enabled(row, id, None) {
-                let _ = write!(
-                    choices,
-                    r#"<label><input type="checkbox" name="{id}" value="1"> {label}</label>"#
-                );
-            }
-        }
-    }
-    out.push_str("</dl><small>Les neuf options sont affichées. Cochez les renforcements à appliquer ensemble. Vérifiez leurs effets avant de confirmer. La carte à puce et les délégations de services restent en lecture seule. L’expiration se règle séparément.</small>");
-    if !choices.is_empty() {
-        let _ = write!(
-            out,
-            r#"<form class="stack"><strong>Renforcer la protection</strong>{choices}
-            <button class="outline" data-op="prepareAccountHarden">Vérifier les options</button></form>"#
-        );
-    }
-    out.push_str("</details>");
-}
-
 impl State {
+    /// L’interrupteur des champs LDAP s’applique aussi à un aperçu déjà prêt.
+    pub(crate) fn technical_plan(&self) -> bool {
+        self.edit_plan
+            .as_ref()
+            .is_some_and(|d| edits::technical(field(&d.request, "field")).is_some())
+    }
+
     pub(super) fn undo_target(&self, b: &Branch) -> Option<Value> {
         use crate::directory::ou_undo::WINDOW;
         if self.branch == 0
@@ -91,7 +48,7 @@ impl State {
         {
             return None;
         }
-        let now = OffsetDateTime::now_utc().unix_timestamp();
+        let now = crate::clock::utc().unix_timestamp();
         let held = self
             .recent_ous
             .get(&b.guid)
@@ -209,7 +166,7 @@ impl State {
         let corrections: Vec<_> = edits::OPTIONS
             .iter()
             .filter_map(|option| {
-                let (key, _, _) = option.correction?;
+                let (key, _, _) = option.correction.ok()?;
                 (op == "accountHarden" && input[key] == "1").then_some(key)
             })
             .collect();
@@ -269,8 +226,14 @@ impl State {
             json!({"kind":"ou","id":b.guid,"name":field(input,"name"),"dn":group_lifecycle::parent(b),"account":""})
         } else {
             let row = self.recovery_object().ok_or(REREAD)?;
-            if row["kind"] != "group" && row["enabled"] != true {
-                return Err(REREAD.into());
+            // Un formulaire direct reçoit le même refus que le bouton absent.
+            if let Some(reason) = self
+                .detail
+                .as_ref()
+                .filter(|_| row["kind"] != "group")
+                .and_then(|detail| obstacle(op, detail))
+            {
+                return Err(reason.into());
             }
             if op == "accountHarden"
                 && !self
@@ -444,17 +407,26 @@ impl State {
                 message.push_str(" Actualisez la branche après réplication.")
             }
         } else if !create {
-            if !verified {
-                self.close()
-            } else if self.refresh_edit(&plan, read).is_err()
-                || !self
+            if verified {
+                let issue = if self.refresh_edit(&plan, read).is_err() {
+                    Some(" La fiche reste indisponible après l’envoi.")
+                } else if !self
                     .detail
                     .as_ref()
                     .is_some_and(|row| edits::matches_detail(&plan, row))
-            {
-                verified = false;
-                self.close();
-                message.push_str(" La fiche n’est pas encore à jour ou reste indisponible. Actualisez après réplication sans relancer la modification.");
+                {
+                    Some(" La fiche relue affiche un état différent de celui demandé.")
+                } else {
+                    None
+                };
+                if let Some(issue) = issue {
+                    verified = false;
+                    message.push_str(issue);
+                    message.push_str(" Actualisez après réplication et contrôlez le compte sans relancer la modification.");
+                }
+            }
+            if !verified {
+                self.close()
             }
         }
         if !draft.remaining.is_empty() || !draft.completed.is_empty() {
@@ -555,8 +527,13 @@ impl State {
             };
             let _ = write!(
                 out,
-                r#"<section class="card ad-edit-plan ad-{op}"><h2>Vérifier avant confirmation</h2><p>{}</p><small>La confirmation expire après deux minutes. Aucune écriture à ce stade.</small><div class="actions"><button class="outline" data-op="cancelEditPlan">Annuler</button><button class="danger" data-op="{op}">Confirmer…</button></div></section>"#,
-                e(&question)
+                r#"<section class="card ad-edit-plan ad-{op}"><h2>Vérifier avant confirmation</h2><p>{}</p><small>La confirmation expire après deux minutes. Aucune écriture à ce stade.</small><div class="actions"><button class="outline" data-op="cancelEditPlan">Annuler</button><button class="danger{}" data-op="{op}">Confirmer…</button></div></section>"#,
+                e(&question),
+                if self.technical_plan() {
+                    " ad-technical-edit"
+                } else {
+                    ""
+                }
             );
             return;
         }
@@ -594,15 +571,17 @@ impl State {
 
     pub(super) fn edit_fields(&self, out: &mut String, row: &Value) {
         attributes::inventory(out, row);
-        options_panel(
-            out,
-            row,
-            self.edit_plan.is_none() && self.group_plan.is_none(),
-        );
-        if self.edit_plan.is_some()
-            || self.group_plan.is_some()
-            || row["kind"] != "group" && row["enabled"] != true
-        {
+        let pending = self.edit_plan.is_some() || self.group_plan.is_some();
+        gestures_panel(out, row, pending);
+        options_panel(out, row, pending);
+        if pending {
+            return;
+        }
+        if let Some(cause) = obstacle("directoryEdit", row).filter(|_| row["kind"] != "group") {
+            let _ = write!(
+                out,
+                r#"<p class="ws-alert">Corrections indisponibles sur cette fiche. {cause}</p>"#
+            );
             return;
         }
         out.push_str(
@@ -614,12 +593,15 @@ impl State {
         }
         if row["kind"] == "user" {
             for &(name, _) in edits::TECHNICAL {
-                let _ = write!(out, r#"<option value="{name}">LDAP · {name}</option>"#);
+                let _ = write!(
+                    out,
+                    r#"<option class="ad-technical-edit" value="{name}">LDAP · {name}</option>"#
+                );
             }
         }
         out.push_str("</select></label>");
         if row["kind"] == "user" {
-            out.push_str("<small>Champs LDAP · la vérification lit uniquement la propriété choisie et affiche son ancienne valeur. Les extensions nécessitent un schéma et des droits compatibles.</small>");
+            out.push_str(r#"<small class="ad-technical-edit">Champs LDAP · relisez d’abord la valeur avec « Relire un champ technique ». La vérification relit uniquement la propriété choisie. Les extensions nécessitent un schéma et des droits compatibles.</small>"#);
         }
         attributes::panel(out, row);
         out.push_str(r#"
@@ -635,31 +617,39 @@ impl State {
         }
         if row["kind"] == "user" {
             self.move_panel(out, row);
+        }
+        if row["kind"] == "user" && obstacle("accountExpiry", row).is_none() {
             out.push_str(r#"<details class="ad-edit ad-accountExpiry"><summary>Modifier l’expiration du compte</summary><form>
               <label class="field"><span>Dernier jour d’accès inclus · UTC</span><input type="date" name="value"></label>
               <label><input type="checkbox" name="clear" value="1"> Supprimer l’échéance</label>
               <button class="outline" data-op="prepareAccountExpiry">Vérifier l’échéance</button></form></details>"#);
         }
         out.push_str(r#"<div class="actions">"#);
-        if row["kind"] == "user" && row["mustChange"] != true && row["pwdNever"] != true {
+        if row["kind"] == "user" && obstacle("accountForceChange", row).is_none() {
             out.push_str(r#"<button class="outline ad-accountForceChange" data-op="prepareAccountForceChange">Exiger un nouveau mot de passe…</button>"#);
         }
         if can_restore_expiry(row) {
             out.push_str(r#"<button class="outline ad-accountEnforceExpiry" data-op="prepareAccountEnforceExpiry">Rétablir l’expiration normale du mot de passe…</button>"#);
         }
-        out.push_str(r#"<button class="outline ad-accountDisable" data-op="prepareAccountDisable">Désactiver le compte…</button></div>"#);
+        if obstacle("accountDisable", row).is_none() {
+            out.push_str(r#"<button class="outline ad-accountDisable" data-op="prepareAccountDisable">Désactiver le compte…</button>"#);
+        }
+        out.push_str("</div>");
     }
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     mod multi;
+    mod options;
+    pub(in crate::domenia) mod reading;
     const ID: &str = "abbbbbbb-1111-4333-8444-aaaaaaaaaaaa";
     const OTHER: &str = "11111111-2222-4333-8444-555555555555";
     fn row() -> Value {
         json!({"kind":"user","id":ID,"name":"Exemple","account":"exemple","enabled":true,
-        "dn":format!("CN=Exemple,{}",crate::enterprise::active().scope),"flags":512,"title":"Avant"})
+        "dn":format!("CN=Exemple,{}",crate::enterprise::active().scope),"flags":512,"title":"Avant",
+        "mustChange":false,"accountExpiry":"never"})
     }
     fn no_read(_: &Value) -> Data {
         panic!("Consultation inattendue")
@@ -843,6 +833,23 @@ mod tests {
         s.run(&prepare, &[], &[], &mut preflight).unwrap();
         s.detail.as_mut().unwrap()["pwdNever"] = json!(false);
         assert!(s.recovery_request(&action).is_err());
+        // Une délégation retirée entre-temps ferme le bouton, l’aperçu et l’envoi.
+        let row = s.detail.as_mut().unwrap();
+        row["pwdNever"] = json!(true);
+        row["delegation"] = json!({"enable":false});
+        assert_eq!(
+            s.recovery_request(&action).unwrap_err(),
+            "Aperçu absent ou expiré. Vérifiez à nouveau l’intervention."
+        );
+        s.run(&json!({"op":"cancelEditPlan"}), &[], &[], &mut no_read)
+            .unwrap();
+        let mut html = String::new();
+        s.edit_fields(&mut html, s.detail.as_ref().unwrap());
+        assert!(!html.contains("prepareAccountEnforceExpiry"));
+        assert_eq!(
+            s.run(&prepare, &[], &[], &mut no_read).unwrap_err(),
+            "Écriture des options non signalée pour le compte connecté."
+        );
     }
 
     #[test]

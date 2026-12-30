@@ -225,22 +225,22 @@ fn update(mut rows: Vec<Value>, id: &str, mut replace: Option<Value>) -> Result<
     Ok(rows)
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, test))]
 fn load() -> Result<Vec<Value>> {
     parse_book(&system::read_book()?)
 }
-#[cfg(not(windows))]
+#[cfg(not(any(windows, test)))]
 fn load() -> Result<Vec<Value>> {
     Ok(vec![])
 }
-#[cfg(windows)]
+#[cfg(any(windows, test))]
 fn restore(row: &Value) -> Result<Credential> {
     Ok(Credential {
         user: field(row, "user").to_owned(),
         password: system::unprotect(field(row, "protected"))?,
     })
 }
-#[cfg(not(windows))]
+#[cfg(not(any(windows, test)))]
 fn restore(_: &Value) -> Result<Credential> {
     Err(WINDOWS.into())
 }
@@ -419,12 +419,12 @@ impl Directory {
         }
         if action == "UseAccount" {
             if let Some(usage) = scope {
-                #[cfg(windows)]
+                #[cfg(any(windows, test))]
                 {
                     let _guard = system::lock("Accounts")?;
                     return self.assign_existing(id, usage, load()?, restore, system::write_book);
                 }
-                #[cfg(not(windows))]
+                #[cfg(not(any(windows, test)))]
                 {
                     let _ = usage;
                     return Err(WINDOWS.into());
@@ -438,12 +438,12 @@ impl Directory {
                 if v["id"].as_str() != Some(id) {
                     return Err(MISSING.into());
                 }
-                #[cfg(windows)]
+                #[cfg(any(windows, test))]
                 {
                     let _guard = system::lock("Accounts")?;
                     return self.choose_default(id, load()?, restore, system::write_book);
                 }
-                #[cfg(not(windows))]
+                #[cfg(not(any(windows, test)))]
                 return Err(WINDOWS.into());
             }
             let rows = load()?;
@@ -459,7 +459,7 @@ impl Directory {
             if id.is_empty() {
                 return Err(MISSING.into());
             }
-            #[cfg(windows)]
+            #[cfg(any(windows, test))]
             {
                 let _guard = system::lock("Accounts")?;
                 let rows = update(load()?, id, None)?;
@@ -472,7 +472,7 @@ impl Directory {
                     "Compte supprimé. Les usages associés reprennent le compte commun.",
                 ));
             }
-            #[cfg(not(windows))]
+            #[cfg(not(any(windows, test)))]
             return Err(WINDOWS.into());
         }
         let cred = make_credential(v)?;
@@ -481,7 +481,7 @@ impl Directory {
         } else {
             String::new()
         };
-        #[cfg(windows)]
+        #[cfg(any(windows, test))]
         {
             system::check(&cred)?;
             match action {
@@ -512,7 +512,7 @@ impl Directory {
                 _ => Err("Commande de compte inconnue.".into()),
             }
         }
-        #[cfg(not(windows))]
+        #[cfg(not(any(windows, test)))]
         {
             let _ = title;
             Err(WINDOWS.into())

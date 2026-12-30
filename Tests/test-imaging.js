@@ -68,6 +68,8 @@ function bridge(){
   await page.keyboard.press('Escape');await page.waitForFunction(()=>!window.wxBusy());assert.equal(await calls(),0);
   await click('schedule');await $('answer').fill('REINSTALLER 2000 TEST');assert(await $('submit').isDisabled());
   await $('check').check();await click('submit');assert.equal(await calls(),1);
+  const tint=()=>page.locator('#footer').getAttribute('data-kind');
+  assert.equal(await tint(),'ok');
   assert.match(await $('last').textContent(),/PXE/);assert(await $('schedule').isDisabled());
   await click('cancel');
   await page.evaluate(()=>{window.nt=1;window.dispatchEvent(new Event('wxSelection'))});
@@ -75,6 +77,7 @@ function bridge(){
   await click('load');await click('cancel');await $('check').check();await $('answer').fill('ANNULER 1 TEST');
   await page.evaluate(()=>window.unknown=true);await click('submit');
   assert.equal(await calls(),2);assert.match(await $('last').textContent(),/ambiguë/);
+  assert.equal(await tint(),'warn','Pied de page vert sur une réinstallation non confirmée');
   assert(await $('schedule').isDisabled());assert(await $('cancel').isDisabled());
   await page.evaluate(()=>window.error=true);await click('load');
   assert.match(await $('last').textContent(),/ambiguë/);

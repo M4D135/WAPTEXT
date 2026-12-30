@@ -17,9 +17,11 @@ mod options;
 pub(super) mod phones;
 #[cfg(any(windows, test))]
 pub(super) mod schema;
-pub(crate) use options::{after as hardened_flags, OPTIONS};
+pub(crate) use options::{after as hardened_flags, Standing, OPTIONS};
 
 pub(super) const STALE:&str="Objet, valeur ou contrôleur modifié. Relisez la fiche avant de préparer une nouvelle intervention.";
+#[cfg(any(windows, test))]
+pub(super) const UNVERSIONED: &str = "Révision de l’objet illisible pour le compte connecté. Un changement concurrent resterait invisible. Aucune modification.";
 const INVALID: &str =
     "Modification non autorisée ou incomplète. Reprenez l’aperçu depuis l’annuaire.";
 const DATE: &str =
@@ -158,8 +160,58 @@ pub(crate) const TECHNICAL: &[(&str, usize)] = &[
     ("extensionAttribute15", 256),
 ];
 
-pub(super) fn technical(key: &str) -> Option<(&'static str, usize)> {
+pub(crate) fn technical(key: &str) -> Option<(&'static str, usize)> {
     TECHNICAL.iter().copied().find(|&(name, _)| name == key)
+}
+
+// Le lecteur natif ne transmet que le code. La fiche et les refus d’écriture
+// partagent ces textes, sans jamais recopier une réponse du schéma.
+pub(crate) const REFUSALS: &[(&str, &str)] = &[
+    ("missing", "Champ absent du schéma de cet annuaire."),
+    ("retired", "Champ retiré du schéma de cet annuaire."),
+    ("restricted", "Champ confidentiel ou filtré par le schéma."),
+    (
+        "computed",
+        "Valeur calculée par l’annuaire, jamais enregistrée.",
+    ),
+    ("linked", "Lien d’annuaire, hors traitement de texte."),
+    ("system", "Champ réservé au système."),
+    ("multiple", "Champ à plusieurs valeurs dans ce schéma."),
+    (
+        "syntax",
+        "Type différent d’un texte Unicode dans ce schéma.",
+    ),
+    ("range", "Bornes du schéma sans valeur possible ici."),
+    (
+        "unclear",
+        "Définition illisible ou incohérente dans le schéma.",
+    ),
+];
+pub(crate) fn refusal(code: &str) -> Option<&'static str> {
+    REFUSALS
+        .iter()
+        .find(|(key, _)| *key == code)
+        .map(|(_, text)| *text)
+}
+
+pub(crate) fn printable(c: char) -> bool {
+    safe(c.encode_utf8(&mut [0; 4]), 2)
+}
+/// Pourquoi une valeur sort du domaine modifiable. Même règle pour la fiche
+/// relue et pour les deux valeurs contrôlées avant l’écriture.
+pub(crate) fn value_issue(value: &str, min: usize, max: usize) -> Option<&'static str> {
+    let units = value.encode_utf16().count();
+    if !safe(value, usize::MAX) {
+        Some("Plusieurs lignes ou caractères de contrôle, non pris en charge ici.")
+    } else if units > max {
+        Some("Valeur plus longue que la limite de saisie.")
+    } else if value != value.trim() {
+        Some("Espaces en début ou en fin de valeur.")
+    } else if units < min {
+        Some("Valeur plus courte que le minimum du schéma.")
+    } else {
+        None
+    }
 }
 
 pub(crate) fn ldap_guid(id: &str) -> Option<String> {
@@ -192,12 +244,14 @@ pub(super) fn contact_fields() -> impl Iterator<Item = (&'static str, &'static s
         .filter(|f| matches!(f.0, "mobile" | "fax") || phones::multiple(f.2))
         .map(|f| (f.0, f.2))
 }
+/// Adresse d’une unité. La classe organizationalUnit porte `street`, tandis
+/// que `streetAddress` appartient aux personnes et serait refusé.
 pub(crate) fn address_fields(
 ) -> impl Iterator<Item = (&'static str, &'static str, &'static str, usize)> {
     FIELDS
         .iter()
         .filter(|f| matches!(f.0, "office" | "street" | "city" | "region" | "postal"))
-        .map(|f| (f.0, f.1, f.2, f.3))
+        .map(|f| (f.0, f.1, if f.0 == "street" { "street" } else { f.2 }, f.3))
 }
 
 fn validate_profile(key: &str, value: &str) -> Result<()> {
@@ -276,6 +330,17 @@ pub(super) fn unit_dn(name: &str, parent: &str) -> String {
         dn.push(c);
     }
     format!("{dn},{parent}")
+}
+
+/// Compte actif ordinaire, d’après la règle du lecteur natif. Le groupe
+/// principal n’est pas connu ici, il reste contrôlé avant tout aperçu.
+pub(crate) fn ordinary(kind: &str, flags: u32) -> bool {
+    let (kind, primary) = match kind {
+        "user" => (Kind::User, "513"),
+        "computer" => (Kind::Computer, "515"),
+        _ => return false,
+    };
+    membership::ordinary_account(kind, &flags.to_string(), primary).is_ok()
 }
 
 pub(crate) fn expiry_normalization(flags: u32) -> bool {
@@ -783,8 +848,8 @@ pub(crate) fn question(req: &Value) -> Result<String> {
         "userAccountControl"=>"Compte actif → désactivé. Les nouvelles connexions peuvent être bloquées et les services interrompus. Les sessions existantes peuvent rester ouvertes.".into(),
         "pwdLastSet"=>"Le changement de mot de passe sera obligatoire à la prochaine connexion. Vérifiez que l’utilisateur peut le changer. Les accès distants et services peuvent être bloqués.".into(),
         "accountExpires"=>format!("Avant · {}\nAprès · {}\nUne échéance repoussée ou retirée peut rendre l’accès à un compte expiré.",display_expiry(p.before())?,display_expiry(&next)?),
-        attr if technical(attr).is_some()=>format!("Avant · {}\nAprès · {}\nVérifiez les synchronisations et les règles qui utilisent cet attribut. Une seule valeur sera modifiée.", if p.before().is_empty() {"Non renseigné"} else {p.before()}, if p.clear {"Champ effacé"} else {&next}),
-        _=>format!("Avant · {}\nAprès · {}\nSeul ce champ sera modifié.",if p.before().is_empty(){"Non renseigné"}else{p.before()},if p.clear{"Champ effacé"}else{&next}),
+        attr if technical(attr).is_some()=>format!("Avant · {}\nAprès · {}\nVérifiez les synchronisations et les règles qui utilisent cet attribut. Une seule valeur sera modifiée.", if p.before().is_empty() {"Aucune valeur visible"} else {p.before()}, if p.clear {"Champ effacé"} else {&next}),
+        _=>format!("Avant · {}\nAprès · {}\nSeul ce champ sera modifié.",if p.before().is_empty(){"Aucune valeur visible"}else{p.before()},if p.clear{"Champ effacé"}else{&next}),
     };
     Ok(format!(
         "{} · {} ({})\n{}\n\n{diff}",
@@ -842,14 +907,14 @@ impl Directory {
         if stop() {
             return Err(browse::CANCELLED.into());
         }
-        #[cfg(windows)]
+        #[cfg(any(windows, test))]
         {
             use super::{journal, ldap::account_edit, system, Scope};
             self.with_account(Scope::Directory, |credential| {
                 if credential.is_some_and(|c| !c.domain_account()) {
                     return Err(super::CREDENTIAL.into());
                 }
-                let current = crate::native::windows_user();
+                let current = system::windows_user();
                 let operator = credential.map(|c| c.user.as_str()).unwrap_or("");
                 system::with_user(credential, || {
                     if inspect {
@@ -860,7 +925,7 @@ impl Directory {
                 })
             })
         }
-        #[cfg(not(windows))]
+        #[cfg(not(any(windows, test)))]
         {
             let _ = (inspect, plan.id);
             Err(super::WINDOWS.into())

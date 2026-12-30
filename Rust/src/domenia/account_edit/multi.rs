@@ -116,8 +116,14 @@ impl State {
         }
         self.details(read)?;
         let row = self.detail.as_ref().ok_or(REREAD)?;
-        if !field(row, "localWarning").is_empty()
-            || row["kind"] != "group" && row["enabled"] != true
+        // Un groupe hors périmètre rend la liste d’un compte partielle, sans rien
+        // retirer au compte. Une fiche de groupe, elle, dépend de ses relations.
+        let settled = if row["kind"] == "group" {
+            field(row, "localWarning").is_empty()
+        } else {
+            row["enabled"] == true
+        };
+        if !settled
             || target(row) != req["object"]
             || draft
                 .completed
@@ -200,7 +206,7 @@ impl Draft {
                 out,
                 "<tr><th>{label}</th><td>{}</td><td>{}</td><td>{state}</td></tr>",
                 e(if before.is_empty() {
-                    "Non renseigné"
+                    "Aucune valeur visible"
                 } else {
                     before
                 }),

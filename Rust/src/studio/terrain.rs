@@ -7,6 +7,7 @@ use super::{
 use crate::insights::{reach, state};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashSet};
+use super::analysis::fold;
 use std::fmt::Write;
 
 mod fond;
@@ -146,12 +147,13 @@ impl State {
         // motifs. Un site sans résultat ne doit pas élargir la recherche.
         let exact = !self.search.is_empty()
             && (places.contains_key(&self.search) || hosts.iter().any(|h| code(h) == self.search));
+        let wanted = fold(&self.search);
         let matches_site = |c: &str| {
             if exact {
                 c == self.search
             } else {
                 self.search.is_empty()
-                    || description(c, places).to_uppercase().contains(&self.search)
+                    || fold(&description(c, places)).contains(&wanted)
             }
         };
         for (i, h) in hosts.iter().enumerate() {
@@ -174,7 +176,7 @@ impl State {
                         "siteOrigin",
                     ]
                     .iter()
-                    .any(|k| field(h, k).to_uppercase().contains(&self.search)))
+                    .any(|k| fold(field(h, k)).contains(&wanted)))
             {
                 continue;
             }

@@ -105,7 +105,10 @@
     const reason=response.error||'Opération impossible.';
     notice(reason,'error');q.onerror?.(reason);return
    }
-   notice(response.data?.message||'Opération terminée.','ok');q.done?.(response.data||{})
+   const d=response.data||{};
+   // Un fichier ignoré à la lecture d’un support n’est pas un envoi incomplet.
+   const doubt=d.failed||d.unknown||d.confirmed===false||q.op==='DeployConfirm'&&d.skipped;
+   notice(d.message||'Opération terminée.',doubt?'warn':'ok');q.done?.(d)
   }
  };
  let info=null,snapshot=null,activeRequest=null,afterLogin=null,local='',serial=0,auto=0,probed=false;
@@ -253,8 +256,9 @@
   request('probe','',data=>{
    info=data;
    if(connection&&data.windowsUser){
-    connection.windowsUser=data.windowsUser;
-    if(connection.server!==data.server){$('tlsServer').value=data.server;connection.server=data.server}
+    // L’origine et le certificat viennent du profil relu. Le mode choisi reste en place.
+    const mode=connection.windowsUser?sso:true;
+    connectionInfo({...connection,...data});sso=mode
    }
    if(visible)dialog();
    else if(!connection&&data.savedUser&&firstVisit){
@@ -420,9 +424,9 @@
  const hostCopy=button('Copier les résultats','copy','outline',()=>send('Copy',{text:hostResults().map(r=>[r.name,r.version,r.status,r.date,r.package,r.audit].filter(Boolean).join(' · ')).join('\r\n')}));
  hostCopy.id='hostCopy';$('hostSearch').after(hostCopy);
  function hostResults(){
-  const terms=lower(val('hostSearch')).split(/\s+/).filter(Boolean);
+  const terms=foldSearch(val('hostSearch')).split(/\s+/).filter(Boolean);
   return hostRows.filter(row=>{
-   const haystack=lower([row.name,row.version,row.status,row.date,row.package,row.normalized,row.audit].filter(Boolean).join(' '));
+   const haystack=foldSearch([row.name,row.version,row.status,row.date,row.package,row.normalized,row.audit].filter(Boolean).join(' '));
    return terms.every(t=>haystack.includes(t))
   }).sort((a,b)=>sortSign*orderText.compare(a[sortKey]||'',b[sortKey]||''))
  }
@@ -542,7 +546,14 @@
   clearInterval(auto);auto=0;
   const minutes=Number(val('autoRefresh'));
   if(!minutes)return;
-  auto=setInterval(()=>{if(snapshot&&!locked()&&!document.querySelector('dialog[open]'))hosts(()=>{},true)},minutes*60000);
+  auto=setInterval(()=>{
+   if(!snapshot||locked()||document.querySelector('dialog[open]'))return;
+   // Un nouveau relevé vide la sélection et ferme la campagne. Chaque page
+   // qui a un travail en cours refuse donc la lecture et en donne le motif.
+   const demand=new CustomEvent('wxAutoRefresh',{cancelable:true,detail:{}});
+   if(window.dispatchEvent(demand))hosts(()=>{},true);
+   else notice('Actualisation automatique reportée. '+demand.detail.reason,'warn')
+  },minutes*60000);
   if(!snapshot)hosts(()=>{})
  };
  $('allNames').onclick=()=>hosts(data=>list(data.hosts.map(name)));
@@ -596,7 +607,7 @@
   },{revision})
  }
  window.wxSource={
-  agentUsers,hostIndex,
+  agentUsers,hostIndex,expire:clearSession,
   hosts,prepare,list,open,result,pageChanged,targetChanged,selectTarget,isLocal,findHost,
   inventory:(uuid,fn)=>run('inventory',uuid,fn),
   // La commande qui a demandé la connexion reste prioritaire sur le répertoire.

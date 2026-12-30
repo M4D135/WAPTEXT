@@ -11,6 +11,8 @@ function bridge(){
    site:['Nord','Sud','Atelier','Ouest','Centre'][i%5],reachable:i%5!==2,status:i%12===0?'ERROR':i%7===0?'TO-UPGRADE':'OK',
    version:i%6===0?'2.6.1':i%4===0?'2.5.7':'2.6.2',model:'Modèle '+i%3,os:'Windows 11',
    contact:new Date(Date.now()-86400000*(i%73)).toISOString(),audit:i%18?'OK':'ERROR'}));
+  if(window.noReach)hosts.forEach(h=>h.reachable='');
+  if(window.noAudit)hosts.forEach(h=>h.audit='');
   const data={server,user:windowsUser,hosts,warning:'UUID partagé sur 2 fiches.',stamp:'01/06/2026 10:30',revision:++revision,supervision};
   if(window.testCategories){
    hosts.forEach((h,i)=>h.contact=i%2?null:i%4?'2026-06-02':'2026-06-01');
@@ -124,7 +126,42 @@ function bridge(){
   await page.locator('#Supervision [data-wid=w3] .sv-frame').click();
   await page.waitForSelector('#Postes:visible');assert.equal(await page.getAttribute('#machineCount','data-count'),'7');
   await page.locator('nav [data-go="Supervision"]').click();await button('Effacer les filtres').click();
-  assert.equal(await number('w1'),384);await page.locator('.sv-filters summary').click();
+  assert.equal(await number('w1'),384);
+  const shown=id=>page.textContent('#Supervision [data-wid='+id+'] .sv-number');
+  const north=()=>page.evaluate(()=>{
+   const {snapshot}=wxDashboard.scope();
+   wxDashboard.setGroups([{title:'Sites métier · Nord',hosts:snapshot.hosts.filter(h=>h.site==='Nord')}])
+  });
+  // L’actualisation automatique attend un groupe coché ou une personnalisation en cours.
+  await page.clock.install();await page.selectOption('#autoRefresh','5');
+  const tick=async()=>{
+   const reads=()=>page.evaluate(()=>requests.filter(v=>v==='hosts').length),before=await reads();
+   await page.clock.runFor(301000);await ready();return await reads()-before
+  };
+  await north();assert.equal(await tick(),0,'Groupe perdu');assert.equal(await number('w1'),77);
+  assert.match(await page.textContent('#status'),/reportée\. Un groupe est coché/);
+  await page.evaluate(()=>wxDashboard.reset());await page.click('#sv-edit');
+  assert.equal(await tick(),0,'Personnalisation interrompue');
+  assert.equal(await page.getAttribute('#sv-edit','aria-pressed'),'true');
+  assert.match(await page.textContent('#status'),/reportée\. Un tableau est en cours de modification/);
+  // Couper la personnalisation pendant l’édition retire aussi ses commandes.
+  const features=disabled=>page.evaluate(disabled=>window.dispatchEvent(new CustomEvent('wxPrefs',{detail:{disabled}})),disabled);
+  assert.notEqual(await page.locator('.sv-card .sv-edit').count(),0);
+  await features(['editBoard']);await page.waitForFunction(()=>!document.querySelector('.sv-card .sv-edit'));
+  assert.equal(await button('Ajouter un widget').count(),0);await features([]);
+  assert.equal(await tick(),1);await page.selectOption('#autoRefresh','0');
+  // Un groupe appartient à son relevé. Après une lecture demandée, la mesure est inconnue, pas nulle.
+  await north();assert.equal(await number('w1'),77);
+  await button('Actualiser le parc').click();await ready();
+  assert.equal(await shown('w1'),'—','Groupe expiré affiché comme une mesure nulle');
+  assert.match(await page.locator('#Supervision [data-wid=w1]').innerText(),/Groupe à actualiser/);
+  await page.evaluate(()=>wxDashboard.reset());assert.equal(await number('w1'),384);
+  // Sans état de connexion dans le relevé, « Joignables » est inconnu, pas nul.
+  await page.evaluate(()=>window.noReach=true);await button('Actualiser le parc').click();await ready();
+  assert.equal(await shown('w2'),'—','Joignabilité absente affichée comme zéro');
+  await page.evaluate(()=>window.noReach=false);await button('Actualiser le parc').click();await ready();
+  assert.equal(await number('w2'),307);
+  await page.locator('.sv-filters summary').click();
   await button('Nouveau tableau').click();
   await page.locator('.sv-modal input').first().fill('Exploitation');await page.selectOption('.sv-modal select','action');
   await button('Créer','.sv-modal').click();await ready();
@@ -134,6 +171,10 @@ function bridge(){
    assert.equal(await page.inputValue('#sv-board'),id);
    assert.equal(await page.locator('#sv-board:focus').count(),1)
   }
+  // Un parc sans audit compte zéro audit en erreur. Son bilan reste exportable.
+  await page.evaluate(()=>window.noAudit=true);await button('Actualiser le parc').click();await ready();
+  assert.equal(await number('w3'),0,'Parc sans audit présenté comme une source absente');
+  await page.evaluate(()=>window.noAudit=false);await button('Actualiser le parc').click();await ready();
   await page.click('#sv-edit');await button('Ajouter un widget').click();
   await page.selectOption('.sv-modal [aria-label="Indicateur"]','total');
   await page.selectOption('.sv-modal [aria-label="Périmètre du widget"]','error');
@@ -209,8 +250,12 @@ function bridge(){
   assert.equal(await history.locator('.sv-entry').count(),0);
   await button('Effacer les filtres').click();assert.equal(await history.locator('.sv-entry').count(),2);
   await page.evaluate(()=>window.reject=true);
-  await page.focus('#sv-board');await page.selectOption('#sv-board','b1');await ready();assert.equal(await page.inputValue('#sv-board'),'b2');
+  await page.focus('#sv-board');await page.selectOption('#sv-board','b1');await ready();
+  assert.equal(await page.inputValue('#sv-board'),'b1','Un refus d’écriture empêche de consulter un autre tableau');
+  assert.equal(await number('w3'),32);assert.match(await page.textContent('#status'),/pour cette session/);
   assert.equal(await page.locator('#sv-board:focus').count(),1);
+  await button('Actualiser le parc').click();await ready();
+  assert.equal(await page.inputValue('#sv-board'),'b1','Tableau perdu à la lecture suivante, alors qu’il est annoncé pour la session');
   await page.click('#sv-present');await page.evaluate(()=>window.dispatchEvent(new Event('wxClear')));
   assert.equal(await page.locator('#wxPresentation,.sv-card').count(),0);assert.deepEqual(errors,[]);
   console.log('Supervision, démo isolée, filtres, postes, seuil, historique, projection, cinq exports, conflit et déconnexion OK.')

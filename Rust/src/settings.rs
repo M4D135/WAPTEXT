@@ -578,6 +578,12 @@ fn import() -> Result<String, String> {
 }
 #[cfg(not(windows))]
 fn import() -> Result<String, String> {
+    // Fichier choisi par un essai isolé, voir `master::dossier_portable`.
+    #[cfg(test)]
+    if let Some(dir) = std::env::var_os("WX_TEST_PORTABLE") {
+        return std::fs::read_to_string(std::path::Path::new(&dir).join("import.json"))
+            .map_err(|e| e.to_string());
+    }
     Err("Import disponible sous Windows.".into())
 }
 struct Preview {
@@ -615,8 +621,10 @@ impl State {
                         .into(),
                 );
             }
-            let preview = self.pending.take().ok_or(STALE)?;
+            // Un refus d’écriture passager garde l’aperçu confirmable.
+            let preview = self.pending.as_ref().ok_or(STALE)?;
             prefs::replace_display(owner, &preview.before, &preview.next)?;
+            self.pending = None;
             self.changed = true;
             note = if crate::master::writable() {
                 "Réglages enregistrés dans WAPTEXT-Master.json."
@@ -1211,5 +1219,27 @@ mod tests {
         assert!(state
             .run(&json!({"op":"export","display":"1"}), None)
             .is_err());
+    }
+
+    #[test]
+    fn un_refus_d_ecriture_garde_l_apercu_des_reglages() {
+        let Some(dossier) = crate::master::dossier_portable(
+            "settings::tests::un_refus_d_ecriture_garde_l_apercu_des_reglages",
+            r#"{"format":"WAPTEXT-Master-2","server":"https://demo.invalid"}"#,
+        ) else {
+            return;
+        };
+        let mut state = State::default();
+        state
+            .run(&json!({"op":"preset","preset":"fleet","pane":"charts","theme":"dark"}), None)
+            .unwrap();
+        let appliquer = json!({"op":"apply","key":"1","confirm":"1"});
+        // Une autre fenêtre, l’antivirus ou une sauvegarde tient le fichier un instant.
+        let autre = std::fs::File::open(dossier.join("WAPTEXT-Master.json")).unwrap();
+        autre.lock().unwrap();
+        assert!(state.run(&appliquer, None).unwrap_err().contains("Réessayez"));
+        autre.unlock().unwrap();
+        drop(autre);
+        state.run(&appliquer, None).unwrap();
     }
 }

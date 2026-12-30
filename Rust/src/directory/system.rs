@@ -289,6 +289,9 @@ fn logon(c: &Credential, network_only: bool) -> Result<Handle> {
 pub(super) fn check(c: &Credential) -> Result<()> {
     logon(c, false).map(drop)
 }
+pub(super) fn windows_user() -> String {
+    crate::native::windows_user()
+}
 
 pub(super) fn with_user<T: Send>(
     credential: Option<&Credential>,

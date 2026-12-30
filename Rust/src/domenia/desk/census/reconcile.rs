@@ -382,7 +382,12 @@ pub(super) fn render(s: &mut String, doc: &Value) {
         let stale = due(doc).len();
         let _ = write!(
             s,
-            r#"<details><summary>Synchroniser la copie · {stale} unité(s) à relire sur {}</summary><div class="actions"><button class="soft" data-op="deskCensusPlan" data-key="all">Toutes les unités</button>"#,
+            r#"<details{}><summary>Synchroniser la copie · {stale} unité(s) à relire sur {}</summary><div class="actions"><button class="soft" data-op="deskCensusPlan" data-key="all">Toutes les unités</button>"#,
+            if snap["partial"] == false && shared::blocked(doc) {
+                " open"
+            } else {
+                ""
+            },
             units.len()
         );
         if stale > 0 {
@@ -479,6 +484,7 @@ mod tests {
             let mut html = String::new();
             render(&mut html, &doc);
             assert!(html.contains("Relevé précédent incompatible"));
+            assert_eq!(html.matches("<details open>").count(), 2, "{reason}");
             assert!(html.contains("Préparer le relevé local seul"));
             assert!(!html.contains("Préparer le relevé fusionné"));
             assert!(!html.contains("0 unité(s) en écart"));

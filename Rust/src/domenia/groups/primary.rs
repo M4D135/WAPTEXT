@@ -2,7 +2,8 @@
 //! L’index ne fournit aucune cible d’écriture et n’alimente aucun export.
 use super::*;
 use std::collections::VecDeque;
-use std::time::{Duration, Instant};
+use crate::clock::Instant;
+use std::time::Duration;
 
 const CAPACITY: usize = 128;
 const LIFETIME: Duration = Duration::from_secs(30 * 60);

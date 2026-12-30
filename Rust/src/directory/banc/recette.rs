@@ -1,0 +1,33 @@
+//! Contrats natifs des onze scénarios de recette de `docs/ANNUAIRE.md`,
+//! joués sur le domaine fictif. Un fichier par scénario. Chaque essai part
+//! d’un domaine neuf, passe par le vrai contrôleur et relit l’annuaire
+//! directement, sans se fier au message affiché.
+use super::{annuaire, annuaire::Panne, console::*, domaine::*};
+use serde_json::{json, Value};
+use std::time::Duration;
+
+mod appartenances;
+mod attributs;
+mod controleurs;
+mod creation;
+mod deplacement;
+mod droits;
+mod index;
+mod options;
+mod pannes;
+mod privileges;
+mod retrait;
+mod sauvegardes;
+
+/// Constat indépendant de la console.
+fn constat(dn: &str, attribut: &str) -> Vec<String> {
+    annuaire::avec(|a| a.constat(dn, attribut))
+}
+/// Cible d’une écriture désignée par son GUID, jamais par son seul chemin.
+fn par_identite(dn: &str) -> String {
+    let id = annuaire::avec(|a| a.trouver(dn)).expect("objet");
+    format!("<GUID={}>", crate::directory::browse::guid(id))
+}
+fn photographie() -> Value {
+    annuaire::avec(|a| a.photographie())
+}

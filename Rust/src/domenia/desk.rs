@@ -126,7 +126,7 @@ fn prepend(doc: &mut Value, k: &str, item: Value, limit: usize) -> Result<(), St
     Ok(())
 }
 fn now() -> i64 {
-    OffsetDateTime::now_utc().unix_timestamp()
+    crate::clock::utc().unix_timestamp()
 }
 fn date(t: &Value) -> String {
     let Some(time) = t

@@ -188,7 +188,21 @@ const {chromium}=require('playwright');
   assert.equal(await db.evaluate(n=>n.textContent.includes('serveur.invalide')),false);
   await load(0);assert.equal(await count(),0);assert(await db.locator('.db-empty').isVisible());
   assert(await health.isHidden());assert.equal(await scope('all').getAttribute('aria-description'),null);
+  // Un champ absent de tout le relevé est inconnu. Zéro ferait croire à une mesure.
+  await page.evaluate(()=>{
+   const x=fixture(8);for(const h of x.hosts){h.reachable='';h.status='';h.contact=null}
+   emit('wxData',x)
+  });
+  for(const key of ['online','error','upgrade','stale']){
+   assert.equal(await scope(key).locator('strong').textContent(),'—',key);
+   assert.equal(await scope(key).locator('.db-share').textContent(),'—',key);
+   assert.match(await scope(key).getAttribute('title'),/Donnée absente du relevé WAPT/)
+  }
+  assert.equal(await quick('offline').locator('b').textContent(),'—');
+  assert.equal(await quick('unknown').locator('b').textContent(),'8');
+  assert.equal(await total('all'),8);assert(await health.isHidden());
   await load(2000);assert.equal(await count(),2000);
+  assert.equal(await total('online'),1000);
   const starts=await page.evaluate(()=>meterStarts);
   const rings=await page.evaluate(()=>ringStarts);
   await page.emulateMedia({reducedMotion:'reduce'});await load(2000);

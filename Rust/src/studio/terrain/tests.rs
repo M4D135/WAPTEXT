@@ -335,3 +335,15 @@ fn exact_code_wins_over_ou_names_and_service_even_in_a_subset() {
         .unwrap()
         .contains(r#"data-op="focus" data-key="CC""#));
 }
+#[test]
+fn recherche_sans_accent_comme_dans_postes() {
+    let places = Places::from([("ET".to_owned(), place("Cité Étoile", 46., 3.))]);
+    let hosts = [json!({"businessSite":"ET","name":"PC-1"})];
+    for search in ["Étoile", "étoile", "etoile", "cite"] {
+        let out = State::default()
+            .update(&json!({"op":"filter","search":search}), &hosts, &[], &places, "")
+            .unwrap();
+        let html = out["html"].as_str().unwrap();
+        assert!(!html.contains("Aucun poste visible"), "{search}");
+    }
+}

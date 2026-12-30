@@ -322,6 +322,23 @@
  const dialog=identify(el('dialog','pa-admin'),'deploy-confirm');dialog.setAttribute('aria-labelledby','deploy-title');
  document.body.append(dialog);
  dialog.onclose=()=>{if(!dialog.open)dialog.replaceChildren()};
+ // Demandes acceptées depuis l’ouverture de la page. Une reprise après un arrêt
+ // les renverrait aux mêmes postes, puisque le lot garde toute la sélection.
+ const accepted=new Set(),demand=(d,h)=>[d.op,norm(d.package||''),norm(h.uuid)].join('|');
+ function repeated(plan,context){
+  const done=new Set(arr(plan.targets).filter(h=>accepted.has(demand(plan,h))).map(h=>norm(h.uuid)));
+  if(!done.size)return [];
+  const note=el('div','note warning',(done.size===1?'Un poste a déjà accepté':fmt(done.size)+' postes ont déjà accepté')+
+   ' cette demande depuis l’ouverture de la console. Un nouvel envoi la répétera.');
+  // Une campagne fixe elle-même ses postes.
+  if(context||done.size===arr(plan.targets).length)return [note];
+  return [note,identify(button('Garder les autres postes','fleet',()=>{
+   const lot=window.wxPostes?.batchInfo?.(),hosts=selected();
+   const rest=arr(lot?.indices).filter((_,i)=>!done.has(norm(hosts[i]?.uuid)));
+   dialog.close();
+   if(!window.wxPostes?.useBatch?.(rest,lot.revision))err.set('La sélection a changé. Vérifiez les postes et recommencez.','warning')
+  },'outline'),'deploy-rest')]
+ }
  function showPlan(plan,serial,context=''){
   const title=identify(el('h2','',context||'Confirmer l’action distante'),'deploy-title');
   const cancel=button('Annuler','',()=>dialog.close());
@@ -348,6 +365,7 @@
   }
   const review=box('stack dialog-content',title,el('p','',plan.question),
     el('div','note warning','Envoi réel à l’agent. Vérifiez les cibles et le paquet. Arrêter le suivi ne retire pas les ordres déjà transmis.'),
+    ...repeated(plan,context),
     disclosure('Examiner les '+fmt(plan.count)+' cibles',targetGrid(plan.targets)),verifyCount,
     box('pa-dialog-controls',cancel,confirm));
   dialog.replaceChildren(review);dialog.showModal();cancel.focus()
@@ -399,6 +417,7 @@
   }
  }
  function renderOutcome(data,plan){
+  for(const r of arr(data.rows))if(r.status==='sent')accepted.add(demand(data,r));
   const labels=[['sent','Acceptées','ok'],['failed','Échecs','bad'],['unknown','À vérifier','warn'],['skipped','Non envoyées','']];
   const label={sent:'Acceptée',failed:'Échec',unknown:'À vérifier',skipped:'Non envoyée'};
   const packageName=data.op===plan.op&&data.package===plan.package?data.package:'';
@@ -613,6 +632,10 @@
      !after.indices.every(i=>expected.delete(i))||expected.size)return;
   campaign.siteOrder=sameScope(source,after)?null:after;
   syncCart()
+ });
+ window.addEventListener('wxAutoRefresh',e=>{
+  if(!campaign&&!sending)return;
+  e.preventDefault();e.detail.reason='Une campagne ou un envoi est en cours.'
  });
  for(const event of ['wxData','wxCredentialsChanged'])window.addEventListener(event,()=>{
   planSerial++;if(dialog.open)dialog.close();

@@ -464,7 +464,7 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
 .ws-out details{padding:9px 12px;border:1px solid var(--line);border-radius:10px}
 .ws-out summary{cursor:pointer;color:var(--wx-accent);font-weight:600}
 .ws-out details[open]>summary{margin-bottom:10px}
-.ws-out .ws-alert{font-size:13px;border-left:3px solid var(--wx-4);border-radius:6px;padding:10px 12px;color:var(--wx-warn);background:var(--wx-amber,#fff6e6)}
+.ws-out .ws-alert,.master-refused{font-size:13px;border-left:3px solid var(--wx-4);border-radius:6px;padding:10px 12px;color:var(--wx-warn);background:var(--wx-amber,#fff6e6)}
 .ws-out :is(p,small,dt){line-height:1.52;color:var(--secondary)}
 .ws-out small{font-size:12px}
 .ws-out dt{font-size:12px;font-weight:600}
@@ -664,7 +664,7 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
 <aside>
  <div class="brand">
   <svg viewBox="0 0 40 40" aria-hidden="true"><defs><linearGradient id="brand" x2="95%" y2="100%"><stop stop-color="#02bfd2"/><stop offset=".5" stop-color="#1768ff"/><stop offset="1" stop-color="#8156f5"/></linearGradient></defs><rect width="40" height="40" rx="12" fill="url(#brand)"/><path d="M7.5 12 14 29 20 17 26 29 32.5 12" stroke="white" stroke-width="3.5" fill="none"/><circle cx="20" cy="10" r="2.3" fill="#93fbfa"/></svg>
-  <div><strong>WAPTEXT</strong><span>Parc WAPT &amp; AD · 3.5-23</span></div>
+  <div><strong>WAPTEXT</strong><span>Parc WAPT &amp; AD · 3.5-24</span></div>
  </div>
 
  <nav aria-label="Outils" id="nav"></nav>
@@ -1214,6 +1214,39 @@ function notice(message='Prêt.',kind='info'){
  set('status',message||'Prêt.');
  if($('accountDialog').open){set('formMessage',message);$('formMessage').dataset.kind=kind}
 }
+// Au-delà de maxlength, le navigateur garde le début du texte sans rien dire.
+// Une valeur coupée partirait vers l’annuaire ou vers une connexion.
+{
+ let refusal=null,origin=null;
+ const clear=()=>{refusal?.remove();refusal=null};
+ for(const type of ['input','close'])document.addEventListener(type,clear,true);
+ const guard=(event,field,raw,replaced)=>{
+  const limit=field?.maxLength;
+  if(!(limit>0))return;
+  // Une fin de ligne Windows compte pour un seul caractère dans le champ.
+  const text=(raw||'').replace(/\r\n?/g,'\n').replace(/\n+$/,'');
+  const size=field.value.length-replaced+text.length;
+  if(size<=limit)return;
+  event.preventDefault();
+  const message='Texte trop long pour ce champ. '+size+' caractères avec cet ajout, '+limit+' au maximum. Rien n’a été inséré.';
+  // Une fenêtre recouvre le pied de page. Le message suit alors le champ.
+  if(!field.closest('dialog'))return notice(message,'warn');
+  clear();
+  refusal=el('small','note warning',message);refusal.setAttribute('role','alert');(field.closest('label')||field).after(refusal)
+ };
+ document.addEventListener('beforeinput',event=>{
+  const field=event.target;
+  if(!/^insertFrom(Paste|Drop)$/.test(event.inputType))return;
+  guard(event,field,event.data??event.dataTransfer?.getData('text/plain'),field.selectionEnd-field.selectionStart)
+ });
+ // Un texte glissé quitte son champ d’origine avant d’arriver dans l’autre. Le
+ // refus se décide donc au dépôt. Dans un même champ, la règle ci-dessus suffit.
+ document.addEventListener('dragstart',event=>{origin=event.target},true);
+ document.addEventListener('dragend',()=>{origin=null},true);
+ document.addEventListener('drop',event=>{
+  if(event.target!==origin&&!event.defaultPrevented)guard(event,event.target,event.dataTransfer?.getData('text/plain'),0)
+ })
+}
 function sync(){
  const busy=locked(),isConvert=pending==='Convert';
  for(const item of all('aside,header,main,#accountDialog,#accessDialog')){
@@ -1285,6 +1318,8 @@ function send(action,params={}){
  if(!bridge){notice('Ouvrez WAPTEXT depuis le lanceur Windows pour utiliser les outils.','warn');return false}
  deletingGroup=action==='Studio'&&params.module==='Annuaire'&&params.form?.op==='groupDelete';
  typedDecision=deletingGroup||(action==='Studio'&&params.module==='Annuaire'&&typedDirectoryActions.has(params.form?.op));
+ // Une valeur relue dans l’annuaire ne survit à aucune commande, même refusée.
+ if(action!=='Copy')for(const n of all('#Annuaire .ad-read-result'))n.remove();
  pending=action;sync();notice(prompts[action]||'Opération en cours…','busy');
  try{bridge.postMessage({action,target:pc(),...params});return true}
  catch{pending='';sync();notice('Le service WAPTEXT ne répond pas. Rouvrez la fenêtre.','error');return false}
@@ -1882,6 +1917,21 @@ const studioView=(()=>{
   enter()
  }
  for(const evt of ['wxClear','wxCredentialsChanged','wxData'])window.addEventListener(evt,clear);
+ // Un nouveau relevé vide la vue ouverte. Un aperçu à confirmer porte un bouton
+ // d’abandon. Une saisie s’écarte de la valeur reçue. Quitter la vue rend la main.
+ window.addEventListener('wxAutoRefresh',e=>{
+  const touched=f=>{
+   if(f.tagName==='SELECT'){
+    const chosen=[...f.options].filter(o=>o.defaultSelected);
+    return chosen.length?chosen.some(o=>!o.selected):f.selectedIndex>0
+   }
+   return /^(checkbox|radio)$/.test(f.type)?f.checked!==f.defaultChecked:f.value!==f.defaultValue
+  };
+  const n=root();
+  const preview=n?.querySelector('[data-op^=cancel],[data-op=deskCancel],#Entreprise [data-op=confirm]');
+  if(!preview&&![...n?.querySelectorAll('input,textarea,select')||[]].some(touched))return;
+  e.preventDefault();e.detail.reason=preview?'Un aperçu attend votre décision.':'Une saisie n’est pas envoyée.'
+ });
  function current(n){
   if(n.dataset.revision===String(revision()))return true;
   clear();notice('Le relevé a changé. Vérifiez la sélection.','warn');return false
@@ -1953,17 +2003,18 @@ const studioView=(()=>{
   if(!['Lieux','Pack'].includes(data.module)||!rows||!Array.isArray(changes)||changes.length>rows.length)return false;
   const seen=new Set(),moved=new Set();
   for(const entry of changes){
-   if(!Array.isArray(entry)||entry.length!==5||entry.slice(1).some(v=>typeof v!=='string'))return false;
+   if(!Array.isArray(entry)||entry.length<5||entry.length>6||entry.slice(1).some(v=>typeof v!=='string'))return false;
    const i=entry[0];
    if(!Number.isInteger(i)||!rows[i]||seen.has(i))return false;
    seen.add(i)
   }
-  for(const [i,code,origin,name,town] of changes){
+  for(const [i,code,origin,name,town,issue] of changes){
    const h=rows[i];
    if(h.businessSite!==code)moved.add(i);
    h.businessSite=code;h.siteOrigin=origin;
    if(name)h.siteName=name;else delete h.siteName;
-   if(town)h.siteTown=town;else delete h.siteTown
+   if(town)h.siteTown=town;else delete h.siteTown;
+   if(issue!==undefined)h.siteIssue=issue
   }
   if(moved.size)window.dispatchEvent(new CustomEvent('wxSiteCodesChanged',{detail:moved}));
   if(changes.length)window.dispatchEvent(new CustomEvent('wxSitesChanged',{detail:current}));
@@ -2016,7 +2067,7 @@ const studioView=(()=>{
   if(data.module==='Lieux'&&!template.content.querySelector('tbody tr')){
    const load=template.content.querySelector('button[data-op="importPlaces"]');
    if(load?.form){
-    const tip=el('small','','Chargez les deux fichiers ensemble dans Configuration portable. Ici, importez les lieux avant les règles de codes. Les motifs seuls ne sont pas conservés.');
+    const tip=el('small','','Importez les lieux puis les codes, ou l’inverse, dans la même session. Configuration portable réunit les deux fichiers dans un seul aperçu.');
     tip.id='placesImportHelp';
     load.setAttribute('aria-describedby',tip.id);
     load.form.before(tip)
@@ -2145,7 +2196,7 @@ const commandView=(()=>{
    const data=window.wxSource?.current?.();
    if(!data?.hosts||data.revision==null||revision==null||String(data.revision)!==String(revision)||
      !Array.isArray(out.indices)||!out.indices.every(i=>Number.isSafeInteger(i)&&i>=0&&i<data.hosts.length))return false;
-   return window.wxPostes?.focus?.(out.indices.map(i=>data.hosts[i]),'Console · '+(out.arg||'Postes'))
+   return window.wxPostes?.focus?.(out.indices.map(i=>data.hosts[i]),'Console · '+(out.arg||'Postes'))===true
   }
   return false
  }
@@ -2506,6 +2557,10 @@ function receive(event){
  if(action==='Stop'){if(!response.ok){notice(response.error,'error');$('stop').disabled=false}else if(pending)notice(data.message||'Arrêt demandé…','busy');return}
  if(action!==pending)return;
  pending='';hide('stop',true);$('stop').disabled=false;window.wxAccess?.result(action,response);
+ // Un profil modifié ailleurs ferme la session depuis n’importe quelle action.
+ // Les lectures WAPT et l’administration traitent déjà ce signal.
+ if(response.closed===true&&!['Api','Admin','ApiLogout'].includes(action))
+  queueMicrotask(()=>{window.wxSource?.expire?.();notice(response.error,'error')});
  if(action==='RepairHost'){try{window.wxRepair?.result(response)}finally{sync()}return}
  if(action==='Studio'){try{studioView.result(response)}finally{sync();studioView.restoreNavigation()}return}
  if(action==='Waves'){sync();waveView.answer(response);return}
@@ -2529,10 +2584,16 @@ function receive(event){
    case 'Init':
     window.wxPortableSave=data.portableSave===true;
     displayState.restore(data.style);
-    if(data.enterprise){window.wxEnterprise=data.enterprise;document.querySelector('.brand span').textContent=data.enterprise.label+' · 3.5-23'}
+    if(data.enterprise){window.wxEnterprise=data.enterprise;document.querySelector('.brand span').textContent=data.enterprise.label+' · 3.5-24'}
     if(data.engine)document.querySelector('.brand span').title='Moteur '+data.engine;
     window.wxPins?.init?.(data.pins||[],data.portablePins||[]);initialTarget=str(data.target);initialIP=str(data.ip);$('target').value=initialTarget;
-    profileData(data);show(data.page,null,false,true);notice(data.message||'Prêt.');window.wxSource?.init?.(data);break;
+    profileData(data);show(data.page,null,false,true);notice(data.message||'Prêt.');window.wxSource?.init?.(data);
+    if(data.masterRefused){
+     // Le bandeau est vite remplacé par la détection du serveur. Cette carte reste.
+     const alert=el('div','card master-refused',data.masterRefused);
+     alert.setAttribute('role','alert');document.querySelector('main > .content').prepend(alert)
+    }
+    break;
    case 'ResetLaps':notice();if(page==='Console')commandView.enter(page);break;
    case 'Network':
     set('dns',data.DNS);set('latency',data.Ping);hide('netWarning',!data.Warning);set('netWarning',data.Warning);

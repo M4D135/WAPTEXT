@@ -220,3 +220,33 @@ pub(crate) fn unique_keys(s: &str) -> bool {
     }
     objects.is_empty()
 }
+
+/// Essai lancé par `dossier_portable`, avec un dossier et un profil à lui.
+#[cfg(test)]
+pub(crate) fn isolated() -> bool {
+    std::env::var_os("WX_TEST_PORTABLE").is_some()
+}
+/// Rejouer un test dans son propre processus, à côté d’un fichier maître fictif.
+#[cfg(test)]
+pub(crate) fn dossier_portable(test: &str, maitre: &str) -> Option<std::path::PathBuf> {
+    if let Some(dir) = std::env::var_os("WX_TEST_PORTABLE") {
+        return Some(dir.into());
+    }
+    let dir = std::env::temp_dir().canonicalize().unwrap().join(format!(
+        "wx-portable-{}-{}",
+        std::process::id(),
+        test.replace(':', "-")
+    ));
+    std::fs::create_dir(&dir).unwrap();
+    std::fs::write(dir.join("WAPTEXT-Master.json"), maitre).unwrap();
+    let r = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", test, "--nocapture"])
+        .env("WX_TEST_PORTABLE", &dir)
+        .env("LOCALAPPDATA", &dir)
+        .output()
+        .unwrap();
+    std::fs::remove_dir_all(&dir).unwrap();
+    let texte = String::from_utf8_lossy(&[r.stdout, r.stderr].concat()).into_owned();
+    assert!(r.status.success() && texte.contains("1 passed"), "{texte}");
+    None
+}

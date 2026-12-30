@@ -199,7 +199,7 @@ impl Directory {
         if stop() {
             return Err(browse::CANCELLED.into());
         }
-        #[cfg(windows)]
+        #[cfg(any(windows, test))]
         {
             use super::{ldap, system, Scope};
             self.with_account(Scope::Directory, |credential| {
@@ -209,7 +209,7 @@ impl Directory {
                 system::with_user(credential, || ldap::policy::read(&user, stop))
             })
         }
-        #[cfg(not(windows))]
+        #[cfg(not(any(windows, test)))]
         {
             let _ = user;
             Err(super::WINDOWS.into())

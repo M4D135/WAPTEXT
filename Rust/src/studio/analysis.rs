@@ -81,7 +81,7 @@ fn value<'a>(host: &'a Value, key: &str) -> Cow<'a, str> {
     }
     Cow::Borrowed(s)
 }
-fn fold(s: &str) -> String {
+pub(super) fn fold(s: &str) -> String {
     s.to_lowercase()
         .chars()
         .filter(|c| !('\u{300}'..='\u{36f}').contains(c))

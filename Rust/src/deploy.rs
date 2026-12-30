@@ -625,6 +625,7 @@ impl Plan {
         let mut stopped = false;
         for (i, target) in self.targets.iter().enumerate() {
             let mut row = target.json();
+            let mut emitted = false;
             let (status, detail) = if stopped || cancelled() {
                 ("skipped", "Aucune demande envoyée à ce poste.")
             } else {
@@ -645,6 +646,7 @@ impl Plan {
                         if cancelled() {
                             ("skipped", "Arrêt avant l’envoi.")
                         } else {
+                            emitted = true;
                             match run(&self.args(config, target, true)) {
                                 Ok((ok, body)) => receipt(target, ok, &body),
                                 Err(Failure::NotStarted) => (
@@ -660,6 +662,7 @@ impl Plan {
                     _ => ("failed", AUTH),
                 }
             };
+            row["emitted"] = json!(emitted);
             row["status"] = json!(status);
             row["detail"] = json!(detail);
             rows.push(row);

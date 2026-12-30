@@ -300,6 +300,16 @@ pub fn run(
     owner: Option<&Value>,
     cli: bool,
 ) -> Result<Value, String> {
+    run_with(line, hosts, revision, owner, cli, &|_| false)
+}
+pub fn run_with(
+    line: &str,
+    hosts: &[Value],
+    revision: u64,
+    owner: Option<&Value>,
+    cli: bool,
+    off: &dyn Fn(&str) -> bool,
+) -> Result<Value, String> {
     let calls = command_lang::parse(line)?;
     let mut outputs = Vec::new();
     let mut bytes = 0;
@@ -311,6 +321,15 @@ pub fn run(
             .ok_or("Commande inconnue. Utilisez commands ou help.")?;
         if cli && !spec.cli {
             return Err("Cette commande nécessite l’onglet Console.".into());
+        }
+        // Mêmes interrupteurs que les pages et boutons remplacés par ces commandes.
+        let switches: &[&str] = match spec.name {
+            "waves.plan" => &["waves", "Lots"],
+            "list.convert" => &["names"],
+            _ => &[],
+        };
+        if switches.iter().any(|id| off(id)) {
+            return Err("Fonction désactivée dans la configuration.".into());
         }
         if !(spec.min..=spec.max).contains(&c.args.len()) {
             return Err(format!("Instruction {} · {} argument(s), attendu {} à {}. {}. Exemple    {}",

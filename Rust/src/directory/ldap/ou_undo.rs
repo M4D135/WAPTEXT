@@ -8,12 +8,10 @@ use super::super::{
     system, Data, Result, Value,
 };
 use super::{
+    api::{ldap_delete_sW, HSTRING, LDAP_SCOPE_ONELEVEL, LDAP_SCOPE_SUBTREE},
     group_lifecycle::{cancelled, exists, invocation, literal, one, protection},
     Session,
 };
-use time::OffsetDateTime;
-use windows::core::HSTRING;
-use windows::Win32::Networking::Ldap::{ldap_delete_sW, LDAP_SCOPE_ONELEVEL, LDAP_SCOPE_SUBTREE};
 
 type Check<'a> = dyn Fn() -> Result<()> + 'a;
 fn parent(session: &Session, t: &Target<'_>, proof: &Value, check: &Check) -> Result<()> {
@@ -57,7 +55,7 @@ fn eligible(session: &Session, t: &Target<'_>, proof: &Value, check: &Check) -> 
     one(session, t.dn, filter, &keys, check, |e| {
         let created = e.get("uSNCreated")?.parse::<u64>().map_err(|_| BLOCKED)?;
         let (_, date) = card::changed(&e.get("whenCreated")?).ok_or(BLOCKED)?;
-        let now = OffsetDateTime::now_utc().unix_timestamp();
+        let now = crate::clock::utc().unix_timestamp();
         let flags = e.get("systemFlags")?;
         if t.id != browse::guid(e.guid()?)
             || e.dn()? != t.dn

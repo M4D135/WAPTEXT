@@ -5,6 +5,12 @@ use super::{
     group_lifecycle::{guid, safe},
     json, membership, permitted, split_dn, Data, Directory, Result, Value,
 };
+#[cfg(any(windows, test))]
+pub(super) const HIDDEN: &str = "Groupes de ce compte non accessibles au compte connecté. Une appartenance peut exister. Aucun retrait.";
+#[cfg(any(windows, test))]
+pub(super) const DENIED: &str = "Active Directory a refusé cette suppression au compte actif. Aucun retrait.";
+#[cfg(any(windows, test))]
+pub(super) const OCCUPIED: &str = "Cet objet contient encore d’autres objets, peut-être invisibles pour votre compte. Aucun retrait.";
 pub(super) const BLOCK: &str = "Retrait refusé. Relisez le périmètre, la protection, les dépendances et l’identité de cet objet.";
 pub(super) struct Leaf<'a> {
     pub(super) object: &'a Value,
@@ -88,7 +94,7 @@ pub(super) fn question(v: &Value) -> Result<String> {
         "computer" => "le compte du poste",
         _ => "le compte utilisateur",
     };
-    Ok(format!("Supprimer définitivement {ty} « {} » ?\n{}\nGUID · {}\n\nUne seule fiche sera supprimée. Perte de l’identité et des droits associés. Recréer le même nom ne restaure aucun droit. La restauration éventuelle relève de l’administrateur de sauvegarde. Aucun poste WAPT ne sera supprimé.",field(o,"name"),field(o,"dn"),field(o,"id")))
+    Ok(format!("Supprimer définitivement {ty} « {} » ?\n{}\nGUID · {}\n\nUne seule fiche sera supprimée. Seuls les objets et les liens visibles par le compte actif ont été contrôlés. Perte de l’identité et des droits associés. Recréer le même nom ne restaure aucun droit. La restauration éventuelle relève de l’administrateur de sauvegarde. Aucun poste WAPT ne sera supprimé.",field(o,"name"),field(o,"dn"),field(o,"id")))
 }
 impl Directory {
     pub(super) fn leaf_operation(
@@ -101,13 +107,13 @@ impl Directory {
         if stop() {
             return Err(browse::CANCELLED.into());
         }
-        #[cfg(windows)]
+        #[cfg(any(windows, test))]
         {
             self.with_account(super::Scope::Directory, |credential| {
                 if credential.is_some_and(|c| !c.domain_account()) {
                     return Err(super::CREDENTIAL.into());
                 }
-                let current = crate::native::windows_user();
+                let current = super::system::windows_user();
                 let operator = credential.map(|c| c.user.as_str()).unwrap_or("");
                 super::system::with_user(credential, || {
                     let result = super::ldap::leaf::run(&leaf, inspect, stop, &current, operator);
@@ -119,7 +125,7 @@ impl Directory {
                 })
             })
         }
-        #[cfg(not(windows))]
+        #[cfg(not(any(windows, test)))]
         {
             let _ = (leaf.parent, leaf.expected);
             Err(super::WINDOWS.into())

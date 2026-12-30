@@ -44,6 +44,11 @@ function bridge({local,remote,count}){
    if(action==='Init')return send({api:true,page:'Postes',engine:'Rust test',accounts:[],active:'',local:hosts[0].name,target:'',ip:'',connection:{server,windowsUser,source:'Console WAPT'}});
    if(action==='Api'&&op==='probe')return send({server,windowsUser});
    if(action==='Api'&&op==='connect'&&v.sso===true)return send({server,user:windowsUser,hosts});
+   if(action==='Api'&&op==='hosts')return send({server,user:windowsUser,hosts});
+   if(action==='Studio')return send({module:v.module,revision:v.revision,html:v.module==='Lieux'&&v.form.op==='editPlace'?
+    '<div class="actions"><button data-op="applyPlaces">Confirmer</button><button data-op="cancelPlaces">Annuler</button></div>':
+    v.module==='Interventions'?'<form class="pe-batch-draft"><select name="source"><option value="selection">Sélection</option><option value="paste">Liste collée</option></select><textarea name="names"></textarea><select name="mode"><option>Compléter</option><option selected>Garder</option></select><button data-op="plan">Préparer</button></form>':
+    '<form data-op="preview"><button data-op="editPlace">Prévisualiser</button></form>'});
    if(action==='Api'&&op==='inventory'){
     const h=hosts.find(x=>x.uuid===v.arg);
     if(!h||h.fqdn!==target){window.rejects.push({action,op,target,uuid:v.arg});return send({},false)}
@@ -75,6 +80,7 @@ function bridge({local,remote,count}){
   const faults=[];
   page.on('pageerror',err=>faults.push(err.message));
   page.setDefaultTimeout(5000);
+  await page.clock.install();
   await page.addInitScript(bridge,options);
   const url='https://waptext.invalid/index.html';
   await page.route('**/*',r=>{
@@ -146,6 +152,34 @@ function bridge({local,remote,count}){
   await click('#machineWindows');
   assert.equal((await page.inputValue('#fleetInput')).toLowerCase(),local);
   await go('Postes');await target(local,1);
+  // L’actualisation automatique attend la fin du travail en cours, puis reprend.
+  const reads=()=>page.evaluate(()=>window.calls.filter(v=>v.action==='Api'&&v.op==='hosts').length);
+  const wait=async()=>{const before=await reads();await page.clock.fastForward(5*60000+500);await ready();return await reads()-before};
+  await go('Parc');await page.selectOption('#autoRefresh','5');await go('Postes');
+  assert.equal(await wait(),0);await target(local,1);
+  assert.match(await page.textContent('#status'),/reportée\. Des postes sont cochés/);
+  await check(local,false);
+  await goToPage(page,'Interventions');await page.locator('#Interventions textarea').waitFor();
+  await page.fill('#Interventions textarea','PC-001\nPC-002');
+  assert.equal(await wait(),0);
+  assert.equal(await page.inputValue('#Interventions textarea'),'PC-001\nPC-002');
+  assert.match(await page.textContent('#status'),/reportée\. Une saisie n’est pas envoyée/);
+  // La liste collée ne désigne aucune fiche du relevé. Une lecture faite depuis une autre page la garde.
+  await go('Postes');assert.equal(await wait(),1,'Lecture depuis une autre page');
+  await goToPage(page,'Interventions');await page.locator('#Interventions textarea').waitFor();
+  assert.equal(await page.inputValue('#Interventions textarea'),'PC-001\nPC-002','Liste collée perdue');
+  await page.fill('#Interventions textarea','');await page.selectOption('#Interventions [name=source]','selection');
+  await page.selectOption('#Interventions [name=mode]','Compléter');assert.equal(await wait(),0,'Choix perdu');
+  await page.selectOption('#Interventions [name=mode]','Garder');
+  assert.equal(await wait(),1,'Lecture automatique au repos');
+  // Un aperçu à confirmer n’a aucun champ modifié. Quitter la vue l’abandonne et rend la main.
+  await goToPage(page,'Lieux');await page.locator('#Lieux [data-op=editPlace]').click();
+  await page.locator('#Lieux [data-op=applyPlaces]').waitFor();
+  assert.equal(await wait(),0,'Aperçu effacé');assert(await page.isVisible('#Lieux [data-op=applyPlaces]'));
+  assert.match(await page.textContent('#status'),/reportée\. Un aperçu attend votre décision/);
+  await go('Parc');assert.equal(await wait(),1,'Vue quittée');
+  await go('Parc');await page.selectOption('#autoRefresh','0');await go('Postes');
+  await check(local);await target(local,1);
   await inventory(local,'UUID-0');
   if(process.env.WX_SCREENS)await page.screenshot({path:path.join(process.env.WX_SCREENS,'Inventaire.png')});
   await go('Cache');await dispatch('[data-job=Cache]','Cache',local);

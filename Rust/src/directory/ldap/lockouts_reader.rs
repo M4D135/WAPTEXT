@@ -5,8 +5,7 @@ use super::super::{
     lockouts::{controller, health::Root},
     Result,
 };
-use super::{Session, INVALID};
-use windows::Win32::Networking::Ldap::LDAP_SCOPE_BASE;
+use super::{api::LDAP_SCOPE_BASE, Session, INVALID};
 
 pub(in crate::directory) struct CheckedUser {
     pub(in crate::directory) dc: String,

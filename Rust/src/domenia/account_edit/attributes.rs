@@ -39,7 +39,7 @@ pub(super) fn panel(out: &mut String, row: &Value) {
         for &(name, limit) in edits::TECHNICAL {
             let _ = write!(
                 out,
-                r#"<div hidden data-attr="{name}" data-limit="{limit}"><code>{name}</code><p>Texte sur une ligne · {limit} caractères maximum</p><small>Lecture à l’aperçu uniquement. Hors brouillon multiple.</small></div>"#
+                r#"<div hidden data-attr="{name}" data-limit="{limit}"><code>{name}</code><p>Texte sur une ligne · {limit} caractères maximum</p><small>Valeur absente de la fiche ordinaire. Relisez-la avec « Relire un champ technique ». Hors brouillon multiple.</small></div>"#
             );
         }
     }

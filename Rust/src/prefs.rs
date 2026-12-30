@@ -996,15 +996,45 @@ mod storage {
 #[cfg(any(not(windows), test))]
 mod storage {
     use super::*;
-    pub(super) fn read(_: Entry) -> Result<Option<String>, String> {
+    #[cfg(test)]
+    thread_local! {
+        /// Lieux en mémoire, pour les essais qui en demandent.
+        pub(super) static SITES: std::cell::RefCell<Option<Option<String>>> =
+            const { std::cell::RefCell::new(None) };
+    }
+    #[cfg(test)]
+    fn memory(e: &Entry) -> bool {
+        matches!(e, Entry::Sites) && SITES.with_borrow(Option::is_some)
+    }
+    pub(super) fn read(_e: Entry) -> Result<Option<String>, String> {
+        #[cfg(test)]
+        if memory(&_e) {
+            return Ok(SITES.with_borrow(Clone::clone).flatten());
+        }
         Ok(None)
     }
-    pub(super) fn lock(_: Entry) -> Result<(), String> {
+    pub(super) fn lock(_e: Entry) -> Result<(), String> {
+        #[cfg(test)]
+        if memory(&_e) {
+            return Ok(());
+        }
         Err(REG_ERROR.into())
     }
-    pub(super) fn write(_: Entry, _: &str) -> Result<(), String> {
+    pub(super) fn write(_e: Entry, _data: &str) -> Result<(), String> {
+        #[cfg(test)]
+        if memory(&_e) {
+            SITES.set(Some(Some(_data.to_owned())));
+            return Ok(());
+        }
         Err(REG_ERROR.into())
     }
+}
+/// Liste de lieux gardée en mémoire par le fil de l’essai.
+#[cfg(test)]
+pub(crate) fn memory_sites(data: &Value) {
+    let profile = crate::enterprise::active();
+    let raw = json!({"domain":profile.domain,"lab0":profile.lab0,"data":data});
+    storage::SITES.set(Some(Some(raw.to_string())));
 }
 
 #[cfg(test)]

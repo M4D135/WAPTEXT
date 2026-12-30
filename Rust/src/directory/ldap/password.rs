@@ -6,14 +6,15 @@ use super::super::{
     password_prompt::Passwords,
     system, Data, Result,
 };
-use super::{membership, Session, INVALID};
+use super::{
+    api::{
+        ldap_modify_sW, LDAPModW, LDAPModW_0, HSTRING, LDAP_BERVAL, LDAP_MOD_ADD, LDAP_MOD_BVALUES,
+        LDAP_MOD_DELETE, LDAP_MOD_REPLACE, LDAP_SCOPE_BASE, PSTR, PWSTR,
+    },
+    membership, Session, INVALID,
+};
 use serde_json::{json, Value};
 use std::ptr::null_mut;
-use windows::core::{HSTRING, PSTR, PWSTR};
-use windows::Win32::Networking::Ldap::{
-    ldap_modify_sW, LDAPModW, LDAPModW_0, LDAP_BERVAL, LDAP_MOD_ADD, LDAP_MOD_BVALUES,
-    LDAP_MOD_DELETE, LDAP_MOD_REPLACE, LDAP_SCOPE_BASE,
-};
 use zeroize::Zeroizing;
 
 const STALE: &str = "Identité ou état du compte modifié. Relisez la fiche avant de confirmer.";

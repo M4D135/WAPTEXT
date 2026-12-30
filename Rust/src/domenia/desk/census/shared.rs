@@ -197,19 +197,27 @@ pub(super) fn differences(doc: &Value) -> Result<Vec<usize>, String> {
         .ready()?
         .differences(&doc["snapshots"][0])
 }
+/// Le relevé mémorisé ne correspond plus à cette copie. À montrer d’emblée.
+pub(super) fn blocked(doc: &Value) -> bool {
+    !matches!(Survey::latest(doc), Ok(Current::Ready(_)))
+}
 pub(super) fn render(s: &mut String, doc: &Value) {
-    s.push_str(r#"<details><summary>Fusionner les relevés de plusieurs consoles</summary><p class="note">Échangez un fichier privé sans noms ni chemins. La date la plus récente l’emporte par unité. Les fiches restent issues de vos propres lectures.</p>"#);
+    let _ = write!(
+        s,
+        r#"<details{}><summary>Fusionner les relevés de plusieurs consoles</summary><p class="note">Échangez un fichier privé sans noms ni chemins. La date la plus récente l’emporte par unité. Les fiches restent issues de vos propres lectures.</p>"#,
+        if blocked(doc) { " open" } else { "" }
+    );
     match Survey::latest(doc) {
         Ok(Current::LocalOnly(_)) => {
             let _ = write!(
                 s,
-                r#"<p class="warning">{INCOMPATIBLE} Comparez un nouveau relevé pour reprendre la fusion.</p><div class="actions"><button class="outline" data-op="deskCensusExport" data-key="localSurvey">Préparer le relevé local seul</button>"#
+                r#"<p class="ws-alert">{INCOMPATIBLE} Comparez un nouveau relevé pour reprendre la fusion.</p><div class="actions"><button class="outline" data-op="deskCensusExport" data-key="localSurvey">Préparer le relevé local seul</button>"#
             );
         }
         Ok(Current::Ready(survey)) => {
             if let Some(at) = doc["surveyAt"].as_i64() {
                 let Ok(diff) = survey.differences(&doc["snapshots"][0]) else {
-                    let _ = write!(s, "<p>{INCOMPATIBLE}</p></details>");
+                    let _ = write!(s, r#"<p class="ws-alert">{INCOMPATIBLE}</p></details>"#);
                     return;
                 };
                 let _ = write!(
@@ -225,7 +233,7 @@ pub(super) fn render(s: &mut String, doc: &Value) {
             s.push_str(r#"<div class="actions"><button class="outline" data-op="deskCensusExport" data-key="survey">Préparer le relevé fusionné</button>"#);
         }
         Err(_) => {
-            let _ = write!(s, "<p>{INVALID_SURVEY}</p></details>");
+            let _ = write!(s, r#"<p class="ws-alert">{INVALID_SURVEY}</p></details>"#);
             return;
         }
     }

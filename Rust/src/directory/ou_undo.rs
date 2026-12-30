@@ -107,7 +107,7 @@ fn parse(req: &Value, inspect: bool) -> Result<Target<'_>> {
             || !valid_stamp(field(proof, "stamp"))
             || !proof["createdAt"]
                 .as_i64()
-                .is_some_and(|n| recent(n, time::OffsetDateTime::now_utc().unix_timestamp()))
+                .is_some_and(|n| recent(n, crate::clock::utc().unix_timestamp()))
     } {
         return Err(BLOCKED.into());
     }
@@ -163,7 +163,7 @@ impl Directory {
         if stop() {
             return Err(browse::CANCELLED.into());
         }
-        #[cfg(windows)]
+        #[cfg(any(windows, test))]
         {
             use super::{ldap, system, Scope};
             self.with_account(Scope::Directory, |credential| {
@@ -179,7 +179,7 @@ impl Directory {
                 })
             })
         }
-        #[cfg(not(windows))]
+        #[cfg(not(any(windows, test)))]
         {
             let _ = (target.id, target.parent, proof, inspect);
             Err(super::WINDOWS.into())

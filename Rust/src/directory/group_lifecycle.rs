@@ -208,7 +208,7 @@ pub(crate) fn question(req: &Value) -> Result<String> {
     let (verb, effect) = if plan.create {
         ("Créer","Le groupe sera créé vide dans cette unité. Aucun accès ni membre ne sera ajouté automatiquement.")
     } else {
-        ("Supprimer","Un groupe vide peut encore porter des autorisations sur des fichiers ou des applications. La suppression peut rompre ces accès. Recréer le même nom ne restaure pas l’identité du groupe. Aucun retour arrière automatique.")
+        ("Supprimer","Seuls les liens visibles par le compte actif ont été contrôlés. Un groupe vide peut encore porter des autorisations sur des fichiers ou des applications. La suppression peut rompre ces accès. Recréer le même nom ne restaure pas l’identité du groupe. Aucun retour arrière automatique.")
     };
     Ok(format!(
         "{verb} le groupe « {} » ({}) ?\n{}\n{}\n\n{effect}",
@@ -242,7 +242,7 @@ impl Directory {
         if stop() {
             return Err(browse::CANCELLED.into());
         }
-        #[cfg(windows)]
+        #[cfg(any(windows, test))]
         {
             use super::{journal, ldap::group_lifecycle, system, Scope};
             self.with_account(Scope::Directory, |credential| {
@@ -258,7 +258,7 @@ impl Directory {
                 })
             })
         }
-        #[cfg(not(windows))]
+        #[cfg(not(any(windows, test)))]
         {
             let _ = (inspect, &plan.stamp, &plan.description, &plan.parent);
             Err(super::WINDOWS.into())

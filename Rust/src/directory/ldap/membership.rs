@@ -4,14 +4,13 @@ use super::super::{
     browse,
     membership::{
         execute, ordinary_account, ordinary_group, ordinary_sid, ordinary_token, same_domain, Plan,
-        State, Target, DENIED, INVALID, PROTECTED,
+        State, Target, DENIED, HIDDEN, INVALID, PARENTS, PROTECTED,
     },
     system, Data, Result,
 };
-use super::{Binary, Entry, Session, Values, EFFECTIVE};
+use super::{api::*, field, Binary, Entry, Session, Values, EFFECTIVE};
+use crate::directory::field::Property;
 use std::ptr::null_mut;
-use windows::core::{w, HSTRING, PWSTR};
-use windows::Win32::Networking::Ldap::*;
 
 pub(super) const GUARDS: [&str; 4] = [
     "objectSid",
@@ -20,6 +19,37 @@ pub(super) const GUARDS: [&str; 4] = [
     "sIDHistory",
 ];
 pub(super) const ACCOUNT_FILTER: &str = "(!(sIDHistory=*))(!(isDeleted=TRUE))(!(isCriticalSystemObject=TRUE))(!(adminCount=1))(!(msDS-AllowedToDelegateTo=*))";
+
+/// Avec `GUARDS`, ce que l’aperçu d’un compte refuse toujours.
+pub(super) const MARKERS: [&str; 3] = [
+    "servicePrincipalName",
+    "msDS-AllowedToDelegateTo",
+    "primaryGroupID",
+];
+/// Motif fermé, lu avec la fiche pour l’expliquer avant tout aperçu. Aucune
+/// valeur ne quitte cette fonction. L’aperçu refait tous ses contrôles.
+pub(super) fn barrier(entry: &Entry, kind: browse::Kind) -> Option<&'static str> {
+    let user = match kind {
+        browse::Kind::User => true,
+        browse::Kind::Computer => false,
+        _ => return None,
+    };
+    if user && entry.present("servicePrincipalName") {
+        return Some("service");
+    }
+    if entry.present("sIDHistory") {
+        return Some("history");
+    }
+    if ordinary(entry).is_err() || entry.present("msDS-AllowedToDelegateTo") {
+        return Some("protected");
+    }
+    match entry.get("primaryGroupID").unwrap_or_default().as_str() {
+        "" => Some("unread"),
+        "513" if user => None,
+        "515" if !user => None,
+        _ => Some("primary"),
+    }
+}
 
 pub(super) fn ordinary(entry: &Entry) -> Result<[u8; 28]> {
     let sid = entry.bytes("objectSid")?.ok_or(INVALID)?;
@@ -33,7 +63,10 @@ pub(super) fn ordinary(entry: &Entry) -> Result<[u8; 28]> {
 
 // Lecture ponctuelle uniquement. Refuser les attributs tronqués (;range),
 // non renvoyés, vides ou malformés. Aucune valeur n’est transmise à la vue.
-pub(super) fn check_token(entry: &Entry, sid: &[u8; 28], primary: u32) -> Result<()> {
+pub(super) fn with_token<T>(
+    entry: &Entry,
+    process: impl FnOnce(&[&[u8]]) -> Result<T>,
+) -> Result<T> {
     unsafe {
         let ptr = ldap_get_values_lenW(entry.0, entry.1, w!("tokenGroups"));
         if ptr.is_null() {
@@ -55,16 +88,27 @@ pub(super) fn check_token(entry: &Entry, sid: &[u8; 28], primary: u32) -> Result
                 item.bv_len as usize,
             ));
         }
-        ordinary_token(sid, primary, values.into_iter())
+        process(&values)
     }
 }
 
+pub(super) fn check_token(entry: &Entry, sid: &[u8; 28], primary: u32) -> Result<()> {
+    with_token(entry, |values| {
+        ordinary_token(sid, primary, values.iter().copied())
+    })
+}
+
 pub(super) fn delegated(entry: &Entry, attribute: &str) -> Result<bool> {
+    signalled(entry, attribute).map(|hint| hint == Some(true))
+}
+
+/// None quand le contrôleur ne renvoie aucune liste d’attributs modifiables.
+pub(super) fn signalled(entry: &Entry, attribute: &str) -> Result<Option<bool>> {
     let mut member = false;
     unsafe {
         let ptr = ldap_get_valuesW(entry.0, entry.1, &HSTRING::from(EFFECTIVE));
         if ptr.is_null() {
-            return Ok(false);
+            return Ok(None);
         }
         let data = Values(ptr);
         let count = ldap_count_valuesW(Some(data.0.cast())) as usize;
@@ -85,7 +129,7 @@ pub(super) fn delegated(entry: &Entry, attribute: &str) -> Result<bool> {
             member |= name.eq_ignore_ascii_case(attribute);
         }
     }
-    Ok(member)
+    Ok(Some(member))
 }
 
 pub(super) fn read<T>(
@@ -128,12 +172,27 @@ pub(super) fn read<T>(
     result.ok_or_else(|| PROTECTED.into())
 }
 
+/// Le filtre `(!(memberOf=*))` retient aussi un groupe dont les parents sont
+/// masqués. Sans ce droit, rien ne prouve qu’il n’est pas imbriqué.
+pub(super) fn parents(
+    session: &Session,
+    group: &Target<'_>,
+    check: &dyn Fn() -> Result<()>,
+) -> Result<()> {
+    if field::hidden(session, group.dn, group.id, group.kind, &[Property::GROUPS], check)? {
+        return Err(PARENTS.into());
+    }
+    Ok(())
+}
+
+/// None quand le contrôleur ne voit aucun membre et que le droit de lire la
+/// liste reste indéterminé.
 fn compare(
     session: &Session,
     object: &Target<'_>,
     group: &Target<'_>,
     check: &dyn Fn() -> Result<()>,
-) -> Result<bool> {
+) -> Result<Option<bool>> {
     check()?;
     let code = unsafe {
         ldap_compare_sW(
@@ -145,15 +204,23 @@ fn compare(
     };
     check()?;
     match LDAP_RETCODE(code as i32) {
-        LDAP_COMPARE_TRUE => Ok(true),
-        LDAP_COMPARE_FALSE => Ok(false),
+        LDAP_COMPARE_TRUE => Ok(Some(true)),
+        LDAP_COMPARE_FALSE => Ok(Some(false)),
+        // RFC 4511 §4.10. Un groupe sans membre n’a pas d’attribut member. La
+        // réponse serait la même pour une liste illisible par ce compte.
+        LDAP_NO_SUCH_ATTRIBUTE => {
+            match field::readable(session, group, Some(&Property::MEMBERS), check)? {
+                Some(false) => Err(HIDDEN.into()),
+                readable => Ok(readable.map(|_| false)),
+            }
+        }
         _ => Err(INVALID.into()),
     }
 }
 
 fn safe(error: String) -> String {
     match error.as_str() {
-        browse::CANCELLED | PROTECTED | DENIED => error,
+        browse::CANCELLED | PROTECTED | DENIED | HIDDEN | PARENTS => error,
         _ => INVALID.to_owned(),
     }
 }
@@ -164,7 +231,7 @@ pub(in super::super) fn probe(
     object: &Target<'_>,
     group: &Target<'_>,
     stop: &dyn Fn() -> bool,
-) -> Result<bool> {
+) -> Result<Option<bool>> {
     let check = || {
         if stop() {
             Err(browse::CANCELLED.to_owned())
@@ -214,7 +281,9 @@ fn inspect(session: &Session, plan: &Plan<'_>, check: &dyn Fn() -> Result<()>) -
             Ok((sid, flags))
         },
     )?;
-    let member = compare(session, &plan.object, &plan.group, check)?;
+    parents(session, &plan.group, check)?;
+    // Un lien invisible au droit indéterminé reste permis. Il est relu après.
+    let member = compare(session, &plan.object, &plan.group, check)?.unwrap_or(false);
     Ok(State {
         object,
         group,

@@ -102,6 +102,13 @@ function bridge(){
   const failed=chart('status').locator('button').filter({hasText:'Erreur'});
   await failed.focus();assert.match(await widget('status').locator('.pa-tip').innerText(),/Erreur.*%/);
   const errors=await number('error');await failed.click();await subset(errors,/État WAPT.*Erreur/);
+  // La vue Postes désactivée est nommée. Le relevé n’est pas en cause.
+  const features=disabled=>page.evaluate(disabled=>window.dispatchEvent(new CustomEvent('wxPrefs',{detail:{disabled}})),disabled);
+  await features(['Postes']);await failed.click();
+  assert.match(await page.textContent('#status'),/^Fonction désactivée/);await features([]);
+  // Un poste compté « Contact > 30 j » ne figure pas dans « 8 à 30 j ».
+  assert.deepEqual(await page.evaluate(()=>[.5,1.5,7.5,30.5,90.5].map(d=>wxPanorama.definitions.age[1]({contact:Date.now()-d*86400000}))),
+   ['24 h','1 à 7 j','8 à 30 j','31 à 90 j','> 90 j']);
   await page.selectOption('#dash-site','Centre');
   const siteCount=await page.evaluate(()=>lastSample.hosts.filter(h=>h.site==='Centre').length);
   for(const id of ['status','age','site'])assert.equal(await sum(id),siteCount);

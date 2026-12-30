@@ -11,7 +11,7 @@
  const auditError=r=>/^(error|failed|failure|critical|erreur|ko|echec|errors)$/.test(key(r.h.audit));
  const definitions={
   status:['État WAPT',r=>r.state,'ring'],reach:['Connexion',r=>({ok:'Joignable',off:'Hors ligne'})[r.reach]||'Non renseignée','ring'],
-  age:['Dernier contact',r=>{if(!Number.isFinite(r.contact))return 'Sans date';const d=(Date.now()-r.contact)/86400000;return d<0?'Date future':d<1?'24 h':d<8?'1 à 7 j':d<31?'8 à 30 j':d<91?'31 à 90 j':'> 90 j'},'column'],
+  age:['Dernier contact',r=>{if(!Number.isFinite(r.contact))return 'Sans date';const d=(Date.now()-r.contact)/86400000;return d<0?'Date future':d<=1?'24 h':d<=7?'1 à 7 j':d<=30?'8 à 30 j':d<=90?'31 à 90 j':'> 90 j'},'column'],
   site:['Sites métier',r=>r.site,'bar'],rawSite:['Sites AD bruts',r=>r.h.site,'bar'],siteOrigin:['Origine des sites',r=>r.h.siteOrigin,'bar'],
   siteIssue:['Cohérence des sites',r=>r.h.siteIssue||'Sans écart signalé','ring'],serviceCode:['Services',r=>r.h.serviceCode,'bar'],agent:['Versions de l’agent',r=>r.version,'bar'],
   audit:['Audits',r=>r.h.audit,'ring'],os:['Systèmes',r=>r.os,'bar'],model:['Modèles',r=>r.model,'bar'],

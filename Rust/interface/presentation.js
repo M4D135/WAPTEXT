@@ -638,7 +638,7 @@
    }
    return true
   }
-  async function send(action,after){
+  async function send(action,after,refused){
    if(busy||moving)return;
    if(titleBefore)slideTitle.onchange();
    // Même intitulé que dans la projection et mêmes bornes que lors du chargement.
@@ -661,9 +661,9 @@
      if(hasFocus?.isConnected)hasFocus.focus({preventScroll:true})
     }
    }
-   if(ok&&active===session)after?.()
+   if(active===session)(ok?after:refused)?.()
   }
-  function save(after){if(onSave)return send('save',after)}
+  function save(after,refused){if(onSave)return send('save',after,refused)}
   function exportDeck(){if(ready()&&onExport)return send('export')}
   function show(i){
    if(i<0||i>=deck.length)return;
@@ -686,7 +686,8 @@
     editor.hidden=true;viewer.hidden=false;dialog.setAttribute('aria-label','Projection');
     show(index);edit.focus();fullscreen()
    };
-   if(dirty()&&onSave)save(launch);
+   // Un refus d’écriture n’empêche pas de projeter. L’éditeur garde « Modifications à enregistrer ».
+   if(dirty()&&onSave)save(launch,launch);
    else launch()
   }
   function exit(){

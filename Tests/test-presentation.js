@@ -96,7 +96,10 @@ const path=require('node:path');
   await click('Annuler');await click('Dupliquer la diapo');assert.equal(await pages.count(),4);
   await click('Monter la diapo');await click('Descendre la diapo');await click('Supprimer la diapo');
   assert.equal(await pages.count(),3);
-  await page.evaluate(()=>window.refuse=true);await click('Présenter');assert.equal(await message(),'Tableau modifié');
+  // Un refus d’écriture reste signalé sans empêcher la projection.
+  await page.evaluate(()=>window.refuse=true);await click('Présenter');
+  assert.equal(await page.locator('#wxPresentation').getAttribute('aria-label'),'Projection','Projection bloquée par un refus d’écriture');
+  await key('Escape');assert.equal(await message(),'Modifications à enregistrer');
   await page.evaluate(()=>window.refuse=false);await click('Enregistrer');assert.equal(await page.evaluate(()=>saves.length),1);
   assert(await page.evaluate(()=>saves[0][1].title==='Mesure du jour'&&!JSON.stringify(saves).includes('Réserves')));
   for(const f of ['html','pdf','xlsx','csv','pptx']){

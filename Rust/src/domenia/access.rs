@@ -25,12 +25,14 @@ pub(super) fn rights_panel(out: &mut String) {
         (AD, READ, "Arbre, recherche et fiche", AD, "Lister les objets de la branche et lire les propriétés demandées.", LDAP, "Annuaire"),
         (AD, READ, "Comparer les groupes et lire les membres principaux", AD, "Lire les liens, les SID et les identifiants des groupes du parcours. Une lecture limitée laisse le résultat indéterminé.", LDAP, "nestedGroups"),
         (AD, READ, "Propriétaire et autorisations", AD, "Lire le propriétaire et la liste de contrôle de la fiche. Une fiche visible ne suffit pas pour lire sa délégation.", LDAP, "privileges adDelegation"),
+        (AD, READ, "Relire un champ technique", AD, "Lire le champ LDAP choisi, sa définition dans le schéma et les autorisations de la fiche. Sans ces autorisations, une absence reste indéterminée.", LDAP, "adFieldRead"),
         (AD, READ, "Stratégies d’un compte", AD, "Lire le compte et ses unités parentes, les liens et titres de stratégie. Pour un utilisateur, lire aussi la stratégie de mot de passe.", LDAP, "adPolicy"),
         (AD, READ, "État des contrôleurs", AD, "Lire les propriétés RootDSE publiées par les contrôleurs identifiés par Windows, dans la limite de 16.", LDAP, "adHealth"),
         (AD, READ, "Services et réplication du contrôleur choisi", AD, "Consulter l’état des services via SCM et les partenaires de réplication entrante via NTDS. Chaque accès demande ses propres droits de lecture.", "RPC SCM et NTDS · TCP 135 et ports négociés, SMB selon la configuration", "adHealth adHealthLive"),
         (AD, READ, "Dernière connexion", AD, "Lire la date locale du compte sur le contrôleur de session et le PDC identifié.", LDAP, "lastLogons"),
         (AD, READ, "Verrouillages récents", AD, "Lire le journal Sécurité du contrôleur retenu. L’accès à la fiche ne suffit pas.", "LDAP puis journal Windows distant · RPC avec Kerberos", "lockouts"),
         (AD, CHANGE, "Modifier une fiche", AD, "Écrire la propriété choisie sur cet objet. Un changement de responsable demande aussi la lecture de la personne.", LDAP, "directoryEdit"),
+        (AD, CHANGE, "Modifier un champ technique", AD, "Lire puis écrire le champ LDAP choisi sur cet utilisateur. Une valeur actuelle non accessible bloque la modification.", LDAP, "directoryEdit technicalEdit"),
         (AD, CHANGE, "Activer un compte", AD, "Écrire les indicateurs du compte. Relire le statut de la cible.", LDAP, "enableAccount"),
         (AD, CHANGE, "Désactiver un compte", AD, "Écrire les indicateurs du compte après contrôle des protections.", LDAP, "accountDisable"),
         (AD, CHANGE, "Déverrouiller un utilisateur", AD, "Écrire l’état de verrouillage du compte utilisateur.", LDAP, "unlockAccount"),
@@ -372,11 +374,15 @@ mod tests {
         rights_panel(&mut html);
         assert!(html.starts_with(r#"<details class="card ad-rights">"#));
         assert!(!html.contains("<button") && !html.contains("data-op="));
+        // Nombre repris par docs/COUVERTURE-ANNUAIRE.md.
+        assert_eq!(html.matches("<tr data-key=").count(), 43);
         for needle in [
             "Droit à vérifier",
             "Postes distants",
             "adHealth adHealthLive",
             "adRetire leafDelete",
+            r#"data-key="adFieldRead""#,
+            "directoryEdit technicalEdit",
             "accountHarden",
             "Profil",
             "Transport",

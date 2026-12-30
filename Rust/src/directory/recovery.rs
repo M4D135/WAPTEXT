@@ -152,7 +152,7 @@ impl Directory {
         if stop() {
             return Err(browse::CANCELLED.into());
         }
-        #[cfg(windows)]
+        #[cfg(any(windows, test))]
         {
             self.with_account(super::Scope::Directory, |credential| {
                 if credential.is_some_and(|c| !c.domain_account()) {
@@ -163,7 +163,7 @@ impl Directory {
                 })
             })
         }
-        #[cfg(not(windows))]
+        #[cfg(not(any(windows, test)))]
         {
             let _ = (target, expected);
             Err(super::WINDOWS.into())

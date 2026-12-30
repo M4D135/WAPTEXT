@@ -62,7 +62,7 @@ fn from_json(s: &str, expiry: &str) -> Result<Record> {
     })
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, test))]
 pub(super) fn read(
     encrypted: Option<Zeroizing<Vec<u8>>>,
     plain: Option<Zeroizing<String>>,

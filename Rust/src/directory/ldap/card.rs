@@ -9,6 +9,8 @@ pub(super) const GROUP_DN_LIMIT: usize = 4096;
 #[derive(Default)]
 pub(super) struct Groups {
     pub(super) partial: bool,
+    /// Pourquoi une liste vide n’est pas une preuve d’absence.
+    pub(super) doubt: Option<&'static str>,
     pub(super) rows: Vec<String>,
     length: usize,
 }

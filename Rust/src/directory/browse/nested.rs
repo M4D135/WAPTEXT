@@ -26,6 +26,15 @@ pub(in super::super) struct Page {
     pub(in super::super) links: Vec<String>,
     pub(in super::super) partial: bool,
     pub(in super::super) more: bool,
+    /// Attribut de lien absent de la réponse, sans autre indice.
+    pub(in super::super) omitted: bool,
+}
+/// Objet sans aucun lien reçu. Une liste vide et une liste illisible donnent
+/// la même réponse LDAP.
+pub(in super::super) struct Silent {
+    pub(in super::super) dn: String,
+    pub(in super::super) guid: [u8; 16],
+    pub(in super::super) kind: Kind,
 }
 
 // Vérifier seulement une relation déjà observée dans la branche. La règle
@@ -56,9 +65,11 @@ pub(in super::super) fn chain_filter(req: &Request, observed: &Value) -> Option<
     ))
 }
 
+/// `complete` tranche les objets muets, seulement si rien d’autre ne manque.
 pub(in super::super) fn walk(
     req: &Request,
     mut read: impl FnMut(&str, Kind, usize) -> Result<Option<Page>>,
+    complete: impl FnOnce(&[Silent]) -> bool,
 ) -> Result<Value> {
     let dir = req.nested.ok_or(BAD)?;
     let id = req.id.as_deref().ok_or(BAD)?;
@@ -75,6 +86,7 @@ pub(in super::super) fn walk(
     let mut paths = Vec::new();
     let mut verified = Vec::new();
     let mut own_group = Value::Null;
+    let mut silent = Vec::new();
     let mut primary: Option<(String, [u8; 16])> = None;
     let (mut partial, mut limited) = (false, false);
     let (mut reads, mut cycles, mut bytes) = (0usize, 0usize, 0usize);
@@ -148,7 +160,15 @@ pub(in super::super) fn walk(
             } else if original != Some(identity) {
                 return Err(STALE.into());
             }
-            partial |= page.partial;
+            if page.omitted && start == 0 && page.links.is_empty() {
+                silent.push(Silent {
+                    dn: dn.clone(),
+                    guid: page.guid,
+                    kind: page.kind,
+                });
+            } else {
+                partial |= page.partial;
+            }
             for next in page.links {
                 if !in_scope(&next, true) {
                     partial = true;
@@ -209,9 +229,10 @@ pub(in super::super) fn walk(
             }
         }
     }
+    partial = partial || limited || !silent.is_empty() && !complete(&silent);
     Ok(json!({
         "op":"nestedGroups","id":id,"dn":req.base,"key":key,
-        "paths":paths,"direct":direct,"partial":partial||limited,
+        "paths":paths,"direct":direct,"partial":partial,
         "primary":primary.map(|(dn,_)|dn),"verified":verified,"ownGroup":own_group,
         "limited":limited,"cycles":cycles,"reads":reads
     }))
@@ -220,6 +241,11 @@ pub(in super::super) fn walk(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Aucun objet muet attendu dans la plupart des essais.
+    fn never(_: &[Silent]) -> bool {
+        panic!("preuve non sollicitée")
+    }
 
     fn dn(n: usize) -> String {
         format!("CN=Essai-{n},OU=Essais,{}", super::super::root())
@@ -242,6 +268,7 @@ mod tests {
             links: children.iter().map(|n| dn(*n)).collect(),
             partial: false,
             more: false,
+            omitted: false,
         }
     }
 
@@ -298,7 +325,7 @@ mod tests {
                 };
                 p.privileged = name == dn(3);
                 Ok(Some(p))
-            });
+            }, never);
             if stale {
                 assert_eq!(result.unwrap_err(), STALE);
             } else {
@@ -355,7 +382,7 @@ mod tests {
             };
             item.links.push("CN=Externe,DC=autre,DC=invalid".into());
             Ok(Some(item))
-        })
+        }, never)
         .unwrap();
         assert_eq!(seen, [dn(1), dn(2), dn(3), dn(4)]);
         assert_eq!(result["paths"], json!([[dn(2), dn(4)]]));
@@ -388,7 +415,7 @@ mod tests {
                 Kind::Computer
             };
             Ok(Some(leaf))
-        })
+        }, never)
         .unwrap();
         assert_eq!(result["paths"], json!([[dn(2), dn(3)], [dn(2), dn(4)]]));
         assert_eq!(result["partial"], false);
@@ -415,7 +442,7 @@ mod tests {
                     }
                 }
                 Ok(Some(p))
-            });
+            }, never);
             if change {
                 assert_eq!(result.unwrap_err(), STALE);
             } else {
@@ -433,7 +460,7 @@ mod tests {
             p.partial = true;
             p.version = None;
             Ok(Some(p))
-        })
+        }, never)
         .unwrap();
         assert_eq!(result["partial"], true);
         assert_eq!(result["reads"], 1);
@@ -442,14 +469,14 @@ mod tests {
     #[test]
     fn stale_missing_ambiguous_and_cancelled_reads_fail_closed() {
         let q = Request::parse(&request("group", "groups")).unwrap();
-        assert!(walk(&q, |_, _, _| Ok(None)).is_err());
-        assert!(walk(&q, |_, _, _| Ok(Some(page(2, &[])))).is_err());
-        assert!(walk(&q, |_, _, _| Ok(Some(page(1, &[2, 2])))).is_err());
+        assert!(walk(&q, |_, _, _| Ok(None), never).is_err());
+        assert!(walk(&q, |_, _, _| Ok(Some(page(2, &[]))), never).is_err());
+        assert!(walk(&q, |_, _, _| Ok(Some(page(1, &[2, 2]))), never).is_err());
         assert!(walk(&q, |base, _, _| {
             let mut p = page(1, &[2]);
             p.dn = base.to_owned();
             Ok(Some(p))
-        })
+        }, never)
         .is_err());
         let err = walk(&q, |base, _, _| {
             if base == dn(1) {
@@ -457,16 +484,64 @@ mod tests {
             } else {
                 Err("Interrompu".into())
             }
-        });
+        }, never);
         assert_eq!(err.unwrap_err(), "Interrompu");
         let mut level = 0u8;
         let result = walk(&q, |_, _, _| {
             level += 1;
             Ok(Some(page(level, &[level as usize + 1])))
-        })
+        }, never)
         .unwrap();
         assert_eq!(result["reads"], DEPTH);
         assert_eq!(result["limited"], true);
+        assert_eq!(result["partial"], true);
+    }
+
+    #[test]
+    fn a_silent_object_is_complete_only_with_a_proof() {
+        let q = Request::parse(&request("group", "members")).unwrap();
+        let silent = |n, broken: bool| {
+            let mut p = page(n, &[]);
+            p.omitted = !broken;
+            p.partial = true;
+            p
+        };
+        for proven in [true, false] {
+            let result = walk(
+                &q,
+                |name, _, _| {
+                    Ok(Some(if name == dn(1) {
+                        page(1, &[2, 3])
+                    } else if name == dn(2) {
+                        silent(2, false)
+                    } else {
+                        silent(3, false)
+                    }))
+                },
+                |rows| {
+                    let names: Vec<_> = rows.iter().map(|v| v.dn.clone()).collect();
+                    assert_eq!(names, [dn(2), dn(3)]);
+                    proven
+                },
+            )
+            .unwrap();
+            assert_eq!(result["partial"], !proven);
+        }
+        // Une autre lacune suffit. Aucune lecture supplémentaire n’est lancée.
+        let result = walk(
+            &q,
+            |name, _, _| {
+                Ok(Some(if name == dn(1) {
+                    page(1, &[2, 3])
+                } else if name == dn(2) {
+                    silent(2, false)
+                } else {
+                    silent(3, true)
+                }))
+            },
+            never,
+        )
+        .unwrap();
         assert_eq!(result["partial"], true);
     }
 }

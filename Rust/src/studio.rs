@@ -62,8 +62,15 @@ impl Studio {
         self.directory.recovery_request(&v["form"])
     }
 
+    /// Déconnexion demandée par l’opérateur. Le suivi est vidé lui aussi.
     pub fn forget(&mut self) {
         *self = Self::default()
+    }
+    /// Changement de compte, nouvelle connexion ou session perdue. Le suivi ne
+    /// contient ni poste ni compte. Il garde les résultats à revoir.
+    pub fn change_context(&mut self) {
+        let book = std::mem::take(&mut self.book);
+        *self = Self { book, ..Self::default() }
     }
     pub fn run(
         &mut self,
@@ -121,7 +128,7 @@ impl Studio {
             "Operations" => self.book.run(input),
             "Reglages" => self.settings.run(input, self.owner.as_ref()),
             "ClientWapt" => crate::profile::client::run(input),
-            "Pack" => self.pack.run(input, self.owner.as_ref()),
+            "Pack" => self.pack.run(input, self.owner.as_ref(), hosts),
             "Entreprise" => self.company.run(input, hosts),
             "Lieux" => self.places.run(input, hosts),
             "Terrain" => self.map.run(input, hosts, &selected),

@@ -150,6 +150,13 @@
   if(!/^\d{4}-\d{2}-\d{2}(?:[ T].*)?$/.test(iso))return NaN;
   const n=Date.parse(iso);return Number.isFinite(n)?n:NaN
  }
+ // Un champ absent de tout le relevé est inconnu, pas nul. Le tableau de bord
+ // et la Supervision appliquent la même règle. Un parc sans audit n’a en
+ // revanche aucun audit en erreur.
+ const fields={online:r=>r.reach!=='unknown',offline:r=>r.reach!=='unknown',error:r=>!!r.status,upgrade:r=>!!r.status,
+  stale:r=>Number.isFinite(r.contact)};
+ const known=(key,list=rows)=>!list.length||!Object.hasOwn(fields,key)||list.some(fields[key]);
+ const ABSENT='Donnée absente du relevé WAPT.';
  const validDays=x=>Math.max(1,Math.min(3650,Math.floor(Number(x))||30));
  function normalize(h){
   const name=clean(h.name)||clean(h.fqdn);
@@ -301,7 +308,7 @@
  // Les états WAPT forment une répartition sans chevauchement. Ni l’âge
  // du contact ni la joignabilité ne changent le classement d’une fiche.
  function distribution(ok,updates,errors){
-  const total=rows.length,card=panels.get('all').n;
+  const total=known('error')?rows.length:0,card=panels.get('all').n;
   health.hidden=!total;
   if(!total){
    okShare.textContent='';ring.removeAttribute('style');health.removeAttribute('title');
@@ -522,20 +529,20 @@
   // tableau, sa pagination et les deux transferts utilisent leur combinaison.
   filtered=groupFilter?standard.filter(r=>groupFilter.included.has(r.h)):standard;
   for(const [key,p] of panels){
-   const value=totals[key];
+   const read=known(key),value=read?totals[key]:'';
    if(p.value.dataset.count!==String(value)||!p.value.textContent){
-    p.value.textContent=num(value);p.value.dataset.count=String(value)
+    p.value.textContent=read?num(value):'—';p.value.dataset.count=String(value)
    }
    const ratio=rows.length?value/rows.length:0;
    p.bar.style.width=100*ratio+'%';
    p.share.textContent=key==='all'?(siteCount>0?num(siteCount)+(siteCount>1?' sites':' site'):''):
-    !rows.length?'—':shareText(ratio);
-   p.n.title=p.hint+' · '+num(value)+' sur '+num(rows.length)+' fiches du parc. '+(key==='all'?'Effacer tous les filtres.':mode===key?'Retirer cette sélection.':'Filtrer les résultats.');
+    !rows.length||!read?'—':shareText(ratio);
+   p.n.title=p.hint+' · '+(read?num(value)+' sur '+num(rows.length)+' fiches du parc. ':ABSENT+' ')+(key==='all'?'Effacer tous les filtres.':mode===key?'Retirer cette sélection.':'Filtrer les résultats.');
    attr(p.n,'aria-pressed',mode===key&&!(groupFilter&&key==='all'));
    if(key==='stale')p.caption.textContent='Contact > '+limit+' j'
   }
   for(const [key,{n,amount}] of quick){
-   amount.textContent=num(totals[key]);
+   amount.textContent=known(key)?num(totals[key]):'—';
    if(key!=='unknown')attr(n,'aria-pressed',mode===key)
   }
   for(const b of keys.children)attr(b,'aria-pressed',b.dataset.version===version.value);
@@ -610,6 +617,10 @@
  pageNo.onchange=()=>go(pageNo.value);
  for(const control of [days,pageNo])control.onkeydown=e=>{if(e.key==='Enter')control.blur()};
  window.addEventListener('wxData',e=>load(e.detail));
+ window.addEventListener('wxAutoRefresh',e=>{
+  if(!groupFilter||groupFilter.expired)return;
+  e.preventDefault();e.detail.reason='Un groupe est coché dans les graphiques.'
+ });
  // wxPage précède la mise à jour des attributs hidden. Attendre la fin
  // du changement de vue pour présenter une seule fois le nouveau relevé.
  window.addEventListener('wxPage',e=>{if(e.detail==='Parc')queueMicrotask(revealMetrics)});
@@ -624,7 +635,8 @@
  window.addEventListener('wxClear',forget);
  window.addEventListener('wxViews',e=>restoreViews(e.detail));
  window.wxDashboard={run,setGroups,viewsResult,saved:()=>saved.map(criteria),
-  scope:()=>({snapshot,rows:filtered,criteria:currentCriteria(),days:validDays(days.value),group:groupFilter?.label||''}),
-  reset,filters,groupBar,normalize,inScope,scopes};
+  scope:()=>({snapshot,rows:filtered,criteria:currentCriteria(),days:validDays(days.value),group:groupFilter?.label||'',
+   expired:!!groupFilter?.expired}),
+  reset,filters,groupBar,normalize,inScope,scopes,known,absent:ABSENT};
  forget();showViews()
 })();

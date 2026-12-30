@@ -8,9 +8,8 @@ use super::super::{
     },
     Data,
 };
-use super::{group_lifecycle, Session, INVALID};
+use super::{api::LDAP_SCOPE_SUBTREE, group_lifecycle, Session, INVALID};
 use std::time::{Duration, Instant};
-use windows::Win32::Networking::Ldap::LDAP_SCOPE_SUBTREE;
 
 pub(super) fn read(
     session: &Session,

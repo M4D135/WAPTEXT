@@ -125,9 +125,10 @@ impl State {
             .filter(|_| self.recovery_object().is_some())
             .ok_or(STALE)?;
         // Liste positive : aucun membre, secret, journal 4740 ni donnée de session.
+        // Un relevé incertain le reste une fois mémorisé.
         Ok(
             json!({"type":"card","id":value["id"],"kind":value["kind"],"dn":value["dn"],
-            "name":value["name"],"groups":value["groups"],"groupsPartial":value["groupsPartial"]}),
+            "name":value["name"],"groups":value["groups"],"groupsPartial":uncertain(value, "groups")}),
         )
     }
     pub(super) fn saved_branch(&mut self, entry: &Value, read: &mut Read) -> Result<usize, String> {
@@ -275,9 +276,9 @@ impl State {
                 let req=json!({"action":"DirectoryBrowse","op":"identity","kind":"group","id":id});
                 let member=query(&req).and_then(|v| rows(v,"list","")).and_then(|(groups,warning)|{
                     let group=groups.first().filter(|v|groups.len()==1 && warning.is_empty() && v["id"]==*id && v["kind"]=="group").ok_or(STALE)?;
-                    management::direct_membership(query,current,group)
+                    management::membership_state(query,current,group)
                 });
-                let Ok(present)=member else{
+                let Ok((present,true))=member else{
                     return Ok("Compte relu. Groupe ou appartenance non vérifiable, reçu inchangé.".into());
                 };
                 present==(r["operation"]=="groupAdd")
@@ -455,8 +456,13 @@ impl State {
                     }
                 ),
                 "card" => format!(
-                    "Groupes visibles · {}",
-                    r["groups"].as_array().map_or(0, Vec::len)
+                    "Groupes visibles · {}{}",
+                    r["groups"].as_array().map_or(0, Vec::len),
+                    if uncertain(r, "groups") {
+                        " · relevé incomplet"
+                    } else {
+                        ""
+                    }
                 ),
                 _ => match field(r, "state") {
                     "verified" => "Vérifié après écriture",

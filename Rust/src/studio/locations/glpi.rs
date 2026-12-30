@@ -10,6 +10,10 @@ const BAD: &str =
 const LIST: &str = "~glpi-list-v1:";
 const TEXT: &str = "~glpi-text-v1:";
 
+pub(super) fn twice(label: &str) -> String {
+    format!("Le lieu « {label} » figure deux fois, aux accents et à la ponctuation près. Gardez une seule fiche.")
+}
+
 fn cell(raw: &str) -> Result<String, &'static str> {
     match raw.strip_prefix(TEXT) {
         Some(encoded) => String::from_utf8(STANDARD.decode(encoded).map_err(|_| BAD)?)
@@ -121,12 +125,14 @@ pub(super) fn csv(text: &str) -> Data {
         }
         Ok(index)
     };
-    let mut row = || {
+    // Un tableur termine souvent l’export par des lignes sans aucune valeur.
+    let mut row = || loop {
         let fields = next()?;
-        if fields.as_ref().is_some_and(|r| r.len() != header.len()) {
-            return Err(BAD.to_string());
+        match &fields {
+            Some(r) if r.iter().all(String::is_empty) => continue,
+            Some(r) if r.len() != header.len() => return Err(BAD.to_string()),
+            _ => return Ok(fields),
         }
-        Ok(fields)
     };
     let Some(kind) = col(&["type"])? else {
         // Tableau simple. Les coordonnées de la commune ne sont pas celles du site.
@@ -134,15 +140,23 @@ pub(super) fn csv(text: &str) -> Data {
         let terms =
             col(&["termesdedetection", "termes", "alias", "ecrituresreconnues"])?.ok_or(BAD)?;
         let town = col(&["ville", "commune"])?;
-        let lat = col(&["latitudesite"])?;
-        let lon = col(&["longitudesite"])?;
+        // La forme courte ne sert que si la forme précise manque.
+        let site = (col(&["latitudesite"])?, col(&["longitudesite"])?);
+        let (lat, lon) = if site == (None, None) {
+            (col(&["latitude"])?, col(&["longitude"])?)
+        } else {
+            site
+        };
         let mut places = Vec::new();
         let mut seen = BTreeSet::new();
         while let Some(r) = row()? {
             let field = |idx: Option<usize>| idx.map_or("", |i| r[i].as_str());
             let label = cell(&r[name])?;
-            if places.len() >= 250 || !seen.insert(normalize(&label)) {
+            if places.len() >= 250 {
                 return Err(BAD.into());
+            }
+            if !seen.insert(normalize(&label)) {
+                return Err(twice(&label));
             }
             places.push(json!({
                 "label":label, "town":cell(field(town))?, "aliases":aliases(&r[terms], true)?,
@@ -354,6 +368,28 @@ mod tests {
         assert!(csv("Site;Termes\nCampus;A\nCAMPUS;B").is_err());
     }
 
+    #[test]
+    fn ligne_vide_de_tableur_ignoree_dans_un_tableau_simple() {
+        // Fichier partagé avec WAPTEXT Config : rester sur la lecture du tableau.
+        for blank in [";;\n", ";;\n;;\n"] {
+            let raw = format!("Site;Alias;Commune\nCampus;Annexe;Ville\n{blank}");
+            let sites = csv(&raw).unwrap();
+            assert_eq!(sites["places"].as_array().unwrap().len(), 1, "{sites}");
+        }
+        assert!(csv("Site;Termes\nÎle Sud;A\nIle-Sud;B")
+            .unwrap_err()
+            .contains("« Ile-Sud »"));
+    }
+    #[test]
+    fn coordonnees_du_tableau_simple_lues_ou_refusees_mais_jamais_perdues() {
+        let raw = "Site;Alias;Latitude;Longitude\nCampus;Annexe;47,25;2,5\n";
+        let place = &csv(raw).unwrap()["places"][0];
+        assert_eq!((&place["lat"], &place["lon"]), (&json!(47.25), &json!(2.5)));
+        // Un tableau qui distingue déjà le site de sa commune reste accepté.
+        let raw = "Site;Alias;Latitude;Longitude;Latitude site;Longitude site\nCampus;Annexe;46;1;47,25;2,5\n";
+        let place = &csv(raw).unwrap()["places"][0];
+        assert_eq!((&place["lat"], &place["lon"]), (&json!(47.25), &json!(2.5)));
+    }
     #[test]
     fn configuration_native_exclut_tout_sauf_les_lieux() {
         let data = json!({

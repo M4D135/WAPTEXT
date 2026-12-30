@@ -9,6 +9,7 @@ pub(crate) use ldap::reader;
 mod browse;
 pub(crate) use browse::{rdn_valid, validate_ldap_filter, LDAP_ATTRIBUTES};
 pub(crate) mod account_edit;
+pub(crate) mod field;
 pub(crate) mod group_lifecycle;
 mod leaf;
 pub(crate) mod membership;
@@ -30,19 +31,25 @@ mod card;
 pub(crate) mod desk;
 mod journal;
 mod laps;
-#[cfg(windows)]
+#[cfg(any(windows, test))]
 mod ldap;
 mod lockouts;
 pub(crate) mod recovery;
-#[cfg(windows)]
+#[cfg(all(windows, not(test)))]
 mod system;
+#[cfg(test)]
+#[path = "directory/banc/poste.rs"]
+mod system;
+#[cfg(test)]
+pub(crate) mod banc;
 
 use crate::enterprise::active;
 use accounts::Scope;
 use serde_json::{json, Value};
 use std::cell::Cell;
 use std::collections::{BTreeSet, HashSet};
-use std::time::{Duration, Instant};
+use crate::clock::Instant;
+use std::time::Duration;
 use zeroize::Zeroizing;
 type Result<T> = std::result::Result<T, String>;
 type Data = Result<Value>;
@@ -431,7 +438,7 @@ fn site_code(name: &str) -> Result<String> {
 fn ancestors(dn: &str) -> impl Iterator<Item = &str> {
     std::iter::successors(Some(dn), |dn| split_dn(dn).map(|p| p.1))
 }
-fn beneath(dn: &str, base: &str) -> bool {
+pub(crate) fn beneath(dn: &str, base: &str) -> bool {
     !base.is_empty() && ancestors(dn).any(|p| p.eq_ignore_ascii_case(base))
 }
 fn area(dn: &str) -> Option<&'static str> {
@@ -870,7 +877,7 @@ impl Directory {
         if stop() {
             return Err(browse::CANCELLED.into());
         }
-        #[cfg(windows)]
+        #[cfg(any(windows, test))]
         {
             self.with_account(Scope::Directory, |credential| {
                 if credential.is_some_and(|c| !c.domain_account()) {
@@ -879,7 +886,7 @@ impl Directory {
                 system::with_user(credential, || ldap::browse(&request, stop))
             })
         }
-        #[cfg(not(windows))]
+        #[cfg(not(any(windows, test)))]
         {
             let _ = request;
             Err(WINDOWS.into())
@@ -932,7 +939,7 @@ impl Directory {
         if action == "FindOU" {
             requested_site(&name, v)?;
         }
-        #[cfg(windows)]
+        #[cfg(any(windows, test))]
         {
             let scope = if action == "Laps" {
                 Scope::Laps
@@ -953,14 +960,14 @@ impl Directory {
                 Answer::Laps(record) => Ok(self.laps_result(name, record)),
             }
         }
-        #[cfg(not(windows))]
+        #[cfg(not(any(windows, test)))]
         {
             let _ = (plan, proposal);
             Err(WINDOWS.into())
         }
     }
 }
-#[cfg(windows)]
+#[cfg(any(windows, test))]
 enum Answer {
     Data(Value),
     Plan(Plan),

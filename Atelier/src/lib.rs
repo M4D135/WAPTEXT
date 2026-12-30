@@ -554,4 +554,19 @@ mod tests {
         assert_eq!(session.handle(&req.to_string())["ok"], false);
         assert!(session.verified_export(Export::Archive).is_err());
     }
+
+    #[test]
+    fn un_maitre_enregistre_par_la_console_est_repris_ou_explique() {
+        for format in ["WAPTEXT-Master-1", "WAPTEXT-Master-2", "WAPTEXT-Master-3"] {
+            let maitre = json!({"format":format,"sites":{"format":"WAPTEXT-Sites-1","places":[
+                {"label":"Atelier","town":"","aliases":[],"code":"AB"}]}})
+            .to_string();
+            let r = Session::default().handle(&json!({"op":"preview","files":[maitre]}).to_string());
+            assert!(
+                r["ok"] == true || r["error"].as_str().unwrap().contains("Sites et lieux"),
+                "{format} · {}",
+                r["error"]
+            );
+        }
+    }
 }

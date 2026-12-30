@@ -242,7 +242,41 @@
    row.cells[3].append(' ',use)
   }
  }
+ // Un champ masqué ne reste ni choisi, ni accessible au clavier.
+ function technicalChoices(root){
+  const off=window.wxFeatures?.can('technicalEdit')===false;
+  for(const option of root.querySelectorAll('option.ad-technical-edit')){
+   option.disabled=off;
+   const list=option.closest('select');
+   if(off&&option.selected){list.selectedIndex=0;list.dispatchEvent(new Event('change'))}
+  }
+ }
+ window.addEventListener('wxFeaturesChanged',()=>technicalChoices($('Annuaire')));
+ // La valeur relue quitte l’écran avec la page, sans attendre une réponse.
+ window.addEventListener('wxPage',e=>{
+  if(e.detail!=='Annuaire')for(const n of document.querySelectorAll('#Annuaire .ad-read-result'))n.remove()
+ });
+ function fieldReading(root){
+  const panel=root.querySelector('.ad-field-read'),result=panel?.querySelector('.ad-read-result');
+  if(!result)return;
+  const choice=panel.querySelector('select[name=field]');
+  queueMicrotask(()=>{
+   if(!result.isConnected||page!=='Annuaire'||locked()||!window.wxFeatures.can('adFieldRead'))return;
+   choice.focus({preventScroll:true});panel.scrollIntoView({block:'nearest'})
+  });
+  const editor=root.querySelector('.ad-directoryEdit .ad-attributes')?.closest('form');
+  if(!editor||!result.matches('.ad-read-ready'))return;
+  const use=button('Corriger ce champ',()=>{
+   if(!window.wxFeatures.can('directoryEdit')||!window.wxFeatures.can('technicalEdit')||!editor.isConnected)return;
+   const field=editor.elements.namedItem('field');
+   field.value=result.querySelector('code').textContent;field.dispatchEvent(new Event('change'));
+   editor.closest('details').open=true;
+   editor.elements.namedItem('value').focus()
+  });
+  use.classList.add('ad-technical-edit','ad-directoryEdit');result.append(use)
+ }
  function render(root,previous,copy){
+  technicalChoices(root);fieldReading(root);
   const rights=root.querySelector('.ad-rights');
   if(rights&&copy&&window.wxFeatures)technicalGrid(root,rights,copy);
   const grid=root.querySelector('.ad-technical');
@@ -283,6 +317,14 @@
  #Annuaire .ad-rights td:nth-child(5){width:29%}
  #Annuaire .ad-rights [aria-sort=ascending] button::after{content:' ↑'}
  #Annuaire .ad-rights [aria-sort=descending] button::after{content:' ↓'}
+ #Annuaire .ad-read-result{margin-top:12px}
+ #Annuaire .ad-read-result>.outline{margin-top:10px}
+ #Annuaire .ad-read-value{max-height:12rem;margin:8px 0 4px;padding:10px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--wx-soft);border-radius:8px;user-select:text}
+ #Annuaire .ad-edit.ad-accountHarden form{flex-direction:column;align-items:flex-start;gap:12px}
+ #Annuaire .ad-choice{display:grid;gap:2px;max-width:100%}
+ #Annuaire .ad-choice label{display:flex;align-items:center;gap:8px}
+ #Annuaire .ad-choice small{padding-inline-start:24px}
+ #Annuaire :is(.ad-gestures,.ad-accountHarden) dd small{font-weight:450}
  #Annuaire .ad-technical .actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-block:8px}
  #Annuaire .ad-technical .ws-scroll{max-height:22rem;overflow:auto}
  #Annuaire .ad-technical :is(td,code){overflow-wrap:anywhere;white-space:normal}

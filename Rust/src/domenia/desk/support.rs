@@ -277,7 +277,7 @@ fn capture_constat(row: &Value, doc: &Value, index: &Index) -> Value {
     let mut point = project(row);
     let (group_map, incomplete) = direct_groups(&row["groups"]);
     let group_names: Vec<String> = group_map.into_values().collect();
-    let partial = row["groupsPartial"] != false || incomplete;
+    let partial = uncertain(row, "groups") || incomplete;
     point["groups"] = json!(group_names.len());
     point["groupNames"] = json!(group_names);
     point["partial"] = json!(partial);
@@ -645,7 +645,7 @@ impl State {
                 let mut point = project(row);
                 let (groups, partial) = direct_groups(&row["groups"]);
                 point["groups"] = json!(groups.len());
-                point["partial"] = json!(row["groupsPartial"] != false || partial);
+                point["partial"] = json!(uncertain(row, "groups") || partial);
                 point["observations"] = json!(link.indices.len());
                 point["at"] = json!(now());
                 if list(doc, "ticket").len() >= 50 {

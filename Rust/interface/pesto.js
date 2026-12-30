@@ -72,7 +72,9 @@
   if(focus){focus.focus({preventScroll:true});focus.scrollIntoView({block:'nearest'})}
  }
  for(const event of ['wxClear','wxLogout','wxCredentialsChanged','wxData'])window.addEventListener(event,()=>{
-  batch=null;drafts=new WeakMap();submitted=resume=null;verifyOu.hidden=true
+  // Une liste collée ne désigne aucune fiche du relevé. Elle survit à une nouvelle lecture.
+  if(event!=='wxData')batch=null;
+  drafts=new WeakMap();submitted=resume=null;verifyOu.hidden=true
  });
  const chip=(title,fn)=>{
   const n=button(title,'','outline pe-chip',()=>{if(!locked())fn()});

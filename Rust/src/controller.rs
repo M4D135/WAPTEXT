@@ -7,7 +7,8 @@ use std::sync::{
     atomic::{AtomicU8, Ordering},
     mpsc::Sender,
 };
-use std::time::{Duration, Instant};
+use crate::clock::Instant;
+use std::time::Duration;
 
 type Data = Result<Value, String>;
 const LIFE: Duration = Duration::from_secs(120);
@@ -182,6 +183,10 @@ impl<'a> Controller<'a> {
             result[key] = p[key].take();
         }
         self.disabled = result["style"]["disabled"].clone();
+        // Les restrictions du fichier refusé ne s’appliquent pas. Le dire dès l’ouverture.
+        if crate::master::refused() {
+            result["masterRefused"] = json!(crate::master::summary());
+        }
         result["enterprise"] = crate::enterprise::active().info();
         result["api"] = json!(true);
         result["reportDirectory"] = json!(true);
@@ -252,6 +257,12 @@ impl<'a> Controller<'a> {
                 || op.starts_with("adRetire") && blocked("adRetire")
                 || op == "adReport" && blocked("adReport")
                 || op == "adDelegation" && (blocked("adDelegation") || blocked("privileges"))
+                || op == "adFieldRead" && blocked("adFieldRead")
+                || blocked("technicalEdit")
+                    && (op == "prepareDirectoryEdit"
+                        && directory::account_edit::technical(string(&v["form"]["field"]))
+                            .is_some()
+                        || op == "directoryEdit" && self.studio.directory.technical_plan())
                 || matches!(op, "adLinkQueue" | "adLinkReview")
                     && self.studio.directory.link_feature(op).is_some_and(blocked)
                 || matches!(op, "adHealth" | "adHealthCompare" | "adHealthLive")
@@ -474,7 +485,7 @@ impl<'a> Controller<'a> {
             }
             match self.review(&mut v) {
                 Ok(Some(prompt)) => return response("Confirmation", Ok(prompt)),
-                Err(e) => return response(&action, Err(e)),
+                Err(e) => return self.refuse(&action, e),
                 _ => (),
             }
         }
@@ -491,9 +502,16 @@ impl<'a> Controller<'a> {
             if reset || previous != self.session.revision {
                 self.simulation = Default::default();
             }
-            if reset || (previous != 0 && self.session.revision == 0) {
-                self.studio.forget();
+            let closed = previous != 0 && self.session.revision == 0;
+            if reset || closed {
                 self.directory.clear_plans();
+            }
+            // Une connexion refusée sans session ouverte ne change ni compte ni
+            // relevé. L’import affiché dans Configuration portable reste donc valable.
+            if action == "ApiLogout" {
+                self.studio.forget();
+            } else if closed || (reset && previous != self.session.revision) {
+                self.studio.change_context();
             }
             if let Some(ticket) = receipt {
                 let r = serde_json::from_str::<Value>(&response).unwrap_or_default();
@@ -539,7 +557,27 @@ impl<'a> Controller<'a> {
             )
         }
         active.store(0, Ordering::SeqCst);
-        response(&action, result)
+        match result {
+            Err(reason) => self.refuse(&action, reason),
+            done => response(&action, done),
+        }
+    }
+    /// Un profil modifié par une autre fenêtre ferme la session, quelle que soit
+    /// l’action qui s’en aperçoit. Les autres refus la laissent ouverte.
+    fn refuse(&mut self, action: &str, reason: String) -> String {
+        if reason != admin::PROFILE_CHANGED {
+            return response(action, Err(reason));
+        }
+        self.session = Default::default();
+        self.simulation = Default::default();
+        self.studio.change_context();
+        self.directory.clear_plans();
+        json!({"action":action,"ok":false,"error":reason,"closed":true}).to_string()
+    }
+    fn off(&self, id: &str) -> bool {
+        self.disabled
+            .as_array()
+            .is_some_and(|ids| ids.iter().any(|k| k == id))
     }
     fn execute(
         &mut self,
@@ -563,6 +601,10 @@ impl<'a> Controller<'a> {
             }
             #[cfg(windows)]
             "CreateHours" => crate::schedule::save(v),
+            // L’interface refuse aussi la planification quand la page Lots est masquée.
+            "Waves" if self.off("waves") || self.off("Lots") => {
+                Err("Fonction désactivée dans la configuration.".into())
+            }
             "Waves" => {
                 self.session.identity()?;
                 crate::waves::prepare(v, &self.session.hosts, self.session.revision)
@@ -573,12 +615,13 @@ impl<'a> Controller<'a> {
                 } else {
                     Some(self.session.identity()?)
                 };
-                crate::commands::run(
+                crate::commands::run_with(
                     string(&v["line"]),
                     &self.session.hosts,
                     self.session.revision,
                     owner.as_ref(),
                     false,
+                    &|id| self.off(id),
                 )
             }
             "Studio" => {
@@ -635,6 +678,9 @@ impl<'a> Controller<'a> {
                             if req["action"] == "DirectoryDelegation" {
                                 return self.directory.read_delegation(req, stop);
                             }
+                            if req["action"] == "DirectoryField" {
+                                return self.directory.read_field(req, stop);
+                            }
                             if req["action"] == "DirectoryHealth" {
                                 return self.directory.read_health(req, stop);
                             }
@@ -658,6 +704,11 @@ impl<'a> Controller<'a> {
                             }
                             self.directory.browse(req, stop)
                         })?;
+                // Réglages et Configuration portable changent les mêmes
+                // interrupteurs que SaveStyle. Rust et la page suivent ensemble.
+                if result["prefs"]["style"].is_object() {
+                    self.disabled = result["prefs"]["style"]["disabled"].clone();
+                }
                 // Le référentiel reste natif. Seuls les champs de site modifiés
                 // repartent vers les mêmes lignes, sans remplacer le relevé ou les lots.
                 if let Some(cfg) = result.as_object_mut().and_then(|r| r.remove("savedSites")) {
@@ -791,7 +842,7 @@ impl<'a> Controller<'a> {
                         self.fleet.clear();
                         self.session.invalidate_deployment();
                         self.simulation = Default::default();
-                        self.studio.forget();
+                        self.studio.change_context();
                     }
                 }
                 Ok(result)
@@ -961,6 +1012,58 @@ mod tests {
         assert_eq!(phase("OpenCache"), "cache");
     }
     #[test]
+    fn console_and_direct_calls_respect_the_switches_of_the_pages_they_replace() {
+        let (tx, _) = std::sync::mpsc::channel();
+        let mut host = Controller::new(Path::new("."), Launch::default());
+        host.started = true;
+        let line = |line: &str| json!({"action":"Console","line":line});
+        let plan = line("waves.plan(5,50,\"sites\")");
+        for (off, request) in [
+            ("names", line("list.convert(\"PC-01 PC-02\")")),
+            ("waves", plan.clone()),
+            ("Lots", plan),
+            ("waves", json!({"action":"Waves"})),
+            // L’interface refuse aussi la planification quand la page Lots est masquée.
+            ("Lots", json!({"action":"Waves"})),
+        ] {
+            host.disabled = json!([off]);
+            let reply = host.handle(request.clone(), &tx, &AtomicU8::new(0));
+            let reply: Value = serde_json::from_str(&reply).unwrap();
+            assert_eq!(
+                reply["error"], "Fonction désactivée dans la configuration.",
+                "{off} {request}"
+            );
+        }
+    }
+    #[cfg(not(windows))]
+    #[test]
+    fn only_a_voluntary_logout_empties_the_operation_journal() {
+        let (tx, _) = std::sync::mpsc::channel();
+        for (request, kept) in [
+            (
+                json!({"action":"UseAccount","id":"","windowsToken":{"elevated":true,"localAdmin":true}}),
+                true,
+            ),
+            (json!({"action":"Api","op":"connect"}), true),
+            (json!({"action":"Api","op":"hosts"}), true),
+            (json!({"action":"ApiLogout"}), false),
+        ] {
+            let mut host = Controller::new(Path::new("."), Launch::default());
+            host.started = true;
+            host.session.revision = 3;
+            let ticket = host
+                .studio
+                .book
+                .begin(&json!({"action":"Rename"}))
+                .unwrap();
+            host.studio.book.finish(ticket, None);
+            host.handle(request.clone(), &tx, &AtomicU8::new(0));
+            let view = host.studio.book.run(&json!({"op":"pending"})).unwrap();
+            let html = string(&view["html"]);
+            assert_eq!(html.contains("Renommage"), kept, "{request}");
+        }
+    }
+    #[test]
     fn obsolete_inventory_command_never_reaches_windows() {
         let mut host = Controller::new(Path::new("."), Launch::default());
         host.started = true;
@@ -1030,6 +1133,62 @@ mod tests {
             );
             let decision = json!({"action":"Decision","approved":true,"token":prompt["token"],"challenge":typed});
             assert_eq!(pending.decide(&decision).is_ok(), typed == "exemple");
+        }
+    }
+    #[test]
+    fn technical_switches_stop_reading_preview_and_a_waiting_confirmation() {
+        let row = json!({"kind":"user","name":"Exemple","account":"exemple",
+            "id":"a1111111-2222-4333-8444-555555555555",
+            "dn":format!("CN=Exemple,{}",crate::enterprise::active().scope),
+            "flags":512,"enabled":true});
+        let msg = |form: Value| {
+            json!({"action":"Studio","module":"Annuaire","form":form,"revision":0,"selected":[]})
+        };
+        let reading = json!({"op":"adFieldRead","field":"info"});
+        let edit = |field: &str| json!({"op":"prepareDirectoryEdit","field":field,"value":"Après"});
+        let mut host = Controller::new(Path::new("."), Launch::default());
+        for (feature, form, refused) in [
+            ("adFieldRead", reading.clone(), true),
+            ("adFieldRead", edit("info"), false),
+            ("technicalEdit", reading.clone(), false),
+            ("technicalEdit", edit("info"), true),
+            ("technicalEdit", edit("extensionAttribute15"), true),
+            ("technicalEdit", edit("title"), false),
+            ("directoryEdit", reading, false),
+            ("directoryEdit", edit("info"), true),
+        ] {
+            host.disabled = json!([feature]);
+            let answer = host.review(&mut msg(form.clone()));
+            assert_eq!(answer.is_err(), refused, "{feature} {form}");
+        }
+        // Un aperçu armé avant la coupure ne franchit plus la confirmation.
+        for (name, refused) in [("info", true), ("title", false)] {
+            let mut host = Controller::new(Path::new("."), Launch::default());
+            for form in [
+                json!({"op":"list","kind":"user"}),
+                json!({"op":"peek","key":"0"}),
+                json!({"op":"detail"}),
+                edit(name),
+            ] {
+                host.studio.run(&msg(form), &[], 0, &mut |q| {
+                    if q["action"] == "DirectoryEditInspect" {
+                        assert_eq!(q["field"], name);
+                        return Ok(json!({"id":row["id"],"stamp":"36666666-abcd-4555-8666-111111111111:120",
+                            "link":"","linkedId":"","before":"Avant"}));
+                    }
+                    assert_eq!(q["action"], "DirectoryBrowse");
+                    Ok(json!({"op":q["op"],"base":q["base"],"rows":[row]}))
+                }).unwrap();
+            }
+            assert_eq!(host.studio.directory.technical_plan(), refused);
+            host.disabled = json!(["technicalEdit"]);
+            let confirm = host.review(&mut msg(json!({"op":"directoryEdit"})));
+            assert_eq!(confirm.is_err(), refused, "{name}");
+            assert_eq!(host.pending.is_some(), !refused);
+            assert!(host
+                .review(&mut msg(json!({"op":"cancelEditPlan"})))
+                .unwrap()
+                .is_none());
         }
     }
     #[test]
@@ -1261,5 +1420,185 @@ mod tests {
         let d = json!({"action":"Decision","token":msg["data"]["token"],"approved":false});
         assert!(host.handle(d.clone(), &tx, &flag).contains("annulée"));
         assert!(host.handle(d, &tx, &flag).contains("Aucune opération"));
+    }
+
+    #[test]
+    fn une_connexion_refusee_garde_l_import_affiche() {
+        let Some(dossier) = crate::master::dossier_portable(
+            "controller::tests::une_connexion_refusee_garde_l_import_affiche",
+            r#"{"format":"WAPTEXT-Master-2","sites":{"format":"WAPTEXT-Sites-1","places":[{"label":"Ancien site","town":"","aliases":[],"code":"ZZ"}]}}"#,
+        ) else {
+            return;
+        };
+        let mut host = Controller::new(Path::new("."), Launch::default());
+        let (tx, _rx) = std::sync::mpsc::channel();
+        let flag = AtomicU8::new(0);
+        let mut envoi =
+            |v: Value| serde_json::from_str::<Value>(&host.handle(v, &tx, &flag)).unwrap();
+        let pack = |form: Value| json!({"action":"Studio","module":"Pack","form":form,"selected":[],"revision":0});
+        envoi(json!({"action":"Init"}));
+        let ecran = envoi(pack(json!({"op":"loadMap"})));
+        assert!(string(&ecran["data"]["html"]).contains("1 site à exporter"));
+        let refus = envoi(json!({"action":"Api","op":"connect","server":"https://demo.invalid","user":"pilote","password":"fictif"}));
+        assert_eq!(refus["ok"], false);
+        let copie = dossier.join("copie.json");
+        crate::directory::banc::fichiers::choisir(Some(copie.clone()));
+        let export = envoi(pack(json!({"op":"exportPortable","sites":"1"})));
+        assert_eq!(export["ok"], true);
+        let texte = std::fs::read_to_string(copie).unwrap();
+        assert!(
+            texte.contains("Atelier") && !texte.contains("Ancien site"),
+            "{} · {texte}",
+            export["data"]["message"]
+        );
+    }
+
+    #[cfg(not(windows))]
+    fn demande(host: &mut Controller, v: Value) -> Value {
+        let (tx, _rx) = std::sync::mpsc::channel();
+        serde_json::from_str(&host.handle(v, &tx, &AtomicU8::new(0))).unwrap()
+    }
+
+    /// Une seconde fenêtre enregistre un autre serveur dans le même profil Windows.
+    #[cfg(not(windows))]
+    #[test]
+    fn un_profil_change_ferme_la_session_sur_toute_action() {
+        if crate::master::dossier_portable(
+            "controller::tests::un_profil_change_ferme_la_session_sur_toute_action",
+            r#"{"format":"WAPTEXT-Master-2"}"#,
+        )
+        .is_none()
+        {
+            return;
+        }
+        for action in [
+            json!({"action":"Admin","op":"Acl"}),
+            json!({"action":"Console","line":"help"}),
+            json!({"action":"SavePins","pins":[]}),
+            json!({"action":"Waves","indices":[0],"revision":3,"mode":"sites","pilot":1,"size":1}),
+            json!({"action":"SaveSupervision","revision":3,"boards":[]}),
+            json!({"action":"RefreshAdMetrics","revision":3,"family":"widgets"}),
+            json!({"action":"RestartService","target":"PC-1","repair":true}),
+        ] {
+            crate::profile::save("https://alpha.exemple.invalid", "").unwrap();
+            let mut host = Controller::new(Path::new("."), Launch::default());
+            demande(&mut host, json!({"action":"Init"}));
+            host.session = admin::Session::opened("https://alpha.exemple.invalid", "pilote");
+            let ticket = host.studio.book.begin(&json!({"action":"Rename"})).unwrap();
+            host.studio.book.finish(ticket, None);
+            crate::profile::save("https://beta.exemple.invalid", "").unwrap();
+            let r = demande(&mut host, action);
+            assert_eq!((&r["closed"], host.session.revision), (&json!(true), 0), "{r}");
+            // Le suivi garde les résultats à revoir.
+            let suivi = host.studio.book.run(&json!({"op":"pending"})).unwrap();
+            assert!(string(&suivi["html"]).contains("Renommage"), "{r}");
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn un_profil_illisible_un_instant_garde_la_session() {
+        use std::os::unix::fs::PermissionsExt;
+        if crate::master::dossier_portable(
+            "controller::tests::un_profil_illisible_un_instant_garde_la_session",
+            r#"{"format":"WAPTEXT-Master-2"}"#,
+        )
+        .is_none()
+        {
+            return;
+        }
+        crate::profile::save("https://alpha.exemple.invalid", "").unwrap();
+        let mut host = Controller::new(Path::new("."), Launch::default());
+        demande(&mut host, json!({"action":"Init"}));
+        host.session = admin::Session::opened("https://alpha.exemple.invalid", "pilote");
+        let ini = crate::profile::config().unwrap();
+        let droits = |m| std::fs::set_permissions(&ini, std::fs::Permissions::from_mode(m)).unwrap();
+        for action in [
+            json!({"action":"Admin","op":"Acl"}),
+            json!({"action":"SavePins","pins":[]}),
+        ] {
+            droits(0o000);
+            let r = demande(&mut host, action);
+            assert_eq!((&r["ok"], host.session.revision), (&json!(false), 3), "{r}");
+            assert_ne!(r["closed"], true, "{r}");
+            droits(0o600);
+        }
+        assert_eq!(demande(&mut host, json!({"action":"Admin","op":"Acl"}))["ok"], true);
+    }
+
+    #[test]
+    fn un_maitre_refuse_est_signale_au_lancement() {
+        let coupe = r#"{"format":"WAPTEXT-Master-2","appearance":{"format":"WAPTEXT-affichage","version":1,"display":{"theme":"dark","pane":"none","disabled":["accountDisable"]}"#;
+        if crate::master::dossier_portable(
+            "controller::tests::un_maitre_refuse_est_signale_au_lancement",
+            coupe,
+        )
+        .is_none()
+        {
+            return;
+        }
+        let mut host = Controller::new(Path::new("."), Launch::default());
+        let (tx, _rx) = std::sync::mpsc::channel();
+        let depart = host.handle(json!({"action":"Init"}), &tx, &AtomicU8::new(0));
+        assert!(crate::master::refused());
+        let v: Value = serde_json::from_str(&depart).unwrap();
+        assert!(
+            depart.contains("Configuration refusée"),
+            "ok {} · style {} · message {}",
+            v["ok"],
+            v["data"]["style"],
+            v["data"]["message"]
+        );
+    }
+
+    #[test]
+    fn les_fonctions_appliquees_par_reglages_valent_dans_rust() {
+        let maitre = r#"{"format":"WAPTEXT-Master-2","appearance":{"format":"WAPTEXT-affichage","version":1,"display":{"theme":"dark","pane":"none","disabled":["ldapSearch"]}}}"#;
+        if crate::master::dossier_portable(
+            "controller::tests::les_fonctions_appliquees_par_reglages_valent_dans_rust",
+            maitre,
+        )
+        .is_none()
+        {
+            return;
+        }
+        let mut host = Controller::new(Path::new("."), Launch::default());
+        let (tx, _rx) = std::sync::mpsc::channel();
+        let flag = AtomicU8::new(0);
+        let mut envoi =
+            |v: Value| serde_json::from_str::<Value>(&host.handle(v, &tx, &flag)).unwrap();
+        let studio = |module: &str, form: Value| json!({"action":"Studio","module":module,"form":form,"selected":[],"revision":0});
+        envoi(json!({"action":"Init"}));
+        envoi(studio("Reglages", json!({"op":"defaults","display":"1"})));
+        let fin = envoi(studio("Reglages", json!({"op":"apply","key":"1","confirm":"1"})));
+        assert_eq!(fin["data"]["prefs"]["style"]["disabled"], json!([]));
+        let lecture = envoi(studio(
+            "Annuaire",
+            json!({"op":"ldapSearch","ldap":"(objectClass=user)","kind":"user"}),
+        ));
+        assert_ne!(lecture["error"], "Fonction désactivée dans la configuration.");
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn une_fonction_coupee_par_un_profil_importe_l_est_dans_rust() {
+        let Some(dossier) = crate::master::dossier_portable(
+            "controller::tests::une_fonction_coupee_par_un_profil_importe_l_est_dans_rust",
+            r#"{"format":"WAPTEXT-Master-2","server":"https://demo.invalid"}"#,
+        ) else {
+            return;
+        };
+        std::fs::write(dossier.join("import.json"), r#"{"format":"WAPTEXT-affichage","version":1,"display":{"theme":"dark","pane":"none","disabled":["ldapSearch"]}}"#).unwrap();
+        let mut host = Controller::new(Path::new("."), Launch::default());
+        let vue = |module: &str, form: Value| json!({"action":"Studio","module":module,"form":form,"selected":[],"revision":0});
+        demande(&mut host, json!({"action":"Init"}));
+        demande(&mut host, vue("Reglages", json!({"op":"import","display":"1"})));
+        let fin = demande(&mut host, vue("Reglages", json!({"op":"apply","key":"1","confirm":"1"})));
+        assert_eq!(fin["data"]["prefs"]["style"]["disabled"], json!(["ldapSearch"]));
+        let ldap = demande(
+            &mut host,
+            vue("Annuaire", json!({"op":"ldapSearch","ldap":"(objectClass=user)","kind":"user"})),
+        );
+        assert_eq!(ldap["error"], "Fonction désactivée dans la configuration.");
     }
 }

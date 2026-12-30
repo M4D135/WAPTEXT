@@ -32,9 +32,13 @@ struct Bundle {
     views: BTreeMap<String, Vec<selection::ColumnView>>,
     templates: Vec<Template>,
 }
-#[cfg(windows)]
+#[cfg(any(windows, test))]
 pub(super) fn pick_path() -> Result<std::path::PathBuf, String> {
-    let path = crate::native::pick("portable")?;
+    #[cfg(test)]
+    use crate::directory::banc::fichiers::pick;
+    #[cfg(not(test))]
+    use crate::native::pick;
+    let path = pick("portable")?;
     if path
         .extension()
         .and_then(|v| v.to_str())
@@ -44,7 +48,7 @@ pub(super) fn pick_path() -> Result<std::path::PathBuf, String> {
     }
     Ok(path)
 }
-#[cfg(not(windows))]
+#[cfg(not(any(windows, test)))]
 pub(super) fn pick_path() -> Result<std::path::PathBuf, String> {
     Err("Ouvrez la bibliothèque sous Windows.".into())
 }

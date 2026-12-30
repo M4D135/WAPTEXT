@@ -1,0 +1,613 @@
+'use strict';
+// Les onze scénarios AD de docs/ANNUAIRE.md, joués au clic dans la vraie page.
+// Le contrôleur Rust livré répond depuis un processus d’essai. Seuls l’annuaire
+// et Windows sont fictifs. L’état final se relit toujours hors de la console.
+const {spawn,spawnSync}=require('node:child_process');
+const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),assert=require('node:assert/strict');
+const {chromium}=require('playwright');
+const RUST=path.resolve(__dirname,'../Rust');
+const BASE='OU=990001-DEMO Exempleville,OU=Entreprise Test,DC=wxdemo,DC=local';
+const compte=(nom,unite='Accueil')=>'CN='+nom+',OU='+unite+',OU=Utilisateurs,'+BASE;
+const groupe=(nom,unite='Applications')=>'CN='+nom+',OU='+unite+',OU=Groupes,'+BASE;
+
+function source(){
+ const packed=path.resolve(__dirname,'../DEMO00-WaptExternalTools/pack/WAPTEXT/Web/index.html');
+ if(!process.env.WX_DEV&&!process.env.WX_DEV_ROOT&&fs.existsSync(packed))return fs.readFileSync(packed,'utf8');
+ const read=file=>fs.readFileSync(path.join(process.env.WX_DEV_ROOT||RUST,file),'utf8');
+ const manifest=read('src/bin/assembler.rs').match(/const MODULES:[^=]+=\s*&\[([\s\S]*?)\];/)[1];
+ const scripts=[...manifest.matchAll(/"([a-z0-9_-]+)"/g)].map(m=>read('interface/'+m[1]+'.js')).join('\n');
+ return read('interface/index.html').replace('/* NAVIGATION */',()=>read('interface/nav.css')).replace('</body>',()=>'<script>'+scripts+'</script></body>');
+}
+
+// Le programme d’essai de cargo test. WX_BANC donne son chemin, ou le fichier
+// des messages JSON de cargo quand la compilation a eu lieu dans une autre étape.
+function programme(){
+ const donne=process.env.WX_BANC;let messages;
+ // La CI compile dans une autre étape, avec les variables de Visual Studio.
+ assert(donne||!process.env.CI,'WX_BANC absent. Transmettre le programme compilé par l’étape Rust.');
+ if(donne&&!donne.endsWith('.json'))return donne;
+ if(donne)messages=fs.readFileSync(donne,'utf8');
+ else{
+  const run=spawnSync('cargo',['test','--locked','--lib','--no-run','--message-format=json'],{cwd:RUST,encoding:'utf8',maxBuffer:1<<28,stdio:['ignore','pipe','inherit']});
+  assert.equal(run.status,0,'Programme d’essai Rust indisponible. Lancez d’abord cargo test --locked.');
+  messages=run.stdout
+ }
+ return messages.split('\n').filter(Boolean).map(line=>JSON.parse(line)).filter(m=>m.executable&&m.profile?.test&&m.target.kind.includes('lib')).at(-1).executable
+}
+
+// Lancé sans cargo, le programme trouve le chargeur WebView2 dans le dossier livré.
+const CHEMIN=[path.resolve(__dirname,'../DEMO00-WaptExternalTools/pack/WAPTEXT'),process.env.PATH].join(path.delimiter);
+
+function pilote(bin){
+ const child=spawn(bin,['directory::banc::pilote::piloter','--ignored','--exact','--nocapture'],{env:{...process.env,PATH:CHEMIN}});
+ const attentes=[],journal=[];let vue=()=>{},reste='';
+ child.stdout.setEncoding('utf8').on('data',texte=>{
+  const lignes=(reste+texte).split('\n');reste=lignes.pop();
+  for(const ligne of lignes){
+   if(ligne.startsWith('@vue '))vue(ligne.slice(5));
+   else if(ligne.startsWith('@banc '))attentes.shift().resolve(JSON.parse(ligne.slice(6)))
+  }
+ });
+ child.stderr.setEncoding('utf8').on('data',texte=>journal.push(texte));
+ const fini=new Promise(resolve=>child.on('exit',code=>{
+  attentes.forEach(a=>a.reject(new Error('Pilote arrêté. '+journal.join(''))));resolve(code)
+ }));
+ return {
+  vers:texte=>child.stdin.write('@vue '+texte+'\n'),
+  ecoute:run=>{vue=run},
+  ordre:demande=>new Promise((resolve,reject)=>{attentes.push({resolve,reject});child.stdin.write('@banc '+JSON.stringify(demande)+'\n')}),
+  async fin(){child.stdin.end();assert.equal(await fini,0,journal.join(''))}
+ }
+}
+const pont=()=>{
+ const suivis=[];window.recus=0;
+ window.wxDire=texte=>{const data=JSON.parse(texte);suivis.forEach(run=>run({data}));recus++};
+ window.chrome=window.chrome||{};
+ window.chrome.webview={
+  addEventListener(event,run){if(event==='message')suivis.push(run)},
+  postMessage(message){
+   // Le presse-papiers du poste qui joue la recette n’est jamais modifié.
+   if(message.action!=='Copy')return void wxHote(JSON.stringify(message));
+   window.copie=message.text;
+   setTimeout(()=>wxDire(JSON.stringify({action:'Copy',ok:true,data:{message:'Copié dans le presse-papier.'}})),5)
+  }
+ }
+};
+
+// La page n’accepte qu’un chemin Windows. Hors Windows, le banc lui en donne la forme.
+const forme=texte=>process.platform==='win32'?texte:texte.replace(/("exportReceipt":\{[^}]*"path":")\//,'$1C:/');
+
+async function fenetre(browser,bin,html){
+ const hote=pilote(bin),erreurs=[];
+ const context=await browser.newContext({viewport:{width:1366,height:900},locale:'fr-FR',permissions:['clipboard-read','clipboard-write']});
+ const page=await context.newPage(),app=page.locator('#Annuaire'),dialogue=page.locator('#confirmDialog');
+ page.setDefaultTimeout(20000);
+ page.on('pageerror',error=>erreurs.push(error.message));
+ await page.exposeFunction('wxHote',hote.vers);
+ await page.addInitScript(pont);
+ hote.ecoute(texte=>page.evaluate(texte=>wxDire(texte),forme(texte)).catch(()=>{}));
+ const url='https://waptext.invalid/index.html';
+ await page.route('**/*',r=>r.request().url()===url?r.fulfill({contentType:'text/html; charset=utf-8',body:html}):r.abort());
+ const net=texte=>texte.replace(/\s+/g,' ').trim();
+ const s={
+  page,app,dialogue,
+  banc:hote.ordre,
+  constat:(dn,attribut)=>hote.ordre({op:'constat',dn,attribut}),
+  photo:()=>hote.ordre({op:'photo'}),
+  ecritures:()=>hote.ordre({op:'ecritures'}),
+  bouton:nom=>app.getByRole('button',{name:nom,exact:true}),
+  op:nom=>app.locator('[data-op="'+nom+'"]').first(),
+  // Attendre la réponse native complète, comme l’opérateur.
+  async apres(run){
+   const avant=await page.evaluate(()=>recus);await run();
+   await page.waitForFunction(n=>recus>n&&!wxBusy(),avant)
+  },
+  // Déplier les rubriques fermées autour de la commande, puis cliquer.
+  async montrer(cible){
+   const bouton=typeof cible==='string'?s.bouton(cible).first():cible;
+   for(;;){
+    const ferme=await bouton.evaluate(n=>{
+     let bloc;
+     for(let p=n.parentElement;p;p=p.parentElement)if(p.matches('details:not([open])')&&!n.closest('summary'))bloc=p;
+     bloc?.querySelector('summary').setAttribute('data-recette','');return !!bloc
+    });
+    if(!ferme)return bouton;
+    const titre=page.locator('[data-recette]');
+    await titre.click();await titre.evaluate(n=>n.removeAttribute('data-recette'))
+   }
+  },
+  async clic(cible){const bouton=await s.montrer(cible);await s.apres(()=>bouton.click())},
+  statut:async()=>net(await page.locator('#status').textContent()),
+  // Texte visible à partir du dernier titre donné.
+  async bloc(titre,longueur=600){
+   const texte=net(await app.innerText()),debut=texte.toLowerCase().lastIndexOf(titre.toLowerCase());
+   assert(debut>=0,'bloc absent : '+titre);return texte.slice(debut,debut+longueur)
+  },
+  lire:async cible=>net(await (typeof cible==='string'?app.locator(cible).first():cible).innerText()),
+  async deplier(titre){
+   const bloc=app.locator('summary').filter({hasText:titre}).first();
+   if(!await bloc.evaluate(n=>n.parentElement.open))await bloc.click()
+  },
+  async ouvrir(){
+   await page.goto(url);
+   await page.waitForFunction(()=>recus>1&&!wxBusy());
+   await app.locator('[data-op=find]').first().waitFor()
+  },
+  async unite(...chemin){
+   if(await s.bouton('Charger les sous-unités').count())await s.clic('Charger les sous-unités');
+   for(const nom of chemin.slice(0,-1)){
+    const fleche=s.bouton('Déplier '+nom);
+    if(await fleche.count())await s.clic(fleche.first())
+   }
+   const dernier=chemin.at(-1);
+   await s.clic(app.locator('button[data-op=branch][title^="OU='+dernier.replaceAll(',','\\\\,')+',"]').last())
+  },
+  async fiche(chemin,nom){
+   await s.unite(...chemin);
+   await s.clic('Afficher le contenu');
+   await s.clic(nom);
+   await s.clic(s.op('detail'))
+  },
+  // La question native, avec la case de lecture et le nom à recopier.
+  async question(cible){
+   await (await s.montrer(cible)).click();
+   await dialogue.waitFor();
+   return net(await dialogue.innerText())
+  },
+  async accepter(){
+   const oui=dialogue.locator('#approve');
+   assert(await oui.isDisabled(),'confirmation possible sans lecture');
+   await dialogue.locator('#confirmReviewed').check();
+   if(await dialogue.locator('#confirmGroupInput').isVisible()){
+    assert(await oui.isDisabled(),'confirmation possible sans recopie');
+    await dialogue.locator('#confirmGroupInput').fill(await dialogue.locator('#confirmGroupId').textContent())
+   }
+   await s.apres(()=>oui.click());
+   return s.statut()
+  },
+  // Un profil du carnet, saisi dans la fenêtre de connexion.
+  async connecter(user){
+   await page.locator('#accessLogin').click();
+   const fenetre=page.locator('#accessDialog');
+   await fenetre.locator('#accessUser').fill(user);
+   await fenetre.locator('#accessPassword').fill('valeur-fictive');
+   await s.apres(()=>fenetre.locator('#accessSubmit').click());
+   await fenetre.waitFor({state:'hidden'})
+  },
+  // Revenir à la session Windows depuis le bandeau du compte.
+  async session(){
+   await page.locator('#accessSelect').selectOption('');
+   await s.apres(()=>page.locator('#accessUse').click());
+   await page.waitForFunction(()=>!wxBusy())
+  },
+  async coller(champ,texte){
+   await page.evaluate(texte=>navigator.clipboard.writeText(texte),texte);
+   await champ.focus();await page.keyboard.press('ControlOrMeta+V')
+  },
+  async refuser(){await s.apres(()=>dialogue.locator('#cancelConfirm').click());return s.statut()},
+  async vue(nom){if(process.env.WX_SCREENS)await page.screenshot({path:path.join(process.env.WX_SCREENS,'Recette-'+nom+'.png')})},
+  // Chaque parcours a déjà relevé ses propres écritures. Il n’en reste aucune.
+  async fermer(){
+   assert.deepEqual(await s.ecritures(),[],'écriture non constatée par le parcours');
+   await context.close();await hote.fin();assert.deepEqual(erreurs,[])
+  }
+ };
+ await s.ouvrir();
+ return s
+}
+
+// Clés modifiées entre deux photographies de l’annuaire, sans les compteurs.
+function ecarts(avant,apres){
+ const out=[];
+ for(const dn of new Set([...Object.keys(avant),...Object.keys(apres)])){
+  if(!avant[dn]||!apres[dn]){out.push((apres[dn]?'+ ':'- ')+dn);continue}
+  for(const cle of new Set([...Object.keys(avant[dn]),...Object.keys(apres[dn])]))
+   if(!['usn','whenChanged'].includes(cle)&&JSON.stringify(avant[dn][cle])!==JSON.stringify(apres[dn][cle]))out.push(dn.split(',')[0]+' '+cle)
+ }
+ return out
+}
+
+const scenarios={
+ async index(s){
+  const postes='OU=Postes,'+BASE,dossier=fs.mkdtempSync(path.join(os.tmpdir(),'waptext-recette-'));
+  const releve=(op,cle='survey')=>s.app.locator('[data-op='+op+'][data-key='+cle+']');
+  const recenser=async()=>{
+   await s.unite('Postes');
+   await s.clic(s.op('deskScopeCensus'));await s.clic(s.op('deskCensusStart'));
+   for(let n=0;n<12&&!await s.op('deskCensusSave').count();n++)await s.clic(s.op('deskCensusResume'));
+   await s.clic(s.op('deskCensusSave'));await s.clic(s.op('deskCensusSaveApply'))
+  };
+  const exporter=async(cle,nom)=>{
+   const fichier=path.join(dossier,nom);
+   await s.clic(releve('deskCensusExport',cle));await s.banc({op:'fichier',chemin:fichier});await s.clic(s.op('deskCensusExportSave'));
+   assert.match(await s.lire('.export-receipt'),/Fichier enregistré et vérifié/);
+   return JSON.parse(fs.readFileSync(fichier,'utf8'))
+  };
+  const comparer=async()=>{
+   await s.banc({op:'fichier',chemin:path.join(dossier,'second-compte.json')});
+   await s.clic(releve('deskCensusOpen'))
+  };
+  try{
+   await recenser();
+   // Un second compte relève la même branche après la modification d’un poste.
+   await s.banc({op:'poser',dn:'CN=P990001AA123001,OU=990_AA,OU=SITES,OU=WINDOWS 11,'+postes,attribut:'description',valeurs:['Guichet fictif']});
+   await s.banc({op:'avancer',minutes:10});
+   await s.connecter('WXDEMO\\tech.delegue');
+   await recenser();
+   const recu=await exporter('survey','second-compte.json');
+   assert.equal(recu.units.length,8);
+   assert.doesNotMatch(JSON.stringify(recu),/P990001|990_AA|Guichet|wxdemo/);
+   await s.session();
+   await s.clic('Espace local');await s.clic('Hors connexion');
+   await comparer();
+   const apercu=await s.lire('.ad-desk');
+   assert.match(apercu,/Fusionner le relevé privé de 8 unités.*1 unités à relire avec votre compte/);
+   assert.match(apercu,/OU=990_AA/);assert.doesNotMatch(apercu,/OU=990_BB/);
+   await s.vue('index-fusion');
+   await s.clic(s.op('deskCensusPlanApply'));
+   await s.clic(releve('deskCensusPlan'));await s.clic(s.op('deskCensusPlanApply'));
+   await s.clic(s.op('deskCensusNext'));await s.clic(s.op('deskCensusSyncApply'));
+   await s.clic('Écarts');
+   const audit=await s.lire('.ad-desk');
+   assert.match(audit,/0 nouveaux · 0 absents · 1 modifiés/);assert.match(audit,/Modifié · P990001AA123001/);
+   // La structure change ensuite. L’avertissement se voit sans rien déplier.
+   await s.banc({op:'creer',dn:'OU=SITES,OU=WINDOWS 11,'+postes,nom:'990_CC'});
+   await s.clic('Explorateur AD');
+   await recenser();
+   assert.match(await s.lire('.ad-desk'),/Relevé précédent incompatible.*Préparer le relevé local seul/);
+   assert.equal(await releve('deskCensusExport').count(),0);
+   await s.vue('index-incompatible');
+   assert.equal((await exporter('localSurvey','local.json')).units.length,9);
+   await comparer();
+   assert.match(await s.statut(),/Relevé de synchronisation invalide/);
+   assert.deepEqual(await s.ecritures(),[]);
+  }finally{fs.rmSync(dossier,{recursive:true,force:true})}
+ },
+
+ async sauvegardes(s){
+  const natures=async()=>(await s.banc({op:'copies'})).map(c=>c.split(' ')[0]).sort();
+  await s.unite('Postes');
+  await s.clic(s.op('deskBase'));
+  await s.clic('Espace local');await s.clic('Entretien');
+  const reglage=s.app.locator('form',{has:s.page.locator('[data-op=deskBackupSettings]')});
+  await reglage.locator('[name=backupEnabled]').selectOption('true');
+  await reglage.locator('[name=backupMax]').fill('1');
+  await reglage.locator('[name=backupHours]').fill('1');
+  await s.clic(s.op('deskBackupSettings'));
+  assert.match(await s.lire('.ad-desk .ws-alert'),/Cadence de 1 h.*Conserver 1 sauvegardes au lieu de 30/);
+  await s.clic(s.op('deskBackupSettingsApply'));
+  // Une copie manuelle, puis sa restauration, qui protège l’état remplacé.
+  await s.clic(s.op('deskBackupCreate'));await s.clic(s.op('deskBackupCreateApply'));
+  await s.clic(s.op('deskBackupRestore'));await s.clic(s.op('deskBackupRestoreApply'));
+  assert.deepEqual(await natures(),['manual','safety']);
+  // Une fiche reste ouverte pendant toute l’échéance.
+  await s.clic('Explorateur AD');
+  await s.fiche(['Utilisateurs','Accueil'],'Camille Exemple');
+  await s.banc({op:'patienter',minutes:58});
+  assert.deepEqual(await natures(),['manual','safety']);
+  await s.banc({op:'patienter',minutes:4});
+  assert.deepEqual(await natures(),['auto','safety']);
+  await s.clic('Actualiser la fiche');
+  // Fermeture, cinq heures sans contrôle, puis réouverture. Une seule copie
+  // rattrape le retard, sans passer par la vue Entretien.
+  const avant=await s.banc({op:'copies'});
+  await s.banc({op:'avancer',minutes:300});
+  assert.deepEqual(await s.banc({op:'copies'}),avant);
+  await s.banc({op:'rouvrir'});await s.ouvrir();
+  await s.banc({op:'patienter',minutes:1});
+  const apres=await s.banc({op:'copies'});
+  assert.deepEqual(await natures(),['auto','safety']);
+  assert.deepEqual(apres.filter(c=>c.startsWith('safety')),avant.filter(c=>c.startsWith('safety')));
+  assert.notDeepEqual(apres,avant);
+  await s.clic('Espace local');await s.clic('Entretien');
+  assert.match(await s.bloc('Actualiser la liste'),/2 sauvegarde\(s\) vérifiée\(s\) · 0 illisible\(s\)/);
+  await s.vue('sauvegardes');
+ },
+
+ async attributs(s){
+  const jetable='CN=Jetable Actif,OU=Unité pleine,OU=Essais,'+BASE,ouvrir=()=>s.fiche(['Essais','Unité pleine'],'Jetable Actif');
+  await s.banc({op:'poser',dn:jetable,attribut:'employeeID',valeurs:['DEMO-001']});
+  const lecture=s.app.locator('.ad-field-read'),valeur=s.app.locator('.ad-directoryEdit [name=value]').first();
+  const relire=async champ=>{
+   await s.deplier('Relire un champ technique');
+   await lecture.locator('select').selectOption(champ);
+   await s.clic('Relire la valeur');
+   return s.lire('.ad-read-result')
+  };
+  const preparer=async texte=>{await valeur.fill(texte);await s.clic(s.op('prepareDirectoryEdit'))};
+  await ouvrir();
+  const avant=await s.photo();
+  assert.match(await relire('employeeID'),/1 à 16 unités UTF-16 · limite du schéma.*Valeur présente.*DEMO-001/i);
+  await s.bouton('Corriger ce champ').click();
+
+  // Un texte collé trop long n’est ni coupé ni envoyé.
+  await s.coller(valeur,'DEMO-000000000017');
+  assert.equal(await valeur.inputValue(),'');
+  assert.match(await s.statut(),/17 caractères avec cet ajout, 16 au maximum. Rien n’a été inséré/);
+  await s.vue('attributs-collage');
+  // La limite publiée par le schéma prime sur celle du formulaire.
+  const borne=max=>s.banc({op:'poser',dn:'CN=employeeID,CN=Schema,CN=Configuration,DC=wxdemo,DC=local',attribut:'rangeUpper',valeurs:[max]});
+  await borne('8');
+  await preparer('DEMO-0002');
+  assert.match(await s.statut(),/de 1 à 8 unités UTF-16/);
+  await borne('16');
+  // Une extension absente du schéma n’est ni lue ni proposée.
+  assert.match(await relire('extensionAttribute15'),/Champ absent du schéma de cet annuaire/);
+  assert.equal(await s.bouton('Corriger ce champ').count(),0);
+  assert.deepEqual(ecarts(avant,await s.photo()),[]);
+
+  // Un changement arrivé entre l’aperçu et l’envoi reste intact.
+  await relire('employeeID');await s.bouton('Corriger ce champ').click();await preparer('DEMO-002');
+  assert.match(await s.lire('.ad-edit-plan'),/Avant · DEMO-001.*Après · DEMO-002/);
+  await s.banc({op:'poser',dn:jetable,attribut:'employeeID',valeurs:['AUTRE-01']});
+  assert.match(await s.question(s.op('directoryEdit')),/Avant · DEMO-001/);
+  assert.match(await s.accepter(),/Objet, valeur ou contrôleur modifié/);
+  assert.deepEqual(await s.constat(jetable,'employeeID'),['AUTRE-01']);
+  assert.deepEqual(await s.ecritures(),[]);
+
+  // Une fiche fraîche montre la valeur de l’autre opérateur, puis l’écriture passe.
+  await ouvrir();
+  assert.match(await relire('employeeID'),/AUTRE-01/);
+  await s.bouton('Corriger ce champ').click();await preparer('DEMO-003');
+  await s.question(s.op('directoryEdit'));
+  assert.match(await s.accepter(),/Modification vérifiée sur le contrôleur d’écriture/);
+  assert.deepEqual(await s.constat(jetable,'employeeID'),['DEMO-003']);
+  assert.deepEqual(ecarts(avant,await s.photo()),['CN=Jetable Actif employeeID']);
+  assert.equal((await s.ecritures()).length,1);
+
+  // Contrôleurs injoignables : la commande échoue et la valeur relue disparaît.
+  assert.match(await relire('employeeID'),/DEMO-003/);
+  for(const n of [1,2,3])await s.banc({op:'joignable',controleur:'srv-demo'+n+'.wxdemo.local',present:false});
+  await s.clic('Actualiser la fiche');
+  assert.match(await s.statut(),/inaccessible/);
+  assert.equal(await s.app.locator('.ad-read-result').count(),0);
+ },
+
+ async options(s){
+  const cible=compte('Dominique Essai'),plan=s.app.locator('details.ad-accountHarden');
+  const choisir=async(...noms)=>{
+   await s.deplier('Options de sécurité du compte');
+   for(const nom of noms)await plan.getByLabel(nom).check();
+   await s.clic(s.op('prepareAccountHarden'))
+  };
+  const trois=['Interdire la délégation du compte','Exiger un mot de passe','Exiger la préauthentification Kerberos'];
+  await s.fiche(['Utilisateurs','Accueil'],'Dominique Essai');
+  const avant=await s.photo();
+  await choisir(...trois);
+  const apercu=await s.lire('.ad-edit-plan');
+  assert.match(apercu,/non délégable · Non → Oui.*facultatif · Oui → Non.*Kerberos facultative · Oui → Non/);
+  assert.match(apercu,/Indicateurs avant · 4260384 Indicateurs après · 1114624/);
+  await s.vue('options');
+  // Deux abandons : dans la question native, puis depuis l’aperçu.
+  await s.question(s.op('accountHarden'));
+  assert.match(await s.refuser(),/Opération annulée/);
+  await s.clic(s.op('cancelEditPlan'));
+  assert.deepEqual(ecarts(avant,await s.photo()),[]);assert.deepEqual(await s.ecritures(),[]);
+  // Accord : trois indicateurs changent, le mot de passe sans échéance reste.
+  await choisir(...trois);await s.question(s.op('accountHarden'));
+  assert.match(await s.accepter(),/Modification vérifiée sur le contrôleur d’écriture/);
+  assert.deepEqual(await s.constat(cible,'userAccountControl'),['1114624']);
+  assert.deepEqual(ecarts(avant,await s.photo()),['CN=Dominique Essai userAccountControl']);
+  assert.equal((await s.ecritures()).length,1);
+  // La délégation retirée après l’aperçu arrête l’envoi.
+  const camille=compte('Camille Exemple');
+  await s.fiche(['Utilisateurs','Accueil'],'Camille Exemple');
+  await choisir(trois[0]);
+  await s.banc({op:'retirerDelegation',dn:camille});
+  await s.question(s.op('accountHarden'));
+  assert.match(await s.accepter(),/Délégation non confirmée/);
+  assert.deepEqual(await s.constat(camille,'userAccountControl'),['512']);
+  // Une réponse perdue reste incertaine, sans second envoi.
+  await s.fiche(['Utilisateurs','Technique'],'Sacha Démo');
+  await choisir(trois[0]);
+  await s.banc({op:'reponsePerdue'});
+  await s.question(s.op('accountHarden'));
+  assert.match(await s.accepter(),/Réponse interrompue ou inconnue. Vérifiez dans l’annuaire/);
+  assert.equal((await s.ecritures()).length,1);
+ },
+
+ async appartenances(s){
+  // De l’utilisateur vers son groupe principal, qui n’est pas un lien direct.
+  await s.fiche(['Utilisateurs','Technique'],'Alex Principal');
+  assert.match(await s.bloc('Groupes directs · 0'),/^Groupes directs · 0 Lire les groupes imbriqués/);
+  await s.clic('Lire les groupes imbriqués');
+  const groupes=await s.bloc('Groupes imbriqués · 0');
+  assert.match(groupes,/Groupe principal · CN=GG Équipe/);assert.doesNotMatch(groupes,/Lecture partielle/);
+  // Retour depuis ce groupe. Les deux listes restent séparées.
+  await s.fiche(['Groupes','Applications'],'GG Équipe');
+  await s.clic('Lire les membres par groupe principal');
+  const principaux=await s.bloc('Membres par groupe principal · 1',900);
+  assert.match(principaux,/CN=Alex Principal/);assert.doesNotMatch(principaux,/Sacha/);
+  assert.match(await s.bloc('Membres directs · 1',200),/CN=Sacha Démo/);
+  await s.vue('appartenances');
+  // Une unité hors de la branche rend la liste partielle.
+  await s.clic('GG Accueil');await s.clic(s.op('detail'));
+  assert.match(await s.bloc('Groupes directs · 1',120),/Liste partielle ou indisponible dans ce périmètre/);
+  await s.clic('Lire les groupes imbriqués');
+  const partiel=await s.bloc('Groupes imbriqués ·');
+  assert.match(partiel,/Lecture partielle/);assert.doesNotMatch(partiel,/GG Voisin/);
+  // Une liste illisible ne se présente jamais comme vide.
+  await s.banc({op:'masquer',dn:groupe('GG Vide'),attribut:'member'});
+  await s.clic('GG Vide');await s.clic(s.op('detail'));
+  assert.match(await s.bloc('Membres directs · 0',140),/Liste non accessible au compte actif. Des liens peuvent exister/);
+  await s.vue('appartenances-masquees');
+  assert.deepEqual(await s.ecritures(),[]);
+ },
+
+ async privileges(s){
+  await s.fiche(['Utilisateurs','Technique'],'Morgan Relais');
+  await s.clic('Lire les groupes imbriqués');
+  await s.deplier('Groupes à privilèges reconnus par SID');await s.deplier('Groupes à vérifier par protection ou par nom');
+  const page=await s.bloc('Groupes imbriqués · 3',1500),chemin=nom=>'CN='+nom+',OU=Archives,OU=Groupes,'+BASE+' · Indirect · ';
+  assert(page.includes('reconnus par SID · 1 '+chemin('Pilotage du domaine')+'Groupe à privilèges reconnu par SID'));
+  assert(page.includes(chemin('GG Ancien pilotage')+'Protection actuelle ou passée (adminCount = 1)'));
+  assert(page.includes(chemin('Admins du domaine')+'Nom usuel à vérifier'));
+  assert.match(page,/Les chemins lus ne prouvent aucun droit effectif/);
+  await s.vue('privileges');
+ },
+
+ async creation(s){
+  const nom='Accueil, étage 2',form=s.app.locator('.ad-ouCreate form');
+  const preparer=async parent=>{
+   await s.unite(parent);
+   await s.deplier('Créer une sous-unité');await s.deplier('Adresse et bureau');
+   for(const [cle,texte] of [['name',nom],['description','Unité fictive'],['street','1 rue Fictive'],['city','Exempleville']])await form.locator('[name='+cle+']').fill(texte);
+   await form.locator('[name=requireParentDenial]').check();
+   await s.clic(s.op('prepareOuCreate'))
+  };
+  const avant=await s.photo();
+  // Sans refus explicite sur le parent, rien n’est créé.
+  await preparer('Utilisateurs');
+  assert.match(await s.statut(),/Création bloquée. Refus explicite de supprimer les enfants absent ou invérifiable/);
+  assert.deepEqual(ecarts(avant,await s.photo()),[]);
+  await preparer('Groupes');
+  assert.match(await s.question(s.op('ouCreate')),/Créer l’unité « Accueil, étage 2 »/);
+  await s.vue('creation');
+  assert.match(await s.accepter(),/Unité créée/);
+  const dn='OU=Accueil\\, étage 2,OU=Groupes,'+BASE;
+  assert.deepEqual(ecarts(avant,await s.photo()),['+ '+dn]);
+  for(const [cle,texte] of [['street','1 rue Fictive'],['l','Exempleville'],['description','Unité fictive']])assert.deepEqual(await s.constat(dn,cle),[texte]);
+  assert.equal((await s.ecritures()).length,1);
+  // La nouvelle unité s’ouvre depuis l’arbre avec son vrai chemin.
+  await s.unite(nom);
+  assert.match(await s.app.innerText(),/Rechercher dans Accueil, étage 2/);
+ },
+
+ async deplacement(s){
+  const depart=groupe('GG Mobile'),arrivee=groupe('GG Mobile','Archives'),form=s.app.locator('.ad-groupMove form');
+  const guid=await s.banc({op:'guid',dn:depart}),membres=await s.constat(depart,'member');
+  const preparer=async()=>{
+   await s.fiche(['Groupes','Applications'],'GG Mobile');
+   await s.deplier('Déplacer le groupe');
+   await form.locator('[name=destination]').selectOption({label:'OU=Archives,OU=Groupes,'+BASE});
+   await s.clic(s.op('prepareGroupMove'));
+   return s.lire('.ad-edit-plan')
+  };
+  assert.match(await preparer(),/avec 2 membre\(s\)/);
+  // Un membre ajouté après l’aperçu provoque un refus, sans déplacement.
+  await s.banc({op:'membre',dn:depart,objet:compte('Dominique Essai'),present:true});
+  await s.question(s.op('groupMove'));
+  assert.match(await s.accepter(),/Catégorie, protection ou membres modifiés. Relisez le groupe/);
+  assert.equal(await s.banc({op:'guid',dn:arrivee}),null);assert.deepEqual(await s.ecritures(),[]);
+  // Une fiche fraîche reprend le nouveau membre.
+  assert.match(await preparer(),/avec 3 membre\(s\)/);
+  await s.question(s.op('groupMove'));
+  assert.match(await s.accepter(),/Modification vérifiée sur le contrôleur d’écriture/);
+  assert.equal(await s.banc({op:'guid',dn:arrivee}),guid);assert.equal(await s.banc({op:'guid',dn:depart}),null);
+  assert.deepEqual((await s.constat(arrivee,'member')).sort(),[...membres,compte('Dominique Essai')].sort());
+  assert.match(await s.lire('.ad-results'),/GG Mobile.*OU=Archives,OU=Groupes/);
+  assert.equal((await s.ecritures()).length,1);
+  await s.vue('deplacement');
+ },
+
+ async retrait(s){
+  const cible='CN=Jetable Inactif,OU=Essais,'+BASE,avant=await s.photo();
+  const suppression=s.app.locator('.ad-leafDelete'),examen=()=>s.lire(s.app.locator('.ad-retire').last());
+  // Une unité non vide et un compte actif n’ont aucune commande de suppression.
+  await s.unite('Essais','Unité pleine');
+  await s.clic(s.op('adRetireUnit'));
+  assert.match(await examen(),/Retrait bloqué/);assert.equal(await suppression.count(),0);
+  await s.fiche(['Essais','Unité pleine'],'Jetable Actif');
+  await s.clic(s.op('adRetireAccount'));
+  assert.match(await examen(),/La suppression est réservée aux comptes désactivés sans groupe direct/);
+  assert.equal(await suppression.count(),0);
+  const preparer=async()=>{
+   await s.fiche(['Essais'],'Jetable Inactif');
+   await s.clic(s.op('adRetireAccount'));
+   const bouton=await s.montrer(s.op('adRetireLeaf'));
+   for(const nom of ['approved','backup'])await suppression.locator('[name='+nom+']').check();
+   await suppression.locator('[name=confirm]').fill('SUPPRIMER');
+   await s.apres(()=>bouton.click());
+   return s.question(s.op('leafDelete'))
+  };
+  // Une confirmation restée ouverte trop longtemps ne supprime rien.
+  assert.match(await preparer(),/Supprimer définitivement le compte utilisateur « Jetable Inactif »/);
+  await s.vue('retrait');
+  await s.banc({op:'patienter',minutes:3});
+  assert.match(await s.accepter(),/Validation expirée ou invalide/);
+  assert.deepEqual(ecarts(avant,await s.photo()),[]);assert.deepEqual(await s.ecritures(),[]);
+  // Une seule fiche disparaît. Le parent et les voisins restent identiques.
+  await preparer();
+  assert.match(await s.accepter(),/Suppression vérifiée sur le contrôleur/);
+  assert.deepEqual(ecarts(avant,await s.photo()),['- '+cible]);
+  assert.equal((await s.ecritures()).length,1);
+ },
+
+ async droits(s){
+  const aide=s.app.locator('.ad-rights');
+  await s.deplier('Quelles autorisations pour chaque opération');
+  await aide.locator('input').fill('Renforcer');
+  assert.match(await s.lire(aide),/1 sur 43/);
+  await aide.getByRole('button',{name:'Copier le CSV visible'}).click();
+  await s.page.waitForFunction(()=>window.copie);
+  const lignes=(await s.page.evaluate(()=>copie)).trim().split('\r\n');
+  assert.equal(lignes.length,2);assert.match(lignes[1],/^"Renforcer les options de sécurité";"Annuaire";"Modification"/);
+  // La même fiche, lue par un profil délégué puis par un profil restreint.
+  const titre='Droits sur les champs de la fiche',avant=await s.photo();
+  await s.connecter('WXDEMO\\tech.delegue');
+  await s.fiche(['Utilisateurs','Accueil'],'Camille Exemple');
+  assert.match(await s.bloc(titre,80),/23 sur 23 signalés modifiables/);
+  await s.connecter('WXDEMO\\tech.restreint');
+  await s.fiche(['Utilisateurs','Accueil'],'Camille Exemple');
+  const restreint=await s.bloc(titre,500);
+  assert.match(restreint,/inconnus. La liste des attributs modifiables est absente ou incomplète/);
+  assert.match(restreint,/Réactivation \(userAccountControl\) · écriture inconnue/);
+  assert.doesNotMatch(restreint,/signalés modifiables/);
+  await s.vue('droits-restreint');
+  assert.deepEqual(ecarts(avant,await s.photo()),[]);
+ },
+
+ async controleurs(s){
+  const live=s.app.locator('.ad-health-live'),etats=await s.banc({op:'controleurs'});
+  const relever=()=>s.clic('Lire l’état des contrôleurs');
+  const choisir=async(...noms)=>{
+   await s.deplier('Services et réplication entrante');
+   for(const nom of noms)await live.getByLabel(nom+'.wxdemo.local').check();
+   await live.locator('[name=confirmed]').check();
+   await s.clic('Contrôler la sélection')
+  };
+  await s.deplier('État des contrôleurs');
+  await relever();await choisir('srv-demo2','srv-demo3');
+  await s.vue('controleurs');
+  const page=(await s.lire('.ad-health')).toLowerCase();
+  for(const source of etats.slice(1)){
+   const vue=page.slice(page.lastIndexOf(source.nom+' ntds'));
+   assert.equal(source.services.length,6);
+   for(const [nom,etat] of source.services)assert(vue.includes((nom+' '+etat).toLowerCase()),source.nom+' '+nom);
+   for(const lien of source.voisins||[])assert(vue.includes([lien.partner,lien.success,lien.attempt,lien.failures,lien.code].join(' ').toLowerCase()));
+   if(!source.voisins)assert.match(vue,/réplication inconnue. vérifiez les droits et l’accès au contrôleur/)
+  }
+  // Une source devenue injoignable perd son état. L’autre garde le sien.
+  await s.banc({op:'joignable',controleur:'srv-demo2.wxdemo.local',present:false});
+  await choisir('srv-demo2','srv-demo3');
+  const suite=await s.lire('.ad-health');
+  assert.match(suite,/srv-demo2.wxdemo.local Lecture indisponible · état inconnu/i);
+  assert.doesNotMatch(suite,/srv-demo2.wxdemo.local NTDS/i);assert.match(suite,/srv-demo3.wxdemo.local NTDS/i);
+  await s.vue('controleurs-muet');
+  await s.banc({op:'joignable',controleur:'srv-demo2.wxdemo.local',present:true});
+  // Une sélection vieille de plus de deux minutes n’est plus acceptée.
+  await relever();await s.banc({op:'patienter',minutes:3});await choisir('srv-demo1');
+  assert.match(await s.statut(),/Sélectionnez de nouveau l’élément/);
+  assert.doesNotMatch(await s.lire('.ad-health'),/srv-demo1.wxdemo.local NTDS/i);
+  assert.deepEqual(await s.banc({op:'controleurs'}),etats);
+  assert.deepEqual(await s.ecritures(),[]);
+ }
+};
+
+(async()=>{
+ const choix=(process.env.WX_SCENARIO||Object.keys(scenarios).join()).split(','),nombre=choix.length;
+ const bin=programme(),html=source();
+ const browser=await chromium.launch({executablePath:process.env.CHROME||undefined,headless:true});
+ const echecs=[];
+ const suite=async()=>{
+  for(let nom;nom=choix.shift();){
+   const debut=Date.now();let s;
+   try{s=await fenetre(browser,bin,html);await scenarios[nom](s);await s.fermer();console.log(nom+' · '+(Date.now()-debut)+' ms')}
+   catch(error){echecs.push(nom);console.error(nom,error);if(s)await s.vue('echec-'+nom)}
+  }
+ };
+ try{await Promise.all(Array.from({length:Math.min(4,os.availableParallelism())},suite))}
+ finally{await browser.close()}
+ if(echecs.length)throw new Error('Scénarios en échec : '+echecs.join(', '));
+ console.log('Recette AD · '+nombre+' scénario(s) joué(s) depuis l’interface sur données fictives.')
+})().catch(error=>{console.error(error);process.exit(1)});

@@ -120,11 +120,12 @@ function bridge(){
   const before=await page.evaluate(()=>wxPostes.batchInfo());
   assert.equal(before.indices.length,24);
   assert(await id('Windows').isHidden());assert(await id('Wads').isHidden());
-  assert.equal(await transfer(true),false);
+  // Vue désactivée : la cause est déjà affichée, l’appelant n’accuse pas le relevé.
+  assert.equal(await transfer(true),'denied');
   assert.deepEqual(await page.evaluate(()=>wxPostes.batchInfo()),before);
   assert.equal(await id('Site').inputValue(),'AB');await amount('Selected',24);
   await disable();await lots();await disable('Postes');
-  await click('Total');assert.equal(await transfer(false),false);
+  await click('Total');assert.equal(await transfer(false),'denied');
   assert(await page.isVisible('#Lots'));assert.equal(await id('Site').inputValue(),'AB');
   assert.deepEqual(await page.evaluate(()=>wxPostes.batchInfo()),before);
   await disable();assert.equal(await transfer(true),true);await amount('Selected',3);

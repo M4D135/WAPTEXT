@@ -165,6 +165,22 @@ pub fn init_info() -> Value {
     status["windowsUser"] = json!(user());
     status
 }
+/// Seul refus qui ferme la session. Un profil illisible un instant la laisse ouverte.
+pub(crate) const PROFILE_CHANGED: &str =
+    "Le profil ou le certificat HTTPS a changé. Reconnectez-vous.";
+/// Session déjà ouverte sur le profil enregistré, sans serveur ni réseau.
+#[cfg(all(test, not(windows)))]
+impl Session {
+    pub(crate) fn opened(server: &str, user: &str) -> Self {
+        Self {
+            seal: profile::snapshot().unwrap(),
+            server: server.into(),
+            user: user.into(),
+            revision: 3,
+            ..Default::default()
+        }
+    }
+}
 #[cfg(any(windows, test))]
 impl Session {
     pub(crate) fn invalidate_deployment(&mut self) {
@@ -174,7 +190,7 @@ impl Session {
 
     fn check(&self) -> Result<(), String> {
         if self.seal.is_empty() || profile::snapshot()? != self.seal {
-            return Err("Le profil ou le certificat HTTPS a changé. Reconnectez-vous.".into());
+            return Err(PROFILE_CHANGED.into());
         }
         Ok(())
     }
@@ -235,9 +251,10 @@ impl Session {
         mut progress: impl FnMut(Value),
     ) -> Result<Value, String> {
         let op = string(&input["op"]).to_owned();
+        let mut config = json!({});
         if op == "probe" || (op == "connect" && self.server.is_empty()) {
             *self = Self::default();
-            let config = profile::init()?;
+            config = profile::init()?;
             self.server = string(&config["server"]).trim_end_matches('/').to_owned();
             if self.server.is_empty() {
                 return Err("Aucun serveur détecté. Ouvrez « Serveur et certificat » pour configurer WAPTEXT.".into());
@@ -246,9 +263,12 @@ impl Session {
             self.seal = profile::snapshot()?;
         }
         if op == "probe" {
-            return Ok(
-                json!({"server":self.server,"savedUser":native::saved_user(&self.server).unwrap_or_default(),"windowsUser":self.windows_user,"ssoSupported":true}),
-            );
+            // La fiche relue remplace l’origine et le certificat affichés au lancement.
+            config["server"] = json!(self.server);
+            config["savedUser"] = json!(native::saved_user(&self.server).unwrap_or_default());
+            config["windowsUser"] = json!(self.windows_user);
+            config["ssoSupported"] = json!(true);
+            return Ok(config);
         }
         self.check()?;
         if op == "connect" {
@@ -739,7 +759,10 @@ impl Session {
             };
             crate::diagnostics::event(&phase, status, start.elapsed().as_millis(), None);
         }
-        let closed = self.transport.as_ref().is_some_and(|c| c.closed);
+        // Un profil modifié par une autre fenêtre ferme aussi la session. Sans cela,
+        // chaque action échoue alors que la console s’affiche connectée.
+        let closed = self.transport.as_ref().is_some_and(|c| c.closed)
+            || result.as_ref().is_err_and(|e| e == PROFILE_CHANGED);
         if closed {
             *self = Default::default()
         }
@@ -879,6 +902,75 @@ mod tests {
         receipts::review(&keys, &mut [campaign::State::Verified]).unwrap();
         assert!(s.check_direct(&preview).is_ok());
     }
+    /// Une campagne de trois postes, un client WAPT fictif et ses réponses.
+    /// Rend l’étape relue, la même étape reconstruite et l’accord d’un envoi direct.
+    #[cfg(unix)]
+    fn wave_after(name: &str, replies: &str) -> (Value, Value, bool, String) {
+        use std::os::unix::fs::PermissionsExt;
+        let folder = std::env::temp_dir().join(format!("waptext-{name}-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let exe = folder.join("wapt-get.exe");
+        let ini = folder.join("waptconsole.ini");
+        std::fs::write(&exe, format!("#!/bin/sh\necho \"$1\" >> trace.txt\ncase \"$1\" in\n--version) echo 2.6.1.17901;;\n--help) echo 'list-hosts trigger-action';;\n{replies}\nesac\n")).unwrap();
+        std::fs::set_permissions(&exe, std::fs::Permissions::from_mode(0o700)).unwrap();
+        std::fs::write(&ini, "[global]\n").unwrap();
+        let hosts = (1..=3)
+            .map(|i| {
+                json!({"uuid":format!("11111111-2222-4333-a111-{i:012}"),
+                "name":format!("pc-{i}"),"fqdn":format!("pc-{i}.example.invalid")})
+            })
+            .collect::<Vec<_>>();
+        let request = json!({"revision":1,"indices":[0,1,2],"pilot":3,"size":50,"online":false,"mode":"order","packages":["outil"]});
+        let create = || {
+            Campaign::create(&request, &hosts, 1, "essai".into(), || {
+                Ok(vec![json!({"package":"outil","version":"1-1"})])
+            })
+            .unwrap()
+        };
+        let s = Session {
+            server: format!("https://{name}.example.invalid"),
+            ..Default::default()
+        };
+        let mut c = create();
+        let keys = c.keys(&hosts, &s.server, &s.user);
+        c.inspect(&hosts, &[], &keys).unwrap();
+        let plan = c.prepare(&hosts, &[]).unwrap();
+        let direct = plan.preview();
+        // Même enchaînement que DeployConfirm.
+        let stamp = receipts::reserve(&keys, c.states()).unwrap();
+        let result = plan.execute(&exe, &ini, || false, |_| {}).unwrap();
+        c.record(&hosts, &result);
+        receipts::release(&keys, c.states(), stamp, false).unwrap();
+        let calls = std::fs::read_to_string(folder.join("trace.txt")).unwrap();
+        std::fs::remove_dir_all(&folder).unwrap();
+        // Relecture explicite : WAPT n'a aucune ligne pour ces postes.
+        let view = c.inspect(&hosts, &[], &keys).unwrap();
+        let next = create().inspect(&hosts, &[], &keys).unwrap();
+        (view, next, s.check_direct(&direct).is_ok(), calls)
+    }
+    #[cfg(unix)]
+    #[test]
+    fn refusal_before_dispatch_never_locks_the_wave() {
+        // Session wapt-get expirée : list-hosts répond un refus, rien n'est signé.
+        let refused = "*) echo '{\"success\":false}'; exit 1;;";
+        let (view, next, direct, calls) = wave_after("refus", refused);
+        assert!(!calls.contains("trigger-action"), "Aucune demande partie");
+        assert_eq!(view["canPrepare"], true);
+        assert_eq!(next["canPrepare"], true);
+        assert!(direct);
+    }
+    #[cfg(unix)]
+    #[test]
+    fn refusal_after_dispatch_keeps_the_wave_locked() {
+        // Identité confirmée, puis réponse d'échec à une demande déjà partie.
+        let identity = "list-hosts) echo '{\"success\":true,\"result\":[{\"uuid\":\"11111111-2222-4333-a111-000000000001\",\"computer_fqdn\":\"pc-1.example.invalid\"}]}';;\n*) echo '{\"success\":false}'; exit 1;;";
+        let (view, next, direct, calls) = wave_after("echec", identity);
+        assert_eq!(calls.matches("trigger-action").count(), 1);
+        assert_eq!(view["states"], json!(["failed", "skipped", "skipped"]));
+        assert_eq!(view["canPrepare"], false);
+        assert_eq!(next["canPrepare"], false);
+        assert!(!direct);
+    }
     #[test]
     fn confirmation_used_once() {
         let id = "11111111-2222-4333-a111-123456789012";
@@ -900,5 +992,49 @@ mod tests {
         expired.created -= Duration::from_secs(181);
         assert!(Pending::take(&mut Some(expired), &v).is_err());
         assert!(Pending::take(&mut Some(make()), &json!({"token":"TEST","answer":"oui"})).is_err());
+    }
+
+    /// Une seconde fenêtre enregistre un autre serveur dans le même profil Windows.
+    #[cfg(not(windows))]
+    fn apres_un_changement_de_profil(test: &str, demandes: &[Value]) -> Option<Vec<Value>> {
+        crate::master::dossier_portable(
+            test,
+            r#"{"format":"WAPTEXT-Master-2","server":"https://alpha.exemple.invalid"}"#,
+        )?;
+        profile::save("https://alpha.exemple.invalid", "").unwrap();
+        let mut s = Session::opened("https://alpha.exemple.invalid", "pilote");
+        let (gui, _rx) = std::sync::mpsc::channel();
+        let flag = AtomicU8::new(0);
+        let mut envoi = |v: &Value| {
+            serde_json::from_str::<Value>(&s.handle(v.clone(), Path::new("."), &gui, &flag)).unwrap()
+        };
+        assert_eq!(envoi(&json!({"action":"Admin","op":"Acl"}))["ok"], true);
+        profile::save("https://beta.exemple.invalid", "").unwrap();
+        Some(demandes.iter().map(envoi).collect())
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn un_profil_change_ferme_la_session() {
+        let Some(r) = apres_un_changement_de_profil(
+            "admin::tests::un_profil_change_ferme_la_session",
+            &[json!({"action":"Admin","op":"Acl"})],
+        ) else {
+            return;
+        };
+        assert_eq!(r[0]["closed"], true, "{}", r[0]);
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn la_detection_rend_l_origine_du_profil_relu() {
+        let Some(r) = apres_un_changement_de_profil(
+            "admin::tests::la_detection_rend_l_origine_du_profil_relu",
+            &[json!({"action":"Api","op":"probe"})],
+        ) else {
+            return;
+        };
+        let fiche = &r[0]["data"];
+        assert!(fiche["source"].is_string() && fiche["certificate"].is_string(), "{fiche}");
     }
 }

@@ -2,7 +2,6 @@
 //! chaque entrée à partir de la fiche ou du plan déjà validé côté natif.
 use super::*;
 use ring::digest::{digest, SHA256};
-use time::OffsetDateTime;
 
 const UNAVAILABLE: &str = "Relevés locaux d’annuaire inaccessibles. Vérifiez le profil Windows.";
 const FULL: &str = "Journal du profil Windows saturé. Dans Relevés et interventions, vérifiez les reçus en attente ou retirez d’anciens relevés avec leur compte d’origine.";
@@ -42,7 +41,7 @@ pub(super) fn classify_change(result: Data) -> Data {
 }
 
 fn edit(owner: &str, access: Access, f: impl FnOnce(&mut Vec<Value>, i64) -> Data) -> Data {
-    let now = OffsetDateTime::now_utc().unix_timestamp();
+    let now = crate::clock::utc().unix_timestamp();
     let apply = |book: &mut Vec<Value>| -> Data {
         if book.iter().any(|r| {
             r["owner"].as_str().is_none()
@@ -561,7 +560,7 @@ mod tests {
     #[test]
     fn legacy_overflow_can_be_read_and_reduced_incrementally() {
         reset();
-        let now = OffsetDateTime::now_utc().unix_timestamp();
+        let now = crate::clock::utc().unix_timestamp();
         LOCAL.with(|cell| {
             for (owner, token) in [("a", "one"), ("a", "two"), ("b", "three"), ("b", "four")] {
                 cell.borrow_mut()

@@ -2,7 +2,8 @@
 //! aperçu d’écriture. Chaque opération garde sa propre confirmation native.
 use super::*;
 use crate::{directory, studio::escape as e};
-use std::time::{Duration, Instant};
+use crate::clock::Instant;
+use std::time::Duration;
 
 const REASSESS: &str =
     "Dossier de retrait incomplet, expiré ou modifié. Relisez les dépendances avant de poursuivre.";
@@ -226,6 +227,9 @@ impl State {
             report.steps.push(
                 "Lecture partielle. Compléter le contrôle des dépendances avec le profil habilité.",
             );
+        } else if uncertain(row, "groups") {
+            // Liste vide au droit indéterminé. Le dossier l’annonce avant l’aperçu.
+            report.steps.push("Aucun groupe visible, sans preuve que le compte connecté peut lire cette liste. La vérifier avec le profil habilité.");
         }
         if link.ambiguous || link.mismatch || index.hosts.is_empty() {
             report
@@ -239,7 +243,8 @@ impl State {
             && !link.mismatch
             && row["groups"].as_array().is_some_and(Vec::is_empty)
             && row["flags"].as_u64().is_some_and(|n| n & 2 != 0);
-        report.ready = row["enabled"] == true
+        let closed = account_edit::obstacle("accountDisable", row);
+        report.ready = closed.is_none()
             && !partial
             && row["delegation"]["enable"] == true
             && row["flags"].as_u64().is_some_and(|n| n & 2 == 0)
@@ -255,7 +260,7 @@ impl State {
         );
         match row["enabled"].as_bool() {
             Some(true) if report.ready => report.steps.push("Valider le retrait et la continuité des services avant de préparer la désactivation. Relire le compte après confirmation."),
-            Some(true) => report.steps.push("Contrôler l’état du compte, la délégation et les dépendances avant de refaire le diagnostic."),
+            Some(true) => report.steps.push(closed.unwrap_or("Contrôler l’état du compte, la délégation et les dépendances avant de refaire le diagnostic.")),
             Some(false)=>report.steps.push("Compte déjà désactivé. Vérifier la date de retrait et le délai de conservation avant toute autre démarche."),
             None=>report.steps.push("État indéterminé. Suspendre le retrait et demander une relecture avec le profil habilité."),
         }

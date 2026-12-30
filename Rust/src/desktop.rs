@@ -100,12 +100,16 @@ pub(crate) fn open_directory(dir: &Path) -> Res<()> {
     Ok(())
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, test))]
 pub(crate) fn export_config(kind: &str, bytes: &[u8]) -> Res<Value> {
-    let file = crate::native::pick(kind)?;
+    #[cfg(test)]
+    use crate::directory::banc::fichiers::pick;
+    #[cfg(not(test))]
+    use crate::native::pick;
+    let file = pick(kind)?;
     write_config(&file, bytes)
 }
-#[cfg(not(windows))]
+#[cfg(not(any(windows, test)))]
 pub(crate) fn export_config(_: &str, _: &[u8]) -> Res<Value> {
     Err("Export disponible sous Windows.".into())
 }

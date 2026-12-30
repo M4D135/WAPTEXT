@@ -2,13 +2,23 @@
 // par AD, jamais une attribution de droit. Un refus de suppression ou une
 // ACL illisible bloque l’action. Seul le serveur décide des droits effectifs.
 pub(in crate::directory) fn deletion_allowed(sd: &[u8], child: bool) -> Option<bool> {
-    inspect(sd, child, |_, _, _| {}).map(|result| result.allowed)
+    inspect(sd, child, |_| {}).map(|result| result.allowed)
 }
 
 // Seul un refus simple, direct et inconditionnel pour S-1-1-0, placé
 // avant les autorisations, satisfait ce contrôle conservateur.
 pub(in crate::directory) fn explicit_denial(sd: &[u8], parent: bool) -> Option<bool> {
-    inspect(sd, parent, |_, _, _| {}).map(|result| result.denied_to_everyone)
+    inspect(sd, parent, |_| {}).map(|result| result.denied_to_everyone)
+}
+
+/// Une entrée déjà contrôlée. Le bénéficiaire et le type d’objet restent
+/// dans le lecteur natif et ne rejoignent jamais une vue.
+pub(in crate::directory) struct Rule<'a> {
+    pub(in crate::directory) kind: u8,
+    pub(in crate::directory) flags: u8,
+    pub(in crate::directory) mask: u32,
+    pub(in crate::directory) object: Option<&'a [u8]>,
+    pub(in crate::directory) trustee: &'a [u8],
 }
 
 struct Assessment {
@@ -18,11 +28,11 @@ struct Assessment {
 
 // Le résumé est purement descriptif. Aucune identité des bénéficiaires
 // ne sort du lecteur et une erreur invalide le résumé complet.
-pub(in crate::directory) fn entries(sd: &[u8], visit: impl FnMut(u8, u8, u32)) -> Option<()> {
+pub(in crate::directory) fn entries(sd: &[u8], visit: impl FnMut(&Rule<'_>)) -> Option<()> {
     inspect(sd, false, visit).map(|_| ())
 }
 
-fn inspect(sd: &[u8], child: bool, mut visit: impl FnMut(u8, u8, u32)) -> Option<Assessment> {
+fn inspect(sd: &[u8], child: bool, mut visit: impl FnMut(&Rule<'_>)) -> Option<Assessment> {
     fn u16_at(data: &[u8], offset: usize) -> Option<u16> {
         Some(u16::from_le_bytes(
             data.get(offset..offset + 2)?.try_into().ok()?,
@@ -58,10 +68,14 @@ fn inspect(sd: &[u8], child: bool, mut visit: impl FnMut(u8, u8, u32)) -> Option
         let ace = entries.get(..size)?;
         let mask = u32_at(ace, 4)?;
         // Une ACE d’objet peut précéder le SID d’un ou deux GUID.
+        let mut object = None;
         let sid_start = if matches!(ace[0], 5 | 6 | 11 | 12) {
             let flags = u32_at(ace, 8)?;
             if flags > 3 || acl[0] != 4 {
                 return None;
+            }
+            if flags & 1 != 0 {
+                object = Some(ace.get(12..28)?);
             }
             12 + 16 * flags.count_ones() as usize
         } else {
@@ -92,7 +106,13 @@ fn inspect(sd: &[u8], child: bool, mut visit: impl FnMut(u8, u8, u32)) -> Option
             }
             _ => return None,
         }
-        visit(ace[0], ace[1], mask);
+        visit(&Rule {
+            kind: ace[0],
+            flags: ace[1],
+            mask,
+            object,
+            trustee: &sid[..8 + 4 * count],
+        });
         entries = entries.get(size..)?;
     }
     Some(Assessment {

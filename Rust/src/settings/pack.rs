@@ -391,6 +391,7 @@ impl Imports {
         &self,
         previous: Option<&Value>,
         requested: &str,
+        hosts: &[Value],
     ) -> Result<(Option<Value>, Option<String>), String> {
         if self.waiting() {
             return Err(locations::NEED_PLACES.into());
@@ -401,13 +402,13 @@ impl Imports {
             .as_mut()
             .filter(|_| self.map.is_some() && self.rules.is_some())
         {
-            suggestion = locations::headquarters::suggest(sites, previous, requested)?;
+            suggestion = locations::suggest_seat(sites, previous, requested, hosts)?;
         }
         Ok((data, suggestion))
     }
-    fn for_export(&self, target: &str) -> Result<Option<Value>, String> {
+    fn for_export(&self, target: &str, hosts: &[Value]) -> Result<Option<Value>, String> {
         let previous = portable_sites();
-        let (data, suggestion) = self.resolve(previous.as_ref(), target)?;
+        let (data, suggestion) = self.resolve(previous.as_ref(), target, hosts)?;
         let target = suggestion.as_deref().unwrap_or(target);
         match data {
             Some(data) => sites_for_export(data, previous.as_ref(), target).map(Some),
@@ -415,8 +416,13 @@ impl Imports {
             None => Err(STALE.into()),
         }
     }
-    fn prepared(&self, current: &Value, target: &str) -> Result<Option<Value>, String> {
-        let (data, suggestion) = self.resolve(Some(current), target)?;
+    fn prepared(
+        &self,
+        current: &Value,
+        target: &str,
+        hosts: &[Value],
+    ) -> Result<Option<Value>, String> {
+        let (data, suggestion) = self.resolve(Some(current), target, hosts)?;
         let target = suggestion.as_deref().unwrap_or(target);
         match data {
             Some(data) => sites_for_save(current, &data, target).map(Some),
@@ -448,7 +454,7 @@ fn choose(_kind: &str) -> Result<String, String> {
     Err("Import réservé à Windows.".into())
 }
 impl State {
-    pub(crate) fn run(&mut self, f: &Value, owner: Option<&Value>) -> Data {
+    pub(crate) fn run(&mut self, f: &Value, owner: Option<&Value>, hosts: &[Value]) -> Data {
         let mut note = "";
         let mut receipt = None;
         let op = super::text(f, "op");
@@ -512,7 +518,7 @@ impl State {
                 }
                 let imported = self
                     .imports
-                    .prepared(&master::sites().unwrap_or_else(empty), &target)?;
+                    .prepared(&master::sites().unwrap_or_else(empty), &target, hosts)?;
                 let server = (f["server"] == "1")
                     .then(|| active_server(owner))
                     .transpose()?;
@@ -525,7 +531,7 @@ impl State {
                 } else {
                     "WAPTEXT-Master.json mis à jour à côté de WAPTEXT.exe."
                 };
-                let mut out = self.render(owner, note)?;
+                let mut out = self.render(owner, note, hosts)?;
                 if let Some(sites) = imported {
                     out["savedSites"] = sites;
                 }
@@ -534,7 +540,7 @@ impl State {
             }
             "exportPortable" | "preview" => {
                 let mut parts = Parts::parse(f, owner.is_some())?;
-                let imported = self.imports.for_export(&target)?;
+                let imported = self.imports.for_export(&target, hosts)?;
                 if imported.is_some() {
                     parts.sites = true
                 }
@@ -582,7 +588,9 @@ impl State {
                     || identity(owner) != *account
                     || parts.collect(
                         owner,
-                        self.imports.for_export(&self.preprod_target)?.as_ref(),
+                        self.imports
+                            .for_export(&self.preprod_target, hosts)?
+                            .as_ref(),
                     )? != *data
                 {
                     return Err(STALE.into());
@@ -592,13 +600,13 @@ impl State {
             }
             _ => return Err(ERROR.into()),
         }
-        let mut out = self.render(owner, note)?;
+        let mut out = self.render(owner, note, hosts)?;
         if let Some(value) = receipt {
             out["exportReceipt"] = value
         }
         Ok(out)
     }
-    fn render(&self, owner: Option<&Value>, note: &str) -> Data {
+    fn render(&self, owner: Option<&Value>, note: &str, hosts: &[Value]) -> Data {
         use crate::studio::escape as e;
         use std::fmt::Write as _;
         let staged = self.imports.map.is_some() || self.imports.rules.is_some();
@@ -608,7 +616,7 @@ impl State {
             (None, None)
         } else {
             self.imports
-                .resolve(previous.as_ref(), &self.preprod_target)?
+                .resolve(previous.as_ref(), &self.preprod_target, hosts)?
         };
         let effective = suggestion.as_deref().unwrap_or(&self.preprod_target);
         let mut warning = None;
@@ -837,16 +845,37 @@ mod tests {
     #[test]
     fn ajouter_le_csv_ne_perd_pas_le_choix_en_cours() {
         let mut screen = State::default();
-        screen.run(&json!({"op":"loadRules"}), None).unwrap();
+        screen.run(&json!({"op":"loadRules"}), None, &[]).unwrap();
         let reply = screen
-            .run(&json!({"op":"loadMap","preprodTarget":"xy"}), None)
+            .run(&json!({"op":"loadMap","preprodTarget":"xy"}), None, &[])
             .unwrap();
         assert_eq!(screen.preprod_target, "XY");
         assert!(reply["html"].as_str().unwrap().contains(r#"value="XY""#));
         screen
-            .run(&json!({"op":"clearRules","preprodTarget":"xy"}), None)
+            .run(&json!({"op":"clearRules","preprodTarget":"xy"}), None, &[])
             .unwrap();
         assert!(screen.preprod_target.is_empty());
+    }
+
+    #[test]
+    fn le_code_du_siege_suit_l_ou_des_postes_charges() {
+        let mut screen = State::default();
+        for (kind, text) in [
+            ("loadMap", "Site;Alias\nMarbre;Siège"),
+            ("loadRules", r#"{"TAGS":[{"Site":"PREPROD","Tag":"ZX"}]}"#),
+        ] {
+            screen.imports = screen.imports.with_file(kind, text).unwrap();
+        }
+        let hosts = [json!({"businessSite":"KZ","ouSite":"KZ","siteLabelOU":"Marbre"})];
+        for (hosts, code) in [(&hosts[..], "KZ"), (&[], "MA")] {
+            let export = screen.imports.for_export("", hosts).unwrap().unwrap();
+            assert_eq!(export["places"][0]["code"], code);
+            assert_eq!(export["places"][0]["linkedCodes"], json!(["ZX"]));
+            // L’aperçu affiche exactement ce qui sera exporté.
+            let view = screen.render(None, "", hosts).unwrap();
+            let html = view["html"].as_str().unwrap();
+            assert!(html.contains(&format!("<td>{code}</td><td>ZX</td>")), "{code}");
+        }
     }
 
     #[test]
@@ -871,11 +900,12 @@ mod tests {
             .run(
                 &json!({"op":"preview","sites":"1","preprodTarget":" xy "}),
                 None,
+                &[],
             )
             .unwrap();
         assert!(reply["html"].as_str().unwrap().contains("AA → XY"));
         let (parts, _, bundle) = screen.pending.as_ref().unwrap();
-        let replay = screen.imports.for_export(&screen.preprod_target).unwrap();
+        let replay = screen.imports.for_export(&screen.preprod_target, &[]).unwrap();
         assert!(parts.collect(None, replay.as_ref()).unwrap() == *bundle);
         let mut zip = zip::ZipArchive::new(Cursor::new(bundle.zip().unwrap())).unwrap();
         let mut body = String::new();
@@ -886,9 +916,9 @@ mod tests {
         let doc = master::checked(&body).unwrap();
         assert_eq!(doc["sites"]["places"][2]["code"], "XY");
         assert_eq!(doc["sites"]["places"][2]["linkedCodes"], json!(["AA"]));
-        let back = screen.run(&json!({"op":"open"}), None).unwrap();
+        let back = screen.run(&json!({"op":"open"}), None, &[]).unwrap();
         assert!(back["html"].as_str().unwrap().contains(r#"value="XY""#));
-        screen.run(&json!({"op":"clearRules"}), None).unwrap();
+        screen.run(&json!({"op":"clearRules"}), None, &[]).unwrap();
         assert!(screen.preprod_target.is_empty());
     }
 
@@ -920,8 +950,8 @@ mod tests {
                         })
                     })
                     .unwrap();
-                let export = imports.for_export("").unwrap().unwrap();
-                assert_eq!(imports.prepared(&empty(), "").unwrap().unwrap(), export);
+                let export = imports.for_export("", &[]).unwrap().unwrap();
+                assert_eq!(imports.prepared(&empty(), "", &[]).unwrap().unwrap(), export);
                 assert_eq!(export["places"][0]["code"], "MN");
                 assert_eq!(export["places"][0]["services"], json!(["032"]));
                 assert_eq!(export["places"][1]["code"], "KZ");
@@ -935,7 +965,7 @@ mod tests {
                     imports: imports.clone(),
                     ..State::default()
                 };
-                let html = ui.render(None, "").unwrap()["html"]
+                let html = ui.render(None, "", &[]).unwrap()["html"]
                     .as_str()
                     .unwrap()
                     .to_string();
@@ -985,7 +1015,7 @@ mod tests {
                 })
             })
             .unwrap();
-        let data = imports.for_export("").unwrap().unwrap();
+        let data = imports.for_export("", &[]).unwrap().unwrap();
         assert_eq!(data["places"].as_array().unwrap().len(), 2);
         assert_eq!(data["places"][0]["label"], "Rivage");
         assert_eq!(data["places"][0]["code"], "XY");
@@ -1011,7 +1041,7 @@ mod tests {
                 })
             })
             .unwrap();
-        let data = imports.for_export("").unwrap().unwrap();
+        let data = imports.for_export("", &[]).unwrap().unwrap();
         assert_eq!(data["places"][0]["code"], "XY");
         assert_eq!(data["places"][1]["code"], "CD");
         assert!(imports
@@ -1043,8 +1073,8 @@ mod tests {
                     .unwrap()
                     .with_file(l, last)
                     .unwrap();
-                let export = imports.for_export("").unwrap().unwrap();
-                assert_eq!(imports.prepared(&empty(), "").unwrap().unwrap(), export);
+                let export = imports.for_export("", &[]).unwrap().unwrap();
+                assert_eq!(imports.prepared(&empty(), "", &[]).unwrap().unwrap(), export);
                 assert_eq!(export["places"][0]["code"], "KZ");
                 assert_eq!(export["places"][0]["services"], json!(["005"]));
                 assert_eq!(export["places"][1]["code"], "JB");
@@ -1068,7 +1098,7 @@ mod tests {
                     imports,
                     ..Default::default()
                 };
-                assert!(ui.render(None, "").unwrap()["html"]
+                assert!(ui.render(None, "", &[]).unwrap()["html"]
                     .as_str()
                     .unwrap()
                     .contains("Codes des lieux · 3 sur 4"));
@@ -1085,20 +1115,20 @@ mod tests {
                 .with_file("loadRules", &doc.to_string())
                 .unwrap();
             assert!(first.waiting());
-            assert!(first.for_export("").is_err());
-            assert!(first.prepared(&empty(), "").is_err());
+            assert!(first.for_export("", &[]).is_err());
+            assert!(first.prepared(&empty(), "", &[]).is_err());
             let map = "Site;Alias\nAtelier Ouest;Rivage Bleu";
             let ready = first.with_file("loadMap", map).unwrap();
-            let data = ready.for_export("").unwrap().unwrap();
+            let data = ready.for_export("", &[]).unwrap().unwrap();
             assert_eq!(data["places"][0]["code"], "QZ");
             assert_eq!(data["places"][0]["services"], json!(["024"]));
             let bad = format!("{map}\nPlage;Rivage Nord");
             assert!(ready.with_file("loadMap", &bad).is_err());
-            assert_eq!(ready.for_export("").unwrap().unwrap(), data);
+            assert_eq!(ready.for_export("", &[]).unwrap().unwrap(), data);
             let changed = ready
                 .with_file("loadMap", "Site;Alias\nAtelier Ouest;Campagne")
                 .unwrap();
-            let data = changed.for_export("").unwrap().unwrap();
+            let data = changed.for_export("", &[]).unwrap().unwrap();
             assert!(data["places"][0]["code"]
                 .as_str()
                 .unwrap_or_default()
@@ -1123,17 +1153,17 @@ mod tests {
                     .unwrap()
                     .with_file(l, last)
                     .unwrap();
-                let direct = imports.prepared(&empty(), "").unwrap().unwrap();
-                let copy = imports.for_export("").unwrap().unwrap();
+                let direct = imports.prepared(&empty(), "", &[]).unwrap().unwrap();
+                let copy = imports.for_export("", &[]).unwrap().unwrap();
                 assert_eq!(direct, copy);
                 assert_eq!(copy["places"][0]["linkedCodes"], json!(["ZX"]));
                 assert_eq!(copy["places"][0]["code"], "LI");
                 assert_eq!(copy["places"][0]["town"], "Mon bourg");
-                assert_eq!(imports.prepared(&copy, "").unwrap().unwrap(), copy);
-                let changed = imports.prepared(&copy, "XX").unwrap().unwrap();
+                assert_eq!(imports.prepared(&copy, "", &[]).unwrap().unwrap(), copy);
+                let changed = imports.prepared(&copy, "XX", &[]).unwrap().unwrap();
                 assert_eq!(locations::linked_codes(&changed).unwrap()["ZX"], "XX");
                 assert_eq!(
-                    locations::linked_codes(&imports.prepared(&changed, "").unwrap().unwrap())
+                    locations::linked_codes(&imports.prepared(&changed, "", &[]).unwrap().unwrap())
                         .unwrap()["ZX"],
                     "XX"
                 );
@@ -1141,7 +1171,7 @@ mod tests {
                     imports,
                     ..Default::default()
                 };
-                assert!(ui.render(None, "").unwrap()["html"]
+                assert!(ui.render(None, "", &[]).unwrap()["html"]
                     .as_str()
                     .unwrap()
                     .contains("Rattachement ZX → LI au siège"));
@@ -1328,7 +1358,7 @@ mod tests {
                 imports,
                 ..Default::default()
             };
-            let result = screen.render(None, "").unwrap();
+            let result = screen.render(None, "", &[]).unwrap();
             let html = result["html"].as_str().unwrap();
             assert!(html.contains("Codes rattachés") && html.contains("Rattachements (2)"));
             assert!(html.contains("<td>AB</td><td>CD, EF</td>") && html.contains("<td>007</td>"));
@@ -1439,7 +1469,7 @@ mod tests {
             .unwrap()
             .with_file("loadMap", map)
             .unwrap();
-        let html = screen.render(None, "").unwrap()["html"]
+        let html = screen.render(None, "", &[]).unwrap()["html"]
             .as_str()
             .unwrap()
             .to_owned();
@@ -1561,23 +1591,36 @@ mod tests {
             json!({"op":"preview","server":"1"}),
             json!({"op":"preview"}),
         ] {
-            assert!(state.run(&v, None).is_err())
+            assert!(state.run(&v, None, &[]).is_err())
         }
         state
-            .run(&json!({"op":"preview","display":"1"}), None)
+            .run(&json!({"op":"preview","display":"1"}), None, &[])
             .unwrap();
         assert_eq!(
             state
-                .run(&json!({"op":"save","key":"0"}), None)
+                .run(&json!({"op":"save","key":"0"}), None, &[])
                 .unwrap_err(),
             STALE
         );
-        state.run(&json!({"op":"open"}), None).unwrap();
+        state.run(&json!({"op":"open"}), None, &[]).unwrap();
         assert_eq!(
             state
-                .run(&json!({"op":"save","key":"1"}), None)
+                .run(&json!({"op":"save","key":"1"}), None, &[])
                 .unwrap_err(),
             STALE
         )
+    }
+
+    #[test]
+    fn un_fichier_maitre_choisi_a_l_import_est_reconnu() {
+        let sites = r#""sites":{"format":"WAPTEXT-Sites-1","places":[{"label":"Atelier","town":"","aliases":[],"code":"AB"}]}"#;
+        for maitre in [
+            format!(r#"{{"format":"WAPTEXT-Master-1","theme":null,{sites}}}"#),
+            format!(r#"{{"format":"WAPTEXT-Master-2",{sites}}}"#),
+        ] {
+            assert!(master::checked(&maitre).is_some());
+            let lu = Imports::default().with_file("loadMap", &maitre);
+            assert!(lu.is_ok(), "{:?} · {maitre}", lu.err());
+        }
     }
 }

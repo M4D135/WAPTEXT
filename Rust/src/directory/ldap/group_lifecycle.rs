@@ -1,15 +1,17 @@
 //! Un groupe vide dans une OU validée. Chaque écriture repart du plan
 //! confirmé, sous le verrou des opérations AD, sur une seule connexion.
-use super::super::{active, browse, group_lifecycle::Plan, system, Data, Result};
-use super::{membership, Entry, Session, Values, INVALID};
+use super::super::{
+    active, browse, field::Property, group_lifecycle::Plan, system, Data, Result,
+};
+use super::{api::*, field::hidden, membership, Entry, Session, Values, INVALID};
 use serde_json::json;
 use std::ptr::{null, null_mut};
-use windows::core::{w, HSTRING, PSTR, PWSTR};
-use windows::Win32::Networking::Ldap::*;
 
 const STALE: &str = "Le groupe, son unité ou le contrôleur a changé. Reprenez la vérification.";
 const UNSAFE: &str =
-    "Groupe protégé, lié à un autre objet, non vide ou impossible à contrôler. Aucune suppression.";
+    "Objet protégé, lié à un autre objet, non vide ou impossible à contrôler. Aucune suppression.";
+const HIDDEN: &str =
+    "Membres ou groupes parents non accessibles au compte connecté. Le groupe n’est peut-être pas vide. Aucune suppression.";
 const DENIED: &str = "Droit de créer un groupe non confirmé dans cette unité.";
 const COLLISION: &str =
     "Nom déjà présent dans cette unité ou identifiant déjà utilisé dans le périmètre.";
@@ -250,7 +252,7 @@ pub(in crate::directory) fn delegation(req: &browse::Request, stop: &dyn Fn() ->
     super::super::delegation::project(id, &raw)
 }
 
-fn read_descriptor(
+pub(super) fn read_descriptor(
     session: &Session,
     dn: &str,
     id: &str,
@@ -415,6 +417,10 @@ fn preflight(session: &Session, plan: &Plan, check: &Check) -> Data {
     let instance = invocation(session, check)?;
     let parent_id = parent(session, plan, false, check)?;
     let before = empty_group(session, plan, check)?;
+    let links = [Property::MEMBERS, Property::GROUPS];
+    if hidden(session, &plan.dn, &plan.id, browse::Kind::Group, &links, check)? {
+        return Err(HIDDEN.into());
+    }
     protection(session, &plan.dn, &plan.id, browse::Kind::Group, check)?;
     // Le groupe principal n’apparaît pas dans member ou memberOf.
     if exists(

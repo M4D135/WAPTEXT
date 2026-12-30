@@ -1,7 +1,8 @@
 //! La vue ne reçoit que des numéros de sélection. Une navigation ou une
 //! tentative consomme le choix. Le pilote requalifie toutes les sources.
 use super::*;
-use std::time::{Duration, Instant};
+use crate::clock::Instant;
+use std::time::Duration;
 pub(in crate::domenia) struct Selection {
     names: Vec<String>,
     reading: String,
@@ -49,7 +50,9 @@ impl Selection {
             if rows
                 .iter()
                 .filter(|r| {
-                    r["available"] == true && field(r, "source") == *dc && r["services"].is_array()
+                    // Sans réponse, la source ne porte aucun état de service.
+                    field(r, "source") == *dc
+                        && r["services"].is_array() == (r["available"] == true)
                 })
                 .count()
                 != 1
@@ -98,7 +101,7 @@ pub(super) fn panel(out: &mut String, health: &Value) {
         let Some(services) = r["services"].as_array() else {
             continue;
         };
-        let _ = write!(out, "<h4>{}</h4><dl>", e(field(r, "source")));
+        let _ = write!(out, r#"<h4>{}</h4><dl class="ws-grid">"#, e(field(r, "source")));
         for s in services {
             let _ = write!(
                 out,

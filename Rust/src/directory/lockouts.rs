@@ -2,6 +2,8 @@
 //! Le pont ne fournit ni serveur, ni SID, ni filtre de journal.
 use super::{active, browse, json, permitted, Data, Directory, Duration, Instant, Result, Value};
 pub(super) mod health;
+#[cfg(test)]
+use super::banc::controleurs::{locate, pdc};
 
 const INVALID: &str = "Relisez la fiche utilisateur avant de consulter les verrouillages.";
 const UNREADABLE: &str = "Événement de verrouillage incomplet ou inattendu. Lecture interrompue.";
@@ -92,7 +94,7 @@ fn event_filter(sid: &[u8], days: u64, failures: bool) -> Result<String> {
 
 // Windows choisit un seul émulateur PDC dans le domaine actif. Ni le
 // formulaire ni la configuration portable ne peuvent fournir son adresse.
-#[cfg(windows)]
+#[cfg(all(windows, not(test)))]
 fn pdc(domain: &str) -> Option<String> {
     use windows::core::{HSTRING, PCWSTR};
     use windows::Win32::NetworkManagement::NetManagement::NetApiBufferFree;
@@ -145,7 +147,7 @@ fn precise_utc(t: time::OffsetDateTime) -> String {
 
 // La liste provient du localisateur de contrôleurs Windows. Le pont ne
 // fournit jamais de serveur. Une liste tronquée ne prouve aucune absence.
-#[cfg(windows)]
+#[cfg(all(windows, not(test)))]
 fn locate(domain: &str, check: &dyn Fn() -> Result<()>) -> Result<(Vec<String>, bool)> {
     use windows::core::{HSTRING, PCWSTR, PWSTR};
     use windows::Win32::Foundation::{ERROR_NO_MORE_ITEMS, HANDLE};

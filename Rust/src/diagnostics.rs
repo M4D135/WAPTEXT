@@ -106,6 +106,12 @@ fn invalid() -> io::Error {
     io::Error::other(ERROR)
 }
 fn local() -> io::Result<PathBuf> {
+    // Même règle que `profile::local`. Un essai n’écrit pas dans le journal
+    // du technicien.
+    #[cfg(all(test, not(target_os = "linux")))]
+    if !crate::master::isolated() {
+        return Err(invalid());
+    }
     std::env::var_os("LOCALAPPDATA")
         .map(PathBuf::from)
         .ok_or_else(invalid)
@@ -406,7 +412,7 @@ fn copy_text(dir: &Path, now: OffsetDateTime) -> io::Result<PathBuf> {
         let path = dir.join(format!("{prefix}-{i:03}.txt"));
         match fresh(&path) {
             Ok(mut file) => {
-                file.write_all(b"WAPTEXT 3.5-23 | Windows x64 | Heure locale et decalage UTC, etape, statut, duree, code\r\n")?;
+                file.write_all(b"WAPTEXT 3.5-24 | Windows x64 | Heure locale et decalage UTC, etape, statut, duree, code\r\n")?;
                 file.write_all(text.as_bytes())?;
                 file.sync_all()?;
                 return Ok(path);

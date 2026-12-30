@@ -19,9 +19,14 @@ fn marker(name: &str) -> bool {
 /// Un seul siège explicitement désigné. En l’absence de code déclaré,
 /// le préfixe du nom doit être unique, même parmi les alias des autres lieux.
 /// L'appelant garde le choix manuel et le profil portable prioritaires.
-fn resolve(sites: &mut Value, preferred: Option<&str>) -> Option<String> {
-    let source = pesto::unassigned_preprod(sites)?;
-    let rows = sites["places"].as_array()?;
+/// `seen` ajoute les codes lus sur les OU. Seul le siège en reçoit un explicite.
+fn resolve(sites: &mut Value, seen: Option<&Value>, preferred: Option<&str>) -> Option<String> {
+    let view = match seen {
+        Some(list) => list,
+        None => &*sites,
+    };
+    let source = pesto::unassigned_preprod(view)?;
+    let rows = view["places"].as_array()?;
     let mut candidates = rows
         .iter()
         .enumerate()
@@ -66,7 +71,7 @@ fn resolve(sites: &mut Value, preferred: Option<&str>) -> Option<String> {
             i != index
                 && (row["code"] == target || names(row).any(|s| normalize(s) == normalize(&target)))
         })
-        || pesto::linked_codes(sites)
+        || pesto::linked_codes(view)
             .ok()?
             .contains_key(target.as_str())
     {
@@ -87,6 +92,16 @@ pub(crate) fn suggest(
     previous: Option<&Value>,
     requested: &str,
 ) -> Result<Option<String>, String> {
+    suggest_from(sites, None, previous, requested)
+}
+
+// `seen` vient du relevé des postes, que l’atelier de configuration ne lit pas.
+pub(super) fn suggest_from(
+    sites: &mut Value,
+    seen: Option<&Value>,
+    previous: Option<&Value>,
+    requested: &str,
+) -> Result<Option<String>, String> {
     let Some(source) = pesto::unassigned_preprod(sites) else {
         return Ok(None);
     };
@@ -99,12 +114,16 @@ pub(crate) fn suggest(
     } else {
         Some(requested)
     };
-    Ok(resolve(sites, preferred).filter(|_| requested.is_empty()))
+    Ok(resolve(sites, seen, preferred).filter(|_| requested.is_empty()))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    // Mêmes règles sans poste chargé.
+    fn resolve(sites: &mut Value, preferred: Option<&str>) -> Option<String> {
+        super::resolve(sites, None, preferred)
+    }
     fn pair() -> Value {
         json!({"places":[
             {"label":"Pilote","code":"GX","preprod":true},

@@ -1,22 +1,25 @@
 //! WinLDAP v3 signé et chiffré en contexte Windows du technicien. Les
 //! diagnostics peuvent vérifier le PDC séparément de la session courante.
 use super::*;
+mod api;
 mod lockouts_reader;
 pub(super) use lockouts_reader::{health_root, lockout_target};
 pub(super) mod account_edit;
+pub(super) mod field;
 pub(super) mod group_lifecycle;
 pub(super) mod membership;
 pub(super) mod leaf;
 pub(super) mod ou_undo;
+#[cfg(windows)]
 pub(super) mod password;
 pub(super) mod policy;
 pub(crate) mod reader;
 mod recovery;
 mod primary_members;
+use api::*;
 use reader::{ok, Entry, Session, Values, INVALID};
+use super::field::Property;
 use std::ptr::null_mut;
-use windows::core::HSTRING;
-use windows::Win32::Networking::Ldap::*;
 use zeroize::Zeroize;
 
 #[derive(PartialEq, Eq)]
@@ -87,6 +90,17 @@ impl Entry {
     }
     fn card_groups(&self) -> card::Groups {
         self.first_links("memberOf").0
+    }
+    /// Au moins une valeur lisible, sans la copier.
+    fn present(&self, key: &str) -> bool {
+        unsafe {
+            let values = ldap_get_values_lenW(self.0, self.1, &HSTRING::from(key));
+            if values.is_null() {
+                return false;
+            }
+            let data = Binary(values);
+            ldap_count_values_len(data.0) > 0
+        }
     }
     // Le booléen ne prouve pas l'absence de liens. Seul un filtre BASE
     // concordant peut confirmer l'omission sur la même révision.
@@ -484,6 +498,7 @@ pub(super) fn browse(request: &browse::Request, stop: &(dyn Fn() -> bool + Sync)
                 Ok(())
             }
         };
+        let mut proofs = 0u64;
         let mut answer = browse::nested::walk(request, |base, kind, start| {
             let range = format!("{attr};range={start}-{}", start + card::GROUP_LIMIT - 1);
             let mut keys = vec![
@@ -518,6 +533,7 @@ pub(super) fn browse(request: &browse::Request, stop: &(dyn Fn() -> bool + Sync)
                     let (kind, _) = browse::category(&entry.get("objectCategory")?)?;
                     let mut privileged = false;
                     let mut sid_read = false;
+                    let mut omitted = false;
                     let admin_marker = upward && kind == browse::Kind::Group
                         && entry.get("adminCount").is_ok_and(|v| v == "1");
                     if upward {
@@ -535,6 +551,7 @@ pub(super) fn browse(request: &browse::Request, stop: &(dyn Fn() -> bool + Sync)
                             (card::Groups::default(), false)
                         } else {
                             let (groups, page) = entry.relation_range(attr, start);
+                            omitted = page == LinkPage::Omitted;
                             (groups, page == LinkPage::More)
                         };
                     page = Some(browse::nested::Page {
@@ -550,6 +567,7 @@ pub(super) fn browse(request: &browse::Request, stop: &(dyn Fn() -> bool + Sync)
                         links: groups.rows,
                         partial: groups.partial,
                         more,
+                        omitted,
                     });
                     Ok(true)
                 },
@@ -592,7 +610,25 @@ pub(super) fn browse(request: &browse::Request, stop: &(dyn Fn() -> bool + Sync)
                 }
             }
             Ok(page)
+        }, |silent| {
+            let property = match direction {
+                browse::Direction::Members => Property::MEMBERS,
+                _ => Property::GROUPS,
+            };
+            let clock = std::time::Instant::now();
+            let Ok(Some(connection)) = field::Connection::read(&session, &check) else {
+                return false;
+            };
+            proofs = 1;
+            silent.iter().all(|o| {
+                proofs += 2;
+                let id = browse::guid(o.guid);
+                clock.elapsed() < Duration::from_secs(10)
+                    && field::Rights::read(&connection, &session, &o.dn, &id, o.kind, &check)
+                        .is_ok_and(|r| r.is_some_and(|r| r.readable(&property) == Some(true)))
+            })
         })?;
+        check()?;
         // Deux lectures BASE au plus, sur la même session signée. Une
         // absence ou un refus n’est jamais une preuve d’absence du lien.
         if let (Some((group, id)), Some(filter)) = (
@@ -625,6 +661,7 @@ pub(super) fn browse(request: &browse::Request, stop: &(dyn Fn() -> bool + Sync)
             answer["chainConfirmed"] = json!(ok && same);
             answer["reads"] = json!(answer["reads"].as_u64().ok_or(INVALID)? + 2);
         }
+        answer["reads"] = json!(answer["reads"].as_u64().ok_or(INVALID)? + proofs);
         return Ok(answer);
     }
     read_object(&session, request, stop, true)
@@ -674,6 +711,19 @@ fn confirm_omitted(
             object.members.partial = false;
         }
     }
+}
+
+/// Le filtre négatif vaut aussi pour des liens que ce compte ne peut pas lire.
+/// Seul son droit de lecture sépare une liste vide d’une liste masquée.
+fn doubt(links: &mut card::Groups, access: Option<bool>) {
+    links.doubt = match access {
+        Some(true) => None,
+        Some(false) => {
+            links.partial = true;
+            Some("hidden")
+        }
+        None => Some("unproven"),
+    };
 }
 
 fn read_object(
@@ -759,6 +809,10 @@ fn read_object(
         } else if request.kind == browse::Kind::Computer {
             keys.extend(["managedBy", "location"]);
         }
+        if matches!(request.kind, browse::Kind::User | browse::Kind::Computer) {
+            keys.extend(membership::GUARDS);
+            keys.extend(membership::MARKERS);
+        }
     }
     if members {
         keys.push("member;range=0-499");
@@ -833,6 +887,7 @@ fn read_object(
                     object.location = optional("location");
                 }
                 object.delegation = entry.delegation();
+                object.barrier = membership::barrier(entry, request.kind);
             }
             if members {
                 (object.members, omitted_members) = entry.first_links("member");
@@ -879,6 +934,23 @@ fn read_object(
             }) == Ok(true)
         });
         check()?;
+        let groups = groups && !object.groups.partial;
+        let members = members && !object.members.partial;
+        if groups || members {
+            let id = browse::guid(object.guid);
+            let connection = field::Connection::read(session, &check)?;
+            let rights = match &connection {
+                Some(c) => field::Rights::read(c, session, &object.dn, &id, request.kind, &check)?,
+                None => None,
+            };
+            let access = |property| rights.as_ref().and_then(|r| r.readable(property));
+            if groups {
+                doubt(&mut object.groups, access(&Property::GROUPS));
+            }
+            if members {
+                doubt(&mut object.members, access(&Property::MEMBERS));
+            }
+        }
         rows.push(object)?;
     }
     rows.finish()

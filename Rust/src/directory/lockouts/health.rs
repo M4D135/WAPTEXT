@@ -1,10 +1,19 @@
 //! Diagnostic explicite. Seul le localisateur Windows fournit les autres contrôleurs.
 use super::*;
 use crate::directory;
-#[cfg(windows)]
+#[cfg(all(windows, not(test)))]
 mod live;
+#[cfg(test)]
+use directory::banc::controleurs as live;
 
 const REFUSED: &str = "Diagnostic limité aux contrôleurs du domaine courant.";
+#[cfg(any(windows, test))]
+const LOST: &str =
+    "Un contrôleur choisi n’est plus dans le relevé de Windows. Relisez l’état des contrôleurs.";
+/// Six états lus, aucun service démarré, arrêté ou reconfiguré.
+#[cfg(any(windows, test))]
+pub(in crate::directory) const SERVICES: [&str; 6] =
+    ["NTDS", "Netlogon", "Kdc", "DNS", "DFSR", "W32Time"];
 
 #[cfg(any(test, windows))]
 pub(in crate::directory) struct Root {
@@ -94,6 +103,37 @@ fn collect(
     inspect((vec![], false), domain, lookup, read, check)
 }
 
+#[cfg(any(windows, test))]
+fn diagnose(
+    snapshot: &mut Value,
+    requested: &[Value],
+    check: &dyn Fn() -> Result<()>,
+) -> Result<()> {
+    let available = snapshot["rows"].as_array_mut().ok_or(REFUSED)?;
+    for v in requested {
+        let name = v.as_str().ok_or(REFUSED)?;
+        if !controller(name, &active().domain) {
+            return Err(REFUSED.into());
+        }
+        if !available.iter().any(|r| r["source"] == name) {
+            return Err(LOST.into());
+        }
+    }
+    for row in available {
+        // Une source devenue injoignable reste annoncée comme telle, sans état.
+        if row["available"] != true || !requested.contains(&row["source"]) {
+            continue;
+        }
+        check()?;
+        let dc = row["source"].as_str().ok_or(REFUSED)?.to_owned();
+        row["services"] = Value::Array(live::services(&dc, check)?);
+        check()?;
+        row["neighbors"] = live::replication(&dc);
+        check()?;
+    }
+    Ok(())
+}
+
 impl Directory {
     pub(crate) fn read_health(&self, req: &Value, stop: &(dyn Fn() -> bool + Sync)) -> Data {
         let selected = match req.get("approved") {
@@ -120,17 +160,17 @@ impl Directory {
             None if req == &json!({"action":"DirectoryHealth"}) => None,
             _ => return Err(REFUSED.into()),
         };
-        #[cfg(not(windows))]
+        #[cfg(not(any(windows, test)))]
         let _ = selected;
         permitted(false)?;
         if stop() {
             return Err(browse::CANCELLED.into());
         }
-        #[cfg(not(windows))]
+        #[cfg(not(any(windows, test)))]
         {
             Err(directory::WINDOWS.into())
         }
-        #[cfg(windows)]
+        #[cfg(any(windows, test))]
         self.with_account(directory::Scope::Directory, |credential| {
             if credential.is_some_and(|c| !c.domain_account()) {
                 return Err(directory::CREDENTIAL.into());
@@ -154,7 +194,7 @@ impl Directory {
                     &check,
                 )?;
                 if let Some(selected) = selected {
-                    live::diagnose(&mut snapshot, selected, &check)?;
+                    diagnose(&mut snapshot, selected, &check)?;
                 }
                 Ok(snapshot)
             })

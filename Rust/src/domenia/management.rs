@@ -15,7 +15,7 @@ pub(super) fn contains(row: &Value, key: &str, dn: &str) -> Option<bool> {
     {
         Some(true)
     } else {
-        (row[format!("{key}Partial")] == false).then_some(false)
+        (!uncertain(row, key)).then_some(false)
     }
 }
 
@@ -24,10 +24,19 @@ pub(super) fn direct_membership(
     member: &Value,
     group: &Value,
 ) -> Result<bool, String> {
+    Ok(membership_state(read, member, group)?.0)
+}
+/// Lien observé, puis preuve. Une absence non prouvée ne clôt aucun reçu.
+pub(super) fn membership_state(
+    read: &mut Read,
+    member: &Value,
+    group: &Value,
+) -> Result<(bool, bool), String> {
     let answer = read(
         &json!({"action":"DirectoryMembershipCheck","object":identity(member),"group":identity(group)}),
     )?;
-    answer["member"].as_bool().ok_or_else(|| REREAD.into())
+    let present = answer["member"].as_bool().ok_or(REREAD)?;
+    Ok((present, present || answer["proven"] != false))
 }
 
 impl State {
@@ -52,8 +61,7 @@ impl State {
                 .is_some_and(|(new, old)| new > old),
             None => false,
         };
-        if !field(row, "localWarning").is_empty()
-            || !directory::password::eligible(row)
+        if !directory::password::eligible(row)
             || ["id", "kind", "dn", "account", "name", "flags"]
                 .iter()
                 .any(|key| before[*key] != row[*key])
@@ -77,6 +85,10 @@ impl State {
             .ok_or(REREAD)?;
         let mut object = identity(detail);
         if matches!(op, "passwordChange" | "passwordReset") {
+            // Les deux gestes exigent le même compte. Le motif de la fiche suffit.
+            if let Some(cause) = account_edit::obstacle("passwordReset", detail) {
+                return Err(cause.into());
+            }
             object["flags"] = detail["flags"].clone();
             object["pwdStamp"] = detail["pwdStamp"].clone();
             let req = json!({"action":"DirectoryPassword","operation":op,"object":object});
@@ -181,7 +193,7 @@ impl State {
         if self.recovery_object().is_none() {
             return;
         }
-        if directory::password::eligible(row) {
+        if account_edit::obstacle("passwordReset", row).is_none() {
             out.push_str(r#"<div class="actions"><button class="outline" data-op="passwordChange" title="Le mot de passe actuel sera demandé dans Windows">Changer le mot de passe…</button><button class="outline" data-op="passwordReset" title="Une délégation de réinitialisation est requise">Réinitialiser le mot de passe…</button></div>"#);
         }
         let group = row["kind"] == "group";
@@ -201,7 +213,7 @@ impl State {
         );
         if let Some(r) = &self.membership {
             let (headline, label) = if r["operation"] == "groupAdd" {
-                ("Aucune appartenance directe", "Ajouter au groupe…")
+                ("Aucune appartenance directe visible", "Ajouter au groupe…")
             } else {
                 ("Appartenance directe", "Retirer du groupe…")
             };

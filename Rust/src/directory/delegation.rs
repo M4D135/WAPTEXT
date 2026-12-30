@@ -53,7 +53,8 @@ pub(super) fn project(id: &str, raw: &[u8]) -> Data {
     let mut scoped = 0u32;
     let mut conditional = 0u32;
     let mut properties = [[0u32; 2]; 2];
-    super::group_lifecycle::protection::entries(raw, |kind, flags, mask| {
+    super::group_lifecycle::protection::entries(raw, |rule| {
+        let (kind, flags, mask) = (rule.kind, rule.flags, rule.mask);
         let origin = if flags & 8 != 0 {
             2
         } else {
@@ -88,7 +89,7 @@ impl Directory {
         if stop() {
             return Err(browse::CANCELLED.into());
         }
-        #[cfg(windows)]
+        #[cfg(any(windows, test))]
         {
             self.with_account(super::Scope::Directory, |credential| {
                 if credential.is_some_and(|c| !c.domain_account()) {
@@ -99,7 +100,7 @@ impl Directory {
                 })
             })
         }
-        #[cfg(not(windows))]
+        #[cfg(not(any(windows, test)))]
         {
             let _ = target;
             Err(super::WINDOWS.into())

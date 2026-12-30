@@ -44,6 +44,8 @@ pub(in super::super) struct Object {
     pub(in super::super) groups: card::Groups,
     pub(in super::super) members: card::Groups,
     pub(in super::super) delegation: Option<Delegation>,
+    /// Motif pour lequel l’aperçu refuserait toujours ce compte.
+    pub(in super::super) barrier: Option<&'static str>,
 }
 
 // Écarter toute la projection si une partie de la réponse est illisible.
@@ -289,6 +291,9 @@ impl<'a> Rows<'a> {
             }
             if matches!(actual, Kind::User | Kind::Computer) {
                 row["flags"] = json!(o.flags.parse::<u32>().ok());
+                if let Some(barrier) = o.barrier {
+                    row["barrier"] = json!(barrier);
+                }
                 if let Some(hint) = o.delegation {
                     row["delegation"] = json!({"enable":hint.enable});
                     if actual == Kind::User {
@@ -296,8 +301,14 @@ impl<'a> Rows<'a> {
                     }
                 }
             }
+            if let Some(doubt) = o.groups.doubt {
+                row["groupsDoubt"] = json!(doubt);
+            }
+            // Une liste que ce compte ne lit pas est annoncée sur sa relation. Elle
+            // ne rend pas la fiche partielle pour les gestes sans rapport.
+            let masked = o.groups.doubt.is_some();
             let (groups, partial) = relation(o.groups);
-            self.missing |= partial;
+            self.missing |= partial && !masked;
             row["groups"] = json!(groups);
             row["groupsPartial"] = json!(partial);
             row["department"] = json!(safe(&o.department));
@@ -356,8 +367,12 @@ impl<'a> Rows<'a> {
                     .filter(|v| *v > 0 && *v <= i64::MAX as u64)
                     .map(|v| v.to_string())
                     .unwrap_or_default());
+                if let Some(doubt) = o.members.doubt {
+                    row["membersDoubt"] = json!(doubt);
+                }
+                let masked = o.members.doubt.is_some();
                 let (members, partial) = relation(o.members);
-                self.missing |= partial;
+                self.missing |= partial && !masked;
                 row["members"] = json!(members);
                 row["membersPartial"] = json!(partial);
             }

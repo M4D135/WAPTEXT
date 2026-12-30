@@ -845,7 +845,8 @@
   focus(hosts,label,asLot=false,reason=''){
    if(!snapshot||!Array.isArray(hosts)||window.wxBusy?.())return false;
    const destination=asLot?'Lots':'Postes';
-   if(!accessible(destination))return false;
+   // Refus déjà expliqué. Une valeur vraie évite que l’appelant accuse le relevé.
+   if(!accessible(destination))return 'denied';
    const refs=new Set(hosts),subset=rows.filter(r=>refs.has(r.host));
    if(new Set(subset.map(r=>r.host)).size!==refs.size)return false;
    if(asLot&&(!subset.length||!subset.some(r=>r.name)))return false;
@@ -863,6 +864,10 @@
   reviewList.replaceChildren();reviewFind.value=reviewPage.textContent='';
   expand(review,reviewBox,false);expand(batches,panel,document.body.dataset.page==='Lots')
  }
+ window.addEventListener('wxAutoRefresh',e=>{
+  if(!selected.size)return;
+  e.preventDefault();e.detail.reason='Des postes sont cochés.'
+ });
  function modify(change,start=null){
   const before=new Set(selected);
   change();anchor=start;
@@ -1105,7 +1110,7 @@
   for(const r of rows){
    const h=r.host;
    if(r.site!==clean(h.businessSite??h.site)||r.siteName!==clean(h.siteName)||
-      r.siteTown!==clean(h.siteTown)||r.siteOrigin!==clean(h.siteOrigin))Object.assign(r,normalize(h))
+      r.siteTown!==clean(h.siteTown)||r.siteOrigin!==clean(h.siteOrigin)||r.siteIssue!==clean(h.siteIssue))Object.assign(r,normalize(h))
   }
   closeColumn();updateChoices();
   if(!guide.hidden)suggest();

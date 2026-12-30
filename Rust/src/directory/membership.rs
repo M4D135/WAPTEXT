@@ -12,6 +12,11 @@ pub(super) const PROTECTED: &str =
 pub(crate) const DENIED: &str =
     "L’annuaire ne confirme pas la délégation pour modifier les membres de ce groupe.";
 
+pub(super) const HIDDEN: &str =
+    "Liste des membres non accessible au compte connecté. Le lien ne peut pas être vérifié. Aucun changement.";
+pub(super) const PARENTS: &str =
+    "Groupes parents non accessibles au compte connecté. Une imbrication peut exister. Aucun changement.";
+
 #[derive(Debug, PartialEq)]
 pub(super) struct Target<'a> {
     pub(super) id: &'a str,
@@ -254,7 +259,8 @@ pub(super) fn execute(
     };
     match modify() {
         0 => (),
-        16 | 20 | 32 => return Err(INVALID.into()),
+        // 68 : le lien demandé vient d’être ajouté par ailleurs.
+        16 | 20 | 32 | 68 => return Err(INVALID.into()),
         19 | 49 | 50 | 53 | 65 => {
             return Err("Active Directory a refusé la modification du groupe.".into())
         }
@@ -283,7 +289,7 @@ impl Directory {
         if stop() {
             return Err(browse::CANCELLED.into());
         }
-        #[cfg(windows)]
+        #[cfg(any(windows, test))]
         {
             self.with_account(super::Scope::Directory, |credential| {
                 if credential.is_some_and(|c| !c.domain_account()) {
@@ -291,11 +297,12 @@ impl Directory {
                 }
                 super::system::with_user(credential, || {
                     let member = super::ldap::membership::probe(&object, &group, stop)?;
-                    Ok(json!({"member":member}))
+                    // Une absence non prouvée permet un premier ajout, pas un constat.
+                    Ok(json!({"member":member == Some(true),"proven":member.is_some()}))
                 })
             })
         }
-        #[cfg(not(windows))]
+        #[cfg(not(any(windows, test)))]
         {
             let _ = (object, group);
             Err(super::WINDOWS.into())
@@ -308,7 +315,7 @@ impl Directory {
         if stop() {
             return Err(browse::CANCELLED.into());
         }
-        #[cfg(windows)]
+        #[cfg(any(windows, test))]
         {
             self.with_account(super::Scope::Directory, |credential| {
                 if credential.is_some_and(|c| !c.domain_account()) {
@@ -319,7 +326,7 @@ impl Directory {
                 })
             })
         }
-        #[cfg(not(windows))]
+        #[cfg(not(any(windows, test)))]
         {
             let _ = plan;
             Err(super::WINDOWS.into())

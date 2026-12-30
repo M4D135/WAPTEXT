@@ -35,7 +35,15 @@ function fixture(){
   case 'CampaignClose':return done({});
   case 'CampaignRead':return done(sent?stage(['verified','unknown','skipped']):stage(['verified','ready','ready'],true));
   case 'CampaignPrepare':return done({op:'install',package:'outil-b',count:2,targets:hosts.slice(1,3),question:'Confirmer les deux postes ?',token:'sim'});
+  case 'Deploy':{
+   const targets=hosts.filter(h=>params.uuids.includes(h.uuid)),count=targets.length;
+   return done({op:params.operation,package:params.package,count,targets,question:'Envoyer à '+count+' postes ?',token:'direct'})
+  }
   case 'DeployConfirm':
+   // Lot direct arrêté au troisième poste.
+   if(params.token==='direct')return done({op:'install',package:'autre',sent:2,failed:1,unknown:0,skipped:2,
+    message:'Arrêt à la première anomalie.',
+    rows:hosts.map((h,i)=>({...h,status:i<2?'sent':i===2?'failed':'skipped'}))});
    sent=true;return done({op:'install',package:'outil-b',sent:0,failed:0,unknown:1,skipped:1,
     rows:[{...hosts[1],status:'unknown'},{...hosts[2],status:'skipped'}],step:stage(['verified','unknown','skipped'])});
   default:throw new Error('Demande imprévue '+op)
@@ -55,6 +63,11 @@ function fixture(){
   await page.waitForFunction(()=>window.wxPostes&&!window.wxBusy?.()&&document.querySelector('#machines[data-ready]'));
   await page.evaluate(fixture);
   const el=id=>page.locator('#'+id),click=id=>el(id).click(),calls=()=>page.evaluate(()=>calls);
+  // Motif donné par la page qui refuse une actualisation automatique.
+  const refusal=()=>page.evaluate(()=>{
+   const demand=new CustomEvent('wxAutoRefresh',{cancelable:true,detail:{}});
+   return window.dispatchEvent(demand)?'':demand.detail.reason
+  });
   assert.ok(await el('lotsCart').locator('#cart').isVisible());
   await click('cart-more');await click('deploy-check');
   await el('deploiement').getByRole('button',{name:'Charger le catalogue'}).click();
@@ -129,8 +142,30 @@ function fixture(){
   assert.ok(await el('deploy-prepare').isDisabled());
   await el('deploy-package').fill('autre');assert.ok(await el('deploy-prepare').isEnabled());
   await el('deploy-package').fill('OUTIL-B');assert.ok(await el('deploy-prepare').isDisabled());
+  assert.match(await refusal(),/campagne/);
   await click('cart-close');assert.ok(await el('wavePilot').isEnabled());
   assert.deepEqual((await calls()).at(-1),['CampaignClose',{id:'sim'}]);
+  assert.match(await refusal(),/postes sont cochés/);
+  // Après un lot direct arrêté, la reprise n’oublie pas les postes déjà servis.
+  await page.evaluate(()=>{wxPostes.useBatch([0,1,2,3,4],87);window.show('deploiement')});
+  await el('deploy-package').fill('autre');await click('deploy-prepare');
+  assert.doesNotMatch(await el('deploy-confirm').innerText(),/déjà accepté/);
+  await el('deploy-number').fill('5');await click('deploy-send');
+  assert.match(await el('deploiement').innerText(),/Arrêt à la première anomalie/);
+  await click('deploy-prepare');
+  assert.match(await el('deploy-confirm').innerText(),/2 postes ont déjà accepté cette demande/);
+  await click('deploy-rest');assert.ok(await el('deploy-confirm').isHidden());
+  await click('deploy-prepare');
+  assert.deepEqual((await calls()).at(-1)[1].uuids.sort(),['id-2','id-3','id-4']);
+  assert.doesNotMatch(await el('deploy-confirm').innerText(),/déjà accepté/);
+  await page.keyboard.press('Escape');
+  // Un autre paquet est une autre demande, même pour un poste déjà servi.
+  await page.evaluate(()=>wxPostes.useBatch([0],87));
+  await el('deploy-package').fill('troisieme');await click('deploy-prepare');
+  assert.doesNotMatch(await el('deploy-confirm').innerText(),/déjà accepté/);await page.keyboard.press('Escape');
+  await el('deploy-package').fill('autre');await click('deploy-prepare');
+  assert.match(await el('deploy-confirm').innerText(),/Un poste a déjà accepté/);
+  assert.equal(await el('deploy-rest').count(),0);await page.keyboard.press('Escape');
   await page.evaluate(()=>window.dispatchEvent(new Event('wxLogout')));
   assert.ok(await el('cart').isHidden());assert.equal(await el('cart-result').textContent(),'');
   assert.deepEqual(errors,[]);

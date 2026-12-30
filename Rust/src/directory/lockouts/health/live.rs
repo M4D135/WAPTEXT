@@ -36,11 +36,12 @@ impl Drop for Neighbors {
     }
 }
 
-fn services(target: &HSTRING, check: &dyn Fn() -> Result<()>) -> Result<Vec<Value>> {
+pub(super) fn services(dc: &str, check: &dyn Fn() -> Result<()>) -> Result<Vec<Value>> {
+    let target = HSTRING::from(format!(r"\\{dc}"));
     let manager =
-        unsafe { OpenSCManagerW(target, PCWSTR::null(), SC_MANAGER_CONNECT) }.map(Service);
+        unsafe { OpenSCManagerW(&target, PCWSTR::null(), SC_MANAGER_CONNECT) }.map(Service);
     let mut list = Vec::new();
-    for key in ["NTDS", "Netlogon", "Kdc", "DNS", "DFSR", "W32Time"] {
+    for key in SERVICES {
         check()?;
         let read = || -> windows::core::Result<u32> {
             let handle = manager.as_ref().map_err(Clone::clone)?;
@@ -71,7 +72,7 @@ fn date(t: FILETIME) -> Option<String> {
         .ok()
         .map(precise_utc)
 }
-fn replication(dc: &str) -> Value {
+pub(super) fn replication(dc: &str) -> Value {
     let mut binding = HANDLE::default();
     let name = HSTRING::from(dc);
     if unsafe { DsBindW(&name, PCWSTR::null(), &mut binding) } != 0 || binding.is_invalid() {
@@ -117,34 +118,4 @@ fn replication(dc: &str) -> Value {
         );
     }
     Value::Array(links)
-}
-
-pub(super) fn diagnose(
-    snapshot: &mut Value,
-    requested: &[Value],
-    check: &dyn Fn() -> Result<()>,
-) -> Result<()> {
-    let available = snapshot["rows"].as_array_mut().ok_or(REFUSED)?;
-    for v in requested {
-        let name = v.as_str().ok_or(REFUSED)?;
-        if !controller(name, &active().domain)
-            || !available
-                .iter()
-                .any(|r| r["available"] == true && r["source"] == name)
-        {
-            return Err(REFUSED.into());
-        }
-    }
-    for row in available {
-        if !requested.contains(&row["source"]) {
-            continue;
-        }
-        check()?;
-        let dc = row["source"].as_str().ok_or(REFUSED)?.to_owned();
-        row["services"] = Value::Array(services(&HSTRING::from(format!(r"\\{dc}")), check)?);
-        check()?;
-        row["neighbors"] = replication(&dc);
-        check()?;
-    }
-    Ok(())
 }

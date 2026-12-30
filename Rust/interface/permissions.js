@@ -74,6 +74,10 @@
  window.addEventListener('wxClear',clear);
  window.addEventListener('wxLogout',clear);
  window.addEventListener('wxData',clear);
+ window.addEventListener('wxAutoRefresh',e=>{
+  if(!editing)return;
+  e.preventDefault();e.detail.reason='Des autorisations sont en cours de modification.'
+ });
  const call=(op,params,done,onerror)=>{
   const epoch=generation;
   if(!window.wxAdmin?.call){notice('Ouvrez WAPTEXT avec le lanceur Windows.',true);return}

@@ -304,12 +304,9 @@ fn relation_names<'a>(v: &'a Value, key: &str) -> BTreeMap<String, &'a str> {
         .map(|s| (s.to_lowercase(), s))
         .collect()
 }
-fn partial_groups(item: &Value) -> bool {
-    item["groupsPartial"] != false || !item["groups"].is_array()
-}
 fn group_differences(out: &mut String, a: &Value, b: &Value) {
     let (left, right) = (relation_names(a, "groups"), relation_names(b, "groups"));
-    let partial = match (partial_groups(a), partial_groups(b)) {
+    let partial = match (uncertain(a, "groups"), uncertain(b, "groups")) {
         (true, true) => "A et B",
         (true, false) => "A",
         (false, true) => "B",
@@ -324,6 +321,7 @@ fn group_differences(out: &mut String, a: &Value, b: &Value) {
     directory_names(
         out,
         "En commun",
+        "",
         left.iter()
             .filter(|(k, _)| right.contains_key(*k))
             .map(|(_, dn)| *dn)
@@ -337,6 +335,7 @@ fn group_differences(out: &mut String, a: &Value, b: &Value) {
         directory_names(
             out,
             title,
+            "",
             names
                 .iter()
                 .filter(|(k, _)| !other.contains_key(*k))
@@ -350,6 +349,7 @@ fn group_differences(out: &mut String, a: &Value, b: &Value) {
 fn directory_names<'a>(
     out: &mut String,
     title: &str,
+    note: &str,
     names: impl Iterator<Item = (usize, &'a str)>,
     action: Option<(&str, bool)>,
 ) {
@@ -359,6 +359,7 @@ fn directory_names<'a>(
         r#"<div class="stack"><h3>{title} · {}</h3>"#,
         names.len()
     );
+    warn(out, note);
     if !names.is_empty() {
         out.push_str(r#"<div class="ws-scroll"><table><tbody>"#);
         for (i, dn) in names {
@@ -538,7 +539,7 @@ impl State {
                             &mut out,
                             index,
                             self.detail.as_ref().unwrap_or(&reading.rows[i]),
-                            &response["acl"],
+                            response,
                         )
                     }
                     self.results(&mut out, index, reading, response["columnsOpen"] == true);
@@ -882,7 +883,7 @@ impl State {
         out.push_str("</tbody></table></div><p>Le rapprochement utilise le parc actuellement visible. Un lien utilisateur signale un compte relevé par WAPT, sans indication de propriété du poste.</p></section>");
     }
 
-    fn object_panel(&self, out: &mut String, index: &Index, row: &Value, acl: &Value) {
+    fn object_panel(&self, out: &mut String, index: &Index, row: &Value, response: &Value) {
         let detail = self.detail.is_some();
         let _ = write!(
             out,
@@ -987,8 +988,9 @@ impl State {
             delegation(out, row);
         }
         if let Some(object) = self.recovery_object() {
-            access::delegation_panel(out, row, acl);
+            access::delegation_panel(out, row, &response["acl"]);
             policy::panel(out, row);
+            account_edit::reading::panel(out, row, &response["fieldRead"]);
             self.retirement_panel(out, false);
             self.edit_fields(out, row);
             let computer = object["kind"] == "computer";
@@ -1101,12 +1103,20 @@ impl State {
                     continue;
                 }
                 out.push_str(r#"<div class="stack">"#);
-                if row[partial] != false || !row[k].is_array() {
-                    warn(out, "Liste partielle ou indisponible dans ce périmètre.")
-                }
+                let doubt = field(row, if k == "groups" { "groupsDoubt" } else { "membersDoubt" });
+                let note = if doubt == "hidden" {
+                    "Liste non accessible au compte actif. Des liens peuvent exister."
+                } else if row[partial] != false || !row[k].is_array() {
+                    "Liste partielle ou indisponible dans ce périmètre."
+                } else if doubt == "unproven" {
+                    "Aucun lien visible. Le droit de lire cette liste n’a pas pu être établi."
+                } else {
+                    ""
+                };
                 directory_names(
                     out,
                     name,
+                    note,
                     row[k]
                         .as_array()
                         .into_iter()
@@ -1192,7 +1202,7 @@ impl State {
                     label(item, "dn"),
                     label(item, "localDate")
                 );
-                if self.pair[1 - i].is_none() && partial_groups(item) {
+                if self.pair[1 - i].is_none() && uncertain(item, "groups") {
                     warn(out,"Groupes partiels ou indisponibles. L’absence d’un groupe reste à confirmer.")
                 }
             } else {

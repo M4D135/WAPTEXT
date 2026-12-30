@@ -4,7 +4,7 @@ const {chromium}=require('playwright');
 function fixture(){
  const callbacks=[],server='https://wapt.example.invalid',windowsUser='Démo';
  const hosts=Array.from({length:2000},(_,i)=>({name:'POSTE-'+String(i+1).padStart(4,'0'),uuid:'ID-'+i,
-  version:'2.6.1',status:i%2?'OK':'ERROR',reachable:i%3===0,site:i%4?'VA':'AB',os:'Windows 11',audit:i%10?'OK':'ERROR'}));
+  version:'2.6.1',status:i%2?'OK':'ERROR',reachable:i%3===0?'OK':'DISCONNECTED',site:i%4?'VA':'AB',os:'Windows 11',audit:i%10?'OK':'ERROR'}));
  const emit=(action,data)=>setTimeout(()=>callbacks.forEach(f=>f({data:{action,data,ok:true}})),20);
  window.calls=[];window.chrome=window.chrome||{};
  window.chrome.webview={
@@ -52,6 +52,10 @@ function fixture(){
   assert.match((await id('q-count').innerText()).replace(/\s/g,''),/^1000\/2000/);
   await rule.locator('select').first().selectOption('9');await rule.locator('input').fill("O'Neil");
   assert.match(await id('qbCode').textContent(),/h\.computer_ad_site.*E'O''Neil'/);
+  await id('qbSaved').selectOption('');await id('qbSaved').selectOption('1');await click('qbApply');
+  // Le serveur WAPT répond « OK » ou « DISCONNECTED ». Même résultat que le tableau de bord.
+  await id('qbTemplate').selectOption('offline');await click('qbApply');
+  assert.match((await id('q-count').innerText()).replace(/\s/g,''),/^1333\/2000/,'Exemple « Postes hors ligne »');
   await id('qbSaved').selectOption('');await id('qbSaved').selectOption('1');await click('qbApply');
   await page.evaluate(()=>document.getElementById('main').scrollTop=0);await shot('Assistant');
   for(const width of [1366,800,540]){

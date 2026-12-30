@@ -82,7 +82,8 @@
  const first=()=>({active:'b1',boards:[preset('overview','b1')]});
  const uid=(prefix,list)=>{let i=1;while(list.some(o=>o.id===prefix+i))i++;return prefix+i};
  const clone=v=>JSON.parse(JSON.stringify(v));
- let doc=null,prior=null,owner=null,demo=null,busy=null,pending=false,edit=false,visible=false;
+ // `shown` retient le tableau consulté quand le support a refusé de l’enregistrer.
+ let doc=null,prior=null,owner=null,demo=null,busy=null,pending=false,edit=false,visible=false,shown='';
  let readings=[],context=null,history=[],future=[];
  const active=()=>doc.boards.find(b=>b.id===doc.active);
  function native(action,args){
@@ -223,6 +224,8 @@
     }
    }
   }
+  else if(s.expired)base.missing='Groupe à actualiser. Retirez le filtre ou cochez-le de nouveau.';
+  else if([m,w.filter].some(key=>!dash.known(key,s.rows)))base.missing=dash.absent;
   else if(m.startsWith('pin-')){
    Object.assign(base,demo?{missing:'Épingle indisponible en démonstration.'}:pinData(w,new Set(rows.map(r=>r.h)),scoped));
    if(!demo){
@@ -629,7 +632,7 @@
  root.append(welcome,ready);
  const hideDialog=()=>{window.wxPresentation?.close();document.querySelectorAll('dialog.sv-modal').forEach(n=>n.close())};
  function clear(){
-  stopAD();hideDialog();owner=doc=prior=demo=context=null;readings=[];history=[];future=[];edit=false;
+  stopAD();hideDialog();owner=doc=prior=demo=context=null;shown='';readings=[];history=[];future=[];edit=false;
   delete stage.dataset.board;
   stage.replaceChildren();controls.replaceChildren();summary.replaceChildren();ready.hidden=true;welcome.hidden=false;
   filterLabel.textContent='Filtres'
@@ -639,7 +642,8 @@
   if(!snapshot){clear();return}
   if(snapshot!==owner){
    hideDialog();owner=snapshot;prior=snapshot.supervision??null;
-   doc=prior||first();history=[];future=[];edit=false
+   doc=prior||first();history=[];future=[];edit=false;
+   if(!demo&&doc.boards.some(b=>b.id===shown))doc={...doc,active:shown}
   }
   if(visible)draw()
  }
@@ -696,6 +700,7 @@
   if(!visible||!owner)return;
   const s=scope(),b=active(),now=Date.now();
   if(s.snapshot!==owner)return;
+  if(window.wxFeatures?.can('editBoard')===false)edit=false;
   inspector?.close();
   const changed=stage.dataset.board!==b.id,refocus=document.activeElement?.id;
   stage.dataset.board=b.id;
@@ -705,7 +710,14 @@
   board.onchange=()=>{
    // Le pont rend la page inerte pendant l’enregistrement.
    const focused=document.activeElement===board;
-   change((_,d)=>{d.active=board.value},()=>{
+   if(pending)return;
+   const next={...clone(doc),active:board.value},before=doc;
+   commit(next).then(()=>{shown=''},e=>{
+    if(doc!==before){fail(e);return}
+    // Consulter un autre tableau reste possible si le support refuse l’écriture.
+    if(!demo)shown=next.active;
+    doc=next;draw();notice('Tableau affiché pour cette session. '+e.message,'warn')
+   }).finally(()=>{
     if(focused&&visible&&document.activeElement===document.body)$('sv-board')?.focus({preventScroll:true})
    })
   };
@@ -792,6 +804,10 @@
   else{stopAD();inspector?.close();if(demo)clear()}
  });
  window.addEventListener('wxData',e=>{demo=null;loadMetrics(e.detail?.supervisionBridge);queueRefresh()});
+ window.addEventListener('wxAutoRefresh',e=>{
+  if(!visible||!edit)return;
+  e.preventDefault();e.detail.reason='Un tableau est en cours de modification.'
+ });
  window.addEventListener('wxReportsChanged',refresh);
  window.addEventListener('wxFeaturesChanged',()=>{if(!canAdWidgets()||window.wxFeatures?.can('auto')===false)stopAD();refresh()});
  function loadMetrics(data){
@@ -945,7 +961,7 @@
 }
 @media print{.sv-title button,.sv-dial,.sv-needle{display:none}.sv-live.sv-key:has(.sv-dial){padding-right:0}}
 @media(forced-colors:active){.sv-dial,.sv-needle{display:none}.sv-live.sv-key:has(.sv-dial){padding-right:0}.sv-live .sv-entry:focus-visible{outline-color:Highlight}}
-:root[data-theme=dark] .sv-live .sv-dial{color:color-mix(in srgb,var(--tone) 53%,white)}
+:root[data-theme=dark] :is(.sv-live .sv-dial,.sv-number){color:color-mix(in srgb,var(--tone) 53%,white)}
 .sv-preview{border-radius:10px;border:1px solid var(--line);padding:10px;height:140px}
 :root[data-theme=dark] .sv-card .sv-number{color:var(--blue)}
 :root[data-theme=dark] .sv-card[data-alert=true] .sv-number{color:#ffacbf}

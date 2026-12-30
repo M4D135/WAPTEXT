@@ -1,9 +1,8 @@
 //! Connexion WinLDAP et lecture paginée communes à la console et au préparateur.
 //! Le demandeur valide le domaine Windows et les bases avant toute connexion.
+use super::api::*;
 use std::ptr::{null, null_mut};
 use std::time::{Duration, Instant};
-use windows::core::{HSTRING, PCWSTR, PWSTR};
-use windows::Win32::Networking::Ldap::*;
 
 type Result<T> = std::result::Result<T, String>;
 pub(super) const INVALID: &str = "Réponse d’annuaire incomplète ou ambiguë.";

@@ -4,13 +4,14 @@ use super::super::{
     recovery::{confirm, plan, Change, Expected},
     system, Data,
 };
-use super::{read, Session, INVALID};
+use super::{
+    api::{
+        ldap_modify_sW, LDAPModW, LDAPModW_0, HSTRING, LDAP_MOD_ADD, LDAP_MOD_DELETE, PWSTR,
+    },
+    read, Session, INVALID,
+};
 use serde_json::json;
 use std::ptr::null_mut;
-use windows::core::{HSTRING, PWSTR};
-use windows::Win32::Networking::Ldap::{
-    ldap_modify_sW, LDAPModW, LDAPModW_0, LDAP_MOD_ADD, LDAP_MOD_DELETE,
-};
 
 fn wide(text: &str) -> Vec<u16> {
     text.encode_utf16().chain([0]).collect()

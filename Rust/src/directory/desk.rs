@@ -42,6 +42,18 @@ thread_local! {static LOCAL: std::cell::RefCell<std::collections::BTreeMap<Strin
 #[cfg(not(any(test, windows)))]
 thread_local! {static BACKUP_ID_COUNTER: std::cell::Cell<u64> = Default::default();}
 
+/// Constat du banc : nature et date des copies, tous profils confondus.
+#[cfg(test)]
+pub(crate) fn copies_locales() -> Vec<String> {
+    LOCAL.with_borrow(|profils| {
+        profils
+            .values()
+            .flat_map(|p| &p.backups)
+            .map(|b| format!("{} {}T{}", b.kind, b.date, b.time))
+            .collect()
+    })
+}
+
 fn empty() -> Value {
     json!({"revision":0,"data":{}})
 }
@@ -142,10 +154,10 @@ fn should_auto_backup(
 /// une tâche système ou pendant une opération en cours.
 #[derive(Default)]
 pub(crate) struct BackupClock {
-    next: Option<std::time::Instant>,
+    next: Option<crate::clock::Instant>,
 }
 impl BackupClock {
-    pub(crate) fn poll(&mut self, now: std::time::Instant, mut run: impl FnMut() -> bool) {
+    pub(crate) fn poll(&mut self, now: crate::clock::Instant, mut run: impl FnMut() -> bool) {
         if self.next.is_some_and(|next| now < next) {
             return;
         }
@@ -212,10 +224,7 @@ fn time_key_from_epoch_secs(secs: u64) -> String {
 }
 
 fn now_date_time() -> (String, String) {
-    let secs = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|duration| duration.as_secs())
-        .unwrap_or(0);
+    let secs = crate::clock::utc().unix_timestamp().max(0) as u64;
     (
         date_key_from_epoch_secs(secs),
         time_key_from_epoch_secs(secs),
@@ -1138,6 +1147,53 @@ mod tests {
         assert!(run(json!({"op":"backupTrim","expected":1,"entries":rows})).is_err());
         assert_eq!(std::fs::read(corrupt).unwrap(), b"incomplete");
     }
+    #[cfg(windows)]
+    #[test]
+    fn rotation_on_disk_keeps_protections_and_catches_up_once() {
+        let root = std::env::temp_dir().join(format!("waptext-test-{}", new_backup_id().unwrap()));
+        std::fs::create_dir(&root).unwrap();
+        struct Temp(std::path::PathBuf);
+        impl Drop for Temp {
+            fn drop(&mut self) {
+                crate::clock::remettre();
+                let _ = std::fs::remove_dir_all(&self.0);
+            }
+        }
+        let _owned = Temp(root.clone());
+        let config = root.join("waptconsole.ini");
+        let run = |request: Value| desk_on_disk(&config, "test", &request, true).unwrap();
+        let kinds = || {
+            let entries = run(json!({"op":"backupList"}));
+            let mut kinds = entries
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|e| e["kind"].as_str().unwrap().to_owned())
+                .collect::<Vec<_>>();
+            kinds.sort();
+            kinds
+        };
+        run(json!({"op":"save","expected":0,
+            "data":{"list":[1],"backup":{"enabled":true,"hours":1,"max":1}}}));
+        let copy = run(json!({"op":"backupCreate","expected":1}));
+        run(json!({"op":"backupRestore","expected":1,"backup":copy["id"]}));
+        assert_eq!(kinds(), ["manual", "safety"]);
+        // La copie suivante remplace la copie manuelle, jamais la protection.
+        for _ in 0..2 {
+            crate::clock::avancer(std::time::Duration::from_secs(3600));
+            run(json!({"op":"load","catchUp":true}));
+            assert_eq!(kinds(), ["auto", "safety"]);
+        }
+        // Cinq heures de retard ne donnent qu’une copie, même sans rotation.
+        run(json!({"op":"save","expected":2,
+            "data":{"list":[1],"backup":{"enabled":true,"hours":1,"max":8}}}));
+        let before = kinds().len();
+        crate::clock::avancer(std::time::Duration::from_secs(5 * 3600));
+        for _ in 0..2 {
+            run(json!({"op":"load","catchUp":true}));
+            assert_eq!(kinds().len(), before + 1);
+        }
+    }
     #[test]
     fn backups_exclude_the_series_checkpoint_in_both_stores() {
         let original = json!({"revision":1,"data":{"list":[1],"remainingAccounts":{"rows":[{"account":"exemple"}]}}});
@@ -1252,7 +1308,8 @@ mod tests {
     }
     #[test]
     fn idle_clock_waits_one_minute_and_defers_failures_without_replay() {
-        use std::time::{Duration, Instant};
+        use crate::clock::Instant;
+        use std::time::Duration;
         let now = Instant::now();
         let mut clock = BackupClock::default();
         for sec in [0, 59] {

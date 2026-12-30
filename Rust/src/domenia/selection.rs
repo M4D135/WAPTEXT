@@ -385,9 +385,11 @@ impl State {
             return Step::Changed;
         }
         if let Some(form) = self.selection.series.as_ref().and_then(|s| s.edit.clone()) {
-            if !self.detail.as_ref().is_some_and(|row| {
-                candidate(row, operation) && field(row, "localWarning").is_empty()
-            }) || self.prepare_edit(&form, query).is_err()
+            if !self
+                .detail
+                .as_ref()
+                .is_some_and(|row| candidate(row, operation))
+                || self.prepare_edit(&form, query).is_err()
                 || self.edit_request(operation).is_err()
             {
                 return Step::Changed;

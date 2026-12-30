@@ -1,8 +1,17 @@
 //! Projection des colonnes de localisation et fusion des sources locales.
 use super::*;
 
-const CONFLICT: &str =
-    "Un code et un libellé désignent des lieux différents. Corrigez le conflit avant la fusion.";
+const MASTER: &str =
+    "Fichier maître refusé. Il est tronqué, modifié à la main ou créé par une version plus récente.";
+const NO_SITES: &str = "Ce fichier maître ne contient aucun lieu.";
+
+// Nommer la fiche en cause évite de chercher dans tout le fichier.
+fn conflict(item: &Value) -> String {
+    format!(
+        "Un code et un libellé désignent des lieux différents pour « {} ». Corrigez le conflit avant la fusion.",
+        string(&item["label"])
+    )
+}
 
 #[derive(PartialEq, Eq, Clone, Copy)]
 enum Input {
@@ -95,6 +104,11 @@ pub(crate) fn project(raw: &str) -> Result<Source, String> {
             (pesto::directory(&value, &mut catalog)?, Input::Directory)
         } else if glpi::recognizes(&value) {
             (glpi::parse(&value)?, Input::Geographic)
+        } else if string(&value["format"]).starts_with("WAPTEXT-Master-") {
+            // Un fichier maître valide fournit ses lieux. Ses réglages restent à leur place.
+            let master = crate::master::checked(text).ok_or(MASTER)?;
+            let sites = master.get("sites").filter(|v| v.is_object());
+            (sites.ok_or(NO_SITES)?.clone(), Input::Native)
         } else {
             (value, Input::Native)
         }
@@ -115,24 +129,44 @@ pub(crate) fn project(raw: &str) -> Result<Source, String> {
 }
 
 pub(super) fn combine(before: &Value, texts: &[&str], mode: &str) -> Data {
-    combine_with(before, texts, mode, |_| {})
+    combine_with(before, texts, mode, &[], |_| {})
 }
 
-// Lors d’un import séparé, les lieux déjà chargés peuvent tenir lieu de CSV.
 pub(super) fn combine_with(
     before: &Value,
     texts: &[&str],
     mode: &str,
-    read: impl FnOnce(&mut Catalog),
+    hosts: &[Value],
+    read: impl FnMut(&mut Catalog),
 ) -> Data {
+    let mut sources = texts
+        .iter()
+        .map(|raw| project(raw))
+        .collect::<Result<Vec<_>, _>>()?;
+    let (mut next, offer) = assemble(before, &mut sources, mode, read)?;
+    if offer {
+        join_preprod(before, &mut next, hosts)?;
+    }
+    Ok(next)
+}
+
+/// Réunit une ou deux sources à la liste en place. Le second résultat indique
+/// si la préproduction peut rejoindre le siège. Lors d’un import séparé, les
+/// lieux déjà chargés peuvent tenir lieu de CSV.
+pub(super) fn assemble(
+    before: &Value,
+    sources: &mut [Source],
+    mode: &str,
+    mut read: impl FnMut(&mut Catalog),
+) -> Result<(Value, bool), String> {
     check(before)?;
     if !matches!(mode, "complete" | "keep" | "replace" | "all") {
         return Err("Choix de fusion invalide.".into());
     }
-    let (mut next, kind, both) = match texts {
-        [one] => {
-            let mut item = project(one)?;
-            if mode == "complete" && item.catalog.has_roots() && !labels(before).is_empty() {
+    let complete = mode == "complete";
+    let (next, kind, both) = match sources {
+        [item] => {
+            if complete && item.catalog.has_roots() && !labels(before).is_empty() {
                 read(&mut item.catalog);
                 item.catalog.align_declared(
                     item.data["places"].as_array_mut().ok_or(INVALID)?,
@@ -144,7 +178,7 @@ pub(super) fn combine_with(
                 )?;
             }
             let mut next = merge(before, &item.data, item.kind, mode)?;
-            if item.catalog.has_rules() && mode == "complete" {
+            if complete && item.catalog.has_rules() {
                 pesto::Catalog::apply(
                     &[(1, &item.catalog)],
                     next["places"].as_array_mut().ok_or(INVALID)?,
@@ -157,15 +191,23 @@ pub(super) fn combine_with(
             }
             (next, item.kind, false)
         }
-        [one, two] => {
-            let first = project(one)?;
-            let second = project(two)?;
+        [first, second] => {
             let both = matches!(
                 (first.kind, second.kind),
                 (Input::Geographic, Input::Directory) | (Input::Directory, Input::Geographic)
             );
+            if both && complete {
+                let codes = if first.kind == Input::Directory {
+                    &mut first.catalog
+                } else {
+                    &mut second.catalog
+                };
+                if codes.has_roots() {
+                    read(codes);
+                }
+            }
             (
-                merge(before, &first.pair(&second)?, Input::Native, mode)?,
+                merge(before, &first.pair(second)?, Input::Native, mode)?,
                 Input::Native,
                 both,
             )
@@ -174,18 +216,11 @@ pub(super) fn combine_with(
     };
     // Dans Sites et lieux, les deux fichiers peuvent être validés en deux
     // étapes. Ne pas recalculer une règle à la relecture du format portable.
-    if both
+    let offer = both
         || (kind != Input::Native
-            && mode == "complete"
-            && !before["places"].as_array().unwrap().is_empty())
-    {
-        if let Some(target) = headquarters::suggest(&mut next, None, "")? {
-            let code = unassigned_preprod(&next).ok_or(INVALID)?.to_owned();
-            attach(&mut next, &code, &target)?;
-            check(&next)?;
-        }
-    }
-    Ok(next)
+            && complete
+            && !before["places"].as_array().unwrap().is_empty());
+    Ok((next, offer))
 }
 
 #[cfg(test)]
@@ -193,7 +228,7 @@ fn prepare(before: &Value, raw: &str, mode: &str) -> Data {
     combine(before, &[raw], mode)
 }
 
-fn tokens(v: &Value) -> impl Iterator<Item = &str> {
+pub(super) fn tokens(v: &Value) -> impl Iterator<Item = &str> {
     std::iter::once(string(&v["label"]))
         .chain(v["aliases"].as_array().into_iter().flatten().map(string))
 }
@@ -209,7 +244,7 @@ fn complete(current: &mut Value, incoming: &Value) -> Result<(), String> {
     let before = string(&current["code"]);
     let after = string(&incoming["code"]);
     if valid_code(before) && valid_code(after) && before != after {
-        return Err(CONFLICT.into());
+        return Err(conflict(incoming));
     }
     if before.is_empty() && !after.is_empty() {
         current["code"] = incoming["code"].clone()
@@ -259,7 +294,7 @@ fn merge(before: &Value, incoming: &Value, kind: Input, mode: &str) -> Data {
     let mut ids: BTreeMap<String, BTreeSet<usize>> = BTreeMap::new();
     for (i, p) in old.iter().enumerate() {
         for token in tokens(p) {
-            ids.entry(token.trim().to_lowercase())
+            ids.entry(normalize(token))
                 .or_default()
                 .insert(i);
         }
@@ -273,7 +308,7 @@ fn merge(before: &Value, incoming: &Value, kind: Input, mode: &str) -> Data {
     {
         let mut matched = BTreeSet::new();
         for token in tokens(&item) {
-            if let Some(matches) = ids.get(&token.trim().to_lowercase()) {
+            if let Some(matches) = ids.get(&normalize(token)) {
                 matched.extend(matches.iter().copied());
             }
         }
@@ -285,14 +320,14 @@ fn merge(before: &Value, incoming: &Value, kind: Input, mode: &str) -> Data {
             matched.insert(i);
         }
         if matched.len() > 1 {
-            return Err(CONFLICT.into());
+            return Err(conflict(&item));
         }
         let Some(i) = matched.first().copied() else {
             rows.push(item);
             continue;
         };
         if !seen.insert(i) {
-            return Err(CONFLICT.into());
+            return Err(conflict(&item));
         }
         if kind == Input::Directory {
             for k in ["town", "lat", "lon"] {
@@ -414,7 +449,7 @@ mod import_tests {
         let places = prepare_import(&empty(), &["Site;Alias\nAtelier;Agence"], "complete").unwrap();
         let raw =
             json!({"OUSite":[{"Nom":"Racine","OU":"OU=Groupe,DC=example,DC=invalid"}]}).to_string();
-        let result = combine_with(&places, &[&raw], "complete", |catalog| {
+        let result = combine_with(&places, &[&raw], "complete", &[], |catalog| {
             catalog.discover("example.invalid", "", |_, _| {
                 Ok(vec![vec!["AgenceMN".into()]])
             })
@@ -422,7 +457,7 @@ mod import_tests {
         .unwrap();
         assert_eq!(result["places"][0]["code"], "MN");
         for mode in ["keep", "all", "replace"] {
-            combine_with(&places, &[&raw], mode, |_| {
+            combine_with(&places, &[&raw], mode, &[], |_| {
                 panic!("Lecture sans complément")
             })
             .unwrap();
@@ -442,6 +477,33 @@ mod import_tests {
                 assert_eq!(prepare_import(pair, &[map], "complete").unwrap(), *pair);
             }
         }
+    }
+    #[test]
+    fn reimport_avec_un_accent_ou_un_tiret_different_complete_la_meme_fiche() {
+        let one = prepare_import(&empty(), &["Site;Alias\nÎle Nord;Agence"], "complete").unwrap();
+        for name in ["Ile Nord", "Île-Nord"] {
+            let raw = format!("Site;Alias;Commune\n{name};Quai;Ville");
+            let two = prepare_import(&one, &[&raw], "complete").unwrap();
+            assert_eq!(two["places"].as_array().unwrap().len(), 1);
+            assert_eq!(two["places"][0]["label"], "Île Nord");
+            assert_eq!(two["places"][0]["town"], "Ville");
+        }
+        // Un vrai doublon nomme la fiche au lieu de refuser tout le fichier sans cause.
+        let twice = "Site;Alias\nPort Est;Quai\nPort-Est;Digue";
+        let error = prepare_import(&empty(), &[twice], "complete").unwrap_err();
+        assert!(error.contains("« Port-Est » figure deux fois"), "{error}");
+        let mut split = one.clone();
+        split["places"][0]["code"] = json!("AB");
+        let other = json!({"label":"Port","town":"","aliases":[],"code":"CD"});
+        split["places"].as_array_mut().unwrap().push(other);
+        let error = prepare_import(&split, &["Site;Alias\nPort;Agence"], "complete").unwrap_err();
+        assert!(error.contains("différents pour « Port »"), "{error}");
+    }
+    #[test]
+    fn un_alias_partage_par_deux_lignes_est_nomme_dans_le_refus() {
+        let raw = "Site;Alias\nCampus;Annexe\nDépôt;annexe";
+        let error = prepare_import(&empty(), &[raw], "complete").unwrap_err();
+        assert!(error.contains("« annexe »"), "{error}");
     }
     fn source() -> Value {
         json!({

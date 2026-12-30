@@ -1,5 +1,6 @@
 'use strict';
 const {chromium}=require('playwright'),fs=require('fs'),path=require('path'),assert=require('assert').strict;
+const go=require('./navigation');
 (async()=>{
  const browser=await chromium.launch({executablePath:process.env.CHROME||undefined,headless:true});
  try {
@@ -20,12 +21,23 @@ const {chromium}=require('playwright'),fs=require('fs'),path=require('path'),ass
        let ok=true,error='',data={};
        if(action==='Init')data={api:true,engine:'Rust test',page:'Parc',connection:{server,source,certificate,windowsUser}};
        if(action==='Api'){
-         data={server,windowsUser,savedUser:'memorise'};
+         // Le contrôleur relit la fiche du profil à chaque détection.
+         data={server,windowsUser,savedUser:'memorise',source,certificate,...window.changed};
          if(op==='probe'&&window.block){ok=false;error='Certificat public indisponible.'}
          if(op==='connect'&&window.deny){ok=false;error='SSO refusé.'}
          if(op==='connect'&&!window.deny)data={server,user:v.user,hosts};
        }
+       if(action==='Console'&&window.expired){
+         setTimeout(()=>handlers.forEach(fn=>fn({data:{action,ok:false,closed:true,
+           error:'Le profil ou le certificat HTTPS a changé. Reconnectez-vous.'}})),22);
+         return
+       }
        if(action==='Admin'){
+         if(op==='Acl'){
+           setTimeout(()=>handlers.forEach(fn=>fn({data:{action,ok:false,closed:true,data:{},
+             error:'Le profil ou le certificat HTTPS a changé. Reconnectez-vous.'}})),22);
+           return
+         }
          if(op==='DiscoverTLS')data={server,certificate,source,windowsUser};
          if(op==='Certificate')data={certificate:'C:\\Profil\\autorite.crt'};
          if(op==='PersonalCertificate')data={personal:'\\\\fichiers\\equipe test\\Équipe.crt',personalRemote:true};
@@ -93,8 +105,31 @@ const {chromium}=require('playwright'),fs=require('fs'),path=require('path'),ass
  await click('#apiSubmit');await ready();
  assert.equal(await p.textContent('#apiBadge'),'WAPT connecté');
  assert.equal((await p.evaluate(()=>window.calls.filter(v=>v.op==='connect').at(-1))).user,'autre');
+ // Une autre fenêtre a enregistré un autre serveur. La première action refusée ferme la session.
+ await p.evaluate(()=>{
+   window.changed={server:'https://beta.exemple.invalid',certificate:'C:\\Profil\\serveur-1.pem',certificateImported:true};
+   wxAdmin.call('Acl')
+ });await ready();
+ assert.equal(await p.textContent('#apiBadge'),'Connexion WAPT');
+ assert.equal(await p.evaluate(()=>wxSource.current()),null);
+ assert.match(await p.textContent('#status'),/Reconnectez-vous/);
+ // La détection suivante affiche le profil relu et garde le mode de connexion choisi.
+ await click('#apiOpen');await ready();
+ assert.equal(await p.textContent('#apiServer'),'https://beta.exemple.invalid');
+ assert.equal(await p.inputValue('#tlsServer'),'https://beta.exemple.invalid');
+ assert.equal(await p.inputValue('#tlsCert'),'C:\\Profil\\serveur-1.pem','Certificat de l’ancien profil');
+ assert.match(await p.textContent('#apiSource'),/^Profil WAPTEXT.*CA réseau importée/);
+ assert.equal(await p.getAttribute('#apiManual','aria-pressed'),'true');
+ // La même fermeture vaut hors Administration, par exemple depuis la console.
+ await p.fill('#apiUser','autre');await p.fill('#apiPass','fictif');await click('#apiSubmit');await ready();
+ assert.equal(await p.textContent('#apiBadge'),'WAPT connecté');
+ await go(p,'Console');await ready();await p.evaluate(()=>window.expired=true);
+ await p.fill('#consoleLine','hosts.count');await p.press('#consoleLine','Enter');await ready();
+ await p.waitForFunction(()=>!window.wxSource.current(),null,{timeout:1500}).catch(()=>{});
+ assert.equal(await p.textContent('#apiBadge'),'Connexion WAPT','Console affichée connectée après la fermeture');
+ assert.match(await p.textContent('#status'),/Reconnectez-vous/);
  assert.deepEqual(issues,[]);
- console.log('Connexion · session Windows explicite, 2 000 postes, sélection, déconnexion, réparation CA, refus SSO sans repli et mode manuel OK.');
+ console.log('Connexion · session Windows explicite, 2 000 postes, sélection, déconnexion, réparation CA, refus SSO sans repli, mode manuel et profil changé ailleurs OK.');
  } finally {await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});
 

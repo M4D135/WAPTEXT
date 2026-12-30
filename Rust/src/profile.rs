@@ -38,6 +38,12 @@ const KEYS: &[&str] = &[
 ];
 
 fn local() -> Result<PathBuf, String> {
+    // Les essais ne touchent jamais au profil du technicien. Un essai isolé
+    // dans son propre processus fournit son dossier.
+    #[cfg(all(test, not(target_os = "linux")))]
+    if !crate::master::isolated() {
+        return Err("Profil Windows local indisponible.".into());
+    }
     env::var_os("LOCALAPPDATA")
         .map(PathBuf::from)
         .filter(|p| p.is_absolute() && p.to_str().is_some_and(|s| path_ok(s, false)))

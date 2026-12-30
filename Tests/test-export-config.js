@@ -102,7 +102,7 @@ function mock(){
   }
   const tip=current.locator('#placesImportHelp');
   assert.equal(await op('importPlaces').getAttribute('aria-describedby'),'placesImportHelp');
-  assert.match(await tip.innerText(),/ensemble dans Configuration portable.*lieux avant les règles/);
+  assert.match(await tip.innerText(),/lieux puis les codes, ou l’inverse, dans la même session.*Configuration portable/);
   await run('importPlaces');
   assert.equal(await tip.count(),0);
   assert.equal(await op('importPlaces').getAttribute('aria-describedby'),null);

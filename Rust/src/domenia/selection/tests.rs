@@ -324,6 +324,7 @@ fn enabled_user(i: usize) -> Value {
     row["flags"] = json!(512);
     row["mustChange"] = json!(false);
     row["pwdNever"] = json!(false);
+    row["accountExpiry"] = json!("future");
     row
 }
 
