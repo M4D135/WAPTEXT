@@ -1,4 +1,47 @@
-# Recette Windows de WAPTEXT 3.5-22
+# Recette Windows de WAPTEXT 3.5-23
+
+Le 30 décembre 2026, la [compilation Windows x64](https://github.com/M4D135/WAPTEXT/actions/runs/52790785482) du [code dc53041](https://github.com/M4D135/WAPTEXT/commit/dc53041c51630510ee2d54e48b36f488246a947f) a validé **907 tests Rust, 51 suites JavaScript et 7 tests Python**. Le ZIP a été testé sur un [bureau Windows hébergé](https://github.com/M4D135/WAPTEXT/actions/runs/52794404854) et sur un PC Windows hors domaine. Toutes les données de parc et d’annuaire employées pour ces vérifications sont fictives.
+
+[Archive portable](https://github.com/M4D135/WAPTEXT/releases/download/v3.5-23/WAPTEXT-3.5-23-Portable-x64.zip) de 6 040 906 octets. L’empreinte SHA-256 est `f752b7797660179d6eac96fb3ca3300d6b45e982aff06e4cc112f10caf977782`. Le contrôle du contenu porte sur 34 fichiers dont trois exécutables, deux chargeurs WebView2, les recettes CLI, les mesures et l’interface assemblée.
+
+Le commit testé contient tout le code livré. Les commits suivants ajoutent les guides et les outils de recette hors paquet. Les [huit tests du vérificateur](../Tests/test_verifier_portable.py) et les [dix scénarios de navigateur](../Tests/recette-navigateur.py) ont été rejoués localement. Le contrôle de l’archive compare aussi son interface à l’assemblage du dépôt. Le compilateur Windows signale un import inutilisé et six avertissements de code inutilisé dans les tests.
+
+## Contrôles de l’annuaire
+
+| Parcours | Vérifications sur données simulées |
+| --- | --- |
+| Comptes | Sélection de plusieurs protections, refus des combinaisons incompatibles, contrôle de l’état avant envoi et comparaison des indicateurs après l’intervention. |
+| Propriétés | Catalogue de 18 propriétés LDAP, refus d’un attribut inconnu, syntaxe et bornes du schéma, refus des valeurs multiples et des extensions inéligibles. |
+| Groupes | Membres directs et principaux, signaux de protection, contrôle de la liste des membres et de la révision pour un déplacement. |
+| Unités et retrait | Chemins avec ponctuation, révision, identité du parent et du contrôleur, délai et confirmations. Traitement distinct des résultats incertains. |
+| Contrôleurs et droits | Sélection bornée des sources, traitement des accès incomplets et tableau des prérequis. Les services et la réplication en situation réelle restent à vérifier. |
+| Copies locales | Cadence, rotation et conservation. Comparaison par unité et refus d’une fusion trompeuse en cas de structure incompatible ou d’horloge incohérente. |
+
+Sur le Mac, 790 tests de bibliothèque Rust et 51 suites JavaScript ont réussi. Clippy a terminé avec 30 avertissements, dont des suggestions de simplification. Dix scénarios d’interface ont également été exécutés dans Chrome, avec les mêmes jeux fictifs que sur le PC.
+
+## Deux bureaux Windows
+
+- Le bureau hébergé a repris le ZIP de la compilation indiquée, avec ses exécutables, la WebView, les préférences, les imports et les sorties de configuration.
+- Sur le PC, le contrôle d’empreinte précède l’extraction dans un dossier de recette isolé. Le lancement du portable, les dialogues, l’export privé, la réimportation et la conservation des rattachements après redémarrage ont été vérifiés. La recette automatisée sur GitHub a validé les 16 recettes du ZIP.
+- Les dix scénarios Edge couvrent les logiciels et les identifiants, les lieux, les titres des rapports, la fiche utilisateur, les relations, le retrait direct d’un membre, les dialogues de mot de passe, la création et le retrait d’un groupe et l’espace local. La fiche contrôle aussi les limites de saisie des 18 propriétés et les cases de renforcement proposées. Les réponses d’annuaire et les confirmations sont simulées.
+- Sur ce PC, le premier affichage WebView2 a été signalé en 2 541 ms, contre 4 884 ms sur le bureau hébergé. Chaque durée provient d’un seul démarrage. La carte a utilisé son fond de repli sur le PC. Le chargement photo et plan en ligne n’est donc pas attesté pour ce passage. Le retour au rendu local a conservé la configuration.
+- Après la recette d’interface, la liaison au PC s’est interrompue. Le second passage des 16 recettes CLI, les mesures locales et le retrait du dossier isolé restent à confirmer. La sonde de test du bureau a été retirée.
+
+## Performances du portable
+
+Chaque série utilise 2 844 postes fictifs, cinq échauffements et 50 mesures. Le tableau donne le 95ᵉ percentile en millisecondes. La colonne GitHub regroupe les trois passages intégrés au ZIP, dont les médianes et percentiles ont été recalculés. Ces durées mesurent les calculs locaux, hors réseau et rendu de la fenêtre.
+
+| Calcul | GitHub Windows, plage en ms | PC de recette, ms |
+| --- | ---: | ---: |
+| Filtre cumulatif | 0,924 à 1,436 | Indisponible |
+| Répartition des sites | 0,455 à 0,515 | Indisponible |
+| Plan de vagues | 5,282 à 6,729 | Indisponible |
+
+Aucun domaine réel ni parc de production n’a été sollicité. La [grille de couverture](COUVERTURE-ANNUAIRE.md) compte 43 acquis et deux partiels, avec deux exclusions. Les [onze contrôles complémentaires](ANNUAIRE.md#contrôles-complémentaires-de-la-35-23) restent à réaliser dans un domaine de test isolé avant de retirer un outil existant.
+
+## Historique de recette de la 3.5-22
+
+**Complément du 30 décembre.** Après rétablissement de la liaison au PC de recette, les 16 recettes CLI et les mesures ont réussi. Le répertoire isolé de cette version a été retiré. Le texte ci-dessous décrit le premier passage.
 
 Le 30 décembre 2026, la [compilation Windows x64](https://github.com/M4D135/WAPTEXT/actions/runs/52771287863) du [code fb5bcb3](https://github.com/M4D135/WAPTEXT/commit/fb5bcb379b5b2d60c1946aad0472db03fd490b57) a validé 867 tests Rust, sept tests Python du moteur d’horaires et 51 suites JavaScript. La cible de tests de la bibliothèque signale six avertissements de code inutilisé. L’archive de 5 945 191 octets contient 34 fichiers, dont trois exécutables et 16 recettes CLI. Son SHA-256 est `af2892d6b4562a671814696dbed28690942abceffbf5ed2fee392f27c254ee3c`.
 

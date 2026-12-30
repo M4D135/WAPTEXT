@@ -1,3 +1,16 @@
+WAPTEXT 3.5-23 • édition portable Windows x64 • 30 décembre 2026
+
+Code dc53041, compilation Windows 52790785482, recette du ZIP 52794404854.
+907 tests Rust, 51 suites JavaScript et 7 tests Python sur Windows.
+Sur Mac, 790 tests de bibliothèque Rust, 51 suites JavaScript et dix scénarios Chrome.
+PC de recette hors domaine, application portable, configuration, dix scénarios Edge. Second passage CLI et nettoyage local non confirmés après interruption de liaison.
+SHA-256 du ZIP portable x64 f752b7797660179d6eac96fb3ca3300d6b45e982aff06e4cc112f10caf977782
+Onze parcours AD réexaminés. Les écritures techniques et les indicateurs de compte restent encadrés.
+Aucune intervention sur un annuaire réel ni sur un poste de production.
+Voir docs/COUVERTURE-ANNUAIRE.md et docs/RECETTE-WINDOWS.md pour les écarts et les mesures.
+
+Historique de validation
+Complément de la 3.5-22 après reprise de la liaison au banc, 16 recettes CLI et mesures validées, dossier de recette retiré.
 WAPTEXT 3.5-22 • édition portable Windows x64 • 30 décembre 2026
 
 Logiciels, UUID, panneaux du tableau de bord, configuration portable, séries AD et reprise après interruption, historique, observations de groupes et de stratégies, copies et délégations.
@@ -9,7 +22,6 @@ PC Windows de recette, application portable, relecture CLI et dix scénarios Edg
 Aucune intervention sur un annuaire réel ni sur un poste de production.
 Voir docs/COUVERTURE-ANNUAIRE.md et docs/RECETTE-WINDOWS.md pour les écarts et les conditions de validation.
 
-Historique de validation
 WAPTEXT 3.5-21 • édition portable Windows x64 • 30 décembre 2026
 
 Périmètres distincts, alertes, brouillon de fiche, séries de comptes et de groupes, délégations, campagnes, affectations et partage de filtres.
