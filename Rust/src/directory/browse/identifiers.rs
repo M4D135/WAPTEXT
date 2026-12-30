@@ -85,7 +85,7 @@ pub(super) fn lookup(query: &str, prefix: bool) -> Result<Option<String>> {
 }
 
 #[cfg(any(test, windows))]
-fn domain_rid(sid: &[u8]) -> Option<u32> {
+pub(super) fn domain_rid(sid: &[u8]) -> Option<u32> {
     if sid.len() != 28 || !sid.starts_with(&[1, 5, 0, 0, 0, 0, 0, 5, 21, 0, 0, 0]) {
         return None;
     }
@@ -101,6 +101,12 @@ pub(in super::super) fn primary_sid(account: &[u8], rid: &str) -> Option<[u8; 28
     (group.as_slice() != account).then_some(group)
 }
 
+#[cfg(any(test, windows))]
+pub(in super::super) fn group_sid(sid: &[u8]) -> bool {
+    matches!(domain_rid(sid), Some(1..))
+        || matches!(sid, [1, 2, 0, 0, 0, 0, 0, 5, 32, 0, 0, 0, _, _, _, _])
+}
+
 // Indication positive limitée aux SID de groupes d’administration connus.
 // Les noms affichés, adminCount et l’absence de marqueur ne prouvent aucun droit.
 #[cfg(any(test, windows))]
@@ -108,7 +114,7 @@ pub(in super::super) fn privileged(sid: &[u8]) -> bool {
     if let [1, 2, 0, 0, 0, 0, 0, 5, 32, 0, 0, 0, a, b, c, d] = sid {
         return matches!(u32::from_le_bytes([*a, *b, *c, *d]), 544 | 548..=551);
     }
-    matches!(domain_rid(sid), Some(512 | 518 | 519))
+    matches!(domain_rid(sid), Some(512 | 516..=520 | 526 | 527))
 }
 
 #[cfg(test)]
@@ -120,7 +126,12 @@ mod tests {
         let standard = primary_sid(&user, "513").unwrap();
         assert_eq!(standard.as_slice(), sid("S-1-5-21-1-2-3-513").unwrap());
         assert!(!privileged(&standard));
-        assert!(privileged(&primary_sid(&user, "512").unwrap()));
+        assert!(group_sid(&standard));
+        for rid in ["512", "516", "517", "518", "519", "520", "526", "527"] {
+            assert!(privileged(&primary_sid(&user, rid).unwrap()));
+        }
+        assert!(!privileged(&primary_sid(&user, "1520").unwrap()));
+        assert!(!group_sid(&sid("S-1-5-21-520").unwrap()));
         assert!(privileged(&sid("S-1-5-32-544").unwrap()));
         assert!(!privileged(&sid("S-1-5-33-544").unwrap()));
         assert!(!privileged(&sid("S-1-5-21-512").unwrap()));

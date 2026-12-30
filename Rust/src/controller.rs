@@ -112,6 +112,7 @@ pub struct Controller<'a> {
     page: String,
     initial: (String, String),
     directory: directory::Directory,
+    backup_clock: directory::desk::BackupClock,
     session: admin::Session,
     simulation: crate::repair::Simulation,
     studio: crate::studio::Studio,
@@ -127,6 +128,7 @@ impl<'a> Controller<'a> {
             page: args.page,
             initial: ops::resolve(&args.computer, &args.dns, &args.ip),
             directory: Default::default(),
+            backup_clock: Default::default(),
             session: Default::default(),
             simulation: Default::default(),
             studio: Default::default(),
@@ -138,6 +140,24 @@ impl<'a> Controller<'a> {
     }
     pub fn expire(&mut self) {
         self.directory.expire();
+        if self.started
+            && self.pending.is_none()
+            && !self.disabled.as_array().is_some_and(|ids| {
+                ids.iter()
+                    .any(|id| id == "Annuaire" || id == "adDesk" || id == "adMaintenance")
+            })
+        {
+            self.backup_clock.poll(Instant::now(), || {
+                let started = Instant::now();
+                let result = self
+                    .directory
+                    .desk_with_policy(&json!({"op":"load","catchUp":true}), true);
+                if result.is_err() {
+                    diagnostics::event("directory", "failed", started.elapsed().as_millis(), None);
+                }
+                result.is_ok()
+            });
+        }
         if self
             .pending
             .as_ref()
@@ -227,12 +247,16 @@ impl<'a> Controller<'a> {
                     && (blocked("adDesk") || blocked("adIndex") || blocked("objectHistory"))
                 || op == "adRetireDisable" && blocked("accountDisable")
                 || op == "adRetireUndo" && blocked("ouDelete")
+                || matches!(op, "adRetireLeaf" | "leafDelete")
+                    && (blocked("adRetire") || blocked("leafDelete"))
                 || op.starts_with("adRetire") && blocked("adRetire")
                 || op == "adReport" && blocked("adReport")
                 || op == "adDelegation" && (blocked("adDelegation") || blocked("privileges"))
                 || matches!(op, "adLinkQueue" | "adLinkReview")
                     && self.studio.directory.link_feature(op).is_some_and(blocked)
-                || matches!(op, "adHealth" | "adHealthCompare") && blocked("adHealth")
+                || matches!(op, "adHealth" | "adHealthCompare" | "adHealthLive")
+                    && blocked("adHealth")
+                || op == "adHealthLive" && blocked("adHealthLive")
                 || matches!(op, "adPolicy" | "adPolicyCompare") && blocked("adPolicy")
                 || op == "lastLogons" && blocked("lastLogons")
                 || op == "lockouts" && blocked("lockouts")
@@ -319,6 +343,7 @@ impl<'a> Controller<'a> {
                     | "groupRemove"
                     | "userMove"
                     | "groupMove"
+                    | "accountHarden"
                     | "accountEnforceExpiry"
                     | "directoryEdit"
                     | "accountDisable"
@@ -326,6 +351,7 @@ impl<'a> Controller<'a> {
                     | "accountForceChange"
                     | "ouCreate"
                     | "ouDelete"
+                    | "leafDelete"
                     | "groupCreate"
                     | "groupDelete"
                     | "passwordChange"
@@ -376,7 +402,8 @@ impl<'a> Controller<'a> {
                     &request["object"][if matches!(
                         string(&request["operation"]),
                         "ouCreate" | "ouDelete"
-                    ) {
+                    ) || request["operation"] == "leafDelete"
+                    {
                         "name"
                     } else {
                         "account"
@@ -1022,6 +1049,7 @@ mod tests {
         for (feature, actions) in [
             ("userMove", ["prepareUserMove", "userMove"]),
             ("groupMove", ["prepareGroupMove", "groupMove"]),
+            ("accountHarden", ["prepareAccountHarden", "accountHarden"]),
             (
                 "accountEnforceExpiry",
                 ["prepareAccountEnforceExpiry", "accountEnforceExpiry"],
@@ -1064,6 +1092,9 @@ mod tests {
             ("adDesk", ["adTimeline", "deskSave"]),
             ("adIndex", ["adTimeline", "deskAudit"]),
             ("adHealth", ["adHealth", "adHealthCompare"]),
+            ("adHealth", ["adHealthLive", "adHealthCompare"]),
+            ("leafDelete", ["adRetireLeaf", "leafDelete"]),
+            ("adRetire", ["adRetireLeaf", "leafDelete"]),
             ("adPolicy", ["adPolicy", "adPolicyCompare"]),
             ("adSeries", ["adPlanExpiry", "adResumeSeries"]),
             ("adSeries", ["adCheckpointStart", "adCheckpointRecall"]),

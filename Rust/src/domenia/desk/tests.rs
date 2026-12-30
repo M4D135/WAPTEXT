@@ -67,6 +67,9 @@ fn copies_are_projected_read_only_filtered_and_recoverable() {
     local(&mut s, json!({"op":"deskPurge","family":"snapshots"})).unwrap();
     run(&mut s, "deskPurgeApply");
     assert!(s.desk.doc["snapshots"].is_null());
+    let saved = s.desk.backups.as_ref().unwrap();
+    assert_eq!(saved[0]["kind"], "safety");
+    assert_eq!(saved[0]["objects"], 2);
 }
 #[test]
 fn links_require_unambiguous_endpoints_and_current_preview() {

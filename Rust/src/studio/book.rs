@@ -16,6 +16,7 @@ enum Operation {
     Move,
     UserMove,
     GroupMove,
+    AccountHarden,
     AccountEnforceExpiry,
     DirectoryEdit,
     AccountDisable,
@@ -23,6 +24,7 @@ enum Operation {
     AccountForceChange,
     OuCreate,
     OuDelete,
+    LeafDelete,
     AccountEnable,
     AccountUnlock,
     GroupCreate,
@@ -59,6 +61,7 @@ impl Operation {
                 match req["form"]["op"].as_str()? {
                     "userMove" => Self::UserMove,
                     "groupMove" => Self::GroupMove,
+                    "accountHarden" => Self::AccountHarden,
                     "accountEnforceExpiry" => Self::AccountEnforceExpiry,
                     "directoryEdit" => Self::DirectoryEdit,
                     "accountDisable" => Self::AccountDisable,
@@ -66,6 +69,7 @@ impl Operation {
                     "accountForceChange" => Self::AccountForceChange,
                     "ouCreate" => Self::OuCreate,
                     "ouDelete" => Self::OuDelete,
+                    "leafDelete" => Self::LeafDelete,
                     "accountEnable" => Self::AccountEnable,
                     "accountUnlock" => Self::AccountUnlock,
                     "groupCreate" => Self::GroupCreate,
@@ -92,6 +96,7 @@ impl Operation {
             | Self::Move
             | Self::UserMove
             | Self::GroupMove
+            | Self::AccountHarden
             | Self::AccountEnforceExpiry
             | Self::DirectoryEdit
             | Self::AccountDisable
@@ -99,6 +104,7 @@ impl Operation {
             | Self::AccountForceChange
             | Self::OuCreate
             | Self::OuDelete
+            | Self::LeafDelete
             | Self::AccountEnable
             | Self::AccountUnlock
             | Self::GroupCreate
@@ -118,12 +124,14 @@ impl Operation {
             Self::Move => "Rangement OU",
             Self::UserMove => "Déplacement d’un utilisateur AD",
             Self::GroupMove => "Déplacement d’un groupe de distribution AD",
+            Self::AccountHarden => "Renforcement des options du compte AD",
             Self::AccountEnforceExpiry => "Rétablissement de l’expiration du mot de passe AD",
             Self::DirectoryEdit => "Correction de fiche AD",
             Self::AccountDisable => "Désactivation de compte AD",
             Self::AccountExpiry => "Expiration du compte AD",
             Self::AccountForceChange => "Changement obligatoire du mot de passe AD",
             Self::OuCreate => "Création d’une unité AD",
+            Self::LeafDelete => "Retrait définitif d’un objet AD",
             Self::OuDelete => "Annulation de création d’une unité AD",
             Self::AccountEnable => "Réactivation de compte AD",
             Self::GroupCreate => "Création de groupe AD",
@@ -150,8 +158,9 @@ impl Operation {
                 "Relire le nom et l’unité dans l’annuaire. Prévoir séparément le redémarrage."
             }
             Self::Move | Self::UserMove | Self::GroupMove => "Comparer l’unité effective à la destination attendue.",
-            Self::DirectoryEdit | Self::AccountDisable | Self::AccountExpiry | Self::AccountForceChange | Self::AccountEnforceExpiry =>
+            Self::DirectoryEdit | Self::AccountDisable | Self::AccountExpiry | Self::AccountForceChange | Self::AccountHarden | Self::AccountEnforceExpiry =>
                 "Vérifier le reçu et la valeur sur la fiche après réplication avant toute autre intervention.",
+            Self::LeafDelete => "Contrôler le journal et le parent sans renvoyer la suppression.",
             Self::OuCreate | Self::OuDelete => "Relire la branche parente pour contrôler l’unité.",
             Self::AccountEnable => "Relire la fiche dans l’annuaire et contrôler l’activation du compte.",
             Self::GroupCreate | Self::GroupDelete => "Relire le reçu et vérifier l’unité dans l’annuaire. Une absence peut aussi résulter des droits de lecture.",
@@ -287,11 +296,17 @@ fn classify(op: Operation, data: Option<&Value>) -> (Outcome, String) {
             (Verified, "Destination et identité relues dans l’annuaire.")
         }
         UserMove | GroupMove | DirectoryEdit | AccountDisable | AccountExpiry
-        | AccountForceChange | AccountEnforceExpiry | OuCreate | OuDelete | AccountEnable
-        | AccountUnlock | GroupCreate | GroupDelete | GroupAdd | GroupRemove | PasswordChange
-        | PasswordReset => match (d["verified"].as_bool(), d["failed"].as_bool()) {
+        | AccountForceChange | AccountHarden | AccountEnforceExpiry | OuCreate | OuDelete
+        | LeafDelete | AccountEnable | AccountUnlock | GroupCreate | GroupDelete | GroupAdd
+        | GroupRemove | PasswordChange | PasswordReset => match (
+            d["verified"].as_bool(),
+            d["failed"].as_bool(),
+        ) {
             (Some(true), Some(false)) if matches!(op, UserMove | GroupMove) => {
                 (Verified, "Identité et unité de destination vérifiées.")
+            }
+            (Some(true), Some(false)) if op == LeafDelete => {
+                (Verified, "Retrait non récursif et parent vérifiés.")
             }
             (Some(true), Some(false)) if op == OuDelete => (
                 Verified,
@@ -307,6 +322,7 @@ fn classify(op: Operation, data: Option<&Value>) -> (Outcome, String) {
                         | AccountDisable
                         | AccountExpiry
                         | AccountForceChange
+                        | AccountHarden
                         | AccountEnforceExpiry
                 ) =>
             {

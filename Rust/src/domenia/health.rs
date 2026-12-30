@@ -1,13 +1,19 @@
 //! Instantané de lecture, écarté après ce rendu.
 use super::*;
 pub(super) mod evidence;
+pub(super) mod live;
 use crate::studio::escape as e;
 
 pub(super) fn read(input: &Value, query: &mut Read) -> Data {
     if input != &json!({"op":"adHealth"}) {
         return Err(STALE.into());
     }
-    let mut health = query(&json!({"action":"DirectoryHealth"}))?;
+    checked(query(&json!({"action":"DirectoryHealth"}))?)
+}
+
+fn checked(mut health: Value) -> Data {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static NEXT: AtomicU64 = AtomicU64::new(1);
     let mut identities = BTreeSet::new();
     if !health["pdcKnown"].is_boolean()
         || !health["rows"].as_array().is_some_and(|rows| {
@@ -22,6 +28,8 @@ pub(super) fn read(input: &Value, query: &mut Read) -> Data {
     {
         return Err(INVALID.into());
     }
+    // Une ancienne case cochée ne désigne jamais un autre contrôleur après actualisation.
+    health["reading"] = json!(NEXT.fetch_add(1, Ordering::Relaxed).to_string());
     health["at"] = json!(stamp());
     Ok(health)
 }
@@ -159,13 +167,14 @@ pub(super) fn panel(out: &mut String, health: &Value) {
             let _ = write!(out, "<td>{} ms</td></tr>", row["ms"]);
         }
         out.push_str("</tbody></table></div>");
+        live::panel(out, health);
         if health["pdcKnown"] != true {
             out.push_str("<p>PDC non identifié.</p>");
         }
         if health["locatorComplete"] != true {
             out.push_str("<p>Liste des contrôleurs incomplète.</p>");
         }
-        out.push_str("<small>Chaque serveur déclare son propre état. La durée inclut la connexion LDAP. Le relevé direct ne vérifie ni les partenaires de réplication ni les services Windows.</small>");
+        out.push_str("<small>Chaque serveur déclare son propre état. Les durées du tableau incluent la connexion LDAP. Le contrôle des services et des partenaires de réplication nécessite une sélection et une confirmation distinctes.</small>");
         evidence::panel(out, health, rows);
     }
     out.push_str("</details>");

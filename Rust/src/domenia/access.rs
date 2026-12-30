@@ -1,40 +1,74 @@
 //! Comparer deux parcours explicitement relus. Les fiches datées restent
 //! intactes. Un DN seul ne suffit pas à reconnaître un groupe recréé.
 mod comparison;
+mod markers;
 use super::*;
 use crate::{directory::relation_in_scope, studio::escape as e};
+use markers::Marker;
 
 /// Repères fonctionnels uniquement. Afficher cette aide ne sonde aucun
 /// service et ne remplace ni les contrôles de la fiche ni ceux du serveur.
 pub(super) fn rights_panel(out: &mut String) {
-    const LDAP: &str = "LDAP signé et chiffré";
-    const DIRECTORY: &str = "Annuaire";
+    const LDAP: &str = "LDAP signé et chiffré · TCP 389";
+    const RPC: &str = "RPC · TCP 135 et ports négociés";
+    const SMB: &str = "SMB · TCP 445";
+    const AD: &str = "Annuaire";
+    const POST: &str = "Postes distants";
+    const LOCAL: &str = "Session Windows";
+    const DISK: &str = "Fichiers locaux";
+    const READ: &str = "Lecture";
+    const CHANGE: &str = "Modification";
+    const REMOVE: &str = "Suppression";
+    // Le dernier champ associe la ligne à la fonction et à ses dépendances.
+    // Les états d’affichage ne sont jamais une autorisation du serveur.
     let rows = [
-        ("Arbre, recherche et fiche",DIRECTORY,"Lister les objets de la branche et lire les propriétés demandées.",LDAP),
-        ("Comparer les groupes",DIRECTORY,"Lire les liens et identifiants des groupes du parcours. Un lien illisible laisse le résultat indéterminé.",LDAP),
-        ("Propriétaire et autorisations",DIRECTORY,"Lire le propriétaire et la liste de contrôle de la fiche. Une fiche visible ne suffit pas pour lire sa délégation.",LDAP),
-        ("Stratégies d’un compte",DIRECTORY,"Lire le compte et ses unités parentes, les liens et titres de stratégie. Pour un utilisateur, lire aussi la stratégie de mot de passe.",LDAP),
-        ("État des contrôleurs",DIRECTORY,"Lire les propriétés RootDSE publiées par les contrôleurs identifiés par Windows, dans la limite de 16.",LDAP),
-        ("Dernière connexion",DIRECTORY,"Lire la date locale du compte sur le contrôleur de session et le PDC identifié.",LDAP),
-        ("Verrouillages récents",DIRECTORY,"Lire le journal Sécurité du contrôleur retenu. L’accès à la fiche ne suffit pas.","LDAP puis journal Windows distant · RPC avec Kerberos"),
-        ("Modifier une fiche",DIRECTORY,"Écrire la propriété choisie sur cet objet. Un changement de responsable demande aussi la lecture de la personne.",LDAP),
-        ("Activer ou désactiver",DIRECTORY,"Écrire les indicateurs du compte. Les protections du serveur et les règles de la console restent applicables.",LDAP),
-        ("Déverrouiller un utilisateur",DIRECTORY,"Écrire l’état de verrouillage du compte utilisateur.",LDAP),
-        ("Échéance ou changement obligatoire",DIRECTORY,"Écrire la date d’expiration du compte ou le marqueur de changement du mot de passe, selon l’action.",LDAP),
-        ("Changer le mot de passe",DIRECTORY,"Droit de changement et connaissance du mot de passe actuel.",LDAP),
-        ("Réinitialiser le mot de passe",DIRECTORY,"Droit étendu de réinitialisation. Vérifier aussi le droit d’imposer le prochain changement si demandé.",LDAP),
-        ("Ajouter ou retirer un membre",DIRECTORY,"Modifier les membres sur le groupe concerné. Le droit d’écrire sur la fiche du membre ne suffit pas.",LDAP),
-        ("Créer un groupe ou une unité",DIRECTORY,"Créer un objet de la classe demandée dans l’unité parente.",LDAP),
-        ("Supprimer un groupe",DIRECTORY,"Supprimer l’objet ou un enfant de cette classe dans son unité. Les protections et les liens détectés peuvent bloquer l’opération.",LDAP),
-        ("Déplacer un objet",DIRECTORY,"Écrire son nom, créer un enfant de cette classe à destination et disposer du droit de suppression sur l’objet ou au départ.",LDAP),
-        ("Renommer un poste distant",DIRECTORY,"Disposer des droits de renommage sur le poste et sur son compte dans le domaine.","LDAP et API Windows du poste distant"),
-        ("Lire un mot de passe géré","LAPS","Lire la propriété protégée et, si nécessaire, disposer du droit de déchiffrement.","LDAP signé et chiffré puis déchiffrement Windows si nécessaire"),
+        (AD, READ, "Arbre, recherche et fiche", AD, "Lister les objets de la branche et lire les propriétés demandées.", LDAP, "Annuaire"),
+        (AD, READ, "Comparer les groupes et lire les membres principaux", AD, "Lire les liens, les SID et les identifiants des groupes du parcours. Une lecture limitée laisse le résultat indéterminé.", LDAP, "nestedGroups"),
+        (AD, READ, "Propriétaire et autorisations", AD, "Lire le propriétaire et la liste de contrôle de la fiche. Une fiche visible ne suffit pas pour lire sa délégation.", LDAP, "privileges adDelegation"),
+        (AD, READ, "Stratégies d’un compte", AD, "Lire le compte et ses unités parentes, les liens et titres de stratégie. Pour un utilisateur, lire aussi la stratégie de mot de passe.", LDAP, "adPolicy"),
+        (AD, READ, "État des contrôleurs", AD, "Lire les propriétés RootDSE publiées par les contrôleurs identifiés par Windows, dans la limite de 16.", LDAP, "adHealth"),
+        (AD, READ, "Services et réplication du contrôleur choisi", AD, "Consulter l’état des services via SCM et les partenaires de réplication entrante via NTDS. Chaque accès demande ses propres droits de lecture.", "RPC SCM et NTDS · TCP 135 et ports négociés, SMB selon la configuration", "adHealth adHealthLive"),
+        (AD, READ, "Dernière connexion", AD, "Lire la date locale du compte sur le contrôleur de session et le PDC identifié.", LDAP, "lastLogons"),
+        (AD, READ, "Verrouillages récents", AD, "Lire le journal Sécurité du contrôleur retenu. L’accès à la fiche ne suffit pas.", "LDAP puis journal Windows distant · RPC avec Kerberos", "lockouts"),
+        (AD, CHANGE, "Modifier une fiche", AD, "Écrire la propriété choisie sur cet objet. Un changement de responsable demande aussi la lecture de la personne.", LDAP, "directoryEdit"),
+        (AD, CHANGE, "Activer un compte", AD, "Écrire les indicateurs du compte. Relire le statut de la cible.", LDAP, "enableAccount"),
+        (AD, CHANGE, "Désactiver un compte", AD, "Écrire les indicateurs du compte après contrôle des protections.", LDAP, "accountDisable"),
+        (AD, CHANGE, "Déverrouiller un utilisateur", AD, "Écrire l’état de verrouillage du compte utilisateur.", LDAP, "unlockAccount"),
+        (AD, CHANGE, "Renforcer les options de sécurité", AD, "Modifier les indicateurs de sécurité pris en charge après relecture de l’utilisateur. Le droit de réinitialisation ne suffit pas.", LDAP, "accountHarden"),
+        (AD, CHANGE, "Rétablir l’expiration du mot de passe", AD, "Retirer une exemption existante dans les indicateurs du compte.", LDAP, "accountEnforceExpiry"),
+        (AD, CHANGE, "Échéance du compte", AD, "Écrire la date d’expiration du compte.", LDAP, "accountExpiry"),
+        (AD, CHANGE, "Changement obligatoire", AD, "Écrire le marqueur de changement du mot de passe.", LDAP, "accountForceChange"),
+        (AD, CHANGE, "Changer le mot de passe", AD, "Droit de changement et connaissance du mot de passe actuel.", LDAP, "passwordChange"),
+        (AD, CHANGE, "Réinitialiser le mot de passe", AD, "Droit étendu de réinitialisation. Vérifier aussi le droit d’imposer le prochain changement si demandé.", LDAP, "passwordReset"),
+        (AD, CHANGE, "Ajouter un membre", AD, "Modifier les membres sur le groupe concerné. Le droit d’écrire sur la fiche du membre ne suffit pas.", LDAP, "groupAdd"),
+        (AD, CHANGE, "Retirer un membre", AD, "Modifier les membres directs du groupe. Les liens indirects et principaux sont exclus.", LDAP, "groupRemove"),
+        (AD, CHANGE, "Créer un groupe", AD, "Créer un groupe dans l’unité parente.", LDAP, "groupCreate"),
+        (AD, CHANGE, "Créer une unité", AD, "Créer une unité d’organisation dans l’unité parente.", LDAP, "ouCreate"),
+        (AD, REMOVE, "Supprimer un groupe", AD, "Supprimer l’objet ou un enfant de cette classe dans son unité. Les protections et les liens détectés peuvent bloquer l’opération.", LDAP, "groupDelete"),
+        (AD, REMOVE, "Supprimer un compte désactivé ou une unité vide", AD, "Droit de suppression sur l’objet ou dans le parent pour cette classe. Vérifier la protection et les dépendances avant toute confirmation.", LDAP, "adRetire leafDelete"),
+        (AD, REMOVE, "Annuler la création d’une unité", AD, "Supprimer l’unité créée après contrôle de son identité, de son contenu et de sa protection.", LDAP, "ouDelete"),
+        (AD, CHANGE, "Déplacer un utilisateur", AD, "Écrire son nom, créer un enfant de cette classe à destination et disposer du droit de suppression sur l’objet ou au départ.", LDAP, "userMove"),
+        (AD, CHANGE, "Déplacer un groupe", AD, "Créer un groupe à destination et disposer du droit de suppression sur l’objet ou au départ. Vérifier la catégorie et les liens.", LDAP, "groupMove"),
+        (AD, CHANGE, "Déplacer un poste", AD, "Créer un objet ordinateur à destination et disposer du droit de suppression sur l’objet ou au départ.", LDAP, "Ou move"),
+        ("Postes", CHANGE, "Renommer un poste distant", AD, "Disposer des droits de renommage sur le poste et sur son compte dans le domaine.", "LDAP et API Windows du poste distant", "Renommer rename"),
+        (AD, READ, "Lire un mot de passe géré", "LAPS", "Lire la propriété protégée et, si nécessaire, disposer du droit de déchiffrement.", "LDAP signé et chiffré puis déchiffrement Windows si nécessaire", "Laps"),
+        ("Postes", READ, "Ouvrir le partage C$", POST, "Accéder au partage administratif et aux fichiers demandés. Contrôler les sessions SMB existantes.", SMB, "Partage"),
+        ("Postes", READ, "Lire le cache des paquets", POST, "Lire les dossiers de cache de l’agent distant.", SMB, "Cache"),
+        ("Postes", READ, "Lire les journaux de l’agent", POST, "Lire les dossiers de journaux de l’agent distant.", SMB, "Journaux"),
+        ("Postes", READ, "État du service WAPT", POST, "Interroger le gestionnaire de services et l’état du service.", RPC, "Service"),
+        ("Postes", CHANGE, "Démarrer le service WAPT", POST, "Interroger et démarrer le service sur le poste.", RPC, "Service startService"),
+        ("Postes", CHANGE, "Relancer le service WAPT", POST, "Interroger, arrêter puis démarrer le service sur le poste.", RPC, "Service restartService"),
+        ("Postes", CHANGE, "Redémarrer un poste distant", POST, "Disposer du droit d’arrêt à distance sur le poste. Vérifier les sessions des utilisateurs.", RPC, "Reboot restart"),
+        ("Réseau", READ, "Ping d’un poste", LOCAL, "Résoudre le nom du poste et recevoir sa réponse à la demande d’écho. Aucun droit AD n’est déduit de la réponse.", "DNS et ICMP", "Ping"),
+        ("Local", READ, "Consulter les copies d’annuaire", LOCAL, "Lire les relevés du profil local. Les opérations de mise à jour par LDAP sont distinctes.", DISK, "adDesk adIndex"),
+        ("Local", CHANGE, "Entretenir les copies d’annuaire", LOCAL, "Lire et écrire dans le dossier du profil. Vérifier la sauvegarde avant la rotation.", DISK, "adDesk adMaintenance"),
+        ("Local", CHANGE, "Exporter un bilan de l’annuaire", LOCAL, "Écrire le fichier de synthèse dans un emplacement à accès restreint.", DISK, "adReport"),
     ];
-    out.push_str(r#"<details class="card ad-rights"><summary>Quelles autorisations pour chaque opération ?</summary><p>Prérequis à vérifier avec le profil affecté dans Configuration → Comptes. Les droits réels dépendent de l’objet et de la délégation. Cette aide ne teste aucun accès.</p><div class="ws-scroll"><table aria-label="Prérequis des opérations d’annuaire"><thead><tr><th>Opération</th><th>Profil</th><th>Droit à vérifier</th><th>Transport</th></tr></thead><tbody>"#);
-    for (operation, account, permission, transport) in rows {
+    out.push_str(r#"<details class="card ad-rights"><summary>Quelles autorisations pour chaque opération ?</summary><p>Prérequis à vérifier avec le profil affecté dans Configuration → Comptes. Les droits réels dépendent de l’objet et de la délégation. Cette aide ne teste aucun accès.</p><details class="ad-rules"><summary>Comprendre les contrôles et les transports</summary><ul><li>Les préférences indiquent les fonctions masquées. Elles ne prouvent aucun accès. Consultez la délégation sur la fiche relue avant intervention.</li><li>Le profil Annuaire est distinct du profil Postes distants. La lecture des mots de passe gérés relève du profil LAPS.</li><li>Les ports indiqués sont usuels. RPC peut nécessiter des ports dynamiques. Un ping réussi ne valide ni le partage SMB ni la lecture du journal Sécurité.</li><li>Les contrôles locaux ne sollicitent aucun poste. La copie CSV inclut uniquement les lignes de cette aide, sans identité de session.</li></ul></details><div class="ws-scroll"><table aria-label="Prérequis des opérations d’annuaire"><thead><tr><th>Opération</th><th>Famille</th><th>Effet</th><th>Profil</th><th>Droit à vérifier</th><th>Transport</th><th>Préférence</th></tr></thead><tbody>"#);
+    for (family, effect, operation, account, permission, transport, feature) in rows {
         let _ = write!(
             out,
-            r#"<tr><th scope="row">{operation}</th><td>{account}</td><td>{permission}</td><td>{transport}</td></tr>"#
+            r#"<tr data-key="{feature}"><th scope="row">{operation}</th><td>{family}</td><td>{effect}</td><td>{account}</td><td>{permission}</td><td>{transport}</td><td>À vérifier</td></tr>"#
         );
     }
     out.push_str("</tbody></table></div><small>Les droits WAPT et le statut d’administrateur local ne prouvent aucune délégation d’annuaire. Une autorisation ne réactive pas une fonction désactivée.</small></details>");
@@ -285,7 +319,7 @@ mod tests {
                     Ok(json!({"op":q["op"],"rows":[row]}))
                 })
                 .unwrap();
-            assert!(!field(&reply, "html").contains("adDelegation"));
+            assert!(!field(&reply, "html").contains(r#"data-op="adDelegation""#));
             assert!(state.run(&action, &[], &[], &mut never).is_err());
         }
         let view = state
@@ -293,7 +327,7 @@ mod tests {
                 Ok(json!({"op":"detail","rows":[row]}))
             })
             .unwrap();
-        assert!(field(&view, "html").contains("adDelegation"));
+        assert!(field(&view, "html").contains(r#"data-op="adDelegation""#));
         assert!(state
             .run(
                 &json!({"op":"adDelegation","id":row["id"]}),
@@ -340,6 +374,10 @@ mod tests {
         assert!(!html.contains("<button") && !html.contains("data-op="));
         for needle in [
             "Droit à vérifier",
+            "Postes distants",
+            "adHealth adHealthLive",
+            "adRetire leafDelete",
+            "accountHarden",
             "Profil",
             "Transport",
             "changement",
@@ -460,15 +498,13 @@ struct Link<'a> {
     dn: &'a str,
     role: &'static str,
     path: &'a [Value],
-    privileged: bool,
+    marker: Marker,
 }
 
 impl Link<'_> {
     fn render(&self, out: &mut String) {
         let _ = write!(out, "<strong>{}</strong>", self.role);
-        if self.privileged {
-            out.push_str(" · Groupe à privilèges");
-        }
+        self.marker.render(out);
         if !self.path.is_empty() {
             let _ = write!(
                 out,
@@ -509,7 +545,7 @@ impl<'a> Memberships<'a> {
                         dn,
                         role,
                         path,
-                        privileged: group["privileged"] == true,
+                        marker: Marker::read(group),
                     },
                 );
             } else {
@@ -608,21 +644,7 @@ pub(super) fn summary(out: &mut String, row: &Value) {
             out.push_str("<p>Groupe principal indéterminé ou hors périmètre.</p>");
         }
     }
-    let marked = links
-        .by_id
-        .values()
-        .filter(|link| link.privileged)
-        .collect::<Vec<_>>();
-    if !marked.is_empty() {
-        out.push_str("<details><summary>Groupes à privilèges reconnus par SID</summary><ul>");
-        for link in marked {
-            let _ = write!(out, "<li>{} · ", e(link.dn));
-            link.render(out);
-            out.push_str("</li>");
-        }
-        out.push_str("</ul></details>");
-    }
-    out.push_str("<small>Seuls les groupes d’administration à SID reconnu sont signalés. D’autres groupes peuvent donner des accès sensibles.</small>");
+    markers::panel(out, row, &links);
 }
 
 pub(super) fn comparison(out: &mut String, a: &Value, b: &Value) {

@@ -103,6 +103,7 @@ impl Kind {
 pub(super) enum Direction {
     Groups,
     Members,
+    Primary,
 }
 
 // Inverse de la projection guid(). Les trois premiers champs de l’objectGUID
@@ -217,6 +218,7 @@ impl Request {
             Some(match string("key")? {
                 "groups" => Direction::Groups,
                 "members" if kind == Kind::Group => Direction::Members,
+                "primary" if kind == Kind::Group => Direction::Primary,
                 _ => return Err(BAD.into()),
             })
         } else {
@@ -315,6 +317,8 @@ impl Request {
 pub(super) use result::*;
 #[cfg(any(test, windows))]
 pub(super) mod nested;
+#[cfg(any(test, windows))]
+pub(super) mod primary;
 #[cfg(any(test, windows))]
 mod result;
 

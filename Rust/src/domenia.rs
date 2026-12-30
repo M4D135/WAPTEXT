@@ -501,6 +501,7 @@ fn rows(mut data: Value, op: &str, base: &str) -> Result<(Vec<Value>, String), S
 #[derive(Default)]
 pub struct State {
     timings: timing::Session,
+    health_sources: Option<health::live::Selection>,
     tab: &'static str,
     branches: Vec<Branch>,
     tree_page: usize,
@@ -829,6 +830,7 @@ impl State {
         let index = Index::new(hosts);
         let mut response = json!({});
         let op = field(input, "op");
+        let health_sources = self.health_sources.take();
         if op != "open" {
             self.ldap_comparison = None;
         }
@@ -840,7 +842,7 @@ impl State {
         }
         if !matches!(
             op,
-            "open" | "adRetireExport" | "adRetireDisable" | "adRetireUndo"
+            "open" | "adRetireExport" | "adRetireDisable" | "adRetireUndo" | "adRetireLeaf"
         ) {
             self.retirement = None;
         }
@@ -913,7 +915,7 @@ impl State {
             }
             "ldapSearch" | "ldapPreview" => self.ldap_search(input, query)?,
             "adRetireUnit" | "adRetireAccount" | "adRetireExport" | "adRetireDisable"
-            | "adRetireUndo" => {
+            | "adRetireUndo" | "adRetireLeaf" => {
                 response = self.retirement_action(input, &index, query)?;
             }
             "adLinkQueue" | "adLinkBoard" => response = self.links_action(input, query)?,
@@ -1007,6 +1009,9 @@ impl State {
             "adPolicy" => self.account_policy(input, query)?,
             "adPolicyCompare" => self.compare_policy(input)?,
             "adDelegation" => response["acl"] = self.read_delegation(input, query)?,
+            "adHealthLive" => {
+                response["health"] = health_sources.ok_or(STALE)?.run(input, query)?
+            }
             "adHealthCompare" => response["health"] = health::evidence::compare(input, query)?,
             "adHealth" => response["health"] = health::read(input, query)?,
             "nestedGroups" => self.nested_groups(input, query)?,
@@ -1184,6 +1189,9 @@ impl State {
             response["supervisionBridge"] = self.desk.supervision_bridge();
         }
         if let Some(values) = response.as_object_mut() {
+            self.health_sources = values
+                .get("health")
+                .and_then(health::live::Selection::capture);
             values.remove("health");
             values.remove("acl");
         }

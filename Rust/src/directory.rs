@@ -10,6 +10,7 @@ mod browse;
 pub(crate) use browse::{rdn_valid, validate_ldap_filter, LDAP_ATTRIBUTES};
 pub(crate) mod account_edit;
 pub(crate) mod group_lifecycle;
+mod leaf;
 pub(crate) mod membership;
 pub(crate) mod ou_undo;
 pub(crate) mod password;

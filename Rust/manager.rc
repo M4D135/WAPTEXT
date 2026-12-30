@@ -1,7 +1,7 @@
 1 ICON "waptext.ico"
 1 VERSIONINFO
-FILEVERSION 3,5,22,0
-PRODUCTVERSION 3,5,22,0
+FILEVERSION 3,5,23,0
+PRODUCTVERSION 3,5,23,0
 FILETYPE 1
 BEGIN
  BLOCK "StringFileInfo"
@@ -10,8 +10,8 @@ BEGIN
   BEGIN
    VALUE "FileDescription","WAPTEXT - Installation WAPT\0"
    VALUE "ProductName","WAPTEXT\0"
-   VALUE "FileVersion","3.5.22.0\0"
-   VALUE "ProductVersion","3.5-22\0"
+   VALUE "FileVersion","3.5.23.0\0"
+   VALUE "ProductVersion","3.5-23\0"
    VALUE "OriginalFilename","WAPTEXT-Gestion.exe\0"
   END
  END

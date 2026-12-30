@@ -13,16 +13,21 @@ use super::{
 };
 use time::{Date, Month, OffsetDateTime};
 
+mod options;
+pub(super) mod phones;
+pub(crate) use options::OPTIONS;
+
 pub(super) const STALE:&str="Objet, valeur ou contrôleur modifié. Relisez la fiche avant de préparer une nouvelle intervention.";
 const INVALID: &str =
     "Modification non autorisée ou incomplète. Reprenez l’aperçu depuis l’annuaire.";
 const DATE: &str =
     "Choisissez la dernière date d’accès autorisée, aujourd’hui ou plus tard, en UTC.";
 const UNCHANGED: &str = "La valeur demandée est déjà en place. Aucune intervention à effectuer.";
-pub(crate) const ACTIONS: [(&str, &str); 9] = [
+pub(crate) const ACTIONS: [(&str, &str); 10] = [
     ("prepareOuDelete", "ouDelete"),
     ("prepareUserMove", "userMove"),
     ("prepareGroupMove", "groupMove"),
+    ("prepareAccountHarden", "accountHarden"),
     ("prepareAccountEnforceExpiry", "accountEnforceExpiry"),
     ("prepareDirectoryEdit", "directoryEdit"),
     ("prepareAccountDisable", "accountDisable"),
@@ -31,6 +36,10 @@ pub(crate) const ACTIONS: [(&str, &str); 9] = [
     ("prepareOuCreate", "ouCreate"),
 ];
 pub(crate) fn operation(op: &str) -> Option<&'static str> {
+    if op == "leafDelete" {
+        return Some("leafDelete");
+    }
+
     ACTIONS
         .iter()
         .find(|(prep, action)| op == *prep || op == *action)
@@ -77,6 +86,35 @@ pub(crate) const FIELDS: &[(&str, &str, &str, usize, &[&str])] = &[
         64,
         &["user"],
     ),
+    ("mobile", "Mobile professionnel", "mobile", 64, &["user"]),
+    (
+        "fax",
+        "Télécopie professionnelle",
+        "facsimileTelephoneNumber",
+        64,
+        &["user"],
+    ),
+    (
+        "otherPhone",
+        "Autres téléphones",
+        "otherTelephone",
+        phones::LIMIT,
+        &["user"],
+    ),
+    (
+        "otherMobile",
+        "Autres mobiles",
+        "otherMobile",
+        phones::LIMIT,
+        &["user"],
+    ),
+    (
+        "otherFax",
+        "Autres télécopies",
+        "otherFacsimileTelephoneNumber",
+        phones::LIMIT,
+        &["user"],
+    ),
     ("mail", "Courriel professionnel", "mail", 254, &["user"]),
     (
         "manager",
@@ -94,6 +132,12 @@ pub(crate) const FIELDS: &[(&str, &str, &str, usize, &[&str])] = &[
     ),
     ("location", "Emplacement", "location", 128, &["computer"]),
 ];
+pub(crate) fn ldap_guid(id: &str) -> Option<String> {
+    browse::object_guid(id)
+        .ok()
+        .map(|bytes| browse::identifiers::escaped(&bytes))
+}
+
 pub(super) fn profile_fields() -> impl Iterator<Item = (&'static str, &'static str)> {
     FIELDS
         .iter()
@@ -110,6 +154,12 @@ pub(super) fn profile_fields() -> impl Iterator<Item = (&'static str, &'static s
                     | "postal"
             )
         })
+        .map(|f| (f.0, f.2))
+}
+pub(super) fn contact_fields() -> impl Iterator<Item = (&'static str, &'static str)> {
+    FIELDS
+        .iter()
+        .filter(|f| matches!(f.0, "mobile" | "fax") || phones::multiple(f.2))
         .map(|f| (f.0, f.2))
 }
 pub(crate) fn address_fields(
@@ -137,14 +187,65 @@ fn validate_profile(key: &str, value: &str) -> Result<()> {
     Ok(())
 }
 
-pub(crate) fn eligible_distribution(row: &Value) -> bool {
+fn ordinary_type(value: &Value) -> Option<i32> {
+    value["groupType"]
+        .as_i64()
+        .and_then(|n| i32::try_from(n).ok())
+        .filter(|n| super::group_lifecycle::group_label(*n).is_some())
+}
+fn visible_members(v: &Value) -> Option<Vec<&str>> {
+    let rows = v["members"].as_array().filter(|a| a.len() <= 500)?;
+    let names: Vec<&str> = rows
+        .iter()
+        .map(|n| n.as_str().filter(|s| browse::in_scope(s, true)))
+        .collect::<Option<_>>()?;
+    names
+        .windows(2)
+        .all(|w| w[0].to_lowercase() < w[1].to_lowercase())
+        .then_some(names)
+}
+pub(crate) fn movable_group(row: &Value) -> bool {
     row["kind"] == "group"
         && field(row, "localWarning").is_empty()
-        && matches!(row["groupType"].as_i64(), Some(2 | 4 | 8))
+        && ordinary_type(row).is_some()
         && row["groupsPartial"] == false
         && row["membersPartial"] == false
         && row["groups"].as_array().is_some_and(Vec::is_empty)
-        && row["members"].as_array().is_some_and(Vec::is_empty)
+        && visible_members(row).is_some_and(|members| {
+            (ordinary_type(row).is_some_and(|ty| ty > 0) && members.is_empty())
+                || field(row, "usnChanged").parse::<u64>().is_ok_and(|n| n > 0)
+        })
+}
+pub(crate) fn same_group(row: &Value, dest: &Value) -> bool {
+    movable_group(row)
+        && row["groupType"] == dest["groupType"]
+        && if dest.get("members").is_some() {
+            row["members"] == dest["members"]
+        } else {
+            row["members"].as_array().is_some_and(Vec::is_empty)
+                && dest["groupType"].as_i64().is_some_and(|t| t > 0)
+        }
+}
+
+// AD reçoit un nom littéral et un chemin échappé séparément. La même
+// construction sert à vérifier la création, conserver le reçu et annuler.
+pub(super) fn unit_name(name: &str) -> bool {
+    safe(name, 64)
+        && name == name.trim()
+        && !name.starts_with('#')
+        && !name.ends_with('.')
+        && name.chars().any(char::is_alphanumeric)
+        && !name.contains(['=', '\\'])
+}
+pub(super) fn unit_dn(name: &str, parent: &str) -> String {
+    let mut dn = String::from("OU=");
+    for c in name.chars() {
+        if matches!(c, ',' | '+' | ';' | '<' | '>' | '"') {
+            dn.push('\\')
+        }
+        dn.push(c);
+    }
+    format!("{dn},{parent}")
 }
 
 pub(crate) fn expiry_normalization(flags: u32) -> bool {
@@ -164,7 +265,9 @@ pub(super) struct Destination<'a> {
     pub(super) dn: &'a str,
     pub(super) rdn: String,
     pub(super) name: &'a str,
-    pub(super) distribution: Option<u32>,
+    pub(super) group_type: Option<i32>,
+    pub(super) members: Vec<&'a str>,
+    pub(super) version: Option<u64>,
 }
 impl Destination<'_> {
     pub(super) fn path(&self) -> String {
@@ -177,6 +280,7 @@ pub(super) struct Plan<'a> {
     pub(super) require_parent_denial: bool,
     pub(super) address: Vec<(&'static str, &'static str, &'a str)>,
     pub(super) normalizing: bool,
+    pub(super) hardening: bool,
     pub(super) destination: Option<Destination<'a>>,
     pub(super) dn: &'a str,
     pub(super) id: &'a str,
@@ -290,7 +394,14 @@ impl<'a> Plan<'a> {
                     "DirectoryEdit"
                 }
             || o.as_object().map(|m| m.len()) != Some(5)
-            || !safe(value, 256)
+            || !safe(
+                value,
+                if op == "directoryEdit" {
+                    phones::LIMIT
+                } else {
+                    256
+                },
+            )
             || value != value.trim()
             || !safe(get(o, "name")?, 256)
             || !safe(get(o, "account")?, 256)
@@ -309,11 +420,11 @@ impl<'a> Plan<'a> {
             if kind != "ou"
                 || o["account"] != ""
                 || clear
-                || !segment(name, true)
+                || !unit_name(name)
                 || name.trim() != name
                 || !dn.get(..3).is_some_and(|s| s.eq_ignore_ascii_case("OU="))
                 || !(guid(id) || id.is_empty() && dn.eq_ignore_ascii_case(&active().scope))
-                || !browse::in_scope(&format!("OU={name},{dn}"), false)
+                || !browse::in_scope(&unit_dn(name, dn), false)
             {
                 return Err(
                     "Choisissez une unité gérée et un nom simple de 1 à 64 caractères.".into(),
@@ -348,16 +459,20 @@ impl<'a> Plan<'a> {
                 (format!("CN={value}"), value)
             };
             let ou = |s: &str| s.get(..3).is_some_and(|s| s.eq_ignore_ascii_case("OU="));
-            let distribution = if op == "groupMove" {
-                let ty = dest["groupType"]
-                    .as_u64()
-                    .filter(|n| matches!(n, 2 | 4 | 8))
-                    .ok_or(INVALID)?;
-                Some(ty as u32)
+            let mut members = Vec::new();
+            let mut version = None;
+            let group_type = if op == "groupMove" {
+                let ty = ordinary_type(dest).ok_or(INVALID)?;
+                if ty < 0 || dest.get("members").is_some() {
+                    members = visible_members(dest).ok_or(INVALID)?;
+                    version = Some(dest["version"].as_u64().filter(|n| *n > 0).ok_or(INVALID)?);
+                }
+                Some(ty)
             } else {
                 None
             };
-            if dest.as_object().map(|m| m.len()) != Some(2 + usize::from(distribution.is_some()))
+            if dest.as_object().map(|m| m.len())
+                != Some(2 + usize::from(group_type.is_some()) + 2 * usize::from(version.is_some()))
                 || !guid(dest_id)
                 || dest_id.eq_ignore_ascii_case(id)
                 || !ou(source)
@@ -375,7 +490,9 @@ impl<'a> Plan<'a> {
                 dn: dest_dn,
                 rdn,
                 name: next_name,
-                distribution,
+                group_type,
+                members,
+                version,
             })
         } else {
             None
@@ -394,6 +511,9 @@ impl<'a> Plan<'a> {
                 }
                 if !clear {
                     validate_profile(key, value)?;
+                    if phones::multiple(attribute) {
+                        phones::canonical(value)?;
+                    }
                     match key {
                         "manager" | "managedBy" if !segment(value, false) => {
                             return Err(
@@ -403,12 +523,7 @@ impl<'a> Plan<'a> {
                         "mail" if !valid_mail(value) => {
                             return Err("Adresse de messagerie professionnelle incorrecte.".into())
                         }
-                        "phone"
-                            if !value.chars().any(|c| c.is_ascii_digit())
-                                || !value
-                                    .chars()
-                                    .all(|c| c.is_ascii_digit() || " +.-()".contains(c)) =>
-                        {
+                        "phone" | "mobile" | "fax" if !phones::number(value) => {
                             return Err("Numéro professionnel incorrect.".into())
                         }
                         _ => (),
@@ -428,14 +543,15 @@ impl<'a> Plan<'a> {
             "accountForceChange" if kind == "user" && empty && !clear => {
                 ("pwdLastSet", "Exiger un nouveau mot de passe")
             }
+            "accountHarden" if kind == "user" && !clear => {
+                ("userAccountControl", options::describe(value)?.0)
+            }
             "accountEnforceExpiry" if kind == "user" && empty && !clear => (
                 "userAccountControl",
                 "Rétablir l’expiration normale du mot de passe",
             ),
             "userMove" if kind == "user" && !clear => ("name", "Déplacer l’utilisateur"),
-            "groupMove" if kind == "group" && !clear && empty => {
-                ("name", "Déplacer le groupe de distribution")
-            }
+            "groupMove" if kind == "group" && !clear && empty => ("name", "Déplacer le groupe"),
             "ouCreate" => ("ou", "Créer une unité d’organisation"),
             _ => return Err(INVALID.into()),
         };
@@ -443,6 +559,7 @@ impl<'a> Plan<'a> {
             require_parent_denial,
             address,
             normalizing: op == "accountEnforceExpiry",
+            hardening: op == "accountHarden",
             destination,
             object,
             dn,
@@ -471,7 +588,12 @@ impl<'a> Plan<'a> {
                             && n.parse::<u64>().is_ok_and(|v| v > 0)
                     })
                 || if let Some(ref dest) = plan.destination {
-                    linked != dest.id || link != dest.dn || before != name
+                    linked != dest.id
+                        || link != dest.dn
+                        || before != name
+                        || dest.version.is_some_and(|ver| {
+                            !field(snapshot, "stamp").ends_with(&format!(":{ver}"))
+                        })
                 } else if plan.linked() {
                     !guid(linked)
                         || linked.eq_ignore_ascii_case(id)
@@ -495,6 +617,12 @@ impl<'a> Plan<'a> {
                         && clear
                 {
                     return Err(UNCHANGED.into());
+                }
+                if phones::multiple(attribute) {
+                    if phones::canonical(before)? != before {
+                        return Err(STALE.into());
+                    }
+                    phones::delta(before, &after)?;
                 }
                 if attribute == "pwdLastSet" && filetime(before).is_none() {
                     return Err(STALE.into());
@@ -525,7 +653,9 @@ impl<'a> Plan<'a> {
                     self.before(),
                     if kind == Kind::Computer { "515" } else { "513" },
                 )?;
-                if self.normalizing {
+                if self.hardening {
+                    options::after(self.value, flags)
+                } else if self.normalizing {
                     if kind != Kind::User || !expiry_normalization(flags) {
                         return Err("Compte spécial ou mot de passe déjà soumis à une échéance. Relisez la fiche.".into());
                     }
@@ -545,6 +675,7 @@ impl<'a> Plan<'a> {
                     expiry(self.value, OffsetDateTime::now_utc())
                 }
             }
+            attr if phones::multiple(attr) => phones::canonical(self.value),
             _ if self.linked() => Ok(field(self.snapshot, "link").to_string()),
             _ => Ok(self.value.into()),
         }
@@ -552,6 +683,9 @@ impl<'a> Plan<'a> {
 }
 
 pub(crate) fn preview(mut req: Value, read: &mut dyn FnMut(&Value) -> Data) -> Data {
+    if req["operation"] == "leafDelete" {
+        return super::leaf::preview(req, read);
+    }
     if req["operation"] == "ouDelete" {
         return super::ou_undo::preview(req, read);
     }
@@ -564,6 +698,9 @@ pub(crate) fn preview(mut req: Value, read: &mut dyn FnMut(&Value) -> Data) -> D
 }
 
 pub(crate) fn question(req: &Value) -> Result<String> {
+    if req["operation"] == "leafDelete" {
+        return super::leaf::question(req);
+    }
     if req["operation"] == "ouDelete" {
         return super::ou_undo::question(req);
     }
@@ -585,8 +722,14 @@ pub(crate) fn question(req: &Value) -> Result<String> {
         return Ok(format!("Créer l’unité « {} » ?\nDans {}{note}\n\nL’unité sera vide. Les droits et stratégies hérités peuvent s’appliquer aux futurs objets. {check} Aucune permission ne sera modifiée. Les protections seront vérifiées après création.",p.name,p.dn));
     };
     if let Some(ref dest) = p.destination {
-        if dest.distribution.is_some() {
-            return Ok(format!("Déplacer le groupe de distribution vide « {} » ({}) ?\nDepuis {}\nVers {}\n\nNom, type et identifiant conservés. Les permissions héritées et les références à l’ancien chemin peuvent changer. Vérifiez la destination.",p.name,target.account,p.dn,dest.path()));
+        if let Some(ty) = dest.group_type {
+            let category = if ty < 0 { "sécurité" } else { "distribution" };
+            let summary = if dest.members.is_empty() {
+                "vide".into()
+            } else {
+                format!("avec {} membre(s)", dest.members.len())
+            };
+            return Ok(format!("Déplacer le groupe de {category} {summary} « {} » ({}) ?\nDepuis {}\nVers {}\n\nNom, type et identifiant conservés. Les permissions héritées et les références à l’ancien chemin peuvent changer. Vérifiez la destination.",p.name,target.account,p.dn,dest.path()));
         }
         let effect = if p.value.is_empty() {
             "Le nom sera conservé.".into()
@@ -597,6 +740,7 @@ pub(crate) fn question(req: &Value) -> Result<String> {
     }
     let next = p.after()?;
     let diff=match p.attribute{
+        "userAccountControl" if p.hardening => format!("Seule cette option de sécurité sera modifiée. {}\nIndicateurs avant · {}\nIndicateurs après · {}", options::describe(p.value)?.1, p.before(), next),
         "userAccountControl" if p.normalizing=>"Exemption d’expiration active → retrait de cette seule exemption. La stratégie du domaine s’appliquera. Si le mot de passe est ancien, le changement peut être exigé immédiatement et des accès interrompus. Vérifiez la disponibilité de l’utilisateur.".into(),
         "userAccountControl"=>"Compte actif → désactivé. Les nouvelles connexions peuvent être bloquées et les services interrompus. Les sessions existantes peuvent rester ouvertes.".into(),
         "pwdLastSet"=>"Le changement de mot de passe sera obligatoire à la prochaine connexion. Vérifiez que l’utilisateur peut le changer. Les accès distants et services peuvent être bloqués.".into(),
@@ -611,6 +755,9 @@ pub(crate) fn question(req: &Value) -> Result<String> {
 
 impl Directory {
     pub(crate) fn inspect_edit(&self, req: &Value, stop: &(dyn Fn() -> bool + Sync)) -> Data {
+        if req["operation"] == "leafDelete" {
+            return self.leaf_operation(req, true, stop);
+        }
         if req["operation"] == "ouDelete" {
             return self.inspect_undo(req, stop);
         }
@@ -624,6 +771,10 @@ impl Directory {
         stop: &(dyn Fn() -> bool + Sync),
     ) -> Data {
         self.clear_plans();
+
+        if req["operation"] == "leafDelete" {
+            return self.recorded(item, |dir| dir.leaf_operation(req, false, stop));
+        }
         if req["operation"] == "ouDelete" {
             return self.undo_ou(req, item, stop);
         }
@@ -631,7 +782,7 @@ impl Directory {
         if plan.object.is_none() {
             item["id"] = json!("");
             item["parentId"] = plan.snapshot["id"].clone();
-            item["dn"] = json!(format!("OU={},{}", plan.name, plan.dn));
+            item["dn"] = json!(unit_dn(plan.name, plan.dn));
         }
         if let Some(ref dest) = plan.destination {
             item["destination"] = json!(dest.dn);
@@ -695,15 +846,15 @@ pub(crate) fn matches_detail(req: &Value, row: &Value) -> bool {
         return row["dn"] == dest.path()
             && row["name"] == dest.name
             && dest
-                .distribution
-                .is_none_or(|ty| eligible_distribution(row) && row["groupType"] == ty);
+                .group_type
+                .is_none_or(|_| same_group(row, &req["destination"]));
     }
     if row["dn"] != p.dn || row["name"] != p.name {
         return false;
     }
     match p.attribute {
         "userAccountControl" => {
-            row["enabled"] == p.normalizing
+            row["enabled"] == (p.normalizing || p.hardening)
                 && (!p.normalizing || row["pwdNever"] == false)
                 && row["flags"]
                     .as_u64()
@@ -728,6 +879,82 @@ mod tests {
          "snapshot":{"id":GUID,"stamp":format!("{SECOND}:100"),"before":before,"link":"","linkedId":""},
          "field":key,"value":value,"clear":false})
     }
+    #[test]
+    fn phone_lists_preserve_other_values_and_never_clear_a_whole_collection() {
+        for (key, attr) in [
+            ("otherPhone", "otherTelephone"),
+            ("otherMobile", "otherMobile"),
+            ("otherFax", "otherFacsimileTelephoneNumber"),
+        ] {
+            let req = change("directoryEdit", key, "01 ; 02", "03; 02");
+            let mut hidden = req.clone();
+            hidden["snapshot"]["before"] = json!("02 ; 01");
+            assert!(question(&hidden).is_err());
+            let mut invalid_kind = req.clone();
+            invalid_kind["object"]["kind"] = json!("group");
+            assert!(question(&invalid_kind).is_err());
+            let plan = Plan::parse(&req, false).unwrap();
+            assert_eq!(plan.attribute, attr);
+            let next = plan.after().unwrap();
+            assert_eq!(next, "02 ; 03");
+            assert_eq!(phones::delta(plan.before(), &next).unwrap(), ("01", "03"));
+            let mut row = req["object"].clone();
+            row[key] = json!("02 ; 03");
+            assert!(matches_detail(&req, &row));
+            row[key] = json!("03");
+            assert!(!matches_detail(&req, &row));
+            for value in [
+                "04 ; 05",
+                "01 ; 01",
+                ";",
+                "02; 01",
+                "a",
+                "01 ; ; 02",
+                "03\n",
+            ] {
+                assert!(question(&change("directoryEdit", key, "01 ; 02", value)).is_err());
+            }
+            let mut clear = change("directoryEdit", key, "01 ; 02", "");
+            clear["clear"] = json!(true);
+            assert!(question(&clear).is_err());
+            clear["snapshot"]["before"] = json!("01");
+            assert!(question(&clear).is_ok());
+        }
+        assert_eq!(phones::delta("01 ; 02", "02").unwrap(), ("01", ""));
+        assert_eq!(phones::delta("02", "01 ; 02").unwrap(), ("", "01"));
+        assert!(phones::ordered((0..17).map(|_| "00").collect()).is_err());
+        assert!(phones::ordered(vec!["01", "06;07"]).is_err());
+    }
+
+    #[test]
+    fn option_verification_requires_exactly_the_proposed_flags() {
+        let req = change("accountHarden", "", "512", "sensitive");
+        let question_text = question(&req).unwrap();
+        assert!(question_text.contains("Interdire la délégation"));
+        assert!(question_text.contains("perdre leurs accès"));
+        let mut row = req["object"].clone();
+        row["flags"] = json!(0x100200);
+        row["enabled"] = json!(true);
+        assert!(matches_detail(&req, &row));
+        for other in [512, 0x110200, 0x100202] {
+            row["flags"] = json!(other);
+            assert!(!matches_detail(&req, &row));
+        }
+        for (field, value) in [
+            ("field", json!("userAccountControl")),
+            ("value", json!("512")),
+            ("clear", json!(true)),
+            ("flags", json!(512)),
+        ] {
+            let mut invalid = req.clone();
+            invalid[field] = value;
+            assert!(question(&invalid).is_err());
+        }
+        let mut computer = req;
+        computer["object"]["kind"] = json!("computer");
+        assert!(question(&computer).is_err());
+    }
+
     #[test]
     fn profile_corrections_are_typed_and_confirmed_on_the_same_card() {
         for (field, attr) in profile_fields() {
@@ -793,6 +1020,54 @@ mod tests {
         }
     }
 
+    #[test]
+    fn move_preserves_each_member_and_rejects_foreign_or_duplicate_names() {
+        let mut req = change("groupMove", "", "Exemple", "");
+        let scope = &active().scope;
+        let dest = format!("OU=Cible,{scope}");
+        let member = format!("CN=Lecture,{scope}");
+        req["object"]["kind"] = json!("group");
+        req["destination"] = json!({"dn":dest,"id":SECOND,"groupType":-2147483646i32,"members":[member],"version":100});
+        req["snapshot"]["link"] = json!(dest);
+        req["snapshot"]["linkedId"] = json!(SECOND);
+        let text = question(&req).unwrap();
+        assert!(
+            text.contains("sécurité") && text.contains("1 membre") && !text.contains("CN=Lecture")
+        );
+        let mut row = req["object"].clone();
+        row["dn"] = json!(format!("CN=Exemple,{dest}"));
+        row["groups"] = json!([]);
+        row["members"] = json!([member]);
+        row["membersPartial"] = json!(false);
+        row["groupsPartial"] = json!(false);
+        row["groupType"] = json!(-2147483646i32);
+        row["usnChanged"] = json!("101");
+        assert!(matches_detail(&req, &row));
+        row["members"] = json!([]);
+        assert!(!matches_detail(&req, &row));
+        for v in [
+            json!([member, member]),
+            json!(["CN=Objet,DC=invalid"]),
+            json!([0]),
+            Value::Null,
+        ] {
+            req["destination"]["members"] = v;
+            assert!(question(&req).is_err())
+        }
+    }
+    #[test]
+    fn literal_unit_names_keep_the_parent_and_are_escaped_once() {
+        let base = &active().scope;
+        let name = "Accueil, étage + 1";
+        assert!(unit_name(name));
+        let dn = unit_dn(name, base);
+        assert!(browse::in_scope(&dn, false));
+        assert_eq!(super::super::split_dn(&dn).unwrap().1, base);
+        assert!(dn.starts_with(r"OU=Accueil\, étage \+ 1,"));
+        for bad in ["#code", "Autre,OU=Test", "..", "A\\,B", "Fin "] {
+            assert!(!unit_name(bad))
+        }
+    }
     #[test]
     fn moving_distribution_groups_requires_empty_direct_relations_and_the_same_type() {
         let mut req = change("groupMove", "", "Exemple", "");

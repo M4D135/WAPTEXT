@@ -14,7 +14,8 @@ pub(super) fn panel(out: &mut String, row: &Value) {
                 ("manager", "Lien d’annuaire · saisir l’identifiant Windows")
             }
             "mail" => (key, "Courriel professionnel"),
-            "phone" => (key, "Téléphone · chiffres et séparateurs"),
+            "phone" | "mobile" | "fax" => (key, "Téléphone · chiffres et séparateurs"),
+            "otherPhone" | "otherMobile" | "otherFax" => (key, "Liste de 16 numéros maximum séparés par des points-virgules. Un ajout, retrait ou remplacement à la fois"),
             _ => (key, "Texte Unicode"),
         };
         let observed = field(row, source);
@@ -43,29 +44,51 @@ pub(super) fn inventory(out: &mut String, row: &Value) {
     let kind = field(row, "kind");
     out.push_str(
         r#"<details class="ad-technical"><summary>Attributs techniques de la fiche</summary>
-        <small>Lecture seule. Une valeur absente peut être masquée par les droits du compte. Les dates suivent le format de la fiche.</small>
-        <dl class="ws-grid">"#,
+        <small>Seuls les attributs autorisés de la fiche sont présentés. Une valeur absente peut être masquée par les droits du compte. Les dates suivent le format de la fiche.</small>
+        <div class="ws-scroll"><table><thead><tr><th>Attribut LDAP</th><th>Champ</th><th>Valeur observée</th><th>Limite de saisie</th></tr></thead><tbody>"#,
     );
-    for (attribute, source) in [
-        ("objectGUID", "id"),
-        ("distinguishedName", "dn"),
-        ("sAMAccountName", "account"),
-        ("userPrincipalName", "upn"),
-        ("dNSHostName", "dns"),
-        ("whenChanged", "changed"),
-        ("accountExpires", "accountUntil"),
-        ("pwdLastSet", "pwdSetAt"),
+    for (attribute, source, label) in [
+        ("objectGUID", "id", "Identité"),
+        ("distinguishedName", "dn", "Chemin"),
+        ("sAMAccountName", "account", "Compte"),
+        ("userPrincipalName", "upn", "Connexion"),
+        ("dNSHostName", "dns", "Nom DNS"),
+        ("operatingSystem", "os", "Système"),
+        ("whenChanged", "changed", "Dernière modification"),
+        (
+            "lastLogonTimestamp",
+            "lastLogonApprox",
+            "Dernière connexion approximative",
+        ),
+        ("accountExpires", "accountUntil", "Échéance du compte"),
+        ("pwdLastSet", "pwdSetAt", "Dernier mot de passe"),
+        (
+            "msDS-UserPasswordExpiryTimeComputed",
+            "pwdUntil",
+            "Échéance du mot de passe",
+        ),
     ] {
         let value = field(row, source);
         if !value.is_empty() {
             let _ = write!(
                 out,
-                "<div><dt><code>{attribute}</code></dt><dd>{}</dd></div>",
+                r#"<tr><th scope="row"><code>{attribute}</code></th><td>{label}</td><td>{}</td><td>Lecture</td></tr>"#,
                 e(value)
             );
         }
     }
-    out.push_str(r#"</dl><div class="ws-scroll"><table><thead><tr><th>Attribut LDAP</th><th>Champ</th><th>Valeur observée</th><th>Limite de saisie</th></tr></thead><tbody>"#);
+    if let Some(hex) = edits::ldap_guid(field(row, "id")) {
+        let _ = write!(
+            out,
+            r#"<tr><th scope="row"><code>objectGUID</code></th><td>Octets LDAP</td><td>{hex}</td><td>Lecture</td></tr>"#
+        );
+    }
+    if let Some(flags) = row["flags"].as_u64().and_then(|n| u32::try_from(n).ok()) {
+        let _ = write!(
+            out,
+            r#"<tr><th scope="row"><code>userAccountControl</code></th><td>Indicateurs</td><td>{flags} · 0x{flags:08X}</td><td>Lecture</td></tr>"#
+        );
+    }
     for &(key, label, attr, max, kinds) in edits::FIELDS {
         if !kinds.contains(&kind) {
             continue;
@@ -88,6 +111,15 @@ pub(super) fn inventory(out: &mut String, row: &Value) {
         );
     }
     out.push_str("</tbody></table></div></details>");
+}
+
+#[test]
+fn binary_guid_uses_directory_order_without_accepting_arbitrary_bytes() {
+    assert_eq!(
+        edits::ldap_guid("01020304-0506-0708-090a-0b0c0d0e0f10").as_deref(),
+        Some(r"\04\03\02\01\06\05\08\07\09\0a\0b\0c\0d\0e\0f\10")
+    );
+    assert!(edits::ldap_guid("<hex>").is_none());
 }
 
 #[test]

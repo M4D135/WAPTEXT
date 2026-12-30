@@ -43,6 +43,7 @@ function bridge(views){
    function reply(data){setTimeout(()=>callbacks.forEach(f=>f({data:{action,data,ok:true}})),8)}
    if(action==='Init')return reply({api:false,page:'Annuaire',accounts:[],active:'',local:'LAB',target:''});
    if(action==='SaveStyle')return reply({style:req.style});
+   if(action==='Copy'){window.attributeText=req.text;return reply({})}
    if(action==='Studio'&&module==='Annuaire'){
     if(views.groupTest&&!Object.hasOwn(labels,form.op)){
      const next={open:'groupOu',prepareGroupCreate:'groupCreatePlan',prepareGroupDelete:'groupDeletePlan',
@@ -219,6 +220,27 @@ function bridge(views){
    assert.equal(await shown.getAttribute('data-attr'),name);
    assert.equal(await editForm.locator('[name=value]').getAttribute('maxlength'),await shown.getAttribute('data-limit'))
   }
+  const tech=page.locator('#Annuaire .ad-technical');
+  await tech.locator('summary').click();
+  const attrSort=tech.locator('thead th').first();
+  for(const order of ['ascending','descending']){
+   await attrSort.locator('button').click();
+   assert.equal(await attrSort.getAttribute('aria-sort'),order)
+  }
+  await tech.locator('input[type=search]').fill('otherMobile');
+  assert.equal(await tech.locator('tbody tr:visible').count(),1);
+  await tech.getByText('Copier les lignes visibles').click();
+  await page.waitForFunction(()=>window.attributeText&&!wxBusy());
+  assert.match(await page.evaluate(()=>attributeText),/^otherMobile · /);
+  assert.doesNotMatch(await page.evaluate(()=>attributeText),/Corriger|objectGUID/);
+  await tech.getByRole('button',{name:'Corriger otherMobile'}).click();
+  assert.equal(await editForm.locator('[name=field]').inputValue(),'otherMobile');
+  assert(await editForm.locator('[name=value]').evaluate(n=>n.maxLength>256&&n===document.activeElement));
+  assert.equal(await page.locator('#Annuaire .ad-accountHarden dt').count(),9);
+  assert.equal(await page.locator('#Annuaire .ad-accountHarden option[value=sensitive]').count(),1);
+  assert.equal(await page.locator('#Annuaire .ad-accountHarden option[value=preauth]').count(),0);
+  await tech.locator('summary').click();
+  await editForm.locator('xpath=..').locator(':scope > summary').click();
   assert.equal(await page.locator('#Annuaire [data-op=accountEnable]').count(),0);
   for(const approved of [false,true]){
    await unlock.click();await page.waitForSelector('#confirmDialog[open]');
@@ -241,6 +263,37 @@ function bridge(views){
   const action=op=>page.locator('#Annuaire [data-op="'+op+'"]');
   const read=op=>call({op},()=>action(op).click());
   const prefs=disabled=>page.evaluate(disabled=>dispatchEvent(new CustomEvent('wxPrefs',{detail:{disabled}})),disabled);
+  // L’aide des droits est autonome, filtre et copie les seules lignes affichées.
+  const matrix=page.locator('#Annuaire .ad-rights');
+  const matrixCalls=await page.evaluate(()=>sent.length);
+  await matrix.locator(':scope > summary').click();
+  const gateRow=matrix.locator('tbody tr[data-key="adHealth adHealthLive"]');
+  await prefs(['adHealth']);
+  assert.equal(await gateRow.locator('td').last().textContent(),'Masquée');
+  await prefs([]);
+  assert.equal(await gateRow.locator('td').last().textContent(),'Activée');
+  await matrix.locator('input').fill('replication');
+  assert.equal(await matrix.locator('tbody tr:visible').count(),1);
+  await matrix.getByRole('button',{name:'Copier le CSV visible'}).click();
+  await page.waitForFunction(()=>window.attributeText?.includes('réplication')&&!wxBusy());
+  const csv=await page.evaluate(()=>attributeText);
+  assert.equal(csv.split('\r\n').length,2);
+  assert(csv.startsWith('"Opération";"Famille";"Effet"'));
+  assert(csv.includes('NTDS')&&!csv.includes('Désactiver un compte'));
+  await matrix.getByRole('button',{name:'Réinitialiser les filtres'}).click();
+  await matrix.locator('select').first().selectOption('Annuaire');
+  await matrix.locator('select').last().selectOption('Suppression');
+  assert(await matrix.locator('tbody tr:visible').count()>=3);
+  assert(await matrix.locator('tbody tr:visible').evaluateAll(list=>list.every(r=>r.cells[2].textContent==='Suppression')));
+  await matrix.locator('thead th').first().locator('button').click();
+  assert.equal(await matrix.locator('thead th').first().getAttribute('aria-sort'),'ascending');
+  await matrix.locator('input').fill('aucune opération correspondante');
+  assert(await matrix.getByRole('button',{name:'Copier le CSV visible'}).isDisabled());
+  await prefs(['adRights']);
+  assert(await matrix.isHidden());
+  await prefs([]);
+  await matrix.locator(':scope > summary').click();
+  assert.equal(await page.evaluate(()=>sent.length),matrixCalls);
   const switches=['ldapSearch','groupAdd','groupRemove','passwordChange','passwordReset'];
   await page.evaluate(()=>document.getElementById('wxFeatures').open=true);
   await page.waitForFunction(()=>document.querySelector('[data-feature=ldapSearch]'));

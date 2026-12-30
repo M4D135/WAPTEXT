@@ -6,16 +6,25 @@ pub(super) use lockouts_reader::{health_root, lockout_target};
 pub(super) mod account_edit;
 pub(super) mod group_lifecycle;
 pub(super) mod membership;
+pub(super) mod leaf;
 pub(super) mod ou_undo;
 pub(super) mod password;
 pub(super) mod policy;
 pub(crate) mod reader;
 mod recovery;
+mod primary_members;
 use reader::{ok, Entry, Session, Values, INVALID};
 use std::ptr::null_mut;
 use windows::core::HSTRING;
 use windows::Win32::Networking::Ldap::*;
 use zeroize::Zeroize;
+
+#[derive(PartialEq, Eq)]
+enum LinkPage {
+    End,
+    More,
+    Omitted,
+}
 
 struct Binary(*mut *mut LDAP_BERVAL);
 impl Drop for Binary {
@@ -77,30 +86,34 @@ impl Entry {
         }
     }
     fn card_groups(&self) -> card::Groups {
-        self.relations("memberOf")
+        self.first_links("memberOf").0
     }
-    // La fiche courante reste une lecture rapide, limitée à la première tranche.
-    fn relations(&self, attr: &str) -> card::Groups {
-        let (mut groups, more) = self.relation_range(attr, 0);
-        groups.partial |= more;
-        groups
+    // Le booléen ne prouve pas l'absence de liens. Seul un filtre BASE
+    // concordant peut confirmer l'omission sur la même révision.
+    fn first_links(&self, attr: &str) -> (card::Groups, bool) {
+        let (mut groups, page) = self.relation_range(attr, 0);
+        groups.partial |= page == LinkPage::More;
+        (groups, page == LinkPage::Omitted)
     }
     // Une valeur absente peut aussi provenir des droits de lecture. Ne jamais
     // traiter la projection sans suffixe comme une tranche de continuation.
-    fn relation_range(&self, attr: &str, start: usize) -> (card::Groups, bool) {
+    fn relation_range(&self, attr: &str, start: usize) -> (card::Groups, LinkPage) {
         let last = format!("{attr};range={start}-*");
         let page = format!("{attr};range={start}-{}", start + card::GROUP_LIMIT - 1);
         let mut groups = card::Groups::default();
+        let mut omitted = start == 0;
         let names = [(last.as_str(), false), (page.as_str(), true), (attr, false)];
         for (attr, more) in names.into_iter().take(if start == 0 { 3 } else { 2 }) {
             unsafe {
                 let ptr = ldap_get_valuesW(self.0, self.1, &HSTRING::from(attr));
                 if ptr.is_null() {
+                    omitted &= self.missing::<()>().is_ok();
                     continue;
                 }
                 let values = Values(ptr);
                 let count = ldap_count_valuesW(Some(values.0.cast())) as usize;
                 if count == 0 {
+                    omitted = false;
                     continue;
                 }
                 groups.partial = count > card::GROUP_LIMIT || (more && count != card::GROUP_LIMIT);
@@ -115,11 +128,21 @@ impl Entry {
                         Err(_) => groups.partial = true,
                     }
                 }
-                return (groups, more && count == card::GROUP_LIMIT);
+                let page = if more && count == card::GROUP_LIMIT {
+                    LinkPage::More
+                } else {
+                    LinkPage::End
+                };
+                return (groups, page);
             }
         }
         groups.partial = true;
-        (groups, false)
+        let page = if omitted {
+            LinkPage::Omitted
+        } else {
+            LinkPage::End
+        };
+        (groups, page)
     }
     fn guid(&self) -> Result<[u8; 16]> {
         let bytes = self.bytes("objectGUID")?.ok_or(INVALID)?;
@@ -452,6 +475,7 @@ pub(super) fn browse(request: &browse::Request, stop: &(dyn Fn() -> bool + Sync)
         let attr = match direction {
             browse::Direction::Groups => "memberOf",
             browse::Direction::Members => "member",
+            browse::Direction::Primary => return primary_members::read(&session, request, stop),
         };
         let check = || {
             if stop() {
@@ -472,6 +496,9 @@ pub(super) fn browse(request: &browse::Request, stop: &(dyn Fn() -> bool + Sync)
             let upward = start == 0 && direction == browse::Direction::Groups;
             if upward {
                 keys.push("objectSid");
+                if kind == browse::Kind::Group {
+                    keys.push("adminCount");
+                }
                 if matches!(kind, browse::Kind::User | browse::Kind::Computer) {
                     keys.push("primaryGroupID");
                 }
@@ -490,9 +517,13 @@ pub(super) fn browse(request: &browse::Request, stop: &(dyn Fn() -> bool + Sync)
                     }
                     let (kind, _) = browse::category(&entry.get("objectCategory")?)?;
                     let mut privileged = false;
+                    let mut sid_read = false;
+                    let admin_marker = upward && kind == browse::Kind::Group
+                        && entry.get("adminCount").is_ok_and(|v| v == "1");
                     if upward {
                         if let Ok(Some(sid)) = entry.bytes("objectSid") {
                             if kind == browse::Kind::Group {
+                                sid_read = browse::identifiers::group_sid(&sid);
                                 privileged = browse::identifiers::privileged(&sid);
                             } else if let Ok(rid) = entry.get("primaryGroupID") {
                                 primary_sid = browse::identifiers::primary_sid(&sid, &rid);
@@ -503,7 +534,8 @@ pub(super) fn browse(request: &browse::Request, stop: &(dyn Fn() -> bool + Sync)
                         if direction == browse::Direction::Members && kind != browse::Kind::Group {
                             (card::Groups::default(), false)
                         } else {
-                            entry.relation_range(attr, start)
+                            let (groups, page) = entry.relation_range(attr, start);
+                            (groups, page == LinkPage::More)
                         };
                     page = Some(browse::nested::Page {
                         dn: entry.dn()?,
@@ -513,6 +545,8 @@ pub(super) fn browse(request: &browse::Request, stop: &(dyn Fn() -> bool + Sync)
                         primary: None,
                         primary_read: false,
                         privileged,
+                        admin_marker,
+                        sid_read,
                         links: groups.rows,
                         partial: groups.partial,
                         more,
@@ -603,6 +637,45 @@ fn read(session: &Session, request: &browse::Request, stop: &(dyn Fn() -> bool +
     read_object(session, request, stop, false)
 }
 
+// Une fiche sans valeur memberOf ou member est courante. Une seule relecture
+// BASE sur la même session tranche les deux omissions. Toute incertitude
+// laisse les relations partielles, y compris si un seul lien reste invisible.
+fn confirm_omitted(
+    request: &browse::Request,
+    object: &mut browse::Object,
+    groups: bool,
+    members: bool,
+    verify: impl FnOnce(&str, &browse::Object) -> bool,
+) {
+    let Ok(revision) = object.usn_changed.parse::<i64>() else {
+        return;
+    };
+    if (!groups && !members)
+        || revision <= 0
+        || revision.to_string() != object.usn_changed
+        || !request.base.eq_ignore_ascii_case(&object.dn)
+        || request.id.as_deref() != Some(browse::guid(object.guid).as_str())
+        || object.account.is_empty()
+        || (groups && !object.groups.rows.is_empty())
+        || (members && (request.kind != browse::Kind::Group || !object.members.rows.is_empty()))
+    {
+        return;
+    }
+    let kind = request.kind.filter();
+    let guid = browse::identifiers::escaped(&object.guid);
+    let parents = if groups { "(!(memberOf=*))" } else { "" };
+    let children = if members { "(!(member=*))" } else { "" };
+    let filter = format!("(&{kind}(objectGUID={guid})(uSNChanged={revision}){parents}{children})");
+    if verify(&filter, object) {
+        if groups {
+            object.groups.partial = false;
+        }
+        if members {
+            object.members.partial = false;
+        }
+    }
+}
+
 fn read_object(
     session: &Session,
     request: &browse::Request,
@@ -665,6 +738,7 @@ fn read_object(
     }
     if card {
         keys.extend([
+            "uSNChanged",
             "description",
             "department",
             "physicalDeliveryOfficeName",
@@ -672,6 +746,7 @@ fn read_object(
         ]);
         if users {
             keys.extend(super::account_edit::profile_fields().map(|(_, attr)| attr));
+            keys.extend(super::account_edit::contact_fields().map(|(_, attr)| attr));
             keys.extend([
                 "userPrincipalName",
                 "mail",
@@ -680,7 +755,7 @@ fn read_object(
                 "manager",
             ]);
         } else if members {
-            keys.extend(["mail", "managedBy", "groupType", "uSNChanged"]);
+            keys.extend(["mail", "managedBy", "groupType"]);
         } else if request.kind == browse::Kind::Computer {
             keys.extend(["managedBy", "location"]);
         }
@@ -702,6 +777,7 @@ fn read_object(
             keys.push("lockoutTime");
         }
     }
+    let mut pending = None;
     session.visit(
         &request.base,
         &request.filter(),
@@ -723,14 +799,16 @@ fn read_object(
                 object.flags = entry.get("userAccountControl")?;
                 object.changed = entry.get("whenChanged")?;
             }
+            let (mut omitted_groups, mut omitted_members) = (false, false);
             if detail {
                 object.os = entry.get("operatingSystem")?;
-                object.groups = entry.card_groups();
+                (object.groups, omitted_groups) = entry.first_links("memberOf");
             }
             if card {
                 // Un texte facultatif absent, multivalué ou mal formé ne
                 // doit ni bloquer la fiche ni fournir une identité de secours.
                 let optional = |key| entry.get(key).unwrap_or_default();
+                object.usn_changed = optional("uSNChanged");
                 object.description = optional("description");
                 object.department = optional("department");
                 object.office = optional("physicalDeliveryOfficeName");
@@ -738,6 +816,9 @@ fn read_object(
                     object.profile_text = super::account_edit::profile_fields()
                         .map(|(key, attr)| (key, optional(attr)))
                         .collect();
+                    object.profile_text.extend(super::account_edit::contact_fields().filter_map(|(key, attr)| {
+                        entry.contact(attr).ok().map(|value| (key, value))
+                    }));
                     object.upn = optional("userPrincipalName");
                     object.mail = optional("mail");
                     object.phone = optional("telephoneNumber");
@@ -747,7 +828,6 @@ fn read_object(
                     object.mail = optional("mail");
                     object.manager = optional("managedBy");
                     object.group_type = optional("groupType");
-                    object.usn_changed = optional("uSNChanged");
                 } else if request.kind == browse::Kind::Computer {
                     object.manager = optional("managedBy");
                     object.location = optional("location");
@@ -755,7 +835,7 @@ fn read_object(
                 object.delegation = entry.delegation();
             }
             if members {
-                object.members = entry.relations("member");
+                (object.members, omitted_members) = entry.first_links("member");
             }
             if logons {
                 object.last_logon = entry.get("lastLogonTimestamp")?;
@@ -769,11 +849,104 @@ fn read_object(
                     object.lockout = entry.get("lockoutTime")?;
                 }
             }
-            rows.push(object)
+            if card {
+                if pending
+                    .replace((object, omitted_groups, omitted_members))
+                    .is_some()
+                {
+                    return Err(INVALID.into());
+                }
+                Ok(true)
+            } else {
+                rows.push(object)
+            }
         },
     )?;
     check()?;
+    if let Some((mut object, groups, members)) = pending {
+        confirm_omitted(request, &mut object, groups, members, |filter, expected| {
+            let keys = [
+                "objectGUID",
+                "distinguishedName",
+                "sAMAccountName",
+                "uSNChanged",
+            ];
+            group_lifecycle::one(session, &request.base, filter, &keys, &check, |e| {
+                Ok(e.guid()? == expected.guid
+                    && e.dn()? == expected.dn
+                    && e.get("sAMAccountName")? == expected.account
+                    && e.get("uSNChanged")? == expected.usn_changed)
+            }) == Ok(true)
+        });
+        check()?;
+        rows.push(object)?;
+    }
     rows.finish()
+}
+
+#[cfg(test)]
+mod omitted_tests {
+    use super::*;
+
+    fn sample() -> (browse::Request, browse::Object) {
+        let mut object = browse::Object {
+            guid: [1; 16],
+            dn: format!("CN=Essai,OU=Test,{}", active().scope),
+            account: "Essai".into(),
+            usn_changed: "12".into(),
+            ..Default::default()
+        };
+        object.groups.partial = true;
+        object.members.partial = true;
+        let request = browse::Request::parse(&json!({
+            "action":"DirectoryBrowse","op":"detail","kind":"group",
+            "id":browse::guid(object.guid),"dn":object.dn
+        }))
+        .unwrap();
+        (request, object)
+    }
+
+    #[test]
+    fn omitted_links_need_one_matching_revision_and_explicit_negative_filters() {
+        let (q, mut object) = sample();
+        confirm_omitted(&q, &mut object, true, true, |filter, _| {
+            assert!(filter.contains("(objectCategory=group)(objectGUID="));
+            assert!(filter.ends_with("(uSNChanged=12)(!(memberOf=*))(!(member=*)))"));
+            false
+        });
+        assert!(object.groups.partial && object.members.partial);
+        confirm_omitted(&q, &mut object, true, false, |filter, _| {
+            assert!(filter.contains("(!(memberOf=*))") && !filter.contains("(!(member=*))"));
+            true
+        });
+        assert!(!object.groups.partial && object.members.partial);
+        confirm_omitted(&q, &mut object, false, true, |filter, _| {
+            assert!(!filter.contains("(!(memberOf=*))") && filter.contains("(!(member=*))"));
+            true
+        });
+        assert!(!object.groups.partial && !object.members.partial);
+    }
+
+    #[test]
+    fn never_clear_ambiguous_malformed_or_populated_links() {
+        let (q, mut object) = sample();
+        let never = |_: &str, _: &browse::Object| -> bool { panic!("relecture inattendue") };
+        confirm_omitted(&q, &mut object, false, false, never);
+        for revision in ["", "0", "12)(cn=*)", "-1"] {
+            object.usn_changed = revision.into();
+            confirm_omitted(&q, &mut object, true, true, never);
+        }
+        object.usn_changed = "12".into();
+        object.guid = [2; 16];
+        confirm_omitted(&q, &mut object, true, true, never);
+        object.guid = [1; 16];
+        object.dn.push('X');
+        confirm_omitted(&q, &mut object, true, true, never);
+        object.dn.pop();
+        object.members.rows.push(q.base.clone());
+        confirm_omitted(&q, &mut object, true, true, never);
+        assert!(object.groups.partial && object.members.partial);
+    }
 }
 
 pub(super) fn recover(

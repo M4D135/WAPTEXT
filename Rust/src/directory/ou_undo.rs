@@ -2,7 +2,7 @@
 //! reçu local vérifié du même compte permet de préparer cette opération.
 use super::{
     active, browse, field,
-    group_lifecycle::{guid, safe, segment},
+    group_lifecycle::{guid, safe},
     journal, json, permitted, split_dn, Data, Directory, Result, Value,
 };
 
@@ -65,7 +65,7 @@ fn parse(req: &Value, inspect: bool) -> Result<Target<'_>> {
     let name = o["name"].as_str().ok_or(BLOCKED)?;
     let dn = o["dn"].as_str().ok_or(BLOCKED)?;
     let id = o["id"].as_str().ok_or(BLOCKED)?;
-    let (rdn, parent) = split_dn(dn).ok_or(BLOCKED)?;
+    let (_, parent) = split_dn(dn).ok_or(BLOCKED)?;
     if req.as_object().map(|m| m.len()) != Some(7)
         || req["operation"] != "ouDelete"
         || req["action"]
@@ -82,9 +82,9 @@ fn parse(req: &Value, inspect: bool) -> Result<Target<'_>> {
         || o["account"] != ""
         || !guid(id)
         || !safe(dn, 4096)
-        || !segment(name, true)
+        || !super::account_edit::unit_name(name)
         || name != name.trim()
-        || rdn != format!("OU={name}")
+        || dn != super::account_edit::unit_dn(name, parent)
         || !parent
             .get(..3)
             .is_some_and(|s| s.eq_ignore_ascii_case("OU="))

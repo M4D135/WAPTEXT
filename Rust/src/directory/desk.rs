@@ -22,7 +22,7 @@ struct LocalBackup {
 struct LocalState {
     document: Value,
     backups: Vec<LocalBackup>,
-    last_backup_day: Option<String>,
+    last_backup: Option<String>,
 }
 
 #[cfg(any(test, not(windows)))]
@@ -31,7 +31,7 @@ impl LocalState {
         Self {
             document: empty(),
             backups: Vec::new(),
-            last_backup_day: None,
+            last_backup: None,
         }
     }
 }
@@ -89,21 +89,73 @@ fn calendar_day(raw: &str) -> Option<time::Date> {
     }
     time::Date::from_calendar_date(year, month, day).ok()
 }
+pub(crate) fn backup_hours(data: &Value) -> u64 {
+    data["backup"]["hours"]
+        .as_u64()
+        .unwrap_or_else(|| backup_days(data) * 24)
+        .clamp(1, 720)
+}
+fn timestamp(raw: &str) -> Option<time::PrimitiveDateTime> {
+    let (date, at) = raw.split_once('T').unwrap_or((raw, "00:00:00"));
+    let mut parts = at.split(':');
+    let t = time::Time::from_hms(
+        parts.next()?.parse().ok()?,
+        parts.next()?.parse().ok()?,
+        parts.next()?.parse().ok()?,
+    )
+    .ok()?;
+    if parts.next().is_some() {
+        return None;
+    }
+    Some(calendar_day(date)?.with_time(t))
+}
 fn covered(data: &Value, last: &str, today: &str) -> bool {
-    let (Some(a), Some(b)) = (calendar_day(last), calendar_day(today)) else {
+    let (Some(a), Some(b)) = (timestamp(last), timestamp(today)) else {
         return false;
     };
-    (0..backup_days(data) as i64).contains(&(b - a).whole_days())
+    if b < a {
+        return false;
+    }
+    if data["backup"]["hours"].is_u64() {
+        (b - a).whole_hours() < backup_hours(data) as i64
+    } else {
+        // Préserver le calendrier UTC des réglages existants.
+        (b.date() - a.date()).whole_days() < backup_days(data) as i64
+    }
+}
+fn defer(data: &Value, last: &str, today: &str) -> bool {
+    // Une horloge en retard ne provoque ni rotation ni boucle de copies.
+    last > today || covered(data, last, today)
 }
 fn should_auto_backup(
     current: &Value,
     data: &Value,
-    last_backup_day: Option<&str>,
+    last_backup: Option<&str>,
     today: &str,
 ) -> bool {
     backup_enabled(data)
         && !is_initial(current)
-        && !last_backup_day.is_some_and(|last| covered(data, last, today))
+        && !last_backup.is_some_and(|last| defer(data, last, today))
+}
+
+/// Le contrôleur vérifie les échéances sur sa file native, jamais dans
+/// une tâche système ou pendant une opération en cours.
+#[derive(Default)]
+pub(crate) struct BackupClock {
+    next: Option<std::time::Instant>,
+}
+impl BackupClock {
+    pub(crate) fn poll(&mut self, now: std::time::Instant, mut run: impl FnMut() -> bool) {
+        if self.next.is_some_and(|next| now < next) {
+            return;
+        }
+        let secs = if self.next.is_none() || run() {
+            60
+        } else {
+            900
+        };
+        self.next = now.checked_add(std::time::Duration::from_secs(secs));
+    }
 }
 
 fn require_current_revision(req: &Value, current: &Value) -> Result<()> {
@@ -171,9 +223,16 @@ fn now_date_time() -> (String, String) {
 }
 
 fn today_key() -> String {
-    now_date_time().0
+    let (date, at) = now_date_time();
+    format!("{date}T{at}")
 }
 
+pub(crate) fn future_backup(entries: &[Value]) -> bool {
+    let today = today_key();
+    entries.iter().any(|e| {
+        e["kind"] != "unreadable" && format!("{}T{}", field(e, "date"), field(e, "time")) > today
+    })
+}
 fn new_backup_id() -> Result<String> {
     #[cfg(any(test, windows))]
     {
@@ -459,9 +518,21 @@ fn create_local_backup(state: &mut LocalState, kind: &str, limit: usize) -> Resu
         kind: kind.to_string(),
         document: backup_document(&state.document),
     });
-    state.last_backup_day = Some(date.clone());
-    while state.backups.len() > limit {
-        state.backups.remove(0);
+    state.last_backup = Some(format!("{date}T{time}"));
+    if kind != "safety" {
+        let mut remove = state
+            .backups
+            .iter()
+            .filter(|b| b.kind != "safety")
+            .count()
+            .saturating_sub(limit);
+        state.backups.retain(|b| {
+            if b.kind == "safety" || remove == 0 {
+                return true;
+            }
+            remove -= 1;
+            false
+        });
     }
     Ok(backup_metadata(&id, &date, &time, kind, revision))
 }
@@ -589,10 +660,10 @@ fn prune_backups_on_disk(files: &[BackupFile], limit: usize, latest: &str) -> Re
 
 #[cfg(windows)]
 fn has_recent_backup(dir: &std::path::Path, owner: &str, data: &Value, date: &str) -> Result<bool> {
-    Ok(scan_backup_files(dir, owner)?
-        .iter()
-        .rev()
-        .any(|file| covered(data, &file.date, date) && verified_backup(file, owner).is_ok()))
+    Ok(scan_backup_files(dir, owner)?.iter().rev().any(|file| {
+        defer(data, &format!("{}T{}", file.date, file.time), date)
+            && verified_backup(file, owner).is_ok()
+    }))
 }
 
 #[cfg(windows)]
@@ -629,7 +700,7 @@ fn rotate_verified(dir: &std::path::Path, owner: &str, limit: usize, latest: &st
     let mut files = scan_backup_files(dir, owner)?;
     // Un fichier illisible ne remplace jamais une sauvegarde utilisable.
     if files.len() > limit {
-        files.retain(|file| verified_backup(file, owner).is_ok());
+        files.retain(|file| verified_backup(file, owner).is_ok_and(|v| v["kind"] != "safety"));
         prune_backups_on_disk(&files, limit, latest)?;
     }
     Ok(())
@@ -724,8 +795,8 @@ fn restore_backup_on_disk(
     if !valid_document(&restored) {
         return Err(INVALID.into());
     }
-    let mut restored = restored_revision(current, restored)?;
-    let safety = create_backup_on_disk(
+    let restored = restored_revision(current, restored)?;
+    create_backup_on_disk(
         dir,
         owner,
         current,
@@ -738,18 +809,7 @@ fn restore_backup_on_disk(
     if std::fs::read_to_string(&path).map_err(|_| INVALID)? != sealed {
         return Err(INVALID.into());
     }
-    // Ne jamais retirer l’archive choisie avant la vérification de la restauration.
-    // Si la rotation échoue, l’état est déjà restauré. Ne pas inviter à recommencer.
-    if rotate_verified(
-        dir,
-        owner,
-        backup_limit(&current["data"]),
-        safety["id"].as_str().ok_or(INVALID)?,
-    )
-    .is_err()
-    {
-        restored["rotationPending"] = json!(true);
-    }
+    // La protection est hors rotation. Une restauration ne retire aucune archive.
     Ok(restored)
 }
 
@@ -815,7 +875,15 @@ fn desk_on_disk(config: &std::path::Path, owner: &str, req: &Value, maintenance:
     }
     let next = change(&current, req)?;
     let today = today_key();
-    if maintenance
+    if req["protect"] == true {
+        create_backup_on_disk(
+            dir,
+            owner,
+            &current,
+            "safety",
+            backup_limit(&current["data"]),
+        )?;
+    } else if maintenance
         && should_auto_backup(&current, &req["data"], None, &today)
         && !has_recent_backup(dir, owner, &req["data"], &today)?
     {
@@ -835,6 +903,9 @@ impl Directory {
         self.desk_with_policy(req, true)
     }
     pub(crate) fn desk_with_policy(&mut self, req: &Value, maintenance: bool) -> Data {
+        if !maintenance && req["protect"] == true {
+            return Err("La protection de la purge nécessite l’entretien local.".into());
+        }
         if !maintenance
             && matches!(
                 req["op"].as_str(),
@@ -857,7 +928,7 @@ impl Directory {
                         && should_auto_backup(
                             &current,
                             &current["data"],
-                            state.last_backup_day.as_deref(),
+                            state.last_backup.as_deref(),
                             &today_key(),
                         )
                     {
@@ -879,11 +950,13 @@ impl Directory {
                     Err(STALE.into())
                 } else {
                     let next = change(&current, req)?;
-                    if maintenance
+                    if req["protect"] == true {
+                        create_local_backup(state, "safety", backup_limit(&current["data"]))?;
+                    } else if maintenance
                         && should_auto_backup(
                             &current,
                             &req["data"],
-                            state.last_backup_day.as_deref(),
+                            state.last_backup.as_deref(),
                             &today_key(),
                         )
                     {
@@ -1163,6 +1236,51 @@ mod tests {
             "2025-12-31",
             "2026-01-01"
         ));
+    }
+    #[test]
+    fn hourly_backup_obeys_exact_boundary_and_pauses_when_clock_goes_back() {
+        let data = json!({"backup":{"enabled":true,"hours":1}});
+        assert!(defer(&data, "2024-02-29T23:59:59", "2024-03-01T00:59:58"));
+        assert!(!defer(&data, "2024-02-29T23:59:59", "2024-03-01T00:59:59"));
+        assert!(defer(&data, "2025-03-01T06:00:01", "2025-03-01T06:00:00"));
+        assert!(!defer(
+            &json!({"backup":true}),
+            "2024-02-29T23:59:59",
+            "2024-03-01T00:00:00"
+        ));
+        assert_eq!(backup_hours(&json!({"backup":{"days":30}})), 720);
+    }
+    #[test]
+    fn idle_clock_waits_one_minute_and_defers_failures_without_replay() {
+        use std::time::{Duration, Instant};
+        let now = Instant::now();
+        let mut clock = BackupClock::default();
+        for sec in [0, 59] {
+            clock.poll(now + Duration::from_secs(sec), || panic!())
+        }
+        let mut visits = 0;
+        for sec in [60, 61, 959, 960, 1019, 1020] {
+            clock.poll(now + Duration::from_secs(sec), || {
+                visits += 1;
+                visits != 1
+            })
+        }
+        assert_eq!(visits, 3);
+    }
+    #[test]
+    fn rotation_excludes_protection_copies_even_after_more_manual_backups() {
+        let mut state = LocalState::new();
+        state.document = json!({"revision":1,"data":{"list":[]}});
+        create_local_backup(&mut state, "safety", 1).unwrap();
+        create_local_backup(&mut state, "manual", 1).unwrap();
+        create_local_backup(&mut state, "auto", 1).unwrap();
+        assert_eq!(state.backups.len(), 2);
+        assert_eq!(state.backups[0].kind, "safety");
+        let entries = json!([{"kind":"auto"},{"kind":"safety"},{"kind":"manual"}]);
+        assert_eq!(
+            excess(entries.as_array().unwrap(), 1),
+            vec![&entries[1], &entries[2]]
+        );
     }
     #[test]
     fn trim_never_uses_an_unreadable_copy_or_another_profiles_receipt() {

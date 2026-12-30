@@ -319,7 +319,19 @@ impl<'a> Rows<'a> {
             }
             if actual == Kind::User {
                 for (key, text) in &o.profile_text {
-                    if super::super::account_edit::profile_fields()
+                    if let Some((_, attr)) = super::super::account_edit::contact_fields()
+                        .find(|(allowed, _)| allowed == key)
+                    {
+                        use super::super::account_edit::phones;
+                        let valid = if phones::multiple(attr) {
+                            phones::canonical(text).is_ok_and(|s| s == *text)
+                        } else {
+                            phones::number(text)
+                        };
+                        if text.is_empty() || valid {
+                            row[*key] = json!(text);
+                        }
+                    } else if super::super::account_edit::profile_fields()
                         .any(|(allowed, _)| allowed == *key)
                     {
                         // Le formulaire limite ces champs à 256 unités UTF-16.

@@ -1,7 +1,7 @@
 //! Le même contrôleur, le même GUID et la même valeur sont exigés entre
 //! aperçu et confirmation. Pas de nouvelle tentative après envoi.
 use super::super::{
-    account_edit::{Plan, STALE},
+    account_edit::{phones, unit_dn, Plan, STALE},
     active,
     browse::{self, Kind},
     membership as guards, system, Data, Result,
@@ -27,6 +27,38 @@ const SELF: &str =
 const MANAGER: &str =
     "Responsable introuvable, ambigu, inactif ou lié au compte dans sa hiérarchie.";
 const EXTRA: &str = "(!(msDS-AllowedToActOnBehalfOfOtherIdentity=*))";
+
+// Les numéros secondaires sont des ensembles, jamais des valeurs scalaires.
+// Une réponse trop longue ou non décodable interdit l’édition de ce champ.
+impl Entry {
+    pub(super) fn contact(&self, attr: &str) -> Result<String> {
+        if !phones::multiple(attr) {
+            return self.get(attr);
+        }
+        use windows::Win32::Networking::Ldap::{ldap_count_valuesW, ldap_get_valuesW};
+        unsafe {
+            let ptr = ldap_get_valuesW(self.0, self.1, &HSTRING::from(attr));
+            if ptr.is_null() {
+                let _ = self.missing::<()>()?;
+                return Ok(String::new());
+            }
+            let values = super::Values(ptr);
+            let count = ldap_count_valuesW(Some(values.0.cast())) as usize;
+            if !(1..=phones::MAX).contains(&count) {
+                return Err(STALE.into());
+            }
+            let mut numbers = Vec::with_capacity(count);
+            for index in 0..count {
+                let value = *values.0.add(index);
+                if value.is_null() || value.len() > 64 {
+                    return Err(STALE.into());
+                }
+                numbers.push(value.to_string().map_err(|_| STALE)?);
+            }
+            phones::ordered(numbers.iter().map(String::as_str).collect())
+        }
+    }
+}
 
 fn usn(e: &Entry) -> Result<u64> {
     e.get("uSNChanged")?
@@ -121,13 +153,13 @@ fn linked_user(session: &Session, p: &Plan<'_>, check: &Check) -> Result<(String
     found.ok_or_else(|| MANAGER.into())
 }
 
-struct Operator<'a> {
-    current: &'a str,
-    delegated: &'a str,
+pub(super) struct Operator<'a> {
+    pub(super) current: &'a str,
+    pub(super) delegated: &'a str,
 }
 
 impl Operator<'_> {
-    fn protect(&self, e: &Entry, t: &guards::Target<'_>) -> Result<()> {
+    pub(super) fn protect(&self, e: &Entry, t: &guards::Target<'_>) -> Result<()> {
         if t.kind == Kind::Computer {
             let local = std::env::var("COMPUTERNAME").map_err(|_| SELF)?;
             if local.is_empty()
@@ -190,7 +222,14 @@ fn read_target(
         filter.push_str("(!(memberOf=*))");
         keys.extend(["groupType", "memberOf"]);
         if p.destination.is_some() {
-            filter.push_str("(!(member=*))(!(servicePrincipalName=*))");
+            filter.push_str("(!(servicePrincipalName=*))");
+            filter.push_str(
+                if p.destination.as_ref().is_some_and(|d| d.members.is_empty()) {
+                    "(!(member=*))"
+                } else {
+                    "(member=*)"
+                },
+            );
             keys.extend(["member", "systemFlags"]);
         }
     } else {
@@ -227,12 +266,21 @@ fn read_target(
             )?;
             if let Some(dest) = &p.destination {
                 let system_flags = entry.get("systemFlags")?;
-                if dest.distribution != Some(group_type)
-                    || !matches!(group_type, 2 | 4 | 8)
-                    || entry.bytes("member")?.is_some()
+                let (mut listed, omitted) = entry.first_links("member");
+                listed.rows.sort_unstable_by_key(|s| s.to_lowercase());
+                if dest.group_type != Some(group_type as i32)
+                    || !after && dest.version.is_some_and(|n| usn(entry).ok() != Some(n))
+                    || (listed.partial && !(dest.members.is_empty() && omitted))
+                    || listed
+                        .rows
+                        .iter()
+                        .map(String::as_str)
+                        .ne(dest.members.iter().copied())
                     || !matches!(system_flags.as_str(), "" | "0")
                 {
-                    return Err("Seul un groupe de distribution vide, ordinaire et sans parent peut être déplacé.".into());
+                    return Err(
+                        "Catégorie, protection ou membres modifiés. Relisez le groupe.".into(),
+                    );
                 }
                 group_rid = Some(u32::from_le_bytes(sid[24..].try_into().map_err(|_| STALE)?));
             }
@@ -245,11 +293,12 @@ fn read_target(
                 .map_err(|_| STALE)?;
             // Après la désactivation seul ce bit peut avoir changé. La comparaison
             // complète de l’attribut reste obligatoire dans verify().
-            let mask = if after && p.attribute == "userAccountControl" && !p.normalizing {
-                2
-            } else {
-                0
-            };
+            let mask =
+                if after && p.attribute == "userAccountControl" && !p.normalizing && !p.hardening {
+                    2
+                } else {
+                    0
+                };
             guards::ordinary_account(t.kind, &(flags & !mask).to_string(), &primary)?;
             membership::check_token(entry, &sid, primary.parse().map_err(|_| STALE)?)?;
             if p.normalizing
@@ -264,8 +313,28 @@ fn read_target(
                 );
             }
         }
-        Ok((entry.get(p.attribute)?, usn(entry)?))
+        Ok((entry.contact(p.attribute)?, usn(entry)?))
     })?;
+    if !after && phones::multiple(p.attribute) && values.0.is_empty() {
+        // Une réponse par tranches peut sembler vide sous le nom sans
+        // suffixe. Confirmer l’absence avant un premier ajout.
+        one(
+            session,
+            t.dn,
+            &format!("(&(objectClass=user)(!({}=*)))", p.attribute),
+            &["objectGUID", "distinguishedName", "uSNChanged"],
+            check,
+            |entry| {
+                if browse::guid(entry.guid()?) != t.id
+                    || entry.dn()? != t.dn
+                    || usn(entry)? != values.1
+                {
+                    return Err(STALE.into());
+                }
+                Ok(())
+            },
+        )?;
+    }
     if let Some(rid) = group_rid {
         if exists(
             session,
@@ -281,7 +350,7 @@ fn read_target(
         one(
             session,
             t.dn,
-            "(&(objectCategory=group)(!(member=*))(!(memberOf=*)))",
+            "(&(objectCategory=group)(!(memberOf=*)))",
             &["objectGUID", "distinguishedName", "uSNChanged"],
             check,
             |entry| {
@@ -344,7 +413,7 @@ fn link(session: &Session, p: &Plan<'_>, check: &Check, after: bool) -> Result<(
             if browse::guid(e.guid()?) != dest.id || e.dn()? != dest.dn {
                 return Err(STALE.into());
             }
-            let class = if dest.distribution.is_some() {
+            let class = if dest.group_type.is_some() {
                 "group"
             } else {
                 "user"
@@ -428,7 +497,7 @@ fn verify(
         return Ok((target.id.into(), None));
     }
     parent(session, p, &check, false)?;
-    let dn = format!("OU={},{}", p.name, p.dn);
+    let dn = unit_dn(p.name, p.dn);
     let mut keys = vec![
         "objectGUID",
         "distinguishedName",
@@ -507,14 +576,19 @@ pub(in crate::directory) fn run(
             )
         }
     } else if let Some(ref target) = p.object {
-        modify_value(&session, target.id, p.attribute, p.before(), &next)
+        let (remove, add) = if phones::multiple(p.attribute) {
+            phones::delta(p.before(), &next)?
+        } else {
+            (p.before(), next.as_str())
+        };
+        modify_value(&session, target.id, p.attribute, remove, add)
     } else {
         let mut attrs = vec![("objectClass", "organizationalUnit"), ("ou", p.name)];
         if !p.value.is_empty() {
             attrs.push(("description", p.value))
         }
         attrs.extend(p.address.iter().map(|&(_, attr, text)| (attr, text)));
-        add_fields(&session, &format!("OU={},{}", p.name, p.dn), &attrs)
+        add_fields(&session, &unit_dn(p.name, p.dn), &attrs)
     };
     match status{
         0=>(),
@@ -527,7 +601,7 @@ pub(in crate::directory) fn run(
         Ok((id, created_stamp)) => {
             let message = if p.object.is_none() {
                 let check = || cancelled(stop);
-                let child = format!("OU={},{}", p.name, p.dn);
+                let child = unit_dn(p.name, p.dn);
                 let parent_id = p.snapshot["id"].as_str().unwrap_or_default();
                 let parent = ou_denial(&session, p.dn, parent_id, true, &check);
                 let unit = ou_denial(&session, &child, &id, false, &check);

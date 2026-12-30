@@ -34,6 +34,7 @@ pub(super) struct Desk {
     notice: String,
     exported: Option<String>,
     source: Option<distribution::Source>,
+    survey: Option<distribution::Source>,
     backups: Option<Vec<Value>>,
 }
 impl Desk {
@@ -76,7 +77,14 @@ fn fetch_mode(read: &mut Read, catch_up: bool) -> Result<(u64, Value), String> {
     Ok((r["revision"].as_u64().ok_or(INVALID)?, doc))
 }
 pub(super) fn store(read: &mut Read, revision: u64, doc: &Value) -> Result<u64, String> {
-    let r = read(&json!({"action":"DirectoryDesk","op":"save","expected":revision,"data":doc}))?;
+    persist(read, revision, doc, false)
+}
+fn persist(read: &mut Read, revision: u64, doc: &Value, protect: bool) -> Result<u64, String> {
+    let mut request = json!({"action":"DirectoryDesk","op":"save","expected":revision,"data":doc});
+    if protect {
+        request["protect"] = json!(true);
+    }
+    let r = read(&request)?;
     r["revision"]
         .as_u64()
         .filter(|n| Some(*n) == revision.checked_add(1))
@@ -474,6 +482,9 @@ impl State {
             );
         }
         let prior = self.desk.pending.take();
+        if op != "deskCensusPlanApply" {
+            self.desk.survey = None;
+        }
         self.desk.notice.clear();
         if op != "deskBundleSave" {
             self.desk.exported = None;
@@ -861,13 +872,16 @@ impl State {
                 ) {
                     return Err(STALE.into());
                 }
-                let bytes = doc[k].to_string().len();
+                let mut bytes = doc[k].to_string().len();
+                if k == "snapshots" && doc["survey"].is_object() {
+                    bytes += doc["survey"].to_string().len() + doc["surveyAt"].to_string().len();
+                }
                 if doc[k].is_null() {
                     return Err("Cette rubrique est déjà vide.".into());
                 }
                 self.desk.pending = Some((
                     "deskPurgeApply",
-                    json!({"field":k,"preview":format!("Retirer de l’espace local la rubrique « {} » ({} octets avant protection) ? Les reçus des écritures AD et les sauvegardes restent conservés selon leurs règles habituelles.",family_label(k),bytes)}),
+                    json!({"field":k,"preview":format!("Retirer de l’espace local la rubrique « {} » ({} octets avant protection) ? Une sauvegarde de protection est créée avant le retrait et conservée hors rotation automatique. Les reçus des écritures AD restent séparés.",family_label(k),bytes)}),
                 ))
             }
             "deskPurgeApply" => {
@@ -875,6 +889,10 @@ impl State {
                 let family = field(&item, "field");
                 let entries = doc.as_object_mut().ok_or(INVALID)?;
                 entries.remove(family);
+                if family == "snapshots" {
+                    entries.remove("survey");
+                    entries.remove("surveyAt");
+                }
                 if family == "runs" {
                     entries.remove("activeRun");
                 }
@@ -996,7 +1014,7 @@ impl State {
             _ => return Err(STALE.into()),
         }
         let version = if modified {
-            store(read, rev, &doc)?
+            persist(read, rev, &doc, op == "deskPurgeApply")?
         } else {
             rev
         };
@@ -1053,7 +1071,7 @@ fn remaining(c: &Value) -> usize {
 }
 fn family_label(k: &str) -> &'static str {
     match k {
-        "snapshots" => "Index et versions",
+        "snapshots" => "Index, relevé partagé et versions",
         "templates" => "Filtres et versions",
         "adWidgets" => "Widgets de supervision AD",
         "probes" => "Sondes personnalisées d’inventaire",

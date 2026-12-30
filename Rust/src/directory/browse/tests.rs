@@ -484,6 +484,11 @@ fn professional_profile_fields_stay_on_the_user_card() {
         obj.profile_text = vec![
             ("given", "Exemple".into()),
             ("city", "Ville".into()),
+            ("mobile", "+33 0 00".into()),
+            ("otherPhone", "01 ; 02".into()),
+            ("otherMobile", "02 ; 01".into()),
+            ("otherFax", "abc".into()),
+            ("fax", "0\n1".into()),
             ("street", "Ligne\ninvalide".into()),
             ("unexpected", "exclu".into()),
         ];
@@ -491,11 +496,17 @@ fn professional_profile_fields_stay_on_the_user_card() {
         let result = rows.finish().unwrap();
         let row = &result["rows"][0];
         assert!(row.get("unexpected").is_none());
+        for omitted in ["otherMobile", "otherFax", "fax"] {
+            assert!(row.get(omitted).is_none());
+        }
         if visible {
             assert_eq!(row["given"], "Exemple");
             assert_eq!(row["city"], "Ville");
+            assert_eq!(row["mobile"], "+33 0 00");
+            assert_eq!(row["otherPhone"], "01 ; 02");
             assert_eq!(row["street"], "");
         } else {
+            assert!(row.get("mobile").is_none() && row.get("otherPhone").is_none());
             assert!(row.get("given").is_none() && row.get("city").is_none());
         }
     }

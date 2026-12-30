@@ -184,11 +184,16 @@ function bridge(views){
   assert.equal(await action('accountUnlock').count(),0);
   await blocked('adRetire',['adRetireDisable','adRetireUndo']);
   await blocked('ouDelete',['adRetireUndo']);
+  await blocked('leafDelete',['adRetireLeaf','leafDelete']);
+  await blocked('adRetire',['adRetireLeaf','leafDelete']);
+  await blocked('adHealth',['adHealthLive']);
+  await blocked('adHealthLive',['adHealthLive']);
   await blocked('accountDisable',['adRetireDisable']);
   for(const key of ['adIndex','adDesk','objectHistory'])await blocked(key,['adTimeline']);
   await blocked('adPerformance',['adTimingsClear','adTimingsExport']);
   await blocked('adHealth',['adHealth','adHealthCompare']);
   await blocked('adPolicy',['adPolicy','adPolicyCompare']);
+  await blocked('accountHarden',['prepareAccountHarden','accountHarden']);
   await blocked('accountEnforceExpiry',['prepareAccountEnforceExpiry','accountEnforceExpiry']);
   await blocked('groupMove',['prepareGroupMove','groupMove']);
   await blocked('adMaintenance',['deskBackupTrim','deskBackupTrimApply']);

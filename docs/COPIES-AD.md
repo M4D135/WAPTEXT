@@ -29,9 +29,9 @@ Une réponse incomplète ou une identité incohérente laisse la copie intacte. 
 Dans **Hors connexion → Synchroniser la copie**, choisissez **Toutes les unités** ou **Partielles ou périmées**. La validité en heures se règle dans **Entretien**. La date de départ d’un recensement ne change pas. Chaque unité conserve sa propre date pour le calcul de la fraîcheur.
 
 1. Vérifiez la liste des unités locales puis confirmez. La file appartient à cette version de la copie. Vous pouvez fermer la console.
-2. Revenez sur cette copie et sélectionnez la racine d’origine dans l’explorateur ou dans les préférences de recensement. Cliquez sur **Relire la prochaine unité**.
-3. Examinez les écarts puis confirmez. Une validation classe une nouvelle copie et avance la file d’une unité. Les trois dernières versions restent disponibles sous le plafond de 4 Mio. En cas de lecture partielle, d’interruption ou d’annulation, reprenez à la même unité.
-4. Si la structure d’une branche change ou si un déplacement crée un doublon entre deux unités, arrêtez la file et recensez de nouveau la branche. **Arrêter la file** conserve les relevés déjà confirmés.
+2. Revenez sur cette copie et sélectionnez la racine d’origine dans l’explorateur ou dans les préférences de recensement. Cliquez sur **Relire la prochaine unité** ou choisissez la lecture groupée proposée dès que deux unités sont en attente.
+3. Examinez les écarts puis confirmez. Un lot réunit jusqu’à huit unités dans une seule copie, avec un aperçu commun. Une réponse partielle, une interruption ou une annulation laisse tout le lot en attente. Les trois dernières versions restent disponibles sous le plafond de 4 Mio.
+4. Si un objet a changé d’unité, relisez ensemble le départ et l’arrivée. Si un doublon subsiste ou si la structure a changé, arrêtez la file et recensez de nouveau la branche. **Arrêter la file** conserve les relevés déjà confirmés.
 
 ### Comparer deux consoles
 
@@ -41,15 +41,24 @@ Le fichier privé contient le format, la version et des empreintes SHA-256 de la
 
 Les différences proposent une file de relecture. Le fichier ne fournit ni cible de lecture, ni fiche à importer. Seules les unités déjà présentes sur la console destinataire peuvent être relues avec son compte. Les droits et les dates de lecture peuvent expliquer un écart persistant. Il n’y a aucune réplication automatique.
 
+### Fusionner les relevés de plusieurs consoles
+
+Ce second format échange la date, le nombre d’objets et les empreintes de chaque unité. Il permet de conserver la dernière observation entre plusieurs consoles, même hors connexion. Un constat partagé ne fournit aucune identité ni cible à l’annuaire. Protégez ces fichiers privés.
+
+1. Ouvrez un recensement complet, sans file en cours. Dans **Synchroniser la copie → Fusionner les relevés de plusieurs consoles**, choisissez **Préparer le relevé fusionné**. Vérifiez le périmètre et choisissez un nouveau fichier JSON. L’export relit le fichier créé.
+2. Sur une autre console, ouvrez un recensement complet de la même branche. Choisissez **Comparer un relevé** puis contrôlez les dates et les écarts. Une unité absente, doublée, étrangère ou datée de plus de deux minutes dans le futur interrompt la fusion.
+3. Confirmez après vérification. La console contrôle à nouveau le fichier et la révision locale. La date la plus récente l’emporte par unité. À date égale, le constat local reste prioritaire. Les fiches et les dates de lecture de la copie restent intactes.
+4. **Préparer la relecture des écarts** propose les seules unités dont les empreintes divergent du constat retenu. Seule une lecture avec votre compte actualise les fiches. Pour transmettre le résultat, préparez un nouveau relevé. Chaque export est volontaire et laisse les fichiers précédents intacts.
+
 ## Entretenir les sauvegardes
 
-Dans **Entretien → Sauvegardes locales**, choisissez la sauvegarde périodique, un intervalle de 1 à 30 jours UTC et une conservation de 1 à 30 sauvegardes. Vérifiez le réglage puis confirmez. Les réglages antérieurs conservent une cadence quotidienne.
+Dans **Entretien → Sauvegardes locales**, choisissez la sauvegarde périodique, un intervalle de 1 à 720 heures et une conservation de 1 à 30 sauvegardes. Vérifiez le réglage puis confirmez. Les réglages antérieurs restent calés sur les jours UTC jusqu’à leur modification.
 
-À échéance, la réouverture de l’espace local permet de rattraper une sauvegarde avant toute modification. La première écriture admissible déclenche aussi ce contrôle. Une copie manuelle ou de protection compte pour la période. Aucune tâche ne tourne quand la console est fermée.
+La console ouverte vérifie les échéances du compte actif chaque minute entre deux opérations, même dans une autre vue. Après un échec, le prochain contrôle périodique attend quinze minutes. À la réouverture de l’espace ou avant un enregistrement, un contrôle permet de rattraper une échéance. Une sauvegarde manuelle ou de protection compte pour la période. Une date future suspend la création automatique. Vérifiez l’horloge du poste et actualisez la liste. Aucun service supplémentaire ne fonctionne quand la console est fermée.
 
-La liste indique la révision, le nombre de copies et la taille de l’index en objets. Une sauvegarde illisible est signalée et conservée hors rotation. Après réduction du nombre à conserver, vous pouvez examiner les sauvegardes en excédent avant de confirmer leur retrait définitif. La rotation s’applique aussi au prochain archivage. Si l’espace ou la liste a changé, actualisez et revérifiez le choix.
+La liste indique la révision, le nombre de copies et la taille de l’index en objets. La rotation automatique conserve les protections et les fichiers illisibles. L’option **Examiner les sauvegardes en excédent** liste les retraits manuels proposés, protections comprises. Vérifiez chaque ligne avant de confirmer. Une sauvegarde illisible est toujours conservée. Si l’espace ou la liste a changé, actualisez et revérifiez le choix.
 
-Une restauration remplace les données locales et les réglages de ce compte et de ce périmètre. Vérifiez l’aperçu. Une copie de protection est créée avant le remplacement. La révision active avance pour empêcher une autre fenêtre de réécrire un ancien état.
+Une purge ou une restauration nécessite une copie de protection avant le retrait ou le remplacement. La purge de l’index retire aussi le relevé fusionné. Une restauration remplace les données locales et les réglages de ce compte et de ce périmètre. La révision active avance pour empêcher une autre fenêtre de réécrire un ancien état.
 
 ## Retrouver un poste
 

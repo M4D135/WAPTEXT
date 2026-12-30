@@ -33,6 +33,54 @@ fn same_exemption(row: &Value, request: &Value) -> bool {
     can_restore_expiry(row) && request["snapshot"]["before"] == row["flags"].to_string()
 }
 
+fn hardening_enabled(row: &Value, key: &str, request: Option<&Value>) -> bool {
+    row["kind"] == "user"
+        && row["enabled"] == true
+        && row["delegation"]["enable"] != false
+        && row["flags"]
+            .as_u64()
+            .and_then(|n| u32::try_from(n).ok())
+            .is_some_and(|flags| {
+                request.is_none_or(|req| req["snapshot"]["before"] == flags.to_string())
+                    && edits::OPTIONS.iter().any(|option| {
+                        option.correction.is_some_and(|(id, _, _)| id == key)
+                            && option.available(flags)
+                    })
+            })
+}
+
+fn options_panel(out: &mut String, row: &Value, editable: bool) {
+    if row["kind"] != "user" {
+        return;
+    }
+    out.push_str(r#"<details class="ad-edit ad-accountHarden"><summary>Options de sécurité du compte</summary>"#);
+    let Some(flags) = row["flags"].as_u64().and_then(|n| u32::try_from(n).ok()) else {
+        out.push_str("<p>Options illisibles. Relisez la fiche.</p></details>");
+        return;
+    };
+    out.push_str(r#"<dl class="ws-grid">"#);
+    let mut choices = String::new();
+    for option in edits::OPTIONS {
+        let state = if option.enabled(flags) { "Oui" } else { "Non" };
+        let _ = write!(out, "<div><dt>{}</dt><dd>{state}</dd></div>", option.title);
+        if let Some((id, label, _)) = option.correction {
+            if editable && hardening_enabled(row, id, None) {
+                let _ = write!(choices, r#"<option value="{id}">{label}</option>"#);
+            }
+        }
+    }
+    out.push_str("</dl><small>Les neuf options sont affichées. Seuls les renforcements compatibles sont proposés, un par confirmation. La carte à puce et les délégations de services restent en lecture seule. L’expiration se règle séparément.</small>");
+    if !choices.is_empty() {
+        let _ = write!(
+            out,
+            r#"<form><label class="field"><span>Renforcer la protection</span>
+            <select name="value" required><option value="">Choisir une correction…</option>{choices}</select></label>
+            <button class="outline" data-op="prepareAccountHarden">Vérifier l’option</button></form>"#
+        );
+    }
+    out.push_str("</details>");
+}
+
 impl State {
     pub(super) fn undo_target(&self, b: &Branch) -> Option<Value> {
         use crate::directory::ou_undo::WINDOW;
@@ -86,6 +134,15 @@ impl State {
             {
                 return Err(EXPIRED.into());
             }
+        } else if op == "leafDelete" && o["kind"] == "ou" {
+            if self.branch == 0
+                || !group_lifecycle::creatable(b)
+                || b.dn != field(o, "dn")
+                || b.guid != field(o, "id")
+                || b.name != field(o, "name")
+            {
+                return Err(EXPIRED.into());
+            }
         } else if op == "ouDelete" {
             if self.undo_target(b).as_ref() != Some(o) {
                 return Err(EXPIRED.into());
@@ -104,8 +161,10 @@ impl State {
         }
         if op == "groupMove"
             && !self.detail.as_ref().is_some_and(|row| {
-                edits::eligible_distribution(row)
-                    && row["groupType"] == d.request["destination"]["groupType"]
+                edits::same_group(row, &d.request["destination"])
+                    && d.request["destination"]["version"]
+                        .as_u64()
+                        .is_none_or(|n| field(row, "usnChanged") == n.to_string())
             })
         {
             return Err(EXPIRED.into());
@@ -115,6 +174,13 @@ impl State {
                 .detail
                 .as_ref()
                 .is_some_and(|row| same_exemption(row, &d.request))
+        {
+            return Err(EXPIRED.into());
+        }
+        if op == "accountHarden"
+            && !self.detail.as_ref().is_some_and(|row| {
+                hardening_enabled(row, field(&d.request, "value"), Some(&d.request))
+            })
         {
             return Err(EXPIRED.into());
         }
@@ -138,6 +204,7 @@ impl State {
             "ouCreate" => &["name", "description", "requireParentDenial"],
             "directoryEdit" => &["field", "value", "clear"],
             "accountExpiry" => &["value", "clear"],
+            "accountHarden" => &["value"],
             _ => &[],
         };
         if form.iter().any(|(k, v)| {
@@ -176,6 +243,16 @@ impl State {
             if row["kind"] != "group" && row["enabled"] != true {
                 return Err(REREAD.into());
             }
+            if op == "accountHarden"
+                && !self
+                    .detail
+                    .as_ref()
+                    .is_some_and(|r| hardening_enabled(r, value, None))
+            {
+                return Err(
+                    "Option indisponible sur cette fiche. Vérifiez le compte et ses droits.".into(),
+                );
+            }
             if op == "accountEnforceExpiry" && !self.detail.as_ref().is_some_and(can_restore_expiry)
             {
                 return Err("Aucune exemption vérifiable à retirer sur cette fiche.".into());
@@ -199,9 +276,18 @@ impl State {
                 let row = self
                     .detail
                     .as_ref()
-                    .filter(|v| edits::eligible_distribution(v))
+                    .filter(|v| edits::movable_group(v))
                     .ok_or(REREAD)?;
                 req["destination"]["groupType"] = row["groupType"].clone();
+                if !field(row, "usnChanged").is_empty()
+                    || row["groupType"].as_i64().is_some_and(|t| t < 0)
+                    || row["members"].as_array().is_some_and(|m| !m.is_empty())
+                {
+                    req["destination"]["members"] = row["members"].clone();
+                    req["destination"]["version"] = json!(field(row, "usnChanged")
+                        .parse::<u64>()
+                        .map_err(|_| REREAD)?);
+                }
             }
         }
         if op == "ouCreate" && input["requireParentDenial"] == "1" {
@@ -215,6 +301,14 @@ impl State {
             }
         }
         let request = edits::preview(req, read)?;
+        if op == "accountHarden"
+            && !self
+                .detail
+                .as_ref()
+                .is_some_and(|row| hardening_enabled(row, value, Some(&request)))
+        {
+            return Err(REREAD.into());
+        }
         if op == "accountEnforceExpiry"
             && !self
                 .detail
@@ -234,11 +328,28 @@ impl State {
         Ok(())
     }
 
+    pub(super) fn prepare_leaf(&mut self, object: Value, read: &mut Read) -> Result<(), String> {
+        let request = edits::preview(
+            json!({"action":"DirectoryEditInspect","operation":"leafDelete","object":object,"snapshot":null}),
+            read,
+        )?;
+        self.edit_plan = Some(Draft {
+            request,
+            branch: self.branch,
+            created: Instant::now(),
+            waiting: false,
+            completed: Vec::new(),
+            remaining: Vec::new(),
+        });
+        Ok(())
+    }
+
     pub(super) fn execute_edit(&mut self, input: &Value, read: &mut Read) -> Data {
         let plan = self.recovery_request(input)?;
         let mut draft = self.edit_plan.take().ok_or(EXPIRED)?;
         let create = plan["operation"] == "ouCreate";
-        let deleting = plan["operation"] == "ouDelete";
+        let leaf = plan["operation"] == "leafDelete";
+        let deleting = plan["operation"] == "ouDelete" || leaf && plan["object"]["kind"] == "ou";
         if !create && !deleting {
             self.detail = None;
             self.groups.clear();
@@ -283,6 +394,11 @@ impl State {
             {
                 message.push_str(" Actualisez la branche parente après réplication.")
             }
+        } else if leaf {
+            self.close();
+            self.position = None;
+            self.records.clear();
+            message.push_str(" Relisez la liste pour contrôler le périmètre.");
         } else if verified && create {
             if receipt["createdStamp"].is_string() {
                 self.recent_ous.retain(|_, when| {
@@ -362,14 +478,10 @@ impl State {
         }
         let group = row["kind"] == "group";
         let (feature, prepare, title) = if group {
-            if !edits::eligible_distribution(row) {
+            if !edits::movable_group(row) {
                 return;
             }
-            (
-                "groupMove",
-                "prepareGroupMove",
-                "Déplacer le groupe de distribution vide",
-            )
+            ("groupMove", "prepareGroupMove", "Déplacer le groupe")
         } else {
             ("userMove", "prepareUserMove", "Déplacer l’utilisateur")
         };
@@ -391,7 +503,7 @@ impl State {
         }
         out.push_str("</select></label>");
         if group {
-            out.push_str("<small>Le groupe doit rester vide, sans appartenance ni compte principal. Le type et le nom seront conservés.</small>");
+            out.push_str("<small>Groupe sans parent, sans compte principal et sans protection. Le type, le nom et les membres relus sont contrôlés après déplacement.</small>");
         } else {
             out.push_str(r#"<label class="field"><span>Nouveau nom commun (CN) · facultatif</span><input name="value" maxlength="64" autocomplete="off" placeholder="Conserver le nom actuel"></label>"#);
         }
@@ -430,7 +542,7 @@ impl State {
             out,
             r#"<details class="ad-edit ad-ouCreate"><summary>Créer une sous-unité</summary>
             <p class="mono">{}</p><form>
-            <label class="field"><span>Nom de l’unité</span><input name="name" maxlength="64" required autocomplete="off"></label>
+            <label class="field"><span>Nom de l’unité · virgules et accents acceptés</span><input name="name" maxlength="64" required autocomplete="off"></label>
             <label class="field"><span>Description facultative</span><input name="description" maxlength="256" autocomplete="off"></label>
             <details><summary>Adresse et bureau · facultatifs</summary><div class="ws-grid">"#,
             e(group_lifecycle::parent(b))
@@ -453,6 +565,11 @@ impl State {
 
     pub(super) fn edit_fields(&self, out: &mut String, row: &Value) {
         attributes::inventory(out, row);
+        options_panel(
+            out,
+            row,
+            self.edit_plan.is_none() && self.group_plan.is_none(),
+        );
         if self.edit_plan.is_some()
             || self.group_plan.is_some()
             || row["kind"] != "group" && row["enabled"] != true
@@ -544,6 +661,33 @@ mod tests {
         assert!(!html.contains("<form") && !html.contains("data-op="));
         assert!(!html.contains("exclu") && !html.contains("<exemple>"));
     }
+    #[test]
+    fn options_are_bound_to_the_card_and_must_be_rechecked_before_send() {
+        let mut s = card();
+        let prep = json!({"op":"prepareAccountHarden","value":"sensitive"});
+        let action = json!({"op":"accountHarden"});
+        let mut html = String::new();
+        s.edit_fields(&mut html, s.detail.as_ref().unwrap());
+        assert!(html.contains("prepareAccountHarden") && html.contains("Carte à puce"));
+        for value in ["512", "preauth", "delegate", "smartcard"] {
+            let mut invalid = prep.clone();
+            invalid["value"] = json!(value);
+            assert!(s.run(&invalid, &[], &[], &mut no_read).is_err());
+        }
+        let mut preflight = |q: &Value| {
+            let mut response = inspect(q)?;
+            response["before"] = json!("512");
+            Ok(response)
+        };
+        s.run(&prep, &[], &[], &mut preflight).unwrap();
+        assert!(s.recovery_request(&action).is_ok());
+        s.detail.as_mut().unwrap()["flags"] = json!(0x10200);
+        assert!(s.recovery_request(&action).is_err());
+        assert!(s.run(&prep, &[], &[], &mut preflight).is_err());
+        s.detail.as_mut().unwrap()["delegation"] = json!({"enable":false});
+        assert!(s.run(&prep, &[], &[], &mut no_read).is_err());
+    }
+
     #[test]
     fn account_exemption_requires_a_known_ordinary_card_and_independent_confirmation() {
         let mut s = card();

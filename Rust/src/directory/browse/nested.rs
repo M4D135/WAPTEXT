@@ -21,6 +21,8 @@ pub(in super::super) struct Page {
     pub(in super::super) primary: Option<(String, [u8; 16])>,
     pub(in super::super) primary_read: bool,
     pub(in super::super) privileged: bool,
+    pub(in super::super) admin_marker: bool,
+    pub(in super::super) sid_read: bool,
     pub(in super::super) links: Vec<String>,
     pub(in super::super) partial: bool,
     pub(in super::super) more: bool,
@@ -72,6 +74,7 @@ pub(in super::super) fn walk(
     let mut direct = Vec::new();
     let mut paths = Vec::new();
     let mut verified = Vec::new();
+    let mut own_group = Value::Null;
     let mut primary: Option<(String, [u8; 16])> = None;
     let (mut partial, mut limited) = (false, false);
     let (mut reads, mut cycles, mut bytes) = (0usize, 0usize, 0usize);
@@ -127,15 +130,19 @@ pub(in super::super) fn walk(
                         primary = page
                             .primary
                             .filter(|(dn, id)| in_scope(dn, true) && *id != [0; 16]);
-                    } else if page.kind == Kind::Group && !path.is_empty() {
+                    } else if page.kind == Kind::Group {
                         if primary.as_ref().is_some_and(|(name, id)| {
                             name.eq_ignore_ascii_case(dn) && page.guid != *id
                         }) {
                             return Err(STALE.into());
                         }
-                        verified.push(
-                            json!({"dn":dn,"id":guid(page.guid),"privileged":page.privileged}),
-                        );
+                        let group = json!({"dn":dn,"id":guid(page.guid),"privileged":page.privileged,
+                            "adminMarker":page.admin_marker,"sidRead":page.sid_read});
+                        if path.is_empty() {
+                            own_group = group;
+                        } else {
+                            verified.push(group);
+                        }
                     }
                 }
             } else if original != Some(identity) {
@@ -205,7 +212,7 @@ pub(in super::super) fn walk(
     Ok(json!({
         "op":"nestedGroups","id":id,"dn":req.base,"key":key,
         "paths":paths,"direct":direct,"partial":partial||limited,
-        "primary":primary.map(|(dn,_)|dn),"verified":verified,
+        "primary":primary.map(|(dn,_)|dn),"verified":verified,"ownGroup":own_group,
         "limited":limited,"cycles":cycles,"reads":reads
     }))
 }
@@ -230,6 +237,8 @@ mod tests {
             primary: None,
             primary_read: false,
             privileged: false,
+            admin_marker: false,
+            sid_read: true,
             links: children.iter().map(|n| dn(*n)).collect(),
             partial: false,
             more: false,

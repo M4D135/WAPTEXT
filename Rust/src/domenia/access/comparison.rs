@@ -211,7 +211,7 @@ pub(super) fn render(out: &mut String, a: &Value, b: &Value) {
         .collect::<Vec<_>>();
     rows.sort_by_cached_key(|row| {
         (
-            !row.group.privileged,
+            row.group.marker,
             row.finding as usize,
             row.group.dn.to_lowercase(),
         )
@@ -225,8 +225,22 @@ pub(super) fn render(out: &mut String, a: &Value, b: &Value) {
     right.coverage(out, "B", b);
     out.push_str("</div><p>Un seul chemin court par groupe et par compte, jusqu’à six niveaux. Les chemins alternatifs ne sont pas recensés. Les deux lectures sont successives. Les écarts portent uniquement sur les groupes observés dans ce périmètre.</p>");
     let mut counts = [0usize; LABELS.len()];
+    let mut marked = 0;
+    let mut differences = 0;
     for row in &rows {
         counts[row.finding as usize] += 1;
+        if row.group.marker.flagged() {
+            marked += 1;
+            if matches!(row.finding, Finding::Left | Finding::Right) {
+                differences += 1;
+            }
+        }
+    }
+    if marked > 0 {
+        let _ = write!(
+            out,
+            r#"<p class="ws-alert">Groupes à vérifier · {marked} · Observés d’un seul côté avec lecture comparable · {differences}. Les noms et les marques de protection sont des indices.</p>"#
+        );
     }
     if left.links.unknown || right.links.unknown || counts[Finding::Uncertain as usize] > 0 {
         out.push_str(r#"<p class="ws-alert">Comparaison partielle. Un groupe absent d’une lecture incomplète ou un changement de GUID ou de chemin d’annuaire sur une étape laisse la comparaison indéterminée.</p>"#);
@@ -271,7 +285,7 @@ pub(super) fn render(out: &mut String, a: &Value, b: &Value) {
         row.diagram(out, &left, &right, open);
         opened |= open;
     }
-    out.push_str("</tbody></table></div><small>Seuls les groupes à privilèges reconnus sont signalés. Cette lecture ne calcule aucun droit effectif.</small>");
+    out.push_str("</tbody></table></div><small>Les indices de protection ou de nom sont distincts des groupes reconnus par SID. Cette lecture ne calcule aucun droit effectif.</small>");
 }
 
 #[cfg(test)]

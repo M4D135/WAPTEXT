@@ -56,6 +56,14 @@ Après validation du retrait, cochez les deux contrôles dans les deux minutes. 
 
 **Attributs techniques de la fiche** affiche les noms LDAP, les valeurs lisibles et les limites de saisie, y compris pour un compte désactivé. Les informations professionnelles supplémentaires sont demandées uniquement à l’ouverture du détail utilisateur. Elles comprennent le prénom, le nom de famille, les initiales, l’organisation, l’adresse, la ville, la région et le code postal. Le nom de famille est distinct du nom commun et de l’identifiant Windows.
 
+### Rechercher et corriger un attribut
+
+Cliquez sur un en-tête pour trier les lignes. Le filtre recherche un nom LDAP, un libellé ou une valeur, sans nouvelle lecture réseau. **Copier les lignes visibles** place le résultat filtré dans le presse-papiers. Vérifiez le contenu avant de le partager. L’identité de l’objet est affichée au format GUID et sous la forme des 16 octets échappés pour LDAP. Les valeurs techniques sans éditeur restent en lecture seule.
+
+Dans la colonne de droite, **Corriger** ouvre directement le champ choisi. La console n’accepte que les noms d’attributs et formats prévus sur la fiche. Elle ne permet ni l’écriture d’un attribut libre, ni la modification d’octets binaires. Pour les responsables, saisissez l’identifiant Windows de la personne.
+
+Pour les téléphones, mobiles et télécopies supplémentaires, la console reprend les valeurs déjà lues. Conservez les numéros inchangés et séparez les entrées par un point-virgule. Chaque liste accepte au plus 16 numéros de 64 caractères. Par exemple, pour passer de `01 ; 02` à `01 ; 03`, remplacez uniquement `02`. Le serveur reçoit le retrait de cette valeur et l’ajout de la nouvelle dans une même opération. Les changements de plusieurs numéros et les doublons sont refusés. **Effacer** permet de retirer le dernier numéro. Les mobiles et les télécopies principaux disposent aussi de leur propre champ.
+
 **Corriger plusieurs champs** prépare un tableau avant/après à partir des attributs autorisés. Pour retirer une valeur, laissez le champ vide et cochez **Effacer**. L’aperçu exige une même révision initiale. Après chaque confirmation, **Relire le champ suivant** vérifie les corrections précédentes, le contrôleur, la valeur d’origine et les liens éventuels. Un conflit arrête le brouillon. Chaque étape expire après deux minutes. Les corrections déjà vérifiées restent acquises.
 
 ## Créer une unité et déplacer un objet
@@ -65,6 +73,14 @@ Sélectionnez le parent dans l’arbre, puis ouvrez **Créer une sous-unité**. 
 Dans **Déplacer l’utilisateur**, sélectionnez une autre unité gérée dans l’arbre. Le nouveau nom commun facultatif est contrôlé avec la destination. Le déplacement et le changement de CN font partie de la même demande. La vérification contrôle le GUID, le nom, le chemin et l’identifiant du compte. Les références à l’ancien chemin peuvent cesser de fonctionner.
 
 **Déplacer le groupe de distribution vide** requiert une fiche complète, sans membre ni groupe parent. La vérification exclut les groupes protégés, les groupes de sécurité et les groupes principaux détectés dans le périmètre géré. Le nom, le type et l’identifiant sont conservés. Contrôlez les permissions héritées dans la destination.
+
+## Vérifier les options de sécurité du compte
+
+Sur une fiche utilisateur, ouvrez **Options de sécurité du compte**. Les neuf indicateurs affichés sont issus de [userAccountControl](https://learn.microsoft.com/fr-fr/troubleshoot/windows-server/active-directory/useraccountcontrol-manipulate-account-properties). Lorsqu’une correction est disponible, choisissez **Renforcer la protection** puis **Vérifier l’option**. Contrôlez l’identité, les conséquences indiquées et les valeurs avant et après. La confirmation demande de ressaisir le compte. Une nouvelle lecture est nécessaire si un indicateur a changé.
+
+Chaque intervention modifie un seul indicateur. Les cinq corrections possibles consistent à interdire la délégation du compte, exiger un mot de passe, retirer l’autorisation de stockage réversible, exiger la préauthentification Kerberos ou retirer la restriction à DES. Prévenez l’utilisateur et vérifiez la compatibilité des services concernés. Le retrait d’une exemption d’expiration est une intervention distincte.
+
+La carte à puce obligatoire et les deux options de délégation de services sont consultables uniquement. Le formulaire ne permet pas de désactiver une protection. Les comptes protégés, les comptes de service identifiés et les combinaisons inconnues sont exclus de ces corrections. Vous pouvez masquer et bloquer cette fonction dans les réglages de l’annuaire sous **Renforcer les options de sécurité du compte**.
 
 ## Rétablir l’expiration normale du mot de passe
 

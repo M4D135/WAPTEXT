@@ -94,12 +94,15 @@
   ['Annuaire','accountExpiry','Modifier l’échéance du compte','#Annuaire .ad-accountExpiry,#Annuaire [data-op=prepareAccountExpiry],#Annuaire [data-op=accountExpiry]','Studio.prepareAccountExpiry Studio.accountExpiry'],
   ['Annuaire','accountForceChange','Exiger un nouveau mot de passe','#Annuaire .ad-accountForceChange,#Annuaire [data-op=prepareAccountForceChange],#Annuaire [data-op=accountForceChange]','Studio.prepareAccountForceChange Studio.accountForceChange'],
   ['Annuaire','ouCreate','Créer une unité d’organisation','#Annuaire .ad-ouCreate,#Annuaire [data-op=prepareOuCreate],#Annuaire [data-op=ouCreate]','Studio.prepareOuCreate Studio.ouCreate'],
+  ['Annuaire','leafDelete','Supprimer un compte désactivé ou une unité vide','#Annuaire .ad-leafDelete,#Annuaire [data-op=leafDelete]','Studio.adRetireLeaf Studio.leafDelete'],
   ['Annuaire','ouDelete','Annuler la création d’une unité vide','#Annuaire .ad-ouDelete,#Annuaire [data-op=prepareOuDelete],#Annuaire [data-op=ouDelete]','Studio.prepareOuDelete Studio.ouDelete'],
   ['Annuaire','adDelegation','Lire la délégation de cette fiche','#Annuaire .ad-acl,#Annuaire [data-op=adDelegation]','Studio.adDelegation'],
+  ['Annuaire','adHealthLive','Contrôler les services et la réplication','#Annuaire .ad-health-live','Studio.adHealthLive'],
   ['Annuaire','adHealth','État des contrôleurs','#Annuaire .ad-health,#Annuaire [data-op=adHealth]','Studio.adHealth Studio.adHealthCompare'],
   ['Annuaire','adAttributes','Détail des attributs de la fiche','#Annuaire .ad-attributes,#Annuaire .ad-technical',''],
   ['Annuaire','adReport','Bilan anonyme des résultats AD','#Annuaire .ad-report,#Annuaire [data-op=adReport]','Studio.adReport'],
-  ['Annuaire','groupMove','Déplacer un groupe de distribution','#Annuaire .ad-groupMove,#Annuaire [data-op=prepareGroupMove],#Annuaire [data-op=groupMove]','Studio.prepareGroupMove Studio.groupMove'],
+  ['Annuaire','groupMove','Déplacer un groupe','#Annuaire .ad-groupMove,#Annuaire [data-op=prepareGroupMove],#Annuaire [data-op=groupMove]','Studio.prepareGroupMove Studio.groupMove'],
+  ['Annuaire','accountHarden','Renforcer les options de sécurité du compte','#Annuaire .ad-accountHarden,#Annuaire [data-op=prepareAccountHarden],#Annuaire [data-op=accountHarden]','Studio.prepareAccountHarden Studio.accountHarden'],
   ['Annuaire','accountEnforceExpiry','Rétablir l’expiration des mots de passe','#Annuaire .ad-accountEnforceExpiry,#Annuaire [data-op=prepareAccountEnforceExpiry],#Annuaire [data-op=accountEnforceExpiry]','Studio.prepareAccountEnforceExpiry Studio.accountEnforceExpiry'],
   ['Annuaire','userMove','Déplacer un utilisateur','#Annuaire .ad-userMove,#Annuaire [data-op=prepareUserMove],#Annuaire [data-op=userMove]','Studio.prepareUserMove Studio.userMove'],
   ['Annuaire','adPolicy','Stratégies des comptes et postes','#Annuaire .ad-policy,#Annuaire [data-op=adPolicy],#Annuaire [data-op=adPolicyCompare]','Studio.adPolicy Studio.adPolicyCompare'],
@@ -259,6 +262,8 @@
   if(action==='Studio'&&params.module==='Annuaire'){
    if(['adPlanEnable','adPlanUnlock','adPlanDisable','adPlanExpiry','adPlanForceChange','adResumeSeries','adReviewNext','adSkip','adSaveSeries'].includes(op)&&!can('adSelection')||op==='reviewRecord'&&!can('records'))return deny();
    if(op==='adTimeline'&&(!can('adDesk')||!can('adIndex')))return deny();
+   if(op==='adHealthLive'&&!can('adHealth'))return deny();
+   if(['leafDelete','adRetireLeaf'].includes(op)&&(!can('leafDelete')||!can('adRetire')))return deny();
    if(op==='adRetireDisable'&&!can('accountDisable')||op==='adRetireUndo'&&!can('ouDelete'))return deny();
    if(op==='adPlanDisable'&&!can('accountDisable')||op==='adPlanExpiry'&&!can('accountExpiry')||op==='adPlanForceChange'&&!can('accountForceChange'))return deny();
    if(op==='adPlanEnable'&&!can('enableAccount')||op==='adPlanUnlock'&&!can('unlockAccount'))return deny();

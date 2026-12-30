@@ -1,6 +1,7 @@
 //! Les chemins sont relus à la demande et restent hors des relevés persistés.
 mod batch;
 mod primary;
+mod roster;
 use super::*;
 use crate::directory::relation_in_scope;
 use crate::studio::escape as e;
@@ -81,11 +82,15 @@ impl State {
         let key = input["key"].as_str().ok_or(STALE)?;
         if input.as_object().map(|o| o.len()) != Some(2)
             || input["op"] != "nestedGroups"
-            || !(key == "groups" || key == "members" && row["kind"] == "group")
+            || !(key == "groups"
+                || (key == "members" || key.starts_with("primary")) && row["kind"] == "group")
             || !matches!(field(&row, "kind"), "user" | "computer" | "group")
             || !relation_in_scope(field(&row, "dn"))
         {
             return Err(STALE.into());
+        }
+        if key.starts_with("primary") {
+            return self.primary_action(key, &row, query);
         }
         let detail = self.detail.as_mut().ok_or(STALE)?;
         detail["nested"] = Value::Null;
@@ -102,7 +107,7 @@ impl State {
         }
         out.push_str(r#"<div class="actions"><button type="button" class="outline" data-op="nestedGroups" data-key="groups">Lire les groupes imbriqués</button>"#);
         if row["kind"] == "group" {
-            out.push_str(r#"<button type="button" class="outline" data-op="nestedGroups" data-key="members">Lire les membres imbriqués</button>"#);
+            out.push_str(r#"<button type="button" class="outline" data-op="nestedGroups" data-key="members">Lire les membres imbriqués</button><button type="button" class="outline" data-op="nestedGroups" data-key="primary">Lire les membres par groupe principal</button>"#);
         }
         out.push_str("</div>");
         if matches!(field(row, "kind"), "user" | "computer") {
@@ -111,6 +116,7 @@ impl State {
             out.push_str(r#"<form class="actions ad-explain"><label class="field"><span>Membre</span><select name="targetKind"><option value="user">Utilisateur</option><option value="computer">Poste</option></select></label><label class="field fill"><span>Vérifier aussi le groupe principal</span><input type="search" name="lookup" maxlength="128" placeholder="Compte exact ou guid:…" autocomplete="off"></label><button class="outline" data-op="explainGroup">Expliquer le lien</button></form>"#);
         }
         if row["kind"] == "group" && self.recovery_object().is_some() {
+            roster::panel(out, row, &self.groups);
             self.primary_observations.panel(out, row, &self.groups);
         }
         let result = &row["nested"];
@@ -139,7 +145,7 @@ impl State {
         if !members {
             access::summary(out, row);
         } else {
-            out.push_str("<small>Le groupe principal ne figure pas dans la liste des membres directs. Utilisez « Expliquer le lien » pour vérifier un compte précis.</small>");
+            out.push_str("<small>Les liens par groupe principal font l’objet d’une lecture séparée. Utilisez « Expliquer le lien » pour vérifier un compte précis.</small>");
         }
         if result["partial"] != false {
             let why = if result["limited"] == true {
@@ -452,6 +458,148 @@ mod tests {
         });
         assert!(interrupted.is_err());
         assert!(s.pair.iter().flatten().all(|v| v["nested"].is_null()));
+    }
+
+    fn primary_list(q: &Value) -> Value {
+        let list = (0..91)
+            .map(|i| {
+                json!({
+                    "kind":if i%2==0 {"computer"}else{"user"},
+                    "dn":dn(&format!("Essai & Démo {i:03}")),
+                    "id":format!("bb0000{i:02}-1111-1111-1111-111111111111"),
+                })
+            })
+            .collect::<Vec<_>>();
+        json!({"op":"nestedGroups","key":"primary","id":q["id"],"dn":q["dn"],
+            "rows":list,"unknown":1,"limited":false})
+    }
+
+    #[test]
+    fn primary_members_are_scoped_paginated_and_never_used_for_writes() {
+        let command = |k: &str| json!({"op":"nestedGroups","key":k});
+        let mut state = loaded("group");
+        let view = state
+            .run(&command("primary"), &[], &[], &mut |q| {
+                assert_eq!(
+                    q,
+                    &json!({"action":"DirectoryBrowse","kind":"group","key":"primary",
+                "op":"nestedGroups","dn":dn("Compte"),"id":"a1111111-1111-1111-1111-111111111111"})
+                );
+                Ok(primary_list(q))
+            })
+            .unwrap();
+        let html = field(&view, "html");
+        for label in [
+            "Membres par groupe principal · 91",
+            "Page 1 sur 3",
+            "Essai &amp; Démo 039",
+            "Liens non vérifiables · 1",
+        ] {
+            assert!(html.contains(label), "{label}");
+        }
+        assert!(!html.contains("Essai &amp; Démo 040"));
+        assert!(state.detail.as_ref().unwrap()["members"].is_null());
+        assert!(state.membership.is_none());
+        assert!(!state.current_row(0).unwrap().to_string().contains("Démo"));
+        for k in [
+            "primaryPrev",
+            "primaryOpen/40",
+            "primaryOpen/-1",
+            "primaryOpen/abc",
+            "primaryOther",
+        ] {
+            assert!(state.run(&command(k), &[], &[], &mut no_read).is_err());
+        }
+        let second = state
+            .run(&command("primaryNext"), &[], &[], &mut no_read)
+            .unwrap();
+        assert!(field(&second, "html").contains("Page 2 sur 3"));
+        let filtered = state
+            .run(
+                &json!({"op":"groups","filter":"demo 090"}),
+                &[],
+                &[],
+                &mut no_read,
+            )
+            .unwrap();
+        assert!(field(&filtered, "html").contains("Essai &amp; Démo 090"));
+        assert!(!field(&filtered, "html").contains("Essai &amp; Démo 040"));
+        assert!(state
+            .run(&command("primaryOpen/40"), &[], &[], &mut no_read)
+            .is_err());
+        state
+            .run(&command("primaryOpen/90"), &[], &[], &mut |q| {
+                assert_eq!(
+                    q,
+                    &json!({"action":"DirectoryBrowse","op":"identity","kind":"computer",
+                "id":"bb000090-1111-1111-1111-111111111111"})
+                );
+                Ok(json!({"op":"list","rows":[primary_list(q)["rows"][90]]}))
+            })
+            .unwrap();
+        assert!(state.detail.is_none());
+        assert!(state
+            .run(&command("primaryNext"), &[], &[], &mut no_read)
+            .is_err());
+    }
+
+    #[test]
+    fn primary_members_fail_closed_on_stale_duplicate_or_out_of_scope_result() {
+        let input = json!({"op":"nestedGroups","key":"primary"});
+        for kind in ["user", "computer"] {
+            assert!(loaded(kind).run(&input, &[], &[], &mut no_read).is_err());
+        }
+        let mut s = loaded("group");
+        let injected = json!({"op":"nestedGroups","key":"primary","dn":dn("Autre")});
+        assert!(s.run(&injected, &[], &[], &mut no_read).is_err());
+        for case in 0..7 {
+            s.run(&input, &[], &[], &mut |q| Ok(primary_list(q)))
+                .unwrap();
+            let reply = s.run(&input, &[], &[], &mut |q| {
+                let mut v = primary_list(q);
+                match case {
+                    0 => v["id"] = json!("autre"),
+                    1 => v["rows"][2]["id"] = v["rows"][0]["id"].clone(),
+                    2 => v["rows"][1]["dn"] = json!("CN=Inconnu,DC=ailleurs,DC=invalid"),
+                    3 => v["rows"][1]["dn"] = v["rows"][2]["dn"].clone(),
+                    4 => v["rows"][1]["kind"] = json!("group"),
+                    5 => v["rows"][1]["extra"] = json!("masqué"),
+                    _ => return Err(STALE.into()),
+                }
+                Ok(v)
+            });
+            assert!(reply.is_err());
+            assert!(s.detail.as_ref().unwrap()["primaryMembers"].is_null());
+        }
+    }
+
+    #[test]
+    fn protected_and_named_groups_are_never_labelled_as_sid_confirmed() {
+        let mut state = loaded("user");
+        let r = state
+            .run(
+                &json!({"op":"nestedGroups","key":"groups"}),
+                &[],
+                &[],
+                &mut |q| {
+                    let mut answer = with_primary(q);
+                    answer["verified"][0]["adminMarker"] = json!(true);
+                    answer["verified"][1]["sidRead"] = json!(false);
+                    Ok(answer)
+                },
+            )
+            .unwrap();
+        let html = field(&r, "html");
+        for expected in [
+            "Groupes à privilèges reconnus par SID · 1",
+            "Groupes sans SID vérifiable · 1",
+            "Groupes à vérifier par protection ou par nom · 1",
+            "adminCount = 1",
+            "<strong>Principal</strong>",
+        ] {
+            assert!(html.contains(expected), "{expected}");
+        }
+        assert!(state.membership.is_none());
     }
 
     #[test]

@@ -28,6 +28,11 @@ impl Source {
         crate::native::recheck_library(&self.path)?;
         crate::desktop::import(&self.path)
     }
+    pub(super) fn observe(&mut self) -> Result<&str, String> {
+        self.observed = self.read()?;
+        self.applied = false;
+        Ok(&self.observed)
+    }
     fn plan(&mut self, doc: &Value, force: bool) -> Result<Pending, String> {
         let raw = self.read()?;
         if self.applied && !force && raw == self.observed {

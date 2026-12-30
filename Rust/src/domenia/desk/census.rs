@@ -3,6 +3,7 @@
 //! Aucune cible, expression LDAP ou identité n’est acceptée depuis le DOM.
 use super::*;
 pub(super) mod reconcile;
+mod shared;
 use crate::directory::{group_lifecycle::guid, split_dn};
 
 const MAX_UNITS: usize = 64;
@@ -391,6 +392,62 @@ fn refresh(snap: &Value, n: usize, branch: &Branch, read: &mut Read) -> Data {
     Ok(json!({"item":updated,"preview":preview,"ms":timer.elapsed().as_millis() as u64}))
 }
 
+const WINDOW: usize = 8;
+/// Écarter en mémoire les seules lignes à relire avant la première lecture.
+/// Un déplacement entre deux unités du lot ne produit ainsi pas de doublon
+/// transitoire. Le document conservé ne change pas avant l’accord final.
+fn refresh_batch(snap: &Value, branch: &Branch, read: &mut Read) -> Data {
+    let started = std::time::Instant::now();
+    let mut work = snap.clone();
+    let queue = list(&snap["review"], "pending");
+    let units = list(snap, "units");
+    let mut selected = Vec::new();
+    let mut paths = BTreeSet::new();
+    reconcile::next(snap)?;
+    let positions = units
+        .iter()
+        .enumerate()
+        .map(|(i, u)| (reconcile::unit_key(u), i))
+        .collect::<BTreeMap<_, _>>();
+    if positions.len() != units.len() {
+        return Err(STALE.into());
+    }
+    for key in queue.iter().take(WINDOW) {
+        let i = *positions.get(key.as_str().ok_or(STALE)?).ok_or(STALE)?;
+        if !paths.insert(field(&units[i], "dn").to_lowercase()) {
+            return Err(STALE.into());
+        }
+        selected.push(i);
+    }
+    work["rows"].as_array_mut().ok_or(STALE)?.retain(|r| {
+        !split_dn(field(r, "dn")).is_some_and(|(_, dn)| paths.contains(&dn.to_lowercase()))
+    });
+    let mut names = String::new();
+    for i in &selected {
+        if reconcile::next(&work)? != *i {
+            return Err(STALE.into());
+        }
+        let mut next = refresh(&work, *i, branch, read)?;
+        reconcile::stage(&mut next)?;
+        work = next["item"].take();
+        let _ = write!(names, "\n{}", field(&units[*i], "dn"));
+    }
+    let changes = audit::compare(snap, &work);
+    let mut preview=format!("Actualiser ensemble {} unités ?{names}\n{} nouveaux · {} absents · {} modifiés · {} alertes. Après validation, {} unités resteront à relire. Aucune écriture dans l’annuaire. Seules les trois dernières copies sont conservées.",selected.len(),changes.added,changes.missing,changes.changed,changes.warnings,queue.len()-selected.len());
+    for (title, details) in changes.entries.iter().take(30) {
+        let _ = write!(preview, "\n{title}\n{details}");
+    }
+    if changes.entries.len() > 30 {
+        preview.push_str("\nAperçu limité aux 30 premiers écarts. La comparaison complète sera disponible dans Écarts.");
+    }
+    work["when"] = json!(format!(
+        "Mise à jour de {} unités le {}",
+        selected.len(),
+        date(&work["latest"])
+    ));
+    Ok(json!({"item":work,"preview":preview,"ms":started.elapsed().as_millis() as u64}))
+}
+
 impl State {
     pub(super) fn sync_unit(
         &mut self,
@@ -417,18 +474,19 @@ impl State {
                     );
                 };
                 let preferred = self.desk.census_scope(doc)?;
-                let mut plan = refresh(
-                    snap,
-                    n,
-                    match &preferred {
-                        Some(branch) => branch,
-                        None => self.live_branch(self.branch)?,
-                    },
-                    read,
-                )?;
-                if op == "deskCensusNext" {
-                    reconcile::stage(&mut plan)?;
-                }
+                let branch = match &preferred {
+                    Some(branch) => branch,
+                    None => self.live_branch(self.branch)?,
+                };
+                let plan = if op == "deskCensusNext" && input["key"] == "batch" {
+                    refresh_batch(snap, branch, read)?
+                } else {
+                    let mut plan = refresh(snap, n, branch, read)?;
+                    if op == "deskCensusNext" {
+                        reconcile::stage(&mut plan)?;
+                    }
+                    plan
+                };
                 Ok((false, String::new(), Some(("deskCensusSyncApply", plan))))
             }
             "deskCensusSyncApply" => {
@@ -927,6 +985,43 @@ mod tests {
         assert_eq!(other.desk.doc["measurements"][0]["family"], "census");
     }
 
+    #[test]
+    fn grouped_refresh_can_follow_a_move_but_never_accepts_half_a_reading() {
+        let b = branch();
+        let sub = child(BASE, 1);
+        let mut saved = object(field(&sub, "dn"), 99);
+        saved["name"] = json!("Avant");
+        let mut snap = json!({"base":BASE,"at":42,"partial":false,
+          "units":[unit(BASE,&b.guid,&b.name),sub],"rows":[project(&saved)]});
+        let keys = list(&snap, "units")
+            .iter()
+            .map(reconcile::unit_key)
+            .collect::<Vec<_>>();
+        snap["review"] = json!({"version":1,"scope":keys[0],"pending":keys,"total":2});
+        let original = snap.clone();
+        let mut html = String::new();
+        reconcile::render(&mut html, &json!({"snapshots":[snap]}));
+        assert!(html.contains("Relire 2 unités ensemble"));
+        let attempt = |fail: bool| {
+            refresh_batch(&snap, &b, &mut |q| {
+                if q["base"] == sub["dn"] {
+                    return Ok(json!({"base":q["base"],"op":q["op"],"rows":[],"partial":fail}));
+                }
+                first(q)
+            })
+        };
+        assert!(attempt(true).is_err());
+        assert_eq!(original, snap);
+        let plan = attempt(false).unwrap();
+        assert_eq!(original, snap);
+        assert!(plan["item"]["review"].is_null());
+        assert_eq!(plan["item"]["partial"], false);
+        assert_eq!(plan["item"]["rows"][0]["id"], id(99));
+        assert_eq!(plan["item"]["units"][0]["count"], 1);
+        assert_eq!(plan["item"]["units"][1]["count"], 0);
+        snap["review"]["pending"][1] = json!(keys[0]);
+        assert!(refresh_batch(&snap, &b, &mut |_| panic!()).is_err());
+    }
     #[test]
     fn review_reopens_at_the_same_unit_after_incomplete_read_or_cancel() {
         let b = branch();

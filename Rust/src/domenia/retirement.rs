@@ -17,6 +17,7 @@ pub(super) struct Report {
     // formulaire, ni dans le fichier de diagnostic.
     evidence: Value,
     ready: bool,
+    removable: bool,
 }
 
 impl Report {
@@ -29,6 +30,7 @@ impl Report {
             checked: Instant::now(),
             evidence: Value::Null,
             ready: false,
+            removable: false,
         }
     }
 
@@ -133,6 +135,7 @@ impl State {
             );
         }
         let recent = self.undo_target(b).is_some();
+        report.removable = !recent && !partial && units.is_empty() && objects.is_empty();
         report.ready = recent && !partial && units.is_empty() && objects.is_empty();
         report.evidence = json!({"id":b.guid, "dn":b.dn, "name":b.name,
             "parentId":self.branches[b.parent].guid,"branch":self.branch});
@@ -157,7 +160,7 @@ impl State {
             report.steps.push("Le contrôleur doit encore confirmer le reçu, le parent, le délai de deux heures et l’absence de modifications. L’annulation supprime définitivement cette unité.");
         } else {
             report.fact("Conclusion", "Annulation indisponible");
-            report.steps.push("Si la création est récente, ouvrir les relevés locaux du même profil puis actualiser l’arbre. Une unité préexistante reste protégée de toute suppression dans cette console.");
+            report.steps.push("Si la création est récente, ouvrir les relevés locaux du même profil puis actualiser l’arbre. Pour une unité préexistante vide, vérifiez les délégations avant toute suppression.");
         }
         Ok(report)
     }
@@ -230,6 +233,12 @@ impl State {
                 .push("Vérifier le lien avec le parc avant de réaffecter un poste ou ses données.");
         }
         report.steps.push("Vérifier le groupe principal, les groupes imbriqués et les responsabilités. Prévoir la relève des services et des accès qui dépendent du compte.");
+        report.removable = row["enabled"] == false
+            && !partial
+            && !link.ambiguous
+            && !link.mismatch
+            && row["groups"].as_array().is_some_and(Vec::is_empty)
+            && row["flags"].as_u64().is_some_and(|n| n & 2 != 0);
         report.ready = row["enabled"] == true
             && !partial
             && row["delegation"]["enable"] == true
@@ -250,7 +259,7 @@ impl State {
             Some(false)=>report.steps.push("Compte déjà désactivé. Vérifier la date de retrait et le délai de conservation avant toute autre démarche."),
             None=>report.steps.push("État indéterminé. Suspendre le retrait et demander une relecture avec le profil habilité."),
         }
-        report.steps.push("Conserver les preuves selon les règles de l’organisation. Cette console ne supprime aucun compte.");
+        report.steps.push("Conserver les preuves selon les règles de l’organisation. La suppression est réservée aux comptes désactivés sans groupe direct.");
         Ok(report)
     }
 
@@ -310,12 +319,55 @@ impl State {
         Ok(json!({}))
     }
 
+    fn request_leaf(&mut self, input: &Value, index: &Index, read: &mut Read) -> Data {
+        self.edit_plan = None;
+        self.membership = None;
+        let old = self.retirement.take().ok_or(REASSESS)?;
+        if self.tab != "search"
+            || !old.removable
+            || old.checked.elapsed() >= Duration::from_secs(120)
+            || input.as_object().map(|m| m.len()) != Some(4)
+            || input["confirm"] != "SUPPRIMER"
+            || input["approved"] != "1"
+            || input["backup"] != "1"
+        {
+            return Err(REASSESS.into());
+        }
+        let fresh = if old.unit {
+            self.retirement_unit(read)?
+        } else {
+            self.retirement_account(index, read)?
+        };
+        if !fresh.removable
+            || old.evidence != fresh.evidence
+            || old.facts != fresh.facts
+            || old.checked.elapsed() >= Duration::from_secs(120)
+        {
+            return Err(REASSESS.into());
+        }
+        let o = old.evidence;
+        let object = json!({"name":o["name"],"dn":o["dn"],"id":o["id"],
+            "kind":if old.unit{"ou"}else{field(&o,"kind")},"account":field(&o,"account")});
+        self.prepare_leaf(object, read)?;
+        if !self.edit_request("leafDelete").is_ok_and(|plan| {
+            (!old.unit || o["parentId"] == "" || plan["snapshot"]["parentId"] == o["parentId"])
+                && old.checked.elapsed() < Duration::from_secs(120)
+        }) {
+            self.edit_plan = None;
+            return Err(REASSESS.into());
+        }
+        Ok(json!({}))
+    }
+
     pub(super) fn retirement_action(
         &mut self,
         input: &Value,
         index: &Index,
         read: &mut Read,
     ) -> Data {
+        if input["op"] == "adRetireLeaf" {
+            return self.request_leaf(input, index, read);
+        }
         if matches!(field(input, "op"), "adRetireDisable" | "adRetireUndo") {
             return self.prepare_retirement(input, index, read);
         }
@@ -372,6 +424,14 @@ impl State {
                 let _ = write!(out, "<li>{step}</li>");
             }
             out.push_str(r#"</ol><button class="outline" data-op="adRetireExport">Exporter le diagnostic privé</button>"#);
+            if report.removable && report.checked.elapsed() < Duration::from_secs(120) {
+                out.push_str(r#"<details class="ad-leafDelete"><summary>Suppression définitive de cet objet</summary>
+                <form class="stack"><p class="danger">Une seule fiche sera supprimée. Les accès associés seront perdus. Aucun retour arrière depuis la console.</p>
+                <label><input type="checkbox" name="approved" value="1" required> Le retrait définitif est autorisé et les dépendances ont été traitées.</label>
+                <label><input type="checkbox" name="backup" value="1" required> J’ai vérifié la sauvegarde et la durée de conservation.</label>
+                <label class="field"><span>Saisissez SUPPRIMER pour préparer l’aperçu</span><input name="confirm" required pattern="SUPPRIMER" autocomplete="off"></label>
+                <button class="outline" data-op="adRetireLeaf">Vérifier avant suppression</button></form></details>"#);
+            }
             if report.current() {
                 let (feature, op, label, check) = if unit {
                     (
@@ -413,6 +473,53 @@ mod tests {
         panic!("Aucune lecture attendue")
     }
 
+    #[test]
+    fn disabled_leaf_requires_typed_review_recheck_and_single_execution() {
+        let mut s = State::default();
+        let row = json!({"id":GUID,"dn":format!("CN=Exemple,{}",crate::enterprise::active().scope),
+         "kind":"user","account":"exemple","name":"Exemple","enabled":false,"groups":[],"groupsPartial":false,"flags":514});
+        let mut lookup = |q: &Value| {
+            assert_eq!(q["action"], "DirectoryBrowse");
+            Ok(json!({"op":q["op"],"rows":[row]}))
+        };
+        for form in [
+            json!({"op":"list","kind":"user"}),
+            json!({"op":"peek","key":"0"}),
+            json!({"op":"detail"}),
+        ] {
+            s.run(&form, &[], &[], &mut lookup).unwrap();
+        }
+        let review = json!({"op":"adRetireAccount"});
+        let prep = json!({"op":"adRetireLeaf","confirm":"SUPPRIMER","approved":"1","backup":"1"});
+        let op = json!({"op":"leafDelete"});
+        for key in ["confirm", "approved", "backup", "target"] {
+            let html = s.run(&review, &[], &[], &mut lookup).unwrap();
+            assert!(field(&html, "html").contains("data-op=\"adRetireLeaf\""));
+            let mut bad = prep.clone();
+            bad[key] = json!("autre");
+            assert!(s.run(&bad, &[], &[], &mut denied).is_err());
+            assert!(s.recovery_request(&op).is_err() && s.retirement.is_none());
+        }
+        s.run(&review, &[], &[], &mut lookup).unwrap();
+        s.run(&prep,&[],&[],&mut|q|{
+            if q["action"]=="DirectoryBrowse" {return lookup(q)}
+            assert_eq!(q["action"],"DirectoryEditInspect");
+            Ok(json!({"id":GUID,"parentId":"cdcccccc-1111-4333-8444-aaaaaaaaaaaa","controller":"dddddddd-1111-4333-8444-aaaaaaaaaaaa","revision":4}))
+        }).unwrap();
+        let expected = s.recovery_request(&op).unwrap();
+        assert_eq!(expected["object"]["id"], GUID);
+        let mut sends = 0;
+        let reply = s
+            .run(&op, &[], &[], &mut |q| {
+                assert_eq!(*q, expected);
+                sends += 1;
+                Ok(json!({"verified":true,"id":GUID,"message":"Suppression vérifiée."}))
+            })
+            .unwrap();
+        assert_eq!(sends, 1);
+        assert_eq!(reply["verified"], true);
+        assert!(s.recovery_request(&op).is_err() && s.detail.is_none());
+    }
     fn account_review() -> (State, Value) {
         let mut s = State::default();
         let scope = &crate::enterprise::active().scope;

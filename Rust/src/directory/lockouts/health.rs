@@ -1,6 +1,8 @@
 //! Diagnostic explicite. Seul le localisateur Windows fournit les autres contrôleurs.
 use super::*;
 use crate::directory;
+#[cfg(windows)]
+mod live;
 
 const REFUSED: &str = "Diagnostic limité aux contrôleurs du domaine courant.";
 
@@ -94,9 +96,32 @@ fn collect(
 
 impl Directory {
     pub(crate) fn read_health(&self, req: &Value, stop: &(dyn Fn() -> bool + Sync)) -> Data {
-        if req != &json!({"action":"DirectoryHealth"}) {
-            return Err(REFUSED.into());
-        }
+        let selected = match req.get("approved") {
+            Some(list)
+                if req.as_object().map(|m| m.len()) == Some(2)
+                    && req["action"] == "DirectoryHealth" =>
+            {
+                let items = list
+                    .as_array()
+                    .filter(|v| (1..=10).contains(&v.len()))
+                    .ok_or(REFUSED)?;
+                for (i, v) in items.iter().enumerate() {
+                    let name = v.as_str().ok_or(REFUSED)?;
+                    if !controller(name, &active().domain)
+                        || items[..i]
+                            .iter()
+                            .any(|r| r.as_str().is_some_and(|s| s.eq_ignore_ascii_case(name)))
+                    {
+                        return Err(REFUSED.into());
+                    }
+                }
+                Some(items)
+            }
+            None if req == &json!({"action":"DirectoryHealth"}) => None,
+            _ => return Err(REFUSED.into()),
+        };
+        #[cfg(not(windows))]
+        let _ = selected;
         permitted(false)?;
         if stop() {
             return Err(browse::CANCELLED.into());
@@ -121,13 +146,17 @@ impl Directory {
                         Ok(())
                     }
                 };
-                inspect(
+                let mut snapshot = inspect(
                     locate(&active().domain, &check)?,
                     &active().domain,
                     pdc,
                     |dc| directory::ldap::health_root(dc, &check),
                     &check,
-                )
+                )?;
+                if let Some(selected) = selected {
+                    live::diagnose(&mut snapshot, selected, &check)?;
+                }
+                Ok(snapshot)
             })
         })
     }
