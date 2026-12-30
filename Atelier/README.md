@@ -1,6 +1,6 @@
 # WAPTEXT Config 1.1.11
 
-L’atelier est inclus dans **WAPTEXT-3.5-17-Portable-x64.zip**. Extrayez tout le ZIP dans un dossier Windows local accessible en écriture. Ouvrez `Config/WAPTEXT-Config.exe` pour préparer les lieux, les codes, la préproduction et le thème sans connexion au serveur WAPT. L’analyse peut compléter les codes en consultant l’annuaire du domaine Windows en lecture seule. Laissez le chargeur `WebView2Loader.dll` à côté de l’exécutable et conservez les licences. Le moteur WebView2 doit être disponible sur le poste.
+L’atelier est inclus dans **WAPTEXT-3.5-18-Portable-x64.zip**. Extrayez tout le ZIP dans un dossier Windows local accessible en écriture. Ouvrez `Config/WAPTEXT-Config.exe` pour préparer les lieux, les codes, la préproduction et le thème sans connexion au serveur WAPT. L’analyse peut compléter les codes en consultant l’annuaire du domaine Windows en lecture seule. Laissez le chargeur `WebView2Loader.dll` à côté de l’exécutable et conservez les licences. Le moteur WebView2 doit être disponible sur le poste.
 
 Pour modifier directement le dossier portable, ouvrez plutôt `WAPTEXT.exe` à la racine et choisissez **Configuration → Configuration portable**. La console enregistre chaque réglage validé à côté de cet exécutable. L’atelier sert à préparer un nouveau fichier séparément et conserve les fichiers existants.
 
@@ -48,7 +48,7 @@ Pour indiquer une autre destination ou la définir si elle manque, saisissez son
 
 Les rattachements sont inclus dans la rubrique `sites` du fichier maître, dans la liste `linkedCodes` de la destination. Le ZIP contient le même fichier. Aucun fichier de rattachement complémentaire n’est nécessaire.
 
-## Utiliser le fichier unique avec WAPTEXT 3.5-17
+## Utiliser le fichier unique avec WAPTEXT 3.5-18
 
 1. Fermez la console. Repérez la racine du dossier extrait, au même niveau que `WAPTEXT.exe`, `waptext-cli.exe` et `WAPTEXT.portable`. Sauvegardez en lieu sûr le fichier maître déjà présent avant de le remplacer.
 2. Placez `WAPTEXT-Master.json` à cette racine, en dehors du sous-dossier `Config`. Vous pouvez aussi créer directement le fichier dans la racine si celle-ci ne contient encore aucun fichier de ce nom. Seul le JSON est nécessaire à la console. Gardez les sources et le fichier de choix dans votre espace de préparation.

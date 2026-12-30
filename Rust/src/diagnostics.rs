@@ -38,6 +38,9 @@ const PHASES: &[&str] = &[
     "signature_network",
     "ca_network",
     "client_cert",
+    "session_server",
+    "session_account",
+    "session_cert",
     "cookie",
     "agent",
     "setup",
@@ -403,7 +406,7 @@ fn copy_text(dir: &Path, now: OffsetDateTime) -> io::Result<PathBuf> {
         let path = dir.join(format!("{prefix}-{i:03}.txt"));
         match fresh(&path) {
             Ok(mut file) => {
-                file.write_all(b"WAPTEXT 3.5-17 | Windows x64 | Heure locale et decalage UTC, etape, statut, duree, code\r\n")?;
+                file.write_all(b"WAPTEXT 3.5-18 | Windows x64 | Heure locale et decalage UTC, etape, statut, duree, code\r\n")?;
                 file.write_all(text.as_bytes())?;
                 file.sync_all()?;
                 return Ok(path);

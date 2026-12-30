@@ -1,6 +1,7 @@
 //! Recette HTTPS locale. Seul le ticket SSPI est simulé. Le certificat du
 //! serveur de test et sa clé éphémère ne quittent jamais la mémoire.
 use super::*;
+use rcgen::{BasicConstraints, CertificateSigningRequestParams, CertifiedIssuer, IsCa};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpListener;
 
@@ -38,14 +39,52 @@ fn no_spnego_downgrade_on_invalid_or_incomplete_reply() {
     assert!(sso::challenge(&headers, 200, 0).is_err());
 }
 
-fn serve(listener: TcpListener, tls: rustls::ServerConfig, responses: Vec<Value>) {
-    let config = std::sync::Arc::new(tls);
+fn serve(
+    listener: TcpListener,
+    der: rustls::pki_types::CertificateDer<'static>,
+    key: KeyPair,
+    responses: Vec<Value>,
+) {
+    let mut ca = CertificateParams::default();
+    ca.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
+    let issuer = CertifiedIssuer::self_signed(ca, KeyPair::generate().unwrap()).unwrap();
+    let mut roots = rustls::RootCertStore::empty();
+    roots.add(issuer.der().clone()).unwrap();
+    let verifier = rustls::server::WebPkiClientVerifier::builder_with_provider(
+        roots.into(),
+        rustls::crypto::aws_lc_rs::default_provider().into(),
+    )
+    .build()
+    .unwrap();
+    let tls = rustls::ServerConfig::builder_with_provider(
+        rustls::crypto::aws_lc_rs::default_provider().into(),
+    )
+    .with_safe_default_protocol_versions()
+    .unwrap();
+    let certs =
+        |builder: rustls::ConfigBuilder<rustls::ServerConfig, rustls::server::WantsServerCert>| {
+            std::sync::Arc::new(
+                builder
+                    .with_single_cert(
+                        vec![der.clone()],
+                        rustls::pki_types::PrivatePkcs8KeyDer::from(key.serialize_der()).into(),
+                    )
+                    .unwrap(),
+            )
+        };
+    let config = certs(tls.clone().with_no_client_auth());
+    let secured = certs(tls.with_client_cert_verifier(verifier));
+    let mut issued = None;
+    let mut cookie = 0;
     let paths = [
         "POST /api/v3/login_kerberos ",
         "GET /api/v3/ping?with_version=1 ",
         "GET /api/v3/user_infos ",
+        "POST /api/v3/get_temp_client_cert ",
+        "GET /api/v3/ping?with_version=1 ",
+        "GET /api/v3/user_infos ",
     ];
-    for (i, body) in responses.into_iter().enumerate() {
+    for (i, mut body) in responses.into_iter().enumerate() {
         let until = Instant::now() + Duration::from_secs(8);
         let socket = loop {
             match listener.accept() {
@@ -60,7 +99,12 @@ fn serve(listener: TcpListener, tls: rustls::ServerConfig, responses: Vec<Value>
         socket
             .set_read_timeout(Some(Duration::from_secs(5)))
             .unwrap();
-        let conn = rustls::ServerConnection::new(config.clone()).unwrap();
+        let conn = rustls::ServerConnection::new(if i >= 4 {
+            secured.clone()
+        } else {
+            config.clone()
+        })
+        .unwrap();
         let mut io = rustls::StreamOwned::new(conn, socket);
         let mut reader = BufReader::new(&mut io);
         let mut line = String::new();
@@ -79,21 +123,51 @@ fn serve(listener: TcpListener, tls: rustls::ServerConfig, responses: Vec<Value>
                 v.trim().parse().unwrap(),
             );
         }
+        if i >= 4 {
+            let peers = reader.get_ref().conn.peer_certificates().unwrap();
+            assert_eq!(peers.first(), issued.as_ref());
+        }
         if i == 0 {
             assert_eq!(headers["authorization"], "Negotiate ZmljdGlm");
             assert!(!headers.contains_key("cookie"));
+        } else {
+            assert!(!headers.contains_key("authorization"));
+            assert_eq!(headers["cookie"], format!("session=fictive{cookie}"));
+        }
+        if i == 0 || i == 3 {
             let mut payload = vec![0; headers["content-length"].to_str().unwrap().parse().unwrap()];
             reader.read_exact(&mut payload).unwrap();
             let request: Value = serde_json::from_slice(&payload).unwrap();
-            assert_eq!(request["password"], "");
-            assert_eq!(request["user"], "pilote");
-            assert_eq!(request["get_token"], false);
-        } else {
-            assert!(!headers.contains_key("authorization"));
-            assert_eq!(headers["cookie"], format!("session=fictive{i}"));
+            let csr =
+                CertificateSigningRequestParams::from_pem(request["client_csr"].as_str().unwrap())
+                    .unwrap();
+            let name = csr
+                .params
+                .distinguished_name
+                .get(&DnType::CommonName)
+                .unwrap();
+            if i == 0 {
+                assert_eq!(request["password"], "");
+                assert_eq!(request["user"], "pilote");
+                assert_eq!(request["get_token"], false);
+                assert_eq!(name, &rcgen::DnValue::from("pilote"));
+            } else {
+                assert_eq!(request.as_object().unwrap().len(), 1);
+                assert_eq!(name, &rcgen::DnValue::from("pilote@example.test"));
+                if body == "sign" {
+                    let cert = csr.signed_by(&issuer).unwrap();
+                    issued = Some(cert.der().clone());
+                    body = json!({"client_certificate":cert.pem()+&issuer.pem()});
+                }
+            }
         }
-        let data = json!({"success": true, "result":body}).to_string();
-        write!(io, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nSet-Cookie: session=fictive{}; HttpOnly; Secure\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}", i+1, data.len(), data).unwrap();
+        let status = body.as_u64().unwrap_or(200);
+        let data = json!({"success": status == 200, "result":body}).to_string();
+        // Une réponse de refus ne doit pas remplacer le cookie authentifié.
+        if status == 200 {
+            cookie = i + 1;
+        }
+        write!(io, "HTTP/1.1 {status} Test\r\nContent-Type: application/json\r\nSet-Cookie: session=fictive{}; HttpOnly; Secure\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}", i+1, data.len(), data).unwrap();
         io.flush().unwrap();
     }
 }
@@ -107,18 +181,10 @@ fn connect(replies: Vec<Value>) -> Result<Client> {
         .unwrap()
         .self_signed(&key)
         .unwrap();
-    let config = rustls::ServerConfig::builder_with_provider(
-        rustls::crypto::aws_lc_rs::default_provider().into(),
-    )
-    .with_safe_default_protocol_versions()
-    .unwrap()
-    .with_no_client_auth()
-    .with_single_cert(
-        vec![cert.der().clone()],
-        rustls::pki_types::PrivatePkcs8KeyDer::from(key.serialize_der()).into(),
-    )
-    .unwrap();
-    let server = std::thread::spawn(move || serve(listener, config, replies));
+    let server = std::thread::spawn({
+        let der = cert.der().clone();
+        move || serve(listener, der, key, replies)
+    });
     let task = json!({"sso":true, "user":"PILOTE", "server":origin});
     let profile = format!("wapt_server={origin}\n\0{}", cert.pem());
     let result = Client::open(&task, profile.as_bytes(), |agent, origin, _, body| {
@@ -187,4 +253,52 @@ fn kerberos_rejects_anonymous_ping_or_changed_session() {
         replies[2][key] = json!(value);
         assert!(connect(replies).is_err());
     }
+}
+
+fn protected() -> Vec<Value> {
+    let mut replies = native();
+    let account = replies.pop().unwrap();
+    let ping = replies[1].clone();
+    replies.extend([json!(401), json!("sign"), ping, account]);
+    replies
+}
+
+#[test]
+fn kerberos_401_obtains_a_session_certificate_for_the_confirmed_principal() {
+    let mut client = connect(protected()).unwrap();
+    client.closed = true;
+    assert!(client.mtls && client.first && !client.writable);
+    assert_eq!(client.user, "pilote@example.test");
+    assert_eq!(client.cookie.as_str(), "session=fictive6");
+    assert!(!allowed("/api/v3/get_temp_client_cert", true));
+}
+
+#[test]
+fn kerberos_refuses_missing_or_invalid_temp_cert_and_second_denial() {
+    for result in [
+        json!(401),
+        json!(403),
+        json!({}),
+        json!({"client_certificate":"invalid"}),
+    ] {
+        let mut replies = protected();
+        replies[3] = result;
+        replies.truncate(4);
+        let error = connect(replies).err().unwrap();
+        assert!(error.contains("certificat temporaire"));
+    }
+    let mut replies = protected();
+    replies[5] = json!(401);
+    assert!(connect(replies).err().unwrap().contains("401"));
+}
+
+#[test]
+fn kerberos_authenticates_the_same_server_and_account_after_renewal() {
+    let mut replies = protected();
+    replies[4]["uuid"] = json!("different");
+    replies.truncate(5);
+    assert!(connect(replies).is_err());
+    let mut replies = protected();
+    replies[5]["user"] = json!("autre@example.test");
+    assert!(connect(replies).is_err());
 }

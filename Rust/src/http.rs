@@ -138,6 +138,12 @@ fn csr(login: &str) -> Result<(KeyPair, String)> {
         .map_err(|_| CERT)?;
     Ok((key, request))
 }
+fn client_identity(value: &Value, key: &KeyPair) -> Result<ClientCert> {
+    let certificates = chain(value.as_str().ok_or(CERT)?.as_bytes())?;
+    let pem = Zeroizing::new(key.serialize_pem());
+    let private = PrivateKey::from_pem(pem.as_bytes()).map_err(|_| CERT)?;
+    Ok(ClientCert::new_with_certs(&certificates, private))
+}
 fn session(headers: &HeaderMap) -> Result<Option<Zeroizing<String>>> {
     let mut found = None;
     for value in headers.get_all("set-cookie") {
@@ -471,29 +477,28 @@ impl Client {
         }
         let identity = match res.get("client_certificate") {
             None | Some(Value::Null) => None,
-            Some(c) => {
-                let cert = chain(c.as_str().ok_or(CERT)?.as_bytes())
-                    .inspect_err(|_| event("client_cert", "invalid", 0, None))?;
-                let pem = Zeroizing::new(key.serialize_pem());
-                Some(ClientCert::new_with_certs(
-                    &cert,
-                    PrivateKey::from_pem(pem.as_bytes()).map_err(|_| CERT)?,
-                ))
-            }
+            Some(c) => Some(
+                client_identity(c, &key)
+                    .inspect_err(|_| event("client_cert", "invalid", 0, None))?,
+            ),
         };
-        let mtls = identity.is_some();
+        let mut mtls = identity.is_some();
+        let mut client = agent(root.clone(), identity);
+        if route == Login::NativeSession {
+            let upgraded = sso::confirm(&client, server, &mut cookie, &res, root, mtls)
+                .inspect_err(|_| event("session", "refused", 0, None))?;
+            if let Some(authenticated) = upgraded {
+                client = authenticated;
+                mtls = true;
+            }
+            event("session", "ok", 0, None);
+        }
         event(
             "client_cert",
             if mtls { "configured" } else { "missing" },
             0,
             None,
         );
-        let client = agent(root, identity);
-        if route == Login::NativeSession {
-            sso::confirm(&client, server, &mut cookie, &res)
-                .inspect_err(|_| event("session", "refused", 0, None))?;
-            event("session", "ok", 0, None);
-        }
         Ok(Self {
             origin: server.into(),
             agent: client,
