@@ -621,11 +621,13 @@ pub(super) fn browse(request: &browse::Request, stop: &(dyn Fn() -> bool + Sync)
             };
             proofs = 1;
             silent.iter().all(|o| {
+                if clock.elapsed() >= Duration::from_secs(10) {
+                    return false;
+                }
                 proofs += 2;
                 let id = browse::guid(o.guid);
-                clock.elapsed() < Duration::from_secs(10)
-                    && field::Rights::read(&connection, &session, &o.dn, &id, o.kind, &check)
-                        .is_ok_and(|r| r.is_some_and(|r| r.readable(&property) == Some(true)))
+                field::Rights::read(&connection, &session, &o.dn, &id, o.kind, &check)
+                    .is_ok_and(|r| r.is_some_and(|r| r.readable(&property) == Some(true)))
             })
         })?;
         check()?;

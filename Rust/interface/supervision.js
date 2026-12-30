@@ -133,7 +133,7 @@
    else if(step==='redo'){history.push(before);future.pop()}
    else{history.push(before);if(history.length>20)history.shift();future=[]}
    doc=data.supervision;prior=doc;
-   if(!demo)snap.supervision=doc;
+   if(!demo){snap.supervision=doc;shown=''}
    draw()
   }).finally(()=>{pending=false})
  }
@@ -836,7 +836,7 @@
 .sv-chart .sv-entry i{display:none}.sv-chart[data-type=bar] .sv-entry{grid-template-rows:minmax(0,1fr) 22%}
 .sv-chart[data-type=bar] i{display:block;grid-column:1/3;grid-row:2;height:100%;border-radius:8px;background:linear-gradient(to right,var(--bar) var(--amount),#8497ab26 var(--amount))}
 .sv-ring{width:min(39%,70cqh);aspect-ratio:1;border-radius:100%;display:grid;place-items:center;flex:none}
-.sv-center{display:grid;place-items:center;width:75%;aspect-ratio:1;border-radius:100%;background:var(--sv-paper,#fff);container-type:inline-size}
+.sv-center{display:grid;place-items:center;width:75%;aspect-ratio:1;border-radius:100%;background:var(--sv-paper,var(--surface,#fff));container-type:inline-size}
 .sv-center .sv-number{font-size:min(29cqw,36px);color:var(--tone)}
 .sv-chart[data-type=ring] .sv-entry{grid-template-columns:8px minmax(0,1fr) auto}
 .sv-chart[data-type=ring] i{display:block;background:var(--bar);width:7px;aspect-ratio:1;border-radius:50%}

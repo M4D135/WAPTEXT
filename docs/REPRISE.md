@@ -8,7 +8,7 @@
 
 - Rejouer les onze contrôles AD avec `cargo test --locked directory::banc::recette` puis `node Tests/test-recette-ad.js`. Le [guide de l’annuaire](ANNUAIRE.md#rejouer-les-onze-contrôles-sur-un-annuaire-fictif) donne les variables et ce que chaque parcours prouve.
 - Le banc se trouve dans `Rust/src/directory/banc`. Il remplace les appels WinLDAP et Windows par un annuaire en mémoire, uniquement pendant les tests. Le code exécuté au-dessus est celui de la console. Pour un nouveau défaut, ajouter d’abord l’objet fictif et le refus attendu dans `recette/`, puis corriger.
-- Contrôler la lecture ciblée avec `Tests/test-lecture-ad.js`. Le résultat doit disparaître au changement de fiche, de compte, d’unité, de page et de réglage. Il ne doit figurer dans aucune copie ni aucun reçu.
+- Contrôler la lecture ciblée avec `Tests/test-lecture-ad.js`, après avoir produit `Tests/arbre-ad.json` comme pour [le collage](ANNUAIRE.md#rejouer-les-onze-contrôles-sur-un-annuaire-fictif). Le résultat doit disparaître au changement de fiche, de compte, d’unité, de page et de réglage. Il ne doit figurer dans aucune copie ni aucun reçu.
 - Pour toute lecture qui paraît vide, vérifier le droit de lecture avant de conclure. Les règles partagées sont dans `Rust/src/directory/field.rs` et `Rust/src/directory/ldap/field.rs`. Un droit indéterminé s’annonce, un droit absent bloque.
 - Les identités de la connexion viennent de `tokenGroups` sur RootDSE. Microsoft n’en décrit pas le contenu pour AD DS. Sans **Tout le monde** et **Utilisateurs authentifiés** dans la réponse, la console répond « indéterminé ». À contrôler en premier sur un domaine de recette.
 - Garder les défauts du parc corrigés dans cette version. Chacun a été reproduit sur données fictives avant correction.
@@ -17,12 +17,12 @@
 | --- | --- | --- |
 | Un refus avant l’envoi bloquait toute la vague | Le poste reste différé. Une demande déjà partie puis refusée bloque toujours. | `admin::tests::refusal_` |
 | Une erreur relevée après l’envoi restait « acceptée » | La demande passe à **Échec**, sans lever le blocage | `admin::campaign` |
-| Un lot interrompu ne disait pas quels postes avaient accepté | **Garder les autres postes** et rappel avant une seconde demande identique | `test-pilotage.js` |
+| Un lot interrompu ne disait pas quels postes avaient accepté | **Garder les autres postes** et rappel avant une seconde demande identique | `test-campagne.js`, `test-pilotage.js` |
 | L’actualisation automatique effaçait un travail en cours | Lecture reportée avec sa raison dans le pied de page. Une nouvelle page qui garde une saisie écoute `wxAutoRefresh`. La liste collée dans **Interventions** survit à toute nouvelle lecture. | `test-ciblage.js`, `test-campagne.js`, `test-supervision.js`, `test-permissions.js` |
 | Un changement de compte vidait le bilan des opérations | Seule une déconnexion volontaire le vide | `controller::tests::only_a_voluntary_logout` |
 | La console de commandes contournait une fonction désactivée | Les mêmes réglages valent pour les vues, la console et les appels directs | `controller::tests::console_and_direct_calls` |
-| Codes puis lieux ne donnaient pas le même résultat que lieux puis codes | Les deux ordres se rejoignent dans l’aperçu de la même session | `studio::locations` |
-| Un rattachement retiré revenait à l’import suivant | Un retrait, total ou partiel, est conservé | `studio::locations` |
+| Codes puis lieux ne donnaient pas le même résultat que lieux puis codes | Les deux ordres se rejoignent dans l’aperçu de la même session, que les lieux viennent d’un CSV, d’un export ou d’un fichier maître | `studio::locations`, `settings::pack` |
+| Un rattachement retiré revenait à l’import suivant | Un retrait, total ou partiel, est conservé dans **Sites et lieux** comme dans **Configuration portable** | `studio::locations`, `settings::pack` |
 | Le siège recevait un code tiré de son nom malgré l’OU de ses postes | Le code lu sur les postes chargés est prioritaire | `settings::pack`, `studio::locations` |
 | Un accent, un tiret ou une ligne vide faisait refuser le fichier | Fiches reconnues, lignes vides ignorées, doublon nommé | `studio::locations` |
 | Un fichier maître refusé laissait croire que ses restrictions valaient encore | Encadré permanent avec la cause et la marche à suivre. Un fichier seulement illisible ou plus récent est à conserver. | `controller::tests::un_maitre_refuse`, `master::portable::tests`, `test-autosauvegarde.js` |
@@ -33,7 +33,7 @@
 | L’exemple « Postes hors ligne » de l’assistant ne trouvait aucun poste | Le texte rendu par WAPT est reconnu comme dans Postes | `test-assistant.js` |
 | Un export coupait des lignes sans le dire | Le nombre de lignes affichées et le total figurent sur la page | `presentation_export::tests` |
 
-- WAPTEXT Config compile une partie des sources de la console, dont `studio/locations/{glpi,headquarters,pattern,pesto}.rs`. Après toute modification de ces fichiers, lancer aussi `cargo test --locked` dans `Atelier`.
+- WAPTEXT Config compile une partie des sources de la console, dont `studio/locations/{glpi,headquarters,pattern,pesto}.rs`. Après toute modification de ces fichiers, lancer aussi, depuis `Rust`, `cargo test --locked --manifest-path ../Atelier/Cargo.toml --target-dir target/atelier`. Un seul dossier de compilation sert ainsi aux deux applications.
 - Pour tester un refus de fichier ou une écriture concurrente, `crate::master::dossier_portable` rejoue un test dans son propre processus, à côté d’un fichier maître fictif. Il ne touche ni au profil ni au dossier de l’utilisateur.
 
 ## Vérifier la 3.5-23
@@ -165,7 +165,7 @@ La [compilation de la 3.5-9](https://github.com/M4D135/WAPTEXT/actions/runs/5250
 
 Les lecteurs partagés sont regroupés sous `Rust/src/studio/locations`. Le module `glpi.rs` lit les lieux, `pesto.rs` les codes et `headquarters.rs` rapproche les deux projections. Conserver les tests avec un seul siège, des préfixes concurrents, un code désactivé et des rattachements existants. Un préfixe ne doit jamais classer directement un poste.
 
-Le module `pattern.rs` interprète les jokers sur le libellé complet. Les catalogues de règles restent en mémoire pendant la sélection. Ils ne sont jamais sérialisés. Vérifier les deux ordres, les noms et alias exacts, les motifs concurrents et les conflits de codes. Ne calculer le bilan que sur les lieux géographiques. Le [cas du guide](CONFIGURATION.md#rattacher-la-préproduction-au-siège) donne deux lieux codés sur trois, avec une fiche de préproduction supplémentaire.
+Le module `pattern.rs` interprète les jokers sur le libellé complet. Les catalogues de règles restent en mémoire pendant la sélection. Ils ne sont jamais sérialisés. Vérifier les deux ordres, les noms et alias exacts puis proches, les motifs concurrents et les conflits de codes. Un nom proche ne doit jamais faire refuser un fichier accepté sans lui. Ne calculer le bilan que sur les lieux d’un CSV, ou d’un export et d’un fichier maître face à un fichier de codes. Le [cas du guide](CONFIGURATION.md#rattacher-la-préproduction-au-siège) donne deux lieux codés sur trois, avec une fiche de préproduction supplémentaire.
 
 Les vues doivent continuer à utiliser les mêmes panneaux de sélection, de campagne et de suivi. La carte sert les postes et les lots. Les pages de configuration partagent le même sélecteur natif et la validation Rust. Aucune autre version exécutable de WAPTEXT antérieure à 3.4-1 n’a été retrouvée pour la comparaison.
 

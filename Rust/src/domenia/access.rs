@@ -440,8 +440,13 @@ impl State {
         b["nested"] = Value::Null;
         self.primary_observations.forget(a);
         self.primary_observations.forget(b);
-        let left = groups::read_paths(a, "groups", query)?;
-        let right = groups::read_paths(b, "groups", query)?;
+        let mut query = |request: &Value| {
+            let mut request = request.clone();
+            request["compare"] = json!(true);
+            query(&request)
+        };
+        let left = groups::read_paths(a, "groups", &mut query)?;
+        let right = groups::read_paths(b, "groups", &mut query)?;
         self.primary_observations.record(a, &left);
         self.primary_observations.record(b, &right);
         a["nested"] = left;

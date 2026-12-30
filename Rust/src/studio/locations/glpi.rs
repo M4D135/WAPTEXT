@@ -10,8 +10,10 @@ const BAD: &str =
 const LIST: &str = "~glpi-list-v1:";
 const TEXT: &str = "~glpi-text-v1:";
 
+pub(super) const TWICE: &str =
+    "figure deux fois, aux accents et à la ponctuation près. Gardez une seule fiche.";
 pub(super) fn twice(label: &str) -> String {
-    format!("Le lieu « {label} » figure deux fois, aux accents et à la ponctuation près. Gardez une seule fiche.")
+    format!("Le lieu « {label} » {TWICE}")
 }
 
 fn cell(raw: &str) -> Result<String, &'static str> {

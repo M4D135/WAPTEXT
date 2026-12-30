@@ -47,6 +47,8 @@ function bridge({local,remote,count}){
    if(action==='Api'&&op==='hosts')return send({server,user:windowsUser,hosts});
    if(action==='Studio')return send({module:v.module,revision:v.revision,html:v.module==='Lieux'&&v.form.op==='editPlace'?
     '<div class="actions"><button data-op="applyPlaces">Confirmer</button><button data-op="cancelPlaces">Annuler</button></div>':
+    v.module==='Pack'&&v.form.op==='preview'?'<button data-op="save" data-key="1">Créer le ZIP…</button><button data-op="open">Retour</button>':
+    v.module==='Pack'?'<form><button data-op="preview">Préparer un ZIP avec fichiers séparés</button></form>':
     v.module==='Interventions'?'<form class="pe-batch-draft"><select name="source"><option value="selection">Sélection</option><option value="paste">Liste collée</option></select><textarea name="names"></textarea><select name="mode"><option>Compléter</option><option selected>Garder</option></select><button data-op="plan">Préparer</button></form>':
     '<form data-op="preview"><button data-op="editPlace">Prévisualiser</button></form>'});
    if(action==='Api'&&op==='inventory'){
@@ -178,6 +180,12 @@ function bridge({local,remote,count}){
   assert.equal(await wait(),0,'Aperçu effacé');assert(await page.isVisible('#Lieux [data-op=applyPlaces]'));
   assert.match(await page.textContent('#status'),/reportée\. Un aperçu attend votre décision/);
   await go('Parc');assert.equal(await wait(),1,'Vue quittée');
+  // L’archive de configuration se valide sans bouton d’abandon. Elle attend aussi une décision.
+  await goToPage(page,'Pack');await page.locator('#Pack [data-op=preview]').click();
+  await page.locator('#Pack [data-op=save]').waitFor();
+  assert.equal(await wait(),0,'Aperçu de l’archive effacé');assert(await page.isVisible('#Pack [data-op=save]'));
+  await page.locator('#Pack [data-op=open]').click();await page.locator('#Pack [data-op=preview]').waitFor();
+  assert.equal(await wait(),1,'Lecture automatique après Retour');
   await go('Parc');await page.selectOption('#autoRefresh','0');await go('Postes');
   await check(local);await target(local,1);
   await inventory(local,'UUID-0');

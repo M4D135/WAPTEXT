@@ -23,7 +23,7 @@ Si `WAPTEXT-Master.json` est refusé, un encadré reste affiché en haut de la c
 
 Dans **Connexion WAPT**, vérifiez le nom DNS complet et le certificat HTTPS, choisissez **Session Windows** et cliquez sur **Se connecter**. WAPTEXT utilise le compte Windows courant via SSPI. Il ne consulte aucun mot de passe mémorisé dans ce mode.
 
-Depuis [WAPT 2.7](https://www.wapt.fr/fr/doc-2.7/wapt-changelog.html), le serveur peut traiter Kerberos directement. Le paquet officiel 2.7.0.19718 renvoie alors une session valide sans en-tête final `WWW-Authenticate`. La 3.5-23 distingue les deux parcours.
+Depuis [WAPT 2.7](https://www.wapt.fr/fr/doc-2.7/wapt-changelog.html), le serveur peut traiter Kerberos directement. Le paquet officiel 2.7.0.19718 renvoie alors une session valide sans en-tête final `WWW-Authenticate`. WAPTEXT distingue les deux parcours.
 
 - Si le serveur fournit un jeton Negotiate, SSPI doit le valider. Un jeton illisible, refusé ou en double interrompt la connexion. L’absence de preuve après un échange en plusieurs étapes interrompt également la connexion.
 - Pour une première réponse HTTP 200 sans cet en-tête, seule une session Kerberos WAPT Enterprise 2.7.0 reconnue est admissible. L’identité du serveur repose ici sur le certificat HTTPS. WAPTEXT exige un cookie valide et la concordance du compte Windows, puis vérifie la version et l’identifiant du serveur avec `/api/v3/ping?with_version=1`. Il contrôle le compte, la méthode et la date d’authentification avec `/api/v3/user_infos`. Ces deux lectures utilisent la même origine HTTPS. Un ping anonyme ne suffit pas.
@@ -85,13 +85,13 @@ Ces options concernent les fonctions répertoriées de l’interface. Elles ne c
 
 ### Premier import sans profil existant
 
-Le fichier de lieux peut être un CSV à points-virgules ou un JSON avec `Settings.Cities`. Dans un CSV de villes et de sites, les identifiants peuvent être tous vides. Dans ce cas, `VilleId` indique le nom de la commune. La correspondance doit être unique. Un CSV simple avec `Site` et `Termes de détection` est également accepté. Il peut contenir `Latitude` et `Longitude`. Si les colonnes `Latitude site` et `Longitude site` existent, elles sont prioritaires. Les lignes entièrement vides d’un tableur sont ignorées. Vous pouvez aussi choisir un fichier maître. Seuls ses lieux sont repris. Les contacts et adresses postales restent hors du fichier maître.
+Le fichier de lieux peut être un CSV à points-virgules ou un JSON avec `Settings.Cities`. Dans un CSV de villes et de sites, les identifiants peuvent être tous vides. Dans ce cas, `VilleId` indique le nom de la commune. La correspondance doit être unique. Un CSV simple avec `Site` et `Termes de détection` est également accepté. Il peut contenir `Latitude` et `Longitude`. Si les colonnes `Latitude site` et `Longitude site` existent, elles sont prioritaires. Les lignes entièrement vides d’un tableur sont ignorées. Vous pouvez aussi choisir un export de **Sites et lieux** ou un fichier maître, dont seuls les lieux sont repris. Les codes s’y appliquent comme avec un CSV. Les contacts et adresses postales restent hors du fichier maître.
 
 ### Retrouver les codes des lieux
 
 Deux noms ou alias se correspondent sans tenir compte de la casse, des accents, des espaces ni de la ponctuation. **Île Nord** et **ile-nord** désignent donc la même fiche. En cas de doublon ou de conflit, le message cite le lieu ou le code concerné.
 
-Chaque lieu conserve son code explicite. Pour un lieu ordinaire sans code, WAPTEXT cherche le nom ou l’un des alias dans la configuration. Il privilégie les correspondances exactes puis le motif le plus précis. Par exemple, `Rivage *` reconnaît l’alias **Rivage Bleu**. La comparaison des motifs ignore la casse et respecte les accents. WAPTEXT ne prend jamais les initiales d’un site ordinaire.
+Chaque lieu conserve son code explicite. Pour un lieu ordinaire sans code, WAPTEXT cherche le nom ou l’un des alias dans la configuration. Il privilégie le nom exact, puis le nom identique aux accents et à la ponctuation près, puis le motif le plus précis. Si deux codes différents correspondent de cette deuxième façon, ou si le code trouvé est déjà pris, le lieu reste à vérifier. Par exemple, `Rivage *` reconnaît l’alias **Rivage Bleu**. La comparaison des motifs ignore la casse et respecte les accents. WAPTEXT ne prend jamais les initiales d’un site ordinaire.
 
 Les motifs seuls nécessitent le fichier des lieux. Changer ce fichier relance le calcul. Si deux alias de même priorité désignent des codes différents ou si une règle attribue le même code à deux lieux, corrigez la source avant de poursuivre. Le fichier maître conserve les codes de sites et de services obtenus. Gardez les fichiers d’origine pour réappliquer les motifs lors d’un prochain import.
 
@@ -185,7 +185,7 @@ Exemple fictif à importer seul dans **Codes et préproduction**. La fiche de pr
 
 Supposons que le dossier portable ait déjà enregistré **BB → AA**. Vous recevez un CSV actualisé et un fichier de codes qui identifie BB comme préproduction sans indiquer son parent. Importez les deux fichiers dans n’importe quel ordre. **Codes rattachés** indique BB sur la ligne AA et le formulaire précise quand le lien vient du dossier portable. Vous pouvez directement exporter le JSON ou le ZIP, sans ressaisie ni sauvegarde préalable.
 
-Un rattachement que vous avez retiré dans **Sites et lieux**, en totalité ou en partie, ne revient pas à l’import suivant. Pour le rétablir, passez par la fiche du lieu ou par le choix de destination proposé dans la même vue.
+Un rattachement que vous avez retiré dans **Sites et lieux**, en totalité ou en partie, ne revient pas à l’import suivant, y compris dans **Configuration portable**. Pour le rétablir, passez par la fiche du lieu, par le choix de destination proposé dans la même vue ou par **Rattacher la préproduction au site**. Un retrait total enregistré avant la 3.5-24 n’a pas laissé de trace. Contrôlez alors **Codes rattachés** avant de valider.
 
 La reprise est limitée au même code de préproduction. Une destination fournie par la source ou choisie à la main est prioritaire. Une liste `linkedCodes` fournie remplace les anciennes valeurs. Lors du rapprochement des deux sources, le siège unique peut également recevoir la préproduction comme décrit ci-dessus. Une liste explicitement vide reste vide. Un conflit de codes, un alias ambigu, une chaîne ou une boucle empêche la création d’un lien incertain.
 

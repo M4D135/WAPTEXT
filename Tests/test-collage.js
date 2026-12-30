@@ -103,6 +103,18 @@ function pont(vue){
   await coller(site,'AA\r\n');assert.equal(await site.inputValue(),'AA');
   await refuse(site,2,pied);
   await site.selectText();await coller(site,'BB');assert.equal(await site.inputValue(),'BB');
+  // Le refus précédent ne concerne plus le champ. Son message disparaît comme dans une fenêtre.
+  assert.equal(await pied.getByText('Rien n’a été inséré').count(),0,'Refus encore affiché après un collage accepté');
+  // Sous Windows, un double-clic prend aussi l’espace qui suit le mot. Il ne compte pas dans la limite.
+  for(const fin of [' ','\t',' \r\n','\u00a0']){
+   await site.fill('');await coller(site,'AA'+fin);assert.equal(await site.inputValue(),'AA',JSON.stringify(fin))
+  }
+  await page.locator('#manualMode').click();
+  const nom=page.locator('#newName');
+  await coller(nom,'P990001AA808001 ');assert.equal(await nom.inputValue(),'P990001AA808001');
+  // Un espace en tête décale le nom. Le dernier caractère serait perdu sans rien dire.
+  await nom.fill('');await coller(nom,' P990001AA808001');assert.equal(await nom.inputValue(),'');
+  await page.locator('#autoMode').click();await site.fill('BB');
   await site.evaluate(n=>n.setSelectionRange(1,2));await coller(site,'C');assert.equal(await site.inputValue(),'BC');
   // Déposer un texte suit la même règle que le coller.
   assert.deepEqual(await site.evaluate(n=>['A','ABC'].map(data=>{

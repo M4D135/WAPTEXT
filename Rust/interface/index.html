@@ -1217,20 +1217,26 @@ function notice(message='Prêt.',kind='info'){
 // Au-delà de maxlength, le navigateur garde le début du texte sans rien dire.
 // Une valeur coupée partirait vers l’annuaire ou vers une connexion.
 {
- let refusal=null,origin=null;
- const clear=()=>{refusal?.remove();refusal=null};
+ let refusal=null,origin=null,told='';
+ const clear=()=>{
+  refusal?.remove();refusal=null;
+  // Le pied de page reprend seulement si aucun autre message n’a remplacé le refus.
+  if(told&&$('status').textContent===told)notice();
+  told=''
+ };
  for(const type of ['input','close'])document.addEventListener(type,clear,true);
  const guard=(event,field,raw,replaced)=>{
   const limit=field?.maxLength;
   if(!(limit>0))return;
-  // Une fin de ligne Windows compte pour un seul caractère dans le champ.
-  const text=(raw||'').replace(/\r\n?/g,'\n').replace(/\n+$/,'');
+  // Une fin de ligne Windows compte pour un seul caractère dans le champ. Les
+  // blancs finaux ne comptent pas. Un double-clic sous Windows en copie souvent un.
+  const text=(raw||'').replace(/\r\n?/g,'\n').trimEnd();
   const size=field.value.length-replaced+text.length;
   if(size<=limit)return;
   event.preventDefault();
   const message='Texte trop long pour ce champ. '+size+' caractères avec cet ajout, '+limit+' au maximum. Rien n’a été inséré.';
   // Une fenêtre recouvre le pied de page. Le message suit alors le champ.
-  if(!field.closest('dialog'))return notice(message,'warn');
+  if(!field.closest('dialog'))return notice(told=message,'warn');
   clear();
   refusal=el('small','note warning',message);refusal.setAttribute('role','alert');(field.closest('label')||field).after(refusal)
  };
@@ -1928,7 +1934,7 @@ const studioView=(()=>{
    return /^(checkbox|radio)$/.test(f.type)?f.checked!==f.defaultChecked:f.value!==f.defaultValue
   };
   const n=root();
-  const preview=n?.querySelector('[data-op^=cancel],[data-op=deskCancel],#Entreprise [data-op=confirm]');
+  const preview=n?.querySelector('[data-op^=cancel],[data-op=deskCancel],#Entreprise [data-op=confirm],#Pack [data-op=save]');
   if(!preview&&![...n?.querySelectorAll('input,textarea,select')||[]].some(touched))return;
   e.preventDefault();e.detail.reason=preview?'Un aperçu attend votre décision.':'Une saisie n’est pas envoyée.'
  });

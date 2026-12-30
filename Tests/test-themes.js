@@ -101,6 +101,20 @@ function mock(){
   await page.click('#finder');await readable('#quickRows button');
   await page.keyboard.press('Escape');
   await page.click('nav [data-go=Parc]');
+  // Le disque d’un anneau suit la diapositive. Un nombre éclairci sur fond blanc ne se lit pas en projection.
+  await page.evaluate(()=>wxPresentation.open({title:'Essai',widgets:[{id:'a',title:'États',section:'Parc',
+   type:'ring',value:8,caption:'8 postes',color:'#245bda',rows:[{label:'OK',value:8}]}]}));
+  const contrast=await page.locator('#wxPresentation .sv-center .sv-number').evaluate(n=>{
+   const ink=document.createElement('canvas').getContext('2d');
+   const lum=color=>{
+    ink.fillStyle=color;ink.fillRect(0,0,1,1);
+    return [...ink.getImageData(0,0,1,1).data].slice(0,3).map(x=>x/255).map(x=>x<=.04045?x/12.92:Math.pow((x+.055)/1.055,2.4)).reduce((sum,x,i)=>sum+x*[.2126,.7152,.0722][i],0)
+   };
+   const a=lum(getComputedStyle(n).color),b=lum(getComputedStyle(n.closest('.sv-center')).backgroundColor);
+   return (Math.max(a,b)+.05)/(Math.min(a,b)+.05)
+  });
+  assert.ok(contrast>4.5,'Nombre au centre d’un anneau · contraste '+contrast.toFixed(2));
+  await page.evaluate(()=>wxPresentation.close());
   for(const width of [1440,1121,1011,900,715,540,390,320]){
    await page.setViewportSize({width,height:800});
    await trigger.click();

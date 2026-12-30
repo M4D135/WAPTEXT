@@ -214,7 +214,7 @@ fn result(out: &mut String, row: &Value, reading: &Value) {
     }
     let refused = edits::refusal(field(reading, "schema"));
     let (title, text) = refused
-        .map(|_| ("Valeur non demandée au serveur", ""))
+        .map(|cause| ("Valeur non demandée au serveur", cause))
         .or_else(|| state(field(reading, "state")))
         .unwrap_or_default();
     let write = match reading["write"].as_bool() {
@@ -245,12 +245,16 @@ fn result(out: &mut String, row: &Value, reading: &Value) {
     ] {
         let _ = write!(out, "<div><dt>{label}</dt><dd>{value}</dd></div>");
     }
-    // Cette ligne suit les réglages qui retirent la correction elle-même.
-    let _ = write!(
-        out,
-        r#"<div class="ad-technical-edit ad-directoryEdit"><dt>Correction ici</dt><dd>{}</dd></div></dl>"#,
-        edit.unwrap_or("Aucun blocage relevé. L’aperçu contrôle encore le compte.")
-    );
+    // Cette ligne suit les réglages qui retirent la correction elle-même. Un
+    // refus du schéma explique aussi la lecture, son motif s’affiche dessous.
+    if refused.is_none() {
+        let _ = write!(
+            out,
+            r#"<div class="ad-technical-edit ad-directoryEdit"><dt>Correction ici</dt><dd>{}</dd></div>"#,
+            edit.unwrap_or("Aucun blocage relevé. L’aperçu contrôle encore le compte.")
+        );
+    }
+    out.push_str("</dl>");
     if !text.is_empty() {
         let _ = write!(out, "<p>{text}</p>");
     }

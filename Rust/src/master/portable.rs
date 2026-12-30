@@ -15,6 +15,7 @@ const OLD: &str = "WAPTEXT-Configuration-3.5-2.zip";
 const ZIP: &str = "WAPTEXT-Configuration.zip";
 const MARKER: &str = "WAPTEXT.portable";
 const SIGNAL: &[u8] = b"WAPTEXT-Portable-1\n";
+const MARK: &str = "Marqueur portable invalide.";
 const PRIORITY: &[&str] = &[JSON, OLD, ZIP, MARKER];
 const SAVED_SUMMARY: &str = "Configuration portable · WAPTEXT-Master.json. Sites et affichage fournis prioritaires. Connexion et droits locaux conservés. Enregistrement automatique dans ce fichier.";
 const ZIP_CAP: usize = 3 * CAP;
@@ -65,7 +66,7 @@ impl Master {
                 NETWORK | DRIVE | REDIRECTED | OFFLINE | MULTIPLE | BAD_PATH
             ) {
             "Fermez WAPTEXT, copiez le dossier complet sur un disque local accessible en écriture, puis lancez WAPTEXT.exe depuis cette copie."
-        } else if matches!(message, FORMAT | ARCHIVE | LARGE | NOT_FILE) {
+        } else if matches!(message, FORMAT | ARCHIVE | LARGE | NOT_FILE | MARK) {
             "Corrigez, remplacez ou retirez ce fichier, puis relancez WAPTEXT."
         } else {
             // Un fichier verrouillé, illisible ou plus récent peut être valide.
@@ -371,9 +372,7 @@ fn from_file(file: &File, name: &str) -> Result<Value> {
         return Err(ACCESS);
     }
     if name == MARKER {
-        return (raw == SIGNAL)
-            .then_some(Value::Null)
-            .ok_or("Marqueur portable invalide.");
+        return (raw == SIGNAL).then_some(Value::Null).ok_or(MARK);
     }
     let body = if name == JSON {
         raw
@@ -892,5 +891,18 @@ mod tests {
         assert_ne!(vus[0], vus[1]);
         assert!(vus.iter().all(|s| s.contains("relancez")), "{vus:?}");
         assert!(vus.iter().all(|s| s.contains("ses restrictions ne s’appliquent pas")));
+    }
+
+    #[test]
+    fn un_marqueur_au_contenu_invalide_est_a_corriger_et_non_a_conserver() {
+        let lab = Lab::new();
+        // Marqueur recréé avec un éditeur de texte.
+        for body in ["", "WAPTEXT-Portable-1", "WAPTEXT-Portable-1\r\n"] {
+            fs::write(lab.side(MARKER), body).unwrap();
+            let m = lab.read();
+            assert!(m.refused);
+            assert!(m.summary().contains("Corrigez, remplacez ou retirez"), "{}", m.summary());
+            assert!(!m.summary().contains("Conservez"));
+        }
     }
 }

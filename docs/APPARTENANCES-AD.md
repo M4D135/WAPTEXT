@@ -50,7 +50,7 @@ Sur la fiche relue d’un compte, choisissez **Lire les groupes imbriqués** pou
 
 Ces repères ne couvrent pas tous les groupes ayant reçu une délégation spécifique. Ils ne déterminent aucun droit effectif sur une ressource.
 
-La [vérification transitive](https://learn.microsoft.com/en-us/powershell/module/activedirectory/about/about_activedirectory_filter#example-11---search-the-ancestry-of-an-object) complète un chemin observé hors groupe principal. Elle interroge uniquement la fiche et le groupe par deux lectures ciblées, dans la limite de 128 lectures par parcours. Une identité incertaine, un refus ou un parcours incomplet ne prouve aucune absence. **Comparer les groupes** distingue chemins identiques, chemins différents, liens observés d’un seul côté et résultats indéterminés.
+La [vérification transitive](https://learn.microsoft.com/en-us/powershell/module/activedirectory/about/about_activedirectory_filter#example-11---search-the-ancestry-of-an-object) complète un chemin observé hors groupe principal. Elle interroge uniquement la fiche et le groupe par deux lectures ciblées, dans la limite de 128 lectures par parcours, sans compter la relecture des autorisations. Une identité incertaine, un refus ou un parcours incomplet ne prouve aucune absence. **Comparer les groupes** distingue chemins identiques, chemins différents, liens observés d’un seul côté et résultats indéterminés.
 
 ### Vérifier les droits pour une opération
 

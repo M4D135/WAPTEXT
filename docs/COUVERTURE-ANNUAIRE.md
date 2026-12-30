@@ -59,7 +59,7 @@ La comparaison reprend les mêmes 47 lignes. La référence 2.1.10 entretient se
 | [Reprise après interruption](COMPTES-AD.md) | Fermer la fenêtre, refaire la recherche et rétablir les identités restant à traiter. Les instructions et les confirmations ne sont jamais réutilisées. |
 | [Origine d’un ralentissement](ANNUAIRE.md) | Comparer les attentes natives, les temps de traitement et les volumes de lecture par famille de commandes. Les mesures ne représentent pas les octets transmis sur le réseau. |
 
-En 3.5-22, onze parcours restaient partiels. La grille ci-dessous décrit leur état en 3.5-23.
+En 3.5-22, onze parcours restaient partiels. La grille ci-dessous décrit l’état des 47 parcours en 3.5-24.
 
 ## Ce qui change en 3.5-21
 

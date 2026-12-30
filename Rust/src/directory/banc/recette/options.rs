@@ -173,6 +173,11 @@ fn un_marqueur_moins_courant_ferme_aussi_la_fiche() {
     confronter("critique", critique, NON);
     let delegue = |dn: &str| marquer(dn, "msDS-AllowedToDelegateTo", &["HTTP/demo"]);
     confronter("délégation contrainte", delegue, NON);
+    let ressource = |dn: &str| {
+        let autorises = vec![vec![1, 0, 4, 128]];
+        annuaire::avec(|a| a.poser_octets(dn, "msDS-AllowedToActOnBehalfOfOtherIdentity", autorises))
+    };
+    confronter("délégation basée sur la ressource", ressource, NON);
     let principal = |dn: &str| marquer(dn, "primaryGroupID", &["1900"]);
     confronter("autre groupe principal", principal, NON);
     confronter("groupe principal masqué", |dn| masquer(dn, "primaryGroupID"), NON);
@@ -185,4 +190,65 @@ fn une_valeur_illisible_ne_ferme_que_son_geste() {
     confronter("échéance masquée", fin, [true, false, true, true]);
     let options = |dn: &str| masquer(dn, "userAccountControl");
     confronter("options masquées", options, [false; 4]);
+}
+
+/// Réactiver n’ouvre aucune correction sur un compte que la console refuse
+/// toujours, et elle ne saurait plus le désactiver. Le conseil serait un piège.
+#[test]
+fn un_compte_desactive_et_toujours_refuse_n_invite_pas_a_le_reactiver() {
+    use crate::directory::banc::droits::du_domaine;
+    const CONSEIL: &str = "Réactivez-le d’abord";
+    let ancien = |dn: &str| annuaire::avec(|a| a.poser_octets(dn, "sIDHistory", vec![du_domaine(4242)]));
+    let cas: [(fn(&str), Option<&str>); 6] = [
+        (|_| (), None),
+        (|dn| marquer(dn, "servicePrincipalName", &["HTTP/demo"]), Some("Compte de service")),
+        (ancien, Some("Compte repris d’un autre domaine")),
+        (|dn| marquer(dn, "adminCount", &["1"]), Some("Compte protégé, privilégié")),
+        (|dn| marquer(dn, "primaryGroupID", &["1900"]), Some("Groupe principal différent")),
+        // Délégation non contrainte, lue dans les indicateurs.
+        (|dn| marquer(dn, "userAccountControl", &["524802"]), Some("Compte spécial")),
+    ];
+    for (modifier, motif) in cas {
+        let mut c = Console::ouvrir();
+        let camille = accueil("Camille Exemple");
+        marquer(&camille, "userAccountControl", &["514"]);
+        modifier(&camille);
+        c.fiche(&camille);
+        let page = c.texte();
+        assert_eq!(page.contains(CONSEIL), motif.is_none(), "{motif:?}");
+        assert!(page.contains(motif.unwrap_or(CONSEIL)), "{motif:?}");
+        // Ces deux lignes suivent toujours l’état relu.
+        assert!(page.contains("Désactiver le compte Indisponible Compte déjà désactivé."));
+        assert_eq!(annonce(&c.page, "ad-can-enable"), "Possible", "{motif:?}");
+    }
+}
+
+#[test]
+fn sans_aucun_droit_d_ecriture_aucun_apercu_n_est_annonce_possible() {
+    let mut c = Console::ouvrir();
+    let camille = accueil("Camille Exemple");
+    retirer_delegation(&camille);
+    c.fiche(&camille);
+    let fiche = c.page.clone();
+    for (classe, form) in [
+        ("ad-accountDisable", json!({"op":"prepareAccountDisable"})),
+        ("ad-accountExpiry", json!({"op":"prepareAccountExpiry","value":"2030-06-30"})),
+        ("ad-accountForceChange", json!({"op":"prepareAccountForceChange"})),
+    ] {
+        assert_eq!(annonce(&fiche, classe), "Refus probable", "{classe}");
+        // Le bouton reste offert. L’aperçu tranche avec la même cause.
+        assert!(fiche.contains(&format!("data-op=\"{}\"", crate::string(&form["op"]))));
+        let erreur = c.geste(form).unwrap_err();
+        assert!(erreur.starts_with("Délégation non confirmée"), "{classe} : {erreur}");
+        c.fiche(&camille);
+    }
+    let page = c.texte();
+    assert!(page.contains("Délégation d’écriture non confirmée par l’annuaire."));
+    assert!(!page.contains("Renforcement possible"));
+    // La réactivation tente l’écriture sans ce contrôle. Elle reste possible.
+    marquer(&camille, "userAccountControl", &["514"]);
+    c.fiche(&camille);
+    assert_eq!(annonce(&c.page, "ad-can-enable"), "Possible");
+    assert!(c.texte().contains("Droit d’écriture inconnu sur la fiche."));
+    assert!(ecritures().is_empty());
 }

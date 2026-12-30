@@ -155,7 +155,7 @@ CONFIGURATION PORTABLE 3.5-24
 
 D’OÙ VIENNENT LES CODES DES LIEUX ?
 
-Dans Configuration portable et WAPTEXT Config, chargez les deux fichiers ensemble. WAPTEXT conserve les codes explicites et recherche les noms et alias exacts avant les motifs de la configuration. Si celle-ci contient des racines OUSite du domaine Windows du poste, l’analyse consulte automatiquement leurs unités d’organisation (OU) enfants directes, en lecture seule.
+Dans Configuration portable et WAPTEXT Config, chargez les deux fichiers ensemble. WAPTEXT conserve les codes explicites et recherche les noms et alias exacts, puis identiques aux accents et à la ponctuation près, avant les motifs de la configuration. Si celle-ci contient des racines OUSite du domaine Windows du poste, l’analyse consulte automatiquement leurs unités d’organisation (OU) enfants directes, en lecture seule.
 
 Pour une OU de site ordinaire sans code déclaré ni règle applicable, la convention de nommage indique combien de lettres lire à la fin de son nom. Avec la largeur habituelle de deux lettres, l’OU fictive AgenceMN donne MN. Cette règle exclut la préproduction. Elle ne s’applique jamais au nom du lieu dans le CSV.
 

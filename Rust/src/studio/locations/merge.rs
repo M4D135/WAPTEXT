@@ -33,11 +33,18 @@ impl Source {
     pub(crate) fn waiting(&self) -> bool {
         self.catalog.has_rules() && self.data["places"].as_array().is_some_and(Vec::is_empty)
     }
-    pub(crate) fn labels(&self) -> BTreeSet<String> {
-        if self.kind != Input::Geographic {
+    /// Lieux à compléter avec les codes de l’autre fichier. Face à un fichier
+    /// de codes, un export ou un fichier maître les apporte comme un CSV.
+    pub(crate) fn labels(&self, other: Option<&Self>) -> BTreeSet<String> {
+        let coded = other.is_some_and(|source| source.kind == Input::Directory);
+        if self.kind != Input::Geographic && !(coded && self.kind == Input::Native) {
             return BTreeSet::new();
         }
-        labels(&self.data)
+        let places = self.data["places"].as_array().into_iter().flatten();
+        places
+            .filter(|p| !is_preprod(p))
+            .map(|p| string(&p["label"]).to_owned())
+            .collect()
     }
     pub(crate) fn pair(&self, other: &Self) -> Data {
         let geographic = |source: &Self| {
@@ -47,16 +54,18 @@ impl Source {
                         .any(|r| coords(r).is_some() || !string(&r["town"]).is_empty())
                 })
         };
-        let (first, second) = if !geographic(self) && geographic(other) {
+        let coded = self.kind == Input::Directory && !other.labels(Some(self)).is_empty();
+        let (first, second) = if coded || (!geographic(self) && geographic(other)) {
             (other, self)
         } else {
             (self, other)
         };
-        if (first.waiting() || second.waiting()) && first.kind != Input::Geographic {
+        let places = first.labels(Some(second));
+        if (first.waiting() || second.waiting()) && places.is_empty() {
             return Err(NEED_PLACES.into());
         }
         let mut incoming = second.data.clone();
-        if first.kind == Input::Geographic {
+        if !places.is_empty() {
             second.catalog.align_declared(
                 incoming["places"].as_array_mut().ok_or(INVALID)?,
                 first.data["places"]
@@ -67,11 +76,11 @@ impl Source {
             )?;
         }
         let mut next = merge(&first.data, &incoming, second.kind, "complete")?;
-        if first.kind == Input::Geographic {
+        if !places.is_empty() {
             pesto::Catalog::apply(
                 &[(1, &second.catalog)],
                 next["places"].as_array_mut().ok_or(INVALID)?,
-                &first.labels(),
+                &places,
             )?;
         }
         check(&next)?;
@@ -192,10 +201,16 @@ pub(super) fn assemble(
             (next, item.kind, false)
         }
         [first, second] => {
-            let both = matches!(
-                (first.kind, second.kind),
-                (Input::Geographic, Input::Directory) | (Input::Directory, Input::Geographic)
-            );
+            let both = [(&*first, &*second), (&*second, &*first)]
+                .into_iter()
+                .any(|(codes, places)| {
+                    codes.kind == Input::Directory && !places.labels(Some(codes)).is_empty()
+                });
+            // Une préproduction libre dans un export est un retrait ou un choix
+            // laissé au bandeau. Ne pas la rattacher sans demande.
+            let free = [&*first, &*second].into_iter().any(|source| {
+                source.kind == Input::Native && unassigned_preprod(&source.data).is_some()
+            });
             if both && complete {
                 let codes = if first.kind == Input::Directory {
                     &mut first.catalog
@@ -209,7 +224,7 @@ pub(super) fn assemble(
             (
                 merge(before, &first.pair(second)?, Input::Native, mode)?,
                 Input::Native,
-                both,
+                both && !free,
             )
         }
         _ => return Err("Choisissez une ou deux sources de sites.".into()),

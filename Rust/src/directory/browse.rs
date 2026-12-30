@@ -142,6 +142,8 @@ pub(super) struct Request {
     identity: Option<[u8; 16]>,
     pub(super) nested: Option<Direction>,
     pub(super) explain: Option<(String, String)>,
+    /// Un des deux comptes d’une comparaison.
+    pub(super) compare: bool,
     ldap: Option<String>,
     exact_dn: Option<String>,
     query: String,
@@ -175,7 +177,7 @@ impl Request {
             "list" => &["base", "kind", "query", "prefix", "recursive"],
             "identity" if o.len() == 4 => &["kind", "id"],
             "detail" => &["dn", "kind", "id"],
-            "nestedGroups" => &["dn", "kind", "id", "key", "explain"],
+            "nestedGroups" => &["dn", "kind", "id", "key", "explain", "compare"],
             _ => return Err(BAD.into()),
         };
         if o.keys().any(|k| {
@@ -242,6 +244,14 @@ impl Request {
             }
             None => None,
         };
+        let compare = boolean("compare")?;
+        if compare
+            && (nested != Some(Direction::Groups)
+                || explain.is_some()
+                || !matches!(kind, Kind::User | Kind::Computer))
+        {
+            return Err(BAD.into());
+        }
         let raw = string("query")?;
         let query = raw.trim();
         let prefix = boolean("prefix")?;
@@ -268,6 +278,7 @@ impl Request {
             identity,
             nested,
             explain,
+            compare,
             ldap,
             exact_dn: exact_dn.map(str::to_owned),
             query: query.to_owned(),

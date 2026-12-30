@@ -100,7 +100,7 @@ Sur la fiche d’un utilisateur actif, ouvrez **Corriger la fiche** et choisisse
 2. Cliquez sur **Vérifier la correction**. À l’aperçu puis avant l’envoi, la console vérifie le schéma du contrôleur pour la seule propriété choisie. Elle exige une définition unique de texte Unicode à valeur unique et contrôle les limites du schéma sur les deux valeurs. Un champ système, calculé, lié, désactivé, marqué confidentiel ou illisible bloque l’édition. Si la propriété paraît vide, une seconde requête ciblée doit confirmer son absence sur le même objet à la même révision. Une valeur que votre compte ne peut pas lire bloque la correction avec cette cause.
 3. Contrôlez l’ancienne et la nouvelle valeur et vérifiez les règles de synchronisation qui peuvent dépendre de cette propriété. Après confirmation, le contrôleur d’écriture vérifie le changement. Le journal de la console ne conserve aucune des deux valeurs.
 
-Ces propriétés sont exclues des lectures générales, des copies et des brouillons multiples. La fiche rafraîchie ne les affiche pas automatiquement. Un texte collé ou glissé qui dépasse la limite du champ est refusé en entier et la raison s’affiche près de la saisie, y compris dans une fenêtre de confirmation. Rien n’est coupé à votre insu.
+Ces propriétés sont exclues des lectures générales, des copies et des brouillons multiples. La fiche rafraîchie ne les affiche pas automatiquement. Un texte collé ou glissé qui dépasse la limite du champ est refusé en entier. La raison s’affiche au pied de page ou, dans une fenêtre superposée comme celle des profils, sous le champ. Rien n’est coupé à votre insu.
 
 Dans **Fonctionnalités**, **Relire un champ technique** et **Corriger les champs techniques** se coupent séparément. Vous pouvez ainsi garder la lecture sans permettre l’écriture. Couper **Corriger les champs de la fiche** coupe aussi les champs techniques.
 
@@ -130,7 +130,7 @@ Sur la fiche d’un utilisateur ou d’un ordinateur, **Actions possibles sur ce
 | Mention | Signification |
 | --- | --- |
 | Possible | L’état du compte convient. La ligne précise si l’écriture est signalée, inconnue ou impossible à vérifier depuis la fiche. |
-| Refus probable | L’état convient, mais l’annuaire ne signale pas l’écriture pour votre compte. |
+| Refus probable | L’état convient, mais l’annuaire ne signale pas l’écriture pour votre compte ou ne donne aucune indication. L’aperçu exige cette délégation. |
 | Suspendue | Un aperçu est déjà en attente. Confirmez-le ou annulez-le. |
 | Indisponible | La cause est indiquée. Voir ci-dessous. |
 
@@ -138,8 +138,8 @@ Une action indisponible indique l’une de ces causes.
 
 - L’état relu exclut l’action, par exemple un compte déjà actif, désactivé ou non verrouillé, un changement de mot de passe déjà exigé ou une carte à puce obligatoire.
 - Une valeur nécessaire est illisible, comme les options, l’échéance, la date du dernier mot de passe ou le groupe principal. Demandez la délégation de lecture au lieu de recommencer.
-- Le compte sort du circuit. C’est le cas d’un compte de service, d’un compte repris d’un autre domaine, d’un compte protégé ou réservé au système et d’un groupe principal inattendu.
-- Le poste se trouve hors de l’unité de gestion configurée.
+- Le compte sort du circuit. C’est le cas d’un compte de service, d’un compte repris d’un autre domaine, d’un compte protégé ou réservé au système, d’une délégation Kerberos et d’un groupe principal inattendu. S’il est désactivé, la console peut le réactiver mais ne pourra plus le désactiver ensuite.
+- Le poste se trouve hors de l’unité de gestion configurée, ou aucune unité de gestion n’est configurée.
 
 Cette synthèse ne donne aucun droit. **L’appartenance à un groupe privilégié n’est vérifiée qu’à l’aperçu.** Une action « Possible » peut donc encore être refusée à cette étape. Chaque action contrôle de nouveau le compte et les droits avant son envoi.
 

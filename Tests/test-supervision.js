@@ -256,6 +256,12 @@ function bridge(){
   assert.equal(await page.locator('#sv-board:focus').count(),1);
   await button('Actualiser le parc').click();await ready();
   assert.equal(await page.inputValue('#sv-board'),'b1','Tableau perdu à la lecture suivante, alors qu’il est annoncé pour la session');
+  // Un enregistrement accepté ensuite remplace ce choix de session.
+  await page.evaluate(()=>window.reject=false);await button('Nouveau tableau').click();
+  await page.locator('.sv-modal input').first().fill('Équipement');await button('Créer','.sv-modal').click();await ready();
+  assert.equal(await page.inputValue('#sv-board'),'b3');
+  await button('Actualiser le parc').click();await ready();
+  assert.equal(await page.inputValue('#sv-board'),'b3','Le tableau refusé auparavant remplace le tableau enregistré');
   await page.click('#sv-present');await page.evaluate(()=>window.dispatchEvent(new Event('wxClear')));
   assert.equal(await page.locator('#wxPresentation,.sv-card').count(),0);assert.deepEqual(errors,[]);
   console.log('Supervision, démo isolée, filtres, postes, seuil, historique, projection, cinq exports, conflit et déconnexion OK.')

@@ -172,8 +172,13 @@ impl State {
         if direct.is_some() && inverse.is_some() && direct != inverse {
             return Err(REREAD.into());
         }
-        let present = direct_membership(read, member, group)?;
-        if direct.or(inverse).is_some_and(|v| v != present) || relation && !present {
+        let (present, proven) = membership_state(read, member, group)?;
+        let seen = direct.or(inverse);
+        // Une absence non prouvée ne contredit pas un lien vu sur une fiche.
+        if !proven && (relation || seen == Some(true)) {
+            return Err("Le droit de lire les membres de ce groupe n’a pas pu être établi. Le lien affiché ne peut pas être vérifié. Relisez la fiche ou utilisez un compte habilité. Aucun changement.".into());
+        }
+        if seen.is_some_and(|v| v != present) || relation && !present {
             return Err(
                 "Appartenance incohérente. Relisez les deux fiches avant toute intervention."
                     .into(),

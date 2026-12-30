@@ -75,7 +75,7 @@ const WINDOWS: &str = "Cette opération nécessite un poste Windows du domaine."
 const INVALID_TARGET: &str =
     "Saisissez un nom de poste distant de 1 à 15 caractères du domaine actif.";
 const NO_SCOPE:&str="Annuaire indisponible. Vérifiez le domaine Windows et configurez une unité de consultation dans ce domaine.";
-const NO_PARENT:&str="Configurez une unité de gestion des postes dans le périmètre de consultation avant de modifier un poste.";
+pub(crate) const NO_PARENT:&str="Configurez une unité de gestion des postes dans le périmètre de consultation avant de modifier un poste.";
 const MANUAL:&str="Ce profil utilise le renommage manuel. Choisissez le nouveau nom et vérifiez le déplacement séparément.";
 
 fn domain_matches(name: &str) -> bool {

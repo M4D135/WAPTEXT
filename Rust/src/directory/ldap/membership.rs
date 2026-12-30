@@ -21,9 +21,10 @@ pub(super) const GUARDS: [&str; 4] = [
 pub(super) const ACCOUNT_FILTER: &str = "(!(sIDHistory=*))(!(isDeleted=TRUE))(!(isCriticalSystemObject=TRUE))(!(adminCount=1))(!(msDS-AllowedToDelegateTo=*))";
 
 /// Avec `GUARDS`, ce que l’aperçu d’un compte refuse toujours.
-pub(super) const MARKERS: [&str; 3] = [
+pub(super) const MARKERS: [&str; 4] = [
     "servicePrincipalName",
     "msDS-AllowedToDelegateTo",
+    "msDS-AllowedToActOnBehalfOfOtherIdentity",
     "primaryGroupID",
 ];
 /// Motif fermé, lu avec la fiche pour l’expliquer avant tout aperçu. Aucune
@@ -40,7 +41,10 @@ pub(super) fn barrier(entry: &Entry, kind: browse::Kind) -> Option<&'static str>
     if entry.present("sIDHistory") {
         return Some("history");
     }
-    if ordinary(entry).is_err() || entry.present("msDS-AllowedToDelegateTo") {
+    if ordinary(entry).is_err()
+        || entry.present("msDS-AllowedToDelegateTo")
+        || entry.present("msDS-AllowedToActOnBehalfOfOtherIdentity")
+    {
         return Some("protected");
     }
     match entry.get("primaryGroupID").unwrap_or_default().as_str() {

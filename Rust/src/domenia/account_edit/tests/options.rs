@@ -1,6 +1,6 @@
 //! Options du compte. Chaque action annonce sa disponibilité, et toute issue
 //! autre que l’état demandé laisse l’opération close et non vérifiée.
-use super::super::availability::{gestures_panel, obstacle, options_panel};
+use super::super::availability::{gestures_panel, misplaced, obstacle, options_panel};
 use super::*;
 use crate::directory::{password, recovery};
 
@@ -204,7 +204,11 @@ fn a_final_state_other_than_requested_is_never_a_success() {
 
 #[test]
 fn every_option_says_why_it_can_or_cannot_change() {
-    let base = card().detail.unwrap();
+    let mut base = card().detail.unwrap();
+    let unknown = options(&base, false);
+    assert!(unknown.contains("refus probable. Délégation d’écriture non confirmée"));
+    assert!(unknown.contains("checkbox") && !unknown.contains("Renforcement possible"));
+    base["delegation"] = json!({"enable":true});
     let with = |changes: &[(&str, Value)], pending| {
         let mut row = base.clone();
         for (key, value) in changes {
@@ -335,6 +339,18 @@ fn a_computer_outside_the_managed_unit_gets_the_real_reason() {
 }
 
 #[test]
+fn a_missing_managed_unit_is_not_a_misplaced_computer() {
+    let unit = &crate::enterprise::active().parent;
+    let dn = format!("CN=PC01,{unit}");
+    assert_eq!(misplaced(&dn, unit), None);
+    let elsewhere = misplaced(&dn, "OU=Autre,DC=demo,DC=invalid").unwrap();
+    assert!(elsewhere.contains("hors de l’unité"), "{elsewhere}");
+    // L’unité des postes est facultative. Tous les postes auraient ce motif.
+    let unset = misplaced(&dn, "").unwrap();
+    assert!(unset.starts_with("Configurez une unité de gestion"), "{unset}");
+}
+
+#[test]
 fn a_direct_form_receives_the_reason_of_the_missing_button() {
     for (key, value, form, reason) in [
         (
@@ -399,7 +415,8 @@ fn signalled_rights_stay_hints_beside_the_state() {
     assert!(line("ad-accountDisable").contains("Refus probable"));
     assert!(line("ad-can-unlock").contains("Écriture signalée"));
     assert!(line("ad-accountExpiry").contains("Écriture signalée"));
-    assert!(line("ad-accountForceChange").contains("Droit d’écriture inconnu"));
+    // Sans indication, l’aperçu refuse. Seule une action directe est tentée.
+    assert!(line("ad-accountForceChange").contains("Délégation d’écriture non confirmée"));
     assert!(line("ad-can-enable").contains("Compte déjà actif"));
     let mut waiting = String::new();
     gestures_panel(&mut waiting, &row, true);

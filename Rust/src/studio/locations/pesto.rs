@@ -302,6 +302,8 @@ mod site_ous;
 pub(crate) struct Catalog {
     ad: site_ous::Plan,
     exact: BTreeMap<String, String>,
+    // Les mêmes noms, aux accents et à la ponctuation près.
+    close: BTreeMap<String, BTreeSet<String>>,
     patterns: Vec<(Pattern, String)>,
     services: BTreeMap<String, BTreeSet<String>>,
 }
@@ -313,6 +315,14 @@ pub(crate) const NEED_PLACES: &str =
 impl Catalog {
     pub(crate) fn has_rules(&self) -> bool {
         !self.exact.is_empty() || !self.patterns.is_empty() || self.ad.has_codes()
+    }
+
+    fn keep_name(&mut self, name: &str, code: String) -> Option<String> {
+        let key = normalize(name);
+        if !key.is_empty() {
+            self.close.entry(key).or_default().insert(code.clone());
+        }
+        self.exact.insert(name.to_lowercase(), code)
     }
 
     fn keep_service(&mut self, site: &str, value: &Value) -> Result<(), String> {
@@ -389,12 +399,27 @@ impl Catalog {
             .map(|code| (best.unwrap_or(usize::MAX), code)))
     }
 
-    // Les lieux doivent venir du fichier géographique. Une unité parente,
-    // une fiche de préproduction et un nom de poste ne sont pas des cibles.
+    // Un nom rapproché aux accents et à la ponctuation près ne fait jamais
+    // refuser un fichier que les autres règles suffisent à lire.
     pub(crate) fn apply(
         catalogs: &[(usize, &Self)],
         rows: &mut [Value],
         labels: &BTreeSet<String>,
+    ) -> Result<Vec<(usize, usize)>, String> {
+        let before = rows.to_vec();
+        Self::assign(catalogs, rows, labels, true).or_else(|_| {
+            rows.clone_from_slice(&before);
+            Self::assign(catalogs, rows, labels, false)
+        })
+    }
+
+    // Les lieux doivent venir du fichier géographique. Une unité parente,
+    // une fiche de préproduction et un nom de poste ne sont pas des cibles.
+    fn assign(
+        catalogs: &[(usize, &Self)],
+        rows: &mut [Value],
+        labels: &BTreeSet<String>,
+        near: bool,
     ) -> Result<Vec<(usize, usize)>, String> {
         let mut assigned = Vec::new();
         if labels.is_empty() || !catalogs.iter().any(|(_, c)| c.has_rules()) {
@@ -426,10 +451,28 @@ impl Catalog {
             // Une règle exacte prime sur les motifs, même si les sources
             // sont choisies en sens inverse. Refuser les égalités ambiguës.
             let mut matches = Vec::new();
+            let mut close = BTreeMap::new();
             for &(source, catalog) in catalogs {
                 if let Some((score, code)) = catalog.find(r, &mut budget)? {
                     matches.push((score, code, source));
                 }
+                for name in std::iter::once(&r["label"])
+                    .chain(r["aliases"].as_array().into_iter().flatten())
+                    .filter_map(Value::as_str)
+                {
+                    let codes = catalog.close.get(&normalize(name));
+                    close.extend(codes.into_iter().flatten().map(|c| (c.as_str(), source)));
+                }
+            }
+            // À défaut de nom exact, un nom proche passe avant un motif. Deux
+            // codes rivaux ou un code déjà pris laissent la fiche à vérifier.
+            if near && close.len() == 1 && matches.iter().all(|m| m.0 != usize::MAX) {
+                matches.extend(
+                    close
+                        .into_iter()
+                        .filter(|(c, _)| !used.contains(*c))
+                        .map(|(c, source)| (usize::MAX, c, source)),
+                );
             }
             if let Some(&(best, c, source)) = matches.iter().max_by_key(|m| m.0) {
                 if matches
@@ -666,11 +709,7 @@ pub fn directory(value: &Value, catalog: &mut Catalog) -> Result<Value, String> 
             } else if clean(raw) && !raw.contains(['=', '@', ':']) {
                 // Un libellé de lieu peut, par exemple, contenir une barre.
                 // L’accepter pour la comparaison, sans en créer une fiche.
-                if catalog
-                    .exact
-                    .insert(raw.to_lowercase(), code(&row["Tag"])?)
-                    .is_some()
-                {
+                if catalog.keep_name(raw, code(&row["Tag"])?).is_some() {
                     return Err(AMBIGUOUS.into());
                 }
             }
@@ -762,7 +801,7 @@ pub fn directory(value: &Value, catalog: &mut Catalog) -> Result<Value, String> 
                 places.len() - 1
             }
             None => {
-                catalog.exact.insert(site.to_lowercase(), c);
+                catalog.keep_name(site, c);
                 continue;
             }
         };

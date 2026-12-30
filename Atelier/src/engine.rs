@@ -533,6 +533,7 @@ fn preview_with(
     let mut pesto = BTreeSet::<String>::new();
     let mut themes = BTreeSet::new();
     let mut targets = BTreeMap::<String, BTreeSet<String>>::new();
+    let mut close = BTreeMap::<String, BTreeSet<String>>::new();
     let mut warnings = BTreeSet::<String>::new();
     let mut blocked = false;
     for (i, file) in files.iter().enumerate() {
@@ -549,6 +550,8 @@ fn preview_with(
                 | pesto::INVALID
                 | BAD_LINKS
                 | CONSOLE) => known,
+                // Un doublon se corrige dans la source. Nommer le lieu à y chercher.
+                twice if twice.ends_with(glpi::TWICE) && twice.len() < 512 => twice,
                 _ => BAD,
             };
             format!("Fichier {n} · {reason}")
@@ -560,9 +563,7 @@ fn preview_with(
         for row in &doc.rows {
             let name = text(&row["label"]);
             if !keys.insert(normalize(name)) {
-                warnings.insert(format!(
-                    "Fichier {n} · Libellé de site en double. Corrigez la source."
-                ));
+                warnings.insert(format!("Fichier {n} · {}", glpi::twice(name)));
                 blocked = true;
             }
             if matches!(doc.kind, DIRECTORY_SITES | SITE_CODES) {
@@ -572,6 +573,7 @@ fn preview_with(
                 glpi.insert(name.to_owned());
                 for s in names(row) {
                     targets.entry(exact(s)).or_default().insert(name.to_owned());
+                    close.entry(normalize(s)).or_default().insert(name.to_owned());
                 }
             }
         }
@@ -655,11 +657,24 @@ fn preview_with(
 
             if matches!(doc.kind, DIRECTORY_SITES | SITE_CODES) {
                 let original = text(&row["label"]).to_owned();
-                let candidates: BTreeSet<_> = names(&row)
+                let mut candidates: BTreeSet<_> = names(&row)
                     .filter_map(|s| targets.get(&exact(s)))
                     .flatten()
                     .cloned()
                     .collect();
+                // À défaut de nom exact, un seul lieu aux accents et à la ponctuation près.
+                let mut found = "Nom ou alias exact";
+                if candidates.is_empty() {
+                    let near: BTreeSet<_> = names(&row)
+                        .filter_map(|s| close.get(&normalize(s)))
+                        .flatten()
+                        .cloned()
+                        .collect();
+                    if near.len() == 1 {
+                        found = "Nom ou alias proche";
+                        candidates = near;
+                    }
+                }
                 let dest = if let Some(to) = links
                     .get(&original)
                     .and_then(Value::as_str)
@@ -676,7 +691,7 @@ fn preview_with(
                     matching = if candidates.is_empty() {
                         "Site distinct"
                     } else {
-                        "Nom ou alias exact"
+                        found
                     };
                     candidates.into_iter().next()
                 };
@@ -1068,6 +1083,52 @@ mod tests {
         let refs = json!({"kind":"pesto.references","schema":1,"version":"test","sites":[{"pattern":"Rivage *","code":"QZ"}],"services":[]});
         let result = preview(&json!({"files":[refs.to_string(),map]})).unwrap();
         assert_eq!(result["master"]["sites"]["places"][0]["code"], "QZ");
+    }
+
+    #[test]
+    fn un_nom_se_rapproche_aux_accents_et_a_la_ponctuation_pres() {
+        let map = "Site;Alias\nPort Est;Île Bleue";
+        for name in ["Port-Est", "portest", "Ile-Bleue"] {
+            let tags = json!([{"Site":name,"Tag":"IN"}]);
+            let refs = json!({"kind":"pesto.references","schema":1,"version":"test",
+                "sites":[{"pattern":name,"code":"IN"}],"services":[]});
+            for codes in [
+                json!({"TAGS":tags}),
+                json!({"TAGS":tags,"OUSite":[{"Nom":"Campus","OU":"OU=Campus,DC=example,DC=invalid"}]}),
+                refs,
+            ] {
+                let codes = codes.to_string();
+                for files in [[map, &codes], [&codes, map]] {
+                    let result = preview(&json!({"files":files})).unwrap();
+                    assert_eq!(result["blocked"], false, "{name} {}", result["warnings"]);
+                    assert_eq!(result["coverage"], json!({"coded":1,"total":1}), "{name}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn un_lieu_cite_deux_fois_est_nomme() {
+        let table = "Type;Id;VilleId;Nom;Alias;Latitude;Longitude\nVille;1;;Ville;;;\n\
+            Site;2;1;Port Est;Quai;;\nSite;3;1;Port-Est;Digue;;";
+        let cities = json!({"Settings":{"Cities":{"Sites":[
+            {"Id":"1","Name":"Port Est"},{"Id":"2","Name":"Port-Est"}]}}});
+        let simple = "Site;Alias\nPort Est;Quai\nPort-Est;Digue";
+        for raw in [simple, table, &cities.to_string()] {
+            let message = match preview(&json!({"files":[raw]})) {
+                Ok(result) => {
+                    assert_eq!(result["blocked"], true);
+                    result["warnings"].to_string()
+                }
+                Err(message) => message,
+            };
+            let cause = "Fichier 1 · Le lieu « Port-Est » figure deux fois";
+            assert!(message.contains(cause), "{message}");
+        }
+        // Le texte d’un fichier refusé pour une autre raison n’est pas répété.
+        let long = format!("Site;Alias\n{0};Quai\n{0};Digue", "x".repeat(4096));
+        let error = preview(&json!({"files":[long]})).unwrap_err();
+        assert!(error.ends_with(BAD), "{error}");
     }
 
     #[test]

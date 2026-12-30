@@ -229,7 +229,10 @@ pub(in super::super) fn walk(
             }
         }
     }
-    partial = partial || limited || !silent.is_empty() && !complete(&silent);
+    // Sans groupe principal, une comparaison reste indéterminée. Relire les
+    // droits de chaque objet muet triplerait ses lectures sans rien changer.
+    let settled = req.compare && primary.is_none();
+    partial = partial || limited || !silent.is_empty() && (settled || !complete(&silent));
     Ok(json!({
         "op":"nestedGroups","id":id,"dn":req.base,"key":key,
         "paths":paths,"direct":direct,"partial":partial,
@@ -357,6 +360,14 @@ mod tests {
         assert!(Request::parse(&request("user", "groups ")).is_err());
         v["dn"] = json!("CN=Externe,DC=autre,DC=invalid");
         assert!(Request::parse(&v).is_err());
+        // Une comparaison ne porte que sur les groupes de deux comptes.
+        for (kind, key) in [("user", "groups"), ("group", "groups"), ("group", "members")] {
+            let mut v = request(kind, key);
+            v["compare"] = json!(true);
+            assert_eq!(Request::parse(&v).is_ok(), kind == "user");
+            v["compare"] = json!("true");
+            assert!(Request::parse(&v).is_err());
+        }
     }
 
     #[test]

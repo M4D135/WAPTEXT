@@ -1,7 +1,7 @@
 //! Disponibilité des actions sur le compte de la fiche. Le bouton, son
 //! explication et la préparation d’un aperçu suivent la même décision.
 use super::*;
-use crate::directory::{beneath, password, recovery};
+use crate::directory::{beneath, password, recovery, NO_PARENT};
 use edits::Standing;
 
 const UNREAD: &str = "État du compte illisible. Relisez la fiche.";
@@ -9,6 +9,7 @@ const DISABLED: &str = "Compte désactivé. Réactivez-le d’abord.";
 const SPECIAL: &str = "Compte spécial ou état incohérent, hors de ce circuit.";
 const PENDING: &str = "Un aperçu est en attente. Confirmez-le ou annulez-le.";
 const UNSIGNALLED: &str = "Écriture des options non signalée pour le compte connecté.";
+const UNCONFIRMED: &str = "Délégation d’écriture non confirmée par l’annuaire.";
 const OUTSIDE: &str = "Ce poste est hors de l’unité de gestion configurée.";
 
 // Motifs lus avec la fiche. L’aperçu refuse toujours ces comptes.
@@ -44,11 +45,22 @@ fn flags(row: &Value) -> Option<u32> {
     row["flags"].as_u64().and_then(|n| u32::try_from(n).ok())
 }
 
+/// Sans unité choisie, c’est le réglage qui manque, pas le rangement du poste.
+pub(super) fn misplaced(dn: &str, unit: &str) -> Option<&'static str> {
+    if unit.is_empty() {
+        return Some(NO_PARENT);
+    }
+    (!beneath(dn, unit)).then_some(OUTSIDE)
+}
+
 /// Motif lu sur la fiche seule. Un droit d’écriture non signalé n’est
 /// qu’un indice. Il est contrôlé de nouveau au moment de l’aperçu.
 pub(in crate::domenia) fn obstacle(op: &str, row: &Value) -> Option<&'static str> {
-    if row["kind"] == "computer" && !beneath(field(row, "dn"), &crate::enterprise::active().parent) {
-        return Some(OUTSIDE);
+    if row["kind"] == "computer" {
+        let cause = misplaced(field(row, "dn"), &crate::enterprise::active().parent);
+        if cause.is_some() {
+            return cause;
+        }
     }
     let enabled = row["enabled"].as_bool();
     match op {
@@ -71,16 +83,21 @@ pub(in crate::domenia) fn obstacle(op: &str, row: &Value) -> Option<&'static str
     match enabled {
         None => return Some(UNREAD),
         Some(false) if op == "accountDisable" => return Some("Compte déjà désactivé."),
-        Some(false) => return Some(DISABLED),
-        Some(true) => (),
+        Some(_) => (),
     }
+    // Un motif définitif passe avant le conseil de réactiver. Le compte
+    // resterait actif sans que la console puisse le corriger ni le désactiver.
     if let Some(reason) = barrier(row) {
         return Some(reason);
     }
     let known = flags(row);
+    let off = if enabled == Some(false) { 2 } else { 0 };
     // Sans indicateurs lisibles, seul l’aperçu natif peut trancher.
-    if known.is_some_and(|n| !edits::ordinary(field(row, "kind"), n)) {
+    if known.is_some_and(|n| !edits::ordinary(field(row, "kind"), n & !off)) {
         return Some(SPECIAL);
+    }
+    if enabled == Some(false) {
+        return Some(DISABLED);
     }
     let has = |mask: u32| known.is_some_and(|n| n & mask != 0);
     match op {
@@ -182,6 +199,8 @@ pub(super) fn gestures_panel(out: &mut String, row: &Value, pending: bool) {
                     "Refus probable",
                     "Écriture non signalée pour le compte connecté.",
                 ),
+                // L’aperçu exige un droit signalé. Les actions directes s’en passent.
+                None if !direct => ("Refus probable", UNCONFIRMED),
                 None => ("Possible", "Droit d’écriture inconnu sur la fiche."),
             },
         };
@@ -235,7 +254,12 @@ pub(super) fn options_panel(out: &mut String, row: &Value, pending: bool) {
                         r#"<div class="ad-choice"><label><input type="checkbox" name="{id}" value="1"> {label}</label><small>{}. {impact}</small></div>"#,
                         option.transition()
                     );
-                    "Renforcement possible ci-dessous.".into()
+                    // Le choix reste offert. Sans droit signalé, l’aperçu le refusera.
+                    if row["delegation"]["enable"] == true {
+                        "Renforcement possible ci-dessous.".into()
+                    } else {
+                        format!("Renforcement ci-dessous, refus probable. {UNCONFIRMED}")
+                    }
                 }
             },
             (Standing::Open, Err(reason)) => reason.into(),

@@ -210,6 +210,8 @@ fn every_schema_cause_is_explained_and_blocks_the_correction() {
         let shown = result(&html);
         assert_eq!(shown.matches(e(text).as_str()).count(), 1, "{code}");
         assert!(!shown.contains("Aucun blocage relevé"));
+        // Le motif reste lisible quand un réglage retire la correction.
+        assert!(!shown.contains("ad-technical-edit"), "{code}");
     }
 }
 

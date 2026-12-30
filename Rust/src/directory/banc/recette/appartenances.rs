@@ -194,3 +194,55 @@ fn un_droit_indetermine_reste_annonce_hors_de_la_fiche() {
     assert_eq!(r["verified"], true, "{}", r["message"]);
     assert_eq!(ecritures().len(), 1);
 }
+
+#[test]
+fn un_lien_vu_au_droit_indetermine_n_est_pas_declare_incoherent() {
+    // Dominique est réellement membre et sa fiche le montre. Seule la liste
+    // du groupe échappe au technicien, sans que la console puisse le prouver.
+    let (groupe, dominique) = (application("GG Accueil"), accueil("Dominique Essai"));
+    let mut c = Console::ouvrir();
+    voiler(&groupe, "group", "member");
+    let par_nom = json!({"op":"groupLookup","lookup":"GG Accueil"});
+    let par_ligne = json!({"op":"manageRelation","key":"0"});
+    let membre = |compte| json!({"op":"groupLookup","targetKind":"user","lookup":compte});
+    for (fiche, geste) in [
+        (&dominique, par_nom),
+        (&dominique, par_ligne),
+        (&groupe, membre("dominique.essai")),
+    ] {
+        c.fiche(fiche);
+        let erreur = c.geste(geste).unwrap_err();
+        assert!(!erreur.contains("incohérente"), "{erreur}");
+        assert!(erreur.contains("n’a pas pu être établi"), "{erreur}");
+    }
+    // Un premier ajout reste proposé, sans affirmer l’absence du lien.
+    c.voir(membre("sacha.demo"));
+    assert!(c.texte().contains("Aucune appartenance directe visible"));
+    assert!(ecritures().is_empty());
+}
+
+#[test]
+fn une_comparaison_ne_relit_aucun_droit_sans_groupe_principal() {
+    // Morgan, puis Alex dont le groupe principal est lisible dans le périmètre.
+    for (compte, principal, attendues) in [
+        // Hors périmètre, le résultat reste indéterminé quoi qu’on prouve.
+        // Sacha : fiche, recherche du principal, deux groupes.
+        ("Morgan Relais", false, 4 + 6),
+        ("Alex Principal", true, 4 + 3 + 1 + 2 * 2),
+    ] {
+        let mut c = Console::ouvrir();
+        c.fiche(&technique("Sacha Démo"));
+        c.voir(json!({"op":"compareA"}));
+        c.fiche(&technique(compte));
+        c.voir(json!({"op":"compareB"}));
+        let avant = annuaire::avec(|a| a.recherches);
+        c.voir(json!({"op":"compareNested"}));
+        let page = c.bloc("Groupes directs, principaux et indirects", 900);
+        let lectures = annuaire::avec(|a| a.recherches) - avant;
+        assert_eq!(lectures, attendues, "{page}");
+        let completes = page.matches("Lecture dans le périmètre").count();
+        assert_eq!(completes, usize::from(principal), "{page}");
+        let partielles = page.matches("Lecture partielle").count();
+        assert_eq!(partielles, 2 - usize::from(principal), "{page}");
+    }
+}

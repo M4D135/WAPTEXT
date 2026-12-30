@@ -973,7 +973,7 @@ impl State {
         };
         // Une liste modifiée entre-temps garde les choix de l’opérateur. Des
         // règles ambiguës ne bloquent pas non plus l’import des lieux.
-        let places = source.labels();
+        let places = source.labels(self.codes.as_ref().map(|codes| &codes.source));
         let kept = self.codes.as_ref().filter(|_| complete && !places.is_empty());
         let mut joined = None;
         if let Some(codes) = kept {
@@ -1387,6 +1387,51 @@ mod tests {
         assert!(second.contains("1 lieu sans code de site."));
     }
 
+    /// Les mêmes lieux, dans un export de la console puis dans un fichier maître.
+    fn native_files(sites: &Value) -> [String; 2] {
+        let master = json!({"format":"WAPTEXT-Master-2","sites":sites});
+        [sites.to_string(), master.to_string()]
+    }
+
+    #[test]
+    fn les_lieux_d_un_export_ou_d_un_maitre_recoivent_les_codes_importes_avant() {
+        let rules = r#"{"TAGS":[{"Site":"Rivage *","Tag":"QZ"}]}"#;
+        let mut other = Screen::open();
+        other.import(PLACES);
+        for text in native_files(&other.list()) {
+            for codes in [CODES, rules] {
+                let [expected, found] = [[&text, codes], [codes, &text]].map(|files| {
+                    let mut screen = Screen::open();
+                    let last = files.map(|file| screen.import(file));
+                    (screen.codes(), last)
+                });
+                assert_eq!(found.0["Atelier Ouest"][0], "QZ", "{:?}", found.0);
+                assert_eq!(found.0, expected.0);
+                assert!(found.1[1].contains("Codes importés plus tôt appliqués à ces lieux."));
+            }
+        }
+    }
+
+    #[test]
+    fn un_lien_retire_dans_l_export_ne_revient_pas_avec_les_codes_importes_avant() {
+        let sites = json!({"format":FMT,"places":[
+            {"label":"Lilas","town":"Village","aliases":["Siège"],"code":"LI","linkedCodes":["JK"]},
+            {"label":"Atelier Ouest","town":"Village","aliases":["Rivage Bleu"]},
+            {"label":"Préproduction","town":"","aliases":[],"code":"ZX","siteType":"preprod","preprod":true,"preprodService":"004"}
+        ]});
+        for text in native_files(&sites) {
+            for files in [[&text, CODES], [CODES, &text]] {
+                let mut screen = Screen::open();
+                for file in files {
+                    screen.import(file);
+                }
+                let codes = screen.codes();
+                assert_eq!(codes["Lilas"], json!(["LI", null, ["JK"]]));
+                assert_eq!(codes["Atelier Ouest"][0], "QZ");
+            }
+        }
+    }
+
     #[test]
     fn un_code_corrige_a_la_main_survit_au_reimport_des_lieux() {
         for files in [[PLACES, CODES], [CODES, PLACES]] {
@@ -1512,6 +1557,47 @@ mod tests {
             .map(|(code, links)| (code.to_owned(), links));
         assert_eq!(read([PLACES, &codes]), expected);
         assert_eq!(read([&codes, PLACES]), expected);
+        let empty = json!({"format":FMT,"places":[]});
+        let sites = prepare_import(&empty, &[PLACES], "complete").unwrap();
+        for text in native_files(&sites) {
+            assert_eq!(read([&codes, &text]), expected);
+        }
+    }
+
+    // Avec OUSite, un tag sans fiche passe par une règle au lieu de créer un lieu.
+    #[test]
+    fn un_tag_code_son_lieu_aux_accents_et_a_la_ponctuation_pres() {
+        let read = |tags: Value, places: &str| {
+            let codes = json!({"TAGS":tags,"V2DirectorySites":[
+                {"Name":"Campus","Code":"CA","OU":"OU=Campus,DC=example,DC=invalid"}]});
+            let codes = codes.to_string();
+            [[places, &codes], [&codes, places]].map(|files| {
+                let mut screen = Screen::open();
+                for text in files {
+                    screen.import(text);
+                }
+                screen.codes()["Île Nord"][0].clone()
+            })
+        };
+        let map = "Site;Alias\nÎle Nord;Quai Bleu";
+        for name in ["Ile-Nord", "ile nord", "ÎLE NORD", "quai-bleu"] {
+            let tags = json!([{"Site":"Île*","Tag":"ZZ"},{"Site":name,"Tag":"IN"}]);
+            assert_eq!(read(tags, map), ["IN", "IN"], "{name}");
+        }
+        // Le nom exact prime. Deux codes rivaux ou un code déjà pris laissent la
+        // fiche à vérifier, sans refuser le fichier.
+        for (tags, code) in [
+            (json!([{"Site":"Ile Nord","Tag":"IX"},{"Site":"Île Nord","Tag":"IN"}]), json!("IN")),
+            (json!([{"Site":"Ile Nord","Tag":"IN"},{"Site":"Ile-Nord","Tag":"IN"}]), json!("IN")),
+            (json!([{"Site":"Ile Nord","Tag":"IX"},{"Site":"Ile-Nord","Tag":"IN"}]), json!(null)),
+            (json!([{"Site":"Ile-Nord","Tag":"CA"}]), json!(null)),
+        ] {
+            assert_eq!(read(tags, map), [code.clone(), code]);
+        }
+        // Un nom proche ne fait jamais refuser un fichier accepté sans lui.
+        let tags = json!([{"Site":"Ile-Nord","Tag":"IN"},{"Site":"Port*","Tag":"IN"}]);
+        let map = "Site;Alias\nÎle Nord;Quai\nPort Vert;Digue";
+        assert_eq!(read(tags, map), [json!(null), json!(null)]);
     }
 
     #[test]

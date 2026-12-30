@@ -163,6 +163,11 @@ function bridge(views){
   await read('extensionAttribute3');
   assert(await result.getByRole('button',{name:'Corriger ce champ',includeHidden:true}).isHidden());
   assert.doesNotMatch(await result.innerText(),/Aucun blocage relevé/);
+  // Le motif tiré du schéma ne dépend pas du réglage coupé.
+  for(const off of ['technicalEdit','directoryEdit']){
+   await prefs([off]);await read('extensionAttribute2');
+   assert.match(await result.innerText(),/Champ absent du schéma de cet annuaire/,off)
+  }
   await prefs(['adFieldRead']);
   assert(await panel.isHidden());
   assert.equal(await refused({op:'adFieldRead',field:'info'}),false);

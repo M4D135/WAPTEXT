@@ -28,7 +28,7 @@ Un fichier `WAPTEXT-Master.json` enregistré par la console peut être refusé c
 
 Sélectionnez le fichier des lieux et la configuration des codes. Lancez **Analyser la sélection**. Le bilan **Codes des lieux** compte uniquement les lieux du fichier géographique. Cliquez sur **sans code** pour afficher les correspondances manquantes.
 
-Les noms et alias se correspondent sans tenir compte de la casse, des accents, des espaces ni de la ponctuation. Un même lieu cité deux fois est refusé et le message le nomme. Dans un CSV simple, les colonnes `Latitude` et `Longitude` sont lues et les lignes entièrement vides sont ignorées.
+Les noms et alias du fichier géographique et de la configuration des codes se correspondent sans tenir compte de la casse, des accents, des espaces ni de la ponctuation. Un même lieu cité deux fois dans un fichier est refusé et le message le nomme. Dans un CSV simple, les colonnes `Latitude` et `Longitude` sont lues et les lignes entièrement vides sont ignorées.
 
 Le lecteur conserve le code explicite d’une fiche. Il compare ensuite les noms et alias aux libellés de la configuration, puis aux motifs de sites. Un nom exact prime sur un motif. Les codes et les services trouvés sont enregistrés dans le fichier maître. Les motifs et les libellés de services restent dans leurs fichiers d’origine. Un site ordinaire sans correspondance reste sans code.
 
@@ -91,7 +91,7 @@ Utilisez les exports d’origine, sans modifier les identifiants de format. Les 
 
 ## Résoudre un écart et reprendre le travail
 
-- Ouvrez **Associations manuelles** pour relier deux fiches du même lieu portant des noms différents. Pour les noms et alias identiques, la correspondance est automatique et ignore la casse. Une ambiguïté réclame une décision.
+- Ouvrez **Associations manuelles** pour relier deux fiches du même lieu portant des noms différents. Pour les noms et alias identiques, aux accents et à la ponctuation près, la correspondance est automatique. Une ambiguïté réclame une décision.
 - **Sites en commun** permet de compléter les champs vides, garder la fiche existante ou remplacer ses valeurs par celles de la source suivante. Plusieurs thèmes détectés demandent un choix explicite.
 - Chaque **code du site** contient de 1 à 8 lettres latines non accentuées ou chiffres. Un tiret exclut le lieu de la détection. Effacez le champ pour reprendre la valeur d’origine, puis relancez l’analyse.
 - **Annuler un choix** permet de revenir sur les 24 dernières modifications des options, associations et codes. Changer les fichiers cochés conserve ces choix. Utilisez **Tout effacer** avant de changer d’organisation.
