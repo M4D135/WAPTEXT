@@ -1,6 +1,5 @@
 //! Session WAPT native, liée à une seule origine HTTPS.
-//! Schéma de référence Tranquil IT 2.6.1.17765, server.py login et logout,
-//! common.py waptserver_login, nginxconfig et waptcrypto.build_certificate_from_csr.
+//! Schémas de référence WAPT 2.6.1.17765 et 2.7.0.19718 (auth.py et server.py).
 //! Les informations d'authentification ne traversent jamais la WebView en retour.
 use crate::{diagnostics::event, string};
 use rcgen::{
@@ -15,6 +14,8 @@ use ureq::{
     Agent, Body,
 };
 use zeroize::Zeroizing;
+mod sso;
+use sso::{Challenge, Login};
 type Result<T> = std::result::Result<T, String>;
 const TLS:&str="HTTPS · Échec de validation TLS. Vérifiez le nom du serveur, sa chaîne de confiance, les certificats et l’heure du poste.";
 const CERT:&str="HTTPS · Certificat de session WAPT non utilisable. Vérifiez la signature des certificats clients sur le serveur.";
@@ -207,8 +208,33 @@ fn spn(server: &str, domain: &str) -> Result<String> {
     };
     Ok(format!("HTTP/{host}{realm}"))
 }
+#[cfg(any(windows, test))]
+fn negotiate(
+    agent: &Agent,
+    server: &str,
+    body: &[u8],
+    token: &str,
+    round: usize,
+) -> Result<(Response<Body>, Challenge)> {
+    let started = Instant::now();
+    let reply = agent
+        .post(format!("{server}/api/v3/login_kerberos"))
+        .header("Content-Type", "application/json")
+        .header("Authorization", format!("Negotiate {}", token))
+        .send(body)
+        .map_err(classified)?;
+    observed("kerberos", started, reply.status().as_u16());
+    let challenge = sso::challenge(reply.headers(), reply.status().as_u16(), round)
+        .inspect_err(|_| event("spnego", "refused", 0, None))?;
+    Ok((reply, challenge))
+}
 #[cfg(windows)]
-fn kerberos(agent: &Agent, server: &str, domain: &str, body: &[u8]) -> Result<Response<Body>> {
+fn kerberos(
+    agent: &Agent,
+    server: &str,
+    domain: &str,
+    body: &[u8],
+) -> Result<(Response<Body>, Login)> {
     use base64::{engine::general_purpose::STANDARD, Engine};
     use cross_krb5::{ClientCtx, InitiateFlags, Step};
     let principal = spn(server, domain).inspect_err(|_| event("kerberos", "invalid", 0, None))?;
@@ -221,40 +247,23 @@ fn kerberos(agent: &Agent, server: &str, domain: &str, body: &[u8]) -> Result<Re
         })?;
     event("sspi", "ok", 0, None);
     let mut token = Zeroizing::new(STANDARD.encode(&*initial));
-    for _ in 0..3 {
-        let started = Instant::now();
-        let mut reply = agent
-            .post(format!("{server}/api/v3/login_kerberos"))
-            .header("Content-Type", "application/json")
-            .header("Authorization", format!("Negotiate {}", token.as_str()))
-            .send(body)
-            .map_err(classified)?;
-        observed("kerberos", started, reply.status().as_u16());
-        let proof = reply
-            .headers()
-            .get_all("www-authenticate")
-            .iter()
-            .filter_map(|s| s.to_str().ok())
-            .filter_map(|s| s.split_once(' '))
-            .find(|(scheme, _)| scheme.eq_ignore_ascii_case("Negotiate"))
-            .and_then(|(_, v)| STANDARD.decode(v.trim()).ok());
-        let Some(proof) = proof else {
-            if !reply.status().is_success() {
-                return Ok(reply);
-            }
-            event("spnego", "missing", 0, None);
-            return Err("Kerberos · Le serveur n’a pas renvoyé la preuve d’authentification mutuelle. Vérifiez la configuration SPNEGO du proxy WAPT.".into());
+    for round in 0..3 {
+        let (mut reply, challenge) = negotiate(agent, server, body, &token, round)?;
+        let proof = match challenge {
+            Challenge::Token(proof) => proof,
+            Challenge::Rejected => return Ok((reply, Login::Rejected)),
+            Challenge::CheckSession => return Ok((reply, Login::NativeSession)),
         };
         match client.step(&proof).map_err(|_| {
             event("spnego", "refused", 0, None);
             KERB
         })? {
             Step::Finished((_, extra)) => {
-                event("spnego", "ok", 0, None);
                 if extra.is_some_and(|x| !x.is_empty()) {
                     return Err(KERB.into());
                 }
-                return Ok(reply);
+                event("spnego", "ok", 0, None);
+                return Ok((reply, Login::Mutual));
             }
             Step::Continue((next, t)) if reply.status().as_u16() == 401 => {
                 let _ = reply.body_mut().with_config().limit(65536).read_to_vec();
@@ -267,7 +276,7 @@ fn kerberos(agent: &Agent, server: &str, domain: &str, body: &[u8]) -> Result<Re
     Err(KERB.into())
 }
 #[cfg(not(windows))]
-fn kerberos(_: &Agent, _: &str, _: &str, _: &[u8]) -> Result<Response<Body>> {
+fn kerberos(_: &Agent, _: &str, _: &str, _: &[u8]) -> Result<(Response<Body>, Login)> {
     Err("La session Kerberos nécessite Windows.".into())
 }
 fn access_code(status: u16, first: bool, mtls: bool) -> String {
@@ -352,6 +361,13 @@ pub struct Client {
 }
 impl Client {
     pub fn login(task: &Value, profile: &[u8]) -> Result<Self> {
+        Self::open(task, profile, kerberos)
+    }
+    fn open(
+        task: &Value,
+        profile: &[u8],
+        windows: impl FnOnce(&Agent, &str, &str, &[u8]) -> Result<(Response<Body>, Login)>,
+    ) -> Result<Self> {
         let (config, pem) = profile.split_at(profile.iter().position(|b| *b == 0).ok_or(TLS)?);
         let config = std::str::from_utf8(config).map_err(|_| TLS)?;
         let field = |key: &str| {
@@ -391,14 +407,15 @@ impl Client {
         let bytes = Zeroizing::new(serde_json::to_vec(&data).map_err(|_| LOGIN)?);
         drop(data);
         let start = Instant::now();
-        let mut response = if sso {
-            kerberos(&initial, server, field("spn_domain="), &bytes)?
+        let (mut response, route) = if sso {
+            windows(&initial, server, field("spn_domain="), &bytes)?
         } else {
-            initial
+            let reply = initial
                 .post(format!("{server}/api/v3/login"))
                 .header("Content-Type", "application/json")
                 .send(&bytes[..])
-                .map_err(classified)?
+                .map_err(classified)?;
+            (reply, Login::Password)
         };
         let status = response.status().as_u16();
         observed("login", start, status);
@@ -423,7 +440,10 @@ impl Client {
             }
             return Err(access_code(status, false, false));
         }
-        let cookie = session(response.headers())
+        if route == Login::Rejected {
+            return Err(LOGIN.into());
+        }
+        let mut cookie = session(response.headers())
             .inspect_err(|_| event("cookie", "invalid", 0, None))?
             .ok_or_else(|| {
                 event("cookie", "missing", 0, None);
@@ -469,6 +489,11 @@ impl Client {
             None,
         );
         let client = agent(root, identity);
+        if route == Login::NativeSession {
+            sso::confirm(&client, server, &mut cookie, &res)
+                .inspect_err(|_| event("session", "refused", 0, None))?;
+            event("session", "ok", 0, None);
+        }
         Ok(Self {
             origin: server.into(),
             agent: client,
@@ -587,6 +612,8 @@ impl Drop for Client {
         }
     }
 }
+#[cfg(test)]
+mod sso_tests;
 #[cfg(test)]
 mod tests {
     use super::*;

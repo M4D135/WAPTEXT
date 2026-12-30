@@ -61,7 +61,7 @@ def session_setup():
 def session_cleanup():
     if (WX_TARGET / '.waptext-managed.json').exists():
         return
-    folder = Path(os.environ['LOCALAPPDATA']) / 'DEMO00-WaptExternalTools' / 'Retrait-3.5-16'
+    folder = Path(os.environ['LOCALAPPDATA']) / 'DEMO00-WaptExternalTools' / 'Retrait-3.5-17'
     if (folder / WX_MANAGER).is_file():
         return _call(folder, '--cleanup')
 

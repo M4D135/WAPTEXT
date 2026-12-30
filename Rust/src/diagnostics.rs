@@ -87,6 +87,7 @@ const STATES: &[&str] = &[
     "unconfigured",
     "not_supported",
     "sso",
+    "native_wapt",
     "manual",
 ];
 const ACTIVE: &str = "WAPTEXT.log";
@@ -402,7 +403,7 @@ fn copy_text(dir: &Path, now: OffsetDateTime) -> io::Result<PathBuf> {
         let path = dir.join(format!("{prefix}-{i:03}.txt"));
         match fresh(&path) {
             Ok(mut file) => {
-                file.write_all(b"WAPTEXT 3.5-16 | Windows x64 | Heure locale et decalage UTC, etape, statut, duree, code\r\n")?;
+                file.write_all(b"WAPTEXT 3.5-17 | Windows x64 | Heure locale et decalage UTC, etape, statut, duree, code\r\n")?;
                 file.write_all(text.as_bytes())?;
                 file.sync_all()?;
                 return Ok(path);

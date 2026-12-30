@@ -5,7 +5,7 @@ use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
-pub const VERSION: &str = "3.5-16";
+pub const VERSION: &str = "3.5-17";
 const OWNER: &str = ".waptext-personnel";
 const ID: &str = "WAPTEXT/Windows/User/v1\n";
 pub const APP: &str = "WAPTEXT.exe";
@@ -281,7 +281,7 @@ mod tests {
         assert!(run().is_err());
         #[cfg(unix)]
         {
-            fs::write(root.join(OWNER), format!("{ID}3.5-16")).unwrap();
+            fs::write(root.join(OWNER), format!("{ID}3.5-17")).unwrap();
             std::os::unix::fs::symlink(&base, root.join("link")).unwrap();
             assert!(run().is_err());
         }
