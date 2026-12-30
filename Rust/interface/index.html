@@ -1687,7 +1687,7 @@ const studioView=(()=>{
    if(tree.contains(focus))focus.scrollIntoView({block:'nearest'})
   })
  }
- const exportsByPage={Annuaire:['adReport'],Pack:['exportPortable','save'],Reglages:['export'],Lieux:['exportPlaces']};
+ const exportsByPage={Annuaire:['adReport','deskWidgetExport','deskProbeExport'],Pack:['exportPortable','save'],Reglages:['export'],Lieux:['exportPlaces']};
  let exportRequest=null;
  function exportError(n,message){
   const alert=el('div','ws-alert export-error',message);
@@ -1955,7 +1955,10 @@ const studioView=(()=>{
   }
   if(data.module==='Terrain')bindAtlas(n,previousMapFocus,position);
   if(data.module==='Interventions')window.wxPesto?.workRendered(n);
-  if(data.module==='Annuaire'){restoreBranch(n,restore);window.wxAdSelection?.render(n);window.wxAdDesk?.render(n,restore?.form)}
+  if(data.module==='Annuaire'){
+   restoreBranch(n,restore);window.wxAdSelection?.render(n);window.wxAdDesk?.render(n,restore?.form);
+   if(data.supervisionBridge&&typeof data.supervisionBridge==='object')window.dispatchEvent(new CustomEvent('wxAdSupervision',{detail:data.supervisionBridge}))
+  }
   if(data.prefs){
    if(data.prefs.style)displayState.restore(data.prefs.style);
    if(Array.isArray(data.prefs.views))window.dispatchEvent(new CustomEvent('wxViews',{detail:data.prefs.views}));

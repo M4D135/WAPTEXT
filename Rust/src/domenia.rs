@@ -1100,6 +1100,9 @@ impl State {
             _ => return Err("Commande de consultation inconnue.".into()),
         }
         response["html"] = json!(self.render(&index, selected, &response));
+        if self.desk.loaded() {
+            response["supervisionBridge"] = self.desk.supervision_bridge();
+        }
         if let Some(values) = response.as_object_mut() {
             values.remove("health");
         }

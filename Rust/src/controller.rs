@@ -885,6 +885,8 @@ mod tests {
             ("groupDelete", ["prepareGroupDelete", "groupDelete"]),
             ("groupCreate", ["prepareGroupCreate", "groupCreate"]),
             ("adProcedures", ["deskProcedures", "deskProcedureUse"]),
+            ("adSupervision", ["deskSupervision", "deskWidgetRefresh"]),
+            ("adProbes", ["deskProbes", "deskProbeRun"]),
         ] {
             let mut host = Controller::new(Path::new("."), Launch::default());
             host.disabled = json!([feature]);
@@ -914,6 +916,51 @@ mod tests {
         let mut ticket =
             json!({"action":"Studio","module":"Annuaire","revision":0,"form":{"op":"deskTicket"}});
         assert!(host.review(&mut ticket).unwrap().is_none());
+
+        host.disabled = json!(["adSupervision"]);
+        for op in [
+            "deskSupervision",
+            "deskWidgetCreate",
+            "deskWidgetApply",
+            "deskWidgetRefresh",
+            "deskWidgetRefreshAll",
+            "deskWidgetDelete",
+            "deskWidgetDeleteApply",
+            "deskWidgetOpen",
+            "deskWidgetExport",
+        ] {
+            let mut v =
+                json!({"action":"Studio","module":"Annuaire","revision":0,"form":{"op":op}});
+            assert!(host.review(&mut v).unwrap_err().contains("désactivée"));
+        }
+        let mut probes =
+            json!({"action":"Studio","module":"Annuaire","revision":0,"form":{"op":"deskProbes"}});
+        assert!(host.review(&mut probes).unwrap().is_none());
+
+        host.disabled = json!(["adProbes"]);
+        for op in [
+            "deskProbes",
+            "deskProbeCreate",
+            "deskProbePreset",
+            "deskProbeApply",
+            "deskProbeRun",
+            "deskProbeRunAll",
+            "deskProbeDelete",
+            "deskProbeDeleteApply",
+            "deskProbeExport",
+        ] {
+            let mut v =
+                json!({"action":"Studio","module":"Annuaire","revision":0,"form":{"op":op}});
+            assert!(host.review(&mut v).unwrap_err().contains("désactivée"));
+        }
+        let mut supervision = json!({"action":"Studio","module":"Annuaire","revision":0,"form":{"op":"deskSupervision"}});
+        assert!(host.review(&mut supervision).unwrap().is_none());
+
+        host.disabled = json!(["ldapSearch"]);
+        let mut refresh = json!({"action":"Studio","module":"Annuaire","revision":0,"form":{"op":"deskWidgetRefresh"}});
+        assert!(host.review(&mut refresh).unwrap_err().contains("désactivée"));
+        let mut probe_run = json!({"action":"Studio","module":"Annuaire","revision":0,"form":{"op":"deskProbeRun"}});
+        assert!(host.review(&mut probe_run).unwrap().is_none());
     }
 
     #[test]

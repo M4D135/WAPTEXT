@@ -77,6 +77,8 @@
   ['Annuaire','adTicket','Dossier d’assistance','#Annuaire .ad-section-ticket,#Annuaire [data-op=deskTicket],#Annuaire [data-op=deskPin],#Annuaire [data-op=deskNote]','Studio.deskTicket Studio.deskPin Studio.deskNote'],
   ['Annuaire','adProcedures','Procédures guidées de support','#Annuaire .ad-section-procedures,#Annuaire [data-op=deskProcedures],#Annuaire [data-op=deskProcedureTemplate],#Annuaire [data-op=deskProcedureApply],#Annuaire [data-op=deskProcedureRestore],#Annuaire [data-op=deskProcedureUse],#Annuaire [data-op=deskProcedureFocus],#Annuaire [data-op=deskProcedureStep],#Annuaire [data-op=deskProcedureNote],#Annuaire [data-op=deskProcedureBefore],#Annuaire [data-op=deskProcedureAfter],#Annuaire [data-op=deskProcedureFinish]','Studio.deskProcedures Studio.deskProcedureTemplate Studio.deskProcedureApply Studio.deskProcedureRestore Studio.deskProcedureUse Studio.deskProcedureFocus Studio.deskProcedureStep Studio.deskProcedureNote Studio.deskProcedureBefore Studio.deskProcedureAfter Studio.deskProcedureFinish'],
   ['Annuaire','adLibrary','Bibliothèque des filtres LDAP','#Annuaire .ad-section-library,#Annuaire [data-op=deskLibrary],#Annuaire [data-op=deskUse],#Annuaire [data-op=deskTemplate],#Annuaire [data-op=deskTemplateApply],#Annuaire [data-op=deskTemplateRestore]','Studio.deskLibrary Studio.deskUse Studio.deskTemplate Studio.deskTemplateApply Studio.deskTemplateRestore'],
+  ['Annuaire','adSupervision','Widgets de supervision AD','#Annuaire .ad-section-supervision,#Annuaire [data-op=deskSupervision],#Annuaire [data-op=deskWidgetCreate],#Annuaire [data-op=deskWidgetApply],#Annuaire [data-op=deskWidgetRefresh],#Annuaire [data-op=deskWidgetRefreshAll],#Annuaire [data-op=deskWidgetDelete],#Annuaire [data-op=deskWidgetDeleteApply],#Annuaire [data-op=deskWidgetOpen],#Annuaire [data-op=deskWidgetExport]','Studio.deskSupervision Studio.deskWidgetCreate Studio.deskWidgetApply Studio.deskWidgetRefresh Studio.deskWidgetRefreshAll Studio.deskWidgetDelete Studio.deskWidgetDeleteApply Studio.deskWidgetOpen Studio.deskWidgetExport'],
+  ['Annuaire','adProbes','Sondes personnalisées d’inventaire','#Annuaire .ad-section-probes,#Annuaire [data-op=deskProbes],#Annuaire [data-op=deskProbeCreate],#Annuaire [data-op=deskProbePreset],#Annuaire [data-op=deskProbeApply],#Annuaire [data-op=deskProbeRun],#Annuaire [data-op=deskProbeRunAll],#Annuaire [data-op=deskProbeDelete],#Annuaire [data-op=deskProbeDeleteApply],#Annuaire [data-op=deskProbeExport]','Studio.deskProbes Studio.deskProbeCreate Studio.deskProbePreset Studio.deskProbeApply Studio.deskProbeRun Studio.deskProbeRunAll Studio.deskProbeDelete Studio.deskProbeDeleteApply Studio.deskProbeExport'],
   ['Annuaire','adMaintenance','Entretien des données locales','#Annuaire .ad-section-settings,#Annuaire [data-op=deskSettings],#Annuaire [data-op=deskPurge],#Annuaire [data-op=deskPurgeApply],#Annuaire [data-op=deskPolicy]','Studio.deskSettings Studio.deskPurge Studio.deskPurgeApply Studio.deskPolicy'],
   ['Annuaire','adBuilder','Assistant de filtre LDAP','#Annuaire .ad-builder',''],
   ['Annuaire','adRights','Droits nécessaires par opération','#Annuaire .ad-rights',''],
@@ -199,7 +201,7 @@
    const selectors=features.get(key)?.selectors;
    if(selectors)hide.push(selectors)
   }
-  if(!can('ldapSearch'))hide.push('#Annuaire [data-op=deskLibrary]');
+  if(!can('ldapSearch'))hide.push('#Annuaire [data-op=deskLibrary],#Annuaire [data-op=deskSupervision],#Annuaire .ad-section-supervision');
   if(!can('groupAdd')&&!can('groupRemove'))hide.push('#Annuaire .ad-membership,#Annuaire [data-op=groupLookup]');
   css.textContent=(hide.length?hide.join(',')+'{display:none!important}':'')+
    (can('motion')?'':'*,*::before,*::after,dialog::backdrop{animation:none!important;transition:none!important}');
@@ -237,7 +239,7 @@
    if(['adPlanEnable','adPlanUnlock','adReviewNext','adSkip','adSaveSeries'].includes(op)&&!can('adSelection')||op==='reviewRecord'&&!can('records'))return deny();
    if(op==='adPlanEnable'&&!can('enableAccount')||op==='adPlanUnlock'&&!can('unlockAccount'))return deny();
    if(op?.startsWith('desk')&&op!=='deskCancel'&&!can('adDesk'))return deny();
-   if(commands.get('Studio.'+op)==='adLibrary'&&!can('ldapSearch'))return deny();
+   if(['adLibrary','adSupervision'].includes(commands.get('Studio.'+op))&&!can('ldapSearch'))return deny();
    if(op==='groupLookup'&&!can('groupAdd')&&!can('groupRemove'))return deny();
    // Historique et favoris partagent leurs commandes avec les lectures ordinaires.
    if(!can('ldapSearch')&&['historyItem','reopenSearch','refresh','saveSearch'].includes(op)){

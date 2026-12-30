@@ -481,7 +481,11 @@ impl State {
             "archive" => self.archive_panel(&mut out),
             "history" => self.history_panel(&mut out),
             "records" => self.records_panel(&mut out),
-            "desk" => self.desk.panel(&mut out, index),
+            "desk" => {
+                let branch = (self.branch != 0 && self.branches[self.branch].live)
+                    .then_some(self.branches[self.branch].name.as_str());
+                self.desk.panel(&mut out, index, branch);
+            }
             "observations" => self.users_panel(&mut out, index, selected),
             "comparison" => self.compare_panel(&mut out),
             _ => {

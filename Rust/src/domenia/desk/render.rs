@@ -10,7 +10,7 @@ fn empty(s: &mut String, what: &str) {
     let _ = write!(s, r#"<p class="note">{}</p>"#, e(what));
 }
 impl Desk {
-    pub(in crate::domenia) fn panel(&self, s: &mut String, index: &Index) {
+    pub(in crate::domenia) fn panel(&self, s: &mut String, index: &Index, branch: Option<&str>) {
         let d = &self.doc;
         s.push_str(r#"<section class="card stack ad-desk"><div class="between"><h2>Espace local</h2><small>Profil Windows · Données protégées hors du pack portable</small></div><div class="actions">"#);
         for (f, op, label) in [
@@ -21,6 +21,8 @@ impl Desk {
             ("ticket", "deskTicket", "Assistance"),
             ("procedures", "deskProcedures", "Procédures"),
             ("library", "deskLibrary", "Filtres LDAP"),
+            ("supervision", "deskSupervision", "Supervision AD"),
+            ("probes", "deskProbes", "Sondes"),
             ("settings", "deskSettings", "Entretien"),
         ] {
             let class = if f == self.family {
@@ -46,7 +48,10 @@ impl Desk {
             empty(s, &self.notice)
         }
         if let Some((op, plan)) = &self.pending {
-            let class = if *op == "deskPurgeApply" {
+            let class = if matches!(
+                *op,
+                "deskPurgeApply" | "deskWidgetDeleteApply" | "deskProbeDeleteApply"
+            ) {
                 "danger"
             } else {
                 "gradient"
@@ -57,17 +62,24 @@ impl Desk {
                 e(field(plan, "preview"))
             );
         } else {
-            match self.family{
-            "home"=>empty(s,"Pour conserver des objets ou préparer une collecte, lancez une recherche dans l’explorateur. Depuis une fiche détaillée, épinglez un constat au dossier d’assistance. Retrouvez ici vos données locales sans contacter le serveur."),
-            "ticket"=>ticket(s,d),
-            "procedures"=>procedures(s,d),
-            "settings"=>settings(s,d),
-            "assign"=>assignments(s,d,index),
-            "library"=>templates(s,d),
-            "campaign"=>campaign(s,d),
-            "audit"=>audit(s,d),
-            _=>self.index(s,index),
-        }
+            match self.family {
+                "home" => empty(s, "Pour conserver des objets ou préparer une collecte, lancez une recherche dans l’explorateur. Depuis une fiche détaillée, épinglez un constat au dossier d’assistance. Retrouvez ici vos données locales sans contacter le serveur."),
+                "ticket" => ticket(s, d),
+                "procedures" => procedures(s, d),
+                "settings" => settings(s, d),
+                "assign" => assignments(s, d, index),
+                "library" => templates(s, d),
+                "supervision" => supervision::render_supervision(
+                    s,
+                    d,
+                    branch.unwrap_or(""),
+                    branch.is_some(),
+                ),
+                "probes" => supervision::render_probes(s, d, index.hosts.len()),
+                "campaign" => campaign(s, d),
+                "audit" => audit(s, d),
+                _ => self.index(s, index),
+            }
         }
         s.push_str("</div></section>")
     }
@@ -259,7 +271,7 @@ fn audit(s: &mut String, d: &Value) {
     }
 }
 fn templates(s: &mut String, d: &Value) {
-    s.push_str(r#"<h3>Bibliothèque de filtres</h3><p>Copiez une expression depuis un modèle ou collez celle d’un collègue. Le titre regroupe ses versions. Le filtre reste soumis aux contrôles de la console et n’inclut aucun résultat. Les 40 dernières versions sont conservées.</p><form class="stack"><label class="field">Titre<input name="title" maxlength="64" required></label><label class="field">Expression LDAP<textarea name="ldap" rows="3" maxlength="1024" required></textarea></label><button class="soft" data-op="deskTemplate">Vérifier et comparer</button></form>"#);
+    s.push_str(r#"<h3>Bibliothèque de filtres</h3><p>Copiez une expression depuis un modèle ou collez celle d’un collègue. Le titre regroupe ses versions. Le filtre reste soumis aux contrôles de la console et n’inclut aucun résultat. Les 40 dernières versions sont conservées.</p><form class="stack"><label class="field">Titre<input name="title" maxlength="64" required></label><label class="field">Expression LDAP<textarea name="ldap" rows="3" maxlength="1024" required></textarea></label><button class="soft" data-op="deskTemplate">Vérifier et comparer</button></form><div class="actions"><button class="outline" data-op="deskSupervision">Superviser avec ces filtres</button></div>"#);
     let mut names = BTreeSet::new();
     for (i, item) in list(d, "templates").iter().enumerate() {
         let current = names.insert(field(item, "name"));
@@ -695,9 +707,23 @@ fn campaign(s: &mut String, d: &Value) {
 }
 fn settings(s: &mut String, d: &Value) {
     let p = &d["policy"];
-    s.push_str(r#"<h3>Profil de collecte</h3><form class="stack"><div class="actions">"#);
+    s.push_str(r#"<h3>Profil de collecte et fraîcheur par famille</h3><form class="stack"><div class="actions">"#);
     for (k, label, min, max, default) in [
         ("hours", "Fraîcheur des copies (h)", 1, 720, 24),
+        (
+            "widgetMinutes",
+            "Validité des widgets AD (min)",
+            supervision::MIN_TTL_MINUTES,
+            supervision::MAX_TTL_MINUTES,
+            60,
+        ),
+        (
+            "probeMinutes",
+            "Validité des sondes (min)",
+            supervision::MIN_TTL_MINUTES,
+            supervision::MAX_TTL_MINUTES,
+            60,
+        ),
         ("batch", "Lectures par lot", 1, 20, 5),
         ("start", "Début UTC inclus", 0, 23, 0),
         ("end", "Fin UTC exclue", 1, 24, 24),
@@ -711,19 +737,63 @@ fn settings(s: &mut String, d: &Value) {
     s.push_str(
         r#"</div><button class="soft" data-op="deskPolicy">Enregistrer le profil</button></form>"#,
     );
-    let mut values = list(d, "measurements")
+    let measurements = list(d, "measurements");
+    let mut values = measurements
         .iter()
         .filter_map(|m| m["ms"].as_u64())
         .collect::<Vec<_>>();
     values.sort_unstable();
     if !values.is_empty() {
-        let _=write!(s,"<h3>Temps de lecture AD · {} mesures</h3><p>Médiane {} ms · 95ᵉ percentile {} ms · Maximum {} ms</p>",values.len(),values[(values.len()-1)/2],values[(values.len()*95).div_ceil(100)-1],values.last().unwrap());
+        let _ = write!(
+            s,
+            "<h3>Temps de lecture AD · {} mesures</h3><p>Médiane {} ms · 95ᵉ percentile {} ms · Maximum {} ms</p>",
+            values.len(),
+            values[(values.len() - 1) / 2],
+            values[(values.len() * 95).div_ceil(100) - 1],
+            values.last().unwrap()
+        );
+        let mut by_family = BTreeMap::<&str, (Vec<u64>, usize)>::new();
+        for m in measurements {
+            if let Some(ms) = m["ms"].as_u64() {
+                let fam = match field(m, "family") {
+                    "collect" => "Collecte individuelle",
+                    "widget" => "Widgets de supervision AD",
+                    _ => "Autres lectures AD",
+                };
+                let entry = by_family.entry(fam).or_default();
+                entry.0.push(ms);
+                if m["ok"] != true {
+                    entry.1 += 1;
+                }
+            }
+        }
+        if !by_family.is_empty() {
+            s.push_str(r#"<div class="ws-scroll"><table><thead><tr><th>Famille de lecture</th><th>Mesures</th><th>Échecs</th><th>Médiane</th><th>95ᵉ percentile</th><th>Maximum</th></tr></thead><tbody>"#);
+            for (fam, (mut list_ms, failed)) in by_family {
+                list_ms.sort_unstable();
+                let n = list_ms.len();
+                let med = list_ms[(n - 1) / 2];
+                let p95 = list_ms[(n * 95).div_ceil(100) - 1];
+                let max = *list_ms.last().unwrap();
+                let _ = write!(
+                    s,
+                    "<tr><td>{fam}</td><td>{n}</td><td>{failed}</td><td>{med} ms</td><td>{p95} ms</td><td>{max} ms</td></tr>"
+                );
+            }
+            s.push_str("</tbody></table></div>");
+        }
     }
-    let _=write!(s,"<h3>Conservation · {} Kio sur 4 Mio</h3><p>Le fichier local est contrôlé à l’ouverture. Choisissez une seule rubrique pour afficher son aperçu avant retrait. Les reçus d’écriture sont séparés.</p>",d.to_string().len().div_ceil(1024));
+    let _ = write!(
+        s,
+        "<h3>Conservation · {} Kio sur 4 Mio</h3><p>Le fichier local est contrôlé à l’ouverture. Choisissez une seule rubrique pour afficher son aperçu avant retrait. Les reçus d’écriture sont séparés.</p>",
+        d.to_string().len().div_ceil(1024)
+    );
     s.push_str(r#"<form class="actions"><select name="family" aria-label="Données à retirer">"#);
     for k in [
         "snapshots",
         "templates",
+        "adWidgets",
+        "probes",
         "campaign",
         "links",
         "ticket",

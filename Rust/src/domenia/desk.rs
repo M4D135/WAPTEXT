@@ -3,6 +3,7 @@
 use super::*;
 use crate::studio::escape as e;
 mod render;
+mod supervision;
 mod support;
 #[derive(Default)]
 pub(super) struct Desk {
@@ -14,6 +15,14 @@ pub(super) struct Desk {
     family: &'static str,
     pub(super) pending: Option<(&'static str, Value)>,
     notice: String,
+}
+impl Desk {
+    pub(in crate::domenia) fn loaded(&self) -> bool {
+        self.rev.is_some()
+    }
+    pub(in crate::domenia) fn supervision_bridge(&self) -> Value {
+        supervision::bridge(&self.doc)
+    }
 }
 fn list<'a>(doc: &'a Value, k: &str) -> &'a [Value] {
     doc[k].as_array().map(Vec::as_slice).unwrap_or_default()
@@ -110,6 +119,24 @@ fn feature(op: &str) -> Option<&'static str> {
         | "deskUse"
         | "deskTemplateApply"
         | "deskTemplateRestore" => "adLibrary",
+        "deskSupervision"
+        | "deskWidgetCreate"
+        | "deskWidgetApply"
+        | "deskWidgetRefresh"
+        | "deskWidgetRefreshAll"
+        | "deskWidgetDelete"
+        | "deskWidgetDeleteApply"
+        | "deskWidgetOpen"
+        | "deskWidgetExport" => "adSupervision",
+        "deskProbes"
+        | "deskProbeCreate"
+        | "deskProbePreset"
+        | "deskProbeApply"
+        | "deskProbeRun"
+        | "deskProbeRunAll"
+        | "deskProbeDelete"
+        | "deskProbeDeleteApply"
+        | "deskProbeExport" => "adProbes",
         "deskTicket" | "deskPin" | "deskNote" => "adTicket",
         "deskProcedures"
         | "deskProcedureTemplate"
@@ -131,7 +158,9 @@ fn feature(op: &str) -> Option<&'static str> {
 }
 pub(crate) fn blocked(op: &str, disabled: impl Fn(&str) -> bool) -> bool {
     feature(op).is_some_and(|k| {
-        disabled("adDesk") || disabled(k) || (k == "adLibrary" && disabled("ldapSearch"))
+        disabled("adDesk")
+            || disabled(k)
+            || (matches!(k, "adLibrary" | "adSupervision") && disabled("ldapSearch"))
     })
 }
 pub(super) fn handles(op: &str) -> bool {
@@ -147,6 +176,8 @@ fn category(op: &str) -> Option<&'static str> {
         "adProcedures" => "procedures",
         "adAssignments" => "assign",
         "adLibrary" => "library",
+        "adSupervision" => "supervision",
+        "adProbes" => "probes",
         "adMaintenance" => "settings",
         _ => return None,
     })
@@ -219,6 +250,8 @@ impl State {
                 | "deskIndex"
                 | "deskSettings"
                 | "deskLibrary"
+                | "deskSupervision"
+                | "deskProbes"
                 | "deskAssignments"
                 | "deskCampaign"
                 | "deskTicket"
@@ -400,10 +433,44 @@ impl State {
                         .filter(|n| *n >= min && *n <= max)
                         .ok_or("Vérifiez les limites de collecte.")
                 };
-                doc["policy"] = json!({"hours":number("hours",1,720)?,"batch":number("batch",1,20)?,"start":number("start",0,23)?,"end":number("end",1,24)?});
-                if doc["policy"]["start"].as_u64() >= doc["policy"]["end"].as_u64() {
+                let optional_number = |k: &str, min: u64, max: u64, default: u64| {
+                    let raw = field(input, k);
+                    if raw.is_empty() {
+                        Ok(limit(&doc["policy"], k, default).clamp(min, max))
+                    } else {
+                        raw.parse::<u64>()
+                            .ok()
+                            .filter(|n| *n >= min && *n <= max)
+                            .ok_or("Vérifiez les limites de collecte.")
+                    }
+                };
+                let hours = number("hours", 1, 720)?;
+                let batch = number("batch", 1, 20)?;
+                let start = number("start", 0, 23)?;
+                let end = number("end", 1, 24)?;
+                let widget_minutes = optional_number(
+                    "widgetMinutes",
+                    supervision::MIN_TTL_MINUTES,
+                    supervision::MAX_TTL_MINUTES,
+                    60,
+                )?;
+                let probe_minutes = optional_number(
+                    "probeMinutes",
+                    supervision::MIN_TTL_MINUTES,
+                    supervision::MAX_TTL_MINUTES,
+                    60,
+                )?;
+                if start >= end {
                     return Err("L’heure de fin doit suivre celle du début.".into());
                 }
+                doc["policy"] = json!({
+                    "hours": hours,
+                    "batch": batch,
+                    "start": start,
+                    "end": end,
+                    "widgetMinutes": widget_minutes,
+                    "probeMinutes": probe_minutes
+                });
                 notice = "Profil local enregistré.".into();
                 modified = true
             }
@@ -414,6 +481,8 @@ impl State {
                     "snapshots"
                         | "campaign"
                         | "templates"
+                        | "adWidgets"
+                        | "probes"
                         | "ticket"
                         | "links"
                         | "measurements"
@@ -464,6 +533,28 @@ impl State {
                 let result = collect(&mut doc, read, op == "deskRetry", index)?;
                 notice = result;
                 modified = true
+            }
+            "deskWidgetOpen" => return self.widget_open(&doc, input),
+            "deskWidgetExport" => return supervision::export_widgets(&doc, input),
+            "deskProbeExport" => return supervision::export_probes(&doc, input),
+            "deskWidgetCreate"
+            | "deskWidgetApply"
+            | "deskWidgetRefresh"
+            | "deskWidgetRefreshAll"
+            | "deskWidgetDelete"
+            | "deskWidgetDeleteApply"
+            | "deskProbeCreate"
+            | "deskProbePreset"
+            | "deskProbeApply"
+            | "deskProbeRun"
+            | "deskProbeRunAll"
+            | "deskProbeDelete"
+            | "deskProbeDeleteApply" => {
+                let (changed, msg, pending) =
+                    self.supervision_action(&mut doc, input, prior, read, index)?;
+                notice = msg;
+                modified = changed;
+                self.desk.pending = pending;
             }
             "deskPin"
             | "deskNote"
@@ -524,6 +615,8 @@ fn family_label(k: &str) -> &'static str {
     match k {
         "snapshots" => "Index et versions",
         "templates" => "Filtres et versions",
+        "adWidgets" => "Widgets de supervision AD",
+        "probes" => "Sondes personnalisées d’inventaire",
         "ticket" => "Dossier d’assistance",
         "links" => "Affectations et historique",
         "campaign" => "Campagne",
@@ -587,7 +680,7 @@ fn collect(doc: &mut Value, read: &mut Read, retry: bool, index: &Index) -> Resu
                 v["moved"] = json!(item["dn"] != r["dn"]);
             }
         }
-        measured.push(json!({"ms":duration,"ok":v["ok"],"at":now()}));
+        measured.push(json!({"ms":duration,"ok":v["ok"],"at":now(),"family":"collect"}));
         if i == results.len() {
             results.push(v)
         } else {

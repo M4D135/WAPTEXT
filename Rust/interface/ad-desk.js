@@ -93,6 +93,37 @@
   helper.append(phase,title,button('Insérer l’étape',insert));
   target.closest('label').before(helper,msg)
  }
+ function probeEditor(editor){
+  if(editor.dataset.bound)return;
+  const form=editor.querySelector('form');
+  if(!form)return;
+  editor.dataset.bound='1';
+  const metric=form.elements.namedItem('metric');
+  const scope=form.elements.namedItem('scope');
+  const site=form.elements.namedItem('siteFilter');
+  const group=form.elements.namedItem('groupBy');
+  const days=form.elements.namedItem('days');
+  if(!metric||!scope||!site||!group||!days)return;
+  const waptGroups=new Set(['status','reach','os','agent','site']);
+  const adGroups=new Set(['kind','state']);
+  const sync=()=>{
+   const isAd=metric.value.startsWith('ad_copy_');
+   const usesDays=metric.value==='wapt_stale_contact'||metric.value==='wapt_stale_inventory';
+   for(const opt of scope.options)opt.disabled=isAd&&opt.value!=='all';
+   if(isAd&&scope.value!=='all')scope.value='all';
+   const needSite=!isAd&&scope.value==='site';
+   site.disabled=!needSite;site.required=needSite;
+   if(!needSite)site.value='';
+   days.disabled=!usesDays;
+   for(const opt of group.options){
+    opt.disabled=isAd?waptGroups.has(opt.value):adGroups.has(opt.value)
+   }
+   if(group.selectedOptions[0]?.disabled)group.value='none'
+  };
+  metric.addEventListener('change',sync);
+  scope.addEventListener('change',sync);
+  sync()
+ }
  function focusCancel(root){
   if(!root.isConnected||page!=='Annuaire'||window.wxBusy()||document.querySelector('dialog[open]'))return;
   const plan=[...root.querySelectorAll('.ad-desk .ws-alert button[data-op=deskCancel]')].find(
@@ -105,6 +136,8 @@
   const ldap=root.querySelector('.ad-ldap');if(ldap)builder(ldap,draft(previous));
   const editor=root.querySelector('.ad-procedure-editor');
   if(editor&&window.wxFeatures?.can('adProcedures')!==false)procedureEditor(editor);
+  const probes=root.querySelector('.ad-probe-editor');
+  if(probes&&window.wxFeatures?.can('adProbes')!==false)probeEditor(probes);
   for(const panel of root.querySelectorAll('.ad-attributes')){
    const form=panel.closest('form'),fields=form.elements.namedItem('field');
    const value=form.elements.namedItem('value'),clear=form.elements.namedItem('clear');
@@ -133,6 +166,19 @@
  #Annuaire .ad-step-helper{margin-bottom:4px}
  #Annuaire .ad-step-helper select{width:auto;max-width:100%}
  #Annuaire .ad-step-helper input{flex:1 1 180px}
+ #Annuaire :is(.ad-section-supervision,.ad-section-probes) :is(.ad-widget-card,button,code,small,p,li,td,th,summary){min-width:0;max-width:100%;overflow-wrap:anywhere}
+ #Annuaire :is(.ad-section-supervision,.ad-section-probes) :is(button,code){white-space:normal}
+ #Annuaire .ad-widget-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:12px;align-items:start}
+ #Annuaire .ad-widget-card{min-width:0;border:1px solid var(--line)}
+ #Annuaire .ad-widget-card.ad-alert-hit{border-color:var(--wx-warn,#cb3b59);box-shadow:inset 3px 0 var(--wx-warn,#cb3b59)}
+ #Annuaire .ad-big-num{font-size:clamp(22px,4vw,32px);font-weight:720;line-height:1.1;color:var(--wx-accent);font-variant-numeric:tabular-nums}
+ #Annuaire .ad-alert-hit .ad-big-num{color:var(--wx-warn,#cb3b59)}
+ #Annuaire .tag.ad-fresh{color:var(--teal);border-color:var(--teal)}
+ #Annuaire .tag.ad-expired{color:var(--wx-warn,#cb3b59);border-color:var(--wx-warn,#cb3b59)}
+ #Annuaire .ad-warn-text{color:var(--wx-warn,#cb3b59);font-weight:600}
+ #Annuaire .ad-spark{width:100%;height:68px;display:block;border-radius:8px;background:var(--wx-soft,rgba(128,144,170,.08))}
+ #Annuaire .ad-agg-table meter{width:min(100%,110px)}
+ #Annuaire .ad-probe-stats{margin:0}
  `));
  window.wxAdDesk={render}
 })();

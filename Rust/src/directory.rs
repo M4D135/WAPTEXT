@@ -19,6 +19,9 @@ mod password_prompt;
 pub(crate) fn relation_in_scope(dn: &str) -> bool {
     browse::in_scope(dn, true)
 }
+pub(crate) fn branch_in_scope(dn: &str) -> bool {
+    browse::in_scope(dn, false)
+}
 #[cfg(any(windows, test))]
 #[path = "directory/ldap/card.rs"]
 mod card;
