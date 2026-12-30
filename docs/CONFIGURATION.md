@@ -7,7 +7,7 @@ La version 3.5-23 tient dans **une seule archive**. Extrayez tout le ZIP dans un
 | Besoin | Programme du dossier extrait |
 | --- | --- |
 | Modifier le dossier portable et travailler sur le parc | `WAPTEXT.exe` à la racine. Le marqueur `WAPTEXT.portable` active la sauvegarde automatique. |
-| Préparer un nouveau fichier à partir de plusieurs sources | [WAPTEXT Config 1.1.11](../Atelier/README.md) dans `Config/WAPTEXT-Config.exe`. Exemples fictifs dans `Config/Exemples`. |
+| Préparer un nouveau fichier à partir de plusieurs sources | [WAPTEXT Config 1.1.12](../Atelier/README.md) dans `Config/WAPTEXT-Config.exe`. Exemples fictifs dans `Config/Exemples`. |
 | Contrôler le fichier actif ou utiliser le banc hors ligne | `waptext-cli.exe` à la racine. Les mesures sont dans `Banc` et les recettes dans `Banc/Recettes`. |
 
 
@@ -16,6 +16,8 @@ La version 3.5-23 tient dans **une seule archive**. Extrayez tout le ZIP dans un
 Vérifiez où se trouve l’exécutable **effectivement lancé**, y compris la cible d’un raccourci. Un lecteur réseau mappé garde une lettre de lecteur mais reste un partage. Fermez la console, copiez le dossier entier sur un disque local inscriptible et ouvrez sa copie de `WAPTEXT.exe`. Conservez votre fichier privé à côté. Une jonction ou un lien vers le partage reste refusé.
 
 Quand l’enregistrement échoue, **Graphiques**, **Priorités** et **Évolutions** conservent le choix courant dans la fenêtre. **Session seule · Réessayer** écrit le panneau et les graphiques actuels si le support est redevenu accessible. Un refus au lancement exige de rouvrir l’application depuis un emplacement valide. Le profil Windows ne reçoit pas de copie de secours automatique.
+
+Si `WAPTEXT-Master.json` est refusé, un encadré reste affiché en haut de la console et en donne la cause. **Ses restrictions ne s’appliquent pas non plus.** Une fonction masquée par ce fichier redevient donc disponible jusqu’à sa correction. Suivez le conseil affiché, puis relancez la console. Un fichier au contenu invalide est à corriger, à remplacer ou à retirer. Un fichier verrouillé, illisible ou créé par une version plus récente peut être valide et doit être conservé. Levez la cause, par exemple en utilisant cette même version sur le poste.
 
 ## Connexion Windows avec WAPT 2.7
 
@@ -49,7 +51,7 @@ La connexion à la console ne déverrouille pas les écritures directes des ACL 
 
 ## Choisir les fonctionnalités
 
-Ouvrez **Configuration → Réglages et transferts → Fonctionnalités**. Utilisez la recherche, puis décochez les fonctions à masquer. Le choix en tête de rubrique s’applique uniquement aux lignes qui correspondent à votre recherche. Effacez le filtre pour agir sur toute la rubrique. Les modifications restent en attente jusqu’à **Appliquer**.
+Ouvrez **Configuration → Réglages et transferts → Fonctionnalités**. Utilisez la recherche, puis décochez les fonctions à masquer. Le choix en tête de rubrique s’applique uniquement aux lignes qui correspondent à votre recherche. Effacez le filtre pour agir sur toute la rubrique. Les modifications restent en attente jusqu’à **Appliquer**. Elles prennent alors effet dans toutes les vues ouvertes, dans la **Console** et sur les appels qui contournent le bouton masqué.
 
 - Les modes **Un poste**, **Par lot** et **Rangement OU** restent indépendants. La rubrique **Renommage** ouvre le premier mode disponible. Le même principe s’applique à **Maintenance**.
 - Pour conserver une vue sans son action sensible, désactivez l’action seule. Par exemple, laissez **Explorateur AD** coché et retirez **Déverrouiller un utilisateur**.
@@ -65,7 +67,7 @@ En mode portable, la console sauvegarde le tableau des identifiants désactivés
 
 Pour distribuer les filtres et réglages de collecte à part, utilisez [le transfert de bibliothèque](ANNUAIRE.md#distribuer-la-bibliothèque). Le fichier peut contenir des valeurs sensibles dans ses titres et expressions. Ne le joignez pas à l’archive publique. Les filtres importés attendent toujours une demande explicite avant exécution.
 
-Les 148 options incluent les contrôles de services et de réplication, le renforcement des options de compte et le retrait définitif d’un objet. Décochez le retrait définitif pour conserver le diagnostic sans proposer la suppression. Désactiver le diagnostic de retrait bloque aussi la suppression. Désactiver l’état des contrôleurs bloque également les lectures de services.
+Les 151 options incluent les contrôles de services et de réplication, le renforcement des options de compte et le retrait définitif d’un objet. **Relire un champ technique**, **Corriger les champs techniques** et **Actions possibles sur un compte** se règlent séparément. Couper **Corriger les champs de la fiche** coupe aussi les champs techniques. Décochez le retrait définitif pour conserver le diagnostic sans proposer la suppression. Désactiver le diagnostic de retrait bloque aussi la suppression. Désactiver l’état des contrôleurs bloque également les lectures de services.
 
 **Filtres LDAP → Suivre un fichier partagé** garde le choix du fichier en mémoire pendant la session. Le blocage du partage interrompt ce suivi. **Affectations** possède son propre transfert privé de GUID. Ni le fichier suivi ni les affectations ne sont joints au ZIP de configuration.
 
@@ -83,9 +85,11 @@ Ces options concernent les fonctions répertoriées de l’interface. Elles ne c
 
 ### Premier import sans profil existant
 
-Le fichier de lieux peut être un CSV à points-virgules ou un JSON avec `Settings.Cities`. Dans un CSV de villes et de sites, les identifiants peuvent être tous vides. Dans ce cas, `VilleId` indique le nom de la commune. La correspondance doit être unique. Un CSV simple avec `Site` et `Termes de détection` est également accepté. Les contacts et adresses postales restent hors du fichier maître.
+Le fichier de lieux peut être un CSV à points-virgules ou un JSON avec `Settings.Cities`. Dans un CSV de villes et de sites, les identifiants peuvent être tous vides. Dans ce cas, `VilleId` indique le nom de la commune. La correspondance doit être unique. Un CSV simple avec `Site` et `Termes de détection` est également accepté. Il peut contenir `Latitude` et `Longitude`. Si les colonnes `Latitude site` et `Longitude site` existent, elles sont prioritaires. Les lignes entièrement vides d’un tableur sont ignorées. Vous pouvez aussi choisir un fichier maître. Seuls ses lieux sont repris. Les contacts et adresses postales restent hors du fichier maître.
 
 ### Retrouver les codes des lieux
+
+Deux noms ou alias se correspondent sans tenir compte de la casse, des accents, des espaces ni de la ponctuation. **Île Nord** et **ile-nord** désignent donc la même fiche. En cas de doublon ou de conflit, le message cite le lieu ou le code concerné.
 
 Chaque lieu conserve son code explicite. Pour un lieu ordinaire sans code, WAPTEXT cherche le nom ou l’un des alias dans la configuration. Il privilégie les correspondances exactes puis le motif le plus précis. Par exemple, `Rivage *` reconnaît l’alias **Rivage Bleu**. La comparaison des motifs ignore la casse et respecte les accents. WAPTEXT ne prend jamais les initiales d’un site ordinaire.
 
@@ -119,7 +123,8 @@ La préproduction exige son propre code. Le calcul du suffixe exclut son OU, le 
 WAPTEXT utilise d’abord le lien fourni par la configuration ou déjà enregistré pour la même préproduction. En son absence, l’import des deux sources recherche un seul lieu dont le nom ou l’un des alias correspond exactement à **Siège**, **Siège social** ou **Maison mère**, sans distinction de casse ni d’accents. Un numéro de service ne désigne jamais le siège.
 
 - Si ce lieu a un code, WAPTEXT le conserve.
-- Sinon, WAPTEXT prend le début du nom du lieu sur la même longueur que le code alphabétique de préproduction, avec un minimum de deux lettres. Ce préfixe doit être unique parmi les noms et alias des autres fiches. Cette convention est propre à WAPTEXT. Contrôlez le résultat dans l’aperçu.
+- Sinon, si le parc est chargé et que l’OU des postes de ce lieu donne un code unique, WAPTEXT l’utilise.
+- À défaut, WAPTEXT prend le début du nom du lieu sur la même longueur que le code alphabétique de préproduction, avec un minimum de deux lettres. Ce préfixe doit être unique parmi les noms et alias des autres fiches. Cette convention est propre à WAPTEXT. Contrôlez le résultat dans l’aperçu.
 - Si le siège identifié et codé reçoit déjà d’autres codes, l’import des deux sources ajoute la préproduction à sa liste et conserve les autres rattachements fournis. Un code désactivé, une liste explicitement vide ou pleine, plusieurs sièges ou un conflit empêchent la déduction. Si besoin, indiquez une autre destination. Le programme ne fabrique pas les codes des autres lieux.
 
 Exemple fictif, à tester sans fichier maître. Importez ce CSV avec la configuration JSON qui suit.
@@ -180,6 +185,8 @@ Exemple fictif à importer seul dans **Codes et préproduction**. La fiche de pr
 
 Supposons que le dossier portable ait déjà enregistré **BB → AA**. Vous recevez un CSV actualisé et un fichier de codes qui identifie BB comme préproduction sans indiquer son parent. Importez les deux fichiers dans n’importe quel ordre. **Codes rattachés** indique BB sur la ligne AA et le formulaire précise quand le lien vient du dossier portable. Vous pouvez directement exporter le JSON ou le ZIP, sans ressaisie ni sauvegarde préalable.
 
+Un rattachement que vous avez retiré dans **Sites et lieux**, en totalité ou en partie, ne revient pas à l’import suivant. Pour le rétablir, passez par la fiche du lieu ou par le choix de destination proposé dans la même vue.
+
 La reprise est limitée au même code de préproduction. Une destination fournie par la source ou choisie à la main est prioritaire. Une liste `linkedCodes` fournie remplace les anciennes valeurs. Lors du rapprochement des deux sources, le siège unique peut également recevoir la préproduction comme décrit ci-dessus. Une liste explicitement vide reste vide. Un conflit de codes, un alias ambigu, une chaîne ou une boucle empêche la création d’un lien incertain.
 
 | Action | Contenu des sites |
@@ -225,9 +232,9 @@ Dans le dossier de l’application, lancez `waptext-cli.exe --config` ou `waptex
 | 3 | `WAPTEXT.portable` au même endroit | Marqueur inclus dans le ZIP portable neuf. Le premier réglage enregistré crée automatiquement `WAPTEXT-Master.json` à côté de `WAPTEXT.exe`. |
 | 4 | `%ProgramData%\WAPTEXT\WAPTEXT-Master.json` | Valeurs communes par défaut en lecture seule. Les choix du profil Windows restent prioritaires. Réservez l’écriture aux administrateurs. |
 
-La recherche s’arrête au premier fichier présent, y compris si sa validation échoue. Contrôlez le fichier signalé avant de relancer. Le lecteur accepte les formats 1 à 3 et limite le JSON à 1 Mio. Il refuse les chemins réseau, les liens, les fichiers ambigus et les champs inconnus du format maître. Un dossier de démarrage différent ne modifie pas la recherche.
+La recherche s’arrête au premier fichier présent, y compris si sa validation échoue. La console affiche alors le motif dès le lancement. Contrôlez le fichier signalé avant de relancer. Le lecteur accepte les formats 1 à 3 et limite le JSON à 1 Mio. Il refuse les chemins réseau, les liens, les fichiers ambigus et les champs inconnus du format maître. Un dossier de démarrage différent ne modifie pas la recherche.
 
-**Sauvegarde directe et sécurité d’écriture.** En mode portable, chaque modification validée (thème, indicateurs du panorama, filtres transférables, widgets transférables, tableaux de supervision et présentations, référentiel des sites, règles de lecture des codes ou application directe dans **Configuration portable**) remplace atomiquement `WAPTEXT-Master.json` à côté de `WAPTEXT.exe`. Si l’écriture échoue (support en lecture seule, droits insuffisants ou modification concurrente), le fichier précédent reste intact et l’interface rétablit le dernier état enregistré. Pour revenir au profil Windows local, fermez la console, retirez les fichiers portables (`WAPTEXT-Master.json`, archives et `WAPTEXT.portable`) et relancez-la.
+**Sauvegarde directe et sécurité d’écriture.** En mode portable, chaque modification validée (thème, indicateurs du panorama, filtres transférables, widgets transférables, tableaux de supervision et présentations, référentiel des sites, règles de lecture des codes ou application directe dans **Configuration portable**) remplace atomiquement `WAPTEXT-Master.json` à côté de `WAPTEXT.exe`. Si l’écriture échoue (support en lecture seule, droits insuffisants ou modification concurrente), le fichier précédent reste intact et l’interface rétablit le dernier état enregistré. Un aperçu de lieux ou de réglages reste affiché avec la cause du refus. Vous pouvez le confirmer de nouveau sans reprendre l’import. Dans **Supervision**, le tableau choisi reste consultable pendant la session. Pour revenir au profil Windows local, fermez la console, retirez les fichiers portables (`WAPTEXT-Master.json`, archives et `WAPTEXT.portable`) et relancez-la.
 
 ## Vérifier le site métier
 
@@ -255,6 +262,8 @@ Dans [**Sites et carte**](CARTE.md), la liste s’ouvre en premier. Les compteur
 Chaque en-tête trie les lignes. Le second clic inverse le sens. **Postes** se trie par nombre et les coordonnées par latitude puis longitude. Les valeurs absentes restent à la fin. Le tri conserve le brouillon en cours et laisse intact l’ordre du fichier.
 
 **Modifier** déplie une fiche sous le lieu choisi. Si son code vient de l’OU, le champ vide affiche le code automatique en indication. **Dupliquer** prépare une fiche avec la commune et les coordonnées du lieu. Saisissez un nom distinct, puis choisissez un code ou laissez le champ vide pour la détection par OU. Pour éviter les conflits, la copie ne reprend ni les identifiants, ni les alias, ni le type ni les liens.
+
+**Importer des sites** accepte aussi les deux fichiers l’un après l’autre, dans l’ordre de votre choix et dans la même session. Importés en premier, les codes attendent les lieux et l’aperçu suivant montre le résultat réuni. Abandonner l’aperçu des codes, corriger une fiche entre les deux fichiers ou changer de compte les oublie. Il suffit alors de les importer de nouveau. Les motifs ne sont pas enregistrés dans le référentiel.
 
 **Supprimer** montre combien de postes sont associés et combien de liens portés par ce lieu vont disparaître. Les compteurs de l’aperçu montrent la situation proposée. **Annuler** laisse le fichier intact. **Confirmer la suppression** retire la fiche du référentiel sans supprimer de poste ni modifier WAPT ou l’annuaire. Pendant la session, **Revoir la version précédente** permet de vérifier puis rétablir le dernier état enregistré avant cette modification. Conservez une copie privée pour les restaurations ultérieures.
 

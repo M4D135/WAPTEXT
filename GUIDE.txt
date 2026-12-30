@@ -1,11 +1,11 @@
 ÉDITION PORTABLE • Les exemples et les lieux de démonstration sont fictifs. Conservez les données de votre organisation et les configurations préparées hors des dépôts publics.
 
-WAPTEXT 3.5-23   |   Windows 10 et 11 x64
+WAPTEXT 3.5-24   |   Windows 10 et 11 x64
 Guide du technicien et de l’administrateur
 
 DÉMARRAGE RAPIDE
 
-1. Extrayez tout WAPTEXT-3.5-23-Portable-x64.zip dans un dossier Windows local accessible en écriture. Ouvrez WAPTEXT.exe à la racine. Microsoft Edge WebView2 Evergreen x64 est requis. La console WAPT peut rester fermée.
+1. Extrayez tout WAPTEXT-3.5-24-Portable-x64.zip dans un dossier Windows local accessible en écriture. Ouvrez WAPTEXT.exe à la racine. Microsoft Edge WebView2 Evergreen x64 est requis. La console WAPT peut rester fermée.
 2. Ouvrez « Connexion WAPT ». Vérifiez le serveur HTTPS, choisissez « Session Windows » ou « Mot de passe », puis « Se connecter ».
 3. Dans « Postes », vérifiez le nombre de fiches et les avertissements. Le parc est lu directement dans WAPT, sans export CSV ni plafond de 100 postes. Les droits du compte et les réponses du serveur déterminent le périmètre visible.
 4. Filtrez par site, unité d’organisation, système, agent ou état. Pour plusieurs noms, saisissez PC01|PC02. La case d’en-tête sélectionne la page affichée. « Tout sélectionner » couvre toutes les pages du filtre. Pour reprendre 2 000 postes, retirez les filtres inutiles et contrôlez le compteur des postes sélectionnés.
@@ -16,6 +16,7 @@ Le moteur Rust gère la connexion HTTPS, les outils Windows, l’annuaire et le 
 DIAGNOSTIC DU PARC
 
 • Si « Configuration refusée » indique un partage réseau, fermez la console. Copiez le dossier entier, fichier privé compris, vers un dossier local accessible en écriture. Lancez WAPTEXT.exe depuis cette copie. Les préférences du profil Windows restent intactes.
+• Un encadré affiché en haut de la console signale un fichier maître refusé et sa cause. Ses réglages, ses lieux et ses restrictions ne s’appliquent pas tant que la cause n’est pas levée. Corrigez, remplacez ou retirez un fichier au contenu invalide. Conservez un fichier seulement verrouillé, illisible ou plus récent. Relancez ensuite WAPTEXT.
 • Si l’affichage ne peut pas être enregistré, Graphiques, Priorités et Évolutions restent consultables pour la session. « Session seule · Réessayer » relance la sauvegarde de l’affichage. La désactivation de fonctions et les thèmes conservent leurs propres contrôles.
 • L’UUID identifie une fiche WAPT. « Voir les fiches avec UUID à vérifier » ouvre un filtre dans Postes, sans les ajouter au lot. Séparez les absences, les valeurs invalides et les doublons. Comparez les noms DNS et les dates de contact, vérifiez l’agent dans WAPT, puis actualisez. Le nom seul ne sert jamais à remplacer l’UUID.
 • Dans « Vue du poste → Logiciels », cherchez un nom, une version, un éditeur ou un paquet. Un inventaire sans logiciel et des lignes illisibles produisent deux messages différents. Un relevé partiel signale les lignes écartées.
@@ -128,7 +129,7 @@ Les trois commandes utilisent des données fictives. Pour travailler sur le parc
 
 IMPORTS ET RÉGLAGES
 
-Sites et lieux accepte le CSV de cartographie, les lieux WAPTEXT et la projection compatible des codes de sites. Examinez l’aperçu puis choisissez de compléter les champs vides, conserver vos valeurs, remplacer les conflits ou remplacer la liste entière. Contrôlez les conflits de code ou d’alias. Dans Réglages et transferts, l’import d’un export de préférences compatible reprend le thème. Les identifiants, scripts et secrets des outils précédents restent exclus.
+Sites et lieux accepte le CSV de cartographie, les lieux WAPTEXT et la projection compatible des codes de sites. Examinez l’aperçu puis choisissez de compléter les champs vides, conserver vos valeurs, remplacer les conflits ou remplacer la liste entière. Dans la même session, importez les lieux puis les codes ou l’inverse. Les noms se correspondent sans tenir compte des accents, des espaces ni des tirets. Contrôlez les conflits de code ou d’alias. Le message cite la fiche concernée. Dans Réglages et transferts, l’import d’un export de préférences compatible reprend le thème. Les identifiants, scripts et secrets des outils précédents restent exclus.
 
 ANNUAIRE ET SUPERVISION DU PARC
 
@@ -142,12 +143,12 @@ Dans Espace local, choisissez la rubrique selon le travail à faire.
 • Sondes réutilise le parc chargé ou une copie locale. Dans Parc → Supervision, ajoutez ces indicateurs au tableau puis préparez votre présentation. Pour renouveler une mesure expirée, ouvrez sa rubrique dans Espace local.
 • Entretien permet de sauvegarder et de restaurer les données privées de ce profil Windows. Elles restent hors du ZIP portable et du fichier maître.
 
-CONFIGURATION PORTABLE 3.5-23
+CONFIGURATION PORTABLE 3.5-24
 
 1. Conservez WAPTEXT.portable à côté de WAPTEXT.exe. Ce marqueur active la sauvegarde automatique dès le premier réglage validé, même sans import.
 2. Dans Configuration → Configuration portable, utilisez « Sites et communes » pour le CSV ou le JSON de lieux et « Codes et préproduction » pour le fichier JSON ou TXT, dans l’ordre de votre choix. La configuration brute et son enveloppe d’export reconnue de schéma 1 sont acceptées.
 3. Attendez que les deux fichiers figurent dans le même aperçu. Contrôlez le bilan de lecture de l’annuaire et « Codes des lieux ». Ce compteur indique combien de lieux du fichier géographique ont reçu un code. Vérifiez les lieux encore sans code avant de remplacer une liste existante.
-4. Contrôlez les services et la colonne « Codes rattachés ». Quand l’unité de préproduction est placée sous un site déclaré et codé, son code rejoint le site codé le plus proche en remontant l’arborescence. Un même service sur deux sites ne les rattache jamais. Dans un dossier vierge, si aucun parent n’est déclaré, le lieu marqué « Siège », « Siège social » ou « Maison mère » peut recevoir la préproduction. Contrôlez son code. En l’absence de code explicite, WAPTEXT essaie le préfixe unique du nom, de même longueur que le code de préproduction. Cette règle ne s’applique à aucun autre lieu.
+4. Contrôlez les services et la colonne « Codes rattachés ». Quand l’unité de préproduction est placée sous un site déclaré et codé, son code rejoint le site codé le plus proche en remontant l’arborescence. Un même service sur deux sites ne les rattache jamais. Dans un dossier vierge, si aucun parent n’est déclaré, le lieu marqué « Siège », « Siège social » ou « Maison mère » peut recevoir la préproduction. Contrôlez son code. En l’absence de code explicite, WAPTEXT utilise le code lu sur l’unité des postes de ce lieu si le parc est chargé. À défaut, il essaie le préfixe unique du nom, de même longueur que le code de préproduction. Cette règle ne s’applique à aucun autre lieu.
 5. Si les nouvelles sources omettent le parent, le même code de préproduction retrouve le rattachement enregistré dans le dossier portable. Contrôlez la destination indiquée. Vous pouvez exporter immédiatement. Pour corriger le lien ou indiquer un parent inconnu, utilisez « Rattacher la préproduction au site ».
 6. Vérifiez les suppressions puis cliquez sur « Enregistrer dans ce dossier portable ». WAPTEXT écrit WAPTEXT-Master.json à côté de WAPTEXT.exe. Contrôlez directement les postes avec site:AA sitenom:BB. Chaque modification validée des réglages portables est ensuite enregistrée directement. Aucun réexport n’est nécessaire.
 7. Pour distribuer la configuration, fermez la console et copiez le dossier complet sur un canal privé autorisé. Vérifiez la source active avec waptext-cli.exe --config depuis le dossier concerné.
@@ -171,7 +172,7 @@ Le JSON et le ZIP privé ne sont pas chiffrés. Gardez-les hors des dépôts pub
 
 PRÉPARER UN NOUVEAU FICHIER AVEC L’ATELIER
 
-WAPTEXT Config 1.1.11 est facultatif. Pour préparer un fichier à partir de plusieurs sources, ouvrez Config\WAPTEXT-Config.exe. Cliquez sur « Fichiers » pour sélectionner les lieux et les codes dans la fenêtre Windows, ensemble ou en deux fois. Avec « Dossier », cochez les sources à lire. Une annulation conserve vos choix. Cliquez ensuite sur « Analyser la sélection ». Dans « Vérification », cliquez sur le nombre de lieux « sans code » pour les examiner. Décochez « Sans code » pour revenir à la liste complète.
+WAPTEXT Config 1.1.12 est facultatif. Pour préparer un fichier à partir de plusieurs sources, ouvrez Config\WAPTEXT-Config.exe. Cliquez sur « Fichiers » pour sélectionner les lieux et les codes dans la fenêtre Windows, ensemble ou en deux fois. Avec « Dossier », cochez les sources à lire. Une annulation conserve vos choix. Cliquez ensuite sur « Analyser la sélection ». Dans « Vérification », cliquez sur le nombre de lieux « sans code » pour les examiner. Décochez « Sans code » pour revenir à la liste complète.
 
 Recherchez un code ou cochez « Avec rattachements » pour voir les destinations. Si le dossier portable connaît le lien, le champ « Rattacher la préproduction au site » affiche la destination retrouvée. Vous pouvez directement créer le JSON ou le ZIP. Pour corriger le choix, modifiez le code ou cliquez sur « Retirer le choix ». Relancez l’analyse après modification et résolvez les conflits avant l’export.
 
@@ -236,7 +237,7 @@ Dans « Requêtes WAPT », exécutez Inventaire, Catalogue, Déploiement, Par po
 
 SUPERVISION ET PRÉSENTATIONS
 
-1. Dans Parc → Supervision, cliquez sur « Charger le parc ». Si un relevé est déjà ouvert, vérifiez sa date et son effectif. Les filtres sont communs avec « Tableau de bord ». Dépliez « Filtres » pour choisir un site ou modifier l’actualisation. Pour essayer hors connexion, « Essayer la démonstration » ouvre 2 844 postes fictifs. Quitter la démo efface les compositions d’essai.
+1. Dans Parc → Supervision, cliquez sur « Charger le parc ». Si un relevé est déjà ouvert, vérifiez sa date et son effectif. Les filtres sont communs avec « Tableau de bord ». Dépliez « Filtres » pour choisir un site ou modifier l’actualisation. Pour essayer hors connexion, « Essayer la démonstration » ouvre 2 844 postes fictifs. Quitter la démo efface les compositions d’essai. Un tiret remplace un chiffre quand WAPT ne fournit la donnée sur aucune fiche.
 2. Cliquez sur « Nouveau tableau ». Choisissez par exemple « Maintenance » puis « Créer ». Dans « Personnaliser », ajoutez un widget, réglez son périmètre et son seuil, puis enregistrez. Déplacez-le par glissement ou avec les flèches. « Terminer » réactive les liens vers « Postes ». Vous pouvez préparer 8 tableaux de 40 widgets chacun.
 3. Les épingles d’inventaire suivent les filtres des postes. Les autres épingles exigent le périmètre complet. Rechargez les rapports nécessaires dans « Tableau de bord → Mes widgets ». Les courbes d’évolution nécessitent deux chargements du parc entier pendant la session.
 4. Cliquez sur « Présenter ». L’éditeur propose des diapositives par section. Ajoutez ou déplacez les widgets et contrôlez « Source et limites ». Une présentation accepte 40 diapositives, 20 widgets par page et 300 placements au total. Complétez ou supprimez les pages vides avant de présenter ou d’exporter.
@@ -247,8 +248,18 @@ LISTE DES PAQUETS
 
 Dans les actions à distance, les requêtes de déploiement et le suivi de versions, ouvrez la liste des paquets. Cherchez par nom, description, architecture ou version disponible, triez les colonnes et choisissez une ligne avec la souris ou le clavier. La pagination ne limite pas la recherche. La saisie manuelle reste disponible. Les actions par nom utilisent le nom seul. Le suivi permet de choisir une version. Un clic dans la liste ne déclenche ni requête de déploiement ni installation.
 
-ANNUAIRE EN 3.5-23
+ANNUAIRE EN 3.5-24
 
+• Dans la fiche d’un utilisateur, ouvrez Relire un champ technique, choisissez
+  un champ LDAP puis Relire la valeur. Rien n’est modifié. La réponse précise
+  si la valeur est absente, si votre compte ne peut pas la lire ou si le champ
+  n’existe pas dans cet annuaire. Elle disparaît à la commande suivante.
+• Ouvrez Actions possibles sur ce compte avant d’intervenir. Chaque ligne
+  indique ce que l’état relu permet et la cause d’un blocage.
+• Une liste de groupes ou de membres peut être masquée à votre compte. La fiche
+  l’indique sous le titre de la liste. Ne la considérez pas comme vide.
+• Un texte collé ou glissé trop long est refusé en entier avec le nombre de
+  caractères. Raccourcissez-le puis recommencez.
 • Dans Explorateur AD, ouvrez la fiche du groupe puis les membres principaux.
   L’état partiel signale une recherche interrompue ou un lien non vérifié.
 • Pour une intervention, filtrez le tableau des droits puis vérifiez le compte,
@@ -256,8 +267,9 @@ ANNUAIRE EN 3.5-23
   aucune autorisation d’écriture.
 • Dans Corriger la fiche, les 18 champs LDAP supplémentaires sont vérifiés
   avec le schéma de l’annuaire. Une extension indisponible bloque la demande.
-• Dans Options de sécurité du compte, cochez les protections à appliquer
-  ensemble. Vérifiez tous les effets avant de ressaisir le compte.
+• Dans Options de sécurité du compte, lisez la cause affichée pour chaque
+  option, puis cochez les protections à appliquer ensemble. Vérifiez tous
+  les effets avant de ressaisir le compte.
 • Pour un retrait, ouvrez le diagnostic, vérifiez les dépendances et la sauvegarde.
   Un compte actif doit d’abord être désactivé séparément. La suppression d’une
   seule feuille exige le mot SUPPRIMER puis le nom exact de l’objet.
@@ -266,7 +278,7 @@ ANNUAIRE EN 3.5-23
 • Pour les sauvegardes et relevés par unité, consultez docs/COPIES-AD.md.
   Pour les restrictions restantes, consultez docs/COUVERTURE-ANNUAIRE.md.
 
-AUTRES OUTILS DE LA VERSION 3.5-23
+AUTRES OUTILS DE LA VERSION 3.5-24
 
 • Apparence. À côté du compte actif, choisissez Clair, Sombre ou Système. WAPTEXT enregistre ce choix dans le fichier portable ou le profil Windows selon le mode utilisé. Le mode Système suit les changements de thème du bureau.
 • Tableau de bord → Graphiques → Personnaliser. Cochez les indicateurs utiles, appliquez la sélection et choisissez Anneau, Barres ou Colonnes sur chaque carte. La configuration et le volet choisi sont mémorisés indépendamment des favoris de rapports. Aucune donnée de parc n’est enregistrée par cette préférence.
@@ -310,7 +322,7 @@ CONNEXION, CERTIFICATS ET COMPTES
 • « Session Windows » utilise Kerberos. Vérifiez le domaine, le DNS, le VPN, l’heure et la configuration Kerberos du service HTTP WAPT. En cas de refus, choisissez explicitement « Mot de passe » pour utiliser un compte WAPT et, si demandé, un code temporaire.
 • WAPT Enterprise 2.7 traite Kerberos directement. Avec la version 2.7.0.19718, conservez « Session Windows ». WAPTEXT contrôle le certificat HTTPS puis confirme la session, la version, le serveur et le compte avant de charger le parc. Aucune bascule automatique vers un mot de passe. Si la connexion échoue, relevez uniquement l’étape, le statut et le code HTTP du diagnostic.
 • Si le compte est protégé par certificat et que la connexion Kerberos n’en a pas fourni, WAPTEXT demande une seule fois un certificat temporaire au serveur. Il vérifie à nouveau le serveur et le compte. Le certificat de signature personnel reste distinct et aucun fichier supplémentaire n’est à importer.
-• La mémorisation du compte WAPT est facultative et protégée par Windows pour ce profil. « Oublier le compte » supprime l’enregistrement. « Déconnexion » ferme la session. Reconnectez-vous après un changement de profil ou de certificat.
+• La mémorisation du compte WAPT est facultative et protégée par Windows pour ce profil. « Oublier le compte » supprime l’enregistrement. « Déconnexion » ferme la session. Reconnectez-vous après un changement de profil ou de certificat. Si une autre fenêtre modifie ce profil, la session se ferme à la première action et la console en donne la raison.
 • « Comptes » gère séparément les profils Windows des outils d’assistance. Vous pouvez créer, tester, modifier ou supprimer un profil et utiliser un compte temporaire. Un nom court reçoit le domaine WXDEMO. Modifier le mot de passe enregistré met à jour la copie locale. Pour changer le mot de passe du domaine, passez par Windows. Ces profils restent sur le poste après le retrait du dossier portable.
 
 UTILISER LES COMPTES D’ASSISTANCE
@@ -339,7 +351,7 @@ Dans Agent WAPT → Maintenance, sous « Service », « Cache » et « Journaux 
 • Cache et journaux utilisent le disque local ou un accès SMB au partage C$ sous le profil choisi. Dossiers WAPT reconnus sur C: sous WXDEMOAPP\wapt, Program Files (x86)\wapt et Program Files\wapt. Sous-dossiers private\cache ou cache pour les paquets, log ou logs pour les journaux. Rapports WXQ sous C:\WXQ\WXLOGS. Seules les métadonnées des fichiers distants sont analysées.
 • L’ouverture dans l’Explorateur respecte les connexions SMB déjà établies. En cas de conflit 1219, contrôlez la session existante. WAPTEXT n’interrompt pas automatiquement les connexions en cours.
 
-Le tableau de bord et « Serveur » résument le périmètre visible. La joignabilité indiquée par WAPT peut évoluer. Utilisez « Ping continu » pour une mesure immédiate. En cas de réponse incomplète, vérifiez les droits, les filtres et les avertissements avant de conclure à l’absence d’un poste ou d’un paquet. L’actualisation du parc réinitialise la sélection.
+Le tableau de bord et « Serveur » résument le périmètre visible. La joignabilité indiquée par WAPT peut évoluer. Utilisez « Ping continu » pour une mesure immédiate. En cas de réponse incomplète, vérifiez les droits, les filtres et les avertissements avant de conclure à l’absence d’un poste ou d’un paquet. L’actualisation du parc réinitialise la sélection. L’actualisation automatique attend donc la fin du travail en cours, par exemple des postes cochés, une campagne, une saisie ou un aperçu à confirmer. Le pied de page en donne la raison.
 
 « Requêtes WAPT » accepte l’identifiant d’un rapport existant et autorisé. Les graphiques utilisent les lignes filtrées. « Ajouter au tableau de bord » conserve les réglages compatibles, sans les résultats. « Postes → Importer des noms » permet de repérer les doublons. « Boîte à outils » permet de comparer des sélections et de suivre les versions de paquets. Les imports TXT, TSV et CSV restent facultatifs.
 
@@ -389,7 +401,7 @@ ACTIONS À DISTANCE SUR DES AGENTS INSCRITS
 
 1. Dans « Postes », choisissez un poste pilote puis « Déployer ». Vérifiez le client local. Il faut wapt-get 2.6.1.17567 ou ultérieur avec list-hosts et trigger-action, un profil de signature opérationnel et les habilitations adaptées. L’identité de signature peut différer du compte de lecture.
 2. Commencez par un audit. Selon les droits, choisissez l’installation, le retrait ou l’audit d’un paquet, l’audit du poste, l’actualisation de l’index ou la mise à niveau. Choisissez un paquet dans la liste ou saisissez son nom exact si demandé.
-3. Examinez les cibles et, pour plusieurs postes, saisissez leur nombre. L’aperçu est valable trois minutes et à usage unique. WAPTEXT recoupe chaque UUID avec le nom DNS avant l’envoi. « Arrêter » interrompt les demandes à venir. Une action déjà transmise peut continuer. Vérifiez l’état final avant toute relance.
+3. Examinez les cibles et, pour plusieurs postes, saisissez leur nombre. L’aperçu est valable trois minutes et à usage unique. WAPTEXT recoupe chaque UUID avec le nom DNS avant l’envoi. « Arrêter » interrompt les demandes à venir. Une action déjà transmise peut continuer. L’envoi s’arrête au premier échec ou doute. Pour reprendre, « Garder les autres postes » retire de la sélection ceux qui ont déjà accepté la demande. Vérifiez l’état final avant toute relance.
 
 L’installation initiale de l’agent sur un poste non inscrit relève de votre procédure habituelle.
 

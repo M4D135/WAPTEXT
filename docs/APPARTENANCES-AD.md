@@ -6,6 +6,24 @@ Ouvrir une fiche à jour dans **Explorateur AD**, puis **Expliquer le lien**. De
 
 La console distingue les relations directes, le groupe principal et les chemins indirects. Le groupe principal est vérifié par son identifiant de sécurité (SID). Un compte lié uniquement par son groupe principal ne figure pas dans les membres directs et ne peut pas être retiré comme tel.
 
+### Distinguer une liste vide d’une liste masquée
+
+Une délégation restreinte peut cacher les membres d’un groupe ou les groupes d’un compte. Le serveur répond alors comme si la liste était vide. Après la relecture d’une fiche, la mention placée sous **Groupes directs** ou **Membres directs** précise ce qui a été établi.
+
+| Mention | Ce que vous pouvez conclure |
+| --- | --- |
+| Aucune mention | La liste visible est complète dans le périmètre géré. Une liste à zéro est réellement vide sur ce contrôleur. |
+| Liste non accessible au compte actif | Les autorisations de la fiche ne donnent pas la lecture de ces liens. Des liens peuvent exister. L’ajout, le retrait, le déplacement et la suppression qui dépendent de cette liste sont bloqués. |
+| Aucun lien visible. Le droit de lire cette liste n’a pas pu être établi. | Les autorisations relues ne permettent pas de trancher. Vérifiez avec un compte habilité avant une suppression. |
+| Liste partielle ou indisponible dans ce périmètre | Des liens sortent du périmètre géré ou la réponse est incomplète. |
+
+La lecture des groupes ou des membres imbriqués applique la même règle à chaque étape. Elle s’annonce partielle dès qu’un droit de lecture manque.
+
+La même prudence vaut pour les gestes sur un groupe.
+
+- **Groupes parents masqués.** Avant un ajout ou un retrait, la console vérifie que le groupe n’est pas lui-même membre d’un autre. Si votre compte ne peut pas lire ses parents, le changement est refusé.
+- **Lien non prouvé.** Quand la lecture des membres reste indéterminée, un premier ajout reste possible et le contrôleur le vérifie après l’écriture. En revanche, une absence non prouvée ne sert jamais à conclure qu’un retrait a eu lieu. Le reçu reste à contrôler.
+
 ### Retrouver les comptes ayant un groupe principal donné
 
 1. Dans **Explorateur AD**, ouvrez le groupe et relisez sa fiche. Choisissez **Lire les membres par groupe principal**. Cette recherche complète **Lire les membres imbriqués** et inclut les comptes que vous n’avez pas encore consultés.

@@ -1,4 +1,4 @@
-WAPTEXT 3.5-23 | Périmètre fonctionnel et limites
+WAPTEXT 3.5-24 | Périmètre fonctionnel et limites
 
 WAPTEXT réunit la consultation du parc WAPT, l’exploration de l’annuaire et
 la préparation des changements de nom ou d’unité. Plusieurs fonctions des
@@ -111,7 +111,7 @@ Console et suivi des opérations                                 | Partiel
   docs/SUIVI-REQUETES.md pour les limites et les preuves de recette.
 
 Configuration et distribution                                   | Disponible
-  WAPTEXT-3.5-23-Portable-x64.zip est l’unique archive de distribution.
+  WAPTEXT-3.5-24-Portable-x64.zip est l’unique archive de distribution.
   WAPTEXT.exe, waptext-cli.exe et WAPTEXT.portable sont à la racine avec
   les ressources et les licences. Banc contient les mesures et les fichiers
   Banc\Recettes\*.wx. Config contient l’atelier, sa notice et ses exemples.
@@ -175,7 +175,7 @@ Import des codes et de la préproduction                         | Disponible
   Les autres liens et les anciennes coordonnées restent hors de la copie.
   Sans source, « Sites actuels » inclut tous les liens du dossier actif.
 
-Atelier de configuration 1.1.11                                 | Disponible
+Atelier de configuration 1.1.12                                 | Disponible
   Config\WAPTEXT-Config.exe prépare un nouveau fichier à partir des sources
   choisies. Le sélecteur Windows accepte les ajouts successifs ou groupés.
   Les fichiers proposés par dossier restent décochés. Une annulation
@@ -431,8 +431,10 @@ Suivi des interventions                                         | Partiel
   La réactivation et le déverrouillage d’un compte AD apparaissent après
   confirmation avec leur constat, sans identité dans le bilan.
   Le journal de session conserve jusqu’à 256 opérations prises en charge.
+  Il reste consultable après un changement de compte, une session perdue ou
+  une reconnexion. Une déconnexion volontaire le vide.
   Contrôlez les résultats et les vérifications restantes. Enregistrez le
-  bilan avant de fermer la session si vous devez en conserver une trace.
+  bilan avant de vous déconnecter si vous devez en conserver une trace.
   Ce suivi ne relit pas les reçus externes. La reprise automatique d’une
   file après redémarrage et la vérification des anciens reçus restent
   hors périmètre.
@@ -483,3 +485,15 @@ Annuaire en 3.5-23
   Les groupes de sécurité ordinaires peuvent être déplacés sous conditions.
   Les propriétés modifiables et les options de sécurité restent encadrées.
   Les droits délégués doivent être vérifiés sur un domaine de recette.
+
+Annuaire en 3.5-24
+  Un champ technique se relit sans saisie et sans préparer d’écriture. Une
+  valeur absente, une valeur non accessible et un champ absent du schéma sont
+  trois réponses distinctes.
+  Les actions sur un compte sont comparées à l’état relu, avec leur cause.
+  Une liste de groupes ou de membres masquée n’est plus présentée comme vide.
+  Les 47 parcours comptent 43 acquis, 2 bornés et 2 hors périmètre. Les deux
+  parcours bornés refusent par décision l’écriture libre d’un attribut et
+  l’affaiblissement d’un compte. Gardez un autre outil si vous en avez besoin.
+  Les onze contrôles de recette se rejouent sur un annuaire fictif. Aucun
+  essai sur un domaine réel n’est attesté.

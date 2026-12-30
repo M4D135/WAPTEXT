@@ -1,6 +1,6 @@
-# WAPTEXT Config 1.1.11
+# WAPTEXT Config 1.1.12
 
-L’atelier est inclus dans **WAPTEXT-3.5-23-Portable-x64.zip**. Extrayez tout le ZIP dans un dossier Windows local accessible en écriture. Ouvrez `Config/WAPTEXT-Config.exe` pour préparer les lieux, les codes, la préproduction et le thème sans connexion au serveur WAPT. L’analyse peut compléter les codes en consultant l’annuaire du domaine Windows en lecture seule. Laissez le chargeur `WebView2Loader.dll` à côté de l’exécutable et conservez les licences. Le moteur WebView2 doit être disponible sur le poste.
+L’atelier est inclus dans **WAPTEXT-3.5-24-Portable-x64.zip**. Extrayez tout le ZIP dans un dossier Windows local accessible en écriture. Ouvrez `Config/WAPTEXT-Config.exe` pour préparer les lieux, les codes, la préproduction et le thème sans connexion au serveur WAPT. L’analyse peut compléter les codes en consultant l’annuaire du domaine Windows en lecture seule. Laissez le chargeur `WebView2Loader.dll` à côté de l’exécutable et conservez les licences. Le moteur WebView2 doit être disponible sur le poste.
 
 Pour modifier directement le dossier portable, ouvrez plutôt `WAPTEXT.exe` à la racine et choisissez **Configuration → Configuration portable**. La console enregistre chaque réglage validé à côté de cet exécutable. L’atelier sert à préparer un nouveau fichier séparément et conserve les fichiers existants.
 
@@ -22,9 +22,13 @@ Avant chaque export, l’atelier relit les fichiers cochés et compare le résul
 
 Les boutons **Fichiers**, **Dossier** et **Reprendre les choix** ouvrent le sélecteur Windows rattaché à la fenêtre du préparateur. **Fichiers** accepte plusieurs documents en une seule fois ou par ajouts successifs. Les documents proposés par **Dossier** restent décochés. Une annulation conserve la sélection et l’aperçu. Utilisez un dossier local et des fichiers ordinaires, sans lien ni jonction. Le préparateur accepte jusqu’à 32 documents cochés de 2 Mio chacun et 6 Mio au total. Il relit les documents cochés avant l’export.
 
+Un fichier `WAPTEXT-Master.json` enregistré par la console peut être refusé comme source. Dans ce cas, ouvrez **Configuration → Sites et lieux** dans la console, exportez les sites, puis choisissez le fichier obtenu.
+
 ## Vérifier les codes des lieux
 
 Sélectionnez le fichier des lieux et la configuration des codes. Lancez **Analyser la sélection**. Le bilan **Codes des lieux** compte uniquement les lieux du fichier géographique. Cliquez sur **sans code** pour afficher les correspondances manquantes.
+
+Les noms et alias se correspondent sans tenir compte de la casse, des accents, des espaces ni de la ponctuation. Un même lieu cité deux fois est refusé et le message le nomme. Dans un CSV simple, les colonnes `Latitude` et `Longitude` sont lues et les lignes entièrement vides sont ignorées.
 
 Le lecteur conserve le code explicite d’une fiche. Il compare ensuite les noms et alias aux libellés de la configuration, puis aux motifs de sites. Un nom exact prime sur un motif. Les codes et les services trouvés sont enregistrés dans le fichier maître. Les motifs et les libellés de services restent dans leurs fichiers d’origine. Un site ordinaire sans correspondance reste sans code.
 
@@ -38,7 +42,7 @@ Pour rester hors ligne, décochez **Lire les OU de sites du domaine Windows** av
 
 La configuration des codes et de préproduction peut être importée seule ou avec le CSV des sites. Le lecteur reconnaît la configuration brute et l’enveloppe d’export de schéma 1. Il rapproche les tags littéraux et les sites déclarés. Si l’unité de préproduction se trouve sous un site identifié par son code, son code est rattaché à ce site. Les chemins d’annuaire restent exclus du fichier maître.
 
-**Premier import dans un dossier vierge.** Sélectionnez les lieux et la configuration de préproduction, dans un ordre quelconque. Si la configuration ne désigne pas de parent, un seul lieu nommé ou identifié par un alias exact « Siège », « Siège social » ou « Maison mère » peut recevoir la préproduction. Son code déclaré prime. À défaut, WAPTEXT utilise le début du nom du lieu, de même longueur que le code alphabétique de préproduction (au moins deux lettres). Ce préfixe doit être unique parmi les noms et alias et ne pas entrer en conflit avec un code existant. Vérifiez le lien affiché avant l’export. Si votre convention est différente, indiquez une autre destination. Aucun autre lieu ne reçoit de code par préfixe.
+**Premier import dans un dossier vierge.** Sélectionnez les lieux et la configuration de préproduction, dans un ordre quelconque. Si la configuration ne désigne pas de parent, un seul lieu nommé ou identifié par un alias exact « Siège », « Siège social » ou « Maison mère » peut recevoir la préproduction. Son code déclaré prime. À défaut, l’atelier utilise le début du nom du lieu, de même longueur que le code alphabétique de préproduction (au moins deux lettres). Ce préfixe doit être unique parmi les noms et alias et ne pas entrer en conflit avec un code existant. Vérifiez le lien affiché avant l’export. Si votre convention est différente, indiquez une autre destination. Aucun autre lieu ne reçoit de code par préfixe.
 
 **Réimport sans ressaisie.** Si les fichiers identifient la préproduction mais omettent son rattachement, l’atelier consulte le fichier maître du dossier portable. Il reprend la destination enregistrée pour ce code et affiche le lien dans l’aperçu. Vérifiez **Avec rattachements**, puis créez le JSON ou le ZIP. Les deux exports incluent le lien sans modifier le fichier actif. Les autres sites, les coordonnées, le thème et les réglages de ce dernier restent exclus.
 
@@ -48,7 +52,7 @@ Pour indiquer une autre destination ou la définir si elle manque, saisissez son
 
 Les rattachements sont inclus dans la rubrique `sites` du fichier maître, dans la liste `linkedCodes` de la destination. Le ZIP contient le même fichier. Aucun fichier de rattachement complémentaire n’est nécessaire.
 
-## Utiliser le fichier unique avec WAPTEXT 3.5-23
+## Utiliser le fichier unique avec WAPTEXT 3.5-24
 
 Si vous distribuez une copie préconfigurée depuis un partage réseau, fermez la console et copiez d’abord **tout le dossier** sur un disque local accessible en écriture. Lancez la copie de `WAPTEXT.exe`. L’exécution depuis le partage ou un lecteur réseau mappé bloque la lecture et la mise à jour de la configuration portable. Un panneau de consultation peut rester ouvert pendant cette session sans modifier le fichier.
 

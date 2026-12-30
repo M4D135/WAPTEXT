@@ -1,6 +1,6 @@
-WAPTEXT 3.5-23   |   Reconstruction de la version portable sous Windows x64
+WAPTEXT 3.5-24   |   Reconstruction de la version portable sous Windows x64
 
-La distribution tient dans WAPTEXT-3.5-23-Portable-x64.zip. Le workflow manuel .github/workflows/windows.yml définit les versions des dépendances, les contrôles de fabrication, les fichiers de l’archive et le calcul de SHA256.txt. Il ne publie pas de release et n’effectue aucun déploiement.
+La distribution tient dans WAPTEXT-3.5-24-Portable-x64.zip. Le workflow manuel .github/workflows/windows.yml définit les versions des dépendances, les contrôles de fabrication, les fichiers de l’archive et le calcul de SHA256.txt. Il ne publie pas de release et n’effectue aucun déploiement.
 
 1. Préparer une copie de construction
 
@@ -8,7 +8,7 @@ Utilisez une copie isolée du dépôt et une invite développeur MSVC x64 (cmd.e
 
 Suivez l’étape de récupération du chargeur WebView2 x64 dans le workflow. Vérifiez la version et l’empreinte avant extraction. Placez WebView2Loader.dll dans DEMO00-WaptExternalTools\pack\WAPTEXT et créez le sous-dossier Web s’il manque. Conservez les ressources WebView2 et les licences Rust. Actualisez les notices si les dépendances changent. Les fichiers de construction, les mesures et les empreintes générées restent hors du dépôt.
 
-2. Construire WAPTEXT Config 1.1.11 puis le moteur des horaires
+2. Construire WAPTEXT Config 1.1.12 puis le moteur des horaires
 
 Depuis Rust, lancez les commandes suivantes une par une. Le moteur des horaires est une dépendance de compilation de la bibliothèque, y compris pour assembler la WebView. Le modèle d’horaires sert à la génération à la demande dans la console. L’exemple de test de la CI reste dans son espace de travail.
 
@@ -124,14 +124,14 @@ un dossier de recette extérieur au dépôt. Le vérificateur utilise Python 3
 et la bibliothèque standard. Il ne lance pas les programmes de l’archive.
 
 python -B Tests\test_verifier_portable.py
-python -B Tests\verifier-portable.py ..\recette\WAPTEXT-3.5-23-Portable-x64.zip
+python -B Tests\verifier-portable.py ..\recette\WAPTEXT-3.5-24-Portable-x64.zip
 
 La recette suivante exige le HTML assemblé, les vues fictives générées par
 les tests Rust avec WX_FIXTURES et le chemin de Chrome ou Edge dans CHROME.
 Elle compare le HTML local à celui du ZIP, puis teste le rendu local avec
 des réponses simulées. Elle ne contacte aucun serveur WAPT.
 
-python -B Tests\recette-navigateur.py --zip ..\recette\WAPTEXT-3.5-23-Portable-x64.zip
+python -B Tests\recette-navigateur.py --zip ..\recette\WAPTEXT-3.5-24-Portable-x64.zip
 
 Ces contrôles s’ajoutent aux suites du workflow. Ils ne sont pas inclus dans
 le ZIP. Voir RELAIS-CLAUDE-CODE.md pour les commandes et les limites.

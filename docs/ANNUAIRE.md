@@ -67,12 +67,16 @@ Le filtre de l’arbre porte sur toutes les branches déjà lues, même repliée
 
 Depuis **Lire la fiche et les groupes**, consultez les droits indiqués par le serveur. Une valeur inconnue n’accorde aucun droit. Pour une correction, ouvrez **Corriger la fiche**, sélectionnez le champ puis dépliez **Attribut sélectionné** pour consulter son nom LDAP, sa syntaxe, sa limite et la valeur relevée. Pour préparer plusieurs corrections, ouvrez **Corriger plusieurs champs** et comparez le tableau avant/après. Chaque confirmation porte sur un seul champ. Pour retirer une valeur autorisée, laissez la saisie vide et cochez la case d’effacement.
 
+Pour consulter un champ technique sans rien modifier, ouvrez **Relire un champ technique**. Le résultat distingue une valeur absente, une valeur que votre compte ne peut pas lire et un champ que cet annuaire ne définit pas. Sur un compte, **Actions possibles sur ce compte** indique ce que l’état relu permet et la cause d’un blocage. Voir [la lecture ciblée](COMPTES-AD.md#relire-un-champ-technique-sans-le-modifier) et [les actions possibles](COMPTES-AD.md#savoir-quelles-actions-sont-possibles).
+
 **Vérifier la correction** relit l’objet. Comparez l’ancienne et la nouvelle valeur. Les contrôles portent sur l’identité, la délégation annoncée, les protections et la révision relue. Utilisez l’identifiant demandé dans la confirmation. Si la fiche a changé, recommencez la préparation après vérification. La liste se limite aux attributs proposés pour le type d’objet. Elle exclut les écritures libres et les données binaires.
 
 - **Désactivation** peut interrompre des services et bloquer de nouvelles connexions. Les sessions ouvertes peuvent rester actives.
 - **Échéance** indique le dernier jour d’accès inclus en UTC. Repousser ou retirer une échéance peut redonner accès au compte.
 - **Changement obligatoire** intervient à la prochaine connexion. Vérifiez les conditions d’accès à distance. Le générateur de 16 à 64 caractères avec symboles facultatifs est disponible dans la fenêtre Windows de réinitialisation. **Mémoriser les règles** conserve la longueur et le choix des symboles dans le profil Windows. L’indice de composition est indicatif. La stratégie du domaine peut refuser la proposition. L’affichage temporaire disparaît après huit secondes, à la modification ou à la perte d’activation.
 - **Déplacement** d’un utilisateur exige une destination déjà chargée et contrôlée. Comparez l’ancienne et la nouvelle branche. Les règles et autorisations héritées peuvent changer. Laissez le nom commun vide pour le conserver ou indiquez le nouveau CN à utiliser lors du déplacement. Vérifiez le chemin complet. L’identifiant de connexion reste inchangé.
+
+Une liste de groupes ou de membres peut être masquée à votre compte. La fiche l’annonce sous le titre de la liste et les opérations qui en dépendent restent bloquées. Voir [distinguer une liste vide d’une liste masquée](APPARTENANCES-AD.md#distinguer-une-liste-vide-dune-liste-masquée).
 
 La fiche d’un groupe ordinaire offre aussi **Déplacer le groupe**. Vérifiez les membres et le type avant de choisir la nouvelle unité. Le [guide des interventions](COMPTES-AD.md) détaille les restrictions et le retrait définitif sur diagnostic.
 
@@ -304,7 +308,7 @@ Comparez le nom, l’identifiant et le chemin des deux objets. La recherche d’
 
 Le contrôleur relit les objets et le lien, puis ajoute ou retire une seule valeur de `member`. Il vérifie le résultat sur la même connexion. Les [GUID](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-adts/92a54869-38d7-4e71-a3be-5f67a0dcdd7e) empêchent qu’un homonyme reprenne la cible. Un autre outil peut encore modifier les objets entre deux lectures. En cas de doute, utilisez **Relevés et interventions → Vérifier la fiche** après réplication. Cette vérification recherche les deux identités et ne rejoue aucune écriture.
 
-La modification requiert une délégation visible sur [member](https://learn.microsoft.com/en-us/windows/win32/adschema/a-allowedattributeseffective). Elle concerne les groupes métier globaux, locaux au domaine ou universels sans groupe parent visible. La console exclut les groupes intégrés ou protégés, l’ajout de groupes et le changement de groupe principal. Un lien peut être masqué par les autorisations de lecture. Les droits applicatifs ne sont pas déductibles du seul annuaire.
+La modification requiert une délégation visible sur [member](https://learn.microsoft.com/en-us/windows/win32/adschema/a-allowedattributeseffective). Elle concerne les groupes métier globaux, locaux au domaine ou universels qui n’appartiennent à aucun autre groupe. Si votre compte ne peut pas lire les groupes parents, la modification est refusée. La console exclut les groupes intégrés ou protégés, l’ajout de groupes et le changement de groupe principal. Un lien peut être masqué par les autorisations de lecture. Les droits applicatifs ne sont pas déductibles du seul annuaire.
 
 ## Changer un mot de passe utilisateur
 
@@ -339,7 +343,7 @@ Le déverrouillage d’un utilisateur et sa réactivation sont deux opérations 
 
 La console contrôle le GUID et le chemin, relit la valeur à modifier puis adresse une seule demande au [GUID de l’objet](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-adts/92a54869-38d7-4e71-a3be-5f67a0dcdd7e). Elle retire uniquement le [drapeau de désactivation](https://learn.microsoft.com/en-us/troubleshoot/windows-server/identity/useraccountcontrol-manipulate-account-properties) ou remet à zéro la date de verrouillage, sans modifier le mot de passe. Elle vérifie le résultat sur la même connexion avant de recharger la fiche. Une modification concurrente ou un délai de réplication peuvent exiger une nouvelle lecture. Une autre application peut déplacer l’objet pendant l’opération. Limitez les droits de modification de l’opérateur aux unités gérées.
 
-Après confirmation, **Déploiement → Suivi des opérations** indique si le dépannage a été vérifié, s’il a échoué ou s’il reste à contrôler. Les lectures et les annulations ne créent pas d’intervention. Le bilan de session de ces opérations ne contient ni l’identité du compte ni l’erreur brute.
+Après confirmation, **Déploiement → Suivi des opérations** indique si le dépannage a été vérifié, s’il a échoué ou s’il reste à contrôler. Les lectures et les annulations ne créent pas d’intervention. Le bilan de session de ces opérations ne contient ni l’identité du compte ni l’erreur brute. Il reste consultable après un changement de compte, une session perdue ou une reconnexion. Une déconnexion volontaire le vide.
 
 ## Reprendre une intervention
 
@@ -361,7 +365,7 @@ Le compte et le périmètre Windows déterminent les éléments visibles. Une br
 
 L’écriture de liens entre groupes, les requêtes LDAP arbitraires et le calcul exhaustif des droits effectifs restent hors périmètre. La mise en domaine est exclue. Consultez la [couverture détaillée de l’annuaire](COUVERTURE-ANNUAIRE.md).
 
-Le test Rust `arbre_synthetique` génère `arbre-ad.json` à côté du fichier indiqué par `WX_FIXTURES`. Le parcours `Tests/test-arbre-ad.js` ouvre ces vues dans Chromium avec un pont simulé. Il vérifie le clavier, les branches imbriquées, les favoris, le chemin échappé, le filtre, les critères conservés, l’annulation de la confirmation et l’affichage d’un résultat incertain. Une recette sur un annuaire de test autorisé reste nécessaire pour valider la délégation et les réponses LDAP réelles.
+Le test Rust `arbre_synthetique` génère `arbre-ad.json` à côté du fichier indiqué par `WX_FIXTURES`. Le parcours `Tests/test-arbre-ad.js` ouvre ces vues dans Chromium avec un pont simulé. Il vérifie le clavier, les branches imbriquées, les favoris, le chemin échappé, le filtre, les critères conservés, l’annulation de la confirmation et l’affichage d’un résultat incertain. Le parcours `Tests/test-recette-ad.js` va plus loin. Il relie la même page au contrôleur Rust de la console et à [un annuaire fictif](#rejouer-les-onze-contrôles-sur-un-annuaire-fictif). Une recette sur un annuaire de test autorisé reste nécessaire pour valider la délégation et les réponses LDAP réelles.
 
 ## Recette sur un domaine de test
 
@@ -403,3 +407,32 @@ Ces onze contrôles sont à réaliser sur le banc isolé. Pour chacun, noter le 
 | Retrait | Vérifier le refus d’une unité non vide, d’un compte actif et d’une confirmation expirée. Sur un seul objet jetable éligible et sauvegardé, vérifier séparément l’absence de la cible et la présence du parent et des objets voisins. |
 | Droits | Filtrer et copier les prérequis d’une action. Relire la même fiche avec un profil délégué puis un profil restreint. Les indications inconnues doivent rester distinctes d’une autorisation. |
 | Contrôleurs | Choisir deux sources du banc. Comparer les six services et les partenaires à un constat indépendant. Vérifier la restitution d’un refus et le rejet d’une sélection expirée. Aucun service ne doit changer d’état. |
+
+### Rejouer les onze contrôles sur un annuaire fictif
+
+Depuis la 3.5-24, les onze contrôles ci-dessus se rejouent sans domaine. La page livrée est pilotée au clic dans Chromium. Le contrôleur Rust de la console répond avec ses vrais contrôles, ses vraies confirmations et ses vraies relectures. Seuls l’annuaire et Windows sont remplacés, en mémoire, par [un domaine fictif](../Rust/src/directory/banc/domaine.rs) réservé aux tests. Aucun service réseau, aucun port et aucun fichier de la livraison ne sont ajoutés.
+
+Depuis `Rust`, assemblez la page et jouez les contrats natifs. Depuis la racine, lancez ensuite les parcours. `CHROME` désigne le navigateur, `WX_SCENARIO` limite les parcours et `WX_SCREENS` reçoit les captures.
+
+~~~bash
+cargo run --locked --bin assembler -- --ecrire
+cargo test --locked directory::banc::recette
+cd .. && node Tests/test-recette-ad.js
+WX_SCENARIO=index,options WX_SCREENS=captures node Tests/test-recette-ad.js
+~~~
+
+| Parcours | Gestes rejoués dans la page | Refus et pannes provoqués | À qualifier sur un vrai domaine |
+| --- | --- | --- | --- |
+| Index hors connexion `index` | Deux recensements par deux comptes, export, aperçu de fusion, relecture des écarts | Structure changée, relevé devenu incompatible, unité ignorée, coupure | Durée et limites sur une branche réelle, droits de lecture de chaque compte |
+| Sauvegardes `sauvegardes` | Cadence d’une heure, copie manuelle, restauration, échéance dans une autre vue, réouverture | Protection conservée, question en attente, retard de cinq heures | Rotation des fichiers et écriture chiffrée du profil Windows. La rotation est jouée ici en mémoire. Le disque et le chiffrement relèvent des tests natifs de Windows. |
+| Attributs `attributs` | Relecture ciblée, correction, relecture après écriture | Texte collé ou glissé trop long, borne du schéma, extension absente, valeur masquée, changement concurrent, réponse perdue | Schéma et délégations de l’annuaire visé |
+| Options de compte `options` | Trois protections combinées, deux abandons, confirmation | Délégation retirée, révision dépassée, état final différent, réponse perdue, changement de fiche | Effet des protections sur les usages du compte |
+| Appartenances `appartenances` | Du compte vers son groupe principal et retour, liens directs et imbriqués | Unité hors périmètre, liste masquée, ajout concurrent | Listes masquées par une délégation réelle |
+| Privilèges `privileges` | Lecture des chemins et des trois indices | Homonyme sans identifiant reconnu, groupe protégé | Groupes et identifiants du domaine visé |
+| Création d’unité `creation` | Nom avec virgule, adresse, ouverture depuis l’arbre | Protection du parent absente, homonyme créé entre-temps | Autorisations héritées par la nouvelle unité |
+| Déplacement `deplacement` | Groupe avec membres, reprise sur une fiche fraîche | Membre ajouté après l’aperçu, groupe imbriqué, lecture retirée, nom déjà pris | Délégation sur les deux unités, réplication |
+| Retrait `retrait` | Compte jetable désactivé, double saisie, relecture des voisins | Unité occupée ou dont un enfant est invisible, compte actif, confirmation expirée, lien ajouté ou masqué | Objets invisibles pour le compte actif, corbeille de l’annuaire |
+| Droits `droits` | Filtre et copie des prérequis, même fiche avec deux profils | Profil restreint arrêté par l’état illisible du compte, champ sans délégation refusé par le contrôle natif | Vos profils et leurs délégations |
+| Contrôleurs `controleurs` | Six services et partenaires de deux sources | Accès refusé, sélection expirée, source devenue injoignable affichée « Lecture indisponible · état inconnu » sans son ancien état | Accès réels aux services et à la réplication |
+
+Le nom du parcours, en seconde position dans la première colonne, est aussi celui du fichier de tests natifs dans [Rust/src/directory/banc/recette](../Rust/src/directory/banc/recette). Chaque parcours relit les écritures reçues par l’annuaire fictif, hors de la console. Les pannes communes à plusieurs parcours, comme un refus, une réponse perdue ou une coupure, sont regroupées dans [pannes.rs](../Rust/src/directory/banc/recette/pannes.rs). Le refus d’un texte trop long, collé ou glissé, se rejoue dans la page et dans trois fenêtres avec `node Tests/test-collage.js`. Une réussite prouve l’enchaînement et les refus sur ces données. Elle ne prouve ni les droits d’un compte réel ni la réponse d’un contrôleur de domaine.

@@ -1,6 +1,6 @@
 # WAPTEXT · Prompt de reprise pour Claude Code
 
-État du 30 décembre 2026, cycle 3.5-23. Ce document est la consigne de reprise du projet public. Il se lit depuis la branche `dev/console-3.5` ou le tag de la livraison. Commence par identifier la dernière révision disponible. Si une version plus récente existe, conserve ses acquis et actualise les constats ci-dessous.
+État du 30 décembre 2026, cycle 3.5-24. Ce document est la consigne de reprise du projet public. Il se lit depuis la branche `dev/console-3.5` ou le tag de la livraison. Commence par identifier la dernière révision disponible. Si une version plus récente existe, conserve ses acquis et actualise les constats ci-dessous.
 
 ## Mission
 
@@ -47,15 +47,15 @@ Vérifie la version dans `Rust/Cargo.toml`, la publication et les identifiants d
 
 ## État précis de l’annuaire
 
-Le référentiel conserve **47 lignes**. En 3.5-22 il y avait 34 acquis, 11 partiels, aucun manquant et deux exclusions. La 3.5-23 fait passer neuf parcours supplémentaires à l’état acquis. **43 acquis, deux partiels, aucun manquant et deux exclusions**. Les onze parcours ont reçu du code. Acquis signifie que le parcours décrit et borné est disponible. La qualification des délégations et des effets réels nécessite encore un domaine isolé. Ne transforme pas le bilan en promesse de remplacement complet.
+Le référentiel conserve **47 lignes**. En 3.5-22 il y avait 34 acquis, 11 partiels, aucun manquant et deux exclusions. La 3.5-23 fait passer neuf parcours supplémentaires à l’état acquis. La 3.5-24 traite les deux derniers. **43 acquis, deux bornés par décision, aucun partiel, aucun manquant et deux exclusions**. La [décision](docs/COUVERTURE-ANNUAIRE.md#décision-sur-les-deux-derniers-écarts) sépare le geste ajouté, la partie refusée et la preuve à obtenir. Les onze parcours ont reçu du code. Acquis signifie que le parcours décrit et borné est disponible. La qualification des délégations et des effets réels nécessite encore un domaine isolé. Ne transforme pas le bilan en promesse de remplacement complet.
 
 | Parcours repris | Comportement à conserver et test utile |
 | --- | --- |
 | Index hors connexion | Rapprochement volontaire par unité et relecture des écarts. Une structure incompatible ou une date incohérente ne doit pas produire un faux « 0 écart » ou une fausse fusion. |
 | Sauvegardes | Périodicité de 1 à 720 heures, rotation et protection. Contrôle pendant l’ouverture de la console, rattrapage à la reprise. Ne pas annoncer un service exécuté console fermée. |
-| Attributs techniques, partiel | Trois listes téléphoniques et 18 champs LDAP supplémentaires. Vérification du schéma, syntaxe, cardinalité, bornes et identité à l’aperçu et avant envoi. Les valeurs techniques n’entrent ni dans les copies générales ni dans les journaux. |
-| Options de compte, partiel | Neuf indicateurs et cinq renforcements combinables sur le même compte, retrait séparé de l’exemption d’expiration. Révision ou indicateur modifié entre les étapes entraîne le refus de la demande préparée. |
-| Appartenances | Depuis un groupe, identifier séparément membres directs et membres dont il est le groupe principal. Respecter les limites et signaler les lectures partielles. |
+| Attributs techniques, borné | Trois listes téléphoniques et 18 champs LDAP supplémentaires. Lecture ciblée sans saisie, avec réglage séparé de l’écriture. Une valeur non accessible bloque la correction. Vérification du schéma, syntaxe, cardinalité, bornes et identité à l’aperçu et avant envoi. Les valeurs techniques n’entrent ni dans les copies générales ni dans les journaux. |
+| Options de compte, borné | Neuf indicateurs et cinq renforcements combinables sur le même compte, retrait séparé de l’exemption d’expiration. Cause affichée pour chaque option et chaque action indisponible. Révision ou indicateur modifié entre les étapes entraîne le refus de la demande préparée. |
+| Appartenances | Depuis un groupe, identifier séparément membres directs et membres dont il est le groupe principal. Respecter les limites et signaler les lectures partielles. Une liste masquée ne vaut jamais une liste vide. |
 | Indices de privilège | Distinguer SID connu, signal de protection et nom ressemblant. Un indice ne démontre ni les droits effectifs ni les autorisations héritées. |
 | Création d’unité | Échappement de la ponctuation, parent et propriétés relus, vérification de la protection demandée. Aucun ajout automatique d’ACL. |
 | Déplacement | Groupe ordinaire de sécurité ou de distribution, au plus 500 membres directs, aucune appartenance parente, contrôles d’identité, de type et de membres. Rejouer le changement concurrent. |
@@ -63,14 +63,20 @@ Le référentiel conserve **47 lignes**. En 3.5-22 il y avait 34 acquis, 11 part
 | Droits | Filtre et copie des prérequis par famille d’action. Conserver l’identité de session et la distinction entre droit signalé, inconnu et refus. |
 | Contrôleurs | Lecture initiale puis sélection explicite de 1 à 10 sources connues, valable deux minutes. Consultation des services et des partenaires de réplication. Aucun redémarrage, aucune commande arbitraire. |
 
-### Premier chantier à reprendre si aucune priorité nouvelle n’arrive
+### Règles de l’édition technique et des options, livrées en 3.5-24
 
-Commence par les deux écarts de [la matrice](docs/COUVERTURE-ANNUAIRE.md) et une démonstration reproductible des onze scénarios de [recette AD](docs/ANNUAIRE.md#contrôles-complémentaires-de-la-35-23). Reproduis les parcours depuis l’interface, puis vérifie leurs contrats natifs et les tests d’échec. Ne modifie pas seulement les compteurs.
+Les onze scénarios de [recette AD](docs/ANNUAIRE.md#contrôles-complémentaires-de-la-35-23) se [rejouent depuis l’interface](docs/ANNUAIRE.md#rejouer-les-onze-contrôles-sur-un-annuaire-fictif) sur un annuaire fictif en mémoire. Conserver ces règles pour toute évolution.
 
-1. **Lecture ciblée avant édition.** Vérifie si l’opérateur peut relire un des 18 champs sans saisir de nouvelle valeur ni demander une écriture. Si nécessaire, ajoute cette lecture sur la fiche existante, derrière le contrôle de droit approprié. Affiche nom LDAP, type, borne effective et cause de refus. Distingue valeur absente, valeur non accessible et champ absent du schéma quand la source le permet. Efface le résultat au changement de compte, profil, branche ou révision. Ne l’ajoute pas au presse-papiers global, aux reçus, à l’historique ou aux sauvegardes.
-2. **Édition technique pilotable séparément.** Étudie un interrupteur spécifique et un catalogue typé restreint aux besoins identifiés. Si une propriété manque, justifie son usage, sa syntaxe, les droits nécessaires, les bornes, la représentation et les preuves après modification. Refuse les propriétés inconnues, sensibles, binaires, système, calculées, liées ou multivaluées hors traitement typé. Ne branche pas une zone libre envoyant un nom d’attribut et une valeur arbitraires au serveur.
-3. **Options de compte.** Comparer la disponibilité de chaque action avec l’état observé de la fiche. Expliquer pourquoi une option est en lecture seule et montrer les conséquences individuelles des choix combinés. Couvrir les abandons, la révision périmée, la perte de délégation, le changement de cible, le résultat ambigu et la vérification d’un état final différent de celui demandé. Maintenir les restrictions sur la carte à puce, les délégations spéciales et les opérations qui affaibliraient l’authentification. Aucun entier de contrôle libre ne doit provenir de la WebView.
-4. **Décision de parité.** Pour chaque écart, identifier le geste métier réellement absent. Séparer manque fonctionnel, fonction volontairement bornée et absence de preuve sur un vrai domaine. Fournir l’emplacement du code et au moins un test reproductible pour chaque reclassement. Si une validation externe reste nécessaire, livrer les progrès autonomes et indiquer précisément ce qui reste à qualifier.
+1. **Lecture ciblée avant édition.** Un des 18 champs se relit sans nouvelle valeur ni demande d’écriture. Le résultat donne le nom LDAP, le type, la borne effective et la cause du refus. Valeur absente, valeur non accessible et champ absent du schéma restent trois réponses. Le résultat disparaît au changement de compte, de profil, de branche ou de révision. Il ne rejoint ni le presse-papiers global, ni les reçus, ni l’historique, ni les sauvegardes.
+2. **Édition technique pilotable séparément.** Trois réglages distincts pour la lecture, l’écriture technique et la correction de fiche, contrôlés dans l’interface et dans Rust. Le catalogue reste typé. Une [propriété candidate](docs/COMPTES-AD.md#propriétés-retenues-candidates-et-refusées) n’entre qu’avec un usage identifié, sa syntaxe, ses bornes, les droits nécessaires et sa relecture. Refuse les propriétés inconnues, sensibles, binaires, système, calculées, liées ou multivaluées hors traitement typé. Ne branche pas une zone libre envoyant un nom d’attribut et une valeur arbitraires au serveur.
+3. **Options de compte.** Le bouton, son explication et la préparation suivent la même décision native, dans [la disponibilité des actions](Rust/src/domenia/account_edit/availability.rs). Garder les tests d’abandon, de révision périmée, de délégation perdue, de changement de cible, de réponse perdue et d’état final différent. Maintenir les restrictions sur la carte à puce, les délégations spéciales et les opérations qui affaibliraient l’authentification. Aucun entier de contrôle libre ne doit provenir de la WebView.
+4. **Classement.** Un parcours borné ne devient acquis que si la partie refusée n’est plus utile ou reçoit son propre traitement. Fournir l’emplacement du code et un test pour tout reclassement.
+
+### Prochain chantier si aucune priorité nouvelle n’arrive
+
+1. Qualifier sur un domaine de recette les [points de la dernière colonne](docs/ANNUAIRE.md#rejouer-les-onze-contrôles-sur-un-annuaire-fictif), en commençant par les listes masquées et la lecture ciblée avec deux délégations différentes.
+2. Sans domaine disponible, reprendre les [régressions du parc](#régressions-réelles-à-garder-dans-le-jeu-de-tests) par priorité opérationnelle. La 3.5-24 en a corrigé une première série, [listée avec ses tests](docs/REPRISE.md#vérifier-la-35-24). Reproduire chaque nouveau défaut sur données fictives avant de corriger.
+3. Restent à qualifier hors de ce dépôt la file en direct et les campagnes face à un serveur WAPT de recette, l’ouverture des exports dans PowerPoint et Excel, les lecteurs réseau et les fichiers verrouillés sous Windows et le moteur d’horaires sur une machine jetable.
 
 Lis [les comptes](docs/COMPTES-AD.md), [les groupes et autorisations](docs/APPARTENANCES-AD.md), [les copies et sauvegardes](docs/COPIES-AD.md) et [le contrat des index importés](docs/MIGRATION-HORS-LIGNE.md) avant de toucher à ces parcours.
 
@@ -136,7 +142,7 @@ La procédure d’autorité est [RECONSTRUCTION.txt](RECONSTRUCTION.txt) avec [w
 
 1. Partir d’un checkout de confiance sur le banc. Préparer les dépendances verrouillées et les chargeurs WebView2 x64 vérifiés. Construire le préparateur, tester puis construire le moteur d’horaires, placer son exécutable de test à l’emplacement documenté.
 2. Assembler la WebView, compiler la console et le CLI, préparer le manifeste, construire le gestionnaire de contrôle et vérifier la distribution. Reprendre les variables de test du workflow, notamment `WX_PACKAGE_DEMO` et `WX_FIXTURES`. Lancer la suite Rust complète. La bibliothèque génère les deux fichiers de vues fictives. Ne jamais les remplacer par des exports internes.
-3. Depuis la racine, exécuter les suites JavaScript avec la version de Playwright du workflow et `CHROME` pointant vers un exécutable Chromium autorisé. Vérifier les tests Python des horaires, les contrats du CLI, les recettes et les temps de calcul. N’ajouter ni profil de navigateur ni sortie générée au Git.
+3. Depuis la racine, exécuter les suites JavaScript avec la version de Playwright du workflow et `CHROME` pointant vers un exécutable Chromium autorisé. Vérifier les tests Python des horaires, les contrats du CLI, les recettes et les temps de calcul. N’ajouter ni profil de navigateur ni sortie générée au Git. La suite `test-recette-ad.js` réutilise le programme produit par `cargo test`. Lancer donc les tests Rust avant elle, avec les mêmes variables de compilation.
 4. Si seule une machine non Windows est disponible, lance les vérifications portables possibles et déclenche la construction Windows sur la branche qui contient réellement le code. En cas d’échec lié à une bibliothèque native, localise l’étape et utilise le banc Windows. N’introduis pas un faux binaire dans la livraison pour satisfaire une dépendance.
 5. Pour une modification de la configuration, des vues ou du modèle AD, tester une session vierge, la mise à jour depuis la version précédente, la lecture restreinte et l’expiration de la révision. Contrôler les chemins inverses et les interactions avec les interrupteurs. Mettre à jour la documentation des limitations.
 
@@ -146,8 +152,8 @@ Le [vérificateur du ZIP](Tests/verifier-portable.py) et la [recette Chromium](T
 
 ~~~sh
 python3 -B Tests/test_verifier_portable.py
-python3 -B Tests/verifier-portable.py ../recette/WAPTEXT-3.5-23-Portable-x64.zip ../recette/SHA256.txt
-python3 -B Tests/recette-navigateur.py --zip ../recette/WAPTEXT-3.5-23-Portable-x64.zip
+python3 -B Tests/verifier-portable.py ../recette/WAPTEXT-3.5-24-Portable-x64.zip ../recette/SHA256.txt
+python3 -B Tests/recette-navigateur.py --zip ../recette/WAPTEXT-3.5-24-Portable-x64.zip
 ~~~
 
 - Le vérificateur de l’archive contrôle la liste fermée de fichiers, les en-têtes x64, les chargeurs, les ressources disponibles et les mesures. Le fichier d’empreinte doit avoir une provenance de confiance. La correspondance avec une somme fournie ne prouve pas à elle seule l’origine du programme. Actualiser le contrôle pour la version suivante en même temps que le manifeste. Ne pas élargir la liste pour faire passer un fichier privé ou inattendu.

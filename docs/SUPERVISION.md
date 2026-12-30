@@ -19,7 +19,7 @@ Si un UUID manque ou se retrouve sur plusieurs fiches, le résumé affiche une s
 
 Dans un tableau chargé depuis le parc, cliquez sur le nombre de **seuils atteints** pour rejoindre le premier indicateur en alerte. Chaque clic passe au suivant. La loupe **Agrandir** ouvre le détail hors du mode de personnalisation. Vous pouvez aussi atteindre la loupe avec Tab puis appuyer sur Entrée.
 
-- Vérifiez la source, la date et le périmètre indiqués au-dessus du graphique. Les petites proportions positives arrondies à zéro s’affichent sous la forme « < 0,1 % ».
+- Vérifiez la source, la date et le périmètre indiqués au-dessus du graphique. Un tiret remplace le chiffre quand WAPT n’a fourni la donnée sur aucune fiche. Zéro signifie qu’au moins une fiche fournit cette donnée. Pour les audits, zéro signifie seulement qu’aucun n’est signalé en erreur, y compris sur un parc sans audit. Un groupe coché avant la dernière actualisation demande d’être coché à nouveau. Les petites proportions positives arrondies à zéro s’affichent sous la forme « < 0,1 % ».
 - Cherchez une valeur sous le graphique. La recherche ignore les accents et ne modifie ni le graphique ni les filtres du parc. Les résultats s’affichent par pages de 30, y compris les catégories regroupées sous « Autres » dans le graphique.
 - Une flèche signale une ligne reliée à des postes. Cliquez dessus pour ouvrir ce groupe dans **Postes**. **Alt + ←** revient à **Supervision**. Pour fermer simplement le détail, appuyez sur **Échap**.
 - Une série chronologique, une mesure de rapport ou un décompte de rapport tronqué ne se prête pas à un anneau. La vue affiche alors des barres et indique la raison. Le réglage du widget reste enregistré.
@@ -30,7 +30,7 @@ Les graphiques s’animent à l’ouverture. La réduction des animations dans W
 
 ## Personnaliser un tableau
 
-La liste en haut de la vue permet de passer d’un tableau à l’autre. Vous pouvez créer **8 tableaux** de **40 widgets** chacun. Les modèles proposés sont **Vue d’ensemble**, **Implantation**, **Maintenance**, **Équipement** et **Tableau vide**.
+La liste en haut de la vue permet de passer d’un tableau à l’autre. Si le profil refuse l’écriture, le tableau choisi s’affiche quand même et le reste pendant la session, y compris après une actualisation. Vous pouvez créer **8 tableaux** de **40 widgets** chacun. Les modèles proposés sont **Vue d’ensemble**, **Implantation**, **Maintenance**, **Équipement** et **Tableau vide**.
 
 1. Cliquez sur **Personnaliser → Ajouter un widget**. Choisissez l’**Indicateur** avant de modifier son titre. Renseignez la **Section** qui regroupera les widgets sur le tableau et dans la composition automatique.
 2. Choisissez la **Représentation** parmi **Chiffre clé**, **Barres**, **Anneau**, **Colonnes**, **Courbe** et **Tableau**. La **Largeur** occupe un quart, la moitié ou toute la ligne. Vérifiez l’aperçu.
@@ -56,9 +56,9 @@ Une épingle est un widget ajouté au tableau de bord depuis une requête ou un 
 
 Le lien d’un graphique ouvre les postes reconnus parmi les lignes utilisées pour son calcul. Un clic sur une catégorie ouvre uniquement les fiches de cette catégorie. Par exemple, si un graphique regroupe les postes par jour du dernier contact, les lignes sans date exploitable sont écartées. Le centre d’un anneau issu d’une épingle indique le nombre de lignes exploitables, même si la légende ne montre que les premières catégories.
 
-**Actualiser le parc** relance la lecture de l’inventaire. Dans **Filtres → Actualisation**, choisissez la lecture manuelle ou un intervalle de 5, 15, 30 ou 60 minutes. L’actualisation automatique attend que la console soit disponible et les fenêtres de dialogue fermées.
+**Actualiser le parc** relance la lecture de l’inventaire. Dans **Filtres → Actualisation**, choisissez la lecture manuelle ou un intervalle de 5, 15, 30 ou 60 minutes. L’actualisation automatique attend que la console soit disponible et les fenêtres de dialogue fermées. Un nouveau relevé vide la sélection et ferme les travaux en cours. La lecture est donc reportée tant que des postes ou un groupe sont cochés, qu’une campagne, un envoi, un tableau ou des autorisations sont en cours, qu’une saisie n’est pas envoyée ou qu’un aperçu attend votre décision. Le pied de page en donne la raison. Terminez ou annulez ce travail pour laisser passer la lecture suivante, ou cliquez sur **Actualiser le parc**.
 
-L’éditeur de présentation utilise les chiffres disponibles à son ouverture. Dans **Source et limites**, vérifiez le périmètre et les réserves du relevé. La projection et l’export ne relancent aucune requête. Pour actualiser un bilan, enregistrez la composition, revenez à la supervision, actualisez le parc et les rapports utiles, puis rouvrez la présentation.
+L’éditeur de présentation utilise les chiffres disponibles à son ouverture. Dans **Source et limites**, vérifiez le périmètre et les réserves du relevé. La projection et l’export ne relancent aucune requête. La projection reste possible si le profil refuse l’enregistrement. L’éditeur garde alors **Modifications à enregistrer**. Sur une diapositive exportée, un tableau ou un graphique qui n’affiche pas toutes les lignes l’indique, par exemple « Aperçu de 8 lignes sur 12 ». Pour actualiser un bilan, enregistrez la composition, revenez à la supervision, actualisez le parc et les rapports utiles, puis rouvrez la présentation.
 
 ## Mesures de l’annuaire et sondes
 

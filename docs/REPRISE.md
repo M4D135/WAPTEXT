@@ -1,15 +1,47 @@
-# Reprise de WAPTEXT 3.5-23
+# Reprise de WAPTEXT 3.5-24
 
-État du 30 décembre 2026. Repartir du tag `v3.5-23` ou de la branche `dev/console-3.5` après vérification de leur contenu. La branche principale conserve la référence 3.4-1. Les configurations privées restent hors des sources et des archives publiques. Lire [le relais](../RELAIS-CODEX.md), [la matrice](PARITE.md) et [la recette](RECETTE-WINDOWS.md).
+État du 30 décembre 2026. Repartir de la branche `dev/console-3.5` après vérification de son contenu. Le tag `v3.5-23` reste le point de comparaison de la 3.5-24. La branche principale conserve la référence 3.4-1. Les configurations privées restent hors des sources et des archives publiques. Lire [le relais](../RELAIS-CODEX.md), [la matrice](PARITE.md) et [la recette](RECETTE-WINDOWS.md).
 
 [Reprendre dans Claude Code](../RELAIS-CLAUDE-CODE.md) avec le contexte, les limites et les commandes de recette.
+
+## Vérifier la 3.5-24
+
+- Rejouer les onze contrôles AD avec `cargo test --locked directory::banc::recette` puis `node Tests/test-recette-ad.js`. Le [guide de l’annuaire](ANNUAIRE.md#rejouer-les-onze-contrôles-sur-un-annuaire-fictif) donne les variables et ce que chaque parcours prouve.
+- Le banc se trouve dans `Rust/src/directory/banc`. Il remplace les appels WinLDAP et Windows par un annuaire en mémoire, uniquement pendant les tests. Le code exécuté au-dessus est celui de la console. Pour un nouveau défaut, ajouter d’abord l’objet fictif et le refus attendu dans `recette/`, puis corriger.
+- Contrôler la lecture ciblée avec `Tests/test-lecture-ad.js`. Le résultat doit disparaître au changement de fiche, de compte, d’unité, de page et de réglage. Il ne doit figurer dans aucune copie ni aucun reçu.
+- Pour toute lecture qui paraît vide, vérifier le droit de lecture avant de conclure. Les règles partagées sont dans `Rust/src/directory/field.rs` et `Rust/src/directory/ldap/field.rs`. Un droit indéterminé s’annonce, un droit absent bloque.
+- Les identités de la connexion viennent de `tokenGroups` sur RootDSE. Microsoft n’en décrit pas le contenu pour AD DS. Sans **Tout le monde** et **Utilisateurs authentifiés** dans la réponse, la console répond « indéterminé ». À contrôler en premier sur un domaine de recette.
+- Garder les défauts du parc corrigés dans cette version. Chacun a été reproduit sur données fictives avant correction.
+
+| Défaut constaté | Comportement à conserver | Test |
+| --- | --- | --- |
+| Un refus avant l’envoi bloquait toute la vague | Le poste reste différé. Une demande déjà partie puis refusée bloque toujours. | `admin::tests::refusal_` |
+| Une erreur relevée après l’envoi restait « acceptée » | La demande passe à **Échec**, sans lever le blocage | `admin::campaign` |
+| Un lot interrompu ne disait pas quels postes avaient accepté | **Garder les autres postes** et rappel avant une seconde demande identique | `test-pilotage.js` |
+| L’actualisation automatique effaçait un travail en cours | Lecture reportée avec sa raison dans le pied de page. Une nouvelle page qui garde une saisie écoute `wxAutoRefresh`. La liste collée dans **Interventions** survit à toute nouvelle lecture. | `test-ciblage.js`, `test-campagne.js`, `test-supervision.js`, `test-permissions.js` |
+| Un changement de compte vidait le bilan des opérations | Seule une déconnexion volontaire le vide | `controller::tests::only_a_voluntary_logout` |
+| La console de commandes contournait une fonction désactivée | Les mêmes réglages valent pour les vues, la console et les appels directs | `controller::tests::console_and_direct_calls` |
+| Codes puis lieux ne donnaient pas le même résultat que lieux puis codes | Les deux ordres se rejoignent dans l’aperçu de la même session | `studio::locations` |
+| Un rattachement retiré revenait à l’import suivant | Un retrait, total ou partiel, est conservé | `studio::locations` |
+| Le siège recevait un code tiré de son nom malgré l’OU de ses postes | Le code lu sur les postes chargés est prioritaire | `settings::pack`, `studio::locations` |
+| Un accent, un tiret ou une ligne vide faisait refuser le fichier | Fiches reconnues, lignes vides ignorées, doublon nommé | `studio::locations` |
+| Un fichier maître refusé laissait croire que ses restrictions valaient encore | Encadré permanent avec la cause et la marche à suivre. Un fichier seulement illisible ou plus récent est à conserver. | `controller::tests::un_maitre_refuse`, `master::portable::tests`, `test-autosauvegarde.js` |
+| Un refus d’écriture passager perdait l’aperçu ou l’import | Aperçu conservé et confirmable de nouveau | `settings::tests`, `studio::locations` |
+| Un profil modifié dans une autre fenêtre laissait la session affichée connectée | La session se ferme avec sa cause, quelle que soit l’action. Un profil illisible un instant la laisse ouverte. | `controller::tests::un_profil_`, `test-connexion.js` |
+| Une donnée absente du relevé s’affichait à zéro | Un tiret, jamais un faux zéro. Un parc sans audit compte bien zéro audit en erreur et son bilan reste exportable. | `test-dashboard.js`, `test-supervision.js` |
+| Un refus d’écriture bloquait le changement de tableau et la projection | Tableau et projection restent consultables pendant la session, avec la cause du refus | `test-supervision.js`, `test-presentation.js` |
+| L’exemple « Postes hors ligne » de l’assistant ne trouvait aucun poste | Le texte rendu par WAPT est reconnu comme dans Postes | `test-assistant.js` |
+| Un export coupait des lignes sans le dire | Le nombre de lignes affichées et le total figurent sur la page | `presentation_export::tests` |
+
+- WAPTEXT Config compile une partie des sources de la console, dont `studio/locations/{glpi,headquarters,pattern,pesto}.rs`. Après toute modification de ces fichiers, lancer aussi `cargo test --locked` dans `Atelier`.
+- Pour tester un refus de fichier ou une écriture concurrente, `crate::master::dossier_portable` rejoue un test dans son propre processus, à côté d’un fichier maître fictif. Il ne touche ni au profil ni au dossier de l’utilisateur.
 
 ## Vérifier la 3.5-23
 
 - Rejouer les tests de `directory::account_edit`, `directory::leaf`, `domenia::retirement`, `domenia::workspace` et `domenia::desk::census`. Vérifier une révision modifiée, une réponse partielle et une extension absente du schéma.
 - Contrôler les départs depuis l’arbre et les fiches avec `test-arbre-ad.js` et `test-selection-ad.js`. Vérifier les réglages, les confirmations et la portée des reçus.
 - Sur un domaine de test isolé, vérifier le groupe principal, les groupes avec membres, les droits limités, les contrôleurs et leurs partenaires. Prévoir des objets jetables et des sauvegardes pour les essais de retrait.
-- Les limites des deux parcours partiels restent dans la [matrice](COUVERTURE-ANNUAIRE.md). Aucun test sur un domaine réel n’est attesté.
+- Les limites des deux parcours alors partiels restent dans la [matrice](COUVERTURE-ANNUAIRE.md). Aucun test sur un domaine réel n’est attesté.
 
 ## Vérifier la 3.5-22
 
@@ -20,7 +52,7 @@
 
 ## Annuaire et supervision
 
-La [matrice de couverture](COUVERTURE-ANNUAIRE.md) distingue 43 parcours acquis, 2 partiels et 2 hors périmètre. Conserver les protections et les confirmations par objet. Le contrôle du code ne vaut pas une recette avec des comptes délégués.
+La [matrice de couverture](COUVERTURE-ANNUAIRE.md) distingue 43 parcours acquis, 2 bornés par décision et 2 hors périmètre. Conserver les protections et les confirmations par objet. Le contrôle du code ne vaut pas une recette avec des comptes délégués.
 
 Les deux changements principaux sont les séries et les contrôles de reprise. Lors d’un test de non-régression, vérifier la suspension après réponse incertaine, le refus d’un GUID remplacé, la fermeture sans réutilisation d’un plan et le refus des fonctions désactivées. Côté lecture, vérifier les attributs après filtrage HTML, l’héritage des autorisations, les contrôleurs injoignables et les conflits de vues à l’import.
 

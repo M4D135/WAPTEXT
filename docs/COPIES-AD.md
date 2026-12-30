@@ -50,7 +50,7 @@ Ce second format échange la date, le nombre d’objets et les empreintes de cha
 3. Confirmez après vérification. La console contrôle à nouveau le fichier et la révision locale. La date la plus récente l’emporte par unité. À date égale, le constat local reste prioritaire. Les fiches et les dates de lecture de la copie restent intactes.
 4. **Préparer la relecture des écarts** propose les seules unités dont les empreintes divergent du constat retenu. Seule une lecture avec votre compte actualise les fiches. Pour transmettre le résultat, préparez un nouveau relevé. Chaque export est volontaire et laisse les fichiers précédents intacts.
 
-Si **Relevé précédent incompatible** apparaît, vérifiez l’horloge et la branche recensée. Une unité recréée sous la même racine suffit à empêcher la comparaison. La console suspend le décompte des écarts et l’export fusionné. **Préparer le relevé local seul** crée un fichier à partir de vos propres lectures et conserve l’ancien relevé sur ce poste. Pour reprendre la fusion, choisissez **Comparer un relevé** avec un fichier compatible. Vérifiez le remplacement proposé avant de confirmer.
+Si **Relevé précédent incompatible** apparaît, vérifiez l’horloge et la branche recensée. La rubrique s’ouvre d’elle-même dans ce cas pour que l’avertissement reste visible. Une unité recréée sous la même racine suffit à empêcher la comparaison. La console suspend le décompte des écarts et l’export fusionné. **Préparer le relevé local seul** crée un fichier à partir de vos propres lectures et conserve l’ancien relevé sur ce poste. Pour reprendre la fusion, choisissez **Comparer un relevé** avec un fichier compatible. Vérifiez le remplacement proposé avant de confirmer.
 
 ## Entretenir les sauvegardes
 
