@@ -1,6 +1,8 @@
 //! La page choisit un rang. Seule la liste lue par le moteur fournit l'identifiant.
 use super::*;
-use crate::directory::desk::{backup_enabled, backup_limit, is_safe_backup_id, MAX_BACKUPS};
+use crate::directory::desk::{
+    backup_days, backup_enabled, backup_limit, excess, is_safe_backup_id, MAX_BACKUPS,
+};
 
 const INVALID_BACKUP: &str =
     "Impossible de relire la liste des sauvegardes. Actualisez-la avant de restaurer.";
@@ -15,13 +17,27 @@ fn kind_label(entry: &Value) -> Result<&'static str, String> {
 }
 
 fn describe(entry: &Value) -> Result<String, String> {
-    Ok(format!(
+    if entry["kind"] == "unreadable" {
+        return Ok(format!(
+            "Illisible · {} à {} UTC · conservée hors rotation",
+            field(entry, "date"),
+            field(entry, "time")
+        ));
+    }
+    let mut label = format!(
         "{} · {} à {} UTC · révision {}",
         kind_label(entry)?,
         field(entry, "date"),
         field(entry, "time"),
         entry["revision"].as_u64().ok_or(INVALID_BACKUP)?
-    ))
+    );
+    if let (Some(copies), Some(objects)) = (entry["copies"].as_u64(), entry["objects"].as_u64()) {
+        let _ = write!(
+            label,
+            " · {copies} copie(s) · {objects} objets dans l’index actif"
+        );
+    }
+    Ok(label)
 }
 
 fn parse_settings(input: &Value) -> Result<(bool, usize), String> {
@@ -74,12 +90,21 @@ impl Desk {
         match op {
             "deskBackupSettings" => {
                 let (enabled, max) = parse_settings(input)?;
+                let days = if input.get("backupDays").is_none() {
+                    backup_days(doc)
+                } else {
+                    field(input, "backupDays")
+                        .parse::<u64>()
+                        .ok()
+                        .filter(|n| (1..=30).contains(n))
+                        .ok_or("Choisissez une cadence de 1 à 30 jours.")?
+                };
                 let status = if enabled { "activée" } else { "désactivée" };
                 self.pending = Some((
                     "deskBackupSettingsApply",
                     json!({
-                        "settings":{"enabled":enabled,"max":max},
-                        "preview":format!("Sauvegarde périodique {status}.\nConserver {max} sauvegardes au lieu de {limit}. Au prochain archivage, y compris automatique, les copies excédentaires les plus anciennes seront supprimées.")
+                        "settings":{"enabled":enabled,"max":max,"days":days},
+                        "preview":format!("Sauvegarde périodique {status}. Cadence de {days} jour(s) UTC à l’ouverture ou avant écriture.\nConserver {max} sauvegardes au lieu de {limit}. Au prochain archivage, y compris automatique, les copies excédentaires les plus anciennes seront supprimées.")
                     }),
                 ));
             }
@@ -113,12 +138,45 @@ impl Desk {
                     "Sauvegarde manuelle créée pour ce profil et ce compte.".into(),
                 ));
             }
+            "deskBackupTrim" => {
+                let entries = self.backups.as_deref().ok_or(INVALID_BACKUP)?;
+                let old = excess(entries, limit);
+                if old.is_empty() {
+                    return Err("Aucune sauvegarde en excédent.".into());
+                }
+                let mut preview=format!("Supprimer définitivement les {} sauvegardes suivantes ? Les {limit} plus récentes restent disponibles. Les fichiers illisibles sont conservés.",old.len());
+                for entry in old {
+                    let _ = write!(preview, "\n{}", describe(entry)?);
+                }
+                self.pending = Some((
+                    "deskBackupTrimApply",
+                    json!({"entries":entries,"preview":preview}),
+                ));
+            }
+            "deskBackupTrimApply" => {
+                let plan = consume(prior, op)?;
+                let entries = plan["entries"].as_array().ok_or(STALE)?;
+                let n = excess(entries, limit).len();
+                let result = read(
+                    &json!({"action":"DirectoryDesk","op":"backupTrim","expected":*rev,"entries":entries}),
+                )?;
+                if result["removed"] != n as u64 {
+                    return Err(INVALID_BACKUP.into());
+                }
+                return Ok((
+                    false,
+                    format!("{n} sauvegarde(s) excédentaire(s) retirée(s)."),
+                ));
+            }
             "deskBackupRestore" => {
                 let entry = self
                     .backups
                     .as_ref()
                     .and_then(|b| b.get(key(input).ok()?))
                     .ok_or(STALE)?;
+                if entry["kind"] == "unreadable" {
+                    return Err(INVALID_BACKUP.into());
+                }
                 let description = describe(entry)?;
                 self.pending = Some((
                     "deskBackupRestoreApply",
@@ -146,11 +204,12 @@ impl Desk {
                 self.detail = None;
                 self.page = 0;
                 self.text.clear();
-                return Ok((
-                    false,
+                let message = if restored["rotationPending"] == true {
+                    "Espace restauré et copie de protection créée. La rotation est incomplète. Consultez les sauvegardes en excédent."
+                } else {
                     "Espace restauré. L’état précédent figure dans les sauvegardes de protection."
-                        .into(),
-                ));
+                };
+                return Ok((false, message.into()));
             }
             _ => return Err(STALE.into()),
         }
@@ -162,12 +221,14 @@ pub(super) fn render(s: &mut String, doc: &Value, backups: Option<&[Value]>) {
     let enabled = backup_enabled(doc);
     let _ = write!(
         s,
-        r#"<section class="ad-backups stack"><h3>Sauvegardes locales</h3><p class="note">Les copies restent sur ce poste et dépendent du profil Windows, du compte et du périmètre. La sauvegarde périodique conserve l’état précédent lors du premier enregistrement de la journée UTC si aucune copie du jour n’existe.</p>
+        r#"<section class="ad-backups stack"><h3>Sauvegardes locales</h3><p class="note">Les copies restent sur ce poste et dépendent du profil Windows, du compte et du périmètre. À échéance, une copie est créée à la réouverture ou avant le premier enregistrement. Chaque sauvegarde décale la prochaine échéance. Aucun traitement quand la console est fermée.</p>
 <form class="actions"><label class="field">Sauvegarde périodique<select name="backupEnabled"><option value="false"{}>Désactivée</option><option value="true"{}>Activée</option></select></label>
+<label class="field">Intervalle en jours UTC<input type="number" name="backupDays" min="1" max="30" value="{}" required></label>
 <label class="field">Copies à conserver<input type="number" name="backupMax" min="1" max="{MAX_BACKUPS}" value="{}" required></label><button class="soft" data-op="deskBackupSettings">Vérifier le réglage</button></form>
 <div class="actions"><button class="soft" data-op="deskBackupCreate">Créer une sauvegarde</button><button class="outline" data-op="deskBackupList">Actualiser la liste</button></div>"#,
         if enabled { "" } else { " selected" },
         if enabled { " selected" } else { "" },
+        backup_days(doc),
         backup_limit(doc)
     );
     match backups {
@@ -176,7 +237,24 @@ pub(super) fn render(s: &mut String, doc: &Value, backups: Option<&[Value]>) {
         }
         Some([]) => s.push_str(r#"<p class="note">Aucune sauvegarde disponible.</p>"#),
         Some(entries) => {
+            let count = entries.iter().filter(|v| v["kind"] != "unreadable").count();
+            let bad = entries.len() - count;
+            let _ = write!(
+                s,
+                "<small>{count} sauvegarde(s) vérifiée(s) · {bad} illisible(s)</small>"
+            );
+            if count > backup_limit(doc) {
+                s.push_str(r#"<div><button class="outline" data-op="deskBackupTrim">Examiner les sauvegardes en excédent</button></div>"#);
+            }
             for (i, entry) in entries.iter().enumerate() {
+                if entry["kind"] == "unreadable" {
+                    let _ = write!(
+                        s,
+                        r#"<p class="ws-alert">{}</p>"#,
+                        e(&describe(entry).unwrap_or_default())
+                    );
+                    continue;
+                }
                 let _ = write!(
                     s,
                     r#"<div class="between"><span>{}</span><button class="outline" data-op="deskBackupRestore" data-key="{i}">Préparer la restauration</button></div>"#,
@@ -262,5 +340,86 @@ mod tests {
             .is_err());
         assert!(d.desk(&json!({"op":"backupCreate","expected":1})).is_err());
         assert_eq!(d.desk(&json!({"op":"backupList"})).unwrap(), json!([]));
+    }
+
+    #[test]
+    fn backup_interval_catches_up_once_before_any_profile_change() {
+        let mut state = State::default();
+        local(&mut state, json!({"op":"deskSettings"})).unwrap();
+        for bad in ["0", "31", "test"] {
+            assert!(local(&mut state,json!({"op":"deskBackupSettings","backupEnabled":"true","backupDays":bad,"backupMax":"4"})).is_err());
+        }
+        local(&mut state,json!({"op":"deskBackupSettings","backupEnabled":"true","backupDays":"7","backupMax":"4"})).unwrap();
+        local(&mut state, json!({"op":"deskBackupSettingsApply"})).unwrap();
+        assert_eq!(backup_days(&state.desk.doc), 7);
+        let rev = state.desk.rev;
+        assert!(state.desk.backups.as_ref().unwrap().is_empty());
+        let mut d = crate::directory::Directory::default();
+        d.desk_with_policy(&json!({"op":"load","catchUp":true}), false)
+            .unwrap();
+        d.desk(&json!({"op":"load"})).unwrap();
+        assert_eq!(d.desk(&json!({"op":"backupList"})).unwrap(), json!([]));
+        let mut reopened = State::default();
+        local(&mut reopened, json!({"op":"deskSettings"})).unwrap();
+        local(&mut reopened, json!({"op":"deskBackupList"})).unwrap();
+        assert_eq!(reopened.desk.rev, rev);
+        let saved = reopened.desk.backups.as_ref().unwrap();
+        assert_eq!(saved.len(), 1);
+        assert_eq!(saved[0]["kind"], "auto");
+        assert_eq!(saved[0]["revision"], rev.unwrap());
+    }
+    #[test]
+    fn trim_requires_current_list_and_confirmed_retention() {
+        let mut s = State::default();
+        local(&mut s, json!({"op":"deskSettings"})).unwrap();
+        for max in ["4", "1"] {
+            local(
+                &mut s,
+                json!({"op":"deskBackupSettings","backupEnabled":"false","backupMax":max}),
+            )
+            .unwrap();
+            local(&mut s, json!({"op":"deskBackupSettingsApply"})).unwrap();
+            if max == "4" {
+                for _ in 0..3 {
+                    local(&mut s, json!({"op":"deskBackupCreate"})).unwrap();
+                    local(&mut s, json!({"op":"deskBackupCreateApply"})).unwrap();
+                }
+            }
+        }
+        assert!(local(&mut s, json!({"op":"deskBackupTrimApply"})).is_err());
+        local(&mut s, json!({"op":"deskBackupTrim"})).unwrap();
+        let mut d = crate::directory::Directory::default();
+        let latest = d
+            .desk(&json!({"op":"backupCreate","expected":s.desk.rev}))
+            .unwrap();
+        assert!(local(&mut s, json!({"op":"deskBackupTrimApply"})).is_err());
+        local(&mut s, json!({"op":"deskBackupList"})).unwrap();
+        assert_eq!(s.desk.backups.as_ref().unwrap()[0]["id"], latest["id"]);
+        assert_eq!(s.desk.backups.as_ref().unwrap().len(), 1);
+        assert!(local(&mut s, json!({"op":"deskBackupTrim"})).is_err());
+    }
+    #[test]
+    fn manual_rotation_preserves_newest_without_advancing_revision() {
+        let mut d = crate::directory::Directory::default();
+        d.desk(
+            &json!({"op":"save","expected":0,"data":{"snapshots":[{"rows":[{"name":"TEST_OBJET_HORS_RESUME_418"}]}]}}),
+        )
+        .unwrap();
+        for _ in 0..3 {
+            d.desk(&json!({"op":"backupCreate","expected":1})).unwrap();
+        }
+        d.desk(&json!({"op":"save","expected":1,"data":{"backup":{"max":1}}}))
+            .unwrap();
+        let mut s = State::default();
+        let page = local(&mut s, json!({"op":"deskSettings"})).unwrap();
+        let html = field(&page, "html");
+        assert!(!html.contains("TEST_OBJET_HORS_RESUME_418"));
+        assert!(html.contains("deskBackupTrim"));
+        let latest = s.desk.backups.as_ref().unwrap()[0].clone();
+        assert_eq!(latest["objects"], 1);
+        local(&mut s, json!({"op":"deskBackupTrim"})).unwrap();
+        local(&mut s, json!({"op":"deskBackupTrimApply","entries":[]})).unwrap();
+        assert_eq!(s.desk.rev, Some(2));
+        assert_eq!(s.desk.backups.unwrap(), vec![latest]);
     }
 }

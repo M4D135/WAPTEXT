@@ -4,6 +4,7 @@ use super::*;
 const INVALID: &str = "Espace local illisible. Le fichier existant est conservé.";
 const STALE: &str = "L’espace local a changé. Rouvrez-le avant de modifier les relevés.";
 const LIMIT: usize = 4 * 1024 * 1024;
+const REMAINING_ACCOUNTS: &str = "remainingAccounts";
 pub(crate) const MAX_BACKUPS: usize = 30;
 
 #[cfg(any(test, not(windows)))]
@@ -75,13 +76,34 @@ pub(crate) fn backup_limit(data: &Value) -> usize {
     max.clamp(1, MAX_BACKUPS as u64) as usize
 }
 
+pub(crate) fn backup_days(data: &Value) -> u64 {
+    data["backup"]["days"].as_u64().unwrap_or(1).clamp(1, 30)
+}
+fn calendar_day(raw: &str) -> Option<time::Date> {
+    let mut parts = raw.split('-');
+    let year = parts.next()?.parse().ok()?;
+    let month = time::Month::try_from(parts.next()?.parse::<u8>().ok()?).ok()?;
+    let day = parts.next()?.parse().ok()?;
+    if parts.next().is_some() {
+        return None;
+    }
+    time::Date::from_calendar_date(year, month, day).ok()
+}
+fn covered(data: &Value, last: &str, today: &str) -> bool {
+    let (Some(a), Some(b)) = (calendar_day(last), calendar_day(today)) else {
+        return false;
+    };
+    (0..backup_days(data) as i64).contains(&(b - a).whole_days())
+}
 fn should_auto_backup(
     current: &Value,
     data: &Value,
     last_backup_day: Option<&str>,
     today: &str,
 ) -> bool {
-    backup_enabled(data) && !is_initial(current) && last_backup_day != Some(today)
+    backup_enabled(data)
+        && !is_initial(current)
+        && !last_backup_day.is_some_and(|last| covered(data, last, today))
 }
 
 fn require_current_revision(req: &Value, current: &Value) -> Result<()> {
@@ -252,16 +274,30 @@ fn parse_backup_name(name: &str, owner: &str) -> Option<BackupName> {
     })
 }
 
+// La progression d’une série ne doit jamais revenir à un état antérieur.
+// Les copies manuelles, automatiques et de protection l’excluent toutes.
+fn backup_document(document: &Value) -> Value {
+    let mut copy = document.clone();
+    if let Some(data) = copy["data"].as_object_mut() {
+        data.remove(REMAINING_ACCOUNTS);
+    }
+    copy
+}
+
 fn backup_wrapper(id: &str, date: &str, kind: &str, document: &Value) -> Value {
-    json!({"id": id, "date": date, "kind": kind, "revision": document["revision"], "document": document})
+    let mut wrapper =
+        json!({"version":1,"id": id, "date": date, "kind": kind, "revision": document["revision"]});
+    wrapper["document"] = backup_document(document);
+    wrapper
 }
 
 fn validate_backup_wrapper(wrapper: &Value, id: &str) -> Result<Value> {
-    if wrapper["id"].as_str() != Some(id) {
+    if wrapper["id"].as_str() != Some(id) || wrapper.get("version").is_some_and(|v| *v != 1) {
         return Err(INVALID.into());
     }
     let date = wrapper["date"].as_str().ok_or(INVALID)?;
-    if date.len() != 10
+    if calendar_day(date).is_none()
+        || date.len() != 10
         || date.as_bytes().get(4) != Some(&b'-')
         || date.as_bytes().get(7) != Some(&b'-')
     {
@@ -282,6 +318,48 @@ fn backup_metadata(id: &str, date: &str, time: &str, kind: &str, revision: u64) 
     json!({"id": id, "date": date, "time": time, "kind": kind, "revision": revision})
 }
 
+// Le navigateur ne fournit jamais une liste de fichiers à effacer. Avant le
+// premier retrait, recalculer la rotation depuis le profil et le relevé natif.
+pub(crate) fn excess(entries: &[Value], keep: usize) -> Vec<&Value> {
+    entries
+        .iter()
+        .filter(|v| v["kind"] != "unreadable")
+        .skip(keep.max(1))
+        .collect()
+}
+fn trim_plan(current: &Value, req: &Value, actual: &Value) -> Result<Vec<String>> {
+    require_current_revision(req, current)?;
+    if req["entries"] != *actual {
+        return Err(STALE.into());
+    }
+    let list = actual.as_array().ok_or(INVALID)?;
+    let mut unique = std::collections::BTreeSet::new();
+    if list.iter().any(|entry| {
+        entry["id"]
+            .as_str()
+            .is_none_or(|id| !is_safe_backup_id(id) || !unique.insert(id))
+    }) {
+        return Err(INVALID.into());
+    }
+    let old = excess(list, backup_limit(&current["data"]));
+    if old.is_empty() {
+        return Err(STALE.into());
+    }
+    old.into_iter()
+        .map(|v| {
+            v["id"]
+                .as_str()
+                .map(str::to_owned)
+                .ok_or_else(|| INVALID.into())
+        })
+        .collect()
+}
+fn summary(mut entry: Value, doc: &Value) -> Value {
+    let snapshots = &doc["data"]["snapshots"];
+    entry["copies"] = json!(snapshots.as_array().map_or(0, Vec::len));
+    entry["objects"] = json!(snapshots[0]["rows"].as_array().map_or(0, Vec::len));
+    entry
+}
 fn change(current: &Value, req: &Value) -> Data {
     let version = current["revision"].as_u64().ok_or(INVALID)?;
     if !current["data"].is_object() {
@@ -351,12 +429,15 @@ fn local_backup_list(state: &LocalState) -> Value {
         .iter()
         .rev()
         .map(|backup| {
-            backup_metadata(
-                &backup.id,
-                &backup.date,
-                &backup.time,
-                &backup.kind,
-                backup.document["revision"].as_u64().unwrap_or(0),
+            summary(
+                backup_metadata(
+                    &backup.id,
+                    &backup.date,
+                    &backup.time,
+                    &backup.kind,
+                    backup.document["revision"].as_u64().unwrap_or(0),
+                ),
+                &backup.document,
             )
         })
         .collect::<Vec<_>>();
@@ -376,7 +457,7 @@ fn create_local_backup(state: &mut LocalState, kind: &str, limit: usize) -> Resu
         date: date.clone(),
         time: time.clone(),
         kind: kind.to_string(),
-        document: state.document.clone(),
+        document: backup_document(&state.document),
     });
     state.last_backup_day = Some(date.clone());
     while state.backups.len() > limit {
@@ -416,6 +497,17 @@ fn restored_revision(current: &Value, mut restored: Value) -> Data {
         .and_then(|n| n.checked_add(1))
         .ok_or(INVALID)?;
     restored["revision"] = json!(n);
+    // Ignorer également une liste incluse par une ancienne version ou
+    // une autre source d’archives. Seul le document actif fait foi.
+    let data = restored["data"].as_object_mut().ok_or(INVALID)?;
+    if let Some(remaining) = current["data"].get(REMAINING_ACCOUNTS) {
+        data.insert(REMAINING_ACCOUNTS.to_string(), remaining.clone());
+    } else {
+        data.remove(REMAINING_ACCOUNTS);
+    }
+    if !valid_document(&restored) {
+        return Err("L’espace restauré et la progression en cours dépassent la capacité locale. Aucune modification.".into());
+    }
     Ok(restored)
 }
 
@@ -424,6 +516,7 @@ struct BackupFile {
     id: String,
     date: String,
     time: String,
+    written: Option<std::time::SystemTime>,
     path: std::path::PathBuf,
 }
 
@@ -456,6 +549,7 @@ fn scan_backup_files(dir: &std::path::Path, owner: &str) -> Result<Vec<BackupFil
             id: parsed.id,
             date: parsed.date,
             time: parsed.time,
+            written: metadata.modified().ok(),
             path,
         });
     }
@@ -463,19 +557,17 @@ fn scan_backup_files(dir: &std::path::Path, owner: &str) -> Result<Vec<BackupFil
         left.date
             .cmp(&right.date)
             .then_with(|| left.time.cmp(&right.time))
+            .then_with(|| left.written.cmp(&right.written))
             .then_with(|| left.id.cmp(&right.id))
     });
     Ok(files)
 }
 
 #[cfg(any(test, windows))]
-fn prune_backups_on_disk(
-    dir: &std::path::Path,
-    owner: &str,
-    limit: usize,
-    latest: &str,
-) -> Result<()> {
-    let files = scan_backup_files(dir, owner)?;
+fn prune_backups_on_disk(files: &[BackupFile], limit: usize, latest: &str) -> Result<()> {
+    if !files.iter().any(|file| file.id == latest) {
+        return Err(INVALID.into());
+    }
     if files.len() <= limit {
         return Ok(());
     }
@@ -496,10 +588,11 @@ fn prune_backups_on_disk(
 }
 
 #[cfg(windows)]
-fn has_backup_for_day_on_disk(dir: &std::path::Path, owner: &str, date: &str) -> Result<bool> {
+fn has_recent_backup(dir: &std::path::Path, owner: &str, data: &Value, date: &str) -> Result<bool> {
     Ok(scan_backup_files(dir, owner)?
         .iter()
-        .any(|file| file.date == date))
+        .rev()
+        .any(|file| covered(data, &file.date, date) && verified_backup(file, owner).is_ok()))
 }
 
 #[cfg(windows)]
@@ -519,11 +612,28 @@ fn load_backup_wrapper(path: &std::path::Path, owner: &str, expected_id: &str) -
 }
 
 #[cfg(windows)]
-fn load_backup_document(path: &std::path::Path, owner: &str, expected_id: &str) -> Result<Value> {
-    let wrapper = load_backup_wrapper(path, owner, expected_id)?;
-    Ok(wrapper["document"].clone())
+fn verified_backup(file: &BackupFile, owner: &str) -> Result<Value> {
+    let wrapper = load_backup_wrapper(&file.path, owner, &file.id)?;
+    if wrapper["date"].as_str() != Some(file.date.as_str())
+        || wrapper
+            .get("time")
+            .is_some_and(|value| value.as_str() != Some(file.time.as_str()))
+    {
+        return Err(INVALID.into());
+    }
+    Ok(wrapper)
 }
 
+#[cfg(windows)]
+fn rotate_verified(dir: &std::path::Path, owner: &str, limit: usize, latest: &str) -> Result<()> {
+    let mut files = scan_backup_files(dir, owner)?;
+    // Un fichier illisible ne remplace jamais une sauvegarde utilisable.
+    if files.len() > limit {
+        files.retain(|file| verified_backup(file, owner).is_ok());
+        prune_backups_on_disk(&files, limit, latest)?;
+    }
+    Ok(())
+}
 #[cfg(windows)]
 fn create_backup_on_disk(
     dir: &std::path::Path,
@@ -544,13 +654,21 @@ fn create_backup_on_disk(
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
             Err(_) => return Err(INVALID.into()),
         }
-        let wrapper = backup_wrapper(&id, &date, kind, document);
+        let mut wrapper = backup_wrapper(&id, &date, kind, document);
+        wrapper["time"] = json!(time);
         let sealed = encode(&wrapper, owner, crate::native::seal_directory)?;
         crate::profile::atomic_write(&path, sealed.as_bytes())?;
         if std::fs::read_to_string(&path).map_err(|_| INVALID)? != sealed {
             return Err(INVALID.into());
         }
-        prune_backups_on_disk(dir, owner, limit, &id)?;
+        // Une relecture protégée doit réussir avant la moindre rotation.
+        let check = load_backup_wrapper(&path, owner, &id)?;
+        if check != wrapper {
+            return Err(INVALID.into());
+        }
+        if kind != "safety" {
+            rotate_verified(dir, owner, limit, &id)?;
+        }
         return Ok(backup_metadata(
             &id,
             &date,
@@ -568,13 +686,19 @@ fn list_backups_on_disk(dir: &std::path::Path, owner: &str) -> Result<Value> {
     files.reverse();
     let mut result = Vec::new();
     for file in files {
-        if let Ok(wrapper) = load_backup_wrapper(&file.path, owner, &file.id) {
-            if let Some(revision) = wrapper["document"]["revision"].as_u64() {
-                let kind = wrapper["kind"].as_str().unwrap_or("manual");
-                result.push(backup_metadata(
-                    &file.id, &file.date, &file.time, kind, revision,
-                ));
-            }
+        if let Ok(wrapper) = verified_backup(&file, owner) {
+            let doc = &wrapper["document"];
+            let item = backup_metadata(
+                &file.id,
+                &file.date,
+                &file.time,
+                wrapper["kind"].as_str().ok_or(INVALID)?,
+                doc["revision"].as_u64().ok_or(INVALID)?,
+            );
+            result.push(summary(item, doc));
+        } else {
+            result
+                .push(json!({"id":file.id,"date":file.date,"time":file.time,"kind":"unreadable"}));
         }
     }
     Ok(json!(result))
@@ -596,12 +720,12 @@ fn restore_backup_on_disk(
         .into_iter()
         .find(|file| file.id == id)
         .ok_or(INVALID)?;
-    let restored = load_backup_document(&file.path, owner, &file.id)?;
+    let restored = verified_backup(&file, owner)?["document"].take();
     if !valid_document(&restored) {
         return Err(INVALID.into());
     }
-    let restored = restored_revision(current, restored)?;
-    create_backup_on_disk(
+    let mut restored = restored_revision(current, restored)?;
+    let safety = create_backup_on_disk(
         dir,
         owner,
         current,
@@ -613,6 +737,18 @@ fn restore_backup_on_disk(
     crate::profile::atomic_write(&path, sealed.as_bytes())?;
     if std::fs::read_to_string(&path).map_err(|_| INVALID)? != sealed {
         return Err(INVALID.into());
+    }
+    // Ne jamais retirer l’archive choisie avant la vérification de la restauration.
+    // Si la rotation échoue, l’état est déjà restauré. Ne pas inviter à recommencer.
+    if rotate_verified(
+        dir,
+        owner,
+        backup_limit(&current["data"]),
+        safety["id"].as_str().ok_or(INVALID)?,
+    )
+    .is_err()
+    {
+        restored["rotationPending"] = json!(true);
     }
     Ok(restored)
 }
@@ -632,7 +768,31 @@ fn desk_on_disk(config: &std::path::Path, owner: &str, req: &Value, maintenance:
         _ => return Err(INVALID.into()),
     };
     if req["op"] == "load" {
+        if maintenance && req["catchUp"] == true {
+            let data = &current["data"];
+            let today = today_key();
+            if should_auto_backup(&current, data, None, &today)
+                && !has_recent_backup(dir, owner, data, &today)?
+            {
+                create_backup_on_disk(dir, owner, &current, "auto", backup_limit(data))?;
+            }
+        }
         return Ok(current);
+    }
+    if req["op"] == "backupTrim" {
+        let ids = trim_plan(&current, req, &list_backups_on_disk(dir, owner)?)?;
+        let files = scan_backup_files(dir, owner)?;
+        let mut paths = Vec::new();
+        for id in &ids {
+            let file = files.iter().find(|f| &f.id == id).ok_or(STALE)?;
+            verified_backup(file, owner)?;
+            paths.push(&file.path);
+        }
+        for path in paths {
+            fs::remove_file(path)
+                .map_err(|_| "Nettoyage interrompu. Actualisez la liste des sauvegardes.")?;
+        }
+        return Ok(json!({"removed":ids.len()}));
     }
     if req["op"] == "backupList" {
         return list_backups_on_disk(dir, owner);
@@ -657,7 +817,7 @@ fn desk_on_disk(config: &std::path::Path, owner: &str, req: &Value, maintenance:
     let today = today_key();
     if maintenance
         && should_auto_backup(&current, &req["data"], None, &today)
-        && !has_backup_for_day_on_disk(dir, owner, &today)?
+        && !has_recent_backup(dir, owner, &req["data"], &today)?
     {
         create_backup_on_disk(dir, owner, &current, "auto", backup_limit(&req["data"]))?;
     }
@@ -678,7 +838,7 @@ impl Directory {
         if !maintenance
             && matches!(
                 req["op"].as_str(),
-                Some("backupCreate" | "backupList" | "backupRestore")
+                Some("backupCreate" | "backupList" | "backupRestore" | "backupTrim")
             )
         {
             return Err("Entretien désactivé dans la configuration.".into());
@@ -692,7 +852,22 @@ impl Directory {
                 let state = map.entry(owner).or_insert_with(LocalState::new);
                 let current = state.document.clone();
                 if req["op"] == "load" {
+                    if maintenance
+                        && req["catchUp"] == true
+                        && should_auto_backup(
+                            &current,
+                            &current["data"],
+                            state.last_backup_day.as_deref(),
+                            &today_key(),
+                        )
+                    {
+                        create_local_backup(state, "auto", backup_limit(&current["data"]))?;
+                    }
                     Ok(current)
+                } else if req["op"] == "backupTrim" {
+                    let ids = trim_plan(&current, req, &local_backup_list(state))?;
+                    state.backups.retain(|b| !ids.contains(&b.id));
+                    Ok(json!({"removed":ids.len()}))
                 } else if req["op"] == "backupList" {
                     Ok(local_backup_list(state))
                 } else if req["op"] == "backupCreate" {
@@ -803,7 +978,7 @@ mod tests {
             std::fs::write(path, []).unwrap();
         }
         assert!(scan_backup_files(&dir, "other").unwrap().is_empty());
-        prune_backups_on_disk(&dir, "test", 1, &latest).unwrap();
+        prune_backups_on_disk(&scan_backup_files(&dir, "test").unwrap(), 1, &latest).unwrap();
         let kept = scan_backup_files(&dir, "test").unwrap();
         assert_eq!(kept.len(), 1);
         assert_eq!(kept[0].id, latest);
@@ -854,6 +1029,104 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&config).unwrap(), "unchanged");
     }
 
+    #[cfg(windows)]
+    #[test]
+    fn unreadable_windows_backup_cannot_suppress_catch_up_or_displace_last_good_copy() {
+        let root = std::env::temp_dir().join(format!("waptext-test-{}", new_backup_id().unwrap()));
+        std::fs::create_dir(&root).unwrap();
+        struct Temp(std::path::PathBuf);
+        impl Drop for Temp {
+            fn drop(&mut self) {
+                let _ = std::fs::remove_dir_all(&self.0);
+            }
+        }
+        let _owned = Temp(root.clone());
+        let config = root.join("waptconsole.ini");
+        let run = |request: Value| desk_on_disk(&config, "test", &request, true);
+        let document = run(
+            json!({"op":"save","expected":0,"data":{"backup":{"enabled":true,"days":7,"max":1}}}),
+        )
+        .unwrap();
+        let (date, time) = now_date_time();
+        let corrupt = root.join(backup_file_name(
+            "test",
+            &date,
+            &time,
+            &new_backup_id().unwrap(),
+        ));
+        std::fs::write(&corrupt, b"incomplete").unwrap();
+        assert_eq!(run(json!({"op":"load","catchUp":true})).unwrap(), document);
+        assert_eq!(run(json!({"op":"load","catchUp":true})).unwrap(), document);
+        let entries = run(json!({"op":"backupList"})).unwrap();
+        let rows = entries.as_array().unwrap();
+        assert_eq!(rows.len(), 2);
+        assert!(rows.iter().any(|e| e["kind"] == "auto"));
+        assert!(rows.iter().any(|e| e["kind"] == "unreadable"));
+        assert!(run(json!({"op":"backupTrim","expected":1,"entries":rows})).is_err());
+        assert_eq!(std::fs::read(corrupt).unwrap(), b"incomplete");
+    }
+    #[test]
+    fn backups_exclude_the_series_checkpoint_in_both_stores() {
+        let original = json!({"revision":1,"data":{"list":[1],"remainingAccounts":{"rows":[{"account":"exemple"}]}}});
+        let expected = json!({"revision":1,"data":{"list":[1]}});
+        let mut state = LocalState::new();
+        state.document = original.clone();
+        for kind in ["manual", "auto", "safety"] {
+            create_local_backup(&mut state, kind, MAX_BACKUPS).unwrap();
+            assert_eq!(state.backups.last().unwrap().document, expected);
+            let id = "0123456789abcdef0123456789abcdef";
+            let wrapper = backup_wrapper(id, "2026-01-03", kind, &original);
+            assert_eq!(wrapper["document"], expected);
+            assert_eq!(validate_backup_wrapper(&wrapper, id).unwrap(), expected);
+        }
+        assert_eq!(state.document, original);
+    }
+
+    #[test]
+    fn restore_keeps_only_the_live_checkpoint_even_with_legacy_backups() {
+        let legacy = json!({"revision":1,"data":{"list":[1],"remainingAccounts":{"rows":[{"id":"a"},{"id":"b"}]}}});
+        for data in [
+            json!({"list":[2],"remainingAccounts":{"rows":[{"id":"b"}]}}),
+            json!({"list":[2],"remainingAccounts":null}),
+            json!({"list":[2]}),
+        ] {
+            let mut state = LocalState::new();
+            state.document = legacy.clone();
+            let first = create_local_backup(&mut state, "manual", MAX_BACKUPS).unwrap();
+            state.backups[0].document = legacy.clone();
+            state.document = json!({"revision":2,"data":data});
+            let restored =
+                restore_local_backup(&mut state, &json!({"expected":2,"backup":first["id"]}))
+                    .unwrap();
+            assert_eq!(restored["revision"], 3);
+            assert_eq!(restored["data"]["list"], json!([1]));
+            assert_eq!(
+                restored["data"].get("remainingAccounts"),
+                data.get("remainingAccounts")
+            );
+            let safety = state.backups.last().unwrap();
+            assert_eq!(safety.kind, "safety");
+            assert!(safety.document["data"].get("remainingAccounts").is_none());
+            // Une deuxième restauration d’une copie filtrée préserve aussi la progression.
+            let again = restored_revision(&restored, safety.document.clone()).unwrap();
+            assert_eq!(again["data"], data);
+        }
+    }
+
+    #[test]
+    fn restore_never_drops_the_active_checkpoint_to_make_space() {
+        let mut state = LocalState::new();
+        state.document = json!({"revision":1,"data":{"list":"x".repeat(LIMIT-16)}});
+        let first = create_local_backup(&mut state, "manual", MAX_BACKUPS).unwrap();
+        let live = json!({"revision":2,"data":{"remainingAccounts":{"rows":[{"id":"b"}]}}});
+        state.document = live.clone();
+        assert!(
+            restore_local_backup(&mut state, &json!({"expected":2,"backup":first["id"]})).is_err()
+        );
+        assert_eq!(state.document, live);
+        assert_eq!(state.backups.len(), 1);
+    }
+
     #[test]
     fn backup_wrapper_requires_matching_id_and_revision() {
         let document = json!({"revision": 3, "data": {"list": [1]}});
@@ -868,9 +1141,44 @@ mod tests {
             document
         );
         assert!(validate_backup_wrapper(&wrapper, "ffffffffffffffffffffffffffffffff").is_err());
+        let mut old = wrapper.clone();
+        old.as_object_mut().unwrap().remove("version");
+        validate_backup_wrapper(&old, "0123456789abcdef0123456789abcdef").unwrap();
+        old["version"] = json!(2);
+        assert!(validate_backup_wrapper(&old, "0123456789abcdef0123456789abcdef").is_err());
         let mut bad = wrapper.clone();
         bad["revision"] = json!(4);
         assert!(validate_backup_wrapper(&bad, "0123456789abcdef0123456789abcdef").is_err());
+    }
+    #[test]
+    fn backup_cadence_uses_complete_utc_dates_and_legacy_daily_defaults() {
+        let enabled = json!({"backup":{"enabled":true,"days":3}});
+        assert!(covered(&enabled, "2024-02-28", "2024-03-01"));
+        assert!(!covered(&enabled, "2024-02-28", "2024-03-02"));
+        assert!(!covered(&enabled, "2025-02-29", "2025-03-01"));
+        assert!(!covered(&enabled, "2026-01-02", "2026-01-01"));
+        assert!(covered(&enabled, "2025-12-31", "2026-01-01"));
+        assert!(!covered(
+            &json!({"backup":true}),
+            "2025-12-31",
+            "2026-01-01"
+        ));
+    }
+    #[test]
+    fn trim_never_uses_an_unreadable_copy_or_another_profiles_receipt() {
+        let current = json!({"revision":2,"data":{"backup":{"max":1}}});
+        let entries = json!([{"id":"a".repeat(32),"kind":"unreadable"},{"id":"b".repeat(32),"kind":"manual"},{"id":"c".repeat(32),"kind":"safety"}]);
+        let request = json!({"expected":2,"entries":entries});
+        assert_eq!(
+            trim_plan(&current, &request, &entries).unwrap(),
+            vec!["c".repeat(32)]
+        );
+        let mut changed = entries.clone();
+        changed[2]["id"] = json!("d".repeat(32));
+        assert!(trim_plan(&current, &request, &changed).is_err());
+        let mut tampered = request.clone();
+        tampered["expected"] = json!(1);
+        assert!(trim_plan(&current, &tampered, &entries).is_err());
     }
     #[test]
     fn automatic_backup_only_happens_on_the_first_save_of_the_day() {

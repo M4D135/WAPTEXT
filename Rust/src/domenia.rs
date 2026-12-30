@@ -20,6 +20,7 @@ mod relations;
 mod render;
 mod retirement;
 mod selection;
+mod timing;
 mod tree;
 mod workspace;
 pub(crate) use relations::account;
@@ -40,6 +41,27 @@ fn intervention_receipt(result: Data) -> Value {
     result.unwrap_or_else(|reason| {
         json!({"verified":false,"message":format!("{reason} Résultat à vérifier dans l’annuaire. Ne relancez pas la commande.")})
     })
+}
+
+fn date_ok(s: &str) -> bool {
+    if s.len() != 10 || !s.is_ascii() || s.as_bytes()[4] != b'-' || s.as_bytes()[7] != b'-' {
+        return false;
+    }
+    let (Ok(y), Ok(m), Ok(d)) = (
+        s[..4].parse::<i32>(),
+        s[5..7].parse::<u8>(),
+        s[8..].parse::<u8>(),
+    ) else {
+        return false;
+    };
+    let Ok(month) = time::Month::try_from(m) else {
+        return false;
+    };
+    let today = OffsetDateTime::now_utc()
+        .to_offset(time::UtcOffset::current_local_offset().unwrap_or(time::UtcOffset::UTC))
+        .date();
+    time::Date::from_calendar_date(y, month, d)
+        .is_ok_and(|date| y >= 1900 && date <= today && date.to_string() == s)
 }
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a str {
@@ -478,6 +500,7 @@ fn rows(mut data: Value, op: &str, base: &str) -> Result<(Vec<Value>, String), S
 
 #[derive(Default)]
 pub struct State {
+    timings: timing::Session,
     tab: &'static str,
     branches: Vec<Branch>,
     tree_page: usize,
@@ -492,6 +515,7 @@ pub struct State {
     detail: Option<Value>,
     membership: Option<Value>,
     link_batch: groups::LinkBatch,
+    primary_observations: groups::PrimaryObservations,
     retirement: Option<retirement::Report>,
     edit_plan: Option<account_edit::Draft>,
     recent_ous: BTreeMap<String, std::time::Instant>,
@@ -786,7 +810,7 @@ impl State {
         Ok(json!({"message":message,"verified":verified,"failed":failed}))
     }
 
-    pub fn run(
+    fn run_inner(
         &mut self,
         input: &Value,
         hosts: &[Value],
@@ -814,7 +838,10 @@ impl State {
                 response["message"] = json!(message);
             }
         }
-        if !matches!(op, "open" | "adRetireExport") {
+        if !matches!(
+            op,
+            "open" | "adRetireExport" | "adRetireDisable" | "adRetireUndo"
+        ) {
             self.retirement = None;
         }
         if !desk::handles(op) && op != "open" {
@@ -835,12 +862,23 @@ impl State {
             _ if self.selection.in_series() && !matches!(op, "open" | "clear") => {
                 response = self.series_action(input, query)?;
             }
+            "adCheckpointReview" | "adCheckpointRecall" | "adCheckpointForget" => {
+                response = self.checkpoint_control(input, query)?
+            }
             "adPick" | "adPickPage" | "adPickResults" | "adOnly" | "adUnpick" | "adPlanEnable"
             | "adPlanUnlock" | "adPlanExpiry" | "adPlanDisable" | "adPlanForceChange" => {
                 self.selection_action(input, &index)?
             }
             "adColumnsSave" | "adColumnsLoad" | "adColumnsUse" | "adColumnsDelete"
             | "adColumnsRestore" => response = self.columns_action(input, query)?,
+            "adTimingsClear" | "adTimingsExport" if self.tab == "history" => {
+                if op == "adTimingsClear" {
+                    self.timings.clear();
+                } else {
+                    response["export"] = json!(self.timings.report(false));
+                }
+            }
+            "adTimeline" => response = self.timeline(&desk::fetch(query)?.1)?,
             "adReport" => response = self.export_report(input, &index)?,
             "cancelEditPlan" => self.edit_plan = None,
             "adPrepareDraft" => self.prepare_draft(input, query)?,
@@ -863,7 +901,7 @@ impl State {
             }
             "clear" => {
                 *self = Self::default();
-                return self.run(&json!({"op":"open"}), hosts, selected, query);
+                return self.run_inner(&json!({"op":"open"}), hosts, selected, query);
             }
             "tree" | "treeToggle" | "treePage" | "treeFilter" | "treeFold" | "treeReveal"
             | "branch" => self.navigate_tree(op, input, query)?,
@@ -874,7 +912,8 @@ impl State {
                 }
             }
             "ldapSearch" | "ldapPreview" => self.ldap_search(input, query)?,
-            "adRetireUnit" | "adRetireAccount" | "adRetireExport" => {
+            "adRetireUnit" | "adRetireAccount" | "adRetireExport" | "adRetireDisable"
+            | "adRetireUndo" => {
                 response = self.retirement_action(input, &index, query)?;
             }
             "adLinkQueue" | "adLinkBoard" => response = self.links_action(input, query)?,
@@ -966,7 +1005,9 @@ impl State {
             }
             "detail" => self.details(query)?,
             "adPolicy" => self.account_policy(input, query)?,
+            "adPolicyCompare" => self.compare_policy(input)?,
             "adDelegation" => response["acl"] = self.read_delegation(input, query)?,
+            "adHealthCompare" => response["health"] = health::evidence::compare(input, query)?,
             "adHealth" => response["health"] = health::read(input, query)?,
             "nestedGroups" => self.nested_groups(input, query)?,
             "compareNested" => self.compare_nested(input, query)?,
@@ -1138,6 +1179,7 @@ impl State {
             _ => return Err("Commande de consultation inconnue.".into()),
         }
         response["html"] = json!(self.render(&index, selected, &response));
+        self.desk.timeline = None;
         if self.desk.loaded() {
             response["supervisionBridge"] = self.desk.supervision_bridge();
         }

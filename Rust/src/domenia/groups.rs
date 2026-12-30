@@ -1,9 +1,11 @@
 //! Les chemins sont relus à la demande et restent hors des relevés persistés.
 mod batch;
+mod primary;
 use super::*;
 use crate::directory::relation_in_scope;
 use crate::studio::escape as e;
 pub(super) use batch::LinkBatch;
+pub(super) use primary::PrimaryObservations;
 
 fn valid_paths(reply: &Value) -> bool {
     let (Some(direct), Some(paths)) = (reply["direct"].as_array(), reply["paths"].as_array())
@@ -87,7 +89,10 @@ impl State {
         }
         let detail = self.detail.as_mut().ok_or(STALE)?;
         detail["nested"] = Value::Null;
-        detail["nested"] = read_paths(&row, key, query)?;
+        self.primary_observations.forget(&row);
+        let reply = read_paths(&row, key, query)?;
+        self.primary_observations.record(&row, &reply);
+        detail["nested"] = reply;
         Ok(())
     }
 
@@ -104,6 +109,9 @@ impl State {
             out.push_str(r#"<form class="actions ad-explain"><label class="field fill"><span>Appartenance à un groupe précis</span><input type="search" name="lookup" maxlength="128" placeholder="Nom exact du groupe ou guid:…" autocomplete="off"></label><button class="outline" data-op="explainGroup">Expliquer le lien</button></form>"#);
         } else if row["kind"] == "group" {
             out.push_str(r#"<form class="actions ad-explain"><label class="field"><span>Membre</span><select name="targetKind"><option value="user">Utilisateur</option><option value="computer">Poste</option></select></label><label class="field fill"><span>Vérifier aussi le groupe principal</span><input type="search" name="lookup" maxlength="128" placeholder="Compte exact ou guid:…" autocomplete="off"></label><button class="outline" data-op="explainGroup">Expliquer le lien</button></form>"#);
+        }
+        if row["kind"] == "group" && self.recovery_object().is_some() {
+            self.primary_observations.panel(out, row, &self.groups);
         }
         let result = &row["nested"];
         if row["kind"] == "group" && result["explain"].is_object() {
@@ -348,6 +356,23 @@ mod tests {
                     "recherche transitive"
                 }));
                 assert_eq!(calls, 2);
+                assert!(html.contains(if primary {
+                    "Comptes ayant ce groupe principal · 1"
+                } else {
+                    "Comptes ayant ce groupe principal · 0"
+                }));
+                let filtered = s
+                    .run(
+                        &json!({"op":"groups","filter":"Essai"}),
+                        &[],
+                        &[],
+                        &mut no_read,
+                    )
+                    .unwrap();
+                assert_eq!(
+                    field(&filtered, "html").contains("Après filtre · 1"),
+                    primary
+                );
                 assert!(s.membership.is_none());
             }
         }

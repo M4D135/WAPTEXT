@@ -10,7 +10,7 @@ use super::{
 pub(crate) const LIMIT: usize = 6;
 pub(crate) const LEVELS: usize = 6;
 pub(super) const STALE: &str =
-    "La stratégie n’a pas pu être reliée à cette fiche. Relisez l’utilisateur.";
+    "La stratégie n’a pas pu être reliée à cette fiche. Relisez la fiche du compte.";
 
 fn target(req: &Value) -> Result<membership::Target<'_>> {
     permitted(false)?;
@@ -18,10 +18,27 @@ fn target(req: &Value) -> Result<membership::Target<'_>> {
         return Err(STALE.into());
     }
     let t = membership::target(&req["object"])?;
-    if t.kind != browse::Kind::User {
-        return Err(STALE.into());
+    match t.kind {
+        browse::Kind::Computer => permitted(true)?,
+        browse::Kind::User => (),
+        _ => return Err(STALE.into()),
     }
     Ok(t)
+}
+
+pub(crate) fn computer_in_scope(dn: &str, flags: u32) -> bool {
+    permitted(true).is_ok()
+        && browse::in_scope(dn, true)
+        && super::beneath(dn, &active().parent)
+        && account_type(browse::Kind::Computer, flags)
+}
+
+pub(super) fn account_type(kind: browse::Kind, flags: u32) -> bool {
+    flags & 0x0400_0000 == 0
+        && matches!(
+            (kind, flags & 0x3b00),
+            (browse::Kind::User, 0x200) | (browse::Kind::Computer, 0x1000)
+        )
 }
 
 pub(super) fn valid_pso(dn: &str) -> bool {
@@ -84,6 +101,7 @@ pub(super) fn rules(pso: bool, values: &[String; 5]) -> Value {
 
 #[derive(Debug, PartialEq)]
 pub(super) struct Link {
+    pub(super) id: String,
     pub(super) dn: String,
     pub(super) enabled: bool,
     pub(super) enforced: bool,
@@ -116,6 +134,7 @@ pub(super) fn links(mut raw: &str) -> Option<(Vec<Link>, bool)> {
         }
         let dn = format!("CN={{{id}}},CN=Policies,CN=System,{}", active().root);
         found.push(Link {
+            id: id.to_ascii_lowercase(),
             dn,
             enabled: matches!(options, "0" | "2"),
             enforced: matches!(options, "2" | "3"),
@@ -201,6 +220,22 @@ impl Directory {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn computer_policy_is_restricted_to_workstations_and_the_existing_detail_contract() {
+        use browse::Kind;
+        assert!(account_type(Kind::User, 0x200));
+        assert!(account_type(Kind::Computer, 0x1002));
+        for other in [0x200, 0x2000, 0x1200, 0x0400_1000, 0] {
+            assert!(!account_type(Kind::Computer, other));
+        }
+        let mut req = json!({"action":"DirectoryPolicy","object":{"id":"11111111-2222-4333-8444-555555555555",
+        "name":"Poste","account":"Poste$","kind":"computer","dn":format!("CN=Poste,{}",active().parent)}});
+        assert!(target(&req).is_ok());
+        req["object"]["account"] = json!("Utilisateur");
+        assert!(target(&req).is_err());
+        req["object"]["kind"] = json!("group");
+        assert!(target(&req).is_err());
+    }
     #[test]
     fn pso_absence_does_not_confirm_domain_defaults() {
         let dn = format!(

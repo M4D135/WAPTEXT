@@ -35,7 +35,10 @@ pub(crate) fn record_dns(uuid: &str, requested: &str, hosts: &[Value]) -> Res<St
         .iter()
         .filter(|h| crate::string(&h["uuid"]).trim().eq_ignore_ascii_case(uuid));
     let host = matches.next().ok_or(TARGET)?;
-    if matches.next().is_some() || crate::string(&host["uuid"]).trim() != uuid {
+    if matches.next().is_some()
+        || host["uuidIssue"].is_string()
+        || crate::string(&host["uuid"]).trim() != uuid
+    {
         return Err(TARGET.into());
     }
     let name = crate::string(&host["name"]).trim();
@@ -134,6 +137,11 @@ mod tests {
         assert_eq!(data["uuid"], "abc");
         assert!(hardware_request(&v, &[host()], 8).is_err());
         assert!(hardware_request(&v, &[], 7).is_err());
+        for issue in ["missing", "shared", "invalid"] {
+            let mut record = host();
+            record["uuidIssue"] = json!(issue);
+            assert!(hardware_request(&v, &[record], 7).is_err());
+        }
         for other in [
             json!({"uuid":"ABC","name":"PC-B"}),
             json!({"uuid":"def","name":"pc-wmi"}),

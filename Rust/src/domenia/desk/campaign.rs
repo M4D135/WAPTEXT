@@ -2,6 +2,7 @@
 //! dans la console, sans lancer de connexion ou de sonde sur une machine.
 use super::*;
 pub(super) mod cadence;
+pub(super) mod hardware;
 pub(super) mod queue;
 #[cfg(test)]
 mod workflows;
@@ -34,7 +35,7 @@ pub(super) fn inventory(index: &Index, ids: &[usize], uncertain: bool) -> String
     ]
     .iter()
     .filter_map(|(k, label)| {
-        let value = field(h, k);
+        let value = crate::queries::hardware::projected(h, k);
         (!value.is_empty())
             .then(|| format!("{label} · {}", value.chars().take(80).collect::<String>()))
     })
@@ -60,6 +61,9 @@ pub(super) fn details(s: &mut String, item: &Value, result: &Value, history: &[V
     if !summary.is_empty() {
         let _ = write!(s, "<pre>{}</pre>", e(summary));
     }
+    if item["kind"] == "computer" {
+        hardware::panel(s, id, history);
+    }
     for v in events {
         let _ = write!(
             s,
@@ -68,9 +72,9 @@ pub(super) fn details(s: &mut String, item: &Value, result: &Value, history: &[V
             if v["ok"] != true {
                 "À vérifier"
             } else if v["changed"] == true {
-                "Écart"
+                "Écart AD"
             } else {
-                "Identique"
+                "Fiche AD identique"
             },
             v["ms"].as_u64().unwrap_or_default()
         );

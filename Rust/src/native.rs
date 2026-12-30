@@ -86,7 +86,7 @@ fn validate_choice(kind: &str, name: &str) -> bool {
         "client" => lower == "wapt-get.exe",
         "masterJson" => lower == "waptext-master.json",
         "masterZip" => lower == "waptext-configuration.zip",
-        "sitesJson" | "adJson" | "linksJson" | "displayJson" => {
+        "sitesJson" | "adJson" | "linksJson" | "indexJson" | "displayJson" => {
             ext == Some("json") && lower.len() > 5
         }
         "ini" => lower == "waptserver.ini",
@@ -451,6 +451,7 @@ mod win {
                 | "sitesJson"
                 | "adJson"
                 | "linksJson"
+                | "indexJson"
                 | "displayJson"
                 | "pptx"
                 | "xlsx"
@@ -491,6 +492,7 @@ mod win {
             "html" => (w!("Exporter la présentation · HTML"), w!("*.html")),
             "xlsx" => (w!("Exporter la présentation · XLSX"), w!("*.xlsx")),
             "csv" => (w!("Exporter la présentation · CSV"), w!("*.csv")),
+            "indexJson" => (w!("Exporter les empreintes des unités"), w!("*.json")),
             "linksJson" => (w!("Exporter les affectations privées"), w!("*.json")),
             "adJson" => (w!("Exporter la bibliothèque d’annuaire"), w!("*.json")),
             "displayJson" => (w!("Exporter les réglages"), w!("*.json")),
@@ -539,6 +541,7 @@ mod win {
                 "html" => (w!("html"), w!("WAPTEXT-Supervision.html")),
                 "xlsx" => (w!("xlsx"), w!("WAPTEXT-Supervision.xlsx")),
                 "csv" => (w!("csv"), w!("WAPTEXT-Supervision.csv")),
+                "indexJson" => (w!("json"), w!("WAPTEXT-Index-AD.json")),
                 "linksJson" => (w!("json"), w!("WAPTEXT-Affectations.json")),
                 "adJson" => (w!("json"), w!("WAPTEXT-Annuaire.json")),
                 "displayJson" => (w!("json"), w!("WAPTEXT-Affichage.json")),
@@ -570,6 +573,7 @@ mod win {
                 | "sitesJson"
                 | "adJson"
                 | "linksJson"
+                | "indexJson"
                 | "displayJson"
                 | "pptx"
                 | "xlsx"
@@ -642,6 +646,7 @@ mod win {
                         | "sitesJson"
                         | "adJson"
                         | "linksJson"
+                        | "indexJson"
                         | "displayJson"
                         | "pptx"
                         | "xlsx"
@@ -708,6 +713,7 @@ mod win {
                 | "sitesJson"
                 | "adJson"
                 | "linksJson"
+                | "indexJson"
                 | "displayJson"
                 | "pptx"
                 | "xlsx"

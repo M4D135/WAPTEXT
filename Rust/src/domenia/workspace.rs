@@ -246,9 +246,10 @@ impl State {
         }
         let current = self.detail.as_ref().ok_or(STALE)?;
         let correct=match field(r,"operation"){
-            "userMove"=>return Ok("Fiche relue. Contrôlez l’unité actuelle et son identité dans l’arbre. Aucune commande relancée.".into()),
+            "userMove"|"groupMove"=>return Ok("Fiche relue. Contrôlez l’unité actuelle et son identité dans l’arbre. Aucune commande relancée.".into()),
             "accountDisable"=>current["enabled"]==false,
             "accountForceChange"=>current["mustChange"]==true,
+            "accountEnforceExpiry"=>current["pwdNever"]==false,
             "accountExpiry"|"directoryEdit"=>return Ok("Fiche relue. Contrôlez le champ demandé. Sa valeur n’est pas conservée dans le reçu.".into()),
             "accountEnable"=>current["enabled"]==true,
             "accountUnlock"=>current["locked"]==false,
@@ -408,6 +409,8 @@ impl State {
                 (_, "Move") => "Déplacement",
                 (_, "Rename") => "Renommage",
                 (_, "userMove") => "Déplacement de l’utilisateur",
+                (_, "groupMove") => "Déplacement du groupe de distribution",
+                (_, "accountEnforceExpiry") => "Rétablissement de l’expiration du mot de passe",
                 (_, "accountDisable") => "Désactivation",
                 (_, "accountExpiry") => "Expiration du compte",
                 (_, "accountForceChange") => "Changement obligatoire du mot de passe",
@@ -507,7 +510,7 @@ impl State {
             if role == "search" {
                 button(out, "reopenSearch", "Relire et reprendre")
             } else {
-                if matches!(field(r,"operation"),"ouCreate"|"ouDelete") {
+                if matches!(field(r, "operation"), "ouCreate" | "ouDelete") {
                     out.push_str(
                         "<small>Actualisez l’unité parente pour contrôler le résultat.</small>",
                     );

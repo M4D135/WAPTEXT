@@ -15,6 +15,8 @@ enum Operation {
     Rename,
     Move,
     UserMove,
+    GroupMove,
+    AccountEnforceExpiry,
     DirectoryEdit,
     AccountDisable,
     AccountExpiry,
@@ -56,6 +58,8 @@ impl Operation {
             "Studio" if req["module"] == "Annuaire" && req["form"].as_object()?.len() == 1 => {
                 match req["form"]["op"].as_str()? {
                     "userMove" => Self::UserMove,
+                    "groupMove" => Self::GroupMove,
+                    "accountEnforceExpiry" => Self::AccountEnforceExpiry,
                     "directoryEdit" => Self::DirectoryEdit,
                     "accountDisable" => Self::AccountDisable,
                     "accountExpiry" => Self::AccountExpiry,
@@ -87,6 +91,8 @@ impl Operation {
             Self::Rename
             | Self::Move
             | Self::UserMove
+            | Self::GroupMove
+            | Self::AccountEnforceExpiry
             | Self::DirectoryEdit
             | Self::AccountDisable
             | Self::AccountExpiry
@@ -111,6 +117,8 @@ impl Operation {
             Self::Rename => "Renommage",
             Self::Move => "Rangement OU",
             Self::UserMove => "Déplacement d’un utilisateur AD",
+            Self::GroupMove => "Déplacement d’un groupe de distribution AD",
+            Self::AccountEnforceExpiry => "Rétablissement de l’expiration du mot de passe AD",
             Self::DirectoryEdit => "Correction de fiche AD",
             Self::AccountDisable => "Désactivation de compte AD",
             Self::AccountExpiry => "Expiration du compte AD",
@@ -141,8 +149,8 @@ impl Operation {
             Self::Rename => {
                 "Relire le nom et l’unité dans l’annuaire. Prévoir séparément le redémarrage."
             }
-            Self::Move | Self::UserMove => "Comparer l’unité effective à la destination attendue.",
-            Self::DirectoryEdit | Self::AccountDisable | Self::AccountExpiry | Self::AccountForceChange =>
+            Self::Move | Self::UserMove | Self::GroupMove => "Comparer l’unité effective à la destination attendue.",
+            Self::DirectoryEdit | Self::AccountDisable | Self::AccountExpiry | Self::AccountForceChange | Self::AccountEnforceExpiry =>
                 "Vérifier le reçu et la valeur sur la fiche après réplication avant toute autre intervention.",
             Self::OuCreate | Self::OuDelete => "Relire la branche parente pour contrôler l’unité.",
             Self::AccountEnable => "Relire la fiche dans l’annuaire et contrôler l’activation du compte.",
@@ -278,13 +286,11 @@ fn classify(op: Operation, data: Option<&Value>) -> (Outcome, String) {
         Move if d["Moved"] == true && d["Confirmed"] != false => {
             (Verified, "Destination et identité relues dans l’annuaire.")
         }
-        UserMove | DirectoryEdit | AccountDisable | AccountExpiry | AccountForceChange
-        | OuCreate | OuDelete | AccountEnable | AccountUnlock | GroupCreate | GroupDelete
-        | GroupAdd | GroupRemove | PasswordChange | PasswordReset => match (
-            d["verified"].as_bool(),
-            d["failed"].as_bool(),
-        ) {
-            (Some(true), Some(false)) if op == UserMove => {
+        UserMove | GroupMove | DirectoryEdit | AccountDisable | AccountExpiry
+        | AccountForceChange | AccountEnforceExpiry | OuCreate | OuDelete | AccountEnable
+        | AccountUnlock | GroupCreate | GroupDelete | GroupAdd | GroupRemove | PasswordChange
+        | PasswordReset => match (d["verified"].as_bool(), d["failed"].as_bool()) {
+            (Some(true), Some(false)) if matches!(op, UserMove | GroupMove) => {
                 (Verified, "Identité et unité de destination vérifiées.")
             }
             (Some(true), Some(false)) if op == OuDelete => (
@@ -297,7 +303,11 @@ fn classify(op: Operation, data: Option<&Value>) -> (Outcome, String) {
             (Some(true), Some(false))
                 if matches!(
                     op,
-                    DirectoryEdit | AccountDisable | AccountExpiry | AccountForceChange
+                    DirectoryEdit
+                        | AccountDisable
+                        | AccountExpiry
+                        | AccountForceChange
+                        | AccountEnforceExpiry
                 ) =>
             {
                 (Verified, "Identité et valeur relues après modification.")

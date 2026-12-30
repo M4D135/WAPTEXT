@@ -1,5 +1,88 @@
 ;(()=>{
  'use strict';
+ // La fiche, jamais son nom ou son UUID, est la référence pour ouvrir un
+ // diagnostic. Les regroupements ne sont valables que pour ce relevé.
+ const labels={all:'UUID à vérifier',missing:'UUID manquant',shared:'UUID partagé',invalid:'UUID invalide'};
+ const advice={
+  missing:'Contrôlez l’enregistrement de l’agent et la remontée de son UUID dans WAPT.',
+  shared:'Comparez les noms DNS et les derniers contacts, puis vérifiez l’identité de chaque agent dans WAPT.',
+  invalid:'Vérifiez la valeur de l’identifiant et sa cohérence dans la fiche WAPT.'
+ };
+ const cache=new WeakMap(),num=n=>n.toLocaleString('fr-FR');
+ const key=h=>String(h?.uuid??'').trim().toLowerCase().replace(/^\{(.*)\}$/,'$1').trim();
+ function audit(data){
+  if(cache.has(data))return cache.get(data);
+  const hosts=data.hosts.filter(h=>h&&typeof h==='object'&&!Array.isArray(h));
+  const result={all:[],missing:[],shared:[],invalid:[],reasons:new Map(),groups:new Map()};
+  // Les réponses natives portent le verdict du lecteur. Sur un relevé plus
+  // ancien, reconstituer les groupes sans accepter une cible supplémentaire.
+  const native=typeof data.warningWithoutUuid==='string'||hosts.some(h=>h.uuidIssue);
+  const counts=new Map();
+  if(!native)for(const h of hosts){const id=key(h);counts.set(id,(counts.get(id)||0)+1)}
+  for(const h of hosts){
+   const id=key(h),raw=String(h.uuid??'').trim();
+   const issue=native?h.uuidIssue:
+    h.uuid!=null&&typeof h.uuid!=='string'?'invalid':
+    !id||id==='00000000-0000-0000-0000-000000000000'||id==='00000000000000000000000000000000'?'missing':
+    counts.get(id)>1?'shared':
+    id==='ffffffff-ffff-ffff-ffff-ffffffffffff'||Array.from(raw).length>255||!/^[\p{L}\p{N}_.:-]+$/u.test(raw)||!/[\p{L}\p{N}]/u.test(raw)?'invalid':'';
+   if(!Object.hasOwn(advice,issue))continue;
+   result.reasons.set(h,issue);result[issue].push(h);result.all.push(h);
+   if(issue==='shared'&&!result.groups.has(id))result.groups.set(id,result.groups.size+1)
+  }
+  cache.set(data,result);return result
+ }
+ function banner(out,data,view,current=''){
+  out.replaceChildren();
+  const report=audit(data),n=report.all.length;
+  const text=String((n?data.warningWithoutUuid:null)??data.warning??'').trim();
+  out.hidden=!text&&!n;
+  if(text)out.append(document.createTextNode(text));
+  if(!n)return;
+  const bar=el('div','uuid-alert'),multiple=n>1;
+  const choose=(reason,title)=>{
+   const b=el('button','link',title);
+   b.type='button';b.dataset.uuidFilter=reason;
+   b.title=reason==='all'?'Afficher uniquement les fiches concernées dans Postes':advice[reason];
+   if(view==='postes')b.setAttribute('aria-pressed',String(current===reason));
+   b.disabled=window.wxFeatures?.can('Postes')===false;
+   b.onclick=()=>{
+    if(window.wxBusy?.())return;
+    if(!window.wxPostes?.focusUuid?.(data,reason))window.wxNotice?.('Le relevé a changé. Consultez le dernier contrôle dans Postes.','warn')
+   };
+   bar.append(b)
+  };
+  choose('all','Voir '+(multiple?'les '+num(n)+' fiches':'la fiche')+' avec UUID à vérifier');
+  if(view==='postes'){
+   for(const issue of Object.keys(advice))if(report[issue].length)choose(issue,labels[issue]+' · '+num(report[issue].length));
+  }else{
+   const counts=Object.keys(advice).filter(k=>report[k].length).map(k=>{
+    const amount=report[k].length;
+    return num(amount)+' '+labels[k].slice(5)+(amount>1?'s':'')
+   });
+   bar.append(el('span','',counts.join(' · ')))
+  }
+  out.append(bar);
+  if(view==='postes'&&current){
+   const help=Object.keys(advice).filter(k=>report[k].length&&(current==='all'||current===k)).map(k=>advice[k]);
+   out.append(el('small','uuid-help',help.join(' ')+' Actualisez le parc après correction. Les détails par UUID restent bloqués sur ces fiches.'))
+  }
+ }
+ function describe(report,h){
+  const reason=report.reasons.get(h);
+  return reason?labels[reason]+(reason==='shared'&&report.groups.size>1?' · groupe '+report.groups.get(key(h)):''):''
+ }
+ window.wxUuid={audit,banner,describe,labels};
+ document.head.append(el('style','',[
+  '.uuid-alert{display:flex;flex-wrap:wrap;align-items:center;gap:3px 12px;max-width:100%;font-size:12px}',
+  '.uuid-alert button.link{min-height:26px;padding:2px 6px;white-space:normal;font-size:12px;text-align:left}',
+  '.uuid-alert button.link[aria-pressed=true]{background:var(--wx-soft,#eff6ff);box-shadow:inset 0 0 0 1px currentColor}',
+  '.uuid-help{display:block;font-size:12px;line-height:1.5;margin-top:3px;white-space:normal}',
+  '#machines .pc-uuid-issue{font-weight:600;color:var(--wx-warn,#90530c)}#machines .pc-uuid-issue small{display:block;max-width:26em;font-weight:400;white-space:normal;overflow-wrap:anywhere;color:var(--ink)}'
+ ].join('\n')))
+})();
+;(()=>{
+ 'use strict';
  if(window.wxSource)return;
  let connection=null,sso=false,nativeAction=null;
  window.wxAdmin={
@@ -356,6 +439,7 @@
    });b.dataset.key=field;headers.append(b)
   }
   $('pkgRows').append(headers);
+  if(!r.length)$('pkgRows').append(el('p','note',hostRows.length?'Aucun résultat pour cette recherche.':hostType==='software'?'Aucun logiciel communiqué dans le dernier inventaire WAPT.':'Aucune ligne communiquée par WAPT.'));
   const fragment=document.createDocumentFragment();
   for(const item of r){
    const line=el('div','between'),left=el('div');left.append(el('strong','',item.name||'Sans nom'));
@@ -469,18 +553,26 @@
  for(const [id,type] of Object.entries({hostPackages:'host',hostSoftware:'software',hostUpdates:'updates'})) $(id).onclick=()=>hosts(()=>{
   const match=findHost();
   if(match.length!==1||!match[0].uuid){notice('Sélectionnez une fiche WAPT unique disposant d’un UUID.','warn');return}
+  if(wxUuid.audit(snapshot).reasons.has(match[0])){notice('UUID à vérifier dans Postes. La lecture par UUID reste bloquée.','warn');return}
   hide('hostApps',true);$('hostSearch').value='';hostRows=[];$('pkgRows').replaceChildren();
   const expected=match[0],source=snapshot;
   run(type,expected.uuid,data=>{
    const current=findHost();
    if(snapshot!==source||current.length!==1||current[0]!==expected||(data.uuid&&data.uuid!==expected.uuid))return;
-   hostType=type;sortKey='name';sortSign=1;hostRows=data.packages||[];drawHost()
+   hostType=type;sortKey='name';sortSign=1;hostRows=data.packages||[];
+   if(type==='software'&&hostRows.length){
+    const total=hostRows.length;
+    hostRows=hostRows.filter(row=>String(row?.name||'').trim());
+    if(!hostRows.length){notice('Inventaire logiciel illisible. WAPT n’a fourni aucun nom exploitable.','error');return}
+    if(total!==hostRows.length)notice('Inventaire logiciel partiel. Certaines lignes n’ont aucun nom exploitable.','warn')
+   }
+   drawHost()
   })
  });
  const uuidKey=value=>lower(value).replace(/^\{(.+)\}$/,'$1');
  function hostIndex(host){
   const key=uuidKey(host?.uuid),rows=byName();
-  if(!key||key==='00000000-0000-0000-0000-000000000000'||!snapshot?.revision)return -1;
+  if(!key||key==='00000000-0000-0000-0000-000000000000'||!snapshot?.revision||wxUuid.audit(snapshot).reasons.has(host))return -1;
   const i=rows.indexOf(host);
   return i>=0&&!rows.some((h,j)=>i!==j&&uuidKey(h.uuid)===key)?i:-1
  }

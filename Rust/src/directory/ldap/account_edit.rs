@@ -189,12 +189,19 @@ fn read_target(
     if t.kind == Kind::Group {
         filter.push_str("(!(memberOf=*))");
         keys.extend(["groupType", "memberOf"]);
+        if p.destination.is_some() {
+            filter.push_str("(!(member=*))(!(servicePrincipalName=*))");
+            keys.extend(["member", "systemFlags"]);
+        }
     } else {
         if t.kind == Kind::User {
             filter.push_str("(!(servicePrincipalName=*))");
             keys.push("userPrincipalName");
         }
         keys.extend(["userAccountControl", "primaryGroupID", "tokenGroups"]);
+        if p.normalizing {
+            keys.push("pwdLastSet");
+        }
     }
     if p.attribute != "name" && !keys.contains(&p.attribute) {
         keys.push(p.attribute)
@@ -202,7 +209,8 @@ fn read_target(
     if after && p.after()?.is_empty() {
         filter.push_str(&format!("(!({}=*))", p.attribute))
     }
-    membership::read(session, t, check, &keys, &filter, |entry, sid| {
+    let mut group_rid = None;
+    let values = membership::read(session, t, check, &keys, &filter, |entry, sid| {
         if !after
             && (!membership::delegated(entry, p.attribute)?
                 || p.destination.is_some()
@@ -212,11 +220,22 @@ fn read_target(
             return Err(DENIED.into());
         }
         if t.kind == Kind::Group {
-            guards::ordinary_group(
+            let group_type = guards::ordinary_group(
                 &entry.get("groupType")?,
                 entry.bytes("memberOf")?.is_some(),
                 true,
             )?;
+            if let Some(dest) = &p.destination {
+                let system_flags = entry.get("systemFlags")?;
+                if dest.distribution != Some(group_type)
+                    || !matches!(group_type, 2 | 4 | 8)
+                    || entry.bytes("member")?.is_some()
+                    || !matches!(system_flags.as_str(), "" | "0")
+                {
+                    return Err("Seul un groupe de distribution vide, ordinaire et sans parent peut être déplacé.".into());
+                }
+                group_rid = Some(u32::from_le_bytes(sid[24..].try_into().map_err(|_| STALE)?));
+            }
         } else {
             operator.protect(entry, t)?;
             let primary = entry.get("primaryGroupID")?;
@@ -226,13 +245,19 @@ fn read_target(
                 .map_err(|_| STALE)?;
             // Après la désactivation seul ce bit peut avoir changé. La comparaison
             // complète de l’attribut reste obligatoire dans verify().
-            let mask = if after && p.attribute == "userAccountControl" {
+            let mask = if after && p.attribute == "userAccountControl" && !p.normalizing {
                 2
             } else {
                 0
             };
             guards::ordinary_account(t.kind, &(flags & !mask).to_string(), &primary)?;
             membership::check_token(entry, &sid, primary.parse().map_err(|_| STALE)?)?;
+            if p.normalizing
+                && (super::super::recovery::filetime(&entry.get("pwdLastSet")?).is_none()
+                    || !after && !super::super::account_edit::expiry_normalization(flags))
+            {
+                return Err("La stratégie ou l’état du mot de passe ne permet pas de retirer cette exemption.".into());
+            }
             if p.attribute == "pwdLastSet" && flags & (0x10000 | 0x40000 | 0x40) != 0 {
                 return Err(
                     "La stratégie de ce compte ne permet pas d’imposer ce changement ici.".into(),
@@ -240,7 +265,37 @@ fn read_target(
             }
         }
         Ok((entry.get(p.attribute)?, usn(entry)?))
-    })
+    })?;
+    if let Some(rid) = group_rid {
+        if exists(
+            session,
+            &active().scope,
+            &format!("(primaryGroupID={rid})"),
+            LDAP_SCOPE_SUBTREE,
+            check,
+        )? {
+            return Err("Groupe principal d’un compte. Déplacement refusé.".into());
+        }
+        // La recherche du groupe principal parcourt le périmètre géré.
+        // Ne pas retenir une fiche qui a changé pendant cette lecture.
+        one(
+            session,
+            t.dn,
+            "(&(objectCategory=group)(!(member=*))(!(memberOf=*)))",
+            &["objectGUID", "distinguishedName", "uSNChanged"],
+            check,
+            |entry| {
+                if browse::guid(entry.guid()?) != t.id
+                    || entry.dn()? != t.dn
+                    || usn(entry)? != values.1
+                {
+                    return Err(STALE.into());
+                }
+                Ok(())
+            },
+        )?;
+    }
+    Ok(values)
 }
 
 fn link(session: &Session, p: &Plan<'_>, check: &Check, after: bool) -> Result<(String, String)> {
@@ -258,17 +313,22 @@ fn link(session: &Session, p: &Plan<'_>, check: &Check, after: bool) -> Result<(
             return Err("Nom déjà présent dans l’unité de destination.".into());
         }
         if exists(session, p.dn, "(objectClass=*)", LDAP_SCOPE_ONELEVEL, check)? {
-            return Err("Ce compte contient des objets enfants. Déplacement bloqué.".into());
+            return Err("Cet objet contient des enfants. Déplacement bloqué.".into());
         }
-        super::group_lifecycle::protection(session, p.dn, p.id, Kind::User, check).map_err(
-            |error| {
-                if error == browse::CANCELLED {
-                    error
-                } else {
-                    "Compte protégé ou autorisations illisibles. Aucun déplacement.".into()
-                }
-            },
-        )?;
+        super::group_lifecycle::protection(
+            session,
+            p.dn,
+            p.id,
+            p.object.as_ref().ok_or(STALE)?.kind,
+            check,
+        )
+        .map_err(|error| {
+            if error == browse::CANCELLED {
+                error
+            } else {
+                "Objet protégé ou autorisations illisibles. Aucun déplacement.".into()
+            }
+        })?;
     }
     one(
         session,
@@ -284,7 +344,12 @@ fn link(session: &Session, p: &Plan<'_>, check: &Check, after: bool) -> Result<(
             if browse::guid(e.guid()?) != dest.id || e.dn()? != dest.dn {
                 return Err(STALE.into());
             }
-            if !after && !can_create(e, "user")? {
+            let class = if dest.distribution.is_some() {
+                "group"
+            } else {
+                "user"
+            };
+            if !after && !can_create(e, class)? {
                 return Err(DENIED.into());
             }
             Ok((dest.dn.to_owned(), dest.id.to_owned()))
@@ -364,18 +429,20 @@ fn verify(
     }
     parent(session, p, &check, false)?;
     let dn = format!("OU={},{}", p.name, p.dn);
+    let mut keys = vec![
+        "objectGUID",
+        "distinguishedName",
+        "ou",
+        "description",
+        "uSNCreated",
+        "uSNChanged",
+    ];
+    keys.extend(p.address.iter().map(|(_, attr, _)| *attr));
     one(
         session,
         &dn,
         "(objectClass=organizationalUnit)",
-        &[
-            "objectGUID",
-            "distinguishedName",
-            "ou",
-            "description",
-            "uSNCreated",
-            "uSNChanged",
-        ],
+        &keys,
         &check,
         |e| {
             let id = browse::guid(e.guid()?);
@@ -385,6 +452,11 @@ fn verify(
                 || e.get("description")? != p.value
             {
                 return Err(STALE.into());
+            }
+            for &(_, attr, text) in &p.address {
+                if e.get(attr)? != text {
+                    return Err(STALE.into());
+                }
             }
             let created_stamp = e
                 .get("uSNCreated")
@@ -441,6 +513,7 @@ pub(in crate::directory) fn run(
         if !p.value.is_empty() {
             attrs.push(("description", p.value))
         }
+        attrs.extend(p.address.iter().map(|&(_, attr, text)| (attr, text)));
         add_fields(&session, &format!("OU={},{}", p.name, p.dn), &attrs)
     };
     match status{

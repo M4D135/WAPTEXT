@@ -125,7 +125,7 @@ fn parse(mut args: impl Iterator<Item = String>) -> Result<Launch, String> {
 #[derive(Default)]
 struct Inventory {
     owner: Option<(String, String)>,
-    previous: HashMap<String, (String, String)>,
+    previous: HashMap<String, Option<(String, String)>>,
     count: usize,
     insights: insights::Stats,
 }
@@ -148,45 +148,59 @@ impl Inventory {
         let mut states = BTreeMap::new();
         let mut duplicate = 0;
         let mut missing = 0;
+        let mut invalid = 0;
         let mut no_version = 0;
         for h in hosts {
-            let uid = string(&h["uuid"]).to_ascii_lowercase();
+            let raw = string(&h["uuid"]);
+            let uid = queries::identity::key(raw);
+            let issue = h["uuidIssue"].as_str().or_else(|| queries::identity::issue(raw));
             let version = string(&h["version"]);
             let state = string(&h["status"]).to_ascii_uppercase();
             *states.entry(state.clone()).or_insert(0usize) += 1;
             if version.is_empty() {
                 no_version += 1
             }
-            if uid.is_empty() {
+            if issue == Some("missing") {
                 missing += 1;
                 continue;
             }
-            if current.insert(uid, (state, version.to_owned())).is_some() {
-                duplicate += 1
+            if issue == Some("invalid") {
+                invalid += 1;
+                if uid.is_empty() {
+                    continue;
+                }
             }
+            current.entry(uid).and_modify(|previous| {
+                *previous = None;
+                duplicate += 1;
+            }).or_insert_with(|| issue.is_none().then(|| (state, version.to_owned())));
         }
         let mut added = 0;
         let mut removed = 0;
         let mut changed = 0;
         if same {
             for (id, new) in &current {
+                let Some(new) = new else { continue };
                 match self.previous.get(id) {
                     None => added += 1,
-                    Some(old) if new != old => changed += 1,
+                    Some(Some(old)) if new != old => changed += 1,
                     _ => (),
                 }
             }
             removed = self
                 .previous
-                .keys()
-                .filter(|k| !current.contains_key(*k))
+                .iter()
+                .filter(|(k, old)| old.is_some() && !current.contains_key(*k))
                 .count();
         }
         data["delta"] = json!({"initial":!same,"previous":if same {self.count}else{0},"added":added,"removed":removed,
-            "changed":changed,"duplicate":duplicate,"missing":missing,"unversioned":no_version,"states":states});
+            "changed":changed,"duplicate":duplicate,"missing":missing,"invalid":invalid,"unversioned":no_version,"states":states});
         let mut warnings = vec![string(&data["warning"]).to_owned()];
         if same && self.count >= 10 && count * 4 < self.count * 3 {
             warnings.push(format!("Périmètre réduit de {} à {} fiches. Contrôlez les droits, les filtres et la réponse du serveur avant toute conclusion.",self.count,count));
+        }
+        if let Some(other) = data["warningWithoutUuid"].as_str() {
+            data["warningWithoutUuid"] = json!(format!("{} {}",other,warnings[1..].join(" ")).trim());
         }
         data["warning"] = Value::String(warnings.join(" ").trim().to_owned());
         self.owner = Some(identity);

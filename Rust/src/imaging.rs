@@ -335,6 +335,9 @@ fn target(
         .flatten()
         .ok_or("UUID absent ou répété dans WAPT")?;
     let h = &hosts[i];
+    if h["uuidIssue"].is_string() {
+        return Err("UUID absent ou répété dans WAPT");
+    }
     let n = field(h, "name");
     let dns = field(h, "fqdn");
     if !name(n) || (!dns.is_empty() && !dns.split('.').next().unwrap_or("").eq_ignore_ascii_case(n))

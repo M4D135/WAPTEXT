@@ -30,6 +30,7 @@ pub(in super::super) struct Object {
     pub(in super::super) os: String,
     pub(in super::super) department: String,
     pub(in super::super) office: String,
+    pub(in super::super) profile_text: Vec<(&'static str, String)>,
     pub(in super::super) upn: String,
     pub(in super::super) mail: String,
     pub(in super::super) phone: String,
@@ -317,6 +318,19 @@ impl<'a> Rows<'a> {
                 });
             }
             if actual == Kind::User {
+                for (key, text) in &o.profile_text {
+                    if super::super::account_edit::profile_fields()
+                        .any(|(allowed, _)| allowed == *key)
+                    {
+                        // Le formulaire limite ces champs à 256 unités UTF-16.
+                        // Une adresse Unicode peut dépasser 512 octets en UTF-8.
+                        if super::text(text, 1024) && text.encode_utf16().count() <= 256 {
+                            row[*key] = json!(text);
+                        } else {
+                            row[*key] = json!("");
+                        }
+                    }
+                }
                 row["upn"] = json!(safe(&o.upn));
                 row["phone"] = json!(safe(&o.phone));
                 row["title"] = json!(safe(&o.title));

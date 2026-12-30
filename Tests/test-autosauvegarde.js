@@ -122,6 +122,20 @@ function mock(){
    await page.locator('#apiSubmit').click();await ready();
   };
   await login('operateur');
+  // Un fichier refusé ne referme plus la vue consultée. Le thème reste transactionnel.
+  for(const name of ['charts','priority','changes']){
+   await page.evaluate(()=>window.failNext.style=true);
+   await page.locator('#pa-'+name).click();
+   await page.waitForFunction(()=>!window.failNext.style&&!document.getElementById('pa-retry').hidden&&document.getElementById('status').textContent.includes('cette session'));
+   assert.equal(await page.locator('#pa-'+name).getAttribute('aria-pressed'),'true');
+   assert(await page.isVisible('#dashboard .pa-panel'));
+   assert.notEqual(await page.evaluate(()=>window.saved.style.pane),name);
+  }
+  await page.locator('#pa-retry').click();
+  await page.waitForFunction(()=>window.saved.style.pane==='changes'&&document.getElementById('pa-retry').hidden);
+  await page.locator('#pa-changes').click();
+  await page.waitForFunction(()=>window.saved.style.pane==='none');
+
   await page.locator('#dashboard [data-scope="error"]').click();
   await page.locator('#dashboard').getByRole('button',{name:'Mémoriser',exact:true}).click();
   await page.fill('#dash-title','Temporaire');

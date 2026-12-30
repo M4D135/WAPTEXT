@@ -12,7 +12,9 @@ pub(super) fn rights_panel(out: &mut String) {
     let rows = [
         ("Arbre, recherche et fiche",DIRECTORY,"Lister les objets de la branche et lire les propriétés demandées.",LDAP),
         ("Comparer les groupes",DIRECTORY,"Lire les liens et identifiants des groupes du parcours. Un lien illisible laisse le résultat indéterminé.",LDAP),
-        ("État des contrôleurs",DIRECTORY,"Lire les propriétés RootDSE publiées par le contrôleur de session et le PDC identifié.",LDAP),
+        ("Propriétaire et autorisations",DIRECTORY,"Lire le propriétaire et la liste de contrôle de la fiche. Une fiche visible ne suffit pas pour lire sa délégation.",LDAP),
+        ("Stratégies d’un compte",DIRECTORY,"Lire le compte et ses unités parentes, les liens et titres de stratégie. Pour un utilisateur, lire aussi la stratégie de mot de passe.",LDAP),
+        ("État des contrôleurs",DIRECTORY,"Lire les propriétés RootDSE publiées par les contrôleurs identifiés par Windows, dans la limite de 16.",LDAP),
         ("Dernière connexion",DIRECTORY,"Lire la date locale du compte sur le contrôleur de session et le PDC identifié.",LDAP),
         ("Verrouillages récents",DIRECTORY,"Lire le journal Sécurité du contrôleur retenu. L’accès à la fiche ne suffit pas.","LDAP puis journal Windows distant · RPC avec Kerberos"),
         ("Modifier une fiche",DIRECTORY,"Écrire la propriété choisie sur cet objet. Un changement de responsable demande aussi la lecture de la personne.",LDAP),
@@ -164,7 +166,7 @@ impl State {
     }
 }
 
-pub(super) fn delegation_panel(out: &mut String, acl: &Value) {
+pub(super) fn delegation_panel(out: &mut String, row: &Value, acl: &Value) {
     let _ = write!(
         out,
         r#"<details class="ad-acl ad-delegation"{}><summary>Propriétaire et autorisations de la fiche</summary><button class="outline" type="button" data-op="adDelegation">Lire la délégation</button>"#,
@@ -184,6 +186,7 @@ pub(super) fn delegation_panel(out: &mut String, acl: &Value) {
                 "Liste non protégée contre l’héritage automatique"
             }
         );
+        delegation_context(out, row, acl);
         out.push_str(r#"<div class="ws-scroll"><table><thead><tr><th>Entrées de la liste de contrôle</th><th>Autorisations</th><th>Refus</th></tr></thead><tbody>"#);
         for (label, pair) in [
             ("Directes", &acl["counts"][0]),
@@ -210,9 +213,62 @@ pub(super) fn delegation_panel(out: &mut String, acl: &Value) {
     out.push_str("</details>");
 }
 
+fn delegation_context(out: &mut String, row: &Value, acl: &Value) {
+    let kind = match field(row, "kind") {
+        "group" => "Groupe",
+        "computer" => "Poste",
+        _ => "Utilisateur",
+    };
+    let _ = write!(
+        out,
+        "<p>{kind} · {} · Profil Annuaire · Fiche du {}</p>",
+        e(field(row, "name")),
+        e(field(row, "localDate"))
+    );
+    let number = |v: &Value| v.as_u64().unwrap_or_default();
+    let effective_scope = number(&acl["counts"][0][0])
+        + number(&acl["counts"][0][1])
+        + number(&acl["counts"][1][0])
+        + number(&acl["counts"][1][1]);
+    let children = number(&acl["counts"][2][0]) + number(&acl["counts"][2][1]);
+    let _=write!(out,"<p>{effective_scope} entrées concernent cet objet. Les {children} entrées pour les seuls descendants sont exclues de ce total.</p>");
+    if number(&acl["conditional"]) > 0 || number(&acl["scoped"]) > 0 {
+        out.push_str("<p>Des règles dépendent du type d’objet ou de conditions particulières. Les totaux ne précisent pas quels champs sont concernés.</p>");
+    }
+    let hint = if row["kind"] == "group" {
+        &row["fieldRights"]["member"]
+    } else {
+        &row["delegation"]["enable"]
+    };
+    let op = if row["kind"] == "group" {
+        "Membres directs"
+    } else {
+        "Activation du compte"
+    };
+    let reason=match hint.as_bool(){
+        Some(true)=>"écriture signalée sur la fiche. La relecture avant confirmation reste nécessaire.",
+        Some(false)=>"écriture non signalée sur la fiche. Vérifiez la délégation du profil Annuaire avant toute intervention.",
+        None=>"indication absente sur la fiche. Le propriétaire et le nombre d’autorisations ne suffisent pas pour conclure.",
+    };
+    let _ = write!(out, "<p><strong>{op}</strong> · {reason}</p>");
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn object_specific_context_does_not_infer_member_rights_from_rule_totals() {
+        let acl = json!({"counts":[[1,1],[2,0],[5,1]],"scoped":2,"conditional":0});
+        let mut html = String::new();
+        delegation_context(&mut html, &json!({"name":"A & B","kind":"group"}), &acl);
+        assert!(
+            html.contains("A &amp; B")
+                && html.contains("4 entrées concernent cet objet")
+                && html.contains("6 entrées pour les seuls descendants")
+        );
+        assert!(html.contains("indication absente") && !html.contains("écriture signalée"));
+    }
+
     #[test]
     fn delegation_requires_a_fresh_card_and_expires_after_rendering() {
         let row = json!({"id":"11111111-2222-4333-8444-555555555555","kind":"group",
@@ -338,8 +394,12 @@ impl State {
         }
         a["nested"] = Value::Null;
         b["nested"] = Value::Null;
+        self.primary_observations.forget(a);
+        self.primary_observations.forget(b);
         let left = groups::read_paths(a, "groups", query)?;
         let right = groups::read_paths(b, "groups", query)?;
+        self.primary_observations.record(a, &left);
+        self.primary_observations.record(b, &right);
         a["nested"] = left;
         b["nested"] = right;
         Ok(())
@@ -387,7 +447,9 @@ impl State {
         } else {
             (&row, &found[0])
         };
+        self.primary_observations.forget(member);
         let mut reply = groups::read_paths_to(member, "groups", Some(group), query)?;
+        self.primary_observations.record(member, &reply);
         reply["explain"] = json!({"id":group["id"],"dn":group["dn"],"member":member["dn"]});
         detail["nested"] = reply;
         Ok(())

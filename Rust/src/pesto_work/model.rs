@@ -72,6 +72,9 @@ impl Rules {
 }
 
 fn get_id(h: &Value) -> String {
+    if h["uuidIssue"].is_string() {
+        return String::new();
+    }
     let uuid = field(h, "uuid").to_ascii_uppercase();
     let uuid = uuid
         .strip_prefix('{')

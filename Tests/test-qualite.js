@@ -40,7 +40,17 @@ function bridge(){
    if(action==='Init')return send({api:true,page:'Serveur',accounts:[],active:'',connection:{server,windowsUser:user}});
    if(action==='Api'&&op==='probe')return send({server,windowsUser:user});
    if(action==='Api'&&op==='connect'&&sso)return send({server,user,hosts,stamp:'28/12/2026 10:45:00'});
-   if(action==='Api'&&op==='hosts')return send({server,user,hosts:refresh++===0?clean:[]});
+   if(action==='Api'&&op==='hosts'){
+    if(++refresh===1){
+     const current=structuredClone(clean);
+     // Un UUID masqué car incohérent doit conserver le motif fourni par le lecteur.
+     Object.assign(current[1],{name:'---',uuid:'',uuidIssue:'invalid'});
+     for(const i of [3,67])Object.assign(current[i],{uuid:'paire',uuidIssue:'shared'});
+     Object.assign(current[83],{uuid:'',uuidIssue:'missing'});
+     return send({server,user,hosts:current,revision:2,warning:'Alerte UUID et autres signaux.',warningWithoutUuid:'Autre signal <em>texte</em>'})
+    }
+    return send({server,user,hosts:refresh===2?clean:[],revision:refresh+1})
+   }
    if(action==='ApiLogout')return send({});
    window.errors.push(op||action);send({})
   }
@@ -80,8 +90,13 @@ function bridge(){
   assert.match(await page.textContent('#qualityBody'),/Chargez/);
   assert.deepEqual(await page.evaluate(()=>window.calls),['Init','probe']);
   await click('#apiOpen');await click('#apiSubmit');await ready();
+  assert.deepEqual(await page.evaluate(()=>{
+   const hosts=['0'.repeat(32),'ffffffff-ffff-ffff-ffff-ffffffffffff','---',42,' {ID} ','id','ok'].map(uuid=>({uuid}));
+   const report=wxUuid.audit({hosts});
+   return hosts.map(h=>report.reasons.get(h)||'ok')
+  }),['missing','invalid','invalid','invalid','shared','shared','ok']);
   assert.equal(await count('#qualityStatus'),85,'Un seul décompte par fiche');
-  const checks={uuid:5,dns:2,short:4,missingId:2,missingName:1,mismatch:1,agent:71,dates:2,order:1};
+  const checks={uuid:5,dns:2,short:4,missingId:2,invalidId:0,missingName:1,mismatch:1,agent:71,dates:2,order:1};
   for(const [key,n] of Object.entries(checks))assert.equal(await count('#qualityGrid [data-check="'+key+'"]'),n,key);
   assert.match(await page.textContent('#qualityGrid [data-check=uuid] small'),/2 groupes/);
   assert.match(await page.textContent('#qualityGrid [data-check=dns] small'),/1 groupe/);
@@ -95,6 +110,7 @@ function bridge(){
   await check('all',85);
   await page.locator('#machineTable tbody input[type=checkbox]').first().check();
   for(const [key,n] of Object.entries(checks)){
+   if(!n)continue;
    await go('Serveur');await check(key,n);
    if(key==='agent'){
     await page.fill('#machineQuery','PC-0089');assert.equal(await count('#machineCount'),1)
@@ -102,7 +118,44 @@ function bridge(){
   }
   assert.deepEqual(await page.evaluate(()=>window.calls),['Init','probe','connect']);
   await page.evaluate(()=>{window.previousQuality=document.getElementById('qualityShow-uuid')});
-  await click('#machineRefresh');await ready();await go('Serveur');
+  await click('#machineRefresh');await ready();
+  for(const [id,root] of [['Parc','#dashboard'],['Supervision','#Supervision'],['Postes','#Postes']]){
+   await go(id);
+   const alert=page.locator(root+' .uuid-alert');
+   assert.equal(await alert.count(),1);
+   const text=await alert.evaluate(n=>n.parentNode.textContent);
+   assert.match(text,/Autre signal <em>texte<\/em>/);
+   assert(!text.includes('Alerte UUID et autres signaux.'));
+   const all=alert.locator('[data-uuid-filter=all]');
+   assert.match(await all.textContent(),/4 fiches/);await all.click();
+   assert(await page.isVisible('#Postes'));
+   assert.equal(await count('#machineCount'),4);
+   assert.equal(await count('#machineSelected'),0);
+   assert.deepEqual(await page.evaluate(()=>wxAdmin.targets()),[]);
+   assert.equal(await page.inputValue('#target'),'');
+   assert.match(await page.textContent('#Postes .uuid-help'),/Actualisez le parc après correction/);
+   const issues=await page.locator('#machineTable tbody tr').evaluateAll(rows=>rows.map(r=>r.dataset.uuidIssue));
+   assert.deepEqual(issues,['invalid','shared','shared','missing']);
+   assert.match(await page.textContent('#machineTable tr[data-uuid-issue=invalid] .pc-uuid-issue'),/\.wxdemo\.local/);
+   await click('#machineAllHosts');assert.equal(await count('#machineCount'),100)
+  }
+  await go('Serveur');
+  await check('invalidId',1);
+  for(const [issue,label,n] of [['missing','manquant',1],['invalid','invalide',1],['shared','partagé',2]]){
+   await click('#Postes [data-uuid-filter='+issue+']');
+   assert.equal(await count('#machineCount'),n);
+   assert.equal(await page.locator('#machineTable tbody tr[data-uuid-issue='+issue+']').count(),n);
+   assert.match(await page.locator('#machineTable tbody .pc-uuid-issue').first().textContent(),new RegExp('UUID '+label));
+   assert.equal(await page.getAttribute('#Postes [data-uuid-filter='+issue+']','aria-pressed'),'true');
+  }
+  await page.evaluate(()=>{window.oldUuid=document.querySelector('#dashboard [data-uuid-filter=all]')});
+  await click('#machineRefresh');await ready();
+  assert.equal(await count('#machineCount'),0,'Le contrôle résolu ne doit pas élargir le périmètre.');
+  assert.equal(await page.locator('#Postes .uuid-alert').count(),0);
+  await click('#machineAllHosts');assert.equal(await count('#machineCount'),100);
+  await go('Serveur');
+  await page.evaluate(()=>window.oldUuid.click());
+  assert(await page.isVisible('#Serveur'),'Une ancienne alerte doit rester sans effet.');
   assert.equal(await count('#qualityStatus'),0);
   assert(await page.isDisabled('#qualityShow-all'));
   assert.equal(await page.locator('#qualityGrid button').count(),0);
@@ -114,8 +167,8 @@ function bridge(){
   await click('#apiOpen');await click('#apiLogout');await ready();
   assert(await page.isHidden('#qualityBody'));
   assert.match(await page.textContent('#qualityStatus'),/En attente/);
-  assert.deepEqual(await page.evaluate(()=>window.calls),['Init','probe','connect','hosts','hosts','ApiLogout']);
+  assert.deepEqual(await page.evaluate(()=>window.calls),['Init','probe','connect','hosts','hosts','hosts','ApiLogout']);
   assert.deepEqual(await page.evaluate(()=>window.errors),[]);assert.deepEqual(faults,[]);
-  console.log('Qualité du parc · 2 843 fiches, neuf contrôles, 85 fiches distinctes, homonymes, dates, filtres multi-pages sans sélection, changement de parc et déconnexion vérifiés.')
+  console.log('Qualité du parc · 2 843 fiches, dix contrôles, 85 fiches distinctes, homonymes, dates, filtres UUID dans les trois vues, changement de parc et déconnexion vérifiés.')
  }finally{await browser.close()}
 })().catch(err=>{console.error(err);process.exitCode=1});

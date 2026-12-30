@@ -61,6 +61,8 @@ impl Desk {
             let class = if matches!(
                 *op,
                 "deskBackupRestoreApply"
+                    | "deskBackupTrimApply"
+                    | "deskCensusStopApply"
                     | "deskCensusClearApply"
                     | "deskPurgeApply"
                     | "deskCampaignRemoveApply"
@@ -97,7 +99,7 @@ impl Desk {
                 }
                 s.push_str("</tbody></table></div>");
             }
-            let confirm = if *op == "deskLinksSave" {
+            let confirm = if matches!(*op, "deskLinksSave" | "deskCensusExportSave") {
                 "Choisir où enregistrer le fichier privé"
             } else {
                 "Confirmer les changements"
@@ -155,8 +157,15 @@ impl Desk {
         }
         let snap = &copies[0];
         let rows = list(snap, "rows");
-        let stale = now().saturating_sub(snap["at"].as_i64().unwrap_or_default())
-            > limit(&self.doc["policy"], "hours", 24) as i64 * 3600;
+        let stale = if list(snap, "units").is_empty() {
+            let at = now();
+            let ttl = limit(&self.doc["policy"], "hours", 24).clamp(1, 720) as i64 * 3600;
+            snap["at"]
+                .as_i64()
+                .is_none_or(|t| t > at || at.saturating_sub(t) >= ttl)
+        } else {
+            !census::reconcile::due(&self.doc).is_empty()
+        };
         let _ = write!(
             s,
             "<h3>{} objets · Copie du {}</h3><small>Source · {} · Lecture {} · {}</small>",

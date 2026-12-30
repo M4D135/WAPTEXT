@@ -671,6 +671,7 @@ fn read_object(
             EFFECTIVE,
         ]);
         if users {
+            keys.extend(super::account_edit::profile_fields().map(|(_, attr)| attr));
             keys.extend([
                 "userPrincipalName",
                 "mail",
@@ -734,6 +735,9 @@ fn read_object(
                 object.department = optional("department");
                 object.office = optional("physicalDeliveryOfficeName");
                 if users {
+                    object.profile_text = super::account_edit::profile_fields()
+                        .map(|(key, attr)| (key, optional(attr)))
+                        .collect();
                     object.upn = optional("userPrincipalName");
                     object.mail = optional("mail");
                     object.phone = optional("telephoneNumber");

@@ -1,4 +1,4 @@
-//! Requêtes BASE exclusivement. Même session chiffrée, même utilisateur
+//! Requêtes BASE exclusivement. Même session chiffrée, même compte
 //! relu avant et après. Aucun accès aux fichiers SYSVOL ni calcul de RSoP.
 use super::super::{
     active, browse,
@@ -14,26 +14,30 @@ use std::time::{Duration, Instant};
 type Check<'a> = dyn Fn() -> Result<()> + 'a;
 
 #[derive(PartialEq)]
-struct User {
+struct Account {
     version: u64,
     pso: Option<String>,
     password: String,
     account: String,
 }
 
-fn user(session: &Session, t: &Target<'_>, check: &Check) -> Result<User> {
-    let keys = [
+fn account(session: &Session, t: &Target<'_>, check: &Check) -> Result<Account> {
+    let mut keys = vec![
         "distinguishedName",
         "objectGUID",
         "sAMAccountName",
         "name",
         "uSNChanged",
         "userAccountControl",
-        "msDS-ResultantPSO",
-        "msDS-UserPasswordExpiryTimeComputed",
-        "accountExpires",
-        "pwdLastSet",
     ];
+    if t.kind == browse::Kind::User {
+        keys.extend([
+            "msDS-ResultantPSO",
+            "msDS-UserPasswordExpiryTimeComputed",
+            "accountExpires",
+            "pwdLastSet",
+        ]);
+    }
     one(session, t.dn, t.kind.filter(), &keys, check, |e| {
         if browse::guid(e.guid()?) != t.id
             || e.dn()? != t.dn
@@ -42,7 +46,7 @@ fn user(session: &Session, t: &Target<'_>, check: &Check) -> Result<User> {
             || e.get("userAccountControl")?
                 .parse::<u32>()
                 .ok()
-                .is_none_or(|n| n & 0x3b00 != 0x200)
+                .is_none_or(|n| !policy::account_type(t.kind, n))
         {
             return Err(STALE.into());
         }
@@ -52,6 +56,14 @@ fn user(session: &Session, t: &Target<'_>, check: &Check) -> Result<User> {
             .ok()
             .filter(|n| *n > 0)
             .ok_or(STALE)?;
+        if t.kind == browse::Kind::Computer {
+            return Ok(Account {
+                version,
+                pso: None,
+                password: String::new(),
+                account: String::new(),
+            });
+        }
         let deadline = |raw: &str| {
             filetime(raw)
                 .map(display_utc)
@@ -70,7 +82,7 @@ fn user(session: &Session, t: &Target<'_>, check: &Check) -> Result<User> {
             "0" | "9223372036854775807" => "Sans échéance".into(),
             raw => deadline(raw),
         };
-        Ok(User {
+        Ok(Account {
             version,
             pso: e.get("msDS-ResultantPSO").ok(),
             password,
@@ -155,7 +167,9 @@ fn gpos(session: &Session, unit: &str, check: &Check) -> Data {
             },
         )
         .ok();
-        entries.push(json!({"label":title,"enabled":link.enabled,"enforced":link.enforced}));
+        entries.push(
+            json!({"id":link.id,"label":title,"enabled":link.enabled,"enforced":link.enforced}),
+        );
     }
     Ok(json!({"entries":entries,"partial":partial,"inherit":inherit}))
 }
@@ -191,8 +205,12 @@ pub(in crate::directory) fn read(t: &Target<'_>, stop: &(dyn Fn() -> bool + Sync
                 .and_then(|s| s.parse::<u32>().ok()))
         },
     )?;
-    let first = user(&session, t, &check)?;
-    let source = policy::source(first.pso.as_deref(), level);
+    let first = account(&session, t, &check)?;
+    let source = if t.kind == browse::Kind::Computer {
+        "computer"
+    } else {
+        policy::source(first.pso.as_deref(), level)
+    };
     let data = match source {
         "pso" => settings(&session, first.pso.as_deref().ok_or(STALE)?, true, &check).ok(),
         "domain" | "reference" => settings(&session, &active().root, false, &check).ok(),
@@ -207,10 +225,13 @@ pub(in crate::directory) fn read(t: &Target<'_>, stop: &(dyn Fn() -> bool + Sync
     }
     let links = policy::inheritance(levels, limited);
     check()?;
-    if user(&session, t, &check)? != first {
+    if account(&session, t, &check)? != first {
         return Err(STALE.into());
     }
     check()?;
+    if t.kind == browse::Kind::Computer {
+        return Ok(json!({"id":t.id,"source":"computer","gpo":links}));
+    }
     Ok(
         json!({"id":t.id,"source":source,"rules":data,"password":first.password,"account":first.account,"gpo":links}),
     )

@@ -78,7 +78,7 @@ fn selected(input: &Value, hosts: &[Value]) -> Result<Vec<Value>, String> {
     let mut index = HashMap::new();
     for h in hosts {
         let id = string(&h["uuid"]).to_ascii_lowercase();
-        if !id.is_empty() {
+        if !id.is_empty() && !h["uuidIssue"].is_string() {
             index.entry(id).and_modify(|v| *v = None).or_insert(Some(h));
         }
     }
@@ -201,7 +201,7 @@ impl Session {
             key.eq_ignore_ascii_case(id)
         });
         let (index, host) = matches.next().ok_or(stale)?;
-        if matches.next().is_some() || host["uuid"] != input["arg"] {
+        if matches.next().is_some() || host["uuid"] != input["arg"] || host["uuidIssue"].is_string() {
             return Err(stale);
         }
         Ok(index)
@@ -367,15 +367,19 @@ impl Session {
                     Ok(())
                 };
                 if save.is_err() {
-                    data["warning"] = json!(format!(
-                        "{} Préférence de connexion non enregistrée.",
-                        string(&data["warning"])
-                    ))
+                    for key in ["warning", "warningWithoutUuid"] {
+                        if key == "warning" || data[key].is_string() {
+                            data[key] = json!(format!("{} Préférence de connexion non enregistrée.", string(&data[key])).trim());
+                        }
+                    }
                 }
             }
         }
         if data["user"] != self.user {
             return Err("La session WAPT a changé.".into());
+        }
+        if op == "inventory" {
+            crate::queries::hardware::remember(&mut self.hosts, &data);
         }
         if let Some(index) = agent_target {
             if let Err(e) = self.remember_agent(index, &mut data) {

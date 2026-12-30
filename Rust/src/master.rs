@@ -98,7 +98,7 @@ pub(crate) fn refused() -> bool {
 /// Un fichier refusé ne doit jamais rediriger une écriture vers le profil Windows.
 pub(crate) fn portable_for_save() -> Result<bool, String> {
     if refused() {
-        return Err("Configuration externe refusée. Corrigez le fichier ou son accès, puis relancez WAPTEXT. Le profil Windows reste inchangé.".into());
+        return Err(format!("{} Le profil Windows reste inchangé.", summary()));
     }
     Ok(writable())
 }

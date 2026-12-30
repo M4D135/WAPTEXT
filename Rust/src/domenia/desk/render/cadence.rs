@@ -9,7 +9,7 @@ fn number(s: &mut String, p: &Value, k: &str, label: &str, min: u64, max: u64, d
 pub(super) fn form(s: &mut String, p: &Value) {
     let c = &p["cadence"];
     let batch = limit(p, "batch", 5);
-    s.push_str(r#"<form class="stack ad-policy"><div class="between"><h3>Profil de collecte et fraîcheur par famille</h3><label class="field">Préremplir les réglages<select class="ad-presets"><option value="saved">Valeurs enregistrées</option><option value="support">Assistance</option><option value="inventory">Inventaire</option><option value="light">Liaison lente</option></select></label></div>
+    s.push_str(r#"<form class="stack ad-cadence-form"><div class="between"><h3>Profil de collecte et fraîcheur par famille</h3><label class="field">Préremplir les réglages<select class="ad-presets"><option value="saved">Valeurs enregistrées</option><option value="support">Assistance</option><option value="inventory">Inventaire</option><option value="light">Liaison lente</option></select></label></div>
     <small>Le profil proposé reste modifiable avant enregistrement. Chaque lot démarre sur demande, avec une seule lecture à la fois.</small>
     <h4>Lots autorisés · heures UTC</h4><div class="ad-cadences">"#);
     for (name, k, a, b, target, default) in [

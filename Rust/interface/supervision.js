@@ -750,7 +750,11 @@
    },'link sv-alarm');
    jump.title='Aller au prochain indicateur en alerte';summary.append(jump)
   }
-  if(owner.warning)summary.append(el('small','sv-alarm',owner.warning));
+  if(!demo){
+   const alert=el('div','sv-alarm');
+   wxUuid.banner(alert,owner,'supervision');
+   if(!alert.hidden)summary.append(alert)
+  }
   filterLabel.textContent='Filtres · '+reportData(s,false).context;
   const groups=new Map();
   for(const w of readings){

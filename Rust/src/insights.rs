@@ -113,12 +113,11 @@ impl Snapshot {
                 name = field(&h["fqdn"]).split('.').next().unwrap_or("");
             }
             let id = field(&h["uuid"]);
-            if id.is_empty()
-                || id.chars().count() > 255
-                || !id
-                    .chars()
-                    .all(|c| c.is_alphanumeric() || "_.:-".contains(c))
-            {
+            let key = crate::queries::identity::key(id);
+            if h["uuidIssue"].is_string() || crate::queries::identity::issue(id).is_some() {
+                if !key.is_empty() {
+                    sample.rows.insert(key, None);
+                }
                 if name.is_empty() {
                     sample.incomplete = true;
                 }
@@ -127,7 +126,7 @@ impl Snapshot {
             }
             sample
                 .rows
-                .entry(id.to_lowercase())
+                .entry(key)
                 .and_modify(|previous| *previous = None)
                 .or_insert_with(|| {
                     Some(Host {

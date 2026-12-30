@@ -18,7 +18,19 @@ const SIGNAL: &[u8] = b"WAPTEXT-Portable-1\n";
 const PRIORITY: &[&str] = &[JSON, OLD, ZIP, MARKER];
 const SAVED_SUMMARY: &str = "Configuration portable · WAPTEXT-Master.json. Sites et affichage fournis prioritaires. Connexion et droits locaux conservés. Enregistrement automatique dans ce fichier.";
 const ZIP_CAP: usize = 3 * CAP;
-const BAD_PATH: &str = "Chemin local requis, sans lien ni jonction.";
+const BAD_PATH: &str = "Chemin local non vérifiable ou dossier absent.";
+const NETWORK: &str =
+    "Configuration sur un partage ou un lecteur réseau. Lecture et enregistrement bloqués.";
+const DRIVE: &str =
+    "Lecteur non pris en charge ou non identifiable. Utilisez un disque local fixe ou amovible.";
+const REDIRECTED: &str = "Lien, jonction ou autre point de réanalyse détecté.";
+const OFFLINE: &str = "Fichier ou dossier non disponible intégralement sur ce PC.";
+const PERMISSION: &str =
+    "Accès refusé. Vérifiez les droits de lecture du fichier et de ses dossiers parents.";
+#[cfg(windows)]
+const BUSY: &str = "Fichier ou dossier verrouillé par une autre application.";
+const NOT_FILE: &str = "Un fichier ordinaire est attendu à cet emplacement.";
+const MULTIPLE: &str = "Impossible de garantir un lien physique unique pour ce fichier.";
 const ACCESS: &str = "Fichier ou dossier inaccessible.";
 const LARGE: &str = "Fichier trop volumineux.";
 const ARCHIVE: &str = "Archive non valide. Un seul WAPTEXT-Master.json à la racine est requis.";
@@ -45,9 +57,21 @@ impl Master {
         }
     }
     fn refused(source: &str, message: &str) -> Self {
+        let advice = if source.starts_with("portable")
+            && matches!(
+                message,
+                NETWORK | DRIVE | REDIRECTED | OFFLINE | MULTIPLE | BAD_PATH
+            ) {
+            " Fermez WAPTEXT, copiez le dossier complet sur un disque local accessible en écriture, puis lancez WAPTEXT.exe depuis cette copie."
+        } else {
+            ""
+        };
         Self {
             source: None,
-            state: Mutex::new((None, format!("Configuration refusée ({source}). {message}"))),
+            state: Mutex::new((
+                None,
+                format!("Configuration refusée ({source}). {message}{advice}"),
+            )),
             portable: false,
             refused: true,
         }
@@ -169,11 +193,77 @@ fn redirected(m: &fs::Metadata) -> bool {
     m.is_symlink()
 }
 
+// Le classement ne sert qu'au diagnostic après refus. Un point de
+// réanalyse reste interdit quel que soit son type ou son état de cache.
+fn redirect_reason(_m: &fs::Metadata) -> &'static str {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        use windows::Win32::Storage::FileSystem::{
+            FILE_ATTRIBUTE_OFFLINE, FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS,
+        };
+        if _m.file_attributes()
+            & (FILE_ATTRIBUTE_OFFLINE.0 | FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS.0)
+            != 0
+        {
+            return OFFLINE;
+        }
+    }
+    REDIRECTED
+}
+
+fn access_reason(error: &std::io::Error) -> &'static str {
+    #[cfg(windows)]
+    if matches!(error.raw_os_error(), Some(32 | 33)) {
+        return BUSY;
+    }
+    if error.kind() == ErrorKind::PermissionDenied {
+        PERMISSION
+    } else {
+        ACCESS
+    }
+}
+
+#[cfg(windows)]
+fn local_drive(
+    path: &Path,
+    remote: impl FnOnce(&str) -> bool,
+    drive_type: impl FnOnce(&str) -> u32,
+) -> Result<()> {
+    use std::path::Prefix;
+    use windows::Win32::System::WindowsProgramming::DRIVE_REMOTE;
+    let Some(Component::Prefix(disk)) = path.components().next() else {
+        return Err(BAD_PATH);
+    };
+    let drive = match disk.kind() {
+        Prefix::Disk(letter) | Prefix::VerbatimDisk(letter) => letter,
+        Prefix::UNC(_, _) | Prefix::VerbatimUNC(_, _) => return Err(NETWORK),
+        _ => return Err(DRIVE),
+    };
+    let root = format!("{}:\\", drive as char);
+    if remote(&root) {
+        return Err(if drive_type(&root) == DRIVE_REMOTE {
+            NETWORK
+        } else {
+            DRIVE
+        });
+    }
+    if path
+        .components()
+        .any(|c| matches!(c, Component::Normal(p) if p.to_string_lossy().contains(':')))
+    {
+        return Err(BAD_PATH);
+    }
+    Ok(())
+}
+
 // Conserver les parents ouverts sans partage de suppression durant la lecture.
 // Seuls leurs attributs sont requis, sans énumération des dossiers.
 fn directory(path: &Path) -> Result<Option<Vec<File>>> {
+    if path.to_string_lossy().starts_with("//") {
+        return Err(NETWORK);
+    }
     if !path.is_absolute()
-        || path.to_string_lossy().starts_with("//")
         || path
             .components()
             .any(|c| matches!(c, Component::ParentDir | Component::CurDir))
@@ -182,20 +272,10 @@ fn directory(path: &Path) -> Result<Option<Vec<File>>> {
     }
     #[cfg(windows)]
     {
-        use std::path::Prefix;
-        let Some(Component::Prefix(disk)) = path.components().next() else {
-            return Err(BAD_PATH);
-        };
-        let (Prefix::Disk(drive) | Prefix::VerbatimDisk(drive)) = disk.kind() else {
-            return Err(BAD_PATH);
-        };
-        if crate::profile::remote(&format!("{}:\\", drive as char))
-            || path
-                .components()
-                .any(|c| matches!(c, Component::Normal(p) if p.to_string_lossy().contains(':')))
-        {
-            return Err(BAD_PATH);
-        }
+        use windows::{core::HSTRING, Win32::Storage::FileSystem::GetDriveTypeW};
+        local_drive(path, crate::profile::remote, |root| unsafe {
+            GetDriveTypeW(&HSTRING::from(root))
+        })?;
     }
     let mut guards = Vec::new();
     for p in path.ancestors().collect::<Vec<_>>().into_iter().rev() {
@@ -214,15 +294,18 @@ fn directory(path: &Path) -> Result<Option<Vec<File>>> {
         }
         #[cfg(not(windows))]
         if p.is_symlink() {
-            return Err(BAD_PATH);
+            return Err(REDIRECTED);
         }
         let guard = match op.open(p) {
             Ok(file) => file,
             Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
-            Err(_) => return Err(ACCESS),
+            Err(error) => return Err(access_reason(&error)),
         };
-        let m = guard.metadata().map_err(|_| ACCESS)?;
-        if !m.is_dir() || redirected(&m) {
+        let m = guard.metadata().map_err(|error| access_reason(&error))?;
+        if redirected(&m) {
+            return Err(redirect_reason(&m));
+        }
+        if !m.is_dir() {
             return Err(BAD_PATH);
         }
         guards.push(guard)
@@ -241,9 +324,10 @@ fn candidate(path: &Path, name: &str) -> Result<Option<Value>> {
     let limit = limit(name);
     match path.symlink_metadata() {
         Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
-        Ok(m) if !m.is_file() || redirected(&m) => return Err(BAD_PATH),
+        Ok(m) if redirected(&m) => return Err(redirect_reason(&m)),
+        Ok(m) if !m.is_file() => return Err(NOT_FILE),
         Ok(m) if m.len() > limit as u64 => return Err(LARGE),
-        Err(_) => return Err(ACCESS),
+        Err(error) => return Err(access_reason(&error)),
         Ok(_) => (),
     }
     let mut op = OpenOptions::new();
@@ -254,7 +338,10 @@ fn candidate(path: &Path, name: &str) -> Result<Option<Value>> {
         op.custom_flags(FILE_FLAG_OPEN_REPARSE_POINT.0)
             .share_mode(FILE_SHARE_READ.0);
     }
-    let file = op.read(true).open(path).map_err(|_| ACCESS)?;
+    let file = op
+        .read(true)
+        .open(path)
+        .map_err(|error| access_reason(&error))?;
     from_file(&file, name).map(Some)
 }
 
@@ -423,6 +510,74 @@ mod tests {
     const V2: &str = r#"{"format":"WAPTEXT-Master-2","server":"https://demo.invalid"}"#;
 
     #[test]
+    fn network_launch_explains_local_recovery_without_falling_back_or_disclosing_names() {
+        let lab = Lab::new();
+        fs::write(lab.common(), V1).unwrap();
+        let m = load(
+            Path::new("//private.invalid/hidden/tool/WAPTEXT.exe"),
+            Some(&lab.0.join("common")),
+        );
+        let summary = m.summary();
+        assert!(m.refused && !m.writable() && m.value().is_none());
+        assert!(summary.contains(NETWORK) && summary.contains("copiez le dossier complet"));
+        assert!(!summary.contains("private") && !summary.contains("hidden"));
+        assert_eq!(
+            access_reason(&std::io::Error::from(ErrorKind::PermissionDenied)),
+            PERMISSION
+        );
+        assert_eq!(
+            access_reason(&std::io::Error::from(ErrorKind::InvalidData)),
+            ACCESS
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn classify_windows_roots_without_contacting_the_network() {
+        use windows::Win32::System::WindowsProgramming::{DRIVE_REMOTE, DRIVE_UNKNOWN};
+        for path in [
+            r"\\private.invalid\share\app",
+            r"\\?\UNC\private.invalid\share\app",
+        ] {
+            assert_eq!(
+                local_drive(Path::new(path), |_| panic!(), |_| panic!()),
+                Err(NETWORK)
+            );
+        }
+        for path in [r"Z:\app", r"\\?\Z:\app"] {
+            let path = Path::new(path);
+            assert_eq!(
+                local_drive(
+                    path,
+                    |root| {
+                        assert_eq!(root, r"Z:\");
+                        true
+                    },
+                    |_| DRIVE_REMOTE
+                ),
+                Err(NETWORK)
+            );
+            assert_eq!(local_drive(path, |_| true, |_| DRIVE_UNKNOWN), Err(DRIVE));
+            assert!(local_drive(path, |_| false, |_| panic!()).is_ok());
+        }
+        assert_eq!(access_reason(&std::io::Error::from_raw_os_error(32)), BUSY);
+        assert_eq!(
+            local_drive(Path::new(r"C:\app:stream"), |_| false, |_| panic!()),
+            Err(BAD_PATH)
+        );
+    }
+
+    #[test]
+    fn marker_with_an_extra_physical_link_still_blocks_saving() {
+        let lab = Lab::new();
+        fs::write(lab.side(MARKER), SIGNAL).unwrap();
+        fs::hard_link(lab.side(MARKER), lab.0.join("second")).unwrap();
+        let m = lab.read();
+        assert!(m.refused && !m.writable() && m.summary().contains(MULTIPLE));
+        assert!(!lab.side(JSON).exists());
+    }
+
+    #[test]
     fn absence_then_common_then_portable_in_order() {
         let lab = Lab::new();
         fs::write(lab.0.join(JSON), V2).unwrap();
@@ -496,7 +651,7 @@ mod tests {
         assert!(lab.read().value().is_none());
         let alias = lab.0.join("alias");
         symlink(lab.0.join("common"), &alias).unwrap();
-        assert!(directory(&alias.join("WAPTEXT")).is_err());
+        assert_eq!(directory(&alias.join("WAPTEXT")).unwrap_err(), REDIRECTED);
     }
 
     #[test]

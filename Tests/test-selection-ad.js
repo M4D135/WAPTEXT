@@ -167,6 +167,7 @@ function bridge(views){
    }
    await prefs([])
   };
+  for(const key of ['adSelection','adSeries','adDesk'])await blocked(key,['adCheckpointStart','adCheckpointReview','adCheckpointRecall','adCheckpointForget']);
   await blocked('adDesk',['desk','deskSave','deskQueue']);
   await command({op:'desk'});
   assert(await desk.isVisible());
@@ -181,6 +182,17 @@ function bridge(views){
   assert.equal(await action('deskItem').count(),2);
   assert.equal(await action('accountEnable').count(),0);
   assert.equal(await action('accountUnlock').count(),0);
+  await blocked('adRetire',['adRetireDisable','adRetireUndo']);
+  await blocked('ouDelete',['adRetireUndo']);
+  await blocked('accountDisable',['adRetireDisable']);
+  for(const key of ['adIndex','adDesk','objectHistory'])await blocked(key,['adTimeline']);
+  await blocked('adPerformance',['adTimingsClear','adTimingsExport']);
+  await blocked('adHealth',['adHealth','adHealthCompare']);
+  await blocked('adPolicy',['adPolicy','adPolicyCompare']);
+  await blocked('accountEnforceExpiry',['prepareAccountEnforceExpiry','accountEnforceExpiry']);
+  await blocked('groupMove',['prepareGroupMove','groupMove']);
+  await blocked('adMaintenance',['deskBackupTrim','deskBackupTrimApply']);
+  for (const key of ['adIndex','adCensus'])await blocked(key,['deskCensusExport','deskCensusExportSave','deskCensusOpen','deskCensusPlan','deskCensusPlanApply','deskCensusNext','deskCensusStop','deskCensusStopApply']);
   await blocked('adCensus',['deskCensusStart','deskCensusSaveApply','deskCensusResume']);
   const term=desk.locator('input[name=term]');
   await term.fill('usertest');
@@ -198,6 +210,9 @@ function bridge(views){
   assert.equal(await desk.locator('[name=note]').inputValue(),'');
   await command({op:'deskSettings'});
   assert.equal(await desk.locator('[name=batch]').getAttribute('max'),'20');
+  await prefs(['adPolicy']);
+  assert(await desk.locator('select.ad-presets').isVisible());
+  await prefs([]);
   const preset=desk.locator('select.ad-presets');
   const currentBatch=await desk.locator('[name=batch]').inputValue();
   await desk.locator('[name=probeStart]').fill('2');

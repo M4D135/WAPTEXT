@@ -9,6 +9,7 @@ mod campaign;
 mod candidates;
 mod census;
 mod distribution;
+mod history;
 mod links;
 mod migration;
 mod render;
@@ -18,6 +19,7 @@ pub(super) mod supervision;
 mod support;
 #[derive(Default)]
 pub(super) struct Desk {
+    pub(super) timeline: Option<String>,
     scopes: scopes::Preferences,
     audit: audit::View,
     candidates: candidates::Search,
@@ -58,15 +60,22 @@ fn limited(input: &Value, key: &str, max: usize) -> Result<String, String> {
     }
     Ok(s.into())
 }
-fn fetch(read: &mut Read) -> Result<(u64, Value), String> {
-    let mut r = read(&json!({"action":"DirectoryDesk","op":"load"}))?;
+pub(super) fn fetch(read: &mut Read) -> Result<(u64, Value), String> {
+    fetch_mode(read, false)
+}
+fn fetch_mode(read: &mut Read, catch_up: bool) -> Result<(u64, Value), String> {
+    let mut req = json!({"action":"DirectoryDesk","op":"load"});
+    if catch_up {
+        req["catchUp"] = json!(true);
+    }
+    let mut r = read(&req)?;
     let doc = r["data"].take();
     if !doc.is_object() {
         return Err(INVALID.into());
     }
     Ok((r["revision"].as_u64().ok_or(INVALID)?, doc))
 }
-fn store(read: &mut Read, revision: u64, doc: &Value) -> Result<u64, String> {
+pub(super) fn store(read: &mut Read, revision: u64, doc: &Value) -> Result<u64, String> {
     let r = read(&json!({"action":"DirectoryDesk","op":"save","expected":revision,"data":doc}))?;
     r["revision"]
         .as_u64()
@@ -152,7 +161,15 @@ fn feature(op: &str) -> Option<&'static str> {
         | "deskCensusSave"
         | "deskCensusSaveApply"
         | "deskCensusSync"
-        | "deskCensusSyncApply" => "adCensus",
+        | "deskCensusSyncApply"
+        | "deskCensusExport"
+        | "deskCensusExportSave"
+        | "deskCensusOpen"
+        | "deskCensusPlan"
+        | "deskCensusPlanApply"
+        | "deskCensusNext"
+        | "deskCensusStop"
+        | "deskCensusStopApply" => "adCensus",
         "deskBase" | "deskBaseAuto" | "deskApplyBase" => "adDefault",
         "deskScopeArchive" | "deskScopeCopy" | "deskScopeCensus" | "deskScopeRead"
         | "deskScopeApply" => "adDefault",
@@ -215,6 +232,8 @@ fn feature(op: &str) -> Option<&'static str> {
         | "deskBackupCreate"
         | "deskBackupCreateApply"
         | "deskBackupRestore"
+        | "deskBackupTrim"
+        | "deskBackupTrimApply"
         | "deskBackupRestoreApply" => "adMaintenance",
         "deskMigration"
         | "deskMigrationToggle"
@@ -384,7 +403,7 @@ impl State {
         )
     }
     pub(super) fn resume_default(&mut self, read: &mut Read) -> Option<&'static str> {
-        let (_, doc) = fetch(read).ok()?;
+        let (_, doc) = fetch_mode(read, true).ok()?;
         self.desk.scopes.remember(&doc);
         let entry = &doc["base"];
         if entry["auto"] != true {
@@ -406,7 +425,16 @@ impl State {
         read: &mut Read,
         index: &Index,
     ) -> Data {
-        let (mut rev, mut doc) = fetch(read)?;
+        let catch_up = matches!(op, "desk" | "deskIndex" | "deskSettings" | "deskBackupList");
+        // Un échec du rattrapage ne doit pas interdire une consultation locale.
+        let (mut rev, mut doc, backup_issue) = match fetch_mode(read, catch_up) {
+            Ok((rev, doc)) => (rev, doc, false),
+            Err(_) if catch_up => {
+                let (rev, doc) = fetch(read)?;
+                (rev, doc, true)
+            }
+            Err(error) => return Err(error),
+        };
         let source = matches!(
             op,
             "deskBase"
@@ -452,7 +480,12 @@ impl State {
         }
         let mut target = category(op).unwrap_or(self.desk.family);
         let mut modified = false;
-        let mut notice = String::new();
+        let mut notice = if backup_issue {
+            "Contrôle de sauvegarde interrompu. Consultez Entretien avant toute modification."
+                .to_owned()
+        } else {
+            String::new()
+        };
         if opening || source {
             self.desk.audit = Default::default();
             self.desk.candidates = Default::default();
@@ -491,7 +524,17 @@ impl State {
             "deskAuditCompare" => self.desk.audit.select(&doc, input)?,
             "deskAuditPage" => self.desk.audit.page(input)?,
             "deskCandidates" => self.desk.candidates.select(&doc, input)?,
-            "deskCensusSync" | "deskCensusSyncApply" => {
+            "deskCensusExportSave" => return census::reconcile::save(&doc, prior),
+            "deskCensusOpen"
+            | "deskCensusExport"
+            | "deskCensusPlan"
+            | "deskCensusPlanApply"
+            | "deskCensusStop"
+            | "deskCensusStopApply" => {
+                (modified, notice, self.desk.pending) =
+                    self.review_action(&mut doc, op, input, prior)?;
+            }
+            "deskCensusSync" | "deskCensusSyncApply" | "deskCensusNext" => {
                 (modified, notice, self.desk.pending) =
                     self.sync_unit(&mut doc, input, op, prior, read)?;
             }
@@ -740,6 +783,8 @@ impl State {
             | "deskBackupCreate"
             | "deskBackupCreateApply"
             | "deskBackupRestore"
+            | "deskBackupTrim"
+            | "deskBackupTrimApply"
             | "deskBackupRestoreApply" => {
                 (modified, notice) = self
                     .desk
@@ -961,7 +1006,10 @@ impl State {
         if target == "settings"
             && (opening
                 || modified
-                || matches!(op, "deskBackupRestoreApply" | "deskBackupCreateApply"))
+                || matches!(
+                    op,
+                    "deskBackupRestoreApply" | "deskBackupCreateApply" | "deskBackupTrimApply"
+                ))
         {
             self.desk.reload_backups(read);
         }
@@ -1066,6 +1114,7 @@ fn collect(doc: &mut Value, read: &mut Read, op: &str, index: &Index) -> Result<
         };
         let duration = timer.elapsed().as_millis() as u64;
         let mut v = json!({"ok":false,"at":now(),"ms":duration});
+        let mut hardware = Value::Null;
         if let Ok((rows, warning)) = rows(data, "list", "") {
             v["partial"] = json!(!warning.is_empty());
             if rows.len() == 1
@@ -1081,6 +1130,7 @@ fn collect(doc: &mut Value, read: &mut Read, op: &str, index: &Index) -> Result<
                     v["delta"] = json!(audit::delta(r, &item));
                 }
                 if item["kind"] == "computer" {
+                    hardware = campaign::hardware::capture(index, &item, &link);
                     let summary =
                         campaign::inventory(index, &link.indices, link.ambiguous || link.mismatch);
                     if !summary.is_empty() {
@@ -1092,7 +1142,11 @@ fn collect(doc: &mut Value, read: &mut Read, op: &str, index: &Index) -> Result<
                 v["moved"] = json!(item["dn"] != r["dn"]);
             }
         }
-        measured.push(json!({"ms":duration,"ok":v["ok"],"at":v["at"],"family":"collect","operation":op,"partial":v["partial"],"id":r["id"],"changed":v["changed"],"inventory":v["inventory"]}));
+        let mut sample = json!({"ms":duration,"ok":v["ok"],"at":v["at"],"family":"collect","operation":op,"partial":v["partial"],"id":r["id"],"changed":v["changed"],"inventory":v["inventory"]});
+        if hardware.is_object() {
+            sample["hardware"] = hardware;
+        }
+        measured.push(sample);
         if v["ok"] != true && results.get(i).is_some_and(|last| last["ok"] == true) {
             results[i]["failedAt"] = v["at"].take();
             continue;

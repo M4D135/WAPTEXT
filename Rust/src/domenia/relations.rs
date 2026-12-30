@@ -328,6 +328,7 @@ impl<'a> Index<'a> {
             };
             index.safe.push(
                 !uid.is_empty()
+                    && !h["uuidIssue"].is_string()
                     && uid != "00000000-0000-0000-0000-000000000000"
                     && ids.get(&uid) == Some(&1)
                     && valid_name(target)

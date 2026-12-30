@@ -639,7 +639,7 @@ mod tests {
     #[test]
     fn software_extra_fields_and_redactions() {
         let result=session().run(&json!({"op":"software","uuid":H}),|path|{
-            assert_eq!(path,"/api/v1/host_data?uuid=W%3A01&field=installed_softwares");
+            assert_eq!(path,"/api/v1/host_data?uuid=W%3A01&field=installed_softwares&columns=id,name,version,publisher,install_date,normalized_name,package");
             response(json!([
                 {"name":"Navigateur","publisher":"Éditeur","version":"2","install_date":"20260612","package":"test-navigateur","normalized_name":"Navigateur Pro",
                  "uninstall_string":PRIVATE,"install_location":PRIVATE,"key":PRIVATE,"host":PRIVATE,"software_id":PRIVATE},

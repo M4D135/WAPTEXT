@@ -365,7 +365,7 @@
   const stamp=clean(data.stamp);
   sub.textContent=[clean(data.server),clean(data.user),stamp&&'Actualisé le '+stamp].filter(Boolean).join(' · ')||'Données du serveur WAPT';
   refresh.lastElementChild.textContent='Actualiser';
-  warning.textContent=clean(data.warning);warning.hidden=!warning.textContent;
+  wxUuid.banner(warning,data,'dashboard');
   grid.hidden=explorer.hidden=tools.hidden=false;versions.hidden=legend.hidden=!rows.length;
   options(site,'Tous','site');options(status,'Tous','status');options(version,'Toutes','version');
   overview();

@@ -4,8 +4,11 @@ use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 mod equipment;
+pub(crate) mod hardware;
+pub(crate) mod identity;
 mod inventory;
 mod reports;
+mod software;
 mod tasks;
 mod tracking;
 mod users;
@@ -126,23 +129,25 @@ fn short(name: &str) -> &str {
 }
 
 fn host_row(h: &Value) -> Value {
-    let dns = pick(
+    let dns = identity::host_text(
         h,
         &[
             "computer_fqdn",
             "host_computer_fqdn",
             "fqdn",
             "host_info.computer_fqdn",
+            "host_info/computer_fqdn",
         ],
     );
     let dns = dns.trim_end_matches('.');
-    let name = pick(
+    let name = identity::host_text(
         h,
         &[
             "computer_name",
             "host_computer_name",
             "hostname",
             "host_info.computer_name",
+            "host_info/computer_name",
         ],
     );
     let inventory = inventory::stamp(h);
@@ -150,7 +155,7 @@ fn host_row(h: &Value) -> Value {
     json!({
         "name": if name.is_empty(){short(dns)}else{&name},
         "fqdn": dns,
-        "uuid":pick(h,&["uuid","host_uuid","host_id"]),
+        "uuid":"",
         "version":pick(h,&["wapt_version","wapt_status.wapt_version","agent_version"]),
         "contact":pick(h,&["last_seen_on","last_seen","last_contact"]),
         "inventory":inventory,
@@ -360,31 +365,6 @@ fn inventory_text(row: &Value) -> String {
         ]),
     );
     lines.join("\n")
-}
-
-fn software_row(r: &Value) -> Value {
-    let mut row = json!({
-        "name":pick(r,&["name","display_name","DisplayName","software_name"]),
-        "version":pick(r,&["version","display_version","DisplayVersion","software_version"]),
-        "status":pick(r,&["publisher","Publisher","vendor"])
-    });
-    let date = equipment::date(&r["install_date"]);
-    if !date.is_empty() {
-        row["date"] = Value::String(date);
-    }
-    let package = displayed(&r["package"]);
-    if (1..=255).contains(&package.len())
-        && package
-            .bytes()
-            .all(|c| c.is_ascii_alphanumeric() || b"-_.+".contains(&c))
-    {
-        row["package"] = Value::String(package);
-    }
-    let name = equipment::plain(&r["normalized_name"]);
-    if !name.is_empty() {
-        row["normalized"] = Value::String(name);
-    }
-    row
 }
 
 fn update_row(r: &Value) -> Value {
@@ -959,45 +939,22 @@ impl Queries {
 
     fn hosts(&mut self, reader: &mut Reader<'_>) -> Data {
         let rows = reader.batch(HOSTS, None)?;
-        let hosts = rows
-            .into_iter()
-            .map(|row| host_row(&row))
-            .collect::<Vec<_>>();
-        if !hosts.is_empty() && !hosts.iter().any(|r| r["name"] != "") {
+        let inventory = identity::Inventory::read(rows);
+        let mut out = json!({});
+        if !inventory.hosts.is_empty() && !inventory.hosts.iter().any(|r| r["name"] != "") {
             return Err("La réponse WAPT ne contient aucun nom de poste exploitable.".into());
         }
-        let mut by_id = HashMap::with_capacity(hosts.len());
-        for h in &hosts {
-            let uid = text(&h["uuid"]).to_lowercase();
-            if uid.is_empty() {
-                continue;
-            }
-            by_id
-                .entry(uid)
-                .and_modify(|v| *v = None)
-                .or_insert_with(|| Some(text(&h["name"])));
-        }
-        // Compter toutes les fiches concernées, y compris la première occurrence
-        // d’un UUID partagé. Un seul avertissement pour le tableau et les rapports.
-        let affected = hosts.len() - by_id.values().filter(|name| name.is_some()).count();
-        if affected > 0 {
-            let count = if affected == 1 {
-                "1 fiche".into()
-            } else {
-                format!("{affected} fiches")
-            };
-            reader.warnings.push(format!(
-                "UUID absent ou partagé sur {count}. Détails bloqués pour ces fiches et écarts potentiellement incomplets."
-            ));
-        }
-        if hosts.is_empty() {
+        if inventory.hosts.is_empty() {
             reader
                 .warnings
                 .push("Aucun poste visible avec les autorisations de ce compte.".into());
         }
-        self.by_id = by_id;
-        let mut out = json!({});
-        out["hosts"] = Value::Array(hosts);
+        if let Some(warning) = inventory.warning() {
+            out["warningWithoutUuid"] = json!(reader.warnings.join(" "));
+            reader.warnings.push(warning);
+        }
+        self.by_id = inventory.by_id;
+        out["hosts"] = Value::Array(inventory.hosts);
         Ok(out)
     }
 
@@ -1023,7 +980,7 @@ impl Queries {
             if pc.is_empty() {
                 pc = short(&pick(&row, &["host_computer_fqdn", "computer_fqdn"])).to_owned();
             }
-            let known = self.by_id.get(&uid.to_lowercase());
+            let known = self.by_id.get(&identity::key(&uid));
             let actual = pkg["name"].as_str().unwrap_or("");
             if matches!(known, Some(None))
                 || (!actual.is_empty() && !name.eq_ignore_ascii_case(actual))
@@ -1063,14 +1020,9 @@ impl Queries {
     fn details(&self, reader: &mut Reader<'_>, op: &str, uid: &str) -> Data {
         let name = self
             .by_id
-            .get(&uid.to_lowercase())
+            .get(&identity::key(uid))
             .and_then(Option::as_deref);
-        if name.is_none()
-            || uid.chars().count() > 255
-            || !uid
-                .chars()
-                .all(|c| c.is_alphanumeric() || "_.:-".contains(c))
-        {
+        if name.is_none() || identity::issue(uid).is_some() {
             return Err("Poste hors périmètre ou UUID ambigu. Actualisez le parc.".into());
         }
         if op == "agentUsers" {
@@ -1090,7 +1042,7 @@ impl Queries {
         }
         let (field, normalize): (&str, fn(&Value) -> Value) = match op {
             "host" => ("installed_packages", package_row),
-            "software" => ("installed_softwares", software_row),
+            "software" => return software::load(reader, uid),
             "updates" => ("wsusupdates", update_row),
             _ => return Err("Requête non prise en charge.".into()),
         };
@@ -1628,7 +1580,15 @@ mod tests {
         ] {
             let output = q
                 .run(&json!({"op":op,"uuid":"H:1"}), |uri| {
-                    assert_eq!(uri, format!("/api/v1/host_data?uuid=H%3A1&field={field}"));
+                    let cols = if op == "software" {
+                        format!("&columns={}", software::COLUMNS)
+                    } else {
+                        String::new()
+                    };
+                    assert_eq!(
+                        uri,
+                        format!("/api/v1/host_data?uuid=H%3A1&field={field}{cols}")
+                    );
                     reply(json!({(field):rows,"other":SECRET}))
                 })
                 .unwrap();

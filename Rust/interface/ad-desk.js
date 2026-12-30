@@ -152,7 +152,7 @@
   form.addEventListener('input',e=>{if(e.target!==picker)info.textContent='Réglages modifiés, à enregistrer.'})
  }
  function render(root,previous){
-  cadenceEditor(root.querySelector('.ad-policy'));
+  cadenceEditor(root.querySelector('.ad-cadence-form'));
   const ldap=root.querySelector('.ad-ldap');if(ldap)builder(ldap,draft(previous));
   const editor=root.querySelector('.ad-procedure-editor');
   if(editor&&window.wxFeatures?.can('adProcedures')!==false)procedureEditor(editor);

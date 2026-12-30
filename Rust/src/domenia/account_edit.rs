@@ -18,6 +18,20 @@ pub(super) struct Draft {
 fn target(row: &Value) -> Value {
     json!({"kind":row["kind"],"dn":row["dn"],"id":row["id"],"account":row["account"],"name":row["name"]})
 }
+fn can_restore_expiry(row: &Value) -> bool {
+    row["kind"] == "user"
+        && row["enabled"] == true
+        && row["pwdNever"] == true
+        && row["flags"]
+            .as_u64()
+            .and_then(|n| u32::try_from(n).ok())
+            .is_some_and(edits::expiry_normalization)
+        && !field(row, "pwdSetAt").is_empty()
+        && row["delegation"]["enable"] != false
+}
+fn same_exemption(row: &Value, request: &Value) -> bool {
+    can_restore_expiry(row) && request["snapshot"]["before"] == row["flags"].to_string()
+}
 
 impl State {
     pub(super) fn undo_target(&self, b: &Branch) -> Option<Value> {
@@ -79,12 +93,28 @@ impl State {
         } else if target(&self.recovery_object().ok_or(REREAD)?) != *o {
             return Err(EXPIRED.into());
         }
-        if op == "userMove"
+        if matches!(op, "userMove" | "groupMove")
             && !self.branches.iter().any(|b| {
                 group_lifecycle::creatable(b)
                     && d.request["destination"]["id"] == b.guid
                     && d.request["destination"]["dn"] == b.dn
             })
+        {
+            return Err(EXPIRED.into());
+        }
+        if op == "groupMove"
+            && !self.detail.as_ref().is_some_and(|row| {
+                edits::eligible_distribution(row)
+                    && row["groupType"] == d.request["destination"]["groupType"]
+            })
+        {
+            return Err(EXPIRED.into());
+        }
+        if op == "accountEnforceExpiry"
+            && !self
+                .detail
+                .as_ref()
+                .is_some_and(|row| same_exemption(row, &d.request))
         {
             return Err(EXPIRED.into());
         }
@@ -104,15 +134,18 @@ impl State {
         let form = input.as_object().ok_or(STALE)?;
         let allowed: &[&str] = match op {
             "userMove" => &["destination", "value"],
+            "groupMove" => &["destination"],
             "ouCreate" => &["name", "description", "requireParentDenial"],
             "directoryEdit" => &["field", "value", "clear"],
             "accountExpiry" => &["value", "clear"],
             _ => &[],
         };
-        if form
-            .iter()
-            .any(|(k, v)| !v.is_string() || k != "op" && !allowed.contains(&k.as_str()))
-            || form.get("clear").is_some_and(|v| v != "1")
+        if form.iter().any(|(k, v)| {
+            !v.is_string()
+                || k != "op"
+                    && !allowed.contains(&k.as_str())
+                    && !(op == "ouCreate" && edits::address_fields().any(|(key, _, _, _)| key == k))
+        }) || form.get("clear").is_some_and(|v| v != "1")
             || form.get("requireParentDenial").is_some_and(|v| v != "1")
         {
             return Err(STALE.into());
@@ -143,10 +176,14 @@ impl State {
             if row["kind"] != "group" && row["enabled"] != true {
                 return Err(REREAD.into());
             }
+            if op == "accountEnforceExpiry" && !self.detail.as_ref().is_some_and(can_restore_expiry)
+            {
+                return Err("Aucune exemption vérifiable à retirer sur cette fiche.".into());
+            }
             target(&row)
         };
         let mut req = json!({"action":"DirectoryEditInspect","operation":op,"object":object,"field":field(input,"field"),"value":value,"clear":clear,"snapshot":null});
-        if op == "userMove" {
+        if matches!(op, "userMove" | "groupMove") {
             if form.get("value").is_some_and(|raw| raw != value) {
                 return Err("Retirez les espaces en début ou fin de nom commun.".into());
             }
@@ -158,11 +195,34 @@ impl State {
                 return Err(STALE.into());
             }
             req["destination"] = json!({"dn":dest.dn,"id":dest.guid});
+            if op == "groupMove" {
+                let row = self
+                    .detail
+                    .as_ref()
+                    .filter(|v| edits::eligible_distribution(v))
+                    .ok_or(REREAD)?;
+                req["destination"]["groupType"] = row["groupType"].clone();
+            }
         }
         if op == "ouCreate" && input["requireParentDenial"] == "1" {
             req["requireParentDenial"] = json!(true);
         }
+        if op == "ouCreate" {
+            for (key, _, _, _) in edits::address_fields() {
+                if let Some(raw) = input[key].as_str().filter(|s| !s.is_empty()) {
+                    req["address"][key] = json!(raw);
+                }
+            }
+        }
         let request = edits::preview(req, read)?;
+        if op == "accountEnforceExpiry"
+            && !self
+                .detail
+                .as_ref()
+                .is_some_and(|row| same_exemption(row, &request))
+        {
+            return Err(REREAD.into());
+        }
         self.edit_plan = Some(Draft {
             request,
             branch: self.branch,
@@ -275,7 +335,7 @@ impl State {
     }
 
     fn refresh_edit(&mut self, plan: &Value, read: &mut Read) -> Result<(), String> {
-        if plan["operation"] == "userMove" {
+        if matches!(field(plan, "operation"), "userMove" | "groupMove") {
             let branch = self
                 .branches
                 .iter()
@@ -284,13 +344,13 @@ impl State {
             self.close();
             self.position = None;
             self.branch = branch;
-            self.search(json!({"action":"DirectoryBrowse","op":"identity","id":plan["object"]["id"],"kind":"user"}),read,false,None)?;
+            self.search(json!({"action":"DirectoryBrowse","op":"identity","id":plan["object"]["id"],"kind":plan["object"]["kind"]}),read,false,None)?;
             self.preview = Some(0);
         }
         self.details(read)
     }
 
-    fn user_move(&self, out: &mut String, row: &Value) {
+    fn move_panel(&self, out: &mut String, row: &Value) {
         let Some((_, source)) = crate::directory::split_dn(field(row, "dn")) else {
             return;
         };
@@ -300,9 +360,25 @@ impl State {
         {
             return;
         }
-        out.push_str(r#"<details class="ad-edit ad-userMove"><summary>Déplacer l’utilisateur</summary>
+        let group = row["kind"] == "group";
+        let (feature, prepare, title) = if group {
+            if !edits::eligible_distribution(row) {
+                return;
+            }
+            (
+                "groupMove",
+                "prepareGroupMove",
+                "Déplacer le groupe de distribution vide",
+            )
+        } else {
+            ("userMove", "prepareUserMove", "Déplacer l’utilisateur")
+        };
+        let _ = write!(
+            out,
+            r#"<details class="ad-edit ad-{feature}"><summary>{title}</summary>
           <form><label class="field"><span>Destination dans l’arbre</span><select name="destination" required>
-          <option value="">Choisir une sous-unité…</option>"#);
+          <option value="">Choisir une sous-unité…</option>"#
+        );
         let mut choices = 0;
         for (i, b) in self.branches.iter().enumerate().skip(1) {
             if group_lifecycle::creatable(b)
@@ -313,11 +389,16 @@ impl State {
                 choices += 1;
             }
         }
+        out.push_str("</select></label>");
+        if group {
+            out.push_str("<small>Le groupe doit rester vide, sans appartenance ni compte principal. Le type et le nom seront conservés.</small>");
+        } else {
+            out.push_str(r#"<label class="field"><span>Nouveau nom commun (CN) · facultatif</span><input name="value" maxlength="64" autocomplete="off" placeholder="Conserver le nom actuel"></label>"#);
+        }
         let _ = write!(
             out,
-            r#"</select></label><label class="field"><span>Nouveau nom commun (CN) · facultatif</span><input name="value" maxlength="64" autocomplete="off" placeholder="Conserver le nom actuel"></label>
-            <button class="outline" data-op="prepareUserMove"{}>Vérifier le déplacement</button>
-            <small>Dépliez les branches pour charger les destinations. L’identifiant de connexion reste inchangé. Le nouveau nom éventuel prend effet en même temps que le déplacement.</small></form></details>"#,
+            r#"<button class="outline" data-op="{prepare}"{}>Vérifier le déplacement</button>
+            <small>Dépliez les branches pour charger les destinations. L’identifiant de connexion reste inchangé. Les autorisations héritées peuvent changer.</small></form></details>"#,
             if choices == 0 { " disabled" } else { "" }
         );
     }
@@ -351,11 +432,18 @@ impl State {
             <p class="mono">{}</p><form>
             <label class="field"><span>Nom de l’unité</span><input name="name" maxlength="64" required autocomplete="off"></label>
             <label class="field"><span>Description facultative</span><input name="description" maxlength="256" autocomplete="off"></label>
-            <label><input type="checkbox" name="requireParentDenial" value="1"> Exiger que le parent refuse déjà la suppression de ses enfants</label>
-            <small>La console contrôle les protections existantes sans changer les permissions. Le parent seul ne suffit pas à protéger la nouvelle unité.</small>
-            <button class="outline" data-op="prepareOuCreate">Vérifier la création</button></form></details>"#,
+            <details><summary>Adresse et bureau · facultatifs</summary><div class="ws-grid">"#,
             e(group_lifecycle::parent(b))
         );
+        for (key, label, _, limit) in edits::address_fields() {
+            let _ = write!(
+                out,
+                r#"<label class="field"><span>{label}</span><input name="{key}" maxlength="{limit}" autocomplete="off"></label>"#
+            );
+        }
+        out.push_str(r#"</div></details><label><input type="checkbox" name="requireParentDenial" value="1"> Exiger que le parent refuse déjà la suppression de ses enfants</label>
+            <small>La console contrôle les protections existantes sans changer les permissions. Le parent seul ne suffit pas à protéger la nouvelle unité.</small>
+            <button class="outline" data-op="prepareOuCreate">Vérifier la création</button></form></details>"#);
         if self.undo_target(b).is_some() {
             out.push_str(r#"<details class="ad-edit ad-ouDelete"><summary>Annuler la création de cette unité</summary>
             <p>Uniquement dans les deux heures suivant une création vérifiée, si l’unité reste vide, inchangée et sans lien de stratégie.</p>
@@ -364,6 +452,7 @@ impl State {
     }
 
     pub(super) fn edit_fields(&self, out: &mut String, row: &Value) {
+        attributes::inventory(out, row);
         if self.edit_plan.is_some()
             || self.group_plan.is_some()
             || row["kind"] != "group" && row["enabled"] != true
@@ -387,10 +476,11 @@ impl State {
           </form></details>"#);
         multi::form(out, row);
         if row["kind"] == "group" {
+            self.move_panel(out, row);
             return;
         }
         if row["kind"] == "user" {
-            self.user_move(out, row);
+            self.move_panel(out, row);
             out.push_str(r#"<details class="ad-edit ad-accountExpiry"><summary>Modifier l’expiration du compte</summary><form>
               <label class="field"><span>Dernier jour d’accès inclus · UTC</span><input type="date" name="value"></label>
               <label><input type="checkbox" name="clear" value="1"> Supprimer l’échéance</label>
@@ -399,6 +489,9 @@ impl State {
         out.push_str(r#"<div class="actions">"#);
         if row["kind"] == "user" && row["mustChange"] != true && row["pwdNever"] != true {
             out.push_str(r#"<button class="outline ad-accountForceChange" data-op="prepareAccountForceChange">Exiger un nouveau mot de passe…</button>"#);
+        }
+        if can_restore_expiry(row) {
+            out.push_str(r#"<button class="outline ad-accountEnforceExpiry" data-op="prepareAccountEnforceExpiry">Rétablir l’expiration normale du mot de passe…</button>"#);
         }
         out.push_str(r#"<button class="outline ad-accountDisable" data-op="prepareAccountDisable">Désactiver le compte…</button></div>"#);
     }
@@ -439,6 +532,152 @@ mod tests {
         assert_eq!(q["object"]["id"], ID);
         Ok(json!({"id":ID,"stamp":format!("{OTHER}:15"),"before":"Avant","link":"","linkedId":""}))
     }
+    #[test]
+    fn technical_profile_on_disabled_cards_is_read_only() {
+        let mut row = row();
+        row["enabled"] = json!(false);
+        row["given"] = json!("<exemple>");
+        row["private"] = json!("exclu");
+        let mut html = String::new();
+        State::default().edit_fields(&mut html, &row);
+        assert!(html.contains("givenName") && html.contains("&lt;exemple&gt;"));
+        assert!(!html.contains("<form") && !html.contains("data-op="));
+        assert!(!html.contains("exclu") && !html.contains("<exemple>"));
+    }
+    #[test]
+    fn account_exemption_requires_a_known_ordinary_card_and_independent_confirmation() {
+        let mut s = card();
+        let prepare = json!({"op":"prepareAccountEnforceExpiry"});
+        let action = json!({"op":"accountEnforceExpiry"});
+        assert!(s.run(&prepare, &[], &[], &mut no_read).is_err());
+        let row = s.detail.as_mut().unwrap();
+        row["flags"] = json!(66048);
+        row["pwdNever"] = json!(true);
+        row["pwdSetAt"] = json!("date");
+        let mut html = String::new();
+        s.edit_fields(&mut html, s.detail.as_ref().unwrap());
+        assert!(html.contains("prepareAccountEnforceExpiry"));
+        assert!(html.contains("set_surname") && html.contains("set_postal"));
+        assert!(s
+            .run(
+                &json!({"op":"prepareAccountEnforceExpiry","flags":"512"}),
+                &[],
+                &[],
+                &mut no_read
+            )
+            .is_err());
+        let mut preflight = |q: &Value| {
+            let mut answer = inspect(q)?;
+            answer["before"] = json!("66048");
+            Ok(answer)
+        };
+        let preview = s.run(&prepare, &[], &[], &mut preflight).unwrap();
+        assert!(field(&preview, "html").contains("immédiatement"));
+        assert!(s.recovery_request(&json!({"op":"accountDisable"})).is_err());
+        assert!(s.recovery_request(&action).is_ok());
+        s.detail.as_mut().unwrap()["flags"] = json!(0x110200);
+        assert!(s.recovery_request(&action).is_err());
+        assert!(s.run(&prepare, &[], &[], &mut preflight).is_err());
+        s.detail.as_mut().unwrap()["flags"] = json!(66048);
+        s.run(&prepare, &[], &[], &mut preflight).unwrap();
+        s.detail.as_mut().unwrap()["pwdNever"] = json!(false);
+        assert!(s.recovery_request(&action).is_err());
+    }
+
+    #[test]
+    fn distribution_move_rechecks_card_and_loaded_destination() {
+        let mut s = card();
+        let mut group = row();
+        group["kind"] = json!("group");
+        group["groupType"] = json!(8);
+        group["members"] = json!([]);
+        group["groups"] = json!([]);
+        group["groupsPartial"] = json!(false);
+        group["membersPartial"] = json!(false);
+        s.current_mut().unwrap().rows[0] = group.clone();
+        s.detail = Some(group.clone());
+        let target = format!("OU=Cible,{}", crate::enterprise::active().scope);
+        s.branches.push(Branch {
+            dn: target.clone(),
+            guid: OTHER.into(),
+            name: "Cible".into(),
+            live: true,
+            ..Default::default()
+        });
+        s.branches[0].children = Some(vec![1]);
+        let mut html = String::new();
+        s.edit_fields(&mut html, &group);
+        assert!(html.contains("prepareGroupMove") && !html.contains("prepareUserMove"));
+        let prepare = json!({"op":"prepareGroupMove","destination":"1"});
+        let action = json!({"op":"groupMove"});
+        let mut preflight = |q: &Value| {
+            assert_eq!(q["action"], "DirectoryEditInspect");
+            assert_eq!(
+                q["destination"],
+                json!({"id":OTHER,"dn":target,"groupType":8})
+            );
+            Ok(
+                json!({"id":ID,"stamp":format!("{OTHER}:15"),"before":"Exemple","link":target,"linkedId":OTHER}),
+            )
+        };
+        s.run(&prepare, &[], &[], &mut preflight).unwrap();
+        assert!(s.recovery_request(&action).is_ok());
+        assert!(s.recovery_request(&json!({"op":"userMove"})).is_err());
+        s.detail.as_mut().unwrap()["membersPartial"] = json!(true);
+        assert!(s.recovery_request(&action).is_err());
+        s.detail.as_mut().unwrap()["membersPartial"] = json!(false);
+        s.branches[1].live = false;
+        assert!(s.recovery_request(&action).is_err());
+        s.branches[1].live = true;
+        s.detail.as_mut().unwrap()["groupType"] = json!(-2147483640);
+        assert!(s.run(&prepare, &[], &[], &mut no_read).is_err());
+        s.detail = Some(group.clone());
+        s.run(&prepare, &[], &[], &mut preflight).unwrap();
+        let expected = s.recovery_request(&action).unwrap();
+        group["dn"] = json!(format!("CN=Exemple,{target}"));
+        let mut calls = 0;
+        let result = s
+            .run(&action, &[], &[], &mut |q| {
+                calls += 1;
+                if calls == 1 {
+                    assert_eq!(q, &expected);
+                    return Ok(json!({"verified":true,"id":ID,"message":"Groupe déplacé"}));
+                }
+                assert_eq!(q["kind"], "group");
+                assert_eq!(q["id"], ID);
+                assert_eq!(q["op"], if calls == 2 { "identity" } else { "detail" });
+                Ok(json!({"op":if calls==2 {"list"} else {"detail"},"rows":[group]}))
+            })
+            .unwrap();
+        assert_eq!(result["verified"], true);
+        assert_eq!(calls, 3);
+        assert_eq!(s.branch, 1);
+        assert!(s.recovery_request(&action).is_err());
+    }
+
+    #[test]
+    fn ou_optional_address_is_validated_and_displayed_before_creation() {
+        let mut s = card();
+        let mut input = json!({"op":"prepareOuCreate","name":"Salle","office":"Salle B","street":"Adresse","city":"Ville <&>","region":"","postal":"AB 01","requireParentDenial":"1"});
+        let mut inspect = |q: &Value| {
+            assert_eq!(q["action"], "DirectoryEditInspect");
+            assert_eq!(
+                q["address"],
+                json!({"street":"Adresse","city":"Ville <&>","postal":"AB 01","office":"Salle B"})
+            );
+            assert_eq!(q["requireParentDenial"], true);
+            Ok(json!({"id":ID,"stamp":format!("{OTHER}:15"),"before":"","link":"","linkedId":""}))
+        };
+        let preview = s.run(&input, &[], &[], &mut inspect).unwrap();
+        let html = field(&preview, "html");
+        assert!(html.contains("Ville &lt;&amp;&gt;") && html.contains("Salle B"));
+        let cmd = json!({"op":"ouCreate"});
+        assert!(s.recovery_request(&cmd).is_ok());
+        input["postal"] = json!("**");
+        assert!(s.run(&input, &[], &[], &mut no_read).is_err());
+        assert!(s.recovery_request(&cmd).is_err());
+    }
+
     #[test]
     fn preview_is_bound_to_the_card_and_never_uses_an_external_target() {
         let mut s = card();

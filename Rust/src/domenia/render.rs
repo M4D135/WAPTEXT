@@ -529,6 +529,9 @@ impl State {
                 self.group_tools(&mut out);
                 self.edit_tools(&mut out);
                 self.retirement_panel(&mut out, true);
+                if self.preview.is_none() {
+                    self.timeline_panel(&mut out);
+                }
                 if let Some(reading) = self.current() {
                     if let Some(i) = self.preview {
                         self.object_panel(
@@ -737,6 +740,7 @@ impl State {
                 "Relevé de l’historique. Actualisez pour consulter les données actuelles.",
             )
         }
+        self.checkpoint_panel(out,r);
         warn(out, &r.warning);
         if !r.delta.is_empty() {
             let _ = write!(out, r#"<p class="note">{}</p>"#, e(&r.delta));
@@ -983,7 +987,7 @@ impl State {
             delegation(out, row);
         }
         if let Some(object) = self.recovery_object() {
-            access::delegation_panel(out, acl);
+            access::delegation_panel(out, row, acl);
             policy::panel(out, row);
             self.retirement_panel(out, false);
             self.edit_fields(out, row);
@@ -1077,6 +1081,7 @@ impl State {
             self.group_delete_button(out, row);
             self.render_lockouts(row, out);
             self.object_history(out, row);
+            self.timeline_panel(out);
             self.compare_detail(out, row);
             out.push_str(r#"<div class="actions"><button class="outline" data-op="saveCard">Conserver pour comparaison</button><button class="outline" data-op="deskPin">Épingler au dossier</button><button class="link" data-op="records">Ouvrir les relevés locaux</button></div>"#);
             self.desk.procedure_actions(out, row);
@@ -1367,6 +1372,7 @@ impl State {
     }
 
     fn history_panel(&self, out: &mut String) {
+        self.timings.panel(out);
         out.push_str(r#"<section class="card"><div class="between"><h2>Consultations de la session</h2>
              <button class="outline" data-op="clear">Effacer l’espace annuaire</button></div>
              <p>Ouvrir un relevé conserve ses filtres et recalcule ses liens avec le parc chargé. L’effacement retire aussi les unités épinglées et les fiches de comparaison.</p>"#);

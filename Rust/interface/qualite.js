@@ -13,10 +13,6 @@
   if(!v||v.length>253||/^[\d.]+$/.test(v))return '';
   return v.split('.').every(p=>/^[\p{L}\p{N}_](?:[\p{L}\p{N}_-]{0,61}[\p{L}\p{N}_])?$/u.test(p))?v:''
  }
- function uuid(value){
-  const id=field(value).toLowerCase().replace(/^\{([\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12})\}$/,'$1');
-  return id==='00000000-0000-0000-0000-000000000000'?'':id
- }
  const day=86400000;
  // Ne jamais laisser Date.parse normaliser silencieusement le 31 février.
  // ISO WAPT, heures avec offsets, affichage français et secondes/millisecondes Unix.
@@ -39,14 +35,15 @@
   ['dns','Noms DNS partagés','Même nom DNS complet, sans tenir compte de la casse ni du point final.'],
   ['short','Noms courts partagés','Le nom court seul est ambigu. Les domaines peuvent être différents.'],
   ['missingId','Sans UUID','L’identifiant WAPT est vide ou nul. La lecture par UUID est indisponible.'],
+  ['invalidId','UUID invalides','La valeur ne permet pas une lecture par UUID. Vérifiez la fiche WAPT.'],
   ['missingName','Sans nom de poste','La fiche ne fournit ni nom de poste ni nom DNS.'],
   ['mismatch','Noms incohérents','Le nom de poste et le premier élément du nom DNS diffèrent.'],
   ['agent','Version d’agent absente','La version manque dans WAPT. L’état du service Windows reste inconnu.'],
   ['dates','Dates à vérifier','Contact ou inventaire illisible ou daté de plus de 24 h dans le futur.'],
   ['order','Chronologie inhabituelle','L’inventaire dépasse le dernier contact de plus de 24 h. Vérifiez les horloges.']
  ];
- function audit(hosts){
-  const groups={uuid:new Map(),dns:new Map(),short:new Map()};
+ function audit(hosts,identities){
+  const groups={dns:new Map(),short:new Map()};
   const matches=new Map(checks.map(([key])=>[key,new Set()]));
   const shared=new Map(),all=new Set(),now=Date.now();
   function mark(key,h){matches.get(key).add(h);all.add(h)}
@@ -61,19 +58,21 @@
    mark(key,h)
   }
   for(const h of hosts){
-   const id=uuid(h.uuid),name=dns(h.name),fqdn=dns(h.fqdn);
+   const name=dns(h.name),fqdn=dns(h.fqdn);
    const full=fqdn.includes('.')?fqdn:name.includes('.')?name:'';
    const first=(name||fqdn).split('.')[0];
-   if(!id)mark('missingId',h);
+   const issue=identities.reasons.get(h);
+   if(issue)mark(({missing:'missingId',shared:'uuid',invalid:'invalidId'})[issue],h);
    if(!field(h.name)&&!field(h.fqdn))mark('missingName',h);
    if(name&&fqdn.includes('.')&&first!==fqdn.split('.')[0])mark('mismatch',h);
    if(!field(h.version))mark('agent',h);
-   remember('uuid',id,h);remember('dns',full,h);remember('short',first,h);
+   remember('dns',full,h);remember('short',first,h);
    const a=instant(h.contact),b=instant(h.inventory);
    if([a,b].some(v=>v&&(!Number.isFinite(v.time)||v.time>now+day)))mark('dates',h);
    // Un contact sans heure peut avoir eu lieu à la fin de la journée.
    else if(a&&b&&b.time-a.time>(a.dayOnly?2:1)*day)mark('order',h)
   }
+  if(identities.groups.size)shared.set('uuid',identities.groups.size);
   return {matches,shared,all}
  }
  const box=(cls,...nodes)=>{const n=el('div',cls);n.append(...nodes);return n};
@@ -100,7 +99,7 @@
   const token=generation;
   const btn=button('Afficher dans Postes','monitor',key==='all'?'gradient':'link',()=>{
    if(token!==generation||!items.size||window.wxBusy?.())return;
-   if(!window.wxPostes?.focus([...items],'Qualité du parc · '+label))
+   if(!window.wxPostes?.focus([...items],'Qualité du parc · '+label,false,({uuid:'shared',missingId:'missing',invalidId:'invalid'})[key]))
     window.wxNotice?.('Le parc a changé. Consultez le dernier contrôle disponible.','warn')
   });
   btn.type='button';btn.id='qualityShow-'+key;btn.disabled=!items.size;
@@ -117,7 +116,7 @@
    body.append(el('p','',loaded?'Aucune fiche visible dans le parc chargé.':'Chargez le parc depuis Postes pour afficher ici les contrôles de qualité.'));
    return
   }
-  const {matches,shared,all}=audit(hosts);
+  const {matches,shared,all}=audit(hosts,wxUuid.audit(snapshot));
   badge.dataset.count=String(all.size);badge.className='tag '+(all.size?'warn':'ok');
   badge.textContent=all.size?plural(all.size,'fiche')+' à vérifier':'Aucun écart relevé';
   body.append(box('between',el('p','','Chaque fiche compte une fois dans le total. Les contrôles peuvent se recouper.'),

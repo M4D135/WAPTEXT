@@ -51,6 +51,11 @@
   const b=btn(title,img,()=>{pane=pane===id?'none':id;editing=false;draw();save()},'link');b.id='pa-'+id;areas[id]=b;tabs.append(b)
  }
  function save(){window.wxSaveStyle?.({pane,charts:charts.map(c=>({...c}))})}
+ const retry=btn('Session seule · Réessayer','rotate',save,'link');
+ retry.id='pa-retry';retry.hidden=true;
+ retry.title='La vue est disponible. Réessayer d’enregistrer son affichage dans la configuration.';
+ tabs.append(retry);
+ window.addEventListener('wxPanelSaved',e=>{retry.hidden=!!e.detail});
  function select(map,value,label,fn){
   const n=el('select');n.setAttribute('aria-label',label);
   for(const [id,title] of Object.entries(map))n.add(new Option(title,id));n.value=value;n.onchange=()=>fn(n.value);return n
@@ -241,7 +246,7 @@
   const p=e.detail||{};if(['none','charts','priority','changes'].includes(p.pane))pane=p.pane;
   if(p.charts===null)charts=defaults();
   else if(Array.isArray(p.charts)&&p.charts.length&&p.charts.every(c=>Object.hasOwn(definitions,c.id)))charts=p.charts.map(c=>({...c}));
-  if(Object.hasOwn(p,'pane')||Object.hasOwn(p,'charts')){editing=false;draw()}
+  if(Object.hasOwn(p,'pane')||Object.hasOwn(p,'charts')){retry.hidden=true;editing=false;draw()}
  });
  window.addEventListener('wxClear',()=>{snap=null;rows=[];editing=false;draw()});
  window.wxPanorama={definitions,auditError,render(data,selection,threshold){snap=data;rows=selection;days=threshold;draw()}};

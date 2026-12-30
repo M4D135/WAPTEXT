@@ -538,3 +538,106 @@ fn closing_stopped_series_releases_the_feature_gate_and_requires_a_new_card() {
     assert_eq!(state.series_feature(), None);
     assert!(state.edit_plan.is_none());
 }
+
+fn checkpoint(s: &mut State, op: &str) -> Data {
+    let mut store = crate::directory::Directory::default();
+    s.run(&json!({"op":op}), &[], &[], &mut |q| {
+        assert_eq!(q["action"], "DirectoryDesk");
+        store.desk(q)
+    })
+}
+#[test]
+fn crash_recovery_restores_only_unsent_identities_never_an_action() {
+    let mut s = State::default();
+    let mut users = [user(1), user(2), user(3)];
+    read(&mut s, "list", &users);
+    run(&mut s, "adPickResults");
+    run(&mut s, "adPlanUnlock");
+    checkpoint(&mut s, "adCheckpointStart").unwrap();
+    let mut directory = crate::directory::Directory::default();
+    review(&mut s, &users[0]);
+    let mut called = false;
+    let _ = s.run(&json!({"op":"accountUnlock"}), &[], &[], &mut |q| {
+        if q["action"] == "DirectoryDesk" {
+            return directory.desk(q);
+        }
+        assert_eq!(q["action"], "DirectoryRecover");
+        let d = directory.desk(&json!({"action":"DirectoryDesk","op":"load"}))?;
+        let slot = &d["data"]["remainingAccounts"];
+        assert_eq!(slot["rows"].as_array().unwrap().len(), 2);
+        for omitted in ["accountUnlock", "lockout", "enabled", "password", "flags"] {
+            assert!(!slot.to_string().contains(omitted));
+        }
+        called = true;
+        Err("Interruption simulée".into())
+    });
+    assert!(called);
+    let mut second = State::default();
+    users.reverse();
+    read(&mut second, "list", &users);
+    assert!(checkpoint(&mut second, "adCheckpointRecall").is_err());
+    let preview = checkpoint(&mut second, "adCheckpointReview").unwrap();
+    assert!(field(&preview, "html").contains("Rétablir seulement la sélection"));
+    checkpoint(&mut second, "adCheckpointRecall").unwrap();
+    assert_eq!(second.selection.len(), 2);
+    assert!(!second.selection.contains(&users[2]));
+    assert!(!second.selection.in_series());
+    assert!(second
+        .recovery_request(&json!({"op":"accountUnlock"}))
+        .is_err());
+    assert!(checkpoint(&mut second, "adCheckpointRecall").is_err());
+    assert!(checkpoint(&mut s, "adSkip").is_err());
+}
+#[test]
+fn checkpoint_rejects_replaced_or_missing_rows_and_concurrent_claim() {
+    let mut s = State::default();
+    let users = [user(1), user(2)];
+    read(&mut s, "list", &users);
+    run(&mut s, "adPickResults");
+    run(&mut s, "adPlanEnable");
+    checkpoint(&mut s, "adCheckpointStart").unwrap();
+    let mut other = State::default();
+    for key in ["name", "dn", "account", "id"] {
+        let mut changed = users.clone();
+        changed[0][key] = json!("autre");
+        read(&mut other, "list", &changed);
+        checkpoint(&mut other, "adCheckpointReview").unwrap();
+        assert!(checkpoint(&mut other, "adCheckpointRecall").is_err());
+    }
+    read(&mut other, "list", &users);
+    checkpoint(&mut other, "adCheckpointReview").unwrap();
+    checkpoint(&mut s, "adSkip").unwrap();
+    assert!(checkpoint(&mut other, "adCheckpointRecall").is_err());
+    checkpoint(&mut other, "adCheckpointReview").unwrap();
+    checkpoint(&mut other, "adCheckpointForget").unwrap();
+    assert!(checkpoint(&mut s, "adSkip").is_err());
+}
+#[test]
+fn an_invalidated_preview_never_removes_the_first_account() {
+    let mut state = State::default();
+    let rows = [enabled_user(0), enabled_user(1)];
+    read(&mut state, "list", &rows);
+    run(&mut state, "adPickResults");
+    run(&mut state, "adPlanDisable");
+    checkpoint(&mut state, "adCheckpointStart").unwrap();
+    prepare_current(&mut state, &rows[0], "accountDisable");
+    state.edit_plan = None;
+    assert!(state
+        .run(&json!({"op":"accountDisable"}), &[], &[], &mut |_| panic!(
+            "La liste devait rester intacte"
+        ))
+        .is_err());
+    checkpoint(&mut state, "adSkip").unwrap();
+    assert_eq!(
+        state
+            .selection
+            .series
+            .as_ref()
+            .unwrap()
+            .current()
+            .unwrap()
+            .0,
+        1
+    );
+    checkpoint(&mut state, "adSkip").unwrap();
+}

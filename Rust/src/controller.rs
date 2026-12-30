@@ -175,6 +175,9 @@ impl<'a> Controller<'a> {
     }
     fn review(&mut self, v: &mut Value) -> Result<Option<Value>, String> {
         let action = string(&v["action"]).to_owned();
+        if action == "Studio" && v["module"].as_str() != Some(string(&v["module"])) {
+            return Err("Nom de module invalide.".into());
+        }
         if action == "Studio"
             && v["module"] == "Terrain"
             && v["form"].get("background").is_some()
@@ -192,6 +195,9 @@ impl<'a> Controller<'a> {
                     .as_array()
                     .is_some_and(|a| a.iter().any(|v| v == id))
             };
+            self.studio
+                .directory
+                .measure_performance(!blocked("adPerformance"));
             self.studio.directory.set_scopes(
                 !blocked("adDefault") && !blocked("adDesk"),
                 !blocked("adSummary"),
@@ -216,13 +222,18 @@ impl<'a> Controller<'a> {
                     && blocked("adMembershipBatch")
                 || matches!(op, "adPrepareDraft" | "adDraftNext") && blocked("directoryEdit")
                 || op == "ldapPreview" && blocked("ldapSearch")
+                || op.starts_with("adTimings") && blocked("adPerformance")
+                || op == "adTimeline"
+                    && (blocked("adDesk") || blocked("adIndex") || blocked("objectHistory"))
+                || op == "adRetireDisable" && blocked("accountDisable")
+                || op == "adRetireUndo" && blocked("ouDelete")
                 || op.starts_with("adRetire") && blocked("adRetire")
                 || op == "adReport" && blocked("adReport")
                 || op == "adDelegation" && (blocked("adDelegation") || blocked("privileges"))
                 || matches!(op, "adLinkQueue" | "adLinkReview")
                     && self.studio.directory.link_feature(op).is_some_and(blocked)
-                || op == "adHealth" && blocked("adHealth")
-                || op == "adPolicy" && blocked("adPolicy")
+                || matches!(op, "adHealth" | "adHealthCompare") && blocked("adHealth")
+                || matches!(op, "adPolicy" | "adPolicyCompare") && blocked("adPolicy")
                 || op == "lastLogons" && blocked("lastLogons")
                 || op == "lockouts" && blocked("lockouts")
                 || matches!(
@@ -254,6 +265,11 @@ impl<'a> Controller<'a> {
                         | "adSkip"
                         | "adSaveSeries"
                 ) && (blocked("adSeries") || blocked("adSelection"))
+                || op.starts_with("adCheckpoint")
+                    && (blocked("adSeries") || blocked("adDesk") || blocked("adSelection"))
+                || self.studio.directory.monitored()
+                    && blocked("adDesk")
+                    && !matches!(op, "adStop" | "adDismiss" | "clear" | "open")
                 || op == "adPlanDisable" && blocked("accountDisable")
                 || op == "adPlanExpiry" && blocked("accountExpiry")
                 || op == "adPlanForceChange" && blocked("accountForceChange")
@@ -302,6 +318,8 @@ impl<'a> Controller<'a> {
                     | "groupAdd"
                     | "groupRemove"
                     | "userMove"
+                    | "groupMove"
+                    | "accountEnforceExpiry"
                     | "directoryEdit"
                     | "accountDisable"
                     | "accountExpiry"
@@ -930,6 +948,19 @@ mod tests {
         assert_eq!(message["error"], "Commande indisponible.");
     }
     #[test]
+    fn studio_requires_the_canonical_module_before_feature_checks() {
+        let mut host = Controller::new(Path::new("."), Launch::default());
+        host.disabled = json!(["adDesk"]);
+        for module in [" Annuaire", "Annuaire ", "Terrain\t"] {
+            let mut input =
+                json!({"action":"Studio","module":module,"form":{"op":"adCheckpointStart"}});
+            assert_eq!(
+                host.review(&mut input).unwrap_err(),
+                "Nom de module invalide."
+            );
+        }
+    }
+    #[test]
     fn edit_confirmation_rejects_missing_or_redirected_challenge() {
         let mut host = Controller::new(Path::new("."), Launch::default());
         let row = json!({"kind":"user","name":"Exemple","account":"exemple",
@@ -990,6 +1021,16 @@ mod tests {
         }
         for (feature, actions) in [
             ("userMove", ["prepareUserMove", "userMove"]),
+            ("groupMove", ["prepareGroupMove", "groupMove"]),
+            (
+                "accountEnforceExpiry",
+                ["prepareAccountEnforceExpiry", "accountEnforceExpiry"],
+            ),
+            ("adCensus", ["deskCensusExport", "deskCensusExportSave"]),
+            ("adIndex", ["deskCensusOpen", "deskCensusPlan"]),
+            ("adCensus", ["deskCensusPlanApply", "deskCensusNext"]),
+            ("adIndex", ["deskCensusStop", "deskCensusStopApply"]),
+            ("adMaintenance", ["deskBackupTrim", "deskBackupTrimApply"]),
             ("directoryEdit", ["prepareDirectoryEdit", "directoryEdit"]),
             (
                 "accountDisable",
@@ -1015,7 +1056,19 @@ mod tests {
             ("adColumns", ["deskBundleApply", "deskBundleSave"]),
             ("adMembershipBatch", ["adLinkQueue", "adLinkReview"]),
             ("adRetire", ["adRetireUnit", "adRetireAccount"]),
+            ("adRetire", ["adRetireDisable", "adRetireUndo"]),
+            ("accountDisable", ["adRetireDisable", "adPlanDisable"]),
+            ("ouDelete", ["adRetireUndo", "prepareOuDelete"]),
+            ("adPerformance", ["adTimingsClear", "adTimingsExport"]),
+            ("objectHistory", ["adTimeline", "adTimeline"]),
+            ("adDesk", ["adTimeline", "deskSave"]),
+            ("adIndex", ["adTimeline", "deskAudit"]),
+            ("adHealth", ["adHealth", "adHealthCompare"]),
+            ("adPolicy", ["adPolicy", "adPolicyCompare"]),
             ("adSeries", ["adPlanExpiry", "adResumeSeries"]),
+            ("adSeries", ["adCheckpointStart", "adCheckpointRecall"]),
+            ("adDesk", ["adCheckpointReview", "adCheckpointForget"]),
+            ("adSelection", ["adCheckpointReview", "adCheckpointRecall"]),
             ("adSelection", ["adPlanDisable", "adPlanForceChange"]),
             ("directoryEdit", ["adPrepareDraft", "adDraftNext"]),
             ("ldapSearch", ["ldapPreview", "deskBundleImport"]),

@@ -3,6 +3,7 @@
 use super::*;
 use crate::studio::escape as e;
 
+mod checkpoint;
 pub(super) mod report;
 
 pub(super) const LIMIT: usize = 100;
@@ -12,6 +13,7 @@ pub(super) struct Selection {
     ids: BTreeSet<String>,
     only: bool,
     series: Option<Series>,
+    saved: Option<(u64, Value)>,
 }
 
 fn guid(row: &Value) -> String {
@@ -46,6 +48,7 @@ impl Selection {
             only: self.only && !ids.is_empty(),
             ids,
             series: None,
+            saved: None,
         }
     }
 
@@ -108,6 +111,7 @@ struct Series {
     edit: Option<Value>,
     // La liste reste immuable jusqu’à la fermeture du bilan.
     items: Vec<(usize, Step)>,
+    checkpoint: Option<Value>,
 }
 
 impl Series {
@@ -323,6 +327,7 @@ impl State {
                     .collect();
                 items.sort_by_cached_key(|(i, _)| fold(field(&list.rows[*i], "account")));
                 let series = Series {
+                    checkpoint: None,
                     operation,
                     edit,
                     items,
@@ -401,14 +406,29 @@ impl State {
         let operation = series.operation;
         let current = series.current();
         let mut response = json!({});
-        let step = match (field(input, "op"), current) {
+        let edited = series.edit.is_some();
+        let op = field(input, "op");
+        if op == "adCheckpointStart" {
+            return self.start_checkpoint(query);
+        }
+        if let Some((i, state)) = current {
+            // Le délai de l’aperçu peut expirer pendant la confirmation native.
+            // Dans ce cas, conserver la cible tant qu'elle n'a pas été réservée.
+            if state == Step::Ready && op == operation {
+                self.recovery_request(input)?;
+            }
+            if op == "adSkip" || state == Step::Ready && op == operation {
+                self.reserve_target(i, query)?;
+            }
+        }
+        let step = match (op, current) {
             ("adSaveSeries", _) => {
                 let mut out = format!(
                     "{} · {}\r\nType\tNom\tCompte\tRésultat\r\n",
-                    series.title(),
+                    self.selection.series.as_ref().ok_or(STALE)?.title(),
                     self.current().ok_or(STALE)?.when
                 );
-                for &(i, state) in &series.items {
+                for &(i, state) in &self.selection.series.as_ref().ok_or(STALE)?.items {
                     let row = self.current_row(i)?;
                     let _ = write!(
                         out,
@@ -421,7 +441,13 @@ impl State {
                 }
                 return Ok(json!({"export":out}));
             }
-            ("adResumeSeries", None) if series.resumable() => {
+            ("adResumeSeries", None)
+                if self
+                    .selection
+                    .series
+                    .as_ref()
+                    .is_some_and(Series::resumable) =>
+            {
                 self.live_branch(self.current().ok_or(STALE)?.branch)?;
                 for (_, step) in &mut self.selection.series.as_mut().ok_or(STALE)?.items {
                     if *step == Step::Stopped {
@@ -438,11 +464,14 @@ impl State {
             ("adSkip", Some(_)) => Step::Skipped,
             ("adReviewNext", Some((i, Step::Pending))) => self.review_next(i, operation, query),
             (op, Some((_, Step::Ready))) if op == operation => {
-                response = if series.edit.is_some() {
-                    self.execute_edit(input, query)?
+                let outcome = if edited {
+                    self.execute_edit(input, query)
                 } else {
-                    self.recover(input, query)?
+                    self.recover(input, query)
                 };
+                // Une réservation consommée ne doit jamais laisser une cible
+                // active. Arrêt sans rejeu si le second contrôle échoue.
+                response = intervention_receipt(outcome);
                 if response["cancelled"] == true {
                     Step::Skipped
                 } else if response["verified"] == true {
@@ -462,6 +491,7 @@ impl State {
                 field(self.current_row(i)?, "account"),
                 step.label()
             ));
+            self.reserve_target(i, query)?;
         }
         if step != Step::Ready {
             self.close();
@@ -503,6 +533,11 @@ impl State {
             e(&series.title()),
             e(&list.when)
         );
+        if remaining > 0 && !list.past && list.warning.is_empty() && series.checkpoint.is_none() {
+            out.push_str(r#"<details class="ad-series ad-checkpoint"><summary>Prévoir une reprise après fermeture</summary><p>Activez cette option avant le premier envoi. Seules les identités restant à traiter sont conservées dans le profil protégé. La cible est retirée avant chaque envoi. Après interruption, vérifiez les reçus puis choisissez « Vérifier une reprise » dans les résultats.</p><button type="button" class="soft" data-op="adCheckpointStart">Conserver la progression</button></details>"#);
+        } else if series.checkpoint.as_ref().is_some_and(|v| !v.is_null()) {
+            out.push_str(r#"<small class="ad-checkpoint">Liste de reprise active · Contrôlez les reçus après toute interruption.</small>"#);
+        }
         if remaining > 0 {
             out.push_str(r#"<button class="outline" data-op="adStop">Arrêter la série</button>"#);
         } else {

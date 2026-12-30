@@ -38,13 +38,7 @@ impl Stats {
         self.slow += usize::from(ms >= threshold);
     }
     fn percentiles(&mut self) -> (u64, u64, u64) {
-        self.times.sort_unstable();
-        let n = self.times.len();
-        (
-            self.times[(n - 1) / 2],
-            self.times[(n * 95).div_ceil(100) - 1],
-            self.times[n - 1],
-        )
+        crate::domenia::timing::percentiles(&mut self.times)
     }
 }
 pub(super) fn render(s: &mut String, doc: &Value) {

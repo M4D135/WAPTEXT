@@ -34,9 +34,17 @@ pub(super) fn panel(out: &mut String, row: &Value) {
             e(value)
         );
     }
-    out.push_str("<small>La vérification relit la valeur sur le serveur avant la confirmation. Pour corriger plusieurs attributs, utilisez le brouillon de la fiche.</small>");
+    out.push_str("<small>La vérification relit la valeur sur le serveur avant la confirmation. Pour corriger plusieurs attributs, utilisez le brouillon de la fiche.</small></details>");
+}
+
+// Indépendant de l’éditeur pour les fiches inactives et les consultations
+// sans droit d’écriture. Ne jamais itérer sur les clés brutes de la réponse.
+pub(super) fn inventory(out: &mut String, row: &Value) {
+    let kind = field(row, "kind");
     out.push_str(
-        r#"<details><summary>Repères techniques en lecture seule</summary><dl class="ws-grid">"#,
+        r#"<details class="ad-technical"><summary>Attributs techniques de la fiche</summary>
+        <small>Lecture seule. Une valeur absente peut être masquée par les droits du compte. Les dates suivent le format de la fiche.</small>
+        <dl class="ws-grid">"#,
     );
     for (attribute, source) in [
         ("objectGUID", "id"),
@@ -57,7 +65,29 @@ pub(super) fn panel(out: &mut String, row: &Value) {
             );
         }
     }
-    out.push_str("</dl><small>Les dates sont présentées dans le format de la fiche. Une information absente peut ne pas être lisible.</small></details></details>");
+    out.push_str(r#"</dl><div class="ws-scroll"><table><thead><tr><th>Attribut LDAP</th><th>Champ</th><th>Valeur observée</th><th>Limite de saisie</th></tr></thead><tbody>"#);
+    for &(key, label, attr, max, kinds) in edits::FIELDS {
+        if !kinds.contains(&kind) {
+            continue;
+        }
+        let value = field(row, if key == "managedBy" { "manager" } else { key });
+        let label = label.split(" · ").next().unwrap_or(label);
+        let limit = if matches!(key, "manager" | "managedBy") {
+            format!("{max} · identifiant Windows")
+        } else {
+            max.to_string()
+        };
+        let _ = write!(
+            out,
+            r#"<tr><th scope="row"><code>{attr}</code></th><td>{label}</td><td>{}</td><td>{limit}</td></tr>"#,
+            if value.is_empty() {
+                "—".to_owned()
+            } else {
+                e(value)
+            }
+        );
+    }
+    out.push_str("</tbody></table></div></details>");
 }
 
 #[test]
@@ -78,13 +108,12 @@ fn metadata_only_exposes_configured_fields_of_this_kind() {
 #[test]
 fn technical_metadata_uses_known_projections_and_keeps_raw_stamps_out_of_the_page() {
     let mut html = String::new();
-    panel(
-        &mut html,
-        &json!({
-            "kind":"user","id":"<exemple>","pwdStamp":"invisible","lockout":"privé",
-            "pwdSetAt":"date lisible","fieldRights":{"title":true,"office":false}
-        }),
-    );
+    let row = json!({
+        "kind":"user","id":"<exemple>","pwdStamp":"invisible","lockout":"privé",
+        "pwdSetAt":"date lisible","fieldRights":{"title":true,"office":false}
+    });
+    inventory(&mut html, &row);
+    panel(&mut html, &row);
     assert!(html.contains("objectGUID") && html.contains("&lt;exemple&gt;"));
     assert!(html.contains("pwdLastSet") && html.contains("date lisible"));
     assert!(html.contains("Écriture signalée") && html.contains("Écriture non signalée"));

@@ -57,6 +57,7 @@ function bridge({local,remote,count}){
     {section:'DMI',title:'Carte mère',date:'28/12/2026',rows:[{label:'Produit',value:'Référence de test'},{label:'Version',value:'2.0'}]},
     {section:'WMI',title:'Lecteur logique · Win32_LogicalDisk',date:'28/12/2026',rows:[{label:'Lecteur',value:'C:'},{label:'Espace libre',value:'154 Gio'}]}
    ]});
+   if(action==='Api'&&op==='software'&&window.badApps)return send({packages:Array.from({length:180},()=>({name:'',version:'',status:''}))});
    if(action==='Api'&&op==='software')return send({packages:[
     {name:'Zephyr',version:'4.0',status:'Exemple',date:'2026-10-12'},
     {name:'Atelier',version:'3.2',status:'Éditeur',package:'exemple-paquet',date:'2026-11-12'}
@@ -169,6 +170,14 @@ function bridge({local,remote,count}){
   assert(await page.isVisible('#hostApps'));assert.match(await page.textContent('#pkgRows'),/exemple-paquet/);
   await click('[data-key=name].eq-sort');assert.equal(await page.locator('#pkgRows strong').first().innerText(),'Zephyr');
   await page.fill('#hostSearch','atelier 3.2');assert.equal(await page.locator('#pkgRows strong').count(),1);
+  await page.fill('#hostSearch','absent-du-relevé');assert.match(await page.textContent('#pkgRows'),/Aucun résultat/);
+  await page.evaluate(()=>window.badApps=true);
+  await click('#hostSoftware');await ready();
+  assert(await page.isHidden('#hostApps'));assert.equal(await page.locator('#pkgRows strong').count(),0);
+  assert.match(await page.textContent('#status'),/Inventaire logiciel illisible/);
+  await page.evaluate(()=>window.badApps=false);
+  await click('#hostSoftware');await ready();
+  assert.equal(await page.locator('#pkgRows strong').count(),2);
   await go('Parc');await click('#wxTheme');await click('[data-theme-choice=dark]');
   await click('#pa-charts');await page.waitForFunction(()=>document.documentElement.dataset.theme==='dark');await shot('Sombre');
   await page.locator('.db-table .cx-host').first().click({button:'right'});await click(cmd('Cache'));

@@ -2,6 +2,7 @@
 //! La file et ses résultats sont enregistrés ensemble dans l’espace protégé.
 //! Aucune cible, expression LDAP ou identité n’est acceptée depuis le DOM.
 use super::*;
+pub(super) mod reconcile;
 use crate::directory::{group_lifecycle::guid, split_dn};
 
 const MAX_UNITS: usize = 64;
@@ -216,6 +217,9 @@ impl State {
                     None => self.live_branch(self.branch)?,
                 };
                 if op == "deskCensusStart" {
+                    if !doc["snapshots"][0]["review"].is_null() {
+                        return Err("Terminez ou arrêtez la file de relecture avant de recenser une nouvelle branche.".into());
+                    }
                     if !c.is_null() {
                         return Err(
                             "Un recensement est déjà en cours ou en attente de classement.".into(),
@@ -400,21 +404,41 @@ impl State {
             return Err("Terminez d’abord le recensement en cours.".into());
         }
         match op {
-            "deskCensusSync" => {
+            "deskCensusSync" | "deskCensusNext" => {
+                let snap = &doc["snapshots"][0];
+                let n = if op == "deskCensusNext" {
+                    reconcile::next(snap)?
+                } else if snap["review"].is_null() {
+                    key(input)?
+                } else {
+                    return Err(
+                        "Terminez ou arrêtez la file de relecture avant de relire une autre unité."
+                            .into(),
+                    );
+                };
                 let preferred = self.desk.census_scope(doc)?;
-                let plan = refresh(
-                    &doc["snapshots"][0],
-                    key(input)?,
+                let mut plan = refresh(
+                    snap,
+                    n,
                     match &preferred {
                         Some(branch) => branch,
                         None => self.live_branch(self.branch)?,
                     },
                     read,
                 )?;
+                if op == "deskCensusNext" {
+                    reconcile::stage(&mut plan)?;
+                }
                 Ok((false, String::new(), Some(("deskCensusSyncApply", plan))))
             }
             "deskCensusSyncApply" => {
                 let mut plan = consume(prior, op)?;
+                // Une seule file au sommet. Rétablir une ancienne version ne
+                // doit pas reprendre les lectures déjà terminées.
+                doc["snapshots"][0]
+                    .as_object_mut()
+                    .ok_or(STALE)?
+                    .remove("review");
                 prepend(doc, "snapshots", plan["item"].take(), 3)?;
                 prepend(
                     doc,
@@ -481,6 +505,10 @@ fn sync_controls(s: &mut String, doc: &Value, branch: Option<&str>) {
 pub(super) fn render(s: &mut String, doc: &Value, branch: Option<&str>) {
     let c = &doc["census"];
     if !c.is_object() {
+        reconcile::render(s, doc);
+        if doc["snapshots"][0]["review"].is_object() {
+            return;
+        }
         sync_controls(s, doc, branch);
         s.push_str(r#"<details class="ad-census"><summary>Recenser une unité et ses sous-unités</summary>"#);
         if let Some(b) = branch {
@@ -897,5 +925,62 @@ mod tests {
         assert_eq!(other.desk.doc["snapshots"][1], saved["snapshots"][0]);
         assert_eq!(other.desk.doc["snapshots"][0]["partial"], true);
         assert_eq!(other.desk.doc["measurements"][0]["family"], "census");
+    }
+
+    #[test]
+    fn review_reopens_at_the_same_unit_after_incomplete_read_or_cancel() {
+        let b = branch();
+        let child = child(BASE, 1);
+        let mut store = json!({"revision":5,"data":{"snapshots":[{
+            "base":BASE,"at":42,"partial":true,
+            "units":[unit(BASE,&b.guid,&b.name),child],
+            "rows":[project(&object(BASE,100))]
+        }]}});
+        let fail = std::cell::Cell::new(true);
+        let mut run = |s: &mut State, op: &str| {
+            s.run(&json!({"op":op,"key":"all"}),&[],&[],&mut |q|{
+            if q["action"]=="DirectoryDesk" {
+                if q["op"]=="save" {
+                    assert_eq!(q["expected"],store["revision"]);
+                    store=json!({"revision":store["revision"].as_u64().unwrap()+1,"data":q["data"]});
+                }
+                return Ok(store.clone());
+            }
+            if q["base"]==child["dn"]{
+                return Ok(json!({"base":q["base"],"op":q["op"],"rows":[],"partial":fail.get()}));
+            }
+            first(q)
+        })
+        };
+        let mut a = State::default();
+        run(&mut a, "deskIndex").unwrap();
+        a.branches.push(branch());
+        a.branch = 1;
+        assert!(run(&mut a, "deskCensusPlanApply").is_err());
+        run(&mut a, "deskCensusPlan").unwrap();
+        run(&mut a, "deskCensusPlanApply").unwrap();
+        assert_eq!(reconcile::next(&a.desk.doc["snapshots"][0]).unwrap(), 0);
+        run(&mut a, "deskCensusNext").unwrap();
+        run(&mut a, "deskCancel").unwrap();
+        assert!(run(&mut a, "deskCensusSyncApply").is_err());
+        run(&mut a, "deskCensusNext").unwrap();
+        run(&mut a, "deskCensusSyncApply").unwrap();
+        assert!(a.desk.doc["snapshots"][1]["review"].is_null());
+        let mut second = State::default();
+        let page = run(&mut second, "deskIndex").unwrap();
+        assert!(field(&page, "html").contains("deskCensusNext"));
+        second.branches.push(branch());
+        second.branch = 1;
+        let checkpoint = second.desk.doc.clone();
+        assert_eq!(reconcile::next(&checkpoint["snapshots"][0]).unwrap(), 1);
+        assert!(run(&mut second, "deskCensusNext").is_err());
+        assert_eq!(checkpoint, second.desk.doc);
+        fail.set(false);
+        run(&mut second, "deskCensusNext").unwrap();
+        run(&mut second, "deskCensusSyncApply").unwrap();
+        assert!(second.desk.doc["snapshots"][0]["review"].is_null());
+        assert_eq!(second.desk.doc["snapshots"][0]["partial"], false);
+        assert_eq!(second.desk.doc["snapshots"][0]["rows"][0]["id"], id(99));
+        assert!(run(&mut a, "deskCensusNext").is_err());
     }
 }

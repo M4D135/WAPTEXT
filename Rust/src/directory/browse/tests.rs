@@ -470,6 +470,37 @@ fn detail_must_still_match_the_requested_identity() {
     assert!(r.get("members").is_none());
 }
 #[test]
+fn professional_profile_fields_stay_on_the_user_card() {
+    let mut list = list();
+    list["recursive"] = json!(true);
+    for (input, category, visible) in [
+        (list, "Person", false),
+        (detail("user"), "Person", true),
+        (detail("group"), "Group", false),
+    ] {
+        let q = Request::parse(&input).unwrap();
+        let mut rows = Rows::new(&q);
+        let mut obj = sample(category);
+        obj.profile_text = vec![
+            ("given", "Exemple".into()),
+            ("city", "Ville".into()),
+            ("street", "Ligne\ninvalide".into()),
+            ("unexpected", "exclu".into()),
+        ];
+        rows.push(obj).unwrap();
+        let result = rows.finish().unwrap();
+        let row = &result["rows"][0];
+        assert!(row.get("unexpected").is_none());
+        if visible {
+            assert_eq!(row["given"], "Exemple");
+            assert_eq!(row["city"], "Ville");
+            assert_eq!(row["street"], "");
+        } else {
+            assert!(row.get("given").is_none() && row.get("city").is_none());
+        }
+    }
+}
+#[test]
 fn contact_and_group_metadata_are_only_available_on_the_corresponding_detail() {
     let manager = format!("CN=Responsable,OU=Test,{}", root());
     for (category, kind) in [

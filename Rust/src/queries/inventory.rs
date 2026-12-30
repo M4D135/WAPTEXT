@@ -377,12 +377,23 @@ fn project(row: &Value, uid: &str, limits: &mut Limits) -> Data {
 
 // Une colonne aplatie ne doit jamais cacher une activité différente dans
 // le document imbriqué. L'inventaire reste utile sans autoriser une action.
-fn consistent(row: &Value) -> bool {
+fn consistent_identity(row: &Value) -> bool {
     ["computer_name", "computer_fqdn"].iter().all(|&key| {
         let direct = &row[key];
-        let nested = field(row, &format!("host_info/{key}"));
-        direct.is_null() || nested.is_null() || direct == nested
-    }) && [
+        let nested = &row["host_info"][key];
+        let flat = &row[format!("host_info/{key}")];
+        let dotted = &row[format!("host_info.{key}")];
+        let mut names = [direct, nested, flat, dotted]
+            .into_iter()
+            .filter(|v| !v.is_null());
+        let Some(first) = names.next() else {
+            return true;
+        };
+        names.all(|name| name == first)
+    })
+}
+fn consistent_queue(row: &Value) -> bool {
+    [
         "updated_on",
         "running_tasks",
         "pending/install",
@@ -432,7 +443,11 @@ pub(super) fn load(reader: &mut Reader<'_>, uid: &str) -> Data {
     }
     let mut limits = Limits::default();
     let mut data = project(row, uid, &mut limits)?;
-    if limited || !consistent(row) {
+    let conflict = !consistent_identity(row);
+    if conflict {
+        data["inventoryConflict"] = json!(true);
+    }
+    if limited || conflict || !consistent_queue(row) {
         data["queue"] = json!({"state":"incomplete",
             "message":"Projection WAPT limitée ou contradictoire. Contrôlez la file sur le poste."});
     }
@@ -446,6 +461,14 @@ pub(super) fn load(reader: &mut Reader<'_>, uid: &str) -> Data {
 mod tests {
     use super::*;
 
+    #[test]
+    fn contradictory_names_cannot_feed_hardware_observations() {
+        let mut row = json!({"computer_name":"pc","host_info/computer_name":"pc","host_info":{"computer_name":"pc"}});
+        assert!(consistent_identity(&row));
+        row["host_info.computer_name"] = json!("other");
+        assert!(!consistent_identity(&row));
+        assert!(consistent_queue(&row));
+    }
     #[test]
     fn package_names_are_witnesses_only_and_counters_include_all_entries() {
         let rows: Vec<_> = (0..100).map(|i| format!("test-{i}(=1.2-3)")).collect();

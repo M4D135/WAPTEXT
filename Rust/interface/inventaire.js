@@ -46,9 +46,11 @@
   if(!pc())return {why:'Choisissez un poste dans Postes ou saisissez son nom dans le bandeau.'};
   if(!data)return {login:true,why:'Connectez-vous au serveur WAPT pour lire le relevé de ce poste.'};
   if(found.length!==1)return {why:found.length?'Plusieurs fiches correspondent à ce nom. Sélectionnez le nom DNS complet.':'Ce nom ne figure pas dans le parc WAPT visible par votre compte.'};
-  const h=found[0],uid=clean(h.uuid);
-  if(!uid||data.hosts.filter(x=>clean(x.uuid).toLowerCase()===uid.toLowerCase()).length!==1)
-   return {why:uid?'Identifiant WAPT partagé par plusieurs fiches. Vérifiez le parc avant la lecture.':'Aucun UUID WAPT sur cette fiche. Actualisez le parc.'};
+  const h=found[0],uid=clean(h.uuid),issue=wxUuid.audit(data).reasons.get(h);
+  if(issue==='invalid')return {why:'UUID invalide. Vérifiez la fiche WAPT puis actualisez le parc.'};
+  if(issue==='missing'||!uid)return {why:'Aucun UUID WAPT sur cette fiche. Actualisez le parc.'};
+  if(issue==='shared'||data.hosts.filter(x=>clean(x.uuid).toLowerCase()===uid.toLowerCase()).length!==1)
+   return {why:'Identifiant WAPT partagé par plusieurs fiches. Vérifiez le parc avant la lecture.'};
   return {h,uid}
  }
  function key(label,value){return box('iv-key',el('span','',label),el('strong','',clean(value)||'Non communiqué'))}

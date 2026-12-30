@@ -664,7 +664,7 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
 <aside>
  <div class="brand">
   <svg viewBox="0 0 40 40" aria-hidden="true"><defs><linearGradient id="brand" x2="95%" y2="100%"><stop stop-color="#02bfd2"/><stop offset=".5" stop-color="#1768ff"/><stop offset="1" stop-color="#8156f5"/></linearGradient></defs><rect width="40" height="40" rx="12" fill="url(#brand)"/><path d="M7.5 12 14 29 20 17 26 29 32.5 12" stroke="white" stroke-width="3.5" fill="none"/><circle cx="20" cy="10" r="2.3" fill="#93fbfa"/></svg>
-  <div><strong>WAPTEXT</strong><span>Parc WAPT &amp; AD · 3.5-21</span></div>
+  <div><strong>WAPTEXT</strong><span>Parc WAPT &amp; AD · 3.5-22</span></div>
  </div>
 
  <nav aria-label="Outils" id="nav"></nav>
@@ -1191,7 +1191,7 @@ const bridge=window.chrome?.webview;
 let pending='',external=false,page='',initialTarget='',initialIP='',active='',accounts=[];
 let canMove=false,canRename=false,manual=false,wxq=false,inventory='',lines=[],lapsEnd=0,lapsTimer;
 let decision=null,deletingGroup=false,typedDecision=false;
-const typedDirectoryActions=new Set(['userMove','directoryEdit','accountDisable','accountExpiry','accountForceChange','ouCreate','ouDelete']);
+const typedDirectoryActions=new Set(['userMove','groupMove','accountEnforceExpiry','directoryEdit','accountDisable','accountExpiry','accountForceChange','ouCreate','ouDelete']);
 let seq=0,converted=null,convertTimer,rows=[],editing='',tempAccount=false,confirmAction=null;
 const pc=()=>val('target');
 const ip=()=>pc().toLowerCase()===initialTarget.toLowerCase()?initialIP:'';
@@ -1259,15 +1259,21 @@ const displayState=(()=>{
   const change=writing,next=queued;
   if(!change)return;
   writing=queued=null;
+  // Ouvrir un panneau reste possible sur un support en lecture seule.
+  // Les réglages de fonctions et de thème suivent toujours le profil enregistré.
+  const panelKeys=['pane','charts'];
+  const panel=panelKeys.some(k=>Object.hasOwn(change,k));
+  const pendingPanel=next&&panelKeys.some(k=>Object.hasOwn(next,k));
+  if(panel&&!pendingPanel)window.dispatchEvent(new CustomEvent('wxPanelSaved',{detail:!!reply.ok}));
   if(reply.ok){
    saved={...saved,...change,...reply.data?.style};
    if(reply.data?.message&&!next)notice(reply.data.message,'ok')
   }else{
-   // Laisser visibles les choix plus récents, encore en attente.
    const rollback={};
-   for(const key of Object.keys(change))if(!next||!Object.hasOwn(next,key))rollback[key]=saved[key];
+   for(const key of Object.keys(change))if(!panelKeys.includes(key)&&(!next||!Object.hasOwn(next,key)))rollback[key]=saved[key];
    if(Object.keys(rollback).length)render(rollback);
-   notice('Affichage non enregistré. '+(reply.error||'Vérifiez les droits d’écriture.'),'error')
+   const sessionOnly=panel&&!Object.keys(rollback).length;
+   if(!pendingPanel||!sessionOnly)notice((sessionOnly?'Affichage conservé pour cette session. ':'Affichage non enregistré. ')+(reply.error||'Vérifiez les droits d’écriture.'),sessionOnly?'warn':'error')
   }
   if(next)submit(next)
  }
@@ -1756,7 +1762,7 @@ const studioView=(()=>{
    if(tree.contains(focus))focus.scrollIntoView({block:'nearest'})
   })
  }
- const exportsByPage={Annuaire:['adReport','deskBundleSave','deskLinksSave','deskWidgetExport','deskProbeExport'],Pack:['exportPortable','save'],Reglages:['export'],Lieux:['exportPlaces']};
+ const exportsByPage={Annuaire:['adReport','deskCensusExportSave','deskBundleSave','deskLinksSave','deskWidgetExport','deskProbeExport'],Pack:['exportPortable','save'],Reglages:['export'],Lieux:['exportPlaces']};
  let exportRequest=null;
  function exportError(n,message){
   const alert=el('div','ws-alert export-error',message);
@@ -1781,7 +1787,7 @@ const studioView=(()=>{
   if(locked()||!root())return;
   const op=button?.dataset.op||form?.dataset.op||'open';
   const change=page==='Annuaire'&&adChanges.has(op);
-  if(page==='Annuaire'&&['prepareGroupCreate','prepareUserMove','prepareDirectoryEdit','prepareAccountExpiry','prepareOuCreate'].includes(op)&&!form?.reportValidity())return;
+  if(page==='Annuaire'&&['prepareGroupCreate','prepareUserMove','prepareGroupMove','adPolicyCompare','adHealthCompare','adRetireDisable','adRetireUndo','prepareDirectoryEdit','prepareAccountExpiry','prepareOuCreate'].includes(op)&&!form?.reportValidity())return;
   if(page==='Annuaire'&&button?.closest?.('.ad-object-history')&&window.wxFeatures?.can('objectHistory')===false)return wxFeatures.deny();
   // La cible et les valeurs sensibles restent dans le contrôleur natif.
   const args=form&&!change?Object.fromEntries(new FormData(form)):{};
@@ -2520,7 +2526,7 @@ function receive(event){
    case 'Init':
     window.wxPortableSave=data.portableSave===true;
     displayState.restore(data.style);
-    if(data.enterprise){window.wxEnterprise=data.enterprise;document.querySelector('.brand span').textContent=data.enterprise.label+' · 3.5-21'}
+    if(data.enterprise){window.wxEnterprise=data.enterprise;document.querySelector('.brand span').textContent=data.enterprise.label+' · 3.5-22'}
     if(data.engine)document.querySelector('.brand span').title='Moteur '+data.engine;
     window.wxPins?.init?.(data.pins||[],data.portablePins||[]);initialTarget=str(data.target);initialIP=str(data.ip);$('target').value=initialTarget;
     profileData(data);show(data.page,null,false,true);notice(data.message||'Prêt.');window.wxSource?.init?.(data);break;

@@ -2,7 +2,7 @@
 //! un marqueur ne sont jamais réécrits, même au premier enregistrement.
 use super::{
     checked, directory, from_file, redirected, Result, Value, ACCESS, BAD_PATH, CAP, FORMAT, JSON,
-    LARGE, PRIORITY,
+    LARGE, MULTIPLE, PRIORITY,
 };
 use std::{
     fs::{self, File, OpenOptions},
@@ -108,7 +108,7 @@ pub(super) fn identity(file: &File) -> Result<Identity> {
     {
         use std::os::unix::fs::MetadataExt;
         if m.nlink() != 1 {
-            return Err(BAD_PATH);
+            return Err(MULTIPLE);
         }
         Ok((m.dev(), m.ino()))
     }
@@ -123,7 +123,7 @@ pub(super) fn identity(file: &File) -> Result<Identity> {
         unsafe { GetFileInformationByHandle(HANDLE(file.as_raw_handle()), &mut info) }
             .map_err(|_| ACCESS)?;
         if info.nNumberOfLinks != 1 {
-            return Err(BAD_PATH);
+            return Err(MULTIPLE);
         }
         Ok((
             u64::from(info.dwVolumeSerialNumber),

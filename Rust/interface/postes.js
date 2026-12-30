@@ -681,7 +681,7 @@
   $('openLots').title='Lots et vagues · '+num(selected.size)+' cochés · '+num(hidden)+' masqués';
   $('openLots').setAttribute('aria-label',$('openLots').title);
   $('lotsOrigin').textContent=snapshot?[stamp.textContent,'Relevé '+(snapshot.revision??'—'),scopeName.textContent].filter(Boolean).join(' · '):'Chargez le parc depuis Postes pour préparer un lot.';
-  $('lotsWarning').textContent=[warning.textContent,hidden?'Envoi bloqué. Cliquez sur « Cochés » pour revoir tout le lot ou réduisez-le au filtre.':''].filter(Boolean).join(' ');
+  $('lotsWarning').textContent=[clean(snapshot?.warning),hidden?'Envoi bloqué. Cliquez sur « Cochés » pour revoir tout le lot ou réduisez-le au filtre.':''].filter(Boolean).join(' ');
   saveGroup.disabled=!snapshot;previewGroup()
  }
  const waves=identified(box(''),'Waves');
@@ -787,8 +787,13 @@
  }
  let snapshot=null,rows=[],filtered=[],visible=[],page=1,by='name',order=1,focusRows=null;
  const scopeRows=()=>focusRows||rows;
+ let uuidFilter='';
+ const uuidHeading=node('th','','Contrôle UUID');uuidHeading.scope='col';
+ const uuidScope=reason=>'Qualité du parc · '+wxUuid.labels[reason];
+ function showWarning(){if(snapshot)wxUuid.banner(warning,snapshot,'postes',uuidFilter)}
  let preserveOnReturn=false;
- function setScope(subset,label,preserve=false){
+ function setScope(subset,label,preserve=false,reason=''){
+  uuidFilter=reason;showWarning();
   preserveOnReturn=!!subset&&preserve;
   clearColumns();clearComparison();setGuide(false);
   if(!preserve){
@@ -832,14 +837,19 @@
    const group=filtered.filter(r=>selected.has(r));
    return snapshot&&group.length===selected.size?group.map(r=>r.host):[]
   },
-  focus(hosts,label,asLot=false){
+  focusUuid(data,reason){
+   if(data!==snapshot||!snapshot||!Object.hasOwn(wxUuid.labels,reason))return false;
+   const targets=wxUuid.audit(data)[reason];
+   return !!targets.length&&this.focus(targets,uuidScope(reason),false,reason)
+  },
+  focus(hosts,label,asLot=false,reason=''){
    if(!snapshot||!Array.isArray(hosts)||window.wxBusy?.())return false;
    const destination=asLot?'Lots':'Postes';
    if(!accessible(destination))return false;
    const refs=new Set(hosts),subset=rows.filter(r=>refs.has(r.host));
    if(new Set(subset.map(r=>r.host)).size!==refs.size)return false;
    if(asLot&&(!subset.length||!subset.some(r=>r.name)))return false;
-   setScope(subset,label);
+   setScope(subset,label,false,reason);
    if(asLot){preserveOnReturn=true;add.click()}
    window.show(destination);return true
   }
@@ -905,7 +915,13 @@
   const previous=selected.size;
   snapshot=data;rows=data.hosts.flatMap((h,index)=>h&&typeof h==='object'?[Object.assign(normalize(h),{index})]:[]);
   closeColumn();resetSelection();resetGroups();clearComparison();setGuide(false);
-  if(focusRows){
+  if(uuidFilter){
+   // La règle, et non les anciennes références, se réapplique après correction.
+   const report=wxUuid.audit(data);
+   focusRows=rows.filter(r=>uuidFilter==='all'?report.reasons.has(r.host):report.reasons.get(r.host)===uuidFilter);
+   scopeName.textContent=uuidScope(uuidFilter);
+   scopeCount.textContent=focusRows.length?num(focusRows.length)+' sur '+num(rows.length)+' postes':'Aucune fiche concernée sur le dernier relevé'
+  }else if(focusRows){
    // Un transfert de fiches ne contient pas forcément tous les postes du site.
    // Le recalculer depuis le seul code pourrait élargir le lot.
    focusRows=[];preserveOnReturn=false;
@@ -914,7 +930,7 @@
   }
   stamp.textContent=[clean(data.server),clean(data.user),clean(data.stamp)].filter(Boolean).join(' · ');
   refresh.lastElementChild.textContent='Actualiser';
-  warning.textContent=clean(data.warning);warning.hidden=!warning.textContent;
+  showWarning();
   search.hidden=results.hidden=false;
   updateChoices();filter();
   if(previous){count.textContent='Sélection effacée après actualisation';tools.hidden=false}
@@ -933,7 +949,7 @@
  }
  function forget(){
   clearColumns();hiddenColumns.clear();for(const {th} of headings.values())th.hidden=false;
-  clearComparison();setGuide(false);focusRows=null;scopeBar.hidden=true;scopeName.textContent=scopeCount.textContent='';
+  clearComparison();setGuide(false);uuidFilter='';focusRows=null;scopeBar.hidden=true;scopeName.textContent=scopeCount.textContent='';
   feedback.hidden=true;feedback.textContent='';term.placeholder='';
   snapshot=null;rows=[];filtered=[];visible=[];resetSelection();resetGroups();by='name';order=1;
   query.value='';size.value='50';for(const s of controls.values())s.replaceChildren();
@@ -1020,6 +1036,8 @@
   const available=scopeRows().length;
   total.replaceChildren(node('strong','',num(filtered.length)),filtered.length===available?(available===1?' poste':' postes'):' sur '+num(available)+' postes');
   total.dataset.count=String(filtered.length);
+  const identities=snapshot&&wxUuid.audit(snapshot);
+  if(uuidFilter)headings.get('name').th.after(uuidHeading);else uuidHeading.remove();
   const fragment=document.createDocumentFragment();visible=[];
   for(const r of filtered.slice((page-1)*per,page*per)){
    const tr=node('tr'),tick=node('td'),cb=input('','checkbox','Sélectionner '+(r.name||'Sans nom'));
@@ -1060,6 +1078,20 @@
      if(k==='reachable'&&v==='Joignable')c.className='pc-active'
     }
     tr.append(c)
+   }
+   if(identities?.reasons.has(r.host)){
+    const why=wxUuid.describe(identities,r.host);
+    tr.dataset.uuidIssue=identities.reasons.get(r.host);
+    const nameCell=tr.children[1];
+    if(uuidFilter){
+     const issue=node('td','pc-uuid-issue',why);
+     if(r.fqdn&&norm(r.fqdn)!==norm(r.name))issue.append(node('small','',r.fqdn));
+     if(r.uuid)issue.append(node('small','',r.uuid));
+     nameCell.after(issue)
+    }else{
+     const mark=node('span','pc-uuid-issue',' ⚠');
+     mark.title=why;mark.setAttribute('aria-label',why);nameCell.append(mark)
+    }
    }
    window.wxActions?.bind(tr,r.host);
    fragment.append(tr)

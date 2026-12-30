@@ -125,11 +125,14 @@ pub(crate) fn collisions(hosts: &[Value]) -> HashSet<usize> {
     let mut duplicates = HashSet::new();
     let mut seen = HashMap::new();
     for (index, h) in hosts.iter().enumerate() {
+        if h["uuidIssue"] == "shared" {
+            duplicates.insert(index);
+        }
         for key in ["name", "fqdn", "uuid"] {
             let uid = key == "uuid";
             let raw = h[key].as_str().unwrap_or_default().trim();
             let name = if uid {
-                raw
+                raw.trim_matches(['{', '}'])
             } else {
                 raw.split('.').next().unwrap_or("")
             };
@@ -152,6 +155,7 @@ pub(crate) fn collisions(hosts: &[Value]) -> HashSet<usize> {
 pub(crate) fn identity(host: &Value) -> Result<(&str, &str, &str), String> {
     let uuid = host["uuid"]
         .as_str()
+        .filter(|_| !host["uuidIssue"].is_string())
         .filter(|s| valid_uuid(s))
         .ok_or("UUID WAPT absent ou invalide.")?;
     let fqdn = dns(host["fqdn"].as_str().unwrap_or_default());

@@ -1,5 +1,6 @@
-//! Lecture explicite sur une fiche utilisateur active. Les références AD
+//! Lecture explicite sur une fiche de compte active. Les références AD
 //! brutes ne quittent pas le pilote. Aucun ajout aux relevés enregistrés.
+mod result;
 use super::*;
 use crate::studio::escape as e;
 
@@ -8,17 +9,14 @@ impl State {
         if input.as_object().map(|m| m.len()) != Some(1) || input["op"] != "adPolicy" {
             return Err(STALE.into());
         }
-        let row = self
-            .recovery_object()
-            .filter(|v| v["kind"] == "user")
-            .ok_or(REREAD)?;
-        let object = json!({"id":row["id"],"kind":"user","name":row["name"],"dn":row["dn"],"account":row["account"]});
+        let row = self.recovery_object().filter(eligible).ok_or(REREAD)?;
+        let object = json!({"id":row["id"],"kind":row["kind"],"name":row["name"],"dn":row["dn"],"account":row["account"]});
         self.detail.as_mut().ok_or(REREAD)?["policy"] = Value::Null;
         let mut policy = read(&json!({"action":"DirectoryPolicy","object":object}))?;
         if policy["id"] != row["id"]
             || !matches!(
-                field(&policy, "source"),
-                "pso" | "domain" | "reference" | "unknown"
+                (field(&row, "kind"), field(&policy, "source")),
+                ("user", "pso" | "domain" | "reference" | "unknown") | ("computer", "computer")
             )
             || policy["gpo"]["entries"]
                 .as_array()
@@ -40,6 +38,22 @@ impl State {
     }
 }
 
+fn eligible(row: &Value) -> bool {
+    match field(row, "kind") {
+        "user" => true,
+        "computer" => {
+            field(row, "account").ends_with('$')
+                && row["flags"]
+                    .as_u64()
+                    .and_then(|v| u32::try_from(v).ok())
+                    .is_some_and(|n| {
+                        crate::directory::policy::computer_in_scope(field(row, "dn"), n)
+                    })
+        }
+        _ => false,
+    }
+}
+
 fn display(value: &Value) -> String {
     match value {
         Value::Bool(v) => if *v { "Oui" } else { "Non" }.into(),
@@ -50,7 +64,7 @@ fn display(value: &Value) -> String {
 }
 
 pub(super) fn panel(out: &mut String, row: &Value) {
-    if row["kind"] != "user" {
+    if !eligible(row) {
         return;
     }
     let p = &row["policy"];
@@ -58,7 +72,7 @@ pub(super) fn panel(out: &mut String, row: &Value) {
     let _ = write!(
         out,
         r#"<details class="ad-policy stack"{}><summary>Stratégie du compte</summary>
-      <div class="actions"><button class="outline" data-op="adPolicy">{}</button><small>Lecture seule · utilisateur et unités parentes du périmètre</small></div>"#,
+      <div class="actions"><button class="outline" data-op="adPolicy">{}</button><small>Lecture seule · compte et unités parentes du périmètre</small></div>"#,
         if ready { " open" } else { "" },
         if ready {
             "Actualiser la stratégie"
@@ -70,6 +84,34 @@ pub(super) fn panel(out: &mut String, row: &Value) {
         out.push_str("</details>");
         return;
     }
+    if row["kind"] == "computer" {
+        let _=write!(out,"<p>Poste · {} · Les liens des unités sont lus dans l’annuaire. Cette lecture ne contacte pas le poste.</p>",e(field(p,"at")));
+    } else {
+        password_rules(out, p);
+    }
+    out.push_str("<h3>Stratégies de groupe liées à l’unité</h3>");
+    let links = &p["gpo"];
+    coverage(out, links);
+    show_links(out, links, false);
+    if let Some(parents) = links["parents"].as_array().filter(|v| !v.is_empty()) {
+        let _ = write!(
+            out,
+            "<details><summary>Héritage · {} unités parentes</summary>",
+            parents.len()
+        );
+        for (i, parent) in parents.iter().enumerate() {
+            let _ = write!(out, "<h4>Unité parente · niveau {}</h4>", i + 1);
+            show_links(out, parent, true);
+        }
+        out.push_str("</details>");
+    }
+    if row["kind"] == "computer" {
+        result::panel(out, row);
+    }
+    out.push_str("<small>Lecture limitée aux unités du périmètre. Les filtres de sécurité, le poste, le site et le résultat effectif des stratégies ne sont pas évalués.</small></details>");
+}
+
+fn password_rules(out: &mut String, p: &Value) {
     let title = match field(p, "source") {
         "pso" => "Stratégie affinée résultante (PSO)",
         "domain" => "Stratégie du domaine",
@@ -93,25 +135,84 @@ pub(super) fn panel(out: &mut String, row: &Value) {
     ] {
         let _ = write!(out, "<div><dt>{label}</dt><dd>{}</dd></div>", display(v));
     }
-    out.push_str("</dl><h3>Stratégies de groupe liées à l’unité</h3>");
-    let links = &p["gpo"];
-    show_links(out, links, false);
-    if let Some(parents) = links["parents"].as_array().filter(|v| !v.is_empty()) {
+    out.push_str("</dl>");
+    if ["minimum", "history", "complexity", "age", "maximum"]
+        .iter()
+        .any(|k| rules[*k].is_null())
+    {
+        out.push_str(r#"<p class="ws-alert">Règles de mot de passe incomplètes. Une valeur inconnue ne vaut pas zéro.</p>"#);
+    }
+}
+
+#[derive(Clone, Copy)]
+enum Status {
+    Direct,
+    Inherited,
+    Blocked,
+    Disabled,
+    Unknown,
+}
+impl Status {
+    fn label(self) -> &'static str {
+        match self {
+            Self::Direct => "Lien direct actif",
+            Self::Inherited => "Héritage possible",
+            Self::Blocked => "Héritage bloqué",
+            Self::Disabled => "Lien désactivé",
+            Self::Unknown => "État indéterminé",
+        }
+    }
+}
+
+fn status(item: &Value, level: &Value, depth: usize) -> Status {
+    match (
+        item["enabled"].as_bool(),
+        item["enforced"].as_bool(),
+        level["passes"].as_bool(),
+    ) {
+        (Some(false), _, _) => Status::Disabled,
+        (Some(true), _, _) if depth == 0 => Status::Direct,
+        (Some(true), Some(true), _) | (Some(true), _, Some(true)) => Status::Inherited,
+        (Some(true), Some(false), Some(false)) => Status::Blocked,
+        _ => Status::Unknown,
+    }
+}
+
+fn coverage(out: &mut String, links: &Value) {
+    if !links.is_object() {
+        return;
+    }
+    let levels = std::iter::once(links).chain(links["parents"].as_array().into_iter().flatten());
+    let (mut direct, mut inherited, mut blocked, mut disabled, mut unknown) = (0, 0, 0, 0, 0);
+    let mut gaps = 0;
+    for (i, level) in levels.enumerate() {
+        if level["unavailable"] == true || !level["entries"].is_array() {
+            gaps += 1;
+            continue;
+        }
+        if level["partial"] == true || !level["inherit"].is_boolean() {
+            gaps += 1;
+        }
+        for item in level["entries"].as_array().into_iter().flatten() {
+            match status(item, level, i) {
+                Status::Direct => direct += 1,
+                Status::Inherited => inherited += 1,
+                Status::Blocked => blocked += 1,
+                Status::Disabled => disabled += 1,
+                Status::Unknown => unknown += 1,
+            }
+        }
+    }
+    let _=write!(out,"<p>Liens directs actifs · {direct} · Héritage possible · {inherited} · Bloqués · {blocked} · Désactivés · {disabled} · Indéterminés · {unknown}</p>");
+    if gaps > 0 || unknown > 0 || links["limited"] == true {
         let _ = write!(
             out,
-            "<details><summary>Héritage · {} unités parentes</summary>",
-            parents.len()
+            r#"<p class="ws-alert">Lecture partielle · {gaps} unités incomplètes ou indisponibles. Vérifiez le périmètre et les droits de lecture.</p>"#
         );
-        for (i, parent) in parents.iter().enumerate() {
-            let _ = write!(out, "<h4>Unité parente · niveau {}</h4>", i + 1);
-            show_links(out, parent, true);
-        }
-        if links["limited"] == true {
-            out.push_str("<p>Lecture limitée aux six unités les plus proches.</p>");
-        }
-        out.push_str("</details>");
     }
-    out.push_str("<small>Lecture limitée aux unités du périmètre. Les filtres de sécurité, le poste, le site et le résultat effectif des stratégies ne sont pas évalués.</small></details>");
+    if links["limited"] == true {
+        out.push_str("<p>Lecture limitée aux six unités les plus proches.</p>");
+    }
 }
 
 fn show_links(out: &mut String, links: &Value, ancestor: bool) {
@@ -152,6 +253,7 @@ fn show_links(out: &mut String, links: &Value, ancestor: bool) {
                     match (item["enforced"].as_bool(), links["passes"].as_bool()) {
                         (Some(true), Some(false)) => " · Non bloqué par l’unité inférieure",
                         (Some(false), Some(false)) => " · Héritage bloqué en aval",
+                        (Some(true), None) => " · Imposé malgré un héritage indéterminé",
                         (_, Some(true)) => " · Héritage possible",
                         _ => " · Héritage indéterminé",
                     }
@@ -172,6 +274,36 @@ fn show_links(out: &mut String, links: &Value, ancestor: bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn computer_shows_only_group_policy_with_partial_and_unreadable_levels() {
+        let mut row = json!({"id":"poste","kind":"computer","account":"Poste$","flags":4096,
+            "dn":format!("CN=Poste,{}",crate::enterprise::active().parent),
+            "policy":{"id":"poste","source":"computer","password":"NE PAS AFFICHER",
+            "gpo":{"entries":[{"enabled":true,"label":"Direct"}],"inherit":false,"limited":true,
+                "parents":[{"unavailable":true},{"passes":false,"inherit":true,"entries":[
+                    {"enabled":true,"enforced":false,"label":"Bloqué"},
+                    {"enabled":true,"enforced":true,"label":"Imposé"},
+                    {"enabled":false,"enforced":false,"label":"Désactivé"}]}]}}});
+        let mut out = String::new();
+        panel(&mut out, &row);
+        for text in [
+            "ne contacte pas le poste",
+            "Liens directs actifs · 1",
+            "Héritage possible · 1",
+            "Bloqués · 1",
+            "Désactivés · 1",
+            "Lecture partielle",
+            "six unités",
+        ] {
+            assert!(out.contains(text), "{text}");
+        }
+        assert!(!out.contains("NE PAS AFFICHER") && !out.contains("Longueur minimale"));
+        row["flags"] = json!(8192);
+        out.clear();
+        panel(&mut out, &row);
+        assert!(out.is_empty());
+    }
+
     #[test]
     fn blocked_enforced_and_disabled_links_do_not_claim_effective_rights() {
         let mut html = String::new();
