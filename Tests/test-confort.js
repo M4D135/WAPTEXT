@@ -154,6 +154,11 @@ const contrast=()=>{
       for(let a=b.parentElement;a&&hidden;a=a.parentElement)if(['auto','scroll'].includes(getComputedStyle(a).overflowX)&&a!==main&&a.scrollWidth>a.clientWidth)hidden=false;
       if(hidden)out.push('hors écran '+(b.id||b.textContent.trim()||b.className))
      }
+     for(const a of main.querySelectorAll('.card')){
+      const b=a.nextElementSibling;if(!b?.matches('.card')||!a.checkVisibility()||!b.checkVisibility())continue;
+      const x=a.getBoundingClientRect(),y=b.getBoundingClientRect();
+      if(Math.max(y.top-x.bottom,y.left-x.right)<4)out.push('cartes collées '+b.textContent.trim().slice(0,30))
+     }
      return out
     });
     assert.deepEqual(lost,[],id+' '+width+' × '+height)
