@@ -35,8 +35,8 @@
  const copy=(field,fallback)=>target=>send('Copy',{text:clean(target[field])||clean(target[fallback])});
  const hosts=()=>!!window.wxSource.current();
  // Un compte ou un groupe se relit par son identifiant unique. Une ligne qui n’en porte que le nom
- // ne propose que la prise d’appel, qui sait chercher un compte.
- const readable=(id,shown=()=>true)=>t=>(!!clean(t.id)||id==='call'&&!!clean(t.login))&&shown(t);
+ // n’a aucun de ces gestes.
+ const readable=(shown=()=>true)=>t=>!!clean(t.id)&&shown(t);
  function installs(target){
   show('Requetes');document.querySelector('[data-query-op="package"]').click();
   const n=$('q-argument');n.value=target.name;n.dispatchEvent(new Event('input'));$('q-run').click()
@@ -68,7 +68,7 @@
    ['machines','Postes de ce site','monitor',t=>find('site:'+quoted(t.code)),{feature:'Postes',words:['postes de']}],
    ['map','Sites et carte','location',()=>show('Terrain'),{feature:'Terrain',words:['carte']}],
    ['copy','Copier le code du site','copy',copy('code')]]]
- ])for(const [id,title,icon,run,more={}] of gestures)window.wxGestes.add(on,id,{title,icon,group,run,...more,...['account','group'].includes(on)&&{shown:readable(id,more.shown)}});
+ ])for(const [id,title,icon,run,more={}] of gestures)window.wxGestes.add(on,id,{title,icon,group,run,...more,...['account','group'].includes(on)&&{shown:readable(more.shown)}});
  window.wxComptes=Object.freeze({act,called,changed:fn=>{listeners.add(fn)},
   // Lecture en tâche de fond, sans toucher à la fiche de l’explorateur.
   read:(form,reply,context={})=>send('DirectoryAccount',form,{own:true,quiet:true,...context,reply})})

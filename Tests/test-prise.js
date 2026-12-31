@@ -71,8 +71,8 @@ const missing='Compte Windows refusé par l’annuaire. Vérifiez la session et 
   assert.match(await t.text('[data-block=host]'),/Réponse au ping Aucune réponse À vérifier Le poste ne répond pas/);assert.equal(await page.inputValue('#target'),'');
 
   // Sans l’identifiant unique, aucun geste ne prétend relire ou modifier le compte.
-  assert.deepEqual(await page.evaluate(()=>wxGestes.of('account',{name:'Camille Exemple',login:'camille.exemple'}).map(g=>g.id)),['call']);
-  assert.deepEqual(await page.evaluate(()=>wxGestes.of('group',{name:'GG Accueil'}).map(g=>g.id)),[]);
+  const bare=await page.evaluate(()=>[['account',{name:'Camille Exemple',login:'camille.exemple'}],['group',{name:'GG Accueil'}]].flatMap(x=>wxGestes.of(...x).map(g=>g.id)));
+  for(const id of ['call','card','accountUnlock','passwordReset','accountEnable','lockouts','lastLogons','link'])assert(!bare.includes(id),id);
 
   // La note : rien de personnel sans une case cochée, et ce qui manque se dit.
   const unfold=async()=>{await page.locator('#apNote summary').click();await page.waitForFunction(()=>document.getElementById('apNoteText').textContent)};
