@@ -4,7 +4,7 @@
 use super::{io, Result};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use serde::de::{Deserializer, MapAccess, Visitor};
-use serde_json::{json, value::RawValue};
+use serde_json::{json, value::RawValue, Value};
 use std::path::Path;
 const ACTIONS: &[(&str, &str)] = &[
     ("WAPTEXT", "Accueil"),
@@ -137,6 +137,14 @@ pub fn template() -> String {
     serialize(&commands(REFERENCE))
 }
 
+fn show(r: &Command) -> Value {
+    json!({"name":r.name,"program":r.executable,"arguments":r.arguments})
+}
+/// Nombre de commandes d'un menu enregistré, ou rien s'il est illisible.
+pub fn count(value: &str) -> Option<usize> {
+    parse(&decode(value).ok()?).ok().map(|rows| rows.len())
+}
+
 pub struct Pack(Vec<Command>);
 impl Pack {
     pub fn load(root: &Path, validate: bool) -> Result<Self> {
@@ -162,6 +170,42 @@ impl Pack {
     }
     pub fn encoded(&self) -> String {
         STANDARD.encode(serialize(&self.0))
+    }
+    /// Ce que le remplacement changerait, sans rien écrire. Une commande se
+    /// reconnaît à son programme et à ses arguments, puis à son nom : un
+    /// renommage est une modification, pas un retrait suivi d'un ajout. Un champ
+    /// que la console ne connaît pas est signalé, car le remplacement le perd.
+    pub fn compare(&self, value: &str) -> Result<Value> {
+        let text = decode(value)?;
+        let rows = parse(&text)?;
+        let mut left = rows.iter().map(|(_, r)| r).collect::<Vec<_>>();
+        let mut rest = self.0.iter().collect::<Vec<_>>();
+        let (mut same, mut changed) = (Vec::new(), Vec::new());
+        type Match = fn(&Command, &Command) -> bool;
+        let rules: [Match; 2] = [
+            |a, b| a.executable == b.executable && a.arguments == b.arguments,
+            |a, b| a.name == b.name,
+        ];
+        for rule in rules {
+            rest.retain(|new| {
+                let Some(i) = left.iter().position(|old| rule(old, new)) else {
+                    return true;
+                };
+                let old = left.remove(i);
+                if old == *new {
+                    same.push(show(new));
+                } else {
+                    changed.push(json!({"before":show(old),"after":show(new)}));
+                }
+                false
+            });
+        }
+        let list = |rows: &[&Command]| rows.iter().map(|r| show(r)).collect::<Vec<_>>();
+        Ok(
+            json!({"current":rows.len(),"proposed":self.0.len(),"same":same,"changed":changed,
+            "added":list(&rest),"removed":list(&left),
+            "unread":rows.iter().filter(|(_, r)| !r.standard).count()}),
+        )
     }
     pub fn filtered(&self, value: &str) -> Result<(String, usize, usize)> {
         let text = decode(value)?;

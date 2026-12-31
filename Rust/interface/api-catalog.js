@@ -2,7 +2,8 @@
  'use strict';
  // WAPT 2.6.1.17896, distribution officielle pour Debian. Inventaire des
  // routes déclarées par les sept modules du serveur, alias compris. HEAD
- // figure uniquement lorsqu'il est explicite. Une route publiée peut rester
+ // figure uniquement lorsqu'il est explicite. La 2.7.0.19718 a été relue route
+ // par route : la fin du fichier porte seulement ce qui y change. Une route publiée peut rester
  // indisponible sur le serveur selon les modules et la configuration.
  // Les paramètres sont indicatifs. Les ACL déclarées peuvent être complétées
  // par des contrôles de périmètre, de signature ou de session. Une chaîne vide
@@ -13,8 +14,8 @@
  let section;
  function add(methods,path,kind,title,params,rights,requirements,file,line,documented=false){
   for(const method of methods.split(' ')){
-   entries.push(Object.freeze({method,path,title,section,kind,params,rights,requirements,
-    source,file,line,version:'2.6.1',build:'2.6.1.17896',documentation:documented?doc:''}))
+   entries.push({method,path,title,section,kind,params,rights,requirements,
+    source,file,line,version:'2.6.1',build:'2.6.1.17896',documentation:documented?doc:''})
   }
  }
 
@@ -238,5 +239,39 @@
  add("HEAD","/api/v3/trigger_waptwua_install","action","En-têtes HTTP · Lancer l’installation WUA sur un agent","","admin ou view","Enterprise · Socket.IO","wsus_socketio.py",37);
  add("GET POST","/api/v3/trigger_waptwua_install","action","Lancer l’installation WUA sur un agent","","admin ou view","Enterprise · Socket.IO","wsus_socketio.py",37);
 
- window.wxApiCatalog=Object.freeze(entries);
+ const shared=entries.length,later={version:'2.7',build:'2.7.0.19718',
+  source:'https://wapt.tranquil.it/wapt/releases/wapt-2.7.0.19718-49874e91/',documentation:''};
+ section="Parc";
+ add("POST","/api/v3/host_data","read","Lire un champ ou un inventaire du poste","Les paramètres de la forme GET, en JSON","admin ou view","","server.py",3612);
+ add("POST","/api/v1/host_data","read","Lire un champ ou un inventaire du poste","Les paramètres de la forme GET, en JSON","admin ou view","","server.py",3613);
+ add("POST","/api/v3/add_asset","action","Déclarer un équipement","Fiche JSON, comme un inventaire d’agent","admin ou add_asset","","server.py",414);
+ section="Paquets";
+ add("HEAD","/api/v3/packages_delete_by_uuid","system","En-têtes HTTP · Supprimer des paquets du dépôt par identifiant","","admin ou edit_host_package ou edit_base_package ou edit_group_package","","server.py",1953);
+ add("POST","/api/v3/packages_delete_by_uuid","action","Supprimer des paquets du dépôt par identifiant","Liste d’identifiants de paquets","admin ou edit_host_package ou edit_base_package ou edit_group_package","","server.py",1953);
+ add("POST","/api/v3/dag_download_files","action","Demander des téléchargements par dossier d’échange","Liste de téléchargements","admin ou view","Dossiers d’échange configurés sur le serveur","server.py",4668);
+ section="Accès et licences";
+ add("HEAD","/api/v3/oauth2_params","system","En-têtes HTTP · Lire les paramètres de connexion OpenID","","","","server.py",1651);
+ add("GET POST","/api/v3/oauth2_params","read","Lire les paramètres de connexion OpenID","","","OpenID configuré","server.py",1651);
+ add("GET","/api/v3/check_user_exists","read","Vérifier qu’un compte ou un rôle existe","name requis","admin ou manage_accounts","","server.py",2319);
+ add("GET","/api/v3/get_user_acls","read","Lire les droits d’un compte · directs, par rôle et résultants","username requis","admin ou manage_accounts","","server.py",2339);
+ add("POST","/api/v3/get_users_resulting_acls","read","Lire les droits résultants de plusieurs comptes","names","admin ou manage_accounts","","server.py",2400);
+ add("POST","/api/v3/get_auth_logs","read","Lire le journal des authentifications","Les paramètres de la forme GET, en JSON","admin","","server.py",4747);
+ add("POST","/api/v3/set_account_certificate","action","Associer un certificat à son propre compte","","Authentification requise","","server.py",5382);
+ for(const e of entries.slice(shared))Object.assign(e,later);
+
+ // Droits déclarés qui changent avec la 2.7. Les autres sont identiques.
+ const rights={'GET /api/v3/reporting_exec':'admin ou run_report ou edit_report',
+  'GET /api/v3/known_signers_certificates':'admin ou view ou manage_accounts',
+  'HEAD /api/v3/global_config':'Authentification requise','GET /api/v3/global_config':'Authentification requise'};
+ for(const id of ['HEAD /api/v3/users_acls','GET /api/v3/users_acls','POST /api/v3/users_acls','DELETE /api/v3/users_acls',
+  'POST /api/v3/clear_account_otp','GET /api/v3/trusted_signers_certificates','POST /api/v3/trusted_signers_certificates',
+  'DELETE /api/v3/trusted_signers_certificates'])rights[id]='admin ou manage_accounts';
+ const gone=new Set(['GET /api/v3/reporting_exec_raw','POST /2PXE/Boot']);
+ // Constaté dans les sources, pas sur un serveur.
+ const notes={'GET /api/v3/hosts_for_package':'Avec la 2.7.0.19718, la forme GET échoue côté serveur. WAPTEXT passe alors par POST.'};
+ window.wxApiCatalog=Object.freeze(entries.map((e,i)=>{
+  const id=e.method+' '+e.path;
+  return Object.freeze({...e,versions:Object.freeze(i>=shared?['2.7']:gone.has(id)?['2.6.1']:['2.6.1','2.7']),
+   laterRights:i<shared&&rights[id]||'',note:notes[id]||''})
+ }));
 })();

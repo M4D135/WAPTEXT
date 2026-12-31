@@ -36,7 +36,7 @@
    const site=siteOf(r);let g=groups.get(site);
    if(!g)groups.set(site,g={site,total:0,unknown:0,oldest:null,rows:[]});
    g.total++;
-   if(r.contact===null||r.contact===undefined){g.unknown++;continue}
+   if(!Number.isFinite(r.contact)){g.unknown++;continue}
    if(g.oldest===null||r.contact<g.oldest)g.oldest=r.contact;
    if(now-r.contact>limit)g.rows.push(r)
   }
@@ -60,7 +60,7 @@
   for(const row of rows){
    const w=wide(row),measured=time(w?.measured),drives=Array.isArray(w?.drives)?w.drives:[];
    const disk=drives.find(d=>d?.system===true)||drives.find(d=>/^c:?$/i.test(clean(d?.name)));
-   if(disk&&disk.size>0&&typeof disk.free==='number'){
+   if(disk&&disk.size>0&&Number.isFinite(disk.free)){
     const percent=100*disk.free/disk.size,free=disk.free/GIB;
     if(percent<diskPercent||free<diskGib)out.disk.push({row,value:disk.free,percent,measured,source:'Disque '+clean(disk.name)})
    }else out.unknown.disk++;
@@ -73,14 +73,14 @@
   out.disk.sort((a,b)=>a.percent-b.percent);out.memory.sort((a,b)=>a.value-b.value);out.age.sort((a,b)=>b.value-a.value);
   return out
  }
- function models(rows,extended){
+ function models(rows,extended,now=Date.now()){
   const wide=wideOf(rows,extended),groups=new Map();
   for(const r of rows){
    const w=wide(r),model=clean(w?.model)||clean(r.model)||NONE;
    push(groups,model,[r,w])
   }
   return [...groups].map(([model,list])=>{
-   const memory=list.map(([,w])=>w?.memory).filter(n=>n>0),bios=list.map(([,w])=>time(w?.bios)).filter(t=>t!==null);
+   const memory=list.map(([,w])=>w?.memory).filter(n=>n>0),bios=list.map(([,w])=>time(w?.bios)).filter(t=>t!==null&&t<=now);
    const edge=(values,pick)=>values.length?values.reduce((a,b)=>pick(a,b)):null;
    return {model,rows:list.map(([r])=>r),memory:{min:edge(memory,Math.min),max:edge(memory,Math.max),known:memory.length},oldest:edge(bios,Math.min),newest:edge(bios,Math.max),dated:bios.length}
   }).sort((a,b)=>(a.model===NONE)-(b.model===NONE)||b.rows.length-a.rows.length||byName(a.model,b.model))

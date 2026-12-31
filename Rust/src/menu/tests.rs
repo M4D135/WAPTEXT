@@ -278,3 +278,78 @@ fn links_and_concurrent_write_block_update() {
     assert_eq!(f.bytes(), b"concurrent");
     assert_eq!(f.saved(), 0);
 }
+
+#[test]
+fn preview_lists_changes_and_backups_without_writing() {
+    let f = Fixture::new();
+    let own = json!({"name":"Outil maison","executable":r"C:\Demo\outil.exe","arguments":""});
+    let other = json!({"name":"Autre","executable":r"C:\Demo\autre.exe","arguments":"-x","icon":3});
+    let app = f.root.join("WAPTEXT.exe");
+    let ping = json!({"name":"Ping du poste","executable":app,"arguments":
+        "--outil Ping --poste \"{{computer_name}}\" --dns \"{computer_fqdn}\" --ip \"{ip}\""});
+    let lists = json!({"name":"LAPS","executable":r"C:\Demo\laps.exe","arguments":""});
+    let menu = STANDARD.encode(json!([own, other, ping, lists]).to_string());
+    f.put(format!("[global]\ngrid_hosts_plugins={menu}\n"));
+    let before = f.bytes();
+    let v = preview(&f.root, &f.ini).unwrap();
+    assert_eq!(
+        (&v["current"], &v["proposed"], &v["unread"]),
+        (&json!(4), &json!(18), &json!(1))
+    );
+    let names = |v: &Value| {
+        v.as_array()
+            .unwrap()
+            .iter()
+            .map(|r| r["name"].as_str().unwrap().to_owned())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(names(&v["removed"]), ["Outil maison", "Autre"]);
+    assert_eq!(v["added"].as_array().unwrap().len(), 16);
+    // Même programme et mêmes arguments sous un autre nom, puis même nom ailleurs.
+    let pairs = v["changed"].as_array().unwrap();
+    assert_eq!(pairs.len(), 2);
+    assert_eq!(
+        (&pairs[0]["before"]["name"], &pairs[0]["after"]["name"]),
+        (&json!("Ping du poste"), &json!("Ping"))
+    );
+    assert_eq!(pairs[1]["before"]["program"], r"C:\Demo\laps.exe");
+    assert_eq!(v["same"], json!([]));
+    assert_eq!(v["copies"], json!({"rows":[],"total":0}));
+    assert_eq!(f.bytes(), before);
+    assert_eq!(f.saved(), 0);
+
+    f.run("replace").unwrap();
+    let v = preview(&f.root, &f.ini).unwrap();
+    assert_eq!(v["same"].as_array().unwrap().len(), 18);
+    assert_eq!(
+        (&v["added"], &v["removed"], &v["changed"]),
+        (&json!([]), &json!([]), &json!([]))
+    );
+    let row = &v["copies"]["rows"][0];
+    assert_eq!(
+        (&row["commands"], &row["usable"]),
+        (&json!(4), &json!(true))
+    );
+    assert!(row["size"].as_u64().unwrap() > 0 && row["date"].as_str().unwrap().len() == 15);
+
+    // Un fichier abîmé et un menu modifié depuis ne se restaurent pas, et le disent.
+    fs::write(
+        f.base
+            .join("waptconsole.ini.menu-20200101-000000-000-x.json"),
+        "{",
+    )
+    .unwrap();
+    f.put("[global]\ngrid_hosts_plugins=%%%\n");
+    let v = preview(&f.root, &f.ini).unwrap();
+    assert!(v["unreadable"].is_string() && v["revision"].as_str().unwrap().len() == 64);
+    let rows = v["copies"]["rows"].as_array().unwrap();
+    assert_eq!(rows.len(), 2);
+    assert!(rows[0]["reason"]
+        .as_str()
+        .unwrap()
+        .contains("a changé depuis"));
+    assert!(rows[1]["reason"]
+        .as_str()
+        .unwrap()
+        .contains("Sauvegarde invalide"));
+}

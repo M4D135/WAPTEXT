@@ -48,7 +48,9 @@
    const version=clean(s.version);let label=clean(s.name);
    // Mot entier seulement : la version « 1 » ne doit pas transformer « Windows 10 ».
    if(/\d/.test(version)&&!/^(19|20)\d\d$/.test(version))label=label.split(/\s+/).filter(word=>word.replace(/^\(?v?|\)?,?$/gi,'')!==version).join(' ');
-   label=label.replace(/(^|[\s(-])v?\d+(?:\.\d+)+(?=$|[\s),-])/gi,'$1').replace(/\(\s*\)/g,' ').replace(/\s+-\s*(?=\(|$)/g,' ').replace(/\s+/g,' ').trim();
+   // Sans version connue, le nom garde la sienne : c’est la seule différence visible.
+   if(version)label=label.replace(/(^|[\s(-])v?\d+(?:\.\d+)+(?=$|[\s),-])/gi,'$1');
+   label=label.replace(/\(\s*\)/g,' ').replace(/\s+-\s*(?=\(|$)/g,' ').replace(/\s+/g,' ').trim();
    if(!/\p{L}/u.test(label))label=clean(s.name);
    return row(fold(label).replace(/[()]/g,''),label,version||'Version inconnue')
   }))
