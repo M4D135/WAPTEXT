@@ -156,7 +156,11 @@ fn switches(v: &Value) -> &'static [&'static str] {
         ("Api", "warranties") | ("Warranties", _) => &["Garanties"],
         ("Api", "packageCard") => &["Depot", "packageCard"],
         ("Api", "depot") => &["Depot", "repoHealth"],
-        ("Admin", "Deploy") if !v["rollback"].is_null() => &["Depot", "packageCard", "rollback"],
+        // Un retour emploie les mêmes envois : couper la désinstallation coupe aussi ce pas.
+        ("Admin", "Deploy") if !v["rollback"].is_null() => match string(&v["operation"]) {
+            "remove" => &["Depot", "packageCard", "rollback", "deploiement", "deploy.remove"],
+            _ => &["Depot", "packageCard", "rollback", "deploiement", "deploy.install"],
+        },
         ("Api", "wakeInfo") => &["wakeInfo"],
         ("Api", "extended") => &["extended"],
         ("Api", "fleetRead") => &["Applications"],
@@ -2384,6 +2388,8 @@ mod tests {
             (api("depot"), "Depot", "repoHealth"),
             (api("packageCard"), "Depot", "packageCard"),
             (json!({"action":"Admin","op":"Deploy","rollback":true}), "packageCard", "rollback"),
+            (json!({"action":"Admin","op":"Deploy","operation":"remove","rollback":true}), "deploiement", "deploy.remove"),
+            (json!({"action":"Admin","op":"Deploy","operation":"install","rollback":true}), "deploiement", "deploy.install"),
             (admin("wake"), "Toolbox", "wake"),
             (admin("wuaScan"), "Toolbox", "wuaScan"),
             (admin("removeHost"), "Toolbox", "removeHost"),

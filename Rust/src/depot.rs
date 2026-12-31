@@ -396,7 +396,12 @@ impl Depot {
         let mut update = vec![];
         if !newest.is_empty() {
             update.push(if late > 0 { format!("{} en retard {} la version {newest} à la prochaine mise à niveau.", hosts(late), if late < 2 { "recevrait" } else { "recevraient" }) }
-                else if whole { "Aucun poste en retard sur la version de référence.".into() } else { "Nombre de postes en retard inconnu : la liste des postes est incomplète.".into() });
+                else if whole {
+                    // Un poste en erreur ou sans version lue n’est pas « à jour ».
+                    let doubt: Vec<_> = [("error", "en erreur"), ("unknown", "d’état inconnu")].iter().filter(|(k, _)| counts[k] > 0).map(|(k, t)| format!("{} {t}", hosts(counts[k]))).collect();
+                    if doubt.is_empty() { "Aucun poste en retard sur la version de référence.".into() }
+                    else { format!("Aucun poste vu en retard, mais {} : leur besoin reste à vérifier.", doubt.join(" et ")) }
+                } else { "Nombre de postes en retard inconnu : la liste des postes est incomplète.".into() });
             update.push(if capped.is_empty() { "Aucune dépendance déclarée ne limite une version plus récente.".into() }
                 else { format!("Une version plus récente que {newest} peut sortir des limites de : {}.", capped.iter().map(|(i, t)| format!("{} ({})", self.entries[*i].name, t.text)).collect::<Vec<_>>().join(", ")) });
         }
@@ -408,7 +413,9 @@ impl Depot {
             removal.push("Désinstallé d’un poste, il entraîne les paquets installés qui en dépendent : l’agent WAPT les retire aussi.".into());
         }
         if held > 0 {
-            removal.push(format!("Retiré du dépôt, il resterait sur {} sans pouvoir y être réinstallé.", hosts(held)));
+            removal.push(format!("Retiré du dépôt, il resterait sur {}{} sans pouvoir y être réinstallé.", if whole { "" } else { "au moins " }, hosts(held)));
+        } else if !whole {
+            removal.push("Nombre de postes concernés inconnu : la liste des postes est incomplète.".into());
         }
         json!({"name":list.first().map_or(name, |&i| self.entries[i].name.as_str()),"known":!list.is_empty(),"newest":newest,
             "other":other.map(|e| json!({"version":e.version,"maturity":e.maturity})),"versions":versions,"whole":whole,"rows":told_rows,"counts":counts,
@@ -805,6 +812,11 @@ mod tests {
         let c = depot.card("outil", None, &held[..1], false);
         assert_eq!(c["versions"][2]["hosts"], Value::Null);
         assert!(c["update"][0].as_str().unwrap().contains("inconnu"));
+        assert!(c["removal"].to_string().contains("au moins 1 poste"));
+        assert!(depot.card("outil", None, &[], false)["removal"].to_string().contains("concernés inconnu"));
+        // Aucun retard vu, mais une erreur et un état inconnu : rien ne dit que tout va bien.
+        let c = depot.card("outil", None, &[row(1, "2.0", "OK"), row(3, "1.0", "ERROR"), row(5, "", "OK")], true);
+        assert!(c["update"][0].as_str().unwrap().contains("1 poste en erreur et 1 poste d’état inconnu"));
         let c = depot.card("inconnu", None, &[], true);
         assert_eq!((&c["known"], &c["level"]), (&json!(false), &Value::Null));
     }

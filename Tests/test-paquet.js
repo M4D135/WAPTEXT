@@ -100,7 +100,7 @@ async function atelier(browser){
  for(const [state,label] of [['newer','Supérieure'],['same','Égale'],['older','Inférieure'],['first','Première version'],['unknown','Non comparable'],['unread','Non comparée']]){
   await page.locator('[data-step=source]').click();await page.locator('[data-package-action=inspect]').click();
   await t.answer('Inspect',{text:'x',package:NAME,version:'3.1',signed:state!=='same',compare:{state,text:'Publiée : 3.0.'}});
-  assert.match(await t.text('#dpArchive'),new RegExp(NAME+' 3\\.1 '+label));assert.deepEqual(await active(),[state==='same'?'sign':'publish'])
+  assert.match(await t.text('#dpArchive'),new RegExp(NAME+' 3\\.1 '+label));assert.equal(await page.evaluate(()=>document.activeElement.dataset.step),state==='same'?'sign':'publish');assert.deepEqual(await active(),[state==='same'?'sign':'publish'])
  }
  await t.shot('depot-atelier');
  // Suivre demande un accord, puis le bouton arrête.
@@ -116,11 +116,52 @@ async function atelier(browser){
  await t.end()
 }
 
+// Deux fiches ouvertes de suite, liste coupée, clavier et conflits déclarés.
+async function relecture(browser){
+ const t=await start(browser,{hosts:HOSTS}),{page}=t,faults=[],check=async(name,fn)=>{try{await fn()}catch(e){faults.push(name+' : '+e.message.split('\n').slice(0,4).join(' '))}};
+ const other={...CARD,name:'demo-suite',back:[{...CARD.back[0],why:'La version d’avant est en place.',step:'none'}]};
+ const open=n=>page.evaluate(n=>window.wxDepot.open(n),n);
+ await check('réponse d’une autre fiche',async()=>{
+  await open(NAME);await t.click('#dpBack');await open('demo-suite');
+  await t.answer('packageCard',{...CARD,warning:'Lecture incomplète de la première fiche.'});
+  assert.match(await t.text('#dpCardNote'),/Lecture du dépôt et des postes/);assert.equal(await t.text('#dpCard h2'),'demo-suite');
+  await t.answer('packageCard',other);assert.doesNotMatch(await t.text('#dpCardNote'),/première fiche/);assert(await page.isVisible('#dpCounts'))
+ });
+ await check('message du retour d’un autre paquet',async()=>{
+  await open(NAME);await t.answer('packageCard',CARD);
+  await table(t,'Retour à la version d’avant').locator('tbody input').first().check();await t.click('#dpBackRemove');await t.answer('Deploy',{message:'Un envoi attend sa relecture.'});
+  assert.match(await t.text('#dpBackNote'),/attend sa relecture/);
+  await open('demo-suite');await t.answer('packageCard',other);assert(await page.isHidden('#dpBackNote'))
+ });
+ await check('liste coupée par site',async()=>{
+  await open(NAME);await t.answer('packageCard',{...CARD,whole:false,rows:ROWS.slice(1500,1503),warning:'Réponse partielle.'});
+  for(const r of await lines(t,'Postes par site'))assert.deepEqual(r.slice(1,6),['1','–','–','–','–']);
+  await t.click('#dpCardRead');await t.answer('packageCard',{...CARD,whole:false,rows:[],warning:'Réponse partielle.'});
+  assert.doesNotMatch(await t.text('#dpCard'),/Aucun poste n’a ce paquet/)
+ });
+ await check('conflits déclarés',async()=>{
+  await t.click('#dpCardRead');await t.answer('packageCard',{...CARD,versions:[v('3.0',1500,{conflicts:['demo-ancien (<2)']}),v('2.0',1000)]});
+  assert.match(await t.text('#dpCard'),/Conflits déclarés\s*demo-ancien \(<2\)/)
+ });
+ await check('focus gardé quand le parc est relu',async()=>{
+  await page.locator('#dpCounts button').first().focus();await page.evaluate(()=>dispatchEvent(new CustomEvent('wxData',{detail:window.wxSource.current()})));
+  assert(await page.evaluate(()=>document.querySelector('#dpCard').contains(document.activeElement)))
+ });
+ await check('focus gardé sur un filtre',async()=>{
+  await t.click('#dpBack');await t.click('#dpCheck');await t.answer('depot',{...REPO,packages:[...REPO.packages,{name:'demo-seul',level:'ready',versions:[v('1.0',3,{conflicts:['demo-ancien']})]}]});
+  assert.match((await lines(t,'Paquets du dépôt')).find(r=>r[0]==='demo-seul').join(' '),/Conflit déclaré avec demo-ancien/);
+  await page.locator('#dpFilters button',{hasText:'Bloqué'}).focus();await page.keyboard.press('Enter');
+  assert.match(await page.evaluate(()=>document.activeElement.textContent),/Bloqué/);assert.equal((await lines(t,'Paquets du dépôt')).length,1);
+  await page.locator('#dpViews button',{hasText:'Signataires'}).focus();await page.keyboard.press('Enter');assert.match(await page.evaluate(()=>document.activeElement.textContent),/Signataires/)
+ });
+ assert.deepEqual(faults,[]);await t.end()
+}
+
 (async()=>{
  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME||undefined});
  try{
   for(const theme of ['light','dark'])for(const viewport of [{width:1366,height:768},{width:900,height:600}])await fiche(browser,theme,viewport);
-  await retour(browser);await atelier(browser);
+  await retour(browser);await relecture(browser);await atelier(browser);
   console.log('Dépôt OK. Contrôle et fiche sur 2 844 postes et trois versions, ouvertures dans Postes sans coche, retour confirmé, issue incertaine, atelier par étapes, suivi arrêté.')
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exit(1)});

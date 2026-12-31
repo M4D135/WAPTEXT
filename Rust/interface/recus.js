@@ -47,10 +47,9 @@
  }
  // Paquets dont une installation vient d’être vérifiée. La suite possible est sur leur fiche, jamais envoyée d’ici.
  let verified=[];
- const installs=()=>list(state?.items).filter(i=>i.op==='install'&&i.package).map(i=>i.package);
  function settled(name){
   const n=el('li','se-item');
-  n.append(box('',el('strong','','Installation vérifiée · '+name),el('small','','La version vue avant l’envoi est gardée trente jours sur ce PC.')),
+  n.append(box('',el('strong','','Installation vérifiée · '+name),el('small','','Sa fiche montre la version vue avant l’envoi, gardée trente jours sur ce PC.')),
    act('','Revenir à la version d’avant…','history',()=>window.wxDepot.open(name,true)));
   return n
  }
@@ -100,10 +99,9 @@
  const api=window.wxSends={
   // `done` reçoit le nombre de postes encore à vérifier.
   read(done){
-   const before=installs();
    return wxAdmin.call('SendsRead',{},d=>{
     const left=new Set(list(d.sends?.items).filter(i=>i.op==='install').map(i=>i.package));
-    verified=[...new Set([...verified,...before])].filter(name=>!left.has(name));update(d.sends);done?.(d.left+(d.unread||0))})
+    verified=[...new Set([...verified,...list(d.verified)])].filter(name=>!left.has(name));update(d.sends);done?.(d.left+(d.unread||0))})
   },
   state:()=>state,
   show(){show('deploiement');if(!card.hidden)card.scrollIntoView({block:'nearest'})}

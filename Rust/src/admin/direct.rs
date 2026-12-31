@@ -578,6 +578,8 @@ pub(super) fn check(
     let fleet = if upgrade { ask(Ask::Fleet)? } else { None };
     let known = index(server, user, hosts, &receipts);
     let (mut lifted, mut failed, mut unread) = (HashMap::new(), 0, 0);
+    // Seule une installation relue sur un poste compte. Un reçu coupé avant tout envoi disparaît sans rien prouver.
+    let mut verified = std::collections::BTreeSet::new();
     for r in receipts.iter().filter(|r| checkable(&r.op)) {
         let name = r.package.to_ascii_lowercase();
         let (rows, keys, package) = if r.op == "upgrade" {
@@ -630,6 +632,9 @@ pub(super) fn check(
                 done.insert(mark.to_owned());
             }
         }
+        if r.op == "install" && !done.is_empty() {
+            verified.insert(r.package.clone());
+        }
         lifted.insert(r.t, done);
     }
     let asked = receipts.iter().map(|r| r.t).collect::<HashSet<_>>();
@@ -675,7 +680,7 @@ pub(super) fn check(
         );
     }
     // Un doute s’affiche en avertissement dans le pied de page.
-    Ok(json!({"lifted":count,"left":left,"failed":failed,"unread":unread,"message":message,
+    Ok(json!({"lifted":count,"left":left,"failed":failed,"unread":unread,"verified":verified,"message":message,
         "confirmed":left==0&&unread==0}))
 }
 
@@ -1022,6 +1027,7 @@ mod tests {
         let (report, asked) = read(Some(catalog.clone()), Some(rows), None).unwrap();
         assert_eq!(asked, ["catalogue", "outil"]);
         assert_eq!((&report["lifted"], &report["left"], &report["failed"]), (&json!(2), &json!(3), &json!(1)));
+        assert_eq!(report["verified"], json!(["outil"]));
         assert!(refusal("install", "outil", &[1, 2]).is_none());
         for post in 3..=5 {
             assert!(refusal("install", "outil", &[post]).is_some(), "poste {post}");
@@ -1029,7 +1035,8 @@ mod tests {
         assert!(reports()["items"][0]["read"].is_string());
         // Deux lignes pour le même poste ne prouvent rien.
         let twice = json!([package_row(3, "outil", "2.0-1", "OK"), package_row(3, "outil", "2.0-1", "OK")]);
-        assert_eq!(read(Some(catalog.clone()), Some(twice), None).unwrap().0["lifted"], 0);
+        let twice = read(Some(catalog.clone()), Some(twice), None).unwrap().0;
+        assert_eq!((&twice["lifted"], &twice["verified"]), (&json!(0), &json!([])));
         let all = (3..=5).map(|i| package_row(i, "outil", "2.0-1", "OK")).collect::<Vec<_>>();
         assert_eq!(read(Some(catalog), Some(json!(all)), None).unwrap().0["left"], 0);
         assert_eq!(text(Sealed::Sends), None);

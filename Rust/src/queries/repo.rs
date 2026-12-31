@@ -75,7 +75,11 @@ impl Queries {
                 return Ok(None);
             }
             for row in rows.iter().filter(|r| !matches!(r["section"].as_str(), Some("host" | "unit" | "profile"))) {
-                let hosts = row["host_uuids"].as_array().map(|l| l.len() as u64).or(row["count"].as_u64()).unwrap_or(0);
+                // Ni postes ni nombre : cette version n’est pas à zéro, elle est inconnue.
+                let Some(hosts) = row["host_uuids"].as_array().map(|l| l.len() as u64).or(row["count"].as_u64()) else {
+                    reader.warnings.push("Versions installées non comparées : WAPT ne donne pas le nombre de postes.".into());
+                    return Ok(None);
+                };
                 out.push(json!({"name":pick(row, &["package"]),"version":pick(row, &["version"]),"hosts":hosts}));
             }
         }
@@ -127,7 +131,8 @@ impl Queries {
                 ("", _) => "",
                 (_, Now::Unknown(_)) => "unknown",
                 ("remove", Now::Absent) => "removed",
-                ("install", Now::At(v)) if old.is_some_and(|o| o.eq_ignore_ascii_case(v)) => "restored",
+                // Après la désinstallation, un paquet d’unité peut avoir déjà remis la version d’avant.
+                (_, Now::At(v)) if old.is_some_and(|o| o.eq_ignore_ascii_case(v)) => "restored",
                 ("install", Now::Absent) => "absent",
                 _ => "present",
             };
@@ -252,7 +257,9 @@ mod tests {
         let warning = d["warning"].as_str().unwrap();
         assert!(warning.contains("403") && warning.contains("non comptés : 1"), "{warning}");
         assert!(w.seen[0].contains("newest_only=0") && w.seen[0].contains("group"));
-        // Une réponse refusée laisse les nombres inconnus, jamais à zéro.
+        // Une réponse refusée ou sans nombre laisse les postes inconnus, jamais à zéro.
+        w.held.1 = json!([{"package":"outil","version":"1","section":"base"}]);
+        assert!(q.run(&ask, |u| w.get(u)).unwrap()["packages"][0]["versions"][1]["hosts"].is_null());
         w.held = (500, json!(""));
         let d = q.run(&ask, |u| w.get(u)).unwrap();
         assert!(d["packages"][0]["versions"][0]["hosts"].is_null() && d["gone"] == json!([]) && d["warning"].as_str().unwrap().contains("non lues"));
@@ -267,6 +274,9 @@ mod tests {
         let read = |k: &str| d["back"].as_array().unwrap().iter().map(|b| b[k].as_str().unwrap_or("?").to_owned()).collect::<Vec<_>>();
         assert_eq!(read("outcome"), ["present", "restored", "removed", ""]);
         assert_eq!(read("step"), ["remove", "none", "install", "refused"]);
+        // La version d’avant est revenue seule après la désinstallation : ce n’est pas « toujours présent ».
+        w.rows = json!([at(1, "1")]);
+        assert_eq!(q.run(&task, |u| w.get(u)).unwrap()["back"][0]["outcome"], "restored");
         // Une ligne douteuse rend la liste incomplète : une absence ne prouve plus rien.
         w.rows = json!([at(1, "2"), {"host":"","package":"outil","version":"1"}]);
         let d = q.run(&task, |u| w.get(u)).unwrap();

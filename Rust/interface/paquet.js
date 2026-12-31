@@ -32,13 +32,15 @@
 
  // --- Lectures. Une réponse arrivée après un changement de session ou de fiche est ignorée.
  let session=0,snapshot=null,by=new Map(),pkgs=[],loaded=false,health=null,card=null,asked='';
- function read(op,arg,note,wait,done){
+ // `live` : la fiche demandée est encore celle qui est ouverte.
+ function read(op,arg,note,wait,done,live=()=>true){
   const mine=session;
   tell(note,wait);
-  const ok=send('Api',{op,...(arg===undefined?{}:{arg})},{direct:true,quiet:true,drop(){if(mine===session)tell(note,'Lecture arrêtée.','warn')},reply(r,q){
+  const ok=send('Api',{op,...(arg===undefined?{}:{arg})},{direct:true,quiet:true,drop(){if(mine===session&&live())tell(note,'Lecture arrêtée.','warn')},reply(r,q){
    if(mine!==session)return;
    const data=r.data||{},error=clean(data.error||r.error);
    if(r.closed===true||data.closed===true){window.wxSource.expire(r);return tell(note,error||'Session interrompue.','bad')}
+   if(!live())return;
    if(!r.ok||error)return tell(note,error||(q?.stopping?'Lecture arrêtée.':'Lecture impossible.'),q?.stopping?'warn':'bad');
    tell(note,clean(data.warning),data.warning?'warn':'',Date.now());done(data)
   }});
@@ -88,7 +90,8 @@
   if(!followed)return;
   const old=followed;followed=null;
   if(same(old,{name:$('at-wapt-package').value,version:$('at-wapt-version').value}))fill(null);
-  drawFollow();redraw();notice('Suivi arrêté pour '+old.name+' '+old.version+'.')
+  drawFollow();redraw();notice('Suivi arrêté pour '+old.name+' '+old.version+'.');
+  if(page==='Depot'&&document.activeElement===document.body)(sheet.hidden?search:back).focus({preventScroll:true})
  }
  const followBtn=p=>same(followed,p)?run('Arrêter le suivi','stop',unfollow):run('Suivre cette version','wave',()=>follow(p));
  const following=id('dpFollowed',box('dp-bar'));
@@ -119,7 +122,7 @@
   return [...names.values()]
  }
  let view='all',level='';
- const causes=p=>p.reasons.map(r=>r.text).join(' ');
+ const causes=p=>[...p.reasons.map(r=>r.text),...arr(p.versions[0]?.conflicts).length?['Conflit déclaré avec '+p.versions[0].conflicts.join(', ')+'.']:[]].join(' ');
  const hostsOf=v=>v.hosts===null||v.hosts===undefined?null:v.hosts;
  const total=p=>p.versions.some(v=>hostsOf(v)===null)?null:p.versions.reduce((n,v,i,l)=>l.findIndex(w=>w.version===v.version)===i?n+v.hosts:n,0);
  const grid=table('packages',{label:'Paquets du dépôt',sort:{key:'name',order:1},empty:()=>loaded?'Aucun paquet pour cette recherche.':'Chargez le dépôt pour voir ses paquets.',rowLabel:p=>p.name,open:p=>open(p.name),
@@ -138,6 +141,8 @@
    {key:'signer',title:'Signataire',value:s=>s.signer||'Inconnu',pinned:true},{key:'approved',title:'État',value:s=>s.approved===true?'Approuvé':s.approved===false?'Non approuvé':'Non comparé'},
    {key:'packages',title:'Paquets',type:'number',value:s=>s.packages},{key:'fingerprint',title:'Empreinte entière',value:s=>s.fingerprint||'Non indiquée'}]})]
  };
+ // Un groupe de boutons redessiné garde le clavier où il était.
+ const refill=(n,nodes)=>{const i=[...n.children].indexOf(document.activeElement);n.replaceChildren(...nodes);if(i>=0)n.children[i]?.focus({preventScroll:true})};
  const press=(text,on,fn)=>{const b=run(text,'',fn);b.setAttribute('aria-pressed',String(on));return b};
  function redraw(){
   const q=fold(search.value),match=p=>fold(p.name+' '+p.versions.map(v=>v.version).join(' ')).includes(q);
@@ -146,10 +151,10 @@
   else summary.textContent=plural(rows.length,'paquet')+' · '+plural(rows.reduce((n,p)=>n+p.versions.length,0),'version');
   filters.hidden=views.hidden=!health;grid.root.hidden=!loaded||view!=='all';
   if(health){
-   filters.replaceChildren(...[['','Tous'],...Object.entries(LEVELS).map(([k,[t]])=>[k,t])].map(([k,text])=>press(text+' · '+number(k?found.filter(p=>p.level===k).length:found.length),view==='all'&&level===k,()=>{level=k;view='all';redraw()})));
+   refill(filters,[['','Tous'],...Object.entries(LEVELS).map(([k,[t]])=>[k,t])].map(([k,text])=>press(text+' · '+number(k?found.filter(p=>p.level===k).length:found.length),view==='all'&&level===k,()=>{level=k;view='all';redraw()})));
    // Sans les versions installées, ces deux listes seraient vides à tort.
    const read=pkgs.some(p=>p.versions.some(v=>hostsOf(v)!==null));
-   views.replaceChildren(...Object.entries(lists).map(([k,[text,get]])=>{const b=press(text+' · '+(k==='signers'||read?number(get().length):'–'),view===k,()=>{view=view===k?'all':k;redraw()});if(k!=='signers'&&!read){b.disabled=true;b.dataset.why='Les versions installées n’ont pas été lues.'}return b}))
+   refill(views,Object.entries(lists).map(([k,[text,get]])=>{const b=press(text+' · '+(k==='signers'||read?number(get().length):'–'),view===k,()=>{view=view===k?'all':k;redraw()});if(k!=='signers'&&!read){b.disabled=true;b.dataset.why='Les versions installées n’ont pas été lues.'}return b}))
   }
   for(const [k,[,get,list]] of Object.entries(lists)){list.root.hidden=view!==k||!health;if(!list.root.hidden)list.setData(get().filter(r=>fold(r.name||r.signer).includes(q)))}
   if(!grid.root.hidden)grid.setData(rows);
@@ -160,15 +165,15 @@
  // --- Fiche d’un paquet
  const sheet=id('dpCard',box('card')),cardNote=said('dpCardNote'),body=box('stack');sheet.hidden=true;
  const main=box('stack',box('card tint',box('between',box('title-row',box('icon-box',icon('box')),el('h2','','Catalogue WAPT')),box('actions',check,load)),box('dp-bar',search,summary),filters,views,note,grid.root,...Object.values(lists).map(l=>l[2].root)));
- let aim=false;
+ let aim=false,reading=0;
  function open(name,toBack=false){
   if(!can('Depot')||!can('packageCard'))return window.wxFeatures.deny();
   if(page!=='Depot')show('Depot');
-  aim=toBack;asked=name;picked.clear();card=null;main.hidden=true;sheet.hidden=false;body.replaceChildren();title.textContent=name;state.replaceChildren();
+  aim=toBack;asked=name;picked.clear();card=null;tell(backNote);main.hidden=true;sheet.hidden=false;body.replaceChildren();title.textContent=name;state.replaceChildren();
   reread();back.focus()
  }
- function reread(){const name=asked;read('packageCard',name,cardNote,'Lecture du dépôt et des postes…',data=>{if(asked!==name||sheet.hidden)return;card=data;drawCard();if(aim){aim=false;$('dpBackPart')?.scrollIntoView({block:'start'})}})}
- function close(){asked='';card=null;picked.clear();sheet.hidden=true;main.hidden=false;redraw();search.focus()}
+ function reread(){const name=asked,mine=++reading;read('packageCard',name,cardNote,'Lecture du dépôt et des postes…',data=>{card=data;drawCard();if(aim){aim=false;$('dpBackPart')?.scrollIntoView({block:'start'})}},()=>mine===reading)}
+ function close(){reading++;asked='';card=null;picked.clear();sheet.hidden=true;main.hidden=false;redraw();search.focus()}
  const back=id('dpBack',run('Retour au dépôt','',close)),title=el('h2'),state=el('span');
  const again=id('dpCardRead',run('Actualiser','rotate',()=>reread())),uses=run('Installations','list',()=>launch('package',asked,true));
  sheet.append(box('between',box('title-row',back,title,state),box('actions',uses,again)),cardNote,body);
@@ -177,8 +182,10 @@
   {key:'hosts',title:'Postes',type:'number',value:v=>v.hosts,text:v=>v.hosts===null?'–':number(v.hosts)},{key:'level',title:'État',min:160,value:v=>v.gone?'Absente du dépôt':LEVELS[v.level]?.[0],cell:(v,td)=>{td.append(v.gone?el('span','tag warn','Absente du dépôt'):tag(v.level));td.title=arr(v.reasons).map(r=>r.text).join(' ')}},
   {key:'why',title:'Causes',max:170,value:v=>arr(v.reasons).map(r=>r.text).join(' ')||'–'},{key:'signer',title:'Signataire',max:150,value:v=>v.signer||'Inconnu'},
   act(250,v=>[link(arr(card?.rows).filter(r=>fold(r.version)===fold(v.version)).map(r=>r.uuid),'Postes',card.name+' '+(v.version||'version inconnue')),...v.gone||!v.version||!can('Toolbox')?[]:[followBtn({name:card.name,version:v.version})]])]});
- const sitesGrid=table('sites',{label:'Postes par site',sort:{key:'late',order:-1},empty:()=>'Aucun poste n’a ce paquet.',columns:[
-  {key:'site',title:'Site',value:s=>s.site,pinned:true},...['late','error','current','newer','unknown'].map(k=>({key:k,title:STATES[k],type:'number',value:s=>s[k].length})),{key:'all',title:'Total',type:'number',value:s=>s.all},
+ // Une liste coupée ne prouve pas l’absence : zéro y reste inconnu.
+ const few=n=>n||card?.whole?n:null;
+ const sitesGrid=table('sites',{label:'Postes par site',sort:{key:'late',order:-1},empty:()=>card?.whole?'Aucun poste n’a ce paquet.':'Les postes de ce paquet n’ont pas pu être lus.',columns:[
+  {key:'site',title:'Site',value:s=>s.site,pinned:true},...['late','error','current','newer','unknown'].map(k=>({key:k,title:STATES[k],type:'number',value:s=>few(s[k].length),text:s=>few(s[k].length)===null?'–':number(s[k].length)})),{key:'all',title:'Total',type:'number',value:s=>s.all},
   act(170,s=>link(s.late,'Voir les retardataires',card.name+' en retard · '+s.site))]});
  const picked=new Set();
  const backGrid=table('back',{label:'Retour à la version d’avant',sort:{key:'name',order:1},empty:()=>'Aucune installation envoyée depuis ce PC.',rowLabel:r=>r.name,columns:[
@@ -200,11 +207,11 @@
   }
  }
  function prepare(step){
-  const uuids=chosen(step).map(r=>clean(by.get(uid(r))?.uuid)||r.uuid),mine=session,name=card.name;
+  const uuids=chosen(step).map(r=>clean(by.get(uid(r))?.uuid)||r.uuid),mine=session,name=card.name,here=()=>mine===session&&card?.name===name,told=(text,tone)=>here()?tell(backNote,text,tone):notice(name+' : '+text,tone);
   if(!uuids.length)return;
   tell(backNote,'Chaque poste est relu avant l’aperçu…');
   window.wxAdmin.call('Deploy',{operation:step,package:name,uuids,rollback:true},plan=>{
-   if(mine!==session||card?.name!==name)return;
+   if(!here())return;
    // Refus sans plan : un envoi précédent attend sa relecture.
    if(!plan.token)return tell(backNote,clean(plan.message)||'Aucun retour préparé.','warn');
    tell(backNote);
@@ -216,10 +223,10 @@
     if(mine!==session)return;
     tell(backNote,'Envoi en cours…');
     window.wxAdmin.call('DeployConfirm',{token:plan.token,answer:plan.question},data=>{
-     picked.clear();tell(backNote,clean(data.message)+' Attendez la fin des tâches, puis relisez l’issue.','warn');window.dispatchEvent(new CustomEvent('wxSent',{detail:data}));reread()
-    },(text,effect)=>{tell(backNote,window.wxMessages.verdict(text,effect,'Relisez l’issue avant toute nouvelle demande.'),'warn');window.dispatchEvent(new CustomEvent('wxSent',{detail:null}))})
+     picked.clear();told(clean(data.message)+' Attendez la fin des tâches, puis relisez l’issue.','warn');window.dispatchEvent(new CustomEvent('wxSent',{detail:data}));if(here())reread()
+    },(text,effect)=>{told(window.wxMessages.verdict(text,effect,'Relisez l’issue avant toute nouvelle demande.'),'warn');window.dispatchEvent(new CustomEvent('wxSent',{detail:null}))})
    })
-  },text=>tell(backNote,text,'bad'))
+  },text=>{if(here())tell(backNote,text,'bad')})
  }
  const names=(list,empty,extra)=>{const n=el('ul','dp-list');n.append(...list.length?list.map(d=>{const li=el('li'),b=run(d.name,'',()=>open(d.name),'link');li.append(b,' ',extra(d));return li}):[el('li','',empty)]);return n};
  const effects=(heading,list)=>{const u=el('ul','dp-effects');u.append(...list.map(t=>el('li','',t)));return box('',el('h3','',heading),u)};
@@ -236,14 +243,18 @@
   }
   const list=[...arr(c.versions).map((v,i)=>({...v,rank:i+1})),...arr(c.stray).map((v,i)=>({...v,gone:true,rank:arr(c.versions).length+i+1}))];
   const reference=c.newest?'Version de référence : '+c.newest+'.'+(c.other?' Une version '+c.other.maturity+' existe aussi : '+c.other.version+'.':''):'Aucune version au dépôt.';
+  const refused=arr(c.versions[0]?.conflicts);
   const nodes=[el('p','dp-note',reference+(c.whole?'':' La liste des postes est incomplète : chaque nombre est un minimum, un nombre absent reste inconnu.')),counts,el('h3','','Versions'),versionsGrid.root,el('h3','','Postes par site'),sitesGrid.root,
    box('dp-two',box('',el('h3','','Dépend de'),names(arr(c.depends),'Aucune dépendance déclarée.',d=>d.needs+(NEEDS[d.state]?' · '+NEEDS[d.state]:''))),box('',el('h3','','Demandé par'),names(arr(c.dependents),'Aucun paquet du dépôt.',d=>'demande '+d.needs)),
+    box('',el('h3','','Conflits déclarés'),(()=>{const n=el('ul','dp-list');n.append(...(refused.length?refused:['Aucun conflit déclaré.']).map(t=>el('li','',t)));return n})()),
     effects('Effet d’une nouvelle version',arr(c.update).length?c.update:['Inconnu : aucune version de référence.']),effects('Effet d’un retrait',arr(c.removal)))];
   if(can('rollback'))nodes.push(id('dpBackPart',box('stack',el('h3','','Revenir à la version d’avant'),
    el('p','dp-note','WAPT ne sait pas descendre de version : il installe toujours la plus récente. Retirez donc d’abord la version récente du dépôt. Le retour se fait ensuite en deux pas, désinstaller puis réinstaller. Rien ne s’enchaîne tout seul.'),
    ...c.backIssue?[el('p','dp-note bad',c.backIssue)]:arr(c.back).length?[backGrid.root,box('dp-bar',removeBtn,installBtn,issueBtn)]:[el('p','dp-note','Aucune installation de ce paquet envoyée depuis ce PC ces trente derniers jours.')],backNote)));
+  const held=body.contains(document.activeElement)?document.activeElement:null;
   body.replaceChildren(...nodes);
-  versionsGrid.setData(list);sitesGrid.setData([...sites.values()]);backGrid.setData(arr(c.back));drawBack()
+  versionsGrid.setData(list);sitesGrid.setData([...sites.values()]);backGrid.setData(arr(c.back));drawBack();
+  if(held)(held.isConnected&&!held.disabled?held:back).focus({preventScroll:true})
  }
 
  // --- Atelier : une seule étape active, les autres restent accessibles.
@@ -255,10 +266,10 @@
   notice(data.message||'Opération terminée.');next(data)
  }}),'gradient');b.dataset.packageAction=key;return b};
  const STEPS=[
-  ['source','Choisir la source','Partez d’un dossier de sources ou d’une archive .wapt. Une archive est lue sans être lancée, puis comparée à la version publiée.',()=>box('actions',run('Un dossier de sources','folder',()=>turn('build')),job('inspect','Une archive .wapt…','scan','Inspect',data=>{seen=data;drawArchive();turn(data.signed?'publish':'sign')}))],
-  ['build','Construire','WAPT construit et signe le dossier choisi. Il demande les secrets nécessaires dans sa propre fenêtre.',()=>job('build','Construire et signer…','box','BuildWapt',()=>{seen=null;drawArchive();turn('publish')})],
-  ['sign','Signer','Pour une archive déjà construite. Après « Construire et signer », cette étape est faite.',()=>job('sign','Signer une archive…','shield','SignWapt',()=>turn('publish'))],
-  ['publish','Publier','La version de l’archive choisie est comparée au dépôt dans la confirmation Windows. Vérifiez-y aussi l’adresse du dépôt, qui peut différer du serveur consulté ici.',()=>job('upload','Publier une archive…','upload','UploadWapt',()=>{seen=null;drawArchive();turn('source')})]];
+  ['source','Choisir la source','Partez d’un dossier de sources ou d’une archive .wapt. Une archive est lue sans être lancée, puis comparée à la version publiée.',()=>box('actions',run('Un dossier de sources','folder',()=>go('build')),job('inspect','Une archive .wapt…','scan','Inspect',data=>{seen=data;drawArchive();go(data.signed?'publish':'sign')}))],
+  ['build','Construire','WAPT construit et signe le dossier choisi. Il demande les secrets nécessaires dans sa propre fenêtre.',()=>job('build','Construire et signer…','box','BuildWapt',()=>{seen=null;drawArchive();go('publish')})],
+  ['sign','Signer','Pour une archive déjà construite. Après « Construire et signer », cette étape est faite.',()=>job('sign','Signer une archive…','shield','SignWapt',()=>go('publish'))],
+  ['publish','Publier','La version de l’archive choisie est comparée au dépôt dans la confirmation Windows. Vérifiez-y aussi l’adresse du dépôt, qui peut différer du serveur consulté ici.',()=>job('upload','Publier une archive…','upload','UploadWapt',()=>{seen=null;drawArchive();go('source')})]];
  for(const [key,name,text,make] of STEPS){
   const li=el('li'),b=run(name,'',()=>turn(key),'link');b.dataset.step=key;li.append(b);steps.append(li);
   const p=box('dp-step',el('p','',text),make());p.dataset.panel=key;panels.append(p)
@@ -268,6 +279,8 @@
   STEPS.forEach(([k,name],i)=>{const b=steps.querySelector('[data-step='+k+']');b.replaceChildren(el('span','',(i+1)+'. '+name));if(k===key)b.setAttribute('aria-current','step');else b.removeAttribute('aria-current')});
   for(const p of panels.children)p.hidden=p.dataset.panel!==key
  }
+ // Le panneau quitté emporte son bouton : le clavier passe à l’étape ouverte.
+ const go=key=>{turn(key);queueMicrotask(()=>steps.querySelector('[aria-current]')?.focus({preventScroll:true}))};
  const COMPARED={first:['Première version','ok'],newer:['Supérieure','ok'],same:['Égale','warn'],older:['Inférieure','bad'],unknown:['Non comparable','warn'],unread:['Non comparée','warn']};
  function drawArchive(){
   archive.hidden=!seen;if(!seen)return archive.replaceChildren();
