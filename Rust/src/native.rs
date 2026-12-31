@@ -112,7 +112,7 @@ pub(crate) use win::{recheck_library, reveal_export};
 #[cfg(windows)]
 pub(crate) use win::{seal_directory, unseal_directory};
 #[cfg(all(windows, not(test)))]
-pub(crate) use win::{seal_receipts, unseal_receipts};
+pub(crate) use win::{seal_receipts, seal_text, unseal_receipts, unseal_text, Presence};
 #[cfg(windows)]
 mod win {
     use super::*;
@@ -264,6 +264,44 @@ mod win {
             .strip_prefix("WAPTEXT-Campaign-1\n")
             .map(str::to_owned)
             .ok_or_else(|| INVALID.into())
+    }
+    /// Envois directs et journal. L’étiquette empêche de relire un texte à la
+    /// place d’un autre.
+    pub(crate) fn seal_text(label: &str, data: &str) -> Result<String, String> {
+        protect_with_limit(&format!("WAPTEXT-{label}-1\n{data}"), 120_000)
+    }
+    pub(crate) fn unseal_text(label: &str, data: &str) -> Result<String, String> {
+        unprotect(data)?
+            .strip_prefix(&format!("WAPTEXT-{label}-1\n"))
+            .map(str::to_owned)
+            .ok_or_else(|| INVALID.into())
+    }
+    /// Verrou nommé tenu pendant un envoi. Windows le ferme avec le programme,
+    /// même après un arrêt brutal. Il ne bloque personne.
+    pub(crate) struct Presence(windows::Win32::Foundation::HANDLE);
+    impl Presence {
+        pub(crate) fn hold(name: &str) -> Option<Self> {
+            use windows::Win32::System::Threading::CreateMutexW;
+            let name = windows::core::HSTRING::from(name);
+            unsafe { CreateMutexW(None, false, &name) }.ok().map(Self)
+        }
+        /// Seule une absence certaine vaut fin du programme.
+        pub(crate) fn exists(name: &str) -> bool {
+            use windows::Win32::System::Threading::{OpenMutexW, SYNCHRONIZATION_SYNCHRONIZE};
+            let name = windows::core::HSTRING::from(name);
+            match unsafe { OpenMutexW(SYNCHRONIZATION_SYNCHRONIZE, false, &name) } {
+                Ok(handle) => {
+                    drop(Self(handle));
+                    true
+                }
+                Err(e) => e.code() != ERROR_FILE_NOT_FOUND.to_hresult(),
+            }
+        }
+    }
+    impl Drop for Presence {
+        fn drop(&mut self) {
+            let _ = unsafe { windows::Win32::Foundation::CloseHandle(self.0) };
+        }
     }
     fn protect(password: &str) -> Result<String, String> {
         protect_with_limit(password, 65536)
@@ -784,6 +822,21 @@ mod tests {
         assert!((sealed.len() + 1) * 2 <= LIMIT);
         assert!(win::unseal_receipts(&sealed).is_ok_and(|s| s == marker));
         assert!(win::unseal_receipts("not-a-receipt").is_err());
+        let full = "x".repeat(crate::prefs::SEALED_MAX);
+        let sealed = win::seal_text("Interventions", &full).unwrap();
+        assert!((sealed.len() + 1) * 2 <= LIMIT);
+        assert!(win::unseal_text("Interventions", &sealed).is_ok_and(|s| s == full));
+        assert!(win::unseal_text("Sends", &sealed).is_err());
+    }
+    #[cfg(windows)]
+    #[test]
+    fn un_envoi_n_est_present_que_pendant_la_vie_du_programme() {
+        let name = format!("Local\\WAPTEXT-essai-{}", std::process::id());
+        assert!(!win::Presence::exists(&name));
+        let held = win::Presence::hold(&name).unwrap();
+        assert!(win::Presence::exists(&name) && win::Presence::exists(&name));
+        drop(held);
+        assert!(!win::Presence::exists(&name));
     }
     #[test]
     fn profile_scope() {

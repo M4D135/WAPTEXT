@@ -310,6 +310,7 @@
   }
   const serial=++planSerial;err.set();
   call('Deploy',{operation:op,package:name,uuids},data=>{
+   if(data.blocked){if(serial===planSerial)waiting(data);return}
    const wanted=new Set(uuids.map(norm)),returned=new Set(ids(arr(data.targets)).map(norm));
    if(serial!==planSerial||signature(selected())!==selectionKey||!data.token||!clean(data.question)||
      data.op!==op||clean(data.package)!==name||data.count!==uuids.length||arr(data.targets).length!==uuids.length||
@@ -319,6 +320,23 @@
    showPlan(data,serial)
   },text=>err.set(text,'warning'))
  }
+ // Rust a refusé avant tout aperçu : un envoi précédent attend sa relecture.
+ function waiting(data){
+  const stuck=new Set(arr(data.uuids).map(norm)),bar=box('actions');
+  err.set(data.message,'warning');
+  if(!data.live&&window.wxSends)bar.append(identify(button('Relire les états','rotate',()=>window.wxSends.read(left=>{
+   if(!left)err.set('Envois vérifiés. Vous pouvez préparer la demande.','success')
+  })),'deploy-read'));
+  if(stuck.size&&stuck.size<selected().length)bar.append(identify(button('Garder les autres postes','fleet',()=>keepOthers(stuck)),'deploy-others'));
+  if(bar.childElementCount)err.append(bar)
+ }
+ function keepOthers(done){
+  const lot=window.wxPostes?.batchInfo?.(),hosts=selected();
+  const rest=arr(lot?.indices).filter((_,i)=>!done.has(norm(hosts[i]?.uuid)));
+  if(!window.wxPostes?.useBatch?.(rest,lot?.revision))err.set('La sélection a changé. Vérifiez les postes et recommencez.','warning');
+  else err.set()
+ }
+ const sentOut=data=>window.dispatchEvent(new CustomEvent('wxSent',{detail:data}));
  const dialog=identify(el('dialog','pa-admin'),'deploy-confirm');dialog.setAttribute('aria-labelledby','deploy-title');
  document.body.append(dialog);
  dialog.onclose=()=>{if(!dialog.open)dialog.replaceChildren()};
@@ -332,12 +350,7 @@
    ' cette demande depuis l’ouverture de la console. Un nouvel envoi la répétera.');
   // Une campagne fixe elle-même ses postes.
   if(context||done.size===arr(plan.targets).length)return [note];
-  return [note,identify(button('Garder les autres postes','fleet',()=>{
-   const lot=window.wxPostes?.batchInfo?.(),hosts=selected();
-   const rest=arr(lot?.indices).filter((_,i)=>!done.has(norm(hosts[i]?.uuid)));
-   dialog.close();
-   if(!window.wxPostes?.useBatch?.(rest,lot.revision))err.set('La sélection a changé. Vérifiez les postes et recommencez.','warning')
-  },'outline'),'deploy-rest')]
+  return [note,identify(button('Garder les autres postes','fleet',()=>{dialog.close();keepOthers(done)},'outline'),'deploy-rest')]
  }
  function showPlan(plan,serial,context=''){
   const title=identify(el('h2','',context||'Confirmer l’action distante'),'deploy-title');
@@ -360,8 +373,8 @@
    progress.max=plan.count;progress.value=0;stage.textContent=stageContext+' · Contrôles avant envoi…';stop.disabled=false;
    updateButtons();
    call('DeployConfirm',{token:plan.token,answer:plan.question},data=>{
-    finish();renderOutcome(data,plan);if(context&&data.step)drawStep(data.step)
-   },text=>{finish();err.set(text+' Vérifiez le journal WAPT avant toute relance.','warning')})
+    finish();renderOutcome(data,plan);if(context&&data.step)drawStep(data.step);sentOut(data)
+   },text=>{finish();err.set(text+' Vérifiez le journal WAPT avant toute relance.','warning');sentOut(null)})
   }
   const review=box('stack dialog-content',title,el('p','',plan.question),
     el('div','note warning','Envoi réel à l’agent. Vérifiez les cibles et le paquet. Arrêter le suivi ne retire pas les ordres déjà transmis.'),

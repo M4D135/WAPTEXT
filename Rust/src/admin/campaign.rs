@@ -13,7 +13,7 @@ const BAD: &str = "Données de campagne ambiguës ou incomplètes. Aucune demand
 
 // Un seul champ parmi les variantes d'un contrat ou plusieurs qui concordent.
 // Jamais de valeur par défaut provenant de la demande ou d'un autre poste.
-fn field<'a>(row: &'a Value, keys: &[&str]) -> Result<&'a str, String> {
+pub(super) fn field<'a>(row: &'a Value, keys: &[&str]) -> Result<&'a str, String> {
     let mut seen = "";
     for &key in keys {
         if row[key].is_null() {

@@ -17,6 +17,7 @@ const MODULES: &[&str] = &[
     "postes",
     "serveur",
     "pilotage",
+    "recus",
     "imaging",
     "permissions",
     "panorama",

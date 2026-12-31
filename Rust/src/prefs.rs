@@ -26,6 +26,8 @@ enum Entry {
     #[cfg(any(windows, test))]
     Generator,
     Supervision,
+    Sends,
+    Interventions,
 }
 
 // Le profil du générateur reste local. L’API ne reçoit que deux réglages
@@ -108,6 +110,132 @@ pub(crate) fn update_directory<T>(
         }
     }
     Ok(result)
+}
+
+/// Reçus des envois directs et journal des interventions. Textes chiffrés par
+/// Windows pour le seul compte courant, absents des préférences, des exports
+/// et du fichier maître.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Sealed {
+    Sends,
+    Interventions,
+}
+/// Contenu relu sous le verrou. Un texte illisible n’est jamais pris pour un
+/// contenu vide : l’appelant décide, et rien n’est écrasé sans demande.
+pub(crate) enum Stored {
+    Empty,
+    Text(String),
+    Unreadable,
+}
+pub(crate) enum Change {
+    Keep,
+    Write(String),
+    Erase,
+}
+/// Plafond du texte clair accepté par la protection Windows.
+pub(crate) const SEALED_MAX: usize = 119_000;
+
+/// Le verrou couvre la lecture, la décision, l’écriture et sa relecture. Deux
+/// fenêtres ne peuvent ni réserver le même envoi ni perdre une ligne.
+#[cfg(all(windows, not(test)))]
+pub(crate) fn sealed<T>(
+    which: Sealed,
+    apply: impl FnOnce(Stored) -> Result<(Change, T), String>,
+) -> Result<T, String> {
+    let (entry, label) = match which {
+        Sealed::Sends => (Entry::Sends, "Sends"),
+        Sealed::Interventions => (Entry::Interventions, "Interventions"),
+    };
+    let _guard = storage::lock(entry)?;
+    let before = match storage::read(entry)? {
+        Some(raw) if !raw.is_empty() => {
+            crate::native::unseal_text(label, &raw).map_or(Stored::Unreadable, Stored::Text)
+        }
+        _ => Stored::Empty,
+    };
+    let (change, result) = apply(before)?;
+    let next = match change {
+        Change::Keep => return Ok(result),
+        Change::Write(text) => crate::native::seal_text(label, &text)?,
+        Change::Erase => String::new(),
+    };
+    storage::write(entry, &next)?;
+    if storage::read(entry)?.unwrap_or_default() != next {
+        return Err(REG_ERROR.into());
+    }
+    if which == Sealed::Sends {
+        // Un reçu doit survivre à une coupure de courant, pas seulement à la
+        // fermeture du programme.
+        storage::flush();
+    }
+    Ok(result)
+}
+
+/// Les essais gardent ces textes en mémoire, un jeu par fil. Jamais d’accès
+/// aux reçus ni au journal du technicien.
+#[cfg(any(test, not(windows)))]
+pub(crate) fn sealed<T>(
+    which: Sealed,
+    apply: impl FnOnce(Stored) -> Result<(Change, T), String>,
+) -> Result<T, String> {
+    let slot = which as usize;
+    let (refused, held) = memory::SEALED.with_borrow(|m| {
+        let stored = match &m[slot].text {
+            None => Stored::Empty,
+            Some(None) => Stored::Unreadable,
+            Some(Some(text)) => Stored::Text(text.clone()),
+        };
+        (m[slot].refused, stored)
+    });
+    if refused == memory::Refusal::All {
+        return Err(REG_ERROR.into());
+    }
+    let (change, result) = apply(held)?;
+    let next = match change {
+        Change::Keep => return Ok(result),
+        Change::Write(text) if text.len() <= SEALED_MAX => Some(Some(text)),
+        Change::Write(_) => return Err(REG_ERROR.into()),
+        Change::Erase => None,
+    };
+    if refused == memory::Refusal::Writes {
+        return Err(REG_ERROR.into());
+    }
+    memory::SEALED.with_borrow_mut(|m| m[slot].text = next);
+    Ok(result)
+}
+#[cfg(any(test, not(windows)))]
+pub(crate) mod memory {
+    //! Registre simulé des deux textes chiffrés.
+    use super::Sealed;
+    #[derive(Clone, Copy, PartialEq, Eq, Default)]
+    pub(crate) enum Refusal {
+        #[default]
+        None,
+        Writes,
+        All,
+    }
+    #[derive(Default)]
+    pub(crate) struct Slot {
+        pub(super) text: Option<Option<String>>,
+        pub(super) refused: Refusal,
+    }
+    thread_local! {
+        pub(super) static SEALED: std::cell::RefCell<[Slot; 2]> =
+            const { std::cell::RefCell::new([
+                Slot { text: None, refused: Refusal::None },
+                Slot { text: None, refused: Refusal::None },
+            ]) };
+    }
+    /// Texte présent dans le registre simulé. `None` : rien. `Some(None)` : illisible.
+    pub(crate) fn text(which: Sealed) -> Option<Option<String>> {
+        SEALED.with_borrow(|m| m[which as usize].text.clone())
+    }
+    pub(crate) fn put(which: Sealed, text: Option<Option<&str>>) {
+        SEALED.with_borrow_mut(|m| m[which as usize].text = text.map(|t| t.map(str::to_owned)));
+    }
+    pub(crate) fn refuse(which: Sealed, how: Refusal) {
+        SEALED.with_borrow_mut(|m| m[which as usize].refused = how);
+    }
 }
 
 pub fn site_data() -> Result<Option<String>, String> {
@@ -408,6 +536,8 @@ fn decode(entry: Entry, text: Option<String>) -> Result<Vec<Value>, String> {
         | Entry::Company
         | Entry::Campaign
         | Entry::Directory
+        | Entry::Sends
+        | Entry::Interventions
         | Entry::Supervision => Err(CORRUPT.into()),
     }
 }
@@ -877,6 +1007,8 @@ mod storage {
             Entry::Directory => w!("DirectoryHistory"),
             Entry::Generator => w!("GeneratorProfile"),
             Entry::Supervision => w!("Supervision"),
+            Entry::Sends => w!("DirectSends"),
+            Entry::Interventions => w!("OperationJournal"),
         }
     }
     struct Key(HKEY);
@@ -908,6 +1040,8 @@ mod storage {
             Entry::Directory => w!("Global\\DEMO00-WAPTEXT-Directory"),
             Entry::Generator => w!("Local\\DEMO00-WAPTEXT-Generator"),
             Entry::Supervision => w!("Local\\DEMO00-WAPTEXT-Supervision"),
+            Entry::Sends => w!("Global\\DEMO00-WAPTEXT-DirectSends"),
+            Entry::Interventions => w!("Global\\DEMO00-WAPTEXT-OperationJournal"),
         };
         unsafe {
             let handle = CreateMutexW(None, false, id).map_err(|_| REG_ERROR)?;
@@ -991,6 +1125,17 @@ mod storage {
                 .map_err(|_| REG_ERROR.into())
         }
     }
+    /// Demande à Windows d’écrire la ruche sur le disque sans attendre. Un refus
+    /// ne change rien au contenu déjà relu.
+    pub(super) fn flush() {
+        unsafe {
+            let mut h = HKEY::default();
+            if RegOpenKeyExW(HKEY_CURRENT_USER, BASE, None, KEY_QUERY_VALUE, &mut h).is_ok() {
+                let key = Key(h);
+                let _ = RegFlushKey(key.0);
+            }
+        }
+    }
 }
 
 #[cfg(any(not(windows), test))]
@@ -1062,6 +1207,45 @@ mod tests {
     #[test]
     fn les_recus_ne_sont_pas_des_preferences_portables() {
         assert!(decode(Entry::Campaign, Some(r#"{"pins":[],"views":[]}"#.into())).is_err());
+        for entry in [Entry::Sends, Entry::Interventions] {
+            assert!(decode(entry, Some(r#"{"pins":[],"views":[]}"#.into())).is_err());
+        }
+    }
+
+    #[test]
+    fn un_texte_chiffre_illisible_n_est_jamais_pris_pour_un_texte_vide() {
+        use memory::{put, refuse, text, Refusal};
+        let which = Sealed::Sends;
+        let kind = || {
+            sealed(which, |stored| {
+                Ok((
+                    Change::Keep,
+                    match stored {
+                        Stored::Empty => "vide".to_owned(),
+                        Stored::Text(t) => t,
+                        Stored::Unreadable => "illisible".to_owned(),
+                    },
+                ))
+            })
+        };
+        assert_eq!(kind().unwrap(), "vide");
+        sealed(which, |_| Ok((Change::Write("[1]".into()), ()))).unwrap();
+        assert_eq!(kind().unwrap(), "[1]");
+        // L’autre texte chiffré reste indépendant.
+        assert_eq!(text(Sealed::Interventions), None);
+        // Un refus de l’appelant ou du registre ne modifie rien.
+        assert!(sealed(which, |_| Err::<(Change, ()), _>("non".into())).is_err());
+        refuse(which, Refusal::Writes);
+        assert!(sealed(which, |_| Ok((Change::Erase, ()))).is_err());
+        refuse(which, Refusal::None);
+        let long = "x".repeat(SEALED_MAX + 1);
+        assert!(sealed(which, |_| Ok((Change::Write(long), ()))).is_err());
+        assert_eq!(kind().unwrap(), "[1]");
+        put(which, Some(None));
+        assert_eq!(kind().unwrap(), "illisible");
+        assert_eq!(text(which), Some(None));
+        sealed(which, |_| Ok((Change::Erase, ()))).unwrap();
+        assert_eq!(kind().unwrap(), "vide");
     }
 
     #[test]

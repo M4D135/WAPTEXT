@@ -37,6 +37,7 @@ use std::sync::mpsc::Sender;
 use std::time::{Duration, Instant};
 
 mod campaign;
+mod direct;
 mod receipts;
 mod task_signature;
 use campaign::Campaign;
@@ -145,6 +146,10 @@ pub struct Session {
     inventory: Inventory,
     pending: Option<Pending>,
     campaign: Option<Campaign>,
+    purge: Option<direct::Purge>,
+    /// Reçus des envois directs coupés dans les réglages. Le contrôleur le
+    /// réécrit avant chaque demande.
+    pub(crate) sends_off: bool,
 }
 #[cfg(any(windows, test))]
 fn user() -> String {
@@ -253,7 +258,7 @@ impl Session {
         let op = string(&input["op"]).to_owned();
         let mut config = json!({});
         if op == "probe" || (op == "connect" && self.server.is_empty()) {
-            *self = Self::default();
+            *self = Self { sends_off: self.sends_off, ..Self::default() };
             config = profile::init()?;
             self.server = string(&config["server"]).trim_end_matches('/').to_owned();
             if self.server.is_empty() {
@@ -428,8 +433,91 @@ impl Session {
             data["sessionAcl"] = session_acl(&self.rights);
             data["supervision"] =
                 crate::prefs::supervision(&json!({"server": self.server, "user": self.user}));
+            data["sends"] = self.sends();
         }
         Ok(data)
+    }
+    /// Envois directs sans résultat confirmé, pour ce compte et ce serveur.
+    fn sends(&self) -> Value {
+        if self.sends_off {
+            return Value::Null;
+        }
+        direct::view(&self.server, &self.user, &self.hosts)
+    }
+    /// Un reçu sans relecture conforme bloque le même paquet sur les mêmes postes.
+    fn check_sends(&self, preview: &Value) -> Result<Option<Value>, String> {
+        if self.sends_off {
+            return Ok(None);
+        }
+        direct::conflict(&self.server, &self.user, preview)
+    }
+    /// Reçu, envoi, puis bilan. Rien n’est émis si le reçu ne peut pas s’écrire.
+    fn send_direct(
+        &self,
+        plan: deploy::Plan,
+        exe: &Path,
+        config: &Path,
+        stop: impl Fn() -> bool,
+        mut progress: impl FnMut(Value),
+    ) -> Result<Value, String> {
+        if self.sends_off {
+            return plan.execute(exe, config, stop, progress);
+        }
+        let track = direct::reserve(&self.server, &self.user, &plan.preview())?;
+        let result = plan.execute(exe, config, || track.broken() || stop(), |p| {
+            if p["phase"] == "dispatch" {
+                track.advance(p["done"].as_u64());
+            }
+            progress(p);
+        });
+        match result {
+            // execute ne renvoie Err que pendant les contrôles avant dispatch.
+            Err(e) => {
+                track.cancel();
+                Err(e)
+            }
+            Ok(mut data) => {
+                track.finish(&mut data);
+                data["sends"] = self.sends();
+                Ok(data)
+            }
+        }
+    }
+    fn read_sends(
+        &mut self,
+        stop: &dyn Fn() -> bool,
+        mut progress: impl FnMut(Value),
+    ) -> Result<Value, String> {
+        const STOPPED: &str = "Lecture interrompue.";
+        let client = self
+            .transport
+            .as_mut()
+            .ok_or("Connectez-vous au serveur WAPT.")?;
+        let queries = &mut self.queries;
+        let mut report = direct::check(&self.server, &self.user, &self.hosts, |ask, step, total| {
+            progress(json!({"phase":"read","status":"Relecture des états WAPT",
+                "stats":format!("Lecture {step} / {total}"),"done":step-1,"total":total,"canStop":true,"lines":[]}));
+            let get = |uri: &str| {
+                if stop() {
+                    return Err(STOPPED.into());
+                }
+                client.raw(uri, None)
+            };
+            let rows = match ask {
+                direct::Ask::Catalog => queries.campaign_rows(None, get),
+                direct::Ask::Package(name) => queries.campaign_rows(Some(name), get),
+                direct::Ask::Fleet => queries.fleet_rows(get),
+            };
+            match rows {
+                _ if stop() => Err(STOPPED.into()),
+                Ok(rows) => Ok(Some(rows)),
+                Err(e) if queries.expired() || client.closed => Err(e),
+                // Les autres envois restent lisibles. Celui-ci garde son reçu.
+                Err(_) => Ok(None),
+            }
+        })?;
+        report["sends"] = self.sends();
+        Ok(report)
     }
     // L'aperçu vient du plan Rust validé, jamais des données du formulaire.
     fn check_direct(&self, preview: &Value) -> Result<(), String> {
@@ -459,6 +547,9 @@ impl Session {
         let mut p = plan.preview();
         if !campaign {
             self.check_direct(&p)?;
+        }
+        if let Some(refusal) = self.check_sends(&p)? {
+            return Err(string(&refusal["message"]).into());
         }
         p["token"] = json!(token);
         p["server"] = json!(self.server);
@@ -643,7 +734,29 @@ impl Session {
                     &json!({"op":v["operation"],"package":v["package"],"uuids":v["uuids"]}),
                     &self.hosts,
                 )?;
+                // La page propose de relire les états. Aucun plan n’est gardé.
+                if let Some(refusal) = self.check_sends(&plan.preview())? {
+                    return Ok(refusal);
+                }
                 self.preview(plan, false)
+            }
+            "SendsRead" | "SendsPurge" | "SendsPurgeConfirm" if self.sends_off => {
+                Err("Fonction désactivée dans la configuration.".into())
+            }
+            "SendsRead" => self.read_sends(&stop, progress),
+            "SendsPurge" => {
+                self.purge = None;
+                let purge = direct::Purge::prepare(&self.server, &self.user, v, ticket()?)?;
+                let view = purge.view();
+                self.purge = Some(purge);
+                Ok(view)
+            }
+            "SendsPurgeConfirm" => {
+                self.purge
+                    .take()
+                    .ok_or("Choisissez d’abord les reçus à retirer.")?
+                    .confirm(&self.server, &self.user, v)?;
+                Ok(json!({"message":"Reçus retirés. Aucune demande envoyée.","sends":self.sends()}))
             }
             "DeployConfirm" => {
                 let campaign = self.pending.as_ref().is_some_and(|p| p.campaign);
@@ -662,7 +775,10 @@ impl Session {
                 let config = profile::config()?;
                 if !campaign {
                     self.check_direct(&plan.preview())?;
-                    return plan.execute(&exe, &config, stop, progress);
+                    return self.send_direct(plan, &exe, &config, stop, progress);
+                }
+                if let Some(refusal) = self.check_sends(&plan.preview())? {
+                    return Err(string(&refusal["message"]).into());
                 }
                 let c = self.campaign.as_mut().ok_or("Campagne absente.")?;
                 let keys = c.keys(&self.hosts, &self.server, &self.user);
@@ -970,6 +1086,169 @@ mod tests {
         assert_eq!(view["canPrepare"], false);
         assert_eq!(next["canPrepare"], false);
         assert!(!direct);
+    }
+    /// Un envoi direct de trois postes par un client WAPT fictif. `watch` reçoit
+    /// l’étape, le reçu lisible à cet instant et les demandes déjà parties.
+    #[cfg(unix)]
+    fn direct_after(
+        name: &str,
+        replies: &str,
+        stop: impl Fn() -> bool,
+        mut watch: impl FnMut(&Value, &Value, usize),
+    ) -> (Session, deploy::Plan, Result<Value, String>, usize) {
+        use std::os::unix::fs::PermissionsExt;
+        let folder = std::env::temp_dir().join(format!("waptext-direct-{name}-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let (exe, ini) = (folder.join("wapt-get.exe"), folder.join("waptconsole.ini"));
+        std::fs::write(&exe, format!("#!/bin/sh\necho \"$1\" >> trace.txt\nfor last; do :; done\ncase \"$1\" in\n{replies}\n--version) echo 2.6.1.17901;;\n--help) echo 'list-hosts trigger-action';;\nesac\n")).unwrap();
+        std::fs::set_permissions(&exe, std::fs::Permissions::from_mode(0o700)).unwrap();
+        std::fs::write(&ini, "[global]\n").unwrap();
+        let hosts = (1..=3)
+            .map(|i| json!({"uuid":format!("11111111-2222-4333-a111-{i:012}"),"name":format!("pc-{i}"),"fqdn":format!("pc-{i}.example.invalid")}))
+            .collect::<Vec<_>>();
+        let plan = || {
+            let uuids = hosts.iter().map(|h| h["uuid"].clone()).collect::<Vec<_>>();
+            deploy::plan(&json!({"op":"install","package":"outil","uuids":uuids}), &hosts).unwrap()
+        };
+        let s = Session {
+            server: format!("https://{name}.example.invalid"),
+            user: "pilote".into(),
+            hosts: hosts.clone(),
+            ..Default::default()
+        };
+        let calls = || {
+            std::fs::read_to_string(folder.join("trace.txt"))
+                .unwrap_or_default()
+                .matches("trigger-action")
+                .count()
+        };
+        let result = s.send_direct(plan(), &exe, &ini, stop, |p| {
+            watch(&p, &direct::view(&s.server, &s.user, &s.hosts), calls())
+        });
+        let count = calls();
+        std::fs::remove_dir_all(&folder).unwrap();
+        let next = plan();
+        (s, next, result, count)
+    }
+    #[cfg(unix)]
+    const ACCEPTED: &str = "list-hosts) echo \"{\\\"success\\\":true,\\\"result\\\":[{\\\"uuid\\\":\\\"$last\\\",\\\"computer_fqdn\\\":\\\"pc-${last##*0}.example.invalid\\\"}]}\";;\ntrigger-action) echo '{\"success\":true}';;";
+    #[cfg(unix)]
+    #[test]
+    fn a_direct_send_writes_its_receipt_before_each_dispatch() {
+        let mut seen = vec![];
+        let (mut s, plan, result, count) = direct_after("ordre", ACCEPTED, || false, |p, sends, calls| {
+            if p["phase"] == "dispatch" {
+                // Le poste est déjà dans le reçu, sa demande signée n’est pas partie.
+                seen.push((sends["items"][0]["live"] == true, calls));
+            }
+        });
+        let result = result.unwrap();
+        assert_eq!((count, &result["sent"]), (3, &json!(3)), "{result}");
+        assert_eq!(seen, [(true, 0), (true, 1), (true, 2)]);
+        assert_eq!(result["sends"]["items"][0]["left"], 3);
+        // Le même envoi se refuse à la préparation, en direct comme au panier.
+        for campaign in [false, true] {
+            let e = s.preview(deploy::plan(&json!({"op":"install","package":"outil","uuids":[s.hosts[0]["uuid"]]}), &s.hosts).unwrap(), campaign).unwrap_err();
+            assert!(e.contains("attend une relecture sur 1 poste : pc-1."), "{e}");
+        }
+        assert!(s.pending.is_none());
+        // Fonction coupée : ni blocage ni reçu affiché.
+        s.sends_off = true;
+        assert!(s.sends().is_null());
+        assert!(s.preview(plan, false).is_ok());
+    }
+    #[cfg(unix)]
+    #[test]
+    fn a_stop_or_an_unwritable_receipt_ends_before_the_next_post() {
+        use crate::prefs::{memory, Sealed};
+        use std::cell::Cell;
+        // Arrêt demandé entre l’écriture du reçu et la demande signée au poste 2.
+        let halt = Cell::new(false);
+        let (s, _, result, count) = direct_after("arret", ACCEPTED, || halt.get(), |p, _, _| {
+            halt.set(p["phase"] == "dispatch" && p["done"] == 1);
+        });
+        let result = result.unwrap();
+        assert_eq!((count, &result["sent"], &result["skipped"]), (1, &json!(1), &json!(2)));
+        assert_eq!(s.sends()["items"][0]["names"], json!(["pc-1"]));
+        // Le reçu ne s’écrit plus au moment du poste 2 : la demande ne part pas.
+        let (s, _, result, count) = direct_after("refus-ecriture", ACCEPTED, || false, |p, _, _| {
+            if p["phase"] == "verify" && p["done"] == 1 {
+                memory::refuse(Sealed::Sends, memory::Refusal::Writes);
+            }
+        });
+        memory::refuse(Sealed::Sends, memory::Refusal::None);
+        let result = result.unwrap();
+        assert_eq!((count, &result["sent"], &result["skipped"]), (1, &json!(1), &json!(2)));
+        assert!(string(&result["message"]).starts_with("Reçu d’envoi impossible à écrire."));
+        // La fin n’a pas pu s’écrire non plus : le poste 1 reste protégé.
+        let item = &s.sends()["items"][0];
+        assert_eq!((&item["left"], &item["interrupted"]), (&json!(1), &json!(true)));
+        // Sans reçu du tout, le client WAPT n’est même pas interrogé.
+        memory::refuse(Sealed::Sends, memory::Refusal::Writes);
+        let (_, _, result, count) = direct_after("sans-recu", ACCEPTED, || false, |_, _, _| panic!("aucune étape"));
+        memory::refuse(Sealed::Sends, memory::Refusal::None);
+        assert!(result.unwrap_err().ends_with("Rien n’a été envoyé.") && count == 0);
+    }
+    #[cfg(unix)]
+    #[test]
+    fn a_refused_check_leaves_no_direct_receipt() {
+        let refused = "list-hosts) echo '{\"success\":false}'; exit 1;;";
+        let (s, _, result, count) = direct_after("controle", refused, || false, |_, _, _| ());
+        assert_eq!((count, &result.unwrap()["failed"]), (0, &json!(1)));
+        assert_eq!(s.sends()["items"], json!([]));
+        // Client WAPT trop ancien : execute refuse avant le premier poste.
+        let (s, _, result, count) = direct_after("version", "--version) echo 2.6.0.1;;", || false, |_, _, _| ());
+        assert!(result.unwrap_err().contains("2.6.1.17567") && count == 0);
+        assert_eq!(s.sends()["items"], json!([]));
+        assert_eq!(crate::prefs::memory::text(crate::prefs::Sealed::Sends), None);
+    }
+    #[cfg(not(windows))]
+    #[test]
+    fn a_blocked_send_never_reaches_a_confirmation() {
+        if crate::master::dossier_portable(
+            "admin::tests::a_blocked_send_never_reaches_a_confirmation",
+            r#"{"format":"WAPTEXT-Master-2","server":"https://alpha.exemple.invalid"}"#,
+        )
+        .is_none()
+        {
+            return;
+        }
+        profile::save("https://alpha.exemple.invalid", "").unwrap();
+        let mut s = Session::opened("https://alpha.exemple.invalid", "pilote");
+        let id = "11111111-2222-4333-a111-123456789012";
+        s.hosts = vec![json!({"uuid":id,"name":"pc-test","fqdn":"pc-test.example.invalid"})];
+        let deploy = json!({"op":"Deploy","operation":"install","package":"outil","uuids":[id]});
+        let ask = |s: &mut Session, v: &Value| s.admin(v, || false, |_| {});
+        let plan = ask(&mut s, &deploy).unwrap();
+        assert_eq!(plan["count"], 1);
+        // Une autre fenêtre envoie le même paquet entre l’aperçu et l’accord.
+        let track = direct::reserve(&s.server, &s.user, &plan).unwrap();
+        track.advance(Some(0));
+        drop(track);
+        let confirm = json!({"op":"DeployConfirm","token":plan["token"],"answer":plan["question"]});
+        let e = direct::reserve(&s.server, &s.user, &plan).err().unwrap();
+        assert!(e.contains("attend une relecture"), "{e}");
+        let blocked = ask(&mut s, &deploy).unwrap();
+        assert_eq!((&blocked["blocked"], &blocked["count"]), (&json!(true), &json!(1)));
+        assert!(blocked["token"].is_null() && blocked["question"].is_null());
+        assert_eq!(ask(&mut s, &confirm).unwrap_err(), "Préparez d’abord le déploiement.");
+        // Retrait à la main : relire d’abord, puis accord sur la question de Rust.
+        let ids = json!({"op":"SendsPurge","ids":[s.sends()["items"][0]["id"]]});
+        assert!(ask(&mut s, &ids).unwrap_err().contains("Relisez d’abord"));
+        assert!(ask(&mut s, &json!({"op":"SendsPurgeConfirm"})).is_err());
+        crate::clock::avancer(Duration::from_secs(8 * 24 * 3600));
+        let purge = ask(&mut s, &ids).unwrap();
+        let accord = json!({"op":"SendsPurgeConfirm","token":purge["token"],"answer":purge["question"]});
+        s.sends_off = true;
+        for request in [&ids, &accord, &json!({"op":"SendsRead"})] {
+            assert_eq!(ask(&mut s, request).unwrap_err(), "Fonction désactivée dans la configuration.");
+        }
+        s.sends_off = false;
+        let done = ask(&mut s, &accord).unwrap();
+        assert_eq!(done["sends"]["items"], json!([]));
+        assert!(ask(&mut s, &accord).is_err());
+        assert_eq!(ask(&mut s, &deploy).unwrap()["count"], 1);
+        crate::clock::remettre();
     }
     #[test]
     fn confirmation_used_once() {

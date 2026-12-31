@@ -494,6 +494,7 @@ impl<'a> Controller<'a> {
             let reset = action == "ApiLogout"
                 || matches!(string(&v["op"]), "probe" | "connect" | "SetupTLS");
             let previous = self.session.revision;
+            self.session.sends_off = self.off("sendReceipts");
             let response = self
                 .session
                 .handle_with_metrics(v, self.root, gui, active, || {
