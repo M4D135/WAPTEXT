@@ -408,6 +408,8 @@
    call('DeployConfirm',{token:plan.token,answer:plan.question},data=>{
     finish();renderOutcome(data,plan);if(context&&data.step)drawStep(data.step);sentOut(data)
    },(text,effect)=>{
+    // Ce que le panneau montrait du dépôt a pu changer : il redevient inconnu.
+    if(plan.catalog)control.take({catalog:{error:'Relancez le contrôle ou préparez à nouveau.'}},[plan.package]);
     finish();err.set(window.wxMessages.verdict(text,effect,'Vérifiez le journal WAPT avant toute relance.'),'warning');sentOut(null)
    })
   }

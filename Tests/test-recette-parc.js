@@ -316,7 +316,8 @@ const scenarios={
   await s.connexion();await s.cocher(1,7);await s.preparer('install','demo-bureau');await question.waitFor();
   assert.match(await s.lire(question.locator('#avRepo')),/demo-bureau · version 7\.6-2.*demo-polices 1\.0-1/);
   await s.wapt('publier',{nom:'demo-bureau',version:'7.7-1',champs:{depends:'demo-absent'}});await s.envoyer(2);await s.calme();
-  assert.match(await s.lire(ecran),/ont changé au dépôt depuis la préparation\. Aucune demande envoyée/);assert.deepEqual(await s.wapt('journal'),[]);
+  assert.match(await s.lire(ecran),/rien n’a été envoyé\. Le paquet ou ses dépendances ont changé au dépôt/);assert.deepEqual(await s.wapt('journal'),[]);
+  assert.equal(await page.locator('#avant [data-check=repo]').getAttribute('data-state'),'unknown');
   // La nouvelle préparation montre la version du jour et la dépendance absente, sans bloquer.
   await s.apres(()=>page.locator('#deploy-prepare').click());await question.waitFor();
   assert.match(await s.lire(question.locator('#avRepo')),/version 7\.7-1.*demo-absent/);
