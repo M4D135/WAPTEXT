@@ -74,7 +74,7 @@ try{
  await click(table+' button:has-text("Suivante")');
  assert.match(await page.textContent(table+' tbody tr:first-child'),/PC-CE-0021/);
  await page.press(table+' summary','Enter');
- await click('[data-scope=stale]');const initial=await count('.db-count');assert(initial>0&&initial<162);
+ await page.selectOption('#dash-scope','stale');const initial=await count('.db-count');assert(initial>0&&initial<162);
  await click('#pinCheck-24');await matched(162);
  await click('#pinCheck-10');await matched(213);
  assert.equal(await page.inputValue('#dash-scope'),'all');
@@ -89,14 +89,12 @@ try{
  await nav('Parc');await click('#pinClear');await matched(initial);
  assert.equal(await page.inputValue('#dash-scope'),'stale');
  assert.equal(await page.locator('#pinGrid input:checked').count(),0);
- await click('#pa-charts');
  const centre='[data-widget=site] .pa-option:has-text("Centre") input';
  await click(centre);assert(await page.isChecked(centre));await matched(21);
  await click('#pinCheck-24');await matched(1);
  await click('[data-combine=union]');await matched(182);
  await click('#pinCategories button');await matched(162);assert(!await page.isChecked(centre));
  await click('#pinClear');await matched(initial);
- await click('#pa-charts');
  await click('#pinArrange');await click('[data-pin-id="10"] button[title="Widget précédent"]');await ready();
  assert.equal(await page.locator('[data-pin-id]').first().getAttribute('data-pin-id'),'10');
  await page.selectOption('[data-pin-id="10"] select[aria-label="Largeur du widget"]','wide');await ready();

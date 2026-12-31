@@ -62,7 +62,16 @@ const {chromium}=require('playwright');
   const total=async key=>Number(await scope(key).locator('strong').getAttribute('data-count'));
   const last=()=>page.evaluate(()=>calls.at(-1));
   const click=name=>db.getByRole('button',{name,exact:true}).click();
-  const first=()=>db.locator('tbody tr:first-child button').innerText();
+  // Le tableau des postes vit dans Postes. Un compteur l’ouvre sur ses postes, critère écrit, sans rien cocher.
+  const postes=()=>page.evaluate(()=>({page:document.body.dataset.page,recherche:machineQuery.value,n:Number(machineCount.dataset.count),
+   coches:wxPostes.checked(),groupe:machineScope.hidden?'':machineScopeName.textContent}));
+  const back=()=>page.evaluate(()=>show('Parc'));
+  const opens=async(node,n,recherche,libelle)=>{
+   const avant=await count();await node.click();const vue=await postes();
+   assert.equal(vue.page,'Postes');assert.equal(vue.n,n,'Postes montre le nombre cliqué · '+libelle);assert.equal(vue.coches,0);
+   assert.ok(vue.recherche===recherche&&!vue.groupe||!vue.recherche&&vue.groupe===libelle,JSON.stringify(vue));
+   await back();assert.equal(await count(),avant,'Le clic ne change pas les filtres de cet écran')
+  };
   const load=n=>page.evaluate(n=>emit('wxData',fixture(n)),n);
   const quick=key=>db.locator('[data-quick="'+key+'"]');
   await page.emulateMedia({reducedMotion:'no-preference'});
@@ -89,15 +98,17 @@ const {chromium}=require('playwright');
   assert.match(await health.textContent(),/^50\s*% OK$/);
   assert.equal(await scope('all').getAttribute('aria-description'),await health.getAttribute('title'));
   assert.equal(await page.evaluate(()=>ringStarts),1);
-  assert.match(await scope('error').locator('.db-share').textContent(),/^25\s*%$/);
-  assert.equal(await page.evaluate(()=>meterStarts),5);
-  await quick('offline').press('Enter');assert.equal(await count(),514);
-  assert.equal(await quick('offline').getAttribute('aria-pressed'),'true');
-  await quick('anomaly').click();assert.equal(await count(),1508);
-  await quick('anomaly').click();assert.equal(await count(),2057);
-  assert.equal(await page.evaluate(()=>meterStarts),5,'Les filtres ne relancent pas les animations');
+  assert.match(await scope('error').locator('.db-share').textContent(),/^sur 2\s057 · 25\s*%$/);
+  assert.equal(await page.evaluate(()=>meterStarts),6);
+  assert.equal(await total('offline'),514);
+  await scope('offline').focus();await page.keyboard.press('Enter');
+  assert.deepEqual(await postes(),{page:'Postes',recherche:'connexion:"hors ligne"',n:514,coches:0,groupe:''},'Entrée vaut le clic');
+  await back();
+  await opens(quick('anomaly'),1508,'','À vérifier');
+  await opens(quick('unknown'),514,'connexion:[absent]','Connexion non renseignée');
+  assert.equal(await page.evaluate(()=>meterStarts),6,'Un aller-retour ne relance pas les animations');
   assert.equal(await page.evaluate(()=>ringStarts),1);
-  assert.equal(await db.locator('tbody tr').count(),50);
+  assert.equal(await db.locator('tbody tr').count(),0,'Un seul tableau de postes : celui de Postes');
   assert.equal(await db.locator('.db-bands > div').count(),2);
   assert(await db.locator('#pins').isHidden());
   assert(await db.getByRole('button',{name:'Ajouter un widget'}).isVisible());
@@ -108,18 +119,15 @@ const {chromium}=require('playwright');
    await page.setViewportSize({width,height});
    const box=await db.evaluate(d=>{
     const main=document.getElementById('main'),css=getComputedStyle(main),r=d.getBoundingClientRect();
-    const grid=d.querySelector('.db-table'),bottom=grid.getBoundingClientRect().bottom;
-    const rows=[...grid.querySelectorAll('tbody tr')].filter(row=>row.getBoundingClientRect().bottom<=bottom).length;
-    return {gap:main.getBoundingClientRect().bottom-parseFloat(css.paddingBottom)-bottom,rows,
-     width:main.clientWidth-parseFloat(css.paddingLeft)-parseFloat(css.paddingRight)-r.width,
-     inside:main.scrollHeight===main.clientHeight&&grid.scrollHeight>grid.clientHeight}
+    return {width:main.clientWidth-parseFloat(css.paddingLeft)-parseFloat(css.paddingRight)-r.width,
+     lines:new Set([...d.querySelectorAll('.db-metric')].map(n=>n.offsetTop)).size,inside:main.scrollHeight===main.clientHeight,
+     charts:[...d.querySelectorAll('.pa-grid>.card')].filter(n=>n.getBoundingClientRect().bottom<=main.getBoundingClientRect().bottom).length}
    });
-   assert(Math.abs(box.width)<2&&box.gap>=0&&box.gap<20&&box.inside&&box.rows>=(height>2000?39:19),JSON.stringify(box))
+   assert(Math.abs(box.width)<2&&box.lines===1&&box.inside&&box.charts===3,JSON.stringify(box))
   }
   await load(2057);
   await page.setViewportSize({width:1366,height:768});
-  assert(await db.locator('tbody tr').nth(2).evaluate(row=>row.getBoundingClientRect().bottom<=document.querySelector('#main').getBoundingClientRect().bottom),'Trois postes visibles dès l’ouverture');
-  assert(await db.locator('.db-count small').isVisible());
+  assert(await db.locator('.pa-grid .card h3').first().evaluate(n=>n.getBoundingClientRect().bottom<=document.querySelector('#main').getBoundingClientRect().bottom),'Les graphiques commencent sous les yeux dès l’ouverture');
   await db.locator('.db-versions summary').press('Enter');
   assert(await db.locator('.db-version-keys').isVisible());
   for(const width of [1180,1060,1031,925,820,806,780,610,440]){
@@ -128,27 +136,26 @@ const {chromium}=require('playwright');
    assert.equal(await page.locator('#main').evaluate(n=>n.scrollWidth>n.clientWidth+1),false,'Débordement global, largeur '+width)
   }
   await page.setViewportSize({width:1180,height:820});
-  await click('Page suivante');assert.equal(await first(),'WX-0051');
   assert.equal(await db.getByRole('button',{name:'Vers Liste WAPT'}).count(),0);
   await click('Préparer le bilan Windows');
   const [type,names]=await last();
   assert.equal(type,'prepare');assert.equal(names.length,2057);assert.equal(names.at(-1),'WX-2057');
-  await page.fill('#dash-page','42');await page.press('#dash-page','Enter');
-  assert.equal(await db.locator('tbody tr').count(),7);
-  await db.locator('tbody tr').last().click();
-  assert.equal((await last())[0],'open');assert.equal((await last())[1].uuid,'id-2056');
-  await click('Page précédente');assert.equal(await first(),'WX-2001');
-  await page.selectOption('#dash-size','100');assert.equal(await db.locator('tbody tr').count(),100);
-  await db.locator('th').first().getByRole('button').click();assert.equal(await first(),'WX-2057');
-  await scope('error').click();assert.equal(await count(),514);
-  await scope('upgrade').click();assert.equal(await count(),514);
-  await scope('online').click();assert.equal(await count(),1029);
-  await scope('stale').click();assert.equal(await count(),548);
+  await opens(scope('error'),514,'statut:erreur','En erreur');
+  await opens(scope('upgrade'),514,'statut:"à mettre à jour"','À mettre à jour');
+  await opens(scope('online'),1029,'connexion:joignable','Joignables');
+  await opens(scope('stale'),548,'contact:>30j','Contact de plus de 30 jours');
+  await opens(scope('all'),2057,'','Total');
+  await opens(db.locator('[data-version="2.6.1"]'),1028,'agent:2.6.1','Agent · 2.6.1');
+  // Le filtre rapide de cet écran garde ses comptes. Il s’ouvre dans Postes avec le même texte.
+  for(const [key,n] of [['error',514],['upgrade',514],['online',1029],['offline',514],['stale',548]]){
+   await page.selectOption('#dash-scope',key);assert.equal(await count(),n,key)
+  }
   await page.fill('#dash-days','90');await page.press('#dash-days','Enter');assert.equal(await count(),0);
   assert(await db.getByRole('button',{name:'Préparer le bilan Windows'}).isDisabled());
-  await scope('all').click();
-  assert.equal(await count(),2057);
-  await db.locator('[data-version="2.6.1"]').click();assert.equal(await count(),1028);
+  await db.locator('.db-empty').getByRole('button',{name:'Effacer les filtres'}).click();
+  assert.equal(await count(),2057);await page.fill('#dash-days','30');await page.press('#dash-days','Enter');
+  await page.selectOption('#dash-version','2.6.1');assert.equal(await count(),1028);
+  await opens(page.locator('#dash-postes'),1028,'agent:2.6.1','Tableau de bord · Agent 2.6.1');
   await page.selectOption('#dash-site','AA');assert.equal(await count(),0);
   await page.selectOption('#dash-version','2.7.2');assert.equal(await count(),1029);
   await page.selectOption('#dash-status','OK');assert.equal(await count(),515);
@@ -161,6 +168,7 @@ const {chromium}=require('playwright');
   await click('Effacer les filtres');assert.equal(await count(),2057);
   assert(await db.locator('#dash-open-one').isHidden());
   await click('Vérifications');assert.equal(await count(),1);
+  assert.equal((await postes()).page,'Postes','Un filtre mémorisé ouvre ses postes');assert.equal((await postes()).n,1);await back();
   await click('Supprimer le filtre Vérifications');assert.equal((await last())[1].length,0);
   await page.evaluate(()=>wxDashboard.run({scope:'offline'}));assert.equal(await count(),514);
   await page.evaluate(()=>wxDashboard.run({scope:'undated'}));assert.equal(await count(),412);
@@ -182,6 +190,21 @@ const {chromium}=require('playwright');
   assert.deepEqual(await health.locator('i').evaluate(n=>['--ok','--updates','--errors'].map(k=>n.style.getPropertyValue(k))),['37.5%','62.5%','87.5%']);
   assert.equal(await db.locator('.db-bands > div').count(),5);
   assert.equal(await db.locator('.db-view').count(),20);
+  // Quand Postes sait enregistrer des vues, les filtres d’ici y passent une seule fois.
+  await page.evaluate(()=>{
+   const vue=(title,o)=>({title,query:'',site:'',version:'',status:'',scope:'all',days:30,...o});
+   window.imports=[];window.wxVues={importer:l=>{imports.push(l);return !window.refus}};window.refus=true;
+   window.anciens=[vue('Erreurs du AA',{scope:'error',site:'AA'}),vue('Anomalies',{scope:'anomaly'}),vue('Anciens',{scope:'stale',days:60})];
+   emit('wxViews',[...anciens,{...vue('Déjà une vue'),colonnes:['name']}])
+  });
+  await page.waitForFunction(()=>imports.length===1);
+  assert.equal(await db.locator('.db-view').count(),3,'Un refus laisse tout en place, et une vue de Postes n’est pas à cet écran');
+  await page.evaluate(()=>{refus=false;emit('wxViews',anciens)});
+  await page.waitForFunction(()=>document.querySelectorAll('.db-view').length===1);
+  assert.deepEqual(await page.evaluate(()=>imports.at(-1)),[{nom:'Erreurs du AA',recherche:'statut:erreur site:AA'},{nom:'Anciens',recherche:'contact:>60j'}]);
+  assert.match(await page.locator('#status').innerText(),/^Vos 2 filtres enregistrés sont maintenant des vues de Postes\.$/);
+  assert.equal(await db.locator('.db-view').innerText(),'Anomalies','Le filtre qui ne s’écrit pas reste ici');
+  await page.evaluate(()=>{delete window.wxVues});
   assert.equal(await page.evaluate(()=>wxDashboard.saved().some(e=>'hosts' in e)),false);
   await page.evaluate(()=>emit('wxClear'));assert(await db.locator('.db-grid').isHidden());
   assert.equal(await db.locator('tbody tr').count(),0);
@@ -193,12 +216,11 @@ const {chromium}=require('playwright');
    const x=fixture(8);for(const h of x.hosts){h.reachable='';h.status='';h.contact=null}
    emit('wxData',x)
   });
-  for(const key of ['online','error','upgrade','stale']){
-   assert.equal(await scope(key).locator('strong').textContent(),'—',key);
-   assert.equal(await scope(key).locator('.db-share').textContent(),'—',key);
+  for(const key of ['online','offline','error','upgrade','stale']){
+   assert.equal(await scope(key).locator('strong').textContent(),'–',key);
+   assert.equal(await scope(key).locator('.db-share').textContent(),'–',key);
    assert.match(await scope(key).getAttribute('title'),/Donnée absente du relevé WAPT/)
   }
-  assert.equal(await quick('offline').locator('b').textContent(),'—');
   assert.equal(await quick('unknown').locator('b').textContent(),'8');
   assert.equal(await total('all'),8);assert(await health.isHidden());
   await load(2000);assert.equal(await count(),2000);
@@ -217,10 +239,10 @@ const {chromium}=require('playwright');
   await load(3);await load(4);
   assert.equal(await page.evaluate(()=>meterStarts),played);
   await page.evaluate(()=>show('Parc'));
-  assert.equal(await page.evaluate(()=>meterStarts),played+5);
+  assert.equal(await page.evaluate(()=>meterStarts),played+6);
   await page.evaluate(()=>{show('Postes');show('Parc')});
-  assert.equal(await page.evaluate(()=>meterStarts),played+5);
+  assert.equal(await page.evaluate(()=>meterStarts),played+6);
   assert.deepEqual(failures,[]);
-  console.log('Tableau WAPT OK. 2 000 et 2 057 lignes, indicateurs, versions, filtres, pagination, transferts complets, favoris, déconnexion, 9 largeurs, aucun accès réseau.')
+  console.log('Tableau WAPT OK. 2 000 et 2 057 lignes, indicateurs et versions ouverts dans Postes, filtres, transferts complets, favoris, déconnexion, 9 largeurs, aucun accès réseau.')
  }finally{await browser.close()}
 })().catch(err=>{console.error(err.stack);process.exitCode=1});

@@ -1,13 +1,12 @@
 ;(()=>{
  'use strict';
- const dash=$('dashboard'),grid=dash.querySelector('.db-grid'),bar=dash.querySelector('.db-banner'),refresh=$('dash-refresh');
+ const dash=$('dashboard');
  const nx=(cls,...kids)=>{const n=el('div',cls);n.append(...kids);return n};
  const btn=(title,img,fn,cls='outline')=>button(title,img,cls,()=>{if(!locked())fn()});
  const fmt=n=>n.toLocaleString('fr-FR');
  const dt=ts=>new Date(ts).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
  const key=x=>String(x||'').trim().normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
- const palette=['#2369ed','#0baf97','#8d63ec','#e99b26','#e5597a','#169dce','#5264aa','#91a3bc'];
- const color=i=>'var(--wx-'+(i%8+1)+','+palette[i%8]+')';
+ const paint=window.wxPalette,color=i=>paint.color(i);
  const auditError=r=>/^(error|failed|failure|critical|erreur|ko|echec|errors)$/.test(key(r.h.audit));
  const definitions={
   status:['État WAPT',r=>r.state,'ring'],reach:['Connexion',r=>({ok:'Joignable',off:'Hors ligne'})[r.reach]||'Non renseignée','ring'],
@@ -19,7 +18,7 @@
  };
  const makeCharts=ids=>ids.map(id=>({id,type:definitions[id][2]}));
  const defaults=()=>makeCharts(['status','age','site']);
- let charts=defaults(),pane='none',snap=null,rows=[],days=30,editing=false,metric='error';
+ let charts=defaults(),pane='charts',snap=null,rows=[],days=30,editing=false,metric='error';
  const tabs=nx('pa-tabs'),block=nx('pa-panel'),areas={};
  const css=el('style','',[
  '#dashboard .pa-tabs{display:flex;align-items:center;gap:4px;flex-wrap:wrap;min-width:0}',
@@ -46,7 +45,7 @@
  '@container (max-width:1020px){.pa-panel .pa-grid:not(.uno){grid-template-columns:repeat(2,minmax(0,1fr))}}@container (max-width:680px){.pa-panel .pa-grid:not(.uno){grid-template-columns:1fr}}',
  '@media(max-width:1250px){#dashboard .db-banner{flex-wrap:wrap}#dashboard .pa-tabs button{padding:7px 8px}}@media(max-width:850px){#dashboard .pa-tabs{order:3;flex:1 0 100%}}'
  ].join('\n'));
- document.head.append(css);bar.firstElementChild.after(tabs);grid.after(block);block.hidden=true;tabs.hidden=true;
+ document.head.append(css);dash.querySelector('.db-explorer').after(tabs,block);block.hidden=true;tabs.hidden=true;
  for(const [id,title,img] of [['charts','Graphiques','inventory'],['priority','Priorités','alert'],['changes','Évolutions','history']]){
   const b=btn(title,img,()=>{pane=pane===id?'none':id;editing=false;draw();save()},'link');b.id='pa-'+id;areas[id]=b;tabs.append(b)
  }
@@ -55,14 +54,18 @@
  retry.id='pa-retry';retry.hidden=true;
  retry.title='La vue est disponible. Réessayer d’enregistrer son affichage dans la configuration.';
  tabs.append(retry);
- window.addEventListener('wxPanelSaved',e=>{retry.hidden=!!e.detail});
+ // Un support en lecture seule garde l’affichage pour la session. L’en-tête le rappelle.
+ const session=on=>{retry.hidden=!on;window.wxFraicheur.work('panorama',on?{text:'L’affichage des graphiques n’est pas enregistré.',show:()=>window.wxFraicheur.point(retry)}:null)};
+ window.addEventListener('wxPanelSaved',e=>session(!e.detail));
+ const age=info=>window.wxFraicheur.note(info),visible=()=>window.wxFormat.plural(rows.length,'poste');
  function select(map,value,label,fn){
   const n=el('select');n.setAttribute('aria-label',label);
   for(const [id,title] of Object.entries(map))n.add(new Option(title,id));n.value=value;n.onchange=()=>fn(n.value);return n
  }
- function focus(list,label){
+ // La catégorie s’ajoute aux filtres de l’écran, déjà appliqués à ces postes.
+ function focus(list,label,category){
   if(locked()||!list.length)return;
-  if(!window.wxPostes?.focus(list.map(r=>r.h),label))notice('Les fiches ont changé. Actualisez le tableau de bord.','warn')
+  window.wxCriteres.ouvrir(category&&{...window.wxDashboard.scope().criteria,...category},list.map(r=>r.h),label)
  }
  function svg(tag,attrs={},text){
   const n=document.createElementNS(svgNS,tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);
@@ -77,13 +80,8 @@
   let entries=Array.from(map,([label,list])=>({label,list,n:list.length}));
   const ages=['24 h','1 à 7 j','8 à 30 j','31 à 90 j','> 90 j','Sans date','Date future'];
   entries.sort((a,b)=>id==='age'?ages.indexOf(a.label)-ages.indexOf(b.label):b.n-a.n||a.label.localeCompare(b.label,'fr'));
-  if(!expanded&&entries.length>6&&id!=='age'){const rest=entries.splice(5),list=rest.flatMap(x=>x.list);entries.push({label:'Autres ('+rest.length+')',list,n:list.length})}
+  if(!expanded&&entries.length>6&&id!=='age'){const rest=entries.splice(5),list=rest.flatMap(x=>x.list);entries.push({label:'Autres ('+rest.length+')',list,n:list.length,rest:true})}
   return entries
- }
- function seriesColor(id,e,i){
-  if(id==='reach')return color(e.label==='Joignable'?1:e.label==='Hors ligne'?4:7);
-  if(id==='status'||id==='audit'){const s=key(e.label);if(s==='ok')return color(1);if(/error|erreur|failed|ko/.test(s))return color(4);if(/mise a jour|warning/.test(s))return color(3)}
-  return color(i)
  }
  function graph(item){
   if(item.id==='history')return timeline();
@@ -101,14 +99,18 @@
   }
   let offset=0;
   entries.forEach((v,i)=>{
-   const tone=seriesColor(id,v,i),pct=v.n/count*100,summary=v.label+' · '+fmt(v.n)+' · '+pct.toLocaleString('fr-FR',{maximumFractionDigits:1})+' %';
-   const drill=()=>focus(v.list,title+' · '+v.label);
+   const slot=paint.slot(id,v.label,i),tone=color(slot),pct=v.n/count*100,summary=v.label+' · '+fmt(v.n)+' · '+pct.toLocaleString('fr-FR',{maximumFractionDigits:1})+' %';
+   const drill=()=>focus(v.list,title+' · '+v.label,v.rest?null:{[id]:v.label});
    const b=el('button',column?'pa-col':'pa-row'+(ring?'':' long'));b.type='button';b.onclick=drill;b.title=summary;b.setAttribute('aria-label',summary);b.style.setProperty('--tone',tone);
-   const label=el('span','pa-name',v.label),amount=el('strong','',fmt(v.n));
+   const label=el('span','pa-name'),amount=el('strong','',fmt(v.n));
+   label.append(ring?'':paint.mark(slot),v.label);
    let arc=null;
    if(ring){
     arc=svg('circle',{cx:64,cy:64,r:53,fill:'none',stroke:tone,'stroke-width':15,pathLength:100,transform:'rotate(-90 64 64)','stroke-dasharray':Math.max(pct*.65,pct-(entries.length===1?0:.55))+' 100','stroke-dashoffset':-offset});
-    arc.style.cursor='pointer';arc.onclick=drill;g.append(arc);offset+=pct;b.append(el('i','pa-swatch'),label,amount)
+    arc.style.cursor='pointer';arc.onclick=drill;g.append(arc);
+    // Un secteur trop mince ne porte pas de forme. Sa légende la garde.
+    if(pct>=5){const turn=(offset+pct/2)*Math.PI/50;g.append(paint.stamp(slot,64+53*Math.sin(turn),64-53*Math.cos(turn),9))}
+    offset+=pct;b.append(paint.dress(el('i','pa-swatch'),slot),label,amount)
    }else{
     const fill=el('i');fill.style[column?'height':'width']=Math.max(.7,v.n/max*(column?72:100))+'%';
     if(column)b.append(amount,fill,label);else b.append(label,amount,nx('pa-rail',fill))
@@ -121,7 +123,7 @@
    if(!groups){list.append(b);return}
    const group=JSON.stringify([id,v.label]),check=el('input');check.type='checkbox';
    const kept=groups.count(group);check.checked=kept!==undefined;check.dataset.category=group;
-   check.title='Filtrer le tableau · '+title+' · '+v.label;
+   check.title='Filtrer les postes · '+title+' · '+v.label;
    if(check.checked&&kept!==v.n){
     check.title+=' · '+fmt(kept)+' postes retenus au moment du choix';
     amount.textContent=fmt(kept)+' / '+fmt(v.n);b.title=check.title
@@ -144,7 +146,7 @@
    const info=el('small','pa-note','Site métier selon le profil d’entreprise. Le site AD brut reste dans Personnaliser.');
    card.append(info)
   }
-  return card
+  card.append(age({scope:visible()}));return card
  }
  function timeline(){
   const titles={error:'En erreur',online:'Joignables',offline:'Hors ligne',upgrade:'À mettre à jour',audit:'Audits en erreur',total:'Postes visibles'};
@@ -154,7 +156,8 @@
   const last=series.at(-1),first=series[0];
   const note=el('div','pa-note','Parc entier à chaque actualisation, avant filtres. Jusqu’à 96 relevés dans cette session.');
   if(last)card.append(nx('pa-top',el('div','pa-reading',fmt(last[metric])+' · '+titles[metric]),el('span','pa-note',dt(last.time))));
-  if(series.length<2){card.append(el('small','','Actualisez le parc pour comparer deux relevés réels.'),note);return card}
+  const read=age({source:'Relevés de la session',scope:'parc entier'});
+  if(series.length<2){card.append(el('small','','Actualisez le parc pour comparer deux relevés réels.'),note,read);return card}
   const width=800,high=Math.max(1,...series.map(p=>p[metric])),points=series.map((p,i)=>[8+i*(width-16)/(series.length-1),126-114*p[metric]/high]);
   const plot=svg('svg',{viewBox:'0 0 800 134',preserveAspectRatio:'none',role:'img','aria-label':titles[metric]+', '+series.length+' relevés'});
   for(let i=0;i<4;i++)plot.append(svg('line',{x1:8,x2:792,y1:12+i*38,y2:12+i*38,stroke:'var(--wx-grid,#dde7f4)','stroke-width':1}));
@@ -167,10 +170,10 @@
   });
   const detail=el('details'),data=el('summary','','Voir les '+series.length+' relevés');detail.append(data);
   for(const p of series)detail.append(el('div','pa-note',new Date(p.time).toLocaleString('fr-FR')+' · '+fmt(p[metric])+' / '+fmt(p.total)));
-  card.append(plot,nx('pa-top',el('span','pa-note',dt(first.time)),summary,el('span','pa-note',dt(last.time))),note,detail);return card
+  card.append(plot,nx('pa-top',el('span','pa-note',dt(first.time)),summary,el('span','pa-note',dt(last.time))),note,detail,read);return card
  }
  function widgets(){
-  const info=el('span','pa-note',fmt(rows.length)+' postes · Cochez les catégories pour filtrer le tableau. Cliquez sur leur nom pour les ouvrir dans Postes.');
+  const info=el('span','pa-note',fmt(rows.length)+' postes · Cochez les catégories pour filtrer les postes. Cliquez sur leur nom pour les ouvrir dans Postes.');
   const edit=btn('Personnaliser','settings',()=>{editing=!editing;draw()},'soft');edit.id='pa-edit';edit.setAttribute('aria-expanded',editing);
   const title=nx('pa-top',info,edit);
   block.append(title);
@@ -207,7 +210,7 @@
    b.append(el('span','',name),el('small','',why),el('strong','',fmt(result.length)));
    b.onclick=()=>focus(result,name);container.append(b)
   }
-  block.append(nx('card',nx('pa-top',el('h3','','Points à traiter'),el('span','pa-note','Sur '+fmt(rows.length)+' postes filtrés. Les groupes peuvent se recouper.')),container))
+  block.append(nx('card',nx('pa-top',el('h3','','Points à traiter'),el('span','pa-note','Sur '+fmt(rows.length)+' postes filtrés. Les groupes peuvent se recouper.')),container,age({scope:visible()})))
  }
  function changes(){
   const data=snap.insights||{},items=data.changes||[],title=el('h3','','Depuis la dernière actualisation');
@@ -234,7 +237,7 @@
     tr.append(name,el('td','',labels[x.kind]),detail);body.append(tr)
    }
   }
-  card.append(el('div','pa-note','Comparaison du parc entier par UUID. Un changement de droits peut modifier le périmètre visible.'),nx('pa-top',scope,input,count),out,more);list()
+  card.append(el('div','pa-note','Comparaison du parc entier par UUID. Un changement de droits peut modifier le périmètre visible.'),nx('pa-top',scope,input,count),out,more,age({scope:'parc entier'}));list()
  }
  function draw(){
   block.replaceChildren();tabs.hidden=!snap;block.hidden=!snap||pane==='none';
@@ -244,9 +247,10 @@
  }
  window.addEventListener('wxPrefs',e=>{
   const p=e.detail||{};if(['none','charts','priority','changes'].includes(p.pane))pane=p.pane;
-  if(p.charts===null)charts=defaults();
+  // Jamais choisi : les graphiques s’ouvrent. Une fermeture voulue s’enregistre avec sa liste de graphiques.
+  if(p.charts===null){charts=defaults();if(p.pane==='none')pane='charts'}
   else if(Array.isArray(p.charts)&&p.charts.length&&p.charts.every(c=>Object.hasOwn(definitions,c.id)))charts=p.charts.map(c=>({...c}));
-  if(Object.hasOwn(p,'pane')||Object.hasOwn(p,'charts')){retry.hidden=true;editing=false;draw()}
+  if(Object.hasOwn(p,'pane')||Object.hasOwn(p,'charts')){session(false);editing=false;draw()}
  });
  window.addEventListener('wxClear',()=>{snap=null;rows=[];editing=false;draw()});
  window.wxPanorama={definitions,auditError,render(data,selection,threshold){snap=data;rows=selection;days=threshold;draw()}};

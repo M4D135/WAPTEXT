@@ -816,6 +816,22 @@ fn preter_l_annuaire_et_copier_le_parc_restent_rapides() {
     assert!(pret + copie < Duration::from_millis(50), "{pret:?} et {copie:?}");
 }
 
+#[test]
+fn la_lecture_du_parc_annonce_ses_lignes_et_se_tait_une_fois_arretee() {
+    let (vue, page) = std::sync::mpsc::channel();
+    let drapeau = Arc::new(AtomicU8::new(0));
+    let mut dire = recus(Numerote { vue, rid: Some(7), drapeau: Some(drapeau.clone()) });
+    for (n, texte) in [(1, "1 ligne reçue"), (1250, "1 250 lignes reçues")] {
+        dire(n);
+        let r: Value = serde_json::from_str(&page.recv().unwrap()).unwrap();
+        assert_eq!((&r["action"], &r["rid"], &r["data"]["lines"]), (&json!("Progress"), &json!(7), &json!(n)));
+        assert_eq!(r["data"]["status"], format!("Lecture des postes · {texte}"));
+    }
+    drapeau.store(2, SeqCst);
+    dire(2844);
+    assert!(page.try_recv().is_err());
+}
+
 /// Scénarios reliés à une session WAPT. Le serveur est fictif, le profil aussi :
 /// chaque essai se rejoue seul dans son propre processus.
 #[cfg(not(windows))]

@@ -19,8 +19,10 @@ use ureq::{
 };
 use zeroize::Zeroizing;
 pub(crate) mod cause;
+mod lignes;
 mod reach;
 mod sso;
+pub(crate) use lignes::suivre;
 pub(crate) use reach::reach;
 use sso::{Challenge, Login};
 type Result<T> = std::result::Result<T, String>;
@@ -681,15 +683,19 @@ impl Client {
         }
         let mut data = Value::Null;
         if code == 200 {
-            data = response
-                .body_mut()
-                .with_config()
-                .limit(MAX)
-                .read_json()
-                .map_err(|_| {
-                    event(phase, "invalid", start.elapsed().as_millis(), Some(code));
-                    "Réponse WAPT invalide ou trop volumineuse."
-                })?;
+            let corps = response.body_mut().with_config().limit(MAX);
+            let lu = if phase == "inventory" && lignes::suivi() {
+                let mut octets = Vec::new();
+                std::io::Read::read_to_end(&mut lignes::Compte::new(corps.reader()), &mut octets)
+                    .ok()
+                    .and_then(|_| serde_json::from_slice(&octets).ok())
+            } else {
+                corps.read_json().ok()
+            };
+            data = lu.ok_or_else(|| {
+                event(phase, "invalid", start.elapsed().as_millis(), Some(code));
+                "Réponse WAPT invalide ou trop volumineuse."
+            })?;
             if data["success"] == false {
                 event(phase, "refused", start.elapsed().as_millis(), Some(code));
             }

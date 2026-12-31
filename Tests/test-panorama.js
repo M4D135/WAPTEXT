@@ -75,21 +75,21 @@ function bridge(){
    await page.locator('#main').evaluate((n,y)=>n.scrollTop=y,scroll);
    await page.screenshot({path:path.join(process.env.WX_SCREENS,name+'.png')})
   };
-  const subset=async (n,title)=>{
+  // Le critère s’écrit dans la recherche quand elle le comprend. Sinon le groupe porte son nom.
+  const subset=async (n,title,texte)=>{
    assert(await page.isVisible('#Postes'));
    assert.equal(await total('machineCount'),n);
    assert.equal(await total('machineSelected'),0);
    assert.deepEqual(await page.evaluate(()=>wxPostes.selected()),[]);
    assert.equal(await page.inputValue('#target'),'');
-   assert.match(await page.textContent('#machineScopeName'),title);
+   const vue=await page.evaluate(()=>({recherche:machineQuery.value,groupe:machineScope.hidden?'':machineScopeName.textContent}));
+   if(texte&&vue.recherche)assert.deepEqual(vue,{recherche:texte,groupe:''});else assert.match(vue.groupe,title);
    await page.locator('nav [data-go="Parc"]').click()
   };
   await page.waitForFunction(()=>window.calls.some(v=>v==='probe'));await ready();
   assert(await page.isHidden('#pa-charts'));await click('apiOpen');await click('apiSubmit');await ready();
   assert.equal(await number('all'),2843);
-  assert(await panel.isHidden());assert.equal(await page.getAttribute('#pa-charts','aria-pressed'),'false');
-  assert.equal(await panel.locator('[data-widget]').count(),0);
-  await click('pa-charts');
+  assert(await panel.isVisible(),'Les graphiques s’ouvrent tant que rien n’a été choisi');assert.equal(await page.getAttribute('#pa-charts','aria-pressed'),'true');
   assert.equal(await panel.locator('[data-widget]').count(),3);
   for(const name of ['status','age','site'])assert.equal(await sum(name),2843);
   assert.equal(await chart('status').locator('.pa-svg circle').count(),4);
@@ -101,7 +101,7 @@ function bridge(){
   await remainder.click();await subset(1065,/Sites métier.*Autres/);
   const failed=chart('status').locator('button').filter({hasText:'Erreur'});
   await failed.focus();assert.match(await widget('status').locator('.pa-tip').innerText(),/Erreur.*%/);
-  const errors=await number('error');await failed.click();await subset(errors,/État WAPT.*Erreur/);
+  const errors=await number('error');await failed.click();await subset(errors,/État WAPT.*Erreur/,'statut:erreur');
   // La vue Postes désactivée est nommée. Le relevé n’est pas en cause.
   const features=disabled=>page.evaluate(disabled=>window.dispatchEvent(new CustomEvent('wxPrefs',{detail:{disabled}})),disabled);
   await features(['Postes']);await failed.click();
@@ -112,7 +112,7 @@ function bridge(){
   await page.selectOption('#dash-site','Centre');
   const siteCount=await page.evaluate(()=>lastSample.hosts.filter(h=>h.site==='Centre').length);
   for(const id of ['status','age','site'])assert.equal(await sum(id),siteCount);
-  await chart('site').locator('button').first().click();await subset(siteCount,/Sites métier.*Centre/);
+  await chart('site').locator('button').first().click();await subset(siteCount,/Sites métier.*Centre/,'site:Centre');
   await page.selectOption('#dash-site','');
   await click('pa-priority');
   assert.equal(await panel.locator('.pa-task').count(),7);
@@ -183,7 +183,11 @@ function bridge(){
    assert(await panel.evaluate(n=>n.scrollWidth<=n.clientWidth+1),'Débordement du panneau à '+width+' px')
   }
   await page.setViewportSize({width:1490,height:1010});
-  await click('pa-charts');assert(await panel.isHidden());await click('pa-charts');
+  await click('pa-charts');assert(await panel.isHidden());
+  assert.deepEqual(await page.evaluate(()=>[saved.at(-1).pane,saved.at(-1).charts.length]),['none',4],'Une fermeture voulue s’enregistre avec sa liste');
+  // Au redémarrage, elle est respectée. Sans choix enregistré, les graphiques s’ouvrent.
+  await page.evaluate(()=>window.dispatchEvent(new CustomEvent('wxPrefs',{detail:saved.at(-1)})));assert(await panel.isHidden());
+  await page.evaluate(()=>window.dispatchEvent(new CustomEvent('wxPrefs',{detail:{pane:'none',charts:null}})));assert(await panel.isVisible());
   await click('apiOpen');await click('apiLogout');await ready();
   assert(await panel.isHidden());assert(await page.isHidden('#pa-priority'));
   assert.equal(await panel.locator('svg,tr,button').count(),0);

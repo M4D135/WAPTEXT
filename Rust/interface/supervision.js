@@ -17,7 +17,9 @@
  const num=v=>v==null?'—':v.toLocaleString('fr-FR',{maximumFractionDigits:2});
  const percentFormat=new Intl.NumberFormat('fr-FR',{style:'percent',maximumFractionDigits:1});
  const pct=(n,total)=>!total?'—':n>0&&n/total<.0005?'< 0,1 %':percentFormat.format(n/total);
- const palette=['#245bda','#089385','#8456d6','#dd7516','#c23967','#4669a7','#59952a','#078cbe'];
+ const paint=window.wxPalette,palette=['#245bda','#089385','#8456d6','#dd7516','#c23967','#4669a7','#59952a','#078cbe'];
+ // Teinte d’une mesure seule. Un état garde celle qu’il a dans les répartitions.
+ const slots={error:4,upgrade:3,online:1,offline:2,auditError:4};
  const types={number:'Chiffre clé',bar:'Barres',ring:'Anneau',column:'Colonnes',line:'Courbe',table:'Tableau'};
  const sizes={compact:'Quart',normal:'Moitié',wide:'Pleine largeur'};
  const series={total:'Postes',error:'Erreurs',upgrade:'Mises à jour',online:'Joignables',offline:'Hors ligne',audit:'Audits en erreur'};
@@ -82,8 +84,9 @@
  const first=()=>({active:'b1',boards:[preset('overview','b1')]});
  const uid=(prefix,list)=>{let i=1;while(list.some(o=>o.id===prefix+i))i++;return prefix+i};
  const clone=v=>JSON.parse(JSON.stringify(v));
- // `shown` retient le tableau consulté quand le support a refusé de l’enregistrer.
- let doc=null,prior=null,owner=null,demo=null,busy=null,pending=false,edit=false,visible=false,shown='';
+ // `prior` est la version enregistrée. `shown` retient le tableau consulté quand le support a refusé de
+ // l’enregistrer. `apart` signale des tableaux gardés ici alors qu’une autre fenêtre a enregistré les siens.
+ let doc=null,prior=null,owner=null,demo=null,busy=null,pending=false,edit=false,visible=false,shown='',apart=false;
  let readings=[],context=null,history=[],future=[];
  const active=()=>doc.boards.find(b=>b.id===doc.active);
  function native(action,args){
@@ -140,20 +143,56 @@
   }).catch(err=>{stopAD();if(!inspector)refresh();notice(err.message||'Opération impossible.',err.stopped?'warn':'error')}).finally(planAD)
  }
  function fail(e){notice(e.message||'Opération impossible.','error')}
- function commit(next,step='change'){
+ const remember=board=>{history.push(board);if(history.length>20)history.shift();future=[]};
+ // Rend « kept » quand le changement reste dans cette fenêtre et « reloaded » quand il a cédé la place.
+ async function commit(next,step='change'){
   const before=doc,snap=owner;
-  if(pending||!snap)return Promise.reject(Error('Le relevé n’est plus disponible.'));
+  if(pending||!snap)throw Error('Le relevé n’est plus disponible.');
   pending=true;
-  const save=demo?Promise.resolve({supervision:next}):native('SaveSupervision',{previous:prior,supervision:next,revision:snap.revision});
-  return save.then(data=>{
+  try{
+   // Des tableaux gardés à part ne remplacent les autres que par « Enregistrer mes tableaux ».
+   const local=apart&&step!=='store';
+   const data=demo||local?{supervision:next}:await native('SaveSupervision',{previous:prior,supervision:next,revision:snap.revision});
    if(snap!==owner)throw Error('Le relevé a changé.');
+   if(data.conflict){
+    prior=snap.supervision=data.supervision;
+    const keep=await collision();
+    if(snap!==owner)throw Error('Le relevé a changé.');
+    if(!keep){reload(next);return 'reloaded'}
+   }
    if(step==='undo'){future.push(before);history.pop()}
    else if(step==='redo'){history.push(before);future.pop()}
-   else{history.push(before);if(history.length>20)history.shift();future=[]}
-   doc=data.supervision;prior=doc;
-   if(!demo){snap.supervision=doc;shown=''}
-   draw()
-  }).finally(()=>{pending=false})
+   else if(step==='change')remember(before);
+   doc=data.conflict?next:data.supervision;apart=local||!!data.conflict;
+   if(!demo&&!apart){prior=snap.supervision=doc;shown=''}
+   draw();
+   return apart?'kept':''
+  }finally{pending=false}
+ }
+ // Rien n’a été écrit. Fermer la fenêtre garde les tableaux affichés, sans rien perdre.
+ function collision(){
+  return new Promise(resolve=>{
+   let keep=true;
+   const dialog=el('dialog','sv-modal'),theirs=btn('Recharger','rotate',()=>{keep=false;dialog.close()}),mine=btn('Continuer','ok',()=>dialog.close(),'gradient');
+   theirs.id='svTheirs';mine.id='svMine';dialog.setAttribute('aria-label','Tableaux modifiés dans une autre fenêtre');
+   dialog.append(box('dialog-content stack',el('h2','','Tableaux modifiés dans une autre fenêtre'),
+    el('p','','Votre changement n’est pas enregistré. Les tableaux de l’autre fenêtre sont intacts.'),
+    el('p','','Recharger affiche ces tableaux et retire votre changement. « Annuler », dans Personnaliser, le remet.'),
+    el('p','','Continuer garde vos tableaux dans cette fenêtre. L’en-tête rappelle qu’ils ne sont pas enregistrés.'),
+    box('sv-tools sv-end',theirs,mine)));
+   dialog.onclose=()=>{dialog.remove();resolve(keep)};
+   document.body.append(dialog);dialog.showModal();mine.focus()
+  })
+ }
+ function reload(mine){
+  remember(mine);doc=prior||first();shown='';apart=false;draw();
+  notice('Tableaux de l’autre fenêtre affichés. Votre changement n’est pas enregistré.','warn')
+ }
+ // L’en-tête de toutes les pages rappelle ce qui n’est pas enregistré ici.
+ function flag(){
+  const go=()=>{show('Supervision');window.wxFraicheur.point(apart?$('sv-apart'):$('sv-board'))};
+  window.wxFraicheur.work('supervision',apart?{text:'Les tableaux de Supervision ne sont pas enregistrés.',show:go}:
+   shown?{text:'Le tableau affiché dans Supervision n’est pas retenu pour la prochaine session.',show:go}:null)
  }
  function change(fn,done){
   if(pending||!doc)return;
@@ -183,7 +222,12 @@
  function cap(points,n){
   if(points.length<=n)return points;
   const rest=points.slice(n);
-  return [...points.slice(0,n),{label:'Autres ('+num(rest.length)+')',value:rest.reduce((v,r)=>v+r.value,0),hosts:rest.flatMap(r=>r.hosts)}]
+  return [...points.slice(0,n),{label:'Autres ('+num(rest.length)+')',value:rest.reduce((v,r)=>v+r.value,0),hosts:rest.flatMap(r=>r.hosts),rest:true}]
+ }
+ // Catégories visibles d’un widget, à l’écran comme dans un fichier.
+ function displayed(w){
+  const points=w.points||w.rows,n=w.limit||6;
+  return w.type==='line'?points.slice(-n):w.raw||w.type==='table'?points.slice(0,n):cap(points,n)
  }
  // Une épingle sans correspondance de poste fiable ne devient jamais une cible.
  function pinData(w,set,scoped){
@@ -206,7 +250,8 @@
  function read(w,s,now){
   const rows=filtered(s.rows,w.filter,s.days,now),m=w.metric;
   const color=({error:'#c13453',upgrade:'#b65d00',online:'#008475',offline:'#7255bd',auditError:'#c13453'})[m]||palette[0];
-  const base={...w,color,caption:'',value:null,points:[],hosts:[]};
+  const base={...w,color,slot:slots[m]??0,caption:'',value:null,points:[],hosts:[],
+   from:{source:demo?'Données fictives':'Relevé WAPT',scope:window.wxFormat.plural(rows.length,'poste'),...(demo?{time:window.wxFormat.instant(owner.stamp)?.time}:{})}};
   const c=s.criteria||{};
   // Le filtre peut garder toutes les fiches du jour et en exclure hier.
   const scoped=rows.length!==owner.hosts.length||w.filter!=='all'||s.group||c.site||c.status||c.version||
@@ -224,8 +269,9 @@
     }else{
      const expired=Number.isFinite(item.expiresAt)&&now>=item.expiresAt*1000;
      const fresh=expired?'Expiré · à actualiser':'Valide · '+num(item.ttlMinutes||60)+' min';
-     base.color=isAd?'#315ab8':'#087c81';
+     base.color=isAd?'#315ab8':'#087c81';base.slot=isAd?0:1;
      base.expired=expired;
+     base.from={source:clean(item.sourceLabel)||(isAd?'Annuaire':'Sonde'),time:item.at*1000,until:item.expiresAt*1000,scope:clean(item.scope)};
      if(w.type==='line'){
       const hist=(item.history||[]).filter(pt=>Number.isFinite(pt?.value))
        .map(pt=>({label:clean(pt.label),value:pt.value,hosts:[]}));
@@ -247,8 +293,11 @@
   else if(m.startsWith('pin-')){
    Object.assign(base,demo?{missing:'Épingle indisponible en démonstration.'}:pinData(w,new Set(rows.map(r=>r.h)),scoped));
    if(!demo){
-    const stamp=window.wxPins.supervision().find(p=>'pin-'+p.pin.id===m)?.data?.stamp;
-    if(stamp)base.caption+=' · '+clean(stamp)
+    const pinned=window.wxPins.supervision().find(p=>'pin-'+p.pin.id===m),stamp=pinned?.data?.stamp;
+    if(stamp){
+     base.caption+=' · '+clean(stamp);
+     base.from={source:pinned.kind==='report'?'Rapport '+pinned.pin.id:window.wxProjection.label(pinned.kind),time:window.wxFormat.instant(stamp)?.time??NaN,scope:base.caption.split(' · ')[0]}
+    }
    }
   }
   else if(m.startsWith('trend-')){
@@ -256,7 +305,7 @@
    const points=(owner.insights?.history||[]).filter(t=>Number.isFinite(t.time)&&Number.isFinite(t[metric]))
     .map(t=>({label:new Date(t.time).toLocaleString('fr-FR'),value:t[metric],hosts:[]}));
    if(scoped||points.length<2)base.missing=scoped?'L’historique porte sur le parc entier.':'Deux relevés sont nécessaires.';
-   else Object.assign(base,{points,raw:true,value:points.at(-1).value,caption:num(points.length)+' relevés de la session'})
+   else Object.assign(base,{points,raw:true,value:points.at(-1).value,caption:num(points.length)+' relevés de la session',from:{source:'Relevés de la session',scope:'parc entier'}})
   }else if(Object.hasOwn(fieldNames,m)||defs[m]?.[1]){
    const count=Object.hasOwn(fieldNames,m);
    const subset=count?filtered(rows,m,s.days,now):rows;
@@ -270,7 +319,7 @@
   }else base.missing='Source de widget manquante.';
   if(w.filter!=='all')base.caption=[dash.scopes[w.filter],base.caption].filter(Boolean).join(' · ');
   base.alert=base.value!==null&&w.threshold!==null&&base.value>=w.threshold;
-  if(base.alert)base.color='#bd2545';
+  if(base.alert){base.color='#bd2545';base.slot=4}
   if(w.threshold!==null)base.caption+=' · seuil ≥ '+num(w.threshold)+(base.alert?' atteint':'');
   if(base.missing)base.caption=base.missing;
   // Le centre d’un anneau représente le total. Un historique, une mesure
@@ -283,8 +332,13 @@
   return base
  }
  function reportWidget(w){
-  const {id,title,section,type,value,caption,color,rows,limit}=w;
-  return {id,title,section,type,value,caption,color,rows,limit,raw:!!w.raw}
+  const {id,title,section,type,value,caption,color,rows,limit,metric,slot}=w;
+  return {id,title,section,type,value,caption,color,rows,limit,metric,slot,raw:!!w.raw}
+ }
+ // Le fichier reçoit les teintes et les formes affichées. Il ne les choisit pas.
+ function exported({metric,slot,...w}){
+  if(!paint.distinct())return w;
+  return {...w,color:paint.hex(slot),...(w.type==='ring'?{marks:displayed(w).map((r,i)=>paint.slot(metric,r.label,i))}:{})}
  }
  function reportData(s,withWarning=true){
   const c=s.criteria||{},total=s.snapshot.hosts.length;
@@ -292,17 +346,6 @@
    c.scope&&c.scope!=='all'&&dash.scopes[c.scope],c.query&&'Recherche active', 'Contact ancien au-delà de '+s.days+' jours',withWarning&&s.snapshot.warning];
   return {title:active().title,source:demo?'Démonstration · données fictives':'Inventaire WAPT',
    date:clean(s.snapshot.stamp)||'Date non communiquée',context:details.filter(Boolean).map(clean).filter(Boolean).join(' · ')}
- }
- // Les couleurs des états restent stables même si leur ordre change.
- function seriesTone(metric,label,index){
-  if(metric==='reach')return label==='Joignable'?'var(--wx-2)':label==='Hors ligne'?'var(--wx-3)':'var(--wx-8)';
-  if(metric==='status'||metric==='audit'){
-   if(label==='OK')return 'var(--wx-2)';
-   if(label==='Mise à jour')return 'var(--wx-4)';
-   if(/^(erreur|error|failed|critical|ko)$/i.test(label))return 'var(--wx-5)';
-   return 'var(--wx-8)'
-  }
-  return palette[index%palette.length]
  }
  // Une légende par graphique. Le repère utilise les angles déjà calculés
  // ou les points existants, sans mesurer la page ni redessiner le tracé.
@@ -342,7 +385,7 @@
  // Les cartes et la projection partagent le rendu. Le mode statique ne
  // contient ni bouton, ni référence de poste, ni action de rafraîchissement.
  function render(w,onPick,showShares=false){
-  const view=box('sv-chart');view.dataset.type=w.type;view.style.setProperty('--tone',w.color);
+  const view=box('sv-chart');view.dataset.type=w.type;const main=paint.color(w.slot||0,w.color);view.style.setProperty('--tone',main);
   if(showShares)view.classList.add('sv-live');
   const title=el('small','sv-caption',w.caption);title.title=w.caption;
   const number=()=>el('strong','sv-number',num(w.value));
@@ -357,13 +400,14 @@
    }
    return view
   }
-  const points=w.points||w.rows,n=w.limit||6;
-  const display=w.type==='line'?points.slice(-n):w.raw||w.type==='table'?points.slice(0,n):cap(points,n);
+  const points=w.points||w.rows,n=w.limit||6,display=displayed(w);
   const chart=box('sv-plot'),amount=Math.max(...display.map(p=>Math.abs(p.value)),1);
   const useRing=w.type==='ring'&&display.every(p=>p.value>=0)&&display.some(p=>p.value>0);
   const legends=box('sv-legend'),marks=[],angles=[];
   const linked=showShares&&!edit&&(useRing||w.type==='line'||!!onPick);
-  const tone=i=>showShares?seriesTone(w.metric,display[i].label,i):palette[i%8];
+  // Les couleurs des états restent stables même si leur ordre change.
+  const states=['status','audit','reach'].includes(w.metric),slot=i=>paint.slot(w.metric,display[i].label,i);
+  const usual=i=>states?'':palette[slot(i)%8],tone=i=>paint.color(slot(i),usual(i));
   let needle;
   if(useRing){
    const sum=display.reduce((v,r)=>v+r.value,0);
@@ -374,6 +418,12 @@
     return tone(i)+' '+start+'% '+pos+'%'
    });
    const ring=box('sv-ring',box('sv-center',number()));
+   pos=0;
+   for(const [i,{value}] of display.entries()){
+    const part=100*value/sum,turn=(pos+part/2)*Math.PI/50;pos+=part;
+    if(part<5)continue;
+    const m=paint.mark(slot(i));m.classList.add('sv-stamp');m.style.left=50+43.75*Math.sin(turn)+'%';m.style.top=50-43.75*Math.cos(turn)+'%';ring.append(m)
+   }
    if(linked){
     needle=box('sv-needle');needle.hidden=true;needle.setAttribute('aria-hidden','true');ring.append(needle)
    }
@@ -384,9 +434,9 @@
    const g=svg('svg',{viewBox:'0 0 480 118',preserveAspectRatio:'none','aria-hidden':'true'});
    const low=Math.min(0,...display.map(p=>p.value)),high=Math.max(1,...display.map(p=>p.value));
    const path=display.map((p,i)=>[6+i*468/Math.max(1,display.length-1),108-100*(p.value-low)/(high-low)]);
-   g.append(svg('polyline',{points:path.join(' '),fill:'none',stroke:w.color,'stroke-width':3}));
+   g.append(svg('polyline',{points:path.join(' '),fill:'none',stroke:main,'stroke-width':3}));
    for(const [i,[cx,cy]] of path.entries()){
-    const circle=svg('circle',{cx,cy,r:4,fill:w.color}),tip=svg('title',{});
+    const circle=svg('circle',{cx,cy,r:4,fill:main}),tip=svg('title',{});
     if(linked){circle.dataset.point=i;marks.push(circle)}
     tip.textContent=display[i].label+' · '+num(display[i].value);circle.append(tip);g.append(circle)
    }
@@ -395,9 +445,9 @@
   for(const [i,p] of display.entries()){
    const interactive=!!onPick&&p.hosts?.length;
    const row=el(interactive?'button':'div','sv-entry');
-   if(interactive)row.onclick=e=>{e.stopPropagation();onPick(p.hosts,p.label)};
+   if(interactive)row.onclick=e=>{e.stopPropagation();onPick(p.hosts,p.label,p.rest)};
    row.title=p.label+' · '+num(p.value);
-   row.style.setProperty('--bar',useRing||w.type==='column'?tone(i):w.color);
+   row.style.setProperty('--bar',useRing||w.type==='column'?tone(i):main);
    row.style.setProperty('--amount',Math.min(100,100*Math.abs(p.value)/amount)+'%');
    const value=el('b','',num(p.value));
    // Les répartitions d’inventaire seules sont additives. Jamais de part
@@ -412,7 +462,9 @@
     if(!interactive){row.tabIndex=i===0?0:-1;row.setAttribute('role','group')}
     row.setAttribute('aria-label',row.title+(interactive?' · Ouvrir dans Postes':''))
    }
-   row.append(el('i'),el('span','',p.label),value);legends.append(row)
+   const swatch=el('i'),text=el('span','',p.label);
+   if(useRing)paint.dress(swatch,slot(i),usual(i));else if(w.type==='column')text.prepend(paint.mark(slot(i)));
+   row.append(swatch,text,value);legends.append(row)
   }
   if(linked)linkLegend(chart,legends,needle,marks);
   if((w.type==='table'||w.raw||w.type==='line')&&points.length>n)title.textContent+=' · '+n+' sur '+num(points.length);
@@ -551,22 +603,32 @@
   const check=()=>{if(!actual(snap)||active().id!==b.id)throw Error('Le relevé a changé. Rouvrez la présentation.')};
   wxPresentation.open({...data,slides:clone(b.slides),onSave:async slides=>{
    check();const next=clone(doc);
-   next.boards.find(t=>t.id===b.id).slides=slides;await commit(next);
-   return demo?'Composition conservée pour cette démonstration.':'Présentation enregistrée.'
+   next.boards.find(t=>t.id===b.id).slides=slides;
+   const end=await commit(next);
+   if(end==='reloaded')throw Error('Tableaux rechargés. Cette composition n’est pas enregistrée.');
+   return demo?'Composition conservée pour cette démonstration.':end?'Composition conservée dans cette fenêtre. Elle n’est pas enregistrée.':'Présentation enregistrée.'
   },onExport:async(format,slides)=>{
    check();
    const ids=new Set(slides.flatMap(s=>s.items.map(i=>i.id)));
    const widgets=data.widgets.filter(w=>ids.has(w.id));
    if(widgets.some(w=>w.value===null))throw Error('Une source est indisponible. Rechargez le widget ou retirez-le des diapositives.');
-   const report={...data,widgets,slides};
+   const report={...data,widgets:widgets.map(exported),slides,...(paint.distinct()?{palette:paint.drawn()}:{})};
    if(new TextEncoder().encode(JSON.stringify(report)).length>6*1024*1024)throw Error('Plus de 6 Mo de données. Réduisez le périmètre.');
    const receipt=await native('ExportPresentation',{format,revision:snap.revision,demo:!!demo,report});
    return 'Fichier vérifié · '+receipt.path+' · '+num(receipt.bytes)+' octets'
   },onClose:()=>$('sv-present')?.focus()})
  }
- function drill(hosts,title){
+ // Les critères de l’écran, le filtre du widget, sa mesure et la catégorie ouverte s’écrivent
+ // ensemble. Un groupe coché, un rapport ou « Autres » n’a pas d’écriture.
+ function criterion(w,category,rest){
+  const s=scope(),count=Object.hasOwn(fieldNames,w.metric);
+  if(s.group||rest||!count&&!defs[w.metric])return null;
+  return [s.criteria,{scope:w.filter,days:s.days},count&&{scope:w.metric==='total'?'all':w.metric,days:s.days},
+   category!==undefined&&{[count?'site':w.metric]:category}].filter(Boolean)
+ }
+ function drill(hosts,title,filter=null){
   if(!hosts.length||demo||!actual(owner)||locked())return;
-  if(!wxPostes.focus(hosts,'Supervision · '+title))notice('Le relevé a changé. Actualisez le parc.','warn')
+  window.wxCriteres.ouvrir(filter,hosts,'Supervision · '+title)
  }
  // Le détail et le graphique se réfèrent au même relevé. La recherche locale
  // réduit uniquement les lignes de lecture, sans recalculer la distribution.
@@ -576,9 +638,9 @@
   const dlg=el('dialog','sv-modal sv-inspector'),panel=box('dialog-content stack');
   inspector=dlg;dlg.setAttribute('aria-label',w.title);
   const close=button('Fermer','close','soft',()=>dlg.close());
-  const pick=(hosts,name)=>{
+  const pick=(hosts,name,rest)=>{
    if(locked()||!dlg.open||!readings.includes(w)||!actual(owner))return;
-   dlg.close();drill(hosts,w.title+' · '+name)
+   dlg.close();drill(hosts,w.title+' · '+name,criterion(w,name,rest))
   };
   const heading=box('sv-head',el('h2','',w.title),close);
   const scopeText=el('small','sv-scope',[context.source,context.date,context.context].join(' · '));
@@ -633,7 +695,14 @@
  });
  const links=box('sv-tools',btn('Tableau de bord','fleet',()=>show('Parc'),'link'),reset);
  filters.append(filterLabel,filterBody,links);
- const ready=box('sv-stack',controls,summary,filters,stage),welcome=box('card');
+ // Les tableaux gardés à part attendent un choix explicite, sans gêner la lecture.
+ const aside=box('sv-apart note warning',el('span','','Une autre fenêtre a enregistré ses tableaux. Ceux affichés ici ne le sont pas.'),
+  btn('Enregistrer mes tableaux','ok',()=>commit(doc,'store').then(end=>{if(!end)notice('Vos tableaux sont enregistrés.','ok')},fail)),
+  btn('Recharger','rotate',()=>reload(doc),'link'));
+ aside.id='sv-apart';aside.hidden=true;aside.children[1].id='sv-store';aside.children[2].id='sv-reload';
+ aside.children[1].title='Remplacer les tableaux enregistrés par ceux de cette fenêtre';aside.children[2].title='Afficher les tableaux enregistrés par l’autre fenêtre';
+ const fresh=window.wxFraicheur.badge('svFresh');
+ const ready=box('sv-stack',controls,aside,summary,filters,stage),welcome=box('card');
  const reloadHosts=()=>wxSource.hosts(()=>{},true);
  const action=(title,fn,cls='outline')=>btn(title,'',fn,cls);
  async function illustrate(){
@@ -651,7 +720,7 @@
  root.append(welcome,ready);
  const hideDialog=()=>{window.wxPresentation?.close();document.querySelectorAll('dialog.sv-modal').forEach(n=>n.close())};
  function clear(){
-  stopAD();hideDialog();owner=doc=prior=demo=context=null;shown='';readings=[];history=[];future=[];edit=false;
+  stopAD();hideDialog();owner=doc=prior=demo=context=null;shown='';apart=false;readings=[];history=[];future=[];edit=false;flag();
   delete stage.dataset.board;
   stage.replaceChildren();controls.replaceChildren();summary.replaceChildren();ready.hidden=true;welcome.hidden=false;
   filterLabel.textContent='Filtres'
@@ -660,9 +729,13 @@
   const {snapshot}=scope();
   if(!snapshot){clear();return}
   if(snapshot!==owner){
+   // Un relevé rapporte la version enregistrée. Il n’efface pas les tableaux gardés à part.
+   const mine=apart&&owner.server===snapshot.server&&owner.user===snapshot.user?{doc,history,future}:null;
    hideDialog();owner=snapshot;prior=snapshot.supervision??null;
-   doc=prior||first();history=[];future=[];edit=false;
-   if(!demo&&doc.boards.some(b=>b.id===shown))doc={...doc,active:shown}
+   doc=prior||first();history=[];future=[];edit=apart=false;
+   if(mine&&JSON.stringify(mine.doc)!==JSON.stringify(prior)){({doc,history,future}=mine);apart=true}
+   else if(!demo&&doc.boards.some(b=>b.id===shown))doc={...doc,active:shown};
+   flag()
   }
   if(visible)draw()
  }
@@ -680,7 +753,7 @@
   if(w.alert){n.dataset.alert='true';n.tabIndex=-1;head.after(el('small','sv-alarm','Seuil atteint · ≥ '+num(w.threshold)))}
   if(w.expired&&!w.missing){head.after(el('small','sv-stale','Validité dépassée · '+(w.metric.startsWith('adw-')?'relire les widgets AD':'recalculer les sondes')))}
   const link=!demo&&!edit&&w.hosts.length;
-  body.append(render(w,link?(hosts,label)=>drill(hosts,w.title+' · '+label):null,!demo));
+  body.append(render(w,link?(hosts,label,rest)=>drill(hosts,w.title+' · '+label,criterion(w,label,rest)):null,!demo));
   body.title=w.caption;
   if(!demo&&!edit&&w.points.length){
    const expand=btn('','scan',()=>inspect(w),'link sv-expand');
@@ -688,15 +761,16 @@
    expand.setAttribute('aria-haspopup','dialog');head.append(expand)
   }
   if(link){
-   const go=btn('','right',()=>drill(w.hosts,w.title),'link sv-go');
+   const go=btn('','right',()=>drill(w.hosts,w.title,criterion(w)),'link sv-go');
    go.title='Ouvrir dans Postes · '+w.title;go.setAttribute('aria-label',go.title);head.append(go);
    if(w.type==='number'){
     body.setAttribute('role','button');body.tabIndex=0;
     body.setAttribute('aria-label',go.title+' · '+num(w.value)+' · '+w.caption);
-    body.onclick=()=>drill(w.hosts,w.title);
+    body.onclick=()=>drill(w.hosts,w.title,criterion(w));
     body.onkeydown=e=>{if(['Enter',' '].includes(e.key)){e.preventDefault();body.click()}}
    }
   }
+  if(!w.missing)n.append(window.wxFraicheur.note(w.from));
   if(edit){
    n.draggable=true;
    n.ondragstart=e=>{drag=w.id;e.dataTransfer.setData('text/plain',w.id);e.dataTransfer.effectAllowed='move'};
@@ -722,7 +796,7 @@
   if(window.wxFeatures?.can('editBoard')===false)edit=false;
   inspector?.close();
   const changed=stage.dataset.board!==b.id,refocus=document.activeElement?.id;
-  stage.dataset.board=b.id;
+  stage.dataset.board=b.id;flag();aside.hidden=!apart;
   ready.hidden=false;welcome.hidden=true;filters.hidden=!!demo;
   const board=select('Tableau de supervision',Object.fromEntries(doc.boards.map(b=>[b.id,b.title])),b.id);
   board.id='sv-board';
@@ -772,7 +846,9 @@
   const warnings=readings.filter(w=>w.alert).length;
   const source=el('span','sv-source',context.source),date=el('span','',context.date);
   const count=demo?el('span','',num(s.rows.length)+' postes'):action(num(s.rows.length)+' / '+num(owner.hosts.length)+' postes',()=>drill(s.rows.map(r=>r.h),b.title),'link');
-  summary.replaceChildren(source,date,count);
+  const held=document.activeElement===fresh;
+  summary.replaceChildren(source,...(demo?[]:[fresh]),date,count);
+  if(held)fresh.focus({preventScroll:true});
   if(warnings){
    let cursor=0;
    const jump=btn(warnings===1?'1 seuil atteint':warnings+' seuils atteints','alert',()=>{
@@ -826,7 +902,8 @@
  window.addEventListener('wxAutoRefresh',e=>{
   if(!visible||!edit)return;
   e.preventDefault();e.detail.reason='Un tableau est en cours de modification.';
-  e.detail.mark=[doc?.active,history.length,future.length].join(' ')
+  e.detail.mark=[doc?.active,history.length,future.length].join(' ');
+  e.detail.montrer=()=>window.wxFraicheur.point($('sv-edit'))
  });
  window.addEventListener('wxReportsChanged',refresh);
  window.addEventListener('wxFeaturesChanged',()=>{if(!canAdWidgets()||window.wxFeatures?.can('auto')===false)stopAD();refresh()});
@@ -874,6 +951,8 @@
 .sv-center .sv-number{font-size:min(29cqw,36px);color:var(--tone)}
 .sv-chart[data-type=ring] .sv-entry{grid-template-columns:8px minmax(0,1fr) auto}
 .sv-chart[data-type=ring] i{display:block;background:var(--bar);width:7px;aspect-ratio:1;border-radius:50%}
+:root[data-palette=distinct] .sv-chart :is(.sv-number,.sv-center .sv-number){color:inherit}
+.sv-chart .sv-ring{position:relative}.sv-chart .sv-ring .sv-stamp{position:absolute;margin:0;width:6.4%;min-width:5px;height:auto;transform:translate(-50%,-50%);--tone:var(--sv-paper,var(--surface))!important}
 .sv-chart[data-type=column] .sv-legend{flex-direction:row;align-items:stretch}
 .sv-chart[data-type=column] .sv-entry{display:flex;flex-direction:column-reverse;max-height:none;justify-content:flex-start;gap:3%;min-width:0}
 .sv-chart[data-type=column] i{display:block;order:1;height:calc(var(--amount) * .68);width:66%;max-width:65px;background:var(--bar);border-radius:6px 6px 0 0}
@@ -912,6 +991,7 @@
 .sv-card[data-alert=true]{border-color:#e4a4b0;box-shadow:inset 3px 0 #cb3b59}
 .sv-alarm,.sv-error{color:var(--danger);font-weight:600;overflow-wrap:anywhere}
 .sv-stale{color:var(--wx-warn,#b65d00);font-weight:600;overflow-wrap:anywhere}
+.sv-apart{display:flex;align-items:center;flex-wrap:wrap;gap:8px}.sv-apart[hidden]{display:none}.sv-apart span{flex:1 1 260px;min-width:0}.sv-apart button{font-size:12px;min-height:30px}
 .sv-card[data-drop]{outline:2px dashed var(--wx-accent)}
 .sv-card[data-width=normal]{grid-column:span 2}
 .sv-card[data-width=wide]{grid-column:1/-1}

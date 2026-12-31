@@ -180,8 +180,8 @@ function bridge({local,remote,count}){
   await click('#hostSoftware');await ready();
   assert.equal(await page.locator('#pkgRows strong').count(),2);
   await go('Parc');await click('#wxTheme');await click('[data-theme-choice=dark]');
-  await click('#pa-charts');await page.waitForFunction(()=>document.documentElement.dataset.theme==='dark');await shot('Sombre');
-  await page.locator('.db-table .cx-host').first().click({button:'right'});await click(cmd('Cache'));
+  await page.waitForFunction(()=>document.documentElement.dataset.theme==='dark');await shot('Sombre');
+  await click('[data-scope=all]');await page.locator('#machines .cx-host').first().click({button:'right'});await click(cmd('Cache'));
   assert(await page.isVisible('#Cache'));
   await page.setViewportSize({width:800,height:530});
   await go('Postes');await remoteRow.click({button:'right'});const box=await page.locator('#wxMenu').boundingBox();

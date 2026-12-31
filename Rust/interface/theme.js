@@ -136,7 +136,7 @@
  & #dashboard .db-metric[data-scope=stale]{--tone:var(--wx-purple)!important;--tint:#3a305f!important}
  & #dashboard .db-metric:is(:hover,[aria-pressed=true]){background:linear-gradient(145deg,#1e304a,var(--tint));border-color:var(--tone);box-shadow:var(--shadow)}
  & #dashboard :is(.db-meter,.db-bands){background:#32445c}
- & #dashboard :is(.db-swatch,.db-bands>div){filter:brightness(1.3) saturate(.87)}
+ &:not([data-palette=distinct]) #dashboard :is(.db-swatch,.db-bands>div){filter:brightness(1.3) saturate(.87)}
  & #dashboard :is(.db-create,.db-views .db-view){background:var(--wx-soft)}
  & #dashboard .db-view button{color:var(--wx-outline)}
  & #dashboard :is(.db-view button:hover,.db-version-keys button:hover,.db-version-keys [aria-pressed=true]){background:var(--wx-hover);color:var(--blue)}

@@ -774,9 +774,8 @@ mod tests {
         reopened
             .update(|current| edits::replace_supervision(current, &first, &next))
             .unwrap();
-        assert!(reopened
-            .update(|current| edits::replace_supervision(current, &first, &first))
-            .is_err());
+        let late = reopened.update(|current| edits::replace_supervision(current, &first, &first));
+        assert_eq!(late.unwrap_err(), crate::prefs::SUPERVISION_STALE);
         assert!(master
             .update(|current| edits::replace_supervision(current, &first, &first))
             .is_err());

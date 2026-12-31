@@ -6,6 +6,7 @@ mod tables;
 use serde_json::{json, Value};
 pub(crate) use supervision::{
     check_supervision, export_supervision, save_supervision, supervision,
+    STALE as SUPERVISION_STALE,
 };
 
 const REG_ERROR: &str = "Préférences WAPTEXT inaccessibles dans ce profil Windows.";

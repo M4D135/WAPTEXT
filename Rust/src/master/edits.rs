@@ -24,7 +24,7 @@ pub(super) fn replace_supervision(
     next: &Value,
 ) -> Result<Value, String> {
     if &current["supervision"] != previous {
-        return Err("La supervision a changé dans une autre fenêtre. Rechargez les tableaux avant d’enregistrer.".into());
+        return Err(crate::prefs::SUPERVISION_STALE.into());
     }
     apply(current, &[("supervision", next)])
 }

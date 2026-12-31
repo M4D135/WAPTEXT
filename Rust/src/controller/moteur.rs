@@ -184,6 +184,15 @@ impl Ecran for Numerote {
 fn arretee(drapeau: &AtomicU8) -> bool {
     drapeau.load(SeqCst) == 2
 }
+/// Postes déjà reçus. Le nombre vient de la réponse, sans estimation du total.
+fn recus(ecran: Numerote) -> impl FnMut(usize) + 'static {
+    move |n| {
+        let s = if n > 1 { "s" } else { "" };
+        let texte = format!("Lecture des postes · {} ligne{s} reçue{s}", crate::queries::grouped(n));
+        let p = json!({"status":texte,"canStop":true,"lines":n});
+        let _ = ecran.send(response("Progress", Ok(p)));
+    }
+}
 
 /// Demande qui ouvre, ferme ou change la session ou le compte.
 fn rupture(v: &Value) -> bool {
@@ -628,9 +637,13 @@ impl<'a> Moteur<'a> {
             // Un arrêt vaut refus de la question. Elle se ferme, rien ne part.
             d.v["approved"] = json!(false);
         }
-        let ecran = Numerote { vue: self.vue.clone(), rid, drapeau: None };
+        let numerote = || Numerote { vue: self.vue.clone(), rid, drapeau: None };
+        let (ecran, suivi) = (numerote(), numerote());
+        // Seule la connexion lit le parc pour l’afficher. Un contrôle le relit sans le dire.
+        let parc = d.action == "Api" && d.v["op"] == "connect";
         EXCLUSIVE.store(true, SeqCst);
-        let texte = self.console.handle(d.v, &ecran, &self.arrets.exclusif);
+        let traiter = || self.console.handle(d.v, &ecran, &self.arrets.exclusif);
+        let texte = if parc { crate::http::suivre(recus(suivi), traiter) } else { traiter() };
         EXCLUSIVE.store(false, SeqCst);
         self.arrets.fin();
         self.confirmation = rid.filter(|_| self.console.pending.is_some());
@@ -718,8 +731,14 @@ impl<'a> Moteur<'a> {
             Err(e) => return self.livrer_wapt(rid, Err(e)),
         };
         let (retour, generation) = (self.retour.clone(), self.generation);
+        let suivi = Numerote {
+            vue: self.vue.clone(),
+            rid: Some(rid),
+            drapeau: Some(drapeau.clone()),
+        };
         let parti = (self.lancer)(Box::new(move || {
-            let lue = catch_unwind(AssertUnwindSafe(|| lecture.lire(|| arretee(&drapeau))));
+            let lire = || lecture.lire(|| arretee(&drapeau));
+            let lue = catch_unwind(AssertUnwindSafe(|| crate::http::suivre(recus(suivi), lire)));
             let retour_wapt = Retour::Wapt(lue.ok().map(Box::new));
             let fin = Fin { rid, generation, retour: retour_wapt };
             let _ = retour.send(Evenement::Fini(Box::new(fin)));
