@@ -51,8 +51,9 @@ fn chaque_refus_porte_sa_cause_jusqu_a_la_page() {
         let mut session = Session::default();
         let probe = ask(&mut session, json!({"action":"Api","op":"probe"}));
         assert_eq!((&probe["ok"], &probe["cause"]), (&json!(true), &Value::Null));
+        assert_eq!(probe["op"], "probe");
         let refused = ask(&mut session, connect(&server.origin));
-        assert_eq!(refused["ok"], false, "{status}");
+        assert_eq!((&refused["ok"], &refused["op"]), (&json!(false), &json!("connect")), "{status}");
         assert_eq!((&refused["cause"], &refused["retryAfter"]), (&json!(cause), &wait), "{refused}");
         assert_eq!((session.revision, session.user.as_str()), (0, ""));
         // Un seul envoi : ni second essai, ni autre mode de connexion.
@@ -127,6 +128,10 @@ fn le_test_de_lecture_laisse_la_session_intacte() {
     let test = json!({"action":"Admin","op":"TestServer","server":server.origin,"certificate":""});
     let good = ask(&mut session, test.clone());
     assert_eq!((&good["ok"], &good["closed"]), (&json!(true), &json!(false)), "{good}");
+    // Ni ce test ni une autre lecture ne se présentent comme une ouverture.
+    assert_eq!(good["op"], Value::Null);
+    let other = ask(&mut Session::default(), json!({"action":"Api","op":"hosts"}));
+    assert_eq!((&other["ok"], &other["op"], &other["cause"]), (&json!(false), &Value::Null, &Value::Null));
     assert_eq!((&good["data"]["failed"], &good["data"]["version"]), (&json!(false), &json!("2.7.0.19718")));
     let bad = ask(&mut session, test);
     assert_eq!((&bad["ok"], &bad["data"]["failed"], &bad["data"]["cause"]), (&json!(true), &json!(true), &json!("address")));

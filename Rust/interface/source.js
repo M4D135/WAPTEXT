@@ -150,34 +150,282 @@
   setPersonal(connection.personal||'',connection.personalRemote);
   sso=!!connection.windowsUser;
   $('apiSource').title=connection.certificate||'';
-  set('apiSource',[connection.source||'Profil WAPTEXT',connection.certificateImported?'CA réseau importée':connection.certificate?'Fichier CA configuré':'Autorités Windows',connection.personalRemote?'Signature sur partage':connection.personal?'Signature configurée':''].filter(Boolean).join('  ·  '))
+  set('apiSource',[connection.source||'Profil WAPTEXT',authority(connection),connection.personalRemote?'Signature sur partage':connection.personal?'Signature configurée':''].filter(Boolean).join('  ·  '))
  }
- function problem(message){
-  set('apiMsg',message);$('apiMsg').dataset.kind='error'
+ function problem(message,quiet){
+  set('apiMsg',message);$('apiMsg').dataset.kind='error';
+  if(!quiet)$('apiMsg').scrollIntoView({block:'nearest'})
  }
  function formState(){
-  const busy=!!activeRequest;$('logPane').inert=busy;
+  const busy=!!activeRequest,on=online();$('logPane').inert=busy;
   $('apiMsg').dataset.kind='';
-  hide('apiFields',!!snapshot||!info?.server);hide('apiLogout',!snapshot||busy);
-  hide('tlsSettings',!!snapshot||!connection);$('tlsSettings').inert=busy;
-  hide('apiModeBar',!connection?.windowsUser);
+  hide('apiFields',on||!info?.server);hide('apiLogout',!on||busy);
+  hide('tlsSettings',on||!connection);$('tlsSettings').inert=busy;
+  hide('apiModeBar',!connection?.windowsUser||on||!info?.server||$('tlsSettings').open);$('apiModeBar').inert=busy;
   $('apiSso').setAttribute('aria-pressed',String(sso));$('apiManual').setAttribute('aria-pressed',String(!sso));
   $('apiUser').readOnly=sso;hide('apiSecret',sso);
   set('apiUserLabel',sso?'Session Windows · Kerberos':'Compte WAPT');
   if(sso)$('apiUser').value=connection.windowsUser;
   hide('apiForget',busy||!info?.savedUser);
-  hide('apiSubmit',busy||!!snapshot||!!connection&&$('tlsSettings').open);
-  hide('apiSaved',busy||!!snapshot||sso||!info?.savedUser||$('tlsSettings').open);
+  hide('apiSubmit',busy||on||!!connection&&$('tlsSettings').open);
+  hide('apiSaved',busy||on||sso||!info?.savedUser||$('tlsSettings').open);
   hide('apiCancel',!busy);
-  hide('apiFields',!!snapshot||!info?.server||$('tlsSettings').open);
+  hide('apiFields',on||!info?.server||$('tlsSettings').open);
   $('apiFields').inert=busy||$('tlsSettings').open;$('closeApi').disabled=busy;
-  set('apiTitle',snapshot?'Session WAPT':'Connexion WAPT');
+  set('apiTitle',on?'Session WAPT':'Connexion WAPT');
   set('apiServer',info?.server||connection?.server||'Aucun serveur détecté');
   set('apiSubmit',info?.server?'Se connecter':'Détecter le serveur');
-  set('apiMsg',busy?'Lecture en cours…':snapshot?'Compte actif · '+snapshot.user+'  ·  '+snapshot.hosts.length+' postes'+authBadge():sso?'WAPTEXT utilise votre session Windows et le ticket Kerberos. Aucun mot de passe à saisir.':info?.savedUser?'Compte mémorisé · '+info.savedUser+'. Ajoutez le code temporaire si nécessaire.':'Utilisez les identifiants de votre compte WAPT. Le code temporaire reste en mémoire pour cette connexion uniquement.')
+  set('apiMsg',busy?'Lecture en cours…':on?'Compte actif · '+snapshot.user+'  ·  '+snapshot.hosts.length+' postes'+authBadge():sso?'WAPTEXT utilise votre session Windows et le ticket Kerberos. Aucun mot de passe à saisir.':info?.savedUser?'Compte mémorisé · '+info.savedUser+'. Ajoutez le code temporaire si nécessaire.':'Utilisez les identifiants de votre compte WAPT. Le code temporaire reste en mémoire pour cette connexion uniquement.');
+  steps()
  }
+ // Connexion en trois étapes. Rust donne la cause d’un refus. La page l’explique
+ // et propose un geste. Rien ne repart sans un clic, même après une attente.
+ let refusal=null,found=null,panel=null,back=0,testing='',lost=false,ticker=0;
+ const tests=new Map(),waits=new Map();
+ const online=()=>!!snapshot&&!lost;
+ const current=()=>info?.server||connection?.server||'';
+ // Réglages ouverts : le test et l’attente portent sur l’adresse saisie.
+ const editing=()=>!!connection&&!online()&&$('tlsSettings').open;
+ const active=()=>editing()?typed():current();
+ // Horloge continue : changer l’heure de Windows n’allonge pas l’attente.
+ const left=server=>Math.max(0,Math.ceil(((waits.get(server)||0)-performance.now())/1000));
+ const keyOf=(server,certificate)=>server+'\n'+(certificate||'');
+ const can=id=>window.wxFeatures?.can(id)!==false;
+ // Étape à revoir, explication, gestes proposés dans l’ordre.
+ const causes={
+  otp:[3,'Ce compte demande un code temporaire. Saisissez-le avec le mot de passe.','code'],
+  password:[3,'Vérifiez l’identifiant, le mot de passe et le code. Plusieurs refus peuvent verrouiller le compte.','password'],
+  kerberos:[2,'La session Windows n’a pas été acceptée. Vérifiez le VPN, le domaine et le nom complet du serveur. Le mot de passe reste un autre choix.','manual test'],
+  denied:[3,'Le serveur répond, mais refuse ce compte ou ses droits. Utilisez un compte autorisé dans WAPT.','account'],
+  limited:[3,'Le serveur reçoit trop de demandes.',''],
+  tls:[1,'Le certificat du serveur est refusé. Vérifiez le fichier CA et l’adresse.','ca address'],
+  ca:[1,'Le fichier CA de ce réglage est inaccessible ou non valide. Choisissez de nouveau le certificat public.','ca found'],
+  dns:[1,'Windows ne trouve pas ce nom. Vérifiez l’adresse, le VPN et le DNS.','address test'],
+  timeout:[1,'Le serveur n’a pas répondu à temps. Vérifiez le VPN et le pare-feu.','test address'],
+  network:[1,'Le serveur est injoignable. Vérifiez le VPN, le pare-feu et l’adresse.','test address'],
+  address:[1,'Cette adresse ne mène pas au service WAPT. Indiquez l’adresse finale du serveur.','address found'],
+  server:[1,'Le serveur répond, mais WAPT n’est pas disponible pour le moment.','test logs'],
+  session:[3,'Le serveur n’a pas confirmé la session. Aucune session n’est ouverte.','logs'],
+  unreadable:[3,'La réponse du serveur est incomplète. Aucune session n’est ouverte.','logs'],
+  profile:[1,'Le profil enregistré par WAPTEXT est à vérifier. Contrôlez l’adresse, puis enregistrez-la.','address found'],
+  missing:[1,'Choisissez un réglage trouvé sur ce PC ou indiquez l’adresse du serveur.','address found']
+ };
+ const issues={
+  name:['Le certificat ne correspond pas à cette adresse. Indiquez le nom complet prévu par le certificat.','address'],
+  date:['Le certificat n’est pas valide à la date de ce PC. Vérifiez l’heure de Windows, puis le certificat du serveur.','test'],
+  issuer:['Ce PC ne reconnaît pas l’autorité de ce certificat. Choisissez le fichier CA public du serveur.','ca found']
+ };
+ const gestures={
+  code:['Saisir le code temporaire',()=>{const stored=info?.savedUser;if(sso)mode(false);$(stored&&stored===val('apiUser')?'apiOtp':'apiPass').focus()}],
+  password:['Ressaisir le mot de passe',()=>{if(sso)mode(false);$('apiPass').focus()}],
+  manual:['Utiliser un mot de passe',()=>mode(false)],
+  account:['Utiliser un autre compte',()=>{if(sso)mode(false);$('apiUser').value='';$('apiUser').focus()}],
+  ca:['Choisir le fichier CA…',()=>{settings();$('tlsPick').click()}],
+  address:['Corriger l’adresse',()=>{settings();$('tlsServer').focus();$('tlsServer').select()}],
+  found:['Voir les réglages trouvés',()=>{panel=true;steps();$('cnFound').querySelector('button')?.focus()}],
+  test:['Tester la lecture',()=>retry()],
+  logs:['Voir le diagnostic',()=>{$('logPane').open=true;logs('LogsRead')}]
+ };
+ function authority(c){
+  return c.certificateImported?'CA réseau importée':c.certificateRemote?'Fichier CA sur un partage':c.certificate?'Fichier CA configuré':'Autorités Windows'
+ }
+ // Redessiner sans effacer l’erreur affichée.
+ function refresh(){
+  const error=$('apiMsg').dataset.kind==='error'?$('apiMsg').textContent:'';
+  formState();if(error)problem(error,true)
+ }
+ function settings(open=true){
+  if(locked())return;
+  back=0;$('tlsSettings').open=open;refresh()
+ }
+ // Un refus reste expliqué tant que son étape existe à l’écran.
+ function reason(){
+  const rule=causes[refusal?.cause];
+  return rule&&!online()&&!activeRequest&&(rule[0]===1||info?.server)?rule:null
+ }
+ // L’action proposée ne doit pas rester sous les boutons du bas.
+ function reveal(){
+  const box=$('apiHelp');
+  if(!dlg.open||box.hidden)return;
+  // Sans serveur enregistré, les réglages trouvés se lisent en premier.
+  if(refusal?.cause==='missing'&&!$('cnFound').hidden){$('cnFound').focus({preventScroll:true});dlg.scrollTop=0;return}
+  box.focus({preventScroll:true});box.scrollIntoView({block:'nearest'})
+ }
+ // L’adresse ou le certificat vient de changer. L’ancien refus ne les concerne plus.
+ function revised(){
+  if(causes[refusal?.cause]?.[0]===1)refusal=null;
+  steps()
+ }
+ function typed(){
+  const server=val('tlsServer');
+  return !server||server.includes('://')?server:'https://'+server
+ }
+ function duration(n){
+  return n<60?n+' s':Math.floor(n/60)+' min '+String(n%60).padStart(2,'0')+' s'
+ }
+ function hold(server,seconds){
+  if(!server||!(seconds>0))return;
+  waits.set(server,performance.now()+seconds*1000);
+  ticker||=setInterval(()=>{
+   for(const s of waits.keys())if(!left(s))waits.delete(s);
+   if(!waits.size){clearInterval(ticker);ticker=0}
+   gates()
+  },1000)
+ }
+ // Le compte à rebours ouvre les boutons. Il n’envoie rien.
+ function gates(){
+  const why=reason(),n=left(active())||(why?left(current()):0);
+  const text=n?'Nouvel essai possible dans '+duration(n)+'.':why&&refusal.wait?'L’attente est terminée. Vous pouvez recommencer.':
+   why&&refusal.cause==='limited'?'Le serveur n’indique pas de délai. Attendez quelques minutes avant de recommencer.':'';
+  set('cnWait',text);hide('cnWait',!text);
+  $('apiSubmit').disabled=$('apiSaved').disabled=!!testing||!!info?.server&&left(info.server)>0;
+  $('apiTest').disabled=left(current())>0;$('tlsTest').disabled=left(typed())>0;
+  for(const b of dlg.querySelectorAll('[data-server]'))b.disabled=left(b.dataset.server)>0;
+  hide('apiHelp',online()||!!activeRequest||!n&&!why)
+ }
+ // Un résultat identique n’est ni redessiné ni relu par un lecteur d’écran.
+ function redraw(id,value,build){
+  const box=$(id),mark=JSON.stringify(value);
+  if(box.wxMark===mark)return;
+  box.wxMark=mark;
+  const at=box.contains(document.activeElement)?document.activeElement.dataset.at:'';
+  box.replaceChildren(...build().filter(Boolean));
+  if(at)[...box.querySelectorAll('[data-at]')].find(b=>b.dataset.at===at)?.focus()
+ }
+ function verdict(server,certificate){
+  const key=keyOf(server,certificate),t=tests.get(key);
+  if(testing===key)return el('small','cn-test','Test de lecture en cours…');
+  if(!t)return null;
+  const box=el('div','cn-test '+(t.failed?'is-bad':'is-ok'));
+  box.append(el('span','',t.message));
+  if(t.certificate)box.append(el('small','',[t.name,'Version '+(t.version||'–'),
+   {accepted:'Certificat accepté',refused:'Certificat refusé'}[t.certificate]||'Certificat non reçu',
+   t.status?'HTTP '+t.status:'Aucune réponse HTTP',t.ms+' ms'].join(' · ')));
+  box.append(el('small','','Dernier test à '+t.time+'.'));
+  return box
+ }
+ // Un clic, un appel. Le résultat reste dans cette page et n’ouvre rien.
+ function trial(server,certificate,main){
+  if(!server||locked()||left(server))return;
+  certificate||='';
+  const key=keyOf(server,certificate);
+  const finish=d=>{
+   const asked=$('apiHelp').contains(document.activeElement);
+   testing='';
+   tests.set(key,{...d,time:new Date().toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})});
+   if(d.retryAfter)hold(server,d.retryAfter);
+   if(main&&d.failed&&causes[d.cause]){refusal={cause:d.cause,issue:d.issue,wait:!!d.retryAfter};steps();reveal();return}
+   // Le serveur répond : une erreur d’adresse ou de certificat n’a plus cours.
+   if(main&&!d.failed&&causes[refusal?.cause]?.[0]===1){refusal=null;formState()}else steps();
+   if(asked&&$('apiHelp').hidden)$(editing()?'tlsTest':'apiTest').focus()
+  };
+  if(window.wxAdmin.call('TestServer',{server,certificate},d=>{
+   finish(d);
+   // Même réussi, ce test ne doit pas ressembler à une connexion.
+   notice(d.message,d.failed?'warn':'info')
+  },reason=>finish({failed:true,message:reason}))){testing=key;steps()}
+ }
+ // Le test du serveur affiché, ou de l’adresse saisie quand les réglages sont ouverts.
+ function retry(){
+  if(!active()){problem('Indiquez le nom DNS du serveur.');return}
+  if(editing())trial(typed(),val('tlsCert'),true);else trial(current(),connection?.certificate,true)
+ }
+ // Enregistrer un réglage relit le profil. Aucune connexion n’est lancée.
+ function adopt(params){
+  window.wxAdmin.call('SetupTLS',params,d=>{
+   $('apiPass').value='';$('apiOtp').value='';$('apiRemember').checked=false;
+   info=null;firstVisit=false;panel=null;connectionInfo(d);$('tlsSettings').open=false;probe(true)
+  },problem)
+ }
+ function card(c,own){
+  const box=el('div','cn-card'),row=el('div','actions'),ready=c.ready!==false;
+  const kind=el('small','',ready?authority(c):'Fichier CA à choisir');kind.title=c.certificate||'';
+  box.append(el('strong','',c.source),el('div','mono',c.server),kind);
+  if(c.origin)box.append(el('small','',c.origin));
+  if(c.note)box.append(el('small','cn-note',c.note));
+  const seen=verdict(c.server,c.certificate)||ready&&can('serverTest')&&el('small','','Pas encore testé.');
+  if(seen)box.append(seen);
+  if(own)return box;
+  if(ready&&can('serverTest')){
+   const b=button('Tester la lecture','','outline',()=>trial(c.server,c.certificate));
+   b.dataset.server=c.server;b.dataset.at='test '+keyOf(c.server,c.certificate);row.append(b)
+  }
+  const b=ready?button('Utiliser ce serveur','','outline',()=>adopt({server:c.server,certificate:c.certificate})):
+   button('Choisir le fichier CA…','','outline',()=>{$('tlsServer').value=c.server;$('tlsCert').value='';settings();$('tlsPick').click()});
+  b.dataset.at='use '+keyOf(c.server,c.certificate);row.append(b);box.append(row);
+  return box
+ }
+ function candidates(){
+  const shown=!online()&&can('serverList')?found:null,list=shown?shown.list:[];
+  const used=list.find(c=>c.used&&c.server===connection?.server&&c.certificate===(connection.certificate||''));
+  const others=list.filter(c=>c!==used),open=panel??(!info?.server&&others.length>0);
+  set('cnOrigin',used?.origin||'');hide('cnOrigin',!used?.origin);
+  hide('cnMore',!shown);hide('cnFound',!shown||!open);$('cnMore').setAttribute('aria-expanded',String(!!open));
+  set('cnMore',others.length?'Autres réglages trouvés · '+others.length:'Réglages trouvés sur ce PC');
+  const about=shown?.client,missing=about&&about.state!=='found',page=can('ClientWapt');
+  hide('cnClient',!missing);
+  redraw('cnClient',[missing,about,page],()=>missing?[el('small','',about.text),
+   page&&button('Choisir le client…','','link',()=>{dlg.close();show('ClientWapt')})]:[]);
+  redraw('cnFound',[used,others,shown?.notes,about,others.map(c=>[tests.get(keyOf(c.server,c.certificate)),testing===keyOf(c.server,c.certificate)]),can('serverTest')],()=>[
+   el('small','',others.length?'Utiliser un réglage remplace l’adresse enregistrée par WAPTEXT. Aucune connexion n’est lancée.':
+    used?'Aucun autre serveur trouvé sur ce PC.':'Aucun serveur trouvé sur ce PC. Indiquez son adresse dans « Serveur et certificat ».'),
+   ...others.map(c=>card(c)),...arr(shown?.notes).map(t=>el('small','cn-note',t)),about?.state==='found'&&el('small','',about.text)])
+ }
+ function steps(){
+  const on=online(),known=!!info?.server,busy=!!activeRequest||!!testing,open=editing();
+  const why=reason(),fix=why?.[0]||0;
+  const now=on?0:!known||open?1:fix||back||3;
+  const words={done:'Fait',now:'En cours',fix:'À vérifier',next:'À faire'};
+  for(const n of [1,2,3]){
+   const li=$('cnStep'+n),state=on?'done':n===fix?'fix':n===now?'now':n<now?'done':'next',b=li.querySelector('.cn-title button');
+   li.dataset.state=state;li.querySelector('.cn-title small').textContent=words[state];
+   if(n===now)li.setAttribute('aria-current','step');else li.removeAttribute('aria-current');
+   b.disabled=on||busy||(n>1?!known:!connection)
+  }
+  const manual=!on&&known&&!open&&!connection?.windowsUser;
+  hide('cnMode',!on&&!manual);set('cnMode',on?sessionMode()||'Compte WAPT':manual?'Compte WAPT avec mot de passe.':'');
+  const seal=on?sessionSeal():'';hide('cnCert',!seal);set('cnCert',seal&&seal+'.');
+  const server=current(),certificate=connection?.certificate||'';
+  hide('apiTest',on||open||!server||!connection);
+  redraw('cnTest',[server,certificate,on,open,testing,tests.get(keyOf(server,certificate))],()=>on||open||!server?[]:[verdict(server,certificate)]);
+  // L’adresse saisie devient une carte dès qu’elle a été testée.
+  const entry=typed(),authorities=val('tlsCert'),tried=entry&&(testing===keyOf(entry,authorities)||tests.has(keyOf(entry,authorities)));
+  redraw('cnTyped',[entry,authorities,testing,tests.get(keyOf(entry,authorities))],()=>tried?[card({source:'Adresse saisie',server:entry,certificate:authorities},true)]:[]);
+  candidates();
+  const [text,wanted]=why?refusal.cause==='tls'&&issues[refusal.issue]||why.slice(1):['',''];
+  const usable=wanted.split(' ').filter(id=>id&&(!['ca','address'].includes(id)||connection)&&(id!=='test'||connection&&active()&&can('serverTest'))&&
+   (id!=='found'||can('serverList')&&found?.list.some(c=>!c.used)));
+  set('cnWhy',text);
+  redraw('cnActions',[usable,active()],()=>usable.map(id=>{
+   const b=button(id==='address'&&!active()?'Indiquer l’adresse':gestures[id][0],'','outline',()=>{if(!locked())gestures[id][1]()});
+   b.dataset.at=id;if(id==='test')b.dataset.server=active();return b
+  }));
+  gates()
+ }
+ $('cnStep1').querySelector('button').onclick=()=>{settings();$('tlsServer').focus()};
+ $('cnStep2').querySelector('button').onclick=()=>{settings(false);back=2;steps();$(sso?'apiSso':'apiManual').focus()};
+ $('cnStep3').querySelector('button').onclick=()=>{settings(false);$(sso?'apiSubmit':info?.savedUser===val('apiUser')?'apiOtp':'apiUser').focus()};
+ $('cnStep3').addEventListener('focusin',()=>{if(back){back=0;steps()}});
+ $('apiTest').onclick=$('tlsTest').onclick=retry;
+ $('tlsServer').addEventListener('input',revised);
+ $('cnMore').onclick=()=>{panel=$('cnFound').hidden;steps()};
+ // Lecture passive des réponses natives. Le message d’erreur et la session restent
+ // traités par result, avant ou après ce relevé.
+ bridge?.addEventListener('message',event=>{
+  const r=event.data||{};
+  if(Array.isArray(r.servers?.list))found=r.servers;
+  else if(!['connect','probe'].includes(r.op))return;
+  const refused=r.ok===false&&!!r.cause;
+  if(refused){refusal={cause:r.cause,issue:r.issue,wait:!!r.retryAfter};hold(current(),r.retryAfter)}
+  if(dlg.open){steps();if(refused)reveal()}
+ });
+ // Le relevé affiché survit à la session : l’en-tête ne se dit plus connecté.
+ window.addEventListener('wxStale',()=>{lost=true;badge()});
+ for(const event of ['wxData','wxClear'])window.addEventListener(event,()=>{if(lost){lost=false;badge()}});
+ window.addEventListener('wxMask',()=>{$('apiPass').value='';$('apiOtp').value=''});
  function mode(isSSO){
   if(locked())return;
+  refusal=null;back=0;
   sso=isSSO&&!!connection?.windowsUser;
   $('apiPass').value='';$('apiOtp').value='';$('apiRemember').checked=false;
   $('apiUser').value=sso?connection.windowsUser:(info?.savedUser||connection?.windowsUser||'');
@@ -186,22 +434,21 @@
  $('apiSso').onclick=()=>mode(true);
  $('apiManual').onclick=()=>mode(false);
  $('tlsSettings').ontoggle=()=>{
-  if(dlg.open&&!locked()){
-   const error=$('apiMsg').dataset.kind==='error'?$('apiMsg').textContent:'';
-   formState();if(error)problem(error)
-  }
+  if(dlg.open&&!locked())refresh()
  };
  $('tlsDiscover').onclick=()=>window.wxAdmin.call('DiscoverTLS',{},d=>{
   $('tlsServer').value=d.server||'';$('tlsCert').value=d.certificate||'';setPersonal(d.personal||'',d.personalRemote);
   $('apiMsg').dataset.kind='';
-  set('apiMsg',(d.source||'WAPT')+' · Vérifiez le serveur et le fichier CA avant d’enregistrer.');
+  set('apiMsg',(d.source||'WAPT')+' · Vérifiez le serveur et le fichier CA avant d’enregistrer.');steps()
  },problem);
- $('tlsPick').onclick=()=>window.wxAdmin.call('Certificate',{},d=>{$('tlsCert').value=d.certificate},problem);
- $('tlsDefault').onclick=()=>{$('tlsCert').value=''};
+ $('tlsPick').onclick=()=>window.wxAdmin.call('Certificate',{},d=>{$('tlsCert').value=d.certificate;revised()},problem);
+ $('tlsDefault').onclick=()=>{$('tlsCert').value='';revised()};
+ const sessionMode=()=>['kerb','kerberos'].includes(snapshot?.method)?'Kerberos':snapshot?.method?'Compte WAPT':'';
+ // Présent, absent ou non communiqué. Seul le moteur le sait.
+ const sessionSeal=()=>typeof snapshot?.mtls==='boolean'?'Certificat de session '+(snapshot.mtls?'présent':'absent'):'';
  function authBadge(){
-  if(!snapshot)return '';
-  const mode=['kerb','kerberos'].includes(snapshot.method)?'Kerberos':snapshot.method?'Compte WAPT':'';
-  return [mode,snapshot.mtls?'Certificat de session actif':'',snapshot.serverVersion?'WAPT '+snapshot.serverVersion:'',snapshot.writable===false?'ACL et WADS en lecture seule':''].filter(Boolean).map(s=>' · '+s).join('')
+  if(!online())return '';
+  return [sessionMode(),sessionSeal(),snapshot.serverVersion?'WAPT '+snapshot.serverVersion:'',snapshot.writable===false?'ACL et WADS en lecture seule':''].filter(Boolean).map(s=>' · '+s).join('')
  }
  function setPersonal(path,remote){
   $('tlsPersonal').value=path;
@@ -232,28 +479,28 @@
  dlg.addEventListener('close',()=>{$('logsText').value='';hide('logsText',true);$('logPane').open=false;set('logsHint','');set('logRead','Afficher')});
  $('tlsSave').onclick=()=>{
   if(locked())return;
-  let server=val('tlsServer');
+  const server=typed();
   if(!server){problem('Indiquez le nom DNS du serveur.');return}
-  if(!server.includes('://'))server='https://'+server;
-  window.wxAdmin.call('SetupTLS',{server,certificate:val('tlsCert'),personal:val('tlsPersonal')},d=>{
-   $('apiPass').value='';$('apiOtp').value='';$('apiRemember').checked=false;
-   info=null;firstVisit=false;connectionInfo(d);$('tlsSettings').open=false;probe(true)
-  },problem)
+  adopt({server,certificate:val('tlsCert'),personal:val('tlsPersonal')})
  };
  function badge(){
-  $('apiOpen').classList.toggle('is-online',!!snapshot);
-  set('apiBadge',snapshot?'WAPT connecté':'Connexion WAPT');
-  set('apiAccount',snapshot?snapshot.user+' · '+snapshot.server+authBadge():connection?.windowsUser?'Session Windows ou identifiants du serveur WAPT.':'Identifiants du serveur WAPT.');
-  $('apiOpen').title=snapshot?[snapshot.user,snapshot.server,snapshot.stamp].join(' · '):'Gérer la connexion WAPT'
+  const on=online(),state=on?sessionSeal():'WAPT non connecté';
+  $('apiOpen').classList.toggle('is-online',on);
+  set('apiBadge',on?'WAPT connecté':'Connexion WAPT');
+  set('apiState',state);hide('apiState',!state);
+  if(!on)$('apiState').append(el('span','wide',' · lecture locale uniquement'));
+  $('apiOpen').setAttribute('aria-label',$('apiBadge').textContent+(state?'. '+$('apiState').textContent:''));
+  set('apiAccount',on?snapshot.user+' · '+snapshot.server+authBadge():connection?.windowsUser?'Session Windows ou identifiants du serveur WAPT.':'Identifiants du serveur WAPT.');
+  $('apiOpen').title=on?[snapshot.user,snapshot.server,snapshot.stamp].join(' · '):'Gérer la connexion WAPT'
  }
  function dialog(){
   formState();if(!dlg.open)dlg.showModal();
-  if(!snapshot&&!activeRequest){$('apiUser').value=sso?connection.windowsUser:(info?.savedUser||connection?.windowsUser||'');$(sso&&info?.server?'apiSubmit':info?.savedUser?'apiOtp':'apiUser').focus()}
+  if(!online()&&!activeRequest){$('apiUser').value=sso?connection.windowsUser:(info?.savedUser||connection?.windowsUser||'');$(sso&&info?.server?'apiSubmit':info?.savedUser?'apiOtp':'apiUser').focus()}
  }
  function probe(visible=true){
   probed=true;
   if(visible)dialog();
-  request('probe','',data=>{
+  const sent=request('probe','',data=>{
    info=data;
    if(connection&&data.windowsUser){
     // L’origine et le certificat viennent du profil relu. Le mode choisi reste en place.
@@ -265,14 +512,18 @@
     firstVisit=false;
     login(true,true)
    }else if(!snapshot)notice('Serveur WAPT détecté. Connectez-vous pour charger les postes.')
-  })
+  });
+  if(sent){refusal=null;if(dlg.open)steps()}
  }
  function manage(){
   if(locked())return;
-  if(info||snapshot)dialog();else probe(true)
+  if(info||online())dialog();else probe(true)
  }
  function login(saved,automatic=false){
+  // Un test ou une lecture en cours ne doit pas effacer le mot de passe saisi.
+  if(locked())return;
   if(!info?.server){probe(true);return}
+  if(left(info.server)){gates();return}
   const fields=sso?{user:connection.windowsUser,server:info.server,sso:true}:{server:info.server,user:saved?info.savedUser:val('apiUser'),password:saved?'':$('apiPass').value,
     otp:automatic?'':val('apiOtp'),saved,remember:!saved&&check('apiRemember')};
   if(!sso&&!saved&&(!fields.user||!fields.password)){set('apiMsg','Saisissez un compte WAPT et son mot de passe.');return}
@@ -280,13 +531,14 @@
   const remember=saved||fields.remember;
   const stored=info.savedUser;
   try{
-   request('connect','',data=>{
+   const sent=request('connect','',data=>{
     info={server:data.server,savedUser:sso?stored:remember?data.user:''};
     if(dlg.open)dlg.close();
     const next=afterLogin;afterLogin=null;
     reportsDue=reportDirectory&&window.wxFeatures?.can('reports')!==false;
     if(next)next(data)
-   },fields)
+   },fields);
+   if(sent){refusal=null;back=0;if(dlg.open)steps()}
   }finally{fields.password='';fields.otp=''}
  }
  function clearSession(){
@@ -539,7 +791,7 @@
  $('apiCancel').onclick=()=>$('stop').click();
  $('stop').addEventListener('click',()=>{if(activeRequest)stopping=true});
  dlg.oncancel=e=>{if(locked())e.preventDefault()};
- dlg.onclose=()=>{$('tlsSettings').open=false;$('apiPass').value='';$('apiOtp').value='';afterLogin=null};
+ dlg.onclose=()=>{refusal=null;panel=null;back=0;$('tlsSettings').open=false;$('apiPass').value='';$('apiOtp').value='';afterLogin=null};
  dlg.onkeydown=e=>{if(!locked()&&e.key==='Enter'&&e.target.tagName==='INPUT'){e.preventDefault();if($('tlsSettings').open){$('tlsSave').click();return}login(!sso&&!val('apiPass')&&!!info?.savedUser&&info.savedUser===val('apiUser'))}};
  $('viewServer').onclick=()=>livePanel(false);$('viewWindows').onclick=()=>livePanel(true);
  $('autoRefresh').onchange=()=>{

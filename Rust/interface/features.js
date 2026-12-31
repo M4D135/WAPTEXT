@@ -131,6 +131,8 @@
   ['Serveur WAPT','build','Construction et signature','[data-package-action=build]','BuildWapt'],
   ['Serveur WAPT','sign','Signature d’une archive','#native,#hrsSign,[data-package-action=sign]','SignWapt'],
   ['Serveur WAPT','upload','Publication d’une archive','[data-package-action=upload]','UploadWapt'],
+  ['Configuration','serverTest','Test de lecture d’un serveur sans session','#apiTest,#tlsTest','Admin.TestServer'],
+  ['Configuration','serverList','Serveurs trouvés sur ce PC','#cnMore,#cnFound,#cnClient,#cnOrigin',''],
   ['Configuration','privileges','Détail des privilèges','#accessPrivileges,#accessRights,#accessWaptRights,#Annuaire .ad-delegation'],
   ['Configuration','profiles','Création et modification des profils','#addProfile,#saveAccount,#accessScopes,#accessLogin','SaveAccount'],
   ['Configuration','siteImport','Import des sites','[data-op=importPlaces]','Studio.importPlaces'],

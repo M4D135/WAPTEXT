@@ -745,8 +745,8 @@ impl Session {
         let inventory = v["action"] == "Api" && matches!(string(&v["op"]), "connect" | "hosts");
         let opening = v["action"] == "Api" && matches!(string(&v["op"]), "connect" | "probe");
         let sso = v["sso"] == true;
-        let listing =
-            v["servers"] == true && matches!(string(&v["op"]), "probe" | "DiscoverTLS");
+        let op = string(&v["op"]).to_owned();
+        let listing = v["servers"] == true && matches!(op.as_str(), "probe" | "DiscoverTLS");
         crate::http::cause::forget();
         let action = string(&v["action"]).to_owned();
         flag.store(1, Ordering::SeqCst);
@@ -828,6 +828,10 @@ impl Session {
                 reply
             }
         };
+        // La page distingue ainsi une ouverture de toute autre lecture WAPT.
+        if opening {
+            reply["op"] = json!(op);
+        }
         // Les réglages trouvés aident autant après un échec qu’après une réussite.
         if listing {
             reply["servers"] = profile::servers();
