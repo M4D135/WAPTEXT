@@ -3,7 +3,7 @@
  // Aperçu d’un poste à droite du tableau, et sa référence en une ligne. Tout vient du relevé déjà lu : changer de
  // ligne ne demande rien au serveur ni au poste, même pendant une autre lecture.
  const screen=window.wxPostes?.screen;if(!screen)return;
- const {champs,grid,split,starred,secret}=screen,{node,box,identified,action}=window.wxFiltres.ui,format=window.wxFormat;
+ const {champs,grid,split,starred,secret,identity}=screen,{node,box,identified,action}=window.wxFiltres.ui,format=window.wxFormat;
  const clean=v=>String(v??'').trim(),can=key=>window.wxFeatures?.can(key)!==false;
  const WIDTH=320,NARROW=860,ROOM=400;
  document.head.append(node('style','',[
@@ -17,11 +17,10 @@
  ].join('\n')));
 
  // --- Référence : « Nom · UUID · Site AA », sans adresse ni emplacement d’annuaire
- const id=v=>clean(v).toLowerCase().replace(/^\{(.*)\}$/,'$1');
  // Un UUID absent, illisible ou porté par deux fiches ne désigne aucun poste avec certitude.
  function sure(host){
-  const data=window.wxSource.current(),own=id(host.uuid);
-  return !!own&&!!data&&!window.wxUuid.audit(data).all.some(h=>h===host||id(h.uuid)===own)
+  const data=window.wxSource.current(),own=identity(host);
+  return !!own&&!!data&&!window.wxUuid.audit(data).all.some(h=>h===host||identity(h)===own)
  }
  function reference(host){
   const site=clean(host.businessSite??host.site);
@@ -129,7 +128,7 @@
   if('active' in what){if(what.active){row=what.active;draw()}return}
   if(what.load){
    // Les fiches relues sont d’autres objets. Seul un UUID sûr désigne encore le même poste.
-   const own=row&&id(row.uuid);row=screen.rows().includes(row)?row:own&&screen.rows().find(r=>id(r.uuid)===own&&!screen.issue(r))||null;show();return
+   const own=row&&identity(row);row=screen.rows().includes(row)?row:own&&screen.rows().find(r=>identity(r)===own&&!screen.issue(r))||null;show();return
   }
   // Écarté par un filtre. Une ligne d’un relevé remplacé attend, elle, d’être retrouvée par son UUID.
   if(what.filter&&row&&screen.rows().includes(row)&&!screen.view().includes(row))row=null;

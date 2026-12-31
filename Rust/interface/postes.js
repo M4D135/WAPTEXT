@@ -717,7 +717,7 @@
    window.show(destination);return true
   },
   // Ce que partagent les modules de cet écran : vues enregistrées, aperçu, favoris.
-  screen:Object.freeze({champs,filters,grid,desk,split,banner,results,tools,cells,shown,first,starred,secret,above:n=>above.observe(n),
+  screen:Object.freeze({champs,filters,grid,desk,split,banner,results,tools,cells,shown,first,starred,secret,identity,above:n=>above.observe(n),
    // Les favoris ont changé : même liste, autre ordre.
    again(){grid.setView(filtered,{keep:true});filtered=grid.view},
    watch:fn=>watchers.push(fn),tell,rows:()=>rows,view:()=>filtered,scope:()=>scope,snapshot:()=>snapshot,issue:r=>identities?.reasons.get(r.host)||'',

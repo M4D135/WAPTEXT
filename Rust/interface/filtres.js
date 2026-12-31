@@ -233,7 +233,7 @@
    const focused=document.activeElement?.closest?.('#machineExamples button')?.dataset.query;
    examples.replaceChildren(...samples().map(([text,title])=>{
     const {conditions,error,need}=engine.read(text),found=error?null:result.items.filter(engine.matcher(conditions)).length;
-    if(need==='extended')return null;
+    if(need)return null;
     const b=action('','','','',()=>set(engine.add(typed,text))),words=b.firstElementChild;
     words.append(title,node('code','',text));b.append(node('strong','',found===null?'–':num(found)));b.dataset.query=text;
     b.title=error||'Ajoute ce critère. '+hosts(found)+' dans la liste actuelle.';

@@ -207,10 +207,14 @@
   }
   return {op:'has',value:raw,detail:'contient '+raw,test:r=>texts(r).some(t=>t.includes(rest))}
  }
+ // Un poste dont la mesure manque ne prouve rien : « sauf ce groupe » ne le retient pas, seul [absent] le retrouve.
+ const proof=(f,parts)=>f.measured&&parts.some(p=>p.op!=='absent'&&p.op!=='present')?f.measured:()=>true;
  // Un point d’exclamation écarte une seule des valeurs d’un critère, le signe moins l’écarte en entier.
  function one(f,chars){
   const flip=chars.length>1&&chars[0][0]==='!'&&!chars[0][1],part=single(f,flip?chars.slice(1):chars);
-  return part.error||!flip?part:{...part,flip,detail:'sauf '+part.detail,test:(r,t)=>!part.test(r,t)}
+  if(part.error||!flip)return part;
+  const sure=proof(f,[part]);
+  return {...part,flip,detail:'sauf '+part.detail,test:(r,t)=>!part.test(r,t)&&sure(r)}
  }
 
  // Mille valeurs cochées dans une colonne se cherchent dans un ensemble, pas une à une.
@@ -240,7 +244,7 @@
     const parts=[];
     for(const item of list){const part=one(f,item);if(part.error)return part;parts.push(part)}
     return {...base,title:f.title,detail:parts.map(p=>p.detail).join(' ou '),parts:parts.map(({op,value,flip=false})=>({op,value,flip})),
-     test:any(parts)}
+     test:any(parts),sure:proof(f,parts)}
    }
    if(chars.some(c=>c[0]==='|'&&!c[1])||wild(chars)){
     const list=choices(chars),shown=list.map(c=>text(c).trim()),plain=v=>fold(v).replace(/\.$/,'');
@@ -265,7 +269,7 @@
    }
    return {conditions,error:'',need:''}
   }
-  const hit=(c,r,t)=>c.exclude!==c.test(r,t);
+  const hit=(c,r,t)=>c.exclude?!c.test(r,t)&&(!c.sure||c.sure(r)):c.test(r,t);
   // L’instant est fixé une fois : une même liste ne change pas pendant son propre calcul.
   function matcher(conditions,at=now()){return r=>conditions.every(c=>hit(c,r,at))}
   // Les lignes retenues et, pour chaque critère, combien il en garde seul et combien reviendraient sans lui.

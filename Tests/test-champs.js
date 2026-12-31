@@ -53,13 +53,17 @@ assert.equal(conflict(account(['connected','a'],['connected','b'])),false);asser
 
 // Relevé étendu : non lu, il le dit. Lu, il répond. Une identité partagée ne reçoit la mesure de personne.
 for(const q of ['disque:[plein]','disque:<10go','demarrage:>30j','redemarrage:[attendu]','groupe:base','groupead:postes'])assert.deepEqual([refused(q).need,/n’a pas été lu/.test(refused(q).error)],['extended',true],q);
+assert.deepEqual([refused('logiciel:7-zip').need,/^Les logiciels de tout le parc ne sont pas lus/.test(refused('logiciel:7-zip').error)],['software',true]);
 const GIB=2**30,shared=rows.find(r=>r.uuid.startsWith('20000000')),data={
- [rows[0].uuid]:{drives:[{name:'C:',system:true,size:200*GIB,free:4*GIB}],boot:'2026-10-01T08:00:00',pending:['paquet'],groups:['base','bureau'],adGroups:['Postes standards']},
+ [rows[0].uuid]:{drives:[{name:'C:',system:true,size:200*GIB,free:4*GIB}],boot:'2026-10-01T08:00:00',pending:['paquet'],groups:['base','bureau'],adGroups:['Postes standards'],software:['7-Zip','Firefox']},
  [rows[1].uuid]:{drives:[{name:'C:',system:true,size:200*GIB,free:90*GIB}],boot:'2026-12-29T08:00:00',pending:false,groups:['base'],adGroups:[]},
  [shared.uuid]:{drives:[{name:'C:',system:true,size:200*GIB,free:GIB}],pending:true}};
 let report={at:NOW,data:id=>data[id]||null};
 const wide=create({now,wide:()=>report}),list=wide.load(hosts),ask=q=>{const {conditions,error}=wide.engine.read(q);assert.equal(error,'',q);return list.filter(wide.engine.matcher(conditions)).map(r=>r.index)};
 assert.deepEqual([ask('disque:[plein]'),ask('disque:<10go'),ask('disque:>=50gio'),ask('demarrage:>30j'),ask('redemarrage:[attendu]'),ask('groupe:base'),ask('groupe:bureau'),ask('groupead:"postes standards"')],[[0],[0],[1],[0],[0],[0,1],[0],[0]]);
+assert.deepEqual([ask('logiciel:7-zip'),ask('logiciel:[absent]').length],[[0],rows.length-1]);
+// Un poste non mesuré ne prouve rien : ni « sauf ce groupe », ni « disque sain ». [absent] le retrouve.
+assert.deepEqual([ask('-groupe:bureau'),ask('groupe:!bureau'),ask('-groupe:compta'),ask('-disque:[plein]'),ask('-logiciel:vlc'),ask('-groupe:[present]').length],[[1],[1],[0,1],[1],[0],rows.length-2]);
 assert.equal(wide.measure(list[shared.index]),null);assert.equal(wide.wideAt(),NOW);
 report=null;wide.refresh();assert.match(wide.engine.read('disque:[plein]').error,/n’a pas été lu/);
 report={at:NOW,data:()=>({})};wide.refresh();assert.match(wide.engine.read('disque:[plein]').error,/ne donne pas/);
