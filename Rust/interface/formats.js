@@ -121,8 +121,21 @@
   return el
  }
  // « il y a 3 h » reste vrai sans relire le serveur. Seules les dates affichées sont réécrites.
- const live=new WeakMap();
- function tick(){for(const el of document.querySelectorAll('time.wx-when')){const v=live.get(el);if(v){const t=date(...v);if(el.textContent!==t)el.textContent=t}}}
+ const live=new WeakMap(),reads=new WeakMap();
+ function tick(){
+  for(const el of document.querySelectorAll('time.wx-when')){const v=live.get(el);if(v){const t=date(...v);if(el.textContent!==t)el.textContent=t}}
+  for(const el of document.querySelectorAll('time.wx-read'))if(reads.has(el))stamp(el)
+ }
+ // Une lecture directe ne vaut que pour son heure. Après dix minutes, elle le dit d’elle-même.
+ function stamp(el){
+  const [at,note]=reads.get(el),old=Date.now()-at>600000,t='Lu à '+timeFmt.format(at)+(old?' · ancien':'')+(note?', '+note:'');
+  if(el.textContent!==t)el.textContent=t;
+  el.dataset.old=String(old)
+ }
+ function readNode(at,note=''){
+  const el=document.createElement('time');el.className='wx-read';el.dateTime=new Date(at).toISOString();
+  reads.set(el,[at,note]);stamp(el);return el
+ }
  if(typeof document!=='undefined'&&document.querySelectorAll)setInterval(()=>{if(!document.hidden)tick()},60000);
  const entry=(text,tone)=>[text,tone,true];
  const badCodes=['ERROR','ERRORS','FAILED','FAILURE','KO','CRITICAL','INSTALL-ERROR','UPGRADE-ERROR'];
@@ -211,5 +224,5 @@
   const text=v>=99.95?number(v,0):number(v,1).replace(/,0$/,'');
   return text+' '+units[i]
  }
- window.wxFormat=Object.freeze({instant,date,age,title,dateNode,tick,state,stateNode,number,plural,bytes})
+ window.wxFormat=Object.freeze({instant,date,age,title,dateNode,readNode,tick,state,stateNode,number,plural,bytes})
 })();

@@ -86,7 +86,7 @@ fn validate_choice(kind: &str, name: &str) -> bool {
         "client" => lower == "wapt-get.exe",
         "masterJson" => lower == "waptext-master.json",
         "masterZip" => lower == "waptext-configuration.zip",
-        "sitesJson" | "adJson" | "linksJson" | "indexJson" | "displayJson" => {
+        "sitesJson" | "adJson" | "linksJson" | "indexJson" | "displayJson" | "hostJson" => {
             ext == Some("json") && lower.len() > 5
         }
         "ini" => lower == "waptserver.ini",
@@ -528,6 +528,7 @@ mod win {
                 | "linksJson"
                 | "indexJson"
                 | "displayJson"
+                | "hostJson"
                 | "pptx"
                 | "xlsx"
                 | "csv"
@@ -572,6 +573,7 @@ mod win {
             "linksJson" => (w!("Exporter les affectations privées"), w!("*.json")),
             "adJson" => (w!("Exporter la bibliothèque d’annuaire"), w!("*.json")),
             "displayJson" => (w!("Exporter les réglages"), w!("*.json")),
+            "hostJson" => (w!("Enregistrer la copie de la fiche"), w!("*.json")),
             "pack" => (w!("Choisissez le dossier de destination"), w!("*")),
             "hours" => (
                 w!("Dossier de création du paquet horaire WAPT non signé"),
@@ -622,6 +624,7 @@ mod win {
                 "linksJson" => (w!("json"), w!("WAPTEXT-Affectations.json")),
                 "adJson" => (w!("json"), w!("WAPTEXT-Annuaire.json")),
                 "displayJson" => (w!("json"), w!("WAPTEXT-Affichage.json")),
+                "hostJson" => (w!("json"), w!("WAPTEXT-Fiche.json")),
                 "text" => (w!("txt"), w!("WAPTEXT.txt")),
                 "fleet" => (w!("csv"), w!("Parc-WAPTEXT.csv")),
                 _ => (w!("csv"), w!("Postes-WADS.csv")),
@@ -652,6 +655,7 @@ mod win {
                 | "linksJson"
                 | "indexJson"
                 | "displayJson"
+                | "hostJson"
                 | "pptx"
                 | "xlsx"
                 | "csv"
@@ -726,6 +730,7 @@ mod win {
                         | "linksJson"
                         | "indexJson"
                         | "displayJson"
+                        | "hostJson"
                         | "pptx"
                         | "xlsx"
                         | "csv"
@@ -793,6 +798,7 @@ mod win {
                 | "linksJson"
                 | "indexJson"
                 | "displayJson"
+                | "hostJson"
                 | "pptx"
                 | "xlsx"
                 | "csv"

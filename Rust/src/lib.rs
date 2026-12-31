@@ -26,6 +26,7 @@ mod domenia;
 mod effects;
 mod enterprise;
 mod garde;
+mod gestures;
 mod http;
 mod imaging;
 mod insights;
@@ -252,7 +253,7 @@ fn route(raw: &str) -> Route {
         "Api" => match string(&v["op"]) {
             "probe" | "connect" | "hosts" | "apply" | "catalog" | "package" | "host" | "inventory"
             | "tracking" | "tasks" | "reports" | "equipment" | "agentUsers" | "server"
-            | "software" | "updates" => (),
+            | "software" | "updates" | "wakeInfo" => (),
             "report" => {
                 let arg = string(&v["arg"]);
                 if arg.is_empty()
@@ -281,7 +282,9 @@ fn route(raw: &str) -> Route {
         | "CopyLaps" | "Fleet" | "Names" | "Network" | "Ping" | "Service" | "StartService"
         | "RestartService" | "Cache" | "Journaux" | "OpenLogs" | "OpenCache" | "Share" | "Laps"
         | "FindOU" | "Move" | "FindName" | "Rename" | "Restart" | "Diagnostic" | "Decision"
-        | "ResetLaps" | "DirectoryCard" | "Studio" | "ReadOnly" | "Mask" => (),
+        | "ResetLaps" | "DirectoryCard" | "Studio" | "ReadOnly" | "Mask" | "QuickCheck"
+        | "Protection" | "Profiles" | "Crashes" | "PingBatch" | "RemoteAssist" | "RemoteDesktop"
+        | "PurgeCache" => (),
         _ => return reject(op, "Action indisponible."),
     }
     Route::Native(v)

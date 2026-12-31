@@ -41,6 +41,10 @@ enum Operation {
     Restart,
     StartService,
     RestartService,
+    PurgeCache,
+    Wake,
+    Scan,
+    RemoveHost,
     Menu,
     Restore,
     Upload,
@@ -54,6 +58,7 @@ impl Operation {
             "Restart" => Self::Restart,
             "StartService" => Self::StartService,
             "RestartService" => Self::RestartService,
+            "PurgeCache" => Self::PurgeCache,
             "ApplyMenu" => Self::Menu,
             "RestoreMenu" => Self::Restore,
             "UploadWapt" => Self::Upload,
@@ -87,6 +92,9 @@ impl Operation {
                 "DeployConfirm" => Self::Deploy,
                 "PermissionsApply" => Self::Rights,
                 "ImagingConfirm" => Self::Imaging,
+                "wake" => Self::Wake,
+                "wuaScan" => Self::Scan,
+                "removeHost" => Self::RemoveHost,
                 _ => return None,
             },
             _ => return None,
@@ -115,8 +123,16 @@ impl Operation {
             | Self::GroupRemove
             | Self::PasswordChange
             | Self::PasswordReset => "directory",
-            Self::Deploy | Self::Imaging | Self::Rights | Self::Upload => "server",
-            Self::StartService | Self::RestartService | Self::Restart => "remote",
+            Self::Deploy
+            | Self::Imaging
+            | Self::Rights
+            | Self::Upload
+            | Self::Wake
+            | Self::Scan
+            | Self::RemoveHost => "server",
+            Self::StartService | Self::RestartService | Self::Restart | Self::PurgeCache => {
+                "remote"
+            }
             Self::Menu | Self::Restore => "local",
         }
     }
@@ -149,6 +165,10 @@ impl Operation {
             Self::Restart => "Redémarrage du poste",
             Self::StartService => "Démarrage du service",
             Self::RestartService => "Redémarrage du service",
+            Self::PurgeCache => "Vidage du cache WAPT",
+            Self::Wake => "Réveil du poste",
+            Self::Scan => "Recherche Windows Update",
+            Self::RemoveHost => "Retrait de la fiche WAPT",
             Self::Menu => "Mise à jour du menu",
             Self::Restore => "Restauration du menu",
             Self::Upload => "Publication du paquet",
@@ -176,6 +196,10 @@ impl Operation {
             Self::StartService | Self::RestartService => {
                 "Contrôler l’état du service et la dernière remontée de l’agent."
             }
+            Self::PurgeCache => "Relire le cache du poste. Les paquets utiles sont repris par l’agent.",
+            Self::Wake => "Tester la connexion du poste et relire son dernier contact WAPT.",
+            Self::Scan => "Relire les correctifs du poste dans quelques minutes.",
+            Self::RemoveHost => "Actualiser le parc et vérifier que la fiche n’y est plus.",
             Self::Menu | Self::Restore => "Contrôler le menu au prochain lancement de la console.",
             Self::Upload => "Actualiser le dépôt et comparer le paquet et sa version.",
         }
@@ -395,6 +419,19 @@ fn classify(op: Operation, data: Option<&Value>) -> (Outcome, String) {
             ) =>
         {
             (Verified, "Service WAPT observé en fonctionnement.")
+        }
+        PurgeCache if d["complete"] == true && d["left"]["count"] == 0 => {
+            (Verified, "Cache vidé et volume relu.")
+        }
+        PurgeCache if d["removed"].is_u64() => {
+            (Partial, "Paquets supprimés en partie. Cache à relire.")
+        }
+        // La réponse du serveur ne prouve que la transmission.
+        Wake | Scan if d["sent"] == true => {
+            (Sent, "Demande acceptée par WAPT. Résultat à vérifier.")
+        }
+        RemoveHost if d["sent"] == true && d["verified"] == true => {
+            (Verified, "Retrait accepté et absence de la fiche relue.")
         }
         Menu | Restore if d["applied"] == true && d["changed"] == true => {
             (Verified, "Configuration locale mise à jour et sauvegardée.")

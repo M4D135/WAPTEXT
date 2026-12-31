@@ -119,14 +119,16 @@
   send(save?'AtelierSave':'AtelierCopy',{text},save?'Enregistrement…':'Copie…')
  }
  function output(panel){
-  const heading=node('h3'),pre=node('pre','panel-log'),error=box('note warning');
+  const heading=node('h3'),pre=node('pre','panel-log'),error=box('note warning'),extra=box('stack');
   const buttons=box('actions',btn('Copier','outline',()=>transfer(pre.textContent),'copy'),
     btn('Enregistrer…','outline',()=>transfer(pre.textContent,true),'download'));
-  const root=box('card',box('between',heading,buttons),pre,error);
+  const root=box('card',box('between',heading,buttons),pre,error,extra);
   root.hidden=true;pre.tabIndex=0;panel.append(root);
   return {
-   clear(){root.hidden=true;pre.textContent='';note(error)},
-   show(label,text,reason){heading.textContent=label;pre.textContent=text;pre.hidden=buttons.hidden=!text;
+   clear(){root.hidden=true;pre.textContent='';note(error);extra.replaceChildren()},
+   // L’heure de la lecture suit le titre. Un complément lisible se place sous le compte rendu.
+   more(at,...nodes){if(at)heading.append(' · ',window.wxFormat.readNode(at));extra.replaceChildren(...nodes.filter(Boolean))},
+   show(label,text,reason){heading.textContent=label;extra.replaceChildren();pre.textContent=text;pre.hidden=buttons.hidden=!text;
     note(error,reason,true);root.hidden=false;pre.scrollTop=0},
    // Un échec n’efface pas le compte rendu déjà affiché.
    fail(label,reason){
@@ -166,8 +168,9 @@
    if(!window.send('Diagnostic',{target:pc,kind},{prompt:label+'…',drop:()=>press(before),reply(r,asked){
     const data=r.data||{},text=r.ok&&typeof data.text==='string'?data.text:'';
     const message=r.ok?data.message||(text?'Compte rendu disponible.':'Aucun résultat disponible.'):r.error||'Opération interrompue.';
-    if(text)diagnostic.show(label,text,'');
-    else{press(before);diagnostic.fail(label,message)}
+    const detour=asked.stopping?'':window.wxPanneau.tried(pc,!!text);
+    if(text){diagnostic.show(label,text,'');diagnostic.more(Date.now(),kind==='Materiel'&&window.wxOutils?.graphics(pc,data.graphics))}
+    else{press(before);diagnostic.fail(label,message);diagnostic.more(0,detour)}
     notice(message,text?'ok':r.ok||asked.stopping?'warn':'error')
    }}))return;
    press(b)

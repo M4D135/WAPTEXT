@@ -31,6 +31,7 @@ pub(crate) const WAPT: &[&str] = &[
     "server",
     "software",
     "updates",
+    "wakeInfo",
 ];
 /// Actions qui lisent un poste ou la fiche d’un ordinateur.
 pub(crate) const POSTE: &[&str] = &[
@@ -43,6 +44,11 @@ pub(crate) const POSTE: &[&str] = &[
     "Diagnostic",
     "LiveHardware",
     "DirectoryCard",
+    "QuickCheck",
+    "Protection",
+    "Profiles",
+    "Crashes",
+    "PingBatch",
 ];
 /// Écritures de l’annuaire. Chacune ouvre une confirmation.
 pub(crate) const CONFIRMATIONS: &[&str] = &[
@@ -158,6 +164,7 @@ mod tests {
             "Init", "Decision", "ApiLogout", "Admin", "UseAccount", "SaveAccount", "Laps",
             "CopyLaps", "FindOU", "Move", "Rename", "Restart", "StartService", "RestartService",
             "SaveStyle", "OpenLogs", "OpenCache", "Share", "Console", "ExportFleet", "Autre",
+            "RemoteAssist", "RemoteDesktop", "PurgeCache",
         ] {
             assert_eq!(voie(&json!({"action":action})), Voie::Exclusive, "{action}");
         }

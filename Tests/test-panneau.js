@@ -2,6 +2,11 @@
 // Panneau commun des gestes sur un poste : lecture datée, envoi confirmé, registre des gestes. Tout est fictif.
 const {chromium}=require('playwright'),assert=require('node:assert/strict'),{start}=require('./natif-lectures.js');
 const HOST='pc-lab-0001.wxdemo.local',OTHER='pc-lab-0002.wxdemo.local';
+// Les panneaux livrés sont éteints par leurs cases : l’essai ne porte que sur ceux déclarés ici.
+const quiet=page=>page.evaluate(()=>{
+ const own=wxGestes.all().filter(g=>wxPanneau.panels().includes(g.id)).flatMap(g=>g.features).filter(key=>key!=='Toolbox');
+ window.dispatchEvent(new CustomEvent('wxPrefs',{detail:{disabled:[...new Set(own)]}}))
+});
 // Un geste de démonstration : il lit des services et en relance un.
 const declare=page=>page.evaluate(()=>{
  const P=wxPanneau;
@@ -21,15 +26,15 @@ const SERVICES=[{name:'Spooler',age:3},{name:'W32Time',age:null,why:'Ce service 
  try{
   const t=await start(browser,{viewport:{width:1366,height:768},clock:true}),{page}=t;
   const settle=()=>page.clock.runFor(120),card=q=>t.text('#pn-essai '+q);
-  // Sans geste déclaré, ni onglet ni entrée de menu.
-  await page.evaluate(()=>show('Toolbox'));
+  // Sans aucun panneau allumé, ni onglet ni entrée de menu.
+  await page.evaluate(()=>show('Toolbox'));await quiet(page);await settle();
   assert.equal(await page.isVisible('#at-poste-tab'),false);
   assert.equal(await page.evaluate(()=>wxGestes.of('host',{name:'X'}).some(g=>g.id==='panels')),false);
   await declare(page);await settle();
   assert.equal(await page.isVisible('#at-poste-tab'),true);
   await page.focus('#at-diagnostic-tab');await page.keyboard.press('ArrowRight');
   assert.equal(await page.getAttribute('#at-poste-tab','aria-selected'),'true');
-  assert.deepEqual(await page.locator('.pn-grid button').allInnerTexts(),['Services Windows','Sessions ouvertes']);
+  assert.deepEqual(await page.locator('.pn-grid button:not([hidden])').allInnerTexts(),['Services Windows','Sessions ouvertes']);
 
   // Sans poste, rien ne part.
   await t.click('[data-panneau=essai]');await settle();
@@ -118,7 +123,7 @@ const SERVICES=[{name:'Spooler',age:3},{name:'W32Time',age:null,why:'Ce service 
   await t.end();
 
   for(const [name,options] of [['petit-sombre',{viewport:{width:900,height:600},theme:'dark',style:{theme:'dark'}}],['petit-clair',{viewport:{width:900,height:600}}]]){
-   const s=await start(browser,options);await declare(s.page);
+   const s=await start(browser,options);await quiet(s.page);await declare(s.page);
    await s.page.evaluate(name=>wxPanneau.open('essai',wxSource.current().hosts.find(h=>h.fqdn===name)),HOST);
    await s.answer('Diagnostic',{services:SERVICES});
    assert.equal(await s.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,name);

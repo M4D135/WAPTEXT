@@ -314,7 +314,7 @@ mod smb {
             check(stop)?;
             let entry = entry.map_err(|e| io_error(path, e))?;
             let filename = entry.file_name().to_string_lossy().into_owned();
-            if cache && !filename.to_ascii_lowercase().ends_with(".wapt") {
+            if cache && !cache::package(&filename) {
                 continue;
             }
             let md = entry.metadata().map_err(|e| io_error(path, e))?;

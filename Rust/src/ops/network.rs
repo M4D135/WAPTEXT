@@ -186,7 +186,8 @@ fn pool(list: &[Target], first: Vec<Value>, stop: Stop<'_>, progress: Progress<'
         send(&mut fresh, &mut done, false);
     }
     let stopped = done < total;
-    json!({"done":done,"total":total,"stopped":stopped,"message":if stopped {format!("Test interrompu · {done} poste(s) testé(s) sur {total}.")} else {format!("Test terminé · {total} poste(s).")}})
+    let s = |n: usize| if n > 1 { "s" } else { "" };
+    json!({"done":done,"total":total,"stopped":stopped,"message":if stopped {format!("Test interrompu · {done} poste{0} testé{0} sur {total}.", s(done))} else {format!("Test terminé · {total} poste{0} testé{0}.", s(total))}})
 }
 pub(super) fn sweep(v: &Value, stop: Stop<'_>, progress: Progress<'_>) -> Res<Value> {
     let local = local_names();

@@ -39,11 +39,11 @@ mod campaign;
 #[cfg(any(windows, test))]
 mod direct;
 #[cfg(any(windows, test))]
+mod fiche;
+#[cfg(any(windows, test))]
 mod lecture;
 #[cfg(all(test, not(windows)))]
 mod opening_tests;
-#[allow(dead_code)] // Branché avec « Agir sur le poste » et « Connaître le parc ».
-mod gestures;
 mod receipts;
 mod task_signature;
 use crate::controller::Ecran;
@@ -160,6 +160,8 @@ pub struct Session {
     ordre: u64,
     recent: u64,
     purge: Option<direct::Purge>,
+    /// Réveil, recherche Windows Update et retrait d’une fiche.
+    fiche: fiche::Fiche,
     /// Reçus des envois directs coupés dans les réglages. Le contrôleur le
     /// réécrit avant chaque demande.
     pub(crate) sends_off: bool,
@@ -241,6 +243,7 @@ impl Session {
     /// l’avancement de la campagne restent lisibles.
     pub(crate) fn cancel_plans(&mut self) {
         self.pending = None;
+        self.fiche.cancel();
         self.permissions.cancel();
         self.imaging.cancel();
     }
@@ -492,6 +495,7 @@ impl Session {
         data["mtls"] = json!(client.mtls);
         data["serverVersion"] = json!(client.version);
         data["writable"] = json!(client.writable);
+        data["gestures"] = json!(client.gestures);
         self.check()?;
         if op == "connect" {
             if input["saved"] != true && input["sso"] != true {
@@ -520,6 +524,9 @@ impl Session {
         }
         if op == "inventory" && actuel {
             crate::queries::hardware::remember(&mut self.hosts, &data);
+        }
+        if op == "wakeInfo" && actuel {
+            self.fiche.woke(&data);
         }
         if let Some(index) = agent_target {
             if let Err(e) = self.remember_agent(index, &mut data) {
@@ -827,6 +834,8 @@ impl Session {
             };
         }
         match op {
+            "wake" | "wuaScan" | "removeHost" => self.envoyer(v, &stop),
+            "HostCopy" => self.copier(v, &stop),
             "Acl" => Ok(acl::audit(&self.rights, string(&v["profile"]))),
             "WadsPrepare" => wads::prepare(&selected(v, &self.hosts)?),
             "WadsSave" => {
@@ -929,7 +938,8 @@ impl Session {
             "Certificate" => "ca",
             "TestServer" => "server_test",
             "reports" => "report",
-            "tracking" | "tasks" | "agentUsers" => "host",
+            "tracking" | "tasks" | "agentUsers" | "wakeInfo" | "wake" | "wuaScan"
+            | "removeHost" | "HostCopy" => "host",
             "CampaignPreview" | "CampaignRead" | "CampaignPrepare" | "Deploy" | "DeployConfirm" => {
                 "deployment"
             }
@@ -983,9 +993,16 @@ impl Session {
             }
             _ => self.admin(&v, stopped, progress),
         };
-        // Un lot accepté porte l’état de chaque poste. Seul un échec de la
-        // demande entière dit ici ce qui est parti.
-        let effect = watch.and_then(|_running| result.is_err().then(crate::effects::left));
+        // Un lot accepté porte l’état de chaque poste. Seul un échec de la demande
+        // entière dit ici ce qui est parti. Un geste sur une fiche dit aussi son doute.
+        let single = crate::gestures::Gesture::read(&op).is_some();
+        let effect = watch.and_then(|_running| {
+            if single {
+                crate::effects::outcome(&result)
+            } else {
+                result.is_err().then(crate::effects::left)
+            }
+        });
         let interrupted = flag.swap(0, Ordering::SeqCst) == 2;
         if !phase.is_empty() {
             let status = if interrupted {
@@ -1011,7 +1028,11 @@ impl Session {
                         data["supervisionBridge"] = local;
                     }
                 }
-                json!({"ok":true,"action":action,"data":data,"closed":closed})
+                let mut reply = json!({"ok":true,"action":action,"data":data,"closed":closed});
+                if let Some(effect) = effect {
+                    reply["effect"] = json!(effect.key());
+                }
+                reply
             }
             Err(e) => {
                 if action == "Api" {

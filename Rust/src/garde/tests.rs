@@ -18,6 +18,10 @@ const REFUSED_ACTIONS: &[&str] = &[
     "Share",
     "OpenCache",
     "OpenLogs",
+    // L’outil de Windows donnerait la main sur le poste.
+    "RemoteAssist",
+    "RemoteDesktop",
+    "PurgeCache",
     // Paquets, signature et menu WAPT.
     "CreateHours",
     "BuildWapt",
@@ -456,6 +460,7 @@ const RECEIPTS: &[&str] = &[
     "ImagingPrepare",
     "Move",
     "PermissionsPreview",
+    "PurgeCache",
     "Rename",
     "Restart",
     "RestartService",
@@ -464,6 +469,9 @@ const RECEIPTS: &[&str] = &[
     "StartService",
     "Studio",
     "UploadWapt",
+    "removeHost",
+    "wake",
+    "wuaScan",
     "local",
     "remote",
     "DeployConfirm",

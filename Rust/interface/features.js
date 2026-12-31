@@ -13,7 +13,7 @@
   Accueil:'#dash-open-one,[data-command=host]',Inventaire:'[data-command=inventory]',
   Lots:'#machineBatches,#openLots,#cart-return,#cart-settings',deploiement:'#machineDeploy,#cart-check,#cart-prepare,#cart-more,#hrsDeploy,#sends-see',
   Annuaire:'#fcRead,#fcComputer,#fcTabAnnuaire,#fcAnnuaire,[data-command=directory]',
-  Interventions:'#machinePesto,#fcPrepare,[data-view=prepareOne]',Depot:'#native'
+  Interventions:'#machinePesto,#fcPrepare,[data-view=prepareOne]',Depot:'#native',Ping:'#machinePing'
  };
  const nativePages={
   Interventions:'Studio.prepareHost',Console:'Console',Ping:'Ping',Partage:'Share',Reboot:'Restart',
@@ -53,6 +53,7 @@
   ['Parc','windows','Bilan Windows','#viewWindows,#desktopChecks,[data-command=fleet],#toFleet,#fleetStart','Fleet ExportFleet'],
   ['Parc','compare','Comparaison des postes','#machineCompare'],
   ['Parc','names','Import de noms et listes','#machineImport,#machineList','Convert ImportList'],
+  ['Parc','pingBatch','Test de connexion d’une sélection','#pgBatch,#machinePing','PingBatch'],
   ['Parc','map','Carte des sites','[data-map-tool=map]'],
   ['Parc','mapOnline','Plan IGN et photos aériennes en ligne','.geo-background','Studio.background'],
   ['Déploiement','waves','Planification des vagues','#machineWaves,#waveBuild','Waves'],
@@ -73,10 +74,21 @@
   ['Poste Windows','agentUsers','Relevé utilisateur WMI du serveur','#fcAgentUsers,[data-view=agentUsers]','Api.agentUsers'],
   ['Poste Windows','ticket','Synthèse du poste','#fcTabSynthese,#fcSynthese'],
   ['Poste Windows','restart','Ordre de redémarrage','#restart','Restart'],
+  ['Poste Windows','quickCheck','Contrôle rapide du poste','','QuickCheck'],
+  ['Poste Windows','protection','État de la protection','','Protection'],
+  ['Poste Windows','oldProfiles','Vieux profils Windows','','Profiles'],
+  ['Poste Windows','crashes','Plantages des applications','','Crashes'],
+  ['Poste Windows','remoteAssist','Assistance à distance','','RemoteAssist'],
+  ['Poste Windows','remoteDesktop','Bureau à distance','','RemoteDesktop'],
+  ['Poste Windows','wakeInfo','Adresses et relais de réveil','#pgWake','Api.wakeInfo'],
+  ['Poste Windows','wake','Réveil d’un poste','','Admin.wake'],
+  ['Poste Windows','wuaScan','Recherche Windows Update sur un poste','','Admin.wuaScan'],
+  ['Poste Windows','removeHost','Retrait d’une fiche WAPT','','Admin.removeHost Admin.HostCopy'],
   ['Agent WAPT','startService','Démarrage du service','[data-job=StartService]','StartService'],
   ['Agent WAPT','restartService','Redémarrage du service','[data-job=RestartService]','RestartService'],
   ['Agent WAPT','schedule','Horaires du service','#hoursDesk','CreateHours'],
   ['Agent WAPT','openCache','Ouverture du dossier de cache','[data-job=OpenCache]','OpenCache'],
+  ['Agent WAPT','cachePurge','Vidage du cache WAPT','#cachePurge','PurgeCache'],
   ['Agent WAPT','openLogs','Ouverture du dossier des journaux','[data-job=OpenLogs]','OpenLogs'],
   ['Annuaire','ldapSearch','Recherche LDAP avancée','#Annuaire .ad-ldap,#Annuaire .ad-section-library,#Annuaire [data-op=deskLibrary],#Annuaire [data-op=ldapSearch],#Annuaire [data-ldap="1"],#Annuaire [data-op=ldapPreview]','Studio.ldapSearch Studio.ldapPreview'],
   ['Annuaire','adSelection','Sélection multiple dans l’annuaire','#Annuaire .ad-selection,#Annuaire .ad-series,#Annuaire [data-op=adPick],#Annuaire [data-op=adPickPage],#Annuaire [data-op=adPickResults],#Annuaire [data-op=adUnpick],#Annuaire [data-op=adOnly],#Annuaire [data-op=adSaveSelection]','Studio.adPick Studio.adPickPage Studio.adPickResults Studio.adUnpick Studio.adOnly Studio.adSaveSelection'],
@@ -161,8 +173,10 @@
   add('Déploiement','deploy.'+op,b.querySelector('strong').textContent,'[data-deploy-op="'+op+'"]'+others)
  }
  const css=el('style');document.head.append(css);
- let disabled=new Set();
- const can=key=>!disabled.has(key);
+ // Livrées éteintes : elles effacent quelque chose hors de cette fenêtre. Rust garde la même liste.
+ const optional=/*facultatif*/["cachePurge","removeHost"]/*facultatif*/;
+ let disabled=new Set(),enabled=new Set();
+ const can=key=>!disabled.has(key)&&(!optional.includes(key)||enabled.has(key));
  const panel=el('details','card'),summary=el('summary'),counts=el('small'),filter=el('input');
  panel.id='wxFeatures';panel.append(summary);
  summary.append(icon('settings'),el('strong','','Fonctionnalités'),counts);
@@ -171,12 +185,15 @@
  const help=el('small','','Ces préférences personnalisent la console. Les droits restent gérés par Windows, Active Directory et WAPT. Les confirmations critiques restent obligatoires.');
  const save=button('Appliquer','ok','gradient',()=>{
   if(locked()||save.disabled)return;
-  const next=Array.from(items).filter(([,n])=>!n.checked).map(([key])=>key);
+  const pick=(extra,on)=>Array.from(items).filter(([key,n])=>optional.includes(key)===extra&&n.checked===on).map(([key])=>key);
+  const next=pick(false,false),chosen=pick(true,true),known=enabled.size;
   // Conserver les clés d’une version plus récente sans les interpréter.
   for(const k of disabled)if(!features.has(k))next.push(k);
-  apply(next);window.wxSaveStyle({disabled:next})
+  for(const k of enabled)if(!optional.includes(k))chosen.push(k);
+  apply(next,chosen);window.wxSaveStyle({disabled:next,...(chosen.length||known?{enabled:chosen}:{})})
  });
- const reset=button('Tout réactiver','','outline',()=>{for(const n of items.values())n.checked=true;update()});
+ // Une fonction livrée éteinte ne s’allume que par sa propre case.
+ const reset=button('Tout réactiver','','outline',()=>{for(const [key,n] of items)if(!optional.includes(key))n.checked=true;update()});
  const cancel=button('Annuler','','link',restore);
  bar.append(filter,reset,cancel,save);
  panel.append(help,bar,list);
@@ -190,22 +207,23 @@
   for(const [key,{label,section}] of features){
    if(!groups.has(section)){
     const group=el('div','wx-group-switch'),head=tick(section),children=[];
-    head.n.onchange=()=>{for(const n of children)if(!n.parentElement.hidden)n.checked=head.n.checked;update()};
+    head.n.onchange=()=>{for(const n of children)if(!n.parentElement.hidden&&!(head.n.checked&&optional.includes(n.dataset.feature)))n.checked=head.n.checked;update()};
     group.append(head.label);list.append(group);
     groups.set(section,{group,head:head.n,children})
    }
    const {group,children}=groups.get(section),row=tick(label);
    row.n.dataset.feature=key;row.n.onchange=update;
+   if(optional.includes(key))row.label.append(el('small','','éteint au départ'));
    items.set(key,row.n);children.push(row.n);group.append(row.label)
   }
   restore()
  }
  function update(){
   let off=0,dirty=false;
-  for(const [key,n] of items){if(!n.checked)off++;if(n.checked!==can(key))dirty=true}
+  for(const [key,n] of items){if(!n.checked&&!optional.includes(key))off++;if(n.checked!==can(key))dirty=true}
   for(const {group,head,children} of groups.values()){
-   const shown=children.filter(n=>!n.parentElement.hidden);
-   group.hidden=!shown.length;head.checked=shown.length>0&&shown.every(n=>n.checked);
+   const shown=children.filter(n=>!n.parentElement.hidden),usual=shown.filter(n=>!optional.includes(n.dataset.feature));
+   group.hidden=!shown.length;head.checked=shown.length>0&&(usual.length?usual:shown).every(n=>n.checked);
    head.indeterminate=!head.checked&&shown.some(n=>n.checked)
   }
   counts.textContent=(dirty?'En attente · ':'')+(off?off+' désactivée'+(off===1?'':'s'):'Tout activé');
@@ -225,14 +243,12 @@
   }
   update()
  };
- function apply(keys){
+ function apply(keys,on){
   disabled=new Set(Array.isArray(keys)?keys:[]);
   disabled.delete('Reglages');
+  enabled=new Set(Array.isArray(on)?on:[]);
   const hide=[];
-  for(const key of disabled){
-   const selectors=features.get(key)?.selectors;
-   if(selectors)hide.push(selectors)
-  }
+  for(const [key,{selectors}] of features)if(selectors&&!can(key))hide.push(selectors);
   if(!can('adSummary'))hide.push('#Annuaire [data-op^=deskScope]:not([data-op=deskScopeCensus])');
   if(!can('adIndex'))hide.push('#Annuaire [data-op^=deskScope]:not([data-op=deskScopeArchive])');
   if(!can('adCensus'))hide.push('#Annuaire [data-op=deskScopeCensus]');
@@ -274,7 +290,6 @@
   notice('Fonction désactivée dans Configuration → Réglages et transferts → Fonctionnalités.','warn');return false
  }
  function allow(action,params){
-  if(!disabled.size)return true;
   if(action==='Studio'&&!can(params.module))return deny();
   const op=params.form?.op||params.op;
   if(action==='Studio'&&params.module==='Annuaire'){
@@ -321,7 +336,12 @@
   return true
  }
  window.wxFeatures={can,allow,deny,get size(){return features.size}};
- window.addEventListener('wxPrefs',e=>{if(Object.hasOwn(e.detail||{},'disabled'))apply(e.detail.disabled)});
+ window.addEventListener('wxPrefs',({detail})=>{
+  const change=detail||{},has=key=>Object.hasOwn(change,key);
+  if(has('disabled')||has('enabled'))apply(has('disabled')?change.disabled:[...disabled],has('enabled')?change.enabled:[...enabled])
+ });
+ // Avant les préférences de Rust, une fonction livrée éteinte n’apparaît pas.
+ css.textContent=optional.map(key=>features.get(key)?.selectors).filter(Boolean).join(',')+'{display:none!important}';
  document.head.append(el('style','',`
  #wxFeatures{display:block;padding:13px 17px}
  #wxFeatures summary{display:flex;align-items:center;gap:10px;font-size:15px;cursor:pointer}
@@ -337,6 +357,7 @@
  #wxFeatures label{display:flex;padding:5px 0;gap:9px;font-size:13px}
  #wxFeatures label:first-child{font-weight:680;color:var(--wx-accent);padding-block:10px;margin-bottom:3px;border-bottom:1px solid var(--line)}
  #wxFeatures label:hover{color:var(--wx-accent)}
+ #wxFeatures label small{margin-left:auto;align-self:center;white-space:nowrap}
  @media screen and (prefers-reduced-motion:no-preference){#wxFeatures[open] .wx-features{animation:wx-detail .18s var(--wx-ease)}}
  `))
 })();

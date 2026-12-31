@@ -485,7 +485,10 @@ pub(crate) fn preserve_switches(current: &Value, next: &mut Value) {
     if !next.is_object() {
         return;
     }
-    for key in ["disabled", "readOnly", "mask", "tables", "density", "text", "contrast", "palette"] {
+    for key in [
+        "disabled", "enabled", "readOnly", "mask", "tables", "density", "text", "contrast",
+        "palette", "cacheLimit",
+    ] {
         if next.get(key).is_none() {
             if let Some(value) = current.get(key) {
                 next[key] = value.clone();
@@ -579,9 +582,12 @@ fn defaults(current: &Value, owner: Option<&Value>, choices: Choices) -> Data {
         if current["style"]["readOnly"] == true {
             style["readOnly"] = json!(true)
         }
-        // Un délai réglé revient à zéro, et l’aperçu le montre.
-        if current["style"].get("mask").is_some() {
-            style["mask"] = json!(0)
+        // Un délai réglé revient à zéro, et l’aperçu le montre. Une fonction livrée
+        // éteinte s’éteint de nouveau.
+        for (key, rest) in [("mask", json!(0)), ("enabled", json!([]))] {
+            if current["style"].get(key).is_some() {
+                style[key] = rest
+            }
         }
         next["style"] = style
     }
@@ -780,6 +786,16 @@ fn summary(v: &Value) -> String {
                 let _ = write!(out, " · {count} fonctions désactivées");
             }
         }
+    }
+    match s["enabled"].as_array().map_or(0, Vec::len) {
+        0 => (),
+        1 => out.push_str(" · 1 fonction facultative allumée"),
+        count => {
+            let _ = write!(out, " · {count} fonctions facultatives allumées");
+        }
+    }
+    if let Some(limit) = s["cacheLimit"].as_u64() {
+        let _ = write!(out, " · Cache WAPT à vérifier au-delà de {limit} Gio");
     }
     match s["mask"].as_u64() {
         Some(0) => out.push_str(" · Sans masquage automatique"),
@@ -1244,6 +1260,15 @@ mod tests {
             json!({"theme":"system","pane":"none","disabled":[]})
         );
         assert_eq!(reset["views"], initial["views"]);
+        // Une fonction livrée éteinte survit à un modèle, puis s’éteint avec les valeurs de départ.
+        initial["style"]["enabled"] = json!(["cachePurge"]);
+        let model = json!({"theme":"light","pane":"none","preset":"system"});
+        let next = preset(&model, &initial, Some(&owner)).unwrap();
+        assert_eq!(next["style"]["enabled"], json!(["cachePurge"]));
+        assert!(summary(&next).contains("1 fonction facultative allumée"));
+        let reset = defaults(&initial, Some(&owner), Choices { display: true, ..Default::default() }).unwrap();
+        assert_eq!(reset["style"]["enabled"], json!([]));
+        assert!(!summary(&reset).contains("facultative"));
         let cleared = defaults(&initial, Some(&owner), all()).unwrap();
         assert_eq!(cleared["pins"], json!([]));
         assert_eq!(cleared["views"], json!([]));

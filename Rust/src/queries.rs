@@ -15,6 +15,7 @@ mod software;
 mod tasks;
 mod tracking;
 mod users;
+mod wake;
 #[allow(unused_imports)] // Sert aux demandes transmises par le serveur.
 pub(crate) use users::moment;
 
@@ -901,6 +902,29 @@ impl Queries {
         self.whole(HOSTS, None, get)
     }
 
+    /// Relire une seule fiche. Une liste vide dit que WAPT ne la rend plus à ce compte.
+    /// Un échec ou une réponse incomplète ne dit rien.
+    pub(crate) fn present(
+        &mut self,
+        uid: &str,
+        mut get: impl FnMut(&str) -> Data,
+    ) -> Result<Vec<Value>, String> {
+        let mut reader = Reader {
+            get: &mut get,
+            warnings: Vec::new(),
+        };
+        let uri = format!(
+            "{HOSTS}?uuid={}&limit=2&no_default_columns=1&columns=uuid,computer_name",
+            encoded(uid)
+        );
+        let rows = reader.request(&uri).and_then(|v| Ok(table(v, None)?.rows));
+        if rows.as_ref().is_err_and(|e| e == EXPIRED) {
+            self.expired = true;
+            self.by_id.clear();
+        }
+        rows
+    }
+
     fn whole(
         &mut self,
         path: &str,
@@ -945,7 +969,7 @@ impl Queries {
             "package" => self.package(&mut reader, task["package"].as_str().unwrap_or("").trim()),
             "catalog" => reader.catalog(),
             "host" | "software" | "updates" | "inventory" | "equipment" | "agentUsers"
-            | "tasks" | "tracking" => {
+            | "tasks" | "tracking" | "wakeInfo" => {
                 self.details(&mut reader, op, task["uuid"].as_str().unwrap_or("").trim())
             }
             "reports" => reports::load(&mut reader),
@@ -1064,6 +1088,9 @@ impl Queries {
         }
         if op == "tasks" {
             return tasks::load(reader, uid);
+        }
+        if op == "wakeInfo" {
+            return self.wake(reader, uid);
         }
         let (field, normalize): (&str, fn(&Value) -> Value) = match op {
             "host" => ("installed_packages", package_row),

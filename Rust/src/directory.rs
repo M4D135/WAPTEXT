@@ -773,7 +773,9 @@ impl Directory {
             // Les lectures SMB ne nécessitent ni ouverture Explorer ni connexion
             // persistante. Le contexte isolé expire à la fin de la lecture.
             #[cfg(windows)]
-            if matches!(action, "Cache" | "Journaux") || crate::ops::impersonated(action) {
+            if matches!(action, "Cache" | "Journaux" | "PurgeCache")
+                || crate::ops::impersonated(action)
+            {
                 return system::with_user(credential, || {
                     crate::ops::run(v, None, stop, &mut |_| {})
                 });

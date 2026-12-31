@@ -84,7 +84,7 @@
    ['tracking','File et journaux WAPT','logs',host=>window.wxTracking.open([host]),{feature:'tracking',shown:read,words:['file','suivi']}],
    ['updates','Windows Update','windows',visit('Accueil','hostUpdates'),{feature:['updates','Accueil'],shown:read,words:['mises à jour']}]]],
   ['host','Outils du poste',[
-   ['panels','Agir sur le poste…','tools',host=>window.wxPanneau.deck(host),{feature:'Toolbox',shown:()=>window.wxPanneau.panels().length>0,words:['agir','contrôler']}],
+   ['panels','Agir sur le poste…','tools',host=>window.wxPanneau.deck(host),{feature:'Toolbox',shown:()=>window.wxPanneau.any(),words:['agir','contrôler']}],
    ['repair','Débloquer…','settings',host=>window.wxRepair.open(host),{feature:'repair',shown:read,words:['débloquer']}],
    ['Ping','Ping continu','wave',visit('Ping'),{feature:'Ping',words:['ping','pinguer']}],
    ['Service','État du service','settings',visit('Service'),{feature:'Service',words:['service']}],

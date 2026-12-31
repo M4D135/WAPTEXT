@@ -55,6 +55,7 @@ fn ouvert(origine: &str, agent: Agent, writable: bool) -> Client {
         method: "essai".into(),
         mtls: true,
         writable,
+        gestures: true,
         closed: AtomicBool::new(false),
         first: AtomicBool::new(true),
         by_post: AtomicBool::new(false),

@@ -3,6 +3,7 @@
 //! prouve que la transmission : l’état final se relit à part.
 //!
 //! Routes lues dans WAPT 2.6.1 et 2.7.0 : `trigger_wakeonlan`, `trigger_waptwua_scan`, `hosts_delete`.
+//! `admin/fiche.rs` les relie à la session.
 use crate::deploy::valid_uuid;
 use crate::queries::{identity, moment};
 use serde_json::{json, Value};
@@ -158,12 +159,23 @@ impl Order {
     pub(crate) fn body(&self) -> Value {
         self.gesture.body(&self.uuid)
     }
-    /// Le nom est retapé pour un retrait : il prouve que la bonne fiche est sous les yeux.
-    pub(crate) fn typed(&self, name: &str) -> Res<()> {
-        if self.gesture != Gesture::Remove || name.trim().eq_ignore_ascii_case(&self.name) {
-            Ok(())
-        } else {
-            Err(format!("Recopiez le nom du poste ({}). {NOTHING}", self.name))
+    /// Question et libellé de la confirmation. Ils nomment la fiche telle que WAPT la connaît.
+    pub(crate) fn question(&self) -> (String, &'static str) {
+        let (name, p) = (&self.name, &self.preview);
+        let dns = match text(p, "fqdn") {
+            "" => "Nom DNS inconnu.".to_owned(),
+            fqdn => format!("Nom DNS : {fqdn}."),
+        };
+        match self.gesture {
+            Gesture::Wake => {
+                let list = p["macs"].as_array().map_or(String::new(), |l| l.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(", "));
+                (format!("Réveiller {name} ? {dns} Adresse de réveil : {list}."), "Envoyer le réveil")
+            }
+            Gesture::Scan => (format!("Demander à {name} de chercher les correctifs Windows ? {dns}"), "Demander la recherche"),
+            Gesture::Remove => (
+                format!("Retirer la fiche de {name} du serveur WAPT ? {dns} Identifiant : {}. Dernier contact il y a {} jours.", self.uuid, p["contact"]),
+                "Retirer la fiche",
+            ),
         }
     }
     /// `answer` : corps JSON complet du serveur. Une forme inattendue reste incertaine.
@@ -192,12 +204,14 @@ impl Order {
             },
         }
     }
-    /// Après un retrait : `rows` est la relecture de cette seule fiche.
+    /// Après un retrait : `rows` est la relecture de cette seule fiche. Une autre fiche ne prouve rien.
     pub(crate) fn gone(&self, rows: &[Value]) -> (bool, String) {
         if rows.iter().any(|h| same(h, &self.uuid)) {
-            (false, format!("La fiche de {} est toujours sur le serveur.", self.name))
-        } else {
+            (false, format!("La fiche de {} est toujours sur le serveur. Votre compte n’a peut-être pas le droit de la retirer.", self.name))
+        } else if rows.is_empty() {
             (true, format!("Fiche de {} retirée, relecture faite. Le poste reviendra s’il recontacte le serveur.", self.name))
+        } else {
+            (false, format!("La relecture a rendu une autre fiche que celle de {}. Vérifiez dans Postes.", self.name))
         }
     }
 }
@@ -253,9 +267,17 @@ mod tests {
             assert!(ask(Gesture::Remove, A, &[host(A, "PC-A", json!({"contact":contact}))]).is_err(), "{contact}");
         }
         let order = ask(Gesture::Remove, A, &fleet()).unwrap();
-        assert!(order.typed(" pc-a ").is_ok() && order.typed("PC-B").is_err() && order.typed("").is_err());
-        assert!(ask(Gesture::Wake, A, &fleet()).unwrap().typed("").is_ok());
-        assert!(!order.gone(&fleet()).0 && order.gone(&fleet()[1..]).0 && order.gone(&[]).0);
+        assert!(!order.gone(&fleet()).0 && !order.gone(&fleet()[1..]).0 && order.gone(&[]).0);
+    }
+    #[test]
+    fn la_question_nomme_la_fiche_et_ce_qui_part() {
+        let read = |g: Gesture| ask(g, A, &fleet()).unwrap().question().0;
+        assert_eq!(read(Gesture::Wake), "Réveiller PC-A ? Nom DNS : PC-A.wxdemo.local. Adresse de réveil : 02:00:00:00:00:01.");
+        assert!(read(Gesture::Scan).starts_with("Demander à PC-A de chercher"));
+        let remove = read(Gesture::Remove);
+        assert!(remove.contains(A) && remove.contains("il y a 364 jours"), "{remove}");
+        let nameless = ask(Gesture::Scan, A, &[host(A, "PC-A", json!({"fqdn":""}))]).unwrap();
+        assert!(nameless.question().0.ends_with("Nom DNS inconnu."));
     }
     #[test]
     fn une_recherche_ne_part_pas_vers_un_poste_eteint() {

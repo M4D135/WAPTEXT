@@ -711,7 +711,8 @@
   reviewList.scrollTop=0
  }
  reviewFind.oninput=()=>drawReview(0);
- const tools=box('pc-bar pc-tools',count,clear,compareBtn,prepare,pesto,wads,deploy);
+ const probe=action('Ping','Tester la connexion','network','outline',()=>{if(accessible('Ping','pingBatch'))window.wxPing.test(window.wxPostes.selected())});
+ const tools=box('pc-bar pc-tools',count,clear,compareBtn,probe,prepare,pesto,wads,deploy);
  const results=box('stack pc-results',box('pc-bar',total,add,batches,nav),tools,hint,panel,scroll,blank);
  // Sans relevé, le bouton du bandeau passe dans la carte. Un seul bouton par geste.
  const absent=window.wxVide.absent('Chargez le parc pour chercher, filtrer et sélectionner des postes.',refresh,window.wxVide.demo());
@@ -1081,7 +1082,8 @@
   followSelection(hidden);
   $('target').placeholder=hidden?'Sélection masquée':n>1?'Sélection multiple':'Poste cible ou nom DNS';
   tools.hidden=!n;
-  for(const control of [clear,prepare,pesto,wads,deploy])control.hidden=!n;
+  for(const control of [clear,probe,prepare,pesto,wads,deploy])control.hidden=!n;
+  probe.disabled=!n||!!hidden||n>100;
   compareBtn.hidden=n<2||n>4;
   count.textContent=num(n)+(n>1?' sélectionnés':' sélectionné');count.dataset.count=String(n);
   compareBtn.disabled=n<2||n>4||!!hidden;
