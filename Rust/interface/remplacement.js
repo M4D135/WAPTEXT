@@ -110,7 +110,7 @@
  const STEPS={
   move:{title:'Unité d’organisation',todo:()=>'L’ancien poste est dans une autre unité.',done:'Même unité que l’ancien poste.',unread:'Unité inconnue pour un des deux postes.',open:['Ouvrir Rangement OU','tree','Ou',items=>move(items[0].name)]},
   groups:{title:'Groupes Active Directory',todo:n=>plural(n,'groupe direct absent','groupes directs absents')+' du nouveau poste.',done:'Aucun groupe direct ne manque.',unread:'Groupes non lus. Utilisez « Lire l’annuaire ».',open:['Ouvrir dans l’Explorateur AD','tree','Annuaire',groups]},
-  packages:{title:'Paquets WAPT',todo:n=>plural(n,'paquet absent','paquets absents')+' du nouveau poste. Traitez-les un par un.',done:'Aucun paquet ne manque.',unread:'Paquets non lus.',
+  packages:{title:'Paquets WAPT',todo:n=>plural(n,'paquet absent','paquets absents')+' du nouveau poste.'+(n>1?' Traitez-les un par un.':''),done:'Aucun paquet ne manque.',unread:'Paquets non lus.',
    item:r=>can('deploiement')?DEPLOY.filter(([op])=>can('deploy.'+op)).map(([op,text,im])=>[text,im,()=>deploy(op,r.name)]):[]},
   software:{title:'Logiciels hors paquets',todo:n=>plural(n,'logiciel absent','logiciels absents')+' du nouveau poste, sans paquet WAPT connu.',done:'Aucun logiciel ne manque.',unread:'Logiciels non lus.',
    item:r=>r.word&&can('Depot')?[['Chercher un paquet…','scan',()=>search(r.word)]]:[]}

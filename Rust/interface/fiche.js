@@ -356,11 +356,11 @@
    done({...data,at:Date.now()},'',{kind:'ok',read})
   }})
  }
- // « done » reçoit toujours une fin : la raison d’un échec, ou rien.
+ // « done » reçoit toujours une fin : la raison d’un échec, ou rien. Demandée deux fois, la même lecture répond aux deux.
  function readCard(done=()=>{}){
   if(!canRead()||locked())return done('Lecture impossible pour ce poste.');
-  if(request)return done('Une lecture de l’annuaire est déjà en cours.');
-  const ref=request={generation,target:dns(pc()),uuid:host.uuid};
+  if(request){request.ends.push(done);return}
+  const ref=request={generation,target:dns(pc()),uuid:host.uuid,ends:[done]},end=reason=>{for(const fn of ref.ends)fn(reason)};
   info.textContent='Lecture de l’objet ordinateur…';
   const mine=()=>generation===ref.generation&&ref.target===dns(pc())&&ref.uuid===host?.uuid;
   const sent=readObject(host,ref.target,annuaire,(data,reason,{kind,read})=>{
@@ -368,9 +368,9 @@
    // Même poste, autre compte ou session coupée : la ligne d’état ne reste pas sur « Lecture ».
    if(['drop','other'].includes(kind)&&mine())info.textContent=reason;
    if(kind!=='drop')receive(data,reason,kind,read);
-   done(reason)
+   end(reason)
   },mine);
-  if(!sent){request=null;done(info.textContent='La lecture n’a pas pu démarrer.')}
+  if(!sent){request=null;end(info.textContent='La lecture n’a pas pu démarrer.')}
  }
  function receive(data,reason,kind,read){
   if(kind==='other'){notice('Fiche Active Directory · '+reason,'warn');return}

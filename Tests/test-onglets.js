@@ -352,6 +352,11 @@ const suites={
   await t.click('#tkReadService');await t.click('#tkClose');await t.answer('Service',{state:'Démarré',mode:'Manuel'});assert.match(await t.status(),/Résultat écarté\.$/);await t.click('#fcTicket');
   assert(!await page.isDisabled('#tkReadService'));assert.match(await note(),/Service WAPT · non lu/);
   await t.click('#tkClose');
+  // L’annuaire est déjà demandé depuis la fiche : la note suit cette lecture, sans en lancer une autre.
+  const asked=(await t.calls('DirectoryCard')).length;await t.click('#fcCompareRead');await t.waiting('DirectoryCard');await t.click('#fcTicket');await t.click('#tkReadCard');
+  assert.match(await t.text('.tk-reads'),/^Annuaire · lecture en cours… Lire/);await t.answer('DirectoryCard',{},{ok:false,error:'Accès refusé par l’annuaire fictif.'});
+  assert.match(await t.text('.tk-reads'),/^Annuaire · Accès refusé par l’annuaire fictif\. Lire/);assert.equal((await t.calls('DirectoryCard')).length,asked+1);
+  await t.click('#tkClose');
   await page.evaluate(()=>dispatchEvent(new CustomEvent('wxPrefs',{detail:{disabled:['ticket']}})));
   assert(await page.isHidden('#fcTicket'));assert.notEqual(await page.evaluate(()=>wxTicket.open()),true);assert(await page.isHidden('#fcTicketDialog'));
   await t.end()

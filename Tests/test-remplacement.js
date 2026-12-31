@@ -83,7 +83,7 @@ const suites={
   assert.equal((await t.step('packages'))[0],'unread');assert.doesNotMatch((await t.step('packages'))[1],/\b0\b|ne manque/);
   await t.lists();
   assert.match(await t.text('#rpDesk'),new RegExp('Ancien poste PC-LAB-0001 .*'+uuid(1)+'.*Nouveau poste PC-LAB-0005 .*'+uuid(5),'i'));
-  let s=await t.step('packages');assert.equal(s[0],'todo');assert.match(s[1],/1 paquet absent du nouveau poste\. Traitez-les un par un\. demo-lecteur · 3\.2-1/);
+  let s=await t.step('packages');assert.equal(s[0],'todo');assert.match(s[1],/1 paquet absent du nouveau poste\. demo-lecteur · 3\.2-1/);
   assert.doesNotMatch(s[1],/pc-lab-0001/,'Le paquet propre à l’ancien poste ne se reporte pas');
   s=await t.step('software');assert.match(s[1],/1 logiciel absent.* VLC media player · 3\.0\.20/);assert.doesNotMatch(s[1],/Mozilla/);
   s=await t.step('move');assert.equal(s[0],'todo');assert.match(s[1],/OU=Postes,OU=Ouest,DC=wxdemo,DC=local/);
@@ -107,6 +107,9 @@ const suites={
   // Une réponse d’un autre poste n’entre jamais dans la comparaison.
   await t.click('#rpLists');await t.lists({'5host':{uuid:uuid(9),packages:lots(['demo-lecteur','9'])}});
   assert.match((await t.step('packages'))[1],/demo-lecteur · 3\.2-1/);
+  // Une liste vide du nouveau poste : tout paraît absent, et l’étape dit que ce n’est qu’un indice.
+  await t.click('#rpLists');await t.lists({'5host':{uuid:uuid(5),packages:[]}});
+  assert.match((await t.step('packages'))[1],/3 paquets absents du nouveau poste\. Traitez-les un par un\. .*n’est qu’un indice/);
   await t.end()
  },
  // Chaque étape ouvre un écran existant, avec le nouveau poste pour cible, et n’envoie rien.
