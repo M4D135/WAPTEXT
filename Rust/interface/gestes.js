@@ -1,6 +1,6 @@
 ;(()=>{
  'use strict';
- // Registre des gestes. Le clic droit, le bouton Intervenir, Ctrl + K et la prise d’appel lisent
+ // Registre des gestes. Le clic droit, le bouton Intervenir et Ctrl + K lisent
  // cette seule liste. Un geste ouvre un écran ou une confirmation. Aucun n’envoie rien lui-même.
  const kinds=Object.freeze({host:'poste',installed:'paquet d’un poste',account:'compte',group:'groupe',ou:'unité',site:'site',package:'paquet'});
  const list=[],text=v=>typeof v==='string'&&!!v.trim();

@@ -1,6 +1,6 @@
 # WAPTEXT · Prompt de reprise pour Claude Code
 
-État du 31 décembre 2026, cycle 3.5-25. Ce document est la consigne de reprise du projet public. Il se lit depuis la branche `dev/console-3.5` ou le tag de la livraison. Commence par identifier la dernière révision disponible. Si une version plus récente existe, conserve ses acquis et actualise les constats ci-dessous.
+État du 31 décembre 2026, cycle 3.5-26. Ce document est la consigne de reprise du projet public. Il se lit depuis la branche `dev/console-3.5` ou le tag de la livraison. Commence par identifier la dernière révision disponible. Si une version plus récente existe, conserve ses acquis et actualise les constats ci-dessous.
 
 ## Mission
 
@@ -22,7 +22,7 @@ git log -8 --oneline --decorate
 git tag --list 'v3.5-*' --sort=-version:refname
 ~~~
 
-Dans un clone existant, relève d’abord la branche, les changements et les worktrees. Préserve les fichiers non suivis et les travaux d’autres sessions. Vérifie les écarts avec `origin/dev/console-3.5` avant tout raccordement. Si tu es sur `main`, crée un worktree ou utilise la copie active de développement. Ne réinitialise pas un dossier occupé. La branche principale présente le téléchargement au public et conserve les sources historiques **3.4-1**. Le tag `v3.5-24` est le point de comparaison du présent relais.
+Dans un clone existant, relève d’abord la branche, les changements et les worktrees. Préserve les fichiers non suivis et les travaux d’autres sessions. Vérifie les écarts avec `origin/dev/console-3.5` avant tout raccordement. Si tu es sur `main`, crée un worktree ou utilise la copie active de développement. Ne réinitialise pas un dossier occupé. La branche principale présente le téléchargement au public et conserve les sources historiques **3.4-1**. Le tag `v3.5-25` est le point de comparaison du présent relais.
 
 Vérifie la version dans `Rust/Cargo.toml`, la publication et les identifiants de compilation dans [la recette Windows](docs/RECETTE-WINDOWS.md). Un commit de documentation peut suivre le commit binaire testé. Vérifie le diff entre les deux. Les modifications de production, du chargeur, de l’assemblage, des exemples embarqués ou de la distribution imposent une nouvelle construction du candidat.
 
@@ -39,6 +39,7 @@ Vérifie la version dans `Rust/Cargo.toml`, la publication et les identifiants d
 - **Une seule archive portable x64** accompagnée de `SHA256.txt`. Aucune installation à proposer. Le nom reste WAPTEXT. Conserve les identités de fichiers et la compatibilité des configurations. Les modules internes de gestion et les modèles de paquets servent aux essais prévus dans le dépôt. Leur présence dans la chaîne ne les transforme pas en livrables publics.
 - **Aucun déploiement sur le parc de production.** Une publication GitHub distribue un binaire générique. Elle n’autorise ni installation interne, ni écriture AD sur un domaine réel, ni intervention sur les postes du parc. Les tests autorisés portent sur des données fictives et un PC de recette Windows hors domaine. Aucun domaine isolé n’était disponible à la date du relais. Ne tente pas de remplacer ce banc par le domaine du poste professionnel.
 - **Hors périmètre** pour cette console, la mise en domaine et le poste de travail permettant d’exécuter librement des expressions LDAP ou WMI et d’explorer tout le schéma. Les filtres LDAP bornés et le constructeur de requêtes WAPT restent indispensables. L’application sait renommer et ranger des machines déjà gérées.
+- **WAPT et annuaire, rien d’autre.** Aucun parcours de prise d’appel ni de support de premier niveau. Une fonction entre dans la console si elle sert à gérer le parc WAPT ou l’annuaire.
 - **Produit unifié.** Aucune marque d’un ancien utilitaire, aucun qualificatif « personnel », aucun nom d’entreprise ou code d’agence dans l’interface standard. Certains noms de modules techniques anciens subsistent pour la compatibilité. Ne renomme pas massivement les sources. Aucun parcours de tournées. Ne réintroduis pas une seconde liste parallèle des mêmes postes.
 - **Confidentialité.** Le dépôt, les Actions, les tickets et les assets sont publics. N’y place jamais capture de travail, nom de personne, serveur privé, IP interne, OU réelle, configuration, export d’annuaire, journal, historique de navigation, justificatif d’accès, clef, mot de passe, certificat, empreinte d’entreprise ou fichier de secrets. Ne copie pas un autre dépôt métier. Reconstitue les comportements nécessaires avec des données entièrement fictives.
 - **Données externes.** Le ZIP est vierge. Les paramètres privés sont distribués séparément. Ne remplace jamais silencieusement le profil Windows quand le fichier portable est refusé. Ne transforme pas une erreur d’enregistrement en perte du contexte de travail.
@@ -167,8 +168,8 @@ Le [vérificateur du ZIP](Tests/verifier-portable.py) et la [recette Chromium](T
 
 ~~~sh
 python3 -B Tests/test_verifier_portable.py
-python3 -B Tests/verifier-portable.py ../recette/WAPTEXT-3.5-25-Portable-x64.zip ../recette/SHA256.txt
-python3 -B Tests/recette-navigateur.py --zip ../recette/WAPTEXT-3.5-25-Portable-x64.zip
+python3 -B Tests/verifier-portable.py ../recette/WAPTEXT-3.5-26-Portable-x64.zip ../recette/SHA256.txt
+python3 -B Tests/recette-navigateur.py --zip ../recette/WAPTEXT-3.5-26-Portable-x64.zip
 ~~~
 
 - Le vérificateur de l’archive contrôle la liste fermée de fichiers, les en-têtes x64, les chargeurs, les ressources disponibles et les mesures. Le fichier d’empreinte doit avoir une provenance de confiance. La correspondance avec une somme fournie ne prouve pas à elle seule l’origine du programme. Actualiser le contrôle pour la version suivante en même temps que le manifeste. Ne pas élargir la liste pour faire passer un fichier privé ou inattendu.

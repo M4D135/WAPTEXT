@@ -25,7 +25,7 @@
   passwordChange:'Changement du mot de passe',passwordReset:'Réinitialisation du mot de passe*',
   Move:'Déplacement du poste',Rename:'Renommage',Restart:'Redémarrage',
   StartService:'Démarrage du service',RestartService:'Redémarrage du service',
-  ChangeService:'Changement du service',DropPrintJob:'Suppression du travail*',
+  ChangeService:'Changement du service',
   SessionMessage:'Envoi du message',CloseSession:'Fermeture de la session*',
   PlanRestart:'Annonce du redémarrage*',CancelRestart:'Annulation du redémarrage*',
   RefreshPolicies:'Actualisation des stratégies*',SeriesRestart:'Relance en série*',
@@ -42,7 +42,7 @@
   Names:'Chargement des sites non terminé',Service:'Lecture du service non terminée',Cache:'Analyse du cache non terminée',
   Journaux:'Lecture des journaux non terminée',Fleet:'Bilan des postes non terminé',LiveHardware:'Lecture du matériel non terminée',
   DirectoryCard:'Lecture de la fiche non terminée',DirectoryAccount:'Lecture de l’annuaire non terminée',Services:'Lecture des services non terminée',
-  PrintJobs:'Lecture de la file d’impression non terminée',Sessions:'Lecture des sessions non terminée',
+  Sessions:'Lecture des sessions non terminée',
   Trust:'Lecture de l’approbation non terminée',Admins:'Lecture des administrateurs non terminée',
   Policies:'Lecture des stratégies non terminée',Crashes:'Lecture des événements non terminée',LastStart:'Lecture du dernier démarrage non terminée',
   SeriesStates:'Lecture des postes non terminée',SeriesSessions:'Lecture des sessions non terminée',TestAccount:'Vérification du compte non terminée',
@@ -76,7 +76,7 @@
   UseAccount:'Changement de compte non terminé',SessionAccount:'Ouverture de la session non terminée',DeleteAccount:'Suppression du profil non terminée',
   ApplyMenu:'Remplacement du menu non terminé',RestoreMenu:'Restauration du menu non terminée',
   Share:'Ouverture du partage non terminée',OpenCache:'Ouverture du dossier non terminée',OpenLogs:'Ouverture du dossier non terminée',
-  RemoteAssist:'Ouverture de l’assistance non terminée',RemoteDesktop:'Ouverture du Bureau à distance non terminée',
+  RemoteDesktop:'Ouverture du Bureau à distance non terminée',
   LocalErase:'Effacement des données gardées non terminé',Copy:'Copie non terminée',CopyLaps:'Copie non terminée',Waves:'Préparation des vagues non terminée'
  };
  const own=(table,key)=>Object.hasOwn(table,key)?table[key]:'';

@@ -83,7 +83,14 @@ const fiche={module:'Annuaire',revision:1,html:'<section class="card"><button cl
   await t.answer('open',{},{ok:false,error:'Aucun poste de ce relevé ne répond à pc-lab-0004.wxdemo.local.'});await load();
   assert.equal((await t.links()).length,2,'Un lien refusé ne revient pas au relevé suivant');
   await page.evaluate(()=>wxLiens.open('open poste x'));await t.answer('open',{kind:'wait'});await page.evaluate(()=>window.dispatchEvent(new CustomEvent('wxLogout')));await load();
-  assert.equal((await t.links()).length,3,'Se déconnecter oublie le lien en attente');await t.end();
+  assert.equal((await t.links()).length,3,'Se déconnecter oublie le lien en attente');
+  // De même quand il n’attendait que la fin d’une opération, et un second lien remplace le premier.
+  await page.evaluate(()=>{send('Restart',{});wxLiens.start('open poste perdu');window.dispatchEvent(new CustomEvent('wxLogout'))});
+  await page.waitForTimeout(150);await t.answer('Restart',{},{ok:false,error:'Arrêt fictif.'});await page.waitForFunction(()=>!locked());await page.waitForTimeout(150);
+  assert.equal((await t.links()).length,3,'Un lien retenu par une opération ne revient pas après une déconnexion');
+  await page.evaluate(()=>{send('Restart',{});wxLiens.start('open poste premier');wxLiens.start('open poste second')});
+  await page.waitForTimeout(150);await t.answer('Restart',{},{ok:false,error:'Arrêt fictif.'});await t.waiting('open');await page.waitForTimeout(150);
+  assert.deepEqual((await t.links()).slice(3),[{op:'open',text:'open poste second'}]);await t.end();
 
   // Fonction coupée : plus de bouton, plus de geste, et rien ne part, même au lancement.
   t=await open({style:{disabled:['links']}});({page}=t);await t.launch('poste pc-lab-0004.wxdemo.local');await page.waitForFunction(()=>!locked()&&/désactivée/.test(document.getElementById('status').textContent));

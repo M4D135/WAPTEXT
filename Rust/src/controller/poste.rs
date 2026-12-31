@@ -20,14 +20,12 @@ fn ask(action: &str, more: Value) -> Value {
     }
     v
 }
-/// Les huit envois, avec un morceau attendu de leur question.
+/// Les sept envois, avec un morceau attendu de leur question.
 fn writes() -> Vec<(Value, &'static str)> {
     let key = json!({"id":2,"user":"LABO\\demo1","logon":"133"});
-    let job = json!({"printer":"Accueil","id":12,"submitted":"20261230102030.000000+000"});
     let two = json!([{"name":HOST,"seen":"Running"},{"name":"pc-lab-0002.wxdemo.local","seen":"Running"}]);
     vec![
         (ask("ChangeService", json!({"service":"Spooler","step":"restart","seen":{"Spooler":"Running"}})), "Impression"),
-        (ask("DropPrintJob", json!({"key":job})), "Le document sera perdu."),
         (ask("SessionMessage", json!({"key":key,"text":"Bonjour"})), "« Bonjour »"),
         (ask("CloseSession", json!({"key":key})), "LABO\\demo1"),
         (ask("PlanRestart", json!({"delay":10})), "10 minutes"),
@@ -84,7 +82,7 @@ fn une_serie_exige_le_nombre_de_postes() {
 #[test]
 fn un_reglage_coupe_refuse_aussi_l_appel_direct() {
     let mut requests: Vec<_> = writes().into_iter().map(|(v, _)| v).collect();
-    requests.extend(["Services", "PrintJobs", "Sessions", "Trust", "Admins", "Policies", "LastStart", "SeriesStates", "SeriesSessions", "Restart", "StartService", "RestartService"].map(|a| ask(a, json!({}))));
+    requests.extend(["Services", "Sessions", "Trust", "Admins", "Policies", "LastStart", "SeriesStates", "SeriesSessions", "Restart", "StartService", "RestartService"].map(|a| ask(a, json!({}))));
     for request in requests {
         let keys = ops::features(&request);
         // Un compte à rebours déjà lancé reste annulable.

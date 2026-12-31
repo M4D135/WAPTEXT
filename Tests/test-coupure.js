@@ -36,6 +36,12 @@ async function preparer(t){
 }
 
 const suites={
+ // Un module qui lit lui-même une réponse la remet entière : sans son relevé périmé, tout l’écran se viderait.
+ async appels(){
+  const fs=require('node:fs'),dir=require('node:path').join(__dirname,'../Rust/interface');
+  for(const file of fs.readdirSync(dir))if(/\.(?:js|html)$/.test(file))
+   assert.doesNotMatch(fs.readFileSync(dir+'/'+file,'utf8'),/wxSource\??\.expire(?:\?\.)?\(\)/,file+' : wxSource.expire attend la réponse')
+ },
  // Chaque refus garde tout, dit sa cause et son heure, et rend les envois impossibles.
  async refus(browser){
   const t=await start(browser,{clock:true}),{page}=t,avant=await preparer(t);

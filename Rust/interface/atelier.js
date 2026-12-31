@@ -149,7 +149,7 @@
  diag.append(box('card',box('between',node('h2','','Diagnostic Windows en direct'),chip),
   node('p','','Ces contrôles complémentaires interrogent le poste en WMI uniquement à votre demande. Ils nécessitent les droits Windows correspondants.'),grid));
  // Après un diagnostic, les gestes utiles s’ouvrent dans leur panneau, qui relit le poste.
- const RELAUNCH=['Relancer un service…','services','settings'],FOLLOW={Impression:[['Voir les travaux…','impressions','logs'],RELAUNCH],WindowsUpdate:[RELAUNCH],Horloge:[RELAUNCH]};
+ const RELAUNCH=['Relancer un service…','services','settings'],FOLLOW={Impression:[RELAUNCH],WindowsUpdate:[RELAUNCH],Horloge:[RELAUNCH]};
  const diagnostic=output(diag),follow=box('actions');
  diagnostic.root.append(follow);
  function offer(kind){
@@ -162,7 +162,8 @@
   if(previous===name&&chip.textContent)return;
   previous=name;chip.textContent=name||'Poste à sélectionner';
   for(const b of grid.children)b.setAttribute('aria-pressed','false');
-  diagnostic.clear()
+  // Les gestes proposés pour le poste précédent partent avec son compte rendu.
+  follow.replaceChildren();diagnostic.clear()
  }
  for(const [kind,title,icon] of kinds){
   const b=btn(title,'outline',()=>{

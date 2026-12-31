@@ -33,10 +33,11 @@
    }
   })
  }
- // Au lancement, la détection du serveur passe d’abord.
- function start(text){if(locked())setTimeout(()=>start(text),60);else open(text)}
+ // Au lancement, la détection du serveur passe d’abord. Un autre lien ou une déconnexion met fin à l’attente.
+ let turn=0;
+ function start(text,mine=++turn){if(mine!==turn)return;if(locked())setTimeout(()=>start(text,mine),60);else open(text)}
  window.addEventListener('wxData',()=>{if(waiting)start(waiting)});
- window.addEventListener('wxLogout',()=>{waiting=''});
+ window.addEventListener('wxLogout',()=>{waiting='';turn++});
 
  const on={host:'Annuaire et assistance',account:'Lectures',group:''};
  const target={

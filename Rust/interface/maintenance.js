@@ -146,7 +146,7 @@
   // L’horloge du poste peut différer de quelques minutes. Juste avant la demande, rien ne se conclut.
   const start=F.instant(seen.boot),gap=seen.since&&start&&!Number.isNaN(start.time)?start.time-seen.since:null;
   const by=n=>n instanceof Node?n:n?small(n):null;
-  constat.replaceChildren(P.facts([['Retour du réseau',seen.net?pair(seen.net,by(seen.netNote)):seen.back?pair(F.dateNode(seen.back),small('Observé pendant le suivi.')):pair('–',by(seen.netNote)||small('Non observé dans cette fenêtre.'))],
+  constat.replaceChildren(P.facts([['Retour du réseau',seen.net?pair(seen.net,by(seen.netNote)):seen.back?pair(F.dateNode(seen.back),small('Observé pendant le suivi.'),seen.netNote&&small('Dernier essai : '+seen.netNote.textContent)):pair('–',by(seen.netNote)||small('Non observé dans cette fenêtre.'))],
    ['Dernier démarrage connu de WAPT',seen.boot?pair(F.dateNode(seen.boot),gap!==null&&tag(gap>0?'ok':'warn',gap>0?'Après votre demande':gap<-300000?'Avant votre demande':'Trop proche de votre demande pour conclure'),by(seen.bootNote)):pair('–',by(seen.bootNote)||small('Non lu dans cette fenêtre.'))]]))
  }
 

@@ -93,7 +93,7 @@ const locked=user(1,'Camille Exemple','camille.exemple',{locked:true}),free=user
   await t.palette();await t.type('paquets exemple');await page.keyboard.press('Enter');assert.deepEqual((await t.sent()).at(-1).slice(0,2),['Api','catalog']);
   await t.answer('catalog',{packages:[{name:'exemple-lecteur',version:'2.0-1',description:'Essai'},{name:'exemple-bureau',version:'1.0-1'},{name:'exemple-bureau',version:'1.1-1'},{name:'autre',version:'1'}]});
   assert.deepEqual(await t.part('Paquets'),['exemple-bureau','exemple-lecteur']);assert.match(await t.row('exemple-bureau').innerText(),/2 versions/);
-  await page.keyboard.press('Tab');assert.deepEqual(await t.part('exemple-bureau'),['Installations','Versions dans le dépôt','Préparer une installation…']);
+  await page.keyboard.press('Tab');assert.deepEqual(await t.part('exemple-bureau'),['Installations','Versions dans le dépôt','Préparer une installation…']);assert.equal((await t.parts()).at(-1)[1].at(-1),'Revenir aux résultats');
   await t.row('Versions dans le dépôt').click();await t.closed();assert.equal(await t.on(),'Depot');assert.equal(await page.inputValue('#dpSearch'),'exemple-bureau');
   await t.palette();await t.type('sites');assert.deepEqual(await t.part('Sites'),['Centre','Est','Nord']);
   await t.type('centre');await t.row('Centre').click();await t.closed();

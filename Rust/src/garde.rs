@@ -57,7 +57,6 @@ const ACTIONS: &[&str] = &[
     "Journaux",
     "Diagnostic",
     "Services",
-    "PrintJobs",
     "Sessions",
     "Trust",
     "Admins",

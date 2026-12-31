@@ -43,12 +43,13 @@
   if(!active&&clock){clearInterval(clock);clock=0}
  }
  function tick(){
-  let ended=null;
+  const ended=[];
   for(const p of plans.values()){
-   if(!p.over&&Date.now()>=p.due){p.over=true;ended=p}
+   if(!p.over&&Date.now()>=p.due){p.over=true;ended.push(p.host)}
    else if(!p.over)p.node.textContent=phrase(p)
   }
-  if(ended){draw();if(!locked())notice('Délai écoulé sur '+ended.host+'. Relisez le poste avant de conclure.','warn')}
+  // Deux délais peuvent échoir ensemble : tous les postes sont nommés.
+  if(ended.length){draw();if(!locked())notice('Délai écoulé sur '+ended.join(', ')+'. Relisez '+(ended.length>1?'ces postes':'le poste')+' avant de conclure.','warn')}
  }
  function track(host,minutes,doubt){
   const now=Date.now();

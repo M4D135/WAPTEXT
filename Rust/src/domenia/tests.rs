@@ -697,10 +697,17 @@ fn une_note_rouvre_la_fiche_par_son_identifiant() {
             .is_err());
     }
     // Reconnu sans ambiguïté dans WAPT, l’ordinateur partage la note de son poste. Un homonyme, non.
+    // Un poste sans UUID non plus : sa note n’aurait pas de clef.
     let known = json!({"op":"noteOpen","key":"computer:obj-4"});
     let twins = [host(4, ""), host(4, "")];
+    let mut nameless = host(4, "");
+    nameless["uuid"] = json!("");
     let linked = r#"host:u4" data-also="computer:obj-4"#;
-    for (hosts, key) in [(&hosts[..], linked), (&twins, "computer:obj-4")] {
+    for (hosts, key) in [
+        (&hosts[..], linked),
+        (&twins, "computer:obj-4"),
+        (&[nameless], "computer:obj-4"),
+    ] {
         let shown = s
             .run(&known, hosts, &[], &mut |q| {
                 Ok(answer(field(q, "op").replace("identity", "list").as_str(), &[object(4)]))

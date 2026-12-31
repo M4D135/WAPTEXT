@@ -30,7 +30,7 @@
  const controls=[
   ['Interface','motion','Animations'],
   ['Interface','quick','Recherche rapide et Ctrl + K','#finder'],
-  // Ctrl + K cherche des comptes et des groupes même sans la prise d’appel. Rust suit la même règle.
+  // Rust suit la même règle pour la recherche de Ctrl + K dans l’annuaire.
   ['Interface','quickAccounts','Comptes et groupes de l’annuaire dans Ctrl + K'],
   ['Interface','quickVerbs','Verbes et gestes dans Ctrl + K'],
   ['Interface','quickRecent','Postes ouverts et recherches récentes dans Ctrl + K'],
@@ -117,8 +117,6 @@
   ['Poste Windows','serviceChange','Démarrer, arrêter ou relancer un service Windows','#pn-services [data-write]','ChangeService'],
   ['Poste Windows','sessions','Sessions ouvertes','','Sessions'],
   ['Poste Windows','sessionActions','Message ou fermeture d’une session','#pn-sessions [data-write]','SessionMessage CloseSession'],
-  ['Poste Windows','printJobs','File d’impression','[data-suite=impressions]','PrintJobs'],
-  ['Poste Windows','printDrop','Supprimer une impression','#pn-impressions [data-write]','DropPrintJob'],
   ['Poste Windows','series','Même geste sur dix postes','#machineSeries','SeriesStates SeriesSessions SeriesRestart'],
   ['Poste Windows','history','Historique d’un poste','#fcTabHistorique,#fcHistorique'],
   ['Poste Windows','trust','Approbation du domaine','','Trust'],
@@ -129,7 +127,6 @@
   ['Poste Windows','protection','État de la protection','','Protection'],
   ['Poste Windows','oldProfiles','Vieux profils Windows','','Profiles'],
   ['Poste Windows','crashes','Plantages des applications',''],
-  ['Poste Windows','remoteAssist','Assistance à distance','','RemoteAssist'],
   ['Poste Windows','remoteDesktop','Bureau à distance','','RemoteDesktop'],
   ['Poste Windows','wakeInfo','Adresses et relais de réveil','#pgWake','Api.wakeInfo'],
   ['Poste Windows','wake','Réveil d’un poste','#deployWake','Admin.wake'],
@@ -378,7 +375,7 @@
     if([...marked].some(b=>b.dataset.op===op&&b.dataset.key===params.form?.key))return deny()
    }
   }
-  if(action==='DirectoryAccount'&&(!can('Annuaire')||!can('Appel')&&(op!=='find'||!can('quickAccounts'))||op==='lockouts'&&!can('lockouts')))return deny();
+  if(action==='DirectoryAccount'&&!(can('Annuaire')&&can('quickAccounts')))return deny();
   // Chronologie et plantages lisent les mêmes événements : l’une des deux suffit.
   if(action==='Crashes'&&!can('history')&&(!can('Toolbox')||!can('crashes')))return deny();
   const key=op?commands.get(action+'.'+op):commands.get(action);

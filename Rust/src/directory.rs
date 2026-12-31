@@ -7,7 +7,7 @@ pub(crate) mod domain;
 pub(crate) use ldap::reader;
 #[cfg_attr(not(any(windows, test)), allow(dead_code))]
 mod browse;
-pub(crate) use browse::lookup::{digits, parts as name_parts};
+pub(crate) use browse::lookup::{digits, numbers, parts as name_parts};
 pub(crate) use browse::{rdn_valid, validate_ldap_filter, LDAP_ATTRIBUTES};
 pub(crate) mod account_edit;
 pub(crate) mod field;
@@ -766,8 +766,8 @@ impl Directory {
         progress: &mut dyn FnMut(Value),
     ) -> Data {
         let action = field(v, "action");
-        // Aucun de ces outils n’ouvre de session : ping, et programmes Windows qui demandent eux-mêmes l’identité.
-        if local || matches!(action, "Network" | "Ping" | "PingBatch" | "RemoteAssist" | "RemoteDesktop") {
+        // Aucun de ces outils n’ouvre de session : ping, et Bureau à distance, qui demande lui-même l’identité.
+        if local || matches!(action, "Network" | "Ping" | "PingBatch" | "RemoteDesktop") {
             return crate::ops::run(v, None, stop, progress);
         }
         self.with_account(Scope::Remote, |credential| {

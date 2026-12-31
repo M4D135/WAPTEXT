@@ -688,7 +688,7 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
 <aside>
  <div class="brand">
   <svg viewBox="0 0 40 40" aria-hidden="true"><defs><linearGradient id="brand" x2="95%" y2="100%"><stop stop-color="#02bfd2"/><stop offset=".5" stop-color="#1768ff"/><stop offset="1" stop-color="#8156f5"/></linearGradient></defs><rect width="40" height="40" rx="12" fill="url(#brand)"/><path d="M7.5 12 14 29 20 17 26 29 32.5 12" stroke="white" stroke-width="3.5" fill="none"/><circle cx="20" cy="10" r="2.3" fill="#93fbfa"/></svg>
-  <div><strong>WAPTEXT</strong><span>Parc WAPT &amp; AD · 3.5-26</span></div>
+  <div><strong>WAPTEXT</strong><span>Parc WAPT &amp; AD · 3.5-27</span></div>
  </div>
 
  <nav aria-label="Outils" id="nav"></nav>
@@ -759,7 +759,6 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
   <section class="page" id="acl" hidden></section>
   <section class="page" id="Serveur" hidden><div id="serverDesk" class="stack"></div></section>
   <section class="page" id="Postes" hidden><div id="machines" class="stack"></div></section>
-  <section class="page" id="Appel" hidden></section>
   <section class="page" id="Traiter" hidden><div id="notesDesk" class="stack"></div></section>
   <section class="page" id="Depot" hidden><div id="depotContent" class="stack"></div></section>
   <div id="hostNames" class="fc-names" hidden>
@@ -1143,7 +1142,6 @@ const icons={
  folder:'M2 7V5Q2 4 4 4H9L11 7H20Q22 7 22 9V18Q22 20 20 20H4Q2 20 2 18ZM2 9H22',
  power:'M12 2V12M6 5A9 9 0 1 0 18 5',
  key:'M21 7A5 5 0 0 1 14 12L5 21H2V17L11 8A5 5 0 1 1 21 7ZM17 6H17.2M6 14L9 17',
- phone:'M5 3H9L11 8L8.5 10A11 11 0 0 0 14 15.5L16 13L21 15V19Q21 21 19 21A16 16 0 0 1 3 5Q3 3 5 3Z',
  lock:'M6 10H18Q20 10 20 12V19Q20 21 18 21H6Q4 21 4 19V12Q4 10 6 10ZM7 10V7A5 5 0 0 1 17 7V10M12 14V17',
  tree:'M8 2H16V8H8ZM2 16H10V22H2ZM14 16H22V22H14ZM12 8V12M6 16V12H18V16',
  edit:'M16 4L20 8M3 21L8 20 21 7Q22 6 21 5L19 3Q18 2 17 3L4 16ZM13 21H21',
@@ -1184,7 +1182,6 @@ function button(text,img,cls='',handler){
  if(handler)b.addEventListener('click',handler);return b
 }
 const pages={
- Appel:['Parc','Prise d’appel','phone','Retrouvez la personne qui appelle, son compte et ses postes, puis agissez sur place.'],
  Parc:['Parc','Tableau de bord','fleet','Parc visible dans WAPT et contrôles Windows à la demande.'],
  Supervision:['Parc','Supervision','inventory','Composez vos tableaux, ouvrez les postes concernés et préparez une présentation.'],
  Postes:['Parc','Postes','monitor','Explorez l’inventaire et préparez une sélection sur tout le parc.'],
@@ -1258,7 +1255,7 @@ const adChanges=new Set([...typedDirectoryActions,'accountEnable','accountUnlock
 // page tient la même liste pour savoir ce qui peut rester utilisable.
 const lanes={
  wapt:'hosts catalog package host inventory tracking tasks reports report equipment agentUsers server software updates notes wakeInfo'.split(' '),
- poste:'Network Ping Fleet Service Cache Journaux Diagnostic LiveHardware DirectoryCard DirectoryAccount KeptFleet Services PrintJobs Sessions Trust Admins Policies Crashes LastStart SeriesStates SeriesSessions QuickCheck Protection Profiles PingBatch'.split(' '),
+ poste:'Network Ping Fleet Service Cache Journaux Diagnostic LiveHardware DirectoryCard DirectoryAccount KeptFleet Services Sessions Trust Admins Policies Crashes LastStart SeriesStates SeriesSessions QuickCheck Protection Profiles PingBatch'.split(' '),
  annuaire:{
   actions:['RefreshAdMetrics'],confirmations:[...adChanges],
   // Ces commandes ouvrent une boîte de fichiers ou l’Explorateur devant la fenêtre.
@@ -1278,7 +1275,7 @@ const readNames={
  server:'Serveur WAPT',software:'Logiciels',updates:'Windows Update',notes:'Notes et rappels',Studio:'Annuaire',RefreshAdMetrics:'Indicateurs de l’annuaire',
  Network:'Réseau',Ping:'Ping',Fleet:'Bilan Windows',Service:'Service WAPT',Cache:'Cache des paquets',Journaux:'Journaux',
  Diagnostic:'Diagnostic',LiveHardware:'Inventaire en direct',DirectoryCard:'Fiche Active Directory',DirectoryAccount:'Compte de l’annuaire',
- Services:'Services Windows',PrintJobs:'File d’impression',Sessions:'Sessions ouvertes',Trust:'Approbation du domaine',Admins:'Administrateurs locaux',
+ Services:'Services Windows',Sessions:'Sessions ouvertes',Trust:'Approbation du domaine',Admins:'Administrateurs locaux',
  Policies:'Stratégies appliquées',Crashes:'Événements du poste',LastStart:'Dernier démarrage',SeriesStates:'Services de la série',SeriesSessions:'Sessions de la série',
  KeptFleet:'Relevé gardé la veille',
  QuickCheck:'Contrôle rapide',Protection:'Protection',Profiles:'Profils Windows',PingBatch:'Test de connexion',wakeInfo:'Réveil par le réseau'
@@ -1394,7 +1391,7 @@ const prompts={
  Restart:'Demande de redémarrage…',FindOU:'Recherche de la destination…',Move:'Vérification et déplacement…',Names:'Chargement des sites et services…',
  FindName:'Vérification du nom…',Rename:'Vérification et renommage…',Service:'Lecture du service…',
  Cache:'Analyse du cache…',Journaux:'Lecture des journaux…',Fleet:'Bilan des postes en cours…',Convert:'Préparation du filtre…',
- ChangeService:'Demande au service…',DropPrintJob:'Suppression du travail…',SessionMessage:'Envoi du message…',CloseSession:'Fermeture de la session…',
+ ChangeService:'Demande au service…',SessionMessage:'Envoi du message…',CloseSession:'Fermeture de la session…',
  PlanRestart:'Annonce du redémarrage…',CancelRestart:'Annulation du redémarrage…',RefreshPolicies:'Demande de traitement des stratégies…',SeriesRestart:'Relance en série…',
  TestAccount:'Vérification du compte…',SaveAccount:'Validation du profil…',SessionAccount:'Ouverture de la session…'
 };
@@ -2791,7 +2788,7 @@ function show(next,studioEntry,back=false,loadingPage=false){
  all('.page').forEach(n=>n.hidden=n.id!==page);
  const [section,title,,description]=pages[page];
  set('section',section);set('title',window.wxFiche?.name(page)||modes?.title||title);set('subtitle',description);
- if(old!==page)pageHint(!modes&&!['Appel','Parc','Supervision','Postes','Terrain','Lots','Requetes','Pack','Lieux','Reglages','Console','Analyse'].includes(page));
+ if(old!==page)pageHint(!modes&&!['Parc','Supervision','Postes','Terrain','Lots','Requetes','Pack','Lieux','Reglages','Console','Analyse'].includes(page));
  all('nav button').forEach(n=>{if(n.dataset.go===menuPage(page)){n.setAttribute('aria-current','page');n.scrollIntoView({block:'nearest'})}else n.removeAttribute('aria-current')});
  $('main').scrollTop=0;updateChip();window.wxAccess?.pageChanged();
  if(['deploiement','wads','acl'].includes(page))window.dispatchEvent(new Event('wxSelection'));
@@ -2801,7 +2798,7 @@ function show(next,studioEntry,back=false,loadingPage=false){
  toggleNames(importNames);sync()
 }
 function updateChip(){
- const isPc=!['Appel','Lots','Console','Terrain','Pack','ClientWapt','Entreprise','Reglages','Lieux','Analyse','Interventions','Annuaire','Operations','Compte','Menu','Parc','Supervision','Postes','Traiter','Remplacement','Depot','Serveur','Toolbox','Requetes','deploiement','wads','acl'].includes(page);
+ const isPc=!['Lots','Console','Terrain','Pack','ClientWapt','Entreprise','Reglages','Lieux','Analyse','Interventions','Annuaire','Operations','Compte','Menu','Parc','Supervision','Postes','Traiter','Remplacement','Depot','Serveur','Toolbox','Requetes','deploiement','wads','acl'].includes(page);
  const info=window.wxEnterprise?.lab0===false?null:pc().match(/^[psv]990001([0-9a-z]{2})([0-9a-z]{3})\d{3}(?:\.|$)/i);
  const here=window.wxSource?.isLocal?.();
  set('targetInfo',here?'Ce poste':ip()||'');$('targetInfo').toggleAttribute('data-here',!!here);
@@ -3081,10 +3078,10 @@ function deliver(action,response,data,asked){
    case 'Init':
     window.wxPortableSave=data.portableSave===true;
     displayState.restore(data.style);
-    if(data.enterprise){window.wxEnterprise=data.enterprise;document.querySelector('.brand span').textContent=data.enterprise.label+' · 3.5-26'}
+    if(data.enterprise){window.wxEnterprise=data.enterprise;document.querySelector('.brand span').textContent=data.enterprise.label+' · 3.5-27'}
     if(data.engine)document.querySelector('.brand span').title='Moteur '+data.engine;
     window.wxPins?.init?.(data.pins||[],data.portablePins||[]);initialTarget=str(data.target);initialIP=str(data.ip);$('target').value=initialTarget;
-    profileData(data);show(data.page,null,false,true);notice(data.message||'Prêt.');window.wxCarnet?.init(data.notes);window.wxVues?.init?.(data.hostViews);window.wxSource?.init?.(data);window.wxReprise?.propose(data);
+    profileData(data);show(data.page,null,false,true);notice(data.message||'Prêt.');window.wxVues?.init?.(data.hostViews);window.wxCarnet?.init(data.notes);window.wxSource?.init?.(data);window.wxReprise?.propose(data);
     if(data.link)window.wxLiens.start(data.link);
     if(data.masterRefused){
      // Le bandeau est vite remplacé par la détection du serveur. Cette carte reste.

@@ -33,14 +33,13 @@ pub(crate) const ACCOUNT: [&str; 19] = [
     "passwordReset",
 ];
 /// Commandes envoyées à un poste, avec la même confirmation.
-pub(crate) const HOST: [&str; 14] = [
+pub(crate) const HOST: [&str; 13] = [
     "Move",
     "Rename",
     "Restart",
     "StartService",
     "RestartService",
     "ChangeService",
-    "DropPrintJob",
     "SessionMessage",
     "CloseSession",
     "PlanRestart",
@@ -439,16 +438,6 @@ pub(crate) fn host(request: &Value, movement: bool) -> Result<Notice> {
                 },
             ],
             ["Les autres services ne reçoivent aucune demande.", NO_RESTART, START_MODE],
-        ),
-        "DropPrintJob" => notice(
-            [
-                "Le travail affiché est retiré de la file du poste.",
-                "Le document est perdu. Il faudra l’imprimer de nouveau.",
-            ],
-            [
-                "Les autres travaux de la file ne sont pas supprimés.",
-                "L’imprimante et ses réglages ne sont pas modifiés.",
-            ],
         ),
         "SessionMessage" => notice(
             [

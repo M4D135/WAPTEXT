@@ -234,6 +234,16 @@ const suites={
   await t.end()
  },
 
+ // La session se ferme pendant une lecture : la raison s’affiche, la liste d’avant reste et rien n’est « en cours ».
+ async ferme(browser){
+  const t=await sheet(browser),{page}=t,lost={ok:false,closed:true,next:'connect',error:'Session WAPT expirée. Reconnectez-vous.',data:undefined};
+  await t.open(2,'Windows Update');await t.answer('updates',{uuid:uuid(3),packages:[{name:'Correctif cumulatif',version:'KB5000001',status:'Installée'}]});
+  await t.click('#fcListRead');await t.answer('updates',undefined,{...lost,stale:{stamp:'12/10/2026 08:00:00',reason:'session',open:false,cause:'session'}});
+  const state=await t.text('#fcListState');assert.doesNotMatch(state,/en cours/);assert.match(state,/La lecture précédente reste affichée · lue à \d\d:\d\d/);
+  assert.match(await t.text('#pkgRows'),/Correctif cumulatif/);assert.notEqual(await page.getAttribute('#fcListRead','data-why'),'La lecture est en cours.');
+  await t.end()
+ },
+
  // Intervenir montre la liste commune, rien d’autre. Un geste impossible reste visible avec sa raison.
  async intervenir(browser){
   const t=await sheet(browser,{6:{uuid:'',ip:''}}),{page}=t;

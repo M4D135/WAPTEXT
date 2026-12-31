@@ -127,7 +127,7 @@ fn phase(action: &str) -> &'static str {
         "StartService" | "RestartService" | "Service" | "Services" | "ChangeService"
         | "SeriesStates" | "SeriesRestart" => "service",
         "PlanRestart" | "CancelRestart" | "LastStart" => "restart",
-        "Diagnostic" | "PrintJobs" | "DropPrintJob" | "Sessions" | "SessionMessage"
+        "Diagnostic" | "Sessions" | "SessionMessage"
         | "CloseSession" | "SeriesSessions" | "Trust" | "Admins" | "Policies"
         | "RefreshPolicies" | "Crashes" | "QuickCheck" | "Protection" | "Profiles" => "diagnostic",
         "Journaux" | "OpenLogs" => "logs",
@@ -150,7 +150,6 @@ fn switches(v: &Value) -> &'static [&'static str] {
         ("QuickCheck", _) => &["Toolbox", "quickCheck"],
         ("Protection", _) => &["Toolbox", "protection"],
         ("Profiles", _) => &["Toolbox", "oldProfiles"],
-        ("RemoteAssist", _) => &["Toolbox", "remoteAssist"],
         ("RemoteDesktop", _) => &["Toolbox", "remoteDesktop"],
         ("PingBatch", _) => &["Ping", "pingBatch"],
         ("PurgeCache", _) => &["Cache", "cachePurge"],
@@ -442,16 +441,8 @@ impl<'a> Controller<'a> {
                 return Err("Fonction désactivée dans la configuration.".into());
             }
         }
-        // Ctrl + K cherche des comptes sans la vue. Fiche et journal lui restent fermés.
-        if action == "DirectoryAccount" {
-            let op = string(&v["op"]);
-            let search = op == "find" && !self.off("quickAccounts");
-            if self.off("Annuaire")
-                || self.off("Appel") && !search
-                || op == "lockouts" && self.off("lockouts")
-            {
-                return Err("Fonction désactivée dans la configuration.".into());
-            }
+        if action == "DirectoryAccount" && (self.off("Annuaire") || self.off("quickAccounts")) {
+            return Err("Fonction désactivée dans la configuration.".into());
         }
         if action == "Studio"
             && v["module"] == "Terrain"
@@ -686,7 +677,7 @@ impl<'a> Controller<'a> {
         if !matches!(
             action.as_str(),
             "Move" | "Rename" | "Restart" | "StartService" | "RestartService"
-                | "ChangeService" | "DropPrintJob" | "SessionMessage" | "CloseSession"
+                | "ChangeService" | "SessionMessage" | "CloseSession"
                 | "PlanRestart" | "CancelRestart" | "RefreshPolicies" | "SeriesRestart"
                 | "PurgeCache"
         ) {
@@ -972,19 +963,13 @@ impl<'a> Controller<'a> {
                 Err("Fonction désactivée dans la configuration.".into())
             }
             "KeptFleet" => self.session.veille(),
-            "LiveHardware" | "RemoteAssist" | "RemoteDesktop" => {
+            "LiveHardware" | "RemoteDesktop" => {
                 self.session.identity()?;
                 let request = ops::hardware_request(v, &self.session.hosts, self.session.revision)?;
                 self.directory.support(&request, false, stop, progress)
             }
             "DirectoryAccount" => {
-                crate::domenia::appel::run(v, &self.session.hosts, &mut |req| {
-                    if req["action"] == "DirectoryLockouts" {
-                        self.directory.lockouts(req, stop)
-                    } else {
-                        self.directory.browse(req, stop)
-                    }
-                })
+                crate::domenia::finder::run(v, &mut |req| self.directory.browse(req, stop))
             }
             #[cfg(windows)]
             "CreateHours" => crate::schedule::save(v),
@@ -1291,7 +1276,7 @@ impl<'a> Controller<'a> {
             "PingBatch" => self.directory.support(v, false, stop, progress),
             "Network" | "Ping" | "Fleet" | "Share" | "Service" | "StartService"
             | "RestartService" | "Restart" | "Diagnostic" | "Cache" | "OpenCache" | "Journaux"
-            | "OpenLogs" | "Services" | "ChangeService" | "PrintJobs" | "DropPrintJob"
+            | "OpenLogs" | "Services" | "ChangeService"
             | "Sessions" | "SessionMessage" | "CloseSession" | "PlanRestart" | "CancelRestart"
             | "Trust" | "Admins" | "Policies" | "RefreshPolicies" | "Crashes" | "LastStart"
             | "SeriesStates" | "SeriesRestart" | "SeriesSessions" | "QuickCheck"
@@ -1423,7 +1408,7 @@ mod tests {
     }
     /// La page masque ce qui est coupé. Rust le refuse aussi, d’où que vienne la demande.
     #[test]
-    fn call_reads_and_links_follow_the_switches() {
+    fn directory_search_and_links_follow_the_switches() {
         let mut host = Controller::new(
             Path::new("."),
             Launch {
@@ -1438,18 +1423,14 @@ mod tests {
         assert_eq!(start["data"]["link"], "poste PC-01");
         assert!(host.link.is_empty());
         for (off, allowed) in [
-            (&[][..], [true, true, true]),
-            (&["quickAccounts"], [true, true, true]),
-            (&["lockouts"], [true, true, false]),
-            (&["Appel"], [true, false, false]),
-            (&["Appel", "quickAccounts"], [false, false, false]),
-            (&["Annuaire"], [false, false, false]),
+            (&[][..], true),
+            (&["quickAccounts"], false),
+            (&["Annuaire"], false),
         ] {
             host.disabled = json!(off);
-            let got = ["find", "card", "lockouts"].map(|op| {
-                host.review(&mut json!({"action":"DirectoryAccount","op":op}))
-                    .is_ok()
-            });
+            let got = host
+                .review(&mut json!({"action":"DirectoryAccount","op":"find"}))
+                .is_ok();
             assert_eq!(got, allowed, "{off:?}");
         }
         for (off, allowed) in [(&[][..], true), (&["links"], false), (&["Depot"], false)] {
@@ -2323,7 +2304,6 @@ mod tests {
             (act("QuickCheck"), "Toolbox", "quickCheck"),
             (act("Protection"), "Toolbox", "protection"),
             (act("Profiles"), "Toolbox", "oldProfiles"),
-            (act("RemoteAssist"), "Toolbox", "remoteAssist"),
             (act("RemoteDesktop"), "Toolbox", "remoteDesktop"),
             (act("PingBatch"), "Ping", "pingBatch"),
             (act("PurgeCache"), "Cache", "cachePurge"),

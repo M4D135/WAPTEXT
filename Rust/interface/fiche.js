@@ -219,7 +219,7 @@
   const fail=(status,kind,why,read,said=why)=>{tell(status,[],said);done(null,why,{kind,read})};
   const sent=send('Api',{op:kind,arg:h.uuid},{direct:true,prompt:LISTS[kind].wait,drop(){fail('cancel','drop','Lecture interrompue.',null,'Session modifiée pendant la lecture.')},reply(r,read){
    const data=r.data||{},error=r.ok?clean(data.error):clean(r.error)||'Lecture impossible.';
-   if(r.closed===true||data.closed===true){tell('error',[],error);wxSource.expire();notice(error||'Session interrompue. Reconnectez-vous.','error');return}
+   if(r.closed===true||data.closed===true){const why=error||'Session interrompue. Reconnectez-vous.';fail('error','drop',why,read);wxSource.expire(r);notice(why,'error');return}
    if(!mine()||wxSource.current()!==source||data.uuid&&data.uuid!==h.uuid)return fail('cancel','other','Le poste ou le relevé a changé pendant la lecture. Recommencez.',read,'Cible modifiée pendant la lecture.');
    if(error)return fail(read.stopping?'cancel':'error',read.stopping?'stop':'error',error,read);
    let rows=arr(data.packages),warning=clean(data.warning);const total=rows.length;

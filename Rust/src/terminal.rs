@@ -395,7 +395,6 @@ fn checked(steps: Vec<(&str, &str, String)>, cause: String) -> Value {
         .collect();
     json!({"code":if failed {3} else {0},"cause":cause,"outputs":[{"name":"check","rows":rows,"text":text}]})
 }
-
 /// Seule commande qui ouvre la fenêtre. Le lien se vérifie ici, sa cible dans WAPTEXT,
 /// avec la session et les droits de la personne qui l’ouvre.
 fn window(args: &[String], source: Source) -> Result<Value, Failure> {

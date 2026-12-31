@@ -98,6 +98,9 @@ const cache=(more={})=>({path:DIR,rows:PACKS.slice(0,3),count:3,bytes:6*GIO,olde
   await page.clock.runFor(3*MIN);const back=await page.evaluate(()=>Date.now());
   await t.answer('Restart',{verified:false,message:'Retour réseau observé. Nouveau démarrage Windows non confirmé.',back},{effect:'uncertain'});await settle();
   let said=await proof();assert.match(said[0],/^12\/10\/2026 08:\d\d · à l’instant Observé pendant le suivi\.$/);assert.equal(said[1],'– Non lu dans cette fenêtre.');
+  // Le retour observé reste, mais un essai raté ensuite dit pourquoi au même endroit.
+  await t.click('#rebootNet');await t.answer('Network',{},{ok:false,error:'Réseau indisponible.'});await settle();
+  assert.match((await proof())[0],/Observé pendant le suivi\. Dernier essai : Réseau indisponible\.$/);
   const known=async(at,mots)=>{
    await t.click('#checkBoot');await t.answer('inventory',{uuid:UUID,inventory:'2026-10-12T08:20:00',tree:{host_metrics:at?{last_bootup_time:at}:{}}});await settle();said=await proof();assert.match(said[1],mots)
   };
@@ -132,7 +135,8 @@ const cache=(more={})=>({path:DIR,rows:PACKS.slice(0,3),count:3,bytes:6*GIO,olde
   await page.fill('#target','192.0.2.7');assert.equal((await options())[0].split(' ')[0],'PC-LAB-0007');await page.locator('#tgOption0').click();assert.equal(await page.inputValue('#target'),'pc-lab-0007.wxdemo.local');
   await page.fill('#target','introuvable');assert(await page.isHidden('#tgList'));
   // Sans choix, Entrée garde son rôle d’avant.
-  await page.fill('#target','lab-00');await page.keyboard.press('Enter');assert(await page.isHidden('#tgList'));assert.equal((await t.calls('Network')).length,4);await t.answer('Network',{DNS:'Non résolu',Ping:'Non testé',Warning:''});
+  const tests=(await t.calls('Network')).length;
+  await page.fill('#target','lab-00');await page.keyboard.press('Enter');assert(await page.isHidden('#tgList'));assert.equal((await t.calls('Network')).length,tests+1);await t.answer('Network',{DNS:'Non résolu',Ping:'Non testé',Warning:''});
   await t.end();
 
   // Vidage allumé par le réglage : inventaire d’abord, question de Rust, volume relu.
