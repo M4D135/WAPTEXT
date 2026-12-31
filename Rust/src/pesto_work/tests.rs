@@ -487,11 +487,17 @@ fn large_parc_no_page_limit_in_focus_export_or_capacity() {
     );
     let cap = send(&mut state, "capacity", &hosts);
     assert!(cap["html"].as_str().unwrap().contains("Épuisé"));
-    send(&mut state, "audit", &hosts);
+    // Sans site dans le nom, l’écran affiche « – ». Le fichier garde son écriture.
+    let audit = send(&mut state, "audit", &hosts);
+    let shown = audit["html"].as_str().unwrap();
+    assert!(shown.contains("<td>–</td>") && !shown.contains('—'));
     let focus = send(&mut state, "focus", &hosts);
     assert_eq!(focus["focus"].as_array().unwrap().len(), 2843);
     let result = send(&mut state, "export", &hosts);
-    assert!(result["export"].as_str().unwrap().contains("PC2842"));
+    assert!(result["export"]
+        .as_str()
+        .unwrap()
+        .contains("PC2842\t—\t—\t"));
     state
         .run(&json!({"op":"filter","search":"PC2842"}), &hosts, &[])
         .unwrap();

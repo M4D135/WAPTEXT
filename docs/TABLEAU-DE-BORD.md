@@ -55,6 +55,7 @@ Au survol d’un titre de colonne de Postes, la même définition apparaît. Tro
 
 - **Filtre actif : Centre · 1 026 postes** ou **Filtre inactif**. Le badge donne le nombre de filtres. Un clic ouvre leur liste, avec une croix par critère.
 - **Effacer les filtres** : au-delà de deux critères, la liste s’affiche d’abord.
+- **Mémoriser** : le filtre devient une [vue de Postes](POSTES.md#les-vues), sous le nom choisi. Les filtres déjà enregistrés ici y sont repris une seule fois.
 - **Groupe filtrant** : un bandeau reste visible tant qu’une catégorie est cochée, sur le Tableau de bord et dans Supervision. **Revenir au parc complet** enlève tout.
 - Une ligne commune rappelle l’effectif, le filtre partagé et le seuil de contact ancien.
 

@@ -141,6 +141,11 @@ function bridge(views){
   const line=app.locator('.ad-results tr:has([data-op=peek][data-key="0"])');
   assert.equal(await line.getAttribute('aria-selected'),'true');
   assert(await line.evaluate(n=>n===document.activeElement));
+  // Le clavier parti ailleurs pendant la relecture n’est pas repris par la liste.
+  await line.locator('input[type=checkbox]').click();
+  await page.evaluate(()=>{document.activeElement.blur();const i=document.body.appendChild(document.createElement('input'));i.id='ailleurs';i.focus()});
+  await page.waitForFunction(()=>!wxBusy());await page.waitForTimeout(30);
+  assert.equal(await page.evaluate(()=>{const id=document.activeElement.id;document.getElementById('ailleurs').remove();return id}),'ailleurs');
   assert.equal(await app.locator('.ad-results th[aria-sort=ascending]').count(),1);
   for(const key of ['adSeries','unlockAccount']){
    await prefs([key]);

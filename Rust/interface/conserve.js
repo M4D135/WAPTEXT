@@ -76,7 +76,7 @@
  {
   const line=el('tr'),top=el('thead');
   for(const name of ['Donnée','Date','Contenu','Taille']){const th=el('th','',name);th.scope='col';line.append(th)}
-  top.append(line);list.append(top,rows)
+  list.setAttribute('aria-label','Données gardées sur ce PC');top.append(line);list.append(top,rows)
  }
  const erase=press('Effacer tout ce qui est gardé sur ce PC','trash','outline',()=>{
   const days=state.days;

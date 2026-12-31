@@ -8,7 +8,9 @@ fn permis() -> bool {
     std::env::var_os("WX_WINDOWS_REEL").is_some()
 }
 fn lire(action: &str, kind: &str) -> Res<Value> {
-    let v = json!({"action":action,"kind":kind,"target":"localhost"});
+    // Le vrai nom : une lecture par WMI refuse un poste qui en annonce un autre.
+    let nom = std::env::var("COMPUTERNAME").unwrap();
+    let v = json!({"action":action,"kind":kind,"target":nom});
     let rendu = run(&v, None, &|| false, &mut |_| ());
     let texte = match &rendu {
         Ok(v) => v.to_string(),
@@ -19,7 +21,7 @@ fn lire(action: &str, kind: &str) -> Res<Value> {
 }
 /// Un état connu de la page, et au moins une ligne réellement lue.
 fn lignes(v: &Value) {
-    let lignes = v["lines"].as_array().unwrap();
+    let lignes = v["lines"].as_array().or(v["rows"].as_array()).unwrap();
     assert!(!lignes.is_empty());
     let etat = |l: &Value| l["state"].as_str().unwrap_or("").to_owned();
     for l in lignes {

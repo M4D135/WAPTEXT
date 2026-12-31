@@ -119,7 +119,7 @@ function bridge(){
   await page.fill('#fcGroupSearch','');assert.equal(await adCalls(),1);
   await click('#fcTicket');
   const note=await page.textContent('#tkNote');
-  assert.match(note,/^WAPT · relevé consulté/);assert.match(note,/Compte ordinateur · actif/);assert.match(note,/Service WAPT · non lu/);
+  assert.match(note,/^WAPT · relevé du \d\d\/\d\d\/\d{4} \d\d:\d\d\n/);assert.match(note,/Compte ordinateur · actif/);assert.match(note,/Service WAPT · non lu/);
   const privateData=/LABO|demo01|192\.0\.2|00000000-0000|wxdemo|CN=|OU=|Impression|Gestion-WAPT/i;
   assert.doesNotMatch(note,privateData);assert.doesNotMatch(note,/pc-lab/i);
   assert.equal(await page.locator('#tkChoices input:checked').count(),0,'Rien de coché au départ');

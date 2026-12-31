@@ -123,6 +123,11 @@ const path=require('path');
   await button('export','Analyser');
   await page.locator('#at-export details .trio select').first().selectOption('0');
   assert.equal(await filter('export'),'Z01|Z02');
+  // WAPTEXT écrit « – » pour une valeur absente. Deux postes sans UUID n’en partagent pas un.
+  await page.fill('#at-csv','computer_name;uuid;wapt_version\nWX01;–;2.5\nWX02;–;–');
+  await button('export','Analyser');
+  await choice('export','UUID absent');assert.equal(await filter('export'),'WX01|WX02');
+  assert.equal(await page.locator('#at-export .at-options button',{hasText:/UUID répétés|Autre version/}).count(),0);
   await page.fill('#at-csv','computer_name;uuid\nA;"B');
   await button('export','Analyser');
   assert.match(await page.locator('#at-export').innerText(),/guillemet/);

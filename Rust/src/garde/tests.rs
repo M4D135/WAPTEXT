@@ -669,6 +669,9 @@ fn les_demandes_conditionnelles_et_inconnues_restent_bornees() {
         (false, studio("Ailleurs", "revealExport")),
         (false, studio("Ailleurs", "open")),
         // « apply » cherche dans Analyse et n’existe pas dans Lieux.
+        // Fermer la question n’efface rien. Y répondre, si.
+        (true, studio("Operations", "cancelJournal")),
+        (false, studio("Operations", "journalApply")),
         (true, studio("Analyse", "apply")),
         (false, studio("Lieux", "apply")),
         // Rien n’est deviné à partir d’un préfixe ou d’un champ manquant.

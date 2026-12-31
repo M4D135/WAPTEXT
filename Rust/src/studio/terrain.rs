@@ -125,13 +125,15 @@ impl Site {
             reasons.join(" · ")
         }
     }
-    fn color(&self) -> &'static str {
-        if self.counts[0] + self.counts[1] > 0 {
-            "#c03967"
+    fn look(&self) -> &'static map::Look {
+        if self.hosts.is_empty() {
+            &map::EMPTY
+        } else if self.counts[0] + self.counts[1] > 0 {
+            &map::ERROR
         } else if self.attention > 0 {
-            "#af650f"
+            &map::SIGNAL
         } else {
-            "#08796d"
+            &map::CLEAR
         }
     }
 }
@@ -536,7 +538,7 @@ impl State {
             }
             h.push_str("</div></div>");
             frame = map::draw(&mut h, sites, places, self);
-            h.push_str(r#"<div class="geo-legend"><span>Groupe</span><span>Erreur</span><span>Autre signal</span><span>Aucun signal</span><span>Sans poste</span></div>"#);
+            map::legend(&mut h);
             let hint = if self.zoom == 0 {
                 "Cliquez sur un groupe pour l’agrandir."
             } else {
@@ -664,10 +666,11 @@ impl State {
                 );
                 let _ = write!(
                     h,
-                    r##"<strong>{}</strong></div><svg class="ws-map" viewBox="0 0 500 8"><rect width="500" height="8" rx="4" fill="#d9e3f2"/><rect width="{:.2}" height="8" rx="4" fill="{}"/></svg>"##,
+                    r##"<strong>{} · {}</strong></div><svg class="ws-map" viewBox="0 0 500 8"><rect width="500" height="8" rx="4" fill="#d9e3f2"/><rect width="{:.2}" height="8" rx="4" fill="{}"/></svg>"##,
                     quantity(s.hosts.len(), "poste"),
+                    s.look().caption(),
                     500. * s.hosts.len() as f64 / count.max(1) as f64,
-                    s.color()
+                    s.look().color
                 );
             }
             h.push_str("</details>");
@@ -686,7 +689,7 @@ impl State {
             r#"<h3>Sites par priorité · {}</h3>"#,
             sites.len()
         );
-        h.push_str(r#"<div class="ws-scroll"><table aria-label="Sites par priorité"><thead><tr><th>Site</th><th>Postes</th><th>Avec signal</th><th>Lot</th><th>Erreurs</th><th>Audit</th><th>Mises à jour</th><th>Hors ligne</th><th>Site à vérifier</th></tr></thead><tbody>"#);
+        h.push_str(r#"<div class="ws-scroll"><table aria-label="Sites par priorité"><thead><tr><th>Site</th><th>Postes</th><th>Avec signal</th><th>Lot</th><th>Erreurs</th><th>Audit</th><th>À mettre à jour</th><th>Hors ligne</th><th>Site à vérifier</th></tr></thead><tbody>"#);
         for &c in rank {
             let s = &sites[c];
             let active = self.active == c;

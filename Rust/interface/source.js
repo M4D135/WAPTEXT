@@ -216,8 +216,9 @@
   if(reason===undefined){install();return}
   if(reason!==staged.reason){
    staged.reason=reason;emit('wxStaged',stagedState());
-   // Sans barre d’état, le pied de page porte le bouton.
-   if(reason&&window.wxBar?.shown?.()!==true)notice('Nouveau relevé prêt. '+reason,'info',{label:'Afficher',run:reveal,ready:()=>!!staged})
+   // Sans barre d’état, le pied de page porte le bouton. Avec elle, l’invite de la lecture finie se retire.
+   if(reason&&window.wxBar?.shown?.()!==true)notice('Nouveau relevé prêt. '+reason,'info',{label:'Afficher',run:reveal,ready:()=>!!staged});
+   else if(reason&&$('footer').dataset.kind==='busy'&&$('status').textContent.startsWith('Lecture des postes'))notice()
   }
   stagedTimer=setTimeout(settle,400)
  }

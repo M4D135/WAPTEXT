@@ -270,6 +270,168 @@ Le premier relevé d’une session sert de référence : un seuil déjà atteint
 - Windows décide de l’aspect exact. Une icône masquée dans la zone de débordement ou une session distante sans barre des tâches ne montrent rien. La console continue normalement.
 - L’animation des lectures en tâche de fond dépend des voies de lecture du même lot. La première connexion est suivie dans tous les cas.
 
+## Clic droit partout
+
+Un clic droit sur un compte, un groupe, une unité, un site ou un paquet propose ce que WAPTEXT sait déjà faire avec cet objet. Le nom de la cible est écrit en haut, avec son type et son emplacement.
+
+**Le menu ne modifie rien.** Il lit, ouvre un écran, prépare un aperçu ou encadre le bouton à utiliser. Un seul élément est encadré à la fois. L’envoi garde son bouton et sa confirmation.
+
+### Au clavier
+
+- **Menu**, ou **Maj + F10** : ouvrir le menu de la ligne.
+- **Flèches**, **Début**, **Fin** : parcourir le menu. **Entrée** choisit. **Échap** ferme et revient à la ligne.
+- Liste sans bouton : **Tabulation** entre dans la liste, puis les flèches, Début et Fin changent de ligne.
+
+### Où cliquer et ce qui est proposé
+
+| Objet | Où | Gestes |
+| --- | --- | --- |
+| Compte | Explorateur AD : résultats, membres d’un groupe, membres imbriqués, responsable, comptes observés, copies locales. Vue du poste : Utilisateurs | Lire la fiche et les groupes, rechercher dans l’annuaire, ouvrir la copie locale, voir ses postes, groupes imbriqués, dernière connexion, verrouillages, puis déverrouiller, mot de passe, expiration du mot de passe, échéance, groupe, correction, déplacement, activation, désactivation, options de sécurité, examen avant retrait |
+| Groupe | Explorateur AD : résultats, groupes d’un compte, groupes imbriqués, copies locales. Vue du poste : Active Directory | Lire la fiche et les membres, rechercher, membres imbriqués, ajouter un membre, corriger, déplacer, supprimer un groupe vide |
+| Lien entre un compte et un groupe | Explorateur AD : groupes d’un compte, membres d’un groupe | Retirer le compte de ce groupe, ou retirer ce membre du groupe |
+| Unité | Explorateur AD : arborescence, favoris, recensement. Serveur WAPT : Unités d’organisation. Répartitions du tableau de bord, de Supervision et de l’analyse du parc | Afficher le contenu, charger les sous-unités, voir les postes, favori, créer une sous-unité ou un groupe, examiner avant retrait |
+| Site | Sites et carte : tableau et repères. Configuration → Sites et lieux. Serveur WAPT : Sites AD. Les mêmes répartitions | Voir dans Postes, examiner les signaux, préparer un lot, voir dans Sites et carte, imprimer la fiche, modifier, dupliquer ou supprimer le lieu |
+| Paquet | Dépôt, Requêtes WAPT | Installations, suivre cette version, préparer une installation |
+| Paquet d’un poste | Vue du poste : Paquets WAPT. Requêtes WAPT, quand la ligne cite un poste du relevé | File et journal du paquet, débloquer ce paquet |
+
+Chaque objet se copie aussi : nom, identifiant, chemin ou version.
+
+Seuls les gestes possibles pour la ligne apparaissent. Un groupe vu dans la fiche d’un compte propose moins de gestes qu’un groupe trouvé par une recherche : sa propre fiche n’est pas encore lue. Un groupe seulement cité, dans une comparaison par exemple, propose de copier son chemin. Une ligne sans geste affiche « Aucune action ».
+
+### Quand un geste ne peut pas aller au bout
+
+- **Geste grisé** : son infobulle donne la raison, par exemple « Aucun poste du relevé n’indique cette unité. »
+- **Lieu sans code WAPT** : ses postes ne sont pas connus. Le menu écrit « sans code WAPT » au lieu d’un nombre et grise les gestes qui en dépendent.
+- **Geste absent de la fiche** : le message donne la règle lue pour ce compte ou ce groupe, et la ligne correspondante s’affiche.
+- **La liste a changé** pendant que le menu était ouvert : rien ne part, un message demande de choisir de nouveau la ligne.
+- **Une lecture refusée ou un changement d’écran** arrête la suite. Rien ne reprend plus tard.
+- **Lecture seule** : consulter reste possible. Les gestes qui mènent à un envoi sont grisés.
+
+## Imprimer
+
+**Imprimer** ouvre d’abord la feuille telle qu’elle sortira. Rien ne part à l’imprimante avant un second clic sur **Imprimer**. Rien n’est redemandé au serveur : la feuille reprend ce qui est déjà chargé.
+
+| À imprimer | Où |
+| --- | --- |
+| Liste des postes | Postes → **Imprimer** : les postes cochés, sinon toute la liste filtrée, avec les colonnes et le tri affichés |
+| Résultat d’une requête | Requêtes WAPT → **Imprimer** : toutes les pages du filtre |
+| Tableau de supervision | Supervision → **Imprimer**, ou **Imprimer** dans le détail agrandi d’un widget |
+| Fiche de poste | Vue du poste → **Imprimer la fiche**, ou clic droit sur un poste |
+| Fiche de site | Sites et carte → Site actif → **Imprimer la fiche**, ou clic droit sur un site ou un lieu |
+
+**Ctrl + P** ouvre le même aperçu depuis ces écrans. Une seconde fois, il imprime. Ailleurs, un message dit quels écrans s’impriment.
+
+### Ce que porte la feuille
+
+- Le titre, le **périmètre** (parc complet, postes cochés, recherche, filtres), la date du relevé et la date d’édition.
+- Les totaux, puis les faits et les tableaux. Les en-têtes se répètent sur chaque page. Le bas de page donne le titre et le numéro.
+- **Une donnée absente s’écrit « – », jamais 0.** Un état que WAPT n’a communiqué pour aucun poste de la liste donne un total « – ». Un relevé partiel le dit sur la feuille.
+- **« sur 80 renseignés »** sous un total : WAPT n’a donné cet état que pour 80 postes de la liste. Le total ne dit rien des autres. Sur la fiche de site, « renseignements partiels » sous **À examiner** a le même sens : d’autres postes peuvent être concernés.
+
+Au départ, dix colonnes sont cochées, la feuille tourne en paysage si le tableau est large et le nombre de pages s’affiche à côté du titre. **Colonnes** ajoute ou retire une colonne. La feuille nomme celles qui ne sont pas imprimées.
+
+### Fiche de site
+
+Une page pour préparer un passage : totaux par motif, commune et coordonnées du lieu, **postes à examiner** avec leur service, leurs motifs, leur dernier contact, leur modèle et leur système, puis la répartition par service, modèle et système.
+
+Elle suit le filtre de la carte et l’écrit dans le périmètre. Elle ne contient ni itinéraire, ni position de poste, ni nom d’utilisateur, ni adresse IP.
+
+### Confidentialité
+
+- La **fiche de poste** porte l’utilisateur, l’adresse IP et l’UUID. Une donnée masquée dans Postes y reste « Masqué ».
+- Fermer l’aperçu, masquer l’écran ou se déconnecter efface la feuille. Une fiche qui arrive pendant que l’écran est masqué ne s’affiche pas.
+- Un nouveau relevé ne change pas une feuille ouverte : elle porte sa date.
+
+### Limites de l’impression
+
+- Un tableau s’imprime jusqu’à 5 000 lignes. Au-delà, un message demande de filtrer : la liste n’est jamais coupée sans le dire.
+- Le nombre de pages est une estimation. L’imprimante, ses marges et ses polices ont le dernier mot.
+- La fenêtre d’impression est celle de Windows. WAPTEXT ne sait pas si la feuille est sortie, d’où « Édité le » et non « Imprimé le ».
+- Le titre et le numéro en bas de page demandent une version récente de WebView2. Sans elle, seul ce bas de page manque.
+- « Coordonnées » veut dire commune, latitude et longitude. Le référentiel des lieux ne contient ni adresse postale, ni téléphone.
+- L’Explorateur AD, les lots, le suivi et le dépôt n’ont pas encore leur bouton Imprimer.
+
+## Confort, dates et raccourcis
+
+### Confort de lecture
+
+**Configuration → Réglages et transferts**, première carte. Le choix s’applique tout de suite, dans WAPTEXT seulement. Windows garde ses propres réglages.
+
+| Réglage | Choix | Effet |
+| --- | --- | --- |
+| Densité | Confort, Compact, Très compact | Lignes et cartes plus serrées. Le texte garde sa taille. |
+| Taille du texte | 100, 115, 130 % | Toute la page grandit, comme le zoom d’un navigateur. Le menu se replie dès que la place manque. |
+| Contraste | Normal, Renforcé | Bordures et textes secondaires plus nets. Les couleurs d’état ne changent pas. |
+
+- « Affichage d’origine » remet les trois réglages au départ. Le bouton n’apparaît que si l’un d’eux a changé.
+- Les choix reviennent au lancement suivant, avant le premier affichage. Ils valent en clair et en sombre.
+- Ctrl + molette change aussi la taille, pour la session. Cliquer sur la taille choisie la redonne.
+
+### Les mêmes dates et les mêmes mots
+
+- Une seule forme : `30/12/2026 18:24 · il y a 3 h`, à l’heure du PC. L’infobulle donne l’heure UTC. L’âge avance tout seul, sans relire le serveur.
+- Un jour sans heure reste un jour. Une date absente s’affiche « – ». Une date illisible garde son texte d’origine.
+- Un même état porte partout le même mot : OK, À mettre à jour, En cours, En attente, Avertissement, Erreur. Le code WAPT est dans l’infobulle.
+- Un code que WAPTEXT ne connaît pas s’affiche « Inconnu », avec son code dans l’infobulle. Dans une phrase ou un graphique, il est écrit à côté : « Inconnu (CODE) ».
+- Dans Analyse, une recherche sur l’état accepte le mot affiché ou le code WAPT : « en cours » ou « RUNNING ».
+- La date d’un correctif Windows reste comme WAPT l’envoie : son jour et son mois peuvent être inversés.
+- Les textes copiés, les fichiers exportés et les journaux gardent leur format habituel. L’âge n’y entre pas.
+
+### La touche « ? »
+
+« ? » ouvre la feuille des raccourcis : ceux de l’écran ouvert d’abord, puis ceux de toute l’application. « ? » ou Échap la referme.
+
+- Dans un champ de saisie, « ? » s’écrit normalement. Le bouton « Raccourcis de cet écran », sous l’aide de l’écran (icône « i » du titre), ouvre alors la feuille.
+- La feuille ne change aucune touche. Une fonction coupée retire sa ligne.
+
+| Partout | Effet |
+| --- | --- |
+| Ctrl + K | Rechercher un poste ou un outil |
+| F12 | Ouvrir la Console, puis revenir |
+| Ctrl + P | Aperçu avant impression |
+| Alt + flèche gauche | Écran précédent |
+| Ctrl + Maj + M | Masquer l’écran |
+| Échap | Fermer la fenêtre ou le menu |
+| Flèches, Début, Fin | Changer d’onglet en haut de l’écran (Renommage, Maintenance…) |
+
+### Au clavier et avec un lecteur d’écran
+
+- **Aller au contenu** : premier arrêt de la touche Tab. Entrée passe le bandeau et le menu.
+- **Après une fenêtre**, le curseur revient sur le bouton qui l’a ouverte. Si la liste a été redessinée, il va sur le même bouton de la nouvelle liste. Si le bouton a disparu, il va sur le titre de l’écran.
+- **Annonces** : la cible, la sélection de postes et la sélection de l’annuaire sont dites une fois par changement, une fois les lectures finies. Rien n’est dit pendant que vous tapez la cible.
+- **Tableaux** : chacun a un nom, et chaque titre de colonne est relié à ses cases.
+
+#### Sans la couleur
+
+Chaque état garde un signe et un mot.
+
+| Signe | Sens |
+| --- | --- |
+| ✓ | Bon |
+| ! | À regarder |
+| ✕ | Erreur |
+| … | En cours ou en attente |
+| ○ | Arrêté, annulé ou hors ligne |
+| ? | Inconnu |
+
+Sur la carte, chaque site a aussi son contour : octogone et ✕ pour une erreur, toit et ! pour un signal, rectangle arrondi et ✓ sans signal, rectangle droit et ○ sans poste. La légende est sous la carte. Au tableau de bord, un poste joignable a un disque plein, un poste hors ligne un anneau, un poste sans information un tiret.
+
+### Régler ces fonctions
+
+Configuration → Réglages et transferts → Fonctionnalités, groupe Interface :
+
+- « Confort de lecture, densité, taille et contraste » : coupé, l’affichage d’origine revient et la carte disparaît. Les choix sont gardés pour plus tard.
+- « Feuille des raccourcis (touche ?) » : coupée, « ? » n’ouvre plus rien et le bouton disparaît. Les raccourcis marchent toujours.
+- « Annonces pour lecteur d’écran » : coupées, les compteurs restent à l’écran.
+
+Les dates, les mots, les signes, « Aller au contenu » et le retour du curseur ne se coupent pas.
+
+### Limites du confort et du clavier
+
+- La taille du texte passe par le zoom de la fenêtre Windows. Elle n’a pas été essayée sur un vrai poste, ni sur un écran de faible résolution.
+- Les annonces n’ont pas été écoutées avec le Narrateur ni avec NVDA.
+- Sur la carte, un groupe de sites donne son nombre, sans état. Agrandir la carte pour voir chaque site.
+
 ## Couper une de ces fonctions
 
 **Configuration → Réglages et transferts → Fonctionnalités**, section Interface.
@@ -289,6 +451,10 @@ Le premier relevé d’une session sert de référence : un seuil déjà atteint
 | Aide des écrans | L’explication des boutons grisés disparaît avec les autres aides. |
 
 Les deux listes d’une confirmation, son délai et la forme des erreurs ne se coupent pas. Ce sont des protections.
+
+### Revenir à la 3.5-25
+
+Rien à préparer. Elle garde sans les appliquer la densité, la taille du texte et le contraste. Vos vues de Postes attendent dans le profil Windows.
 
 ### Revenir à la 3.5-24
 
