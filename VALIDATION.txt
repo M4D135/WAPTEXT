@@ -1,3 +1,15 @@
+WAPTEXT 3.5-27 • édition portable Windows x64 • 31 décembre 2026
+
+Fiche du poste refaite, compte verrouillé relié au poste fautif, notes et rappels, remplacement d’un poste, gestes dans Ctrl + K et liens copiables.
+Code d12bfea, compilation Windows 52995034199, recette du ZIP 52998171935.
+1 407 tests Rust, 118 suites JavaScript et 7 tests Python sur Windows.
+Sur Mac, la dernière passe complète portait sur le commit 2cff232 : 1 337 tests de bibliothèque Rust, 117 suites JavaScript sur 118, 67 tests du préparateur, huit tests du vérificateur et dix scénarios Chromium ont réussi. Deux tests du moteur d’horaires demandent Windows. La suite en échec signalait un vrai défaut : dans la Console, Tab ne proposait plus les noms d’écran après `open`. Il est corrigé dans le code publié et les suites liées ont été rejouées. La compilation Windows ci-dessus rejoue tout.
+SHA-256 du ZIP portable x64 7482bda9603bbe77503c1f8e93e13905aef1b48764a215a21a65b7d252fe77a6
+PC de recette hors domaine non joignable pendant cette livraison. Aucun passage sur ce poste.
+Aucune intervention sur un annuaire réel ni sur un poste de production.
+Voir docs/COUVERTURE-ANNUAIRE.md et docs/RECETTE-WINDOWS.md pour les écarts et les mesures.
+
+Historique de validation
 WAPTEXT 3.5-26 • édition portable Windows x64 • 31 décembre 2026
 
 Vue Postes refaite avec une seule recherche, colonnes, vues enregistrées et aperçu, confort de lecture, mêmes dates et mêmes mots partout, raccourcis, clic droit partout et aperçu avant impression.
@@ -9,7 +21,6 @@ PC de recette hors domaine non joignable pendant cette livraison. Aucun passage 
 Aucune intervention sur un annuaire réel ni sur un poste de production.
 Voir docs/COUVERTURE-ANNUAIRE.md et docs/RECETTE-WINDOWS.md pour les écarts et les mesures.
 
-Historique de validation
 WAPTEXT 3.5-25 • édition portable Windows x64 • 31 décembre 2026
 
 Lectures sans blocage, écran gardé après une coupure, relevé consultable sans serveur, lecture seule, masquage, reçus d’envoi, confirmations et erreurs expliquées, chiffres datés et définis, palette accessible et contrôles en ligne de commande.
