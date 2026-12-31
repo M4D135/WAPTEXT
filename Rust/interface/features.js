@@ -48,6 +48,7 @@
   ['Déploiement','campaign','Panier et campagnes','#lotsCart,#cart,#cart-return,#cart-add','Admin.CampaignPrepare Admin.CampaignRestore'],
   ['Déploiement','send','Envoi des actions WAPT','#deploy-prepare,#cart-prepare,#deploy-send,#hrsDeploy','Admin.Deploy Admin.DeployConfirm Admin.CampaignPrepare'],
   ['Déploiement','sendReceipts','Reçus des envois directs','#sends-card,#sends-banner,#deploy-read','Admin.SendsRead Admin.SendsPurge Admin.SendsPurgeConfirm'],
+  ['Déploiement','operationJournal','Journal des interventions','#Operations .op-journal','Studio.journalFamily Studio.journalPrevious Studio.journalNext Studio.journalKeep Studio.journalErase Studio.journalApply Studio.journalExport'],
   ['Déploiement','tracking','File et journal des paquets','[data-command=tracking],.wx-track-link','Api.tracking Api.tasks'],
   ['Déploiement','repair','Dépannage de la file','[data-command=repair],.wx-repair-link','RepairHost'],
   ['Déploiement','imageWrite','Planifier ou annuler une réinstallation','#imaging-schedule,#imaging-cancel','Admin.ImagingPrepare Admin.ImagingConfirm'],
