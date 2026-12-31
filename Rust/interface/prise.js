@@ -44,7 +44,7 @@
  root.append(form,rows,file,note);
 
  // epoch : l’appel en cours. Une réponse arrivée après un autre appel est écartée.
- // again : refait la liste affichée sur le relevé du moment, sans rien ouvrir.
+ // again : refait la liste ou le message affiché sur le relevé du moment, sans rien ouvrir.
  let epoch=0,answers=null,again=null,account=null,card=null,locks=null,shown=[],ready=null,readyFor=null,timer=0;
  const say=(text,kind='')=>{said.textContent=text;said.dataset.kind=kind};
  const pick=a=>plural(a.total||a.near.length,'réponse')+(a.total>a.users.length+a.hosts.length?', dont '+(a.users.length+a.hosts.length)+' affichées. Précisez la saisie.':'. Choisissez la bonne.');
@@ -57,7 +57,10 @@
   for(const n of [file,note,back])n.hidden=true
  }
  function reset(){clearTimeout(timer);query.value='';close();idle()}
- function idle(){say(park()?'Tapez au moins deux caractères, puis Entrée pour chercher aussi dans l’annuaire.':'Le parc n’est pas chargé. La recherche porte sur l’annuaire seul.')}
+ function idle(){
+  const beyond=can('Annuaire');
+  say(park()?'Tapez au moins deux caractères'+(beyond?', puis Entrée pour chercher aussi dans l’annuaire.':'.'):'Le parc n’est pas chargé.'+(beyond?' La recherche porte sur l’annuaire seul.':''))
+ }
 
  // Pendant la frappe, le relevé déjà chargé répond seul. L’annuaire n’est lu qu’à la demande.
  query.oninput=()=>{
@@ -68,7 +71,7 @@
   const index=known();
   if(!window.wxAppel.read(text).kinds.length||!index){answers=again=null;rows.replaceChildren();idle();return}
   again=()=>typed(text);answers=window.wxAppel.answers(text,{index,limit:8});drawRows();
-  say(answers.total?plural(answers.total,'poste')+' dans le relevé. Entrée cherche aussi le compte dans l’annuaire.':'Aucun poste pour l’instant. Entrée cherche dans l’annuaire.')
+  say((answers.total?plural(answers.total,'poste')+' dans le relevé.':'Aucun poste pour l’instant.')+(can('Annuaire')?' Entrée cherche aussi dans l’annuaire.':''))
  }
  form.onsubmit=e=>{e.preventDefault();if(!locked())ask()};
  function ask(text=clean(query.value)){
@@ -84,16 +87,17 @@
   };
   // Une adresse ou un UUID désigne un poste. L’annuaire n’a rien à en dire.
   if(!can('Annuaire')||['ip','mac','uuid'].some(k=>kinds.includes(k))){settle(undefined);return}
-  say('Lecture de l’annuaire…');
+  again=()=>say('Lecture de l’annuaire…');again();
   if(!read({op:'find',kind:'user',text},r=>r.ok?settle(r.data):settle(null,sentence(r.error).text),{label:'Recherche d’un compte'}))settle(null,'L’annuaire n’a pas été interrogé.')
  }
  function listed(text,directory,refusal){
   again=()=>listed(text,directory,refusal);
   answers=window.wxAppel.answers(text,{index:known(),directory});drawRows();
   const {total,near}=answers,doubt=[clean(directory?.warning),refusal].filter(Boolean).join(' ');
+  const places=[directory?'dans l’annuaire':'',park()?'dans le parc':''].filter(Boolean).join(' ni ');
   if(total)say([pick(answers),doubt].filter(Boolean).join(' '),doubt?'warn':'');
   else if(near.length)say(['Aucune réponse exacte. Voici '+(near.length>1?'des noms proches':'un nom proche')+'.',doubt].filter(Boolean).join(' '),'warn');
-  else say(doubt||(park()?'Aucune réponse dans l’annuaire ni dans le parc.':'Aucune réponse dans l’annuaire. Le parc n’est pas chargé.'),'warn')
+  else say(doubt||[places&&'Aucune réponse '+places+'.',park()?'':'Le parc n’est pas chargé.'].filter(Boolean).join(' '),'warn')
  }
 
  const tag=(text,tone='')=>el('span','tag'+(tone?' '+tone:''),text);
@@ -132,15 +136,16 @@
    if(mine!==epoch)return;
    if(!r.ok)return done(sentence(r.error).text);
    card=account=r.data;linkHosts();
-   // Un nouveau relevé garde le diagnostic déjà lu. Le journal des contrôleurs ne se relit qu’à la demande.
+   // Le diagnostic lu reste, même après le déverrouillage. Le journal des contrôleurs ne se relit
+   // que si le compte s’est verrouillé de nouveau, ou à la demande.
    if(locks?.data)caller();
    drawPerson();drawHosts();drawNote();
-   if(card.locked===true&&!locks&&can('lockouts'))readLocks();
+   if(can('lockouts')&&(locks?.again||card.locked===true&&locks?.at!==card.lockedAt))readLocks();
    lone()
   },{label:'Fiche de '+called(account)}))done('La lecture n’a pas pu démarrer.')
  }
  function readLocks(days=locks?.days||1){
-  const mine=epoch,turn={days,wait:true};locks=turn;drawPerson();
+  const mine=epoch,turn={days,wait:true,at:card.lockedAt};locks=turn;drawPerson();
   const done=text=>{if(mine===epoch&&locks===turn){turn.wait=false;turn.error=text;drawPerson();drawNote()}};
   if(!read({op:'lockouts',id:card.id,days},r=>{
    if(mine!==epoch||locks!==turn)return;
@@ -208,7 +213,7 @@
    else person.append(el('p','','Aucun compte vu sur ce poste. Cherchez la personne par son nom.'));
    return
   }
-  const title=el('h2','',called(account)),reload=btn('Relire','rotate','link',()=>{locks=null;for(const s of shown)s.again=true;drawPerson('read');readCard()});
+  const title=el('h2','',called(account)),reload=btn('Relire','rotate','link',()=>{for(const s of [locks,...shown])if(s)s.again=true;drawPerson('read');readCard()});
   person.append(box('between',title,reload),box('ap-tags',account.enabled===true?tag('Actif','ok'):null,...tags(account).childNodes));
   const about=[...new Set([account.title,account.department,account.office].map(clean).filter(Boolean))].join(' · ');
   const who=[['Identifiant',clean(account.account)||clean(account.login)],['Fonction',about],['Téléphone',list(account.phones).join(', ')],['Adresse e-mail',clean(account.mail)]];
@@ -265,21 +270,22 @@
  // Un seul poste : ses erreurs et sa file se lisent seules. À plusieurs, le technicien choisit.
  // again : lu avant ce relevé. Les valeurs restent affichées jusqu’aux suivantes.
  function lone(){const only=shown.filter(s=>s.host&&!s.past);if(only.length===1&&(!only[0].data||only[0].again))readHost(only[0])}
+ // wait : l’UUID demandé. La réponse suit sa ligne, même si la personne a été choisie entre-temps.
  function readHost(s){
-  if(s.wait||!s.host?.uuid)return;
-  const mine=epoch;s.wait=true;s.again=false;s.error='';
-  const started=window.wxSource.inventory(s.host.uuid,data=>{if(mine!==epoch)return;s.wait=false;s.data=same(data.uuid,s.host.uuid)?data:null;s.error=s.data?'':'WAPT a répondu pour une autre fiche. Actualisez le parc.';drawHosts();drawNote()});
-  if(started===false){s.wait=false;s.error='La lecture n’a pas pu démarrer.'}
+  const uuid=clean(s.host?.uuid);if(s.wait||!uuid)return;
+  s.wait=uuid;s.again=false;s.error='';
+  const started=window.wxSource.inventory(uuid,data=>{if(!shown.includes(s))return;s.wait='';s.data=same(data.uuid,uuid)?data:null;s.error=s.data?'':'WAPT a répondu pour une autre fiche. Actualisez le parc.';drawHosts();drawNote()});
+  if(started===false){s.wait='';s.error='La lecture n’a pas pu démarrer.'}
   drawHosts()
  }
  window.addEventListener('wxQuery',e=>{
   const {op,arg,status,error}=e.detail||{};
   if(op!=='inventory'||!['error','cancel'].includes(status))return;
-  for(const s of shown)if(s.wait&&same(s.host?.uuid,arg)){s.wait=false;s.error=clean(error)||'Lecture interrompue.';drawHosts()}
+  for(const s of shown)if(same(s.wait,arg)){s.wait='';s.error=clean(error)||'Lecture interrompue.';drawHosts()}
  });
  function reach(s){
-  const mine=epoch;s.net={wait:true};drawHosts();
-  const done=net=>{if(mine===epoch){s.net=net;drawHosts();drawNote()}};
+  s.net={wait:true};drawHosts();
+  const done=net=>{if(shown.includes(s)){s.net=net;drawHosts();drawNote()}};
   if(!send('Network',{target:clean(s.host.fqdn)||clean(s.host.name)},{own:true,quiet:true,label:'Réseau · '+label(s.host),
    reply:r=>done(r.ok?{dns:r.data?.DNS,ping:r.data?.Ping,warning:r.data?.Warning}:{error:sentence(r.error).text}),drop:()=>done({error:'Lecture interrompue.'})}))done({error:'Le contrôle n’a pas pu démarrer.'})
  }
@@ -335,7 +341,7 @@
  function drawNote(){if(note.open&&active())noteText.textContent=build()}
 
  // Une action finie se relit : la fiche dit le nouvel état, pas l’intention.
- window.wxComptes.changed(target=>{if(card&&same(card.id,target.id)){locks=null;drawPerson('read');readCard()}});
+ window.wxComptes.changed(target=>{if(card&&same(card.id,target.id)){drawPerson('read');readCard()}});
  function open({account:who,host,text}={}){
   if(!can('Appel'))return window.wxFeatures.deny();
   show('Appel');
@@ -344,7 +350,7 @@
   else if(clean(text)){query.value=clean(text);ask()}
   return true
  }
- window.addEventListener('wxPage',e=>{if(e.detail==='Appel')queueMicrotask(()=>{if(!active()){if(!answers)idle();if(!document.querySelector('dialog[open]'))query.focus({preventScroll:true})}})});
+ window.addEventListener('wxPage',e=>{if(e.detail==='Appel')queueMicrotask(()=>{if(!active()){if(!again)idle();if(!document.querySelector('dialog[open]'))query.focus({preventScroll:true})}})});
  // Un nouveau relevé garde l’appel ouvert. Les postes se retrouvent par leur UUID, puis la fiche se relit.
  window.addEventListener('wxData',()=>{
   if(!active()){if(again)again();else idle();return}

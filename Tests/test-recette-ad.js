@@ -766,8 +766,10 @@ const scenarios={
   assert.deepEqual(await s.ecritures(),[]);assert.match(await lire('#apUser'),/Verrouillé depuis/);
   await s.question(ouvrir);await s.accepter();await libre();
   assert.deepEqual(await s.constat(cible,'lockoutTime'),['0']);assert.equal((await s.ecritures()).length,1);
-  // L’écran n’a pas changé et la fiche dit l’état relu.
-  assert.equal(await page.evaluate(()=>document.body.dataset.page),'Appel');assert.match(await lire('#apUser'),/Non verrouillé/);assert(await ouvrir.isDisabled())
+  // L’écran n’a pas changé. La fiche dit l’état relu, et le diagnostic reste pour la note de ticket.
+  assert.equal(await page.evaluate(()=>document.body.dataset.page),'Appel');assert.match(await lire('#apUser'),/Non verrouillé.*Verrouillages 1 .*Poste appelant P990001AA123002/);assert(await ouvrir.isDisabled());
+  await vue.locator('#apNote summary').click();await page.waitForFunction(()=>document.getElementById('apNoteText').textContent);
+  assert.match(await lire('#apNoteText'),/Compte · non inclus .*Verrouillage · Non verrouillé .*Verrouillages lus · 1 sur .*Poste appelant · non inclus/)
  }
 };
 // Un poste du relevé WAPT fictif, avec la session que WAPT y a vue.

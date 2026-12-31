@@ -141,18 +141,25 @@ const missing='Compte Windows refusé par l’annuaire. Vérifiez la session et 
   assert.equal((await t.calls('card')).at(-1).login,'LABO\\camille.exemple');
   await t.answer('card',card(person(1,{locked:false}),{hosts:[],hostsTotal:0}));
   assert.match(await t.text('#apHosts'),/PC-LAB-0003/,'Le poste choisi reste à l’écran');
+  // La personne se choisit parfois avant l’arrivée de la file. La réponse retrouve sa ligne.
+  await t.ask('PC-LAB-0003');await t.answer('find',found([]));await t.waiting('inventory');
+  await page.locator('#apUser button').first().click();await t.answer('card',card(person(1,{locked:false}),{hosts:[],hostsTotal:0}));
+  assert.match(await t.text('#apHosts'),/Lecture des erreurs et de la file/);await t.answer('inventory',inventory(3));
+  assert.match(await t.text('#apHosts'),/PC-LAB-0003 .*Erreurs 1/);assert.doesNotMatch(await t.text('#apHosts'),/Lecture des erreurs/);
   await t.ask('PC-DOUBLE');await t.answer('find',found([]));
   assert.match(await t.text('#apSaid'),/^2 réponses/);assert.equal(await page.locator('#apRows [data-kind=host]').count(),2);assert(await page.isHidden('#apFile'));
   const before=(await t.calls('find')).length;
   await t.ask('192.0.2.9');assert.equal((await t.calls('find')).length,before,'Une adresse IP ne se cherche pas dans l’annuaire');
-  assert.match(await t.text('[data-block=host]'),/PC-LAB-0009/);await t.end();
+  assert.match(await t.text('[data-block=host]'),/PC-LAB-0009/);
+  await t.ask('192.0.2.250');assert.equal(await t.text('#apSaid'),'Aucune réponse dans le parc.','L’annuaire n’a pas été interrogé, il n’est pas cité');await t.end();
 
   // Personne ne répond : les proches, sans choisir. L’annuaire refusé laisse le parc répondre.
   t=await open();({page}=t);
   await t.ask('camile exempel');await t.answer('find',found([person(1)],{near:true}));
   assert.match(await t.text('#apSaid'),/^Aucune réponse exacte\. Voici un nom proche\.$/);assert.deepEqual(await t.shown('#apRows h3'),['Noms proches']);assert.equal((await t.calls('card')).length,0);
   await t.shot('Appel-proches');
-  await t.ask('zorglub');await t.answer('find',found([]));assert.equal(await t.text('#apSaid'),'Aucune réponse dans l’annuaire ni dans le parc.');
+  await t.ask('zorglub');await page.evaluate(()=>dispatchEvent(new CustomEvent('wxData',{detail:wxSource.current()})));assert.equal(await t.text('#apSaid'),'Lecture de l’annuaire…','La recherche en cours reste annoncée');
+  await t.answer('find',found([]));assert.equal(await t.text('#apSaid'),'Aucune réponse dans l’annuaire ni dans le parc.');
   await t.ask('pc-lab-001');await t.answer('find',{},{ok:false,error:missing});
   assert.match(await t.text('#apSaid'),/^10 réponses\. Choisissez la bonne\..*(annuaire|droits)/);
   // Une seule réponse, mais l’annuaire n’a pas pu dire s’il en existe d’autres : la liste reste.
@@ -162,7 +169,7 @@ const missing='Compte Windows refusé par l’annuaire. Vérifiez la session et 
 
   // Un nouveau relevé garde l’appel. Les postes se retrouvent par leur UUID et la fiche se relit.
   t=await open({count:12});({page}=t);
-  const refresh=async count=>{await page.evaluate(()=>{const park=natif.park;natif.park=()=>{const data=park();data.hosts.shift();return data};wxSource.hosts(()=>{},true)});await t.answer('hosts',{ready:true,count,stamp:'12/10/2026 08:00:00'});await t.apply();await page.waitForFunction(n=>wxSource.current().hosts.length===n,count)};
+  const refresh=async(count,drop=1)=>{await page.evaluate(drop=>{const park=natif.park;natif.park=()=>{const data=park();data.hosts.splice(0,drop);return data};wxSource.hosts(()=>{},true)},drop);await t.answer('hosts',{ready:true,count,stamp:'12/10/2026 08:00:00'});await t.apply();await page.waitForFunction(n=>wxSource.current().hosts.length===n,count)};
   await t.ask('pc-lab-00');await t.answer('find',found([]));assert.match(await t.text('#apSaid'),/^12 réponses/);
   // Une liste affichée suit aussi le relevé. Ses lignes ouvrent les fiches du moment.
   await refresh(11);assert.match(await t.text('#apSaid'),/^11 réponses/);assert.equal((await t.shown('#apRows b'))[0],'PC-LAB-0002');
@@ -172,18 +179,26 @@ const missing='Compte Windows refusé par l’annuaire. Vérifiez la session et 
   assert.equal((await t.calls('inventory')).length,1,'Sa file déjà lue ne se relit pas');assert.match(await t.text('#apHosts'),/PC-LAB-0002.*Erreurs 1/);
   await t.ask('camille.exemple');await t.answer('find',found([person(1)]));await t.answer('card',card(person(1),{hosts:[{name:'PC-LAB-0003',uuid:uuid(3),source:'Connexion relevée par WAPT',past:false,stamp:'',conflict:false}]}));
   await t.answer('lockouts',locks({}));await t.answer('inventory',inventory(3));
-  await page.evaluate(()=>{const park=natif.park;natif.park=()=>{const data=park();data.hosts.shift();return data}});await refresh(9);
+  await refresh(9,2);
   assert.match(await t.text('#apHosts'),/PC-LAB-0003 .*Fiche absente ou en double dans le relevé/);
   await t.answer('card',card(person(1),{hosts:[],hostsTotal:0}));
   // Le diagnostic lu reste affiché, avec le poste appelant retrouvé dans le nouveau relevé.
   assert.equal((await t.calls('lockouts')).length,1,'Un relevé actualisé ne relit pas les journaux');
   assert.match(await t.text('[data-block=lockouts]'),/Verrouillages 2/);assert.deepEqual(await page.locator('[data-block=host] h3').allTextContents(),['PC-LAB-0004']);
-  await page.getByRole('button',{name:'Relire',exact:true}).click();await t.answer('card',card(person(1),{hosts:[],hostsTotal:0}));await t.waiting('lockouts');await t.end();
+  // Verrouillé de nouveau : le journal se relit de lui-même. « Relire » le redemande dans tous les cas.
+  await t.answer('inventory',inventory(4));await refresh(9,0);await t.answer('card',card(person(1),{hosts:[],hostsTotal:0,lockedAt:'2026-10-12T05:55:00Z'}));
+  await t.answer('lockouts',locks({count:'3'}));assert.match(await t.text('[data-block=lockouts]'),/Verrouillages 3/);
+  await page.getByRole('button',{name:'Relire',exact:true}).click();await t.answer('card',card(person(1,{locked:false}),{hosts:[],hostsTotal:0}));
+  assert.equal((await t.calls('lockouts')).length,3);await t.answer('lockouts',locks({count:'3'}));await t.end();
 
   // Une fonction coupée retire son bloc, et sa lecture ne part pas.
   t=await open({style:{disabled:['lockouts','unlockAccount']}});({page}=t);
   await t.ask('camille.exemple');await t.answer('find',found([person(1)]));await t.answer('card',card(person(1)));
   assert.equal(await page.locator('[data-block=lockouts]').count(),0);assert.equal((await t.calls('lockouts')).length,0);assert.equal(await t.command('accountUnlock').count(),0);await t.end();
+  t=await open({style:{disabled:['Annuaire']}});({page}=t);
+  assert.equal(await t.text('#apSaid'),'Tapez au moins deux caractères.');await page.fill('#apQuery','pc-lab-000');await page.clock.runFor(200);
+  assert.equal(await t.text('#apSaid'),'9 postes dans le relevé.');await t.ask('pc-lab-0001');await t.answer('inventory',inventory(1));
+  assert.match(await t.text('#apUser'),/L’annuaire est coupé dans Fonctionnalités/);assert.deepEqual(await t.sent(),[]);await t.end();
   t=await open({page:'Parc',style:{disabled:['Appel']}});({page}=t);
   assert(await page.isHidden('#nav [data-go=Appel]'));await page.evaluate(()=>wxPrise.open({text:'camille'}));
   assert.notEqual(await t.on(),'Appel');assert.deepEqual(await t.sent(),[]);await t.end();
