@@ -103,7 +103,7 @@
   for(const [k,[label]] of Object.entries(labels))if(rows.some(r=>r.state===k))filter.add(new Option(label,k));
   const table=el('table');table.setAttribute('aria-label','Vérification des postes WADS');
   const header=el('thead'),titles=el('tr'),body=el('tbody');
-  for(const s of ['Poste','MAC de démarrage','État WADS','Configuration ou contrôle'])titles.append(el('th','',s));
+  for(const s of ['Poste','MAC de démarrage','État WADS','Configuration ou contrôle']){const th=el('th','',s);th.scope='col';titles.append(th)}
   header.append(titles);table.append(header,body);
   const holder=box('pa-holder',table);holder.tabIndex=0;
   let page=1;

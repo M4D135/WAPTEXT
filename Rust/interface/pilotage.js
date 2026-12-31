@@ -126,8 +126,7 @@
   const count=el('small');count.setAttribute('aria-live','polite');toolbar.append(count);
   const table=el('table');table.setAttribute('aria-label',title);
   const header=el('thead'),titles=el('tr'),body=el('tbody');
-  for(const [,label] of columns){const h=el('th','',label);h.scope='col';titles.append(h)}
-  if(track)titles.append(el('th','','Suivi WAPT'));
+  for(const label of [...columns.map(c=>c[1]),...track?['Suivi WAPT']:[]]){const h=el('th','',label);h.scope='col';titles.append(h)}
   header.append(titles);table.append(header,body);
   const holder=box('pa-holder',table);holder.tabIndex=0;
   const empty=el('div','pa-empty');

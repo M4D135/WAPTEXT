@@ -920,8 +920,9 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
    <div class="card">
     <div class="between"><input type="search" aria-label="Filtrer le bilan" placeholder="Rechercher un poste, un utilisateur…" id="fleetFilter" style="flex:1;min-width:145px"><label class="check"><input type="checkbox" id="anomalies">Anomalies uniquement</label></div>
     <div class="between"><h3 id="fleetCount">Aucun résultat</h3><small>Cliquez sur un poste pour ouvrir sa fiche.</small></div>
-    <div id="fleetScroll" style="overflow:auto;max-height:47vh" tabindex="0"><table id="fleetTable" hidden>
-     <thead><tr><th>Poste</th><th>État</th><th>Windows</th><th>Démarrage</th><th>Disque</th><th>WAPT</th><th>Utilisateur</th><th>Détail</th></tr></thead>
+    <div id="fleetScroll" style="overflow:auto;max-height:47vh" tabindex="0" role="region" aria-label="Résultats du bilan Windows"><table id="fleetTable" hidden>
+     <caption><span class="wx-sr">Bilan Windows des postes</span></caption>
+     <thead><tr><th scope="col">Poste</th><th scope="col">État</th><th scope="col">Windows</th><th scope="col">Démarrage</th><th scope="col">Disque</th><th scope="col">WAPT</th><th scope="col">Utilisateur</th><th scope="col">Détail</th></tr></thead>
      <tbody id="fleetRows"></tbody>
     </table></div>
     <div class="row" id="fleetPages" hidden><button class="link" id="fleetPrev">Précédent</button><span id="fleetPage"></span><button class="link" id="fleetNext">Suivant</button></div>
@@ -2343,7 +2344,7 @@ const studioView=(()=>{
   const previousMapFocus=data.module==='Terrain'?document.activeElement:null;
   const list=previousMapFocus?.dataset?.op==='site'&&previousMapFocus.closest('.geo-list .ws-scroll');
   const position=list&&[list.scrollLeft,list.scrollTop];
-  n.replaceChildren(template.content);wxFormat.fill(n);n.dataset.revision=String(data.revision);
+  n.replaceChildren(template.content);wxFormat.fill(n);window.wxClavier.rendered(n);n.dataset.revision=String(data.revision);
   if(n===directory){
    n.toggleAttribute('data-unseen',!shown);
    if(fleetingOps.has(asked.op))n.dataset.fleeting=String(asked.rid);else n.removeAttribute('data-fleeting');

@@ -40,6 +40,8 @@ const MODULES: &[&str] = &[
     "qualite",
     "theme",
     "confort",
+    "raccourcis",
+    "clavier",
     "nav",
     "features",
     "garde",

@@ -1,0 +1,101 @@
+;(()=>{
+ 'use strict';
+ // Tout au clavier : passer le menu, retrouver le curseur après une fenêtre, entendre les changements
+ // de cible et de sélection, lire un tableau avec ses titres.
+ const visible=n=>!!n?.isConnected&&!n.disabled&&n.getClientRects().length>0&&!n.closest('[inert]');
+ const title=$('title');
+
+ const skip=el('a','','Aller au contenu');
+ skip.id='wxSkip';skip.href='#title';
+ skip.onclick=e=>{e.preventDefault();title.focus()};
+ document.body.prepend(skip);
+
+ // Le navigateur rend le curseur au bouton d’origine, sauf s’il a disparu : menu refermé, vue
+ // redessinée, opération en cours. On retrouve alors son remplaçant, ou on revient au titre de l’écran.
+ const origins=new WeakMap();
+ function trace(target,box){
+  const data=[...target.attributes].filter(a=>a.name.startsWith('data-')).map(a=>'['+a.name+'="'+CSS.escape(a.value)+'"]');
+  const like=target.id?'#'+CSS.escape(target.id):target.localName+(data.length?data.join(''):[...target.classList].map(c=>'.'+CSS.escape(c)).join(''));
+  return {target,like,rank:[...box.querySelectorAll(like)].indexOf(target),page}
+ }
+ document.addEventListener('focusin',({target})=>{
+  if(target.closest('[role=menu]'))return;
+  const box=target.closest('dialog')||document;
+  origins.set(box,trace(target,box))
+ });
+ const front=()=>[...document.querySelectorAll('dialog[open]')].at(-1)||document;
+ const lost=()=>{const at=document.activeElement;return !at||at===document.body||!visible(at)};
+ let returning=false;
+ function giveBack(){
+  returning=false;
+  if(!lost())return;
+  const box=front(),from=origins.get(box);
+  // L’écran reste figé jusqu’à la réponse. Le bouton redevient accessible ensuite.
+  if(locked()&&box===document){returning=true;setTimeout(giveBack,120);return}
+  let at=from?.target;
+  if(!visible(at)&&from?.page===page)at=[...box.querySelectorAll(from.like)][from.rank];
+  if(!visible(at))at=box===document?title:[...box.querySelectorAll('button')].find(visible);
+  at?.focus({preventScroll:at===title})
+ }
+ document.addEventListener('close',e=>{if(e.target.localName==='dialog'&&!returning){returning=true;setTimeout(giveBack)}},true);
+ // Dans une fenêtre, un bouton remplacé emporte aussi le curseur, et les touches n’agissent plus.
+ for(const type of ['click','keydown'])document.addEventListener(type,()=>setTimeout(()=>{if(front()!==document)giveBack()}),true);
+
+ // Une seule annonce par changement, une fois la saisie et les lectures finies.
+ const voice=el('div','wx-sr'),news=new Map();
+ voice.id='wxSay';voice.setAttribute('role','status');document.body.append(voice);
+ let timer=0;
+ function tell(){
+  if(!news.size||window.wxFeatures?.can('speak')===false){news.clear();return}
+  if(window.wxBusy()){timer=setTimeout(tell,400);return}
+  const text=[...news.values()].map(f=>f()).filter(Boolean).join('. ');
+  news.clear();
+  if(text)voice.textContent=text
+ }
+ function say(topic,text){news.set(topic,text);clearTimeout(timer);timer=setTimeout(tell,500)}
+ // Postes et les écrans d’envoi ont déjà un compteur annoncé. Le redire ici le doublerait.
+ const told=()=>[...($(page)?.querySelectorAll('[aria-live]')||[])].some(n=>visible(n)&&/sélectionné/.test(n.textContent));
+ const size=()=>window.wxPostes?.checked?.()||0;
+ let target='',picked=0;
+ window.addEventListener('wxTarget',()=>{
+  // Celui qui tape le nom l’entend déjà.
+  if(document.activeElement===$('target')){target=pc();return}
+  if(pc()!==target)say('target',()=>{target=pc();return target?'Poste cible '+target:'Aucun poste cible'})
+ });
+ window.addEventListener('wxSelection',()=>{
+  if(size()!==picked)say('lot',()=>{
+   const n=size(),same=n===picked;picked=n;
+   return same||told()?'':n?'Sélection, '+wxFormat.plural(n,'poste'):'Sélection de postes vide'
+  })
+ });
+
+ // Un tableau rendu par Rust reçoit le nom de sa rubrique et la portée de ses titres. La vue est
+ // remplacée en entier : son compteur de sélection passe donc par l’annonce commune.
+ let accounts='';
+ function rendered(root){
+  const now=root.querySelector('.ad-selection strong[role=status]')?.textContent||'';
+  if(now!==accounts){accounts=now;if(now)say('accounts',()=>'Annuaire, '+accounts.replace(' / ',' sur '))}
+  for(const table of root.querySelectorAll('table')){
+   for(const th of table.querySelectorAll('th:not([scope])'))th.scope=th.closest('thead')?'col':'row';
+   if(table.caption||table.hasAttribute('aria-label')||table.hasAttribute('aria-labelledby'))continue;
+   const text=heading(table,root);
+   if(text)table.createCaption().append(el('span','wx-sr',text))
+  }
+ }
+ // Le titre le plus proche avant le tableau, sans remonter hors de sa carte.
+ function heading(table,root){
+  for(let n=table;n&&n!==root;n=n.parentElement){
+   for(let p=n.previousElementSibling;p;p=p.previousElementSibling){
+    const found=p.matches('h1,h2,h3,h4,summary')?p:[...p.querySelectorAll('h2,h3,h4,summary')].at(-1);
+    if(found?.textContent.trim())return found.textContent.trim()
+   }
+  }
+  return title.textContent
+ }
+ window.wxClavier=Object.freeze({rendered});
+ document.head.append(el('style','',`
+ #wxSkip{position:fixed;z-index:30000;top:8px;left:8px;padding:9px 15px;border-radius:9px;background:var(--wx-raised);color:var(--ink);border:2px solid var(--wx-accent);box-shadow:var(--wx-popup-shadow);font-weight:600;font-size:13px;text-decoration:none;transform:translateY(-250%)}
+ #wxSkip:focus{transform:none;outline:none}
+ caption{padding:0;text-align:left}
+ `))
+})();

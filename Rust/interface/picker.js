@@ -28,7 +28,7 @@
    const th=el('th'),b=button(title,'','link',()=>{order=by===key?-order:1;by=key;filter()});
    th.scope='col';th.append(b);h.append(th);headers.push({key,title,th,b})
   }
-  h.append(el('th','','Choix'));root.append(box('pk-bar',search,count,more),scroll,box('pk-footer',chosen,prev,index,next));
+  h.append(Object.assign(el('th','','Choix'),{scope:'col'}));root.append(box('pk-bar',search,count,more),scroll,box('pk-footer',chosen,prev,index,next));
   function reflect(name='',version=''){
    selected=norm(name);release=norm(version);
    const item=items.find(r=>norm(r.name)===selected&&(!versions||norm(r.version)===release));
