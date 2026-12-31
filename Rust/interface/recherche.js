@@ -2,7 +2,7 @@
  'use strict';
  // Lit une recherche de postes et la rend en conditions. Aucun accès au document ni au relevé :
  // Postes, les vues enregistrées et les essais partagent ainsi exactement les mêmes règles.
- const bare=v=>String(v??'').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase(),fold=v=>bare(v).trim();
+ const bare=v=>String(v??'').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().replace(/[œæ]/g,c=>c==='œ'?'oe':'ae'),fold=v=>bare(v).trim();
  const HOUR=3600000,DAY=24*HOUR,SKEW=10*60000;
  const units={h:[HOUR,'heure','heures'],j:[DAY,'jour','jours'],s:[7*DAY,'semaine','semaines'],m:[30*DAY,'mois','mois'],a:[365*DAY,'an','ans']};
  const signs=['>=','<=','>','<','='];
@@ -84,8 +84,8 @@
  function age(sign,count,unit,f){
   const [size,one,many]=units[unit],limit=count*size,label=quantity.format(count)+' '+(count>1?many:one);
   if(!sign||sign==='=')return fail('Précisez plus ou moins : '+f.name+':>'+count+unit+' ou '+f.name+':<'+count+unit+'.');
-  const older=sign[0]==='>';
-  return {detail:(older?'il y a plus de ':'il y a moins de ')+label,test:(r,now)=>{
+  const older=sign[0]==='>',word={'>':'plus de ','<':'moins de ','>=':'au moins ','<=':'au plus '}[sign];
+  return {detail:'il y a '+word+label,test:(r,now)=>{
    const t=f.value(r);if(t===null)return false;
    const gone=now-t;
    // Une date nettement future ne compte ni comme récente ni comme ancienne.
@@ -301,6 +301,8 @@
   // Un clic sur un autre site remplace le site, il ne cumule pas deux sites impossibles.
   function replace(query,key,fragment){
    let left=String(query??'');
+   // Un critère illisible ne prend pas la place de celui qu’il devait remplacer.
+   if(read(fragment).error)return left;
    for(const c of read(left).conditions.filter(c=>c.key===key).reverse())left=without(left,c.start);
    return add(left,fragment)
   }
