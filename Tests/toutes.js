@@ -7,7 +7,7 @@ const jobs=Number.isInteger(asked)&&asked>0?asked:Math.max(1,Math.min(3,os.cpus(
 const names=words.filter(w=>!w.startsWith('--'));
 const suites=fs.readdirSync(__dirname).filter(n=>/^test-.+\.js$/.test(n)&&(!names.length||names.some(w=>n.startsWith(w)))).sort();
 // Les plus longues partent d’abord, pour ne pas finir seules.
-const LONG=['test-recette-ad.js','test-supervision.js','test-postes.js'];
+const LONG=['test-recette-ad.js','test-recette-parc.js','test-supervision.js','test-postes.js'];
 suites.sort((a,b)=>LONG.includes(b)-LONG.includes(a));
 const run=name=>new Promise(done=>{
  const start=Date.now(),out=[],child=spawn(process.execPath,[path.join(__dirname,name)],{env:process.env,cwd:path.dirname(__dirname)});
