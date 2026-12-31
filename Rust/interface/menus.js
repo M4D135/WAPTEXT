@@ -25,7 +25,7 @@
  const asks=Object.freeze({
   Annuaire:Object.freeze(['peek','archiveRow','detail','focusRow','observed','prefillUser','findGroup','findMember','nestedGroups','lockouts','lastLogons',
    'branch','tree','list','pin','deskItem','deskLive','manageRelation','adRetireAccount','adRetireUnit','prepareAccountDisable','prepareAccountForceChange','prepareGroupDelete']),
-  Terrain:Object.freeze(['open','site','focus','focusFlags','lots']),Lieux:Object.freeze(['copyPlace','deletePlace'])});
+  Terrain:Object.freeze(['open','site','focus','focusFlags','lots','sheet']),Lieux:Object.freeze(['copyPlace','deletePlace'])});
  // Une étape attend la réponse de la précédente. Un refus ou un changement de vue arrête la suite.
  function ask(view,[step,...rest],then){
   if(!step)return then?.();
@@ -134,7 +134,8 @@
     shown:o=>o.map||o.code||o.ad!==undefined,reason:o=>o.map?o.hosts?'':'Aucun poste sur ce site avec le filtre de la carte.':without(o,'Aucun poste du relevé n’indique ce site.')}],
    ['site-flags','Examiner les signaux','alert',o=>ask('Terrain',[['focusFlags',o.code]]),{feature:'Postes',shown:o=>!!o.map,reason:o=>o.signals?'':'Aucun signal sur ce site.'}],
    ['site-lot','Préparer un lot','list',o=>ask('Terrain',[['lots',o.code]]),{feature:'Lots',shown:o=>!!o.map,reason:o=>o.hosts?'':'Aucun poste sur ce site avec le filtre de la carte.'}],
-   ['site-map','Voir dans Sites et carte','location',o=>ask('Terrain',[['open'],['site',o.code]]),{feature:'Terrain',shown:o=>!!o.code&&!o.map}]]],
+   ['site-map','Voir dans Sites et carte','location',o=>ask('Terrain',[['open'],['site',o.code]]),{feature:'Terrain',shown:o=>!!o.code&&!o.map}],
+   ['site-print','Imprimer la fiche…','print',o=>ask('Terrain',[...(o.map?[]:[['open']]),['sheet',o.code]]),{feature:['Terrain','print'],shown:o=>!!o.code}]]],
   ['site','Lieu',[
    ['site-edit','Modifier…','edit',editPlace,{feature:'Lieux',shown:o=>!!o.place}],
    ['site-twin','Dupliquer…','copy',o=>ask('Lieux',[['copyPlace',o.place]]),{feature:'Lieux',shown:o=>!!o.place}],
@@ -193,5 +194,5 @@
   return {row,on:o.on,target:o,name:o.name,notes:notes(o.on,o)}
  }
  window.wxActions.delegate($('main'),find);
- window.wxMenus=Object.freeze({asks})
+ window.wxMenus=Object.freeze({asks,path:steps})
 })();

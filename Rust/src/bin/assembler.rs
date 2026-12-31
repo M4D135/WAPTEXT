@@ -7,6 +7,7 @@ const MODULES: &[&str] = &[
     "formats",
     "tableau",
     "recherche",
+    "impression",
     "source",
     "barre",
     "picker",

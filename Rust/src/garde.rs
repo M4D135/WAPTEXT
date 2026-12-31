@@ -264,6 +264,7 @@ const STUDIO: &[(&str, &[&str])] = &[
             "pan",
             "zoom",
             "site",
+            "sheet",
             "focusUnplaced",
             "focusFlags",
             "next",

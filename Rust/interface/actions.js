@@ -114,6 +114,7 @@
    ['Renommer','Renommage','edit',visit('Renommer'),{feature:'Renommer',words:['renommer']}],
    ['Laps','Windows LAPS','key',visit('Laps'),{feature:'Laps',words:['laps']}],
    ['Reboot','Redémarrage et suivi','power',visit('Reboot'),{feature:'Reboot',words:['redémarrer']}],
+   ['print','Imprimer la fiche…','print',host=>window.wxImpression.host(host),{feature:'print',words:['imprimer']}],
    ['copy','Copier le nom complet','copy',host=>send('Copy',{text:txt(host.fqdn)||txt(host.name)})],
    ['ip','Copier les adresses IP','network',host=>send('Copy',{text:txt(host.ip)}),{shown:host=>!!txt(host.ip)}]]],
   ['host',()=>'Sélection · '+chosen().length.toLocaleString('fr-FR')+' postes',[

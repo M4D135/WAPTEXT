@@ -119,7 +119,14 @@
  const prepare=identify(button('Préparer le bilan','windows','outline',()=>transfer('prepare')),'prepare');
  const postes=identify(button('Afficher dans Postes','fleet','soft',openMatches),'postes');
  const summary=identify(box(''),'match-summary');summary.setAttribute('role','status');
- const actions=box('q-actions',search,nameChoice,postes,prepare);
+ // Toutes les pages du filtre, avec les réserves du serveur.
+ const printer=window.wxImpression?.source('Requetes',()=>{
+  if(timer)applyFilter();
+  return found.length?{kind:'Requête WAPT',title:title.textContent,stamp,
+   scope:[builder?.applied(),search.value.trim()&&'Recherche « '+search.value.trim()+' »'].filter(Boolean).join(' · ')||'Toutes les lignes',
+   totals:[['Lignes',found.length,found.length<dataset.length?'sur '+number(dataset.length):'']],notes:[warn.textContent],sections:[{columns:headers,rows:found.map(r=>r.cells)}]}:null
+ });
+ const actions=box('q-actions',search,nameChoice,postes,prepare,...(printer?[printer]:[]));
  const total=identify(el('span','tag blue'),'count');total.setAttribute('aria-live','polite');
  const foot=identify(el('div','q-meta'),'scope');
  const table=label(el('table'),'Résultats de la requête WAPT'),head=el('thead'),body=identify(el('tbody'),'rows');
@@ -139,7 +146,7 @@
  root.append(style,controls,results,history);
  const values=new Map(),log=new Map();
  let op='hosts',generation=0,request=0,catalogRequest=0,active=null,latest='';
- let dataset=[],found=[],nameIndexes=[],names=[],page=1,timer,kind='';
+ let dataset=[],found=[],nameIndexes=[],names=[],page=1,timer,kind='',stamp='';
  let inventory=null,headers=[],matches=[],hostRevision=null,subject='';
  const builder=window.wxQueryBuilder?.attach({head:controls.firstElementChild,controls,operations,choose,apply:applyFilter,
   display(chosen){
@@ -274,7 +281,7 @@
  function display(method,arg,data){
   const {columns,rows}=project(method,data);
   reset();kind=method;subject=arg;
-  headers=columns;
+  headers=columns;stamp=clean(data.stamp);
   hostRevision=method==='hosts'?data.revision:null;
   if(method==='hosts'||!inventory&&method==='package'&&Array.isArray(data.hosts))loadInventory(data.hosts);
   title.textContent=operations.get(method).title+(arg?' · '+arg:'');

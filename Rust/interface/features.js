@@ -37,6 +37,7 @@
   ['Interface','messageLog','Cloche et historique des messages','#barBell,#barPanel,#footerLog'],
   ['Interface','auto','Actualisation automatique','#autoLabel'],
   ['Interface','context','Menu contextuel (clic droit)','#wxMenu'],
+  ['Interface','print','Aperçu et impression','.wx-print,[data-op=sheet]','Studio.sheet'],
   ['Interface','backgroundReads','Travailler pendant une lecture'],
   ['Interface','parallelReads','Plusieurs lectures en même temps'],
   // Couper la case retire l’interrupteur, jamais une lecture seule déjà active.

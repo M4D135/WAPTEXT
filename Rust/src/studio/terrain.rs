@@ -10,6 +10,7 @@ use std::collections::{BTreeMap, HashSet};
 use super::analysis::fold;
 use std::fmt::Write;
 
+mod fiche;
 mod fond;
 mod map;
 mod raster;
@@ -52,6 +53,15 @@ fn label(c: &str) -> &str {
         "À identifier"
     } else {
         c
+    }
+}
+/// Code de service à trois caractères, ou rien.
+fn service(h: &Value) -> String {
+    let s = field(h, "serviceCode");
+    if s.len() == 3 && s.bytes().all(|b| b.is_ascii_alphanumeric()) {
+        s.to_ascii_uppercase()
+    } else {
+        String::new()
     }
 }
 fn text(s: &str) -> String {
@@ -195,9 +205,9 @@ impl State {
             for (count, b) in s.counts.iter_mut().zip(f) {
                 *count += usize::from(b)
             }
-            let service = field(h, "serviceCode");
-            if service.len() == 3 && service.bytes().all(|b| b.is_ascii_alphanumeric()) {
-                *s.services.entry(service.to_ascii_uppercase()).or_default() += 1;
+            let service = service(h);
+            if !service.is_empty() {
+                *s.services.entry(service).or_default() += 1;
             }
         }
         if self.reason.is_empty() && !self.only_selected {
@@ -208,6 +218,25 @@ impl State {
             }
         }
         sites
+    }
+
+    /// Filtre en place, tel que la fiche imprimée l’annonce.
+    fn scope(&self) -> String {
+        let mut parts = Vec::new();
+        if let Some((_, title)) = MOTIVES[1..].iter().find(|(k, _)| *k == self.reason) {
+            parts.push((*title).to_owned());
+        }
+        if !self.search.is_empty() {
+            parts.push(format!("recherche « {} »", text(&self.search)));
+        }
+        if self.only_selected {
+            parts.push("postes cochés".to_owned());
+        }
+        if parts.is_empty() {
+            "Tous les postes du site".into()
+        } else {
+            format!("Filtre de la carte · {}", parts.join(" · "))
+        }
     }
 
     pub fn run(
@@ -329,11 +358,14 @@ impl State {
                 self.zoom = (self.zoom + 1).min(3);
                 self.pan = (0, 0);
             }
-            "site" => {
-                if !sites.contains_key(key) {
+            "site" | "sheet" => {
+                let Some(site) = sites.get(key) else {
                     // Demandé depuis une autre vue, le site peut exister sans passer le filtre.
                     let known = places.contains_key(key) || hosts.iter().any(|h| code(h) == key);
                     return Err(if known { HIDDEN } else { STALE }.into());
+                };
+                if op == "sheet" {
+                    out["sheet"] = fiche::build(key, site, hosts, places, &self.scope());
                 }
                 self.active = key.into();
                 if self.zoom > 0 && coords(key, places).is_some() {
@@ -586,6 +618,7 @@ impl State {
                     );
                 }
             }
+            btn(&mut h, "sheet", c, "Imprimer la fiche", "outline");
             h.push_str("</div><p>Un même poste peut cumuler plusieurs motifs. Les compteurs de postes sont dédoublonnés par fiche.</p>");
         } else {
             h.push_str("<h3>Site actif</h3><p>Choisissez un site sur la carte ou dans le tableau pour examiner ses postes.</p>")

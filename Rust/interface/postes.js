@@ -712,7 +712,23 @@
  }
  reviewFind.oninput=()=>drawReview(0);
  const tools=box('pc-bar pc-tools',count,clear,compareBtn,prepare,pesto,wads,deploy);
- const results=box('stack pc-results',box('pc-bar',total,add,batches,nav),tools,hint,panel,scroll,blank);
+ // Les postes cochés du filtre, sinon toute la vue, avec les colonnes et le tri affichés.
+ const paper=identified(window.wxImpression.source('Postes',()=>{
+  const picked=filtered.filter(r=>selected.has(r)),list=picked.length?picked:filtered,all=scopeRows().length;
+  if(!snapshot||!list.length)return null;
+  const type={status:'host',audit:'audit',reachable:'reach',contact:'date',inventory:'date'},shown=columns.filter(([k])=>!hiddenColumns.has(k));
+  // Un état absent de toute la liste est inconnu, pas nul.
+  const tally=(key,name)=>list.some(r=>r[key])?list.filter(r=>window.wxFormat.state(r[key],type[key]).text===name).length:null;
+  const {active}=matching(),limits=[picked.length&&'Postes cochés',query.value.trim()&&'Recherche « '+query.value.trim()+' »',
+   ...active.map(([k,v])=>controls.get(k).title+' · '+(v==='—'?'Non renseigné':window.wxImpression.text(v,type[k]))),
+   ...[...columnFilters].map(([k,f])=>headings.get(k).caption+' · '+f.label)].filter(Boolean);
+  return {kind:'Postes WAPT',title:focusRows?scopeName.textContent:'Postes',scope:limits.join(' / ')||(focusRows?'Groupe complet':'Parc complet'),
+   totals:[['Postes',list.length,list.length<all?'sur '+num(all):''],['Joignables',tally('reachable','Joignable')],['Hors ligne',tally('reachable','Hors ligne')],
+    ['À mettre à jour',tally('status','À mettre à jour')],['Erreur WAPT',tally('status','Erreur')],['Erreur d’audit',tally('audit','Erreur')]],
+   sections:[{columns:shown.map(([k,title])=>({title,type:type[k]})),rows:list.map(r=>shown.map(([k])=>k==='contact'||k==='inventory'?r.host[k]:r[k]))}]}
+ }),'Print');
+ paper.title='Imprimer les postes cochés, sinon toute la liste';
+ const results=box('stack pc-results',box('pc-bar',total,add,batches,paper,nav),tools,hint,panel,scroll,blank);
  // Sans relevé, le bouton du bandeau passe dans la carte. Un seul bouton par geste.
  const absent=window.wxVide.absent('Chargez le parc pour chercher, filtrer et sélectionner des postes.',refresh,window.wxVide.demo());
  root.append(css,box('card pc-desk',banner,$('Liste'),warning,scopeBar,search,absent,results));
@@ -1098,7 +1114,7 @@
   page=Math.min(last,Math.max(1,Math.floor(Number(n))||1));
   pages.textContent='sur '+num(last);number.max=String(last);number.value=String(page);
   prev.disabled=page===1;next.disabled=page===last;
-  nav.hidden=!filtered.length;scroll.hidden=!filtered.length&&!columnFilters.size;blank.hidden=!!filtered.length;
+  nav.hidden=paper.hidden=!filtered.length;scroll.hidden=!filtered.length&&!columnFilters.size;blank.hidden=!!filtered.length;
   window.wxVide.into(blank,!filtered.length&&snapshot?vacancy():null);
   const available=scopeRows().length;
   total.replaceChildren(node('strong','',num(filtered.length)),filtered.length===available?(available===1?' poste':' postes'):' sur '+num(available)+' postes');

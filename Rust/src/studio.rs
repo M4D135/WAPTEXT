@@ -252,6 +252,7 @@ mod tests {
             ("Terrain", json!({"op":"focus","key":"VA"})),
             ("Terrain", json!({"op":"focusFlags","key":"VA"})),
             ("Terrain", json!({"op":"lots","key":"VA"})),
+            ("Terrain", json!({"op":"sheet","key":"VA"})),
             ("Lieux", json!({"op":"open"})),
             ("Lieux", json!({"op":"copyPlace","key":"0"})),
             ("Lieux", json!({"op":"deletePlace","key":"0"})),

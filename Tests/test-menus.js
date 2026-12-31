@@ -49,7 +49,7 @@ const vues=JSON.parse(read('vues.json')),arbre=JSON.parse(read('arbre-ad.json'))
    // Site, depuis la carte : nombre de postes et signaux du filtre en place.
    await aller('Terrain');await studio('open',vues['Terrain-open']);
    const site=page.locator('#Terrain tbody tr',{hasText:'VA ·'}).first();
-   const carte=['Voir dans Postes','Examiner les signaux','Préparer un lot','Copier le nom'];
+   const carte=['Voir dans Postes','Examiner les signaux','Préparer un lot','Imprimer la fiche…','Copier le nom'];
    const [tete,gestes]=await open(site);
    assert.match(tete,/^VA · .+ Site · \d+ postes · \d+ postes à examiner$/);assert.deepEqual(gestes,carte);
    await t.shot('Menu-site'+suffix);
@@ -64,7 +64,7 @@ const vues=JSON.parse(read('vues.json')),arbre=JSON.parse(read('arbre-ad.json'))
    const lieu=page.locator('#Lieux tr[data-object]').first();
    const [nom,lieux]=await open(lieu);
    assert.equal(nom,'VA · Véga Atelier · Démo Albéa Site · 5 postes');
-   assert.deepEqual(lieux,['Voir dans Postes','Voir dans Sites et carte','Modifier…','Dupliquer…','Supprimer…','Copier le nom']);
+   assert.deepEqual(lieux,['Voir dans Postes','Voir dans Sites et carte','Imprimer la fiche…','Modifier…','Dupliquer…','Supprimer…','Copier le nom']);
    await t.shot('Menu-lieu'+suffix);
    await pick('Voir dans Postes');assert.equal(await t.on(),'Postes');assert.equal(await seen(),'5');
    await aller('Lieux');await studio('open',vues['Lieux-open']);
@@ -76,7 +76,7 @@ const vues=JSON.parse(read('vues.json')),arbre=JSON.parse(read('arbre-ad.json'))
    await studio('deletePlace',vues['Lieux-deletePlace']);
    assert.match(await t.text('#Lieux'),/Confirmer|Vérifier/);
    // Un aperçu attend sa décision, sans le lieu retiré. Le menu ne propose plus de toucher aux autres.
-   assert.deepEqual((await open(lieu))[1],['Voir dans Postes','Voir dans Sites et carte','Copier le nom']);
+   assert.deepEqual((await open(lieu))[1],['Voir dans Postes','Voir dans Sites et carte','Imprimer la fiche…','Copier le nom']);
    // Voir sur la carte ouvre l’autre vue, puis choisit le site.
    await pick('Voir dans Sites et carte');assert.equal(await t.on(),'Terrain');
    await studio('open',vues['Terrain-open']);

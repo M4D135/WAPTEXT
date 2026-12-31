@@ -2390,6 +2390,7 @@ const studioView=(()=>{
    if(shown)transfer();
    else notice(label+' · '+data.focus.length+(data.focus.length>1?' postes trouvés.':' poste trouvé.'),'ok',{label:'Ouvrir',run:transfer,ready:()=>source===snapshot()})
   }
+  if(data.sheet&&shown)window.wxImpression.open(data.sheet);
   if(shown&&asked.context.next)queueMicrotask(asked.context.next)
  }
  return {enter,run,result,link,restoreNavigation,settled}
