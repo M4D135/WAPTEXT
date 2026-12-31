@@ -1,4 +1,57 @@
-# Recette Windows de WAPTEXT 3.5-24
+# Recette Windows de WAPTEXT 3.5-25
+
+Le 31 décembre 2026, la [compilation Windows x64](https://github.com/M4D135/WAPTEXT/actions/runs/52966035212) du [code 258729a](https://github.com/M4D135/WAPTEXT/commit/258729af513c6913530865b6e84090823b449086) a validé **1 346 tests Rust, 92 suites JavaScript et 7 tests Python**. Le ZIP a ensuite été testé sur un [bureau Windows hébergé](https://github.com/M4D135/WAPTEXT/actions/runs/52969815948). Toutes les données de parc et d’annuaire employées pour ces vérifications sont fictives.
+
+Archive portable `WAPTEXT-3.5-25-Portable-x64.zip` de 7 899 791 octets. L’empreinte SHA-256 est `612d99291cf977b017dce4491789ad378387fa492490c524b96ad290deff9bee`. Le contrôle du contenu porte sur 34 fichiers dont trois exécutables, deux chargeurs WebView2, les recettes CLI, les mesures et l’interface assemblée.
+
+Le commit testé contient tout le code livré. Le contrôle de l’archive compare aussi son interface à l’assemblage du dépôt.
+
+## Contrôles de cette version
+
+Le [tableau de reprise](REPRISE.md#vérifier-la-35-25) donne chaque comportement à conserver et son test. Le [guide de la console](CONSOLE.md), celui du [tableau de bord](TABLEAU-DE-BORD.md) et la [ligne de commande](LIGNE-DE-COMMANDE.md) décrivent ce que voit le technicien.
+
+| Ajout de la 3.5-25 | Vérifications sur données simulées |
+| --- | --- |
+| Lectures sans blocage | Trois lectures WAPT, quatre lectures de poste et une lecture d’annuaire en même temps, la suivante en attente. Résultat jeté après une déconnexion ou un changement de compte. Arrêt d’une seule lecture. Écritures seules et dans l’ordre. |
+| Coupure du serveur | Session expirée, refus, limite de demandes, erreur, serveur muet. Postes, cases et filtres gardés. Aucun envoi depuis un relevé périmé, même avec une question déjà ouverte. |
+| Relevé gardé sur ce PC | Accord demandé une fois, durée, effacement, autre compte, autre serveur, fichier abîmé ou déplacé. Consultation seule. Chiffrement Windows remplacé par un coffre fictif. |
+| Sélection et dernière vue | Poste renommé, réinstallé, en double ou sans identifiant sûr : signalé, jamais recoché. Vue refusée si elle contient une cible, une case ou une saisie. |
+| Lecture seule et masquage | Chaque action, opération et commande rangée dans une liste fermée, y compris en tâche de fond. Valeurs relues effacées, même arrivées pendant le masquage. |
+| Reçus et journal | Coupure à chaque étape d’un envoi, reçu abîmé, deux fenêtres, déconnexion. Rien n’est renvoyé tout seul. |
+| Confirmations et erreurs | Effets, valeurs avant et après, délai de deux minutes, état réel de l’envoi, raison d’un bouton grisé. |
+| Connexion | Chaque refus connu avec son geste, délai demandé par le serveur, carnet de serveurs, test de lecture sans compte ni cookie. |
+| Chiffres du parc | Âge, source et définition de chaque mesure. Un nombre ouvre exactement les postes qu’il compte. Une donnée absente vaut « – », jamais 0. Un relevé partiel est annoncé. |
+| Ligne de commande | Huit commandes de lecture ajoutées, sortie CSV, contrôle avec code de sortie stable. |
+
+### Lectures réelles de Windows
+
+La machine de construction a aussi joué neuf essais contre son propre Windows. Huit ont réussi. Ils couvrent les douze diagnostics de la boîte à outils et les lectures qui serviront aux prochains outils du poste : services, file d’impression, protection, profils, arrêts anormaux et stratégies. Les dix gestes de modification y sont refusés quand la cible est le poste du technicien.
+
+Le neuvième, sur le contrôle rapide, s’est arrêté sur une erreur de l’essai, qui cherchait un champ sous un autre nom. Il ne compte pas comme une preuve. Le cache et les journaux WAPT n’ont pas pu être lus, car WAPT n’est pas installé sur cette machine.
+
+## Bureau Windows hébergé
+
+Le bureau hébergé a repris le ZIP de la compilation indiquée, après contrôle de sa provenance et de son empreinte. Il a ouvert la console et l’atelier, enregistré les thèmes, importé les lieux et les codes, exporté le JSON et le ZIP privé, relu la configuration après réouverture et créé un tableau de supervision en démonstration. Le premier affichage WebView2 a pris 5 617 ms, sur un seul démarrage.
+
+Le PC de recette hors domaine n’était pas joignable pendant cette livraison. Aucun passage n’y a eu lieu.
+
+## Performances du portable
+
+Chaque série utilise 2 844 postes fictifs, cinq échauffements et 50 mesures. Le tableau donne le 95ᵉ percentile en millisecondes sur les trois passages intégrés au ZIP. Les percentiles ont été recalculés. Ces durées mesurent les calculs locaux, hors réseau et rendu de la fenêtre.
+
+| Calcul | GitHub Windows, plage en ms |
+| --- | ---: |
+| Filtre cumulatif | 0,885 à 1,204 |
+| Répartition des sites | 0,461 à 0,517 |
+| Plan de vagues | 4,890 à 7,021 |
+
+Pendant la compilation, trois suites JavaScript tournent en même temps. L’une d’elles a dépassé son seuil de durée : 682 ms au lieu de 600 pour chercher les doublons parmi 10 000 postes. Rejouée seule, elle a réussi.
+
+Sur le Mac, 1 274 tests de bibliothèque Rust, 92 suites JavaScript, 67 tests du préparateur, huit tests du vérificateur et dix scénarios Chromium ont réussi. Deux tests du moteur d’horaires ne réussissent que sous Windows. Pendant le développement, 432 erreurs ont été posées dans le code, une à une ou par petits lots. Un test a échoué à chaque fois, parfois après ajout d’un test manquant.
+
+Aucun domaine réel ni parc de production n’a été sollicité. Les droits, la réplication, les délégations et un vrai serveur WAPT restent à qualifier sur un banc isolé avant de retirer un outil existant.
+
+## Historique de recette de la 3.5-24
 
 Le 30 décembre 2026, la [compilation Windows x64](https://github.com/M4D135/WAPTEXT/actions/runs/52846354138) du [code 5eb03d9](https://github.com/M4D135/WAPTEXT/commit/5eb03d986d4dee1a4ce26f51ac4bf48a3281a14e) a validé **1 062 tests Rust, 54 suites JavaScript et 7 tests Python**. Le ZIP a ensuite été testé sur un [bureau Windows hébergé](https://github.com/M4D135/WAPTEXT/actions/runs/52849986026). Toutes les données de parc et d’annuaire employées pour ces vérifications sont fictives.
 

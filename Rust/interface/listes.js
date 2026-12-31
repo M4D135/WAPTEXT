@@ -41,7 +41,7 @@
  }
  function refusals(data){
   // Pendant la frappe, l’ancien détail reste en place, grisé : la page ne saute pas à chaque touche.
-  if(data&&data.invalid===undefined&&raw.value.trim()){refused.setAttribute('aria-busy','true');return}
+  if(data&&data.invalid===undefined&&!data.refused&&raw.value.trim()){refused.setAttribute('aria-busy','true');return}
   refused.removeAttribute('aria-busy');
   rejects=Array.isArray(data?.rejects)?data.rejects:[];
   const total=Number(data?.invalid)||0,left=total-rejects.length;
@@ -52,13 +52,14 @@
   }));
   rest.textContent=left>0?'Et '+fmt(left)+(left>1?' autres.':' autre.'):''
  }
- let current=null,index=null,found=[];
+ // problem : pourquoi rien n’est utilisable, en titre et en phrase.
+ let current=null,index=null,found=[],problem=null;
  function render(){
   found=[];open.disabled=true;summary.dataset.warn='false';open.title='Afficher uniquement les postes trouvés, sans les cocher.';
   const names=current?.value;
   if(!names){
-   count.textContent='Correspondances WAPT';note.textContent='Collez ou importez une liste de noms de postes.';
-   return
+   [count.textContent,note.textContent]=problem||['Correspondances WAPT','Collez ou importez une liste de noms de postes.'];
+   summary.dataset.warn=String(!!problem);return
   }
   if(!index){
    count.textContent='Parc à charger';note.textContent='« Filtrer les postes » ouvre la connexion WAPT pour retrouver les fiches de la liste.';
@@ -93,6 +94,7 @@
  }
  function changed(data,all=data){
   current=data?.count>0&&typeof data.value==='string'&&data.value?{value:data.value}:null;
+  problem=all?.refused?['Liste non lue',all.refused]:all?.invalid>0?['Aucun nom valable','Corrigez les entrées refusées.']:null;
   refusals(all);render()
  }
  window.wxList={changed};

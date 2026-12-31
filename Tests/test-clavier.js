@@ -179,7 +179,7 @@ const watch=()=>{
   for(const answer of ['approve','cancelConfirm']){
    const c=await start(browser,{count:3}),q=c.page,on=()=>q.evaluate(()=>document.activeElement.id);
    await q.evaluate(watch);await q.evaluate(()=>show('Reboot'));await q.fill('#target','PC-LAB-0002');await q.focus('#restart');await q.keyboard.press('Enter');await c.waiting('Restart');
-   await q.evaluate(()=>{const {rid}=natif.waiting.find(q=>q.action==='Restart');natif.emit({action:'Confirmation',ok:true,rid,data:{operation:'Restart',token:'jeton',question:'Redémarrer le poste fictif ?'}})});
+   await q.evaluate(()=>{const {rid}=natif.waiting.find(q=>q.action==='Restart');natif.emit({action:'Confirmation',ok:true,rid,data:{operation:'Restart',token:'jeton',question:'Redémarrer le poste fictif ?',changes:[{label:'Session ouverte',before:'Oui',after:'Fermée'}]}})});
    await q.locator('#confirmDialog').waitFor();assert.equal(await on(),'cancelConfirm');
    {const {count,...got}=await q.evaluate(()=>clavier.box($('confirmDialog')));total+=count;note('confirmation',got);assert.deepEqual(faults,[])}
    await q.focus('#confirmReviewed');await q.keyboard.press('Space');await q.focus('#'+answer);await q.keyboard.press('Enter');

@@ -1050,20 +1050,29 @@ impl State {
         out.push_str("</dl>");
         warn(out, field(row, "localWarning"));
         // La page y ajoute la note gardée sur ce PC, si elle existe. Un ordinateur reconnu sans
-        // ambiguïté dans WAPT partage la note de sa fiche de poste.
+        // ambiguïté dans WAPT partage la note de sa fiche de poste. « also » retrouve celle prise
+        // avant ce lien.
         if matches!(field(row, "kind"), "user" | "computer") {
-            let mut noted = (field(row, "kind"), field(row, "id"));
-            if noted.0 == "computer" {
-                if let [i] = index.link(row).indices[..] {
-                    noted = ("host", field(&index.hosts[i], "uuid"));
+            let own = format!("{}:{}", field(row, "kind"), field(row, "id"));
+            let host = match index.link(row).indices[..] {
+                [i] if field(row, "kind") == "computer" => {
+                    Some(format!("host:{}", field(&index.hosts[i], "uuid")))
                 }
-            }
-            let _ = write!(
-                out,
-                r#"<div class="actions"><button class="outline" data-view="Traiter" data-key="{}:{}">Note et rappel…</button></div>"#,
-                noted.0,
-                e(noted.1)
-            );
+                _ => None,
+            };
+            let _ = match host {
+                Some(host) => write!(
+                    out,
+                    r#"<div class="actions"><button class="outline" data-view="Traiter" data-key="{}" data-also="{}">Note et rappel…</button></div>"#,
+                    e(&host),
+                    e(&own)
+                ),
+                None => write!(
+                    out,
+                    r#"<div class="actions"><button class="outline" data-view="Traiter" data-key="{}">Note et rappel…</button></div>"#,
+                    e(&own)
+                ),
+            };
         }
         if detail {
             access::field_rights(out, row);
@@ -1071,7 +1080,7 @@ impl State {
         if detail && matches!(field(row, "kind"), "user" | "computer") {
             delegation(out, row);
         }
-        // Un compte verrouillé montre d’abord l’origine, puis le geste qui la suit.
+        // Un compte verrouillé montre d’abord l’origine, puis le geste qui la suit et la dernière connexion.
         let locked = detail && row["locked"] == true;
         if locked {
             self.render_lockouts(out, index, row);
@@ -1100,6 +1109,9 @@ impl State {
                     out.push_str(r#"<button class="outline" data-op="accountUnlock">Déverrouiller le compte utilisateur</button>"#);
                 }
                 out.push_str("</div><small>La confirmation concerne uniquement le compte Active Directory. Aucune session Windows ne sera déverrouillée.</small>");
+            }
+            if locked {
+                self.render_logons(out, row);
             }
             access::delegation_panel(out, row, &response["acl"]);
             policy::panel(out, row);
@@ -1172,8 +1184,8 @@ impl State {
             self.group_delete_button(out, row);
             if !locked {
                 self.render_lockouts(out, index, row);
+                self.render_logons(out, row);
             }
-            self.render_logons(out, row);
             self.object_history(out, row);
             self.timeline_panel(out);
             self.compare_detail(out, row);

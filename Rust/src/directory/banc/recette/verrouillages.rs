@@ -7,7 +7,7 @@ fn poste(uuid: &str, nom: &str, domaine: &str, session: &str) -> Value {
     let mut h =
         json!({"uuid":uuid,"name":nom,"fqdn":format!("{nom}.{domaine}"),"relationUsers":[]});
     if !session.is_empty() {
-        h["relationUsers"] = json!([{"source":"connected","account":session,"stamp":"2026-12-30"}]);
+        h["relationUsers"] = json!([{"source":"connected","account":session,"stamp":"2026-12-30T08:15:00"}]);
     }
     h
 }
@@ -56,7 +56,7 @@ fn du_compte_verrouille_au_poste_puis_au_deverrouillage() {
         "{bloc}"
     );
     assert!(
-        bloc.contains("Relevée par WAPT sur ce poste. Relevé du 2026-12-30."),
+        bloc.contains("Relevée par WAPT sur ce poste. Relevé du 30/12/2026 08:15."),
         "{bloc}"
     );
     assert!(
@@ -74,6 +74,10 @@ fn du_compte_verrouille_au_poste_puis_au_deverrouillage() {
         .split_once("data-op=\"accountUnlock\"")
         .expect("déverrouillage");
     assert!(avant.contains("Dernier poste appelant") && !apres.contains("accountUnlock"));
+    // La dernière connexion par contrôleur se lit au même endroit, pas au bout de la fiche.
+    let (suite, reste) = apres.split_once("data-op=\"lastLogons\"").expect("dernière connexion");
+    assert_eq!(suite.matches("<button").count(), 1, "aucun autre geste entre les deux");
+    assert!(!reste.contains("lastLogons"));
     let question = c.demander(json!({"op":"accountUnlock"})).unwrap();
     assert!(crate::string(&question["question"]).contains("camille.exemple"));
     let _ = c.repondre(&question, false, "");

@@ -156,7 +156,12 @@
   if(!host?.uuid||window.wxSource.hostIndex(host)<0){notice('Choisissez une fiche WAPT unique dans Postes.','warn');return false}
   return send('Api',{op,arg:host.uuid},{direct:true,prompt,drop,reply(r,asked){
    const data=r.data||{},why=r.ok?text(data.error):text(r.error)||'Lecture WAPT impossible.';
-   if(r.closed===true||data.closed===true){window.wxSource.expire();notice(why||'Session WAPT fermée.','error');return}
+   if(r.closed===true||data.closed===true){
+    window.wxSource.expire(r);
+    // Le relevé reste, périmé : la demande se termine avec sa raison, sinon elle resterait « en cours ».
+    if(window.wxSource.current())done(null,why||'Session WAPT fermée.',asked);else notice(why||'Session WAPT fermée.','error');
+    return
+   }
    done(why?null:data,why,asked)
   }})
  }

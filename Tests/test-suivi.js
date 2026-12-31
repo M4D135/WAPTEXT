@@ -110,8 +110,8 @@ function simulate(){
   await click('#trackFromHost');await check(['tasks','tracking']);
   assert(await page.evaluate(()=>wxTracking.open([wxSource.current().hosts[2]])));await ready();
   assert(await page.isVisible('#trackDialog #trackIdentity'));assert(await page.isVisible('#trackTarget'));assert.match(await content('Identity'),/UUID-2/);
-  // L’événement de fermeture arrive après coup : attendre que l’onglet reprenne sa vue.
-  await page.keyboard.press('Escape');await page.waitForSelector('#fcFile #trackIdentity');await ready();
+  // L’événement « close » part après la touche : attendre la vue rendue à l’onglet, puis sa lecture.
+  await page.keyboard.press('Escape');await page.locator('#fcFile #trackIdentity').waitFor();await ready();
   assert(await page.isHidden('#trackDialog'));assert.match(await content('Identity'),/UUID-1/);
   await click('#fcTabResume');await cleared();
   assert(await page.evaluate(()=>wxTracking.open([wxSource.current().hosts[1]])));await ready();
@@ -181,6 +181,15 @@ function simulate(){
   await page.keyboard.press('Escape');await cleared();
   await page.setViewportSize({width:1366,height:980});
   await page.evaluate(()=>document.documentElement.dataset.theme='light');
+
+  // Sans relevé des paquets, un filtre n’annonce ni total ni absence. Seul le motif reste.
+  await set({refuse:false,noLogs:true});assert(await open([1]));await ready();
+  assert.match(await content('Message'),/Lecture des journaux impossible/);
+  await page.selectOption('#trackAudit','OK');await page.fill('#trackSearch','demo');
+  for(const id of ['Summary','Logs'])assert.equal(await content(id),'');
+  await set({noLogs:false});await click('#trackRefresh');
+  assert.match(await content('Summary'),/^1 sur 2 lignes de paquets · lu (à|le) \d/);
+  await click('#trackClose');await cleared();
 
   // Le bouton du paquet cible son propre UUID. Les champs libres ne doivent pas devenir du HTML.
   await set({refuse:false,html:true});

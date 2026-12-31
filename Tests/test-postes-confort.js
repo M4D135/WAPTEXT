@@ -33,7 +33,22 @@ const scenarios={
   await page.check('#short');assert.equal(await box.getAttribute('aria-busy'),'true');assert.equal(await counts(),'1 poste 1 doublon 2 rejets');assert(await page.isDisabled('#listPostes'));
   await t.waiting('Convert');q=await answer({value:'',count:0,duplicates:0,invalid:260,rejects:Array.from({length:200},(_,i)=>({line:i+1,text:'PC_'+i,why:'Refus'}))});assert.equal(q.short,true);
   assert.equal(await counts(),'0 postes 0 doublons 260 rejets');assert.match(await box.innerText(),/260 entrées refusées[\s\S]*Et 60 autres\./);assert.equal(await box.getAttribute('aria-busy'),null);
-  await page.fill('#raw','');assert(await box.isHidden());assert.equal(await counts(),'0 postes 0 doublons 0 rejets');await t.end()
+  assert.equal(await t.text('#listMatch'),'Aucun nom valable Corrigez les entrées refusées.');
+  // Rust refuse toute la liste. L’ancien bilan disparaît, un zéro ne le remplace pas, et la raison se lit sur place.
+  const refuse=()=>page.evaluate(()=>natif.reply(natif.take('Convert'),null,{ok:false,error:'Colonne de postes ambiguë. Vérifiez la ligne des en-têtes.'}));
+  await page.fill('#raw','hostname;hostname\nAAP000001;AAP000002');await t.waiting('Convert');await refuse();
+  assert.equal(await counts(),'– postes – doublons – rejets');assert(await box.isHidden(),'Les rejets d’une autre liste ne se copient plus');assert.equal(await page.getAttribute('#Liste .counts','data-wait'),null);
+  assert.equal(await t.text('#listMatch'),'Liste non lue Colonne de postes ambiguë. Vérifiez la ligne des en-têtes.');assert.equal(await page.getAttribute('#listMatch','data-warn'),'true');
+  assert(await page.isDisabled('#listPostes'));assert(await page.isDisabled('#copyList'));assert.equal(await t.kind(),'error');await t.shot('Import-refuse');
+  // Le texte a changé pendant ce refus : c’est le nouveau qui se lit, sans rien retoucher.
+  await page.fill('#raw','hostname;hostname');await t.waiting('Convert');await page.fill('#raw','AAP000041');await page.waitForTimeout(260);
+  assert.equal(await page.evaluate(()=>natif.waiting.filter(q=>q.action==='Convert').length),1);await refuse();await t.waiting('Convert');
+  q=await answer({value:'AAP000041',count:1,duplicates:0,invalid:0,rejects:[]});assert.equal(q.text,'AAP000041');assert.equal(await counts(),'1 poste 0 doublons 0 rejets');assert.match(await t.text('#listMatch'),/^1 poste trouvé/);
+  // Une commande occupe la page quand le bilan doit partir : il part après elle, au lieu de rester en attente.
+  await page.evaluate(()=>{const n=$('raw');n.value='AAP000081';n.dispatchEvent(new Event('input',{bubbles:true}));$('machineExport').click()});
+  await t.waiting('ExportTable');await page.waitForTimeout(500);assert.equal(await page.evaluate(()=>natif.waiting.filter(q=>q.action==='Convert').length),0);
+  await t.answer('ExportTable',{});await t.waiting('Convert');q=await answer({value:'AAP000081',count:1,duplicates:0,invalid:0,rejects:[]});assert.equal(q.text,'AAP000081');assert.equal(await counts(),'1 poste 0 doublons 0 rejets');
+  await page.fill('#raw','');assert(await box.isHidden());assert.equal(await counts(),'0 postes 0 doublons 0 rejets');assert.match(await t.text('#listMatch'),/^Correspondances WAPT/);await t.end()
  },
 
  // Le bandeau nomme les postes sans identifiant et ouvre leur fiche.
@@ -66,7 +81,10 @@ const scenarios={
   assert.equal((await t.calls('Copy')).length,sent+1);assert.equal((await t.calls('Copy')).at(-1).text,host.fqdn);await t.shot('Menu-recent');
   // Coupé, le raccourci disparaît. Un compte masqué ne reparaît pas dans l’en-tête.
   await cut(page,'menuRecent');await open();assert.deepEqual(await groups(),['lecture','modification','danger']);await page.keyboard.press('Escape');await cut(page);
-  await t.click('#machineMask');await open();assert(!(await menu.innerText()).includes(host.user));await page.keyboard.press('Escape');await t.end()
+  await t.click('#machineMask');await open();assert(!(await menu.innerText()).includes(host.user));
+  // L’adresse masquée ne part pas non plus dans le presse-papiers.
+  assert(await menu.locator('[data-command=ip]').isDisabled());assert.match(await menu.locator('[data-command=ip]').getAttribute('title'),/masquées/);
+  await page.keyboard.press('Escape');await t.end()
  },
 
  // Masquées, les adresses et les comptes ne sortent plus : ni tableau, ni copie, ni fichier, ni impression.
@@ -103,6 +121,18 @@ const scenarios={
   await t.click('#machineRefresh');await t.answer('hosts',{ready:true,count:2844,stamp:'31/12/2026 08:00:00'});await t.apply(2844);
   await page.waitForFunction(()=>document.querySelector('#machineChips [data-view=favoris] strong').textContent==='1');assert.deepEqual((await top()).slice(0,2),['ACP000003','AAP000001']);
   await chip(page,'favoris').locator('button').click();assert.deepEqual(await names(page),['ACP000003']);await chip(page,'favoris').locator('button').click();assert.equal(await count(page),2844);
+  // Ouvrir les favoris garde les cases. Un favori retiré quitte la liste ouverte, le dernier la referme.
+  await find(page,{name:'AAP000041'});await row(page,'AAP000041').locator('input').check();await row(page,'AAP000041').click({button:'right'});await menu.locator('[data-command=star]').click();
+  await find(page,{name:'AAP000081'});await row(page,'AAP000081').locator('input').check();await t.click('#machineReset');
+  const ticked=()=>page.evaluate(()=>[...document.querySelectorAll('#machineSelected')].map(n=>n.dataset.count)[0]);assert.equal(await ticked(),'2');
+  await chip(page,'favoris').locator('button').click();assert.deepEqual(new Set(await names(page)),new Set(['AAP000041','ACP000003']));assert.equal(await ticked(),'2');
+  assert.match(await t.text('#machines .pc-hint >> visible=true'),/^1 hors filtre/);await t.shot('Favoris-ouverts');
+  await row(page,'ACP000003').click({button:'right'});await menu.locator('[data-command=unstar]').click();assert.deepEqual(await names(page),['AAP000041']);assert.equal(await count(page),1);
+  // « Retirer les filtres » montre toute la sélection, même quand c’est le groupe ouvert qui la cache.
+  await t.click('#machineReveal');assert.equal(await count(page),2844);assert.equal(await ticked(),'2');assert(await page.locator('#machineScope').isHidden());assert(await page.locator('#machineReveal').isHidden());
+  await chip(page,'favoris').locator('button').click();await row(page,'AAP000041').click({button:'right'});await menu.locator('[data-command=unstar]').click();
+  assert.equal(await count(page),2844);assert(await page.locator('#machineScope').isHidden());assert.equal(await chip(page,'favoris').count(),0);assert.equal(await ticked(),'2');
+  await t.click('#machineClear');await find(page,{name:'ACP000003'});await row(page,'ACP000003').click({button:'right'});await menu.locator('[data-command=star]').click();
   // Sans UUID, rien ne désignerait ce poste après une actualisation : le geste le dit.
   await find(page,{name:'BAP000027'});await row(page,'BAP000027').click({button:'right'});const no=menu.locator('[data-command=star]');assert(await no.isDisabled());assert.match(await no.getAttribute('title'),/UUID à vérifier/);await page.keyboard.press('Escape');
   await t.click('#machineReset');await cut(page,'hostFavorites');assert.equal(await chip(page,'favoris').count(),0);assert.deepEqual((await names(page)).slice(0,1),['AAP000001']);
@@ -130,12 +160,20 @@ const scenarios={
   assert.equal(await page.getAttribute('#machineSelected','data-count'),'0');const name=(await names(page))[0];
   await page.locator('#machineTable tbody tr.cx-host').first().locator('td').nth(2).click();assert.equal(await t.on(),'Accueil');assert.equal(await page.inputValue('#target'),name.toLowerCase()+'.exemple.invalid');
   await page.evaluate(()=>show('Postes'));await t.click('#machineReset');assert.doesNotMatch(await t.text('#machineTable thead'),/Motif/);
+  // Trier par motif ne remplace pas le tri choisi : il revient quand la colonne s’en va, et reste celui qu’on retient.
+  const sorted=()=>page.locator('#machineTable th[aria-sort]').evaluateAll(l=>l.map(n=>n.dataset.column+' '+n.getAttribute('aria-sort')));
+  for(let i=0;i<2;i++)await page.getByRole('button',{name:'Trier par Utilisateur'}).click();
+   const leading=async()=>(await names(page)).slice(0,10),usual=await leading();assert.equal(usual.length,10);
+  await chip(page,'recontacter').locator('button').click();await page.getByRole('button',{name:'Trier par Motif'}).click();assert.deepEqual(await sorted(),['follow ascending']);
+  await t.click('#machineViewSave');await page.fill('#machineViewName','À rappeler');assert.match(await t.text('#machineViewRecap'),/tri par Utilisateur/);await page.keyboard.press('Escape');
+  await page.waitForTimeout(600);assert.deepEqual(await page.evaluate(()=>natif.calls.filter(q=>q.action==='SaveStyle'&&q.style.tables).at(-1).style.tables.machine.sort),{key:'user',order:-1});
+  await chip(page,'recontacter').locator('button').click();assert.deepEqual(await sorted(),['user descending']);assert.deepEqual(await leading(),usual);
   await cut(page,'hostFollow');assert.equal(await chip(page,'recontacter').count(),0);await t.end();
   // Un relevé sans aucun inventaire ne permet pas de conclure : ni nombre, ni motif prêté à un poste joignable.
   const u=await start(browser,{hosts:hosts.slice(0,60).map(({inventory,...h})=>h),page:'Postes',viewport:view});
   if(await u.page.locator('#machineViewsMore').isVisible())await u.click('#machineViewsMore');
   await u.page.waitForFunction(()=>document.querySelector('#machineChips [data-view=recontacter] strong')?.textContent==='–');
-  assert.match(await chip(u.page,'recontacter').locator('button').getAttribute('title'),/On ne peut pas dire à qui/);
+  assert.match(await chip(u.page,'recontacter').locator('button').getAttribute('title'),/aucune valeur pour « Inventaire »\. On ne peut rien en conclure/);
   assert.doesNotMatch(await u.text('#machineTable thead'),/Motif/);await u.end()
  },
 
@@ -159,12 +197,47 @@ const scenarios={
   const t=await start(browser,{hosts:hosts.slice(0,40),page:'Postes',viewport:{width:1600,height:900}}),{page}=t;
   assert.equal(await t.text('#wxTheme'),'Thème Windows');assert.equal(await page.getAttribute('#wxTheme','aria-label'),'Thème de l’interface');
   for(const [mode,label] of [['dark','Thème sombre'],['light','Thème clair']]){await t.click('#wxTheme');await t.click('[data-theme-choice='+mode+']');assert.equal(await t.text('#wxTheme'),label)}
-  assert.equal(await t.text('#apiBadge'),'WAPT connecté');await page.setViewportSize({width:1366,height:768});assert.equal(await page.locator('#wxTheme span').isVisible(),false);assert.match(await page.getAttribute('#wxTheme','title'),/Clair/);
-  const off=await start(browser,{hosts:hosts.slice(0,40),page:'Postes',connect:false,viewport:{width:1600,height:900}});assert.equal(await off.text('#apiBadge'),'Connexion WAPT');await off.end();await t.end()
+  assert.equal(await t.text('#apiBadge'),'WAPT connecté');
+  // L’adresse cède la place au nom. « Ce poste » avertit que la cible est ce PC : il reste.
+  const info=page.locator('#targetInfo');await page.setViewportSize({width:1366,height:768});assert(await info.isHidden());
+  await page.fill('#target','localhost');assert.equal(await page.evaluate(()=>wxSource.isLocal()),true);assert.equal(await info.innerText(),'Ce poste');assert(await info.isVisible());await page.fill('#target','');
+  await page.setViewportSize({width:1280,height:720});assert.equal(await page.locator('#wxTheme span').first().isVisible(),false);assert.match(await page.getAttribute('#wxTheme','title'),/Clair/);
+  await t.end()
+ },
+
+ // Le nom du poste visé dit où part une action : il se lit dans chaque état de la connexion, à toutes les largeurs. Son adresse,
+ // le rappel du raccourci, le nom de la recherche rapide et un long nom de compte cèdent la place avant lui.
+ async bandeau(browser){
+  for(const state of ['avant connexion','connecté','certificat']){
+   const t=await start(browser,{hosts:hosts.slice(0,40),page:'Postes',connect:state!=='avant connexion',viewport:view}),{page}=t;
+   if(state==='certificat'){
+    await page.evaluate(()=>{const park=natif.park;natif.park=()=>({...park(),mtls:true})});
+    await t.click('#machineRefresh');await t.answer('hosts',{ready:true,count:40,stamp:'31/12/2026 08:00:00'});await t.apply(40)
+   }
+   assert.equal(await t.text('#apiBadge'),state==='avant connexion'?'Connexion WAPT':'WAPT connecté');
+   assert.match(await page.locator('#apiState').textContent(),{'avant connexion':/^WAPT non connecté · lecture locale uniquement$/,'connecté':/^$/,certificat:/^Certificat de session présent$/}[state]);
+   await page.fill('#target','DESKTOP-W4PT135.exemple.invalid');
+   for(const [account,ip] of [['Session Windows',''],['EXEMPLE\\technicien.support','192.0.2.115']]){
+    await page.evaluate(([account,ip])=>{set('active',account);set('targetInfo',ip)},[account,ip]);
+    for(const [width,theme] of [[760,''],[900,''],[1024,''],[1121,''],[1200,''],[1280,''],[1281,''],[1365,''],[1366,'Thème'],[1440,'Thème'],[1499,'Thème'],[1500,'Thème'],[1536,'Thème'],[1599,'Thème'],[1600,'Thème Windows'],[1680,'Thème Windows'],[1920,'Thème Windows']]){
+     await page.setViewportSize({width,height:768});await page.waitForTimeout(60);const where=[state,account,width+' px'].join(', ');
+     assert.equal((await page.locator('#wxTheme').innerText()).trim(),theme,where);
+     // Les points de suspension prennent la place d’une lettre : ils comptent dans la mesure.
+     const cut=await page.evaluate(()=>{
+      const over=s=>{const n=document.querySelector(s);return n.scrollWidth>n.clientWidth},input=$('target'),pen=document.createElement('canvas').getContext('2d');pen.font=getComputedStyle(input).font;
+      return {cible:pen.measureText('DESKTOP-W4PT135…').width>input.clientWidth,entete:over('header'),recherche:over('#finder span'),compte:over('#active')}
+     });
+     assert.deepEqual({cible:cut.cible,entete:cut.entete},{cible:false,entete:false},where);
+     if(width>1280)assert.deepEqual({recherche:cut.recherche,compte:!ip&&cut.compte},{recherche:false,compte:false},where);
+     assert.equal(await page.locator('#finder span').isVisible(),width>830&&!(state==='avant connexion'&&width>1280&&width<1500),where)
+    }
+   }
+   await t.end()
+  }
  }
 };
 (async()=>{
  const only=process.argv.slice(2),browser=await chromium.launch({executablePath:process.env.CHROME||undefined,headless:true});
  try{for(const [name,run] of Object.entries(scenarios))if(!only.length||only.includes(name))try{await run(browser)}catch(e){process.exitCode=1;console.error(name+' · '+e.stack)}}finally{await browser.close()}
- if(!process.exitCode)console.log('Confort de Postes vérifié · rejets motivés, identifiants, menu rangé, masquage, favoris, à recontacter, pleine largeur et libellés sur 2 844 postes fictifs.')
+ if(!process.exitCode)console.log('Confort de Postes vérifié · rejets motivés, identifiants, menu rangé, masquage, favoris, à recontacter, pleine largeur, libellés et bandeau du haut sur 2 844 postes fictifs.')
 })().catch(e=>{console.error(e);process.exitCode=1});

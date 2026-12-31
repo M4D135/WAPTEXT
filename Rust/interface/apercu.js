@@ -90,10 +90,11 @@
    line('Inventaire',clean(h.inventory)?format.dateNode(h.inventory):'','Système et modèle viennent de cet inventaire.'),extended(r),
    line('UUID',issue||!r.uuid?'UUID à vérifier':r.uuid,issue&&window.wxUuid.labels[issue])
   ].flat());
-  const open=action('AsideOpen','Ouvrir la fiche','external','',()=>window.wxSource.open(h)),copy=action('AsideReference','Copier la référence','copy','outline',()=>copyReference(h));
-  open.dataset.part='open';copy.dataset.part='copy';open.hidden=!can('Accueil');copy.hidden=!can('hostReference');
+  const open=action('AsideOpen','Ouvrir la fiche','external','',()=>window.wxSource.open(h)),copy=identified(action('','','copy','outline',()=>copyReference(h)),'AsideReference','Copier la référence');
+  const tools=action('AsideTools','Outils','tools','outline',()=>window.wxActions.hostMenu(tools,h));tools.title='Le menu du clic droit, pour ce poste';tools.setAttribute('aria-label','Outils de '+(r.name||'ce poste'));tools.setAttribute('aria-haspopup','menu');
+  open.dataset.part='open';copy.dataset.part='copy';tools.dataset.part='tools';open.hidden=!can('Accueil');copy.hidden=!can('hostReference');tools.hidden=!can('context');
   const body=box('pa-body',list);body.tabIndex=0;body.dataset.part='body';body.setAttribute('role','region');body.setAttribute('aria-label','Détails de '+(r.name||'ce poste'));
-  aside.replaceChildren(grip,box('pa-head',box('',node('h3','',r.name||'Sans nom'),node('small','',r.fqdn&&r.fqdn!==r.name?r.fqdn:'')),star,close),body,box('pa-foot',open,copy,node('small','','Relevé du '+(clean(screen.snapshot()?.stamp)||'parc')+'. Rien n’est relu ici.')));
+  aside.replaceChildren(grip,box('pa-head',box('',node('h3','',r.name||'Sans nom'),node('small','',r.fqdn&&r.fqdn!==r.name?r.fqdn:'')),star,close),body,box('pa-foot',open,tools,copy,node('small','','Relevé du '+(clean(screen.snapshot()?.stamp)||'parc')+'. Rien n’est relu ici.')));
   body.scrollTop=at;if(kept)aside.querySelector('[data-part="'+kept+'"]')?.focus({preventScroll:true})
  }
 
@@ -128,7 +129,7 @@
   if('active' in what){if(what.active){row=what.active;draw()}return}
   if(what.load){
    // Les fiches relues sont d’autres objets. Seul un UUID sûr désigne encore le même poste.
-   const own=row&&identity(row);row=screen.rows().includes(row)?row:own&&screen.rows().find(r=>identity(r)===own&&!screen.issue(r))||null;show();return
+   row=row&&screen.twin(row);show();return
   }
   // Écarté par un filtre. Une ligne d’un relevé remplacé attend, elle, d’être retrouvée par son UUID.
   if(what.filter&&row&&screen.rows().includes(row)&&!screen.view().includes(row))row=null;

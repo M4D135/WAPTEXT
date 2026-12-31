@@ -1,11 +1,11 @@
 ÉDITION PORTABLE • Les exemples et les lieux de démonstration sont fictifs. Conservez les données de votre organisation et les configurations préparées hors des dépôts publics.
 
-WAPTEXT 3.5-25   |   Windows 10 et 11 x64
+WAPTEXT 3.5-26   |   Windows 10 et 11 x64
 Guide du technicien et de l’administrateur
 
 DÉMARRAGE RAPIDE
 
-1. Extrayez tout WAPTEXT-3.5-25-Portable-x64.zip dans un dossier Windows local accessible en écriture. Ouvrez WAPTEXT.exe à la racine. Microsoft Edge WebView2 Evergreen x64 est requis. La console WAPT peut rester fermée.
+1. Extrayez tout WAPTEXT-3.5-26-Portable-x64.zip dans un dossier Windows local accessible en écriture. Ouvrez WAPTEXT.exe à la racine. Microsoft Edge WebView2 Evergreen x64 est requis. La console WAPT peut rester fermée.
 2. Ouvrez « Connexion WAPT ». Vérifiez le serveur HTTPS, choisissez « Session Windows » ou « Mot de passe », puis « Se connecter ».
 3. Dans « Postes », vérifiez le nombre de fiches et les avertissements. Le parc est lu directement dans WAPT, sans export CSV ni plafond de 100 postes. Les droits du compte et les réponses du serveur déterminent le périmètre visible.
 4. Filtrez par site, unité d’organisation, système, agent ou état. Pour plusieurs noms, saisissez PC01|PC02. La case d’en-tête sélectionne la page affichée. « Tout sélectionner » couvre toutes les pages du filtre. Pour reprendre 2 000 postes, retirez les filtres inutiles et contrôlez le compteur des postes sélectionnés.
@@ -98,6 +98,21 @@ GÉRER ET LOCALISER LES LIEUX
 • Si « Préproduction détectée » apparaît sans destination ni coordonnées, vérifiez le site proposé. Cliquez sur « Vérifier le rattachement » puis « Confirmer les changements ». La ligne source affiche une flèche vers le site qui compte les postes et fournit les coordonnées. Le total de la source reste à zéro pour ne pas compter les postes deux fois.
 • Si des postes restent sans coordonnées, contrôlez le code source retenu par le profil et les coordonnées de la destination. « Afficher dans Postes » reprend les fiches du bandeau. Aucun code service à renseigner.
 
+POSTES : RECHERCHER, RANGER, RETROUVER
+
+• Tout tient dans une seule liste qui défile. Le bouton « Colonnes » affiche, déplace et regroupe. Un clic sur un titre trie, un second inverse.
+• Une seule barre de recherche. Chaque critère devient une pastille avec le nombre de postes qu’il garde. La croix le retire. « Filtre précédent » revient en arrière.
+• Les vues, sous la recherche, réunissent les filtres courants avec leur nombre de postes. « Enregistrer la vue » garde la vôtre. Vos anciens filtres du tableau de bord y sont repris une fois.
+• Flèche droite ouvre l’aperçu d’un poste sans quitter la liste. Un utilisateur ou une adresse masqué le reste dans l’aperçu, la copie, l’export et l’impression.
+• « À recontacter » liste les postes éteints depuis longtemps avec le motif. Rien n’est coché.
+
+CLIC DROIT, IMPRESSION ET RACCOURCIS
+
+• Un clic droit sur un poste, un compte, un groupe, une unité, un site ou un paquet propose les gestes possibles. Le nom de la cible est en haut. Rien ne part de ce menu.
+• Ctrl + P ou « Imprimer » ouvre un aperçu avec le périmètre, la date du relevé et le nombre de pages. Seule cette feuille est imprimée.
+• La touche « ? » affiche les raccourcis de l’écran. Dans un champ, elle s’écrit normalement.
+• Configuration → Réglages et transferts règle la densité, la taille du texte et le contraste. « Affichage d’origine » annule tout.
+
 IMPORTER DES NOMS DANS POSTES
 
 Dans Parc → Postes, cliquez sur « Importer des noms ». Le panneau remplace l’ancienne entrée « Liste WAPT » du menu. Collez une colonne de noms, importez un fichier TXT, TSV ou CSV ou choisissez « Reprendre la sélection ». Vérifiez la colonne détectée, les doublons, les rejets et les noms ambigus ou absents. « Copier le filtre » produit une liste de la forme PC01|PC02. « Copier en colonne » reprend un nom par ligne. La conversion et la copie fonctionnent hors connexion.
@@ -174,7 +189,7 @@ Dans Espace local, choisissez la rubrique selon le travail à faire.
 • Sondes réutilise le parc chargé ou une copie locale. Dans Parc → Supervision, ajoutez ces indicateurs au tableau puis préparez votre présentation. Pour renouveler une mesure expirée, ouvrez sa rubrique dans Espace local.
 • Entretien permet de sauvegarder et de restaurer les données privées de ce profil Windows. Elles restent hors du ZIP portable et du fichier maître.
 
-CONFIGURATION PORTABLE 3.5-25
+CONFIGURATION PORTABLE 3.5-26
 
 1. Conservez WAPTEXT.portable à côté de WAPTEXT.exe. Ce marqueur active la sauvegarde automatique dès le premier réglage validé, même sans import.
 2. Dans Configuration → Configuration portable, utilisez « Sites et communes » pour le CSV ou le JSON de lieux et « Codes et préproduction » pour le fichier JSON ou TXT, dans l’ordre de votre choix. La configuration brute et son enveloppe d’export reconnue de schéma 1 sont acceptées.
@@ -262,9 +277,9 @@ Dans « Requêtes WAPT », exécutez Inventaire, Catalogue, Déploiement, Par po
 
 1. Dans « Mes widgets », ouvrez « Ajouter un widget ». Recherchez un nom ou un numéro. Les titres disponibles proviennent de la session connectée. Le bouton « Rapports du serveur » actualise le catalogue sans exécuter de rapport. Taper #24 cible exactement le rapport 24. « Ajouter » place un compteur sans exécuter la requête. « Configurer le graphique » lance la lecture du rapport. Choisissez un graphique et ses colonnes, puis « Ajouter au tableau de bord ».
 2. « Organiser » permet de déplacer les widgets par glissement ou avec les flèches, de régler leur largeur et de changer leur présentation. « Modifier » sert à renommer un widget et à créer ou rejoindre une section. La disposition compatible suit le dossier portable pour un maximum de 40 rapports. Les titres sont reconstruits. Les widgets visant un poste restent exclus du transfert. Ni les résultats ni les cases cochées ne sont enregistrés.
-3. « Actualiser » lit un rapport sans changer le filtre. « Filtrer le tableau » charge un rapport encore vide, puis applique la sélection au tableau du bas. Cochez plusieurs widgets. « Au moins un » conserve les postes présents dans un ou plusieurs groupes, sans doublons. « Tous » garde les postes communs à chaque groupe.
+3. « Charger » ou « Relire » lit un rapport sans changer le filtre. « Filtrer les postes » charge un rapport encore vide, puis garde ses postes comme filtre du tableau de bord et de Supervision. Cochez plusieurs widgets. « Au moins un » conserve les postes présents dans un ou plusieurs groupes, sans doublons. « Tous » garde les postes communs à chaque groupe.
 4. Dans « Graphiques », cliquez sur une catégorie pour l’ouvrir dans Postes. Sa case à cocher ajoute le groupe visible à la combinaison. Si d’autres critères modifient ensuite les effectifs affichés, le groupe conserve les postes qu’il contenait quand vous l’avez coché. Retirez-le puis cochez-le à nouveau pour le redéfinir.
-5. Le premier groupe suspend les filtres antérieurs du tableau du bas. Affinez le résultat par site, agent, état ou texte. « Voir le tableau » descend jusqu’au détail. « Afficher dans Postes » reprend le résultat affiné. « Décocher » rétablit les critères précédents. « Effacer les filtres » réinitialise l’ensemble. Une actualisation du parc libère les groupes. La date de lecture de chaque rapport reste indiquée. Après reconnexion, rechargez les rapports utiles à la demande.
+5. Le premier groupe suspend les filtres antérieurs. Un bandeau reste visible tant qu’il filtre. Affinez le résultat par site, agent, état ou texte. « Ouvrir ces postes » mène au résultat affiné dans Postes. « Reprendre mes filtres » rétablit les critères précédents. « Revenir au parc complet » enlève tout. Une actualisation du parc libère les groupes. La date de lecture de chaque rapport reste indiquée. Après reconnexion, rechargez les rapports utiles à la demande.
 
 SUPERVISION ET PRÉSENTATIONS
 
@@ -279,7 +294,7 @@ LISTE DES PAQUETS
 
 Dans les actions à distance, les requêtes de déploiement et le suivi de versions, ouvrez la liste des paquets. Cherchez par nom, description, architecture ou version disponible, triez les colonnes et choisissez une ligne avec la souris ou le clavier. La pagination ne limite pas la recherche. La saisie manuelle reste disponible. Les actions par nom utilisent le nom seul. Le suivi permet de choisir une version. Un clic dans la liste ne déclenche ni requête de déploiement ni installation.
 
-ANNUAIRE EN 3.5-25
+ANNUAIRE EN 3.5-26
 
 • Dans la fiche d’un utilisateur, ouvrez Relire un champ technique, choisissez
   un champ LDAP puis Relire la valeur. Rien n’est modifié. La réponse précise
@@ -309,7 +324,7 @@ ANNUAIRE EN 3.5-25
 • Pour les sauvegardes et relevés par unité, consultez docs/COPIES-AD.md.
   Pour les restrictions restantes, consultez docs/COUVERTURE-ANNUAIRE.md.
 
-AUTRES OUTILS DE LA VERSION 3.5-25
+AUTRES OUTILS DE LA VERSION 3.5-26
 
 • Apparence. À côté du compte actif, choisissez Clair, Sombre ou Système. WAPTEXT enregistre ce choix dans le fichier portable ou le profil Windows selon le mode utilisé. Le mode Système suit les changements de thème du bureau.
 • Tableau de bord → Graphiques → Personnaliser. Cochez les indicateurs utiles, appliquez la sélection et choisissez Anneau, Barres ou Colonnes sur chaque carte. La configuration et le volet choisi sont mémorisés indépendamment des favoris de rapports. Aucune donnée de parc n’est enregistrée par cette préférence.
@@ -318,7 +333,7 @@ AUTRES OUTILS DE LA VERSION 3.5-25
 • Priorités regroupe les incidents joignables, les incidents à recontacter, les mises à jour, les contacts anciens, les inventaires incomplets, les audits en erreur et les sites à vérifier. Ces groupes peuvent se recouper. Le seuil en jours du tableau s’applique aux contacts anciens.
 • Évolutions compare les deux derniers chargements par identifiant de poste. La vue indique les apparitions, les sorties du périmètre et les modifications de version, état, joignabilité, audit, nom, système, site, OU et modèle. Une sortie peut correspondre à un changement de droits ou de périmètre. Recherchez un nom ou une ancienne valeur avant de conclure à une anomalie.
 • Postes → Recherche guidée. Combinez des champs et excluez un terme avec le signe moins. Essayez site:AA -os:"Windows 10" ou une adresse IP. Cochez de deux à quatre postes puis choisissez Comparer et, si nécessaire, limitez la vue aux différences.
-• Clic droit ou Maj + F10 sur une ligne de Postes ou du tableau de bord. Le nom affiché en haut du menu indique la cible individuelle. Les commandes de groupe ne sont proposées que si la ligne fait partie d’une sélection multiple visible. Le menu ne déclenche ni redémarrage, ni écriture de droits, ni réinstallation.
+• Clic droit ou Maj + F10 sur une ligne de Postes. Le nom affiché en haut du menu indique la cible individuelle. Les commandes de groupe ne sont proposées que si la ligne fait partie d’une sélection multiple visible. Le menu ne déclenche ni redémarrage, ni écriture de droits, ni réinstallation.
 
 MATÉRIEL ET LOGICIELS DÉJÀ INVENTORIÉS
 
