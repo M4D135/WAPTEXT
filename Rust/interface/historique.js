@@ -121,7 +121,7 @@
   const text=s.title+' · '+(busy.has(s.key)?'lecture…':s.count?F.plural(s.count,'ligne'):none||(s.state==='read'?'aucune ligne':s.state==='denied'?'accès refusé':'non lu'));
   const n=ask?act(text,s.state==='read'?'rotate':'scan','',()=>read(s.key,s.title)):el('span','',text);
   n.dataset.source=s.key;n.dataset.state=s.state==='missing'&&none?'read':s.state;
-  if(ask){n.disabled=busy.has(s.key);n.title=(s.state==='read'?'Relire':'Lire')+' · '+s.title;n.setAttribute('aria-label',text+' · '+(s.state==='read'?'relire':'lire'))}
+  if(ask){n.setAttribute('aria-busy',String(busy.has(s.key)));n.title=(s.state==='read'?'Relire':'Lire')+' · '+s.title;n.setAttribute('aria-label',text+' · '+(s.state==='read'?'relire':'lire'))}
   return n
  }
  // L’écran qui porte la source de la ligne. Une vue coupée laisse la source en simple texte.
@@ -149,7 +149,8 @@
   const now=Date.now(),sheet=window.wxFiche?.data?.(),mine=sheet?.host===host?sheet:null,all=gather(mine);
   sources=all.sources.filter(s=>s.key!=='card'||mine);
   shown=C.filter(all,{since:since?now-since*DAY:null,levels:only?['warn','bad']:null});
-  chips.replaceChildren(...sources.map(chip));
+  const at=document.activeElement?.closest?.('.hs-sources>button')?.dataset.source;
+  chips.replaceChildren(...sources.map(chip));if(at)chips.querySelector('button[data-source='+at+']')?.focus({preventScroll:true});
   notes.replaceChildren(...sources.filter(s=>s.note).map(s=>{const li=el('li','',s.title+' : '+s.note);li.toggleAttribute('data-fault',s.state!=='read'||!!got[s.key]?.fault||!!got[s.key]?.partial);return li}));
   complete.hidden=!lacking().length;
   for(const b of period.children)b.setAttribute('aria-pressed',String(+b.dataset.jours===since));
@@ -160,7 +161,7 @@
   said.textContent=[F.plural(shown.total,'ligne'),other&&F.plural(other,'autre')+' hors du filtre',undated].filter(Boolean).join(' · ');
   const rest=shown.total>limit,older=!rest&&since&&!only&&other>0;
   more.hidden=!rest&&!older;more.lastElementChild.textContent=rest?'Afficher la suite':'Afficher aussi le plus ancien';
-  prepare.disabled=!shown.total;prepare.title=shown.total?'':'Aucune ligne à reprendre.'
+  prepare.disabled=!shown.total;prepare.dataset.why='Aucune ligne à reprendre.'
  }
  // Le bilan reprend ce qui est affiché. Il se relit et se corrige avant d’être copié.
  function compose(){

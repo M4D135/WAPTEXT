@@ -40,7 +40,7 @@ const skipped=n=>({name:fqdn(n),at:AT,state:'skipped',text:'Série arrêtée ava
   await open(Array.from({length:16},(_,i)=>i));
   assert.equal(await head(),'10 postes retenus · 6 exclus');assert.equal(await rows.count(),10);
   assert.deepEqual(await excluded(),['Hors ligne · 1 '+fqdn(3),'UUID partagé · 1 '+fqdn(4),'Identité incomplète · 1 '+fqdn(5),'Joignabilité inconnue · 1 '+fqdn(6),'Au-delà de dix postes · 2 '+fqdn(15)+', '+fqdn(16)]);
-  assert.match(await page.getAttribute('#serieRestart','title'),/^Lisez d’abord l’état/);assert(await page.isDisabled('#serieRestart'));
+  assert.match(await page.evaluate(()=>wxMessages.reason(document.querySelector('#serieRestart'))),/^Lisez d’abord l’état/);assert(await page.isDisabled('#serieRestart'));
   // Retirer un poste ne fait entrer aucun autre à sa place.
   await page.getByRole('button',{name:'Retirer '+fqdn(14)}).click();await settle();
   assert.equal(await head(),'9 postes retenus · 7 exclus');assert((await excluded()).includes('Retirés à la main · 1 '+fqdn(14)));

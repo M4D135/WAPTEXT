@@ -80,7 +80,7 @@
  }
 
  const act=(label,img,cls,run)=>{const b=button(label,img,cls,()=>{if(!locked())run()});b.type='button';return b};
- const set=(b,label,why='')=>{b.lastElementChild.textContent=label;b.disabled=!!why;b.title=why||label};
+ const set=(b,label,why='')=>{b.lastElementChild.textContent=label;b.disabled=!!why;b.title=why||label;b.dataset.why=why};
  const choice=(label,change)=>{const field=el('label','field'),s=el('select');s.onchange=()=>{change(s.value);forget()};field.append(el('span','',label),s);return s};
  const fill=(s,options,value)=>{s.replaceChildren(...options.map(([key,name])=>new Option(name,key)));s.value=value;s.parentElement.hidden=!options.length};
  const what=choice('Geste',v=>{mode=v}),which=choice('Service',v=>{service=v}),line=el('small');

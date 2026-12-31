@@ -26,7 +26,7 @@ const fqdn=n=>'pc-lab-'+String(n).padStart(4,'0')+'.wxdemo.local',uuid=n=>'00000
  // --- « Lire ce qui manque » demande les trois sources de ce poste. La vue reste utilisable.
  await t.click('#hsRead');for(const name of ['host','updates','Crashes'])await t.waiting(name);
  assert.deepEqual([(await last('host')).arg,(await last('updates')).arg,(await last('Crashes')).target],[uuid(1),uuid(1),fqdn(1)]);
- assert.equal(await page.evaluate(()=>!!document.querySelector('.hs').closest('[inert]')),false);assert.equal((await chips()).packages,'lecture…');assert(await chip('packages').isDisabled());assert(await page.isHidden('#hsRead'));
+ assert.equal(await page.evaluate(()=>!!document.querySelector('.hs').closest('[inert]')),false);assert.equal((await chips()).packages,'lecture…');assert.equal(await chip('packages').getAttribute('aria-busy'),'true');assert(await page.isHidden('#hsRead'));
  await t.answer('host',{uuid:uuid(1),packages:[{name:'outil-a',version:'2.1-3',status:'OK',audit:'WARNING',date:iso(3*HOUR)},{name:'outil-b',version:'1.0-1',status:'ERROR',audit:'',date:iso(26*HOUR)},
   {name:'outil-c',version:'4.0-2',status:'RUNNING',audit:'',date:iso(5*MIN)},{name:'outil-d',version:'0.9-1',status:'OK',audit:'OK',date:''},{name:'outil-e',version:'1.4-1',status:'OK',audit:'OK',date:iso(200*DAY)}]});
  // Deux correctifs : WAPT et Windows sont d’accord sur le premier, pas sur le second. Un troisième attend encore.
@@ -59,7 +59,9 @@ const fqdn=n=>'pc-lab-'+String(n).padStart(4,'0')+'.wxdemo.local',uuid=n=>'00000
  // --- Un poste qui refuse n’est pas un poste sans incident. Une relecture ratée garde ce qui était lu.
  await open(1);await settle();
  assert.deepEqual(await chips(),{host:'2 lignes',packages:'non lu',updates:'non lu',events:'non lu',journal:'aucun',previous:'aucun'},'rien ne passe d’un poste à l’autre');
- await chip('events').click();await t.answer('Crashes',{},{ok:false,error:'Accès refusé par le poste.'});await settle();
+ // Une seconde demande de la même source attend la première. Le clavier reste sur la pastille.
+ await chip('events').focus();await page.keyboard.press('Enter');await t.waiting('Crashes');const sent=(await t.calls('Crashes')).length;await chip('events').click();assert.equal((await t.calls('Crashes')).length,sent);
+ await t.answer('Crashes',{},{ok:false,error:'Accès refusé par le poste.'});await settle();assert.equal(await page.evaluate(()=>document.activeElement.dataset.source),'events');
  assert.equal((await chips()).events,'accès refusé');assert.deepEqual(await notes(),['Journaux Windows : Accès refusé par le poste.']);assert.equal(await t.kind(),'warn');
  await chip('events').click();await t.answer('Crashes',{days:7,total:0,rows:[],events:null,warning:'Journal Système non lu. Accès refusé.'});await settle();
  assert.equal((await chips()).events,'aucune ligne');assert.deepEqual(await notes(),['Journaux Windows : les 7 derniers jours seulement. Journal Système non lu. Accès refusé.']);
@@ -114,6 +116,11 @@ const fqdn=n=>'pc-lab-'+String(n).padStart(4,'0')+'.wxdemo.local',uuid=n=>'00000
  assert.deepEqual(labels,['Afficher la suite','Afficher aussi le plus ancien','Afficher la suite']);assert(await count()>=400);
  await page.locator('[data-jours="7"]').click();assert(await count()<80);assert.equal(await page.getAttribute('[data-jours="7"]','aria-pressed'),'true');assert.match(await t.text('.hs [role=status]'),/^\d+ lignes · \d+ autres hors du filtre$/);
  await page.locator('[data-jours="0"]').click();await page.check('#hsDoubt');assert.equal(await count(),9);assert.deepEqual([...new Set((await lines()).map(l=>l[1].split(' · ')[0]))],['Fermeture de la session','Installation en erreur']);
+
+ // Rien à reprendre : le bouton le dit au lieu de rester muet.
+ await page.evaluate(()=>{const h=wxSource.current().hosts[5];h.contact=h.inventory=''});await page.uncheck('#hsDoubt');await open(5);await settle();
+ assert.deepEqual([await lines(),await page.isDisabled('#hsBilan'),await page.evaluate(()=>wxMessages.reason(document.querySelector('#hsBilan')))],[[],true,'Aucune ligne à reprendre.']);
+ await open(0);await settle();await chip('packages').click();await t.answer('host',{uuid:uuid(1),packages:[{name:'outil-0',version:'1.0-1',status:'ERROR',audit:'',date:iso(0)}]});await settle();await page.check('#hsDoubt');
 
  // --- Bilan : repris de l’écran, relu et corrigé avant d’être copié. Une source non lue y figure.
  await page.locator('[data-jours="7"]').click();await t.click('#hsBilan');
