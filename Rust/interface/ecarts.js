@@ -10,7 +10,9 @@
   '.eg-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px}.eg-tiles button{display:grid;gap:2px;justify-items:start;justify-content:start;align-content:start;text-align:left;padding:9px 11px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);min-height:0;box-shadow:none;white-space:normal;font-size:12px;font-weight:500}',
   '.eg-tiles strong{font-size:18px;font-variant-numeric:tabular-nums;color:var(--wx-warn)}.eg-tiles [data-count="0"] strong,.eg-tiles [data-count=""] strong,.eg-tiles [data-kind=pairs] strong{color:var(--secondary)}.eg-tiles button[aria-pressed=true]{border-color:var(--wx-accent);background:var(--wx-soft)}',
   '.eg-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.eg-bar input{flex:1 1 200px;max-width:320px}.ad-gaps-view .eg-bar select{flex:0 0 auto;width:auto}.ad-gaps{scroll-margin-top:8px}.ad-gaps-view{display:grid;gap:10px;min-width:0}.ad-gaps-view>p{font-size:12.5px;overflow-wrap:anywhere}.ad-gaps-view .tw{--tw-height:max(240px,calc(100vh - 430px))}',
-  '@container pctools (max-width:1400px){#machineDirectory span{display:none}}',
+  // Un bouton de plus dans la barre de sélection : les noms s’effacent 44 px plus tôt et, au plus étroit,
+  // les boutons se serrent. Elle garde une seule rangée.
+  '@container pctools (max-width:1600px){#machineDirectory span{display:none}}@container pctools (max-width:1444px){:is(#machineClear,#machineCompare,#machinePing,#machineSeries) span{display:none}}@container pctools (max-width:1044px){:is(#machinePesto,#machineWads) span{display:none}}@container pctools (max-width:884px){#machineWindows span{display:none}}@container pctools (max-width:884px){#machines .pc-tools>*{margin-inline-end:-4px}#machines .pc-tools>.pc-states{margin-inline-end:auto}}',
   '.eg-act{display:flex;gap:10px}.ad-gaps-view .tw td button{min-height:20px;padding:0;border:0;font-size:12px}'
  ].join('\n')));
 
