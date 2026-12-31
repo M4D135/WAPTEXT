@@ -122,6 +122,13 @@ function bridge(){
   await press('Parc','Effacer les filtres');assert.equal(await cards('Parc').count(),0);
   assert.equal(await page.evaluate(()=>document.activeElement.type),'search','Le focus revient à la recherche');
   assert.equal(await page.inputValue('#dashboard input[type=search]'),'');
+  // Un groupe de widgets se ferme au relevé suivant. Sa carte ne parle pas de filtres trop stricts.
+  await page.evaluate(()=>window.wxDashboard.setGroups([{title:'Deux postes',hosts:window.wxSource.current().hosts.slice(0,2)}]));
+  assert.equal(await page.evaluate(()=>window.wxDashboard.scope().rows.length),2);
+  await page.click('#dash-refresh');await ready();
+  assert.equal(await title('Parc'),'Groupe fermé après l’actualisation');
+  assert.deepEqual(await labels('Parc'),['Revenir au parc complet']);await press('Parc','Revenir au parc complet');
+  assert.equal(await cards('Parc').count(),0);assert.equal(await page.evaluate(()=>window.wxDashboard.scope().rows.length),6);
 
   // Groupe de quatre postes. Au relevé suivant, l’un a quitté le parc, l’UUID d’un
   // autre est partagé et un nouveau poste reprend un nom du groupe.
@@ -138,7 +145,7 @@ function bridge(){
   });
   await refresh();
   assert.equal(await title('Postes'),'Groupe fermé après l’actualisation');
-  assert.deepEqual(await labels('Postes'),['Rouvrir le groupe','Voir tout le parc']);
+  assert.deepEqual(await labels('Postes'),['Rouvrir le groupe','Revenir au parc complet']);
   assert.deepEqual(await names(),[],'Le groupe reste fermé tant que personne ne le rouvre');
   assert.equal(await page.innerText('#machineScopeName'),'Groupe de recette · fermé après l’actualisation');await shot('Vide-groupe');
   // Un second relevé ne fait pas oublier le groupe.
@@ -154,7 +161,7 @@ function bridge(){
   await refresh();await press('Postes','Rouvrir le groupe');
   assert.equal(await page.innerText('#machineScopeName'),'Groupe de recette · groupe rouvert');
   assert.match(await status(),/2 sur 2 retrouvés/);assert.equal(await kind(),'ok');
-  await refresh();await press('Postes','Voir tout le parc');
+  await refresh();await press('Postes','Revenir au parc complet');
   assert.equal((await names()).length,6);assert.equal(await cards('Postes').count(),0);
   // Aucun poste retrouvé : la page le dit et ne montre pas le parc à la place.
   assert.equal(await open('POSTE-2'),true);
@@ -163,17 +170,17 @@ function bridge(){
   assert.match(await status(),/Aucun poste de ce groupe retrouvé/);
   assert.deepEqual(await names(),[]);assert.equal(await title('Postes'),'Groupe fermé après l’actualisation');
   // Un groupe composé seulement de fiches sans UUID sûr ne se rouvre pas.
-  await press('Postes','Voir tout le parc');
+  await press('Postes','Revenir au parc complet');
   assert.equal(await open('POSTE-4','POSTE-6'),true);await refresh();
-  assert.deepEqual(await labels('Postes'),['Voir tout le parc']);
+  assert.deepEqual(await labels('Postes'),['Revenir au parc complet']);
 
   // Le défaut d’UUID disparaît : la liste vide est une bonne nouvelle.
-  await press('Postes','Voir tout le parc');
+  await press('Postes','Revenir au parc complet');
   assert.equal(await page.evaluate(()=>window.wxPostes.focusUuid(window.wxSource.current(),'shared')),true);
   assert.deepEqual(await names(),['POSTE-4','POSTE-6']);
   await page.evaluate(()=>window.fleet=structuredClone(window.initial));await refresh();
   assert.equal(await title('Postes'),'Aucune fiche concernée');
-  assert.deepEqual(await labels('Postes'),['Voir tout le parc']);await press('Postes','Voir tout le parc');
+  assert.deepEqual(await labels('Postes'),['Revenir au parc complet']);await press('Postes','Revenir au parc complet');
 
   // Relevé reçu avec zéro poste : distinct d’un relevé absent, sans conclure sur les droits.
   await page.evaluate(()=>window.fleet=[]);await refresh();
@@ -192,7 +199,8 @@ function bridge(){
   await page.click('#apiLogout');await ready();
   if(await page.isVisible('#apiDialog'))await page.keyboard.press('Escape');
   for(const id of ['Postes','Parc','Supervision']){
-   await goToPage(page,id);await ready();assert.equal(await title(id),absent,id)
+   await goToPage(page,id);await ready();assert.equal(await title(id),absent,id);
+   assert.deepEqual(await labels(id),['Charger le parc',demo],id+' retrouve son bouton')
   }
   assert.deepEqual(await page.evaluate(()=>window.faults),[]);assert.deepEqual(faults,[]);
   console.log('Écrans vides · relevé absent, relevé à zéro, filtres, groupe fermé et UUID.')

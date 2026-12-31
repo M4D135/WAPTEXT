@@ -217,9 +217,10 @@
    if(before!==Infinity)for(const [at,text] of calls)if(before>at&&now<=at)voice.textContent=text;
    before=now
   };
-  const halt=()=>{clearInterval(timer);timer=0};
-  timer=setInterval(()=>{draw();if(!left()){halt();end()}},250);draw();
-  return {node,voice,over:()=>!left(),stop:halt}
+  // À zéro, end reçoit la phrase commune. expire sert aussi à un accord cliqué trop tard.
+  const halt=()=>{clearInterval(timer);timer=0},expire=()=>{halt();end(EXPIRED)};
+  timer=setInterval(()=>{draw();if(!left())expire()},250);draw();
+  return {node,voice,over:()=>!left(),stop:halt,expire}
  }
  const dialog=$('confirmDialog');
  let delay=null;
