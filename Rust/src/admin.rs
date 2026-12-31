@@ -486,38 +486,15 @@ impl Session {
     fn read_sends(
         &mut self,
         stop: &dyn Fn() -> bool,
-        mut progress: impl FnMut(Value),
+        progress: impl FnMut(Value),
     ) -> Result<Value, String> {
-        const STOPPED: &str = "Lecture interrompue.";
         let client = self
             .transport
             .as_mut()
             .ok_or("Connectez-vous au serveur WAPT.")?;
-        let queries = &mut self.queries;
-        let mut report = direct::check(&self.server, &self.user, &self.hosts, |ask, step, total| {
-            progress(json!({"phase":"read","status":"Relecture des états WAPT",
-                "stats":format!("Lecture {step} / {total}"),"done":step-1,"total":total,"canStop":true,"lines":[]}));
-            let get = |uri: &str| {
-                if stop() {
-                    return Err(STOPPED.into());
-                }
-                client.raw(uri, None)
-            };
-            let rows = match ask {
-                direct::Ask::Catalog => queries.campaign_rows(None, get),
-                direct::Ask::Package(name) => queries.campaign_rows(Some(name), get),
-                direct::Ask::Fleet => queries.fleet_rows(get),
-            };
-            match rows {
-                _ if stop() => Err(STOPPED.into()),
-                Ok(rows) => Ok(Some(rows)),
-                Err(e) if queries.expired() || client.closed => Err(e),
-                // Les autres envois restent lisibles. Celui-ci garde son reçu.
-                Err(_) => Ok(None),
-            }
-        })?;
-        report["sends"] = self.sends();
-        Ok(report)
+        let get = |uri: &str| client.raw(uri, None).map_err(|e| (e, client.closed));
+        let owner = (self.server.as_str(), self.user.as_str());
+        direct::reread(owner, &self.hosts, &mut self.queries, get, stop, progress)
     }
     // L'aperçu vient du plan Rust validé, jamais des données du formulaire.
     fn check_direct(&self, preview: &Value) -> Result<(), String> {

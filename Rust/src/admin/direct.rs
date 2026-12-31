@@ -5,7 +5,8 @@
 //! n’est renvoyé ici. Ni nom de poste, ni UUID, ni serveur, ni compte en clair.
 use super::campaign::field;
 use crate::prefs::{sealed, Change, Sealed, Stored, SEALED_MAX};
-use crate::{clock, deploy, queries::identity, string};
+use crate::queries::{identity, Queries};
+use crate::{clock, deploy, string};
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use ring::digest::{digest, SHA256};
 use serde::{Deserialize, Serialize};
@@ -23,6 +24,7 @@ const NOTHING: &str = "Rien n’a été envoyé.";
 const ERROR: &str = "Les reçus d’envoi de ce profil Windows sont inaccessibles.";
 const UNREADABLE: &str = "Les reçus d’envoi de ce profil Windows sont illisibles. Retirez-les dans Actions à distance avant un nouvel envoi. Rien n’a été envoyé.";
 const FULL: &str = "Trop de postes attendent une relecture. Relisez les états ou réduisez la sélection. Rien n’a été envoyé.";
+const STOPPED: &str = "Lecture interrompue.";
 const CHANGED: &str = "Ces reçus ont changé. Relisez les états avant de les retirer.";
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -359,18 +361,8 @@ impl Track {
 }
 
 fn date(ns: u64) -> String {
-    let Ok(t) = time::OffsetDateTime::from_unix_timestamp_nanos(ns.into()) else {
-        return "–".into();
-    };
-    let t = t.to_offset(time::UtcOffset::current_local_offset().unwrap_or(time::UtcOffset::UTC));
-    format!(
-        "{:02}/{:02}/{} {:02}:{:02}",
-        t.day(),
-        t.month() as u8,
-        t.year(),
-        t.hour(),
-        t.minute()
-    )
+    time::OffsetDateTime::from_unix_timestamp_nanos(ns.into())
+        .map_or_else(|_| "–".into(), crate::ops::stamp)
 }
 
 /// Postes du parc courant retrouvés par leur marque.
@@ -484,17 +476,18 @@ fn latest<'a>(rows: &'a [Value], package: &str) -> Option<&'a str> {
         .max()
         .map(|(_, v)| v)
 }
-/// Heure la plus ancienne que ce texte peut désigner, et si le fuseau est écrit.
-fn moment(text: &str) -> Option<(i128, bool)> {
+/// Première et dernière heures que ce texte peut désigner. Sans fuseau écrit,
+/// c’est l’heure universelle ou l’heure locale.
+fn moment(text: &str) -> Option<(i128, i128)> {
     use time::{format_description::well_known::Iso8601, OffsetDateTime, PrimitiveDateTime};
     let text = text.trim().replacen(' ', "T", 1);
     if let Ok(t) = OffsetDateTime::parse(&text, &Iso8601::DEFAULT) {
-        return Some((t.unix_timestamp_nanos(), true));
+        return Some((t.unix_timestamp_nanos(), t.unix_timestamp_nanos()));
     }
     let t = PrimitiveDateTime::parse(&text, &Iso8601::DEFAULT).ok()?;
     let local = time::UtcOffset::current_local_offset().unwrap_or(time::UtcOffset::UTC);
     let (a, b) = (t.assume_utc(), t.assume_offset(local));
-    Some((a.min(b).unix_timestamp_nanos(), false))
+    Some((a.min(b).unix_timestamp_nanos(), a.max(b).unix_timestamp_nanos()))
 }
 
 type Rows<'a> = HashMap<String, Option<&'a Value>>;
@@ -621,15 +614,15 @@ pub(super) fn check(
                             || field(row, &["install_date", "install_date_on"])
                                 .ok()
                                 .and_then(moment)
-                                .is_some_and(|(t, _)| t > r.t.into()))
+                                .is_some_and(|(first, _)| first > r.t.into()))
                 }
                 ("upgrade", Some(Some(row))) if same_host(row, host) => {
-                    // Un état daté d’avant l’envoi ne parle pas de cette demande.
+                    // Un état sans date, ou d’avant l’envoi, ne parle pas de cette demande.
                     row["host_status"] == "OK"
                         && field(row, &["last_seen_on"])
                             .ok()
                             .and_then(moment)
-                            .is_none_or(|(t, exact)| !exact || t > r.t.into())
+                            .is_some_and(|(_, last)| last > r.t.into())
                 }
                 _ => false,
             };
@@ -684,6 +677,47 @@ pub(super) fn check(
     // Un doute s’affiche en avertissement dans le pied de page.
     Ok(json!({"lifted":count,"left":left,"failed":failed,"unread":unread,"message":message,
         "confirmed":left==0&&unread==0}))
+}
+
+/// Relit ces états par les routes de consultation de la session. `get` rend le
+/// texte de l’échec et dit si la session vient de se fermer.
+pub(super) fn reread(
+    (server, user): (&str, &str),
+    hosts: &[Value],
+    queries: &mut Queries,
+    mut get: impl FnMut(&str) -> Result<Value, (String, bool)>,
+    stop: &dyn Fn() -> bool,
+    mut progress: impl FnMut(Value),
+) -> Result<Value, String> {
+    let mut report = check(server, user, hosts, |ask, step, total| {
+        progress(json!({"phase":"read","status":"Relecture des états WAPT",
+            "stats":format!("Lecture {step} / {total}"),"done":step-1,"total":total,"canStop":true,"lines":[]}));
+        let mut closed = None;
+        let read = |uri: &str| {
+            if stop() {
+                return Err(STOPPED.into());
+            }
+            get(uri).map_err(|(e, lost)| {
+                closed = lost.then(|| e.clone());
+                e
+            })
+        };
+        let rows = match ask {
+            Ask::Catalog => queries.campaign_rows(None, read),
+            Ask::Package(name) => queries.campaign_rows(Some(name), read),
+            Ask::Fleet => queries.fleet_rows(read),
+        };
+        match rows {
+            _ if stop() => Err(STOPPED.into()),
+            Ok(rows) => Ok(Some(rows)),
+            // La cause exacte, au lieu d’une panne de réseau.
+            Err(e) if closed.is_some() || queries.expired() => Err(closed.unwrap_or(e)),
+            // Les autres envois restent lisibles. Celui-ci garde son reçu.
+            Err(_) => Ok(None),
+        }
+    })?;
+    report["sends"] = view(server, user, hosts);
+    Ok(report)
 }
 
 /// Retrait à la main, en deux temps. La question vient de Rust.
@@ -1012,14 +1046,64 @@ mod tests {
         assert_eq!((&report["lifted"], &report["left"]), (&json!(1), &json!(1)));
         assert!(refusal("remove", "outil", &[1]).is_none() && refusal("remove", "outil", &[2]).is_some());
         put(Sealed::Sends, None);
-        sent("upgrade", "", &[1, 2, 3], &[("sent", true); 3]);
+        sent("upgrade", "", &[1, 2, 3, 4, 5], &[("sent", true); 5]);
         let host = |i: usize, status: &str, seen: &str| json!({"uuid":uuid(i),"computer_name":format!("pc-{i}"),"host_status":status,"last_seen_on":seen});
-        let fleet = json!([{"computer_name":"sans-uuid"}, host(1, "OK", "2020-01-01T00:00:00"), host(2, "TO-UPGRADE", ""), host(3, "OK", "2020-01-01T00:00:00+00:00")]);
+        let tomorrow = clock::utc() + time::Duration::days(1);
+        let tomorrow = format!("{}T10:00:00", tomorrow.date());
+        let fleet = json!([{"computer_name":"sans-uuid"}, host(1, "OK", &tomorrow), host(2, "TO-UPGRADE", &tomorrow),
+            host(3, "OK", "2020-01-01T00:00:00+00:00"), host(4, "OK", "2020-01-01 00:00:00"), host(5, "OK", "")]);
         let (report, asked) = read(None, None, Some(fleet)).unwrap();
         assert_eq!(asked, ["parc"]);
-        assert_eq!((&report["lifted"], &report["left"]), (&json!(1), &json!(2)));
-        // Le dernier contact daté d’avant l’envoi ne confirme rien.
-        assert!(refusal("upgrade", "", &[1]).is_none() && refusal("upgrade", "", &[3]).is_some());
+        assert_eq!((&report["lifted"], &report["left"]), (&json!(1), &json!(4)));
+        // Un dernier contact absent ou daté d’avant l’envoi ne confirme rien.
+        assert!(refusal("upgrade", "", &[1]).is_none());
+        for post in 2..=5 {
+            assert!(refusal("upgrade", "", &[post]).is_some(), "poste {post}");
+        }
+    }
+    #[test]
+    fn la_relecture_interroge_wapt_et_dit_pourquoi_elle_s_arrete() {
+        sent("install", "outil", &[1, 2], &[("sent", true); 2]);
+        sent("remove", "ancien", &[3], &[("sent", true)]);
+        sent("upgrade", "", &[4], &[("sent", true)]);
+        let before = text(Sealed::Sends);
+        type Reply = Result<Value, (String, bool)>;
+        let go = |get: &mut dyn FnMut(&str) -> Reply, stop: &dyn Fn() -> bool| {
+            let mut steps = vec![];
+            let report = reread((SERVER, USER), &hosts(), &mut Queries::default(), get, stop, |p| {
+                steps.push(string(&p["stats"]).to_owned())
+            });
+            (report, steps)
+        };
+        // Session fermée par le serveur : sa cause, et plus aucune lecture.
+        let lost = "Session WAPT expirée (HTTP 401). Reconnectez-vous.";
+        let mut calls = 0;
+        let (report, steps) = go(&mut |_| { calls += 1; Err((lost.into(), true)) }, &|| false);
+        assert_eq!((report.unwrap_err().as_str(), calls, steps.len()), (lost, 1, 1));
+        // Arrêt demandé pendant une lecture : sa réponse ne sert pas.
+        let halt = Cell::new(false);
+        let (report, _) = go(&mut |_| { halt.set(true); Ok(json!({"http_status":200,"content":[]})) }, &|| halt.get());
+        assert_eq!(report.unwrap_err(), STOPPED);
+        assert_eq!(text(Sealed::Sends), before);
+        // Une liste en échec garde son reçu. Les autres se relisent.
+        let mut asked = vec![];
+        let (report, steps) = go(&mut |uri| {
+            asked.push(uri.split("&no_default").next().unwrap().to_owned());
+            let rows = match uri {
+                _ if uri.contains("package=ancien") => return Err(("Le serveur WAPT a répondu HTTP 500.".into(), false)),
+                _ if uri.contains("package=outil") => json!([package_row(1, "outil", "2.0-1", "OK")]),
+                _ if uri.starts_with("/api/v3/packages") => json!([{"package":"outil","version":"2.0-1"}]),
+                _ => json!([]),
+            };
+            Ok(json!({"http_status":200,"content":{"success":true,"result":rows}}))
+        }, &|| false);
+        let report = report.unwrap();
+        assert_eq!(asked, ["/api/v3/packages?limit=10000", "/api/v3/hosts_for_package?limit=10000&package=ancien",
+            "/api/v3/hosts_for_package?limit=10000&package=outil", "/api/v1/hosts?limit=10000"]);
+        assert_eq!(steps, ["Lecture 1 / 4", "Lecture 2 / 4", "Lecture 3 / 4", "Lecture 4 / 4"]);
+        assert_eq!((&report["lifted"], &report["left"], &report["unread"]), (&json!(1), &json!(3), &json!(1)));
+        let mute = report["sends"]["items"].as_array().unwrap().iter().filter(|i| i["mute"] == true).count();
+        assert_eq!((mute, refusal("remove", "ancien", &[3]).is_some()), (1, true));
     }
     #[test]
     fn une_lecture_ratee_ne_leve_rien() {
@@ -1159,10 +1243,11 @@ mod tests {
         assert_eq!(latest(&rows(&[""]), "outil"), None);
         assert_eq!(latest(&[], "outil"), None);
         let exact = moment("2026-03-01T05:05:06.5+01:00").unwrap();
-        assert_eq!(exact, (moment("2026-03-01T04:05:06.5Z").unwrap().0, true));
+        assert_eq!(exact.0, exact.1);
+        assert_eq!(exact, moment("2026-03-01T04:05:06.5Z").unwrap());
         for naive in ["2026-03-01T04:05:06", "2026-03-01 04:05:06.123456"] {
-            let (t, zone) = moment(naive).unwrap();
-            assert!(!zone && t <= exact.0, "{naive}");
+            let (first, last) = moment(naive).unwrap();
+            assert!(first <= last && first <= exact.0, "{naive}");
         }
         for bad in ["", "2026", "hier", "2026-13-01T00:00:00"] {
             assert_eq!(moment(bad), None, "{bad}");
