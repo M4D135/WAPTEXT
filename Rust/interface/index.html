@@ -131,15 +131,7 @@ main{overflow:auto;min-width:0;padding:24px var(--pad) 28px}
 .counts .rejected,.counts .rejected b{color:#9e4b10}.counts[data-wait]{opacity:.5}
 .list-options{display:flex;gap:10px 16px;flex-wrap:wrap}
 .list-options .check{font-size:12.5px}
-#fleetTable{width:100%;border-spacing:0;border-collapse:separate;font-size:12px;text-align:left}
-#fleetTable th,#fleetTable td{padding:8px 11px;background:white;border-bottom:1px solid var(--line);white-space:nowrap;max-width:22em;text-overflow:ellipsis;overflow:hidden}
-#fleetTable th{position:sticky;top:0;background:#f1f5fb;color:var(--secondary);z-index:1}
-#fleetTable tbody tr{cursor:pointer}
-#fleetTable td:first-child,#fleetTable th:first-child{position:sticky;left:0;box-shadow:1px 0 var(--line)}
-#fleetTable th:first-child{z-index:2}
-#fleetTable tbody tr:hover td{background:#edf5ff}
-#fleetTable td button{font-size:12px;padding:0;min-height:22px}
-#fleetTable td:last-child{white-space:normal;min-width:140px}
+#fleetPlace{--tw-height:47vh;display:grid;gap:8px;min-width:0}#fleetTable td button{font-size:12px;padding:0;min-height:22px}
 .tag.warn{background:#fff0d3;color:#8b4b00}
 .profile{padding:16px 18px;gap:12px}
 i[data-i]{display:inline-flex;font-style:normal;flex:none}
@@ -927,12 +919,7 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
    <div class="card">
     <div class="between"><input type="search" aria-label="Filtrer le bilan" placeholder="Rechercher un poste, un utilisateur…" id="fleetFilter" style="flex:1;min-width:145px"><label class="check"><input type="checkbox" id="anomalies">Anomalies uniquement</label></div>
     <div class="between"><h3 id="fleetCount">Aucun résultat</h3><small>Cliquez sur un poste pour ouvrir sa fiche.</small></div>
-    <div id="fleetScroll" style="overflow:auto;max-height:47vh" tabindex="0" role="region" aria-label="Résultats du bilan Windows"><table id="fleetTable" hidden>
-     <caption><span class="wx-sr">Bilan Windows des postes</span></caption>
-     <thead><tr><th scope="col">Poste</th><th scope="col">État</th><th scope="col">Windows</th><th scope="col">Démarrage</th><th scope="col">Disque</th><th scope="col">WAPT</th><th scope="col">Utilisateur</th><th scope="col">Détail</th></tr></thead>
-     <tbody id="fleetRows"></tbody>
-    </table></div>
-    <div class="row" id="fleetPages" hidden><button class="link" id="fleetPrev">Précédent</button><span id="fleetPage"></span><button class="link" id="fleetNext">Suivant</button></div>
+    <div id="fleetPlace" hidden></div>
    </div>
    </div>
   </section>
@@ -2923,28 +2910,31 @@ function installPackage(name){
  op.click();f.value=name;f.dispatchEvent(new Event('input',{bubbles:true}));f.scrollIntoView({block:'center'});
  notice('Vérifiez le dépôt, le paquet publié et les postes du lot avant de préparer la demande.')
 }
-let fleetPage=1;
-$('fleetPrev').onclick=()=>{fleetPage--;drawFleet();$('fleetScroll').scrollTop=0};
-$('fleetNext').onclick=()=>{fleetPage++;drawFleet();$('fleetScroll').scrollTop=0};
+let fleetGrid=null;
 function resetFleet(){
- fleetPage=1;
  rows=[];set('fleetStats','');$('fleetFilter').value='';$('anomalies').checked=false;drawFleet();sync()
 }
-function drawFleet(){
+function fleetView(){
  const q=val('fleetFilter').toLocaleLowerCase('fr');
- const visible=rows.filter(r=>(!check('anomalies')||r.status!=='OK')&&Object.values(r).some(v=>str(v).toLocaleLowerCase('fr').includes(q)));
- set('fleetCount',rows.length?visible.length+' / '+rows.length+' postes':'Aucun résultat');hide('fleetTable',!visible.length);
- const table=$('fleetRows');table.replaceChildren();
- const size=80,max=Math.max(1,Math.ceil(visible.length/size));fleetPage=Math.max(1,Math.min(fleetPage,max));
- set('fleetPage',fleetPage+' / '+max);$('fleetPrev').disabled=fleetPage===1;$('fleetNext').disabled=fleetPage===max;hide('fleetPages',max===1);
- for(const r of visible.slice((fleetPage-1)*size,fleetPage*size)){
-  const tr=el('tr'),link=button(str(r.name),null,'link');
-  window.wxActions?.bind(tr,{name:str(r.name),fqdn:str(r.name)});tr.onclick=()=>{if(locked())return;$('target').value=str(r.name);updateTarget();show('Accueil')};
-  tr.append(el('td'));tr.firstChild.append(link);
-  const td=el('td');td.append(wxFormat.mark(r.status,{OK:'ok',Alerte:'warn'}[r.status]));tr.append(td);
-  for(const field of ['os','boot','space','service','user','detail']){const c=el('td','',str(r[field])||'–');c.title=c.textContent;if(field==='boot')c.replaceChildren(wxFormat.dateNode(r.boot));tr.append(c)}
-  table.append(tr)
+ return rows.filter(r=>(!check('anomalies')||r.status!=='OK')&&Object.values(r).some(v=>str(v).toLocaleLowerCase('fr').includes(q)))
+}
+function drawFleet(){
+ if(!rows.length){set('fleetCount','Aucun résultat');hide('fleetPlace',true);fleetGrid?.setData([]);return}
+ if(!fleetGrid){
+  const column=(key,title,more)=>({key,title,value:r=>str(r[key]),...more});
+  fleetGrid=wxTableau.create({id:'fleet',label:'Bilan Windows',filter:true,natural:true,remember:true,columns:[
+   column('name','Poste',{pinned:true,cell(r,td){td.append(button(str(r.name),null,'link'))}}),
+   column('status','État',{cell(r,td){td.append(wxFormat.mark(r.status,{OK:'ok',Alerte:'warn'}[r.status]))}}),
+   column('os','Windows'),
+   column('boot','Démarrage',{value:r=>{const t=wxFormat.instant(r.boot)?.time;return Number.isFinite(t)?t:str(r.boot)},text:r=>str(r.boot),shown:r=>r.boot?wxFormat.date(r.boot,{relative:false}):'',extra:70,cell(r,td){td.append(wxFormat.dateNode(r.boot))}}),
+   column('space','Disque'),column('service','WAPT'),column('user','Utilisateur'),column('detail','Détail')
+  ],empty:()=>rows.length?'Aucun poste ne correspond aux filtres.':'',
+  open(r){if(locked())return;$('target').value=str(r.name);updateTarget();show('Accueil')},
+  decorate(r,tr){window.wxActions?.bind(tr,{name:str(r.name),fqdn:str(r.name)})},
+  onView:view=>set('fleetCount',view.length+' / '+rows.length+' postes')});
+  fleetGrid.table.tBodies[0].id='fleetRows';$('fleetPlace').append(fleetGrid.tools({count:()=>''}),fleetGrid.root)
  }
+ hide('fleetPlace',false);fleetGrid.setData(rows,{view:fleetView()})
 }
 function setMode(value){
  manual=value;setChoice('autoMode','manualMode',value);hide('autoFields',value);hide('manualFields',!value);resetName();window.wxPesto?.mode()
@@ -3166,7 +3156,7 @@ $('target').addEventListener('keydown',e=>{if(e.key==='Enter'&&pc()&&page==='Acc
 $('follow').onchange=()=>hide('followHelp',!check('follow'));
 $('raw').oninput=scheduleConvert;
 for(const id of ['detect','dedupe','short','upper','sort'])$(id).onchange=scheduleConvert;
-$('fleetInput').oninput=resetFleet;$('fleetFilter').oninput=$('anomalies').onchange=()=>{fleetPage=1;drawFleet()};
+$('fleetInput').oninput=resetFleet;$('fleetFilter').oninput=$('anomalies').onchange=()=>{if(rows.length)fleetGrid?.setView(fleetView())};
 // Éditeur de paquet. Aucune opération sur la cible au stade de la préparation.
 ;(()=>{
  const days=['Lun','Mar','Mer','Jeu','Ven','Sam','Dim'],host=$('hrsEditor');

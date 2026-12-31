@@ -54,7 +54,7 @@
  & :is(header,footer){background:#111e33f0;border-color:var(--line)}
  & .brand{border-color:var(--line)}
  & :is(.brand strong,h1,.page-head h2,#accountBtn){color:var(--ink)}
- & :is(nav,main,.wc-legend,.db-table,.pc-holder,.tw-holder,dialog,#quickRows,#fleetScroll){scrollbar-color:#49617f transparent}
+ & :is(nav,main,.wc-legend,.db-table,.pc-holder,.tw-holder,dialog,#quickRows){scrollbar-color:#49617f transparent}
  & nav::-webkit-scrollbar-thumb{background:#49617f}
  & nav h2{color:#97afd0}
  @media(max-width:1010px){& nav h2{background:var(--line)}}
