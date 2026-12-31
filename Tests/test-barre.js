@@ -369,6 +369,11 @@ const suites={
      const a=light(getComputedStyle(n).color),b=light(back(n)),ratio=(Math.max(a,b)+.05)/(Math.min(a,b)+.05);
      if(ratio<4.5)found.push('contraste '+ratio.toFixed(2)+' '+n.textContent)
     }
+    // Un texte coupé se lit en entier dans son infobulle.
+    for(const n of document.querySelectorAll('#wxBar *')){
+     if(!seen(n)||n.closest('[data-over]')||getComputedStyle(n).textOverflow!=='ellipsis'||n.scrollWidth<=n.clientWidth)continue;
+     if(!n.closest('[title]')?.title.includes(n.textContent.trim()))found.push('texte coupé sans infobulle '+n.textContent)
+    }
     return found
    });
    assert.deepEqual(problems,[],at);

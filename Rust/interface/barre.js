@@ -52,7 +52,7 @@
    const n=el('div',full?'bar-line':'bar-read'),step=el('span','bar-step'),time=el('span','bar-time');
    const go=button(r.label,'','link bar-name',()=>{if(locked())return;close();reopen(r)});
    const halt=button('Arrêter','stop','link red bar-stop',()=>{if(halt.getAttribute('aria-disabled')!=='true')window.wxReads.stop(r.rid)});
-   go.title='Ouvrir '+(pages[r.page]?.[1]||r.page);go.setAttribute('aria-label',r.label+' · '+go.title);
+   go.title=r.label+' · Ouvrir '+(pages[r.page]?.[1]||r.page);go.setAttribute('aria-label',go.title);
    halt.setAttribute('aria-label','Arrêter · '+r.label);
    n.dataset.rid=r.rid;if(!full)n.append(icon('rotate'));n.append(go,step,time,halt);root.append(n);
    return {n,halt,write(now){
