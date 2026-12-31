@@ -645,7 +645,7 @@ impl State {
         if self.page + 1 < pages {
             btn(h, "next", "", "Suivante", "outline")
         }
-        h.push_str(r#"</div></div><div class="ws-scroll"><table><thead><tr><th>Site</th><th>Postes</th><th>Avec signal</th><th>Lot</th><th>Erreurs</th><th>Audit</th><th>Mises à jour</th><th>Hors ligne</th><th>Site à vérifier</th></tr></thead><tbody>"#);
+        h.push_str(r#"</div></div><div class="ws-scroll"><table><thead><tr><th>Site</th><th>Postes</th><th>Avec signal</th><th>Lot</th><th>Erreurs</th><th>Audit</th><th>À mettre à jour</th><th>Hors ligne</th><th>Site à vérifier</th></tr></thead><tbody>"#);
         for &c in rank.iter().skip(self.page * PAGE).take(PAGE) {
             let s = &sites[c];
             let active = self.active == c;
