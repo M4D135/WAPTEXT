@@ -1230,9 +1230,10 @@ mod wapt {
         assert_eq!((&r["ok"], &r["error"]), (&json!(false), &json!(ARRET)));
     }
 
+    /// Donne aussi la durée, sans la borner : elle suit la charge de la machine.
     #[test]
-    fn afficher_un_releve_de_2844_postes_reste_rapide() {
-        if !profil("afficher_un_releve_de_2844_postes_reste_rapide") {
+    fn un_releve_de_2844_postes_s_affiche_en_entier() {
+        if !profil("un_releve_de_2844_postes_s_affiche_en_entier") {
             return;
         }
         let fiches: Vec<Value> = crate::terminal::demo()
