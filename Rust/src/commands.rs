@@ -70,6 +70,13 @@ op!("sites.list","sites.list [champ motif …]","Compte les fiches par site mét
 op!("report","report numéro","Prépare un rapport existant dans Requêtes WAPT. L’exécution reste manuelle.","report(24);",1,1,false,false),
 op!("list.convert","list.convert texte","Convertit une liste de noms en filtre WAPT et dédoublonne sans contacter le serveur.",r#"list.convert("PC-01 PC-02 PC-01");"#,1,1,true,false),
 ];
+pub(crate) fn known(name: &str) -> bool {
+    SPECS.iter().any(|s| s.name.eq_ignore_ascii_case(name))
+}
+#[cfg(test)]
+pub(crate) fn names() -> Vec<&'static str> {
+    SPECS.iter().map(|s| s.name).collect()
+}
 fn help(s: &Spec) -> String {
     format!(
         "{}\n{}\nExemple    {}\n{}{}",
@@ -321,6 +328,11 @@ pub fn run_with(
             .ok_or("Commande inconnue. Utilisez commands ou help.")?;
         if cli && !spec.cli {
             return Err("Cette commande nécessite l’onglet Console.".into());
+        }
+        // La ligne de commande ne fait que lire. Une commande ajoutée plus tard
+        // y reste refusée tant qu’elle n’est pas classée parmi les lectures.
+        if cli && !crate::garde::command(spec.name) {
+            return Err(crate::garde::REFUSED.into());
         }
         // Mêmes interrupteurs que les pages et boutons remplacés par ces commandes.
         let switches: &[&str] = match spec.name {

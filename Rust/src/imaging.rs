@@ -451,6 +451,9 @@ impl Plan {
     }
 }
 impl Imaging {
+    pub(crate) fn cancel(&mut self) {
+        self.pending = None;
+    }
     pub fn run(
         &mut self,
         v: &Value,
@@ -827,6 +830,15 @@ mod tests {
             assert!(f.call(&mut e, &[host(1)], confirm(&p)).is_err());
             assert!(f.posts.is_empty());
         }
+    }
+    #[test]
+    fn masquer_annule_la_demande_wads() {
+        let mut f = Fake::default();
+        let mut e = Imaging::default();
+        let p = f.call(&mut e, &[host(1)], input("schedule", 1)).unwrap();
+        e.cancel();
+        assert!(f.call(&mut e, &[host(1)], confirm(&p)).is_err());
+        assert!(f.posts.is_empty());
     }
     #[test]
     fn no_retry_if_ack_or_reload_missing() {

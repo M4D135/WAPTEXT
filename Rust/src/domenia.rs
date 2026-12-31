@@ -575,6 +575,18 @@ impl State {
         self.preview = None;
         self.groups.clear()
     }
+    /// Tout ce qui était prêt à confirmer est à préparer de nouveau. Les
+    /// fiches lues, la sélection, les relevés et le suivi des séries restent.
+    pub(crate) fn cancel_plans(&mut self) -> bool {
+        let mut dropped = self.edit_plan.take().is_some();
+        dropped |= self.group_plan.take().is_some();
+        dropped |= self.membership.take().is_some();
+        dropped |= self.desk.pending.take().is_some();
+        dropped |= self.retirement.as_mut().is_some_and(|r| r.disarm());
+        dropped |= self.selection.unready();
+        dropped |= self.link_batch.unready();
+        dropped
+    }
     fn position(&mut self, i: usize, past: bool) -> Result<(), String> {
         let row = self.history.get_mut(i).ok_or(STALE)?;
         row.past = past;

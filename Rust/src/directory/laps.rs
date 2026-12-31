@@ -111,6 +111,23 @@ impl Directory {
     }
 }
 
+/// Mot de passe fictif déjà lu, pour les essais qui couvrent la fenêtre.
+#[cfg(test)]
+impl Directory {
+    pub(crate) fn remember_secret(&mut self, target: &str) {
+        let record = from_json(r#"{"n":"CompteA","p":"fictif","t":"123"}"#, "0").unwrap();
+        self.laps_result(target.into(), record);
+        self.clipboard = Some(CopyGuard {
+            #[cfg(windows)]
+            sequence: 0,
+            since: Instant::now(),
+        });
+    }
+    pub(crate) fn remembers_secret(&self) -> bool {
+        self.secret.is_some() || self.clipboard.is_some()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

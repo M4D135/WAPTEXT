@@ -784,8 +784,12 @@ impl Directory {
         self.secret = None;
         self.clipboard = None;
     }
-    pub fn clear_plans(&mut self) {
+    /// Déplacement ou renommage prêt à confirmer. Le secret LAPS garde son délai.
+    pub fn cancel_plan(&mut self) {
         self.pending = None;
+    }
+    pub fn clear_plans(&mut self) {
+        self.cancel_plan();
         self.reset_laps();
     }
     pub fn expire(&mut self) {

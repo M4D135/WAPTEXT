@@ -276,6 +276,9 @@ fn utc_stamp() -> Result<String, String> {
 }
 
 impl Permissions {
+    pub(crate) fn cancel(&mut self) {
+        self.pending = None;
+    }
     pub fn run(
         &mut self,
         v: &Value,
@@ -572,6 +575,14 @@ mod tests {
             .unwrap_err();
         assert_eq!(error, UNKNOWN);
         assert_eq!(writes, 1);
+    }
+    #[test]
+    fn masquer_annule_l_apercu_des_droits() {
+        let users = json!([row(1, "alice")]);
+        let mut p = init(&users);
+        let request = approval(&mut p, json!({"view":false}));
+        p.cancel();
+        assert!(p.run(&request, OWNER, |_, _| panic!()).is_err());
     }
     #[test]
     fn unverified_or_expired_confirmation_rejected() {

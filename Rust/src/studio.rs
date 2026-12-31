@@ -66,6 +66,19 @@ impl Studio {
     pub fn forget(&mut self) {
         *self = Self::default()
     }
+    /// Aperçus prêts à confirmer. Rend les écrans dont l’affichage est dépassé.
+    /// Le plan de noms et l’archive à exporter restent, ils n’écrivent rien.
+    pub fn cancel_plans(&mut self) -> Vec<&'static str> {
+        [
+            ("Annuaire", self.directory.cancel_plans()),
+            ("Reglages", self.settings.cancel()),
+            ("Entreprise", self.company.cancel()),
+            ("Lieux", self.places.cancel()),
+        ]
+        .into_iter()
+        .filter_map(|(name, dropped)| dropped.then_some(name))
+        .collect()
+    }
     /// Changement de compte, nouvelle connexion ou session perdue. Le suivi ne
     /// contient ni poste ni compte. Il garde les résultats à revoir.
     pub fn change_context(&mut self) {

@@ -12,6 +12,7 @@ mod controleurs;
 mod creation;
 mod deplacement;
 mod droits;
+mod garde;
 mod index;
 mod options;
 mod pannes;

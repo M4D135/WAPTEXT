@@ -1046,6 +1046,11 @@ impl State {
         }
         Ok(notes.join(" "))
     }
+    /// L’aperçu à confirmer est à refaire.
+    pub(crate) fn cancel(&mut self) -> bool {
+        self.next_codes = None;
+        self.pending.take().is_some()
+    }
     pub fn run(&mut self, input: &Value, hosts: &[Value]) -> Data {
         let op = string(&input["op"]);
         if op == "googleMaps" {

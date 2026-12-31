@@ -58,6 +58,7 @@ pub(crate) fn apply(current: &Value, changes: &[(&str, &Value)]) -> Result<Value
                 let display = &mut appearance(&mut next)["display"];
                 let mut updated = value.clone();
                 settings::preserve_switches(display, &mut updated);
+                crate::prefs::settle(&Value::Null, &mut updated);
                 *display = updated;
             }
             "views" => appearance(&mut next)["filters"] = value.clone(),

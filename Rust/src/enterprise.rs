@@ -204,6 +204,10 @@ fn select(html: &mut String, k: &str, title: &str, val: &str, items: &[(&str, &s
     html.push_str("</select></label>");
 }
 impl State {
+    /// L’aperçu à confirmer est à refaire.
+    pub(crate) fn cancel(&mut self) -> bool {
+        self.pending.take().is_some()
+    }
     pub fn run(&mut self, v: &Value, hosts: &[Value]) -> Data {
         let p = active();
         let mut message = "";

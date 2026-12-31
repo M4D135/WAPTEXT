@@ -433,6 +433,9 @@ fn style(current: &Value, patch: &Value) -> Data {
                     value.as_str(),
                     Some("none" | "charts" | "priority" | "changes")
                 ) => {}
+            "readOnly" if value.is_boolean() => {}
+            // Minutes sans activité avant de couvrir l’écran. 0 coupe le délai.
+            "mask" if matches!(value.as_u64(), Some(0 | 5 | 10 | 15 | 30)) => {}
             "disabled" => {
                 const BAD: &str = "Liste des fonctionnalités désactivées invalide.";
                 let ids = value.as_array().filter(|v| v.len() <= 512).ok_or(BAD)?;
@@ -492,15 +495,40 @@ fn appearance() -> Value {
         .and_then(|v| style(&default, &v).ok())
         .unwrap_or(default)
 }
+/// Une version antérieure refuse toute option inconnue. Au repos, la lecture
+/// seule et le masquage ne s’écrivent donc pas, sauf pour contredire le modèle.
+pub(crate) fn settle(model: &Value, style: &mut Value) {
+    let Some(map) = style.as_object_mut() else {
+        return;
+    };
+    for (key, rest) in [("readOnly", json!(false)), ("mask", json!(0))] {
+        if map.get(key) == Some(&rest) && model.get(key).is_none_or(|v| *v == rest) {
+            map.remove(key);
+        }
+    }
+}
 pub fn save_style(request: &Value) -> Data {
+    // La lecture seule a sa propre demande. Un réglage d’affichage ne la lève pas.
+    if request["style"].get("readOnly").is_some() {
+        return Err("Options d’affichage invalides.".into());
+    }
+    store_style(&request["style"])
+}
+pub fn save_read_only(on: bool) -> Data {
+    store_style(&json!({"readOnly":on}))
+}
+fn store_style(patch: &Value) -> Data {
+    let model = crate::master::appearance();
     if crate::master::portable_for_save()? {
-        let value = style(&crate::master::appearance(), &request["style"])?;
+        let value = style(&model, patch)?;
         crate::master::save(&[("style", &value)])?;
         return Ok(json!({"style":value}));
     }
     let _guard = storage::lock(Entry::Style)?;
-    let value = style(&appearance(), &request["style"])?;
-    storage::write(Entry::Style, &value.to_string())?;
+    let value = style(&appearance(), patch)?;
+    let mut kept = value.clone();
+    settle(&model, &mut kept);
+    storage::write(Entry::Style, &kept.to_string())?;
     Ok(json!({"style":value}))
 }
 #[cfg(test)]
@@ -521,6 +549,49 @@ fn preferences_strictes_et_independantes() {
     ] {
         assert!(style(&settings, &invalid).is_err())
     }
+}
+
+#[cfg(test)]
+#[test]
+fn lecture_seule_et_delai_ont_des_valeurs_fermees() {
+    let base = json!({"theme":"light","pane":"none"});
+    for (key, valid, invalid) in [
+        (
+            "readOnly",
+            vec![json!(true), json!(false)],
+            vec![json!(1), json!("true"), json!(null)],
+        ),
+        (
+            "mask",
+            vec![json!(0), json!(5), json!(10), json!(15), json!(30)],
+            vec![json!(1), json!(60), json!(-5), json!(5.5), json!("5"), json!(null)],
+        ),
+    ] {
+        for value in valid {
+            assert_eq!(style(&base, &json!({key:value})).unwrap()[key], value);
+        }
+        for value in invalid {
+            assert!(style(&base, &json!({key:value})).is_err(), "{key} {value}");
+        }
+    }
+    // Au repos, rien ne s’écrit. Un modèle qui dit le contraire est contredit.
+    let rest = json!({"theme":"light","pane":"none","readOnly":false,"mask":0});
+    for (model, kept) in [
+        (Value::Null, base.clone()),
+        (json!({"readOnly":false,"mask":0}), base.clone()),
+        (json!({"readOnly":true,"mask":10}), rest.clone()),
+    ] {
+        let mut value = rest.clone();
+        settle(&model, &mut value);
+        assert_eq!(value, kept, "{model}");
+    }
+    let active = json!({"theme":"light","pane":"none","readOnly":true,"mask":5});
+    let mut value = active.clone();
+    settle(&Value::Null, &mut value);
+    assert_eq!(value, active);
+    assert!(save_style(&json!({"style":{"readOnly":false}}))
+        .unwrap_err()
+        .contains("invalides"));
 }
 
 #[cfg(test)]
