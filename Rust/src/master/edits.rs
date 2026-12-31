@@ -23,6 +23,9 @@ pub(super) fn replace_supervision(
     previous: &Value,
     next: &Value,
 ) -> Result<Value, String> {
+    if crate::prefs::newer_supervision(&current["supervision"]) {
+        return Err(crate::prefs::SUPERVISION_NEWER.into());
+    }
     if &current["supervision"] != previous {
         return Err(crate::prefs::SUPERVISION_STALE.into());
     }
@@ -54,11 +57,15 @@ pub(crate) fn apply(current: &Value, changes: &[(&str, &Value)]) -> Result<Value
         match key {
             // Le serveur ne change que sur sélection explicite à l'export.
             "sites" | "rules" | "server" => next[key] = value.clone(),
-            "style" => {
+            // Un changement ne pose que des options connues. Celles d’une version plus récente restent.
+            "style" if crate::prefs::newer(value).is_empty() => {
                 let display = &mut appearance(&mut next)["display"];
                 let mut updated = value.clone();
                 settings::preserve_switches(display, &mut updated);
                 crate::prefs::settle(&Value::Null, &mut updated);
+                for key in crate::prefs::newer(display) {
+                    updated[&key] = display[&key].clone();
+                }
                 *display = updated;
             }
             "views" => appearance(&mut next)["filters"] = value.clone(),
@@ -193,6 +200,46 @@ mod tests {
         let mut expected = empty;
         expected["server"] = server;
         assert_eq!(explicit, expected);
+    }
+    #[test]
+    fn une_option_plus_recente_reste_dans_le_fichier_sans_le_faire_refuser() {
+        let mut master = apply(
+            &Value::Null,
+            &[
+                ("sites", &sites()),
+                ("style", &json!({"theme":"dark","pane":"none"})),
+            ],
+        )
+        .unwrap();
+        master["appearance"]["display"]["futureOption"] = json!({"columns":3});
+        let read = checked(&master.to_string()).expect("fichier d’une version plus récente");
+        assert_eq!(read, master);
+        assert_eq!(
+            normalized_display(&read).unwrap()["style"],
+            json!({"theme":"dark","pane":"none"})
+        );
+        let changed = apply(&read, &[("style", &json!({"theme":"light","pane":"none"}))]).unwrap();
+        assert_eq!(
+            changed["appearance"]["display"],
+            json!({"theme":"light","pane":"none","futureOption":{"columns":3}})
+        );
+        assert_eq!(changed["sites"], sites());
+        // Une option connue reste contrôlée, et un nom qui n’en est pas un ferme toujours le fichier.
+        for (key, value) in [
+            ("theme", json!("futur")),
+            ("text", json!(400)),
+            ("LAB\\jean", json!(1)),
+            ("", json!(1)),
+        ] {
+            let mut bad = master.clone();
+            bad["appearance"]["display"][key] = value;
+            assert!(checked(&bad.to_string()).is_none(), "{key}");
+        }
+        let mut crowded = master;
+        for n in 0..32 {
+            crowded["appearance"]["display"][format!("option{n}")] = json!(n);
+        }
+        assert!(checked(&crowded.to_string()).is_none());
     }
     #[test]
     fn refus_atomique_des_doublons_et_des_valeurs_hors_projection() {

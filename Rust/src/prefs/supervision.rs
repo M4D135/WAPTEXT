@@ -120,6 +120,13 @@ fn slides(value: &Value, widgets: &BTreeSet<&str>) -> Result<(), String> {
     Ok(())
 }
 
+/// Refus d’ouvrir ou de remplacer des tableaux que cette version ne sait pas lire en entier.
+pub(crate) const NEWER: &str = "Ces tableaux viennent d’une version plus récente de WAPTEXT. Ils restent dans le fichier. Mettez cette version à jour pour les ouvrir.";
+/// Une version qui ajoute un champ aux tableaux les numérote 2 ou plus. Le fichier maître les garde
+/// et reste ouvert : les lieux, les règles et l’affichage servent toujours.
+pub(crate) fn newer_supervision(value: &Value) -> bool {
+    value["version"].as_u64().is_some_and(|v| v > 1)
+}
 pub(crate) fn check_supervision(value: &Value) -> Result<(), String> {
     let mut ids = BTreeSet::new();
     for board in list(&value["boards"], 8)? {
@@ -185,7 +192,8 @@ fn replace(mut entries: Vec<Value>, owner: Owner<'_>, previous: &Value, next: &V
 
 pub(crate) fn export_supervision(owner: Option<&Value>) -> Data {
     if master::writable() {
-        return Ok(master::item("supervision").unwrap_or(Value::Null));
+        let boards = master::item("supervision").unwrap_or(Value::Null);
+        return if newer_supervision(&boards) { Err(NEWER.into()) } else { Ok(boards) };
     }
     let Some(owner) = owner else {
         return Ok(Value::Null);
@@ -201,11 +209,11 @@ pub(crate) fn export_supervision(owner: Option<&Value>) -> Data {
         .unwrap_or_default())
 }
 
-pub(crate) fn supervision(identity_value: &Value) -> Value {
+pub(crate) fn supervision(identity_value: &Value) -> Data {
     if identity(identity_value).is_err() {
-        return Value::Null;
+        return Ok(Value::Null);
     }
-    export_supervision(Some(identity_value)).unwrap_or_default()
+    export_supervision(Some(identity_value))
 }
 
 pub(crate) fn save_supervision(v: &Value, identity_value: &Value) -> Data {
@@ -298,7 +306,7 @@ mod tests {
         )
         .is_err());
         assert!(save_supervision(&json!({"supervision":doc,"previous":null}), &json!({})).is_err());
-        assert_eq!(supervision(&json!({})), Value::Null);
+        assert_eq!(supervision(&json!({})), Ok(Value::Null));
         let same = &rows[0];
         let double = json!({"profiles":[same,same]});
         assert!(profiles(Some(&double.to_string())).is_err());

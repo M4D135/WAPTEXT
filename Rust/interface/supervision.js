@@ -86,7 +86,7 @@
  const clone=v=>JSON.parse(JSON.stringify(v));
  // `prior` est la version enregistrée. `shown` retient le tableau consulté quand le support a refusé de
  // l’enregistrer. `apart` signale des tableaux gardés ici alors qu’une autre fenêtre a enregistré les siens.
- let doc=null,prior=null,owner=null,demo=null,busy=null,pending=false,edit=false,visible=false,shown='',apart=false;
+ let doc=null,prior=null,owner=null,demo=null,busy=null,pending=false,edit=false,visible=false,shown='',apart=false,told='';
  let readings=[],context=null,history=[],future=[];
  const active=()=>doc.boards.find(b=>b.id===doc.active);
  function native(action,args){
@@ -796,6 +796,8 @@
   if(!visible||!owner)return;
   const s=scope(),b=active(),now=Date.now();
   if(s.snapshot!==owner)return;
+  // Des tableaux enregistrés mais illisibles ici ne passent pas pour absents.
+  if(owner.supervisionIssue&&told!==owner.supervisionIssue){told=owner.supervisionIssue;notice(told,'warn')}
   if(window.wxFeatures?.can('editBoard')===false)edit=false;
   inspector?.close();
   const changed=stage.dataset.board!==b.id,refocus=document.activeElement?.id;

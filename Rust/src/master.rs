@@ -54,7 +54,9 @@ pub(crate) fn checked(s: &str) -> Option<Value> {
             if v["format"] != "WAPTEXT-Master-3" {
                 return None;
             }
-            crate::prefs::check_supervision(boards).ok()?;
+            if !crate::prefs::newer_supervision(boards) {
+                crate::prefs::check_supervision(boards).ok()?;
+            }
         }
         return Some(v);
     }
@@ -72,11 +74,17 @@ pub(crate) fn checked(s: &str) -> Option<Value> {
     Some(v)
 }
 fn normalized_display(master: &Value) -> Option<Value> {
-    let a = master.get("appearance")?;
+    let mut a = master.get("appearance")?.clone();
+    if let Some(Value::Object(display)) = a.get_mut("display") {
+        let options = Value::Object(display.clone());
+        crate::prefs::newer(&options).iter().for_each(|key| {
+            display.remove(key);
+        });
+    }
     if master["format"] == "WAPTEXT-Master-3" {
-        crate::settings::pack::portable_defaults(a)
+        crate::settings::pack::portable_defaults(&a)
     } else {
-        crate::settings::pack::defaults(a)
+        crate::settings::pack::defaults(&a)
     }
 }
 fn state() -> &'static portable::Master {

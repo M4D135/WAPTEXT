@@ -609,8 +609,11 @@ impl Session {
         self.marquer(data);
         self.inventory.process(data);
         data["sessionAcl"] = session_acl(&self.rights);
-        data["supervision"] =
-            crate::prefs::supervision(&json!({"server": self.server, "user": self.user}));
+        match crate::prefs::supervision(&json!({"server": self.server, "user": self.user})) {
+            Ok(boards) => data["supervision"] = boards,
+            // Sans cette phrase, la page montrerait le tableau de départ comme si rien n’existait.
+            Err(why) => data["supervisionIssue"] = json!(why),
+        }
         data["sends"] = self.sends();
     }
     /// Envois directs sans résultat confirmé, pour ce compte et ce serveur.

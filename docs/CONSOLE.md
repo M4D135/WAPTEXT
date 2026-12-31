@@ -292,7 +292,9 @@ Les deux listes d’une confirmation, son délai et la forme des erreurs ne se c
 
 ### Revenir à la 3.5-24
 
-Une version 3.5-24 ou antérieure ne connaît pas ces deux réglages. Elle refuse un fichier portable qui les contient, ou ignore l’affichage enregistré dans le profil Windows. **Avant de revenir en arrière, désactivez la lecture seule et le délai.** Ils disparaissent alors du fichier.
+Une version 3.5-24 ou antérieure ne connaît ni ces deux réglages, ni la palette accessible. Elle refuse un fichier portable qui les contient, ou ignore l’affichage enregistré dans le profil Windows. **Avant de revenir en arrière, désactivez la lecture seule et le délai, puis reprenez la palette standard.** Ils disparaissent alors du fichier. Une copie du fichier gardée avant la mise à jour convient aussi.
+
+À partir de la 3.5-25, un fichier portable enregistré par une version plus récente s’ouvre normalement. Ses options d’affichage inconnues y restent, sans effet.
 
 ## Limites
 
