@@ -195,8 +195,8 @@ function bridge(target){
   await goToPage(page,'Renommer');await page.click('#findName');await ready();
   await page.click('#rename');await page.waitForSelector('#confirmDialog[open]');await page.check('#confirmReviewed');
   await next({error:'Le nom proposé a changé.',effect:'none',next:'plan'});await page.click('#approve');await ready();
-  assert.equal(await status(),'Renommage non effectué, rien n’a été envoyé. Le nom proposé a changé.');
   assert.equal(await text('#peInfo'),await status(),'La vue et la barre disent la même chose');
+  assert.equal(await status(),'Renommage non effectué, rien n’a été envoyé. Le nom proposé a changé.');
   assert.equal(await text('#statusAction'),'Relancer la vérification');await reset();
   await page.click('#statusAction');await ready();
   assert.deepEqual((await calls()).map(c=>c.action),['FindName']);assert.ok(!await seen('#confirmDialog'));
@@ -204,12 +204,13 @@ function bridge(target){
   // Pendant le travail, la barre dit la nature de l’opération et le temps écoulé.
   const work=()=>text('#statusWork');
   await goToPage(page,'Service');await page.evaluate(()=>{window.held=true});await page.click('[data-job=Service]');
-  await run(700);assert.ok(!await seen('#statusWork'),'Rien pour une réponse immédiate');
-  await run(2600);assert.equal(await work(),'Lecture · 3 s');
+  assert.ok(!await seen('#statusWork'),'Rien pour une réponse immédiate');
+  await run(3300);assert.equal(await work(),'Lecture · 3 s');
   await run(62000);assert.equal(await work(),'Lecture · 1 min 05 s');
   await page.evaluate(()=>window.release());await ready();assert.ok(!await seen('#statusWork'));
   await goToPage(page,'Reboot');await page.evaluate(()=>{window.held=true});await page.click('#restart');
-  await run(2300);assert.equal(await work(),'Contrôle · 2 s','Rien ne part avant l’accord');
+  await run(700);assert.ok(!await seen('#statusWork'),'Rien avant une seconde');
+  await run(1600);assert.equal(await work(),'Contrôle · 2 s','Rien ne part avant l’accord');
   await page.evaluate(()=>window.release());await page.waitForSelector('#confirmDialog[open]');
   await run(1000);assert.equal(await page.textContent('#statusWork'),'En attente de votre accord');
   await page.check('#confirmReviewed');await page.evaluate(()=>{window.held=true});await page.click('#approve');

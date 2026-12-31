@@ -382,10 +382,9 @@
    // Un groupe est attaché aux objets du relevé précédent. Ses références
    // sont invalides après actualisation et ne peuvent pas devenir « Tous ».
    setGroups([{title:'Groupe à actualiser',hosts:[]}]);
-   groupFilter.previous=previous;groupFilter.expired=true;
-   groupHint.textContent='Le relevé a changé. Sélectionnez à nouveau un groupe ou retirez le filtre pour retrouver vos critères.';
-   // La carte vide a été écrite avant ce marquage. Elle doit parler du groupe, pas des filtres.
-   go(1)
+   // La carte vide a été écrite avant ce marquage. Elle est refaite pour parler du groupe, pas des filtres.
+   groupFilter.previous=previous;groupFilter.expired=true;go(1);
+   groupHint.textContent='Le relevé a changé. Sélectionnez à nouveau un groupe ou retirez le filtre pour retrouver vos critères.'
   }else filter();
   revealPending=rows.length>0;
   revealMetrics()

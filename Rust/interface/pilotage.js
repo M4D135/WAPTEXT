@@ -354,15 +354,14 @@
   function valid(){return plan.count>0&&howMany.value.trim()===String(plan.count)}
   howMany.oninput=()=>{confirm.disabled=!valid()};confirm.disabled=!valid();
   // Rust décrit l’envoi et fixe sa durée. À zéro, la fenêtre se ferme sans rien envoyer.
-  const expire=()=>{
-   const text=window.wxMessages.EXPIRED;
+  const expire=text=>{
    dialog.close();(context?cartNotice:err).set(text,'warning');notice(text,'warn')
   };
   const facts=identify(box('wx-facts',...window.wxMessages.facts(plan)),'deploy-facts');facts.hidden=!facts.childElementCount;
   delay?.stop();delay=window.wxMessages.limit(plan,expire);
   function approve(){
    if(!dialog.open||!valid())return;
-   if(delay?.over())return expire();
+   if(delay?.over())return delay.expire();
    delay?.stop();
    if(window.wxFeatures?.can('deploy.'+plan.op)===false){dialog.close();return wxFeatures.deny()}
    dialog.close();

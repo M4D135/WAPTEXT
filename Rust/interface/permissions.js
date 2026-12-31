@@ -183,10 +183,10 @@
    const cancel=button('cancel','Annuler','outline',()=>dialog.close());
    // Rust décrit la modification et fixe sa durée. À zéro, la fenêtre se ferme sans rien envoyer.
    const facts=window.wxMessages.facts(data);
-   const expire=()=>{dialog.close();notice(window.wxMessages.EXPIRED,true);window.wxNotice?.(window.wxMessages.EXPIRED,'warn')};
+   const expire=text=>{dialog.close();notice(text,true);window.wxNotice?.(text,'warn')};
    const apply=button('apply','Appliquer les droits','danger',()=>{
      if(!dialog.open||answer.value!==account.name||account!==current)return;
-     if(delay?.over())return expire();
+     if(delay?.over())return delay.expire();
      const params={token:data.token,answer:answer.value};
      dialog.close();notice('Vérification du compte puis enregistrement…');
      call('Apply',params,result=>show(result,account.id),clear)

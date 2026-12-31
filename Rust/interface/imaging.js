@@ -210,10 +210,10 @@
   const stop=btn('Retour','',abandon);
   const send=id(btn(active?'Programmer dans WADS':'Retirer l’attente','',submit,'danger'),'submit');
   // À zéro, la fenêtre se ferme sans rien envoyer. Le contrôleur refuse aussi un accord tardif.
-  const expire=()=>{close();note(window.wxMessages.EXPIRED,true);window.wxNotice?.(window.wxMessages.EXPIRED,'warn')};
+  const expire=text=>{close();note(text,true);window.wxNotice?.(text,'warn')};
   function verify(){send.disabled=!check.checked||answer.value!==p.answer}
   function submit(){
-   if(delay?.over())return expire();
+   if(delay?.over())return delay.expire();
    verify();if(send.disabled||!modal.open)return;
    if(generation!==serial||key()!==fingerprint){close();note('Sélection modifiée. Recommencez la préparation.',true);return}
    const params={token:p.token,answer:answer.value,uuids};
