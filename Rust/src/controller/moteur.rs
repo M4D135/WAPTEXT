@@ -33,6 +33,7 @@ pub(crate) const FIL: &str = "WAPTEXT";
 const LECTURE: &str = "WAPTEXT lecture";
 
 const ARRET: &str = "Opération arrêtée.";
+const ARRET_AVANT: &str = "Opération arrêtée avant son départ. Rien n’a été envoyé.";
 const ABANDON: &str = "Lecture abandonnée. La session ou le compte a changé.";
 const INTERNE: &str = "La lecture s’est interrompue sur une erreur interne. Relancez-la.";
 const INTERNE_AD: &str =
@@ -494,7 +495,8 @@ impl<'a> Moteur<'a> {
             .partition::<VecDeque<_>, _>(|d| d.rid.is_some_and(|n| arrets.table().retirer(n)));
         self.file = file;
         for d in retirees {
-            self.renvoyer(d.rid, &d.v, ARRET, "stopped");
+            let texte = if d.voie == Voie::Exclusive { ARRET_AVANT } else { ARRET };
+            self.renvoyer(d.rid, &d.v, texte, "stopped");
         }
         // Le serveur WAPT peut tarder à rendre une lecture arrêtée, et elle n’a
         // aucun résultat partiel. Les autres voies répondent à leur propre rythme.
@@ -597,7 +599,7 @@ impl<'a> Moteur<'a> {
         if !self.arrets.debut(rid) {
             if !decision {
                 self.arrets.fin();
-                return self.renvoyer(rid, &d.v, ARRET, "stopped");
+                return self.renvoyer(rid, &d.v, ARRET_AVANT, "stopped");
             }
             // Un arrêt vaut refus de la question. Elle se ferme, rien ne part.
             d.v["approved"] = json!(false);
