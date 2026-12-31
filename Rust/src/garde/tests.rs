@@ -19,7 +19,6 @@ const REFUSED_ACTIONS: &[&str] = &[
     "OpenCache",
     "OpenLogs",
     // L’outil de Windows donnerait la main sur le poste.
-    "RemoteAssist",
     "RemoteDesktop",
     "PurgeCache",
     // Paquets, signature et menu WAPT.

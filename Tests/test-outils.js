@@ -1,5 +1,5 @@
 'use strict';
-// Panneaux d’un poste : contrôle rapide, protection, profils, plantages, aide à distance, réveil, recherche
+// Panneaux d’un poste : contrôle rapide, protection, profils, plantages, Bureau à distance, réveil, recherche
 // Windows Update et retrait d’une fiche. Tout est fictif, aucune demande ne sort de la page.
 const {chromium}=require('playwright'),assert=require('node:assert/strict'),{start}=require('./natif-lectures.js');
 const A='pc-lab-0001.wxdemo.local',B='pc-lab-0002.wxdemo.local',UUID='00000000-0000-4000-8000-000000000001',NOW=Date.parse('2026-10-12T08:00:00');
@@ -141,9 +141,9 @@ const PROTECTION={at:'08:01',unread:2,lines:[{key:'defender',title:'Antivirus Wi
   await t.click('[data-lire=crashes]');await t.answer('Crashes',{days:7,total:0,rows:[]});await settle();assert.match(await card('crashes'),/Aucun plantage dans le journal depuis 7 jours/);
   await t.click('[data-lire=crashes]');await t.answer('Crashes',{days:7,total:0,rows:[],warning:'Journal lu en partie.'});await settle();assert.match(await card('crashes'),/La lecture est incomplète\. Aucun plantage dans ce qui a été lu\./);
 
-  // Aide à distance : la fiche vérifiée part avec l’UUID et la révision, sans identité.
+  // Bureau à distance : la fiche vérifiée part avec l’UUID et la révision, sans identité.
   const uuid=UUID;
-  for(const [id,action,label] of [['remoteAssist','RemoteAssist','Proposer l’assistance'],['remoteDesktop','RemoteDesktop','Ouvrir le Bureau à distance']]){
+  for(const [id,action,label] of [['remoteDesktop','RemoteDesktop','Ouvrir le Bureau à distance']]){
    await open(id,A);await settle();const go=page.locator('#pn-'+id+' .pn-body button');
    assert.equal(await go.innerText(),label);await go.click();await settle();
    const q=await last(action);assert.deepEqual([Object.keys(q).sort().join(),q.target,q.uuid,q.revision],['action,revision,rid,target,uuid',A,uuid,1]);
@@ -216,7 +216,7 @@ const PROTECTION={at:'08:01',unread:2,lines:[{key:'defender',title:'Antivirus Wi
   // Lecture seule : les demandes se neutralisent, les lectures restent.
   await t.click('#wxReadOnly');await t.answer('ReadOnly',{on:true});await settle();
   await scan.click({force:true});await settle();assert.equal((await t.calls('wuaScan')).length,2);assert.match(await t.status(),/Lecture seule activée/);
-  for(const action of ['RemoteAssist','PurgeCache'])assert.equal(await page.evaluate(action=>wxGarde.allow(action,{}),action),false,action);
+  for(const action of ['RemoteDesktop','PurgeCache'])assert.equal(await page.evaluate(action=>wxGarde.allow(action,{}),action),false,action);
   assert.equal(await page.evaluate(()=>wxGarde.allow('Protection',{})),true);
   await t.end();
 
@@ -260,12 +260,12 @@ const PROTECTION={at:'08:01',unread:2,lines:[{key:'defender',title:'Antivirus Wi
   await r.answer('hosts',await r.page.evaluate(()=>natif.park()));await pause();assert.match(await remove.getAttribute('data-why'),/Enregistrez d’abord la copie/);await r.end();
 
   // Fonctions coupées : ni bouton, ni registre, ni ouverture indirecte.
-  const keys=['quickCheck','protection','oldProfiles','crashes','remoteAssist','remoteDesktop','wakeInfo','wake','wuaScan'];
+  const keys=['quickCheck','protection','oldProfiles','crashes','remoteDesktop','wakeInfo','wake','wuaScan'];
   const off=await start(browser,{style:{disabled:keys}});
   await off.page.evaluate(()=>show('Toolbox'));assert(await off.page.locator('#at-poste-tab').isHidden());
   assert(panels.length>=keys.length-1);assert.deepEqual(await off.page.evaluate(()=>wxPanneau.panels()),[]);
   assert.deepEqual(await off.page.evaluate(ids=>ids.filter(id=>wxPanneau.open(id)||wxGestes.of('host',wxSource.current().hosts[0]).some(g=>g.id===id)),panels),[]);
-  for(const [action,params] of [['QuickCheck',{}],['Protection',{}],['Profiles',{}],['Crashes',{}],['RemoteAssist',{}],['RemoteDesktop',{}],['Admin',{op:'wake'}],['Admin',{op:'wuaScan'}],['Admin',{op:'removeHost'}],['Admin',{op:'HostCopy'}],['PurgeCache',{}],['Api',{op:'wakeInfo'}]])
+  for(const [action,params] of [['QuickCheck',{}],['Protection',{}],['Profiles',{}],['Crashes',{}],['RemoteDesktop',{}],['Admin',{op:'wake'}],['Admin',{op:'wuaScan'}],['Admin',{op:'removeHost'}],['Admin',{op:'HostCopy'}],['PurgeCache',{}],['Api',{op:'wakeInfo'}]])
    assert.equal(await off.page.evaluate(([a,p])=>send(a,p),[action,params]),false,action+' '+(params.op||''));
   await off.end();
   // Sans Boîte à outils, ou sans les adresses, rien ne mène au réveil. Un autre chemin coupé n’est pas proposé.
@@ -286,11 +286,11 @@ const PROTECTION={at:'08:01',unread:2,lines:[{key:'defender',title:'Antivirus Wi
    await go('quickCheck');await s.answer('QuickCheck',check({clock:LOST,service:{state:'bad',text:'Arrêté · Automatique'}}));await s.click('[data-lire=quickCheck]');await s.answer('QuickCheck',check());await s.shot('controle-'+name);
    const fits=why=>s.page.evaluate(()=>{const m=document.querySelector('main'),d=document.documentElement;return d.scrollWidth<=innerWidth&&d.scrollHeight<=innerHeight&&m.scrollWidth<=m.clientWidth}).then(ok=>assert(ok,name+' '+why));
    await fits('contrôle');
-   for(const [id,ask,data] of [['wake','wakeInfo',{uuid:UUID,broadcast:{'192.0.2.255':['02:00:00:00:00:01']},relays:['PC-LAB-0009']}],['protection','Protection',PROTECTION],['oldProfiles','Profiles',PROFILES],['crashes','Crashes',CRASHES],['wuaScan','updates',UPDATES],['remoteAssist'],['removeHost']]){
+   for(const [id,ask,data] of [['wake','wakeInfo',{uuid:UUID,broadcast:{'192.0.2.255':['02:00:00:00:00:01']},relays:['PC-LAB-0009']}],['protection','Protection',PROTECTION],['oldProfiles','Profiles',PROFILES],['crashes','Crashes',CRASHES],['wuaScan','updates',UPDATES],['remoteDesktop'],['removeHost']]){
     await go(id);if(id==='protection')await s.click('[data-lire=protection]');if(ask)await s.answer(ask,data);await fits(id);await s.shot((id==='wake'?'reveil':id)+'-'+name)
    }
    await s.end()
   }
  }finally{await browser.close()}
- console.log('Outils OK · contrôle rapide, protection, profils, plantages, aide à distance, réveil, recherche et retrait')
+ console.log('Outils OK · contrôle rapide, protection, profils, plantages, Bureau à distance, réveil, recherche et retrait')
 })().catch(e=>{console.error(e);process.exit(1)});

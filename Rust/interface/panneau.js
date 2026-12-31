@@ -54,7 +54,7 @@
  // Le serveur a fermé la session : les demandes WAPT le disent dans leur réponse.
  function closed(what,r){
   if(!['Api','Admin'].includes(what)||r.closed!==true&&r.data?.closed!==true)return false;
-  window.wxSource?.expire?.();notice(text(r.error)||text(r.data?.error)||'Session fermée.','error');return true
+  window.wxSource?.expire?.(r);notice(text(r.error)||text(r.data?.error)||'Session fermée.','error');return true
  }
 
  // blank : draw(null) montre un état avant toute lecture. auto:false : ouvrir le panneau ne lit rien.

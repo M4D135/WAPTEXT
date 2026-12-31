@@ -146,7 +146,6 @@ fn switches(v: &Value) -> &'static [&'static str] {
         ("Protection", _) => &["Toolbox", "protection"],
         ("Profiles", _) => &["Toolbox", "oldProfiles"],
         ("Crashes", _) => &["Toolbox", "crashes"],
-        ("RemoteAssist", _) => &["Toolbox", "remoteAssist"],
         ("RemoteDesktop", _) => &["Toolbox", "remoteDesktop"],
         ("PingBatch", _) => &["Ping", "pingBatch"],
         ("PurgeCache", _) => &["Cache", "cachePurge"],
@@ -807,7 +806,7 @@ impl<'a> Controller<'a> {
                 self.simulation
                     .run(v, &self.session.hosts, self.session.revision)
             }
-            "LiveHardware" | "RemoteAssist" | "RemoteDesktop" => {
+            "LiveHardware" | "RemoteDesktop" => {
                 self.session.identity()?;
                 let request = ops::hardware_request(v, &self.session.hosts, self.session.revision)?;
                 self.directory.support(&request, false, stop, progress)
@@ -1976,7 +1975,6 @@ mod tests {
             (act("Protection"), "Toolbox", "protection"),
             (act("Profiles"), "Toolbox", "oldProfiles"),
             (act("Crashes"), "Toolbox", "crashes"),
-            (act("RemoteAssist"), "Toolbox", "remoteAssist"),
             (act("RemoteDesktop"), "Toolbox", "remoteDesktop"),
             (act("PingBatch"), "Ping", "pingBatch"),
             (act("PurgeCache"), "Cache", "cachePurge"),

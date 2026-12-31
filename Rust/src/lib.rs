@@ -283,7 +283,7 @@ fn route(raw: &str) -> Route {
         | "RestartService" | "Cache" | "Journaux" | "OpenLogs" | "OpenCache" | "Share" | "Laps"
         | "FindOU" | "Move" | "FindName" | "Rename" | "Restart" | "Diagnostic" | "Decision"
         | "ResetLaps" | "DirectoryCard" | "Studio" | "ReadOnly" | "Mask" | "QuickCheck"
-        | "Protection" | "Profiles" | "Crashes" | "PingBatch" | "RemoteAssist" | "RemoteDesktop"
+        | "Protection" | "Profiles" | "Crashes" | "PingBatch" | "RemoteDesktop"
         | "PurgeCache" => (),
         _ => return reject(op, "Action indisponible."),
     }
