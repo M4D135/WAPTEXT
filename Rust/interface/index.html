@@ -1488,20 +1488,21 @@ const displayState=(()=>{
   const change=writing,next=queued;
   if(!change)return;
   writing=queued=null;
-  // Ouvrir un panneau reste possible sur un support en lecture seule.
+  // Ouvrir un panneau ou ranger ses colonnes reste possible sur un support en lecture seule.
   // Les réglages de fonctions et de thème suivent toujours le profil enregistré.
-  const panelKeys=['pane','charts'];
+  const panelKeys=['pane','charts'],sessionKeys=[...panelKeys,'tables'];
   const panel=panelKeys.some(k=>Object.hasOwn(change,k));
   const pendingPanel=next&&panelKeys.some(k=>Object.hasOwn(next,k));
   if(panel&&!pendingPanel)window.dispatchEvent(new CustomEvent('wxPanelSaved',{detail:!!reply.ok}));
+  if(Object.hasOwn(change,'tables'))window.dispatchEvent(new CustomEvent('wxTablesSaved',{detail:!!reply.ok}));
   if(reply.ok){
    saved={...saved,...change,...reply.data?.style};
    if(reply.data?.message&&!next)notice(reply.data.message,'ok')
   }else{
    const rollback={};
-   for(const key of Object.keys(change))if(!panelKeys.includes(key)&&(!next||!Object.hasOwn(next,key)))rollback[key]=saved[key];
+   for(const key of Object.keys(change))if(!sessionKeys.includes(key)&&(!next||!Object.hasOwn(next,key)))rollback[key]=saved[key];
    if(Object.keys(rollback).length)render(rollback);
-   const sessionOnly=panel&&!Object.keys(rollback).length;
+   const sessionOnly=!Object.keys(rollback).length&&sessionKeys.some(k=>Object.hasOwn(change,k));
    if(!pendingPanel||!sessionOnly)notice((sessionOnly?'Affichage conservé pour cette session. ':'Affichage non enregistré. ')+(reply.error||'Vérifiez les droits d’écriture.'),sessionOnly?'warn':'error')
   }
   if(next)submit(next)

@@ -18,8 +18,8 @@ function bridge(options){
    site:['Centre','Est','Nord'][i%3],user:'LABO\\demo'+(i+1),ip:'192.0.2.'+(i%250+1),status:i%9?'OK':'TO-UPGRADE',version:'2.6.1',reachable:'OK',
    audit:'OK',model:'Portable',os:'Windows 11',ou:'OU=Est,DC=wxdemo,DC=local',relationUsers:[],inventory:date,contact:date}
  });
- const natif=window.natif={calls:[],waiting:[],revision:1,count:options.count||40,ago:0,stamp,
-  park:()=>({server,user,stamp:stamp(natif.ago),revision:natif.revision,hosts:hosts(natif.count)}),
+ const natif=window.natif={calls:[],waiting:[],revision:1,count:options.count||options.hosts?.length||40,ago:0,stamp,
+  park:()=>({server,user,stamp:stamp(natif.ago),revision:natif.revision,hosts:options.hosts?structuredClone(options.hosts).slice(0,natif.count):hosts(natif.count)}),
   emit:data=>listeners.forEach(fn=>fn({data})),
   // Un ancien natif répond sans numéro.
   reply:(q,data={},extra={})=>natif.emit({action:q.action,ok:true,data,...(options.rid===false?{}:{rid:q.rid}),...extra}),
@@ -37,7 +37,7 @@ function bridge(options){
    const q=structuredClone(message),later=data=>setTimeout(()=>natif.reply(q,data),4);
    natif.calls.push(q);
    if(q.action==='Init')return later({api:true,page:options.page||'Parc',views:options.views||[],pins:options.pins||[],accounts:options.accounts||[],active:'',local:'POSTE-ADMIN',target:'',
-    style:options.style||{},reportDirectory:false});
+    style:options.style||{},reportDirectory:false,...options.init});
    if(q.action==='SaveStyle')return setTimeout(()=>natif.emit({action:'SaveStyle',ok:true,data:{style:q.style}}),4);
    if(q.action==='Api'&&q.op==='probe')return later({server,savedUser:options.connect===false?'':user});
    if(q.action==='Api'&&q.op==='connect')return later(natif.park());

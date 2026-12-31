@@ -22,7 +22,7 @@ function mock(){
     if(window.invalid==='missing')data.excluded=[];
     return setTimeout(()=>listeners.forEach(f=>f({data:{action,ok:true,data}})),16)
    }
-   requests.push([action,op])
+   if(action!=='SaveStyle')requests.push([action,op])
   }
  }
 }
@@ -76,7 +76,9 @@ function fixture(){
   await click('Reset');await wave('Restore').click();await amount(5);
   await wave('Discard').click();assert.equal(await wave('Plan').innerText(),'');
   await click('Clear');
-  await tick(1);await click('Next');await tick(3,true);await amount(53);
+  // Maj + clic étend le choix depuis la dernière case, même défilée hors de l’écran.
+  await tick(1);const far=ui('Table').locator('input[aria-label="Sélectionner PC0054"]');assert.equal(await far.count(),0);
+  await ui('Table').evaluate(t=>{t.parentElement.scrollTop=1600});await far.click({modifiers:['Shift']});await amount(53);
   assert.deepEqual(await info(),{revision:61,indices:Array.from({length:53},(_,i)=>i+1)});
   await ui('Site').selectOption('AA');await amount(53);
   assert(await wave('Build').isDisabled());

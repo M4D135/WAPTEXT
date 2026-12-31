@@ -131,7 +131,7 @@ function bridge({local,remote,count}){
   await page.waitForFunction(n=>!wxBusy()&&document.getElementById('machineCount').dataset.count===String(n),count,startup);
   assert.equal(await page.evaluate(()=>window.calls.filter(v=>v.op==='connect').length),1);
   assert.equal(await page.getAttribute('#machineCount','data-count'),String(count));
-  assert.equal(await page.locator('#machineTable tbody tr').count(),50);
+  assert.equal(await page.getAttribute('#machineTable','aria-rowcount'),String(count+1),'Tout le parc dans un défilement continu');
   await target('',0);
   await page.fill('#machineQuery','p990001zz80801');
   await check(local);await target(local,1);

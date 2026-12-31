@@ -2,12 +2,13 @@
  'use strict';
  // Lit une recherche de postes et la rend en conditions. Aucun accès au document ni au relevé :
  // Postes, les vues enregistrées et les essais partagent ainsi exactement les mêmes règles.
- const fold=v=>String(v??'').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().trim();
+ const bare=v=>String(v??'').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase(),fold=v=>bare(v).trim();
  const HOUR=3600000,DAY=24*HOUR,SKEW=10*60000;
  const units={h:[HOUR,'heure','heures'],j:[DAY,'jour','jours'],s:[7*DAY,'semaine','semaines'],m:[30*DAY,'mois','mois'],a:[365*DAY,'an','ans']};
  const signs=['>=','<=','>','<','='];
  const quantity=new Intl.NumberFormat('fr-FR',{maximumFractionDigits:2});
- const fail=text=>({error:text});
+ const natural=new Intl.Collator('fr',{numeric:true,sensitivity:'base'}).compare;
+ const fail=(text,need='')=>({error:text,need});
  const missing='Ajoutez une valeur après le nom du champ.';
  const pad=n=>String(n).padStart(2,'0');
 
@@ -56,6 +57,8 @@
   const close=()=>{if(start>=0)chunks.push({chars,start,end});chars=[];start=-1};
   for(let i=0;i<text.length;i++){
    const ch=text[i];
+   // Deux guillemets de suite, dans une expression entre guillemets, en écrivent un seul.
+   if(ch==='"'&&quoted&&text[i+1]==='"'){chars.push([ch,true]);end=++i+1;continue}
    if(ch==='"'){if(start<0)start=i;quoted=!quoted;end=i+1;join=false;continue}
    if(!quoted&&/\s/.test(ch)){if(start>=0&&!join)close();continue}
    if(!quoted&&ch==='|'){
@@ -125,34 +128,98 @@
   if(/^\d{1,3}(?:\.\d{1,3}){0,2}\.$/.test(value))return {detail:'commence par '+value,test:r=>addresses(f.value(r)).some(a=>a.startsWith(value))};
   return null
  }
- const empty=(f,r)=>{const v=f.value(r);return v===null||v===undefined||v===''||typeof v==='number'&&Number.isNaN(v)};
+ const empty=(f,r)=>{const v=f.value(r);return v===null||v===undefined||v===''||typeof v==='number'&&Number.isNaN(v)||Array.isArray(v)&&!v.length};
+ // Hors guillemets, * remplace une suite de caractères, même vide, et ? un seul caractère.
+ const wild=chars=>chars.some(c=>!c[1]&&(c[0]==='*'||c[0]==='?'));
+ function mask(chars){
+  const ANY={},ONE={},pattern=[];
+  for(const [ch,literal] of chars){
+   if(!literal&&ch==='?')pattern.push(ONE);
+   else if(literal||ch!=='*')pattern.push(...bare(ch));
+   else if(pattern.at(-1)!==ANY)pattern.push(ANY)
+  }
+  return t=>{
+   let i=0,k=0,star=-1,next=0;
+   while(i<t.length){
+    if(pattern[k]===ANY){star=k++;next=i}
+    else if(pattern[k]===ONE||pattern[k]===t[i]){k++;i++}
+    else if(star>=0){k=star+1;i=++next}
+    else return false
+   }
+   return k===pattern.length||k===pattern.length-1&&pattern[k]===ANY
+  }
+ }
+ function shape(value){
+  const inner=value.replace(/^\*+|\*+$/g,''),head=value.startsWith('*'),tail=value.endsWith('*');
+  if(!inner)return 'quelconque';
+  return (/[*?]/.test(inner)||!head&&!tail?'de la forme '+value:(head&&tail?'contient ':head?'finit par ':'commence par ')+inner)
+ }
+ const ranks={'>':['supérieur à ',c=>c>0],'<':['inférieur à ',c=>c<0],'>=':['au moins ',c=>c>=0],'<=':['au plus ',c=>c<=0]};
+ function since(value,f){
+  const m=/^>?(\d{1,4})([jsma])$/.exec(value);
+  if(!m)return fail('Indiquez une durée. Exemple : '+f.name+':'+f.example+'.');
+  const [size,one,many]=units[m[2]],n=Number(m[1]);
+  return {op:'since',value:m[1]+m[2],detail:'depuis plus de '+quantity.format(n)+' '+(n>1?many:one),test:(r,now)=>f.test(r,n*size,now)}
+ }
 
- function one(f,chars){
-  const shown=text(chars).trim(),value=fold(shown),literal=chars.every(c=>c[1]);
+ function single(f,chars){
+  const shown=text(chars).trim(),value=fold(shown);
   if(!value)return fail(missing);
-  if(!literal){
+  const read=f.shown||f.value,texts=r=>{const v=read(r);return Array.isArray(v)?v:[String(v??'')]};
+  let sign='';
+  if(!chars.every(c=>c[1])){
    const mark=/^\[(.+)\]$/.exec(value)?.[1];
    if(mark){
-    if(mark==='absent')return {detail:'non renseigné',test:r=>empty(f,r)};
-    if(mark==='present')return {detail:'renseigné',test:r=>!empty(f,r)};
+    if(mark==='absent'||mark==='present'){
+     // Une colonne vide pour tout le parc n’a pas été transmise : personne ne peut y manquer.
+     if(f.known&&!f.known())return fail('Ce relevé ne contient aucune valeur pour « '+f.title+' ». On ne peut pas dire à qui elle manque.');
+     const lack=mark==='absent';
+     return {op:mark,value:'',detail:lack?'non renseigné':'renseigné',test:r=>empty(f,r)===lack}
+    }
     const own=f.marks?.[mark];
-    if(own)return {detail:own.title,test:own.test};
+    if(own){const why=own.missing?.();return why?fail(why):{op:'mark',value:mark,detail:own.title instanceof Function?own.title():own.title,test:own.test}}
     const known=['absent','present',...Object.keys(f.marks||{})].map(m=>f.name+':['+m+']');
     return fail('Valeur inconnue. Possibles : '+known.join(', ')+'.')
    }
-   const sign=signs.find(s=>value.startsWith(s))||'',rest=value.slice(sign.length).trim();
-   if(sign&&!rest)return fail(missing);
-   const special=f.type==='date'?dated(sign,rest,f):f.type==='number'?measured(sign,rest,f):f.type==='ip'?network(value,f):null;
-   if(special)return special
+   if(f.type==='since')return since(value,f);
+   sign=signs.find(s=>value.startsWith(s)&&chars.slice(0,s.length).every(c=>!c[1]))||''
   }
-  // Une adresse complète reste exacte, avec ou sans guillemets : 10.1.2.10 n’est pas 110.1.2.10.
-  if(f.type==='ip'&&ipv4(value)!==null)return {detail:shown,test:r=>addresses(f.value(r)).includes(value)};
+  const rest=value.slice(sign.length).trim(),raw=shown.slice(sign.length).trim(),body=chars.slice(sign.length);
+  if(!rest)return fail(missing);
+  if(sign||!chars.every(c=>c[1])){
+   const special=f.type==='date'?dated(sign,rest,f):f.type==='number'?measured(sign,rest,f):f.type==='ip'&&!sign?network(value,f):null;
+   if(special)return special.error?special:{op:sign||'is',value:raw,...special}
+  }
   if(f.type==='number')return fail('Nombre illisible. Exemple : '+f.name+':'+(f.example||'<10')+'.');
-  const code=f.state?.(value);
-  if(code)return {detail:f.label?.(code)||shown,test:r=>f.value(r)===code};
-  if(f.type==='exact')return {detail:shown,test:r=>f.value(r)===value};
-  const read=f.shown||f.value;
-  return {detail:shown,test:r=>String(read(r)??'').includes(value)}
+  const same=!sign||sign==='=',loose=wild(body);
+  if(same&&!loose){
+   // Une adresse complète reste exacte, avec ou sans guillemets : 10.1.2.10 n’est pas 110.1.2.10.
+   if(f.type==='ip'&&ipv4(rest)!==null)return {op:'is',value:raw,detail:raw,test:r=>addresses(f.value(r)).includes(rest)};
+   const code=f.state?.(rest);
+   if(code)return {op:'is',value:raw,detail:f.label?.(code)||raw,test:r=>f.value(r)===code};
+   if(sign||f.type==='exact')return {op:'is',value:raw,detail:raw,whole:rest,texts,test:r=>texts(r).includes(rest)}
+  }
+  if(same&&loose){const hit=mask(body);return {op:'like',value:raw,detail:shape(raw),test:r=>texts(r).some(hit)}}
+  if(!same){
+   // Ordre naturel : 2.6.10 vient après 2.6.2. Une valeur absente ne se compare à rien.
+   const [word,test]=ranks[sign];
+   return {op:sign,value:raw,detail:word+raw,test:r=>{const t=texts(r)[0];return !!t&&test(natural(t,rest))}}
+  }
+  return {op:'has',value:raw,detail:'contient '+raw,test:r=>texts(r).some(t=>t.includes(rest))}
+ }
+ // Un point d’exclamation écarte une seule des valeurs d’un critère, le signe moins l’écarte en entier.
+ function one(f,chars){
+  const flip=chars.length>1&&chars[0][0]==='!'&&!chars[0][1],part=single(f,flip?chars.slice(1):chars);
+  return part.error||!flip?part:{...part,flip,detail:'sauf '+part.detail,test:(r,t)=>!part.test(r,t)}
+ }
+
+ // Mille valeurs cochées dans une colonne se cherchent dans un ensemble, pas une à une.
+ function any(parts){
+  if(parts.length===1)return parts[0].test;
+  const whole=parts.filter(p=>p.whole!==undefined&&!p.flip),rest=parts.filter(p=>!whole.includes(p));
+  if(whole.length<8)return (r,t)=>parts.some(p=>p.test(r,t));
+  const set=new Set(whole.map(p=>p.whole)),texts=whole[0].texts;
+  return (r,t)=>texts(r).some(v=>set.has(v))||rest.some(p=>p.test(r,t))
  }
 
  function create({fields,words,names,now=Date.now}){
@@ -166,18 +233,22 @@
    const f=colon>0?known.get(fold(text(chars.slice(0,colon)))):null;
    const base={exclude,source,start:chunk.start,end:chunk.end,key:f?.key||''};
    if(f){
+    const why=f.missing?.();
+    if(why)return fail(why,f.need);
     const list=choices(chars.slice(colon+1));
     if(!list.length)return fail(missing);
     const parts=[];
     for(const item of list){const part=one(f,item);if(part.error)return part;parts.push(part)}
-    return {...base,title:f.title,detail:parts.map(p=>p.detail).join(' ou '),
-     test:parts.length===1?parts[0].test:(r,t)=>parts.some(p=>p.test(r,t))}
+    return {...base,title:f.title,detail:parts.map(p=>p.detail).join(' ou '),parts:parts.map(({op,value,flip=false})=>({op,value,flip})),
+     test:any(parts)}
    }
-   if(chars.some(c=>c[0]==='|'&&!c[1])){
-    const shown=choices(chars).map(c=>text(c).trim()),set=new Set(shown.map(v=>fold(v).replace(/\.$/,'')));
-    if(!set.size)return fail('Ajoutez un nom de poste avant ou après la barre.');
-    return {...base,names:[...set],title:'Noms',detail:shown.slice(0,3).join(', ')+(shown.length>3?' et '+(shown.length-3)+(shown.length>4?' autres':' autre'):''),
-     test:r=>names(r).some(n=>set.has(n))}
+   if(chars.some(c=>c[0]==='|'&&!c[1])||wild(chars)){
+    const list=choices(chars),shown=list.map(c=>text(c).trim()),plain=v=>fold(v).replace(/\.$/,'');
+    if(!list.length)return fail('Ajoutez un nom de poste avant ou après la barre.');
+    const set=new Set(list.filter(c=>!wild(c)).map(c=>plain(text(c)))),masks=list.filter(wild).map(mask);
+    return {...base,names:[...new Set(shown.map(plain))],title:list.length>1?'Noms':'Nom',
+     detail:list.length===1?masks.length?shape(shown[0]):shown[0]:shown.slice(0,3).join(', ')+(shown.length>3?' et '+(shown.length-3)+(shown.length>4?' autres':' autre'):''),
+     test:r=>names(r).some(n=>set.has(n)||masks.some(m=>m(n)))}
    }
    const value=fold(text(chars));
    if(!value)return null;
@@ -185,29 +256,30 @@
   }
   function read(query){
    const source=String(query??''),{chunks,error}=split(source);
-   if(error)return {conditions:[],error};
+   if(error)return {conditions:[],error,need:''};
    const conditions=[];
    for(const chunk of chunks){
     const c=condition(chunk,source.slice(chunk.start,chunk.end));
-    if(c?.error)return {conditions:[],error:c.error};
+    if(c?.error)return {conditions:[],error:c.error,need:c.need||''};
     if(c)conditions.push(Object.freeze(c))
    }
-   return {conditions,error:''}
+   return {conditions,error:'',need:''}
   }
   const hit=(c,r,t)=>c.exclude!==c.test(r,t);
   // L’instant est fixé une fois : une même liste ne change pas pendant son propre calcul.
   function matcher(conditions,at=now()){return r=>conditions.every(c=>hit(c,r,at))}
-  // Pour chaque critère : combien de postes il garde seul, et combien reviendraient sans lui.
-  function effects(rows,conditions,at=now()){
-   const out=conditions.map(()=>({alone:0,without:0}));
+  // Les lignes retenues et, pour chaque critère, combien il en garde seul et combien reviendraient sans lui.
+  function sift(rows,conditions,at=now()){
+   const effects=conditions.map(()=>({alone:0,without:0})),items=[];
    for(const r of rows){
     let refused=-1,count=0;
-    conditions.forEach((c,i)=>{if(hit(c,r,at))out[i].alone++;else{refused=i;count++}});
-    if(count===0)for(const o of out)o.without++;
-    else if(count===1)out[refused].without++
+    for(let i=0;i<conditions.length;i++)if(hit(conditions[i],r,at))effects[i].alone++;else{refused=i;count++}
+    if(count===0){items.push(r);for(const e of effects)e.without++}
+    else if(count===1)effects[refused].without++
    }
-   return out
+   return {items,effects}
   }
+  const effects=(rows,conditions,at)=>sift(rows,conditions,at).effects;
   const tidy=s=>s.replace(/\s+/g,' ').trim();
   function without(query,start){
    const source=String(query??''),c=read(source).conditions.find(c=>c.start===start);
@@ -228,13 +300,28 @@
    for(const c of read(left).conditions.filter(c=>c.key===key).reverse())left=without(left,c.start);
    return add(left,fragment)
   }
-  function write(key,value,exclude=false){
+  const quoted=v=>'"'+v.replaceAll('"','""')+'"',safe=v=>/[\s|*?"]/.test(v)||/^[[<>=!]/.test(v)?quoted(v):v;
+  // exact : la valeur entière. Un site ou un état se compare déjà en entier.
+  function write(key,value,exclude=false,exact=false){
    const f=fields.find(f=>f.key===key),shown=tidy(String(value??''));
-   if(!f||!shown||shown.includes('"'))return '';
-   const plain=!/[\s|]/.test(shown)&&!/^[[<>=]/.test(shown);
-   return (exclude?'-':'')+f.name+':'+(plain?shown:'"'+shown+'"')
+   return f&&shown?(exclude?'-':'')+f.name+':'+(exact&&f.type!=='exact'&&!f.state?.(fold(shown))?'=':'')+safe(shown):''
   }
-  return Object.freeze({read,matcher,effects,without,add,replace,write})
+  // Les règles choisies dans une colonne deviennent du texte. Relu, il garde exactement le même sens.
+  function compose(key,rules,join='and'){
+   const f=fields.find(f=>f.key===key);
+   if(!f||!rules.length)return '';
+   const whole=f.type==='exact'||f.type==='ip',plain=v=>/[\s|"]/.test(v)||/^[[<>=!]/.test(v)?quoted(v):v;
+   const atoms=rules.map(({op,value=''})=>{
+    const v=tidy(String(value)),not=op==='not'||op==='ne';
+    const body={empty:()=>'[absent]',filled:()=>'[present]',gt:()=>'>'+safe(v),lt:()=>'<'+safe(v),ge:()=>'>='+safe(v),le:()=>'<='+safe(v),
+     starts:()=>safe(v)+'*',ends:()=>'*'+safe(v),has:()=>whole?'*'+safe(v)+'*':safe(v),not:()=>whole?'*'+safe(v)+'*':safe(v),
+     pattern:()=>/[*?]/.test(v)?v.split(/([*?])/).map((p,i)=>i%2||!p?p:plain(p)).join(''):write(key,v,false,true).slice(f.name.length+1)
+    }[op]?.()??write(key,v,false,true).slice(f.name.length+1);
+    return {body,not}
+   });
+   return join==='or'?f.name+':'+atoms.map(a=>(a.not?'!':'')+a.body).join('|'):atoms.map(a=>(a.not?'-':'')+f.name+':'+a.body).join(' ')
+  }
+  return Object.freeze({read,matcher,sift,effects,without,add,replace,write,compose})
  }
  window.wxRecherche=Object.freeze({create,fold,ipv4,addresses})
 })();

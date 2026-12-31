@@ -31,8 +31,24 @@
   '.tw-pager{display:flex;flex-wrap:wrap;align-items:center;gap:7px;font-size:12px;color:var(--secondary)}.tw-pager select{width:auto}.tw-pager input{width:63px;text-align:center}.tw-pager [data-step="-1"] svg{transform:rotate(180deg)}',
   '.tw-columns{display:grid;gap:9px;font-size:13px}.tw-columns ol{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(235px,1fr));gap:3px 12px}.tw-columns li{display:flex;align-items:center;gap:6px;min-width:0}',
   '.tw-columns li label{flex:1;min-width:0;display:flex;gap:7px;align-items:center}.tw-columns li label span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tw-columns li button{min-height:24px;padding:1px 7px;font-size:12px}',
-  '@media print{.tw-holder{max-height:none;overflow:visible;border:0}}'
+  // Impression : une copie sans largeurs ni cases, l’en-tête répété sur chaque page. Le reste de la console ne s’imprime pas.
+  '@media screen{.tw-print{display:none}}@media print{.tw-holder{max-height:none;overflow:visible;border:0}html.tw-printing body>:not(.tw-print){display:none!important}html.tw-printing,html.tw-printing body{display:block;height:auto;overflow:visible;background:#fff}',
+  '.tw-print{color:#000;font:11px/1.35 "Segoe UI",sans-serif}.tw-print h1{font-size:17px;margin:0 0 3px;color:#000}.tw-print p{margin:0 0 8px;color:#333;font-size:11px}.tw-print table{width:100%;border-collapse:collapse}.tw-print thead{display:table-header-group}.tw-print tr{break-inside:avoid}',
+  '.tw-print :is(td,th){border:1px solid #999;padding:3px 5px;text-align:left;vertical-align:top;overflow-wrap:anywhere;color:#000;background:none}.tw-print th{background:#eee;overflow-wrap:normal}}@page{margin:11mm}'
  ].join('\n')));
+ // Un tableau qui le demande retrouve ses colonnes, ses largeurs, son tri et ses pages au prochain lancement.
+ // Tous partagent une seule préférence. Une écriture refusée ne se retente pas à chaque clic de la séance.
+ const kept=new Map();let saved={},timer=0,refused=false;
+ function remember(id,layout){
+  saved={...saved,[id]:layout};
+  if(!refused){clearTimeout(timer);timer=setTimeout(()=>window.wxSaveStyle?.({tables:saved}),500)}
+ }
+ window.addEventListener('wxPrefs',({detail})=>{
+  if(!detail||!Object.hasOwn(detail,'tables'))return;
+  clearTimeout(timer);saved={...detail.tables};
+  for(const [id,api] of kept)api.setLayout(saved[id],true)
+ });
+ window.addEventListener('wxTablesSaved',e=>{refused=!e.detail});
  let pen=null;
  function measure(text,font){
   pen??=document.createElement('canvas').getContext('2d');
@@ -40,14 +56,16 @@
   pen.font=font;return pen.measureText(text).width
  }
  function create(o){
-  const id=o.id||'wxTable',columns=new Map(o.columns.map(c=>[c.key,c])),keys=[...columns.keys()];
+  const id=o.id||'wxTable',columns=new Map(o.columns.map(c=>[c.key,c]));
+  // Une colonne « only » n’existe que dans certaines vues. Elle suit les colonnes figées et ne s’enregistre pas.
+  const passing=o.columns.filter(c=>c.only),keys=o.columns.filter(c=>!c.only).map(c=>c.key),usable=k=>columns.has(k)&&(!columns.get(k).only||columns.get(k).only());
   const groups=new Map((o.groups||[]).map(g=>[g.key,g]));
   const name=(n,suffix)=>{n.id=id+suffix;return n};
   const text=(c,r)=>{const v=c.text?c.text(r):c.value?.(r);return blank(v)?'':String(v)};
   const value=(c,r)=>c.value?c.value(r):text(c,r);
   // Une présentation enregistrée par une autre version peut citer des colonnes inconnues ou en oublier.
   function normal(raw){
-   const v=raw&&typeof raw==='object'?raw:{},list=a=>Array.isArray(a)?a.filter((k,i)=>columns.has(k)&&a.indexOf(k)===i):[];
+   const v=raw&&typeof raw==='object'?raw:{},list=a=>Array.isArray(a)?a.filter((k,i)=>keys.includes(k)&&a.indexOf(k)===i):[];
    const order=list(v.order);
    for(const [i,k] of keys.entries())if(!order.includes(k))order.splice(Math.min(i,order.length),0,k);
    const first=keys.find(k=>columns.get(k).pinned);
@@ -57,25 +75,36 @@
    if(hidden.length===keys.length)hidden=hidden.slice(1);
    const widths={};
    for(const [k,w] of Object.entries(v.widths&&typeof v.widths==='object'?v.widths:{}))
-    if(columns.has(k)&&Number.isFinite(w))widths[k]=clamp(Math.round(w),MIN,MAX);
-   const key=columns.has(v.sort?.key)&&!hidden.includes(v.sort.key)?v.sort.key:columns.has(o.sort?.key)&&!hidden.includes(o.sort.key)?o.sort.key:order.find(k=>!hidden.includes(k));
+    if(keys.includes(k)&&Number.isFinite(w))widths[k]=clamp(Math.round(w),MIN,MAX);
+   const key=usable(v.sort?.key)&&!hidden.includes(v.sort.key)?v.sort.key:keys.includes(o.sort?.key)&&!hidden.includes(o.sort.key)?o.sort.key:order.find(k=>!hidden.includes(k));
    return {order,hidden,widths,sort:{key,order:key===v.sort?.key&&v.sort.order===-1?-1:key!==v.sort?.key&&o.sort?.order===-1?-1:1},
     group:groups.has(v.group)?v.group:'',size:SIZES.includes(v.size)?v.size:SIZES.includes(o.size)?o.size:0}
   }
-  let layout=normal(o.layout),data=[],view=[],entries=[],page=1,active=-1,anchor=null,rowHeight=30;
+  let layout=normal(o.layout||o.remember&&saved[id]),data=[],view=[],entries=[],page=1,active=-1,anchor=null,rowHeight=30;
   let shown={a:0,b:0,from:0},drawn=new Map(),auto=new Map(),ranks=new Map(),closed=new Set(),frame=0,sized=new Map(),room=0;
   const root=node('div','tw'),holder=name(node('div','tw-holder'),'Holder'),table=name(node('table'),'Table');
   const cols=node('colgroup'),thead=node('thead'),head=node('tr'),body=node('tbody'),empty=node('div','tw-empty');
   const spaceTop=node('tr','tw-space'),spaceEnd=node('tr','tw-space');
   for(const s of [spaceTop,spaceEnd]){s.setAttribute('aria-hidden','true');s.append(node('td'))}
   holder.tabIndex=0;holder.setAttribute('role','region');holder.setAttribute('aria-label',o.label);
-  table.setAttribute('aria-label',o.label);empty.hidden=true;empty.setAttribute('role','status');
+  table.setAttribute('aria-label',o.label);table.setAttribute('role','grid');if(o.check)table.setAttribute('aria-multiselectable','true');empty.hidden=true;empty.setAttribute('role','status');
   thead.append(head);table.append(cols,thead,body);holder.append(table,empty);root.append(holder);
   const all=node('input');all.type='checkbox';name(all,'PageToggle');
-  const visible=()=>layout.order.filter(k=>!layout.hidden.includes(k)).map(k=>columns.get(k));
+  const visible=()=>{
+   const list=layout.order.filter(k=>!layout.hidden.includes(k)).map(k=>columns.get(k)),more=passing.filter(c=>c.only());
+   if(more.length)list.splice(list.findLastIndex(c=>c.pinned)+1,0,...more);
+   return list
+  };
   const bounds=()=>layout.size?[(page-1)*layout.size,Math.min(entries.length,page*layout.size)]:[0,entries.length];
   const pages=()=>layout.size?Math.max(1,Math.ceil(entries.length/layout.size)):1;
-  const save=()=>o.onLayout?.(structuredClone(layout));
+  const save=()=>{
+   const clean=structuredClone(layout);
+   if(!keys.includes(clean.sort.key))clean.sort=normal({...clean,sort:null}).sort;
+   if(o.remember)remember(id,clean);
+   o.onLayout?.(clean)
+  };
+  // Ce que l’écran montre de la présentation suit aussi un rappel silencieux.
+  const shape=()=>o.onShape?.(structuredClone(layout));
 
   // Rang de chaque valeur, calculé une fois par colonne et par jeu de données. Trier ensuite compare deux nombres.
   function rank(c){
@@ -109,15 +138,15 @@
    entries=[];
    for(const k of [...by.keys()].sort((a,b)=>!a-!b||collator.compare(a,b))){
     const open=!closed.has(k);
-    entries.push(new Group(k,k||'Non renseigné',by.get(k),open));
+    entries.push(new Group(k,k?g.label?.(k,by.get(k))||k:'Non renseigné',by.get(k),open));
     if(open)for(const r of by.get(k))entries.push(r)
    }
   }
   function widthOf(c){
    if(layout.widths[c.key])return layout.widths[c.key];
    if(auto.has(c.key))return auto.get(c.key);
-   const font=getComputedStyle(table).font||'12px sans-serif',longest=[];
-   for(const r of data){
+   const font=getComputedStyle(table).font||'12px sans-serif',longest=c.sample?[].concat(c.sample):[];
+   if(!c.sample)for(const r of data){
     const t=text(c,r);
     if(longest.length<5||t.length>longest[0].length){longest.push(t);longest.sort((a,b)=>a.length-b.length);if(longest.length>5)longest.shift()}
    }
@@ -143,18 +172,24 @@
   function pins(){
    const out=[];let left=o.check?TICK:0;
    for(const c of visible()){if(!c.pinned)break;out.push([c.key,left]);left+=sized.get(c.key)}
-   return new Map(out)
+   // Sur une petite fenêtre, une colonne figée cacherait celles qu’on fait défiler.
+   return new Map(holder.clientWidth&&left>holder.clientWidth*.55?[]:out)
   }
   function fit(){
-   if(exact()||holder.clientWidth===room)return;
-   share();
+   if(holder.clientWidth===room)return;
+   if(exact())room=holder.clientWidth;else share();
+   const held=pins();
+   // La colonne se libère ou se fige de nouveau : les lignes sont à refaire.
+   if(!!head.querySelector('[data-pin]')!==held.size>0){redraw();return}
+   if(exact())return;
    for(const col of cols.children)if(col.dataset.column)col.style.width=sized.get(col.dataset.column)+'px';
-   for(const [k,left] of pins())for(const n of table.querySelectorAll('[data-pin="'+CSS.escape(k)+'"]'))n.style.left=left+'px'
+   for(const [k,left] of held)for(const n of table.querySelectorAll('[data-pin="'+CSS.escape(k)+'"]'))n.style.left=left+'px'
   }
   const freeze=()=>{layout.widths={...layout.widths,...Object.fromEntries(sized)}};
   function frameHead(){
    share();
-   const list=visible(),held=pins(),kept=document.activeElement?.closest?.('th')?.dataset.column;
+   const list=visible(),held=pins(),old=head.contains(document.activeElement)?document.activeElement.closest('th'):null;
+   const kept=old?.dataset.column,rank=old?[...old.querySelectorAll('button')].indexOf(document.activeElement):0;
    cols.replaceChildren();head.replaceChildren();
    if(o.check){
     const c=node('col');c.style.width=TICK+'px';cols.append(c);
@@ -178,12 +213,12 @@
    }
    const fill=exact();
    if(fill){cols.append(node('col'));const td=node('td','tw-fill');td.setAttribute('aria-hidden','true');head.append(td)}
-   if(kept)head.querySelector('th[data-column="'+CSS.escape(kept)+'"] .tw-sort')?.focus({preventScroll:true});
+   if(kept){const again=head.querySelectorAll('th[data-column="'+CSS.escape(kept)+'"] button');(again[rank]||again[0])?.focus({preventScroll:true})}
    table.setAttribute('aria-colcount',String(list.length+(o.check?1:0)));
    for(const s of [spaceTop,spaceEnd])s.firstChild.colSpan=list.length+(o.check?1:0)+Number(fill)
   }
   function resize(grip,c,col){
-   grip.ondblclick=e=>{e.stopPropagation();delete layout.widths[c.key];auto.delete(c.key);redraw();save()};
+   grip.ondblclick=e=>{e.stopPropagation();delete layout.widths[c.key];auto.delete(c.key);redraw();save();shape()};
    grip.onpointerdown=e=>{
     if(e.button)return;
     e.preventDefault();e.stopPropagation();
@@ -192,7 +227,7 @@
     grip.onpointermove=m=>{next=clamp(from+m.clientX-start,MIN,MAX);col.style.width=next+'px';table.style.width=total+next-from+'px'};
     grip.onpointerup=grip.onpointercancel=()=>{
      grip.onpointermove=grip.onpointerup=grip.onpointercancel=null;grip.classList.remove('tw-on');
-     if(next!==from){freeze();layout.widths[c.key]=Math.round(next);redraw();save()}else if(!exact())span()
+     if(next!==from){freeze();layout.widths[c.key]=Math.round(next);redraw();save();shape()}else if(!exact())span()
     }
    }
   }
@@ -201,7 +236,7 @@
     if(!e.altKey||e.ctrlKey||e.metaKey||!['ArrowLeft','ArrowRight'].includes(e.key))return;
     e.preventDefault();e.stopPropagation();
     const side=e.key==='ArrowLeft'?-1:1;
-    if(e.shiftKey){freeze();layout.widths[c.key]=clamp(sized.get(c.key)+16*side,MIN,MAX);redraw();save()}
+    if(e.shiftKey){freeze();layout.widths[c.key]=clamp(sized.get(c.key)+16*side,MIN,MAX);redraw();save();shape()}
     else{
      const list=visible().map(x=>x.key),to=list[list.indexOf(c.key)+side];
      if(to)api.moveColumn(c.key,to,side>0)
@@ -298,7 +333,8 @@
     const end=top+holder.clientHeight>=holder.scrollHeight-2;
     first=from+clamp(Math.round(top/rowHeight)+1,1,count);last=end?to:from+clamp(Math.round((top+height)/rowHeight),first-from,count)
    }
-   o.onPosition?.({first,last,total:entries.length})
+   if(entries!==view){const rows=n=>{let k=0;for(let i=0;i<n;i++)if(!(entries[i] instanceof Group))k++;return k};first=rows(first-1)+1;last=rows(last);if(last<first)first=last}
+   o.onPosition?.({first,last,total:view.length})
   }
   function marks(){
    if(!o.check)return;
@@ -329,8 +365,9 @@
    arrange();page=clamp(page,1,pages());
    active=kept instanceof Group?entries.findIndex(e=>e instanceof Group&&e.key===kept.key):entries.indexOf(kept);
    const nothing=!entries.length;
-   empty.hidden=!nothing;table.hidden=nothing&&!o.keepHead;
-   if(nothing){const n=o.empty?.();empty.replaceChildren(n instanceof Node?n:document.createTextNode(n||'Aucune ligne à afficher.'))}
+   empty.hidden=!nothing;table.hidden=nothing&&!(typeof o.keepHead==='function'?o.keepHead():o.keepHead);
+   // La même carte reste en place : la reposer ferait perdre le focus de son bouton.
+   if(nothing){const n=o.empty?.();if(!(n instanceof Node)||n!==empty.firstChild)empty.replaceChildren(n instanceof Node?n:document.createTextNode(n||'Aucune ligne à afficher.'))}
    table.setAttribute('aria-rowcount',String(entries.length+1));
    redraw();for(const p of pagers)p()
   }
@@ -401,7 +438,14 @@
    get columns(){return visible().map(c=>({key:c.key,title:c.title}))},
    get active(){const e=entries[active];return e&&!(e instanceof Group)?e:null},
    // Nouveau jeu complet. Les rangs, largeurs et repères du précédent n’ont plus de sens.
-   setData(rows){data=[...rows];view=[...rows];ranks.clear();auto.clear();closed.clear();anchor=null;active=-1;page=1;holder.scrollTop=0;refill()},
+   // keep : le même écran relu. La page et la hauteur restent où elles étaient.
+   setData(rows,{view:shown=rows,keep=false}={}){
+    const top=holder.scrollTop;
+    data=[...rows];view=[...shown];ranks.clear();auto.clear();anchor=null;active=-1;
+    if(!keep){closed.clear();page=1;holder.scrollTop=0}
+    refill();
+    if(keep&&holder.scrollTop!==top){holder.scrollTop=top;draw()}
+   },
    // Résultat d’un filtre sur le même jeu : le tri se réapplique sans recalcul.
    setView(rows,{keep=false}={}){view=[...rows];anchor=null;if(!keep){page=1;holder.scrollTop=0;active=-1}refill()},
    // Des valeurs ont changé dans les mêmes objets.
@@ -411,9 +455,9 @@
     if(!columns.has(key))return;
     layout.sort={key,order:order===-1?-1:1};page=1;holder.scrollTop=0;refill();save();o.onSort?.(key,layout.sort.order)
    },
-   setLayout(next,quiet=false){layout=normal(next);page=1;refill();if(!quiet)save()},
+   setLayout(next,quiet=false){layout=normal(next);page=1;refill();if(!quiet)save();shape()},
    resetLayout(){api.setLayout({size:layout.size})},
-   resetWidths(){layout.widths={};auto.clear();redraw();save()},
+   resetWidths(){layout.widths={};auto.clear();redraw();save();shape()},
    showColumn(key,on){
     if(!columns.has(key)||columns.get(key).pinned)return false;
     const hidden=new Set(layout.hidden);if(on)hidden.delete(key);else hidden.add(key);
@@ -427,12 +471,31 @@
    },
    groupBy(key){closed.clear();api.setLayout({...layout,group:key})},
    go(n){page=clamp(Math.floor(Number(n))||1,1,pages());holder.scrollTop=0;active=-1;draw(true);settle();for(const p of pagers)p()},
+   // La ligne dessinée d’une fiche, ou rien si elle est plus haut ou plus bas.
+   element(row){return drawn.get(entries.indexOf(row))||null},
    focus(row){const i=row===undefined?Math.max(0,active):entries.indexOf(row);if(i>=0)activate(i);return i>=0},
-   reveal(row){const i=entries.indexOf(row);if(i>=0)activate(i,false);return i>=0},
+   // Amène une ligne au milieu de la zone visible, sans la cocher ni prendre le curseur.
+   reveal(row){
+    const i=entries.indexOf(row);if(i<0)return false;
+    activate(i,false);
+    const tr=drawn.get(i);
+    if(tr){const b=tr.getBoundingClientRect(),h=holder.getBoundingClientRect(),middle=(h.top+thead.offsetHeight+h.bottom)/2;holder.scrollTop+=b.top+b.height/2-middle;draw()}
+    return true
+   },
    // Les cases cochées si elles existent, sinon la ligne active, sinon rien.
    chosen(){const picked=o.check?view.filter(o.check.has):[];return picked.length?picked:api.active?[api.active]:[]},
    matrix(rows=view){const list=visible();return {columns:list.map(c=>c.title),rows:rows.map(r=>list.map(c=>clean(text(c,r))))}},
    text(rows=view){const m=api.matrix(rows);return [m.columns,...m.rows].map(l=>l.join('\t')).join('\r\n')},
+   // Imprime ce qui est affiché : colonnes visibles, tri et filtre compris. Une valeur absente s’écrit « – ».
+   print({title=o.label,info='',rows=view}={}){
+    const m=api.matrix(rows),sheet=node('section','tw-print'),t=node('table'),top=node('thead'),line=node('tr'),list=node('tbody'),html=document.documentElement;
+    for(const c of m.columns){const th=node('th','',c);th.scope='col';line.append(th)}
+    for(const r of m.rows){const tr=node('tr');for(const v of r)tr.append(node('td','',v||'–'));list.append(tr)}
+    top.append(line);t.append(top,list);sheet.append(node('h1','',title));if(info)sheet.append(node('p','',info));
+    sheet.append(t);document.body.append(sheet);html.classList.add('tw-printing');
+    const done=()=>{window.removeEventListener('afterprint',done);html.classList.remove('tw-printing');sheet.remove()};
+    window.addEventListener('afterprint',done);window.print();return m.rows.length
+   },
    pager(){
     const bar=node('div','tw-pager'),size=name(node('select'),'Size'),n=name(node('input'),'Page'),total=node('span'),label=node('span','','Page');
     size.setAttribute('aria-label','Lignes par page');for(const s of SIZES)size.add(new Option(s?s+' lignes':'Défilement continu',String(s)));
@@ -467,6 +530,7 @@
     box.append(list,reset);pagers.push(update);update();return box
    }
   };
+  if(o.remember)kept.set(id,api);
   refill();return api
  }
  window.wxTableau=Object.freeze({create})

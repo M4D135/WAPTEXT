@@ -11,7 +11,7 @@ function bridge(){
   addEventListener(event,fn){if(event==='message')listeners.push(fn)},
   postMessage(v){
    calls.push(v.action);
-   if(v.action==='Init')setTimeout(()=>listeners.forEach(fn=>fn({data:{action:'Init',ok:true,data:{page:'Postes',target:'',accounts:[]}}})),10)
+   if(v.action==='Init')setTimeout(()=>listeners.forEach(fn=>fn({data:{action:'Init',ok:true,data:{page:'Postes',target:'',accounts:[],style:{tables:{machine:{hidden:[]}}}}}})),10)
   }
  }
 }
@@ -75,7 +75,8 @@ function setup(){
   }
   await apply(1500);assert.equal(await funnel('name').getAttribute('aria-pressed'),'true');
   await sort.focus();await sort.press('Shift+F10');assert(await dialog.isVisible());
-  assert.equal(await el('Value1').inputValue(),'P990001VA*');
+  // La condition se relit telle qu’elle agit : un astérisque final veut dire « commence par ».
+  assert.deepEqual([await el('Rule1').inputValue(),await el('Value1').inputValue()],['starts','P990001VA']);
   await click('And');await apply(0);
   assert(await el('All').isDisabled());assert(await funnel('name').isVisible());
   await open('name');await click('ColumnClear');assert.equal(await amount(),2000);
@@ -93,8 +94,9 @@ function setup(){
   await single('contact','eq','2026-12-02',500);await single('contact','gt','2026-12-02',500);
   await open('contact');await rule(1,'ge','2026-12-01');await rule(2,'le','2026-12-02');await apply(1000);
   await open('site');await click('ColumnValues');await el('ColumnList').getByText('AB',{exact:true}).click();
-  await apply(500);assert.equal(await el('ColumnTags').locator('[data-column]').count(),2);
-  await el('Query').fill('utilisateur:equipe');assert.equal(await amount(),100);
+  await apply(500);assert.deepEqual(await el('ColumnTags').locator('[data-column]').evaluateAll(l=>l.map(n=>n.dataset.column)),['contact','contact','site'],'Une pastille par critère');
+  assert.equal(await el('Query').inputValue(),'contact:>=01/12/2026 contact:<=02/12/2026 site:AB');
+  await el('Query').fill(await el('Query').inputValue()+' utilisateur:equipe');assert.equal(await amount(),100);
   await el('ColumnTags').locator('[data-column="site"] button').last().click();assert.equal(await amount(),200);
   await open('contact');await click('ColumnClearAll');assert.equal(await amount(),2000);assert.equal(await el('Query').inputValue(),'');
   // Une sélection cachée ne peut pas être transférée sans retirer le filtre.
@@ -111,11 +113,11 @@ function setup(){
   await page.evaluate(()=>wxPostes.focus(sample.slice(0,40),'Groupe de test'));
   assert.equal(await amount(),40);assert.equal(await selected(),0);assert(await el('ColumnTags').isHidden());
   await open('name');await el('Value1').fill('P990001VA*');await apply(20);
-  await open('site');await click('ColumnSetup');
-  await el('ColumnLayout').locator('[data-field="name"]').uncheck();
-  assert(await funnel('name').isHidden());assert.equal(await amount(),20);
-  await click('ColumnRestore');assert(await funnel('name').isVisible());
-  await click('ColumnClose');await click('Reset');assert.equal(await amount(),40);await click('AllHosts');
+  await open('site');await click('ColumnHide');assert.equal(await funnel('site').count(),0);assert.equal(await amount(),20);
+  await open('name');assert(await el('ColumnHide').isHidden(),'Le nom reste affiché');await click('ColumnSetup');
+  assert(await dialog.isHidden());assert(await el('Columns').locator('[data-column=name] input').isDisabled());
+  await el('Columns').locator('[data-column=site] input').check();assert(await funnel('site').isVisible());
+  await click('Layout');assert(await el('LayoutPanel').isHidden());await click('Reset');assert.equal(await amount(),40);await click('AllHosts');
   assert.equal(await amount(),2000);
   await open('model');await click('ColumnValues');assert.equal(await dialog.locator('img').count(),0);
   assert(await el('ColumnList').getByText('<img src=x>',{exact:true}).isVisible());
@@ -123,7 +125,7 @@ function setup(){
   for(const width of [1450,820,460,380]){
    await page.setViewportSize({width,height:710});
    await open('name');
-   for(const action of ['ColumnRules','ColumnValues','ColumnSetup']){
+   for(const action of ['ColumnRules','ColumnValues']){
     await click(action);
     assert(await dialog.evaluate(d=>{
      const r=d.getBoundingClientRect();
@@ -136,7 +138,7 @@ function setup(){
   await open('name');await el('Value1').fill('P*');await apply(1500);
   await open('version');await page.evaluate(()=>renew());assert(await dialog.isHidden());assert.equal(await amount(),1500);
   await open('user');await page.evaluate(()=>emit('wxClear'));assert(await dialog.isHidden());assert.equal(await dialog.textContent(),'');
-  assert.deepEqual(await page.evaluate(()=>calls),['Init']);assert.deepEqual(faults,[]);
+  assert.deepEqual(await page.evaluate(()=>calls.filter(c=>c!=='SaveStyle')),['Init']);assert.deepEqual(faults,[]);
   console.log('Filtres de colonnes OK. 2 000 postes, clic droit et clavier, expressions *, ?, ET/OU, dates, valeurs, sélection, groupes, visibilité et 4 largeurs hors ligne.')
  }finally{await browser.close()}
 })().catch(err=>{console.error(err.stack);process.exitCode=1});

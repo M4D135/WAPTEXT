@@ -59,7 +59,8 @@
   row.addEventListener('contextmenu',e=>popup(row,on,target,{name,heads},e,e.clientX===0&&e.clientY===0));
   row.addEventListener('keydown',e=>{
    if(e.key==='ContextMenu'||e.key==='F10'&&e.shiftKey)popup(row,on,target,{name,heads},e,true);
-   else if(open&&e.key==='Enter'&&e.target===row&&!locked())open()
+   // Un tableau commun ouvre aussi la ligne sur Entrée : l’appui ne sert qu’une fois.
+   else if(open&&e.key==='Enter'&&e.target===row&&!locked()){e.preventDefault();open()}
   })
  }
  const called=host=>{const name=txt(host.name)||txt(host.fqdn);return {name,heads:[txt(host.fqdn)||name]}};

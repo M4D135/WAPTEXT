@@ -52,7 +52,7 @@
  const saves={
   SaveAccount:'Enregistrement du profil non terminé',SaveViews:'Enregistrement des vues non terminé',SavePins:'Enregistrement des widgets non terminé',
   SaveSupervision:'Enregistrement du tableau non terminé',SetupTLS:'Enregistrement de la connexion non terminé',
-  ExportPresentation:'Export de la présentation non terminé',ExportFleet:'Export du bilan non terminé',CreateHours:'Création du paquet non terminée'
+  ExportPresentation:'Export de la présentation non terminé',ExportFleet:'Export du bilan non terminé',ExportTable:'Export du tableau non terminé',CreateHours:'Création du paquet non terminée'
  };
  // Actes locaux ou outils externes. Ni lecture ni écriture suivie.
  const others={
@@ -317,8 +317,9 @@
   ['#machineColumnUncheck','Aucune valeur cochée.'],
   ['#machineColumnClear','Aucun filtre sur cette colonne.'],
   ['#machineColumnClearAll','Aucun filtre à effacer.'],
-  ['#machineColumnRestore','Toutes les colonnes sont affichées.'],
-  ['#machineColumnLayout input','Gardez au moins une colonne.'],
+  ['.tw-columns input',b=>b.checked?'Cette colonne reste affichée.':''],
+  ['.tw-columns button','Cette colonne ne va pas plus loin.'],
+  ['#machineCopy,#machineExport,#machinePrint',NONE],
   ['#machineValue1,#machineValue2','Cette condition ne demande pas de valeur.'],
   ['#machinePicked,#machineReview,#machineList,#machineWindows,#machinePesto,#machineDeploy,#machineWads,#waveBuild,#deploy-prepare,#cart-simulate,#wads-prepare,#imaging-schedule,#imaging-cancel',()=>lot()||AWAY],
   // Déploiement, WADS et droits WAPT.
@@ -506,7 +507,9 @@
   into(holder,card){
    const key=card?[card.title,card.text,...card.actions.filter(Boolean).map(a=>a.label||a.textContent)].join('\n'):'';
    if((holder.dataset.vide||'')===key)return;
-   holder.dataset.vide=key;holder.replaceChildren(...card?[window.wxVide(card)]:[])
+   const held=holder.contains(document.activeElement)?document.activeElement.textContent:'';
+   holder.dataset.vide=key;holder.replaceChildren(...card?[window.wxVide(card)]:[]);
+   if(held)[...holder.querySelectorAll('button')].find(b=>b.textContent===held)?.focus({preventScroll:true})
   }
  });
 
