@@ -28,20 +28,23 @@
  const sheet=op=>()=>{const h=record();if(h)return {op,arg:h.uuid,revision:window.wxSource.current().revision};notice(blocked(),'warn');return null};
  // Relire ce que WAPT sait de la fiche. `done(data,raison)` ne sert que si le même poste est encore affiché.
  function review(op,prompt,done){
-  const params=sheet(op)(),host=pc();if(!params)return;
-  send('Api',params,{direct:true,prompt,reply(r){
+  const params=sheet(op)(),host=pc();if(!params)return false;
+  return send('Api',params,{direct:true,prompt,reply(r){
    if(P.closed('Api',r))return;
    if(host!==pc())return notice('La cible a changé pendant la lecture. Résultat écarté.','warn');
    const why=r.ok?clean(r.data?.error):clean(r.error)||'Lecture interrompue.';
    if(why)notice(why,'error');done(why?{}:r.data||{},why)
   }})
  }
+ // `done(ping,raison,doute)`. Le nom peut mener à un autre poste, ou à rien : cela se dit, et rien ne paraît réussi.
  function network(done){
   const host=pc();if(!host){notice('Renseignez le poste en haut de la fenêtre.','warn');return}
   send('Network',{target:host},{direct:true,prompt:'Test du réseau de '+host+'…',reply(r){
    if(host!==pc())return;
-   const ping=r.ok?clean(r.data?.Ping)||'Sans réponse':'',why=r.ok?'':clean(r.error)||'Lecture interrompue.';
-   notice(why||'Ping de '+host+' : '+ping+'.',why?'error':'ok');done(ping,why)
+   const {DNS,Ping,Warning}=r.ok&&r.data||{},ping=r.ok?clean(Ping)||'Sans réponse':'',why=r.ok?'':clean(r.error)||'Lecture interrompue.';
+   const known=clean(record()?.ip),found=clean(DNS).split('·').map(clean).filter(a=>/^[\da-f]*[.:][\da-f.:]+$/i.test(a));
+   const doubt=window.wxMesures.strays(known,found)?'L’adresse '+found.join(', ')+' n’est pas celle de l’inventaire WAPT ('+known+'). Vérifiez qu’il s’agit du bon poste.':clean(Warning);
+   notice(why||['Ping de '+host+' : '+ping+'.',doubt].filter(Boolean).join(' '),why?'error':doubt||!/ ms$/.test(ping)?'warn':'ok');done(ping,why,doubt)
   }})
  }
  const reach=h=>F.state(h?.reachable,'reach').text;
@@ -65,7 +68,7 @@
    const b=button(text,img,'soft',()=>{book.mark(item.host,item.note===key?'':key);body.replaceChildren();checkup(item,body);$('qc-'+key).focus()});
    b.type='button';b.id='qc-'+key;b.setAttribute('aria-pressed',String(item.note===key));marks.append(b)
   }
-  ip.type='checkbox';ip.id='qc-address';ip.checked=withIP;ip.onchange=()=>{withIP=ip.checked};label.append(ip,' Avec l’adresse IP');
+  label.className='check';ip.type='checkbox';ip.id='qc-address';ip.checked=withIP;ip.onchange=()=>{withIP=ip.checked};label.append(ip,' Avec l’adresse IP');
   const copy=button('Copier pour un ticket','copy','outline',()=>send('Copy',{text:C.text(item,{address:withIP})},{prompt:'Copie du contrôle…'}));
   copy.type='button';copy.id='qc-copy';marks.append(copy,label);
   body.append(line,P.list({caption:'Contrôle rapide de '+item.host.name,columns,rows:diff.rows}),marks,
@@ -99,12 +102,14 @@
  function routes(data){
   const nets=data?.broadcast?Object.entries(data.broadcast):null;
   return [nets?P.list({caption:'Adresses de réveil connues du serveur',rows:nets,empty:'Le serveur ne connaît aucune adresse de réveil pour ce poste.',
-    columns:[{title:'Réseau visé',cell:r=>r[0]},{title:'Adresse de démarrage',cell:r=>r[1].join(', ')}]}):el('div','note warning','Adresses non lues. '+clean(data?.broadcastError)),
+    columns:[{title:'Réseau visé',cell:r=>r[0]},{title:'Adresse MAC',cell:r=>r[1].join(', ')}]}):el('div','note warning','Adresses non lues. '+clean(data?.broadcastError)),
    small(Array.isArray(data?.relays)?data.relays.length?'Relais de réveil connectés : '+data.relays.join(', ')+'.':'Aucun relais de réveil connecté. Le serveur envoie lui-même.':'Relais de réveil non lus. '+clean(data?.relaysError))]
  }
  window.wxOutils=Object.freeze({graphics,routes,record,blocked,review,network});
 
  const VERDICT={ok:'Bon',warn:'À vérifier',bad:'En défaut',info:'Relevé'};
+ // Avec un état inconnu, la valeur dit pourquoi : « Mode passif », « Non réglé sur le poste ». Elle reste en petit.
+ const reason=value=>clean(value)==='Inconnu'?'':clean(value);
  P.add({id:'protection',title:'Protection',icon:'shield',feature:'protection',action:'Protection',label:'Lire la protection',auto:false,
   help:'Lit l’antivirus Windows, ses signatures, le chiffrement, le pare-feu et le Bureau à distance. Ne change aucune protection.',
   words:['defender','antivirus','bitlocker','chiffrement','pare-feu','signatures'],
@@ -115,7 +120,7 @@
    const rows=Array.isArray(data.lines)?data.lines:[],lost=rows.filter(r=>!VERDICT[r.state]).length;
    if(lost)body.append(el('div','note warning',lost<2?'Une lecture manque. Elle reste inconnue.':lost+' lectures manquent. Elles restent inconnues.'));
    body.append(P.list({caption:'État de la protection',rows,empty:'Aucune réponse.',columns:[{title:'Protection',cell:r=>r.title},
-    {title:'État',cell:r=>pill(r.state,VERDICT[r.state]||'Inconnu')},{title:'Lecture',cell:r=>VERDICT[r.state]?pair(clean(r.value)||'–',r.detail):pair('–',r.detail)}]}))
+    {title:'État',cell:r=>pill(r.state,VERDICT[r.state]||'Inconnu')},{title:'Lecture',cell:r=>VERDICT[r.state]?pair(clean(r.value)||'–',r.detail):pair('–',reason(r.value),r.detail)}]}))
   }});
 
  P.add({id:'oldProfiles',title:'Vieux profils',icon:'user',feature:'oldProfiles',action:'Profiles',label:'Lire les profils',
@@ -125,7 +130,7 @@
    const n=v=>Number.isFinite(v)?F.number(v):'',state=r=>{
     const box=el('span','pn-line');
     if(r.loaded)box.append(pill('info','Ouvert'));if(r.temporary)box.append(pill('warn','Temporaire'));if(r.damaged)box.append(pill('warn','Endommagé'));
-    if(r.old)box.append(pill('','Ancien'));return box.childElementCount?box:''
+    if(r.old)box.append(pill('','Ancien'));return box.childElementCount?box:r.loaded===false?'Fermé':''
    };
    body.append(P.facts([['Profils',n(data.total)],['Ouverts en ce moment',n(data.loaded)],['Temporaires',n(data.temporary)],['Sans usage depuis '+(data.limit||90)+' jours',n(data.old)]]),
     // Un profil temporaire ou endommagé passe avant les plus anciens.
@@ -186,17 +191,24 @@
  // Deux lectures indépendantes : le poste répond parfois avant que son agent recontacte le serveur.
  function reread(p){
   const host=p.host,put=change=>{if(p.data&&p.host===host){after={...after?.host===host?after:{},host,...change};p.redraw()}};
+  if(locked())return;
   if(!record())return notice(blocked(),'warn');
-  network((ping,why)=>put({ping,pingAt:why||hour(Date.now())}));
-  review('inventory','Dernier contact WAPT de '+host+'…',(data,why)=>put({contact:data.contact,contactAt:why||'lu à '+hour(Date.now())}))
+  const on=window.wxFeatures?.can('Inventaire')!==false;
+  put({ping:'',pingAt:'Lecture en cours…',contact:'',contactAt:on?'Lecture en cours…':'L’inventaire WAPT est coupé dans les réglages.'});
+  // Les deux réponses arrivent en bas du panneau, souvent sous l’écran.
+  p.body.lastElementChild.scrollIntoView({block:'nearest'});
+  const contact=()=>on&&review('inventory','Dernier contact WAPT de '+host+'…',(data,why)=>put({contact:data.contact,contactAt:why||'lu à '+hour(Date.now())}));
+  network((ping,why,doubt)=>{put({ping,pingAt:why||[hour(Date.now()),doubt].filter(Boolean).join(' · ')});if(on&&!asked)contact()});
+  // Une lecture à la fois dans les réglages : le contact attend la fin du ping.
+  const asked=contact()
  }
 
  // Dans Actions à distance, une seule fiche cochée mène au même panneau. Rien ne part de là.
  const single=()=>{const hosts=window.wxAdmin?.targets?.()||[];return hosts.length===1?hosts[0]:null};
  const shortcut=button('Réveiller le poste…','power','outline',()=>{const h=single();if(h)P.open('wake',h)});
  shortcut.type='button';shortcut.id='deployWake';$('deploiement').querySelector('.pa-hero .between').append(shortcut);
- const offer=()=>{shortcut.hidden=!single()};offer();
- for(const event of ['wxSelection','wxData','wxClear'])window.addEventListener(event,()=>queueMicrotask(offer));
+ const offer=()=>{shortcut.hidden=!single()||!P.panels().includes('wake')};offer();
+ for(const event of ['wxSelection','wxData','wxClear','wxFeaturesChanged'])window.addEventListener(event,()=>queueMicrotask(offer));
 
  const scanned=trace('Dernière recherche demandée :');
  const waiting=r=>F.state(r.status,'update').tone==='run';
@@ -208,26 +220,29 @@
    const rows=data?.packages,h=record(),left=rows?.filter(waiting);
    body.append(P.facts([...identity(h).slice(0,1),['Joignable au dernier relevé',h?reach(h):''],['Correctifs relevés',rows?F.number(rows.length):''],['En attente d’installation',rows?.some(r=>clean(r.status))?F.number(left.length):'']]),
     bar(P.write('Demander une recherche…','windows',()=>p.act('Admin',order({op:'wuaScan'}),{prompt:'Préparation de la recherche…',after(d){scanned.done(d);p.redraw()},failed(r){scanned.failed(r);p.redraw()}}),{reason:blocked(),cls:''})),scanned.node());
+   if(rows?.length>200)body.append(small('Les 200 premiers sur '+F.number(rows.length)+' sont affichés, ceux en attente d’abord.'));
    if(rows)body.append(P.list({caption:'Correctifs Windows',rows:[...left,...rows.filter(r=>!waiting(r))].slice(0,200),empty:'Aucun correctif au relevé WAPT.',
     columns:[{title:'Correctif',cell:r=>r.name},{title:'Numéro',cell:r=>r.version},{title:'État',cell:r=>clean(r.status)?F.stateNode(r.status,'update'):''}]}))
   }});
 
  // Retrait d’une fiche disparue : copie d’abord, aperçu, nom à recopier, relecture.
- const removed=trace('Dernier retrait demandé :');
- let saved=null;
+ const removed=trace('Dernier retrait demandé :'),LIFE=600000;
+ let saved=null,aged=0;
+ // Rust n’accepte plus une copie de dix minutes. Le bouton se grise au même moment.
+ const keep=copy=>{clearTimeout(aged);saved=copy;if(copy)aged=setTimeout(()=>removing.redraw(),LIFE)};
  const removing=P.add({id:'removeHost',title:'Retirer la fiche',icon:'trash',feature:'removeHost',reads:false,danger:true,gesture:'Retirer la fiche de WAPT…',
   help:'Pour un poste disparu depuis longtemps. Enregistrez d’abord la copie de sa fiche, puis confirmez en recopiant son nom.',
   words:['supprimer','disparu','perdu','sortie'],
   draw(_,body,p){
-   const h=record(),ready=saved&&h&&saved.uuid===h.uuid,part=(title,lines)=>{const box=el('div'),ul=el('ul');ul.append(...lines.map(t=>el('li','',t)));box.append(el('h3','',title),ul);return box},two=el('div','pn-cols');
+   const h=record(),mine=saved&&h&&saved.uuid===h.uuid,ready=mine&&Date.now()-saved.at<LIFE,part=(title,lines)=>{const box=el('div'),ul=el('ul');ul.append(...lines.map(t=>el('li','',t)));box.append(el('h3','',title),ul);return box},two=el('div','pn-cols');
    two.append(part('Ce qui est effacé',['La fiche du poste sur le serveur WAPT.','Son inventaire, ses logiciels et son historique.','Son certificat peut être révoqué par le serveur.']),
-    part('Ce qui ne change pas',['Le compte du poste dans l’annuaire.','Le paquet propre au poste dans le dépôt.','Le poste lui-même. Il reviendra s’il recontacte le serveur.']));
+    part('Ce qui ne change pas',['Le compte du poste dans l’annuaire.','Le paquet propre au poste dans le dépôt.','Le poste lui-même. Il peut réapparaître s’il s’enregistre de nouveau.']));
    body.append(P.facts([...identity(h).slice(0,3),['Identifiant',h?.uuid]]),two);
    // Un nouveau relevé tranche : un poste revenu a de nouveau une fiche.
    const last=removed.get(),gone=last?.tone==='ok'&&last.revision===window.wxSource.current()?.revision?'Fiche déjà retirée. Actualisez le parc.':'';
-   const actions=bar(P.write('1. Enregistrer la copie…','download',()=>p.act('Admin',order({op:'HostCopy'}),{prompt:'Lecture de la fiche avant copie…',after(){saved={uuid:h.uuid,at:Date.now()};p.redraw()},failed(){saved=null;p.redraw()}}),{reason:blocked()||gone}),
-    P.write('2. Retirer la fiche…','trash',()=>p.act('Admin',order({op:'removeHost'}),{prompt:'Préparation du retrait…',after(d){saved=null;removed.done(d);p.redraw()},failed(r){if(r.effect!=='none')saved=null;removed.failed(r);p.redraw()}}),
-     {reason:blocked()||gone||(ready?'':'Enregistrez d’abord la copie de cette fiche.'),cls:'danger'}));
+   const actions=bar(P.write('1. Enregistrer la copie…','download',()=>p.act('Admin',order({op:'HostCopy'}),{prompt:'Lecture de la fiche avant copie…',after(){keep({uuid:h.uuid,at:Date.now()});p.redraw()},failed(){keep(null);p.redraw()}}),{reason:blocked()||gone}),
+    P.write('2. Retirer la fiche…','trash',()=>p.act('Admin',order({op:'removeHost'}),{prompt:'Préparation du retrait…',after(d){keep(null);removed.done(d);p.redraw()},failed(r){if(r.effect!=='none')keep(null);removed.failed(r);p.redraw()}}),
+     {reason:blocked()||gone||(ready?'':mine?'La copie de '+hour(saved.at)+' a plus de dix minutes. Enregistrez-la de nouveau.':'Enregistrez d’abord la copie de cette fiche.'),cls:'danger'}));
    if(gone){const b=button('Actualiser le parc','rotate','outline',()=>window.wxSource.hosts(()=>{},true));b.type='button';actions.append(b)}
    if(ready)actions.append(small('Copie enregistrée à '+hour(saved.at)+'. Elle vaut dix minutes.'));
    body.append(actions,removed.node())
@@ -237,5 +252,6 @@
  const fresh=()=>queueMicrotask(()=>{for(const p of [...helpers,waking,scanning,removing])p.redraw()});
  for(const event of ['wxData','wxClear'])window.addEventListener(event,fresh);
  // Rust oublie la copie avec la session.
- window.addEventListener('wxLogout',()=>{saved=null;fresh()})
+ window.addEventListener('wxLogout',()=>{keep(null);after=null;fresh()});
+ window.addEventListener('wxCredentialsChanged',()=>{after=null})
 })();

@@ -103,10 +103,18 @@ const cache=(more={})=>({path:DIR,rows:PACKS.slice(0,3),count:3,bytes:6*GIO,olde
   };
   await known('2026-10-11T07:00:00',/11\/10\/2026 07:00 · hier Avant votre demande Relevé WAPT du 12\/10\/2026 08:20/);
   await known('',/^– Date absente du relevé WAPT\.$/);
+  // Le démarrage vient des mesures du poste. Elles sont souvent plus fraîches que l’inventaire complet.
+  await t.click('#checkBoot');await t.answer('inventory',{uuid:UUID,inventory:'2026-10-05T09:00:00',tree:{host_metrics:{last_bootup_time:'2026-10-12T06:30:00',updated_on:'2026-10-12T07:50:00'}}});await settle();
+  assert.match((await proof())[1],/^12\/10\/2026 06:30 .* Relevé WAPT du 12\/10\/2026 07:50$/);
   // Deux minutes avant la demande : l’écart d’horloge suffit à l’expliquer.
   await known(new Date(back-5*MIN).toISOString(),/Trop proche de votre demande pour conclure/);await t.shot('redemarrage-proche');
   await known(new Date(back-30000).toISOString(),/Après votre demande/);assert.match(said[0],/Observé pendant le suivi/);await t.shot('redemarrage');
-  await t.click('#rebootNet');await t.answer('Network',{DNS:'192.0.2.1',Ping:'3 ms',Warning:''});await settle();assert.match((await proof())[0],/^3 ms Lu à 08:\d\d$/);
+  await t.click('#rebootNet');await t.answer('Network',{DNS:'192.0.2.1',Ping:'3 ms',Warning:''});await settle();assert.match((await proof())[0],/^3 ms Lu à 08:\d\d$/);assert.equal(await t.kind(),'ok');
+  // Un nom introuvable, ou une autre adresse, ne passe pas pour un retour du poste.
+  for(const [answer,want] of [[{DNS:'Non résolu',Ping:'Non testé',Warning:'Nom non résolu. Vérifiez le nom du poste, le réseau ou le VPN.'},/^Non testé Lu à 08:\d\d · Nom non résolu\./],[{DNS:'192.0.2.77',Ping:'3 ms',Warning:''},/^3 ms Lu à 08:\d\d · L’adresse 192\.0\.2\.77 n’est pas celle de l’inventaire WAPT \(192\.0\.2\.1\)\. Vérifiez qu’il s’agit du bon poste\.$/]]){
+   await t.click('#rebootNet');await t.answer('Network',answer);await settle();assert.match((await proof())[0],want);assert.equal(await t.kind(),'warn')
+  }
+  await t.shot('redemarrage-doute');
   await to(B,'Reboot');await settle();assert.deepEqual(await proof(),['– Non observé dans cette fenêtre.','– Non lu dans cette fenêtre.']);
 
   // Noms proposés : huit au plus, avec site et état, entièrement au clavier. Aucune lecture ne part.
@@ -124,7 +132,7 @@ const cache=(more={})=>({path:DIR,rows:PACKS.slice(0,3),count:3,bytes:6*GIO,olde
   await page.fill('#target','192.0.2.7');assert.equal((await options())[0].split(' ')[0],'PC-LAB-0007');await page.locator('#tgOption0').click();assert.equal(await page.inputValue('#target'),'pc-lab-0007.wxdemo.local');
   await page.fill('#target','introuvable');assert(await page.isHidden('#tgList'));
   // Sans choix, Entrée garde son rôle d’avant.
-  await page.fill('#target','lab-00');await page.keyboard.press('Enter');assert(await page.isHidden('#tgList'));assert.equal((await t.calls('Network')).length,2);await t.answer('Network',{DNS:'Non résolu',Ping:'Non testé',Warning:''});
+  await page.fill('#target','lab-00');await page.keyboard.press('Enter');assert(await page.isHidden('#tgList'));assert.equal((await t.calls('Network')).length,4);await t.answer('Network',{DNS:'Non résolu',Ping:'Non testé',Warning:''});
   await t.end();
 
   // Vidage allumé par le réglage : inventaire d’abord, question de Rust, volume relu.

@@ -127,13 +127,15 @@
  window.addEventListener('wxHours',plan);
 
  // Redémarrage : le réseau peut revenir sans que WAPT ait revu le poste. Chaque constat garde sa source et son heure.
- const proof=el('div','stack'),net=act('rebootNet','Tester le réseau','wave','outline',()=>O.network((ping,why)=>{
-  seen={...seen,net:ping,netNote:why||F.readNode(Date.now())};drawProof()
+ const proof=el('div','stack'),net=act('rebootNet','Tester le réseau','wave','outline',()=>O.network((ping,why,doubt)=>{
+  const note=small(why||(doubt?' · '+doubt:''));if(!why)note.prepend(F.readNode(Date.now()));
+  seen={...seen,net:ping,netNote:note};drawProof()
  }));
  function boot(){
   O.review('inventory','Lecture du dernier démarrage connu de WAPT…',(data,why)=>{
-   const raw=clean(data.tree?.host_metrics?.last_bootup_time);
-   seen={...seen,boot:raw,bootNote:why||(raw?'Relevé WAPT du '+F.date(data.inventory||data.contact,{relative:false}):'Date absente du relevé WAPT.')};
+   // Le démarrage arrive avec les mesures du poste, plus souvent que l’inventaire complet.
+   const {last_bootup_time,updated_on}=data.tree?.host_metrics||{},raw=clean(last_bootup_time);
+   seen={...seen,boot:raw,bootNote:why||(raw?'Relevé WAPT du '+F.date(updated_on||data.inventory||data.contact,{relative:false}):'Date absente du relevé WAPT.')};
    drawProof();if(!why)notice(raw?'Dernier démarrage connu de WAPT lu.':seen.bootNote,raw?'ok':'warn')
   })
  }
