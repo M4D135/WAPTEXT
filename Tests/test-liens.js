@@ -30,16 +30,16 @@ const guid='11111111-0000-4000-8000-000000000001';
   await t.answer('copy',{},{ok:false,error:'Aucun nom ne désigne ce poste seul dans le relevé. Un lien ouvrirait peut-être un autre poste.'});
   assert.equal((await t.copied()).length,1);assert.match(await t.status(),/^Aucun nom ne désigne ce poste seul/);
 
-  // Une recherche, avec les filtres posés à côté. Ce que le lien ne sait pas reprendre se dit.
+  // Une recherche porte tous les filtres, menus compris. Ce que le lien ne sait pas reprendre se dit.
   await page.fill('#machineQuery','-statut:ok');await page.selectOption('#machineSite','Centre');await page.click('#machineLink');
-  assert.deepEqual((await t.links()).at(-1),{op:'copy',on:'search',text:'-statut:ok site:"Centre"'});
+  assert.deepEqual((await t.links()).at(-1),{op:'copy',on:'search',text:'-statut:ok site:Centre'});
   await t.answer('copy',{text:'waptext-cli.exe open recherche -statut~3Aok+site~3A~22Centre~22'});await page.waitForFunction(()=>/^Lien copié\./.test(document.getElementById('status').textContent));
   assert.doesNotMatch(await t.status(),/ne reprend pas/);await t.shot('Lien-recherche');
   // Le texte donné au lien retrouve bien les mêmes postes.
-  const shown=await page.getAttribute('#machineCount','data-count');assert.equal(await page.evaluate(()=>wxPostes.open('-statut:ok site:"Centre"')),true);assert.equal(await page.getAttribute('#machineCount','data-count'),shown);assert(Number(shown)>0);
-  await page.evaluate(()=>{document.getElementById('machineColumnTags').hidden=false});await page.click('#machineLink');await t.answer('copy',{text:'waptext-cli.exe open recherche x'});
-  await page.waitForFunction(()=>/ne reprend pas les filtres de colonnes/.test(document.getElementById('status').textContent));assert.equal(await t.kind(),'warn');
-  await page.click('#machineReset');await page.evaluate(()=>{document.getElementById('machineColumnTags').hidden=true});await page.click('#machineLink');
+  const shown=await page.getAttribute('#machineCount','data-count');assert.equal(await page.evaluate(()=>wxPostes.open('-statut:ok site:Centre')),true);assert.equal(await page.getAttribute('#machineCount','data-count'),shown);assert(Number(shown)>0);
+  await page.evaluate(()=>wxPostes.focus(wxSource.current().hosts.slice(0,3),'Groupe d’essai'));await page.click('#machineLink');await t.answer('copy',{text:'waptext-cli.exe open recherche x'});
+  await page.waitForFunction(()=>/ne reprend pas le groupe ouvert/.test(document.getElementById('status').textContent));assert.equal(await t.kind(),'warn');
+  await page.evaluate(()=>wxPostes.open(''));await page.click('#machineLink');
   assert.deepEqual((await t.links()).at(-1),{op:'copy',on:'search',text:''});await t.answer('copy',{},{ok:false,error:'Écrivez une recherche avant de copier son lien.'});
 
   // Une fiche de l’explorateur AD : le bouton vient de Rust avec son type et son identifiant.
@@ -65,7 +65,7 @@ const guid='11111111-0000-4000-8000-000000000001';
   await page.evaluate(()=>{for(const q of natif.waiting.splice(0))natif.reply(q,{module:'Annuaire',html:'<p>Fiche</p>',revision:1})});
   await t.paste('open poste Depot');await t.answer('open',{kind:'page',page:'Depot'});assert.equal(await t.on(),'Depot');
   // La console comprend la même commande. Elle passe par la même relecture.
-  await page.evaluate(()=>show('Console'));await t.answer('Console',{commands:[],outputs:[]});await page.fill('#consoleLine','open poste PC-LAB-0002');await page.press('#consoleLine','Enter');
+  await page.evaluate(()=>show('Console'));await t.answer('Console',{commands:[],outputs:[]});await t.answer('ConsoleHistory',{on:false,lines:[]});await page.fill('#consoleLine','open poste PC-LAB-0002');await page.press('#consoleLine','Enter');
   await t.answer('Console',{outputs:[{kind:'link',link:'poste PC-LAB-0002',text:'Ouvrir poste PC-LAB-0002'}],revision:1});await t.waiting('open');
   assert.deepEqual((await t.links()).at(-1),{op:'open',text:'open poste PC-LAB-0002'});await t.answer('open',{kind:'host',index:1,revision:1});assert.equal(await page.inputValue('#target'),'pc-lab-0002.wxdemo.local');await t.end();
 

@@ -19,6 +19,8 @@
   o.code?park().filter(h=>low(h.businessSite??h.site)===low(o.code)):
   o.dn?park().filter(h=>unit(h.ou).endsWith(unit(o.dn))):[];
  const without=(o,why)=>members(o).length?'':park().length?why:'Chargez d’abord le parc dans Postes.';
+ // Un site métier s’écrit comme un critère : la recherche reste modifiable et son lien se copie.
+ const bySite=code=>{if(window.wxPostes?.open('site:"'+txt(code).replace(/"/g,'')+'"')===false)notice('Actualisez le parc avant d’ouvrir ces postes.','warn')};
  const focus=(o,label)=>{if(!window.wxPostes?.focus(members(o),label+' · '+o.name))notice('Actualisez le parc avant d’ouvrir ces postes.','warn')};
 
  // Seules demandes qui partent d’un menu. Elles lisent, filtrent ou préparent un aperçu.
@@ -130,7 +132,7 @@
     {feature:['Annuaire',feature],shown:o=>o.create&&(panel?live:inside)(o),reason:()=>panel&&guarded(),danger:true}])],
   ['ou','Copier',[copy('ou-name','Copier le nom','name'),copy('ou-path','Copier le chemin','dn')]],
   ['site','',[
-   ['site-hosts','Voir dans Postes','monitor',o=>o.map?ask('Terrain',[['focus',o.code]]):focus(o,o.ad===undefined?'Site':'Site AD'),{feature:'Postes',words:['postes de'],
+   ['site-hosts','Voir dans Postes','monitor',o=>o.map?ask('Terrain',[['focus',o.code]]):o.ad===undefined?bySite(o.code):focus(o,'Site AD'),{feature:'Postes',words:['postes de'],
     shown:o=>o.map||o.code||o.ad!==undefined,reason:o=>o.map?o.hosts?'':'Aucun poste sur ce site avec le filtre de la carte.':without(o,'Aucun poste du relevé n’indique ce site.')}],
    ['site-flags','Examiner les signaux','alert',o=>ask('Terrain',[['focusFlags',o.code]]),{feature:'Postes',shown:o=>!!o.map,reason:o=>o.signals?'':'Aucun signal sur ce site.'}],
    ['site-lot','Préparer un lot','list',o=>ask('Terrain',[['lots',o.code]]),{feature:'Lots',shown:o=>!!o.map,reason:o=>o.hosts?'':'Aucun poste sur ce site avec le filtre de la carte.'}],
