@@ -149,6 +149,7 @@ const scenarios={
  // Un logiciel, une règle, un correctif et une valeur d’audit sur tout le parc, lus par le vrai contrôleur.
  async logiciels(s){
   const {page}=s,volet=k=>page.locator('#Applications [data-tab='+k+']').click();
+  for(const i of [10,20])await s.wapt('modifier',{poste:nom(i),champs:{wapt_status:{pending_reboot_reasons:['Windows Update: 1']}}});
   await s.connexion();await s.vers('Applications');
   await page.locator('#lgSoftware').fill('archiveur');await s.apres(()=>page.locator('#lgFind').click());await s.calme();
   // Un poste sur quatre garde l’ancienne version. Le poste 40 n’a pas d’identité sûre.
@@ -157,7 +158,7 @@ const scenarios={
   assert((await s.lignes()).includes(nom(4)));
   await s.vers('Applications');await volet('updates');
   await page.locator('#lgUpdate').fill('5099001');await s.apres(()=>page.locator('#lgUpdateFind').click());await s.calme();
-  assert.match(await s.lire('#lgUpdateActions'),/Installé · 43 Manquant · 11 Redémarrage attendu · 5 Inconnu · 6/);await s.vue('parc-correctif');
+  assert.match(await s.lire('#lgUpdateActions'),/Installé · 43 Manquant · 11 Redémarrage attendu · 2 Inconnu · 6/);await s.vue('parc-correctif');
   await page.locator('#lgUpdateActions [data-state=missing]').click();assert.equal((await s.lignes()).length,11);
   // Un refus se dit, et le résultat d’avant garde son nom.
   await s.vers('Applications');await volet('software');await s.wapt('panne',{route:'normalization_filter',genre:'code',code:403});
