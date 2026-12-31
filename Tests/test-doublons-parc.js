@@ -80,10 +80,9 @@ function park(now){
   await t.click('#qualityPairs-serial');
   await pairs.getByRole('button',{name:/Ouvrir côte à côte · PC-A1, PC-A2/}).first().click();
   assert.equal(await t.on(),'Postes');
-  assert(await page.locator('#machineComparison[open], dialog[open]:has(#machineCompareTable)').count());
-  assert.match(await t.text('#machineCompareSummary'),/^2 postes · /);
-  assert.match(await t.text('#machineCompareTable'),/PC-A1.*PC-A2/);
-  await t.shot('Doublons-cote-a-cote');await t.click('#machineCompareClose');
+  assert(await page.locator('#cmDialog[open]').count());
+  assert.match(await t.text('#cmGrid thead'),/PC-A1.*PC-A2/);assert.equal(await page.locator('#cmGrid thead th').count(),3);
+  await t.shot('Doublons-cote-a-cote');await page.keyboard.press('Escape');
   assert.equal(await page.getAttribute('#machineCount','data-count'),'2');await nothing();
   // Un lot de cinq ne tient pas côte à côte : la liste seule.
   await quality();await t.click('#qualityPairs-serial');

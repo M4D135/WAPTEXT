@@ -104,7 +104,7 @@ fn version(row: &Value) -> String {
 }
 
 /// Rend « AAAA-MM-JJ ». Les cartes mères écrivent MM/JJ/AAAA, WMI AAAAMMJJ, WAPT l’une ou l’autre.
-fn bios(raw: &str) -> String {
+pub(super) fn bios(raw: &str) -> String {
     let b = raw.as_bytes();
     let part = |r: std::ops::Range<usize>| raw.get(r).filter(|s| s.bytes().all(|b| b.is_ascii_digit()));
     let sep = |at: [usize; 2], c: u8| at.iter().all(|i| b.get(*i) == Some(&c));
@@ -410,7 +410,7 @@ mod tests {
         assert!(full.starts_with("/api/v1/hosts?limit=10000&no_default_columns=1&columns=uuid,"));
         assert_eq!(full.strip_prefix(simple.as_str()).unwrap(), format!(",{EXTRA}"));
         let known = format!(
-            "{INVENTORY_COLUMNS},{INVENTORY_DETAIL},host_info/bios_date,wapt_status/pending_reboot_reasons"
+            "{INVENTORY_COLUMNS},{INVENTORY_DETAIL},wapt_status/pending_reboot_reasons"
         );
         let known: HashSet<_> = known.split(',').collect();
         let asked = full.split("columns=").last().unwrap();

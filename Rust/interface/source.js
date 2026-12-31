@@ -201,8 +201,8 @@
   if(document.querySelector('dialog[open]'))return 'Une fenêtre attend votre réponse.';
   if($('wxMenu')?.hidden===false)return 'Un menu est ouvert.';
   if(locked())return 'Une opération est en cours.';
-  // Le serveur, le dépôt et la liste des rapports ne dépendent d’aucun relevé.
-  const read=[...reads.values()].find(r=>r.lane==='annuaire'||r.lane==='wapt'&&!['hosts','server','catalog','reports'].includes(r.op)||['DirectoryCard','LiveHardware'].includes(r.action));
+  // Le serveur, le dépôt, les rapports et ce qui est gardé sur ce PC ne dépendent d’aucun relevé.
+  const read=[...reads.values()].find(r=>r.lane==='annuaire'||r.lane==='wapt'&&!['hosts','server','catalog','reports','notes','warranties'].includes(r.op)||['DirectoryCard','LiveHardware'].includes(r.action));
   return read?'Lecture en cours · '+read.label+'.':null
  }
  const stagedState=()=>staged&&{count:staged.count,stamp:staged.stamp,reason:staged.reason};

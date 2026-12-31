@@ -60,12 +60,22 @@ pub(super) fn changed(raw: &str) -> Option<(String, time::OffsetDateTime)> {
     Some((format!("{date}T{h:02}:{m:02}:{s:02}Z"), utc))
 }
 
+/// FILETIME en date UTC. Zéro et « jamais » ne sont pas des échéances.
+fn expiry(raw: &str) -> Option<String> {
+    let ticks = raw.parse::<i64>().ok().filter(|n| *n > 0)?;
+    let t = time::OffsetDateTime::from_unix_timestamp(ticks / 10_000_000 - 11_644_473_600).ok()?;
+    let (h, m, s) = t.to_hms();
+    (2020..2200).contains(&t.year()).then(|| format!("{}T{h:02}:{m:02}:{s:02}Z", t.date()))
+}
+
 pub(super) struct Details {
     pub(super) machine: Machine,
     pub(super) name: String,
     pub(super) os: String,
     pub(super) flags: String,
     pub(super) modified: String,
+    /// Échéance du mot de passe LAPS. Vide : aucun, ou droits insuffisants. Rien ne permet de trancher.
+    pub(super) laps: String,
     pub(super) groups: Groups,
 }
 impl Details {
@@ -93,7 +103,7 @@ impl Details {
         Ok(json!({
             "Name":self.name, "DN":self.machine.dn, "DNS":self.machine.dns,
             "OS":self.os.trim(), "Enabled":enabled, "Changed":date.unwrap_or_default(),
-            "Groups":self.groups.rows, "GroupsPartial":self.groups.partial, "Partial":partial
+            "LapsExpires":expiry(&self.laps), "Groups":self.groups.rows, "GroupsPartial":self.groups.partial, "Partial":partial
         }))
     }
 }
@@ -117,6 +127,7 @@ mod tests {
             os: "Windows 11".into(),
             flags: "4096".into(),
             modified: "20261228130051.0Z".into(),
+            laps: "134272188510000000".into(),
             groups,
         }
     }
@@ -129,7 +140,7 @@ mod tests {
             result,
             json!({
               "Name":PC,"DN":source.dn,"DNS":source.dns,"OS":"Windows 11",
-              "Enabled":true,"Changed":"2026-12-28T13:00:51Z",
+              "Enabled":true,"Changed":"2026-12-28T13:00:51Z","LapsExpires":"2026-06-29T15:00:51Z",
               "Groups":[format!("CN=Parc\\, Nord,OU=Groupes,{ROOT}")],
               "GroupsPartial":false,"Partial":false
             })
@@ -165,6 +176,7 @@ mod tests {
         item.flags.clear();
         item.modified = "20260230120000Z".into();
         item.os = "invalid\n".into();
+        item.laps.clear();
         item.groups.push("CN=Groupe,DC=autre".into());
         for n in 0..=GROUP_LIMIT {
             item.groups.push(format!("CN=Groupe-{n},{ROOT}"))
@@ -175,6 +187,10 @@ mod tests {
         assert!(result["Enabled"].is_null());
         assert_eq!(result["Changed"], "");
         assert_eq!(result["OS"], "");
+        assert!(result["LapsExpires"].is_null(), "Une date absente ne prouve pas l’absence de LAPS");
+        for raw in ["0", "-1", "9223372036854775807", "demain", "1"] {
+            assert_eq!(expiry(raw), None, "{raw}");
+        }
         assert_eq!(result["Groups"].as_array().unwrap().len(), GROUP_LIMIT);
         assert!(!result.to_string().contains("DC=autre"));
     }

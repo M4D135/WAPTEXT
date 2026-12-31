@@ -61,7 +61,7 @@
   inventory:'Lecture de l’inventaire non terminée',tracking:'Lecture du suivi non terminée',tasks:'Lecture de la file non terminée',
   reports:'Lecture des rapports non terminée',report:'Lecture du rapport non terminée',equipment:'Lecture du matériel non terminée',
   agentUsers:'Lecture des utilisateurs non terminée',server:'Lecture du serveur non terminée',
-  software:'Lecture des logiciels non terminée',updates:'Lecture des mises à jour non terminée',notes:'Lecture des notes non terminée',
+  software:'Lecture des logiciels non terminée',updates:'Lecture des mises à jour non terminée',notes:'Lecture des notes non terminée',warranties:'Lecture des garanties non terminée',
   wakeInfo:'Lecture des adresses de réveil non terminée',extended:'Relevé étendu non terminé'
  };
  const saves={
@@ -69,7 +69,7 @@
   ConsoleHistory:'Historique de la console non enregistré',
   SaveSupervision:'Enregistrement du tableau non terminé',SetupTLS:'Enregistrement de la connexion non terminé',
   ExportPresentation:'Export de la présentation non terminé',ExportFleet:'Export du bilan non terminé',ExportTable:'Export du tableau non terminé',LocalKeep:'Réglage de la conservation non terminé',CreateHours:'Création du paquet non terminée',
-  Notes:'Enregistrement de la note non terminé',HostCopy:'Copie de la fiche non terminée'
+  Notes:'Enregistrement de la note non terminé',Warranties:'Enregistrement des garanties non terminé',HostCopy:'Copie de la fiche non terminée'
  };
  // Actes locaux ou outils externes. Ni lecture ni écriture suivie.
  const others={
@@ -297,7 +297,7 @@
   ['#useIP','Aucune adresse IP connue pour ce poste.'],
   ['#follow',REMOTE],
   ['#copyPing,#pgExport','Lancez d’abord une mesure.'],
-  ['#copyInventory,#ivProperties','Lisez d’abord l’inventaire du poste.'],
+  ['#copyInventory,#ivProperties,#ivSummary','Lisez d’abord l’inventaire du poste.'],
   ['#copyLaps','Consultez d’abord LAPS. La copie reste possible pendant une minute.'],
   ['#move','Vérifiez d’abord la destination.'],
   ['#rename','Vérifiez d’abord la disponibilité du nom.'],

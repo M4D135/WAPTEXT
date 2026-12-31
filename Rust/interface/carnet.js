@@ -327,7 +327,7 @@
 
  window.wxGestes.add('host','note',{title:'Note et rappel…',icon:'bell',group:'Suivi',effect:'edit',words:['note','rappel','étiqueter'],feature:'Traiter',
   shown:h=>usable()&&!!clean(h?.uuid),reason:h=>why||(doubt(h)?REFUSED:''),run:forHost});
- window.wxCarnet=Object.freeze({init(on){ready=on===true;fill()},open,of,chips,away,render,from});
+ window.wxCarnet=Object.freeze({init(on){ready=on===true;fill()},label:code=>LABELS[code]?.[0]||'',loaded:()=>usable()&&!!book,open,of,chips,away,render,from});
  // Se connecter avec un autre compte remplace le relevé sans fermer la session : son carnet n’est pas celui-ci.
  window.addEventListener('wxData',()=>{if(book&&owner===who()){changed();return}if(book)forget();queueMicrotask(load)});
  window.addEventListener('wxPage',e=>{if(e.detail==='Traiter')load();remind()});

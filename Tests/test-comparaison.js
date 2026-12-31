@@ -80,37 +80,17 @@ function simulate(){
   await el('Term').press('Escape');assert(await el('Guide').isHidden());
   await el('Site').selectOption('AA');assert.equal(await amount(),1);await click('Reset');
   await check(0);assert(await el('Compare').isDisabled());
-  await check(1);await click('Compare');assert(await el('Comparison').isVisible());
-  assert.equal(await el('CompareTable').locator('thead button').count(),2);
-  await page.keyboard.press('Escape');assert(await el('Comparison').isHidden());
+  // Le comparateur lui-même est éprouvé dans test-comparateur.js.
+  await check(1);assert(await el('Compare').isEnabled());assert.match(await el('Compare').textContent(),/Comparer \(2\)/);
   await check(2);await check(3);await check(4);assert(await el('Compare').isDisabled());
-  await check(4,false);assert.deepEqual(await selected(),[0,1,2,3]);
-  await click('Compare');const matrix=el('CompareTable');
-  assert.equal(await matrix.locator('thead button').count(),4);
-  assert.equal(await matrix.locator('tr[data-field=version] td.pc-delta').count(),1);
-  assert.equal(await matrix.locator('tr[data-field=version] td.pc-delta').innerText(),'2.6.1');
-  assert.equal(await matrix.locator('tr[data-field=audit] td.pc-delta').count(),0);
-  assert.equal(await matrix.locator('img').count(),0);
-  assert.equal(await matrix.locator('tr[data-field=model] td').nth(1).innerText(),'<img src=x>');
-  assert(await matrix.locator('tr[data-field=audit]').isVisible());
-  await el('Differences').check();assert(await matrix.locator('tr[data-field=audit]').isHidden());
-  assert(await matrix.locator('tr[data-field=version]').isVisible());
-  await shot('comparaison');
+  await check(4,false);assert.deepEqual(await selected(),[0,1,2,3]);assert(await el('Compare').isEnabled());
   await page.evaluate(()=>emit('wxPrefs',{theme:'dark'}));
-  await page.waitForFunction(()=>document.documentElement.dataset.theme==='dark');
-  const colors=await matrix.evaluate(t=>[...t.querySelectorAll('tr[data-field=version] td')].map(td=>getComputedStyle(td).backgroundColor));
-  assert.notEqual(colors[0],colors[1],'Les écarts restent visibles en mode sombre');
-  await shot('comparaison-sombre');
   for(const width of [1366,920,540,405]){
    await page.setViewportSize({width,height:820});
-   assert(await el('Comparison').evaluate(n=>n.scrollWidth<=n.clientWidth+1),'Débordement de la comparaison à '+width+' px');
    assert(await page.locator('#machines').evaluate(n=>n.scrollWidth<=n.clientWidth+1),'Débordement de Postes à '+width+' px')
   }
   await page.setViewportSize({width:1366,height:850});
-  await click('CompareClose');assert(await el('Comparison').isHidden());
   assert.deepEqual(await page.evaluate(()=>calls),['Init']);
-  await click('Compare');await matrix.locator('thead button').nth(1).click();
-  assert(await el('Comparison').isHidden());assert.deepEqual(await page.evaluate(()=>calls),['Init','ouvrir id-1']);
   await filter('site:AA',1422);assert.deepEqual(await selected(),[]);
   assert(await el('Compare').isDisabled());assert(await el('Reveal').isVisible());
   await click('Reveal');await click('Clear');await el('Site').selectOption('AA');await check(0);
@@ -135,11 +115,11 @@ function simulate(){
   assert(await el('Scope').isVisible());assert.deepEqual(await selected(),[]);
   await click('AllHosts');assert.equal(await amount(),2843);assert(await el('Scope').isHidden());
   assert(!await page.evaluate(()=>wxPostes.focus([stale],'Périmé')));
-  assert(await moveFocus([1,2]));await click('All');await click('Compare');await page.evaluate(()=>emit('wxClear'));
-  assert(await el('Comparison').isHidden());assert(await el('Scope').isHidden());assert.equal(await amount(),0);
-  assert.equal(await el('CompareGrid').innerText(),'');assert.deepEqual(await selected(),[]);
-  assert(!await moveFocus([1,2]));assert.deepEqual(await page.evaluate(()=>calls),['Init','ouvrir id-1']);
+  assert(await moveFocus([1,2]));await click('All');await page.evaluate(()=>emit('wxClear'));
+  assert(await el('Scope').isHidden());assert.equal(await amount(),0);
+  assert.deepEqual(await selected(),[]);
+  assert(!await moveFocus([1,2]));assert.deepEqual(await page.evaluate(()=>calls),['Init']);
   assert.deepEqual(faults,[]);
-  console.log('Postes · 2 843 fiches, recherche assistée, comparaison 2 à 4, écarts, groupe exact, synchronisation des sélections et déconnexion OK.')
+  console.log('Postes · 2 843 fiches, recherche assistée, bouton Comparer, groupe exact, synchronisation des sélections et déconnexion OK.')
  }finally{await browser.close()}
 })().catch(err=>{console.error(err.stack);process.exitCode=1});

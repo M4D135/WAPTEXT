@@ -249,7 +249,7 @@ const suites={
 
   t=await desk(browser);
   const {page}=t;
-  await page.evaluate(()=>{wxFiche.open(wxSource.current().hosts[0],'Résumé');dispatchEvent(new CustomEvent('wxPrefs',{detail:{disabled:['Traiter']}}))});
+  await page.evaluate(()=>{wxFiche.open(wxSource.current().hosts[0],'Résumé');dispatchEvent(new CustomEvent('wxPrefs',{detail:{disabled:['Traiter','Garanties']}}))});
   for(const q of ['#fcNote','#ntDue','#nav [data-go=Traiter]'])assert(await page.locator(q).isHidden(),q);
   assert.doesNotMatch(await t.text('#hostFacts'),/En prêt/);
   assert.equal(await page.evaluate(()=>wxGestes.of('host',wxSource.current().hosts[0]).some(g=>g.id==='note')),false);
