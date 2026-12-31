@@ -78,11 +78,6 @@
   })
  });
 
- // Une légende masquée nomme le tableau. L’étiquette ferait double emploi.
- function name(table,text){
-  if(!text||table.caption)return;
-  table.createCaption().append(el('span','wx-sr',text));table.removeAttribute('aria-label')
- }
  // Un tableau rendu par Rust reçoit le nom de sa rubrique et la portée de ses titres. La vue est
  // remplacée en entier : son compteur de sélection passe donc par l’annonce commune.
  let accounts='';
@@ -95,7 +90,8 @@
   }
   for(const table of root.querySelectorAll('table')){
    for(const th of table.querySelectorAll('th:not([scope])'))th.scope=th.closest('thead')?'col':'row';
-   if(!table.hasAttribute('aria-labelledby'))name(table,table.getAttribute('aria-label')||heading(table,root))
+   // Une étiquette, pas une légende masquée : le titre de la rubrique se copierait deux fois.
+   if(!table.caption&&!table.hasAttribute('aria-label')&&!table.hasAttribute('aria-labelledby'))table.setAttribute('aria-label',heading(table,root))
   }
  }
  // Le titre le plus proche avant le tableau, sans remonter hors de sa carte.
@@ -108,7 +104,10 @@
   }
   return title.textContent
  }
- for(const table of document.querySelectorAll('table[aria-label]'))name(table,table.getAttribute('aria-label'));
+ // Les grands tableaux de la page portent leur nom en légende masquée.
+ for(const table of document.querySelectorAll('table[aria-label]'))if(!table.caption){
+  table.createCaption().append(el('span','wx-sr',table.getAttribute('aria-label')));table.removeAttribute('aria-label')
+ }
  window.wxClavier=Object.freeze({rendered});
  document.head.append(el('style','',`
  #wxSkip{position:fixed;z-index:30000;top:8px;left:8px;padding:9px 15px;border-radius:9px;background:var(--wx-raised);color:var(--ink);border:2px solid var(--wx-accent);box-shadow:var(--wx-popup-shadow);font-weight:600;font-size:13px;text-decoration:none;transform:translateY(-250%)}

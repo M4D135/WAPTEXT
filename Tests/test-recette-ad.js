@@ -121,11 +121,7 @@ async function fenetre(browser,bin,html){
   statut:async()=>net(await page.locator('#status').textContent()),
   // Texte visible à partir du dernier titre donné.
   async bloc(titre,longueur=600){
-   // La légende d’un tableau, masquée à l’écran, répète le titre de sa rubrique.
-   const texte=net(await app.evaluate(n=>{
-    const lus=[...n.querySelectorAll('.wx-sr')];for(const m of lus)m.hidden=true;
-    const vu=n.innerText;for(const m of lus)m.hidden=false;return vu
-   })),debut=texte.toLowerCase().lastIndexOf(titre.toLowerCase());
+   const texte=net(await app.innerText()),debut=texte.toLowerCase().lastIndexOf(titre.toLowerCase());
    assert(debut>=0,'bloc absent : '+titre);return texte.slice(debut,debut+longueur)
   },
   lire:async cible=>net(await (typeof cible==='string'?app.locator(cible).first():cible).innerText()),
@@ -584,7 +580,7 @@ const scenarios={
   const relever=()=>s.clic('Lire l’état des contrôleurs');
   const choisir=async(...noms)=>{
    await s.deplier('Services et réplication entrante');
-   for(const nom of noms)await live.getByLabel(nom+'.wxdemo.local').check();
+   for(const nom of noms)await live.getByRole('checkbox',{name:nom+'.wxdemo.local'}).check();
    await live.locator('[name=confirmed]').check();
    await s.clic('Contrôler la sélection')
   };
