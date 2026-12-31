@@ -65,7 +65,7 @@ function bridge({local,remote,count}){
     const base=target===local?'C:':'\\\\'+target+'\\c$';
     const dir=action==='Cache'?'\\WXDEMOAPP\\wapt\\private\\cache':v.wxq?'\\WXQ\\WXLOGS':'\\WXDEMOAPP\\wapt\\log';
     if(action==='Service')return send({state:'Running',mode:'Auto',path:'C:\\WXDEMOAPP\\wapt\\waptservice.exe'});
-    if(action==='Cache'||action==='Journaux')return send({path:base+dir,files:[action==='Cache'?'exemple.wapt':v.wxq?'rapport.log':'waptservice.log'],summary:'Un fichier'});
+    if(action==='Cache'||action==='Journaux')return send({path:base+dir,rows:[{name:action==='Cache'?'exemple.wapt':v.wxq?'rapport.log':'waptservice.log',size:2048,at:Date.now()-60000}],count:1,bytes:2048,oldest:Date.now()-60000,unread:0});
     if(['OpenCache','OpenLogs','Share'].includes(action))return send({message:'Ouverture simulée.'});
    }
    window.rejects.push({action,op,target});return send({},false)
@@ -203,7 +203,7 @@ function bridge({local,remote,count}){
   assert(await page.isDisabled('#restart'));
   assert.equal(await page.textContent('#sharePath'),'C:\\');
   await go('Journaux');await dispatch('#readLogs','Journaux',local,{wxq:false});
-  assert.equal(await page.textContent('#logsFiles'),'waptservice.log');
+  assert.match(await page.textContent('#logsFiles'),/waptservice\.log/);
   await click('#logsWxq');await dispatch('#readLogs','Journaux',local,{wxq:true});
   assert.equal(await page.textContent('#logsPath'),'C:\\WXQ\\WXLOGS');
   await dispatch('#openLogs','OpenLogs',local,{wxq:true});

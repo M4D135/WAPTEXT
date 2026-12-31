@@ -106,7 +106,7 @@ const answers=list=>({lines:list.map(m=>'08:00:'+String((m.at-NOW)/1000).padStar
    const s=await start(browser,options);
    await s.page.evaluate(name=>{wxSource.selectTarget(wxSource.current().hosts.find(h=>h.fqdn===name));show('Ping')},A);await s.click('#startPing');
    await s.progress('Ping',answers(Array.from({length:60},(_,i)=>sample(i,i%17===9?null:8+(i*7)%23))));
-   assert.equal(await s.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,name);await s.shot(name);
+   assert.equal(await s.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&document.documentElement.scrollHeight<=innerHeight),true,name);await s.shot(name);
    await s.answer('Ping',{message:'Ping arrêté.'});await s.page.evaluate(()=>document.getElementById('pgBatch').scrollIntoView());await s.shot(name+'-bas');await s.end()
   }
  }finally{await browser.close()}

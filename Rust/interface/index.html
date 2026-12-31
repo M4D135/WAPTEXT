@@ -865,7 +865,7 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
     <div class="inset"><span class="caps">Exécutable du service</span><div class="path mono" id="servicePath">—</div></div>
     <div class="actions"><button class="soft" data-job="StartService" data-pc><i data-i="play"></i>Démarrer le service</button><button class="outline" data-job="RestartService" data-pc><i data-i="rotate"></i>Redémarrer le service</button></div>
    </div>
-   <div class="note warning"><i data-i="alert"></i>Vérifiez qu’aucune installation n’est en cours avant de redémarrer le service.</div>
+   <div class="note warning" id="svcNote"></div>
    <div id="hoursDesk" class="card">
     <div class="between"><div class="title-row"><span class="icon-box"><i data-i="history"></i></span><div><h2>Horaires de l’agent</h2><p>Une tâche sur chaque poste applique les créneaux, même lorsque ce PC est éteint.</p></div></div><span class="tag blue">Stratégie locale · DEV</span></div>
     <div class="between">
@@ -887,7 +887,7 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
      <div class="actions"><button data-job="Cache" data-pc><i data-i="rotate"></i>Analyser le cache</button><button class="outline" data-job="OpenCache" data-pc><i data-i="folder"></i>Ouvrir le dossier</button></div>
     </div>
     <div class="path mono" id="cachePath"></div>
-    <h3 id="cacheSummary">Jusqu’à 50 paquets récents</h3><pre class="panel-log" id="cacheFiles" tabindex="0">Aucune analyse lancée.</pre>
+    <div class="stack" id="cacheFiles"></div>
    </div>
   </section>
   <section class="page" id="Journaux" hidden>
@@ -895,7 +895,7 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
     <div class="segment" role="group" aria-label="Source des journaux"><button id="logsWapt" aria-pressed="true">Agent WAPT</button><button id="logsWxq" aria-pressed="false">Rapports WXQ</button></div>
     <div class="actions"><button id="readLogs" data-pc><i data-i="rotate"></i>Lister les fichiers</button><button class="outline" id="openLogs" data-pc><i data-i="folder"></i>Ouvrir le dossier</button></div>
     <div class="path mono" id="logsPath"></div>
-    <h3 id="logsSummary">Fichiers récents</h3><pre class="panel-log" id="logsFiles" tabindex="0">Aucune lecture lancée.</pre>
+    <div class="stack" id="logsFiles"></div>
    </div>
   </section>
   <section class="page" id="Supervision" hidden></section>
@@ -2675,15 +2675,14 @@ function updateChip(){
 }
 function resetName(){canRename=false;set('proposed','En attente de vérification');$('rename').disabled=true;window.wxPesto?.invalidate('Rename')}
 function resetOU(){canMove=false;set('oldOU','À rechercher');set('newOU','À déterminer');set('ouInfo','');$('move').disabled=true;window.wxPesto?.invalidate('Move')}
-function resetLogs(){set('logsPath','');set('logsSummary','Fichiers récents');set('logsFiles','Aucune lecture lancée.')}
 function updateTarget(){
  window.wxSource?.targetChanged?.();
- resetName();resetOU();resetLogs();resetLaps(true);window.wxAccess?.pageChanged();
+ resetName();resetOU();resetLaps(true);window.wxAccess?.pageChanged();
  const info=updateChip();
  $('site').value=info?info[1].toUpperCase():'';$('service').value=info?info[2]:'';$('newName').value='';window.wxPesto?.target()
  set('dns','Non vérifiée');set('latency','Non mesurée');hide('netWarning',true);
  for(const id of ['serviceState','serviceMode'])set(id,'À vérifier');
- set('servicePath','—');set('cachePath','');set('cacheSummary','Jusqu’à 50 paquets récents');set('cacheFiles','Aucune analyse lancée.');
+ set('servicePath','—');
 
  $('useIP').checked=!!ip();set('ipLabel',ip()?'Utiliser l’adresse WAPT · '+ip():'Aucune adresse IPv4 fournie par WAPT');
  const here=window.wxSource?.isLocal?.();
@@ -2801,10 +2800,7 @@ function setMode(value){
  manual=value;setChoice('autoMode','manualMode',value);hide('autoFields',value);hide('manualFields',!value);resetName();window.wxPesto?.mode()
 }
 function setLogs(value){
- wxq=value;setChoice('logsWapt','logsWxq',value);resetLogs()
-}
-function folderInfo(prefix,data){
- set(prefix+'Path',data.path);set(prefix+'Summary',data.summary);set(prefix+'Files',arr(data.files).join('\n')||'Aucun fichier trouvé.')
+ wxq=value;setChoice('logsWapt','logsWxq',value);window.wxMaintenance.draw()
 }
 // Avancement affiché par la page de la demande. La mesure d’un autre poste n’y entre pas.
 function advance(action,data){
@@ -2908,6 +2904,7 @@ function deliver(action,response,data,asked){
  if(action==='SaveViews'){try{window.wxDashboard?.viewsResult(response)}finally{sync()}return}
  if(action==='SavePins'){try{window.wxPins?.saved?.(response)}finally{sync()}return}
  if(action==='Api'||action==='ApiLogout'){try{window.wxSource?.result(response,asked)}finally{sync()}return}
+ if(action==='Restart')window.wxMaintenance.restarted(response,asked.context.since);
  try{
   if(!response.ok){
    const reason=response.error||'Opération impossible.',said=window.wxMessages?.shape(reason,'error').text||reason;
@@ -2937,10 +2934,9 @@ function deliver(action,response,data,asked){
     set('dns',data.DNS);set('latency',data.Ping);hide('netWarning',!data.Warning);set('netWarning',data.Warning);
     if(data.Warning)notice(data.Warning,'warn');break;
 
-   case 'Service':set('serviceState',data.state);set('serviceMode',data.mode);set('servicePath',data.path);break;
+   case 'Service':set('serviceState',data.state);set('serviceMode',data.mode);set('servicePath',data.path);window.wxMaintenance.read(action);break;
    case 'StartService':case 'RestartService':set('serviceState','À actualiser');set('agent','À actualiser');break;
-   case 'Cache':folderInfo('cache',data);break;
-   case 'Journaux':folderInfo('logs',data);break;
+   case 'Cache':case 'Journaux':window.wxMaintenance.read(action,data,asked.context.wxq);break;
    case 'Fleet':
     if(asked.context.text!==undefined&&asked.context.text!==val('fleetInput')){notice('La liste a changé pendant le bilan. Résultat écarté.','warn');break}
     if(data.warning)notice(data.warning,'warn');rows=arr(data.rows);drawFleet();set('fleetStats',rows.length+' postes · '+rows.filter(r=>r.status!=='OK').length+' à vérifier');break;
@@ -2969,10 +2965,10 @@ const handlers={
  startPing:()=>window.wxPing.start(),copyPing:()=>window.wxPing.copy(),
  copyInventory:()=>send('Copy',{text:inventory}),
  copyShare:()=>send('Copy',{text:$('sharePath').textContent}),
- restart:()=>send('Restart',{follow:check('follow')}),
- checkBoot(){show('Inventaire')},
+ restart:()=>send('Restart',{follow:check('follow')},{since:Date.now()}),
+ checkBoot:()=>window.wxMaintenance.boot(),
  logsWapt:()=>setLogs(false),logsWxq:()=>setLogs(true),
- readLogs:()=>send('Journaux',{wxq}),openLogs:()=>send('OpenLogs',{wxq}),
+ readLogs:()=>send('Journaux',{wxq},{wxq}),openLogs:()=>send('OpenLogs',{wxq}),
  copyLaps:()=>send('CopyLaps'),move:()=>window.wxPesto?.commit('Move'),
  autoMode:()=>setMode(false),manualMode:()=>setMode(true),
  findName:()=>window.wxPesto?.prepare('FindName'),
@@ -3058,6 +3054,7 @@ $('fleetInput').oninput=resetFleet;$('fleetFilter').oninput=$('anomalies').oncha
   $('hrsCreate').disabled=!!invalid;
   set('hrsExplain',invalid||(always?'Démarrage automatique. La tâche locale relance le service si nécessaire.':'Démarrage manuel piloté chaque minute. Hors plage, l’arrêt est différé tant que l’agent travaille ou que son état ne peut pas être vérifié. Une plage de nuit se termine le lendemain.'));
   payload=invalid?null:{release:rev,policy:{schema:1,mode:always?'always':'windows',windows:slots}};
+  window.dispatchEvent(new Event('wxHours'))
  }
  function render(){
   host.replaceChildren();hide('hrsPresets',always);

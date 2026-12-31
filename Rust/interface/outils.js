@@ -26,6 +26,24 @@
  const order=more=>{const h=record();return h&&{...more,uuid:h.uuid,revision:window.wxSource.current().revision}};
  // Lecture WAPT d’une fiche. Sans fiche sûre, rien ne part et la raison s’affiche.
  const sheet=op=>()=>{const h=record();if(h)return {op,arg:h.uuid,revision:window.wxSource.current().revision};notice(blocked(),'warn');return null};
+ // Relire ce que WAPT sait de la fiche. `done(data,raison)` ne sert que si le même poste est encore affiché.
+ function review(op,prompt,done){
+  const params=sheet(op)(),host=pc();if(!params)return;
+  send('Api',params,{direct:true,prompt,reply(r){
+   if(P.closed('Api',r))return;
+   if(host!==pc())return notice('La cible a changé pendant la lecture. Résultat écarté.','warn');
+   const why=r.ok?clean(r.data?.error):clean(r.error)||'Lecture interrompue.';
+   if(why)notice(why,'error');done(why?{}:r.data||{},why)
+  }})
+ }
+ function network(done){
+  const host=pc();if(!host){notice('Renseignez le poste en haut de la fenêtre.','warn');return}
+  send('Network',{target:host},{direct:true,prompt:'Test du réseau de '+host+'…',reply(r){
+   if(host!==pc())return;
+   const ping=r.ok?clean(r.data?.Ping)||'Sans réponse':'',why=r.ok?'':clean(r.error)||'Lecture interrompue.';
+   notice(why||'Ping de '+host+' : '+ping+'.',why?'error':'ok');done(ping,why)
+  }})
+ }
  const reach=h=>F.state(h?.reachable,'reach').text;
  const identity=h=>[['Poste',h?.name],['Nom DNS',h?.fqdn],['Dernier contact WAPT',when(h?.contact)],['Joignable au dernier relevé',h?reach(h):'']];
 
@@ -53,7 +71,7 @@
   body.append(line,P.list({caption:'Contrôle rapide de '+item.host.name,columns,rows:diff.rows}),marks,
    small('La marque et les lectures restent dans cette fenêtre jusqu’à sa fermeture.'))
  }
- P.add({id:'quickCheck',title:'Contrôle rapide',icon:'scan',feature:'quickCheck',action:'QuickCheck',label:'Lancer le contrôle',menu:true,
+ P.add({id:'quickCheck',title:'Contrôle rapide',icon:'scan',feature:'quickCheck',action:'QuickCheck',label:'Lancer le contrôle',menu:true,group:'Outils du poste',
   help:'Lit dans l’ordre la réponse au ping, le service WAPT, les disques, la mémoire, l’horloge et le dernier démarrage. Une lecture refusée reste inconnue.',
   words:['diagnostic','état','santé','ping','disque','mémoire','horloge'],
   done:data=>['Contrôle rapide · '+C.verdict(data).text+'.',C.verdict(data).state==='ok'?'ok':'warn'],
@@ -84,7 +102,7 @@
     columns:[{title:'Réseau visé',cell:r=>r[0]},{title:'Adresse de démarrage',cell:r=>r[1].join(', ')}]}):el('div','note warning','Adresses non lues. '+clean(data?.broadcastError)),
    small(Array.isArray(data?.relays)?data.relays.length?'Relais de réveil connectés : '+data.relays.join(', ')+'.':'Aucun relais de réveil connecté. Le serveur envoie lui-même.':'Relais de réveil non lus. '+clean(data?.relaysError))]
  }
- window.wxOutils=Object.freeze({graphics,routes,record,blocked,sheet});
+ window.wxOutils=Object.freeze({graphics,routes,record,blocked,review,network});
 
  const VERDICT={ok:'Bon',warn:'À vérifier',bad:'En défaut',info:'Relevé'};
  P.add({id:'protection',title:'Protection',icon:'shield',feature:'protection',action:'Protection',label:'Lire la protection',auto:false,
@@ -125,7 +143,7 @@
   }});
 
  // L’outil de Windows s’ouvre avec le seul nom du poste. Aucune identité ne passe par cette page.
- const remote=(id,action,title,icon,label,help,words,menu)=>P.add({id,title,icon,feature:id,help,words,menu,reads:false,
+ const remote=(id,action,title,icon,label,help,words,menu)=>P.add({id,title,icon,feature:id,help,words,menu,...(menu&&{group:'Outils du poste'}),reads:false,
   draw(_,body,p){
    const h=record();
    body.append(P.facts([...identity(h),['Utilisateur relevé',h?.user]]),bar(P.write(label,icon,()=>p.act(action,order()),{reason:blocked(),cls:''})))
@@ -167,14 +185,18 @@
   }});
  // Deux lectures indépendantes : le poste répond parfois avant que son agent recontacte le serveur.
  function reread(p){
-  const host=p.host,params=sheet('inventory')();if(!params)return;
-  const put=change=>{if(p.data&&p.host===host){after={...after?.host===host?after:{},host,...change};p.redraw()}};
-  send('Network',{target:host},{direct:true,prompt:'Relecture de '+host+'…',reply(r){put(r.ok?{ping:r.data?.Ping,pingAt:hour(Date.now())}:{ping:'',pingAt:clean(r.error)})}});
-  send('Api',params,{direct:true,quiet:true,reply(r){
-   if(P.closed('Api',r))return;
-   const why=r.ok?clean(r.data?.error):clean(r.error);put(why?{contact:'',contactAt:why}:{contact:r.data?.contact,contactAt:'lu à '+hour(Date.now())})
-  }})
+  const host=p.host,put=change=>{if(p.data&&p.host===host){after={...after?.host===host?after:{},host,...change};p.redraw()}};
+  if(!record())return notice(blocked(),'warn');
+  network((ping,why)=>put({ping,pingAt:why||hour(Date.now())}));
+  review('inventory','Dernier contact WAPT de '+host+'…',(data,why)=>put({contact:data.contact,contactAt:why||'lu à '+hour(Date.now())}))
  }
+
+ // Dans Actions à distance, une seule fiche cochée mène au même panneau. Rien ne part de là.
+ const single=()=>{const hosts=window.wxAdmin?.targets?.()||[];return hosts.length===1?hosts[0]:null};
+ const shortcut=button('Réveiller le poste…','power','outline',()=>{const h=single();if(h)P.open('wake',h)});
+ shortcut.type='button';shortcut.id='deployWake';$('deploiement').querySelector('.pa-hero .between').append(shortcut);
+ const offer=()=>{shortcut.hidden=!single()};offer();
+ for(const event of ['wxSelection','wxData','wxClear'])window.addEventListener(event,()=>queueMicrotask(offer));
 
  const scanned=trace('Dernière recherche demandée :');
  const waiting=r=>F.state(r.status,'update').tone==='run';

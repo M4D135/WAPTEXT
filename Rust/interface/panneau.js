@@ -18,7 +18,8 @@
   '.pn-facts>div{padding:9px 11px;border-radius:12px;background:var(--wx-soft);min-width:0}',
   '.pn-facts dt{font-size:12px;color:var(--secondary)}.pn-facts dd{margin:3px 0 0;font-weight:600;overflow-wrap:anywhere}',
   '.pn-facts small{display:block;font-weight:400}',
-  '.pn-list{overflow:auto;max-height:46vh;border:1px solid var(--line);border-radius:12px}',
+  // Le titre masqué du tableau reste dans sa boîte. Sinon il allonge la page et tout l’écran peut glisser.
+  '.pn-list{position:relative;overflow:auto;max-height:46vh;border:1px solid var(--line);border-radius:12px}.pn-list .tag{white-space:nowrap}',
   '.pn-list table{width:100%;border-collapse:collapse}.pn-list caption{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}',
   '.pn-list th{position:sticky;top:0;background:var(--wx-raised);text-align:left;font-size:12px}',
   '.pn-list th,.pn-list td{padding:8px 11px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}.pn-list tr:last-child td{border-bottom:0}',

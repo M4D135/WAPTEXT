@@ -152,6 +152,36 @@ fn remote_folder(
     .into())
 }
 
+/// Fichiers d’un dossier de l’agent, les plus récents d’abord. Une taille ou une date non lue reste absente,
+/// jamais zéro : `bytes` est alors un minimum et `unread` dit combien de fichiers manquent.
+#[cfg(any(windows, test))]
+fn listing(path: &std::path::Path, cache: bool, stop: Stop<'_>, fail: &dyn Fn(std::io::Error) -> String) -> Res<Value> {
+    const SHOWN: usize = 200;
+    let (mut bytes, mut unread, mut rows) = (0u64, 0u64, vec![]);
+    for entry in std::fs::read_dir(path).map_err(fail)? {
+        check(stop)?;
+        let entry = entry.map_err(fail)?;
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if cache && !cache::package(&name) {
+            continue;
+        }
+        let meta = entry.metadata().ok();
+        if meta.as_ref().is_some_and(|m| !m.is_file() || cache::redirected(m)) {
+            continue;
+        }
+        match &meta {
+            Some(m) => bytes += m.len(),
+            None => unread += 1,
+        }
+        let at = cache::ms(meta.as_ref().and_then(|m| m.modified().ok()));
+        rows.push((std::cmp::Reverse(at), name, meta.map(|m| m.len())));
+    }
+    rows.sort();
+    let (count, oldest) = (rows.len(), rows.iter().filter_map(|r| r.0 .0).min());
+    let rows = rows.into_iter().take(SHOWN).map(|(at, name, size)| json!({"name":safe(&name),"size":size,"at":at.0})).collect::<Vec<_>>();
+    Ok(json!({"path":path.to_string_lossy(),"rows":rows,"count":count,"bytes":bytes,"oldest":oldest,"unread":unread}))
+}
+
 #[cfg(windows)]
 mod smb {
     use super::*;
@@ -164,7 +194,6 @@ mod smb {
         },
     };
     use zeroize::Zeroizing;
-    const SHOWN: usize = 200;
     const BAD: &str = "Partage SMB inaccessible. Vérifiez le réseau et vos droits.";
     fn connect(share: &str, cred: Cred<'_>) -> Res<()> {
         if let Some((login, password)) = cred {
@@ -308,67 +337,7 @@ mod smb {
         open(&share_root(name, cred)?)
     }
     fn read(path: &str, cache: bool, stop: Stop<'_>) -> Res<Value> {
-        let (mut total, mut count, mut oldest) = (0u64, 0u64, None);
-        let mut latest = std::collections::BTreeSet::new();
-        for entry in fs::read_dir(path).map_err(|e| io_error(path, e))? {
-            check(stop)?;
-            let entry = entry.map_err(|e| io_error(path, e))?;
-            let filename = entry.file_name().to_string_lossy().into_owned();
-            if cache && !cache::package(&filename) {
-                continue;
-            }
-            let md = entry.metadata().map_err(|e| io_error(path, e))?;
-            if !md.is_file() || redirected(&md) {
-                continue;
-            }
-            count += 1;
-            total += md.len();
-            let at = md.modified().map_err(|e| io_error(path, e))?;
-            oldest = Some(oldest.map_or(at, |o| at.min(o)));
-            latest.insert((std::cmp::Reverse(at), filename, md.len()));
-            if latest.len() > SHOWN {
-                latest.pop_last();
-            }
-        }
-        let kind = if cache {
-            "paquet(s) .wapt"
-        } else {
-            "fichier(s)"
-        };
-        let suffix = if count > SHOWN as u64 {
-            format!("  ·  {SHOWN} plus récents affichés")
-        } else {
-            String::new()
-        };
-        let summary = format!(
-            "{count} {kind}  ·  {:.2} Mio{suffix}",
-            total as f64 / 1048576.
-        );
-        // Valeurs brutes pour trier dans la page. Le texte reste celui des versions précédentes.
-        let rows = latest
-            .iter()
-            .map(|(when, name, size)| json!({"name":safe(name),"size":size,"at":cache::ms(Some(when.0))}))
-            .collect::<Vec<_>>();
-        let files = latest
-            .into_iter()
-            .map(|(when, name, size)| {
-                format!(
-                    "{}  ·  {:.1} Kio  ·  {}",
-                    when.0
-                        .duration_since(std::time::UNIX_EPOCH)
-                        .ok()
-                        .and_then(|d| OffsetDateTime::from_unix_timestamp(
-                            i64::try_from(d.as_secs()).ok()?
-                        )
-                        .ok())
-                        .map(stamp)
-                        .unwrap_or_else(|| DASH.into()),
-                    size as f64 / 1024.,
-                    safe(&name)
-                )
-            })
-            .collect::<Vec<_>>();
-        Ok(json!({"path":path,"summary":summary,"files":files,"rows":rows,"count":count,"bytes":total,"oldest":cache::ms(oldest)}))
+        listing(std::path::Path::new(path), cache, stop, &|e| io_error(path, e))
     }
     /// Le dossier est retrouvé segment par segment avant la lecture, puis avant chaque vidage.
     pub(super) fn purge(name: &str, cred: Cred<'_>, seen: &Value, stop: Stop<'_>) -> Res<Value> {
@@ -470,6 +439,33 @@ pub(super) fn modify(c: &dyn Cim, action: &str, stop: Stop<'_>) -> Res<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// Dossier jetable : un lien, un sous-dossier et un fichier d’un autre genre s’y trouvent aussi.
+    #[cfg(unix)]
+    #[test]
+    fn un_dossier_se_lit_sans_suivre_de_lien_ni_inventer_de_taille() {
+        let dir = std::env::temp_dir().join(format!("wx-lecture-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("dossier.wapt")).unwrap();
+        for (name, size) in [("a.wapt", 10), ("b.wapt", 0), ("notes.txt", 5)] {
+            std::fs::write(dir.join(name), vec![0; size]).unwrap();
+        }
+        std::os::unix::fs::symlink(dir.join("a.wapt"), dir.join("lien.wapt")).unwrap();
+        let read = |cache| listing(&dir, cache, &|| false, &|e| e.to_string()).unwrap();
+        let v = read(true);
+        assert_eq!((v["count"].clone(), v["bytes"].clone(), v["unread"].clone()), (json!(2), json!(10), json!(0)));
+        let size = |n: &str| v["rows"].as_array().unwrap().iter().find(|r| r["name"] == n).map(|r| r["size"].clone());
+        assert_eq!((size("a.wapt"), size("b.wapt"), size("lien.wapt")), (Some(json!(10)), Some(json!(0)), None));
+        assert!(v["oldest"].as_u64().unwrap() > 1_600_000_000_000 && v["rows"][0]["at"].is_u64());
+        assert_eq!(read(false)["count"], 3);
+        assert!(listing(&dir, true, &|| true, &|e| e.to_string()).is_err());
+        for i in 0..205 {
+            std::fs::write(dir.join(format!("p{i}.wapt")), b"x").unwrap();
+        }
+        let v = read(true);
+        assert_eq!((v["count"].clone(), v["rows"].as_array().unwrap().len(), v["bytes"].clone()), (json!(207), 200, json!(215)));
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert!(listing(&dir, true, &|| false, &|_| "Dossier absent.".into()).unwrap_err() == "Dossier absent.");
+    }
     #[test]
     fn local_paths_do_not_require_service_or_share() {
         let cache = folders(true, false);

@@ -147,16 +147,21 @@
  $('accountBtn').setAttribute('aria-label','Comptes et accès par usage');
  function showUsage(){
   choice.hidden=!remember.firstChild.checked;submit.disabled=!!assignment(scope())&&choice.hidden;
-  if(assignment(scope())){
-   context.textContent='Ce groupe de tâches utilise un profil dédié. Pour revenir à un compte temporaire, sélectionnez « Reprendre le compte commun » dans la barre du poste puis cliquez sur « Utiliser ».'
-  }else context.textContent=choice.hidden?'Compte commun temporaire pour les outils Windows et l’annuaire de cette fenêtre, sauf si un profil dédié est déjà affecté. La connexion WAPT reste indépendante.':'Windows vérifiera les identifiants avant de les enregistrer dans votre profil. Les droits sur chaque ressource restent nécessaires.'
+  const own=!!assignment(scope()),snap=window.wxSource?.current();
+  context.textContent=own?'Ce groupe de tâches utilise un profil dédié. Pour revenir à un compte temporaire, sélectionnez « Reprendre le compte commun » dans la barre du poste puis cliquez sur « Utiliser ».':
+   choice.hidden?'':'Windows vérifiera les identifiants avant de les enregistrer dans votre profil. Les droits sur chaque ressource restent nécessaires.';
+  context.hidden=!context.textContent;
+  // Deux connexions sans lien : ce qui est saisi ici ne touche jamais celle de WAPT.
+  sides.replaceChildren(window.wxPanneau.facts([
+   ['Cette fenêtre · Windows et annuaire',own?'Profil dédié à cet usage':choice.hidden?'Compte commun temporaire':'Profil enregistré','Sert aux outils Windows et à l’annuaire'+(choice.hidden?', jusqu’à la fermeture de WAPTEXT.':'.')],
+   ['Connexion WAPT',snap?.user||'Non connectée','Indépendante. Rien ne change ici.']]))
  }
  remember.firstChild.onchange=showUsage;
  const submit=cmd('accessSubmit','Se connecter','shield','gradient',authorize);
  const cancel=cmd('accessCancel','Annuler','','outline',()=>dialog.close());
- const context=el('p');
+ const context=el('p'),sides=el('div');sides.id='accessSides';
  dialog.append(box('dialog-content stack',box('title-row',box('icon-box',icon('windows')),node('h2','accessHeading','','Compte d’assistance Windows')),
-  context,field('Compte du domaine',user),field('Mot de passe',password),remember,choice,
+  sides,context,field('Compte du domaine',user),field('Mot de passe',password),remember,choice,
   el('div','ac-protect','Sans mémorisation, le compte reste actif dans cette fenêtre. Si vous cochez la case, Windows chiffre le mot de passe dans votre profil avec DPAPI. Utilisez cette option uniquement sur un poste de confiance.'),
   issue,box('actions',submit,cancel)));
  document.body.append(dialog);

@@ -1957,4 +1957,123 @@ mod tests {
         );
         assert_eq!(ldap["error"], "Fonction désactivée dans la configuration.");
     }
+
+    /// Chaque case de la Boîte à outils coupe sa demande, d’où qu’elle vienne. Deux fonctions sont livrées éteintes.
+    #[cfg(not(windows))]
+    #[test]
+    fn les_cases_de_la_boite_a_outils_coupent_leurs_demandes() {
+        let api = |op: &str| json!({"action":"Api","op":op,"arg":"x"});
+        let admin = |op: &str| json!({"action":"Admin","op":op,"uuid":"x"});
+        let act = |name: &str| json!({"action":name,"target":"PC-1"});
+        let mut host = Controller::new(Path::new("."), Launch::default());
+        host.started = true;
+        let mut ask = |off: Value, v: &Value| {
+            host.disabled = off;
+            demande(&mut host, v.clone())["error"] == OFF
+        };
+        for (request, page, key) in [
+            (act("QuickCheck"), "Toolbox", "quickCheck"),
+            (act("Protection"), "Toolbox", "protection"),
+            (act("Profiles"), "Toolbox", "oldProfiles"),
+            (act("Crashes"), "Toolbox", "crashes"),
+            (act("RemoteAssist"), "Toolbox", "remoteAssist"),
+            (act("RemoteDesktop"), "Toolbox", "remoteDesktop"),
+            (act("PingBatch"), "Ping", "pingBatch"),
+            (act("PurgeCache"), "Cache", "cachePurge"),
+            (api("wakeInfo"), "wakeInfo", "wakeInfo"),
+            (admin("wake"), "Toolbox", "wake"),
+            (admin("wuaScan"), "Toolbox", "wuaScan"),
+            (admin("removeHost"), "Toolbox", "removeHost"),
+            (admin("HostCopy"), "Toolbox", "removeHost"),
+        ] {
+            assert!(ask(json!([page]), &request) && ask(json!([key]), &request), "{request}");
+            assert!(!ask(json!([]), &request), "{request}");
+            let resting = ask(prefs::switched_off(&json!({})), &request);
+            assert_eq!(resting, prefs::OPTIONAL.contains(&key), "{request}");
+        }
+        // La page tient la même liste de fonctions livrées éteintes.
+        let page = include_str!("../interface/features.js");
+        let list = page.split("/*facultatif*/").nth(1).expect("liste de la page");
+        let list = list.trim_end_matches(';');
+        assert_eq!(serde_json::from_str::<Vec<String>>(list).unwrap(), prefs::OPTIONAL);
+    }
+
+    /// D’une demande à sa relecture, avec un serveur fictif : question, refus d’un mauvais nom, annulation, un seul envoi.
+    #[cfg(not(windows))]
+    #[test]
+    fn un_retrait_passe_par_la_copie_le_nom_recopie_et_un_seul_envoi() {
+        use crate::http::essai::{client, Reponse};
+        const SERVEUR: &str = "https://alpha.exemple.invalid";
+        const A: &str = "4C4C4544-0042-3010-8051-B4C04F4A3132";
+        let Some(dossier) = crate::master::dossier_portable(
+            "controller::tests::un_retrait_passe_par_la_copie_le_nom_recopie_et_un_seul_envoi",
+            r#"{"format":"WAPTEXT-Master-2"}"#,
+        ) else {
+            return;
+        };
+        crate::profile::save(SERVEUR, "").unwrap();
+        let retraits = std::sync::Arc::new(std::sync::Mutex::new(0));
+        let compte = retraits.clone();
+        let serveur = client(move |chemin, _| {
+            let mut n = compte.lock().unwrap();
+            if chemin == "/api/v3/hosts_delete" {
+                *n += 1;
+            }
+            Reponse::ok(match chemin.starts_with("/api/v1/hosts?") && *n == 0 {
+                true => json!([{"uuid":A,"computer_name":"PC-A","computer_fqdn":"pc-a.wxdemo.local",
+                    "reachable":"","last_seen_on":"2020-01-02T08:00:00"}]),
+                false => json!([]),
+            })
+        });
+        let mut host = Controller::new(Path::new("."), Launch::default());
+        host.started = true;
+        host.disabled = json!([]);
+        host.session = crate::admin::Session::opened(SERVEUR, "pilote").relier(serveur);
+        let parc = demande(&mut host, json!({"action":"Api","op":"hosts"}));
+        assert_eq!(parc["ok"], true, "{parc}");
+        let v = |op: &str| json!({"action":"Admin","op":op,"uuid":A,"revision":parc["data"]["revision"]});
+        let ask = |host: &mut Controller, v: Value| demande(host, v);
+        let sent = || *retraits.lock().unwrap();
+        // Sans copie, aucune question ne s’affiche.
+        assert!(string(&ask(&mut host, v("removeHost"))["error"]).contains("copie de cette fiche"));
+        crate::directory::banc::fichiers::choisir(Some(dossier.join("fiche.json")));
+        let copy = ask(&mut host, v("HostCopy"));
+        assert_eq!(copy["ok"], true, "{copy}");
+        let decide = |host: &mut Controller, approved: bool, typed: &str| {
+            let q = demande(host, v("removeHost"));
+            assert_eq!((&q["action"], &q["data"]["challenge"]), (&json!("Confirmation"), &json!("PC-A")), "{q}");
+            assert!(string(&q["data"]["question"]).contains(A) && q["data"]["effects"].as_array().unwrap().len() > 1, "{q}");
+            demande(host, json!({"action":"Decision","token":q["data"]["token"],"approved":approved,"challenge":typed}))
+        };
+        for (approved, typed) in [(false, "PC-A"), (true, "PC-B"), (true, "")] {
+            let r = decide(&mut host, approved, typed);
+            assert_eq!((&r["ok"], &r["effect"], sent()), (&json!(false), &json!("none"), 0), "{typed} {r}");
+        }
+        let r = decide(&mut host, true, "PC-A");
+        assert_eq!((&r["data"]["verified"], sent()), (&json!(true), 1), "{r}");
+        // La copie ne sert qu’une fois : un second retrait n’atteint pas le serveur.
+        assert_eq!(ask(&mut host, v("removeHost"))["ok"], false);
+        assert_eq!(sent(), 1);
+    }
+
+    /// Le vidage du cache nomme l’inventaire affiché. Rien de plus ne part de la page.
+    #[cfg(not(windows))]
+    #[test]
+    fn le_vidage_du_cache_garde_seulement_l_inventaire_confirme() {
+        let mut host = Controller::new(Path::new("."), Launch::default());
+        host.started = true;
+        host.disabled = json!([]);
+        let seen = json!({"path":r"\\PC-1\c$\WXDEMOAPP\wapt\private\cache","count":2,"bytes":2097152});
+        let ask = |seen: Value| json!({"action":"PurgeCache","target":"PC-1","seen":seen,"autre":"*"});
+        let q = demande(&mut host, ask(seen.clone()));
+        assert!(string(&q["data"]["question"]).contains("2 paquets, 2,0 Mio"), "{q}");
+        let kept = &host.pending.as_ref().unwrap().request;
+        assert_eq!(kept, &json!({"action":"PurgeCache","target":"PC-1","seen":seen}));
+        let r = demande(&mut host, json!({"action":"Decision","token":q["data"]["token"],"approved":false}));
+        assert_eq!((&r["ok"], &r["effect"]), (&json!(false), &json!("none")));
+        for bad in [json!(null), json!({"path":r"\\PC-2\c$\WXDEMOAPP\wapt\cache","count":2,"bytes":5})] {
+            let r = demande(&mut host, ask(bad));
+            assert!(string(&r["error"]).contains("Rien n’a été supprimé"), "{r}");
+        }
+    }
 }

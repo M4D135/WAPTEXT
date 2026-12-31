@@ -607,6 +607,27 @@ mod tests {
             assert_eq!(result.get("graphics"), (*kind == "Materiel").then_some(&cards));
         }
     }
+    /// Une clé USB suit les volumes fixes, sans fausse alerte. Un lecteur vide reste signalé.
+    #[test]
+    fn volumes_amovibles() {
+        struct Volumes;
+        impl Cim for Volumes {
+            fn invoke(&self, _: Method<'_>) -> Res<u32> {
+                panic!("lecture uniquement")
+            }
+            fn query(&self, q: &str, _: usize) -> Res<Vec<Row>> {
+                assert!(!q.contains("LogicalDisk") || q.contains("DriveType=2"));
+                let full = [("Size", "10000000000"), ("FreeSpace", "512")];
+                let volume = |id, kind, space: &[(&'static str, &'static str)]| row(&[&[("DeviceID", id), ("DriveType", kind)], space].concat());
+                Ok(if q.contains("LogicalDisk") { vec![volume("E:", "2", &full), volume("F:", "2", &[]), volume("C:", "3", &full)] } else { vec![] })
+            }
+        }
+        let v = run(&Volumes, &Row::default(), &Row::default(), "Disques").unwrap();
+        let lines = v["text"].as_str().unwrap().lines().filter(|l| l.contains(":  ·")).collect::<Vec<_>>();
+        assert!(lines[0].starts_with("C:") && lines[0].ends_with("Espace faible"), "{lines:?}");
+        assert!(lines[1].starts_with("E:  ·  Amovible") && !lines[1].contains("Espace faible"), "{lines:?}");
+        assert_eq!(lines[2], "F:  ·  Amovible  ·  Lecteur vide ou protégé");
+    }
     #[test]
     fn hotfix_dates() {
         assert_eq!(fix_date("20240503"), fix_date("3/5/2024"));

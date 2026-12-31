@@ -37,10 +37,10 @@ const {start}=require('./natif-lectures');
   const row=page.locator('#machineTable tbody tr').first(),menu=page.locator('#wxMenu');
   const sent=()=>page.evaluate(()=>natif.calls.length),before=await sent();
   await row.click({button:'right'});await t.shot('Menu-poste');
-  // Le menu et le registre donnent la même liste, dans le même ordre. Les gestes moins courants restent dans l’écran.
+  // Le menu et le registre donnent la même liste, dans le même ordre, sans les gestes gardés pour la Boîte à outils.
   const listed=await page.evaluate(()=>[...document.querySelectorAll('#wxMenu button')].map(b=>b.dataset.command));
   assert.deepEqual(listed,await page.evaluate(()=>wxGestes.of('host',wxSource.current().hosts[0]).filter(g=>g.menu).map(g=>g.id)));
-  assert.deepEqual(await page.locator('#wxMenu .cx-group').allTextContents(),['Outils du poste','Annuaire et assistance','Contrôler et intervenir']);
+  assert.deepEqual(await page.locator('#wxMenu .cx-group').allTextContents(),['Outils du poste','Annuaire et assistance']);
   await page.keyboard.press('Escape');assert(await menu.isHidden());
   // Une fonction coupée disparaît du menu et des autres entrées.
   await page.evaluate(()=>dispatchEvent(new CustomEvent('wxPrefs',{detail:{disabled:['Ping','repair']}})));

@@ -405,6 +405,9 @@ pub(super) fn restart(
             );
         }
     }
+    // Le retour du réseau et le démarrage de Windows sont deux constats. L’un ne prouve pas l’autre.
+    let back = crate::clock::utc().unix_timestamp() * 1000;
+    let returned = |message: &str| json!({"verified":false,"message":message,"back":back});
     status(
         progress,
         "Retour réseau observé. Vérification du démarrage Windows…",
@@ -414,23 +417,19 @@ pub(super) fn restart(
     );
     for i in 0..3 {
         if stop() || i > 0 && !sleep(Duration::from_secs(4), stop) {
-            return Ok(unproven(
-                "Suivi interrompu après le retour réseau. Démarrage Windows à vérifier.",
-            ));
+            return Ok(returned("Suivi interrompu après le retour réseau. Démarrage Windows à vérifier."));
         }
         if let Ok(Some(now)) = with_session(name, cred, stop, false, |c| {
             Ok(identity(c, name)?.0.time("LastBootUpTime"))
         }) {
             if now > previous {
                 return Ok(
-                    json!({"message":format!("Retour réseau et redémarrage Windows confirmés. Dernier démarrage le {}.",stamp(now))}),
+                    json!({"message":format!("Retour réseau et redémarrage Windows confirmés. Dernier démarrage le {}.",stamp(now)),"back":back}),
                 );
             }
         }
     }
-    Ok(unproven(
-        "Retour réseau observé. Nouveau démarrage Windows non confirmé. Vérifiez la fiche du poste.",
-    ))
+    Ok(returned("Retour réseau observé. Nouveau démarrage Windows non confirmé. Vérifiez la fiche du poste."))
 }
 /// Demande acceptée dont le redémarrage n’est pas constaté.
 fn unproven(message: &str) -> Value {

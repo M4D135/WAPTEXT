@@ -141,6 +141,14 @@ const LOST={state:'unknown',text:'Accès WMI refusé',values:{}};
   await t.click('#wakeRead');await t.answer('Network',{DNS:'192.0.2.1',Ping:'4 ms',Warning:''});await t.answer('inventory',{},{ok:false,error:'Accès refusé par WAPT (403).'});await settle();
   assert.match(await card('wake'),/RÉPONSE AU PING 4 ms/i);assert.match(await card('wake'),/DERNIER CONTACT WAPT – Accès refusé par WAPT \(403\)\./i);
   assert.equal((await t.calls('wake')).length,2);await t.shot('reveil');
+  // Actions à distance mène au même panneau, pour une seule fiche cochée. Rien ne part du raccourci.
+  const boxes=page.locator('#machineTable tbody input[type=checkbox]'),short=page.locator('#deployWake'),far=()=>page.evaluate(()=>show('deploiement')),fleet=()=>page.evaluate(()=>show('Postes'));
+  await far();assert(await short.isHidden(),'Aucun poste coché');
+  await fleet();await boxes.nth(1).check();await far();await settle();assert(await short.isVisible());await t.shot('reveil-raccourci');
+  await short.click();await settle();assert.equal(await page.inputValue('#target'),B);assert(await page.locator('#pn-wake').isVisible());
+  await t.answer('wakeInfo',{uuid:'00000000-0000-4000-8000-000000000002',broadcast:{},relays:[]});await settle();assert.equal((await t.calls('wake')).length,2);
+  await fleet();await boxes.nth(2).check();await far();await settle();assert(await short.isHidden(),'Deux postes cochés');
+  await fleet();await boxes.nth(1).uncheck();await boxes.nth(2).uncheck();await settle();
 
   // Recherche Windows Update : une demande, jamais de succès présumé. Un refus du serveur affiche un tiret.
   const SCAN={question:'Demander à PC-LAB-0001 de chercher les correctifs Windows ? Nom DNS : '+A+'.',label:'Demander la recherche',effects:['L’agent reçoit une demande.'],untouched:['Aucun correctif ne s’installe.']};
@@ -201,7 +209,7 @@ const LOST={state:'unknown',text:'Accès WMI refusé',values:{}};
   for(const [name,options] of [['petit-sombre',{viewport:{width:900,height:600},theme:'dark',style:{theme:'dark'}}],['petit-clair',{viewport:{width:900,height:600}}],['grand-sombre',{viewport:{width:1366,height:768},theme:'dark',style:{theme:'dark'}}]]){
    const s=await start(browser,options),go=id=>s.page.evaluate(([id,name])=>wxPanneau.open(id,wxSource.current().hosts.find(h=>h.fqdn===name)),[id,A]);
    await go('quickCheck');await s.answer('QuickCheck',check({clock:LOST,service:{state:'bad',text:'Arrêté · Automatique'}}));await s.click('[data-lire=quickCheck]');await s.answer('QuickCheck',check());await s.shot('controle-'+name);
-   assert.equal(await s.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,name);
+   assert.equal(await s.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&document.documentElement.scrollHeight<=innerHeight),true,name);
    await go('wake');await s.answer('wakeInfo',{uuid,broadcast:{'192.0.2.255':['02:00:00:00:00:01']},relays:['PC-LAB-0009']});await s.shot('reveil-'+name);await s.end()
   }
  }finally{await browser.close()}

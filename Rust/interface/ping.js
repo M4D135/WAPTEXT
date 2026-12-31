@@ -59,16 +59,10 @@
  wakeText.append(wakeTitle,el('p','','Compare les adresses de l’inventaire à celles que le serveur WAPT utiliserait pour réveiller ce poste.'));
  wakeHead.append(wakeText,wakeBar);wake.append(wakeHead,wakeBody);
  let routes=null;
- function askWake(){
-  const params=O.sheet('wakeInfo')(),host=pc();if(!params)return;
-  send('Api',params,{direct:true,prompt:'Lecture des adresses de réveil de '+host+'…',reply(r){
-   if(P.closed('Api',r))return;
-   const why=r.ok?clean(r.data?.error):clean(r.error)||'Lecture interrompue.';
-   if(host!==pc())return notice('La cible a changé pendant la lecture. Résultat écarté.','warn');
-   if(why)return notice(why,'error');
-   routes={at:Date.now(),data:r.data};drawWake();notice('Adresses de réveil lues.','ok')
-  }})
- }
+ const askWake=()=>O.review('wakeInfo','Lecture des adresses de réveil de '+pc()+'…',(data,why)=>{
+  if(why)return;
+  routes={at:Date.now(),data};drawWake();notice('Adresses de réveil lues.','ok')
+ });
  function drawWake(){
   const h=O.record(),why=O.blocked(),read=button('Lire auprès du serveur','scan','soft',()=>{if(!locked())askWake()}),had=document.activeElement?.id;
   read.type='button';read.id='pgWakeRead';if(why){read.disabled=true;read.dataset.why=why}
