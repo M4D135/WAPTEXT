@@ -4,8 +4,9 @@
  // Un doublon, un homonyme ou un type inattendu se voit toujours. Rien n’est choisi à la place du technicien.
  const list=v=>Array.isArray(v)?v:[];
  // Marques invisibles des tableurs et des messageries, espaces insécables ramenées à une espace.
- const tidy=v=>(typeof v==='string'?v:'').replace(/[\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g,'').replace(/[^\S\t\n]+/g,' ').trim();
- const fold=v=>tidy(v).normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
+ const plain=/^[!-~]+(?: [!-~]+)*$/;
+ const tidy=v=>typeof v!=='string'?'':plain.test(v)?v:v.replace(/[\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g,'').replace(/[^\S\t\n]+/g,' ').trim();
+ const fold=v=>{const s=tidy(v);return (plain.test(s)?s:s.normalize('NFD').replace(/\p{M}/gu,'')).toLowerCase()};
  const plural=(n,one,many=one+'s')=>n.toLocaleString('fr-FR')+' '+(n<2?one:many);
  const HEADERS=new Set(['nom','compte','comptes','login','identifiant','utilisateur','poste','postes','ordinateur','machine','nom du poste','nom de la machine','nom complet','computer','computername','computer_name','computer_fqdn','hostname','fqdn','dns','name','user','username','samaccountname','userprincipalname','guid','objectguid','sid','dn','distinguishedname','upn','mail','email','e-mail']);
  const PAIRS={'"':'"','\'':'\'','«':'»','“':'”','‘':'’'};
