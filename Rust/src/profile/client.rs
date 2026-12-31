@@ -7,7 +7,7 @@ use std::{
     path::{Path, PathBuf},
     sync::Mutex,
 };
-const ABSENT: &str = "Aucun client détecté";
+pub(super) const ABSENT: &str = "Aucun client détecté";
 const DENIED: &str = "Accès refusé";
 const REFUSED: &str = "Chemin local non conforme";
 const CHANGED: &str =

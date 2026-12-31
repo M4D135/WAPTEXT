@@ -226,6 +226,8 @@ kbd{margin-left:auto;font:600 11px Consolas,monospace;padding:3px 5px;border:1px
 #apiOpen.is-online{color:#007361;background:#e1fbf2;border-color:#94e1c8}
 #apiOpen.is-online .light{background:#05ad81;box-shadow:0 0 0 3px #0295691b}
 #apiOpen:hover{filter:brightness(.965)}
+#apiOpen .cn-badge{display:grid;text-align:left;line-height:1.25;min-width:0}
+#apiOpen small{font-size:10.5px;font-weight:500;color:inherit;opacity:.86}
 #accountBtn{max-width:20%}
 .avatar{background:#e8f1ff;color:#1855a8;border-radius:50%}
 #accountBtn small{line-height:1.1}
@@ -296,7 +298,7 @@ body #dashboard .db-version-keys{gap:3px 11px}
 #quickRows button svg{color:var(--blue)}
 #searchBox{width:min(560px,92vw)}
 main[inert] #deploiement .danger{display:none}
-#apiDialog{width:min(506px,calc(100vw - 32px));overflow:auto}
+#apiDialog{width:min(548px,calc(100vw - 32px));overflow:auto}
 #apiDialog .dialog-content{gap:15px}
 #apiDialog .inset{overflow-wrap:anywhere;min-width:0}
 #apiDialog .fields{display:flex;flex-direction:column;gap:12px}
@@ -337,7 +339,40 @@ main[inert] #deploiement .danger{display:none}
 #apiDialog #apiForget{margin-right:auto}
 #apiDialog .dialog-content .apiSteps{border-bottom:1px solid #dfe7ef;padding-bottom:13px}
 #apiDialog #tlsInfo{font-size:12px;line-height:1.48}
-#apiDialog details[open] + #apiFields + #apiMsg{margin-top:0}
+#cnSteps{list-style:none;margin:0;padding:0;counter-reset:cn}
+#cnSteps>li{counter-increment:cn;position:relative;min-width:0;padding:0 0 15px 36px}
+#cnSteps>li:last-child{padding-bottom:0}
+#cnSteps>li:before{content:counter(cn);position:absolute;left:0;top:0;width:24px;height:24px;display:grid;place-items:center;border:1px solid var(--line);border-radius:50%;font-size:12px;font-weight:650;color:var(--secondary);background:var(--surface)}
+#cnSteps>li:not(:last-child):after{content:'';position:absolute;left:12px;top:29px;bottom:5px;width:1px;background:var(--line)}
+#cnSteps>li[data-state=done]:before{color:var(--teal);border-color:currentColor}
+#cnSteps>li[data-state=now]:before{color:#fff;background:#1a5fd8;border-color:#1a5fd8}
+#cnSteps>li[data-state=fix]:before{color:#fff;background:#b02a41;border-color:#b02a41}
+.cn-title{display:flex;align-items:center;gap:10px;min-height:24px}
+#apiDialog .cn-title button{min-height:24px;padding:1px 6px;margin-left:-6px;font-size:13.5px;color:var(--secondary)}
+#cnSteps>li[aria-current] .cn-title button{color:var(--ink)}
+.cn-title button:disabled{opacity:1}
+.cn-title small{margin-left:auto;font-size:11.5px}
+#cnSteps>li[data-state=now] .cn-title small{color:var(--blue);font-weight:600}
+#cnSteps>li[data-state=fix] .cn-title small{color:var(--danger);font-weight:600}
+#cnSteps>li>.cn-title~:not([hidden]){margin-top:9px}
+#cnSteps small{line-height:1.5;overflow-wrap:anywhere}
+#cnSteps>li>small,#apiName>small,.cn-card small,.cn-test span,.cn-test small{display:block}
+#apiName .actions{margin-top:9px;justify-content:space-between}
+#apiName .actions:not(:has(>:not([hidden]))){display:none}
+#apiName .actions button,.cn-card button,#cnClient button,#apiHelp button{min-height:32px;padding:6px 10px;font-size:12px}
+.cn-test{margin-top:7px;padding-left:9px;border-left:3px solid var(--line);font-size:12px;line-height:1.5;overflow-wrap:anywhere}
+.cn-test.is-ok{border-color:var(--teal)}.cn-test.is-bad{border-color:var(--danger)}
+#cnFound{display:grid;gap:9px}
+.cn-card{display:grid;gap:3px;padding:11px 13px;border:1px solid var(--line);border-radius:11px;min-width:0}
+.cn-card .mono{font-size:12.5px}
+.cn-card .actions{margin-top:6px}
+#cnFound .cn-note{color:var(--wx-warn,#975200)}
+#apiHelp{display:grid;gap:9px;padding:11px 13px;border:1px solid var(--line);border-left:3px solid var(--blue);border-radius:10px;font-size:12.5px}
+:is(#apiHelp,#cnFound):focus{outline:none}
+#apiHelp,#apiMsg,#logsText{scroll-margin-bottom:92px}
+#apiHelp p{line-height:1.5}
+#apiHelp:has(#cnActions:empty) #cnActions,#cnWhy:empty{display:none}
+#cnWait{font-variant-numeric:tabular-nums;color:var(--ink);font-weight:600}
 #apiDialog #apiFields{margin:0}
 #apiDialog #apiSubmit{padding-inline:20px}
 #apiDialog #apiFields input{min-width:0}
@@ -365,8 +400,10 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
  nav{padding-inline:10px}nav h2{height:1px;margin:9px 0;font-size:0;background:#cdd8e9}nav h2:first-child{display:none}
  nav button{padding:6px;justify-content:center;min-height:33px}nav button svg{width:18px;height:18px}#native{padding-inline:0}
 }
+@media(min-width:1281px) and (max-width:1420px){#finder{min-width:230px}}
+@media(max-width:1280px){#apiState .wide{display:none}}
 @media(max-width:830px){#finder kbd{display:none}#apiOpen{padding-inline:10px}.target-wrap{flex:1}}
-@media(max-width:715px){:root{--pad:13px;--side:56px}nav{padding-inline:6px}#finder,#apiOpen{flex:none;padding:9px;width:36px;height:36px}#finder span,#apiBadge{display:none}.page-head p{font-size:12px}#viewsBar .segment button{font-size:12px;padding:6px 8px}.target-wrap{min-width:0}.target-wrap svg{display:none}#homeLinks{grid-template-columns:1fr}}
+@media(max-width:715px){:root{--pad:13px;--side:56px}nav{padding-inline:6px}#finder,#apiOpen{flex:none;padding:9px;width:36px;height:36px}#finder span,#apiOpen .cn-badge{display:none}.page-head p{font-size:12px}#viewsBar .segment button{font-size:12px;padding:6px 8px}.target-wrap{min-width:0}.target-wrap svg{display:none}#homeLinks{grid-template-columns:1fr}}
 @media(max-width:510px){#autoLabel{margin-left:auto}#viewsBar button svg{display:none}#accountBtn{padding:0}header{gap:5px}.target-wrap{padding:0 6px}body #dashboard .db-metric{padding:10px 8px;min-height:86px}}
 
 
@@ -674,7 +711,7 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
  <button class="quickSearch" id="finder" aria-label="Recherche rapide" title="Rechercher un poste ou un outil (Ctrl K)"><i data-i="scan"></i><span>Recherche rapide</span><kbd>Ctrl K</kbd></button>
  <label class="target-wrap"><i data-i="monitor"></i><input id="target" aria-label="Poste cible" type="text" maxlength="253" spellcheck="false" autocomplete="off" placeholder="Poste cible ou nom DNS"><span id="targetInfo"></span></label>
  <button id="openLots" data-go="Lots" title="Lots et vagues" aria-label="Lots et vagues"><i data-i="list"></i><span class="wide">Lot</span><strong id="openLotsCount">0</strong></button>
- <button class="outline" id="apiOpen" aria-label="Connexion WAPT" title="Gérer la connexion au serveur WAPT"><span class="light"></span><span id="apiBadge">Connexion WAPT</span></button>
+ <button class="outline" id="apiOpen" aria-label="Connexion WAPT" title="Gérer la connexion au serveur WAPT"><span class="light"></span><span class="cn-badge"><span id="apiBadge">Connexion WAPT</span><small id="apiState"></small></span></button>
  <button id="accountBtn" data-go="Compte" title="Gérer les comptes"><span class="avatar" id="avatar"><i data-i="user"></i></span><span class="text-ellipsis"><small>Compte commun</small><span class="text-ellipsis" id="active">Session Windows</span></span><i data-i="down"></i></button>
 </header>
 <main id="main">
@@ -1034,7 +1071,13 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
 </dialog>
 <dialog id="apiDialog" aria-labelledby="apiTitle"><div class="dialog-content stack">
    <div class="between"><div class="title-row"><span class="icon-box"><i data-i="fleet"></i></span><h2 id="apiTitle">Connexion WAPT</h2></div><button id="closeApi" class="square link" aria-label="Fermer"><i data-i="close"></i></button></div>
-   <div class="inset" id="apiName"><span class="caps">Serveur WAPT · HTTPS</span><div id="apiServer" class="value mono"></div><small id="apiSource"></small></div>
+   <ol id="cnSteps">
+   <li id="cnStep1"><div class="cn-title"><button class="link" type="button">Serveur trouvé</button><small></small></div>
+   <div class="inset" id="apiName"><span class="caps">Serveur WAPT · HTTPS</span><div id="apiServer" class="value mono"></div><small id="apiSource"></small><small id="cnOrigin"></small>
+    <div id="cnTest" role="status"></div>
+    <div class="actions"><button id="apiTest" class="outline" type="button">Tester la lecture</button><button id="cnMore" class="link" type="button" aria-expanded="false" aria-controls="cnFound" hidden></button></div></div>
+   <div id="cnClient" hidden></div>
+   <div id="cnFound" tabindex="-1" hidden></div>
    <details class="apiSteps" id="tlsSettings" hidden><summary>Serveur et certificat</summary>
     <div class="fields">
     <label>Adresse HTTPS du serveur<input id="tlsServer" type="text" spellcheck="false" autocomplete="off" placeholder="https://wapt.exemple.invalid"></label>
@@ -1044,11 +1087,15 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
     <label>Certificat personnel de signature WAPT · Facultatif<input id="tlsPersonal" readonly placeholder="\\serveur\partage\signature.crt ou lecteur réseau"></label>
     <div class="actions tlsbuttons"><button id="personalPick" class="outline">Choisir le certificat…</button><button id="personalCheck" class="outline">Tester l’accès</button><button id="personalClear" class="link">Retirer</button></div>
     <small id="personalState" role="status"></small>
-    <div class="actions tlsbuttons"><button id="tlsDiscover" class="outline">Relire WAPT</button><button id="tlsSave" class="gradient">Enregistrer et détecter</button></div>
+    <div class="actions tlsbuttons"><button id="tlsDiscover" class="outline">Relire WAPT</button><button id="tlsTest" class="outline" type="button">Tester la lecture</button><button id="tlsSave" class="gradient">Enregistrer et détecter</button></div>
+    <div id="cnTyped" role="status"></div>
     </div>
-   </details>
-   <div class="fields" id="apiFields">
+   </details></li>
+   <li id="cnStep2"><div class="cn-title"><button class="link" type="button">Mode de connexion</button><small></small></div>
     <div id="apiModeBar" role="group" aria-label="Mode de connexion" hidden><button id="apiSso" aria-pressed="true">Session Windows</button><button id="apiManual" aria-pressed="false">Mot de passe</button></div>
+    <small id="cnMode" hidden></small></li>
+   <li id="cnStep3"><div class="cn-title"><button class="link" type="button">Connexion</button><small></small></div>
+   <div class="fields" id="apiFields">
     <label><span id="apiUserLabel">Compte WAPT</span><input id="apiUser" spellcheck="false" maxlength="255" autocomplete="off" placeholder="Identifiant WAPT"></label>
     <div class="fields" id="apiSecret">
     <label>Mot de passe<input id="apiPass" type="password" autocomplete="off" placeholder="Mot de passe du serveur"></label>
@@ -1056,7 +1103,10 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
     <label class="check"><input type="checkbox" id="apiRemember">Mémoriser ce compte pour ce serveur dans mon profil Windows</label>
     </div>
    </div>
+   <small id="cnCert" hidden></small></li>
+   </ol>
    <p id="apiMsg" role="status"></p>
+   <div id="apiHelp" tabindex="-1" hidden><p id="cnWhy"></p><span id="cnWait" role="timer" hidden></span><div class="actions" id="cnActions"></div></div>
    <details class="apiSteps" id="logPane"><summary><span>Diagnostic et journaux</span><small>Export TXT</small></summary>
     <div class="fields">
     <small>Les 500 derniers événements indiquent l’étape, la durée et les codes d’erreur. L’export exclut les identifiants, les chemins et les données du parc.</small>

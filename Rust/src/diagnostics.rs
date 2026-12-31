@@ -25,6 +25,7 @@ const PHASES: &[&str] = &[
     "software",
     "updates",
     "server",
+    "server_test",
     "report",
     "logout",
     "session",

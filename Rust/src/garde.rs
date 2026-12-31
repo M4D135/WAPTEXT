@@ -91,6 +91,8 @@ const ADMIN: &[&str] = &[
     "Certificate",
     "PersonalCertificate",
     "DiscoverTLS",
+    // Un GET sans compte, sans cookie et sans enregistrement.
+    "TestServer",
     "Capabilities",
     "Acl",
     "AclFile",
@@ -103,6 +105,8 @@ const ADMIN: &[&str] = &[
     "CampaignPreview",
     "CampaignRead",
     "CampaignClose",
+    // Relire l’issue d’envois déjà partis. Oublier leurs reçus est refusé.
+    "SendsRead",
 ];
 
 const CONSOLE: &[&str] = &[
@@ -185,8 +189,20 @@ const STUDIO: &[(&str, &[&str])] = &[
     (
         "Operations",
         &[
-            "open", "previous", "next", "filter", "all", "pending", "reviewed", "reopen",
+            "open",
+            "previous",
+            "next",
+            "filter",
+            "all",
+            "pending",
+            "reviewed",
+            "reopen",
             "export",
+            // Journal des interventions. Sa durée et son effacement sont refusés.
+            "journalFamily",
+            "journalPrevious",
+            "journalNext",
+            "journalExport",
         ],
     ),
     // Thème, volet, graphiques, filtres et widgets. Un profil importé ne

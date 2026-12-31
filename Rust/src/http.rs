@@ -18,7 +18,10 @@ use ureq::{
     Agent, Body,
 };
 use zeroize::Zeroizing;
+pub(crate) mod cause;
+mod reach;
 mod sso;
+pub(crate) use reach::reach;
 use sso::{Challenge, Login};
 type Result<T> = std::result::Result<T, String>;
 const TLS:&str="HTTPS · Échec de validation TLS. Vérifiez le nom du serveur, sa chaîne de confiance, les certificats et l’heure du poste.";
@@ -27,6 +30,7 @@ const COOKIE:&str="Connexion acceptée, mais aucun cookie de session exploitable
 const LOGIN: &str = "Connexion · Réponse d’authentification WAPT incomplète ou refusée.";
 const VERSION: &str =
     "Écriture bloquée. Le serveur doit confirmer la version Enterprise 2.6.1 compatible.";
+const NO_ROOT: &str = "Aucune autorité de confiance. Indiquez le fichier CA du serveur.";
 const MAX: u64 = 128 * 1024 * 1024;
 #[cfg(windows)]
 const KERB:&str="Kerberos · Windows ne peut pas authentifier le service HTTP de ce serveur. Vérifiez la session du domaine, le VPN et le nom DNS complet.";
@@ -43,12 +47,7 @@ fn observed(phase: &str, start: Instant, code: u16) {
 fn classified(err: ureq::Error) -> String {
     // Seules des catégories constantes sortent du transport. Aucun message
     // de la pile TLS, du serveur, de SSPI ou du partage n'est enregistré.
-    let tls = match &err {
-        ureq::Error::Rustls(e) => Some(e),
-        ureq::Error::Io(e) => e.get_ref().and_then(|e| e.downcast_ref::<rustls::Error>()),
-        _ => None,
-    };
-    if let Some(rustls::Error::InvalidCertificate(issue)) = tls {
+    if let Some(issue) = cause::certificate(&err) {
         use rustls::CertificateError::*;
         let (state,reason)=match issue{
             NotValidForName|NotValidForNameContext{..}=>("name_mismatch","HTTPS · Le certificat TLS ne couvre pas le nom DNS demandé. Vérifiez le nom complet du serveur."),
@@ -107,7 +106,7 @@ fn roots(pem: &[u8]) -> Result<RootCerts> {
         chain(pem)?
     };
     if list.is_empty() {
-        return Err("Aucune autorité de confiance. Indiquez le fichier CA du serveur.".into());
+        return Err(NO_ROOT.into());
     }
     Ok(RootCerts::new_with_certs(&list))
 }
@@ -125,6 +124,7 @@ fn agent(roots: RootCerts, identity: Option<ClientCert>) -> Agent {
         .user_agent("WAPTEXT/3.1")
         .timeout_connect(Some(Duration::from_secs(12)))
         .timeout_global(Some(Duration::from_secs(105)))
+        .middleware(cause::watch)
         .build()
         .into()
 }
@@ -666,7 +666,11 @@ impl Drop for Client {
     }
 }
 #[cfg(test)]
+mod cause_tests;
+#[cfg(test)]
 pub(crate) mod essai;
+#[cfg(test)]
+pub(crate) mod recette;
 #[cfg(test)]
 mod sso_tests;
 #[cfg(test)]

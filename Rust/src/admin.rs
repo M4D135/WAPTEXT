@@ -40,6 +40,8 @@ mod campaign;
 mod direct;
 #[cfg(any(windows, test))]
 mod lecture;
+#[cfg(all(test, not(windows)))]
+mod opening_tests;
 mod receipts;
 mod task_signature;
 use crate::controller::Ecran;
@@ -182,6 +184,33 @@ pub fn init_info() -> Value {
 /// Seul refus qui ferme la session. Un profil illisible un instant la laisse ouverte.
 pub(crate) const PROFILE_CHANGED: &str =
     "Le profil ou le certificat HTTPS a changé. Reconnectez-vous.";
+const NO_SERVER: &str =
+    "Aucun serveur détecté. Ouvrez « Serveur et certificat » pour configurer WAPTEXT.";
+/// Ce que la page peut proposer après une ouverture refusée. Une cause inconnue
+/// n’ajoute rien : le message reste seul et aucune action n’est inventée.
+#[cfg(any(windows, test))]
+fn explain(reply: &mut Value, error: &str, sso: bool) {
+    use crate::http::cause;
+    let seen = cause::opening(error, sso);
+    let why = match error {
+        NO_SERVER => cause::Cause::of("missing"),
+        PROFILE_CHANGED => cause::Cause::of("profile"),
+        // Le profil et le fichier CA sont contrôlés sur ce poste, sans le serveur.
+        _ => match profile::cause(error) {
+            "" => seen,
+            local => cause::Cause::of(local),
+        },
+    };
+    if !why.code.is_empty() {
+        reply["cause"] = json!(why.code);
+    }
+    if !why.issue.is_empty() {
+        reply["issue"] = json!(why.issue);
+    }
+    if let Some(seconds) = why.wait {
+        reply["retryAfter"] = json!(seconds);
+    }
+}
 /// Session déjà ouverte sur le profil enregistré, sans serveur ni réseau.
 #[cfg(all(test, not(windows)))]
 impl Session {
@@ -301,7 +330,7 @@ impl Session {
             config = profile::init()?;
             self.server = string(&config["server"]).trim_end_matches('/').to_owned();
             if self.server.is_empty() {
-                return Err("Aucun serveur détecté. Ouvrez « Serveur et certificat » pour configurer WAPTEXT.".into());
+                return Err(NO_SERVER.into());
             }
             self.windows_user = user();
             self.seal = profile::snapshot()?;
@@ -323,7 +352,8 @@ impl Session {
                 if input["sso"] == true || input["server"] != self.server {
                     return Err("Profil incompatible avec la demande.".into());
                 }
-                input["password"] = json!(native::password(&self.server, string(&input["user"]))?);
+                input["password"] = json!(native::password(&self.server, string(&input["user"]))
+                    .inspect_err(|_| crate::http::cause::mark("password"))?);
             }
         } else if op != "probe" {
             self.identity()?;
@@ -705,6 +735,12 @@ impl Session {
             "LogsExport" => return crate::diagnostics::export(),
             "LogsFolder" => return crate::diagnostics::reveal(),
             "CheckPersonal" => return profile::check_personal(string(&v["personal"])),
+            // Lecture publique d’une adresse. La session et le profil restent intacts.
+            "TestServer" => {
+                let (server, pem) =
+                    profile::trust(string(&v["server"]), string(&v["certificate"]))?;
+                return crate::http::reach(&server, &pem);
+            }
             "Certificate" | "PersonalCertificate" | "SetupTLS" | "DiscoverTLS" => {
                 if !self.user.is_empty() {
                     return Err("Déconnectez-vous avant de modifier le profil.".into());
@@ -889,6 +925,7 @@ impl Session {
             "PersonalCertificate" => "signature",
             "SetupTLS" => "profile",
             "Certificate" => "ca",
+            "TestServer" => "server_test",
             "reports" => "report",
             "tracking" | "tasks" | "agentUsers" => "host",
             "CampaignPreview" | "CampaignRead" | "CampaignPrepare" | "Deploy" | "DeployConfirm" => {
@@ -913,6 +950,11 @@ impl Session {
     ) -> String {
         let inventory =
             v["action"] == "Api" && matches!(string(&v["op"]), "connect" | "hosts" | "apply");
+        let opening = v["action"] == "Api" && matches!(string(&v["op"]), "connect" | "probe");
+        let sso = v["sso"] == true;
+        let op = string(&v["op"]).to_owned();
+        let listing = v["servers"] == true && matches!(op.as_str(), "probe" | "DiscoverTLS");
+        crate::http::cause::forget();
         let action = string(&v["action"]).to_owned();
         // Un arrêt déjà demandé pour cette opération reste acquis.
         let _ = flag.compare_exchange(0, 1, Ordering::SeqCst, Ordering::SeqCst);
@@ -960,14 +1002,14 @@ impl Session {
         if closed {
             *self = Default::default()
         }
-        match result {
+        let mut reply = match result {
             Ok(mut data) => {
                 if inventory && !closed && data["hosts"].is_array() && data["error"].is_null() {
                     if let Some(local) = metrics() {
                         data["supervisionBridge"] = local;
                     }
                 }
-                json!({"ok":true,"action":action,"data":data,"closed":closed}).to_string()
+                json!({"ok":true,"action":action,"data":data,"closed":closed})
             }
             Err(e) => {
                 if action == "Api" {
@@ -977,9 +1019,24 @@ impl Session {
                 if let Some(next) = crate::effects::next(&e) {
                     reply["next"] = json!(next);
                 }
-                crate::effects::stamp(reply.to_string(), effect)
+                if let Some(effect) = effect {
+                    reply["effect"] = json!(effect.key());
+                }
+                if opening && !interrupted {
+                    explain(&mut reply, &e, sso);
+                }
+                reply
             }
+        };
+        // La page distingue ainsi une ouverture de toute autre lecture WAPT.
+        if opening {
+            reply["op"] = json!(op);
         }
+        // Les réglages trouvés aident autant après un échec qu’après une réussite.
+        if listing {
+            reply["servers"] = profile::servers();
+        }
+        reply.to_string()
     }
 }
 #[cfg(test)]

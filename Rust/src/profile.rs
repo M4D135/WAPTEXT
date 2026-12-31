@@ -19,6 +19,17 @@ const BAD_PERSONAL: &str = "Certificat personnel invalide ou expiré. Sélection
 const SHARE_ERROR: &str = "Certificat inaccessible. Vérifiez le partage réseau, le lecteur mappé, le VPN et les droits de lecture du compte Windows.";
 const PICK_REQUIRED: &str =
     "Sélectionnez ce certificat avec le bouton Parcourir, ou relancez la détection WAPT.";
+const NO_CERT: &str =
+    "Certificat public introuvable ou inaccessible. Vérifiez le chemin et vos droits de lecture.";
+const NOT_DIRECT: &str = "Choisissez le certificat public directement, sans lien ni raccourci.";
+const NOT_VALID: &str = "Aucun certificat HTTPS actuellement valide dans ce fichier.";
+const NO_PROFILE: &str = "Profil Windows local indisponible.";
+const NO_FOLDER: &str = "Dossier du profil WAPTEXT inaccessible.";
+const NO_READ: &str = "Lecture du fichier de configuration ou du certificat impossible.";
+const NOT_SAVED: &str =
+    "Impossible d’enregistrer le profil WAPTEXT dans le dossier utilisateur.";
+const TO_CONFIRM: &str =
+    "Vérifiez et enregistrez l’adresse du serveur fournie par la configuration portable.";
 const PERSONAL_KEY: &str = "personal_certificate_path";
 // Les chaînes reçues de WebView ne sont jamais des autorisations de lecture.
 // Chaque boîte Windows ne valide qu’un fichier, pour un usage précis.
@@ -42,12 +53,12 @@ fn local() -> Result<PathBuf, String> {
     // dans son propre processus fournit son dossier.
     #[cfg(all(test, not(target_os = "linux")))]
     if !crate::master::isolated() {
-        return Err("Profil Windows local indisponible.".into());
+        return Err(NO_PROFILE.into());
     }
     env::var_os("LOCALAPPDATA")
         .map(PathBuf::from)
         .filter(|p| p.is_absolute() && p.to_str().is_some_and(|s| path_ok(s, false)))
-        .ok_or_else(|| "Profil Windows local indisponible.".into())
+        .ok_or_else(|| NO_PROFILE.into())
 }
 
 pub fn config() -> Result<PathBuf, String> {
@@ -71,13 +82,26 @@ pub fn config() -> Result<PathBuf, String> {
                 }
             }
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => (),
-            Err(_) => return Err("Dossier du profil WAPTEXT inaccessible.".into()),
+            Err(_) => return Err(NO_FOLDER.into()),
         }
     }
     Ok(path)
 }
 
 pub(crate) mod client;
+mod servers;
+pub(crate) use servers::servers;
+
+/// Cause d’un refus local, reconnue par les seuls messages constants de ce
+/// module. Un message inconnu reste sans cause, donc sans action proposée.
+pub(crate) fn cause(error: &str) -> &'static str {
+    match error {
+        BAD_CERT | SHARE_ERROR | PICK_REQUIRED | NO_CERT | NOT_DIRECT | NOT_VALID => "ca",
+        MODIFIED | NO_PROFILE | NO_FOLDER | NO_READ | NOT_SAVED => "profile",
+        TO_CONFIRM => "missing",
+        _ => "",
+    }
+}
 
 pub fn exe() -> Result<PathBuf, String> {
     client::detect()
@@ -109,8 +133,7 @@ fn read_bounded(file: &Path) -> io::Result<Vec<u8>> {
 }
 
 fn read_local(file: &Path) -> Result<Vec<u8>, String> {
-    read_bounded(file)
-        .map_err(|_| "Lecture du fichier de configuration ou du certificat impossible.".into())
+    read_bounded(file).map_err(|_| NO_READ.into())
 }
 
 fn valid_domain(host: &str) -> bool {
@@ -381,24 +404,27 @@ pub(crate) fn remember_choice(kind: &str, path: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// Les deux fichiers de WAPT, dans leur ordre de priorité.
+fn files(bin: Option<&Path>) -> [(&'static str, Option<PathBuf>); 2] {
+    let console = local().ok();
+    [
+        (
+            "Console WAPT",
+            console.map(|base| base.join("waptconsole").join("waptconsole.ini")),
+        ),
+        ("Agent WAPT", bin.map(|b| b.with_file_name("wapt-get.ini"))),
+    ]
+}
+fn read_source(title: &str, path: &Path) -> Result<Fields, String> {
+    let mut fields = parse(&read_local(path)?)?;
+    fields.insert("source".into(), title.into());
+    Ok(fields)
+}
 fn sources() -> Vec<Fields> {
-    let mut sources = Vec::new();
-    if let Ok(base) = local() {
-        if let Ok(mut c) =
-            read_local(&base.join("waptconsole").join("waptconsole.ini")).and_then(|b| parse(&b))
-        {
-            c.insert("source".into(), "Console WAPT".into());
-            sources.push(c);
-        }
-    }
-    if let Ok(bin) = exe() {
-        if let Ok(mut agent) =
-            read_local(&bin.with_file_name("wapt-get.ini")).and_then(|b| parse(&b))
-        {
-            agent.insert("source".into(), "Agent WAPT".into());
-            sources.push(agent);
-        }
-    }
+    let mut sources: Vec<_> = files(exe().ok().as_deref())
+        .into_iter()
+        .filter_map(|(title, path)| read_source(title, &path?).ok())
+        .collect();
     if sources.is_empty() {
         if let Some(server) = crate::master::server() {
             sources.push(Fields::from([
@@ -600,7 +626,7 @@ fn normalize_cert(raw: &[u8]) -> Result<Vec<u8>, String> {
         }
     }
     if !valid {
-        return Err("Aucun certificat HTTPS actuellement valide dans ce fichier.".into());
+        return Err(NOT_VALID.into());
     }
     Ok(normalized)
 }
@@ -650,11 +676,7 @@ fn read_public<T>(
     }
     let record =
         |status| crate::diagnostics::event(phase, status, start.elapsed().as_millis(), None);
-    let bad = if network {
-        SHARE_ERROR
-    } else {
-        "Certificat public introuvable ou inaccessible. Vérifiez le chemin et vos droits de lecture."
-    };
+    let bad = if network { SHARE_ERROR } else { NO_CERT };
     let failure = |e: io::Error| {
         let win32 = cfg!(windows).then(|| e.raw_os_error()).flatten();
         crate::diagnostics::event(
@@ -677,7 +699,7 @@ fn read_public<T>(
     let redirected = info.is_symlink();
     if redirected || !info.is_file() {
         record("invalid");
-        return Err("Choisissez le certificat public directement, sans lien ni raccourci.".into());
+        return Err(NOT_DIRECT.into());
     }
     let raw = read_bounded(Path::new(path)).map_err(failure)?;
     let result = validate(&raw);
@@ -712,7 +734,7 @@ fn render(server: &str, certificate: &str, extra: &Fields) -> String {
 }
 
 pub(crate) fn atomic_write(path: &Path, bytes: &[u8]) -> Result<(), String> {
-    let msg = "Impossible d’enregistrer le profil WAPTEXT dans le dossier utilisateur.";
+    let msg = NOT_SAVED;
     let dir = path.parent().ok_or(msg)?;
     fs::create_dir_all(dir).map_err(|_| msg)?;
     let id = SystemTime::now()
@@ -853,7 +875,7 @@ pub fn init() -> Result<Value, String> {
     match detected(&options) {
         Some((server, certificate, source)) => {
             if source == "Configuration externe" && crate::master::portable_active() {
-                return Err("Vérifiez et enregistrez l’adresse du serveur fournie par la configuration portable.".into());
+                return Err(TO_CONFIRM.into());
             }
             if !approved(server, certificate, "verify_cert", &options, None) {
                 return Err(PICK_REQUIRED.into());
@@ -874,6 +896,34 @@ pub fn save_with_personal(
     personal: &str,
 ) -> Result<Value, String> {
     save_manual(server, certificate, Some(personal))
+}
+
+/// Adresse et autorités d’un test de lecture. Mêmes autorisations de fichier que
+/// l’enregistrement, mais rien n’est copié ni écrit.
+pub(crate) fn trust(server: &str, certificate: &str) -> Result<(String, Vec<u8>), String> {
+    let server = https(server)?;
+    let mut trusted = sources();
+    if let Ok(raw) = config().and_then(|path| read_local(&path)) {
+        if checked(&raw).is_ok() {
+            trusted.push(parse(&raw)?);
+        }
+    }
+    let choice = CHOSEN.lock().map_err(|_| PICK_REQUIRED)?[0].clone();
+    if !approved(
+        &server,
+        certificate,
+        "verify_cert",
+        &trusted,
+        choice.as_deref(),
+    ) {
+        return Err(PICK_REQUIRED.into());
+    }
+    let pem = if certificate.is_empty() {
+        vec![]
+    } else {
+        read_public(certificate, false, normalize_cert)?
+    };
+    Ok((server, pem))
 }
 
 fn save_manual(server: &str, certificate: &str, signer: Option<&str>) -> Result<Value, String> {

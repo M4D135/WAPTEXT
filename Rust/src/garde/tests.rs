@@ -39,6 +39,9 @@ const REFUSED_ADMIN: &[&str] = &[
     "PermissionsApply",
     "ImagingPrepare",
     "ImagingConfirm",
+    // Un reçu oublié permettrait de renvoyer la même demande.
+    "SendsPurge",
+    "SendsPurgeConfirm",
 ];
 const REFUSED_STUDIO: &[(&str, &[&str])] = &[
     (
@@ -100,6 +103,10 @@ const REFUSED_STUDIO: &[(&str, &[&str])] = &[
     ("Pack", &["applyPortable"]),
     ("Entreprise", &["confirm"]),
     ("Lieux", &["applyPlaces"]),
+    (
+        "Operations",
+        &["journalKeep", "journalErase", "journalApply"],
+    ),
 ];
 // Une partie de ces demandes passe. Leur condition a son propre essai.
 const CONDITIONAL: &[&str] = &["Api", "Admin", "Studio", "RepairHost", "Console", "UseAccount"];
