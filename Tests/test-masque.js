@@ -253,6 +253,8 @@ function hote(options){
   await s.masquer();await s.reprendre();assert.equal(await s.page.locator('#searchBox').isVisible(),false);
   await s.page.locator('#wxTheme').click();assert(await s.page.locator('#wxThemeMenu').isVisible());
   await s.masquer();await s.reprendre();assert.equal(await s.page.locator('#wxThemeMenu').isVisible(),false);
+  await s.aller('Postes');await s.page.locator('#machines tbody tr').first().click({button:'right'});assert(await s.page.locator('#wxMenu').isVisible());
+  await s.masquer();await s.reprendre();assert.equal(await s.page.locator('#wxMenu').isVisible(),false);
   await s.page.evaluate(()=>wxTracking.open([{...wxSource.current().hosts[0],package:'demo-archive'}]));await s.prete();
   await s.masquer();await s.vider();await s.page.evaluate(()=>document.querySelector('#trackRefresh').click());await s.prete();
   assert((await s.noms()).some(op=>['tasks','tracking'].includes(op)),'la lecture suivie doit continuer');
@@ -317,7 +319,7 @@ function hote(options){
   assert.match(await s.statut(),/Terminé/);
   // Une projection en plein écran reste affichée. Le délai repart à la sortie.
   await s.page.evaluate(()=>{Object.defineProperty(document,'fullscreenElement',{configurable:true,get:()=>document.body})});
-  await s.page.clock.fastForward(60*MINUTE);await s.leve();
+  await s.page.clock.fastForward(60*MINUTE);await s.leve();await s.page.clock.fastForward(3*MINUTE);await s.leve();
   await s.page.evaluate(()=>{delete document.fullscreenElement;document.dispatchEvent(new Event('fullscreenchange'))});
   await s.page.clock.fastForward(4.8*MINUTE);await s.leve();await s.page.clock.fastForward(5*MINUTE);await s.couvert();await s.passer(560);await s.reprendre();
   // Un enregistrement refusé remet l’ancien choix et l’ancien délai.
