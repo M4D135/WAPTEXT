@@ -499,7 +499,10 @@ impl<'a> Controller<'a> {
         let mut recovery = None;
         if action == "Decision" {
             let Some(mut p) = self.pending.take() else {
-                return response("Decision", Err("Aucune opération en attente.".into()));
+                return response(
+                    "Decision",
+                    Err("Aucune opération en attente de confirmation. Relisez l’état avant de recommencer.".into()),
+                );
             };
             action = string(&p.request["action"]).into();
             recovery = p.recovery.take();

@@ -183,7 +183,7 @@ fn revision(items: &[&Value]) -> u64 {
 fn rows(v: Value) -> Result<Vec<Value>, String> {
     match v {
         Value::Array(a) if a.iter().all(Value::is_object) => Ok(a),
-        _ => Err("Réponse WADS incomplète. Aucun envoi autorisé.".into()),
+        _ => Err("Réponse WADS incomplète. Relisez l’état dans WADS.".into()),
     }
 }
 fn records(api: &mut Api) -> Result<Vec<Value>, String> {

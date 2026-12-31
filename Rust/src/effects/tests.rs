@@ -438,3 +438,32 @@ fn la_suite_utile_vient_des_messages_du_controleur() {
         assert_eq!(next(reason), family, "{reason}");
     }
 }
+
+#[test]
+fn la_page_connait_les_memes_ecritures_etats_et_suites() {
+    const PAGE: &str = include_str!("../../interface/messages.js");
+    let block = |start: &str, end: &str| {
+        let rest = PAGE.split_once(start).expect(start).1;
+        rest.split_once(end).expect(end).0
+    };
+    // Une écriture absente de la page y perdrait sa phrase et son état.
+    let table = block("const writes={", "};");
+    let mut named: Vec<_> = table.split(":'").collect();
+    named.pop();
+    let mut named: Vec<_> = named
+        .iter()
+        .filter_map(|part| part.rsplit(|c: char| !c.is_ascii_alphanumeric()).next())
+        .collect();
+    let mut known: Vec<_> = ACCOUNT.into_iter().chain(HOST).chain(SERVER).collect();
+    named.sort_unstable();
+    known.sort_unstable();
+    assert_eq!(named, known);
+    let states = block("const states={", "};");
+    for effect in [Effect::None, Effect::Refused, Effect::Partial, Effect::Uncertain] {
+        assert!(states.contains(&format!("{}:[", effect.key())), "{}", effect.key());
+    }
+    let steps = block("const steps={", "\n };");
+    for family in ["feature", "connect", "plan", "account", "reload", "read"] {
+        assert!(steps.contains(&format!("\n  {family}:")), "{family}");
+    }
+}

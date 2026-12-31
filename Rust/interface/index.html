@@ -816,7 +816,7 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
     <p id="followHelp" hidden>Deux pertes puis deux réponses consécutives sont attendues. Le suivi se termine au plus tard après 2 min pour la coupure puis 7 min pour le retour.</p>
     <div class="actions"><button class="danger" id="restart" data-pc><i data-i="power"></i>Redémarrer…</button><button class="outline" id="checkBoot" data-pc><i data-i="history"></i>Dernier démarrage connu de WAPT</button></div>
    </div>
-   <div class="card"><h3>Suivi de la demande</h3><p id="rebootStatus">Aucune commande envoyée.</p></div>
+   <div class="card"><h3>Suivi de la demande</h3><p id="rebootStatus">Aucune demande suivie.</p></div>
   </section>
   <section class="page" id="Service" hidden>
    <div class="card">
@@ -1191,7 +1191,7 @@ for(const [id,[section,label,img]] of Object.entries(pages)){
 const bridge=window.chrome?.webview;
 let pending='',external=false,page='',initialTarget='',initialIP='',active='',accounts=[];
 let canMove=false,canRename=false,manual=false,wxq=false,inventory='',lines=[],lapsEnd=0,lapsTimer;
-let decision=null,deletingGroup=false,typedDecision=false;
+let decision=null,decided=false,deletingGroup=false,typedDecision=false;
 const typedDirectoryActions=new Set(['userMove','groupMove','accountHarden','accountEnforceExpiry','directoryEdit','accountDisable','accountExpiry','accountForceChange','ouCreate','ouDelete','leafDelete']);
 let seq=0,converted=null,convertTimer,rows=[],editing='',tempAccount=false,confirmAction=null;
 const pc=()=>val('target');
@@ -1327,7 +1327,7 @@ function send(action,params={}){
  if(locked()||window.wxFeatures?.allow(action,params)===false)return false;
  if(!bridge){notice('Ouvrez WAPTEXT depuis le lanceur Windows pour utiliser les outils.','warn');return false}
  deletingGroup=action==='Studio'&&params.module==='Annuaire'&&params.form?.op==='groupDelete';
- typedDecision=deletingGroup||(action==='Studio'&&params.module==='Annuaire'&&typedDirectoryActions.has(params.form?.op));
+ decided=false;typedDecision=deletingGroup||(action==='Studio'&&params.module==='Annuaire'&&typedDirectoryActions.has(params.form?.op));
  // Une valeur relue dans l’annuaire ne survit à aucune commande, même refusée.
  if(action!=='Copy')for(const n of all('#Annuaire .ad-read-result'))n.remove();
  pending=action;window.wxMessages?.sent(action,params);sync();notice(prompts[action]||'Opération en cours…','busy');
@@ -1373,7 +1373,7 @@ $('confirmDialog').addEventListener('close',()=>{
  if(decision)resolveDecision(false)
 });
 function resolveDecision(approved,challenge){
- const token=decision;decision=null;
+ const token=decision;decision=null;decided=true;
  const reply={action:'Decision',token,approved};
  if(approved&&typedDecision&&challenge)reply.challenge=challenge;
  if(approved)window.wxMessages?.approved();
@@ -1459,7 +1459,7 @@ const waveView=(()=>{
     if(!plan||!ids?.length||window.wxSource.current()?.revision!==plan.revision||!window.wxPostes.useBatch(ids,plan.revision)){
      notice('Les filtres ou le relevé ont changé. Vérifiez le périmètre avant de reprendre.','warn');return
     }
-    const msg=what+' · '+count(ids.length)+' postes cochés. Aucun envoi effectué.';
+    const msg=what+' · '+count(ids.length)+' postes cochés. Vérifiez la sélection avant Déployer.';
     summary.textContent=msg;notice(msg,'ok')
   };
   if(data.waves.length){row.append(choice,btn('Cocher cette vague','waveChoose',()=>{preview();choose(plan.waves[choice.selectedIndex].indices,plan.waves[choice.selectedIndex].title)}));preview()}
@@ -2425,7 +2425,7 @@ function updateTarget(){
  const here=window.wxSource?.isLocal?.();
  set('shareLabel',here?'Chemin local':'Chemin réseau');
  set('sharePath',here?'C:\\':pc()?'\\\\'+pc()+'\\c$':'Saisissez un nom de poste.');
- set('rebootTarget',pc()||'Aucune cible sélectionnée');set('rebootStatus','Aucune commande envoyée.');
+ set('rebootTarget',pc()||'Aucune cible sélectionnée');set('rebootStatus','Aucune demande suivie.');
  sync()
 }
 function profileData(data){
@@ -2554,7 +2554,10 @@ function progress(data){
 }
 
 function receive(event){
- const response=event.data||{},action=response.action,data=response.data||{};
+ const response=event.data||{};
+ // Rust ne connaît plus la demande confirmée. Sa réponse doit fermer l’opération, sinon la page reste bloquée.
+ if(response.action==='Decision'&&decided&&pending)response.action=pending;
+ const action=response.action,data=response.data||{};
  if(['Diagnostic','Inspect','AtelierCopy','AtelierSave'].includes(action))return;
  if(action==='SaveStyle'){displayState.result(response);return}
  window.wxMessages?.heard(response);
@@ -2588,9 +2591,10 @@ function receive(event){
  if(action==='Api'||action==='ApiLogout'){try{window.wxSource?.result(response)}finally{sync()}return}
  try{
   if(!response.ok){
-   const reason=response.error||'Opération impossible.';
-   if(action==='Restart')set('rebootStatus',reason);
-   if(['Names','FindName','FindOU','Move','Rename'].includes(action))window.wxPesto?.error(action,reason);
+   const reason=response.error||'Opération impossible.',said=window.wxMessages?.shape(reason,'error').text||reason;
+   // La vue reprend la phrase de la barre du bas. Elle dit aussi ce qui est parti.
+   if(action==='Restart')set('rebootStatus',said);
+   if(['Names','FindName','FindOU','Move','Rename'].includes(action))window.wxPesto?.error(action,['Move','Rename'].includes(action)?said:reason);
    if(action==='Convert')updateList();
    notice(reason,'error');return
   }

@@ -322,7 +322,8 @@
   }else{
    if(r.action==='RestartService')hint(activity,'Relisez la file et le service avant toute autre intervention.',true);
    service.replaceChildren(tile('État','À contrôler'));
-   hint(queueMessage,r.ok?'Demande envoyée. Contrôlez le service puis les prochains relevés WAPT. L’installation reste à vérifier.':(r.error||'Action interrompue. Vérifiez le compte Windows dans Service WAPT.'),!r.ok)
+   hint(queueMessage,r.ok?'Demande envoyée. Contrôlez le service puis les prochains relevés WAPT. L’installation reste à vérifier.':
+    window.wxMessages.shape(r.error||'Action interrompue. Vérifiez le compte Windows dans Service WAPT.','error').text,!r.ok&&r.decision!=='cancelled')
   }
   controls()
  });

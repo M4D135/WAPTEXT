@@ -64,6 +64,11 @@ function bridge(){
   assert.equal(await page.locator('#machines .wx-vide #machineRefresh').count(),1);
   assert.equal(await page.locator('#dashboard .wx-vide #dash-refresh').count(),1);
 
+  // Lots : un compte inconnu s’affiche « — ». Un zéro ferait croire à un parc vide.
+  await goToPage(page,'Lots');
+  const counters=()=>page.locator('#machineSummary strong').allInnerTexts();
+  assert.deepEqual(await counters(),['—','—','—','—','—']);
+
   // Une page coupée emporte ses raccourcis, pas le chargement.
   await features(['Supervision']);
   for(const id of ['Postes','Parc']){
@@ -179,6 +184,7 @@ function bridge(){
    assert.doesNotMatch(await cards(id).innerText(),/droit|autoris|interdit|refus/i,id)
   }
   await shot('Vide-zero');
+  await goToPage(page,'Lots');assert.deepEqual((await counters()).slice(0,4),['0','0','0','0'],'Un parc vide a répondu');
   await goToPage(page,'Supervision');assert.equal(await cards('Supervision').count(),0,'Un relevé à zéro reste un relevé');
   await goToPage(page,'Postes');await press('Postes','Vérifier le compte');
   assert.ok(await page.isVisible('#apiDialog'));

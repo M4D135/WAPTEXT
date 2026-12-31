@@ -10,6 +10,7 @@ function bridge(target){
  // next décrit la prochaine réponse native. held retient les réponses jusqu’à release().
  window.next=null;window.held=false;const waiting=[];
  window.release=()=>{window.held=false;waiting.splice(0).forEach(f=>f())};
+ window.emit=data=>handlers.forEach(fn=>fn({data}));
  window.addEventListener('error',e=>window.faults.push(e.message));
  window.question=(operation,extra={})=>({operation,token:'jeton-'+operation,question:'Confirmer '+operation+' sur '+target+' ?',
   effects:['Première conséquence de '+operation+'.','Seconde conséquence.'],untouched:['Aucun autre poste n’est modifié.'],expires:119,...extra});
@@ -152,6 +153,10 @@ function bridge(target){
    const [said,tone]=await failed('uncertain','Liaison perdue. '+promise);
    assert.equal(said,'Redémarrage à vérifier. Liaison perdue.',promise);assert.equal(tone,'warn')
   }
+  // Le suivi affiché dans la page reprend la phrase de la barre. Sans demande, il ne promet rien.
+  assert.equal(await text('#rebootStatus'),'Redémarrage à vérifier. Liaison perdue.');
+  await page.fill('#target','autre-poste.wxdemo.invalid');
+  assert.equal(await text('#rebootStatus'),'Aucune demande suivie.');await page.fill('#target',target);
   // Sans état, la page n’ajoute aucune promesse.
   assert.deepEqual(await failed(undefined,'Réponse inattendue du poste.'),['Réponse inattendue du poste.','error']);
   // Une cause qui nomme déjà l’opération ne reçoit pas un second titre.
@@ -161,6 +166,16 @@ function bridge(target){
   await next({data:{message:'Demande acceptée. Le poste n’a pas confirmé son retour.'},effect:'partial'});
   await page.click('#approve');await ready();assert.equal(await kind(),'warn');
   assert.equal(await status(),'Demande acceptée. Le poste n’a pas confirmé son retour.');
+
+  // Rust n’a plus la demande : sa réponse libère la page, qui ne conclut rien sur l’effet.
+  const lost='Aucune opération en attente de confirmation. Relisez l’état avant de recommencer.';
+  assert.deepEqual(await failed(undefined,lost,{action:'Decision'}),[lost,'error']);
+  assert.ok(!await page.evaluate(()=>window.wxBusy()));
+  // Reçue hors de toute confirmation, la même réponse ne ferme pas une lecture en cours.
+  await goToPage(page,'Service');await page.evaluate(()=>{window.held=true});await page.click('[data-job=Service]');
+  await page.evaluate(error=>window.emit({action:'Decision',ok:false,data:{},error}),lost);
+  assert.ok(await page.evaluate(()=>window.wxBusy()));
+  await page.evaluate(()=>window.release());await ready();assert.equal(await text('#serviceState'),'En cours');
 
   // Lectures : ce qui n’a pas abouti, puis la cause.
   await goToPage(page,'Service');await next({error:'Accès refusé par Windows.'});await page.click('[data-job=Service]');await ready();

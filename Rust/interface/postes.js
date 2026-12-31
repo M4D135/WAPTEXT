@@ -662,7 +662,8 @@
  counters.get('Eligible').b.title='Cases cochées, identité WAPT unique et joignable. Les droits et paquets restent à contrôler.';
  function updateLot(hidden){
   const found=new Set(filtered),picked=[...selected],assessed=Array.isArray(snapshot?.eligibility)&&snapshot.eligibility.length===snapshot.hosts.length;
-  const lists={Total:rows,View:filtered,Picked:picked,Masked:picked.filter(r=>!found.has(r)),
+  // Sans relevé, aucun compte n’est connu. Un zéro ferait croire à un parc vide.
+  const lists=!snapshot?{}:{Total:rows,View:filtered,Picked:picked,Masked:picked.filter(r=>!found.has(r)),
    Eligible:assessed?picked.filter(r=>snapshot.eligibility[r.index]==='ready'):null};
   for(const [id,c] of counters){
    c.items=lists[id];c.n.textContent=c.items?num(c.items.length):'—';
