@@ -106,6 +106,10 @@ const suites={
   // Une fenêtre lancée pour un poste a déjà son travail.
   let t=await start(browser,{...HORS,...reprise(POSTES),page:'Accueil',target:'PC-LAB-0001'});
   assert.equal(await present(t),false);await t.end();
+  // Par un lien aussi : il attend le parc, la carte ne se met pas devant.
+  t=await start(browser,HORS);
+  await t.page.evaluate(plus=>{const dire=natif.reply;natif.reply=(q,d,x)=>dire(q,q.action==='Init'?{...d,...plus}:d,x);send('Init')},{...reprise(POSTES),link:'poste PC-LAB-0001'});
+  await t.waiting('open');assert.equal(await present(t),false);await t.end();
   const coupe=['Annuaire','Interventions','Renommer','Ou','Laps'];
   t=await start(browser,{...HORS,...reprise(POSTES),style:{disabled:coupe}});
   assert.doesNotMatch(await texte(t),/menu/);
