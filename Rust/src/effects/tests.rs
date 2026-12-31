@@ -356,6 +356,21 @@ fn le_resultat_ne_promet_que_ce_qui_est_etabli() {
 }
 
 #[test]
+fn la_duree_annoncee_s_arrondit_vers_le_bas() {
+    // La page se ferme avant le contrôleur. Une seconde entamée ne compte pas.
+    let shown = |left| {
+        let mut prompt = json!({"token":"fictif"});
+        notice(["Effet."], ["Limite."]).join(&mut prompt, left);
+        prompt
+    };
+    assert_eq!(
+        shown(Duration::from_millis(119_999)),
+        json!({"token":"fictif","effects":["Effet."],"untouched":["Limite."],"expires":119})
+    );
+    assert_eq!(shown(Duration::from_millis(999))["expires"], 0);
+}
+
+#[test]
 fn seules_les_ecritures_sont_suivies() {
     let studio = |module: &str, op: &str| json!({"action":"Studio","module":module,"form":{"op":op}});
     for op in ACCOUNT {
