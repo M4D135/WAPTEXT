@@ -16,11 +16,14 @@ mod printing;
 mod protection;
 mod scm;
 mod services;
+mod sessions;
+mod shutdown;
 #[cfg(windows)]
 pub(crate) fn local_wapt_binary() -> Option<String> {
     scm::local_binary()
 }
 mod support;
+mod trust;
 
 pub(crate) fn service_status(remote: Option<&str>) -> Res<Value> {
     let remote = remote.map(validate).transpose()?;
