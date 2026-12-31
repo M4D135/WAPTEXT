@@ -66,7 +66,9 @@ const watch=()=>{
 (async()=>{
  const browser=await chromium.launch({executablePath:process.env.CHROME||undefined,headless:true});
  try{
-  const t=await start(browser,{count:12}),p=t.page,go=await nativeViews(t,{hosts:{}},{treeToggle:'expand'});
+  // Le carnet du poste et sa note fictive : la liste À traiter et ses fenêtres sont lues remplies.
+  const kept={kind:'host',id:'00000000-0000-4000-8000-000000000001',name:'PC-LAB-0001',label:'pret',text:'À rendre avec sa sacoche',reminder:'2026-10-10',created:'2026-10-01',updated:'2026-10-02'};
+  const t=await start(browser,{count:12,init:{notes:true}}),p=t.page,go=await nativeViews(t,{hosts:{},notes:{revision:1,rows:[kept]}},{treeToggle:'expand'});
   await p.evaluate(watch);
   const eval_=(fn,arg)=>p.evaluate(fn,arg),press=key=>p.keyboard.press(key),until=(fn,arg)=>p.waitForFunction(fn,arg);
   const at=()=>eval_(()=>document.activeElement.id||document.activeElement.dataset.op||document.activeElement.className||document.activeElement.localName);
@@ -80,9 +82,12 @@ const watch=()=>{
 
   // Chaque écran, parcouru avec Tab, tous volets ouverts.
   const faults=[],views=await eval_(()=>Object.keys(pages));let total=0;
+  // Un volet ouvert peut lancer une lecture, reprise plus tard si la page est occupée. Elle fige l’écran et
+  // prend le curseur : attendre que tout soit calme.
+  const calm=()=>eval_(()=>new Promise(done=>{let still=0;const look=()=>{still=wxBusy()?0:still+1;if(still>4)done();else setTimeout(look,50)};look()}));
   const note=(place,got)=>{for(const kind of Object.keys(got))if(got[kind].length)faults.push(place+' · '+kind+' · '+[...new Set(got[kind])].slice(0,8).join(' ; '))};
   for(const view of views){
-   await go(view);await eval_(()=>clavier.open());await eval_(()=>new Promise(done=>setTimeout(done,60)));await p.focus('#title');
+   await go(view);await eval_(()=>clavier.open());await calm();await p.focus('#title');
    let steps=0,inside=true;
    // La position est relue une fois sur dix : une centaine de lignes demande plusieurs centaines de Tab.
    while(inside&&steps<700){for(let i=0;i<10;i++)await press('Tab');steps+=10;inside=await eval_(()=>!!document.activeElement.closest('main'))}
@@ -112,10 +117,10 @@ const watch=()=>{
   const boxes=await eval_(()=>document.querySelectorAll('dialog').length);assert.ok(boxes>8);
   for(let i=0;i<boxes;i++){
    await p.focus('#finder');const got=await eval_(i=>{
-    const d=document.querySelectorAll('dialog')[i],ready=d.childElementCount&&!['confirmDialog','wxPrint'].includes(d.id);
+    const d=document.querySelectorAll('dialog')[i],ready=d.childElementCount&&!['confirmDialog','wxPrint','fcTicketDialog','ntDialog','ntExport'].includes(d.id);
     d.showModal();const got=ready&&clavier.box(d);d.close();return got
    },i);
-   // Le filtre d’une colonne, la confirmation et l’aperçu avant impression se remplissent à l’ouverture. Ils sont lus plus bas.
+   // Le filtre d’une colonne, la confirmation, l’aperçu avant impression et les notes se remplissent à l’ouverture. Ils sont lus plus bas.
    if(got){const {count,...rest}=got;total+=count;note('fenêtre '+i,rest)}
    await until(()=>document.activeElement.id==='finder')
   }
@@ -128,6 +133,14 @@ const watch=()=>{
   await p.focus('#machinePrint');await press('Enter');await p.locator('#wxPrint').waitFor();
   {const {count,...got}=await eval_(()=>clavier.box($('wxPrint')));total+=count;note('aperçu avant impression',got);assert.deepEqual(faults,[])}
   await press('Escape');await until(()=>document.activeElement.id==='machinePrint');
+  // La note pour ticket, la note d’un poste et l’export de la liste, ouverts comme par leur bouton.
+  await go('Traiter');await p.locator('#ntListTable tbody input[type=checkbox]').first().check();
+  for(const [id,open] of Object.entries({fcTicketDialog:()=>wxTicket.open(wxSource.current().hosts[0]),ntDialog:()=>wxCarnet.open({kind:'host',id:wxSource.current().hosts[0].uuid,name:'PC-LAB-0001'}),ntExport:()=>$('ntShare').click()})){
+   await p.focus('#finder');await eval_(open);await p.locator('#'+id).waitFor();
+   {const {count,...got}=await eval_(id=>clavier.box($(id)),id);total+=count;note(id,got)}
+   await press('Escape');await until(()=>document.activeElement.id==='finder')
+  }
+  assert.deepEqual(faults,[]);await go('Postes');
   // Ouverte depuis un menu déjà refermé, elle le rend à la ligne.
   await p.locator('#Postes tr.cx-host').nth(2).focus();await press('Shift+F10');
   await p.locator('#wxMenu button').filter({hasText:'Débloquer'}).click();await p.locator('#wxRepair').waitFor();
@@ -166,7 +179,7 @@ const watch=()=>{
   for(const answer of ['approve','cancelConfirm']){
    const c=await start(browser,{count:3}),q=c.page,on=()=>q.evaluate(()=>document.activeElement.id);
    await q.evaluate(watch);await q.evaluate(()=>show('Reboot'));await q.fill('#target','PC-LAB-0002');await q.focus('#restart');await q.keyboard.press('Enter');await c.waiting('Restart');
-   await q.evaluate(()=>{const {rid}=natif.waiting.find(q=>q.action==='Restart');natif.emit({action:'Confirmation',ok:true,rid,data:{operation:'Restart',token:'jeton',question:'Redémarrer le poste fictif ?'}})});
+   await q.evaluate(()=>{const {rid}=natif.waiting.find(q=>q.action==='Restart');natif.emit({action:'Confirmation',ok:true,rid,data:{operation:'Restart',token:'jeton',question:'Redémarrer le poste fictif ?',changes:[{label:'Session ouverte',before:'Oui',after:'Fermée'}]}})});
    await q.locator('#confirmDialog').waitFor();assert.equal(await on(),'cancelConfirm');
    {const {count,...got}=await q.evaluate(()=>clavier.box($('confirmDialog')));total+=count;note('confirmation',got);assert.deepEqual(faults,[])}
    await q.focus('#confirmReviewed');await q.keyboard.press('Space');await q.focus('#'+answer);await q.keyboard.press('Enter');

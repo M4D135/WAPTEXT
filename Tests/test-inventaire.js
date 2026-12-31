@@ -88,9 +88,9 @@ try{
   await ready()
  };
  await page.fill('#target',first);await nav('Inventaire');await read(1);
- assert.equal(await page.textContent('#ivTitle'),first);
+ assert.match(await page.textContent('#hostIds'),new RegExp(first));
  assert.equal(await page.locator('#ivTree .iv-group').count(),4);
- assert.match(await page.textContent('#ivMetrics'),/Hors ligne/);
+ assert.match(await page.textContent('#hostFacts'),/Hors ligne/);
  assert.match(await page.textContent('#ivMetrics'),/16 Gio/);
  assert(await page.isVisible('#ivTree'));assert(await page.isHidden('#inventory'));
  await click('#ivExpand');

@@ -652,6 +652,68 @@ fn lookup_from_observations_only_prepares_an_ad_search() {
     assert_eq!(s.tab, "search");
 }
 
+/// Une note garde le type et le GUID. Le nom, qui a pu changer, ne sert jamais à retrouver la fiche.
+#[test]
+fn une_note_rouvre_la_fiche_par_son_identifiant() {
+    let mut s = State::default();
+    let hosts = [host(4, "")];
+    list(&mut s, &[object(4)], &hosts);
+    let asked = json!({"op":"noteOpen","key":"computer:obj-7"});
+    let mut queries = vec![];
+    let shown = s
+        .run(&asked, &hosts, &[], &mut |q| {
+            queries.push(q.clone());
+            Ok(answer(field(q, "op").replace("identity", "list").as_str(), &[object(7)]))
+        })
+        .unwrap();
+    assert_eq!(
+        queries,
+        [
+            json!({"action":"DirectoryBrowse","op":"identity","id":"obj-7","kind":"computer"}),
+            json!({"action":"DirectoryBrowse","op":"detail","kind":"computer","dn":object(7)["dn"],"id":"obj-7"}),
+        ]
+    );
+    // La fiche ouverte porte sa note, sans rien sélectionner dans Postes.
+    let html = field(&shown, "html");
+    assert!(html.contains(r#"data-view="Traiter" data-key="computer:obj-7""#), "{html}");
+    assert!(shown.get("focus").is_none());
+    // Fiche disparue : la liste précédente reste, la note aussi.
+    let before = (s.position, s.preview, s.branch, s.history.len());
+    let gone = s
+        .run(&asked, &hosts, &[], &mut |_| Ok(answer("list", &[])))
+        .unwrap_err();
+    assert!(gone.contains("La note est conservée"), "{gone}");
+    assert_eq!((s.position, s.preview, s.branch, s.history.len()), before);
+    // Une autre fiche ne prend jamais la place de celle qui est notée.
+    let other = s.run(&asked, &hosts, &[], &mut |_| Ok(answer("list", &[object(8)])));
+    assert!(other.is_err());
+    for key in ["", "obj-7", "group:obj-7", "ou:obj-7", ":obj-7"] {
+        assert!(s
+            .run(&json!({"op":"noteOpen","key":key}), &hosts, &[], &mut no_network)
+            .is_err());
+    }
+    // Reconnu sans ambiguïté dans WAPT, l’ordinateur partage la note de son poste. Un homonyme, non.
+    // Un poste sans UUID non plus : sa note n’aurait pas de clef.
+    let known = json!({"op":"noteOpen","key":"computer:obj-4"});
+    let twins = [host(4, ""), host(4, "")];
+    let mut nameless = host(4, "");
+    nameless["uuid"] = json!("");
+    let linked = r#"host:u4" data-also="computer:obj-4"#;
+    for (hosts, key) in [
+        (&hosts[..], linked),
+        (&twins, "computer:obj-4"),
+        (&[nameless], "computer:obj-4"),
+    ] {
+        let shown = s
+            .run(&known, hosts, &[], &mut |q| {
+                Ok(answer(field(q, "op").replace("identity", "list").as_str(), &[object(4)]))
+            })
+            .unwrap();
+        // La clef de l’annuaire reste à côté : une note prise avant l’arrivée dans WAPT se retrouve.
+        let wanted = format!(r#"data-view="Traiter" data-key="{key}">"#);
+        assert!(field(&shown, "html").contains(&wanted), "{key}");
+    }
+}
 #[test]
 fn opening_observations_from_a_host_keeps_the_selection_until_explicit_detach() {
     let hosts = [host(1, "Ari"), host(2, "Ariane"), host(3, "Ari")];

@@ -78,17 +78,17 @@ const net=s=>s.replace(/\s+/g,' ').trim();
    // Fiche de poste : la ligne du relevé et ce qui a déjà été lu.
    await page.evaluate(()=>wxSource.open(wxSource.current().hosts[3]));
    before=await sent();
-   await page.locator('#hostCard .wx-print').click();await panel.waitFor();
+   await page.locator('#hostNames .wx-print').click();await panel.waitFor();
    assert.equal(await title(),'PC-LAB-0004');assert.equal((await pairs('.pr-id'))['Périmètre'],'Un poste · LY · Lyra Dépôt');
    assert.deepEqual(await pairs('.pr-totals'),{'État WAPT':'Erreur','Audit':'–','Connexion':'Joignable','Agent WAPT':'2.6.1'});
    let faits=await pairs('.pr-facts');
    assert.equal(faits['Unité'],'Postes › Atelier, Nord');assert.equal(faits['Dernier contact'],'28/12/2026 07:15');assert.equal(faits['Modèle'],'Portable 14');
-   assert.match(net(await sheet.locator('ul').innerText()),/^Erreur de paquet$/);assert(!/Annuaire/.test(await sheet.innerText()),'Un annuaire non lu ne s’imprime pas vide');
+   assert.match(net(await sheet.locator('ul').innerText()),/^État WAPT · Erreur$/);assert(!/Annuaire/.test(await sheet.innerText()),'Un annuaire non lu ne s’imprime pas vide');
    assert.equal(await sent(),before);await close();
    await page.click('#fcTabAnnuaire');await page.click('#fcRead');
    await t.answer('DirectoryCard',{Name:'PC-LAB-0004',DNS:'pc-lab-0004.wxdemo.local',Enabled:false,OS:'Windows 11 Pro',DN:'CN=PC-LAB-0004,OU=Atelier\\, Nord,OU=Postes,DC=wxdemo,DC=local',Changed:'2026-12-20T10:00:00Z',
     Groups:['CN=GG-Postes,OU=Groupes,DC=wxdemo,DC=local','CN=GG-Atelier,OU=Groupes,DC=wxdemo,DC=local'],GroupsPartial:true});
-   await page.locator('#hostCard .wx-print').click();await panel.waitFor();
+   await page.locator('#hostNames .wx-print').click();await panel.waitFor();
    const imprime=net(await sheet.innerText());
    assert.match(imprime,/Annuaire Lu le \d\d\/\d\d\/\d{4} \d\d:\d\d Compte Désactivé/);assert(imprime.includes('Emplacement Postes › Atelier, Nord'));
    assert(imprime.includes('Liste partielle. D’autres groupes peuvent exister. GG-Atelier GG-Postes'));assert(!/DC=|CN=/.test(imprime));

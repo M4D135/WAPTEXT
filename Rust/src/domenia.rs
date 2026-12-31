@@ -32,6 +32,7 @@ type Read<'a> = dyn FnMut(&Value) -> Data + 'a;
 const STALE: &str = "La liste a changé. Sélectionnez de nouveau l’élément.";
 const REREAD: &str = "Relisez la fiche du compte et vérifiez son état avant toute intervention.";
 const INVALID: &str = "La réponse de l’annuaire ne correspond pas à la demande.";
+const GONE: &str = "Objet absent ou identité différente. Aucune opération relancée.";
 const SIZE: usize = 40;
 const HISTORY: usize = 40;
 const HISTORY_BYTES: usize = 12 * 1024 * 1024;
@@ -632,7 +633,7 @@ impl State {
                 || rows[0]["kind"] != req["kind"]
                 || !field(&rows[0], "id").eq_ignore_ascii_case(field(&req, "id")))
         {
-            return Err("Objet absent ou identité différente. Aucune opération relancée.".into());
+            return Err(GONE.into());
         }
         if let Some(target) = &relation {
             // Une recherche exacte peut aussi trouver un nom affiché homonyme.
@@ -691,6 +692,27 @@ impl State {
         }
         self.preview = preview;
         Ok(())
+    }
+    /// Fiche d’une note : son type et son GUID. L’annuaire relu dit si elle existe encore.
+    fn open_noted(&mut self, key: &str, read: &mut Read) -> Result<(), String> {
+        let (kind, id) = key
+            .split_once(':')
+            .filter(|(kind, _)| matches!(*kind, "user" | "computer"))
+            .ok_or(STALE)?;
+        // Une note se rouvre depuis tout l’annuaire. Un refus laisse l’écran tel qu’il était.
+        let branch = std::mem::replace(&mut self.branch, 0);
+        let request = json!({"action":"DirectoryBrowse","op":"identity","id":id,"kind":kind});
+        if let Err(reason) = self.search(request, read, false, None) {
+            self.branch = branch;
+            return Err(if reason == GONE {
+                "Fiche absente de l’annuaire ou non lisible avec ce compte. La note est conservée."
+                    .into()
+            } else {
+                reason
+            });
+        }
+        self.preview = Some(0);
+        self.details(read)
     }
     fn details(&mut self, read: &mut Read) -> Result<(), String> {
         self.membership = None;
@@ -1083,6 +1105,7 @@ impl State {
                 self.observations.selected = false;
                 self.observations.page = 0;
             }
+            "noteOpen" => self.open_noted(field(input, "key"), query)?,
             "prefillUser" | "prefillComputer" => {
                 let (name, kind) = if op == "prefillComputer" {
                     let i = key(input)?;

@@ -67,7 +67,7 @@ function mock(){
   await read('denied');assert.match(await page.innerText('#ivLiveNote'),/refusé/);
   assert.match(await page.textContent('#ivTree'),/WAPT PC-A/);
   await read('stale');assert.equal(await facts(),'');assert.match(await page.innerText('#ivLiveNote'),/Recommencez/);
-  await read('ok');assert.match(await facts(),/16 Gio/);assert.match(await facts(),/0 Gio libres sur 500 Gio/);
+  await read('ok');assert.match(await facts(),/16 Gio/);assert.match(await facts(),/Libre · 0 octet sur 500 Gio/);
   assert.match(await facts(),/CPU <b>TEST<\/b>/);assert.equal(await page.locator('#ivLiveFacts b').count(),0);
   assert.equal(await page.textContent('#inventory'),'SYNTHÈSE WAPT');
   for(const {rid,...payload} of await page.evaluate(()=>remoteReads)){

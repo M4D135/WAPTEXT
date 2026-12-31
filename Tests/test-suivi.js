@@ -76,8 +76,7 @@ function simulate(){
   const url='https://waptext.invalid/index.html';
   await page.route('**/*',r=>r.request().url()===url?r.fulfill({contentType:'text/html; charset=utf-8',body:html}):r.abort());
   await page.goto(url);
-  const ready=()=>page.waitForFunction(()=>window.wxBusy&&!window.wxBusy()&&
-   (!document.querySelector('#trackDialog')?.open||!document.querySelector('#trackRefresh').disabled));
+  const ready=()=>page.waitForFunction(()=>{const b=document.querySelector('#trackRefresh');return window.wxBusy&&!window.wxBusy()&&(!b?.offsetParent||!b.disabled)});
   const shot=async label=>{if(process.env.WX_SCREENS)await page.screenshot({path:path.join(process.env.WX_SCREENS,'Suivi-'+label+'.png')})};
   const click=async selector=>{await page.locator(selector).first().click();await ready()};
   const advance=async ms=>{await page.clock.fastForward(ms);await ready()};
@@ -99,8 +98,25 @@ function simulate(){
   await click('#apiOpen');await click('#apiSubmit');
   const row=page.locator('#machineTable tr.cx-host').filter({hasText:'pc-atelier'}).first();
   await row.click({button:'right'});await click('#wxMenu [data-command=tracking]');
+  // Depuis un poste, le suivi remplit l’onglet de sa fiche. Quitter l’onglet arrête l’interrogation.
+  assert(await page.isHidden('#trackDialog'));assert(await page.isVisible('#fcFile .tr-body'));
+  assert.equal(await page.getAttribute('#trackFromHost','aria-selected'),'true');
+  assert(await page.isHidden('#trackTarget'));assert(await page.isHidden('#trackClose'));
+  await check(['connect','tasks','tracking']);assert.match(await content('Identity'),/UUID-1/);
+  await shot('onglet');
+  let kept=await count();await advance(10500);assert.equal(await count(),kept+2);
+  await click('#fcTabResume');await cleared();kept=await count();await advance(65000);assert.equal(await count(),kept);
+  // La fenêtre emprunte la vue de l’onglet et la rend en se fermant.
+  await click('#trackFromHost');await check(['tasks','tracking']);
+  assert(await page.evaluate(()=>wxTracking.open([wxSource.current().hosts[2]])));await ready();
+  assert(await page.isVisible('#trackDialog #trackIdentity'));assert(await page.isVisible('#trackTarget'));assert.match(await content('Identity'),/UUID-2/);
+  // L’événement « close » part après la touche : attendre la vue rendue à l’onglet, puis sa lecture.
+  await page.keyboard.press('Escape');await page.locator('#fcFile #trackIdentity').waitFor();await ready();
+  assert(await page.isHidden('#trackDialog'));assert.match(await content('Identity'),/UUID-1/);
+  await click('#fcTabResume');await cleared();
+  assert(await page.evaluate(()=>wxTracking.open([wxSource.current().hosts[1]])));await ready();
   assert(await page.isVisible('#trackDialog'));
-  await check(['connect','tasks','tracking']);
+  await check(['tasks','tracking']);
   const first=(await calls()).at(-2);
   assert.deepEqual([first.arg,first.revision,first.signed],['UUID-1',7,false]);
   assert.match(await content('Identity'),/pc-atelier.example.invalid · UUID UUID-1/);

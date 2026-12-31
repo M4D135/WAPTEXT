@@ -413,9 +413,6 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
 
 
 @media(min-width:1011px) and (min-height:850px) and (max-height:940px){nav button{min-height:30px;padding:4px 11px}nav h2{margin-block:9px 3px}}
-#hostCard .title-row{flex:1;min-width:min(100%,260px)}
-#hostCard .actions{gap:7px}
-#hostCard .actions button{padding-inline:10px}
 #pkgRows>.between{display:grid;grid-template-columns: minmax(0,2fr) minmax(0,1fr) minmax(0,1fr);gap:10px}
 #pkgRows .tag{justify-self:end}
 #pkgRows .between:first-child{position:sticky;top:0;background:#f7faff;font-size:11px;color:#516581;font-weight:650}
@@ -780,57 +777,55 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
   <section class="page" id="acl" hidden></section>
   <section class="page" id="Serveur" hidden><div id="serverDesk" class="stack"></div></section>
   <section class="page" id="Postes" hidden><div id="machines" class="stack"></div></section>
+  <section class="page" id="Traiter" hidden><div id="notesDesk" class="stack"></div></section>
   <section class="page" id="Depot" hidden><div id="depotContent" class="stack"></div></section>
+  <div id="hostNames" class="fc-names" hidden>
+   <div id="hostIds" class="fc-ids"></div>
+   <div class="fc-walk"><button id="hostPrev" class="outline" title="Poste précédent (Alt + ↑)" aria-label="Poste précédent (Alt + ↑)"><i data-i="right"></i></button><small id="hostPlace"></small><button id="hostNext" class="outline" title="Poste suivant (Alt + ↓)" aria-label="Poste suivant (Alt + ↓)"><i data-i="right"></i></button>
+    <button id="hostLoad" class="outline" title="Relire le parc WAPT"><i data-i="rotate"></i>Actualiser</button></div>
+  </div>
+  <div class="card" id="hostCard" hidden>
+   <div class="fc-line"><div id="hostFacts" class="fc-facts"></div>
+    <div class="actions"><button data-go="Ping" class="outline"><i data-i="wave"></i>Ping</button>
+    <button data-go="Partage" class="outline"><i data-i="folder"></i>Partage C$</button>
+    <button id="fcTicket" class="outline" title="Note pour ticket…"><i data-i="paste"></i>Ticket</button>
+    <button id="hostAct" class="gradient" aria-haspopup="menu"><i data-i="tools"></i>Intervenir</button></div></div>
+   <p id="hostStatus" role="status"></p>
+   <div class="fc-tabs" role="tablist" aria-label="Fiche du poste">
+    <button id="fcTabResume" role="tab">Résumé</button>
+    <button id="hostPackages" role="tab">Paquets</button>
+    <button id="trackFromHost" role="tab">File et journaux</button>
+    <button id="hostInventory" role="tab" data-mode-page="Inventaire">Matériel</button>
+    <button id="hostSoftware" role="tab">Logiciels</button>
+    <button id="hostUpdates" role="tab">Windows Update</button>
+    <button id="fcTabAnnuaire" role="tab">Annuaire</button>
+    <button id="fcTabUsers" role="tab">Utilisateurs</button>
+    <button id="fcTabHistorique" role="tab">Historique</button>
+   </div>
+  </div>
   <section class="page" id="Accueil">
-   <div class="card tint" id="hostCard">
-     <div class="between"><div class="title-row"><span class="icon-box"><i data-i="fleet"></i></span><div><h2>Fiche WAPT</h2><p id="hostStatus">Retrouvez les données du serveur pour la cible sélectionnée.</p></div></div>
-     <div class="actions"><button id="hostLoad" class="outline"><i data-i="rotate"></i>Actualiser</button>
-     <button id="hostPackages" data-pc><i data-i="box"></i>Paquets WAPT</button>
-     <button id="hostSoftware" data-pc class="outline"><i data-i="inventory"></i>Logiciels</button>
-     <button id="hostUpdates" data-pc class="outline"><i data-i="windows"></i>Windows Update</button></div></div>
-     <dl id="hostDetails" class="trio divider" hidden></dl>
-     <div id="hostApps" class="stack" hidden><div class="between"><h3 id="hostAppsCount"></h3><input type="search" id="hostSearch" placeholder="Nom, version ou état…" aria-label="Filtrer les résultats de la fiche"></div><div id="pkgRows"></div></div>
+   <div id="fcResume" class="fc-panel">
+    <div class="fc-columns"><div id="fcFindings"></div>
+     <div class="stack">
+      <div class="card" id="fcNote" hidden></div>
+      <div class="card" id="fcIdentity"><h2>Identité</h2><dl id="hostDetails" class="fc-grid"></dl></div>
+      <div class="card" id="fcNetwork">
+       <div class="between"><h2>Connexion réseau</h2><button data-job="Network" data-pc class="outline"><i data-i="rotate"></i>Vérifier le réseau</button></div>
+       <dl class="cols"><div><dt>Résolution DNS</dt><dd id="dns">Non vérifiée</dd></div><div><dt>Latence ICMP</dt><dd id="latency">Non mesurée</dd></div></dl>
+       <div class="note warning" id="netWarning" hidden></div>
+      </div>
+     </div></div>
    </div>
-   <div class="card">
-    <div class="between"><div class="title-row"><span class="icon-box green"><i data-i="network"></i></span><h2>Connexion réseau</h2></div>
-     <button data-job="Network" data-pc><i data-i="rotate"></i>Vérifier le réseau</button>
-    </div>
-    <dl class="cols divider"><div><dt>Résolution DNS</dt><dd id="dns">Non vérifiée</dd></div><div><dt>Latence ICMP</dt><dd id="latency">Non mesurée</dd></div></dl>
-    <div class="note warning" id="netWarning" hidden></div>
+   <div id="fcListe" class="fc-panel card" hidden>
+    <div class="between"><div><h2 id="fcListTitle"></h2><p id="fcListState" role="status"></p></div><button id="fcListRead" class="outline"><i data-i="rotate"></i><span>Relire</span></button></div>
+    <div id="hostApps" class="stack" hidden><div class="between"><h3 id="hostAppsCount"></h3><input type="search" id="hostSearch" placeholder="Nom, version ou état…" aria-label="Filtrer les résultats de la fiche"></div><div id="pkgRows"></div></div>
    </div>
-   <div class="card" id="systemCard">
-    <div class="between"><div class="title-row"><span class="icon-box"><i data-i="windows"></i></span><h2>Système Windows</h2></div>
-     <button class="outline" id="systemWapt"><i data-i="inventory"></i>Inventaire WAPT</button>
-    </div>
-    <dl class="trio divider">
-     <div><dt>Système</dt><dd id="os">À vérifier</dd></div>
-     <div><dt>Dernier démarrage</dt><dd id="boot">À vérifier</dd></div>
-     <div><dt>Version de l’agent</dt><dd id="agent">À vérifier</dd></div>
-    </dl>
-   </div>
-   <h3>Accès rapides</h3>
-   <div class="trio quick">
-    <button data-go="Ping"><i data-i="wave"></i>Ping continu<i data-i="right"></i></button>
-    <button data-go="Partage"><i data-i="folder"></i>Partage C$<i data-i="right"></i></button>
-    <button data-go="Inventaire"><i data-i="inventory"></i>Inventaire<i data-i="right"></i></button>
-   </div>
-  </section>
-  <section class="page" id="Ping" hidden>
-   <div class="card">
-    <div class="between">
-     <label class="check"><input type="checkbox" id="useIP"><span id="ipLabel">Utiliser l’adresse WAPT</span></label>
-     <div class="actions"><button id="startPing"><i data-i="play"></i>Démarrer le ping</button><button class="outline" id="copyPing"><i data-i="copy"></i>Copier</button></div>
-    </div>
-    <div class="stats" id="pingStats">Aucune mesure</div>
-    <pre id="pingLog" class="terminal" tabindex="0" aria-label="Mesures du ping">En attente du démarrage…</pre>
-   </div>
+   <div id="fcFile" class="fc-panel card" hidden></div>
   </section>
   <section class="page" id="Inventaire" hidden>
-   <div class="card tint" id="ivTop">
-    <div class="between"><div class="title-row"><span class="icon-box"><i data-i="inventory"></i></span>
-     <div><h2 id="ivTitle">Fiche WAPT</h2><p id="ivSource">Dernier inventaire enregistré par le serveur</p></div></div>
-     <div class="actions"><button id="inventoryWapt" class="gradient"><i data-i="rotate"></i><span>Actualiser depuis WAPT</span></button>
-     <button id="ivSoftware" class="outline" hidden><i data-i="list"></i>Logiciels</button>
+   <div class="card" id="ivTop">
+    <div class="between"><div><h2 id="ivTitle">Matériel et système</h2><p id="ivSource">Dernier inventaire enregistré par le serveur</p></div>
+     <div class="actions"><button id="inventoryWapt" class="outline"><i data-i="rotate"></i><span>Relire</span></button>
      <button id="copyInventory" class="outline"><i data-i="copy"></i>Copier la synthèse</button></div>
     </div>
     <div id="ivNotice" class="note" role="status"></div>
@@ -844,6 +839,17 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
     </div>
     <div id="ivTree"></div>
     <pre id="inventory" class="panel-log" tabindex="0" hidden></pre>
+   </div>
+  </section>
+  <section class="page" id="Remplacement" hidden></section>
+  <section class="page" id="Ping" hidden>
+   <div class="card">
+    <div class="between">
+     <label class="check"><input type="checkbox" id="useIP"><span id="ipLabel">Utiliser l’adresse WAPT</span></label>
+     <div class="actions"><button id="startPing"><i data-i="play"></i>Démarrer le ping</button><button class="outline" id="copyPing"><i data-i="copy"></i>Copier</button></div>
+    </div>
+    <div class="stats" id="pingStats">Aucune mesure</div>
+    <pre id="pingLog" class="terminal" tabindex="0" aria-label="Mesures du ping">En attente du démarrage…</pre>
    </div>
   </section>
   <section class="page" id="Partage" hidden>
@@ -1201,6 +1207,7 @@ const pages={
  Parc:['Parc','Tableau de bord','fleet','Parc visible dans WAPT et contrôles Windows à la demande.'],
  Supervision:['Parc','Supervision','inventory','Composez vos tableaux, ouvrez les postes concernés et préparez une présentation.'],
  Postes:['Parc','Postes','monitor','Explorez l’inventaire et préparez une sélection sur tout le parc.'],
+ Traiter:['Parc','À traiter','bell','Vos notes, étiquettes et rappels sur les postes et les comptes. Tout reste sur ce PC.'],
  Terrain:['Parc','Sites et carte','location','Retrouvez les sites à traiter, ouvrez leurs postes ou préparez un lot. Choisissez la carte hors ligne, le plan IGN ou la photo aérienne.'],
  Lots:['Déploiement','Lots et vagues','list','Examinez les cibles, préparez un pilote puis vérifiez chaque vague avant de poursuivre.'],
  deploiement:['Déploiement','Actions à distance','fleet','Vérifiez les cibles et lancez les actions signées par le client WAPT.'],
@@ -1210,6 +1217,7 @@ const pages={
  Requetes:['Analyse','Requêtes WAPT','logs','Interrogez le serveur et consultez les résultats et l’historique de cette session.'],
  Console:['Analyse','Console','terminal','Consultez le parc et ouvrez les outils WAPTEXT au clavier. F12 vous ramène à l’écran précédent.'],
  Accueil:['Poste Windows','Vue du poste','monitor','Consultez WAPT, comparez la fiche Active Directory et préparez une intervention.'],
+ Remplacement:['Poste Windows','Remplacer un poste','monitor','Comparez l’ancien et le nouveau poste, puis ouvrez chaque réglage restant sur le nouveau.'],
  Inventaire:['Poste Windows','Inventaire','inventory','Données transmises par l’agent au serveur WAPT, consultables même hors ligne.'],
  Ping:['Poste Windows','Ping continu','wave','Les 80 dernières mesures restent visibles pendant le test.'],
  Partage:['Poste Windows','Partage C$','folder','Accédez au disque système avec le compte actif.'],
@@ -1237,6 +1245,10 @@ const pages={
 // Les raccourcis et les commandes natives conservent leur destination exacte.
 // Seule la navigation latérale regroupe les vues d’une même intervention.
 const modeSets=[
+ // La fiche d’un poste a ses propres onglets. Le menu ne montre que son entrée.
+ {home:'Accueil',title:'Vue du poste',tabs:true,modes:{Accueil:'Résumé',Inventaire:'Matériel'}},
+ // Ouverte depuis la fiche, elle n’ajoute pas d’entrée au menu.
+ {home:'Accueil',title:'Remplacer un poste',tabs:true,modes:{Remplacement:'Comparaison'}},
  {home:'Renommer',title:'Renommage',modes:{Renommer:'Un poste',Interventions:'Par lot',Ou:'Rangement OU'}},
  {home:'Service',title:'Maintenance',modes:{Service:'Service',Cache:'Cache',Journaux:'Journaux'}}
 ];
@@ -1264,7 +1276,7 @@ const adChanges=new Set([...typedDirectoryActions,'accountEnable','accountUnlock
 // leur numéro et se terminent dans n’importe quel ordre. Rust décide de la voie. La
 // page tient la même liste pour savoir ce qui peut rester utilisable.
 const lanes={
- wapt:'hosts catalog package host inventory tracking tasks reports report equipment agentUsers server software updates'.split(' '),
+ wapt:'hosts catalog package host inventory tracking tasks reports report equipment agentUsers server software updates notes'.split(' '),
  poste:'Network Ping Fleet Service Cache Journaux Diagnostic LiveHardware DirectoryCard KeptFleet'.split(' '),
  annuaire:{
   actions:['RefreshAdMetrics'],confirmations:[...adChanges],
@@ -1282,7 +1294,7 @@ function laneOf(action,params={}){
 const readNames={
  hosts:'Postes du parc',catalog:'Dépôt WAPT',package:'Paquet',host:'Paquets du poste',inventory:'Inventaire WAPT',tracking:'Journaux de l’agent',
  tasks:'File de l’agent',reports:'Liste des rapports',report:'Rapport',equipment:'Matériel WMI et DMI',agentUsers:'Comptes vus par l’agent',
- server:'Serveur WAPT',software:'Logiciels',updates:'Windows Update',Studio:'Annuaire',RefreshAdMetrics:'Indicateurs de l’annuaire',
+ server:'Serveur WAPT',software:'Logiciels',updates:'Windows Update',notes:'Notes et rappels',Studio:'Annuaire',RefreshAdMetrics:'Indicateurs de l’annuaire',
  Network:'Réseau',Ping:'Ping',Fleet:'Bilan Windows',Service:'Service WAPT',Cache:'Cache des paquets',Journaux:'Journaux',
  Diagnostic:'Diagnostic',LiveHardware:'Inventaire en direct',DirectoryCard:'Fiche Active Directory',
  KeptFleet:'Relevé gardé la veille'
@@ -1311,7 +1323,7 @@ function filled(read){
  if(read.lane==='annuaire')return $('Annuaire').querySelector('[data-studio]');
  // Le bilan Windows est un onglet du tableau de bord. Le parc se consulte à côté.
  if(read.action==='Fleet')return $('desktopChecks');
- return read.lane==='poste'&&(!read.bound||read.bound===pc())?$(read.page):null
+ return read.lane==='poste'&&(!read.bound||read.bound===pc())?read.context.view||$(read.page):null
 }
 // Ouvrir la vue d’une lecture, sur l’onglet qui porte son résultat.
 function reopen(read){
@@ -1704,7 +1716,7 @@ const studioView=(()=>{
  const sections=all('[data-studio]'),root=()=>$(page)?.querySelector('[data-studio]');
  const snapshot=()=>window.wxSource?.current?.(),revision=()=>snapshot()?.revision??0;
  const allow='svg g title rect text circle line path polyline polygon section div span p small h2 h3 h4 dl dt dd i b strong form input textarea option select label button meter progress code pre details summary br table caption thead tbody tr th td ul li ol time data'.toUpperCase().split(' ');
- const attrs=new Set('role tabindex viewBox width height x y x1 y1 x2 y2 cx cy r rx fill fill-rule stroke stroke-width stroke-dasharray opacity text-anchor font-size font-weight d points class title type name value autocomplete placeholder checked disabled readonly maxlength minlength spellcheck inputmode rows cols min max selected scope open aria-label aria-pressed aria-current data-op data-key data-host data-view data-site data-rename data-object required colspan datetime'.split(' '));
+ const attrs=new Set('role tabindex viewBox width height x y x1 y1 x2 y2 cx cy r rx fill fill-rule stroke stroke-width stroke-dasharray opacity text-anchor font-size font-weight d points class title type name value autocomplete placeholder checked disabled readonly maxlength minlength spellcheck inputmode rows cols min max selected scope open aria-label aria-pressed aria-current data-op data-key data-host data-view data-site data-rename data-object data-also required colspan datetime'.split(' '));
  const geoAttributes=new Set(['data-terrain','data-atlas','data-map-pin','data-map-tool','data-map-tip']);
  const comparePlaces=new Intl.Collator('fr',{numeric:true,sensitivity:'base'}).compare;
  let placeColumn=-1,placeOrder=1;
@@ -2225,6 +2237,7 @@ const studioView=(()=>{
   if(page==='Annuaire'&&view==='Ou'&&btn.dataset.key){
    window.wxPesto?.remainingMove(rename,btn.dataset.key);return
   }
+  if(view==='Traiter'&&btn.dataset.key){window.wxCarnet.from(btn);return}
   if(page==='Annuaire'&&['agentUsers','prepareOne'].includes(view)){
    if(/^(0|[1-9]\d*)$/.test(host))link(view,snapshot()?.hosts?.[Number(host)]);
    return
@@ -2387,7 +2400,7 @@ const studioView=(()=>{
   if(data.module==='Terrain')bindAtlas(n,previousMapFocus,position,data.background);
   if(data.module==='Interventions')window.wxPesto?.workRendered(n);
   if(data.module==='Annuaire'){
-   restoreBranch(n,restore);window.wxAdSelection?.render(n);window.wxAdDesk?.render(n,restore?.form,text=>send('Copy',{text}));
+   restoreBranch(n,restore);window.wxAdSelection?.render(n);window.wxAdDesk?.render(n,restore?.form,text=>send('Copy',{text}));window.wxCarnet?.render(n);
    if(data.supervisionBridge&&typeof data.supervisionBridge==='object')window.dispatchEvent(new CustomEvent('wxAdSupervision',{detail:data.supervisionBridge}))
   }
   window.wxActions?.rove(n);
@@ -2708,8 +2721,8 @@ document.addEventListener('keydown',e=>{
 });
 function updateModes(group){
  const bar=$('pageModes');
- bar.hidden=!group;
- if(!group)return;
+ bar.hidden=!group||!!group.tabs;
+ if(bar.hidden)return;
  if(bar.dataset.home!==group.home){
   bar.dataset.home=group.home;bar.setAttribute('aria-label',group.title);bar.replaceChildren();
   for(const [id,label] of Object.entries(group.modes)){
@@ -2760,7 +2773,7 @@ function show(next,studioEntry,back=false,loadingPage=false){
  hide('today',page!=='Parc');set('today',new Date().toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'}));
  all('.page').forEach(n=>n.hidden=n.id!==page);
  const [section,title,,description]=pages[page];
- set('section',section);set('title',modes?.title||title);set('subtitle',description);
+ set('section',section);set('title',window.wxFiche?.name(page)||modes?.title||title);set('subtitle',description);
  if(old!==page)pageHint(!modes&&!['Parc','Supervision','Postes','Terrain','Lots','Requetes','Pack','Lieux','Reglages','Console','Analyse'].includes(page));
  all('nav button').forEach(n=>{if(n.dataset.go===menuPage(page)){n.setAttribute('aria-current','page');n.scrollIntoView({block:'nearest'})}else n.removeAttribute('aria-current')});
  $('main').scrollTop=0;updateChip();window.wxAccess?.pageChanged();
@@ -2771,7 +2784,7 @@ function show(next,studioEntry,back=false,loadingPage=false){
  toggleNames(importNames);sync()
 }
 function updateChip(){
- const isPc=!['Lots','Console','Terrain','Pack','ClientWapt','Entreprise','Reglages','Lieux','Analyse','Interventions','Annuaire','Operations','Compte','Menu','Parc','Supervision','Postes','Depot','Serveur','Toolbox','Requetes','deploiement','wads','acl'].includes(page);
+ const isPc=!['Lots','Console','Terrain','Pack','ClientWapt','Entreprise','Reglages','Lieux','Analyse','Interventions','Annuaire','Operations','Compte','Menu','Parc','Supervision','Postes','Traiter','Remplacement','Depot','Serveur','Toolbox','Requetes','deploiement','wads','acl'].includes(page);
  const info=window.wxEnterprise?.lab0===false?null:pc().match(/^[psv]990001([0-9a-z]{2})([0-9a-z]{3})\d{3}(?:\.|$)/i);
  const here=window.wxSource?.isLocal?.();
  set('targetInfo',here?'Ce poste':ip()||'');$('targetInfo').toggleAttribute('data-here',!!here);
@@ -3035,7 +3048,6 @@ function deliver(action,response,data,asked){
  if(action==='Waves'){sync();waveView.answer(response);return}
  if(action==='Console'){sync();commandView.result(response);return}
  if(action==='Diagnostic'||action==='RefreshAdMetrics'){try{asked.context.reply?.(response,asked)}finally{sync()}return}
- if(action==='DirectoryCard'){try{window.wxFiche?.receive(response,asked)}finally{sync()}return}
  if(action==='Admin'){try{window.wxAdmin.result(response)}finally{sync()}return}
  if(action==='SupervisionDemo'||action==='SaveSupervision'||action==='ExportPresentation'){try{window.wxSupervision?.result(response)}finally{sync()}return}
  if(action==='SaveViews'){try{window.wxDashboard?.viewsResult(response)}finally{sync()}return}
@@ -3059,7 +3071,7 @@ function deliver(action,response,data,asked){
     if(data.enterprise){window.wxEnterprise=data.enterprise;document.querySelector('.brand span').textContent=data.enterprise.label+' · 3.5-26'}
     if(data.engine)document.querySelector('.brand span').title='Moteur '+data.engine;
     window.wxPins?.init?.(data.pins||[],data.portablePins||[]);initialTarget=str(data.target);initialIP=str(data.ip);$('target').value=initialTarget;
-    profileData(data);show(data.page,null,false,true);notice(data.message||'Prêt.');window.wxVues?.init?.(data.hostViews);window.wxSource?.init?.(data);window.wxReprise?.propose(data);
+    profileData(data);show(data.page,null,false,true);notice(data.message||'Prêt.');window.wxVues?.init?.(data.hostViews);window.wxCarnet?.init(data.notes);window.wxSource?.init?.(data);window.wxReprise?.propose(data);
     if(data.masterRefused){
      // Le bandeau est vite remplacé par la détection du serveur. Cette carte reste.
      const alert=el('div','card master-refused',data.masterRefused);
@@ -3072,13 +3084,13 @@ function deliver(action,response,data,asked){
     if(data.Warning)notice(data.Warning,'warn');break;
 
    case 'Service':set('serviceState',data.state);set('serviceMode',data.mode);set('servicePath',data.path);break;
-   case 'StartService':case 'RestartService':set('serviceState','À actualiser');set('agent','À actualiser');break;
+   case 'StartService':case 'RestartService':set('serviceState','À actualiser');break;
    case 'Cache':folderInfo('cache',data);break;
    case 'Journaux':folderInfo('logs',data);break;
    case 'Fleet':
     if(asked.context.text!==undefined&&asked.context.text!==val('fleetInput')){notice('La liste a changé pendant le bilan. Résultat écarté.','warn');break}
     if(data.warning)notice(data.warning,'warn');rows=arr(data.rows);drawFleet();set('fleetStats',rows.length+' postes · '+rows.filter(r=>r.status!=='OK').length+' à vérifier');break;
-   case 'Restart':set('rebootStatus',data.message);set('boot','À actualiser');break;
+   case 'Restart':set('rebootStatus',data.message);break;
    case 'Laps':
     set('localAdmin',data.account||'Compte local par défaut');$('expiry').replaceChildren(wxFormat.dateNode(data.expiry));
     lapsEnd=Date.now()+60000;tickLaps();lapsTimer=setInterval(tickLaps,1000);break;
@@ -3149,7 +3161,8 @@ $('stop').onclick=()=>{
  catch{$('stop').disabled=false;notice('Impossible de demander l’arrêt.','error')}
 };
 $('target').addEventListener('input',()=>{notice();updateTarget()});
-$('target').addEventListener('keydown',e=>{if(e.key==='Enter'&&pc()&&page==='Accueil')send('Network')});
+// Le résultat s’affiche dans le résumé. Sur un autre onglet, Entrée ne lance pas une lecture invisible.
+$('target').addEventListener('keydown',e=>{if(e.key==='Enter'&&pc()&&page==='Accueil'&&!$('fcResume').hidden)send('Network')});
 $('follow').onchange=()=>hide('followHelp',!check('follow'));
 $('raw').oninput=scheduleConvert;
 for(const id of ['detect','dedupe','short','upper','sort'])$(id).onchange=scheduleConvert;

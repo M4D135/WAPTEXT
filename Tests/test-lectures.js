@@ -68,7 +68,7 @@ const suites={
   assert.equal(await t.on(),'Depot');
   assert.match(await t.text('#depotContent'),/demo-alpha.*demo-beta/);
 
-  // Deux listes du même poste. La dernière demandée garde l’emplacement.
+  // Deux listes du même poste. Chaque onglet garde la sienne, quel que soit l’ordre des réponses.
   await page.evaluate(n=>wxSource.open(wxSource.current().hosts[n]),0);
   await t.click('#hostPackages');await t.click('#hostSoftware');
   assert.deepEqual((await t.reads()).map(r=>r.op),['host','software']);
@@ -76,7 +76,8 @@ const suites={
   await t.answer('host',{packages:[{name:'paquet-en-retard',version:'1'}]});
   assert.match(await t.text('#hostApps'),/Logiciel fictif/);
   assert.doesNotMatch(await t.text('#hostApps'),/paquet-en-retard/);
-  assert.match(await t.status(),/Une autre liste a été demandée ensuite\. Résultat écarté\./);
+  assert.equal(await t.status(),'Paquets du poste · PC-LAB-0001 · Lecture terminée · 1 ligne.');
+  await t.click('#hostPackages');assert.match(await t.text('#hostApps'),/paquet-en-retard/);assert.equal((await t.calls('host')).length,1);
 
   // La même lecture demandée deux fois n’interroge le serveur qu’une fois et sert les deux.
   await page.evaluate(()=>{window.seen=[];wxSource.catalog(()=>seen.push('a'));wxSource.catalog(()=>seen.push('b'))});
@@ -447,12 +448,14 @@ const suites={
   assert.match(await t.text('#pkgRows'),/Logiciel fictif/);
   await free(()=>go(page,'Depot'));
 
-  await at(0);await t.click('#hostEquipment');
+  // Le relevé de l’agent a échoué : seul le matériel WMI et DMI reste à protéger.
+  await at(0);await page.evaluate(()=>show('Inventaire'));await t.answer('inventory',{},{ok:false,error:'Relevé fictif illisible.'});
+  await t.click('#hostEquipment');
   await t.answer('equipment',{groups:[{section:'Carte',title:'Carte fictive',rows:[{label:'Série',value:'FICTIVE'}]}]});
   await prepare();await held('Le matériel d’un poste est affiché.');
   await free(()=>go(page,'Depot'));
 
-  await at(0);await page.evaluate(()=>wxFiche.open());await t.click('#fcRead');
+  await at(0);await page.evaluate(()=>wxFiche.open(null,'Annuaire'));await t.click('#fcRead');
   await t.answer('DirectoryCard',{Name:host(1),DNS:fqdn(1),Enabled:true,OS:'Windows 11',DN:'CN='+host(1)+',OU=Est,DC=wxdemo,DC=local',Groups:[]});
   await prepare();await held('Une fiche Active Directory est affichée.');
   await free(()=>go(page,'Depot'));
@@ -548,7 +551,7 @@ const suites={
   assert.match(await t.text('#Toolbox'),/Poste fictif éteint\. Le compte rendu précédent reste affiché\./);
 
   // Fiche Active Directory. Un échec garde la lecture précédente.
-  await page.evaluate(()=>{show('Accueil');wxFiche.open()});
+  await page.evaluate(()=>{show('Accueil');wxFiche.open(null,'Annuaire')});
   const card={Name:host(1),DNS:fqdn(1),Enabled:true,OS:'Windows 11',DN:'CN='+host(1)+',OU=Est,DC=wxdemo,DC=local',Groups:[]};
   await t.click('#fcRead');await go(page,'Parc');await t.answer('DirectoryCard',card);
   assert.equal(await t.on(),'Parc');assert.match(await t.status(),/^Fiche Active Directory · pc-lab-0001/);
@@ -562,12 +565,13 @@ const suites={
   assert(await page.isHidden('#fcDirectoryResult'));assert.equal(await t.kind(),'warn');
 
   // Matériel WMI et DMI du relevé, demandé puis changement de poste.
-  await page.evaluate(()=>show('Accueil'));
+  await page.evaluate(()=>show('Inventaire'));
+  await t.waiting('inventory');await t.answer('inventory',{uuid:'00000000-0000-4000-8000-000000000002',text:'Synthèse fictive',tree:{}});
   await t.click('#hostEquipment');await t.waiting('equipment');
   await page.evaluate(n=>wxSource.open(wxSource.current().hosts[n]),2);
   await t.answer('equipment',{groups:[{section:'Carte',title:'Matériel du deuxième poste',rows:[{label:'Série',value:'FICTIVE'}]}]});
-  assert.doesNotMatch(await page.textContent('#Accueil'),/Matériel du deuxième poste/);
-  assert.match(await t.status(),/^Matériel de pc-lab-0002\.wxdemo\.local · La cible ou le relevé a changé pendant la lecture\. Résultat écarté\.$/);
+  assert.doesNotMatch(await page.textContent('#Accueil')+await page.textContent('#Inventaire'),/Matériel du deuxième poste/);
+  assert.match(await t.status(),/^Matériel WMI et DMI · PC-LAB-0002 · La cible ou le relevé a changé pendant la lecture\. Résultat écarté\.$/);
 
   // Lecture directe de Windows. Elle attend le retour dans Inventaire.
   await page.evaluate(()=>show('Inventaire'));

@@ -129,9 +129,9 @@ function simulate(){
   assert(await page.isHidden('#repairDetach'));assert.match(await page.textContent('#wxRepair'),/Rechargez/);
   await page.evaluate(()=>window.dispatchEvent(new Event('wxCredentialsChanged')));assert(await page.isHidden('#wxRepair'));
   await page.setViewportSize({width:1280,height:840});
-  await click('#repairFromHost');
+  await click('#hostAct');await click('#wxMenu [data-command=repair]');assert(await page.isVisible('#wxRepair'));
   await page.evaluate(()=>wxSource.selectTarget(wxSource.current().hosts[2]));assert(await page.isHidden('#wxRepair'));
-  await page.evaluate(()=>{wxSource.current().hosts[1].uuid='UUID-2'});await click('#repairFromHost');assert(await page.isHidden('#wxRepair'));
+  await page.evaluate(()=>{wxSource.current().hosts[1].uuid='UUID-2'});await click('#hostAct');await click('#wxMenu [data-command=repair]');assert(await page.isHidden('#wxRepair'));
   assert.deepEqual(failures,[]);console.log('Déblocage simulé, lecture, redémarrage annulé, dépendance exacte, relecture et invalidation OK.');
  }finally{await browser.close()}
 })().catch(err=>{console.error(err);process.exitCode=1});

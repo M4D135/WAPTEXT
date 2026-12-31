@@ -13,13 +13,17 @@
  // Le navigateur rend le curseur au bouton d’origine, sauf s’il a disparu : menu refermé, vue
  // redessinée, opération en cours. On retrouve alors son remplaçant, ou on revient au titre de l’écran.
  const origins=new WeakMap();
- let heads=0;
+ let heads=0,parked=null;
+ // Dans une fenêtre, un bouton grisé le temps de sa lecture reprend le curseur dès qu’il resert, sauf si
+ // l’utilisateur l’a déplacé.
+ const thaw=new MutationObserver(()=>{if(visible(parked.from)&&document.activeElement===parked.at)parked.from.focus({preventScroll:true})});
  function trace(target,box){
   const data=[...target.attributes].filter(a=>a.name.startsWith('data-')).map(a=>'['+a.name+'="'+CSS.escape(a.value)+'"]');
   const like=target.id?'#'+CSS.escape(target.id):target.localName+(data.length?data.join(''):[...target.classList].map(c=>'.'+CSS.escape(c)).join(''));
   return {target,like,rank:[...box.querySelectorAll(like)].indexOf(target),page}
  }
  document.addEventListener('focusin',({target})=>{
+  if(parked&&target!==parked.at){parked=null;thaw.disconnect()}
   if(target.closest('[role=menu]'))return;
   const box=target.closest('dialog')||document;
   origins.set(box,trace(target,box));
@@ -37,10 +41,11 @@
   // L’écran reste figé jusqu’à la réponse, et un bouton figé perd le curseur. Il redevient accessible ensuite.
   if(locked()&&box===document){returning=true;setTimeout(giveBack,120);return}
   if(!lost())return;
-  let at=from?.target;
+  const held=from?.target;let at=held;
   if(!visible(at)&&from?.page===page)at=[...box.querySelectorAll(from.like)][from.rank];
   if(!visible(at))at=box===document?title:[...box.querySelectorAll('button')].find(visible);
-  at?.focus({preventScroll:at===title})
+  at?.focus({preventScroll:at===title});
+  if(at&&at!==held&&held?.disabled&&box!==document&&box.contains(held)){parked={from:held,at};thaw.observe(held,{attributes:true,attributeFilter:['disabled']})}
  }
  document.addEventListener('close',e=>{if(e.target.localName==='dialog'&&!returning){returning=true;setTimeout(giveBack)}},true);
  // Dans une fenêtre, un bouton remplacé emporte aussi le curseur, et les touches n’agissent plus.

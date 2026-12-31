@@ -395,6 +395,11 @@ impl Session {
                 return Ok(Etape::Faite(attente));
             }
         }
+        if op == "notes" {
+            // Le carnet est sur ce PC. Illisible, il ne ferme pas la session.
+            let kept = crate::carnet::notes(&self.identity()?);
+            return Ok(Etape::Faite(kept.unwrap_or_else(|e| json!({"error":e,"closed":false}))));
+        }
         if matches!(op.as_str(), "tracking" | "tasks")
             && input["revision"].as_u64() != Some(self.revision)
         {

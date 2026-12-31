@@ -1,7 +1,7 @@
 #![cfg_attr(not(windows), allow(dead_code, unused_imports))]
 // WAPTEXT • Hôte WebView2 et contrôleur. Aucun serveur HTTP local.
 #[cfg(any(windows, test))]
-#[allow(dead_code)] // Branché avec le lot 3.
+#[allow(dead_code)] // Notes branchées. Les garanties le seront avec leur propre écran.
 mod carnet;
 mod clock;
 #[cfg(any(windows, test))]
@@ -85,10 +85,12 @@ const TOOLS: &[&str] = &[
     "Parc",
     "Supervision",
     "Postes",
+    "Traiter",
     "Serveur",
     "Depot",
     "Requetes",
     "Accueil",
+    "Remplacement",
     "Ping",
     "Partage",
     "Liste",
@@ -258,7 +260,7 @@ fn route(raw: &str) -> Route {
         "Api" => match string(&v["op"]) {
             "probe" | "connect" | "kept" | "hosts" | "apply" | "catalog" | "package" | "host" | "inventory"
             | "tracking" | "tasks" | "reports" | "equipment" | "agentUsers" | "server"
-            | "software" | "updates" => (),
+            | "software" | "updates" | "notes" => (),
             "report" => {
                 let arg = string(&v["arg"]);
                 if arg.is_empty()
@@ -278,7 +280,10 @@ fn route(raw: &str) -> Route {
                 return reject(op, "Seule la simulation de dépendances est disponible.");
             }
         }
-        "ExportTable" | "CreateHours" | "LiveHardware" | "Waves" | "Console" | "ConsoleHistory" | "Admin" | "Stop" | "Init"
+        "Notes" if !matches!(v["op"].as_str(), Some("set" | "remove")) => {
+            return reject(op, "Demande inconnue pour une note.")
+        }
+        "Notes" | "ExportTable" | "CreateHours" | "LiveHardware" | "Waves" | "Console" | "ConsoleHistory" | "Admin" | "Stop" | "Init"
         | "SupervisionDemo" | "RefreshAdMetrics" | "SaveSupervision" | "ExportPresentation"
         | "SaveViews" | "SaveStyle" | "SavePins" | "ApiLogout" | "BuildWapt" | "SignWapt"
         | "UploadWapt" | "Paste" | "Copy" | "AtelierCopy" | "ImportList" | "ExportFleet"
