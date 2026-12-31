@@ -1,3 +1,15 @@
+WAPTEXT 3.5-29 • édition portable Windows x64 • 31 décembre 2026
+
+Connaître le parc sans contacter les postes : relevé étendu, fin de support, logiciels et correctifs, écarts avec l’annuaire, comparaison, dossier de sortie, et le même tableau dans toutes les listes.
+Code a0c9730, compilation Windows 53010701768, recette du ZIP 53014176312.
+1 468 tests Rust, 142 suites JavaScript et 7 tests Python sur Windows.
+Sur Mac, 1 414 tests de bibliothèque Rust, 142 suites JavaScript, 67 tests du préparateur, huit tests du vérificateur et dix scénarios Chromium ont réussi.
+SHA-256 du ZIP portable x64 19626fd6543e4084903289534205d95c33694abfda734c763c792a94ad8765c4
+PC de recette hors domaine non joignable pendant cette livraison. Aucun passage sur ce poste.
+Aucune intervention sur un annuaire réel ni sur un poste de production.
+Voir docs/COUVERTURE-ANNUAIRE.md et docs/RECETTE-WINDOWS.md pour les écarts et les mesures.
+
+Historique de validation
 WAPTEXT 3.5-28 • édition portable Windows x64 • 31 décembre 2026
 
 Agir sur le poste depuis un seul écran : contrôle rapide, services, sessions, redémarrage annoncé, historique, réveil et retrait d’une fiche disparue.
@@ -9,7 +21,6 @@ PC de recette hors domaine non joignable pendant cette livraison. Aucun passage 
 Aucune intervention sur un annuaire réel ni sur un poste de production.
 Voir docs/COUVERTURE-ANNUAIRE.md et docs/RECETTE-WINDOWS.md pour les écarts et les mesures.
 
-Historique de validation
 WAPTEXT 3.5-27 • édition portable Windows x64 • 31 décembre 2026
 
 Fiche du poste refaite, compte verrouillé relié au poste fautif, notes et rappels, remplacement d’un poste, gestes dans Ctrl + K et liens copiables.
