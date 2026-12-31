@@ -142,13 +142,13 @@
   const lead=plan.waves[0]?.title.startsWith('Pilote'),full=lead&&plan.waves.length===1?settings.pilot:settings.size,rest=plan.waves.length&&plan.last<full?plan.last:0;
   const out=[[plan.excluded,'identité à vérifier','identités à vérifier'],[plan.offline,'hors ligne ou d’état inconnu','hors ligne ou d’état inconnu'],[plan.aside,'mis de côté','mis de côté'],[plan.spare,'autre poste des mêmes sites','autres postes des mêmes sites']].filter(([list])=>list.length);
   const dropped=out.reduce((n,[list])=>n+list.length,0),kept=rows.length-dropped;
-  const text=!plan.waves.length?'Aucune vague : aucun des postes cochés n’est retenu.':[lead?'Pilote de '+plural(plan.waves[0].rows.length,'poste'):'Sans pilote',plan.count?plural(plan.count,'vague'):'aucune autre vague','plus grande vague : '+plural(plan.largest,'poste'),rest?'reste final : '+plural(rest,'poste'):'aucun reste'].join(' · ');
+  const alone=plan.waves.length===1,tail=rest&&!(lead&&alone),first=plan.waves.length&&plural(plan.waves[0].rows.length,'poste');
+  const text=!plan.waves.length?'Aucune vague : aucun des postes cochés n’est retenu.':alone?(lead?'Pilote de '+first+' · aucune autre vague':'Sans pilote · une seule vague de '+first):[lead?'Pilote de '+first:'Sans pilote',plural(plan.count,'vague'),'plus grande vague : '+plural(plan.largest,'poste'),tail?'dernière vague : '+plural(rest,'poste'):'dernière vague complète'].join(' · ');
   const strip=box('av-strip'),part=(cls,n,label,title)=>{const i=el('i',cls,n/rows.length>.07?label:'');i.style.flex=n+' 1 0';i.title=title;strip.append(i)},seen=plan.waves.slice(0,60);
   strip.setAttribute('role','img');strip.setAttribute('aria-label',text);
   seen.forEach((w,i)=>part(!i&&lead?'av-pilot':i===plan.waves.length-1&&rest?'av-last':'av-wave',w.rows.length,num(w.rows.length),w.title+' · '+plural(w.rows.length,'poste')+' · '+plural(w.sites,'site')));
   if(plan.waves.length>60)part('av-wave',plan.waves.slice(60).reduce((n,w)=>n+w.rows.length,0),'…',plural(plan.waves.length-60,'autre vague','autres vagues'));
   if(dropped)part('av-out',dropped,num(dropped),plural(dropped,'poste non retenu','postes non retenus'));
-  const tail=rest&&!(lead&&plan.waves.length===1);
   const legend=box('av-legend',...[lead&&['av-pilot','Pilote : part en premier, à vérifier avant la suite'],plan.count>(tail?1:0)&&['av-wave','Vague suivante'],tail&&['av-last','Dernière vague : '+plural(rest,'poste')],dropped&&['av-out','Non retenus : '+out.map(([list,one,many])=>num(list.length)+' '+(list.length>1?many:one)).join(', ')]].filter(Boolean).map(([cls,label])=>{const s=el('span');s.append(el('i',cls),label);return s}));
   const groups=new Map(),at=r=>{const title=judge.siteTitle(r),key=clean(r.site).toUpperCase();if(!groups.has(key))groups.set(key,{site:title,total:0,pilot:0,waves:0,out:0});return groups.get(key)};
   plan.waves.forEach((w,i)=>{const here=new Set();for(const r of w.rows){const g=at(r);g.total++;if(!i&&lead)g.pilot++;here.add(g)}for(const g of here)g.waves++});
@@ -156,7 +156,7 @@
   table=[...groups.values()];
   const absent=settings.mode==='one'?table.filter(g=>!g.total).map(g=>g.site):[];
   waveFold.firstElementChild.textContent='Répartition par site · '+plural(table.filter(g=>g.total).length,'site');
-  root.replaceChildren(box('',el('strong','',text),el('small','',' · '+num(kept)+' postes retenus sur '+num(rows.length))),strip,legend,...absent.length?[el('small','note warning','Aucun poste joignable retenu pour : '+absent.slice(0,12).join(', ')+(absent.length>12?' et '+plural(absent.length-12,'autre site','autres sites'):'')+'.')]:[],waveFold);
+  root.replaceChildren(box('',el('strong','',text),el('small','',' · '+plural(kept,'poste retenu','postes retenus')+' sur '+num(rows.length))),strip,legend,...absent.length?[el('small','note warning','Aucun poste joignable retenu pour : '+absent.slice(0,12).join(', ')+(absent.length>12?' et '+plural(absent.length-12,'autre site','autres sites'):'')+'.')]:[],waveFold);
   if(waveFold.open)siteWaves.setData(table,{keep:true,twin:old=>table.find(r=>r.site===old.site)})
  }
 

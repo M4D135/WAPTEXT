@@ -45,9 +45,11 @@ const codes={2:'offline',5:'offline',6:'invalid'};
   // Vagues en direct : aucun clic, aucun appel. L’état de chaque part est légendé.
   const wave=()=>text('#wavePreview strong'),sent=(await page.evaluate(()=>natif.calls.length));
   await page.fill('#wavePilot','1');await page.fill('#waveSize','3');
-  assert.match(await wave(),/^Pilote de 1 poste · 2 vagues · plus grande vague : 3 postes · reste final : 2 postes$/);
+  assert.match(await wave(),/^Pilote de 1 poste · 2 vagues · plus grande vague : 3 postes · dernière vague : 2 postes$/);
   assert.match(await text('.av-legend'),/Pilote.*Vague suivante.*Dernière vague : 2 postes.*Non retenus : 1 identité à vérifier, 2 hors ligne/);
   await page.fill('#waveSize','50');assert.doesNotMatch(await text('.av-legend'),/Vague suivante/,'aucune vague entière à légender');await page.fill('#waveSize','3');
+  await page.fill('#wavePilot','0');assert.match(await wave(),/^Sans pilote · 2 vagues · plus grande vague : 3 postes · dernière vague complète$/);
+  await page.fill('#waveSize','50');assert.match(await wave(),/^Sans pilote · une seule vague de 6 postes$/);await page.fill('#wavePilot','1');await page.fill('#waveSize','3');
   await page.selectOption('#waveMode','one');assert.match(await wave(),/^Pilote de 1 poste · 1 vague · plus grande vague : 2 postes/);
   assert.match(await text('#wavePreview'),/Aucun poste joignable retenu pour : (Sud, Ouest|Ouest, Sud)\./);
   assert.equal(await page.evaluate(()=>natif.calls.length),sent);
@@ -117,7 +119,7 @@ const codes={2:'offline',5:'offline',6:'invalid'};
    if(!n){assert.equal(await page.locator('#wavePreview').innerText(),'');assert.equal(await page.isDisabled('#avPropose'),true);assert.equal(await page.isDisabled('#waveUrgent'),true)}
    else{
     const said=flat(await page.locator('#wavePreview').innerText()),total=await page.locator('.av-strip i').evaluateAll(l=>l.reduce((s,i)=>s+Number(i.style.flexGrow),0));
-    assert.equal(total,n);assert.match(said,n===1?/^Pilote de 1 poste · aucune autre vague/:n===5?/^Pilote de 5 postes · aucune autre vague/:/^Pilote de 5 postes · 38 vagues · plus grande vague : 50 postes · reste final : 41 postes · 1 896 postes retenus/,said)
+    assert.equal(total,n);assert.match(said,n===1?/^Pilote de 1 poste · aucune autre vague · 1 poste retenu sur 1/:n===5?/^Pilote de 5 postes · aucune autre vague · 5 postes retenus sur 5/:/^Pilote de 5 postes · 38 vagues · plus grande vague : 50 postes · dernière vague : 41 postes · 1 896 postes retenus/,said)
    }
    for(const width of [1366,900,520]){await page.setViewportSize({width,height:768});assert(await page.locator('#Lots').evaluate(n=>n.scrollWidth<=n.clientWidth+1),n+' postes · débordement '+width)}
    assert.deepEqual(t.faults,[]);await page.context().close()

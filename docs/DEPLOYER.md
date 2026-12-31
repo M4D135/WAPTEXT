@@ -67,7 +67,7 @@ Un poste hors ligne est écarté des vagues avec « Joignables uniquement ». Un
 
 ## Voir les vagues avant de les créer
 
-Dans **Lots et vagues**, la répartition suit chaque réglage : pilote, nombre de vagues, plus grande vague, reste final. **Répartition par site** donne le détail.
+Dans **Lots et vagues**, la répartition suit chaque réglage : pilote, nombre de vagues, plus grande vague, dernière vague. **Répartition par site** donne le détail.
 
 - **Un poste par site** garde le premier poste joignable de chaque site.
 - **Correctif urgent** prépare un pilote de cinq postes joignables, sites mélangés. Aucun envoi.
