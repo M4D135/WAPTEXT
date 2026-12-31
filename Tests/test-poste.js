@@ -149,6 +149,7 @@ const WAPT={reachable:'DISCONNECTED',wapt_version:'2.6.1.17567',host_status:'TO-
   // Un geste coupé n’est pas proposé.
   assert.deepEqual([await suites('Horloge'),await suites('Batterie')],[['services'],[]]);
   await cut(['services']);assert.deepEqual(await suites('Impression'),[]);await cut([]);assert.deepEqual(await suites('Impression'),['services']);
+  await t.click('[data-suite=services]');await t.answer('Services',{services:five()});await settle();assert.equal(await page.isVisible('#pn-services'),true);
 
   // --- Approbation : deux constats séparés, aucun bouton d’envoi.
   await t.click('[data-panneau=approbation]');await t.answer('Trust',TRUST);await settle();
@@ -198,7 +199,7 @@ const WAPT={reachable:'DISCONNECTED',wapt_version:'2.6.1.17567',host_status:'TO-
   // --- Interrupteurs et lecture seule.
   await cut(['serviceChange','sessionActions','policyRefresh']);
   assert.equal(await ask.isVisible(),false);
-  await run('services',OTHER);await settle();await t.answer('Services',{services:five()});await settle();
+  await run('services',OTHER);await settle();assert.equal(await rows('services').count(),5);
   assert.equal(await page.locator('#pn-services [data-write]:visible').count(),0);
   await cut(['services','sessions','trust','localAdmins','appliedPolicies','agentCheck']);
   for(const id of ['services','sessions','approbation','administrateurs','strategies','agentCheck'])assert.equal(await offered(id),false,id);

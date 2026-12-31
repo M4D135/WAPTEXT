@@ -62,10 +62,17 @@ const path=require('path');
   await page.fill('#target','');
   await click('#atelier [data-kind=Memoire]');
   assert.equal((await last()).action,'AtelierSave');
+  // Les gestes proposés pour un poste partent avec son compte rendu, même si le diagnostic du suivant échoue.
+  const suites=()=>page.locator('#at-diagnostic [data-suite]').count();
+  await page.fill('#target','WX-03');
+  await click('#atelier [data-kind=Impression]');
+  assert.equal(await suites(),1);
   await page.fill('#target','WX-02');
+  assert.equal(await suites(),0);
   await page.evaluate(()=>window.fail=true);
   await click('#atelier [data-kind=Memoire]');
   assert.match(await page.locator('#at-diagnostic').innerText(),/Erreur simulée/);
+  assert.equal(await suites(),0);
   await click('#at-paquet-tab');
   await button('paquet','Choisir un fichier .wapt…');
   assert.deepEqual(await last(),{action:'Inspect'});
