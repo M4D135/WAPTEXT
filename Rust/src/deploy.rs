@@ -73,6 +73,11 @@ const ACTIONS: &[Action] = &[
     },
 ];
 
+/// Libellé d’une action connue, vide sinon.
+pub(crate) fn label(op: &str) -> &'static str {
+    ACTIONS.iter().find(|a| a.op == op).map_or("", |a| a.label)
+}
+
 struct Target {
     uuid: String,
     name: String,

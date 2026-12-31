@@ -11,7 +11,7 @@
   Ou:'#peFollow,#peVerifyOu',acl:'#accessWaptAudit',
   Parc:'#viewServer',Postes:'#dash-postes',Supervision:'#sv-board',
   Accueil:'#dash-open-one,[data-command=host]',Inventaire:'[data-command=inventory]',
-  Lots:'#machineBatches,#openLots,#cart-return,#cart-settings',deploiement:'#machineDeploy,#cart-check,#cart-prepare,#cart-more,#hrsDeploy',
+  Lots:'#machineBatches,#openLots,#cart-return,#cart-settings',deploiement:'#machineDeploy,#cart-check,#cart-prepare,#cart-more,#hrsDeploy,#sends-see',
   Annuaire:'#fcRead,#fcComputer,#fcTabAnnuaire,#fcAnnuaire,[data-command=directory]',
   Interventions:'#machinePesto,#fcPrepare,[data-view=prepareOne]',Depot:'#native'
  };
@@ -42,6 +42,10 @@
   // Couper la case retire l’interrupteur, jamais une lecture seule déjà active.
   ['Interface','readOnly','Lecture seule','#wxReadOnly[aria-pressed=false]'],
   ['Interface','mask','Masquage de l’écran','#wxMaskButton,#wxMaskCard'],
+  ['Interface','taskProgress','Avancement sur l’icône Windows'],
+  ['Interface','taskReads','Icône qui clignote après une lecture longue'],
+  ['Interface','taskSends','Icône qui clignote après un envoi'],
+  ['Interface','taskThresholds','Icône qui clignote quand un seuil est atteint'],
   ['Parc','widgets','Widgets de requêtes','#pinAdd,#q-pin,#pins,#widgetReportsLoad','SavePins'],
   ['Parc','editBoard','Personnalisation des tableaux','#sv-edit,#sv-board + button'],
   ['Parc','inspect','Détail des indicateurs','.sv-expand'],
@@ -54,6 +58,8 @@
   ['Déploiement','waves','Planification des vagues','#machineWaves,#waveBuild','Waves'],
   ['Déploiement','campaign','Panier et campagnes','#lotsCart,#cart,#cart-return,#cart-add','Admin.CampaignPrepare Admin.CampaignRestore'],
   ['Déploiement','send','Envoi des actions WAPT','#deploy-prepare,#cart-prepare,#deploy-send,#hrsDeploy','Admin.Deploy Admin.DeployConfirm Admin.CampaignPrepare'],
+  ['Déploiement','sendReceipts','Reçus des envois directs','#sends-card,#sends-banner,#deploy-read','Admin.SendsRead Admin.SendsPurge Admin.SendsPurgeConfirm'],
+  ['Déploiement','operationJournal','Journal des interventions','#Operations .op-journal','Studio.journalFamily Studio.journalPrevious Studio.journalNext Studio.journalKeep Studio.journalErase Studio.journalApply Studio.journalExport'],
   ['Déploiement','tracking','File et journal des paquets','[data-command=tracking],.wx-track-link','Api.tracking Api.tasks'],
   ['Déploiement','repair','Dépannage de la file','[data-command=repair],.wx-repair-link','RepairHost'],
   ['Déploiement','imageWrite','Planifier ou annuler une réinstallation','#imaging-schedule,#imaging-cancel','Admin.ImagingPrepare Admin.ImagingConfirm'],

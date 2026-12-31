@@ -873,16 +873,35 @@ impl Queries {
     pub(crate) fn campaign_rows(
         &mut self,
         package: Option<&str>,
-        mut get: impl FnMut(&str) -> Data,
+        get: impl FnMut(&str) -> Data,
     ) -> Result<Vec<Value>, String> {
-        if self.expired {
-            return Err(EXPIRED.into());
-        }
         let path = match package {
+            _ if self.expired => return Err(EXPIRED.into()),
             None => CATALOG,
             Some(name) if crate::deploy::valid_package(name) => PACKAGE,
             _ => return Err("Nom de paquet invalide.".into()),
         };
+        self.whole(path, package, get)
+    }
+
+    /// États des postes pour relire une demande de mise à niveau. Mêmes règles :
+    /// aucune ligne ne sort du moteur et une réponse partielle est refusée.
+    pub(crate) fn fleet_rows(
+        &mut self,
+        get: impl FnMut(&str) -> Data,
+    ) -> Result<Vec<Value>, String> {
+        if self.expired {
+            return Err(EXPIRED.into());
+        }
+        self.whole(HOSTS, None, get)
+    }
+
+    fn whole(
+        &mut self,
+        path: &str,
+        package: Option<&str>,
+        mut get: impl FnMut(&str) -> Data,
+    ) -> Result<Vec<Value>, String> {
         let mut reader = Reader {
             get: &mut get,
             warnings: Vec::new(),

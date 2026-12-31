@@ -1,6 +1,8 @@
 //! Journal opérateur en mémoire. Un ticket contient un code d'action connu
 //! et deux horloges. Ni la requête ni la réponse ne sont conservées.
 //! Les confirmations, les accès et les opérations restent dans le contrôleur.
+mod journal;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::VecDeque;
 use std::fmt::Write;
@@ -180,7 +182,8 @@ impl Operation {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 enum Outcome {
     Verified,
     Failed,
@@ -440,6 +443,7 @@ pub struct Book {
     page: usize,
     status: String,
     area: String,
+    pub journal: journal::Journal,
 }
 
 impl Book {
@@ -512,6 +516,11 @@ impl Book {
         let mut out = json!({});
         match val("op") {
             "open" => {}
+            op if op.starts_with("journal") || op == "cancelJournal" => {
+                if let Some(text) = self.journal.run(input)? {
+                    out["export"] = Value::String(text);
+                }
+            }
             "previous" => self.page = self.page.saturating_sub(1),
             "next" => self.page = self.page.saturating_add(1),
             "filter" => {
@@ -623,7 +632,7 @@ impl Book {
         let _ = write!(
             html,
             r#"</div><p>Les {MAX_ENTRIES} derniers reçus de cette session restent en mémoire, sans nom de poste ni de compte. Marquer une revue ne modifie pas le résultat et ne relance aucune opération.</p></section>
-        <section class="card"><div class="between"><h3>Journal des opérations · {count}</h3>"#
+        <section class="card"><div class="between"><h3>Reçus de cette session · {count}</h3>"#
         );
         if count > 0 {
             html.push_str(r#"<button type="button" class="gradient" data-op="export">Enregistrer le bilan</button>"#)
@@ -687,7 +696,9 @@ impl Book {
             }
             html.push_str("</tbody></table></div>");
         }
-        html.push_str("</section></div>");
+        html.push_str("</section>");
+        html.push_str(&self.journal.render());
+        html.push_str("</div>");
         html
     }
 }

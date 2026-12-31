@@ -405,6 +405,23 @@ const scenarios={
   await s.question(s.op('accountHarden'));
   assert.match(await s.accepter(),/Réponse interrompue ou inconnue. Vérifiez dans l’annuaire/);
   assert.equal((await s.ecritures()).length,1);
+  // Le journal daté reprend ces quatre issues, sans nommer ni compte ni contrôleur.
+  await s.apres(()=>s.page.evaluate(()=>show('Operations')));
+  const journal=s.page.locator('.op-journal'),lignes=()=>journal.locator('tbody tr').evaluateAll(l=>l.map(r=>[...r.cells].slice(1).map(c=>c.textContent).join(' · ')));
+  const geste='Annuaire · Renforcement des options du compte AD · – · ';
+  assert.deepEqual(await lignes(),[geste+'Confirmée · Non confirmé · Réponse perdue ou incomplète',geste+'Confirmée · Échec · Droit non confirmé',
+   geste+'Confirmée · Vérifié · –',geste+'Annulée · – · Annulée par l’utilisateur']);
+  assert.doesNotMatch(await journal.innerText(),/Camille|Dominique|Sacha|srv-|wxdemo/i);
+  await s.vue('journal');
+  await s.apres(()=>journal.getByRole('button',{name:'WAPT · 0',exact:true}).click());
+  assert.deepEqual(await lignes(),[]);
+  await s.apres(()=>journal.getByRole('button',{name:'Effacer le journal',exact:true}).click());
+  await s.apres(()=>journal.getByRole('button',{name:'Annuler',exact:true}).click());
+  await s.apres(()=>journal.getByRole('button',{name:'Toutes · 4',exact:true}).click());
+  await s.apres(()=>journal.getByRole('button',{name:'Effacer le journal',exact:true}).click());
+  assert.match(await journal.locator('.ws-alert').innerText(),/Effacer définitivement 4 lignes/);
+  await s.apres(()=>journal.getByRole('button',{name:'Effacer',exact:true}).click());
+  assert.deepEqual(await lignes(),[]);assert.deepEqual(await s.ecritures(),[]);
  },
 
  async appartenances(s){

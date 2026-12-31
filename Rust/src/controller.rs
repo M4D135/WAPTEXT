@@ -518,7 +518,17 @@ impl<'a> Controller<'a> {
             _ => Ok(()),
         }
     }
-    pub fn handle(&mut self, mut v: Value, gui: &dyn Ecran, active: &AtomicU8) -> String {
+    /// Le journal des interventions voit passer chaque demande et sa réponse.
+    /// Aucun chemin de `process` ne peut l’oublier ni dépendre de lui.
+    pub fn handle(&mut self, v: Value, gui: &dyn Ecran, active: &AtomicU8) -> String {
+        self.studio.book.journal.off = self.off("operationJournal");
+        let watch = self.studio.book.journal.watch(&v);
+        let reply = self.process(v, gui, active);
+        self.studio.book.journal.settle(watch, &reply, error_status);
+        crate::taskbar::allow(|key| self.off(key));
+        reply
+    }
+    fn process(&mut self, mut v: Value, gui: &dyn Ecran, active: &AtomicU8) -> String {
         self.expire();
         let mut action = string(&v["action"]).to_owned();
         if !self.started && action != "Init" {
@@ -570,6 +580,7 @@ impl<'a> Controller<'a> {
             let reset = action == "ApiLogout"
                 || matches!(string(&v["op"]), "probe" | "connect" | "SetupTLS");
             let previous = self.session.revision;
+            self.session.sends_off = self.off("sendReceipts");
             let response = self
                 .session
                 .handle_with_metrics(v, self.root, gui, active, || {
@@ -1151,6 +1162,70 @@ mod tests {
             assert_eq!(html.contains("Renommage"), kept, "{request}");
         }
     }
+    /// Le journal lit les vrais textes du contrôleur. Un libellé changé ici sans
+    /// lui rangerait une expiration ou un refus parmi les annulations.
+    #[test]
+    fn le_journal_date_suit_les_issues_du_controleur() {
+        let (tx, _rx) = std::sync::mpsc::channel();
+        let ask = |host: &mut Controller, v: Value| {
+            serde_json::from_str::<Value>(&host.handle(v, &tx, &AtomicU8::new(0))).unwrap()
+        };
+        let screen = |form: Value| {
+            json!({"action":"Studio","module":"Operations","form":form,"selected":[],"revision":0})
+        };
+        let restart = |host: &mut Controller, approved: bool, minutes: u64| {
+            let prompt = ask(host, json!({"action":"Restart","target":"PC-PRIVE"}));
+            crate::clock::avancer(Duration::from_secs(60 * minutes));
+            let token = &prompt["data"]["token"];
+            ask(host, json!({"action":"Decision","token":token,"approved":approved}));
+        };
+        let mut host = Controller::new(Path::new("."), Launch::default());
+        host.started = true;
+        restart(&mut host, false, 0);
+        restart(&mut host, true, 3);
+        ask(&mut host, json!({"action":"Restart","target":"PC PRIVE"}));
+        host.disabled = json!(["operationJournal"]);
+        restart(&mut host, false, 0);
+        assert!(!ask(&mut host, screen(json!({"op":"open"}))).to_string().contains("interventions ·"));
+        assert_eq!(ask(&mut host, screen(json!({"op":"journalExport"})))["ok"], false);
+        host.disabled = Value::Null;
+        let rows = |host: &mut Controller| {
+            let view = ask(host, screen(json!({"op":"open"})));
+            let html = string(&view["data"]["html"]).to_owned();
+            assert!(!html.contains("PRIVE"));
+            ["Annulée par l’utilisateur", "Délai de confirmation dépassé", "Demande non valide"]
+                .map(|why| html.matches(why).count())
+        };
+        assert_eq!(rows(&mut host), [1, 1, 1]);
+        let mut p = Pending::new(&json!({"action":"Rename"})).unwrap();
+        p.challenge = Some("GROUPE".into());
+        let decision = json!({"token":p.token,"approved":true,"challenge":"AUTRE"});
+        let refusal = p.decide(&decision).unwrap_err();
+        assert!(refusal.starts_with("Valeur de confirmation incorrecte"));
+        // Une déconnexion garde les lignes enregistrées, pas celles de la session.
+        ask(&mut host, json!({"action":"ApiLogout"}));
+        assert_eq!(rows(&mut host), [1, 1, 1]);
+        ask(&mut host, screen(json!({"op":"journalKeep","days":"0"})));
+        ask(&mut host, screen(json!({"op":"journalApply"})));
+        restart(&mut host, false, 0);
+        assert_eq!(rows(&mut host), [1, 0, 0]);
+        ask(&mut host, json!({"action":"ApiLogout"}));
+        assert_eq!(rows(&mut host), [0, 0, 0]);
+    }
+    #[test]
+    fn les_reglages_de_l_icone_suivent_chaque_demande() {
+        let (tx, _rx) = std::sync::mpsc::channel();
+        let mut host = Controller::new(Path::new("."), Launch::default());
+        let mut seen = |disabled: Value| {
+            host.disabled = disabled;
+            host.handle(json!({"action":"Inconnue"}), &tx, &AtomicU8::new(0));
+            crate::taskbar::allowed()
+        };
+        assert_eq!(crate::taskbar::allowed(), 0);
+        assert_eq!(seen(Value::Null), 15);
+        assert_eq!(seen(json!(["taskReads", "taskThresholds"])), 5);
+        assert_eq!(seen(json!(["taskProgress"])), 14);
+    }
     #[test]
     fn obsolete_inventory_command_never_reaches_windows() {
         let mut host = Controller::new(Path::new("."), Launch::default());
@@ -1612,6 +1687,32 @@ mod tests {
             droits(0o600);
         }
         assert_eq!(demande(&mut host, json!({"action":"Admin","op":"Acl"}))["ok"], true);
+    }
+
+    /// La case coupée vaut aussi pour une demande qui ne vient pas de l’écran.
+    #[cfg(not(windows))]
+    #[test]
+    fn la_case_des_recus_d_envoi_vaut_aussi_dans_la_session() {
+        if crate::master::dossier_portable(
+            "controller::tests::la_case_des_recus_d_envoi_vaut_aussi_dans_la_session",
+            r#"{"format":"WAPTEXT-Master-2"}"#,
+        )
+        .is_none()
+        {
+            return;
+        }
+        crate::profile::save("https://alpha.exemple.invalid", "").unwrap();
+        let mut host = Controller::new(Path::new("."), Launch::default());
+        demande(&mut host, json!({"action":"Init"}));
+        host.session = admin::Session::opened("https://alpha.exemple.invalid", "pilote");
+        for op in ["SendsRead", "SendsPurge", "SendsPurgeConfirm"] {
+            for (disabled, refused) in [(json!(["sendReceipts"]), true), (json!([]), false)] {
+                host.disabled = disabled;
+                let r = demande(&mut host, json!({"action":"Admin","op":op}));
+                let off = r["error"] == "Fonction désactivée dans la configuration.";
+                assert_eq!((&r["ok"], off), (&json!(false), refused), "{op} {r}");
+            }
+        }
     }
 
     #[test]

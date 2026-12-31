@@ -18,6 +18,7 @@ const MODULES: &[&str] = &[
     "postes",
     "serveur",
     "pilotage",
+    "recus",
     "imaging",
     "permissions",
     "panorama",
@@ -37,6 +38,7 @@ const MODULES: &[&str] = &[
     "garde",
     "ad-selection",
     "ad-desk",
+    "taches",
 ];
 
 fn read(p: &Path) -> Result<String, String> {

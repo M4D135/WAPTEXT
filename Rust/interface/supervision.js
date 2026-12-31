@@ -841,7 +841,21 @@
  window.addEventListener('wxClear',()=>{clearBridge();clear()});
  window.addEventListener('wxLogout',()=>{clearBridge();clear()});
  window.addEventListener('wxCredentialsChanged',()=>{clearBridge();refresh()});
- window.wxSupervision={render,refresh,result};
+ // Seuils de tous les tableaux, sur le parc entier : changer un filtre de
+ // l’écran ne franchit aucun seuil. Une mesure absente ou expirée est omise.
+ function alerts(){
+  const found=new Map();
+  if(!owner||demo||!doc)return found;
+  const now=Date.now();let s=null;
+  for(const b of doc.boards)for(const w of b.widgets){
+   if(w.threshold===null)continue;
+   s=s||{snapshot:owner,rows:owner.hosts.map(dash.normalize),criteria:{},days:dash.scope().days};
+   const r=read(w,s,now);
+   if(r.value!==null&&!r.expired)found.set([b.id,w.id,w.metric,w.filter,s.days,w.threshold].join(' '),r.alert)
+  }
+  return found
+ }
+ window.wxSupervision={render,refresh,result,alerts};
  ready.hidden=true;
  document.head.append(el("style","",`
 .sv-chart{display:flex;flex-direction:column;justify-content:center;min-height:0;gap:4%;height:100%;width:100%;min-width:0;overflow:hidden;font-variant-numeric:tabular-nums;color:inherit;line-height:1.2}

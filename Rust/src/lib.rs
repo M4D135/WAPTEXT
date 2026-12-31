@@ -38,6 +38,7 @@ mod selection;
 mod settings;
 mod sites;
 mod studio;
+mod taskbar;
 mod transport;
 #[cfg(any(windows, test))]
 mod voies;

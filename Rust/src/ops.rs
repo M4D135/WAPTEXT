@@ -283,7 +283,7 @@ fn local_time(dt: OffsetDateTime) -> OffsetDateTime {
 fn date(d: Date) -> String {
     format!("{:02}/{:02}/{:04}", d.day(), d.month() as u8, d.year())
 }
-fn stamp(dt: OffsetDateTime) -> String {
+pub(crate) fn stamp(dt: OffsetDateTime) -> String {
     let t = local_time(dt);
     format!("{} {:02}:{:02}", date(t.date()), t.hour(), t.minute())
 }

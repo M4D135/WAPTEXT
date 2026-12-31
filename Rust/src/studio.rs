@@ -287,6 +287,13 @@ mod tests {
             }
             outputs[key] = rendered;
         }
+        studio.book.journal.sample();
+        for (name, op) in [("journal", "open"), ("effacer", "journalErase")] {
+            let mut req = request("Operations");
+            req["form"] = json!({"op":op});
+            let view = studio.run(&req, &hosts, 7, &mut |_| panic!("accès extérieur")).unwrap();
+            outputs[format!("Operations-{name}")] = view;
+        }
         let mut empty = terrain::State::default()
             .update(
                 &json!({"op":"open"}),
