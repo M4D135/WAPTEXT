@@ -46,12 +46,13 @@ impl Fiche {
     pub(super) fn queued(&mut self, data: &Value, signed: bool) {
         self.queue = Some(Queue { uuid: string(&data["uuid"]).into(), at: Instant::now(), signed, tasks: data.clone() });
     }
-    /// La tâche en cours ou en attente que la page désigne par son numéro.
-    fn task(&self, uuid: &str, id: &Value) -> Result<Value, String> {
+    /// La tâche en cours ou en attente que la page affiche. Un agent redémarré réemploie ses numéros :
+    /// la date de création doit aussi correspondre.
+    fn task(&self, uuid: &str, id: &Value, created: &Value) -> Result<Value, String> {
         const READ: &str = "Relisez d’abord la file de ce poste. Rien n’a été envoyé.";
         let queue = self.queue.as_ref().filter(|q| q.uuid.eq_ignore_ascii_case(uuid) && q.at.elapsed() <= LIFE).ok_or(READ)?;
         let pending = queue.tasks["pending"].as_array().into_iter().flatten();
-        let found = std::iter::once(&queue.tasks["running"]).chain(pending).find(|t| id.is_u64() && t["id"] == *id);
+        let found = std::iter::once(&queue.tasks["running"]).chain(pending).find(|t| id.is_u64() && t["id"] == *id && t["created"] == *created);
         let mut task = json!({"id":null});
         for key in ["id", "kind", "package", "created"] {
             task[key] = found.ok_or(READ)?[key].clone();
@@ -86,7 +87,7 @@ impl Session {
         let uuid = string(&v["uuid"]);
         let known = match gesture {
             Gesture::Wake => self.fiche.known(uuid)?.clone(),
-            Gesture::Cancel => self.fiche.task(uuid, &v["task"])?,
+            Gesture::Cancel => self.fiche.task(uuid, &v["task"], &v["created"])?,
             _ => Value::Null,
         };
         gestures::prepare(gesture, uuid, &self.hosts, &known, clock::utc().unix_timestamp())

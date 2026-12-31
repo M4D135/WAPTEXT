@@ -46,7 +46,7 @@
   [/certificat|signature|signataire|mot de passe|clef|clé privée/i,[['Vérifiez le certificat et son mot de passe.',...CLIENT],['Vérifiez que la session WAPT est encore ouverte et que votre compte a ce droit.',...SERVER],['Vérifiez que les postes visés acceptent ce signataire.',...HOSTS]]],
   [/wapt-get|client wapt/i,[['Vérifiez le client WAPT installé sur ce PC.',...CLIENT],['Vérifiez que le serveur répond.',...SERVER],['Relisez l’état du poste avant une nouvelle demande.',...HOSTS]]],
   [/http 40[13]|droit|autoris/i,[['Relisez les droits de votre compte WAPT.',...ACCOUNTS],['Vérifiez que le poste est dans votre périmètre.',...HOSTS],['Vérifiez que votre certificat est accepté.',...CLIENT]]],
-  [/uuid|ambigu|identit|inventaire|parc|sélection/i,[['Relisez le parc, puis vérifiez l’identité du poste.',...HOSTS],['Vérifiez que la fiche existe encore sur le serveur.',...SERVER]]],
+  [/uuid|ambigu|identit|inventaire|parc|sélection/i,[['Relisez le parc, puis vérifiez l’identité du poste.',...HOSTS],['Vérifiez que la fiche existe encore sur le serveur.',...SERVER],['Vérifiez que wapt-get vise le même serveur que cette fenêtre.',...CLIENT]]],
   [/http|serveur|réseau|connexion|délai|tls/i,[['Vérifiez que le serveur répond.',...SERVER],['Reconnectez-vous si la session a expiré.',...ACCOUNTS],['Vérifiez que wapt-get vise le bon serveur.',...CLIENT]]]
  ];
  function sending(message){

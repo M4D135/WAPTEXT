@@ -519,7 +519,8 @@ const scenarios={
   await s.apres(()=>page.locator('#ecOpen').click());assert.deepEqual((await s.lignes()).sort(),enErreur.sort());
   // Session fermée puis rouverte : la solution revient de ce PC, chiffrée par Windows sur la cible.
   await s.apres(()=>page.evaluate(()=>send('ApiLogout',{forget:false},{closing:true})));await s.connexion();await lire();
-  assert.match(await ligne.innerText(),/Libérer l’installateur/);
+  // Les solutions se lisent après le journal de la page : attendre leur arrivée.
+  await ligne.filter({hasText:'Libérer l’installateur'}).waitFor();
   // Un serveur qui n’a pas cette lecture a un repli, annoncé.
   await s.wapt('panne',{route:'packages_for_hosts',genre:'code',code:404});await lire();
   assert.match(await s.lire('#ecLimits'),/dernier relevé de chaque agent/);

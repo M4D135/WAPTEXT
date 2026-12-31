@@ -108,6 +108,8 @@
   const s=state;
   confirmBox('Arrêter le suivi de '+(current().host.name||'ce poste')+' ?','Une tâche est en cours. Elle continue sur le poste, seul le suivi à l’écran s’arrête.','Arrêter le suivi',()=>{if(state===s)done()},false)
  }
+ // Ouvrir une autre page quitte la fenêtre. Dans la fiche, le suivi s’arrête avec elle.
+ const quit=done=>leave(()=>{if(!docked)clear();done()});
  panel.oncancel=e=>{if(e.target!==panel)return;e.preventDefault();leave(clear)};
  panel.onclose=()=>{if(!panel.open)clear()};
  for(const event of ['wxCredentialsChanged','wxData','wxClear','wxLogout'])window.addEventListener(event,clear);
@@ -127,7 +129,7 @@
    const code=el('pre','',output.lines.join('\n'));code.tabIndex=0;area.append(code)
   }else area.append(el('small','',output?.omitted?'Extrait présent, non publiable. Son contenu reste inconnu.':'Aucune sortie publiable dans ce relevé.'));
   if(output?.omitted||output?.truncated){
-   const n=sentence(el('small','tr-note tr-hidden'),output.omitted?output.omitted+' ligne(s) masquée(s) par sécurité':'',output.omitted&&about.at&&['début ',dateNode(about.at)],output.truncated?'Extrait limité':'');
+   const n=sentence(el('small','tr-note tr-hidden'),output.omitted?plural(output.omitted,'ligne masquée','lignes masquées')+' par sécurité':'',output.omitted&&about.at&&['début ',dateNode(about.at)],output.truncated?'Extrait limité':'');
    if(output.omitted&&about.open)n.append(' ',button('Voir le détail','','link',about.open));
    area.append(n)
   }
@@ -194,7 +196,7 @@
  // Les lignes masquées se lisent dans les fichiers du poste, avec les droits Windows du technicien.
  function files(){
   const {host}=current();if(!can('Journaux'))return window.wxFeatures.deny();
-  leave(()=>{if(!docked)clear();if(wxSource.selectTarget(host))show('Journaux')})
+  quit(()=>{if(wxSource.selectTarget(host))show('Journaux')})
  }
  // File qui n’avance plus : un constat et deux lectures. Aucune purge ne part d’ici.
  function frozen(s,data){
@@ -214,10 +216,12 @@
  async function inspect(){
   const s=state;if(!valid(s)||s.waiting||locked())return;
   if(!can('queueStall'))return window.wxFeatures.deny();
-  const {host,pkg}=current(),name=pkg||text(s.queue?.running?.package||s.queue?.pending?.[0]?.package),got={};
+  const {host,pkg}=current(),name=pkg||text(s.queue?.running?.package||s.queue?.pending?.[0]?.package),got={};let stopped=false;
   clearTimeout(timer);s.waiting='check';working(true);
   const ask=(action,params)=>new Promise(done=>{
-   if(!valid(s)||!send(action,params,{direct:true,quiet:true,own:true,drop:()=>done(null),reply(r){
+   if(!valid(s)||!send(action,params,{direct:true,quiet:true,own:true,drop(){stopped=true;done(null)},reply(r,q){
+    // Un arrêt demandé vaut pour la suite : les points non lus restent inconnus.
+    if(q?.stopping)stopped=true;
     const d=r.data||{};if(r.closed===true||d.closed===true){done(null);wxSource.expire(r);return}
     done(r.ok&&!d.error?d:null)
    }}))done(null)
@@ -231,6 +235,7 @@
    ['client WAPT de ce PC',async()=>{const d=await ask('Admin',{op:'Capabilities'});got.client=typeof d?.available==='boolean'?d.available:null}]
   ];
   for(const [label,run] of points){
+   if(stopped)break;
    if(!valid(s)||s.waiting!=='check')return;
    checkList.replaceChildren(el('small','','Lecture · '+label+'…'));await run()
   }
@@ -240,7 +245,7 @@
   for(const r of wxAttente.checklist(got)){
    const li=el('li');li.append(el('span','tag'+({ok:' ok',no:' bad'}[r.state]||''),{ok:'OK',no:'Non'}[r.state]||'Inconnu'),el('strong','',r.title+(r.key==='catalog'&&name?' · '+name:'')),el('span','',r.key==='catalog'&&!name?'Aucun paquet à chercher':r.text));list.append(li)
   }
-  checkList.replaceChildren(readNode(Date.now()),list,window.wxEchecs?.steps(advise(got),{host,pkg:name,leave:()=>{if(!docked)clear()}})||'');next()
+  checkList.replaceChildren(readNode(Date.now()),list,window.wxEchecs?.steps(advise(got),{host,pkg:name,leave:quit})||'');next()
  }
  // Où agir selon le premier point qui bloque. La réparation garde son propre écran et sa confirmation.
  function advise(got){
@@ -258,7 +263,7 @@
    if(!can('cancelTask'))return window.wxFeatures.deny();
    clearTimeout(timer);
    const mark=(text,again)=>{asked.set(id,text);if(state===s&&s.queue)renderTasks(s,s.queue);if(again&&valid(s))read(true)};
-   if(!send('Admin',{op:'cancelTask',uuid,revision:s.revision,task:row.id},{direct:true,prompt:'Contrôle de la tâche n° '+row.id+'…',drop:next,reply(r){
+   if(!send('Admin',{op:'cancelTask',uuid,revision:s.revision,task:row.id,created:row.created},{direct:true,prompt:'Contrôle de la tâche n° '+row.id+'…',drop:next,reply(r){
     const d=r.data||{},said=text(r.ok?d.message:r.error)||'Annulation non terminée.';
     if(r.closed===true||d.closed===true){wxSource.expire(r);return}
     if(state===s)history(s,'cancel:'+id,said);
@@ -304,7 +309,7 @@
     const failed=row.status==='ERROR'||row.audit==='ERROR',host=current().host,sheet={package:name,version:row.version,date:wxFormat.instant(row.date)?.time,read:true,cause:row.cause,status:word(row.status,'package'),audit:row.audit?word(row.audit,'audit'):''};
     const bottom=box('actions',...(can('failureHelp')?[button('Copier le diagnostic…','copy','outline ec-digest',()=>window.wxEchecs.digest(host,sheet,(row.installOutput?.lines?.length?row.installOutput:row.auditOutput)?.lines||[]))]:[]));
     content.append(bottom);
-    const help=failed&&window.wxEchecs?.verify(window.wxErreurs.advice(row.cause?.key||'unknown'),{host,pkg:name,leave:()=>{if(!docked)clear()}});
+    const help=failed&&window.wxEchecs?.verify(window.wxErreurs.advice(row.cause?.key||'unknown'),{host,pkg:name,leave:quit,queue:()=>{s.part='';fold('Queue',false);if(s.queue)renderTasks(s,s.queue);folds.Queue.toggle.scrollIntoView({block:'nearest'});folds.Queue.toggle.focus({preventScroll:true})}});
     if(help){help.dataset.ref='verify '+id+index;content.append(help)}
     line(id+index,label,content,items.length===1||!!exact)
    }
@@ -386,7 +391,7 @@
     s.queue=null;followed();stall.hidden=true;tasks.replaceChildren();stamp.className='tr-note'+(late?' tr-late':'');
     stamp.replaceChildren('File en direct inaccessible. '+(s.failure?s.failure+' ':'')+(!signed.checked?'Certains agents exigent la signature du client WAPT. ':'')+(data?'Dernier relevé du serveur · ':'Activité inconnue.'),
      data?time(data.tree?.wapt?.status_updated_on)||'date inconnue':'');
-    if(late)stamp.prepend(el('strong','','File inaccessible depuis '+Math.floor(since/60000)+' min'));
+    if(late)stamp.prepend(el('strong','','Aucune lecture de la file n’a abouti depuis '+window.wxAttente.span(since)));
     // Le suivi relit le relevé du serveur. Un clic retente la file elle-même.
     stamp.append(box('actions',button('Relire la file','rotate','outline',()=>read(true)),...(can('queueStall')?[button('Vérifier les causes','scan','outline',()=>{fold('Queue',false);check.open=true;inspect();check.scrollIntoView({block:'nearest'})})]:[])));
     hint.textContent=data?.queue?.message||'Vérifiez la connexion de l’agent, les droits et la compatibilité du serveur.';

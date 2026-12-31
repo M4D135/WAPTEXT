@@ -343,7 +343,7 @@ fn file_lue(apres: &'static str, reponse: (u16, &'static str)) -> (Session, Vus)
     (s, vus)
 }
 fn annulation(task: u64) -> Value {
-    json!({"action":"Admin","op":"cancelTask","uuid":A,"revision":3,"task":task})
+    json!({"action":"Admin","op":"cancelTask","uuid":A,"revision":3,"task":task,"created":"2026-01-02T03:04:05+00:00"})
 }
 fn partir(s: &mut Session) -> (Result<Value, String>, Option<&'static str>) {
     s.geste(&annulation(7)).unwrap();
@@ -417,7 +417,11 @@ fn une_annulation_demande_une_file_recente_et_une_tache_encore_presente() {
     let mut autre = lue.clone();
     autre["running"]["created"] = json!("2026-01-02T03:04:06+00:00");
     s.fiche.queued(&autre, false);
-    s.geste(&annulation(7)).unwrap();
-    assert!(s.envoyer(&annulation(7), &|| false).unwrap_err().contains("n’est plus en cours"));
+    // La page montre encore l’ancienne tâche 7 : une autre porte maintenant ce numéro.
+    assert!(s.geste(&annulation(7)).unwrap_err().contains("Relisez d’abord la file"));
+    let mut nouvelle = annulation(7);
+    nouvelle["created"] = autre["running"]["created"].clone();
+    s.geste(&nouvelle).unwrap();
+    assert!(s.envoyer(&nouvelle, &|| false).unwrap_err().contains("n’est plus en cours"));
     assert!(!vus.lock().unwrap().iter().any(|p| p == ACTION));
 }

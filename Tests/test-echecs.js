@@ -16,7 +16,10 @@ const causes=uuids=>({rows:uuids.map(u=>({uuid:u,package:'demo-agenda',version:'
   const prefs=detail=>page.evaluate(detail=>dispatchEvent(new CustomEvent('wxPrefs',{detail})),detail);
   const lire=q=>page.locator(q).innerText().then(x=>x.replace(/\s+/g,' ').trim()),lignes=()=>page.locator('#ecPane [role=row],#ecPane tbody tr').count();
   const last=async name=>(await t.calls(name)).at(-1);
-  await page.evaluate(()=>wxEchecs.open());await t.answer('Solutions',{revision:'r1',rows:[]});
+  // Ouvert directement, l’onglet laisse le journal de la page se lire, puis demande les solutions.
+  await page.evaluate(()=>wxEchecs.open());await t.answer('Studio',{module:'Operations',revision:1,html:'<p>Journal fictif</p>'});await t.answer('Solutions',{revision:'r1',rows:[]});
+  await page.locator('#ecTabs button',{hasText:'Opérations'}).click();assert.match(await lire('#Operations [data-studio]'),/Journal fictif/);
+  await page.locator('#ecTabs button',{hasText:'Erreurs'}).click();
   assert(await page.isVisible('#ecPane'));assert(await page.isHidden('#Operations [data-studio]'));
   assert.equal((await t.calls('Api')).filter(q=>q.op.startsWith('fleet')).length,0,'Aucune lecture sans clic');
 
@@ -35,8 +38,12 @@ const causes=uuids=>({rows:uuids.map(u=>({uuid:u,package:'demo-agenda',version:'
   await page.waitForFunction(()=>document.querySelector('#ecStop').hidden);
   assert.match(await lire('#ecNote'),/Lecture arrêtée\..*40 postes avec au moins un paquet en erreur, sur 200 postes lus/);
   assert.match(await lire('#ecRest'),/Lire les causes restantes · 20 postes/);assert.equal(await lire('#ecLimits'),'1 ligne écartée : poste ou paquet non reconnu');
-  await t.click('#ecRest');await t.answer('fleetCauses',causes((await t.calls('fleetCauses')).at(-1).arg.uuids));
+  // Une note se tape pendant la lecture : la suite des causes ne prend ni le texte ni le curseur.
+  await page.locator('#ecPane .tw-holder >> nth=0').getByRole('row').filter({hasText:'Autre installation'}).getByRole('button',{name:'Détail'}).click();
+  await page.focus('#ecSolution');await page.keyboard.type('Avant');
+  await t.click('#ecRest');await page.focus('#ecSolution');await t.answer('fleetCauses',causes((await t.calls('fleetCauses')).at(-1).arg.uuids));
   await page.waitForFunction(()=>document.querySelector('#ecStop').hidden);assert(await page.isHidden('#ecRest'));
+  await page.keyboard.type(' après');assert.equal(await page.inputValue('#ecSolution'),'Avant après');await page.fill('#ecSolution','');
   const table=await lire('#ecPane .tw-holder >> nth=0');
   for(const attendu of [/Autre installation en cours \(à confirmer\) 22/,/Espace disque insuffisant 12/,/Cause non reconnue 6/])assert.match(table,attendu);
   assert.doesNotMatch(table,/Journal non lu/);
@@ -69,6 +76,10 @@ const causes=uuids=>({rows:uuids.map(u=>({uuid:u,package:'demo-agenda',version:'
   await t.answer('fleetCauses',{...causes([uid(1)]),failed:[uid(2)]});await page.waitForFunction(()=>document.querySelector('#ecStop').hidden);
   assert.match(await lire('#ecLimits'),/dernier relevé de chaque agent.*4 postes sans relevé d’erreurs : état inconnu.*coupée.*Journal non lu pour 1 poste.*1 échec absent du journal relu, non compté/);
   assert.match(await lire('#ecNote'),/^2 postes avec/);
+  // Le journal qui n’a pas répondu se relit sans reprendre tout le parc.
+  assert.match(await lire('#ecRest'),/1 poste$/);await t.click('#ecRest');await t.waiting('fleetCauses');
+  assert.deepEqual((await last('fleetCauses')).arg.uuids,[uid(2)]);await t.answer('fleetCauses',{...causes([]),failed:[uid(2)]});
+  await page.waitForFunction(()=>document.querySelector('#ecStop').hidden);assert(await page.isVisible('#ecRest'));
   // Un refus garde la dernière liste et la nomme. Rien n’est retenté.
   await t.click('#ecRead');await t.answer('fleetErrors',{},{ok:false,error:'Droits insuffisants (403).'});
   assert.match(await lire('#ecNote'),/Droits insuffisants.*2 postes avec/);assert.equal((await t.calls('fleetErrors')).length,5);

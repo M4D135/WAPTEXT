@@ -46,10 +46,10 @@ const output=lines=>({lines,omitted:2,truncated:false}),packages=[
   await page.locator('#trackKinds button',{hasText:'Paquets'}).click();
   // Un extrait entièrement masqué se dit tel quel.
   await page.locator('#trackLogs summary',{hasText:'demo-calcul'}).click();
-  assert.match(await page.locator('#trackLogs details[open] .tr-install').last().innerText(),/Extrait présent, non publiable\. Son contenu reste inconnu\.[\s\S]*4 ligne\(s\) masquée\(s\) par sécurité · début /);
+  assert.match(await page.locator('#trackLogs details[open] .tr-install').last().innerText(),/Extrait présent, non publiable\. Son contenu reste inconnu\.[\s\S]*4 lignes masquées par sécurité · début /);
   await page.locator('#trackLogs summary',{hasText:'demo-calcul'}).click();
   // Une ligne masquée mène au détail de son paquet, avec son début et son âge.
-  const masque=page.locator('#trackTasks details[open] .tr-hidden').first();assert.match((await masque.innerText()).replace(/\s+/g,' '),/3 ligne\(s\) masquée\(s\) par sécurité · début .*il y a 40 min/);
+  const masque=page.locator('#trackTasks details[open] .tr-hidden').first();assert.match((await masque.innerText()).replace(/\s+/g,' '),/3 lignes masquées par sécurité · début .*il y a 40 min/);
   await masque.getByRole('button',{name:'Voir le détail'}).click();assert.equal(await page.inputValue('#trackSearch'),'demo-agenda');
 
   // Diagnostic : aperçu d’abord, identifiant et adresse décochés, lignes masquées seulement comptées à l’écran.
@@ -80,10 +80,22 @@ const output=lines=>({lines,omitted:2,truncated:false}),packages=[
   assert.match(await text('CheckList'),/Le service de l’agent est arrêté.*Ouvrir Service WAPT/);
   assert.equal((await calls('Api')).length,avant+3);
   await t.shot('suivi-points');
+  // Un arrêt demandé n’enchaîne pas les lectures suivantes.
+  const lus=(await calls('Service')).length;await t.click('#trackCheckRead');await t.waiting('inventory');
+  await page.evaluate(()=>{const q=natif.waiting.find(q=>q.op==='inventory');wxReads.stop(q.rid)});
+  await t.answer('inventory',{},{ok:false,error:'Lecture arrêtée.'});await page.locator('#trackCheckList li').first().waitFor();
+  assert.equal((await calls('Service')).length,lus);assert.equal(await page.locator('#trackCheckList .tag',{hasText:'Inconnu'}).count(),6);
+  // L’aide d’une ligne de paquet montre la file déjà ouverte. Une autre page demande d’abord un accord.
+  await page.locator('#trackLogs summary',{hasText:'demo-agenda'}).first().evaluate(n=>{n.parentElement.open=true});
+  const guide=page.locator('#trackLogs .ec-verify').first();await guide.evaluate(n=>{n.open=true});
+  await guide.getByRole('button',{name:'Ouvrir la file du poste'}).click();assert(await page.isVisible('#trackDialog'));
+  assert.equal(await page.evaluate(()=>document.activeElement.id),'trackQueueFold');
+  await guide.getByRole('button',{name:'Ouvrir l’inventaire'}).click();assert.match(await page.innerText('#confirmText'),/continue sur le poste/);
+  await t.click('#cancelConfirm');assert(await page.isVisible('#trackDialog'));
 
   // Annulation : un refus de la confirmation n’envoie rien, une réponse incertaine interdit tout nouvel envoi.
   const bouton=page.locator('#trackTasks details[data-ref^="task:81:"] .tr-cancel'),annuler=async()=>{await bouton.click();await t.waiting('cancelTask')};
-  await annuler();let q=(await calls('cancelTask')).at(-1);assert.deepEqual([q.uuid,q.task,q.revision],[UID,81,1]);
+  await annuler();let q=(await calls('cancelTask')).at(-1);assert.deepEqual([q.uuid,q.task,q.created,q.revision],[UID,81,iso(41),1]);
   await t.asked('cancelTask');await t.decide(false);await t.answer('cancelTask',{},{ok:false,error:'Annulée avant envoi.',decision:'cancelled',effect:'none'});
   assert(await bouton.isEnabled());assert.equal(await page.locator('.tr-cancel.tr-note').count(),0);
   await annuler();await t.answer('cancelTask',{},{ok:false,error:'Le serveur a refusé l’annulation.',effect:'refused'});assert(await bouton.isEnabled());
@@ -113,7 +125,7 @@ const output=lines=>({lines,omitted:2,truncated:false}),packages=[
   await t.click('#trackRefresh');await muette();
   assert.match(await text('Stamp'),/File en direct inaccessible\..*Relire la file/);assert.equal(await page.locator('#trackStamp.tr-late').count(),0);
   await page.clock.fastForward(10*60000);await page.locator('#trackStamp button',{hasText:'Relire la file'}).click();await muette();
-  assert.match(await text('Stamp'),/^File inaccessible depuis 10 min/);assert.equal(await page.locator('#trackStamp.tr-late').count(),1);
+  assert.match(await text('Stamp'),/^Aucune lecture de la file n’a abouti depuis 10 min/);assert.equal(await page.locator('#trackStamp.tr-late').count(),1);
   await t.shot('suivi-muette');
   await page.locator('#trackStamp button',{hasText:'Relire la file'}).click();await lire(queue({running:null}));assert.equal(await page.locator('#trackStamp.tr-late').count(),0);
   await quitter();await t.end();
@@ -130,7 +142,10 @@ const output=lines=>({lines,omitted:2,truncated:false}),packages=[
    assert(await p.page.locator('#trackDialog').evaluate(n=>n.scrollWidth<=n.clientWidth));
    // L’en-tête reste collé en haut pendant le défilement.
    const place=await p.page.evaluate(()=>{const d=document.querySelector('#trackDialog');d.scrollTop=d.scrollHeight;return document.querySelector('#trackPackagesFold').getBoundingClientRect().top-d.getBoundingClientRect().top});
-   assert(place>=0&&place<620,String(place));await p.shot('suivi-deplie-'+theme);await p.end()
+   assert(place>=0&&place<620,String(place));
+   await p.page.setViewportSize({width:900,height:360});await p.page.click('#trackQueueFold');
+   const colle=await p.page.evaluate(()=>{const d=document.querySelector('#trackDialog'),h=document.querySelector('#trackQueueFold').parentElement;d.scrollTop=0;const libre=h.getBoundingClientRect().top-d.getBoundingClientRect().top;d.scrollTop=libre+60;return [libre,d.scrollTop,h.getBoundingClientRect().top-d.getBoundingClientRect().top]});
+   assert(colle[1]>colle[0]&&colle[2]>=0&&colle[2]<4,'En-tête collé : '+colle);await p.page.setViewportSize({width:900,height:600});await p.shot('suivi-deplie-'+theme);await p.end()
   }
   console.log('File de l’agent : gel, points relus, annulation, en-têtes, lignes masquées, file muette et petits écrans OK.')
  }finally{await browser.close()}

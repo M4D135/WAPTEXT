@@ -20,11 +20,15 @@
 
  // --- Que vérifier. Chaque ligne ouvre une vue, avec ce poste déjà choisi. Aucun nouvel essai ne part.
  const POSTE=new Set(['Inventaire','Journaux','Cache','Reboot','Ping']);
- function visit(view,{host,pkg='',leave}={}){
-  if(view==='tracking'){leave?.();return window.wxTracking.open([{uuid:host.uuid,name:host.name,package:pkg}])}
-  if(view==='Postes'&&host){leave?.();return window.wxPostes?.focus([host],clean(host.name)||'Poste à vérifier')}
-  if(POSTE.has(view)&&!window.wxSource.selectTarget(host))return;
-  leave?.();show(view)
+ // `leave` : quitter d’abord l’écran qui montre l’aide, avec son accord. `queue` : la file y est déjà.
+ function visit(view,{host,pkg='',leave,queue}={}){
+  if(view==='tracking'&&queue)return queue();
+  const go=leave||(run=>run());
+  go(()=>{
+   if(view==='tracking')return window.wxTracking.open([{uuid:host.uuid,name:host.name,package:pkg}]);
+   if(view==='Postes'&&host)return window.wxPostes?.focus([host],clean(host.name)||'Poste à vérifier');
+   if(!POSTE.has(view)||window.wxSource.selectTarget(host))show(view)
+  })
  }
  function steps(list,about={}){
   const ol=el('ol','ec-steps');
@@ -119,7 +123,8 @@
   for(const b of [go,rest]){b.disabled=!!going;if(going)b.dataset.why='Une lecture est en cours.';else delete b.dataset.why}
   halt.hidden=!going;halt.disabled=going?.stop===true;rest.hidden=!seen||!left||!!going;rest.lastElementChild.textContent='Lire les causes restantes · '+plural(left,'poste')
  }
- const waiting=()=>seen?[...new Set(seen.rows.filter(r=>r.read===false&&!seen.tried.has(r.uuid)).map(r=>r.uuid))]:[];
+ // Un poste dont le journal n’a pas répondu reste à relire. Rien ne le relit sans un clic.
+ const waiting=()=>seen?[...new Set(seen.rows.filter(r=>r.read===false&&(!seen.tried.has(r.uuid)||seen.failed.has(r.uuid))).map(r=>r.uuid))]:[];
  async function work(fn){
   if(going||!snapshot)return;
   const job=going={stop:false,context:null};busy();let why=null;
@@ -141,14 +146,13 @@
  }
  function show1(next){seen=next;picked='';draw()}
  async function causes(){
-  // Une relecture demandée reprend aussi les postes qui n’avaient pas répondu.
   const all=waiting(),list=all.slice(0,MOST);
   for(let i=0;i<list.length;i+=LOT){
    const part=list.slice(i,i+LOT);tell('Note','Lecture des causes · '+number(i)+' sur '+plural(list.length,'poste')+'…');
    const d=await ask('fleetCauses',{uuids:part.map(u=>by.get(u)?.host.uuid||u)}),missed=new Set(arr(d.failed)),partial=new Set(arr(d.partial)),got=new Map();
    for(const r of arr(d.rows)){if(!got.has(r.uuid))got.set(r.uuid,[]);got.get(r.uuid).push(r)}
    for(const u of part){
-    seen.tried.add(u);if(missed.has(u)){seen.failed.add(u);continue}
+    seen.tried.add(u);seen.failed.delete(u);if(missed.has(u)){seen.failed.add(u);continue}
     const now=(got.get(u)||[]).map(r=>({uuid:u,host:by.get(u)?.name||'–',package:clean(r.package),version:clean(r.version),date:time(r.date),read:true,cause:r.cause,line:clean(r.line),status:'ERROR',audit:clean(r.audit)}));
     const names=new Set(now.map(r=>low(r.package))),gone=seen.rows.filter(r=>r.uuid===u&&!names.has(low(r.package)));
     // Le journal du poste ne montre plus cet échec : il est compté, pas affiché comme une erreur actuelle.
@@ -183,22 +187,32 @@
   const keep=id('SolutionSave',run('Enregistrer la solution','ok',()=>note('set',r,area.value),'soft')),drop=id('SolutionDrop',run('Retirer la solution','trash',()=>note('remove',r)));drop.hidden=!noted;
   const off=!book?'Les solutions ne sont pas encore lues.':book.error?'Solutions non lues.':'';for(const b of [keep,drop]){b.disabled=!!off;if(off)b.dataset.why=off}
   const open=id('Open',run('Ouvrir dans Postes · '+number(hosts.length),'fleet',()=>{if(!window.wxPostes?.focus(hosts.map(h=>h.host),r.package+' · '+r.title))notice('Le relevé a changé. Actualisez le parc avant d’ouvrir ces postes.','warn')},'soft'));open.title='Affiche ces postes. Aucun n’est coché.';open.disabled=!hosts.length;
-  const help=E.advice(r.cause);
+  const help=E.advice(r.cause),same=detail.dataset.ref===picked,held=same&&detail.contains(document.activeElement)?document.activeElement:null;
+  const caret=held&&held===typed?[held.selectionStart,held.selectionEnd]:null,holder=hostsGrid.root.querySelector('.tw-holder'),top=same&&holder?holder.scrollTop:0;
   detail.dataset.ref=picked;
   detail.replaceChildren(box('between',el('h3','',r.package+' · '+r.title),box('ec-bar',open,run('Fermer','close',()=>{picked='';draw();grid.focus?.()},'link'))),
    ...(r.sample?[el('h4','','Dernière ligne reconnue sur '+(r.sample.host||'un poste')),el('pre','ec-raw',r.sample.line)]:[el('p','ec-note','Aucune ligne reconnue dans les journaux lus. WAPTEXT masque les autres lignes.')]),
-   ...(can('failureHelp')?[el('h4','','Que vérifier'),steps(help)]:[]),label,box('ec-bar',keep,drop,say),hostsGrid.root);
-  hostsGrid.setData(r.rows)
+   ...(can('failureHelp')?[el('h4','','Que vérifier'),steps(help)]:[]),...(r.cause==='unread'?[]:[label,box('ec-bar',keep,drop,say)]),hostsGrid.root);
+  hostsGrid.setData(r.rows);if(holder)holder.scrollTop=top;
+  // La lecture des causes redessine ce détail : la frappe en cours continue au même endroit.
+  if(held){(held.id&&$(held.id)||held).focus({preventScroll:true});if(caret)area.setSelectionRange(...caret)}
  }
  // Les solutions restent sur ce PC. Rien n’en part vers WAPT.
  function shelf(op,row,done){
   const mine=session;
-  return send('Solutions',{op,...(op==='read'?{}:{revision:book?.revision,row})},{direct:true,quiet:op==='read',own:op==='read',drop(){},reply(r){
-   if(mine!==session)return;
+  return send('Solutions',{op,...(op==='read'?{}:{revision:book?.revision,row})},{direct:true,quiet:op==='read',own:op==='read',drop(){asking=false},reply(r){
+   asking=false;if(mine!==session)return;
    if(r.ok&&Array.isArray(r.data?.rows))book={revision:r.data.revision,rows:r.data.rows,error:''};
    else if(op==='read')book={revision:null,rows:[],error:clean(r.error)||'lecture impossible.'};
    done?.(r);draw();if(op==='read'&&book.error&&seen&&!going)report(null)
   }})
+ }
+ // Le journal de la page se lit d’abord : ces deux demandes ne partent pas ensemble.
+ let asking=false,later=0;
+ function solutions(){
+  clearTimeout(later);
+  if(book||asking||tab!=='errors'||!snapshot||page!=='Operations'||!can('packageErrors'))return;
+  if(locked()||!(asking=shelf('read')))later=setTimeout(solutions,250)
  }
  function note(op,r,text=''){
   if(op==='set'&&!clean(text)){notice('Écrivez d’abord la solution.','warn');$('ecSolution').focus();return}
@@ -209,10 +223,10 @@
   tab=name;tabs.hidden=!can('packageErrors');pane.hidden=name!=='errors';studio.hidden=name==='errors';
   for(const b of tabs.children)b.setAttribute('aria-pressed',String(b.dataset.view===name));
   absent.hidden=!!snapshot;desk.hidden=!snapshot;
-  if(name==='errors'&&snapshot&&!book&&page==='Operations')shelf('read')
+  later=setTimeout(solutions)
  }
  function open(){if(!can('Operations')||!can('packageErrors'))return window.wxFeatures.deny();show('Operations');turn('errors')}
- function forget(){session++;going=seen=book=null;picked=find.value='';tell('Note','');tell('Limits','')}
+ function forget(){session++;asking=false;going=seen=book=null;picked=find.value='';tell('Note','');tell('Limits','')}
  let owner='';
  window.addEventListener('wxData',({detail:data})=>{
   const who=[data.server,data.user].map(clean).join('\n');if(who!==owner){forget();owner=who}
