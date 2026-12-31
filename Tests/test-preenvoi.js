@@ -23,6 +23,12 @@ const codes={2:'offline',5:'offline',6:'invalid'};
   assert.equal(await text('#avErrors'),'Retirer les erreurs (3)');assert.equal(await text('#avIdentity'),'Retirer les identités à vérifier (1)');assert.equal(await text('#avInventory'),'Retirer les inventaires incomplets (1)');
   await t.click('#avErrors');assert.equal(await count(),6);assert.match(await text('#avSaid'),/^3 postes retirés de la sélection/);assert.equal(await page.isDisabled('#avErrors'),true);
   await page.locator('#avSaid button').click();assert.equal(await count(),9);assert.equal(await text('#avErrors'),'Retirer les erreurs (3)');
+  // « Annuler » ne défait que ce retrait : une autre modification l’efface.
+  await t.click('#avErrors');await page.evaluate(()=>wxPostes.screen.drop([wxPostes.screen.checked()[0]]));assert.equal(await count(),5);
+  assert.equal(await text('#avSaid'),'');await t.click('#machineUndo');await t.click('#machineUndo');assert.equal(await count(),9);
+  // Au clavier, un motif choisi garde le focus.
+  const held=()=>page.evaluate(()=>document.activeElement.dataset.reason||document.activeElement.id);
+  await page.locator('#machineCheck [data-reason=ok]').focus();await page.keyboard.press('Enter');assert.equal(await held(),'ok');await page.keyboard.press('Enter');assert.equal(await held(),'ok');
   // Motif par poste et contrôle par site.
   await page.locator('#machineCheck [data-reason=offline]').click();assert.equal(await page.locator('#avReasonsTable tbody tr').count(),2);
   assert.match(await text('#avReasonsTable'),/PC-0003 Centre Hors ligne Audit en erreur/);
@@ -30,14 +36,18 @@ const codes={2:'offline',5:'offline',6:'invalid'};
   assert.match(sites,/Centre 3 2 2 0 2/);assert.match(sites,/Sud 1 0 0 0 0/);assert.match(sites,/Ouest 1 1 0 1 0/);
   // Un pilote par site, les sites sans candidat sont nommés, rien n’est coché avant l’accord.
   await t.click('#avPropose');assert.match(await text('#avPilot'),/^3 sites avec un pilote, 3 postes PC-0001 \(Centre\), PC-0004 \(Est\), PC-0008 \(Nord\) Sans candidat : Ouest, Sud\.|Sans candidat : Sud, Ouest\./);
-  assert.equal(await count(),9);await t.click('#avPilotTake');assert.deepEqual(await names(),['PC-0001','PC-0004','PC-0008']);
+  // Un filtre plus récent retire la proposition : elle ne coche jamais un poste sorti de l’écran.
+  await page.evaluate(()=>show('Postes'));await page.fill('#machineQuery','site:Est');await page.waitForFunction(()=>wxPostes.screen.view().length===2);await page.evaluate(()=>show('Lots'));assert.equal(await page.locator('#avPilot').isVisible(),false);
+  await page.evaluate(()=>show('Postes'));await page.fill('#machineQuery','');await page.waitForFunction(()=>wxPostes.screen.view().length===9);await page.evaluate(()=>show('Lots'));await t.click('#avPropose');
+  assert.equal(await count(),9);await t.click('#avPilotTake');assert.equal(await held(),'avPropose');assert.deepEqual(await names(),['PC-0001','PC-0004','PC-0008']);
   await t.click('#machineUndo');assert.equal(await count(),9);
 
   // Vagues en direct : aucun clic, aucun appel. L’état de chaque part est légendé.
   const wave=()=>text('#wavePreview strong'),sent=(await page.evaluate(()=>natif.calls.length));
   await page.fill('#wavePilot','1');await page.fill('#waveSize','3');
   assert.match(await wave(),/^Pilote de 1 poste · 2 vagues · plus grande vague : 3 postes · reste final : 2 postes$/);
-  assert.match(await text('.av-legend'),/Pilote.*Vague complète.*Dernière vague : 2 postes.*Non retenus : 1 identité à vérifier, 2 hors ligne/);
+  assert.match(await text('.av-legend'),/Pilote.*Vague suivante.*Dernière vague : 2 postes.*Non retenus : 1 identité à vérifier, 2 hors ligne/);
+  await page.fill('#waveSize','50');assert.doesNotMatch(await text('.av-legend'),/Vague suivante/,'aucune vague entière à légender');await page.fill('#waveSize','3');
   await page.selectOption('#waveMode','one');assert.match(await wave(),/^Pilote de 1 poste · 1 vague · plus grande vague : 2 postes/);
   assert.match(await text('#wavePreview'),/Aucun poste joignable retenu pour : (Sud, Ouest|Ouest, Sud)\./);
   assert.equal(await page.evaluate(()=>natif.calls.length),sent);
@@ -60,6 +70,12 @@ const codes={2:'offline',5:'offline',6:'invalid'};
   await page.locator('#avAside button').click();assert.equal((await t.calls('SetAside')).at(-1).reason,'');
   await t.answer('SetAside',{aside:[]});assert.equal(await page.locator('#avAside').isVisible(),false);
 
+  // Le même geste au clic droit dans Postes, puis son contraire.
+  const menu=async()=>{await page.evaluate(()=>show('Postes'));await page.locator('#machineTable tbody tr').first().click({button:'right'})},item=k=>page.locator('#wxMenu [data-command='+k+']:not([data-recent])');
+  await menu();await item('setAside').click();await page.fill('#avAsideWhy','Direction');await page.keyboard.press('Enter');
+  assert.deepEqual((await t.calls('SetAside')).at(-1).uuids,[uuid(0)]);await t.answer('SetAside',{aside:[{uuid:uuid(0),name:'PC-0001',reason:'Direction'}]});
+  await menu();assert.equal(await item('setAside').count(),0);await item('giveBack').click();assert.equal((await t.calls('SetAside')).at(-1).reason,'');await t.answer('SetAside',{aside:[]});
+
   // Un seul contrôle, trois réponses. Le dépôt n’y figure que pour une installation.
   await page.evaluate(()=>show('deploiement'));
   const points=()=>page.locator('#avant dl>div').evaluateAll(l=>Object.fromEntries(l.map(n=>[n.dataset.check,n.dataset.state])));
@@ -77,6 +93,14 @@ const codes={2:'offline',5:'offline',6:'invalid'};
   // Voir les postes d’un point garde les cases.
   await page.locator('#avant [data-check=contact] dd button').click();assert.equal(await t.on(),'Postes');assert.equal(await count(),9);
   assert.equal(await page.locator('#machineTable tbody tr').count(),2);
+  // Un relevé neuf retire aussi la proposition de pilote. Un relevé périmé ne vaut plus « Prêt ».
+  await page.evaluate(()=>show('Lots'));await t.click('#avPropose');assert.equal(await page.locator('#avPilot').isVisible(),true);
+  await page.evaluate(()=>show('Postes'));await t.click('#machineRefresh');await t.answer('hosts',{ready:true,count:9,stamp:'31/12/2026 08:00:00'});await t.apply(9);
+  await page.evaluate(()=>show('Lots'));assert.equal(await page.locator('#avPilot').isVisible(),false);
+  assert.equal(await page.evaluate(()=>wxPostes.screen.checked().every(r=>wxPostes.screen.rows().includes(r))),true);
+  await page.evaluate(()=>wxPostes.screen.only(wxPostes.screen.rows().slice(0,1)));await page.evaluate(()=>show('deploiement'));assert.equal((await points()).contact,'ok');
+  await page.evaluate(()=>window.dispatchEvent(new CustomEvent('wxStale',{detail:{reason:'Serveur muet.',stamp:'31/12/2026 08:00:00',open:true}})));
+  await page.waitForFunction(()=>document.querySelector('#avant [data-check=contact]').dataset.state==='warn');
   // Une fonction coupée disparaît de l’écran.
   const off=keys=>page.evaluate(disabled=>window.dispatchEvent(new CustomEvent('wxPrefs',{detail:{disabled}})),keys);
   await page.evaluate(()=>show('Lots'));await off(['selectionCheck','wavePreview','preflight','setAside']);

@@ -76,8 +76,9 @@
  }
  // Trois réponses : prêt, à vérifier, inconnu. Rien n’est retiré de la sélection.
  // `packages` : verdict natif du dépôt, null s’il n’est pas lu, absent quand l’action n’installe rien.
+ // `stale` : relevé périmé ou gardé sur ce PC. Il se consulte, il ne prouve plus qu’un poste répond.
  // `extended` : relevé étendu, {get(uuid)} ou null. `client` et `certificate` : réponses de ce PC ou null.
- function checks({rows,map,packages,repoIssue='',extended=null,client=null,certificate=null,hidden=null,ago=()=>''}={}){
+ function checks({rows,map,packages,repoIssue='',extended=null,client=null,certificate=null,hidden=null,stale=false,ago=()=>''}={}){
   const hosts=list(rows),out=[],add=(key,title,state,value,detail='',concerned=[])=>out.push({key,title,state,value,detail,rows:concerned});
   if(packages!==undefined){
    const all=list(packages),missing=all.filter(p=>!list(p.variants).length),several=all.filter(p=>p.variants?.length>1),doubt=all.filter(p=>p.level!=='ready'),named=p=>[p.name,p.variants?.[0]?.version].filter(Boolean).join(' ');
@@ -94,11 +95,11 @@
   else{
    const doubt=has('shared','invalid'),away=has('offline','unknown'),dates=hosts.map(r=>r.contact).filter(isNum);
    add('identity','Sélection',doubt.length||hidden?'warn':'ok',doubt.length?plural(doubt.length,'identité')+' à vérifier':hidden?plural(hidden,'poste coché','postes cochés')+' hors du filtre':plural(hosts.length,'poste'),'',doubt);
-   add('contact','Dernier contact',away.length?'warn':'ok',away.length?plural(away.length,'poste')+' hors ligne ou d’état inconnu':'Tous joignables au dernier relevé',dates.length?'Le plus ancien : '+ago(Math.min(...dates)):'',away)
+   add('contact','Dernier contact',away.length||stale?'warn':'ok',away.length?plural(away.length,'poste')+' hors ligne ou d’état inconnu':stale?'Relevé périmé, à relire avant l’envoi':'Tous joignables au dernier relevé',dates.length?'Le plus ancien : '+ago(Math.min(...dates)):'',away)
   }
   const wide=r=>extended?.get(uid(r))||null,worn=extended?new Set(window.wxAnalyses.hardware(hosts,extended).disk.map(d=>d.row)):new Set(),free=r=>window.wxAnalyses.systemDrive(wide(r)),{limits}=window.wxAnalyses;
-  out.push(perHost('disk','Place libre',hosts,hosts.filter(r=>worn.has(r)),hosts.filter(r=>{const d=free(r);return !(d?.size>0&&isNum(d.free))}),{bad:'sous '+limits.diskPercent+' % ou '+limits.diskGib+' Gio libres',ok:'Suffisante partout',read:'Dans le relevé étendu.'}));
-  out.push(perHost('reboot','Redémarrage en attente',hosts,hosts.filter(r=>wide(r)?.pending?.length),hosts.filter(r=>!Array.isArray(wide(r)?.pending)),{bad:'en attente',ok:'Aucun',read:'Dans le relevé étendu, avec un agent 2.7.'}));
+  out.push(perHost('disk','Place libre',hosts,hosts.filter(r=>worn.has(r)),hosts.filter(r=>{const d=free(r);return !(d?.size>0&&isNum(d.free))}),{bad:'sous '+limits.diskPercent+' % ou '+limits.diskGib+' Gio libres',ok:'Suffisante partout',read:'Se lit avec « Relevé étendu ».'}));
+  out.push(perHost('reboot','Redémarrage en attente',hosts,hosts.filter(r=>wide(r)?.pending?.length),hosts.filter(r=>!Array.isArray(wide(r)?.pending)),{bad:'en attente',ok:'Aucun',read:'Se lit avec « Relevé étendu », si l’agent est en 2.7.'}));
   if(!client)add('client','Client WAPT de ce PC','unknown','Non lu','Lancez le contrôle.');
   else add('client','Client WAPT de ce PC',client.available?'ok':'warn',client.available?['wapt-get',client.version].filter(Boolean).join(' '):'Indisponible',client.available?'':clean(client.reason)||'Client incompatible.');
   if(!certificate)add('certificate','Certificat de signature','unknown','Non lu','Lancez le contrôle.');

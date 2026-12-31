@@ -467,9 +467,10 @@ impl Imaging {
     pub(crate) fn cancel(&mut self) {
         self.pending = None;
     }
-    /// Un nouveau relevé oublie la demande, pas le dossier déjà examiné.
+    /// Un nouveau relevé oublie la demande, pas le dossier déjà examiné ni les images
+    /// du serveur, encore affichées : un dossier examiné ensuite s’y compare.
     pub(crate) fn renew(&mut self) -> Self {
-        Self { seen: std::mem::take(&mut self.seen), unchecked: self.unchecked, ..Self::default() }
+        Self { seen: std::mem::take(&mut self.seen), media: std::mem::take(&mut self.media), unchecked: self.unchecked, ..Self::default() }
     }
     /// Retenir les images d’un dossier examiné et dire à quelles images du serveur elles répondent.
     pub(crate) fn inspected(&mut self, data: &mut Value) {
@@ -828,6 +829,9 @@ mod tests {
         }
         // Une relecture du parc garde le dossier examiné, l’annulation n’en dépend pas.
         let mut e = e.renew();
+        let mut again = json!({"files":[{"path":"y/win11.iso","kind":"iso","status":"OK"}]});
+        e.inspected(&mut again);
+        assert_eq!(again["matches"]["Win11"], "y/win11.iso");
         for (winpe, shown) in [(Some(true), json!(true)), (Some(false), json!(false))] {
             f.winpe = winpe;
             assert_eq!(f.call(&mut e, &hosts, list.clone()).unwrap()["winpe"], shown);

@@ -552,7 +552,7 @@
   const settings=window.wxWaves?.settings();
   cartSummary.hidden=inLots;control.root.hidden=inLots&&!basket.length;
   if(inLots&&!basket.length&&!cartList.childElementCount)cartList.append(window.wxVide({title:'Aucun paquet dans le panier',image:'box',text:'« Ajouter des paquets » ouvre le catalogue. Le dépôt montre les versions, les dépendances et les variantes.',
-   actions:[{label:'Voir le dépôt',image:'server',run:()=>window.show('Depot')}]}));
+   actions:[{label:'Voir le dépôt',image:'box',view:'Depot',run:()=>window.show('Depot')}]}));
   if(!inLots&&!basket.length)cartList.replaceChildren();
   cartSummary.textContent=!basket.length?'Aucun paquet dans le panier. Choisissez les paquets du catalogue pour préparer une campagne.':
    !settings?'Vérifiez les réglages dans Lots et vagues.':

@@ -57,6 +57,7 @@ const lack=[{...good,name:'b',level:'blocked',variants:[],notes:['Absent du dép
 assert.deepEqual([at({packages:lack},'repo').state,at({packages:lack},'repo').value,at({packages:lack},'depends').state,at({packages:lack},'depends').detail],['warn','Absent : b','warn','b : Absent du dépôt. a : Dépendance absente : c. L’agent ajoutera d 4-1.']);
 assert.equal(at({packages:null,repoIssue:'Délai dépassé.'},'depends').detail,'Délai dépassé.');
 assert.equal(state({hidden:2},'identity'),'warn');
+assert.deepEqual([state({stale:true},'contact'),at({stale:true},'contact').value],['warn','Relevé périmé, à relire avant l’envoi'],'un relevé périmé ne prouve plus qu’un poste répond');
 const mixed=reasons(hosts,{eligibility:['ambiguous','offline'],now:NOW});
 assert.deepEqual([state({map:mixed},'identity'),at({map:mixed},'identity').rows,state({map:mixed},'contact'),at({map:mixed},'contact').rows],['warn',[hosts[0]],'warn',[hosts[1]]]);
 const low=at({extended:store(wide(9*GIB))},'disk');

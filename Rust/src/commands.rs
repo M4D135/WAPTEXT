@@ -428,7 +428,9 @@ pub(crate) fn read(
             "open" if c.args.len() > 1 => &["links"],
             _ => &[],
         };
-        if switches.iter().any(|id| off(id)) {
+        let place = if spec.name == "waves.plan" { 2 } else { 3 };
+        let one = spec.name.ends_with(".plan") && c.args.get(place).is_some_and(|m| m == "one");
+        if switches.iter().any(|id| off(id)) || one && off("wavePreview") {
             return Err("Fonction désactivée dans la configuration.".into());
         }
         if !(spec.min..=spec.max).contains(&c.args.len()) {
