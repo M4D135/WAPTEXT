@@ -33,6 +33,8 @@ async function ouvrir(browser,options={}){
  t.button=(name,at='#dashboard')=>page.locator(at).getByRole('button',{name,exact:true});
  t.features=disabled=>page.evaluate(disabled=>window.dispatchEvent(new CustomEvent('wxPrefs',{detail:{disabled}})),disabled);
  t.compte=code=>page.evaluate(code=>natif.park().hosts.filter((0,eval)(code)).length,code);
+ // Un relevé différent, avec les mêmes postes : « change » reçoit le parc et le modifie.
+ t.autre=async change=>{await page.evaluate(code=>{const {park}=natif;natif.park=()=>{const p=structuredClone(park());(0,eval)('('+code+')')(p);return p}},change.toString());await t.relire()};
  if(options.connect!==false)await t.relire();
  return t
 }
@@ -121,6 +123,14 @@ const scenarios={
   await page.evaluate(()=>{const m=document.querySelector('main');m.scrollTop=m.scrollHeight});
   const [haut,bas,cadre]=await page.evaluate(()=>{const r=document.querySelector('#dash-groups').getBoundingClientRect();return [r.top,r.bottom,document.querySelector('main').getBoundingClientRect().top]});
   assert(haut>=cadre-1&&bas<cadre+90,'Bandeau hors de vue · '+haut);
+  // Dans une petite fenêtre, le nom du filtre se raccourcit. Le nombre de postes reste entier.
+  const coupes=()=>page.evaluate(()=>{
+   const pill=document.querySelector('#dash-filters'),walk=document.createTreeWalker(pill,4),nodes=[];while(walk.nextNode())nodes.push(walk.currentNode);
+   const n=nodes.find(n=>/postes?$/.test(n.data)),r=document.createRange();r.setStart(n,n.data.lastIndexOf('·'));r.setEnd(n,n.data.length);
+   return Math.round(r.getBoundingClientRect().right-pill.querySelector('b').getBoundingClientRect().left)});
+  await t.button('Au moins un','#dash-groups').click();await cocher('status','À mettre à jour');await page.fill('#dash-query','');
+  for(const [width,height] of [[1366,768],[900,600]]){await page.setViewportSize({width,height});assert(await coupes()<=0,width+' · nombre de postes coupé dans la pastille')}
+  await page.setViewportSize({width:1366,height:900});await t.button('État WAPT · À mettre à jour','#dash-groups').click();await t.button('Tous','#dash-groups').click();
   await t.button('Sites métier · Nord','#dash-groups').click();assert.equal(await t.count(),erreurs);assert(!await page.locator('[data-widget=site] input:checked').count());
   await t.button('Revenir au parc complet','#dash-groups').click();assert.equal(await t.count(),2844);assert(await page.isHidden('#dash-groups'));assert.equal(await page.locator('[data-category]:checked').count(),0);
   // Les critères d’avant le groupe se retrouvent.
@@ -152,7 +162,17 @@ const scenarios={
   // Le poste sorti n’a plus de fiche : son nom et son site restent lisibles, rien ne s’ouvre.
   await page.click('[data-moved=missing]');assert.match(await t.text('.pa-move summary'),/^Sorties du périmètre · PC-LAB-9001 Nord Cas unique$/);
   await page.locator('.pa-move summary').click();await page.waitForSelector('.pa-who span');assert.equal(await page.locator('.pa-who button').count(),0);
-  await t.features(['moves']);assert(await page.isHidden('#delta'));
+  await t.features(['moves']);assert(await page.isHidden('#delta'));await t.features([]);
+  // Une lecture incomplète ne prouve ni apparition ni sortie. « Aucun changement » serait faux.
+  await t.autre(p=>{Object.assign(p.insights,{incomplete:'partial',changes:[]})});const manque='Lecture incomplète : des postes apparus ou sortis peuvent manquer.';
+  assert.equal(await t.text('#delta'),'Depuis la dernière lecture : aucun changement parmi les postes lus les deux fois. '+manque);
+  assert.match(await t.text('.pa-panel'),new RegExp('identifiants comparables\\. '+manque));
+  await t.autre(p=>{p.insights.changes=[{kind:'new',name:p.hosts[1].name,id:p.hosts[1].uuid,fields:[]}]});
+  assert.equal(await t.text('#delta'),'Depuis la dernière lecture 1 poste apparu '+manque);assert.match(await t.text('.pa-panel'),new RegExp(manque));
+  // Une seule fiche sans nom ni UUID a le même effet. La cause annoncée n’est pas la lecture.
+  await t.autre(p=>{Object.assign(p.insights,{incomplete:'nameless',changes:[]})});
+  assert.equal(await t.text('#delta'),'Depuis la dernière lecture : aucun changement parmi les postes lus les deux fois. Une fiche n’a ni nom ni UUID sûr : des postes apparus ou sortis peuvent manquer.');
+  await t.autre(p=>{delete p.insights.incomplete;p.insights.changes=[]});assert.equal(await t.text('#delta'),'Depuis la dernière lecture : aucun changement');
   await t.end()
  },
 
@@ -178,6 +198,16 @@ const scenarios={
   await agent.locator('.pa-row').first().click();assert.equal(Number(await page.getAttribute('#machineCount','data-count')),n);assert.match(await page.inputValue('#machineQuery'),/site:Nord/);
   await page.click('nav [data-go=Parc]');await t.features(['chartPicks','chartCheck']);
   assert.equal(await page.locator('[data-pick],[data-every]').filter({visible:true}).count(),0);assert.equal(await agent.locator('h3').textContent(),'Versions de l’agent','Le réglage coupé ne filtre plus en silence');
+  // Une carte à zéro et une carte sans donnée répondent au clic, chacune avec sa raison.
+  await t.autre(p=>{for(const h of p.hosts){h.reachable='';if(h.status==='ERROR')h.status='OK'}});
+  for(const [id,vu,dit] of [['error','0','En erreur · aucun poste à ouvrir.'],['online','–','Joignables · Donnée absente du relevé WAPT.']]){
+   assert.equal(await t.text('[data-scope='+id+'] strong'),vu);await page.click('[data-scope='+id+']');assert.deepEqual([await t.on(),await t.status()],['Parc',dit])
+  }
+  // Sans état ni version dans tout le relevé, le total des anomalies et le nombre de versions sont inconnus eux aussi.
+  assert.match(await t.text('[data-quick=anomaly]'),/^Anomalies \d/);
+  await t.autre(p=>{for(const h of p.hosts)h.status=h.version=''});
+  assert.deepEqual([await t.text('[data-quick=anomaly]'),await t.text('.db-versions summary strong')],['Anomalies –','Agents WAPT · –']);
+  await page.click('[data-quick=anomaly]');assert.deepEqual([await t.on(),await t.status()],['Parc','Anomalies · Donnée absente du relevé WAPT.']);
   await t.end()
  },
 
@@ -193,6 +223,21 @@ const scenarios={
   assert.equal(lignes.length,9);assert.deepEqual(lignes[0].slice(0,3),['Relevé','Réponse','En erreur']);assert.deepEqual(lignes.slice(1).map(l=>l[1]),releves.map(p=>p.partial?'Partielle':'Complète'));
   assert.deepEqual(lignes.slice(1).map(l=>Number(l[2])),releves.map(p=>p.error));assert(!/PC-LAB|LABO|192\.0\.2/.test(copie.text),'La copie ne porte que des nombres');
   await t.features(['chartCopy']);assert(await page.isHidden('#pa-copy'));
+  // La même courbe dans Supervision nomme aussi le relevé partiel, à l’écran et pour le fichier exporté.
+  await t.autre(p=>{p.supervision={active:'b1',boards:[{id:'b1',title:'Suivi',slides:[],widgets:['online','error'].map(m=>({id:m,metric:'trend-'+m,title:'Évolution '+m,section:'Suivi',type:'line',size:'wide',filter:'all',limit:12,threshold:null}))}]}});
+  await page.click('nav [data-go=Supervision]');const suivi=id=>page.locator('[data-wid='+id+']').innerText().then(plain);
+  assert.match(await suivi('error'),/8 relevés de la session · 1 partiel/);assert.equal(await page.locator('[data-wid=error] .sv-entry',{hasText:'partiel'}).count(),1);
+  await page.click('nav [data-go=Parc]');
+  // Absente du seul dernier relevé, elle garde ses points datés. La valeur d’avant n’est pas celle d’aujourd’hui.
+  const lire=()=>carte.locator('.pa-reading').innerText().then(plain);assert.match(await lire(),/^\d+ · En erreur$/);
+  await t.autre(p=>{for(const h of p.hosts)h.status='';for(const k of ['error','upgrade'])delete p.insights.history.at(-1)[k]});
+  assert.equal(await lire(),'– · En erreur');assert.equal(await points.count(),6);assert.match(await t.text('[data-widget=history]'),/six derniers relevés sur 7/);
+  await page.click('nav [data-go=Supervision]');assert.match(await suivi('error'),/7 relevés de la session · 1 partiel · absent du dernier/);await page.click('nav [data-go=Parc]');
+  // Une mesure absente de tous les relevés n’a pas de courbe. Elle n’est ni nulle, ni « à relire ».
+  await t.autre(p=>{for(const h of p.hosts)h.reachable='';for(const v of p.insights.history){delete v.online;delete v.offline}});
+  await carte.locator('select').selectOption('online');assert.equal(await points.count(),0);
+  assert.match(await t.text('[data-widget=history]'),/Donnée absente du relevé WAPT\./);assert.doesNotMatch(await t.text('[data-widget=history]'),/0 ·|Actualisez/);
+  await page.click('nav [data-go=Supervision]');assert.match(await suivi('online'),/Donnée absente du relevé WAPT\./);assert.match(await suivi('error'),/7 relevés/);
   await t.end()
  },
 
@@ -205,6 +250,20 @@ const scenarios={
   const taches=await vus();assert.equal(taches.length,7);
   for(const {nom,n,joignables} of taches){assert.equal(n,await t.compte(regles[nom]),nom);assert.equal(joignables,await t.compte("h=>h.reachable==='OK'&&("+regles[nom]+')(h)'),nom)}
   assert(taches.every((v,i)=>!i||taches[i-1].joignables>=v.joignables));
+  // Une ligne qui s’écrit comme une recherche s’ouvre avec elle. Les autres gardent leur nom. On lit
+  // le texte transmis : Postes repasse à la liste exacte quand il ne comprend pas encore un critère.
+  await page.evaluate(()=>{const {open}=wxPostes;wxPostes.open=q=>{natif.ecrit=q;return open(q)}});
+  const ouverte=async nom=>{
+   await page.evaluate(()=>{natif.ecrit=null});await page.locator('.pa-task').filter({hasText:nom}).click();
+   const vue=await page.evaluate(()=>[natif.ecrit,Number(machineCount.dataset.count),wxPostes.checked(),machineScope.hidden||machineScopeName.textContent]);
+   await page.click('nav [data-go=Parc]');assert(vue[3]===true||vue[3]===nom,'Groupe sans nom · '+vue[3]);return vue.slice(0,3)
+  };
+  const nombreDe=nom=>taches.find(v=>v.nom===nom).n;
+  assert.deepEqual(await ouverte('Mises à jour en attente'),['statut:"à mettre à jour" connexion:joignable',nombreDe('Mises à jour en attente'),0]);
+  assert.deepEqual(await ouverte('Audits à vérifier'),['audit:erreur',nombreDe('Audits à vérifier'),0]);
+  assert.deepEqual(await ouverte('Incidents joignables'),[null,nombreDe('Incidents joignables'),0]);
+  await page.selectOption('#dash-site','Nord');const nord=await t.compte("h=>h.site==='Nord'&&h.audit==='ERROR'");
+  assert.deepEqual(await ouverte('Audits à vérifier'),['site:Nord audit:erreur',nord,0]);await page.selectOption('#dash-site','');
   await page.selectOption('#pa-rank','count');const autre=await vus();assert(autre.every((v,i)=>!i||autre[i-1].n>=v.n));assert.notDeepEqual(autre,taches);
   await page.click('#pa-charts');
   // Flèches, infobulle puis Entrée : la catégorie s’ouvre dans Postes avec son compte.
@@ -214,6 +273,12 @@ const scenarios={
   await page.keyboard.press('End');assert.equal(await page.evaluate(()=>document.activeElement===document.querySelector('[data-widget=status] .pa-option:last-child button')),true);
   await page.keyboard.press('ArrowDown');await page.keyboard.press('ArrowDown');await page.keyboard.press('Enter');
   assert.equal(await t.on(),'Postes');assert.equal(Number(await page.getAttribute('#machineCount','data-count')),n);assert.equal(await page.locator('.bu-tip:popover-open').count(),0);
+  // Sans état de connexion dans le relevé, « joignable » est inconnu. Ces lignes ne valent pas zéro.
+  await page.click('nav [data-go=Parc]');await t.autre(p=>{for(const h of p.hosts)h.reachable=''});await page.click('#pa-priority');
+  const lu=nom=>page.locator('.pa-task').filter({hasText:nom}).evaluate(n=>[n.querySelector('strong').textContent,n.querySelector('.pa-reach').textContent,n.disabled]);
+  for(const nom of ['Incidents joignables','Mises à jour en attente'])assert.deepEqual(await lu(nom),['–','Donnée absente du relevé WAPT.',true],nom);
+  assert.deepEqual(await lu('Audits à vérifier'),[String(nombreDe('Audits à vérifier')),'Connexion –',false]);
+  assert.equal(await page.evaluate(()=>wxMessages.reason([...document.querySelectorAll('.pa-task')].find(n=>/Incidents joignables/.test(n.textContent)))),'Donnée absente du relevé WAPT.');
   await t.end()
  },
 
@@ -223,6 +288,10 @@ const scenarios={
   await page.fill('#dash-query','PC-LAB-00');await page.selectOption('#dash-site','Centre');await page.click('nav [data-go=Supervision]');
   const n=await t.compte("h=>h.site==='Centre'&&h.name.includes('PC-LAB-00')");
   assert.match(await t.text('#Supervision'),new RegExp(n+' sur 2 844 postes · filtre partagé : « PC-LAB-00 », Centre · contact ancien au-delà de 30 jours'));
+  // L’effectif en tête ouvre ces postes, avec les filtres partagés écrits dans la recherche.
+  await page.evaluate(()=>{const {open}=wxPostes;wxPostes.open=q=>{natif.ecrit=q;return open(q)}});
+  await page.locator('.sv-summary button',{hasText:'2 844 postes'}).click();
+  assert.deepEqual(await page.evaluate(()=>[natif.ecrit,Number(machineCount.dataset.count),wxPostes.checked()]),['site:Centre PC-LAB-00',n,0]);await page.click('nav [data-go=Supervision]');
   const gestes=()=>page.locator('.sv-card').getByRole('button',{name:/^(Modifier|Retirer)/}).filter({visible:true}).count();
   await page.click('#sv-edit');assert(await gestes()>0);await page.click('#sv-present');await page.waitForSelector('#wxPresentation');
   assert.equal(await gestes(),0,'Un geste d’édition reste sous la présentation');

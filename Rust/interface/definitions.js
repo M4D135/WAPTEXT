@@ -70,7 +70,8 @@
  }
  // Bouton posé à côté d’un chiffre. entries : [[nom, clé ou règle]], relu à l’ouverture. seen : les
  // postes que les filtres de l’écran laissent à cette mesure. only : ce que sa carte retient en plus.
- function ask(title,entries,{seen,only,clic=OUVRE}={}){
+ // autres et source : un widget épinglé compte le résultat de sa propre requête, pas le parc.
+ function ask(title,entries,{seen,only,clic=OUVRE,autres,source}={}){
   const b=button('','info','df-ask',()=>window.wxBulle.open(b,title,()=>{
    const list=entries(),dl=el('dl','bu-list'),put=(name,text)=>{if(text)dl.append(el('dt','',name),el('dd','',text))};
    for(const [name,rule] of list){
@@ -80,8 +81,8 @@
     put('Compté',compte);put('Exclu',exclu)
    }
    if(list.length>1)dl.append(el('dt','df-name','Pour tous'));
-   put('Filtres',filtres(seen,only));put('Clic',clic);
-   put('Source','Relevé WAPT, '+window.wxFraicheur.last()+'.');return [dl]
+   put('Filtres',autres||filtres(seen,only));put('Clic',clic);
+   put('Source',source||'Relevé WAPT, '+window.wxFraicheur.last()+'.');return [dl]
   }));
   b.type='button';b.lastElementChild.remove();b.title='D’où vient ce chiffre ?';b.setAttribute('aria-label',b.title+' '+title);b.setAttribute('aria-haspopup','dialog');b.setAttribute('aria-expanded','false');return b
  }

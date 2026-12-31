@@ -56,7 +56,7 @@
  // Évolutions : une ligne par transition et par site, qui se déplie sur ses postes.
  '.pa-change{display:block;max-height:420px;overflow:auto;scrollbar-width:thin}.pa-move{border-top:1px solid var(--line)}.pa-move summary{display:grid;grid-template-columns:16px minmax(0,2fr) minmax(0,1fr) 92px;gap:10px;align-items:center;padding:7px 6px;font-size:12.5px;line-height:1.45;cursor:pointer;list-style:none;overflow-wrap:anywhere}.pa-move summary::-webkit-details-marker{display:none}.pa-move summary:hover{background:var(--wx-hover)}',
  '.pa-move summary svg{width:14px;height:14px;color:var(--wx-accent)}.pa-move[open] summary svg{transform:rotate(90deg)}.pa-move summary small{color:var(--secondary)}.pa-move summary>span:last-child{justify-self:end}.pa-move .pa-who{display:flex;flex-wrap:wrap;gap:3px 6px;padding:2px 6px 10px 32px}#dashboard .pa-who button{padding:3px 7px;min-height:26px;font-size:12px}.pa-who span{padding:3px 7px;font-size:12px}',
- '#delta{display:flex;flex-wrap:wrap;align-items:center;gap:2px 6px;padding:4px 12px;border:1px solid var(--line);border-radius:10px;background:var(--wx-soft);color:var(--secondary);font-size:12.5px}#delta button{min-height:27px;padding:3px 7px;font-size:12.5px}',
+ '#delta{display:flex;flex-wrap:wrap;align-items:center;gap:2px 6px;padding:4px 12px;border:1px solid var(--line);border-radius:10px;background:var(--wx-soft);color:var(--secondary);font-size:12.5px}#delta button{min-height:27px;padding:3px 7px;font-size:12.5px}#delta .pa-gap{color:var(--wx-warn)}',
  '.pa-wait{display:grid;gap:12px;align-content:center;width:100%}.pa-wait i{display:block;height:12px;border-radius:6px;background:var(--wx-grid)}@media(prefers-reduced-motion:no-preference){#dashboard [aria-busy=true] :is(strong,.db-share,.pa-wait i){animation:pa-wait 1.3s ease-in-out infinite alternate}@keyframes pa-wait{to{opacity:.45}}}',
  '@container (max-width:1020px){.pa-panel .pa-grid:not(.uno){--span:3}}@container (max-width:680px){.pa-panel .pa-grid:not(.uno){--span:6}.pa-move summary{grid-template-columns:16px minmax(0,1fr) auto}.pa-move summary small{grid-column:2}}',
  '@media(max-width:1250px){#dashboard .db-banner{flex-wrap:wrap}#dashboard .pa-tabs button{padding:7px 8px}}@media(max-width:850px){#dashboard .pa-tabs{order:3;flex:1 0 100%}}'
@@ -78,10 +78,11 @@
   const n=el('select');n.setAttribute('aria-label',label);
   for(const [id,title] of Object.entries(map))n.add(new Option(title,id));n.value=value;n.onchange=()=>fn(n.value);return n
  }
- // La catégorie s’ajoute aux filtres de l’écran, déjà appliqués à ces postes.
+ // La catégorie, ou les critères d’une priorité, s’ajoutent aux filtres de l’écran, déjà appliqués à ces postes.
  function focus(list,label,category){
   if(locked()||!list.length)return;
-  window.wxCriteres.ouvrir(category&&{...window.wxDashboard.scope().criteria,...category},list.map(r=>r.h),label)
+  const {criteria}=window.wxDashboard.scope();
+  window.wxCriteres.ouvrir(Array.isArray(category)?[criteria,...category]:category&&{...criteria,...category},list.map(r=>r.h),label)
  }
  function svg(tag,attrs={},text){
   const n=document.createElementNS(svgNS,tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);
@@ -153,7 +154,7 @@
    }
    const mark=marks[i],check=el('input'),kept=groups.count(mark.id);let held='';
    check.type='checkbox';check.checked=kept!==undefined;check.dataset.category=mark.id;
-   if(check.checked&&kept!==v.n){held=fmt(kept)+' postes retenus au moment du choix';amount.textContent=fmt(kept)+' / '+fmt(v.n)}
+   if(check.checked&&kept!==v.n){held=postes(kept)+(kept>1?' retenus':' retenu')+' au moment du choix';amount.textContent=fmt(kept)+' / '+fmt(v.n)}
    check.title=['Filtrer les postes',mark.title,held].filter(Boolean).join(' · ');check.setAttribute('aria-label',check.title);
    check.onchange=()=>tick([mark],check.checked,'input[data-category="'+CSS.escape(mark.id)+'"]');
    for(const hit of [b,arc].filter(Boolean)){
@@ -184,12 +185,14 @@
  const PARTIAL='Partiel : le serveur n’a pas tout envoyé.',mesures={...Object.fromEntries(['error','online','offline','upgrade','total'].map(k=>[k,names[k]])),audit:names.auditError};
  function timeline(){
   const pick=select(mesures,metric,'Indicateur de la courbe',m=>{metric=m;draw()});
-  const all=(snap.insights?.history||[]).filter(v=>Number.isFinite(v[metric])&&Number.isFinite(v.time)),series=all.slice(-6);
+  const releves=snap.insights?.history||[],all=releves.filter(v=>Number.isFinite(v[metric])&&Number.isFinite(v.time)),series=all.slice(-6);
   const about=defs.ask(definitions.history[0],()=>[['Courbe','history'],[mesures[metric],metric==='audit'?'auditError':metric]],{clic:'Aucun. Chaque point donne son heure et sa valeur au survol ou au clavier.'});
   const card=nx('card pa-trend',nx('pa-top',nx('pa-title',el('h3','',definitions.history[0]),about),pick)),last=series.at(-1);card.dataset.widget='history';
   const read=age({source:'Relevés de la session',scope:'parc entier, avant filtres'}),badge=p=>{const n=el('span','pa-tag','Partiel');n.title=PARTIAL;return p.partial?n:''};
-  if(last)card.append(nx('pa-top',el('div','pa-reading',fmt(last[metric])+' · '+mesures[metric]),badge(last)));
-  if(series.length<2){card.append(el('small','','Actualisez le parc pour comparer deux relevés réels.'),read);return card}
+  // Le grand chiffre est celui du relevé affiché. Un point plus ancien reste sur la courbe, avec sa date.
+  const now=last===releves.at(-1);
+  if(last)card.append(nx('pa-top',el('div','pa-reading',(now?fmt(last[metric]):'–')+' · '+mesures[metric]),now?badge(last):el('small','',base.absent)));
+  if(series.length<2){card.append(el('small','',!last&&releves.length?base.absent:'Actualisez le parc pour comparer deux relevés réels.'),read);return card}
   const high=Math.max(1,...series.map(p=>p[metric])),points=series.map((p,i)=>[100*i/(series.length-1),100-100*p[metric]/high]),line=points.map(p=>p.join(',')).join(' ');
   const plot=nx('pa-line'),draws=svg('svg',{viewBox:'0 0 100 100',preserveAspectRatio:'none','aria-hidden':'true'});
   plot.style.setProperty('--tone',color(0));plot.setAttribute('role','group');plot.setAttribute('aria-label',mesures[metric]+', '+series.length+' derniers relevés');
@@ -233,32 +236,35 @@
  }
  function priority(){
   const old=Date.now()-days*86400000;
+  // Ensuite : les données sans lesquelles la ligne est inconnue, pas nulle, puis son écriture dans Postes.
   const rules=[
-   ['Incidents joignables','État WAPT ou audit en erreur, poste joignable.',r=>(r.error||auditError(r))&&r.reach==='ok'],
-   ['Incidents à recontacter','État WAPT ou audit en erreur, poste hors ligne ou connexion non renseignée.',r=>(r.error||auditError(r))&&r.reach!=='ok'],
-   ['Mises à jour en attente','Mise à jour annoncée par WAPT, poste joignable.',r=>r.upgrade&&r.reach==='ok'],
+   ['Incidents joignables','État WAPT ou audit en erreur, poste joignable.',r=>(r.error||auditError(r))&&r.reach==='ok',['error','online']],
+   ['Incidents à recontacter','État WAPT ou audit en erreur, poste hors ligne ou connexion non renseignée.',r=>(r.error||auditError(r))&&r.reach!=='ok',['error']],
+   ['Mises à jour en attente','Mise à jour annoncée par WAPT, poste joignable.',r=>r.upgrade&&r.reach==='ok',['upgrade','online'],[{scope:'upgrade'},{scope:'online'}]],
    ['Contact à vérifier','Dernier contact absent ou de plus de '+window.wxFormat.plural(days,'jour')+'.',r=>!Number.isFinite(r.contact)||r.contact<old],
    ['Inventaire incomplet','Date du dernier inventaire ou version de l’agent absente.',r=>!r.version||!Number.isFinite(r.inventory)],
-   ['Audits à vérifier','Audit en erreur, poste joignable ou non.',auditError],
+   ['Audits à vérifier','Audit en erreur, poste joignable ou non.',auditError,[],[{scope:'auditError'}]],
    ['Sites à vérifier','Site introuvable, nom DNS différent, ou désaccord du nom avec l’unité ou le site AD.',r=>!!r.h.siteIssue]
   ];
   const container=nx('pa-grid duo'),connected=base.known('online',rows);
-  const tasks=rules.map(([name,why,test])=>{const result=rows.filter(test);return {name,why,result,n:result.length,reach:result.filter(r=>r.reach==='ok').length}});
-  // À égalité, l’ordre des règles reste : les incidents avant les vérifications.
-  tasks.sort((a,b)=>rank==='reach'&&b.reach-a.reach||b.n-a.n);
-  for(const {name,why,result,n,reach} of tasks){
-   const b=el('button','pa-task');b.type='button';b.disabled=!n;
-   b.append(el('span','',name),el('strong','',fmt(n)),el('small','',why),el('small','pa-reach',!n?'':connected?window.wxFormat.plural(reach,'joignable'):'Connexion –'));
-   b.onclick=()=>focus(result,name);container.append(b)
+  const tasks=rules.map(([name,why,test,needs=[],written])=>{const known=needs.every(key=>base.known(key,rows)),result=known?rows.filter(test):[];return {name,why,known,written,result,n:result.length,reach:result.filter(r=>r.reach==='ok').length}});
+  // À égalité, l’ordre des règles reste : les incidents avant les vérifications. Une ligne inconnue vient en dernier.
+  tasks.sort((a,b)=>b.known-a.known||rank==='reach'&&b.reach-a.reach||b.n-a.n);
+  for(const {name,why,known,written,result,n,reach} of tasks){
+   const b=el('button','pa-task');b.type='button';b.disabled=!n;if(!known)b.dataset.why=base.absent;
+   b.append(el('span','',name),el('strong','',known?fmt(n):'–'),el('small','',why),el('small','pa-reach',!known?base.absent:!n?'':connected?window.wxFormat.plural(reach,'joignable'):'Connexion –'));
+   b.onclick=()=>focus(result,name,written);container.append(b)
   }
   const pick=select({reach:'Joignables d’abord',count:'Plus nombreuses d’abord'},rank,'Ordre des priorités',v=>{rank=v;draw()});pick.id='pa-rank';
   const about=defs.ask('Points à traiter',()=>rules.map(([name,why])=>[name,[why]]),{seen:rows.length});
   block.append(nx('card',nx('pa-top',nx('pa-title',el('h3','','Points à traiter'),about),el('span','pa-note',base.line()+' · un poste peut figurer dans plusieurs lignes'),pick),container,within(rows.length)))
  }
+ // Un poste absent d’une lecture incomplète n’est pas sorti du parc. Le natif ne compte alors que ce qui est sûr.
+ const MANQUE={partial:'Lecture incomplète : des postes apparus ou sortis peuvent manquer.',nameless:'Une fiche n’a ni nom ni UUID sûr : des postes apparus ou sortis peuvent manquer.'};
  function changes(){
-  const data=snap.insights||{},items=data.changes||[],title=nx('pa-title',el('h3','','Depuis la dernière lecture'),defs.ask('Changements du parc',()=>[['Changements du parc','moves']],{clic:'La ligne montre ses postes. Un nom ouvre sa fiche.'}));
+  const data=snap.insights||{},items=data.changes||[],gap=data.incomplete?' '+MANQUE[data.incomplete]:'',title=nx('pa-title',el('h3','','Depuis la dernière lecture'),defs.ask('Changements du parc',()=>[['Changements du parc','moves']],{clic:'La ligne montre ses postes. Un nom ouvre sa fiche.'}));
   const card=nx('card',title);block.append(card);
-  if(data.initial!==false||!items.length){card.append(el('p','pa-note',data.initial!==false?'Actualisez une seconde fois pour comparer le même parc.':'Aucun changement détecté parmi les identifiants comparables.'));return}
+  if(data.initial!==false||!items.length){card.append(el('p','pa-note',data.initial!==false?'Actualisez une seconde fois pour comparer le même parc.':'Aucun changement détecté parmi les identifiants comparables.'+gap));return}
   const scope=select({all:'Tous les changements',...kinds},kind,'Type de changement',v=>{kind=v;list()});scope.id='pa-kind';
   const input=el('input');input.type='search';input.placeholder='Poste, site, version, état…';input.setAttribute('aria-label','Rechercher un changement');input.style.cssText='max-width:270px;flex:1;min-width:130px';input.oninput=()=>list();
   const count=el('strong'),out=nx('pa-change'),more=btn('Voir la suite','down',()=>list(true),'link');
@@ -300,7 +306,7 @@
    count.textContent=window.wxFormat.plural(found.length,'changement')+(found.length===items.length?'':' sur '+fmt(items.length));more.hidden=lines.length<=shown;
    out.replaceChildren(...lines.slice(0,shown).map(row));if(!found.length)out.append(el('p','pa-note','Aucun changement de ce type.'))
   }
-  card.append(el('div','pa-note','Comparaison du parc entier par UUID, regroupée par transition et par site. Un changement de droits peut modifier le périmètre visible.'),nx('pa-top',scope,input,count),out,more,age({scope:'parc entier'}));list()
+  card.append(el('div','pa-note','Comparaison du parc entier par UUID, regroupée par transition et par site. Un changement de droits peut modifier le périmètre visible.'+gap),nx('pa-top',scope,input,count),out,more,age({scope:'parc entier'}));list()
  }
  const kinds={new:'Apparitions',missing:'Sorties du périmètre',change:'Modifications'};
  // Ce qui a bougé depuis le relevé précédent. Chaque nombre ouvre exactement ces changements.
@@ -308,13 +314,14 @@
   const data=snap?.insights,items=data?.changes||[];
   delta.hidden=!snap||!data||data.initial!==false;delta.replaceChildren();
   if(delta.hidden)return;
-  delta.append(el('span','','Depuis la dernière lecture'+(items.length?'':' : aucun changement')));
+  delta.append(el('span','','Depuis la dernière lecture'+(items.length?'':' : aucun changement'+(data.incomplete?' parmi les postes lus les deux fois.':''))));
   for(const [id,one,many] of [['change','poste modifié','postes modifiés'],['new','poste apparu','postes apparus'],['missing','poste sorti du périmètre','postes sortis du périmètre']]){
    const n=items.filter(x=>x.kind===id).length;
    if(!n)continue;
    const b=btn(fmt(n)+' '+(n>1?many:one),'',()=>{kind=id;pane='changes';editing=false;draw();save();tabs.scrollIntoView({block:'nearest'});$('pa-kind')?.focus({preventScroll:true})},'link');
    b.dataset.moved=id;b.title='Voir ces changements dans Évolutions';delta.append(b)
   }
+  if(data.incomplete)delta.append(el('span','pa-gap',MANQUE[data.incomplete]));
   delta.append(defs.ask('Changements du parc',()=>[['Changements du parc','moves']],{clic:'Chaque nombre ouvre ses changements dans Évolutions.'}))
  }
  // Première lecture : chaque carte garde sa place et son titre. Aucune valeur n’est inventée.

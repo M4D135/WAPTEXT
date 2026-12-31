@@ -196,17 +196,17 @@ const {chromium}=require('playwright');
   // Quand Postes sait enregistrer des vues, les filtres d’ici y passent une seule fois.
   await page.evaluate(()=>{
    const vue=(title,o)=>({title,query:'',site:'',version:'',status:'',scope:'all',days:30,...o});
-   window.imports=[];window.sort=async()=>false;window.wxVues={importer:l=>{imports.push(l);return sort()}};
+   window.imports=[];window.sort=async()=>false;window.wxVues={importer:(l,once)=>{imports.push(l);window.once=once;return sort()}};
    window.anciens=[vue('Erreurs du AA',{scope:'error',site:'AA'}),vue('Anomalies',{scope:'anomaly'}),vue('Anciens',{scope:'stale',days:60})];
    calls.length=0;emit('wxViews',anciens)
   });
-  await page.waitForFunction(()=>imports.length===1);const vues=()=>db.locator('.db-view').count();
+  await page.waitForFunction(()=>imports.length);const vues=()=>db.locator('.db-view').count();
   assert.equal(await vues(),3,'Occupé : tout reste en place');
   // Un nom déjà pris garde les filtres, donne la raison une fois et n’insiste pas.
   await page.evaluate(()=>{sort=async()=>{throw new Error('Une vue de Postes s’appelle déjà « Anciens ».')};emit('wxReads')});
   await page.waitForFunction(()=>document.querySelector('#status').textContent==='Vos filtres restent sur le Tableau de bord. Une vue de Postes s’appelle déjà « Anciens ».');
-  await page.evaluate(async()=>{emit('wxReads');await new Promise(done=>setTimeout(done,30))});
-  assert.deepEqual([await vues(),await page.evaluate(()=>[imports.length,calls.length])],[3,[2,0]]);
+  const essais=await page.evaluate(()=>imports.length);await page.evaluate(async()=>{emit('wxReads');await new Promise(done=>setTimeout(done,30))});
+  assert.deepEqual([await vues(),await page.evaluate(()=>[imports.length,calls.length])],[3,[essais,0]]);
   // Le transfert réussi retire les filtres de cette liste, sur le support aussi.
   await page.evaluate(()=>{sort=async()=>true;emit('wxViews',[...anciens,{...anciens[0],title:'Erreurs, encore'}])});
   await page.waitForFunction(()=>document.querySelectorAll('.db-view').length===1);
@@ -214,6 +214,14 @@ const {chromium}=require('playwright');
   assert.deepEqual(await page.evaluate(()=>calls.map(([a,l])=>[a,l.map(v=>v.title)])),[['views',['Anomalies']]]);
   assert.match(await page.locator('#status').innerText(),/^Vos 3 filtres enregistrés sont maintenant des vues de Postes\.$/);
   assert.equal(await db.locator('.db-view').innerText(),'Anomalies','Le filtre qui ne s’écrit pas reste ici');
+  // Postes répond 0 quand il a déjà repris ces filtres, même si la vue a été supprimée depuis. Rien n’est
+  // annoncé une seconde fois, et un support qui refuse l’écriture ne donne pas d’erreur à chaque ouverture.
+  await page.evaluate(()=>{sort=async()=>0;calls.length=0;notice('Prêt.');emit('wxViews',anciens)});
+  await page.waitForFunction(()=>calls.length&&document.querySelectorAll('.db-view').length===1);
+  assert.deepEqual(await page.evaluate(()=>[once,calls.map(([a,l])=>[a,l.map(v=>v.title)]),document.querySelector('#status').textContent]),[true,[['views',['Anomalies']]],'Prêt.']);
+  await page.evaluate(()=>{const {saveViews}=wxSource;wxSource.saveViews=()=>{wxSource.saveViews=saveViews;setTimeout(()=>wxDashboard.viewsResult({ok:false,error:'Support en lecture seule.'}))};emit('wxViews',[...anciens])});
+  await page.evaluate(()=>new Promise(done=>setTimeout(done,60)));
+  assert.deepEqual([await vues(),await page.locator('#status').textContent()],[3,'Prêt.']);
   await page.evaluate(()=>{delete window.wxVues});
   assert.equal(await page.evaluate(()=>wxDashboard.saved().some(e=>'hosts' in e)),false);
   await page.evaluate(()=>emit('wxClear'));assert(await db.locator('.db-grid').isHidden());

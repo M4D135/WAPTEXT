@@ -44,8 +44,7 @@
  // Première lecture : les titres sont en place, les valeurs arrivent.
  '#dashboard [aria-busy=true] :is(strong,.db-share){color:transparent;background:var(--wx-grid);border-radius:6px;min-height:1em;width:64%}#dashboard [aria-busy=true] .db-share{width:82%}',
  '#dashboard .db-declared{margin:0;font-size:12.5px;line-height:1.45;color:var(--muted)}#dashboard .db-declared b{color:var(--ink2)}',
- '#dashboard .db-refresh{color:#123c59;background:#c9faef;border-color:#a6f7e1;flex:none}',
- '#dashboard .db-refresh:hover{background:#a7f5e1}',
+ '#dashboard .db-refresh{flex:none}',
  '#dashboard .db-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px}',
  '#dashboard .db-cell{position:relative;display:grid;min-width:0}#dashboard .db-cell>.df-ask{position:absolute;right:7px;bottom:16px}#dashboard .db-grid .db-metric{container-type:inline-size;display:flex;flex-direction:column;align-items:stretch;justify-content:space-between;min-width:0;min-height:82px;padding:9px 13px 10px;gap:5px;border:1px solid var(--border);border-radius:16px;text-align:left;color:var(--ink2);box-shadow:0 2px 6px #152c5110}',
  '#dashboard .db-grid .db-metric:hover{border-color:var(--tone);box-shadow:0 2px 7px color-mix(in srgb,var(--tone) 13%,transparent),inset 0 0 0 1px var(--tone)}',
@@ -108,7 +107,7 @@
  '#dashboard .db-bar button,#dashboard .db-create button{min-height:31px;padding:6px 7px;font-size:12px}',
  '#dashboard .db-count{display:flex;flex:1 1 250px;align-items:center;gap:9px;min-width:0;font-size:12.5px;color:var(--muted)}#dashboard .db-count>span{flex:none}',
  '#dashboard .db-bar .db-pill{min-width:0;max-width:100%;padding:5px 11px;border:1px solid var(--border);border-radius:16px;background:var(--surface);color:var(--muted);font-weight:600;box-shadow:none}',
- '#dashboard .db-pill>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#dashboard .db-bar .db-pill:is(:hover,[aria-expanded=true]){border-color:var(--wx-accent);background:var(--wx-hover)}',
+ '#dashboard .db-pill>span{display:flex;min-width:0;white-space:pre}.db-pill em{min-width:0;overflow:hidden;text-overflow:ellipsis;font-style:normal}#dashboard .db-bar .db-pill:is(:hover,[aria-expanded=true]){border-color:var(--wx-accent);background:var(--wx-hover)}',
  '#dashboard .db-bar .db-pill[data-on]{border-color:var(--wx-accent);background:var(--wx-hover);color:var(--ink2)}',
  '.db-pill b{flex:none;min-width:19px;padding:1px 5px;border-radius:10px;background:var(--wx-accent);color:var(--surface);font-size:11px;line-height:1.5;text-align:center}',
  '.db-active{display:grid;grid-template-columns:104px minmax(0,1fr) auto;align-items:center;gap:8px}.db-active small{font-size:12px}#wxBulle .db-active button{min-height:27px;padding:3px 8px;font-size:12px}',
@@ -145,7 +144,7 @@
  // et la Supervision appliquent la même règle. Un parc sans audit n’a en
  // revanche aucun audit en erreur.
  const fields={online:r=>r.reach!=='unknown',offline:r=>r.reach!=='unknown',error:r=>!!r.status,upgrade:r=>!!r.status,
-  stale:r=>Number.isFinite(r.contact)};
+  stale:r=>Number.isFinite(r.contact),anomaly:r=>!!r.status,versions:r=>!!r.version};
  const known=(key,list=rows)=>!list.length||!Object.hasOwn(fields,key)||list.some(fields[key]);
  const ABSENT='Donnée absente du relevé WAPT.';
  // Un nom par mesure, le même sur les cartes, les courbes, la Supervision et ses exports.
@@ -249,7 +248,7 @@
  // Joignables et Hors ligne ont leur carte. Restent les deux comptes qui n’y figurent pas.
  const quickRows={unknown:r=>r.reach==='unknown',anomaly:r=>inScope(r,'anomaly',validDays(days.value))};
  for(const [key,dot,text] of [['unknown','unknown','Connexion non renseignée'],['anomaly','',names.anomaly]]){
-  const n=button('',dot?'':'alert','db-quick',()=>openRows(key==='unknown'?{reach:'non renseignée'}:null,rows.filter(quickRows[key]),text));
+  const n=button('',dot?'':'alert','db-quick',()=>unread(key,text)||openRows(key==='unknown'?{reach:'non renseignée'}:null,rows.filter(quickRows[key]),text));
   if(dot)n.append(node('i','db-dot '+dot));
   const amount=node('b');
   n.dataset.quick=key;
@@ -317,10 +316,17 @@
  }
  // Chaque compteur ouvre exactement ses postes, avec son critère écrit dans la recherche quand il s’écrit.
  function openRows(filter,items,label){
-  if(snapshot&&items.length)window.wxCriteres.ouvrir(filter,items.map(r=>r.h),label)
+  if(!snapshot)return;
+  if(items.length)window.wxCriteres.ouvrir(filter,items.map(r=>r.h),label);else note(label+' · aucun poste à ouvrir.')
+ }
+ // Une mesure absente du relevé n’est pas une liste vide. Le clic le dit.
+ function unread(key,title){
+  if(!snapshot||known(key))return false;
+  note(title+' · '+ABSENT);return true
  }
  function openScope(key,title){
   const limit=validDays(days.value);
+  if(unread(key,title))return;
   openRows({scope:key,days:limit},rows.filter(r=>inScope(r,key,limit)),key==='stale'?'Contact de plus de '+jours(limit):title)
  }
  function focusHosts(){
@@ -371,8 +377,8 @@
   }
   distribution(ok,updates,errors);
   const data=Array.from(byVersion).sort((a,b)=>b[1]-a[1]||collator.compare(b[0],a[0]));
-  const known=data.length-Number(byVersion.has(missing));
-  versionCount.textContent='Agents WAPT · '+num(known)+(known>1?' versions':' version');
+  const named=data.length-Number(byVersion.has(missing));
+  versionCount.textContent='Agents WAPT · '+(known('versions')?num(named)+(named>1?' versions':' version'):'–');
   if(data.length>5)data.splice(4,Infinity,[null,data.slice(4).reduce((sum,pair)=>sum+pair[1],0)]);
   data.forEach(([v,total],i)=>{
    const text=v===null?'Autres':v===missing?'Non renseigné':v;
@@ -540,7 +546,8 @@
  function showFilters(){
   const list=actives(),n=list.length;
   pill.toggleAttribute('data-on',!!n);tally.hidden=!n;tally.textContent=num(n);
-  pill.firstElementChild.textContent=n?(n>1?'Filtres actifs : ':'Filtre actif : ')+list.slice(0,2).map(a=>a.short).join(', ')+(n>3?' et '+(n-2)+' autres':n>2?' et un autre':'')+' · '+postes(filtered.length):'Filtre inactif';
+  // Quand la place manque, le nom du filtre se raccourcit, jamais le nombre de postes.
+  pill.firstElementChild.replaceChildren(node('em','',n?(n>1?'Filtres actifs : ':'Filtre actif : ')+list.slice(0,2).map(a=>a.short).join(', ')+(n>3?' et '+(n-2)+' autres':n>2?' et un autre':''):'Filtre inactif'),n?' · '+postes(filtered.length):'');
   rest.textContent=(n?'sur ':'')+postes(rows.length);
   pill.title=n?list.map(a=>a.name+' : '+a.value).join(' · ')+'. Voir et retirer.':'Voir comment filtrer le parc';
   attr(pill,'aria-label',pill.firstElementChild.textContent+(n?'. Voir et retirer les filtres':''));
@@ -588,13 +595,16 @@
   if(moving||!list.length||key===settled||!snapshot||locked()||!hostViews())return;
   moving=true;
   try{
-   if(await window.wxVues.importer(list)===false)return;
-   const said=list.length>1?'Vos '+list.length+' filtres enregistrés sont maintenant des vues de Postes.':'Votre filtre « '+list[0].nom+' » est maintenant une vue de Postes.';
-   note(said,'ok');if(persist(saved.filter(v=>asView(v).recherche===null),said))settled=key
+   // Rien d’ajouté : Postes a déjà repris ces filtres, même si la vue a été supprimée depuis. Ils partent sans un mot.
+   const added=await window.wxVues.importer(list,true);
+   if(added===false)return;
+   const said=!added?null:list.length>1?'Vos '+list.length+' filtres enregistrés sont maintenant des vues de Postes.':'Votre filtre « '+list[0].nom+' » est maintenant une vue de Postes.';
+   if(said)note(said,'ok');if(persist(saved.filter(v=>asView(v).recherche===null),said))settled=key
   }catch(e){settled=key;note('Vos filtres restent sur le Tableau de bord. '+e.message,'warn')}
   finally{moving=false}
  }
  for(const event of ['wxData','wxReads'])window.addEventListener(event,()=>setTimeout(transfer));
+ // null : le retrait d’un filtre déjà repris par Postes. Le technicien n’a rien demandé, rien ne s’affiche.
  let savedText='';
  function persist(items,said=''){
   if(!window.wxSource?.saveViews){note('Enregistrement des filtres indisponible.','warn');return false}
@@ -605,13 +615,13 @@
  }
  function viewsResult(response){
   const proposed=pendingViews;pendingViews=null;
-  if(!proposed)return;
+  if(!proposed||!response.ok&&savedText===null)return;
   if(!response.ok){
    const reason='Filtres non enregistrés. '+(response.error||'Vérifiez les droits d’écriture.');
    saveError.textContent=reason;note(reason,'error');return
   }
   restoreViews(response.data?.views??proposed);
-  note(savedText||response.data?.message||'Filtres enregistrés.','ok')
+  if(savedText!==null)note(savedText||response.data?.message||'Filtres enregistrés.','ok')
  }
  function save(){
   const title=clean(newTitle.value);
@@ -620,8 +630,8 @@
   }
   const view=asView({title,...currentCriteria()});
   if(hostViews()&&view.recherche!==null){
-   Promise.resolve(window.wxVues.importer([view])).then(ok=>{
-    if(ok!==false){closeSave();note('Vue « '+title+' » ajoutée dans Postes.','ok')}else saveError.textContent='Une opération est en cours. Enregistrez de nouveau quand elle est terminée.'
+   Promise.resolve(window.wxVues.importer([view])).then(added=>{
+    if(added!==false){closeSave();note(added?'Vue « '+title+' » ajoutée dans Postes.':'Postes contient déjà la vue « '+title+' ».','ok')}else saveError.textContent='Une opération est en cours. Enregistrez de nouveau quand elle est terminée.'
    },e=>{saveError.textContent=e.message});return
   }
   if(saved.length>=20){saveError.textContent='Limite de 20 filtres. Retirez un filtre pour en ajouter un autre.';return}
@@ -676,7 +686,7 @@
   clear.disabled=!actives().length;
   const missingNames=filtered.reduce((n,r)=>n+Number(!r.name),0);
   foot.textContent=[mode==='anomaly'?'Les anomalies regroupent les erreurs, mises à jour et contacts anciens, absents ou futurs.':'',
-   missingNames?num(missingNames)+' fiche(s) sans nom exclue(s) du bilan Windows.':''].filter(Boolean).join(' ');
+   missingNames?window.wxFormat.plural(missingNames,'fiche')+' sans nom, '+(missingNames>1?'exclues':'exclue')+' du bilan Windows.':''].filter(Boolean).join(' ');
   foot.hidden=!foot.textContent;
   window.wxPanorama?.render(snapshot,standard,limit);
   window.wxSupervision?.refresh();
