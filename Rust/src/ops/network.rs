@@ -184,26 +184,7 @@ pub(super) fn os_path(s: &str) -> bool {
     if s.eq_ignore_ascii_case("Win32_OperatingSystem=@") {
         return true;
     }
-    let Some((key, value)) = s.split_once('=') else {
-        return false;
-    };
-    if !key.eq_ignore_ascii_case("Win32_OperatingSystem.Name") || s.len() > 2048 {
-        return false;
-    }
-    let Some(value) = value.strip_prefix('"').and_then(|v| v.strip_suffix('"')) else {
-        return false;
-    };
-    let mut chars = value.chars();
-    while let Some(c) = chars.next() {
-        if c == '\\' {
-            if !matches!(chars.next(), Some('\\' | '"')) {
-                return false;
-            }
-        } else if c == '"' || c.is_control() {
-            return false;
-        }
-    }
-    !value.is_empty()
+    instance(s, "Win32_OperatingSystem.Name").is_some()
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]

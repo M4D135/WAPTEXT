@@ -11,7 +11,9 @@ pub(crate) use fleet::only_local;
 mod hardware;
 pub(crate) use hardware::{hardware_request, record_dns};
 mod network;
+mod printing;
 mod scm;
+mod services;
 #[cfg(windows)]
 pub(crate) fn local_wapt_binary() -> Option<String> {
     scm::local_binary()
@@ -40,6 +42,7 @@ const STOPPED: &str = "Contrôle interrompu.";
 const WINDOWS: &str = "Cette fonction nécessite Windows.";
 const UNCERTAIN: &str =
     "Windows n’a pas confirmé le résultat. Vérifiez le poste avant toute nouvelle demande.";
+const NO_SPACE: &str = "Espace de noms WMI indisponible sur ce poste.";
 const DASH: &str = "—";
 const GIB: f64 = 1073741824.;
 
@@ -309,6 +312,26 @@ fn dmtf(s: &str) -> Option<OffsetDateTime> {
     Some(t.assume_offset(offset))
 }
 
+/// Valeur de clé d’un chemin d’objet WMI, « Classe.Clé="valeur" », sans rien d’autre autour.
+fn instance(path: &str, key: &str) -> Option<String> {
+    let (found, value) = path.split_once('=')?;
+    if !found.eq_ignore_ascii_case(key) || path.len() > 2048 {
+        return None;
+    }
+    let value = value.strip_prefix('"')?.strip_suffix('"')?;
+    let mut out = String::new();
+    let mut chars = value.chars();
+    while let Some(c) = chars.next() {
+        out.push(match c {
+            '\\' => chars.next().filter(|c| matches!(c, '\\' | '"'))?,
+            '"' => return None,
+            c if c.is_control() => return None,
+            c => c,
+        });
+    }
+    (!out.is_empty()).then_some(out)
+}
+
 #[derive(Default, Debug)]
 struct Row(BTreeMap<String, String>);
 impl Row {
@@ -347,14 +370,88 @@ impl Row {
         ))
     }
 }
+/// Espaces de noms WMI lus par les outils. Liste fermée : la page n’en fournit jamais.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Space {
+    Base,
+    Defender,
+    Encryption,
+    Firewall,
+    Terminal,
+    Policies,
+}
+impl Space {
+    #[cfg_attr(not(windows), allow(dead_code))]
+    const fn path(self) -> &'static str {
+        match self {
+            Self::Base => r"root\cimv2",
+            Self::Defender => r"root\Microsoft\Windows\Defender",
+            Self::Encryption => r"root\cimv2\Security\MicrosoftVolumeEncryption",
+            Self::Firewall => r"root\StandardCimv2",
+            Self::Terminal => r"root\cimv2\TerminalServices",
+            Self::Policies => r"root\rsop\computer",
+        }
+    }
+}
+/// Services Windows que la console sait relancer, en plus de celui de WAPT.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Service {
+    Spooler,
+    Update,
+    Transfer,
+    Orchestrator,
+    Clock,
+}
+impl Service {
+    const ALL: [Self; 5] = [
+        Self::Spooler,
+        Self::Update,
+        Self::Transfer,
+        Self::Orchestrator,
+        Self::Clock,
+    ];
+    const fn name(self) -> &'static str {
+        match self {
+            Self::Spooler => "Spooler",
+            Self::Update => "wuauserv",
+            Self::Transfer => "BITS",
+            Self::Orchestrator => "UsoSvc",
+            Self::Clock => "W32Time",
+        }
+    }
+    const fn title(self) -> &'static str {
+        match self {
+            Self::Spooler => "Impression",
+            Self::Update => "Windows Update",
+            Self::Transfer => "Transfert en arrière-plan",
+            Self::Orchestrator => "Orchestrateur de mises à jour",
+            Self::Clock => "Horloge Windows",
+        }
+    }
+    fn parse(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|s| s.name() == name)
+    }
+}
 #[derive(Copy, Clone, PartialEq, Debug)]
 enum Method<'a> {
     Start,
     Stop,
     Restart(&'a str),
+    StartService(Service),
+    StopService(Service),
+    /// Chemin d’un travail d’impression relu juste avant. Le document est perdu.
+    DropJob(&'a str),
+    /// « gpupdate /target:computer », sans /force : la commande est écrite dans le code.
+    RefreshPolicies,
 }
 trait Cim {
     fn query(&self, wql: &str, limit: usize) -> Res<Vec<Row>>;
+    fn query_in(&self, space: Space, wql: &str, limit: usize) -> Res<Vec<Row>> {
+        match space {
+            Space::Base => self.query(wql, limit),
+            _ => Err(NO_SPACE.into()),
+        }
+    }
     fn invoke(&self, method: Method<'_>) -> Res<u32>;
     fn one(&self, wql: &str) -> Res<Row> {
         let mut rows = self.query(wql, 2)?;
@@ -456,12 +553,19 @@ pub fn run(v: &Value, cred: Cred<'_>, stop: Stop<'_>, progress: Progress<'_>) ->
         "Diagnostic" if !diagnostic::known(field("kind")) => {
             Err("Type de diagnostic inconnu.".into())
         }
-        "Diagnostic" | "StartService" | "RestartService" => {
+        "Diagnostic" | "StartService" | "RestartService" | "Services" | "ChangeService"
+        | "PrintJobs" | "DropPrintJob" => {
             with_session(if local { "." } else { &name }, cred, stop, false, |c| {
                 let (os, pc) = identity(c, if local { "." } else { &name })?;
                 check(stop)?;
                 match action {
                     "Diagnostic" => diagnostic::run(c, &os, &pc, field("kind")),
+                    "Services" => services::read(c),
+                    "ChangeService" => services::act(c, v, stop),
+                    "PrintJobs" => printing::read(c),
+                    "DropPrintJob" => {
+                        printing::drop_job(c, &v["key"], stop, Duration::from_secs(1))
+                    }
                     _ => support::modify(c, action, stop),
                 }
             })

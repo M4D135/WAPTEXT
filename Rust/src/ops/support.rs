@@ -2,42 +2,7 @@
 use super::*;
 
 pub(super) fn agent(c: &dyn Cim) -> Res<Option<Row>> {
-    let query = "SELECT Name,State,StartMode FROM Win32_Service WHERE Name='waptservice'";
-    let mut list = c.query(query, 2)?;
-    if list.len() > 1 || list.first().is_some_and(|s| !s.is("Name", "waptservice")) {
-        return Err("Service WAPT non identifiable.".into());
-    }
-    Ok(list.pop())
-}
-
-fn change(c: &dyn Cim, start: bool) -> Res<()> {
-    let expected = if start { "Running" } else { "Stopped" };
-    let code = c.invoke(if start { Method::Start } else { Method::Stop })?;
-    if code != 0 && !(start && code == 10 || !start && code == 6) {
-        let reason = match code {
-            2 => "Accès refusé.",
-            3 => "Des services dépendent encore de waptservice.",
-            7 => "Délai dépassé.",
-            14 => "Service désactivé.",
-            _ => "Vérifiez les journaux du service.",
-        };
-        return Err(format!(
-            "Demande refusée par Windows (code {code}). {reason}"
-        ));
-    }
-    let watch = Instant::now();
-    for _ in 0..24 {
-        if watch.elapsed() >= Duration::from_secs(24) {
-            break;
-        }
-        if agent(c)?.is_some_and(|s| s.is("State", expected)) {
-            return Ok(());
-        }
-        std::thread::sleep(Duration::from_secs(1))
-    }
-    Err(format!(
-        "État {expected} non confirmé pour waptservice. Vérifiez le poste."
-    ))
+    services::find(c, services::WAPT)
 }
 
 fn service_change(c: &dyn Cim, service: &Row, action: &str) -> Res<Value> {
@@ -52,15 +17,9 @@ fn service_change(c: &dyn Cim, service: &Row, action: &str) -> Res<Value> {
         return Err("Service en transition ou suspendu. Réessayez plus tard.".into());
     }
     if running {
-        change(c, false)?
-    }
-    // Ne jamais interrompre un redémarrage entre l’arrêt et la reprise.
-    if let Err(e) = change(c, true) {
-        return Err(if running {
-            format!("Service arrêté, redémarrage non confirmé. {e}")
-        } else {
-            e
-        });
+        services::restart(c, services::WAPT)?
+    } else {
+        services::change(c, services::WAPT, true)?
     }
     Ok(
         json!({"message":if running{"Service WAPT redémarré. Fonctionnement confirmé."}else{"Service WAPT démarré. Fonctionnement confirmé."}}),
