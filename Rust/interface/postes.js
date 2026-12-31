@@ -59,7 +59,7 @@
  ].join('\n')));
 
  // Le relevé étendu appartient à un autre écran. Tant qu’il n’est pas lu, ses critères le disent.
- const champs=window.wxChamps.create({wide:()=>window.wxEtendu||null}),columns=champs.columns;
+ const champs=window.wxChamps.create({wide:()=>window.wxEtendu||null}),columns=[...champs.columns,...champs.extras];
  // scope : le groupe ouvert depuis un autre écran. filtered : la vue, dans l’ordre du tableau.
  let snapshot=null,rows=[],filtered=[],found=new Set(),scope=null,fresh=null,preserveOnReturn=false,identities=null;
  // Identité locale à la réponse. Deux fiches de même nom restent distinctes.
@@ -76,7 +76,7 @@
  });
  importNames.setAttribute('aria-controls','Liste');importNames.setAttribute('aria-expanded','false');
  const hushedNote=identified(box('pc-hushed',node('span','','Adresses et utilisateurs masqués'),action('Unmask','Afficher','','link',()=>hush(false))),'Hushed');hushedNote.hidden=true;hushedNote.setAttribute('role','status');
- const banner=box('pc-bar pc-source',stamp,hushedNote,importNames,refresh);
+ const banner=box('pc-bar pc-source',stamp,hushedNote,window.wxEtendu.button(),importNames,refresh);
  const filters=window.wxFiltres.create({champs,rows:scopeRows,changed:apply,ready:()=>!!snapshot,scope:()=>scope,secret:key=>secret(key),restore:to=>{scope=to;showScope()},
   leave:()=>grid.focus(),columnsPanel:key=>{if(key)grid.showColumn(key,false);else{expand(layoutBtn,layoutPanel,true);layoutPanel.querySelector('button,input')?.focus()}}});
  const scopeName=identified(node('strong','pc-scope-name'),'ScopeName'),scopeCount=node('small');
@@ -92,7 +92,7 @@
  const starred=new Set();
  // Adresses et comptes masqués pour un partage d’écran : à l’écran, à la copie, à l’export et à l’impression.
  const PRIVATE=['ip','user'],secret=key=>hushed&&PRIVATE.includes(key);
- const domains={status:'host',audit:'audit'},dates=['contact','inventory'],texts=columns.filter(c=>!domains[c.key]&&!dates.includes(c.key));
+ const domains={status:'host',audit:'audit'},dates=['contact','inventory'],extras=champs.extras.map(c=>c.key);
  const cells={
   name(r,td){
    const b=action('',r.name||'Sans nom','','link pc-name',()=>{});b.title=r.fqdn||r.name;
@@ -117,25 +117,35 @@
    if(r.siteIssue)td.append(node('span','pc-gap',' ⚠'))
   }
  };
+ const SMALL={disk:['disk','plein'],memory:['memory','faible'],age:['age','ancien']};
  const shown=(r,key)=>secret(key)&&r[key]?'Masqué':r.text(key);
  const plain=(r,td,key)=>{const t=shown(r,key);td.textContent=t||'–';if(t)td.title=t};
  for(const k of dates)cells[k]=(r,td)=>td.append(format.dateNode(r.host[k]));
+ // Une mesure dit toujours d’où elle vient. Sans relevé étendu, la case reste vide et le dit aussi.
+ for(const k of extras)cells[k]=(r,td)=>{
+  const t=r.text(k),w=champs.measure(r);td.textContent=t||'–';if(k==='support'&&champs.support(r).level==='ended'||t&&SMALL[k]&&champs.marked(r,...SMALL[k]))td.classList.add('pc-gap');
+  td.title=!champs.wideAt()?'Relevé étendu non lu.':!w?'Ce poste n’est pas dans le relevé étendu.':[t||'WAPT ne donne pas cette information pour ce poste.',k==='age'&&window.wxAnalyses.aged(w)?.source,k==='support'&&champs.support(r).reason,k==='pending'&&Array.isArray(w.pending)&&w.pending.join(', '),clean(w.measured)&&'Mesuré le '+format.date(w.measured,{relative:false})].filter(Boolean).join('\n')
+ };
  for(const [k,domain] of Object.entries(domains))cells[k]=(r,td)=>{if(r[k])td.append(format.stateNode(r.host[k],domain));else td.textContent='–'};
  // Colonnes affichées tant que rien n’a été choisi : ce qu’un technicien lit d’abord. Les autres restent à un clic.
  const first=['name','site','status','version','reachable','contact','user','ip','os','audit','ou','model','inventory'];
  const sets=[['Essentiel',['name','site','status','reachable','contact','user','ip','version']],['Réseau',['name','ip','site','reachable','contact','fqdn','adsite']],
   ['Sites',['name','site','nameSite','ouSite','siteOrigin','siteIssue','siteName','siteTown','serviceCode','ou']],['Système et inventaire',['name','os','model','version','status','audit','inventory','uuid']],
+  ['Matériel',['name','site','model','cpu','memory','disk','age','serial','boot']],['Windows',['name','site','os','build','support','pending','boot','contact']],
   ['Tout',columns.map(c=>c.key)]];
  const grid=window.wxTableau.create({
   id:'machine',label:'Postes WAPT',remember:true,tie:'name',sort:{key:'name',order:1},first:r=>starred.has(r),
   columns:[...columns.map(c=>({key:c.key,title:c.title,help:window.wxDefinitions?.colonne?.(c.key)||c.help,pinned:c.key==='name',hidden:!first.includes(c.key),
-    value:dates.includes(c.key)?r=>r[c.key]:r=>r.text(c.key),text:r=>shown(r,c.key),cell:cells[c.key]||((r,td)=>plain(r,td,c.key)),
-    sample:dates.includes(c.key)?'30/12/2026 23:59 · il y a 59 min':domains[c.key]?'✓ À mettre à jour...':c.key==='reachable'?'Joignable':undefined,extra:c.key==='site'?34:c.key==='name'?14:0})),
+    value:r=>r.at(c.key),text:r=>shown(r,c.key),cell:cells[c.key]||((r,td)=>plain(r,td,c.key)),
+    sample:dates.includes(c.key)?'30/12/2026 23:59 · il y a 59 min':domains[c.key]?'✓ À mettre à jour...':c.key==='reachable'?'Joignable':c.key==='boot'?'30/12/2026 23:59':undefined,extra:c.key==='site'?34:c.key==='memory'?24:c.key==='name'?14:0})),
    {key:'uuidIssue',title:'Contrôle UUID',only:()=>!!scope?.reason,text:r=>window.wxUuid.describe(identities,r.host),cell(r,td){
     td.className='pc-uuid-issue';td.textContent=window.wxUuid.describe(identities,r.host);
     if(r.fqdn&&fold(r.fqdn)!==fold(r.name))td.append(node('small','',r.fqdn));
     if(r.uuid)td.append(node('small','',r.uuid))
-   }},{key:'follow',title:'Motif',help:'Pourquoi ce poste est à recontacter.',only:()=>following,sample:'Hors ligne · contact il y a 12 mois · inventaire il y a 12 mois',value:r=>r.contact,text:r=>window.wxChamps.followReason(r)}],
+   }},{key:'follow',title:'Motif',help:'Pourquoi ce poste est à recontacter.',only:()=>following,sample:'Hors ligne · contact il y a 12 mois · inventaire il y a 12 mois',value:r=>r.contact,text:r=>window.wxChamps.followReason(r)},
+   // La mesure qui a servi à filtrer se lit dans la liste, même si sa colonne est masquée.
+   ...champs.extras.map(c=>({key:'used-'+c.key,title:c.title,help:c.help,only:()=>grid.layout.hidden.includes(c.key)&&filters.result.conditions.some(q=>q.key===c.key),
+    value:r=>r.at(c.key),text:r=>shown(r,c.key),cell:(r,td)=>(cells[c.key]||plain)(r,td,c.key),sample:c.key==='boot'?'30/12/2026 23:59':undefined}))],
   groups:[{key:'site',value:r=>r.site,label:(k,list)=>[k,list.find(r=>r.siteName)?.siteName].filter(Boolean).join(' · ')},{key:'ou',value:r=>r.ou},{key:'model',value:r=>r.model}],
   rowLabel:r=>r.name||'Sans nom',keepHead:()=>rows.length>0,empty:()=>{window.wxVide.into(blank,snapshot?vacancy():null);return blank},
   check:{allowed:r=>!!r.name,has:r=>selected.has(r),change:(list,on)=>modify(()=>{for(const r of list)if(on)selected.add(r);else selected.delete(r)})},
@@ -430,7 +440,7 @@
   top.append(heading);table.append(top,body);
   table.style.minWidth=(145+items.length*173)+'px';
   const lines=[];
-  for(const {key,title:caption} of columns.slice(1)){
+  for(const {key,title:caption} of columns.slice(1).filter(c=>!c.wide||champs.wideAt())){
    // Masquées, deux adresses différentes restent un écart : la comparaison le dit sans les montrer.
    const values=items.map(r=>({text:shown(r,key),own:r.text(key)})),changed=values.some(v=>v.own!==values[0].own);
    const tr=node('tr',(changed?'pc-different ':'')+'pc-'+key);tr.dataset.field=key;
@@ -767,7 +777,9 @@
   // Sélection, groupes, historique et transferts utilisent les mêmes objets de ligne.
   champs.reread();fresh={keep:true};filters.refresh();tell({load:true})
  });
- window.addEventListener('wxExtended',()=>{if(snapshot){champs.refresh();filters.refresh();tell({load:true})}});
+ window.addEventListener('wxExtended',()=>{if(snapshot){champs.refresh();fresh={keep:true};filters.refresh();tell({load:true})}});
+ // La version de référence des agents a changé : seuls les retards se recomptent.
+ window.addEventListener('wxReference',({detail})=>{champs.setReference(detail);if(snapshot){filters.refresh();tell({load:true})}});
  window.addEventListener('wxClear',forget);
  layoutChanged();forget();root.dataset.ready='1'
 })();

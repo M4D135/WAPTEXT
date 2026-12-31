@@ -47,9 +47,9 @@ const scenarios={
   const t=await start(browser,{hosts,page:'Postes',viewport:{width:1366,height:900}}),{page}=t;
   const titles=p=>p.locator('#machineTable thead th[data-column]').evaluateAll(l=>l.map(n=>n.dataset.column).join());
   const usual='name,site,status,version,reachable,contact,user,ip,os,audit,ou,model,inventory';
-  assert.equal(await titles(page),usual);assert.equal(await t.text('#machineLayout'),'Colonnes · 13 sur 23');
+  assert.equal(await titles(page),usual);assert.equal(await t.text('#machineLayout'),'Colonnes · 13 sur 32');
   await t.click('#machineLayout');await page.getByRole('button',{name:'Réseau',exact:true}).click();
-  assert.equal(await titles(page),'name,ip,site,reachable,contact,fqdn,adsite');assert.equal(await t.text('#machineLayout'),'Colonnes · 7 sur 23');
+  assert.equal(await titles(page),'name,ip,site,reachable,contact,fqdn,adsite');assert.equal(await t.text('#machineLayout'),'Colonnes · 7 sur 32');
   assert.equal(await page.getByRole('button',{name:'Réseau',exact:true}).getAttribute('aria-pressed'),'true');
   await page.locator('#machineColumns li[data-column=adsite] input').uncheck();
   await page.locator('#machineColumns li[data-column=reachable] [data-move="-1"]').click();

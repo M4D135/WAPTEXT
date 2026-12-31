@@ -61,7 +61,7 @@ function setup(){
    await open(key);await rule(1,op,value);await apply(n);await click('Reset')
   };
   const selected=()=>page.evaluate(()=>wxPostes.selected().length);
-  assert.equal(await amount(),2000);assert.equal(await el('Table').locator('.pc-funnel').count(),23);
+  assert.equal(await amount(),2000);assert.equal(await el('Table').locator('.pc-funnel').count(),32);
   // Ouverture sur le texte du tri, sans tri involontaire.
   await sort.locator('span').click({button:'right'});
   assert(await dialog.isVisible());assert.equal(await dialog.getAttribute('data-key'),'name');

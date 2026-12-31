@@ -1278,7 +1278,7 @@ const adChanges=new Set([...typedDirectoryActions,'accountEnable','accountUnlock
 // leur numéro et se terminent dans n’importe quel ordre. Rust décide de la voie. La
 // page tient la même liste pour savoir ce qui peut rester utilisable.
 const lanes={
- wapt:'hosts catalog package host inventory tracking tasks reports report equipment agentUsers server software updates notes wakeInfo'.split(' '),
+ wapt:'hosts catalog package host inventory tracking tasks reports report equipment agentUsers server software updates notes wakeInfo extended'.split(' '),
  poste:'Network Ping Fleet Service Cache Journaux Diagnostic LiveHardware DirectoryCard DirectoryAccount KeptFleet Services PrintJobs Sessions Trust Admins Policies Crashes LastStart SeriesStates SeriesSessions QuickCheck Protection Profiles PingBatch'.split(' '),
  annuaire:{
   actions:['RefreshAdMetrics'],confirmations:[...adChanges],
@@ -1302,7 +1302,7 @@ const readNames={
  Services:'Services Windows',PrintJobs:'File d’impression',Sessions:'Sessions ouvertes',Trust:'Approbation du domaine',Admins:'Administrateurs locaux',
  Policies:'Stratégies appliquées',Crashes:'Événements du poste',LastStart:'Dernier démarrage',SeriesStates:'Services de la série',SeriesSessions:'Sessions de la série',
  KeptFleet:'Relevé gardé la veille',
- QuickCheck:'Contrôle rapide',Protection:'Protection',Profiles:'Profils Windows',PingBatch:'Test de connexion',wakeInfo:'Réveil par le réseau'
+ QuickCheck:'Contrôle rapide',Protection:'Protection',Profiles:'Profils Windows',PingBatch:'Test de connexion',wakeInfo:'Réveil par le réseau',extended:'Relevé étendu'
 };
 // Ces lectures portent sur plusieurs postes. Changer de poste ne les périme pas.
 const severalHosts=action=>['Fleet','PingBatch'].includes(action)||action.startsWith('Series');

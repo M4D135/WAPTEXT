@@ -1,6 +1,6 @@
 'use strict';
 // Vues enregistrées de Postes sur un parc fictif : enregistrer, fermer, rouvrir, appliquer, supprimer,
-// les sept vues fournies, le relevé étendu absent puis lu. Le faux natif tient la liste comme Rust.
+// les vues fournies, le relevé étendu absent puis lu. Le faux natif tient la liste comme Rust.
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const {start}=require('./natif-lectures.js'),{parc}=require('./parc-postes.js');
@@ -99,12 +99,12 @@ const scenarios={
   assert.match(await bad.page.getAttribute('#machineViewConfirm','title'),/illisibles/);await bad.end()
  },
 
- // Sept vues fournies. Chaque nombre se recalcule sur le relevé affiché, et se vérifie ici sans la page.
+ // Douze pastilles fournies. Chaque nombre se recalcule sur le relevé affiché, et se vérifie ici sans la page.
  async fournies(browser){
   const t=await start(browser,{hosts,page:'Postes',viewport:view}),{page}=t;await ready(page);
   const rules={erreurs:h=>h.status==='ERROR'&&h.reachable==='OK',contact:h=>older(h.contact,30),agent:h=>!!h.version&&h.version!=='2.6.1.17705',inventaire:h=>!h.inventory,ecarts:h=>!!h.siteIssue};
   assert.deepEqual(await page.evaluate(()=>[...document.querySelectorAll('#machineChips [data-view^=livree]')].map(n=>n.querySelector('button').firstElementChild.textContent)),
-   ['Erreurs joignables','Contact ancien','Agent en retard','Sans inventaire','Disque presque plein','Redémarrage en attente','Écarts de site']);
+   ['Erreurs joignables','Contact ancien','Agent en retard','Sans inventaire','Fin de support','Disque presque plein','Mémoire faible','Matériel ancien','Dernier démarrage','Redémarrage Windows Update','Redémarrage en attente','Écarts de site']);
   if(await page.locator('#machineViewsMore').isVisible())await t.click('#machineViewsMore');
   await page.locator('#machineTable tbody input').nth(0).check();
   for(const [id,rule] of Object.entries(rules)){
@@ -142,8 +142,8 @@ const scenarios={
   // Un identifiant ne désigne qu’un élément : un doublon viserait le mauvais bouton.
   assert.deepEqual(await page.evaluate(()=>{const seen=new Set();return [...document.querySelectorAll('[id]')].map(n=>n.id).filter(id=>seen.has(id)||!seen.add(id))}),[]);
   // Une seule ligne : le reste se déplie, et la vue en place reste toujours en vue.
-  await ready(page);const seen=()=>page.locator('#machineChips>div:visible').count(),folded=await seen();assert(folded<9);assert.equal(await page.getAttribute('#machineViewsMore','aria-expanded'),'false');
-  await t.click('#machineViewsMore');assert.equal(await seen(),9);await t.click('#machineViewsMore');assert.equal(await seen(),folded);
+  await ready(page);const seen=()=>page.locator('#machineChips>div:visible').count(),folded=await seen();assert(folded<14);assert.equal(await page.getAttribute('#machineViewsMore','aria-expanded'),'false');
+  await t.click('#machineViewsMore');assert.equal(await seen(),14);await t.click('#machineViewsMore');assert.equal(await seen(),folded);
   await page.evaluate(()=>wxVues.open('livree:ecarts'));assert(await chip(page,'livree:ecarts').isVisible());
   // Filtres repris d’un autre écran : une seule fois, et jamais par-dessus une vue différente.
   const take=(l,once)=>page.evaluate(([l,once])=>Promise.resolve(wxVues.importer(l,once)).catch(e=>e.message),[l,once]);await kept(page,'livree:ecarts');
@@ -168,5 +168,5 @@ const scenarios={
  const only=process.argv.slice(2),browser=await chromium.launch({executablePath:process.env.CHROME||undefined,headless:true});
  // Un scénario en échec n’empêche pas les suivants de dire ce qu’ils ont trouvé.
  try{for(const [name,run] of Object.entries(scenarios))if(!only.length||only.includes(name))try{await run(browser)}catch(e){process.exitCode=1;console.error(name+' · '+e.stack)}}finally{await browser.close()}
- if(!process.exitCode)console.log('Vues de Postes vérifiées · enregistrer, fermer, rouvrir, appliquer, supprimer, sept vues fournies, relevé étendu, refus et fonction coupée sur 2 844 postes fictifs.')
+ if(!process.exitCode)console.log('Vues de Postes vérifiées · enregistrer, fermer, rouvrir, appliquer, supprimer, vues fournies, relevé étendu, refus et fonction coupée sur 2 844 postes fictifs.')
 })().catch(e=>{console.error(e);process.exitCode=1});

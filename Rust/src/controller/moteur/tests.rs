@@ -1129,6 +1129,39 @@ mod wapt {
         assert_eq!(p.reponse(8)["data"]["error"], Value::Null);
     }
 
+    /// Relevé étendu : une lecture de fond, rattachée au parc affiché, jamais à celui d’après.
+    #[test]
+    fn le_releve_etendu_ne_vaut_que_pour_le_parc_affiche() {
+        if !profil("le_releve_etendu_ne_vaut_que_pour_le_parc_affiche") {
+            return;
+        }
+        let (mut p, _) = connectee("");
+        p.dire(api(1, "hosts"));
+        p.lentes.ouvrir("hosts 1");
+        p.reponse(1);
+        p.dire(appliquer(2, 1));
+        let revision = p.reponse(2)["data"]["revision"].clone();
+        p.dire(api(3, "extended"));
+        p.lentes.ouvrir("hosts 2");
+        let r = p.reponse(3);
+        assert_eq!((&r["ok"], &r["data"]["error"]), (&json!(true), &Value::Null), "{r}");
+        assert_eq!(r["data"]["revision"], revision);
+        // Le serveur ne parle que de u-3 : les deux postes affichés restent inconnus.
+        assert_eq!((&r["data"]["extended"]["matched"], &r["data"]["extended"]["missing"]), (&json!(0), &json!(2)));
+        assert_eq!(r["data"]["rows"], Value::Null);
+        p.dire(api(4, "extended"));
+        p.lentes.attendre("hosts 3");
+        p.dire(api(5, "hosts"));
+        p.lentes.ouvrir("hosts 4");
+        p.reponse(5);
+        p.dire(appliquer(6, 5));
+        p.reponse(6);
+        p.lentes.ouvrir("hosts 3");
+        let r = p.reponse(4);
+        assert_eq!(r["data"]["error"], "Le parc a changé pendant cette lecture. Relancez-la.", "{r}");
+        assert_eq!(r["data"]["closed"], false);
+    }
+
     #[test]
     fn un_releve_ancien_ne_remplace_pas_le_plus_recent() {
         if !profil("un_releve_ancien_ne_remplace_pas_le_plus_recent") {

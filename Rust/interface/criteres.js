@@ -22,7 +22,8 @@
   return textes.includes(null)?null:[...new Set(textes.flat())].join(' ')
  };
  function un(filtre){
-  const f=filtre||{},out=[],portee=clean(f.scope)||'all';
+  // Une liste prête est déjà une recherche. Les filtres de l’écran s’y ajoutent.
+  const f=filtre||{},out=[clean(f.recherche)],portee=clean(f.scope)||'all';
   if(portee==='stale')out.push('contact:>'+(Math.floor(Number(f.days))||30)+'j');
   else if(Object.hasOwn(portees,portee))out.push(portees[portee]);
   else return null;

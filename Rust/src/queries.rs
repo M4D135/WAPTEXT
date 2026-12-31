@@ -981,6 +981,7 @@ impl Queries {
             "connect" | "hosts" => self.hosts(&mut reader),
             "package" => self.package(&mut reader, task["package"].as_str().unwrap_or("").trim()),
             "catalog" => reader.catalog(),
+            "extended" => extended::load(&mut reader),
             "host" | "software" | "updates" | "inventory" | "equipment" | "agentUsers"
             | "tasks" | "tracking" | "wakeInfo" => {
                 self.details(&mut reader, op, task["uuid"].as_str().unwrap_or("").trim())

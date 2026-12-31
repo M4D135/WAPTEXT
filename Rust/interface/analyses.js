@@ -53,21 +53,29 @@
   out.late.sort((a,b)=>a.boot-b.boot);
   return out
  }
+ // La date du BIOS avance avec ses mises à jour, celle de Windows avec chaque réinstallation :
+ // la plus ancienne des deux approche le mieux l’âge, et dit laquelle elle est.
+ function aged(w,now=Date.now()){
+  const [found]=[['Date du BIOS',time(w?.bios)],['Installation de Windows',time(w?.osInstalled)]].filter(([,t])=>t!==null&&t<=now).sort((a,b)=>a[1]-b[1]);
+  return found?{source:found[0],at:found[1],years:(now-found[1])/YEAR}:null
+ }
+ const systemDrive=w=>{const list=Array.isArray(w?.drives)?w.drives:[];return list.find(d=>d?.system===true)||list.find(d=>/^c:?$/i.test(clean(d?.name)))||null};
+ // Les seuils de toutes les listes « Matériel à renouveler », dits à côté de chaque nombre.
+ const LIMITS=Object.freeze({diskPercent:10,diskGib:10,memoryGib:8,ageYears:5});
  // Windows lit un peu moins que la mémoire achetée : 7,8 Gio pour une barrette de 8 Go.
  const SHARE=.93;
- function hardware(rows,extended,{diskPercent=10,diskGib=10,memoryGib=8,ageYears=5}={},now=Date.now()){
+ function hardware(rows,extended,{diskPercent=LIMITS.diskPercent,diskGib=LIMITS.diskGib,memoryGib=LIMITS.memoryGib,ageYears=LIMITS.ageYears}={},now=Date.now()){
   const wide=wideOf(rows,extended),out={disk:[],memory:[],age:[],unknown:{disk:0,memory:0,age:0}};
   for(const row of rows){
-   const w=wide(row),measured=time(w?.measured),drives=Array.isArray(w?.drives)?w.drives:[];
-   const disk=drives.find(d=>d?.system===true)||drives.find(d=>/^c:?$/i.test(clean(d?.name)));
+   const w=wide(row),measured=time(w?.measured),disk=systemDrive(w);
    if(disk&&disk.size>0&&Number.isFinite(disk.free)){
     const percent=100*disk.free/disk.size,free=disk.free/GIB;
     if(percent<diskPercent||free<diskGib)out.disk.push({row,value:disk.free,percent,measured,source:'Disque '+clean(disk.name)})
    }else out.unknown.disk++;
    if(w?.memory>0){if(w.memory<memoryGib*SHARE*GIB)out.memory.push({row,value:w.memory,measured,source:'Mémoire vive'})}
    else out.unknown.memory++;
-   const bios=time(w?.bios);
-   if(bios!==null&&bios<=now){const years=(now-bios)/YEAR;if(years>=ageYears)out.age.push({row,value:years,measured,source:'Date du BIOS '+clean(w.bios)})}
+   const old=aged(w,now);
+   if(old){if(old.years>=ageYears)out.age.push({row,value:old.years,at:old.at,measured,source:old.source})}
    else out.unknown.age++
   }
   out.disk.sort((a,b)=>a.percent-b.percent);out.memory.sort((a,b)=>a.value-b.value);out.age.sort((a,b)=>b.value-a.value);
@@ -84,6 +92,17 @@
    const edge=(values,pick)=>values.length?values.reduce((a,b)=>pick(a,b)):null;
    return {model,rows:list.map(([r])=>r),memory:{min:edge(memory,Math.min),max:edge(memory,Math.max),known:memory.length},oldest:edge(bios,Math.min),newest:edge(bios,Math.max),dated:bios.length}
   }).sort((a,b)=>(a.model===NONE)-(b.model===NONE)||b.rows.length-a.rows.length||byName(a.model,b.model))
+ }
+ // Répartition en tranches. Un poste sans mesure a sa propre ligne, il ne rejoint aucune tranche.
+ const BANDS={
+  memory:{title:'Mémoire',of:w=>w?.memory>0?w.memory/GIB/SHARE:null,steps:[[4,'Moins de 4 Gio'],[8,'4 à 7 Gio'],[16,'8 à 15 Gio'],[32,'16 à 31 Gio'],[Infinity,'32 Gio et plus']]},
+  disk:{title:'Place libre sur le disque système',of:w=>{const d=systemDrive(w);return d&&Number.isFinite(d.free)?d.free/GIB:null},steps:[[10,'Moins de 10 Gio'],[25,'10 à 25 Gio'],[50,'25 à 50 Gio'],[100,'50 à 100 Gio'],[Infinity,'100 Gio et plus']]},
+  age:{title:'Âge estimé',of:(w,now)=>aged(w,now)?.years??null,steps:[[1,'Moins d’un an'],[3,'1 à 3 ans'],[5,'3 à 5 ans'],[7,'5 à 7 ans'],[Infinity,'7 ans et plus']]}
+ };
+ function spread(rows,extended,key,now=Date.now()){
+  const {of,steps}=BANDS[key],wide=wideOf(rows,extended),out=steps.map(([,label])=>({label,rows:[]})),unknown=[];
+  for(const r of rows){const v=of(wide(r),now);if(v===null)unknown.push(r);else out[steps.findIndex(([top])=>v<top)].rows.push(r)}
+  return {bands:out,unknown}
  }
  const items=v=>clean(v).toLowerCase().split(/[\s,;|]+/).filter(Boolean);
  function mac(raw){
@@ -136,5 +155,5 @@
    return {site,network:clear?net+'.0/24':null,measured:seen.length,odd:clear?seen.filter(([,nets])=>!nets.some(n=>usual.has(n))).map(([r])=>r):[]}
   }).sort((a,b)=>sites(a,b)||byName(a.site,b.site))
  }
- window.wxAnalyses=Object.freeze({agents,silent,restarts,hardware,models,twins,subnets})
+ window.wxAnalyses=Object.freeze({agents,silent,restarts,hardware,models,twins,subnets,aged,spread,systemDrive,limits:LIMITS})
 })();

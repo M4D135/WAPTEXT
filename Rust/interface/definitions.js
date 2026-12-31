@@ -56,7 +56,16 @@
   ouSite:'Code ou nom de site lu dans l’unité d’organisation.',
   siteOrigin:'Ce qui a décidé du site métier : nom du poste, unité, les deux ou site AD seul. Un rattachement s’y ajoute.',
   siteIssue:'Site introuvable, nom DNS différent, ou désaccord du nom avec l’unité ou le site AD. Vide : rien à signaler.',
-  nameSite:'Code de site lu dans le nom du poste. Un rattachement ne le change pas. Vide si le nom DNS diffère.'
+  nameSite:'Code de site lu dans le nom du poste. Un rattachement ne le change pas. Vide si le nom DNS diffère.',
+  memory:'Mémoire installée. Relevé étendu. « – » : non lue pour ce poste, jamais « faible ».',
+  disk:'Place libre sur le disque de Windows. Relevé étendu. « – » : non lue pour ce poste, jamais « plein ».',
+  boot:'Dernier démarrage lu par l’agent, pas à l’instant présent. Relevé étendu.',
+  pending:'Ce qui attend un redémarrage selon l’agent, dont Windows Update. Relevé étendu, avec WAPT 2.7. « – » : inconnu.',
+  build:'Version complète de Windows, avec son numéro de build. Relevé étendu.',
+  support:'Fin des correctifs de cette version selon la table fournie avec WAPTEXT. « Inconnu » : version absente ou hors de la table.',
+  age:'Âge estimé d’après la plus ancienne des dates du BIOS et de l’installation de Windows. Un BIOS mis à jour rajeunit le poste.',
+  serial:'Numéro de série annoncé par le matériel. Relevé étendu.',
+  cpu:'Processeur annoncé par le matériel. Relevé étendu.'
  };
  const OUVRE='Ouvre ces postes dans Postes. Aucun n’est coché.',postes=n=>window.wxFormat.plural(n,'poste');
  const regle=id=>{const {days}=window.wxDashboard.scope();return (REGLES[id]||[]).map(t=>t.replace('{jours}',window.wxFormat.plural(days,'jour')))};

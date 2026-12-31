@@ -45,7 +45,8 @@ const GRAPHIQUES={
  audit:h=>ou(h.audit),os:h=>ou(h.os),model:h=>ou(h.model),ou:h=>ou(h.ou)
 };
 const COLONNES={name:'Poste',site:'Site métier',status:'État WAPT',version:'Agent',reachable:'Connexion',contact:'Dernier contact',user:'Utilisateur',ip:'Adresse IP',os:'Système',audit:'Audit',ou:'Unité d’organisation',model:'Modèle',
- inventory:'Inventaire',fqdn:'FQDN',uuid:'UUID',adsite:'Site AD brut',siteName:'Lieu',siteTown:'Ville',serviceCode:'Service',ouSite:'Site OU',siteOrigin:'Origine du site',siteIssue:'Écart de site',nameSite:'Code du nom'};
+ inventory:'Inventaire',fqdn:'FQDN',uuid:'UUID',adsite:'Site AD brut',siteName:'Lieu',siteTown:'Ville',serviceCode:'Service',ouSite:'Site OU',siteOrigin:'Origine du site',siteIssue:'Écart de site',nameSite:'Code du nom',
+ memory:'Mémoire',disk:'Disque libre',boot:'Dernier démarrage',pending:'Redémarrage Windows Update',build:'Version complète de Windows',support:'Fin de support',age:'Âge estimé',serial:'N° de série',cpu:'Processeur'};
 
 async function ouvrir(browser,charts=['status','agent','site'],change=l=>l){
  const hosts=change(parc()),t=await start(browser,{connect:false,style:{pane:'charts',charts:charts.map(id=>({id,type:'bar'}))}}),{page}=t;
@@ -137,12 +138,12 @@ const scenarios={
   await t.end()
  },
 
- // Les 23 colonnes de Postes. Site métier, Code du nom et Origine du site ne se confondent pas.
+ // Les 32 colonnes de Postes. Site métier, Code du nom et Origine du site ne se confondent pas.
  async colonnes(browser){
   const t=await ouvrir(browser),{page}=t,dites=await page.evaluate(l=>Object.fromEntries(l.map(k=>[k,wxDefinitions.colonne(k)])),Object.keys(COLONNES));
-  assert.equal(Object.keys(dites).length,23);
+  assert.equal(Object.keys(dites).length,32);
   for(const texte of Object.values(dites)){phrase(texte);assert(texte.length<=150,texte)}
-  assert.equal(new Set(Object.values(dites)).size,23,'Deux colonnes portent la même définition');
+  assert.equal(new Set(Object.values(dites)).size,32,'Deux colonnes portent la même définition');
   assert.match(dites.site,/^Lieu retenu/);assert.match(dites.nameSite,/^Code de site lu dans le nom du poste\./);assert.match(dites.siteOrigin,/^Ce qui a décidé du site métier/);assert.match(dites.adsite,/sans correction/);
   assert.equal(await page.evaluate(()=>wxDefinitions.colonne('inconnue')),'');
   // Aucune colonne affichée n’est restée sans définition.

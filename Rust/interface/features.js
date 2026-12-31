@@ -131,6 +131,8 @@
   ['Poste Windows','remoteAssist','Assistance à distance','','RemoteAssist'],
   ['Poste Windows','remoteDesktop','Bureau à distance','','RemoteDesktop'],
   ['Poste Windows','wakeInfo','Adresses et relais de réveil','#pgWake','Api.wakeInfo'],
+  ['Parc','extended','Relevé étendu du parc','.wx-extended','Api.extended'],
+  ['Analyse','analyses','Analyses du parc','#bilans,#machineBilans'],
   ['Poste Windows','wake','Réveil d’un poste','#deployWake','Admin.wake'],
   ['Poste Windows','wuaScan','Recherche Windows Update sur un poste','','Admin.wuaScan'],
   ['Poste Windows','removeHost','Retrait d’une fiche WAPT','','Admin.removeHost Admin.HostCopy'],

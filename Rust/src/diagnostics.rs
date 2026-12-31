@@ -19,6 +19,7 @@ const PHASES: &[&str] = &[
     "inventory",
     "equipment",
     "hosts",
+    "extended",
     "host",
     "package",
     "catalog",

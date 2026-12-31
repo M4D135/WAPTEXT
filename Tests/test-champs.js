@@ -12,8 +12,9 @@ const find=q=>{const {conditions,error}=champs.engine.read(q);assert.equal(error
 const refused=q=>{const r=champs.engine.read(q);assert.ok(r.error,q+' devrait être refusé');return r};
 const real=test=>hosts.filter(test).length;
 
-assert.equal(columns.length,23);assert.equal(new Set(columns.map(c=>c.name)).size,23,'Un nom de recherche par colonne');
-assert.ok(columns.every(c=>c.help&&!/[—;]/.test(c.help)),'Chaque colonne dit ce qu’elle montre');
+const every=[...columns,...window.wxChamps.extras];
+assert.deepEqual([columns.length,every.length,new Set(every.map(c=>c.name)).size,new Set(every.map(c=>c.key)).size],[23,32,32,32],'Un nom de recherche par colonne');
+assert.ok(every.every(c=>c.help&&!/[—;]/.test(c.help)),'Chaque colonne dit ce qu’elle montre');
 assert.equal(rows.length,2844);assert.equal(rows[41].index,41);
 
 // Une valeur absente reste vide, une date illisible reste écrite et ne devient ni récente ni ancienne.
@@ -22,6 +23,9 @@ assert.equal(odd.length,2);
 assert.deepEqual([odd[0].contact,odd[0].text('contact')!=='',odd[0].inventory,odd[0].text('inventory'),odd[0].reachable,odd[0].site,odd[0].adsite],[null,true,null,'','','','AD-1']);
 assert.deepEqual([odd[1].name,odd[1].reachable,odd[1].text('contact'),odd[1].text('status')],['pc-2.exemple.invalid','Joignable','30/12/2026 08:05','']);
 assert.equal(time('31/02/2026 xx'),null);
+
+// Sans version de référence, personne n’est en retard, même si le parc en montre une plus récente.
+assert.match(refused('agent:[retard]').error,/^Aucune version de référence/);champs.setReference('2.6.1.17705');
 
 // Ce que le relevé contient, compté à la main sur les fiches fictives.
 for(const [q,n] of [['statut:erreur',real(h=>h.status==='ERROR')],['statut:"à mettre à jour"',real(h=>h.status==='TO-UPGRADE')],['statut:maj',real(h=>h.status==='TO-UPGRADE')],
@@ -44,7 +48,7 @@ assert.match(small.engine.read('ip:[inhabituelle]').error,/au moins cinq postes/
 // Une information que personne ne transmet n’est pas « absente » de chaque poste.
 const mute=create({now});mute.load(hosts.slice(0,9).map(h=>({...h,audit:'',ip:''})));
 assert.match(mute.engine.read('audit:[absent]').error,/audit/i);assert.equal(mute.engine.read('ecart:[absent]').error,'','L’écart vient de WAPTEXT, pas du serveur');
-assert.match(mute.engine.read('agent:[retard]').error,/^$/);
+assert.match(mute.engine.read('agent:[retard]').error,/^Aucune version de référence/);
 
 // Comptes : seul un désaccord entre deux sources compte.
 const account=(...l)=>({host:{relationUsers:l.map(([source,login])=>({source,login}))}});
@@ -84,4 +88,4 @@ const many=parc(10000,NOW),fast=create({now}),start=performance.now(),loaded=fas
 for(const q of ['statut:erreur','contact:>30j site:AA|AB','ip:[inhabituelle]','compte0042'])loaded.filter(fast.engine.matcher(fast.engine.read(q).conditions));
 const spent=performance.now()-start;assert.ok(spent<9000,'dix mille postes en '+Math.round(spent)+' ms');
 assert.equal(code(27),'BB');
-console.log('Champs de Postes OK · 23 colonnes, critères du parc, réseau habituel, relevé étendu, postes à recontacter · 10 000 postes en '+Math.round(spent)+' ms');
+console.log('Champs de Postes OK · 32 colonnes, critères du parc, réseau habituel, relevé étendu, postes à recontacter · 10 000 postes en '+Math.round(spent)+' ms');

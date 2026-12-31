@@ -61,7 +61,7 @@ const scenarios={
   assert.equal(f.Connexion,'Joignable');assert.match(f['Dernier contact'],/^\d\d\/\d\d\/\d{4} \d\d:\d\d · /);assert.match(f['État WAPT'],/Erreur.*Le détail des paquets est dans la fiche\./);
   assert.equal(f.Utilisateur,plain.user);assert.equal(f.Système,plain.os);assert.match(f.Site,new RegExp('^'+plain.businessSite+' · Lieu '+plain.businessSite));assert.match(f['Adresse IP'],new RegExp('^'+plain.ip.replaceAll('.','\\.')));assert.equal(f.UUID,plain.uuid);
   const bare=await see(hosts.find(h=>!h.inventory&&!h.reachable));assert.equal(bare.Connexion,'Inconnue');assert.match(bare.Inventaire,/^– /);
-  const old=await see(hosts.find(h=>h.version==='2.5.5.15697'));assert.match(old.Agent,/En retard sur 2\.6\.1\.17705\./);
+  const old=await see(hosts.find(h=>h.version==='2.5.5.15697'));assert.match(old.Agent,/En retard sur 2\.6\.1 · Version du serveur WAPT\./);
   const clash=await see(hosts.find((h,i)=>i%61===8));assert.match(clash.Utilisateur,/Aussi vu : .*Comptes différents selon le relevé\./);
   const odd=await see(hosts.find((h,i)=>i%97===13&&h.reachable));assert.match(odd['Adresse IP'],/Hors du réseau habituel du site, \d+\.\d+\.\d+/);
   const gap=await see(hosts.find(h=>h.siteIssue));assert(gap.Site.length>10);
