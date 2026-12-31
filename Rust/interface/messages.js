@@ -62,7 +62,8 @@
   reports:'Lecture des rapports non terminée',report:'Lecture du rapport non terminée',equipment:'Lecture du matériel non terminée',
   agentUsers:'Lecture des utilisateurs non terminée',server:'Lecture du serveur non terminée',
   software:'Lecture des logiciels non terminée',updates:'Lecture des mises à jour non terminée',notes:'Lecture des notes non terminée',
-  wakeInfo:'Lecture des adresses de réveil non terminée'
+  wakeInfo:'Lecture des adresses de réveil non terminée',fleetRead:'Lecture des relevés du parc non terminée',fleetSoftware:'Recherche du logiciel non terminée',
+  fleetUpdates:'Lecture des correctifs non terminée',fleetUpdate:'Recherche du correctif non terminée',fleetAudit:'Lecture des audits non terminée'
  };
  const saves={
   SaveAccount:'Enregistrement du profil non terminé',SaveViews:'Enregistrement des vues non terminé',SavePins:'Enregistrement des widgets non terminé',
@@ -328,6 +329,7 @@
   ['#machineOnline',()=>lot()||'Tous les postes cochés sont déjà joignables.'],
   ['#machineUndo','Aucune modification à annuler.'],
   ['#machineCompare',b=>b.title],
+  ['#machineFleetAudit',()=>lot()||AWAY],
   ['#machinePing',()=>lot()||(Number($('machineSelected').dataset.count)>100?'Cent postes au plus.':AWAY)],
   ['#machineAddTerm','Saisissez d’abord une valeur, sans guillemets.'],
   ['#machineTable tbody input','Cette fiche n’a pas de nom.'],

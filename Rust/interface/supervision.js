@@ -39,6 +39,8 @@
  const bridgeItem=metric=>metric.startsWith('adw-')
   ?adBridge.adWidgets.find(x=>x.id===metric)
   :metric.startsWith('probe-')?adBridge.probes.find(x=>x.id===metric):null;
+ // Écarts à la liste des logiciels attendus et interdits, comparés dans Logiciels et correctifs.
+ const GAPS='software-gaps',canGaps=()=>['Applications','fleetSoftware','softwareRules'].every(k=>window.wxFeatures?.can(k)!==false);
  const reportId=metric=>/^pin-([1-9]\d{0,8})$/.exec(metric)?.[1];
  function reportLabel(entries,id,custom=''){
   const report=entries.get(id),title=report?.title;
@@ -55,6 +57,7 @@
     const key='pin-'+pin.id,id=reportId(key);
     metrics[key]='Épinglé · '+(id?reportLabel(entries,id,pin.title):pin.title)
    }
+   if(canGaps())metrics[GAPS]='Logiciels · Écarts à la liste';
    if(canAdWidgets()){
     for(const item of adBridge.adWidgets)metrics[item.id]='AD · '+clean(item.title)
    }
@@ -74,6 +77,7 @@
     threshold:Number.isInteger(bridged.threshold)?bridged.threshold:null}
   }
   const kpi=Object.hasOwn(fieldNames,metric);
+  if(metric===GAPS)return {id,metric,title:'Écarts de logiciels',section:section??'Logiciels',type:'number',size:'compact',filter:'all',limit:6,threshold:null};
   return {id,metric,title:clean(available(false)[metric]||metric).slice(0,64),section:section??(kpi?'Chiffres clés':'Répartition'),
    type:kpi?'number':metric.startsWith('trend-')?'line':defs[metric]?.[2]||'bar',size:kpi?'compact':'normal',filter:'all',limit:6,threshold:null}
  }
@@ -284,6 +288,17 @@
        caption:[clean(item.sourceLabel),clean(item.scope),fresh,item.partial?'Lecture partielle':''].filter(Boolean).join(' · ')})
      }
     }
+   }
+  }
+  else if(m===GAPS){
+   const seen=demo||!canGaps()?null:window.wxApplications?.gaps();
+   if(!seen)base.missing=demo?'Indisponible en démonstration.':canGaps()?'Comparez d’abord la liste dans Logiciels et correctifs.':'Logiciels attendus et interdits désactivés dans les réglages.';
+   else if(s.expired)base.missing='Groupe du relevé précédent. Retirez-le ou cochez-le de nouveau.';
+   else{
+    // Un poste jamais lu reste à part : il n’est compté ni conforme ni en écart.
+    const inside=new Set(rows.map(r=>r.h)),points=seen.lines.map(l=>({label:l.name,hosts:l.hosts.filter(h=>inside.has(h))})).map(p=>({...p,value:p.hosts.length}));
+    const hosts=[...new Set(points.flatMap(p=>p.hosts))];
+    Object.assign(base,{value:hosts.length,hosts,points,raw:true,slot:4,color:'#c13453',caption:'Postes avec un écart'+(seen.unknown?' · '+window.wxFormat.plural(seen.unknown,'poste inconnu','postes inconnus'):''),from:{source:'Logiciels attendus et interdits',time:seen.time,scope:window.wxFormat.plural(rows.length,'poste')}})
    }
   }
   else if(s.expired)base.missing='Groupe du relevé précédent. Retirez-le ou cochez-le de nouveau.';
@@ -929,7 +944,7 @@
   e.detail.mark=[doc?.active,history.length,future.length].join(' ');
   e.detail.montrer=()=>window.wxFraicheur.point($('sv-edit'))
  });
- window.addEventListener('wxReportsChanged',refresh);
+ for(const event of ['wxReportsChanged','wxLogiciels'])window.addEventListener(event,refresh);
  window.addEventListener('wxFeaturesChanged',()=>{if(!canAdWidgets()||window.wxFeatures?.can('auto')===false)stopAD();refresh()});
  function loadMetrics(data){
   const d=data||{};

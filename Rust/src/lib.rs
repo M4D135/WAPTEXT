@@ -80,6 +80,7 @@ const TOOLS: &[&str] = &[
     "Pack",
     "Reglages",
     "Analyse",
+    "Applications",
     "Lots",
     "deploiement",
     "wads",
@@ -273,7 +274,8 @@ fn route(raw: &str) -> Route {
         "Api" => match string(&v["op"]) {
             "probe" | "connect" | "kept" | "hosts" | "apply" | "catalog" | "package" | "host" | "inventory"
             | "tracking" | "tasks" | "reports" | "equipment" | "agentUsers" | "server"
-            | "software" | "updates" | "notes" | "wakeInfo" => (),
+            | "software" | "updates" | "notes" | "wakeInfo" | "fleetRead" | "fleetSoftware" | "fleetUpdates" | "fleetUpdate"
+            | "fleetAudit" => (),
             "report" => {
                 let arg = string(&v["arg"]);
                 if arg.is_empty()

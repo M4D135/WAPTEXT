@@ -1013,6 +1013,7 @@ impl Session {
             "reports" => "report",
             "tracking" | "tasks" | "agentUsers" | "wakeInfo" | "wake" | "wuaScan"
             | "removeHost" | "HostCopy" => "host",
+            "fleetRead" | "fleetSoftware" | "fleetUpdates" | "fleetUpdate" | "fleetAudit" => "fleet",
             "CampaignPreview" | "CampaignRead" | "CampaignPrepare" | "Deploy" | "DeployConfirm" => {
                 "deployment"
             }

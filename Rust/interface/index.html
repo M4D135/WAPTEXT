@@ -750,6 +750,7 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
   <section class="page" id="Annuaire" hidden><div class="ws-out" data-studio></div></section>
   <section class="page" id="Interventions" hidden><div class="ws-out" data-studio></div></section>
   <section class="page" id="Analyse" hidden><div class="ws-out" data-studio></div></section>
+  <section class="page" id="Applications" hidden></section>
   <section class="page" id="Operations" hidden><div class="ws-out" data-studio></div></section>
   <section class="page" id="Console" hidden>
    <div class="term-grid">
@@ -1216,6 +1217,7 @@ const pages={
  Operations:['Déploiement','Suivi des opérations','list','Passez en revue les résultats à vérifier de cette session et retrouvez le journal daté des interventions.'],
  wads:['Déploiement','WADS','box','Contrôlez les médias et préparez les postes à partir de la sélection WAPT.'],
  Analyse:['Analyse','Analyse du parc','wave','Explorez les champs du relevé WAPT, repérez les anomalies et composez vos propres contrôles.'],
+ Applications:['Analyse','Logiciels et correctifs','box','Cherchez un logiciel, un correctif Windows ou une valeur d’audit dans tout le parc. Lecture seule.'],
  Requetes:['Analyse','Requêtes WAPT','logs','Interrogez le serveur et consultez les résultats et l’historique de cette session.'],
  Console:['Analyse','Console','terminal','Consultez le parc et ouvrez les outils WAPTEXT au clavier. F12 vous ramène à l’écran précédent.'],
  Accueil:['Poste Windows','Vue du poste','monitor','Consultez WAPT, comparez la fiche Active Directory et préparez une intervention.'],
@@ -1252,7 +1254,8 @@ const modeSets=[
  // Ouverte depuis la fiche, elle n’ajoute pas d’entrée au menu.
  {home:'Accueil',title:'Remplacer un poste',tabs:true,modes:{Remplacement:'Comparaison'}},
  {home:'Renommer',title:'Renommage',modes:{Renommer:'Un poste',Interventions:'Par lot',Ou:'Rangement OU'}},
- {home:'Service',title:'Maintenance',modes:{Service:'Service',Cache:'Cache',Journaux:'Journaux'}}
+ {home:'Service',title:'Maintenance',modes:{Service:'Service',Cache:'Cache',Journaux:'Journaux'}},
+ {home:'Analyse',title:'Analyse du parc',modes:{Analyse:'Champs du relevé',Applications:'Logiciels et correctifs'}}
 ];
 const modeSet=id=>modeSets.find(group=>Object.hasOwn(group.modes,id));
 const menuPage=id=>modeSet(id)?.home||id;
@@ -1278,7 +1281,7 @@ const adChanges=new Set([...typedDirectoryActions,'accountEnable','accountUnlock
 // leur numéro et se terminent dans n’importe quel ordre. Rust décide de la voie. La
 // page tient la même liste pour savoir ce qui peut rester utilisable.
 const lanes={
- wapt:'hosts catalog package host inventory tracking tasks reports report equipment agentUsers server software updates notes wakeInfo'.split(' '),
+ wapt:'hosts catalog package host inventory tracking tasks reports report equipment agentUsers server software updates notes wakeInfo fleetRead fleetSoftware fleetUpdates fleetUpdate fleetAudit'.split(' '),
  poste:'Network Ping Fleet Service Cache Journaux Diagnostic LiveHardware DirectoryCard DirectoryAccount KeptFleet Services PrintJobs Sessions Trust Admins Policies Crashes LastStart SeriesStates SeriesSessions QuickCheck Protection Profiles PingBatch'.split(' '),
  annuaire:{
   actions:['RefreshAdMetrics'],confirmations:[...adChanges],
@@ -1302,7 +1305,8 @@ const readNames={
  Services:'Services Windows',PrintJobs:'File d’impression',Sessions:'Sessions ouvertes',Trust:'Approbation du domaine',Admins:'Administrateurs locaux',
  Policies:'Stratégies appliquées',Crashes:'Événements du poste',LastStart:'Dernier démarrage',SeriesStates:'Services de la série',SeriesSessions:'Sessions de la série',
  KeptFleet:'Relevé gardé la veille',
- QuickCheck:'Contrôle rapide',Protection:'Protection',Profiles:'Profils Windows',PingBatch:'Test de connexion',wakeInfo:'Réveil par le réseau'
+ QuickCheck:'Contrôle rapide',Protection:'Protection',Profiles:'Profils Windows',PingBatch:'Test de connexion',wakeInfo:'Réveil par le réseau',
+ fleetRead:'Relevés reçus du parc',fleetSoftware:'Logiciel dans le parc',fleetUpdates:'Correctifs connus de WAPT',fleetUpdate:'Correctif dans le parc',fleetAudit:'Valeurs d’audit'
 };
 // Ces lectures portent sur plusieurs postes. Changer de poste ne les périme pas.
 const severalHosts=action=>['Fleet','PingBatch'].includes(action)||action.startsWith('Series');
@@ -1511,7 +1515,7 @@ const displayState=(()=>{
  let saved={},writing=null,queued=null;
  const render=detail=>window.dispatchEvent(new CustomEvent('wxPrefs',{detail}));
  function restore(style){
-  saved={theme:'system',density:'comfort',text:100,contrast:'normal',palette:'standard',pane:'none',charts:null,disabled:[],enabled:[],mask:0,...style};
+  saved={theme:'system',density:'comfort',text:100,contrast:'normal',palette:'standard',pane:'none',charts:null,disabled:[],enabled:[],mask:0,software:[],...style};
   render(saved)
  }
  function submit(style){
@@ -2802,7 +2806,7 @@ function show(next,studioEntry,back=false,loadingPage=false){
  toggleNames(importNames);sync()
 }
 function updateChip(){
- const isPc=!['Appel','Lots','Console','Terrain','Pack','ClientWapt','Entreprise','Reglages','Lieux','Analyse','Interventions','Annuaire','Operations','Compte','Menu','Parc','Supervision','Postes','Traiter','Remplacement','Depot','Serveur','Toolbox','Requetes','deploiement','wads','acl'].includes(page);
+ const isPc=!['Appel','Lots','Console','Terrain','Pack','ClientWapt','Entreprise','Reglages','Lieux','Analyse','Applications','Interventions','Annuaire','Operations','Compte','Menu','Parc','Supervision','Postes','Traiter','Remplacement','Depot','Serveur','Toolbox','Requetes','deploiement','wads','acl'].includes(page);
  const info=window.wxEnterprise?.lab0===false?null:pc().match(/^[psv]990001([0-9a-z]{2})([0-9a-z]{3})\d{3}(?:\.|$)/i);
  const here=window.wxSource?.isLocal?.();
  set('targetInfo',here?'Ce poste':ip()||'');

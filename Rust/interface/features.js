@@ -13,13 +13,13 @@
   Remplacement:'#rpBar,[data-command=replace]',Accueil:'#dash-open-one,[data-command=host]',Inventaire:'#hostInventory,[data-command=inventory]',
   Lots:'#machineBatches,#openLots,#cart-return,#cart-settings',deploiement:'#machineDeploy,#cart-check,#cart-prepare,#cart-more,#hrsDeploy,#sends-see',
   Annuaire:'#fcRead,#fcComputer,#fcCompare,#fcTabAnnuaire,#fcAnnuaire,[data-command=directory]',
-  Interventions:'#machinePesto,[data-view=prepareOne],[data-command=prepare]',Depot:'#native',Ping:'#machinePing'
+  Applications:'#machineFleetAudit,[data-ap=software]',Interventions:'#machinePesto,[data-view=prepareOne],[data-command=prepare]',Depot:'#native',Ping:'#machinePing'
  };
  const nativePages={
   Interventions:'Studio.prepareHost',Console:'Console',Ping:'Ping',Partage:'Share',Reboot:'Restart',
   Cache:'Cache OpenCache',Journaux:'Journaux OpenLogs',Laps:'Laps CopyLaps',
   Service:'Service StartService RestartService',Ou:'FindOU Move',Renommer:'Names FindName Rename',
-  Annuaire:'DirectoryCard',Traiter:'Notes Api.notes Studio.noteOpen',Menu:'ApplyMenu RestoreMenu',Lots:'Waves',Inventaire:'Api.inventory'
+  Annuaire:'DirectoryCard',Traiter:'Notes Api.notes Studio.noteOpen',Menu:'ApplyMenu RestoreMenu',Lots:'Waves',Inventaire:'Api.inventory',Applications:'Api.fleetRead'
  };
  for(const [key,[section,title]] of Object.entries(pages)){
   if(key==='Reglages')continue;
@@ -99,6 +99,10 @@
   ['Déploiement','tracking','File et journal des paquets','#trackFromHost,#fcFile,[data-command=tracking],.wx-track-link','Api.tracking Api.tasks'],
   ['Déploiement','repair','Dépannage de la file','[data-command=repair],.wx-repair-link','RepairHost'],
   ['Déploiement','imageWrite','Planifier ou annuler une réinstallation','#imaging-schedule,#imaging-cancel','Admin.ImagingPrepare Admin.ImagingConfirm'],
+  ['Analyse','fleetSoftware','Un logiciel dans tout le parc','[data-tab=software],[data-ap=software]','Api.fleetSoftware'],
+  ['Analyse','softwareRules','Logiciels attendus et interdits','[data-tab=rules],#apToRule'],
+  ['Analyse','fleetUpdate','Un correctif Windows dans tout le parc','[data-tab=updates]','Api.fleetUpdates Api.fleetUpdate'],
+  ['Analyse','fleetAudit','Valeurs d’audit d’une sélection','[data-tab=audit],#machineFleetAudit','Api.fleetAudit'],
   ['Analyse','reports','Rapports WAPT et titres du serveur','[data-query-op=report],#widgetReportsLoad,#repSelect','Api.report Api.reports'],
   ['Analyse','consoleHistory','Historique de la console gardé sur ce PC','#consoleKeepBox','ConsoleHistory'],
   ['Analyse','charts','Graphiques de requêtes','#q-chart,[data-chart-type]'],

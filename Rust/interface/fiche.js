@@ -275,6 +275,7 @@
    left.append(el('strong','',item.name||'Sans nom'));if(more.length)left.append(el('span','eq-sub',more.join('  /  ')));
    line.append(left,el('span','mono',item.version||'–'),mode==='host'?stateNode(item.status,'package'):mode==='updates'?patchNode(item.status):el('span','tag'+(item.status?' blue':''),item.status||'–'));
    if(mode==='host'&&item.name)window.wxRepair?.bindPackage(line,item.name);
+   if(mode==='software')window.wxApplications?.bind(left,item);
    lines.append(line)
   }
   $('pkgRows').replaceChildren(lines)

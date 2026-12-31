@@ -99,7 +99,7 @@ fn version(row: &Value) -> String {
 }
 
 /// Rend « AAAA-MM-JJ ». Les cartes mères écrivent MM/JJ/AAAA, WMI AAAAMMJJ, WAPT l’une ou l’autre.
-fn bios(raw: &str) -> String {
+pub(super) fn bios(raw: &str) -> String {
     let b = raw.as_bytes();
     let part = |r: std::ops::Range<usize>| raw.get(r).filter(|s| s.bytes().all(|b| b.is_ascii_digit()));
     let sep = |at: [usize; 2], c: u8| at.iter().all(|i| b.get(*i) == Some(&c));

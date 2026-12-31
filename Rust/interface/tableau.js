@@ -518,7 +518,7 @@
    },
    // Les cases cochées si elles existent, sinon la ligne active, sinon rien.
    chosen(){const picked=o.check?view.filter(o.check.has):[];return picked.length?picked:api.active?[api.active]:[]},
-   matrix(rows=view){const list=visible();return {columns:list.map(c=>c.title),rows:rows.map(r=>list.map(c=>clean(text(c,r))))}},
+   matrix(rows=view){const list=visible().filter(c=>!c.tool);return {columns:list.map(c=>c.title),rows:rows.map(r=>list.map(c=>clean(text(c,r))))}},
    text(rows=view){const m=api.matrix(rows);return [m.columns,...m.rows].map(l=>l.join('\t')).join('\r\n')},
    pager(){
     const bar=node('div','tw-pager'),size=name(node('select'),'Size'),n=name(node('input'),'Page'),total=node('span'),label=node('span','','Page');

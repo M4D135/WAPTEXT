@@ -431,6 +431,8 @@ fn seules_les_ecritures_sont_suivies() {
         json!({"action":"Admin","op":"Deploy"}),
         json!({"action":"Admin","op":"HostCopy"}),
         json!({"action":"Api","op":"wakeInfo"}),
+        json!({"action":"Api","op":"fleetSoftware"}),
+        json!({"action":"Api","op":"fleetAudit"}),
         json!({"action":"Cache"}),
         json!({"action":"Api","op":"hosts"}),
         json!({"action":"SaveStyle"}),
