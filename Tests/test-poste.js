@@ -10,7 +10,7 @@ const KEY={id:3,user:'LABO\\demo1',logon:'20261012070000.000000+120'};
 const SESSIONS=[
  {key:KEY,id:3,user:'LABO\\demo1',place:'Écran du poste',state:'Active',disconnected:false,opened:60,idle:4,left:null},
  {key:{...KEY,id:5,user:'LABO\\demo7'},id:5,user:'LABO\\demo7',place:'Bureau à distance',state:'Déconnectée',disconnected:true,opened:4400,idle:null,left:2900},
- {key:{...KEY,id:6,user:'LABO\\demo8'},id:6,user:'LABO\\demo8',place:'Bureau à distance',state:'Déconnectée',disconnected:true,opened:null,idle:null,left:30}];
+ {key:{...KEY,id:6,user:'LABO\\demo8'},id:6,user:'LABO\\demo8',place:'Bureau à distance',state:'Déconnectée',disconnected:true,opened:null,idle:null,left:30,why:'Heure d’ouverture non fournie par le poste.'}];
 const JOB={printer:'Accueil laser',id:12,submitted:'20261012074500.000000+120'};
 const JOBS=[{key:JOB,id:12,printer:'Accueil laser',owner:'demo1',state:'Plus de papier',stuck:true,sent:'12/10/2026 07:45',minutes:15,pages:12,printed:0,size:2097152},
  {key:{...JOB,id:13},id:13,printer:'Accueil laser',owner:'demo2',state:'En attente',stuck:false,sent:'12/10/2026 07:50',minutes:10,pages:null,printed:null,size:null}];
@@ -89,6 +89,8 @@ const JOBS=[{key:JOB,id:12,printer:'Accueil laser',owner:'demo1',state:'Plus de 
   // La session oubliée depuis deux jours ressort, celle d’une demi-heure non.
   assert.equal(await page.locator('#pn-sessions .tag.warn').count(),1);assert.equal(await cell('sessions',1,2),'Déconnectée depuis 2 jours');
   assert.equal(await cell('sessions',2,3),'–');
+  // Sans heure d’ouverture, une session remplacée ne se verrait pas : ses deux gestes disent pourquoi ils sont grisés.
+  assert.deepEqual(await rows('sessions').nth(2).locator('button').evaluateAll(n=>n.map(b=>[b.disabled,wxMessages.reason(b)])),Array(2).fill([true,'Heure d’ouverture non fournie par le poste.']));
   await t.shot('sessions');
   const area=page.locator('#pn-sessions textarea'),line=n=>rows('sessions').nth(n);
   await line(0).getByRole('button',{name:'Écrire…'}).click();

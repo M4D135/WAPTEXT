@@ -124,6 +124,9 @@ mod tests {
             ("CloseSession", key(json!({"id":1,"user":r"EXEMPLE\","logon":"1"}))),
             ("CloseSession", key(json!({"id":1,"user":"a","logon":"demain"}))),
             ("CloseSession", key(json!({"id":"1","user":"a","logon":"1"}))),
+            // Heure d’ouverture non fournie par le poste : rien ne distingue une session remplacée.
+            ("CloseSession", key(json!({"id":1,"user":"a","logon":"0"}))),
+            ("SessionMessage", key(json!({"id":1,"user":"a","logon":"-1"}))),
             ("SessionMessage", json!({"key":{"id":1,"user":"a","logon":"1"},"text":" "})),
             ("PlanRestart", json!({"delay":0})),
             ("PlanRestart", json!({"delay":7})),

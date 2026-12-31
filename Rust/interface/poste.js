@@ -60,7 +60,7 @@
    body.append(P.list({caption:'Sessions ouvertes sur le poste',empty:'Aucune session ouverte.',rows,columns:[
     {title:'Personne',cell:r=>r.user},{title:'Type',cell:r=>r.place},{title:'État',cell:state},{title:'Ouverte depuis',cell:r=>span(r.opened)},
     {title:'Sans activité depuis',cell:r=>span(r.disconnected?r.left:r.idle)},
-    {title:'',act:true,cell:r=>bar(P.write('Écrire…','edit',()=>write(r)),P.write('Fermer…','close',()=>p.act('CloseSession',{key:r.key},{after:()=>p.read()}),{cls:'outline'}))}]}),form);
+    {title:'',act:true,cell:r=>bar(P.write('Écrire…','edit',()=>write(r),{reason:r.why}),P.write('Fermer…','close',()=>p.act('CloseSession',{key:r.key},{after:()=>p.read()}),{cls:'outline',reason:r.why}))}]}),form);
    if(rows.length)body.append(el('small','','Fermer une session arrête ses applications sans rien enregistrer. Une seule session se ferme à la fois.'));
    function write(r){
     const area=el('textarea'),count=el('small'),label=el('label','field'),line=el('div','between');
