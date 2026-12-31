@@ -47,7 +47,7 @@
  '#dashboard .db-refresh{color:#123c59;background:#c9faef;border-color:#a6f7e1;flex:none}',
  '#dashboard .db-refresh:hover{background:#a7f5e1}',
  '#dashboard .db-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px}',
- '#dashboard .db-grid .db-metric{container-type:inline-size;display:flex;flex-direction:column;align-items:stretch;justify-content:space-between;min-width:0;min-height:82px;padding:9px 13px 10px;gap:5px;border:1px solid var(--border);border-radius:16px;text-align:left;color:var(--ink2);box-shadow:0 2px 6px #152c5110}',
+ '#dashboard .db-cell{position:relative;display:grid;min-width:0}#dashboard .db-cell>.df-ask{position:absolute;right:7px;bottom:16px}#dashboard .db-grid .db-metric{container-type:inline-size;display:flex;flex-direction:column;align-items:stretch;justify-content:space-between;min-width:0;min-height:82px;padding:9px 13px 10px;gap:5px;border:1px solid var(--border);border-radius:16px;text-align:left;color:var(--ink2);box-shadow:0 2px 6px #152c5110}',
  '#dashboard .db-grid .db-metric:hover{border-color:var(--tone);box-shadow:0 2px 7px color-mix(in srgb,var(--tone) 13%,transparent),inset 0 0 0 1px var(--tone)}',
  '#dashboard .db-metric .db-label,#dashboard .db-reading{display:flex;align-items:center;gap:6px;min-width:0}',
  '#dashboard .db-metric .db-reading{align-items:baseline;justify-content:space-between;flex-wrap:wrap;row-gap:0}',
@@ -55,7 +55,7 @@
  '#dashboard .db-metric .icon-box{flex:none;width:21px;height:21px;background:var(--tint);color:var(--tone);border-radius:7px}',
  '#dashboard .db-metric .icon-box svg{width:14px;height:14px}',
  '#dashboard .db-caption{font-size:12px;line-height:1.2;color:var(--muted);white-space:normal}',
- '#dashboard .db-share{font-weight:620;font-size:12px;line-height:1.4;color:var(--tone)}',
+ '#dashboard .db-share{padding-right:22px;font-weight:620;font-size:12px;line-height:1.4;color:var(--tone)}',
  '#dashboard .db-meter{height:4px;background:color-mix(in srgb,var(--tone) 12%,transparent);border-radius:6px;overflow:hidden}',
  '#dashboard .db-meter>div{height:100%;border-radius:6px;background:var(--tone);background-image:linear-gradient(90deg,color-mix(in srgb,var(--tone) 76%,white),var(--tone));transform-origin:left}',
  '#dashboard .db-health{margin-inline-start:auto;display:inline-flex;align-items:center;gap:6px;font-size:11.5px;font-weight:650;line-height:1.2;color:var(--teal);white-space:nowrap}',
@@ -184,22 +184,23 @@
  const shareText=ratio=>ratio>0&&ratio<.0005?'< 0,1 %':ratio<1&&ratio>.9995?'> 99,9 %':percentFormat.format(ratio);
  const okShare=node('span'),ring=node('i','db-ring'),health=attr(box('db-health',okShare,ring),'aria-hidden',true);
  const metrics=[
-  ['all','Total','fleet','#165ebb','#eaf3ff','Toutes les fiches du serveur'],
-  ['online',names.online,'wave','#007965','#e1f7f0','Connexion indiquée par le serveur WAPT'],
-  ['offline',names.offline,'power','#52647c','#edf1f6','Absence de connexion indiquée par le serveur WAPT'],
-  ['error',names.error,'alert','#b32b48','#fcecf1','État du poste signalé en erreur par WAPT'],
-  ['upgrade',names.upgrade,'download','#85540a','#fff3d8','Mise à jour signalée par WAPT'],
-  ['stale',names.stale,'history','#6853ab','#f0edff','Dernier contact antérieur au seuil choisi']
+  ['all','Total','fleet','#165ebb','#eaf3ff'],
+  ['online',names.online,'wave','#007965','#e1f7f0'],
+  ['offline',names.offline,'power','#52647c','#edf1f6'],
+  ['error',names.error,'alert','#b32b48','#fcecf1'],
+  ['upgrade',names.upgrade,'download','#85540a','#fff3d8'],
+  ['stale',names.stale,'history','#6853ab','#f0edff']
  ];
- for(const [key,title,symbol,tone,tint,hint] of metrics){
+ // La carte ouvre ses postes. Son bouton voisin dit ce qu’elle compte.
+ for(const [key,title,symbol,tone,tint] of metrics){
   const n=button('','','db-metric',()=>openScope(key,title));
   const value=node('strong'),caption=node('span','db-caption',title),bar=box(''),share=node('span','db-share');
-  n.dataset.scope=key;n.title=hint;
+  n.dataset.scope=key;
   n.style.setProperty('--tone',tone);n.style.setProperty('--tint',tint);
   const heading=box('db-label',box('icon-box',ico(symbol)),caption);
   if(key==='all')heading.append(health);
   n.append(heading,value,share,attr(box('db-meter',bar),'aria-hidden',true));
-  grid.append(n);panels.set(key,{n,value,caption,bar,share,hint})
+  grid.append(box('db-cell',n,window.wxDefinitions.ask(title,()=>[[title,key==='all'?'total':key]])));panels.set(key,{n,value,caption,bar,share,title})
  }
  // Le serveur compte parfois des postes que ce compte ne voit pas. L’écart se lit sous les totaux.
  const declared=node('p','db-declared');declared.id='dashDeclared';declared.hidden=true;
@@ -254,8 +255,7 @@
   n.dataset.quick=key;
   n.append(text+' ',amount);legend.append(n);quick.set(key,{n,amount})
  }
- quick.get('anomaly').n.title='Erreurs, mises à jour et contacts anciens, absents ou futurs. Chaque poste compte une fois. Ouvrir ces postes.';
- quick.get('unknown').n.title='WAPT n’indique ni connexion ni coupure pour ces postes. Ouvrir ces postes.';
+ legend.append(window.wxDefinitions.ask('Compteurs du parc',()=>[['Agents WAPT','versions'],['Connexion non renseignée','unknown'],[names.anomaly,'anomaly']]));
  const tools=box('db-tools',versions,legend);
  const empty=node('div','db-empty');
  const foot=node('small','db-description');
@@ -444,7 +444,7 @@
   bands.replaceChildren();keys.replaceChildren();
   distribution(0,0,0);
   count.dataset.count='0';
-  for(const p of panels.values()){p.share.textContent=p.value.textContent='';p.value.dataset.count='0';p.bar.style.width='0';p.n.title=p.hint}
+  for(const p of panels.values()){p.share.textContent=p.value.textContent='';p.value.dataset.count='0';p.bar.style.width='0';p.n.title=p.title}
   for(const {amount} of quick.values())amount.textContent='';
   closeSave();showFilters();plan()
  }
@@ -654,11 +654,11 @@
    p.bar.style.width=100*ratio+'%';
    p.share.textContent=key==='all'?(siteCount>0?num(siteCount)+(siteCount>1?' sites':' site'):''):
     !read?'–':'sur '+num(rows.length)+(rows.length?' · '+shareText(ratio):'');
-   p.n.title=p.hint+' · '+(read?num(value)+' sur '+num(rows.length)+' fiches du parc. ':ABSENT+' ')+(value?'Ouvrir ces postes.':'');
+   p.n.title=window.wxDefinitions.compte(key==='all'?'total':key)+' '+(read?num(value)+' sur '+postes(rows.length)+'.':ABSENT)+(value?' Ouvrir ces postes.':'');
    if(key==='stale')p.caption.textContent='Contact > '+limit+' j'
   }
   for(const [key,{n,amount}] of quick){
-   amount.textContent=known(key)?num(totals[key]):'–';n.hidden=key==='unknown'&&!totals.unknown
+   amount.textContent=known(key)?num(totals[key]):'–';n.hidden=key==='unknown'&&!totals.unknown;n.title=window.wxDefinitions.compte(key)+' Ouvrir ces postes.'
   }
   count.dataset.count=String(filtered.length);showFilters();
   showHosts.disabled=showGroup.disabled=!filtered.length;

@@ -55,6 +55,7 @@
   ['Parc','chartCheck','Tout cocher dans un graphique','.pa-key [data-every]'],
   ['Parc','chartPicks','Tri des sites et agents par site','.pa-picks [data-pick]'],
   ['Parc','chartCopy','Copie des relevés de la courbe','#pa-copy'],
+  ['Parc','definitions','Définition de chaque chiffre','.df-ask'],
   ['Parc','widgets','Widgets de requêtes','#pinAdd,#q-pin,#pins,#widgetReportsLoad','SavePins'],
   ['Parc','editBoard','Personnalisation des tableaux','#sv-edit,#sv-board + button'],
   ['Parc','inspect','Détail des indicateurs','.sv-expand'],

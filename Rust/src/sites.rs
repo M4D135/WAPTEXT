@@ -191,6 +191,37 @@ fn annotate_for(row: &mut Value, profile: &crate::enterprise::Profile) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// Trois notions distinctes, définies au survol des colonnes de Postes : le code du nom est lu,
+    /// le site métier suit le profil et l’origine dit ce qui l’a décidé.
+    #[test]
+    fn code_du_nom_site_metier_et_origine_se_distinguent() {
+        let mut p = crate::enterprise::Profile::default();
+        let raw = json!({"name":"P123456AA7B2000","fqdn":"P123456AA7B2000.test.invalid","site":"CC","ou":"OU=Lieu-BB,DC=test"});
+        for (mode, site, origin) in [
+            ("auto", "AA", "Nom du poste"),
+            ("unit", "BB", "Unité d’organisation"),
+            ("ad", "CC", "Site AD seul"),
+        ] {
+            p.site_mode = mode.into();
+            let mut r = raw.clone();
+            annotate_for(&mut r, &p);
+            assert_eq!(r["businessSite"], site, "{mode}");
+            assert_eq!(r["siteOrigin"], origin, "{mode}");
+            assert_eq!(r["nameSite"], "AA", "{mode}");
+            assert_eq!(r["ouSite"], "BB", "{mode}");
+            assert_eq!(r["serviceCode"], "7B2", "{mode}");
+            assert_eq!(r["siteIssue"], "Écart nom / OU", "{mode}");
+            assert_eq!(r["site"], "CC", "Le site AD brut n’est jamais corrigé");
+        }
+        // Un nom DNS différent retire toute valeur au code du nom.
+        let mut r = raw;
+        r["fqdn"] = json!("AUTRE.test.invalid");
+        p.site_mode = "auto".into();
+        annotate_for(&mut r, &p);
+        assert_eq!(r["nameSite"], "");
+        assert_eq!(r["businessSite"], "BB");
+        assert_eq!(r["siteIssue"], "Nom incohérent");
+    }
     #[test]
     fn profil_entreprise_sans_nomenclature_locale() {
         let mut p = crate::enterprise::Profile {

@@ -147,7 +147,7 @@ function bridge(){
   await click('pa-apply');
   assert.equal(await panel.locator('[data-widget]').count(),4);
   assert.match(await widget('history').innerText(),/deux relevés/);
-  assert.equal(await widget('history').locator('svg').count(),0);
+  assert.equal(await widget('history').locator('.pa-line').count(),0);
   assert.equal(await sum('reach'),2843);
   assert.equal(await sum('agent'),2843);
   assert.deepEqual((await page.evaluate(()=>saved.at(-1))).charts.map(c=>c.id),['status','reach','agent','history']);

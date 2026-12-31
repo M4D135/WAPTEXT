@@ -1566,6 +1566,49 @@ mod tests {
         assert!(q.run(&json!({"op":"host","uuid":"b"}), no_network).is_err());
     }
 
+    /// Les définitions lues au survol des colonnes de Postes disent d’où vient chaque valeur.
+    /// Changer une source ici demande de relire `interface/definitions.js`.
+    #[test]
+    fn colonnes_de_postes_selon_leur_definition() {
+        let mut raw = json!({"computer_name":"PC-0001","computer_fqdn":"autre.test.invalid.",
+            "wapt_version":"2.6.1","last_seen_on":"2026-12-01T08:00:00",
+            "last_inventory_on":"2026-11-01T08:00:00","updated_on":"2026-12-30T08:00:00",
+            "host_status":"ERROR","last_update_status":{"status":"OK"},"reachable":"OK",
+            "connected_ips":"192.0.2.7","ip":"192.0.2.8","main_ip":"192.0.2.9",
+            "connected_users":"TEST\\ouvert","last_logged_on_user":"TEST\\dernier",
+            "computer_ad_site":"Site-A","computer_ad_ou":"OU=Postes,DC=test","audit_status":"WARNING",
+            "productname":"Modèle fictif","os_name":"Windows 11"});
+        let h = host_row(&raw);
+        for (key, value) in [
+            ("name", "PC-0001"),
+            ("fqdn", "autre.test.invalid"),
+            ("version", "2.6.1"),
+            ("contact", "2026-12-01T08:00:00"),
+            ("status", "ERROR"),
+            ("reachable", "OK"),
+            ("ip", "192.0.2.7"),
+            ("user", "TEST\\ouvert"),
+            ("site", "Site-A"),
+            ("ou", "OU=Postes,DC=test"),
+            ("audit", "WARNING"),
+            ("model", "Modèle fictif"),
+            ("os", "Windows 11"),
+        ] {
+            assert_eq!(h[key], value, "{key}");
+        }
+        // Une mise à jour de la fiche n’est pas un inventaire.
+        assert!(text(&h["inventory"]).contains("2026-11-01"), "{}", h["inventory"]);
+        // À défaut : début du nom DNS, adresses de l’inventaire, dernier compte connu.
+        for key in ["computer_name", "connected_ips", "connected_users", "last_inventory_on"] {
+            raw.as_object_mut().unwrap().remove(key);
+        }
+        let h = host_row(&raw);
+        assert_eq!(h["name"], "autre");
+        assert_eq!(h["ip"], "192.0.2.8");
+        assert_eq!(h["user"], "TEST\\dernier");
+        assert_eq!(h["inventory"], "");
+    }
+
     #[test]
     fn noms_des_champs_wapt_261() {
         let h = host_row(

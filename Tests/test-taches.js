@@ -143,7 +143,7 @@ function bridge(){
   await run(()=>wxDashboard.run({site:'Sud',days:30}));
   assert.equal(await run(()=>wxDashboard.scope().rows.length),6);
   assert.deepEqual(await refresh({down:4}),threshold);
-  await run(()=>wxDashboard.reset());
+  await run(()=>wxDashboard.wipe());
   assert.deepEqual(await refresh({down:2}),[]);assert.deepEqual(await refresh({limit:2}),[]);
   // Une mesure absente ne vaut ni zéro ni retour sous le seuil.
   assert.deepEqual(await refresh({down:1}),[]);assert.deepEqual(await refresh({down:null}),[]);

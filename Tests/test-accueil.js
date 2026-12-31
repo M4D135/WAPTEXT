@@ -186,7 +186,8 @@ const scenarios={
   const t=await ouvrir(browser),{page}=t,carte=page.locator('[data-widget=history]'),points=carte.locator('.pa-line span'),releves=await page.evaluate(()=>natif.park().insights.history);
   assert.equal(await points.count(),6);assert.deepEqual(await points.locator('b').allTextContents().then(l=>l.map(digits)),releves.slice(-6).map(p=>p.error));
   assert.equal(await carte.locator('[data-partial]').count(),1);assert.match(await points.nth(3).getAttribute('aria-label'),/Partiel : le serveur n’a pas tout envoyé\.$/);assert.match(await points.nth(3).locator('time').textContent(),/partiel$/);
-  await points.nth(3).focus();assert.match(await page.locator('.bu-tip:popover-open').innerText(),/^3 · En erreur\n.*\nPartiel : le serveur n’a pas tout envoyé\.$/);
+  // La page défile vers le point. L’infobulle reste ouverte.
+  await page.evaluate(()=>{document.querySelector('main').scrollTop=0});await points.nth(3).focus();await page.waitForTimeout(150);assert.match(await page.locator('.bu-tip:popover-open').innerText(),/^3 · En erreur\n.*\nPartiel : le serveur n’a pas tout envoyé\.$/);
   assert.match(await t.text('[data-widget=history]'),/−5 entre le premier et le dernier point · six derniers relevés sur 8/);
   await page.click('#pa-copy');const [copie]=await t.calls('Copy'),lignes=copie.text.split('\r\n').map(l=>l.split('\t'));
   assert.equal(lignes.length,9);assert.deepEqual(lignes[0].slice(0,3),['Relevé','Réponse','En erreur']);assert.deepEqual(lignes.slice(1).map(l=>l[1]),releves.map(p=>p.partial?'Partielle':'Complète'));

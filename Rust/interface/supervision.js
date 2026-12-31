@@ -650,8 +650,8 @@
   };
   const heading=box('sv-head',el('h2','',w.title),close);
   const scopeText=el('small','sv-scope',[context.source,context.date,context.context].join(' · '));
-  const visual=box('sv-frame',render(w,pick,true));
-  panel.append(heading,scopeText,visual);
+  const visual=box('sv-frame',render(w,pick,true)),about=window.wxFeatures?.can('definitions')!==false&&window.wxDefinitions.compte(w.metric);
+  panel.append(heading,scopeText,visual);if(about)scopeText.after(el('small','sv-about','Compté : '+about));
   if(w.points.length){
    const bySite=Object.hasOwn(fieldNames,w.metric);
    const search=input('',120),result=el('small'),rows=box('sv-values');

@@ -50,24 +50,29 @@
  document.addEventListener('scroll',follow,{capture:true,passive:true});window.addEventListener('resize',follow);
  // Infobulle d’un graphique, au survol comme au clavier. Elle répète le nom accessible de
  // l’élément : un lecteur d’écran ne l’entend pas deux fois.
- const tip=el('div','wx-tip bu-tip');let over=null;
+ const tip=el('div','wx-tip bu-tip');let over=null,spot=null;
  tip.setAttribute('popover','manual');tip.setAttribute('aria-hidden','true');document.body.append(tip);
  const unhint=()=>{if(!over)return;over=null;if(tip.matches(':popover-open'))tip.hidePopover()};
+ function seat(){
+  const a=spot||over.getBoundingClientRect(),w=tip.offsetWidth,h=tip.offsetHeight;
+  if(a.bottom<0||a.top>innerHeight){unhint();return}
+  tip.style.left=Math.max(8,Math.min(a.left+a.width/2-w/2,innerWidth-w-8))+'px';tip.style.top=(a.top>h+14?a.top-h-7:a.bottom+7)+'px'
+ }
  function hint(node,lines){
   const show=e=>{
    const [first,...rest]=lines();
    over=node;tip.replaceChildren(el('strong','',first),...rest.map(t=>el('span','',t)));
    if(!tip.matches(':popover-open'))tip.showPopover();
    // Un secteur d’anneau occupe tout le cercle. L’infobulle suit alors le pointeur.
-   const a=node instanceof SVGElement&&e.clientX!==undefined?new DOMRect(e.clientX,e.clientY,0,0):node.getBoundingClientRect(),w=tip.offsetWidth,h=tip.offsetHeight;
-   tip.style.left=Math.max(8,Math.min(a.left+a.width/2-w/2,innerWidth-w-8))+'px';tip.style.top=(a.top>h+14?a.top-h-7:a.bottom+7)+'px'
+   spot=node instanceof SVGElement&&e.clientX!==undefined?new DOMRect(e.clientX,e.clientY,0,0):null;seat()
   };
   for(const event of ['pointerenter','focus'])node.addEventListener(event,show);
   for(const event of ['pointerleave','blur'])node.addEventListener(event,()=>{if(over===node)unhint()})
  }
  // Un graphique redessiné emporte l’élément survolé sans prévenir.
  document.addEventListener('pointermove',()=>{if(over&&!over.isConnected)unhint()},{passive:true});
- document.addEventListener('scroll',unhint,{capture:true,passive:true});
+ // Au clavier, la page défile pour montrer l’élément qui reçoit le focus. L’infobulle le suit.
+ document.addEventListener('scroll',()=>{if(over&&over===document.activeElement)seat();else unhint()},{capture:true,passive:true});
  document.addEventListener('keydown',e=>{if(e.key==='Escape')unhint()});
  window.addEventListener('wxPage',unhint);
  window.wxBulle={open,refresh,close,hint,of:()=>anchor};

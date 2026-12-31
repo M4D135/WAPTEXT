@@ -6,7 +6,7 @@
  const fmt=n=>n.toLocaleString('fr-FR'),postes=n=>window.wxFormat.plural(n,'poste');
  const dt=ts=>new Date(ts).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});
  const key=x=>String(x||'').trim().normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
- const paint=window.wxPalette,color=i=>paint.color(i);
+ const paint=window.wxPalette,color=i=>paint.color(i),defs=window.wxDefinitions;
  const auditError=r=>/^(error|failed|failure|critical|erreur|ko|echec|errors)$/.test(key(r.h.audit));
  const definitions={
   status:['État WAPT',r=>r.state,'ring'],reach:['Connexion',r=>({ok:'Joignable',off:'Hors ligne'})[r.reach]||'Non renseignée','ring'],
@@ -36,7 +36,7 @@
  '.pa-top{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap}.pa-panel select{width:auto;max-width:100%;padding:5px 8px;min-height:29px;font-size:12px}',
  '.pa-panel h3{margin:0;font-size:14px;overflow-wrap:anywhere}.pa-panel .pa-top button{font-size:12px;padding:5px 9px;min-height:30px}.pa-picks{display:flex;flex-wrap:wrap;gap:6px;min-width:0}',
  // Une ligne par carte : le dénominateur, les deux gestes et la case de toute la carte.
- '.pa-top>.pa-note{min-width:0;overflow-wrap:anywhere}.pa-every{display:flex;margin-left:auto}.pa-key{display:flex;align-items:center;flex-wrap:wrap;gap:2px 8px;font-size:11.5px;color:var(--secondary);line-height:1.35}.pa-key>span{flex:1 1 200px;min-width:0}#dashboard .pa-key button{padding:2px 5px;min-height:24px;font-size:11.5px}',
+ '.pa-title{display:flex;align-items:center;gap:3px;min-width:0}.pa-delta .df-ask{margin-left:auto}.pa-top>.pa-note{min-width:0;overflow-wrap:anywhere}.pa-every{display:flex;margin-left:auto}.pa-key{display:flex;align-items:center;flex-wrap:wrap;gap:2px 8px;font-size:11.5px;color:var(--secondary);line-height:1.35}.pa-key>span{flex:1 1 200px;min-width:0}#dashboard .pa-key button{padding:2px 5px;min-height:24px;font-size:11.5px}',
  '.pa-panel .card>.pa-key{margin-top:auto}',
  '.pa-chart{display:flex;align-items:center;justify-content:center;gap:14px;min-height:186px;flex:1;min-width:0;container-type:inline-size}.pa-chart svg.pa-svg{width:148px;height:auto;max-width:44%;overflow:visible;flex:none;stroke:none;stroke-linecap:butt;fill:none}',
  '.pa-legend .pa-option{display:grid;align-items:center;grid-template-columns:16px minmax(0,1fr);gap:4px;min-width:0}.pa-option input{cursor:pointer;accent-color:var(--wx-1)}.pa-option:has(input:checked){background:var(--wx-hover);border-radius:8px}.pa-chart .pa-columns .pa-option{display:flex;flex-direction:column;align-items:center;min-width:0;gap:4px;flex:1}.pa-chart .pa-columns .pa-option button{width:100%}',
@@ -120,7 +120,8 @@
   const {id}=item,only=id==='agent'&&place,seen=only?rows.filter(r=>siteOf(r)===place):rows;
   const title=definitions[id][0]+(only?' · '+place:''),entries=buckets(id,seen),max=Math.max(1,...entries.map(x=>x.n)),count=seen.length;
   const type=select({ring:'Anneau',bar:'Barres',column:'Colonnes'},item.type,'Graphique · '+title,t=>{item.type=t;draw();save()});
-  const field=nx('pa-chart'),card=nx('card',nx('pa-top',el('h3','',title),nx('pa-picks',...picks(id),type)),field);card.dataset.widget=id;
+  const about=defs.ask(title,()=>[[title,id]],{seen:count,only:only&&['Site de cette carte : '+place],clic:'Le nom ouvre ces postes dans Postes. La case les garde comme filtre.'});
+  const field=nx('pa-chart'),card=nx('card',nx('pa-top',nx('pa-title',el('h3','',title),about),nx('pa-picks',...picks(id),type)),field);card.dataset.widget=id;
   if(!count){field.textContent=only&&rows.length?'Aucun poste de ce site dans le filtre.':'Aucun poste dans ce filtre.';return card}
   const column=item.type==='column',ring=item.type==='ring',list=nx(column?'pa-columns':'pa-legend');
   const g=svg('svg',{viewBox:'0 0 128 128',class:'pa-svg','aria-hidden':'true'});
@@ -171,8 +172,7 @@
   if(id==='site'){
    const issues=rows.filter(r=>r.h.siteIssue),actions=nx('pa-top',btn('Carte des sites · '+fmt(entries.total),'network',()=>show('Terrain'),'link'));
    if(issues.length)actions.append(btn(fmt(issues.length)+' à vérifier','alert',()=>focus(issues,'Site à vérifier'),'link'));
-   card.append(actions);
-   card.querySelector('h3').title='Site métier selon le profil d’entreprise. Le site AD brut reste dans Personnaliser.'
+   card.append(actions)
   }
   const on=marks.filter(m=>groups.count(m.id)!==undefined).length,every=nx('pa-every');
   for(const [text,value,shown] of [['Tout cocher',true,on<marks.length],['Tout décocher',false,on>0]])if(shown){
@@ -185,7 +185,8 @@
  function timeline(){
   const pick=select(mesures,metric,'Indicateur de la courbe',m=>{metric=m;draw()});
   const all=(snap.insights?.history||[]).filter(v=>Number.isFinite(v[metric])&&Number.isFinite(v.time)),series=all.slice(-6);
-  const card=nx('card pa-trend',nx('pa-top',el('h3','',definitions.history[0]),pick)),last=series.at(-1);card.dataset.widget='history';
+  const about=defs.ask(definitions.history[0],()=>[['Courbe','history'],[mesures[metric],metric==='audit'?'auditError':metric]],{clic:'Aucun. Chaque point donne son heure et sa valeur au survol ou au clavier.'});
+  const card=nx('card pa-trend',nx('pa-top',nx('pa-title',el('h3','',definitions.history[0]),about),pick)),last=series.at(-1);card.dataset.widget='history';
   const read=age({source:'Relevés de la session',scope:'parc entier, avant filtres'}),badge=p=>{const n=el('span','pa-tag','Partiel');n.title=PARTIAL;return p.partial?n:''};
   if(last)card.append(nx('pa-top',el('div','pa-reading',fmt(last[metric])+' · '+mesures[metric]),badge(last)));
   if(series.length<2){card.append(el('small','','Actualisez le parc pour comparer deux relevés réels.'),read);return card}
@@ -233,13 +234,13 @@
  function priority(){
   const old=Date.now()-days*86400000;
   const rules=[
-   ['Incidents joignables','Erreur WAPT ou audit en échec, poste en ligne.',r=>(r.error||auditError(r))&&r.reach==='ok'],
-   ['Incidents à recontacter','Postes hors ligne ou sans état de connexion et en erreur.',r=>(r.error||auditError(r))&&r.reach!=='ok'],
-   ['Mises à jour en attente','Agents joignables avec une mise à jour signalée.',r=>r.upgrade&&r.reach==='ok'],
-   ['Contact à vérifier','Dernier contact absent ou antérieur à '+days+' jours.',r=>!Number.isFinite(r.contact)||r.contact<old],
+   ['Incidents joignables','État WAPT ou audit en erreur, poste joignable.',r=>(r.error||auditError(r))&&r.reach==='ok'],
+   ['Incidents à recontacter','État WAPT ou audit en erreur, poste hors ligne ou connexion non renseignée.',r=>(r.error||auditError(r))&&r.reach!=='ok'],
+   ['Mises à jour en attente','Mise à jour annoncée par WAPT, poste joignable.',r=>r.upgrade&&r.reach==='ok'],
+   ['Contact à vérifier','Dernier contact absent ou de plus de '+window.wxFormat.plural(days,'jour')+'.',r=>!Number.isFinite(r.contact)||r.contact<old],
    ['Inventaire incomplet','Date du dernier inventaire ou version de l’agent absente.',r=>!r.version||!Number.isFinite(r.inventory)],
-   ['Audits à vérifier','Audits signalés en erreur par le serveur.',auditError],
-   ['Sites à vérifier','Code absent, écart entre nom et OU ou nom DNS incohérent.',r=>!!r.h.siteIssue]
+   ['Audits à vérifier','Audit en erreur, poste joignable ou non.',auditError],
+   ['Sites à vérifier','Site introuvable, nom DNS différent, ou désaccord du nom avec l’unité ou le site AD.',r=>!!r.h.siteIssue]
   ];
   const container=nx('pa-grid duo'),connected=base.known('online',rows);
   const tasks=rules.map(([name,why,test])=>{const result=rows.filter(test);return {name,why,result,n:result.length,reach:result.filter(r=>r.reach==='ok').length}});
@@ -251,10 +252,11 @@
    b.onclick=()=>focus(result,name);container.append(b)
   }
   const pick=select({reach:'Joignables d’abord',count:'Plus nombreuses d’abord'},rank,'Ordre des priorités',v=>{rank=v;draw()});pick.id='pa-rank';
-  block.append(nx('card',nx('pa-top',el('h3','','Points à traiter'),el('span','pa-note',base.line()+' · un poste peut figurer dans plusieurs lignes'),pick),container,within(rows.length)))
+  const about=defs.ask('Points à traiter',()=>rules.map(([name,why])=>[name,[why]]),{seen:rows.length});
+  block.append(nx('card',nx('pa-top',nx('pa-title',el('h3','','Points à traiter'),about),el('span','pa-note',base.line()+' · un poste peut figurer dans plusieurs lignes'),pick),container,within(rows.length)))
  }
  function changes(){
-  const data=snap.insights||{},items=data.changes||[],title=el('h3','','Depuis la dernière lecture');
+  const data=snap.insights||{},items=data.changes||[],title=nx('pa-title',el('h3','','Depuis la dernière lecture'),defs.ask('Changements du parc',()=>[['Changements du parc','moves']],{clic:'La ligne montre ses postes. Un nom ouvre sa fiche.'}));
   const card=nx('card',title);block.append(card);
   if(data.initial!==false||!items.length){card.append(el('p','pa-note',data.initial!==false?'Actualisez une seconde fois pour comparer le même parc.':'Aucun changement détecté parmi les identifiants comparables.'));return}
   const scope=select({all:'Tous les changements',...kinds},kind,'Type de changement',v=>{kind=v;list()});scope.id='pa-kind';
@@ -313,6 +315,7 @@
    const b=btn(fmt(n)+' '+(n>1?many:one),'',()=>{kind=id;pane='changes';editing=false;draw();save();tabs.scrollIntoView({block:'nearest'});$('pa-kind')?.focus({preventScroll:true})},'link');
    b.dataset.moved=id;b.title='Voir ces changements dans Évolutions';delta.append(b)
   }
+  delta.append(defs.ask('Changements du parc',()=>[['Changements du parc','moves']],{clic:'Chaque nombre ouvre ses changements dans Évolutions.'}))
  }
  // Première lecture : chaque carte garde sa place et son titre. Aucune valeur n’est inventée.
  function skeleton(){
