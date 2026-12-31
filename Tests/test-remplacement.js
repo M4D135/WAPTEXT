@@ -87,7 +87,7 @@ const suites={
   assert.doesNotMatch(s[1],/pc-lab-0001/,'Le paquet propre à l’ancien poste ne se reporte pas');
   s=await t.step('software');assert.match(s[1],/1 logiciel absent.* VLC media player · 3\.0\.20/);assert.doesNotMatch(s[1],/Mozilla/);
   s=await t.step('move');assert.equal(s[0],'todo');assert.match(s[1],/OU=Postes,OU=Ouest,DC=wxdemo,DC=local/);
-  assert.deepEqual((await t.step('groups')).map(v=>v.slice(0,40)),['unread','Non lu Groupes Active Directory Groupes ']);
+  assert.deepEqual((await t.step('groups')).map(v=>v.slice(0,42)),['unread','○ Non lu Groupes Active Directory Groupes ']);
   assert.match(await t.status(),/Comparaison à jour/);
   // L’annuaire se lit sur demande, un objet par poste.
   await t.click('#rpDirectory');

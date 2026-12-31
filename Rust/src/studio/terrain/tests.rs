@@ -429,6 +429,76 @@ fn fiche_imprimee_ne_change_pas_une_absence_en_zero() {
     assert_eq!(v["facts"], json!([["Commune", ""], ["Coordonnées", ""]]));
 }
 #[test]
+fn chaque_etat_de_la_carte_se_lit_sans_couleur() {
+    let places = Places::from([
+        ("ER".into(), place("Sud", 43.2, 4.3)),
+        ("SI".into(), place("Ouest", 43.9, 4.3)),
+        ("OK".into(), place("Est", 43.2, 5.8)),
+        ("VI".into(), place("Nord", 43.9, 5.8)),
+        ("AU".into(), place("Centre", 43.55, 5.05)),
+    ]);
+    let hosts = vec![
+        json!({"businessSite":"ER","status":"ERROR","name":"PC-01"}),
+        json!({"businessSite":"SI","status":"TO-UPGRADE","name":"PC-02"}),
+        json!({"businessSite":"OK","status":"OK","reachable":true,"name":"PC-03"}),
+        json!({"businessSite":"AU","status":"OK","audit":"ERROR","reachable":true,"name":"PC-04"}),
+    ];
+    let mut state = State::default();
+    let view = state
+        .update(&json!({"op":"open"}), &hosts, &[], &places, "")
+        .unwrap();
+    let html = view["html"].as_str().unwrap();
+    let after = |text: &str, from: &str, to: &str| {
+        let start = text.find(from).unwrap() + from.len();
+        text[start..start + text[start..].find(to).unwrap()].to_owned()
+    };
+    // Le contour après son point de départ, puis la couleur.
+    let shape = |text: &str| {
+        let path = after(text, r#"<path d="M"#, r#"" fill"#);
+        (
+            path[path.find('m').unwrap()..].to_owned(),
+            after(text, r#"" fill=""#, "\""),
+        )
+    };
+    let legend = after(html, r#"<div class="geo-legend">"#, "</div>");
+    let keys = legend
+        .split("<span>")
+        .skip(1)
+        .map(|part| (after(part, "</svg>", "</span>"), shape(part)))
+        .collect::<BTreeMap<_, _>>();
+    assert_eq!(keys.len(), 5);
+    let outlines = keys.values().map(|(outline, _)| outline.as_str());
+    assert_eq!(outlines.collect::<HashSet<_>>().len(), 5);
+    for (code, key) in [
+        ("ER", "✕ Erreur"),
+        ("AU", "✕ Erreur"),
+        ("SI", "! Autre signal"),
+        ("OK", "✓ Aucun signal"),
+        ("VI", "○ Sans poste"),
+    ] {
+        let pin = after(
+            html,
+            &format!(r#"data-op="site" data-key="{code}"><title>"#),
+            "</g>",
+        );
+        let (sign, word) = key.split_once(' ').unwrap();
+        assert!(
+            after(&format!("|{pin}"), "|", "</title>").ends_with(word),
+            "{pin}"
+        );
+        assert!(pin.contains(&format!(">{sign} ")), "{pin}");
+        assert_eq!(shape(&pin), keys[key], "{code}");
+    }
+    // Sans coordonnées, la répartition donne le même mot.
+    let listed = State::default()
+        .update(&json!({"op":"open"}), &hosts, &[], &Places::new(), "")
+        .unwrap();
+    assert!(listed["html"]
+        .as_str()
+        .unwrap()
+        .contains("1 poste · ✕ Erreur</strong>"));
+}
+#[test]
 fn fiche_imprimee_dit_sur_combien_de_postes_porte_un_total() {
     let mut s = State::default();
     let p = sample();

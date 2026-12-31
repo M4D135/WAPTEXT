@@ -8,7 +8,7 @@
  const box=(css,...nodes)=>{const n=el('div',css);n.append(...nodes);return n};
  const id=(key,n)=>{n.id='rp'+key;return n};
  const run=(text,im,fn,css='outline')=>{const b=button(text,im,css,()=>{if(!locked())fn()});b.type='button';return b};
- const chip=(text,tone)=>{const n=el('span','tag wx-state',text);n.dataset.tone=tone;return n};
+ const chip=window.wxFormat.mark;
  const nameOf=h=>clean(h?.name)||clean(h?.fqdn),clock=at=>new Date(at).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});
  const can=key=>window.wxFeatures?.can(key)!==false;
  const LISTS={packages:'host',software:'software'};
