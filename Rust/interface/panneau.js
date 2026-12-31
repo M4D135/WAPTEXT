@@ -46,6 +46,9 @@
   return box
  }
 
+ // Un résultat arrive souvent sous l’écran. Sa carte devient visible, sauf si le technicien est allé ailleurs.
+ function raise(card){if(card?.offsetParent&&focusFree(card)){card.style.scrollMargin='12px';card.scrollIntoView({block:'nearest'})}}
+
  // Le serveur a fermé la session : les demandes WAPT le disent dans leur réponse.
  function closed(what,r){
   if(!['Api','Admin'].includes(what)||r.closed!==true&&r.data?.closed!==true)return false;
@@ -92,8 +95,7 @@
     const data=r.data||{},why=r.ok?text(data.error):text(r.error)||'Lecture interrompue.';
     if(why){warn(why+(p.data?' La lecture précédente reste affichée.':''));if(!asked.stopping)count(host,false);notice(why,asked.stopping?'warn':'error');return}
     put(data,host);count(host,!lost?.(data));
-    // Le résultat arrive sous la grille. S’il dépasse de l’écran, sa carte monte, sauf si le technicien est allé ailleurs.
-    if(card.offsetParent&&focusFree(card)&&card.getBoundingClientRect().bottom>$('main').getBoundingClientRect().bottom)card.scrollIntoView({block:'start'});
+    raise(card);
     // done(data) rend la phrase finale, ou [phrase, ton].
     const [said,tone]=[].concat(done?.(data)??[]);
     notice(text(data.message)||said||title+' · '+host+' · lecture terminée.',data.warning?'warn':tone||'ok')
@@ -176,6 +178,6 @@
   if(reason){b.disabled=true;b.title=b.dataset.why=reason}
   return b
  }
- window.wxPanneau=Object.freeze({add,open,deck,settle(f){settled=f;refresh()},facts,list,write,tried,closed,root,panels:()=>panels.map(p=>p.id),any:()=>panels.some(usable)});
+ window.wxPanneau=Object.freeze({add,open,deck,settle(f){settled=f;refresh()},facts,list,write,tried,closed,raise,root,panels:()=>panels.map(p=>p.id),any:()=>panels.some(usable)});
  moved()
 })();

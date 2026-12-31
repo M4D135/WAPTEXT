@@ -210,10 +210,7 @@
  window.wxMaintenance=Object.freeze({draw,boot,
   read(id,data,other){
    if(id==='Service')service=Date.now();else keep(slot(id,other),data);
-   draw();
-   // La liste lue arrive souvent sous l’écran. Sa carte monte, sauf si le technicien est allé ailleurs.
-   const card=id==='Service'?null:$(id==='Cache'?'cacheFiles':'logsFiles').closest('.card');
-   if(card?.offsetParent&&focusFree(card)&&card.getBoundingClientRect().bottom>$('main').getBoundingClientRect().bottom)card.scrollIntoView({block:'start'})
+   draw();if(id!=='Service')P.raise($(id==='Cache'?'cacheFiles':'logsFiles').closest('.card'))
   },
   // Une demande perdue a peut-être atteint le poste : son heure sert encore à comparer le démarrage.
   restarted(r,since){if(r.ok||r.effect==='uncertain')seen={since,back:r.data?.back||0};drawProof()}});

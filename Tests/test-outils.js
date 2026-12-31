@@ -67,6 +67,27 @@ const LOST={state:'unknown',text:'Accès WMI refusé',values:{}};
   assert.deepEqual(await page.locator('#pn-quickCheck .pn-aside button').allInnerTexts(),['Ouvrir le partage C$','Voir le relevé WAPT']);
   await t.click('[data-lire=quickCheck]');await t.answer('QuickCheck',check());await settle();assert(!/lectures Windows de suite/.test(await card('quickCheck')));
 
+  // Diagnostic du matériel : version du pilote par carte, écart entre postes du même modèle, heure de la lecture.
+  const heading=()=>page.locator('#at-diagnostic h3').last().innerText(),report=()=>page.locator('#at-diagnostic').innerText().then(v=>v.replace(/\s+/g,' '));
+  const hardware=async(name,graphics,text='Matériel\nProcesseur fictif')=>{
+   await page.evaluate(name=>{wxSource.selectTarget(wxSource.current().hosts.find(h=>h.fqdn===name));show('Toolbox')},name);
+   await t.click('#at-diagnostic-tab');await t.click('[data-kind=Materiel]');await t.answer('Diagnostic',text?{text,graphics}:{},text?{}:{ok:false,error:'Accès WMI refusé.'});await settle()
+  };
+  const C='pc-lab-0003.wxdemo.local',card3=(name,version)=>({name,version}),pilot=()=>page.locator('#at-diagnostic .pn-list tbody tr').evaluateAll(l=>l.map(r=>[...r.cells].map(c=>c.innerText.replace(/\s+/g,' ').trim())));
+  await hardware(A,{maker:'Atelier',model:'Station A',cards:[card3('Carte fictive X','31.0.1'),card3('Carte fictive Y','')]});
+  assert.deepEqual(await pilot(),[['Carte fictive X','31.0.1','–'],['Carte fictive Y','–','–']]);assert.match(await heading(),/Matériel · pc-lab-0001\.wxdemo\.local · Lu à 08:0\d$/);
+  await hardware(B,{maker:'atelier',model:'station a',cards:[card3('Carte fictive X','31.0.1')]});assert.match((await pilot())[0][2],/^Même version sur 1 autre poste$/);
+  await hardware(C,{maker:'Atelier',model:'Station A',cards:[card3('Carte fictive X','30.9.0')]});
+  assert.match((await pilot())[0][2],/^Écart PC-LAB-0001 · 31\.0\.1 · lu à 08:0\d PC-LAB-0002 · 31\.0\.1/i);await t.shot('pilote');
+  // Un autre modèle, ou un modèle inconnu, ne se compare pas.
+  await hardware(C,{maker:'Atelier',model:'Station B',cards:[card3('Carte fictive X','30.9.0')]});assert.equal((await pilot())[0][2],'–');
+  await hardware(C,{maker:'',model:'',cards:[card3('Carte fictive X','30.9.0')]});assert.equal((await pilot())[0][2],'–');
+  // L’heure vieillit à l’écran, puis trois échecs de suite proposent les autres chemins.
+  await page.clock.runFor(11*60000);assert.match(await heading(),/· ancien$/);
+  for(let i=0;i<3;i++)await hardware(C,null,'');
+  assert.match(await report(),/Accès WMI refusé\..*3 lectures Windows de suite ont échoué sur ce poste\./);
+  await page.locator('#at-diagnostic [data-view=Partage]').click();assert(await page.locator('#Partage').isVisible());assert.equal((await t.calls('Share')).length,0);
+
   // Protection : rien avant la demande. Une lecture manquante reste inconnue, jamais bonne.
   await open('protection',A);await settle();
   assert.match(await card('protection'),/Aucune protection lue/);assert.equal((await t.calls('Protection')).length,0);
@@ -135,7 +156,7 @@ const LOST={state:'unknown',text:'Accès WMI refusé',values:{}};
   await t.answer('wake',{cancelled:true},{ok:false,error:'Demande annulée. Rien n’a été envoyé.',effect:'none'});await settle();assert.equal(await line('wake'),'Dernier réveil demandé : –');
   await wake.click();await settle();const q=await decide('wake',WAKE,true);assert.deepEqual([q.uuid,q.revision,q.target],[uuid,1,A]);
   await t.answer('wake',{verified:false,message:'Réveil de PC-LAB-0001 demandé une fois. Le serveur ne dit pas si le poste a démarré.'},{effect:'uncertain'});await settle();
-  assert.match(await line('wake'),/^Dernier réveil demandé : À vérifier 08:0\d · Réveil de PC-LAB-0001 demandé une fois/);
+  assert.match(await line('wake'),/^Dernier réveil demandé : À vérifier 08:\d\d · Réveil de PC-LAB-0001 demandé une fois/);
   // Rien ne repart seul, même longtemps après. Relire lance deux lectures séparées.
   await page.clock.runFor(180000);assert.equal((await t.calls('wake')).length,2);
   await t.click('#wakeRead');await t.answer('Network',{DNS:'192.0.2.1',Ping:'4 ms',Warning:''});await t.answer('inventory',{},{ok:false,error:'Accès refusé par WAPT (403).'});await settle();
@@ -156,7 +177,7 @@ const LOST={state:'unknown',text:'Accès WMI refusé',values:{}};
   assert.match(await card('wuaScan'),/EN ATTENTE D’INSTALLATION 1/i);
   const scan=page.locator('#pn-wuaScan [data-write]');await scan.click();await settle();await decide('wuaScan',SCAN,true);
   await t.answer('wuaScan',{},{ok:false,error:'Votre compte n’a pas le droit de faire cette demande (403). Rien n’a été fait.',effect:'refused'});await settle();
-  assert.match(await line('wuaScan'),/^Dernière recherche demandée : – 08:0\d · Votre compte n’a pas le droit/);
+  assert.match(await line('wuaScan'),/^Dernière recherche demandée : – 08:\d\d · Votre compte n’a pas le droit/);
   await scan.click();await settle();await decide('wuaScan',SCAN,true);await t.answer('wuaScan',{},{ok:false,error:'PC-LAB-0001 n’a pas confirmé la demande. Relisez le poste avant toute nouvelle demande.',effect:'uncertain'});await settle();
   assert.match(await line('wuaScan'),/À vérifier/);assert.equal((await t.calls('wuaScan')).length,2);
   await t.shot('recherche');
@@ -193,7 +214,7 @@ const LOST={state:'unknown',text:'Accès WMI refusé',values:{}};
   await confirm(true,'PC-LAB-0001');await r.answer('removeHost',{verified:false,message:'La fiche de PC-LAB-0001 est toujours sur le serveur.'},{effect:'uncertain'});await pause();
   assert.match(await trace(),/À vérifier/);assert(await remove.isDisabled());assert.equal((await r.calls('removeHost')).length,2);
   await copy.click();await pause();await r.answer('HostCopy',{message:'Copie enregistrée et relue.'});await pause();
-  await confirm(true,'PC-LAB-0001');await r.answer('removeHost',{verified:true,message:'Fiche de PC-LAB-0001 retirée, relecture faite.'},{effect:'done'});await pause();
+  await confirm(true,'PC-LAB-0001');await r.answer('removeHost',{verified:true,message:'Fiche de PC-LAB-0001 retirée, relecture faite.'});await pause();assert.equal(await r.kind(),'ok');
   assert.match(await trace(),/Vérifié .*relecture faite/);assert(await remove.isDisabled());assert.match(await remove.getAttribute('data-why'),/déjà retirée/);
   await r.shot('retrait-3');await r.end();
 

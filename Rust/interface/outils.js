@@ -6,7 +6,7 @@
  document.head.append(el('style','',[
   '.pn .tag.bad{color:var(--danger);background:var(--wx-red,#ffe8ef)}#pn-quickCheck .pn-list{max-height:none}',
   '.pn .pn-line{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}',
-  '.pn .pn-list td small{display:block;color:var(--secondary)}',
+  '.pn-list td small{display:block;color:var(--secondary)}',
   '.pn .pn-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:9px}',
   '.pn .pn-cols ul{margin:4px 0 0;padding-left:18px}.pn .pn-cols h3{margin:0;font-size:13px}',
   '.pn .pn-cols>div{padding:10px 12px;border-radius:12px;background:var(--wx-soft)}'
@@ -83,12 +83,12 @@
  function graphics(host,g){
   if(!g||!Array.isArray(g.cards)||!g.cards.length)return null;
   const key=host.toLowerCase(),twins=clean(g.model)?[...seen].filter(([k,v])=>k!==key&&kind(v)===kind(g)).map(([,v])=>v):[];
-  seen.delete(key);seen.set(key,{...g,host,at:Date.now()});while(seen.size>200)seen.delete(seen.keys().next().value);
+  seen.delete(key);seen.set(key,{...g,host:record()?.name||host.split('.')[0],at:Date.now()});while(seen.size>200)seen.delete(seen.keys().next().value);
   const compare=card=>{
    const read=twins.flatMap(v=>v.cards.filter(c=>c.name===card.name&&c.version).map(c=>({host:v.host,at:v.at,version:c.version})));
    if(!card.version||!read.length)return '';
    const other=read.filter(c=>c.version!==card.version);
-   return other.length?pair(pill('warn','Écart'),...other.slice(0,5).map(c=>c.host.split('.')[0]+' · '+c.version+' · lu à '+hour(c.at))):pill('ok','Même version sur '+F.plural(read.length,'autre poste','autres postes'))
+   return other.length?pair(pill('warn','Écart'),...other.slice(0,5).map(c=>c.host+' · '+c.version+' · lu à '+hour(c.at))):pill('ok','Même version sur '+F.plural(read.length,'autre poste','autres postes'))
   };
   return P.list({caption:'Pilote graphique par carte',rows:g.cards,columns:[{title:'Carte graphique',cell:c=>c.name},{title:'Version du pilote',cell:c=>c.version},
    {title:'Postes du même modèle déjà lus',cell:compare}]})

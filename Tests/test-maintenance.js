@@ -147,6 +147,19 @@ const cache=(more={})=>({path:DIR,rows:PACKS.slice(0,3),count:3,bytes:6*GIO,olde
   // Une réponse perdue laisse le cache inconnu. Rien ne repart.
   await read(cache());await wipe(true);await t.answer('PurgeCache',{},{ok:false,error:'Liaison perdue. Relisez le cache.',effect:'uncertain'});await settle();
   assert.match(await purge.getAttribute('data-why'),/Analysez d’abord/);assert.equal((await t.calls('PurgeCache')).length,3);
+  // Déblocage : l’âge du relevé avance à l’écran et l’accord tombe après deux minutes, ou à la cinquième minute du relevé WAPT.
+  const age=()=>page.locator('#wxRepair .rp-metrics .rp-tile').nth(3).locator('strong').innerText(),agreed=page.locator('#repairVerified'),go=page.locator('#repairRestart');
+  const fresh=async seconds=>{
+   await t.click('#repairInventory');await t.answer('inventory',{uuid:UUID,queue:{state:'quiet',ageSeconds:seconds,message:'Aucune tâche au dernier relevé.'}});await settle();
+   await t.click('#repairService');await t.answer('Service',{state:'En cours d’exécution',mode:'Automatique',path:''});await settle();
+   assert(await agreed.isEnabled());await agreed.check();assert(await go.isEnabled())
+  };
+  await page.evaluate(name=>{const h=wxSource.current().hosts.find(h=>h.fqdn===name);wxGestes.of('host',h).find(g=>g.id==='repair').run(h)},A);
+  await fresh(30);await page.clock.runFor(61000);assert.equal(await age(),'1 min');assert(await agreed.isChecked());await t.shot('deblocage-frais');
+  await page.clock.runFor(60000);assert(!await agreed.isChecked());assert(await agreed.isDisabled());assert(await go.isDisabled());
+  assert.match(await t.text('#wxRepair'),/Relevé lu il y a plus de deux minutes\. Relisez la file\./);await t.shot('deblocage-vieux');
+  await fresh(250);await page.clock.runFor(52000);assert(!await agreed.isChecked());assert.match(await t.text('#wxRepair'),/Relevé WAPT de plus de cinq minutes\. Relisez la file\./);
+  assert.equal((await t.calls('RestartService')).length,0);await t.click('#repairClose');
   // Fonctions coupées : ni noms proposés, ni vérification de la file.
   await page.fill('#target','lab-00');assert(await page.isHidden('#tgList'));await to(A,'Service');await settle();assert(await page.isHidden('#svcQueue'));assert.match(await t.text('#svcNote'),/non vérifiée/);
   await t.end();

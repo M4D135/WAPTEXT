@@ -127,7 +127,7 @@
   return {
    clear(){root.hidden=true;pre.textContent='';note(error);extra.replaceChildren()},
    // L’heure de la lecture suit le titre. Un complément lisible se place sous le compte rendu.
-   more(at,...nodes){if(at)heading.append(' · ',window.wxFormat.readNode(at));extra.replaceChildren(...nodes.filter(Boolean))},
+   more(at,...nodes){if(at)heading.append(' · ',window.wxFormat.readNode(at));extra.replaceChildren(...nodes.filter(Boolean));window.wxPanneau.raise(root)},
    show(label,text,reason){heading.textContent=label;extra.replaceChildren();pre.textContent=text;pre.hidden=buttons.hidden=!text;
     note(error,reason,true);root.hidden=false;pre.scrollTop=0},
    // Un échec n’efface pas le compte rendu déjà affiché.
