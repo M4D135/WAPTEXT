@@ -309,7 +309,7 @@ pub(crate) fn account(request: &Value) -> Result<Notice> {
 }
 const UNKNOWN: &str = "Effet de cette opération inconnu. Confirmation refusée.";
 
-fn day(value: &str) -> Option<String> {
+pub(crate) fn day(value: &str) -> Option<String> {
     let mut parts = value.split('-');
     let (y, m, d) = (parts.next()?, parts.next()?, parts.next()?);
     (parts.next().is_none() && value.len() == 10).then(|| format!("{d}/{m}/{y}"))
