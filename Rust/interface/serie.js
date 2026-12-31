@@ -84,7 +84,7 @@
  const choice=(label,change)=>{const field=el('label','field'),s=el('select');s.onchange=()=>{change(s.value);forget()};field.append(el('span','',label),s);return s};
  const fill=(s,options,value)=>{s.replaceChildren(...options.map(([key,name])=>new Option(name,key)));s.value=value;s.parentElement.hidden=!options.length};
  const what=choice('Geste',v=>{mode=v}),which=choice('Service',v=>{service=v}),line=el('small');
- const look=act('Lire','scan','',read),go=P.write('Redémarrer','rotate',restart),rest=act('Garder les postes restants','list','outline',()=>{const over=treated;treated=[];drop(k=>over.includes(short(k.name)),'Déjà traités')});
+ const look=act('Lire','scan','',read),go=P.write('Relancer','rotate',restart),rest=act('Garder les postes restants','list','outline',()=>{const over=treated;treated=[];drop(k=>over.includes(short(k.name)),'Déjà traités')});
  look.id='serieRead';go.id='serieRestart';line.setAttribute('role','status');
 
  const pair=(label,help,tone='')=>{const n=el('div');n.append(el('span','tag'+(tone?' '+tone:''),label||'Inconnu'));if(help)n.append(el('small','',help));return n};
@@ -92,10 +92,10 @@
   if(!r)return 'Pas encore lu';
   if(r.state==='failed')return pair('Échec',r.text,'warn');
   if(r.state==='skipped')return pair('Non touché',r.text);
-  if(mode==='service')return pair(r.text,r.why||r.at&&'Relu à '+new Date(r.at).toLocaleTimeString('fr-FR'),r.why?'':'ok');
+  if(mode==='service')return pair(r.text,r.why||r.at&&'Relu à '+new Date(r.at).toLocaleTimeString('fr-FR')+(r.ready&&r.value==='Stopped'?', à démarrer':''),r.value==='Running'&&!r.why?'ok':'');
   const n=el('div'),ul=el('ul'),rows=list(r.sessions);
   for(const s of rows){const li=el('li','',[s.user,s.place].filter(Boolean).join(' · ')+' ');if(r.detail)li.append(window.wxPoste.state(s));ul.append(li)}
-  n.append(rows.length?ul:'Aucune session ouverte');if(r.warning)n.append(el('small','',r.warning));return n
+  n.append(rows.length?ul:window.wxPoste.seated(r));if(r.warning)n.append(el('small','',r.warning));return n
  }
  function draw(_,body){
   const services=Object.entries(SERVICES).filter(([key])=>can(key==='waptservice'?'restartService':'serviceChange'));
@@ -106,7 +106,7 @@
   const ready=kept.filter(k=>k.row?.ready).length,seen=kept.every(k=>k.row&&(k.row.state==='failed'||Object.hasOwn(k.row,'ready')));
   const why=!modes.length?'Ces gestes sont coupés dans Réglages.':!kept.length?'Cochez d’abord des postes dans Postes.':revision!==window.wxSource.current()?.revision?'Le relevé a changé. Reprenez la sélection.':'';
   set(look,mode==='sessions'?'Lire les sessions':'Lire l’état du service',why);
-  set(go,ready?'Redémarrer sur '+postes(ready)+'…':'Redémarrer le service…',why||(ready?'':seen?'Aucun service en marche à relancer.':'Lisez d’abord l’état du service.'));
+  set(go,ready?'Relancer sur '+postes(ready)+'…':'Relancer le service…',why||(ready?'':seen?'Aucun service à relancer.':'Lisez d’abord l’état du service.'));
   go.hidden=mode!=='service';rest.hidden=!treated.length;
   const top=el('div','between');
   top.append(el('strong','',kept.length||out.length?F.plural(kept.length,'poste retenu','postes retenus')+(out.length?' · '+F.plural(out.length,'exclu'):''):why),act('Reprendre la sélection','rotate','outline',()=>take(true)));
@@ -114,7 +114,7 @@
   if(why&&kept.length)body.append(el('div','note warning',why));
   if(kept.length)body.append(P.list({caption:'Postes retenus',rows:kept,columns:[{title:'Poste',cell:k=>k.name},{title:mode==='sessions'?'Sessions':SERVICES[service],cell:answer},
    {title:'',act:true,cell:k=>{const b=act('Retirer','','link',()=>drop(x=>x===k,'Retirés à la main'));b.setAttribute('aria-label','Retirer '+k.name);return b}}]}));
-  if(ready&&ready<kept.length)body.append(el('small','','Rien ne partira vers '+(kept.length-ready<2?'le poste':'les '+(kept.length-ready)+' postes')+' sans service lu en marche.'));
+  if(ready&&ready<kept.length)body.append(el('small','','Rien ne partira vers '+(kept.length-ready<2?'l’autre poste.':'les '+(kept.length-ready)+' autres postes.')));
   if(!out.length)return;
   const groups=new Map(),ul=el('ul','se-out');
   for(const o of out)groups.set(o.why,[...(groups.get(o.why)||[]),o.name]);

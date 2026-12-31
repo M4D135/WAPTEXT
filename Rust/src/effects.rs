@@ -496,19 +496,23 @@ pub(crate) fn host(request: &Value, movement: bool) -> Result<Notice> {
                 NO_RESTART,
             ],
         ),
-        "SeriesRestart" => notice(
-            [
-                "Le service est relancé sur ces postes, un par un, puis relu.",
-                "La série s’arrête au premier échec.",
-                "Un travail en cours dans ce service peut s’interrompre.",
-            ],
-            [
-                "Un poste dont l’état a changé depuis l’aperçu n’est pas touché.",
-                "Les postes écartés ne reçoivent rien.",
-                NO_RESTART,
-                START_MODE,
-            ],
-        ),
+        "SeriesRestart" => {
+            let seen = |state: &str| request["targets"].as_array().into_iter().flatten().any(|t| t["seen"] == state);
+            notice(
+                [
+                    "Le service est relancé sur ces postes, un par un, puis relu.",
+                    if seen("Stopped") { "Là où il est arrêté, il est seulement démarré." } else { "" },
+                    "La série s’arrête au premier échec.",
+                    if seen("Running") { "Un travail en cours dans ce service peut s’interrompre." } else { "" },
+                ],
+                [
+                    "Un poste dont l’état a changé depuis l’aperçu n’est pas touché.",
+                    "Les postes écartés ne reçoivent rien.",
+                    NO_RESTART,
+                    START_MODE,
+                ],
+            )
+        }
         _ => return Err(UNKNOWN.into()),
     })
 }

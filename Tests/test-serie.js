@@ -4,7 +4,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),{sta
 const fqdn=n=>'pc-lab-'+String(n).padStart(4,'0')+'.wxdemo.local';
 const AT=Date.parse('2026-10-12T08:01:00');
 const running=n=>({name:fqdn(n),at:AT,state:'done',service:'Spooler',value:'Running',text:'En cours',ready:true,why:''});
-const stopped=n=>({...running(n),value:'Stopped',text:'Arrêté',ready:false,why:'Service arrêté : une relance ne s’applique pas.'});
+const stopped=n=>({...running(n),value:'Stopped',text:'Arrêté'}),disabled=n=>({...stopped(n),ready:false,why:'Service désactivé. Son mode de démarrage est conservé.'});
 const failed=(n,text,more={})=>({name:fqdn(n),at:AT,state:'failed',text,...more});
 const done=n=>({name:fqdn(n),at:AT,state:'done',service:'Spooler',value:'Running',text:'Redémarrage confirmé'});
 const skipped=n=>({name:fqdn(n),at:AT,state:'skipped',text:'Série arrêtée avant ce poste, qui n’a pas été touché.'});
@@ -23,9 +23,12 @@ const skipped=n=>({name:fqdn(n),at:AT,state:'skipped',text:'Série arrêtée ava
   const open=async list=>{await page.evaluate(()=>show('Postes'));if(list)await check(list);await t.click('#machineSeries');await settle();assert.equal(await t.on(),'Toolbox')};
   const last=async name=>(await t.calls(name)).at(-1);
   const cut=async list=>{await page.evaluate(list=>window.dispatchEvent(new CustomEvent('wxPrefs',{detail:{disabled:list}})),list);await settle()};
-  const ask=async list=>{
-   const q=await t.asked('SeriesRestart',{challenge:String(list.length),question:'Redémarrer le service Impression sur '+list.length+' postes ? '+list.map(fqdn).join(', ')+'.',label:'Redémarrer un par un',
-    effects:['Le service est relancé sur ces postes, un par un, puis relu.','La série s’arrête au premier échec.'],untouched:['Les postes écartés ne reçoivent rien.']});
+  const ask=async(list,down=[])=>{
+   const names=l=>l.map(fqdn).join(', ')+'.';
+   const q=await t.asked('SeriesRestart',{challenge:String(list.length),label:'Relancer un par un',
+    question:'Relancer le service Impression sur '+list.length+' postes ? En marche, à redémarrer : '+names(list.filter(n=>!down.includes(n)))+(down.length?' Arrêté, à démarrer : '+names(down):''),
+    effects:['Le service est relancé sur ces postes, un par un, puis relu.',...(down.length?['Là où il est arrêté, il est seulement démarré.']:[]),'La série s’arrête au premier échec.','Un travail en cours dans ce service peut s’interrompre.'],
+    untouched:['Un poste dont l’état a changé depuis l’aperçu n’est pas touché.','Les postes écartés ne reçoivent rien.','Aucun redémarrage de Windows n’est demandé.','Le mode de démarrage du service n’est pas modifié.']});
    await settle();return q
   };
   await page.evaluate(()=>{window.gestes=[];addEventListener('wxWritten',e=>gestes.push(e.detail))});
@@ -54,28 +57,30 @@ const skipped=n=>({name:fqdn(n),at:AT,state:'skipped',text:'Série arrêtée ava
   let q=await last('SeriesStates');
   assert.deepEqual([q.service,q.targets],['Spooler',six.map(n=>({name:fqdn(n)}))]);
   assert.deepEqual(await page.evaluate(()=>[document.getElementById('pn-serie').inert,document.getElementById('Toolbox').inert]),[true,false]);
-  await t.progress('SeriesStates',{status:fqdn(7)+' : demande en cours…',stats:'3 / 6',canStop:true,rows:[running(1),stopped(2)]});await settle();
+  await t.progress('SeriesStates',{status:fqdn(7)+' : demande en cours…',stats:'3 / 6',canStop:true,rows:[running(1),disabled(2)]});await settle();
   assert.equal(await t.text('#pn-serie .actions>small'),'3 / 6 · '+fqdn(7)+' : demande en cours…');
-  assert.match((await table()).join('|'),/^En cours Relu à 08:01:00\|Arrêté Service arrêté[^|]+\|Pas encore lu\|/);
-  await t.answer('SeriesStates',{rows:[running(1),stopped(2),running(7),running(8),failed(9,'Accès refusé.'),running(10)],done:5,failed:1,skipped:0,message:'5 postes sur 6 traités, 1 en échec.'});await settle();
+  assert.match((await table()).join('|'),/^En cours Relu à 08:01:00\|Arrêté Service désactivé[^|]+\|Pas encore lu\|/);
+  await t.answer('SeriesStates',{rows:[running(1),disabled(2),running(7),running(8),failed(9,'Accès refusé.'),stopped(10)],done:5,failed:1,skipped:0,message:'5 postes sur 6 traités, 1 en échec.'});await settle();
   assert.equal(await cell(4,1),'Échec Accès refusé.');assert.equal(await t.kind(),'warn');
-  assert.equal(await t.text('#serieRestart'),'Redémarrer sur 4 postes…');assert.match(await t.text('#pn-serie'),/Rien ne partira vers les 2 postes sans service lu en marche/);
+  // Le service tombé d’une salle se relance aussi : il est démarré, et l’aperçu le distingue.
+  assert.equal(await cell(5,1),'Arrêté Relu à 08:01:00, à démarrer');assert.equal(await page.locator('#pn-serie .tag.ok').count(),3);
+  assert.equal(await t.text('#serieRestart'),'Relancer sur 4 postes…');assert.match(await t.text('#pn-serie'),/Rien ne partira vers les 2 autres postes\./);
   await t.shot('serie-apercu');
 
   // --- La question nomme les postes et demande leur nombre. Un nombre faux ne passe pas, annuler n’envoie rien.
-  await t.click('#serieRestart');await settle();q=await ask([1,7,8,10]);
-  assert.deepEqual(q.targets,[1,7,8,10].map(n=>({name:fqdn(n),seen:'Running'})));assert.equal(q.service,'Spooler');
+  await t.click('#serieRestart');await settle();q=await ask([1,7,8,10],[10]);
+  assert.deepEqual(q.targets,[1,7,8,10].map(n=>({name:fqdn(n),seen:n===10?'Stopped':'Running'})));assert.equal(q.service,'Spooler');
   assert.match(await t.text('#confirmGroupText'),/^Recopiez le nombre de postes$/i);
   await page.check('#confirmReviewed');assert(await page.isDisabled('#approve'));
   await page.fill('#confirmGroupInput','5');assert(await page.isDisabled('#approve'));
   await t.shot('serie-question');
   assert.equal((await t.decide(false)).approved,false);await settle();
   await t.answer('SeriesRestart',{},{ok:false,error:'Opération annulée.',effect:'none'});await settle();
-  assert.equal(await t.text('#serieRestart'),'Redémarrer sur 4 postes…');assert.equal(await cell(0,1),'En cours Relu à 08:01:00');
+  assert.equal(await t.text('#serieRestart'),'Relancer sur 4 postes…');assert.equal(await cell(0,1),'En cours Relu à 08:01:00');
   assert.deepEqual(await page.evaluate(()=>gestes),[]);
 
   // --- Échec au milieu : les suivants restent intacts, et chacun garde sa réponse.
-  await t.click('#serieRestart');await settle();await ask([1,7,8,10]);
+  await t.click('#serieRestart');await settle();await ask([1,7,8,10],[10]);
   q=await t.decide(true,'4');await settle();assert.deepEqual([q.approved,q.challenge],[true,'4']);
   await t.progress('SeriesRestart',{status:fqdn(7)+' : demande en cours…',stats:'2 / 4',canStop:true,rows:[done(1)]});await settle();
   assert.match(await cell(0,1),/^Redémarrage confirmé Relu à/);assert.match(await cell(2,1),/^En cours/);
@@ -91,26 +96,30 @@ const skipped=n=>({name:fqdn(n),at:AT,state:'skipped',text:'Série arrêtée ava
   assert.equal(await rows.count(),5);assert((await excluded()).includes('Déjà traités · 1 '+fqdn(1)));
 
   // --- Réponse perdue : résultat inconnu sur chaque poste demandé, aucun nouvel envoi.
-  await t.click('#serieRead');await t.answer('SeriesStates',{rows:[stopped(2),running(7),running(8),stopped(9),stopped(10)],done:5,failed:0,skipped:0,message:'5 postes sur 5 traités.'});await settle();
+  const two=[disabled(2),running(7),running(8),disabled(9),disabled(10)];
+  await t.click('#serieRead');await t.answer('SeriesStates',{rows:two,done:5,failed:0,skipped:0,message:'5 postes sur 5 traités.'});await settle();
   await t.click('#serieRestart');await settle();await ask([7,8]);await t.decide(true,'2');await settle();
   await t.answer('SeriesRestart',{},{ok:false,error:'Réponse perdue.',effect:'uncertain'});await settle();
   assert.deepEqual([await cell(1,1),await cell(2,1)],Array(2).fill('Échec Résultat inconnu. Relisez l’état du service.'));assert.match(await cell(0,1),/^Arrêté/);
   assert.equal((await t.calls('SeriesRestart')).length,3);assert(await page.isDisabled('#serieRestart'));
   // Un poste refusé avant tout envoi n’a reçu aucun geste.
   await page.evaluate(()=>gestes.splice(0));
-  await t.click('#serieRead');await t.answer('SeriesStates',{rows:[stopped(2),running(7),running(8),stopped(9),stopped(10)],done:5,failed:0,skipped:0,message:'5 postes sur 5 traités.'});await settle();
+  await t.click('#serieRead');await t.answer('SeriesStates',{rows:two,done:5,failed:0,skipped:0,message:'5 postes sur 5 traités.'});await settle();
   await t.click('#serieRestart');await settle();await ask([7,8]);await t.decide(true,'2');await settle();
   await t.answer('SeriesRestart',{rows:[failed(7,'L’état a changé.',{effect:'none'}),skipped(8)],done:0,failed:1,skipped:1,message:'0 poste sur 2 traité, 1 en échec, 1 non touché.',incomplete:true},{effect:'none'});await settle();
   assert.equal(await cell(1,1),'Échec L’état a changé.');assert.deepEqual(await page.evaluate(()=>gestes),[]);
+  await t.click('#serieRead');await t.answer('SeriesStates',{rows:[2,7,8,9,10].map(disabled),done:5,failed:0,skipped:0,message:'5 postes sur 5 traités.'});await settle();
+  assert.equal(await page.evaluate(()=>wxMessages.reason(document.querySelector('#serieRestart'))),'Aucun service à relancer.');
 
   // --- Sessions : la même lecture sur chaque poste, sans aucun bouton d’envoi.
   await page.selectOption('#pn-serie select >> nth=0','sessions');await settle();
   assert.equal(await page.locator('#pn-serie [data-write]:visible').count(),0);assert.equal(await cell(0,1),'Pas encore lu');
   await t.click('#serieRead');q=await last('SeriesSessions');assert.deepEqual(Object.keys(q).sort(),['action','rid','target','targets']);
-  await t.answer('SeriesSessions',{rows:[{name:fqdn(2),at:AT,state:'done',detail:true,text:'2 sessions ouvertes',sessions:[{user:'LABO\\demo2',place:'Écran du poste',state:'Active',disconnected:false},{user:'LABO\\demo7',place:'Bureau à distance',state:'Déconnectée',disconnected:true,left:2900}]},
-   {name:fqdn(7),at:AT,state:'done',detail:true,text:'Aucune session ouverte',sessions:[]},{name:fqdn(8),at:AT,state:'done',detail:false,warning:'Seules les personnes vues par Windows sont affichées.',sessions:[{user:'LABO\\demo8'}]},
-   failed(9,'Poste injoignable.'),failed(10,'Accès refusé.')],done:3,failed:2,skipped:0,message:'3 postes sur 5 traités, 2 en échec.'});await settle();
-  assert.deepEqual(await table(),['LABO\\demo2 · Écran du poste Active LABO\\demo7 · Bureau à distance Déconnectée depuis 2 jours','Aucune session ouverte','LABO\\demo8 Seules les personnes vues par Windows sont affichées.','Échec Poste injoignable.','Échec Accès refusé.']);
+  await t.answer('SeriesSessions',{rows:[{name:fqdn(2),at:AT,state:'done',detail:true,sessions:[{user:'LABO\\demo2',place:'Écran du poste',state:'Active',disconnected:false},{user:'LABO\\demo7',place:'Bureau à distance',state:'Déconnectée',disconnected:true,left:2900}]},
+   {name:fqdn(7),at:AT,state:'done',detail:true,sessions:[]},{name:fqdn(8),at:AT,state:'done',detail:false,warning:'Seules les personnes vues par Windows sont affichées.',sessions:[{user:'LABO\\demo8'}]},
+   {name:fqdn(9),at:AT,state:'done',detail:false,warning:'Détail refusé.',sessions:[]},failed(10,'Accès refusé.')],done:4,failed:1,skipped:0,message:'4 postes sur 5 traités, 1 en échec.'});await settle();
+  // Un poste qui refuse le détail ne se dit pas sans session.
+  assert.deepEqual(await table(),['LABO\\demo2 · Écran du poste Active LABO\\demo7 · Bureau à distance Déconnectée depuis 2 jours','Aucune session ouverte','LABO\\demo8 Seules les personnes vues par Windows sont affichées.','Aucune personne vue par Windows Détail refusé.','Échec Accès refusé.']);
   await t.shot('serie-sessions');
 
   // --- Sélection en partie masquée : les postes cachés sont écartés et nommés.
