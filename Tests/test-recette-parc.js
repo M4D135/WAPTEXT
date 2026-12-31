@@ -525,7 +525,15 @@ const scenarios={
   assert.match(await s.lire('#cgSaid'),/Modèle « Navigateur » chargé. Rien n’est envoyé/);
   assert.deepEqual([await page.locator('#wavePilot').inputValue(),await page.locator('#waveSize').inputValue(),await page.locator('#cgLimit').inputValue()],['3','4','10']);
   await s.vue('campagne-modele');
+  // Plage ouverte un seul jour, dans trois jours : rien ne se prépare d’ici là, et l’écran dit quand.
+  await page.locator('#cgTimed').check();
+  const ouvert=(new Date().getDay()+2)%7+1;
+  for(let j=1;j<8;j++)await page.locator('#cgDay'+j).setChecked(j===ouvert);
   await s.simuler();assert.match(await s.lire('#cart'),/2 \/ 2/);
+  await s.verifier();await s.relire();
+  assert.match(await s.lire('#cart-step'),/Hors plage horaire. Prochaine ouverture : /);
+  assert.equal(await page.locator('#cart-prepare').isDisabled(),true);
+  assert.equal(await page.locator('#cart-prepare').evaluate(b=>wxMessages.reason(b)),'Hors de la plage horaire choisie.');
   await s.apres(()=>page.locator('#cart-close').click());
   // Supprimer demande un accord.
   await page.locator('#cgDrop').click();await page.locator('#confirmReviewed').check();

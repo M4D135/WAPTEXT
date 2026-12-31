@@ -50,7 +50,7 @@
   Capabilities:'Contrôle du client WAPT non terminé',Deploy:'Contrôle avant envoi non terminé',CampaignPrepare:'Contrôle avant envoi non terminé',
   CampaignPreview:'Simulation de la campagne non terminée',CampaignKeep:'Campagne non gardée',CampaignRestore:'Reprise de la campagne non terminée',
   CampaignForget:'Campagne gardée non effacée',CampaignDecide:'Choix non enregistré',CampaignRetry:'Reprise du poste non terminée',
- PermissionsList:'Lecture des droits non terminée',
+  PermissionsList:'Lecture des droits non terminée',
   PermissionsPreview:'Contrôle avant modification non terminé',ImagingList:'Lecture de WADS non terminée',ImagingPrepare:'Contrôle avant envoi non terminé',
   KeptFleet:'Lecture du relevé gardé non terminée',LocalState:'Lecture des données gardées non terminée',
   CheckPersonal:'Contrôle du certificat non terminé',DiscoverTLS:'Recherche du serveur non terminée',LogsRead:'Lecture du journal non terminée',
