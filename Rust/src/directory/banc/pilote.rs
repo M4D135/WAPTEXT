@@ -1,13 +1,14 @@
-//! Pilote de la recette d’interface. `Tests/test-recette-ad.js` lance cet
-//! essai dans un processus à part et relie sa page à ces deux flux. Un message
-//! de la page suit les fonctions de la fenêtre livrée. Un ordre du banc prépare
-//! ou relit l’annuaire fictif, sans passer par la console.
+//! Pilote des recettes d’interface. `Tests/pilote-natif.js` lance cet essai dans
+//! un processus à part et relie sa page à ces deux flux. Un message de la page
+//! suit les fonctions de la fenêtre livrée. Un ordre du banc prépare ou relit
+//! l’annuaire et le serveur WAPT fictifs, sans passer par la console.
 use super::{
     annuaire::{self, Annuaire, Panne},
     domaine, fichiers, wldap,
 };
 use crate::{
     controller::{Arrets, Controller, Evenement, Moteur},
+    http::banc as wapt,
     Launch, END,
 };
 use serde_json::{json, Value};
@@ -64,6 +65,19 @@ fn constater(v: &Value) -> Value {
     })
 }
 fn ordre(v: &Value, moteur: &mut Moteur<'static>) -> Value {
+    match texte(v, "op") {
+        "wapt" => return wapt::pilote::ordre(v),
+        // Un serveur lent : les lectures demandées ensuite restent en vol.
+        "retenir" => {
+            moteur.retenir();
+            return Value::Null;
+        }
+        "reprendre" => {
+            moteur.reprendre();
+            return Value::Null;
+        }
+        _ => (),
+    }
     let console = moteur.console();
     match texte(v, "op") {
         "rouvrir" => *console = ouvrir(),
@@ -71,12 +85,14 @@ fn ordre(v: &Value, moteur: &mut Moteur<'static>) -> Value {
         "patienter" => {
             for _ in 0..v["minutes"].as_u64().expect("minutes") {
                 crate::clock::avancer(Duration::from_secs(60));
+                wapt::pilote::avancer();
                 console.expire();
             }
         }
         // Fenêtre fermée : le temps passe sans aucun contrôle.
         "avancer" => {
-            crate::clock::avancer(Duration::from_secs(60 * v["minutes"].as_u64().unwrap()))
+            crate::clock::avancer(Duration::from_secs(60 * v["minutes"].as_u64().unwrap()));
+            wapt::pilote::avancer();
         }
         // Ancienneté en minutes, puis poste appelant. Sans poste, un échec Kerberos.
         "verrouiller" => {
@@ -108,17 +124,18 @@ fn ordre(v: &Value, moteur: &mut Moteur<'static>) -> Value {
 }
 fn ouvrir() -> Controller<'static> {
     let args = Launch {
-        page: "Annuaire".into(),
+        page: std::env::var("WX_PAGE").unwrap_or_else(|_| "Annuaire".into()),
         ..Launch::default()
     };
     Controller::new(Path::new("."), args)
 }
 
 #[test]
-#[ignore = "lancé par Tests/test-recette-ad.js"]
+#[ignore = "lancé par Tests/pilote-natif.js"]
 fn piloter() {
     // Nom du poste fictif, dans ce seul processus.
     std::env::set_var("COMPUTERNAME", "LAB");
+    wapt::isoler();
     let arrets = Arc::new(Arrets::default());
     let (entree, file) = channel::<String>();
     let (vue, sorties) = channel::<String>();
@@ -143,6 +160,11 @@ fn piloter() {
         }
     });
     domaine::installer();
+    // Le serveur WAPT fictif et son client demandent un dossier portable d’essai.
+    if let Some(n) = std::env::var("WX_PARC").ok().and_then(|n| n.parse().ok()) {
+        let dossier = std::env::var_os("WX_TEST_PORTABLE").expect("dossier de l’essai");
+        wapt::pilote::preparer(n, Path::new(&dossier));
+    }
     // Les lectures restent dans ce fil, où vit l’annuaire fictif.
     let (mut moteur, fins) = Moteur::en_ligne(ouvrir(), arrets, vue);
     loop {

@@ -5,150 +5,25 @@
 // prise d’appel.
 // Le contrôleur Rust livré répond depuis un processus d’essai. Seuls l’annuaire
 // et Windows sont fictifs. L’état final se relit toujours hors de la console.
-const {spawn,spawnSync}=require('node:child_process');
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),assert=require('node:assert/strict');
-const {chromium}=require('playwright');
-const RUST=path.resolve(__dirname,'../Rust');
+const {fenetre,jouer}=require('./pilote-natif.js');
 const BASE='OU=990001-DEMO Exempleville,OU=Entreprise Test,DC=wxdemo,DC=local';
 const compte=(nom,unite='Accueil')=>'CN='+nom+',OU='+unite+',OU=Utilisateurs,'+BASE;
 const groupe=(nom,unite='Applications')=>'CN='+nom+',OU='+unite+',OU=Groupes,'+BASE;
 
-function source(){
- const packed=path.resolve(__dirname,'../DEMO00-WaptExternalTools/pack/WAPTEXT/Web/index.html');
- if(!process.env.WX_DEV&&!process.env.WX_DEV_ROOT&&fs.existsSync(packed))return fs.readFileSync(packed,'utf8');
- const read=file=>fs.readFileSync(path.join(process.env.WX_DEV_ROOT||RUST,file),'utf8');
- const manifest=read('src/bin/assembler.rs').match(/const MODULES:[^=]+=\s*&\[([\s\S]*?)\];/)[1];
- const scripts=[...manifest.matchAll(/"([a-z0-9_-]+)"/g)].map(m=>read('interface/'+m[1]+'.js')).join('\n');
- return read('interface/index.html').replace('/* NAVIGATION */',()=>read('interface/nav.css')).replace('</body>',()=>'<script>'+scripts+'</script></body>');
-}
-
-// Le programme d’essai de cargo test. WX_BANC donne son chemin, ou le fichier
-// des messages JSON de cargo quand la compilation a eu lieu dans une autre étape.
-function programme(){
- const donne=process.env.WX_BANC;let messages;
- // La CI compile dans une autre étape, avec les variables de Visual Studio.
- assert(donne||!process.env.CI,'WX_BANC absent. Transmettre le programme compilé par l’étape Rust.');
- if(donne&&!donne.endsWith('.json'))return donne;
- if(donne)messages=fs.readFileSync(donne,'utf8');
- else{
-  const run=spawnSync('cargo',['test','--locked','--lib','--no-run','--message-format=json'],{cwd:RUST,encoding:'utf8',maxBuffer:1<<28,stdio:['ignore','pipe','inherit']});
-  assert.equal(run.status,0,'Programme d’essai Rust indisponible. Lancez d’abord cargo test --locked.');
-  messages=run.stdout
- }
- return messages.split('\n').filter(Boolean).map(line=>JSON.parse(line)).filter(m=>m.executable&&m.profile?.test&&m.target.kind.includes('lib')).at(-1).executable
-}
-
-// Lancé sans cargo, le programme trouve le chargeur WebView2 dans le dossier livré.
-const CHEMIN=[path.resolve(__dirname,'../DEMO00-WaptExternalTools/pack/WAPTEXT'),process.env.PATH].join(path.delimiter);
-
-function pilote(bin){
- const child=spawn(bin,['directory::banc::pilote::piloter','--ignored','--exact','--nocapture'],{env:{...process.env,PATH:CHEMIN}});
- const attentes=[],journal=[];let vue=()=>{},reste='';
- child.stdout.setEncoding('utf8').on('data',texte=>{
-  const lignes=(reste+texte).split('\n');reste=lignes.pop();
-  for(const ligne of lignes){
-   if(ligne.startsWith('@vue '))vue(ligne.slice(5));
-   else if(ligne.startsWith('@banc '))attentes.shift().resolve(JSON.parse(ligne.slice(6)))
-  }
- });
- child.stderr.setEncoding('utf8').on('data',texte=>journal.push(texte));
- const fini=new Promise(resolve=>child.on('exit',code=>{
-  attentes.forEach(a=>a.reject(new Error('Pilote arrêté. '+journal.join(''))));resolve(code)
- }));
- return {
-  vers:texte=>child.stdin.write('@vue '+texte+'\n'),
-  ecoute:run=>{vue=run},
-  ordre:demande=>new Promise((resolve,reject)=>{attentes.push({resolve,reject});child.stdin.write('@banc '+JSON.stringify(demande)+'\n')}),
-  async fin(){child.stdin.end();assert.equal(await fini,0,journal.join(''))}
- }
-}
-const pont=()=>{
- const suivis=[];window.recus=0;window.partis=[];
- window.wxDire=texte=>{const data=JSON.parse(texte);suivis.forEach(run=>run({data}));recus++};
- window.chrome=window.chrome||{};
- window.chrome.webview={
-  addEventListener(event,run){if(event==='message')suivis.push(run)},
-  postMessage(message){
-   partis.push(message.action);
-   // Aucun serveur WAPT ici. Le relevé fictif donné au pilote se lit aussi dans la page.
-   if(message.action==='Api'&&window.parcFictif){
-    const base={server:'https://wapt.exemple.invalid',user:'technicien',savedUser:'technicien'},vu='2026-12-31T06:00:00';
-    const data=message.op==='probe'?base:message.op==='inventory'?{uuid:message.arg,text:'',tree:{wapt:{errors_count:2,running_tasks_count:0}},contact:vu,inventory:vu,queue:{state:'quiet',ageSeconds:240,message:'',packages:{}}}:{...base,...parcFictif};
-    return void setTimeout(()=>wxDire(JSON.stringify({action:'Api',ok:true,rid:message.rid,data})),5)
-   }
-   // Le presse-papiers du poste qui joue la recette n’est jamais modifié.
-   if(message.action!=='Copy')return void wxHote(JSON.stringify(message));
-   window.copie=message.text;
-   setTimeout(()=>wxDire(JSON.stringify({action:'Copy',ok:true,data:{message:'Copié dans le presse-papier.'}})),5)
-  }
- }
-};
-
-// La page n’accepte qu’un chemin Windows. Hors Windows, le banc lui en donne la forme.
-const forme=texte=>process.platform==='win32'?texte:texte.replace(/("exportReceipt":\{[^}]*"path":")\//,'$1C:/');
-
-async function fenetre(browser,bin,html){
- const hote=pilote(bin),erreurs=[];
- const context=await browser.newContext({viewport:{width:1366,height:900},locale:'fr-FR',permissions:['clipboard-read','clipboard-write']});
- const page=await context.newPage(),app=page.locator('#Annuaire'),dialogue=page.locator('#confirmDialog');
- page.setDefaultTimeout(20000);
- page.on('pageerror',error=>erreurs.push(error.message));
- await page.exposeFunction('wxHote',hote.vers);
- await page.addInitScript(pont);
- hote.ecoute(texte=>page.evaluate(texte=>wxDire(texte),forme(texte)).catch(()=>{}));
- const url='https://waptext.invalid/index.html';
- await page.route('**/*',r=>r.request().url()===url?r.fulfill({contentType:'text/html; charset=utf-8',body:html}):r.abort());
- const net=texte=>texte.replace(/\s+/g,' ').trim();
- const s={
-  page,app,dialogue,
-  banc:hote.ordre,
-  constat:(dn,attribut)=>hote.ordre({op:'constat',dn,attribut}),
-  photo:()=>hote.ordre({op:'photo'}),
-  ecritures:()=>hote.ordre({op:'ecritures'}),
-  bouton:nom=>app.getByRole('button',{name:nom,exact:true}),
-  op:nom=>app.locator('[data-op="'+nom+'"]').first(),
-  // Attendre la réponse native complète, comme l’opérateur.
-  async apres(run){
-   const avant=await page.evaluate(()=>recus);await run();
-   await page.waitForFunction(n=>recus>n&&!wxBusy(),avant)
-  },
-  // Déplier les rubriques fermées autour de la commande, puis cliquer.
-  async montrer(cible){
-   const bouton=typeof cible==='string'?s.bouton(cible).first():cible;
-   for(;;){
-    const ferme=await bouton.evaluate(n=>{
-     let bloc;
-     for(let p=n.parentElement;p;p=p.parentElement)if(p.matches('details:not([open])')&&!n.closest('summary'))bloc=p;
-     bloc?.querySelector('summary').setAttribute('data-recette','');return !!bloc
-    });
-    if(!ferme)return bouton;
-    const titre=page.locator('[data-recette]');
-    await titre.click();await titre.evaluate(n=>n.removeAttribute('data-recette'))
-   }
-  },
-  async clic(cible){const bouton=await s.montrer(cible);await s.apres(()=>bouton.click())},
-  statut:async()=>net(await page.locator('#status').textContent()),
-  // Texte visible à partir du dernier titre donné.
-  async bloc(titre,longueur=600){
-   const texte=net(await app.innerText()),debut=texte.toLowerCase().lastIndexOf(titre.toLowerCase());
-   assert(debut>=0,'bloc absent : '+titre);return texte.slice(debut,debut+longueur)
-  },
-  lire:async cible=>net(await (typeof cible==='string'?app.locator(cible).first():cible).innerText()),
-  async deplier(titre){
-   const bloc=app.locator('summary').filter({hasText:titre}).first();
-   if(!await bloc.evaluate(n=>n.parentElement.open))await bloc.click()
-  },
-  async ouvrir(){
-   await page.goto(url);
-   await page.waitForFunction(()=>recus>1&&!wxBusy());
-   await app.locator('[data-op=find]').first().waitFor()
-  },
+// Les gestes propres à l’annuaire, ajoutés à ceux de toute recette.
+async function annuaire(browser,commun){
+ const s=await fenetre(browser,{...commun,racine:'#Annuaire',pret:s=>s.app.locator('[data-op=find]').first().waitFor()});
+ const {page,app}=s;
+ return Object.assign(s,{
+  constat:(dn,attribut)=>s.banc({op:'constat',dn,attribut}),
+  photo:()=>s.banc({op:'photo'}),
   // Une fenêtre neuve sur le même annuaire, avec ces postes connus de WAPT.
   async parc(postes){
    const stamp='31/12/2026 08:00:00';
    await page.addInitScript(p=>{window.parcFictif=p},{revision:1,stamp,hosts:postes});
    // La page démarre sans relevé, comme le moteur. La session fictive s’ouvre ensuite.
-   await hote.ordre({op:'rouvrir'});await s.ouvrir();await hote.ordre({op:'parc',postes,revision:1});
+   await s.banc({op:'rouvrir'});await s.ouvrir();await s.banc({op:'parc',postes,revision:1});
    await page.evaluate(()=>{show('Postes');wxSource.hosts(()=>{})});await page.locator('#apiSubmit').click();
    await page.waitForFunction(n=>wxSource.current()?.hosts.length===n&&!wxBusy(),postes.length);
    await page.evaluate(()=>show('Annuaire'));await page.waitForFunction(()=>!wxBusy());await app.locator('[data-op=find]').first().waitFor()
@@ -168,23 +43,6 @@ async function fenetre(browser,bin,html){
    await s.clic(nom);
    await s.clic(s.op('detail'))
   },
-  // La question native, avec la case de lecture et le nom à recopier.
-  async question(cible){
-   await (await s.montrer(cible)).click();
-   await dialogue.waitFor();
-   return net(await dialogue.innerText())
-  },
-  async accepter(){
-   const oui=dialogue.locator('#approve');
-   assert(await oui.isDisabled(),'confirmation possible sans lecture');
-   await dialogue.locator('#confirmReviewed').check();
-   if(await dialogue.locator('#confirmGroupInput').isVisible()){
-    assert(await oui.isDisabled(),'confirmation possible sans recopie');
-    await dialogue.locator('#confirmGroupInput').fill(await dialogue.locator('#confirmGroupId').textContent())
-   }
-   await s.apres(()=>oui.click());
-   return s.statut()
-  },
   // Un profil du carnet, saisi dans la fenêtre de connexion.
   async connecter(user){
    await page.locator('#accessLogin').click();
@@ -199,21 +57,8 @@ async function fenetre(browser,bin,html){
    await page.locator('#accessSelect').selectOption('');
    await s.apres(()=>page.locator('#accessUse').click());
    await page.waitForFunction(()=>!wxBusy())
-  },
-  async coller(champ,texte){
-   await page.evaluate(texte=>navigator.clipboard.writeText(texte),texte);
-   await champ.focus();await page.keyboard.press('ControlOrMeta+V')
-  },
-  async refuser(){await s.apres(()=>dialogue.locator('#cancelConfirm').click());return s.statut()},
-  async vue(nom){if(process.env.WX_SCREENS)await page.screenshot({path:path.join(process.env.WX_SCREENS,'Recette-'+nom+'.png')})},
-  // Chaque parcours a déjà relevé ses propres écritures. Il n’en reste aucune.
-  async fermer(){
-   assert.deepEqual(await s.ecritures(),[],'écriture non constatée par le parcours');
-   await context.close();await hote.fin();assert.deepEqual(erreurs,[])
   }
- };
- await s.ouvrir();
- return s
+ })
 }
 
 // Clés modifiées entre deux photographies de l’annuaire, sans les compteurs.
@@ -882,20 +727,4 @@ async function dialogue(s,titre){
  await s.apres(()=>n.locator('#approve').click())
 }
 
-(async()=>{
- const choix=(process.env.WX_SCENARIO||Object.keys(scenarios).join()).split(','),nombre=choix.length;
- const bin=programme(),html=source();
- const browser=await chromium.launch({executablePath:process.env.CHROME||undefined,headless:true});
- const echecs=[];
- const suite=async()=>{
-  for(let nom;nom=choix.shift();){
-   const debut=Date.now();let s;
-   try{s=await fenetre(browser,bin,html);await scenarios[nom](s);await s.fermer();console.log(nom+' · '+(Date.now()-debut)+' ms')}
-   catch(error){echecs.push(nom);console.error(nom,error);if(s)await s.vue('echec-'+nom)}
-  }
- };
- try{await Promise.all(Array.from({length:Math.min(4,os.availableParallelism())},suite))}
- finally{await browser.close()}
- if(echecs.length)throw new Error('Scénarios en échec : '+echecs.join(', '));
- console.log('Recette AD · '+nombre+' scénario(s) joué(s) depuis l’interface sur données fictives.')
-})().catch(error=>{console.error(error);process.exit(1)});
+jouer('Recette AD',scenarios,annuaire).catch(error=>{console.error(error);process.exit(1)});
