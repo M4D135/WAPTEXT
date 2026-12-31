@@ -112,7 +112,7 @@ fn phase(action: &str) -> &'static str {
             "accounts"
         }
         "Laps" | "CopyLaps" | "ResetLaps" | "FindOU" | "Move" | "FindName" | "Rename" | "Names"
-        | "DirectoryCard" => "directory",
+        | "DirectoryCard" | "DirectoryAccount" => "directory",
         "Network" | "Ping" => "ping",
         "Restart" => "restart",
         "StartService" | "RestartService" | "Service" => "service",
@@ -317,6 +317,17 @@ impl<'a> Controller<'a> {
             // Le réglage décide des serveurs à lister, jamais la demande reçue.
             if matches!(string(&v["op"]), "probe" | "DiscoverTLS") {
                 v["servers"] = json!(!self.off("serverList"));
+            }
+        }
+        // Ctrl + K cherche des comptes sans la vue. Fiche et journal lui restent fermés.
+        if action == "DirectoryAccount" {
+            let op = string(&v["op"]);
+            let search = op == "find" && !self.off("quickAccounts");
+            if self.off("Annuaire")
+                || self.off("Appel") && !search
+                || op == "lockouts" && self.off("lockouts")
+            {
+                return Err("Fonction désactivée dans la configuration.".into());
             }
         }
         if action == "Studio"
@@ -758,6 +769,15 @@ impl<'a> Controller<'a> {
                 self.session.identity()?;
                 let request = ops::hardware_request(v, &self.session.hosts, self.session.revision)?;
                 self.directory.support(&request, false, stop, progress)
+            }
+            "DirectoryAccount" => {
+                crate::domenia::appel::run(v, &self.session.hosts, &mut |req| {
+                    if req["action"] == "DirectoryLockouts" {
+                        self.directory.lockouts(req, stop)
+                    } else {
+                        self.directory.browse(req, stop)
+                    }
+                })
             }
             #[cfg(windows)]
             "CreateHours" => crate::schedule::save(v),

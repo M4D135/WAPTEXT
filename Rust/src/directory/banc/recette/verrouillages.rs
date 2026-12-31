@@ -4,7 +4,8 @@ use super::*;
 
 const POSTE: &str = "P990001AA123001";
 fn poste(uuid: &str, nom: &str, domaine: &str, session: &str) -> Value {
-    let mut h = json!({"uuid":uuid,"name":nom,"fqdn":format!("{nom}.{domaine}"),"relationUsers":[]});
+    let mut h =
+        json!({"uuid":uuid,"name":nom,"fqdn":format!("{nom}.{domaine}"),"relationUsers":[]});
     if !session.is_empty() {
         h["relationUsers"] = json!([{"source":"connected","account":session,"stamp":"2026-12-30"}]);
     }
@@ -40,17 +41,38 @@ fn du_compte_verrouille_au_poste_puis_au_deverrouillage() {
     ];
     let (mut c, camille) = ouvrir(&evenements, parc);
     // Le verrouillage d’un autre compte sur le même contrôleur ne se mélange pas.
-    verrouiller(&technique("Sacha Démo"), &[(1, Some("P990001BB123001")), (2, None)]);
+    verrouiller(
+        &technique("Sacha Démo"),
+        &[(1, Some("P990001BB123001")), (2, None)],
+    );
     let bloc = origine(&mut c);
     assert!(bloc.starts_with("Verrouillages sur 24 h 2 "), "{bloc}");
-    assert!(bloc.contains("Échecs Kerberos dans les 5 min avant 3 "), "{bloc}");
-    assert!(bloc.contains(&format!("Dernier poste appelant {POSTE}.wxdemo.local")), "{bloc}");
-    assert!(bloc.contains("Relevée par WAPT sur ce poste le 2026-12-30."), "{bloc}");
-    assert!(bloc.contains("Relevée ailleurs · P990001AA123002.wxdemo.local"), "{bloc}");
-    assert!(!c.texte().contains("P990001BB123001"), "événement d’un autre compte");
+    assert!(
+        bloc.contains("Échecs Kerberos dans les 5 min avant 3 "),
+        "{bloc}"
+    );
+    assert!(
+        bloc.contains(&format!("Dernier poste appelant {POSTE}.wxdemo.local")),
+        "{bloc}"
+    );
+    assert!(
+        bloc.contains("Relevée par WAPT sur ce poste. Relevé du 2026-12-30."),
+        "{bloc}"
+    );
+    assert!(
+        bloc.contains("Relevée ailleurs · P990001AA123002.wxdemo.local"),
+        "{bloc}"
+    );
+    assert!(
+        !c.texte().contains("P990001BB123001"),
+        "événement d’un autre compte"
+    );
     assert!(c.page.contains(r#"data-host="0" data-view="Accueil""#));
     // Le bouton suit le diagnostic et garde sa propre confirmation.
-    let (avant, apres) = c.page.split_once("data-op=\"accountUnlock\"").expect("déverrouillage");
+    let (avant, apres) = c
+        .page
+        .split_once("data-op=\"accountUnlock\"")
+        .expect("déverrouillage");
     assert!(avant.contains("Dernier poste appelant") && !apres.contains("accountUnlock"));
     let question = c.demander(json!({"op":"accountUnlock"})).unwrap();
     assert!(crate::string(&question["question"]).contains("camille.exemple"));
@@ -67,7 +89,10 @@ fn un_homonyme_se_dit_et_aucun_poste_ne_s_ouvre() {
     let evenements = [(5, Some(POSTE))];
     for (parc, attendu) in [
         (
-            vec![poste("u-1", POSTE, "wxdemo.local", ""), poste("u-2", POSTE, "autre.local", "")],
+            vec![
+                poste("u-1", POSTE, "wxdemo.local", ""),
+                poste("u-2", POSTE, "autre.local", ""),
+            ],
             "2 postes répondent à ce nom dans le relevé.",
         ),
         // Le journal coupe les noms à quinze caractères.
@@ -79,10 +104,16 @@ fn un_homonyme_se_dit_et_aucun_poste_ne_s_ouvre() {
             "2 postes répondent à ce nom dans le relevé.",
         ),
         (
-            vec![poste("u-1", POSTE, "wxdemo.local", ""), poste("u-1", "AUTRE", "wxdemo.local", "")],
+            vec![
+                poste("u-1", POSTE, "wxdemo.local", ""),
+                poste("u-1", "AUTRE", "wxdemo.local", ""),
+            ],
             "Identité à vérifier dans le relevé WAPT.",
         ),
-        (vec![poste("u-2", "AUTRE", "wxdemo.local", "")], "Absent du relevé WAPT."),
+        (
+            vec![poste("u-2", "AUTRE", "wxdemo.local", "")],
+            "Absent du relevé WAPT.",
+        ),
         (vec![], "Chargez le parc WAPT pour retrouver ce poste."),
     ] {
         let (mut c, _) = ouvrir(&evenements, parc);
@@ -98,17 +129,32 @@ fn une_donnee_absente_ou_refusee_ne_vaut_jamais_zero() {
     let parc = vec![poste("u-1", POSTE, "wxdemo.local", "")];
     let (mut c, _) = ouvrir(&[(5, Some("-")), (60, Some(POSTE))], parc);
     let bloc = origine(&mut c);
-    assert!(bloc.contains(&format!("Dernier poste appelant {POSTE}")), "{bloc}");
-    assert!(bloc.contains("Le verrouillage le plus récent ne nomme aucun poste."), "{bloc}");
-    assert!(bloc.contains("Aucune session n’est communiquée dans ce relevé WAPT."), "{bloc}");
+    assert!(
+        bloc.contains(&format!("Dernier poste appelant {POSTE}")),
+        "{bloc}"
+    );
+    assert!(
+        bloc.contains("Le verrouillage le plus récent ne nomme aucun poste."),
+        "{bloc}"
+    );
+    assert!(
+        bloc.contains("Aucune session n’est communiquée dans ce relevé WAPT."),
+        "{bloc}"
+    );
     assert!(bloc.contains("dans les 5 min avant 0 "), "{bloc}");
     // Un journal refusé ne laisse ni ancien résultat ni conclusion.
     annuaire::avec(|a| a.controleurs[0].journal = None);
     c.voir(json!({"op":"lockouts"}));
     let page = c.texte();
-    assert!(page.contains("Lecture impossible. Émulateur PDC · srv-demo1.wxdemo.local"), "{page}");
+    assert!(
+        page.contains("Lecture impossible. Émulateur PDC · srv-demo1.wxdemo.local"),
+        "{page}"
+    );
     assert!(!page.contains("Dernier poste appelant") && !page.contains("Aucun verrouillage"));
-    assert!(c.page.contains("data-op=\"accountUnlock\""), "le compte reste verrouillé");
+    assert!(
+        c.page.contains("data-op=\"accountUnlock\""),
+        "le compte reste verrouillé"
+    );
 }
 
 #[test]
@@ -126,7 +172,9 @@ fn les_nombres_limites_sont_des_minimums() {
 fn chaque_controleur_garde_sa_derniere_connexion() {
     let (mut c, camille) = ouvrir(&[], vec![]);
     c.voir(json!({"op":"lockouts"}));
-    assert!(c.texte().contains("Aucun verrouillage visible sur ce contrôleur"));
+    assert!(c
+        .texte()
+        .contains("Aucun verrouillage visible sur ce contrôleur"));
     annuaire::avec(|a| {
         let hier = annuaire::filetime(crate::clock::utc() - time::Duration::days(1));
         a.poser(&camille, "lastLogon", &[&hier.to_string()]);
@@ -134,7 +182,10 @@ fn chaque_controleur_garde_sa_derniere_connexion() {
     });
     c.voir(json!({"op":"lastLogons"}));
     let bloc = c.bloc("Connexion la plus récente observée", 500);
-    assert!(bloc.contains("Session et PDC · srv-demo1.wxdemo.local"), "{bloc}");
+    assert!(
+        bloc.contains("Session et PDC · srv-demo1.wxdemo.local"),
+        "{bloc}"
+    );
     assert!(bloc.contains("Domaine · srv-demo2.wxdemo.local"), "{bloc}");
     assert!(
         bloc.contains("srv-demo3.wxdemo.local · Lecture indisponible ou identité non confirmée"),

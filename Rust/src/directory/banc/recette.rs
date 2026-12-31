@@ -7,6 +7,7 @@ use serde_json::{json, Value};
 use std::time::Duration;
 
 mod appartenances;
+mod appel;
 mod attributs;
 mod controleurs;
 mod creation;

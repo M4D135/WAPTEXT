@@ -17,6 +17,9 @@ pub(super) fn target(dn: &str) -> Option<(String, &str)> {
     if !kind.eq_ignore_ascii_case("cn") {
         return None;
     }
+    Some((decoded(raw)?, parent))
+}
+fn decoded(raw: &str) -> Option<String> {
     let mut name = Vec::new();
     let mut bytes = raw.bytes();
     while let Some(b) = bytes.next() {
@@ -41,7 +44,20 @@ pub(super) fn target(dn: &str) -> Option<(String, &str)> {
     {
         return None;
     }
-    Some((term, parent))
+    Some(term)
+}
+/// Rangement lisible d’un objet, de l’unité la plus haute à la plus proche.
+pub(super) fn unit(dn: &str) -> String {
+    let scope = &crate::enterprise::active().scope;
+    let mut names = Vec::new();
+    let mut path = crate::directory::split_dn(dn);
+    while let Some((_, unit)) = path.filter(|(_, unit)| !unit.eq_ignore_ascii_case(scope)) {
+        path = crate::directory::split_dn(unit);
+        let name = path.and_then(|(rdn, _)| rdn.split_once('=')).and_then(|(_, raw)| decoded(raw));
+        names.extend(name);
+    }
+    names.reverse();
+    names.join(" › ")
 }
 
 fn dns(value: &str) -> String {

@@ -32,7 +32,7 @@ pub(crate) const WAPT: &[&str] = &[
     "software",
     "updates",
 ];
-/// Actions qui lisent un poste ou la fiche d’un ordinateur.
+/// Actions qui lisent un poste, sa fiche d’annuaire ou un compte pendant un appel.
 pub(crate) const POSTE: &[&str] = &[
     "Network",
     "Ping",
@@ -43,6 +43,7 @@ pub(crate) const POSTE: &[&str] = &[
     "Diagnostic",
     "LiveHardware",
     "DirectoryCard",
+    "DirectoryAccount",
 ];
 /// Écritures de l’annuaire. Chacune ouvre une confirmation.
 pub(crate) const CONFIRMATIONS: &[&str] = &[

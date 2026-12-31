@@ -1,6 +1,7 @@
 'use strict';
 // Les onze scénarios AD de docs/ANNUAIRE.md, joués au clic dans la vraie page,
-// puis la lecture seule et le masquage de l’écran sur une écriture préparée.
+// puis la lecture seule, le masquage de l’écran sur une écriture préparée et le
+// chemin d’un compte verrouillé jusqu’au poste en cause.
 // Le contrôleur Rust livré répond depuis un processus d’essai. Seuls l’annuaire
 // et Windows sont fictifs. L’état final se relit toujours hors de la console.
 const {spawn,spawnSync}=require('node:child_process');
@@ -67,6 +68,11 @@ const pont=()=>{
  window.chrome.webview={
   addEventListener(event,run){if(event==='message')suivis.push(run)},
   postMessage(message){
+   // Aucun serveur WAPT ici. Le relevé fictif donné au pilote se lit aussi dans la page.
+   if(message.action==='Api'&&window.parcFictif){
+    const base={server:'https://wapt.exemple.invalid',user:'technicien',savedUser:'technicien'},data=message.op==='probe'?base:{...base,...parcFictif};
+    return void setTimeout(()=>wxDire(JSON.stringify({action:'Api',ok:true,rid:message.rid,data})),5)
+   }
    // Le presse-papiers du poste qui joue la recette n’est jamais modifié.
    if(message.action!=='Copy')return void wxHote(JSON.stringify(message));
    window.copie=message.text;
@@ -133,6 +139,13 @@ async function fenetre(browser,bin,html){
    await page.goto(url);
    await page.waitForFunction(()=>recus>1&&!wxBusy());
    await app.locator('[data-op=find]').first().waitFor()
+  },
+  // Une fenêtre neuve sur le même annuaire, avec ces postes connus de WAPT.
+  async parc(postes){
+   const stamp='31/12/2026 08:00:00';
+   await page.addInitScript(p=>{window.parcFictif=p},{revision:1,stamp,hosts:postes});
+   await hote.ordre({op:'rouvrir'});await hote.ordre({op:'parc',postes,revision:1});
+   await s.ouvrir();await page.waitForFunction(n=>wxSource.current()?.hosts.length===n&&!wxBusy(),postes.length)
   },
   async unite(...chemin){
    if(await s.bouton('Charger les sous-unités').count())await s.clic('Charger les sous-unités');
@@ -695,8 +708,42 @@ const scenarios={
   await page.locator('#approve').click();await masquer();await page.waitForFunction(()=>!wxBusy());await reprendre();
   assert.match(await s.statut(),/Modification vérifiée sur le contrôleur d’écriture/);
   assert.deepEqual(ecarts(avant,await s.photo()),['CN=Dominique Essai userAccountControl']);assert.equal((await s.ecritures()).length,1);
+ },
+
+ // Du compte verrouillé au poste en cause, puis le déverrouillage depuis le diagnostic.
+ async verrouillage(s){
+  const {page}=s,cible=compte('Camille Exemple'),nom='P990001AA123001',session='WXDEMO\\camille.exemple';
+  await s.banc({op:'verrouiller',dn:cible,evenements:[[2,nom],[3],[4],[90,nom]]});
+  const constat=async()=>{
+   await s.fiche(['Utilisateurs','Accueil'],'Camille Exemple');await s.clic('Lire les verrouillages récents');
+   return s.lire('.ad-origin')
+  };
+  await s.parc([releve(1,nom,'wxdemo.local',session),releve(2,'P990001AA123002')]);
+  let lu=await constat();
+  assert.match(lu,/Verrouillages sur 24 h 2 /i);assert.match(lu,/5 min avant 2 /i);
+  assert.match(lu,/Dernier poste appelant P990001AA123001\.wxdemo\.local/i);assert.match(lu,/Relevée par WAPT sur ce poste/);
+  await s.vue('verrouillage');
+  // Le poste s’ouvre dans WAPT, puis la fiche AD se retrouve telle quelle.
+  await s.app.locator('.ad-origin button[data-host]').click();
+  await page.waitForFunction(()=>document.body.dataset.page==='Accueil'&&!wxBusy());
+  assert.match(await page.locator('#target').inputValue(),/^P990001AA123001/);
+  await page.evaluate(()=>show('Annuaire'));await page.waitForFunction(()=>!wxBusy());
+  assert.equal(await s.lire('.ad-origin'),lu);
+  await s.question('Déverrouiller le compte utilisateur');await s.refuser();
+  assert.deepEqual(await s.ecritures(),[]);
+  // Deux postes répondent à ce nom : il se dit, rien ne s’ouvre.
+  await s.parc([releve(1,nom),releve(2,nom,'autre.local')]);
+  lu=await constat();
+  assert.match(lu,/2 postes répondent à ce nom dans le relevé/);assert.equal(await s.app.locator('.ad-origin button').count(),0);
+  await s.vue('verrouillage-homonyme');
+  assert.match(await s.question('Déverrouiller le compte utilisateur'),/camille\.exemple/);await s.accepter();
+  assert.deepEqual(await s.constat(cible,'lockoutTime'),['0']);assert.equal((await s.ecritures()).length,1);
  }
 };
+// Un poste du relevé WAPT fictif, avec la session que WAPT y a vue.
+const releve=(numero,nom,domaine='wxdemo.local',session='')=>({name:nom,fqdn:nom+'.'+domaine,uuid:'00000000-0000-4000-8000-'+String(numero).padStart(12,'0'),
+ site:'990_AA',status:'OK',reachable:'OK',version:'2.6.1',contact:'2026-12-31T07:50:00',inventory:'2026-12-31T06:00:00',user:session,
+ relationUsers:session?[{source:'connected',account:session,login:session.split('\\').pop(),stamp:'2026-12-31'}]:[]});
 // Une question simple de la page, sans lecture à cocher ni nom à recopier.
 async function dialogue(s,titre){
  const n=s.page.locator('#confirmDialog');await n.waitFor();assert((await n.innerText()).includes(titre));

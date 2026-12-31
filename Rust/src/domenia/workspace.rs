@@ -241,17 +241,12 @@ impl State {
         {
             return Ok("Identité du groupe non confirmée. Recherchez le nom dans son unité et contrôlez le résultat avant toute autre intervention.".into());
         }
-        let request = json!({"action":"DirectoryBrowse","op":"identity","id":r["id"],"kind":kind});
-        let old = self.branch;
-        self.branch = 0;
-        if let Err(e) = self.search(request, query, false, None) {
-            self.branch = old;
+        if let Err(e) = self.identify(kind, &r["id"], query) {
             if matches!(field(r, "operation"), "groupDelete" | "leafDelete") {
                 return Ok("Objet non retrouvé ou invisible. Une absence ne suffit pas à confirmer une suppression. Reçu inchangé.".into());
             }
             return Err(e);
         }
-        self.preview = Some(0);
         if self.details(query).is_err() {
             return Ok(
                 "Objet retrouvé, fiche indisponible. Reçu inchangé, aucune opération relancée."

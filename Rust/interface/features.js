@@ -30,6 +30,11 @@
  const controls=[
   ['Interface','motion','Animations'],
   ['Interface','quick','Recherche rapide et Ctrl + K','#finder'],
+  // Ctrl + K cherche des comptes et des groupes même sans la prise d’appel. Rust suit la même règle.
+  ['Interface','quickAccounts','Comptes et groupes de l’annuaire dans Ctrl + K'],
+  ['Interface','quickVerbs','Verbes et gestes dans Ctrl + K'],
+  ['Interface','quickRecent','Postes ouverts et recherches récentes dans Ctrl + K'],
+  ['Interface','links','Liens vers un poste, une recherche ou une fiche','[data-command=link]','Link'],
   ['Interface','recent','Vues récentes et retour','#navBack'],
   ['Interface','theme','Choix du thème','#wxTheme'],
   ['Interface','hints','Aide des écrans','#toggleHint,#subtitle'],
@@ -310,6 +315,7 @@
     if([...marked].some(b=>b.dataset.op===op&&b.dataset.key===params.form?.key))return deny()
    }
   }
+  if(action==='DirectoryAccount'&&(!can('Annuaire')||!can('Appel')&&(op!=='find'||!can('quickAccounts'))||op==='lockouts'&&!can('lockouts')))return deny();
   const key=op?commands.get(action+'.'+op):commands.get(action);
   if(!can(key))return deny();
   for(const [id,names] of Object.entries(nativePages))if(!can(id)&&names.split(' ').includes(action))return deny();

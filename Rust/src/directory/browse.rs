@@ -3,6 +3,7 @@
 use super::{active, split_dn, Result, Value};
 mod filter;
 pub(super) mod identifiers;
+pub(super) mod lookup;
 pub(crate) use filter::{validate_ldap_filter, LDAP_ATTRIBUTES};
 
 pub(super) const CANCELLED: &str = "Consultation de l’annuaire interrompue.";
@@ -131,6 +132,21 @@ pub(super) fn object_guid(value: &str) -> Result<[u8; 16]> {
     Ok(bytes)
 }
 
+/// Valeur de filtre sans joker ni parenthèse active.
+fn literal(value: &str) -> String {
+    let mut term = String::with_capacity(value.len());
+    for c in value.chars() {
+        match c {
+            '*' => term.push_str(r"\2a"),
+            '(' => term.push_str(r"\28"),
+            ')' => term.push_str(r"\29"),
+            '\\' => term.push_str(r"\5c"),
+            _ => term.push(c),
+        }
+    }
+    term
+}
+
 #[derive(Debug)]
 pub(super) struct Request {
     pub(super) base: String,
@@ -148,6 +164,8 @@ pub(super) struct Request {
     exact_dn: Option<String>,
     query: String,
     prefix: bool,
+    /// Recherche d’une personne ou d’un groupe d’après ce qui se dit au téléphone.
+    pub(super) lookup: bool,
 }
 impl Request {
     pub(super) fn parse(v: &Value) -> Result<Self> {
@@ -178,6 +196,7 @@ impl Request {
             "identity" if o.len() == 4 => &["kind", "id"],
             "detail" => &["dn", "kind", "id"],
             "nestedGroups" => &["dn", "kind", "id", "key", "explain", "compare"],
+            "lookup" => &["kind", "query", "near"],
             _ => return Err(BAD.into()),
         };
         if o.keys().any(|k| {
@@ -186,7 +205,10 @@ impl Request {
             return Err(BAD.into());
         }
         let detail = matches!(op, "detail" | "nestedGroups");
-        let ldap = if o.contains_key("ldap") {
+        let lookup = op == "lookup";
+        let ldap = if lookup {
+            Some(lookup::filter(string("query")?, boolean("near")?)?)
+        } else if o.contains_key("ldap") {
             // Pas de valeur implicite pour le périmètre d’un filtre avancé.
             if o.contains_key("target") || !o.contains_key("base") || !o.contains_key("recursive") {
                 return Err(BAD.into());
@@ -214,8 +236,11 @@ impl Request {
         let kind = if op == "tree" {
             Kind::Branch
         } else {
-            Kind::parse(string("kind")?, detail || identity.is_some())?
+            Kind::parse(string("kind")?, detail || lookup || identity.is_some())?
         };
+        if lookup && kind == Kind::Computer {
+            return Err(BAD.into());
+        }
         let nested = if op == "nestedGroups" {
             Some(match string("key")? {
                 "groups" => Direction::Groups,
@@ -252,10 +277,11 @@ impl Request {
         {
             return Err(BAD.into());
         }
-        let raw = string("query")?;
+        // La saisie d’une recherche de personne est déjà dans son filtre.
+        let raw = if lookup { "" } else { string("query")? };
         let query = raw.trim();
         let prefix = boolean("prefix")?;
-        let recursive = identity.is_some() || boolean("recursive")?;
+        let recursive = identity.is_some() || lookup || boolean("recursive")?;
         let exact_dn = identifiers::exact_dn(raw, base, prefix, recursive)?;
         if exact_dn.is_none()
             && !raw.is_empty()
@@ -283,6 +309,7 @@ impl Request {
             exact_dn: exact_dn.map(str::to_owned),
             query: query.to_owned(),
             prefix,
+            lookup,
         })
     }
 
@@ -307,16 +334,7 @@ impl Request {
         }
         // L’utilisateur ne fournit que des valeurs littérales. Seule la
         // case « commence par » peut introduire un joker dans l’expression.
-        let mut term = String::new();
-        for c in self.query.chars() {
-            match c {
-                '*' => term.push_str(r"\2a"),
-                '(' => term.push_str(r"\28"),
-                ')' => term.push_str(r"\29"),
-                '\\' => term.push_str(r"\5c"),
-                _ => term.push(c),
-            }
-        }
+        let mut term = literal(&self.query);
         if self.prefix {
             term.push('*');
         }

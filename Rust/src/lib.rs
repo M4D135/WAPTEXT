@@ -76,6 +76,7 @@ const TOOLS: &[&str] = &[
     "deploiement",
     "wads",
     "acl",
+    "Appel",
     "Parc",
     "Supervision",
     "Postes",
@@ -281,7 +282,7 @@ fn route(raw: &str) -> Route {
         | "CopyLaps" | "Fleet" | "Names" | "Network" | "Ping" | "Service" | "StartService"
         | "RestartService" | "Cache" | "Journaux" | "OpenLogs" | "OpenCache" | "Share" | "Laps"
         | "FindOU" | "Move" | "FindName" | "Rename" | "Restart" | "Diagnostic" | "Decision"
-        | "ResetLaps" | "DirectoryCard" | "Studio" | "ReadOnly" | "Mask" => (),
+        | "ResetLaps" | "DirectoryCard" | "DirectoryAccount" | "Studio" | "ReadOnly" | "Mask" => (),
         _ => return reject(op, "Action indisponible."),
     }
     Route::Native(v)

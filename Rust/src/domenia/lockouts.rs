@@ -12,6 +12,7 @@ const WINDOWS: [(u64, &str); 4] = [
     (7, "7 jours"),
     (30, "30 jours"),
 ];
+const UNNAMED: &str = "Le verrouillage le plus récent ne nomme aucun poste.";
 /// Autres postes nommés quand le compte a plusieurs sessions relevées.
 const SESSIONS: usize = 3;
 
@@ -33,32 +34,12 @@ impl State {
         };
         let user = self.lockout_user().ok_or(NEED_USER)?;
         let detail = self.detail.as_mut().ok_or(NEED_USER)?;
-        let mut query = json!({"action":"DirectoryLockouts","id":user["id"],
-            "dn":user["dn"],"account":user["account"]});
-        if days != 1 {
-            query["days"] = json!(days);
-        }
         detail["recentLockouts"] = Value::Null;
         // Un refus remplace le relevé précédent. Il ne vaut jamais résultat vide.
-        let mut result = match read(&query) {
-            Ok(raw) => {
-                if raw["id"] != user["id"]
-                    || field(&raw, "source").is_empty()
-                    || raw.get("days").is_some_and(|d| d.as_u64() != Some(days))
-                    || raw.get("pdc").is_some_and(|v| !v.is_boolean())
-                    || !raw["limited"].is_boolean()
-                    || !raw["rows"].as_array().is_some_and(|rows| {
-                        rows.len() <= 20
-                            && rows
-                                .iter()
-                                .all(|r| !field(r, "when").is_empty() && r["caller"].is_string())
-                    })
-                {
-                    return Err(INVALID.into());
-                }
-                raw
-            }
+        let mut result = match events(&user, days, read) {
+            Err(reason) if reason == INVALID => return Err(reason),
             Err(reason) => json!({"error":reason}),
+            Ok(raw) => raw,
         };
         result["readAt"] = json!(stamp());
         result["days"] = json!(days);
@@ -124,22 +105,68 @@ impl State {
     }
 }
 
-/// Un nom du journal ouvre un poste seulement s’il en désigne un seul.
-fn caller(out: &mut String, index: &Index, name: &str) {
-    match index.origin(name) {
-        Origin::Host(i) => host(out, index, i),
-        _ => out.push_str(&e(name)),
+pub(super) fn period(days: u64) -> Option<&'static str> {
+    WINDOWS.iter().find(|(d, _)| *d == days).map(|pair| pair.1)
+}
+/// Journal d’un seul compte. Une réponse qui parle d’un autre est écartée.
+pub(super) fn events(user: &Value, days: u64, read: &mut Read) -> Data {
+    let mut query = json!({"action":"DirectoryLockouts","id":user["id"],
+        "dn":user["dn"],"account":user["account"]});
+    if days != 1 {
+        query["days"] = json!(days);
+    }
+    let raw = read(&query)?;
+    if raw["id"] != user["id"]
+        || field(&raw, "source").is_empty()
+        || raw.get("days").is_some_and(|d| d.as_u64() != Some(days))
+        || raw.get("pdc").is_some_and(|v| !v.is_boolean())
+        || !raw["limited"].is_boolean()
+        || !raw["rows"].as_array().is_some_and(|rows| {
+            rows.len() <= 20
+                && rows
+                    .iter()
+                    .all(|r| !field(r, "when").is_empty() && r["caller"].is_string())
+        })
+    {
+        return Err(INVALID.into());
+    }
+    Ok(raw)
+}
+pub(super) fn source(audit: &Value) -> String {
+    let role = match audit["pdc"].as_bool() {
+        Some(true) => "Émulateur PDC",
+        Some(false) => "PDC non identifié, repli sur le contrôleur de session",
+        None => "Contrôleur",
+    };
+    format!("{role} · {}", field(audit, "source"))
+}
+/// Ce qui manque au relevé et empêche de conclure sur un nombre.
+pub(super) fn notes(audit: &Value) -> Vec<&'static str> {
+    if audit["failureUnavailable"] == true || audit["timedOut"] == true {
+        vec!["Lecture complémentaire indisponible ou interrompue. Résultat partiel."]
+    } else if audit["failureLimited"] == true {
+        vec!["Historique limité aux 100 derniers échecs Kerberos. Les nombres sont des minimums."]
+    } else {
+        vec![]
     }
 }
-/// Ce que le dernier verrouillage permet de dire du poste fautif.
-fn origin(out: &mut String, index: &Index, row: &Value, rows: &[Value]) {
-    out.push_str("<div><dt>Dernier poste appelant</dt><dd>");
-    let named = rows.iter().position(|r| !field(r, "caller").is_empty());
+
+/// Ce que le journal permet de dire du poste fautif. La fiche et la prise d’appel
+/// montrent ce même constat. `None` : aucun verrouillage dans la période lue.
+pub(super) fn synthesis(index: &Index, login: &str, audit: &Value) -> Option<Value> {
+    let rows = audit["rows"].as_array().filter(|rows| !rows.is_empty())?;
+    let least = |partial: &Value| if *partial == true { "Au moins " } else { "" };
+    let before = match rows[0]["preauth"].as_u64() {
+        Some(n) => format!("{}{n}", least(&audit["failureLimited"])),
+        None => "Inconnus".into(),
+    };
+    let mut out = json!({"count":format!("{}{}", least(&audit["limited"]), rows.len()),
+        "when":field(&rows[0], "when"),"before":before,
+        "caller":"","callerAt":"","host":null,"note":"","session":"","sessionAt":"","elsewhere":[]});
     let mut found = None;
-    if let Some(at) = named {
+    if let Some(at) = rows.iter().position(|r| !field(r, "caller").is_empty()) {
         let name = field(&rows[at], "caller");
-        let origin = index.origin(name);
-        let note = match origin {
+        let note = match index.origin(name) {
             Origin::Host(i) => {
                 found = Some(i);
                 String::new()
@@ -153,73 +180,93 @@ fn origin(out: &mut String, index: &Index, row: &Value, rows: &[Value]) {
             }
             Origin::Unknown => "Absent du relevé WAPT.".into(),
         };
-        caller(out, index, name);
-        let _ = write!(out, "<p><small>{note}");
         if at > 0 {
-            let _ = write!(
-                out,
-                " Signalé le {}. Le verrouillage le plus récent ne nomme aucun poste.",
-                e(field(&rows[at], "when"))
-            );
+            // Un événement plus récent ne nomme aucun poste. Celui-ci garde sa date.
+            out["callerAt"] = rows[at]["when"].clone();
         }
-        out.push_str("</small></p>");
-    } else {
-        out.push_str("Non communiqué");
+        out["caller"] = json!(name);
+        out["host"] = json!(found);
+        out["note"] = json!(note);
     }
-    out.push_str("</dd></div>");
-    let Some(login) = account(field(row, "account")).filter(|_| !index.hosts.is_empty()) else {
-        return;
+    let Some(login) = account(login).filter(|_| !index.hosts.is_empty()) else {
+        return Some(out);
     };
-    out.push_str("<div><dt>Session de ce compte</dt><dd>");
-    match index.sessions(&login) {
-        None => out.push_str("Aucune session n’est communiquée dans ce relevé WAPT."),
-        Some(seen) => {
-            let here = seen.iter().find(|(i, _)| Some(*i) == found);
-            match here {
-                Some((_, "")) => out.push_str("Relevée par WAPT sur ce poste."),
-                Some((_, stamp)) => {
-                    let _ = write!(out, "Relevée par WAPT sur ce poste le {}.", e(stamp));
-                }
-                None if found.is_some() => out.push_str("Aucune relevée sur ce poste."),
-                None if seen.is_empty() => out.push_str("Aucune relevée par WAPT."),
-                None => (),
-            }
-            let others = seen.iter().filter(|(i, _)| Some(*i) != found).collect::<Vec<_>>();
-            if !others.is_empty() {
-                out.push_str("<p>Relevée ailleurs · ");
-                for (n, (i, _)) in others.iter().take(SESSIONS).enumerate() {
-                    if n > 0 {
-                        out.push_str(" · ");
-                    }
-                    host(out, index, *i);
-                }
-                if others.len() > SESSIONS {
-                    let _ = write!(out, " · et {} de plus", others.len() - SESSIONS);
-                }
-                out.push_str("</p>");
-            }
-        }
+    let Some(seen) = index.sessions(&login) else {
+        out["session"] = json!("Aucune session n’est communiquée dans ce relevé WAPT.");
+        return Some(out);
+    };
+    let here = seen.iter().find(|(i, _)| Some(*i) == found);
+    out["session"] = json!(match here {
+        Some(_) => "Relevée par WAPT sur ce poste.",
+        None if found.is_some() => "Aucune relevée sur ce poste.",
+        None if seen.is_empty() => "Aucune relevée par WAPT.",
+        None => "",
+    });
+    out["sessionAt"] = json!(here.map_or("", |(_, stamp)| *stamp));
+    let others = seen.iter().map(|(i, _)| *i).filter(|i| Some(*i) != found);
+    out["elsewhere"] = json!(others.collect::<Vec<_>>());
+    Some(out)
+}
+
+/// Un nom du journal ouvre un poste seulement s’il en désigne un seul.
+fn caller(out: &mut String, index: &Index, name: &str) {
+    match index.origin(name) {
+        Origin::Host(i) => host(out, index, i),
+        _ => out.push_str(&e(name)),
     }
-    out.push_str("</dd></div>");
 }
 /// Le nombre d’événements, ce qui a précédé le dernier et le poste en cause.
-fn synthesis(out: &mut String, index: &Index, row: &Value, rows: &[Value], duration: &str) {
-    let audit = &row["recentLockouts"];
-    let least = |partial: bool| if partial { "Au moins " } else { "" };
-    let before = match rows[0]["preauth"].as_u64() {
-        Some(n) => format!("{}{n}", least(audit["failureLimited"] == true)),
-        None => "Inconnus".into(),
-    };
+fn summary(out: &mut String, index: &Index, seen: &Value, duration: &str) {
     let _ = write!(
         out,
-        r#"<dl class="ws-grid ad-origin"><div><dt>Verrouillages sur {duration}</dt><dd>{}{}</dd></div>
+        r#"<dl class="ws-grid ad-origin"><div><dt>Verrouillages sur {duration}</dt><dd>{}</dd></div>
         <div><dt>Le plus récent</dt><dd>{}</dd></div>
-        <div><dt>Échecs Kerberos dans les 5 min avant</dt><dd>{before}</dd></div>"#,
-        least(audit["limited"] == true),
-        rows.len(),
-        e(field(&rows[0], "when"))
+        <div><dt>Échecs Kerberos dans les 5 min avant</dt><dd>{}</dd></div>
+        <div><dt>Dernier poste appelant</dt><dd>"#,
+        field(seen, "count"),
+        e(field(seen, "when")),
+        field(seen, "before")
     );
-    origin(out, index, row, rows);
+    match field(seen, "caller") {
+        "" => out.push_str("Non communiqué"),
+        name => caller(out, index, name),
+    }
+    if !field(seen, "note").is_empty() {
+        let _ = write!(out, "<p><small>{}</small></p>", e(field(seen, "note")));
+    }
+    if !field(seen, "callerAt").is_empty() {
+        let _ = write!(
+            out,
+            "<p><small>Signalé le {}. {UNNAMED}</small></p>",
+            e(field(seen, "callerAt"))
+        );
+    }
+    out.push_str("</dd></div>");
+    let others = seen["elsewhere"].as_array().map_or(&[][..], Vec::as_slice);
+    if !field(seen, "session").is_empty() || !others.is_empty() {
+        let _ = write!(
+            out,
+            "<div><dt>Session de ce compte</dt><dd>{}",
+            e(field(seen, "session"))
+        );
+        if !field(seen, "sessionAt").is_empty() {
+            let _ = write!(out, " Relevé du {}.", e(field(seen, "sessionAt")));
+        }
+        if !others.is_empty() {
+            out.push_str("<p>Relevée ailleurs · ");
+            for (n, i) in others.iter().take(SESSIONS).filter_map(Value::as_u64).enumerate() {
+                if n > 0 {
+                    out.push_str(" · ");
+                }
+                host(out, index, i as usize);
+            }
+            if others.len() > SESSIONS {
+                let _ = write!(out, " · et {} de plus", others.len() - SESSIONS);
+            }
+            out.push_str("</p>");
+        }
+        out.push_str("</dd></div>");
+    }
     out.push_str("</dl>");
 }
 
@@ -253,30 +300,21 @@ fn lockout_results(out: &mut String, index: &Index, row: &Value) {
         return;
     };
     out.push_str(r#"<div role="status">"#);
-    if !rows.is_empty() {
-        synthesis(out, index, row, rows, duration);
+    if let Some(seen) = synthesis(index, field(row, "account"), audit) {
+        summary(out, index, &seen, duration);
     }
-    let source = match audit["pdc"].as_bool() {
-        Some(true) => "Émulateur PDC",
-        Some(false) => "PDC non identifié, repli sur le contrôleur de session",
-        None => "Contrôleur",
-    };
     let _ = write!(
         out,
-        "<p>{source} · {} · Lecture du {} · {duration}",
-        e(field(audit, "source")),
+        "<p>{} · Lecture du {} · {duration}",
+        e(&source(audit)),
         e(field(audit, "readAt"))
     );
     if rows.is_empty() {
         out.push_str(" · Aucun verrouillage visible sur ce contrôleur pour cette période.");
     }
     out.push_str("</p></div>");
-    if audit["failureUnavailable"] == true || audit["timedOut"] == true {
-        out.push_str(
-            "<p>Lecture complémentaire indisponible ou interrompue. Résultat partiel.</p>",
-        );
-    } else if audit["failureLimited"] == true {
-        out.push_str("<p>Historique limité aux 100 derniers échecs Kerberos. Les nombres sont des minimums.</p>");
+    for note in notes(audit) {
+        let _ = write!(out, "<p>{note}</p>");
     }
     if let Some(last) = audit["lastBad"].as_str() {
         let count = audit["badCount"]
