@@ -39,6 +39,7 @@ const MODULES: &[&str] = &[
     "postes",
     "parc",
     "serveur",
+    "erreurs",
     "bilan",
     "conformite",
     "pilotage",

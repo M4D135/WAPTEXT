@@ -19,6 +19,22 @@
  #cgPreview{white-space:pre-wrap;overflow-wrap:anywhere;max-height:240px;overflow:auto;margin:0;font-size:12.5px;line-height:1.5}
  #cgSummary{margin-bottom:14px}`));
 
+ // Une lecture WAPT parmi plusieurs, arrêtable. job : {stop,rid}. Un refus ou un arrêt ne vaut jamais une réponse vide.
+ function read(job,op,arg,params={}){
+  const halted=()=>Object.assign(Error('Lecture arrêtée.'),{halted:true});
+  return new Promise((resolve,reject)=>{
+   if(job.stop)return reject(halted());
+   const context={direct:true,quiet:true,own:true,drop(){job.rid=0;reject(halted())},reply(r){
+    job.rid=0;const data=r.data||{},error=clean(data.error||r.error);
+    if(r.closed===true||data.closed===true){window.wxSource.expire(r);return reject(Error(error||'Session interrompue. Reconnectez-vous.'))}
+    if(job.stop)return reject(halted());
+    if(r.ok&&!error)resolve(data);else reject(Error(error||'Lecture impossible.'))
+   }};
+   if(send('Api',{op,arg,...params},context))job.rid=context.rid;else reject(Error('La lecture n’a pas pu démarrer. Une autre opération est peut-être en cours.'))
+  })
+ }
+ const stop=job=>{if(!job)return;job.stop=true;if(job.rid)window.wxReads.stop(job.rid)};
+
  // --- Règle de passage. Sans règle, chaque échec demande une décision et l’audit n’est pas attendu.
  const DAYS=[['L','lundi'],['M','mardi'],['M','mercredi'],['J','jeudi'],['V','vendredi'],['S','samedi'],['D','dimanche']];
  const [audit,auditLine]=tick('cgAudit','Attendre un audit réussi du pilote'),[timed,timedLine]=tick('cgTimed','Préparer seulement dans une plage horaire');
@@ -119,8 +135,28 @@
   const t=window.wxBilan.table(shown);send('ExportTable',{columns:t.headers,rows:t.rows},{direct:true,reply:r=>saved(r,'Fichier privé, contient des identifiants de postes.')})
  }),html=run('cgHtml','Exporter en HTML','download',()=>send('ExportPresentation',{format:'html',revision:window.wxSource.current()?.revision||0,report:deck(shown)},{direct:true,reply:r=>saved(r,'Synthèse sans nom de poste.')}));
  const close=run('cgClose','Fermer','close',()=>dialog.close(),'link');
+ // Le journal du poste donne la cause, reconnue par Rust. Vingt postes au plus par clic, un par un.
+ let reading=null;
+ const causes=run('cgCauses','Lire les causes','logs',async()=>{
+  if(reading)return stop(reading);
+  const job=reading={stop:false,rid:0},rows=unread().slice(0,20),revision=window.wxSource.current()?.revision;let n=0,lost=0;
+  causes.lastChild.textContent='Arrêter la lecture';
+  try{
+   for(const r of rows){
+    note.textContent='Journal '+(++n)+' sur '+rows.length+' · '+clean(r.host.name)+'…';note.className='cg-said';
+    try{
+     const line=arr((await read(job,'tracking',r.host.uuid,{revision})).packages).find(p=>fold(p.name)===fold(r.package));
+     if(line?.status==='ERROR')window.wxCampagne.cause(r.host.uuid,r.package,line.cause?window.wxErreurs.title(line.cause.key)+(line.cause.certain===true?'':' (à confirmer)'):window.wxErreurs.title('unknown'));else lost++
+    }catch(e){if(e.halted||!window.wxSource.current())throw e;lost++}
+   }
+   say(plural(n-lost,'cause lue','causes lues')+(lost?', '+plural(lost,'journal sans réponse','journaux sans réponse'):'')+'.',lost?'warn':'ok')
+  }catch(e){if(dialog.open)say(e.message,'warn')}
+  finally{if(reading===job)reading=null;if(dialog.open&&window.wxCampagne.report()){shown=window.wxCampagne.report();show()}}
+ });
+ const unread=()=>arr(shown?.rows).filter(r=>['failed','blocked'].includes(r.state)&&r.cause==='Cause non relue'&&clean(r.host?.uuid));
+ dialog.addEventListener('close',()=>stop(reading));
  const files=box('stack',box('actions',csv,html),el('small','','Le CSV contient des identifiants de postes : gardez-le privé. La synthèse HTML n’en contient pas.'));
- dialog.append(box('dialog-content stack',box('between',title,close),body,el('h3','','Résumé à coller'),peopleLine,preview,box('actions',copy),files,note));
+ dialog.append(box('dialog-content stack',box('between',title,close),body,el('h3','','Résumé à coller'),peopleLine,preview,box('actions',copy,causes),note,files));
  document.body.append(dialog);
  const table=(label,heads,rows)=>{
   const t=el('table'),head=el('tr');t.setAttribute('aria-label',label);
@@ -136,7 +172,11 @@
   if(!can('campaignReport'))return window.wxFeatures.deny();
   if(!r)return window.notice('Aucune campagne simulée depuis l’ouverture de la session.','warn');
   if(document.querySelector('dialog[open]'))return;
-  shown=r;people.checked=false;write();note.textContent='';note.className='cg-said';
+  shown=r;people.checked=false;note.textContent='';note.className='cg-said';show();dialog.showModal();copy.focus()
+ }
+ function show(){
+  const r=shown;write();
+  const n=unread().length;causes.hidden=!n||!can('tracking')||!window.wxSource.current();causes.lastChild.textContent='Lire les causes ('+number(Math.min(n,20))+')';
   const a=auditOf(r),two=box('cg-two',
    table('Preuves',['Compteur','Nombre'],[['Demandes acceptées',number(r.accepted)],['Installations OK relues',number(r.installed)],a?['Audits OK relus',number(a.ok)+' sur '+number(a.ok+a.warning+a.error+a.unread)]:['Audits','Audit non relu']]),
    table('Résultats par état',['État','Installations'],counted(r).map(([k,label])=>[label,number(r[k])])),
@@ -144,8 +184,7 @@
    table('Sites',['Site','Postes'],r.sites.map(s=>[s.site,number(s.count)])));
   if(r.failures.length)two.append(table('Échecs par cause',['Cause','Nombre'],r.failures.map(f=>[f.cause,number(f.count)])));
   body.replaceChildren(el('p','',plural(r.hosts,'poste')+' · '+r.packages.join(', ')+' · '+plural(r.waves.length,'vague')+(r.accepted?'':'. Simulation seule, aucune demande acceptée')+'.'),two);
-  csv.hidden=!can('tableExport');html.hidden=!can('slides');files.hidden=csv.hidden&&html.hidden;
-  dialog.showModal();copy.focus()
+  csv.hidden=!can('tableExport');html.hidden=!can('slides');files.hidden=csv.hidden&&html.hidden
  }
  // Synthèse HTML par l’export des présentations : des nombres seulement, aucun nom de poste.
  function deck(r){
@@ -164,7 +203,7 @@
  // Le même résumé depuis Suivi des opérations, au-dessus du journal.
  const summaryCard=box('card between',box('fill',el('h2','','Dernière campagne'),el('small','','Résumé à coller dans un ticket, avec un aperçu avant la copie.')),run('cgCopySummary','Copier le résumé','copy',open));
  summaryCard.id='cgSummary';summaryCard.hidden=true;$('Operations').prepend(summaryCard);
- window.wxCampagnes=Object.freeze({rule,problem,apply,sync,catalogue});
+ window.wxCampagnes=Object.freeze({rule,problem,apply,sync,read,stop});
  for(const event of ['wxClear','wxLogout'])window.addEventListener(event,()=>{shown=null;if(dialog.open)dialog.close();tell('');sync(state)});
  window.addEventListener('wxFeaturesChanged',()=>sync(state));
  draw();window.wxCampagne.sync()

@@ -481,7 +481,7 @@
  let report=null;
  function openReport(data){
   const revision=data.revision,hosts=window.wxSource.current().hosts.map(h=>({uuid:h.uuid,name:h.name,fqdn:h.fqdn,site:clean(h.businessSite)||clean(h.site)}));
-  report={campaign:data,revision,hosts,steps:new Map(),audits:new Map(),causes:new Map(),started:Date.now()}
+  report={campaign:data,revision,hosts,steps:new Map(),audits:new Map(),causes:new Map(),read:new Map(),started:Date.now()}
  }
  function remember(step){
   if(!report||step.complete)return;
@@ -491,10 +491,13 @@
    const h=report.hosts[report.campaign.waves[step.wave].indices[k]],key=norm(h?.uuid)+'\n'+name;
    // Un audit d’avant l’installation ne parle pas d’elle : il reste non relu.
    if(r.audit&&r.recent===true)report.audits.set(key,r.audit);else report.audits.delete(key);
-   if(step.states[k]==='blocked'||step.states[k]==='failed'&&!report.causes.has(key))report.causes.set(key,r.text)
+   // Un état d’avant l’échec, ou « Échec » seul, ne donne pas la cause : elle reste à lire dans le journal.
+   const bad=['blocked','failed'].includes(step.states[k]);
+   if(!bad){report.read.delete(key);report.causes.delete(key)}
+   else if(step.states[k]==='blocked'&&!/^Installation en erreur/.test(r.text))report.causes.set(key,r.text)
   })
  }
- const summary=()=>report&&window.wxBilan.build({...report,steps:[...report.steps.values()]});
+ const summary=()=>report&&window.wxBilan.build({...report,causes:new Map([...report.causes,...report.read]),steps:[...report.steps.values()]});
  // Le panier prépare des installations. Les envois restent unitaires par
  // paquet et par vague, avec l'aperçu et le dialogue de confirmation usuels.
  const basket=[],cartList=identify(box('stack'),'cart-list'),cartNotice=message(),cartResult=identify(box('stack'),'cart-result');
@@ -522,7 +525,7 @@
   const id=campaign.step.id;
   call('CampaignClose',{id},()=>{if(campaign?.step.id===id)resetCart()},text=>cartNotice.set(text,'warning'))
  }),'cart-close');
- const keepCart=identify(button('Garder pour plus tard','clock',()=>{
+ const keepCart=identify(button('Garder pour plus tard','download',()=>{
   if(!campaign)return;
   const {step,source}=campaign,{id,wave,package:part}=step;
   call('CampaignKeep',{...source,id,wave,package:part},data=>{
@@ -538,7 +541,7 @@
  let campaign=null,cartSerial=0,kept=null,missing=new Set();
  const allowed=key=>window.wxFeatures?.can(key)!==false;
  // Campagne gardée sur ce PC pour ce compte. Rust la relit et la valide, la page montre son résumé.
- const keptCard=identify(box('card stack'),'cart-kept');keptCard.hidden=true;cartHome.before(keptCard);
+ const keptCard=identify(box('card stack'),'cart-kept');keptCard.hidden=true;byId('Lots').prepend(keptCard);
  let told=false;
  function setKept(next){
   if(next===undefined)return;
@@ -553,11 +556,11 @@
   const count=(n,one,many)=>fmt(n)+' '+(n<2?one:many);
   const erase=identify(button('Effacer','trash',()=>confirmBox('Effacer la campagne gardée ?','Le panier, les réglages et l’avancement gardés sur ce PC sont effacés. Les demandes déjà envoyées et leurs reçus ne changent pas.','Effacer',
    ()=>call('CampaignForget',{},data=>{setKept(data.keptCampaign);window.notice('Campagne gardée effacée.','ok')},text=>window.notice(text,'warn')),false)),'cart-forget');
-  if(kept.issue){keptCard.replaceChildren(heading('clock','Campagne gardée illisible',el('small','',kept.issue)),box('actions',erase));return}
+  if(kept.issue){keptCard.replaceChildren(heading('alert','Campagne gardée illisible',el('small','',kept.issue)),box('actions',erase));return}
   const begun=kept.wave||kept.package||kept.verified;
   const text=el('small','','Gardée le '+clean(kept.at)+' · '+count(kept.hosts,'poste','postes')+' · '+arr(kept.packages).join(', ')+' · '+
    (begun?'arrêtée à '+clean(kept.title)+', paquet '+(kept.package+1)+' sur '+arr(kept.packages).length+', '+fmt(kept.verified)+' sur '+fmt(kept.requests)+' versions relues':'pas encore commencée'));
-  keptCard.replaceChildren(heading('clock','Campagne à reprendre',text),
+  keptCard.replaceChildren(heading('history','Campagne à reprendre',text),
    el('p','','« Reprendre » relit le parc, vérifie l’identité de chaque poste et refait la simulation. Chaque étape demande une nouvelle confirmation.'),
    box('actions',identify(button('Reprendre','play',resumeKept,'pa-main'),'cart-resume'),erase))
  }
@@ -699,7 +702,7 @@
     ' '+(gone.length===1?'Un poste est sorti du lot : ':fmt(gone.length)+' postes sont sortis du lot : ')+gone.slice(0,8).join(', ')+(gone.length>8?' et '+fmt(gone.length-8)+' autres':'')+'.':'';
    const same=data.resume?.same===true&&!gone.length;
    campaign.told=[same?'Campagne reprise, rien n’a changé.':'Les postes, les vagues ou le dépôt ont changé. La campagne recommence à la première étape, les reçus sont conservés.'+lost,same?'success':'warning'];
-   cartNotice.set(...campaign.told);
+   cartNotice.set(...campaign.told);cart.scrollIntoView({block:'start'});
    if(same)catchUp(data.resume)
   },text=>cartNotice.set(text,'warning'))
  }
@@ -786,7 +789,7 @@
   const bad=rows.filter(r=>r.read.found==='error').length,lost=rows.filter(r=>r.read.found==='unknown').length;
   const some=(n,one,many)=>n?fmt(n)+' '+(n<2?one:many):'',what=[some(bad,'poste en erreur','postes en erreur'),some(lost,'poste à l’issue inconnue','postes à l’issue inconnue')].filter(Boolean).join(' et ');
   const n=identify(box('note warning pa-decision',el('strong','',step.halted?'Campagne arrêtée par votre décision':'Décision à prendre avant de continuer'),
-   el('span','',what+' sur '+fmt(rows.length)+'. « Poursuivre » les laisse de côté : ils ne reçoivent plus rien dans cette étape. Un nouvel échec redemandera votre accord.'),
+   el('span','',what+' sur '+fmt(rows.length)+'. « Poursuivre » '+(bad+lost<2?'le laisse de côté : il ne reçoit':'les laisse de côté : ils ne reçoivent')+' plus rien dans cette étape. Un nouvel échec redemandera votre accord.'),
    box('actions',act('cart-go','Poursuivre','right',()=>decideStep('CampaignDecide',{choice:'go'})),
     ...(step.halted?[]:[act('cart-stop','S’arrêter','stop',()=>decideStep('CampaignDecide',{choice:'stop'}))]))),'cart-decision');
   return n
@@ -975,7 +978,9 @@
   basket:()=>[...basket],open:()=>!!campaign||sending,
   // Préremplir le panier. absent : noms que le dépôt chargé ne connaît pas.
   fill(names,absent){if(campaign||sending)return false;fill(names,absent);return true},
-  report:()=>report&&{...summary(),raw:report},notice:(text,kind)=>cartNotice.set(text,kind),sync:()=>syncCart()
+  report:()=>report&&summary(),
+  // Cause lue dans le journal du poste. Un nouvel état de ce poste la remplace.
+  cause:(uuid,name,text)=>{report?.read.set(norm(uuid)+'\n'+norm(name),text)},notice:(text,kind)=>cartNotice.set(text,kind),sync:()=>syncCart()
  });
  window.addEventListener('wxFeaturesChanged',()=>{
   drawKept();

@@ -472,7 +472,10 @@ const scenarios={
   await page.locator('#cart-report').click();
   const fenetre=page.locator('#cgReport'),texte=await s.lire(fenetre);
   assert.match(texte,/Demandes acceptées 4/);assert.match(texte,/Installations OK relues 3/);assert.match(texte,/Audits OK relus 0 sur 3/);
-  assert.match(await s.lire('#cgPreview'),/Échecs et états à examiner : 1/);
+  assert.match(await s.lire('#cgPreview'),/Échecs et états à examiner : 1 - Cause non relue : 1/);
+  // La cause vient du journal du poste, reconnue par Rust. Rien d’autre du journal n’est montré.
+  await page.locator('#cgCauses').click();await page.waitForFunction(()=>/cause lue/.test(document.querySelector('#cgNote').textContent));
+  assert.match(await s.lire('#cgPreview'),/- Échec général de l’installateur.* : 1/);assert.equal(await page.locator('#cgCauses').isVisible(),false);
   assert.equal((await s.lire('#cgPreview')).includes(nom(7)),false);
   await s.vue('campagne-compte-rendu');
   await page.locator('#cgPeople').check();assert.equal((await s.lire('#cgPreview')).includes(nom(7)),true);await page.locator('#cgPeople').uncheck();
@@ -525,8 +528,7 @@ const scenarios={
   await s.simuler();assert.match(await s.lire('#cart'),/2 \/ 2/);
   await s.apres(()=>page.locator('#cart-close').click());
   // Supprimer demande un accord.
-  await page.locator('#cgDrop').click();await page.locator('#approve').click({trial:true}).catch(()=>{});
-  if(await page.locator('#confirmReviewed').isVisible())await page.locator('#confirmReviewed').check();
+  await page.locator('#cgDrop').click();await page.locator('#confirmReviewed').check();
   await page.locator('#approve').click();await s.calme();
   assert.match(await s.lire('#cgModel'),/Aucun modèle enregistré/)
  },
@@ -662,4 +664,4 @@ const scenarios={
  }
 };
 if(require.main===module)jouer('Recette du parc',scenarios,parc).catch(error=>{console.error(error);process.exit(1)});
-module.exports={parc,nom,uuid};
+module.exports={parc,scenarios,nom,uuid};

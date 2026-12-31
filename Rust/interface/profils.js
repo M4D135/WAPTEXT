@@ -16,7 +16,7 @@
  const said=el('p');said.id='pfSaid';said.setAttribute('role','status');
  const tell=(text,kind='')=>{said.textContent=text;said.className=kind?'note '+kind:''};
  const picked=()=>profiles.find(p=>p.name===choice.value);
- const compare=run('pfCompare','Comparer au parc','scan',check,'gradient'),halt=run('pfStop','Arrêter','stop',()=>{if(going){going.stop=true;if(going.rid)window.wxReads.stop(going.rid);buttons()}});
+ const compare=run('pfCompare','Comparer au parc','scan',check,'gradient'),halt=run('pfStop','Arrêter','stop',()=>{window.wxCampagnes.stop(going);buttons()});
  const add=run('pfAdd','Nouveau profil…','plus',()=>edit(null)),change=run('pfEdit','Modifier…','',()=>edit(picked()));
  const lot=run('pfLot','Préparer un lot depuis le profil','right',prepare,'gradient');
  const grid=window.wxTableau.create({id:'pfTable',label:'Écarts au profil',size:100,sort:{key:'state',order:1},empty:()=>'Aucun écart constaté.',columns:[
@@ -25,7 +25,7 @@
  const gaps=box('stack',grid.root,box('actions',lot));gaps.hidden=true;
  const card=box('card stack',box('between',box('title-row',box('icon-box',icon('shield')),box('fill',el('h2','','Profils de paquets'),el('small','','Les paquets qu’un poste doit avoir. Gardés avec vos réglages, sans aucun nom de poste.'))),add),
   box('pf-line',field('Profil',choice),compare,halt,change),said,gaps);
- card.id='pfCard';root.append(card);
+ card.id='pfCard';root.firstElementChild.after(card);
 
  function buttons(){
   const none=!profiles.length&&'Aucun profil enregistré.',busy=going&&'Une comparaison est en cours.';
@@ -41,19 +41,6 @@
  function forget(text=''){result=null;gaps.hidden=true;grid.setData([]);tell(text,text?'warning':'')}
  choice.onchange=()=>forget();
  // Une lecture par paquet, douze au plus. Arrêtée ou refusée, rien n’est conclu.
- const halted=()=>Object.assign(Error('Comparaison arrêtée. Aucun écart n’est retenu.'),{halted:true});
- function read(job,name){
-  return new Promise((resolve,reject)=>{
-   if(job.stop)return reject(halted());
-   const context={direct:true,quiet:true,own:true,drop(){reject(halted())},reply(r){
-    job.rid=0;const data=r.data||{},error=clean(data.error||r.error);
-    if(r.closed===true||data.closed===true){window.wxSource.expire(r);return reject(Error(error||'Session interrompue. Reconnectez-vous.'))}
-    if(job.stop||going!==job)return reject(halted());
-    if(r.ok&&!error)resolve({rows:arr(data.rows),partial:data.partial===true||!!clean(data.warning),warning:clean(data.warning)});else reject(Error(error||'Lecture impossible.'))
-   }};
-   if(send('Api',{op:'package',arg:name},context))job.rid=context.rid;else reject(Error('La lecture n’a pas pu démarrer. Une autre opération est peut-être en cours.'))
-  })
- }
  async function check(){
   const profile=picked();if(!profile||going||!snapshot)return;
   const job=going={stop:false,rid:0},owner=snapshot;forget();buttons();
@@ -61,9 +48,10 @@
    const readings=new Map(),warnings=new Set();
    for(const [i,p] of profile.packages.entries()){
     tell('Lecture '+(i+1)+' sur '+profile.packages.length+' · '+p.name+'…');
-    const got=await read(job,p.name);readings.set(p.name,got);if(got.warning)warnings.add(got.warning)
+    const data=await window.wxCampagnes.read(job,'package',p.name),got={rows:arr(data.rows),partial:data.partial===true||!!clean(data.warning),warning:clean(data.warning)};
+    if(going!==job)return;
+    readings.set(p.name,got);if(got.warning)warnings.add(got.warning)
    }
-   if(owner!==snapshot)throw halted();
    const issues=window.wxUuid.audit(owner).reasons;
    const hosts=owner.hosts.map(h=>({uuid:h.uuid,site:clean(h.businessSite)||clean(h.site),uuidIssue:issues.get(h),ref:h}));
    const seen=C.evaluate(profile,readings,hosts),missing=C.missing(seen);
@@ -74,7 +62,7 @@
    lot.lastChild.textContent='Préparer un lot depuis le profil ('+number(missing.length)+')';
    tell(plural(c.ok,'poste conforme','postes conformes')+', '+plural(missing.length,'poste à mettre en conformité','postes à mettre en conformité')+more(c.error,'poste en erreur, à dépanner d’abord','postes en erreur, à dépanner d’abord')+more(c.unknown,'poste inconnu, hors du lot','postes inconnus, hors du lot')+more(c.excluded,'poste d’un site exclu','postes de sites exclus')+'. Rien n’est installé.'+
     ([...warnings].map(w=>' '+w).join('')),warnings.size||c.unknown?'warning':'')
-  }catch(e){if(going===job)forget(e.message)}
+  }catch(e){if(going===job)forget(e.message+(e.halted?' Aucun écart n’est retenu.':''))}
   finally{if(going===job){going=null;buttons()}}
  }
  // Postes s’ouvre sur les seuls écarts, déjà cochés. La simulation et l’envoi restent dans Lots et vagues.
@@ -133,7 +121,7 @@
  }
  function keep(next){profiles=next;window.wxSaveStyle({packageProfiles:next});forget();draw()}
  window.addEventListener('wxPrefs',({detail})=>{if(!Object.hasOwn(detail||{},'packageProfiles'))return;profiles=arr(detail.packageProfiles).filter(p=>p&&typeof p==='object');forget();draw()});
- const changed=(next,text)=>{const job=going;if(job){job.stop=true;going=null;if(job.rid)window.wxReads.stop(job.rid)}snapshot=next;const had=!!result||!!job;forget(had?text:'');buttons()};
+ const changed=(next,text)=>{const job=going;if(job){going=null;window.wxCampagnes.stop(job)}snapshot=next;const had=!!result||!!job;forget(had?text:'');buttons()};
  window.addEventListener('wxData',e=>changed(e.detail||null,'Le relevé du parc a changé. Comparez de nouveau.'));
  for(const event of ['wxClear','wxLogout'])window.addEventListener(event,()=>{if(dialog.open)dialog.close();changed(null,'')});
  snapshot=window.wxSource.current()||null;draw()
