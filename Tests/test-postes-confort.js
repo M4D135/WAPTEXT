@@ -78,6 +78,10 @@ const scenarios={
   await t.click('#machineCopy');assert(!leaks((await t.calls('Copy')).at(-1).text));assert.match((await t.calls('Copy')).at(-1).text,/Masqué/);
   await t.click('#machineExport');await t.waiting('ExportTable');assert(!leaks(JSON.stringify((await t.calls('ExportTable')).at(-1))));await t.answer('ExportTable',{},{ok:false,error:'Enregistrement annulé.'});
   await page.evaluate(()=>{window.sheet='';window.print=()=>{sheet=document.querySelector('.tw-print').outerHTML}});await t.click('#machinePrint');assert(await page.evaluate(()=>sheet.includes('Masqué'))&&!leaks(await page.evaluate(()=>sheet)));
+  // La comparaison garde l’écart sans montrer les valeurs.
+  for(const i of [0,1])await page.locator('#machineTable tbody input').nth(i).check();await t.click('#machineCompare');
+  const ip=page.locator('#machineCompareTable tr[data-field=ip]');assert.deepEqual(await ip.locator('td').allInnerTexts(),['Masqué','Masqué']);assert.match(await ip.getAttribute('class'),/pc-different/);
+  assert(!leaks(await page.locator('#machineComparison').evaluate(n=>n.innerHTML)));await t.click('#machineCompareClose');await t.click('#machineClear');
   // La mention reste tant que le masque reste, même après une relecture et un changement d’écran.
   await page.evaluate(()=>{show('Parc');show('Postes')});await t.click('#machineRefresh');await t.answer('hosts',{ready:true,count:120,stamp:'31/12/2026 08:00:00'});await t.apply(120);
   assert(await page.locator('#machineHushed').isVisible());assert(!leaks(await table()));await t.shot('Postes-masques');

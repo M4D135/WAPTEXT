@@ -421,13 +421,14 @@
   table.style.minWidth=(145+items.length*173)+'px';
   const lines=[];
   for(const {key,title:caption} of columns.slice(1)){
-   const values=items.map(r=>shown(r,key)),changed=values.some(v=>v!==values[0]);
+   // Masquées, deux adresses différentes restent un écart : la comparaison le dit sans les montrer.
+   const values=items.map(r=>({text:shown(r,key),own:r.text(key)})),changed=values.some(v=>v.own!==values[0].own);
    const tr=node('tr',(changed?'pc-different ':'')+'pc-'+key);tr.dataset.field=key;
    const label=node('th','',caption);label.scope='row';tr.append(label);
    if(changed)label.setAttribute('aria-label',caption+' · écart');
-   for(const v of values){
-    const delta=v!==values[0],td=node('td',(delta?'pc-delta ':'')+(v?'':'pc-missing'),v||'Non renseigné');
-    if(delta)td.setAttribute('aria-label',(v||'Non renseigné')+' · différent de la première colonne');
+   for(const {text,own} of values){
+    const delta=own!==values[0].own,td=node('td',(delta?'pc-delta ':'')+(text?'':'pc-missing'),text||'Non renseigné');
+    if(delta)td.setAttribute('aria-label',(text||'Non renseigné')+' · différent de la première colonne');
     tr.append(td)
    }
    body.append(tr);lines.push({tr,changed})
