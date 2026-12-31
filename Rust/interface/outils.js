@@ -36,14 +36,18 @@
    if(why)notice(why,'error');done(why?{}:r.data||{},why)
   }})
  }
- // `done(ping,raison,doute)`. Le nom peut mener à un autre poste, ou à rien : cela se dit, et rien ne paraît réussi.
+ // Le nom mène à une adresse que l’inventaire ne connaît pas : un autre poste a pu la reprendre.
+ function elsewhere(text){
+  const known=clean(record()?.ip),found=clean(text).split('·').map(clean).filter(a=>/^[\da-f]*[.:][\da-f.:]+$/i.test(a));
+  return window.wxMesures.strays(known,found)?'L’adresse '+found.join(', ')+' n’est pas celle de l’inventaire WAPT ('+known+'). Vérifiez qu’il s’agit du bon poste.':''
+ }
+ // `done(ping,raison,doute)`. Un silence, un nom introuvable ou une autre adresse ne paraît pas réussi.
  function network(done){
   const host=pc();if(!host){notice('Renseignez le poste en haut de la fenêtre.','warn');return}
   send('Network',{target:host},{direct:true,prompt:'Test du réseau de '+host+'…',reply(r){
    if(host!==pc())return;
    const {DNS,Ping,Warning}=r.ok&&r.data||{},ping=r.ok?clean(Ping)||'Sans réponse':'',why=r.ok?'':clean(r.error)||'Lecture interrompue.';
-   const known=clean(record()?.ip),found=clean(DNS).split('·').map(clean).filter(a=>/^[\da-f]*[.:][\da-f.:]+$/i.test(a));
-   const doubt=window.wxMesures.strays(known,found)?'L’adresse '+found.join(', ')+' n’est pas celle de l’inventaire WAPT ('+known+'). Vérifiez qu’il s’agit du bon poste.':clean(Warning);
+   const doubt=elsewhere(DNS)||clean(Warning);
    notice(why||['Ping de '+host+' : '+ping+'.',doubt].filter(Boolean).join(' '),why?'error':doubt||!/ ms$/.test(ping)?'warn':'ok');done(ping,why,doubt)
   }})
  }
@@ -58,6 +62,8 @@
  function checkup(item,body){
   const diff=C.compare(item.previous,item.current),model=book.reference(item.host),verdict=C.verdict(item.current);
   const value=r=>r?pair(clean(r.text)||'–',hour(r.at)):'';
+  // Windows a relu le nom du poste, ou n’a rien dit. Sans lui, le ping seul ne prouve pas quel poste répond.
+  const rows=item.current.rows,doubt=rows.every(r=>r.key==='ping'||r.state==='unknown')?elsewhere(rows.find(r=>r.key==='ping')?.text):'';
   const columns=[{title:'Contrôle',cell:r=>r.after?.title||r.before?.title},
    {title:'État',cell:r=>pill(r.after?.state,C.STATES[r.after?.state]||C.STATES.unknown)},{title:'Résultat',cell:r=>value(r.after)}];
   if(item.previous)columns.push({title:'Lecture précédente',cell:r=>value(r.before)},{title:'Changement',cell:r=>r.change?pill(r.change.kind,r.change.text):''});
@@ -69,9 +75,9 @@
    b.type='button';b.id='qc-'+key;b.setAttribute('aria-pressed',String(item.note===key));marks.append(b)
   }
   label.className='check';ip.type='checkbox';ip.id='qc-address';ip.checked=withIP;ip.onchange=()=>{withIP=ip.checked};label.append(ip,' Avec l’adresse IP');
-  const copy=button('Copier pour un ticket','copy','outline',()=>send('Copy',{text:C.text(item,{address:withIP})},{prompt:'Copie du contrôle…'}));
+  const copy=button('Copier pour un ticket','copy','outline',()=>send('Copy',{text:C.text(item,{address:withIP})+(doubt&&'\n'+(withIP?doubt:'L’adresse qui répond n’est pas celle de l’inventaire WAPT.'))},{prompt:'Copie du contrôle…'}));
   copy.type='button';copy.id='qc-copy';marks.append(copy,label);
-  body.append(line,P.list({caption:'Contrôle rapide de '+item.host.name,columns,rows:diff.rows}),marks,
+  body.append(line,...(doubt?[el('div','note warning',doubt)]:[]),P.list({caption:'Contrôle rapide de '+item.host.name,columns,rows:diff.rows}),marks,
    small('La marque et les lectures restent dans cette fenêtre jusqu’à sa fermeture.'))
  }
  P.add({id:'quickCheck',title:'Contrôle rapide',icon:'scan',feature:'quickCheck',action:'QuickCheck',label:'Lancer le contrôle',menu:true,group:'Outils du poste',

@@ -17,6 +17,8 @@ assert.deepEqual(kinds(check({service:{state:'bad'}}),check()),{service:'better 
 assert.deepEqual(kinds(check(),check({disks:{state:'warn',values:{'C:':5,'D:':400}}})),{disks:'worse · bon → à vérifier'});
 assert.deepEqual(kinds(check(),check({disks:{values:{'C:':112.5,'D:':400.4}},memory:{values:{libre:6}}})),{disks:'moved · C: +12,5 Gio',memory:'moved · −2 Gio'});
 assert.deepEqual(kinds(check(),check({disks:{values:{'C:':99.7,'E:':10}},memory:{values:{libre:8.9}},ping:{text:'10.0.0.5 · 40 ms',values:{ms:40}}})),{});
+// Le nom mène ailleurs qu’à la lecture précédente : cela se voit, même si le ping répond.
+assert.deepEqual(kinds(check(),check({ping:{text:'10.0.0.9 · 3 ms'}})),{ping:'moved · Autre adresse'});
 // Un redémarrage se voit même quand tout est bon. Quelques secondes d’arrondi n’en sont pas un.
 assert.deepEqual(kinds(check(),check({boot:{values:{'démarrage':5000}}})),{boot:'moved · Redémarré entre les deux lectures'});
 assert.deepEqual(kinds(check(),check({boot:{values:{'démarrage':1030}}})),{});

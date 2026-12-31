@@ -78,6 +78,13 @@ const PROTECTION={at:'08:01',unread:2,lines:[{key:'defender',title:'Antivirus Wi
   assert.match(await card('quickCheck'),/3 lectures Windows de suite ont échoué sur ce poste\. Essayez le partage C\$ ou le dernier relevé WAPT\./);
   assert.deepEqual(await page.locator('#pn-quickCheck .pn-aside button').allInnerTexts(),['Ouvrir le partage C$','Voir le relevé WAPT']);
   await t.click('[data-lire=quickCheck]');await t.answer('QuickCheck',check());await settle();assert(!/lectures Windows de suite/.test(await card('quickCheck')));
+  // Windows refuse tout et une autre adresse répond : rien ne prouve que c’est ce poste. Le ticket le dit, sans l’adresse.
+  assert.doesNotMatch(await card('quickCheck'),/n’est pas celle de l’inventaire/);
+  await t.click('[data-lire=quickCheck]');await t.answer('QuickCheck',check({ping:{text:'192.0.2.77 · 3 ms'},service:LOST,disks:LOST,memory:LOST,clock:LOST,boot:LOST}));await settle();
+  assert.match(await card('quickCheck'),/L’adresse 192\.0\.2\.77 n’est pas celle de l’inventaire WAPT \(192\.0\.2\.2\)\. Vérifiez qu’il s’agit du bon poste\./);
+  assert.equal((await rows('quickCheck'))[0][4],'Autre adresse');
+  await page.uncheck('#qc-address');await t.click('#qc-copy');await settle();text=(await last('Copy')).text;assert.match(text,/\nL’adresse qui répond n’est pas celle de l’inventaire WAPT\.$/);assert(!text.includes('192.0.2.'));
+  await t.shot('controle-doute');await t.click('[data-lire=quickCheck]');await t.answer('QuickCheck',check());await settle();
 
   // Diagnostic du matériel : version du pilote par carte, écart entre postes du même modèle, heure de la lecture.
   const heading=()=>page.locator('#at-diagnostic h3').last().innerText(),report=()=>page.locator('#at-diagnostic').innerText().then(v=>v.replace(/\s+/g,' '));
