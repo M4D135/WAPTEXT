@@ -194,9 +194,12 @@
   info.textContent=label+' · '+visible.length+' / '+records.length+' groupes. '+warning+(records.length?'':' Aucun relevé matériel WMI ou DMI disponible dans WAPT. Vérifiez le dernier inventaire de l’agent.');
   for(const group of visible.slice(0,limit)){
    const d=el('details','eq-item');d.open=true;
-   const title=el('summary','',group.title);title.append(el('span','eq-sub',[group.section,group.date||'Date non communiquée'].join(' · ')));
+   const title=el('summary','',group.title);title.append(wxFormat.sentence(el('span','eq-sub'),group.section,wxFormat.dateNode(group.date)));
    const list=el('dl');
-   for(const r of group.rows)list.append(node('eq-field',el('dt','',r.label),el('dd','',r.value)));
+   for(const r of group.rows){
+    const value=el('dd');value.append(r.date?wxFormat.dateNode(r.value):r.value);
+    list.append(node('eq-field',el('dt','',r.label),value))
+   }
    d.append(title,list);results.append(d)
   }
  }

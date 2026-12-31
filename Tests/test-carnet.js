@@ -61,8 +61,8 @@ const suites={
   await go(page,'Traiter');await t.book(FOUR);
   assert.deepEqual(await t.names(),['PC-LAB-0001','Dupont Camille','PC-LAB-0003','PC-PARTI'],'Rappel le plus ancien d’abord, sans rappel à la fin');
   assert.equal(await t.text('#ntCount'),'4 sur 4 notes · 2 rappels échus');
-  const cells=await t.row('PC-LAB-0001').locator('td').allInnerTexts();
-  assert.deepEqual(cells.slice(1,4),['PC-LAB-0001','Poste','En prêt']);assert.match(cells[4],/10\/10\/2026 · il y a 2 j/);
+  const cells=(await t.row('PC-LAB-0001').locator('td').allInnerTexts()).map(s=>s.replace(/\s+/g,' '));
+  assert.deepEqual(cells.slice(1,4),['PC-LAB-0001','Poste','… En prêt']);assert.match(cells[4],/^✕ 10\/10\/2026 · il y a 2 j/);
   await t.shot('a-traiter');
   await page.selectOption('#ntByLabel','reparation');assert.deepEqual(await t.names(),['PC-LAB-0003']);
   await page.selectOption('#ntByLabel','*');await page.selectOption('#ntByDate','none');assert.deepEqual(await t.names(),['PC-PARTI']);
@@ -72,7 +72,7 @@ const suites={
   const before=await t.sent();
   await t.row('PC-LAB-0003').locator('td').nth(1).click();
   assert.equal(await t.on(),'Accueil');assert.equal(await t.text('#title'),'PC-LAB-0003');
-  assert.match(await t.text('#hostFacts'),/En réparation/);assert.match(await t.text('#fcNote'),/^Note Modifier… En réparation Rappel 20\/10\/2026 · dans 8 j/);
+  assert.match(await t.text('#hostFacts'),/En réparation/);assert.match(await t.text('#fcNote'),/^Note Modifier… ! En réparation Rappel 20\/10\/2026 · dans 8 j/);
   assert.deepEqual(await t.checked(),[0,0]);assert.equal(await t.sent(),before);
   // Un poste sorti du relevé garde sa note et le dit.
   await go(page,'Traiter');await t.book(FOUR);await t.row('PC-PARTI').locator('td').nth(1).click();
@@ -181,7 +181,7 @@ const suites={
   assert.equal(await t.text('#ntTitle'),'Note · Dupont Camille');assert.equal(await page.inputValue('#ntText'),'Rappeler pour le téléphone');
   await page.selectOption('#ntLabel','suivre');await t.click('#ntSave');
   const {row}=await t.write([{...FOUR[1],label:'suivre'}]);assert.deepEqual([row.kind,row.id.toLowerCase()],['user',guid]);
-  assert.match(await t.text('.nt-seen'),/^À suivre/);assert.equal(await t.on(),'Annuaire');
+  assert.match(await t.text('.nt-seen'),/^… À suivre/);assert.equal(await t.on(),'Annuaire');
   await t.end()
  },
  // Fonction coupée, natif sans carnet, carnet illisible, autre compte, UUID douteux.

@@ -151,7 +151,7 @@ const suites={
    ['info','Premier message fictif.',1,'',false],['ok','Groupe enregistré.',1,'Voir le groupe',false],
    ['warn','Deux postes à vérifier.',2,'',false],['error','Compte refusé.',1,'',false]]);
   assert.equal(await badge.innerText(),'4');assert.equal(await badge.getAttribute('data-kind'),'error');
-  assert.equal(await page.getAttribute('#barBell','aria-label'),'Messages de la session · 4 non lus');
+  assert.equal(await page.getAttribute('#barBell','aria-label'),'Messages de la session · 4 non lus, avec erreur');
 
   await t.click('#barBell');
   assert.deepEqual(await items.locator('p').allInnerTexts(),['Compte refusé.','Deux postes à vérifier.','Groupe enregistré.','Premier message fictif.']);
