@@ -69,7 +69,7 @@
   }
   current.panel.setAttribute('aria-labelledby',current.button.id);hush();
   if(LISTS[mode])drawList();else $('hostApps').hidden=true;
-  if(mode==='Historique'&&shown)window.wxHistorique.dessiner(historique,host);
+  if(mode==='Historique'&&shown)window.wxFicheResume.hold(historique,()=>window.wxHistorique.dessiner(historique,host));
   // Le suivi interroge l’agent tant qu’il est affiché, jamais derrière un autre onglet.
   if(mode!=='File'||page!=='Accueil')window.wxTracking?.dock(null);
   else if(!window.wxTracking.docked())$('fcFile').replaceChildren(el('p','',blocked()||'Ouverture du suivi…'));

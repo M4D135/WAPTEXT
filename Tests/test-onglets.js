@@ -306,6 +306,17 @@ const suites={
   await t.end()
  },
 
+ // Historique : compléter au clavier garde le clavier dans l’onglet, même quand une lecture est refusée.
+ async historique(browser){
+  const t=await sheet(browser),{page}=t,inside=()=>page.evaluate(()=>!!document.activeElement.closest('#fcHistorique'));
+  await t.open(0,'Historique');await page.locator('#fcHistorique button').first().focus();await page.keyboard.press('Enter');
+  await t.answer('inventory',{uuid:uuid(1),text:'Synthèse',tree:tree()});assert(await inside());
+  await t.answer('updates',{},{ok:false,error:'Accès refusé au compte fictif.'});assert(await inside());
+  await t.answer('host',{uuid:uuid(1),packages:[{name:'demo-lecteur',version:'1.0-1',status:'OK',date:'2026-12-30T10:00:00'}]});
+  assert.match(await t.text('#fcHistorique'),/demo-lecteur/);assert(await inside());
+  await t.end()
+ },
+
  // Note pour ticket : aperçu, exclusions par défaut, copie de ce qui est affiché et rien d’autre.
  async ticket(browser){
   const t=await sheet(browser,{2:{status:'ERROR',ages:{contact:3,inventory:3}}},{ago:4*3600000}),{page}=t;
