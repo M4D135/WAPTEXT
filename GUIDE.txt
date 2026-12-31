@@ -98,6 +98,21 @@ GÉRER ET LOCALISER LES LIEUX
 • Si « Préproduction détectée » apparaît sans destination ni coordonnées, vérifiez le site proposé. Cliquez sur « Vérifier le rattachement » puis « Confirmer les changements ». La ligne source affiche une flèche vers le site qui compte les postes et fournit les coordonnées. Le total de la source reste à zéro pour ne pas compter les postes deux fois.
 • Si des postes restent sans coordonnées, contrôlez le code source retenu par le profil et les coordonnées de la destination. « Afficher dans Postes » reprend les fiches du bandeau. Aucun code service à renseigner.
 
+POSTES : RECHERCHER, RANGER, RETROUVER
+
+• Tout tient dans une seule liste qui défile. Le bouton « Colonnes » affiche, déplace et regroupe. Un clic sur un titre trie, un second inverse.
+• Une seule barre de recherche. Chaque critère devient une pastille avec le nombre de postes qu’il garde. La croix le retire. « Filtre précédent » revient en arrière.
+• Les vues, sous la recherche, réunissent les filtres courants avec leur nombre de postes. « Enregistrer la vue » garde la vôtre. Vos anciens filtres du tableau de bord y sont repris une fois.
+• Flèche droite ouvre l’aperçu d’un poste sans quitter la liste. Un utilisateur ou une adresse masqué le reste dans l’aperçu, la copie, l’export et l’impression.
+• « À recontacter » liste les postes éteints depuis longtemps avec le motif. Rien n’est coché.
+
+CLIC DROIT, IMPRESSION ET RACCOURCIS
+
+• Un clic droit sur un poste, un compte, un groupe, une unité, un site ou un paquet propose les gestes possibles. Le nom de la cible est en haut. Rien ne part de ce menu.
+• Ctrl + P ou « Imprimer » ouvre un aperçu avec le périmètre, la date du relevé et le nombre de pages. Seule cette feuille est imprimée.
+• La touche « ? » affiche les raccourcis de l’écran. Dans un champ, elle s’écrit normalement.
+• Configuration → Réglages et transferts règle la densité, la taille du texte et le contraste. « Affichage d’origine » annule tout.
+
 IMPORTER DES NOMS DANS POSTES
 
 Dans Parc → Postes, cliquez sur « Importer des noms ». Le panneau remplace l’ancienne entrée « Liste WAPT » du menu. Collez une colonne de noms, importez un fichier TXT, TSV ou CSV ou choisissez « Reprendre la sélection ». Vérifiez la colonne détectée, les doublons, les rejets et les noms ambigus ou absents. « Copier le filtre » produit une liste de la forme PC01|PC02. « Copier en colonne » reprend un nom par ligne. La conversion et la copie fonctionnent hors connexion.
@@ -262,9 +277,9 @@ Dans « Requêtes WAPT », exécutez Inventaire, Catalogue, Déploiement, Par po
 
 1. Dans « Mes widgets », ouvrez « Ajouter un widget ». Recherchez un nom ou un numéro. Les titres disponibles proviennent de la session connectée. Le bouton « Rapports du serveur » actualise le catalogue sans exécuter de rapport. Taper #24 cible exactement le rapport 24. « Ajouter » place un compteur sans exécuter la requête. « Configurer le graphique » lance la lecture du rapport. Choisissez un graphique et ses colonnes, puis « Ajouter au tableau de bord ».
 2. « Organiser » permet de déplacer les widgets par glissement ou avec les flèches, de régler leur largeur et de changer leur présentation. « Modifier » sert à renommer un widget et à créer ou rejoindre une section. La disposition compatible suit le dossier portable pour un maximum de 40 rapports. Les titres sont reconstruits. Les widgets visant un poste restent exclus du transfert. Ni les résultats ni les cases cochées ne sont enregistrés.
-3. « Actualiser » lit un rapport sans changer le filtre. « Filtrer le tableau » charge un rapport encore vide, puis applique la sélection au tableau du bas. Cochez plusieurs widgets. « Au moins un » conserve les postes présents dans un ou plusieurs groupes, sans doublons. « Tous » garde les postes communs à chaque groupe.
+3. « Charger » ou « Relire » lit un rapport sans changer le filtre. « Filtrer les postes » charge un rapport encore vide, puis garde ses postes comme filtre du tableau de bord et de Supervision. Cochez plusieurs widgets. « Au moins un » conserve les postes présents dans un ou plusieurs groupes, sans doublons. « Tous » garde les postes communs à chaque groupe.
 4. Dans « Graphiques », cliquez sur une catégorie pour l’ouvrir dans Postes. Sa case à cocher ajoute le groupe visible à la combinaison. Si d’autres critères modifient ensuite les effectifs affichés, le groupe conserve les postes qu’il contenait quand vous l’avez coché. Retirez-le puis cochez-le à nouveau pour le redéfinir.
-5. Le premier groupe suspend les filtres antérieurs du tableau du bas. Affinez le résultat par site, agent, état ou texte. « Voir le tableau » descend jusqu’au détail. « Afficher dans Postes » reprend le résultat affiné. « Décocher » rétablit les critères précédents. « Effacer les filtres » réinitialise l’ensemble. Une actualisation du parc libère les groupes. La date de lecture de chaque rapport reste indiquée. Après reconnexion, rechargez les rapports utiles à la demande.
+5. Le premier groupe suspend les filtres antérieurs. Un bandeau reste visible tant qu’il filtre. Affinez le résultat par site, agent, état ou texte. « Ouvrir ces postes » mène au résultat affiné dans Postes. « Reprendre mes filtres » rétablit les critères précédents. « Revenir au parc complet » enlève tout. Une actualisation du parc libère les groupes. La date de lecture de chaque rapport reste indiquée. Après reconnexion, rechargez les rapports utiles à la demande.
 
 SUPERVISION ET PRÉSENTATIONS
 
@@ -318,7 +333,7 @@ AUTRES OUTILS DE LA VERSION 3.5-25
 • Priorités regroupe les incidents joignables, les incidents à recontacter, les mises à jour, les contacts anciens, les inventaires incomplets, les audits en erreur et les sites à vérifier. Ces groupes peuvent se recouper. Le seuil en jours du tableau s’applique aux contacts anciens.
 • Évolutions compare les deux derniers chargements par identifiant de poste. La vue indique les apparitions, les sorties du périmètre et les modifications de version, état, joignabilité, audit, nom, système, site, OU et modèle. Une sortie peut correspondre à un changement de droits ou de périmètre. Recherchez un nom ou une ancienne valeur avant de conclure à une anomalie.
 • Postes → Recherche guidée. Combinez des champs et excluez un terme avec le signe moins. Essayez site:AA -os:"Windows 10" ou une adresse IP. Cochez de deux à quatre postes puis choisissez Comparer et, si nécessaire, limitez la vue aux différences.
-• Clic droit ou Maj + F10 sur une ligne de Postes ou du tableau de bord. Le nom affiché en haut du menu indique la cible individuelle. Les commandes de groupe ne sont proposées que si la ligne fait partie d’une sélection multiple visible. Le menu ne déclenche ni redémarrage, ni écriture de droits, ni réinstallation.
+• Clic droit ou Maj + F10 sur une ligne de Postes. Le nom affiché en haut du menu indique la cible individuelle. Les commandes de groupe ne sont proposées que si la ligne fait partie d’une sélection multiple visible. Le menu ne déclenche ni redémarrage, ni écriture de droits, ni réinstallation.
 
 MATÉRIEL ET LOGICIELS DÉJÀ INVENTORIÉS
 

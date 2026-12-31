@@ -117,7 +117,7 @@ Pour créer une copie, choisissez **Exporter une copie ailleurs…** ou ouvrez *
 ## Fonctions de la console
 
 - **Configuration** réunit sept écrans. [Retrouver un client installé ailleurs](docs/CONFIGURATION.md#retrouver-un-client-installé-ailleurs).
-- **Postes** regroupe la recherche, les filtres et l’import de noms. Le menu se replie sans perdre la sélection. Les actions apparaissent quand des postes sont cochés.
+- [Postes](docs/POSTES.md) réunit la recherche, les vues enregistrées, l’aperçu et l’import de noms. Le menu se replie sans perdre la sélection. Les actions apparaissent quand des postes sont cochés.
 - [Sites et carte](docs/CARTE.md) affiche les sites et les actions en premier. La carte reste disponible à la demande.
 - [Codes rattachés](docs/CONFIGURATION.md#vérifier-le-site-métier) permet de regrouper des codes sous un même site et de contrôler le code du nom. Un filtre de site absent donne zéro résultat.
 - [Explorateur AD](docs/ANNUAIRE.md) avec arborescence, recherche, comparaison de groupes et dépannage ciblé des comptes.

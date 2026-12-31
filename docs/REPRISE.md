@@ -4,6 +4,39 @@
 
 [Reprendre dans Claude Code](../RELAIS-CLAUDE-CODE.md) avec le contexte, les limites et les commandes de recette.
 
+## Vérifier la 3.5-26
+
+Postes devient un tableau complet, chaque objet a son clic droit et l’affichage se règle. Le [guide de Postes](POSTES.md) et celui de la [console](CONSOLE.md#clic-droit-partout) décrivent ce que voit le technicien. Avant toute modification, connaître ces points d’entrée.
+
+- **Tableau partagé.** `Rust/interface/tableau.js` dessine, trie, défile et copie. Son `matrix()` donne les mêmes lignes au CSV et à l’impression. `Tests/bench-postes.js` mesure 10 000 postes.
+- **Une seule recherche.** `recherche.js` lit le texte. `filtres.js` l’écrit depuis les menus, les pastilles et les filtres de colonne, `criteres.js` depuis les autres écrans. Ne pas ajouter de filtre à côté.
+- **Vues enregistrées.** `Rust/src/prefs/vues.rs` les garde dans le profil Windows, jamais dans le fichier portable. `vues.js` les affiche et reprend une fois les filtres du tableau de bord.
+- **Gestes.** `gestes.js` déclare chaque geste avec son effet : lecture, modification ou danger. Un geste ouvre un écran ou une confirmation. Il n’envoie jamais.
+- **Impression.** `impression.js` est le seul chemin. Une vue y décrit sa feuille.
+- **Dates et états.** `formats.js` et `Rust/src/formats.rs` donnent la même forme et les mêmes mots. Une nouvelle date ou un nouvel état passe par eux.
+
+| Comportement à conserver | Test |
+| --- | --- |
+| Trier, grouper, filtrer ou faire défiler ne coche et ne décoche aucun poste | `test-postes-tableau.js`, `test-postes.js` |
+| Chaque pastille donne le nombre de postes que son critère garde, et ce qui reviendrait sans lui | `test-postes-recherche.js` |
+| Un champ absent du relevé ne donne aucun nombre. Un poste non mesuré n’entre dans aucun des deux camps. | `test-champs.js` |
+| Une vue ne garde ni résultat ni case cochée. Supprimée, elle ne revient pas au lancement. | `prefs::vues`, `test-vues.js`, `test-autosauvegarde.js` |
+| Une seule question au lancement : la dernière vue de Postes attend si la reprise de l’écran est proposée | `test-vues.js`, `test-reprise.js` |
+| Une adresse ou un compte masqué le reste dans l’aperçu, la copie, le CSV et la feuille | `test-postes-confort.js`, `test-impression.js` |
+| Un geste grisé donne sa raison. Une liste qui change pendant que le menu est ouvert n’envoie rien. | `test-menus.js`, `test-gestes.js` |
+| La feuille porte son périmètre, sa date et les colonnes absentes. Un total inconnu vaut « – ». | `test-impression.js` |
+| Chaque raccourci de la feuille « ? » est rejoué touche par touche | `test-raccourcis.js` |
+| Chaque tableau, fenêtre et commande porte un nom. Le curseur revient au bouton d’origine. | `test-clavier.js` |
+| Densité, taille et contraste reviennent avant le premier affichage | `test-confort.js` |
+| Une date sans année lue autour du 1er janvier garde la bonne année | `formats::` |
+
+À qualifier sur un PC de recette.
+
+- Échelles de 125 % et 150 %, contraste élevé de Windows, taille du texte à 130 % sur un petit écran.
+- Narrateur et NVDA sur Postes, l’Explorateur AD et les confirmations.
+- Impression réelle : marges, orientation, titre et numéro en bas de page.
+- Fluidité de la liste et de l’aperçu avec le relevé complet du parc.
+
 ## Vérifier la 3.5-25
 
 La console ne se fige plus pendant une lecture et garde l’écran après une coupure. Le [guide de la console](CONSOLE.md) et celui du [tableau de bord](TABLEAU-DE-BORD.md) décrivent ce que voit le technicien. Avant toute modification, connaître ces cinq points d’entrée.
