@@ -8,9 +8,10 @@ use time::OffsetDateTime;
 
 mod access;
 mod account_edit;
-pub(crate) mod appel;
 pub(crate) mod changes;
 pub(crate) mod desk;
+mod ecarts;
+pub(crate) mod finder;
 mod group_lifecycle;
 mod groups;
 mod health;
@@ -335,6 +336,7 @@ struct Reading {
     request: Value,
     relation: Option<String>,
     when: String,
+    at: i64,
     branch: usize,
     rows: Vec<Value>,
     warning: String,
@@ -564,6 +566,7 @@ pub struct State {
     directory_form: Value,
     records: Vec<Value>,
     desk: desk::Desk,
+    gaps: ecarts::View,
 }
 impl State {
     fn current(&self) -> Option<&Reading> {
@@ -670,6 +673,7 @@ impl State {
         let bytes = rows.iter().map(|r| r.to_string().len()).sum();
         let mut list = Reading {
             when: stamp(),
+            at: desk::now(),
             branch,
             request: req,
             relation,
@@ -960,6 +964,9 @@ impl State {
                     response["export"] = json!(self.timings.report(false));
                 }
             }
+            "adGaps" | "adGapsShow" | "adGapsSource" | "adGapsRead" | "adGapsHosts" => {
+                response = self.gaps_action(op, input, hosts, selected, query)?
+            }
             "adTimeline" => response = self.timeline(&desk::fetch(query)?.1)?,
             "adReport" => response = self.export_report(input, &index)?,
             "cancelEditPlan" => self.edit_plan = None,
@@ -1045,7 +1052,7 @@ impl State {
                     "query":name,"prefix":false,"recursive":false});
                 self.search(req, query, false, Some(dn.to_owned()))?
             }
-            // La prise d’appel, Ctrl + K et un lien arrivent ici avec un identifiant.
+            // Ctrl + K et un lien arrivent ici avec un identifiant.
             "openObject" => {
                 let (kind, id) = field(input, "key")
                     .split_once(':')

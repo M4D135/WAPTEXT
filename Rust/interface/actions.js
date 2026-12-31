@@ -185,7 +185,7 @@
  const search=el('input');search.type='search';search.placeholder='Mémoire, processeur, disque, BIOS…';search.setAttribute('aria-label','Filtrer les données matérielles');
  const source=el('select');source.setAttribute('aria-label','Origine de l’inventaire');
  const results=node('eq-data'),info=el('small'),more=btn('Afficher la suite','down',()=>{limit+=60;draw(false)},'link');
- const copy=btn('Copier la vue','copy',()=>send('Copy',{text:visible.map(g=>[g.section+' · '+g.title+' · '+(g.date||'Date absente'),...g.rows.map(r=>r.label+' · '+r.value)].join('\r\n')).join('\r\n\r\n')}));
+ const copy=btn('Copier la vue','copy',()=>window.wxInventory.share('Copier les données matérielles',visible.map(g=>[g.section+' · '+g.title+' · '+(g.date||'Date absente'),...g.rows.map(r=>r.label+' · '+r.value)].join('\r\n')).join('\r\n\r\n')));
  const panel=node('card stack eq-results',node('eq-controls',el('h3','','Relevés du serveur'),source,search,copy),info,results,more);
  panel.id='eqResults';panel.hidden=true;
  let records=[],visible=[],limit=60,warning='',label='';

@@ -25,7 +25,7 @@
   passwordChange:'Changement du mot de passe',passwordReset:'Réinitialisation du mot de passe*',
   Move:'Déplacement du poste',Rename:'Renommage',Restart:'Redémarrage',
   StartService:'Démarrage du service',RestartService:'Redémarrage du service',
-  ChangeService:'Changement du service',DropPrintJob:'Suppression du travail*',
+  ChangeService:'Changement du service',
   SessionMessage:'Envoi du message',CloseSession:'Fermeture de la session*',
   PlanRestart:'Annonce du redémarrage*',CancelRestart:'Annulation du redémarrage*',
   RefreshPolicies:'Actualisation des stratégies*',SeriesRestart:'Relance en série*',
@@ -42,7 +42,7 @@
   Names:'Chargement des sites non terminé',Service:'Lecture du service non terminée',Cache:'Analyse du cache non terminée',
   Journaux:'Lecture des journaux non terminée',Fleet:'Bilan des postes non terminé',LiveHardware:'Lecture du matériel non terminée',
   DirectoryCard:'Lecture de la fiche non terminée',DirectoryAccount:'Lecture de l’annuaire non terminée',Services:'Lecture des services non terminée',
-  PrintJobs:'Lecture de la file d’impression non terminée',Sessions:'Lecture des sessions non terminée',
+  Sessions:'Lecture des sessions non terminée',
   Trust:'Lecture de l’approbation non terminée',Admins:'Lecture des administrateurs non terminée',
   Policies:'Lecture des stratégies non terminée',Crashes:'Lecture des événements non terminée',LastStart:'Lecture du dernier démarrage non terminée',
   SeriesStates:'Lecture des postes non terminée',SeriesSessions:'Lecture des sessions non terminée',TestAccount:'Vérification du compte non terminée',
@@ -61,8 +61,9 @@
   inventory:'Lecture de l’inventaire non terminée',tracking:'Lecture du suivi non terminée',tasks:'Lecture de la file non terminée',
   reports:'Lecture des rapports non terminée',report:'Lecture du rapport non terminée',equipment:'Lecture du matériel non terminée',
   agentUsers:'Lecture des utilisateurs non terminée',server:'Lecture du serveur non terminée',
-  software:'Lecture des logiciels non terminée',updates:'Lecture des mises à jour non terminée',notes:'Lecture des notes non terminée',
-  wakeInfo:'Lecture des adresses de réveil non terminée',fleetRead:'Lecture des relevés du parc non terminée',fleetSoftware:'Recherche du logiciel non terminée',
+  software:'Lecture des logiciels non terminée',updates:'Lecture des mises à jour non terminée',notes:'Lecture des notes non terminée',warranties:'Lecture des garanties non terminée',
+  wakeInfo:'Lecture des adresses de réveil non terminée',extended:'Relevé étendu non terminé',
+   fleetRead:'Lecture des relevés du parc non terminée',fleetSoftware:'Recherche du logiciel non terminée',
   fleetUpdates:'Lecture des correctifs non terminée',fleetUpdate:'Recherche du correctif non terminée',fleetAudit:'Lecture des audits non terminée'
  };
  const saves={
@@ -70,14 +71,14 @@
   ConsoleHistory:'Historique de la console non enregistré',
   SaveSupervision:'Enregistrement du tableau non terminé',SetupTLS:'Enregistrement de la connexion non terminé',
   ExportPresentation:'Export de la présentation non terminé',ExportFleet:'Export du bilan non terminé',ExportTable:'Export du tableau non terminé',LocalKeep:'Réglage de la conservation non terminé',CreateHours:'Création du paquet non terminée',
-  Notes:'Enregistrement de la note non terminé',HostCopy:'Copie de la fiche non terminée'
+  Notes:'Enregistrement de la note non terminé',Warranties:'Enregistrement des garanties non terminé',HostCopy:'Copie de la fiche non terminée'
  };
  // Actes locaux ou outils externes. Ni lecture ni écriture suivie.
  const others={
   UseAccount:'Changement de compte non terminé',SessionAccount:'Ouverture de la session non terminée',DeleteAccount:'Suppression du profil non terminée',
   ApplyMenu:'Remplacement du menu non terminé',RestoreMenu:'Restauration du menu non terminée',
   Share:'Ouverture du partage non terminée',OpenCache:'Ouverture du dossier non terminée',OpenLogs:'Ouverture du dossier non terminée',
-  RemoteAssist:'Ouverture de l’assistance non terminée',RemoteDesktop:'Ouverture du Bureau à distance non terminée',
+  RemoteDesktop:'Ouverture du Bureau à distance non terminée',
   LocalErase:'Effacement des données gardées non terminé',Copy:'Copie non terminée',CopyLaps:'Copie non terminée',Waves:'Préparation des vagues non terminée'
  };
  const own=(table,key)=>Object.hasOwn(table,key)?table[key]:'';
@@ -90,7 +91,7 @@
   if(own(reads,key))return {action,kind:'Lecture',failure:reads[key]};
   if(own(saves,key))return {action,kind:'Enregistrement',failure:saves[key]};
   if(directory&&/^(?:prepare|adPrepare|adPlan|adRetire(?!Export))/.test(op))return {action,kind:'Lecture',failure:'Contrôle avant modification non terminé'};
-  if(directory&&/^(?:tree|list|find\w*|search|ldapSearch|detail|refresh|open|openObject|groupLookup|manageRelation|nestedGroups|compareNested|explainGroup|lockouts|lastLogons|adFieldRead|adDelegation|adPolicy|adHealth\w*)$/.test(op))
+  if(directory&&/^(?:tree|list|find\w*|search|ldapSearch|detail|refresh|open|openObject|groupLookup|manageRelation|nestedGroups|compareNested|explainGroup|lockouts|lastLogons|adFieldRead|adDelegation|adPolicy|adHealth\w*|adGaps\w*)$/.test(op))
    return {action,kind:'Lecture',failure:'Lecture de l’annuaire non terminée'};
   return {action,kind:action==='Studio'&&op==='open'?'Lecture':'Opération',failure:own(others,key)}
  }
@@ -298,7 +299,7 @@
   ['#useIP','Aucune adresse IP connue pour ce poste.'],
   ['#follow',REMOTE],
   ['#copyPing,#pgExport','Lancez d’abord une mesure.'],
-  ['#copyInventory,#ivProperties','Lisez d’abord l’inventaire du poste.'],
+  ['#copyInventory,#ivProperties,#ivSummary','Lisez d’abord l’inventaire du poste.'],
   ['#copyLaps','Consultez d’abord LAPS. La copie reste possible pendant une minute.'],
   ['#move','Vérifiez d’abord la destination.'],
   ['#rename','Vérifiez d’abord la disponibilité du nom.'],

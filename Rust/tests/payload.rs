@@ -6,12 +6,15 @@ mod builder;
 use std::{
     fs,
     path::PathBuf,
+    sync::atomic::{AtomicU32, Ordering},
     time::{SystemTime, UNIX_EPOCH},
 };
 
 struct Fixture(PathBuf);
 impl Fixture {
     fn new() -> Self {
+        // L’horloge rend parfois la même valeur à deux essais lancés ensemble.
+        static SUITE: AtomicU32 = AtomicU32::new(0);
         let id = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .unwrap()
@@ -19,7 +22,11 @@ impl Fixture {
         let base = std::env::temp_dir()
             .canonicalize()
             .unwrap()
-            .join(format!("waptext-test-payload-{}-{id}", std::process::id()));
+            .join(format!(
+                "waptext-test-payload-{}-{id}-{}",
+                std::process::id(),
+                SUITE.fetch_add(1, Ordering::Relaxed)
+            ));
         fs::create_dir(&base).unwrap();
         let result = Self(base);
         let pack = result.pack();

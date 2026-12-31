@@ -158,7 +158,8 @@ function bridge(){
   assert(await page.isVisible('#Serveur'),'Une ancienne alerte doit rester sans effet.');
   assert.equal(await count('#qualityStatus'),0);
   assert(await page.isDisabled('#qualityShow-all'));
-  assert.equal(await page.locator('#qualityGrid button').count(),0);
+  // Plus rien à ouvrir : seule reste la lecture qui donnerait les numéros de série.
+  assert.deepEqual(await page.locator('#qualityGrid button').allInnerTexts(),['Lire le relevé étendu']);
   await page.evaluate(()=>window.previousQuality.click());
   assert(await page.isVisible('#Serveur'),'Une ancienne action ne doit pas viser le parc suivant');
   await go('Postes');await click('#machineRefresh');await ready();await go('Serveur');

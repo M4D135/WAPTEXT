@@ -28,10 +28,13 @@
   overview:['Vue d’ensemble',['total','online','error','upgrade','status','reach','site','agent']],
   coverage:['Implantation',['total','unassigned','stale','undated','site','serviceCode','siteIssue','siteOrigin']],
   action:['Maintenance',['error','upgrade','auditError','offline','audit','age','agent','os']],
+  renewal:['Renouvellement et support',['list-support','list-disque','list-memoire','list-age','list-demarrage-30j','list-windowsupdate','list-agent','list-silence']],
   equipment:['Équipement',['total','untagged','model','os','agent','ou']],
   blank:['Tableau vide',[]]
  };
  const defs=window.wxPanorama.definitions;
+ // Les listes prêtes de Postes. Leur nom et leur règle viennent du même endroit.
+ const canLists=()=>window.wxFeatures?.can('analyses')!==false,GROUPED=['list-support','list-silence'];
  let adBridge={adWidgets:[],probes:[]};
  const canDesk=()=>window.wxFeatures?.can('Annuaire')!==false&&window.wxFeatures?.can('adDesk')!==false;
  const canAdWidgets=()=>canDesk()&&window.wxFeatures?.can('adSupervision')!==false&&window.wxFeatures?.can('ldapSearch')!==false;
@@ -50,6 +53,7 @@
  function available(pins=true){
   const metrics={...fieldNames};
   for(const [id,[title]] of Object.entries(defs))if(id!=='history')metrics[id]=title;
+  for(const [id,name] of canLists()?Object.entries(window.wxParc.indicators()):[])metrics[id]='Parc · '+name;
   for(const [id,name] of Object.entries(series))metrics['trend-'+id]='Évolution · '+name;
   if(pins&&!demo){
    const entries=window.wxCatalogue.reportEntries();
@@ -76,9 +80,9 @@
     type,size:type==='number'?'compact':'normal',filter:'all',limit:6,
     threshold:Number.isInteger(bridged.threshold)?bridged.threshold:null}
   }
-  const kpi=Object.hasOwn(fieldNames,metric);
+  const kpi=Object.hasOwn(fieldNames,metric)||metric.startsWith('list-')&&!GROUPED.includes(metric);
   if(metric===GAPS)return {id,metric,title:'Écarts de logiciels',section:section??'Logiciels',type:'number',size:'compact',filter:'all',limit:6,threshold:null};
-  return {id,metric,title:clean(available(false)[metric]||metric).slice(0,64),section:section??(kpi?'Chiffres clés':'Répartition'),
+  return {id,metric,title:clean(window.wxParc.indicators()[metric]||available(false)[metric]||metric).slice(0,64),section:section??(kpi?'Chiffres clés':'Répartition'),
    type:kpi?'number':metric.startsWith('trend-')?'line':defs[metric]?.[2]||'bar',size:kpi?'compact':'normal',filter:'all',limit:6,threshold:null}
  }
  function preset(type,id){
@@ -329,6 +333,15 @@
    base.caption=count&&m!=='total'?pct(subset.length,rows.length)+' du périmètre':num(subset.length)+' postes';
    if(m==='stale')base.caption+=' · plus de '+s.days+' j';
    if(count&&w.type!=='number')base.caption+=' · par site'
+  }else if(m.startsWith('list-')){
+   const got=demo?{missing:'Indisponible en démonstration.'}:!canLists()?{missing:'Analyses du parc désactivées dans les réglages.'}:window.wxParc.indicator(m,rows.map(r=>r.h));
+   if(got.missing)Object.assign(base,{missing:got.missing,need:got.need});
+   else{
+    // La part d’un site dans les silencieux ne dit rien de ce site : son effectif s’affiche, sans pourcentage.
+    const {value,points,hosts,denominator,note,from}=got;Object.assign(base,{value,points,hosts},m==='list-silence'?{raw:true,counts:true}:{},w.type==='number'&&denominator!==undefined?{denominator}:{});
+    if(from)base.from=from;
+    base.caption=got.caption||[note,pct(value,rows.length)+' du périmètre',w.type!=='number'&&'par site'].filter(Boolean).join(' · ')
+   }
   }else base.missing='Source de widget manquante.';
   if(w.filter!=='all')base.caption=[dash.scopes[w.filter],base.caption].filter(Boolean).join(' · ');
   base.alert=base.value!==null&&w.threshold!==null&&base.value>=w.threshold;
@@ -643,6 +656,11 @@
  // ensemble. Un groupe coché, un rapport ou « Autres » n’a pas d’écriture.
  function criterion(w,category,rest){
   const s=scope(),count=Object.hasOwn(fieldNames,w.metric);
+  if(w.metric.startsWith('list-')){
+   // Un site ou une échéance s’ajoute à la recherche de la liste. Sans écriture exacte, le groupe exact s’ouvre.
+   const list=window.wxParc.of(w.metric.slice(5));if(s.group||rest||GROUPED.includes(w.metric))return null;
+   return list&&[s.criteria,{scope:w.filter,days:s.days},{recherche:list.query},category!==undefined&&{site:category}].filter(Boolean)
+  }
   if(s.group||rest||!count&&!defs[w.metric])return null;
   return [s.criteria,{scope:w.filter,days:s.days},count&&{scope:w.metric==='total'?'all':w.metric,days:s.days},
    category!==undefined&&{[count?'site':w.metric]:category}].filter(Boolean)
@@ -807,6 +825,7 @@
     body.onkeydown=e=>{if(['Enter',' '].includes(e.key)){e.preventDefault();body.click()}}
    }
   }
+  if(w.need==='extended'&&!edit&&window.wxFeatures?.can('extended')!==false)n.append(btn('Lire le relevé étendu','inventory',()=>window.wxEtendu.ask(),'link sv-need'));
   if(!w.missing)n.append(window.wxFraicheur.note(w.from));
   if(edit){
    n.draggable=true;
@@ -944,7 +963,7 @@
   e.detail.mark=[doc?.active,history.length,future.length].join(' ');
   e.detail.montrer=()=>window.wxFraicheur.point($('sv-edit'))
  });
- for(const event of ['wxReportsChanged','wxLogiciels'])window.addEventListener(event,refresh);
+ for(const event of ['wxReportsChanged','wxExtended','wxReference','wxLogiciels'])window.addEventListener(event,refresh);
  window.addEventListener('wxFeaturesChanged',()=>{if(!canAdWidgets()||window.wxFeatures?.can('auto')===false)stopAD();refresh()});
  function loadMetrics(data){
   const d=data||{};

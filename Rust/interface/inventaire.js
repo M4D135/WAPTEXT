@@ -28,6 +28,9 @@
  '#ivTree .iv-group>summary{background:var(--wx-soft)}#ivTree .iv-line:not(.iv-header):hover{background:var(--wx-hover)}#ivTree .iv-value{font-variant-numeric:tabular-nums;white-space:pre-wrap;user-select:text}#ivTree .iv-path{color:var(--secondary);user-select:text}',
  '#ivTree .iv-none{font-size:13px;margin:14px}#inventory{max-height:54vh;line-height:1.6}#ivTabs button[aria-pressed=true]{color:white;background:linear-gradient(112deg,#0964df,#6154ea)}',
  '.iv-activity .between{flex-wrap:wrap}.iv-activity .iv-key{padding:8px 11px}.iv-activity.card{gap:11px;padding:15px 17px}.iv-activity .title-row{min-width:0}.iv-activity .iv-line-title{font-size:14px;color:var(--ink)}',
+ 'button.iv-key{border:1px solid transparent;text-align:left;display:block;box-shadow:none;color:var(--ink);font-weight:400;cursor:pointer}button.iv-key:hover{border-color:var(--wx-accent);background:var(--wx-hover)}.iv-key small{display:block;font-size:11.5px;line-height:1.45;margin-top:3px;color:var(--secondary)}.iv-gauge{height:5px;border-radius:3px;background:var(--wx-grid);margin-top:8px;overflow:hidden}.iv-gauge i{display:block;height:100%;background:var(--teal)}.iv-key[data-tone=warn] .iv-gauge i{background:var(--wx-warn)}.iv-key[data-tone=bad] .iv-gauge i{background:var(--danger)}.iv-key[data-tone=warn] strong{color:var(--wx-warn)}.iv-key[data-tone=bad] strong{color:var(--danger)}',
+ '#ivQueue{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:7px 20px;align-items:center;justify-content:space-between}#ivQueue div{display:flex;flex-wrap:wrap;gap:4px 18px;align-items:baseline}#ivQueue span{margin:0}#ivQueue strong{font-variant-numeric:tabular-nums}#ivQueue b{font-weight:650}#ivQueue .iv-late{color:var(--danger)}#ivQueue button{min-height:28px;padding:4px 10px;font-size:12.5px}#ivQueue button span{display:inline;font:inherit;color:inherit;letter-spacing:0;text-transform:none}',
+ '#ivCopy{width:min(720px,calc(100vw - 20px));max-height:calc(100vh - 26px);overflow:auto}#ivCopy .dialog-content{padding:18px 22px;gap:12px}#ivCopy h2{font-size:19px}#ivCopy pre{margin:0;max-height:calc(100vh - 290px);overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;padding:11px 13px;border:1px solid var(--line);border-radius:9px;font:12.5px/1.55 Consolas,monospace;user-select:text}',
  '@media(max-width:720px){#ivTools{width:100%}#ivTools input{width:100%}#ivTree .iv-line{font-size:12px}#ivTree .iv-line>*{padding-right:6px}}'
  ].join('\n')));
  const captions={host_info:'Système, profils et groupes',host_metrics:'Mémoire et stockage',host_networking:'Réseau',wapt:'Agent et activité WAPT'};
@@ -65,6 +68,8 @@
   el('p','','Utilisez un compte autorisé pour WMI et DCOM. Cette lecture ponctuelle ne modifie ni le poste ni le relevé WAPT.')),
   box('actions',liveLogin,liveManage,liveRead)),liveNote,liveFacts));
  $('ivTop').after(live);
+ // Le même relevé pour tout le parc que dans Postes, avec la même date.
+ $('copyInventory').after(window.wxEtendu.button());
  let liveRequest=null,liveUnseen=null,liveStamp='';
  const liveDNS=v=>clean(v).replace(/\.$/,'').toLowerCase();
  function liveTarget(){
@@ -162,9 +167,11 @@
   }
   activity.hidden=false
  }
+ // L’onglet choisi vaut pour toute la séance, d’un poste à l’autre. Vide, il laisse la place à l’autre.
+ let wanted=true;
  function switchMode(raw){
   const has=Object.keys(tree).length>0;
-  raw=raw&&has;
+  raw=has&&(raw||!inventory);$('ivSummary').disabled=!inventory;$('ivSummary').dataset.why=has&&!inventory?'Ce relevé n’a pas de synthèse.':'';
   $('ivProperties').disabled=!has;
   setChoice('ivProperties','ivSummary',!raw);
   treeRoot.hidden=$('ivTools').hidden=!raw;
@@ -217,7 +224,7 @@
   }
  }
  $('ivExpand').onclick=()=>setExpanded(true);$('ivFold').onclick=()=>setExpanded(false);
- $('ivProperties').onclick=()=>switchMode(true);$('ivSummary').onclick=()=>switchMode(false);
+ $('ivProperties').onclick=()=>switchMode(wanted=true);$('ivSummary').onclick=()=>switchMode(wanted=false);
  search.oninput=draw;
  function clear(){
   last=null;tree={};inventory='';activityError='';$('inventory').textContent='';treeRoot.replaceChildren();
@@ -232,11 +239,12 @@
   if(why)status(why);
   if(h){
    // Le lecteur système vient de l’inventaire, la carte mère du relevé WMI et DMI quand il a été lu.
-   const {find}=window.wxEquipment,disk=system(metrics),board=[find('Carte mère','Constructeur'),find('Carte mère','Produit','Modèle')].filter(Boolean).join(' ');
+   const {find}=window.wxEquipment,board=[find('Carte mère','Constructeur'),find('Carte mère','Produit','Modèle')].filter(Boolean).join(' ');
    const cards=[key('Processeur',sys.cpu_name||find('Processeur','Modèle','Nom')),key('Mémoire vive',metrics.physical_memory?bytes(metrics.physical_memory):''),
-    key('Espace libre',disk?bytes(disk.free)+' sur '+bytes(disk.size)+' · '+disk.name:''),key('Carte mère',board||(window.wxEquipment.read()?'':'À lire avec WMI et DMI')),
+    diskCard(metrics),key('Carte mère',board||(window.wxEquipment.read()?'':'À lire avec WMI et DMI')),
     key('Modèle',sys.system_productname||h.model),key('Numéro de série',sys.serial_nr),key('Système',sys.os_name||h.os),
-    key('Dernier démarrage',metrics.last_bootup_time?date(metrics.last_bootup_time):''),key('Agent WAPT',w.wapt_version||h.version)];
+    key('Dernier démarrage',metrics.last_bootup_time?date(metrics.last_bootup_time):''),aged(sys.bios_date),
+    detail(key('Agent WAPT',w.wapt_version||h.version),config(w)),queueCard(w)];
    $('ivMetrics').replaceChildren(...cards);$('ivMetrics').hidden=false
   }
   activityView()
@@ -246,6 +254,79 @@
    .filter(d=>d.size>0&&Number.isFinite(d.free)&&d.free>=0)
  }
  const system=metrics=>drives(metrics).find(d=>d.system);
+ const detail=(n,text)=>{if(text)n.append(el('small','',text));return n};
+ // Disque système : la part libre, puis les volumes dans l’arbre. Un poste sans volume C: n’en reçoit pas un autre.
+ function diskCard(metrics){
+  const disk=system(metrics),known=Object.keys(metrics.local_drives||{}).length;
+  if(!known)return key('Disque système','');
+  const n=el('button','iv-key'),others=known-(disk?1:0);n.type='button';n.id='ivDisk';
+  n.append(el('span','',disk?'Disque système '+disk.name:'Disque système'),el('strong','',disk?share(disk)+' libres':'Non mesuré'));
+  if(disk){
+   n.dataset.tone=window.wxConstats.room(disk);detail(n,bytes(disk.free)+' libres sur '+bytes(disk.size));
+   const bar=el('i'),gauge=box('iv-gauge',bar);bar.style.width=Math.min(100,100*(1-disk.free/disk.size))+'%';gauge.setAttribute('aria-hidden','true');n.append(gauge)
+  }
+  if(others)detail(n,(disk?'Et ':'')+window.wxFormat.plural(others,disk?'autre volume':'volume',disk?'autres volumes':'volumes'));
+  n.title='Voir les volumes dans les propriétés';n.onclick=()=>{if(!locked())volumes()};
+  return n
+ }
+ const share=d=>{const p=100*d.free/d.size;return (p>0&&p<1?'Moins de 1':fmt(Math.floor(p)))+' %'};
+ function volumes(){
+  switchMode(true);search.value='local_drives';draw();search.focus({preventScroll:true});$('ivPanel').scrollIntoView({block:'nearest'})
+ }
+ // La date du BIOS seule. Un BIOS mis à jour rajeunit le poste, d’où la source toujours affichée.
+ function aged(raw){
+  const at=/^(\d{4})-(\d\d)-(\d\d)$/.exec(clean(raw));
+  if(!at)return detail(key('Âge estimé','Inconnu'),raw?'':'Date du BIOS absente');
+  const now=new Date(),[y,m,d]=at.slice(1).map(Number),before=now.getMonth()+1<m||now.getMonth()+1===m&&now.getDate()<d,years=now.getFullYear()-y-(before?1:0);
+  return detail(key('Âge estimé',years<0?'Inconnu':years?'Environ '+window.wxFormat.plural(years,'an'):'Moins d’un an'),'D’après le BIOS du '+date(raw,{relative:false}))
+ }
+ const EDITIONS={enterprise:'Enterprise',discovery:'Discovery'};
+ function config(w){
+  const port=Number(w.waptservice_port),protocol={http:'HTTP',https:'HTTPS'}[w.waptservice_protocol],edition=EDITIONS[w.wapt_edition];
+  return port>0||protocol||edition?[port>0?'Port '+port:'Port –',protocol||'Protocole –',edition||'Édition –'].join(' · '):''
+ }
+ // La file vue par le serveur, sans nouvelle lecture. Un compteur manquant ne vaut pas zéro : la file entière est « Non lue ».
+ const COUNTS=[['running_tasks_count','En cours'],['pending_install_count','À installer'],['pending_remove_count','À retirer'],['pending_upgrade_count','À mettre à jour'],['errors_count','Erreurs']];
+ const queued=data=>{
+  const w=data?.tree?.wapt||{};
+  return !!data&&data.queue?.state!=='incomplete'&&w.pending_install_complete!==false&&COUNTS.every(([k])=>Number.isInteger(w[k])&&w[k]>=0)?{running:w.running_tasks_count,pending:w.pending_install_count+w.pending_remove_count+w.pending_upgrade_count,errors:w.errors_count}:null
+ };
+ function queueCard(w){
+  const full=!!queued(last),n=box('iv-key',box('',el('span','','File WAPT')));
+  n.id='ivQueue';
+  if(full)for(const [k,label] of COUNTS){const item=el('strong','',label+' ');item.append(el('b',k==='errors_count'&&w[k]?'iv-late':'',fmt(w[k])));n.firstChild.append(item)}
+  else n.firstChild.append(el('strong','',last?'Non lue':'–'));
+  const stamp=w.status_updated_on||w.last_operation_on;
+  if(full&&stamp)n.firstChild.append(el('small','','État du '+date(stamp)));
+  if(full&&window.wxFeatures?.can('tracking')!==false)n.append(btn('Ouvrir la file','logs',()=>window.wxFiche.open(null,'File et journaux')));
+  return n
+ }
+ // --- Copie : ce qui part est ce qui se lit. Les numéros de série deviennent un tiret, partout où ils figurent.
+ const LINE=/^(\s*(?:N°|Numéro) de série\s*·\s*)(\S.*)$/i;
+ function masked(raw){
+  const seen=new Set(),kept=raw.split(/\r?\n/).map(line=>{const m=LINE.exec(line);if(!m)return line;seen.add(m[2].trim());return m[1]+'–'}).join('\r\n');
+  let out=kept;
+  for(const v of [...seen].filter(v=>v.length>4).sort((a,b)=>b.length-a.length))out=out.replace(new RegExp(v.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'gi'),'–');
+  return {text:out,count:seen.size}
+ }
+ const copying=el('dialog'),copyTitle=el('h2','','Copier'),hush=el('input'),hushed=el('label','check'),view=el('pre'),copyNote=el('p');
+ copying.id='ivCopy';copyTitle.id='ivCopyTitle';copying.setAttribute('aria-labelledby','ivCopyTitle');hush.type='checkbox';hush.id='ivMask';view.id='ivCopyText';view.tabIndex=0;view.setAttribute('role','region');view.setAttribute('aria-label','Texte à copier');copyNote.setAttribute('role','status');
+ hushed.append(hush,el('span','','Masquer les numéros de série'));
+ const doCopy=button('Copier','copy','gradient',()=>{if(!locked()){const text=view.dataset.text;copying.close();send('Copy',{text})}});doCopy.id='ivCopySend';
+ copying.append(box('dialog-content stack',copyTitle,hushed,copyNote,view,box('between',button('Annuler','','outline',()=>copying.close()),doCopy)));
+ document.body.append(copying);
+ let raw='';
+ function preview(){
+  const {text,count}=masked(raw);
+  view.dataset.text=view.textContent=hush.checked?text:raw;hushed.hidden=!count;
+  copyNote.textContent=!count?'Aucun numéro de série dans ce texte.':hush.checked?window.wxFormat.plural(count,'numéro')+' de série '+(count>1?'remplacés':'remplacé')+' par un tiret.':'Les numéros de série seront copiés.'
+ }
+ hush.onchange=preview;
+ function shareText(title,text){
+  if(!text||document.querySelector('dialog[open]'))return;
+  raw=text;copyTitle.textContent=title;hush.checked=true;preview();copying.showModal();view.scrollTop=0;doCopy.focus()
+ }
+ copying.addEventListener('close',()=>{if(!copying.open){raw=view.textContent=view.dataset.text=''}});
  // Un relevé déjà lu pour ce poste reste affiché quand sa relecture échoue.
  function fail(error,erase=false){
   request=null;if(erase||!last)clear();update();
@@ -268,7 +349,7 @@
    clear();last=data;tree=data.tree||{};inventory=clean(data.text);
    $('inventory').textContent=inventory||'Aucune synthèse disponible pour ce relevé.';
    if(!inventory&&!Object.keys(tree).length){fail('Aucun relevé disponible dans WAPT.');return}
-   update();draw();switchMode(true);$('ivPanel').hidden=false;window.dispatchEvent(new CustomEvent('wxFiche'));
+   update();draw();switchMode(wanted);$('ivPanel').hidden=false;window.dispatchEvent(new CustomEvent('wxFiche'));
    status(clean(data.warning));sync()
   });
   if(!sent)fail('Le serveur WAPT est indisponible. Réessayez la lecture.')
@@ -281,7 +362,7 @@
   scheduled=setTimeout(()=>{if(page==='Inventaire'&&epoch===token&&!locked())read()},delay)
  }
  function changed(){
-  epoch++;request=null;clearTimeout(scheduled);clear();status();update();resetLive();auto(350)
+  epoch++;request=null;clearTimeout(scheduled);if(copying.open)copying.close();clear();status();update();resetLive();auto(350)
  }
  function visit(id){
   clearTimeout(scheduled);activityView();
@@ -302,9 +383,9 @@
  });
  window.addEventListener('wxClear',changed);
  window.wxInventory={
-  visit,changed,read,wait:()=>clearTimeout(scheduled),
+  visit,changed,read,share:shareText,masked,queued,wait:()=>clearTimeout(scheduled),
   // Relevé lu pour le poste affiché, ou null. Les lecteurs y sont déjà triés et contrôlés.
-  data:()=>last&&{at:last.inventory,tree,drives:drives(tree.host_metrics),boot:tree.host_metrics?.last_bootup_time||null}
+  data:()=>last&&{at:last.inventory,tree,queue:queued(last),drives:drives(tree.host_metrics),boot:tree.host_metrics?.last_bootup_time||null}
  };
  window.addEventListener('wxFiche',()=>{if(page==='Inventaire')update()});
  changed()

@@ -160,7 +160,7 @@ const suites={
   const t=await desk(browser,rows),{page}=t,at=()=>page.evaluate(()=>[document.activeElement.dataset.index,document.activeElement.innerText.match(/PC-LAB-\d+/)?.[0],document.getElementById('ntListHolder').scrollTop]);
   await go(page,'Traiter');await t.book(rows);
   await page.locator('#ntListTable tbody tr').first().focus();for(let i=0;i<31;i++)await page.keyboard.press('ArrowDown');
-  const before=await at();assert.equal(before[0],'31','La flèche part de la ligne qui a le clavier');assert(before[2]>100);
+  const before=await at();assert.equal(before[0],'31');assert(before[2]>100);
   await t.reread({});assert.deepEqual(await at(),before);
   // Un poste renommé dans le parc redessine la liste. La ligne et le clavier restent.
   await t.reread({3:{name:'PC-LAB-9999'}});assert.equal(await t.row('PC-LAB-9999').count(),1);assert.deepEqual((await at()).slice(0,2),before.slice(0,2));
@@ -249,7 +249,7 @@ const suites={
 
   t=await desk(browser);
   const {page}=t;
-  await page.evaluate(()=>{wxFiche.open(wxSource.current().hosts[0],'Résumé');dispatchEvent(new CustomEvent('wxPrefs',{detail:{disabled:['Traiter']}}))});
+  await page.evaluate(()=>{wxFiche.open(wxSource.current().hosts[0],'Résumé');dispatchEvent(new CustomEvent('wxPrefs',{detail:{disabled:['Traiter','Garanties']}}))});
   for(const q of ['#fcNote','#ntDue','#nav [data-go=Traiter]'])assert(await page.locator(q).isHidden(),q);
   assert.doesNotMatch(await t.text('#hostFacts'),/En prêt/);
   assert.equal(await page.evaluate(()=>wxGestes.of('host',wxSource.current().hosts[0]).some(g=>g.id==='note')),false);

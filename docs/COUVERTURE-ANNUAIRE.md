@@ -1,8 +1,8 @@
-# Couverture de l’annuaire dans WAPTEXT 3.5-25
+# Couverture de l’annuaire dans WAPTEXT 3.5-27
 
 Pour une intervention courante, partez de **Explorateur AD**, ouvrez une fiche et vérifiez ses groupes avant de rejoindre **Postes**. Pour conserver une copie hors connexion ou comparer deux constats, utilisez **Espace local**. La console encadre les écritures techniques et les options de compte. Les droits affichés sont des prérequis. Les résultats de stratégies se comparent à un constat fourni et le rapprochement de deux copies se lance manuellement, sans réplication automatique.
 
-Le [guide de l’annuaire](ANNUAIRE.md) décrit les commandes. Cette comparaison complète la [matrice générale](PARITE.md) pour WAPTEXT 3.5-25. Elle s’appuie sur l’interface de référence **2.1.10**, son catalogue fonctionnel et sa documentation des écritures.
+Le [guide de l’annuaire](ANNUAIRE.md) décrit les commandes. Cette comparaison complète la [matrice générale](PARITE.md) pour WAPTEXT 3.5-27. Elle s’appuie sur l’interface de référence **2.1.10**, son catalogue fonctionnel et sa documentation des écritures.
 
 Sur les 167 modules de pages de la référence, 152 ont la même empreinte que dans la version 2.0.8 examinée auparavant. Les 15 modules modifiés ont été revus. La colonne **Référence** indique les modules concernés ou les identifiants du catalogue. La mention **Écritures** signale une opération décrite dans la documentation technique. Sa présence dans cette documentation ne garantit pas qu’une commande soit accessible dans chaque interface. Les règles signalées comme non raccordées ne sont pas comptées comme des parcours opérationnels.
 
@@ -59,7 +59,7 @@ La comparaison reprend les mêmes 47 lignes. La référence 2.1.10 entretient se
 | [Reprise après interruption](COMPTES-AD.md) | Fermer la fenêtre, refaire la recherche et rétablir les identités restant à traiter. Les instructions et les confirmations ne sont jamais réutilisées. |
 | [Origine d’un ralentissement](ANNUAIRE.md) | Comparer les attentes natives, les temps de traitement et les volumes de lecture par famille de commandes. Les mesures ne représentent pas les octets transmis sur le réseau. |
 
-En 3.5-22, onze parcours restaient partiels. La grille ci-dessous décrit l’état des 47 parcours en 3.5-25.
+En 3.5-22, onze parcours restaient partiels. La grille ci-dessous décrit l’état des 47 parcours en 3.5-27.
 
 ## Ce qui change en 3.5-21
 
@@ -146,7 +146,7 @@ Vérifications disponibles dans [les appartenances](../Rust/src/directory/member
 
 | Parcours | État | Couverture et limite | Référence |
 | --- | --- | --- | --- |
-| Déterminer le compte et l’accès requis | Acquis | Table de 43 opérations, familles, effets, transports, profils et droits nécessaires. Recherche, tri, état des fonctionnalités et copie CSV. Les indices de délégation de la fiche restent distincts des prérequis. | CPT-010, CPT-019 et 020, `comptes/droits.js` |
+| Déterminer le compte et l’accès requis | Acquis | Table de 54 opérations, familles, effets, transports, profils et droits nécessaires. Recherche, tri, état des fonctionnalités et copie CSV. Les indices de délégation de la fiche restent distincts des prérequis. | CPT-010, CPT-019 et 020, `comptes/droits.js` |
 | Lire les délégations sur un objet | Acquis | Lecture volontaire sur une fiche relue. Propriétaire par SID, héritage, autorisations et refus agrégés, droits de lecture et d’écriture des propriétés. Aucun calcul des droits effectifs d’une personne. | AUD-014, 015 et 021, `fiche/rights.js` |
 | Expliquer les stratégies applicables | Acquis | Stratégie de mot de passe, liens directs, héritage sur six unités et blocage. Comparaison locale avec un constat daté de 100 noms ou GUID maximum fourni par le technicien. Les liens ne prouvent pas à eux seuls l’application des stratégies. | AUD-011, 016 et 017, `audit/object.js` |
 | Vérifier la santé des contrôleurs | Acquis | RootDSE sur 16 contrôleurs au plus. Sur confirmation, état de six services et partenaires de réplication entrants de la partition du domaine pour un à dix contrôleurs. Les échecs de lecture sont distingués des services arrêtés. Comparaison avec un relevé fourni toujours disponible. | AUD-004 à 007, `audit/controllers.js` |

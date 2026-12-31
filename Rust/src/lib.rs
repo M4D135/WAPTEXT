@@ -1,7 +1,6 @@
 #![cfg_attr(not(windows), allow(dead_code, unused_imports))]
 // WAPTEXT • Hôte WebView2 et contrôleur. Aucun serveur HTTP local.
 #[cfg(any(windows, test))]
-#[allow(dead_code)] // Notes branchées. Les garanties le seront avec leur propre écran.
 mod carnet;
 mod clock;
 #[cfg(any(windows, test))]
@@ -85,11 +84,11 @@ const TOOLS: &[&str] = &[
     "deploiement",
     "wads",
     "acl",
-    "Appel",
     "Parc",
     "Supervision",
     "Postes",
     "Traiter",
+    "Garanties",
     "Serveur",
     "Depot",
     "Requetes",
@@ -274,8 +273,8 @@ fn route(raw: &str) -> Route {
         "Api" => match string(&v["op"]) {
             "probe" | "connect" | "kept" | "hosts" | "apply" | "catalog" | "package" | "host" | "inventory"
             | "tracking" | "tasks" | "reports" | "equipment" | "agentUsers" | "server"
-            | "software" | "updates" | "notes" | "wakeInfo" | "fleetRead" | "fleetSoftware" | "fleetUpdates" | "fleetUpdate"
-            | "fleetAudit" => (),
+            | "software" | "updates" | "notes" | "warranties" | "wakeInfo" | "extended" | "fleetRead" | "fleetSoftware"
+            | "fleetUpdates" | "fleetUpdate" | "fleetAudit" => (),
             "report" => {
                 let arg = string(&v["arg"]);
                 if arg.is_empty()
@@ -298,7 +297,10 @@ fn route(raw: &str) -> Route {
         "Notes" if !matches!(v["op"].as_str(), Some("set" | "remove")) => {
             return reject(op, "Demande inconnue pour une note.")
         }
-        "Notes" | "ExportTable" | "CreateHours" | "LiveHardware" | "Waves" | "Console" | "ConsoleHistory" | "Admin" | "Stop" | "Init"
+        "Warranties" if !matches!(v["op"].as_str(), Some("set" | "remove" | "preview" | "apply")) => {
+            return reject(op, "Demande inconnue pour une garantie.")
+        }
+        "Notes" | "Warranties" | "ExportTable" | "CreateHours" | "LiveHardware" | "Waves" | "Console" | "ConsoleHistory" | "Admin" | "Stop" | "Init"
         | "SupervisionDemo" | "RefreshAdMetrics" | "SaveSupervision" | "ExportPresentation"
         | "SaveViews" | "SaveStyle" | "SavePins" | "ApiLogout" | "BuildWapt" | "SignWapt"
         | "UploadWapt" | "Paste" | "Copy" | "AtelierCopy" | "ImportList" | "ExportFleet"
@@ -308,11 +310,11 @@ fn route(raw: &str) -> Route {
         | "RestartService" | "Cache" | "Journaux" | "OpenLogs" | "OpenCache" | "Share" | "Laps"
         | "FindOU" | "Move" | "FindName" | "Rename" | "Restart" | "Diagnostic" | "Decision"
         | "ResetLaps" | "DirectoryCard" | "DirectoryAccount" | "KeptFleet" | "LastView" | "Link" | "Studio"
-        | "ReadOnly" | "Mask" | "Services" | "ChangeService" | "PrintJobs" | "DropPrintJob"
+        | "ReadOnly" | "Mask" | "Services" | "ChangeService"
         | "Sessions" | "SessionMessage" | "CloseSession" | "PlanRestart" | "CancelRestart"
         | "Trust" | "Admins" | "Policies" | "RefreshPolicies" | "Crashes" | "LastStart"
         | "SeriesStates" | "SeriesRestart" | "SeriesSessions" | "QuickCheck"
-        | "Protection" | "Profiles" | "PingBatch" | "RemoteAssist" | "RemoteDesktop" | "PurgeCache" => (),
+        | "Protection" | "Profiles" | "PingBatch" | "RemoteDesktop" | "PurgeCache" => (),
         _ => return reject(op, "Action indisponible."),
     }
     Route::Native(v)
@@ -445,6 +447,23 @@ pub fn run_gui() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// Un écran retiré de la page ne reste ni dans `pages`, ni dans `open`, ni au lancement.
+    #[test]
+    fn chaque_ecran_annonce_existe_dans_la_page() {
+        let html = include_str!("../interface/index.html");
+        let from = html.find("const pages={").expect("liste des écrans");
+        let list = &html[from..from + html[from..].find("\n};").expect("fin de la liste")];
+        let mut screens: Vec<&str> = list
+            .lines()
+            .filter_map(|line| line.trim_start().split_once(":[").map(|(id, _)| id))
+            .collect();
+        // Deux noms gardés pour le menu WAPT et l’import : un mode de Redémarrage et un volet de Postes.
+        screens.extend(["Suivi", "Liste"]);
+        screens.sort_unstable();
+        let mut tools = TOOLS.to_vec();
+        tools.sort_unstable();
+        assert_eq!(tools, screens);
+    }
     #[test]
     fn launcher() {
         assert_eq!(

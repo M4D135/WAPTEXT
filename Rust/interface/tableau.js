@@ -71,6 +71,8 @@
    const first=keys.find(k=>columns.get(k).pinned);
    if(first){order.splice(order.indexOf(first),1);order.unshift(first)}
    let hidden=Array.isArray(v.hidden)?list(v.hidden):keys.filter(k=>columns.get(k).hidden);
+   // Une colonne arrivée depuis l’enregistrement garde son réglage de départ.
+   if(Array.isArray(v.hidden)&&Array.isArray(v.order))hidden.push(...keys.filter(k=>columns.get(k).hidden&&!v.order.includes(k)&&!hidden.includes(k)));
    hidden=hidden.filter(k=>!columns.get(k).pinned);
    if(hidden.length===keys.length)hidden=hidden.slice(1);
    const widths={};
@@ -157,7 +159,7 @@
     const t=text(c,r);
     if(longest.length<5||t.length>longest[0].length){longest.push(t);longest.sort((a,b)=>a.length-b.length);if(longest.length>5)longest.shift()}
    }
-   const w=Math.ceil(Math.max(measure(c.title,'600 '+font)+(o.heading?46:26),...longest.map(t=>measure(t,font)+(c.extra||0)+20)));
+   const w=Math.ceil(Math.max(measure(c.title+' ↓','600 '+font)+(o.heading?46:26),...longest.map(t=>measure(t,font)+(c.extra||0)+20)));
    const v=clamp(w,c.min||MIN,c.max||AUTO);if(data.length)auto.set(c.key,v);
    return v
   }
@@ -528,7 +530,8 @@
    },
    // Les cases cochées si elles existent, sinon la ligne active, sinon rien.
    chosen(){const picked=o.check?view.filter(o.check.has):[];return picked.length?picked:api.active?[api.active]:[]},
-   matrix(rows=view){const list=visible().filter(c=>!c.tool);return {columns:list.map(c=>c.title),rows:rows.map(r=>list.map(c=>clean(text(c,r))))}},
+   // Une colonne de boutons n’a rien à copier ni à exporter.
+   matrix(rows=view){const list=visible().filter(c=>!c.mute);return {columns:list.map(c=>c.title),rows:rows.map(r=>list.map(c=>clean(text(c,r))))}},
    text(rows=view){const m=api.matrix(rows);return [m.columns,...m.rows].map(l=>l.join('\t')).join('\r\n')},
    pager(){
     const bar=node('div','tw-pager'),size=name(node('select'),'Size'),n=name(node('input'),'Page'),total=node('span'),label=node('span','','Page');

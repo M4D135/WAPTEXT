@@ -2,7 +2,7 @@
 // Les onze scénarios AD de docs/ANNUAIRE.md, joués au clic dans la vraie page,
 // puis chaque geste du clic droit, la lecture seule, le masquage de l’écran sur une
 // écriture préparée, le chemin d’un compte verrouillé jusqu’au poste en cause et la
-// prise d’appel.
+// recherche de Ctrl + K.
 // Le contrôleur Rust livré répond depuis un processus d’essai. Seuls l’annuaire
 // et Windows sont fictifs. L’état final se relit toujours hors de la console.
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),assert=require('node:assert/strict');
@@ -420,7 +420,7 @@ const scenarios={
   const aide=s.app.locator('.ad-rights');
   await s.deplier('Quelles autorisations pour chaque opération');
   await aide.locator('input').fill('Renforcer');
-  assert.match(await s.lire(aide),/1 sur 56/);
+  assert.match(await s.lire(aide),/1 sur 54/);
   await aide.getByRole('button',{name:'Copier le CSV visible'}).click();
   await s.page.waitForFunction(()=>window.copie);
   const lignes=(await s.page.evaluate(()=>copie)).trim().split('\r\n');
@@ -682,39 +682,82 @@ const scenarios={
   await ouvrir(lien.replace(/[^ ]+$/,'11111111-2222-3333-4444-555555555555'));assert.match(await s.statut(),/Identité absente/);
  },
 
- // Prise d’appel : une saisie, la personne et ses postes, puis le déverrouillage sans changer d’écran.
- async appel(s){
-  const {page}=s,cible=compte('Camille Exemple'),nom='P990001AA123001';
+ // Ctrl + K : un verbe, la personne lue dans l’annuaire, puis la confirmation habituelle.
+ async recherche(s){
+  const {page}=s,cible=compte('Camille Exemple'),boite=page.locator('#searchBox'),rang=texte=>page.locator('#quickRows button',{hasText:texte});
   await s.banc({op:'verrouiller',dn:cible,evenements:[[2,'P990001AA123002'],[3]]});
-  await s.parc([releve(1,nom,'wxdemo.local','WXDEMO\\camille.exemple'),releve(2,'P990001AA123002')]);
-  const vue=page.locator('#Appel'),libre=()=>page.waitForFunction(()=>!wxBusy()),lire=cible=>s.lire(vue.locator(cible));
-  const chercher=async texte=>{await vue.locator('#apQuery').fill(texte);await vue.locator('#apQuery').press('Enter');await libre()};
-  await page.evaluate(()=>show('Appel'));
+  const chercher=async texte=>{
+   await page.keyboard.press('Control+k');await page.locator('#quickInput').fill(texte);await rang('dans l’annuaire').first().click();
+   await page.waitForFunction(()=>!wxBusy()&&!/Lecture de l’annuaire/.test(document.getElementById('quickRows').textContent))
+  };
   // Deux comptes portent ce mot, puis une faute de frappe : la liste, jamais un choix.
-  await chercher('jetable');assert.match(await lire('#apSaid'),/^2 réponses/);assert(await vue.locator('#apFile').isHidden());
-  // Au clavier, un compte désactivé se réactive avec sa confirmation. Annuler rend le clavier au même bouton.
-  const clavier=()=>page.evaluate(()=>document.activeElement===document.body?'BODY':document.activeElement.textContent.trim());
-  await vue.locator('#apRows button',{hasText:'Désactivé'}).press('Enter');await libre();assert.equal(await clavier(),'Jetable Inactif');
-  const autres=vue.locator('#apUser').getByRole('button',{name:'Autres gestes'}),reactiver=page.locator('#wxMenu button',{hasText:'Réactiver le compte'});
-  await autres.press('Enter');assert.match(await s.question(reactiver),/jetable\.inactif/);await s.refuser();assert.deepEqual(await s.ecritures(),[]);assert.equal(await clavier(),'Autres gestes');
-  await autres.press('Enter');await s.question(reactiver);assert.match(await s.accepter(),/Compte réactivé/);await libre();
-  assert.match(await lire('#apUser'),/^Jetable Inactif Relire Actif /);assert.equal((await s.ecritures()).length,1);
-  await chercher('camile exemple');assert.match(await lire('#apSaid'),/^Aucune réponse exacte/);assert.match(await lire('#apRows'),/^Noms proches Camille Exemple/i);
-  await chercher('introuvable zz');assert.match(await lire('#apSaid'),/^Aucune réponse dans l’annuaire \(périmètre de la console\) ni dans le parc/);
-  // Son identifiant ouvre sa fiche. Le journal désigne un autre poste que celui où elle travaille.
-  await chercher('camille.exemple');
-  assert.match(await lire('#apUser'),/Camille Exemple.*Verrouillé.*GG Accueil.*Verrouillages 1 .*Poste appelant P990001AA123002/i);
-  assert.deepEqual(await vue.locator('[data-block=host] h3').allTextContents(),[nom,'P990001AA123002']);
-  assert.match(await vue.locator('[data-block=host]').first().innerText(),/Erreurs\s+2/);await s.vue('appel');
-  const ouvrir=vue.locator('[data-command=accountUnlock]');
-  assert.match(await s.question(ouvrir),/camille\.exemple/);await s.refuser();
-  assert.deepEqual(await s.ecritures(),[]);assert.match(await lire('#apUser'),/Verrouillé depuis/);
-  await s.question(ouvrir);await s.accepter();await libre();
-  assert.deepEqual(await s.constat(cible,'lockoutTime'),['0']);assert.equal((await s.ecritures()).length,1);
-  // L’écran n’a pas changé. La fiche dit l’état relu, et le diagnostic reste pour la note de ticket.
-  assert.equal(await page.evaluate(()=>document.body.dataset.page),'Appel');assert.match(await lire('#apUser'),/Non verrouillé.*Verrouillages 1 .*Poste appelant P990001AA123002/);assert(await ouvrir.isDisabled());
-  await vue.locator('#apNote summary').click();await page.waitForFunction(()=>document.getElementById('apNoteText').textContent);
-  assert.match(await lire('#apNoteText'),/Compte · non inclus .*Verrouillage · Non verrouillé .*Verrouillages lus · 1 sur .*Poste appelant · non inclus/)
+  await chercher('jetable');assert.equal(await rang('jetable.').count(),2);assert(await boite.isVisible());assert.equal(await rang('Désactivé').count(),1);
+  await page.locator('#closeSearch').click();
+  await chercher('camile exemple');assert.match(await rang('Camille Exemple').first().innerText(),/Nom proche/);await page.locator('#closeSearch').click();
+  // Rien trouvé : la boîte le dit, elle ne s’ouvre pas ailleurs.
+  await chercher('introuvable zz');assert.equal(await rang('introuvable').count(),0);assert(await boite.isVisible());await page.locator('#closeSearch').click();
+  // Un compte désactivé se réactive avec sa confirmation. L’annuler n’écrit rien.
+  const demander=async(verbe,nom)=>{await chercher(verbe);return s.question(rang(nom))};
+  assert.match(await demander('réactiver jetable','Jetable Inactif'),/jetable\.inactif/);await s.refuser();assert.deepEqual(await s.ecritures(),[]);
+  await demander('réactiver jetable','Jetable Inactif');assert.match(await s.accepter(),/Compte réactivé/);assert.equal((await s.ecritures()).length,1);
+  assert.match(await demander('déverrouiller camille.exemple','Camille Exemple'),/camille\.exemple/);await s.vue('recherche');await s.accepter();
+  assert.deepEqual(await s.constat(cible,'lockoutTime'),['0']);assert.equal((await s.ecritures()).length,1)
+ },
+
+ // Écarts entre le parc et l’annuaire : lecture, familles, préparation sur la fiche relue. Rien ne s’écrit.
+ async ecarts(s){
+  const {page,app}=s,nom='P990001AA123001',libre=()=>page.waitForFunction(()=>!wxBusy());
+  await s.banc({op:'poser',dn:'CN='+nom+',OU=990_AA,OU=SITES,OU=WINDOWS 11,OU=Postes,'+BASE,attribut:'userAccountControl',valeurs:['4098']});
+  const vieux={contact:'2025-01-10T08:00:00',inventory:'2025-01-10T08:00:00',reachable:'DISCONNECTED'};
+  await s.parc([{...releve(1,nom),os:'Windows 10 Pro'},{...releve(2,'P990001AA123002','autre.local'),os:'Windows 11 Pro'},
+   {...releve(3,'P990001ZZ999001'),...vieux,ou:'OU=Postes,'+BASE},{...releve(4,'P990001ZZ999002'),...vieux,ou:'OU=Ailleurs,DC=wxdemo,DC=local'}]);
+  const avant=await s.photo();await s.ecritures();
+  const onglet='Écarts WAPT / annuaire',tuile=k=>app.locator('.eg-tiles [data-kind='+k+']'),nombre=async k=>Number(await tuile(k).getAttribute('data-count')),lignes=async()=>(await app.locator('#adGapsTable tbody tr').allInnerTexts()).map(t=>t.replace(/\s+/g,' '));
+  await s.clic(onglet);assert.match(await s.lire('.ad-gaps'),/Lisez les ordinateurs de l’annuaire/);
+  await s.clic('Lire tous les ordinateurs');
+  assert.deepEqual(Object.fromEntries(await Promise.all(['disabledActive','names','system','adOnly','waptOnly','ghosts','outside','ambiguous'].map(async k=>[k,await nombre(k)]))),
+   {disabledActive:1,names:1,system:1,adOnly:1,waptOnly:1,ghosts:1,outside:1,ambiguous:0});
+  assert.match(await s.lire('.ad-gaps-view .note'),/Seule la branche 990001-DEMO Exempleville a été lue\./);
+  assert.match((await lignes()).join(),/P990001AA123001 Joignable Désactivé/);await s.vue('ecarts');
+  await tuile('system').click();assert.match((await lignes()).join(),/Windows 10 Pro Windows 11 Professionnel/);
+  await tuile('names').click();assert.match((await lignes()).join(),/P990001AA123002\.autre\.local P990001AA123002\.wxdemo\.local/i);
+  await tuile('ghosts').click();assert.match((await lignes()).join(),/P990001ZZ999001 .*Absent de la branche où l’agent le situe et sans contact depuis 90 jours/);
+  // La correction s’arrête à l’aperçu d’une fiche relue à l’instant.
+  await tuile('adOnly').click();await app.getByRole('button',{name:/Préparer la désactivation · P990001BB123001/}).click();
+  await app.locator('.ad-edit-plan').waitFor();await libre();
+  assert.match(await app.innerText(),/P990001BB123001/);await s.vue('ecarts-preparation');
+  await s.clic(onglet);await tuile('disabledActive').click();await app.getByRole('button',{name:'Voir la réactivation · '+nom}).click();
+  await page.waitForFunction(()=>document.activeElement?.dataset.op==='accountEnable');await libre();
+  assert.deepEqual(ecarts(avant,await s.photo()),[]);assert.deepEqual(await s.ecritures(),[]);
+  // En lecture seule, la fiche se relit mais rien ne se prépare.
+  await page.locator('#wxReadOnly').click();await page.locator('#wxReadOnlyBar').waitFor();await libre();
+  await s.clic(onglet);await tuile('adOnly').click();await app.getByRole('button',{name:/Préparer la désactivation · P990001BB123001/}).click();
+  await page.waitForFunction(()=>/n’est pas possible ici|Lecture seule/.test(document.getElementById('status').textContent));await libre();
+  assert.equal(await app.locator('.ad-edit-plan').count(),0);
+  await page.locator('#wxReadOnlyBar').getByRole('button',{name:'Désactiver'}).click();await dialogue(s,'Désactiver la lecture seule');await libre();
+  // Compte désactivé après la lecture : la ligne est ancienne, la fiche relue décide et rien n’est préparé.
+  const seul='P990001BB123001',dn=Object.keys(avant).find(k=>k.startsWith('CN='+seul+','));
+  await s.banc({op:'poser',dn,attribut:'userAccountControl',valeurs:['4098']});const change=await s.photo();
+  await s.clic(onglet);await tuile('adOnly').click();await app.getByRole('button',{name:'Préparer la désactivation · '+seul}).click();
+  await page.waitForFunction(()=>/n’est pas possible ici/.test(document.getElementById('status').textContent));await libre();
+  assert.equal(await app.locator('.ad-edit-plan').count(),0);
+  // Relu désactivé, il propose l’étude du retrait, qui reste un diagnostic.
+  await s.clic(onglet);await s.clic('Lire tous les ordinateurs');await tuile('adOnly').click();
+  await app.getByRole('button',{name:'Étudier le retrait · '+seul}).click();
+  await app.locator('.ad-retire[open] h4').first().waitFor();await libre();assert.match(await s.lire('.ad-retire'),/Constats/);
+  // Le diagnostic arrive sous les yeux et au clavier, pas plus haut ou plus bas dans la page.
+  assert.equal(await page.evaluate(()=>document.activeElement.closest('.ad-retire')?.open),true);
+  assert(await page.evaluate(()=>{const b=document.querySelector('.ad-retire[open] h4').getBoundingClientRect();return b.top>=0&&b.bottom<=innerHeight}),'Diagnostic hors de l’écran');await s.vue('ecarts-retrait');
+  assert.deepEqual(ecarts(change,await s.photo()),[]);assert.deepEqual(await s.ecritures(),[]);
+  // Un poste s’ouvre dans Postes sans se cocher, puis la vérification part des postes cochés.
+  await s.clic(onglet);await tuile('ghosts').click();await app.getByRole('button',{name:'Postes · P990001ZZ999001'}).click();
+  assert.equal(await page.evaluate(()=>document.body.dataset.page),'Postes');assert.equal(await page.evaluate(()=>wxPostes.selected().length),0);
+  assert(await page.locator('#machineDirectory').isDisabled());await page.locator('#machineAllHosts').click();
+  for(const n of [nom,'P990001ZZ999001'])await page.getByRole('checkbox',{name:'Sélectionner '+n}).check();
+  await s.apres(()=>page.locator('#machineDirectory').click());
+  assert.equal(await nombre('pairs'),1);assert.equal(await nombre('ghosts'),1);assert.equal(await tuile('adOnly').count(),0);
+  assert.match(await s.lire('.ad-gaps-view'),/2 postes cochés sur 4/);await s.vue('ecarts-selection');
+  assert.deepEqual(ecarts(change,await s.photo()),[]);assert.deepEqual(await s.ecritures(),[])
  }
 };
 // Un poste du relevé WAPT fictif, avec la session que WAPT y a vue.

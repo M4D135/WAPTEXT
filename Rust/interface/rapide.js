@@ -159,7 +159,7 @@
   }else{
    const link=can('links')&&window.wxLiens?.read(text);
    if(link)section('Lien',[line({title:'Ouvrir ce lien',small:'La cible est relue avant de s’ouvrir',image:'external',run:()=>window.wxLiens.open(text)})]);
-   const read=can('quickVerbs')&&!link?window.wxAppel.verbs(text,catalogue()):[],sure=read.some(v=>v.exact)?read.filter(v=>v.exact):read;
+   const read=can('quickVerbs')&&!link?window.wxVerbes.read(text,catalogue()):[],sure=read.some(v=>v.exact)?read.filter(v=>v.exact):read;
    const aimed=sure.filter(v=>v.rest),alone=sure.filter(v=>!v.rest),acts=[];
    for(const {verb,rest} of aimed){
     const got=targets(verb.kind,rest);
@@ -173,6 +173,7 @@
    section('Gestes',acts,18);
    if(!link){
     section('Outils',[...views(terms).map(view),...(window.wxApplications?.views(terms)||[]).map(v=>line({...v,image:'box'}))]);
+    section('Analyses du parc',(window.wxBilans?.list()||[]).filter(b=>match(fold(b.title),terms)).map(b=>line({title:b.title,small:'Analyse du parc',image:'wave',run:()=>window.wxBilans.open(b.id)})));
     // Un verbe suivi d’une cible a déjà dit ce qu’il cherche. Le reste de la phrase n’est pas un nom.
     const plain=!acts.length&&!further.length;
     for(const on of ['host','account','group','package','site','setting']){

@@ -1,5 +1,5 @@
 package           : DEMO00-WaptExternalTools
-version           : 3.5-26
+version           : 3.5-28
 architecture      : x64
 section           : base
 priority          : optional

@@ -56,7 +56,7 @@
   const sent=send('Api',{op:'notes'},{direct:true,quiet:true,drop(){missed('Lecture interrompue. Relisez le carnet.')},reply(r){
    if(mine!==epoch)return;
    const data=r.data||{};
-   if(r.closed===true||data.closed===true){wxSource.expire();notice(r.error||data.error||'Session interrompue. Reconnectez-vous.','error');return}
+   if(r.closed===true||data.closed===true){wxSource.expire(r);notice(r.error||data.error||'Session interrompue. Reconnectez-vous.','error');return}
    if(r.ok&&!data.error)take(data);else missed(clean(data.error||r.error)||'Carnet illisible.')
   }});
   // Une commande est en cours. Le carnet se lit juste après, sans rien demander.
@@ -66,7 +66,7 @@
  function write(op,row,done){
   if(!book)return done(why||'Carnet pas encore lu. Actualisez le parc.');
   const sent=send('Notes',{op,revision:book.revision,row},{direct:true,quiet:true,drop(){done('Enregistrement interrompu. Relisez la note avant de recommencer.')},reply(r){
-   if(r.closed===true){done(r.error||'Session interrompue. Reconnectez-vous.');wxSource.expire();return}
+   if(r.closed===true){done(r.error||'Session interrompue. Reconnectez-vous.');wxSource.expire(r);return}
    if(r.ok){take(r.data);done('');return}
    done(clean(r.error)||'Enregistrement impossible. Rien n’a été écrit.');load()
   }});
@@ -327,7 +327,7 @@
 
  window.wxGestes.add('host','note',{title:'Note et rappel…',icon:'bell',group:'Suivi',effect:'edit',words:['note','rappel','étiqueter'],feature:'Traiter',
   shown:h=>usable()&&!!clean(h?.uuid),reason:h=>why||(doubt(h)?REFUSED:''),run:forHost});
- window.wxCarnet=Object.freeze({init(on){ready=on===true;fill()},open,of,chips,away,render,from});
+ window.wxCarnet=Object.freeze({init(on){ready=on===true;fill()},label:code=>LABELS[code]?.[0]||'',loaded:()=>usable()&&!!book,open,of,chips,away,render,from});
  // Se connecter avec un autre compte remplace le relevé sans fermer la session : son carnet n’est pas celui-ci.
  window.addEventListener('wxData',()=>{if(book&&owner===who()){changed();return}if(book)forget();queueMicrotask(load)});
  window.addEventListener('wxPage',e=>{if(e.detail==='Traiter')load();remind()});

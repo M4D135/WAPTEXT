@@ -1,4 +1,86 @@
-# Recette Windows de WAPTEXT 3.5-25
+# Recette Windows de WAPTEXT 3.5-27
+
+Le 31 décembre 2026, la [compilation Windows x64](https://github.com/M4D135/WAPTEXT/actions/runs/52995034199) du [code d12bfea](https://github.com/M4D135/WAPTEXT/commit/d12bfea919676127167cdcd35b5daec437f8d7c6) a validé **1 407 tests Rust, 118 suites JavaScript et 7 tests Python**. Le ZIP a ensuite été testé sur un [bureau Windows hébergé](https://github.com/M4D135/WAPTEXT/actions/runs/52998171935). Toutes les données de parc et d’annuaire employées pour ces vérifications sont fictives.
+
+Archive portable `WAPTEXT-3.5-27-Portable-x64.zip` de 8 153 719 octets. L’empreinte SHA-256 est `7482bda9603bbe77503c1f8e93e13905aef1b48764a215a21a65b7d252fe77a6`. Le contrôle du contenu porte sur 34 fichiers dont trois exécutables, deux chargeurs WebView2, les recettes CLI, les mesures et l’interface assemblée.
+
+Le commit testé contient tout le code livré. Le contrôle de l’archive compare aussi son interface à l’assemblage du dépôt.
+
+## Contrôles de cette version
+
+Le [tableau de reprise](REPRISE.md#vérifier-la-35-27) donne chaque comportement à conserver et son test. Les guides [Fiche du poste](FICHE-DU-POSTE.md) et [Ctrl + K, compte verrouillé et liens](RECHERCHE-ET-LIENS.md) décrivent ce que voit le technicien.
+
+| Ajout de la 3.5-27 | Vérifications sur données simulées |
+| --- | --- |
+| Compte verrouillé | Événements simulés de plusieurs contrôleurs, poste absent du relevé ou porté par deux fiches, déverrouillage confirmé puis relu. |
+| Fiche du poste | Constats classés avec leur source, donnée absente, inventaire ancien, liste partielle, deux fiches au même nom. |
+| Notes et rappels | Deux fenêtres sur la même note, autre compte, autre serveur, effacement confirmé, export relu avant de partir. |
+| Remplacement | Identifiant douteux, nom en double, liste non lue. Aucune étape ne vise l’ancien poste. |
+| Ctrl + K et liens | Geste impossible expliqué, lien abîmé, cible absente ou renommée. Un lien ne porte ni serveur, ni compte, ni action. |
+
+## Bureau Windows hébergé
+
+Le bureau hébergé a repris le ZIP de la compilation indiquée, après contrôle de sa provenance et de son empreinte. Il a ouvert la console et l’atelier, enregistré les thèmes, importé les lieux et les codes, exporté le JSON et le ZIP privé, relu la configuration après réouverture et créé un tableau de supervision en démonstration. Le premier affichage WebView2 a pris 7 163 ms, sur un seul démarrage.
+
+Le PC de recette hors domaine n’était pas joignable pendant cette livraison. Aucun passage n’y a eu lieu.
+
+## Performances du portable
+
+Chaque série utilise 2 844 postes fictifs, cinq échauffements et 50 mesures. Le tableau donne le 95ᵉ percentile en millisecondes sur les trois passages intégrés au ZIP. Les percentiles ont été recalculés. Ces durées mesurent les calculs locaux, hors réseau et rendu de la fenêtre.
+
+| Calcul | GitHub Windows, plage en ms |
+| --- | ---: |
+| Filtre cumulatif | 0,553 à 0,673 |
+| Répartition des sites | 0,266 à 0,298 |
+| Plan de vagues | 2,664 à 2,789 |
+
+Sur le Mac, la dernière passe complète portait sur le commit 2cff232 : 1 337 tests de bibliothèque Rust, 117 suites JavaScript sur 118, 67 tests du préparateur, huit tests du vérificateur et dix scénarios Chromium ont réussi. Deux tests du moteur d’horaires demandent Windows. La suite en échec signalait un vrai défaut : dans la Console, Tab ne proposait plus les noms d’écran après `open`. Il est corrigé dans le code publié et les suites liées ont été rejouées. La compilation Windows ci-dessus rejoue tout. Dix erreurs posées dans le calcul du remplacement d’un poste ont toutes été détectées. La relecture a aussi trouvé un écran abandonné encore cité par la commande `pages`. Il est retiré du code publié et un essai compare désormais cette liste à celle de la page.
+
+Aucun domaine réel ni parc de production n’a été sollicité. Les droits, la réplication, les délégations et un vrai serveur WAPT restent à qualifier sur un banc isolé avant de retirer un outil existant.
+
+## Historique de recette de la 3.5-26
+
+Le 31 décembre 2026, la [compilation Windows x64](https://github.com/M4D135/WAPTEXT/actions/runs/52983410980) du [code 37c0d7c](https://github.com/M4D135/WAPTEXT/commit/37c0d7cb6b1542e61f51881770ac4e7da50493b6) a validé **1 376 tests Rust, 111 suites JavaScript et 7 tests Python**. Le ZIP a ensuite été testé sur un [bureau Windows hébergé](https://github.com/M4D135/WAPTEXT/actions/runs/52988251788). Toutes les données de parc et d’annuaire employées pour ces vérifications sont fictives.
+
+Archive portable `WAPTEXT-3.5-26-Portable-x64.zip` de 8 032 876 octets. L’empreinte SHA-256 est `861ee1945e434c26e444255f157aef5ef4d5b6ecfc0c2b0a23fc6aa9fd935585`. Le contrôle du contenu porte sur 34 fichiers dont trois exécutables, deux chargeurs WebView2, les recettes CLI, les mesures et l’interface assemblée.
+
+Le commit testé contient tout le code livré. Le contrôle de l’archive compare aussi son interface à l’assemblage du dépôt.
+
+## Contrôles de cette version
+
+Le [tableau de reprise](REPRISE.md#vérifier-la-35-26) donne chaque comportement à conserver et son test. Le guide de [Postes](POSTES.md) et celui de [la console](CONSOLE.md) décrivent ce que voit le technicien.
+
+| Ajout de la 3.5-26 | Vérifications sur données simulées |
+| --- | --- |
+| Tableau de Postes | 2 844 et 10 000 postes fictifs, défilement, tri avec valeurs absentes, groupes, largeurs, clavier, copie, CSV, fonction coupée. |
+| Recherche | Mêmes résultats par le texte, les menus, les colonnes et les vues. Valeur absente ou non mesurée jamais comptée comme bonne. |
+| Vues | Reprise unique des filtres du tableau de bord, même nom, limite de vingt, suppression confirmée, refus dans Rust quand la fonction est coupée. |
+| Aperçu et données masquées | Utilisateurs et adresses masqués à l’écran, dans la copie, l’export et l’impression. |
+| Lecture | Densité, taille et contraste en clair et en sombre, dates à l’heure du poste, passage à l’heure d’été, code d’état inconnu. |
+| Clavier | Quarante-cinq raccourcis rejoués touche par touche, retour du curseur après chaque fenêtre. |
+| Clic droit et impression | Aucun envoi depuis un menu, cible unique, objet sans geste, aperçu relu page par page en PDF. |
+
+## Bureau Windows hébergé
+
+Le bureau hébergé a repris le ZIP de la compilation indiquée, après contrôle de sa provenance et de son empreinte. Il a ouvert la console et l’atelier, enregistré les thèmes, importé les lieux et les codes, exporté le JSON et le ZIP privé, relu la configuration après réouverture et créé un tableau de supervision en démonstration. Le premier affichage WebView2 a pris 10 571 ms, sur un seul démarrage.
+
+Le PC de recette hors domaine n’était pas joignable pendant cette livraison. Aucun passage n’y a eu lieu.
+
+## Performances du portable
+
+Chaque série utilise 2 844 postes fictifs, cinq échauffements et 50 mesures. Le tableau donne le 95ᵉ percentile en millisecondes sur les trois passages intégrés au ZIP. Les percentiles ont été recalculés. Ces durées mesurent les calculs locaux, hors réseau et rendu de la fenêtre.
+
+| Calcul | GitHub Windows, plage en ms |
+| --- | ---: |
+| Filtre cumulatif | 0,950 à 1,225 |
+| Répartition des sites | 0,532 à 0,649 |
+| Plan de vagues | 5,235 à 6,225 |
+
+Sur le Mac, la dernière passe complète portait sur le commit 10ef30b : 1 305 tests de bibliothèque Rust, 111 suites JavaScript, 67 tests du préparateur, huit tests du vérificateur et dix scénarios Chromium ont réussi. Deux tests du moteur d’horaires demandent Windows. Les dix suites touchées par la dernière correction ont été rejouées ensuite. La compilation Windows ci-dessus rejoue tout sur le code publié. Trente erreurs ont été posées dans le code de cette version pour éprouver les essais. Vingt-neuf ont été vues du premier coup, la dernière après ajout d’un essai. Une première construction définitive a échoué sur l’essai de la densité. Le défaut était réel : l’affichage « Très compact » ne resserrait pas les lignes de Postes. Il est corrigé dans le code publié.
+
+Aucun domaine réel ni parc de production n’a été sollicité. Les droits, la réplication, les délégations et un vrai serveur WAPT restent à qualifier sur un banc isolé avant de retirer un outil existant.
+
+## Historique de recette de la 3.5-25
 
 Le 31 décembre 2026, la [compilation Windows x64](https://github.com/M4D135/WAPTEXT/actions/runs/52966035212) du [code 258729a](https://github.com/M4D135/WAPTEXT/commit/258729af513c6913530865b6e84090823b449086) a validé **1 346 tests Rust, 92 suites JavaScript et 7 tests Python**. Le ZIP a ensuite été testé sur un [bureau Windows hébergé](https://github.com/M4D135/WAPTEXT/actions/runs/52969815948). Toutes les données de parc et d’annuaire employées pour ces vérifications sont fictives.
 

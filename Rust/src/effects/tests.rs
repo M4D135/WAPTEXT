@@ -283,14 +283,13 @@ fn sources(dir: &Path, out: &mut Vec<PathBuf>) {
 }
 #[test]
 fn chaque_envoi_est_compte_juste_avant_de_partir() {
-    const PRIMITIVES: [(&str, usize); 16] = [
+    const PRIMITIVES: [(&str, usize); 15] = [
         ("ldap_add_sW(", 1),
         ("ldap_modify_sW(", 3),
         ("ldap_delete_sW(", 3),
         ("ldap_rename_ext_sW(", 2),
         ("NetRenameMachineInDomain(", 1),
         (".ExecMethod(", 1),
-        (".DeleteInstance(", 1),
         ("WTSSendMessageW(Some(", 1),
         ("WTSLogoffSession(Some(", 1),
         ("InitiateSystemShutdownExW(&", 1),
@@ -431,6 +430,7 @@ fn seules_les_ecritures_sont_suivies() {
         json!({"action":"Admin","op":"Deploy"}),
         json!({"action":"Admin","op":"HostCopy"}),
         json!({"action":"Api","op":"wakeInfo"}),
+        json!({"action":"Api","op":"extended"}),
         json!({"action":"Api","op":"fleetSoftware"}),
         json!({"action":"Api","op":"fleetAudit"}),
         json!({"action":"Cache"}),

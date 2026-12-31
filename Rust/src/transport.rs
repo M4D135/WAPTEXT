@@ -44,7 +44,7 @@ pub fn task(input: &Value, server: &str, windows_user: &str) -> Result<Value, St
             v["preset"] = input["arg"]["preset"].clone();
             v["uuids"] = input["arg"]["uuids"].clone();
         }
-        "probe" | "hosts" | "server" | "catalog" | "reports" | "fleetRead" | "fleetUpdates" => (),
+        "probe" | "hosts" | "server" | "catalog" | "reports" | "extended" | "fleetRead" | "fleetUpdates" => (),
         _ => return Err("Requête inconnue.".into()),
     }
     Ok(v)

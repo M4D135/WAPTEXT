@@ -86,7 +86,7 @@
    line('Utilisateur',screen.shown(r,'user'),!secret('user')&&accounts.length&&'Aussi vu : '+accounts.join(', '),window.wxChamps.conflict(r)&&warn('Comptes différents selon le relevé.')),
    line('Site',[r.site,r.siteName].filter(Boolean).join(' · '),r.siteOrigin&&'D’après : '+r.siteOrigin,warn(r.siteIssue)),line('Unité',r.ou),
    line('Adresse IP',screen.shown(r,'ip'),!secret('ip')&&champs.unusual(r)&&warn('Hors du réseau habituel du site'+(usual?', '+usual:'')+'.')),
-   line('Système',r.os),line('Modèle',r.model),line('Agent',r.version,r.version&&champs.reference()&&champs.engine.read('agent:[retard]').error===''&&champs.engine.matcher(champs.engine.read('agent:[retard]').conditions)(r)&&warn('En retard sur '+champs.reference()+'.')),
+   line('Système',r.os),line('Modèle',r.model),line('Agent',r.version,r.version&&champs.reference()&&champs.engine.read('agent:[retard]').error===''&&champs.engine.matcher(champs.engine.read('agent:[retard]').conditions)(r)&&warn('En retard sur '+champs.reference()+' · '+window.wxParc.reference().source+'.')),
    line('Inventaire',clean(h.inventory)?format.dateNode(h.inventory):'','Système et modèle viennent de cet inventaire.'),extended(r),
    line('UUID',issue||!r.uuid?'UUID à vérifier':r.uuid,issue&&window.wxUuid.labels[issue])
   ].flat());

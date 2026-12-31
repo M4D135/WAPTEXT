@@ -64,7 +64,7 @@ const plain=s=>s.replace(/\s+/g,' ').trim();
   assert.match(heads[0],/^WMI · /);assert.match(heads[0].slice(6),DATE);assert.equal(heads[1],'WMI · –');
   assert.match(values[0],DATE);assert.deepEqual(values.slice(1),['10.0.22631','10/11/2026']);
   await m.shot('dates-materiel');
-  await m.click('#eqResults button:has-text("Copier la vue")');
+  await m.click('#eqResults button:has-text("Copier la vue")');await m.click('#ivCopySend');await m.page.waitForFunction(()=>natif.calls.some(q=>q.action==='Copy'));
   const copied=(await m.calls('Copy')).at(-1).text;
   assert.ok(copied.includes('2026-03-01T22:15:00Z')&&copied.includes(boot)&&copied.includes('Date absente'));
   assert.deepEqual(m.faults,[]);await m.page.context().close();

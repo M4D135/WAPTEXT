@@ -97,6 +97,18 @@ La première ligne évite les accents abîmés : PowerShell lit sinon la sortie 
 
 Les critères `champ motif` s’ajoutent à la fin et se cumulent : `hosts.silent 30 site VA os "Windows 10*"`.
 
+## Rouvrir un poste, une recherche ou une fiche
+
+`open` suivi d’une cible ouvre la console sur cette cible. Rien n’est envoyé.
+
+~~~text
+waptext-cli.exe open poste P990001AA123001
+waptext-cli.exe open recherche site~3A~22AA~22+statut~3Aerreur
+waptext-cli.exe open fiche compte 11111111-2222-4333-8444-555555555555
+~~~
+
+**Copier le lien** prépare cette commande, avec les caractères spéciaux déjà codés. La console relit la cible avec votre session avant de l’ouvrir. Une nouvelle fenêtre s’ouvre : si WAPTEXT est déjà lancé, collez plutôt la commande dans **Ctrl + K**. Voir [Copier le lien](RECHERCHE-ET-LIENS.md#copier-le-lien).
+
 ## Dans l’onglet Console
 
 **Tab** complète une commande, puis un champ, puis une valeur. Les valeurs proposées viennent du relevé affiché, la plus fréquente d’abord. Appuyez encore pour passer à la suivante. Aucun nom de poste, UUID ni date n’est proposé.

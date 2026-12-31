@@ -523,13 +523,15 @@ impl State {
         for (tab, label) in [
             ("search", "Explorateur AD"),
             ("observations", "Utilisateurs et postes"),
+            ("adGaps", "Écarts WAPT / annuaire"),
             ("comparison", "Comparer les groupes"),
             ("archive", "Objets déjà lus"),
             ("history", "Historique"),
             ("records", "Relevés et interventions"),
             ("desk", "Espace local"),
         ] {
-            let style = if tab == self.tab {
+            let on = tab == self.tab || tab == "adGaps" && self.tab == "gaps";
+            let style = if on {
                 "gradient"
             } else {
                 "outline"
@@ -537,7 +539,7 @@ impl State {
             let _ = write!(
                 out,
                 r#"<button class="{style}" data-op="{tab}" aria-pressed="{}">{label}</button>"#,
-                self.tab == tab
+                on
             );
         }
         self.links_button(&mut out);
@@ -563,6 +565,7 @@ impl State {
             }
             "observations" => self.users_panel(&mut out, index, selected),
             "comparison" => self.compare_panel(&mut out),
+            "gaps" => self.gaps_panel(&mut out, selected.len()),
             _ => {
                 self.explorer(&mut out);
                 let label = if self.branch == 0 {
@@ -1055,7 +1058,8 @@ impl State {
         if matches!(field(row, "kind"), "user" | "computer") {
             let own = format!("{}:{}", field(row, "kind"), field(row, "id"));
             let host = match index.link(row).indices[..] {
-                [i] if field(row, "kind") == "computer" => {
+                // Sans UUID sûr, la note n’aurait pas de clef. Elle reste sur l’objet de l’annuaire.
+                [i] if field(row, "kind") == "computer" && index.eligible(i) => {
                     Some(format!("host:{}", field(&index.hosts[i], "uuid")))
                 }
                 _ => None,

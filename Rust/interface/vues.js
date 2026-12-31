@@ -8,15 +8,7 @@
  const format=window.wxFormat,clean=v=>String(v??'').trim();
  const can=key=>window.wxFeatures?.can(key)!==false,hosts=n=>format.plural(n,'poste');
  const LIMIT=20,LONGEST=1000,DAYS=window.wxChamps.followDays;
- const READY=[
-  ['erreurs','Erreurs joignables','statut:erreur connexion:joignable','Paquets en erreur sur un poste qui répond.'],
-  ['contact','Contact ancien','contact:>30j','Aucun échange avec le serveur depuis plus de 30 jours.'],
-  ['agent','Agent en retard','agent:[retard]','Agent plus ancien que la version la plus récente du relevé.'],
-  ['inventaire','Sans inventaire','inventaire:[absent]','Aucun inventaire reçu.'],
-  ['disque','Disque presque plein','disque:[plein]','Moins de 10 % ou de 10 Gio libres sur le disque système.'],
-  ['redemarrage','Redémarrage en attente','redemarrage:[attendu]','Attendu par Windows ou par un paquet.'],
-  ['ecarts','Écarts de site','ecart:[present]','Le nom et l’unité ne désignent pas le même site.']
- ].map(([id,name,query,help])=>Object.freeze({key:'livree:'+id,name,query,help}));
+ const READY=window.wxParc.lists;
  document.head.append(node('style','',[
   '#machineViews{flex-wrap:nowrap;align-items:flex-start;gap:7px}#machineChips{display:flex;flex-wrap:wrap;gap:6px;flex:1;min-width:0}#machineViews>button{flex:none}',
   '#machines .pc-chip{display:inline-flex;align-items:stretch;border:1px solid var(--line);border-radius:8px;background:var(--surface);min-width:0;max-width:100%}#machines .pc-chip[hidden]{display:none}',
@@ -24,7 +16,7 @@
   '#machines .pc-chip strong{color:var(--blue);font-variant-numeric:tabular-nums;font-size:12px}#machines .pc-chip.pc-away strong,#machines .pc-chip.pc-away>button{color:var(--secondary);font-weight:500}',
   '#machines .pc-chip:has([aria-pressed=true]){background:var(--wx-hover,#deedff);border-color:var(--blue)}#machines .pc-chip>button[aria-pressed=true]{color:var(--blue)}',
   '#machines .pc-chip>.pc-drop{padding:0 6px;color:var(--secondary)}#machines .pc-chip>.pc-drop svg{width:12px;height:12px}#machines .pc-chip select{width:auto;border:0;background:none;min-height:27px;padding:2px 2px 2px 0;color:var(--secondary)}',
-  '#machines .pc-chip.pc-star button svg{width:14px;height:14px;color:var(--wx-4,#c98a12)}#machineViewNote{align-self:center;color:var(--secondary);font-size:12px;white-space:nowrap}',
+  '#machines .pc-chip.pc-star button svg{width:14px;height:14px;color:var(--wx-4,#c98a12)}#machineViewNote{align-self:center;color:var(--secondary);font-size:12px;white-space:nowrap;min-width:0;max-width:min(420px,30vw);overflow:hidden;text-overflow:ellipsis}',
   '#machineViewForm{border:1px solid var(--line);border-radius:10px;background:var(--wx-soft,#f1f7ff);padding:10px 12px;gap:8px}#machineViewForm input[type=text]{flex:1 1 200px;min-width:0;max-width:340px;font-size:12px;padding:7px 10px}#machineViewForm small{color:var(--secondary);font-size:12px;line-height:1.5}#machineViewError{color:var(--danger,#b3274e)}#machineViewError:empty{display:none}',
   '#machineLastView{padding:4px 6px 4px 11px;border-radius:8px;background:var(--wx-soft,#eff6ff);border:1px solid var(--line);font-size:12px;gap:8px}#machineLastView span{flex:1;min-width:160px}'
  ].join('\n')));
@@ -32,6 +24,14 @@
  // last : repère gardé de la dernière vue employée. current : la vue en place, colonnes comprises.
  let mine=[],taken=[],last='',unreadable=false,current=null,offered=false,days=30,every=false,ticket=0;
  const counts=new Map();
+ // Une liste à plusieurs seuils n’occupe qu’une pastille : le seuil choisi, ou celui de la vue en place.
+ const picked=new Map(),ready=()=>READY.filter(v=>!v.pick||v.id===(current?.pick===v.pick?current.id:picked.get(v.pick)||READY.find(x=>x.pick===v.pick&&x.first).id));
+ function variant(v){
+  const choice=identified(node('select'),'','Seuil de « '+v.group+' »');
+  for(const x of READY)if(x.pick===v.pick)choice.add(new Option(x.choice,x.id));choice.value=v.id;
+  choice.onchange=()=>{const next=READY.find(x=>x.id===choice.value),on=active(v);picked.set(v.pick,next.id);if(on)apply(next);else draw()};
+  return choice
+ }
  const all=()=>[...mine,...READY],stored=()=>screen.snapshot()!==null;
  const wide=()=>window.wxEtendu?.at||null;
 
@@ -55,9 +55,10 @@
  const chips=identified(box(''),'Chips');chips.setAttribute('role','group');chips.setAttribute('aria-label','Raccourcis de Postes');
  const more=action('ViewsMore','','down','link',()=>{every=!every;fit()}),note=identified(node('span'),'ViewNote');
  const save=action('ViewSave','Enregistrer la vue','plus','link',()=>form.hidden?openForm():closeForm());
- const row=identified(box('pc-bar',chips,more,note,save),'Views');
+ const analyses=identified(action('','Analyses','wave','link',()=>window.wxBilans.open('silencieux')),'Bilans');analyses.title='Agents, fin de support, matériel, redémarrages et silencieux par site';
+ const row=identified(box('pc-bar',chips,more,note,analyses,save),'Views');
  function chip(view,{image='',extra=[],run=()=>toggle(view)}={}){
-  const known=counts.get(view.key),b=action('',view.name,image,'',run),n=node('strong','',known?.n===undefined?'':known.n===null?'–':num(known.n));
+  const known=counts.get(view.key),b=action('',view.group||view.name,image,'',run),n=node('strong','',known?.n===undefined?'':known.n===null?'–':num(known.n));
   b.append(n);b.setAttribute('aria-pressed',String(active(view)));
   const lines=[view.help||(view.query?'Recherche · '+view.query:'Tout le parc')];
   if(view.layout)lines.push('Avec ses colonnes et son tri.');
@@ -72,14 +73,16 @@
   const list=[];
   if(starred.size&&can('hostFavorites'))list.push(Object.assign(chip({key:'favoris',name:'Favoris',help:'Postes marqués pendant cette session. Ils restent en haut de la liste.'},{image:'star',run:openStarred})));
   if(can('hostViews'))for(const v of mine)list.push(chip(v,{extra:[identified(action('','','close','link pc-drop',()=>drop(v)),'','Supprimer la vue '+v.name)]}));
-  if(can('hostViews'))for(const v of READY)list.push(chip(v));
+  if(can('hostViews'))for(const v of ready())list.push(chip(v,{extra:v.pick?[variant(v)]:[]}));
   if(can('hostFollow'))list.push(followChip());
   const star=list[0]?.dataset.view==='favoris'?list[0]:null;
   if(star){star.classList.add('pc-star');star.querySelector('strong').textContent=num(starred.size);star.firstChild.setAttribute('aria-pressed',String(screen.scope()?.label===STARRED))}
-  chips.replaceChildren(...list);row.hidden=!list.length;save.hidden=!can('hostViews');
+  chips.replaceChildren(...list);row.hidden=!list.length&&!window.wxBilans?.list().length;save.hidden=!can('hostViews');
   // Une mesure du relevé étendu ne date pas du relevé affiché.
   const measured=filters.result.conditions.some(c=>champs.fields.find(f=>f.key===c.key)?.extended)&&wide();
-  note.hidden=!measured;note.textContent=measured?'Mesures du '+format.date(wide(),{relative:false}):'';
+  // Un agent en retard l’est sur une version précise : elle se lit à côté du nombre, avec sa source et sa date.
+  const ref=filters.result.conditions.some(c=>c.key==='version')&&window.wxParc.reference(),base=ref&&(ref.version?'Référence '+ref.version+' · '+ref.source+(ref.at?' · '+ref.at:''):ref.why);
+  note.textContent=[measured&&'Mesures du '+format.date(wide(),{relative:false}),base].filter(Boolean).join(' · ');note.hidden=!note.textContent;note.title=note.textContent;
   fit();
   if(held){const c=chips.querySelector('[data-view="'+CSS.escape(held)+'"]');((part.includes('pc-drop')?c?.querySelector('.pc-drop'):c?.querySelector('button'))||chips.querySelector('button'))?.focus({preventScroll:true})}
  }

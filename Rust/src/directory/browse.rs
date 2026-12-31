@@ -133,7 +133,7 @@ pub(super) fn object_guid(value: &str) -> Result<[u8; 16]> {
 }
 
 /// Valeur de filtre sans joker ni parenthèse active.
-fn literal(value: &str) -> String {
+pub(crate) fn literal(value: &str) -> String {
     let mut term = String::with_capacity(value.len());
     for c in value.chars() {
         match c {
@@ -164,7 +164,7 @@ pub(super) struct Request {
     exact_dn: Option<String>,
     query: String,
     prefix: bool,
-    /// Recherche d’une personne ou d’un groupe d’après ce qui se dit au téléphone.
+    /// Recherche d’un compte ou d’un groupe d’après un nom, un identifiant ou un numéro.
     pub(super) lookup: bool,
 }
 impl Request {

@@ -65,7 +65,7 @@
  // scope, restore : le groupe ouvert fait partie du filtre qu’on retrouve en revenant en arrière.
  // secret(clé) : colonne masquée. Ses valeurs ne se proposent plus, mais une recherche écrite les trouve encore.
  function create({champs,rows,changed,scope=()=>null,restore=()=>{},ready=()=>true,secret=()=>false,leave,columnsPanel}){
-  const {engine,columns,fields}=champs,byKey=new Map(fields.map(f=>[f.key,f]));
+  const {engine,fields}=champs,columns=[...champs.columns,...champs.extras],byKey=new Map(fields.map(f=>[f.key,f]));
   const nothing={items:[],conditions:[],effects:[],error:'',need:''};
   let typed='',typing=0,result=nothing;
   const past=[];
@@ -212,7 +212,7 @@
    const f=fields.find(x=>x.name===field.value),part=fold(term.value),values=new Set();
    // Un poste a plusieurs groupes : chacun se propose seul. Une mesure brute, elle, ne se choisit pas dans une liste.
    if(!secret(f.key)&&!(f.extended&&f.type))for(const r of rows()){
-    for(const value of f.extended?f.value(r):[r.text(f.key)])if(value&&!value.includes('"')&&fold(value).includes(part))values.add(value);
+    for(const value of f.extended&&!f.wide?f.value(r):[r.text(f.key)])if(value&&!value.includes('"')&&fold(value).includes(part))values.add(value);
     if(values.size>=75)break
    }
    const marks=[['absent','non renseigné'],['present','renseigné'],...Object.entries(f.marks||{}).filter(([,m])=>!m.missing?.()).map(([k,m])=>[k,m.title instanceof Function?m.title():m.title])];
@@ -231,7 +231,7 @@
    const net=!secret('ip')&&rows().map(champs.usualNetwork).find(Boolean),os=rows().find(r=>/windows 1\d/i.test(r.os))?.os.match(/windows 1\d/i)?.[0];
    return [['statut:erreur','En erreur'],['connexion:"hors ligne"','Hors ligne'],['contact:>30j','Sans contact depuis 30 jours'],['inventaire:[absent]','Sans inventaire'],
     ['agent:[retard]','Agent en retard'],['ip:[inhabituelle]','Adresse hors du réseau du site'],['ip:automatique','Adresse automatique 169.254'],['utilisateur:[conflit]','Comptes différents selon le relevé'],
-    ['ecart:[present]','Nom et unité en désaccord'],net&&['ip:'+net,'Réseau '+net],os&&['-os:"'+os+'"','Autre que '+os],['disque:[plein]','Disque presque plein']].filter(Boolean)
+    ['ecart:[present]','Nom et unité en désaccord'],net&&['ip:'+net,'Réseau '+net],os&&['-os:"'+os+'"','Autre que '+os],['disque:[plein]','Disque presque plein'],['memoire:[faible]','Mémoire faible'],['support:[depasse]','Windows sans support'],['demarrage:>30j','Pas redémarré depuis plus de 30 jours'],['redemarrage:[windowsupdate]','Redémarrage Windows Update attendu']].filter(Boolean)
   }
   function drawExamples(){
    const focused=document.activeElement?.closest?.('#machineExamples button')?.dataset.query;
@@ -259,6 +259,8 @@
   ];
   const dateLabels={eq:'Le',ne:'Sauf le',gt:'Après le',lt:'Avant le',ge:'À partir du',le:'Jusqu’au'};
   const opText=(key,id)=>dateKey(key)&&dateLabels[id]||operations.find(([name])=>name===id)?.[1]||'';
+  // Une mesure se compare. Chercher un bout de texte dans un nombre n’a pas de sens.
+  const NUMERIC=['lt','le','gt','ge','eq','ne','empty','filled'];
   const accepts=op=>op&&op!=='empty'&&op!=='filled',isDate=(key,op)=>dateKey(key)&&!!dateLabels[op];
   const trigger=key=>document.querySelector('#machineTable .pc-funnel[data-column="'+CSS.escape(key)+'"]');
   // Un critère écrit à la main peut dépasser ce que montre le filtre de colonne : il se signale alors sans se perdre.
@@ -302,7 +304,7 @@
    const caption=byKey.get(key).title,conditions=result.conditions,existing=decode(conditions.filter(c=>c.key===key));
    const others=engine.matcher(conditions.filter(c=>c.key!==key)),pool=rows().filter(others),counts=new Map();
    // Une date se choisit par jour : une valeur par minute ne servirait à personne.
-   const cell=dateKey(key)?r=>r[key]===null?'':r.text(key).slice(0,10):r=>r.text(key);
+   const cell=dateKey(key)?r=>r.at(key)===null?'':r.text(key).slice(0,10):r=>r.text(key),numeric=byKey.get(key).type==='number';
    for(const r of pool){const v=cell(r);counts.set(v,(counts.get(v)||0)+1)}
    const plain=new Map([...counts.keys()].map(v=>[fold(v),v]));
    const chosen=new Set((existing?.values||[]).map(v=>v?plain.get(byKey.get(key).state?.(fold(v))||fold(v))??v:''));
@@ -319,16 +321,16 @@
    const rows2=[1,2].map(n=>{
     const op=identified(node('select'),'Rule'+n,'Condition '+n);
     if(n===2)op.add(new Option('Aucune condition',''));
-    for(const [name] of operations)op.add(new Option(opText(key,name),name));
+    for(const [name] of operations)if(!numeric||NUMERIC.includes(name))op.add(new Option(opText(key,name),name));
     const initial=existing?.rules?.[n-1];
-    op.value=initial?.op||(n===1?'pattern':'');
+    op.value=initial?.op||(n===1?numeric?'lt':'pattern':'');
     const value=input('Value'+n,'text','Valeur '+n);
     const wrap=(text,control)=>{const l=node('label','pc-rule-part');l.append(node('span','',text),control);return l};
     function setup(){
      const type=isDate(key,op.value)?'date':'text';
      if(value.type!==type){value.value='';value.type=type}
      value.disabled=!accepts(op.value);value.maxLength=180;value.spellcheck=false;
-     value.placeholder=value.disabled?'–':op.value==='pattern'?'Ex. *'+(key==='os'?'Windows':key==='name'?'PC':dateKey(key)?'/2026':key==='site'?'NOR':'abc')+'*':'Saisir une valeur'
+     value.placeholder=value.disabled?'–':numeric?'Ex. '+byKey.get(key).example.replace(/^\D+/,''):op.value==='pattern'?'Ex. *'+(key==='os'?'Windows':key==='name'?'PC':dateKey(key)?'/2026':key==='site'?'NOR':'abc')+'*':'Saisir une valeur'
     }
     op.onchange=()=>{setup();preview()};value.oninput=preview;
     setup();value.value=initial?.value||'';
@@ -365,7 +367,7 @@
    const actions=box('pc-column-actions',count,action('ColumnCancel','Annuler','','outline',closeColumn),apply);
    const setup=action('ColumnSetup','Choisir les colonnes','settings','link',()=>{closeColumn();columnsPanel?.()});
    const hide=action('ColumnHide','Masquer cette colonne','close','link',()=>{closeColumn();columnsPanel?.(key)});hide.hidden=key==='name';
-   const editor=box('stack',box('segment',custom,choose),rules,values,actions),options=box('pc-options',erase,eraseAll,setup,hide);
+   choose.hidden=numeric;const editor=box('stack',box('segment',custom,choose),rules,values,actions),options=box('pc-options',erase,eraseAll,setup,hide);
    function combine(value){
     join=value;and.setAttribute('aria-pressed',String(join==='and'));or.setAttribute('aria-pressed',String(join==='or'));
     preview()
@@ -411,7 +413,7 @@
   };
   // Entonnoir posé dans chaque en-tête, à refaire quand le tableau refait les siens.
   function heading(key,th){
-   const c=byKey.get(key);if(!c||c.extended)return null;
+   const c=byKey.get(key);if(!c)return null;
    const t=identified(action('','','','pc-funnel',()=>openColumn(key)),'','Filtrer la colonne '+c.title);
    t.replaceChildren(funnel());t.dataset.column=key;t.setAttribute('aria-keyshortcuts','Shift+F10');
    th.title='Clic droit ou Maj + F10 pour filtrer cette colonne';

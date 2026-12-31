@@ -127,7 +127,7 @@ fn phase(action: &str) -> &'static str {
         "StartService" | "RestartService" | "Service" | "Services" | "ChangeService"
         | "SeriesStates" | "SeriesRestart" => "service",
         "PlanRestart" | "CancelRestart" | "LastStart" => "restart",
-        "Diagnostic" | "PrintJobs" | "DropPrintJob" | "Sessions" | "SessionMessage"
+        "Diagnostic" | "Sessions" | "SessionMessage"
         | "CloseSession" | "SeriesSessions" | "Trust" | "Admins" | "Policies"
         | "RefreshPolicies" | "Crashes" | "QuickCheck" | "Protection" | "Profiles" => "diagnostic",
         "Journaux" | "OpenLogs" => "logs",
@@ -136,7 +136,7 @@ fn phase(action: &str) -> &'static str {
         "Inspect" => "inspector",
         "BuildWapt" | "SignWapt" | "UploadWapt" => "studio",
         "CreateHours" | "ImportList" | "ExportFleet" | "ExportTable" | "SaveList" | "AtelierSave"
-        | "Notes" => {
+        | "Notes" | "Warranties" => {
             "files"
         }
         _ => "",
@@ -150,11 +150,12 @@ fn switches(v: &Value) -> &'static [&'static str] {
         ("QuickCheck", _) => &["Toolbox", "quickCheck"],
         ("Protection", _) => &["Toolbox", "protection"],
         ("Profiles", _) => &["Toolbox", "oldProfiles"],
-        ("RemoteAssist", _) => &["Toolbox", "remoteAssist"],
         ("RemoteDesktop", _) => &["Toolbox", "remoteDesktop"],
         ("PingBatch", _) => &["Ping", "pingBatch"],
         ("PurgeCache", _) => &["Cache", "cachePurge"],
+        ("Api", "warranties") | ("Warranties", _) => &["Garanties"],
         ("Api", "wakeInfo") => &["wakeInfo"],
+        ("Api", "extended") => &["extended"],
         ("Api", "fleetRead") => &["Applications"],
         ("Api", "fleetSoftware") => &["Applications", "fleetSoftware"],
         ("Api", "fleetUpdates" | "fleetUpdate") => &["Applications", "fleetUpdate"],
@@ -447,16 +448,8 @@ impl<'a> Controller<'a> {
                 return Err("Fonction désactivée dans la configuration.".into());
             }
         }
-        // Ctrl + K cherche des comptes sans la vue. Fiche et journal lui restent fermés.
-        if action == "DirectoryAccount" {
-            let op = string(&v["op"]);
-            let search = op == "find" && !self.off("quickAccounts");
-            if self.off("Annuaire")
-                || self.off("Appel") && !search
-                || op == "lockouts" && self.off("lockouts")
-            {
-                return Err("Fonction désactivée dans la configuration.".into());
-            }
+        if action == "DirectoryAccount" && (self.off("Annuaire") || self.off("quickAccounts")) {
+            return Err("Fonction désactivée dans la configuration.".into());
         }
         if action == "Studio"
             && v["module"] == "Terrain"
@@ -488,6 +481,10 @@ impl<'a> Controller<'a> {
             if crate::domenia::desk::blocked("deskBundleFollow", blocked) {
                 self.studio.directory.stop_following_library();
             }
+            self.studio.directory.set_gaps(
+                !blocked("adDesk") && !blocked("adIndex"),
+                !blocked("ldapSearch"),
+            );
             if blocked("adSummary") {
                 self.studio.directory.clear_alert_filter();
                 if op == "deskFilter" && !string(&v["form"]["column"]).is_empty() {
@@ -515,6 +512,7 @@ impl<'a> Controller<'a> {
                     && (blocked("adRetire") || blocked("leafDelete"))
                 || op.starts_with("adRetire") && blocked("adRetire")
                 || op == "adReport" && blocked("adReport")
+                || op.starts_with("adGaps") && blocked("adGaps")
                 || op == "adDelegation" && (blocked("adDelegation") || blocked("privileges"))
                 || op == "adFieldRead" && blocked("adFieldRead")
                 || blocked("technicalEdit")
@@ -693,7 +691,7 @@ impl<'a> Controller<'a> {
         if !matches!(
             action.as_str(),
             "Move" | "Rename" | "Restart" | "StartService" | "RestartService"
-                | "ChangeService" | "DropPrintJob" | "SessionMessage" | "CloseSession"
+                | "ChangeService" | "SessionMessage" | "CloseSession"
                 | "PlanRestart" | "CancelRestart" | "RefreshPolicies" | "SeriesRestart"
                 | "PurgeCache"
         ) {
@@ -979,19 +977,13 @@ impl<'a> Controller<'a> {
                 Err("Fonction désactivée dans la configuration.".into())
             }
             "KeptFleet" => self.session.veille(),
-            "LiveHardware" | "RemoteAssist" | "RemoteDesktop" => {
+            "LiveHardware" | "RemoteDesktop" => {
                 self.session.identity()?;
                 let request = ops::hardware_request(v, &self.session.hosts, self.session.revision)?;
                 self.directory.support(&request, false, stop, progress)
             }
             "DirectoryAccount" => {
-                crate::domenia::appel::run(v, &self.session.hosts, &mut |req| {
-                    if req["action"] == "DirectoryLockouts" {
-                        self.directory.lockouts(req, stop)
-                    } else {
-                        self.directory.browse(req, stop)
-                    }
-                })
+                crate::domenia::finder::run(v, &mut |req| self.directory.browse(req, stop))
             }
             #[cfg(windows)]
             "CreateHours" => crate::schedule::save(v),
@@ -1216,6 +1208,7 @@ impl<'a> Controller<'a> {
                 Err("Fonction désactivée dans la configuration.".into())
             }
             "Notes" => crate::carnet::note(&self.session.identity()?, v),
+            "Warranties" => crate::carnet::warranty(&self.session.identity()?, v),
             "SaveViews" => prefs::save_views(v),
             "SaveStyle"
                 if [("mask", "mask"), ("density", "comfort"), ("text", "comfort"), ("contrast", "comfort")]
@@ -1298,7 +1291,7 @@ impl<'a> Controller<'a> {
             "PingBatch" => self.directory.support(v, false, stop, progress),
             "Network" | "Ping" | "Fleet" | "Share" | "Service" | "StartService"
             | "RestartService" | "Restart" | "Diagnostic" | "Cache" | "OpenCache" | "Journaux"
-            | "OpenLogs" | "Services" | "ChangeService" | "PrintJobs" | "DropPrintJob"
+            | "OpenLogs" | "Services" | "ChangeService"
             | "Sessions" | "SessionMessage" | "CloseSession" | "PlanRestart" | "CancelRestart"
             | "Trust" | "Admins" | "Policies" | "RefreshPolicies" | "Crashes" | "LastStart"
             | "SeriesStates" | "SeriesRestart" | "SeriesSessions" | "QuickCheck"
@@ -1430,7 +1423,7 @@ mod tests {
     }
     /// La page masque ce qui est coupé. Rust le refuse aussi, d’où que vienne la demande.
     #[test]
-    fn call_reads_and_links_follow_the_switches() {
+    fn directory_search_and_links_follow_the_switches() {
         let mut host = Controller::new(
             Path::new("."),
             Launch {
@@ -1445,18 +1438,14 @@ mod tests {
         assert_eq!(start["data"]["link"], "poste PC-01");
         assert!(host.link.is_empty());
         for (off, allowed) in [
-            (&[][..], [true, true, true]),
-            (&["quickAccounts"], [true, true, true]),
-            (&["lockouts"], [true, true, false]),
-            (&["Appel"], [true, false, false]),
-            (&["Appel", "quickAccounts"], [false, false, false]),
-            (&["Annuaire"], [false, false, false]),
+            (&[][..], true),
+            (&["quickAccounts"], false),
+            (&["Annuaire"], false),
         ] {
             host.disabled = json!(off);
-            let got = ["find", "card", "lockouts"].map(|op| {
-                host.review(&mut json!({"action":"DirectoryAccount","op":op}))
-                    .is_ok()
-            });
+            let got = host
+                .review(&mut json!({"action":"DirectoryAccount","op":"find"}))
+                .is_ok();
             assert_eq!(got, allowed, "{off:?}");
         }
         for (off, allowed) in [(&[][..], true), (&["links"], false), (&["Depot"], false)] {
@@ -1812,6 +1801,9 @@ mod tests {
             ("adDesk", ["adTimeline", "deskSave"]),
             ("adIndex", ["adTimeline", "deskAudit"]),
             ("adHealth", ["adHealth", "adHealthCompare"]),
+            ("adGaps", ["adGaps", "adGapsShow"]),
+            ("adGaps", ["adGapsRead", "adGapsHosts"]),
+            ("Annuaire", ["adGapsSource", "adGapsHosts"]),
             ("adHealth", ["adHealthLive", "adHealthCompare"]),
             ("leafDelete", ["adRetireLeaf", "leafDelete"]),
             ("adRetire", ["adRetireLeaf", "leafDelete"]),
@@ -2199,6 +2191,48 @@ mod tests {
         assert_eq!(demande(&mut host, read)["data"], json!({"revision":0,"rows":[]}));
     }
 
+    /// Garanties : gardées sur ce PC par compte, permises en lecture seule, coupées dans Rust.
+    #[cfg(not(windows))]
+    #[test]
+    fn les_garanties_suivent_la_session_et_les_fonctions_actives() {
+        if crate::master::dossier_portable(
+            "controller::tests::les_garanties_suivent_la_session_et_les_fonctions_actives",
+            r#"{"format":"WAPTEXT-Master-2"}"#,
+        )
+        .is_none()
+        {
+            return;
+        }
+        let server = "https://alpha.exemple.invalid";
+        crate::profile::save(server, "").unwrap();
+        let mut host = Controller::new(Path::new("."), Launch::default());
+        demande(&mut host, json!({"action":"Init"}));
+        let read = json!({"action":"Api","op":"warranties"});
+        let set = json!({"action":"Warranties","op":"set","revision":0,"server":"autre","user":"autre",
+            "row":{"serial":"SN-ESSAI-1","end":"2030-01-02","uuid":"00000000-0000-4000-8000-000000000001"}});
+        for v in [&read, &set] {
+            assert_eq!(demande(&mut host, v.clone())["ok"], false);
+        }
+        host.session = admin::Session::opened(server, "pilote");
+        host.disabled = json!(["Garanties"]);
+        for v in [&read, &set, &json!({"action":"Warranties","op":"preview","revision":0})] {
+            let r = demande(&mut host, v.clone());
+            assert_eq!(r["error"], "Fonction désactivée dans la configuration.", "{r}");
+        }
+        host.disabled = json!(["Traiter"]);
+        host.read_only = true;
+        let kept = demande(&mut host, set.clone());
+        assert_eq!(kept["data"]["revision"], 1, "{kept}");
+        assert_eq!(demande(&mut host, read.clone())["data"]["rows"], kept["data"]["rows"]);
+        let late = demande(&mut host, set);
+        assert!(string(&late["error"]).contains("autre fenêtre"), "{late}");
+        for op in ["", "import", "erase"] {
+            assert_eq!(demande(&mut host, json!({"action":"Warranties","op":op,"revision":1}))["ok"], false);
+        }
+        host.session = admin::Session::opened(server, "second");
+        assert_eq!(demande(&mut host, read)["data"], json!({"revision":0,"rows":[]}));
+    }
+
     #[cfg(not(windows))]
     #[test]
     fn le_test_et_la_liste_des_serveurs_se_coupent_dans_rust() {
@@ -2330,11 +2364,11 @@ mod tests {
             (act("QuickCheck"), "Toolbox", "quickCheck"),
             (act("Protection"), "Toolbox", "protection"),
             (act("Profiles"), "Toolbox", "oldProfiles"),
-            (act("RemoteAssist"), "Toolbox", "remoteAssist"),
             (act("RemoteDesktop"), "Toolbox", "remoteDesktop"),
             (act("PingBatch"), "Ping", "pingBatch"),
             (act("PurgeCache"), "Cache", "cachePurge"),
             (api("wakeInfo"), "wakeInfo", "wakeInfo"),
+            (api("extended"), "extended", "extended"),
             (json!({"action":"SaveStyle","style":{"software":[{}]}}), "Applications", "softwareRules"),
             (api("fleetRead"), "Applications", "Applications"),
             (api("fleetSoftware"), "Applications", "fleetSoftware"),

@@ -13,6 +13,7 @@ static LOCK: Mutex<()> = Mutex::new(());
 const CHANGED: &str = "Le carnet a changé dans une autre fenêtre. Relisez-le, puis recommencez. Rien n’a été écrit.";
 const DAMAGED: &str = "Carnet illisible. Effacez-le dans Réglages pour repartir.";
 const FILE: &str = "Fichier illisible. Enregistrez-le en CSV avec une ligne d’en-têtes.";
+const FILE_LIMIT: usize = 5 * 1024 * 1024;
 const LABELS: [&str; 5] = ["", "pret", "reparation", "stock", "suivre"];
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -157,14 +158,68 @@ pub(crate) fn note(identity: &Value, v: &Value) -> Res<Value> {
     change(&owner(identity)?, &asked, &today())
 }
 
+/// Garanties notées à la main par le compte connecté. Rien ne vient du modèle ni du fabricant.
+pub(crate) fn warranties(identity: &Value) -> Res<Value> {
+    let owner = owner(identity)?;
+    let _held = held();
+    let (revision, rows) = load(Book::Warranties, &owner)?;
+    Ok(json!({"revision":revision,"rows":rows}))
+}
+/// Fichier montré par l’aperçu. L’import applique ces octets, jamais un fichier relu entre-temps.
+struct Shown {
+    owner: String,
+    revision: Value,
+    token: u64,
+    bytes: Vec<u8>,
+}
+static SHOWN: Mutex<Option<Shown>> = Mutex::new(None);
+static TOKENS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+fn shown() -> std::sync::MutexGuard<'static, Option<Shown>> {
+    SHOWN.lock().unwrap_or_else(|e| e.into_inner())
+}
+/// Écrire, retirer ou importer. La page ne choisit ni le propriétaire, ni la date, ni le chemin du fichier.
+pub(crate) fn warranty(identity: &Value, v: &Value) -> Res<Value> {
+    let owner = owner(identity)?;
+    match v["op"].as_str() {
+        Some("preview") => {
+            #[cfg(test)]
+            use crate::directory::banc::fichiers::pick;
+            #[cfg(not(test))]
+            use crate::native::pick;
+            *shown() = None;
+            let path = pick("warranties")?;
+            let mut bytes = vec![];
+            std::fs::File::open(&path)
+                .and_then(|f| std::io::Read::read_to_end(&mut std::io::Read::take(f, FILE_LIMIT as u64 + 1), &mut bytes))
+                .map_err(|_| "Fichier inaccessible. Fermez-le dans Excel, puis recommencez.")?;
+            let mut out = import(&owner, &v["revision"], &bytes, false, &today())?;
+            out["file"] = json!(path.file_name().and_then(|n| n.to_str()).unwrap_or("Fichier choisi"));
+            if out["errorCount"] == 0 && (out["added"] != 0 || out["updated"] != 0) {
+                let token = TOKENS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                out["token"] = json!(token);
+                *shown() = Some(Shown { owner, revision: v["revision"].clone(), token, bytes });
+            }
+            Ok(out)
+        }
+        // L’aperçu ne sert qu’une fois. Un refus oblige à relire le fichier.
+        Some("apply") => {
+            let kept = shown().take().filter(|k| k.owner == owner && v["token"].as_u64() == Some(k.token));
+            let kept = kept.ok_or("Aperçu dépassé. Choisissez de nouveau le fichier. Rien n’a été écrit.")?;
+            import(&owner, &kept.revision, &kept.bytes, true, &today())
+        }
+        _ => change(&owner, &json!({"book":"warranties","revision":v["revision"],"op":v["op"],"row":v["row"]}), &today()),
+    }
+}
+
 /// Rien de gardé : une liste vide et la révision 0. Un fichier illisible est une erreur, jamais une liste vide.
-pub(crate) fn open(owner: &str) -> Res<Value> {
+#[cfg(test)]
+fn open(owner: &str) -> Res<Value> {
     let _held = held();
     let shown = |book| load(book, owner).map(|(revision, rows)| json!({"revision":revision,"rows":rows}));
     Ok(json!({"notes":shown(Book::Notes)?,"warranties":shown(Book::Warranties)?}))
 }
 /// Une seule ligne par demande : `{book, revision, op: "set" | "remove", row}`. Rend le registre relu.
-pub(crate) fn change(owner: &str, v: &Value, today: &str) -> Res<Value> {
+fn change(owner: &str, v: &Value, today: &str) -> Res<Value> {
     let book = Book::read(&v["book"])?;
     let key = book.key(&v["row"])?;
     let _held = held();
@@ -292,8 +347,8 @@ fn written(raw: &str) -> Res<String> {
     found.ok_or_else(|| format!("date illisible « {raw} »"))
 }
 /// Garanties d’un fichier CSV. Sans `apply`, seulement le bilan. Une cellule vide garde la valeur connue.
-pub(crate) fn import(owner: &str, revision: &Value, bytes: &[u8], apply: bool, today: &str) -> Res<Value> {
-    if bytes.is_empty() || bytes.len() > 5 * 1024 * 1024 {
+fn import(owner: &str, revision: &Value, bytes: &[u8], apply: bool, today: &str) -> Res<Value> {
+    if bytes.is_empty() || bytes.len() > FILE_LIMIT {
         return Err("Fichier vide ou de plus de 5 Mio.".into());
     }
     let text = decoded(bytes)?;
@@ -334,7 +389,7 @@ pub(crate) fn import(owner: &str, revision: &Value, bytes: &[u8], apply: bool, t
                     }
                     row["updated"] = fresh;
                 }
-                if sample.len() < 5 {
+                if sample.len() < 200 {
                     sample.push(row.clone());
                 }
                 match at.get(&key) {
@@ -498,9 +553,52 @@ mod tests {
         assert_eq!(import("f", &json!(0), "\u{feff}Série;Fin\nAB12;2027-01-31".as_bytes(), false, DAY).unwrap()["added"], 1);
     }
     #[test]
+    fn l_import_applique_ce_que_l_apercu_a_montre() {
+        let who = |user: &str| json!({"server":"https://wapt.exemple.invalid","user":user});
+        let (one, two) = (who("garanties-1"), who("garanties-2"));
+        let dir = std::env::temp_dir().join(format!("waptext-garanties-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("garanties.csv");
+        let preview = |who: &Value, revision: u64, text: &str| {
+            std::fs::write(&file, text).unwrap();
+            crate::directory::banc::fichiers::choisir(Some(file.clone()));
+            warranty(who, &json!({"op":"preview","revision":revision})).unwrap()
+        };
+        let apply = |who: &Value, token: &Value| warranty(who, &json!({"op":"apply","token":token}));
+        // Annuler le sélecteur n’écrit rien.
+        assert_eq!(warranty(&one, &json!({"op":"preview","revision":0})).unwrap_err(), "Sélection annulée.");
+        let seen = preview(&one, 0, "série;fin\nSN-01;2030-01-31\n");
+        assert_eq!((&seen["added"], &seen["file"], &seen["applied"]), (&json!(1), &json!("garanties.csv"), &json!(false)));
+        assert_eq!(warranties(&one).unwrap()["rows"], json!([]));
+        // Un autre compte ne reçoit pas cet aperçu, même à la même révision.
+        assert!(apply(&two, &seen["token"]).unwrap_err().contains("Aperçu dépassé"));
+        assert_eq!(warranties(&two).unwrap(), json!({"revision":0,"rows":[]}));
+        let seen = preview(&one, 0, "série;fin\nSN-01;2030-01-31\n");
+        // Le fichier change après l’aperçu : ce qui a été montré s’applique, une seule fois et pour ce compte.
+        std::fs::write(&file, "série;fin\nSN-02;2031-01-31\n").unwrap();
+        for wrong in [json!(null), json!(0), json!(seen["token"].as_u64().unwrap() + 1)] {
+            assert!(apply(&one, &wrong).unwrap_err().contains("Aperçu dépassé"));
+        }
+        assert!(apply(&one, &seen["token"]).is_err(), "Une demande fausse périme l’aperçu");
+        let seen = preview(&one, 0, "série;fin\nSN-01;2030-01-31\n");
+        std::fs::write(&file, "série;fin\nSN-02;2031-01-31\n").unwrap();
+        let done = apply(&one, &seen["token"]).unwrap();
+        assert_eq!((&done["applied"], &done["warranties"]["rows"][0]["serial"]), (&json!(true), &json!("SN-01")));
+        assert_eq!(warranties(&one).unwrap(), done["warranties"]);
+        assert!(apply(&one, &seen["token"]).is_err());
+        // Une garantie écrite entre l’aperçu et l’import le périme. Un fichier faux ne donne aucun jeton.
+        let seen = preview(&one, 1, "série;fin\nSN-03;2030-01-31\n");
+        warranty(&one, &json!({"op":"remove","revision":1,"row":{"serial":"sn-01"}})).unwrap();
+        assert_eq!(apply(&one, &seen["token"]).unwrap_err(), CHANGED);
+        assert!(preview(&one, 2, "série;fin\nSN-03;demain\n").get("token").is_none());
+        assert_eq!(warranties(&one).unwrap(), json!({"revision":2,"rows":[]}));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+    #[test]
     fn vingt_mille_garanties_au_plus() {
         let csv = |n: usize| std::iter::once("serial;fin".to_owned()).chain((0..n).map(|i| format!("SN-{i:06};2027-01-31"))).collect::<Vec<_>>().join("\n");
-        assert_eq!(import("g", &json!(0), csv(20_000).as_bytes(), false, DAY).unwrap()["added"], 20_000);
+        let shown = import("g", &json!(0), csv(20_000).as_bytes(), false, DAY).unwrap();
+        assert_eq!((&shown["added"], shown["sample"].as_array().unwrap().len()), (&json!(20_000), 200));
         assert!(import("g", &json!(0), csv(20_001).as_bytes(), false, DAY).unwrap_err().contains("20000 lignes"));
     }
 }

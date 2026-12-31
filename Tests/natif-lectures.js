@@ -20,7 +20,7 @@ function bridge(options){
  });
  const natif=window.natif={calls:[],waiting:[],revision:1,count:options.count||options.hosts?.length||40,ago:0,stamp,
   // `codes` : aptitude donnée par Rust, par rang de fiche. Les autres sont joignables et uniques.
-  park:()=>({server,user,stamp:stamp(natif.ago),revision:natif.revision,hosts:options.hosts?structuredClone(options.hosts).slice(0,natif.count):hosts(natif.count),
+  park:()=>({server,user,stamp:stamp(natif.ago),revision:natif.revision,serverVersion:options.serverVersion??'2.6.1',hosts:options.hosts?structuredClone(options.hosts).slice(0,natif.count):hosts(natif.count),
    ...(options.codes?{eligibility:Array.from({length:natif.count},(_,i)=>options.codes[i]||'ready')}:{})}),
   emit:data=>listeners.forEach(fn=>fn({data})),
   // Un ancien natif répond sans numéro.

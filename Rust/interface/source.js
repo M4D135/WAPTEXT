@@ -139,13 +139,13 @@
  const byName=()=>snapshot?.hosts||[];
  const name=h=>clean(h.name)||clean(h.fqdn);
  const asTime=s=>{if(!s)return 'Non communiqué';const d=new Date(s);return isNaN(+d)?String(s):d.toLocaleString('fr-FR')};
- const count=d=>(d.groups||d.rows||d.packages||d.values||d.hosts||d.reports||d.relationUsers||[]).length;
+ const count=d=>(d.groups||d.rows||d.packages||d.values||d.hosts||d.reports||d.relationUsers||d.extended?.rows||[]).length;
  function pingHistory(q,status,data={},error=''){
   if(!q||q.op==='probe'||q.op==='kept')return;
   emit('wxQuery',{op:q.op==='connect'?'hosts':q.op,arg:q.arg,id:q.id,status,time:q.time,error,cause:clean(data.cause),
     count:count(data),ms:Math.round((q.end||performance.now())-q.start)})
  }
- const waits={server:'Lecture du serveur…',probe:'Détection du serveur…',connect:'Connexion au serveur WAPT…',kept:'Ouverture du relevé gardé sur ce PC…',hosts:'Lecture des postes…',agentUsers:'Lecture du relevé WMI conservé par le serveur WAPT…',equipment:'Lecture des inventaires matériels WMI et DMI…',inventory:'Lecture du dernier inventaire WAPT…',reports:'Lecture des rapports disponibles…',tasks:'Lecture de la file active…',tracking:'Lecture des journaux de déploiement…',host:'Paquets du poste…',software:'Logiciels du poste…',updates:'Mises à jour du poste…',catalog:'Chargement du dépôt…',package:'Lecture des installations…',report:'Lecture du rapport…'};
+ const waits={server:'Lecture du serveur…',probe:'Détection du serveur…',connect:'Connexion au serveur WAPT…',kept:'Ouverture du relevé gardé sur ce PC…',hosts:'Lecture des postes…',agentUsers:'Lecture du relevé WMI conservé par le serveur WAPT…',equipment:'Lecture des inventaires matériels WMI et DMI…',inventory:'Lecture du dernier inventaire WAPT…',reports:'Lecture des rapports disponibles…',tasks:'Lecture de la file active…',tracking:'Lecture des journaux de déploiement…',host:'Paquets du poste…',software:'Logiciels du poste…',updates:'Mises à jour du poste…',catalog:'Chargement du dépôt…',package:'Lecture des installations…',report:'Lecture du rapport…',extended:'Relevé étendu du parc…'};
  // Plusieurs lectures se chevauchent. La même demande n’interroge le serveur qu’une
  // fois et sert tous ceux qui l’attendent.
  const running=new Map();
@@ -201,8 +201,8 @@
   if(document.querySelector('dialog[open]'))return 'Une fenêtre attend votre réponse.';
   if($('wxMenu')?.hidden===false)return 'Un menu est ouvert.';
   if(locked())return 'Une opération est en cours.';
-  // Le serveur, le dépôt et la liste des rapports ne dépendent d’aucun relevé.
-  const read=[...reads.values()].find(r=>r.lane==='annuaire'||r.lane==='wapt'&&!['hosts','server','catalog','reports'].includes(r.op)||['DirectoryCard','LiveHardware'].includes(r.action));
+  // Le serveur, le dépôt, les rapports et ce qui est gardé sur ce PC ne dépendent d’aucun relevé.
+  const read=[...reads.values()].find(r=>r.lane==='annuaire'||r.lane==='wapt'&&!['hosts','server','catalog','reports','notes','warranties'].includes(r.op)||['DirectoryCard','LiveHardware'].includes(r.action));
   return read?'Lecture en cours · '+read.label+'.':null
  }
  const stagedState=()=>staged&&{count:staged.count,stamp:staged.stamp,reason:staged.reason};
@@ -735,11 +735,12 @@
   }
   if(q.op==='package')data.hosts=byName();
   if(q.op==='report')emit('wxReport',{id:q.arg,data});
+  if(q.op==='catalog')emit('wxCatalog',data);
   pingHistory(q,'ok',data);
   // Le relevé vaut pour toute la fenêtre, pas pour la seule vue qui l’a demandé.
   if(q.op==='hosts')asked.away=false;
   const n=count(data),total=n.toLocaleString('fr-FR');
-  const told={inventory:'Dernier inventaire WAPT reçu.',server:'Informations du serveur reçues.',hosts:'Relevé du parc affiché · '+total+(n>1?' postes.':' poste.'),
+  const told={extended:'Relevé étendu reçu · '+total+(n>1?' postes mesurés.':' poste mesuré.'),inventory:'Dernier inventaire WAPT reçu.',server:'Informations du serveur reçues.',hosts:'Relevé du parc affiché · '+total+(n>1?' postes.':' poste.'),
    kept:'Relevé gardé ouvert en consultation seule · '+total+(n>1?' postes.':' poste.')};
   if(q.op==='reports'){if(!q.quiet)notice(total+' rapports dans le répertoire.','ok')}
   else if(q.op!=='probe')notice(named(data.warning||told[q.op==='connect'?'hosts':q.op]||'Lecture terminée · '+total+(n>1?' lignes.':' ligne.')),data.warning?'warn':'ok');
@@ -877,7 +878,7 @@
   window.wxInventory?.visit(id);
   if(id==='Parc')livePanel(false);
   if(!initDone||!readyToProbe||probed||snapshot||locked())return;
-  if(['Appel','Parc','Postes','Depot','Serveur','Requetes','Toolbox','Accueil','acl','wads','deploiement','Inventaire','Applications'].includes(id)){
+  if(['Parc','Postes','Depot','Serveur','Requetes','Toolbox','Accueil','acl','wads','deploiement','Inventaire','Applications'].includes(id)){
    probed=true;queueMicrotask(()=>{if(!locked()&&!info&&!snapshot)probe(false)})
   }
  }
@@ -997,7 +998,7 @@
   tracking:(uuid,fn)=>!!snapshot&&request('tracking',uuid,fn,{revision:snapshot.revision}),
   current:()=>snapshot,
   equipment:(uuid,fn)=>run('equipment',uuid,fn),
-  package:(name,fn)=>run('package',name,fn),catalog:fn=>run('catalog','',fn),
+  package:(name,fn)=>run('package',name,fn),catalog:fn=>run('catalog','',fn),extended:fn=>run('extended','',fn),
    server:fn=>run('server','',fn),host:(uuid,fn)=>run('host',uuid,fn),report:(id,fn)=>run('report',id,fn),
   saveViews:views=>send('SaveViews',{views}),
   init(data){connectionInfo(data.connection);initDone=true;local=data.local||'';updateTarget();readyToProbe=!!data.api;reportDirectory=data.reportDirectory===true;emit('wxViews',data.views||[]);badge();pageChanged(page)}

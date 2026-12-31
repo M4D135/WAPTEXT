@@ -1,8 +1,71 @@
-# Reprise de WAPTEXT 3.5-25
+# Reprise de WAPTEXT 3.5-27
 
-État du 31 décembre 2026. Repartir de la branche `dev/console-3.5` après vérification de son contenu. Le tag `v3.5-24` reste le point de comparaison de la 3.5-25. La branche principale conserve la référence 3.4-1. Les configurations privées restent hors des sources et des archives publiques. Lire [le relais](../RELAIS-CODEX.md), [la matrice](PARITE.md) et [la recette](RECETTE-WINDOWS.md).
+État du 31 décembre 2026. Repartir de la branche `dev/console-3.5` après vérification de son contenu. Le tag `v3.5-26` reste le point de comparaison de la 3.5-27. La branche principale conserve la référence 3.4-1. Les configurations privées restent hors des sources et des archives publiques. Lire [le relais](../RELAIS-CODEX.md), [la matrice](PARITE.md) et [la recette](RECETTE-WINDOWS.md).
 
 [Reprendre dans Claude Code](../RELAIS-CLAUDE-CODE.md) avec le contexte, les limites et les commandes de recette.
+
+## Vérifier la 3.5-28
+
+La **Boîte à outils** gagne un onglet **Agir sur le poste**. Le [guide](AGIR-SUR-LE-POSTE.md) décrit ce que voit le technicien. Avant toute modification, connaître ces points d’entrée.
+
+- **Un seul panneau.** `Rust/interface/panneau.js` tient la lecture, son heure, l’avertissement, le bouton d’écriture et la place du clavier. Un nouvel outil s’y déclare par `wxPanneau.add`, avec sa fonction désactivable. Il arrive alors dans le clic droit, Ctrl + K et **Intervenir**.
+- **Lire ou écrire sur un poste.** `Rust/src/ops.rs` reçoit toutes les actions. `ops/orders.rs` valide une demande d’écriture et rédige sa question. Aucun nom de service, de classe ou de commande ne vient de la page.
+- **Demander à WAPT.** `Rust/src/gestures.rs` porte le réveil, la recherche Windows Update et le retrait. `Rust/src/admin/fiche.rs` écrit la copie exigée avant un retrait.
+- **Éteint au départ.** `OPTIONAL` dans `Rust/src/prefs.rs` et la même liste dans `features.js`. Une fonction de cette liste ne s’allume que par sa case.
+- **Série et annonce.** `serie.js` et `ops/series.rs` font passer dix postes un par un. `depart.js` tient le bandeau des redémarrages annoncés.
+
+| Comportement à conserver | Test |
+| --- | --- |
+| Une lecture refusée ou partielle vaut « – » ou « Inconnu » et se dit. Elle n’est jamais verte. | `ops::`, `test-poste.js`, `test-outils.js` |
+| Changer de poste efface l’écran et écarte la réponse de l’ancien. Une session fermée garde le relevé, marqué périmé. | `test-panneau.js`, `test-coupure.js` |
+| Un service n’est touché que si son état n’a pas changé depuis la lecture. Hors de la liste fixe, tout est refusé avant la question. | `ops::services::`, `ops::orders::` |
+| Une session se reconnaît par son numéro, sa personne et son heure d’ouverture. Sans heure, aucun bouton. | `ops::sessions::`, `test-poste.js` |
+| Seul **Relire le poste** prouve un redémarrage. Un code inattendu garde le doute et **Annuler**. | `ops::shutdown::`, `test-depart.js` |
+| La série s’arrête au premier échec et nomme les postes non touchés. Rien ne repart seul. | `ops::series::`, `test-serie.js` |
+| Une demande à WAPT part une seule fois. Un doute reste « À vérifier ». | `gestures::`, `test-outils.js` |
+| Un retrait demande 90 jours sans contact, une copie récente et le nom recopié. Le serveur est relu. | `admin::fiche::`, `gestures::`, `test-outils.js` |
+| Le vidage du cache part de l’inventaire affiché et s’arrête au premier écart. | `ops::cache::`, `test-maintenance.js` |
+| Le ping garde ses pertes dans la courbe et dans l’export. Un nom sans fiche unique ne reçoit rien. | `test-ping.js` |
+| L’historique ne place pas une ligne sans date et ne dit « vérifié » que pour un geste relu. | `test-historique.js`, `test-chronologie.js` |
+
+À qualifier avec deux postes Windows de recette et un serveur WAPT de recette. La liste détaillée est à la fin du [guide](AGIR-SUR-LE-POSTE.md#essais-à-faire-sur-une-machine-de-recette).
+
+- Sessions, services et extinction à distance, avec un compte administrateur du poste puis sans.
+- Approbation du domaine et stratégies appliquées sur un poste joint à un domaine de test.
+- Réveil d’un poste éteint, recherche Windows Update et retrait d’une fiche fictive.
+- `mstsc.exe` ouvert avec le seul nom du poste.
+
+## Vérifier la 3.5-27
+
+La fiche du poste est refaite, Ctrl + K ouvre un geste sur la bonne cible et un lien rouvre la même fiche chez un collègue. Les guides de la [fiche](FICHE-DU-POSTE.md) et de [Ctrl + K et des liens](RECHERCHE-ET-LIENS.md) décrivent ce que voit le technicien. Avant toute modification, connaître ces points d’entrée.
+
+- **Une seule fiche.** `Rust/interface/fiche.js` tient l’en-tête, les neuf onglets et leurs lectures. `fiche-resume.js` dessine le résumé, l’annuaire et l’historique. `constats.js` décide seul de ce qui cloche, sans toucher à la page.
+- **Intervenir.** Le bouton montre la liste de `gestes.js` pour ce poste. Une nouvelle action s’y déclare, elle ne reçoit pas son propre bouton.
+- **Notes.** `Rust/src/carnet.rs` garde les notes chiffrées dans le profil Windows, par serveur et par compte. `carnet.js` les affiche. Deux fiches au même UUID n’en montrent aucune.
+- **Ctrl + K.** `verbes.js` lit le verbe et le nom, `rapide.js` affiche. Seuls les gestes qui déclarent `words` y répondent. `Rust/src/domenia/finder.rs` cherche le compte ou le groupe.
+- **Liens.** `Rust/src/lien.rs` est la seule lecture d’un lien, pour la page, la Console et `--open`. Un lien ne porte ni serveur, ni compte, ni action.
+- **Verrouillages.** `Rust/src/domenia/lockouts.rs` relie le journal du contrôleur, le poste appelant et la session relevée par WAPT.
+
+| Comportement à conserver | Test |
+| --- | --- |
+| Un nom porté par deux fiches n’en ouvre aucune. Un UUID partagé ou invalide ne se copie pas et dit pourquoi. | `test-onglets.js` |
+| Une donnée absente vaut « – » ou « inconnu », jamais 0 ni « vérifié ». Une date future se signale. | `test-constats.js`, `test-onglets.js` |
+| Relire un onglet garde le filtre, le tri et la place du clavier. Changer de poste écarte les réponses de l’ancien. | `test-onglets.js` |
+| La fiche reste affichée après une coupure. Rien ne s’envoie depuis un relevé périmé. | `test-coupure.js`, `test-onglets.js` |
+| Une note ne s’écrit qu’avec **Enregistrer**. Deux fenêtres sur la même note : la seconde est refusée. | `carnet::`, `test-carnet.js` |
+| Remplacer un poste ne copie rien, ne vise jamais l’ancien et ne remplace pas une sélection en cours | `test-remplacer.js`, `test-remplacement.js` |
+| La note pour ticket masque ce qui n’est pas coché, partout dans le texte | `test-note.js`, `test-onglets.js` |
+| Ctrl + K ne lit l’annuaire ou le dépôt que sur demande et n’envoie rien. Un nom partagé laisse choisir. | `test-rapide.js`, `test-verbes.js` |
+| Réactiver ou déverrouiller depuis Ctrl + K passe par la confirmation. Annuler n’écrit rien. | `test-recette-ad.js`, scénario `recherche` |
+| Le poste appelant ne s’ouvre que s’il est unique dans le relevé | `directory::banc::recette::verrouillages`, scénario `verrouillage` |
+| Un lien est relu avec les droits de celui qui le colle. Un poste absent, renommé ou en double n’ouvre rien. | `lien::`, `test-liens.js` |
+
+À qualifier sur un PC de recette.
+
+- Journal Sécurité d’un vrai contrôleur, avec puis sans le droit de le lire. Une réponse vide ne doit pas passer pour « aucun verrouillage ».
+- `waptext-cli.exe open poste …` depuis une invite, avec WAPTEXT fermé puis ouvert.
+- Service, WMI et annuaire réels dans la fiche, avec un poste éteint.
+- Fiche complète à 125 % et 150 % sur un petit écran.
 
 ## Vérifier la 3.5-26
 
@@ -80,7 +143,7 @@ La console ne se fige plus pendant une lecture et garde l’écran après une co
 
 **Revenir à la 3.5-24.** Reprendre la copie du fichier portable faite avant la mise à jour. Sans copie, désactiver d’abord la lecture seule et le délai de masquage, puis reprendre la palette standard. La 3.5-24 refuse un fichier portable qui contient ces réglages.
 
-**Revenir plus tard à la 3.5-25.** Elle ouvre un fichier écrit par une version plus récente. `prefs.rs OPTIONS` liste les options d’affichage connues : les autres restent dans le fichier, sans effet. Des tableaux de supervision numérotés 2 ou plus restent intacts et la page le dit. Une nouvelle option s’ajoute à cette liste, un nouveau champ de tableau impose `"version":2`. Les essais sont `une_option_plus_recente_reste_dans_le_fichier_sans_le_faire_refuser` et `supervision_portable_persiste_et_detecte_un_editeur_perime`.
+**Revenir plus tard à la 3.5-27.** Elle ouvre un fichier écrit par une version plus récente. `prefs.rs OPTIONS` liste les options d’affichage connues : les autres restent dans le fichier, sans effet. Des tableaux de supervision numérotés 2 ou plus restent intacts et la page le dit. Une nouvelle option s’ajoute à cette liste, un nouveau champ de tableau impose `"version":2`. Les essais sont `une_option_plus_recente_reste_dans_le_fichier_sans_le_faire_refuser` et `supervision_portable_persiste_et_detecte_un_editeur_perime`.
 
 ## Vérifier la 3.5-24
 
@@ -249,7 +312,7 @@ Les vues doivent continuer à utiliser les mêmes panneaux de sélection, de cam
 
 ## Livraison
 
-[Compilation Windows x64](https://github.com/M4D135/WAPTEXT/actions/runs/52966035212) du code `258729a`, relue sur un [bureau Windows](https://github.com/M4D135/WAPTEXT/actions/runs/52969815948). Le seul ZIP de la distribution doit correspondre octet pour octet à celui de cette exécution. Son empreinte SHA-256 est `612d99291cf977b017dce4491789ad378387fa492490c524b96ad290deff9bee`. La 3.5-25 est la dernière version publique.
+[Compilation Windows x64](https://github.com/M4D135/WAPTEXT/actions/runs/52995034199) du code `d12bfea`, relue sur un [bureau Windows](https://github.com/M4D135/WAPTEXT/actions/runs/52998171935). Le seul ZIP de la distribution doit correspondre octet pour octet à celui de cette exécution. Son empreinte SHA-256 est `7482bda9603bbe77503c1f8e93e13905aef1b48764a215a21a65b7d252fe77a6`. La 3.5-27 est la dernière version publique.
 
 La console et le préparateur partagent la projection des sources de sites. Rejouer les tests des deux projets pour toute modification de cet import. Conserver les zéros initiaux des services. L’enveloppe de configuration schéma 1 est lue par projection des champs autorisés, sans authentification de son empreinte. Les tests ne doivent utiliser que des données fictives.
 

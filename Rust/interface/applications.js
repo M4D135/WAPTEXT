@@ -51,7 +51,7 @@
     if(job)job.context=null;
     if(mine!==session)return reject(halted());
     const data=r.data||{},error=clean(data.error||r.error);
-    if(r.closed===true||data.closed===true){window.wxSource.expire();return reject(Error(error||'Session interrompue. Reconnectez-vous.'))}
+    if(r.closed===true||data.closed===true){window.wxSource.expire(r);return reject(Error(error||'Session interrompue. Reconnectez-vous.'))}
     if(asked?.stopping||job?.stop)return reject(halted());
     if(r.ok&&!error)resolve(data);else reject(Error(error||'Lecture impossible.'))
    }};
@@ -90,7 +90,7 @@
  const store=grid=>()=>send('ExportTable',grid.matrix());
  const table=(name,o)=>window.wxTableau.create({id:'lg.'+name,size:0,...o});
  const link=(list,text,label)=>{const b=run(text,'',()=>reveal(list,label),'outline');b.disabled=!list.length;b.title='Ouvrir dans Postes. Aucun poste n’est coché.';if(!list.length)b.dataset.why='Aucun poste dans ce cas.';return b};
- const act=(min,make)=>({key:'act',title:'Action',tool:true,min,value:()=>'',cell:(r,td)=>td.append(box('lg-cell',make(r)))});
+ const act=(min,make)=>({key:'act',title:'Action',mute:true,min,value:()=>'',cell:(r,td)=>td.append(box('lg-cell',make(r)))});
 
  // --- 1. Un logiciel
  const find=id('Software',el('input'));find.type='search';find.maxLength=200;find.placeholder='Nom du logiciel…';find.setAttribute('aria-label','Nom du logiciel');

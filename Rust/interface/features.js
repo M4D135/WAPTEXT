@@ -9,7 +9,7 @@
  }
  const extra={
   Ou:'#peFollow,#peVerifyOu',acl:'#accessWaptAudit',
-  Parc:'#viewServer',Postes:'#dash-postes',Traiter:'#fcNote,#ntDue,[data-command=note]',Supervision:'#sv-board',
+  Parc:'#viewServer',Postes:'#dash-postes',Traiter:'#fcNote,#ntDue,[data-command=note]',Garanties:'#fcWarranty,#ivWarranty,[data-command=warranty]',Supervision:'#sv-board',
   Remplacement:'#rpBar,[data-command=replace]',Accueil:'#dash-open-one,[data-command=host],#hostCard [role=tab]:not(#hostInventory)',Inventaire:'#hostInventory,[data-command=inventory]',
   Lots:'#machineBatches,#openLots,#cart-return,#cart-settings',deploiement:'#machineDeploy,#cart-check,#cart-prepare,#cart-more,#hrsDeploy,#sends-see',
   Annuaire:'#fcRead,#fcComputer,#fcCompare,#fcTabAnnuaire,#fcAnnuaire,[data-command=directory]',
@@ -19,7 +19,7 @@
   Interventions:'Studio.prepareHost',Console:'Console',Ping:'Ping',Partage:'Share',Reboot:'Restart',
   Cache:'Cache OpenCache',Journaux:'Journaux OpenLogs',Laps:'Laps CopyLaps',
   Service:'Service StartService RestartService',Ou:'FindOU Move',Renommer:'Names FindName Rename',
-  Annuaire:'DirectoryCard',Traiter:'Notes Api.notes Studio.noteOpen',Menu:'ApplyMenu RestoreMenu',Lots:'Waves',Inventaire:'Api.inventory',Applications:'Api.fleetRead'
+  Annuaire:'DirectoryCard',Traiter:'Notes Api.notes Studio.noteOpen',Garanties:'Warranties Api.warranties',Menu:'ApplyMenu RestoreMenu',Lots:'Waves',Inventaire:'Api.inventory',Applications:'Api.fleetRead'
  };
  for(const [key,[section,title]] of Object.entries(pages)){
   if(key==='Reglages')continue;
@@ -30,7 +30,7 @@
  const controls=[
   ['Interface','motion','Animations'],
   ['Interface','quick','Recherche rapide et Ctrl + K','#finder'],
-  // Ctrl + K cherche des comptes et des groupes même sans la prise d’appel. Rust suit la même règle.
+  // Rust suit la même règle pour la recherche de Ctrl + K dans l’annuaire.
   ['Interface','quickAccounts','Comptes et groupes de l’annuaire dans Ctrl + K'],
   ['Interface','quickVerbs','Verbes et gestes dans Ctrl + K'],
   ['Interface','quickRecent','Postes ouverts et recherches récentes dans Ctrl + K'],
@@ -75,10 +75,12 @@
   ['Parc','inspect','Détail des indicateurs','.sv-expand'],
   ['Parc','slides','Présentations et projection','#sv-present','ExportPresentation'],
   ['Parc','windows','Bilan Windows','#viewWindows,#desktopChecks,[data-command=fleet],#toFleet,#fleetStart','Fleet ExportFleet'],
-  ['Parc','compare','Comparaison des postes','#machineCompare'],
+  ['Parc','exitFolder','Dossier de sortie d’un poste','[data-command=exitFolder]'],
+  ['Parc','compare','Comparaison des postes','#machineCompare,[data-command=compareSite],[data-command=compareTwins]'],
+  ['Parc','fleetTwins','Repérer une machine sous deux noms','#qualityGrid .ql-twin,#qualityPairs'],
   ['Parc','tableLayout','Choix des colonnes et groupement des postes','#machineLayout,#machineLayoutPanel,#machineColumnSetup,#machineColumnHide'],
   ['Parc','tableCopy','Copie de la liste des postes','#machineCopy'],
-  ['Parc','tableExport','Export CSV des tableaux','#machineExport,#ntExportSave','ExportTable'],
+  ['Parc','tableExport','Export CSV des tableaux','#machineExport,#ntExportSave,#egExport','ExportTable'],
   ['Parc','hostViews','Vues enregistrées de Postes','#machineViewSave,#machineViewForm,#machineLastView'],
   ['Parc','hostFollow','Postes à recontacter','#machineChips [data-view=recontacter]'],
   ['Parc','hostFavorites','Favoris de la session','#machineChips [data-view=favoris],#wxMenu :is([data-command=star],[data-command=unstar])'],
@@ -121,8 +123,6 @@
   ['Poste Windows','serviceChange','Démarrer, arrêter ou relancer un service Windows','#pn-services [data-write]','ChangeService'],
   ['Poste Windows','sessions','Sessions ouvertes','','Sessions'],
   ['Poste Windows','sessionActions','Message ou fermeture d’une session','#pn-sessions [data-write]','SessionMessage CloseSession'],
-  ['Poste Windows','printJobs','File d’impression','[data-suite=impressions]','PrintJobs'],
-  ['Poste Windows','printDrop','Supprimer une impression','#pn-impressions [data-write]','DropPrintJob'],
   ['Poste Windows','series','Même geste sur dix postes','#machineSeries','SeriesStates SeriesSessions SeriesRestart'],
   ['Poste Windows','history','Historique d’un poste','#fcTabHistorique,#fcHistorique'],
   ['Poste Windows','trust','Approbation du domaine','','Trust'],
@@ -133,9 +133,10 @@
   ['Poste Windows','protection','État de la protection','','Protection'],
   ['Poste Windows','oldProfiles','Vieux profils Windows','','Profiles'],
   ['Poste Windows','crashes','Plantages des applications',''],
-  ['Poste Windows','remoteAssist','Assistance à distance','','RemoteAssist'],
   ['Poste Windows','remoteDesktop','Bureau à distance','','RemoteDesktop'],
   ['Poste Windows','wakeInfo','Adresses et relais de réveil','#pgWake','Api.wakeInfo'],
+  ['Parc','extended','Relevé étendu du parc','.wx-extended','Api.extended'],
+  ['Analyse','analyses','Analyses du parc','#bilans,#machineBilans'],
   ['Poste Windows','wake','Réveil d’un poste','#deployWake','Admin.wake'],
   ['Poste Windows','wuaScan','Recherche Windows Update sur un poste','','Admin.wuaScan'],
   ['Poste Windows','removeHost','Retrait d’une fiche WAPT','','Admin.removeHost Admin.HostCopy'],
@@ -185,6 +186,7 @@
   ['Annuaire','adHealthLive','Contrôler les services et la réplication','#Annuaire .ad-health-live','Studio.adHealthLive'],
   ['Annuaire','adHealth','État des contrôleurs','#Annuaire .ad-health,#Annuaire [data-op=adHealth]','Studio.adHealth Studio.adHealthCompare'],
   ['Annuaire','adAttributes','Détail des attributs de la fiche','#Annuaire .ad-attributes,#Annuaire .ad-technical',''],
+  ['Annuaire','adGaps','Écarts entre WAPT et l’annuaire','#Annuaire .ad-gaps,#Annuaire [data-op^=adGaps],#machineDirectory','Studio.adGaps Studio.adGapsShow Studio.adGapsSource Studio.adGapsRead Studio.adGapsHosts'],
   ['Annuaire','adReport','Bilan anonyme des résultats AD','#Annuaire .ad-report,#Annuaire [data-op=adReport]','Studio.adReport'],
   ['Annuaire','groupMove','Déplacer un groupe','#Annuaire .ad-groupMove,#Annuaire [data-op=prepareGroupMove],#Annuaire [data-op=groupMove]','Studio.prepareGroupMove Studio.groupMove'],
   ['Annuaire','accountHarden','Renforcer les options de sécurité du compte','#Annuaire .ad-accountHarden,#Annuaire [data-op=prepareAccountHarden],#Annuaire [data-op=accountHarden]','Studio.prepareAccountHarden Studio.accountHarden'],
@@ -317,6 +319,7 @@
   if(!can('adMaintenance')||!can('adColumns'))hide.push('#Annuaire .ad-bundle,#Annuaire [data-op^=deskBundle]');
   if(!can('ldapSearch'))hide.push(features.get('adLibrary').selectors,features.get('adSupervision').selectors);
   if(!can('adIndex'))hide.push(features.get('adMigration').selectors,features.get('adCensus').selectors);
+  if(!can('Analyse'))hide.push('#machineBilans');
   if(!can('groupAdd')&&!can('groupRemove'))hide.push('#Annuaire .ad-membership,#Annuaire [data-op=groupLookup]');
   css.textContent=(hide.length?hide.join(',')+'{display:none!important}':'')+
    (can('motion')?'':'*,*::before,*::after,dialog::backdrop{animation:none!important;transition:none!important}');
@@ -382,7 +385,7 @@
     if([...marked].some(b=>b.dataset.op===op&&b.dataset.key===params.form?.key))return deny()
    }
   }
-  if(action==='DirectoryAccount'&&(!can('Annuaire')||!can('Appel')&&(op!=='find'||!can('quickAccounts'))||op==='lockouts'&&!can('lockouts')))return deny();
+  if(action==='DirectoryAccount'&&!(can('Annuaire')&&can('quickAccounts')))return deny();
   // Chronologie et plantages lisent les mêmes événements : l’une des deux suffit.
   if(action==='Crashes'&&!can('history')&&(!can('Toolbox')||!can('crashes')))return deny();
   const key=op?commands.get(action+'.'+op):commands.get(action);

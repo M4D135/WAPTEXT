@@ -15,7 +15,6 @@ const REFUSED_ACTIONS: &[&str] = &[
     "StartService",
     "RestartService",
     "ChangeService",
-    "DropPrintJob",
     "SessionMessage",
     "CloseSession",
     "PlanRestart",
@@ -27,7 +26,6 @@ const REFUSED_ACTIONS: &[&str] = &[
     "OpenCache",
     "OpenLogs",
     // L’outil de Windows donnerait la main sur le poste.
-    "RemoteAssist",
     "RemoteDesktop",
     "PurgeCache",
     // Paquets, signature et menu WAPT.
@@ -435,7 +433,6 @@ const SCREENS: &[Screen] = &[
             "adShare",
             "adSupervision",
             "adTicket",
-            "card",
             "identity",
             "save",
         ],
@@ -479,7 +476,6 @@ const RECEIPTS: &[&str] = &[
     "Studio",
     "UploadWapt",
     "ChangeService",
-    "DropPrintJob",
     "SessionMessage",
     "CloseSession",
     "PlanRestart",

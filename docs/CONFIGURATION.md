@@ -1,8 +1,8 @@
 # Sites et configuration portable
 
-[**Télécharger la version portable pour Windows x64**](https://github.com/M4D135/WAPTEXT/releases/download/v3.5-25/WAPTEXT-3.5-25-Portable-x64.zip)
+[**Télécharger la version portable pour Windows x64**](https://github.com/M4D135/WAPTEXT/releases/download/v3.5-27/WAPTEXT-3.5-27-Portable-x64.zip)
 
-La version 3.5-25 tient dans **une seule archive**. Extrayez tout le ZIP dans un dossier Windows local accessible en écriture. Conservez les ressources Web, les chargeurs WebView2 et les licences à leur emplacement. Le moteur WebView2 Evergreen x64 doit être disponible. La préparation hors ligne fonctionne sans serveur WAPT ni droit administrateur. Pour compléter les codes depuis Active Directory, utilisez un poste Windows du domaine concerné avec accès en lecture aux unités de sites.
+La version 3.5-27 tient dans **une seule archive**. Extrayez tout le ZIP dans un dossier Windows local accessible en écriture. Conservez les ressources Web, les chargeurs WebView2 et les licences à leur emplacement. Le moteur WebView2 Evergreen x64 doit être disponible. La préparation hors ligne fonctionne sans serveur WAPT ni droit administrateur. Pour compléter les codes depuis Active Directory, utilisez un poste Windows du domaine concerné avec accès en lecture aux unités de sites.
 
 | Besoin | Programme du dossier extrait |
 | --- | --- |
@@ -125,6 +125,7 @@ La connexion à la console ne déverrouille pas les écritures directes des ACL 
 Ouvrez **Configuration → Réglages et transferts → Fonctionnalités**. Utilisez la recherche, puis décochez les fonctions à masquer. Le choix en tête de rubrique s’applique uniquement aux lignes qui correspondent à votre recherche. Effacez le filtre pour agir sur toute la rubrique. Les modifications restent en attente jusqu’à **Appliquer**. Elles prennent alors effet dans toutes les vues ouvertes, dans la **Console** et sur les appels qui contournent le bouton masqué.
 
 - Les modes **Un poste**, **Par lot** et **Rangement OU** restent indépendants. La rubrique **Renommage** ouvre le premier mode disponible. Le même principe s’applique à **Maintenance**.
+- **Retrait d’une fiche WAPT** et **Vidage du cache WAPT** sont éteints au départ. Seule leur propre case les allume. **Tout réactiver** les laisse éteints, comme une configuration commune plus ancienne. Voir [Agir sur un poste](AGIR-SUR-LE-POSTE.md#réglages).
 - Pour conserver une vue sans son action sensible, désactivez l’action seule. Par exemple, laissez **Explorateur AD** coché et retirez **Déverrouiller un utilisateur**.
 - Dans **Annuaire**, activez indépendamment la recherche LDAP avancée, l’ajout et le retrait d’un membre, le changement de mot de passe et la réinitialisation. Les trois options **Créer un groupe**, **Supprimer un groupe vide** et **Historique de session dans les fiches** sont indépendantes. Vous pouvez conserver la lecture des appartenances tout en désactivant les écritures. Voir les [contrôles avant intervention](ANNUAIRE.md#modifier-une-appartenance-directe).
 - Dans **Annuaire**, réglez séparément **Groupes et membres imbriqués**, **Diagnostic des verrouillages** et **Relevés et interventions de l’annuaire**. Le dernier choix masque les consultations et les sauvegardes volontaires. Il ne supprime pas les reçus de contrôle exigés avant une écriture. **Détail des privilèges** contrôle aussi les indications de délégation sur la fiche.

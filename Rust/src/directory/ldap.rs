@@ -254,6 +254,8 @@ impl Session {
                 "operatingSystem",
                 "userAccountControl",
                 "whenChanged",
+                // La date seule. Le mot de passe géré ne se demande jamais ici.
+                "msLAPS-PasswordExpirationTime",
                 "memberOf;range=0-499",
             ],
             true,
@@ -268,6 +270,7 @@ impl Session {
                     os: e.get("operatingSystem")?,
                     flags: e.get("userAccountControl")?,
                     modified: e.get("whenChanged")?,
+                    laps: e.get("msLAPS-PasswordExpirationTime")?,
                     groups: e.card_groups(),
                 })
             },
@@ -802,8 +805,11 @@ fn read_object(
             "whenChanged",
         ]);
     }
+    if logons {
+        keys.push("operatingSystem");
+    }
     if detail {
-        keys.extend(["operatingSystem", "memberOf;range=0-499"]);
+        keys.push("memberOf;range=0-499");
     }
     if card {
         keys.extend([
@@ -877,8 +883,10 @@ fn read_object(
                 object.changed = entry.get("whenChanged")?;
             }
             let (mut omitted_groups, mut omitted_members) = (false, false);
+            if logons {
+                object.os = entry.get("operatingSystem").unwrap_or_default();
+            }
             if detail {
-                object.os = entry.get("operatingSystem")?;
                 (object.groups, omitted_groups) = entry.first_links("memberOf");
             }
             if card {

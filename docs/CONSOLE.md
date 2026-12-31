@@ -203,7 +203,9 @@ La règle : rien ne part vers le parc, l’annuaire, un poste ou le serveur, et 
 | Créer, signer ou envoyer un paquet, y compris celui des horaires | Contrôler un paquet et un certificat |
 | Modifier le menu WAPT, les comptes enregistrés, le serveur et son certificat | Se connecter, se déconnecter, changer de compte pour lire |
 | Enregistrer les règles de l’organisation, les lieux et les rattachements dans WAPTEXT-Master.json | Voir les aperçus, exporter un fichier |
-| Ouvrir le partage d’un poste, son cache ou son dossier de journaux dans l’Explorateur | Lire l’état du cache et les journaux dans WAPTEXT |
+| Ouvrir le partage d’un poste, son cache ou son dossier de journaux dans l’Explorateur, ouvrir le Bureau à distance | Lire l’état du cache et les journaux dans WAPTEXT |
+| Annoncer ou annuler un redémarrage, écrire à une session ou la fermer, agir sur un service, demander un traitement des stratégies, vider le cache | Lire les services, les sessions, la protection, les stratégies et l’historique d’un poste |
+| Réveiller un poste, demander une recherche Windows Update, retirer une fiche | Lire les adresses de réveil et les correctifs connus |
 
 Trois cas à connaître :
 
@@ -287,12 +289,12 @@ Un clic droit sur un compte, un groupe, une unité, un site ou un paquet propose
 | Objet | Où | Gestes |
 | --- | --- | --- |
 | Compte | Explorateur AD : résultats, membres d’un groupe, membres imbriqués, responsable, comptes observés, copies locales. Vue du poste : Utilisateurs | Lire la fiche et les groupes, rechercher dans l’annuaire, ouvrir la copie locale, voir ses postes, groupes imbriqués, dernière connexion, verrouillages, puis déverrouiller, mot de passe, expiration du mot de passe, échéance, groupe, correction, déplacement, activation, désactivation, options de sécurité, examen avant retrait |
-| Groupe | Explorateur AD : résultats, groupes d’un compte, groupes imbriqués, copies locales. Vue du poste : Active Directory | Lire la fiche et les membres, rechercher, membres imbriqués, ajouter un membre, corriger, déplacer, supprimer un groupe vide |
+| Groupe | Explorateur AD : résultats, groupes d’un compte, groupes imbriqués, copies locales. Vue du poste : Annuaire | Lire la fiche et les membres, rechercher, membres imbriqués, ajouter un membre, corriger, déplacer, supprimer un groupe vide |
 | Lien entre un compte et un groupe | Explorateur AD : groupes d’un compte, membres d’un groupe | Retirer le compte de ce groupe, ou retirer ce membre du groupe |
 | Unité | Explorateur AD : arborescence, favoris, recensement. Serveur WAPT : Unités d’organisation. Répartitions du tableau de bord, de Supervision et de l’analyse du parc | Afficher le contenu, charger les sous-unités, voir les postes, favori, créer une sous-unité ou un groupe, examiner avant retrait |
 | Site | Sites et carte : tableau et repères. Configuration → Sites et lieux. Serveur WAPT : Sites AD. Les mêmes répartitions | Voir dans Postes, examiner les signaux, préparer un lot, voir dans Sites et carte, imprimer la fiche, modifier, dupliquer ou supprimer le lieu |
 | Paquet | Dépôt, Requêtes WAPT | Installations, suivre cette version, préparer une installation |
-| Paquet d’un poste | Vue du poste : Paquets WAPT. Requêtes WAPT, quand la ligne cite un poste du relevé | File et journal du paquet, débloquer ce paquet |
+| Paquet d’un poste | Vue du poste : Paquets. Requêtes WAPT, quand la ligne cite un poste du relevé | File et journal du paquet, débloquer ce paquet |
 
 Chaque objet se copie aussi : nom, identifiant, chemin ou version.
 
@@ -316,7 +318,7 @@ Seuls les gestes possibles pour la ligne apparaissent. Un groupe vu dans la fich
 | Liste des postes | Postes → **Imprimer** : les postes cochés, sinon toute la liste filtrée, avec les colonnes et le tri affichés |
 | Résultat d’une requête | Requêtes WAPT → **Imprimer** : toutes les pages du filtre |
 | Tableau de supervision | Supervision → **Imprimer**, ou **Imprimer** dans le détail agrandi d’un widget |
-| Fiche de poste | Vue du poste → **Imprimer la fiche**, ou clic droit sur un poste |
+| Fiche de poste | Vue du poste → bouton **Imprimer** à côté du nom, ou clic droit sur un poste |
 | Fiche de site | Sites et carte → Site actif → **Imprimer la fiche**, ou clic droit sur un site ou un lieu |
 
 **Ctrl + P** ouvre le même aperçu depuis ces écrans. Une seconde fois, il imprime. Ailleurs, un message dit quels écrans s’impriment.
@@ -386,13 +388,15 @@ Elle suit le filtre de la carte et l’écrit dans le périmètre. Elle ne conti
 
 | Partout | Effet |
 | --- | --- |
-| Ctrl + K | Rechercher un poste ou un outil |
+| Ctrl + K | Rechercher une personne, un poste ou un outil, ou [agir directement](RECHERCHE-ET-LIENS.md#ctrl--k) |
+| Tab dans Ctrl + K | Voir les gestes du résultat. Échap revient aux résultats. |
 | F12 | Ouvrir la Console, puis revenir |
 | Ctrl + P | Aperçu avant impression |
 | Alt + flèche gauche | Écran précédent |
 | Ctrl + Maj + M | Masquer l’écran |
 | Échap | Fermer la fenêtre ou le menu |
 | Flèches, Début, Fin | Changer d’onglet en haut de l’écran (Renommage, Maintenance…) |
+| Alt + ↑, Alt + ↓ | Poste voisin, dans la [vue du poste](FICHE-DU-POSTE.md) |
 
 ### Au clavier et avec un lecteur d’écran
 

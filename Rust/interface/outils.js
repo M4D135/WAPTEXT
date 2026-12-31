@@ -154,17 +154,13 @@
   }});
 
  // L’outil de Windows s’ouvre avec le seul nom du poste. Aucune identité ne passe par cette page.
- const remote=(id,action,title,icon,label,help,words,menu)=>P.add({id,title,icon,feature:id,help,words,menu,...(menu&&{group:'Outils du poste'}),reads:false,
+ const desktop=P.add({id:'remoteDesktop',title:'Bureau à distance',icon:'monitor',feature:'remoteDesktop',group:'Outils du poste',menu:true,reads:false,
+  help:'Ouvre la connexion de Windows avec le nom de ce poste. Windows demande l’identité. WAPTEXT n’en saisit aucune et ne garde rien.',
+  words:['rdp','mstsc','session','connexion'],
   draw(_,body,p){
    const h=record();
-   body.append(P.facts([...identity(h),['Utilisateur relevé',h?.user]]),bar(P.write(label,icon,()=>p.act(action,order()),{reason:blocked(),cls:''})))
+   body.append(P.facts([...identity(h),['Utilisateur relevé',h?.user]]),bar(P.write('Ouvrir le Bureau à distance','monitor',()=>p.act('RemoteDesktop',order()),{reason:blocked(),cls:''})))
   }});
- const helpers=[
-  remote('remoteAssist','RemoteAssist','Assistance à distance','user','Proposer l’assistance',
-   'Ouvre l’assistance de Windows pour ce poste. La personne voit la demande, puis l’accepte ou la refuse. WAPTEXT ne garde rien.',['assister','aide','prise en main'],false),
-  remote('remoteDesktop','RemoteDesktop','Bureau à distance','monitor','Ouvrir le Bureau à distance',
-   'Ouvre la connexion de Windows avec le nom de ce poste. Windows demande l’identité. WAPTEXT n’en saisit aucune et ne garde rien.',['rdp','mstsc','session','connexion'],true)
- ];
 
  // Une demande part une fois. Refus, doute et envoi se lisent différemment, sans nouvel essai automatique.
  // La trace suit le poste : revenir sur sa fiche la montre encore.
@@ -255,7 +251,7 @@
   }});
 
  // Un nouveau relevé, ou une session fermée, change ce que ces boutons peuvent viser.
- const fresh=()=>queueMicrotask(()=>{for(const p of [...helpers,waking,scanning,removing])p.redraw()});
+ const fresh=()=>queueMicrotask(()=>{for(const p of [desktop,waking,scanning,removing])p.redraw()});
  for(const event of ['wxData','wxClear'])window.addEventListener(event,fresh);
  // Rust oublie la copie avec la session.
  window.addEventListener('wxLogout',()=>{keep(null);after=null;fresh()});

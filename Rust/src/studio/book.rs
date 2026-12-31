@@ -42,7 +42,6 @@ enum Operation {
     StartService,
     RestartService,
     ChangeService,
-    DropPrintJob,
     SessionMessage,
     CloseSession,
     PlanRestart,
@@ -67,7 +66,6 @@ impl Operation {
             "StartService" => Self::StartService,
             "RestartService" => Self::RestartService,
             "ChangeService" => Self::ChangeService,
-            "DropPrintJob" => Self::DropPrintJob,
             "SessionMessage" => Self::SessionMessage,
             "CloseSession" => Self::CloseSession,
             "PlanRestart" => Self::PlanRestart,
@@ -150,7 +148,6 @@ impl Operation {
             | Self::RestartService
             | Self::Restart
             | Self::ChangeService
-            | Self::DropPrintJob
             | Self::SessionMessage
             | Self::CloseSession
             | Self::PlanRestart
@@ -191,7 +188,6 @@ impl Operation {
             Self::StartService => "Démarrage du service",
             Self::RestartService => "Redémarrage du service",
             Self::ChangeService => "Service Windows du poste",
-            Self::DropPrintJob => "Suppression d’une impression",
             Self::SessionMessage => "Message à une session",
             Self::CloseSession => "Fermeture d’une session",
             Self::PlanRestart => "Redémarrage annoncé",
@@ -230,7 +226,6 @@ impl Operation {
                 "Contrôler l’état du service et la dernière remontée de l’agent."
             }
             Self::ChangeService | Self::SeriesRestart => "Relire les services du poste avant toute nouvelle demande.",
-            Self::DropPrintJob => "Relire la file d’impression du poste.",
             Self::SessionMessage | Self::CloseSession => "Relire les sessions ouvertes sur le poste.",
             Self::PlanRestart | Self::CancelRestart => "Vérifier la dernière date de démarrage de Windows après le délai.",
             Self::RefreshPolicies => "Relire les stratégies appliquées et leur date de traitement.",
@@ -470,7 +465,6 @@ fn classify(op: Operation, data: Option<&Value>) -> (Outcome, String) {
             (Verified, "Service WAPT observé en fonctionnement.")
         }
         ChangeService if d["message"].is_string() => (Verified, "Changement d’état confirmé par le poste."),
-        DropPrintJob if d["message"].is_string() => (Verified, "Travail absent de la file relue."),
         SessionMessage if d["message"].is_string() => (Sent, "Message transmis. Lecture non confirmée."),
         CloseSession if d["message"].is_string() => (Verified, "Session absente de la liste relue."),
         PlanRestart if d["message"].is_string() => (Sent, "Compte à rebours accepté. Retour du poste à vérifier."),
@@ -882,7 +876,6 @@ mod tests {
             "RestartService",
             "Restart",
             "ChangeService",
-            "DropPrintJob",
             "SessionMessage",
             "CloseSession",
             "PlanRestart",
@@ -899,7 +892,7 @@ mod tests {
                 None,
             );
         }
-        assert_eq!(b.items.len(), 16);
+        assert_eq!(b.items.len(), 15);
         assert!(b.items.iter().all(|r| r.outcome == Outcome::Unknown));
     }
     #[test]
@@ -913,7 +906,7 @@ mod tests {
             (Operation::CancelRestart, told.clone(), Outcome::Verified),
             (Operation::ChangeService, json!({"effect":"partial"}), Outcome::Unknown),
             (Operation::CloseSession, json!({"effect":"uncertain"}), Outcome::Unknown),
-            (Operation::DropPrintJob, json!({"effect":"refused"}), Outcome::Failed),
+            (Operation::CloseSession, json!({"effect":"refused"}), Outcome::Failed),
             (Operation::RefreshPolicies, json!({"verified":true,"message":PRIVATE}), Outcome::Verified),
             (Operation::RefreshPolicies, json!({"verified":false,"message":PRIVATE}), Outcome::Sent),
             (Operation::SeriesRestart, json!({"done":3,"failed":0,"skipped":0}), Outcome::Verified),

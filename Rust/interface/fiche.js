@@ -213,25 +213,35 @@
  }
  // Une liste WAPT d’un poste, pour cette fiche ou pour une autre vue. « done » reçoit la liste,
  // ou null avec sa raison. « mine » dit si l’appelant attend encore cette réponse.
- function readList(kind,h,done,mine=()=>true){
-  const source=wxSource.current(),start=performance.now(),q={op:kind,arg:h.uuid,id:1e9+ ++asked,time:new Date().toLocaleTimeString('fr-FR')};
-  const tell=(status,rows=[],error='')=>window.dispatchEvent(new CustomEvent('wxQuery',{detail:{...q,status,error,count:rows.length,ms:Math.round(performance.now()-start)}}));
-  const fail=(status,kind,why,read,said=why)=>{tell(status,[],said);done(null,why,{kind,read})};
-  const sent=send('Api',{op:kind,arg:h.uuid},{direct:true,prompt:LISTS[kind].wait,drop(){fail('cancel','drop','Lecture interrompue.',null,'Session modifiée pendant la lecture.')},reply(r,read){
+ // take : ce que la réponse contient d’exploitable, ou la raison pour laquelle elle ne vaut rien.
+ function readWapt(op,h,prompt,take,done,mine){
+  const source=wxSource.current(),start=performance.now(),q={op,arg:h.uuid,id:1e9+ ++asked,time:new Date().toLocaleTimeString('fr-FR')};
+  const tell=(status,count=0,error='')=>window.dispatchEvent(new CustomEvent('wxQuery',{detail:{...q,status,error,count,ms:Math.round(performance.now()-start)}}));
+  const fail=(status,kind,why,read,said=why)=>{tell(status,0,said);done(null,why,{kind,read})};
+  const sent=send('Api',{op,arg:h.uuid},{direct:true,prompt,drop(){fail('cancel','drop','Lecture interrompue.',null,'Session modifiée pendant la lecture.')},reply(r,read){
    const data=r.data||{},error=r.ok?clean(data.error):clean(r.error)||'Lecture impossible.';
-   if(r.closed===true||data.closed===true){tell('error',[],error);wxSource.expire();notice(error||'Session interrompue. Reconnectez-vous.','error');return}
+   if(r.closed===true||data.closed===true){const why=error||'Session interrompue. Reconnectez-vous.';fail('error','drop',why,read);wxSource.expire(r);notice(why,'error');return}
    if(!mine()||wxSource.current()!==source||data.uuid&&data.uuid!==h.uuid)return fail('cancel','other','Le poste ou le relevé a changé pendant la lecture. Recommencez.',read,'Cible modifiée pendant la lecture.');
    if(error)return fail(read.stopping?'cancel':'error',read.stopping?'stop':'error',error,read);
-   let rows=arr(data.packages),warning=clean(data.warning);const total=rows.length;
-   if(kind==='software')rows=rows.filter(row=>clean(row?.name));
+   const {got,count,why}=take(data);
    // Le relevé est bien arrivé, sans rien d’exploitable. L’ancienne liste ne vaut plus.
-   if(total&&!rows.length)return fail('error','void','Inventaire logiciel illisible. WAPT n’a fourni aucun nom exploitable.',read);
-   if(rows.length!==total)warning='Inventaire logiciel partiel. Certaines lignes n’ont aucun nom exploitable.';
-   tell('ok',rows);done({rows,at:Date.now(),warning},'',{kind:'ok',read})
+   if(why)return fail('error','void',why,read);
+   tell('ok',count);done({...got,at:Date.now()},'',{kind:'ok',read})
   }});
   if(sent)tell('running');
   return sent
  }
+ function readList(kind,h,done,mine=()=>true){
+  return readWapt(kind,h,LISTS[kind].wait,data=>{
+   let rows=arr(data.packages),warning=clean(data.warning);const total=rows.length;
+   if(kind==='software')rows=rows.filter(row=>clean(row?.name));
+   if(total&&!rows.length)return {why:'Inventaire logiciel illisible. WAPT n’a fourni aucun nom exploitable.'};
+   if(rows.length!==total)warning='Inventaire logiciel partiel. Certaines lignes n’ont aucun nom exploitable.';
+   return {got:{rows,warning},count:rows.length}
+  },done,mine)
+ }
+ const readInventory=(h,done,mine=()=>true)=>readWapt('inventory',h,'Lecture de l’inventaire du poste…',data=>data.tree&&Object.keys(data.tree).length
+  ?{got:{tree:data.tree,queue:data.queue||null,inventory:data.inventory||null,contact:data.contact||null,warning:clean(data.warning)},count:1}:{why:'Aucun inventaire disponible dans WAPT.'},done,mine);
  function fetchList(kind){
   const why=blocked();
   if(!wxSource.current()){wxSource.hosts(()=>{if(mode===kind)load()});return}
@@ -457,7 +467,7 @@
  window.wxFiche=Object.freeze({
   reset,open,name,data,showUsers:()=>tab('Users'),
   // Les lectures WAPT qui complètent le résumé. L’annuaire garde son compte et son propre bouton.
-  missing,complete(){rest=missing();more()},readCard,canRead,readList,readObject
+  missing,complete(){rest=missing();more()},readCard,canRead,readList,readInventory,readObject
  });
  window.addEventListener('wxFiche',()=>{facts();paint();if(rest.length)setTimeout(more)});
  window.addEventListener('wxNotes',facts);
