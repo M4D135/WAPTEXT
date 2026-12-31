@@ -138,7 +138,8 @@
  });
  function status(text='',bad=false){msg.textContent=text;msg.hidden=!text;msg.classList.toggle('iv-error',bad)}
  function activityView(){
-  if(!activityPages.includes(page)){activity.remove();return}
+  // Dans Maintenance, la carte de l’agent (poste.js) reprend ces valeurs. Coupée, celle-ci revient.
+  if(!activityPages.includes(page)||page==='Service'&&window.wxFeatures?.can('agentCheck')){activity.remove();return}
   const {h,login,why}=context(),w=tree.wapt||{};
   title.textContent=activityTitle[page];
   details.disabled=!h&&!login;

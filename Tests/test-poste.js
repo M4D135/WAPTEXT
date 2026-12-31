@@ -11,6 +11,12 @@ const SESSIONS=[
  {key:KEY,id:3,user:'LABO\\demo1',place:'Écran du poste',state:'Active',disconnected:false,opened:60,idle:4,left:null},
  {key:{...KEY,id:5,user:'LABO\\demo7'},id:5,user:'LABO\\demo7',place:'Bureau à distance',state:'Déconnectée',disconnected:true,opened:4400,idle:null,left:2900},
  {key:{...KEY,id:6,user:'LABO\\demo8'},id:6,user:'LABO\\demo8',place:'Bureau à distance',state:'Déconnectée',disconnected:true,opened:null,idle:null,left:30,why:'Heure d’ouverture non fournie par le poste.'}];
+const TRUST={domain:'wxdemo.local',at:'12/10/2026 08:02',lines:[
+ {key:'last',title:'Dernier usage du canal',state:'ok',value:'Canal sécurisé valide',controller:'srv-demo1.wxdemo.local'},
+ {key:'now',title:'Vérification à l’instant',state:'unknown',value:'Inconnu',detail:'Service Netlogon : Accès refusé par le poste. (5)'}]};
+const ADMINS={group:'Administrateurs',complete:false,at:'12/10/2026 08:03',members:[
+ {name:'WXDEMO\\Admins du domaine',sid:'S-1-5-21-1-2-3-512',origin:'Compte du domaine',kind:'Groupe',builtin:false},
+ {name:'PC-LAB-0002\\Support',sid:'S-1-5-21-9-9-9-500',origin:'Compte du poste',kind:'Compte',builtin:true}]};
 const JOB={printer:'Accueil laser',id:12,submitted:'20261012074500.000000+120'};
 const JOBS=[{key:JOB,id:12,printer:'Accueil laser',owner:'demo1',state:'Plus de papier',stuck:true,sent:'12/10/2026 07:45',minutes:15,pages:12,printed:0,size:2097152},
  {key:{...JOB,id:13},id:13,printer:'Accueil laser',owner:'demo2',state:'En attente',stuck:false,sent:'12/10/2026 07:50',minutes:10,pages:null,printed:null,size:null}];
@@ -64,24 +70,31 @@ const JOBS=[{key:JOB,id:12,printer:'Accueil laser',owner:'demo1',state:'Plus de 
   // --- Agent vu par WAPT, à côté du service Windows.
   await page.evaluate(()=>show('Service'));await settle();
   const fact=n=>page.locator('#agentCard dd').nth(n).innerText().then(s=>s.replace(/\s+/g,' ').trim());
-  assert.deepEqual([await fact(0),await fact(1)],['– Pas encore lu','– Pas encore lue']);
+  // Avant toute lecture, le relevé déjà chargé, avec son heure. Une seule carte parle de l’agent dans cette vue.
+  const RELEVE=/Relevé du parc · \d\d\/\d\d\/\d{4} \d\d:\d\d:\d\d$/;
+  assert.equal(await fact(0),'– Pas encore lu');assert.match(await fact(1),/^Agent connecté au serveur Relevé du parc · /);
+  for(const n of [1,2,3,4])assert.match(await fact(n),RELEVE);
+  assert.equal(await fact(3).then(s=>s.split(' ')[0]),'2.6.1');assert.equal(await page.locator('#ivActivity').count(),0);
   await page.evaluate(()=>send('Service'));await t.answer('Service',{state:'En cours d’exécution',mode:'Automatique',path:'C:\\Program Files\\wapt\\waptservice.exe'});await settle();
-  assert.match(await fact(0),/^En cours d’exécution Lu à \d\d:\d\d$/);assert.equal(await fact(1),'– Pas encore lue');
+  assert.match(await fact(0),/^En cours d’exécution Lu à \d\d:\d\d$/);assert.match(await fact(1),RELEVE);
   await t.click('#agentRead');await settle();
   q=(await t.calls('inventory')).at(-1);assert.deepEqual([q.action,q.op,q.arg],['Api','inventory','00000000-0000-4000-8000-000000000001']);
-  await t.answer('inventory',{uuid:q.arg,contact:'2026-10-11T18:00:00',tree:{wapt:{reachable:'DISCONNECTED',wapt_version:'2.6.1.17567'}}});await settle();
+  await t.answer('inventory',{uuid:q.arg,contact:'2026-10-11T18:00:00',tree:{wapt:{reachable:'DISCONNECTED',wapt_version:'2.6.1.17567',host_status:'TO-UPGRADE',running_tasks_count:2}}});await settle();
   // Service en marche et agent muet : les deux réponses restent affichées, aucune ne corrige l’autre.
-  assert.match(await fact(0),/^En cours d’exécution/);assert.match(await fact(1),/^Agent non connecté au serveur/);assert.match(await fact(2),/11\/10\/2026 18:00/);assert.equal(await fact(3),'2.6.1.17567');
+  assert.match(await fact(0),/^En cours d’exécution/);assert.match(await fact(1),/^Agent non connecté au serveur/);assert.match(await fact(2),/11\/10\/2026 18:00/);assert.match(await fact(3),/^2\.6\.1\.17567 Lu à \d\d:\d\d$/);
+  assert.match(await fact(4),/À mettre à jour/);assert.match(await fact(5),/^2 Lu à/);assert.equal(await page.locator('#agentCard dd').count(),6);
   await t.shot('agent');
   // Après une relance, la réponse de WAPT est donnée comme plus ancienne.
   await page.clock.runFor(1000);await page.evaluate(()=>send('RestartService'));await decide('RestartService');await t.answer('RestartService',{message:'Service relancé.'});await settle();
   assert.match(await fact(0),/Redémarrage confirmé/);assert.match(await fact(1),/avant la relance du service/);
   // Un refus ne vaut pas un agent arrêté.
   await t.click('#agentRead');await t.answer('inventory',{},{ok:false,error:'Droit de lecture refusé.'});await settle();
-  assert.match(await fact(1),/^Réponse WAPT inconnue Droit de lecture refusé\./);assert.equal(await fact(2),'– selon le serveur WAPT');
+  assert.match(await fact(1),/^Réponse WAPT inconnue Droit de lecture refusé\.$/);for(const n of [2,3,4])assert.match(await fact(n),RELEVE);
   assert.equal((await t.calls('Service')).length,1);
   // Changer de poste efface les deux réponses.
-  await page.fill('#target',OTHER);await settle();assert.equal(await fact(1),'– Pas encore lue');
+  await page.fill('#target',OTHER);await settle();assert.equal(await fact(0),'– Pas encore lu');assert.match(await fact(1),/^Agent connecté au serveur Relevé du parc/);
+  await page.fill('#target','pc-inconnu');await settle();for(const n of [1,2,3,4])assert.equal(await fact(n),'– Pas encore lu');
+  await page.fill('#target',OTHER);await settle();
 
   // --- Sessions.
   await run('sessions',OTHER);await settle();await t.answer('Sessions',{detail:true,at:'12/10/2026 08:00',sessions:SESSIONS});await settle();
@@ -132,16 +145,12 @@ const JOBS=[{key:JOB,id:12,printer:'Accueil laser',owner:'demo1',state:'Plus de 
   assert.match(await card('impressions','.pn-body'),/^Aucun travail en file/);
 
   // --- Approbation : deux constats séparés, aucun bouton d’envoi.
-  await t.click('[data-panneau=approbation]');await t.answer('Trust',{domain:'wxdemo.local',at:'12/10/2026 08:02',lines:[
-   {key:'last',title:'Dernier usage du canal',state:'ok',value:'Canal sécurisé valide',controller:'srv-demo1.wxdemo.local'},
-   {key:'now',title:'Vérification à l’instant',state:'unknown',value:'Inconnu',detail:'Service Netlogon : Accès refusé par le poste. (5)'}]});await settle();
+  await t.click('[data-panneau=approbation]');await t.answer('Trust',TRUST);await settle();
   const facts=await page.locator('#pn-approbation dd').allInnerTexts();
   assert.equal(facts[1].replace(/\s+/g,' '),'Canal sécurisé valide Contrôleur srv-demo1.wxdemo.local');assert.match(facts[2],/^–/);assert.match(facts[2],/Accès refusé/);
   assert.equal(await page.locator('#pn-approbation [data-write]').count(),0);
   await t.shot('approbation');
-  await t.click('[data-panneau=administrateurs]');await t.answer('Admins',{group:'Administrateurs',complete:false,at:'12/10/2026 08:03',members:[
-   {name:'WXDEMO\\Admins du domaine',sid:'S-1-5-21-1-2-3-512',origin:'Compte du domaine',kind:'Groupe',builtin:false},
-   {name:'PC-LAB-0002\\Support',sid:'S-1-5-21-9-9-9-500',origin:'Compte du poste',kind:'Compte',builtin:true}]});await settle();
+  await t.click('[data-panneau=administrateurs]');await t.answer('Admins',ADMINS);await settle();
   assert.match(await card('administrateurs','.note'),/Liste incomplète/);assert.match(await t.status(),/Liste incomplète/);
   assert.deepEqual([await cell('administrateurs',0,1),await cell('administrateurs',1,1),await cell('administrateurs',1,2)],['Compte du domaine','Compte du poste','Compte intégré de Windows']);
   assert.equal(await page.locator('#pn-administrateurs [data-write]').count(),0);
@@ -172,6 +181,8 @@ const JOBS=[{key:JOB,id:12,printer:'Accueil laser',owner:'demo1',state:'Plus de 
   await cut(['services','sessions','printJobs','trust','localAdmins','appliedPolicies','agentCheck']);
   for(const id of ['services','sessions','impressions','approbation','administrateurs','strategies','agentCheck'])assert.equal(await offered(id),false,id);
   await page.evaluate(()=>show('Service'));assert.equal(await page.isVisible('#agentCard'),false);
+  // La carte coupée rend sa place à celle du relevé.
+  assert.equal(await page.isVisible('#Service #ivActivityRead'),true);
   await cut([]);
   assert.equal(await offered('services'),true);
   await t.click('#wxReadOnly');await t.answer('ReadOnly',{on:true});await settle();
@@ -186,8 +197,14 @@ const JOBS=[{key:JOB,id:12,printer:'Accueil laser',owner:'demo1',state:'Plus de 
    await go('services','Services',{services:five({BITS:['Stopped']})});
    await go('sessions','Sessions',{detail:true,at:'',sessions:SESSIONS});
    await go('impressions','PrintJobs',{jobs:JOBS,truncated:false,unreadable:0});
+   await go('approbation','Trust',TRUST);
+   await go('administrateurs','Admins',ADMINS);
    await go('strategies','Policies',policies);
    assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+   await go('agentCheck','inventory',{uuid:'00000000-0000-4000-8000-000000000001',contact:'2026-10-11T18:00:00',tree:{wapt:{reachable:'DISCONNECTED',wapt_version:'2.6.1.17567'}}});
+   assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+   // La réponse se lit sans défiler.
+   const seen=await p.locator('#agentCard .pn-facts').boundingBox();assert(seen.y>0&&seen.y+seen.height<size.height,'réponse sous le pli '+JSON.stringify(seen));
    await u.end()
   }
   console.log('OK : services, agent, sessions, impressions, approbation, administrateurs et stratégies d’un poste')

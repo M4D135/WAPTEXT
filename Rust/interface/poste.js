@@ -143,6 +143,7 @@
  }
 
  // Le service répond à Windows, l’agent répond à WAPT. Deux réponses côte à côte, jamais l’une pour l’autre.
+ // Cette carte remplace dans Maintenance celle du relevé, qui reste dans Cache et Journaux.
  const agent=(()=>{
   const card=el('section','card stack'),top=el('div','between'),title=el('div','title-row'),box=el('span','icon-box'),facts=el('div');
   const ask=button('Vérifier l’agent dans WAPT','scan','',()=>{if(!locked())read()});
@@ -150,17 +151,21 @@
   card.id='agentCard';ask.id='agentRead';ask.type='button';facts.setAttribute('role','status');
   box.append(icon('wave'));title.append(box,el('h2','','L’agent vu par WAPT'));top.append(title,ask);
   card.append(top,el('p','','Un service en marche ne prouve pas que l’agent répond au serveur. Cette lecture ne contacte pas le poste.'),facts);
-  const first=$('Service').firstElementChild,caution=first.nextElementSibling;
-  (caution?.matches('.note')?caution:first).after(card);
+  $('Service').prepend(card);
   const at=time=>'Lu à '+new Date(time).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});
-  const REACH={OK:['Agent connecté au serveur','ok'],DISCONNECTED:['Agent non connecté au serveur','warn']};
+  const reach=value=>{const s=F.state(value,'reach'),on=s.tone==='ok';return s.known?tag(on?'Agent connecté au serveur':'Agent non connecté au serveur',on?'ok':'warn'):tag('État de l’agent non fourni')};
+  // Avant la lecture, ou après un refus, la fiche du relevé déjà chargé, avec l’heure de ce relevé.
   function draw(){
-   const wapt=known?.data?.tree?.wapt||{},reach=REACH[wapt.reachable],late=known&&windows?.changed>known.at?', avant la relance du service':'';
+   const rows=window.wxSource.findHost(),host=rows.length===1?rows[0]:null,read=known?.data,w=read?.tree?.wapt||{};
+   const from=read?at(known.at)+(windows?.changed>known.at?', avant la relance du service':''):host?'Relevé du parc · '+(text(window.wxSource.current()?.stamp)||'heure inconnue'):'Pas encore lu';
+   const contact=read?read.contact:host?.contact,status=read?w.host_status:host?.status;
    facts.replaceChildren(P.facts([
     ['Service Windows',windows?.state,windows?windows.changed?'Relisez le service pour connaître son état':at(windows.at):'Pas encore lu'],
-    ['Réponse WAPT',!known?null:known.why?tag('Réponse WAPT inconnue','warn'):reach?tag(...reach):tag('État de l’agent non fourni'),!known?'Pas encore lue':known.why||at(known.at)+late],
-    ['Dernier contact',known?.data?.contact?F.dateNode(known.data.contact):null,'selon le serveur WAPT'],
-    ['Version de l’agent',wapt.wapt_version||wapt['wapt-exe-version'],'']
+    ['Réponse WAPT',known?.why?tag('Réponse WAPT inconnue','warn'):read||host?reach(read?w.reachable:host.reachable):null,known?.why||from],
+    ['Dernier contact',contact?F.dateNode(contact):null,from],
+    ['Version de l’agent',read?w.wapt_version||w['wapt-exe-version']:host?.version,from],
+    ['État des paquets',status?F.stateNode(status,'host'):null,from],
+    ...[['Tâches en cours',w.running_tasks_count],['Port de l’agent',w.waptservice_port]].filter(([,n])=>Number.isFinite(n)).map(([label,n])=>[label,String(n),from])
    ]))
   }
   function reset(){windows=known=null;draw()}
@@ -176,8 +181,8 @@
     notice(why?'Réponse WAPT inconnue. '+why:'Réponse du serveur WAPT reçue. Le poste n’a pas été contacté.',why?'warn':'ok')
    },'Lecture de l’agent dans WAPT · '+name+'…')
   }
-  window.addEventListener('wxTarget',()=>{if(windows||known)reset()});
-  for(const event of ['wxCredentialsChanged','wxClear'])window.addEventListener(event,reset);
+  for(const event of ['wxTarget','wxCredentialsChanged','wxClear'])window.addEventListener(event,reset);
+  window.addEventListener('wxData',draw);
   window.wxGestes.add('host','agentCheck',{title:'Vérifier l’agent dans WAPT',icon:'wave',group:'Contrôler et intervenir',menu:false,
    feature:['agentCheck','Service','Inventaire'],words:['vérifier l’agent'],shown:host=>!!host.uuid,run:host=>{if(window.wxSource.selectTarget(host)){show('Service');read()}}});
   draw();
