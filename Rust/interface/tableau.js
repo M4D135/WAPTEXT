@@ -20,7 +20,7 @@
   '.tw th{position:sticky;top:0;z-index:2;background:var(--wx-raised,var(--wx-soft));font-weight:600}.tw tbody tr:last-child>td{border-bottom:0}',
   '.tw .tw-tick{padding:4px 0;text-align:center;overflow:visible}.tw .tw-pin{position:sticky;z-index:1}.tw th.tw-pin{z-index:3}.tw .tw-edge{box-shadow:1px 0 var(--line)}',
   '.tw tbody tr{cursor:pointer}.tw tbody tr:hover>td{background:var(--wx-soft)}.tw tbody tr.tw-on>td{background:var(--wx-hover)}',
-  '.tw tbody tr:focus-visible{outline:2px solid var(--wx-accent,#2767ed);outline-offset:-2px}.tw tbody tr.tw-active>td:first-child{box-shadow:inset 3px 0 var(--wx-accent,#2767ed)}',
+  '.tw tbody tr:focus-visible{outline:2px solid var(--wx-accent,#2767ed);outline-offset:-2px}.tw tbody tr.tw-active{scroll-margin-block:4px}.tw tbody tr.tw-active>td:first-child{box-shadow:inset 3px 0 var(--wx-accent,#2767ed)}',
   // Une cellule figée passe au-dessus du contour de sa ligne : elle le redessine.
   '.tw{--tw-line:inset 0 2px var(--wx-accent,#2767ed),inset 0 -2px var(--wx-accent,#2767ed)}.tw tbody tr:focus-visible>.tw-pin{box-shadow:var(--tw-line)}.tw tbody tr.tw-active:focus-visible>td:first-child{box-shadow:inset 3px 0 var(--wx-accent,#2767ed),var(--tw-line)}',
   '.tw .tw-num{text-align:right}.tw .tw-fill{padding:0}.tw input[type=checkbox]{cursor:pointer;vertical-align:middle}.tw input:disabled{cursor:default}',
@@ -29,7 +29,7 @@
   '.tw .tw-grip{position:absolute;right:0;top:0;bottom:0;width:7px;cursor:col-resize;touch-action:none}.tw .tw-grip:hover,.tw .tw-grip.tw-on{background:var(--wx-accent,#2767ed);opacity:.45}',
   '.tw th.tw-before{box-shadow:inset 3px 0 var(--wx-accent,#2767ed)}.tw th.tw-after{box-shadow:inset -3px 0 var(--wx-accent,#2767ed)}.tw th.tw-moving{opacity:.55}',
   '.tw .tw-space>td{padding:0;border:0;background:none;height:0}.tw .tw-group>td{background:var(--wx-soft);font-weight:600;position:sticky;left:0}',
-  '.tw .tw-group button{border:0;background:none;color:var(--ink);padding:0 4px;min-height:22px;font-weight:600;box-shadow:none}.tw .tw-empty{padding:22px;text-align:center;color:var(--secondary);font-size:13px}',
+  '.tw .tw-group button{border:0;background:none;color:var(--ink);padding:0 4px;min-height:22px;font-weight:600;box-shadow:none}.tw .tw-empty{padding:22px;text-align:center;color:var(--secondary);font-size:13px}.tw .tw-empty:has(>.wx-vide){padding:0}@media(max-height:680px){.tw .wx-vide>svg{display:none}}',
   '.tw-pager{display:flex;flex-wrap:wrap;align-items:center;gap:7px;font-size:12px;color:var(--secondary)}.tw-pager select{width:auto}.tw-pager input{width:63px;text-align:center}.tw-pager [data-step="-1"] svg{transform:rotate(180deg)}',
   '.tw-columns{display:grid;gap:9px;font-size:13px}.tw-columns ol{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(235px,1fr));gap:3px 12px}.tw-columns li{display:flex;align-items:center;gap:6px;min-width:0}',
   '.tw-columns li label{flex:1;min-width:0;display:flex;gap:7px;align-items:center}.tw-columns li label span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tw-columns li button{min-height:24px;padding:1px 7px;font-size:12px}'
@@ -76,7 +76,8 @@
     if(keys.includes(k)&&Number.isFinite(w))widths[k]=clamp(Math.round(w),MIN,MAX);
    const side=v.aside&&Number.isFinite(v.aside.width)?{aside:{width:clamp(Math.round(v.aside.width),SIDE[0],SIDE[1]),open:v.aside.open===true}}:{};
    const key=usable(v.sort?.key)&&!hidden.includes(v.sort.key)?v.sort.key:keys.includes(o.sort?.key)&&!hidden.includes(o.sort.key)?o.sort.key:order.find(k=>!hidden.includes(k));
-   return {order,hidden,widths,sort:{key,order:key===v.sort?.key&&v.sort.order===-1?-1:key!==v.sort?.key&&o.sort?.order===-1?-1:1},
+   const from=[v.sort,o.sort].find(s=>s?.key===key);
+   return {order,hidden,widths,sort:{key,order:from?.order===-1?-1:1},
     group:groups.has(v.group)?v.group:'',size:SIZES.includes(v.size)?v.size:SIZES.includes(o.size)?o.size:0,...side}
   }
   // own : la présentation de l’utilisateur, mise de côté tant qu’une vue prête la sienne.
@@ -121,8 +122,9 @@
    map=new Map();for(const [r,v] of raw)map.set(r,v===null?null:at.get(v));
    ranks.set(c.key,map);return map
   }
+  const groupKey=(g,r)=>{const v=g.value(r);return blank(v)?'':String(v)};
   function arrange(){
-   const main=rank(columns.get(layout.sort.key)),tie=columns.get(o.tie||keys[0]),second=tie.key===layout.sort.key?null:rank(tie);
+   const main=rank(columns.get(layout.sort.key)),tie=columns.get(o.tie)||columns.get(keys[0]),second=tie.key===layout.sort.key?null:rank(tie);
    const order=layout.sort.order,top=o.first?new Set(view.filter(o.first)):null;
    view.sort((a,b)=>{
     if(top?.size&&top.has(a)!==top.has(b))return top.has(a)?-1:1;
@@ -130,12 +132,12 @@
     // Une valeur absente reste en fin de liste dans les deux sens : elle ne vaut ni zéro ni le plus ancien.
     if(x===null||y===null){if(x!==y)return x===null?1:-1}
     else if(x!==y)return order*(x-y);
-    return second?(second.get(a)??-1)-(second.get(b)??-1):0
+    return second?(second.get(a)??Number.MAX_VALUE)-(second.get(b)??Number.MAX_VALUE):0
    });
    const g=groups.get(layout.group);
    if(!g){entries=view;return}
    const by=new Map();
-   for(const r of view){const k=String(g.value(r)??'');if(!by.has(k))by.set(k,[]);by.get(k).push(r)}
+   for(const r of view){const k=groupKey(g,r);if(!by.has(k))by.set(k,[]);by.get(k).push(r)}
    entries=[];
    for(const k of [...by.keys()].sort((a,b)=>!a-!b||collator.compare(a,b))){
     const open=!closed.has(k);
@@ -226,10 +228,14 @@
     const start=e.clientX,from=sized.get(c.key),total=[...sized.values()].reduce((a,b)=>a+b,o.check?TICK:0);let next=from;
     grip.setPointerCapture(e.pointerId);grip.classList.add('tw-on');
     grip.onpointermove=m=>{next=clamp(from+m.clientX-start,MIN,MAX);col.style.width=next+'px';table.style.width=total+next-from+'px'};
-    grip.onpointerup=grip.onpointercancel=()=>{
+    const end=done=>{
      grip.onpointermove=grip.onpointerup=grip.onpointercancel=null;grip.classList.remove('tw-on');
-     if(next!==from){freeze();layout.widths[c.key]=Math.round(next);redraw();save();shape()}else if(!exact())span()
-    }
+     if(next===from){if(!exact())span()}
+     else if(done){freeze();layout.widths[c.key]=Math.round(next);redraw();save();shape()}
+     // Geste interrompu par le système : la colonne reprend sa largeur.
+     else redraw()
+    };
+    grip.onpointerup=()=>end(true);grip.onpointercancel=()=>end(false)
    }
   }
   function drag(sort,th,c){
@@ -354,8 +360,8 @@
   const scope=()=>{const [a,b]=bounds();return entries.slice(a,b).filter(e=>!(e instanceof Group))};
   all.onchange=()=>o.check.change(scope().filter(o.check.allowed),all.checked);
   function settle(){
-   // La hauteur réelle dépend de la densité et du zoom. Une seule reprise suffit : elle est la même pour toutes les lignes.
-   const tr=[...drawn.values()].find(x=>x.offsetHeight);
+   // La hauteur réelle dépend de la densité et du zoom. Une seule reprise suffit : elle est la même pour toutes les fiches.
+   const lines=[...drawn.values()].filter(x=>x.offsetHeight),tr=lines.find(x=>!x.classList.contains('tw-group'))||lines[0];
    if(!tr)return;
    const h=tr.getBoundingClientRect().height;
    if(h&&Math.abs(h-rowHeight)>.2){rowHeight=h;if(bounds()[1]-bounds()[0]>WHOLE)draw(true);else position()}
@@ -397,6 +403,8 @@
      const box=tr.getBoundingClientRect(),h=holder.getBoundingClientRect(),top=h.top+thead.offsetHeight;
      if(box.top<top)holder.scrollTop-=top-box.top;else if(box.bottom>h.bottom)holder.scrollTop+=box.bottom-h.bottom+2
     }
+    // Sur une petite fenêtre, le tableau dépasse du bas de l’écran : la page suit la ligne parcourue.
+    tr.scrollIntoView({block:'nearest'})
    }
    const e=entries[i];o.onActive?.(e instanceof Group?null:e)
   }
@@ -483,16 +491,21 @@
    moveColumn(key,to,after){
     if(key===to||!columns.has(key)||!columns.has(to)||columns.get(key).pinned)return false;
     const order=layout.order.filter(k=>k!==key);order.splice(order.indexOf(to)+Number(!!after),0,key);
-    api.setLayout({...layout,order});return true
+    const next=normal({...layout,order});
+    if(String(next.order)===String(layout.order))return false;
+    api.setLayout(next);return true
    },
    groupBy(key){closed.clear();api.setLayout({...layout,group:key})},
    go(n){page=clamp(Math.floor(Number(n))||1,1,pages());holder.scrollTop=0;active=-1;draw(true);settle();for(const p of pagers)p()},
    // La ligne dessinée d’une fiche, ou rien si elle est plus haut ou plus bas.
    element(row){return drawn.get(entries.indexOf(row))||null},
-   focus(row){const i=row===undefined?Math.max(0,active):entries.indexOf(row);if(i>=0)activate(i);return i>=0},
+   focus(row){const i=!entries.length?-1:row===undefined?Math.max(0,active):entries.indexOf(row);if(i>=0)activate(i);return i>=0},
    // Amène une ligne au milieu de la zone visible, sans la cocher ni prendre le curseur.
    reveal(row){
-    const i=entries.indexOf(row);if(i<0)return false;
+    let i=entries.indexOf(row);
+    // Elle attend dans un groupe replié : l’ouvrir suffit, sans toucher au filtre.
+    if(i<0&&view.includes(row)){closed.delete(groupKey(groups.get(layout.group),row));refill();i=entries.indexOf(row)}
+    if(i<0)return false;
     activate(i,false);
     const tr=drawn.get(i);
     if(tr){const b=tr.getBoundingClientRect(),h=holder.getBoundingClientRect(),middle=(h.top+thead.offsetHeight+h.bottom)/2;holder.scrollTop+=b.top+b.height/2-middle;draw()}
@@ -520,7 +533,7 @@
     const box=name(node('div','tw-columns'),'Columns'),list=node('ol'),reset=node('button','link','Rétablir les colonnes');reset.type='button';
     reset.onclick=()=>api.resetLayout();
     const update=()=>{
-     const kept=document.activeElement?.closest?.('.tw-columns li')?.dataset.column,act=document.activeElement?.dataset?.move;
+     const held=list.contains(document.activeElement)?document.activeElement:null,kept=held?.closest('li').dataset.column,act=held?.dataset.move;
      list.replaceChildren(...layout.order.map((k,i)=>{
       const c=columns.get(k),li=node('li'),label=node('label'),cb=node('input');li.dataset.column=k;
       cb.type='checkbox';cb.checked=!layout.hidden.includes(k);cb.disabled=!!c.pinned||cb.checked&&layout.hidden.length===keys.length-1;
@@ -531,7 +544,7 @@
       }
       return li
      }));
-     if(kept&&act){const b=list.querySelector('li[data-column="'+CSS.escape(kept)+'"] [data-move="'+act+'"]');(b&&!b.disabled?b:b?.parentNode.querySelector('button:enabled,input'))?.focus()}
+     if(kept){const li=list.querySelector('li[data-column="'+CSS.escape(kept)+'"]'),b=li?.querySelector(act?'[data-move="'+act+'"]':'input');(b&&!b.disabled?b:li?.querySelector('button:enabled'))?.focus()}
     };
     box.append(list,reset);pagers.push(update);update();return box
    }

@@ -50,7 +50,11 @@ const scenarios={
   // Deux fiches portent le même UUID : ce relevé ne dit pas laquelle il décrit, aucune n’est retenue.
   const sure=k=>hosts.filter(h=>h.uuid&&hosts.filter(x=>x.uuid===h.uuid).length===1&&+h.uuid.slice(-6)<=300&&+h.uuid.slice(-6)%k===0).length;assert.equal(sure(3),99);
   await page.waitForFunction(n=>document.getElementById('machineCount').dataset.count===String(n),sure(3));
-  await page.fill('#machineQuery','groupead:nomades');assert.equal(await count(page),sure(5));await t.end()
+  await page.fill('#machineQuery','groupead:nomades');assert.equal(await count(page),sure(5));
+  // Non mesuré ne veut pas dire « hors du groupe ». Dans la recherche guidée, chaque groupe se propose seul.
+  await page.fill('#machineQuery','-groupe:compta');assert.equal(await count(page),sure(1)-sure(3));
+  await t.click('#machineCriteria');await page.selectOption('#machineField','groupe');
+  assert.deepEqual(await page.locator('#machineSuggestions option').evaluateAll(l=>l.map(o=>o.value)),['[absent]','[present]','bureau','compta']);await t.end()
  },
 
  // Les exemples disent combien de postes ils gardent, puis s’ajoutent à la recherche en cours.

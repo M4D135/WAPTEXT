@@ -304,7 +304,7 @@
   ['#machineAll',()=>Number($('machineCount').dataset.count)?'Tous les postes de cette vue sont déjà cochés.':NONE],
   ['#machineTotal,#machineView,#machineInvert,#machinePageToggle',()=>parc()||NONE],
   ['#machineMasked',()=>lot()||'Tous les postes cochés sont dans la vue.'],
-  ['#machineEligible',b=>lot()||(b.firstElementChild.textContent==='—'?'Ce relevé ne précise pas les postes éligibles.':'Aucun poste coché n’est joignable avec une identité unique.')],
+  ['#machineEligible',b=>lot()||(b.firstElementChild.textContent==='–'?'Ce relevé ne précise pas les postes éligibles.':'Aucun poste coché n’est joignable avec une identité unique.')],
   ['#machineKeep',()=>lot()||($('machineQueryHint')?.hidden===false?'Corrigez d’abord la recherche.':'Tous les postes cochés sont déjà dans le filtre.')],
   ['#machineSubtract',()=>lot()||'Aucun poste coché dans le filtre.'],
   ['#machineOnline',()=>lot()||'Tous les postes cochés sont déjà joignables.'],

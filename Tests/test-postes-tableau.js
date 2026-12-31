@@ -33,7 +33,9 @@ const scenarios={
   await rows.nth(1).locator('input').click();
   assert.deepEqual(await rows.nth(1).evaluate(tr=>[tr.getAttribute('aria-selected'),tr.classList.contains('tw-on')]),['false',false]);
   // Une petite fenêtre et un panneau ouvert : la barre de sélection et l’en-tête restent visibles en bas de page.
-  await page.setViewportSize({width:900,height:600});await t.click('#machineLayout');
+  await page.setViewportSize({width:900,height:600});
+  assert.equal(new Set(await page.locator('.pc-tools button:visible').evaluateAll(l=>l.map(b=>Math.round(b.getBoundingClientRect().top)))).size,1,'Les gestes du lot tiennent sur une ligne');
+  await t.click('#machineLayout');
   await page.evaluate(()=>{$('main').scrollTop=1e6});await page.waitForTimeout(80);
   const top=await page.evaluate(()=>$('main').getBoundingClientRect().top);
   for(const id of ['#machineSelected','#machineTable thead th:nth-child(2)']){const b=await page.locator(id).boundingBox();assert(b.y>=top-1&&b.y+b.height<600,id+' sorti de l’écran')}
@@ -130,7 +132,7 @@ const scenarios={
   assert.deepEqual(lines[0],seen.titles);assert.deepEqual(lines.slice(1).map(l=>l[0]),seen.names);
   const h=hosts.find(x=>x.name===seen.names[0]);
   assert.deepEqual([lines[1][2],lines[1][3],lines[1][5],lines[1][6],lines[1][7]],[{OK:'OK',ERROR:'Erreur','TO-UPGRADE':'À mettre à jour'}[h.status],'Joignable',h.user,h.ip,h.version]);assert.match(lines[1][4],/^\d\d\/\d\d\/\d{4} \d\d:\d\d$/);
-  assert.equal(await t.status(),seen.names.length+' lignes copiées avec les colonnes affichées.');
+  await page.waitForFunction(v=>document.getElementById('status').textContent.replace(/\s+/g,' ').trim()===v,seen.names.length+' lignes copiées avec les colonnes affichées.');
   // Des cases cochées réduisent la copie, dans l’ordre du tableau.
   const box=n=>page.locator('#machineTable tbody input').nth(n);await box(4).check();await box(1).check();
   await page.focus('#machineHolder');await page.keyboard.press('ArrowDown');await page.keyboard.press('Control+c');
@@ -171,6 +173,12 @@ const scenarios={
   assert.equal(await page.getAttribute('#machineSelected','data-count'),'0');
   await page.fill('#machineQuery','site:AA');assert.match(await page.getAttribute('#machineTarget','title'),/Hors du filtre/);
   await t.click('#machineTarget');await row.waitFor();assert.equal(await page.inputValue('#machineQuery'),'');
+  // Dans un groupe replié, l’ouvrir suffit : la recherche reste. Hors du groupe ouvert depuis un autre écran, retour au parc.
+  await page.fill('#machineQuery','site:BA');await page.evaluate(()=>{const s=document.getElementById('machineGroupBy');s.value='site';s.dispatchEvent(new Event('change'))});
+  await t.click('#machineTarget');await page.locator('#machineTable .tw-group button',{hasText:'BA'}).click();await row.waitFor({state:'detached'});
+  await t.click('#machineTarget');await row.waitFor();assert.equal(await page.inputValue('#machineQuery'),'site:BA');
+  await page.evaluate(()=>wxPostes.focus(wxSource.current().hosts.slice(0,3),'Groupe d’essai'));assert.match(await page.getAttribute('#machineTarget','title'),/Hors du groupe ouvert/);
+  await t.click('#machineTarget');await row.waitFor();assert(await page.locator('#machineScope').isHidden());assert.equal(await page.getAttribute('#machineCount','data-count'),String(hosts.length));
   assert.equal(await page.getAttribute('#machineSelected','data-count'),'0');
   await page.fill('#target','inconnu.exemple.invalid');await page.locator('#machineTarget').waitFor({state:'hidden'});
   await t.end()

@@ -2,7 +2,7 @@
  'use strict';
  // Lit une recherche de postes et la rend en conditions. Aucun accès au document ni au relevé :
  // Postes, les vues enregistrées et les essais partagent ainsi exactement les mêmes règles.
- const bare=v=>String(v??'').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase(),fold=v=>bare(v).trim();
+ const bare=v=>String(v??'').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().replace(/[œæ]/g,c=>c==='œ'?'oe':'ae'),fold=v=>bare(v).trim();
  const HOUR=3600000,DAY=24*HOUR,SKEW=10*60000;
  const units={h:[HOUR,'heure','heures'],j:[DAY,'jour','jours'],s:[7*DAY,'semaine','semaines'],m:[30*DAY,'mois','mois'],a:[365*DAY,'an','ans']};
  const signs=['>=','<=','>','<','='];
@@ -84,8 +84,8 @@
  function age(sign,count,unit,f){
   const [size,one,many]=units[unit],limit=count*size,label=quantity.format(count)+' '+(count>1?many:one);
   if(!sign||sign==='=')return fail('Précisez plus ou moins : '+f.name+':>'+count+unit+' ou '+f.name+':<'+count+unit+'.');
-  const older=sign[0]==='>';
-  return {detail:(older?'il y a plus de ':'il y a moins de ')+label,test:(r,now)=>{
+  const older=sign[0]==='>',word={'>':'plus de ','<':'moins de ','>=':'au moins ','<=':'au plus '}[sign];
+  return {detail:'il y a '+word+label,test:(r,now)=>{
    const t=f.value(r);if(t===null)return false;
    const gone=now-t;
    // Une date nettement future ne compte ni comme récente ni comme ancienne.
@@ -207,10 +207,14 @@
   }
   return {op:'has',value:raw,detail:'contient '+raw,test:r=>texts(r).some(t=>t.includes(rest))}
  }
+ // Un poste dont la mesure manque ne prouve rien : « sauf ce groupe » ne le retient pas, seul [absent] le retrouve.
+ const proof=(f,parts)=>f.measured&&parts.some(p=>p.op!=='absent'&&p.op!=='present')?f.measured:()=>true;
  // Un point d’exclamation écarte une seule des valeurs d’un critère, le signe moins l’écarte en entier.
  function one(f,chars){
   const flip=chars.length>1&&chars[0][0]==='!'&&!chars[0][1],part=single(f,flip?chars.slice(1):chars);
-  return part.error||!flip?part:{...part,flip,detail:'sauf '+part.detail,test:(r,t)=>!part.test(r,t)}
+  if(part.error||!flip)return part;
+  const sure=proof(f,[part]);
+  return {...part,flip,detail:'sauf '+part.detail,test:(r,t)=>!part.test(r,t)&&sure(r)}
  }
 
  // Mille valeurs cochées dans une colonne se cherchent dans un ensemble, pas une à une.
@@ -240,7 +244,7 @@
     const parts=[];
     for(const item of list){const part=one(f,item);if(part.error)return part;parts.push(part)}
     return {...base,title:f.title,detail:parts.map(p=>p.detail).join(' ou '),parts:parts.map(({op,value,flip=false})=>({op,value,flip})),
-     test:any(parts)}
+     test:any(parts),sure:proof(f,parts)}
    }
    if(chars.some(c=>c[0]==='|'&&!c[1])||wild(chars)){
     const list=choices(chars),shown=list.map(c=>text(c).trim()),plain=v=>fold(v).replace(/\.$/,'');
@@ -265,7 +269,7 @@
    }
    return {conditions,error:'',need:''}
   }
-  const hit=(c,r,t)=>c.exclude!==c.test(r,t);
+  const hit=(c,r,t)=>c.exclude?!c.test(r,t)&&(!c.sure||c.sure(r)):c.test(r,t);
   // L’instant est fixé une fois : une même liste ne change pas pendant son propre calcul.
   function matcher(conditions,at=now()){return r=>conditions.every(c=>hit(c,r,at))}
   // Les lignes retenues et, pour chaque critère, combien il en garde seul et combien reviendraient sans lui.
@@ -297,6 +301,8 @@
   // Un clic sur un autre site remplace le site, il ne cumule pas deux sites impossibles.
   function replace(query,key,fragment){
    let left=String(query??'');
+   // Un critère illisible ne prend pas la place de celui qu’il devait remplacer.
+   if(read(fragment).error)return left;
    for(const c of read(left).conditions.filter(c=>c.key===key).reverse())left=without(left,c.start);
    return add(left,fragment)
   }

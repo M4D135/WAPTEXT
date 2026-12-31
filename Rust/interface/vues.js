@@ -4,7 +4,7 @@
  // Tous écrivent dans la même recherche. Une vue retient une recherche et des colonnes, jamais un poste :
  // son nombre se recompte sur le relevé affiché.
  const screen=window.wxPostes?.screen;if(!screen)return;
- const {champs,filters,grid,starred}=screen,{engine}=champs,{node,box,identified,action,input,compare,num}=window.wxFiltres.ui;
+ const {champs,filters,grid,starred,identity}=screen,{engine}=champs,{node,box,identified,action,input,compare,num}=window.wxFiltres.ui;
  const {fold}=window.wxRecherche,format=window.wxFormat,clean=v=>String(v??'').trim();
  const can=key=>window.wxFeatures?.can(key)!==false,hosts=n=>format.plural(n,'poste');
  const LIMIT=20,DAYS=window.wxChamps.followDays;
@@ -70,12 +70,12 @@
   if(!stored())return;
   const held=chips.contains(document.activeElement)?document.activeElement.closest('[data-view]')?.dataset.view:null,part=held&&document.activeElement.className;
   const list=[];
-  if(starred.size&&can('hostFavorites'))list.push(Object.assign(chip({key:'favoris',name:'Favoris',help:'Postes marqués pendant cette session. Ils restent en haut de la liste.'},{image:'ok',run:openStarred})));
+  if(starred.size&&can('hostFavorites'))list.push(Object.assign(chip({key:'favoris',name:'Favoris',help:'Postes marqués pendant cette session. Ils restent en haut de la liste.'},{image:'star',run:openStarred})));
   if(can('hostViews'))for(const v of mine)list.push(chip(v,{extra:[identified(action('','','close','link pc-drop',()=>drop(v)),'','Supprimer la vue '+v.name)]}));
   if(can('hostViews'))for(const v of READY)list.push(chip(v));
   if(can('hostFollow'))list.push(followChip());
   const star=list[0]?.dataset.view==='favoris'?list[0]:null;
-  if(star){star.classList.add('pc-star');star.querySelector('svg').firstElementChild.setAttribute('d',STAR);star.querySelector('strong').textContent=num(starred.size);star.firstChild.setAttribute('aria-pressed',String(screen.scope()?.label===STARRED))}
+  if(star){star.classList.add('pc-star');star.querySelector('strong').textContent=num(starred.size);star.firstChild.setAttribute('aria-pressed',String(screen.scope()?.label===STARRED))}
   chips.replaceChildren(...list);row.hidden=!list.length;save.hidden=!can('hostViews');
   // Une mesure du relevé étendu ne date pas du relevé affiché.
   const measured=filters.result.conditions.some(c=>champs.fields.find(f=>f.key===c.key)?.extended)&&wide();
@@ -121,9 +121,9 @@
  }
 
  // --- Favoris de la session
- const STARRED='Favoris de la session',STAR='M12 3.5L14.6 8.9L20.5 9.7L16.2 13.8L17.3 19.7L12 16.8L6.7 19.7L7.8 13.8L3.5 9.7L9.4 8.9Z';
+ const STARRED='Favoris de la session';
  let kept=new Set();
- const identity=r=>fold(r.uuid).replace(/^\{(.*)\}$/,'$1').trim(),safe=r=>!!identity(r)&&!screen.issue(r);
+ const safe=r=>!!identity(r)&&!screen.issue(r);
  function openStarred(){
   if(screen.scope()?.label===STARRED){screen.whole('');return}
   window.wxPostes.focus([...starred].map(r=>r.host),STARRED)
@@ -137,7 +137,7 @@
  function restar(){starred.clear();if(kept.size)for(const r of screen.rows())if(kept.has(identity(r))&&safe(r))starred.add(r)}
  const target=host=>screen.rows().find(r=>r.host===host),marked=host=>starred.has(target(host));
  for(const [id,title,on] of [['star','Ajouter aux favoris',true],['unstar','Retirer des favoris',false]])
-  window.wxGestes.add('host',id,{title,icon:'ok',group:'',effect:'read',feature:'hostFavorites',words:on?['favori']:[],shown:host=>!!target(host)&&marked(host)!==on,
+  window.wxGestes.add('host',id,{title,icon:'star',group:'',effect:'read',feature:'hostFavorites',words:on?['favori']:[],shown:host=>!!target(host)&&marked(host)!==on,
    reason:host=>on&&!safe(target(host))?'UUID à vérifier. Un favori se retrouve par son UUID après une actualisation.':'',run:host=>{const r=target(host);if(r&&star(r,on))notice(r.name+(on?' ajouté aux favoris de la session.':' retiré des favoris.'),'ok')}});
 
  // --- Enregistrer

@@ -146,6 +146,23 @@ function prepare(){
   await page.locator('#essaiColumns li[data-column=note] input').uncheck();
   assert.equal(await page.locator('#essaiTable th[aria-sort]').getAttribute('data-column'),'nom','Masquer la colonne triée revient au tri de départ');
 
+  // Le curseur reste sur la case cochée. Un déplacement sans effet le dit et ne s’enregistre pas.
+  await ev(()=>monter());await page.locator('#essaiColumns li[data-column=cache] input').check();
+  assert.deepEqual(await ev(()=>[document.activeElement.type,document.activeElement.closest('li')?.dataset.column]),['checkbox','cache']);
+  const formes=()=>ev(()=>journal.filter(j=>j[0]==='forme').length),notees=await formes();
+  assert.equal(await ev(()=>t.moveColumn('site','nom',false)),false);assert.equal(await formes(),notees);
+  // Un geste interrompu par le système rend sa largeur à la colonne.
+  const large=await largeur();
+  await ev(()=>{const g=document.querySelector('#essaiTable th[data-column=vu] .tw-grip');g.setPointerCapture=()=>{};
+   for(const [type,x] of [['pointerdown',100],['pointermove',160],['pointercancel',160]])g.dispatchEvent(new PointerEvent(type,{bubbles:true,button:0,clientX:x,pointerId:1}))});
+  assert.equal(await largeur(),large);assert.equal(await formes(),notees);
+  // Une colonne de départage inconnue s’ignore. À égalité, une valeur absente reste la dernière.
+  await ev(()=>monter({tie:'absente'}));assert.deepEqual(await noms(),['PC-0','PC-1','PC-2','PC-3','PC-4']);
+  await ev(()=>{monter({tie:'taille'});t.sort('site',1)});
+  assert.deepEqual(await ev(()=>{const v=t.view.filter(r=>r.site==='AA').map(r=>r.taille),n=v.indexOf(null);return [n>0,v.slice(n).every(x=>x===null)]}),[true,true]);
+  // Le sens de départ ne vaut que pour sa colonne.
+  assert.deepEqual(await ev(()=>[{hidden:['site']},{}].map(l=>monter({sort:{key:'site',order:-1},layout:{...l,sort:{key:'inconnue',order:1}}}).layout.sort)),[{key:'nom',order:1},{key:'site',order:-1}]);
+
   // Copie et export : colonnes visibles, une ligne par fiche.
   await ev(()=>monter());
   assert.deepEqual(await ev(()=>t.matrix([lignes[3],lignes[0]])),{columns:['Poste','Site','Taille','Contact','Note'],rows:[['PC-3','Évreux','9','2026-04-22','une ligne en deux'],['PC-0','AA','','','note 0']]});
@@ -164,6 +181,15 @@ function prepare(){
   assert.match(await page.locator('#essaiTable .tw-group').nth(3).textContent(),/Non renseigné · 2.500/,'Sans valeur en dernier');
   await ev(()=>t.focus());await page.keyboard.press('ArrowRight');
   assert.equal(await page.locator('#essaiTable .tw-group button').first().getAttribute('aria-expanded'),'true','Flèche droite ouvre le groupe');
+  // La position se calcule sur la hauteur d’une fiche, pas sur celle d’un titre de groupe.
+  await page.addStyleTag({content:'.tw .tw-group td{height:44px}'});
+  await ev(()=>{monter();t.groupBy('site')});await frame();await ev(()=>{t.holder.scrollTop=30000});await frame();
+  assert.deepEqual(await ev(()=>{const all=[...document.querySelectorAll('#essaiTable tbody tr')],line=all.find(x=>!x.classList.contains('tw-group')&&!x.classList.contains('tw-space'));
+   return [all[0].classList.contains('tw-space'),Math.abs(all[0].getBoundingClientRect().height-(Number(line.getAttribute('aria-rowindex'))-2)*line.getBoundingClientRect().height)<2]}),[true,true]);
+  // Un nombre illisible n’a pas de groupe à lui.
+  await ev(()=>{monter({groups:[{key:'site',title:'Site',value:r=>r.site||NaN}]});t.groupBy('site')});
+  for(let i=0;i<3;i++)await page.locator('#essaiTable .tw-group button').nth(i).click();
+  assert.match(await page.locator('#essaiTable .tw-group').nth(3).textContent(),/Non renseigné · 2.500/);
 
   // Pages.
   await ev(()=>monter());await page.selectOption('#essaiSize','25');
@@ -180,6 +206,7 @@ function prepare(){
   await ev(()=>t.setView(lignes.slice(10,13)));assert.equal(await dessin(),3);
   assert.equal(await page.locator('#essaiTable .tw-space').count(),0,'Pas de ligne de remplissage pour une liste courte');
   await ev(()=>t.setView([]));assert.equal(await page.textContent('#essai .tw-empty, .tw-empty'),'Rien ici.');assert(await page.isHidden('#essaiTable'));
+  assert.equal(await ev(()=>t.focus()),false,'Sans ligne, rien ne prend le curseur');
   await ev(()=>{t.setView(lignes);t.focus(lignes[42]);t.setView(lignes.slice(40,50),{keep:true})});
   assert.equal(await ev(()=>t.active.nom),'PC-42','La ligne active suit sa fiche');
   await ev(()=>{lignes[42].nom='ZZ';t.update();t.sort('nom',-1)});assert.equal(await ev(()=>t.view[0].nom),'ZZ');

@@ -98,6 +98,7 @@
  const GIB=2**30,sizes={mo:2**20,mio:2**20,go:GIB,gio:GIB,to:1024*GIB,tio:1024*GIB};
  const NOT_READ='Ce critère demande le relevé étendu du parc, qui n’a pas été lu.';
  const NOT_GIVEN='Le relevé étendu ne donne pas cette information.';
+ const NO_SOFTWARE='Les logiciels de tout le parc ne sont pas lus. La fiche d’un poste montre les siens.';
 
  // wide() rend le relevé étendu : {at, data(uuid)}, ou rien tant qu’il n’a pas été lu.
  function create({now=Date.now,wide=()=>null}={}){
@@ -118,8 +119,8 @@
   const measure=r=>{const id=fold(r.uuid);return id&&alone().get(id)===1&&wide()?.data(id)||null};
   const disk=w=>{const list=Array.isArray(w?.drives)?w.drives:[];return list.find(d=>d?.system===true)||list.find(d=>/^c:?$/i.test(clean(d?.name)))||null};
   const full=()=>once('full',()=>new Set(window.wxAnalyses.hardware(rows,wide()?{get:id=>wide().data(id)}:null).disk.map(d=>d.row)));
-  const extended=(key,name,title,has,field)=>({key,name,title,extended:true,need:'extended',
-   missing:()=>!wide()?.at?NOT_READ:once('wide '+key,()=>rows.some(r=>has(measure(r))))?'':NOT_GIVEN,...field});
+  const extended=(key,name,title,has,field,lack='')=>({key,name,title,extended:true,need:'extended',measured:r=>has(measure(r)),
+   missing:()=>once('wide '+key,()=>rows.some(r=>has(measure(r))))?'':lack||(wide()?.at?NOT_GIVEN:NOT_READ),...field});
   const list=v=>v===true?['attendu']:v===false?[]:(Array.isArray(v)?v:[v]).map(fold).filter(Boolean);
 
   const own={
@@ -148,7 +149,9 @@
    extended('pending','redemarrage','Redémarrage',w=>w?.pending!==undefined&&w?.pending!==null,{value:r=>list(measure(r)?.pending),
     marks:{attendu:{title:'attendu par Windows ou par un paquet',test:r=>list(measure(r)?.pending).length>0}}}),
    extended('group','groupe','Groupe WAPT',w=>Array.isArray(w?.groups),{value:r=>list(measure(r)?.groups)}),
-   extended('adgroup','groupead','Groupe AD',w=>Array.isArray(w?.adGroups),{value:r=>list(measure(r)?.adGroups)})
+   extended('adgroup','groupead','Groupe AD',w=>Array.isArray(w?.adGroups),{value:r=>list(measure(r)?.adGroups)}),
+   // Le nom vient de la normalisation de WAPT. Aucun bouton ne lit ces listes d’ici : le motif ne promet rien.
+   extended('software','logiciel','Logiciel',w=>Array.isArray(w?.software),{need:'software',value:r=>list(measure(r)?.software)},NO_SOFTWARE)
   ];
   const engine=window.wxRecherche.create({fields,words:r=>r.query,names:r=>[r.short,r.full],now});
   return Object.freeze({

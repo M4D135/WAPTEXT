@@ -70,6 +70,8 @@ assert.equal(names('contact:<=2026-12-24'),'246');
 assert.equal(names('-contact:>30j'),'13456','exclure garde aussi les postes sans date');
 assert.equal(one('contact:>30j').detail,'il y a plus de 30 jours');
 assert.equal(one('contact:<1h').detail,'il y a moins de 1 heure');
+assert.equal(one('contact:>=30j').detail,'il y a au moins 30 jours');
+assert.equal(one('contact:<=2m').detail,'il y a au plus 2 mois');
 assert.equal(one('contact:>30/12/2026').detail,'après le 30/12/2026');
 assert.match(error('contact:30j'),/contact:>30j ou contact:<30j/);
 for(const q of ['contact:>31/02/2026','contact:>demain','contact:>30x','contact:>'])error(q);
@@ -152,6 +154,11 @@ assert.equal(engine.add('pc site:AA','site:aa statut:erreur'),'pc site:AA statut
 assert.equal(engine.add('os:"x','site:AA'),'os:"x site:AA','une saisie inachevée n’est pas perdue');
 assert.equal(engine.replace('site:AA -site:BB pc','site','site:CC'),'pc site:CC');
 assert.equal(engine.replace('site:AA pc','site',''),'pc');
+assert.equal(engine.replace('site:AA pc','site','site:'),'site:AA pc','un critère illisible ne retire pas l’ancien');
+assert.equal(engine.add('contact:>30j','contact:>=30j'),'contact:>30j contact:>=30j','deux bornes différentes restent deux critères');
+// Une ligature se cherche avec ou sans elle.
+for(const q of ['coeur','CŒUR','c?eur*','utilisateur:cœur'])assert.equal(names(q,[row('CŒUR-1',{user:'Cœur'}),row('PC-2')]),'1',q);
+assert.equal(fold('Œuvre Ex æquo'),'oeuvre ex aequo');
 
 // Une valeur cliquée se relit toujours comme elle-même.
 for(const value of ['AA','site|double','Windows 10 Pro','[absent]','>30j','-moins','a:b','=x','<']){

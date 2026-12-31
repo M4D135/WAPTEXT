@@ -1,7 +1,7 @@
 'use strict';
 process.env.TZ='Europe/Paris';
 // Node seul : la comparaison de postes, avec lectures refusées et valeurs multiples.
-const path=require('node:path'),assert=require('node:assert/strict');
+const path=require('node:path'),assert=require('node:assert/strict'),{under}=require('./mesure.js');
 global.window={};
 require(path.resolve(__dirname,'../Rust/interface/comparer.js'));
 const {build,majority,text,identity,hardware,packages,software,updates,UNREAD}=window.wxComparer;
@@ -38,6 +38,8 @@ const pair=(a,b)=>build({columns:cols('A','B'),sections:[{key:'software',title:'
 r=pair([{name:'7-Zip 23.01 (x64)',version:'23.01'},{name:'Visual C++ 2010',version:'10.0'}],[{name:'7-zip 22.00 (X64)',version:'22.00'},{name:'Visual C++ 2013',version:'12.0'}]);
 assert.deepEqual(show(r),['7-zip x64 23.01|22.00 !','visual c++ 2010 10.0|– !','visual c++ 2013 –|12.0 !']);
 assert.deepEqual(show(pair([{name:'Outil',version:''}],[{name:'Outil',version:'1'}])),['outil Version inconnue|1 !']);
+// Sans version lue, deux noms qui ne diffèrent que par leur numéro restent deux logiciels.
+assert.deepEqual(software([{name:'Outil 10.0',version:''},{name:'Outil 11.0',version:''}]).rows.map(x=>x.label),['Outil 10.0','Outil 11.0']);
 
 // Paquets : celui de la machine n’est pas un écart, une erreur sur la même version en est un.
 const host=n=>({name:'PC-0'+n,fqdn:'pc-0'+n+'.exemple.test',uuid:'U'+n});
@@ -75,6 +77,6 @@ r=build({columns:cols('P0','Majorité'),sections:[{key:'identity',title:'Identit
 r=build({columns:cols('P0','Majorité'),sections:[{key:'identity',title:'Identité',values:[{state:'ok',rows:[{key:'version',label:'Agent WAPT',value:'9'}]},majority(list[0],list.slice(0,3),fields)]}]});assert.deepEqual(show(r),['version 9|Inconnu ?'],'sans majorité, pas d’écart');
 
 const big=n=>software(Array.from({length:4000},(_,i)=>({name:'Produit '+i+' '+n+'.'+i+' (x64)',version:n+'.'+i})));
-const start=performance.now();r=build({columns:cols('A','B','C','D'),sections:[{key:'s',title:'S',values:[big(1),big(2),big(1),UNREAD]}]});
-assert.equal(r.different,4000);assert.ok(performance.now()-start<900,'16 000 logiciels en '+Math.round(performance.now()-start)+' ms');
+under(900,()=>{r=build({columns:cols('A','B','C','D'),sections:[{key:'s',title:'S',values:[big(1),big(2),big(1),UNREAD]}]})},'16 000 logiciels');
+assert.equal(r.different,4000);
 console.log('Comparaison OK · écarts, lectures refusées, logiciels, paquets, majorité, copie');
