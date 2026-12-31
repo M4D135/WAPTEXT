@@ -88,8 +88,13 @@ pub(super) fn read(c: &dyn Cim, stop: Stop<'_>) -> Res<Value> {
         skipped.push(entry);
     }
     applied.sort_by_key(|(order, _)| *order);
-    Ok(json!({"processed":done.at.map(stamp),"errors":done.errors,"truncated":list.len()>LIMIT,
-        "applied":applied.into_iter().map(|(_,e)|e).collect::<Vec<_>>(),"skipped":skipped}))
+    let mut out = json!({"processed":done.at.map(stamp),"errors":done.errors,"truncated":list.len()>LIMIT});
+    if done.at.is_none() && applied.is_empty() && skipped.is_empty() {
+        out["warning"] = json!("Le poste ne garde la trace d’aucun traitement. Rien ne dit quelles stratégies s’y appliquent.");
+    }
+    out["applied"] = applied.into_iter().map(|(_, e)| e).collect();
+    out["skipped"] = json!(skipped);
+    Ok(out)
 }
 
 /// Une seule demande, puis lecture de la date de traitement jusqu’à ce qu’elle avance.
@@ -152,6 +157,9 @@ mod tests {
             if q.contains("RSOP_GPLink") {
                 return Ok(copy(&self.links));
             }
+            if self.ends.is_empty() {
+                return Ok(vec![]);
+            }
             let i = self.reads.replace(self.reads.get() + 1).min(self.ends.len() - 1);
             let end = self.ends[i].clone()?;
             Ok(vec![
@@ -196,6 +204,18 @@ mod tests {
         assert_eq!(out["errors"], json!([{"name":"Scripts","code":1274}]));
         assert!(out["processed"].as_str().unwrap().starts_with("30/12/2026"));
         assert_eq!(read(&c, &|| true).unwrap_err(), STOPPED);
+    }
+    #[test]
+    fn un_poste_sans_trace_ne_se_dit_pas_sans_strategie() {
+        let mut c = fake();
+        c.ends = vec![];
+        let out = read(&c, &|| false).unwrap();
+        assert!(out["warning"].as_str().unwrap_or("").contains("aucun traitement"), "{out}");
+        // Un traitement daté, même vide, est une réponse.
+        assert!(read(&fake(), &|| false).unwrap()["warning"].is_null());
+        c.links = vec![link(A, "1", &[])];
+        c.gpo = vec![gpo(A, "Domaine", &[])];
+        assert!(read(&c, &|| false).unwrap()["warning"].is_null());
     }
     #[test]
     fn la_raison_d_un_ecart_est_celle_du_poste() {

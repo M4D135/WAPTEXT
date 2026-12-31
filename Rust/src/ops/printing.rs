@@ -74,7 +74,7 @@ fn jobs(c: &dyn Cim) -> Res<(Vec<Job>, usize)> {
 pub(super) fn read(c: &dyn Cim) -> Res<Value> {
     let spooler = c.query("SELECT State FROM Win32_Service WHERE Name='Spooler'", 1)?;
     if !spooler.first().is_some_and(|s| s.is("State", "Running")) {
-        return Err("Spouleur arrêté ou absent. La file ne peut pas être lue.".into());
+        return Err("Service Impression arrêté ou absent. La file ne peut pas être lue. Relancez-le dans Services Windows.".into());
     }
     let (mut list, total) = jobs(c)?;
     list.sort_by(|a, b| {
@@ -82,9 +82,21 @@ pub(super) fn read(c: &dyn Cim) -> Res<Value> {
             .cmp(&(b.printer.to_lowercase(), b.row.raw("TimeSubmitted"), b.id))
     });
     let now = OffsetDateTime::now_utc();
-    let hidden = total.min(LIMIT) - list.len();
-    Ok(json!({"jobs":list.iter().map(|j|j.shown(now)).collect::<Vec<_>>(),
-        "truncated":total>LIMIT,"unreadable":hidden}))
+    // Ce qui manque à la liste se dit : une file partielle n’est pas une file vide.
+    let missing = [
+        if total > LIMIT { "La file est plus longue que les 200 travaux lus.".into() } else { String::new() },
+        match total.min(LIMIT) - list.len() {
+            0 => String::new(),
+            1 => "1 travail non identifiable, absent de la liste.".into(),
+            n => format!("{n} travaux non identifiables, absents de la liste."),
+        },
+    ];
+    let missing = missing.into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
+    let mut out = json!({"jobs":list.iter().map(|j|j.shown(now)).collect::<Vec<_>>()});
+    if !missing.is_empty() {
+        out["warning"] = json!(missing);
+    }
+    Ok(out)
 }
 
 /// Question posée avant l’envoi. La clé est relue champ par champ, puis comparée à la file.
@@ -191,7 +203,7 @@ mod tests {
             vec![("__RELPATH", "Win32_PrintJob.Name=\"Sans numéro\"".into()), ("JobId", "4".into())],
         ]);
         let out = read(&c).unwrap();
-        assert_eq!((&out["truncated"], &out["unreadable"]), (&json!(false), &json!(1)));
+        assert_eq!(out["warning"], "1 travail non identifiable, absent de la liste.");
         let list = out["jobs"].as_array().unwrap();
         let short: Vec<_> = list.iter().map(|j| (j["id"].as_u64().unwrap(), j["state"].as_str().unwrap(), j["stuck"] == true)).collect();
         assert_eq!(short, [(3, "Intervention demandée sur l’imprimante", true), (7, "En attente", false), (12, "Erreur", true)]);
@@ -201,10 +213,16 @@ mod tests {
         // Un état que Windows ne donne pas ne se lit pas « En attente ».
         let blank = read(&fake(vec![job("A", "1", "", AT)])).unwrap();
         assert_eq!((&blank["jobs"][0]["state"], &blank["jobs"][0]["stuck"]), (&json!("Inconnu"), &json!(false)));
+        assert!(blank["warning"].is_null());
         let mut c = fake((1..=201).map(|i| job("A", &i.to_string(), "0", AT)).collect());
-        assert_eq!(read(&c).unwrap()["truncated"], true);
+        assert_eq!(read(&c).unwrap()["warning"], "La file est plus longue que les 200 travaux lus.");
+        for i in 0..2 {
+            c.jobs.borrow_mut()[i][1].1 = "0".into();
+        }
+        assert_eq!(read(&c).unwrap()["warning"], "La file est plus longue que les 200 travaux lus. 2 travaux non identifiables, absents de la liste.");
+        // Service arrêté : la raison dit où le relancer.
         c.spooler = "Stopped";
-        assert!(read(&c).unwrap_err().contains("Spouleur"));
+        assert!(read(&c).unwrap_err().contains("Services Windows"));
     }
     #[test]
     fn un_seul_travail_part_apres_relecture() {

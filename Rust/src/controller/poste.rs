@@ -124,6 +124,9 @@ fn un_redemarrage_rappelle_qui_serait_coupe() {
     // Une liste vide est lue. Elle ne vaut pas une lecture absente.
     host.seat("Sessions", HOST, &read(json!([])));
     assert!(question(&mut host, "Restart", HOST).ends_with("Aucune session ouverte à la lecture du 31/12/2026 10:00:00."));
+    // Un détail refusé non plus.
+    host.seat("Sessions", HOST, &json!({"detail":false,"at":"31/12/2026 10:05:00","sessions":[]}));
+    assert!(question(&mut host, "PlanRestart", HOST).ends_with("mais le poste a refusé le détail des sessions."));
     // Fermer une session périme la liste. Lire un service, non.
     host.seat("Service", HOST, &json!({}));
     assert_eq!(host.seated.len(), 1);
