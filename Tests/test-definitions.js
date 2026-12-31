@@ -131,7 +131,7 @@ const scenarios={
   assert.equal((await t.lire('En erreur'))[0].Valeur,undefined);
   await page.fill('#dash-days','90');await page.press('#dash-days','Enter');
   assert.match((await t.lire('Contact ancien'))[0]['Compté'],/plus de 90 jours\./);assert.match(await page.getAttribute('[data-scope=stale]','title'),/plus de 90 jours\./);
-  await page.fill('#dash-days','1');await page.press('#dash-days','Enter');assert.match((await t.lire('Contact ancien'))[0]['Compté'],/plus de 1 jour\./);
+  await page.fill('#dash-days','1');await page.press('#dash-days','Enter');assert.match((await t.lire('Contact ancien'))[0]['Compté'],/plus de 1 jour\./);assert.match(await t.text('#dashLine'),/au-delà de 1 jour$/);
   await page.evaluate(()=>window.dispatchEvent(new CustomEvent('wxPrefs',{detail:{disabled:['definitions']}})));
   assert.equal(await page.locator('.df-ask').filter({visible:true}).count(),0);assert(await page.isVisible('[data-scope=online]'));
   await t.end()

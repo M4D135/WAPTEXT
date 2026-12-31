@@ -321,7 +321,7 @@
  }
  function openScope(key,title){
   const limit=validDays(days.value);
-  openRows({scope:key,days:limit},rows.filter(r=>inScope(r,key,limit)),key==='stale'?'Contact de plus de '+limit+' jours':title)
+  openRows({scope:key,days:limit},rows.filter(r=>inScope(r,key,limit)),key==='stale'?'Contact de plus de '+jours(limit):title)
  }
  function focusHosts(){
   if(!snapshot||!filtered.length)return;
@@ -509,7 +509,7 @@
   if(first)run({days:previous.days});else filter();
   showGroups()
  }
- const postes=n=>window.wxFormat.plural(n,'poste');
+ const postes=n=>window.wxFormat.plural(n,'poste'),jours=n=>window.wxFormat.plural(n,'jour');
  function showGroups(){
   const {included,previous,expired}=groupFilter,parts=groupLabels.childElementCount,kept=describe(previous).length>0;
   groupBar.hidden=false;groupBar.toggleAttribute('data-expired',!!expired);
@@ -523,7 +523,7 @@
   const list=[],put=(key,name,value)=>{if(value)list.push({key,name,value,short:value})};
   put('group','Groupe coché',group);if(group)list[0].short=short;put('query','Recherche',clean(c.query)&&'« '+clean(c.query)+' »');
   for(const [key,name] of [['site','Site métier'],['version','Agent'],['status','État WAPT']])put(key,name,say(key,c[key]));
-  put('scope','Sélection',c.scope&&c.scope!=='all'?c.scope==='stale'?names.stale+', plus de '+validDays(c.days)+' jours':scopes[c.scope]:'');
+  put('scope','Sélection',c.scope&&c.scope!=='all'?c.scope==='stale'?names.stale+', plus de '+jours(validDays(c.days)):scopes[c.scope]:'');
   return list
  }
  const actives=()=>describe(currentCriteria(),groupFilter&&(groupFilter.expired?'Fermé par le nouveau relevé':groupFilter.label),groupFilter?.expired?'Groupe fermé':groupFilter?.short);
@@ -535,7 +535,7 @@
  // Effectif, filtre partagé et période dans une seule ligne, la même sur le Tableau de bord et dans la Supervision.
  function line(s=current(),quiet=false){
   const total=s.snapshot?.hosts.length||0,list=describe(s.criteria||{},s.group,s.short);
-  return [s.rows.length===total?postes(total):num(s.rows.length)+' sur '+postes(total),list.length?'filtre partagé : '+list.map(a=>quiet&&a.key==='query'?'une recherche':a.short).join(', '):'aucun filtre','contact ancien au-delà de '+s.days+' jours'].join(' · ')
+  return [s.rows.length===total?postes(total):num(s.rows.length)+' sur '+postes(total),list.length?'filtre partagé : '+list.map(a=>quiet&&a.key==='query'?'une recherche':a.short).join(', '):'aucun filtre','contact ancien au-delà de '+jours(s.days)].join(' · ')
  }
  function showFilters(){
   const list=actives(),n=list.length;
@@ -585,7 +585,7 @@
  let moving=false,settled='';
  async function transfer(){
   const list=saved.map(asView).filter(v=>v.recherche!==null),key=JSON.stringify(list);
-  if(moving||!list.length||key===settled||!snapshot||window.wxBusy()||!hostViews())return;
+  if(moving||!list.length||key===settled||!snapshot||locked()||!hostViews())return;
   moving=true;
   try{
    if(await window.wxVues.importer(list)===false)return;
