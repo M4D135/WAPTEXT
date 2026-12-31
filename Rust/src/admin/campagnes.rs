@@ -222,6 +222,14 @@ mod tests {
         assert_eq!(s.campagne_gardee(), Value::Null);
     }
     #[test]
+    fn tout_effacer_vaut_aussi_pour_la_campagne_ouverte() {
+        let (mut s, request) = simulated(7);
+        ask(&mut s, &request, "CampaignKeep").unwrap();
+        s.admin(&json!({"op":"LocalErase"}), || false, |_| {}).unwrap();
+        s.suivre_campagne(json!({}));
+        assert_eq!(s.campagne_gardee(), Value::Null, "La relecture suivante ne récrit rien");
+    }
+    #[test]
     fn un_fichier_abime_se_dit_et_n_est_pas_une_absence() {
         let (mut s, request) = simulated(3);
         ask(&mut s, &request, "CampaignKeep").unwrap();

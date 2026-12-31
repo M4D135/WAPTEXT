@@ -180,6 +180,9 @@ function fixture(){
   await page.evaluate(()=>{wxSource.catalog=()=>window.dispatchEvent(new CustomEvent('wxQuery',{detail:{op:'catalog',status:'error',error:'Panne fictive'}}))});
   await click('cgUse');assert.match(await el('cgSaid').innerText(),/n’a pas pu être relu/);
   assert.doesNotMatch(await el('cart-list').innerText(),/Absent du catalogue/);
+  // Enregistrement refusé : l’ancienne liste revient, l’écran ne garde pas l’annonce précédente.
+  await page.evaluate(()=>window.dispatchEvent(new CustomEvent('wxPrefs',{detail:{campaignModels:[]}})));
+  assert.equal(await el('cgSaid').textContent(),'');
   await page.evaluate(()=>window.show('deploiement'));
   await page.evaluate(()=>window.dispatchEvent(new Event('wxLogout')));
   assert.ok(await el('cart').isHidden());assert.equal(await el('cart-result').textContent(),'');

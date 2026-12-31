@@ -865,6 +865,10 @@ impl Session {
             "LocalKeep" => return self.regler_conservation(v),
             "LocalErase" => {
                 let effaces = crate::releves::effacer()?;
+                // La simulation ouverte continue, sans récrire ce qui vient d’être effacé.
+                if let Some(c) = self.campaign.as_mut() {
+                    c.kept = false;
+                }
                 let mut etat = crate::releves::etat()?;
                 etat["erased"] = json!(effaces);
                 return Ok(etat);

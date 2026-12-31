@@ -93,8 +93,9 @@
  .pa-admin .pa-choice[aria-pressed=true] strong{color:#144db7}
  .pa-admin .pa-choice[aria-pressed=true] svg{color:#2958ed}
  .pa-admin progress{width:100%;height:13px;accent-color:#2d67eb}
- .pa-admin .pa-counters{display:flex;flex-wrap:wrap;gap:4px 22px;font-size:13px}
+ .pa-admin .pa-counters{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 22px;font-size:13px}
  .pa-admin .pa-counters strong{font-size:16px;margin-left:5px}
+ .pa-admin [data-step-act] span{white-space:nowrap}
  .pa-admin .pa-verdict small{display:block;margin-top:4px;line-height:1.4}
  .pa-admin .pa-decision{flex-direction:column;align-items:stretch;gap:9px}
  .pa-admin .pa-tips{margin:0;padding:0 0 0 19px;font-size:13px;color:#29466e}
@@ -528,11 +529,14 @@
  const keepCart=identify(button('Garder pour plus tard','download',()=>{
   if(!campaign)return;
   const {step,source}=campaign,{id,wave,package:part}=step;
-  call('CampaignKeep',{...source,id,wave,package:part},data=>{
+  const save=()=>call('CampaignKeep',{...source,id,wave,package:part},data=>{
    if(campaign?.step.id!==id)return;
    campaign.step.kept=true;setKept(data.keptCampaign);syncCart();
    cartNotice.set('Campagne gardée sur ce PC, avec son avancement. Rien n’est envoyé quand la console est fermée.','success')
-  },text=>cartNotice.set(text,'warning'))
+  },text=>cartNotice.set(text,'warning'));
+  // Une seule place par compte : une autre campagne gardée ne s’écrase pas en silence.
+  if(!kept)return save();
+  confirmBox('Remplacer la campagne gardée ?',(kept.issue?'La campagne gardée est illisible.':'La campagne gardée le '+clean(kept.at)+' ('+arr(kept.packages).join(', ')+') ne pourra plus être reprise.')+' Les demandes déjà envoyées et leurs reçus ne changent pas.','Remplacer',save,false)
  }),'cart-keep');
  const reportCart=identify(button('Compte rendu','list',()=>window.wxCompteRendu.open()),'cart-report');
  const cart=identify(card(heading('box','Panier d’installation',el('small','',
@@ -647,6 +651,8 @@
    prepare.disabled=sending||!same||shut||!capability?.available||!arr(capability.actions).includes('install');
    prepare.dataset.why=shut?'Hors de la plage horaire choisie.':!same?'La sélection a changé.':!capability?'Vérifiez d’abord le client WAPT.':''
   }
+  const hour=byId('cart-gate');
+  if(hour)hour.textContent=shut===!gate.open?gate.text:gate.open?'La plage horaire est terminée. Relisez les états WAPT pour connaître la prochaine ouverture.':'La plage horaire est ouverte.';
   for(const b of cartResult.querySelectorAll('[data-step-act]'))b.disabled=sending||!same;
   if(read)read.disabled=sending||!same;
   for(const b of cartResult.querySelectorAll('[data-step-track]'))b.disabled=sending||!same;
@@ -743,12 +749,13 @@
     cartNotice.set('Rétablissez les filtres et l’ordre de tri de la simulation dans Postes.','warning')
    }else cartNotice.set()
   }),'cart-restore');
+  const tolerated=window.wxCampagnes?.rule()?.limit||0;
   const status=step.canPrepare?'Vérifiez le client et confirmez uniquement les demandes non envoyées.':
-   'Passage à la suite bloqué jusqu’à relecture d’une version conforme pour chaque poste. Aucun renvoi automatique.'+
+   'Passage à la suite bloqué jusqu’à relecture d’une version conforme pour chaque poste'+(tolerated?', avec '+fmt(tolerated)+' % d’échecs tolérés':'')+'. Aucun renvoi automatique.'+
    (step.audit?' La première vague attend aussi un audit réussi après l’installation.':'');
   const meter=el('progress');meter.max=Math.max(1,all.total);meter.value=all.installed+all.already;
   meter.setAttribute('aria-label','Versions relues conformes dans la campagne');
-  const choice=decision(step,rows),gate=step.window&&el('small','',step.window.text);
+  const choice=decision(step,rows),gate=step.window&&identify(el('small','',step.window.text),'cart-gate');
   const stepCsv=identify(button('Exporter le bilan de l’étape (CSV)','download',()=>exportStep(wave.title,name,rows)),'cart-step-csv');
   stepCsv.hidden=!allowed('campaignReport')||!allowed('tableExport');
   root.replaceChildren(el('strong','',wave.title+' · '+name+' · Paquet '+(step.package+1)+' / '+basket.length),
@@ -789,7 +796,7 @@
   const bad=rows.filter(r=>r.read.found==='error').length,lost=rows.filter(r=>r.read.found==='unknown').length;
   const some=(n,one,many)=>n?fmt(n)+' '+(n<2?one:many):'',what=[some(bad,'poste en erreur','postes en erreur'),some(lost,'poste à l’issue inconnue','postes à l’issue inconnue')].filter(Boolean).join(' et ');
   const n=identify(box('note warning pa-decision',el('strong','',step.halted?'Campagne arrêtée par votre décision':'Décision à prendre avant de continuer'),
-   el('span','',what+' sur '+fmt(rows.length)+'. « Poursuivre » '+(bad+lost<2?'le laisse de côté : il ne reçoit':'les laisse de côté : ils ne reçoivent')+' plus rien dans cette étape. Un nouvel échec redemandera votre accord.'),
+   el('span','',!what?'Plus aucun poste en erreur à la dernière lecture. « Poursuivre » reprend la campagne.':what+' sur '+fmt(rows.length)+'. « Poursuivre » '+(bad+lost<2?'le laisse de côté : il ne reçoit':'les laisse de côté : ils ne reçoivent')+' plus rien dans cette étape. Un nouvel échec redemandera votre accord.'),
    box('actions',act('cart-go','Poursuivre','right',()=>decideStep('CampaignDecide',{choice:'go'})),
     ...(step.halted?[]:[act('cart-stop','S’arrêter','stop',()=>decideStep('CampaignDecide',{choice:'stop'}))]))),'cart-decision');
   return n
@@ -810,7 +817,7 @@
    }
    if(!prepare){
     drawStep(data);
-    if(data.queued)cartNotice.set((data.queued===1?'Une tâche retrouvée':fmt(data.queued)+' tâches retrouvées')+' dans la file du poste : la demande sans réponse est bien arrivée. L’installation reste à relire.','success');
+    if(data.queued)cartNotice.set((data.queued===1?'Une tâche retrouvée':fmt(data.queued)+' tâches retrouvées')+' dans la file du poste : la demande est bien arrivée. L’installation reste à relire.','success');
     if(data.keptIssue)cartNotice.set('L’avancement n’a pas pu être gardé sur ce PC. '+data.keptIssue,'warning');
     then?.(data);return
    }
@@ -980,7 +987,9 @@
   fill(names,absent){if(campaign||sending)return false;fill(names,absent);return true},
   report:()=>report&&summary(),
   // Cause lue dans le journal du poste. Un nouvel état de ce poste la remplace.
-  cause:(uuid,name,text)=>{report?.read.set(norm(uuid)+'\n'+norm(name),text)},notice:(text,kind)=>cartNotice.set(text,kind),sync:()=>syncCart()
+  cause:(uuid,name,text)=>{report?.read.set(norm(uuid)+'\n'+norm(name),text)},notice:(text,kind)=>cartNotice.set(text,kind),sync:()=>syncCart(),
+  // Les données gardées sur ce PC viennent d’être effacées. La simulation ouverte continue.
+  forgotten(){if(campaign)campaign.step.kept=false;setKept(null);syncCart()}
  });
  window.addEventListener('wxFeaturesChanged',()=>{
   drawKept();

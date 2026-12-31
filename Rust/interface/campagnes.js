@@ -118,7 +118,11 @@
   window.addEventListener('wxQuery',watch);
   return window.wxSource.catalog(end)!==false||(end(null),true)
  }
- window.addEventListener('wxPrefs',({detail})=>{if(!Object.hasOwn(detail||{},'campaignModels'))return;models=arr(detail.campaignModels).filter(m=>m&&typeof m==='object');draw()});
+ window.addEventListener('wxPrefs',({detail})=>{if(!Object.hasOwn(detail||{},'campaignModels'))return;
+  const next=arr(detail.campaignModels).filter(m=>m&&typeof m==='object');
+  // Un enregistrement refusé rend l’ancienne liste : ne pas laisser croire l’inverse.
+  if(JSON.stringify(next)!==JSON.stringify(models))tell('');
+  models=next;draw()});
 
  // --- Compte rendu : les fiches du moment de la campagne, trois preuves comptées à part.
  const dialog=el('dialog');dialog.id='cgReport';dialog.setAttribute('aria-labelledby','cgTitle');
@@ -172,7 +176,7 @@
   if(!can('campaignReport'))return window.wxFeatures.deny();
   if(!r)return window.notice('Aucune campagne simulée depuis l’ouverture de la session.','warn');
   if(document.querySelector('dialog[open]'))return;
-  shown=r;people.checked=false;note.textContent='';note.className='cg-said';show();dialog.showModal();copy.focus()
+  shown=r;people.checked=false;note.textContent='';note.className='cg-said';show();dialog.showModal();copy.focus({preventScroll:true});dialog.scrollTop=0
  }
  function show(){
   const r=shown;write();

@@ -74,7 +74,9 @@
   const indices=snapshot.hosts.flatMap((h,i)=>wanted.has(h)?[i]:[]);
   if(!window.wxPostes.useBatch(indices,snapshot.revision))return window.notice('Les écarts sont affichés, mais pas cochés. Cochez-les dans Postes.','warn');
   window.wxCampagne.fill(names,[]);
-  window.notice(plural(hosts.length,'poste coché','postes cochés')+' et '+plural(names.length,'paquet')+' au panier. Rien n’est envoyé.','ok',{label:'Ouvrir Lots et vagues',run:()=>window.show('Lots')})
+  // La campagne installe la version du dépôt, pas celle du profil : l’écart se dit avant la simulation.
+  const warned=C.check(result.profile,window.wxDepot?.packages?.()||null).warnings;
+  window.notice(plural(hosts.length,'poste coché','postes cochés')+' et '+plural(names.length,'paquet')+' au panier. Rien n’est envoyé.'+warned.map(w=>' '+w).join(''),warned.length?'warn':'ok',{label:'Ouvrir Lots et vagues',run:()=>window.show('Lots')})
  }
 
  // --- Saisie d’un profil. Un paquet par ligne : nom, version au moins égale, ou = pour une version exacte.

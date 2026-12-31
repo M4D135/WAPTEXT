@@ -433,6 +433,33 @@ const scenarios={
   assert.deepEqual(await s.wapt('journal'),[])
  },
 
+ // Un échec survenu console fermée se reconnaît, se reprend, et une campagne gardée ne s’écrase pas en silence.
+ async fermee(s){
+  const {page}=s,bandeau=page.locator('#cart-kept');
+  await s.connexion();await s.panier([1,2,7,4],['demo-polices']);await page.locator('#cgLimit').fill('50');
+  await s.simuler();await s.apres(()=>page.locator('#cart-keep').click());await s.relire();
+  await s.wapt('echec',{poste:nom(1),paquet:'demo-polices'});assert.deepEqual(await s.etape(1),[uuid(1)]);
+  // L’agent finit pendant que la console est fermée.
+  await s.wapt('taches',{etape:'finir'});await s.banc({op:'rouvrir'});await s.ouvrir();await s.connexion();await s.vers('Lots');
+  await s.apres(()=>page.locator('#cart-resume').click());await page.waitForFunction(()=>!wxBusy()&&document.querySelector('#cart-step')?.childElementCount);await s.calme();
+  await s.relire();assert.match(await s.lire('#cart-step'),/50 % d’échecs tolérés/);
+  assert.match((await s.controle())[nom(1)],/^Échec \| En erreur/);
+  assert.equal(await page.getByRole('button',{name:'Reprendre '+nom(1),exact:true}).count(),1);
+  await s.apres(()=>page.locator('#cart-close').click());
+  // Autre simulation : garder demande d’abord un accord. Annuler laisse la première.
+  await page.locator('#waveSize').fill('3');await s.simuler();
+  await page.locator('#cart-keep').click();assert.match(await s.lire('#confirmDialog'),/Remplacer la campagne gardée \?.*demo-polices.*ne pourra plus être reprise/);
+  await page.locator('#cancelConfirm').click();assert.equal(await page.locator('#cart-keep').isVisible(),true);
+  await page.locator('#cart-keep').click();await s.apres(()=>page.locator('#approve').click());
+  assert.match(await s.lire('#cart'),/Campagne gardée sur ce PC/);
+  // Tout effacer vaut aussi pour la campagne ouverte : elle peut être gardée de nouveau.
+  await s.vers('Reglages');await page.locator('#wxKept summary').click();await page.getByRole('button',{name:'Effacer tout ce qui est gardé sur ce PC'}).click();
+  if(await page.locator('#confirmReviewed').isVisible())await page.locator('#confirmReviewed').check();
+  await s.apres(()=>page.locator('#approve').click());await s.calme();
+  await s.vers('Lots');assert.equal(await page.locator('#cart-keep').isVisible(),true);
+  await s.relire();await s.apres(()=>page.locator('#cart-close').click());assert.equal(await bandeau.isVisible(),false)
+ },
+
  // Audit du pilote, décision après un échec, reprise d’un seul poste, puis compte rendu.
  async passage(s){
   const {page}=s,decision=page.locator('#cart-decision'),decider=async id=>{await s.apres(()=>page.locator(id).click());await s.calme()};
@@ -449,6 +476,9 @@ const scenarios={
   assert.match(await s.lire(decision),/Décision à prendre avant de continuer.*1 poste en erreur sur 1/);
   await s.vue('campagne-decision');
   await decider('#cart-stop');assert.match(await s.lire(decision),/Campagne arrêtée par votre décision/);
+  // Audit repassé entre-temps : la campagne attend toujours l’accord, sans annoncer de poste en erreur.
+  await s.banc({op:'avancer',minutes:2});await s.wapt('audit',{poste:nom(1),paquet:'demo-polices',etat:'OK'});await s.relire();
+  assert.match(await s.lire(decision),/Plus aucun poste en erreur à la dernière lecture/);
   await decider('#cart-go');assert.match(await s.lire('#cart-step'),/Vague 1 · demo-polices/);
   // Un échec sur l’agent : une décision, ou la reprise de ce seul poste.
   await s.relire();await s.wapt('echec',{poste:nom(7),paquet:'demo-polices'});
@@ -471,7 +501,8 @@ const scenarios={
   // Trois preuves séparées, puis un fichier relu.
   await page.locator('#cart-report').click();
   const fenetre=page.locator('#cgReport'),texte=await s.lire(fenetre);
-  assert.match(texte,/Demandes acceptées 4/);assert.match(texte,/Installations OK relues 3/);assert.match(texte,/Audits OK relus 0 sur 3/);
+  assert.equal(await fenetre.evaluate(d=>d.scrollTop),0,'Le compte rendu s’ouvre sur son titre');
+  assert.match(texte,/Demandes acceptées 4/);assert.match(texte,/Installations OK relues 3/);assert.match(texte,/Audits OK relus 1 sur 3/);
   assert.match(await s.lire('#cgPreview'),/Échecs et états à examiner : 1 - Cause non relue : 1/);
   // La cause vient du journal du poste, reconnue par Rust. Rien d’autre du journal n’est montré.
   await page.locator('#cgCauses').click();await page.waitForFunction(()=>/cause lue/.test(document.querySelector('#cgNote').textContent));
@@ -538,7 +569,13 @@ const scenarios={
   // Supprimer demande un accord.
   await page.locator('#cgDrop').click();await page.locator('#confirmReviewed').check();
   await page.locator('#approve').click();await s.calme();
-  assert.match(await s.lire('#cgModel'),/Aucun modèle enregistré/)
+  assert.match(await s.lire('#cgModel'),/Aucun modèle enregistré/);
+  // Une version que le dépôt n’a pas : la campagne installerait la sienne, l’écart se dit au moment du lot.
+  await s.vers('Depot');await s.apres(()=>page.locator('#depotRefresh').click());
+  await page.locator('#pfEdit').click();await page.locator('#pfLines').fill('demo-navigateur 129.0-1');
+  await page.locator('#pfSave').click();await page.locator('#pfSave').click();await s.calme();
+  await comparer();await page.locator('#pfLot').click();
+  await page.waitForFunction(()=>/au panier. Rien n’est envoyé. demo-navigateur : le dépôt chargé n’a pas la version 129.0-1 ni une plus récente/.test(document.body.innerText))
  },
 
  async rapports(s){

@@ -169,6 +169,9 @@ fn switches(v: &Value) -> &'static [&'static str] {
         // Effacer la campagne gardée et fermer la simulation restent toujours possibles.
         ("Admin", "CampaignKeep" | "CampaignRestore") => &["deploiement", "campaign", "campaignKeep"],
         ("Admin", "CampaignDecide" | "CampaignRetry") => &["deploiement", "campaign", "campaignRule"],
+        ("Admin", "CampaignPreview") if v["resume"] == true && !v["rule"].is_null() => {
+            &["deploiement", "campaign", "campaignKeep", "campaignRule"]
+        }
         ("Admin", "CampaignPreview") if !v["rule"].is_null() => &["deploiement", "campaign", "campaignRule"],
         ("Admin", "CampaignPreview") if v["resume"] == true => &["deploiement", "campaign", "campaignKeep"],
         ("Admin", "CampaignPreview" | "CampaignRead" | "CampaignPrepare") => &["deploiement", "campaign"],
@@ -2396,6 +2399,7 @@ mod tests {
             (admin("CampaignPrepare"), "deploiement", "campaign"),
             (json!({"action":"Admin","op":"CampaignPreview","rule":{}}), "campaign", "campaignRule"),
             (json!({"action":"Admin","op":"CampaignPreview","resume":true}), "campaign", "campaignKeep"),
+            (json!({"action":"Admin","op":"CampaignPreview","resume":true,"rule":{}}), "campaignKeep", "campaignRule"),
             (json!({"action":"SaveStyle","style":{"campaignModels":[{}]}}), "campaign", "campaignModels"),
             (json!({"action":"SaveStyle","style":{"packageProfiles":[{}]}}), "packageProfiles", "packageProfiles"),
         ] {

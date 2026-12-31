@@ -161,6 +161,9 @@ pub(super) struct Campaign {
     verified: usize,
     /// Places dont la demande a été acceptée avant la reprise, par étape.
     earlier: HashMap<(usize, usize), Vec<usize>>,
+    /// Étape ouverte à la fermeture : ses demandes acceptées, l’échec déjà examiné et le
+    /// nombre d’échecs. Sans eux, un échec survenu console fermée resterait une issue inconnue.
+    open: Option<((usize, usize), Vec<Line>)>,
     /// Gardée sur ce PC : son avancement se réécrit à chaque étape.
     pub(super) kept: bool,
 }
@@ -170,6 +173,8 @@ pub(super) struct Campaign {
 struct Line {
     /// Une demande de cette campagne a été acceptée.
     accepted: bool,
+    /// Dernière demande acceptée avant la reprise, dont l’issue n’a pas été relue depuis.
+    resumed: bool,
     /// Laissée de côté par « Poursuivre ». Rien ne lui est renvoyé.
     aside: bool,
     fails: u8,
@@ -223,6 +228,7 @@ impl Campaign {
             inspected: false,
             verified: 0,
             earlier: HashMap::new(),
+            open: None,
             kept: false,
         };
         c.reset();
@@ -248,7 +254,10 @@ impl Campaign {
         self.inspected = false;
         self.halted = false;
         self.states = vec![State::Planned; self.indices().len()];
-        self.lines = vec![Line::default(); self.states.len()];
+        self.lines = match &self.open {
+            Some((step, lines)) if *step == (self.wave, self.package) && lines.len() == self.states.len() => lines.clone(),
+            _ => vec![Line::default(); self.states.len()],
+        };
         for place in self.earlier.get(&(self.wave, self.package)).into_iter().flatten() {
             if let Some(line) = self.lines.get_mut(*place) {
                 line.accepted = true;
@@ -435,6 +444,8 @@ impl Campaign {
                 Ok((
                     match previous {
                         State::Accepted if refused => State::Failed,
+                        // Acceptée avant la fermeture : l’erreur lue depuis est bien la sienne.
+                        State::Planned | State::Unknown if refused && line.resumed => State::Failed,
                         State::Accepted | State::Failed | State::Unknown => previous,
                         State::Verified => State::Unknown,
                         State::Skipped if known => State::Skipped,
@@ -536,7 +547,7 @@ impl Campaign {
         super::receipts::forget(&keys[place])?;
         let line = &mut self.lines[place];
         line.fails = line.fails.max(1);
-        (line.aside, line.seen) = (false, line.read.error.clone());
+        (line.aside, line.resumed, line.seen) = (false, false, line.read.error.clone());
         self.states[place] = State::Skipped;
         Ok(self.view())
     }
@@ -594,7 +605,7 @@ impl Campaign {
             };
             let line = &mut self.lines[i];
             line.accepted |= state == State::Accepted;
-            line.queued = false;
+            (line.queued, line.resumed) = (false, false);
             if state == State::Failed {
                 line.fails += 1;
                 line.hold = line.fails > 1;
@@ -621,6 +632,11 @@ impl Campaign {
             .map(|(k, v)| (*k, v.clone())).collect::<std::collections::BTreeMap<_, _>>();
         accepted.insert((self.wave, self.package), self.accepted());
         accepted.retain(|_, places| !places.is_empty());
+        let open = self.states.iter().zip(&self.lines).map(|(s, l)| {
+            let sent = l.resumed || l.accepted && matches!(s, State::Accepted | State::Failed);
+            // La relecture qui retrouvera cet échec le comptera de nouveau.
+            sent.then(|| json!([l.seen, l.fails.saturating_sub(u8::from(*s == State::Failed))]))
+        });
         let waves = self.plan["waves"].as_array();
         let ids = self.scope.as_array().into_iter().flatten().map(|i| {
             let h = &hosts[i.as_u64().unwrap_or(0) as usize];
@@ -629,6 +645,7 @@ impl Campaign {
         json!({"v":1,"packages":self.names,"settings":self.settings,"hosts":ids.collect::<Vec<_>>(),
             "signature":self.signature(hosts),"wave":self.wave,"package":self.package,"waves":waves.map_or(0, Vec::len),
             "title":self.plan["waves"][self.wave]["title"],"verified":self.verified,"requests":self.total() * self.names.len(),
+            "open":open.collect::<Vec<_>>(),
             "accepted":accepted.into_iter().map(|((w, p), l)| json!([w, p, l])).collect::<Vec<_>>()})
     }
     /// Reprendre une campagne gardée. L’avancement ne revient que si rien n’a changé, et
@@ -643,6 +660,15 @@ impl Campaign {
                     let places = step[2].as_array().into_iter().flatten().filter_map(n).collect();
                     self.earlier.insert((w, p), places);
                 }
+            }
+            let lines = kept["open"].as_array().into_iter().flatten().map(|l| Line {
+                resumed: l.is_array(),
+                seen: l[0].as_str().map(String::from),
+                fails: l[1].as_u64().unwrap_or(0).min(9) as u8,
+                ..Line::default()
+            });
+            if let (Some(w), Some(p)) = (kept["wave"].as_u64(), kept["package"].as_u64()) {
+                self.open = Some(((w as usize, p as usize), lines.collect()));
             }
             self.reset();
         }
@@ -1022,6 +1048,37 @@ mod tests {
             let mut other = Campaign::create(&input, &h, 9, "test".into(), || Ok(rows)).unwrap();
             assert_eq!(other.resume(&kept, &h)["same"], false);
             assert_eq!(other.view()["accepted"], json!([]));
+        }
+    }
+
+    #[test]
+    fn un_echec_survenu_console_fermee_se_reconnait_a_la_reprise() {
+        let h = hosts();
+        let mut c = create();
+        let keys = c.keys(&h, "one", "reader");
+        let old = error(0, "2026-12-01T08:00:00");
+        // PC-0 : erreur ancienne, examinée puis reprise. PC-1 : réponse perdue. PC-2 : acceptée.
+        c.inspect(&h, &[old.clone()], &keys).unwrap();
+        c.retry(&h, string(&h[0]["uuid"]), &keys).unwrap();
+        super::super::receipts::reserve(&keys, &c.states()).unwrap();
+        c.record(&h, &sent(&h, &[(0, "sent"), (1, "unknown"), (2, "sent")]));
+        let kept = c.keep(&h);
+        let reopen = || {
+            let mut c = create();
+            assert_eq!(c.resume(&kept, &h)["same"], true);
+            c
+        };
+        // L’ancienne erreur ne parle pas du dernier envoi.
+        let mut c = reopen();
+        assert_eq!(c.inspect(&h, &[old], &keys).unwrap()["states"], json!(["unknown", "unknown", "unknown"]));
+        // Une erreur neuve est la sienne si la demande avait été acceptée, jamais après une réponse perdue.
+        let new = [0, 1, 2].map(|i| error(i, "2026-12-02T08:00:00"));
+        for mut c in [c, reopen()] {
+            let view = c.inspect(&h, &new, &keys).unwrap();
+            assert_eq!(view["states"], json!(["failed", "unknown", "failed"]));
+            // Le premier poste en est à son deuxième échec.
+            assert_eq!(view["retry"], json!([2]));
+            assert!(c.retry(&h, string(&h[1]["uuid"]), &keys).is_err());
         }
     }
 

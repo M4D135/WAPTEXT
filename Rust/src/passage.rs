@@ -164,24 +164,24 @@ impl Verdict {
 pub(crate) fn audit(status: &str, recent: Option<bool>) -> (Found, &'static str) {
     match (status, recent) {
         ("", _) => (Found::Pending, "Audit non relu"),
-        (_, None) => (Found::Pending, "Audit sans date utilisable"),
+        (_, None) => (Found::Unknown, "Audit sans date utilisable"),
         (_, Some(false)) => (Found::Pending, "Audit antérieur à l’installation"),
         ("OK", _) => (Found::Ok, "Audit réussi"),
         ("WARNING", _) => (Found::Error, "Audit avec avertissement"),
         ("ERROR", _) => (Found::Error, "Audit en erreur"),
-        _ => (Found::Pending, "État d’audit non reconnu"),
+        // Aucune relecture ne le rendra lisible : une décision, pas une attente sans fin.
+        _ => (Found::Unknown, "État d’audit non reconnu"),
     }
 }
-/// Une issue inconnue n’est jamais tolérée en silence, même sous le seuil.
+/// Une issue inconnue n’est jamais tolérée en silence, même sous le seuil : elle retient
+/// aussi les postes pas encore servis, une décision est donc demandée tout de suite.
 pub(crate) fn verdict(rows: &[Found], limit: u64) -> Verdict {
     let count = |f: Found| rows.iter().filter(|r| **r == f).count() as u64;
     let (error, unknown, pending) = (count(Found::Error), count(Found::Unknown), count(Found::Pending));
-    if (error + unknown) * 100 > limit.min(LIMIT) * rows.len() as u64 {
+    if unknown > 0 || rows.is_empty() || error * 100 > limit.min(LIMIT) * rows.len() as u64 {
         Verdict::Decide
     } else if pending > 0 {
         Verdict::Wait
-    } else if unknown > 0 || rows.is_empty() {
-        Verdict::Decide
     } else {
         Verdict::Go
     }
@@ -244,8 +244,11 @@ mod tests {
     #[test]
     fn seul_un_audit_fait_apres_l_installation_compte() {
         assert_eq!(audit("OK", Some(true)).0, Ok);
-        for (status, recent) in [("", Some(true)), ("OK", Some(false)), ("OK", None), ("ERROR", Some(false)), ("AUTRE", Some(true))] {
+        for (status, recent) in [("", Some(true)), ("OK", Some(false)), ("ERROR", Some(false))] {
             assert_eq!(audit(status, recent).0, Pending, "{status} {recent:?}");
+        }
+        for (status, recent) in [("OK", None), ("AUTRE", Some(true))] {
+            assert_eq!(audit(status, recent).0, Unknown, "{status} {recent:?}");
         }
         assert_eq!((audit("ERROR", Some(true)).0, audit("WARNING", Some(true)).0), (Error, Error));
     }
@@ -262,6 +265,8 @@ mod tests {
         assert_eq!(v(&[Error, Error, Ok, Ok], 25), Verdict::Decide);
         // Une issue inconnue ne passe jamais toute seule.
         assert_eq!(v(&[Unknown, Ok, Ok, Ok], 50), Verdict::Decide);
+        // Sous le seuil avec des postes à servir : attendre ne débloquerait rien.
+        assert_eq!(v(&[Unknown, Pending, Pending, Pending], 50), Verdict::Decide);
         assert_eq!(v(&[], 0), Verdict::Decide);
     }
 }
