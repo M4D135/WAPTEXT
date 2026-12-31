@@ -1,6 +1,6 @@
-# Matrice de parité de WAPTEXT 3.5-27
+# Matrice de parité de WAPTEXT 3.5-28
 
-[WAPTEXT 3.5-27 pour Windows x64](https://github.com/M4D135/WAPTEXT/releases/download/v3.5-27/WAPTEXT-3.5-27-Portable-x64.zip) est distribué sous forme d’un seul ZIP portable. La console, la CLI et le marqueur de sauvegarde sont à la racine. L’atelier et ses exemples sont dans `Config`. Le dossier `Banc` contient les recettes et les mesures. Voir [le guide de configuration](CONFIGURATION.md).
+[WAPTEXT 3.5-28 pour Windows x64](https://github.com/M4D135/WAPTEXT/releases/download/v3.5-28/WAPTEXT-3.5-28-Portable-x64.zip) est distribué sous forme d’un seul ZIP portable. La console, la CLI et le marqueur de sauvegarde sont à la racine. L’atelier et ses exemples sont dans `Config`. Le dossier `Banc` contient les recettes et les mesures. Voir [le guide de configuration](CONFIGURATION.md).
 
 Cette matrice décrit les fonctions et la portée des tests. Les scénarios de navigateur utilisent des réponses simulées. Ils vérifient le comportement de la vue sans prouver une écriture sur disque, un dialogue Windows natif ou une opération sur le serveur. Consultez [la recette Windows](RECETTE-WINDOWS.md) pour les résultats datés et vérifiez la version indiquée avant de les appliquer à une autre livraison.
 

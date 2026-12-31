@@ -143,7 +143,7 @@ La console ne se fige plus pendant une lecture et garde l’écran après une co
 
 **Revenir à la 3.5-24.** Reprendre la copie du fichier portable faite avant la mise à jour. Sans copie, désactiver d’abord la lecture seule et le délai de masquage, puis reprendre la palette standard. La 3.5-24 refuse un fichier portable qui contient ces réglages.
 
-**Revenir plus tard à la 3.5-27.** Elle ouvre un fichier écrit par une version plus récente. `prefs.rs OPTIONS` liste les options d’affichage connues : les autres restent dans le fichier, sans effet. Des tableaux de supervision numérotés 2 ou plus restent intacts et la page le dit. Une nouvelle option s’ajoute à cette liste, un nouveau champ de tableau impose `"version":2`. Les essais sont `une_option_plus_recente_reste_dans_le_fichier_sans_le_faire_refuser` et `supervision_portable_persiste_et_detecte_un_editeur_perime`.
+**Revenir plus tard à la 3.5-28.** Elle ouvre un fichier écrit par une version plus récente. `prefs.rs OPTIONS` liste les options d’affichage connues : les autres restent dans le fichier, sans effet. Des tableaux de supervision numérotés 2 ou plus restent intacts et la page le dit. Une nouvelle option s’ajoute à cette liste, un nouveau champ de tableau impose `"version":2`. Les essais sont `une_option_plus_recente_reste_dans_le_fichier_sans_le_faire_refuser` et `supervision_portable_persiste_et_detecte_un_editeur_perime`.
 
 ## Vérifier la 3.5-24
 
@@ -312,7 +312,7 @@ Les vues doivent continuer à utiliser les mêmes panneaux de sélection, de cam
 
 ## Livraison
 
-[Compilation Windows x64](https://github.com/M4D135/WAPTEXT/actions/runs/52998662520) du code `3ce73e2`, relue sur un [bureau Windows](https://github.com/M4D135/WAPTEXT/actions/runs/53003837625). Le seul ZIP de la distribution doit correspondre octet pour octet à celui de cette exécution. Son empreinte SHA-256 est `4b21dc3fa7fb075cb93fb6c44b172a5887bcb80e46bdf6b3ce34a7e363c8d708`. La 3.5-28 n’est pas encore publiée. La dernière version publique reste la 3.5-27.
+[Compilation Windows x64](https://github.com/M4D135/WAPTEXT/actions/runs/52998662520) du code `3ce73e2`, relue sur un [bureau Windows](https://github.com/M4D135/WAPTEXT/actions/runs/53003837625). Le seul ZIP de la distribution doit correspondre octet pour octet à celui de cette exécution. Son empreinte SHA-256 est `4b21dc3fa7fb075cb93fb6c44b172a5887bcb80e46bdf6b3ce34a7e363c8d708`. La 3.5-28 est la dernière version publique.
 
 La console et le préparateur partagent la projection des sources de sites. Rejouer les tests des deux projets pour toute modification de cet import. Conserver les zéros initiaux des services. L’enveloppe de configuration schéma 1 est lue par projection des champs autorisés, sans authentification de son empreinte. Les tests ne doivent utiliser que des données fictives.
 
