@@ -128,13 +128,14 @@ const contrast=()=>{
   for(const key of ['font','state'])assert.equal(new Set(rows.map(r=>r[key])).size,1,key);
   assert.deepEqual(rows.flatMap(r=>r.small),[]);
 
-  // Contraste renforcé, clair et sombre, sur tous les écrans.
-  for(const theme of ['light','dark']){
-   t=await open('Parc',{theme,style:{...FULL,text:100,theme}});p=t.page;
+  // Contraste renforcé, clair et sombre, sur tous les écrans. Sans lui, un choix actif se voit aussi.
+  for(const theme of ['light','dark'])for(const level of ['high','normal']){
+   t=await open('Parc',{theme,style:{density:'dense',contrast:level,theme}});p=t.page;
    const weak=[];
-   for(const id of await p.evaluate(()=>Object.keys(pages))){await t.go(id);weak.push(...(await p.evaluate(contrast)).map(w=>theme+' '+id+' '+w))}
+   for(const id of await p.evaluate(()=>Object.keys(pages))){await t.go(id);weak.push(...(await p.evaluate(contrast)).filter(w=>level==='high'||w.startsWith('choix')).map(w=>theme+' '+id+' '+w))}
    assert.deepEqual(weak,[]);
-   await t.shot('confort-'+theme);await t.end()
+   if(level==='high')await t.shot('confort-'+theme);
+   await t.end()
   }
 
   // La fenêtre agrandit toute la page. L’écran utile rétrécit d’autant : 1 366 × 768 à 130 %, puis
