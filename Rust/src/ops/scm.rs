@@ -88,7 +88,7 @@ mod native {
             }
         }
     }
-    fn check_host(host: &HSTRING, target: &str) -> Res<()> {
+    fn check_host(host: &HSTRING, target: &str) -> Res<String> {
         let mut info = Buffer(std::ptr::null_mut());
         let mut domain = PWSTR::null();
         let mut status = NETSETUP_JOIN_STATUS::default();
@@ -109,16 +109,19 @@ mod native {
             if status != NetSetupDomainName
                 || pc.is_null()
                 || domain.is_null()
-                || !same_machine(
-                    target,
-                    &pc.to_string().map_err(|_| MISMATCH)?,
-                    &domain.to_string().map_err(|_| MISMATCH)?,
-                )
             {
                 return Err(MISMATCH.into());
             }
+            let domain = domain.to_string().map_err(|_| MISMATCH)?;
+            if !same_machine(target, &pc.to_string().map_err(|_| MISMATCH)?, &domain) {
+                return Err(MISMATCH.into());
+            }
+            Ok(domain)
         }
-        Ok(())
+    }
+    /// Domaine du poste, rendu seulement quand son nom et son domaine sont ceux attendus.
+    pub(in super::super) fn joined(target: &str) -> Res<String> {
+        check_host(&HSTRING::from(format!(r"\\{target}")), target)
     }
     fn error(e: windows::core::Error) -> String {
         failure("SCM", e.code().0 as u32 & 0xffff)
@@ -198,6 +201,8 @@ pub(super) fn read(remote: Option<&str>) -> Res<Value> {
     }
 }
 
+#[cfg(windows)]
+pub(super) use native::joined;
 #[cfg(windows)]
 pub(super) fn local_binary() -> Option<String> {
     native::local_binary()

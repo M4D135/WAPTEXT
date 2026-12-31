@@ -42,6 +42,8 @@ mod direct;
 mod lecture;
 #[cfg(all(test, not(windows)))]
 mod opening_tests;
+#[allow(dead_code)] // Branché avec « Agir sur le poste » et « Connaître le parc ».
+mod gestures;
 mod receipts;
 mod task_signature;
 use crate::controller::Ecran;

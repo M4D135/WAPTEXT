@@ -11,6 +11,7 @@ use windows::{
         Wmi::*,
     },
 };
+use std::cell::RefCell;
 use zeroize::{Zeroize, Zeroizing};
 const TIMEOUT: &str = "Délai de lecture WMI dépassé.";
 const RESPONSE: &str = "Réponse WMI absente ou incorrecte.";
@@ -30,7 +31,7 @@ fn error_code(code: u32) -> String {
         0x80070775 => "Compte Windows verrouillé. Vérifiez son état avant de réessayer.",
         0x800706ba | 0x800706be => "Service RPC indisponible. Vérifiez le poste, le réseau et le pare-feu.",
         0x80070035 | 0x80070043 => "Chemin réseau inaccessible. Vérifiez le nom du poste et le réseau.",
-        0x8004100e => "Espace de noms WMI indisponible sur ce poste.",
+        0x8004100e => NO_SPACE,
         0x80041010 => "La classe WMI demandée est absente sur ce poste.",
         0x80010002 | 0x80041032 => return STOPPED.into(),
         0x800705b4 | 0x80043001 | 0x80041069 => TIMEOUT,
@@ -157,8 +158,43 @@ fn property(obj: &IWbemClassObject, key: &str) -> Option<String> {
     (s.len() <= 32767).then(|| s.to_string())
 }
 
+fn open(locator: &IWbemLocator, name: &str, space: Space, cred: Cred<'_>) -> Res<IWbemServices> {
+    let resource = if name == "." {
+        space.path().to_owned()
+    } else {
+        format!(r"\\{name}\{}", space.path())
+    };
+    let (login, secret) = cred.unwrap_or_default();
+    let password = BSTR::from_wide(&wide(secret));
+    let result = unsafe {
+        locator.ConnectServer(
+            &BSTR::from(resource),
+            &BSTR::from(login),
+            &password,
+            &BSTR::new(),
+            WBEM_FLAG_CONNECT_USE_MAX_WAIT.0,
+            &BSTR::new(),
+            None,
+        )
+    };
+    // BSTR::from(&str) créerait aussi un Vec UTF-16 non effacé.
+    let len = password.len();
+    if len > 0 {
+        let ptr = password.into_raw();
+        unsafe {
+            std::slice::from_raw_parts_mut(ptr.cast_mut(), len).zeroize();
+            drop(BSTR::from_raw(ptr));
+        }
+    }
+    result.map_err(error)
+}
+
 pub(super) struct Session<'a> {
     proxy: IWbemServices,
+    // Ouverts à la demande : la plupart des outils ne lisent que root\cimv2.
+    others: RefCell<Vec<(Space, IWbemServices)>>,
+    locator: IWbemLocator,
+    name: String,
     cred: Cred<'a>,
     stop: Stop<'a>,
     timeout: Duration,
@@ -171,39 +207,15 @@ impl<'a> Session<'a> {
         let apt = Apartment::new(fleet)?;
         let locator: IWbemLocator =
             unsafe { CoCreateInstance(&WbemLocator, None, CLSCTX_INPROC_SERVER) }.map_err(error)?;
-        let resource = if name == "." {
-            r"ROOT\CIMV2".to_owned()
-        } else {
-            format!(r"\\{name}\root\cimv2")
-        };
         let cred = if name == "." { None } else { cred };
-        let (login, secret) = cred.unwrap_or_default();
-        let password = BSTR::from_wide(&wide(secret));
-        let result = unsafe {
-            locator.ConnectServer(
-                &BSTR::from(resource),
-                &BSTR::from(login),
-                &password,
-                &BSTR::new(),
-                WBEM_FLAG_CONNECT_USE_MAX_WAIT.0,
-                &BSTR::new(),
-                None,
-            )
-        };
-        // BSTR::from(&str) créerait aussi un Vec UTF-16 non effacé.
-        let len = password.len();
-        if len > 0 {
-            let ptr = password.into_raw();
-            unsafe {
-                std::slice::from_raw_parts_mut(ptr.cast_mut(), len).zeroize();
-                drop(BSTR::from_raw(ptr));
-            }
-        }
-        let proxy = result.map_err(error)?;
+        let proxy = open(&locator, name, Space::Base, cred)?;
         check(stop)?;
         blanket(&proxy, cred)?;
         Ok(Self {
             proxy,
+            others: RefCell::default(),
+            locator,
+            name: name.into(),
             cred,
             stop,
             timeout: Duration::from_secs(if fleet { 6 } else { 12 }),
@@ -211,29 +223,42 @@ impl<'a> Session<'a> {
         })
     }
 }
-impl Cim for Session<'_> {
-    fn query(&self, wql: &str, limit: usize) -> Res<Vec<Row>> {
+impl Session<'_> {
+    fn space(&self, space: Space) -> Res<IWbemServices> {
+        if space == Space::Base {
+            return Ok(self.proxy.clone());
+        }
+        if let Some((_, proxy)) = self.others.borrow().iter().find(|(s, _)| *s == space) {
+            return Ok(proxy.clone());
+        }
+        let proxy = open(&self.locator, &self.name, space, self.cred)?;
+        blanket(&proxy, self.cred)?;
+        self.others.borrow_mut().push((space, proxy.clone()));
+        Ok(proxy)
+    }
+    fn read(&self, space: Space, wql: &str, limit: usize) -> Res<Vec<Row>> {
         check(self.stop)?;
+        let proxy = self.space(space)?;
         let started = Instant::now();
         let (fields, table) = wql
             .strip_prefix("SELECT ")
             .and_then(|v| v.split_once(" FROM "))
             .ok_or(RESPONSE)?;
         let fields = fields.split(',').map(str::trim).collect::<Vec<_>>();
+        // Seules ces classes servent ensuite de cible à une méthode.
+        let locatable = table == "Win32_OperatingSystem" || table == "Win32_PrintJob";
         let flags = WBEM_GENERIC_FLAG_TYPE(
             WBEM_FLAG_FORWARD_ONLY.0
                 | WBEM_FLAG_RETURN_IMMEDIATELY.0
-                | if table == "Win32_OperatingSystem" {
+                | if locatable {
                     WBEM_FLAG_ENSURE_LOCATABLE.0
                 } else {
                     0
                 },
         );
-        let cursor = unsafe {
-            self.proxy
-                .ExecQuery(&BSTR::from("WQL"), &BSTR::from(wql), flags, None)
-        }
-        .map_err(error)?;
+        let cursor =
+            unsafe { proxy.ExecQuery(&BSTR::from("WQL"), &BSTR::from(wql), flags, None) }
+                .map_err(error)?;
         blanket(&cursor, self.cred)?;
         let mut rows = Vec::new();
         while rows.len() < limit {
@@ -258,7 +283,7 @@ impl Cim for Session<'_> {
                         row.0.insert(key.into(), value);
                     }
                 }
-                if table == "Win32_OperatingSystem" {
+                if locatable {
                     if let Some(path) = property(&object, "__RELPATH") {
                         row.0.insert("__RELPATH".into(), path);
                     }
@@ -271,41 +296,106 @@ impl Cim for Session<'_> {
         }
         Ok(rows)
     }
+    /// Paramètres d’entrée d’une méthode, remplis par l’appelant.
+    fn input(&self, class: &str, method: &str) -> Res<IWbemClassObject> {
+        let mut object = None;
+        let mut input = None;
+        unsafe {
+            self.proxy
+                .GetObject(
+                    &BSTR::from(class),
+                    WBEM_GENERIC_FLAG_TYPE(0),
+                    None,
+                    Some(&mut object),
+                    None,
+                )
+                .map_err(error)?;
+            object
+                .ok_or(RESPONSE)?
+                .GetMethod(&HSTRING::from(method), 0, &mut input, std::ptr::null_mut())
+                .map_err(error)?;
+            input.ok_or(RESPONSE)?.SpawnInstance(0).map_err(error)
+        }
+    }
+    fn delete(&self, path: &str) -> Res<u32> {
+        let mut call = None;
+        unsafe {
+            self.proxy.DeleteInstance(
+                &BSTR::from(path),
+                WBEM_FLAG_RETURN_IMMEDIATELY,
+                None,
+                Some(&mut call),
+            )
+        }
+        .map_err(error)?;
+        let call = call.ok_or(UNCERTAIN)?;
+        blanket(&call, self.cred).map_err(|_| UNCERTAIN)?;
+        match unsafe { call.GetCallStatus(12000) } {
+            Ok(0) => Ok(0),
+            // Le travail a pu finir de s’imprimer entre la relecture et la demande.
+            Ok(code) if code as u32 == 0x80041002 => Ok(0),
+            Ok(code) => Err(error_code(code as u32)),
+            Err(_) => Err(UNCERTAIN.into()),
+        }
+    }
+}
+impl Cim for Session<'_> {
+    fn query(&self, wql: &str, limit: usize) -> Res<Vec<Row>> {
+        self.read(Space::Base, wql, limit)
+    }
+    fn query_in(&self, space: Space, wql: &str, limit: usize) -> Res<Vec<Row>> {
+        self.read(space, wql, limit)
+    }
     fn invoke(&self, method: Method<'_>) -> Res<u32> {
-        // Seuls le service WAPT et l’instance OS préalablement contrôlée
-        // sont accessibles. Aucun nom de classe ou de méthode fourni par la page.
+        // Seuls les services de la liste, l’instance OS et le travail d’impression
+        // relus juste avant sont accessibles. Aucun nom de classe ou de méthode fourni par la page.
+        let service = |s: Service| format!(r#"Win32_Service.Name="{}""#, s.name());
         let (path, verb, input) = match method {
-            Method::Start => (r#"Win32_Service.Name="waptservice""#, "StartService", None),
-            Method::Stop => (r#"Win32_Service.Name="waptservice""#, "StopService", None),
+            Method::Start => (
+                r#"Win32_Service.Name="waptservice""#.to_owned(),
+                "StartService",
+                None,
+            ),
+            Method::Stop => (
+                r#"Win32_Service.Name="waptservice""#.to_owned(),
+                "StopService",
+                None,
+            ),
+            Method::StartService(s) => (service(s), "StartService", None),
+            Method::StopService(s) => (service(s), "StopService", None),
+            Method::DropJob(relative) => {
+                if !super::printing::job_path(relative) {
+                    return Err("Travail d’impression non identifiable. Rien n’a été envoyé.".into());
+                }
+                return self.delete(relative);
+            }
+            Method::RefreshPolicies => {
+                let args = self.input("Win32_Process", "Create")?;
+                unsafe {
+                    args.Put(
+                        w!("CommandLine"),
+                        0,
+                        &VARIANT::from(BSTR::from("gpupdate.exe /target:computer")),
+                        0,
+                    )
+                }
+                .map_err(error)?;
+                ("Win32_Process".to_owned(), "Create", Some(args))
+            }
             Method::Restart(relative) => {
                 if !super::network::os_path(relative) {
                     return Err(
                         "Instance Windows non identifiable. Aucun redémarrage demandé.".into(),
                     );
                 }
-                let mut class = None;
-                let mut input = None;
+                let args = self.input("Win32_OperatingSystem", "Win32Shutdown")?;
                 unsafe {
-                    self.proxy
-                        .GetObject(
-                            &BSTR::from("Win32_OperatingSystem"),
-                            WBEM_GENERIC_FLAG_TYPE(0),
-                            None,
-                            Some(&mut class),
-                            None,
-                        )
-                        .map_err(error)?;
-                    class
-                        .ok_or(RESPONSE)?
-                        .GetMethod(w!("Win32Shutdown"), 0, &mut input, std::ptr::null_mut())
-                        .map_err(error)?;
-                    let args = input.ok_or(RESPONSE)?.SpawnInstance(0).map_err(error)?;
                     args.Put(w!("Flags"), 0, &VARIANT::from(6i32), 0)
                         .map_err(error)?;
                     args.Put(w!("Reserved"), 0, &VARIANT::from(0i32), 0)
                         .map_err(error)?;
-                    (relative, "Win32Shutdown", Some(args))
                 }
+                (relative.to_owned(), "Win32Shutdown", Some(args))
             }
         };
         let mut call = None;

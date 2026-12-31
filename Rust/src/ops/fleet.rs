@@ -166,7 +166,7 @@ fn row_for(c: &dyn Cim, name: &str, stop: Stop<'_>) -> Res<Value> {
             .flatten();
     if let Some((free, _, pct)) = disk {
         row["space"] = json!(format!("{drive} {free:.1} Gio libres ({pct:.1} %)"));
-        if free < 10. || pct < 10. {
+        if diagnostic::scarce(free, pct) {
             alerts.push("Espace libre inférieur à 10 Gio ou 10 %")
         }
     } else {

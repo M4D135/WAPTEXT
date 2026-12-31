@@ -6,16 +6,24 @@ use time::{format_description::well_known::Rfc3339, OffsetDateTime};
 
 const AMBIGUOUS: &str = "Relevé de session incomplet ou ambigu. Aucun compte associé.";
 
-fn valid_stamp(s: &str) -> bool {
-    // L'agent peut omettre la zone. La date reste affichée telle qu'elle a été lue.
+/// Date écrite par WAPT, en secondes depuis 1970. L’agent peut omettre la zone : l’heure est alors lue en UTC.
+pub(crate) fn moment(s: &str) -> Option<i64> {
+    if !s.is_ascii() {
+        return None;
+    }
     let normalized = match s.len() {
         10 => format!("{s}T00:00:00Z"),
         19..=35 => s.replacen(' ', "T", 1),
-        _ => return false,
+        _ => return None,
     };
     OffsetDateTime::parse(&normalized, &Rfc3339)
         .or_else(|_| OffsetDateTime::parse(&format!("{normalized}Z"), &Rfc3339))
-        .is_ok()
+        .ok()
+        .map(OffsetDateTime::unix_timestamp)
+}
+// La date reste affichée telle qu'elle a été lue.
+fn valid_stamp(s: &str) -> bool {
+    moment(s).is_some()
 }
 
 fn entry(account: &str, source: &str, stamp: &str) -> Option<Value> {

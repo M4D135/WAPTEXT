@@ -5,18 +5,31 @@ use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 use time::{Date, OffsetDateTime, UtcOffset};
 
+mod assist;
+mod cache;
+mod checkup;
+mod crashes;
 mod diagnostic;
 mod fleet;
 pub(crate) use fleet::only_local;
 mod hardware;
 pub(crate) use hardware::{hardware_request, record_dns};
 mod network;
+mod policies;
+mod printing;
+mod profiles;
+mod protection;
 mod scm;
+mod series;
+mod services;
+mod sessions;
+mod shutdown;
 #[cfg(windows)]
 pub(crate) fn local_wapt_binary() -> Option<String> {
     scm::local_binary()
 }
 mod support;
+mod trust;
 
 pub(crate) fn service_status(remote: Option<&str>) -> Res<Value> {
     let remote = remote.map(validate).transpose()?;
@@ -40,6 +53,7 @@ const STOPPED: &str = "Contrôle interrompu.";
 const WINDOWS: &str = "Cette fonction nécessite Windows.";
 const UNCERTAIN: &str =
     "Windows n’a pas confirmé le résultat. Vérifiez le poste avant toute nouvelle demande.";
+const NO_SPACE: &str = "Espace de noms WMI indisponible sur ce poste.";
 const DASH: &str = "—";
 const GIB: f64 = 1073741824.;
 
@@ -185,7 +199,53 @@ fn allow_local(action: &str) -> bool {
             | "Journaux"
             | "OpenLogs"
             | "Share"
+            | "Services"
+            | "PrintJobs"
+            | "Protection"
+            | "Policies"
+            | "QuickCheck"
+            | "Profiles"
+            | "Crashes"
+            | "Sessions"
+            | "Trust"
+            | "Admins"
     )
+}
+/// Interfaces Windows appelées sous l’identité du compte choisi, sans connexion WMI.
+/// `Directory::support` ouvre ce contexte pour cette seule liste.
+pub(crate) const DIRECT: [&str; 7] = [
+    "Sessions",
+    "SessionMessage",
+    "CloseSession",
+    "Trust",
+    "Admins",
+    "PlanRestart",
+    "CancelRestart",
+];
+/// Ces demandes tournent dans un fil qui porte l’identité du compte choisi.
+pub(crate) fn impersonated(action: &str) -> bool {
+    DIRECT.contains(&action) || action == "SeriesSessions"
+}
+#[cfg(windows)]
+fn direct(action: &str, v: &Value, name: &str, local: bool, stop: Stop<'_>) -> Res<Value> {
+    // Nom, domaine et nature du poste relus avant toute lecture et avant tout geste.
+    let domain = scm::joined(name)?;
+    check(stop)?;
+    let desk = || sessions::native::Remote::open(if local { "" } else { name });
+    match action {
+        "Sessions" => sessions::read(&desk()),
+        "SessionMessage" => sessions::tell(&desk(), &v["key"], v["text"].as_str().unwrap_or(""), stop),
+        "CloseSession" => sessions::close(&desk(), &v["key"], stop, Duration::from_millis(500)),
+        "Trust" => Ok(trust::native::trust(name, &domain)),
+        "Admins" => trust::native::admins(name),
+        "PlanRestart" => shutdown::announce(&shutdown::native::Remote::new(name), name, v, stop),
+        "CancelRestart" => shutdown::cancel(&shutdown::native::Remote::new(name), name),
+        _ => Err("Outil inconnu.".into()),
+    }
+}
+#[cfg(not(windows))]
+fn direct(_: &str, _: &Value, _: &str, _: bool, _: Stop<'_>) -> Res<Value> {
+    Err(WINDOWS.into())
 }
 fn checked_target(action: &str, name: &str, local: &[String]) -> Res<(String, bool)> {
     let profile = crate::enterprise::active();
@@ -309,6 +369,26 @@ fn dmtf(s: &str) -> Option<OffsetDateTime> {
     Some(t.assume_offset(offset))
 }
 
+/// Valeur de clé d’un chemin d’objet WMI, « Classe.Clé="valeur" », sans rien d’autre autour.
+fn instance(path: &str, key: &str) -> Option<String> {
+    let (found, value) = path.split_once('=')?;
+    if !found.eq_ignore_ascii_case(key) || path.len() > 2048 {
+        return None;
+    }
+    let value = value.strip_prefix('"')?.strip_suffix('"')?;
+    let mut out = String::new();
+    let mut chars = value.chars();
+    while let Some(c) = chars.next() {
+        out.push(match c {
+            '\\' => chars.next().filter(|c| matches!(c, '\\' | '"'))?,
+            '"' => return None,
+            c if c.is_control() => return None,
+            c => c,
+        });
+    }
+    (!out.is_empty()).then_some(out)
+}
+
 #[derive(Default, Debug)]
 struct Row(BTreeMap<String, String>);
 impl Row {
@@ -347,14 +427,88 @@ impl Row {
         ))
     }
 }
+/// Espaces de noms WMI lus par les outils. Liste fermée : la page n’en fournit jamais.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Space {
+    Base,
+    Defender,
+    Encryption,
+    Firewall,
+    Terminal,
+    Policies,
+}
+impl Space {
+    #[cfg_attr(not(windows), allow(dead_code))]
+    const fn path(self) -> &'static str {
+        match self {
+            Self::Base => r"root\cimv2",
+            Self::Defender => r"root\Microsoft\Windows\Defender",
+            Self::Encryption => r"root\cimv2\Security\MicrosoftVolumeEncryption",
+            Self::Firewall => r"root\StandardCimv2",
+            Self::Terminal => r"root\cimv2\TerminalServices",
+            Self::Policies => r"root\rsop\computer",
+        }
+    }
+}
+/// Services Windows que la console sait relancer, en plus de celui de WAPT.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Service {
+    Spooler,
+    Update,
+    Transfer,
+    Orchestrator,
+    Clock,
+}
+impl Service {
+    const ALL: [Self; 5] = [
+        Self::Spooler,
+        Self::Update,
+        Self::Transfer,
+        Self::Orchestrator,
+        Self::Clock,
+    ];
+    const fn name(self) -> &'static str {
+        match self {
+            Self::Spooler => "Spooler",
+            Self::Update => "wuauserv",
+            Self::Transfer => "BITS",
+            Self::Orchestrator => "UsoSvc",
+            Self::Clock => "W32Time",
+        }
+    }
+    const fn title(self) -> &'static str {
+        match self {
+            Self::Spooler => "Impression",
+            Self::Update => "Windows Update",
+            Self::Transfer => "Transfert en arrière-plan",
+            Self::Orchestrator => "Orchestrateur de mises à jour",
+            Self::Clock => "Horloge Windows",
+        }
+    }
+    fn parse(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|s| s.name() == name)
+    }
+}
 #[derive(Copy, Clone, PartialEq, Debug)]
 enum Method<'a> {
     Start,
     Stop,
     Restart(&'a str),
+    StartService(Service),
+    StopService(Service),
+    /// Chemin d’un travail d’impression relu juste avant. Le document est perdu.
+    DropJob(&'a str),
+    /// « gpupdate /target:computer », sans /force : la commande est écrite dans le code.
+    RefreshPolicies,
 }
 trait Cim {
     fn query(&self, wql: &str, limit: usize) -> Res<Vec<Row>>;
+    fn query_in(&self, space: Space, wql: &str, limit: usize) -> Res<Vec<Row>> {
+        match space {
+            Space::Base => self.query(wql, limit),
+            _ => Err(NO_SPACE.into()),
+        }
+    }
     fn invoke(&self, method: Method<'_>) -> Res<u32>;
     fn one(&self, wql: &str) -> Res<Row> {
         let mut rows = self.query(wql, 2)?;
@@ -420,7 +574,8 @@ fn with_session<T>(
 pub fn run(v: &Value, cred: Cred<'_>, stop: Stop<'_>, progress: Progress<'_>) -> Res<Value> {
     let field = |k: &str| v[k].as_str().unwrap_or("");
     let action = field("action");
-    let (name, local) = if action == "Fleet" {
+    let many = action == "Fleet" || action == "PingBatch" || series::ACTIONS.contains(&action);
+    let (name, local) = if many {
         (String::new(), false)
     } else {
         checked_target(action, field("target"), &local_names())?
@@ -434,6 +589,12 @@ pub fn run(v: &Value, cred: Cred<'_>, stop: Stop<'_>, progress: Progress<'_>) ->
     if action == "Fleet" {
         return fleet::run(field("text"), cred, stop, progress);
     }
+    if series::ACTIONS.contains(&action) {
+        return series::run(action, v, cred, stop, progress);
+    }
+    if action == "PingBatch" {
+        return network::sweep(v, stop, progress);
+    }
     check(stop)?;
     match action {
         "Ping" | "Network" => {
@@ -446,6 +607,18 @@ pub fn run(v: &Value, cred: Cred<'_>, stop: Stop<'_>, progress: Progress<'_>) ->
         "Cache" | "OpenCache" | "Journaux" | "OpenLogs" => {
             support::remote_files(&name, cred, action, v["wxq"] == true, stop)
         }
+        "PurgeCache" => support::purge(&name, cred, &v["seen"], stop),
+        "RemoteAssist" | "RemoteDesktop" => assist::open(action, &name),
+        "QuickCheck" => {
+            let first = checkup::ping(&name, local);
+            check(stop)?;
+            let target = if local { "." } else { &name };
+            let read = with_session(target, cred, stop, false, |c| {
+                let (os, pc) = identity(c, target)?;
+                checkup::read(c, &os, &pc, stop)
+            });
+            checkup::result(first, read)
+        }
         "Restart" => network::restart(&name, cred, v["follow"] == true, stop, progress),
         "LiveHardware" if !local && name.contains('.') => {
             status(progress, "Lecture WMI du poste sélectionné…", "", true, &[]);
@@ -453,15 +626,29 @@ pub fn run(v: &Value, cred: Cred<'_>, stop: Stop<'_>, progress: Progress<'_>) ->
                 hardware::read(c, &name, v, stop)
             })
         }
+        _ if DIRECT.contains(&action) => direct(action, v, &name, local, stop),
         "Diagnostic" if !diagnostic::known(field("kind")) => {
             Err("Type de diagnostic inconnu.".into())
         }
-        "Diagnostic" | "StartService" | "RestartService" => {
+        "Diagnostic" | "StartService" | "RestartService" | "Services" | "ChangeService"
+        | "PrintJobs" | "DropPrintJob" | "Protection" | "Policies" | "RefreshPolicies"
+        | "Profiles" | "Crashes" => {
             with_session(if local { "." } else { &name }, cred, stop, false, |c| {
                 let (os, pc) = identity(c, if local { "." } else { &name })?;
                 check(stop)?;
                 match action {
                     "Diagnostic" => diagnostic::run(c, &os, &pc, field("kind")),
+                    "Services" => services::read(c),
+                    "ChangeService" => services::act(c, v, stop),
+                    "PrintJobs" => printing::read(c),
+                    "Protection" => protection::read(c, &os, stop),
+                    "Profiles" => profiles::read(c),
+                    "Crashes" => crashes::read(c),
+                    "Policies" => policies::read(c, stop),
+                    "RefreshPolicies" => policies::refresh(c, stop, Duration::from_secs(5)),
+                    "DropPrintJob" => {
+                        printing::drop_job(c, &v["key"], stop, Duration::from_secs(1))
+                    }
                     _ => support::modify(c, action, stop),
                 }
             })
@@ -513,6 +700,25 @@ mod tests {
         assert!(domain_in_scope("foo.EXAMPLE.net", "EXAMPLE.NET", true));
         assert!(!domain_in_scope("fooexample.net", "example.net", true));
         assert!(!domain_in_scope("", "", true));
+    }
+    #[test]
+    fn les_gestes_directs_gardent_le_controle_de_la_cible() {
+        let local = ["PC-T".into()];
+        let ask = |action: &str, target: &str| checked_in(action, target, &local, "example.net", false);
+        for action in DIRECT {
+            assert_eq!(ask(action, "PC-R.example.net"), Ok(("PC-R.example.net".into(), false)), "{action}");
+            for foreign in ["PC-R.example.org", "PC-R.branch.example.net", "", "10.0.0.5", "PC-R\\x"] {
+                assert!(ask(action, foreign).is_err(), "{action} {foreign}");
+            }
+            assert!(checked_in(action, "PC-R", &local, "", false).is_err(), "{action}");
+        }
+        // Lire son propre poste est permis. Le redémarrer, y fermer une session ou lui écrire, non.
+        for action in ["Sessions", "Trust", "Admins", "Services", "PrintJobs", "Protection", "Policies"] {
+            assert_eq!(ask(action, "PC-T"), Ok(("PC-T".into(), true)), "{action}");
+        }
+        for action in ["SessionMessage", "CloseSession", "PlanRestart", "CancelRestart", "ChangeService", "DropPrintJob", "RefreshPolicies"] {
+            assert_eq!(ask(action, "PC-T"), Err(LOCAL.into()), "{action}");
+        }
     }
     #[test]
     fn target() {
