@@ -203,6 +203,15 @@ impl<'a> Controller<'a> {
         if action == "Studio" && v["module"].as_str() != Some(string(&v["module"])) {
             return Err("Nom de module invalide.".into());
         }
+        if matches!(action.as_str(), "Api" | "Admin") {
+            if v["op"] == "TestServer" && self.off("serverTest") {
+                return Err("Fonction désactivée dans la configuration.".into());
+            }
+            // Le réglage décide des serveurs à lister, jamais la demande reçue.
+            if matches!(string(&v["op"]), "probe" | "DiscoverTLS") {
+                v["servers"] = json!(!self.off("serverList"));
+            }
+        }
         if action == "Studio"
             && v["module"] == "Terrain"
             && v["form"].get("background").is_some()
@@ -1524,6 +1533,44 @@ mod tests {
             droits(0o600);
         }
         assert_eq!(demande(&mut host, json!({"action":"Admin","op":"Acl"}))["ok"], true);
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn le_test_et_la_liste_des_serveurs_se_coupent_dans_rust() {
+        if crate::master::dossier_portable(
+            "controller::tests::le_test_et_la_liste_des_serveurs_se_coupent_dans_rust",
+            r#"{"format":"WAPTEXT-Master-2"}"#,
+        )
+        .is_none()
+        {
+            return;
+        }
+        crate::profile::save("https://alpha.exemple.invalid", "").unwrap();
+        let mut host = Controller::new(Path::new("."), Launch::default());
+        demande(&mut host, json!({"action":"Init"}));
+        let probe = json!({"action":"Api","op":"probe"});
+        let search = json!({"action":"Admin","op":"DiscoverTLS"});
+        for v in [&probe, &search] {
+            let r = demande(&mut host, v.clone());
+            assert_eq!(r["servers"]["list"][0]["source"], "Profil WAPTEXT", "{r}");
+        }
+        // Une page modifiée ne réactive rien en ajoutant elle-même le champ.
+        host.disabled = json!(["serverList", "serverTest"]);
+        for mut forged in [probe, search] {
+            forged["servers"] = json!(true);
+            let r = demande(&mut host, forged);
+            assert!(r.get("servers").is_none(), "{r}");
+        }
+        let server = crate::http::recette::Recette::new(vec![]);
+        let test = json!({"action":"Admin","op":"TestServer","server":server.origin,"certificate":""});
+        let refused = demande(&mut host, test.clone());
+        assert_eq!(refused["error"], "Fonction désactivée dans la configuration.");
+        assert_eq!(refused["ok"], false);
+        host.disabled = json!([]);
+        assert_eq!(demande(&mut host, test)["ok"], true);
+        // Une seule demande est partie : celle de la fonction active.
+        assert_eq!(server.requests().len(), 1);
     }
 
     #[test]
