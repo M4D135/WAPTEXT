@@ -75,6 +75,7 @@
   ['Parc','inspect','Détail des indicateurs','.sv-expand'],
   ['Parc','slides','Présentations et projection','#sv-present','ExportPresentation'],
   ['Parc','windows','Bilan Windows','#viewWindows,#desktopChecks,[data-command=fleet],#toFleet,#fleetStart','Fleet ExportFleet'],
+  ['Parc','exitFolder','Dossier de sortie d’un poste','[data-command=exitFolder]'],
   ['Parc','compare','Comparaison des postes','#machineCompare,[data-command=compareSite],[data-command=compareTwins]'],
   ['Parc','tableLayout','Choix des colonnes et groupement des postes','#machineLayout,#machineLayoutPanel,#machineColumnSetup,#machineColumnHide'],
   ['Parc','tableExport','Export CSV des tableaux','#machineExport,#ntExportSave','ExportTable'],

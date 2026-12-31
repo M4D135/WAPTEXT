@@ -254,6 +254,8 @@ impl Session {
                 "operatingSystem",
                 "userAccountControl",
                 "whenChanged",
+                // La date seule. Le mot de passe géré ne se demande jamais ici.
+                "msLAPS-PasswordExpirationTime",
                 "memberOf;range=0-499",
             ],
             true,
@@ -268,6 +270,7 @@ impl Session {
                     os: e.get("operatingSystem")?,
                     flags: e.get("userAccountControl")?,
                     modified: e.get("whenChanged")?,
+                    laps: e.get("msLAPS-PasswordExpirationTime")?,
                     groups: e.card_groups(),
                 })
             },

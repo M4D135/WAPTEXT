@@ -169,7 +169,7 @@
  let wanted=true;
  function switchMode(raw){
   const has=Object.keys(tree).length>0;
-  raw=has&&(raw||!inventory);$('ivSummary').disabled=!inventory;
+  raw=has&&(raw||!inventory);$('ivSummary').disabled=!inventory;$('ivSummary').dataset.why=has&&!inventory?'Ce relevé n’a pas de synthèse.':'';
   $('ivProperties').disabled=!has;
   setChoice('ivProperties','ivSummary',!raw);
   treeRoot.hidden=$('ivTools').hidden=!raw;
@@ -284,11 +284,15 @@
   return port>0||protocol||edition?[port>0?'Port '+port:'Port –',protocol||'Protocole –',edition||'Édition –'].join(' · '):''
  }
  // La file vue par le serveur, sans nouvelle lecture. Un compteur manquant ne vaut pas zéro : la file entière est « Non lue ».
+ const COUNTS=[['running_tasks_count','En cours'],['pending_install_count','À installer'],['pending_remove_count','À retirer'],['pending_upgrade_count','À mettre à jour'],['errors_count','Erreurs']];
+ const queued=data=>{
+  const w=data?.tree?.wapt||{};
+  return !!data&&data.queue?.state!=='incomplete'&&w.pending_install_complete!==false&&COUNTS.every(([k])=>Number.isInteger(w[k])&&w[k]>=0)?{running:w.running_tasks_count,pending:w.pending_install_count+w.pending_remove_count+w.pending_upgrade_count,errors:w.errors_count}:null
+ };
  function queueCard(w){
-  const counts=[['running_tasks_count','En cours'],['pending_install_count','À installer'],['pending_remove_count','À retirer'],['pending_upgrade_count','À mettre à jour'],['errors_count','Erreurs']];
-  const full=!!last&&last.queue?.state!=='incomplete'&&w.pending_install_complete!==false&&counts.every(([k])=>Number.isInteger(w[k])&&w[k]>=0),n=box('iv-key',box('',el('span','','File WAPT')));
+  const full=!!queued(last),n=box('iv-key',box('',el('span','','File WAPT')));
   n.id='ivQueue';
-  if(full)for(const [k,label] of counts){const item=el('strong','',label+' ');item.append(el('b',k==='errors_count'&&w[k]?'iv-late':'',fmt(w[k])));n.firstChild.append(item)}
+  if(full)for(const [k,label] of COUNTS){const item=el('strong','',label+' ');item.append(el('b',k==='errors_count'&&w[k]?'iv-late':'',fmt(w[k])));n.firstChild.append(item)}
   else n.firstChild.append(el('strong','',last?'Non lue':'–'));
   const stamp=w.status_updated_on||w.last_operation_on;
   if(full&&stamp)n.firstChild.append(el('small','','État du '+date(stamp)));
@@ -377,9 +381,9 @@
  });
  window.addEventListener('wxClear',changed);
  window.wxInventory={
-  visit,changed,read,share:shareText,masked,wait:()=>clearTimeout(scheduled),
+  visit,changed,read,share:shareText,masked,queued,wait:()=>clearTimeout(scheduled),
   // Relevé lu pour le poste affiché, ou null. Les lecteurs y sont déjà triés et contrôlés.
-  data:()=>last&&{at:last.inventory,tree,drives:drives(tree.host_metrics),boot:tree.host_metrics?.last_bootup_time||null}
+  data:()=>last&&{at:last.inventory,tree,queue:queued(last),drives:drives(tree.host_metrics),boot:tree.host_metrics?.last_bootup_time||null}
  };
  window.addEventListener('wxFiche',()=>{if(page==='Inventaire')update()});
  changed()

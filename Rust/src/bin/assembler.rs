@@ -70,6 +70,8 @@ const MODULES: &[&str] = &[
     "garanties",
     "comparer",
     "comparaison",
+    "sortie",
+    "dossier",
     "remplacer",
     "remplacement",
     "qualite",
