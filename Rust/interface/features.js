@@ -56,6 +56,7 @@
   ['Parc','names','Import de noms et listes','#machineImport,#machineList','Convert ImportList'],
   // L’effacement de ce qui est gardé reste possible une fois la fonction coupée.
   ['Parc','keepFleet','Relevé du parc gardé sur ce PC','#wxGarder,.kp-offer','KeptFleet Api.kept'],
+  ['Parc','recheck','Retrouver les postes cochés après une actualisation','#wxRetour'],
   ['Parc','map','Carte des sites','[data-map-tool=map]'],
   ['Parc','mapOnline','Plan IGN et photos aériennes en ligne','.geo-background','Studio.background'],
   ['Déploiement','waves','Planification des vagues','#machineWaves,#waveBuild','Waves'],

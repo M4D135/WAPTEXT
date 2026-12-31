@@ -72,7 +72,25 @@
   const reason=report.reasons.get(h);
   return reason?labels[reason]+(reason==='shared'&&report.groups.size>1?' · groupe '+report.groups.get(key(h)):''):''
  }
- window.wxUuid={audit,banner,describe,labels};
+ // Suivre des fiches d’un relevé au suivant. Une identité absente, invalide ou partagée,
+ // avant comme après, viserait peut-être un autre poste : elle ne se suit pas.
+ const named=h=>String(h?.name||h?.fqdn||'').trim();
+ function trace(data,hosts){
+  const {reasons}=audit(data);
+  return hosts.map(h=>({id:key(h),name:named(h),site:String(h.businessSite??h.site??'').trim(),reason:reasons.get(h)||''}))
+ }
+ function follow(traces,data){
+  const {reasons}=audit(data),known=new Map(traces.map(t=>[t.id,[]])),short=s=>s.toLowerCase().split('.')[0],names=new Set();
+  for(const h of data.hosts)if(h&&typeof h==='object'){known.get(key(h))?.push(h);names.add(short(named(h)))}
+  return traces.map(t=>{
+   const now=t.reason==='missing'||t.reason==='invalid'?[]:known.get(t.id),name=named(now[0]);
+   const twice=t.reason==='shared'||now.length>1||reasons.get(now[0])==='shared',unsafe=t.reason||reasons.get(now[0]);
+   // Un même identifiant sous un autre nom peut désigner un clone, et l’inverse un agent réinstallé.
+   const state=twice?'shared':unsafe||!t.name||now.length&&!name?'unsafe':now.length&&short(name)===short(t.name)?'found':now.length||names.has(short(t.name))?'changed':'gone';
+   return {...t,state,now,host:twice||unsafe||!now.length?null:now[0]}
+  })
+ }
+ window.wxUuid={audit,banner,describe,labels,trace,follow};
  document.head.append(el('style','',[
   '.uuid-alert{display:flex;flex-wrap:wrap;align-items:center;gap:3px 12px;max-width:100%;font-size:12px}',
   '.uuid-alert button.link{min-height:26px;padding:2px 6px;white-space:normal;font-size:12px;text-align:left}',
@@ -710,7 +728,7 @@
    if(back)queueMicrotask(back);
    snapshot=data;
    if(q.op==='connect'&&reportDirectory&&window.wxFeatures?.can('reports')!==false)emit('wxReportsPending');
-   hide('homeLinks',true);badge();emit('wxData',snapshot);targetChanged();
+   hide('homeLinks',true);badge();window.wxRetour?.hold();emit('wxData',snapshot);targetChanged();
    // Lu avant le dernier échec : plus récent que l’écran, mais toujours à relire.
    if(data.stale)suspend(data.stale);
   }
