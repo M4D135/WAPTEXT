@@ -304,6 +304,10 @@ pub(super) fn load(reader: &mut Reader<'_>, uid: &str) -> Data {
         let mut item =
             json!({"name":name,"version":release,"status":status,"date":installed,"audit":audit});
         if let Some(raw) = row["install_output"].as_str() {
+            // La cause se lit dans le journal entier, avant filtrage. Seule sa clé sort.
+            if status == "ERROR" {
+                item["cause"] = super::causes::cause(raw).unwrap_or(Value::Null);
+            }
             if let Some(out) = output(raw, name, release, &mut budget) {
                 item["installOutput"] = out;
             } else if !raw.is_empty() && (budget < MAX_LINE || raw.len() > MAX_INPUT) {
@@ -489,7 +493,7 @@ mod tests {
         assert_eq!(
             response["packages"],
             json!([
-                {"name":"demo","version":"1","date":"2026-10-12","status":"ERROR","audit":""},
+                {"name":"demo","version":"1","date":"2026-10-12","status":"ERROR","audit":"","cause":null},
                 {"name":"b","version":"","date":"","status":"","audit":""}
             ])
         );

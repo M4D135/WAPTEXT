@@ -1,0 +1,101 @@
+;(()=>{
+ 'use strict';
+ // « Ce qui cloche » sur un poste, à partir de données déjà lues. Aucun score : chaque constat
+ // nomme sa valeur, sa source et sa date, et mène à l’écran qui permet d’agir.
+ const HOUR=3600000,DAY=24*HOUR,GIB=1024**3;
+ const clean=v=>typeof v==='string'||typeof v==='number'?String(v).trim():'';
+ const fold=v=>clean(v).normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().replace(/\s+/g,' ');
+ const time=v=>typeof v==='number'?(Number.isFinite(v)?v:null):v?(n=>Number.isFinite(n)?n:null)(window.wxFormat?window.wxFormat.instant(v)?.time??NaN:Date.parse(v)):null;
+ const number=n=>n.toLocaleString('fr-FR',{maximumFractionDigits:1});
+ const several=(n,word)=>number(n)+' '+word+(n<2?'':'s');
+ const when=(now,t)=>{const h=Math.floor((now-t)/HOUR);return h<1?'il y a moins d’une heure':h<48?'il y a '+several(h,'heure'):'il y a '+several(Math.floor(h/24),'jour')};
+ const lists={
+  bad:['error','erreur','failed','failure','echec'],warn:['warning','avertissement'],late:['to-upgrade','a mettre a jour','mise a jour'],
+  busy:['running','pending','init','in-progress','en cours','en attente','upgrading','installing'],ok:['ok','up-to-date','a jour']
+ };
+ const status=v=>{const s=fold(v).replace(/_/g,'-');return Object.keys(lists).find(k=>lists[k].includes(s))||''};
+ // Segment par segment : 2.6.1.9 est plus ancienne que 2.6.1.17765.
+ function order(a,b){
+  const read=v=>/^\d{1,9}(?:\.\d{1,9}){1,5}$/.test(clean(v))?clean(v).split('.').map(Number):null,x=read(a),y=read(b);
+  if(!x||!y)return null;
+  for(let i=0;i<Math.max(x.length,y.length);i++)if((x[i]||0)!==(y[i]||0))return (x[i]||0)<(y[i]||0)?-1:1;
+  return 0
+ }
+ const system=drives=>(Array.isArray(drives)?drives:[]).find(d=>d?.system===true)||(Array.isArray(drives)?drives:[]).find(d=>/^c:?$/i.test(clean(d?.name)))||null;
+
+ function list({host,card=null,extended=null,updates=null,reference='',now=Date.now()}){
+  const h=host||{},wapt='Relevé WAPT',wide='Relevé étendu',ad='Active Directory',wu='Windows Update';
+  const contact=time(h.contact),inventory=time(h.inventory),seen=contact===null?null:now-contact;
+  const online=h.reachable===true||['joignable','ok','true','online','connected'].includes(fold(h.reachable));
+  const offline=h.reachable===false||['hors ligne','injoignable','false','offline','disconnected','unreachable'].includes(fold(h.reachable));
+  const checks=[],go=(label,view)=>({label,view});
+  // « needed » : sans cette valeur, on ne peut pas dire que le poste va bien.
+  const add=(key,title,state,value,source,at=null,link=null,needed=true)=>checks.push(Object.freeze({key,title,state,value,source,at,go:link,needed}));
+
+  if(!clean(h.uuid)||h.uuidIssue)add('identity','Identité','bad','UUID à vérifier',wapt,null,go('Voir dans Postes','Postes'));
+  else add('identity','Identité','ok','UUID unique',wapt);
+
+  const state=status(h.status),queue=go('Ouvrir la file','tracking');
+  if(state==='bad')add('status','État WAPT','bad','Erreur',wapt,contact,queue);
+  else if(state==='warn')add('status','État WAPT','warn','Avertissement',wapt,contact,queue);
+  else if(state==='late')add('status','État WAPT','warn','À mettre à jour',wapt,contact,queue);
+  else if(state==='busy')add('status','État WAPT','info','En cours ou en attente',wapt,contact,queue);
+  else if(state==='ok')add('status','État WAPT','ok','À jour',wapt,contact);
+  else add('status','État WAPT','unknown',clean(h.status)?'Code non reconnu : '+clean(h.status):'Inconnu',wapt,null,queue);
+
+  const ping=go('Vérifier la connexion','Ping');
+  if(contact===null)add('contact','Dernier contact','unknown','Inconnu',wapt,null,ping);
+  else if(seen<-10*60000)add('contact','Dernier contact','warn','Date dans le futur',wapt,contact,ping);
+  else add('contact','Dernier contact',seen<=DAY?'ok':seen<=30*DAY?'info':seen<=90*DAY?'warn':'bad',when(now,contact),wapt,contact,seen<=DAY?null:ping);
+  // Hors ligne n’est pas une anomalie : un portable éteint l’est aussi.
+  add('reachable','Connexion',online?'ok':offline?'info':'unknown',online?'Joignable':offline?'Hors ligne':'Inconnue',wapt,contact,online?null:ping,false);
+
+  const audit=status(h.audit),look=go('Ouvrir l’inventaire','Inventaire');
+  if(audit==='bad')add('audit','Audit','bad','Erreur',wapt,null,look);
+  else if(audit==='warn'||audit==='late')add('audit','Audit','warn','Avertissement',wapt,null,look);
+  else if(audit==='ok')add('audit','Audit','ok','Conforme',wapt);
+  else add('audit','Audit','unknown',clean(h.audit)?'Code non reconnu : '+clean(h.audit):'Aucun audit reçu',wapt,null,look,false);
+
+  if(inventory===null)add('inventory','Inventaire','unknown','Jamais reçu',wapt,null,look);
+  else if(seen!==null&&seen<=DAY&&now-inventory>DAY)add('inventory','Inventaire','warn','Contact récent, inventaire '+when(now,inventory).replace('il y a ','vieux de '),wapt,inventory,look);
+  else add('inventory','Inventaire','ok',when(now,inventory),wapt,inventory);
+
+  const cmp=order(h.version,reference);
+  if(cmp===null)add('agent','Agent WAPT','unknown',clean(h.version)||'Version inconnue',wapt,null,null,!clean(h.version));
+  else if(cmp<0)add('agent','Agent WAPT','warn',clean(h.version)+', la référence est '+clean(reference),wapt,null,go('Client WAPT','ClientWapt'));
+  else add('agent','Agent WAPT','ok',clean(h.version),wapt);
+
+  const measured=time(extended?.measured),disk=system(extended?.drives);
+  if(!disk||!(disk.size>0)||typeof disk.free!=='number')add('disk','Disque système','unknown',extended?'Non mesuré':'Relevé étendu non demandé',wide,measured,null,false);
+  else{
+   const share=100*disk.free/disk.size,free=disk.free/GIB;
+   add('disk','Disque système',share<3||free<2?'bad':share<10||free<10?'warn':'ok',number(free)+' Gio libres sur '+number(disk.size/GIB)+' ('+number(share)+' %)',wide,measured,share<10||free<10?look:null)
+  }
+  const boot=time(extended?.boot),restart=go('Préparer un redémarrage','Reboot');
+  if(updates?.reboot===true)add('boot','Redémarrage','warn','Attendu par Windows Update',wu,boot,restart);
+  else if(boot===null)add('boot','Redémarrage','unknown',extended?'Date inconnue':'Relevé étendu non demandé',wide,measured,null,false);
+  else add('boot','Redémarrage',now-boot>30*DAY?'warn':'ok','Dernier démarrage '+when(now,boot),wide,boot,now-boot>30*DAY?restart:null);
+
+  if(updates&&Number.isFinite(updates.pending))add('updates','Correctifs Windows',updates.pending>0?'warn':'ok',updates.pending>0?several(updates.pending,'correctif')+' en attente':'Aucun en attente',wu,null,updates.pending>0?look:null);
+
+  const compare=[];
+  if(card){
+   const read=time(card.at),open=go('Ouvrir la fiche','Annuaire');
+   if(card.Enabled===false)add('directory','Compte ordinateur',online||seen!==null&&seen<7*DAY?'bad':'info','Désactivé dans l’annuaire'+(online?' alors que le poste répond':''),ad,read,open);
+   else if(card.Enabled===true)add('directory','Compte ordinateur','ok','Actif dans l’annuaire',ad,read);
+   else add('directory','Compte ordinateur','unknown','État non lu',ad,read,open,false);
+   const row=(key,title,a,b,norm)=>compare.push({key,title,wapt:clean(a)||'–',ad:clean(b)||'–',same:clean(a)&&clean(b)?norm(a)===norm(b):null});
+   const short=v=>fold(v).split('.')[0].replace(/\$$/,'');
+   // La virgule échappée d’un nom d’unité n’est pas un séparateur : l’échappement est gardé.
+   const unit=v=>fold(v).replace(/\s*(?<!\\),\s*/g,',').replace(/^cn=(?:\\.|[^,\\])*,(?=(ou|cn|dc)=)/,'');
+   const os=v=>fold(v).replace(/^microsoft /,'').replace(/\bprofessionnel\b|\bprofessional\b/,'pro').replace(/\bentreprise\b/,'enterprise').replace(/\bfamille\b/,'home');
+   row('name','Nom',h.name||h.fqdn,card.Name||card.DNS,short);
+   row('unit','Unité',h.ou,card.DN,unit);
+   row('system','Système',h.os,card.OS,os)
+  }
+  const rank={bad:0,warn:1,unknown:2};
+  const findings=checks.filter(c=>c.state in rank&&(c.state!=='unknown'||c.needed)).map((c,i)=>[c,i]).sort((a,b)=>rank[a[0].state]-rank[b[0].state]||a[1]-b[1]).map(([c])=>c);
+  return {findings,checks,compare}
+ }
+ window.wxConstats=Object.freeze({list,order,system})
+})();
