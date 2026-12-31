@@ -35,7 +35,7 @@
    warranty:window.wxGaranties?.known(h,serial),note:!window.wxCarnet?.loaded()?undefined:(n=>n&&{label:window.wxCarnet.label(n.label),text:n.text})(window.wxCarnet.of('host',h.uuid))})
  };
 
- const dialog=id('Dialog',el('dialog')),title=id('Title',el('h2')),said=id('Said',el('small')),sheet=id('Sheet',el('div')),told=id('Told',el('small'));
+ const dialog=id('Dialog',el('dialog')),NAME='Dossier de sortie',title=id('Title',el('h2','',NAME)),said=id('Said',el('small')),sheet=id('Sheet',el('div')),told=id('Told',el('small'));
  dialog.setAttribute('aria-labelledby','soTitle');dialog.setAttribute('aria-describedby','soSaid');for(const n of [said,told])n.setAttribute('role','status');
  sheet.tabIndex=0;sheet.setAttribute('role','region');sheet.setAttribute('aria-label','Données du poste');
  const stockRead=id('Stock',run('Lire l’inventaire','inventory',()=>readStock())),cardRead=id('Card',run('Lire l’annuaire','tree',()=>readCard()));cardRead.dataset.view='Annuaire';
@@ -46,7 +46,7 @@
  dialog.append(box('dialog-content stack',box('between',box('fill',title,said),run('Fermer','close',()=>dialog.close())),el('small','','Lecture seule. Vérifiez chaque ligne, puis passez à votre procédure de retrait. Rien ne se supprime depuis ce dossier.'),
   box('actions',stockRead,cardRead),sheet,box('between',box('fill',el('small','',S.PRIVATE+'.'),told),save)));
  document.body.append(dialog);
- dialog.addEventListener('close',()=>{if(!dialog.open){sheet.replaceChildren();title.textContent=said.textContent=told.textContent=''}});
+ dialog.addEventListener('close',()=>{if(!dialog.open){sheet.replaceChildren();title.textContent=NAME;said.textContent=told.textContent=''}});
  function forget(){file=null;if(dialog.open)dialog.close()}
 
  function read(key,start,take){

@@ -36,7 +36,8 @@
   epoch++;book=null;why='';bySerial.clear();target=plan=null;
   for(const d of [dialog,imported])if(d.open)d.close();
   for(const n of [serial,bought,end,supplier,note,search])n.value='';
-  for(const n of [title,state,sheet,list,importSaid,importMore,importSheet])n.replaceChildren();
+  title.textContent='Garantie';importTitle.textContent='Garanties d’un fichier';
+  for(const n of [state,sheet,list,importSaid,importMore,importSheet])n.replaceChildren();
   changed()
  }
  function load(){
@@ -122,7 +123,7 @@
  let target=null,opened='',step=1;
  const dialog=id('Dialog',el('dialog'));dialog.setAttribute('aria-labelledby','waTitle');
  const input=(key,type='text',max=0)=>{const n=id(key,el('input'));n.type=type;if(max)n.maxLength=max;n.autocomplete='off';if(type==='date'){n.min='1990-01-01';n.max='2100-12-31'}return n};
- const title=id('Title',el('h2')),serial=input('Serial','text',80),bought=input('Bought','date'),end=input('End','date'),supplier=input('Supplier','text',120),note=input('Note','text',240);
+ const title=id('Title',el('h2','','Garantie')),serial=input('Serial','text',80),bought=input('Bought','date'),end=input('End','date'),supplier=input('Supplier','text',120),note=input('Note','text',240);
  const state=id('Said',el('p'));state.setAttribute('role','status');
  const field=(name,node)=>{const n=el('label','field');n.append(el('span','',name),node);return n};
  const uuidLine=id('Uuid',el('small'));
@@ -238,7 +239,7 @@
  // --- Import CSV : Rust relit chaque ligne, puis n’applique que ce qui a été montré
  let plan=null;
  const imported=id('Import',el('dialog'));imported.setAttribute('aria-labelledby','waImportTitle');
- const importTitle=id('ImportTitle',el('h2')),importSaid=id('ImportSaid',el('p')),list=id('Errors',el('ul')),importSheet=box('wa-sheet'),importMore=el('small');importSaid.setAttribute('role','status');importSheet.tabIndex=0;importSheet.setAttribute('role','region');importSheet.setAttribute('aria-label','Aperçu des premières lignes');
+ const importTitle=id('ImportTitle',el('h2','','Garanties d’un fichier')),importSaid=id('ImportSaid',el('p')),list=id('Errors',el('ul')),importSheet=box('wa-sheet'),importMore=el('small');importSaid.setAttribute('role','status');importSheet.tabIndex=0;importSheet.setAttribute('role','region');importSheet.setAttribute('aria-label','Aperçu des premières lignes');
  const apply=id('Apply',run('Enregistrer','ok',()=>{
   const {token,added,updated}=plan;apply.disabled=true;importSaid.textContent='Enregistrement…';
   ask({op:'apply',token},(error,data)=>{

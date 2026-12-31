@@ -307,7 +307,7 @@
   for(const v of [...seen].filter(v=>v.length>4).sort((a,b)=>b.length-a.length))out=out.replace(new RegExp(v.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'gi'),'–');
   return {text:out,count:seen.size}
  }
- const copying=el('dialog'),copyTitle=el('h2'),hush=el('input'),hushed=el('label','check'),view=el('pre'),copyNote=el('p');
+ const copying=el('dialog'),copyTitle=el('h2','','Copier'),hush=el('input'),hushed=el('label','check'),view=el('pre'),copyNote=el('p');
  copying.id='ivCopy';copyTitle.id='ivCopyTitle';copying.setAttribute('aria-labelledby','ivCopyTitle');hush.type='checkbox';hush.id='ivMask';view.id='ivCopyText';view.tabIndex=0;view.setAttribute('role','region');view.setAttribute('aria-label','Texte à copier');copyNote.setAttribute('role','status');
  hushed.append(hush,el('span','','Masquer les numéros de série'));
  const doCopy=button('Copier','copy','gradient',()=>{if(!locked()){const text=view.dataset.text;copying.close();send('Copy',{text})}});doCopy.id='ivCopySend';
