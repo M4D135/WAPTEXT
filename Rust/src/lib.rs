@@ -16,6 +16,7 @@ mod diagnostics;
 mod directory;
 mod domenia;
 mod enterprise;
+mod garde;
 mod http;
 mod imaging;
 mod insights;
@@ -270,7 +271,7 @@ fn route(raw: &str) -> Route {
         | "CopyLaps" | "Fleet" | "Names" | "Network" | "Ping" | "Service" | "StartService"
         | "RestartService" | "Cache" | "Journaux" | "OpenLogs" | "OpenCache" | "Share" | "Laps"
         | "FindOU" | "Move" | "FindName" | "Rename" | "Restart" | "Diagnostic" | "Decision"
-        | "ResetLaps" | "DirectoryCard" | "Studio" => (),
+        | "ResetLaps" | "DirectoryCard" | "Studio" | "ReadOnly" | "Mask" => (),
         _ => return reject(op, "Action indisponible."),
     }
     Route::Native(v)

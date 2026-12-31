@@ -14,6 +14,8 @@ pub(super) struct Report {
     facts: Vec<(&'static str, String)>,
     steps: Vec<&'static str>,
     checked: Instant,
+    // Écran masqué ou lecture seule. Les constats restent, la suite est à refaire.
+    closed: bool,
     // Comparaison locale uniquement. Les liens ne figurent ni dans le
     // formulaire, ni dans le fichier de diagnostic.
     evidence: Value,
@@ -29,6 +31,7 @@ impl Report {
             facts: vec![("Objet", name.to_owned()), ("GUID relu", id.to_owned())],
             steps: vec![],
             checked: Instant::now(),
+            closed: false,
             evidence: Value::Null,
             ready: false,
             removable: false,
@@ -40,7 +43,15 @@ impl Report {
     }
 
     fn current(&self) -> bool {
-        self.ready && self.checked.elapsed() < Duration::from_secs(120)
+        self.ready && !self.closed && self.checked.elapsed() < Duration::from_secs(120)
+    }
+
+    /// Rend vrai si une suite pouvait encore être préparée depuis ce dossier.
+    pub(super) fn disarm(&mut self) -> bool {
+        let armed = self.current() || self.removable;
+        self.closed = true;
+        self.removable = false;
+        armed
     }
 
     fn export(&self) -> String {

@@ -1412,7 +1412,7 @@ const displayState=(()=>{
  let saved={},writing=null,queued=null;
  const render=detail=>window.dispatchEvent(new CustomEvent('wxPrefs',{detail}));
  function restore(style){
-  saved={theme:'system',pane:'none',charts:null,disabled:[],...style};
+  saved={theme:'system',pane:'none',charts:null,disabled:[],mask:0,...style};
   render(saved)
  }
  function submit(style){
@@ -1449,7 +1449,7 @@ window.wxSaveStyle=displayState.submit;
 // Le contexte reste dans la page et reçoit le numéro de la demande. Il permet au
 // résultat de rejoindre la vue et le travail qui l’attendent.
 function send(action,params={},context={}){
- if(locked()||window.wxFeatures?.allow(action,params)===false)return false;
+ if(locked()||window.wxFeatures?.allow(action,params)===false||window.wxGarde?.allow(action,params)===false)return false;
  if(!bridge){notice('Ouvrez WAPTEXT depuis le lanceur Windows pour utiliser les outils.','warn');return false}
  const lane=laneOf(action,params),rid=context.rid=++lastRid;
  const request={rid,action,op:str(params.op||params.form?.op),lane,page,context,focus:document.activeElement,stopping:false};
@@ -2763,10 +2763,14 @@ function progress(data,rid){
 }
 
 function receive(event){
- const response=event.data||{},action=response.action,data=response.data||{},rid=response.rid;
+ const response=event.data||{},data=response.data||{},rid=response.rid;
  if(rid!=null)numbered=true;
+ // Le masquage a pu annuler la question dans Rust avant l’arrivée de ce refus. L’opération est close, sans effet.
+ const action=response.action==='Decision'&&!decision&&pending||response.action;
  if(['Inspect','AtelierCopy','AtelierSave'].includes(action))return;
  if(action==='SaveStyle'){displayState.result(response);return}
+ // Le masquage n’attend pas son tour. Sa réponse peut croiser celle d’une commande.
+ if(action==='Mask'){window.wxGarde?.result(action,response);return}
  if(action==='Confirmation'){
   if(rid!=null&&rid!==exclusive?.rid)return;
   const verbs={Studio:'Confirmer l’action dans Active Directory',Move:'Déplacer le poste',Rename:'Renommer le poste',Restart:'Redémarrer le poste',StartService:'Démarrer le service',RestartService:'Redémarrer le service'};
@@ -2816,6 +2820,7 @@ function deliver(action,response,data,asked){
   asked.away=false;asked.context.drop?.(asked);
   notice(asked.label+' · La cible a changé pendant la lecture. Résultat écarté.','warn');return
  }
+ if(action==='ReadOnly'){try{window.wxGarde?.result(action,response)}finally{sync()}return}
  if(action==='RepairHost'){try{window.wxRepair?.result(response)}finally{sync()}return}
  if(action==='Studio'){try{studioView.result(response,asked)}finally{sync();studioView.restoreNavigation()}return}
  if(action==='Waves'){sync();waveView.answer(response);return}

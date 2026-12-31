@@ -294,7 +294,7 @@ pub(crate) fn is_portable_pin(p: &Value, owner: Option<&Value>) -> bool {
 fn portable(profile: &Value, owner: Option<&Value>, parts: Choices) -> Value {
     let mut out = json!({"format":FORMAT,"version":1});
     if parts.display {
-        out["display"] = profile["style"].clone()
+        out["display"] = without_read_only(profile["style"].clone())
     }
     if parts.filters {
         out["filters"]=Value::Array(rows(profile,"views").iter().filter(|v|view_portable(v)).map(|v|{
@@ -480,11 +480,23 @@ fn decode(source: &str, owner: Option<&Value>) -> Data {
 // Un profil antérieur aux interrupteurs ne se prononce pas sur leur état.
 // Une liste vide explicite, en revanche, réactive toutes les fonctions.
 pub(crate) fn preserve_switches(current: &Value, next: &mut Value) {
-    if next.is_object() && next.get("disabled").is_none() {
-        if let Some(ids) = current.get("disabled") {
-            next["disabled"] = ids.clone();
+    if !next.is_object() {
+        return;
+    }
+    for key in ["disabled", "readOnly", "mask"] {
+        if next.get(key).is_none() {
+            if let Some(value) = current.get(key) {
+                next[key] = value.clone();
+            }
         }
     }
+}
+// La lecture seule est un état de ce poste. Un fichier ne la pose ni ne la lève.
+fn without_read_only(mut style: Value) -> Value {
+    if let Some(map) = style.as_object_mut() {
+        map.remove("readOnly");
+    }
+    style
 }
 
 fn combine(current: &Value, imported: &Value, owner: Option<&Value>, choices: Choices) -> Data {
@@ -500,7 +512,7 @@ fn combine(current: &Value, imported: &Value, owner: Option<&Value>, choices: Ch
     }
     let mut used = false;
     if choices.display && !imported["style"].is_null() {
-        next["style"] = imported["style"].clone();
+        next["style"] = without_read_only(imported["style"].clone());
         preserve_switches(&current["style"], &mut next["style"]);
         used = true
     }
@@ -561,7 +573,15 @@ fn preset(input: &Value, current: &Value, owner: Option<&Value>) -> Data {
 fn defaults(current: &Value, owner: Option<&Value>, choices: Choices) -> Data {
     let mut next = current.clone();
     if choices.display {
-        next["style"] = json!({"theme":"system","pane":"none","disabled":[]})
+        let mut style = json!({"theme":"system","pane":"none","disabled":[]});
+        if current["style"]["readOnly"] == true {
+            style["readOnly"] = json!(true)
+        }
+        // Un délai réglé revient à zéro, et l’aperçu le montre.
+        if current["style"].get("mask").is_some() {
+            style["mask"] = json!(0)
+        }
+        next["style"] = style
     }
     if choices.filters {
         next["views"] = json!([])
@@ -600,6 +620,10 @@ pub struct State {
     changed: bool,
 }
 impl State {
+    /// L’aperçu à confirmer est à refaire.
+    pub(crate) fn cancel(&mut self) -> bool {
+        self.pending.take().is_some()
+    }
     pub fn run(&mut self, input: &Value, owner: Option<&Value>) -> Data {
         let op = text(input, "op");
         let account = identity(owner);
@@ -741,6 +765,13 @@ fn summary(v: &Value) -> String {
                 let _ = write!(out, " · {count} fonctions désactivées");
             }
         }
+    }
+    match s["mask"].as_u64() {
+        Some(0) => out.push_str(" · Sans masquage automatique"),
+        Some(minutes) => {
+            let _ = write!(out, " · Masquage après {minutes} minutes");
+        }
+        None => (),
     }
     out
 }
@@ -1221,6 +1252,22 @@ mod tests {
             .is_err());
     }
 
+    #[test]
+    fn un_export_emporte_le_delai_mais_pas_la_lecture_seule() {
+        let mut current = profile();
+        current["style"]["readOnly"] = json!(true);
+        current["style"]["mask"] = json!(15);
+        let file = portable(&current, Some(&account()), all());
+        assert!(file["display"].get("readOnly").is_none());
+        assert_eq!(file["display"]["mask"], 15);
+        assert!(summary(&current).contains("Masquage après 15 minutes"));
+        // L’import ne pose pas la lecture seule sur l’autre poste.
+        let owner = account();
+        let read = decode(&file.to_string(), Some(&owner)).unwrap();
+        let next = combine(&profile(), &read, Some(&owner), all()).unwrap();
+        assert!(next["style"].get("readOnly").is_none());
+        assert_eq!(next["style"]["mask"], 15);
+    }
     #[test]
     fn un_refus_d_ecriture_garde_l_apercu_des_reglages() {
         let Some(dossier) = crate::master::dossier_portable(

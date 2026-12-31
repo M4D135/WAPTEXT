@@ -200,6 +200,13 @@ impl Session {
         self.pending = None;
         self.campaign = None;
     }
+    /// Envoi, droits et WADS prêts à confirmer. La simulation du panier et
+    /// l’avancement de la campagne restent lisibles.
+    pub(crate) fn cancel_plans(&mut self) {
+        self.pending = None;
+        self.permissions.cancel();
+        self.imaging.cancel();
+    }
 
     fn check(&self) -> Result<(), String> {
         if self.seal.is_empty() || profile::snapshot()? != self.seal {
@@ -987,6 +994,25 @@ mod tests {
         assert!(s.check_direct(&plan("autre").preview()).is_ok());
         receipts::review(&keys, &mut [campaign::State::Verified]).unwrap();
         assert!(s.check_direct(&preview).is_ok());
+    }
+    #[test]
+    fn masquer_annule_l_envoi_prepare_et_garde_la_campagne() {
+        let id = "11111111-2222-4333-a111-123456789012";
+        let hosts = [json!({"uuid":id,"name":"pc-test","fqdn":"pc-test.example.invalid"})];
+        let request = json!({"revision":1,"indices":[0],"pilot":1,"size":50,"online":false,"mode":"order","packages":["outil"]});
+        let mut s = Session {
+            campaign: Campaign::create(&request, &hosts, 1, "active".into(), || {
+                Ok(vec![json!({"package":"outil","version":"1-1"})])
+            })
+            .ok(),
+            ..Default::default()
+        };
+        let plan = deploy::plan(&json!({"op":"audit","uuids":[id]}), &hosts).unwrap();
+        let shown = s.preview(plan, false).unwrap();
+        s.cancel_plans();
+        let answer = json!({"token":shown["token"],"answer":shown["question"]});
+        assert!(Pending::take(&mut s.pending, &answer).is_err());
+        assert!(s.campaign.is_some());
     }
     /// Une campagne de trois postes, un client WAPT fictif et ses réponses.
     /// Rend l’étape relue, la même étape reconstruite et l’accord d’un envoi direct.

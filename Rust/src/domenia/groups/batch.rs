@@ -101,6 +101,16 @@ impl LinkBatch {
         self.items.iter().any(|v| v.step == Step::Uncertain)
     }
 
+    /// Le lien relu redevient un brouillon. Les autres gardent leur résultat.
+    pub(in crate::domenia) fn unready(&mut self) -> bool {
+        let mut changed = false;
+        for item in self.items.iter_mut().filter(|v| v.step == Step::Ready) {
+            item.set(Step::Draft);
+            changed = true;
+        }
+        changed
+    }
+
     fn push(&mut self, request: Value) -> Result<(), String> {
         if self.items.len() >= LIMIT {
             return Err(format!(

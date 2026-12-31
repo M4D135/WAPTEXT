@@ -1,5 +1,6 @@
 'use strict';
-// Les onze scénarios AD de docs/ANNUAIRE.md, joués au clic dans la vraie page.
+// Les onze scénarios AD de docs/ANNUAIRE.md, joués au clic dans la vraie page,
+// puis la lecture seule et le masquage de l’écran sur une écriture préparée.
 // Le contrôleur Rust livré répond depuis un processus d’essai. Seuls l’annuaire
 // et Windows sont fictifs. L’état final se relit toujours hors de la console.
 const {spawn,spawnSync}=require('node:child_process');
@@ -591,8 +592,99 @@ const scenarios={
   assert.doesNotMatch(await s.lire('.ad-health'),/srv-demo1.wxdemo.local NTDS/i);
   assert.deepEqual(await s.banc({op:'controleurs'}),etats);
   assert.deepEqual(await s.ecritures(),[]);
+ },
+
+ // Le refus vient de Rust, même pour un message envoyé sans passer par la page.
+ async lectureSeule(s){
+  const {page}=s,cible=compte('Dominique Essai'),plan=s.app.locator('details.ad-accountHarden');
+  const interrupteur=page.locator('#wxReadOnly'),bandeau=page.locator('#wxReadOnlyBar');
+  const direct=message=>page.evaluate(message=>new Promise(fini=>{
+   chrome.webview.addEventListener('message',({data})=>{if(data.action===message.action)fini([data.ok,data.error])});
+   chrome.webview.postMessage(message)
+  }),message);
+  const preparer=async()=>{
+   await s.fiche(['Utilisateurs','Accueil'],'Dominique Essai');
+   await s.deplier('Options de sécurité du compte');
+   await plan.getByLabel('Interdire la délégation du compte').check();await s.clic(s.op('prepareAccountHarden'));
+   assert.equal(await s.app.locator('.ad-edit-plan').count(),1)
+  };
+  await preparer();
+  const avant=await s.photo();
+  await interrupteur.click();await bandeau.waitFor();
+  // L’aperçu prêt à envoyer disparaît de l’écran ouvert. La fiche reste.
+  await page.waitForFunction(()=>!wxBusy()&&!document.querySelector('.ad-edit-plan'));
+  assert.match(await s.app.innerText(),/Dominique Essai/);
+  assert.match(await s.lire(bandeau),/Lecture seule activée.*Choix valable jusqu’à la fermeture de cette fenêtre/);
+  await s.vue('lecture-seule');
+  await s.deplier('Options de sécurité du compte');
+  const verifier=await s.montrer(s.op('prepareAccountHarden')),recus=()=>page.evaluate(()=>window.recus);
+  assert.equal(await verifier.getAttribute('aria-disabled'),'true');
+  const nombre=await recus();await verifier.click({force:true});
+  assert.equal(await s.statut(),'Lecture seule activée. Rien n’a été envoyé.');assert.equal(await recus(),nombre);
+  const annuaire=form=>({action:'Studio',module:'Annuaire',form,revision:0,selected:[]});
+  for(const message of [annuaire({op:'accountHarden'}),annuaire({op:'prepareAccountHarden',hardenDelegate:'1'}),annuaire({op:'directoryEdit'}),annuaire({op:'accountDisable'}),
+   annuaire({op:'ouCreate'}),annuaire({op:'groupMove'}),annuaire({op:'leafDelete'}),annuaire({op:'operation-inconnue'}),{action:'Studio',module:'Entreprise',form:{op:'confirm'}},
+   {action:'Restart',target:'P990001AA123001'},{action:'RestartService',target:'P990001AA123001'},{action:'Move'},{action:'Rename'},{action:'Share',target:'P990001AA123001'},
+   {action:'Admin',op:'Deploy'},{action:'Admin',op:'DeployConfirm'},{action:'Admin',op:'PermissionsApply'},{action:'Admin',op:'ImagingConfirm'},{action:'Admin',op:'SetupTLS'},
+   {action:'SignWapt'},{action:'ApplyMenu'},{action:'SaveAccount'}])
+   assert.deepEqual(await direct(message),[false,'Lecture seule activée. Rien n’a été envoyé.'],JSON.stringify(message));
+  assert.deepEqual(ecarts(avant,await s.photo()),[]);assert.deepEqual(await s.ecritures(),[]);
+  // Les lectures ciblées et les autres fiches restent accessibles.
+  await s.fiche(['Utilisateurs','Accueil'],'Camille Exemple');
+  await s.deplier('Relire un champ technique');await s.app.locator('.ad-field-read select').selectOption('employeeID');
+  await s.clic('Relire la valeur');assert.match(await s.lire('.ad-read-result'),/employeeID/i);
+  await s.clic('Lire les groupes imbriqués');assert.match(await s.bloc('Groupes imbriqués ·'),/Groupe principal/);
+  // Un clic et une confirmation rendent la main. L’ancien aperçu n’est pas revenu.
+  await bandeau.getByRole('button',{name:'Désactiver'}).click();await dialogue(s,'Désactiver la lecture seule');
+  assert.equal(await bandeau.count(),0);
+  assert.match((await direct(annuaire({op:'accountHarden'})))[1],/Préparez|Relisez|aperçu/i);assert.deepEqual(await s.ecritures(),[]);
+  await preparer();await s.question(s.op('accountHarden'));
+  assert.match(await s.accepter(),/Modification vérifiée sur le contrôleur d’écriture/);
+  assert.deepEqual(ecarts(avant,await s.photo()),['CN=Dominique Essai userAccountControl']);assert.equal((await s.ecritures()).length,1);
+  assert.notDeepEqual(await s.constat(cible,'userAccountControl'),[])
+ },
+
+ // Masquer annule la question dans Rust. Reprendre demande un nouvel aperçu.
+ async masque(s){
+  const {page}=s,plan=s.app.locator('details.ad-accountHarden'),rideau=page.locator('#wxMask');
+  const masquer=async()=>{await page.keyboard.press('Control+Shift+M');await rideau.waitFor();await page.waitForTimeout(550)};
+  const reprendre=async()=>{await page.keyboard.press('Enter');await rideau.waitFor({state:'hidden'});await page.waitForFunction(()=>!wxBusy())};
+  const preparer=async()=>{
+   await s.deplier('Options de sécurité du compte');
+   await plan.getByLabel('Interdire la délégation du compte').check();await s.clic(s.op('prepareAccountHarden'))
+  };
+  await s.fiche(['Utilisateurs','Accueil'],'Dominique Essai');
+  const avant=await s.photo();
+  // Une valeur relue part, la fiche et ses lectures restent.
+  await s.deplier('Relire un champ technique');await s.app.locator('.ad-field-read select').selectOption('employeeID');await s.clic('Relire la valeur');
+  assert.equal(await s.app.locator('.ad-read-result').count(),1);
+  await masquer();assert.equal(await s.app.locator('.ad-read-result').count(),0);await reprendre();
+  assert.match(await s.app.innerText(),/Dominique Essai/);
+  // Question ouverte, case cochée : rien ne part et l’aperçu est à refaire.
+  await preparer();await s.question(s.op('accountHarden'));await page.locator('#confirmReviewed').check();
+  await masquer();assert.equal(await page.evaluate(()=>document.querySelector('#confirmDialog').open),false);
+  await page.waitForFunction(()=>!wxBusy()&&!document.querySelector('.ad-edit-plan'));
+  await reprendre();assert.match(await s.statut(),/Le masquage a annulé la demande en attente/);
+  assert.equal(await s.op('accountHarden').count(),0);assert.match(await s.app.innerText(),/Dominique Essai/);
+  // Question demandée juste avant le masquage. Personne ne la lit, elle se ferme.
+  await preparer();await (await s.montrer(s.op('accountHarden'))).click();await masquer();
+  await page.waitForFunction(()=>!wxBusy()&&!document.querySelector('.ad-edit-plan'));
+  assert.equal(await page.evaluate(()=>document.querySelector('#confirmDialog').open),false);
+  await reprendre();assert.match(await s.statut(),/Le masquage a annulé la demande en attente/);
+  assert.deepEqual(ecarts(avant,await s.photo()),[]);assert.deepEqual(await s.ecritures(),[]);
+  // Un envoi accepté juste avant le masquage aboutit une seule fois.
+  await preparer();await s.question(s.op('accountHarden'));await page.locator('#confirmReviewed').check();
+  await page.locator('#confirmGroupInput').fill(await page.locator('#confirmGroupId').textContent());
+  await page.locator('#approve').click();await masquer();await page.waitForFunction(()=>!wxBusy());await reprendre();
+  assert.match(await s.statut(),/Modification vérifiée sur le contrôleur d’écriture/);
+  assert.deepEqual(ecarts(avant,await s.photo()),['CN=Dominique Essai userAccountControl']);assert.equal((await s.ecritures()).length,1);
  }
 };
+// Une question simple de la page, sans lecture à cocher ni nom à recopier.
+async function dialogue(s,titre){
+ const n=s.page.locator('#confirmDialog');await n.waitFor();assert((await n.innerText()).includes(titre));
+ await s.apres(()=>n.locator('#approve').click())
+}
 
 (async()=>{
  const choix=(process.env.WX_SCENARIO||Object.keys(scenarios).join()).split(','),nombre=choix.length;

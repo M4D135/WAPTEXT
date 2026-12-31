@@ -4,10 +4,10 @@
 use super::*;
 use crate::directory::system;
 
-struct Geste {
-    operation: &'static str,
+pub(super) struct Geste {
+    pub(super) operation: &'static str,
     /// Prépare le geste jusqu’à sa confirmation. Rend l’objet surveillé.
-    preparer: fn(&mut Console) -> String,
+    pub(super) preparer: fn(&mut Console) -> String,
 }
 
 fn plan(c: &mut Console, dn: String, form: Value) -> String {
@@ -42,7 +42,7 @@ fn camille() -> String {
     accueil("Camille Exemple")
 }
 
-const GESTES: &[Geste] = &[
+pub(super) const GESTES: &[Geste] = &[
     Geste {
         operation: "accountDisable",
         preparer: |c| plan(c, camille(), json!({"op":"prepareAccountDisable"})),

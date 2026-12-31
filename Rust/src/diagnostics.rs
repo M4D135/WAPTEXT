@@ -64,6 +64,7 @@ const PHASES: &[&str] = &[
     "support",
     "inspector",
     "studio",
+    "readonly",
 ];
 const STATES: &[&str] = &[
     "start",
@@ -92,6 +93,8 @@ const STATES: &[&str] = &[
     "sso",
     "native_wapt",
     "manual",
+    "on",
+    "off",
 ];
 const ACTIVE: &str = "WAPTEXT.log";
 const OLD: &str = "WAPTEXT.1.log";

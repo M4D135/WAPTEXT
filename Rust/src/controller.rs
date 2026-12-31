@@ -136,6 +136,8 @@ pub struct Controller<'a> {
     disabled: Value,
     /// L’état de l’annuaire est chez une lecture en tâche de fond.
     prete: bool,
+    // État de cette fenêtre. Il vaut même si son enregistrement a échoué.
+    read_only: bool,
 }
 impl<'a> Controller<'a> {
     pub fn new(root: &'a Path, args: Launch) -> Self {
@@ -153,6 +155,7 @@ impl<'a> Controller<'a> {
             started: false,
             disabled: Value::Null,
             prete: false,
+            read_only: false,
         }
     }
     pub fn expire(&mut self) {
@@ -201,6 +204,8 @@ impl<'a> Controller<'a> {
             result[key] = p[key].take();
         }
         self.disabled = result["style"]["disabled"].clone();
+        self.read_only = result["style"]["readOnly"] == true;
+        self.mark(&mut result["style"]);
         // Les restrictions du fichier refusé ne s’appliquent pas. Le dire dès l’ouverture.
         if crate::master::refused() {
             result["masterRefused"] = json!(crate::master::summary());
@@ -215,6 +220,59 @@ impl<'a> Controller<'a> {
         result["ip"] = json!(self.initial.1);
         result["local"] = json!(std::env::var("COMPUTERNAME").unwrap_or_default());
         Ok(result)
+    }
+    /// Refus central de la lecture seule. Il précède la préparation, la
+    /// confirmation et l’exécution, quel que soit l’écran qui demande.
+    fn guard(&self, v: &Value) -> Result<(), String> {
+        if self.read_only && !crate::garde::permitted(v) {
+            diagnostics::event("readonly", "refused", 0, None);
+            return Err(crate::garde::REFUSED.into());
+        }
+        Ok(())
+    }
+    /// La page affiche l’état réel de la fenêtre, pas la valeur enregistrée.
+    fn mark(&self, style: &mut Value) {
+        if style.is_object() {
+            style["readOnly"] = json!(self.read_only);
+        }
+    }
+    /// L’effet est immédiat. Un enregistrement refusé est signalé, sans empêcher
+    /// de protéger la fenêtre ni de rendre la main en cas d’urgence.
+    fn set_read_only(&mut self, v: &Value) -> Data {
+        let on = v["on"].as_bool().ok_or("Choix de lecture seule absent.")?;
+        // Couper la fonction retire l’interrupteur, jamais une protection active.
+        if on && self.off("readOnly") {
+            return Err("Fonction désactivée dans la configuration.".into());
+        }
+        let refresh = if on { self.cancel_plans() } else { vec![] };
+        if self.read_only != on {
+            self.read_only = on;
+            diagnostics::event("readonly", if on { "on" } else { "off" }, 0, None);
+        }
+        let mut result = json!({"on":on,"refresh":refresh});
+        if let Err(e) = prefs::save_read_only(on) {
+            result["warning"] = json!(format!(
+                "Choix valable jusqu’à la fermeture de cette fenêtre. {e}"
+            ));
+        }
+        Ok(result)
+    }
+    /// Écran couvert. Les lectures et la sélection restent, les secrets non.
+    fn mask(&mut self) -> Data {
+        if self.off("mask") {
+            return Err("Fonction désactivée dans la configuration.".into());
+        }
+        let refresh = self.cancel_plans();
+        self.directory.clear_plans();
+        Ok(json!({"refresh":refresh}))
+    }
+    /// Rien de ce qui attendait une confirmation ne reste envoyable. Rend les
+    /// écrans composés par Rust à redessiner.
+    fn cancel_plans(&mut self) -> Vec<&'static str> {
+        self.pending = None;
+        self.directory.cancel_plan();
+        self.session.cancel_plans();
+        self.studio.cancel_plans()
     }
     fn review(&mut self, v: &mut Value) -> Result<Option<Value>, String> {
         let action = string(&v["action"]).to_owned();
@@ -466,6 +524,15 @@ impl<'a> Controller<'a> {
         if !self.started && action != "Init" {
             return response(&action, Err("Initialisez la fenêtre.".into()));
         }
+        // Ces deux demandes passent devant une confirmation ouverte et l’annulent.
+        match action.as_str() {
+            "ReadOnly" => return response(&action, self.set_read_only(&v)),
+            "Mask" => return response(&action, self.mask()),
+            _ => (),
+        }
+        if let Err(e) = self.guard(&v) {
+            return response(&action, Err(e));
+        }
         let mut recovery = None;
         if action == "Decision" {
             let Some(mut p) = self.pending.take() else {
@@ -481,6 +548,11 @@ impl<'a> Controller<'a> {
                     }
                     return response(&action, Err(e));
                 }
+            }
+            // La demande confirmée repasse par le refus central.
+            if let Err(e) = self.guard(&v) {
+                self.cancel_plans();
+                return response(&action, Err(e));
             }
         } else {
             if self.pending.is_some() {
@@ -717,6 +789,7 @@ impl<'a> Controller<'a> {
                 // interrupteurs que SaveStyle. Rust et la page suivent ensemble.
                 if result["prefs"]["style"].is_object() {
                     self.disabled = result["prefs"]["style"]["disabled"].clone();
+                    self.mark(&mut result["prefs"]["style"]);
                 }
                 // Le référentiel reste natif. Seuls les champs de site modifiés
                 // repartent vers les mêmes lignes, sans remplacer le relevé ou les lots.
@@ -811,9 +884,13 @@ impl<'a> Controller<'a> {
             }
             "SavePins" => prefs::save_pins(v, &self.session.identity()?),
             "SaveViews" => prefs::save_views(v),
+            "SaveStyle" if v["style"].get("mask").is_some() && self.off("mask") => {
+                Err("Fonction désactivée dans la configuration.".into())
+            }
             "SaveStyle" => {
-                let saved = prefs::save_style(v)?;
+                let mut saved = prefs::save_style(v)?;
                 self.disabled = saved["style"]["disabled"].clone();
+                self.mark(&mut saved["style"]);
                 Ok(saved)
             }
             "CopyLaps" | "Laps" | "ResetLaps" | "Names" | "UseAccount" | "DeleteAccount"
@@ -927,6 +1004,8 @@ impl<'a> Controller<'a> {
         }
     }
 }
+#[cfg(test)]
+mod garde;
 #[cfg(test)]
 mod tests {
     use super::*;

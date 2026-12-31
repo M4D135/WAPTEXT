@@ -37,6 +37,17 @@ impl Selection {
         self.series.is_some()
     }
 
+    /// Le compte relu redevient à relire. La série garde sa place et son suivi.
+    pub(super) fn unready(&mut self) -> bool {
+        let steps = self.series.iter_mut().flat_map(|s| &mut s.items);
+        let mut changed = false;
+        for (_, step) in steps.filter(|(_, step)| *step == Step::Ready) {
+            *step = Step::Pending;
+            changed = true;
+        }
+        changed
+    }
+
     pub(super) fn reloaded(&self, list: &Reading) -> Self {
         let ids: BTreeSet<_> = list
             .rows
