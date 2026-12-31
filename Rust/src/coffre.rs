@@ -64,6 +64,7 @@ impl Usage {
             Self::Reprise => "Dernière vue ouverte",
             Self::Carnet => "Notes, étiquettes et rappels",
             Self::Garanties => "Garanties",
+            Self::Console => "Commandes de la console",
         }
     }
 }

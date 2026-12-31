@@ -14,16 +14,16 @@
  };
  const input=(value,max=64)=>{const n=el('input');n.value=value;n.maxLength=max;n.autocomplete='off';return n};
  const clean=v=>String(v??'').replace(/[\x00-\x1f\x7f]/g,' ').trim();
- const num=v=>v==null?'—':v.toLocaleString('fr-FR',{maximumFractionDigits:2});
+ const num=v=>v==null?'–':v.toLocaleString('fr-FR',{maximumFractionDigits:2});
  const percentFormat=new Intl.NumberFormat('fr-FR',{style:'percent',maximumFractionDigits:1});
- const pct=(n,total)=>!total?'—':n>0&&n/total<.0005?'< 0,1 %':percentFormat.format(n/total);
+ const pct=(n,total)=>!total?'–':n>0&&n/total<.0005?'< 0,1 %':percentFormat.format(n/total);
  const paint=window.wxPalette,palette=['#245bda','#089385','#8456d6','#dd7516','#c23967','#4669a7','#59952a','#078cbe'];
  // Teinte d’une mesure seule. Un état garde celle qu’il a dans les répartitions.
  const slots={error:4,upgrade:3,online:1,offline:2,auditError:4};
  const types={number:'Chiffre clé',bar:'Barres',ring:'Anneau',column:'Colonnes',line:'Courbe',table:'Tableau'};
  const sizes={compact:'Quart',normal:'Moitié',wide:'Pleine largeur'};
- const series={total:'Postes',error:'Erreurs',upgrade:'Mises à jour',online:'Joignables',offline:'Hors ligne',audit:'Audits en erreur'};
- const fieldNames={total:'Postes du parc',online:'Joignables',offline:'Hors ligne',error:'En erreur',upgrade:'À mettre à jour',stale:'Contact ancien',undated:'Sans date de contact',anomaly:'Anomalies',auditError:'Audits en erreur',unassigned:'Sans site métier',untagged:'Sans version d’agent'};
+ // Les noms du Tableau de bord. Une mesure garde le même mot d’un écran à l’autre.
+ const fieldNames=dash.names,series=window.wxPanorama.mesures;
  const templates={
   overview:['Vue d’ensemble',['total','online','error','upgrade','status','reach','site','agent']],
   coverage:['Implantation',['total','unassigned','stale','undated','site','serviceCode','siteIssue','siteOrigin']],
@@ -136,7 +136,7 @@
   if(metrics){notice('Les indicateurs de l’annuaire sont déjà en cours de lecture.');return}
   readMetrics({family,revision:snap.revision}).then(data=>{
    if(!data)return;
-   if(snap!==owner||demo){notice('Indicateurs de l’annuaire · Le relevé a changé pendant la lecture. Actualisez-les.','warn');return}
+   if(snap!==owner||demo){notice('Indicateurs de l’annuaire · Le relevé a changé pendant la lecture. Relisez-les.','warn');return}
    loadMetrics(data.supervisionBridge);notice(data.message,'ok');
    // Le détail ouvert se ferme quand le tableau est redessiné. Attendre la fin de sa lecture.
    if(inspector)inspector.addEventListener('close',refresh,{once:true});else refresh()
@@ -224,11 +224,8 @@
   const rest=points.slice(n);
   return [...points.slice(0,n),{label:'Autres ('+num(rest.length)+')',value:rest.reduce((v,r)=>v+r.value,0),hosts:rest.flatMap(r=>r.hosts),rest:true}]
  }
- // Catégories visibles d’un widget, à l’écran comme dans un fichier.
- function displayed(w){
-  const points=w.points||w.rows,n=w.limit||6;
-  return w.type==='line'?points.slice(-n):w.raw||w.type==='table'?points.slice(0,n):cap(points,n)
- }
+ // Ce qu’un widget montre : la fin d’une courbe, le début d’un tableau, sinon le reste réuni sur une ligne.
+ const brief=(points,w,n)=>w.type==='line'?points.slice(-n):w.raw||w.type==='table'?points.slice(0,n):cap(points,n);
  // Une épingle sans correspondance de poste fiable ne devient jamais une cible.
  function pinData(w,set,scoped){
   const item=window.wxPins.supervision().find(r=>'pin-'+r.pin.id===w.metric);
@@ -265,10 +262,10 @@
    }else{
     const item=bridgeItem(m);
     if(!item||item.at==null||item.value==null){
-     base.missing=isAd?'Actualisez ce widget dans Annuaire → Espace local → Supervision AD.':'Relevez cette sonde dans Annuaire → Espace local → Sondes.'
+     base.missing=isAd?'Relisez ce widget dans Annuaire → Espace local → Supervision AD.':'Relevez cette sonde dans Annuaire → Espace local → Sondes.'
     }else{
      const expired=Number.isFinite(item.expiresAt)&&now>=item.expiresAt*1000;
-     const fresh=expired?'Expiré · à actualiser':'Valide · '+num(item.ttlMinutes||60)+' min';
+     const fresh=expired?'Expiré · à relire':'Valide · '+num(item.ttlMinutes||60)+' min';
      base.color=isAd?'#315ab8':'#087c81';base.slot=isAd?0:1;
      base.expired=expired;
      base.from={source:clean(item.sourceLabel)||(isAd?'Annuaire':'Sonde'),time:item.at*1000,until:item.expiresAt*1000,scope:clean(item.scope)};
@@ -288,7 +285,7 @@
     }
    }
   }
-  else if(s.expired)base.missing='Groupe à actualiser. Retirez le filtre ou cochez-le de nouveau.';
+  else if(s.expired)base.missing='Groupe du relevé précédent. Retirez-le ou cochez-le de nouveau.';
   else if([m,w.filter].some(key=>!dash.known(key,s.rows)))base.missing=dash.absent;
   else if(m.startsWith('pin-')){
    Object.assign(base,demo?{missing:'Épingle indisponible en démonstration.'}:pinData(w,new Set(rows.map(r=>r.h)),scoped));
@@ -338,14 +335,12 @@
  // Le fichier reçoit les teintes et les formes affichées. Il ne les choisit pas.
  function exported({metric,slot,...w}){
   if(!paint.distinct())return w;
-  return {...w,color:paint.hex(slot),...(w.type==='ring'?{marks:displayed(w).map((r,i)=>paint.slot(metric,r.label,i))}:{})}
+  return {...w,color:paint.hex(slot),...(w.type==='ring'?{marks:brief(w.rows,w,w.limit||6).map((r,i)=>paint.slot(metric,r.label,i))}:{})}
  }
- function reportData(s,withWarning=true){
-  const c=s.criteria||{},total=s.snapshot.hosts.length;
-  const details=[num(s.rows.length)+' / '+num(total)+' postes',s.group,c.site&&'Site '+c.site,c.version&&'Agent '+c.version,c.status,
-   c.scope&&c.scope!=='all'&&dash.scopes[c.scope],c.query&&'Recherche active', 'Contact ancien au-delà de '+s.days+' jours',withWarning&&s.snapshot.warning];
+ // Le texte cherché peut être un nom. Un fichier exporté dit qu’une recherche filtre, pas laquelle.
+ function reportData(s){
   return {title:active().title,source:demo?'Démonstration · données fictives':'Inventaire WAPT',
-   date:clean(s.snapshot.stamp)||'Date non communiquée',context:details.filter(Boolean).map(clean).filter(Boolean).join(' · ')}
+   date:clean(s.snapshot.stamp)||'Date non communiquée',context:[dash.line(s,true),clean(s.snapshot.warning)].filter(Boolean).join(' · ')}
  }
  // Une légende par graphique. Le repère utilise les angles déjà calculés
  // ou les points existants, sans mesurer la page ni redessiner le tracé.
@@ -400,7 +395,7 @@
    }
    return view
   }
-  const points=w.points||w.rows,n=w.limit||6,display=displayed(w);
+  const points=w.points||w.rows,n=w.limit||6,display=brief(points,w,n);
   const chart=box('sv-plot'),amount=Math.max(...display.map(p=>Math.abs(p.value)),1);
   const useRing=w.type==='ring'&&display.every(p=>p.value>=0)&&display.some(p=>p.value>0);
   const legends=box('sv-legend'),marks=[],angles=[];
@@ -461,6 +456,11 @@
     if(angles[i]!=null)row.dataset.angle=angles[i];
     if(!interactive){row.tabIndex=i===0?0:-1;row.setAttribute('role','group')}
     row.setAttribute('aria-label',row.title+(interactive?' · Ouvrir dans Postes':''))
+   }
+   // La même infobulle que sur le Tableau de bord. Une projection garde le titre simple.
+   if(linked||interactive){
+    const lines=row.title.split(' · '),said=[p.label,lines.slice(p.label.split(' · ').length).join(' · '),interactive&&'Clic ou Entrée : ouvrir dans Postes'].filter(Boolean);
+    row.removeAttribute('title');window.wxBulle.hint(row,()=>said);if(marks[i])window.wxBulle.hint(marks[i],()=>said)
    }
    const swatch=el('i'),text=el('span','',p.label);
    if(useRing)paint.dress(swatch,slot(i),usual(i));else if(w.type==='column')text.prepend(paint.mark(slot(i)));
@@ -599,6 +599,9 @@
   })
  }
  function present(){
+  // Composer et projeter montrent le tableau fini. « Personnaliser » revient tel quel à la fermeture.
+  const held=edit;
+  if(held){edit=false;draw()}
   const snap=owner,b=active(),data={...context,widgets:readings.map(reportWidget)};
   const check=()=>{if(!actual(snap)||active().id!==b.id)throw Error('Le relevé a changé. Rouvrez la présentation.')};
   wxPresentation.open({...data,slides:clone(b.slides),onSave:async slides=>{
@@ -616,7 +619,7 @@
    if(new TextEncoder().encode(JSON.stringify(report)).length>6*1024*1024)throw Error('Plus de 6 Mo de données. Réduisez le périmètre.');
    const receipt=await native('ExportPresentation',{format,revision:snap.revision,demo:!!demo,report});
    return 'Fichier vérifié · '+receipt.path+' · '+num(receipt.bytes)+' octets'
-  },onClose:()=>$('sv-present')?.focus()})
+  },onClose:()=>{if(held&&owner===snap){edit=true;draw()}$('sv-present')?.focus()}})
  }
  // Les critères de l’écran, le filtre du widget, sa mesure et la catégorie ouverte s’écrivent
  // ensemble. Un groupe coché, un rapport ou « Autres » n’a pas d’écriture.
@@ -644,8 +647,8 @@
   };
   const heading=box('sv-head',el('h2','',w.title),close);
   const scopeText=el('small','sv-scope',[context.source,context.date,context.context].join(' · '));
-  const visual=box('sv-frame',render(w,pick,true));
-  panel.append(heading,scopeText,visual);
+  const visual=box('sv-frame',render(w,pick,true)),about=window.wxFeatures?.can('definitions')!==false&&window.wxDefinitions.compte(w.metric);
+  panel.append(heading,scopeText,visual);if(about)scopeText.after(el('small','sv-about','Compté : '+about));
   if(w.points.length){
    const bySite=Object.hasOwn(fieldNames,w.metric);
    const search=input('',120),result=el('small'),rows=box('sv-values');
@@ -689,7 +692,7 @@
  }
  const stage=box('sv-list'),controls=box('sv-head'),summary=box('sv-summary'),filterBody=box('sv-filter-body');
  const filters=el('details','sv-filters'),filterLabel=el('summary');
- const reset=btn('Effacer les filtres','close',()=>dash.reset(),'link');
+ const reset=btn('Effacer les filtres','close',()=>dash.wipe(reset),'link');
  const auto=$('autoLabel'),positions=[dash.groupBar,dash.filters,auto].map(n=>{
   const slot=document.createComment('Emplacement du filtre partagé');n.before(slot);return [n,slot]
  });
@@ -830,7 +833,7 @@
     }
    }
    if(canProbes()&&adBridge.probes.length)more.prepend(btn('Recalculer les sondes','rotate',()=>updateMetrics('probes'),'link'));
-   const reload=btn('','rotate',reloadHosts);reload.title='Actualiser le parc';reload.setAttribute('aria-label',reload.title);more.prepend(reload)
+   const reload=btn('','rotate',reloadHosts);reload.title='Actualiser le parc · '+window.wxFraicheur.last();reload.setAttribute('aria-label','Actualiser le parc');more.prepend(reload)
   }else more.prepend(action('Quitter la démo',clear,'link'));
   controls.replaceChildren(box('sv-tools',board,create),more);
   if(edit){
@@ -862,7 +865,7 @@
    wxUuid.banner(alert,owner,'supervision');
    if(!alert.hidden)summary.append(alert)
   }
-  filterLabel.textContent='Filtres · '+reportData(s,false).context;
+  filterLabel.textContent='Filtres · '+dash.line(s);
   const groups=new Map();
   for(const w of readings){
    if(!groups.has(w.section))groups.set(w.section,[]);
@@ -892,7 +895,7 @@
  window.addEventListener('wxPage',e=>{
   visible=e.detail==='Supervision';
   for(const [n,slot] of positions){
-   if(visible){(n===auto?links:filterBody).append(n);if(n===auto)auto.hidden=false}
+   if(visible){if(n===dash.groupBar)ready.prepend(n);else(n===auto?links:filterBody).append(n);if(n===auto)auto.hidden=false}
    else if(n.previousSibling!==slot){slot.after(n);if(n===auto)auto.hidden=!$('desktopChecks').hidden}
   }
   if(visible)refreshView();
@@ -980,9 +983,6 @@
 .sv-filters summary:hover,.sv-filters[open] summary{color:var(--wx-accent)}
 .sv-filters summary:focus-visible,.sv-title button:focus-visible{outline:2px solid var(--wx-accent);outline-offset:3px;border-radius:6px}
 .sv-filters .db-controls,.sv-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:10px;margin:12px 0}
-.sv-filters .db-groups{display:flex;flex-wrap:wrap;gap:10px;overflow-wrap:anywhere;padding-top:10px}
-.sv-filters .db-group-summary{display:grid;gap:2px;font-size:12px}
-.sv-filters .db-group-labels{display:flex;gap:6px;flex-wrap:wrap}
 .sv-filters .field,.sv-fields .field,.sv-modal .field{min-width:0}
 .sv-filters .field :is(input,select),.sv-modal .field :is(input,select){min-width:0;width:100%;text-overflow:ellipsis}
 .sv-filters #autoLabel{margin-left:auto}

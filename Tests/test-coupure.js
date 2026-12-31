@@ -206,11 +206,11 @@ const suites={
  async widget(browser){
   const pins=[{id:'24',title:'Rapport fictif',config:{type:'bar',group:'etat',value:'',metric:'count',period:'value',limit:10},server:'https://wapt.exemple.invalid',user:'technicien'}];
   const t=await start(browser,{pins}),carte=t.page.locator('[data-pin-id="24"]'),echec=carte.locator('.pw-trouble');
-  await carte.getByRole('button',{name:'Actualiser'}).click();
+  await carte.getByRole('button',{name:'Charger'}).click();
   await t.answer('report',{columns:['etat'],values:[['OK'],['OK'],['ERROR']],stamp:STAMP});
   await t.page.waitForFunction(()=>/3 ligne/.test(document.querySelector('[data-pin-id="24"]').textContent));
   assert.equal((await echec.innerText()).trim(),'');
-  await carte.getByRole('button',{name:'Actualiser'}).click();
+  await carte.locator('[data-pin-read="24"]').click();
   await t.answer('report',{error:'Le serveur WAPT ne répond pas.',closed:false,cause:'network'});
   assert.match((await echec.innerText()).replace(/\s+/g,' '),/^Le serveur WAPT ne répond pas\. Échec à .* Relire Ouvrir le diagnostic$/);
   assert.match(await carte.innerText(),/3 ligne/);await carte.scrollIntoViewIfNeeded();await t.shot('coupure-widget');

@@ -22,7 +22,6 @@
  '.dp-list strong{min-width:min(200px,100%);flex:1}',
  '.dp-head{gap:11px}',
  '#dpSearch{max-width:400px}',
- '#delta{padding:9px 13px;border-radius:10px;background:#e9f3ff;color:#335989;line-height:1.55;border:1px solid #d5e4ff}',
  '@media(max-width:670px){#repLookup{min-width:100%}#pins .card:only-child .wc-wheel{grid-template-columns:1fr}}'
  ].join('\n'));
  document.head.append(css);
@@ -121,12 +120,7 @@
  #pins .pw-match{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;border-block-start:1px solid var(--wx-grid);padding-top:10px}
  #pins .pw-match small{font-size:12px;line-height:1.55;overflow-wrap:anywhere}
  #pins .pw-strip{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
- #pinCategories button{max-width:100%;overflow-wrap:anywhere;white-space:normal;text-align:left}
  #pins .pw-tools{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
- #pins .pw-mode{display:flex;gap:3px;padding:3px;background:var(--wx-soft);border-radius:10px;border:1px solid var(--wx-grid)}
- #pins .pw-mode button{border:0;background:transparent;color:var(--secondary);box-shadow:none;padding-block:4px;min-height:26px}
- #pins .pw-mode button[aria-pressed=true]{color:white;background:linear-gradient(112deg,#0964df,#6154ea)}
- #pins .pw-total{font-weight:650;font-size:12px;color:var(--wx-accent)}
  #pins .pw-num{display:flex;gap:14px;align-items:center;border-radius:12px;padding:14px 18px;background:var(--wx-soft);overflow-wrap:anywhere}
  #pins .pw-num strong{font-size:30px;color:var(--wx-accent);font-variant-numeric:tabular-nums}
  #pins .pw-head{font-size:13px;font-weight:700;color:var(--ink);overflow-wrap:anywhere}
@@ -154,7 +148,7 @@
  // Plusieurs widgets peuvent lire leurs données en même temps. Chaque rapport garde la
  // session de sa demande, et waiting ceux qui filtreront les postes à leur arrivée.
  const waiting=new Set(),reportReads=new Map();
- const outdated=title=>queueMicrotask(()=>notice(title+' · Le relevé a changé pendant la lecture. Actualisez ce widget.','warn'));
+ const outdated=title=>queueMicrotask(()=>notice(title+' · Le relevé a changé pendant la lecture. Relisez ce widget.','warn'));
  const cache=new Map(),matches=new Map(),checked=new Set(),categories=new Map();
  const organize=btn('Organiser','menu','outline',()=>{editing=!editing;draw()});organize.id='pinArrange';
  const add=btn('Ajouter un widget','plus','outline',()=>window.wxCatalogue.open({
@@ -167,14 +161,8 @@
  }));add.id='pinAdd';
  const badge=el('span','tag blue');
  const pins=box('stack');pins.id='pins';pins.hidden=true;
- const modeNav=box('pw-mode');modeNav.setAttribute('role','group');modeNav.setAttribute('aria-label','Combiner les widgets cochés');
- for(const [id,label,help] of [['union','Au moins un','Tous les postes des widgets cochés, sans doublons'],['intersection','Tous','Uniquement les postes communs aux widgets cochés']]){
-  const b=btn(label,'','',()=>{mode=id;update()});b.dataset.combine=id;b.title=help;modeNav.append(b)
- }
- const total=el('span','pw-total');total.setAttribute('aria-live','polite');
- const remove=btn('Décocher','close','link',()=>{checked.clear();categories.clear();update()});remove.id='pinClear';
- const open=btn('Afficher dans Postes','monitor','gradient',()=>$('dash-postes').click());open.id='pinPostes';
- const options=box('pw-strip',box('pw-tools',modeNav,total),box('pw-tools',remove,open));
+ // Le bandeau du groupe, en haut du Tableau de bord, combine et retire ce qui est coché ici.
+ const hands={drop(id){checked.delete(id);categories.delete(id);update()},combine(id){mode=id;update()}};
  const undo=[],redo=[];
  let pendingLayout=null;
  const back=btn('Annuler','','outline',()=>store(undo.at(-1),null,'back'));back.id='pinUndo';
@@ -184,11 +172,9 @@
  const controls=box('pw-tools',back,forward,organize,add);
  const heading=box('pw-strip',box('pw-tools',el('h2','','Mes widgets'),badge),controls);
  const instructions=el('small');
- const categoriesBar=box('pw-tools');categoriesBar.id='pinCategories';
- pins.append(heading,instructions,options,categoriesBar,grid);
- const delta=el('small');delta.id='delta';delta.hidden=true;
+ pins.append(heading,instructions,grid);
  const tools=dashboard.querySelector('.db-tools');
- dashboard.querySelector('.db-explorer').after(delta,pins);
+ dashboard.querySelector('.db-explorer').after(pins);
  function setPins(list,portable){
   // En mode portable, la disposition validée reste commune aux reconnexions.
   // Les résultats et l’historique restent propres à la session.
@@ -229,7 +215,7 @@
   undo.length=redo.length=0;pendingLayout=nextData=null;reportReads.clear()
  }
  function tableFor(data,title){
-  const details=el('details','pw-table'),caption=el('summary','','Voir les données · '+format(data.values.length)+' ligne(s)');
+  const details=el('details','pw-table'),caption=el('summary','','Voir les données · '+window.wxFormat.plural(data.values.length,'ligne'));
   const table=el('table'),head=el('tr'),body=el('tbody'),scroll=box('ws-scroll',table),counter=el('small');
   table.setAttribute('aria-label',title);scroll.tabIndex=0;
   let page=0;
@@ -242,7 +228,7 @@
    }
    body.replaceChildren(...data.values.slice(page*size,(page+1)*size).map(row=>{
     const tr=el('tr');
-    for(const value of row)tr.append(el('td','',String(value??'—')));
+    for(const value of row)tr.append(el('td','',String(value??'–')));
     return tr
    }));
    previous.disabled=!page;next.disabled=page+1>=pages;
@@ -255,15 +241,7 @@
  }
  function update(sync=true){
   const groups=[...categories.values()];
-  options.hidden=!current().length&&!categories.size;
-  pins.hidden=!active||options.hidden;
-  if(sync){
-   categoriesBar.hidden=!categories.size;
-   categoriesBar.replaceChildren(...groups.map(g=>{
-    const b=btn(g.title+' · '+format(g.hosts.length),'close','soft',()=>{categories.delete(g.id);update()});
-    b.title='Retirer la catégorie · '+g.title;return b
-   }))
-  }
+  pins.hidden=!active||!current().length;
   for(const p of current()){
    const m=matches.get(p.id);
    if(!m?.supported)checked.delete(p.id);
@@ -273,20 +251,15 @@
    const on=checked.has(item.dataset.pinId);
    item.dataset.on=String(on);item.querySelector('.pw-check input').checked=on
   }
-  for(const b of modeNav.children)b.setAttribute('aria-pressed',String(mode===b.dataset.combine));
-  if(sync)window.wxDashboard.setGroups(groups,mode);
-  const n=groups.length,found=Number(dashboard.querySelector('.db-count')?.dataset.count)||0;
-  total.textContent=n?n+' filtre'+(n>1?'s':'')+' · '+format(found)+' poste'+(found>1?'s':'')+' retenu'+(found>1?'s':''):'Cochez des widgets pour filtrer les postes.';
-  open.hidden=remove.hidden=!n;open.disabled=!found
+  if(sync)window.wxDashboard.setGroups(groups,mode,hands)
  }
- // Les critères de site, d’état ou de recherche peuvent ensuite réduire la combinaison.
- new MutationObserver(()=>{if(checked.size||categories.size)update(false)}).observe(dashboard.querySelector('.db-count'),{attributes:true,attributeFilter:['data-count']});
- window.addEventListener('wxGroupsReset',()=>{checked.clear();categories.clear();categoriesBar.replaceChildren();categoriesBar.hidden=true;waiting.clear();update(false)});
- // Chaque catégorie cochée garde les références exactes du relevé affiché.
+ window.addEventListener('wxGroupsReset',()=>{checked.clear();categories.clear();waiting.clear();update(false)});
+ // Chaque catégorie cochée garde les références exactes du relevé affiché. Une carte
+ // entière se coche en une fois.
  window.wxCategories={
   count:id=>categories.get(id)?.hosts.length,
-  set(id,title,hosts,on){
-   if(on)categories.set(id,{id,title,hosts});else categories.delete(id);
+  set(items,on){
+   for(const item of items)if(on)categories.set(item.id,item);else categories.delete(item.id);
    update()
   }
  };
@@ -349,7 +322,7 @@
    if(p.config.group==='Lignes'&&!cache.get(p.id)?.columns?.includes('Lignes')){
     const cols=cache.get(p.id)?.columns||[];
     const group=cols.find(k=>/^(last_seen_on|dernier contact|[ée]tat|statut|site|status)$/i.test(k))||cols[0];
-    if(!group){display.value='count';notice('Actualisez le widget avant de choisir un graphique.','warn');return}
+    if(!group){display.value='count';notice('Chargez le widget avant de choisir un graphique.','warn');return}
     const period=/^(last_seen_on|dernier contact)$/i.test(group)?'day':'value';
     change(p,{summary:false,config:{...p.config,type,group,period}});return
    }
@@ -384,6 +357,11 @@
   if(kind!=='hosts')return rows=>window.wxMatch.report(hostIndex,data.columns,rows).hosts;
   const byRow=new Map(data.values.map((row,i)=>[row,snapshot.hosts[i]]));
   return rows=>rows.map(row=>byRow.get(row)).filter(Boolean)
+ }
+ // « Relire » ne concerne que ce widget. « Actualiser » reste le mot du parc entier.
+ function rereading(p,data){
+  const b=btn(data?'Relire':'Charger','rotate','outline',()=>loadWidget(p,false));
+  b.title=(data?'Relire':'Charger')+' ce widget · '+window.wxFraicheur.last(data?window.wxFormat.instant(data.stamp)?.time??NaN:NaN);b.dataset.pinRead=p.id;return b
  }
  function draw(keepGroups=false){
   if(!keepGroups)for(const [k,g] of categories)if(g.widget)categories.delete(k);
@@ -450,7 +428,7 @@
       const drawn=window.wxChart.render(area,data.columns,data.values,p.config,select);
       if(drawn&&select)area.append(el('small','','Cliquez sur une catégorie pour ajouter ou retirer son filtre.'))
      }
-    }else area.append(el('div','pw-empty','Actualisez ce widget pour charger ses données avec votre compte WAPT.'));
+    }else area.append(el('div','pw-empty','Chargez ce widget pour lire ses données avec votre compte WAPT.'));
     card.append(el('div','pw-trouble'));
     const check=el('input');check.type='checkbox';check.id='pinCheck-'+p.id;
     check.setAttribute('aria-label','Filtrer les postes · '+p.title);
@@ -473,7 +451,7 @@
     if(data)card.append(tableFor(data,p.title),window.wxFraicheur.note({source,time:window.wxFormat.instant(data.stamp)?.time??NaN,
      scope:m.supported?window.wxFormat.plural(m.hosts.length,'poste'):window.wxFormat.plural(data.values.length,'ligne')}));
     card.append(box('pw-match',label,desc),box('actions pw-actions',
-     btn('Actualiser','rotate','outline',()=>loadWidget(p,false)),
+     rereading(p,data),
      btn(kind==='report'?'Ouvrir le rapport':'Ouvrir la requête','logs','link',()=>launch(kind,kind==='report'?p.id:p.param||'',true)),
      btn('Retirer','trash','link red',()=>store(views.filter(x=>x!==p)))));
     section.append(card)
@@ -565,8 +543,6 @@
   cache.clear();
   checked.clear();categories.clear();waiting.clear();matches.clear();hostIndex=window.wxMatch.index(d.hosts);
   active={server:d.server,user:d.user};
-  const v=d.delta;delta.hidden=!v||v.initial;
-  delta.textContent=delta.hidden?'':'Depuis la dernière lecture   ·   '+format(v.added)+' nouveaux UUID   ·   '+format(v.removed)+' sortis du périmètre   ·   '+format(v.changed)+' changements d’état ou de version';
   draw()
  });
  window.addEventListener('wxSitesChanged',({detail})=>{
@@ -633,7 +609,7 @@
  render();
  window.addEventListener('wxClear',()=>{
   active=null;clearHistory();cache.clear();matches.clear();checked.clear();categories.clear();waiting.clear();mode='union';editing=false;hostIndex=null;
-  editDlg.close();modal.close();draw();delta.hidden=true;delta.textContent='';nextData=proposed=null;
+  editDlg.close();modal.close();draw();nextData=proposed=null;
   pkgs=[];loaded=false;search.value='';pg=1;load.lastElementChild.textContent='Charger le dépôt';render();syncReport()
  });
 })();

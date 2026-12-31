@@ -33,11 +33,21 @@
  '#dashboard .db-banner.between{padding:6px 12px;gap:8px}',
  '#dashboard .db-banner .small{overflow-wrap:anywhere}',
  '#dashboard .db-headline{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px}#dashboard .db-headline h2{margin:0}',
+ '#dashboard .db-live{flex:none;font-size:12.5px;font-weight:600;color:var(--accent)}',
+ // Les trois étapes avant la première lecture.
+ '#dashboard .db-steps{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(215px,100%),1fr));gap:10px;width:min(820px,100%);text-align:left}',
+ '#dashboard .db-steps li{display:grid;grid-template-columns:24px minmax(0,1fr) auto;align-items:center;align-content:start;gap:2px 9px;padding:9px 12px;border:1px solid var(--border);border-radius:11px;background:var(--wx-soft)}',
+ '#dashboard .db-steps i{display:grid;place-items:center;width:22px;height:22px;border:1px solid var(--muted);border-radius:50%;font-style:normal;font-size:12px;font-weight:700;color:var(--muted)}',
+ '#dashboard .db-steps b{font-size:13px;color:var(--ink2)}#dashboard .db-steps em{font-style:normal;font-size:12px;font-weight:600;color:var(--muted)}',
+ '#dashboard .db-steps small{grid-column:2/-1;font-size:12px;line-height:1.4;overflow-wrap:anywhere}',
+ '#dashboard .db-steps [data-state=done] :is(i,em){color:var(--teal);border-color:currentColor}#dashboard .db-steps [data-state=fix]{border-color:var(--danger)}#dashboard .db-steps [data-state=fix] :is(i,em){color:var(--danger);border-color:currentColor}',
+ // Première lecture : les titres sont en place, les valeurs arrivent.
+ '#dashboard [aria-busy=true] :is(strong,.db-share){color:transparent;background:var(--wx-grid);border-radius:6px;min-height:1em;width:64%}#dashboard [aria-busy=true] .db-share{width:82%}',
  '#dashboard .db-declared{margin:0;font-size:12.5px;line-height:1.45;color:var(--muted)}#dashboard .db-declared b{color:var(--ink2)}',
  '#dashboard .db-refresh{color:#123c59;background:#c9faef;border-color:#a6f7e1;flex:none}',
  '#dashboard .db-refresh:hover{background:#a7f5e1}',
  '#dashboard .db-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px}',
- '#dashboard .db-grid .db-metric{container-type:inline-size;display:flex;flex-direction:column;align-items:stretch;justify-content:space-between;min-width:0;min-height:82px;padding:9px 13px 10px;gap:5px;border:1px solid var(--border);border-radius:16px;text-align:left;color:var(--ink2);box-shadow:0 2px 6px #152c5110}',
+ '#dashboard .db-cell{position:relative;display:grid;min-width:0}#dashboard .db-cell>.df-ask{position:absolute;right:7px;bottom:16px}#dashboard .db-grid .db-metric{container-type:inline-size;display:flex;flex-direction:column;align-items:stretch;justify-content:space-between;min-width:0;min-height:82px;padding:9px 13px 10px;gap:5px;border:1px solid var(--border);border-radius:16px;text-align:left;color:var(--ink2);box-shadow:0 2px 6px #152c5110}',
  '#dashboard .db-grid .db-metric:hover{border-color:var(--tone);box-shadow:0 2px 7px color-mix(in srgb,var(--tone) 13%,transparent),inset 0 0 0 1px var(--tone)}',
  '#dashboard .db-metric .db-label,#dashboard .db-reading{display:flex;align-items:center;gap:6px;min-width:0}',
  '#dashboard .db-metric .db-reading{align-items:baseline;justify-content:space-between;flex-wrap:wrap;row-gap:0}',
@@ -45,7 +55,7 @@
  '#dashboard .db-metric .icon-box{flex:none;width:21px;height:21px;background:var(--tint);color:var(--tone);border-radius:7px}',
  '#dashboard .db-metric .icon-box svg{width:14px;height:14px}',
  '#dashboard .db-caption{font-size:12px;line-height:1.2;color:var(--muted);white-space:normal}',
- '#dashboard .db-share{font-weight:620;font-size:12px;line-height:1.4;color:var(--tone)}',
+ '#dashboard .db-share{padding-right:22px;font-weight:620;font-size:12px;line-height:1.4;color:var(--tone)}',
  '#dashboard .db-meter{height:4px;background:color-mix(in srgb,var(--tone) 12%,transparent);border-radius:6px;overflow:hidden}',
  '#dashboard .db-meter>div{height:100%;border-radius:6px;background:var(--tone);background-image:linear-gradient(90deg,color-mix(in srgb,var(--tone) 76%,white),var(--tone));transform-origin:left}',
  '#dashboard .db-health{margin-inline-start:auto;display:inline-flex;align-items:center;gap:6px;font-size:11.5px;font-weight:650;line-height:1.2;color:var(--teal);white-space:nowrap}',
@@ -78,12 +88,12 @@
  '#dashboard .db-controls .field{gap:3px}',
  '#dashboard .db-controls select,#dashboard .db-controls input{height:31px;min-height:31px;padding-block:4px}',
  '#dashboard .db-controls select{padding-right:2px;text-overflow:ellipsis}',
- '#dashboard .db-groups{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:10px 12px;border:1px solid var(--border);border-left:3px solid var(--accent);border-radius:10px;background:var(--wx-soft,#f1f6ff)}',
- '#dashboard .db-group-summary{display:grid;min-width:0;flex:1 1 320px;gap:5px;font-size:13px;color:var(--ink2);overflow-wrap:anywhere}',
- '#dashboard .db-group-summary small{color:var(--muted);font-size:12px}',
- '#dashboard .db-group-labels{display:flex;gap:5px;flex-wrap:wrap;min-width:0}',
- '#dashboard .db-group-labels span{max-width:100%;padding:3px 7px;border-radius:6px;border:1px solid var(--border);background:var(--surface);color:var(--accent);font-size:12px;font-weight:600}',
- '#dashboard .db-groups button{max-width:100%;white-space:normal;min-height:32px;font-size:12px;padding:6px 9px}',
+ // Le même bandeau sert au Tableau de bord et à la Supervision.
+ '#dash-groups{position:sticky;top:-14px;z-index:20;display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:7px 12px;border:1px solid var(--wx-accent);border-left-width:4px;border-radius:10px;background:var(--wx-raised);color:var(--ink);box-shadow:var(--wx-popup-shadow);font-size:12.5px;line-height:1.35}',
+ '#dash-groups button{max-width:100%;min-height:29px;padding:4px 9px;font-size:12px}#dash-groups small{color:var(--secondary);font-size:12px}#dash-groups[data-expired]{border-color:var(--wx-warn)}#dashboard #dash-groups[data-expired] #dash-group-all{display:none}',
+ '.db-group-labels{display:flex;flex-wrap:wrap;gap:5px;min-width:0;max-height:68px;overflow:auto}.db-group-labels button{white-space:normal;overflow-wrap:anywhere;text-align:left}',
+ '.db-combine{display:flex;gap:2px;padding:2px;border:1px solid var(--line);border-radius:9px;background:var(--wx-soft)}#dash-groups .db-combine button{border:0;box-shadow:none;background:none;color:var(--secondary);min-height:25px;padding:3px 8px}',
+ '#dash-groups .db-combine [aria-pressed=true]{color:white;background:linear-gradient(112deg,#0964df,#6154ea)}.db-group-tools{display:flex;flex-wrap:wrap;align-items:center;gap:5px;margin-left:auto}',
  '#dashboard .db-views{display:flex;gap:8px;flex-wrap:wrap;align-items:center}',
  '#dashboard .db-views .db-view{display:flex;align-items:center;max-width:100%;min-width:0;background:#f0f5fb;border-radius:7px}',
  '#dashboard .db-view button{background:transparent;color:#1c548a;min-height:30px;font-size:12px;padding:4px 8px;min-width:0;max-width:100%}',
@@ -96,9 +106,12 @@
  '#dashboard .db-create input{flex:1;min-width:140px}',
  '#dashboard .db-bar{display:flex;align-items:center;gap:5px;flex-wrap:wrap}',
  '#dashboard .db-bar button,#dashboard .db-create button{min-height:31px;padding:6px 7px;font-size:12px}',
- '#dashboard .db-count{font-size:13px;font-weight:650;color:var(--ink2);margin-right:auto;line-height:1.15}',
- '#dashboard .db-count small{display:block;color:var(--muted);font-weight:500;line-height:1.2;font-size:11.5px}',
- '#dashboard .db-count span{color:var(--accent);font-size:15px}',
+ '#dashboard .db-count{display:flex;flex:1 1 250px;align-items:center;gap:9px;min-width:0;font-size:12.5px;color:var(--muted)}#dashboard .db-count>span{flex:none}',
+ '#dashboard .db-bar .db-pill{min-width:0;max-width:100%;padding:5px 11px;border:1px solid var(--border);border-radius:16px;background:var(--surface);color:var(--muted);font-weight:600;box-shadow:none}',
+ '#dashboard .db-pill>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#dashboard .db-bar .db-pill:is(:hover,[aria-expanded=true]){border-color:var(--wx-accent);background:var(--wx-hover)}',
+ '#dashboard .db-bar .db-pill[data-on]{border-color:var(--wx-accent);background:var(--wx-hover);color:var(--ink2)}',
+ '.db-pill b{flex:none;min-width:19px;padding:1px 5px;border-radius:10px;background:var(--wx-accent);color:var(--surface);font-size:11px;line-height:1.5;text-align:center}',
+ '.db-active{display:grid;grid-template-columns:104px minmax(0,1fr) auto;align-items:center;gap:8px}.db-active small{font-size:12px}#wxBulle .db-active button{min-height:27px;padding:3px 8px;font-size:12px}',
  '#dashboard .db-dot{height:8px;width:8px;border-radius:50%;display:inline-block;margin-right:8px;flex:none}',
  '#dashboard .db-dot.ok{background:#13a48d}#dashboard .db-dot.off{background:#8899ad}#dashboard .db-dot.unknown{box-sizing:border-box;border:1.5px solid #899eb6}',
  '#dashboard .db-states{display:flex;align-items:center;flex-wrap:wrap;gap:3px 8px}',
@@ -135,6 +148,9 @@
   stale:r=>Number.isFinite(r.contact)};
  const known=(key,list=rows)=>!list.length||!Object.hasOwn(fields,key)||list.some(fields[key]);
  const ABSENT='Donnée absente du relevé WAPT.';
+ // Un nom par mesure, le même sur les cartes, les courbes, la Supervision et ses exports.
+ const names={total:'Postes du parc',online:'Joignables',offline:'Hors ligne',error:'En erreur',upgrade:'À mettre à jour',stale:'Contact ancien',undated:'Sans date de contact',
+  anomaly:'Anomalies',auditError:'Audits en erreur',unassigned:'Sans site métier',untagged:'Sans version d’agent'};
  const validDays=x=>Math.max(1,Math.min(3650,Math.floor(Number(x))||30));
  function normalize(h){
   const name=clean(h.name)||clean(h.fqdn);
@@ -151,37 +167,40 @@
   return {h,name,site,reach,status,state,error,upgrade,contact,inventory,query,
    version:clean(h.version),ip:clean(h.ip),user:clean(h.user),os:clean(h.os),model:clean(h.model)}
  }
- const sub=node('span','small');
- const refresh=button('Charger le parc','rotate','db-refresh',()=>{
+ const sub=node('span','small'),live=node('span','db-live');live.id='dashLive';live.hidden=true;
+ const refresh=button('Se connecter','user','db-refresh',()=>{
   const api=window.wxSource;
   if(!api?.hosts){note('Connexion WAPT indisponible.','error');return}
+  // Une session fermée laisse son relevé à l’écran. La rouvrir vient avant la relecture.
+  if(window.wxFraicheur.state().key==='closed'){document.getElementById('apiOpen').click();return}
   api.hosts(data=>{if(data&&data!==snapshot)load(data)},true)
  });
  refresh.id='dash-refresh';
  const banner=box('between db-banner',box('title-row fill',box('icon-box',ico('fleet')),
-  box('fill',box('db-headline',node('h2','','Inventaire WAPT'),window.wxFraicheur.badge('dashFresh')),sub)),refresh);
+  box('fill',box('db-headline',node('h2','','Inventaire WAPT'),window.wxFraicheur.badge('dashFresh')),sub)),live,refresh);
  const warning=node('div','note warning');warning.hidden=true;
  const grid=label(attr(box('db-grid'),'role','group'),'Indicateurs de tout le parc'),panels=new Map();
  const percentFormat=new Intl.NumberFormat('fr-FR',{style:'percent',maximumFractionDigits:1});
  const shareText=ratio=>ratio>0&&ratio<.0005?'< 0,1 %':ratio<1&&ratio>.9995?'> 99,9 %':percentFormat.format(ratio);
  const okShare=node('span'),ring=node('i','db-ring'),health=attr(box('db-health',okShare,ring),'aria-hidden',true);
  const metrics=[
-  ['all','Total','fleet','#165ebb','#eaf3ff','Toutes les fiches du serveur'],
-  ['online','Joignables','wave','#007965','#e1f7f0','Connexion indiquée par le serveur WAPT'],
-  ['offline','Hors ligne','power','#52647c','#edf1f6','Absence de connexion indiquée par le serveur WAPT'],
-  ['error','En erreur','alert','#b32b48','#fcecf1','État du poste signalé en erreur par WAPT'],
-  ['upgrade','À mettre à jour','download','#85540a','#fff3d8','Postes signalés TO-UPGRADE par WAPT'],
-  ['stale','Contact ancien','history','#6853ab','#f0edff','Dernier contact antérieur au seuil choisi']
+  ['all','Total','fleet','#165ebb','#eaf3ff'],
+  ['online',names.online,'wave','#007965','#e1f7f0'],
+  ['offline',names.offline,'power','#52647c','#edf1f6'],
+  ['error',names.error,'alert','#b32b48','#fcecf1'],
+  ['upgrade',names.upgrade,'download','#85540a','#fff3d8'],
+  ['stale',names.stale,'history','#6853ab','#f0edff']
  ];
- for(const [key,title,symbol,tone,tint,hint] of metrics){
+ // La carte ouvre ses postes. Son bouton voisin dit ce qu’elle compte.
+ for(const [key,title,symbol,tone,tint] of metrics){
   const n=button('','','db-metric',()=>openScope(key,title));
   const value=node('strong'),caption=node('span','db-caption',title),bar=box(''),share=node('span','db-share');
-  n.dataset.scope=key;n.title=hint;
+  n.dataset.scope=key;
   n.style.setProperty('--tone',tone);n.style.setProperty('--tint',tint);
   const heading=box('db-label',box('icon-box',ico(symbol)),caption);
   if(key==='all')heading.append(health);
   n.append(heading,value,share,attr(box('db-meter',bar),'aria-hidden',true));
-  grid.append(n);panels.set(key,{n,value,caption,bar,share,hint})
+  grid.append(box('db-cell',n,window.wxDefinitions.ask(title,()=>[[title,key==='all'?'total':key]])));panels.set(key,{n,value,caption,bar,share,title})
  }
  // Le serveur compte parfois des postes que ce compte ne voit pas. L’écart se lit sous les totaux.
  const declared=node('p','db-declared');declared.id='dashDeclared';declared.hidden=true;
@@ -193,7 +212,7 @@
  const site=select('site','Site'),version=select('version','Version WAPT'),status=select('status','État WAPT'),scope=select('scope','Sélection rapide');
  const days=input('number','days','Seuil d’ancienneté du dernier contact en jours');
  days.min='1';days.max='3650';days.value='30';days.title='Dernier contact de plus de ce nombre de jours';
- const scopes={all:'Tous',online:'Joignables',error:'En erreur',upgrade:'À mettre à jour',stale:'Contact ancien',anomaly:'Anomalies',offline:'Hors ligne',undated:'Sans date'};
+ const scopes={all:'Tous',...Object.fromEntries(['online','offline','error','upgrade','stale','undated','anomaly'].map(k=>[k,names[k]]))};
  for(const [k,v] of Object.entries(scopes))scope.add(new Option(v,k));
  const filters=box('db-controls',field('Recherche',query),field('Site métier',site),field('Agent',version),field('État WAPT',status),field('Sélection',scope),field('Jours',days));
  const views=box('db-views'),newTitle=input('text','title','Nom du filtre');
@@ -204,12 +223,20 @@
  const add=button('Mémoriser','plus','link',()=>{
   create.hidden=false;newTitle.focus();saveError.textContent=''
  });
- const clear=button('Effacer les filtres','close','link',reset);
- const groupCount=node('strong'),groupLabels=box('db-group-labels'),groupHint=node('small');
- const removeGroups=button('Retirer le groupe','close','link',()=>releaseGroups(true));
- const groupBar=box('db-groups',attr(box('db-group-summary',groupCount,groupLabels,groupHint),'aria-live','polite'),removeGroups);
+ const clear=button('Effacer les filtres','close','link',()=>wipe(clear));clear.id='dash-clear';
+ // Bandeau du groupe coché. Il reste en haut de l’écran tant que le groupe filtre.
+ const groupCount=attr(node('strong'),'role','status'),groupLabels=box('db-group-labels'),groupHint=node('small'),combine=attr(attr(box('db-combine'),'role','group'),'aria-label','Combiner les groupes cochés');
+ for(const [id,title,help] of [['union','Au moins un','Tous les postes des groupes cochés, sans doublon'],['intersection','Tous','Seulement les postes communs à tous les groupes cochés']]){
+  const n=button(title,'','',()=>hands.combine(id));n.dataset.combine=id;n.title=help;combine.append(n)
+ }
+ const showGroup=button('Ouvrir ces postes','monitor','outline',focusHosts),resume=button('Reprendre mes filtres','history','link',()=>releaseGroups(true)),whole=button('Revenir au parc complet','fleet','outline',reset);
+ showGroup.id='dash-group-open';resume.id='dash-group-resume';resume.title='Retirer le groupe et retrouver les filtres d’avant';whole.id='dash-group-all';whole.title='Retirer le groupe et tous les filtres';
+ const groupBar=box('db-groups',groupCount,combine,groupLabels,box('db-group-tools',groupHint,resume,showGroup,whole));
  groupBar.id='dash-groups';groupBar.hidden=true;
- const count=attr(node('div','db-count'),'aria-live','polite');
+ // Pastille des filtres : son texte dit ce qui filtre et combien il reste de postes. Elle ouvre la liste.
+ const pill=button(' ','','db-pill',()=>review(pill)),tally=node('b'),rest=node('span');
+ pill.id='dash-filters';attr(attr(pill,'aria-haspopup','dialog'),'aria-expanded',false).append(tally);
+ const count=attr(box('db-count',pill,rest),'aria-live','polite');
  const showHosts=button('Afficher dans Postes','monitor','outline',focusHosts);
  showHosts.id='dash-postes';showHosts.title='Ouvrir ces postes dans Postes avec les mêmes critères. Aucun poste n’est coché.';
  const prepare=button('Préparer le bilan Windows','windows','outline',()=>send('prepare'));
@@ -221,23 +248,67 @@
  const legend=box('db-states'),quick=new Map();
  // Joignables et Hors ligne ont leur carte. Restent les deux comptes qui n’y figurent pas.
  const quickRows={unknown:r=>r.reach==='unknown',anomaly:r=>inScope(r,'anomaly',validDays(days.value))};
- for(const [key,dot,text] of [['unknown','unknown','Connexion non renseignée'],['anomaly','','À vérifier']]){
+ for(const [key,dot,text] of [['unknown','unknown','Connexion non renseignée'],['anomaly','',names.anomaly]]){
   const n=button('',dot?'':'alert','db-quick',()=>openRows(key==='unknown'?{reach:'non renseignée'}:null,rows.filter(quickRows[key]),text));
   if(dot)n.append(node('i','db-dot '+dot));
   const amount=node('b');
   n.dataset.quick=key;
   n.append(text+' ',amount);legend.append(n);quick.set(key,{n,amount})
  }
- quick.get('anomaly').n.title='Erreurs, mises à jour et contacts anciens, absents ou futurs. Chaque poste compte une fois. Ouvrir ces postes.';
- quick.get('unknown').n.title='WAPT n’indique ni connexion ni coupure pour ces postes. Ouvrir ces postes.';
+ legend.append(window.wxDefinitions.ask('Compteurs du parc',()=>[['Agents WAPT','versions'],['Connexion non renseignée','unknown'],[names.anomaly,'anomaly']]));
  const tools=box('db-tools',versions,legend);
  const empty=node('div','db-empty');
  const foot=node('small','db-description');
- const explorer=box('card db-explorer',groupBar,filters,views,create,actions,foot,empty);
+ const explorer=box('card db-explorer',filters,views,create,actions,foot,empty);
  // Sans relevé, le bouton du bandeau passe dans la carte. Un seul bouton par geste.
- const absent=box('card',window.wxVide.absent('Chargez le parc pour afficher ses indicateurs, ses graphiques et son inventaire.',refresh,window.wxVide.demo()));
- root.append(css,banner,warning,absent,grid,declared,tools,explorer);
- let snapshot=null,rows=[],filtered=[],saved=[],pendingViews=null;
+ const absent=box('card',window.wxVide.absent('Trois étapes, puis les indicateurs et les graphiques de votre parc s’affichent ici.',refresh,window.wxVide.demo())),steps=node('ol','db-steps');
+ steps.id='dashSteps';absent.querySelector('.actions').before(steps);
+ root.append(css,banner,warning,groupBar,absent,grid,declared,tools,explorer);
+ let snapshot=null,rows=[],filtered=[],saved=[],pendingViews=null,waiting=false;
+ // Ce que le moteur dit avant toute session, puis les lignes reçues pendant une lecture du parc.
+ let server='',windows=false,refused='',lines=0;
+ window.chrome?.webview?.addEventListener('message',({data:r})=>{
+  const d=r?.data||{};
+  if(r?.action==='Progress'){if(Number.isSafeInteger(d.lines)){lines=d.lines;invite()}return}
+  if(r?.action==='Init'&&d.connection){server=clean(d.connection.server);windows=!!d.connection.windowsUser}
+  else if(r?.action==='Api'&&!d.hosts&&(r.op==='probe'||Object.hasOwn(d,'savedUser'))){
+   refused=r.ok===false?clean(r.error)||'Le serveur ne répond pas.':'';
+   if(!refused){server=clean(d.server);windows=Object.hasOwn(d,'windowsUser')?!!d.windowsUser:windows}
+  }else return;
+  queueMicrotask(plan)
+ });
+ // La fenêtre de connexion connaît l’étape refusée et sa cause. Ses titres et son verdict servent ici.
+ const at=n=>document.getElementById('cnStep'+n);
+ const refusal=()=>[1,2,3].find(n=>at(n)?.dataset.state==='fix')||(refused?1:0);
+ function plan(){
+  if(snapshot)return;
+  const fix=refusal(),done=fix?fix-1:server?2:0;
+  const help=[server?server.replace(/^https?:\/\//i,''):'L’adresse de votre serveur WAPT.',windows?'Votre session Windows, sans mot de passe à saisir.':'Un compte WAPT et son mot de passe.','Le parc se charge dès l’ouverture de la session.'];
+  steps.replaceChildren(...[1,2,3].map(n=>{
+   const state=n===fix?'fix':n<=done?'done':'next',li=node('li'),[sign,word]={done:['✓','Fait'],fix:['✕','Bloqué'],next:[String(n),'À faire']}[state];
+   const why=state==='fix'&&(clean(document.getElementById('cnWhy')?.textContent)||refused);
+   li.dataset.state=state;li.append(attr(node('i','',sign),'aria-hidden',true),node('b','',at(n)?.querySelector('.cn-title button').textContent||'Étape '+n),node('em','',word),node('small','',why||help[n-1]));return li
+  }));
+  invite()
+ }
+ new MutationObserver(plan).observe(document.getElementById('cnSteps')||steps,{subtree:true,attributes:true,attributeFilter:['data-state']});
+ // Un seul appel, qui suit l’état : ouvrir la session, charger le parc quand la session Windows suffit,
+ // puis l’actualiser. Pendant la lecture il attend, avec le nombre de lignes déjà reçues.
+ function invite(){
+  const key=window.wxFraicheur.state().key,reading=key==='reading',first=reading&&!snapshot,held=document.activeElement===refresh;
+  if(!reading)lines=0;
+  const [name,sign]=snapshot&&key!=='closed'?['Actualiser','rotate']:!snapshot&&server&&windows&&!refusal()?['Charger le parc','download']:['Se connecter','user'];
+  if(refresh.lastElementChild.textContent!==name){refresh.lastElementChild.textContent=name;refresh.firstElementChild.replaceWith(ico(sign))}
+  refresh.disabled=reading;refresh.dataset.why=reading?'La lecture du parc est en cours. Ce bouton revient à la fin.':'';
+  refresh.title=snapshot?refresh.textContent+' · '+window.wxFraicheur.last():'';
+  live.hidden=!reading;live.textContent=lines?window.wxFormat.plural(lines,'ligne')+(lines>1?' reçues':' reçue'):'Lecture du parc…';
+  if(snapshot||first){if(refresh.parentElement!==banner)banner.append(refresh)}
+  else if(refresh.parentElement===banner)absent.querySelector('.actions').prepend(refresh);
+  if(held&&!refresh.disabled)refresh.focus({preventScroll:true});
+  if(first===waiting)return;
+  waiting=first;absent.hidden=!!snapshot||first;grid.hidden=!snapshot&&!first;
+  grid.inert=first;attr(grid,'aria-busy',first);window.wxPanorama?.wait(first)
+ }
  let groupFilter=null,siteCount=0;
  const missing='—';
  function send(method){
@@ -250,23 +321,27 @@
  }
  function openScope(key,title){
   const limit=validDays(days.value);
-  openRows({scope:key,days:limit},rows.filter(r=>inScope(r,key,limit)),key==='stale'?'Contact de plus de '+limit+' jours':title)
+  openRows({scope:key,days:limit},rows.filter(r=>inScope(r,key,limit)),key==='stale'?'Contact de plus de '+jours(limit):title)
  }
  function focusHosts(){
   if(!snapshot||!filtered.length)return;
   const title=['Tableau de bord',groupFilter?.label,scope.value!=='all'&&scopes[scope.value],
-   site.value&&'Site '+site.value,version.value&&'Agent '+version.value,status.value,
+   site.value&&'Site '+say('site',site.value),version.value&&'Agent '+say('version',version.value),say('status',status.value),
    clean(query.value)&&'Recherche'].filter(Boolean).join(' · ');
   openRows(groupFilter?null:currentCriteria(),filtered,title)
  }
+ // Le nom d’une valeur à l’écran. Un état WAPT se lit comme dans les graphiques, pas par son code.
+ const say=(key,x)=>key==='status'&&x?normalize({status:x===missing?'':x}).state:x===missing?'Non renseigné':x;
  function options(e,title,key){
   const current=e.value;
   const buckets=new Set(rows.map(r=>r[key]||missing));
   if(e===site)siteCount=buckets.size-Number(buckets.has(missing));
-  const values=Array.from(buckets).sort(collator.compare);
-  e.replaceChildren(new Option(title,''));
-  for(const x of values)e.add(new Option(x===missing?'Non renseigné':x,x));
-  if(current&&!buckets.has(current))e.add(new Option(current+' · absent',current));
+  // Deux codes WAPT peuvent porter le même nom. Le code les distingue alors.
+  const names=Array.from(buckets,x=>say(key,x)),twice=new Set(names.filter((t,i)=>names.indexOf(t)!==i));
+  const values=Array.from(buckets,(x,i)=>[names[i]+(twice.has(names[i])?' · '+x:''),x]);
+  values.sort((a,b)=>(a[1]===missing)-(b[1]===missing)||collator.compare(a[0],b[0]));
+  e.replaceChildren(new Option(title,''),...values.map(([name,x])=>new Option(name,x)));
+  if(current&&!buckets.has(current))e.add(new Option(say(key,current)+' · absent',current));
   e.value=current
  }
  // Les états WAPT forment une répartition sans chevauchement. Ni l’âge
@@ -339,8 +414,9 @@
    clean(data.server),clean(data.user)].filter(Boolean).join(' · ');
   const counted=window.wxFraicheur.declared();
   declared.hidden=!counted?.gap;declared.replaceChildren(node('b','','Postes gérés déclarés'),' · '+(counted?.text||''));
-  refresh.lastElementChild.textContent='Actualiser';banner.append(refresh);absent.hidden=true;
-  wxUuid.banner(warning,data,'dashboard');
+  absent.hidden=true;invite();
+  // Chaque nombre ouvre ses fiches. Ce ne sont pas des bascules : le filtre s’applique dans Postes.
+  wxUuid.banner(warning,data,'postes');for(const n of warning.querySelectorAll('[aria-pressed]'))n.removeAttribute('aria-pressed');
   grid.hidden=explorer.hidden=tools.hidden=false;versions.hidden=legend.hidden=!rows.length;
   options(site,'Tous','site');options(status,'Tous','status');options(version,'Toutes','version');
   overview();
@@ -349,8 +425,7 @@
    // sont invalides après actualisation et ne peuvent pas devenir « Tous ».
    setGroups([{title:'Groupe à actualiser',hosts:[]}]);
    // La carte vide a été écrite avant ce marquage. Elle est refaite pour parler du groupe, pas des filtres.
-   groupFilter.previous=previous;groupFilter.expired=true;showVacancy();
-   groupHint.textContent='Le relevé a changé. Sélectionnez à nouveau un groupe ou retirez le filtre pour retrouver vos critères.'
+   groupFilter.previous=previous;groupFilter.expired=true;showVacancy();showGroups();showFilters()
   }else filter();
   revealPending=rows.length>0;
   revealMetrics()
@@ -363,15 +438,15 @@
   query.value='';scope.value='all';days.value='30';
   for(const s of [site,status,version])s.replaceChildren();
   sub.textContent='Accédez aux postes visibles avec votre compte WAPT.';
-  refresh.lastElementChild.textContent='Charger le parc';absent.querySelector('.actions').prepend(refresh);absent.hidden=false;
-  warning.textContent=count.textContent=foot.textContent=versionCount.textContent='';
+  absent.hidden=false;
+  warning.textContent=foot.textContent=versionCount.textContent='';
   warning.hidden=grid.hidden=declared.hidden=tools.hidden=versions.hidden=explorer.hidden=true;versions.open=false;
   bands.replaceChildren();keys.replaceChildren();
   distribution(0,0,0);
   count.dataset.count='0';
-  for(const p of panels.values()){p.share.textContent=p.value.textContent='';p.value.dataset.count='0';p.bar.style.width='0';p.n.title=p.hint}
+  for(const p of panels.values()){p.share.textContent=p.value.textContent='';p.value.dataset.count='0';p.bar.style.width='0';p.n.title=p.title}
   for(const {amount} of quick.values())amount.textContent='';
-  closeSave()
+  closeSave();showFilters();plan()
  }
  function criteria(raw={}){
   const s=raw&&typeof raw==='object'?raw:{};
@@ -396,7 +471,7 @@
  function dropGroups(notify){
   groupFilter=null;
   groupBar.hidden=true;groupLabels.replaceChildren();groupCount.textContent=groupHint.textContent='';
-  add.disabled=false;add.title='';
+  add.disabled=false;add.title='';delete add.dataset.why;
   if(notify)window.dispatchEvent(new CustomEvent('wxGroupsReset'))
  }
  function releaseGroups(notify){
@@ -405,8 +480,11 @@
   dropGroups(notify);
   run(previous)
  }
- function setGroups(groups,mode='union'){
+ // Les cases vivent dans les graphiques et les widgets. Eux seuls savent retirer un morceau.
+ let hands={drop(){},combine(){}};
+ function setGroups(groups,mode='union',acts=null){
   if(!snapshot||!Array.isArray(groups))return;
+  if(acts)hands=acts;
   // Le rendu des widgets vide aussi sa sélection lors du rechargement.
   if(!groups.length){if(!groupFilter?.expired)releaseGroups(false);return}
   // Rapprochement par référence dans le seul relevé actif. Des noms identiques,
@@ -422,17 +500,69 @@
    titles.push(clean(g?.title)||'Groupe '+(index+1))
   }
   const included=new Set(rows.filter(r=>members.has(r.h)).map(r=>r.h));
-  groupFilter={included,previous,label:titles.join(all?' ∩ ':' ∪ ')};
-  const total=included.size;
-  const modeName=titles.length===1?'1 groupe':num(titles.length)+' groupes · '+(all?'Intersection (tous)':'Union (au moins un)');
-  groupCount.textContent=modeName+' · '+num(total)+(total>1?' postes':' poste');
-  groupLabels.replaceChildren(...titles.map(t=>node('span','',t)));
-  groupHint.textContent='Les filtres précédents sont suspendus. Ouvrez ces postes ou retirez le groupe pour les retrouver.';
-  groupBar.hidden=false;
-  add.disabled=true;add.title='Retirez le groupe coché pour mémoriser les critères.';
-  if(first)run({days:previous.days});else filter()
+  groupFilter={included,previous,label:titles.join(all?' et ':' ou '),short:titles.length>1?num(titles.length)+' groupes cochés':titles[0]};
+  groupLabels.replaceChildren(...groups.map((g,i)=>{
+   const n=button(titles[i],'close','soft',()=>hands.drop(g.id));n.title='Retirer · '+titles[i]+' · '+postes(Array.isArray(g?.hosts)?g.hosts.length:0);return n
+  }));
+  for(const n of combine.children)attr(n,'aria-pressed',n.dataset.combine===mode);
+  add.disabled=true;add.dataset.why=add.title='Retirez le groupe coché pour mémoriser les critères.';
+  if(first)run({days:previous.days});else filter();
+  showGroups()
+ }
+ const postes=n=>window.wxFormat.plural(n,'poste'),jours=n=>window.wxFormat.plural(n,'jour');
+ function showGroups(){
+  const {included,previous,expired}=groupFilter,parts=groupLabels.childElementCount,kept=describe(previous).length>0;
+  groupBar.hidden=false;groupBar.toggleAttribute('data-expired',!!expired);
+  groupCount.textContent=expired?'Groupe fermé par le nouveau relevé':(parts>1?num(parts)+' groupes filtrants · ':'Groupe filtrant · ')+postes(included.size);
+  groupLabels.hidden=showGroup.hidden=!!expired;combine.hidden=!!expired||parts<2;resume.hidden=!kept;
+  groupHint.textContent=expired?'Choisissez-le de nouveau pour ce relevé.':kept?'Vos filtres d’avant sont suspendus.':''
  }
  function reset(){dropGroups(true);run({days:validDays(days.value)})}
+ // Les critères, avec leur nom à l’écran. Une seule description pour la pastille, la Supervision et ses exports.
+ function describe(c,group='',short=group){
+  const list=[],put=(key,name,value)=>{if(value)list.push({key,name,value,short:value})};
+  put('group','Groupe coché',group);if(group)list[0].short=short;put('query','Recherche',clean(c.query)&&'« '+clean(c.query)+' »');
+  for(const [key,name] of [['site','Site métier'],['version','Agent'],['status','État WAPT']])put(key,name,say(key,c[key]));
+  put('scope','Sélection',c.scope&&c.scope!=='all'?c.scope==='stale'?names.stale+', plus de '+jours(validDays(c.days)):scopes[c.scope]:'');
+  return list
+ }
+ const actives=()=>describe(currentCriteria(),groupFilter&&(groupFilter.expired?'Fermé par le nouveau relevé':groupFilter.label),groupFilter?.expired?'Groupe fermé':groupFilter?.short);
+ function retire(key){
+  if(key==='group'){releaseGroups(true);return}
+  if(key==='scope')scope.value='all';else ({query,site,version,status})[key].value='';
+  filter()
+ }
+ // Effectif, filtre partagé et période dans une seule ligne, la même sur le Tableau de bord et dans la Supervision.
+ function line(s=current(),quiet=false){
+  const total=s.snapshot?.hosts.length||0,list=describe(s.criteria||{},s.group,s.short);
+  return [s.rows.length===total?postes(total):num(s.rows.length)+' sur '+postes(total),list.length?'filtre partagé : '+list.map(a=>quiet&&a.key==='query'?'une recherche':a.short).join(', '):'aucun filtre','contact ancien au-delà de '+jours(s.days)].join(' · ')
+ }
+ function showFilters(){
+  const list=actives(),n=list.length;
+  pill.toggleAttribute('data-on',!!n);tally.hidden=!n;tally.textContent=num(n);
+  pill.firstElementChild.textContent=n?(n>1?'Filtres actifs : ':'Filtre actif : ')+list.slice(0,2).map(a=>a.short).join(', ')+(n>3?' et '+(n-2)+' autres':n>2?' et un autre':'')+' · '+postes(filtered.length):'Filtre inactif';
+  rest.textContent=(n?'sur ':'')+postes(rows.length);
+  pill.title=n?list.map(a=>a.name+' : '+a.value).join(' · ')+'. Voir et retirer.':'Voir comment filtrer le parc';
+  attr(pill,'aria-label',pill.firstElementChild.textContent+(n?'. Voir et retirer les filtres':''));
+  if(asker&&window.wxBulle.of()===asker)window.wxBulle.refresh()
+ }
+ // Chaque filtre se retire seul. L’effacement complet passe par ici quand il en enlève plus de deux.
+ let asker=null;
+ function review(from,asking=false){
+  asker=from;
+  window.wxBulle.open(from,asking?'Effacer ces filtres ?':'Filtres du parc',()=>{
+   const list=actives();
+   if(!list.length)return asking?[]:[node('p','','Aucun filtre. Les graphiques et l’ouverture dans Postes portent sur tout le parc.'),node('p','','Choisissez un site, un état ou une recherche, ou cochez une catégorie dans un graphique.')];
+   const wash=button('Tout effacer','close',asking?'gradient':'outline',()=>{window.wxBulle.close();reset();pill.focus({preventScroll:true})});
+   const tools=box('bu-tools',wash);
+   if(asking)tools.append(button('Garder','','outline',()=>window.wxBulle.close(true)));
+   return [...list.map(a=>{
+    const off=button('Retirer','','outline',()=>retire(a.key));label(off,'Retirer le filtre '+a.name+' · '+a.value);
+    return box('db-active',node('small','',a.name),node('span','',a.value),off)
+   }),node('small','',num(filtered.length)+' sur '+postes(rows.length)),tools]
+  })
+ }
+ function wipe(from){if(actives().length>2)review(from,true);else reset()}
  function closeSave(){create.hidden=true;newTitle.value='';saveError.textContent='';typed()}
  const typed=()=>window.wxFraicheur.work('filter',newTitle.value.trim()&&!create.hidden?{text:'Le filtre « '+clean(newTitle.value)+' » n’est pas enregistré.',show:()=>window.wxFraicheur.point(newTitle)}:null);
  function showViews(){
@@ -443,27 +573,35 @@
    views.append(box('db-view',use,remove))
   }
  }
- // Les vues de Postes partagent cette préférence et portent d’autres champs. Elles ne sont pas à nous.
- const own=['title','query','site','version','status','scope','days'],mine=v=>!window.wxVues||Object.keys(v).every(k=>own.includes(k));
  function restoreViews(items){
-  saved=(Array.isArray(items)?items:[]).filter(v=>v&&mine(v)).slice(0,20).map(criteria).filter(v=>v.title);
+  saved=(Array.isArray(items)?items:[]).filter(Boolean).slice(0,20).map(criteria).filter(v=>v.title);
   pendingViews=null;showViews();closeSave();transfer()
  }
  const asView=v=>({nom:v.title,recherche:window.wxCriteres.versRecherche(v)});
- // Un filtre enregistré ici devient une vue de Postes, une seule fois. Celui qui ne s’écrit pas
- // comme une recherche reste sur cet écran. Un refus laisse tout en place.
+ const hostViews=()=>window.wxFeatures?.can('hostViews')!==false&&window.wxVues?.importer?window.wxVues:null;
+ // Un filtre enregistré ici devient une vue de Postes, une seule fois : il quitte ensuite cette liste.
+ // Celui qui ne s’écrit pas comme une recherche reste ici. Un refus laisse tout en place et dit pourquoi.
+ // Rien ne part avant un relevé affiché : à l’ouverture, l’envoi prendrait la place de la connexion.
+ let moving=false,settled='';
  async function transfer(){
-  const list=saved.map(asView).filter(v=>v.recherche!==null);
-  if(!window.wxVues?.importer||!list.length)return;
-  try{if(await window.wxVues.importer(list)===false)return}catch(e){return}
-  saved=saved.filter(v=>asView(v).recherche===null);showViews();
-  note(list.length>1?'Vos '+list.length+' filtres enregistrés sont maintenant des vues de Postes.':'Votre filtre « '+list[0].nom+' » est maintenant une vue de Postes.','ok')
+  const list=saved.map(asView).filter(v=>v.recherche!==null),key=JSON.stringify(list);
+  if(moving||!list.length||key===settled||!snapshot||locked()||!hostViews())return;
+  moving=true;
+  try{
+   if(await window.wxVues.importer(list)===false)return;
+   const said=list.length>1?'Vos '+list.length+' filtres enregistrés sont maintenant des vues de Postes.':'Votre filtre « '+list[0].nom+' » est maintenant une vue de Postes.';
+   note(said,'ok');if(persist(saved.filter(v=>asView(v).recherche===null),said))settled=key
+  }catch(e){settled=key;note('Vos filtres restent sur le Tableau de bord. '+e.message,'warn')}
+  finally{moving=false}
  }
- function persist(items){
-  if(!window.wxSource?.saveViews){note('Enregistrement des filtres indisponible.','warn');return}
-  if(pendingViews)return;
-  pendingViews=items.map(criteria);saveError.textContent='';
-  if(window.wxSource.saveViews(pendingViews)===false)pendingViews=null
+ for(const event of ['wxData','wxReads'])window.addEventListener(event,()=>setTimeout(transfer));
+ let savedText='';
+ function persist(items,said=''){
+  if(!window.wxSource?.saveViews){note('Enregistrement des filtres indisponible.','warn');return false}
+  if(pendingViews)return false;
+  pendingViews=items.map(criteria);savedText=said;saveError.textContent='';
+  if(window.wxSource.saveViews(pendingViews)!==false)return true;
+  pendingViews=null;return false
  }
  function viewsResult(response){
   const proposed=pendingViews;pendingViews=null;
@@ -473,17 +611,18 @@
    saveError.textContent=reason;note(reason,'error');return
   }
   restoreViews(response.data?.views??proposed);
-  note(response.data?.message||'Filtres enregistrés.','ok')
+  note(savedText||response.data?.message||'Filtres enregistrés.','ok')
  }
  function save(){
   const title=clean(newTitle.value);
   if(!title||saved.some(v=>lower(v.title)===lower(title))){
    saveError.textContent=title?'Ce nom est déjà utilisé.':'Donnez un nom au filtre.';newTitle.focus();return
   }
-  if(window.wxVues?.importer){
-   const view=asView({title,...currentCriteria()});
-   if(view.recherche===null){saveError.textContent='Cette sélection ne s’écrit pas comme une recherche de Postes.';return}
-   Promise.resolve(window.wxVues.importer([view])).then(ok=>{if(ok!==false){closeSave();note('Vue « '+title+' » ajoutée dans Postes.','ok')}},e=>{saveError.textContent=e.message});return
+  const view=asView({title,...currentCriteria()});
+  if(hostViews()&&view.recherche!==null){
+   Promise.resolve(window.wxVues.importer([view])).then(ok=>{
+    if(ok!==false){closeSave();note('Vue « '+title+' » ajoutée dans Postes.','ok')}else saveError.textContent='Une opération est en cours. Enregistrez de nouveau quand elle est terminée.'
+   },e=>{saveError.textContent=e.message});return
   }
   if(saved.length>=20){saveError.textContent='Limite de 20 filtres. Retirez un filtre pour en ajouter un autre.';return}
   persist([...saved,criteria({title,...currentCriteria()})])
@@ -524,18 +663,17 @@
    p.bar.style.width=100*ratio+'%';
    p.share.textContent=key==='all'?(siteCount>0?num(siteCount)+(siteCount>1?' sites':' site'):''):
     !read?'–':'sur '+num(rows.length)+(rows.length?' · '+shareText(ratio):'');
-   p.n.title=p.hint+' · '+(read?num(value)+' sur '+num(rows.length)+' fiches du parc. ':ABSENT+' ')+(value?'Ouvrir ces postes.':'');
+   p.n.title=window.wxDefinitions.compte(key==='all'?'total':key)+' '+(read?num(value)+' sur '+postes(rows.length)+'.':ABSENT)+(value?' Ouvrir ces postes.':'');
    if(key==='stale')p.caption.textContent='Contact > '+limit+' j'
   }
   for(const [key,{n,amount}] of quick){
-   amount.textContent=known(key)?num(totals[key]):'–';n.hidden=key==='unknown'&&!totals.unknown
+   amount.textContent=known(key)?num(totals[key]):'–';n.hidden=key==='unknown'&&!totals.unknown;n.title=window.wxDefinitions.compte(key)+' Ouvrir ces postes.'
   }
-  count.replaceChildren(node('span','',num(filtered.length)),' / '+num(rows.length)+' postes');
-  count.dataset.count=String(filtered.length);
-  showHosts.disabled=!filtered.length;
+  count.dataset.count=String(filtered.length);showFilters();
+  showHosts.disabled=showGroup.disabled=!filtered.length;
   openOne.hidden=filtered.length!==1||!filtered[0].name;
   prepare.disabled=!filtered.some(r=>r.name);
-  clear.disabled=!(groupFilter||terms.length||site.value||version.value||status.value||mode!=='all');
+  clear.disabled=!actives().length;
   const missingNames=filtered.reduce((n,r)=>n+Number(!r.name),0);
   foot.textContent=[mode==='anomaly'?'Les anomalies regroupent les erreurs, mises à jour et contacts anciens, absents ou futurs.':'',
    missingNames?num(missingNames)+' fiche(s) sans nom exclue(s) du bilan Windows.':''].filter(Boolean).join(' ');
@@ -586,12 +724,11 @@
   rows=rows.map(r=>normalize(r.h));
   options(site,'Tous','site');filter()
  });
+ for(const event of ['wxQuery','wxStaged','wxStale'])window.addEventListener(event,invite);
  window.addEventListener('wxLogout',forget);
  window.addEventListener('wxClear',forget);
  window.addEventListener('wxViews',e=>restoreViews(e.detail));
- window.wxDashboard={run,setGroups,viewsResult,saved:()=>saved.map(criteria),
-  scope:()=>({snapshot,rows:filtered,criteria:currentCriteria(),days:validDays(days.value),group:groupFilter?.label||'',
-   expired:!!groupFilter?.expired}),
-  reset,filters,groupBar,normalize,inScope,scopes,known,absent:ABSENT};
+ const current=()=>({snapshot,rows:filtered,criteria:currentCriteria(),days:validDays(days.value),group:groupFilter?.label||'',short:groupFilter?.short,expired:!!groupFilter?.expired});
+ window.wxDashboard={run,setGroups,viewsResult,saved:()=>saved.map(criteria),scope:current,wipe,line,describe,names,filters,groupBar,normalize,inScope,scopes,known,absent:ABSENT};
  forget();showViews()
 })();

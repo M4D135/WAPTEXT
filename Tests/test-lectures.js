@@ -622,13 +622,15 @@ const suites={
   const pins=['24','10'].map(id=>({id,title:'Rapport fictif '+id,config:{type:'bar',group:'etat',value:'',metric:'count',period:'value',limit:10},server,user}));
   const t=await start(browser,{pins}),{page}=t,widget=id=>page.locator('[data-pin-id="'+id+'"]');
   const report=n=>({server,user,columns:['computer_name','etat'],values:[1,2,3].slice(0,n).map(i=>[host(i),'État '+n])});
-  await widget('24').getByRole('button',{name:'Actualiser'}).click();
-  await widget('10').getByRole('button',{name:'Actualiser'}).click();
+  await widget('24').getByRole('button',{name:'Charger'}).click();
+  await widget('10').getByRole('button',{name:'Charger'}).click();
   assert.deepEqual((await t.reads()).map(r=>r.op),['report','report']);
   const second=await page.evaluate(()=>natif.waiting.find(q=>q.arg==='10').rid);
   await page.evaluate(([rid,data])=>{const i=natif.waiting.findIndex(q=>q.rid===rid);natif.reply(natif.waiting.splice(i,1)[0],data)},[second,report(3)]);
   await t.answer('report',report(2));
   assert.match(await widget('10').innerText(),/État 3/);assert.doesNotMatch(await widget('10').innerText(),/État 2/);
+  // Lu une fois, le widget propose de le relire et dit quand il l’a été.
+  assert.equal(await widget('24').getByRole('button',{name:'Relire'}).count(),1);
   assert.match(await widget('24').innerText(),/État 2/);assert.doesNotMatch(await widget('24').innerText(),/État 3/);
   await t.end()
  },

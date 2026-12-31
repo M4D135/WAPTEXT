@@ -140,7 +140,7 @@ function bridge(){
   };
   await north();assert.equal(await tick(),0,'Groupe perdu');assert.equal(await number('w1'),77);
   assert.match(await page.textContent('#status'),/reportée\. Un groupe est coché/);
-  await page.evaluate(()=>wxDashboard.reset());await page.click('#sv-edit');
+  await page.click('#Supervision #dash-group-all');await page.click('#sv-edit');
   assert.equal(await tick(),0,'Personnalisation interrompue');
   assert.equal(await page.getAttribute('#sv-edit','aria-pressed'),'true');
   assert.match(await page.textContent('#status'),/reportée\. Un tableau est en cours de modification/);
@@ -153,12 +153,12 @@ function bridge(){
   // Un groupe appartient à son relevé. Après une lecture demandée, la mesure est inconnue, pas nulle.
   await north();assert.equal(await number('w1'),77);
   await button('Actualiser le parc').click();await ready();
-  assert.equal(await shown('w1'),'—','Groupe expiré affiché comme une mesure nulle');
-  assert.match(await page.locator('#Supervision [data-wid=w1]').innerText(),/Groupe à actualiser/);
-  await page.evaluate(()=>wxDashboard.reset());assert.equal(await number('w1'),384);
+  assert.equal(await shown('w1'),'–','Groupe expiré affiché comme une mesure nulle');
+  assert.match(await page.locator('#Supervision [data-wid=w1]').innerText(),/Groupe du relevé précédent/);
+  await page.click('#Supervision #dash-group-all');assert.equal(await number('w1'),384);
   // Sans état de connexion dans le relevé, « Joignables » est inconnu, pas nul.
   await page.evaluate(()=>window.noReach=true);await button('Actualiser le parc').click();await ready();
-  assert.equal(await shown('w2'),'—','Joignabilité absente affichée comme zéro');
+  assert.equal(await shown('w2'),'–','Joignabilité absente affichée comme zéro');
   await page.evaluate(()=>window.noReach=false);await button('Actualiser le parc').click();await ready();
   assert.equal(await number('w2'),307);
   await page.locator('.sv-filters summary').click();

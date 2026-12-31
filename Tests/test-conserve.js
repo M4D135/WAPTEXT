@@ -108,7 +108,7 @@ const suites={
   assert.match(await t.text('#barAge'),/hors session$/);assert.match(await t.text('#apiOpen'),/^Connexion WAPT/);
   await t.shot('conserve-postes');await go(page,'Parc');await t.shot('conserve-parc');
   // Aucune écriture ne part de ce relevé.
-  await page.locator('#dashboard tbody tr').first().click();
+  await page.evaluate(()=>wxSource.open(wxSource.current().hosts[0]));
   for(const [vue,q] of [['Reboot','#restart'],['Renommer','#rename'],['deploiement','#deploy-prepare']]){
    await go(page,vue);assert.deepEqual(await page.locator(q).evaluate(n=>[n.getAttribute('aria-disabled'),n.title]),['true',PERIME],q)
   }

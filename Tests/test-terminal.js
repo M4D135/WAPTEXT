@@ -242,7 +242,7 @@ function bridge(commands){
   }
   await term.press('Control+l');await page.waitForFunction(()=>window.kept.length===0);
   await term.press('ArrowUp');assert.equal(await term.inputValue(),'');
-  await page.evaluate(()=>{window.refuse=true});await keep.uncheck();
+  await page.evaluate(()=>{window.refuse=true});await keep.click();
   await page.waitForFunction(()=>/dossier des données locales est refusé/.test(document.getElementById('consoleOutput').innerText));
   assert.equal(await keep.isChecked(),true,'Un effacement refusé laisse le fichier : la case reste cochée');
   await page.evaluate(()=>{window.refuse=false});

@@ -34,6 +34,8 @@ struct Snapshot {
 
 struct Host {
     id: String,
+    // Site métier, comme dans la page. Il dit encore où était un poste sorti du relevé.
+    site: String,
     fields: [String; LABELS.len()],
 }
 
@@ -124,6 +126,7 @@ impl Snapshot {
                 sample.unidentified.insert(name.to_lowercase());
                 continue;
             }
+            let site = if h["businessSite"].is_null() { "site" } else { "businessSite" };
             sample
                 .rows
                 .entry(key)
@@ -131,6 +134,7 @@ impl Snapshot {
                 .or_insert_with(|| {
                     Some(Host {
                         id: id.into(),
+                        site: field(&h[site]).into(),
                         fields: [
                             name.into(),
                             status,
@@ -188,7 +192,11 @@ impl Snapshot {
         for (key, old) in &before.rows {
             let Some(old) = old else { continue };
             if self.absent(key, &old.fields[0]) {
-                out.push(json!({"id":old.id,"name":old.fields[0],"kind":"missing","fields":[]}))
+                let mut gone = json!({"id":old.id,"name":old.fields[0],"kind":"missing","fields":[]});
+                if !old.site.is_empty() {
+                    gone["site"] = json!(old.site);
+                }
+                out.push(gone)
             }
         }
         out
@@ -308,6 +316,25 @@ mod tests {
             json!([{"uuid":"a","name":"pc4","reachable":"HORS LIGNE","status":"ok","audit":"ÉCHEC","site":"SUD","model":""},{"uuid":"c","name":"PC3","user":"autre"}]),
         );
         assert_eq!(data["changes"], json!([]));
+    }
+
+    #[test]
+    fn un_poste_sorti_garde_son_site_metier() {
+        for (row, site) in [
+            (json!({"businessSite":"Nord","site":"Default"}), json!("Nord")),
+            (json!({"site":"Est"}), json!("Est")),
+            // Un site métier vide reste vide : la page ne se rabat pas non plus sur le site AD.
+            (json!({"businessSite":"","site":"Est"}), Value::Null),
+        ] {
+            let mut inv = Inventory::default();
+            let mut gone = json!({"uuid":"a","name":"PC1"});
+            gone.as_object_mut().unwrap().append(&mut row.as_object().unwrap().clone());
+            let stay = json!({"uuid":"b","name":"PC2","site":"Sud"});
+            sample(&mut inv, json!([gone, stay]));
+            let data = sample(&mut inv, json!([stay]));
+            assert_eq!(data["changes"][0]["kind"], "missing");
+            assert_eq!(data["changes"][0]["site"], site);
+        }
     }
 
     #[test]
