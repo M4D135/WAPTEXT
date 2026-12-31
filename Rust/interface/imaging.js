@@ -44,7 +44,7 @@
  const account=el('small'),chips=box('im-tally'),metrics=box('pa-metrics');
  const explain=el('p','im-help'),status=id(el('div'),'status'),trace=id(el('div'),'last');
  const results=id(box('stack'),'results');
- const modal=id(el('dialog','pa-admin'),'confirm');modal.setAttribute('aria-labelledby','imaging-title');document.body.append(modal);
+ const modal=id(el('dialog','pa-admin'),'confirm');modal.setAttribute('aria-labelledby','imaging-title');modal.setAttribute('aria-describedby','imaging-facts');document.body.append(modal);
  status.setAttribute('role','status');trace.setAttribute('role','status');
  const card=box('card pa-card pa-hero',
   box('between im-head',box('title-row fill',box('icon-box',window.icon('windows')),
@@ -52,7 +52,7 @@
   box('between im-head',chips,choose),metrics,
   box('pa-flow',field('Configuration WADS et image ISO',config),schedule,cancel),explain,status,trace,results);
  card.id='imaging';root.prepend(card);
- let generation=0,fingerprint='',current=null,configs=[],busy=false,context='',timer=0;
+ let generation=0,fingerprint='',current=null,configs=[],busy=false,context='',delay=null;
  function note(text='',warning=false){
   status.className='note '+(warning?'warning':'');status.textContent=text;status.hidden=!text
  }
@@ -181,7 +181,7 @@
   })
  }
  function close(){
-  clearInterval(timer);timer=0;
+  delay?.stop();delay=null;
   if(modal.open)modal.close();
   modal.replaceChildren()
  }
@@ -197,24 +197,23 @@
   const check=el('input');check.type='checkbox';check.id='imaging-check';
   const agree=el('label','im-check');
   agree.append(check,el('span','',active?'J’ai vérifié les cibles, les sauvegardes et la configuration de réinstallation.':'J’ai vérifié les postes pour lesquels retirer l’attente.'));
-  const caption=el('div','im-ask');
+  // Rust décrit la demande. Sans ses textes, l’ancien rappel reste affiché.
+  const caption=el('div','im-ask'),facts=id(box('wx-facts',...window.wxMessages.facts(p)),'facts'),told=facts.childElementCount>0;
+  facts.hidden=!told;caption.hidden=told&&!active;
   if(active){
    const creates=p.targets.filter(r=>r.state==='new').length;
-   caption.append(el('strong','',p.config+' · '+p.iso),el('div','',fmt(creates)+' fiche(s) à créer. Le prochain démarrage PXE ou WinPE pourra effacer les disques et remplacer le système. Les autres paramètres existants seront conservés. Aucun redémarrage automatique.'))
+   caption.append(el('strong','',p.config+' · '+p.iso));
+   if(!told)caption.append(el('div','',fmt(creates)+' fiche(s) à créer. Le prochain démarrage PXE ou WinPE pourra effacer les disques et remplacer le système. Les autres paramètres existants seront conservés. Aucun redémarrage automatique.'))
   }else caption.textContent='Cette demande retire uniquement les attentes sélectionnées. Toute réinstallation déjà démarrée continue.';
   const answer=id(input('Phrase de confirmation WADS'),'answer');
   const phrase=el('div');phrase.append('Recopiez exactement ',el('code','',p.answer));
-  const remaining=el('small');
   const stop=btn('Retour','',abandon);
   const send=id(btn(active?'Programmer dans WADS':'Retirer l’attente','',submit,'danger'),'submit');
-  const until=Date.now()+1000*Math.min(120,p.expires||120);
-  function verify(){
-   const seconds=Math.max(0,Math.ceil((until-Date.now())/1000));
-   send.disabled=!check.checked||answer.value!==p.answer||!seconds;
-   remaining.textContent=seconds?'Confirmation valable encore '+seconds+' s':'Délai expiré. Recommencez la préparation.';
-   if(!seconds)clearInterval(timer)
-  }
+  // À zéro, la fenêtre se ferme sans rien envoyer. Le contrôleur refuse aussi un accord tardif.
+  const expire=()=>{close();note(window.wxMessages.EXPIRED,true);window.wxNotice?.(window.wxMessages.EXPIRED,'warn')};
+  function verify(){send.disabled=!check.checked||answer.value!==p.answer}
   function submit(){
+   if(delay?.over())return expire();
    verify();if(send.disabled||!modal.open)return;
    if(generation!==serial||key()!==fingerprint){close();note('Sélection modifiée. Recommencez la préparation.',true);return}
    const params={token:p.token,answer:answer.value,uuids};
@@ -226,8 +225,9 @@
     note('Actualisez WADS pour relire les totaux du serveur.',!data.confirmed)
    })
   }
-  answer.oninput=check.onchange=verify;verify();timer=setInterval(verify,1000);
-  modal.replaceChildren(box('stack dialog-content',title,el('strong','',fmt(p.count)+' poste(s) · '+(context||'Session WAPT active')),caption,details,agree,phrase,answer,remaining,box('actions',stop,send)));
+  answer.oninput=check.onchange=verify;verify();
+  delay=window.wxMessages.limit({expires:Math.min(120,Math.trunc(p.expires)||120)},expire);
+  modal.replaceChildren(box('stack dialog-content',title,el('strong','',fmt(p.count)+' poste(s) · '+(context||'Session WAPT active')),caption,facts,details,agree,phrase,answer,box('actions',delay.node,delay.voice,stop,send)));
   modal.showModal();stop.focus()
  }
  function reset(full){

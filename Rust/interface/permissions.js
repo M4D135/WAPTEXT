@@ -60,8 +60,8 @@
       el('small','','WAPT Enterprise 2.6.1 · Accès administrateur. Sélectionnez un compte existant pour consulter ou modifier ses droits directs.')),load),
    status,body),'panel');
  host.prepend(panel);
- const dialog=id(el('dialog','pa-admin'),'confirm');dialog.setAttribute('aria-labelledby','perm-title');document.body.append(dialog);
- let generation=0,accounts=[],rights=[],current=null,draft={},editing=false;
+ const dialog=id(el('dialog','pa-admin'),'confirm');dialog.setAttribute('aria-labelledby','perm-title');dialog.setAttribute('aria-describedby','perm-facts');document.body.append(dialog);
+ let generation=0,accounts=[],rights=[],current=null,draft={},editing=false,delay=null;
  function notice(message='',warning=false){
   status.className='note'+(warning?' warning':'');status.textContent=message;status.hidden=!message
  }
@@ -82,7 +82,7 @@
   const epoch=generation;
   if(!window.wxAdmin?.call){notice('Ouvrez WAPTEXT avec le lanceur Windows.',true);return}
   window.wxAdmin.call('Permissions'+op,params,data=>{if(generation===epoch)done(data)},
-   error=>{if(generation!==epoch)return;if(onerror)onerror();notice(error||'Demande de droits refusée.',true)})
+   error=>{if(generation!==epoch)return;if(onerror)onerror();notice(window.wxMessages.shape(error||'Demande de droits refusée.','error').text,true)})
  };
  function loadAccounts(){
   if(editing||window.wxBusy?.())return;
@@ -181,8 +181,12 @@
    }
    const answer=input('answer','Nom exact du compte');
    const cancel=button('cancel','Annuler','outline',()=>dialog.close());
+   // Rust décrit la modification et fixe sa durée. À zéro, la fenêtre se ferme sans rien envoyer.
+   const facts=window.wxMessages.facts(data);
+   const expire=()=>{dialog.close();notice(window.wxMessages.EXPIRED,true);window.wxNotice?.(window.wxMessages.EXPIRED,'warn')};
    const apply=button('apply','Appliquer les droits','danger',()=>{
      if(!dialog.open||answer.value!==account.name||account!==current)return;
+     if(delay?.over())return expire();
      const params={token:data.token,answer:answer.value};
      dialog.close();notice('Vérification du compte puis enregistrement…');
      call('Apply',params,result=>show(result,account.id),clear)
@@ -191,9 +195,11 @@
    const verify=el('label','field');verify.append(el('span','','Saisissez le nom exact du compte « '+account.name+' » pour confirmer.'),answer);
    const inner=box('dialog-content stack',id(el('h2','','Modifier les droits de '+account.name),'title'),diff);
    if(data.diff.some(c=>c.code==='admin'&&c.after==='allow'))inner.append(el('div','note warning','Le compte obtiendra les droits d’administration sur tout le serveur.'));
-   inner.append(el('small','','Le serveur sera relu avant et après l’enregistrement. La confirmation expire après trois minutes.'),verify,box('between',cancel,apply));
+   delay?.stop();delay=window.wxMessages.limit(data,expire);
+   inner.append(facts.length?id(box('wx-facts',...facts),'facts'):el('small','','Le serveur sera relu avant et après l’enregistrement. La confirmation expire après trois minutes.'),
+    verify,box('between',...delay?[delay.node,delay.voice]:[],cancel,apply));
    dialog.replaceChildren(inner);dialog.showModal();cancel.focus()
   })
  }
- dialog.onclose=()=>{if(!dialog.open)dialog.replaceChildren()};
+ dialog.onclose=()=>{if(!dialog.open){delay?.stop();delay=null;dialog.replaceChildren()}};
 })();

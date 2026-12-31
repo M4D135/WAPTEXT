@@ -383,7 +383,9 @@
    // sont invalides après actualisation et ne peuvent pas devenir « Tous ».
    setGroups([{title:'Groupe à actualiser',hosts:[]}]);
    groupFilter.previous=previous;groupFilter.expired=true;
-   groupHint.textContent='Le relevé a changé. Sélectionnez à nouveau un groupe ou retirez le filtre pour retrouver vos critères.'
+   groupHint.textContent='Le relevé a changé. Sélectionnez à nouveau un groupe ou retirez le filtre pour retrouver vos critères.';
+   // La carte vide a été écrite avant ce marquage. Elle doit parler du groupe, pas des filtres.
+   go(1)
   }else filter();
   revealPending=rows.length>0;
   revealMetrics()
@@ -581,7 +583,7 @@
   if(!rows.length)return window.wxVide.none();
   if(groupFilter?.expired)return {title:'Groupe fermé après l’actualisation',image:'fleet',
    text:'Le relevé a changé. Choisissez à nouveau un groupe dans les widgets ou revenez au parc.',
-   actions:[{label:'Voir tout le parc',image:'fleet',main:true,run:reset}]};
+   actions:[{label:'Revenir au parc complet',image:'fleet',main:true,run:reset}]};
   return {title:'Aucun poste ne correspond aux critères',image:'scan',
    text:num(rows.length)+(rows.length>1?' postes sont masqués':' poste est masqué')+' par la recherche ou les filtres.',actions:[clear]}
  }

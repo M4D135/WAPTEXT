@@ -518,5 +518,5 @@
  .wx-vide p{max-width:54ch;font-size:13px}
  .wx-vide .actions{justify-content:center}
  `));
- window.wxMessages={sent,heard,shape,verdict,offer,approved,ask,late,facts,limit,reason}
+ window.wxMessages={sent,heard,shape,verdict,offer,approved,ask,late,facts,limit,reason,EXPIRED}
 })();

@@ -299,7 +299,7 @@ pub(crate) fn account(request: &Value) -> Result<Notice> {
                 },
             ],
             [
-                "Rien n’est envoyé avant la validation de cette fenêtre.",
+                "Aucune modification ne part avant la validation de cette fenêtre.",
                 "WAPTEXT n’enregistre pas le mot de passe.",
                 "Le compte n’est ni déverrouillé ni réactivé.",
             ],
@@ -394,12 +394,14 @@ pub(crate) fn host(request: &Value, movement: bool) -> Result<Notice> {
 }
 const START_MODE: &str = "Le mode de démarrage du service n’est pas modifié.";
 
-fn posts(count: u64) -> String {
-    match count {
-        0 | 1 => format!("{count} poste"),
-        n if n < 1000 => format!("{n} postes"),
-        n => format!("{}\u{202f}{:03} postes", n / 1000, n % 1000),
+fn amount(n: u64) -> String {
+    match n {
+        0..=999 => n.to_string(),
+        _ => format!("{}\u{202f}{:03}", n / 1000, n % 1000),
     }
+}
+fn posts(count: u64) -> String {
+    format!("{} poste{}", amount(count), if count > 1 { "s" } else { "" })
 }
 
 /// Les deux listes d’un envoi signé par le client WAPT. Le plan vient du
@@ -408,9 +410,9 @@ pub(crate) fn deployment(plan: &Value, campaign: bool) -> Result<Notice> {
     let count = plan["count"].as_u64().filter(|n| *n > 0).ok_or(UNKNOWN)?;
     let package = string(&plan["package"]);
     let request = match string(&plan["op"]) {
-        "install" => format!("l’installation de {package}"),
-        "remove" => format!("la désinstallation de {package}"),
-        "auditPackage" => format!("l’audit de {package}"),
+        "install" => format!("l’installation du paquet {package}"),
+        "remove" => format!("la désinstallation du paquet {package}"),
+        "auditPackage" => format!("l’audit du paquet {package}"),
         "audit" => "un audit".into(),
         "update" => "l’actualisation de l’index".into(),
         "upgrade" => "les mises à niveau attendues".into(),
@@ -445,6 +447,52 @@ pub(crate) fn deployment(plan: &Value, campaign: bool) -> Result<Notice> {
             },
         ],
     ))
+}
+
+/// Les deux listes d’une modification de droits sur le serveur WAPT.
+pub(crate) fn rights() -> Notice {
+    notice(
+        [
+            "Les droits du compte prennent les valeurs affichées.",
+            "Le compte est relu juste avant l’enregistrement, puis après.",
+        ],
+        [
+            "Les droits des autres comptes ne sont pas modifiés.",
+            "Un droit hérité n’est pas retiré et peut encore donner accès.",
+        ],
+    )
+}
+
+/// Les deux listes d’une demande WADS. Sans configuration, l’attente est
+/// retirée. `missing` compte les fiches à créer.
+pub(crate) fn imaging(count: usize, missing: usize, config: Option<&str>) -> Notice {
+    let posts = posts(count as u64);
+    let Some(config) = config else {
+        return notice(
+            [format!("L’attente de réinstallation est retirée pour {posts}.").as_str()],
+            [
+                "Une réinstallation déjà démarrée n’est pas arrêtée.",
+                "Les fiches WADS et leur configuration sont conservées.",
+            ],
+        );
+    };
+    let created = match missing {
+        0 => String::new(),
+        1 => "WAPTEXT crée la fiche WADS manquante.".into(),
+        n => format!("WAPTEXT crée les {} fiches WADS manquantes.", amount(n as u64)),
+    };
+    notice(
+        [
+            format!("WADS met {posts} en attente de réinstallation avec « {config} ».").as_str(),
+            created.as_str(),
+            "Le prochain démarrage PXE ou WinPE peut effacer les disques et remplacer le système.",
+        ],
+        [
+            NO_RESTART,
+            "Les autres réglages des fiches existantes sont conservés.",
+            "Aucune demande n’est renvoyée toute seule.",
+        ],
+    )
 }
 
 /// Ce qu’une écriture a laissé derrière elle.

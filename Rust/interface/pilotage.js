@@ -355,7 +355,7 @@
   howMany.oninput=()=>{confirm.disabled=!valid()};confirm.disabled=!valid();
   // Rust décrit l’envoi et fixe sa durée. À zéro, la fenêtre se ferme sans rien envoyer.
   const expire=()=>{
-   const text='Confirmation expirée. Relancez la demande.';
+   const text=window.wxMessages.EXPIRED;
    dialog.close();(context?cartNotice:err).set(text,'warning');notice(text,'warn')
   };
   const facts=identify(box('wx-facts',...window.wxMessages.facts(plan)),'deploy-facts');facts.hidden=!facts.childElementCount;

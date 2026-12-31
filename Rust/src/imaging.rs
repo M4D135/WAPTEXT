@@ -5,11 +5,13 @@
 use serde_json::{json, Value};
 use std::collections::{hash_map::RandomState, HashMap, HashSet};
 use std::hash::{BuildHasher, Hasher};
-use std::time::{Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 const CONFIG: &str = "/api/v3/get_deploy_config";
 const ISO: &str = "/api/v3/get_iso_config";
 const SAVE: &str = "/api/v3/save_host_deploy";
+/// Durée de validité d’une préparation, affichée dans sa confirmation.
+const CONFIRM: Duration = Duration::from_secs(120);
 const CHANGED:&str="Les cibles ou la configuration ont changé. Actualisez WADS et recommencez. Aucune modification envoyée.";
 const REFUSED: &str =
     "Lecture WADS impossible. Vérifiez la session, les droits et l’activation du déploiement d’OS.";
@@ -540,27 +542,34 @@ impl Imaging {
                     targets.len(),
                     &token[..4]
                 );
-                let data = json!({"mode":v["mode"],"token":token,"answer":answer,"count":targets.len(),"expires":120,
+                let mut data = json!({"mode":v["mode"],"token":token,"answer":answer,"count":targets.len(),
                     "config":config.as_ref().map(|c|c.name.as_str()),"iso":config.as_ref().map(|c|c.iso.as_str()),
                     "targets":targets.iter().map(Target::display).collect::<Vec<_>>()});
+                let created = Instant::now();
+                let missing = targets.iter().filter(|t| t.id.is_none()).count();
+                let name = config.as_ref().map(|c| c.name.as_str());
+                crate::effects::imaging(targets.len(), missing, name)
+                    .join(&mut data, CONFIRM.saturating_sub(created.elapsed()));
                 self.pending = Some(Plan {
                     targets,
                     config,
                     token,
                     answer,
-                    created: Instant::now(),
+                    created,
                 });
                 Ok(data)
             }
             "ImagingConfirm" => {
                 let plan = before.ok_or("Aucune préparation WADS en attente.")?;
                 let keys = selected(v)?;
-                if plan.created.elapsed().as_secs() >= 120
-                    || v["token"] != plan.token
+                if plan.created.elapsed() >= CONFIRM {
+                    return Err("Confirmation expirée. Recommencez la préparation WADS.".into());
+                }
+                if v["token"] != plan.token
                     || v["answer"] != plan.answer
                     || !keys.iter().eq(plan.targets.iter().map(|t| &t.uuid))
                 {
-                    return Err("Confirmation incorrecte, expirée ou sélection différente. Aucune modification envoyée.".into());
+                    return Err("Confirmation incorrecte ou sélection différente. Recommencez la préparation WADS.".into());
                 }
                 if let Some(c) = &plan.config {
                     if !catalog(&mut api)?.0.contains(c) {
@@ -568,7 +577,7 @@ impl Imaging {
                     }
                 }
                 if resolve(&keys, hosts, &records(&mut api)?)? != plan.targets
-                    || plan.created.elapsed().as_secs() >= 120
+                    || plan.created.elapsed() >= CONFIRM
                 {
                     return Err(CHANGED.into());
                 }
@@ -734,6 +743,8 @@ mod tests {
         json!({"op":"ImagingPrepare","mode":mode,"uuids":(1..=n).map(guid).collect::<Vec<_>>(),"configId":7})
     }
     fn confirm(plan: &Value) -> Value {
+        assert!(plan["effects"][0].is_string() && plan["untouched"][0].is_string());
+        assert!(matches!(plan["expires"].as_u64(), Some(110..=120)), "{}", plan["expires"]);
         json!({"op":"ImagingConfirm","uuids":plan["targets"].as_array().unwrap().iter().map(|t|t["uuid"].clone()).collect::<Vec<_>>(),"answer":plan["answer"],"token":plan["token"]})
     }
     #[test]
@@ -754,6 +765,10 @@ mod tests {
             .call(&mut engine, &hosts, input("schedule", 2000))
             .unwrap();
         assert!(f.posts.is_empty());
+        assert_eq!(
+            p["effects"][1],
+            "WAPTEXT crée les 1\u{202f}999 fiches WADS manquantes."
+        );
         let reply = f.call(&mut engine, &hosts, confirm(&p)).unwrap();
         assert_eq!(reply["confirmed"], true);
         assert_eq!(reply["last"]["verified"], 2000);
@@ -824,7 +839,8 @@ mod tests {
                 5 => e.pending.as_mut().unwrap().created -= std::time::Duration::from_secs(121),
                 _ => f.records[0]["waiting_to_deploy"] = json!(true),
             }
-            assert!(f.call(&mut e, &[host(1)], reply).is_err());
+            let error = f.call(&mut e, &[host(1)], reply).unwrap_err();
+            assert_eq!(error.starts_with("Confirmation expirée"), variant == 5, "{error}");
             assert!(f.call(&mut e, &[host(1)], confirm(&p)).is_err());
             assert!(f.posts.is_empty());
         }
