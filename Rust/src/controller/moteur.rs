@@ -33,6 +33,7 @@ pub(crate) const FIL: &str = "WAPTEXT";
 const LECTURE: &str = "WAPTEXT lecture";
 
 const ARRET: &str = "Opération arrêtée.";
+const ARRET_AVANT: &str = "Opération arrêtée avant son départ. Rien n’a été envoyé.";
 const ABANDON: &str = "Lecture abandonnée. La session ou le compte a changé.";
 const INTERNE: &str = "La lecture s’est interrompue sur une erreur interne. Relancez-la.";
 const INTERNE_AD: &str =
@@ -480,7 +481,8 @@ impl<'a> Moteur<'a> {
         self.file.retain(|d| {
             let retiree = d.rid.is_some_and(|n| arrets.table().retirer(n));
             if retiree {
-                arretees.push((d.rid, d.action.clone()));
+                let texte = if d.voie == Voie::Exclusive { ARRET_AVANT } else { ARRET };
+                arretees.push((d.rid, d.action.clone(), texte));
             }
             !retiree
         });
@@ -489,11 +491,11 @@ impl<'a> Moteur<'a> {
         for c in &mut self.cours {
             if c.voie == Voie::Wapt && !c.repondu && arretee(&c.drapeau) {
                 c.repondu = true;
-                arretees.push((Some(c.rid), c.action.clone()));
+                arretees.push((Some(c.rid), c.action.clone(), ARRET));
             }
         }
-        for (rid, action) in arretees {
-            self.refuser(rid, &action, ARRET, "stopped");
+        for (rid, action, texte) in arretees {
+            self.refuser(rid, &action, texte, "stopped");
         }
     }
     /// Rang de la première demande qui peut partir. Les autres disent leur attente.
@@ -584,7 +586,7 @@ impl<'a> Moteur<'a> {
         if !self.arrets.debut(rid) {
             if !decision {
                 self.arrets.fin();
-                return self.refuser(rid, &d.action, ARRET, "stopped");
+                return self.refuser(rid, &d.action, ARRET_AVANT, "stopped");
             }
             // Un arrêt vaut refus de la question. Elle se ferme, rien ne part.
             d.v["approved"] = json!(false);
