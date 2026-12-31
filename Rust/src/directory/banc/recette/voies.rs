@@ -55,7 +55,7 @@ fn aucune_ecriture_ne_passe_par_une_lecture_en_tache_de_fond() {
 }
 
 /// Masquer l’écran ou passer en lecture seule annule aussi l’aperçu qu’une lecture
-/// détient à ce moment-là. Une version sans ces fonctions n’a rien à vérifier ici.
+/// détient à ce moment-là.
 #[test]
 fn proteger_la_fenetre_annule_l_apercu_prete_a_une_lecture() {
     for demande in [json!({"action":"Mask"}), json!({"action":"ReadOnly","on":true})] {
@@ -69,9 +69,6 @@ fn proteger_la_fenetre_annule_l_apercu_prete_a_une_lecture() {
         // La réponse n’attend pas la fin de la lecture.
         assert_eq!(recus.len(), 1, "{recus:?}");
         assert_eq!(recus[0]["rid"], protection);
-        if recus[0]["error"] == "Action indisponible." {
-            return;
-        }
         assert_eq!(recus[0]["ok"], true, "{recus:?}");
         c.reprendre();
         assert_eq!(c.relever().len(), 1);

@@ -496,15 +496,12 @@ fn proteger_la_fenetre_passe_devant_l_ecriture_qui_attend() {
     }
 }
 
-/// Le refus central doit couvrir les deux chemins. Une version sans lecture seule
-/// n’a rien à vérifier ici.
+/// Le refus central doit couvrir les deux chemins.
 #[test]
 fn la_lecture_seule_refuse_aussi_en_tache_de_fond() {
     let mut p = Page::ouvrir();
     p.dire(json!({"action":"ReadOnly","on":true,"rid":1}));
-    if p.reponse(1)["error"] == "Action indisponible." {
-        return;
-    }
+    assert_eq!(p.reponse(1)["ok"], true);
     let mut v = studio(2, "prepareUserMove", 0);
     v["essai"] = json!("préparation");
     p.dire(v);

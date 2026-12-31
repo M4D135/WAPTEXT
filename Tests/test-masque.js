@@ -5,13 +5,14 @@ const {chromium}=require('playwright'),fs=require('node:fs'),path=require('node:
 const URL_PAGE='https://waptext.invalid/index.html',MINUTE=60000;
 const html=fs.readFileSync(path.join(__dirname,'../DEMO00-WaptExternalTools/pack/WAPTEXT/Web/index.html'),'utf8');
 
-// Le moteur réel traite un message à la fois. Une réponse retenue retient les suivantes.
+// Une réponse retenue par « tenir » retient les suivantes. Une lecture de fond gardée par « seule » laisse passer les autres.
 function hote(options){
- const suivis=[],file=[];let question='',numero=0,retenu=false;
- Object.assign(window,{souris:null,calls:[],evenements:[],tenir:'',refresh:[],muet:false,refus:'',questions:0});
+ const suivis=[],file=[];let question='',numero=0,retenu=false,gardee;
+ Object.assign(window,{souris:null,calls:[],evenements:[],tenir:'',seule:'',refresh:[],muet:false,refus:'',questions:0});
  for(const nom of ['wxMask','wxUnmask'])window.addEventListener(nom,()=>evenements.push(nom));
  window.dire=(action,data={},ok=true,error='')=>suivis.forEach(f=>f({data:{action,ok,error,data}}));
  window.lacher=()=>{retenu=false;for(const envoi of file.splice(0))envoi()};
+ window.rendre=()=>gardee();
  const hosts=[1,2,3].map(n=>({name:'POSTE-FICTIF-'+n,fqdn:'poste-fictif-'+n+'.exemple.invalid',uuid:'0000000'+n+'-0000-4000-8000-000000000000',status:'OK',reachable:true,contact:'2026-12-30T10:00:00'}));
  const fiche='<section class="ws-card"><h2>Fiche fictive</h2><div class="ad-read-result"><span>Valeur relue</span><strong>VALEUR-SECRETE</strong></div><button data-op="detail">Actualiser la fiche</button></section>';
  window.chrome=window.chrome||{};
@@ -21,6 +22,7 @@ function hote(options){
    calls.push(structuredClone(v));
    const repondre=(action,data={},ok=true,error='')=>{
     const envoi=()=>dire(action,data,ok,error);
+    if(v.action===seule){seule='';gardee=envoi;return}
     if([v.action,v.op].includes(tenir)){tenir='';retenu=true}
     setTimeout(()=>{if(retenu)file.push(envoi);else envoi()},3)
    };
@@ -228,6 +230,12 @@ function hote(options){
   await s.vider();await s.masquer();await s.passer(300);
   assert.equal(await s.page.locator('.ad-read-result').count(),0);assert.deepEqual(await s.noms(),['Mask']);
   await s.reprendre();assert.doesNotMatch(await s.statut(),/annulé/);
+  // Une fiche arrivée derrière le rideau garde son texte, sans la valeur relue.
+  await s.page.evaluate(()=>{seule='Studio'});await s.page.locator('#Annuaire [data-op=detail]').click();await s.masquer();
+  assert.deepEqual(await s.noms(),['detail','Mask']);await s.page.evaluate(()=>rendre());
+  assert.equal(await s.page.locator('.ad-read-result').count(),1,'valeur arrivée pendant le masquage');
+  await s.reprendre();assert.equal(await s.page.locator('.ad-read-result').count(),0);
+  assert(await s.page.locator('#Annuaire').getByText('Fiche fictive').isVisible());
   // Rust a annulé un aperçu de cet écran. Il se relit tout de suite, sans attendre le retour.
   await s.page.evaluate(()=>{refresh=['Annuaire']});await s.vider();await s.masquer();await s.passer(40);
   assert.deepEqual(await s.noms(),['Mask','open']);await s.reprendre();assert.match(await s.statut(),/Refaites l’aperçu/);
