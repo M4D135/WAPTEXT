@@ -155,7 +155,7 @@ const cache=(more={})=>({path:DIR,rows:PACKS.slice(0,3),count:3,bytes:6*GIO,olde
    assert(await agreed.isEnabled());await agreed.check();assert(await go.isEnabled())
   };
   await page.evaluate(name=>{const h=wxSource.current().hosts.find(h=>h.fqdn===name);wxGestes.of('host',h).find(g=>g.id==='repair').run(h)},A);
-  await fresh(30);assert.equal(await page.locator('#wxRepair .rp-metrics .rp-tile').nth(2).locator('strong').innerText(),'À mettre à jour','Aucun code interne');
+  await fresh(30);assert.match(await page.locator('#wxRepair .rp-metrics .rp-tile').nth(2).innerText(),/À mettre à jour$/,'Aucun code interne');
   await page.clock.runFor(61000);assert.equal(await age(),'1 min');assert(await agreed.isChecked());await t.shot('deblocage-frais');
   await page.clock.runFor(60000);assert(!await agreed.isChecked());assert(await agreed.isDisabled());assert(await go.isDisabled());
   assert.match(await t.text('#wxRepair'),/Relevé lu il y a plus de deux minutes\. Relisez la file\./);await t.shot('deblocage-vieux');

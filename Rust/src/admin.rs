@@ -243,9 +243,9 @@ impl Session {
     /// l’avancement de la campagne restent lisibles.
     pub(crate) fn cancel_plans(&mut self) {
         self.pending = None;
-        self.fiche.cancel();
         self.permissions.cancel();
         self.imaging.cancel();
+        self.fiche.cancel();
     }
 
     fn check(&self) -> Result<(), String> {
