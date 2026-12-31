@@ -37,6 +37,8 @@ use std::sync::mpsc::Sender;
 use std::time::{Duration, Instant};
 
 mod campaign;
+#[allow(dead_code)] // Branché avec « Agir sur le poste » et « Connaître le parc ».
+mod gestures;
 mod receipts;
 mod task_signature;
 use campaign::Campaign;

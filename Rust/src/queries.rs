@@ -12,6 +12,8 @@ mod software;
 mod tasks;
 mod tracking;
 mod users;
+#[allow(unused_imports)] // Sert aux demandes transmises par le serveur.
+pub(crate) use users::moment;
 
 pub const EXPIRED: &str = "Session WAPT expirée. Reconnectez-vous.";
 const NETWORK: &str =
