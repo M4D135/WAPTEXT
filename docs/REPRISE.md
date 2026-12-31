@@ -216,7 +216,7 @@ Les vues doivent continuer à utiliser les mêmes panneaux de sélection, de cam
 
 ## Livraison
 
-[Compilation Windows x64](https://github.com/M4D135/WAPTEXT/actions/runs/52966035212) du code `258729a`, relue sur un [bureau Windows](https://github.com/M4D135/WAPTEXT/actions/runs/52969815948). Le seul ZIP de la distribution doit correspondre octet pour octet à celui de cette exécution. Son empreinte SHA-256 est `612d99291cf977b017dce4491789ad378387fa492490c524b96ad290deff9bee`. La 3.5-25 n’est pas encore publiée. La dernière version publique reste la 3.5-24.
+[Compilation Windows x64](https://github.com/M4D135/WAPTEXT/actions/runs/52966035212) du code `258729a`, relue sur un [bureau Windows](https://github.com/M4D135/WAPTEXT/actions/runs/52969815948). Le seul ZIP de la distribution doit correspondre octet pour octet à celui de cette exécution. Son empreinte SHA-256 est `612d99291cf977b017dce4491789ad378387fa492490c524b96ad290deff9bee`. La 3.5-25 est la dernière version publique.
 
 La console et le préparateur partagent la projection des sources de sites. Rejouer les tests des deux projets pour toute modification de cet import. Conserver les zéros initiaux des services. L’enveloppe de configuration schéma 1 est lue par projection des champs autorisés, sans authentification de son empreinte. Les tests ne doivent utiliser que des données fictives.
 
