@@ -86,7 +86,7 @@ function hote(options){
   for(const id of ecrans){
    await s.aller(id);
    assert(await s.bouton.isVisible(),id);assert(await s.bandeau.isVisible(),id);
-   assert(await s.page.evaluate(()=>{const p=document.querySelector('#footer').getBoundingClientRect();return Math.round(p.bottom)===innerHeight}),'barre d’état hors de l’écran · '+id)
+   assert(await s.page.evaluate(()=>{const bas=q=>Math.round(document.querySelector(q).getBoundingClientRect().bottom);return bas('#wxBar')===innerHeight&&bas('#footer')<=innerHeight}),'barre d’état hors de l’écran · '+id)
   }
 
   // Chaque commande d’écriture est grisée avec la raison et ne part pas.

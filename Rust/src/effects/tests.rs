@@ -239,7 +239,7 @@ fn le_controleur_confirme_exactement_les_ecritures_decrites() {
         list.sort_unstable();
         list
     };
-    assert_eq!(sorted(crate::voies::CONFIRMATIONS), sorted(ACCOUNT));
+    assert_eq!(sorted(crate::voies::CONFIRMATIONS), sorted(&ACCOUNT));
     assert_eq!(CONTROLLER.matches("voies::CONFIRMATIONS.contains(").count(), 1);
     let mut host = HOST.to_vec();
     host.sort_unstable();

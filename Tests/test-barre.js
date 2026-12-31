@@ -23,7 +23,7 @@ const suites={
   assert.deepEqual(await item('barAge'),['–','Aucun relevé du parc']);
   assert.deepEqual(await item('barChecked'),['–','Aucun relevé du parc · Ouvrir Postes']);
   assert.equal(await page.locator('#barReads > *').count(),0);
-  assert(await page.isHidden('#barMore'));assert(await page.isHidden('#barReadOnly'));
+  assert(await page.isHidden('#barMore'));assert(await page.isHidden('#footerLog'));
   assert.equal(await t.text('#barStaged'),'');
   assert(await page.isVisible('#barBell'));
   assert.equal(await page.getAttribute('#wxBar','aria-label'),'Barre d’état');
@@ -70,10 +70,6 @@ const suites={
   assert.equal(await t.text('#barServer .bar-value'),'Session fermée');
   assert.equal(await page.getAttribute('#barServer','title'),'Session expirée. · wapt.exemple.invalid · technicien · Gérer la connexion');
   assert.equal(await age(),'– · hors session');
-  await page.evaluate(()=>dispatchEvent(new CustomEvent('wxReadOnly',{detail:true})));
-  assert.equal(await t.text('#barReadOnly'),'Lecture seule');
-  await page.evaluate(()=>dispatchEvent(new CustomEvent('wxReadOnly',{detail:false})));
-  assert(await page.isHidden('#barReadOnly'));
   await t.end()
  },
 
@@ -224,8 +220,11 @@ const suites={
   await t.click('#status');assert(await open());assert.deepEqual(await expanded(),['true','true']);
   const shown=await t.text('#barLog');
   await t.click('#status');assert(!await open());
-  await t.click('#footerLog');assert(await open());assert.equal(await t.text('#barLog'),shown);
+  // Sans barre d’état, le pied de page garde le seul accès.
+  const bar=off=>page.evaluate(disabled=>dispatchEvent(new CustomEvent('wxPrefs',{detail:{disabled}})),off?['statusBar']:[]);
+  await bar(true);await t.click('#footerLog');assert(await open());assert.equal(await t.text('#barLog'),shown);
   await page.keyboard.press('Escape');assert(!await open());assert.equal(await focused(page),'footerLog');
+  await bar(false);assert(await page.isHidden('#footerLog'));
   await page.focus('#barBell');await page.keyboard.press('Enter');
   assert(await open());assert.equal(await focused(page),'barPanel');assert.equal(await t.text('#barLog'),shown);
   assert.deepEqual(await page.evaluate(()=>{const p=$('barPanel');return [p.getAttribute('role'),$(p.getAttribute('aria-labelledby')).textContent,$('barBell').getAttribute('aria-controls')]}),
@@ -359,7 +358,7 @@ const suites={
     if($('main').clientHeight<innerHeight*.45)found.push('vue trop basse '+$('main').clientHeight);
     if(Math.abs(box($('barBell')).top-box($('barServer')).top)>6)found.push('cloche renvoyée à la ligne');
     if($('wxBar').offsetHeight>70)found.push('barre trop haute '+$('wxBar').offsetHeight);
-    for(const n of document.querySelectorAll('#wxBar button,#wxBar .bar-item,#barStaged,#barReadOnly,#footerLog,#footerAction')){
+    for(const n of document.querySelectorAll('#wxBar button,#wxBar .bar-item,#barStaged,#footerLog,#footerAction')){
      if(!seen(n)||n.closest('[data-over]'))continue;
      const b=box(n);
      if(b.left<-.5||b.right>innerWidth+.5||b.bottom>innerHeight+.5)found.push('hors écran '+(n.id||n.className));
