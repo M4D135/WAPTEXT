@@ -6,7 +6,7 @@ use base64::{engine::general_purpose::STANDARD, Engine};
 /// Colonnes ajoutées quand la demande n’écarte pas les colonnes habituelles.
 const HABITUELLES: &str = "uuid,host_status,computer_fqdn,description,last_seen_on,server_uuid";
 
-fn texte(v: &Value) -> String {
+pub(super) fn texte(v: &Value) -> String {
     match v {
         Value::Null => String::new(),
         Value::String(s) => s.clone(),

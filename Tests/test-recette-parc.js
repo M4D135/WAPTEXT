@@ -146,6 +146,29 @@ const scenarios={
   await suivi.getByRole('button',{name:'Fermer'}).first().click()
  },
 
+ // Un logiciel, une règle, un correctif et une valeur d’audit sur tout le parc, lus par le vrai contrôleur.
+ async logiciels(s){
+  const {page}=s,volet=k=>page.locator('#Applications [data-tab='+k+']').click();
+  await s.connexion();await s.vers('Applications');
+  await page.locator('#lgSoftware').fill('archiveur');await s.apres(()=>page.locator('#lgFind').click());await s.calme();
+  // Un poste sur quatre garde l’ancienne version. Le poste 40 n’a pas d’identité sûre.
+  assert.match(await s.lire('#lgPrepare'),/Préparer un lot · 14 en retard/);await s.vue('parc-logiciel');
+  await page.locator('#lgPrepare').click();assert.equal((await s.lignes()).length,14);
+  assert((await s.lignes()).includes(nom(4)));
+  await s.vers('Applications');await volet('updates');
+  await page.locator('#lgUpdate').fill('5099001');await s.apres(()=>page.locator('#lgUpdateFind').click());await s.calme();
+  assert.match(await s.lire('#lgUpdateActions'),/Installé · 43 Manquant · 11 Redémarrage attendu · 5 Inconnu · 6/);await s.vue('parc-correctif');
+  await page.locator('#lgUpdateActions [data-state=missing]').click();assert.equal((await s.lignes()).length,11);
+  // Un refus se dit, et le résultat d’avant garde son nom.
+  await s.vers('Applications');await volet('software');await s.wapt('panne',{route:'normalization_filter',genre:'code',code:403});
+  await page.locator('#lgSoftware').fill('lecteur');await s.apres(()=>page.locator('#lgFind').click());await s.calme();
+  assert.match(await s.lire('#lgFindNote'),/\(403\).*Toujours affiché : « archiveur »/);
+  // Le poste 23 n’a jamais envoyé d’inventaire : ses valeurs restent vides.
+  await s.cocher(1,23);await s.vers('Applications');await volet('audit');
+  await s.apres(()=>page.locator('#lgAuditRead').click());await s.calme();
+  assert.match(await s.lire('#lgAuditNote'),/^2 postes lus/);assert.match(await s.lire('#Applications'),new RegExp(nom(1)));await s.vue('parc-audit')
+ },
+
  async identites(s){
   const {page}=s,douteux=[37,38,39,40];
   await s.connexion();

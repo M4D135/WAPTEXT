@@ -206,6 +206,40 @@ fn les_colonnes_les_filtres_et_les_limites_suivent_le_serveur() {
 }
 
 #[test]
+fn les_lectures_de_tout_le_parc_suivent_le_serveur() {
+    let banc = installer(60);
+    let c = connecter("pilote");
+    let tout = lire(&c, json!({"op":"fleetRead"})).unwrap();
+    // Quatre fiches sans identité sûre et deux postes jamais inventoriés manquent.
+    assert_eq!(tout["software"].as_array().unwrap().len(), 54);
+    assert!(!tout["software"].as_array().unwrap().contains(&json!("00000000-0000-4000-8000-000000000023")));
+    let redemarrer = tout["reboot"].as_object().unwrap();
+    assert_eq!(redemarrer["00000000-0000-4000-8000-000000000010"], true);
+    assert_eq!(redemarrer[PREMIER], false);
+    assert!(!redemarrer.contains_key("00000000-0000-4000-8000-000000000008"), "agent ancien : inconnu");
+    let trouve = lire(&c, json!({"op":"fleetSoftware","name":"archiveur"})).unwrap();
+    let anciens = trouve["rows"].as_array().unwrap().iter().filter(|r| r["version"] == "24.0").count();
+    assert_eq!((trouve["names"].as_u64(), anciens), (Some(1), 14), "{trouve}");
+    let absent = lire(&c, json!({"op":"fleetSoftware","name":"introuvable"})).unwrap();
+    assert_eq!((absent["names"].as_u64(), absent["rows"].as_array().unwrap().len()), (Some(0), 0));
+    let connus = lire(&c, json!({"op":"fleetUpdates"})).unwrap();
+    assert_eq!(connus["updates"].as_array().unwrap().len(), 2);
+    let pose = lire(&c, json!({"op":"fleetUpdate","kb":"5099001"})).unwrap();
+    let manque = pose["rows"].as_array().unwrap().iter().filter(|r| r["status"] == "PENDING").count();
+    assert_eq!(manque, 11, "{pose}");
+    let audit = json!({"op":"fleetAudit","preset":"secureBoot","uuids":[PREMIER,"00000000-0000-4000-8000-000000000023"]});
+    let valeurs = lire(&c, audit).unwrap();
+    assert_eq!((&valeurs["rows"][0]["read"], &valeurs["rows"][1]["read"]), (&json!(true), &json!(false)));
+    // Un compte de site ne compte que ses postes. Un compte sans lecture reçoit un refus.
+    let nord = lire(&connecter("nord"), json!({"op":"fleetSoftware","name":"archiveur"})).unwrap();
+    assert!(nord["rows"].as_array().unwrap().len() < trouve["rows"].as_array().unwrap().len());
+    let refus = connecter("inscription").raw("/api/v3/windows_updates?columns=update_id", None).unwrap();
+    assert_eq!(refus["http_status"], 403);
+    let e = banc.etat();
+    assert!(e.journal.is_empty() && e.inconnues.is_empty());
+}
+
+#[test]
 fn chaque_compte_ne_voit_et_ne_change_que_ce_qui_lui_revient() {
     let banc = installer(60);
     // Un compte sans droit de lecture : le refus est un 403, pas une liste vide.
