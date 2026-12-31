@@ -377,6 +377,16 @@ fn les_droits_et_la_reinstallation_se_relisent_apres_ecriture() {
     let fait = jouer(json!({"op":"PermissionsApply","token":apercu["token"],"answer":"lecteur"})).unwrap();
     assert!(fait["message"].as_str().unwrap().contains("vérifiés"), "{fait}");
     assert_eq!(banc.etat().droits[1]["acls"], json!({"run_report":true,"view":true}));
+    // Le droit vaut dès la connexion suivante de ce compte.
+    let rapports = connecter("lecteur").raw("/api/v3/reporting_list", None).unwrap();
+    assert_eq!(rapports["content"]["success"], true);
+    // Un autre administrateur passe entre l’aperçu et l’envoi : rien ne part.
+    jouer(json!({"op":"PermissionsList"})).unwrap();
+    let apercu = jouer(json!({"op":"PermissionsPreview","id":2,"changes":{"run_report":false}})).unwrap();
+    wapt("droits", json!({"compte":"lecteur","droits":{"view":true,"edit_report":true}}));
+    let refus = jouer(json!({"op":"PermissionsApply","token":apercu["token"],"answer":"lecteur"}));
+    assert!(refus.unwrap_err().contains("Rechargez"));
+    assert_eq!(banc.etat().journal.len(), 1);
 
     let postes = lire(&c, json!({"op":"hosts"})).unwrap();
     let postes = postes["hosts"].as_array().unwrap();

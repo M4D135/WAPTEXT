@@ -77,11 +77,7 @@ pub(crate) fn ordre(v: &Value) -> Value {
         "expirer" => e.expirer(),
         "version" => e.version = texte("version"),
         "signataire" => e.signataire = texte("compte"),
-        "droits" => {
-            let nom = texte("compte");
-            let compte = e.comptes.iter_mut().find(|c| c.nom == nom).expect("compte");
-            compte.droits = v["droits"].clone();
-        }
+        "droits" => e.accorder(&texte("compte"), &v["droits"]),
         // Changements faits ailleurs que dans la console.
         "modifier" => {
             let r = rang(e);

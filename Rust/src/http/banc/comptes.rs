@@ -82,6 +82,13 @@ impl Etat {
             d.compte = compte.clone();
         }
     }
+    /// Droits changés par un autre administrateur. Les sessions de ce compte les suivent.
+    pub(crate) fn accorder(&mut self, nom: &str, droits: &Value) {
+        let compte = self.comptes.iter_mut().find(|c| c.nom == nom).expect("compte");
+        compte.droits = droits.clone();
+        let ligne = self.droits.iter_mut().find(|l| l["username"] == nom).expect("compte de la table");
+        ligne["acls"] = droits.clone();
+    }
     pub(crate) fn expirer(&mut self) {
         self.sessions.clear();
     }
@@ -108,6 +115,10 @@ pub(super) fn ouvrir(e: &mut Etat, d: &Demande) -> Reponse {
         (Some(code), donne) if code != donne => return refus(identite),
         _ => (),
     }
+    // La table fait foi à la connexion : un droit enregistré vaut pour la session suivante.
+    let ligne = e.droits.iter().find(|l| l["username"] == nom.as_str());
+    let acls = ligne.map_or(json!({}), |l| l["acls"].clone());
+    e.comptes.iter_mut().find(|c| c.nom == nom).expect("compte").droits = acls.clone();
     e.tours += 1;
     let session = e.tours;
     e.sessions.insert(session, nom.clone());
@@ -115,7 +126,7 @@ pub(super) fn ouvrir(e: &mut Etat, d: &Demande) -> Reponse {
     let mut r = Reponse::ok(json!({
         "auth_result":auth,"server_uuid":"00000000-0000-4000-9000-000000000001",
         "version":e.version,"edition":"enterprise","server_domain":parc::DOMAINE,
-        "hosts_count":e.postes.len(),"user_acls":compte.droits,"token":null,
+        "hosts_count":e.postes.len(),"user_acls":acls,"token":null,
         "client_certificate":d.corps["client_csr"].is_string().then_some(&e.certificat)
     }));
     r.cookie = Some(jeton(session, session));
