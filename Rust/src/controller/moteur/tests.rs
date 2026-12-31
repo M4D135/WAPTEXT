@@ -471,6 +471,26 @@ fn proteger_la_fenetre_passe_devant_l_ecriture_qui_attend() {
     }
 }
 
+/// Le refus central doit couvrir les deux chemins. Une version sans lecture seule
+/// n’a rien à vérifier ici.
+#[test]
+fn la_lecture_seule_refuse_aussi_en_tache_de_fond() {
+    let mut p = Page::ouvrir();
+    p.dire(json!({"action":"ReadOnly","on":true,"rid":1}));
+    if p.reponse(1)["error"] == "Action indisponible." {
+        return;
+    }
+    let mut v = studio(2, "prepareUserMove", 0);
+    v["essai"] = json!("préparation");
+    p.dire(v);
+    let r = p.reponse(2);
+    assert!(r["ok"] == false && string(&r["error"]).contains("Lecture seule"), "{r}");
+    assert!(p.lentes.parties().is_empty());
+    p.dire(chercher(3, "recherche"));
+    p.lentes.ouvrir("recherche");
+    assert_eq!(p.reponse(3)["data"]["nom"], "recherche");
+}
+
 #[test]
 fn sans_numero_une_demande_garde_le_chemin_immediat() {
     let mut p = Page::ouvrir();

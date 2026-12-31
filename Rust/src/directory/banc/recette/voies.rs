@@ -53,3 +53,31 @@ fn aucune_ecriture_ne_passe_par_une_lecture_en_tache_de_fond() {
     assert_eq!(c.confirmer("directoryEdit").unwrap()["verified"], true);
     assert_eq!(constat(&camille, "info"), ["Badge neuf"]);
 }
+
+/// Masquer l’écran ou passer en lecture seule annule aussi l’aperçu qu’une lecture
+/// détient à ce moment-là. Une version sans ces fonctions n’a rien à vérifier ici.
+#[test]
+fn proteger_la_fenetre_annule_l_apercu_prete_a_une_lecture() {
+    for demande in [json!({"action":"Mask"}), json!({"action":"ReadOnly","on":true})] {
+        let mut c = Console::ouvrir();
+        c.fiche(&accueil("Camille Exemple"));
+        c.voir(json!({"op":"prepareDirectoryEdit","field":"info","value":"Badge neuf"}));
+        c.retenir();
+        c.envoyer(Console::studio(json!({"op":"open"})));
+        let protection = c.envoyer(demande);
+        let recus = c.relever();
+        // La réponse n’attend pas la fin de la lecture.
+        assert_eq!(recus.len(), 1, "{recus:?}");
+        assert_eq!(recus[0]["rid"], protection);
+        if recus[0]["error"] == "Action indisponible." {
+            return;
+        }
+        assert_eq!(recus[0]["ok"], true, "{recus:?}");
+        c.reprendre();
+        assert_eq!(c.relever().len(), 1);
+        c.dire(json!({"action":"ReadOnly","on":false}));
+        ecritures();
+        assert!(c.demander(json!({"op":"directoryEdit"})).is_err());
+        assert!(ecritures().is_empty());
+    }
+}
