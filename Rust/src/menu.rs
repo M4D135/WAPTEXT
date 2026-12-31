@@ -17,7 +17,7 @@ const LIMIT: usize = 16 * 1024 * 1024;
 const INVALID: &str = "Sauvegarde invalide ou destinée à un autre fichier INI.";
 const CLOSED: &str = "Fermez la console WAPT avant la mise à jour du menu.";
 const MISSING: &str = "Fichier INI introuvable. Ouvrez puis fermez la console WAPT.";
-const VERSION: &str = "3.5-29";
+const VERSION: &str = "3.5-30";
 static SERIAL: Mutex<()> = Mutex::new(());
 
 fn same_path(value: &Value, p: &Path) -> bool {
