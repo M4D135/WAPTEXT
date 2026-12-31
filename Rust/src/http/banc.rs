@@ -27,6 +27,7 @@ use ureq::{
 mod client;
 mod comptes;
 mod ecritures;
+mod flotte;
 mod lectures;
 pub(crate) mod parc;
 pub(crate) mod pilote;
@@ -96,6 +97,11 @@ const ROUTES: &[Route] = &[
     lire("GET", "/api/v3/get_iso_config", IMAGES, lectures::images_sources),
     lire("GET POST", "/api/v3/hosts_mac_broadcast", &["admin", "view", "trigger_host_action"], lectures::diffusions),
     lire("GET", "/api/v3/connected_wol_relays", AGIR, lectures::relais),
+    lire("POST", "/api/v3/normalization_filter", VOIR, flotte::noms),
+    lire("GET POST", "/api/v3/hosts_for_normalization", VOIR, flotte::installes),
+    lire("GET", "/api/v3/windows_updates", VOIR, flotte::correctifs),
+    lire("GET POST", "/api/v3/hosts_for_wua", VOIR, flotte::correctif),
+    lire("GET POST", "/api/v3/audit_data", &["admin", "view", "update_audit_data"], flotte::audits),
     ecrire("POST", "/api/v3/users_acls", COMPTES, ecritures::droits),
     ecrire("POST", "/api/v3/save_host_deploy", &["admin", "wads_host_deploy", "wads_admin"], ecritures::images),
     ecrire("POST", "/api/v3/trigger_wakeonlan", AGIR, ecritures::reveil),

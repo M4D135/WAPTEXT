@@ -228,11 +228,18 @@ fn poste(i: usize, n: usize, depot: &[Value], maintenant: OffsetDateTime) -> Pos
         "wuauserv_status":null,"waptwua_rules":null,"status_hashes":null,"last_update_status":null,
         "created_on":"2026-01-15T10:00:00","updated_on":quand(vu)
     });
+    let empreinte = format!("{i:08x}");
+    fiche["status_hashes"] = relatif(json!({"installed_softwares":empreinte,"waptwua_updates_localstatus":empreinte}));
+    fiche["depends"] = json!(if tous(2) { "demo-socle" } else { "" });
     fiche["wapt_status"] = json!({
         "wapt-version-full":fiche["wapt_version"],"wapt-get-version":fiche["wapt_version"],
         "waptservice_protocol":"http","waptservice_port":8088,"updated_on":quand(vu),
         "remote_reboot_allowed":true,"remote_shutdown_allowed":false,"wol_relay":i%20==10
     });
+    // Un agent ancien n’envoie pas ce champ. Une liste vide dit « aucun redémarrage ».
+    if !ancien {
+        fiche["wapt_status"]["pending_reboot_reasons"] = if tous(10) { json!(["Windows Update"]) } else { json!([]) };
+    }
     fiche["host_capabilities"] = json!({"wapt_edition":"enterprise","architecture":"x64","wapt_version":fiche["wapt_version"]});
     fiche["waptwua_status"] = json!({"status":if tous(5){"PENDING_UPDATES"}else{"OK"},"last_scan_date":quand(vu-Duration::days(1)),"last_scan_duration":41,"last_error":""});
     fiche["host_info"] = relatif(json!({
