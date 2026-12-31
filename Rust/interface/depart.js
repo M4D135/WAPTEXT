@@ -7,8 +7,8 @@
  const field=(label,node)=>{const n=el('label','field');n.append(el('span','',label),node);return n};
  const left=ms=>{const s=Math.max(0,Math.ceil(ms/1000));return s<60?s+' s':Math.floor(s/60)+' min '+String(s%60).padStart(2,'0')+' s'};
  document.head.append(el('style','',[
-  '#wxDepart{position:sticky;top:0;z-index:7;display:grid;gap:6px;max-width:1800px;margin:0 auto 14px;max-height:32vh;overflow:auto}#wxDepart[hidden]{display:none}',
-  '#wxDepart>div{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:6px 8px 6px 13px;border-radius:12px;color:var(--wx-warn);background:var(--wx-amber,#fff4d9);border:1px solid color-mix(in srgb,currentColor 30%,transparent)}',
+  '#wxDepart{position:sticky;top:0;z-index:7;max-width:1800px;margin:0 auto 14px;max-height:32vh;overflow:auto;border-radius:12px;color:var(--wx-warn);background:var(--wx-amber,#fff4d9);border:1px solid color-mix(in srgb,currentColor 30%,transparent)}#wxDepart[hidden]{display:none}',
+  '#wxDepart>div{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:6px 8px 6px 13px}#wxDepart>div+div{border-top:1px solid color-mix(in srgb,currentColor 20%,transparent)}',
   '#wxDepart svg{width:17px;height:17px;flex:none}#wxDepart span{flex:1 1 220px;min-width:0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}',
   '#wxDepart button{min-height:30px;padding:3px 11px;font-size:13px}',
   '#planCard .dp-form{display:flex;flex-wrap:wrap;align-items:end;gap:12px 22px}#planCard .dp-form .field{width:190px}#planCard .dp-form .check{min-height:42px}',
@@ -17,7 +17,7 @@
 
  // Bandeau commun à toutes les vues : une ligne par poste annoncé dans cette fenêtre.
  const bar=el('div');bar.id='wxDepart';bar.hidden=true;bar.setAttribute('role','region');bar.setAttribute('aria-label','Redémarrages annoncés');
- $('main').prepend(bar);
+ const main=$('main');main.prepend(bar);
  const small=(label,run,cls)=>{const b=button(label,null,cls,()=>{if(!locked())run()});b.type='button';return b};
  const phrase=p=>p.busy?' : lecture du dernier démarrage…':!p.over?(p.doubt?' : envoi non confirmé. S’il est parti, il redémarre dans ':' redémarre dans ')+left(p.due-Date.now()):' : '+(p.said||'délai écoulé. Relisez le poste avant de conclure.');
  function draw(){
@@ -32,6 +32,8 @@
    return line
   }));
   bar.hidden=!plans.size;run();
+  // Le bandeau colle en haut : ce que le clavier ou une lecture amène à l’écran s’arrête dessous.
+  main.style.scrollPaddingTop=bar.hidden?'':parseFloat(getComputedStyle(main).paddingTop)+bar.offsetHeight+8+'px';
   if(at)[...bar.children].find(n=>n.dataset.host===at)?.querySelector('button').focus({preventScroll:true})
  }
  let clock=0;

@@ -105,7 +105,7 @@
  // Approbation du domaine et administrateurs locaux : deux constats, aucune réparation.
  const TONES={ok:'ok',warn:'warn',bad:'warn'};
  P.add({id:'approbation',title:'Approbation du domaine',icon:'shield',feature:'trust',label:'Lire l’approbation du domaine',action:'Trust',
-  words:['approbation','lire l’approbation'],help:'Ce que le poste dit de son lien avec le domaine. Rien n’est réparé d’ici.',
+  words:['approbation','lire l’approbation'],help:'Ce que le poste dit de son lien avec le domaine. Rien n’est réparé d’ici.',done:data=>text(data.warning),
   draw(data,body){
    body.append(P.facts([['Domaine',data.domain],...list(data.lines).map(r=>[r.title,r.state==='unknown'&&!r.controller&&r.detail?null:tag(r.value||'Inconnu',TONES[r.state]),[r.controller&&'Contrôleur '+r.controller,r.detail].filter(Boolean).join(' · ')]),['Lu le',data.at]]),
     el('small','','Ces deux réponses viennent du poste et peuvent différer. Aucune conclusion n’en est tirée.'))
@@ -120,13 +120,24 @@
   }});
 
  // Stratégies traitées par le poste, puis rapprochées des liens de ses unités par Rust.
+ // `asked` : demande acceptée sans traitement observé. Sa réponse reste écrite après la relecture.
+ let asked=null;
+ function compared(data){
+  // Sans aucune trace de traitement, une liste vide ne dit pas « aucune stratégie ». Rust l’écrit au-dessus.
+  const mute=!data.processed&&!list(data.applied).length&&!list(data.skipped).length,links=data.links||{};
+  return {mute,links,lost:mute?'Rien à comparer':links.unavailable||!data.links?'Liens de l’annuaire non lus':'',gaps:list(links.rows).filter(r=>r.gap)}
+ }
  const policies=P.add({id:'strategies',title:'Stratégies appliquées',icon:'list',feature:'appliedPolicies',label:'Lire les stratégies',action:'Policies',
   words:['stratégies','actualiser les stratégies'],help:'Ce que le poste a réellement traité, comparé aux liens de l’annuaire.',
-  controls:[P.write('Demander un traitement…','rotate',()=>policies.act('RefreshPolicies',{},{after:()=>policies.read()}))],
-  draw(data,body){
-   // Sans aucune trace de traitement, une liste vide ne dit pas « aucune stratégie ». Rust l’écrit au-dessus.
-   const mute=!data.processed&&!list(data.applied).length&&!list(data.skipped).length;
-   const links=data.links||{},lost=mute?'Rien à comparer':links.unavailable||!data.links?'Liens de l’annuaire non lus':'',gaps=list(links.rows).filter(r=>r.gap),errors=list(data.errors);
+  controls:[P.write('Demander un traitement…','rotate',()=>policies.act('RefreshPolicies',{},{after:d=>{asked=d.verified===false?{host:policies.host,said:text(d.message)}:null;policies.read()}}))],
+  done(data){
+   const {lost,gaps}=compared(data);
+   return text(data.warning)||F.plural(list(data.applied).length,'stratégie appliquée','stratégies appliquées')+(data.truncated?' au moins':'')+'.'+(lost?' '+lost+'.':gaps.length?' '+F.plural(gaps.length,'écart')+' à vérifier.':'')
+  },
+  draw(data,body,p){
+   if(asked?.host===p.host)p.warn(data.warning=[text(data.warning),asked.said].filter(Boolean).join(' '));
+   asked=null;
+   const {mute,links,lost,gaps}=compared(data),errors=list(data.errors);
    body.append(P.facts([['Dernier traitement',data.processed,'selon le poste'],['Appliquées',mute?null:list(data.applied).length+(data.truncated?' au moins':'')],
     ['Écarts avec l’annuaire',lost?null:gaps.length?tag(F.plural(gaps.length,'écart')+' à vérifier','warn'):links.partial?'Aucun dans les unités lues':'Aucun',lost||(links.at?'Liens lus le '+links.at:'')]]));
    if(lost)body.append(...(mute?[]:[el('div','note warning',[lost+'.',links.unavailable].filter(Boolean).join(' '))]));

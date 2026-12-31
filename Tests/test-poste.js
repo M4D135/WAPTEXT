@@ -174,6 +174,10 @@ const JOBS=[{key:JOB,id:12,printer:'Accueil laser',owner:'demo1',state:'Plus de 
   assert.equal(facts[1].replace(/\s+/g,' '),'Approbation valide Contrôleur srv-demo1.wxdemo.local');assert.match(facts[2],/^–/);assert.match(facts[2],/Accès refusé/);
   assert.equal(await page.locator('#pn-approbation [data-write]').count(),0);
   await t.shot('approbation');
+  // Aucune des deux réponses n’est exploitable : la barre le dit, sans coche verte.
+  const DEAF='Aucune réponse exploitable du poste. L’approbation reste inconnue.';
+  await t.click('[data-lire=approbation]');await t.answer('Trust',{...TRUST,warning:DEAF,lines:TRUST.lines.map(r=>({...r,controller:'',state:'unknown',value:'Inconnu',detail:'Refusé.'}))});await settle();
+  assert.deepEqual([await card('approbation','.note'),await t.status(),await t.kind()],[DEAF,DEAF,'warn']);
   await t.click('[data-panneau=administrateurs]');await t.answer('Admins',ADMINS);await settle();
   assert.match(await card('administrateurs','.note'),/^Liste incomplète/);assert.deepEqual([await t.status(),await t.kind()],['2 membres lus. Liste incomplète.','warn']);
   assert.deepEqual([await cell('administrateurs',0,1),await cell('administrateurs',1,1),await cell('administrateurs',1,2)],['Compte du domaine','Compte du poste','Compte intégré de Windows']);
@@ -190,12 +194,18 @@ const JOBS=[{key:JOB,id:12,printer:'Accueil laser',owner:'demo1',state:'Plus de 
   const ask=page.locator('#pn-strategies').getByRole('button',{name:'Demander un traitement…'});
   await ask.click();await settle();q=await decide('RefreshPolicies');
   assert.deepEqual(Object.keys(q).sort(),['action','rid','target']);
-  await t.answer('RefreshPolicies',{verified:false,message:'Demande acceptée. Aucun nouveau traitement observé en 90 secondes.'});await settle();
-  // Le poste est relu une fois. La demande n’est pas répétée.
+  const PENDING='Demande acceptée. Aucun nouveau traitement observé en 90 secondes.';
+  await t.answer('RefreshPolicies',{verified:false,message:PENDING});await settle();
+  // Le poste est relu une fois. La demande n’est pas répétée, et la relecture n’efface pas son résultat.
   await t.answer('Policies',{...policies,links:{unavailable:'Lecture de l’annuaire refusée.'}});await settle();
   assert.equal((await t.calls('RefreshPolicies')).length,1);
+  assert.deepEqual([await card('strategies','.note.warning >> nth=0'),await t.status(),await t.kind()],[PENDING,PENDING,'warn']);
   assert.match(await card('strategies','.note.warning >> nth=1'),/Liens de l’annuaire non lus\. Lecture de l’annuaire refusée\./);
   assert.match(await card('strategies','.pn-facts'),/Écarts avec l’annuaire –/i);
+  // Une lecture demandée ensuite repart sans cette réponse. Ce qui n’a pas été lu se dit aussi dans la barre.
+  await t.click('[data-lire=strategies]');await t.answer('Policies',{...policies,links:{unavailable:'Lecture de l’annuaire refusée.'}});await settle();
+  assert.equal(await page.locator('#pn-strategies .note:visible').count(),1);assert.equal(await t.status(),'1 stratégie appliquée. Liens de l’annuaire non lus.');
+  await t.click('[data-lire=strategies]');await t.answer('Policies',policies);await settle();assert.equal(await t.status(),'1 stratégie appliquée. 1 écart à vérifier.');
   // Sans trace de traitement, une liste vide ne dit pas « aucune stratégie » et rien ne se compare.
   await t.click('[data-lire=strategies]');
   await t.answer('Policies',{processed:null,errors:[],truncated:false,applied:[],skipped:[],warning:'Le poste ne garde la trace d’aucun traitement. Rien ne dit quelles stratégies s’y appliquent.',links:{at:'12/10/2026 08:06',unavailable:'Rien à comparer.'}});await settle();

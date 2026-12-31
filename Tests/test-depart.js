@@ -55,6 +55,8 @@ const SESSIONS=[{key:{id:1,user:'LABO\\demo1',logon:'1'},id:1,user:'LABO\\demo1'
   await page.evaluate(()=>show('Reboot'));await t.click('#planRestart');await settle();await decide('PlanRestart');
   await t.answer('PlanRestart',{},{ok:false,error:'Le poste n’a pas confirmé la commande. (1726)',effect:'uncertain'});await settle();
   assert.equal(await page.locator('#wxDepart>div').count(),2);assert.match(await said(1),/^pc-lab-0002\.wxdemo\.local : envoi non confirmé/);
+  // Deux lignes se touchent : le texte qui défile dessous ne se lit pas entre elles.
+  const [above,below]=[await line(0).boundingBox(),await line(1).boundingBox()];assert.ok(below.y-above.y-above.height<=1,'Jour entre deux lignes du bandeau');
   // Un refus certain n’ajoute aucun compte à rebours.
   await page.fill('#target','pc-lab-0003.wxdemo.local');await t.click('#planRestart');await settle();await decide('PlanRestart');
   await t.answer('PlanRestart',{},{ok:false,error:'Un redémarrage est déjà prévu sur ce poste.',effect:'refused'});await settle();
@@ -130,6 +132,15 @@ const SESSIONS=[{key:{id:1,user:'LABO\\demo1',logon:'1'},id:1,user:'LABO\\demo1'
    await p.evaluate(()=>show('Reboot'));await p.fill('#target',HOST);await p.clock.runFor(120);
    await p.click('#planRestart');await p.clock.runFor(120);await u.answer('PlanRestart',{minutes:15,message:'Prévu.'});await p.clock.runFor(120);
    await u.shot('depart-'+name);
+   // Au clavier, rien de ce qui reçoit le focus ne reste caché sous le bandeau.
+   await p.evaluate(()=>{const h=wxSource.current().hosts[0];wxGestes.of('host',h).find(g=>g.id==='services').run(h)});
+   await u.answer('Services',{services:['Spooler','wuauserv','BITS','UsoSvc','W32Time'].map(n=>({name:n,title:n,state:'Running',stateLabel:'En cours',modeLabel:'Automatique',steps:['restart','stop'],why:''}))});await p.clock.runFor(120);
+   await p.evaluate(()=>{const m=document.getElementById('main');m.scrollTop=m.scrollHeight;[...document.querySelectorAll('#pn-services button')].at(-1).focus()});
+   for(let i=0;i<24;i++){
+    const [who,top,edge]=await p.evaluate(()=>{const a=document.activeElement,b=document.getElementById('wxDepart');return [b.contains(a)||!document.getElementById('main').contains(a)?'':a.textContent.trim(),a.getBoundingClientRect().top,b.getBoundingClientRect().bottom]});
+    if(who)assert.ok(top>=edge,name+' · '+who+' caché sous le bandeau');
+    await p.keyboard.press('Shift+Tab');await p.clock.runFor(60)
+   }
    assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&document.getElementById('main').scrollWidth<=document.getElementById('main').clientWidth),true);
    await u.end()
   }
