@@ -35,6 +35,9 @@
   ['Interface','hints','Aide des écrans','#toggleHint,#subtitle'],
   ['Interface','auto','Actualisation automatique','#autoLabel'],
   ['Interface','context','Menu contextuel des postes','#wxMenu'],
+  // Couper la case retire l’interrupteur, jamais une lecture seule déjà active.
+  ['Interface','readOnly','Lecture seule','#wxReadOnly[aria-pressed=false]'],
+  ['Interface','mask','Masquage de l’écran','#wxMaskButton,#wxMaskCard'],
   ['Parc','widgets','Widgets de requêtes','#pinAdd,#q-pin,#pins,#widgetReportsLoad','SavePins'],
   ['Parc','editBoard','Personnalisation des tableaux','#sv-edit,#sv-board + button'],
   ['Parc','inspect','Détail des indicateurs','.sv-expand'],

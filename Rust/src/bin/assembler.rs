@@ -33,6 +33,7 @@ const MODULES: &[&str] = &[
     "theme",
     "nav",
     "features",
+    "garde",
     "ad-selection",
     "ad-desk",
 ];

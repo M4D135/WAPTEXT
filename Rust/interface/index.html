@@ -1285,7 +1285,7 @@ const displayState=(()=>{
  let saved={},writing=null,queued=null;
  const render=detail=>window.dispatchEvent(new CustomEvent('wxPrefs',{detail}));
  function restore(style){
-  saved={theme:'system',pane:'none',charts:null,disabled:[],...style};
+  saved={theme:'system',pane:'none',charts:null,disabled:[],mask:0,...style};
   render(saved)
  }
  function submit(style){
@@ -1320,7 +1320,7 @@ const displayState=(()=>{
 })();
 window.wxSaveStyle=displayState.submit;
 function send(action,params={}){
- if(locked()||window.wxFeatures?.allow(action,params)===false)return false;
+ if(locked()||window.wxFeatures?.allow(action,params)===false||window.wxGarde?.allow(action,params)===false)return false;
  if(!bridge){notice('Ouvrez WAPTEXT depuis le lanceur Windows pour utiliser les outils.','warn');return false}
  deletingGroup=action==='Studio'&&params.module==='Annuaire'&&params.form?.op==='groupDelete';
  typedDecision=deletingGroup||(action==='Studio'&&params.module==='Annuaire'&&typedDirectoryActions.has(params.form?.op));
@@ -2546,9 +2546,13 @@ function progress(data){
 }
 
 function receive(event){
- const response=event.data||{},action=response.action,data=response.data||{};
+ const response=event.data||{},data=response.data||{};
+ // Le masquage a pu annuler la question dans Rust avant l’arrivée de ce refus. L’opération est close, sans effet.
+ const action=response.action==='Decision'&&!decision&&pending||response.action;
  if(['Diagnostic','Inspect','AtelierCopy','AtelierSave'].includes(action))return;
  if(action==='SaveStyle'){displayState.result(response);return}
+ // Le masquage n’attend pas son tour. Sa réponse peut croiser celle d’une commande.
+ if(action==='Mask'){window.wxGarde?.result(action,response);return}
  if(action==='Confirmation'){
   const verbs={Studio:'Confirmer l’action dans Active Directory',Move:'Déplacer le poste',Rename:'Renommer le poste',Restart:'Redémarrer le poste',StartService:'Démarrer le service',RestartService:'Redémarrer le service'};
   if(data.operation===pending&&Object.prototype.hasOwnProperty.call(verbs,pending)&&!decision&&data.token){
@@ -2567,6 +2571,7 @@ function receive(event){
  // Les lectures WAPT et l’administration traitent déjà ce signal.
  if(response.closed===true&&!['Api','Admin','ApiLogout'].includes(action))
   queueMicrotask(()=>{window.wxSource?.expire?.();notice(response.error,'error')});
+ if(action==='ReadOnly'){try{window.wxGarde?.result(action,response)}finally{sync()}return}
  if(action==='RepairHost'){try{window.wxRepair?.result(response)}finally{sync()}return}
  if(action==='Studio'){try{studioView.result(response)}finally{sync();studioView.restoreNavigation()}return}
  if(action==='Waves'){sync();waveView.answer(response);return}
