@@ -142,10 +142,10 @@
    if(generation!==serial)return false;
    busy=false;update();return true
   }
-  window.wxAdmin.call(op,params,data=>{if(finish())done(data)},message=>{
+  window.wxAdmin.call(op,params,data=>{if(finish())done(data)},(message,effect)=>{
    if(!finish())return;
    if(op==='ImagingConfirm')show(null);
-   note((message||'Réponse indisponible.')+(op==='ImagingConfirm'?' Vérifiez l’état dans WADS avant de réessayer.':''),true)
+   note(op==='ImagingConfirm'?window.wxMessages.verdict(message,effect,'Vérifiez l’état dans WADS avant de réessayer.'):message||'Réponse indisponible.',true)
   })
  }
  function load(){
@@ -181,7 +181,7 @@
   modal.replaceChildren()
  }
  function abandon(){
-  close();note('Préparation abandonnée. Aucun envoi.');
+  close();note('Préparation abandonnée.');
   if(!window.wxBusy?.())invoke('ImagingDiscard',{},()=>{})
  }
  modal.oncancel=e=>{e.preventDefault();abandon()};

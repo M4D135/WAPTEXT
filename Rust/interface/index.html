@@ -1018,17 +1018,18 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
   <div class="between"><button class="outline" id="testAccount"><i data-i="shield"></i>Tester</button><div class="actions"><button class="link" id="cancelProfile">Annuler</button><button id="saveAccount">Enregistrer</button></div></div>
  </div>
 </dialog>
-<dialog id="confirmDialog" aria-labelledby="confirmTitle" aria-describedby="confirmText confirmImpact">
+<dialog id="confirmDialog" aria-labelledby="confirmTitle" aria-describedby="confirmText confirmFacts confirmImpact">
  <div class="dialog-content stack">
   <div class="title-row"><span class="icon-box amber"><i data-i="alert"></i></span><h2 id="confirmTitle"></h2></div>
   <p id="confirmText" style="overflow-wrap:anywhere;white-space:pre-line"></p>
+  <div id="confirmFacts" class="wx-facts" hidden></div>
   <div id="confirmImpact" class="note warning"></div>
   <label id="confirmGroup" class="field" hidden>
    <span>Recopiez exactement la valeur affichée <code id="confirmGroupId"></code></span>
    <input type="text" id="confirmGroupInput" autocomplete="off" autocapitalize="off" spellcheck="false">
   </label>
   <label id="confirmCheck" class="check"><input id="confirmReviewed" type="checkbox" autocomplete="off">J’ai vérifié la cible et les conséquences de cette opération.</label>
-  <div class="actions" style="justify-content:flex-end"><button class="outline" id="cancelConfirm" autofocus>Annuler</button><button id="approve"></button></div>
+  <div class="actions" style="justify-content:flex-end"><span id="confirmTime" class="fill" hidden></span><button class="outline" id="cancelConfirm" autofocus>Annuler</button><button id="approve"></button></div>
  </div>
 </dialog>
 <dialog id="apiDialog" aria-labelledby="apiTitle"><div class="dialog-content stack">
@@ -1209,10 +1210,13 @@ const prompts={
  TestAccount:'Vérification du compte…',SaveAccount:'Validation du profil…',SessionAccount:'Ouverture de la session…'
 };
 function notice(message='Prêt.',kind='info'){
+ const said=window.wxMessages?.shape(message,kind);
+ if(said)({text:message,kind}=said);
  $('footer').dataset.kind=kind;
  $('statusIcon').replaceChildren(icon(({busy:'rotate',warn:'alert',error:'alert',ok:'ok'})[kind]||'info'));
  set('status',message||'Prêt.');
  if($('accountDialog').open){set('formMessage',message);$('formMessage').dataset.kind=kind}
+ window.wxMessages?.offer(said.action)
 }
 // Au-delà de maxlength, le navigateur garde le début du texte sans rien dire.
 // Une valeur coupée partirait vers l’annuaire ou vers une connexion.
@@ -1326,11 +1330,11 @@ function send(action,params={}){
  typedDecision=deletingGroup||(action==='Studio'&&params.module==='Annuaire'&&typedDirectoryActions.has(params.form?.op));
  // Une valeur relue dans l’annuaire ne survit à aucune commande, même refusée.
  if(action!=='Copy')for(const n of all('#Annuaire .ad-read-result'))n.remove();
- pending=action;sync();notice(prompts[action]||'Opération en cours…','busy');
+ pending=action;window.wxMessages?.sent(action,params);sync();notice(prompts[action]||'Opération en cours…','busy');
  try{bridge.postMessage({action,target:pc(),...params});return true}
  catch{pending='';sync();notice('Le service WAPTEXT ne répond pas. Rouvrez la fenêtre.','error');return false}
 }
-function confirmBox(title,description,label,run,danger=true,challenge=''){
+function confirmBox(title,description,label,run,danger=true,challenge='',native=null){
  set('confirmTitle',title);set('confirmText',description);set('approve',label);$('approve').className=danger?'danger':'';
  const risk={
   Studio:deletingGroup?'Vérifiez l’unité indiquée pour éviter de supprimer un groupe homonyme.':'Vérifiez les objets indiqués et les effets de la modification sur leurs accès.',
@@ -1341,7 +1345,9 @@ function confirmBox(title,description,label,run,danger=true,challenge=''){
   RestartService:'Une installation en cours peut être interrompue. Vérifiez la file de l’agent.'
  };
  set('confirmImpact',decision?risk[pending]:'Cette opération modifie votre configuration. Vérifiez que vous disposez d’une sauvegarde.');
- hide('confirmImpact',!danger);hide('confirmCheck',!danger);
+ // Les effets décrits par Rust remplacent le rappel général de la page.
+ const described=window.wxMessages?.ask(native);
+ hide('confirmImpact',!danger||described);hide('confirmCheck',!danger);
  const field=$('confirmGroupInput'),review=$('confirmReviewed');
  hide('confirmGroup',!challenge);set('confirmGroupId',challenge);
  field.value='';field.disabled=!challenge;review.checked=false;
@@ -1350,6 +1356,7 @@ function confirmBox(title,description,label,run,danger=true,challenge=''){
  review.onchange=field.oninput=update;update();
  confirmAction=()=>{
   if(!ready()){update();return}
+  if(window.wxMessages?.late())return;
   const typed=challenge?field.value:'';
   confirmAction=null;$('confirmDialog').close();
   if(challenge)run(typed);else run()
@@ -1369,6 +1376,7 @@ function resolveDecision(approved,challenge){
  const token=decision;decision=null;
  const reply={action:'Decision',token,approved};
  if(approved&&typedDecision&&challenge)reply.challenge=challenge;
+ if(approved)window.wxMessages?.approved();
  try{bridge.postMessage(reply)}
  catch{pending='';sync();notice('Retour de confirmation impossible. Rouvrez WAPTEXT.','error')}
 }
@@ -2549,13 +2557,14 @@ function receive(event){
  const response=event.data||{},action=response.action,data=response.data||{};
  if(['Diagnostic','Inspect','AtelierCopy','AtelierSave'].includes(action))return;
  if(action==='SaveStyle'){displayState.result(response);return}
+ window.wxMessages?.heard(response);
  if(action==='Confirmation'){
   const verbs={Studio:'Confirmer l’action dans Active Directory',Move:'Déplacer le poste',Rename:'Renommer le poste',Restart:'Redémarrer le poste',StartService:'Démarrer le service',RestartService:'Redémarrer le service'};
   if(data.operation===pending&&Object.prototype.hasOwnProperty.call(verbs,pending)&&!decision&&data.token){
    decision=data.token;
    if(typedDecision&&(typeof data.challenge!=='string'||!data.challenge.trim()))return resolveDecision(false);
    const label=pending==='Studio'&&typeof data.label==='string'&&data.label.trim()||verbs[pending];
-   confirmBox(deletingGroup?'Supprimer ce groupe ?':'Opération sensible',data.question,label,typed=>resolveDecision(true,typed),true,typedDecision?data.challenge:'')
+   confirmBox(deletingGroup?'Supprimer ce groupe ?':'Opération sensible',data.question,label,typed=>resolveDecision(true,typed),true,typedDecision?data.challenge:'',data)
   }
   return
  }

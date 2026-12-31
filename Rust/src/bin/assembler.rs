@@ -3,6 +3,7 @@
 use std::{fs, path::Path};
 
 const MODULES: &[&str] = &[
+    "messages",
     "source",
     "picker",
     "matching",
