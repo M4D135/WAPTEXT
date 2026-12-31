@@ -14,7 +14,8 @@ const combo=key=>key.replace('Page ','Page').split(' ').map(k=>NAMES[k]||(k.leng
   const t=await start(browser,{}),p=t.page,go=await nativeViews(t,{
    hosts:{},reports:{reports:['19','24','31'].map(id=>({id,name:'Rapport fictif '+id}))},
    catalog:{packages:['outil-un','outil-deux','outil-trois'].map(name=>({name,version:'1.0'}))},
-   Console:{commands,outputs:[{name:'hosts.count',kind:'text',text:'40 postes dans le relevé'}]}
+   Console:{commands,outputs:[{name:'hosts.count',kind:'text',text:'40 postes dans le relevé'}]},
+   ConsoleHistory:{on:false,lines:[]}
   },{treeToggle:'expand'});
   const press=key=>p.keyboard.press(combo(key)),eval_=(fn,arg)=>p.evaluate(fn,arg);
   const at=()=>eval_(()=>{const n=document.activeElement;return n.id||n.dataset.route||n.dataset.go||n.textContent.trim()});
@@ -207,7 +208,7 @@ const combo=key=>key.replace('Page ','Page').split(' ').map(k=>NAMES[k]||(k.leng
    await press('Échap');assert(!await p.locator('#wxKeys').isVisible());assert.equal(await at(),'title',view)
   }
   assert.deepEqual([...seen.keys()].sort(),Object.keys(plays).sort(),'Un essai ne correspond plus à une ligne affichée');
-  assert.equal(seen.get('quick').size,views.length);assert.deepEqual([...seen.get('modes')],['Service','Cache','Journaux','Interventions','Renommer','Ou']);
+  assert.equal(seen.get('quick').size,views.length);assert.deepEqual([...seen.get('modes')],['Accueil','Remplacement','Inventaire','Service','Cache','Journaux','Interventions','Renommer','Ou']);
   assert.deepEqual([...seen.get('treeMove')],['Annuaire']);
 
   // Toutes les lignes sont rejouées avant de conclure : une panne n’en cache pas une autre.
