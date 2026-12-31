@@ -190,10 +190,14 @@ fn une_deconnexion_ou_un_profil_modifie_effacent_le_releve() {
     let r = demander(&mut b.session, json!({"action":"ApiLogout","forget":false}));
     assert_eq!((&r["ok"], &r["closed"], &r["stale"]), (&json!(true), &json!(false), &Value::Null));
     vide(&b.session);
-    // Une autre fenêtre a enregistré un autre serveur.
-    for op in ["probe", "connect"] {
+    // Une autre fenêtre a enregistré un autre serveur, ou d’autres réglages pour celui-ci.
+    let autre = "https://beta.exemple.invalid";
+    for (op, serveur) in [("probe", autre), ("connect", autre), ("probe", SERVEUR)] {
         let mut b = coupee();
-        profile::save("https://beta.exemple.invalid", "").unwrap();
+        profile::save(serveur, "").unwrap();
+        let ini = profile::config().unwrap();
+        let texte = std::fs::read_to_string(&ini).unwrap() + "spn_domain=exemple.invalid\r\n";
+        std::fs::write(ini, texte).unwrap();
         let r = demander(
             &mut b.session,
             json!({"action":"Api","op":op,"server":SERVEUR,"user":"pilote","password":"essai-fictif"}),
