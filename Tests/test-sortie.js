@@ -22,7 +22,7 @@ assert.match(row(f,'warranty').value,/^Terminée depuis le 30 juin 2025 · SN-00
 // Chaque avertissement empêche la conclusion à lui seul.
 for(const [more,want,key] of [
  [{host:{...host,contact:NOW-7*DAY+1}},/^Ce poste sert encore/,'contact'],
- [{host:{...host,reachable:true}},/^Une session semble ouverte : EXEMPLE\\c\.martin$/,'user'],
+ [{host:{...host,reachable:true}},/^Le poste répond encore\. Dernier utilisateur observé : EXEMPLE\\c\.martin$/,'user'],
  [{host:{...host,uuid:''}},/^Identité à vérifier/,'uuid'],[{host:{...host,uuidIssue:'shared'}},/^Identité à vérifier/,'uuid'],
  [{ad:{...left().ad,Enabled:true}},/encore actif dans l’annuaire$/,'directory'],
  [{queue:{running:0,pending:350,errors:0}},/^Des tâches WAPT/,'queue'],[{queue:{running:1,pending:0,errors:0}},/^Des tâches WAPT/,'queue'],
@@ -42,6 +42,12 @@ assert.deepEqual(f.rows.map(r=>r.value),['Inconnu','Inconnu','Absent','Inconnu',
 assert.deepEqual([cell(go({note:null}),'note'),cell(go({warranty:{serial:'',end:''}}),'warranty')],[['Aucune','ok'],['Fin inconnue','unknown']]);
 assert.equal(cell(go({hardware:null}),'model')[0],'Portable');assert.doesNotThrow(()=>build());
 f=go({ad:{...left().ad,DNS:'pc-b2.exemple.test'}});assert.deepEqual([row(f,'dns').state,row(f,'dns').hint],['warn','L’annuaire indique pc-b2.exemple.test']);
+
+// La garantie court encore le dernier jour, comme dans le registre.
+for(const [end,state] of [['2026-12-31','warn'],['2026-12-30','warn'],['2026-12-28','ok']])assert.equal(row(go({warranty:{serial:'SN-1',end}}),'warranty').state,state,end);
+// Tout ce qui s’affiche « Inconnu » se compte.
+assert.equal(go({queue:null,hardware:null}).verdict,'2 données inconnues');
+assert.match(row(go({warranty:undefined}),'warranty').hint,/non lu/);assert.match(row(go({warranty:null}),'warranty').hint,/^Rien dans le registre/);
 
 // Un mot de passe ne passe jamais, même donné par erreur.
 f=go({ad:{...left().ad,LapsExpires:'2027-02-01T10:00:00Z',password:'Secret-Essai-1',LapsPassword:'Secret-Essai-1'},warranty:{serial:'S',end:'2020-01-01',note:'Secret-Essai-1'}});

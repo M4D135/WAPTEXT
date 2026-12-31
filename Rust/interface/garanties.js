@@ -79,12 +79,19 @@
  const hostOf=r=>{const found=hostsOf(r);return found.length===1?found[0]:null};
  const hostName=h=>clean(h?.name)||clean(h?.fqdn);
 
+ // Garanties notées avec cette fiche. Un UUID douteux n’en désigne aucune.
+ const linked=h=>clean(h?.uuid)&&wxSource.current()&&!wxUuid.audit(wxSource.current()).reasons.has(h)?(book?.rows||[]).filter(r=>lower(r.uuid)===lower(h.uuid)):[];
+ // Pour le dossier de sortie, avec la même règle que la fiche. undefined : registre non lu. serial null : inventaire non lu.
+ function known(h,serial){
+  if(!usable()||!book)return undefined;
+  const mine=serial===null?linked(h):[];
+  return serial?of(serial):mine.length===1?{...mine[0],linked:true}:null
+ }
+
  // --- Poste affiché : son numéro vient de l’inventaire lu, jamais du modèle.
  function here(){
   const h=window.wxFiche.data().host,got=window.wxInventory?.data?.(),sys=got?.tree?.host_info||{};
-  const own=h&&got?code(sys.serial_nr):'',uuid=clean(h?.uuid);
-  const mine=h&&uuid&&wxSource.current()&&!wxUuid.audit(wxSource.current()).reasons.has(h)?(book?.rows||[]).filter(r=>lower(r.uuid)===lower(uuid)):[];
-  // Sans inventaire, la garantie notée avec cette fiche s’affiche et dit d’où elle vient.
+  const own=h&&got?code(sys.serial_nr):'',uuid=clean(h?.uuid),mine=linked(h);
   return {h,uuid,read:!!got,serial:own,row:own?of(own):!got&&mine.length===1?mine[0]:null,other:own?mine.filter(r=>code(r.serial)!==own):!got&&mine.length>1?mine:[]}
  }
  const cell=(label,value,wide)=>{const n=box(wide?'wide':'',el('dt','',label),el('dd'));n.lastChild.append(value instanceof Node?value:clean(value)||UNKNOWN);return n};
@@ -101,7 +108,7 @@
    if(r){const d=run('Supprimer…','trash',()=>drop(r));d.dataset.warranty='drop';d.setAttribute('aria-label','Supprimer la garantie de ce poste');tools.append(d)}
   }
   const facts=el('dl','fc-grid wa-facts');
-  if(r||own)out.push(facts),facts.append(cell('Numéro de série',r?.serial||own),cell('Fin de garantie',r?.end?day(r.end):''),cell('Reste',r?due(r):''),cell('Achat',day(r?.bought)),cell('Fournisseur',r?.supplier),cell('Note',r?.note),cell('UUID WAPT noté',r?.uuid,true));
+  if(r||own)out.push(facts),facts.append(cell('Numéro de série',r?.serial||own),cell('Fin de garantie',r?.end?day(r.end):''),cell('Reste',r?due(r):''),cell('Achat',day(r?.bought)),cell('Fournisseur',r?.supplier),cell('Note',r?r.note||'–':''),cell('UUID WAPT noté',r?.uuid,true));
   if(!r)out.push(el('p','',!read?'Inconnue. L’inventaire donne le numéro de série du poste.':own?'Aucune garantie notée pour ce numéro de série.':'Numéro de série absent de l’inventaire. Sans lui, la garantie reste inconnue.'));
   if(r&&!read)out.push(el('small','','Retrouvée par l’UUID de la fiche. Lisez l’inventaire pour vérifier le numéro de série.'));
   if(r&&read&&clean(r.uuid)&&lower(r.uuid)!==lower(uuid))out.push(warn('Cette garantie a été notée avec une autre fiche WAPT. Le poste a changé de fiche, ou ce numéro sert deux fois. Vérifiez avant de la modifier.'));
@@ -121,7 +128,7 @@
  const uuidLine=id('Uuid',el('small'));
  const form=box('wa-fields',field('Numéro de série',serial),field('Fournisseur',supplier),field('Date d’achat',bought),field('Fin de garantie',end),field('Note courte',note));
  const sheet=box('wa-sheet');sheet.tabIndex=0;sheet.setAttribute('role','region');sheet.setAttribute('aria-label','Aperçu de la garantie');id('Preview',sheet);
- const back=id('Back',run('Modifier la saisie','',()=>go(1))),next=id('Next',run('Aperçu','search',preview,'gradient')),save=id('Save',run('Enregistrer','ok',submit,'gradient'));
+ const back=id('Back',run('Modifier la saisie','',()=>go(1))),next=id('Next',run('Aperçu','scan',preview,'gradient')),save=id('Save',run('Enregistrer','ok',submit,'gradient'));
  dialog.append(box('dialog-content stack',title,form,sheet,uuidLine,el('small','',LOCAL),state,box('between',id('Cancel',run('Annuler','',()=>dialog.close())),box('actions',back,next,save))));
  document.body.append(dialog);
  const FIELDS=[['bought','Date d’achat',day],['end','Fin de garantie',day],['supplier','Fournisseur',clean],['note','Note',clean]];
@@ -154,7 +161,7 @@
   sheet.replaceChildren(grid('Aperçu de la garantie '+row.serial,old?['Donnée','Enregistré','Nouveau']:['Donnée','Nouveau'],lines.map(l=>old?l:[l[0],l[2]]),old&&(l=>l[1]!==l[2])));
   go(2);
   const same=old&&lines.every(l=>l[1]===l[2]),moved=old&&clean(old.uuid)&&lower(old.uuid)!==lower(row.uuid);
-  save.disabled=same;save.dataset.why='Aucun changement à enregistrer.';
+  save.disabled=same;save.dataset.why='Aucun changement à enregistrer.';if(same)back.focus();
   state.textContent=same?'Aucun changement.':moved?'Ce numéro de série est noté avec une autre fiche WAPT. Enregistrer le relie à celle-ci.':old&&!serial.readOnly?'Ce numéro de série existe déjà. Enregistrer remplace la garantie notée.':old?'Vérifiez les valeurs, puis enregistrez.':'Nouvelle garantie pour '+row.serial+'. Vérifiez, puis enregistrez.'
  }
  function grid(label,heads,rows,fresh){
@@ -250,14 +257,18 @@
   importSaid.textContent=bad?plural(bad,'ligne')+' à corriger dans le fichier. Rien ne sera enregistré avant.':change?[plural(data.added,'garantie')+' à ajouter',data.updated&&plural(data.updated,'garantie')+' à modifier',data.same&&plural(data.same,'ligne identique','lignes identiques')].filter(Boolean).join(' · ')+'.':'Toutes les lignes sont déjà enregistrées. Rien à faire.';
   list.hidden=!bad;list.replaceChildren(...arr(data.errors).map(e=>el('li','','Ligne '+e.line+' : '+clean(e.message).replace(/\.$/,'')+'.')),...(bad>arr(data.errors).length?[el('li','','Et '+plural(bad-arr(data.errors).length,'autre ligne','autres lignes')+'.')]:[]));
   const sample=arr(data.sample);importSheet.hidden=!sample.length||!!bad;
-  importSheet.replaceChildren(grid('Premières lignes du fichier',['Numéro de série','Effet','Achat','Fin de garantie','Fournisseur','Note'],sample.map(r=>[r.serial,of(r.serial)?'Modifiée':'Ajoutée',day(r.bought)||UNKNOWN,day(r.end)||UNKNOWN,r.supplier||UNKNOWN,r.note||'–'])));
+  importSheet.replaceChildren(grid('Premières lignes du fichier',['Numéro de série','Effet','Achat','Fin de garantie','Fournisseur','Note'],sample.map(r=>{
+   // Une valeur remplacée se lit avant de l’être.
+   const old=of(r.serial),show=(k,read,none)=>{const now=read(r[k])||none,was=old?read(old[k])||none:now;return now+(was===now?'':' (avant : '+was+')')};
+   return [r.serial,old?'Modifiée':'Ajoutée',show('bought',day,UNKNOWN),show('end',day,UNKNOWN),show('supplier',clean,UNKNOWN),show('note',clean,'–')]
+  })));
   importMore.textContent=!importSheet.hidden&&change>sample.length?'Les '+number(sample.length)+' premières lignes sur '+number(change)+'.':'';importMore.hidden=!importMore.textContent;
   apply.hidden=!data.token;apply.disabled=false;apply.lastElementChild.textContent='Enregistrer '+plural(change,'ligne');
   imported.showModal();(data.token?apply:$('waImportCancel')).focus()
  }
 
  window.wxGestes.add('host','warranty',{title:'Garantie…',icon:'shield',group:'Suivi',effect:'edit',words:['garantie'],feature:['Garanties','Inventaire'],shown:h=>usable()&&!!clean(h?.uuid),reason:()=>why,run:h=>window.wxFiche.open(h,'Matériel')});
- window.wxGaranties=Object.freeze({init(on){ready=on===true;fill()},of,open,here:()=>{const {row,serial:own,read}=here();return {row,serial:own,read,loaded:!!book}},left});
+ window.wxGaranties=Object.freeze({init(on){ready=on===true;fill()},of,known,open,here:()=>{const {row,serial:own,read}=here();return {row,serial:own,read,loaded:!!book}},left});
  window.addEventListener('wxData',()=>{if(book&&owner===who()){changed();return}if(book)forget();queueMicrotask(load)});
  window.addEventListener('wxPage',e=>{if(e.detail==='Garanties')load()});
  window.addEventListener('wxFiche',slots);

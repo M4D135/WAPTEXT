@@ -75,7 +75,7 @@ const suites={
   const sent=await t.wrote();await t.click('#waSave');assert.equal(await t.wrote(),sent,'Un aperçu dépassé ne part pas');assert.match(await t.text('#waPreview'),/Autre note Pile changée/);
   await t.click('#waSave');t.revision=7;assert.equal((await t.write([{...kept,note:'Pile changée'}])).revision,7);
   // Sans changement, rien à enregistrer.
-  await t.click('#fcWarranty [data-warranty=edit]');await t.click('#waNext');assert(await page.locator('#waSave').isDisabled());await t.click('#waCancel');
+  await t.click('#fcWarranty [data-warranty=edit]');await t.click('#waNext');assert(await page.locator('#waSave').isDisabled());assert.equal(await page.evaluate(()=>document.activeElement.id),'waBack','Le clavier reste sur un bouton actif');await t.click('#waCancel');
   await t.end()
  },
  // Le modèle ne dit rien. Une série réutilisée, une fiche changée et un numéro absent s’affichent comme tels.
@@ -107,7 +107,7 @@ const suites={
   await t.click('#waPick');await t.reply({file:'essai.csv',added:1,updated:0,same:0,errorCount:22,errors:[{line:3,message:'date illisible « 31/13/2027 »'}],sample:[line('SN-0010')],applied:false});
   assert.match(await t.text('#waImport'),/22 lignes à corriger.*Ligne 3 : date illisible.*Et 21 autres lignes/);assert(await page.locator('#waApply').isHidden());await t.shot('garanties-csv-faux');await t.click('#waImportCancel');
   await t.click('#waPick');await t.reply({file:'essai.csv',added:7,updated:1,same:2,errorCount:0,errors:[],sample:[line('SN-0001',{end:'2028-01-31'}),line('SN-0010')],applied:false,token:12});
-  assert.match(await t.text('#waImport'),/Garanties du fichier essai.csv 7 garanties à ajouter · 1 garantie à modifier · 2 lignes identiques.*SN-0001 Modifiée.*SN-0010 Ajoutée.*2 premières lignes sur 8/);await t.shot('garanties-csv');
+  assert.match(await t.text('#waImport'),/Garanties du fichier essai.csv 7 garanties à ajouter · 1 garantie à modifier · 2 lignes identiques.*SN-0001 Modifiée 20\/10\/2023 31\/01\/2028 \(avant : 20\/10\/2026\).*SN-0010 Ajoutée.*2 premières lignes sur 8/);await t.shot('garanties-csv');
   const before=await t.wrote();await t.click('#waImportCancel');assert.equal(await t.wrote(),before);
   await t.click('#waPick');await t.reply({file:'essai.csv',added:1,updated:0,same:0,errorCount:0,errors:[],sample:[line('SN-0010')],token:13});
   await t.click('#waApply');const list=[...FOUR,line('SN-0010')];

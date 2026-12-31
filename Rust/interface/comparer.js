@@ -13,7 +13,7 @@
  // « info » : valeur propre à chaque machine. On l’affiche, on ne la compte pas comme un écart.
  function identity(h){
   if(!h)return UNREAD;
-  const f=window.wxFormat,date=v=>v===null||v===undefined||v===''?'':f?f.date(v):clean(v);
+  const f=window.wxFormat,date=v=>v===null||v===undefined||v===''?'':f?f.date(v,{relative:false}):clean(v);
   return read([row('name','Nom',h.name,true),row('fqdn','Nom DNS',h.fqdn,true),row('uuid','UUID',h.uuid,true),row('site','Site',h.site),row('ou','Unité',h.ou),
    row('user','Utilisateur',h.user,true),row('ip','Adresse IP',h.ip,true),row('contact','Dernier contact',date(h.contact),true),row('inventory','Inventaire',date(h.inventory),true),
    row('status','État WAPT',h.status),row('audit','Audit',h.audit),row('version','Agent WAPT',h.version)])
@@ -130,7 +130,7 @@
  // La copie ne reprend que ce que l’écran montre.
  function text(result,all=false){
   const cell=v=>clean(v).replace(/[\t\r\n]+/g,' ');
-  const lines=[['Champ',...result.columns.map(c=>c.title)],...(result.columns.some(c=>c.at!==null)?[['Date du relevé',...result.columns.map(c=>c.at===null?'–':window.wxFormat?window.wxFormat.date(c.at):new Date(c.at).toLocaleString('fr-FR'))]]:[])];
+  const lines=[['Champ',...result.columns.map(c=>c.title)],...(result.columns.some(c=>c.at!==null)?[['Date du relevé',...result.columns.map(c=>c.at===null?'–':window.wxFormat?window.wxFormat.date(c.at,{relative:false}):new Date(c.at).toLocaleString('fr-FR'))]]:[])];
   for(const s of result.sections){
    const rows=s.rows.filter(r=>all||r.different);
    if(rows.length)lines.push([],[s.title],...rows.map(r=>[r.label,...r.cells.map(c=>c.text)]))

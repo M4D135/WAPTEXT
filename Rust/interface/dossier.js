@@ -27,10 +27,12 @@
   if(!hosts().includes(h)){notice('Ce poste n’est plus dans le relevé affiché. Actualisez le parc.','warn');return}
   if(go)go(h);else window.wxFiche.open(h,name)
  }
+ // Le relevé du parc peut dater de plusieurs heures : la date la plus récente des deux lectures compte.
+ const latest=(...list)=>list.map(v=>[v,window.wxFormat.instant(v)?.time]).filter(v=>Number.isFinite(v[1])).sort((a,b)=>b[1]-a[1])[0]?.[0]??list[0];
  const facts=()=>{
-  const {host:h,card,adError,stock}=file,serial=stock?.tree?.host_info?.serial_nr,hushed=window.wxPostes?.masked?.()===true;
-  return S.build({host:{...h,reachable:window.wxFormat.state(h.reachable,'reach').tone==='ok',...(hushed&&clean(h.user)?{user:'Masqué'}:{})},hardware:stock?.tree?.host_info||null,ad:card,adError,queue:stock?.queue||null,
-   warranty:serial?window.wxGaranties?.of(serial):null,note:!window.wxCarnet?.loaded()?undefined:(n=>n&&{label:window.wxCarnet.label(n.label),text:n.text})(window.wxCarnet.of('host',h.uuid))})
+  const {host:h,card,adError,stock}=file,serial=stock?clean(stock.tree?.host_info?.serial_nr):null,wapt=stock?.tree?.wapt||{},hushed=window.wxPostes?.masked?.()===true;
+  return S.build({host:{...h,contact:latest(h.contact,stock?.contact,wapt.last_seen_on),inventory:latest(h.inventory,stock?.inventory),reachable:window.wxFormat.state(wapt.reachable||h.reachable,'reach').tone==='ok',...(hushed&&clean(h.user)?{user:'Masqué'}:{})},hardware:stock?.tree?.host_info||null,ad:card,adError,queue:stock?.queue||null,
+   warranty:window.wxGaranties?.known(h,serial),note:!window.wxCarnet?.loaded()?undefined:(n=>n&&{label:window.wxCarnet.label(n.label),text:n.text})(window.wxCarnet.of('host',h.uuid))})
  };
 
  const dialog=id('Dialog',el('dialog')),title=id('Title',el('h2')),said=id('Said',el('small')),sheet=id('Sheet',el('div')),told=id('Told',el('small'));
@@ -71,20 +73,20 @@
    const [name,feature]=VIEWS[r.view];if(can(feature)){const b=run(name,'right',()=>follow(r.view),'link');b.setAttribute('aria-label',r.label+' : ouvrir '+name);go.append(b)}
    tr.append(th,td,go);body.append(tr)
   }
-  const top=sheet.scrollTop;table.append(thead,body);sheet.replaceChildren(table);sheet.scrollTop=top
+  const top=sheet.scrollTop,inside=sheet.contains(document.activeElement);table.append(thead,body);sheet.replaceChildren(table);sheet.scrollTop=top;if(inside)sheet.focus({preventScroll:true})
  }
  function open(h){
   if(!can('exitFolder')||!hosts().includes(h)||wxUuid.audit(wxSource.current()).reasons.has(h)||document.querySelector('dialog[open]'))return false;
   if(file?.host!==h){
    const had=window.wxFiche.data(),own=had.host===h;
    // Ce que la fiche ouverte vient de lire sert tout de suite.
-   file={host:h,card:own?had.card:null,stock:own?had.inventory:null,adError:'',stockError:'',busy:new Set()}
+   file={host:h,card:own?had.card:null,stock:own&&had.inventory?{...had.inventory,inventory:had.inventory.at}:null,adError:'',stockError:'',busy:new Set()}
   }
   dialog.showModal();draw();sheet.focus();if(!file.stock)readStock();return true
  }
  for(const event of ['wxClear','wxLogout','wxData'])window.addEventListener(event,forget);
  for(const event of ['wxNotes','wxWarranties'])window.addEventListener(event,draw);
- window.wxGestes.add('host','exitFolder',{title:'Préparer un retrait…',icon:'file',group:'Suivi',effect:'read',words:['retrait','sortie'],feature:['exitFolder'],shown:h=>hosts().includes(h),
+ window.wxGestes.add('host','exitFolder',{title:'Préparer un retrait…',icon:'logs',group:'Suivi',effect:'read',words:['retrait','sortie'],feature:['exitFolder'],shown:h=>hosts().includes(h),
   reason:h=>wxUuid.audit(wxSource.current()).reasons.has(h)?'UUID à vérifier dans Postes avant de préparer un retrait.':'',run:open});
  window.wxDossier=Object.freeze({open})
 })();

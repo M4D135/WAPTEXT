@@ -10,22 +10,22 @@
  const full=t=>new Date(t).toLocaleString('fr-FR',{dateStyle:'short',timeStyle:'short'});
  const day=t=>new Date(t).toLocaleDateString('fr-FR',{day:'numeric',month:'long',year:'numeric'});
 
- function build({host=null,hardware=null,ad=null,adError='',queue=null,warranty=null,note}={},{now=Date.now()}={}){
+ function build({host=null,hardware=null,ad=null,adError='',queue=null,warranty,note}={},{now=Date.now()}={}){
   const h=host||{},rows=[],warnings=[];
-  // « needed » : sans cette donnée, rien ne permet de dire que le poste ne sert plus. Une donnée absente se lit « Inconnu ».
-  const add=(key,label,value,state='ok',{hint='',view=null,needed=false}={})=>rows.push(Object.freeze({key,label,value:value||'Inconnu',state:value?state:'unknown',hint,view,needed}));
+  // Une donnée absente se lit « Inconnu » et se compte.
+  const add=(key,label,value,state='ok',{hint='',view=null}={})=>rows.push(Object.freeze({key,label,value:value||'Inconnu',state:value?state:'unknown',hint,view}));
   const warn=text=>warnings.push(text);
 
   const name=clean(h.name)||clean(h.fqdn);
-  add('name','Nom',name||'Inconnu',name?'ok':'unknown',{view:'Postes',needed:true});
+  add('name','Nom',name||'Inconnu',name?'ok':'unknown',{view:'Postes'});
   const dns=clean(h.fqdn),other=clean(ad?.DNS),differ=dns&&other&&dns.toLowerCase()!==other.toLowerCase();
   add('dns','Nom DNS',dns||other,differ?'warn':'ok',{hint:differ?'L’annuaire indique '+other:'',view:'Annuaire'});
-  if(!clean(h.uuid)||h.uuidIssue){add('uuid','UUID',clean(h.uuid)||'Absent','warn',{hint:'Absent, invalide ou présent sur plusieurs fiches',view:'Postes',needed:true});warn('Identité à vérifier : ce poste ne peut pas être visé avec certitude')}
+  if(!clean(h.uuid)||h.uuidIssue){add('uuid','UUID',clean(h.uuid)||'Absent','warn',{hint:'Absent, invalide ou présent sur plusieurs fiches',view:'Postes'});warn('Identité à vérifier : ce poste ne peut pas être visé avec certitude')}
   else add('uuid','UUID',clean(h.uuid),'ok',{view:'Postes'});
 
   const contact=time(h.contact),inventory=time(h.inventory),age=contact===null?null:now-contact;
-  if(age===null)add('contact','Dernier contact','Inconnu','unknown',{hint:'Aucune date reçue',view:'Résumé',needed:true});
-  else if(age<-10*60000)add('contact','Dernier contact','Date dans le futur','unknown',{hint:'L’horloge du poste ou du serveur est à vérifier',view:'Résumé',needed:true});
+  if(age===null)add('contact','Dernier contact','Inconnu','unknown',{hint:'Aucune date reçue',view:'Résumé'});
+  else if(age<-10*60000)add('contact','Dernier contact','Date dans le futur','unknown',{hint:'L’horloge du poste ou du serveur est à vérifier',view:'Résumé'});
   else{add('contact','Dernier contact',ago(now,contact),age<FRESH?'warn':'ok',{hint:full(contact),view:'Résumé'});if(age<FRESH)warn('Ce poste sert encore : dernier contact '+ago(now,contact))}
   add('inventory','Dernier inventaire',inventory===null?'Inconnu':ago(now,Math.min(now,inventory)),inventory===null?'unknown':'ok',{hint:inventory===null?'':full(inventory),view:'Matériel'});
   // Sans relevé matériel lu, le modèle vient du relevé du parc.
@@ -42,9 +42,9 @@
 
   const user=clean(h.user),open=user&&h.reachable===true;
   add('user','Dernier utilisateur observé',user&&user+' · relevé WAPT',open?'warn':'ok',{view:'Utilisateurs'});
-  if(open)warn('Une session semble ouverte : '+user);
+  if(open)warn('Le poste répond encore. Dernier utilisateur observé : '+user);
 
-  const read={hint:'',view:'Annuaire',needed:true};
+  const read={hint:'',view:'Annuaire'};
   if(!ad)add('directory','Objet d’annuaire','','unknown',{...read,hint:clean(adError)||'Annuaire non lu'});
   else if(ad.Enabled===true){add('directory','Objet d’annuaire','Actif','warn',{...read,hint:clean(ad.DN)});warn('Le compte du poste est encore actif dans l’annuaire')}
   else if(ad.Enabled===false)add('directory','Objet d’annuaire','Désactivé','ok',{...read,hint:clean(ad.DN)});
@@ -52,14 +52,15 @@
 
   // La date seule. Un champ vide ne prouve pas l’absence de LAPS : le compte n’a peut-être pas le droit de la voir.
   const until=time(ad?.LapsExpires);
-  add('laps','Mot de passe LAPS',until===null?'':(until>now?'Expire le ':'Expiré depuis le ')+day(until),'ok',{hint:until!==null?'Date seule. Le mot de passe ne se lit pas ici.':ad?'Aucune date LAPS visible avec ce compte':'Annuaire non lu',view:'Laps',needed:true});
+  add('laps','Mot de passe LAPS',until===null?'':(until>now?'Expire le ':'Expiré depuis le ')+day(until),'ok',{hint:until!==null?'Date seule. Le mot de passe ne se lit pas ici.':ad?'Aucune date LAPS visible avec ce compte':'Annuaire non lu',view:'Laps'});
 
-  const end=time(warranty?.end);
-  add('warranty','Garantie',!warranty?'Inconnue':[end===null?'Fin inconnue':end>now?'Jusqu’au '+day(end):'Terminée depuis le '+day(end),clean(warranty.serial)].filter(Boolean).join(' · '),!warranty||end===null?'unknown':end>now?'warn':'ok',{hint:warranty?'Registre tenu sur ce PC':'Rien dans le registre des garanties',view:'Matériel'});
-  if(end>now)warn('La garantie court jusqu’au '+day(end));
+  // Le dernier jour compte, comme dans le registre. « undefined » : registre non lu.
+  const end=time(warranty?.end),runs=end!==null&&end+DAY>now;
+  add('warranty','Garantie',!warranty?'Inconnue':[end===null?'Fin inconnue':runs?'Jusqu’au '+day(end):'Terminée depuis le '+day(end),clean(warranty.serial)].filter(Boolean).join(' · '),!warranty||end===null?'unknown':runs?'warn':'ok',{hint:warranty?'Registre tenu sur ce PC'+(warranty.linked?', retrouvée par l’UUID de la fiche':''):warranty===undefined?'Registre des garanties non lu':clean(hardware?.serial_nr)?'Rien dans le registre des garanties':hardware?'Numéro de série absent de l’inventaire':'Numéro de série non lu',view:'Matériel'});
+  if(runs)warn('La garantie court jusqu’au '+day(end));
   add('note','Note',note===undefined?'Inconnue':note?[clean(note.label),clean(note.text)].filter(Boolean).join(' · '):'Aucune',note===undefined?'unknown':'ok',{view:'Résumé'});
 
-  const unread=rows.filter(r=>r.needed&&r.state==='unknown').length,ready=!unread&&!warnings.length;
+  const unread=rows.filter(r=>r.state==='unknown').length,ready=!unread&&!warnings.length;
   return {title:'Dossier de sortie · '+(name||'poste inconnu'),rows,warnings,unread,ready,
    verdict:ready?'Rien de ce qui a été lu ne montre que ce poste sert encore.':[warnings.length?several(warnings.length,'point')+' à vérifier':'',unread?several(unread,'donnée')+(unread>1?' inconnues':' inconnue'):''].filter(Boolean).join(' · ')}
  }

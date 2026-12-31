@@ -389,7 +389,7 @@ fn import(owner: &str, revision: &Value, bytes: &[u8], apply: bool, today: &str)
                     }
                     row["updated"] = fresh;
                 }
-                if sample.len() < 5 {
+                if sample.len() < 200 {
                     sample.push(row.clone());
                 }
                 match at.get(&key) {
@@ -597,7 +597,8 @@ mod tests {
     #[test]
     fn vingt_mille_garanties_au_plus() {
         let csv = |n: usize| std::iter::once("serial;fin".to_owned()).chain((0..n).map(|i| format!("SN-{i:06};2027-01-31"))).collect::<Vec<_>>().join("\n");
-        assert_eq!(import("g", &json!(0), csv(20_000).as_bytes(), false, DAY).unwrap()["added"], 20_000);
+        let shown = import("g", &json!(0), csv(20_000).as_bytes(), false, DAY).unwrap();
+        assert_eq!((&shown["added"], shown["sample"].as_array().unwrap().len()), (&json!(20_000), 200));
         assert!(import("g", &json!(0), csv(20_001).as_bytes(), false, DAY).unwrap_err().contains("20000 lignes"));
     }
 }

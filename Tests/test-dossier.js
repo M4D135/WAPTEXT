@@ -20,6 +20,8 @@ const suites={
  async complet(browser){
   const t=await desk(browser),{page}=t;
   await page.evaluate(()=>wxFiche.open(wxSource.current().hosts[0],'Résumé'));await t.click('#hostAct');await page.locator('button:visible',{hasText:'Préparer un retrait…'}).click();
+  // Un nom d’image inconnu se dessine comme « info » sans rien dire.
+  assert.deepEqual(await page.evaluate(()=>{const info=icon('info').innerHTML,h=wxSource.current().hosts[0];return [...wxGestes.of('host',h).filter(g=>['exitFolder','compareSite','warranty'].includes(g.id)).map(g=>icon(g.icon)),...document.querySelectorAll(':is(#soDialog,#waDialog,#waImport,#cmDialog,#ivCopy) button svg')].filter(n=>n.innerHTML===info).length}),0);
   assert.equal(await t.text('#soTitle'),'Dossier de sortie · PC-LAB-0001');assert.match(await t.row('serial'),/^Inconnu Inventaire du poste non lu/);assert.match(await t.row('directory'),/^Inconnu Annuaire non lu/);
   await t.answer('inventory',stock(1));assert.equal(await t.row('serial'),'SN-0001');assert.match(await t.row('queue'),/^2 tâches en attente · 1 erreur/);assert.match(await t.row('warranty'),/^Jusqu’au 20 octobre 2026 · SN-0001/);assert.equal(await t.row('note'),'En stock · Rendu');
   await t.click('#soCard');await t.answer('DirectoryCard',card);assert.match(await t.row('directory'),/^Actif CN=PC-LAB-0001/);assert.match(await t.row('laps'),/^Expire le 2 novembre 2026 Date seule/);
@@ -47,7 +49,7 @@ const suites={
   const t=await desk(browser,{hosts:Array.from({length:6},(_,i)=>({name:'PC-LAB-000'+(i+1),fqdn:'pc-lab-000'+(i+1)+'.wxdemo.local',uuid:uuid(i>3?5:i+1),site:'Est',user:i?'':'LABO\\demo',ip:'',status:'',version:'',reachable:'',audit:'',model:'',os:'',ou:'',relationUsers:[],inventory:'',contact:''}))}),{page}=t;
   assert.equal(await t.gesture(2),'');await t.answer('inventory',{},{ok:false,error:'Aucun relevé disponible dans WAPT.'});
   for(const key of ['contact','inventory','model','serial','status','queue','user','directory','laps','warranty'])assert.match(await t.row(key),/^Inconnue?\b/,key);
-  assert.equal(await t.row('note'),'Aucune');assert.match(await t.text('#soSaid'),/3 données inconnues · Inventaire · Aucun relevé disponible/);await t.shot('dossier-inconnu');
+  assert.equal(await t.row('note'),'Aucune');assert.match(await t.text('#soSaid'),/^10 données inconnues · Inventaire · Aucun relevé disponible/);await t.shot('dossier-inconnu');
   // Une réponse d’un poste quitté ne remplit pas le dossier d’un autre.
   await t.click('#soStock');await page.keyboard.press('Escape');assert.equal(await t.gesture(3),'');
   await page.waitForFunction(()=>natif.waiting.filter(q=>q.op==='inventory').length===2);
@@ -60,6 +62,24 @@ const suites={
   await page.keyboard.press('Escape');await page.evaluate(()=>dispatchEvent(new CustomEvent('wxPrefs',{detail:{disabled:['exitFolder']}})));assert.equal(await t.gesture(1),'absent');assert.equal(await page.evaluate(()=>wxDossier.open(wxSource.current().hosts[0])),false);
   // Un nouveau relevé ou une déconnexion oublie le dossier.
   await page.evaluate(()=>dispatchEvent(new CustomEvent('wxPrefs',{detail:{disabled:[]}})));assert.equal(await t.gesture(1),'');await page.evaluate(()=>dispatchEvent(new CustomEvent('wxClear')));assert(await page.isHidden('#soDialog'));
+  await t.end()
+ },
+ // Le relevé du parc peut dater. Ce que la lecture vient d’apprendre passe avant lui.
+ async frais(browser){
+  const old='2026-08-01T06:00:00Z',hosts=[1,2,3].map(n=>({name:'PC-LAB-000'+n,fqdn:'pc-lab-000'+n+'.wxdemo.local',uuid:uuid(n),site:'Est',user:'LABO\\demo',ip:'',status:'OK',version:'',reachable:'DISCONNECTED',audit:'',model:'',os:'',ou:'',relationUsers:[],inventory:old,contact:old}));
+  const t=await desk(browser,{hosts}),{page}=t;
+  assert.equal(await t.gesture(1),'');assert.match(await t.row('contact'),/^il y a 72 jours/);
+  // Garantie notée avec cette fiche : elle se voit avant même la lecture du numéro de série.
+  assert.match(await t.row('warranty'),/^Jusqu’au 20 octobre 2026 · SN-0001 .*UUID/);
+  await t.answer('inventory',{...stock(1,{last_seen_on:'2026-10-12T05:30:00Z',reachable:'OK'}),inventory:'2026-10-02T06:00:00Z',contact:'2026-10-12T05:00:00Z'});
+  assert.match(await t.row('contact'),/heure/,'Le contact lu à l’instant');assert.match(await t.row('inventory'),/^il y a (9|10) jours/,'La date de l’inventaire, pas celle de la lecture');
+  assert.match(await t.text('#soSaid'),/^4 points à vérifier/);await page.keyboard.press('Escape');
+  // La fiche ouverte a déjà lu ce poste : même règle.
+  await page.evaluate(()=>wxFiche.open(wxSource.current().hosts[1],'Matériel'));await page.clock.runFor(400);await t.answer('inventory',{...stock(2,{last_seen_on:'2026-10-12T05:30:00Z'}),contact:'',inventory:'2026-10-02T06:00:00Z'});
+  assert.equal(await t.gesture(2),'');assert.match(await t.row('contact'),/heure/);assert.match(await t.row('inventory'),/^il y a (9|10) jours/);
+  // Un numéro lu et absent du registre se dit ainsi. Un registre non lu ne se dit pas vide.
+  await page.keyboard.press('Escape');assert.equal(await t.gesture(3),'');assert.match(await t.row('warranty'),/^Inconnue Numéro de série non lu/);await t.answer('inventory',{...stock(3),tree:{host_info:{serial_nr:'SN-0003'},wapt:{}}});assert.match(await t.row('warranty'),/^Inconnue Rien dans le registre/);
+  await page.keyboard.press('Escape');await page.evaluate(()=>dispatchEvent(new CustomEvent('wxPrefs',{detail:{disabled:['Garanties']}})));assert.equal(await t.gesture(3),'');assert.match(await t.row('warranty'),/^Inconnue Registre des garanties non lu/);
   await t.end()
  },
  async tailles(browser){

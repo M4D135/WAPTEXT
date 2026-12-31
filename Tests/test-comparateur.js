@@ -46,7 +46,7 @@ const suites={
   assert.deepEqual(await t.cells('atelier'),['3.2','3.1','Inconnu']);assert.deepEqual(await t.cells('seul'),['1.0','–','Inconnu']);assert.deepEqual(await t.cells('zephyr'),['4.0','4.0','Inconnu']);
   assert.match(await t.head(3),/Lecture refusée par le serveur/);assert.match(await t.head(2),/Inventaire 01\/09\/2026/);assert.match(await t.text('#cmNotes'),/Modèles différents.*ne sont pas des absences/);await t.shot('comparer-logiciels');
   await t.click('#cmCopy');await page.clock.runFor(50);const copied=(await t.calls('Copy')).at(-1).text;
-  assert.match(copied,/Date du relevé\t12\/10\/2026/);assert.match(copied,/Atelier\t3\.2\t3\.1\tInconnu/);assert.match(copied,/Seul\t1\.0\t–\tInconnu/);assert.doesNotMatch(copied,/Zephyr/,'Seules les différences partent');
+  assert.match(copied,/Date du relevé\t12\/10\/2026 \d\d:\d\d\t/);assert.doesNotMatch(copied,/il y a|dans \d|à l’instant/,'Un âge collé dans un ticket devient faux');assert.match(copied,/Atelier\t3\.2\t3\.1\tInconnu/);assert.match(copied,/Seul\t1\.0\t–\tInconnu/);assert.doesNotMatch(copied,/Zephyr/,'Seules les différences partent');
   // Matériel : le relevé du parc donne déjà modèle et système. Le contenu lu passe en texte.
   await t.view('hardware');await t.give('inventory',1,stock(1));await t.give('inventory',2,stock(2,{cpu_name:'Processeur B'},{'C:':{Size:250*GIB,FreeSpace:10*GIB},'D:':{Size:100*GIB,FreeSpace:1*GIB}}));await t.give('inventory',3,{},{ok:false,error:'Refusé.'});
   assert.deepEqual(await t.cells('model'),['Portable A','Portable A','<img src=x>']);assert.equal(await page.locator('#cmGrid img').count(),0);
@@ -89,7 +89,11 @@ const suites={
   assert.deepEqual(await t.fields(),['name different','fqdn different','user different','ip different']);assert.deepEqual(await t.cells('user'),['LABO\\demo5','LABO\\clone']);await t.shot('comparer-uuid');
   const before=(await t.calls('Api')).length;for(const v of ['software','packages','updates'])await t.view(v);assert.match(await t.head(1),/UUID partagé : lecture refusée/);
   await t.view('hardware');await page.uncheck('#cmOnly');assert.deepEqual(await t.cells('model'),['Portable A','Portable A']);assert.equal((await t.calls('Api')).length,before,'Aucune lecture par UUID');
-  await page.keyboard.press('Escape');
+  // Plus de quatre fiches : la fenêtre dit combien elle en laisse.
+  await page.keyboard.press('Escape');await page.evaluate(()=>{for(const h of wxSource.current().hosts.slice(8,11))h.uuid=wxSource.current().hosts[4].uuid;window.dispatchEvent(new CustomEvent('wxData',{detail:wxSource.current()}))});
+  assert.equal(await t.gesture(4,'compareTwins'),'');assert.equal(await page.locator('#cmGrid thead th').count(),5);assert.match(await t.text('#cmNotes'),/Cet UUID figure sur 5 fiches. La comparaison en montre 4\./);
+  await page.getByRole('button',{name:/Retirer PC-LAB-0004/}).click();await page.fill('#cmName','PC-LAB-0001');await t.click('#cmPlus');assert(!(await t.fields()).some(f=>f.startsWith('name ')),'Un poste ajouté : le nom redevient une simple identité');assert(await page.isHidden('#cmNotes'));
+  await page.keyboard.press('Escape');await page.evaluate(u=>{wxSource.current().hosts.slice(8,11).forEach((h,i)=>{h.uuid=u[i]});window.dispatchEvent(new CustomEvent('wxData',{detail:wxSource.current()}))},[9,10,11].map(uuid));
   // Masqués, les comptes et les adresses gardent leur écart et ne sortent ni à l’écran ni dans la copie.
   await t.click('#machineMask');assert.equal(await t.gesture(4,'compareTwins'),'');assert.deepEqual(await t.cells('user'),['Masqué','Masqué']);assert.equal(await page.locator('#cmGrid tr[data-field=ip] td[data-delta]').count(),1);
   await t.click('#cmCopy');await page.clock.runFor(50);assert.doesNotMatch((await t.calls('Copy')).at(-1).text,/192\.0|LABO/);

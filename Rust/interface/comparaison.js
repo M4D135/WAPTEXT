@@ -39,6 +39,9 @@
  const siteColumn=h=>({key:'site',site:siteOf(h),owner:h,title:'Majorité du site '+siteOf(h),got:{},errors:{},busy:new Set()});
  const twins=h=>{const k=wxUuid.key(h);return k?hosts().filter(x=>wxUuid.key(x)===k):[]};
 
+ // Toutes les colonnes portent le même UUID. Une fiche ajoutée ou retirée peut le changer.
+ const paired=()=>{const k=state[0].host&&wxUuid.key(state[0].host);return !!k&&state.every(c=>c.host&&wxUuid.key(c.host)===k)};
+
  // --- Lectures, trois à la fois. Une par poste et par vue, plus un échantillon du site quand on le demande.
  function want(c,key,again){
   const kind=viewOf(key)[2];
@@ -100,11 +103,12 @@
  function result(){
   const columns=state.map(c=>({key:c.key,title:c.title,at:stampOf(c,view)})),reads=state.map(c=>values(c,view));
   // Entre deux fiches d’un même UUID, le nom, l’adresse et les dates sont justement ce qui se compare.
-  if(view==='identity'&&state.twins)for(const r of reads)r.rows=r.rows.map(x=>({...x,info:false}));
+  if(view==='identity'&&paired())for(const r of reads)r.rows=r.rows.map(x=>({...x,info:false}));
   const out=C.build({columns,sections:[{key:view,title:viewOf(view)[1],keep:view==='identity'||view==='hardware',values:reads}]});
   // Le modèle et le système se vérifient dans toutes les vues, avec ce qui est déjà connu.
   const base=C.build({columns,sections:[{key:'hardware',title:'',values:state.map(c=>values(c,'hardware'))}]});
   out.notes=[...new Set([...base.notes.filter(n=>/différent/.test(n)),...out.notes.filter(n=>!/différent/.test(n))])];
+  const all=paired()?twins(state[0].host).length:0;if(all>state.length)out.notes.unshift('Cet UUID figure sur '+number(all)+' fiches. La comparaison en montre '+state.length+'.');
   const hushed=window.wxPostes?.masked?.()===true;
   for(const r of out.sections[0].rows)for(const c of r.cells){
    // L’écart est jugé sur la valeur réelle. L’écran et la copie n’ont que « Masqué ».
@@ -188,7 +192,6 @@
   if(window.wxFeatures?.can('compare')===false||document.querySelector('dialog[open]')||kept.length<(site?1:2))return false;
   if(site&&!siteOf(kept[0]))return false;
   state=kept.map(column);if(site)state.push(siteColumn(kept[0]));
-  state.twins=!site&&!!wxUuid.key(kept[0])&&kept.every(h=>wxUuid.key(h)===wxUuid.key(kept[0]));
   view='identity';only=true;field.value='';dialog.showModal();draw();grid.focus();return true
  }
  for(const event of ['wxClear','wxLogout','wxData'])window.addEventListener(event,close);
