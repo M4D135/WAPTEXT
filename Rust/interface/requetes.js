@@ -295,7 +295,7 @@
    const cells=row.map(clean);
    return {cells,query:lower(cells.join(' '))}
   });
-  builder?.setup(method,arg,columns);graphs?.setup(method,arg,columns,dataset);
+  builder?.setup(method,arg,columns);graphs?.setup(method,arg,columns,dataset,clean(data.stamp));
   actions.hidden=total.hidden=false;applyFilter();
   if(focusFree(root)&&results.getBoundingClientRect().top+130>(document.getElementById('main')?.getBoundingClientRect().bottom||window.innerHeight))
    results.scrollIntoView({block:'start'})

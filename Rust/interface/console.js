@@ -122,7 +122,8 @@
  #pins .pw-strip{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
  #pins .pw-tools{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
  #pins .pw-num{display:flex;gap:14px;align-items:center;border-radius:12px;padding:14px 18px;background:var(--wx-soft);overflow-wrap:anywhere}
- #pins .pw-num strong{font-size:30px;color:var(--wx-accent);font-variant-numeric:tabular-nums}
+ #pins .pw-num :is(strong,button){font-size:30px;line-height:1.2;font-weight:700;color:var(--wx-accent);font-variant-numeric:tabular-nums}
+ #pins .pw-num button{padding:2px 6px;margin:-2px -6px;border:0;box-shadow:none;background:none}#pins .pw-num button:hover{background:var(--wx-hover)}
  #pins .pw-head{font-size:13px;font-weight:700;color:var(--ink);overflow-wrap:anywhere}
  #pins .pw-section-label{grid-column:1/-1;display:flex;align-items:center;gap:8px}
  #pins .pw-section-label:after{content:'';flex:1;height:1px;background:var(--wx-grid)}
@@ -132,7 +133,8 @@
  #pins .pw-actions{margin-top:-4px;gap:5px}
  #pins .pw-actions .red{margin-left:auto}
  #pins .pw-headrow{align-items:flex-start}
- #pins .pw-headrow h3{line-height:1.35;font-size:15px;flex:1 1 175px}
+ #pins .pw-name{display:flex;align-items:center;gap:4px;flex:1 1 175px;min-width:0}#pins .pw-name .df-ask{min-height:24px;padding:4px}
+ #pins .pw-headrow h3{line-height:1.35;font-size:15px;min-width:0}
  #pins .pw-headrow small{font-size:11.5px}
  #pins .pw-table summary{cursor:pointer;color:var(--wx-accent);font-size:12px;font-weight:650}
  #pins .pw-table .ws-scroll{max-height:300px;overflow:auto;max-width:100%;margin-block:8px}
@@ -350,6 +352,19 @@
   if(kind==='package')api.package(p.param,done);
   if(kind==='host')api.host(p.param,done)
  }
+ // Ce que compte un widget épinglé. Sa propre requête en est la source, pas le parc.
+ function explain(p,data,m,kind,source){
+  const c=p.config,dated=c.period!=='value',measured=c.metric!=='count',seule=m.supported&&kind==='host',cite=v=>'«\u00a0'+v+'\u00a0»';
+  const compte=p.summary?m.supported?'Les postes différents cités dans le résultat.':'Les lignes du résultat.':
+   ({count:'Le nombre de lignes',sum:'La somme de '+cite(c.value),avg:'La moyenne de '+cite(c.value)})[c.metric]+' pour chaque '+({value:'valeur',day:'jour',month:'mois',year:'année'})[c.period]+' de '+cite(c.group)+'.';
+  const exclu=p.summary?m.supported?'Les lignes sans poste reconnu et les répétitions. Leur nombre est sous le widget.':'':
+   dated||measured?'Les lignes sans '+[dated&&'date',measured&&'nombre'].filter(Boolean).join(' ou sans ')+' lisible.':'Aucune ligne. Une valeur vide est comptée dans « Sans valeur ».';
+  const clic=p.summary&&m.hosts.length?undefined:!m.supported?'Aucun effet. Ces lignes ne désignent pas de poste.':
+   p.summary?'Aucun effet. Aucun poste n’est reconnu dans ce résultat.':seule?'Aucun effet. Ce widget décrit un seul poste.':'Sur une catégorie : ajoute ou retire son filtre.';
+  return window.wxDefinitions.ask(pinHeading(p),()=>[[pinHeading(p),p.summary&&kind==='hosts'?'total':[compte,exclu]]],{clic,
+   autres:'Sans effet. Ce widget porte sur tout son résultat, soit '+window.wxFormat.plural(data.values.length,'ligne')+'.',
+   source:source+', '+window.wxFraicheur.last(window.wxFormat.instant(data.stamp)?.time??NaN)+'.'})
+ }
  // Une ligne d’inventaire et sa fiche partagent la même position.
  // Les autres sources passent par les identifiants reconnus du rapport.
  function categoryResolver(kind,data,snapshot){
@@ -406,13 +421,17 @@
     }
     const m=matches.get(p.id);
     const area=box('pw-body'),source=kind==='report'?'Rapport '+p.id:window.wxProjection.label(kind),meta=el('small','',source+(data?'':' · À charger'));
-    const card=box('card',box('between pw-headrow',el('h3','',pinHeading(p)),meta));
+    const card=box('card',box('between pw-headrow',box('pw-name',el('h3','',pinHeading(p)),...(data?[explain(p,data,m,kind,source)]:[])),meta));
     card.dataset.pinId=p.id;card.dataset.size=p.size||'normal';
     if(editing)card.append(arrange(card,p,views));
     card.append(area);
     if(data){
-     if(p.summary)area.append(box('pw-num',el('strong','',format(m.supported?m.hosts.length:data.values.length)),el('span','',m.supported?'postes distincts':'lignes du rapport')));
-     else{
+     if(p.summary){
+      const n=m.supported?m.hosts.length:data.values.length,unit=(m.supported?'poste distinct':'ligne du résultat').replace(/^\S+|distinct$/g,s=>n>1?s+'s':s);
+      const value=m.hosts.length?btn(format(n),'','',()=>window.wxCriteres.ouvrir(kind==='hosts'?{}:null,m.hosts,pinHeading(p))):el('strong','',format(n));
+      if(m.hosts.length){value.title='Ouvrir ces postes dans Postes';value.setAttribute('aria-label',format(n)+' '+unit+' · '+value.title)}
+      area.append(box('pw-num',value,el('span','',unit)))
+     }else{
       let resolve;
       const select=m.supported&&kind!=='host'?b=>{
        if(locked())return;
@@ -477,11 +496,11 @@
  function commit(){
   if(!proposed||locked())return;
   if(!title.value.trim()){title.focus();return}
-  const {id,config,columns,values,param}=proposed;
+  const {id,config,columns,values,param,stamp}=proposed;
   const items=current(),i=items.findIndex(p=>p.id===id);
   const updated={id,title:title.value.trim(),config,...(param?{param}:{})};
   if(i<0)items.push(updated);else items[i]={...items[i],...updated,summary:false};
-  modal.close();store(items,{id,columns,values,stamp:new Date().toLocaleString('fr-FR')})
+  modal.close();store(items,{id,columns,values,stamp})
  }
  window.wxPins={
   categoryResolver,
@@ -492,7 +511,7 @@
    if(!active||JSON.stringify(previous)===JSON.stringify(current()))return;
    clearHistory();cache.clear();matches.clear();checked.clear();waiting.clear();editing=false;draw()
   },
-  pin(arg,config,columns,values,kind='report'){
+  pin(arg,config,columns,values,kind='report',stamp=''){
    if(!active)return;
    if(window.wxPortableSave&&kind==='host'){notice('Les widgets liés à un poste précis ne peuvent pas être enregistrés dans le fichier portable.','warn');return}
    const param=['host','package'].includes(kind)?String(arg):'';
@@ -506,7 +525,7 @@
    const old=items.find(p=>p.id===id);
    title.readOnly=!!window.wxPortableSave;
    description.textContent=(title.readOnly?'Le titre est automatique. Le widget sera enregistré dans WAPTEXT-Master.json':'Le widget sera enregistré dans le profil Windows')+(param?' avec la référence '+param:'')+'. '+(kind==='hosts'?'Le graphique suivra chaque actualisation du parc.':'Rechargement à la demande après reconnexion.')+' Les résultats restent en mémoire.';
-   proposed={id,config,columns,values,param};
+   proposed={id,config,columns,values,param,stamp};
    title.value=old?.title||Array.from(reports.get(id)||(kind==='report'?'Rapport '+id:window.wxProjection.label(kind)+' · '+config.group+(kind==='package'?' · '+param:''))).slice(0,110).join('');
    submit.lastElementChild.textContent=old?'Remplacer ce graphique':'Épingler';
    modal.showModal();title.select()

@@ -251,7 +251,7 @@
   const chart=box('wc-output');chart.id='q-chart';
   container.append(box('wc-toolbar',mode,pin),fields,notice,chart);
   container.classList.add('wx-config');
-  let kind='',arg='',cols=[],rows=[],filtered=[],config={},dates=new Set(),key='',valid=false;
+  let kind='',arg='',lu='',cols=[],rows=[],filtered=[],config={},dates=new Set(),key='',valid=false;
   function choices(select,values){select.replaceChildren(...values.map(([k,label])=>new Option(label,k)))}
   function select(name,label,options=[]){
    const wrap=node('label','field'),sel=node('select');sel.id='q-chart-'+name;
@@ -289,14 +289,15 @@
    valid=render(chart,cols,filtered,config);pin.disabled=!valid
   }
   pin.onclick=()=>{
-   if(!pin.hidden&&valid&&!locked())window.wxPins?.pin(arg,{...config},[...cols],rows,kind)
+   if(!pin.hidden&&valid&&!locked())window.wxPins?.pin(arg,{...config},[...cols],rows,kind,lu)
   };
   function reset(){
-   container.hidden=true;cols=[];rows=[];filtered=[];config={};kind=arg=key='';
+   container.hidden=true;cols=[];rows=[];filtered=[];config={};kind=arg=lu=key='';
    valid=false;dates.clear();group.replaceChildren();value.replaceChildren();chart.replaceChildren()
   }
-  function setup(method,id,columns,dataset){
-   reset();kind=method;arg=id;key=method+':'+id;cols=columns;rows=dataset.map(r=>r.cells);
+  // read : l’heure de la lecture. Épingler plus tard ne rajeunit pas le résultat.
+  function setup(method,id,columns,dataset,read=''){
+   reset();kind=method;arg=id;lu=read;key=method+':'+id;cols=columns;rows=dataset.map(r=>r.cells);
    const usable=cols.filter((v,i)=>v&&cols.indexOf(v)===i&&cols.lastIndexOf(v)===i);
    if(!usable.length){key='';return}
    const nums=[];
