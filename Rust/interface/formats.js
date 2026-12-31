@@ -33,6 +33,13 @@
    const y=+m[1],mo=+m[2],d=+m[3];
    return {time:validDay(y,mo,d)?localTime(y,mo,d,0,0,0,0):NaN,dayOnly:true}
   }
+  // Date de WMI, au décalage en minutes. Un pilote ou un BIOS n’a qu’un jour, écrit à minuit UTC.
+  if(/^\d{8}0{6}\.0{6}[+-]000$/.test(s))return instant(s.slice(0,8));
+  m=/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)\.(\d{3})\d{3}([+-]\d{3})$/.exec(s);
+  if(m){
+   const [y,mo,d,h,mi,se,ms]=m.slice(1,8).map(Number);
+   return {time:validDay(y,mo,d)&&h<24&&mi<60&&se<60&&Math.abs(m[8])<=840?Date.UTC(y,mo-1,d,h,mi,se,ms)-m[8]*60000:NaN,dayOnly:false}
+  }
   m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
   if(m){
    const y=+m[1],mo=+m[2],d=+m[3];

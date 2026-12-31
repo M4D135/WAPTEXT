@@ -52,6 +52,23 @@ const plain=s=>s.replace(/\s+/g,' ').trim();
   await t.shot('dates-rapport');
   assert.deepEqual(t.faults,[]);await p.context().close();
 
+  // Le relevé matériel : horodatage du serveur et dates WMI. Une date ambiguë, jour ou mois en tête,
+  // reste telle quelle. La copie garde les valeurs reçues.
+  const m=await start(browser,{}),boot='20260228093000.500000+060';
+  await m.page.evaluate(()=>{wxSource.selectTarget(wxSource.current().hosts[0]);show('Accueil')});
+  await m.click('#hostEquipment');
+  await m.answer('equipment',{groups:[
+   {section:'WMI',title:'Système d’exploitation · Win32_OperatingSystem',date:'2026-03-01T22:15:00Z',rows:[{label:'Dernier démarrage',value:boot,date:true},{label:'Version',value:'10.0.22631'}]},
+   {section:'WMI',title:'Correctif · Win32_QuickFixEngineering',date:'',rows:[{label:'Installation',value:'10/11/2026'}]}]});
+  const heads=await m.page.$$eval('.eq-sub',list=>list.map(n=>n.textContent)),values=await m.page.$$eval('.eq-field dd',list=>list.map(n=>n.textContent));
+  assert.match(heads[0],/^WMI · /);assert.match(heads[0].slice(6),DATE);assert.equal(heads[1],'WMI · –');
+  assert.match(values[0],DATE);assert.deepEqual(values.slice(1),['10.0.22631','10/11/2026']);
+  await m.shot('dates-materiel');
+  await m.click('#eqResults button:has-text("Copier la vue")');
+  const copied=(await m.calls('Copy')).at(-1).text;
+  assert.ok(copied.includes('2026-03-01T22:15:00Z')&&copied.includes(boot)&&copied.includes('Date absente'));
+  assert.deepEqual(m.faults,[]);await m.page.context().close();
+
   // Chaque vue que les essais Rust écrivent, sauf les textes à copier, qui gardent leur format.
   const u=await start(browser,{}),views={...read('vues.json'),...read('arbre-ad.json')};
   const go=await nativeViews(u);
