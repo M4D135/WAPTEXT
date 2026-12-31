@@ -78,6 +78,7 @@ function fixture(){
   await el('cart-list').getByRole('button',{name:'Monter outil-b'}).click();
   await click('cart-return');await el('wavePilot').fill('3');await click('cart-simulate');
   assert.ok(await el('wavePilot').isDisabled());
+  assert.equal(await el('wavePilot').evaluate(b=>window.wxMessages.reason(b)),'Fermez d’abord la simulation en cours.');
   assert.equal(await el('cart').count(),1);
   const before=await calls();
   await page.evaluate(()=>window.show('Postes'));

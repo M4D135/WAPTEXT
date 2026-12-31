@@ -291,6 +291,7 @@ function bridge(views){
   assert.equal(await matrix.locator('thead th').first().getAttribute('aria-sort'),'ascending');
   await matrix.locator('input').fill('aucune opération correspondante');
   assert(await matrix.getByRole('button',{name:'Copier le CSV visible'}).isDisabled());
+  assert.equal(await matrix.getByRole('button',{name:'Copier le CSV visible'}).evaluate(b=>window.wxMessages.reason(b)),'Aucune ligne visible à copier.');
   await prefs(['adRights']);
   assert(await matrix.isHidden());
   await prefs([]);
