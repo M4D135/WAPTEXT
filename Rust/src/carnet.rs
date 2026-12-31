@@ -570,6 +570,10 @@ mod tests {
         let seen = preview(&one, 0, "série;fin\nSN-01;2030-01-31\n");
         assert_eq!((&seen["added"], &seen["file"], &seen["applied"]), (&json!(1), &json!("garanties.csv"), &json!(false)));
         assert_eq!(warranties(&one).unwrap()["rows"], json!([]));
+        // Un autre compte ne reçoit pas cet aperçu, même à la même révision.
+        assert!(apply(&two, &seen["token"]).unwrap_err().contains("Aperçu dépassé"));
+        assert_eq!(warranties(&two).unwrap(), json!({"revision":0,"rows":[]}));
+        let seen = preview(&one, 0, "série;fin\nSN-01;2030-01-31\n");
         // Le fichier change après l’aperçu : ce qui a été montré s’applique, une seule fois et pour ce compte.
         std::fs::write(&file, "série;fin\nSN-02;2031-01-31\n").unwrap();
         for wrong in [json!(null), json!(0), json!(seen["token"].as_u64().unwrap() + 1)] {
@@ -582,9 +586,6 @@ mod tests {
         assert_eq!((&done["applied"], &done["warranties"]["rows"][0]["serial"]), (&json!(true), &json!("SN-01")));
         assert_eq!(warranties(&one).unwrap(), done["warranties"]);
         assert!(apply(&one, &seen["token"]).is_err());
-        let seen = preview(&one, 1, "série;fin\nSN-03;2030-01-31\n");
-        assert!(apply(&two, &seen["token"]).is_err());
-        assert_eq!(warranties(&two).unwrap()["revision"], 0);
         // Une garantie écrite entre l’aperçu et l’import le périme. Un fichier faux ne donne aucun jeton.
         let seen = preview(&one, 1, "série;fin\nSN-03;2030-01-31\n");
         warranty(&one, &json!({"op":"remove","revision":1,"row":{"serial":"sn-01"}})).unwrap();
