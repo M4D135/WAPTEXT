@@ -161,6 +161,8 @@ const {chromium}=require('playwright');
   await page.selectOption('#dash-status','OK');assert.equal(await count(),515);
   await page.fill('#dash-query','192.0.2.1 ecole WX-0001');assert.equal(await count(),1);
   await click('Ouvrir la fiche');assert.equal((await last())[1].uuid,'id-0');
+  // Sans les vues de Postes, le filtre reste sur cet écran.
+  await page.evaluate(()=>{window.wxVues=undefined});
   await click('Mémoriser');await page.fill('#dash-title','Vérifications');await click('Enregistrer');
   const [action,items]=await last();
   assert.equal(action,'views');assert.equal(items.length,1);
@@ -194,16 +196,23 @@ const {chromium}=require('playwright');
   // Quand Postes sait enregistrer des vues, les filtres d’ici y passent une seule fois.
   await page.evaluate(()=>{
    const vue=(title,o)=>({title,query:'',site:'',version:'',status:'',scope:'all',days:30,...o});
-   window.imports=[];window.wxVues={importer:l=>{imports.push(l);return !window.refus}};window.refus=true;
+   window.imports=[];window.sort=async()=>false;window.wxVues={importer:l=>{imports.push(l);return sort()}};
    window.anciens=[vue('Erreurs du AA',{scope:'error',site:'AA'}),vue('Anomalies',{scope:'anomaly'}),vue('Anciens',{scope:'stale',days:60})];
-   emit('wxViews',[...anciens,{...vue('Déjà une vue'),colonnes:['name']}])
+   calls.length=0;emit('wxViews',anciens)
   });
-  await page.waitForFunction(()=>imports.length===1);
-  assert.equal(await db.locator('.db-view').count(),3,'Un refus laisse tout en place, et une vue de Postes n’est pas à cet écran');
-  await page.evaluate(()=>{refus=false;emit('wxViews',anciens)});
+  await page.waitForFunction(()=>imports.length===1);const vues=()=>db.locator('.db-view').count();
+  assert.equal(await vues(),3,'Occupé : tout reste en place');
+  // Un nom déjà pris garde les filtres, donne la raison une fois et n’insiste pas.
+  await page.evaluate(()=>{sort=async()=>{throw new Error('Une vue de Postes s’appelle déjà « Anciens ».')};emit('wxReads')});
+  await page.waitForFunction(()=>document.querySelector('#status').textContent==='Vos filtres restent sur le Tableau de bord. Une vue de Postes s’appelle déjà « Anciens ».');
+  await page.evaluate(async()=>{emit('wxReads');await new Promise(done=>setTimeout(done,30))});
+  assert.deepEqual([await vues(),await page.evaluate(()=>[imports.length,calls.length])],[3,[2,0]]);
+  // Le transfert réussi retire les filtres de cette liste, sur le support aussi.
+  await page.evaluate(()=>{sort=async()=>true;emit('wxViews',[...anciens,{...anciens[0],title:'Erreurs, encore'}])});
   await page.waitForFunction(()=>document.querySelectorAll('.db-view').length===1);
-  assert.deepEqual(await page.evaluate(()=>imports.at(-1)),[{nom:'Erreurs du AA',recherche:'statut:erreur site:AA'},{nom:'Anciens',recherche:'contact:>60j'}]);
-  assert.match(await page.locator('#status').innerText(),/^Vos 2 filtres enregistrés sont maintenant des vues de Postes\.$/);
+  assert.deepEqual(await page.evaluate(()=>imports.at(-1)),[{nom:'Erreurs du AA',recherche:'statut:erreur site:AA'},{nom:'Anciens',recherche:'contact:>60j'},{nom:'Erreurs, encore',recherche:'statut:erreur site:AA'}]);
+  assert.deepEqual(await page.evaluate(()=>calls.map(([a,l])=>[a,l.map(v=>v.title)])),[['views',['Anomalies']]]);
+  assert.match(await page.locator('#status').innerText(),/^Vos 3 filtres enregistrés sont maintenant des vues de Postes\.$/);
   assert.equal(await db.locator('.db-view').innerText(),'Anomalies','Le filtre qui ne s’écrit pas reste ici');
   await page.evaluate(()=>{delete window.wxVues});
   assert.equal(await page.evaluate(()=>wxDashboard.saved().some(e=>'hosts' in e)),false);

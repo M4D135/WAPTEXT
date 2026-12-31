@@ -573,27 +573,35 @@
    views.append(box('db-view',use,remove))
   }
  }
- // Les vues de Postes partagent cette préférence et portent d’autres champs. Elles ne sont pas à nous.
- const own=['title','query','site','version','status','scope','days'],mine=v=>!window.wxVues||Object.keys(v).every(k=>own.includes(k));
  function restoreViews(items){
-  saved=(Array.isArray(items)?items:[]).filter(v=>v&&mine(v)).slice(0,20).map(criteria).filter(v=>v.title);
+  saved=(Array.isArray(items)?items:[]).filter(Boolean).slice(0,20).map(criteria).filter(v=>v.title);
   pendingViews=null;showViews();closeSave();transfer()
  }
  const asView=v=>({nom:v.title,recherche:window.wxCriteres.versRecherche(v)});
- // Un filtre enregistré ici devient une vue de Postes, une seule fois. Celui qui ne s’écrit pas
- // comme une recherche reste sur cet écran. Un refus laisse tout en place.
+ const hostViews=()=>window.wxFeatures?.can('hostViews')!==false&&window.wxVues?.importer?window.wxVues:null;
+ // Un filtre enregistré ici devient une vue de Postes, une seule fois : il quitte ensuite cette liste.
+ // Celui qui ne s’écrit pas comme une recherche reste ici. Un refus laisse tout en place et dit pourquoi.
+ // Rien ne part avant un relevé affiché : à l’ouverture, l’envoi prendrait la place de la connexion.
+ let moving=false,settled='';
  async function transfer(){
-  const list=saved.map(asView).filter(v=>v.recherche!==null);
-  if(!window.wxVues?.importer||!list.length)return;
-  try{if(await window.wxVues.importer(list)===false)return}catch(e){return}
-  saved=saved.filter(v=>asView(v).recherche===null);showViews();
-  note(list.length>1?'Vos '+list.length+' filtres enregistrés sont maintenant des vues de Postes.':'Votre filtre « '+list[0].nom+' » est maintenant une vue de Postes.','ok')
+  const list=saved.map(asView).filter(v=>v.recherche!==null),key=JSON.stringify(list);
+  if(moving||!list.length||key===settled||!snapshot||window.wxBusy()||!hostViews())return;
+  moving=true;
+  try{
+   if(await window.wxVues.importer(list)===false)return;
+   const said=list.length>1?'Vos '+list.length+' filtres enregistrés sont maintenant des vues de Postes.':'Votre filtre « '+list[0].nom+' » est maintenant une vue de Postes.';
+   note(said,'ok');if(persist(saved.filter(v=>asView(v).recherche===null),said))settled=key
+  }catch(e){settled=key;note('Vos filtres restent sur le Tableau de bord. '+e.message,'warn')}
+  finally{moving=false}
  }
- function persist(items){
-  if(!window.wxSource?.saveViews){note('Enregistrement des filtres indisponible.','warn');return}
-  if(pendingViews)return;
-  pendingViews=items.map(criteria);saveError.textContent='';
-  if(window.wxSource.saveViews(pendingViews)===false)pendingViews=null
+ for(const event of ['wxData','wxReads'])window.addEventListener(event,()=>setTimeout(transfer));
+ let savedText='';
+ function persist(items,said=''){
+  if(!window.wxSource?.saveViews){note('Enregistrement des filtres indisponible.','warn');return false}
+  if(pendingViews)return false;
+  pendingViews=items.map(criteria);savedText=said;saveError.textContent='';
+  if(window.wxSource.saveViews(pendingViews)!==false)return true;
+  pendingViews=null;return false
  }
  function viewsResult(response){
   const proposed=pendingViews;pendingViews=null;
@@ -603,17 +611,18 @@
    saveError.textContent=reason;note(reason,'error');return
   }
   restoreViews(response.data?.views??proposed);
-  note(response.data?.message||'Filtres enregistrés.','ok')
+  note(savedText||response.data?.message||'Filtres enregistrés.','ok')
  }
  function save(){
   const title=clean(newTitle.value);
   if(!title||saved.some(v=>lower(v.title)===lower(title))){
    saveError.textContent=title?'Ce nom est déjà utilisé.':'Donnez un nom au filtre.';newTitle.focus();return
   }
-  if(window.wxVues?.importer){
-   const view=asView({title,...currentCriteria()});
-   if(view.recherche===null){saveError.textContent='Cette sélection ne s’écrit pas comme une recherche de Postes.';return}
-   Promise.resolve(window.wxVues.importer([view])).then(ok=>{if(ok!==false){closeSave();note('Vue « '+title+' » ajoutée dans Postes.','ok')}},e=>{saveError.textContent=e.message});return
+  const view=asView({title,...currentCriteria()});
+  if(hostViews()&&view.recherche!==null){
+   Promise.resolve(window.wxVues.importer([view])).then(ok=>{
+    if(ok!==false){closeSave();note('Vue « '+title+' » ajoutée dans Postes.','ok')}else saveError.textContent='Une opération est en cours. Enregistrez de nouveau quand elle est terminée.'
+   },e=>{saveError.textContent=e.message});return
   }
   if(saved.length>=20){saveError.textContent='Limite de 20 filtres. Retirez un filtre pour en ajouter un autre.';return}
   persist([...saved,criteria({title,...currentCriteria()})])
