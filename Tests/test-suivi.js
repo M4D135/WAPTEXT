@@ -182,6 +182,15 @@ function simulate(){
   await page.setViewportSize({width:1366,height:980});
   await page.evaluate(()=>document.documentElement.dataset.theme='light');
 
+  // Sans relevé des paquets, un filtre n’annonce ni total ni absence. Seul le motif reste.
+  await set({refuse:false,noLogs:true});assert(await open([1]));await ready();
+  assert.match(await content('Message'),/Lecture des journaux impossible/);
+  await page.selectOption('#trackAudit','OK');await page.fill('#trackSearch','demo');
+  for(const id of ['Summary','Logs'])assert.equal(await content(id),'');
+  await set({noLogs:false});await click('#trackRefresh');
+  assert.match(await content('Summary'),/^1 sur 2 lignes de paquets · lu à /);
+  await click('#trackClose');await cleared();
+
   // Le bouton du paquet cible son propre UUID. Les champs libres ne doivent pas devenir du HTML.
   await set({refuse:false,html:true});
   await page.evaluate(()=>wxSource.selectTarget(wxSource.current().hosts[1]));
