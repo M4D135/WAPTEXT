@@ -45,13 +45,13 @@ impl Job {
         json!({"printer":self.printer,"id":self.id,"submitted":self.row.raw("TimeSubmitted")})
     }
     fn shown(&self, now: OffsetDateTime) -> Value {
-        let mask = self.row.num("StatusMask").unwrap_or(0);
-        let state = STATES.iter().find(|(bit, ..)| mask & bit != 0);
+        let mask = self.row.num("StatusMask");
+        let state = STATES.iter().find(|(bit, ..)| mask.is_some_and(|m| m & bit != 0));
         let sent = self.row.time("TimeSubmitted");
         let minutes = sent.map(|t| (now - t).whole_minutes()).filter(|m| *m >= 0);
         let count = |key| self.row.num(key).filter(|n| *n > 0);
         json!({"key":self.key(),"id":self.id,"printer":safe(&self.printer),"owner":self.row.text("Owner"),
-            "state":state.map_or("En attente",|s|s.1),"stuck":state.is_some_and(|s|s.2),
+            "state":state.map_or(if mask.is_some() {"En attente"} else {"Inconnu"},|s|s.1),"stuck":state.is_some_and(|s|s.2),
             "sent":sent.map(stamp),"minutes":minutes,"pages":count("TotalPages"),"printed":count("PagesPrinted"),"size":count("Size")})
     }
 }
@@ -182,6 +182,9 @@ mod tests {
         assert_eq!(list[0]["printer"], r"\\serveur\Étage 2, couleur");
         assert!(list[0]["sent"].is_null() && list[0]["minutes"].is_null() && list[0]["size"].is_null());
         assert!(list[2]["minutes"].as_i64().unwrap() >= 0);
+        // Un état que Windows ne donne pas ne se lit pas « En attente ».
+        let blank = read(&fake(vec![job("A", "1", "", AT)])).unwrap();
+        assert_eq!((&blank["jobs"][0]["state"], &blank["jobs"][0]["stuck"]), (&json!("Inconnu"), &json!(false)));
         let mut c = fake((1..=201).map(|i| job("A", &i.to_string(), "0", AT)).collect());
         assert_eq!(read(&c).unwrap()["truncated"], true);
         c.spooler = "Stopped";

@@ -282,9 +282,11 @@ fn checked_in(
     if managed.is_empty() && !here {
         return Err("Aucun domaine Windows vérifié. Les outils locaux et les relevés WAPT restent accessibles.".into());
     }
-    if name
-        .split_once('.')
-        .is_some_and(|(_, d)| !domain_in_scope(d, managed, children))
+    // Sans domaine vérifié, seul ce PC arrive ici : son nom complet n’a rien à prouver.
+    if !managed.is_empty()
+        && name
+            .split_once('.')
+            .is_some_and(|(_, d)| !domain_in_scope(d, managed, children))
     {
         return Err(DOMAIN.into());
     }
@@ -686,6 +688,8 @@ mod tests {
                 checked_in(action, "PC-T", &local, "", false).unwrap(),
                 ("PC-T".into(), true)
             );
+            // Un PC hors domaine garde ses outils, même quand WAPT donne son nom complet.
+            assert!(checked_in(action, "PC-T.lan", &local, "", false).unwrap().1);
         }
         for target in ["PC-R", "PC-R.example.net", "PC-R.Example.NET."] {
             assert!(checked_in("Service", target, &local, "example.net", false).is_ok());
