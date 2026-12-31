@@ -338,7 +338,7 @@ fn display(bytes: &[u8]) -> Option<String> {
     }
     Some(format!(
         "{date}  {phase}  {status}  {ms} ms  {}",
-        code.map_or_else(|| "—".into(), |c| format!("code {c}"))
+        code.map_or_else(|| "–".into(), |c| format!("code {c}"))
     ))
 }
 fn append(base: &Path, text: &str, limit: u64) -> io::Result<()> {

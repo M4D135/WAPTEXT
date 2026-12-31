@@ -534,7 +534,7 @@ impl Receipt {
         } else if self.pending() {
             "À revoir"
         } else {
-            "—"
+            "–"
         }
     }
 }

@@ -302,9 +302,7 @@
  window.addEventListener('wxReads',()=>{if(rest.length)setTimeout(more)});
  $('fcListRead').onclick=()=>{if(!locked()&&LISTS[mode])fetchList(mode)};
  $('hostSearch').oninput=()=>{if(lists[mode]?.rows){lists[mode].query=$('hostSearch').value;drawList()}};
- // wxSource a branché ce bouton sur sa propre liste, vide désormais.
- const copyRows=$('hostCopy').cloneNode(true);$('hostCopy').replaceWith(copyRows);
- copyRows.onclick=()=>{if(!locked())send('Copy',{text:results().map(r=>[r.name,r.version,r.status,r.date,r.package,r.audit].filter(Boolean).join(' · ')).join('\r\n')})};
+ $('hostSearch').after(id('hostCopy',run('Copier les résultats','copy',()=>send('Copy',{text:results().map(r=>[r.name,r.version,r.status,r.date,r.package,r.audit].filter(Boolean).join(' · ')).join('\r\n')}))));
 
  // --- Annuaire : le seul objet ordinateur de ce poste, avec le compte choisi dans la ligne d’accès
  const query=id('fcRead',run('Lire Active Directory','rotate',readCard,'gradient')),info=id('fcMessage',el('p'));

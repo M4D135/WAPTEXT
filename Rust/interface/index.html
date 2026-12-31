@@ -1761,7 +1761,7 @@ const studioView=(()=>{
   }
   function value(row){
    const cell=row.cells[placeColumn],text=(cell.dataset.sortValue??cell.textContent).trim();
-   if(!text||text==='—')return null;
+   if(!text||text==='–')return null;
    if(placeColumn!==4&&placeColumn!==5)return text;
    const numbers=text.split('·').map(v=>Number(v.replace(/\s/g,'').replace(',','.')));
    return numbers.every(Number.isFinite)?numbers:null
@@ -2947,7 +2947,7 @@ function drawFleet(){
   window.wxActions?.bind(tr,{name:str(r.name),fqdn:str(r.name)});tr.onclick=()=>{if(locked())return;$('target').value=str(r.name);updateTarget();show('Accueil')};
   tr.append(el('td'));tr.firstChild.append(link);
   const td=el('td');td.append(wxFormat.mark(r.status,{OK:'ok',Alerte:'warn'}[r.status]));tr.append(td);
-  for(const field of ['os','boot','space','service','user','detail']){const c=el('td','',str(r[field]).replace(/^—?$/,'–'));c.title=c.textContent;if(field==='boot')c.replaceChildren(wxFormat.dateNode(r.boot));tr.append(c)}
+  for(const field of ['os','boot','space','service','user','detail']){const c=el('td','',str(r[field])||'–');c.title=c.textContent;if(field==='boot')c.replaceChildren(wxFormat.dateNode(r.boot));tr.append(c)}
   table.append(tr)
  }
 }

@@ -131,6 +131,7 @@ fn annotate_for(row: &mut Value, profile: &crate::enterprise::Profile) {
             "non renseigné",
             "n/a",
             "-",
+            "–",
             "—",
             "unknown",
         ]

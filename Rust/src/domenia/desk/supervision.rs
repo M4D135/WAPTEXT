@@ -2191,7 +2191,7 @@ pub(super) fn render_supervision(
         }
         s.push_str(r#"</select></label></div><div class="actions"><label class="field grow"><span>Titre du widget</span><input name="title" maxlength="64" placeholder="Ex. Comptes verrouillés du secteur"></label><label class="field"><span>Section</span><input name="section" maxlength="40" value="Supervision AD"></label></div><div class="actions"><label class="field grow"><span>Indicateur agrégé (liste fermée)</span><select name="metric">"#);
         for (code, label, hint) in AD_WIDGET_METRICS {
-            let _ = write!(s, r#"<option value="{code}">{label} — {hint}</option>"#);
+            let _ = write!(s, r#"<option value="{code}">{label} · {hint}</option>"#);
         }
         s.push_str(r#"</select></label><label class="field"><span>Type d’objet</span><select name="kind"><option value="all">Tous les objets</option><option value="user">Utilisateurs</option><option value="computer">Ordinateurs</option><option value="group">Groupes</option></select></label><label class="field"><span>Représentation</span><select name="chart">"#);
         for (code, label) in WIDGET_CHARTS {
@@ -2380,7 +2380,7 @@ pub(super) fn render_probes(s: &mut String, d: &Value, hosts_count: usize) {
     for m in PROBE_METRICS {
         let _ = write!(
             s,
-            r#"<option value="{}">{} — {}</option>"#,
+            r#"<option value="{}">{} · {}</option>"#,
             m.id, m.label, m.hint
         );
     }
