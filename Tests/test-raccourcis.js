@@ -208,7 +208,7 @@ const combo=key=>key.replace('Page ','Page').split(' ').map(k=>NAMES[k]||(k.leng
    await press('Échap');assert(!await p.locator('#wxKeys').isVisible());assert.equal(await at(),'title',view)
   }
   assert.deepEqual([...seen.keys()].sort(),Object.keys(plays).sort(),'Un essai ne correspond plus à une ligne affichée');
-  assert.equal(seen.get('quick').size,views.length);assert.deepEqual([...seen.get('modes')],['Accueil','Remplacement','Inventaire','Service','Cache','Journaux','Interventions','Renommer','Ou']);
+  assert.equal(seen.get('quick').size,views.length);assert.deepEqual([...seen.get('modes')],['Traiter','Garanties','Accueil','Remplacement','Inventaire','Service','Cache','Journaux','Interventions','Renommer','Ou']);
   assert.deepEqual([...seen.get('treeMove')],['Annuaire']);
 
   // Toutes les lignes sont rejouées avant de conclure : une panne n’en cache pas une autre.

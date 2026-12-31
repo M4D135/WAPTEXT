@@ -36,8 +36,9 @@ const ACTIONS: &[&str] = &[
     "SaveSupervision",
     "ConsoleHistory",
     "LastView",
-    // Carnet local : note, étiquette et rappel.
+    // Carnet local : note, étiquette et rappel, puis registre des garanties.
     "Notes",
+    "Warranties",
     // Lectures et calculs.
     "Convert",
     "Waves",
@@ -110,6 +111,7 @@ const API: &[&str] = &[
     "software",
     "updates",
     "notes",
+    "warranties",
     "wakeInfo",
 ];
 

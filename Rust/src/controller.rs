@@ -136,7 +136,7 @@ fn phase(action: &str) -> &'static str {
         "Inspect" => "inspector",
         "BuildWapt" | "SignWapt" | "UploadWapt" => "studio",
         "CreateHours" | "ImportList" | "ExportFleet" | "ExportTable" | "SaveList" | "AtelierSave"
-        | "Notes" => {
+        | "Notes" | "Warranties" => {
             "files"
         }
         _ => "",
@@ -154,6 +154,7 @@ fn switches(v: &Value) -> &'static [&'static str] {
         ("RemoteDesktop", _) => &["Toolbox", "remoteDesktop"],
         ("PingBatch", _) => &["Ping", "pingBatch"],
         ("PurgeCache", _) => &["Cache", "cachePurge"],
+        ("Api", "warranties") | ("Warranties", _) => &["Garanties"],
         ("Api", "wakeInfo") => &["wakeInfo"],
         ("Admin", "wake") => &["Toolbox", "wake"],
         ("Admin", "wuaScan") => &["Toolbox", "wuaScan"],
@@ -1211,6 +1212,7 @@ impl<'a> Controller<'a> {
                 Err("Fonction désactivée dans la configuration.".into())
             }
             "Notes" => crate::carnet::note(&self.session.identity()?, v),
+            "Warranties" => crate::carnet::warranty(&self.session.identity()?, v),
             "SaveViews" => prefs::save_views(v),
             "SaveStyle"
                 if [("mask", "mask"), ("density", "comfort"), ("text", "comfort"), ("contrast", "comfort")]
@@ -2190,6 +2192,48 @@ mod tests {
             assert_eq!(r["ok"], false, "{r}");
         }
         // Un autre compte ouvre une autre liste, vide.
+        host.session = admin::Session::opened(server, "second");
+        assert_eq!(demande(&mut host, read)["data"], json!({"revision":0,"rows":[]}));
+    }
+
+    /// Garanties : gardées sur ce PC par compte, permises en lecture seule, coupées dans Rust.
+    #[cfg(not(windows))]
+    #[test]
+    fn les_garanties_suivent_la_session_et_les_fonctions_actives() {
+        if crate::master::dossier_portable(
+            "controller::tests::les_garanties_suivent_la_session_et_les_fonctions_actives",
+            r#"{"format":"WAPTEXT-Master-2"}"#,
+        )
+        .is_none()
+        {
+            return;
+        }
+        let server = "https://alpha.exemple.invalid";
+        crate::profile::save(server, "").unwrap();
+        let mut host = Controller::new(Path::new("."), Launch::default());
+        demande(&mut host, json!({"action":"Init"}));
+        let read = json!({"action":"Api","op":"warranties"});
+        let set = json!({"action":"Warranties","op":"set","revision":0,"server":"autre","user":"autre",
+            "row":{"serial":"SN-ESSAI-1","end":"2030-01-02","uuid":"00000000-0000-4000-8000-000000000001"}});
+        for v in [&read, &set] {
+            assert_eq!(demande(&mut host, v.clone())["ok"], false);
+        }
+        host.session = admin::Session::opened(server, "pilote");
+        host.disabled = json!(["Garanties"]);
+        for v in [&read, &set, &json!({"action":"Warranties","op":"preview","revision":0})] {
+            let r = demande(&mut host, v.clone());
+            assert_eq!(r["error"], "Fonction désactivée dans la configuration.", "{r}");
+        }
+        host.disabled = json!(["Traiter"]);
+        host.read_only = true;
+        let kept = demande(&mut host, set.clone());
+        assert_eq!(kept["data"]["revision"], 1, "{kept}");
+        assert_eq!(demande(&mut host, read.clone())["data"]["rows"], kept["data"]["rows"]);
+        let late = demande(&mut host, set);
+        assert!(string(&late["error"]).contains("autre fenêtre"), "{late}");
+        for op in ["", "import", "erase"] {
+            assert_eq!(demande(&mut host, json!({"action":"Warranties","op":op,"revision":1}))["ok"], false);
+        }
         host.session = admin::Session::opened(server, "second");
         assert_eq!(demande(&mut host, read)["data"], json!({"revision":0,"rows":[]}));
     }

@@ -94,7 +94,7 @@ fn validate_choice(kind: &str, name: &str) -> bool {
         "package" => ext == Some("wapt") && lower.len() > 5,
         "backup" => ext == Some("json") && lower.contains(".menu-"),
         "portable" => matches!(ext, Some("txt" | "json" | "csv")),
-        "list" => matches!(ext, Some("tsv" | "txt" | "csv")),
+        "list" | "warranties" => matches!(ext, Some("tsv" | "txt" | "csv")),
         "text" => ext == Some("txt") && lower.len() > 4,
         "fleet" => ext == Some("csv") && lower.len() > 4,
         "save" => ext == Some("csv") && lower.len() > 4,
@@ -556,6 +556,7 @@ mod win {
                 w!("*.txt;*.json;*.csv"),
             ),
             "list" => (w!("Importer une liste de postes"), w!("*.txt;*.csv;*.tsv")),
+            "warranties" => (w!("Choisir un fichier de garanties"), w!("*.csv;*.txt;*.tsv")),
             "client" => (
                 w!("Sélectionner le client WAPT signé sur ce poste"),
                 w!("wapt-get.exe"),
@@ -807,6 +808,7 @@ mod win {
                 | "hours"
                 | "save"
                 | "list"
+                | "warranties"
                 | "portable"
                 | "source"
                 | "package"
@@ -930,6 +932,8 @@ mod tests {
         assert!(!validate_choice("client", "other.exe"));
         assert!(validate_choice("ini", "WaptServer.ini"));
         assert!(!validate_choice("ini", "waptconsole.ini"));
+        assert!(validate_choice("warranties", "Garanties.CSV"));
+        assert!(!validate_choice("warranties", "garanties.csv.lnk"));
         assert!(validate_choice("save", "liste.csv"));
         assert!(!validate_choice("save", "liste.csv.exe"));
     }

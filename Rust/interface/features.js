@@ -9,7 +9,7 @@
  }
  const extra={
   Ou:'#peFollow,#peVerifyOu',acl:'#accessWaptAudit',
-  Parc:'#viewServer',Postes:'#dash-postes',Traiter:'#fcNote,#ntDue,[data-command=note]',Supervision:'#sv-board',
+  Parc:'#viewServer',Postes:'#dash-postes',Traiter:'#fcNote,#ntDue,[data-command=note]',Garanties:'#fcWarranty,#ivWarranty,[data-command=warranty]',Supervision:'#sv-board',
   Remplacement:'#rpBar,[data-command=replace]',Accueil:'#dash-open-one,[data-command=host]',Inventaire:'#hostInventory,[data-command=inventory]',
   Lots:'#machineBatches,#openLots,#cart-return,#cart-settings',deploiement:'#machineDeploy,#cart-check,#cart-prepare,#cart-more,#hrsDeploy,#sends-see',
   Annuaire:'#fcRead,#fcComputer,#fcCompare,#fcTabAnnuaire,#fcAnnuaire,[data-command=directory]',
@@ -19,7 +19,7 @@
   Interventions:'Studio.prepareHost',Console:'Console',Ping:'Ping',Partage:'Share',Reboot:'Restart',
   Cache:'Cache OpenCache',Journaux:'Journaux OpenLogs',Laps:'Laps CopyLaps',
   Service:'Service StartService RestartService',Ou:'FindOU Move',Renommer:'Names FindName Rename',
-  Annuaire:'DirectoryCard',Traiter:'Notes Api.notes Studio.noteOpen',Menu:'ApplyMenu RestoreMenu',Lots:'Waves',Inventaire:'Api.inventory'
+  Annuaire:'DirectoryCard',Traiter:'Notes Api.notes Studio.noteOpen',Garanties:'Warranties Api.warranties',Menu:'ApplyMenu RestoreMenu',Lots:'Waves',Inventaire:'Api.inventory'
  };
  for(const [key,[section,title]] of Object.entries(pages)){
   if(key==='Reglages')continue;
