@@ -199,6 +199,12 @@ fn annuaire(v: &Value) -> bool {
     }
 }
 
+/// Demandes qui protègent la fenêtre. Elles n’attendent ni la réponse à une question,
+/// ni une écriture arrivée plus tôt et pas encore partie.
+fn urgente(action: &str) -> bool {
+    matches!(action, "ReadOnly" | "Mask")
+}
+
 struct Demande {
     rid: Option<u64>,
     action: String,
@@ -405,7 +411,7 @@ impl<'a> Moteur<'a> {
     /// Un message de la page. Faux demande la fermeture.
     fn recevoir(&mut self, raw: String) -> bool {
         let raw = zeroize::Zeroizing::new(raw);
-        let mut v = match crate::route(&raw) {
+        let v = match crate::route(&raw) {
             Route::Close => return false,
             Route::Local(texte) => {
                 let rid = serde_json::from_str(&raw).ok().and_then(|v| numero(&v));
@@ -415,6 +421,11 @@ impl<'a> Moteur<'a> {
             Route::Native(v) => v,
         };
         drop(raw);
+        self.ranger(v);
+        true
+    }
+    /// Mettre une demande contrôlée à sa place dans la file.
+    fn ranger(&mut self, mut v: Value) {
         let rid = numero(&v);
         if let Some(champs) = v.as_object_mut() {
             champs.remove("rid");
@@ -423,7 +434,7 @@ impl<'a> Moteur<'a> {
         if rid.is_some_and(|n| {
             self.cours.iter().any(|c| c.rid == n) || self.file.iter().any(|d| d.rid == rid)
         }) {
-            return true;
+            return;
         }
         let fond = rid.is_some() && self.console.started && !self.console.off("backgroundReads");
         let d = Demande {
@@ -434,16 +445,18 @@ impl<'a> Moteur<'a> {
             annonce: "",
             limite: None,
         };
-        let decision = d.action == "Decision";
-        if self.console.pending.is_some() && !decision && d.voie != Voie::Wapt {
+        let urgente = urgente(&d.action);
+        let passe = urgente || d.action == "Decision";
+        if self.console.pending.is_some() && !passe && d.voie != Voie::Wapt {
             self.refuser(rid, &d.action, CONFIRMATION, "");
-        } else if self.file.len() >= FILE && !decision {
+        } else if self.file.len() >= FILE && !passe {
             self.refuser(rid, &d.action, "Trop de demandes en attente. Patientez.", "");
+        } else if urgente {
+            self.file.push_front(d);
         } else {
             self.file.push_back(d);
         }
         self.avancer();
-        true
     }
 
     /// Lancer tout ce qui peut l’être, dans l’ordre d’arrivée.
@@ -503,7 +516,10 @@ impl<'a> Moteur<'a> {
                 } else if rompt {
                     rang = self.rompre_les_lectures(rang);
                     let limite = self.file[rang].limite;
-                    if self.cours.is_empty() || limite.is_some_and(|l| Instant::now() >= l) {
+                    // Une lecture WAPT arrêtée n’a plus rien à rendre. Les autres tiennent
+                    // encore le compte ou l’écran.
+                    let tenus = self.cours.iter().any(|c| c.voie != Voie::Wapt);
+                    if !tenus || limite.is_some_and(|l| Instant::now() >= l) {
                         return Some(rang);
                     }
                     "Arrêt des lectures en cours…"
@@ -562,7 +578,7 @@ impl<'a> Moteur<'a> {
         let (rompt, decision) = (rupture(&d.v), d.action == "Decision");
         // Une décision sans numéro répond à la demande qui a ouvert la question.
         let rid = d.rid.or(if decision { self.confirmation } else { None });
-        if self.console.pending.is_some() && !decision {
+        if self.console.pending.is_some() && !decision && !urgente(&d.action) {
             return self.refuser(rid, &d.action, CONFIRMATION, "");
         }
         if !self.arrets.debut(rid) {

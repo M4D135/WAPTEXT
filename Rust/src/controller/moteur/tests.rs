@@ -431,6 +431,31 @@ fn une_fonction_coupee_reste_refusee_en_tache_de_fond() {
     assert!(p.lentes.parties().is_empty());
 }
 
+/// Passer en lecture seule pendant qu’une écriture attend doit l’arrêter, pas la suivre.
+#[test]
+fn proteger_la_fenetre_passe_devant_l_ecriture_qui_attend() {
+    for action in ["ReadOnly", "Mask"] {
+        let (vue, recus) = channel();
+        let console = Controller::new(Path::new("."), Launch::default());
+        let (mut m, _fins) = Moteur::en_ligne(console, Default::default(), vue);
+        m.console.started = true;
+        m.console.disabled = json!(["adMaintenance", "adDefault"]);
+        m.retenir();
+        m.ranger(studio(1, "open", 0));
+        m.ranger(studio(2, "accountEnable", 0));
+        m.ranger(json!({"action":"Restart","target":"PC-1","rid":3}));
+        m.ranger(json!({"action":action,"on":true,"rid":4}));
+        let mut reponses = vec![];
+        for texte in recus.try_iter() {
+            let r: Value = serde_json::from_str(&texte).unwrap();
+            if r["action"] != "Progress" {
+                reponses.push(r["rid"].as_u64().unwrap());
+            }
+        }
+        assert_eq!(reponses, [4], "{action}");
+    }
+}
+
 #[test]
 fn sans_numero_une_demande_garde_le_chemin_immediat() {
     let mut p = Page::ouvrir();
@@ -766,6 +791,8 @@ mod wapt {
             });
             m.console.session = Session::opened(SERVEUR, "pilote").relier(serveur);
             m.console.session.hosts = vec![json!({"uuid":"u-0","name":"PC-0"})].into();
+            // Aucun de ces essais ne doit avoir à patienter.
+            m.patience = Duration::from_secs(20);
         });
         *lentes.lock().unwrap() = Some(page.lentes.clone());
         (page, vu)
@@ -1022,11 +1049,14 @@ mod wapt {
         p.dire(controler(2, "poste"));
         p.lentes.attendre("hosts 1");
         p.lentes.attendre("poste");
+        let depart = Reel::now();
         p.dire(json!({"action":"ApiLogout","rid":3}));
         let r = p.reponse(1);
         assert_eq!((&r["ok"], &r["data"]["dropped"]), (&json!(true), &json!(true)), "{r}");
         assert_eq!(p.reponse(2)["dropped"], true);
         assert_eq!(p.reponse(3)["ok"], true);
+        // Le serveur ne répond toujours pas. La déconnexion ne l’attend pas.
+        assert!(depart.elapsed() < Duration::from_secs(10));
         // Le serveur répond après la déconnexion. Rien n’est préparé, rien n’est affiché.
         p.lentes.ouvrir("hosts 1");
         p.dire(appliquer(4, 1));
