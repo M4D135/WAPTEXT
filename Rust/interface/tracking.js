@@ -63,7 +63,7 @@
   clearTimeout(timer);
   for(const n of [tasks,logs,stamp,hint,summary,message,identity,timeline])n.replaceChildren();
   changes.open=false;changesTitle.textContent='Changements observés';filter.value='';audit.value='';
-  if(state){state.records=[];state.last=new Map();state.events=[];state.waiting='';state.partial=false;state.failure='';state.limit=150}
+  if(state){state.records=[];state.readAt='';state.last=new Map();state.events=[];state.waiting='';state.partial=false;state.failure='';state.limit=150}
  }
  function clear(){
   reset();signed.checked=false;state=null;target.replaceChildren();if(panel.open)panel.close()
@@ -130,6 +130,8 @@
   })
  }
  function renderLogs(s){
+  // Sans relevé, un filtre n’a rien à trier. Le motif de l’échec reste seul à l’écran.
+  if(!s.readAt)return;
   const q=key(filter.value);
   const items=s.records.filter(row=>(!q||key(row.name).includes(q))&&(!audit.value||
    (audit.value==='output'?row.auditOutput?.lines?.length:row.audit===audit.value)));
