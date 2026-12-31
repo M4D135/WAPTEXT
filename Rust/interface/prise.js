@@ -20,7 +20,7 @@
  const sure=h=>window.wxSource.hostIndex(h)>=0,byId=uuid=>list(park()?.hosts).find(h=>same(h.uuid,uuid)&&sure(h))||null;
  const sentence=reason=>window.wxMessages?.shape(clean(reason)||'Lecture impossible.','error')||{text:clean(reason)};
  document.head.append(el('style','',[
- '#Appel{container-type:inline-size}#Appel .ap-ask{gap:10px}#Appel .ap-line{display:flex;gap:9px;align-items:end;flex-wrap:wrap}#Appel .ap-line .field{flex:1 1 300px}#Appel .ap-state{display:flex;gap:4px 14px;align-items:center;flex-wrap:wrap}#Appel .ap-state:not(:has(>:is(button:not([hidden]),p:not(:empty)))){display:none}#apSaid{margin:0;font-size:13px;color:var(--secondary)}#apSaid[data-kind=warn]{color:var(--wx-warn)}#apSaid:empty{display:none}#apBack{padding:3px 6px;margin-left:-6px;min-height:28px;font-size:13px}#apRows:empty{display:none}',
+ '#Appel{container-type:inline-size}#Appel .ap-ask{gap:10px}#Appel .ap-line{display:flex;gap:9px;align-items:end;flex-wrap:wrap}#Appel .ap-line .field{flex:1 1 300px}#Appel .ap-state{display:flex;gap:4px 14px;align-items:center;flex-wrap:wrap}#Appel .ap-state:not(:has(>:is(button:not([hidden]),p:not(:empty)))){display:none}#apSaid{margin:0;font-size:13px;color:var(--secondary)}#apSaid[data-tone=warn]{color:var(--wx-warn)}#apSaid:empty{display:none}#apBack{padding:3px 6px;margin-left:-6px;min-height:28px;font-size:13px}#apRows:empty{display:none}',
  '#Appel h3{font-size:13px;margin:0;color:var(--secondary);font-weight:650}#apRows{display:grid;gap:9px}#apRows>div{display:grid;gap:5px}#Appel .ap-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;text-align:left;justify-content:stretch;align-items:center;padding:9px 13px;background:var(--surface);border:1px solid var(--line);border-radius:11px;box-shadow:none;color:var(--ink);font-weight:500;white-space:normal}',
  '#Appel .ap-row:is(:hover,:focus-visible){background:var(--wx-hover);border-color:var(--wx-accent)}#Appel .ap-row b{font-size:14px;font-weight:650;overflow-wrap:anywhere}#Appel .ap-row small{grid-column:1;font-size:12.5px;overflow-wrap:anywhere}#Appel .ap-row .ap-tags{grid-row:1/span 2;grid-column:2;justify-content:end}',
  '#Appel .ap-file{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;align-items:start}@container(max-width:760px){#Appel .ap-file{grid-template-columns:minmax(0,1fr)}}#Appel .ap-side{gap:12px;padding:15px 17px}#Appel .ap-side>.between{gap:8px}#Appel .ap-side h2{font-size:17px;margin:0;overflow-wrap:anywhere}#Appel .ap-side p{margin:0;font-size:13px;line-height:1.5}',
@@ -53,7 +53,7 @@
  // again : refait la liste ou le message affiché sur le relevé du moment, sans rien ouvrir.
  // opened : rang de la ligne ouverte depuis la liste.
  let epoch=0,answers=null,again=null,account=null,card=null,cardAt=0,locks=null,shown=[],ready=null,readyFor=null,timer=0,opened=0;
- const say=(text,kind='')=>{said.textContent=text;said.dataset.kind=kind};
+ const say=(text,tone='')=>{said.textContent=text;said.dataset.tone=tone};
  const pick=a=>plural(a.total||a.near.length,'réponse')+(a.total>a.users.length+a.hosts.length?', dont '+(a.users.length+a.hosts.length)+' affichées. Précisez la saisie.':'. Choisissez la bonne.');
  const known=()=>{const now=park();if(readyFor!==now){readyFor=now;ready=now?window.wxAppel.index({hosts:now.hosts}):null}return ready};
  const active=()=>!!(account||shown.length);
