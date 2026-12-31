@@ -137,7 +137,8 @@ pub(crate) fn prepare(gesture: Gesture, uuid: &str, hosts: &[Value], known: &Val
             // Une station d’accueil prête la même adresse à plusieurs postes : le réveil viserait un autre.
             for other in hosts.iter().filter(|h| !same(h, id)) {
                 if macs(&other["mac_addresses"]).iter().any(|m| list.contains(m)) {
-                    return Err(format!("Cette adresse de réveil est aussi celle de {}. {NOTHING}", text(other, "name")));
+                    let whose = ["name", "fqdn", "uuid"].map(|k| text(other, k)).into_iter().find(|t| !t.is_empty()).unwrap_or("une fiche sans nom");
+                    return Err(format!("Cette adresse de réveil est aussi celle de {whose}. {NOTHING}"));
                 }
             }
             preview["macs"] = json!(list);
@@ -175,8 +176,9 @@ impl Order {
         };
         match self.gesture {
             Gesture::Wake => {
-                let list = p["macs"].as_array().map_or(String::new(), |l| l.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(", "));
-                (format!("Réveiller {name} ? {dns} Adresse de réveil : {list}."), "Envoyer le réveil")
+                let list: Vec<_> = p["macs"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+                let label = if list.len() > 1 { "Adresses" } else { "Adresse" };
+                (format!("Réveiller {name} ? {dns} {label} de réveil : {}.", list.join(", ")), "Envoyer le réveil")
             }
             Gesture::Scan => (format!("Demander à {name} de chercher les correctifs Windows ? {dns}"), "Demander la recherche"),
             Gesture::Remove => (
@@ -197,9 +199,10 @@ impl Order {
                 _ => unsure("Réponse du serveur non reconnue."),
             },
             Gesture::Scan => {
-                let has = |k: &str| answer["result"][k].as_array().is_some_and(|l| l.iter().any(|r| same(r, &self.uuid)));
+                let row = |k: &str| answer["result"][k].as_array().and_then(|l| l.iter().find(|r| same(r, &self.uuid)));
                 match ok {
-                    Some(true) if has("success") && !has("errors") => (Outcome::Sent, format!("Recherche Windows Update demandée à {name}. Relisez les correctifs dans quelques minutes.")),
+                    // Le serveur range ici toute réponse de l’agent, même quand l’agent refuse.
+                    Some(true) if row("errors").is_none() && row("success").is_some_and(|r| r["result"]["success"] != false) => (Outcome::Sent, format!("Recherche Windows Update demandée à {name}. Relisez les correctifs dans quelques minutes.")),
                     // WAPT 2.7 répond par la même erreur à un agent déconnecté et à un délai dépassé.
                     _ => unsure(&format!("{name} n’a pas confirmé la demande.")),
                 }
@@ -216,7 +219,7 @@ impl Order {
         if rows.iter().any(|h| same(h, &self.uuid)) {
             (false, format!("La fiche de {} est toujours sur le serveur. Votre compte n’a peut-être pas le droit de la retirer.", self.name))
         } else if rows.is_empty() {
-            (true, format!("Fiche de {} retirée, relecture faite. Le poste reviendra s’il recontacte le serveur.", self.name))
+            (true, format!("Fiche de {} retirée, relecture faite. Le poste peut réapparaître s’il s’enregistre de nouveau.", self.name))
         } else {
             (false, format!("La relecture a rendu une autre fiche que celle de {}. Vérifiez dans Postes.", self.name))
         }
@@ -266,6 +269,9 @@ mod tests {
         }
         let e = prepare(Gesture::Wake, A, &fleet(), &known("02:00:00:00:00:02"), NOW).unwrap_err();
         assert!(e.contains("aussi celle de PC-B"), "{e}");
+        for (over, whose) in [(json!({"name":""}), "celle de PC-B.wxdemo.local. "), (json!({"name":"","fqdn":""}), B)] {
+            assert!(ask(Gesture::Wake, A, &[host(A, "PC-A", json!({})), host(B, "PC-B", over)]).unwrap_err().contains(whose), "{whose}");
+        }
     }
     #[test]
     fn une_fiche_ne_se_retire_que_sans_contact_depuis_longtemps() {
@@ -281,6 +287,8 @@ mod tests {
     fn la_question_nomme_la_fiche_et_ce_qui_part() {
         let read = |g: Gesture| ask(g, A, &fleet()).unwrap().question().0;
         assert_eq!(read(Gesture::Wake), "Réveiller PC-A ? Nom DNS : PC-A.wxdemo.local. Adresse de réveil : 02:00:00:00:00:01.");
+        let two = json!({"192.0.2.255":["02:00:00:00:00:01", "02:00:00:00:00:03"]});
+        assert!(prepare(Gesture::Wake, A, &fleet(), &two, NOW).unwrap().question().0.ends_with("Adresses de réveil : 02:00:00:00:00:01, 02:00:00:00:00:03."));
         assert!(read(Gesture::Scan).starts_with("Demander à PC-A de chercher"));
         let remove = read(Gesture::Remove);
         assert!(remove.contains(A) && remove.contains("il y a 364 jours"), "{remove}");
@@ -304,6 +312,8 @@ mod tests {
         }
         for (v, want) in [
             (json!({"success":true,"result":{"success":[{"uuid":A.to_lowercase()}],"errors":[]}}), Sent),
+            (json!({"success":true,"result":{"success":[{"uuid":A,"result":{"success":true}}],"errors":[]}}), Sent),
+            (json!({"success":true,"result":{"success":[{"uuid":A,"result":{"success":false,"msg":"refus"}}],"errors":[]}}), Unsure),
             (json!({"success":true,"result":{"success":[{"uuid":B}],"errors":[]}}), Unsure),
             (json!({"success":true,"result":{"success":[{"uuid":A}],"errors":[{"uuid":A}]}}), Unsure),
             (json!({"success":false,"msg":"'computer_fqdn'"}), Unsure), (json!({}), Unsure),

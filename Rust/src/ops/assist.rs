@@ -4,13 +4,14 @@ use super::*;
 
 /// Fichier du dossier système et arguments. Le nom a déjà passé `checked_target`.
 fn plan(action: &str, name: &str) -> Res<(&'static str, Vec<String>, String)> {
-    // Un argument ne doit jamais pouvoir se lire comme une option de l’outil.
+    // Un argument ne doit jamais pouvoir se lire comme une option de l’outil. Les messages disent ce
+    // qui est lancé ici : l’outil n’annonce ni l’accord de la personne, ni l’ouverture de la session.
     if name.is_empty() || !name.bytes().all(|c| c.is_ascii_alphanumeric() || b"-.".contains(&c)) || name.starts_with(['-', '.']) {
         return Err(INVALID.into());
     }
     match action {
-        "RemoteAssist" => Ok(("msra.exe", vec!["/offerRA".into(), name.into()], format!("Assistance proposée à {name}. La personne accepte ou refuse sur son écran."))),
-        "RemoteDesktop" => Ok(("mstsc.exe", vec![format!("/v:{name}")], format!("Bureau à distance ouvert vers {name}. Windows demande l’identité."))),
+        "RemoteAssist" => Ok(("msra.exe", vec!["/offerRA".into(), name.into()], format!("Assistance de Windows lancée pour {name}. La personne accepte ou refuse sur son écran."))),
+        "RemoteDesktop" => Ok(("mstsc.exe", vec![format!("/v:{name}")], format!("Bureau à distance lancé pour {name}. Windows demande l’identité."))),
         _ => Err("Outil inconnu.".into()),
     }
 }

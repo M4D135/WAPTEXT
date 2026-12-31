@@ -17,16 +17,25 @@ pub(super) fn read(c: &dyn Cim) -> Res<Value> {
     let mut rows: Vec<_> = list
         .iter()
         .map(|r| {
-            let (used, loaded) = (r.time("LastUseTime").filter(|t| *t <= now + time::Duration::DAY), r.yes("Loaded"));
-            let status = r.num("Status").unwrap_or(0);
+            let used = r.time("LastUseTime").filter(|t| *t <= now + time::Duration::DAY);
+            // Un état absent de la réponse reste inconnu : ni fermé, ni sain.
+            let loaded = (!r.raw("Loaded").is_empty()).then(|| r.yes("Loaded"));
+            let bit = |n: u64| r.num("Status").map(|s| s & n != 0);
             let days = used.map(|t| (now - t).whole_days().max(0));
-            json!({"name":folder(r.raw("LocalPath")),"loaded":loaded,"temporary":status & 1 != 0,"damaged":status & 8 != 0,
-                "used":used.map(|t| t.unix_timestamp() * 1000),"days":days,"old":!loaded && days.is_some_and(|d| d >= OLD)})
+            // Sans date, ou sans savoir s’il est ouvert, rien ne dit qu’il est à l’abandon.
+            let old = match (days, loaded) {
+                (_, Some(true)) => Some(false),
+                (Some(d), _) if d < OLD => Some(false),
+                (Some(_), Some(_)) => Some(true),
+                _ => None,
+            };
+            json!({"name":folder(r.raw("LocalPath")),"loaded":loaded,"temporary":bit(1),"damaged":bit(8),
+                "used":used.map(|t| t.unix_timestamp() * 1000),"days":days,"old":old})
         })
         .collect();
     // Les plus anciens d’abord. Une date absente reste à la fin : elle ne prouve pas l’ancienneté.
     rows.sort_by_key(|r| (r["used"].is_null(), r["used"].as_i64(), r["name"].as_str().unwrap_or("").to_lowercase()));
-    let count = |key: &str| rows.iter().filter(|r| r[key] == true).count();
+    let count = |key: &str| (rows.is_empty() || rows.iter().any(|r| !r[key].is_null())).then(|| rows.iter().filter(|r| r[key] == true).count());
     Ok(json!({"total":rows.len(),"loaded":count("loaded"),"temporary":count("temporary"),"damaged":count("damaged"),"old":count("old"),"limit":OLD,
         "warning":if over {format!("Liste limitée à {MAX} profils.")} else {String::new()},"rows":rows}))
 }
@@ -64,6 +73,13 @@ mod tests {
         // Un profil chargé est utilisé en ce moment, même si sa date est vieille.
         assert_eq!((v["old"].clone(), v["loaded"].clone(), v["temporary"].clone(), v["damaged"].clone(), v["total"].clone()), (json!(1), json!(2), json!(1), json!(1), json!(5)));
         assert_eq!((v["rows"][0]["days"].clone(), v["rows"][4]["days"].clone(), v["warning"].clone()), (json!(400), json!(null), json!("")));
+        // Sans état dans la réponse, aucun compte n’est inventé.
+        let v = read(&Fake(vec![profile("C:\\Users\\x", Some(1), "", "")])).unwrap();
+        assert_eq!((v["loaded"].clone(), v["temporary"].clone(), v["damaged"].clone(), v["old"].clone(), v["rows"][0]["loaded"].clone()), (json!(null), json!(null), json!(null), json!(0), json!(null)));
+        for (days, loaded, old) in [(None, "false", json!(null)), (Some(400), "", json!(null)), (None, "true", json!(0)), (Some(400), "false", json!(1))] {
+            assert_eq!(read(&Fake(vec![profile("C:\\Users\\x", days, loaded, "0")])).unwrap()["old"], old, "{days:?} {loaded}");
+        }
+        assert_eq!(read(&Fake(vec![])).unwrap()["temporary"], 0);
         // Une date dans le futur vient d’une horloge fausse.
         assert!(read(&Fake(vec![profile("C:\\Users\\x", Some(-10), "false", "0")])).unwrap()["rows"][0]["used"].is_null());
     }
