@@ -24,9 +24,10 @@
 
  // --- Changements d’un relevé au suivant, poste par poste, chacun avec ses deux dates. Un UUID partagé ne prouve rien.
  let last=null,prior=null;const moved=new Map();
+ const doubtful=(h,data=window.wxSource?.current())=>!!data&&window.wxUuid.audit(data).reasons.has(h);
  function compare(data){
   const at=when(data?.stamp).date??Date.now(),rows=new Map();
-  for(const h of list(data?.hosts))if(id(h)&&!h.uuidIssue)rows.set(id(h),h);
+  for(const h of list(data?.hosts))if(id(h)&&!doubtful(h,data))rows.set(id(h),h);
   for(const [key,h] of last?rows:[]){
    const old=last.rows.get(key);
    if(old&&C.changes(old,h).length)moved.set(key,[...(moved.get(key)||[]).slice(-19),{at:last.at,row:old,next:h,read:at}])
@@ -157,7 +158,9 @@
   const at=document.activeElement?.closest?.('.hs-sources>button')?.dataset.source;
   chips.replaceChildren(...sources.map(chip));if(at)chips.querySelector('button[data-source='+at+']')?.focus({preventScroll:true});
   notes.replaceChildren(...sources.filter(s=>s.note).map(s=>{const li=el('li','',s.title+' : '+s.note);li.toggleAttribute('data-fault',s.state!=='read'||!!got[s.key]?.fault||!!got[s.key]?.partial);return li}));
-  complete.hidden=!lacking().length;
+  // Le bouton se retire dès que tout est demandé. Le clavier passe alors à la première source.
+  const held=document.activeElement===complete;complete.hidden=!lacking().length;
+  if(held&&complete.hidden)chips.querySelector('button').focus({preventScroll:true});
   for(const b of period.children)b.setAttribute('aria-pressed',String(+b.dataset.jours===since));
   let left=limit;
   const parts=shown.days.map(d=>{const rows=d.rows.slice(0,Math.max(0,left));left-=rows.length;if(!rows.length)return [];const ul=el('ul');ul.append(...rows.map(r=>line(r,d.start===null)));return [el('h3','',upper(d.title)),ul]}).flat();
@@ -175,7 +178,7 @@
  }
  function dessiner(container,target){
   // Un UUID absent ou partagé mêlerait deux postes.
-  const next=target&&id(target)&&!target.uuidIssue?target:null;
+  const next=target&&id(target)&&!doubtful(target)?target:null;
   absent.textContent=target&&!next?'Cette fiche n’a pas d’UUID à elle seule. Vérifiez son identité dans Postes.':'Choisissez une fiche WAPT unique dans Postes.';
   if(id(next)!==id(host)){got={};busy=new Set();limit=PAGE;close()}
   host=next;place=container;

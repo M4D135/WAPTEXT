@@ -81,13 +81,13 @@
   for(const [label,v,note] of rows){const line=box('',el('dt','',label),el('dd','',text(v)));if(note)line.append(el('small','',note));n.append(line)}
   return n
  }
- function table(cols,rows){
+ function table(cols,rows,name){
   const n=el('table',cols.length>9?'wide':''),head=el('thead'),line=el('tr'),body=el('tbody');
   const css=c=>c.type==='number'?'num':c.type==='date'?'date':'';
   for(const c of cols){const th=el('th',css(c),c.title);th.scope='col';line.append(th)}
   head.append(line);
   for(const row of rows){const tr=el('tr');for(const c of cols)tr.append(el('td',css(c),text(row[c.at],c.type)));body.append(tr)}
-  n.append(head,body);return n
+  n.setAttribute('aria-label',name);n.append(head,body);return n
  }
  function section(s){
   const n=el('section',s.half?'half':''),rows=s.rows||s.items,cols=s.columns?.filter(c=>!kept||kept.has(c.at));
@@ -101,7 +101,7 @@
   if(s.facts)n.append(pairs('pr-facts',s.facts));
   else if(!rows.length)n.append(el('p','',s.empty||'Aucune ligne.'));
   else if(s.items){const list=el('ul');for(const v of s.items)list.append(el('li','',text(v)));n.append(list)}
-  else n.append(table(cols,rows));
+  else n.append(table(cols,rows,s.title||text(doc.title)));
   return n
  }
  function draw(){
@@ -189,8 +189,9 @@
  document.addEventListener('keydown',e=>{
   if(!(e.ctrlKey||e.metaKey)||e.altKey||e.shiftKey||e.isComposing||e.key.toLowerCase()!=='p')return;
   e.preventDefault();
-  if(e.repeat||!can())return;
-  if(panel.open)print();
+  if(e.repeat)return;
+  if(!can())window.wxFeatures.deny();
+  else if(panel.open)print();
   else if(document.querySelector('dialog[open]')||locked())return;
   else if(sources.has(page))launch(page);
   else notice('Cet écran ne s’imprime pas. Ouvrez Postes, Requêtes WAPT, Supervision, la fiche d’un poste ou Sites et carte.','warn')

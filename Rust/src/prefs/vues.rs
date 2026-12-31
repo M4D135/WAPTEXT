@@ -116,14 +116,14 @@ fn reply(views: Vec<Value>, last: String, taken: Vec<Value>) -> Value {
     out
 }
 
-/// Les filtres du tableau de bord changent. Les vues de Postes restent, avec ce qu’une version
-/// plus récente a rangé à côté.
+/// Les filtres du tableau de bord changent. Le reste demeure : les vues de Postes, et ce
+/// qu’une version plus récente a pu ranger à côté.
 pub(super) fn beside(previous: Option<&str>, views: &Value) -> Value {
     let mut next = open(previous).unwrap_or_else(|_| json!({}));
-    next["views"] = views.clone();
-    if let Some(kept) = next.as_object_mut() {
-        kept.remove("inherited");
+    if let Some(fields) = next.as_object_mut() {
+        fields.remove("inherited");
     }
+    next["views"] = views.clone();
     next
 }
 /// Vrai quand rien n’a encore été choisi pour le tableau de bord.
@@ -363,6 +363,16 @@ mod tests {
         let chosen = beside(Some(&text), &json!([]));
         assert!(!inherited(&chosen));
         assert_eq!(chosen["postes"], json!([agence()]));
+    }
+    #[test]
+    fn un_champ_d_une_version_plus_recente_reste_range() {
+        let stored = json!({"views":[],"postes":[agence()],"plusTard":{"a":1}}).to_string();
+        let kept = beside(Some(&stored), &json!([]));
+        assert_eq!(kept["plusTard"], json!({"a":1}));
+        assert_eq!(kept["postes"], json!([agence()]));
+        let (_, text) = put(Some(&stored), json!({"name":"Autre","query":""})).unwrap();
+        let text: Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(text["plusTard"], json!({"a":1}));
     }
     #[test]
     fn rien_d_autre_que_la_recherche_et_les_colonnes_n_entre() {

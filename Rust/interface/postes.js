@@ -195,7 +195,7 @@
   if(!snapshot||!list.length)return null;
   // Un état absent de toute la liste est inconnu, pas nul. Donné par une partie des postes, le total dit laquelle.
   const tally=(title,key,name)=>{
-   const told=list.map(r=>domains[key]?format.state(r[key],domains[key]):{text:r[key],tone:r[key]?'':'none'}).filter(s=>s.tone!=='none');
+   const told=list.map(r=>format.state(r[key],domains[key]||'reach')).filter(s=>s.tone!=='none');
    return [title,told.length?told.filter(s=>s.text===name).length:null,told.length&&told.length<list.length?'sur '+format.plural(told.length,'renseigné'):'']
   };
   const limits=[filtered.some(r=>selected.has(r))&&'Postes cochés',...filters.result.conditions.map(filters.label)].filter(Boolean);

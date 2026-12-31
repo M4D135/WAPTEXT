@@ -3,6 +3,67 @@
 //! échelles les symboles proches sont regroupés, puis dépliés par rappel.
 use super::*;
 
+/// Un repère se lit aussi sans couleur. Contour, signe et mot changent avec l’état du site.
+pub(super) struct Look {
+    pub(super) color: &'static str,
+    sign: &'static str,
+    word: &'static str,
+    /// Contour posé sur le coin haut gauche d’un cadre de 42 × 34.
+    outline: &'static str,
+}
+impl Look {
+    pub(super) fn caption(&self) -> String {
+        format!("{} {}", self.sign, self.word)
+    }
+}
+const fn look(
+    color: &'static str,
+    sign: &'static str,
+    word: &'static str,
+    outline: &'static str,
+) -> Look {
+    Look {
+        color,
+        sign,
+        word,
+        outline,
+    }
+}
+const GROUP: Look = look(
+    "#3854bf",
+    "",
+    "Groupe",
+    "m16 0h10a16 16 0 0 1 16 16v2a16 16 0 0 1-16 16h-10a16 16 0 0 1-16-16v-2a16 16 0 0 1 16-16z",
+);
+pub(super) const ERROR: Look = look(
+    "#c03967",
+    "✕",
+    "Erreur",
+    "m11 0h20l11 10v14l-11 10h-20l-11-10v-14z",
+);
+pub(super) const SIGNAL: Look = look("#af650f", "!", "Autre signal", "m21-6l21 11v29h-42v-29z");
+pub(super) const CLEAR: Look = look(
+    "#08796d",
+    "✓",
+    "Aucun signal",
+    "m10 0h22a10 10 0 0 1 10 10v14a10 10 0 0 1-10 10h-22a10 10 0 0 1-10-10v-14a10 10 0 0 1 10-10z",
+);
+pub(super) const EMPTY: Look = look("#63718a", "○", "Sans poste", "m0 0h42v34h-42z");
+
+pub(super) fn legend(h: &mut String) {
+    h.push_str(r#"<div class="geo-legend">"#);
+    for l in [&GROUP, &ERROR, &SIGNAL, &CLEAR, &EMPTY] {
+        let _ = write!(
+            h,
+            r#"<span><svg viewBox="-1 -7 44 42" width="20" height="19"><path d="M0 0{}" fill="{}" stroke="none"/></svg>{}</span>"#,
+            l.outline,
+            l.color,
+            l.caption().trim_start()
+        );
+    }
+    h.push_str("</div>");
+}
+
 struct Pin<'a> {
     code: &'a str,
     x: f64,
@@ -160,17 +221,21 @@ pub(super) fn draw(
         } else {
             description(key, p)
         };
+        let look = if cluster { &GROUP } else { sites[key].look() };
+        let color = look.color;
+        // Le contour d’un site porte son état. Un groupe mélange les siens, il dit seulement leur nombre.
+        let (state, detail) = if cluster {
+            (String::new(), detail)
+        } else {
+            (
+                format!(" · {}", look.word),
+                format!("{} {detail}", look.sign),
+            )
+        };
         let info = escape(&format!(
-            "{title} · {} · {signals} avec signal",
+            "{title} · {} · {signals} avec signal{state}",
             quantity(hosts, "poste")
         ));
-        let color = if cluster {
-            "#3854bf"
-        } else if hosts == 0 {
-            "#63718a"
-        } else {
-            sites[key].color()
-        };
         let (x, y) = spread(pin.x, pin.y, &used);
         used.push((x, y));
         if (x - pin.x).abs() > 1. || (y - pin.y).abs() > 1. {
@@ -197,7 +262,6 @@ pub(super) fn draw(
                 r#"<circle cx="{x:.1}" cy="{y:.1}" r="19" fill="{color}" opacity=".21"/>"#
             );
         }
-        let rx = if cluster { 16 } else { 10 };
         let size = |text: &str, standard| match text.chars().count() {
             0..=3 => standard,
             4..=5 => 10,
@@ -205,9 +269,10 @@ pub(super) fn draw(
         };
         let _ = write!(
             overlays,
-            r##"<rect x="{:.1}" y="{:.1}" width="42" height="34" rx="{rx}" fill="{color}" stroke="#fff" stroke-width="2"/><text x="{x:.1}" y="{:.1}" font-size="{}" text-anchor="middle" font-weight="700" fill="#ffffff">{}</text><text x="{x:.1}" y="{:.1}" font-size="{}" text-anchor="middle" fill="#ffffff">{}</text></g>"##,
+            r##"<path d="M{:.1} {:.1}{}" fill="{color}" stroke="#fff" stroke-width="2"/><text x="{x:.1}" y="{:.1}" font-size="{}" text-anchor="middle" font-weight="700" fill="#ffffff">{}</text><text x="{x:.1}" y="{:.1}" font-size="{}" text-anchor="middle" fill="#ffffff">{}</text></g>"##,
             x - 21.,
             y - 17.,
+            look.outline,
             y - 2.,
             size(&label, 13),
             escape(&label),
