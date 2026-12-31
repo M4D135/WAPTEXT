@@ -778,7 +778,6 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
   <section class="page" id="acl" hidden></section>
   <section class="page" id="Serveur" hidden><div id="serverDesk" class="stack"></div></section>
   <section class="page" id="Postes" hidden><div id="machines" class="stack"></div></section>
-  <section class="page" id="Appel" hidden></section>
   <section class="page" id="Traiter" hidden><div id="notesDesk" class="stack"></div></section>
   <section class="page" id="Depot" hidden><div id="depotContent" class="stack"></div></section>
   <div id="hostNames" class="fc-names" hidden>
@@ -1207,7 +1206,6 @@ function button(text,img,cls='',handler){
  if(handler)b.addEventListener('click',handler);return b
 }
 const pages={
- Appel:['Parc','Prise d’appel','phone','Retrouvez la personne qui appelle, son compte et ses postes, puis agissez sur place.'],
  Parc:['Parc','Tableau de bord','fleet','Parc visible dans WAPT et contrôles Windows à la demande.'],
  Supervision:['Parc','Supervision','inventory','Composez vos tableaux, ouvrez les postes concernés et préparez une présentation.'],
  Postes:['Parc','Postes','monitor','Explorez l’inventaire et préparez une sélection sur tout le parc.'],
@@ -2783,7 +2781,7 @@ function show(next,studioEntry,back=false,loadingPage=false){
  all('.page').forEach(n=>n.hidden=n.id!==page);
  const [section,title,,description]=pages[page];
  set('section',section);set('title',window.wxFiche?.name(page)||modes?.title||title);set('subtitle',description);
- if(old!==page)pageHint(!modes&&!['Appel','Parc','Supervision','Postes','Terrain','Lots','Requetes','Pack','Lieux','Reglages','Console','Analyse'].includes(page));
+ if(old!==page)pageHint(!modes&&!['Parc','Supervision','Postes','Terrain','Lots','Requetes','Pack','Lieux','Reglages','Console','Analyse'].includes(page));
  all('nav button').forEach(n=>{if(n.dataset.go===menuPage(page)){n.setAttribute('aria-current','page');n.scrollIntoView({block:'nearest'})}else n.removeAttribute('aria-current')});
  $('main').scrollTop=0;updateChip();window.wxAccess?.pageChanged();
  if(['deploiement','wads','acl'].includes(page))window.dispatchEvent(new Event('wxSelection'));
@@ -2793,7 +2791,7 @@ function show(next,studioEntry,back=false,loadingPage=false){
  toggleNames(importNames);sync()
 }
 function updateChip(){
- const isPc=!['Appel','Lots','Console','Terrain','Pack','ClientWapt','Entreprise','Reglages','Lieux','Analyse','Interventions','Annuaire','Operations','Compte','Menu','Parc','Supervision','Postes','Traiter','Remplacement','Depot','Serveur','Toolbox','Requetes','deploiement','wads','acl'].includes(page);
+ const isPc=!['Lots','Console','Terrain','Pack','ClientWapt','Entreprise','Reglages','Lieux','Analyse','Interventions','Annuaire','Operations','Compte','Menu','Parc','Supervision','Postes','Traiter','Remplacement','Depot','Serveur','Toolbox','Requetes','deploiement','wads','acl'].includes(page);
  const info=window.wxEnterprise?.lab0===false?null:pc().match(/^[psv]990001([0-9a-z]{2})([0-9a-z]{3})\d{3}(?:\.|$)/i);
  const here=window.wxSource?.isLocal?.();
  set('targetInfo',here?'Ce poste':ip()||'');$('targetInfo').toggleAttribute('data-here',!!here);

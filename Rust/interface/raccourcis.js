@@ -41,7 +41,6 @@
   ['hostWalk',['Alt ↑','Alt ↓'],'Passer au poste voisin'],
   ['hostTabs',turn,'Sur un onglet, passer d’un onglet à l’autre']
  ]);
- add('Appel','Dans le champ « Qui appelle ? »',[['callFind',['Entrée'],'Chercher la personne ou le poste']]);
  add('Parc','Dans le choix d’un widget',[
   ['widgetFind',['Ctrl F'],'Revenir à la recherche','widgets'],
   ['widgetMove',['↑','↓'],'Passer d’un widget à l’autre','widgets']

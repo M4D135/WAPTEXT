@@ -5,7 +5,7 @@
  const {date,number,state}=window.wxFormat;
  const can=key=>window.wxFeatures?.can(key)!==false;
  // Écrans liés à un poste, à une sélection ou à un compte : la vue précédente reste retenue.
- const BOUND=new Set('Accueil Appel Remplacement Inventaire Ping Partage Reboot Service Cache Journaux Renommer Ou Laps Interventions Lots deploiement wads acl Compte'.split(' '));
+ const BOUND=new Set('Accueil Remplacement Inventaire Ping Partage Reboot Service Cache Journaux Renommer Ou Laps Interventions Lots deploiement wads acl Compte'.split(' '));
  // Le Tableau de bord et la Supervision partagent les mêmes filtres.
  const shared={
   view(){

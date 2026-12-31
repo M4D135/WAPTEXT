@@ -69,7 +69,6 @@ const combo=key=>key.replace('Page ','Page').split(' ').map(k=>NAMES[k]||(k.leng
     const tabs='#hostCard [role=tab]';await p.locator(tabs).first().focus();
     for(const [key,want] of [['→',1],['←',0],['Fin',await count(tabs)-1],['Début',0]]){await press(key);assert.equal(await rank(tabs),want,key)}
    }],
-   callFind:['Appel',['Entrée'],async()=>{const n=(await t.calls('DirectoryAccount')).length;await p.locator('#Appel input[type=search]').fill('camille');await press('Entrée');await until(n=>natif.calls.filter(q=>q.action==='DirectoryAccount').length>n,n)}],
    navMove:['Parc',['↑','↓','Début','Fin'],async()=>{await p.focus('#nav button');await walk('#nav button')}],
    navFold:['Parc',['←','→'],async()=>{
     const group=p.locator('#nav .wx-disclosure[aria-expanded=false]').first(),n=await group.elementHandle();

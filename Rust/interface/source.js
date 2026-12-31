@@ -877,7 +877,7 @@
   window.wxInventory?.visit(id);
   if(id==='Parc')livePanel(false);
   if(!initDone||!readyToProbe||probed||snapshot||locked())return;
-  if(['Appel','Parc','Postes','Depot','Serveur','Requetes','Toolbox','Accueil','acl','wads','deploiement','Inventaire'].includes(id)){
+  if(['Parc','Postes','Depot','Serveur','Requetes','Toolbox','Accueil','acl','wads','deploiement','Inventaire'].includes(id)){
    probed=true;queueMicrotask(()=>{if(!locked()&&!info&&!snapshot)probe(false)})
   }
  }

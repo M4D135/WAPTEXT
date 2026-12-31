@@ -164,7 +164,7 @@ pub(super) struct Request {
     exact_dn: Option<String>,
     query: String,
     prefix: bool,
-    /// Recherche d’une personne ou d’un groupe d’après ce qui se dit au téléphone.
+    /// Recherche d’un compte ou d’un groupe d’après un nom, un identifiant ou un numéro.
     pub(super) lookup: bool,
 }
 impl Request {

@@ -1,5 +1,5 @@
-//! La prise d’appel sur le domaine fictif : trouver une personne, sa fiche, ses
-//! postes, puis le geste confirmé. Rien ne s’ouvre sur une réponse incertaine.
+//! La recherche de Ctrl + K sur le domaine fictif : trouver une personne ou un groupe,
+//! puis le geste confirmé. Rien ne s’ouvre sur une réponse incertaine.
 use super::*;
 
 fn demande(c: &mut Console, mut v: Value) -> Result<Value, String> {
@@ -31,7 +31,7 @@ fn numeros(dn: &str) {
 }
 
 #[test]
-fn une_personne_se_trouve_par_ce_qui_se_dit_au_telephone() {
+fn une_personne_se_trouve_par_son_nom_son_identifiant_son_adresse_ou_un_numero() {
     let mut c = Console::ouvrir();
     let camille = accueil("Camille Exemple");
     numeros(&camille);
@@ -130,7 +130,10 @@ fn un_identifiant_exact_ne_se_perd_pas_dans_une_longue_liste() {
         });
     };
     let foule = |n: std::ops::Range<usize>| {
-        planter(n.map(|i| (format!("Zabel {i:03}"), format!("zabel{i:03}"))).collect());
+        planter(
+            n.map(|i| (format!("Zabel {i:03}"), format!("zabel{i:03}")))
+                .collect(),
+        );
     };
     for (n, total, coupee) in [(0..60, 61, false), (60..260, 201, true)] {
         foule(n);
@@ -142,97 +145,14 @@ fn un_identifiant_exact_ne_se_perd_pas_dans_une_longue_liste() {
             planter(vec![("Zoé Dernière".into(), "zab".into())]);
         }
         let r = trouver(&mut c, "zab");
-        assert_eq!((&r["rows"][0]["login"], &r["total"]), (&json!("zab"), &json!(total)));
+        assert_eq!(
+            (&r["rows"][0]["login"], &r["total"]),
+            (&json!("zab"), &json!(total))
+        );
         assert_eq!(noms(&r).len(), 50);
         let dit = crate::string(&r["warning"]);
         assert_eq!(dit.contains("s’arrête à 200 réponses"), coupee, "{dit}");
     }
-}
-
-#[test]
-fn la_fiche_dit_l_etat_les_postes_et_ce_qui_manque() {
-    let mut c = Console::ouvrir();
-    let camille = accueil("Camille Exemple");
-    numeros(&camille);
-    verrouiller(
-        &camille,
-        &[
-            (2, Some("P990001AA123001")),
-            (3, None),
-            (400, Some("INCONNU")),
-        ],
-    );
-    let id = trouver(&mut c, "camille")["rows"][0]["id"].clone();
-    // Sans relevé, l’absence de poste ne dit rien.
-    let r = demande(&mut c, json!({"op":"card","id":id})).unwrap();
-    assert!(r["hosts"].is_null() && r["hostsTotal"].is_null());
-    assert_eq!(
-        (&r["enabled"], &r["locked"], &r["pwdDays"]),
-        (&json!(true), &json!(true), &json!(30))
-    );
-    assert_eq!(
-        (&r["groups"], &r["title"]),
-        (&json!(["GG Accueil", "GG Mobile"]), &json!("Accueil"))
-    );
-    assert_eq!(r["reasons"]["accountUnlock"], Value::Null);
-    assert_eq!(r["reasons"]["accountEnable"], "Compte déjà actif.");
-    for date in ["lockedAt", "pwdSetAt", "lastLogonApprox"] {
-        let date = crate::string(&r[date]);
-        assert!(date.len() == 20 && date.ends_with('Z'), "{date}");
-    }
-    let poste = |uuid: &str, nom: &str, source: &str| {
-        json!({"uuid":uuid,"name":nom,"fqdn":format!("{nom}.wxdemo.local"),
-            "relationUsers":[{"source":source,"account":"camille.exemple","stamp":"2026-12-30"}]})
-    };
-    c.parc(vec![
-        poste("u-3", "ANCIEN", "last"),
-        poste("u-1", "P990001AA123001", "connected"),
-        poste("u-2", "JUMEAU", "wmi"),
-        poste("u-2", "JUMEAU2", "wmi"),
-    ]);
-    let r = demande(
-        &mut c,
-        json!({"op":"card","login":"WXDEMO\\Camille.Exemple"}),
-    )
-    .unwrap();
-    assert_eq!((&r["id"], &r["hostsTotal"]), (&id, &json!(4)));
-    let postes = r["hosts"].as_array().unwrap();
-    assert_eq!(
-        (&postes[0]["name"], &postes[0]["uuid"]),
-        (&json!("P990001AA123001"), &json!("u-1"))
-    );
-    // Une identité en double se nomme sans pouvoir s’ouvrir. L’historique vient après.
-    assert!(postes[1]["uuid"].is_null() && postes[2]["uuid"].is_null());
-    assert_eq!(
-        (&postes[3]["past"], &postes[3]["name"]),
-        (&json!(true), &json!("ANCIEN"))
-    );
-
-    let r = demande(&mut c, json!({"op":"lockouts","id":id})).unwrap();
-    assert_eq!(
-        (&r["seen"]["count"], &r["seen"]["before"]),
-        (&json!("2"), &json!("1"))
-    );
-    assert_eq!(
-        r["seen"]["host"],
-        json!({"name":"P990001AA123001","uuid":"u-1"})
-    );
-    assert!(crate::string(&r["source"]).contains("srv-demo1.wxdemo.local"));
-    annuaire::avec(|a| a.controleurs[0].journal = None);
-    let e = demande(&mut c, json!({"op":"lockouts","id":id})).unwrap_err();
-    assert!(e.contains("srv-demo1.wxdemo.local"), "{e}");
-    // Une liste de groupes masquée ne vaut pas une absence de groupe.
-    masquer(&camille, "memberOf");
-    let r = demande(&mut c, json!({"op":"card","id":id})).unwrap();
-    assert_eq!(
-        (&r["groups"], &r["groupsPartial"]),
-        (&json!([]), &json!(true))
-    );
-    cacher(&camille);
-    assert!(demande(&mut c, json!({"op":"card","id":id}))
-        .unwrap_err()
-        .contains("Identité absente"));
-    assert!(ecritures().is_empty());
 }
 
 #[test]
@@ -245,7 +165,6 @@ fn l_ecran_annuaire_ne_bouge_pas_puis_s_ouvre_sur_un_identifiant() {
     let avant = c.texte();
     let id = trouver(&mut c, "camille")["rows"][0]["id"].clone();
     let id = crate::string(&id);
-    demande(&mut c, json!({"op":"card","id":id})).unwrap();
     c.voir(json!({"op":"open"}));
     assert_eq!(c.texte(), avant);
     // Un identifiant inconnu ou du mauvais type laisse la fiche en place.

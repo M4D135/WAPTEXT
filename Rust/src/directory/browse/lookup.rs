@@ -1,5 +1,5 @@
-//! Retrouver une personne ou un groupe d’après ce qui se dit au téléphone. La
-//! saisie ne fournit que des valeurs littérales. Attributs, jokers, type et
+//! Retrouver un compte ou un groupe d’après un nom, un identifiant ou un numéro.
+//! La saisie ne fournit que des valeurs littérales. Attributs, jokers, type et
 //! portée restent natifs.
 use super::{literal, Result};
 use std::fmt::Write;

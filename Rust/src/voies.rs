@@ -33,7 +33,7 @@ pub(crate) const WAPT: &[&str] = &[
     "updates",
     "notes",
 ];
-/// Actions qui lisent un poste, sa fiche d’annuaire ou un compte pendant un appel.
+/// Actions qui lisent un poste, sa fiche d’annuaire ou un compte.
 pub(crate) const POSTE: &[&str] = &[
     "Network",
     "Ping",

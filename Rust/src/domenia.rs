@@ -8,9 +8,9 @@ use time::OffsetDateTime;
 
 mod access;
 mod account_edit;
-pub(crate) mod appel;
 pub(crate) mod changes;
 pub(crate) mod desk;
+pub(crate) mod finder;
 mod group_lifecycle;
 mod groups;
 mod health;
@@ -1044,7 +1044,7 @@ impl State {
                     "query":name,"prefix":false,"recursive":false});
                 self.search(req, query, false, Some(dn.to_owned()))?
             }
-            // La prise d’appel, Ctrl + K et un lien arrivent ici avec un identifiant.
+            // Ctrl + K et un lien arrivent ici avec un identifiant.
             "openObject" => {
                 let (kind, id) = field(input, "key")
                     .split_once(':')

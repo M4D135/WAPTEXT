@@ -423,7 +423,6 @@ const SCREENS: &[Screen] = &[
             "adShare",
             "adSupervision",
             "adTicket",
-            "card",
             "identity",
             "save",
         ],

@@ -159,7 +159,7 @@
   }else{
    const link=can('links')&&window.wxLiens?.read(text);
    if(link)section('Lien',[line({title:'Ouvrir ce lien',small:'La cible est relue avant de s’ouvrir',image:'external',run:()=>window.wxLiens.open(text)})]);
-   const read=can('quickVerbs')&&!link?window.wxAppel.verbs(text,catalogue()):[],sure=read.some(v=>v.exact)?read.filter(v=>v.exact):read;
+   const read=can('quickVerbs')&&!link?window.wxVerbes.read(text,catalogue()):[],sure=read.some(v=>v.exact)?read.filter(v=>v.exact):read;
    const aimed=sure.filter(v=>v.rest),alone=sure.filter(v=>!v.rest),acts=[];
    for(const {verb,rest} of aimed){
     const got=targets(verb.kind,rest);
