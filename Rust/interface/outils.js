@@ -16,7 +16,7 @@
  const clean=v=>v==null?'':String(v).trim();
  const hour=at=>Number.isFinite(at)?new Date(at).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}):'–';
  const when=raw=>raw==null||raw===''?'':F.dateNode(raw);
- const small=text=>el('small','',text);
+ const small=text=>el('small','',text),bar=(...nodes)=>{const n=el('div','actions');n.append(...nodes);return n};
  const pair=(main,...under)=>{const box=el('div');box.append(main,...under.filter(Boolean).map(t=>t instanceof Node?t:small(t)));return box};
 
  // La fiche WAPT du poste affiché, si elle est la seule à porter ce nom.
@@ -128,7 +128,7 @@
  const remote=(id,action,title,icon,label,help,words,menu)=>P.add({id,title,icon,feature:id,help,words,menu,reads:false,
   draw(_,body,p){
    const h=record();
-   body.append(P.facts([...identity(h),['Utilisateur relevé',h?.user]]),P.write(label,icon,()=>p.act(action,order()),{reason:blocked(),cls:''}))
+   body.append(P.facts([...identity(h),['Utilisateur relevé',h?.user]]),bar(P.write(label,icon,()=>p.act(action,order()),{reason:blocked(),cls:''})))
   }});
  const helpers=[
   remote('remoteAssist','RemoteAssist','Assistance à distance','user','Proposer l’assistance',
@@ -160,10 +160,9 @@
    const h=record(),nets=data?.broadcast?Object.entries(data.broadcast):null;
    const why=blocked()||(!nets?'Adresses de réveil non lues. Rien ne peut partir.':!nets.length?'Le serveur ne connaît aucune adresse de réveil pour ce poste.':'');
    body.append(P.facts(identity(h)),...routes(data));
-   const bar=el('div','actions');
-   bar.append(P.write('Réveiller le poste…','power',()=>p.act('Admin',order({op:'wake'}),{prompt:'Préparation du réveil…',after(d){woken.done(d);after=null;p.redraw()},failed(r){woken.failed(r);p.redraw()}}),{reason:why,cls:''}));
-   const again=button('Relire le poste','rotate','outline',()=>reread(p));again.type='button';again.id='wakeRead';bar.append(again);
-   body.append(bar,woken.node());
+   const actions=bar(P.write('Réveiller le poste…','power',()=>p.act('Admin',order({op:'wake'}),{prompt:'Préparation du réveil…',after(d){woken.done(d);after=null;p.redraw()},failed(r){woken.failed(r);p.redraw()}}),{reason:why,cls:''}));
+   const again=button('Relire le poste','rotate','outline',()=>reread(p));again.type='button';again.id='wakeRead';actions.append(again);
+   body.append(actions,woken.node());
    if(after?.host===p.host)body.append(P.facts([['Réponse au ping',after.ping,after.pingAt],['Dernier contact WAPT',when(after.contact),after.contactAt]]))
   }});
  // Deux lectures indépendantes : le poste répond parfois avant que son agent recontacte le serveur.
@@ -178,7 +177,7 @@
  }
 
  const scanned=trace('Dernière recherche demandée :');
- const waiting=r=>/^(?:pending|missing|non install)/i.test(clean(r.status));
+ const waiting=r=>F.state(r.status,'update').tone==='run';
  const scanning=P.add({id:'wuaScan',title:'Recherche Windows Update',icon:'windows',feature:['wuaScan','updates'],action:'Api',params:sheet('updates'),label:'Relire les correctifs',gesture:'Demander une recherche Windows Update…',
   help:'Montre les correctifs connus du serveur WAPT, puis demande à l’agent une seule recherche. Relisez les correctifs quelques minutes après.',blank:true,
   words:['wua','scan','correctif','mise à jour'],
@@ -186,9 +185,9 @@
   draw(data,body,p){
    const rows=data?.packages,h=record(),left=rows?.filter(waiting);
    body.append(P.facts([...identity(h).slice(0,1),['Joignable au dernier relevé',h?reach(h):''],['Correctifs relevés',rows?F.number(rows.length):''],['En attente d’installation',rows?.some(r=>clean(r.status))?F.number(left.length):'']]),
-    P.write('Demander une recherche…','windows',()=>p.act('Admin',order({op:'wuaScan'}),{prompt:'Préparation de la recherche…',after(d){scanned.done(d);p.redraw()},failed(r){scanned.failed(r);p.redraw()}}),{reason:blocked(),cls:''}),scanned.node());
+    bar(P.write('Demander une recherche…','windows',()=>p.act('Admin',order({op:'wuaScan'}),{prompt:'Préparation de la recherche…',after(d){scanned.done(d);p.redraw()},failed(r){scanned.failed(r);p.redraw()}}),{reason:blocked(),cls:''})),scanned.node());
    if(rows)body.append(P.list({caption:'Correctifs Windows',rows:[...left,...rows.filter(r=>!waiting(r))].slice(0,200),empty:'Aucun correctif au relevé WAPT.',
-    columns:[{title:'Correctif',cell:r=>r.name},{title:'Numéro',cell:r=>r.version},{title:'État',cell:r=>r.status}]}))
+    columns:[{title:'Correctif',cell:r=>r.name},{title:'Numéro',cell:r=>r.version},{title:'État',cell:r=>clean(r.status)?F.stateNode(r.status,'update'):''}]}))
   }});
 
  // Retrait d’une fiche disparue : copie d’abord, aperçu, nom à recopier, relecture.
@@ -202,13 +201,13 @@
    two.append(part('Ce qui est effacé',['La fiche du poste sur le serveur WAPT.','Son inventaire, ses logiciels et son historique.','Son certificat peut être révoqué par le serveur.']),
     part('Ce qui ne change pas',['Le compte du poste dans l’annuaire.','Le paquet propre au poste dans le dépôt.','Le poste lui-même. Il reviendra s’il recontacte le serveur.']));
    body.append(P.facts([...identity(h).slice(0,3),['Identifiant',h?.uuid]]),two);
-   const bar=el('div','actions'),gone=removed.get()?.tone==='ok'?'Fiche déjà retirée. Actualisez le parc.':'';
-   bar.append(P.write('1. Enregistrer la copie…','download',()=>p.act('Admin',order({op:'HostCopy'}),{prompt:'Lecture de la fiche avant copie…',after(){saved={uuid:h.uuid,at:Date.now()};p.redraw()},failed(){saved=null;p.redraw()}}),{reason:blocked()||gone}),
+   const gone=removed.get()?.tone==='ok'?'Fiche déjà retirée. Actualisez le parc.':'';
+   const actions=bar(P.write('1. Enregistrer la copie…','download',()=>p.act('Admin',order({op:'HostCopy'}),{prompt:'Lecture de la fiche avant copie…',after(){saved={uuid:h.uuid,at:Date.now()};p.redraw()},failed(){saved=null;p.redraw()}}),{reason:blocked()||gone}),
     P.write('2. Retirer la fiche…','trash',()=>p.act('Admin',order({op:'removeHost'}),{prompt:'Préparation du retrait…',after(d){saved=null;removed.done(d);p.redraw()},failed(r){if(r.effect!=='none')saved=null;removed.failed(r);p.redraw()}}),
      {reason:blocked()||gone||(ready?'':'Enregistrez d’abord la copie de cette fiche.'),cls:'danger'}));
-   if(gone){const b=button('Actualiser le parc','rotate','outline',()=>window.wxSource.hosts(()=>{},true));b.type='button';bar.append(b)}
-   if(ready)bar.append(small('Copie enregistrée à '+hour(saved.at)+'. Elle vaut dix minutes.'));
-   body.append(bar,removed.node())
+   if(gone){const b=button('Actualiser le parc','rotate','outline',()=>window.wxSource.hosts(()=>{},true));b.type='button';actions.append(b)}
+   if(ready)actions.append(small('Copie enregistrée à '+hour(saved.at)+'. Elle vaut dix minutes.'));
+   body.append(actions,removed.node())
   }});
 
  // Un nouveau relevé, ou une session fermée, change ce que ces boutons peuvent viser.

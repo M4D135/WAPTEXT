@@ -161,6 +161,9 @@
    ['TO-REMOVE',entry('À retirer','warn')],['NEED-INSTALL',entry('À installer','warn')],
    ['TO-INSTALL',entry('À installer','warn')],['UNKNOWN',entry('Inconnu','none')]
   ]),
+  // Correctifs Windows, d’après l’agent. Un correctif écarté l’est par les règles du parc.
+  update:new Map([['OK',entry('Installé','ok')],['INSTALLED',entry('Installé','ok')],['INSTALLÉE',entry('Installé','ok')],
+   ['PENDING',entry('En attente','run')],['MISSING',entry('En attente','run')],['NON-INSTALLÉE',entry('En attente','run')],['DISCARDED',entry('Écarté','off')]]),
   service:new Map([
    ['RUNNING',entry('Démarré','ok')],['STOPPED',entry('Arrêté','off')],
    ['PAUSED',entry('En pause','warn')],['START-PENDING',entry('Démarrage','run')],
@@ -170,7 +173,8 @@
  for(const code of badCodes){
   domains.host.set(code,entry('Erreur','bad'));
   domains.audit.set(code,entry('Erreur','bad'));
-  domains.package.set(code,entry('Erreur','bad'))
+  domains.package.set(code,entry('Erreur','bad'));
+  domains.update.set(code,entry('Erreur','bad'))
  }
  const reachOk=new Set(['true','1','yes','ok','reachable','connected','online','oui','joignable','en ligne']);
  const reachOff=new Set(['false','0','no','ko','disconnected','unreachable','offline','non','injoignable','hors ligne']);

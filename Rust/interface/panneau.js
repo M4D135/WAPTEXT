@@ -91,8 +91,8 @@
     const data=r.data||{},why=r.ok?text(data.error):text(r.error)||'Lecture interrompue.';
     if(why){warn(why+(p.data?' La lecture précédente reste affichée.':''));if(!asked.stopping)count(host,false);notice(why,asked.stopping?'warn':'error');return}
     put(data,host);count(host,!lost?.(data));
-    // Le résultat arrive sous la grille. Il monte tant que le technicien n’est pas allé ailleurs.
-    if(document.activeElement===h)card.scrollIntoView({block:'start'});
+    // Le résultat arrive sous la grille. S’il dépasse de l’écran, sa carte monte, sauf si le technicien est allé ailleurs.
+    if(card.offsetParent&&focusFree(card)&&card.getBoundingClientRect().bottom>$('main').getBoundingClientRect().bottom)card.scrollIntoView({block:'start'});
     // done(data) rend la phrase finale, ou [phrase, ton].
     const [said,tone]=[].concat(done?.(data)??[]);
     notice(text(data.message)||said||title+' · '+host+' · lecture terminée.',data.warning?'warn':tone||'ok')
