@@ -29,13 +29,15 @@ fn une_ecriture_demandee_pendant_une_lecture_attend_puis_vise_sa_fiche() {
     assert_eq!(ecritures().len(), 1);
 }
 
-/// La décision native manque à une lecture : même une commande d’écriture mal
-/// rangée ne pourrait rien modifier dans l’annuaire.
+/// La décision native manque à une lecture. Même une commande d’écriture oubliée
+/// dans la liste des voies, avec un aperçu prêt, ne modifie rien dans l’annuaire.
 #[test]
 fn aucune_ecriture_ne_passe_par_une_lecture_en_tache_de_fond() {
+    let camille = accueil("Camille Exemple");
     for op in crate::voies::CONFIRMATIONS {
         let mut c = Console::ouvrir();
-        c.fiche(&accueil("Camille Exemple"));
+        c.fiche(&camille);
+        c.voir(json!({"op":"prepareDirectoryEdit","field":"info","value":"Badge neuf"}));
         ecritures();
         let avant = photographie();
         // Le refus arrive en erreur, ou écrit dans la fiche. Jamais en réussite.
@@ -44,4 +46,10 @@ fn aucune_ecriture_ne_passe_par_une_lecture_en_tache_de_fond() {
         assert_eq!(photographie(), avant, "{op}");
         assert!(ecritures().is_empty(), "{op}");
     }
+    // Le même aperçu part bien par le chemin normal, avec sa confirmation.
+    let mut c = Console::ouvrir();
+    c.fiche(&camille);
+    c.voir(json!({"op":"prepareDirectoryEdit","field":"info","value":"Badge neuf"}));
+    assert_eq!(c.confirmer("directoryEdit").unwrap()["verified"], true);
+    assert_eq!(constat(&camille, "info"), ["Badge neuf"]);
 }

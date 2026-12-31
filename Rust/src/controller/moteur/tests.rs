@@ -131,6 +131,14 @@ impl Page {
         self.point();
         !self.lus.iter().any(|v| v["rid"] == rid && v["action"] != "Progress")
     }
+    /// Attendre que le fil de cette lecture ait rendu son résultat au contrôleur.
+    fn rendue(&self, rid: u64) {
+        let limite = Reel::now() + GARDE;
+        while self.arrets.table().travaux.iter().any(|(n, _)| *n == rid) {
+            assert!(Reel::now() < limite, "lecture {rid} toujours en cours");
+            std::thread::sleep(Duration::from_millis(2));
+        }
+    }
     /// Fermer la fenêtre et rendre la durée de la fermeture.
     fn fermer(mut self) -> Duration {
         let depart = Reel::now();
@@ -156,6 +164,7 @@ fn lente(barriere: &Arc<Barriere>) -> Essai {
         progress(json!({"status":format!("Lecture {nom}"),"canStop":true}));
         let sourde = nom.starts_with("sourde");
         b.passer(nom, &|| stop() && !sourde);
+        progress(json!({"status":format!("Suite {nom}"),"canStop":true}));
         assert!(!nom.starts_with("panique"), "panique voulue par l’essai");
         console.fleet = vec![json!({"essai":nom})];
         Some(if stop() {
@@ -273,6 +282,11 @@ fn un_arret_ne_vise_que_sa_lecture() {
     p.attente(4);
     p.dire(stop(2));
     assert_eq!(p.reponse(2)["error"], "Lecture interrompue.");
+    let suite = |p: &Page, nom: &str| {
+        let texte = format!("Suite {nom}");
+        p.lus.iter().any(|v| v["data"]["status"] == texte.as_str())
+    };
+    assert!(!suite(&p, "deux"), "une lecture arrêtée n’annonce plus rien");
     // La demande encore en attente ne part jamais.
     p.dire(stop(4));
     let r = p.reponse(4);
@@ -285,6 +299,7 @@ fn un_arret_ne_vise_que_sa_lecture() {
     p.lentes.ouvrir("un");
     p.lentes.ouvrir("recherche");
     assert_eq!(p.reponse(1)["data"]["nom"], "un");
+    assert!(suite(&p, "un"));
     assert_eq!(p.reponse(3)["data"]["nom"], "recherche");
     assert!(!p.lentes.parties().contains(&"suivante".into()));
     // Un arrêt reçu avant la demande la retient aussi.
@@ -948,12 +963,13 @@ mod wapt {
         assert_eq!(p.reponse(1)["data"]["stopped"], true);
         // Le serveur finit quand même par répondre.
         p.lentes.ouvrir("hosts 1");
-        p.dire(api(2, "hosts"));
+        p.rendue(1);
+        p.dire(appliquer(2, 1));
+        assert!(string(&p.reponse(2)["data"]["error"]).contains("n’est plus disponible"));
+        p.dire(api(3, "hosts"));
         p.lentes.ouvrir("hosts 2");
-        assert_eq!(p.reponse(2)["data"]["ready"], true);
-        p.dire(appliquer(3, 1));
-        assert!(string(&p.reponse(3)["data"]["error"]).contains("n’est plus disponible"));
-        p.dire(appliquer(4, 2));
+        assert_eq!(p.reponse(3)["data"]["ready"], true);
+        p.dire(appliquer(4, 3));
         assert_eq!(p.reponse(4)["data"]["hosts"][0]["name"], "PC-3");
     }
 
