@@ -36,7 +36,9 @@ async function ouvrir(t,bouton){
  await bouton.click();await t.waiting('kept');
  const q=(await t.calls('kept')).at(-1);assert.deepEqual([q.server,q.user],[SERVEUR,'technicien']);
  await t.page.evaluate(stamp=>{const q=natif.take('kept');natif.reply(q,{...natif.park(),stamp,stale:{stamp,reason:'',open:false,cause:'kept'}})},STAMP);
- await pret(t)
+ await pret(t);
+ // Le bouton a disparu avec l’offre. Le clavier repart du titre de l’écran.
+ assert.equal(await t.page.evaluate(()=>document.activeElement.id),'title')
 }
 
 async function fermer(t){
@@ -106,6 +108,8 @@ const suites={
   assert.equal(await t.status(),'Relevé gardé ouvert en consultation seule · 40 postes.');
   assert.equal(await page.locator('.kp-offer').count(),0);
   assert.match(await t.text('#barAge'),/hors session$/);assert.match(await t.text('#apiOpen'),/^Connexion WAPT/);
+  // Aucune session n’a été ouverte. La barre d’état ne parle donc pas d’une session fermée.
+  assert.equal(await t.text('#barServer'),'Serveur Non connecté');
   await t.shot('conserve-postes');await go(page,'Parc');await t.shot('conserve-parc');
   // Aucune écriture ne part de ce relevé.
   await page.locator('#dashboard tbody tr').first().click();

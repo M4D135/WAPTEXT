@@ -22,6 +22,7 @@ const bandeau=t=>t.text('#wxCoupure');
 const absent=t=>t.page.waitForFunction(()=>!document.querySelector('#wxCoupure'));
 const relire=t=>t.page.locator('#wxCoupure button').filter({hasText:'Relire'});
 const bouton=(t,nom)=>t.page.locator('#wxCoupure').getByRole('button',{name:nom,exact:true});
+const actif=t=>t.page.evaluate(()=>{const n=document.activeElement;return n===document.body?'':n.id||n.textContent.trim()});
 const etat=t=>t.page.evaluate(()=>({hosts:wxSource.current()?.hosts.length,revision:wxSource.current()?.revision,
  checked:wxPostes.checked(),query:$('machineQuery').value,rows:document.querySelectorAll('#machineTable tbody tr.cx-host').length,page:document.body.dataset.page}));
 async function preparer(t){
@@ -76,7 +77,10 @@ const suites={
   assert.equal(await relire(t).isDisabled(),true);
   assert.equal(await relire(t).getAttribute('data-why'),'Le serveur WAPT demande d’attendre.');
   const partis=(await t.calls('hosts')).length;
+  // Le décompte avance seul. Un lecteur d’écran ne relit pas la cause quatre fois par seconde.
+  await page.evaluate(()=>{window.relus=0;new MutationObserver(l=>{relus+=l.length}).observe(document.querySelector('#wxCoupure p'),{subtree:true,childList:true,characterData:true,attributes:true})});
   await page.clock.runFor(60000);assert.match(await bandeau(t),/dans 1[3-6] s\./);
+  assert.equal(await page.evaluate(()=>relus),0);
   await t.shot('coupure-attente');
   await page.clock.runFor(16000);
   assert.match(await bandeau(t),/L’attente est terminée\. Vous pouvez relire\./);
@@ -88,6 +92,30 @@ const suites={
   await go(page,'Depot');await t.click('#depotRefresh');
   await t.answer('catalog',{error:'Trop de demandes (HTTP 429).',closed:false,cause:'limited',retryAfter:30});
   assert.match(await bandeau(t),/dans (?:30|29) s\./);assert.equal(await relire(t).isDisabled(),true);
+  await t.end()
+ },
+
+ // Au clavier, Entrée sur Relire puis encore Entrée : le bouton reprend sa place après
+ // chaque échec et chaque attente, sauf si le technicien est parti ailleurs.
+ async clavier(browser){
+  const t=await start(browser,{clock:true}),{page}=t,entree=()=>page.keyboard.press('Enter');
+  await go(page,'Postes');await t.click('#machineRefresh');await t.answer('hosts',refus(...REFUS[3].toReversed()));
+  await relire(t).focus();await entree();await t.waiting('hosts');await page.clock.runFor(50);
+  assert.equal(await relire(t).isDisabled(),true);
+  await t.answer('hosts',refus('Trop de demandes (HTTP 429).','limited',5));await page.clock.runFor(50);
+  assert.equal(await relire(t).isDisabled(),true);await page.clock.runFor(6000);
+  assert.equal(await actif(t),'Relire');
+  await entree();await t.waiting('hosts');await page.clock.runFor(50);await page.locator('#machineQuery').focus();
+  await t.answer('hosts',refus(...REFUS[3].toReversed()));assert.equal(await actif(t),'machineQuery');
+  await relire(t).focus();await entree();await t.answer('hosts',{ready:true,count:40,stamp:'12/10/2026 08:31:00'});
+  await t.apply();await absent(t);assert.equal(await actif(t),'title');
+  // Une lecture ratée écrite dans un écran suit la même règle.
+  await go(page,'Requetes');await t.click('[data-query-op=report]');await page.fill('#q-argument','24');await t.click('#q-run');
+  for(const suite of ['premier','second']){
+   await t.answer('report',{error:'Le serveur WAPT ne répond pas.',closed:false,cause:'network'});
+   if(suite==='premier')await page.locator('#q-empty').getByRole('button',{name:'Relire'}).focus();
+   assert.equal(await actif(t),'Relire',suite);await entree();await t.waiting('report');await page.clock.runFor(50)
+  }
   await t.end()
  },
 
@@ -126,7 +154,7 @@ const suites={
   await t.click('#machineRefresh');await t.answer('hosts',undefined,perdue);
   await bouton(t,'Fermer le relevé').click();await absent(t);
   assert.equal((await etat(t)).hosts,undefined);assert.equal((await t.calls('ApiLogout')).length,1);
-  assert.equal(await t.status(),'Relevé fermé.');
+  assert.deepEqual([await t.status(),await actif(t)],['Relevé fermé.','title']);
   // L’historique des messages dit encore pourquoi.
   await t.click('#barBell');assert.match(await t.text('#barLog'),/Session WAPT expirée/);await t.click('#barClose');
   await t.click('#apiOpen');await t.click('#apiSaved');await page.waitForFunction(()=>wxSource.current()&&!locked());
@@ -227,6 +255,19 @@ const suites={
   await t.click('#machineRefresh');
   await t.answer('hosts',undefined,{ok:false,closed:true,next:'connect',error:EXPIREE,data:undefined});
   assert.equal((await etat(t)).hosts,undefined);assert.equal(await t.page.locator('#wxCoupure').count(),0);
+  await t.end()
+ },
+
+ // Sans session, l’en-tête garde un champ « Poste cible » lisible à toutes les largeurs.
+ async entete(browser){
+  const t=await start(browser),{page}=t;await go(page,'Postes');
+  await t.click('#machineRefresh');await t.answer('hosts',undefined,perdue);
+  for(const width of [1920,1440,1421,1420,1366,1281,1280,1024,900]){
+   await page.setViewportSize({width,height:768});
+   const large=await page.locator('#target').evaluate(n=>n.getBoundingClientRect().width);
+   assert.ok(large>=130,width+' px : '+Math.round(large));
+   if(width===1366)await t.shot('coupure-entete')
+  }
   await t.end()
  },
 
