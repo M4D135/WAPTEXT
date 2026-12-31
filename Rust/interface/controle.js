@@ -20,6 +20,8 @@
   if(!known(before)||!known(after))return before.state===after.state?null:{kind:'unsure',text:known(after)?'Lue cette fois':'Non lue cette fois'};
   const d=RANK[after.state]-RANK[before.state];
   if(d)return {kind:d<0?'better':'worse',text:(STATES[before.state]+' → '+STATES[after.state]).toLowerCase()};
+  // La latence bouge à chaque fois. L’adresse, écrite en tête, non.
+  if(after.key==='ping')return clean(before.text).split(' · ')[0]===clean(after.text).split(' · ')[0]?null:{kind:'moved',text:'Autre adresse'};
   if(after.key==='boot'){
    const a=before.values?.['démarrage'],b=after.values?.['démarrage'];
    // Windows arrondit cette date : quelques secondes d’écart ne sont pas un redémarrage.

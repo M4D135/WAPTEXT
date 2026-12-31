@@ -1,7 +1,7 @@
 ;(()=>{
  'use strict';
  // Ping continu et test de connexion d’une sélection. Les compteurs cumulent toute la mesure,
- // le dessin garde les dernières. Une perte ICMP ne prouve pas un poste éteint.
+ // le dessin garde les dernières, l’export jusqu’à vingt mille. Une perte ICMP ne prouve pas un poste éteint.
  const isNum=v=>typeof v==='number'&&Number.isFinite(v);
  const clean=v=>typeof v==='string'?v.trim():'';
  const num=n=>n.toLocaleString('fr-FR',{maximumFractionDigits:1});
@@ -11,16 +11,16 @@
  const stamp=v=>new Date(v).toLocaleDateString('fr-FR')+' '+clock(v);
  // Une mesure : heure, adresse vide si le nom n’a pas été résolu, latence nulle si rien n’a répondu.
  const outcome=m=>isNum(m.ms)?'Réponse':m.address?'Sans réponse ICMP':'Nom non résolu';
- function series(max=80){
-  let rows=[],stats=null;
-  const clear=()=>{rows=[];stats={sent:0,received:0,sum:0,min:null,max:null,steps:0,last:null,from:null,to:null}};
+ function series(max=80,keep=20000){
+  let all=[],stats=null;
+  const clear=()=>{all=[];stats={sent:0,received:0,sum:0,min:null,max:null,steps:0,last:null,from:null,to:null}};
   clear();
   return {
-   clear,get rows(){return rows},get stats(){return {...stats}},
+   clear,get rows(){return all.slice(-max)},get all(){return all},get stats(){return {...stats}},
    add(m){
     if(!isNum(m?.at))return;
     const line={at:m.at,address:clean(m.address),ms:isNum(m.ms)&&m.ms>=0?m.ms:null};
-    rows.push(line);if(rows.length>max)rows.shift();
+    all.push(line);if(all.length>keep)all.shift();
     stats.sent++;stats.from??=m.at;stats.to=m.at;
     if(line.ms===null)return;
     if(stats.received++)stats.steps+=Math.abs(line.ms-stats.last);
@@ -36,7 +36,7 @@
    'Minimum '+latency(out.min)+', moyenne '+latency(out.average)+', maximum '+latency(out.max)+', variation '+latency(out.jitter)].join('\n');
   return out
  }
- const table=s=>({columns:['Heure','Adresse','Latence (ms)','Résultat'],rows:s.rows.map(m=>[stamp(m.at),m.address,isNum(m.ms)?String(m.ms):'',outcome(m)])});
+ const table=s=>({columns:['Heure','Adresse','Latence (ms)','Résultat'],rows:s.all.map(m=>[stamp(m.at),m.address,isNum(m.ms)?String(m.ms):'',outcome(m)])});
  // Géométrie seule : la courbe s’interrompt à chaque perte, l’échelle finit sur 1, 2 ou 5.
  function chart(s,{width=640,height=140}={}){
   const rows=s.rows,known=rows.filter(m=>m.ms!==null).map(m=>m.ms),left=44,right=width-8,top=10,bottom=height-14;
@@ -56,6 +56,8 @@
   return root
  }
 
+ // Aucune des adresses trouvées n’est celle de l’inventaire : un autre poste a pu reprendre ce nom.
+ const strays=(known,found)=>{const own=clean(known).split(/[ ,;|]+/).filter(Boolean);return own.length>0&&found.length>0&&!found.some(a=>own.includes(a))};
  // Test d’une sélection : une ligne par poste. Une ligne jamais testée ne devient pas « Ne répond pas ».
  const RESULTS={ok:'Répond',silent:'Ne répond pas',name:'Nom introuvable',error:'Erreur',waiting:'Non testé',stopped:'Interrompu'};
  function batch(rows,max=100){
@@ -68,8 +70,8 @@
    set(key,v){
     const line=lines.get(clean(key).toLowerCase());
     if(!line||!Object.hasOwn(RESULTS,v?.state))return false;
-    const known=clean(line.row.ip),address=clean(v.address);
-    Object.assign(line,{state:v.state,address,ms:isNum(v.ms)?v.ms:null,detail:clean(v.detail)||(known&&address&&!known.split(/[ ,;|]+/).includes(address)?'Adresse différente de l’inventaire WAPT ('+known+')':'')});return true
+    const address=clean(v.address);
+    Object.assign(line,{state:v.state,address,ms:isNum(v.ms)?v.ms:null,detail:clean(v.detail)||(strays(line.row.ip,address?[address]:[])?'Adresse différente de l’inventaire WAPT ('+clean(line.row.ip)+')':'')});return true
    },
    stop(){for(const l of all())if(l.state==='waiting')l.state='stopped'},
    done:()=>all().filter(l=>!['waiting','stopped'].includes(l.state)).length,
@@ -77,5 +79,5 @@
    table:()=>({columns:['Poste','Nom DNS','Adresse','Latence','Résultat','Remarque'],rows:all().map(l=>[clean(l.row.name)||clean(l.row.fqdn),clean(l.row.fqdn)||'–',l.address||'–',latency(l.ms),RESULTS[l.state],l.detail])})
   }
  }
- window.wxMesures=Object.freeze({series,summary,table,chart,draw,batch,latency})
+ window.wxMesures=Object.freeze({series,summary,table,chart,draw,batch,latency,strays})
 })();

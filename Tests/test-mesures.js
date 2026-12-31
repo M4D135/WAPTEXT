@@ -4,7 +4,7 @@ process.env.TZ='Europe/Paris';
 const path=require('node:path'),assert=require('node:assert/strict');
 global.window={};
 require(path.resolve(__dirname,'../Rust/interface/mesures.js'));
-const {series,summary,table,chart,draw,batch,latency}=window.wxMesures;
+const {series,summary,table,chart,draw,batch,latency,strays}=window.wxMesures;
 const T=new Date(2026,11,30,18,24,5).getTime(),fill=(values,max)=>{const s=series(max);values.forEach((ms,i)=>s.add({at:T+i*1000,ms,address:ms===undefined?'':'10.0.0.5'}));return s};
 assert.deepEqual([undefined,null,NaN,0,.4,1,12.34].map(latency),['–','–','–','< 1 ms','< 1 ms','1 ms','12,3 ms']);
 // Compteurs, pertes, écarts entre réponses consécutives.
@@ -18,7 +18,10 @@ assert.deepEqual([summary(fill([5,5])).jitter,summary(fill([null,8,null,2])).jit
 const ignored=series();ignored.add({ms:3});ignored.add(null);assert.equal(ignored.stats.sent,0);
 // Le dessin est borné, les compteurs ne le sont pas.
 const big=fill(Array.from({length:10000},(_,i)=>i%10?i%7:null));assert.deepEqual([big.rows.length,big.rows[0].at,summary(big).sent,summary(big).lost],[80,T+9920*1000,10000,1000]);
-big.clear();assert.deepEqual([big.rows.length,summary(big).sent],[0,0]);assert.equal(fill([1,2,3],2).rows.length,2);
+// L’export garde toute la mesure, pertes comprises, jusqu’à sa propre limite.
+assert.deepEqual([table(big).rows.length,table(big).rows.filter(r=>r[3]!=='Réponse').length],[10000,1000]);
+const kept=series(2,3);[1,2,3,4].forEach((ms,i)=>kept.add({at:T+i*1000,ms,address:'10.0.0.5'}));assert.deepEqual([kept.rows.length,table(kept).rows.map(r=>r[2]),summary(kept).sent],[2,['2','3','4'],4]);
+big.clear();assert.deepEqual([big.rows.length,big.all.length,summary(big).sent],[0,0,0]);assert.equal(fill([1,2,3],2).rows.length,2);
 assert.deepEqual(table(fill([12,null,undefined])),{columns:['Heure','Adresse','Latence (ms)','Résultat'],rows:[['30/12/2026 18:24:05','10.0.0.5','12','Réponse'],['30/12/2026 18:24:06','10.0.0.5','','Sans réponse ICMP'],['30/12/2026 18:24:07','','','Nom non résolu']]});
 // Géométrie : courbe coupée à chaque perte, échelle ronde.
 const g=chart(fill([0,100,null,50,null,null,100]),{width:352,height:124});
@@ -41,5 +44,6 @@ assert.deepEqual(b.table(),{columns:['Poste','Nom DNS','Adresse','Latence','Rés
 // Un poste peut avoir plusieurs adresses connues de WAPT. Répondre sur l’une d’elles n’est pas un écart.
 const many=batch([pc(7,{ip:'10.0.0.7, 192.0.2.7'})]);many.set('u-7',{state:'ok',address:'192.0.2.7',ms:3});assert.equal(many.table().rows[0][5],'');
 many.set('u-7',{state:'ok',address:'192.0.2.70',ms:3});assert.equal(many.table().rows[0][5],'Adresse différente de l’inventaire WAPT (10.0.0.7, 192.0.2.7)');
+assert.deepEqual([['10.0.0.7, 192.0.2.7',['2001:db8::7','192.0.2.7']],['10.0.0.7',['192.0.2.7']],['',['192.0.2.7']],['10.0.0.7',[]],[null,['192.0.2.7']]].map(([known,found])=>strays(known,found)),[false,true,false,false,false]);
 assert.equal(b.done(),4);const crowd=n=>Array.from({length:n},(_,i)=>pc(i));assert.equal(batch(crowd(100)).keys.length,100);assert.throws(()=>batch(crowd(101)),/Cent postes au plus\. 101 sont sélectionnés/);assert.equal(batch(null).keys.length,0);
 console.log('Mesures OK · compteurs, pertes, courbe, tableau et test de cent postes')

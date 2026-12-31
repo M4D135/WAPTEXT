@@ -30,7 +30,11 @@ impl Queries {
         let uid = text(&row["uuid"]);
         let known = self.by_id.get(&identity::key(&uid)).cloned().flatten();
         let name = known.unwrap_or_else(|| short(&pick(row, &["host_info.computer_name", "host_info.computer_fqdn"])).to_owned());
-        (!name.is_empty() && name.len() <= 255 && !name.chars().any(char::is_control)).then(|| json!(name))
+        if name.is_empty() || name.len() > 255 || name.chars().any(char::is_control) {
+            // Un relais sans nom lisible compte encore : la liste vide voudrait dire « aucun relais ».
+            return (!uid.is_empty()).then(|| json!("un relais sans nom"));
+        }
+        Some(json!(name))
     }
     pub(super) fn wake(&self, reader: &mut Reader<'_>, uid: &str) -> Data {
         let mut out = json!({"uuid":uid});
@@ -74,7 +78,7 @@ mod tests {
         let list = if path.starts_with(WAKE) {
             json!({"192.0.2.255":["02:00:00:00:00:01", "x", 4],"ailleurs":["02:00:00:00:00:02"],"198.51.100.255":[]})
         } else {
-            json!([{"uuid":B,"host_info":{"computer_name":"AUTRE-NOM"}}, {"uuid":"inconnu","host_info":{"computer_fqdn":"PC-Z.wxdemo.local"}}, {"uuid":"","host_info":{}}])
+            json!([{"uuid":B,"host_info":{"computer_name":"AUTRE-NOM"}}, {"uuid":"inconnu","host_info":{"computer_fqdn":"PC-Z.wxdemo.local"}}, {"uuid":"","host_info":{}}, {"uuid":"autre","host_info":null}])
         };
         (200, json!({"success":true,"result":list}))
     }
@@ -85,7 +89,7 @@ mod tests {
         let out = out.unwrap();
         assert_eq!(seen, [format!("{WAKE}?uuids={A}"), RELAYS.to_owned()]);
         assert_eq!(out["broadcast"], json!({"192.0.2.255":["02:00:00:00:00:01"]}));
-        assert_eq!(out["relays"], json!(["PC-B", "PC-Z"]));
+        assert_eq!(out["relays"], json!(["PC-B", "PC-Z", "un relais sans nom"]));
         assert!(out.get("broadcastError").is_none() && out.get("relaysError").is_none());
         // Un compte sans droit sur les relais lit encore les adresses. Vide et refusé restent deux réponses.
         for code in [403, 404] {
