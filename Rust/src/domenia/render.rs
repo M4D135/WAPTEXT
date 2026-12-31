@@ -1050,20 +1050,29 @@ impl State {
         out.push_str("</dl>");
         warn(out, field(row, "localWarning"));
         // La page y ajoute la note gardée sur ce PC, si elle existe. Un ordinateur reconnu sans
-        // ambiguïté dans WAPT partage la note de sa fiche de poste.
+        // ambiguïté dans WAPT partage la note de sa fiche de poste. « also » retrouve celle prise
+        // avant ce lien.
         if matches!(field(row, "kind"), "user" | "computer") {
-            let mut noted = (field(row, "kind"), field(row, "id"));
-            if noted.0 == "computer" {
-                if let [i] = index.link(row).indices[..] {
-                    noted = ("host", field(&index.hosts[i], "uuid"));
+            let own = format!("{}:{}", field(row, "kind"), field(row, "id"));
+            let host = match index.link(row).indices[..] {
+                [i] if field(row, "kind") == "computer" => {
+                    Some(format!("host:{}", field(&index.hosts[i], "uuid")))
                 }
-            }
-            let _ = write!(
-                out,
-                r#"<div class="actions"><button class="outline" data-view="Traiter" data-key="{}:{}">Note et rappel…</button></div>"#,
-                noted.0,
-                e(noted.1)
-            );
+                _ => None,
+            };
+            let _ = match host {
+                Some(host) => write!(
+                    out,
+                    r#"<div class="actions"><button class="outline" data-view="Traiter" data-key="{}" data-also="{}">Note et rappel…</button></div>"#,
+                    e(&host),
+                    e(&own)
+                ),
+                None => write!(
+                    out,
+                    r#"<div class="actions"><button class="outline" data-view="Traiter" data-key="{}">Note et rappel…</button></div>"#,
+                    e(&own)
+                ),
+            };
         }
         if detail {
             access::field_rights(out, row);

@@ -214,7 +214,7 @@
  function facts(data){
   const blocks=[],rows=(Array.isArray(data?.changes)?data.changes:[]).filter(r=>['label','before','after'].every(k=>clean(r?.[k])));
   if(rows.length){
-   const table=el('table','wx-changes'),head=el('tr'),body=el('tbody'),top=el('thead');
+   const table=el('table','wx-changes'),head=el('tr'),body=el('tbody'),top=el('thead');table.setAttribute('aria-label','Ce qui change');
    const cell=(tag,text,scope)=>{const node=el(tag,'',text);if(scope)node.scope=scope;return node};
    head.append(...['Élément','Avant','Après'].map(text=>cell('th',text,'col')));top.append(head);
    body.append(...rows.map(r=>{const line=el('tr');line.append(cell('th',r.label,'row'),cell('td',r.before),cell('td',r.after));return line}));

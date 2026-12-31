@@ -1724,7 +1724,7 @@ const studioView=(()=>{
  const sections=all('[data-studio]'),root=()=>$(page)?.querySelector('[data-studio]');
  const snapshot=()=>window.wxSource?.current?.(),revision=()=>snapshot()?.revision??0;
  const allow='svg g title rect text circle line path polyline polygon section div span p small h2 h3 h4 dl dt dd i b strong form input textarea option select label button meter progress code pre details summary br table caption thead tbody tr th td ul li ol time data'.toUpperCase().split(' ');
- const attrs=new Set('role tabindex viewBox width height x y x1 y1 x2 y2 cx cy r rx fill fill-rule stroke stroke-width stroke-dasharray opacity text-anchor font-size font-weight d points class title type name value autocomplete placeholder checked disabled readonly maxlength minlength spellcheck inputmode rows cols min max selected scope open aria-label aria-pressed aria-current data-op data-key data-host data-view data-site data-rename data-object required colspan datetime'.split(' '));
+ const attrs=new Set('role tabindex viewBox width height x y x1 y1 x2 y2 cx cy r rx fill fill-rule stroke stroke-width stroke-dasharray opacity text-anchor font-size font-weight d points class title type name value autocomplete placeholder checked disabled readonly maxlength minlength spellcheck inputmode rows cols min max selected scope open aria-label aria-pressed aria-current data-op data-key data-host data-view data-site data-rename data-object data-also required colspan datetime'.split(' '));
  const geoAttributes=new Set(['data-terrain','data-atlas','data-map-pin','data-map-tool','data-map-tip']);
  const comparePlaces=new Intl.Collator('fr',{numeric:true,sensitivity:'base'}).compare;
  let placeColumn=-1,placeOrder=1;
@@ -3162,7 +3162,8 @@ $('stop').onclick=()=>{
  catch{$('stop').disabled=false;notice('Impossible de demander l’arrêt.','error')}
 };
 $('target').addEventListener('input',()=>{notice();updateTarget()});
-$('target').addEventListener('keydown',e=>{if(e.key==='Enter'&&pc()&&page==='Accueil')send('Network')});
+// Le résultat s’affiche dans le résumé. Sur un autre onglet, Entrée ne lance pas une lecture invisible.
+$('target').addEventListener('keydown',e=>{if(e.key==='Enter'&&pc()&&page==='Accueil'&&!$('fcResume').hidden)send('Network')});
 $('follow').onchange=()=>hide('followHelp',!check('follow'));
 $('raw').oninput=scheduleConvert;
 for(const id of ['detect','dedupe','short','upper','sort'])$(id).onchange=scheduleConvert;

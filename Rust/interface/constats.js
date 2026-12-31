@@ -24,12 +24,13 @@
  const system=drives=>(Array.isArray(drives)?drives:[]).find(d=>d?.system===true)||(Array.isArray(drives)?drives:[]).find(d=>/^c:?$/i.test(clean(d?.name)))||null;
 
  // Correctifs lus pour un poste, comptés par état. Un code non reconnu reste inconnu, jamais installé.
- // WAPT ne dit pas si un redémarrage est attendu : la réponse reste vide.
+ // WAPT ne dit pas si un redémarrage est attendu : la réponse reste vide. « total » distingue une liste
+ // vide, où WAPT n’a rien communiqué, d’une liste sans rien en attente.
  const patches={installed:['installee','installe','installed','ok','1','true'],pending:['non installee','not installed','missing','pending','available','downloaded','en attente','absente','to-install','running','installing'],
   error:lists.bad,discarded:['discarded','refused','forbidden','hidden','ecartee']};
  const patch=v=>{const s=fold(v).replace(/_/g,'-');return Object.keys(patches).find(k=>patches[k].includes(s))||'unknown'};
  function updates(rows){
-  const got={pending:0,installed:0,unknown:0,error:0,discarded:0,reboot:null};
+  const got={total:rows.length,pending:0,installed:0,unknown:0,error:0,discarded:0,reboot:null};
   for(const row of rows)got[patch(row?.status)]++;
   return got
  }
@@ -80,9 +81,11 @@
   else if(audit==='ok')add('audit','Audit','ok','Conforme',wapt);
   else add('audit','Audit','unknown',clean(h.audit)?'Code non reconnu : '+clean(h.audit):'Aucun audit reçu',wapt,null,packs,false);
 
-  if(inventory===null)add('inventory','Inventaire','unknown','Jamais reçu',wapt,null,look);
-  else if(seen!==null&&seen<=DAY&&now-inventory>DAY)add('inventory','Inventaire','warn','Contact récent, inventaire '+when(now,inventory).replace('il y a ','vieux de '),wapt,inventory,look);
-  else add('inventory','Inventaire','ok',when(now,inventory),wapt,inventory);
+  // Un poste qui a parlé depuis aurait dû renvoyer son inventaire. Sinon l’inventaire a l’âge du contact.
+  if(inventory===null)add('inventory','Inventaire','unknown','Date inconnue',wapt,null,look);
+  else if(ahead(inventory))add('inventory','Inventaire','warn','Date dans le futur',wapt,inventory,look);
+  else if(contact!==null&&!ahead(contact)&&contact-inventory>DAY)add('inventory','Inventaire','warn','Contact '+(seen<=DAY?'récent':'plus récent')+', inventaire '+when(now,inventory).replace('il y a ','vieux de '),wapt,inventory,look);
+  else add('inventory','Inventaire',now-inventory<=DAY?'ok':'info',when(now,inventory),wapt,inventory);
 
   const cmp=order(h.version,reference);
   if(cmp===null)add('agent','Agent WAPT','unknown',clean(h.version)||'Version inconnue',wapt,null,null,!clean(h.version)||!!clean(reference));
@@ -101,7 +104,8 @@
   else if(ahead(boot))add('boot','Redémarrage','warn','Date dans le futur',wide,boot,look);
   else add('boot','Redémarrage',now-boot>30*DAY?'warn':'ok','Dernier démarrage '+when(now,boot),wide,boot,now-boot>30*DAY?restart:null);
 
-  if(updates&&Number.isFinite(updates.pending)){
+  if(updates?.total===0)add('updates','Correctifs Windows','unknown','Aucun correctif communiqué par WAPT',wu,time(updates.at),go('Ouvrir Windows Update','updates'),false);
+  else if(updates&&Number.isFinite(updates.pending)){
    // Un correctif au code inconnu empêche de dire qu’il n’en reste aucun.
    const failed=updates.error||0,odd=updates.unknown||0,more=[failed&&failed+' en erreur',odd&&several(odd,'état')+(odd<2?' inconnu':' inconnus')].filter(Boolean);
    add('updates','Correctifs Windows',failed||updates.pending>0?'warn':odd?'unknown':'ok',[updates.pending>0?several(updates.pending,'correctif')+' en attente':failed||odd?'':'Aucun en attente',...more].filter(Boolean).join(', '),wu,time(updates.at),failed||odd||updates.pending>0?go('Ouvrir Windows Update','updates'):null,false)
