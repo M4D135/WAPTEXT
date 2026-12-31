@@ -274,7 +274,7 @@
  function drawQueue(metrics,data,h){
   const w=data.tree?.wapt||{};
   const number=key=>Number.isSafeInteger(w[key])&&w[key]>=0?w[key]:'Inconnu';
-  metrics.replaceChildren(tile('Dernier contact',date(w.last_seen_on||data.contact||h.contact)),tile('Inventaire',date(data.inventory||h.inventory)),tile('État WAPT',w.host_status||h.status),
+  metrics.replaceChildren(tile('Dernier contact',date(w.last_seen_on||data.contact||h.contact)),tile('Inventaire',date(data.inventory||h.inventory)),tile('État WAPT',window.wxFormat.state(w.host_status||h.status,'host').text),
    tile('Âge du relevé de file',span(data.queue?.ageSeconds)),tile('Erreurs',number('errors_count')),tile('Tâches en cours',number('running_tasks_count')),
    tile('À installer',w.pending_install_complete===true?number('pending_install_count'):'Inconnu'),
    tile('À mettre à jour',number('pending_upgrade_count')),tile('À retirer',number('pending_remove_count')));
