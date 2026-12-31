@@ -343,9 +343,9 @@ impl State {
                         } else {
                             name.clone()
                         },
-                        site.unwrap_or("–").into(),
-                        prefix.map(|p| &p[9..]).unwrap_or("–").into(),
-                        model::observed_site(h).unwrap_or("–").to_ascii_uppercase(),
+                        site.unwrap_or("—").into(),
+                        prefix.map(|p| &p[9..]).unwrap_or("—").into(),
+                        model::observed_site(h).unwrap_or("—").to_ascii_uppercase(),
                         detail.into(),
                     ];
                     if matches(&cells) {

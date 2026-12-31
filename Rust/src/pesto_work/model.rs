@@ -440,8 +440,8 @@ impl Row {
         match &self.intent {
             Intent::Rename(n) => n.clone(),
             Intent::Move(s) => format!("Site {s}"),
-            Intent::Issue(_) => self.rejected.clone().unwrap_or_else(|| "–".into()),
-            Intent::Same => "–".into(),
+            Intent::Issue(_) => self.rejected.clone().unwrap_or_else(|| "—".into()),
+            Intent::Same => "—".into(),
         }
     }
     pub(super) fn observe(&self, inventory: &Inventory, hosts: &[Value]) -> Observation {

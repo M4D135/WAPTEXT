@@ -65,6 +65,8 @@ fn bounded_page_filter_export_and_refresh_keep_guids_only() {
     local(&mut s, json!({"op":"adPick","key":"41"})).unwrap();
     let filtered = local(&mut s, json!({"op":"filter","filter":"exemple-041"})).unwrap();
     assert!(field(&filtered, "html").contains("40 hors filtre"));
+    // Un objet lu mais écarté par le filtre ne se coche pas.
+    assert!(local(&mut s, json!({"op":"adPick","key":"+0"})).is_err());
     assert!(field(&run(&mut s, "adSaveSelection"), "export").contains("exemple-023"));
     assert!(!field(&run(&mut s, "saveList"), "export").contains("exemple-023"));
     run(&mut s, "filter");
