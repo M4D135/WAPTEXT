@@ -33,7 +33,7 @@
   '.tw-pager{display:flex;flex-wrap:wrap;align-items:center;gap:7px;font-size:12px;color:var(--secondary)}.tw-pager select{width:auto}.tw-pager input{width:63px;text-align:center}.tw-pager [data-step="-1"] svg{transform:rotate(180deg)}',
   '.tw-columns{display:grid;gap:9px;font-size:13px}.tw-columns ol{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(235px,1fr));gap:3px 12px}.tw-columns li{display:flex;align-items:center;gap:6px;min-width:0}',
   '.tw-columns li label{flex:1;min-width:0;display:flex;gap:7px;align-items:center}.tw-columns li label span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tw-columns li button{min-height:24px;padding:1px 7px;font-size:12px}',
-  '.tw-tools [hidden]{display:none!important}.tw-tools{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:12px;color:var(--secondary)}.tw-tools>[role=status]{margin-right:auto;font-variant-numeric:tabular-nums}.tw-tools button{min-height:28px;padding:3px 10px;font-size:12px}.tw-tools>.tw-columns{flex-basis:100%;padding:9px 11px;border:1px solid var(--line);border-radius:9px}',
+  '.tw-list{display:grid;gap:8px;min-width:0}.tw-tools [hidden]{display:none!important}.tw-tools{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:12px;color:var(--secondary)}.tw-tools input[type=search]{flex:1 1 190px;max-width:340px;min-height:30px;font-size:12px;padding:5px 9px}.tw-tools>[role=status]{margin-right:auto;font-variant-numeric:tabular-nums}.tw-tools button{min-height:28px;padding:3px 10px;font-size:12px}.tw-tools>.tw-columns{flex-basis:100%;padding:9px 11px;border:1px solid var(--line);border-radius:9px}',
   '.tw .tw-funnel{flex:none;width:22px;min-height:22px;padding:0;border:0;background:none;box-shadow:none;color:var(--secondary);opacity:.65}.tw .tw-funnel svg{width:12px;height:12px}.tw .tw-funnel:is(:hover,:focus-visible,[aria-pressed=true]){opacity:1}.tw .tw-funnel[aria-pressed=true]{color:var(--wx-accent,#2767ed);background:var(--wx-soft);border-radius:6px}',
   '#wxTableFilter{width:min(430px,calc(100vw - 24px))}#wxTableFilter .tw-values{max-height:min(38vh,300px);overflow:auto;border:1px solid var(--line);border-radius:9px;padding:3px;scrollbar-width:thin}#wxTableFilter .tw-values label{display:flex;align-items:center;gap:9px;padding:5px 8px;border-radius:6px;font-size:13px;cursor:pointer}#wxTableFilter .tw-values label:hover{background:var(--wx-hover,#eaf2ff)}#wxTableFilter .tw-values span{flex:1;min-width:0;overflow-wrap:anywhere}#wxTableFilter .tw-values small{color:var(--secondary)}',
   // Une vue de Rust garde ses cellules : boutons, dates et formulaires passent à la ligne au lieu d’être coupés.
@@ -96,6 +96,7 @@
   if(!pen)return text.length*6.6;
   pen.font=font;return pen.measureText(text).width
  }
+ const layoutSort=l=>l&&l.sort;
  function create(o){
   const whole=o.line?Infinity:WHOLE,id=o.id||'wxTable',columns=new Map(o.columns.map(c=>[c.key,c]));
   // Une colonne « only » n’existe que dans certaines vues. Elle suit les colonnes figées et ne s’enregistre pas.
@@ -127,7 +128,7 @@
   let layout=normal(o.layout||o.remember&&saved[id]),own=null,data=[],base=[],view=[],entries=[],page=1,active=-1,anchor=null,rowHeight=30;
   let shown={a:0,b:0,from:0},drawn=new Map(),auto=new Map(),ranks=new Map(),closed=new Set(),frame=0,sized=new Map(),room=0;
   // natural : l’ordre reçu tient tant que personne n’a trié.
-  let sorted=!o.natural;
+  let sorted=!o.natural||!!layoutSort(o.layout||o.remember&&saved[id]);
   const root=node('div','tw'),holder=name(node('div','tw-holder'),'Holder'),table=name(node('table'),'Table');
   const cols=node('colgroup'),thead=node('thead'),head=node('tr'),body=node('tbody'),empty=node('div','tw-empty');
   const spaceTop=node('tr','tw-space'),spaceEnd=node('tr','tw-space');
@@ -146,6 +147,7 @@
   const save=()=>{
    const clean=structuredClone(own||layout);
    if(!keys.includes(clean.sort.key))clean.sort=normal({...clean,sort:null}).sort;
+   if(!sorted)delete clean.sort;
    if(o.remember)remember(id,clean);
    o.onLayout?.(clean)
   };
@@ -168,13 +170,21 @@
    ranks.set(c.key,map);return map
   }
   // Filtres de colonnes : ils s’ajoutent au résultat que l’écran a préparé et ne sortent jamais de lui.
-  const filters=new Map();
+  const filters=new Map(),known=new Map();let needle='';
   // shown : ce que l’écran affiche quand la copie garde la valeur reçue.
   const seen=(c,r)=>c.shown?c.shown(r)||'':text(c,r);
   const passes=(f,t)=>(!f.values||f.values.includes(t))&&(!f.text||fold(t).includes(f.text));
+  // Tout ce que dit une ligne, mot affiché et valeur reçue, colonnes masquées comprises.
+  const allOf=r=>{
+   let t=known.get(r);
+   if(t===undefined)known.set(r,t=fold([...columns.values()].filter(c=>!c.act).map(c=>text(c,r)+' '+seen(c,r)).join(' ')));
+   return t
+  };
   const sift=skip=>{
    const list=[...filters].filter(([k])=>k!==skip&&usable(k)).map(([k,f])=>[columns.get(k),{...f,text:fold(f.text)}]);
-   return list.length?base.filter(r=>list.every(([c,f])=>passes(f,seen(c,r)))):[...base]
+   const terms=fold(needle).split(/\s+/).filter(Boolean);
+   if(!list.length&&!terms.length)return [...base];
+   return base.filter(r=>list.every(([c,f])=>passes(f,seen(c,r)))&&terms.every(t=>allOf(r).includes(t)))
   };
   function narrow(){view=sift();page=1;holder.scrollTop=0;active=-1;anchor=null;refill()}
   function askFilter(c){
@@ -541,7 +551,8 @@
    // keep : le même écran relu. La page et la hauteur restent où elles étaient.
    setData(rows,{view:shown=rows,keep=false}={}){
     const top=holder.scrollTop;
-    if(!keep)filters.clear();
+    if(!keep){filters.clear();needle=''}
+    known.clear();
     data=[...rows];base=[...shown];ranks.clear();view=sift();auto.clear();anchor=null;active=-1;
     if(!keep){closed.clear();page=1;holder.scrollTop=0}
     refill();
@@ -550,13 +561,13 @@
    // Résultat d’un filtre sur le même jeu : le tri se réapplique sans recalcul.
    setView(rows,{keep=false}={}){base=[...rows];view=sift();anchor=null;if(!keep){page=1;holder.scrollTop=0;active=-1}refill()},
    // Des valeurs ont changé dans les mêmes objets.
-   update(){ranks.clear();auto.clear();view=sift();refill()},
+   update(){ranks.clear();known.clear();auto.clear();view=sift();refill()},
    refresh:marks,
    sort(key,order=1){
     if(!columns.has(key))return;
     sorted=true;layout.sort={key,order:order===-1?-1:1};page=1;holder.scrollTop=0;refill();save();o.onSort?.(key,layout.sort.order)
    },
-   setLayout(next,quiet=false){layout=normal(next);page=1;refill();if(!quiet)save();shape()},
+   setLayout(next,quiet=false){if(o.natural&&quiet)sorted=!!layoutSort(next);layout=normal(next);page=1;refill();if(!quiet)save();shape()},
    resetLayout(){api.setLayout({size:layout.size,aside:layout.aside})},
    // Une vue prête ses colonnes le temps d’être affichée. Ce qu’on y règle ne remplace pas celles de l’utilisateur,
    // que lend(null) rend telles quelles.
@@ -612,18 +623,22 @@
     if(list.length)window.send?.('Copy',{text:api.text(list)},{direct:true,reply:r=>window.notice?.(r.ok?lines(list.length)+(list.length>1?' copiées':' copiée')+' avec les colonnes affichées.':r.error,r.ok?'ok':'error')})
    },
    // Barre commune : le compte, les filtres, les colonnes, la copie et l’export.
-   tools({count}={}){
+   tools({count,search}={}){
     const bar=node('div','tw-tools'),say=node('span'),panel=api.columnPanel();say.setAttribute('role','status');panel.hidden=true;
     const act=(label,suffix,run,cls='outline')=>{const b=name(node('button',cls,label),suffix);b.type='button';b.setAttribute('aria-label',label+' · '+o.label);b.onclick=()=>{if(!busy())run()};return b};
-    const clear=act('Effacer les filtres','Clear',()=>{filters.clear();narrow();holder.focus({preventScroll:true})},'link');
+    const clear=act('Effacer les filtres','Clear',()=>{filters.clear();if(field)needle='';narrow();holder.focus({preventScroll:true})},'link');
     const setup=act('Colonnes','Setup',()=>{panel.hidden=!panel.hidden;setup.setAttribute('aria-expanded',String(!panel.hidden))});
     setup.setAttribute('aria-expanded','false');setup.setAttribute('aria-controls',panel.id);
     const copy=act('Copier','Copy',()=>api.copy(api.lines())),csv=act('Enregistrer en CSV…','Csv',()=>{if(window.wxFeatures?.can('tableExport')!==false)window.send?.('ExportTable',api.matrix(api.lines()))});
     csv.classList.add('tw-export');
+    const field=search?name(node('input'),'Search'):null;
+    if(field){field.type='search';field.placeholder=search===true?'Rechercher dans toutes les colonnes…':search;field.setAttribute('aria-label','Rechercher · '+o.label);field.oninput=()=>{needle=field.value;narrow()}}
     const update=()=>{
+     if(field&&field.value!==needle)field.value=needle;
      say.textContent=count?.(view.length,data.length)??(view.length===data.length?lines(data.length):num(view.length)+' sur '+lines(data.length));
-     clear.hidden=!filters.size;copy.disabled=csv.disabled=!view.length;bar.hidden=!data.length
+     clear.hidden=!filters.size&&!(field&&needle);copy.disabled=csv.disabled=!view.length;bar.hidden=!data.length
     };
+    if(field)bar.append(field);
     bar.append(say,clear,setup,copy,csv,panel);pagers.push(update);update();return bar
    },
    pager(){
@@ -662,6 +677,14 @@
   };
   if(o.remember)kept.set(id,api);
   refill();ready=true;return api
+ }
+
+ // Une liste courte ou de passage : recherche, barre commune et tableau. Ses colonnes tiennent le temps de la séance.
+ let made=0;const seance=new Map();
+ function list({rows,search=true,controls=[],...o}){
+  const grid=create({id:'wxListe'+(++made),filter:true,natural:true,layout:seance.get(o.label),onLayout:l=>seance.set(o.label,l),empty:()=>rows.length?'Aucune ligne ne correspond aux filtres.':'Aucune donnée disponible.',...o});
+  const root=node('div','tw-list'),bar=grid.tools({search});bar.prepend(...controls);root.append(bar,grid.root);grid.setData(rows);
+  return {root,grid}
  }
 
  // Une vue rendue par Rust. Ses lignes et ses cellules d’origine restent dans la page, avec leurs clés, leurs boutons
@@ -714,5 +737,5 @@
   state();for(const e of ['click','keyup','scroll','change'])grid.root.addEventListener(e,()=>setTimeout(()=>{if(grid.root.isConnected)state()}),{capture:true,passive:true});
   return grid
  }
- window.wxTableau=Object.freeze({create,adopt})
+ window.wxTableau=Object.freeze({create,list,adopt})
 })();

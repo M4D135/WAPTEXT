@@ -103,7 +103,7 @@ try{
  for(const id of ['hostSoftware','hostUpdates']){await click('#'+id);await ready();assert.equal(await page.locator('#pkgRows strong').count(),2)}
  await nav('Serveur');await click('#sv-load');await ready();
  await nav('Depot');await click('#depotRefresh');await ready();await screen('Depot');
- await click('.dp-list button');await ready();assert.equal(await page.inputValue('#q-argument'),'exemple-bureautique');
+ await click('#depotTable tbody button');await ready();assert.equal(await page.inputValue('#q-argument'),'exemple-bureautique');
  await click('[data-query-op=report]');await page.selectOption('#repSelect','24');await click('#q-run');await ready();
  assert.equal(await page.locator('#q-chart .wx-graph').count(),0);
  await click('[data-chart-type=line]');await screen('Rapport');await click('#q-pin');await click('#pinSave');await ready();

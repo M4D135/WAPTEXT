@@ -27,7 +27,7 @@
  '#imaging .pa-flow select{max-width:100%;text-overflow:ellipsis}',
  '#imaging .pa-metric{background:#ffffffdb;box-shadow:0 2px 6px #0e345408}',
  '#imaging-confirm{width:min(730px,calc(100vw - 28px))}',
- '#imaging-confirm .pa-holder{max-height:24vh}#imaging-confirm .actions{justify-content:flex-end}',
+ '#imaging-confirm{--tw-height:24vh}#imaging-confirm .actions{justify-content:flex-end}',
  '#imaging-confirm code{font:700 15px Consolas,monospace;color:#882b40;letter-spacing:.03em}',
  '#imaging-confirm .im-ask{background:#fff5ee;color:#804222;border:1px solid #f8d4b8;border-radius:11px;padding:12px;line-height:1.6}',
  '#imaging-confirm .dialog-content{gap:13px}#imaging-confirm h2{font-size:19px}',
@@ -98,41 +98,14 @@
   cancel.dataset.why=n?why||'Aucun de ces postes n’attend une réinstallation.':''
  }
  function grid(rows){
-  const query=input('Filtrer les postes WADS');query.type='search';query.placeholder='Nom, UUID, MAC, configuration…';
-  const filter=el('select');filter.setAttribute('aria-label','État WADS');filter.add(new Option('Tous les états',''));
-  for(const [k,[label]] of Object.entries(labels))if(rows.some(r=>r.state===k))filter.add(new Option(label,k));
-  const table=el('table');table.setAttribute('aria-label','Vérification des postes WADS');
-  const header=el('thead'),titles=el('tr'),body=el('tbody');
-  for(const s of ['Poste','MAC de démarrage','État WADS','Configuration ou contrôle']){const th=el('th','',s);th.scope='col';titles.append(th)}
-  header.append(titles);table.append(header,body);
-  const holder=box('pa-holder',table);holder.tabIndex=0;
-  let page=1;
-  const count=el('small'),prev=btn('Précédent','',()=>draw(page-1)),next=btn('Suivant','',()=>draw(page+1));
-  const pageInfo=el('small'),bar=box('actions pa-pages',prev,pageInfo,next);
-  const byId=new Map(targets().map(t=>[String(t.uuid).toLowerCase(),t.name]));
-  const data=rows.map(r=>{
-   const name=r.name||byId.get(r.uuid)||'Sans nom';
-   return {r,name,search:[name,r.uuid,r.mac,r.config,r.detail].join(' ').toLowerCase()}
-  });
-  function draw(n){
-   const q=query.value.trim().toLowerCase();
-   const filtered=data.filter(x=>(!filter.value||x.r.state===filter.value)&&x.search.includes(q));
-   const pages=Math.max(1,Math.ceil(filtered.length/40));
-   page=Math.min(pages,Math.max(1,n));
-   count.textContent=fmt(filtered.length)+' / '+fmt(data.length);bar.hidden=pages<=1;
-   prev.disabled=page===1;next.disabled=page===pages;pageInfo.textContent='Page '+page+' sur '+pages;
-   const fragment=document.createDocumentFragment();
-   for(const {r,name} of filtered.slice(40*(page-1),40*page)){
-    const row=el('tr'),cell=el('td'),state=el('td');
-    const [label,cls]=labels[r.state]||labels.unknown;
-    state.append(el('span','tag '+cls,label));
-    cell.append(el('strong','',name),el('div','small',r.uuid));cell.title=r.uuid;
-    row.append(cell,el('td','mono',r.mac||'–'),state,el('td','',r.detail||r.config||'–'));fragment.append(row)
-   }
-   holder.hidden=!filtered.length;body.replaceChildren(fragment);holder.scrollTop=0
-  }
-  query.oninput=filter.onchange=()=>draw(1);draw(1);
-  return box('pa-list',box('pa-filter',query,filter,count),holder,bar)
+  const byId=new Map(targets().map(t=>[String(t.uuid).toLowerCase(),t.name])),state=r=>labels[r.state]||labels.unknown;
+  return window.wxTableau.list({label:'Vérification des postes WADS',rows:rows.map(r=>({...r,name:r.name||byId.get(r.uuid)||'Sans nom'})),columns:[
+   {key:'name',title:'Poste',pinned:true,value:r=>r.name,cell(r,td){td.title=r.uuid;td.append(el('strong','',r.name))}},
+   {key:'mac',title:'MAC de démarrage',value:r=>r.mac},
+   {key:'state',title:'État WADS',value:r=>state(r)[0],cell(r,td){const [label,cls]=state(r);td.append(el('span','tag '+cls,label))}},
+   {key:'detail',title:'Configuration ou contrôle',value:r=>r.detail||r.config},
+   {key:'uuid',title:'UUID',value:r=>r.uuid}
+  ]}).root
  }
  function show(rows){
   current=rows;results.replaceChildren();results.hidden=!rows?.length;

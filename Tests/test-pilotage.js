@@ -120,9 +120,9 @@ const mock=()=>{
  await change(1999);assert.ok(!await visible('#deploy-confirm'));assert.equal((await last())[0],'Deploy');
  await change(2000);await click('#deploy-prepare');await page.fill('#deploy-number','2000');await click('#deploy-send');
  assert.deepEqual(await last(),['DeployConfirm',{token:'token',answer:'Déployer le paquet demandé sur 2000 postes ?'}]);
- const results=page.locator('#deploiement .pa-holder tbody tr');
- assert.equal(await results.count(),50);
- await page.selectOption('#deploiement select','unknown');assert.equal(await results.count(),1);
+ const results=page.locator('#deploiement .tw tbody'),total=()=>page.locator('#deploiement .tw table').getAttribute('aria-rowcount');
+ assert.equal(await total(),'2001');assert(await results.locator('tr').count()<60);
+ await page.selectOption('#deploiement .tw-tools select','unknown');assert.equal(await total(),'2');assert.equal(await results.locator('tr').count(),1);
  assert.notEqual(await page.locator('#footer').getAttribute('data-kind'),'ok','Pied de page vert avec une demande sans confirmation');
  // Une demande déjà acceptée ne repart jamais sans avertissement.
  await click('#deploy-prepare');

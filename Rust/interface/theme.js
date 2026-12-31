@@ -54,7 +54,7 @@
  & :is(header,footer){background:#111e33f0;border-color:var(--line)}
  & .brand{border-color:var(--line)}
  & :is(.brand strong,h1,.page-head h2,#accountBtn){color:var(--ink)}
- & :is(nav,main,.wc-legend,.db-table,.pc-holder,.pa-holder,.q-wrap,dialog,#quickRows,#pkgRows,#fleetScroll){scrollbar-color:#49617f transparent}
+ & :is(nav,main,.wc-legend,.db-table,.pc-holder,.tw-holder,dialog,#quickRows,#fleetScroll){scrollbar-color:#49617f transparent}
  & nav::-webkit-scrollbar-thumb{background:#49617f}
  & nav h2{color:#97afd0}
  @media(max-width:1010px){& nav h2{background:var(--line)}}
@@ -127,7 +127,7 @@
  & :is(#dashboard .db-banner,#machines .pc-banner,#queries .q-head,#serverDesk .sv-banner,.pa-admin .pa-hero){
   color:var(--ink);border-color:#394f72;background:var(--wx-banner)}
  & :is(#dashboard .db-banner h2,#machines .pc-banner h2,#queries .q-head .q-title,.pa-admin .pa-card h2,#perm-panel .per-person,.pa-admin .pa-choice strong){color:var(--ink)}
- & :is(#dashboard .db-banner .small,#machines .pc-banner small,#dashboard .db-metric .db-caption,#perm-panel .per-line small,.pa-admin .pa-pages,.pa-admin .pa-pages input,#machines th:not([aria-sort]) button.link){color:var(--secondary)}
+ & :is(#dashboard .db-banner .small,#machines .pc-banner small,#dashboard .db-metric .db-caption,#perm-panel .per-line small,#machines th:not([aria-sort]) button.link){color:var(--secondary)}
  & #dashboard .db-metric{
   --tone:var(--blue)!important;--tint:#1d3b62!important;
   background:linear-gradient(135deg,#192a44 8%,var(--surface) 44%,var(--tint) 142%);border-color:var(--line)}

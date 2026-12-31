@@ -65,21 +65,7 @@
  .pa-admin .pa-flow{display:flex;align-items:flex-end;flex-wrap:wrap;gap:9px}
  .pa-admin .pa-flow .field{flex:1;min-width:min(100%,183px)}
  .pa-admin .pa-flow button{min-height:38px}
- .pa-admin .pa-list{display:flex;flex-direction:column;min-width:0;gap:9px}
- .pa-admin .pa-filter{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
- .pa-admin .pa-filter input[type=search]{flex:1;min-width:min(148px,100%)}
- .pa-admin .pa-filter select,.pa-admin .pa-filter input{font-size:12px;padding:6px 9px;min-height:32px}
- .pa-admin .pa-filter select{width:auto;max-width:100%}
- .pa-admin .pa-holder{max-height:40vh;border:1px solid var(--line);border-radius:10px;overflow:auto;scrollbar-width:thin}
- .pa-admin table{font-size:12px;text-align:left;width:100%;border-spacing:0;border-collapse:separate}
- .pa-admin th,.pa-admin td{padding:9px 10px;line-height:1.45;border-bottom:1px solid #e8eff8;vertical-align:top;overflow-wrap:anywhere;min-width:100px}
- .pa-admin th{position:sticky;top:0;background:#f1f6fc;color:#526781}
- .pa-admin td:last-child{min-width:180px}
- .pa-admin tbody tr:last-child td{border-bottom:0}
- .pa-admin tbody tr:hover{background:#f6faff}
- .pa-admin .pa-pages,.pa-admin .pa-pages input{font-size:12px;color:#495f79}
- .pa-admin .pa-pages button{padding:4px 8px;min-height:29px;font-size:12px}
- .pa-admin .pa-pages input{width:72px;padding:5px;text-align:center}
+ .pa-admin{--tw-height:40vh}
  .pa-admin .pa-empty{background:#f7faff;border:1px dashed #cbd9ed;border-radius:10px;color:var(--secondary);padding:13px;font-size:13px}
  .pa-admin details>summary{cursor:pointer;font-size:13px;font-weight:600;color:#1c54a8}
  .pa-admin details[open]>summary{margin-bottom:11px}
@@ -96,7 +82,7 @@
  .pa-admin .pa-tips{margin:0;padding:0 0 0 19px;font-size:13px;color:#29466e}
  .pa-admin .pa-tips li+li{margin-top:5px}
  #deploy-confirm{width:min(725px,calc(100vw - 32px))}
- #deploy-confirm .pa-holder{max-height:24vh}
+ #deploy-confirm{--tw-height:24vh}
  #deploy-confirm .dialog-content{gap:12px}
  #deploy-confirm p{white-space:pre-line;line-height:1.55}
  #deploy-confirm .pa-dialog-controls{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
@@ -114,51 +100,19 @@
    if(g===generation)fail(clean(e)||'Opération interrompue.',effect)
   })
  }
- // Seules les lignes de la page courante entrent dans le DOM.
+ // Le tableau commun, avec le choix rapide propre à la liste et le lien vers le suivi des paquets.
  function grid(title,columns,items,filter,track){
-  const query=input('','Filtrer les résultats','search'),toolbar=box('pa-filter',query);
-  const itemsView=items.map(row=>{
-   const cells=columns.map(([key,,format])=>format?format(row[key],row):clean(row[key]));
-   return {row,cells,search:norm(cells.map(c=>c?.textContent??c).join(' '))}
-  });
+  const cells=new Map(items.map(row=>[row,columns.map(([key,,format])=>format?format(row[key],row):clean(row[key]))]));
   const choice=filter?select('',filter.label,[['',filter.label],...filter.options]):null;
-  if(choice)toolbar.append(choice);
-  const count=el('small');count.setAttribute('aria-live','polite');toolbar.append(count);
-  const table=el('table');table.setAttribute('aria-label',title);
-  const header=el('thead'),titles=el('tr'),body=el('tbody');
-  for(const label of [...columns.map(c=>c[1]),...track?['Suivi WAPT']:[]]){const h=el('th','',label);h.scope='col';titles.append(h)}
-  header.append(titles);table.append(header,body);
-  const holder=box('pa-holder',table);holder.tabIndex=0;
-  const empty=el('div','pa-empty');
-  const prev=button('Précédent','',()=>draw(page-1)),next=button('Suivant','',()=>draw(page+1));
-  const num=input('','Numéro de page','number');num.min='1';
-  const pages=el('span'),nav=box('actions pa-pages',prev,el('span','','Page'),num,pages,next);
-  num.onchange=()=>draw(num.value);num.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();draw(num.value)}};
-  let filtered=[],page=1;
-  function draw(n){
-   const last=Math.max(1,Math.ceil(filtered.length/50));
-   page=Math.min(last,Math.max(1,Math.floor(+n)||1));num.value=page;num.max=last;
-   pages.textContent='sur '+fmt(last);prev.disabled=page===1;next.disabled=page===last;
-   nav.hidden=last<=1;holder.hidden=!filtered.length;empty.hidden=!!filtered.length;
-   empty.textContent=items.length?'Aucune ligne ne correspond aux filtres.':'Aucune donnée disponible.';
-   count.textContent=fmt(filtered.length)+' / '+fmt(items.length);
-   const fragment=document.createDocumentFragment();
-   for(const {cells,row:item} of filtered.slice((page-1)*50,page*50)){
-    const row=el('tr');
-    for(const c of cells){const td=el('td');td.append(c||'–');row.append(td)}
-    if(track){const td=el('td');td.append(track([item]));row.append(td)}
-    fragment.append(row)
-   }
-   body.replaceChildren(fragment);holder.scrollTop=0
-  }
-  function apply(){
-   const terms=norm(query.value).split(/\s+/).filter(Boolean);
-   filtered=itemsView.filter(x=>(!choice?.value||x.row[filter.key]===choice.value)&&terms.every(t=>x.search.includes(t)));
-   draw(1)
-  }
-  query.oninput=apply;if(choice)choice.onchange=apply;
-  apply();toolbar.hidden=!items.length;
-  return box('pa-list',toolbar,holder,empty,nav)
+  const made=window.wxTableau.list({label:title,rows:items,controls:choice?[choice]:[],columns:[
+   ...columns.map(([key,label],i)=>{
+    const said=r=>{const c=cells.get(r)[i];return c?.textContent??(c==null||c==='–'?'':String(c))};
+    return {key:'c'+i,title:label,pinned:!i,value:said,cell(r,td){const c=cells.get(r)[i];td.title=said(r);td.append(c||'–')}}
+   }),
+   ...(track?[{key:'suivi',title:'Suivi WAPT',act:true,filter:false,min:130,cell(r,td){td.append(track([r]));td.onclick=e=>e.preventDefault()}}]:[])
+  ]});
+  if(choice)choice.onchange=()=>made.grid.setView(items.filter(r=>!choice.value||r[filter.key]===choice.value));
+  return made.root
  }
  function disclosure(text,...children){
   const n=el('details');n.append(el('summary','',text),...children);return n
