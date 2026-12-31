@@ -121,7 +121,11 @@ async function fenetre(browser,bin,html){
   statut:async()=>net(await page.locator('#status').textContent()),
   // Texte visible à partir du dernier titre donné.
   async bloc(titre,longueur=600){
-   const texte=net(await app.innerText()),debut=texte.toLowerCase().lastIndexOf(titre.toLowerCase());
+   // La légende d’un tableau, masquée à l’écran, répète le titre de sa rubrique.
+   const texte=net(await app.evaluate(n=>{
+    const lus=[...n.querySelectorAll('.wx-sr')];for(const m of lus)m.hidden=true;
+    const vu=n.innerText;for(const m of lus)m.hidden=false;return vu
+   })),debut=texte.toLowerCase().lastIndexOf(titre.toLowerCase());
    assert(debut>=0,'bloc absent : '+titre);return texte.slice(debut,debut+longueur)
   },
   lire:async cible=>net(await (typeof cible==='string'?app.locator(cible).first():cible).innerText()),

@@ -235,9 +235,15 @@
   const text=v>=99.95?number(v,0):number(v,1).replace(/,0$/,'');
   return text+' '+units[i]
  }
+ // Les pastilles, compteurs et messages colorés sans passer par mark reprennent ses signes. Le texte
+ // vide après « / » évite de les faire lire à voix haute.
+ const signed={ok:'.tag.ok,.tag.ad-fresh,.pa-metric.ok>.caps,.note.success:not(:has(svg)),#formMessage[data-kind=ok]',
+  warn:'.tag.warn,.tag.pc-warn,.tag.ad-expired,.pa-metric.warn>.caps,.ad-alert-hit .ad-big-num,.bar-badge[data-kind=warn],.note.warning:not(:has(svg))',
+  bad:'.tag.bad,.tag.pc-bad,.tag.db-error,.pa-metric.bad>.caps,.bar-badge[data-kind=error],.term-error,#formMessage[data-kind=error],#apiMsg[data-kind=error]'};
  // Le même état a la même forme et la même couleur partout. Le sombre définit --wx-amber et --wx-red.
  if(typeof document!=='undefined'&&document.head)document.head.append(Object.assign(document.createElement('style'),{textContent:
-  'td>.wx-state{white-space:nowrap}.wx-state i{font-style:normal;font-weight:700}'+[['ok','teal','teal-soft'],['warn','wx-warn','wx-amber,#fff0d3'],['bad','danger','wx-red,#fceaf0'],['run','wx-accent','wx-soft']]
-   .map(([tone,ink,back])=>`:root .tag.wx-state[data-tone=${tone}]{color:var(--${ink});background:var(--${back})}`).join('')}));
+  'td>.wx-state{white-space:nowrap}td>time.wx-when:only-child{display:inline-block;text-wrap:balance}.wx-state i{font-style:normal;font-weight:700}'+[['ok','teal','teal-soft'],['warn','wx-warn','wx-amber,#fff0d3'],['bad','danger','wx-red,#fceaf0'],['run','wx-accent','wx-soft']]
+   .map(([tone,ink,back])=>`:root .tag.wx-state[data-tone=${tone}]{color:var(--${ink});background:var(--${back})}`).join('')
+  +Object.entries(signed).map(([tone,list])=>`:is(${list})::before{content:"${symbols[tone]} " / "";font-weight:700}`).join('')}));
  window.wxFormat=Object.freeze({instant,date,age,title,dateNode,fill,source,tick,state,word,mark,stateNode,sentence,number,plural,bytes})
 })();

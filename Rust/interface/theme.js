@@ -72,9 +72,9 @@
  & :is(#targetInfo,#today){border-color:var(--wx-stroke);color:var(--secondary)}
  & kbd{border-color:var(--wx-stroke);box-shadow:0 1px var(--wx-stroke);background:var(--surface)}
  & #apiOpen{color:#a7cdff;background:#183561;border-color:#3e68a5}
- & #apiOpen .light{background:#78afff;box-shadow:0 0 0 3px #79b4ff29}
+ & #apiOpen .light{border-color:#78afff;box-shadow:0 0 0 3px #79b4ff29}
  & #apiOpen.is-online{color:#80ead1;background:#113f3d;border-color:#2d756b}
- & #apiOpen.is-online .light{background:#52e5c4;box-shadow:0 0 0 3px #58e8c624}
+ & #apiOpen.is-online .light{background:#52e5c4;border-color:#52e5c4;box-shadow:0 0 0 3px #58e8c624}
  & #apiOpen:hover{filter:brightness(1.16)}
  & .head-tools .tag{background:#132239e8;border-color:#536884}
  & .card{background:var(--wx-card);border-color:var(--line)}

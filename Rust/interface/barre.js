@@ -160,7 +160,7 @@
  function count(){
   const waiting=log.filter(m=>!m.seen),n=waiting.length,has=kind=>waiting.some(m=>m.kind===kind);
   badge.hidden=!n;badge.textContent=n>99?'99+':String(n);badge.dataset.kind=has('error')?'error':has('warn')?'warn':'info';
-  const label='Messages de la session'+(n?' · '+n+(n>1?' non lus':' non lu'):'');
+  const label='Messages de la session'+(n?' · '+n+(n>1?' non lus':' non lu')+(has('error')?', avec erreur':has('warn')?', avec avertissement':''):'');
   for(const b of [bell,past]){b.setAttribute('aria-label',label);b.title=label}
  }
  function forget(){
