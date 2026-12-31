@@ -70,7 +70,8 @@
   publish(local?'Raccourcis non vérifiés.':'Lecture du répertoire autorisé…')
  }
  function loadReports(automatic=false){
-  if(reading||locked())return false;
+  // Demandée à la main, la lecture discrète déjà partie s’annonce.
+  if(reading&&automatic||locked())return false;
   return wxSource.reports(data=>{
    reading=false;
    if(!Array.isArray(data.reports)){publish('Réponse incomplète. Actualisez le répertoire.');return}
@@ -148,7 +149,11 @@
  @container(max-width:820px){#pinGrid .pw-section>.card{grid-column:span 12}}
  @container(max-width:420px){#pins .pw-section .card .wx-graph .wc-wheel{grid-template-columns:minmax(0,1fr)}}
  `));
- let allPins=[],portablePins=[],active=null,nextData=null,hostIndex=null,editing=false,dragId='',mode='union',waiting='';
+ let allPins=[],portablePins=[],active=null,nextData=null,hostIndex=null,editing=false,dragId='',mode='union';
+ // Plusieurs widgets peuvent lire leurs données en même temps. Chaque rapport garde la
+ // session de sa demande, et waiting ceux qui filtreront le tableau à leur arrivée.
+ const waiting=new Set(),reportReads=new Map();
+ const outdated=title=>queueMicrotask(()=>notice(title+' · Le relevé a changé pendant la lecture. Actualisez ce widget.','warn'));
  const cache=new Map(),matches=new Map(),checked=new Set(),categories=new Map();
  const organize=btn('Organiser','menu','outline',()=>{editing=!editing;draw()});organize.id='pinArrange';
  const add=btn('Ajouter un widget','plus','outline',()=>window.wxCatalogue.open({
@@ -171,7 +176,7 @@
  const open=btn('Afficher dans Postes','monitor','gradient',()=>$('dash-postes').click());open.id='pinPostes';
  const options=box('pw-strip',box('pw-tools',modeNav,total),box('pw-tools',remove,jump,open));
  const undo=[],redo=[];
- let pendingLayout=null,reportRead=null;
+ let pendingLayout=null;
  const back=btn('Annuler','','outline',()=>store(undo.at(-1),null,'back'));back.id='pinUndo';
  const forward=btn('Rétablir','','outline',()=>store(redo.at(-1),null,'forward'));forward.id='pinRedo';
  back.title='Annuler le dernier changement de disposition';
@@ -221,7 +226,7 @@
   if(!send('SavePins',{pins:layout(items)})){nextData=null;pendingLayout=null}
  }
  function clearHistory(){
-  undo.length=redo.length=0;pendingLayout=reportRead=nextData=null
+  undo.length=redo.length=0;pendingLayout=nextData=null;reportReads.clear()
  }
  function tableFor(data,title){
   const details=el('details','pw-table'),caption=el('summary','','Voir les données · '+format(data.values.length)+' ligne(s)');
@@ -276,7 +281,7 @@
  }
  // Les critères de site, d’état ou de recherche peuvent ensuite réduire la combinaison.
  new MutationObserver(()=>{if(checked.size||categories.size)update(false)}).observe(dashboard.querySelector('.db-count'),{attributes:true,attributeFilter:['data-count']});
- window.addEventListener('wxGroupsReset',()=>{checked.clear();categories.clear();categoriesBar.replaceChildren();categoriesBar.hidden=true;waiting='';update(false)});
+ window.addEventListener('wxGroupsReset',()=>{checked.clear();categories.clear();categoriesBar.replaceChildren();categoriesBar.hidden=true;waiting.clear();update(false)});
  // Chaque catégorie cochée garde les références exactes du relevé affiché.
  window.wxCategories={
   count:id=>categories.get(id)?.hosts.length,
@@ -356,14 +361,15 @@
  function loadWidget(p,apply){
   const api=window.wxSource,kind=sourceOf(p.id);
   if(kind==='report'){
-   if(apply)waiting=p.id;
-   if(!api.report(p.id,()=>{}))waiting='';
+   if(apply)waiting.add(p.id);
+   if(!api.report(p.id,()=>{}))waiting.delete(p.id);
    return
   }
   if(kind==='hosts'){api.hosts(()=>{},true);return}
   const owner=active;
   const done=data=>{
-   if(active!==owner||!current().some(x=>x.id===p.id))return;
+   if(active!==owner){if(active)outdated('« '+p.title+' »');return}
+   if(!current().some(x=>x.id===p.id))return;
    cache.set(p.id,window.wxProjection.dataset(kind,data));matches.delete(p.id);
    if(apply)checked.add(p.id);
    draw()
@@ -475,8 +481,8 @@
  }
  window.addEventListener('wxQuery',({detail:q})=>{
   if(q.op!=='report')return;
-  if(q.status==='running')reportRead={owner:active,id:q.arg};
-  else{waiting='';reportRead=null}
+  if(q.status==='running')reportReads.set(q.arg,active);
+  else{waiting.delete(q.arg);reportReads.delete(q.arg)}
  });
 
  const modal=el('dialog'),title=el('input');title.id='pinTitle';title.maxLength=110;
@@ -506,7 +512,7 @@
    const previous=current();
    setPins(list,portable);
    if(!active||JSON.stringify(previous)===JSON.stringify(current()))return;
-   clearHistory();cache.clear();matches.clear();checked.clear();waiting='';editing=false;draw()
+   clearHistory();cache.clear();matches.clear();checked.clear();waiting.clear();editing=false;draw()
   },
   pin(arg,config,columns,values,kind='report'){
    if(!active)return;
@@ -550,8 +556,8 @@
   const d=e.detail;
   if(active&&(active.server!==d.server||active.user!==d.user)){clearHistory();editing=false;mode='union'}
   // Une nouvelle lecture du parc renouvelle la correspondance des identités.
-  cache.clear();reportRead=null;
-  checked.clear();categories.clear();waiting='';matches.clear();hostIndex=window.wxMatch.index(d.hosts);
+  cache.clear();
+  checked.clear();categories.clear();waiting.clear();matches.clear();hostIndex=window.wxMatch.index(d.hosts);
   active={server:d.server,user:d.user};
   const v=d.delta;delta.hidden=!v||v.initial;
   delta.textContent=delta.hidden?'':'Depuis la dernière lecture   ·   '+format(v.added)+' nouveaux UUID   ·   '+format(v.removed)+' sortis du périmètre   ·   '+format(v.changed)+' changements d’état ou de version';
@@ -563,12 +569,14 @@
  });
  window.addEventListener('wxReport',e=>{
   const {id,data}=e.detail;
-  if(!active||reportRead?.owner!==active||reportRead.id!==id||!current().some(p=>p.id===id))return;
-  reportRead=null;
+  const owner=reportReads.get(id);
+  if(!active||!owner||!current().some(p=>p.id===id))return;
+  reportReads.delete(id);
+  if(owner!==active){outdated('Rapport '+id);return}
   if((data?.server&&data.server!==active.server)||(data?.user&&data.user!==active.user))return;
   if(!Array.isArray(data?.columns)||!Array.isArray(data?.values))return;
   cache.set(id,data);matches.delete(id);
-  if(waiting===id){checked.add(id);waiting=''}
+  if(waiting.delete(id))checked.add(id);
   draw()
  });
  const root=$('depotContent'),search=el('input'),list=box('stack dp-list'),summary=el('small'),pager=box('actions');
@@ -618,7 +626,7 @@
  $('native').onclick=()=>{if(locked())return;show('Depot');author.scrollIntoView({block:'nearest'})};
  render();
  window.addEventListener('wxClear',()=>{
-  active=null;clearHistory();cache.clear();matches.clear();checked.clear();categories.clear();waiting='';mode='union';editing=false;hostIndex=null;
+  active=null;clearHistory();cache.clear();matches.clear();checked.clear();categories.clear();waiting.clear();mode='union';editing=false;hostIndex=null;
   editDlg.close();modal.close();draw();delta.hidden=true;delta.textContent='';nextData=proposed=null;
   pkgs=[];loaded=false;search.value='';pg=1;load.lastElementChild.textContent='Charger le dépôt';render();syncReport()
  });

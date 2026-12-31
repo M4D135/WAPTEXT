@@ -34,7 +34,7 @@ function bridge(){
    if(action==='Api'&&['connect','probe','hosts'].includes(op))return send({server,user,stamp,...(op!=='probe'?{hosts}:{})});
    if(action==='SaveStyle'||action==='Copy')return send({});
    if(action!=='DirectoryCard')throw new Error('Commande imprévue '+action+' / '+op);
-   if(Object.keys(q).sort().join(',')!=='action,target')throw new Error('Paramètres inattendus pour l’annuaire.');
+   if(Object.keys(q).sort().join(',')!=='action,rid,target')throw new Error('Paramètres inattendus pour l’annuaire.');
    const h=hosts.find(item=>item.fqdn===target||item.name===target);
    if(!h)throw new Error('Cible absente du parc fictif.');
    const data={Name:h.name,DNS:h.fqdn.toUpperCase(),OS:h.os,Enabled:true,Changed:'2026-12-27T13:32:00Z',

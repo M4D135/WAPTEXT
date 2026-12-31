@@ -223,8 +223,10 @@ function bridge({local,remote,count}){
   await page.evaluate(()=>{window.failRead=true});
   await dispatch('#inventoryWapt','Api',remote,{op:'inventory',arg:'UUID-1'});
   assert.equal(await page.locator('dialog[open]').count(),0);
-  assert.match(await page.textContent('#ivNotice'),/Aucun relevé disponible/);
-  assert(await page.isHidden('#ivPanel'));
+  assert.match(await page.textContent('#ivNotice'),/Aucun relevé disponible.*Le relevé précédent reste affiché/);
+  // Une lecture ratée laisse à l’écran le relevé déjà lu pour ce même poste.
+  assert(await page.isVisible('#ivPanel'));
+  assert.equal(await page.textContent('#inventory'),'Dernier relevé WAPT · UUID-1');
   // Une réponse pour un autre UUID ne doit jamais remplacer le relevé attendu.
   await page.evaluate(()=>{window.staleRead=true});
   await dispatch('#inventoryWapt','Api',remote,{op:'inventory',arg:'UUID-1'});

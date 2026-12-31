@@ -70,7 +70,8 @@ function mock(){
   await read('ok');assert.match(await facts(),/16 Gio/);assert.match(await facts(),/0 Gio libres sur 500 Gio/);
   assert.match(await facts(),/CPU <b>TEST<\/b>/);assert.equal(await page.locator('#ivLiveFacts b').count(),0);
   assert.equal(await page.textContent('#inventory'),'SYNTHÈSE WAPT');
-  for(const payload of await page.evaluate(()=>remoteReads)){
+  for(const {rid,...payload} of await page.evaluate(()=>remoteReads)){
+   assert(Number.isInteger(rid)&&rid>0);
    assert.deepEqual(payload,{action:'LiveHardware',target:'pc-a.example.invalid',uuid:'00000000-0000-4000-8000-000000000001',revision:7});
   }
   await page.evaluate(()=>document.documentElement.dataset.theme='dark');await page.setViewportSize({width:720,height:840});

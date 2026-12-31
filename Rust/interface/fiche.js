@@ -150,8 +150,11 @@
    b.title=label+' identique · '+clean(host[key]);b.dataset.link=key;scopeButtons.append(b);near.hidden=false
   }
  }
+ function eraseCard(){
+  ad=null;groupRows=[];values.replaceChildren();placement.replaceChildren();groupList.replaceChildren();search.value='';diff.textContent='';result.hidden=true
+ }
  function reset(){
-  generation++;request=null;ad=null;groupRows=[];values.replaceChildren();placement.replaceChildren();groupList.replaceChildren();search.value='';diff.textContent='';result.hidden=true;
+  generation++;request=null;eraseCard();
   const matches=wxSource.findHost();
   host=matches.length===1?matches[0]:null;
   const local=wxSource.isLocal(),valid=canRead();
@@ -181,22 +184,28 @@
  }
  function read(){
   if(!canRead()||request||locked())return;
-  reset();
-  request={generation,target:dns(pc()),uuid:host.uuid,profile:wxAccess.identity('directory')};
+  const ref=request={generation,target:dns(pc()),uuid:host.uuid,profile:wxAccess.identity('directory')};
   info.textContent='Lecture de l’objet ordinateur…';
-  if(!send('DirectoryCard')){request=null;info.textContent='La lecture n’a pas pu démarrer.'}
+  if(!send('DirectoryCard',{},{ref})){request=null;info.textContent='La lecture n’a pas pu démarrer.'}
  }
- function receive(response){
-  const ref=request;request=null;
-  if(!ref||generation!==ref.generation||ref.profile!==wxAccess.identity('directory')||ref.target!==dns(pc())||ref.uuid!==host?.uuid)return;
-  const data=response.data||{},fail=reason=>{info.textContent=reason;notice(reason,'error')};
-  if(!response.ok){fail(response.error||'Fiche annuaire indisponible.');return}
+ function receive(response,asked){
+  const ref=asked.context.ref;if(request===ref)request=null;
+  if(generation!==ref.generation||ref.profile!==wxAccess.identity('directory')||ref.target!==dns(pc())||ref.uuid!==host?.uuid){
+   notice('Fiche Active Directory · Le poste, le profil ou le relevé a changé pendant la lecture. Résultat écarté.','warn');return
+  }
+  const data=response.data||{};
+  // La fiche déjà lue reste affichée après une coupure. Un autre objet AD l’efface.
+  const fail=(reason,erase=false,kind='error')=>{
+   if(erase){eraseCard();note()}
+   info.textContent=reason+(ad?' La lecture précédente reste affichée.':'');notice(reason,kind)
+  };
+  if(!response.ok){fail(response.error||'Fiche annuaire indisponible.',false,asked.stopping?'warn':'error');return}
   const address=dns(data.DNS),fqdn=dns(host.fqdn);
   if(!address||dns(data.Name)!==ref.target.split('.')[0]||address.split('.')[0]!==dns(data.Name)||
    (ref.target.includes('.')&&ref.target!==address)||(fqdn.includes('.')&&fqdn!==address)){
-   fail('Le nom DNS de l’objet AD diffère de la fiche WAPT. Vérifiez la cible avant toute intervention.');return
+   fail('Le nom DNS de l’objet AD diffère de la fiche WAPT. Vérifiez la cible avant toute intervention.',true);return
   }
-  ad=data;info.textContent='Active Directory · '+new Date().toLocaleString('fr-FR')+(ad.Partial?' · Lecture partielle':'');
+  search.value='';ad=data;info.textContent='Active Directory · '+new Date().toLocaleString('fr-FR')+(ad.Partial?' · Lecture partielle':'');
   values.replaceChildren(labelled('Nom DNS',ad.DNS),labelled('Compte ordinateur',ad.Enabled===true?'Activé':ad.Enabled===false?'Désactivé':''),labelled('Système AD',ad.OS),labelled('Modification AD',date(ad.Changed)));
   placement.replaceChildren(labelled('Unité selon WAPT',host.ou),labelled('Objet dans Active Directory',ad.DN));
   const canonical=s=>lower(s).replace(/\s*,\s*/g,',').replace(/^cn=[^,]+,/,'');
@@ -211,6 +220,10 @@
  }
  window.wxFiche={reset,receive,showUsers(){tab('Users');card.scrollIntoView({block:'nearest'})},open(){tab('Annuaire');card.scrollIntoView({block:'nearest'})}};
  window.addEventListener('wxClear',()=>{reset();tab('Parcours')});
+ window.addEventListener('wxAutoRefresh',e=>{
+  if(!e.detail.ready||page!=='Accueil'||mode!=='Annuaire'||!ad)return;
+  e.preventDefault();e.detail.reason='Une fiche Active Directory est affichée.';e.detail.mark=info.textContent
+ });
  tab(mode);reset()
 })();
 

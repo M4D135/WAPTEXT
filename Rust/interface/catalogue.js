@@ -107,7 +107,7 @@
   input.setAttribute('aria-label','Rechercher un rapport par nom ou ID WAPT');
   input.setAttribute('aria-controls','widgetResults');
   const filters=box('ca-filters');filters.setAttribute('role','group');filters.setAttribute('aria-label','Affichage au tableau de bord');
-  const load=button('Rapports du serveur','outline',()=>{if(!window.wxBusy?.())window.wxReports.load()},'rotate');
+  const load=button('Rapports du serveur','outline',()=>{if(!locked())window.wxReports.load()},'rotate');
   load.id='widgetReportsLoad';load.hidden=!window.wxReports?.load;
   const tools=box('ca-tools',box('ca-find',glyph('scan'),input),load,filters);
   const count=node('div','ca-count'),list=box('ca-rows'),body=box('ca-body',count,list);
@@ -144,7 +144,7 @@
     if(clean(pin.section))meta.append(node('span','','Dans « '+clean(pin.section)+' »'))
    }
    function pick(fn){
-    if(current!==dialog||!dialog.open||!entry.isConnected||window.wxBusy?.())return;
+    if(current!==dialog||!dialog.open||!entry.isConnected||locked())return;
     close();fn()
    }
    const actions=box('ca-btns');
@@ -206,7 +206,7 @@
   if(sources){
    const group=box('ca-sources',node('small','','Autres sources WAPT'));
    for(const [kind,title] of Object.entries(sources)){
-    const b=button(title,'outline',()=>{if(current!==dialog||!dialog.open||!b.isConnected||window.wxBusy?.())return;close();launch('',kind)},'external');
+    const b=button(title,'outline',()=>{if(current!==dialog||!dialog.open||!b.isConnected||locked())return;close();launch('',kind)},'external');
     b.dataset.source=kind;group.append(b)
    }
    body.prepend(group)

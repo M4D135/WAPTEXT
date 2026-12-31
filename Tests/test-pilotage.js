@@ -7,7 +7,7 @@ const fake=()=>{
  window.chrome=window.chrome||{};
  window.chrome.webview={
    addEventListener(event,fn){if(event==='message')listeners.push(fn)},
-   postMessage({action,target,op,...params}){
+   postMessage({action,target,op,rid,...params}){
     if(action==='Init')return setTimeout(()=>emit('Init',{target:'DEMO01',page:'Postes',accounts:[],active:''}),15);
     if(action==='Admin')return window.simulateAdmin(op,params,data=>emit('Admin',data),reason=>emit('Admin',{},false,reason),data=>emit('Progress',data));
     if(action==='Stop'){emit('Stop',{});window.cancelAdmin();return}

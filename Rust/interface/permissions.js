@@ -6,7 +6,7 @@
  function box(cls,...children){const n=el('div',cls);n.append(...children);return n}
  function id(n,key){n.id='perm-'+key;return n}
  function button(key,label,cls,onClick){
-  const n=id(el('button',cls,label),key);n.type='button';n.onclick=()=>{if(!window.wxBusy?.())onClick()};return n
+  const n=id(el('button',cls,label),key);n.type='button';n.onclick=()=>{if(!locked())onClick()};return n
  }
  function input(key,label,type='text'){
   const n=id(el('input'),key);n.type=type;n.placeholder=label;n.setAttribute('aria-label',label);
@@ -76,7 +76,8 @@
  window.addEventListener('wxData',clear);
  window.addEventListener('wxAutoRefresh',e=>{
   if(!editing)return;
-  e.preventDefault();e.detail.reason='Des autorisations sont en cours de modification.'
+  e.preventDefault();e.detail.reason='Des autorisations sont en cours de modification.';
+  e.detail.mark=JSON.stringify([current?.id,draft])
  });
  const call=(op,params,done,onerror)=>{
   const epoch=generation;
@@ -85,7 +86,7 @@
    error=>{if(generation!==epoch)return;if(onerror)onerror();notice(error||'Demande de droits refusée.',true)})
  };
  function loadAccounts(){
-  if(editing||window.wxBusy?.())return;
+  if(editing||locked())return;
   clear();notice('Lecture des comptes et des droits…');call('List',{},data=>show(data))
  }
  function show(data,selectedId){

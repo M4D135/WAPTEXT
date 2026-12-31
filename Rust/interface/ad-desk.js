@@ -125,7 +125,7 @@
   sync()
  }
  function focusCancel(root){
-  if(!root.isConnected||page!=='Annuaire'||window.wxBusy()||document.querySelector('dialog[open]'))return;
+  if(!root.isConnected||page!=='Annuaire'||locked()||document.querySelector('dialog[open]'))return;
   const plan=[...root.querySelectorAll('.ad-desk .ws-alert button[data-op=deskCancel]')].find(
    b=>!b.disabled&&!b.closest('[inert],[hidden]')&&b.getClientRects().length>0);
   if(!plan)return;
@@ -252,16 +252,17 @@
   }
  }
  window.addEventListener('wxFeaturesChanged',()=>technicalChoices($('Annuaire')));
- // La valeur relue quitte l’écran avec la page, sans attendre une réponse.
+ // La valeur relue quitte l’écran avec la page, sans attendre une réponse. Arrivée
+ // après le départ, elle attend d’avoir été vue une fois.
  window.addEventListener('wxPage',e=>{
-  if(e.detail!=='Annuaire')for(const n of document.querySelectorAll('#Annuaire .ad-read-result'))n.remove()
+  if(e.detail!=='Annuaire')for(const n of document.querySelectorAll('#Annuaire [data-studio]:not([data-unseen]) .ad-read-result'))n.remove()
  });
  function fieldReading(root){
   const panel=root.querySelector('.ad-field-read'),result=panel?.querySelector('.ad-read-result');
   if(!result)return;
   const choice=panel.querySelector('select[name=field]');
   queueMicrotask(()=>{
-   if(!result.isConnected||page!=='Annuaire'||locked()||!window.wxFeatures.can('adFieldRead'))return;
+   if(!result.isConnected||page!=='Annuaire'||locked()||!focusFree(root)||!window.wxFeatures.can('adFieldRead'))return;
    choice.focus({preventScroll:true});panel.scrollIntoView({block:'nearest'})
   });
   const editor=root.querySelector('.ad-directoryEdit .ad-attributes')?.closest('form');
@@ -305,7 +306,7 @@
    fields.addEventListener('change',()=>{value.value='';clear.checked=false;update()});
    update()
   }
-  if(root.querySelector('.ad-desk .ws-alert button[data-op=deskCancel]'))queueMicrotask(()=>focusCancel(root))
+  if(root.querySelector('.ad-desk .ws-alert button[data-op=deskCancel]'))queueMicrotask(()=>{if(focusFree(root))focusCancel(root)})
  }
  document.head.append(make('style',`
  #Annuaire .ad-rights .actions{margin:8px 0;gap:8px;display:flex;flex-wrap:wrap}

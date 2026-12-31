@@ -45,7 +45,7 @@
     tr.dataset.index=String(i+page*per);tr.dataset.package=r.name;tr.dataset.version=r.version;
     name.append(el('b','',r.name));if(r.description)name.append(el('span','pk-meta',r.description));
     if(r.meta)v.append(el('span','pk-meta',r.meta));tr.append(name,v,el('td'));
-    tr.onclick=()=>{if(window.wxBusy?.())return;const version=versions?r.version:'';reflect(r.name,version);onPick(r.name,version)};
+    tr.onclick=()=>{if(locked())return;const version=versions?r.version:'';reflect(r.name,version);onPick(r.name,version)};
     tr.onkeydown=e=>{
      if(e.key==='Enter'||e.key===' '){e.preventDefault();tr.click()}
      if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();(e.key==='ArrowUp'?tr.previousElementSibling:tr.nextElementSibling)?.focus()}

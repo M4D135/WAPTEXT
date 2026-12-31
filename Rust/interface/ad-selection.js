@@ -16,7 +16,7 @@
  function render(root){
   const action=last;forget();
   queueMicrotask(()=>{
-   if(!root.isConnected||page!=='Annuaire'||window.wxBusy())return;
+   if(!root.isConnected||page!=='Annuaire'||locked()||!focusFree(root))return;
    restore(root,action)
   })
  }

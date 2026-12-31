@@ -17,7 +17,7 @@
   const n=node('button',cls);n.type='button';
   if(icon)n.append(ico(icon));
   if(text)n.append(node('span','',text));
-  n.onclick=()=>{if(!window.wxBusy?.())run()};
+  n.onclick=()=>{if(!locked())run()};
   return n
  }
  function input(type,id,title){
@@ -366,7 +366,8 @@
  }
  function load(data){
   if(!Array.isArray(data?.hosts))return;
-  const previous=groupFilter?.previous;
+  // Un relevé qui arrive seul garde la page consultée et sa hauteur.
+  const previous=groupFilter?.previous,place=page,top=scroll.scrollTop;
   dropGroups(true);
   snapshot=data;rows=data.hosts.filter(h=>h&&typeof h==='object').map(normalize);
   const stamp=clean(data.stamp);
@@ -382,7 +383,7 @@
    setGroups([{title:'Groupe à actualiser',hosts:[]}]);
    groupFilter.previous=previous;groupFilter.expired=true;
    groupHint.textContent='Le relevé a changé. Sélectionnez à nouveau un groupe ou retirez le filtre pour retrouver vos critères.'
-  }else filter();
+  }else{filter();if(place>1)go(place);scroll.scrollTop=top}
   revealPending=rows.length>0;
   revealMetrics()
  }
@@ -585,7 +586,7 @@
   for(const r of filtered.slice((page-1)*per,page*per)){
    const tr=node('tr');
    window.wxActions?.bind(tr,r.h);
-   tr.onclick=()=>{if(!window.wxBusy?.())window.wxSource?.open?.(r.h)};
+   tr.onclick=()=>{if(!locked())window.wxSource?.open?.(r.h)};
    for(const [k] of columns){
     const c=node('td');
     if(k==='name'){
@@ -619,7 +620,8 @@
  window.addEventListener('wxData',e=>load(e.detail));
  window.addEventListener('wxAutoRefresh',e=>{
   if(!groupFilter||groupFilter.expired)return;
-  e.preventDefault();e.detail.reason='Un groupe est coché dans les graphiques.'
+  e.preventDefault();e.detail.reason='Un groupe est coché dans les graphiques.';
+  e.detail.mark=groupFilter.label+' '+groupFilter.included.size
  });
  // wxPage précède la mise à jour des attributs hidden. Attendre la fin
  // du changement de vue pour présenter une seule fois le nouveau relevé.

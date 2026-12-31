@@ -33,6 +33,8 @@
   ['Interface','recent','Vues récentes et retour','#navBack'],
   ['Interface','theme','Choix du thème','#wxTheme'],
   ['Interface','hints','Aide des écrans','#toggleHint,#subtitle'],
+  ['Interface','statusBar','Barre d’état','#wxBar'],
+  ['Interface','messageLog','Cloche et historique des messages','#barBell,#barPanel,#footerLog'],
   ['Interface','auto','Actualisation automatique','#autoLabel'],
   ['Interface','context','Menu contextuel des postes','#wxMenu'],
   ['Interface','backgroundReads','Travailler pendant une lecture'],
@@ -307,7 +309,7 @@
   }
   return true
  }
- window.wxFeatures={can,allow,deny};
+ window.wxFeatures={can,allow,deny,get size(){return features.size}};
  window.addEventListener('wxPrefs',e=>{if(Object.hasOwn(e.detail||{},'disabled'))apply(e.detail.disabled)});
  document.head.append(el('style','',`
  #wxFeatures{display:block;padding:13px 17px}

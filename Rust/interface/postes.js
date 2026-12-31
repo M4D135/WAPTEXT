@@ -17,7 +17,7 @@
   const n=identified(node('button',cls),key);n.type='button';
   if(symbol)n.append(window.icon(symbol));
   n.append(node('span','',caption));
-  n.onclick=()=>{if(!window.wxBusy?.())run()};
+  n.onclick=()=>{if(!locked())run()};
   return n
  }
  function input(key,type,title){
@@ -553,7 +553,7 @@
   trigger.setAttribute('aria-keyshortcuts','Shift+F10');th.title='Clic droit ou Maj + F10 pour filtrer cette colonne';
   const context=e=>{
    e.preventDefault();e.stopPropagation();
-   if(window.wxBusy?.()||popover.open)return;
+   if(locked()||popover.open)return;
    if(e.type==='contextmenu')trigger.focus({preventScroll:true});
    openColumn(key)
   };
@@ -595,6 +595,7 @@
  const reviewBox=identified(box('stack',box('pc-bar',reviewFind,reviewPage,back,more),reviewList),'ReviewBox');
  // Les références de lignes sont privées au relevé courant. Toute relecture
  // efface ensemble, historique et aperçu, même si les noms se ressemblent.
+ const PREVIOUS='Sélection avant changement de vue';
  const groups=new Map(),history=[],groupBox=identified(node('details'),'Groups');
  const groupName=input('GroupName','text','Nom de l’ensemble');
  groupName.placeholder='Nom de l’ensemble';groupName.maxLength=48;
@@ -798,7 +799,7 @@
   clearColumns();clearComparison();setGuide(false);
   if(!preserve){
    if(selected.size){
-    const key='Sélection avant changement de vue';
+    const key=PREVIOUS;
     groups.set(key,new Set(selected));choicesForGroups(key);
     feedbackGroup.textContent='La sélection précédente reste disponible ici. Utilisez Remplacer puis Appliquer pour la retrouver.';
     groupBox.open=true
@@ -815,6 +816,8 @@
  }
  window.wxPostes={
   reach,
+  // Postes cochés, visibles ou non. Sans relevé, il n’y a rien à compter.
+  checked:()=>snapshot?selected.size:null,
   batchInfo(){
    const indices=filtered.filter(r=>selected.has(r)).map(r=>r.index);
    return {revision:snapshot?.revision,indices:indices.length===selected.size?indices:[]}
@@ -843,7 +846,7 @@
    return !!targets.length&&this.focus(targets,uuidScope(reason),false,reason)
   },
   focus(hosts,label,asLot=false,reason=''){
-   if(!snapshot||!Array.isArray(hosts)||window.wxBusy?.())return false;
+   if(!snapshot||!Array.isArray(hosts)||locked())return false;
    const destination=asLot?'Lots':'Postes';
    // Refus déjà expliqué. Une valeur vraie évite que l’appelant accuse le relevé.
    if(!accessible(destination))return 'denied';
@@ -865,8 +868,19 @@
   expand(review,reviewBox,false);expand(batches,panel,document.body.dataset.page==='Lots')
  }
  window.addEventListener('wxAutoRefresh',e=>{
-  if(!selected.size)return;
-  e.preventDefault();e.detail.reason='Des postes sont cochés.'
+  if(selected.size){
+   e.preventDefault();e.detail.reason='Des postes sont cochés.';
+   e.detail.mark=[...selected].map(r=>r.index).join()
+  }
+  // Un relevé déjà prêt peut aussi attendre ce qui ne se retrouve pas après lui.
+  if(!e.detail.ready)return;
+  const kept=[...groups.keys()].filter(name=>name!==PREVIOUS);
+  if(kept.length){
+   e.preventDefault();e.detail.reason='Des sélections nommées seraient perdues.';e.detail.mark=kept.join('\n')
+  }
+  if(focusRows?.length&&!uuidFilter&&['Postes','Lots'].includes(document.body.dataset.page)){
+   e.preventDefault();e.detail.reason='Un groupe de postes est ouvert.';e.detail.mark=scopeName.textContent+' '+focusRows.length
+  }
  });
  function modify(change,start=null){
   const before=new Set(selected);
@@ -917,7 +931,8 @@
  }
  function load(data){
   if(!Array.isArray(data?.hosts))return;
-  const previous=selected.size;
+  // Un relevé qui arrive seul garde la page consultée et sa hauteur.
+  const previous=selected.size,place=page,top=scroll.scrollTop;
   snapshot=data;rows=data.hosts.flatMap((h,index)=>h&&typeof h==='object'?[Object.assign(normalize(h),{index})]:[]);
   closeColumn();resetSelection();resetGroups();clearComparison();setGuide(false);
   if(uuidFilter){
@@ -937,7 +952,7 @@
   refresh.lastElementChild.textContent='Actualiser';
   showWarning();
   search.hidden=results.hidden=false;
-  updateChoices();filter();
+  updateChoices();filter();if(place>1)go(place);scroll.scrollTop=top;
   if(previous){count.textContent='Sélection effacée après actualisation';tools.hidden=false}
  }
  function updateChoices(){
@@ -1058,7 +1073,7 @@
     },from<0?r:anchor)
    };
    tick.append(cb);tr.append(tick);visible.push({tr,cb,r});
-   tr.onclick=e=>{if(!tick.contains(e.target)&&!e.target.closest('.pc-account')&&!window.wxBusy?.())window.wxSource.open(r.host)};
+   tr.onclick=e=>{if(!tick.contains(e.target)&&!e.target.closest('.pc-account')&&!locked())window.wxSource.open(r.host)};
    for(const [k] of columns){
     const c=node('td'),v=r[k];c.hidden=hiddenColumns.has(k);
     if(k==='name'){

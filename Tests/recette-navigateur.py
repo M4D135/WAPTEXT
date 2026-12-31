@@ -157,7 +157,7 @@ window.addEventListener('load',async()=>{
   tag('ad');expect(sent.at(-1).form.op==='prefillUser'&&sent.at(-1).form.key==='demo3');
   await click('#Annuaire [data-view=prepareOne]');tag('prepare');expect(sent.at(-1).form.op==='prepareHost'&&sent.at(-1).form.key==='0');
   tag('options');show('Reglages');await next();await click('#wxFeatures summary');
-  expect(document.querySelectorAll('#wxFeatures [data-feature]').length===153);
+  expect(wxFeatures.size>150&&document.querySelectorAll('#wxFeatures [data-feature]').length===wxFeatures.size);
   const all=()=>document.querySelectorAll('#wxFeatures .wx-group-switch>label:first-child input').forEach(n=>n.click());
   all();await click('#wxFeatures .actions .gradient');
   tag('disabled');expect(sent.at(-1).action==='SaveStyle'&&!wxFeatures.can('deploy.install'));

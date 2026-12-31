@@ -98,7 +98,7 @@
  function display(key,label,items){
   const token=generation;
   const btn=button('Afficher dans Postes','monitor',key==='all'?'gradient':'link',()=>{
-   if(token!==generation||!items.size||window.wxBusy?.())return;
+   if(token!==generation||!items.size||locked())return;
    if(!window.wxPostes?.focus([...items],'Qualité du parc · '+label,false,({uuid:'shared',missingId:'missing',invalidId:'invalid'})[key]))
     window.wxNotice?.('Le parc a changé. Consultez le dernier contrôle disponible.','warn')
   });

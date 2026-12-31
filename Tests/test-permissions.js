@@ -14,7 +14,8 @@ function fake(){
  window.chrome=window.chrome||{};
  window.chrome.webview={
    addEventListener(event,fn){if(event==='message')listeners.push(fn)},
-   postMessage({action,target,op,...params}){
+   postMessage({action,target,op,rid,...params}){
+    if(!(Number.isInteger(rid)&&rid>0))throw new Error('Demande sans numéro '+action);
     if(action==='Init')return setTimeout(()=>emit('Init',{target:'DEMO01',page:'acl',accounts:[],active:''}),15);
     if(action!=='Admin')throw new Error('Action inattendue '+action);
     window.calls.push([op,params]);

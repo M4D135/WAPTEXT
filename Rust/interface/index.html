@@ -1118,7 +1118,7 @@ const icons={
  paste:'M8 5H4V21H20V5H16M8 3H16V7H8ZM8 12H16M8 16H13',
  play:'M6 4L20 12 6 20Z',stop:'M5 5H19V19H5Z',move:'M3 12H21M15 6L21 12 15 18',
  external:'M14 3H21V10M21 3L11 13M10 5H4V20H19V14',
- alert:'M12 3L22 20H2ZM12 9V13M12 16H12.1',history:'M3 4V10H9M3 10A9 9 0 1 1 5 18M12 7V12L16 14',
+ alert:'M12 3L22 20H2ZM12 9V13M12 16H12.1',bell:'M6 10A6 6 0 0 1 18 10V14L20 17H4L6 14ZM10 20A2.2 2.2 0 0 0 14 20',history:'M3 4V10H9M3 10A9 9 0 1 1 5 18M12 7V12L16 14',
  download:'M4 16V20H20V16M12 3V15M7 10L12 15 17 10',upload:'M4 16V20H20V16M12 15V3M7 8L12 3 17 8',
  trash:'M3 6H21M6 6L7 21H17L18 6M9 6V3H15V6M10 10V17M14 10V17',
  shield:'M12 2L21 6Q21 17 12 22Q3 17 3 6ZM8 12L11 15 16 9',
@@ -1196,6 +1196,117 @@ let seq=0,converted=null,convertTimer,rows=[],editing='',tempAccount=false,confi
 const pc=()=>val('target');
 const ip=()=>pc().toLowerCase()===initialTarget.toLowerCase()?initialIP:'';
 const locked=()=>Boolean(pending||external);
+const adChanges=new Set([...typedDirectoryActions,'accountEnable','accountUnlock','groupAdd','groupRemove','groupCreate','groupDelete','passwordChange','passwordReset']);
+// Une opération exclusive à la fois, nommée dans pending. Les lectures ont chacune
+// leur numéro et se terminent dans n’importe quel ordre. Rust décide de la voie. La
+// page tient la même liste pour savoir ce qui peut rester utilisable.
+const lanes={
+ wapt:'hosts catalog package host inventory tracking tasks reports report equipment agentUsers server software updates'.split(' '),
+ poste:'Network Ping Fleet Service Cache Journaux Diagnostic LiveHardware DirectoryCard'.split(' '),
+ annuaire:{
+  actions:['RefreshAdMetrics'],confirmations:[...adChanges],
+  // Ces commandes ouvrent une boîte de fichiers ou l’Explorateur devant la fenêtre.
+  fichiers:'adTimingsExport saveList adLinkExport adRetireExport adSaveSelection adSaveSeries adReport deskLinksSave deskLinksOpen deskBundleSave deskBundleImport deskBundleFollow deskCensusOpen deskCensusExportSave deskWidgetExport deskProbeExport revealExport'.split(' ')
+ }
+};
+function laneOf(action,params={}){
+ if(window.wxFeatures?.can('backgroundReads')===false)return '';
+ if(action==='Api')return lanes.wapt.includes(params.op)?'wapt':'';
+ const {actions,confirmations,fichiers}=lanes.annuaire,op=params.form?.op;
+ if(actions.includes(action)||action==='Studio'&&params.module==='Annuaire'&&!confirmations.includes(op)&&!fichiers.includes(op))return 'annuaire';
+ return lanes.poste.includes(action)?'poste':''
+}
+const readNames={
+ hosts:'Postes du parc',catalog:'Dépôt WAPT',package:'Paquet',host:'Paquets du poste',inventory:'Inventaire WAPT',tracking:'Journaux de l’agent',
+ tasks:'File de l’agent',reports:'Liste des rapports',report:'Rapport',equipment:'Matériel WMI et DMI',agentUsers:'Comptes vus par l’agent',
+ server:'Serveur WAPT',software:'Logiciels',updates:'Windows Update',Studio:'Annuaire',RefreshAdMetrics:'Indicateurs de l’annuaire',
+ Network:'Réseau',Ping:'Ping',Fleet:'Bilan Windows',Service:'Service WAPT',Cache:'Cache des paquets',Journaux:'Journaux',
+ Diagnostic:'Diagnostic',LiveHardware:'Inventaire en direct',DirectoryCard:'Fiche Active Directory'
+};
+// Un UUID ou un numéro de rapport ne dit rien au technicien. Montrer le nom connu.
+function readLabel(action,params,lane){
+ const name=readNames[action==='Api'?params.op:action]||'Lecture',id=str(params.arg);
+ let of='';
+ if(lane==='poste')of=action==='Fleet'?'':str(params.target)||pc();
+ else if(params.op==='package')of=id;
+ else if(params.op==='report')of=str(arr(window.wxReports?.list?.()).find(r=>str(r.id)===id)?.name);
+ else if(lane==='wapt'&&id){const h=window.wxSource?.current?.()?.hosts?.find(h=>h.uuid===id);of=str(h?.name||h?.fqdn)}
+ return of?name+' · '+of:name
+}
+const reads=new Map();
+let lastRid=0,exclusive=null,delivering=null,delivered=null,numbered=false;
+// Sans numéro, une réponse va à la plus ancienne demande en cours de la même action.
+function requestFor(action,rid){
+ const same=[...reads.values()].filter(r=>r.action===action);
+ if(pending&&pending===action&&exclusive)same.push(exclusive);
+ return rid!=null?same.find(r=>r.rid===rid):same.sort((a,b)=>a.rid-b.rid)[0]
+}
+// La vue qu’une lecture va remplir attend son résultat, tant que sa cible est la
+// bonne. Le menu, l’en-tête, les autres vues et la barre d’état restent utilisables.
+function filled(read){
+ if(read.lane==='annuaire')return $('Annuaire').querySelector('[data-studio]');
+ return read.lane==='poste'&&(!read.bound||read.bound===pc())?$(read.page):null
+}
+// Une lecture se termine pendant que le technicien travaille ailleurs. Le focus ne
+// rejoint le résultat que s’il n’a pas bougé depuis la demande.
+function focusFree(view){
+ const at=document.activeElement;
+ return !document.querySelector('dialog[open]')&&(!at||at===document.body||at===delivered?.focus||!!view?.contains(at))
+}
+const heldFocus=new WeakMap();
+function holdViews(){
+ const held=new Set([...reads.values()].map(filled).filter(Boolean));
+ for(const n of all('[data-held]'))if(!held.has(n)){
+  n.inert=false;n.removeAttribute('aria-busy');n.removeAttribute('data-held');
+  const back=heldFocus.get(n);heldFocus.delete(n);
+  if(back?.isConnected&&!back.disabled&&n.id===page&&document.activeElement===document.body&&!document.querySelector('dialog[open]'))back.focus({preventScroll:true})
+ }
+ for(const n of held)if(!n.hasAttribute('data-held')){
+  if(n.contains(document.activeElement))heldFocus.set(n,document.activeElement);
+  n.dataset.held='';n.inert=true;n.setAttribute('aria-busy','true')
+ }
+ document.body.toggleAttribute('data-reading',reads.size>0)
+}
+function readsChanged(){
+ sync();window.dispatchEvent(new CustomEvent('wxReads',{detail:window.wxReads.list()}))
+}
+function stopRead(rid){
+ const read=reads.get(rid);
+ if(!read||!read.canStop||read.stopping||!bridge)return false;
+ read.stopping=true;
+ try{bridge.postMessage({action:'Stop',target:pc(),rid})}
+ catch{read.stopping=false;notice('Impossible de demander l’arrêt.','error');return false}
+ notice('Arrêt demandé · '+read.label,'busy');readsChanged();return true
+}
+// Session ou compte modifié. Rust arrête ces lectures et jette leurs résultats. La
+// demande d’arrêt évite qu’une mesure continue sans plus apparaître nulle part.
+function dropReads(){
+ const dropped=[...reads.values()];
+ if(!dropped.length)return;
+ reads.clear();
+ for(const read of dropped){
+  if(!read.stopping)try{bridge.postMessage({action:'Stop',target:pc(),rid:read.rid})}catch{}
+  read.context.drop?.(read)
+ }
+ readsChanged()
+}
+window.wxReads={
+ list:()=>[...reads.values()].map(({rid,action,op,lane,page,label,since,progress,canStop,stopping})=>
+  ({rid,action,op,lane,page,label,since,progress:progress&&{...progress},canStop:canStop&&!stopping,stopping})),
+ busy:lane=>[...reads.values()].some(r=>!lane||r.lane===lane),
+ stop:stopRead,
+ // Un moteur qui numérote ses réponses prépare aussi un relevé sans remplacer l’ancien.
+ staged:()=>numbered&&window.wxFeatures?.can('backgroundReads')!==false
+};
+// Résultats arrivés dans une vue masquée. Un nouveau relevé les effacerait avant leur lecture.
+const unread=new Map(),lasting=new Set('host software updates equipment agentUsers package DirectoryCard LiveHardware'.split(' '));
+window.addEventListener('wxPage',e=>unread.delete(e.detail));
+for(const event of ['wxData','wxClear'])window.addEventListener(event,()=>unread.clear());
+window.addEventListener('wxAutoRefresh',e=>{
+ const last=[...unread.values()].at(-1);
+ if(!e.detail.ready||!last)return;
+ e.preventDefault();e.detail.reason='Un résultat attend votre lecture · '+last.label+'.';e.detail.mark=last.rid
+});
 const check=id=>$(id).checked;
 const setChoice=(first,second,secondOn)=>{$(first).setAttribute('aria-pressed',String(!secondOn));$(second).setAttribute('aria-pressed',String(secondOn))};
 const prompts={
@@ -1208,11 +1319,21 @@ const prompts={
  Cache:'Analyse du cache…',Journaux:'Lecture des journaux…',Fleet:'Bilan des postes en cours…',Convert:'Préparation du filtre…',
  TestAccount:'Vérification du compte…',SaveAccount:'Validation du profil…',SessionAccount:'Ouverture de la session…'
 };
-function notice(message='Prêt.',kind='info'){
+function notice(message='Prêt.',kind='info',action){
+ message=message||'Prêt.';
+ // Un résultat livré à une vue masquée dit d’où il vient et comment le retrouver.
+ if(delivering?.away&&kind!=='busy'){
+  const {label,page:from}=delivering;
+  message=label+' · '+(message==='Prêt.'?'Résultat prêt.':message);
+  if(action===undefined)action={label:'Ouvrir',run:()=>show(from)}
+ }
+ // Sans barre d’état, une lecture en cours n’apparaît qu’ici.
+ if(message==='Prêt.'&&reads.size&&window.wxBar?.shown?.()!==true){message=[...reads.values()].at(-1).label+' · Lecture en cours…';kind='busy'}
  $('footer').dataset.kind=kind;
  $('statusIcon').replaceChildren(icon(({busy:'rotate',warn:'alert',error:'alert',ok:'ok'})[kind]||'info'));
- set('status',message||'Prêt.');
+ set('status',message);
  if($('accountDialog').open){set('formMessage',message);$('formMessage').dataset.kind=kind}
+ window.wxBar?.record?.(message,kind,action||null)
 }
 // Au-delà de maxlength, le navigateur garde le début du texte sans rien dire.
 // Une valeur coupée partirait vers l’annuaire ou vers une connexion.
@@ -1274,9 +1395,15 @@ function sync(){
  for(const id of ['copyList','copyLines','saveList','toFleet','useList'])$(id).disabled=!converted?.count||isConvert;
  $('fleetStart').disabled=!val('fleetInput');$('fleetExport').disabled=!rows.length;
  $('windowsProfile').disabled=!active;
- if(!busy){hide('stop',true);window.wxSource?.idle?.()}
+ holdViews();
+ // La barre d’état porte un bouton Arrêter par lecture. Sans elle, le pied de page
+ // garde celui de la plus récente.
+ if(!busy)hide('stop',window.wxBar?.shown?.()===true||![...reads.values()].some(r=>r.canStop&&!r.stopping));
+ if(!busy)window.wxSource?.idle?.()
 }
-window.wxBusy=locked;
+// Vrai tant qu’une réponse est attendue, lectures comprises. Pour savoir si un geste
+// est permis, les écrans utilisent locked(), qui ne vaut que pour l’opération exclusive.
+window.wxBusy=()=>locked()||reads.size>0;
 window.wxLock=flag=>{external=!!flag;sync()};
 window.wxNotice=notice;
 // Le thème et les graphiques réagissent immédiatement. Une seule écriture en
@@ -1319,16 +1446,31 @@ const displayState=(()=>{
  return {restore,submit,result,pending:()=>!!writing}
 })();
 window.wxSaveStyle=displayState.submit;
-function send(action,params={}){
+// Le contexte reste dans la page et reçoit le numéro de la demande. Il permet au
+// résultat de rejoindre la vue et le travail qui l’attendent.
+function send(action,params={},context={}){
  if(locked()||window.wxFeatures?.allow(action,params)===false)return false;
  if(!bridge){notice('Ouvrez WAPTEXT depuis le lanceur Windows pour utiliser les outils.','warn');return false}
- deletingGroup=action==='Studio'&&params.module==='Annuaire'&&params.form?.op==='groupDelete';
- typedDecision=deletingGroup||(action==='Studio'&&params.module==='Annuaire'&&typedDirectoryActions.has(params.form?.op));
- // Une valeur relue dans l’annuaire ne survit à aucune commande, même refusée.
- if(action!=='Copy')for(const n of all('#Annuaire .ad-read-result'))n.remove();
- pending=action;sync();notice(prompts[action]||'Opération en cours…','busy');
- try{bridge.postMessage({action,target:pc(),...params});return true}
- catch{pending='';sync();notice('Le service WAPTEXT ne répond pas. Rouvrez la fenêtre.','error');return false}
+ const lane=laneOf(action,params),rid=context.rid=++lastRid;
+ const request={rid,action,op:str(params.op||params.form?.op),lane,page,context,focus:document.activeElement,stopping:false};
+ // Une valeur relue dans l’annuaire ne survit à aucune commande, même refusée. Seules
+ // exceptions, un résultat pas encore vu et une lecture WAPT, qui ne change rien à l’écran.
+ if(action!=='Copy'&&lane!=='wapt')for(const n of all('#Annuaire [data-studio]:not([data-unseen]) .ad-read-result'))n.remove();
+ if(lane){
+  reads.set(rid,Object.assign(request,{label:readLabel(action,params,lane),since:Date.now(),progress:null,canStop:true,
+   bound:lane==='poste'&&action!=='Fleet'?pc():''}));
+  readsChanged()
+ }else{
+  deletingGroup=action==='Studio'&&params.module==='Annuaire'&&params.form?.op==='groupDelete';
+  typedDecision=deletingGroup||(action==='Studio'&&params.module==='Annuaire'&&typedDirectoryActions.has(params.form?.op));
+  pending=action;exclusive=request;sync()
+ }
+ if(!context.quiet)notice(context.prompt||prompts[action]||'Opération en cours…','busy');
+ try{bridge.postMessage({action,target:pc(),...params,rid});return true}
+ catch{
+  if(lane){reads.delete(rid);readsChanged()}else{pending='';exclusive=null;sync()}
+  notice('Le service WAPTEXT ne répond pas. Rouvrez la fenêtre.','error');return false
+ }
 }
 function confirmBox(title,description,label,run,danger=true,challenge=''){
  set('confirmTitle',title);set('confirmText',description);set('approve',label);$('approve').className=danger?'danger':'';
@@ -1370,7 +1512,7 @@ function resolveDecision(approved,challenge){
  const reply={action:'Decision',token,approved};
  if(approved&&typedDecision&&challenge)reply.challenge=challenge;
  try{bridge.postMessage(reply)}
- catch{pending='';sync();notice('Retour de confirmation impossible. Rouvrez WAPTEXT.','error')}
+ catch{pending='';exclusive=null;sync();notice('Retour de confirmation impossible. Rouvrez WAPTEXT.','error')}
 }
 function resetLaps(sendReset=false){
  const had=lapsEnd>0;clearInterval(lapsTimer);lapsEnd=0;
@@ -1730,8 +1872,6 @@ const studioView=(()=>{
  // Les flèches déplacent le focus. Entrée choisit le périmètre et seule
  // l’ouverture d’un niveau inconnu demande une lecture des enfants directs.
  for(const attr of ['aria-expanded','aria-level','aria-selected'])attrs.add(attr);
- const adChanges=new Set([...typedDirectoryActions,'accountEnable','accountUnlock','groupAdd','groupRemove','groupCreate','groupDelete','passwordChange','passwordReset']);
- let branchAction=null;
  function moveBranch(e){
   if(e.ctrlKey||e.altKey||e.metaKey||!e.target.matches('.ad-unit'))return;
   const tree=e.target.closest('.ad-tree'),items=[...tree.querySelectorAll('.ad-unit')];
@@ -1768,7 +1908,7 @@ const studioView=(()=>{
   const plan=n.querySelector('.ad-group-plan,.ad-edit-plan');
   if(plan){
    queueMicrotask(()=>{
-    if(!plan.isConnected||page!=='Annuaire'||locked())return;
+    if(!plan.isConnected||page!=='Annuaire'||locked()||!focusFree(n))return;
     plan.querySelector('[data-op=cancelGroupPlan],[data-op=cancelEditPlan]')?.focus({preventScroll:true});
     plan.scrollIntoView({block:'nearest'})
    });
@@ -1798,17 +1938,17 @@ const studioView=(()=>{
   if(!focus)return;
   if(focus.matches('.ad-unit'))for(const item of items)item.tabIndex=item===focus?0:-1;
   queueMicrotask(()=>{
-   if(!focus.isConnected||page!=='Annuaire'||locked())return;
+   if(!focus.isConnected||page!=='Annuaire'||locked()||!focusFree(n))return;
    focus.focus({preventScroll:true});
    if(tree.contains(focus))focus.scrollIntoView({block:'nearest'})
   })
  }
  const exportsByPage={Annuaire:['adReport','deskCensusExportSave','deskBundleSave','deskLinksSave','deskWidgetExport','deskProbeExport'],Pack:['exportPortable','save'],Reglages:['export'],Lieux:['exportPlaces']};
- let exportRequest=null;
+ const toTop=n=>{if($(page)?.contains(n))$('main').scrollTop=0};
  function exportError(n,message){
   const alert=el('div','ws-alert export-error',message);
   alert.setAttribute('role','alert');n.prepend(alert);
-  $('main').scrollTop=0;notice(message,'error')
+  toTop(n);notice(message,'error')
  }
  function verified(receipt){
   return typeof receipt?.path==='string'&&/^(?:[a-z]:[\\/]|\\\\)[^\r\n\0]*[^\\/\s\0]$/i.test(receipt.path)&&
@@ -1822,7 +1962,7 @@ const studioView=(()=>{
    el('code','',receipt.path));
   const open=button('Ouvrir le dossier','folder','outline');
   open.type='button';open.dataset.op='revealExport';
-  panel.append(info,open);n.prepend(panel);$('main').scrollTop=0
+  panel.append(info,open);n.prepend(panel);toTop(n)
  }
  function submit(button,form){
   if(locked()||!root())return;
@@ -1853,7 +1993,7 @@ const studioView=(()=>{
   const ops=exportsByPage[page],reveal=args.op==='revealExport';
   const exporting=ops?.includes(args.op),direct=page==='Pack'&&args.op==='applyPortable';
   if(reveal&&(!ops||!button?.closest('.export-receipt')))return;
-  exportRequest=null;
+  let exportRequest=null;
   if(ops){
    const n=root(),previous=n.querySelector('.export-receipt');
    n.querySelector('.export-error')?.remove();
@@ -1862,32 +2002,33 @@ const studioView=(()=>{
     previous?.remove();
     n.querySelector('[data-export-note]')?.remove()
    }
-   if(previous||exporting||direct||reveal)exportRequest={page,exporting,reveal}
+   if(previous||exporting||direct||reveal)exportRequest={exporting,reveal}
   }
   if(exporting||direct||reveal){
    const n=root();
    // Le chemin reste dans le contrôleur natif. Aucun champ de formulaire ne peut le remplacer.
    const form=reveal?{op:'revealExport'}:args;
-   if(!send('Studio',{module:page,form,selected:[],revision:revision()})){
-    exportRequest=null;exportError(n,$('status').textContent)
-   }
+   if(!send('Studio',{module:page,form,selected:[],revision:revision()},{exportRequest}))exportError(n,$('status').textContent);
    return
   }
-  branchAction=page==='Annuaire'&&button?.closest?.('.ad-browser')?
+  const branchAction=page==='Annuaire'&&button?.closest?.('.ad-browser')?
    {op:args.op,key:['treeToggle','branch'].includes(args.op)?args.key:null,
     scroll:['treePage','treeFilter'].includes(args.op)?0:root().querySelector('.ad-tree')?.scrollTop||0,
     form:root().querySelector('.ad-query')}:null;
   const map=new Map((snapshot()?.hosts||[]).map((h,i)=>[h,i]));
   const selected=(window.wxPostes?.selected?.()||[]).map(h=>map.get(h));
-  if(send('Studio',{module:page,form:args,selected,revision:revision()})&&page==='Annuaire'&&op!=='open'&&!change)hide('stop',false)
+  const sent=send('Studio',{module:page,form:args,selected,revision:revision()},{exportRequest,branchAction});
+  if(sent&&pending&&page==='Annuaire'&&op!=='open'&&!change)hide('stop',false)
  }
  function link(action,h,login){
   if(locked())return;
   const index=window.wxSource.hostIndex(h);
   if(index<0){notice('Fiche absente ou ambiguë. Actualisez le parc.','warn');return}
   if(action==='agentUsers'){
+   const shown=root()?.firstElementChild;
    window.wxSource.agentUsers(h,()=>{
-    if(page==='Annuaire'&&!locked())submit()
+    // Ne pas rouvrir la vue par-dessus une saisie ou un autre résultat.
+    if(page==='Annuaire'&&!locked()&&!directoryBusy()&&root().firstElementChild===shown&&![...root().querySelectorAll('input,textarea,select')].some(touched))submit()
    });
    return
   }
@@ -1897,12 +2038,42 @@ const studioView=(()=>{
   }else if(!plan&&action!=='prefillComputer')return;
   show(plan?'Interventions':'Annuaire',{op:plan?'prepareHost':action,key:user?login:String(index)})
  }
+ // Une lecture de l’annuaire continue quand le technicien change de vue. Au retour, la
+ // section garde ce qu’elle attend, ou le résultat dessiné pendant l’absence. Une entrée
+ // précise, comme un compte à rechercher, s’ouvre dès que la lecture se termine.
+ const directory=$('Annuaire').querySelector('[data-studio]'),directoryBusy=()=>window.wxReads.busy('annuaire');
+ const unseen=()=>directory.hasAttribute('data-unseen')&&directory.dataset.revision===String(revision());
+ let expected=null;
+ window.addEventListener('wxPage',e=>{if(e.detail!=='Annuaire')expected=null});
+ function settled(request){
+  const next=expected;
+  if(!next||directoryBusy())return;
+  expected=null;
+  if(page==='Annuaire'&&(next.entry||request.action!=='Studio'||!directory.childElementCount||directory.querySelector(':scope > [data-wait]')))enter(next.entry)
+ }
  let navigationFocus=null;
  function enter(entry){
   if(!root())return;
   const id=page,source=snapshot();
   queueMicrotask(()=>{
    if(id!==page||locked()||source!==snapshot())return;
+   if(id==='Annuaire'){
+    if(directoryBusy()){
+     expected={entry};
+     if(!directory.childElementCount){
+      const wait=el('p','note','Lecture de l’annuaire en cours. L’explorateur s’ouvre ensuite.');
+      wait.dataset.wait='';directory.append(wait)
+     }
+     return
+    }
+    const kept=!entry&&unseen();
+    directory.removeAttribute('data-unseen');
+    if(kept){
+     const tree=directory.querySelector('.ad-tree');
+     if(tree)tree.scrollTop=Number(directory.dataset.scroll)||0;
+     return
+    }
+   }
    // Le chargement rend main inerte et le navigateur quitte le sélecteur.
    const node=document.activeElement;
    navigationFocus=!entry&&(node===$('title')||node?.dataset.modePage===id)?{id,node}:null;
@@ -1918,25 +2089,37 @@ const studioView=(()=>{
  }
  function clear(){
   geoMap=geoExpanded=false;geoBase='';
-  branchAction=null;
-  for(const n of sections){n.replaceChildren();delete n.dataset.revision}
+  for(const n of sections){n.replaceChildren();for(const a of ['revision','unseen','fleeting'])n.removeAttribute('data-'+a)}
   enter()
  }
  for(const evt of ['wxClear','wxCredentialsChanged','wxData'])window.addEventListener(evt,clear);
  // Un nouveau relevé vide la vue ouverte. Un aperçu à confirmer porte un bouton
  // d’abandon. Une saisie s’écarte de la valeur reçue. Quitter la vue rend la main.
+ function touched(f){
+  if(f.tagName==='SELECT'){
+   const chosen=[...f.options].filter(o=>o.defaultSelected);
+   return chosen.length?chosen.some(o=>!o.selected):f.selectedIndex>0
+  }
+  return /^(checkbox|radio)$/.test(f.type)?f.checked!==f.defaultChecked:f.value!==f.defaultValue
+ }
  window.addEventListener('wxAutoRefresh',e=>{
-  const touched=f=>{
-   if(f.tagName==='SELECT'){
-    const chosen=[...f.options].filter(o=>o.defaultSelected);
-    return chosen.length?chosen.some(o=>!o.selected):f.selectedIndex>0
-   }
-   return /^(checkbox|radio)$/.test(f.type)?f.checked!==f.defaultChecked:f.value!==f.defaultValue
-  };
   const n=root();
   const preview=n?.querySelector('[data-op^=cancel],[data-op=deskCancel],#Entreprise [data-op=confirm],#Pack [data-op=save]');
-  if(!preview&&![...n?.querySelectorAll('input,textarea,select')||[]].some(touched))return;
-  e.preventDefault();e.detail.reason=preview?'Un aperçu attend votre décision.':'Une saisie n’est pas envoyée.'
+  const fields=[...n?.querySelectorAll('input,textarea,select')||[]].filter(touched);
+  if(preview||fields.length){
+   e.preventDefault();e.detail.reason=preview?'Un aperçu attend votre décision.':'Une saisie n’est pas envoyée.';
+   // L’empreinte distingue un travail repris après la demande d’un travail resté tel quel.
+   e.detail.mark=[page,preview?.closest('.ws-alert,.ad-edit-plan,.ad-group-plan,form')?.textContent,
+    ...fields.map(f=>[f.name,/^(checkbox|radio)$/.test(f.type)?f.checked:f.value].join('='))].join('\n')
+  }
+  // Ces résultats ne se retrouvent pas en rouvrant la vue. Un relevé prêt attend qu’ils soient lus.
+  if(!e.detail.ready)return;
+  const fleeting=directory.dataset.fleeting;
+  if(fleeting&&(page==='Annuaire'||unseen())){
+   e.preventDefault();
+   e.detail.reason=unseen()?'Un résultat de l’annuaire attend votre lecture.':'Un résultat ponctuel de l’annuaire est affiché.';
+   e.detail.mark=fleeting
+  }
  });
  function current(n){
   if(n.dataset.revision===String(revision()))return true;
@@ -2026,10 +2209,12 @@ const studioView=(()=>{
   if(changes.length)window.dispatchEvent(new CustomEvent('wxSitesChanged',{detail:current}));
   return true
  }
- function result(r){
-  const n=root(),data=r.data||{};
-  const restore=branchAction;branchAction=null;
-  const request=exportRequest;exportRequest=null;
+ // Le résultat rejoint la vue qui l’a demandé, même si une autre est affichée.
+ const fleetingOps=new Set(['adFieldRead','adDelegation','adHealth','adHealthLive','adHealthCompare','adTimeline']);
+ function result(r,asked){
+  const view=asked.page,shown=view===page,data=r.data||{};
+  const n=$(view)?.querySelector('[data-studio]');
+  const {branchAction:restore,exportRequest:request}=asked.context;
   if(r.ok&&data.revision===revision()&&data.siteChanges!==undefined&&!updateSites(data)){
    notice('Mise à jour des lieux incomplète. Actualisez le parc.','warn');return
   }
@@ -2038,10 +2223,10 @@ const studioView=(()=>{
    terrain.replaceChildren();delete terrain.dataset.revision;
    geoBase='';geoMap=geoExpanded=false
   }
-  if(!n||request&&request.page!==page)return;
+  if(!n)return;
   const fail=(message,kind='error')=>request?exportError(n,message):notice(message,kind);
-  if(!r.ok)return fail(r.error||'Opération impossible.');
-  if(data.module!==page||data.revision!==revision())return fail('Vue indisponible ou relevé modifié. Rouvrez l’écran.','warn');
+  if(!r.ok)return asked.lane&&asked.stopping?notice(r.error||'Lecture arrêtée.','warn'):fail(r.error||'Opération impossible.');
+  if(data.module!==view||data.revision!==revision())return fail('Vue indisponible ou relevé modifié. Rouvrez l’écran.','warn');
   if(data.module==='Lieux'&&data.mapsOpened===true){
    notice('Recherche Google Maps ouverte dans le navigateur.','ok');return
   }
@@ -2082,7 +2267,7 @@ const studioView=(()=>{
   if(data.module==='Terrain'||['Reglages','Lieux','Entreprise','Pack','ClientWapt'].includes(data.module)){
    const tools=el('div','actions');
    for(const [id,title,img] of (data.module==='Terrain'?[['Lieux','Configurer les lieux','settings'],['Postes','Postes','monitor']]:[['Entreprise','Entreprise','settings'],['ClientWapt','Client WAPT','settings'],['Pack','Configuration portable','settings'],['Reglages','Réglages et transferts','list'],['Lieux','Sites et lieux','tree']])){
-    if(page!==id){const b=button(title,img,'outline');b.dataset.view=id;tools.append(b)}
+    if(view!==id){const b=button(title,img,'outline');b.dataset.view=id;tools.append(b)}
    }
    template.content.prepend(tools)
   }
@@ -2090,8 +2275,13 @@ const studioView=(()=>{
   const list=previousMapFocus?.dataset?.op==='site'&&previousMapFocus.closest('.geo-list .ws-scroll');
   const position=list&&[list.scrollLeft,list.scrollTop];
   n.replaceChildren(template.content);n.dataset.revision=String(data.revision);
+  if(n===directory){
+   n.toggleAttribute('data-unseen',!shown);
+   if(fleetingOps.has(asked.op))n.dataset.fleeting=String(asked.rid);else n.removeAttribute('data-fleeting');
+   n.dataset.scroll=String(restore?.scroll||0)
+  }
   if(request?.exporting)showReceipt(n,data.exportReceipt);
-  else if(page==='Pack'&&data.message){
+  else if(view==='Pack'&&data.message){
    const note=n.querySelector(':scope > .ws-alert');
    if(note?.textContent===data.message)note.dataset.exportNote='true'
   }
@@ -2113,11 +2303,17 @@ const studioView=(()=>{
   }
   notice(data.message||'Prêt.',data.verified===false?'warn':'ok');
   if(Array.isArray(data.focus)){
-   const hosts=snapshot()?.hosts||[];
-   if(!window.wxPostes?.focus(data.focus.map(i=>hosts[i]),data.label||'Sélection',data.module==='Terrain'&&data.lots===true))notice('Actualisez le parc avant de transférer ce résultat.','warn')
+   const source=snapshot(),hosts=source?.hosts||[],label=data.label||'Sélection';
+   const transfer=()=>{
+    if(source!==snapshot()||!window.wxPostes?.focus(data.focus.map(i=>hosts[i]),label,data.module==='Terrain'&&data.lots===true))notice('Actualisez le parc avant de transférer ce résultat.','warn')
+   };
+   // Le technicien a changé de vue. Le transfert remplacerait le filtre et la sélection
+   // sous ses yeux. Il le lance donc lui-même.
+   if(shown)transfer();
+   else notice(label+' · '+data.focus.length+(data.focus.length>1?' postes trouvés.':' poste trouvé.'),'ok',{label:'Ouvrir',run:transfer,ready:()=>source===snapshot()})
   }
  }
- return {enter,result,link,restoreNavigation}
+ return {enter,result,link,restoreNavigation,settled}
 })();
 
 const commandView=(()=>{
@@ -2364,6 +2560,10 @@ function show(next,studioEntry,back=false,loadingPage=false){
   if(prefs.can(page)&&page&&!loadingPage)return prefs.deny();
   next='Reglages';studioEntry=null
  }
+ // Le résultat d’une lecture ne change jamais la vue affichée. Il propose de l’ouvrir.
+ if(delivering?.away&&next!==page){
+  notice('Résultat prêt dans '+pages[next][1]+'.','ok',{label:'Ouvrir',run:()=>show(next,studioEntry)});return
+ }
  const old=page;
  if(old&&old!==next&&!back&&prefs?.can('recent')!==false&&prefs?.can(old)!==false){
   recentPages.push(old);
@@ -2532,24 +2732,43 @@ function setLogs(value){
 function folderInfo(prefix,data){
  set(prefix+'Path',data.path);set(prefix+'Summary',data.summary);set(prefix+'Files',arr(data.files).join('\n')||'Aucun fichier trouvé.')
 }
-function progress(data){
+// Avancement affiché par la page de la demande. La mesure d’un autre poste n’y entre pas.
+function advance(action,data){
+ if(action==='Ping'){
+  lines=lines.concat(arr(data.lines)).slice(-80);
+  if(lines.length){set('pingLog',lines.join('\n'));$('pingLog').scrollTop=$('pingLog').scrollHeight}
+  if(data.stats)set('pingStats',data.stats)
+ }else if(action==='Restart')set('rebootStatus',data.status);
+ else if(action==='Fleet')set('fleetStats',data.stats||data.status);
+}
+function progress(data,rid){
+ // Un moteur qui numérote dit de quelle demande il parle. Sans numéro, il s’agit
+ // d’un réglage ou d’un outil qui ne passe pas par send().
+ if(rid==null&&numbered)return;
+ const read=rid!=null?reads.get(rid):pending?null:reads.values().next().value;
+ if(read){
+  read.progress={status:str(data.status),stats:str(data.stats),done:data.done,total:data.total,waiting:data.waiting===true};
+  read.canStop=data.canStop!==false;
+  if(!read.bound||read.bound===pc())advance(read.action,data);
+  // Le pied de page suit la dernière lecture lancée, sans recouvrir un résultat ni une erreur.
+  if(!pending&&read===[...reads.values()].at(-1)&&$('footer').dataset.kind==='busy'&&!read.stopping&&data.status)notice(data.status,'busy');
+  readsChanged();return
+ }
+ if(!pending||rid!=null&&rid!==exclusive?.rid)return;
  if(pending==='Api'&&$('apiDialog').open&&data.status)set('apiMsg',data.status);
  if(pending==='Admin')window.dispatchEvent(new CustomEvent('wxAdminProgress',{detail:data}));
  notice(data.status||prompts[pending],'busy');
  hide('stop',!data.canStop);
- if(pending==='Ping'){
-  lines=lines.concat(arr(data.lines)).slice(-80);
-  if(lines.length){set('pingLog',lines.join('\n'));$('pingLog').scrollTop=$('pingLog').scrollHeight}
-  if(data.stats)set('pingStats',data.stats)
- }else if(pending==='Restart')set('rebootStatus',data.status);
- else if(pending==='Fleet')set('fleetStats',data.stats||data.status);
+ advance(pending,data)
 }
 
 function receive(event){
- const response=event.data||{},action=response.action,data=response.data||{};
- if(['Diagnostic','Inspect','AtelierCopy','AtelierSave'].includes(action))return;
+ const response=event.data||{},action=response.action,data=response.data||{},rid=response.rid;
+ if(rid!=null)numbered=true;
+ if(['Inspect','AtelierCopy','AtelierSave'].includes(action))return;
  if(action==='SaveStyle'){displayState.result(response);return}
  if(action==='Confirmation'){
+  if(rid!=null&&rid!==exclusive?.rid)return;
   const verbs={Studio:'Confirmer l’action dans Active Directory',Move:'Déplacer le poste',Rename:'Renommer le poste',Restart:'Redémarrer le poste',StartService:'Démarrer le service',RestartService:'Redémarrer le service'};
   if(data.operation===pending&&Object.prototype.hasOwnProperty.call(verbs,pending)&&!decision&&data.token){
    decision=data.token;
@@ -2559,33 +2778,64 @@ function receive(event){
   }
   return
  }
- if(action==='Progress'){if(pending)progress(data);return}
- if(action==='Stop'){if(!response.ok){notice(response.error,'error');$('stop').disabled=false}else if(pending)notice(data.message||'Arrêt demandé…','busy');return}
- if(action!==pending)return;
- pending='';hide('stop',true);$('stop').disabled=false;window.wxAccess?.result(action,response);
+ if(action==='Progress'){progress(data,rid);return}
+ if(action==='Stop'){
+  const read=rid==null?null:reads.get(rid);
+  if(!response.ok){
+   if(read){read.stopping=false;readsChanged()}else $('stop').disabled=false;
+   notice(response.error,'error')
+  }else if(read||pending)notice(data.message||'Arrêt demandé…','busy');
+  return
+ }
+ const asked=requestFor(action,rid);
+ if(!asked)return;
+ if(asked===exclusive){pending='';exclusive=null;hide('stop',true);$('stop').disabled=false}
+ else reads.delete(asked.rid);
+ delivering=delivered=Object.assign(asked,{away:!!asked.lane&&asked.page!==page});
+ if(asked.away&&response.ok&&!data.error&&lasting.has(action==='Api'?asked.op:action))unread.set(asked.page,asked);
+ try{deliver(action,response,data,asked)}
+ finally{
+  delivering=null;
+  if(asked.lane)readsChanged();
+  if(asked.lane==='annuaire')studioView.settled(asked)
+ }
+}
+function deliver(action,response,data,asked){
+ // Rust a jeté cette lecture avec l’ancienne session ou l’ancien compte.
+ if(response.dropped===true||data.dropped===true){
+  asked.away=false;asked.context.drop?.(asked);
+  notice([asked.label,response.error||data.error||'Lecture abandonnée.'].filter(Boolean).join(' · '));return
+ }
+ // La ligne d’accès appartient à la page affichée, pas à celle de la demande.
+ if(!asked.away)window.wxAccess?.result(action,response);
  // Un profil modifié ailleurs ferme la session depuis n’importe quelle action.
  // Les lectures WAPT et l’administration traitent déjà ce signal.
  if(response.closed===true&&!['Api','Admin','ApiLogout'].includes(action))
   queueMicrotask(()=>{window.wxSource?.expire?.();notice(response.error,'error')});
+ if(asked.bound&&asked.bound!==pc()){
+  asked.away=false;asked.context.drop?.(asked);
+  notice(asked.label+' · La cible a changé pendant la lecture. Résultat écarté.','warn');return
+ }
  if(action==='RepairHost'){try{window.wxRepair?.result(response)}finally{sync()}return}
- if(action==='Studio'){try{studioView.result(response)}finally{sync();studioView.restoreNavigation()}return}
+ if(action==='Studio'){try{studioView.result(response,asked)}finally{sync();studioView.restoreNavigation()}return}
  if(action==='Waves'){sync();waveView.answer(response);return}
  if(action==='Console'){sync();commandView.result(response);return}
- if(action==='DirectoryCard'){try{window.wxFiche?.receive(response)}finally{sync()}return}
+ if(action==='Diagnostic'||action==='RefreshAdMetrics'){try{asked.context.reply?.(response,asked)}finally{sync()}return}
+ if(action==='DirectoryCard'){try{window.wxFiche?.receive(response,asked)}finally{sync()}return}
  if(action==='Admin'){try{window.wxAdmin.result(response)}finally{sync()}return}
- if(action==='SupervisionDemo'||action==='RefreshAdMetrics'||action==='SaveSupervision'||action==='ExportPresentation'){try{window.wxSupervision?.result(response)}finally{sync()}return}
+ if(action==='SupervisionDemo'||action==='SaveSupervision'||action==='ExportPresentation'){try{window.wxSupervision?.result(response)}finally{sync()}return}
  if(action==='SaveViews'){try{window.wxDashboard?.viewsResult(response)}finally{sync()}return}
  if(action==='SavePins'){try{window.wxPins?.saved?.(response)}finally{sync()}return}
- if(action==='Api'||action==='ApiLogout'){try{window.wxSource?.result(response)}finally{sync()}return}
+ if(action==='Api'||action==='ApiLogout'){try{window.wxSource?.result(response,asked)}finally{sync()}return}
  try{
   if(!response.ok){
    const reason=response.error||'Opération impossible.';
    if(action==='Restart')set('rebootStatus',reason);
    if(['Names','FindName','FindOU','Move','Rename'].includes(action))window.wxPesto?.error(action,reason);
    if(action==='Convert')updateList();
-   notice(reason,'error');return
+   notice(reason,asked.lane&&asked.stopping?'warn':'error');return
   }
-  notice(data.message||'Opération terminée.','ok');
+  if(!['Init','ResetLaps'].includes(action))notice(data.message||'Opération terminée.','ok');
   switch(action){
    case 'Init':
     window.wxPortableSave=data.portableSave===true;
@@ -2610,6 +2860,7 @@ function receive(event){
    case 'Cache':folderInfo('cache',data);break;
    case 'Journaux':folderInfo('logs',data);break;
    case 'Fleet':
+    if(asked.context.text!==undefined&&asked.context.text!==val('fleetInput')){notice('La liste a changé pendant le bilan. Résultat écarté.','warn');break}
     if(data.warning)notice(data.warning,'warn');rows=arr(data.rows);drawFleet();set('fleetStats',rows.length+' postes · '+rows.filter(r=>r.status!=='OK').length+' à vérifier');break;
    case 'Restart':set('rebootStatus',data.message);set('boot','À actualiser');break;
    case 'Laps':
@@ -2628,9 +2879,9 @@ function receive(event){
     notice((data.message||'Compte vérifié.')+($('saveAccount').hidden?'':' Saisissez de nouveau le mot de passe pour enregistrer.'),'ok');break;
    case 'SaveAccount':case 'SessionAccount':case 'UseAccount':case 'DeleteAccount':
     if($('accountDialog').open)$('accountDialog').close();
-    profileData(data);window.dispatchEvent(new Event('wxCredentialsChanged'));notice(data.message||'Compte mis à jour.','ok');break;
+    dropReads();profileData(data);window.dispatchEvent(new Event('wxCredentialsChanged'));notice(data.message||'Compte mis à jour.','ok');break;
   }
- }finally{sync()}
+ }finally{asked.context.reply?.(response,asked);sync()}
 }
 const handlers={
  startPing(){lines=[];set('pingLog','En attente des premières mesures…');set('pingStats','Mesures en cours…');send('Ping',{ip:check('useIP')})},
@@ -2648,7 +2899,7 @@ const handlers={
  paste:()=>send('Paste'),importList:()=>send('ImportList'),
  clearList(){$('raw').value='';scheduleConvert();notice('Liste effacée. Le presse-papier est inchangé.')},
  copyList:()=>useList('filter'),copyLines:()=>useList('column'),saveList:()=>useList('save'),toFleet:()=>useList('fleet'),useList:()=>useList('fleet'),
- fleetStart(){const text=val('fleetInput');resetFleet();send('Fleet',{text})},fleetExport:()=>send('ExportFleet'),
+ fleetStart(){const text=val('fleetInput');resetFleet();send('Fleet',{text},{text})},fleetExport:()=>send('ExportFleet'),
  addProfile:()=>editAccount(),sessionProfile:()=>editAccount(null,true),windowsProfile:()=>send('UseAccount',{id:''}),
  cancelProfile:()=>$('accountDialog').close(),closeProfile:()=>$('accountDialog').close(),
  testAccount:()=>submitProfile(true),saveAccount:()=>submitProfile(false),
@@ -2674,9 +2925,11 @@ all('[data-job]').forEach(n=>n.onclick=()=>{
  send(action)
 });
 $('stop').onclick=()=>{
- if(!pending||!bridge)return;
- $('stop').disabled=true;
- try{bridge.postMessage({action:'Stop',target:pc()});notice('Arrêt demandé…','busy')}
+ if(!bridge)return;
+ if(!pending){stopRead([...reads.values()].filter(r=>r.canStop&&!r.stopping).at(-1)?.rid);return}
+ $('stop').disabled=true;if(exclusive)exclusive.stopping=true;
+ // Avec son numéro, une opération qui attend encore son tour s’arrête aussi.
+ try{bridge.postMessage({action:'Stop',target:pc(),...numbered&&exclusive&&{rid:exclusive.rid}});notice('Arrêt demandé…','busy')}
  catch{$('stop').disabled=false;notice('Impossible de demander l’arrêt.','error')}
 };
 $('target').addEventListener('input',()=>{notice();updateTarget()});

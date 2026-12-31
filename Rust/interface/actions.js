@@ -133,10 +133,14 @@
  function load(view){
   const found=wxSource.findHost();
   if(found.length!==1||!found[0].uuid){notice('Choisissez une fiche WAPT unique dans Postes.','warn');return}
-  const id=found[0].uuid,name=pc();reset();
-  if(view==='Accueil')$('hostApps').hidden=true;
+  const id=found[0].uuid,name=pc(),ask=view==='Accueil'?wxSource.ask():0;
   wxSource.equipment(id,data=>{
-   if(pc()!==name||wxSource.findHost()[0]?.uuid!==id)return;
+   if(ask&&!wxSource.asked(ask))return;
+   if(pc()!==name||wxSource.findHost()[0]?.uuid!==id){
+    notice('Matériel de '+name+' · La cible ou le relevé a changé pendant la lecture. Résultat écarté.','warn');return
+   }
+   // Le résultat précédent reste affiché jusqu’à l’arrivée du nouveau.
+   reset();if(view==='Accueil')$('hostApps').hidden=true;
    label=name;warning=[data.warning,data.truncated?'Affichage partiel, certaines propriétés ont été écartées.':''].filter(Boolean).join(' ');
    records=(data.groups||[]).map(g=>({...g,query:norm([g.section,g.title,g.date,...g.rows.flatMap(r=>[r.label,r.value])].join(' '))}));
    source.add(new Option('Toutes les sources',''));
@@ -154,8 +158,11 @@
  }
  window.wxEquipment={reset(){reset();availability()}};
  availability();
- for(const id of ['hostSoftware','hostPackages','hostUpdates'])$(id).addEventListener('click',reset,true);
  for(const evt of ['wxClear','wxLogout'])window.addEventListener(evt,reset);
+ window.addEventListener('wxAutoRefresh',e=>{
+  if(!e.detail.ready||panel.hidden||!$(page)?.contains(panel))return;
+  e.preventDefault();e.detail.reason='Le matériel d’un poste est affiché.';e.detail.mark=label+' '+records.length
+ });
 })();
 
 ;(()=>{
@@ -309,11 +316,11 @@
   }
   c.pending=action;c.checked=false;review.checked=false;controls();
   hint(queueMessage,action==='Service'?'Lecture du service Windows…':'Après confirmation, nouvelle vérification du service et de la file WAPT…');
-  if(!send(action,args)){c.pending='';controls();hint(queueMessage,'Commande indisponible.',true)}
+  if(!send(action,args,{reply:r=>serviceReply(c,r)})){c.pending='';controls();hint(queueMessage,'Commande indisponible.',true)}
  }
- bridge?.addEventListener('message',event=>{
-  const c=ctx,r=event.data||{};
-  if(!['Service','RestartService'].includes(r.action)||c?.pending!==r.action||!valid(c))return;
+ // La réponse porte le contexte de sa demande. Une fenêtre rouverte entre-temps ne la reçoit pas.
+ function serviceReply(c,r){
+  if(ctx!==c||c.pending!==r.action||!valid(c))return;
   c.pending='';
   if(r.ok&&r.action==='Service'){
    const d=r.data||{};c.checked=lower(d.state)==='en cours d’exécution';
@@ -325,7 +332,7 @@
    hint(queueMessage,r.ok?'Demande envoyée. Contrôlez le service puis les prochains relevés WAPT. L’installation reste à vérifier.':(r.error||'Action interrompue. Vérifiez le compte Windows dans Service WAPT.'),!r.ok)
   }
   controls()
- });
+ }
  function drawTerms(){
   const c=ctx,filter=lower(search.value);
   const items=c.terms.filter(t=>lower(t).includes(filter));

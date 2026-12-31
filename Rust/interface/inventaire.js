@@ -66,7 +66,7 @@
   el('p','','Utilisez un compte autorisé pour WMI et DCOM. Cette lecture ponctuelle ne modifie ni le poste ni le relevé WAPT.')),
   box('actions',liveLogin,liveManage,liveRead)),liveNote,liveFacts));
  $('ivTop').after(live);
- let liveRequest=null;
+ let liveRequest=null,liveUnseen=null,liveStamp='';
  const liveDNS=v=>clean(v).replace(/\.$/,'').toLowerCase();
  function liveTarget(){
   const {h,uid,why}=context(),snapshot=wxSource.current();
@@ -84,32 +84,36 @@
   liveNote.textContent=value;liveNote.hidden=!value;liveNote.classList.toggle('iv-error',bad)
  }
  function resetLive(){
-  liveRequest=null;liveFacts.replaceChildren();
+  liveRequest=liveUnseen=null;liveStamp='';liveFacts.replaceChildren();
   const {target,why}=liveTarget(),id=window.wxAccess?.identity('remote');
   const label=accounts.find(a=>a.id===id)?.user||({session:'Compte temporaire',legacy:'Compte hérité'})[id]||'Session Windows';
   liveProfile.textContent=[target,label].filter(Boolean).join(' · ');
   liveRead.disabled=!!why;liveStatus(why)
  }
+ const liveChanged='Cible ou profil modifié. Recommencez la lecture.';
+ const liveMatch=(obj,asked)=>obj.uuid===asked.uuid&&obj.revision===asked.revision&&liveDNS(obj.target)===asked.target;
+ const liveSame=asked=>asked.epoch===epoch&&wxAccess.identity('remote')===asked.profile&&liveMatch(liveTarget(),asked);
  function readLive(){
   if(page!=='Inventaire'||!live.open||locked()||liveRequest)return;
   const ref=liveTarget();
   if(ref.why){resetLive();return}
-  liveFacts.replaceChildren();
-  liveRequest={...ref,epoch,profile:wxAccess.identity('remote')};
+  const asked=liveRequest={...ref,epoch,profile:wxAccess.identity('remote')};
   liveStatus('Lecture WMI de '+ref.target+'…');
-  if(!send('LiveHardware',ref)){
+  if(!send('LiveHardware',ref,{reply:r=>liveReply(r,asked),drop(){if(liveRequest===asked){resetLive();liveStatus(liveChanged,true)}}})){
    liveRequest=null;liveStatus('La lecture WMI n’a pas pu démarrer.',true)
   }
  }
- function liveReply({data:reply}){
-  if(reply?.action!=='LiveHardware'||!liveRequest)return;
-  const expected=liveRequest,data=reply.data||{},now=liveTarget();liveRequest=null;
-  const matches=obj=>obj.uuid===expected.uuid&&obj.revision===expected.revision&&liveDNS(obj.target)===expected.target;
-  if(page!=='Inventaire'||expected.epoch!==epoch||wxAccess.identity('remote')!==expected.profile||
-    !matches(now)||(reply.ok&&!matches(data))){
-   resetLive();liveStatus('Cible ou profil modifié. Recommencez la lecture.',true);notice(liveNote.textContent,'warn');return
+ // Le technicien peut consulter une autre vue pendant cette lecture. Seuls un autre
+ // poste, un autre relevé ou un autre profil écartent son résultat.
+ function liveReply(reply,expected){
+  if(liveRequest!==expected){notice(liveChanged,'warn');return}
+  const data=reply.data||{};liveRequest=null;
+  if(!liveSame(expected)||(reply.ok&&!liveMatch(data,expected))){
+   resetLive();liveStatus(liveChanged,true);notice(liveChanged,'warn');return
   }
-  if(!reply.ok){liveStatus(reply.error||'Lecture WMI indisponible.',true);return}
+  if(!reply.ok){
+   liveStatus((reply.error||'Lecture WMI indisponible.')+(liveStamp?' Valeurs précédentes conservées · '+liveStamp:''),true);return
+  }
   const capacity=v=>Number.isFinite(v)&&v>=0?bytes(v):'';
   const cards=[key('Windows',data.os),key('Build',data.build),key('Dernier démarrage',data.boot),
    key('Matériel',[data.manufacturer,data.model].filter(Boolean).join(' ')),key('Mémoire physique',capacity(data.physical)),
@@ -122,12 +126,16 @@
    const free=capacity(d.free),size=capacity(d.size);
    cards.push(key(['Disque',d.drive,d.system?'· système':''].join(' '),free&&size?free+' libres sur '+size:size))
   }
-  liveFacts.replaceChildren(...cards);
-  liveStatus('WMI · '+expected.target+' · '+clean(data.stamp)+(data.truncated?' · Affichage limité à 32 composants par type.':''))
+  liveFacts.replaceChildren(...cards);liveUnseen=page==='Inventaire'?null:expected;liveStamp=clean(data.stamp);
+  liveStatus('WMI · '+expected.target+' · '+liveStamp+(data.truncated?' · Affichage limité à 32 composants par type.':''))
  }
- bridge?.addEventListener('message',liveReply);
  live.addEventListener('toggle',()=>{if(!live.open)resetLive()});
- for(const event of ['wxCredentialsChanged','wxSelection','wxLogout'])window.addEventListener(event,resetLive);
+ for(const event of ['wxCredentialsChanged','wxLogout'])window.addEventListener(event,resetLive);
+ // Filtrer ou trier Postes ne change pas la cible d’une lecture en cours ou pas encore vue.
+ window.addEventListener('wxSelection',()=>{
+  const kept=liveRequest||liveUnseen;
+  if(!kept||!liveSame(kept))resetLive()
+ });
  function status(text='',bad=false){msg.textContent=text;msg.hidden=!text;msg.classList.toggle('iv-error',bad)}
  function activityView(){
   if(!activityPages.includes(page)){activity.remove();return}
@@ -232,9 +240,10 @@
   set('os',sys.os_name||h?.os||'Non communiqué');set('boot',metrics.last_bootup_time?date(metrics.last_bootup_time):'Voir le relevé WAPT');
   set('agent',w.wapt_version||h?.version||'Non communiqué');activityView()
  }
- function fail(error){
-  request=null;clear();update();
-  activityError=error||'Relevé WAPT indisponible pour ce poste.';status(activityError,true);activityView();
+ // Un relevé déjà lu pour ce poste reste affiché quand sa relecture échoue.
+ function fail(error,erase=false){
+  request=null;if(erase||!last)clear();update();
+  activityError=(error||'Relevé WAPT indisponible pour ce poste.')+(last?' Le relevé précédent reste affiché.':'');status(activityError,true);activityView();
   notice(activityError,'error');sync()
  }
  function read(explicit=false){
@@ -245,9 +254,11 @@
   const captured=epoch,name=pc();
   activityError='';request={uid,captured};status('Lecture du serveur WAPT…');
   const sent=wxSource.inventory(uid,data=>{
-   if(captured!==epoch||pc()!==name||context().uid!==uid)return;
+   if(captured!==epoch||pc()!==name||context().uid!==uid){
+    notice('Inventaire de '+(name||'ce poste')+' · La cible ou le relevé a changé pendant la lecture. Résultat écarté.','warn');return
+   }
    request=null;
-   if(data.uuid!=null&&data.uuid!==uid){fail('Identifiant WAPT différent du poste sélectionné. Actualisez le parc.');return}
+   if(data.uuid!=null&&data.uuid!==uid){fail('Identifiant WAPT différent du poste sélectionné. Actualisez le parc.',true);return}
    clear();last=data;tree=data.tree||{};inventory=clean(data.text);
    $('inventory').textContent=inventory||'Aucune synthèse disponible pour ce relevé.';
    if(!inventory&&!Object.keys(tree).length){fail('Aucun relevé disponible dans WAPT.');return}
@@ -266,9 +277,17 @@
   epoch++;request=null;clearTimeout(scheduled);clear();status();update();resetLive();auto(350)
  }
  function visit(id){
-  clearTimeout(scheduled);activityView();live.open=false;resetLive();
+  clearTimeout(scheduled);activityView();
+  // Une lecture directe en cours ou pas encore vue attend le retour dans cette vue.
+  if(liveUnseen&&id==='Inventaire')liveUnseen=null;
+  else if(!liveRequest&&!liveUnseen){live.open=false;resetLive()}
   if(id==='Inventaire'){update();auto(0)}
  }
+ // Un nouveau relevé efface l’inventaire et la lecture directe du poste affiché.
+ window.addEventListener('wxAutoRefresh',e=>{
+  if(!e.detail.ready||page!=='Inventaire'||!last&&!liveFacts.childElementCount)return;
+  e.preventDefault();e.detail.reason='L’inventaire d’un poste est affiché.';e.detail.mark=[pc(),last?.stamp,liveStamp].join(' ')
+ });
  reload.onclick=()=>{clearTimeout(scheduled);read(true)};
  $('systemWapt').onclick=()=>show('Inventaire');
  $('ivSoftware').onclick=()=>{if(!locked()&&context().h){show('Accueil');$('hostSoftware').click()}};
