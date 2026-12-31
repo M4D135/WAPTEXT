@@ -28,6 +28,8 @@ La console ne se fige plus pendant une lecture et garde l’écran après une co
 | La reprise ne garde ni nom de poste ni compte, et ne lance aucune lecture | `reprise::tests`, `test-reprise.js` |
 | Aucun relevé n’est gardé sans accord. Un autre serveur ou un autre compte ne le voit pas. Effacer retire tout. | `releves::tests`, `controller::conserve`, `test-conserve.js` |
 | Un nombre et la liste qu’il ouvre donnent le même effectif | `test-criteres.js`, `test-dashboard.js` |
+| Une mesure absente de tout le relevé vaut « – », jamais 0. Un relevé partiel, vide ou sans identité sûre ne passe pas pour un parc stable. | `insights::tests`, `test-dashboard.js`, `test-accueil.js` |
+| Un widget épinglé garde l’heure de sa lecture et compte sa propre requête | `test-epingle.js` |
 | L’âge d’un relevé, d’un widget et d’un graphique se lit au même endroit, `fraicheur.js` | `test-fraicheur.js` |
 | La palette accessible sépare les teintes et garde les libellés, à l’écran comme dans les fichiers exportés | `test-couleurs.js`, `presentation_export::tests` |
 | Le reçu d’un envoi est écrit avant la première demande. Après une coupure, les mêmes postes attendent une relecture. | `admin::direct::tests`, `test-recus.js` |

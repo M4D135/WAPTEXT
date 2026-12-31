@@ -54,7 +54,7 @@ Une session expirée ou une actualisation ratée ne vide plus la console. Les po
 
 Tant que le parc n’est pas relu, tout ce qui part du relevé attend : déploiement, vagues, campagne, renommage, redémarrage, service, WADS, droits. Les boutons sont grisés avec la raison et le moteur refuse la demande, même par un raccourci. L’annuaire, le partage C$, le cache, les journaux et les réglages continuent, car ils ne dépendent pas de ce relevé.
 
-Si le serveur demande d’attendre, un compte à rebours bloque **Relire** jusqu’à la fin du délai. Aucune lecture ne part avant. Rien ne repart tout seul ensuite.
+Si le serveur demande d’attendre, un compte à rebours bloque **Relire** jusqu’à la fin du délai. Aucune lecture ne part avant. Rien ne repart tout seul ensuite. Au clavier, **Relire** reprend sa place après un échec ou une attente.
 
 Une requête WAPT, un widget ou un suivi en échec garde son dernier résultat. La cause, l’heure et le bouton **Relire** s’affichent à sa place. L’actualisation automatique attend aussi.
 
@@ -90,11 +90,11 @@ Après un relevé complet, une carte demande « Garder ce relevé sur ce PC ? »
 
 Quand une connexion reste sans réponse, la fenêtre de connexion et les vues vides proposent **Ouvrir le relevé conservé**, avec sa date et son effectif. Les postes s’affichent sous un bandeau bleu « Relevé du … Consultation seule. ». Recherche, filtres, tableaux et exports fonctionnent. Toute modification attend une connexion.
 
-L’offre n’apparaît que pour le même serveur et le même compte, et seulement si le serveur est muet ou en panne. Un mot de passe refusé, un accès interdit ou une limite de demandes ne l’affichent pas.
+L’offre n’apparaît que pour le même serveur et le même compte, dans deux cas : le serveur est muet ou en panne, ou la connexion Windows échoue avant de lui parler, par exemple hors du réseau du domaine. Un compte refusé par le serveur, un accès interdit ou une limite de demandes ne l’affichent pas.
 
 Un relevé partiel ou périmé n’est jamais gardé. Le dernier relevé d’un jour précédent reste à côté du dernier, pour comparer d’un jour à l’autre.
 
-**Configuration → Réglages et transferts → Données gardées sur ce PC** montre ce qui est gardé, sa date et sa taille. La durée se choisit : ne rien garder, 1, 7 ou 30 jours. **Effacer tout ce qui est gardé sur ce PC** agit après confirmation, pour tous les serveurs et tous les comptes de la session Windows.
+**Configuration → Réglages et transferts → Données gardées sur ce PC** montre ce qui est gardé, sa date et sa taille. La durée se choisit : ne rien garder, 1, 7 ou 30 jours. Un relevé plus ancien n’est plus proposé. Il s’efface au relevé complet suivant, à la prochaine connexion sans réponse ou à l’ouverture de ce volet. **Effacer tout ce qui est gardé sur ce PC** agit après confirmation, pour tous les serveurs et tous les comptes de la session Windows.
 
 Le relevé contient les noms des postes, leurs adresses et les comptes observés. Windows le chiffre pour votre compte. Une autre personne connectée à ce PC ne peut pas l’ouvrir, un administrateur qui prend votre session le peut.
 
@@ -303,6 +303,7 @@ Une version 3.5-24 ou antérieure ne connaît ni ces deux réglages, ni la palet
 - Afficher un nouveau relevé décoche les postes et ferme les groupes. Le bandeau propose de recocher ce qui est sûr.
 - Avec une durée d’un jour, la comparaison d’un jour à l’autre n’a rien à montrer après un week-end.
 - La position reprise est un rang de ligne. Si le parc a changé, la ligne peut être une autre. Fermer la fenêtre au clavier peut perdre les deux dernières secondes de la vue.
+- Sur un relevé conservé, les durées comme « il y a 3 jours » et le filtre des contacts anciens se comptent jusqu’à maintenant, pas jusqu’à la date du relevé. Ce relevé n’entre pas dans « Évolution de la session ».
 - L’offre d’ouvrir un relevé conservé demande une tentative de connexion : la console n’essaie rien seule.
 - Les délais d’attente d’un vrai serveur WAPT et le chiffrement Windows des données gardées restent à vérifier sur un poste de recette.
 - Le résultat d’une lecture d’annuaire arrivé pendant que vous étiez ailleurs reste jusqu’à votre retour. Il disparaît avec un changement de compte ou de relevé.
