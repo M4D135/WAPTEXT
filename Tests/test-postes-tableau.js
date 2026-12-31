@@ -111,6 +111,13 @@ const scenarios={
   await page.keyboard.press('ArrowDown');await page.keyboard.press('Space');await page.keyboard.press('Shift+ArrowDown');
   assert.deepEqual(await page.evaluate(()=>wxPostes.selected().map(h=>h.name)),['AAP000041','AAP000081']);
   await page.keyboard.press('End');assert.equal(await active(),'BNP002840');
+  // Fenêtre agrandie, puis un cran de molette : le bas de la liste reste en place, avec le curseur.
+  const height=()=>page.evaluate(()=>$('machineHolder').clientHeight),low=await height();
+  await page.setViewportSize({width:1366,height:1000});await page.waitForFunction(low=>$('machineHolder').clientHeight>low,low);
+  await page.waitForFunction(()=>/ à 2 844 sur 2 844$/.test($('machinePosition').textContent.replace(/\s/g,' ')));assert.equal(await active(),'BNP002840');
+  await page.hover('#machineHolder');await page.mouse.wheel(0,-120);
+  await page.waitForFunction(()=>/^2 8\d\d à 2 84[0-3] /.test($('machinePosition').textContent.replace(/\s/g,' ')));assert.equal(await active(),'BNP002840');
+  await page.setViewportSize({width:1366,height:900});
   await page.keyboard.press('Home');await page.keyboard.press('Enter');
   assert.equal(await t.on(),'Accueil');assert.equal(await page.inputValue('#target'),'aap000001.exemple.invalid');
   // Une seule ouverture par appui, même avec le menu contextuel branché sur la ligne.
