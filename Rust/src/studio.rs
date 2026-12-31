@@ -72,6 +72,12 @@ impl Studio {
         let book = std::mem::take(&mut self.book);
         *self = Self { book, ..Self::default() }
     }
+    /// Confier l’état de l’annuaire à une lecture en tâche de fond. Comme pour
+    /// toute demande d’écran, l’export précédent n’est plus proposé.
+    pub(crate) fn preter(&mut self) -> crate::domenia::State {
+        self.last_export = None;
+        std::mem::take(&mut self.directory)
+    }
     pub fn run(
         &mut self,
         v: &Value,

@@ -52,7 +52,8 @@ const PACKAGE: &str = "/api/v3/hosts_for_package";
 type Data = Result<Value, String>;
 
 /// Une instance par session. Un UUID répété est conservé comme ambigu.
-#[derive(Default)]
+/// Une lecture en tâche de fond travaille sur sa propre copie.
+#[derive(Clone, Default)]
 pub struct Queries {
     by_id: HashMap<String, Option<String>>,
     expired: bool,

@@ -38,6 +38,8 @@ mod settings;
 mod sites;
 mod studio;
 mod transport;
+#[cfg(any(windows, test))]
+mod voies;
 mod wads;
 mod waves;
 #[cfg(windows)]
@@ -237,7 +239,7 @@ fn route(raw: &str) -> Route {
             }
         }
         "Api" => match string(&v["op"]) {
-            "probe" | "connect" | "hosts" | "catalog" | "package" | "host" | "inventory"
+            "probe" | "connect" | "hosts" | "apply" | "catalog" | "package" | "host" | "inventory"
             | "tracking" | "tasks" | "reports" | "equipment" | "agentUsers" | "server"
             | "software" | "updates" => (),
             "report" => {
@@ -273,44 +275,34 @@ fn route(raw: &str) -> Route {
     }
     Route::Native(v)
 }
-/// Un message de la page, du routage à la réponse. None demande la fermeture.
+/// Une demande d’arrêt n’attend pas son tour derrière l’opération en cours. Avec
+/// un numéro, elle ne vise que cette demande. Sans numéro, l’opération exclusive.
 #[cfg(any(windows, test))]
-fn answer(
-    raw: String,
-    state: &mut controller::Controller<'_>,
-    view: &std::sync::mpsc::Sender<String>,
-    active: &std::sync::atomic::AtomicU8,
-) -> Option<String> {
-    let mut raw = zeroize::Zeroizing::new(raw);
-    let route = route(&raw);
-    zeroize::Zeroize::zeroize(&mut *raw);
-    match route {
-        Route::Close => None,
-        Route::Native(v) => Some(state.handle(v, view, active)),
-        Route::Local(s) => Some(s),
+fn stops(raw: &str, arrets: &controller::Arrets) -> bool {
+    if raw == END {
+        arrets.tout();
+        return false;
     }
-}
-/// Une demande d’arrêt n’attend pas son tour derrière l’opération en cours.
-#[cfg(any(windows, test))]
-fn stops(raw: &str, active: &std::sync::atomic::AtomicU8) -> bool {
-    use std::sync::atomic::Ordering::SeqCst;
-    let stop = raw.len() < 4096
-        && serde_json::from_str::<Value>(raw).is_ok_and(|v| v["action"] == "Stop");
-    if stop || raw == END {
-        let _ = active.compare_exchange(1, 2, SeqCst, SeqCst);
+    if raw.len() >= 4096 {
+        return false;
     }
-    stop
+    let Ok(v) = serde_json::from_str::<Value>(raw) else {
+        return false;
+    };
+    let rid = controller::numero(&v);
+    // Un numéro illisible ne vise personne, surtout pas une écriture en cours.
+    if v["action"] == "Stop" && (rid.is_some() || v["rid"].is_null()) {
+        arrets.demander(rid);
+    }
+    v["action"] == "Stop"
 }
 
 #[cfg(windows)]
 fn app() -> Result<(), String> {
+    use controller::{Arrets, Evenement, Moteur};
     use std::{
-        sync::{
-            atomic::{AtomicU8, Ordering},
-            mpsc, Arc,
-        },
+        sync::{mpsc, Arc},
         thread,
-        time::Duration,
     };
     let args = parse(std::env::args().skip(1))?;
     let path = std::env::current_exe().map_err(|_| "Exécutable introuvable.")?;
@@ -322,49 +314,37 @@ fn app() -> Result<(), String> {
     if args.test {
         return window::run(root, true, |_| {}, from_engine);
     }
-    let (tx, rx) = mpsc::channel::<String>();
+    let (tx, rx) = mpsc::channel::<Evenement>();
     let home = root.to_path_buf();
-    let busy = Arc::new(AtomicU8::new(0));
-    let active = busy.clone();
+    let arrets = Arc::new(Arrets::default());
+    let (registre, retour) = (arrets.clone(), tx.clone());
+    controller::garder_les_paniques();
     let writer = thread::Builder::new()
-        .name("WAPTEXT".into())
+        .name(controller::FIL.into())
         .spawn(move || {
-            let mut state = controller::Controller::new(&home, args);
-            loop {
-                let raw = match rx.recv_timeout(Duration::from_millis(500)) {
-                    Ok(s) => s,
-                    Err(mpsc::RecvTimeoutError::Disconnected) => break,
-                    Err(mpsc::RecvTimeoutError::Timeout) => {
-                        state.expire();
-                        continue;
-                    }
-                };
-                let Some(answer) = answer(raw, &mut state, &to_view, &active) else {
-                    break;
-                };
-                if to_view.send(answer).is_err() {
-                    break;
-                }
-            }
-            drop(state);
-            let _ = to_view.send(END.to_owned());
+            let console = controller::Controller::new(&home, args);
+            Moteur::new(console, registre, to_view, retour).tourner(&rx);
         })
         .map_err(|_| "Démarrage du contrôleur Windows impossible.")?;
     let incoming = tx.clone();
-    let flag = busy.clone();
+    let registre = arrets.clone();
     let result = window::run(
         root,
         false,
         move |s| {
-            if !stops(&s, &flag) {
-                let _ = incoming.send(s);
-            }
+            // Le contrôleur est prévenu, pour répondre si la demande attendait.
+            let suite = if stops(&s, &registre) {
+                Evenement::Reveil
+            } else {
+                Evenement::Message(s)
+            };
+            let _ = incoming.send(suite);
         },
         from_engine,
     );
     if result.is_err() {
-        busy.store(2, Ordering::SeqCst);
-        let _ = tx.send(END.to_owned());
+        arrets.tout();
+        let _ = tx.send(Evenement::Message(END.to_owned()));
     }
     drop(tx);
     writer

@@ -6,6 +6,10 @@ use rcgen::{
     CertificateParams, DistinguishedName, DnType, ExtendedKeyUsagePurpose, KeyPair, KeyUsagePurpose,
 };
 use serde_json::{json, Value};
+use std::sync::{
+    atomic::{AtomicBool, Ordering::SeqCst},
+    Arc, Mutex, MutexGuard, PoisonError,
+};
 use std::time::Duration;
 use std::time::Instant;
 use ureq::{
@@ -352,18 +356,43 @@ fn validate_identity(result: &Value, login: &str, sso: bool) -> Result<()> {
     }
     Ok(())
 }
+/// Une session WAPT ouverte. Plusieurs lectures la partagent : le cookie est sous
+/// verrou et une fermeture vaut aussitôt pour toutes.
 pub struct Client {
     origin: String,
     agent: Agent,
-    cookie: Zeroizing<String>,
+    cookie: Mutex<Zeroizing<String>>,
     pub user: String,
     pub rights: Value,
     pub version: String,
     pub method: String,
     pub mtls: bool,
     pub writable: bool,
-    pub closed: bool,
-    first: bool,
+    closed: AtomicBool,
+    first: AtomicBool,
+}
+/// Détention de la session WAPT par la console. L’abandonner ferme la session tout
+/// de suite, même si une lecture arrêtée tient encore le client.
+pub struct Liaison(Arc<Client>);
+impl Liaison {
+    pub fn new(client: Client) -> Self {
+        Self(Arc::new(client))
+    }
+    /// Le même client, pour une lecture en tâche de fond.
+    pub fn partager(&self) -> Arc<Client> {
+        self.0.clone()
+    }
+}
+impl std::ops::Deref for Liaison {
+    type Target = Client;
+    fn deref(&self) -> &Client {
+        &self.0
+    }
+}
+impl Drop for Liaison {
+    fn drop(&mut self) {
+        self.0.close()
+    }
 }
 impl Client {
     pub fn login(task: &Value, profile: &[u8]) -> Result<Self> {
@@ -502,19 +531,40 @@ impl Client {
         Ok(Self {
             origin: server.into(),
             agent: client,
-            cookie,
+            cookie: Mutex::new(cookie),
             user: string(&res["auth_result"]["user"]).to_owned(),
             rights: json!({"user_acls":res["user_acls"].take()}),
             version,
             method,
             mtls,
             writable,
-            closed: false,
-            first: true,
+            closed: AtomicBool::new(false),
+            first: AtomicBool::new(true),
         })
     }
-    pub fn raw(&mut self, path: &str, data: Option<Value>) -> Result<Value> {
-        if self.closed {
+    pub fn closed(&self) -> bool {
+        self.closed.load(SeqCst)
+    }
+    fn cookie(&self) -> MutexGuard<'_, Zeroizing<String>> {
+        self.cookie.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+    /// Une seule déconnexion par session, quel que soit le nombre de lectures.
+    pub fn close(&self) {
+        if self.closed.swap(true, SeqCst) {
+            return;
+        }
+        let cookie = self.cookie().clone();
+        let _ = self
+            .agent
+            .post(format!("{}/api/v3/logout", self.origin))
+            .header("Cookie", cookie.as_str())
+            .config()
+            .timeout_global(Some(Duration::from_secs(3)))
+            .build()
+            .send_empty();
+    }
+    pub fn raw(&self, path: &str, data: Option<Value>) -> Result<Value> {
+        if self.closed() {
             return Err("Session fermée. Reconnectez-vous.".into());
         }
         if !allowed(path, data.is_some()) {
@@ -539,41 +589,48 @@ impl Client {
         };
         let start = Instant::now();
         let url = format!("{}{path}", self.origin);
+        // Le verrou ne dure pas pendant l’échange : les lectures avancent ensemble.
+        let cookie = self.cookie().clone();
         let mut response = if let Some(body) = data {
             self.agent
                 .post(url)
-                .header("Cookie", self.cookie.as_str())
+                .header("Cookie", cookie.as_str())
                 .header("Content-Type", "application/json")
                 .send_json(body)
                 .map_err(classified)?
         } else {
             self.agent
                 .get(url)
-                .header("Cookie", self.cookie.as_str())
+                .header("Cookie", cookie.as_str())
                 .call()
                 .map_err(classified)?
         };
         let code = response.status().as_u16();
         observed(phase, start, code);
+        let first = self.first.load(SeqCst);
         if code == 401 {
             event(
                 "session",
-                if self.first { "refused" } else { "expired" },
+                if first { "refused" } else { "expired" },
                 0,
                 Some(401),
             );
-            self.closed = true;
-            return Err(access_code(code, self.first, self.mtls));
+            self.closed.store(true, SeqCst);
+            return Err(access_code(code, first, self.mtls));
         }
         if let Some(new) = session(response.headers()).inspect_err(|_| {
-            self.closed = true;
+            self.closed.store(true, SeqCst);
             event("cookie", "invalid", 0, None)
         })? {
             event("cookie", "ok", 0, None);
-            self.cookie = new
+            // Une réponse lente ne remplace pas un cookie renouvelé entre-temps.
+            let mut current = self.cookie();
+            if *current == cookie {
+                *current = new
+            }
         }
         if code == 200 {
-            self.first = false
+            self.first.store(false, SeqCst)
         }
         let mut data = Value::Null;
         if code == 200 {
@@ -590,11 +647,11 @@ impl Client {
                 event(phase, "refused", start.elapsed().as_millis(), Some(code));
             }
         } else if !matches!(code, 400 | 422 | 404 | 403 | 429) {
-            return Err(access_code(code, self.first, self.mtls));
+            return Err(access_code(code, first, self.mtls));
         }
         Ok(json!({"http_status":code,"content":data}))
     }
-    pub fn admin(&mut self, path: &str, body: Option<Value>) -> Result<Value> {
+    pub fn admin(&self, path: &str, body: Option<Value>) -> Result<Value> {
         let mut reply = self.raw(path, body)?;
         let status = reply["http_status"].as_u64().unwrap_or(0) as u16;
         if status != 200 {
@@ -605,18 +662,11 @@ impl Client {
 }
 impl Drop for Client {
     fn drop(&mut self) {
-        if !self.closed {
-            let _ = self
-                .agent
-                .post(format!("{}/api/v3/logout", self.origin))
-                .header("Cookie", self.cookie.as_str())
-                .config()
-                .timeout_global(Some(Duration::from_secs(3)))
-                .build()
-                .send_empty();
-        }
+        self.close()
     }
 }
+#[cfg(test)]
+pub(crate) mod essai;
 #[cfg(test)]
 mod sso_tests;
 #[cfg(test)]

@@ -207,12 +207,12 @@ fn native() -> Vec<Value> {
 
 #[test]
 fn kerberos_native_session_confirmed_before_inventory() {
-    let mut c = connect(native()).unwrap();
-    c.closed = true;
+    let c = connect(native()).unwrap();
+    c.closed.store(true, SeqCst);
     assert_eq!(c.method, "kerb");
     assert_eq!(c.user, "pilote@example.test");
-    assert!(c.first && !c.writable);
-    assert_eq!(c.cookie.as_str(), "session=fictive3");
+    assert!(c.first.load(SeqCst) && !c.writable);
+    assert_eq!(c.cookie().as_str(), "session=fictive3");
     assert!(!allowed("/api/v3/user_infos", false));
 }
 
@@ -265,11 +265,11 @@ fn protected() -> Vec<Value> {
 
 #[test]
 fn kerberos_401_obtains_a_session_certificate_for_the_confirmed_principal() {
-    let mut client = connect(protected()).unwrap();
-    client.closed = true;
-    assert!(client.mtls && client.first && !client.writable);
+    let client = connect(protected()).unwrap();
+    client.closed.store(true, SeqCst);
+    assert!(client.mtls && client.first.load(SeqCst) && !client.writable);
     assert_eq!(client.user, "pilote@example.test");
-    assert_eq!(client.cookie.as_str(), "session=fictive6");
+    assert_eq!(client.cookie().as_str(), "session=fictive6");
     assert!(!allowed("/api/v3/get_temp_client_cert", true));
 }
 

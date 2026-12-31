@@ -1,0 +1,9 @@
+{
+ "wapt":["hosts","catalog","package","host","inventory","tracking","tasks","reports","report","equipment","agentUsers","server","software","updates"],
+ "poste":["Network","Ping","Fleet","Service","Cache","Journaux","Diagnostic","LiveHardware","DirectoryCard"],
+ "annuaire":{
+  "actions":["RefreshAdMetrics"],
+  "confirmations":["accountEnable","accountUnlock","groupAdd","groupRemove","userMove","groupMove","accountHarden","accountEnforceExpiry","directoryEdit","accountDisable","accountExpiry","accountForceChange","ouCreate","ouDelete","leafDelete","groupCreate","groupDelete","passwordChange","passwordReset"],
+  "fichiers":["adTimingsExport","saveList","adLinkExport","adRetireExport","adSaveSelection","adSaveSeries","adReport","deskLinksSave","deskLinksOpen","deskBundleSave","deskBundleImport","deskBundleFollow","deskCensusOpen","deskCensusExportSave","deskWidgetExport","deskProbeExport","revealExport"]
+ }
+}

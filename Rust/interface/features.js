@@ -35,6 +35,8 @@
   ['Interface','hints','Aide des écrans','#toggleHint,#subtitle'],
   ['Interface','auto','Actualisation automatique','#autoLabel'],
   ['Interface','context','Menu contextuel des postes','#wxMenu'],
+  ['Interface','backgroundReads','Travailler pendant une lecture'],
+  ['Interface','parallelReads','Plusieurs lectures en même temps'],
   ['Parc','widgets','Widgets de requêtes','#pinAdd,#q-pin,#pins,#widgetReportsLoad','SavePins'],
   ['Parc','editBoard','Personnalisation des tableaux','#sv-edit,#sv-board + button'],
   ['Parc','inspect','Détail des indicateurs','.sv-expand'],

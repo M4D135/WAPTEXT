@@ -10,6 +10,19 @@ use std::sync::{
 use crate::clock::Instant;
 use std::time::Duration;
 
+mod moteur;
+pub(crate) use moteur::*;
+
+/// Sortie vers la page. Le répartiteur y ajoute le numéro de la demande.
+pub(crate) trait Ecran {
+    fn send(&self, message: String) -> Result<(), String>;
+}
+impl Ecran for Sender<String> {
+    fn send(&self, message: String) -> Result<(), String> {
+        Sender::send(self, message).map_err(|_| "Fenêtre fermée.".into())
+    }
+}
+
 type Data = Result<Value, String>;
 const LIFE: Duration = Duration::from_secs(120);
 struct Pending {
@@ -121,6 +134,8 @@ pub struct Controller<'a> {
     pending: Option<Pending>,
     started: bool,
     disabled: Value,
+    /// L’état de l’annuaire est chez une lecture en tâche de fond.
+    prete: bool,
 }
 impl<'a> Controller<'a> {
     pub fn new(root: &'a Path, args: Launch) -> Self {
@@ -137,11 +152,14 @@ impl<'a> Controller<'a> {
             pending: None,
             started: false,
             disabled: Value::Null,
+            prete: false,
         }
     }
     pub fn expire(&mut self) {
         self.directory.expire();
+        // La sauvegarde AD attend la fin d’une lecture d’annuaire en cours.
         if self.started
+            && !self.prete
             && self.pending.is_none()
             && !self.disabled.as_array().is_some_and(|ids| {
                 ids.iter()
@@ -346,28 +364,7 @@ impl<'a> Controller<'a> {
         }
         if action == "Studio"
             && v["module"] == "Annuaire"
-            && matches!(
-                string(&v["form"]["op"]),
-                "accountEnable"
-                    | "accountUnlock"
-                    | "groupAdd"
-                    | "groupRemove"
-                    | "userMove"
-                    | "groupMove"
-                    | "accountHarden"
-                    | "accountEnforceExpiry"
-                    | "directoryEdit"
-                    | "accountDisable"
-                    | "accountExpiry"
-                    | "accountForceChange"
-                    | "ouCreate"
-                    | "ouDelete"
-                    | "leafDelete"
-                    | "groupCreate"
-                    | "groupDelete"
-                    | "passwordChange"
-                    | "passwordReset"
-            )
+            && crate::voies::CONFIRMATIONS.contains(&string(&v["form"]["op"]))
         {
             let request =
                 self.studio
@@ -454,7 +451,16 @@ impl<'a> Controller<'a> {
         self.pending = Some(p);
         Ok(Some(result))
     }
-    pub fn handle(&mut self, mut v: Value, gui: &Sender<String>, active: &AtomicU8) -> String {
+    /// Contrôles communs aux demandes immédiates et aux lectures en tâche de fond.
+    /// Une erreur porte la réponse complète, refus ou confirmation à afficher.
+    fn admettre(&mut self, action: &str, v: &mut Value) -> Result<(), String> {
+        match self.review(v) {
+            Ok(Some(prompt)) => Err(response("Confirmation", Ok(prompt))),
+            Err(e) => Err(self.refuse(action, e)),
+            _ => Ok(()),
+        }
+    }
+    pub fn handle(&mut self, mut v: Value, gui: &dyn Ecran, active: &AtomicU8) -> String {
         self.expire();
         let mut action = string(&v["action"]).to_owned();
         if !self.started && action != "Init" {
@@ -483,10 +489,8 @@ impl<'a> Controller<'a> {
                     Err("Terminez d’abord la confirmation affichée.".into()),
                 );
             }
-            match self.review(&mut v) {
-                Ok(Some(prompt)) => return response("Confirmation", Ok(prompt)),
-                Err(e) => return self.refuse(&action, e),
-                _ => (),
+            if let Err(reply) = self.admettre(&action, &mut v) {
+                return reply;
             }
         }
         if matches!(action.as_str(), "Api" | "Admin" | "ApiLogout") {
@@ -526,7 +530,8 @@ impl<'a> Controller<'a> {
         if !area.is_empty() {
             diagnostics::event(area, "start", 0, None)
         }
-        active.store(1, Ordering::SeqCst);
+        // Un arrêt déjà demandé pour cette opération reste acquis.
+        let _ = active.compare_exchange(0, 1, Ordering::SeqCst, Ordering::SeqCst);
         let stop = || active.load(Ordering::SeqCst) == 2;
         let mut progress = |p: Value| {
             let _ = gui.send(response("Progress", Ok(p)));
@@ -568,6 +573,10 @@ impl<'a> Controller<'a> {
         if reason != admin::PROFILE_CHANGED {
             return response(action, Err(reason));
         }
+        self.rompre(action, reason)
+    }
+    /// Fermer la session et rendre la réponse qui le dit à la page.
+    fn rompre(&mut self, action: &str, reason: String) -> String {
         self.session = Default::default();
         self.simulation = Default::default();
         self.studio.change_context();

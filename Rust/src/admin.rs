@@ -33,13 +33,17 @@ use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::atomic::{AtomicU8, Ordering};
-use std::sync::mpsc::Sender;
 use std::time::{Duration, Instant};
 
 mod campaign;
+#[cfg(any(windows, test))]
+mod lecture;
 mod receipts;
 mod task_signature;
+use crate::controller::Ecran;
 use campaign::Campaign;
+#[cfg(any(windows, test))]
+pub(crate) use lecture::{Etape, Fiches, Lecture, Lue};
 
 // Réutiliser uniquement la projection de l'audit de connexion. Le relevé
 // n’embarque ni les ACL brutes, ni les empreintes des certificats.
@@ -131,7 +135,7 @@ impl Pending {
 #[cfg(any(windows, test))]
 #[derive(Default)]
 pub struct Session {
-    transport: Option<crate::http::Client>,
+    transport: Option<crate::http::Liaison>,
     queries: crate::queries::Queries,
     permissions: crate::permissions::Permissions,
     imaging: crate::imaging::Imaging,
@@ -139,12 +143,16 @@ pub struct Session {
     server: String,
     user: String,
     windows_user: String,
-    pub(crate) hosts: Vec<Value>,
+    pub(crate) hosts: Fiches,
     pub(crate) revision: u64,
     rights: Value,
     inventory: Inventory,
     pending: Option<Pending>,
     campaign: Option<Campaign>,
+    prepare: Option<lecture::Prepare>,
+    /// Lectures du parc lancées, puis rang de la plus récente reçue.
+    ordre: u64,
+    recent: u64,
 }
 #[cfg(any(windows, test))]
 fn user() -> String {
@@ -179,6 +187,11 @@ impl Session {
             revision: 3,
             ..Default::default()
         }
+    }
+    /// Relier la session au serveur fictif d’un essai.
+    pub(crate) fn relier(mut self, client: crate::http::Client) -> Self {
+        self.transport = Some(crate::http::Liaison::new(client));
+        self
     }
 }
 #[cfg(any(windows, test))]
@@ -245,11 +258,29 @@ impl Session {
 
     pub(crate) fn api(
         &mut self,
-        mut input: Value,
+        input: Value,
         _root: &Path,
         stop: impl Fn() -> bool,
-        mut progress: impl FnMut(Value),
+        progress: impl FnMut(Value),
     ) -> Result<Value, String> {
+        if input["op"] == "apply" {
+            return self.appliquer(&input);
+        }
+        match self.preparer(input, &stop, progress)? {
+            Etape::Faite(data) => Ok(data),
+            Etape::Lire(lecture) => {
+                let lue = lecture.lire(&stop);
+                self.valider(lue, stop())
+            }
+        }
+    }
+    /// Contrôler la demande et ouvrir la session si besoin.
+    fn preparer(
+        &mut self,
+        mut input: Value,
+        stop: impl Fn() -> bool,
+        mut progress: impl FnMut(Value),
+    ) -> Result<Etape, String> {
         let op = string(&input["op"]).to_owned();
         let mut config = json!({});
         if op == "probe" || (op == "connect" && self.server.is_empty()) {
@@ -268,7 +299,7 @@ impl Session {
             config["savedUser"] = json!(native::saved_user(&self.server).unwrap_or_default());
             config["windowsUser"] = json!(self.windows_user);
             config["ssoSupported"] = json!(true);
-            return Ok(config);
+            return Ok(Etape::Faite(config));
         }
         self.check()?;
         if op == "connect" {
@@ -287,13 +318,15 @@ impl Session {
         if matches!(op.as_str(), "tracking" | "tasks")
             && input["revision"].as_u64() != Some(self.revision)
         {
-            return Ok(json!({"error":"Le parc a changé. Rouvrez le suivi.","closed":false}));
+            return Ok(Etape::Faite(
+                json!({"error":"Le parc a changé. Rouvrez le suivi.","closed":false}),
+            ));
         }
         let task = transport::task(&input, &self.server, &self.windows_user)?;
         let agent_target = if op == "agentUsers" {
             match self.agent_target(&input) {
                 Ok(index) => Some(index),
-                Err(e) => return Ok(json!({"error":e,"closed":false})),
+                Err(e) => return Ok(Etape::Faite(json!({"error":e,"closed":false}))),
             }
         } else {
             None
@@ -308,28 +341,50 @@ impl Session {
             let client = crate::http::Client::login(&task, &self.seal)?;
             self.user = client.user.clone();
             self.rights = client.rights.clone();
-            self.transport = Some(client);
+            self.transport = Some(crate::http::Liaison::new(client));
             self.check()?;
             progress(json!({"status":"Session ouverte. Lecture de l’inventaire…","canStop":true}));
         }
         let client = self
             .transport
-            .as_mut()
-            .ok_or("Connectez-vous au serveur WAPT.")?;
+            .as_ref()
+            .ok_or("Connectez-vous au serveur WAPT.")?
+            .partager();
+        if matches!(op.as_str(), "connect" | "hosts") {
+            self.ordre += 1;
+        }
+        Ok(Etape::Lire(Box::new(Lecture {
+            op,
+            input,
+            task,
+            agent: agent_target,
+            revision: self.revision,
+            ordre: self.ordre,
+            seal: self.seal.clone(),
+            queries: self.queries.clone(),
+            client,
+        })))
+    }
+}
+#[cfg(any(windows, test))]
+impl Lecture {
+    /// Interroger le serveur, sans la session. Peut durer dans un autre fil.
+    pub(crate) fn lire(mut self, stop: impl Fn() -> bool) -> Lue {
+        let Self { op, input, task, seal, queries, client, .. } = &mut self;
         let mut problem = None;
-        let reply = self.queries.run(&task, |path| {
+        let reply = queries.run(task, |path| {
             if stop() {
                 return Err("Opération arrêtée.".into());
             }
             // Le lecteur a contrôlé l’UUID du relevé. La WebView ne fournit
             // ni URL, ni enveloppe signée, ni paramètres du certificat.
             let result = (|| {
-                if op == "tasks" && input["signed"] == true {
+                if *op == "tasks" && input["signed"] == true {
                     if !client.writable || !path.starts_with("/api/v3/host_tasks_status?") {
                         return Err("Lecture signée indisponible sur cette version.".into());
                     }
                     let claim = task_signature::claim(string(&task["uuid"]).trim(), &stop)?;
-                    if stop() || profile::snapshot()? != self.seal {
+                    if stop() || profile::snapshot()? != *seal {
                         return Err("Suivi interrompu ou profil modifié.".into());
                     }
                     client.raw("/api/v3/host_tasks_status", Some(claim))
@@ -342,9 +397,32 @@ impl Session {
                 e
             })
         });
+        let time =
+            time::OffsetDateTime::now_local().unwrap_or_else(|_| time::OffsetDateTime::now_utc());
+        let stamp = format!(
+            "{:02}/{:02}/{} {:02}:{:02}:{:02}",
+            time.day(),
+            time.month() as u8,
+            time.year(),
+            time.hour(),
+            time.minute(),
+            time.second()
+        );
+        Lue { lecture: self, reply, problem, stamp }
+    }
+}
+#[cfg(any(windows, test))]
+impl Session {
+    /// Prendre en compte la réponse. Seule cette étape modifie la session.
+    fn valider(&mut self, lue: Lue, arret: bool) -> Result<Value, String> {
+        let Lue { lecture, reply, problem, stamp } = lue;
+        let Lecture { op, input, task, agent: agent_target, mut queries, client, .. } = lecture;
+        if queries.expired() {
+            self.queries = std::mem::take(&mut queries);
+        }
         let mut data = match reply {
-            _ if stop() => return Err("Opération arrêtée.".into()),
-            _ if client.closed => {
+            _ if arret => return Err("Opération arrêtée.".into()),
+            _ if client.closed() => {
                 return Err(
                     problem.unwrap_or_else(|| "Session interrompue. Reconnectez-vous.".into())
                 )
@@ -355,17 +433,14 @@ impl Session {
             }
             Err(e) => return Err(problem.unwrap_or(e)),
         };
-        let time =
-            time::OffsetDateTime::now_local().unwrap_or_else(|_| time::OffsetDateTime::now_utc());
-        data["stamp"] = json!(format!(
-            "{:02}/{:02}/{} {:02}:{:02}:{:02}",
-            time.day(),
-            time.month() as u8,
-            time.year(),
-            time.hour(),
-            time.minute(),
-            time.second()
-        ));
+        // En tâche de fond, un autre relevé a pu être affiché entre-temps.
+        let actuel = lecture.revision == self.revision;
+        if !actuel && matches!(op.as_str(), "tracking" | "tasks" | "agentUsers") {
+            return Ok(
+                json!({"error":"Le parc a changé pendant cette lecture. Relancez-la.","closed":false}),
+            );
+        }
+        data["stamp"] = json!(stamp);
         data["server"] = json!(self.server);
         data["user"] = json!(self.user);
         data["method"] = json!(client.method);
@@ -398,7 +473,7 @@ impl Session {
         if data["user"] != self.user {
             return Err("La session WAPT a changé.".into());
         }
-        if op == "inventory" {
+        if op == "inventory" && actuel {
             crate::queries::hardware::remember(&mut self.hosts, &data);
         }
         if let Some(index) = agent_target {
@@ -419,7 +494,12 @@ impl Session {
             self.hosts = data["hosts"]
                 .as_array()
                 .ok_or("Inventaire WAPT incomplet.")?
-                .clone();
+                .clone()
+                .into();
+            // Ce relevé remplace celui qui attendait peut-être d’être affiché.
+            self.queries = queries;
+            self.prepare = None;
+            self.recent = self.recent.max(lecture.ordre);
             // Deux sessions ayant les mêmes postes ne partagent jamais leurs références.
             static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
             self.revision = NEXT.fetch_add(1, Ordering::Relaxed);
@@ -481,7 +561,7 @@ impl Session {
         }
         let client = self
             .transport
-            .as_mut()
+            .as_ref()
             .ok_or("Connectez-vous au serveur WAPT.")?;
         let queries = &mut self.queries;
         let mut read = |package: Option<&str>| -> Result<Vec<Value>, String> {
@@ -603,7 +683,7 @@ impl Session {
         if op.starts_with("Permissions") || op.starts_with("Imaging") {
             let client = self
                 .transport
-                .as_mut()
+                .as_ref()
                 .ok_or("Connectez-vous au serveur WAPT.")?;
             if !client.writable
                 && matches!(
@@ -691,29 +771,14 @@ impl Session {
         &mut self,
         v: Value,
         root: &Path,
-        gui: &Sender<String>,
+        gui: &dyn Ecran,
         flag: &AtomicU8,
     ) -> String {
         self.handle_with_metrics(v, root, gui, flag, || None)
     }
-    // Les agrégats locaux rejoignent uniquement une réponse d’inventaire réussie.
-    // Le CLI garde son contrat et le chargement de WAPT reste indépendant de l’AD.
-    pub(crate) fn handle_with_metrics(
-        &mut self,
-        v: Value,
-        root: &Path,
-        gui: &Sender<String>,
-        flag: &AtomicU8,
-        metrics: impl FnOnce() -> Option<Value>,
-    ) -> String {
-        let inventory = v["action"] == "Api" && matches!(string(&v["op"]), "connect" | "hosts");
-        let action = string(&v["action"]).to_owned();
-        flag.store(1, Ordering::SeqCst);
-        let stopped = || flag.load(Ordering::SeqCst) == 2;
-        let progress = |p: Value| {
-            let _ = gui.send(json!({"action":"Progress","data":p,"ok":true}).to_string());
-        };
-        let phase = match string(&v["op"]) {
+    /// Phase notée dans le diagnostic. Une chaîne vide ne note rien.
+    pub(crate) fn phase(v: &Value) -> String {
+        match string(&v["op"]) {
             "probe" | "DiscoverTLS" => "discover",
             "connect" if v["sso"] == true => "kerberos",
             "connect" => "password",
@@ -727,10 +792,31 @@ impl Session {
             }
             op @ ("hosts" | "package" | "server" | "catalog" | "host" | "inventory"
             | "equipment" | "updates" | "software" | "report") => op,
-            _ if action == "ApiLogout" => "logout",
+            _ if v["action"] == "ApiLogout" => "logout",
             _ => "",
         }
-        .to_owned();
+        .to_owned()
+    }
+    // Les agrégats locaux rejoignent uniquement une réponse d’inventaire réussie.
+    // Le CLI garde son contrat et le chargement de WAPT reste indépendant de l’AD.
+    pub(crate) fn handle_with_metrics(
+        &mut self,
+        v: Value,
+        root: &Path,
+        gui: &dyn Ecran,
+        flag: &AtomicU8,
+        metrics: impl FnOnce() -> Option<Value>,
+    ) -> String {
+        let inventory =
+            v["action"] == "Api" && matches!(string(&v["op"]), "connect" | "hosts" | "apply");
+        let action = string(&v["action"]).to_owned();
+        // Un arrêt déjà demandé pour cette opération reste acquis.
+        let _ = flag.compare_exchange(0, 1, Ordering::SeqCst, Ordering::SeqCst);
+        let stopped = || flag.load(Ordering::SeqCst) == 2;
+        let progress = |p: Value| {
+            let _ = gui.send(json!({"action":"Progress","data":p,"ok":true}).to_string());
+        };
+        let phase = Self::phase(&v);
         let start = Instant::now();
         if !phase.is_empty() {
             crate::diagnostics::event(&phase, "start", 0, None)
@@ -761,7 +847,7 @@ impl Session {
         }
         // Un profil modifié par une autre fenêtre ferme aussi la session. Sans cela,
         // chaque action échoue alors que la console s’affiche connectée.
-        let closed = self.transport.as_ref().is_some_and(|c| c.closed)
+        let closed = self.transport.as_ref().is_some_and(|c| c.closed())
             || result.as_ref().is_err_and(|e| e == PROFILE_CHANGED);
         if closed {
             *self = Default::default()
@@ -817,7 +903,7 @@ mod tests {
             {"account":"Ancien","source":"wmi"}]});
         let other = json!({"uuid":"W2","relationUsers":[]});
         let mut session = Session {
-            hosts: vec![host.clone(), other.clone()],
+            hosts: vec![host.clone(), other.clone()].into(),
             revision: 7,
             ..Session::default()
         };

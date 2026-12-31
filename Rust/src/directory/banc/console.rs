@@ -1,23 +1,25 @@
 //! Console sans fenêtre. Les messages de l’interface traversent le vrai
-//! routeur, puis le vrai contrôleur avec ses interrupteurs, ses confirmations
-//! et ses contrôles natifs. Seuls l’annuaire et Windows sont simulés.
+//! routeur, le vrai répartiteur, puis le vrai contrôleur avec ses interrupteurs,
+//! ses confirmations et ses contrôles natifs. Seuls l’annuaire et Windows sont
+//! simulés.
 use super::{annuaire, domaine, wldap};
-use crate::{controller::Controller, Launch};
+use crate::{
+    controller::{Controller, Evenement, Moteur},
+    Launch,
+};
 use serde_json::{json, Value};
 use std::{
     path::Path,
-    sync::{
-        atomic::AtomicU8,
-        mpsc::{channel, Receiver, Sender},
-    },
+    sync::mpsc::{channel, Receiver},
     time::Duration,
 };
 
 pub(crate) struct Console {
-    hote: Controller<'static>,
-    vue: Sender<String>,
-    _recus: Receiver<String>,
-    actif: AtomicU8,
+    hote: Moteur<'static>,
+    fins: Receiver<Evenement>,
+    recus: Receiver<String>,
+    /// Numéro de la dernière demande, comme la page en donne un à chacune.
+    numero: u64,
     /// Dernière page de l’annuaire affichée.
     pub(crate) page: String,
 }
@@ -31,11 +33,13 @@ impl Console {
     /// Une fenêtre neuve sur le domaine et le carnet déjà en place.
     pub(crate) fn rouvrir() -> Self {
         let (vue, recus) = channel();
+        let hote = Controller::new(Path::new("."), Launch::default());
+        let (hote, fins) = Moteur::en_ligne(hote, Default::default(), vue);
         let mut c = Self {
-            hote: Controller::new(Path::new("."), Launch::default()),
-            vue,
-            _recus: recus,
-            actif: AtomicU8::new(0),
+            hote,
+            fins,
+            recus,
+            numero: 0,
             page: String::new(),
         };
         let r = c.dire(json!({"action":"Init"}));
@@ -45,12 +49,48 @@ impl Console {
     }
     /// Un message, tel que la page l’envoie. Rend la réponse complète.
     pub(crate) fn dire(&mut self, message: Value) -> Value {
-        let texte = crate::answer(message.to_string(), &mut self.hote, &self.vue, &self.actif)
-            .expect("message de fermeture");
-        assert_eq!(wldap::fuites(), 0, "ressource WinLDAP non libérée");
-        serde_json::from_str(&texte).expect("réponse JSON")
+        let rid = self.envoyer(message);
+        let mut reponses = self.relever();
+        for r in &mut reponses {
+            let sien = r.as_object_mut().expect("objet").remove("rid");
+            assert_eq!(sien, Some(json!(rid)), "{r}");
+        }
+        reponses.retain(|r| r["action"] != "Progress");
+        assert_eq!(reponses.len(), 1, "une seule réponse par demande : {reponses:?}");
+        reponses.remove(0)
     }
-    fn studio(form: Value) -> Value {
+    /// Envoyer sans attendre la réponse. Rend le numéro de la demande.
+    pub(crate) fn envoyer(&mut self, mut message: Value) -> u64 {
+        self.numero += 1;
+        message["rid"] = json!(self.numero);
+        assert!(self.hote.traiter(Evenement::Message(message.to_string())));
+        self.numero
+    }
+    /// Tout ce que la page a reçu depuis le dernier relevé, dans l’ordre.
+    pub(crate) fn relever(&mut self) -> Vec<Value> {
+        while let Ok(fin) = self.fins.try_recv() {
+            self.hote.traiter(fin);
+        }
+        assert_eq!(wldap::fuites(), 0, "ressource WinLDAP non libérée");
+        let lire = |texte: String| serde_json::from_str(&texte).expect("réponse JSON");
+        self.recus.try_iter().map(lire).collect()
+    }
+    /// Une commande de l’annuaire rangée à tort parmi les lectures.
+    pub(crate) fn forcer(&mut self, form: Value) -> Value {
+        self.numero += 1;
+        self.hote.forcer(self.numero, Self::studio(form));
+        let mut recus = self.relever();
+        assert_eq!(recus.len(), 1, "{recus:?}");
+        recus.remove(0)
+    }
+    /// Garder les prochaines lectures en vol, puis les laisser finir.
+    pub(crate) fn retenir(&mut self) {
+        self.hote.retenir();
+    }
+    pub(crate) fn reprendre(&mut self) {
+        self.hote.reprendre();
+    }
+    pub(crate) fn studio(form: Value) -> Value {
         json!({"action":"Studio","module":"Annuaire","form":form,"revision":0,"selected":[]})
     }
     /// Une commande de l’annuaire. Une demande de confirmation est une erreur.
@@ -202,7 +242,7 @@ impl Console {
     /// fois par seconde, le banc une fois par durée écoulée.
     pub(crate) fn patienter(&mut self, duree: Duration) {
         crate::clock::avancer(duree);
-        self.hote.expire();
+        self.hote.console().expire();
     }
 }
 /// Écritures reçues par l’annuaire depuis le dernier appel.

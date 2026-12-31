@@ -18,6 +18,7 @@ mod pannes;
 mod privileges;
 mod retrait;
 mod sauvegardes;
+mod voies;
 
 /// Constat indépendant de la console.
 fn constat(dn: &str, attribut: &str) -> Vec<String> {
