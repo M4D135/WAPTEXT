@@ -28,7 +28,7 @@
  // coche ou filtre : une rangée de plus ferait bouger le tableau sous la souris. Le choix par pages prend plus de place.
  '#machines .pc-line{container:pcline/inline-size}@container pcline (max-width:560px){#machinePosition{margin-right:0}}',
  ...[['',1030,970,800],['.pc-line:has(#machinePage:not([hidden])) ',1260,1200,1030]].flatMap(([pages,...widths])=>['.pc-tally',':is(#machineBatches,#machineLayout) span','#machineAll span'].map((what,i)=>'@container pcline (max-width:'+widths[i]+'px){#machines '+pages+what+'{display:none}}')),
- '#machines .pc-tools{container:pctools/inline-size}@container pctools (max-width:935px){:is(#machineClear,#machineCompare,#machinePesto,#machineWads) span{display:none}}@container pctools (max-width:1060px){.pc-tools:has(#machineCompare:not([hidden])) :is(#machineClear,#machineWads) span{display:none}}',
+ '#machines .pc-tools{container:pctools/inline-size}@container pctools (max-width:1400px){:is(#machineClear,#machineCompare,#machinePing,#machineSeries) span{display:none}}@container pctools (max-width:1000px){:is(#machinePesto,#machineWads) span{display:none}}@container pctools (max-width:840px){#machineWindows span{display:none}}',
  '#machines .pc-desk>.note.warning{padding:5px 9px;container:pcnote/inline-size}#machines .pc-few{display:none}@container pcnote (max-width:960px){#machines .pc-many{display:none}#machines .pc-few{display:inline}.uuid-alert{gap:3px 4px}}#machines .pc-hint{padding:8px 11px;background:var(--wx-amber,#fff5e3);color:var(--wx-warn,#83470c);border-radius:8px;font-size:12px}',
  '#machineLayoutPanel{border:1px solid var(--line);border-radius:10px;background:var(--wx-soft,#f1f7ff);padding:10px 12px;gap:9px}#machineLayoutPanel .tw-columns ol{grid-template-columns:repeat(auto-fill,minmax(192px,1fr));gap:1px 14px}#machines #machineLayoutPanel li button{min-height:24px;padding:0 6px}#machineLayoutPanel .field{display:flex;align-items:center;gap:7px}#machineLayoutPanel .field span{font-size:12px}#machineLayoutPanel select{width:auto}',
  '#machines :is(#machineBatches,#machineReview,#machineLayout)[aria-expanded=true]{background:var(--wx-hover,#deedff);color:var(--blue);border-color:var(--blue)}',
@@ -372,7 +372,8 @@
   reviewList.scrollTop=0
  }
  reviewFind.oninput=()=>drawReview(0);
- const tools=box('pc-bar pc-tools',count,states,clear,compareBtn,prepare,pesto,wads,deploy);
+ const probe=identified(action('Ping','Tester la connexion','network','outline',()=>{if(accessible('Ping','pingBatch'))window.wxPing.test(window.wxPostes.selected())}),'','Tester la connexion');
+ const tools=box('pc-bar pc-tools',count,states,clear,compareBtn,probe,prepare,pesto,wads,deploy);
 
  // --- Écran
  const split=box('pc-split',grid.root);
@@ -598,7 +599,8 @@
   followSelection(hidden);
   $('target').placeholder=hidden?'Sélection masquée':n>1?'Sélection multiple':'Poste cible ou nom DNS';
   tools.hidden=!n;
-  for(const control of [clear,prepare,pesto,wads,deploy])control.hidden=!n;
+  for(const control of [clear,probe,prepare,pesto,wads,deploy])control.hidden=!n;
+  probe.disabled=!n||!!hidden||n>100;
   compareBtn.hidden=n<2||n>4;
   count.textContent=num(n)+(n>1?' sélectionnés':' sélectionné');count.dataset.count=String(n);
   states.textContent=format.plural(up,'joignable')+' · '+num(tally['Hors ligne'])+' hors ligne · '+format.plural(tally[''],'inconnu');
@@ -721,6 +723,11 @@
   },
   // Fiches affichées, dans l’ordre du tableau. Sert à passer d’une fiche à la suivante.
   visible:()=>snapshot?filtered.map(r=>r.host):[],
+  // Postes cochés, dans l’ordre du tableau. Ceux qu’un filtre cache sont à part.
+  picked(){
+   const shown=snapshot?filtered.filter(r=>selected.has(r)):[],seen=new Set(shown);
+   return{shown:shown.map(r=>r.host),masked:snapshot?[...selected].filter(r=>!seen.has(r)).map(r=>r.host):[]}
+  },
   batchInfo(){
    const indices=filtered.filter(r=>selected.has(r)).map(r=>r.index);
    return {revision:snapshot?.revision,indices:indices.length===selected.size?indices:[]}

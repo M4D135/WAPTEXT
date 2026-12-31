@@ -245,8 +245,8 @@ impl Session<'_> {
             .and_then(|v| v.split_once(" FROM "))
             .ok_or(RESPONSE)?;
         let fields = fields.split(',').map(str::trim).collect::<Vec<_>>();
-        // Seules ces classes servent ensuite de cible à une méthode.
-        let locatable = table == "Win32_OperatingSystem" || table == "Win32_PrintJob";
+        // Seule cette classe sert ensuite de cible à une méthode.
+        let locatable = table == "Win32_OperatingSystem";
         let flags = WBEM_GENERIC_FLAG_TYPE(
             WBEM_FLAG_FORWARD_ONLY.0
                 | WBEM_FLAG_RETURN_IMMEDIATELY.0
@@ -317,25 +317,13 @@ impl Session<'_> {
             input.ok_or(RESPONSE)?.SpawnInstance(0).map_err(error)
         }
     }
-    fn delete(&self, path: &str) -> Res<u32> {
-        let mut call = None;
-        unsafe {
-            self.proxy.DeleteInstance(
-                &BSTR::from(path),
-                WBEM_FLAG_RETURN_IMMEDIATELY,
-                None,
-                Some(&mut call),
-            )
-        }
-        .map_err(error)?;
-        let call = call.ok_or(UNCERTAIN)?;
-        blanket(&call, self.cred).map_err(|_| UNCERTAIN)?;
-        match unsafe { call.GetCallStatus(12000) } {
-            Ok(0) => Ok(0),
-            // Le travail a pu finir de s’imprimer entre la relecture et la demande.
-            Ok(code) if code as u32 == 0x80041002 => Ok(0),
-            Ok(code) => Err(error_code(code as u32)),
-            Err(_) => Err(UNCERTAIN.into()),
+    /// Accès refusé : rien n’a changé. Toute autre erreur laisse le doute.
+    fn unsent(code: u32) -> String {
+        if matches!(code, 0x80070005 | 0x80041003) {
+            crate::effects::refused();
+            error_code(code)
+        } else {
+            UNCERTAIN.into()
         }
     }
 }
@@ -347,8 +335,8 @@ impl Cim for Session<'_> {
         self.read(space, wql, limit)
     }
     fn invoke(&self, method: Method<'_>) -> Res<u32> {
-        // Seuls les services de la liste, l’instance OS et le travail d’impression
-        // relus juste avant sont accessibles. Aucun nom de classe ou de méthode fourni par la page.
+        // Seuls les services de la liste et l’instance OS relus juste avant sont
+        // accessibles. Aucun nom de classe ou de méthode fourni par la page.
         let service = |s: Service| format!(r#"Win32_Service.Name="{}""#, s.name());
         let (path, verb, input) = match method {
             Method::Start => (
@@ -363,12 +351,6 @@ impl Cim for Session<'_> {
             ),
             Method::StartService(s) => (service(s), "StartService", None),
             Method::StopService(s) => (service(s), "StopService", None),
-            Method::DropJob(relative) => {
-                if !super::printing::job_path(relative) {
-                    return Err("Travail d’impression non identifiable. Rien n’a été envoyé.".into());
-                }
-                return self.delete(relative);
-            }
             Method::RefreshPolicies => {
                 let args = self.input("Win32_Process", "Create")?;
                 unsafe {
@@ -411,14 +393,7 @@ impl Cim for Session<'_> {
                 Some(&mut call),
             )
         }
-        .map_err(|e| {
-            if matches!(e.code().0 as u32, 0x80070005 | 0x80041003) {
-                crate::effects::refused();
-                error(e)
-            } else {
-                UNCERTAIN.into()
-            }
-        })?;
+        .map_err(|e| Self::unsent(e.code().0 as u32))?;
         let call = call.ok_or(UNCERTAIN)?;
         blanket(&call, self.cred).map_err(|_| UNCERTAIN)?;
         let reply = unsafe { call.GetResultObject(12000) }.map_err(|_| UNCERTAIN)?;

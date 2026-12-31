@@ -366,6 +366,11 @@ fn invoke(
     timeout: Duration,
     cancelled: &dyn Fn() -> bool,
 ) -> Result<(bool, String), Failure> {
+    // Pendant un essai, un client fictif joue la commande sur le parc en mémoire.
+    #[cfg(test)]
+    if let Some(reponse) = crate::http::banc::commande(args, cancelled) {
+        return reponse.ok_or(Failure::Interrupted);
+    }
     let mut cmd = Command::new(exe);
     cmd.current_dir(exe.parent().ok_or(Failure::NotStarted)?)
         .args(args)
@@ -712,7 +717,7 @@ impl Plan {
             json!({"phase":"summary","status":"Fin du traitement des demandes WAPT","done":total,
             "total":total,"stats":format!("{sent} acceptée(s) sur {total}"),"canStop":false,"lines":[]}),
         );
-        json!({"op":self.action.op,"package":self.package,"count":total,
+        json!({"op":self.action.op,"label":self.action.label,"package":self.package,"count":total,
             "sent":sent,"failed":errors,"unknown":unknown,"skipped":skipped,"cancelled":cancelled,"rows":rows,
             "message":format!("Demandes acceptées par WAPT · {sent}/{total}. Échecs · {errors}. Sans confirmation · {unknown}. Non envoyées · {skipped}. Contrôlez les résultats sur les postes.")})
     }

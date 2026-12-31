@@ -32,8 +32,10 @@ const locked=user(1,'Camille Exemple','camille.exemple',{locked:true}),free=user
   // Boîte vide au premier usage : les outils, sans vue, poste ni recherche inventés.
   await t.palette();assert.deepEqual((await t.parts()).map(p=>p[0]),['Outils']);
   // Un verbe puis un nom : le geste d’abord, puis le poste. Entrée ouvre l’écran avec sa cible.
-  await t.type('ping pc-lab-0003');assert.deepEqual((await t.parts())[0],['Gestes',['Ping continu · PC-LAB-0003']]);
-  for(const text of ['PC-LAB-0003 ping','Pinguer pc-lab-0003']){await t.type(text);assert.deepEqual((await t.parts())[0][1],['Ping continu · PC-LAB-0003'],text)}
+  // Le contrôle rapide lit aussi le ping : il vient après, jamais avant.
+  const pings=['Ping continu · PC-LAB-0003','Contrôle rapide · PC-LAB-0003'];
+  await t.type('ping pc-lab-0003');assert.deepEqual((await t.parts())[0],['Gestes',pings]);
+  for(const [text,list] of [['PC-LAB-0003 ping',pings],['Pinguer pc-lab-0003',pings.slice(0,1)]]){await t.type(text);assert.deepEqual((await t.parts())[0][1],list,text)}
   await t.shot('Rapide-verbe');
   await page.keyboard.press('Enter');await t.closed();
   assert.equal(await t.on(),'Ping');assert.equal(await page.inputValue('#target'),'pc-lab-0003.wxdemo.local');
@@ -111,7 +113,7 @@ const locked=user(1,'Camille Exemple','camille.exemple',{locked:true}),free=user
   await page.locator('#quickRows h3',{hasText:'Recherches récentes'}).locator('xpath=following-sibling::button[2]').click();
   assert.equal(await page.inputValue('#quickInput'),'pc-lab-0014');assert.deepEqual(await t.part('Postes'),['PC-LAB-0014'],'Une recherche rappelée se relance, elle n’ouvre rien');
   // Un verbe seul vise les postes déjà ouverts, ou demande un nom.
-  await t.type('ping');assert.deepEqual(await t.part('Gestes sur les postes ouverts'),['PC-LAB-0011','PC-LAB-0014','PC-LAB-0013'].map(n=>'Ping continu · '+n));
+  await t.type('ping');assert.deepEqual(await t.part('Gestes sur les postes ouverts'),['Ping continu','Contrôle rapide'].flatMap(g=>['PC-LAB-0011','PC-LAB-0014','PC-LAB-0013'].map(n=>g+' · '+n)));
   await t.type('déverrouiller');assert.match((await t.said()).join(),/^Déverrouiller · tapez un nom à la suite\.$/);
   await t.type('zorglub');assert.deepEqual(await t.part('Chercher plus loin'),['Chercher « zorglub » dans l’annuaire'],'Le dépôt déjà lu ne se relit pas');
   // Une recherche faite dans l’annuaire se retient, même si rien n’a été ouvert ensuite.
@@ -132,7 +134,7 @@ const locked=user(1,'Camille Exemple','camille.exemple',{locked:true}),free=user
   t=await open({style:{disabled:['quickAccounts','quickRecent','Ping']}});({page}=t);
   await page.evaluate(()=>{wxSource.open(wxSource.current().hosts[0]);show('Parc')});await t.palette();assert.equal(await t.part('Postes ouverts'),undefined);
   await t.type('camille');assert.deepEqual(await t.part('Chercher plus loin'),['Chercher « camille » dans le dépôt']);
-  await t.type('ping pc-lab-0003');assert.equal(await t.part('Gestes'),undefined);await t.type('pc-lab-0003');await page.keyboard.press('Tab');
+  await t.type('ping pc-lab-0003');assert.deepEqual(await t.part('Gestes'),pings.slice(1),'Le ping coupé ne revient pas');await t.type('pc-lab-0003');await page.keyboard.press('Tab');
   assert(!(await page.locator('#quickRows button span').allTextContents()).includes('Ping continu'));await t.end();
   t=await open({style:{disabled:['quickVerbs']}});({page}=t);
   await t.palette();await t.type('ping pc-lab-0003');assert.equal(await t.part('Gestes'),undefined);
@@ -141,7 +143,7 @@ const locked=user(1,'Camille Exemple','camille.exemple',{locked:true}),free=user
   // Petite fenêtre sombre et grand parc : une frappe reste immédiate.
   t=await open({viewport:{width:900,height:600},theme:'dark',style:{theme:'dark'},count:5000});({page}=t);
   await t.palette();await t.type('ping pc-lab-0');await t.shot('Rapide-petite');
-  assert.equal((await t.part('Gestes')).length,6);assert.equal(await t.text('#quickCount'),'6 résultats · Affinez la recherche');await t.type('pc-lab');assert.equal((await t.part('Postes')).length,40);assert.match(await t.text('#quickCount'),/Affinez la recherche/);
+  assert.equal((await t.part('Gestes')).length,12,'Six postes par geste');assert.equal(await t.text('#quickCount'),'12 résultats · Affinez la recherche');await t.type('pc-lab');assert.equal((await t.part('Postes')).length,40);assert.match(await t.text('#quickCount'),/Affinez la recherche/);
   const cost=await page.evaluate(()=>{const n=document.getElementById('quickInput'),from=performance.now();for(let i=0;i<10;i++){n.value='pc-lab-'+i;n.dispatchEvent(new Event('input'))}return (performance.now()-from)/10});
   assert(cost<250,'une frappe coûte '+cost.toFixed(0)+' ms');
   assert.equal(await page.evaluate(()=>{const n=document.getElementById('searchBox');return n.scrollWidth<=n.clientWidth}),true);await t.end();

@@ -8,11 +8,13 @@ const STALE: &str = "Le parc a changé. Sélectionnez de nouveau le poste.";
 const CPU: &str = "SELECT Name,NumberOfCores,NumberOfLogicalProcessors FROM Win32_Processor";
 const DISK: &str = "SELECT DeviceID,Size,FreeSpace FROM Win32_LogicalDisk WHERE DriveType=3";
 
+/// Le Bureau à distance suit la même règle : une fiche unique, jamais un nom seul.
 pub(crate) fn hardware_request(v: &Value, hosts: &[Value], revision: u64) -> Res<Value> {
     if revision == 0 || v["revision"].as_u64() != Some(revision) {
         return Err(STALE.into());
     }
-    if v["action"] != "LiveHardware"
+    let action = crate::string(&v["action"]);
+    if !matches!(action, "LiveHardware" | "RemoteDesktop")
         || !v.as_object().is_some_and(|map| {
             map.keys()
                 .all(|k| matches!(k.as_str(), "action" | "target" | "uuid" | "revision"))
@@ -22,7 +24,7 @@ pub(crate) fn hardware_request(v: &Value, hosts: &[Value], revision: u64) -> Res
     }
     let uuid = crate::string(&v["uuid"]);
     let dns = validate(&record_dns(uuid, crate::string(&v["target"]), hosts)?)?;
-    Ok(json!({"action":"LiveHardware","uuid":uuid,"revision":revision,"target":dns}))
+    Ok(json!({"action":action,"uuid":uuid,"revision":revision,"target":dns}))
 }
 
 // Résolution WAPT commune aux lectures et à la simulation hors domaine.
@@ -135,6 +137,11 @@ mod tests {
         let data = hardware_request(&v, &[host()], 7).unwrap();
         assert_eq!(data["target"], "pc-wmi.wxdemo.local");
         assert_eq!(data["uuid"], "abc");
+        let mut remote = v.clone();
+        remote["action"] = json!("RemoteDesktop");
+        let checked = hardware_request(&remote, &[host()], 7).unwrap();
+        assert_eq!((&checked["action"], &checked["target"]), (&remote["action"], &data["target"]));
+        assert!(hardware_request(&remote, &[host(), host()], 7).is_err());
         assert!(hardware_request(&v, &[host()], 8).is_err());
         assert!(hardware_request(&v, &[], 7).is_err());
         for issue in ["missing", "shared", "invalid"] {

@@ -1,28 +1,41 @@
 //! Le contrôleur conserve le périmètre, la session et la validation des opérations.
 //! La WebView ne choisit ni l'exécutable ni les chemins de sortie.
-#[cfg(windows)]
+#[cfg(all(windows, not(test)))]
 use crate::native;
 #[cfg(any(windows, test))]
 use crate::{acl, profile, transport, wads, Inventory};
-#[cfg(all(test, not(windows)))]
+/// Compte mémorisé des essais. Il vit avec le serveur fictif, jamais dans le profil
+/// Windows. Sans ce serveur, y toucher est une erreur.
+#[cfg(test)]
 mod native {
+    use crate::http::banc::courant;
     pub fn windows_user() -> String {
         "essai".into()
     }
-    pub fn saved_user(_: &str) -> Option<String> {
-        None
+    pub fn saved_user(server: &str) -> Option<String> {
+        let banc = courant()?;
+        let etat = banc.etat();
+        let (s, user, _) = etat.memorise.as_ref()?;
+        (s == server).then(|| user.clone())
     }
-    pub fn password(_: &str, _: &str) -> Result<String, String> {
-        panic!("Accès inattendu au mot de passe mémorisé")
+    pub fn password(server: &str, user: &str) -> Result<String, String> {
+        let banc = courant().expect("Accès inattendu au mot de passe mémorisé");
+        let etat = banc.etat();
+        let garde = etat.memorise.as_ref().filter(|(s, u, _)| s == server && u == user);
+        garde.map(|(_, _, secret)| secret.clone()).ok_or_else(|| "Aucun mot de passe mémorisé.".into())
     }
-    pub fn remember(_: &str, _: &str, _: &str) -> Result<(), String> {
-        panic!("Écriture de profil inattendue")
+    pub fn remember(server: &str, user: &str, secret: &str) -> Result<(), String> {
+        let banc = courant().expect("Écriture de profil inattendue");
+        banc.etat().memorise = Some((server.into(), user.into(), secret.into()));
+        Ok(())
     }
     pub fn forget() -> Result<(), String> {
-        panic!("Effacement de profil inattendu")
+        courant().expect("Effacement de profil inattendu").etat().memorise = None;
+        Ok(())
     }
-    pub fn pick(_: &str) -> Result<std::path::PathBuf, String> {
-        panic!("Sélecteur natif inattendu")
+    pub fn pick(kind: &str) -> Result<std::path::PathBuf, String> {
+        assert!(courant().is_some(), "Sélecteur natif inattendu");
+        crate::directory::banc::fichiers::pick(kind)
     }
 }
 #[cfg(all(test, target_os = "linux"))]
@@ -41,11 +54,11 @@ mod conserve;
 #[cfg(any(windows, test))]
 mod direct;
 #[cfg(any(windows, test))]
+mod fiche;
+#[cfg(any(windows, test))]
 mod lecture;
 #[cfg(all(test, not(windows)))]
 mod opening_tests;
-#[allow(dead_code)] // Branché avec « Agir sur le poste » et « Connaître le parc ».
-mod gestures;
 #[cfg(any(windows, test))]
 mod perime;
 mod receipts;
@@ -174,6 +187,8 @@ pub struct Session {
     ordre: u64,
     recent: u64,
     purge: Option<direct::Purge>,
+    /// Réveil, recherche Windows Update et retrait d’une fiche.
+    fiche: fiche::Fiche,
     /// Reçus des envois directs coupés dans les réglages. Le contrôleur le
     /// réécrit avant chaque demande.
     pub(crate) sends_off: bool,
@@ -279,6 +294,7 @@ impl Session {
         self.purge = None;
         self.permissions.cancel();
         self.imaging.cancel();
+        self.fiche.cancel();
     }
 
     fn check(&self) -> Result<(), String> {
@@ -543,6 +559,7 @@ impl Session {
         data["mtls"] = json!(client.mtls);
         data["serverVersion"] = json!(client.version);
         data["writable"] = json!(client.writable);
+        data["gestures"] = json!(client.gestures);
         self.check()?;
         if op == "connect" {
             if input["saved"] != true && input["sso"] != true {
@@ -571,6 +588,9 @@ impl Session {
         }
         if op == "inventory" && actuel {
             crate::queries::hardware::remember(&mut self.hosts, &data);
+        }
+        if op == "wakeInfo" && actuel {
+            self.fiche.woke(&data);
         }
         if let Some(index) = agent_target {
             if let Err(e) = self.remember_agent(index, &mut data) {
@@ -900,6 +920,8 @@ impl Session {
             };
         }
         match op {
+            "wake" | "wuaScan" | "removeHost" => self.envoyer(v, &stop),
+            "HostCopy" => self.copier(v, &stop),
             "Acl" => Ok(acl::audit(&self.rights, string(&v["profile"]))),
             "WadsPrepare" => wads::prepare(&selected(v, &self.hosts)?),
             "WadsSave" => {
@@ -1002,7 +1024,8 @@ impl Session {
             "Certificate" => "ca",
             "TestServer" => "server_test",
             "reports" => "report",
-            "tracking" | "tasks" | "agentUsers" => "host",
+            "tracking" | "tasks" | "agentUsers" | "wakeInfo" | "wake" | "wuaScan"
+            | "removeHost" | "HostCopy" => "host",
             "CampaignPreview" | "CampaignRead" | "CampaignPrepare" | "Deploy" | "DeployConfirm" => {
                 "deployment"
             }
@@ -1060,9 +1083,16 @@ impl Session {
             }
             _ => self.admin(&v, stopped, progress),
         };
-        // Un lot accepté porte l’état de chaque poste. Seul un échec de la
-        // demande entière dit ici ce qui est parti.
-        let effect = watch.and_then(|_running| result.is_err().then(crate::effects::left));
+        // Un lot accepté porte l’état de chaque poste. Seul un échec de la demande
+        // entière dit ici ce qui est parti. Un geste sur une fiche dit aussi son doute.
+        let single = crate::gestures::Gesture::read(&op).is_some();
+        let effect = watch.and_then(|_running| {
+            if single {
+                crate::effects::outcome(&result)
+            } else {
+                result.is_err().then(crate::effects::left)
+            }
+        });
         let interrupted = flag.swap(0, Ordering::SeqCst) == 2;
         if !phase.is_empty() {
             let status = if interrupted {
@@ -1099,7 +1129,11 @@ impl Session {
                         data["supervisionBridge"] = local;
                     }
                 }
-                json!({"ok":true,"action":action,"data":data,"closed":closed})
+                let mut reply = json!({"ok":true,"action":action,"data":data,"closed":closed});
+                if let Some(effect) = effect {
+                    reply["effect"] = json!(effect.key());
+                }
+                reply
             }
             Err(e) => {
                 let mut reply = json!({"ok":false,"action":action,"error":e,"closed":closed});

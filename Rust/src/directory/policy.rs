@@ -215,6 +215,26 @@ impl Directory {
             Err(super::WINDOWS.into())
         }
     }
+    /// Liens des unités d’un poste désigné par son nom, retrouvé comme pour sa fiche.
+    pub(crate) fn machine_policy(&self, name: &str, stop: &(dyn Fn() -> bool + Sync)) -> Data {
+        permitted(true)?;
+        let name = super::target(name)?;
+        #[cfg(any(windows, test))]
+        {
+            use super::{ldap, system, Scope};
+            self.with_account(Scope::Directory, |credential| {
+                if credential.is_some_and(|c| !c.domain_account()) {
+                    return Err(super::CREDENTIAL.into());
+                }
+                system::with_user(credential, || ldap::policy::machine(&name, stop))
+            })
+        }
+        #[cfg(not(any(windows, test)))]
+        {
+            let _ = (name, stop);
+            Err(super::WINDOWS.into())
+        }
+    }
 }
 
 #[cfg(test)]

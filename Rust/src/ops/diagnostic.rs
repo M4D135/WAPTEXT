@@ -53,8 +53,8 @@ fn fix_date(s: &str) -> Option<Date> {
     }
 }
 
-type Source = (&'static str, u64, &'static str);
-const UPDATE: &[Source] = &[
+pub(super) type Source = (&'static str, u64, &'static str);
+pub(super) const UPDATE: &[Source] = &[
     (
         "Microsoft-Windows-WindowsUpdateClient",
         19,
@@ -66,7 +66,7 @@ const UPDATE: &[Source] = &[
         "Échec installation",
     ),
 ];
-const SYSTEM: &[Source] = &[
+pub(super) const SYSTEM: &[Source] = &[
     (
         "Microsoft-Windows-Kernel-Power",
         41,
@@ -80,23 +80,30 @@ const SYSTEM: &[Source] = &[
     ),
     ("User32", 1074, "Arrêt ou redémarrage demandé"),
 ];
-const APP: &[Source] = &[
+pub(super) const APP: &[Source] = &[
     ("Application Error", 1000, "Plantage applicatif"),
     ("Application Hang", 1002, "Application bloquée"),
 ];
 
+/// Événements d’un journal depuis `start`, limités aux sources écrites ici.
+pub(super) fn journal(log: &str, fields: &str, start: OffsetDateTime, sources: &[Source]) -> String {
+    let filter: Vec<_> = sources
+        .iter()
+        .map(|(src, code, _)| format!("(SourceName='{src}' AND EventCode={code})"))
+        .collect();
+    format!(
+        "SELECT TimeGenerated,EventCode,SourceName{fields} FROM Win32_NTLogEvent WHERE Logfile='{log}' AND TimeGenerated >= '{:04}{:02}{:02}{:02}{:02}{:02}.000000+000' AND ({})",
+        start.year(), start.month() as u8, start.day(), start.hour(), start.minute(), start.second(), filter.join(" OR ")
+    )
+}
+/// Une ligne reconnue par sa source et son numéro. Le même numéro sert à plusieurs programmes.
+pub(super) fn known_event(r: &Row, sources: &[Source]) -> Option<(OffsetDateTime, Source)> {
+    let source = sources.iter().find(|(source, id, _)| r.is("SourceName", source) && r.num("EventCode") == Some(*id))?;
+    Some((r.time("TimeGenerated")?, *source))
+}
 fn events(c: &dyn Cim, updates: bool, out: &mut Vec<String>) {
     let now = OffsetDateTime::now_utc();
     let start = now - time::Duration::days(7);
-    let when = format!(
-        "{:04}{:02}{:02}{:02}{:02}{:02}.000000+000",
-        start.year(),
-        start.month() as u8,
-        start.day(),
-        start.hour(),
-        start.minute(),
-        start.second()
-    );
     let logs: &[(&str, &[Source])] = if updates {
         &[("System", UPDATE)]
     } else {
@@ -106,13 +113,7 @@ fn events(c: &dyn Cim, updates: bool, out: &mut Vec<String>) {
     let mut missing = false;
     out.push("Événements ciblés sur 7 jours  ·  20 plus récents parmi les résultats".into());
     for &(log, sources) in logs {
-        let filter = sources
-            .iter()
-            .map(|(src, code, _)| format!("(SourceName='{src}' AND EventCode={code})"))
-            .collect::<Vec<_>>()
-            .join(" OR ");
-        let query=format!("SELECT TimeGenerated,EventCode,SourceName FROM Win32_NTLogEvent WHERE Logfile='{log}' AND TimeGenerated >= '{when}' AND ({filter})");
-        let Ok(rows) = c.query(&query, 201) else {
+        let Ok(rows) = c.query(&journal(log, "", start, sources), 201) else {
             missing = true;
             out.push(format!(
                 "Lecture impossible ou incomplète du journal {log}."
@@ -125,15 +126,8 @@ fn events(c: &dyn Cim, updates: bool, out: &mut Vec<String>) {
             ))
         }
         for item in rows.iter().take(200) {
-            if let Some(t) = item
-                .time("TimeGenerated")
-                .filter(|&t| t >= start && t <= now)
-            {
-                if let Some(&(_, code, label)) = sources.iter().find(|(source, id, _)| {
-                    item.is("SourceName", source) && item.num("EventCode") == Some(*id)
-                }) {
-                    entries.push((t, code, label))
-                }
+            if let Some((t, (_, code, label))) = known_event(item, sources).filter(|(t, _)| *t >= start && *t <= now) {
+                entries.push((t, code, label))
             }
         }
     }
@@ -172,6 +166,7 @@ pub(super) fn clock(c: &dyn Cim) -> Res<(OffsetDateTime, f64, f64)> {
 
 pub(super) fn run(c: &dyn Cim, os: &Row, pc: &Row, kind: &str) -> Res<Value> {
     let mut out = Vec::<String>::new();
+    let mut graphics = Value::Null;
     match kind {
         "Disques" => {
             let mut rows=c.query("SELECT DeviceID,DriveType,Size,FreeSpace,FileSystem FROM Win32_LogicalDisk WHERE DriveType=3 OR DriveType=2",26)?;
@@ -424,6 +419,10 @@ pub(super) fn run(c: &dyn Cim, os: &Row, pc: &Row, kind: &str) -> Res<Value> {
                     r.text("DriverVersion")
                 ))
             }
+            // Pour comparer les postes d’un même modèle. Une version absente reste absente.
+            let read = |r: &Row, key| Some(safe(r.raw(key))).filter(|s| !s.is_empty());
+            graphics = json!({"maker":read(pc, "Manufacturer"),"model":read(pc, "Model"),
+                "cards":gpu.iter().map(|r| json!({"name":read(r, "Name"),"version":read(r, "DriverVersion")})).collect::<Vec<_>>()});
             if cpu.is_empty() || gpu.is_empty() {
                 out.push(
                     "Inventaire incomplet. Certains composants ne sont pas exposés par Windows."
@@ -542,7 +541,11 @@ pub(super) fn run(c: &dyn Cim, os: &Row, pc: &Row, kind: &str) -> Res<Value> {
         }
         _ => return Err("Type de diagnostic inconnu.".into()),
     }
-    Ok(json!({"text":out.join("\r\n")}))
+    let mut result = json!({"text":out.join("\r\n")});
+    if !graphics.is_null() {
+        result["graphics"] = graphics;
+    }
+    Ok(result)
 }
 
 #[cfg(test)]
@@ -593,7 +596,31 @@ mod tests {
             if *kind == "Reseau" {
                 assert!(text.contains("automatique"))
             }
+            // Une version de pilote non fournie reste absente, jamais une valeur inventée.
+            let cards = json!({"maker":null,"model":null,"cards":[{"name":"Test","version":null}]});
+            assert_eq!(result.get("graphics"), (*kind == "Materiel").then_some(&cards));
         }
+    }
+    /// Une clé USB suit les volumes fixes, sans fausse alerte. Un lecteur vide reste signalé.
+    #[test]
+    fn volumes_amovibles() {
+        struct Volumes;
+        impl Cim for Volumes {
+            fn invoke(&self, _: Method<'_>) -> Res<u32> {
+                panic!("lecture uniquement")
+            }
+            fn query(&self, q: &str, _: usize) -> Res<Vec<Row>> {
+                assert!(!q.contains("LogicalDisk") || q.contains("DriveType=2"));
+                let full = [("Size", "10000000000"), ("FreeSpace", "512")];
+                let volume = |id, kind, space: &[(&'static str, &'static str)]| row(&[&[("DeviceID", id), ("DriveType", kind)], space].concat());
+                Ok(if q.contains("LogicalDisk") { vec![volume("E:", "2", &full), volume("F:", "2", &[]), volume("C:", "3", &full)] } else { vec![] })
+            }
+        }
+        let v = run(&Volumes, &Row::default(), &Row::default(), "Disques").unwrap();
+        let lines = v["text"].as_str().unwrap().lines().filter(|l| l.contains(":  ·")).collect::<Vec<_>>();
+        assert!(lines[0].starts_with("C:") && lines[0].ends_with("Espace faible"), "{lines:?}");
+        assert!(lines[1].starts_with("E:  ·  Amovible") && !lines[1].contains("Espace faible"), "{lines:?}");
+        assert_eq!(lines[2], "F:  ·  Amovible  ·  Lecteur vide ou protégé");
     }
     #[test]
     fn hotfix_dates() {

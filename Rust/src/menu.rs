@@ -276,6 +276,59 @@ fn operation(
     Ok(result)
 }
 
+/// Aperçu du remplacement et sauvegardes présentes. Rien n'est écrit ni verrouillé.
+fn preview(root: &Path, ini: &Path) -> Result<Value> {
+    if !io::exists(ini)? {
+        return Err(MISSING.into());
+    }
+    let doc = Ini::parse(io::read(ini, LIMIT)?)?;
+    let pack = Pack::load(root, true)?;
+    let mut result = match pack.compare(doc.value()) {
+        Ok(v) => v,
+        // Un menu que la console ne sait pas lire est remplacé en entier.
+        Err(reason) => json!({"unreadable":reason,"proposed":18}),
+    };
+    result["ini"] = json!(ini);
+    result["revision"] = json!(stamp_of(&doc.bytes));
+    result["copies"] = copies(ini, &doc)?;
+    Ok(result)
+}
+/// Une sauvegarde est restaurable si elle vise ce fichier et si le menu est
+/// encore celui qu'elle a laissé. La raison contraire est donnée telle quelle.
+fn copies(ini: &Path, doc: &Ini) -> Result<Value> {
+    let prefix = prefix(ini)?;
+    let mut files = std::fs::read_dir(ini.parent().ok_or(MISSING)?)
+        .map_err(|_| "Dossier des sauvegardes illisible.")?
+        .flatten()
+        .filter_map(|e| Some((e.file_name().into_string().ok()?, e.path())))
+        .filter(|(n, _)| n.starts_with(&prefix) && n.ends_with(".json"))
+        .collect::<Vec<_>>();
+    files.sort_unstable_by(|a, b| b.0.cmp(&a.0));
+    let total = files.len();
+    files.truncate(20);
+    let rows = files
+        .into_iter()
+        .map(|(name, path)| {
+            let date = name.strip_prefix(&prefix).unwrap_or_default().get(..15);
+            let mut row = json!({"name":name,"size":path.metadata().map(|m| m.len()).ok(),
+                "date":date.unwrap_or_default()});
+            match backup(&path, ini, doc) {
+                Ok(b) => {
+                    row["commands"] = json!(commands::count(b["Avant"].as_str().unwrap_or("?")));
+                    row["usable"] = json!(true);
+                }
+                Err(reason) => row["reason"] = json!(reason),
+            }
+            row
+        })
+        .collect::<Vec<_>>();
+    Ok(json!({"rows":rows,"total":total}))
+}
+fn stamp_of(bytes: &[u8]) -> String {
+    let hash = digest(&SHA256, bytes);
+    hash.as_ref().iter().map(|x| format!("{x:02x}")).collect()
+}
+
 /// Point d'entrée de production. Le profil cible est toujours celui du
 /// processus utilisateur. Les chemins de l'INI et des journaux restent locaux.
 pub fn apply(root: &Path, mode: &str, backup: Option<&Path>) -> Result<Value> {

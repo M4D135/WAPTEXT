@@ -5,8 +5,8 @@ use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 use time::{Date, OffsetDateTime, UtcOffset};
 
-mod assist;
 mod cache;
+pub(crate) use cache::question as purge_question;
 mod checkup;
 mod crashes;
 mod diagnostic;
@@ -15,16 +15,19 @@ pub(crate) use fleet::only_local;
 mod hardware;
 pub(crate) use hardware::{hardware_request, record_dns};
 mod network;
+mod orders;
+pub(crate) use orders::{features, order};
 mod policies;
-mod printing;
 mod profiles;
 mod protection;
 #[cfg(all(test, windows))]
 mod reel;
+mod remote;
 mod scm;
 mod series;
 mod services;
 mod sessions;
+pub(crate) use sessions::reminder;
 mod shutdown;
 #[cfg(windows)]
 pub(crate) fn local_wapt_binary() -> Option<String> {
@@ -202,12 +205,12 @@ fn allow_local(action: &str) -> bool {
             | "OpenLogs"
             | "Share"
             | "Services"
-            | "PrintJobs"
             | "Protection"
             | "Policies"
             | "QuickCheck"
             | "Profiles"
             | "Crashes"
+            | "LastStart"
             | "Sessions"
             | "Trust"
             | "Admins"
@@ -224,6 +227,10 @@ pub(crate) const DIRECT: [&str; 7] = [
     "PlanRestart",
     "CancelRestart",
 ];
+/// Demandes sans poste unique : le bilan du parc et les séries.
+pub(crate) fn many(action: &str) -> bool {
+    action == "Fleet" || series::ACTIONS.contains(&action)
+}
 /// Ces demandes tournent dans un fil qui porte l’identité du compte choisi.
 pub(crate) fn impersonated(action: &str) -> bool {
     DIRECT.contains(&action) || action == "SeriesSessions"
@@ -500,8 +507,6 @@ enum Method<'a> {
     Restart(&'a str),
     StartService(Service),
     StopService(Service),
-    /// Chemin d’un travail d’impression relu juste avant. Le document est perdu.
-    DropJob(&'a str),
     /// « gpupdate /target:computer », sans /force : la commande est écrite dans le code.
     RefreshPolicies,
 }
@@ -526,7 +531,7 @@ fn identity(c: &dyn Cim, name: &str) -> Res<(Row, Row)> {
     machine_identity(c, name, false)
 }
 fn machine_identity(c: &dyn Cim, name: &str, hardware_only: bool) -> Res<(Row, Row)> {
-    let os=c.one("SELECT CSName,Caption,BuildNumber,LastBootUpTime,SystemDrive,TotalVisibleMemorySize,FreePhysicalMemory FROM Win32_OperatingSystem")?;
+    let os=c.one("SELECT CSName,Caption,BuildNumber,LastBootUpTime,LocalDateTime,SystemDrive,TotalVisibleMemorySize,FreePhysicalMemory FROM Win32_OperatingSystem")?;
     let pc_name = short(name);
     if name != "." && !os.is("CSName", pc_name) {
         return Err(MISMATCH.into());
@@ -578,7 +583,7 @@ fn with_session<T>(
 pub fn run(v: &Value, cred: Cred<'_>, stop: Stop<'_>, progress: Progress<'_>) -> Res<Value> {
     let field = |k: &str| v[k].as_str().unwrap_or("");
     let action = field("action");
-    let many = action == "Fleet" || action == "PingBatch" || series::ACTIONS.contains(&action);
+    let many = many(action) || action == "PingBatch";
     let (name, local) = if many {
         (String::new(), false)
     } else {
@@ -612,7 +617,7 @@ pub fn run(v: &Value, cred: Cred<'_>, stop: Stop<'_>, progress: Progress<'_>) ->
             support::remote_files(&name, cred, action, v["wxq"] == true, stop)
         }
         "PurgeCache" => support::purge(&name, cred, &v["seen"], stop),
-        "RemoteAssist" | "RemoteDesktop" => assist::open(action, &name),
+        "RemoteDesktop" => remote::open(&name),
         "QuickCheck" => {
             let first = checkup::ping(&name, local);
             check(stop)?;
@@ -635,8 +640,8 @@ pub fn run(v: &Value, cred: Cred<'_>, stop: Stop<'_>, progress: Progress<'_>) ->
             Err("Type de diagnostic inconnu.".into())
         }
         "Diagnostic" | "StartService" | "RestartService" | "Services" | "ChangeService"
-        | "PrintJobs" | "DropPrintJob" | "Protection" | "Policies" | "RefreshPolicies"
-        | "Profiles" | "Crashes" => {
+        | "Protection" | "Policies" | "RefreshPolicies"
+        | "Profiles" | "Crashes" | "LastStart" => {
             with_session(if local { "." } else { &name }, cred, stop, false, |c| {
                 let (os, pc) = identity(c, if local { "." } else { &name })?;
                 check(stop)?;
@@ -644,15 +649,12 @@ pub fn run(v: &Value, cred: Cred<'_>, stop: Stop<'_>, progress: Progress<'_>) ->
                     "Diagnostic" => diagnostic::run(c, &os, &pc, field("kind")),
                     "Services" => services::read(c),
                     "ChangeService" => services::act(c, v, stop),
-                    "PrintJobs" => printing::read(c),
                     "Protection" => protection::read(c, &os, stop),
                     "Profiles" => profiles::read(c),
                     "Crashes" => crashes::read(c),
+                    "LastStart" => Ok(shutdown::last(&os, &v["since"])),
                     "Policies" => policies::read(c, stop),
                     "RefreshPolicies" => policies::refresh(c, stop, Duration::from_secs(5)),
-                    "DropPrintJob" => {
-                        printing::drop_job(c, &v["key"], stop, Duration::from_secs(1))
-                    }
                     _ => support::modify(c, action, stop),
                 }
             })
@@ -719,10 +721,10 @@ mod tests {
             assert!(checked_in(action, "PC-R", &local, "", false).is_err(), "{action}");
         }
         // Lire son propre poste est permis. Le redémarrer, y fermer une session ou lui écrire, non.
-        for action in ["Sessions", "Trust", "Admins", "Services", "PrintJobs", "Protection", "Policies"] {
+        for action in ["Sessions", "Trust", "Admins", "Services", "Protection", "Policies"] {
             assert_eq!(ask(action, "PC-T"), Ok(("PC-T".into(), true)), "{action}");
         }
-        for action in ["SessionMessage", "CloseSession", "PlanRestart", "CancelRestart", "ChangeService", "DropPrintJob", "RefreshPolicies"] {
+        for action in ["SessionMessage", "CloseSession", "PlanRestart", "CancelRestart", "ChangeService", "RefreshPolicies"] {
             assert_eq!(ask(action, "PC-T"), Err(LOCAL.into()), "{action}");
         }
     }

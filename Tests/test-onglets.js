@@ -332,10 +332,10 @@ const suites={
  // Historique : compléter au clavier garde le clavier dans l’onglet, même quand une lecture est refusée.
  async historique(browser){
   const t=await sheet(browser,{8:{uuid:uuid(8),user:'LABO\\autre'}}),{page}=t,inside=()=>page.evaluate(()=>!!document.activeElement.closest('#fcHistorique'));
-  await t.open(0,'Historique');await page.locator('#fcHistorique button').first().focus();await page.keyboard.press('Enter');
-  await t.answer('inventory',{uuid:uuid(1),text:'Synthèse',tree:tree()});assert(await inside());
+  await t.open(0,'Historique');await page.locator('#hsRead').focus();await page.keyboard.press('Enter');assert(await inside(),'Le bouton se retire dès la demande');
   await t.answer('updates',{},{ok:false,error:'Accès refusé au compte fictif.'});assert(await inside());
-  await t.answer('host',{uuid:uuid(1),packages:[{name:'demo-lecteur',version:'1.0-1',status:'OK',date:'2026-12-30T10:00:00'}]});
+  await t.answer('host',{uuid:uuid(1),packages:[{name:'demo-lecteur',version:'1.0-1',status:'OK',date:'2026-12-30T10:00:00'}]});assert(await inside());
+  await t.answer('Crashes',{days:30,rows:[],events:[]});
   assert.match(await t.text('#fcHistorique'),/demo-lecteur/);assert(await inside());
   // Un nouveau relevé redessine l’onglet deux fois pendant que la page est figée.
   await t.open(1,'Historique');await page.locator('#fcHistorique button').first().focus();const button=await t.focused();assert(button);
@@ -343,7 +343,7 @@ const suites={
   // Ce qui change d’un relevé au suivant se voit sur ce poste. Deux fiches au même UUID ne se racontent rien.
   await t.again('31/12/2026 09:30:00',{1:{user:'LABO\\remplaçant'}});assert.match(await t.text('#fcHistorique'),/Utilisateur modifié · LABO\\demo2 → LABO\\remplaçant/);
   await t.open(7,'Historique');await t.again('31/12/2026 10:00:00');await t.open(8,'Historique');
-  assert.doesNotMatch(await t.text('#fcHistorique'),/modifié|LABO\\demo8/);assert.match(await t.text('#fcHistorique'),/Relevé précédent · non lu/);
+  assert.match(await t.text('#fcHistorique'),/^Cette fiche n’a pas d’UUID à elle seule\. Vérifiez son identité dans Postes\.$/);
   await t.end()
  },
 

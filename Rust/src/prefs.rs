@@ -594,11 +594,40 @@ fn merge(mut previous: Vec<Value>, requested: Vec<Value>, (server, user): (&str,
     Ok(json!({"pins":previous}))
 }
 
+/// Fonctions livrées éteintes : elles effacent quelque chose hors de cette fenêtre.
+/// Le technicien les allume lui-même. `features.js` porte la même liste.
+pub(crate) const OPTIONAL: [&str; 2] = ["cachePurge", "removeHost"];
+/// Fonctions coupées : celles que le technicien a éteintes, et celles livrées éteintes
+/// qu’il n’a pas allumées.
+pub(crate) fn switched_off(style: &Value) -> Value {
+    let on = |id: &str| style["enabled"].as_array().is_some_and(|ids| ids.iter().any(|k| k == id));
+    let mut off = style["disabled"].as_array().cloned().unwrap_or_default();
+    off.extend(OPTIONAL.iter().filter(|id| !on(id)).map(|id| json!(id)));
+    json!(off)
+}
+fn check_switches(value: &Value) -> Result<(), String> {
+    const BAD: &str = "Liste des fonctionnalités désactivées invalide.";
+    let ids = value.as_array().filter(|v| v.len() <= 512).ok_or(BAD)?;
+    let mut seen = std::collections::BTreeSet::new();
+    for id in ids {
+        let id = id.as_str().ok_or(BAD)?;
+        if !(1..=80).contains(&id.len())
+            || !id
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+            || !seen.insert(id)
+        {
+            return Err(BAD.into());
+        }
+    }
+    Ok(())
+}
+
 // Préférences visuelles uniquement. Aucune valeur d'inventaire dans le registre.
 /// Options d’affichage de cette version. Une option absente d’ici est toujours refusée par `style`.
-const OPTIONS: [&str; 11] = [
+const OPTIONS: [&str; 13] = [
     "theme", "pane", "charts", "disabled", "readOnly", "mask", "tables", "density", "text", "contrast",
-    "palette",
+    "palette", "enabled", "cacheLimit",
 ];
 /// Options qu’une version plus récente a laissées dans le fichier maître. Il les garde, cette version
 /// les ignore : un réglage nouveau ne doit pas faire refuser les lieux, les règles et les tableaux.
@@ -626,22 +655,10 @@ fn style(current: &Value, patch: &Value) -> Data {
             "readOnly" if value.is_boolean() => {}
             // Minutes sans activité avant de couvrir l’écran. 0 coupe le délai.
             "mask" if matches!(value.as_u64(), Some(0 | 5 | 10 | 15 | 30)) => {}
-            "disabled" => {
-                const BAD: &str = "Liste des fonctionnalités désactivées invalide.";
-                let ids = value.as_array().filter(|v| v.len() <= 512).ok_or(BAD)?;
-                let mut seen = std::collections::BTreeSet::new();
-                for id in ids {
-                    let id = id.as_str().ok_or(BAD)?;
-                    if !(1..=80).contains(&id.len())
-                        || !id
-                            .bytes()
-                            .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
-                        || !seen.insert(id)
-                    {
-                        return Err(BAD.into());
-                    }
-                }
-            }
+            // Une version antérieure ne connaît pas `enabled`. Un nom inconnu n’allume rien.
+            "disabled" | "enabled" => check_switches(value)?,
+            // Volume du cache WAPT au-delà duquel il est « à vérifier », en Gio.
+            "cacheLimit" if matches!(value.as_u64(), Some(1 | 2 | 5 | 10 | 20)) => {}
             "charts" => {
                 let rows = value
                     .as_array()
@@ -692,8 +709,8 @@ pub(crate) fn appearance() -> Value {
         .and_then(|v| style(&default, &v).ok())
         .unwrap_or(default)
 }
-/// La 3.5-24 refuse toute option inconnue. Au repos, la lecture seule, le masquage, la palette et le confort
-/// de lecture ne s’écrivent donc pas, sauf pour contredire le modèle.
+/// La 3.5-24 refuse toute option inconnue. Au repos, la lecture seule, le masquage, la palette, le confort
+/// de lecture et les options des outils ne s’écrivent donc pas, sauf pour contredire le modèle.
 pub(crate) fn settle(model: &Value, style: &mut Value) {
     let Some(map) = style.as_object_mut() else {
         return;
@@ -701,10 +718,12 @@ pub(crate) fn settle(model: &Value, style: &mut Value) {
     for (key, rest) in [
         ("readOnly", json!(false)),
         ("mask", json!(0)),
-        ("palette", json!("standard")),
         ("density", json!("comfort")),
         ("text", json!(100)),
         ("contrast", json!("normal")),
+        ("enabled", json!([])),
+        ("cacheLimit", json!(5)),
+        ("palette", json!("standard")),
     ] {
         if map.get(key) == Some(&rest) && model.get(key).is_none_or(|v| *v == rest) {
             map.remove(key);
@@ -848,6 +867,33 @@ fn feature_ids_are_optional_bounded_and_preserved_by_style_patches() {
         json!(["a\nb"]),
     ] {
         assert!(style(&legacy, &json!({"disabled":invalid})).is_err());
+        assert!(style(&legacy, &json!({"enabled":invalid})).is_err());
+    }
+}
+#[cfg(test)]
+#[test]
+fn une_fonction_qui_efface_reste_eteinte_tant_qu_elle_n_est_pas_allumee() {
+    let off = |style: Value| {
+        let list = switched_off(&style);
+        list.as_array().unwrap().iter().map(|v| v.as_str().unwrap().to_owned()).collect::<Vec<_>>()
+    };
+    // Réglage absent, vide, ancien ou illisible : rien ne s’allume.
+    for style in [json!(null), json!({}), json!({"disabled":[]}), json!({"enabled":"removeHost"}), json!({"enabled":[]}), json!({"enabled":["RemoveHost", "autre"]})] {
+        assert_eq!(off(style.clone()), OPTIONAL, "{style}");
+    }
+    assert_eq!(off(json!({"disabled":["Ping"],"enabled":["cachePurge"]})), ["Ping", "removeHost"]);
+    assert!(off(json!({"enabled":OPTIONAL})).is_empty());
+    // Éteindre l’emporte sur allumer.
+    assert_eq!(off(json!({"disabled":["removeHost"],"enabled":OPTIONAL})), ["removeHost"]);
+    // Au repos, rien ne s’écrit : une version antérieure relit encore ces préférences.
+    let mut rest = json!({"theme":"dark","enabled":[],"cacheLimit":5});
+    settle(&Value::Null, &mut rest);
+    assert_eq!(rest, json!({"theme":"dark"}));
+    let mut kept = json!({"theme":"dark","enabled":["cachePurge"],"cacheLimit":10});
+    settle(&Value::Null, &mut kept);
+    assert_eq!(kept, json!({"theme":"dark","enabled":["cachePurge"],"cacheLimit":10}));
+    for bad in [json!(0), json!(3), json!("5"), json!(5.5), json!(null)] {
+        assert!(style(&json!({}), &json!({"cacheLimit":bad})).is_err(), "{bad}");
     }
 }
 

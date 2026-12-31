@@ -25,8 +25,15 @@
   passwordChange:'Changement du mot de passe',passwordReset:'Réinitialisation du mot de passe*',
   Move:'Déplacement du poste',Rename:'Renommage',Restart:'Redémarrage',
   StartService:'Démarrage du service',RestartService:'Redémarrage du service',
-  DeployConfirm:'Envoi',PermissionsApply:'Modification des droits*',ImagingConfirm:'Demande WADS*'
+  ChangeService:'Changement du service',
+  SessionMessage:'Envoi du message',CloseSession:'Fermeture de la session*',
+  PlanRestart:'Annonce du redémarrage*',CancelRestart:'Annulation du redémarrage*',
+  RefreshPolicies:'Actualisation des stratégies*',SeriesRestart:'Relance en série*',
+  DeployConfirm:'Envoi',PermissionsApply:'Modification des droits*',ImagingConfirm:'Demande WADS*',
+  PurgeCache:'Vidage du cache',wake:'Réveil du poste',wuaScan:'Recherche Windows Update*',removeHost:'Retrait de la fiche'
  };
+ // Gestes sur une seule fiche : le serveur les reçoit, Rust les fait confirmer lui-même.
+ const gestures=['wake','wuaScan','removeHost'];
  // Les autres demandes n’ont pas d’état. « Non terminé » reste vrai dans tous
  // les cas, même si une partie du travail a été faite.
  const reads={
@@ -34,13 +41,19 @@
   Laps:'Lecture du compte géré non terminée',FindOU:'Recherche de la destination non terminée',FindName:'Vérification du nom non terminée',
   Names:'Chargement des sites non terminé',Service:'Lecture du service non terminée',Cache:'Analyse du cache non terminée',
   Journaux:'Lecture des journaux non terminée',Fleet:'Bilan des postes non terminé',LiveHardware:'Lecture du matériel non terminée',
-  DirectoryCard:'Lecture de la fiche non terminée',DirectoryAccount:'Lecture de l’annuaire non terminée',TestAccount:'Vérification du compte non terminée',
+  DirectoryCard:'Lecture de la fiche non terminée',DirectoryAccount:'Lecture de l’annuaire non terminée',Services:'Lecture des services non terminée',
+  Sessions:'Lecture des sessions non terminée',
+  Trust:'Lecture de l’approbation non terminée',Admins:'Lecture des administrateurs non terminée',
+  Policies:'Lecture des stratégies non terminée',Crashes:'Lecture des événements non terminée',LastStart:'Lecture du dernier démarrage non terminée',
+  SeriesStates:'Lecture des postes non terminée',SeriesSessions:'Lecture des sessions non terminée',TestAccount:'Vérification du compte non terminée',
   RefreshAdMetrics:'Relevé de l’annuaire non terminé',SupervisionDemo:'Chargement de la démonstration non terminé',
   Capabilities:'Contrôle du client WAPT non terminé',Deploy:'Contrôle avant envoi non terminé',CampaignPrepare:'Contrôle avant envoi non terminé',
   CampaignPreview:'Simulation de la campagne non terminée',PermissionsList:'Lecture des droits non terminée',
   PermissionsPreview:'Contrôle avant modification non terminé',ImagingList:'Lecture de WADS non terminée',ImagingPrepare:'Contrôle avant envoi non terminé',
   KeptFleet:'Lecture du relevé gardé non terminée',LocalState:'Lecture des données gardées non terminée',
-  CheckPersonal:'Contrôle du certificat non terminé',DiscoverTLS:'Recherche du serveur non terminée',LogsRead:'Lecture du journal non terminée'
+  CheckPersonal:'Contrôle du certificat non terminé',DiscoverTLS:'Recherche du serveur non terminée',LogsRead:'Lecture du journal non terminée',
+  QuickCheck:'Contrôle rapide non terminé',Protection:'Lecture de la protection non terminée',Profiles:'Lecture des profils non terminée',
+  PingBatch:'Test de connexion non terminé'
  };
  const api={
   hosts:'Relevé du parc non terminé',kept:'Ouverture du relevé gardé non terminée',connect:'Connexion à WAPT non terminée',probe:'Recherche du serveur non terminée',
@@ -48,20 +61,22 @@
   inventory:'Lecture de l’inventaire non terminée',tracking:'Lecture du suivi non terminée',tasks:'Lecture de la file non terminée',
   reports:'Lecture des rapports non terminée',report:'Lecture du rapport non terminée',equipment:'Lecture du matériel non terminée',
   agentUsers:'Lecture des utilisateurs non terminée',server:'Lecture du serveur non terminée',
-  software:'Lecture des logiciels non terminée',updates:'Lecture des mises à jour non terminée',notes:'Lecture des notes non terminée'
+  software:'Lecture des logiciels non terminée',updates:'Lecture des mises à jour non terminée',notes:'Lecture des notes non terminée',
+  wakeInfo:'Lecture des adresses de réveil non terminée'
  };
  const saves={
   SaveAccount:'Enregistrement du profil non terminé',SaveViews:'Enregistrement des vues non terminé',SavePins:'Enregistrement des widgets non terminé',
   ConsoleHistory:'Historique de la console non enregistré',
   SaveSupervision:'Enregistrement du tableau non terminé',SetupTLS:'Enregistrement de la connexion non terminé',
   ExportPresentation:'Export de la présentation non terminé',ExportFleet:'Export du bilan non terminé',ExportTable:'Export du tableau non terminé',LocalKeep:'Réglage de la conservation non terminé',CreateHours:'Création du paquet non terminée',
-  Notes:'Enregistrement de la note non terminé'
+  Notes:'Enregistrement de la note non terminé',HostCopy:'Copie de la fiche non terminée'
  };
  // Actes locaux ou outils externes. Ni lecture ni écriture suivie.
  const others={
   UseAccount:'Changement de compte non terminé',SessionAccount:'Ouverture de la session non terminée',DeleteAccount:'Suppression du profil non terminée',
   ApplyMenu:'Remplacement du menu non terminé',RestoreMenu:'Restauration du menu non terminée',
   Share:'Ouverture du partage non terminée',OpenCache:'Ouverture du dossier non terminée',OpenLogs:'Ouverture du dossier non terminée',
+  RemoteDesktop:'Ouverture du Bureau à distance non terminée',
   LocalErase:'Effacement des données gardées non terminé',Copy:'Copie non terminée',CopyLaps:'Copie non terminée',Waves:'Préparation des vagues non terminée'
  };
  const own=(table,key)=>Object.hasOwn(table,key)?table[key]:'';
@@ -70,7 +85,7 @@
   const op=clean(action==='Studio'?params.form?.op:params.op);
   if(action==='Api')return {action,kind:'Lecture',failure:own(api,op)};
   const key=directory||action==='Admin'?op:action==='Studio'?'':action;
-  if(own(writes,key))return {action,key,name:writes[key],kind:'Écriture',asks:action!=='Admin'};
+  if(own(writes,key))return {action,key,name:writes[key],kind:'Écriture',asks:action!=='Admin'||gestures.includes(key)};
   if(own(reads,key))return {action,kind:'Lecture',failure:reads[key]};
   if(own(saves,key))return {action,kind:'Enregistrement',failure:saves[key]};
   if(directory&&/^(?:prepare|adPrepare|adPlan|adRetire(?!Export))/.test(op))return {action,kind:'Lecture',failure:'Contrôle avant modification non terminé'};
@@ -130,7 +145,8 @@
  const asked=new Map();
  let last=null,shown=null,expired=false,job=null,clock=0;
  function sent(action,params={}){
-  const request={...describe(action,params),rid:params.rid};
+  // Une série, l’annuaire et l’administration nomment eux-mêmes ce qu’ils visent. Le poste choisi en haut n’y est peut-être pas.
+  const request={...describe(action,params),target:params.targets||['Studio','Admin'].includes(action)?'':clean(params.target),uuids:params.uuids,rid:params.rid};
   last=null;asked.set(params.rid||action,request);
   if(locked()){expired=false;start(request)}
  }
@@ -142,6 +158,8 @@
   const key=response.rid??[...asked].find(([,r])=>r.action===action)?.[0],request=asked.get(key);
   if(!request)return;
   asked.delete(key);
+  // Un envoi WAPT nomme ses postes dans sa réponse, une demande WADS dans la sienne. Une série les annonce elle-même.
+  if(request.name&&(request.target||request.uuids||request.key==='DeployConfirm')&&response.effect!=='none')window.dispatchEvent(new CustomEvent('wxWritten',{detail:{...request,ok:response.ok,effect:clean(response.effect),said:clean(response.ok?response.data?.message:response.error),data:response.data}}));
   // Une lecture en tâche de fond peut finir pendant une écriture ou sa question. Elle n’en ferme aucune.
   if(job&&(response.rid==null?job.action===action:job.rid===response.rid)){
    stop();
@@ -278,7 +296,7 @@
   ['#startPing',HOST],
   ['#useIP','Aucune adresse IP connue pour ce poste.'],
   ['#follow',REMOTE],
-  ['#copyPing','Lancez d’abord une mesure.'],
+  ['#copyPing,#pgExport','Lancez d’abord une mesure.'],
   ['#copyInventory,#ivProperties','Lisez d’abord l’inventaire du poste.'],
   ['#copyLaps','Consultez d’abord LAPS. La copie reste possible pendant une minute.'],
   ['#move','Vérifiez d’abord la destination.'],
@@ -310,6 +328,7 @@
   ['#machineOnline',()=>lot()||'Tous les postes cochés sont déjà joignables.'],
   ['#machineUndo','Aucune modification à annuler.'],
   ['#machineCompare',b=>b.title],
+  ['#machinePing',()=>lot()||(Number($('machineSelected').dataset.count)>100?'Cent postes au plus.':AWAY)],
   ['#machineAddTerm','Saisissez d’abord une valeur, sans guillemets.'],
   ['#machineTable tbody input','Cette fiche n’a pas de nom.'],
   ['#machineGroupSave',PARC],

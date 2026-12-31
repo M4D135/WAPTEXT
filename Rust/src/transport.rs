@@ -35,7 +35,7 @@ pub fn task(input: &Value, server: &str, windows_user: &str) -> Result<Value, St
             }
         }
         "host" | "tracking" | "tasks" | "inventory" | "equipment" | "agentUsers" | "software"
-        | "updates" => v["uuid"] = input["arg"].clone(),
+        | "updates" | "wakeInfo" => v["uuid"] = input["arg"].clone(),
         "report" => v["report"] = input["arg"].clone(),
         "package" => v["package"] = input["arg"].clone(),
         "probe" | "hosts" | "server" | "catalog" | "reports" => (),

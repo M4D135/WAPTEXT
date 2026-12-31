@@ -7,7 +7,7 @@
  const theme=el('style','',[
  '#wxMenu{position:fixed;z-index:21000;min-width:0;width:min(298px,calc(100vw - 16px));max-height:calc(100vh - 16px);overflow:auto;overscroll-behavior:contain;border-radius:15px;background:var(--wx-raised,var(--surface,#fff));color:var(--ink);border:1px solid var(--line);box-shadow:0 12px 45px #0f24463b,0 1px 5px #142b5621;padding:6px}',
  '#wxMenu button{border:0;box-shadow:none;padding:7px 10px;width:100%;text-align:left;justify-content:start;min-height:31px;background:none;color:var(--ink);font-size:12.5px;font-weight:500;gap:11px;border-radius:7px}#wxMenu button svg{color:var(--wx-accent,var(--blue));width:16px;height:16px}',
- '#wxMenu.cx-wide{width:min(860px,calc(100vw - 16px));columns:3 230px;column-gap:8px;padding:8px}#wxMenu .cx-block{break-inside:avoid;padding-bottom:5px}#wxMenu.cx-wide .cx-group{border-top:0;margin-top:0}',
+ '#wxMenu.cx-wide{width:min(860px,calc(100vw - 16px));columns:3 230px;column-gap:8px;padding:8px}#wxMenu .cx-block{break-inside:avoid;padding-bottom:5px}#wxMenu.cx-wide .cx-group{border-top:0;margin-top:0}#wxMenu.cx-wide .cx-head{column-span:all}',
  '#wxMenu button:is(:hover,:focus-visible){background:var(--wx-hover,#eef4ff);color:var(--wx-accent,var(--blue))}#wxMenu .cx-head{padding:9px 10px;background:var(--wx-soft,#f1f5fe);border-radius:10px;font-size:13px;font-weight:700;overflow-wrap:anywhere;margin-bottom:4px}#wxMenu .cx-group{font-size:10px;color:var(--secondary);text-transform:uppercase;letter-spacing:.06em;font-weight:700;padding:8px 10px 4px;margin-top:3px;border-top:1px solid var(--line)}',
  '#wxMenu .cx-sub{display:block;font-size:11.5px;font-weight:500;line-height:1.45;color:var(--secondary);margin-top:3px}[data-object].cx-active:not(tr){outline:2px solid var(--wx-accent,#2767ed);outline-offset:-2px;border-radius:8px}',
  '.cx-item.cx-active{background:var(--wx-hover,#ecf3ff)}.cx-item:focus-visible{outline:2px solid var(--wx-accent,#2767ed);outline-offset:-2px}#wxMenu .cx-none{margin:0;padding:9px 11px;color:var(--secondary);font-size:12.5px}body tr.cx-active>td{background:var(--wx-hover,#ecf3ff)!important}tr.cx-host:focus-visible{outline:2px solid var(--wx-accent,#2767ed);outline-offset:-2px}',
@@ -87,7 +87,6 @@
    }
   }
  }
- // Entrée garde son geste habituel sur la ligne.
  function attach(row,on,target,{open,...title}){
   reach(row,on==='host'?'cx-host':'cx-item',0);
   row.addEventListener('contextmenu',e=>popup(row,on,target,title,e,!mouse(e)));
@@ -144,7 +143,7 @@
    ['tracking','File et journaux WAPT','logs',follow,{feature:'tracking',shown:read,words:['file','suivi']}],
    ['updates','Windows Update','windows',sheet('Windows Update'),{feature:['updates','Accueil'],shown:read,words:['mises à jour']}]]],
   ['host','Outils du poste',[
-   ['panels','Agir sur le poste…','tools',host=>window.wxPanneau.deck(host),{feature:'Toolbox',shown:()=>window.wxPanneau.panels().length>0,words:['agir','contrôler']}],
+   ['panels','Agir sur le poste…','tools',host=>window.wxPanneau.deck(host),{feature:'Toolbox',shown:()=>window.wxPanneau.any(),words:['agir','contrôler']}],
    ['repair','Débloquer…','settings',host=>window.wxRepair.open(host),{feature:'repair',shown:read,words:['débloquer']}],
    ['Ping','Ping continu','wave',visit('Ping'),{feature:'Ping',words:['ping','pinguer']}],
    ['Service','État du service','settings',visit('Service'),{feature:'Service',words:['service']}],
@@ -305,7 +304,7 @@
   return true
  }
  function invalidate(){
-  clearTimeout(ctx?.expires);ctx=null;
+  clearInterval(ctx?.watch);ctx=null;
   if(dlg.open)dlg.close();
   for(const n of [metrics,service,rows,target,chosen,queueMessage,depMessage,activity,count])n.replaceChildren();
   search.value='';review.checked=false
@@ -338,13 +337,12 @@
  function drawMetrics(data){
   drawQueue(metrics,data,ctx.host)
  }
+ const span=n=>Number.isSafeInteger(n)&&n>=0?n<60?n+' s':Math.floor(n/60)+' min':'Inconnu';
  function drawQueue(metrics,data,h){
   const w=data.tree?.wapt||{};
   const number=key=>Number.isSafeInteger(w[key])&&w[key]>=0?w[key]:'Inconnu';
-  const elapsed=data.queue?.ageSeconds;
-  const age=Number.isSafeInteger(elapsed)&&elapsed>=0?(elapsed<60?elapsed+' s':Math.floor(elapsed/60)+' min'):'Inconnu';
   metrics.replaceChildren(tile('Dernier contact',wxFormat.dateNode(w.last_seen_on||data.contact||h.contact)),tile('Inventaire',wxFormat.dateNode(data.inventory||h.inventory)),tile('État WAPT',wxFormat.stateNode(w.host_status||h.status,'host')),
-   tile('Âge du relevé de file',age),tile('Erreurs',number('errors_count')),tile('Tâches en cours',number('running_tasks_count')),
+   tile('Âge du relevé de file',span(data.queue?.ageSeconds)),tile('Erreurs',number('errors_count')),tile('Tâches en cours',number('running_tasks_count')),
    tile('À installer',w.pending_install_complete===true?number('pending_install_count'):'Inconnu'),
    tile('À mettre à jour',number('pending_upgrade_count')),tile('À retirer',number('pending_remove_count')));
   metrics.children[3].title=w.status_updated_on?wxFormat.date(w.status_updated_on):'Heure inconnue'
@@ -365,7 +363,7 @@
  review.onchange=controls;
  function inventory(){
   const c=ctx;if(!valid(c))return;
-  clearTimeout(c.expires);c.quiet=false;
+  clearInterval(c.watch);c.quiet=false;
   c.pending='inventory';review.checked=false;controls();drawMetrics({});hint(activity,'Lecture du relevé conservé sur le serveur…');
   if(!wxSource.inventory(c.uuid,d=>{
    if(!valid(c)||c.pending!=='inventory')return;
@@ -374,10 +372,18 @@
    drawMetrics(d);
    const report=d.queue||{},seconds=report.ageSeconds;
    c.quiet=report.state==='quiet'&&Number.isSafeInteger(seconds)&&seconds>=0&&seconds<=300;
-   if(c.quiet)c.expires=setTimeout(()=>{
-    if(ctx!==c)return;
-    c.quiet=false;review.checked=false;controls();hint(activity,'Relevé de plus de cinq minutes. Relisez la file.',true)
-   },(300-seconds)*1000);
+   // L’accord vaut deux minutes après la lecture, et jamais au-delà des cinq minutes du relevé WAPT.
+   if(c.quiet){
+    const at=Date.now();
+    c.watch=setInterval(()=>{
+     if(ctx!==c)return clearInterval(c.watch);
+     const gone=Math.floor((Date.now()-at)/1000),age=metrics.children[3]?.lastElementChild;
+     if(age)age.textContent=span(seconds+gone);
+     if(!c.quiet||gone<120&&seconds+gone<=300)return;
+     clearInterval(c.watch);c.quiet=false;review.checked=false;controls();
+     hint(activity,(gone<120?'Relevé WAPT de plus de cinq minutes.':'Relevé lu il y a plus de deux minutes.')+' Relisez la file.',true)
+    },1000)
+   }
    hint(activity,report.message||'Activité inconnue. Relisez la file.',!c.quiet);
    controls()
   })){c.pending='';controls();hint(activity,'Relevé indisponible.',true)}
@@ -393,7 +399,7 @@
   const args={target:c.fqdn};
   if(action==='RestartService'){
    Object.assign(args,{repair:true,verified:review.checked,uuid:c.uuid,revision:c.rev});
-   c.quiet=false;clearTimeout(c.expires);
+   c.quiet=false;clearInterval(c.watch);
   }
   c.pending=action;c.checked=false;review.checked=false;controls();
   hint(queueMessage,action==='Service'?'Lecture du service Windows…':'Après confirmation, nouvelle vérification du service et de la file WAPT…');

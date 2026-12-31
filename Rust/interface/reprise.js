@@ -76,7 +76,7 @@
   if(!data.resume)return;
   left=page;look(page);sent=seen;ready=true;
   const {view,stamp,error}=data.resume;
-  // Une fenêtre lancée pour un poste a déjà son travail.
+  // Une fenêtre lancée pour un poste ou par un lien a déjà son travail.
   if(data.target||data.link)return;
   if(error){
    head.textContent='La dernière vue gardée sur ce PC ne s’ouvre pas.';brief.textContent=error;

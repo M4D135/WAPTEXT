@@ -146,7 +146,7 @@ const scenarios={
   }
   // Une fois lu, elles comptent et portent sa date, qui n’est pas celle du relevé affiché.
   await page.evaluate(()=>{const G=2**30;window.wxEtendu={at:'2026-10-12T08:15:00',data(uuid){const n=+uuid.slice(-6);return n>400?null:{drives:[{name:'C:',size:200*G,free:n%50===0?5*G:90*G,system:true}],pending:n%80===0?['Windows Update']:[]}}};window.dispatchEvent(new Event('wxExtended'))});
-  await page.waitForFunction(()=>document.querySelector('#machineChips [data-view="livree:disque"] strong').textContent==='8');
+  await page.waitForFunction(()=>['disque','redemarrage'].every(id=>/\d/.test(document.querySelector('#machineChips [data-view="livree:'+id+'"] strong').textContent)));
   assert.deepEqual([await number(page,'livree:disque'),await number(page,'livree:redemarrage')],['8','5']);
   await press(page,'livree:disque').click();assert.equal(await count(page),8);assert.equal(await t.text('#machineViewNote'),'Mesures du 12/10/2026 08:15');
   assert.match(await press(page,'livree:disque').getAttribute('title'),/Relevé étendu du 12\/10\/2026 08:15/);await t.shot('Vues-disque');

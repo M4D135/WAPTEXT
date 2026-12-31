@@ -26,6 +26,7 @@ mod effects;
 mod enterprise;
 mod formats;
 mod garde;
+mod gestures;
 mod http;
 mod imaging;
 mod insights;
@@ -271,7 +272,7 @@ fn route(raw: &str) -> Route {
         "Api" => match string(&v["op"]) {
             "probe" | "connect" | "kept" | "hosts" | "apply" | "catalog" | "package" | "host" | "inventory"
             | "tracking" | "tasks" | "reports" | "equipment" | "agentUsers" | "server"
-            | "software" | "updates" | "notes" => (),
+            | "software" | "updates" | "notes" | "wakeInfo" => (),
             "report" => {
                 let arg = string(&v["arg"]);
                 if arg.is_empty()
@@ -303,7 +304,12 @@ fn route(raw: &str) -> Route {
         | "CopyLaps" | "Fleet" | "Names" | "Network" | "Ping" | "Service" | "StartService"
         | "RestartService" | "Cache" | "Journaux" | "OpenLogs" | "OpenCache" | "Share" | "Laps"
         | "FindOU" | "Move" | "FindName" | "Rename" | "Restart" | "Diagnostic" | "Decision"
-        | "ResetLaps" | "DirectoryCard" | "DirectoryAccount" | "KeptFleet" | "LastView" | "Link" | "Studio" | "ReadOnly" | "Mask" => (),
+        | "ResetLaps" | "DirectoryCard" | "DirectoryAccount" | "KeptFleet" | "LastView" | "Link" | "Studio"
+        | "ReadOnly" | "Mask" | "Services" | "ChangeService"
+        | "Sessions" | "SessionMessage" | "CloseSession" | "PlanRestart" | "CancelRestart"
+        | "Trust" | "Admins" | "Policies" | "RefreshPolicies" | "Crashes" | "LastStart"
+        | "SeriesStates" | "SeriesRestart" | "SeriesSessions" | "QuickCheck"
+        | "Protection" | "Profiles" | "PingBatch" | "RemoteDesktop" | "PurgeCache" => (),
         _ => return reject(op, "Action indisponible."),
     }
     Route::Native(v)

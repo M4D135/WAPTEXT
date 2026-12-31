@@ -88,8 +88,13 @@ pub(super) fn read(c: &dyn Cim, stop: Stop<'_>) -> Res<Value> {
         skipped.push(entry);
     }
     applied.sort_by_key(|(order, _)| *order);
-    Ok(json!({"processed":done.at.map(stamp),"errors":done.errors,"truncated":list.len()>LIMIT,
-        "applied":applied.into_iter().map(|(_,e)|e).collect::<Vec<_>>(),"skipped":skipped}))
+    let mut out = json!({"processed":done.at.map(stamp),"errors":done.errors,"truncated":list.len()>LIMIT});
+    if done.at.is_none() && applied.is_empty() && skipped.is_empty() {
+        out["warning"] = json!("Le poste ne garde la trace d’aucun traitement. Rien ne dit quelles stratégies s’y appliquent.");
+    }
+    out["applied"] = applied.into_iter().map(|(_, e)| e).collect();
+    out["skipped"] = json!(skipped);
+    Ok(out)
 }
 
 /// Une seule demande, puis lecture de la date de traitement jusqu’à ce qu’elle avance.
@@ -98,6 +103,7 @@ pub(super) fn refresh(c: &dyn Cim, stop: Stop<'_>, wait: Duration) -> Res<Value>
     check(stop)?;
     let code = c.invoke(Method::RefreshPolicies)?;
     if code != 0 {
+        crate::effects::refused();
         return Err(format!(
             "Demande refusée par Windows (code {code}). {}",
             if code == 2 { "Accès refusé." } else { "Aucune actualisation lancée." }
@@ -105,17 +111,17 @@ pub(super) fn refresh(c: &dyn Cim, stop: Stop<'_>, wait: Duration) -> Res<Value>
     }
     for _ in 0..18 {
         if !sleep(wait, stop) {
-            return Ok(json!({"observed":false,"message":"Suivi interrompu après la demande. Relisez les stratégies pour connaître le résultat."}));
+            return Ok(json!({"verified":false,"message":"Suivi interrompu après la demande. Relisez les stratégies pour connaître le résultat."}));
         }
         // Une lecture manquée pendant le traitement ne dit rien du résultat.
         if let Ok(Processed { at: Some(at), errors }) = processed(c) {
             if before.is_none_or(|b| at > b) {
                 let note = if errors.is_empty() { "" } else { " Des extensions ont signalé une erreur." };
-                return Ok(json!({"observed":true,"errors":errors,"message":format!("Nouveau traitement observé le {}.{note}",stamp(at))}));
+                return Ok(json!({"verified":true,"errors":errors,"message":format!("Nouveau traitement observé le {}.{note}",stamp(at))}));
             }
         }
     }
-    Ok(json!({"observed":false,"message":"Demande acceptée. Aucun nouveau traitement observé en 90 secondes. Relisez plus tard, la demande ne sera pas répétée."}))
+    Ok(json!({"verified":false,"message":"Demande acceptée. Aucun nouveau traitement observé en 90 secondes. Relisez plus tard, la demande ne sera pas répétée."}))
 }
 
 #[cfg(test)]
@@ -150,6 +156,9 @@ mod tests {
             }
             if q.contains("RSOP_GPLink") {
                 return Ok(copy(&self.links));
+            }
+            if self.ends.is_empty() {
+                return Ok(vec![]);
             }
             let i = self.reads.replace(self.reads.get() + 1).min(self.ends.len() - 1);
             let end = self.ends[i].clone()?;
@@ -197,6 +206,18 @@ mod tests {
         assert_eq!(read(&c, &|| true).unwrap_err(), STOPPED);
     }
     #[test]
+    fn un_poste_sans_trace_ne_se_dit_pas_sans_strategie() {
+        let mut c = fake();
+        c.ends = vec![];
+        let out = read(&c, &|| false).unwrap();
+        assert!(out["warning"].as_str().unwrap_or("").contains("aucun traitement"), "{out}");
+        // Un traitement daté, même vide, est une réponse.
+        assert!(read(&fake(), &|| false).unwrap()["warning"].is_null());
+        c.links = vec![link(A, "1", &[])];
+        c.gpo = vec![gpo(A, "Domaine", &[])];
+        assert!(read(&c, &|| false).unwrap()["warning"].is_null());
+    }
+    #[test]
     fn la_raison_d_un_ecart_est_celle_du_poste() {
         for (extra, links, why) in [
             (vec![("accessDenied", "true")], vec![], "Refusée"),
@@ -224,11 +245,11 @@ mod tests {
         let mut c = fake();
         c.ends = vec![old.clone(), old.clone(), Err("occupé".into()), new];
         let out = refresh(&c, &|| false, Duration::ZERO).unwrap();
-        assert_eq!((&out["observed"], *c.sent.borrow()), (&json!(true), 1));
+        assert_eq!((&out["verified"], *c.sent.borrow()), (&json!(true), 1));
         assert!(out["message"].as_str().unwrap().contains("signalé une erreur"));
         c = fake();
         let out = refresh(&c, &|| false, Duration::ZERO).unwrap();
-        assert_eq!((&out["observed"], *c.sent.borrow()), (&json!(false), 1));
+        assert_eq!((&out["verified"], *c.sent.borrow()), (&json!(false), 1));
         c = fake();
         c.code = 2;
         assert!(refresh(&c, &|| false, Duration::ZERO).unwrap_err().contains("Accès refusé"));

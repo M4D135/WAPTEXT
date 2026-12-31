@@ -49,6 +49,11 @@ impl Frame {
 
 // Connexion indépendante de WAPT. Aucune identité, redirection ou persistance.
 fn download(url: &str) -> Option<String> {
+    // Pendant une recette au clic, aucun fond n’est demandé au réseau.
+    #[cfg(test)]
+    if crate::http::banc::isole() {
+        return None;
+    }
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .https_only(true)
         .max_redirects(0)

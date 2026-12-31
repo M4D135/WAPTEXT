@@ -26,6 +26,8 @@ function mock(){
   page.setDefaultTimeout(4500);await page.setContent(html);
   const x=id=>page.locator('#hrs'+id),click=id=>x(id).click(),input=page.locator('#hrsEditor input');
   await page.waitForSelector('#hoursDesk');
+  // Repliés au départ : le résumé suffit pour savoir ce qui est préparé.
+  assert.match(await x('Brief').textContent(),/^Par créneaux · 14 h .*révision 1$/);assert(await x('Week').isHidden());await click('Fold');
   assert.match(await x('Total').textContent(),/^14 h/);
   await page.locator('#hoursDesk').scrollIntoViewIfNeeded();
   if(process.env.WX_SCREENS)await page.screenshot({path:path.join(process.env.WX_SCREENS,'Horaires.png')});

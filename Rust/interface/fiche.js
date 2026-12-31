@@ -49,7 +49,7 @@
  const usable=t=>[t.feature,t.key==='Materiel'?'Inventaire':'Accueil'].every(k=>!k||window.wxFeatures?.can(k)!==false);
  const at=()=>page==='Accueil'||page==='Inventaire';
  let mode='Resume',kept='Resume',here=false,seen=null,generation=0,timer=0,asked=0;
- let host=null,request=null,ad=null,groupRows=[],lists={},rest=[],previous=null,readAt=0;
+ let host=null,request=null,ad=null,groupRows=[],lists={},rest=[];
  const changed=()=>window.dispatchEvent(new CustomEvent('wxFiche'));
  // L’en-tête reste collé en haut et change de hauteur. Un élément atteint au clavier s’arrête dessous.
  new ResizeObserver(()=>document.documentElement.style.setProperty('--fc-head',$('hostCard').offsetHeight+'px')).observe($('hostCard'));
@@ -441,8 +441,6 @@
  function reset(){
   generation++;request=null;lists={};rest=[];clearTimeout(timer);eraseCard();window.wxTracking?.dock(null);
   const matches=wxSource.findHost();host=matches.length===1?matches[0]:null;
-  // La ligne d’avant ne vaut que pour ce poste. Sans UUID, ou partagé, elle peut venir d’un autre.
-  if(!host||clean(previous?.row?.uuid)!==clean(host.uuid)||wxUuid.audit(wxSource.current()).reasons.has(host))previous=null;
   if(at()){if(mode==='Materiel'&&seen!==pc())kept='Resume';seen=pc()}
   const valid=canRead();query.disabled=!valid;
   info.textContent=valid?'Lecture à la demande du seul objet ordinateur sélectionné.':'Sélectionnez un poste distant nommé, avec une seule fiche WAPT et un UUID unique.';
@@ -454,7 +452,7 @@
  }
  const name=view=>view==='Accueil'||view==='Inventaire'?clean(host?.name)||dns(host?.fqdn).split('.')[0]||pc():'';
  // Ce qui a été lu pour le poste affiché. null : pas lu. Une liste vide a été lue et ne contient rien.
- const data=()=>({host,live:fresh(),previous,card:ad,packages:lists.host?.rows?lists.host:null,software:lists.software?.rows?lists.software:null,updates:lists.updates?.rows?lists.updates:null,inventory:window.wxInventory?.data()||null});
+ const data=()=>({host,live:fresh(),card:ad,packages:lists.host?.rows?lists.host:null,software:lists.software?.rows?lists.software:null,updates:lists.updates?.rows?lists.updates:null,inventory:window.wxInventory?.data()||null});
  window.wxFiche=Object.freeze({
   reset,open,name,data,showUsers:()=>tab('Users'),
   // Les lectures WAPT qui complètent le résumé. L’annuaire garde son compte et son propre bouton.
@@ -462,8 +460,6 @@
  });
  window.addEventListener('wxFiche',()=>{facts();paint();if(rest.length)setTimeout(more)});
  window.addEventListener('wxNotes',facts);
- // La ligne du relevé remplacé sert à dire ce qui a changé sur ce poste.
- window.addEventListener('wxData',()=>{previous=host&&readAt?{at:readAt,row:host}:null;readAt=Date.now()});
  window.addEventListener('wxFeaturesChanged',()=>{paint();changed()});
  window.addEventListener('wxClear',()=>{kept='Resume';if(mode!=='Materiel')mode='Resume';reset()});
  // Un nouveau relevé efface tout ce qui a été lu pour ce poste. La vue Inventaire a son propre motif.

@@ -146,8 +146,21 @@
   return copy.textContent
  }
  // « il y a 3 h » reste vrai sans relire le serveur. Seules les dates affichées sont réécrites.
- const live=new WeakMap();
- function tick(){for(const el of document.querySelectorAll('time.wx-when')){const v=live.get(el);if(v){const t=date(...v);if(el.textContent!==t)write(el,t)}}}
+ const live=new WeakMap(),reads=new WeakMap();
+ function tick(){
+  for(const el of document.querySelectorAll('time.wx-when')){const v=live.get(el);if(v){const t=date(...v);if(el.textContent!==t)write(el,t)}}
+  for(const el of document.querySelectorAll('time.wx-read'))if(reads.has(el))stamp(el)
+ }
+ // Une lecture directe ne vaut que pour son heure. Après dix minutes, elle le dit d’elle-même.
+ function stamp(el){
+  const [at,note]=reads.get(el),old=Date.now()-at>600000,t='Lu à '+timeFmt.format(at)+(old?' · ancien':'')+(note?', '+note:'');
+  if(el.textContent!==t)el.textContent=t;
+  el.dataset.old=String(old)
+ }
+ function readNode(at,note=''){
+  const el=document.createElement('time');el.className='wx-read';el.dateTime=new Date(at).toISOString();
+  reads.set(el,[at,note]);stamp(el);return el
+ }
  if(typeof document!=='undefined'&&document.querySelectorAll)setInterval(()=>{if(!document.hidden)tick()},60000);
  const entry=(text,tone)=>[text,tone,true];
  // Un essai Rust relit ces listes : les filtres et les bilans donnent le même mot au même code.
@@ -175,13 +188,16 @@
    ['TO-REMOVE',entry('À retirer','warn')],['NEED-INSTALL',entry('À installer','warn')],
    ['TO-INSTALL',entry('À installer','warn')],['UNKNOWN',entry('Inconnu','none')]
   ]),
+  // Correctifs Windows, d’après l’agent. Un correctif écarté l’est par les règles du parc.
+  update:new Map([['OK',entry('Installé','ok')],['INSTALLED',entry('Installé','ok')],['INSTALLÉE',entry('Installé','ok')],
+   ['PENDING',entry('En attente','run')],['MISSING',entry('En attente','run')],['NON-INSTALLÉE',entry('En attente','run')],['DISCARDED',entry('Écarté','off')]]),
   service:new Map([
    ['RUNNING',entry('Démarré','ok')],['STOPPED',entry('Arrêté','off')],
    ['PAUSED',entry('En pause','warn')],['START-PENDING',entry('Démarrage','run')],
    ['STOP-PENDING',entry('Arrêt en cours','run')]
   ])
  };
- for(const code of badCodes)for(const domain of ['host','audit','package'])domains[domain].set(code,entry('Erreur','bad'));
+ for(const code of badCodes)for(const domain of ['host','audit','package','update'])domains[domain].set(code,entry('Erreur','bad'));
  for(const code of badHost)for(const domain of ['host','package'])domains[domain].set(code,entry('Erreur','bad'));
  const reachOk=new Set(['true','1','yes','ok','reachable','connected','online','oui','joignable','en ligne']);
  const reachOff=new Set(['false','0','no','ko','disconnected','unreachable','offline','non','injoignable','hors ligne']);
@@ -262,5 +278,5 @@
   'td>.tag.wx-state{white-space:nowrap}time.wx-when>span{white-space:nowrap}.wx-state i{font-style:normal;font-weight:700}'+[['ok','teal','teal-soft'],['warn','wx-warn','wx-amber,#fff0d3'],['bad','danger','wx-red,#fceaf0'],['run','wx-accent','wx-soft']]
    .map(([tone,ink,back])=>`:root .tag.wx-state[data-tone=${tone}]{color:var(--${ink});background:var(--${back})}`).join('')
   +Object.entries(signed).map(([tone,list])=>`:is(${list})::before{content:"${symbols[tone]} " / "";font-weight:700}`).join('')+dots}));
- window.wxFormat=Object.freeze({instant,date,age,title,dateNode,fill,source,tick,state,word,mark,stateNode,sentence,number,plural,bytes})
+ window.wxFormat=Object.freeze({instant,date,age,title,dateNode,readNode,fill,source,tick,state,word,mark,stateNode,sentence,number,plural,bytes})
 })();

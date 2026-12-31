@@ -766,17 +766,25 @@ impl Directory {
         progress: &mut dyn FnMut(Value),
     ) -> Data {
         let action = field(v, "action");
-        // Aucun de ces outils n’ouvre de session : ping, et programmes Windows qui demandent eux-mêmes l’identité.
-        if local || matches!(action, "Network" | "Ping" | "PingBatch" | "RemoteAssist" | "RemoteDesktop") {
+        // Aucun de ces outils n’ouvre de session : ping, et Bureau à distance, qui demande lui-même l’identité.
+        if local || matches!(action, "Network" | "Ping" | "PingBatch" | "RemoteDesktop") {
             return crate::ops::run(v, None, stop, progress);
         }
         self.with_account(Scope::Remote, |credential| {
             // Les lectures SMB ne nécessitent ni ouverture Explorer ni connexion
             // persistante. Le contexte isolé expire à la fin de la lecture.
             #[cfg(windows)]
-            if matches!(action, "Cache" | "Journaux") || crate::ops::impersonated(action) {
-                return system::with_user(credential, || {
-                    crate::ops::run(v, None, stop, &mut |_| {})
+            if matches!(action, "Cache" | "Journaux" | "PurgeCache") || crate::ops::impersonated(action) {
+                // Ce fil porte le compte choisi, pas l’affichage : l’avancement revient par un canal.
+                let (tell, told) = std::sync::mpsc::channel();
+                return std::thread::scope(|scope| {
+                    let work = scope.spawn(move || {
+                        system::with_user(credential, || {
+                            crate::ops::run(v, None, stop, &mut |p| drop(tell.send(p)))
+                        })
+                    });
+                    told.iter().for_each(progress);
+                    work.join().map_err(|_| "Opération interrompue.")?
                 });
             }
             crate::ops::run(

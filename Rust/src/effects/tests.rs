@@ -50,12 +50,16 @@ fn hosts() -> Vec<(Value, bool)> {
     for action in HOST {
         for option in [false, true] {
             let request =
-                json!({"action":action,"target":"PC-1","follow":option,"repair":option});
+                json!({"action":action,"target":"PC-1","follow":option,"repair":option,"force":option,"step":"restart"});
             all.push((request, option));
         }
     }
+    for (service, step) in [("WindowsUpdate", "restart"), ("Spooler", "stop"), ("BITS", "start")] {
+        all.push((json!({"action":"ChangeService","target":"PC-1","service":service,"step":step}), false));
+    }
     all
 }
+const GESTURES: [&str; 3] = ["wake", "wuaScan", "removeHost"];
 const DEPLOY: [&str; 6] = [
     "install",
     "remove",
@@ -94,6 +98,7 @@ fn every() -> Vec<(String, Notice)> {
             .map(|(p, step)| (string(&p["op"]).into(), deployment(p, *step).unwrap())),
     );
     all.push(("PermissionsApply".into(), rights()));
+    all.extend(GESTURES.map(|op| (op.into(), gesture(op).unwrap())));
     for count in [1, 3, 2844] {
         for (missing, config) in [(0, None), (0, Some("Socle 11")), (1, Some("Socle 11")), (count, Some("Socle 11"))] {
             all.push(("ImagingConfirm".into(), imaging(count, missing, config)));
@@ -129,6 +134,18 @@ fn chaque_ecriture_a_ses_deux_listes() {
 }
 
 #[test]
+fn une_serie_dit_ce_qui_s_arrete_et_ce_qui_demarre() {
+    let said = |seen: &[&str]| {
+        let targets: Vec<_> = seen.iter().map(|s| json!({"name":"PC-1","seen":s})).collect();
+        let lines = host(&json!({"action":"SeriesRestart","service":"Spooler","targets":targets}), false).unwrap().effects.join(" ");
+        (lines.contains("seulement démarré"), lines.contains("peut s’interrompre"))
+    };
+    assert_eq!(said(&["Running", "Running"]), (false, true));
+    assert_eq!(said(&["Stopped"]), (true, false));
+    assert_eq!(said(&["Running", "Stopped"]), (true, true));
+}
+
+#[test]
 fn une_ecriture_sans_texte_interdit_la_confirmation() {
     for request in [
         json!({"operation":"accountErase","object":{"kind":"user"}}),
@@ -141,6 +158,7 @@ fn une_ecriture_sans_texte_interdit_la_confirmation() {
         assert!(account(&request).is_err(), "{request}");
     }
     assert!(host(&json!({"action":"Shutdown"}), false).is_err());
+    assert!(gesture("trigger_upgrade").is_err() && gesture("").is_err());
     for plan in [
         json!({"op":"run","package":"","count":1}),
         json!({"op":"audit","package":"","count":0}),
@@ -265,16 +283,22 @@ fn sources(dir: &Path, out: &mut Vec<PathBuf>) {
 }
 #[test]
 fn chaque_envoi_est_compte_juste_avant_de_partir() {
-    const PRIMITIVES: [(&str, usize); 9] = [
+    const PRIMITIVES: [(&str, usize); 15] = [
         ("ldap_add_sW(", 1),
         ("ldap_modify_sW(", 3),
         ("ldap_delete_sW(", 3),
         ("ldap_rename_ext_sW(", 2),
         ("NetRenameMachineInDomain(", 1),
         (".ExecMethod(", 1),
+        ("WTSSendMessageW(Some(", 1),
+        ("WTSLogoffSession(Some(", 1),
+        ("InitiateSystemShutdownExW(&", 1),
+        ("AbortSystemShutdownW(&", 1),
         ("run(&self.args(config, target, true))", 1),
         ("api(ENDPOINT, Some(", 1),
         ("api(SAVE, Some(", 1),
+        ("let erased = fs::remove_file(", 1),
+        ("client.raw(order.gesture.path(), Some(", 1),
     ];
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let mut files = vec![];
@@ -396,7 +420,7 @@ fn seules_les_ecritures_sont_suivies() {
     for action in HOST {
         assert!(writes(&json!({"action":action})), "{action}");
     }
-    for op in ["DeployConfirm", "PermissionsApply", "ImagingConfirm"] {
+    for op in SERVER {
         assert!(writes(&json!({"action":"Admin","op":op})), "{op}");
         assert!(!writes(&json!({"action":"Api","op":op})), "{op}");
     }
@@ -404,6 +428,9 @@ fn seules_les_ecritures_sont_suivies() {
         studio("Annuaire", "detail"),
         studio("Annuaire", "prepareAccountDisable"),
         json!({"action":"Admin","op":"Deploy"}),
+        json!({"action":"Admin","op":"HostCopy"}),
+        json!({"action":"Api","op":"wakeInfo"}),
+        json!({"action":"Cache"}),
         json!({"action":"Api","op":"hosts"}),
         json!({"action":"SaveStyle"}),
         json!({"action":"LastView"}),

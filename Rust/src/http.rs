@@ -32,6 +32,8 @@ const COOKIE:&str="Connexion acceptée, mais aucun cookie de session exploitable
 const LOGIN: &str = "Connexion · Réponse d’authentification WAPT incomplète ou refusée.";
 const VERSION: &str =
     "Écriture bloquée. Le serveur doit confirmer la version Enterprise 2.6.1 compatible.";
+pub(crate) const GESTURES: &str =
+    "Demande bloquée. Le serveur doit confirmer la version Enterprise 2.6.1 ou 2.7.0.";
 const NO_ROOT: &str = "Aucune autorité de confiance. Indiquez le fichier CA du serveur.";
 const MAX: u64 = 128 * 1024 * 1024;
 #[cfg(windows)]
@@ -117,7 +119,7 @@ fn agent(roots: RootCerts, identity: Option<ClientCert>) -> Agent {
         .root_certs(roots)
         .client_cert(identity)
         .build();
-    Agent::config_builder()
+    let config = Agent::config_builder()
         .tls_config(tls)
         .https_only(true)
         .max_redirects(0)
@@ -126,9 +128,11 @@ fn agent(roots: RootCerts, identity: Option<ClientCert>) -> Agent {
         .user_agent("WAPTEXT/3.1")
         .timeout_connect(Some(Duration::from_secs(12)))
         .timeout_global(Some(Duration::from_secs(105)))
-        .middleware(cause::watch)
-        .build()
-        .into()
+        .middleware(cause::watch);
+    // Pendant un essai, le serveur fictif répond à la place du réseau.
+    #[cfg(test)]
+    let config = config.middleware(banc::relais());
+    config.build().into()
 }
 fn csr(login: &str) -> Result<(KeyPair, String)> {
     let key = KeyPair::generate().map_err(|_| CERT)?;
@@ -336,6 +340,8 @@ fn allowed(path: &str, post: bool) -> bool {
             | "/api/v3/get_host_deploy"
             | "/api/v3/get_deploy_config"
             | "/api/v3/get_iso_config"
+            | "/api/v3/hosts_mac_broadcast"
+            | "/api/v3/connected_wol_relays"
     )
 }
 const INSTALLED: &str = "/api/v3/hosts_for_package";
@@ -399,6 +405,9 @@ pub struct Client {
     pub method: String,
     pub mtls: bool,
     pub writable: bool,
+    /// Réveil, recherche Windows Update et retrait d’une fiche. Leur contrat a été
+    /// lu dans WAPT 2.6.1 et 2.7.0, celui des autres écritures dans 2.6.1 seulement.
+    pub gestures: bool,
     closed: AtomicBool,
     first: AtomicBool,
     /// Ce serveur ne rend les installations d’un paquet qu’en POST.
@@ -532,7 +541,10 @@ impl Client {
             .inspect_err(|_| event("session", "refused", 0, None))?;
         let method = string(&res["auth_result"]["auth_method"]).to_owned();
         let version = string(&res["version"]).to_owned();
-        let writable = version_ok(&version, string(&res["edition"]));
+        let edition = string(&res["edition"]);
+        let writable = version_ok(&version, edition);
+        let gestures =
+            writable || edition.eq_ignore_ascii_case("enterprise") && sso::native_version(&version);
         if !writable {
             event("acl_write", "not_supported", 0, None);
             event("wads_write", "not_supported", 0, None);
@@ -571,6 +583,7 @@ impl Client {
             method,
             mtls,
             writable,
+            gestures,
             closed: AtomicBool::new(false),
             first: AtomicBool::new(true),
             by_post: AtomicBool::new(false),
@@ -601,10 +614,17 @@ impl Client {
         if self.closed() {
             return Err("Session fermée. Reconnectez-vous.".into());
         }
-        if !allowed(path, data.is_some()) {
+        // Les trois gestes sur une fiche ne passent qu’avec leur corps exact.
+        let gesture = data
+            .as_ref()
+            .is_some_and(|body| crate::gestures::permitted(path, body));
+        if !gesture && !allowed(path, data.is_some()) {
             return Err("Opération extérieure au périmètre de WAPTEXT.".into());
         }
-        if data.is_some() && !self.writable {
+        if gesture && !self.gestures {
+            return Err(GESTURES.into());
+        }
+        if data.is_some() && !gesture && !self.writable {
             return Err(VERSION.into());
         }
         let again = if data.is_none() { installed(path) } else { None };
@@ -630,7 +650,13 @@ impl Client {
                 "wads_read"
             }
             "/api/v1/hosts" => "inventory",
-            "/api/v1/host_data" | "/api/v3/host_tasks_status" => "host",
+            "/api/v1/host_data"
+            | "/api/v3/host_tasks_status"
+            | "/api/v3/hosts_mac_broadcast"
+            | "/api/v3/connected_wol_relays"
+            | "/api/v3/trigger_wakeonlan"
+            | "/api/v3/trigger_waptwua_scan"
+            | "/api/v3/hosts_delete" => "host",
             "/api/v3/reporting_exec" | "/api/v3/reporting_list" => "report",
             "/api/v3/packages" => "catalog",
             INSTALLED => "package",
@@ -718,6 +744,8 @@ impl Drop for Client {
         self.close()
     }
 }
+#[cfg(test)]
+pub(crate) mod banc;
 #[cfg(test)]
 mod cause_tests;
 #[cfg(test)]

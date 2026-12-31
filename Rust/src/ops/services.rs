@@ -14,8 +14,9 @@ pub(super) struct Who {
     start: Method<'static>,
     stop: Method<'static>,
 }
+pub(super) const WAPT_NAME: &str = "waptservice";
 pub(super) const WAPT: Who = Who {
-    name: "waptservice",
+    name: WAPT_NAME,
     title: "WAPT",
     start: Method::Start,
     stop: Method::Stop,
@@ -156,28 +157,81 @@ pub(super) fn read(c: &dyn Cim) -> Res<Value> {
 
 /// Service de la liste fermée, celui de WAPT compris.
 pub(super) fn known(name: &str) -> Option<Who> {
-    if name == WAPT.name { Some(WAPT) } else { Service::parse(name).map(who) }
+    if name == WAPT_NAME { Some(WAPT) } else { Service::parse(name).map(who) }
+}
+impl Who {
+    pub(super) fn title(&self) -> &'static str {
+        self.title
+    }
 }
 /// État d’un seul service, avec la raison quand il ne peut pas être relancé.
 pub(super) fn state(c: &dyn Cim, who: Who) -> Res<Value> {
     let row = find(c, who)?;
     let (allowed, why) = steps(row.as_ref());
     let raw = row.as_ref().map_or("", |r| r.raw("State"));
-    Ok(json!({"service":who.name,"value":raw,"text":label(raw),"ready":allowed.contains(&"restart"),
-        "why":if why.is_empty() && raw == "Stopped" {"Service arrêté : une relance ne s’applique pas."} else {why}}))
+    Ok(json!({"service":who.name,"value":raw,"text":label(raw),"ready":!allowed.is_empty(),"why":why}))
 }
-/// Relance un service dont l’état n’a pas bougé depuis l’aperçu, puis le relit.
+/// Relance un service dont l’état n’a pas bougé depuis l’aperçu, puis le relit. Arrêté, il est
+/// seulement démarré.
 pub(super) fn relaunch(c: &dyn Cim, who: Who, seen: &str) -> Res<Value> {
     let row = find(c, who)?;
     if seen.is_empty() || row.as_ref().map_or("", |r| r.raw("State")) != seen {
         return Err("L’état a changé depuis l’aperçu. Rien n’a été envoyé à ce poste.".into());
     }
     let (allowed, why) = steps(row.as_ref());
-    if !allowed.contains(&"restart") {
-        return Err(format!("{} Rien n’a été envoyé à ce poste.", if why.is_empty() { "Service arrêté." } else { why }));
+    let text = if allowed.is_empty() {
+        return Err(format!("{why} Rien n’a été envoyé à ce poste."));
+    } else if allowed.contains(&"restart") {
+        restart(c, who)?;
+        "Redémarrage confirmé"
+    } else {
+        change(c, who, true)?;
+        "Démarrage confirmé"
+    };
+    Ok(json!({"service":who.name,"value":"Running","text":text}))
+}
+
+/// Services visés par une demande de la liste fermée. Windows Update en relance trois.
+fn chosen(name: &str, step: &str) -> Res<Vec<Service>> {
+    let list: Vec<Service> = if name == "WindowsUpdate" && step == "restart" {
+        UPDATE.into()
+    } else {
+        Service::parse(name).into_iter().collect()
+    };
+    if list.is_empty() || !matches!(step, "start" | "stop" | "restart") {
+        return Err("Service ou demande hors de la liste. Rien n’a été envoyé.".into());
     }
-    restart(c, who)?;
-    Ok(json!({"service":who.name,"value":"Running","text":"Redémarrage confirmé"}))
+    Ok(list)
+}
+/// Question posée avant l’envoi. Elle reprend l’état lu, que l’envoi relira.
+pub(super) fn order(v: &Value, name: &str, request: &mut Value) -> Res<(String, &'static str)> {
+    let field = |key: &str| v[key].as_str().unwrap_or("");
+    let (service, step) = (field("service"), field("step"));
+    let list = chosen(service, step)?;
+    let mut states = Vec::new();
+    for s in &list {
+        let state = v["seen"][s.name()].as_str().unwrap_or("");
+        if label(state) == "Inconnu" {
+            return Err("État du service non lu. Relisez les services de ce poste. Rien n’a été envoyé.".into());
+        }
+        request["seen"][s.name()] = json!(state);
+        states.push((s.title(), label(state).to_lowercase()));
+    }
+    request["service"] = json!(service);
+    request["step"] = json!(step);
+    let [one] = &list[..] else {
+        let read: Vec<_> = states.iter().map(|(title, state)| format!("{title} {state}")).collect();
+        return Ok((
+            format!("Relancer les trois services de Windows Update sur {name} ? État lu : {}.", read.join(", ")),
+            "Relancer les trois services",
+        ));
+    };
+    let (verb, label) = match step {
+        "start" => ("Démarrer", "Démarrer le service"),
+        "stop" => ("Arrêter", "Arrêter le service"),
+        _ => ("Redémarrer", "Redémarrer le service"),
+    };
+    Ok((format!("{verb} le service {} ({}) sur {name} ? État lu : {}.", one.title(), one.name(), states[0].1), label))
 }
 
 /// `seen` : état affiché dans l’aperçu, par nom de service.
@@ -187,14 +241,7 @@ pub(super) fn act(c: &dyn Cim, v: &Value, stop: Stop<'_>) -> Res<Value> {
         v["step"].as_str().unwrap_or(""),
     );
     let update = name == "WindowsUpdate";
-    let targets: Vec<Service> = if update && step == "restart" {
-        UPDATE.into()
-    } else {
-        Service::parse(name).into_iter().collect()
-    };
-    if targets.is_empty() || !matches!(step, "start" | "stop" | "restart") {
-        return Err("Service ou demande hors de la liste. Rien n’a été envoyé.".into());
-    }
+    let targets = chosen(name, step)?;
     let list = all(c)?;
     let row = |s: Service| list.iter().find(|(x, _)| *x == s).and_then(|(_, r)| r.as_ref());
     for &service in &targets {
@@ -232,10 +279,10 @@ pub(super) fn act(c: &dyn Cim, v: &Value, stop: Stop<'_>) -> Res<Value> {
             _ => change(c, who(service), false),
         }
         .map_err(|e| {
-            let left = targets.len() - i - 1;
-            let rest = match left {
+            let rest = match targets.len() - i - 1 {
                 0 => String::new(),
-                _ => format!(" {left} service(s) de la série non touché(s)."),
+                1 => " Le service suivant n’a pas été touché.".into(),
+                n => format!(" Les {n} services suivants n’ont pas été touchés."),
             };
             format!("{title} : {e}{rest}")
         })?;
@@ -354,14 +401,20 @@ mod tests {
         let ask = |name: &str, seen: &str| relaunch(&c, known(name).unwrap(), seen);
         let seen = state(&c, known("Spooler").unwrap()).unwrap();
         assert_eq!((seen["value"].clone(), seen["text"].clone(), seen["ready"].clone(), seen["why"].clone()), (json!("Running"), json!("En cours"), json!(true), json!("")));
-        for (name, wrong) in [("Spooler", "Stopped"), ("Spooler", ""), ("wuauserv", "Stopped"), ("W32Time", "Stopped")] {
+        for (name, wrong) in [("Spooler", "Stopped"), ("Spooler", ""), ("wuauserv", "Running"), ("W32Time", "Stopped")] {
             assert!(ask(name, wrong).unwrap_err().contains("Rien n’a été envoyé"), "{name} {wrong}");
         }
         assert_eq!(c.sent(), "");
         assert_eq!(ask("Spooler", "Running").unwrap()["text"], "Redémarrage confirmé");
         assert_eq!(c.sent(), "-Spooler +Spooler");
+        // La salle dont le spouleur est tombé : un service arrêté se démarre, sans demande d’arrêt.
         let stopped = state(&c, known("wuauserv").unwrap()).unwrap();
-        assert!(stopped["ready"] == false && stopped["why"].as_str().unwrap().contains("arrêté"));
+        assert_eq!((&stopped["text"], &stopped["ready"], &stopped["why"]), (&json!("Arrêté"), &json!(true), &json!("")));
+        let out = ask("wuauserv", "Stopped").unwrap();
+        assert_eq!((&out["value"], &out["text"]), (&json!("Running"), &json!("Démarrage confirmé")));
+        assert_eq!(c.sent(), "-Spooler +Spooler +wuauserv");
+        let disabled = state(&c, known("W32Time").unwrap()).unwrap();
+        assert!(disabled["ready"] == false && disabled["why"].as_str().unwrap().contains("désactivé"));
         assert!(state(&c, known("waptservice").unwrap()).unwrap()["why"].as_str().unwrap().contains("introuvable"));
         assert!(known("spooler").is_none() && known("").is_none());
     }
@@ -398,8 +451,13 @@ mod tests {
         let mut c = Fake::usual();
         c.code = 2;
         let e = ask(&c, "WindowsUpdate", "restart").unwrap_err();
-        assert!(e.contains("Accès refusé") && e.contains("2 service(s)"), "{e}");
+        assert!(e.contains("Accès refusé") && e.ends_with("Les 2 services suivants n’ont pas été touchés."), "{e}");
         assert_eq!(c.sent(), "-UsoSvc");
+        c.rows = RefCell::new(vec![("Spooler", "Running", "Auto"), ("UsoSvc", "Stopped", "Manual"), ("wuauserv", "Running", "Manual"), ("BITS", "Running", "Manual")]);
+        let e = ask(&c, "WindowsUpdate", "restart").unwrap_err();
+        assert!(e.ends_with("Le service suivant n’a pas été touché."), "{e}");
+        let e = ask(&c, "BITS", "restart").unwrap_err();
+        assert!(!e.contains("suivant"), "{e}");
         c.code = 3;
         assert!(ask(&c, "Spooler", "stop").unwrap_err().contains("dépendent encore de Spooler"));
     }

@@ -41,6 +41,17 @@ enum Operation {
     Restart,
     StartService,
     RestartService,
+    ChangeService,
+    SessionMessage,
+    CloseSession,
+    PlanRestart,
+    CancelRestart,
+    RefreshPolicies,
+    SeriesRestart,
+    PurgeCache,
+    Wake,
+    Scan,
+    RemoveHost,
     Menu,
     Restore,
     Upload,
@@ -54,6 +65,14 @@ impl Operation {
             "Restart" => Self::Restart,
             "StartService" => Self::StartService,
             "RestartService" => Self::RestartService,
+            "ChangeService" => Self::ChangeService,
+            "SessionMessage" => Self::SessionMessage,
+            "CloseSession" => Self::CloseSession,
+            "PlanRestart" => Self::PlanRestart,
+            "CancelRestart" => Self::CancelRestart,
+            "RefreshPolicies" => Self::RefreshPolicies,
+            "SeriesRestart" => Self::SeriesRestart,
+            "PurgeCache" => Self::PurgeCache,
             "ApplyMenu" => Self::Menu,
             "RestoreMenu" => Self::Restore,
             "UploadWapt" => Self::Upload,
@@ -87,6 +106,9 @@ impl Operation {
                 "DeployConfirm" => Self::Deploy,
                 "PermissionsApply" => Self::Rights,
                 "ImagingConfirm" => Self::Imaging,
+                "wake" => Self::Wake,
+                "wuaScan" => Self::Scan,
+                "removeHost" => Self::RemoveHost,
                 _ => return None,
             },
             _ => return None,
@@ -115,8 +137,24 @@ impl Operation {
             | Self::GroupRemove
             | Self::PasswordChange
             | Self::PasswordReset => "directory",
-            Self::Deploy | Self::Imaging | Self::Rights | Self::Upload => "server",
-            Self::StartService | Self::RestartService | Self::Restart => "remote",
+            Self::Deploy
+            | Self::Imaging
+            | Self::Rights
+            | Self::Upload
+            | Self::Wake
+            | Self::Scan
+            | Self::RemoveHost => "server",
+            Self::StartService
+            | Self::RestartService
+            | Self::Restart
+            | Self::ChangeService
+            | Self::SessionMessage
+            | Self::CloseSession
+            | Self::PlanRestart
+            | Self::CancelRestart
+            | Self::RefreshPolicies
+            | Self::SeriesRestart
+            | Self::PurgeCache => "remote",
             Self::Menu | Self::Restore => "local",
         }
     }
@@ -149,6 +187,17 @@ impl Operation {
             Self::Restart => "Redémarrage du poste",
             Self::StartService => "Démarrage du service",
             Self::RestartService => "Redémarrage du service",
+            Self::ChangeService => "Service Windows du poste",
+            Self::SessionMessage => "Message à une session",
+            Self::CloseSession => "Fermeture d’une session",
+            Self::PlanRestart => "Redémarrage annoncé",
+            Self::CancelRestart => "Annulation d’un redémarrage",
+            Self::RefreshPolicies => "Actualisation des stratégies",
+            Self::SeriesRestart => "Relance d’un service en série",
+            Self::PurgeCache => "Vidage du cache WAPT",
+            Self::Wake => "Réveil du poste",
+            Self::Scan => "Recherche Windows Update",
+            Self::RemoveHost => "Retrait de la fiche WAPT",
             Self::Menu => "Mise à jour du menu",
             Self::Restore => "Restauration du menu",
             Self::Upload => "Publication du paquet",
@@ -176,6 +225,14 @@ impl Operation {
             Self::StartService | Self::RestartService => {
                 "Contrôler l’état du service et la dernière remontée de l’agent."
             }
+            Self::ChangeService | Self::SeriesRestart => "Relire les services du poste avant toute nouvelle demande.",
+            Self::SessionMessage | Self::CloseSession => "Relire les sessions ouvertes sur le poste.",
+            Self::PlanRestart | Self::CancelRestart => "Vérifier la dernière date de démarrage de Windows après le délai.",
+            Self::RefreshPolicies => "Relire les stratégies appliquées et leur date de traitement.",
+            Self::PurgeCache => "Relire le cache du poste. Les paquets utiles sont repris par l’agent.",
+            Self::Wake => "Tester la connexion du poste et relire son dernier contact WAPT.",
+            Self::Scan => "Relire les correctifs du poste dans quelques minutes.",
+            Self::RemoveHost => "Actualiser le parc et vérifier que la fiche n’y est plus.",
             Self::Menu | Self::Restore => "Contrôler le menu au prochain lancement de la console.",
             Self::Upload => "Actualiser le dépôt et comparer le paquet et sa version.",
         }
@@ -263,6 +320,17 @@ fn imaging(d: &Value) -> Option<(Outcome, String)> {
         "lot à contrôler"
     };
     Some((state, format!("{expected} · {verified}/{total} · {detail}")))
+}
+fn series(d: &Value) -> Option<(Outcome, String)> {
+    let (done, failed, skipped) = (d["done"].as_u64()?, d["failed"].as_u64()?, d["skipped"].as_u64()?);
+    let total = done.checked_add(failed)?.checked_add(skipped)?;
+    let state = match (done, total) {
+        (_, 0) => return None,
+        (done, total) if done == total => Outcome::Verified,
+        (0, _) => Outcome::Unknown,
+        _ => Outcome::Partial,
+    };
+    Some((state, format!("Confirmés {done}/{total} · Échecs {failed} · Non touchés {skipped}")))
 }
 fn classify(op: Operation, data: Option<&Value>) -> (Outcome, String) {
     use Operation::*;
@@ -395,6 +463,27 @@ fn classify(op: Operation, data: Option<&Value>) -> (Outcome, String) {
             ) =>
         {
             (Verified, "Service WAPT observé en fonctionnement.")
+        }
+        ChangeService if d["message"].is_string() => (Verified, "Changement d’état confirmé par le poste."),
+        SessionMessage if d["message"].is_string() => (Sent, "Message transmis. Lecture non confirmée."),
+        CloseSession if d["message"].is_string() => (Verified, "Session absente de la liste relue."),
+        PlanRestart if d["message"].is_string() => (Sent, "Compte à rebours accepté. Retour du poste à vérifier."),
+        CancelRestart if d["message"].is_string() => (Verified, "Aucun redémarrage n’attend plus sur le poste."),
+        RefreshPolicies if d["verified"] == true => (Verified, "Nouveau traitement observé sur le poste."),
+        RefreshPolicies if d["verified"] == false => (Sent, "Demande acceptée. Traitement non observé."),
+        SeriesRestart => return series(d).unwrap_or_else(fallback),
+        PurgeCache if d["complete"] == true && d["left"]["count"] == 0 => {
+            (Verified, "Cache vidé et volume relu.")
+        }
+        PurgeCache if d["removed"].is_u64() => {
+            (Partial, "Paquets supprimés en partie. Cache à relire.")
+        }
+        // La réponse du serveur ne prouve que la transmission.
+        Wake | Scan if d["sent"] == true => {
+            (Sent, "Demande acceptée par WAPT. Résultat à vérifier.")
+        }
+        RemoveHost if d["sent"] == true && d["verified"] == true => {
+            (Verified, "Retrait accepté et absence de la fiche relue.")
         }
         Menu | Restore if d["applied"] == true && d["changed"] == true => {
             (Verified, "Configuration locale mise à jour et sauvegardée.")
@@ -786,6 +875,13 @@ mod tests {
             "StartService",
             "RestartService",
             "Restart",
+            "ChangeService",
+            "SessionMessage",
+            "CloseSession",
+            "PlanRestart",
+            "CancelRestart",
+            "RefreshPolicies",
+            "SeriesRestart",
             "ApplyMenu",
             "RestoreMenu",
             "UploadWapt",
@@ -796,8 +892,34 @@ mod tests {
                 None,
             );
         }
-        assert_eq!(b.items.len(), 8);
+        assert_eq!(b.items.len(), 15);
         assert!(b.items.iter().all(|r| r.outcome == Outcome::Unknown));
+    }
+    #[test]
+    fn les_gestes_sur_un_poste_gardent_leur_doute() {
+        let told = json!({"message":PRIVATE});
+        for (op, data, expected) in [
+            (Operation::ChangeService, told.clone(), Outcome::Verified),
+            (Operation::CloseSession, told.clone(), Outcome::Verified),
+            (Operation::SessionMessage, told.clone(), Outcome::Sent),
+            (Operation::PlanRestart, told.clone(), Outcome::Sent),
+            (Operation::CancelRestart, told.clone(), Outcome::Verified),
+            (Operation::ChangeService, json!({"effect":"partial"}), Outcome::Unknown),
+            (Operation::CloseSession, json!({"effect":"uncertain"}), Outcome::Unknown),
+            (Operation::CloseSession, json!({"effect":"refused"}), Outcome::Failed),
+            (Operation::RefreshPolicies, json!({"verified":true,"message":PRIVATE}), Outcome::Verified),
+            (Operation::RefreshPolicies, json!({"verified":false,"message":PRIVATE}), Outcome::Sent),
+            (Operation::SeriesRestart, json!({"done":3,"failed":0,"skipped":0}), Outcome::Verified),
+            (Operation::SeriesRestart, json!({"done":1,"failed":1,"skipped":2}), Outcome::Partial),
+            (Operation::SeriesRestart, json!({"done":0,"failed":1,"skipped":2}), Outcome::Unknown),
+            (Operation::SeriesRestart, json!({"done":0,"failed":0,"skipped":0}), Outcome::Unknown),
+        ] {
+            let (outcome, detail) = classify(op, Some(&data));
+            assert_eq!(outcome, expected, "{data}");
+            assert!(!detail.contains(PRIVATE), "{detail}");
+        }
+        // Windows répond aussi bien « annulé » que « rien n’était prévu » : le reçu ne tranche pas.
+        assert_eq!(classify(Operation::CancelRestart, Some(&told)).1, "Aucun redémarrage n’attend plus sur le poste.");
     }
     #[test]
     fn account_receipts_use_the_final_card_check_and_never_export_identity() {

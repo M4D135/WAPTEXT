@@ -92,6 +92,14 @@ const contrast=()=>{
   assert.deepEqual(await pressed(p),['Confort','100 %','Normal']);
   assert.deepEqual((await zooms(t)).slice(-2),[115,100]);
   assert.match(await t.status(),/Affichage non enregistré. Disque en lecture seule./);
+  // Une sélection de comptes s’annonce. Vidée avant l’annonce, elle ne laisse pas « Annuaire, » tout seul.
+  const heard=list=>p.evaluate(list=>{
+   $('wxSay').textContent='';
+   for(const text of list){const view=document.createElement('div');view.innerHTML='<div class="ad-selection"><strong role="status">'+text+'</strong></div>';wxClavier.rendered(view)}
+   return new Promise(done=>setTimeout(()=>done($('wxSay').textContent),700))
+  },list);
+  assert.equal(await heard(['2 / 9 sélectionnés']),'Annuaire, 2 sur 9 sélectionnés');
+  assert.equal(await heard(['3 / 9 sélectionnés','']),'');
   await t.end();
 
   // Réouverture : le choix enregistré vaut dès la première image. Une valeur inconnue est ignorée.

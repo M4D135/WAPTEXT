@@ -20,6 +20,7 @@ mod privileges;
 mod recherche;
 mod retrait;
 mod sauvegardes;
+mod strategies;
 mod verrouillages;
 mod voies;
 
