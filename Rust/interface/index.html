@@ -2938,7 +2938,7 @@ function drawFleet(){
   const column=(key,title,more)=>({key,title,value:r=>str(r[key]),...more});
   fleetGrid=wxTableau.create({id:'fleet',label:'Bilan Windows des postes',filter:true,natural:true,remember:true,columns:[
    column('name','Poste',{pinned:true,cell(r,td){td.append(button(str(r.name),null,'link'))}}),
-   column('status','État',{cell(r,td){td.append(wxFormat.mark(r.status,{OK:'ok',Alerte:'warn'}[r.status]))}}),
+   column('status','État',{extra:30,cell(r,td){td.append(wxFormat.mark(r.status,{OK:'ok',Alerte:'warn'}[r.status]))}}),
    column('os','Windows'),
    column('boot','Démarrage',{value:r=>{const t=wxFormat.instant(r.boot)?.time;return Number.isFinite(t)?t:str(r.boot)},text:r=>str(r.boot),shown:r=>r.boot?wxFormat.date(r.boot,{relative:false}):'',extra:70,cell(r,td){td.append(wxFormat.dateNode(r.boot))}}),
    column('space','Disque'),column('service','WAPT'),column('user','Utilisateur'),column('detail','Détail')
