@@ -43,7 +43,7 @@
   '#machineColumnTags{display:flex;flex-wrap:wrap;gap:6px;min-width:0}#machineColumnTags>div{display:flex;align-items:center;min-width:0;max-width:100%;border-radius:8px;background:var(--wx-hover,#eaf2ff)}',
   '#machineColumnTags button.link{max-width:100%;min-height:29px;padding:3px 7px;min-width:0;color:var(--blue);gap:6px}#machineColumnTags button:first-child span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#machineColumnTags button:last-child{flex:none;padding:3px 6px}',
   '#machineColumnTags small{font-size:11.5px;font-weight:700;padding:1px 6px;border-radius:9px;background:var(--surface);color:var(--ink);font-variant-numeric:tabular-nums}#machineColumnTags [data-exclude=true] button:first-child span{text-decoration:underline dotted}',
-  '#machines .pc-heading-tools{flex:none}#machines button.pc-funnel{width:24px;min-height:24px;flex:none;border-radius:6px;padding:3px;color:var(--secondary);background:transparent;border:0;box-shadow:none}',
+  '#machines .pc-heading-tools{flex:none}#machines th button.pc-funnel{width:24px;min-height:24px;flex:none;border-radius:6px;padding:3px;color:var(--secondary);background:transparent;border:0;box-shadow:none}',
   '#machines .pc-funnel svg{width:15px;height:15px}#machines button.pc-funnel:hover,#machines button.pc-funnel[aria-expanded=true]{background:var(--wx-hover,#dbeaff);color:var(--blue)}#machines button.pc-funnel:focus-visible{outline-offset:0}',
   '#machines button.pc-funnel[aria-pressed=true]{background:var(--blue,#145ad4);color:var(--surface,#fff)}#machines th.pc-filtered{box-shadow:inset 0 -3px var(--blue)}',
   '#machineColumnDialog{position:fixed;inset:auto;margin:0;width:min(430px,calc(100vw - 20px));max-width:calc(100vw - 20px);max-height:calc(100vh - 20px);overflow:auto;background:var(--surface);border:1px solid var(--line);border-radius:15px;box-shadow:0 12px 45px #16365c40;color:var(--ink)}',
@@ -159,10 +159,12 @@
   function setFilters(open){filters.hidden=!open;toggle.setAttribute('aria-expanded',String(open))}
   setFilters(false);
   filters.onkeydown=e=>{if(e.key==='Escape'){e.preventDefault();setFilters(false);toggle.focus()}};
-  function fill(){
+  // keep : la recherche n’a pas changé. Une valeur choisie que plus aucun poste ne porte reste au menu, avec son zéro.
+  function fill(keep=false){
    for(const [key,s] of menus){
-    const found=new Map();
+    const found=new Map(),last=s.selectedOptions[0];
     for(const r of rows()){const text=r.text(key),at=found.get(text);if(at)at.n++;else found.set(text,{n:1,value:key==='status'||key==='audit'?r[key]:text})}
+    if(keep&&last?.dataset.text&&!found.has(last.dataset.text))found.set(last.dataset.text,{n:0,value:last.value});
     s.replaceChildren(new Option('Tous',''));
     for(const [text,{n,value}] of [...found].sort(([a],[b])=>!a-!b||compare(a,b))){
      const o=new Option((text||(key==='reachable'?'Inconnu':'Non renseigné'))+' ('+num(n)+')',text?value:ABSENT);o.dataset.text=text;s.add(o)
@@ -323,7 +325,7 @@
      const type=isDate(key,op.value)?'date':'text';
      if(value.type!==type){value.value='';value.type=type}
      value.disabled=!accepts(op.value);value.maxLength=180;value.spellcheck=false;
-     value.placeholder=value.disabled?'—':op.value==='pattern'?'Ex. *'+(key==='os'?'Windows':key==='name'?'PC':dateKey(key)?'/2026':key==='site'?'NOR':'abc')+'*':'Saisir une valeur'
+     value.placeholder=value.disabled?'–':op.value==='pattern'?'Ex. *'+(key==='os'?'Windows':key==='name'?'PC':dateKey(key)?'/2026':key==='site'?'NOR':'abc')+'*':'Saisir une valeur'
     }
     op.onchange=()=>{setup();preview()};value.oninput=preview;
     setup();value.value=initial?.value||'';
@@ -428,13 +430,14 @@
    root,query,set,remember,openColumn,heading,label,
    get text(){return typed},get result(){return result},
    // De nouvelles fiches ou un autre groupe : menus et nombres se recomptent. Sans texte donné, la recherche reste.
-   refresh(text=typed){closeColumn();clearTimeout(typing);typing=0;if(text!==typed)query.value=text;typed=text;fill();run();if(!guide.hidden)suggest()},
+   refresh(text=typed){const keep=text===typed;closeColumn();clearTimeout(typing);typing=0;if(!keep)query.value=text;typed=text;fill(keep);run();if(!guide.hidden)suggest()},
    // Un groupe tient aux fiches du relevé précédent : ces retours n’ont plus de sens.
    renew(){for(let i=past.length-1;i>=0;i--)if(past[i].scope)past.splice(i,1)},
    close(){closeColumn();setGuide(false)},
    clear(){past.length=0;clearTimeout(typing);typing=0;typed=query.value='';closeColumn();setGuide(false);setFilters(false);for(const s of menus.values())s.replaceChildren();result=nothing;draw()},
-   // Tous les critères de ce texte sont-ils encore dans la recherche ?
-   contains:text=>engine.read(text).conditions.every(c=>result.conditions.some(x=>x.key===c.key&&x.exclude===c.exclude&&x.detail===c.detail)),
+   // Tous les critères de ce texte sont-ils encore dans la recherche ? Un texte que ce relevé ne permet pas de lire
+   // n’en a aucun : seul le même texte lui répond.
+   contains(text){const {conditions,error}=engine.read(text);return error?clean(typed)===clean(text):conditions.every(c=>result.conditions.some(x=>x.key===c.key&&x.exclude===c.exclude&&x.detail===c.detail))},
    // Ce que chaque critère cache à lui seul, pour en retirer un plutôt que tout effacer.
    removals:()=>result.conditions.map((c,i)=>({label:label(c),count:result.effects[i].without,run:()=>set(engine.without(typed,c.start))}))
   })

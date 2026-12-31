@@ -33,7 +33,9 @@ const scenarios={
   await rows.nth(1).locator('input').click();
   assert.deepEqual(await rows.nth(1).evaluate(tr=>[tr.getAttribute('aria-selected'),tr.classList.contains('tw-on')]),['false',false]);
   // Une petite fenêtre et un panneau ouvert : la barre de sélection et l’en-tête restent visibles en bas de page.
-  await page.setViewportSize({width:900,height:600});await t.click('#machineLayout');
+  await page.setViewportSize({width:900,height:600});
+  assert.equal(new Set(await page.locator('.pc-tools button:visible').evaluateAll(l=>l.map(b=>Math.round(b.getBoundingClientRect().top)))).size,1,'Les gestes du lot tiennent sur une ligne');
+  await t.click('#machineLayout');
   await page.evaluate(()=>{$('main').scrollTop=1e6});await page.waitForTimeout(80);
   const top=await page.evaluate(()=>$('main').getBoundingClientRect().top);
   for(const id of ['#machineSelected','#machineTable thead th:nth-child(2)']){const b=await page.locator(id).boundingBox();assert(b.y>=top-1&&b.y+b.height<600,id+' sorti de l’écran')}
