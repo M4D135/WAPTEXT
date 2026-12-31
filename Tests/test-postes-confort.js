@@ -190,12 +190,47 @@ const scenarios={
   const t=await start(browser,{hosts:hosts.slice(0,40),page:'Postes',viewport:{width:1600,height:900}}),{page}=t;
   assert.equal(await t.text('#wxTheme'),'Thème Windows');assert.equal(await page.getAttribute('#wxTheme','aria-label'),'Thème de l’interface');
   for(const [mode,label] of [['dark','Thème sombre'],['light','Thème clair']]){await t.click('#wxTheme');await t.click('[data-theme-choice='+mode+']');assert.equal(await t.text('#wxTheme'),label)}
-  assert.equal(await t.text('#apiBadge'),'WAPT connecté');await page.setViewportSize({width:1366,height:768});assert.equal(await page.locator('#wxTheme span').isVisible(),false);assert.match(await page.getAttribute('#wxTheme','title'),/Clair/);
-  const off=await start(browser,{hosts:hosts.slice(0,40),page:'Postes',connect:false,viewport:{width:1600,height:900}});assert.equal(await off.text('#apiBadge'),'Connexion WAPT');await off.end();await t.end()
+  assert.equal(await t.text('#apiBadge'),'WAPT connecté');
+  // L’adresse cède la place au nom. « Ce poste » avertit que la cible est ce PC : il reste.
+  const info=page.locator('#targetInfo');await page.setViewportSize({width:1366,height:768});assert(await info.isHidden());
+  await page.fill('#target','localhost');assert.equal(await page.evaluate(()=>wxSource.isLocal()),true);assert.equal(await info.innerText(),'Ce poste');assert(await info.isVisible());await page.fill('#target','');
+  await page.setViewportSize({width:1280,height:720});assert.equal(await page.locator('#wxTheme span').first().isVisible(),false);assert.match(await page.getAttribute('#wxTheme','title'),/Clair/);
+  await t.end()
+ },
+
+ // Le nom du poste visé dit où part une action : il se lit dans chaque état de la connexion, à toutes les largeurs. Son adresse,
+ // le rappel du raccourci, le nom de la recherche rapide et un long nom de compte cèdent la place avant lui.
+ async bandeau(browser){
+  for(const state of ['avant connexion','connecté','certificat']){
+   const t=await start(browser,{hosts:hosts.slice(0,40),page:'Postes',connect:state!=='avant connexion',viewport:view}),{page}=t;
+   if(state==='certificat'){
+    await page.evaluate(()=>{const park=natif.park;natif.park=()=>({...park(),mtls:true})});
+    await t.click('#machineRefresh');await t.answer('hosts',{ready:true,count:40,stamp:'31/12/2026 08:00:00'});await t.apply(40)
+   }
+   assert.equal(await t.text('#apiBadge'),state==='avant connexion'?'Connexion WAPT':'WAPT connecté');
+   assert.match(await page.locator('#apiState').textContent(),{'avant connexion':/^WAPT non connecté · lecture locale uniquement$/,'connecté':/^$/,certificat:/^Certificat de session présent$/}[state]);
+   await page.fill('#target','DESKTOP-W4PT135.exemple.invalid');
+   for(const [account,ip] of [['Session Windows',''],['EXEMPLE\\technicien.support','192.0.2.115']]){
+    await page.evaluate(([account,ip])=>{set('active',account);set('targetInfo',ip)},[account,ip]);
+    for(const [width,theme] of [[760,''],[900,''],[1024,''],[1121,''],[1200,''],[1280,''],[1281,''],[1365,''],[1366,'Thème'],[1440,'Thème'],[1499,'Thème'],[1500,'Thème'],[1536,'Thème'],[1599,'Thème'],[1600,'Thème Windows'],[1680,'Thème Windows'],[1920,'Thème Windows']]){
+     await page.setViewportSize({width,height:768});await page.waitForTimeout(60);const where=[state,account,width+' px'].join(', ');
+     assert.equal((await page.locator('#wxTheme').innerText()).trim(),theme,where);
+     // Les points de suspension prennent la place d’une lettre : ils comptent dans la mesure.
+     const cut=await page.evaluate(()=>{
+      const over=s=>{const n=document.querySelector(s);return n.scrollWidth>n.clientWidth},input=$('target'),pen=document.createElement('canvas').getContext('2d');pen.font=getComputedStyle(input).font;
+      return {cible:pen.measureText('DESKTOP-W4PT135…').width>input.clientWidth,entete:over('header'),recherche:over('#finder span'),compte:over('#active')}
+     });
+     assert.deepEqual({cible:cut.cible,entete:cut.entete},{cible:false,entete:false},where);
+     if(width>1280)assert.deepEqual({recherche:cut.recherche,compte:!ip&&cut.compte},{recherche:false,compte:false},where);
+     assert.equal(await page.locator('#finder span').isVisible(),width>830&&!(state==='avant connexion'&&width>1280&&width<1500),where)
+    }
+   }
+   await t.end()
+  }
  }
 };
 (async()=>{
  const only=process.argv.slice(2),browser=await chromium.launch({executablePath:process.env.CHROME||undefined,headless:true});
  try{for(const [name,run] of Object.entries(scenarios))if(!only.length||only.includes(name))try{await run(browser)}catch(e){process.exitCode=1;console.error(name+' · '+e.stack)}}finally{await browser.close()}
- if(!process.exitCode)console.log('Confort de Postes vérifié · rejets motivés, identifiants, menu rangé, masquage, favoris, à recontacter, pleine largeur et libellés sur 2 844 postes fictifs.')
+ if(!process.exitCode)console.log('Confort de Postes vérifié · rejets motivés, identifiants, menu rangé, masquage, favoris, à recontacter, pleine largeur, libellés et bandeau du haut sur 2 844 postes fictifs.')
 })().catch(e=>{console.error(e);process.exitCode=1});
