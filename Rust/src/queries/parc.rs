@@ -133,15 +133,17 @@ impl Queries {
         (identity::issue(&key).is_none() && self.by_id.get(&key).is_some_and(Option::is_some)).then_some(key)
     }
 
-    /// Quels postes ont envoyé leurs logiciels et leur relevé Windows Update, et leurs groupes WAPT.
+    /// Quels postes ont envoyé leurs logiciels et leur relevé Windows Update, leurs groupes WAPT, et
+    /// ceux qui attendent un redémarrage.
     /// `null` : WAPT ne le dit pas.
     pub(super) fn fleet_read(&self, reader: &mut Reader<'_>) -> Data {
         const FIELDS: [&str; 2] = ["status_hashes/installed_softwares", "status_hashes/waptwua_updates_localstatus"];
         const SCAN: &str = "waptwua_status/last_scan_date";
-        let uri = format!("{HOSTS}?limit={HOSTS_MAX}&no_default_columns=1&columns=uuid,{},{},{SCAN},depends", FIELDS[0], FIELDS[1]);
+        const REBOOT: &str = "wapt_status/pending_reboot_reasons";
+        let uri = format!("{HOSTS}?limit={HOSTS_MAX}&no_default_columns=1&columns=uuid,{},{},{SCAN},{REBOOT},depends", FIELDS[0], FIELDS[1]);
         let Read { rows, cut } = read(reader, &uri, HOSTS_MAX, "Vérifiez les droits de lecture de votre compte.")?;
         let mut sent = [Vec::new(), Vec::new()];
-        let (mut dates, mut groups) = (json!({}), json!({}));
+        let (mut dates, mut groups, mut reboot) = (json!({}), json!({}), json!({}));
         for row in &rows {
             let Some(uid) = self.owner(&text(&row["uuid"])) else { continue };
             for (field, list) in FIELDS.iter().zip(&mut sent) {
@@ -152,6 +154,11 @@ impl Queries {
             let date = equipment::date(inventory_field(row, SCAN));
             if !date.is_empty() {
                 dates[&uid] = json!(date)
+            }
+            // Une liste de raisons vide dit « aucun redémarrage ». Un champ absent ne dit rien.
+            let reasons = inventory_field(row, REBOOT);
+            if reasons.is_array() {
+                reboot[&uid] = json!(present(reasons))
             }
             let named: Vec<String> = text(&row["depends"])
                 .split(',')
@@ -165,10 +172,12 @@ impl Queries {
         }
         // Aucun poste ne cite le champ : le serveur ne le donne pas, le parc n’est pas « jamais lu ».
         let [software, updates] = sent.map(|l| if l.is_empty() { Value::Null } else { json!(l) });
-        if groups.as_object().is_some_and(serde_json::Map::is_empty) {
-            groups = Value::Null
+        for given in [&mut groups, &mut reboot] {
+            if given.as_object().is_some_and(serde_json::Map::is_empty) {
+                *given = Value::Null
+            }
         }
-        Ok(json!({"software":software,"updates":updates,"dates":dates,"groups":groups,"truncated":cut}))
+        Ok(json!({"software":software,"updates":updates,"dates":dates,"groups":groups,"reboot":reboot,"truncated":cut}))
     }
 
     pub(super) fn fleet_software(&self, reader: &mut Reader<'_>, name: &str) -> Data {
@@ -243,6 +252,8 @@ impl Queries {
     pub(super) fn fleet_updates(&self, reader: &mut Reader<'_>) -> Data {
         let Read { rows, cut } = Self::updates_known(reader)?;
         let mut found: Vec<Value> = Vec::new();
+        // Pilotes et définitions n’ont souvent aucun numéro : ils ne se cherchent pas ici.
+        let unnumbered = rows.iter().filter(|r| kbs(r).is_empty()).count();
         let mut at: HashMap<String, usize> = HashMap::new();
         for row in &rows {
             let title = short_text(&row["title"], 240);
@@ -257,7 +268,7 @@ impl Queries {
                 }
             }
         }
-        Ok(json!({"updates":found,"truncated":cut}))
+        Ok(json!({"updates":found,"unnumbered":unnumbered,"truncated":cut}))
     }
     pub(super) fn fleet_update(&self, reader: &mut Reader<'_>, number: &str) -> Data {
         let wanted = kb(number).ok_or("Numéro de correctif invalide. Exemple : KB5062553.")?;

@@ -93,9 +93,9 @@ fn un_refus_dit_sa_cause_et_une_forme_inattendue_n_est_pas_une_liste_vide() {
 fn les_releves_recus_distinguent_non_et_inconnu() {
     let (out, seen, _) = ask(json!({"op":"fleetRead"}), |_| {
         good(json!([
-            {"uuid":A,"status_hashes/installed_softwares":"abc","status_hashes/waptwua_updates_localstatus":null,"depends":"wxdemo-bureau, avec espace,wxdemo-nord"},
-            {"uuid":B,"status_hashes":{"installed_softwares":"","waptwua_updates_localstatus":"x"},"waptwua_status":{"last_scan_date":"2026-12-30T08:00:00"}},
-            {"uuid":C,"status_hashes/installed_softwares":"abc"}
+            {"uuid":A,"status_hashes/installed_softwares":"abc","status_hashes/waptwua_updates_localstatus":null,"depends":"wxdemo-bureau, avec espace,wxdemo-nord","wapt_status/pending_reboot_reasons":["Windows Update"]},
+            {"uuid":B,"status_hashes":{"installed_softwares":"","waptwua_updates_localstatus":"x"},"waptwua_status":{"last_scan_date":"2026-12-30T08:00:00"},"wapt_status":{"pending_reboot_reasons":[]}},
+            {"uuid":C,"status_hashes/installed_softwares":"abc","wapt_status/pending_reboot_reasons":["x"]}
         ]))
     });
     let out = out.unwrap();
@@ -103,9 +103,11 @@ fn les_releves_recus_distinguent_non_et_inconnu() {
     assert_eq!((&out["software"], &out["updates"]), (&json!([key(A)]), &json!([key(B)])));
     assert_eq!(out["groups"], json!({key(A):["wxdemo-bureau","wxdemo-nord"]}));
     assert_eq!(out["dates"], json!({key(B):"2026-12-30T08:00:00"}));
+    // Une liste vide dit « aucun redémarrage ». Un poste muet reste absent de la réponse.
+    assert_eq!(out["reboot"], json!({key(A):true,key(B):false}));
     // Un serveur qui ne donne pas ces champs ne dit pas que rien n’a été reçu.
-    let out = ask(json!({"op":"fleetRead"}), |_| good(json!([{"uuid":A},{"uuid":B}]))).0.unwrap();
-    assert!(out["software"].is_null() && out["updates"].is_null() && out["groups"].is_null());
+    let out = ask(json!({"op":"fleetRead"}), |_| good(json!([{"uuid":A,"wapt_status":{"pending_reboot_reasons":null}},{"uuid":B}]))).0.unwrap();
+    assert!(out["software"].is_null() && out["updates"].is_null() && out["groups"].is_null() && out["reboot"].is_null());
 }
 #[test]
 fn un_correctif_se_lit_par_numero_sans_accepter_d_identifiant() {
@@ -113,12 +115,13 @@ fn un_correctif_se_lit_par_numero_sans_accepter_d_identifiant() {
         {"update_id":"aaaaaaaa-1","title":"Mise à jour cumulative x64","kbids":["5062553"],"severity":"Critical","product":"Windows 11"},
         {"update_id":"aaaaaaaa-2","title":"Mise à jour cumulative ARM64","kbids":"KB5062553"},
         {"update_id":"aaaaaaaa-3","title":"Autre","kbids":["5000001"]},
-        {"update_id":"mauvais id&x=1","title":"Piège","kbids":["5062553"]}
+        {"update_id":"mauvais id&x=1","title":"Piège","kbids":["5062553"]},
+        {"update_id":"aaaaaaaa-4","title":"Pilote Demo","kbids":[]}
     ]);
     let list = ask(json!({"op":"fleetUpdates"}), |_| good(known.clone())).0.unwrap();
     assert_eq!(list["updates"][0]["kb"], "KB5062553");
     assert_eq!(list["updates"][0]["titles"].as_array().unwrap().len(), 3);
-    assert_eq!(list["updates"].as_array().unwrap().len(), 2);
+    assert_eq!((list["updates"].as_array().unwrap().len(), &list["unnumbered"]), (2, &json!(1)), "Un pilote sans numéro est compté à part");
     let (out, seen, _) = ask(json!({"op":"fleetUpdate","kb":" kb05062553 "}), |path| {
         if path.starts_with(UPDATES) {
             return good(known.clone());

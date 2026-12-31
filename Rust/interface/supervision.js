@@ -298,7 +298,7 @@
     // Un poste jamais lu reste à part : il n’est compté ni conforme ni en écart.
     const inside=new Set(rows.map(r=>r.h)),points=seen.lines.map(l=>({label:l.name,hosts:l.hosts.filter(h=>inside.has(h))})).map(p=>({...p,value:p.hosts.length}));
     const hosts=[...new Set(points.flatMap(p=>p.hosts))];
-    Object.assign(base,{value:hosts.length,hosts,points,raw:true,slot:4,color:'#c13453',caption:'Postes avec un écart'+(seen.unknown?' · '+window.wxFormat.plural(seen.unknown,'poste inconnu','postes inconnus'):''),from:{source:'Logiciels attendus et interdits',time:seen.time,scope:window.wxFormat.plural(rows.length,'poste')}})
+    Object.assign(base,{value:hosts.length,hosts,points,raw:true,slot:4,color:'#c13453',caption:(seen.doubt?window.wxFormat.plural(seen.doubt,'nom')+' à vérifier · ':'')+'Postes avec un écart'+(seen.unknown?' · '+window.wxFormat.plural(seen.unknown,'poste inconnu','postes inconnus'):''),from:{source:'Logiciels attendus et interdits',time:seen.time,scope:window.wxFormat.plural(rows.length,'poste')}})
    }
   }
   else if(s.expired)base.missing='Groupe du relevé précédent. Retirez-le ou cochez-le de nouveau.';

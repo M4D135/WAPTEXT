@@ -98,7 +98,7 @@
  const GIB=2**30,sizes={mo:2**20,mio:2**20,go:GIB,gio:GIB,to:1024*GIB,tio:1024*GIB};
  const NOT_READ='Ce critère demande le relevé étendu du parc, qui n’a pas été lu.';
  const NOT_GIVEN='Le relevé étendu ne donne pas cette information.';
- const NO_SOFTWARE='Les logiciels de tout le parc ne sont pas lus. La fiche d’un poste montre les siens.';
+ const NO_SOFTWARE='Les logiciels de tout le parc ne sont pas lus dans cet écran.';
 
  // wide() rend le relevé étendu : {at, data(uuid)}, ou rien tant qu’il n’a pas été lu.
  function create({now=Date.now,wide=()=>null}={}){

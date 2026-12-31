@@ -172,7 +172,7 @@
    }
    section('Gestes',acts,18);
    if(!link){
-    section('Outils',views(terms).map(view));
+    section('Outils',[...views(terms).map(view),...(window.wxApplications?.views(terms)||[]).map(v=>line({...v,image:'box'}))]);
     // Un verbe suivi d’une cible a déjà dit ce qu’il cherche. Le reste de la phrase n’est pas un nom.
     const plain=!acts.length&&!further.length;
     for(const on of ['host','account','group','package','site','setting']){
