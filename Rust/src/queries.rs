@@ -4,6 +4,8 @@ use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 mod equipment;
+#[allow(dead_code)] // Branché avec le lot « Connaître le parc ».
+pub(crate) mod extended;
 pub(crate) mod hardware;
 pub(crate) mod identity;
 mod inventory;
