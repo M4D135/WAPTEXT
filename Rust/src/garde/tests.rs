@@ -43,6 +43,9 @@ const REFUSED_ADMIN: &[&str] = &[
     "SetupTLS",
     "WadsSave",
     "CampaignPrepare",
+    // Ces deux gestes ouvrent la voie à un envoi.
+    "CampaignDecide",
+    "CampaignRetry",
     "Deploy",
     "DeployConfirm",
     "PermissionsPreview",
@@ -457,9 +460,13 @@ const SCREENS: &[Screen] = &[
 // Le suivi et le journal nomment les demandes des autres écrans, ils ne les lancent pas.
 const RECEIPTS: &[&str] = &[
     "",
+    // Choix d’une campagne, tels que le journal les nomme.
+    "go",
+    "stop",
     "Admin",
     "ApiLogout",
     "ApplyMenu",
+    "CampaignDecide",
     "CampaignPrepare",
     "Decision",
     "Deploy",

@@ -93,6 +93,10 @@
  .pa-admin .pa-choice[aria-pressed=true] strong{color:#144db7}
  .pa-admin .pa-choice[aria-pressed=true] svg{color:#2958ed}
  .pa-admin progress{width:100%;height:13px;accent-color:#2d67eb}
+ .pa-admin .pa-counters{display:flex;flex-wrap:wrap;gap:4px 22px;font-size:13px}
+ .pa-admin .pa-counters strong{font-size:16px;margin-left:5px}
+ .pa-admin .pa-verdict small{display:block;margin-top:4px;line-height:1.4}
+ .pa-admin .pa-decision{flex-direction:column;align-items:stretch;gap:9px}
  .pa-admin .pa-tips{margin:0;padding:0 0 0 19px;font-size:13px;color:#29466e}
  .pa-admin .pa-tips li+li{margin-top:5px}
  #deploy-confirm{width:min(725px,calc(100vw - 32px))}
@@ -459,11 +463,38 @@
     ['status','Demande',s=>tag(label[s]||'Indéterminée',labels.find(l=>l[0]===s)?.[2]||'')],['detail','Détail']],arr(data.rows),
     {label:'Tous les états',key:'status',options:labels},tracker(arr(data.rows),packageName));
   const action=operations.find(item=>item[0]===data.op)?.[1];
+  for(const r of arr(data.rows))if(report&&r.status==='failed'&&clean(r.detail))report.causes.set(norm(r.uuid)+'\n'+norm(packageName),clean(r.detail));
   outcome.replaceChildren(card(heading('logs',data.cancelled?'Envoi interrompu':'Dernier envoi',el('small','',[action,data.package].filter(Boolean).join(' · '))),
    box('pa-metrics',...labels.map(([key,title,cls])=>metric(title,fmt(data[key]),cls))),
+   counters({accepted:data.sent}),
    el('p','',data.message||'Vérifiez les résultats dans WAPT.'),detail));
   outcome.hidden=false;outcome.scrollIntoView({block:'nearest'})
  }
+ // Trois preuves différentes, jamais additionnées. Une valeur absente n’a pas été relue.
+ function counters({accepted,installed=null,audited=null}){
+  const read=audited&&audited.ok+audited.warning+audited.error;
+  const one=(label,value)=>{const n=el('span','',label);n.append(el('strong','',value));return n};
+  return box('pa-counters',one('Demandes acceptées',fmt(accepted||0)),one('Installations OK relues',installed===null?'–':fmt(installed)),
+   read?one('Audits OK relus',fmt(audited.ok)+' sur '+fmt(read+audited.unread)):el('span','','Audit non relu'))
+ }
+ // Compte rendu : les fiches du moment de la simulation, gardées même si le parc est relu ensuite.
+ let report=null;
+ function openReport(data){
+  const revision=data.revision,hosts=window.wxSource.current().hosts.map(h=>({uuid:h.uuid,name:h.name,fqdn:h.fqdn,site:clean(h.businessSite)||clean(h.site)}));
+  report={campaign:data,revision,hosts,steps:new Map(),audits:new Map(),causes:new Map(),started:Date.now()}
+ }
+ function remember(step){
+  if(!report||step.complete)return;
+  const at=step.wave+':'+step.package,name=norm(basket[step.package]);
+  report.steps.set(at,{wave:step.wave,package:step.package,states:step.states,accepted:new Set(arr(step.accepted))});
+  arr(step.rows).forEach((r,k)=>{
+   const h=report.hosts[report.campaign.waves[step.wave].indices[k]],key=norm(h?.uuid)+'\n'+name;
+   // Un audit d’avant l’installation ne parle pas d’elle : il reste non relu.
+   if(r.audit&&r.recent===true)report.audits.set(key,r.audit);else report.audits.delete(key);
+   if(step.states[k]==='blocked'||step.states[k]==='failed'&&!report.causes.has(key))report.causes.set(key,r.text)
+  })
+ }
+ const summary=()=>report&&window.wxBilan.build({...report,steps:[...report.steps.values()]});
  // Le panier prépare des installations. Les envois restent unitaires par
  // paquet et par vague, avec l'aperçu et le dialogue de confirmation usuels.
  const basket=[],cartList=identify(box('stack'),'cart-list'),cartNotice=message(),cartResult=identify(box('stack'),'cart-result');
@@ -491,10 +522,68 @@
   const id=campaign.step.id;
   call('CampaignClose',{id},()=>{if(campaign?.step.id===id)resetCart()},text=>cartNotice.set(text,'warning'))
  }),'cart-close');
+ const keepCart=identify(button('Garder pour plus tard','clock',()=>{
+  if(!campaign)return;
+  const {step,source}=campaign,{id,wave,package:part}=step;
+  call('CampaignKeep',{...source,id,wave,package:part},data=>{
+   if(campaign?.step.id!==id)return;
+   campaign.step.kept=true;setKept(data.keptCampaign);syncCart();
+   cartNotice.set('Campagne gardée sur ce PC, avec son avancement. Rien n’est envoyé quand la console est fermée.','success')
+  },text=>cartNotice.set(text,'warning'))
+ }),'cart-keep');
+ const reportCart=identify(button('Compte rendu','list',()=>window.wxCompteRendu.open()),'cart-report');
  const cart=identify(card(heading('box','Panier d’installation',el('small','',
-  'Chaque vague suit cet ordre. Seul le nom du paquet est transmis à WAPT. Le plan reste en session. Les reçus protégés des demandes non vérifiées expirent après sept jours.')),
-  cartList,cartSummary,box('actions',addMore,editWaves,simulate,checkClient,closeCart),cartNotice,cartResult),'cart');
- let campaign=null,cartSerial=0;
+  'Chaque vague suit cet ordre. Seul le nom du paquet est transmis à WAPT. Le plan reste en session, sauf si vous le gardez. Les reçus protégés des demandes non vérifiées expirent après sept jours.')),
+  cartList,cartSummary,box('actions',addMore,editWaves,simulate,checkClient,keepCart,reportCart,closeCart),cartNotice,cartResult),'cart');
+ let campaign=null,cartSerial=0,kept=null,missing=new Set();
+ const allowed=key=>window.wxFeatures?.can(key)!==false;
+ // Campagne gardée sur ce PC pour ce compte. Rust la relit et la valide, la page montre son résumé.
+ const keptCard=identify(box('card stack'),'cart-kept');keptCard.hidden=true;cartHome.before(keptCard);
+ let told=false;
+ function setKept(next){
+  if(next===undefined)return;
+  kept=next;drawKept();
+  if(kept&&!kept.issue&&!told&&!campaign&&allowed('campaignKeep')){
+   told=true;window.notice('Une campagne gardée attend dans Lots et vagues.','info',{label:'Ouvrir',run:()=>window.show('Lots')})
+  }
+ }
+ function drawKept(){
+  keptCard.hidden=!kept||!!campaign||!allowed('campaignKeep');
+  if(keptCard.hidden)return;
+  const count=(n,one,many)=>fmt(n)+' '+(n<2?one:many);
+  const erase=identify(button('Effacer','trash',()=>confirmBox('Effacer la campagne gardée ?','Le panier, les réglages et l’avancement gardés sur ce PC sont effacés. Les demandes déjà envoyées et leurs reçus ne changent pas.','Effacer',
+   ()=>call('CampaignForget',{},data=>{setKept(data.keptCampaign);window.notice('Campagne gardée effacée.','ok')},text=>window.notice(text,'warn')),false)),'cart-forget');
+  if(kept.issue){keptCard.replaceChildren(heading('clock','Campagne gardée illisible',el('small','',kept.issue)),box('actions',erase));return}
+  const begun=kept.wave||kept.package||kept.verified;
+  const text=el('small','','Gardée le '+clean(kept.at)+' · '+count(kept.hosts,'poste','postes')+' · '+arr(kept.packages).join(', ')+' · '+
+   (begun?'arrêtée à '+clean(kept.title)+', paquet '+(kept.package+1)+' sur '+arr(kept.packages).length+', '+fmt(kept.verified)+' sur '+fmt(kept.requests)+' versions relues':'pas encore commencée'));
+  keptCard.replaceChildren(heading('clock','Campagne à reprendre',text),
+   el('p','','« Reprendre » relit le parc, vérifie l’identité de chaque poste et refait la simulation. Chaque étape demande une nouvelle confirmation.'),
+   box('actions',identify(button('Reprendre','play',resumeKept,'pa-main'),'cart-resume'),erase))
+ }
+ function resumeKept(){
+  if(campaign||sending)return;
+  window.wxSource.hosts(()=>queueMicrotask(()=>{
+   const revision=window.wxSource.current()?.revision;
+   call('CampaignRestore',{revision},data=>{
+    const hosts=window.wxSource.current()?.hosts;
+    if(data.revision!==window.wxSource.current()?.revision||!arr(data.indices).length)return;
+    const picked=data.indices.map(i=>hosts[i]);
+    if(window.wxPostes.focus(picked,'Campagne gardée')!==true||!window.wxPostes.useBatch(data.indices,data.revision)){
+     window.show('Lots');cartNotice.set('Les postes de la campagne ne peuvent pas être cochés. Vérifiez la sélection dans Postes.','warning');return
+    }
+    fill(data.packages);window.wxWaves.apply(data.settings);window.wxCampagnes?.apply(data.settings.rule||null);window.show('Lots');
+    simulateCart({indices:data.indices,rule:data.settings.rule||null,out:arr(data.out)})
+   },text=>{window.show('Lots');cartNotice.set(text,'warning')})
+  }),true)
+ }
+ // Seule une preuve relue dans WAPT fait avancer. La boucle s’arrête à la première étape incomplète.
+ function catchUp(goal){
+  const {wave,package:part}=campaign.step;
+  if(wave>goal.wave||wave===goal.wave&&part>=goal.package)return;
+  cartAction(false,step=>{if(campaign&&!step.complete&&(step.wave!==wave||step.package!==part))catchUp(goal)})
+ }
+ function fill(names,absent=[]){basket.splice(0,basket.length,...names);missing=new Set(absent.map(norm));drawBasket()}
  function mountCart(page){
   const destination=page==='Lots'?cartHome:deploy;
   if(cart.parentNode!==destination)destination.append(cart);
@@ -521,7 +610,9 @@
    };
    const remove=button('Retirer','trash',()=>{basket.splice(i,1);drawBasket()});
    remove.setAttribute('aria-label','Retirer '+name);
-   cartList.append(box('between',el('strong','fill',(i+1)+' · '+name),
+   const title=el('strong','fill',(i+1)+' · '+name);
+   if(missing.has(norm(name)))title.append(' ',tag('Absent du catalogue','warn'));
+   cartList.append(box('between',title,
      box('actions',move('Monter',-1),move('Descendre',1),remove)))
   }
   syncCart()
@@ -534,17 +625,26 @@
   addMore.hidden=!inLots||!!campaign;editWaves.hidden=inLots||!!campaign;
   checkClient.hidden=!inLots||!campaign||!!capability?.available;
   simulate.hidden=!!campaign||!basket.length;closeCart.hidden=!campaign;
+  keepCart.hidden=!campaign||campaign.step.kept||campaign.step.complete||!allowed('campaignKeep');keepCart.disabled=sending;
+  reportCart.hidden=!report||!allowed('campaignReport');
+  if(keptCard.hidden!==(!kept||!!campaign||!allowed('campaignKeep')))drawKept();
+  window.wxCampagnes?.sync({busy:sending||!!campaign,basket:basket.length});
   const settings=window.wxWaves?.settings();
   cartSummary.hidden=inLots&&!!basket.length;
   cartSummary.textContent=!basket.length?'Aucun paquet dans le panier. Choisissez les paquets du catalogue pour préparer une campagne.':
    !settings?'Vérifiez les réglages dans Lots et vagues.':
-   'Pilote · '+settings.pilot+' · Vagues de '+settings.size+' · '+byId('waveMode').selectedOptions[0].textContent+(settings.online?' · Joignables uniquement':'');
+   'Pilote · '+settings.pilot+' · Vagues de '+settings.size+' · '+byId('waveMode').selectedOptions[0].textContent+(settings.online?' · Joignables uniquement':'')+(window.wxCampagnes?.rule()?' · Règle de passage choisie':'');
   simulate.disabled=sending||!scope()?.indices?.length;
   closeCart.disabled=sending;
   if(!campaign)return;
   const same=sameScope(campaign.source,scope());
   const prepare=byId('cart-prepare'),read=byId('cart-read'),restore=byId('cart-restore');
-  if(prepare)prepare.disabled=sending||!same||!capability?.available||!arr(capability.actions).includes('install');
+  const gate=campaign.step.window,shut=!!gate&&(Date.now()<gate.at?!gate.open:gate.open);
+  if(prepare){
+   prepare.disabled=sending||!same||shut||!capability?.available||!arr(capability.actions).includes('install');
+   prepare.dataset.why=shut?'Hors de la plage horaire choisie.':!same?'La sélection a changé.':!capability?'Vérifiez d’abord le client WAPT.':''
+  }
+  for(const b of cartResult.querySelectorAll('[data-step-act]'))b.disabled=sending||!same;
   if(read)read.disabled=sending||!same;
   for(const b of cartResult.querySelectorAll('[data-step-track]'))b.disabled=sending||!same;
   if(restore)restore.hidden=same
@@ -552,16 +652,20 @@
  function resetCart(message=''){
   campaign=null;window.wxWaves?.freeze(false);cartSerial++;cartResult.replaceChildren();cartNotice.set(message,'warning');drawBasket()
  }
- function simulateCart(){
-  const source=scope(),serial=++cartSerial;
+ // resume : la campagne gardée, dans son ordre d’origine. Sa sélection vient d’être cochée.
+ function simulateCart(resume=null){
+  const shown=scope(),source=resume?{revision:shown?.revision,indices:resume.indices}:shown,serial=++cartSerial;
   if(campaign||!source?.indices?.length)return;
-  const settings=()=>({packages:[...basket],...window.wxWaves.settings()});
+  const problem=!resume&&window.wxCampagnes?.problem();
+  if(problem){cartNotice.set(problem,'warning');return}
+  const rule=resume?resume.rule:window.wxCampagnes?.rule()||null;
+  const settings=()=>({packages:[...basket],...window.wxWaves.settings(),...(rule?{rule}:{}),...(resume?{resume:true}:{})});
   if(!window.wxWaves.settings()){cartNotice.set('Vérifiez le pilote et la taille de vague dans Lots et vagues.','warning');return}
   const options=settings();
   call('CampaignPreview',{...source,...options},data=>{
    if(serial!==cartSerial)return;
    const pending=new Set(source.indices);
-   if(!sameScope(source,scope())||data.revision!==source.revision||!data.step?.id||
+   if(!sameScope(shown,scope())||data.revision!==source.revision||!data.step?.id||
     JSON.stringify(options)!==JSON.stringify(settings())||arr(data.packages).length!==basket.length||
     data.packages.some((p,i)=>p.name!==basket[i])||!Array.isArray(data.waves)||
     [data.excluded,data.offline,...data.waves.map(w=>w.indices)].some(a=>!Array.isArray(a)||a.some(i=>!pending.delete(i)))||pending.size){
@@ -569,7 +673,7 @@
     if(data.step?.id)call('CampaignClose',{id:data.step.id},()=>{},text=>cartNotice.set(text,'warning'));
     return
    }
-   campaign={...data,source,siteOrder:null};window.wxWaves.freeze(true);cartNotice.set();
+   campaign={...data,source,siteOrder:sameScope(source,shown)?null:shown};window.wxWaves.freeze(true);cartNotice.set();openReport(data);
    const metrics=box('pa-metrics',metric('Postes retenus',fmt(source.indices.length-data.excluded.length-data.offline.length)+' / '+fmt(source.indices.length)),
     metric('Vagues',fmt(data.waves.length)),metric('Paquets',fmt(basket.length)),metric('Demandes au plus',fmt(data.requests)));
    const variants=data.packages.flatMap(p=>(p.variants.length?p.variants:[{}]).map(v=>({...v,name:p.name,reason:p.reason||'Nom seul'})));
@@ -589,7 +693,14 @@
    };
    cartResult.replaceChildren(siteNote,metrics,facts,el('small','','« – » signifie non renseigné ou vide. Compatibilité, dépendances indirectes et droits effectifs à vérifier. Les envois sont séquentiels, arrêt à la première anomalie.'),
     inspect,identify(box('stack'),'cart-step'));
-   drawStep(data.step)
+   drawStep(data.step);
+   if(!resume)return;
+   const gone=resume.out.map(h=>clean(h.name)+' ('+clean(h.reason).toLowerCase()+')'),lost=gone.length?
+    ' '+(gone.length===1?'Un poste est sorti du lot : ':fmt(gone.length)+' postes sont sortis du lot : ')+gone.slice(0,8).join(', ')+(gone.length>8?' et '+fmt(gone.length-8)+' autres':'')+'.':'';
+   const same=data.resume?.same===true&&!gone.length;
+   campaign.told=[same?'Campagne reprise, rien n’a changé.':'Les postes, les vagues ou le dépôt ont changé. La campagne recommence à la première étape, les reçus sont conservés.'+lost,same?'success':'warning'];
+   cartNotice.set(...campaign.told);
+   if(same)catchUp(data.resume)
   },text=>cartNotice.set(text,'warning'))
  }
  const stateLabels={planned:'À consulter',ready:'Sans preuve de présence',sent:'Acceptée, à vérifier',failed:'Échec',
@@ -602,9 +713,14 @@
  function drawStep(step){
   if(!campaign||step?.id!==campaign.step.id)return;
   const root=byId('cart-step'),wave=campaign.waves[step.wave],name=basket[step.package];
-  campaign.step=step;cartNotice.set();
+  if(step.closed)remember(step.closed);
+  campaign.step=step;cartNotice.set(...campaign.told||[]);campaign.told=null;remember(step);setKept(step.keptCampaign);
+  clearTimeout(campaign.clock);
+  if(step.window)campaign.clock=setTimeout(syncCart,Math.min(2147483000,Math.max(0,step.window.at-Date.now()+500)));
+  const all=summary();
   if(!step.canRead){
-   root.replaceChildren(el('strong','',step.complete?'Toutes les versions ont été observées conformes dans WAPT.':
+   const clear=step.complete&&all.installed+all.already===all.total;
+   root.replaceChildren(el('strong','',step.complete?clear?'Toutes les versions ont été observées conformes dans WAPT.':'Campagne terminée. Des postes ont été laissés de côté : voir le compte rendu.':
     !campaign.waves.length?'Aucun poste éligible.':'Corrigez les paquets indisponibles, ambigus ou en conflit avant toute demande.'));
    syncCart();return
   }
@@ -612,7 +728,8 @@
    resetCart('État incohérent. Vérifiez les dernières demandes dans WAPT.');return
   }
   const hosts=window.wxSource.current().hosts;
-  const rows=wave.indices.map((i,k)=>({...hosts[i],state:step.states[k]}));
+  const again=new Set(arr(step.retry));
+  const rows=wave.indices.map((i,k)=>({...hosts[i],state:step.states[k],read:step.rows?.[k]||{},again:again.has(k)}));
   const ok=rows.filter(r=>r.state==='verified').length,track=tracker(rows,name,true);
   const read=identify(button('Relire les états WAPT','rotate',()=>cartAction(false)),'cart-read');
   const prepare=identify(button(rows.some(r=>r.state==='skipped')?'Préparer les différés':'Préparer cette étape','right',()=>cartAction(true),'pa-main'),'cart-prepare');
@@ -624,25 +741,76 @@
    }else cartNotice.set()
   }),'cart-restore');
   const status=step.canPrepare?'Vérifiez le client et confirmez uniquement les demandes non envoyées.':
-   'Passage à la suite bloqué jusqu’à relecture d’une version conforme pour chaque poste. Aucun renvoi automatique.';
+   'Passage à la suite bloqué jusqu’à relecture d’une version conforme pour chaque poste. Aucun renvoi automatique.'+
+   (step.audit?' La première vague attend aussi un audit réussi après l’installation.':'');
+  const meter=el('progress');meter.max=Math.max(1,all.total);meter.value=all.installed+all.already;
+  meter.setAttribute('aria-label','Versions relues conformes dans la campagne');
+  const choice=decision(step,rows),gate=step.window&&el('small','',step.window.text);
+  const stepCsv=identify(button('Exporter le bilan de l’étape (CSV)','download',()=>exportStep(wave.title,name,rows)),'cart-step-csv');
+  stepCsv.hidden=!allowed('campaignReport')||!allowed('tableExport');
   root.replaceChildren(el('strong','',wave.title+' · '+name+' · Paquet '+(step.package+1)+' / '+basket.length),
    el('small','',fmt(ok)+' / '+fmt(rows.length)+' conformes dans cette étape · '+fmt(step.verified+ok)+' / '+fmt(campaign.requests)+' dans la campagne. '+status),
+   meter,counters({...all,audited:all.audited}),...(gate?[gate]:[]),...(choice?[choice]:[]),
    box('actions',read,track(rows,true),prepare,restore),
    grid('Contrôle de la campagne',[['name','Poste'],['fqdn','Nom DNS'],['state','État',s=>stateLabels[s]],
-    ['uuid','Dépannage',(_,r)=>['failed','blocked','unknown'].includes(r.state)?repairLink(r,name):'–']],rows,
-    {label:'Tous les états',key:'state',options:Object.entries(stateLabels)},track));
+    ['read','Verdict et version observée',verdictCell],
+    ['uuid','Dépannage',(_,r)=>['failed','blocked','unknown'].includes(r.state)?box('actions',...(r.again&&allowed('campaignRule')?[retryButton(r,name)]:[]),repairLink(r,name)):'–']],rows,
+    {label:'Tous les états',key:'state',options:Object.entries(stateLabels)},track),
+   box('between',el('small','','Fichier privé, contient des identifiants.'),stepCsv));
+  root.lastElementChild.hidden=stepCsv.hidden;
   syncCart()
  }
- function cartAction(prepare){
+ const FOUND={ok:['Conforme','ok'],error:['En erreur','bad'],pending:['En cours','blue'],unknown:['Inconnu','warn'],aside:['Laissé de côté','warn']};
+ const AUDIT={OK:'audit réussi',WARNING:'audit avec avertissement',ERROR:'audit en erreur'};
+ function verdictCell(read){
+  if(!FOUND[read.found]||read.text==='À consulter')return '–';
+  const [word,cls]=FOUND[read.found],n=box('pa-verdict',tag(word,cls));
+  n.append(el('small','',[read.text!==word?read.text:'',read.version?'version '+read.version:'',read.recent===true&&!/^Audit/.test(read.text)?AUDIT[read.audit]:''].filter(Boolean).join(' · ')));
+  return n
+ }
+ const act=(id,text,icon,fn,cls)=>{const b=button(text,icon,fn,cls);if(id)b.id=id;b.dataset.stepAct=b.dataset.write='';return b};
+ // Rust ne reprend qu’un échec relu, un poste à la fois. La demande suivante se confirme comme les autres.
+ function retryButton(row,name){
+  const b=act('','Reprendre','rotate',()=>confirmBox('Reprendre '+clean(row.name)+' ?','Vous avez examiné l’échec de '+name+' sur ce poste. Il redevient « Non envoyée ». Rien ne part avant « Préparer les différés » et votre confirmation.','Reprendre',
+   ()=>decideStep('CampaignRetry',{uuid:row.uuid}),false));
+  b.setAttribute('aria-label','Reprendre '+clean(row.name));return b
+ }
+ function decideStep(op,params){
+  if(!campaign||!sameScope(campaign.source,scope()))return;
+  const {step,source}=campaign,{id,wave,package:part}=step;
+  planSerial++;
+  call(op,{...source,id,wave,package:part,...params},data=>{if(campaign?.step===step)drawStep(data)},text=>cartNotice.set(text,'warning'))
+ }
+ function decision(step,rows){
+  if(!allowed('campaignRule')||!step.halted&&step.verdict!=='decide')return null;
+  const bad=rows.filter(r=>r.read.found==='error').length,lost=rows.filter(r=>r.read.found==='unknown').length;
+  const some=(n,one,many)=>n?fmt(n)+' '+(n<2?one:many):'',what=[some(bad,'poste en erreur','postes en erreur'),some(lost,'poste à l’issue inconnue','postes à l’issue inconnue')].filter(Boolean).join(' et ');
+  const n=identify(box('note warning pa-decision',el('strong','',step.halted?'Campagne arrêtée par votre décision':'Décision à prendre avant de continuer'),
+   el('span','',what+' sur '+fmt(rows.length)+'. « Poursuivre » les laisse de côté : ils ne reçoivent plus rien dans cette étape. Un nouvel échec redemandera votre accord.'),
+   box('actions',act('cart-go','Poursuivre','right',()=>decideStep('CampaignDecide',{choice:'go'})),
+    ...(step.halted?[]:[act('cart-stop','S’arrêter','stop',()=>decideStep('CampaignDecide',{choice:'stop'}))]))),'cart-decision');
+  return n
+ }
+ function exportStep(title,name,rows){
+  send('ExportTable',{columns:['Poste','Nom DNS','UUID','État','Paquet','Vague'],rows:rows.map(r=>[clean(r.name),clean(r.fqdn),clean(r.uuid),stateLabels[r.state],name,title])},
+   {direct:true,reply:r=>window.notice(r.ok?[r.data?.message,r.data?.path,'Fichier privé, contient des identifiants.'].filter(Boolean).join(' '):r.error||'Export impossible.',r.ok?'ok':'warn')})
+ }
+ function cartAction(prepare,then){
   if(prepare&&!enabled(operations[0]))return wxFeatures.deny();
   if(!campaign||!sameScope(campaign.source,scope()))return;
   const serial=++planSerial,{step,source,waves}=campaign,{id,wave,package:part}=step;
-  const expected=waves[wave].indices.filter((_,k)=>['ready','skipped'].includes(step.states[k])).map(i=>window.wxSource.current().hosts[i]);
+  const open=step.ready?new Set(step.ready):null;
+  const expected=waves[wave].indices.filter((_,k)=>open?open.has(k):['ready','skipped'].includes(step.states[k])).map(i=>window.wxSource.current().hosts[i]);
   call(prepare?'CampaignPrepare':'CampaignRead',{...source,id,wave,package:part},data=>{
    if(serial!==planSerial||campaign?.step!==step||!sameScope(source,scope())){
     cartNotice.set('La sélection a changé. Relisez les états WAPT.','warning');return
    }
-   if(!prepare){drawStep(data);return}
+   if(!prepare){
+    drawStep(data);
+    if(data.queued)cartNotice.set((data.queued===1?'Une tâche retrouvée':fmt(data.queued)+' tâches retrouvées')+' dans la file du poste : la demande sans réponse est bien arrivée. L’installation reste à relire.','success');
+    if(data.keptIssue)cartNotice.set('L’avancement n’a pas pu être gardé sur ce PC. '+data.keptIssue,'warning');
+    then?.(data);return
+   }
    if(!data.token||!clean(data.question)||data.op!=='install'||data.package!==basket[part]||!expected.length||
     data.count!==expected.length||signature(arr(data.targets))!==signature(expected)){
     cartNotice.set('Étape incohérente. Aucune confirmation disponible.','warning');return
@@ -674,6 +842,7 @@
  });
  for(const event of ['wxData','wxCredentialsChanged'])window.addEventListener(event,()=>{
   planSerial++;if(dialog.open)dialog.close();
+  if(event==='wxData')setKept(window.wxSource.current()?.keptCampaign);
   trackingEpoch++;for(const b of outcome.querySelectorAll('.pa-track'))b.disabled=true;
   resetCart(campaign?'Contexte modifié. Vérifiez les derniers envois avant de refaire la simulation.':'')
  });
@@ -794,14 +963,23 @@
  function clear(){
   generation++;catalogSerial++;trackingEpoch++;capability=null;sending=false;
   dialog.close();dialog.replaceChildren();
-  starred.clear();indexPackages([]);pkg.value='';basket.length=0;resetCart();
+  starred.clear();indexPackages([]);pkg.value='';basket.length=0;missing.clear();report=null;kept=null;told=false;resetCart();
   capabilityMsg.textContent='Vérifiez la version et les commandes disponibles avant de préparer une action.';
   profile.value='audit';resetReview();scanNotice.set();
   outcome.replaceChildren();outcome.hidden=true;media.replaceChildren();media.hidden=true;
   running.hidden=true;stageContext=stage.textContent='';progress.value=0;
   choose(operations.find(enabled)||operations[0]);syncSelection(true)
  }
+ // Le modèle, le profil de paquets et le compte rendu partent d’ici, sans jamais envoyer.
+ window.wxCampagne=Object.freeze({
+  basket:()=>[...basket],open:()=>!!campaign||sending,
+  // Préremplir le panier. absent : noms que le dépôt chargé ne connaît pas.
+  fill(names,absent){if(campaign||sending)return false;fill(names,absent);return true},
+  report:()=>report&&{...summary(),raw:report},notice:(text,kind)=>cartNotice.set(text,kind),sync:()=>syncCart()
+ });
  window.addEventListener('wxFeaturesChanged',()=>{
+  drawKept();
+  if(campaign)drawStep(campaign.step);
   if(enabled(operation)){
    if(pkgRow.hidden===operation[4])choose(operation);
    else syncDirect();

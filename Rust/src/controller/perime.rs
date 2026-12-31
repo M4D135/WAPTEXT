@@ -92,6 +92,7 @@ fn les_preparations_attendent_et_les_lectures_passent() {
         json!({"action":"Admin","op":"WadsPrepare"}),
         json!({"action":"Admin","op":"CampaignPreview"}),
         json!({"action":"Admin","op":"CampaignRead"}),
+        json!({"action":"Admin","op":"CampaignRestore"}),
         json!({"action":"Nouvelle"}),
         json!({"action":"Admin","op":"Nouvelle"}),
     ];

@@ -204,6 +204,8 @@ fn operation(what: &str) -> Option<Operation> {
 fn describe(what: &str) -> (&'static str, String) {
     if let Some(op) = what.strip_prefix(STEP) {
         return match deploy::label(op) {
+            "" if op == "go" => ("server", "Campagne · Poursuivre malgré des échecs".into()),
+            "" if op == "stop" => ("server", "Campagne · S’arrêter après des échecs".into()),
             "" => ("server", "Étape de campagne".into()),
             label => ("server", format!("Campagne · {label}")),
         };
@@ -364,6 +366,8 @@ pub struct Run {
 enum Step<'a> {
     Prepare(&'a str, Option<u64>),
     Confirm(&'a str),
+    /// Choix fait dans la page, sans préparation ni demande au serveur.
+    Decide(&'a str),
     /// La boîte de confirmation de la page ne peut plus être ouverte.
     Leave,
     Other,
@@ -396,6 +400,9 @@ fn step(v: &Value) -> Step<'_> {
             Step::Prepare(string(&v["operation"]), posts())
         }
         ("Admin", "CampaignPrepare") => Step::Prepare(STEP, None),
+        ("Admin", "CampaignDecide") => {
+            Step::Decide(if v["choice"] == "go" { "campaign/go" } else { "campaign/stop" })
+        }
         ("Admin", "PermissionsPreview") => Step::Prepare("PermissionsApply", None),
         ("Admin", "ImagingPrepare") => Step::Prepare("ImagingConfirm", posts()),
         ("Admin", "SendsPurge") => Step::Prepare(PURGE, None),
@@ -491,12 +498,17 @@ impl Journal {
         // La page n’annonce pas une boîte refermée. Une autre préparation, cet
         // écran ou la déconnexion prouvent qu’elle l’est.
         let page = self.waiting.as_ref().is_some_and(|w| !w.native);
-        if page && matches!(next, Step::Prepare(..) | Step::Leave) {
+        if page && matches!(next, Step::Prepare(..) | Step::Decide(_) | Step::Leave) {
             let logout = v["action"] == "ApiLogout";
             self.leave(if logout { Why::Session } else { Why::Closed });
         }
         match next {
             Step::Prepare(what, posts) => Watch::Ask(what.into(), posts),
+            Step::Decide(code) => {
+                let line = self.line(code, None, Decision::Confirmed);
+                self.keep(&line);
+                Watch::Run(Box::new(Run { line, approved: true }))
+            }
             Step::Confirm(code) => {
                 let native = v["action"] == "Decision";
                 let approved = !native || v["approved"] == true;
@@ -610,7 +622,7 @@ impl Journal {
                     }
                 };
                 if line.posts.is_none() {
-                    line.posts = data["count"].as_u64().filter(|_| op == Some(Operation::Deploy));
+                    line.posts = data["count"].as_u64().filter(|_| op == Some(Operation::Deploy) || line.what.starts_with(STEP));
                 }
                 self.keep(&line);
             }
@@ -1000,6 +1012,19 @@ mod tests {
         }
     }
 
+    #[test]
+    fn une_decision_de_campagne_s_ecrit_sans_confirmer_la_preparation_ouverte() {
+        let j = &mut Journal::default();
+        let step = json!({"op":"install","count":3,"expires":180});
+        play(j, json!({"action":"Admin","op":"CampaignPrepare","id":"x"}), yes("Admin", step));
+        for (choice, label) in [("go", "Poursuivre malgré des échecs"), ("stop", "S’arrêter après des échecs")] {
+            play(j, json!({"action":"Admin","op":"CampaignDecide","choice":choice}), yes("Admin", json!({"count":2})));
+            let (_, lines) = j.lines();
+            let cells = lines.iter().map(|l| l.cells.join("|")).collect::<Vec<_>>().join("\n");
+            assert!(cells.contains(&format!("Campagne · {label}|2|Confirmée")), "{cells}");
+            assert!(cells.contains("Annulée"), "La préparation ouverte n’est pas confirmée : {cells}");
+        }
+    }
     #[test]
     fn un_refus_avant_envoi_n_est_pas_un_doute() {
         let j = &mut Journal::default();

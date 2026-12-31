@@ -48,6 +48,8 @@ use std::path::Path;
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::time::{Duration, Instant};
 
+#[cfg(any(windows, test))]
+mod campagnes;
 mod campaign;
 #[cfg(any(windows, test))]
 mod conserve;
@@ -194,6 +196,8 @@ pub struct Session {
     pub(crate) sends_off: bool,
     /// Écran gardé après une coupure, coupé dans les réglages.
     pub(crate) ecran_off: bool,
+    /// Campagne gardée pour plus tard, coupée dans les réglages.
+    pub(crate) campagne_off: bool,
 }
 #[cfg(any(windows, test))]
 fn user() -> String {
@@ -649,6 +653,7 @@ impl Session {
             Err(why) => data["supervisionIssue"] = json!(why),
         }
         data["sends"] = self.sends();
+        data["keptCampaign"] = self.campagne_gardee();
     }
     /// Envois directs sans résultat confirmé, pour ce compte et ce serveur.
     fn sends(&self) -> Value {
@@ -781,8 +786,15 @@ impl Session {
             Ok(rows)
         };
         if op == "CampaignPreview" {
-            let c = Campaign::create(v, &self.hosts, self.revision, ticket()?, || read(None))?;
-            let preview = c.preview();
+            let mut c = Campaign::create(v, &self.hosts, self.revision, ticket()?, || read(None))?;
+            let resume = match v["resume"] == true {
+                true => Some(c.resume(&campagnes::relire(&self.server, &self.user)?, &self.hosts)),
+                false => None,
+            };
+            let mut preview = c.preview();
+            if let Some(resume) = resume {
+                preview["resume"] = resume;
+            }
             self.campaign = Some(c);
             return Ok(preview);
         }
@@ -800,7 +812,26 @@ impl Session {
         let rows = read(Some(c.name()))?;
         if op == "CampaignRead" {
             let keys = c.keys(&self.hosts, &self.server, &self.user);
-            return c.inspect(&self.hosts, &rows, &keys);
+            let mut view = c.inspect(&self.hosts, &rows, &keys)?;
+            // Une réponse perdue se lève par la file du poste, jamais par un nouvel envoi.
+            let mut seen = 0;
+            for (place, uuid) in c.doubts(&self.hosts) {
+                let file = queries.run(&json!({"op":"tasks","uuid":uuid}), |uri| {
+                    if stop() {
+                        return Err("Lecture interrompue.".into());
+                    }
+                    client.raw(uri, None)
+                });
+                if file.is_ok_and(|f| campagnes::attendue(&f, c.name())) {
+                    c.arrived(place);
+                    seen += 1;
+                }
+            }
+            if seen > 0 {
+                view = c.view();
+                view["queued"] = json!(seen);
+            }
+            return Ok(self.suivre_campagne(view));
         }
         let plan = c.prepare(&self.hosts, &rows)?;
         if op == "DeployConfirm" {
@@ -938,6 +969,9 @@ impl Session {
                 wads::save_new(&native::pick("save")?, &group)
             }
             "CampaignPreview" | "CampaignRead" | "CampaignPrepare" => self.campaign(v, &stop),
+            "CampaignKeep" | "CampaignRestore" | "CampaignForget" | "CampaignDecide" | "CampaignRetry" => {
+                self.conduire(v)
+            }
             "Deploy" => {
                 self.pending = None;
                 let plan = deploy::plan(
@@ -992,22 +1026,23 @@ impl Session {
                 }
                 let c = self.campaign.as_mut().ok_or("Campagne absente.")?;
                 let keys = c.keys(&self.hosts, &self.server, &self.user);
-                let stamp = receipts::reserve(&keys, c.states())?;
+                let stamp = receipts::reserve(&keys, &c.states())?;
                 let mut result = match plan.execute(&exe, &config, stop, progress) {
                     Ok(r) => r,
                     // execute ne renvoie Err que pendant les contrôles avant dispatch.
                     Err(e) => {
-                        receipts::release(&keys, c.states(), stamp, true)?;
+                        receipts::release(&keys, &c.states(), stamp, true)?;
                         return Err(e);
                     }
                 };
                 c.record(&self.hosts, &result);
-                if receipts::release(&keys, c.states(), stamp, false).is_err() {
+                if receipts::release(&keys, &c.states(), stamp, false).is_err() {
                     result["message"] = json!(
                         "Reçu incomplet. Contrôlez les demandes dans WAPT avant de reprendre."
                     );
                 }
-                result["step"] = c.view();
+                let step = c.view();
+                result["step"] = self.suivre_campagne(step);
                 Ok(result)
             }
             _ => Err("Commande de pilotage inconnue.".into()),
@@ -1352,10 +1387,10 @@ mod tests {
         let plan = c.prepare(&hosts, &[]).unwrap();
         let direct = plan.preview();
         // Même enchaînement que DeployConfirm.
-        let stamp = receipts::reserve(&keys, c.states()).unwrap();
+        let stamp = receipts::reserve(&keys, &c.states()).unwrap();
         let result = plan.execute(&exe, &ini, || false, |_| {}).unwrap();
         c.record(&hosts, &result);
-        receipts::release(&keys, c.states(), stamp, false).unwrap();
+        receipts::release(&keys, &c.states(), stamp, false).unwrap();
         let calls = std::fs::read_to_string(folder.join("trace.txt")).unwrap();
         std::fs::remove_dir_all(&folder).unwrap();
         // Relecture explicite : WAPT n'a aucune ligne pour ces postes.

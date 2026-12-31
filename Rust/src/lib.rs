@@ -14,7 +14,7 @@ mod acl;
 mod admin;
 #[cfg(any(windows, test))]
 mod controller;
-#[cfg_attr(not(test), allow(dead_code))] // Branché avec le lot 6.
+#[cfg_attr(not(test), allow(dead_code))] // Le reste se branche avec le dépôt privé.
 mod depot;
 mod deploy;
 mod desktop;
@@ -35,6 +35,7 @@ mod master;
 mod menu;
 mod native;
 mod ops;
+mod passage;
 mod permissions;
 mod pesto_work;
 mod prefs;

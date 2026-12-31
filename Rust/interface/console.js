@@ -596,7 +596,7 @@
   }
  }
  // Les deux suites d’un paquet du dépôt, reprises par le clic droit.
- window.wxDepot=Object.freeze({launch,follow});
+ window.wxDepot=Object.freeze({launch,follow,packages:()=>loaded?pkgs:null});
  function render(){
   const q=search.value.toLowerCase().trim();
   const rows=pkgs.filter(p=>(p.name+' '+p.version).toLowerCase().includes(q));

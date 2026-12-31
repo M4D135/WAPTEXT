@@ -94,6 +94,13 @@ pub(super) fn review(ids: &[String], states: &mut [State]) -> Result<(), String>
         Ok(())
     })
 }
+/// Un échec examiné et repris : son reçu ne retient plus ce poste.
+pub(super) fn forget(id: &str) -> Result<(), String> {
+    edit(|book, _| {
+        book.remove(id);
+        Ok(())
+    })
+}
 pub(super) fn release(
     ids: &[String],
     states: &[State],
