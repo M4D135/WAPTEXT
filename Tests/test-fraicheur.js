@@ -61,7 +61,8 @@ const suites={
   assert.equal(await page.isVisible('#wxBulle'),false);assert.equal(await page.evaluate(()=>document.activeElement.id),'dashFresh');
   // Le même encadré s’ouvre depuis la barre du bas, sur tous les écrans.
   await go(t,'Postes');await t.click('#barAge');assert.equal((await facts(t))['État'],'À jour');
-  await page.mouse.click(700,300);assert.equal(await page.isVisible('#wxBulle'),false);
+  // Un clic ailleurs le ferme. Le titre de la page ne déclenche rien, quel que soit l’écran.
+  await t.click('#title');assert.equal(await page.isVisible('#wxBulle'),false);
   await go(t,'Parc');
 
   // Le serveur peut déclarer plus de postes que le compte n’en voit. Sans ce nombre, rien n’est dit.
