@@ -428,6 +428,8 @@ const suites={
   await page.fill('#machineGroupName','Pilote fictif');await t.click('#machineGroupSave');
   await go(page,'Postes');await page.locator('#machineTable tbody input[type=checkbox]').first().uncheck();
   await prepare();await held('Des sélections nommées seraient perdues.');
+  // La lecture est finie : la barre annonce le relevé prêt et n’annonce plus la lecture.
+  assert.equal(await t.status(),'Prêt.');assert.match(await t.text('#barStaged'),/^Nouveau relevé prêt/);
   await free(async()=>{await go(page,'Lots');await t.click('#machineGroupRemove')});
 
   // Un groupe ouvert depuis une autre vue.
