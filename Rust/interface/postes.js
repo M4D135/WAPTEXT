@@ -720,8 +720,8 @@
   },
   // Les mêmes fiches côte à côte, sans rien cocher. Au-delà de quatre, la liste seule.
   compare(hosts,label){
-   const done=this.focus(hosts,label),refs=new Set(hosts);
-   if(done===true)window.wxComparaison?.open(rows.filter(r=>refs.has(r.host)).map(r=>r.host));
+   const done=this.focus(hosts,label),refs=new Set(hosts),found=rows.filter(r=>refs.has(r.host)).map(r=>r.host);
+   if(done===true&&found.length<=4)window.wxComparaison?.open(found);
    return done
   },
   // Ce que partagent les modules de cet écran : vues enregistrées, aperçu, favoris.
