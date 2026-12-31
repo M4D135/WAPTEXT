@@ -42,7 +42,7 @@ const scenarios={
   const seul=await ouvrir(browser,{connect:false}),etapes=t=>t.page.$$eval('#dashSteps li',l=>l.map(n=>[n.dataset.state,n.querySelector('b').textContent,n.querySelector('em').textContent]));
   assert.deepEqual(await etapes(seul),[['done','Serveur trouvé','Fait'],['done','Mode de connexion','Fait'],['next','Connexion','À faire']]);
   assert.equal(await seul.text('#dash-refresh'),'Se connecter');assert.match(await seul.text('#dashSteps'),/Un compte WAPT et son mot de passe/);await seul.end();
-  const t=await ouvrir(browser,{connect:false,windowsUser:'LABO\\technicien'}),{page}=t,bouton=()=>t.text('#dash-refresh'),cause=()=>page.textContent('#dashSteps [data-state=fix] small');
+  const t=await ouvrir(browser,{connect:false,init:{connection:{server:'https://wapt.exemple.invalid',windowsUser:'LABO\\technicien',source:'Console WAPT'}}}),{page}=t,bouton=()=>t.text('#dash-refresh'),cause=()=>page.textContent('#dashSteps [data-state=fix] small');
   assert.equal(await bouton(),'Charger le parc','La session Windows suffit');assert.match(await t.text('#dashSteps'),/sans mot de passe/);
   assert.equal(await page.locator('#dashboard .wx-vide #dash-refresh').count(),1);assert.equal(await page.locator('#dash-refresh').count(),1);
   await page.evaluate(()=>natif.emit({action:'Api',op:'probe',ok:false,data:null,error:'Le serveur ne répond pas.'}));

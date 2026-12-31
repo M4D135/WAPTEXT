@@ -214,7 +214,7 @@
   undo.length=redo.length=0;pendingLayout=nextData=null;reportReads.clear()
  }
  function tableFor(data,title){
-  const details=el('details','pw-table'),caption=el('summary','','Voir les données · '+format(data.values.length)+' ligne(s)');
+  const details=el('details','pw-table'),caption=el('summary','','Voir les données · '+window.wxFormat.plural(data.values.length,'ligne'));
   const table=el('table'),head=el('tr'),body=el('tbody'),scroll=box('ws-scroll',table),counter=el('small');
   table.setAttribute('aria-label',title);scroll.tabIndex=0;
   let page=0;
@@ -227,7 +227,7 @@
    }
    body.replaceChildren(...data.values.slice(page*size,(page+1)*size).map(row=>{
     const tr=el('tr');
-    for(const value of row)tr.append(el('td','',String(value??'—')));
+    for(const value of row)tr.append(el('td','',String(value??'–')));
     return tr
    }));
    previous.disabled=!page;next.disabled=page+1>=pages;
