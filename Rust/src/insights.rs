@@ -29,7 +29,8 @@ struct Snapshot {
     // Une entrée ambiguë reste présente pour ne simuler ni apparition ni disparition.
     rows: BTreeMap<String, Option<Host>>,
     unidentified: HashSet<String>,
-    incomplete: bool,
+    // Ce qui empêche de prouver une apparition ou une sortie. La page a une phrase par cause.
+    gap: Option<&'static str>,
 }
 
 struct Host {
@@ -98,7 +99,9 @@ impl Snapshot {
         let partial = warning.contains("Réponse partielle")
             || warning.contains("lignes renvoyées.")
             || warning.contains("Périmètre réduit");
-        sample.incomplete = hosts.is_empty() || partial;
+        if hosts.is_empty() || partial {
+            sample.gap = Some("partial");
+        }
         let (mut online, mut offline, mut error, mut upgrade, mut audit) = (0, 0, 0, 0, 0);
         for h in hosts {
             let status = state(&h["status"], false);
@@ -121,7 +124,7 @@ impl Snapshot {
                     sample.rows.insert(key, None);
                 }
                 if name.is_empty() {
-                    sample.incomplete = true;
+                    sample.gap.get_or_insert("nameless");
                 }
                 sample.unidentified.insert(name.to_lowercase());
                 continue;
@@ -153,8 +156,18 @@ impl Snapshot {
             .duration_since(UNIX_EPOCH)
             .unwrap_or_default()
             .as_millis() as u64;
-        let mut point = json!({"time":time,"total":hosts.len(),"online":online,"offline":offline,
-            "error":error,"upgrade":upgrade,"audit":audit});
+        let mut point = json!({"time":time,"total":hosts.len(),"audit":audit});
+        // Un champ absent de tout le relevé est inconnu, pas nul, comme dans dashboard.js.
+        // Le point se passe alors de cette mesure, et la page dit qu’elle manque.
+        let known = |seen: fn(&Value) -> bool| hosts.is_empty() || hosts.iter().any(seen);
+        if known(|h| !reach(&h["reachable"]).is_empty()) {
+            point["online"] = json!(online);
+            point["offline"] = json!(offline);
+        }
+        if known(|h| !field(&h["status"]).is_empty()) {
+            point["error"] = json!(error);
+            point["upgrade"] = json!(upgrade);
+        }
         // Une baisse de la courbe peut venir de la lecture, pas du parc.
         if partial {
             point["partial"] = json!(true);
@@ -162,7 +175,7 @@ impl Snapshot {
         (sample, point)
     }
     fn absent(&self, key: &str, name: &str) -> bool {
-        !self.incomplete
+        self.gap.is_none()
             && !self.rows.contains_key(key)
             && !self.unidentified.contains(&name.to_lowercase())
     }
@@ -226,6 +239,8 @@ impl Stats {
         } else {
             sample.changes(&self.previous)
         };
+        // Dire « aucun changement » serait alors faux.
+        let gap = sample.gap.or(self.previous.gap).filter(|_| !initial);
         self.previous = sample;
         if self.history.len() == LIMIT {
             self.history.pop_front();
@@ -233,6 +248,9 @@ impl Stats {
         self.history.push_back(point);
         let mut result = json!({"initial":initial,"history":self.history});
         result["changes"] = Value::Array(changes);
+        if let Some(gap) = gap {
+            result["incomplete"] = json!(gap);
+        }
         data["insights"] = result;
     }
 }
@@ -355,6 +373,67 @@ mod tests {
         let complete = sample(&mut inv, clear);
         assert_eq!(complete["changes"], json!([]));
         assert!(point(&complete).get("partial").is_none());
+    }
+
+    #[test]
+    fn une_lecture_incomplete_ne_passe_pas_pour_un_parc_stable() {
+        let mut inv = Inventory::default();
+        let all = json!([{"uuid":"1","name":"A"},{"uuid":"2","name":"B"}]);
+        let one = json!([{"uuid":"1","name":"A"}]);
+        let partial = "Réponse partielle du serveur WAPT (1 lignes reçues).";
+        let mut read = |hosts: &Value, warning: &str| {
+            let mut data = json!({"server":"https://serveur.invalid","user":"compte-test",
+                "hosts":hosts,"warning":warning});
+            inv.process(&mut data);
+            data["insights"].take()
+        };
+        assert!(read(&all, partial).get("incomplete").is_none(), "rien à comparer");
+        // Le relevé qui suit une lecture partielle ou vide n’est pas plus sûr qu’elle. Une fiche
+        // sans nom ni UUID pourrait être n’importe quel poste : la cause annoncée est la bonne.
+        let nameless = json!([{"uuid":"1","name":"A"},{"uuid":"2","name":"B"},{"uuid":"","name":""}]);
+        for (hosts, warning, cause) in [
+            (&all, "", json!("partial")),
+            (&all, "", Value::Null),
+            (&one, partial, json!("partial")),
+            (&all, "", json!("partial")),
+            (&all, "", Value::Null),
+            (&json!([]), "", json!("partial")),
+            (&all, "", json!("partial")),
+            (&nameless, "", json!("nameless")),
+            (&nameless, "", json!("nameless")),
+            (&all, "", json!("nameless")),
+            (&all, "", Value::Null),
+        ] {
+            let data = read(hosts, warning);
+            assert_eq!(data["incomplete"], cause, "{hosts} {warning}");
+            assert_eq!(data["changes"], json!([]));
+        }
+        assert_eq!(read(&one, "")["changes"][0]["kind"], "missing");
+    }
+
+    #[test]
+    fn un_champ_absent_de_tout_le_releve_ne_vaut_pas_zero() {
+        let mut inv = Inventory::default();
+        let read = |inv: &mut Inventory, hosts: Value| {
+            sample(inv, hosts)["history"].as_array().unwrap().last().unwrap().clone()
+        };
+        let point = read(
+            &mut inv,
+            json!([{"uuid":"1","name":"A","status":"-","reachable":"inconnu"},{"uuid":"2","name":"B"}]),
+        );
+        for key in ["online", "offline", "error", "upgrade"] {
+            assert!(point.get(key).is_none(), "{key} · {point}");
+        }
+        // Un parc sans audit n’a en revanche aucun audit en erreur.
+        assert_eq!((&point["total"], &point["audit"]), (&json!(2), &json!(0)));
+        let point = read(
+            &mut inv,
+            json!([{"uuid":"1","name":"A","status":"OK","reachable":false},{"uuid":"2","name":"B"}]),
+        );
+        assert_eq!(
+            [&point["online"], &point["offline"], &point["error"], &point["upgrade"]],
+            [0, 1, 0, 0]
+        );
     }
 
     #[test]

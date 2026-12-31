@@ -298,11 +298,11 @@
    }
   }
   else if(m.startsWith('trend-')){
-   const metric=m.slice(6);
-   const points=(owner.insights?.history||[]).filter(t=>Number.isFinite(t.time)&&Number.isFinite(t[metric]))
-    .map(t=>({label:new Date(t.time).toLocaleString('fr-FR'),value:t[metric],hosts:[]}));
-   if(scoped||points.length<2)base.missing=scoped?'L’historique porte sur le parc entier.':'Deux relevés sont nécessaires.';
-   else Object.assign(base,{points,raw:true,value:points.at(-1).value,caption:num(points.length)+' relevés de la session',from:{source:'Relevés de la session',scope:'parc entier'}})
+   const metric=m.slice(6),releves=owner.insights?.history||[],kept=releves.filter(t=>Number.isFinite(t.time)&&Number.isFinite(t[metric]));
+   // Une réponse partielle fait baisser la courbe sans que le parc ait changé. Son point le dit.
+   const points=kept.map(t=>({label:new Date(t.time).toLocaleString('fr-FR')+(t.partial?' · partiel':''),value:t[metric],hosts:[]})),part=kept.filter(t=>t.partial).length;
+   if(scoped||points.length<2)base.missing=scoped?'L’historique porte sur le parc entier.':releves.length&&!points.length?dash.absent:'Deux relevés sont nécessaires.';
+   else Object.assign(base,{points,raw:true,value:points.at(-1).value,caption:num(points.length)+' relevés de la session'+(part?' · '+num(part)+(part>1?' partiels':' partiel'):'')+(kept.at(-1)===releves.at(-1)?'':' · absent du dernier'),from:{source:'Relevés de la session',scope:'parc entier'}})
   }else if(Object.hasOwn(fieldNames,m)||defs[m]?.[1]){
    const count=Object.hasOwn(fieldNames,m);
    const subset=count?filtered(rows,m,s.days,now):rows;
@@ -848,7 +848,7 @@
   readings=b.widgets.map(w=>read(w,s,now));
   const warnings=readings.filter(w=>w.alert).length;
   const source=el('span','sv-source',context.source),date=el('span','',context.date);
-  const count=demo?el('span','',num(s.rows.length)+' postes'):action(num(s.rows.length)+' / '+num(owner.hosts.length)+' postes',()=>drill(s.rows.map(r=>r.h),b.title),'link');
+  const count=demo?el('span','',num(s.rows.length)+' postes'):action(num(s.rows.length)+' / '+num(owner.hosts.length)+' postes',()=>drill(s.rows.map(r=>r.h),b.title,s.group?null:[s.criteria]),'link');
   const held=document.activeElement===fresh;
   summary.replaceChildren(source,...(demo?[]:[fresh]),date,count);
   if(held)fresh.focus({preventScroll:true});
@@ -945,7 +945,7 @@
 .sv-chart .sv-plot{display:flex;align-items:center;gap:5%;width:100%;min-height:0;flex:1}
 .sv-chart .sv-legend{min-width:0;display:flex;flex-direction:column;justify-content:space-evenly;flex:1;height:100%;gap:2%;overflow:hidden}
 .sv-chart .sv-legend .sv-entry{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:minmax(0,1fr);align-items:center;gap:0 6px;border-radius:4px;box-shadow:none;background:none;text-align:left;color:inherit;white-space:nowrap;font-size:clamp(8px,min(4cqw,8cqh),16px);font-weight:500;min-height:0;flex:1;border:0;padding:0 2px;max-height:30%;overflow:hidden}
-.sv-chart .sv-legend button.sv-entry:hover{background:#548dff1f;color:var(--tone)}
+.sv-chart .sv-legend button.sv-entry:hover{background:#548dff1f;color:inherit}
 .sv-chart .sv-entry span,.sv-chart .sv-entry b{text-overflow:ellipsis;min-width:0;overflow:hidden;white-space:nowrap}
 .sv-chart .sv-entry i{display:none}.sv-chart[data-type=bar] .sv-entry{grid-template-rows:minmax(0,1fr) 22%}
 .sv-chart[data-type=bar] i{display:block;grid-column:1/3;grid-row:2;height:100%;border-radius:8px;background:linear-gradient(to right,var(--bar) var(--amount),#8497ab26 var(--amount))}
