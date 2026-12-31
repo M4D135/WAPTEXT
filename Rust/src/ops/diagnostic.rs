@@ -53,8 +53,8 @@ fn fix_date(s: &str) -> Option<Date> {
     }
 }
 
-type Source = (&'static str, u64, &'static str);
-const UPDATE: &[Source] = &[
+pub(super) type Source = (&'static str, u64, &'static str);
+pub(super) const UPDATE: &[Source] = &[
     (
         "Microsoft-Windows-WindowsUpdateClient",
         19,
@@ -66,7 +66,7 @@ const UPDATE: &[Source] = &[
         "Échec installation",
     ),
 ];
-const SYSTEM: &[Source] = &[
+pub(super) const SYSTEM: &[Source] = &[
     (
         "Microsoft-Windows-Kernel-Power",
         41,
@@ -80,23 +80,30 @@ const SYSTEM: &[Source] = &[
     ),
     ("User32", 1074, "Arrêt ou redémarrage demandé"),
 ];
-const APP: &[Source] = &[
+pub(super) const APP: &[Source] = &[
     ("Application Error", 1000, "Plantage applicatif"),
     ("Application Hang", 1002, "Application bloquée"),
 ];
 
+/// Événements d’un journal depuis `start`, limités aux sources écrites ici.
+pub(super) fn journal(log: &str, fields: &str, start: OffsetDateTime, sources: &[Source]) -> String {
+    let filter: Vec<_> = sources
+        .iter()
+        .map(|(src, code, _)| format!("(SourceName='{src}' AND EventCode={code})"))
+        .collect();
+    format!(
+        "SELECT TimeGenerated,EventCode,SourceName{fields} FROM Win32_NTLogEvent WHERE Logfile='{log}' AND TimeGenerated >= '{:04}{:02}{:02}{:02}{:02}{:02}.000000+000' AND ({})",
+        start.year(), start.month() as u8, start.day(), start.hour(), start.minute(), start.second(), filter.join(" OR ")
+    )
+}
+/// Une ligne reconnue par sa source et son numéro. Le même numéro sert à plusieurs programmes.
+pub(super) fn known_event(r: &Row, sources: &[Source]) -> Option<(OffsetDateTime, Source)> {
+    let source = sources.iter().find(|(source, id, _)| r.is("SourceName", source) && r.num("EventCode") == Some(*id))?;
+    Some((r.time("TimeGenerated")?, *source))
+}
 fn events(c: &dyn Cim, updates: bool, out: &mut Vec<String>) {
     let now = OffsetDateTime::now_utc();
     let start = now - time::Duration::days(7);
-    let when = format!(
-        "{:04}{:02}{:02}{:02}{:02}{:02}.000000+000",
-        start.year(),
-        start.month() as u8,
-        start.day(),
-        start.hour(),
-        start.minute(),
-        start.second()
-    );
     let logs: &[(&str, &[Source])] = if updates {
         &[("System", UPDATE)]
     } else {
@@ -106,13 +113,7 @@ fn events(c: &dyn Cim, updates: bool, out: &mut Vec<String>) {
     let mut missing = false;
     out.push("Événements ciblés sur 7 jours  ·  20 plus récents parmi les résultats".into());
     for &(log, sources) in logs {
-        let filter = sources
-            .iter()
-            .map(|(src, code, _)| format!("(SourceName='{src}' AND EventCode={code})"))
-            .collect::<Vec<_>>()
-            .join(" OR ");
-        let query=format!("SELECT TimeGenerated,EventCode,SourceName FROM Win32_NTLogEvent WHERE Logfile='{log}' AND TimeGenerated >= '{when}' AND ({filter})");
-        let Ok(rows) = c.query(&query, 201) else {
+        let Ok(rows) = c.query(&journal(log, "", start, sources), 201) else {
             missing = true;
             out.push(format!(
                 "Lecture impossible ou incomplète du journal {log}."
@@ -125,15 +126,8 @@ fn events(c: &dyn Cim, updates: bool, out: &mut Vec<String>) {
             ))
         }
         for item in rows.iter().take(200) {
-            if let Some(t) = item
-                .time("TimeGenerated")
-                .filter(|&t| t >= start && t <= now)
-            {
-                if let Some(&(_, code, label)) = sources.iter().find(|(source, id, _)| {
-                    item.is("SourceName", source) && item.num("EventCode") == Some(*id)
-                }) {
-                    entries.push((t, code, label))
-                }
+            if let Some((t, (_, code, label))) = known_event(item, sources).filter(|(t, _)| *t >= start && *t <= now) {
+                entries.push((t, code, label))
             }
         }
     }

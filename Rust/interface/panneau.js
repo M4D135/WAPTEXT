@@ -137,6 +137,6 @@
   if(reason){b.disabled=true;b.title=b.dataset.why=reason}
   return b
  }
- window.wxPanneau=Object.freeze({add,open,deck,settle(f){settled=f;refresh()},facts,list,write,root,panels:()=>panels.map(p=>p.id)});
+ window.wxPanneau=Object.freeze({add,open,deck,settle(f){settled=f;refresh()},facts,list,write,root,panels:()=>panels.filter(usable).map(p=>p.id)});
  moved()
 })();

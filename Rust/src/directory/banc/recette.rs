@@ -19,6 +19,7 @@ mod pannes;
 mod privileges;
 mod retrait;
 mod sauvegardes;
+mod strategies;
 mod voies;
 
 /// Constat indépendant de la console.

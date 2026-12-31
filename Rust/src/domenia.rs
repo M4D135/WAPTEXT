@@ -23,6 +23,7 @@ mod selection;
 mod timing;
 mod tree;
 mod workspace;
+pub(crate) use policy::gaps;
 pub(crate) use relations::account;
 use relations::{Index, Link};
 

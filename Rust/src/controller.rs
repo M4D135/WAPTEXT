@@ -317,6 +317,20 @@ impl<'a> Controller<'a> {
         let found = self.seated.iter().find(|(host, _)| host.eq_ignore_ascii_case(name));
         found.map_or("Les sessions ouvertes n’ont pas été lues.", |(_, text)| text).to_owned()
     }
+    /// Liens de l’annuaire en face des stratégies lues sur le poste. Un refus se dit : ce n’est pas « aucun lien ».
+    fn links(&self, name: &str, read: &Value, stop: &(dyn Fn() -> bool + Sync)) -> Value {
+        if self.off("adPolicy") || self.off("Annuaire") {
+            return json!({"unavailable":"Lecture coupée dans Fonctionnalités."});
+        }
+        match self.directory.machine_policy(name, stop) {
+            Ok(v) => {
+                let mut out = crate::domenia::gaps(read, &v["gpo"]);
+                out["at"] = json!(ops::stamp(time::OffsetDateTime::now_utc()));
+                out
+            }
+            Err(e) => json!({"unavailable":e}),
+        }
+    }
     /// Garder la dernière lecture des sessions. Un geste qui en ferme la périme.
     fn seat(&mut self, action: &str, host: &str, data: &Value) {
         if !matches!(action, "Sessions" | "CloseSession" | "Restart") {
@@ -1120,7 +1134,7 @@ impl<'a> Controller<'a> {
                     v["target"] = json!(pc);
                     local
                 };
-                let data = self.directory.support(v, local, stop, progress)?;
+                let mut data = self.directory.support(v, local, stop, progress)?;
                 if action == "Fleet" {
                     self.fleet = data["rows"].as_array().cloned().unwrap_or_default();
                 }
@@ -1128,6 +1142,9 @@ impl<'a> Controller<'a> {
                     self.directory.clear_plans()
                 }
                 self.seat(action, string(&v["target"]), &data);
+                if action == "Policies" {
+                    data["links"] = self.links(string(&v["target"]), &data, stop);
+                }
                 Ok(data)
             }
             _ => Err("Commande indisponible.".into()),

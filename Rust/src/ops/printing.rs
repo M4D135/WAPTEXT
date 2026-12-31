@@ -52,7 +52,7 @@ impl Job {
         let count = |key| self.row.num(key).filter(|n| *n > 0);
         json!({"key":self.key(),"id":self.id,"printer":safe(&self.printer),"owner":self.row.text("Owner"),
             "state":state.map_or("En attente",|s|s.1),"stuck":state.is_some_and(|s|s.2),
-            "sent":sent.map(stamp),"minutes":minutes,"pages":count("TotalPages"),"printed":count("PagesPrinted"),"size":count("Size")})
+            "sent":sent.map(stamp),"minutes":minutes,"pages":count("TotalPages"),"printed":self.row.num("PagesPrinted"),"size":count("Size")})
     }
 }
 fn jobs(c: &dyn Cim) -> Res<(Vec<Job>, usize)> {

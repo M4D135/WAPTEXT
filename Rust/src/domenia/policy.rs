@@ -178,6 +178,56 @@ fn status(item: &Value, level: &Value, depth: usize) -> Status {
     }
 }
 
+/// Stratégies traitées par un poste, face aux liens lus pour ses unités. Un écart reste à vérifier :
+/// le domaine, le site et les filtres de sécurité ne sont pas lus ici.
+pub(crate) fn gaps(read: &Value, links: &Value) -> Value {
+    let rows = |key: &str| read[key].as_array().map_or(&[][..], Vec::as_slice);
+    if read["processed"].is_null() && rows("applied").is_empty() && rows("skipped").is_empty() {
+        return json!({"unavailable":"Le poste ne garde la trace d’aucun traitement. Il n’y a rien à comparer."});
+    }
+    let mut partial = !links.is_object() || links["limited"] == true || read["truncated"] == true;
+    let mut found: Vec<(&Value, Status)> = Vec::new();
+    for (depth, level) in std::iter::once(links).chain(links["parents"].as_array().into_iter().flatten()).enumerate() {
+        partial |= level["unavailable"] == true || level["partial"] == true || !level["entries"].is_array();
+        found.extend(level["entries"].as_array().into_iter().flatten().map(|item| (item, status(item, level, depth))));
+    }
+    // Un héritage non confirmé reste possible : seul un lien bloqué ou désactivé n’est pas attendu.
+    let expected = |s: Status| !matches!(s, Status::Blocked | Status::Disabled);
+    let link = |id: &str| {
+        let own = || found.iter().filter(|(x, _)| field(x, "id").eq_ignore_ascii_case(id)).map(|(_, s)| *s);
+        own().find(|s| expected(*s)).or_else(|| own().next())
+    };
+    let (mut out, mut known) = (Vec::new(), BTreeSet::new());
+    for (list, applied) in [("applied", true), ("skipped", false)] {
+        for p in rows(list) {
+            // La stratégie locale du poste n’a pas de lien dans l’annuaire.
+            let Some(id) = p["guid"].as_str() else { continue };
+            known.insert(id.to_lowercase());
+            let seen = link(id);
+            let note = match (applied, seen.map(expected)) {
+                (true, Some(true)) => "",
+                (true, Some(false)) => "Appliquée, alors que ce lien n’est pas actif.",
+                (true, None) => "Aucun lien dans les unités lues. Elle peut venir du domaine ou du site.",
+                (false, Some(true)) => "Liée, mais écartée par le poste.",
+                (false, _) => continue,
+            };
+            out.push(json!({"name":p["name"],"applied":applied,"link":seen.map(Status::label),"gap":!note.is_empty(),"note":note}));
+        }
+    }
+    // Une lecture coupée ne prouve pas l’absence d’une stratégie.
+    for (item, s) in found.iter().filter(|_| read["truncated"] != true) {
+        if expected(*s) && known.insert(field(item, "id").to_lowercase()) {
+            let note = if matches!(s, Status::Unknown) {
+                "Liée plus haut, héritage non confirmé. Absente du dernier traitement."
+            } else {
+                "Liée, mais absente du dernier traitement."
+            };
+            out.push(json!({"name":item["label"].as_str().unwrap_or("Nom non lu"),"applied":false,"link":s.label(),"gap":true,"note":note}));
+        }
+    }
+    json!({"partial":partial,"rows":out})
+}
+
 fn coverage(out: &mut String, links: &Value) {
     if !links.is_object() {
         return;
@@ -274,6 +324,36 @@ fn show_links(out: &mut String, links: &Value, ancestor: bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn un_ecart_entre_le_poste_et_l_annuaire_reste_a_verifier() {
+        let link = |id: &str, enabled: bool, enforced: bool| json!({"id":id,"label":format!("Lien {id}"),"enabled":enabled,"enforced":enforced});
+        let links = json!({"entries":[link("a1", true, false), link("a2", false, false)],"partial":false,"inherit":null,"limited":false,"parents":[
+            {"passes":null,"entries":[link("b1", true, false), link("b2", true, true), link("b3", true, false)]},
+            {"passes":false,"entries":[link("c1", true, false), link("c2", true, false)]}]});
+        let read = json!({"processed":"30/12/2026 08:00","truncated":false,
+            "applied":[{"guid":"A1","name":"Une"},{"guid":"a2","name":"Deux"},{"guid":"b1","name":"Trois"},{"guid":"zz","name":"Domaine"},{"guid":null,"name":"Stratégie locale du poste"}],
+            "skipped":[{"guid":"b2","name":"Quatre","why":"filtre"},{"guid":"c1","name":"Cinq","why":"?"}]});
+        let out = gaps(&read, &links);
+        let rows: Vec<_> = out["rows"].as_array().unwrap().iter().map(|r| (r["name"].as_str().unwrap(), r["gap"] == true, r["note"].as_str().unwrap())).collect();
+        assert_eq!(rows, [
+            ("Une", false, ""),
+            ("Deux", true, "Appliquée, alors que ce lien n’est pas actif."),
+            // Le poste prouve l’héritage que l’annuaire n’a pas confirmé.
+            ("Trois", false, ""),
+            ("Domaine", true, "Aucun lien dans les unités lues. Elle peut venir du domaine ou du site."),
+            ("Quatre", true, "Liée, mais écartée par le poste."),
+            ("Lien b3", true, "Liée plus haut, héritage non confirmé. Absente du dernier traitement."),
+        ]);
+        assert_eq!(out["partial"], false);
+        // Une unité refusée ou une liste coupée rend la comparaison partielle, sans annoncer d’absence.
+        let mut cut = read.clone();
+        cut["truncated"] = json!(true);
+        let out = gaps(&cut, &links);
+        assert_eq!((&out["partial"], out["rows"].as_array().unwrap().len()), (&json!(true), 5));
+        assert_eq!(gaps(&read, &json!({"entries":[],"partial":false,"limited":false,"parents":[{"unavailable":true}]}))["partial"], true);
+        // Sans aucune trace de traitement, rien ne se compare : tout paraîtrait en écart.
+        assert!(gaps(&json!({"processed":null,"applied":[],"skipped":[]}), &links)["unavailable"].is_string());
+    }
     #[test]
     fn computer_shows_only_group_policy_with_partial_and_unreadable_levels() {
         let mut row = json!({"id":"poste","kind":"computer","account":"Poste$","flags":4096,

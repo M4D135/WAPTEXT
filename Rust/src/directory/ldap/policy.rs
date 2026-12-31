@@ -174,6 +174,22 @@ fn gpos(session: &Session, unit: &str, check: &Check) -> Data {
     Ok(json!({"entries":entries,"partial":partial,"inherit":inherit}))
 }
 
+/// Même lecture depuis un nom de poste. L’ordinateur est relu ensuite avec la même identité.
+pub(in crate::directory) fn machine(name: &str, stop: &(dyn Fn() -> bool + Sync)) -> Data {
+    let check = || if stop() { Err(browse::CANCELLED.into()) } else { Ok(()) };
+    check()?;
+    let session = Session::open()?;
+    let found = session.machine(name)?;
+    found.check_read(name)?;
+    let kind = browse::Kind::Computer;
+    let id = browse::guid(found.guid);
+    let (title, account) = one(&session, &found.dn, kind.filter(), &["distinguishedName", "name", "sAMAccountName"], &check, |e| {
+        Ok((e.get("name")?, e.get("sAMAccountName")?))
+    })?;
+    drop(session);
+    read(&Target { id: &id, kind, dn: &found.dn, name: &title, account: &account }, stop)
+}
+
 pub(in crate::directory) fn read(t: &Target<'_>, stop: &(dyn Fn() -> bool + Sync)) -> Data {
     let started = Instant::now();
     let check = || -> Result<()> {

@@ -21,7 +21,11 @@ const SERVICES=[{name:'Spooler',age:3},{name:'W32Time',age:null,why:'Ce service 
  try{
   const t=await start(browser,{viewport:{width:1366,height:768},clock:true}),{page}=t;
   const settle=()=>page.clock.runFor(120),card=q=>t.text('#pn-essai '+q);
-  // Sans geste déclaré, ni onglet ni entrée de menu.
+  // Les panneaux livrés s’effacent : la suite essaie le cadre avec ses propres gestes.
+  await page.evaluate(()=>{const ids=wxPanneau.panels(),keys=wxGestes.all().filter(g=>g.on==='host'&&ids.includes(g.id)).flatMap(g=>g.features).filter(k=>k!=='Toolbox');
+   window.dispatchEvent(new CustomEvent('wxPrefs',{detail:{disabled:[...new Set(keys)]}}))});
+  await settle();
+  // Sans geste utilisable, ni onglet ni entrée de menu.
   await page.evaluate(()=>show('Toolbox'));
   assert.equal(await page.isVisible('#at-poste-tab'),false);
   assert.equal(await page.evaluate(()=>wxGestes.of('host',{name:'X'}).some(g=>g.id==='panels')),false);
@@ -29,7 +33,7 @@ const SERVICES=[{name:'Spooler',age:3},{name:'W32Time',age:null,why:'Ce service 
   assert.equal(await page.isVisible('#at-poste-tab'),true);
   await page.focus('#at-diagnostic-tab');await page.keyboard.press('ArrowRight');
   assert.equal(await page.getAttribute('#at-poste-tab','aria-selected'),'true');
-  assert.deepEqual(await page.locator('.pn-grid button').allInnerTexts(),['Services Windows','Sessions ouvertes']);
+  assert.deepEqual(await page.locator('.pn-grid button:visible').allInnerTexts(),['Services Windows','Sessions ouvertes']);
 
   // Sans poste, rien ne part.
   await t.click('[data-panneau=essai]');await settle();
