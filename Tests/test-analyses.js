@@ -17,6 +17,7 @@ assert.deepEqual([names(r.late),names(r.same),names(r.newer),names(r.unknown),r.
 assert.deepEqual(r.versions.map(v=>[v.version,names(v.rows)]),[['2.7.0.1','C'],['2.6.1.17765','B'],['2.6.1.9','AF'],['2.6','G']]);
 r=agents(rows,'inconnue');assert.deepEqual([r.reference,r.late.length,r.same.length,r.newer.length],['',0,0,0]);
 assert.equal(names(agents([row('A',{version:'2.6.0.0'})],'2.6').same),'A');
+r=agents([row('A',{version:'2.6.1.17705'}),row('B',{version:'2.6.2.1'}),row('C',{version:'2.5.5.9'})],'2.6.1');assert.deepEqual([names(r.same),names(r.newer),names(r.late)],['A','B','C'],'Une référence sans numéro de build ne rend personne « plus récent »');
 
 // Silencieux : l’effectif et les inconnus restent visibles, un contact futur n’est pas silencieux.
 rows=[row('A',{contact:NOW-30*DAY}),row('B',{contact:NOW-30*DAY-1}),row('C',{contact:null}),row('D',{site:'Brest',contact:NOW-90*DAY}),row('E',{site:'Brest',contact:NOW-40*DAY}),row('F',{site:'',contact:NOW-900*DAY}),row('G',{site:'',contact:NOW-900*DAY}),row('H',{site:'',contact:NOW-900*DAY}),row('I',{site:'Agen',contact:NOW+DAY})];

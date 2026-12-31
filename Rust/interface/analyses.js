@@ -25,7 +25,8 @@
    const v=parse(r.version);
    if(!v){out.unknown.push(r);continue}
    push(seen,clean(r.version),r);
-   if(ref){const d=order(v,ref);out[d<0?'late':d?'newer':'same'].push(r)}
+   // Le serveur 2.6.1 répond « 2.6.1 », ses agents « 2.6.1.17705 » : seule la partie donnée se compare.
+   if(ref){const d=order(v.slice(0,ref.length),ref);out[d<0?'late':d?'newer':'same'].push(r)}
   }
   out.versions=[...seen].map(([version,list])=>({version,rows:list})).sort((a,b)=>order(parse(b.version),parse(a.version)));
   return out
