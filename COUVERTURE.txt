@@ -142,7 +142,7 @@ Personnalisation et visibilité des accès                       | Disponible
   affichés séparément. Les délégations réelles restent à contrôler.
 
 Console et suivi des opérations                                 | Partiel
-  Le menu regroupe 35 vues en 31 entrées et huit rubriques. Les modes
+  Le menu regroupe 37 vues en 31 entrées et huit rubriques. Les modes
   de renommage et de maintenance partagent leur sélecteur. Les campagnes
   traitent plusieurs paquets avec confirmation et relecture par étape.
   Le suivi des files, les extraits de journaux et les rapports dépendent

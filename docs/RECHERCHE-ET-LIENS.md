@@ -1,6 +1,6 @@
-# Prise d’appel, Ctrl + K et liens
+# Ctrl + K, compte verrouillé et liens
 
-Une personne appelle : ce guide va de son nom à son poste, puis au geste utile. Le détail d’un poste est décrit dans [Fiche du poste](FICHE-DU-POSTE.md).
+Trouver un poste, un compte, un groupe ou un paquet, ouvrir le bon geste, puis transmettre la cible à un collègue. Le détail d’un poste est décrit dans [Fiche du poste](FICHE-DU-POSTE.md).
 
 ## Du compte verrouillé au poste fautif
 
@@ -12,26 +12,6 @@ Dans l’explorateur AD, ouvrez la fiche d’un compte verrouillé. Sous ses inf
 - la session ouverte par ce compte sur ce poste, si WAPT l’a relevée, avec la date du relevé, et les autres postes où il en a une.
 
 Un nom porté par deux postes du relevé se dit, et aucun ne s’ouvre. Un poste absent du relevé garde son nom, sans bouton. **Déverrouiller le compte utilisateur** suit la synthèse, avec sa confirmation. **Vérifier la dernière connexion** vient juste après et donne la date de chaque contrôleur.
-
-## Prise d’appel
-
-Première entrée du groupe **Parc**. Un seul champ : un nom, un identifiant, un téléphone, une adresse e-mail ou un poste.
-
-1. Pendant la frappe, la liste montre les postes du relevé déjà chargé. **Entrée** cherche aussi dans l’annuaire. Une adresse IP, une adresse MAC ou un UUID ne se cherche que dans le parc.
-2. Un identifiant ou un nom de poste exact ouvre sa fiche, même s’il figure aussi dans beaucoup d’autres noms. Plusieurs réponses : la liste, sans choisir. Aucune : les noms proches, sans choisir non plus.
-3. À gauche, la personne : état, verrouillage, âge du mot de passe et échéance, fin du compte, dernière connexion, groupes directs. Un compte verrouillé lit ses verrouillages tout seul.
-4. À droite, ses postes : contact, connexion, erreurs, tâches, paquets à installer. Le poste appelant s’ajoute, marqué **Poste appelant**. Les erreurs et la file se lisent seules sur trois postes au plus, le poste appelant d’abord. Pour les suivants, cliquez sur **Lire les erreurs et la file**.
-5. Sous chaque bloc, les gestes : déverrouiller, réinitialiser, contrôler le réseau, débloquer, file et journaux. **Autres gestes** ouvre le même menu que le clic droit.
-
-Chaque bloc se lit à son rythme et dit son heure de lecture. Un refus reste dans son bloc, avec **Réessayer**, et les autres continuent. Au clavier, une annulation ou une lecture vous laisse sur le même bouton. Déverrouiller ou réinitialiser relit d’abord le compte, puis ouvre la confirmation habituelle. L’écran ne change pas et la fiche se relit après l’action. Le diagnostic reste affiché, pour la note.
-
-Quand le parc s’actualise, l’appel reste ouvert. La fiche et les postes se relisent, à votre retour si vous êtes sur un autre écran. Le journal ne se relit que si le compte s’est verrouillé de nouveau. **Relire** redemande tout.
-
-Un poste dont l’UUID manque ou se retrouve sur deux fiches ne montre ni erreurs ni file : elles viendraient peut-être d’une autre fiche. La console le dit.
-
-**Note pour le ticket**, en bas, reprend ce qui a été lu. Le nom, le téléphone, l’adresse e-mail et les noms de postes n’y entrent que si vous cochez leur case. Rien n’est envoyé : vous copiez l’aperçu.
-
-**Nouvel appel** vide l’écran. La déconnexion aussi. **Masquer** efface la note préparée.
 
 ## Ctrl + K
 
@@ -52,7 +32,7 @@ Un poste dont l’UUID manque ou se retrouve sur deux fiches ne montre ni erreur
 
 ## Copier le lien
 
-- **Un poste** : clic droit dans Postes, **Autres gestes** dans la prise d’appel ou Tab dans Ctrl + K, puis **Copier le lien**.
+- **Un poste** : clic droit dans Postes ou Tab dans Ctrl + K, puis **Copier le lien**.
 - **Une recherche** : le bouton **Copier le lien** à côté de **Effacer** dans Postes. Le lien reprend le texte et les menus placés à côté. Les filtres de colonne et le groupe ouvert ne passent pas, et la console le dit.
 - **Une fiche AD** : le bouton **Copier le lien** en tête de la fiche d’un compte, d’un groupe ou d’un ordinateur.
 
@@ -77,9 +57,8 @@ Réglages → Fonctionnalités :
 
 | Fonction | Ce qu’elle coupe |
 | --- | --- |
-| Prise d’appel | La vue, ses lectures et le geste « Prise d’appel » |
 | Diagnostic des verrouillages | La lecture des journaux, partout |
-| Comptes et groupes de l’annuaire dans Ctrl + K | La recherche dans l’annuaire depuis Ctrl + K |
+| Comptes et groupes de l’annuaire dans Ctrl + K | La recherche dans l’annuaire depuis Ctrl + K. Elle s’arrête aussi avec la vue Explorateur AD |
 | Verbes et gestes dans Ctrl + K | Les verbes et Tab |
 | Postes ouverts et recherches récentes dans Ctrl + K | La mémoire de la session |
 | Liens vers un poste, une recherche ou une fiche | Le bouton, le geste, la commande `open` avec une cible et l’argument `--open` |
@@ -93,16 +72,15 @@ Rust refuse aussi ces demandes, d’où qu’elles viennent.
 - Le poste appelant est celui que le contrôleur a noté. Un relais, un serveur ou un téléphone peut porter un autre nom.
 - La dernière connexion de la fiche est celle que l’annuaire réplique. Elle peut avoir jusqu’à quatorze jours de retard. **Dernière connexion par contrôleur** donne la date de chaque contrôleur lu, seize au plus. La plus récente est la bonne si tous ont répondu.
 - Une commande `open` ouvre une nouvelle fenêtre. Si WAPTEXT est déjà ouvert, collez plutôt le lien dans Ctrl + K.
-- Une recherche de téléphone compare les numéros écrits dans l’annuaire. Un poste interne se cherche avec ses derniers chiffres, trois au moins.
 
 ## Rejouer sans domaine
 
 ```
 cargo test --manifest-path Rust/Cargo.toml --locked
-node Tests/test-prise.js
+node Tests/test-verbes.js
 node Tests/test-rapide.js
 node Tests/test-liens.js
-WX_SCENARIO=verrouillage,appel node Tests/test-recette-ad.js
+WX_SCENARIO=verrouillage,recherche node Tests/test-recette-ad.js
 ```
 
-Les deux derniers scénarios jouent la vraie page et le vrai contrôleur Rust sur un annuaire fictif : compte verrouillé par un poste, homonyme, faute de frappe, déverrouillage confirmé puis relu.
+Les deux derniers scénarios jouent la vraie page et le vrai contrôleur Rust sur un annuaire fictif : compte verrouillé par un poste, noms voisins, faute de frappe, compte réactivé puis déverrouillé depuis Ctrl + K, avec sa confirmation.

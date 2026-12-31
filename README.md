@@ -65,7 +65,7 @@ Dans **Postes**, cliquez sur le nom d’un utilisateur pour voir les comptes sig
 
 Dans l’explorateur AD, filtrez les comptes verrouillés, les mots de passe expirés ou les comptes qui arrivent à échéance. Ouvrez deux fiches du même type pour comparer leurs groupes directs. Le suivi des opérations distingue un résultat vérifié, un échec et une réponse à contrôler.
 
-Dans la fiche du poste, **Préparer ce poste** ouvre son brouillon de renommage. Pour plusieurs postes, ouvrez **Annuaire → Renommage → Par lot** et collez un nom par ligne. Vérifiez les absents, les doublons et les propositions avant d’ajouter les fiches prêtes au lot. Chaque changement reste soumis à une vérification individuelle et à une confirmation.
+Dans la fiche du poste, **Intervenir → Préparer ce poste** ouvre son brouillon de renommage. Pour plusieurs postes, ouvrez **Annuaire → Renommage → Par lot** et collez un nom par ligne. Vérifiez les absents, les doublons et les propositions avant d’ajouter les fiches prêtes au lot. Chaque changement reste soumis à une vérification individuelle et à une confirmation.
 
 ### Choisir les outils et vérifier les droits
 

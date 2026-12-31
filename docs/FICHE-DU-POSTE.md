@@ -1,6 +1,6 @@
 # Fiche du poste, notes et remplacement
 
-Voir aussi [la prise d’appel](PRISE-D-APPEL.md), [la vue Postes](POSTES.md) et [le tableau de bord](TABLEAU-DE-BORD.md).
+Voir aussi [Ctrl + K et les liens](RECHERCHE-ET-LIENS.md), [la vue Postes](POSTES.md) et [le tableau de bord](TABLEAU-DE-BORD.md).
 
 ## Une seule fiche par poste
 

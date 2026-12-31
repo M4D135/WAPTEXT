@@ -32,7 +32,7 @@ Une seule archive réunit les programmes et le banc hors ligne. Gardez les resso
 
 SE REPÉRER DANS LE MENU
 
-Le menu donne accès à 35 vues à partir de 31 entrées réparties en huit rubriques. Le bouton à gauche du titre masque ou réaffiche le menu sans perdre la sélection. Le bouton d’information affiche l’aide de la page. Dans Postes, la recherche et le site restent visibles. « Filtres » donne accès aux six autres critères et indique combien sont actifs. Les actions de lot apparaissent à la sélection. Parc regroupe « Tableau de bord », « Supervision », « Postes » et « Sites et carte ». Déploiement réunit les lots, les actions à distance, le suivi et WADS. Analyse regroupe les contrôles du parc, les requêtes et la console. Poste Windows concerne la cible courante. Agent WAPT regroupe le service, le cache, les journaux et les outils. Annuaire, Serveur WAPT et Configuration ont chacun leur rubrique. Les flèches haut et bas changent de commande. Sur un titre, droite déplie et gauche replie. La page courante reste accessible.
+Le menu donne accès à 37 vues à partir de 31 entrées réparties en huit rubriques. Le bouton à gauche du titre masque ou réaffiche le menu sans perdre la sélection. Le bouton d’information affiche l’aide de la page. Dans Postes, la recherche et le site restent visibles. « Filtres » donne accès aux six autres critères et indique combien sont actifs. Les actions de lot apparaissent à la sélection. Parc regroupe « Tableau de bord », « Supervision », « Postes », « À traiter » et « Sites et carte ». Déploiement réunit les lots, les actions à distance, le suivi et WADS. Analyse regroupe les contrôles du parc, les requêtes et la console. Poste Windows concerne la cible courante. Agent WAPT regroupe le service, le cache, les journaux et les outils. Annuaire, Serveur WAPT et Configuration ont chacun leur rubrique. Les flèches haut et bas changent de commande. Sur un titre, droite déplie et gauche replie. La page courante reste accessible.
 
 Dans Annuaire → Renommage, choisissez « Un poste », « Par lot » ou « Rangement OU ». Dans Agent WAPT → Maintenance, passez de « Service » à « Cache » ou « Journaux ». Les flèches gauche et droite changent de mode quand le sélecteur a le focus. Début et Fin rejoignent le premier ou le dernier mode. Alt + flèche gauche revient à la vue précédente. La déconnexion efface cet historique.
 
@@ -113,6 +113,20 @@ CLIC DROIT, IMPRESSION ET RACCOURCIS
 • La touche « ? » affiche les raccourcis de l’écran. Dans un champ, elle s’écrit normalement.
 • Configuration → Réglages et transferts règle la densité, la taille du texte et le contraste. « Affichage d’origine » annule tout.
 
+FICHE DU POSTE, NOTES ET REMPLACEMENT
+
+• Le nom du poste est le titre de la page. « À regarder » liste ce qui cloche, du plus grave au moins grave, avec la source et la date. Une donnée absente s’affiche « – ».
+• « Intervenir » réunit toutes les actions du poste. Alt + flèche haut ou bas passe au poste voisin.
+• « Note et rappel… » garde un texte, une étiquette et une date sur ce PC. Parc → À traiter montre les rappels échus et les postes silencieux.
+• « Remplacer par… » compare l’ancien et le nouveau poste et ouvre chaque étape. Rien ne se copie tout seul.
+
+ALLER VITE AVEC CTRL + K
+
+• Tapez un geste et un nom : « ping PC01 », « groupes ad accueil », « déverrouiller camille ». Le geste s’ouvre sur la bonne cible, avec son aperçu et sa confirmation. Tab montre tous les gestes du résultat.
+• L’annuaire et le dépôt ne sont lus que si vous choisissez « Chercher … dans l’annuaire » ou « dans le dépôt ».
+• Dans la fiche d’un compte verrouillé, « Lire les verrouillages récents » nomme le poste d’où viennent les erreurs et l’ouvre dans WAPT.
+• « Copier le lien » donne une commande à coller dans Ctrl + K chez un collègue. Le lien ne porte ni serveur, ni compte, ni action.
+
 IMPORTER DES NOMS DANS POSTES
 
 Dans Parc → Postes, cliquez sur « Importer des noms ». Le panneau remplace l’ancienne entrée « Liste WAPT » du menu. Collez une colonne de noms, importez un fichier TXT, TSV ou CSV ou choisissez « Reprendre la sélection ». Vérifiez la colonne détectée, les doublons, les rejets et les noms ambigus ou absents. « Copier le filtre » produit une liste de la forme PC01|PC02. « Copier en colonne » reprend un nom par ligne. La conversion et la copie fonctionnent hors connexion.
@@ -149,7 +163,7 @@ En fin de plage, l’arrêt normal du service est différé si le processus loca
 
 INTERROGATION DU POSTE
 
-Dans Inventaire, l’outil affiche en priorité le relevé WAPT. « Inventaire Windows en direct » puis « Lire en direct » active uniquement sur demande les lectures WMI de l’OS, de la machine, des processeurs et des volumes. Vérifiez le compte Windows réservé aux postes distants. La cible doit être une fiche distante unique de l’inventaire courant, avec UUID et nom DNS complet. En cas de refus, la lecture serveur reste visible.
+Dans « Vue du poste » → « Matériel », l’outil affiche en priorité le relevé WAPT. « Inventaire Windows en direct » puis « Lire en direct » active uniquement sur demande les lectures WMI de l’OS, de la machine, des processeurs et des volumes. Vérifiez le compte Windows réservé aux postes distants. La cible doit être une fiche distante unique de l’inventaire courant, avec UUID et nom DNS complet. En cas de refus, la lecture serveur reste visible.
 
 CONSOLE ET BANC HORS LIGNE
 
@@ -248,10 +262,10 @@ PRENDRE EN CHARGE UN POSTE
 
 Dans « Postes », cliquez sur le nom d’une machine ou faites un clic droit sur sa ligne. Vérifiez le nom complet et la dernière communication avec l’agent. Le clic droit vise la ligne pointée. Les cases à cocher servent aux opérations par lot. Vérifiez séparément le nombre de cibles avant un déploiement.
 
-• « Vue du poste » → « Intervenir » réunit le dernier état WAPT, les raccourcis d’assistance et les identités Windows utilisées. Les boutons Utilisateur, Unité, Modèle et Site AD ouvrent les fiches partageant exactement la valeur chargée. Les compteurs incluent la fiche de départ. Le bouton renvoie dans « Postes » sans cocher de cible.
-• « Active Directory » → « Lire Active Directory » consulte l’objet ordinateur correspondant à une seule fiche WAPT distante. Les noms, l’unité, le système, l’activation du compte et la date de modification permettent de repérer des différences entre les deux sources. La modification AD ne donne pas la dernière connexion de l’utilisateur. Les libellés système peuvent varier. Le rapport d’écart n’autorise aucune écriture.
+• Dans « Résumé », « Même valeur dans Postes » ouvre les fiches qui partagent exactement l’utilisateur, l’unité, le modèle ou le site AD du poste. Les compteurs incluent la fiche de départ. Aucune cible n’est cochée.
+• « Annuaire » → « Lire Active Directory » consulte l’objet ordinateur correspondant à une seule fiche WAPT distante. Les noms, l’unité, le système, l’activation du compte et la date de modification permettent de repérer des différences entre les deux sources. La modification AD ne donne pas la dernière connexion de l’utilisateur. Les libellés système peuvent varier. Le rapport d’écart n’autorise aucune écriture.
 • Les groupes directs sont filtrables. La lecture est limitée à la première tranche de 500 entrées et à 256 Kio de noms de groupes. Une liste vide peut résulter de droits insuffisants. Les groupes imbriqués et le groupe principal ne sont pas déduits.
-• « Note de ticket » prépare un texte à relire avant copie. Le nom de la machine est facultatif. La note exclut les utilisateurs, les groupes, les adresses IP, les UUID et les chemins d’annuaire. Aucune transmission à un tiers. Conservez les informations techniques dans les outils autorisés.
+• « Ticket » prépare un texte à relire avant copie. Le nom du poste, l’utilisateur, l’adresse IP, l’UUID, l’unité et le détail du contrôle n’y entrent que si vous cochez leur case. Aucune transmission à un tiers. Conservez les informations techniques dans les outils autorisés.
 • « Serveur » → « Qualité du parc » regroupe neuf contrôles calculés sur l’inventaire visible. Examinez les doublons d’UUID, de noms courts ou DNS, les identifiants absents, les noms incohérents ou manquants, les versions d’agent absentes et les dates suspectes. Le total déduplique les fiches signalées par plusieurs contrôles. Les écarts de temps tolèrent 24 heures. Les indices ne suffisent pas à justifier une suppression.
 
 FILTRER UNE COLONNE DANS POSTES
@@ -337,7 +351,7 @@ AUTRES OUTILS DE LA VERSION 3.5-26
 
 MATÉRIEL ET LOGICIELS DÉJÀ INVENTORIÉS
 
-Dans « Vue du poste » ou « Inventaire », utilisez « WMI et DMI · WAPT ». Une seule fiche WAPT avec UUID est nécessaire. Le module interroge le serveur en lecture seule et présente les derniers relevés d’audit reconnus. Le poste peut être éteint. Filtrez par source WMI ou DMI puis cherchez, par exemple, « mémoire », « BIOS » ou « disque ». La copie porte sur la vue filtrée. Le contenu peut inclure des numéros de série ou des adresses réseau. Gardez-le dans les circuits autorisés.
+Dans « Vue du poste » → « Matériel », utilisez « WMI et DMI · WAPT ». Une seule fiche WAPT avec UUID est nécessaire. Le module interroge le serveur en lecture seule et présente les derniers relevés d’audit reconnus. Le poste peut être éteint. Filtrez par source WMI ou DMI puis cherchez, par exemple, « mémoire », « BIOS » ou « disque ». La copie porte sur la vue filtrée. Le contenu peut inclure des numéros de série ou des adresses réseau. Gardez-le dans les circuits autorisés.
 
 La lecture ne déclenche aucune requête WMI personnalisée. Les propriétés connues sont sélectionnées dans le moteur Rust. Les clés de produit, les paramètres d’authentification, les secrets des comptes, les commandes de désinstallation et les audits libres ne sont pas exposés au navigateur. Les classes et les propriétés dépendent des remontées de l’agent. Une source absente, un format non reconnu ou une réponse plafonnée peut rendre le résultat partiel. L’écran signale les limites détectées. Pour un diagnostic Windows complémentaire sur un poste joignable, ouvrez la boîte à outils puis choisissez explicitement une catégorie.
 
@@ -389,7 +403,7 @@ Dans « Postes », cochez une seule fiche. Le nom complet doit apparaître dans 
 
 Une sélection multiple ou masquée par un filtre efface la cible automatique. Les outils de lot restent séparés de la cible individuelle. Une saisie manuelle dans le bandeau remplace la cible pour les outils individuels. Vérifiez le bandeau avant de lancer une commande. Les boutons de modification locale indisponibles restent grisés.
 
-« Inventaire » lit automatiquement le dernier relevé du serveur pour l’UUID de la fiche. Le poste peut être éteint. « Actualiser depuis WAPT » relit le serveur sans lancer de collecte distante. L’arborescence permet de chercher une propriété ou une valeur. Les profils, les groupes et les administrateurs locaux correspondent aux noms remontés par l’agent. La synthèse copiable ne reprend pas ces listes. La date de contact peut être plus récente que l’inventaire. Si le serveur refuse les champs détaillés, WAPTEXT tente une lecture plus restreinte et l’indique à l’écran.
+« Vue du poste » → « Matériel » lit automatiquement le dernier relevé du serveur pour l’UUID de la fiche. Le poste peut être éteint. « Relire » relit le serveur sans lancer de collecte distante. L’arborescence permet de chercher une propriété ou une valeur. Les profils, les groupes et les administrateurs locaux correspondent aux noms remontés par l’agent. La synthèse copiable ne reprend pas ces listes. La date de contact peut être plus récente que l’inventaire. Si le serveur refuse les champs détaillés, WAPTEXT tente une lecture plus restreinte et l’indique à l’écran.
 
 Dans Agent WAPT → Maintenance, sous « Service », « Cache » et « Journaux », le premier volet utilise les informations de WAPT. Les compteurs dépendent des remontées de l’agent. La joignabilité ne prouve pas l’état du service. Le nombre de mises à jour n’indique pas le contenu du cache.
 
