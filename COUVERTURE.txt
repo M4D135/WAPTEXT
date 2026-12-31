@@ -1,4 +1,4 @@
-WAPTEXT 3.5-27 | Périmètre fonctionnel et limites
+WAPTEXT 3.5-28 | Périmètre fonctionnel et limites
 
 WAPTEXT réunit la consultation du parc WAPT, l’exploration de l’annuaire et
 la préparation des changements de nom ou d’unité. Plusieurs fonctions des
@@ -150,7 +150,7 @@ Console et suivi des opérations                                 | Partiel
   docs/SUIVI-REQUETES.md pour les limites et les preuves de recette.
 
 Configuration et distribution                                   | Disponible
-  WAPTEXT-3.5-27-Portable-x64.zip est l’unique archive de distribution.
+  WAPTEXT-3.5-28-Portable-x64.zip est l’unique archive de distribution.
   WAPTEXT.exe, waptext-cli.exe et WAPTEXT.portable sont à la racine avec
   les ressources et les licences. Banc contient les mesures et les fichiers
   Banc\Recettes\*.wx. Config contient l’atelier, sa notice et ses exemples.
@@ -531,7 +531,7 @@ Annuaire en 3.5-23
   Les propriétés modifiables et les options de sécurité restent encadrées.
   Les droits délégués doivent être vérifiés sur un domaine de recette.
 
-Annuaire en 3.5-27
+Annuaire en 3.5-28
   Un champ technique se relit sans saisie et sans préparer d’écriture. Une
   valeur absente, une valeur non accessible et un champ absent du schéma sont
   trois réponses distinctes.
