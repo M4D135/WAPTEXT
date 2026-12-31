@@ -1,6 +1,6 @@
-# Reprise de WAPTEXT 3.5-28
+# Reprise de WAPTEXT 3.5-29
 
-État du 31 décembre 2026. Repartir de la branche `dev/console-3.5` après vérification de son contenu. Le tag `v3.5-27` reste le point de comparaison de la 3.5-28. La branche principale conserve la référence 3.4-1. Les configurations privées restent hors des sources et des archives publiques. Lire [le relais](../RELAIS-CODEX.md), [la matrice](PARITE.md) et [la recette](RECETTE-WINDOWS.md).
+État du 31 décembre 2026. Repartir de la branche `dev/console-3.5` après vérification de son contenu. Le tag `v3.5-28` reste le point de comparaison de la 3.5-29. La branche principale conserve la référence 3.4-1. Les configurations privées restent hors des sources et des archives publiques. Lire [le relais](../RELAIS-CODEX.md), [la matrice](PARITE.md) et [la recette](RECETTE-WINDOWS.md).
 
 [Reprendre dans Claude Code](../RELAIS-CLAUDE-CODE.md) avec le contexte, les limites et les commandes de recette.
 
@@ -337,7 +337,7 @@ Les vues doivent continuer à utiliser les mêmes panneaux de sélection, de cam
 
 ## Livraison
 
-[Compilation Windows x64](https://github.com/M4D135/WAPTEXT/actions/runs/52998662520) du code `3ce73e2`, relue sur un [bureau Windows](https://github.com/M4D135/WAPTEXT/actions/runs/53003837625). Le seul ZIP de la distribution doit correspondre octet pour octet à celui de cette exécution. Son empreinte SHA-256 est `4b21dc3fa7fb075cb93fb6c44b172a5887bcb80e46bdf6b3ce34a7e363c8d708`. La 3.5-28 est la dernière version publique.
+[Compilation Windows x64](https://github.com/M4D135/WAPTEXT/actions/runs/53010701768) du code `a0c9730`, relue sur un [bureau Windows](https://github.com/M4D135/WAPTEXT/actions/runs/53014176312). Le seul ZIP de la distribution doit correspondre octet pour octet à celui de cette exécution. Son empreinte SHA-256 est `19626fd6543e4084903289534205d95c33694abfda734c763c792a94ad8765c4`. La 3.5-29 n’est pas encore publiée. La dernière version publique reste la 3.5-28.
 
 La console et le préparateur partagent la projection des sources de sites. Rejouer les tests des deux projets pour toute modification de cet import. Conserver les zéros initiaux des services. L’enveloppe de configuration schéma 1 est lue par projection des champs autorisés, sans authentification de son empreinte. Les tests ne doivent utiliser que des données fictives.
 
