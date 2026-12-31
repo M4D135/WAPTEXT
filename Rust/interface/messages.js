@@ -301,7 +301,7 @@
   ['#copyLaps','Consultez d’abord LAPS. La copie reste possible pendant une minute.'],
   ['#move','Vérifiez d’abord la destination.'],
   ['#rename','Vérifiez d’abord la disponibilité du nom.'],
-  ['#hostCopy,#eqResults button','Aucun résultat à copier.'],
+  ['#eqResults button,.tw-tools button','Aucun résultat à copier.'],
   ['#hostAct',HOST],['#fcTicket',()=>pc()?RECORD:HOST],
   ['#fcComputer,#fcRead,#fcCompareRead,#tkReadCard',()=>!pc()?HOST:window.wxSource.isLocal()?REMOTE:RECORD],
   ['#fcAgentUsers',()=>text('fcUserInfo')],

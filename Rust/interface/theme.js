@@ -143,7 +143,7 @@
  & #dashboard :is(.db-view button:hover,.db-version-keys button:hover,.db-version-keys [aria-pressed=true]){background:var(--wx-hover);color:var(--blue)}
  & #dashboard .db-view button:last-child:hover{background:var(--wx-red);color:var(--danger)}
  & :is(#dashboard,#machines,#queries,.pa-admin,#fleetTable,#atelier,#serverDesk) :is(td,th){background:var(--surface);border-color:var(--line)}
- & :is(#dashboard,#machines,#queries,.pa-admin,#fleetTable,#atelier,#serverDesk) th,& #pkgRows>.between:first-child{background:#223550;color:#bfd0ea}
+ & :is(#dashboard,#machines,#queries,.pa-admin,#fleetTable,#atelier,#serverDesk) th{background:#223550;color:#bfd0ea}
  & :is(#dashboard,#machines,#queries,#fleetTable) tr>:is(:first-child,:nth-child(2)){box-shadow:1px 0 var(--line)}
  & :is(#dashboard,#machines,#queries,.pa-admin,#fleetTable,#atelier,#serverDesk) tbody tr:hover td{background:#1e3553}
  & #machines tr.pc-mark td,& #machines tr.pc-mark:hover td{background:#223f65}

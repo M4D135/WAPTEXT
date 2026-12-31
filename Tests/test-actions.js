@@ -168,7 +168,7 @@ function bridge({local,remote,count}){
   await remoteRow.click({button:'right'});assert(await page.isVisible(cmd('fleet')));
   await dispatch(cmd('software'),'Api',remote,{op:'software',arg:'UUID-1'});
   assert(await page.isVisible('#hostApps'));assert.match(await page.textContent('#pkgRows'),/exemple-paquet/);
-  await click('[data-key=name].eq-sort');assert.equal(await page.locator('#pkgRows strong').first().innerText(),'Zephyr');
+  await click('#fc-softwareTable [data-column=name] .tw-sort');assert.equal(await page.locator('#pkgRows strong').first().innerText(),'Zephyr');
   await page.fill('#hostSearch','atelier 3.2');assert.equal(await page.locator('#pkgRows strong').count(),1);
   await page.fill('#hostSearch','absent-du-relevé');assert.match(await page.textContent('#pkgRows'),/Aucun résultat/);
   await page.fill('#hostSearch','editeur');assert.equal(await page.locator('#pkgRows strong').count(),1,'Recherche de logiciel sans accent');
