@@ -652,6 +652,7 @@ impl Plan {
                             ("skipped", "Arrêt avant l’envoi.")
                         } else {
                             emitted = true;
+                            crate::effects::sending();
                             match run(&self.args(config, target, true)) {
                                 Ok((ok, body)) => receipt(target, ok, &body),
                                 Err(Failure::NotStarted) => (

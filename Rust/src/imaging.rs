@@ -183,7 +183,7 @@ fn revision(items: &[&Value]) -> u64 {
 fn rows(v: Value) -> Result<Vec<Value>, String> {
     match v {
         Value::Array(a) if a.iter().all(Value::is_object) => Ok(a),
-        _ => Err("Réponse WADS incomplète. Aucun envoi autorisé.".into()),
+        _ => Err("Réponse WADS incomplète. Relisez l’état dans WADS.".into()),
     }
 }
 fn records(api: &mut Api) -> Result<Vec<Value>, String> {
@@ -578,6 +578,7 @@ impl Imaging {
                 // Une seule écriture par lot. Un incident réseau ne justifie jamais
                 // de rejouer la demande, le serveur a pu la valider avant la coupure.
                 let payload = plan.payload();
+                crate::effects::sending();
                 let ack = api(SAVE, Some(payload)).ok();
                 let after = records(&mut api)
                     .ok()

@@ -381,6 +381,7 @@ impl Permissions {
                 for key in CERT_FIELDS {
                     patch[key] = row[key].clone()
                 }
+                crate::effects::sending();
                 let ack = api(ENDPOINT, Some(json!([patch])));
                 let verified = api(ENDPOINT, None)
                     .and_then(check_accounts)

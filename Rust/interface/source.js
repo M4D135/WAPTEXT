@@ -103,7 +103,7 @@
    if(response.closed){clearSession();if(response.ok)notice('Session fermée. Vérifiez le résultat de votre dernière action.','warn')}
    if(!response.ok){
     const reason=response.error||'Opération impossible.';
-    notice(reason,'error');q.onerror?.(reason);return
+    notice(reason,'error');q.onerror?.(reason,response.effect);return
    }
    const d=response.data||{};
    // Un fichier ignoré à la lecture d’un support n’est pas un envoi incomplet.

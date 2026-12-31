@@ -179,6 +179,7 @@ pub(in crate::directory) fn run(
     cancelled(stop)?;
     let id = field(t.object, "id");
     let target = HSTRING::from(format!("<GUID={id}>").as_str());
+    crate::effects::sending();
     match unsafe { ldap_delete_sW(s.0, &target) } {
         0 if matches!(absent(&s, t, &|| Ok(())), Ok(true)) => Ok(
             json!({"verified":true,"id":id,"message":"Suppression vérifiée sur le contrôleur. Les copies locales restent historiques."}),

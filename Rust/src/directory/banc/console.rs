@@ -22,6 +22,8 @@ pub(crate) struct Console {
     numero: u64,
     /// Dernière page de l’annuaire affichée.
     pub(crate) page: String,
+    /// Ce que la dernière commande a laissé, vide si elle ne le dit pas.
+    pub(crate) effet: String,
 }
 impl Console {
     /// Une fenêtre neuve sur un domaine fictif neuf.
@@ -41,6 +43,7 @@ impl Console {
             recus,
             numero: 0,
             page: String::new(),
+            effet: String::new(),
         };
         let r = c.dire(json!({"action":"Init"}));
         assert_eq!(r["ok"], true, "{r}");
@@ -57,7 +60,12 @@ impl Console {
         }
         reponses.retain(|r| r["action"] != "Progress");
         assert_eq!(reponses.len(), 1, "une seule réponse par demande : {reponses:?}");
-        reponses.remove(0)
+        let r = reponses.remove(0);
+        self.effet = crate::string(&r["effect"]).to_owned();
+        if r["action"] == "Confirmation" {
+            annoncee(&r["data"]);
+        }
+        r
     }
     /// Envoyer sans attendre la réponse. Rend le numéro de la demande.
     pub(crate) fn envoyer(&mut self, mut message: Value) -> u64 {
@@ -244,6 +252,15 @@ impl Console {
         crate::clock::avancer(duree);
         self.hote.console().expire();
     }
+}
+/// Toute question dit ce qui va se passer, ce qui ne change pas et sa durée.
+fn annoncee(question: &Value) {
+    for liste in ["effects", "untouched"] {
+        let lignes = question[liste].as_array();
+        assert!(lignes.is_some_and(|l| !l.is_empty()), "{liste} : {question}");
+    }
+    let reste = question["expires"].as_u64().expect("durée");
+    assert!((1..=120).contains(&reste), "{question}");
 }
 /// Écritures reçues par l’annuaire depuis le dernier appel.
 pub(crate) fn ecritures() -> Vec<Value> {

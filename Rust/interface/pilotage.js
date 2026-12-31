@@ -110,8 +110,8 @@
   const g=generation;
   if(locked())return;
   if(typeof window.wxAdmin?.call!=='function'){fail('Ouvrez WAPTEXT avec le lanceur Windows.');return}
-  window.wxAdmin.call(op,params,data=>{if(g===generation)done(data)},e=>{
-   if(g===generation)fail(clean(e)||'Opération interrompue.')
+  window.wxAdmin.call(op,params,data=>{if(g===generation)done(data)},(e,effect)=>{
+   if(g===generation)fail(clean(e)||'Opération interrompue.',effect)
   })
  }
  // Seules les lignes de la page courante entrent dans le DOM.
@@ -297,6 +297,9 @@
  function syncDirect(){
   const blocked=reserved();
   preview.disabled=!directReady||blocked||!enabled(operation);
+  // Sans poste coché, l’aide commune des boutons grisés donne la cause.
+  preview.dataset.why=!enabled(operation)?'Aucune action activée dans les réglages.':blocked?'Ce paquet est dans la campagne ouverte.':
+   !selected().length?'':!capability?'Vérifiez d’abord le client WAPT.':capability.available?'Ce client WAPT ne propose pas cette action.':capabilityMsg.textContent;
   if(!enabled(operation)){explanation.textContent='Aucune action activée dans les réglages.';return}
   explanation.textContent=blocked?'Ce paquet est dans la campagne ouverte. Utilisez son étape dans le panier ou fermez la simulation.':
    'L’envoi nécessite une confirmation distincte. Un échec interrompt les demandes suivantes.'
@@ -338,8 +341,10 @@
  }
  const sentOut=data=>window.dispatchEvent(new CustomEvent('wxSent',{detail:data}));
  const dialog=identify(el('dialog','pa-admin'),'deploy-confirm');dialog.setAttribute('aria-labelledby','deploy-title');
+ dialog.setAttribute('aria-describedby','deploy-question deploy-facts');
  document.body.append(dialog);
- dialog.onclose=()=>{if(!dialog.open)dialog.replaceChildren()};
+ let delay=null;
+ dialog.onclose=()=>{if(!dialog.open){delay?.stop();delay=null;dialog.replaceChildren()}};
  // Demandes acceptées depuis l’ouverture de la page. Une reprise après un arrêt
  // les renverrait aux mêmes postes, puisque le lot garde toute la sélection.
  const accepted=new Set(),demand=(d,h)=>[d.op,norm(d.package||''),norm(h.uuid)].join('|');
@@ -361,8 +366,17 @@
   howMany.autocomplete='off';
   function valid(){return plan.count>0&&howMany.value.trim()===String(plan.count)}
   howMany.oninput=()=>{confirm.disabled=!valid()};confirm.disabled=!valid();
+  // Rust décrit l’envoi et fixe sa durée. À zéro, la fenêtre se ferme sans rien envoyer.
+  const expire=()=>{
+   const text='Confirmation expirée. Relancez la demande.';
+   dialog.close();(context?cartNotice:err).set(text,'warning');notice(text,'warn')
+  };
+  const facts=identify(box('wx-facts',...window.wxMessages.facts(plan)),'deploy-facts');facts.hidden=!facts.childElementCount;
+  delay?.stop();delay=window.wxMessages.limit(plan,expire);
   function approve(){
    if(!dialog.open||!valid())return;
+   if(delay?.over())return expire();
+   delay?.stop();
    if(window.wxFeatures?.can('deploy.'+plan.op)===false){dialog.close();return wxFeatures.deny()}
    dialog.close();
    if(serial!==planSerial||selectionKey!==signature(selected())){
@@ -374,13 +388,15 @@
    updateButtons();
    call('DeployConfirm',{token:plan.token,answer:plan.question},data=>{
     finish();renderOutcome(data,plan);if(context&&data.step)drawStep(data.step);sentOut(data)
-   },text=>{finish();err.set(text+' Vérifiez le journal WAPT avant toute relance.','warning');sentOut(null)})
+   },(text,effect)=>{
+    finish();err.set(window.wxMessages.verdict(text,effect,'Vérifiez le journal WAPT avant toute relance.'),'warning');sentOut(null)
+   })
   }
-  const review=box('stack dialog-content',title,el('p','',plan.question),
-    el('div','note warning','Envoi réel à l’agent. Vérifiez les cibles et le paquet. Arrêter le suivi ne retire pas les ordres déjà transmis.'),
+  const review=box('stack dialog-content',title,identify(el('p','',plan.question),'deploy-question'),facts,
+    ...facts.hidden?[el('div','note warning','Envoi réel à l’agent. Vérifiez les cibles et le paquet. Arrêter le suivi ne retire pas les ordres déjà transmis.')]:[],
     ...repeated(plan,context),
     disclosure('Examiner les '+fmt(plan.count)+' cibles',targetGrid(plan.targets)),verifyCount,
-    box('pa-dialog-controls',cancel,confirm));
+    box('pa-dialog-controls',...delay?[delay.node,delay.voice]:[],cancel,confirm));
   dialog.replaceChildren(review);dialog.showModal();cancel.focus()
  }
  function finish(){sending=false;running.hidden=true;stageContext=stage.textContent='';progress.value=0;updateButtons()}

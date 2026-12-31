@@ -542,7 +542,7 @@ const scenarios={
   assert.match(await preparer(),/Supprimer définitivement le compte utilisateur « Jetable Inactif »/);
   await s.vue('retrait');
   await s.banc({op:'patienter',minutes:3});
-  assert.match(await s.accepter(),/Validation expirée ou invalide/);
+  assert.match(await s.accepter(),/Confirmation expirée\. Relancez la demande\./);
   assert.deepEqual(ecarts(avant,await s.photo()),[]);assert.deepEqual(await s.ecritures(),[]);
   // Une seule fiche disparaît. Le parent et les voisins restent identiques.
   await preparer();

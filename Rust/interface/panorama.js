@@ -46,7 +46,7 @@
  '@container (max-width:1020px){.pa-panel .pa-grid:not(.uno){grid-template-columns:repeat(2,minmax(0,1fr))}}@container (max-width:680px){.pa-panel .pa-grid:not(.uno){grid-template-columns:1fr}}',
  '@media(max-width:1250px){#dashboard .db-banner{flex-wrap:wrap}#dashboard .pa-tabs button{padding:7px 8px}}@media(max-width:850px){#dashboard .pa-tabs{order:3;flex:1 0 100%}}'
  ].join('\n'));
- document.head.append(css);bar.insertBefore(tabs,refresh);grid.after(block);block.hidden=true;tabs.hidden=true;
+ document.head.append(css);bar.firstElementChild.after(tabs);grid.after(block);block.hidden=true;tabs.hidden=true;
  for(const [id,title,img] of [['charts','Graphiques','inventory'],['priority','Priorités','alert'],['changes','Évolutions','history']]){
   const b=btn(title,img,()=>{pane=pane===id?'none':id;editing=false;draw();save()},'link');b.id='pa-'+id;areas[id]=b;tabs.append(b)
  }

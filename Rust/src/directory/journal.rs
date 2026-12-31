@@ -383,6 +383,7 @@ impl Directory {
         Ok(result)
     }
     pub(super) fn recorded(&mut self, item: Value, act: impl FnOnce(&mut Self) -> Data) -> Data {
+        use crate::effects::{left, Effect};
         let op = field(&item, "operation").to_owned();
         let owner = self.journal_owner()?;
         // Inscrire l'intention AVANT l'opération. Une interruption ne vaut
@@ -407,6 +408,8 @@ impl Directory {
                 "verified"
             }
             Ok(data) if op == "Rename" && data["Confirmed"] == true => "partial",
+            // Un poste resté en place n’a pas de résultat à vérifier.
+            Err(_) if matches!(left(), Effect::None | Effect::Refused) => "refused",
             _ => "unknown",
         };
         if finish(&owner, &token, state, reply.as_ref().ok()).is_err() {

@@ -496,6 +496,7 @@ pub(super) fn add_fields(session: &Session, dn: &str, fields: &[(&str, &str)]) -
         .map(|a| a as *mut _)
         .chain([null_mut()])
         .collect();
+    crate::effects::sending();
     unsafe { ldap_add_sW(session.0, &HSTRING::from(dn), pointers.as_mut_ptr()) }
 }
 
@@ -559,6 +560,7 @@ pub(in crate::directory) fn run(plan: &Plan, stop: &(dyn Fn() -> bool + Sync)) -
         // Suppression de feuille par le seul GUID confirmé. Aucun contrôle
         // d’effacement d’arborescence et aucune modification préalable de l’ACL.
         let target = HSTRING::from(format!("<GUID={}>", plan.id).as_str());
+        crate::effects::sending();
         unsafe { ldap_delete_sW(session.0, &target) }
     };
     outcome(plan.create, status, || {

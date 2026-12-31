@@ -165,7 +165,8 @@ pub(super) const GESTES: &[Geste] = &[
     },
 ];
 
-/// Joue une panne sur chaque geste préparé dans un domaine neuf.
+/// Joue une panne sur chaque geste préparé dans un domaine neuf. L’état annoncé
+/// à la page est ajouté au résultat, vide quand la réussite est vérifiée.
 fn chaque(panne: impl Fn(&str), juger: impl Fn(&str, &Value, bool, usize)) {
     for geste in GESTES {
         let mut c = Console::ouvrir();
@@ -173,10 +174,13 @@ fn chaque(panne: impl Fn(&str), juger: impl Fn(&str, &Value, bool, usize)) {
         panne(&dn);
         ecritures();
         let avant = photographie();
-        let r = c
+        let mut r = c
             .confirmer(geste.operation)
             .unwrap_or_else(|e| json!({"verified":false,"refus":e}));
+        r["effet"] = json!(c.effet);
         let recues = ecritures();
+        // « Rien envoyé » ne s’affirme que si l’annuaire n’a rien reçu.
+        assert_eq!(c.effet == "none", recues.is_empty(), "{}", geste.operation);
         juger(geste.operation, &r, photographie() == avant, recues.len());
     }
 }
@@ -187,6 +191,7 @@ fn sans_panne_chaque_geste_aboutit_en_un_seul_envoi() {
         |_| (),
         |op, r, intact, envois| {
             assert_eq!(r["verified"], true, "{op}");
+            assert_eq!(r["effet"], "", "{op}");
             assert!(!intact, "{op}");
             assert_eq!(envois, 1, "{op}");
         },
@@ -200,6 +205,7 @@ fn un_refus_du_serveur_ne_modifie_rien_et_n_est_pas_relance() {
             |_| annuaire::avec(|a| a.pannes.push_back(Panne::Refus(code))),
             |op, r, intact, envois| {
                 assert_eq!(r["verified"], false, "{op}");
+                assert_eq!(r["effet"], "refused", "{op}");
                 assert!(intact, "{op}");
                 assert_eq!(envois, 1, "{op}");
             },
@@ -213,6 +219,7 @@ fn une_reponse_perdue_n_est_ni_annoncee_reussie_ni_relancee() {
         |_| annuaire::avec(|a| a.pannes.push_back(Panne::ReponsePerdue(81))),
         |op, r, intact, envois| {
             assert_eq!(r["verified"], false, "{op}");
+            assert_eq!(r["effet"], "uncertain", "{op}");
             assert!(!intact, "{op}");
             assert_eq!(envois, 1, "{op}");
         },
@@ -283,6 +290,7 @@ fn un_accord_refuse_ou_tardif_n_envoie_rien() {
                 c.repondre(&question, tardif, &saisie).is_err(),
                 "{op} {tardif}"
             );
+            assert_eq!(c.effet, "none", "{op} {tardif}");
             assert_eq!(photographie(), avant, "{op} {tardif}");
             assert!(ecritures().is_empty(), "{op} {tardif}");
             // Un aperçu périmé est à refaire. Les gestes sans aperçu reposent
@@ -306,10 +314,86 @@ fn un_apercu_ne_passe_jamais_d_un_compte_a_l_autre() {
         let question = c.demander(json!({"op":op})).unwrap();
         let r = c.dire(json!({"action":"UseAccount","id":""}));
         assert_eq!(r["ok"], false, "{op}");
+        assert_eq!(c.effet, "", "{op}");
+        // Une seconde écriture attend elle aussi, sans rien envoyer.
+        let r = c.dire(json!({"action":"Restart","target":POSTE,"follow":false}));
+        assert_eq!((&r["ok"], &r["effect"]), (&json!(false), &json!("none")), "{op}");
         assert!(c.repondre(&question, false, "").is_err());
         c.compte(DELEGUE);
         assert!(c.demander(json!({"op":op})).is_err(), "{op}");
+        assert_eq!(c.effet, "none", "{op}");
         assert_eq!(photographie(), avant, "{op}");
         assert!(ecritures().is_empty(), "{op}");
     }
+}
+
+#[test]
+fn la_duree_affichee_ne_depasse_jamais_celle_de_l_apercu() {
+    for geste in GESTES {
+        let op = geste.operation;
+        let mut c = Console::ouvrir();
+        (geste.preparer)(&mut c);
+        c.patienter(Duration::from_secs(50));
+        let reste = c.demander(json!({"op":op})).unwrap()["expires"].as_u64();
+        // Les gestes sans aperçu ne dépendent que de leur question.
+        let direct = ["accountEnable", "accountUnlock", "groupAdd", "groupRemove"].contains(&op);
+        let attendu = if direct { 110..=120 } else { 60..=70 };
+        assert!(attendu.contains(&reste.unwrap()), "{op} : {reste:?}");
+    }
+}
+
+/// Un poste rangé dans son unité, à déplacer vers celle d’un autre site.
+const POSTE: &str = "P990001AA123001";
+fn prevoir(c: &mut Console) {
+    let r = c.dire(json!({"action":"FindOU","target":POSTE,"site":"BB"}));
+    assert_eq!(r["ok"], true, "{r}");
+}
+fn deplacer(c: &mut Console) -> Value {
+    let question = c.dire(json!({"action":"Move","target":POSTE}));
+    assert_eq!(question["action"], "Confirmation", "{question}");
+    c.dire(json!({"action":"Decision","token":question["data"]["token"],"approved":true}))
+}
+/// Reçus du suivi local, tels que l’écran les affiche.
+fn recu(c: &mut Console) -> String {
+    c.voir(json!({"op":"records"}));
+    c.texte()
+}
+const REFUSE: &str = "Opération refusée ou interrompue avant modification";
+
+#[test]
+fn le_deplacement_d_un_poste_dit_ce_qui_est_parti() {
+    let sites = "OU=SITES,OU=WINDOWS 11,OU=Postes";
+    let depart = sous(&format!("CN={POSTE},OU=990_AA,{sites}"));
+    let arrivee = sous(&format!("CN={POSTE},OU=990_BB,{sites}"));
+    let la = |dn: &str| annuaire::avec(|a| a.trouver(dn)).is_some();
+    for (panne, effet, envois, bouge, constat) in [
+        (None, "", 1, true, "Vérifié après écriture"),
+        (Some(Panne::Refus(50)), "refused", 1, false, REFUSE),
+        (Some(Panne::Refus(53)), "refused", 1, false, REFUSE),
+        (Some(Panne::ReponsePerdue(81)), "uncertain", 1, true, "Résultat à contrôler"),
+        (Some(Panne::ReponsePerdue(3)), "uncertain", 1, true, "Résultat à contrôler"),
+    ] {
+        let mut c = Console::ouvrir();
+        prevoir(&mut c);
+        ecritures();
+        let nom = format!("{effet} {envois}");
+        annuaire::avec(|a| a.pannes.extend(panne));
+        let r = deplacer(&mut c);
+        assert_eq!(r["effect"].as_str().unwrap_or_default(), effet, "{r}");
+        assert_eq!(r["ok"], effet.is_empty(), "{r}");
+        assert_eq!(ecritures().len(), envois, "{nom}");
+        assert_eq!((la(&depart), la(&arrivee)), (!bouge, bouge), "{nom}");
+        let texte = recu(&mut c);
+        assert!(texte.contains(constat), "{nom} : {texte}");
+    }
+    // Un verrou tenu par une autre fenêtre arrête la demande avant tout envoi.
+    let mut c = Console::ouvrir();
+    prevoir(&mut c);
+    ecritures();
+    system::occuper("Move", true);
+    let r = deplacer(&mut c);
+    system::occuper("Move", false);
+    assert_eq!(r["effect"], "none", "{r}");
+    assert!(ecritures().is_empty() && la(&depart));
+    assert!(recu(&mut c).contains(REFUSE));
 }

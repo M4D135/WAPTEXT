@@ -11,16 +11,26 @@ pub(super) fn agent(c: &dyn Cim) -> Res<Option<Row>> {
 }
 
 fn change(c: &dyn Cim, start: bool) -> Res<()> {
-    let expected = if start { "Running" } else { "Stopped" };
+    let (expected, verb) = if start {
+        ("Running", "Démarrage")
+    } else {
+        ("Stopped", "Arrêt")
+    };
     let code = c.invoke(if start { Method::Start } else { Method::Stop })?;
     if code != 0 && !(start && code == 10 || !start && code == 6) {
+        // Seuls ces trois codes prouvent que le service n’a pas changé d’état.
+        // https://learn.microsoft.com/windows/win32/cimwin32prov/startservice-method-in-class-win32-service
         let reason = match code {
             2 => "Accès refusé.",
             3 => "Des services dépendent encore de waptservice.",
-            7 => "Délai dépassé.",
             14 => "Service désactivé.",
-            _ => "Vérifiez les journaux du service.",
+            _ => {
+                return Err(format!(
+                    "{verb} non confirmé par Windows (code {code}). Vérifiez l’état et les journaux du service."
+                ))
+            }
         };
+        crate::effects::refused();
         return Err(format!(
             "Demande refusée par Windows (code {code}). {reason}"
         ));
@@ -36,7 +46,7 @@ fn change(c: &dyn Cim, start: bool) -> Res<()> {
         std::thread::sleep(Duration::from_secs(1))
     }
     Err(format!(
-        "État {expected} non confirmé pour waptservice. Vérifiez le poste."
+        "{verb} du service WAPT non confirmé. Vérifiez le poste."
     ))
 }
 
@@ -52,7 +62,8 @@ fn service_change(c: &dyn Cim, service: &Row, action: &str) -> Res<Value> {
         return Err("Service en transition ou suspendu. Réessayez plus tard.".into());
     }
     if running {
-        change(c, false)?
+        change(c, false)?;
+        crate::effects::confirmed();
     }
     // Ne jamais interrompre un redémarrage entre l’arrêt et la reprise.
     if let Err(e) = change(c, true) {
@@ -594,5 +605,41 @@ mod tests {
         assert!(c.0.borrow().is_empty());
         service_change(&c, &running, "RestartService").unwrap();
         assert_eq!(*c.0.borrow(), [false, true]);
+    }
+    /// Un service dont Windows rend les codes prévus, un par demande.
+    struct Codes(std::cell::RefCell<Vec<u32>>);
+    impl Cim for Codes {
+        fn query(&self, _: &str, _: usize) -> Res<Vec<Row>> {
+            Ok(vec![row(&[("Name", "waptservice"), ("State", "Stopped")])])
+        }
+        fn invoke(&self, _: Method<'_>) -> Res<u32> {
+            crate::effects::sending();
+            Ok(self.0.borrow_mut().remove(0))
+        }
+    }
+    #[test]
+    fn un_service_en_echec_dit_ce_qui_a_change() {
+        use crate::effects::{left, watch, Effect};
+        let running = row(&[("State", "Running"), ("StartMode", "Auto")]);
+        let stopped = row(&[("State", "Stopped"), ("StartMode", "Auto")]);
+        for (service, action, codes, effect, text) in [
+            // Refus certain de Windows, rien n’a bougé.
+            (&stopped, "StartService", vec![2], Effect::Refused, "Demande refusée par Windows (code 2)."),
+            (&running, "RestartService", vec![3], Effect::Refused, "Demande refusée par Windows (code 3)."),
+            (&stopped, "StartService", vec![14], Effect::Refused, "Demande refusée par Windows (code 14)."),
+            // Un délai dépassé ne prouve ni l’arrêt ni le démarrage.
+            (&stopped, "StartService", vec![7], Effect::Uncertain, "Démarrage non confirmé par Windows (code 7)."),
+            (&running, "RestartService", vec![7], Effect::Uncertain, "Arrêt non confirmé par Windows (code 7)."),
+            // Le service est arrêté et ne repart pas.
+            (&running, "RestartService", vec![0, 2], Effect::Partial, "Service arrêté, redémarrage non confirmé."),
+            (&running, "RestartService", vec![0, 7], Effect::Partial, "Service arrêté, redémarrage non confirmé."),
+        ] {
+            let c = Codes(codes.clone().into());
+            let _run = watch();
+            let error = service_change(&c, service, action).unwrap_err();
+            assert!(error.starts_with(text), "{codes:?} · {error}");
+            assert_eq!(left(), effect, "{codes:?}");
+            assert!(c.0.borrow().is_empty(), "{codes:?}");
+        }
     }
 }

@@ -107,6 +107,12 @@ fn selected(keys: &str) -> Result<Vec<&'static OptionFlag>> {
         })
         .collect()
 }
+pub(super) fn labels(keys: &str) -> Result<Vec<&'static str>> {
+    selected(keys)?
+        .iter()
+        .map(|option| Ok(option.correction?.1))
+        .collect()
+}
 pub(super) fn describe(keys: &str) -> Result<(&'static str, String)> {
     let choices = selected(keys)?;
     let mut title = "Renforcer les options du compte";

@@ -61,7 +61,7 @@ fn une_confirmation_expiree_ne_supprime_rien() {
     c.patienter(Duration::from_secs(121));
     let saisie = crate::string(&question["challenge"]).to_owned();
     let erreur = c.repondre(&question, true, &saisie).unwrap_err();
-    assert!(erreur.starts_with("Validation expirée"), "{erreur}");
+    assert_eq!(erreur, "Confirmation expirée. Relancez la demande.");
     assert!(existe(&cible));
     assert!(ecritures().is_empty());
 }

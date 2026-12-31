@@ -277,7 +277,9 @@
  const empty=node('div','db-empty');
  const foot=node('small','db-description');
  const explorer=box('card db-explorer',groupBar,filters,views,create,actions,foot,scroll,empty);
- root.append(css,banner,warning,grid,tools,explorer);
+ // Sans relevé, le bouton du bandeau passe dans la carte. Un seul bouton par geste.
+ const absent=box('card',window.wxVide.absent('Chargez le parc pour afficher ses indicateurs, ses graphiques et son inventaire.',refresh,window.wxVide.demo()));
+ root.append(css,banner,warning,absent,grid,tools,explorer);
  let snapshot=null,rows=[],filtered=[],saved=[],pendingViews=null,page=1,sortBy='name',order=1;
  let groupFilter=null,siteCount=0;
  const missing='—';
@@ -372,7 +374,7 @@
   snapshot=data;rows=data.hosts.filter(h=>h&&typeof h==='object').map(normalize);
   const stamp=clean(data.stamp);
   sub.textContent=[clean(data.server),clean(data.user),stamp&&'Actualisé le '+stamp].filter(Boolean).join(' · ')||'Données du serveur WAPT';
-  refresh.lastElementChild.textContent='Actualiser';
+  refresh.lastElementChild.textContent='Actualiser';banner.append(refresh);absent.hidden=true;
   wxUuid.banner(warning,data,'dashboard');
   grid.hidden=explorer.hidden=tools.hidden=false;versions.hidden=legend.hidden=!rows.length;
   options(site,'Tous','site');options(status,'Tous','status');options(version,'Toutes','version');
@@ -395,7 +397,7 @@
   query.value='';scope.value='all';days.value='30';
   for(const s of [site,status,version])s.replaceChildren();
   sub.textContent='Accédez aux postes visibles avec votre compte WAPT.';
-  refresh.lastElementChild.textContent='Charger le parc';
+  refresh.lastElementChild.textContent='Charger le parc';absent.querySelector('.actions').prepend(refresh);absent.hidden=false;
   warning.textContent=count.textContent=foot.textContent=versionCount.textContent='';
   warning.hidden=grid.hidden=tools.hidden=versions.hidden=explorer.hidden=true;versions.open=false;
   bands.replaceChildren();keys.replaceChildren();body.replaceChildren();
@@ -575,13 +577,26 @@
   window.wxSupervision?.refresh();
   go(1)
  }
+ // Zéro poste reçu, groupe périmé ou critères trop stricts : trois causes, trois gestes.
+ function vacancy(){
+  if(!rows.length)return window.wxVide.none();
+  if(groupFilter?.expired)return {title:'Groupe fermé après l’actualisation',image:'fleet',
+   text:'Le relevé a changé. Choisissez à nouveau un groupe dans les widgets ou revenez au parc.',
+   actions:[{label:'Voir tout le parc',image:'fleet',main:true,run:reset}]};
+  return {title:'Aucun poste ne correspond aux critères',image:'scan',
+   text:num(rows.length)+(rows.length>1?' postes sont masqués':' poste est masqué')+' par la recherche ou les filtres.',actions:[clear]}
+ }
  function go(n){
   const per=Number(size.value),pages=Math.max(1,Math.ceil(filtered.length/per));
   page=Math.max(1,Math.min(pages,Math.floor(Number(n))||1));
   pageNo.max=String(pages);pageNo.value=String(page);
   pageCount.textContent='sur '+num(pages);prev.disabled=page===1;next.disabled=page===pages;
   scroll.hidden=!filtered.length;empty.hidden=!!filtered.length;nav.hidden=!filtered.length;
-  empty.textContent=rows.length?'Aucun résultat pour ces critères.':'Aucune fiche reçue. Vérifiez le périmètre du compte WAPT.';
+  // La carte emprunte le bouton de la barre. Une fois rendu il est grisé : le focus va à la recherche.
+  const card=!filtered.length&&snapshot?vacancy():null,lent=!!card?.actions.includes(clear),focused=document.activeElement===clear;
+  clear.className=lent?'gradient':'link';
+  if(!lent&&clear.parentElement!==actions){count.after(clear);if(focused)query.focus()}
+  window.wxVide.into(empty,card);
   const fragment=document.createDocumentFragment(),cutoff=Date.now()-validDays(days.value)*86400000;
   for(const r of filtered.slice((page-1)*per,page*per)){
    const tr=node('tr');

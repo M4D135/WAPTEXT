@@ -1,6 +1,6 @@
 //! Contrôleur du poste technicien. Les commandes et les confirmations restent
 //! dans le même thread. Seules les mises à jour d'interface traversent le canal.
-use crate::{admin, diagnostics, directory, ops, prefs, string, Launch};
+use crate::{admin, diagnostics, directory, effects, ops, prefs, string, Launch};
 use serde_json::{json, Value};
 use std::path::Path;
 use std::sync::{
@@ -25,6 +25,18 @@ impl Ecran for Sender<String> {
 
 type Data = Result<Value, String>;
 const LIFE: Duration = Duration::from_secs(120);
+/// Motif fermé et message d’une confirmation sans suite. Rien n’est parti.
+type Refusal = (&'static str, &'static str);
+const MISMATCH: Refusal = (
+    "invalid",
+    "Cette confirmation ne correspond plus à la demande. Rien n’a été envoyé. Relancez la demande.",
+);
+const EXPIRED: Refusal = ("expired", "Confirmation expirée. Relancez la demande.");
+const CANCELLED: Refusal = ("cancelled", "Opération annulée. Rien n’a été envoyé.");
+const WRONG: Refusal = (
+    "invalid",
+    "Valeur de confirmation incorrecte. Rien n’a été envoyé.",
+);
 struct Pending {
     request: Value,
     recovery: Option<Value>,
@@ -54,27 +66,41 @@ impl Pending {
             created: Instant::now(),
         })
     }
-    fn decide(self, decision: &Value) -> Data {
-        if decision["token"] != self.token || self.created.elapsed() > LIFE {
-            return Err("Validation expirée ou invalide. Relancez la demande.".into());
+    fn decide(self, decision: &Value) -> Result<Value, Refusal> {
+        if decision["token"] != self.token {
+            return Err(MISMATCH);
+        }
+        if self.created.elapsed() > LIFE {
+            return Err(EXPIRED);
         }
         if decision["approved"] != true {
-            return Err("Opération annulée.".into());
+            return Err(CANCELLED);
         }
         if self
             .challenge
             .as_ref()
             .is_some_and(|s| s.is_empty() || decision["challenge"].as_str() != Some(s.as_str()))
         {
-            return Err("Valeur de confirmation incorrecte. Aucune intervention envoyée.".into());
+            return Err(WRONG);
         }
         Ok(self.request)
+    }
+    /// Temps restant avant que `decide` ou le plan préparé ne refuse l’accord.
+    fn left(&self, plan: Option<Duration>) -> Duration {
+        let own = LIFE.saturating_sub(self.created.elapsed());
+        plan.map_or(own, |plan| plan.min(own))
     }
 }
 fn response(action: &str, r: Data) -> String {
     match r {
         Ok(data) => json!({"action":action,"ok":true,"data":data}).to_string(),
-        Err(reason) => json!({"action":action,"ok":false,"error":reason}).to_string(),
+        Err(reason) => {
+            let mut reply = json!({"action":action,"ok":false,"error":reason});
+            if let Some(next) = effects::next(&reason) {
+                reply["next"] = json!(next);
+            }
+            reply.to_string()
+        }
     }
 }
 fn phase(action: &str) -> &'static str {
@@ -481,6 +507,10 @@ impl<'a> Controller<'a> {
                 p.challenge = Some(key.to_owned());
                 result["challenge"] = json!(key);
             }
+            effects::account(&request)?.join(
+                &mut result,
+                p.left(self.studio.directory.plan_left(string(&request["operation"]))),
+            );
             p.recovery = Some(request);
             self.pending = Some(p);
             return Ok(Some(result));
@@ -505,16 +535,24 @@ impl<'a> Controller<'a> {
             _=>return Err("Opération inconnue.".into())
         };
         let p = Pending::new(v)?;
-        let result = json!({"operation":action,"token":p.token,"question":question});
+        let mut result = json!({"operation":action,"token":p.token,"question":question});
+        let plan = self
+            .directory
+            .planned()
+            .filter(|_| matches!(action.as_str(), "Move" | "Rename"));
+        effects::host(v, plan.is_some_and(|(_, movement)| movement))?
+            .join(&mut result, p.left(plan.map(|(left, _)| left)));
         self.pending = Some(p);
         Ok(Some(result))
     }
     /// Contrôles communs aux demandes immédiates et aux lectures en tâche de fond.
     /// Une erreur porte la réponse complète, refus ou confirmation à afficher.
     fn admettre(&mut self, action: &str, v: &mut Value) -> Result<(), String> {
+        // Une écriture refusée ici n’a rien envoyé, et la page peut le dire.
+        let unsent = effects::writes(v).then_some(effects::Effect::None);
         match self.review(v) {
             Ok(Some(prompt)) => Err(response("Confirmation", Ok(prompt))),
-            Err(e) => Err(self.refuse(action, e)),
+            Err(e) => Err(effects::stamp(self.refuse(action, e), unsent)),
             _ => Ok(()),
         }
     }
@@ -546,17 +584,22 @@ impl<'a> Controller<'a> {
         let mut recovery = None;
         if action == "Decision" {
             let Some(mut p) = self.pending.take() else {
-                return response("Decision", Err("Aucune opération en attente.".into()));
+                return response(
+                    "Decision",
+                    Err("Aucune opération en attente de confirmation. Relisez l’état avant de recommencer.".into()),
+                );
             };
             action = string(&p.request["action"]).into();
             recovery = p.recovery.take();
             match p.decide(&v) {
                 Ok(original) => v = original,
-                Err(e) => {
+                Err((why, message)) => {
                     if matches!(action.as_str(), "Move" | "Rename") {
                         self.directory.clear_plans()
                     }
-                    return response(&action, Err(e));
+                    return json!({"action":action,"ok":false,"error":message,"decision":why,
+                        "effect":effects::Effect::None.key()})
+                    .to_string();
                 }
             }
             // La demande confirmée repasse par le refus central.
@@ -565,11 +608,10 @@ impl<'a> Controller<'a> {
                 return response(&action, Err(e));
             }
         } else {
+            let unsent = effects::writes(&v).then_some(effects::Effect::None);
             if self.pending.is_some() {
-                return response(
-                    &action,
-                    Err("Terminez d’abord la confirmation affichée.".into()),
-                );
+                let busy = Err("Terminez d’abord la confirmation affichée.".into());
+                return effects::stamp(response(&action, busy), unsent);
             }
             if let Err(reply) = self.admettre(&action, &mut v) {
                 return reply;
@@ -604,7 +646,7 @@ impl<'a> Controller<'a> {
                 let r = serde_json::from_str::<Value>(&response).unwrap_or_default();
                 self.studio
                     .book
-                    .finish(ticket, (r["ok"] == true).then_some(&r["data"]));
+                    .finish(ticket, Some(if r["ok"] == true { &r["data"] } else { &r }));
             }
             return response;
         }
@@ -620,11 +662,16 @@ impl<'a> Controller<'a> {
             let _ = gui.send(response("Progress", Ok(p)));
         };
         let receipt = self.studio.book.begin(&v);
+        let watch = effects::writes(&v).then(effects::watch);
         let result = self.execute(&action, &mut v, &stop, &mut progress, recovery);
+        let effect = watch.and_then(|_running| effects::outcome(&result));
         if let Some(ticket) =
             receipt.filter(|_| !result.as_ref().is_ok_and(|d| d["cancelled"] == true))
         {
-            self.studio.book.finish(ticket, result.as_ref().ok());
+            let settled = effect.map(|e| json!({"effect":e.key()}));
+            self.studio
+                .book
+                .finish(ticket, result.as_ref().ok().or(settled.as_ref()));
         }
         if let Some(Value::String(password)) = v.get_mut("password") {
             use zeroize::Zeroize;
@@ -645,10 +692,11 @@ impl<'a> Controller<'a> {
             )
         }
         active.store(0, Ordering::SeqCst);
-        match result {
+        let reply = match result {
             Err(reason) => self.refuse(&action, reason),
             done => response(&action, done),
-        }
+        };
+        effects::stamp(reply, effect)
     }
     /// Un profil modifié par une autre fenêtre ferme la session, quelle que soit
     /// l’action qui s’en aperçoit. Les autres refus la laissent ouverte.
@@ -664,7 +712,7 @@ impl<'a> Controller<'a> {
         self.simulation = Default::default();
         self.studio.change_context();
         self.directory.clear_plans();
-        json!({"action":action,"ok":false,"error":reason,"closed":true}).to_string()
+        json!({"action":action,"ok":false,"error":reason,"closed":true,"next":"connect"}).to_string()
     }
     fn off(&self, id: &str) -> bool {
         self.disabled

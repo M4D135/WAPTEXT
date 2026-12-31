@@ -114,6 +114,8 @@ fn ticket() -> Result<String, String> {
     Ok(URL_SAFE_NO_PAD.encode(bytes))
 }
 
+/// Durée de validité d’un envoi préparé, affichée dans sa confirmation.
+const CONFIRM: Duration = Duration::from_secs(180);
 struct Pending {
     campaign: bool,
     plan: deploy::Plan,
@@ -123,13 +125,11 @@ struct Pending {
 impl Pending {
     fn take(pending: &mut Option<Self>, request: &Value) -> Result<deploy::Plan, String> {
         let p = pending.take().ok_or("Préparez d’abord le déploiement.")?;
-        if p.created.elapsed() > Duration::from_secs(180)
-            || request["token"] != p.token
-            || request["answer"] != p.plan.question()
-        {
-            return Err(
-                "Confirmation incorrecte ou expirée. Préparez à nouveau la sélection.".into(),
-            );
+        if p.created.elapsed() > CONFIRM {
+            return Err("Confirmation expirée. Préparez à nouveau la sélection.".into());
+        }
+        if request["token"] != p.token || request["answer"] != p.plan.question() {
+            return Err("Confirmation incorrecte. Préparez à nouveau la sélection.".into());
         }
         Ok(p.plan)
     }
@@ -618,11 +618,14 @@ impl Session {
         }
         p["token"] = json!(token);
         p["server"] = json!(self.server);
+        let created = Instant::now();
+        crate::effects::deployment(&p, campaign)?
+            .join(&mut p, CONFIRM.saturating_sub(created.elapsed()));
         self.pending = Some(Pending {
             campaign,
             plan,
             token,
-            created: Instant::now(),
+            created,
         });
         Ok(p)
     }
@@ -829,7 +832,7 @@ impl Session {
                 let plan = Pending::take(&mut self.pending, v)?;
                 if campaign {
                     let checked = self.campaign(v, &stop)?;
-                    if created.is_none_or(|t| t.elapsed() > Duration::from_secs(180))
+                    if created.is_none_or(|t| t.elapsed() > CONFIRM)
                         || plan.preview() != checked
                     {
                         return Err("Le plan de campagne a changé. Relisez les états.".into());
@@ -922,6 +925,7 @@ impl Session {
         if !phase.is_empty() {
             crate::diagnostics::event(&phase, "start", 0, None)
         }
+        let watch = crate::effects::writes(&v).then(crate::effects::watch);
         let result = match action.as_str() {
             "Api" => self.api(v, root, stopped, progress),
             "ApiLogout" => {
@@ -935,6 +939,9 @@ impl Session {
             }
             _ => self.admin(&v, stopped, progress),
         };
+        // Un lot accepté porte l’état de chaque poste. Seul un échec de la
+        // demande entière dit ici ce qui est parti.
+        let effect = watch.and_then(|_running| result.is_err().then(crate::effects::left));
         let interrupted = flag.swap(0, Ordering::SeqCst) == 2;
         if !phase.is_empty() {
             let status = if interrupted {
@@ -966,7 +973,11 @@ impl Session {
                 if action == "Api" {
                     *self = Self::default()
                 }
-                json!({"ok":false,"action":action,"error":e,"closed":closed}).to_string()
+                let mut reply = json!({"ok":false,"action":action,"error":e,"closed":closed});
+                if let Some(next) = crate::effects::next(&e) {
+                    reply["next"] = json!(next);
+                }
+                crate::effects::stamp(reply.to_string(), effect)
             }
         }
     }
@@ -1359,8 +1370,50 @@ mod tests {
         assert!(Pending::take(&mut p, &v).is_err());
         let mut expired = make();
         expired.created -= Duration::from_secs(181);
-        assert!(Pending::take(&mut Some(expired), &v).is_err());
-        assert!(Pending::take(&mut Some(make()), &json!({"token":"TEST","answer":"oui"})).is_err());
+        let refusal = |p: Pending, v: &Value| Pending::take(&mut Some(p), v).err().unwrap();
+        assert!(refusal(expired, &v).starts_with("Confirmation expirée."));
+        assert!(refusal(make(), &json!({"token":"TEST","answer":"oui"}))
+            .starts_with("Confirmation incorrecte."));
+    }
+
+    #[test]
+    fn l_envoi_prepare_annonce_ses_effets_et_sa_duree() {
+        let id = "11111111-2222-4333-a111-123456789012";
+        let hosts = [json!({"uuid":id,"name":"pc-test","fqdn":"pc-test.exemple.invalid"})];
+        let mut s = Session::default();
+        for campaign in [false, true] {
+            let plan = deploy::plan(&json!({"op":"audit","uuids":[id]}), &hosts).unwrap();
+            let bare = plan.preview();
+            let p = s.preview(plan, campaign).unwrap();
+            for list in ["effects", "untouched"] {
+                assert!(p[list].as_array().is_some_and(|l| !l.is_empty()), "{list}");
+            }
+            // La fenêtre se ferme avant l’échéance du contrôleur.
+            assert!((170..=180).contains(&p["expires"].as_u64().unwrap()));
+            // Le plan comparé au moment de l’envoi ne porte aucun de ces textes.
+            let kept = s.pending.as_ref().unwrap().plan.preview();
+            assert_eq!(kept, bare);
+            assert!(kept["effects"].is_null() && kept["expires"].is_null());
+        }
+    }
+
+    #[test]
+    fn un_envoi_refuse_avant_le_client_wapt_le_dit() {
+        let (gui, _rx) = std::sync::mpsc::channel();
+        let flag = AtomicU8::new(0);
+        let mut s = Session::default();
+        let mut ask = |v: Value| {
+            serde_json::from_str::<Value>(&s.handle(v, Path::new("."), &gui, &flag)).unwrap()
+        };
+        for op in ["DeployConfirm", "PermissionsApply", "ImagingConfirm"] {
+            let r = ask(json!({"action":"Admin","op":op,"token":"X","answer":"X"}));
+            assert_eq!((&r["ok"], &r["effect"]), (&json!(false), &json!("none")), "{r}");
+        }
+        // Une lecture en échec n’a pas d’envoi à qualifier.
+        let r = ask(json!({"action":"Api","op":"hosts"}));
+        assert_eq!(r["ok"], false);
+        assert!(r.get("effect").is_none(), "{r}");
+        assert_eq!(r["next"], "connect", "{r}");
     }
 
     /// Une seconde fenêtre enregistre un autre serveur dans le même profil Windows.

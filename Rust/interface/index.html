@@ -816,7 +816,7 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
     <p id="followHelp" hidden>Deux pertes puis deux réponses consécutives sont attendues. Le suivi se termine au plus tard après 2 min pour la coupure puis 7 min pour le retour.</p>
     <div class="actions"><button class="danger" id="restart" data-pc><i data-i="power"></i>Redémarrer…</button><button class="outline" id="checkBoot" data-pc><i data-i="history"></i>Dernier démarrage connu de WAPT</button></div>
    </div>
-   <div class="card"><h3>Suivi de la demande</h3><p id="rebootStatus">Aucune commande envoyée.</p></div>
+   <div class="card"><h3>Suivi de la demande</h3><p id="rebootStatus">Aucune demande suivie.</p></div>
   </section>
   <section class="page" id="Service" hidden>
    <div class="card">
@@ -1018,17 +1018,18 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
   <div class="between"><button class="outline" id="testAccount"><i data-i="shield"></i>Tester</button><div class="actions"><button class="link" id="cancelProfile">Annuler</button><button id="saveAccount">Enregistrer</button></div></div>
  </div>
 </dialog>
-<dialog id="confirmDialog" aria-labelledby="confirmTitle" aria-describedby="confirmText confirmImpact">
+<dialog id="confirmDialog" aria-labelledby="confirmTitle" aria-describedby="confirmText confirmFacts confirmImpact">
  <div class="dialog-content stack">
   <div class="title-row"><span class="icon-box amber"><i data-i="alert"></i></span><h2 id="confirmTitle"></h2></div>
   <p id="confirmText" style="overflow-wrap:anywhere;white-space:pre-line"></p>
+  <div id="confirmFacts" class="wx-facts" hidden></div>
   <div id="confirmImpact" class="note warning"></div>
   <label id="confirmGroup" class="field" hidden>
    <span>Recopiez exactement la valeur affichée <code id="confirmGroupId"></code></span>
    <input type="text" id="confirmGroupInput" autocomplete="off" autocapitalize="off" spellcheck="false">
   </label>
   <label id="confirmCheck" class="check"><input id="confirmReviewed" type="checkbox" autocomplete="off">J’ai vérifié la cible et les conséquences de cette opération.</label>
-  <div class="actions" style="justify-content:flex-end"><button class="outline" id="cancelConfirm" autofocus>Annuler</button><button id="approve"></button></div>
+  <div class="actions" style="justify-content:flex-end"><span id="confirmTime" class="fill" hidden></span><button class="outline" id="cancelConfirm" autofocus>Annuler</button><button id="approve"></button></div>
  </div>
 </dialog>
 <dialog id="apiDialog" aria-labelledby="apiTitle"><div class="dialog-content stack">
@@ -1320,7 +1321,10 @@ const prompts={
  TestAccount:'Vérification du compte…',SaveAccount:'Validation du profil…',SessionAccount:'Ouverture de la session…'
 };
 function notice(message='Prêt.',kind='info',action){
- message=message||'Prêt.';
+ // Une seule forme : la cause, ce qui est parti, puis au plus une action.
+ const said=window.wxMessages?.shape(message||'Prêt.',kind);
+ message=said?.text||message||'Prêt.';kind=said?.kind||kind;
+ if(action===undefined&&said?.action)action=said.action;
  // Un résultat livré à une vue masquée dit d’où il vient et comment le retrouver.
  if(delivering?.away&&kind!=='busy'){
   const {label,page:from}=delivering;
@@ -1465,6 +1469,7 @@ function send(action,params={},context={}){
   typedDecision=deletingGroup||(action==='Studio'&&params.module==='Annuaire'&&typedDirectoryActions.has(params.form?.op));
   pending=action;exclusive=request;sync()
  }
+ window.wxMessages?.sent(action,{...params,rid});
  if(!context.quiet)notice(context.prompt||prompts[action]||'Opération en cours…','busy');
  try{bridge.postMessage({action,target:pc(),...params,rid});return true}
  catch{
@@ -1472,7 +1477,7 @@ function send(action,params={},context={}){
   notice('Le service WAPTEXT ne répond pas. Rouvrez la fenêtre.','error');return false
  }
 }
-function confirmBox(title,description,label,run,danger=true,challenge=''){
+function confirmBox(title,description,label,run,danger=true,challenge='',native=null){
  set('confirmTitle',title);set('confirmText',description);set('approve',label);$('approve').className=danger?'danger':'';
  const risk={
   Studio:deletingGroup?'Vérifiez l’unité indiquée pour éviter de supprimer un groupe homonyme.':'Vérifiez les objets indiqués et les effets de la modification sur leurs accès.',
@@ -1483,7 +1488,9 @@ function confirmBox(title,description,label,run,danger=true,challenge=''){
   RestartService:'Une installation en cours peut être interrompue. Vérifiez la file de l’agent.'
  };
  set('confirmImpact',decision?risk[pending]:'Cette opération modifie votre configuration. Vérifiez que vous disposez d’une sauvegarde.');
- hide('confirmImpact',!danger);hide('confirmCheck',!danger);
+ // Les effets décrits par Rust remplacent le rappel général de la page.
+ const described=window.wxMessages?.ask(native);
+ hide('confirmImpact',!danger||described);hide('confirmCheck',!danger);
  const field=$('confirmGroupInput'),review=$('confirmReviewed');
  hide('confirmGroup',!challenge);set('confirmGroupId',challenge);
  field.value='';field.disabled=!challenge;review.checked=false;
@@ -1492,6 +1499,7 @@ function confirmBox(title,description,label,run,danger=true,challenge=''){
  review.onchange=field.oninput=update;update();
  confirmAction=()=>{
   if(!ready()){update();return}
+  if(window.wxMessages?.late())return;
   const typed=challenge?field.value:'';
   confirmAction=null;$('confirmDialog').close();
   if(challenge)run(typed);else run()
@@ -1511,6 +1519,7 @@ function resolveDecision(approved,challenge){
  const token=decision;decision=null;
  const reply={action:'Decision',token,approved};
  if(approved&&typedDecision&&challenge)reply.challenge=challenge;
+ if(approved)window.wxMessages?.approved();
  try{bridge.postMessage(reply)}
  catch{pending='';exclusive=null;sync();notice('Retour de confirmation impossible. Rouvrez WAPTEXT.','error')}
 }
@@ -1593,7 +1602,7 @@ const waveView=(()=>{
     if(!plan||!ids?.length||window.wxSource.current()?.revision!==plan.revision||!window.wxPostes.useBatch(ids,plan.revision)){
      notice('Les filtres ou le relevé ont changé. Vérifiez le périmètre avant de reprendre.','warn');return
     }
-    const msg=what+' · '+count(ids.length)+' postes cochés. Aucun envoi effectué.';
+    const msg=what+' · '+count(ids.length)+' postes cochés. Vérifiez la sélection avant Déployer.';
     summary.textContent=msg;notice(msg,'ok')
   };
   if(data.waves.length){row.append(choice,btn('Cocher cette vague','waveChoose',()=>{preview();choose(plan.waves[choice.selectedIndex].indices,plan.waves[choice.selectedIndex].title)}));preview()}
@@ -2617,7 +2626,7 @@ function updateTarget(){
  const here=window.wxSource?.isLocal?.();
  set('shareLabel',here?'Chemin local':'Chemin réseau');
  set('sharePath',here?'C:\\':pc()?'\\\\'+pc()+'\\c$':'Saisissez un nom de poste.');
- set('rebootTarget',pc()||'Aucune cible sélectionnée');set('rebootStatus','Aucune commande envoyée.');
+ set('rebootTarget',pc()||'Aucune cible sélectionnée');set('rebootStatus','Aucune demande suivie.');
  sync()
 }
 function profileData(data){
@@ -2765,12 +2774,14 @@ function progress(data,rid){
 function receive(event){
  const response=event.data||{},data=response.data||{},rid=response.rid;
  if(rid!=null)numbered=true;
- // Le masquage a pu annuler la question dans Rust avant l’arrivée de ce refus. L’opération est close, sans effet.
- const action=response.action==='Decision'&&!decision&&pending||response.action;
+ // Rust ne connaît plus la question : délai passé, écran masqué ou lecture seule. Son refus ferme l’opération, sans effet.
+ if(response.action==='Decision'&&!decision&&pending)response.action=pending;
+ const action=response.action;
  if(['Inspect','AtelierCopy','AtelierSave'].includes(action))return;
  if(action==='SaveStyle'){displayState.result(response);return}
  // Le masquage n’attend pas son tour. Sa réponse peut croiser celle d’une commande.
  if(action==='Mask'){window.wxGarde?.result(action,response);return}
+ window.wxMessages?.heard(response);
  if(action==='Confirmation'){
   if(rid!=null&&rid!==exclusive?.rid)return;
   const verbs={Studio:'Confirmer l’action dans Active Directory',Move:'Déplacer le poste',Rename:'Renommer le poste',Restart:'Redémarrer le poste',StartService:'Démarrer le service',RestartService:'Redémarrer le service'};
@@ -2778,7 +2789,7 @@ function receive(event){
    decision=data.token;
    if(typedDecision&&(typeof data.challenge!=='string'||!data.challenge.trim()))return resolveDecision(false);
    const label=pending==='Studio'&&typeof data.label==='string'&&data.label.trim()||verbs[pending];
-   confirmBox(deletingGroup?'Supprimer ce groupe ?':'Opération sensible',data.question,label,typed=>resolveDecision(true,typed),true,typedDecision?data.challenge:'')
+   confirmBox(deletingGroup?'Supprimer ce groupe ?':'Opération sensible',data.question,label,typed=>resolveDecision(true,typed),true,typedDecision?data.challenge:'',data)
   }
   return
  }
@@ -2834,9 +2845,10 @@ function deliver(action,response,data,asked){
  if(action==='Api'||action==='ApiLogout'){try{window.wxSource?.result(response,asked)}finally{sync()}return}
  try{
   if(!response.ok){
-   const reason=response.error||'Opération impossible.';
-   if(action==='Restart')set('rebootStatus',reason);
-   if(['Names','FindName','FindOU','Move','Rename'].includes(action))window.wxPesto?.error(action,reason);
+   const reason=response.error||'Opération impossible.',said=window.wxMessages?.shape(reason,'error').text||reason;
+   // La vue reprend la phrase de la barre du bas. Elle dit aussi ce qui est parti.
+   if(action==='Restart')set('rebootStatus',said);
+   if(['Names','FindName','FindOU','Move','Rename'].includes(action))window.wxPesto?.error(action,['Move','Rename'].includes(action)?said:reason);
    if(action==='Convert')updateList();
    notice(reason,asked.lane&&asked.stopping?'warn':'error');return
   }

@@ -716,6 +716,7 @@ pub(in crate::directory) fn run(
         // le serveur refuse une des formes GUID de ModifyDN.
         let source = HSTRING::from(format!("<GUID={}>", p.id).as_str());
         let parent = HSTRING::from(format!("<GUID={}>", dest.id).as_str());
+        crate::effects::sending();
         unsafe {
             ldap_rename_ext_sW(
                 session.0,

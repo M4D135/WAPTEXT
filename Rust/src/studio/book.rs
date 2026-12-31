@@ -273,6 +273,12 @@ fn classify(op: Operation, data: Option<&Value>) -> (Outcome, String) {
             "Résultat incertain. Vérifier avant toute nouvelle demande.".to_string(),
         )
     };
+    // Un échec dont l’effet est établi n’a pas de résultat à rechercher.
+    match data.and_then(|v| v["effect"].as_str()) {
+        Some("none") => return (Unchanged, "Arrêt avant l’envoi. Rien n’a changé.".into()),
+        Some("refused") => return (Failed, "Demande refusée. Aucune modification.".into()),
+        _ => (),
+    }
     let Some(d) = data.filter(|v| v.is_object() && v["error"].is_null()) else {
         return fallback();
     };
@@ -1026,6 +1032,25 @@ mod tests {
             assert_eq!(actual, want);
             assert!(!detail.contains(PRIVATE))
         }
+    }
+    #[test]
+    fn un_echec_sans_envoi_ne_demande_aucune_verification() {
+        for (effect, want, review) in [
+            ("none", Outcome::Unchanged, false),
+            ("refused", Outcome::Failed, true),
+            ("partial", Outcome::Unknown, true),
+            ("uncertain", Outcome::Unknown, true),
+        ] {
+            for op in [Operation::Move, Operation::UserMove, Operation::Rights] {
+                let reply = json!({"ok":false,"error":PRIVATE,"effect":effect});
+                let (actual, detail) = classify(op, Some(&reply));
+                assert_eq!(actual, want, "{effect}");
+                assert_eq!(actual.needs_check(), review, "{effect}");
+                assert!(!detail.contains(PRIVATE));
+            }
+        }
+        // Sans état connu, le doute reste entier.
+        assert_eq!(classify(Operation::Move, None).0, Outcome::Unknown);
     }
     #[test]
     fn receipts_bounded_and_paginated_export_all_filtered_pages() {

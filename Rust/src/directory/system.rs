@@ -364,6 +364,7 @@ pub(super) fn rename(machine: &Machine, target: &str, new: &str, cred: &Credenti
             return Err(mismatch.into());
         }
         let secret = wide(cred);
+        crate::effects::sending();
         let code = NetRenameMachineInDomain(
             &host,
             &HSTRING::from(new),

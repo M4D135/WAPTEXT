@@ -30,6 +30,23 @@ fn list(state: &mut State, data: &[Value], hosts: &[Value]) -> Value {
         .unwrap()
 }
 #[test]
+fn an_interrupted_write_is_doubtful_only_after_a_request_left() {
+    let receipt = || intervention_receipt(Err("Motif fictif.".into()));
+    let _run = crate::effects::watch();
+    let certain = json!({"verified":false,"refused":true,"failed":true,"message":"Motif fictif."});
+    assert_eq!(receipt(), certain);
+    crate::effects::sending();
+    let doubt = receipt();
+    assert!(doubt["refused"].is_null() && doubt["failed"].is_null());
+    assert!(field(&doubt, "message").contains("Résultat à vérifier dans l’annuaire."));
+    // Le serveur a répondu par un refus. Rien n’a changé.
+    crate::effects::refused();
+    assert_eq!(receipt(), certain);
+    crate::effects::sending();
+    crate::effects::confirmed();
+    assert!(receipt()["refused"].is_null());
+}
+#[test]
 fn no_implicit_directory_reads_and_scoped_tree() {
     let mut s = State::default();
     let open = local(&mut s, json!({"op":"open"}), &[]);

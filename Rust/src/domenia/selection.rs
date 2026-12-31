@@ -108,7 +108,7 @@ impl Step {
             Self::Skipped => "Passé sans modification",
             Self::ReadError => "Lecture impossible · non exécuté",
             Self::Changed => "Compte modifié ou non éligible · non exécuté",
-            Self::Refused => "Refus de l’annuaire",
+            Self::Refused => "Refusé · aucune modification",
             Self::Uncertain => "Résultat non confirmé · à vérifier",
             Self::Verified => "Modification vérifiée",
             Self::Stopped => "Arrêté avant exécution",

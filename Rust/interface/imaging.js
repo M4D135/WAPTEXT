@@ -91,7 +91,12 @@
    blocked?'Corrigez les conflits ou modifiez la sélection dans Postes, puis relisez les données du serveur.':
    pending&&pending!==n?'La sélection mélange des postes déjà en attente et des postes libres. Séparez ces groupes dans Postes.':
    pending?'Annuler retire l’attente au prochain démarrage. Une réinstallation déjà lancée ne peut pas être interrompue ici.':
-   'Les fiches manquantes seront créées après confirmation. Le déploiement attendra un démarrage PXE ou WinPE, sans redémarrage automatique.'
+   'Les fiches manquantes seront créées après confirmation. Le déploiement attendra un démarrage PXE ou WinPE, sans redémarrage automatique.';
+  const why=!ready||pending&&pending!==n?explain.textContent:'';
+  config.dataset.why=metrics.hidden?'Consultez d’abord WADS.':'Aucune configuration avec une image ISO sur ce serveur.';
+  // Sans poste coché, l’aide commune des boutons grisés donne la cause.
+  schedule.dataset.why=n?why||(pending?'Ces postes attendent déjà une réinstallation.':'Choisissez d’abord une configuration.'):'';
+  cancel.dataset.why=n?why||'Aucun de ces postes n’attend une réinstallation.':''
  }
  function grid(rows){
   const query=input('Filtrer les postes WADS');query.type='search';query.placeholder='Nom, UUID, MAC, configuration…';
@@ -142,10 +147,10 @@
    if(generation!==serial)return false;
    busy=false;update();return true
   }
-  window.wxAdmin.call(op,params,data=>{if(finish())done(data)},message=>{
+  window.wxAdmin.call(op,params,data=>{if(finish())done(data)},(message,effect)=>{
    if(!finish())return;
    if(op==='ImagingConfirm')show(null);
-   note((message||'Réponse indisponible.')+(op==='ImagingConfirm'?' Vérifiez l’état dans WADS avant de réessayer.':''),true)
+   note(op==='ImagingConfirm'?window.wxMessages.verdict(message,effect,'Vérifiez l’état dans WADS avant de réessayer.'):message||'Réponse indisponible.',true)
   })
  }
  function load(){
@@ -181,7 +186,7 @@
   modal.replaceChildren()
  }
  function abandon(){
-  close();note('Préparation abandonnée. Aucun envoi.');
+  close();note('Préparation abandonnée.');
   if(!locked())invoke('ImagingDiscard',{},()=>{})
  }
  modal.oncancel=e=>{e.preventDefault();abandon()};

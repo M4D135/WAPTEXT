@@ -309,6 +309,7 @@ impl Cim for Session<'_> {
             }
         };
         let mut call = None;
+        crate::effects::sending();
         unsafe {
             self.proxy.ExecMethod(
                 &BSTR::from(path),
@@ -322,6 +323,7 @@ impl Cim for Session<'_> {
         }
         .map_err(|e| {
             if matches!(e.code().0 as u32, 0x80070005 | 0x80041003) {
+                crate::effects::refused();
                 error(e)
             } else {
                 UNCERTAIN.into()

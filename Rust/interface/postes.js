@@ -663,7 +663,8 @@
  counters.get('Eligible').b.title='Cases cochées, identité WAPT unique et joignable. Les droits et paquets restent à contrôler.';
  function updateLot(hidden){
   const found=new Set(filtered),picked=[...selected],assessed=Array.isArray(snapshot?.eligibility)&&snapshot.eligibility.length===snapshot.hosts.length;
-  const lists={Total:rows,View:filtered,Picked:picked,Masked:picked.filter(r=>!found.has(r)),
+  // Sans relevé, aucun compte n’est connu. Un zéro ferait croire à un parc vide.
+  const lists=!snapshot?{}:{Total:rows,View:filtered,Picked:picked,Masked:picked.filter(r=>!found.has(r)),
    Eligible:assessed?picked.filter(r=>snapshot.eligibility[r.index]==='ready'):null};
   for(const [id,c] of counters){
    c.items=lists[id];c.n.textContent=c.items?num(c.items.length):'—';
@@ -712,7 +713,9 @@
  reviewFind.oninput=()=>drawReview(0);
  const tools=box('pc-bar pc-tools',count,clear,compareBtn,prepare,pesto,wads,deploy);
  const results=box('stack pc-results',box('pc-bar',total,add,batches,nav),tools,hint,panel,scroll,blank);
- root.append(css,box('card pc-desk',banner,$('Liste'),warning,scopeBar,search,results));
+ // Sans relevé, le bouton du bandeau passe dans la carte. Un seul bouton par geste.
+ const absent=window.wxVide.absent('Chargez le parc pour chercher, filtrer et sélectionner des postes.',refresh,window.wxVide.demo());
+ root.append(css,box('card pc-desk',banner,$('Liste'),warning,scopeBar,search,absent,results));
  // Un seul panneau pour les deux entrées. Conserver références, saisies et plan.
  let inline=false;
  window.addEventListener('wxPage',e=>{
@@ -794,7 +797,7 @@
  function showWarning(){if(snapshot)wxUuid.banner(warning,snapshot,'postes',uuidFilter)}
  let preserveOnReturn=false;
  function setScope(subset,label,preserve=false,reason=''){
-  uuidFilter=reason;showWarning();
+  uuidFilter=reason;closedGroup=null;showWarning();
   preserveOnReturn=!!subset&&preserve;
   clearColumns();clearComparison();setGuide(false);
   if(!preserve){
@@ -813,6 +816,41 @@
   by=columns.find(([k])=>!hiddenColumns.has(k))[0];order=1;updateChoices();
   if(subset?.length&&/^Sites? (?:métier )?· /i.test(label)&&controls.get('site').options.length===2)controls.get('site').selectedIndex=1;
   filter()
+ }
+ // Un groupe tient aux fiches du relevé précédent. Pour le rouvrir, ne retenir
+ // que les UUID sûrs. Une identité absente ou partagée viserait un autre poste.
+ let closedGroup=null;
+ const identity=r=>norm(r.uuid).replace(/^\{(.*)\}$/,'$1').trim(),REOPENED=' · groupe rouvert';
+ function remember(){
+  const {reasons}=wxUuid.audit(snapshot),label=scopeName.textContent;
+  return {label:label.endsWith(REOPENED)?label.slice(0,-REOPENED.length):label,total:focusRows.length,
+   ids:focusRows.filter(r=>!reasons.has(r.host)).map(identity)}
+ }
+ function reopen(){
+  if(!closedGroup||!snapshot)return;
+  const {label,total,ids}=closedGroup,{reasons}=wxUuid.audit(snapshot),known=new Map();
+  for(const r of rows){const id=identity(r);known.set(id,known.has(id)||reasons.has(r.host)?null:r)}
+  const found=ids.map(id=>known.get(id)).filter(Boolean),count=num(found.length)+' sur '+num(total);
+  if(!found.length)return window.wxNotice?.('Aucun poste de ce groupe retrouvé dans le nouveau relevé.','warn');
+  setScope(found,label+REOPENED);
+  window.wxNotice?.('Groupe rouvert avec les mêmes postes et leurs valeurs actuelles. '+count+' retrouvés.',found.length===total?'ok':'warn')
+ }
+ // Une liste vide a plusieurs causes. Chacune se dit et propose son geste.
+ function vacancy(){
+  const whole={label:'Voir tout le parc',image:'fleet',run:()=>setScope(null,'',preserveOnReturn)};
+  if(!rows.length)return window.wxVide.none();
+  if(focusRows&&!focusRows.length){
+   if(uuidFilter)return {title:'Aucune fiche concernée',text:'Le dernier relevé ne signale plus ce défaut d’UUID.',image:'ok',actions:[whole]};
+   if(closedGroup)return {title:'Groupe fermé après l’actualisation',image:'fleet',
+    text:'Le relevé a changé. '+(closedGroup.ids.length?'Rouvrez le même groupe de postes ou recalculez-le depuis la vue d’origine.':'Aucun poste de ce groupe n’a d’UUID sûr. Recalculez-le depuis la vue d’origine.'),
+    actions:[closedGroup.ids.length&&{label:'Rouvrir le groupe',image:'fleet',main:true,run:reopen},whole]};
+   return {title:'Groupe vide',text:'Aucun poste dans ce groupe.',image:'fleet',actions:[whole]}
+  }
+  const clear={label:'Effacer les filtres',image:'close',main:true,run(){resetFilters();query.focus()}};
+  if(!feedback.hidden)return {title:'Recherche à corriger',text:feedback.textContent,image:'scan',actions:[clear]};
+  const total=scopeRows().length;
+  return {title:'Aucun poste ne correspond aux filtres',image:'scan',
+   text:num(total)+(total>1?' postes sont masqués':' poste est masqué')+' par la recherche ou les filtres.',actions:[clear,focusRows&&whole]}
  }
  window.wxPostes={
   reach,
@@ -931,8 +969,9 @@
  }
  function load(data){
   if(!Array.isArray(data?.hosts))return;
-  // Un relevé qui arrive seul garde la page consultée et sa hauteur.
+ // Un relevé qui arrive seul garde la page consultée et sa hauteur.
   const previous=selected.size,place=page,top=scroll.scrollTop;
+  if(focusRows?.length&&!uuidFilter&&snapshot)closedGroup=remember();
   snapshot=data;rows=data.hosts.flatMap((h,index)=>h&&typeof h==='object'?[Object.assign(normalize(h),{index})]:[]);
   closeColumn();resetSelection();resetGroups();clearComparison();setGuide(false);
   if(uuidFilter){
@@ -945,11 +984,11 @@
    // Un transfert de fiches ne contient pas forcément tous les postes du site.
    // Le recalculer depuis le seul code pourrait élargir le lot.
    focusRows=[];preserveOnReturn=false;
-   scopeName.textContent='Relevé actualisé. Rouvrez ce groupe depuis la vue d’origine.';
+   scopeName.textContent=(closedGroup?.label||'Groupe')+' · fermé après l’actualisation';
    scopeCount.textContent='0 sur '+num(rows.length)+' postes'
   }
   stamp.textContent=[clean(data.server),clean(data.user),clean(data.stamp)].filter(Boolean).join(' · ');
-  refresh.lastElementChild.textContent='Actualiser';
+  refresh.lastElementChild.textContent='Actualiser';banner.append(refresh);absent.hidden=true;
   showWarning();
   search.hidden=results.hidden=false;
   updateChoices();filter();if(place>1)go(place);scroll.scrollTop=top;
@@ -969,12 +1008,12 @@
  }
  function forget(){
   clearColumns();hiddenColumns.clear();for(const {th} of headings.values())th.hidden=false;
-  clearComparison();setGuide(false);uuidFilter='';focusRows=null;scopeBar.hidden=true;scopeName.textContent=scopeCount.textContent='';
+  clearComparison();setGuide(false);uuidFilter='';focusRows=closedGroup=null;scopeBar.hidden=true;scopeName.textContent=scopeCount.textContent='';
   feedback.hidden=true;feedback.textContent='';term.placeholder='';
   snapshot=null;rows=[];filtered=[];visible=[];resetSelection();resetGroups();by='name';order=1;
   query.value='';size.value='50';for(const s of controls.values())s.replaceChildren();
   stamp.textContent='Connectez-vous pour parcourir les postes visibles avec votre compte.';
-  refresh.lastElementChild.textContent='Charger les postes';
+  refresh.lastElementChild.textContent='Charger le parc';absent.querySelector('.actions').prepend(refresh);absent.hidden=false;
   setFilters(false);warning.textContent='';warning.hidden=search.hidden=results.hidden=true;
   body.replaceChildren();go(1)
  }
@@ -1052,7 +1091,7 @@
   pages.textContent='sur '+num(last);number.max=String(last);number.value=String(page);
   prev.disabled=page===1;next.disabled=page===last;
   nav.hidden=!filtered.length;scroll.hidden=!filtered.length&&!columnFilters.size;blank.hidden=!!filtered.length;
-  blank.textContent=rows.length?'Aucun poste ne correspond à ces critères.':'Aucun poste visible pour ce compte WAPT.';
+  window.wxVide.into(blank,!filtered.length&&snapshot?vacancy():null);
   const available=scopeRows().length;
   total.replaceChildren(node('strong','',num(filtered.length)),filtered.length===available?(available===1?' poste':' postes'):' sur '+num(available)+' postes');
   total.dataset.count=String(filtered.length);
