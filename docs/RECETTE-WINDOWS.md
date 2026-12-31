@@ -1,4 +1,47 @@
-# Recette Windows de WAPTEXT 3.5-27
+# Recette Windows de WAPTEXT 3.5-28
+
+Le 31 décembre 2026, la [compilation Windows x64](https://github.com/M4D135/WAPTEXT/actions/runs/52998662520) du [code 3ce73e2](https://github.com/M4D135/WAPTEXT/commit/3ce73e2a6edf1fbfa8eed9b2a487998f1209104a) a validé **1 448 tests Rust, 133 suites JavaScript et 7 tests Python**. Le ZIP a ensuite été testé sur un [bureau Windows hébergé](https://github.com/M4D135/WAPTEXT/actions/runs/53003837625). Toutes les données de parc et d’annuaire employées pour ces vérifications sont fictives.
+
+Archive portable `WAPTEXT-3.5-28-Portable-x64.zip` de 8 290 585 octets. L’empreinte SHA-256 est `4b21dc3fa7fb075cb93fb6c44b172a5887bcb80e46bdf6b3ce34a7e363c8d708`. Le contrôle du contenu porte sur 34 fichiers dont trois exécutables, deux chargeurs WebView2, les recettes CLI, les mesures et l’interface assemblée.
+
+Le commit testé contient tout le code livré. Le contrôle de l’archive compare aussi son interface à l’assemblage du dépôt.
+
+## Contrôles de cette version
+
+Le [tableau de reprise](REPRISE.md#vérifier-la-35-28) donne chaque comportement à conserver et son test. Le guide [Agir sur un poste](AGIR-SUR-LE-POSTE.md) décrit ce que voit le technicien.
+
+| Ajout de la 3.5-28 | Vérifications sur données simulées |
+| --- | --- |
+| Lectures d’un poste | Réponse refusée, partielle ou absente, changement de poste pendant l’attente, session WAPT fermée en route. |
+| Services et sessions | État changé depuis la lecture, service hors liste, session sans heure d’ouverture, réponse perdue après l’envoi. |
+| Redémarrage annoncé | Compte à rebours, annulation, code inattendu, poste qui ne revient pas, deux annonces à la fois. |
+| Série sur plusieurs postes | Arrêt au premier échec, postes masqués par un filtre, relevé périmé, liste des postes non touchés. |
+| Historique du poste | Ligne sans date, source illisible, session fermée pendant la lecture. |
+| Réveil et recherche Windows Update | Une seule demande, relais absent, résultat incertain jamais renvoyé. |
+| Retrait d’une fiche | 90 jours sans contact vérifiés dans Rust, copie récente exigée, nom recopié, serveur relu. |
+| Cache WAPT | Inventaire changé entre-temps, fichier refusé, jonction, dossier absent. |
+
+## Bureau Windows hébergé
+
+Le bureau hébergé a repris le ZIP de la compilation indiquée, après contrôle de sa provenance et de son empreinte. Il a ouvert la console et l’atelier, enregistré les thèmes, importé les lieux et les codes, exporté le JSON et le ZIP privé, relu la configuration après réouverture et créé un tableau de supervision en démonstration. Le premier affichage WebView2 a pris 5 265 ms, sur un seul démarrage.
+
+Le PC de recette hors domaine n’était pas joignable pendant cette livraison. Aucun passage n’y a eu lieu.
+
+## Performances du portable
+
+Chaque série utilise 2 844 postes fictifs, cinq échauffements et 50 mesures. Le tableau donne le 95ᵉ percentile en millisecondes sur les trois passages intégrés au ZIP. Les percentiles ont été recalculés. Ces durées mesurent les calculs locaux, hors réseau et rendu de la fenêtre.
+
+| Calcul | GitHub Windows, plage en ms |
+| --- | ---: |
+| Filtre cumulatif | 0,882 à 1,016 |
+| Répartition des sites | 0,476 à 0,484 |
+| Plan de vagues | 4,730 à 5,099 |
+
+Sur le Mac, 1 392 tests de bibliothèque Rust, 133 suites JavaScript, 67 tests du préparateur, huit tests du vérificateur et dix scénarios Chromium ont réussi. Vingt erreurs ont été posées dans le code de ces outils pour éprouver les essais. Toutes ont été détectées.
+
+Aucun domaine réel ni parc de production n’a été sollicité. Les droits, la réplication, les délégations et un vrai serveur WAPT restent à qualifier sur un banc isolé avant de retirer un outil existant.
+
+## Historique de recette de la 3.5-27
 
 Le 31 décembre 2026, la [compilation Windows x64](https://github.com/M4D135/WAPTEXT/actions/runs/52995034199) du [code d12bfea](https://github.com/M4D135/WAPTEXT/commit/d12bfea919676127167cdcd35b5daec437f8d7c6) a validé **1 407 tests Rust, 118 suites JavaScript et 7 tests Python**. Le ZIP a ensuite été testé sur un [bureau Windows hébergé](https://github.com/M4D135/WAPTEXT/actions/runs/52998171935). Toutes les données de parc et d’annuaire employées pour ces vérifications sont fictives.
 

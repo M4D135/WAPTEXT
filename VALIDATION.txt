@@ -1,3 +1,15 @@
+WAPTEXT 3.5-28 • édition portable Windows x64 • 31 décembre 2026
+
+Agir sur le poste depuis un seul écran : contrôle rapide, services, sessions, redémarrage annoncé, historique, réveil et retrait d’une fiche disparue.
+Code 3ce73e2, compilation Windows 52998662520, recette du ZIP 53003837625.
+1 448 tests Rust, 133 suites JavaScript et 7 tests Python sur Windows.
+Sur Mac, 1 392 tests de bibliothèque Rust, 133 suites JavaScript, 67 tests du préparateur, huit tests du vérificateur et dix scénarios Chromium ont réussi.
+SHA-256 du ZIP portable x64 4b21dc3fa7fb075cb93fb6c44b172a5887bcb80e46bdf6b3ce34a7e363c8d708
+PC de recette hors domaine non joignable pendant cette livraison. Aucun passage sur ce poste.
+Aucune intervention sur un annuaire réel ni sur un poste de production.
+Voir docs/COUVERTURE-ANNUAIRE.md et docs/RECETTE-WINDOWS.md pour les écarts et les mesures.
+
+Historique de validation
 WAPTEXT 3.5-27 • édition portable Windows x64 • 31 décembre 2026
 
 Fiche du poste refaite, compte verrouillé relié au poste fautif, notes et rappels, remplacement d’un poste, gestes dans Ctrl + K et liens copiables.
@@ -9,7 +21,6 @@ PC de recette hors domaine non joignable pendant cette livraison. Aucun passage 
 Aucune intervention sur un annuaire réel ni sur un poste de production.
 Voir docs/COUVERTURE-ANNUAIRE.md et docs/RECETTE-WINDOWS.md pour les écarts et les mesures.
 
-Historique de validation
 WAPTEXT 3.5-26 • édition portable Windows x64 • 31 décembre 2026
 
 Vue Postes refaite avec une seule recherche, colonnes, vues enregistrées et aperçu, confort de lecture, mêmes dates et mêmes mots partout, raccourcis, clic droit partout et aperçu avant impression.
