@@ -52,13 +52,13 @@ fn admins(host: &str, group: &str, members: Vec<Member>, complete: bool) -> Valu
                 "Compte supprimé ou domaine injoignable"
             } else if domain.eq_ignore_ascii_case(host) {
                 "Compte du poste"
-            } else if domain.is_empty() || matches!(domain.to_ascii_uppercase().as_str(), "BUILTIN" | "NT AUTHORITY" | "AUTORITE NT" | "AUTORITÉ NT" | "NT SERVICE") {
+            } else if domain.is_empty() || matches!(domain.to_uppercase().as_str(), "BUILTIN" | "NT AUTHORITY" | "AUTORITE NT" | "AUTORITÉ NT" | "NT SERVICE") {
                 "Compte de Windows"
             } else {
                 "Compte du domaine"
             };
-            // Le compte intégré garde son identifiant même renommé.
-            let builtin = m.sid.starts_with("S-1-5-21-") && m.sid.ends_with("-500");
+            // Le compte intégré garde son identifiant même renommé. Celui du domaine finit aussi par 500.
+            let builtin = origin == "Compte du poste" && m.sid.starts_with("S-1-5-21-") && m.sid.ends_with("-500");
             json!({"name":if name.is_empty(){safe(&m.sid)}else{safe(&m.name)},"sid":safe(&m.sid),"origin":origin,
                 "kind":if m.group{"Groupe"}else{"Compte"},"builtin":builtin})
         })
@@ -218,16 +218,20 @@ mod tests {
             m("", "S-1-5-21-7-7-7-1500", false),
             m(r"NT AUTHORITY\INTERACTIVE", "S-1-5-4", true),
             m(r"PC-010\autre", "S-1-5-21-8-8-8-1001", false),
+            m(r"EXEMPLE\Administrateur", "S-1-5-21-1-2-3-500", false),
+            m(r"Autorité NT\Système", "S-1-5-18", false),
         ], false);
         let rows: Vec<_> = out["members"].as_array().unwrap().iter().map(|r| (r["name"].as_str().unwrap(), r["origin"].as_str().unwrap(), r["builtin"] == true)).collect();
         assert_eq!(rows, [
+            (r"Autorité NT\Système", "Compte de Windows", false),
             (r"NT AUTHORITY\INTERACTIVE", "Compte de Windows", false),
+            (r"EXEMPLE\Administrateur", "Compte du domaine", false),
             (r"EXEMPLE\Admins du domaine", "Compte du domaine", false),
             (r"PC-010\autre", "Compte du domaine", false),
             (r"PC-01\local", "Compte du poste", false),
             (r"pc-01\Support", "Compte du poste", true),
             ("S-1-5-21-7-7-7-1500", "Compte supprimé ou domaine injoignable", false),
         ]);
-        assert_eq!((&out["complete"], &out["members"][1]["kind"]), (&json!(false), &json!("Groupe")));
+        assert_eq!((&out["complete"], &out["members"][3]["kind"]), (&json!(false), &json!("Groupe")));
     }
 }

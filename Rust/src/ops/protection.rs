@@ -117,7 +117,7 @@ fn firewall(c: &dyn Cim) -> Res<(&'static str, String, String)> {
         return Err(missing("Service du pare-feu"));
     }
     if !service.is("State", "Running") {
-        return Ok(("bad", "Service du pare-feu arrêté".into(), String::new()));
+        return Ok(("bad", "Service du pare-feu non démarré".into(), String::new()));
     }
     let rows = c.query_in(
         Space::Firewall,
@@ -126,17 +126,22 @@ fn firewall(c: &dyn Cim) -> Res<(&'static str, String, String)> {
     )?;
     let mut off = Vec::new();
     let mut open = Vec::new();
+    let mut unread = false;
     for (name, title) in [("Domain", "domaine"), ("Private", "privé"), ("Public", "public")] {
         match rows.iter().find(|r| r.is("Name", name)).and_then(|r| r.num("Enabled")) {
             Some(1) => (),
             Some(0) => off.push(title),
             // 2 : non réglé sur le poste, la valeur vient d’une stratégie ou de Windows.
-            _ => open.push(title),
+            Some(2) => open.push(title),
+            _ => unread = true,
         }
     }
     let note = "Réglage du poste. Une stratégie de groupe peut le remplacer.";
     if !off.is_empty() {
         return Ok(("warn", format!("Désactivé : {}", off.join(", ")), note.into()));
+    }
+    if unread {
+        return Err(missing("Profils du pare-feu"));
     }
     if !open.is_empty() {
         return Ok((UNKNOWN, format!("Non réglé sur le poste : {}", open.join(", ")), note.into()));
@@ -281,7 +286,12 @@ mod tests {
         let wall = |public| Fake::healthy().with("MSFT_NetFirewallProfile", Ok(vec![vec![("Name", "Domain"), ("Enabled", "1")], vec![("Name", "Private"), ("Enabled", "1")], vec![("Name", "Public"), ("Enabled", public)]])).lines()[3].clone();
         assert_eq!(wall("0"), ("warn".into(), "Désactivé : public".into()));
         assert_eq!(wall("2"), (UNKNOWN.into(), "Non réglé sur le poste : public".into()));
-        assert_eq!(Fake::healthy().with("Win32_Service", Ok(vec![vec![("State", "Stopped")]])).lines()[3].0, "bad");
+        // Un profil absent de la réponse n’est pas un profil non réglé. Un profil coupé reste signalé.
+        let two = |private| Fake::healthy().with("MSFT_NetFirewallProfile", Ok(vec![vec![("Name", "Domain"), ("Enabled", "1")], vec![("Name", "Private"), ("Enabled", private)]])).lines()[3].clone();
+        assert_eq!([two("1"), two("0")], [(UNKNOWN.into(), "Inconnu".into()), ("warn".into(), "Désactivé : privé".into())]);
+        for state in ["Stopped", "Start Pending"] {
+            assert_eq!(Fake::healthy().with("Win32_Service", Ok(vec![vec![("State", state)]])).lines()[3], ("bad".into(), "Service du pare-feu non démarré".into()));
+        }
         let open = |nla: Res<Rows>| Fake::healthy().with("Win32_TerminalServiceSetting", Ok(vec![vec![("AllowTSConnections", "1")]])).with("Win32_TSGeneralSetting", nla).lines()[4].0.clone();
         assert_eq!([open(Ok(vec![vec![("UserAuthenticationRequired", "1")]])), open(Ok(vec![vec![("UserAuthenticationRequired", "0")]])), open(Err("refus".into()))], ["info", "warn", "info"]);
     }

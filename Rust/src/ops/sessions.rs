@@ -3,6 +3,7 @@
 use super::*;
 
 const GONE: &str = "Cette session est fermée ou a changé. Relisez les sessions. Rien n’a été envoyé.";
+const UNSURE: &str = "Le poste ne donne pas l’heure d’ouverture de cette session. Sans elle, une session remplacée ne se voit pas. Rien n’a été envoyé.";
 const TEXT: &str = "Écrivez un message de 1 à 240 caractères, sur une ou plusieurs lignes.";
 pub(super) const TITLE: &str = "Message du service informatique";
 
@@ -67,7 +68,7 @@ pub(super) fn read(desk: &dyn Desk) -> Res<Value> {
             // Un compte d’ordinateur finit par « $ ». Une personne y figure une fois par ouverture.
             names.retain(|n| !n.ends_with('$') && named(n));
             names.sort_by_key(|n| n.to_lowercase());
-            names.dedup_by(|a, b| a.eq_ignore_ascii_case(b));
+            names.dedup_by_key(|n| n.to_lowercase());
             Ok(json!({"detail":false,
                 "warning":format!("{refused} Seules les personnes vues par Windows sont affichées, sans état ni ancienneté."),
                 "sessions":names.iter().map(|n|json!({"user":safe(n)})).collect::<Vec<_>>()}))
@@ -75,7 +76,12 @@ pub(super) fn read(desk: &dyn Desk) -> Res<Value> {
     }
 }
 fn find(desk: &dyn Desk, wanted: &Value) -> Res<Session> {
-    people(desk)?.into_iter().find(|s| key(s) == *wanted).ok_or_else(|| GONE.into())
+    let found = people(desk)?.into_iter().find(|s| key(s) == *wanted).ok_or(GONE)?;
+    // 0 : heure non fournie. Une autre session de la même personne aurait la même clé.
+    if found.logon <= 0 {
+        return Err(UNSURE.into());
+    }
+    Ok(found)
 }
 pub(super) fn message(text: &str) -> Res<String> {
     let text = text.replace("\r\n", "\n");
@@ -99,16 +105,22 @@ pub(super) fn close(desk: &dyn Desk, wanted: &Value, stop: Stop<'_>, wait: Durat
     let user = safe(&session.user);
     check(stop)?;
     desk.close(session.id)?;
+    let mut open = None;
     for i in 0..20 {
         if i > 0 {
             std::thread::sleep(wait);
         }
         // Une relecture refusée ne prouve pas la fermeture : on continue jusqu’au délai.
-        if people(desk).is_ok_and(|l| !l.iter().any(|s| key(s) == *wanted)) {
+        open = people(desk).ok().map(|l| l.iter().any(|s| key(s) == *wanted));
+        if open == Some(false) {
             return Ok(json!({"message":format!("Session de {user} fermée. Fermeture confirmée par le poste.")}));
         }
     }
-    Err(format!("Fermeture demandée, session de {user} encore visible. Une application peut la retenir. Relisez les sessions avant toute nouvelle demande."))
+    Err(if open.is_some() {
+        format!("Fermeture demandée, session de {user} encore visible. Une application peut la retenir. Relisez les sessions avant toute nouvelle demande.")
+    } else {
+        format!("Fermeture demandée pour {user}. Le poste n’a pas répondu ensuite, le résultat n’est pas connu. Relisez les sessions avant toute nouvelle demande.")
+    })
 }
 
 #[cfg(windows)]
@@ -290,13 +302,18 @@ mod tests {
         sent: RefCell<Vec<String>>,
         /// Relectures avant que la fermeture se voie.
         linger: Cell<usize>,
+        /// Le poste ne répond plus après la demande.
+        lost: Cell<bool>,
     }
     fn fake(list: Vec<Session>) -> Fake {
-        Fake { list: Ok(list), people: Err("refus simple".into()), sent: RefCell::default(), linger: Cell::new(0) }
+        Fake { list: Ok(list), people: Err("refus simple".into()), sent: RefCell::default(), linger: Cell::new(0), lost: Cell::new(false) }
     }
     impl Desk for Fake {
         fn list(&self) -> Res<Vec<Session>> {
             let mut list = self.list.clone()?;
+            if self.lost.get() && !self.sent.borrow().is_empty() {
+                return Err("Poste injoignable.".into());
+            }
             for sent in self.sent.borrow().iter().filter_map(|s| s.strip_prefix("close ")) {
                 if self.linger.get() > 0 {
                     self.linger.set(self.linger.get() - 1);
@@ -337,9 +354,9 @@ mod tests {
         let mut c = fake(vec![]);
         c.list = Err("Le poste refuse ce geste à distance.".into());
         assert_eq!(read(&c).unwrap_err(), "Le poste refuse ce geste à distance.");
-        c.people = Ok([r"EXEMPLE\C.Martin", r"EXEMPLE\PC-01$", r"exemple\c.martin", r"EXEMPLE\a.petit", r"EXEMPLE\"].map(String::from).into());
+        c.people = Ok([r"EXEMPLE\C.Martin", r"EXEMPLE\PC-01$", r"exemple\c.martin", r"EXEMPLE\Émile", r"EXEMPLE\émile", r"EXEMPLE\a.petit", r"EXEMPLE\"].map(String::from).into());
         let out = read(&c).unwrap();
-        assert_eq!(out["sessions"], json!([{"user":r"EXEMPLE\a.petit"},{"user":r"EXEMPLE\C.Martin"}]));
+        assert_eq!(out["sessions"], json!([{"user":r"EXEMPLE\a.petit"},{"user":r"EXEMPLE\C.Martin"},{"user":r"EXEMPLE\Émile"}]));
         assert_eq!(out["detail"], false);
         assert!(out["warning"].as_str().unwrap().starts_with("Le poste refuse"));
         let wanted = key(&session(1, State::Active, r"EXEMPLE\c.martin", "Console"));
@@ -369,6 +386,19 @@ mod tests {
         c.linger.set(99);
         assert!(close(&c, &key(&one), &|| false, Duration::ZERO).unwrap_err().contains("encore visible"));
         assert_eq!(c.sent.borrow().len(), 1, "aucune seconde demande");
+        let c = fake(vec![one.clone()]);
+        c.lost.set(true);
+        let doubt = close(&c, &key(&one), &|| false, Duration::ZERO).unwrap_err();
+        assert!(doubt.contains("n’est pas connu") && !doubt.contains("visible"), "{doubt}");
+    }
+    #[test]
+    fn sans_heure_d_ouverture_aucun_geste() {
+        let mut one = session(3, State::Active, r"EXEMPLE\c.martin", "Console");
+        one.logon = 0;
+        let c = fake(vec![one.clone()]);
+        assert_eq!(close(&c, &key(&one), &|| false, Duration::ZERO).unwrap_err(), UNSURE);
+        assert_eq!(tell(&c, &key(&one), "Bonjour", &|| false).unwrap_err(), UNSURE);
+        assert!(c.sent.borrow().is_empty());
     }
     #[test]
     fn message_court_et_lisible() {
