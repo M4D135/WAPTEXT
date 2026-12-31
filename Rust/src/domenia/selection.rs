@@ -607,11 +607,17 @@ impl State {
                     _ => unreachable!(),
                 };
                 let ready = if series.edit.is_some() {
-                    if let Ok(question) = self
-                        .edit_request(operation)
-                        .and_then(|q| crate::directory::account_edit::question(&q))
-                    {
-                        let _ = write!(out, r#"<p class="ws-alert">{}</p>"#, e(&question));
+                    let ready = self.edit_request(operation).and_then(|q| {
+                        let question = crate::directory::account_edit::question(&q)?;
+                        Ok((question, super::changes::account(&q)?))
+                    });
+                    if let Ok((question, rows)) = ready {
+                        let _ = write!(
+                            out,
+                            r#"<p class="ws-alert">{}</p>{}"#,
+                            e(&question),
+                            super::changes::table(&rows)
+                        );
                         true
                     } else {
                         out.push_str(

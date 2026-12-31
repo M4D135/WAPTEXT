@@ -8,6 +8,7 @@ use time::OffsetDateTime;
 
 mod access;
 mod account_edit;
+pub(crate) mod changes;
 pub(crate) mod desk;
 mod group_lifecycle;
 mod groups;

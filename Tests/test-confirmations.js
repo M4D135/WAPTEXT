@@ -142,6 +142,17 @@ function bridge(target){
   assert.equal(await status(),'Opération annulée. Rien n’a été envoyé.');assert.equal(await kind(),'info');
   assert.ok(!await seen('#footerAction'));
 
+  // Avant et après, puis le compte utilisé : tout vient de Rust, rien n’est complété par la page.
+  const cells=()=>page.locator('#confirmFacts .wx-changes tbody tr').evaluateAll(rows=>rows.map(r=>[...r.cells].map(c=>c.textContent)));
+  await restart({operator:'EXEMPLE\\c.martin · session Windows',changes:[{label:'Unité',before:'Achats\nOU=Achats,DC=exemple',after:'<b>Études</b>'},
+   {label:'Nom',before:'PC-01'},{label:'',before:'a',after:'b'},null]});
+  assert.deepEqual(await cells(),[['Unité','Achats\nOU=Achats,DC=exemple','<b>Études</b>']]);
+  assert.equal(await text('#confirmFacts .wx-who'),'Compte utilisé · EXEMPLE\\c.martin · session Windows');
+  assert.deepEqual(await lines('does'),['Première conséquence de Restart.','Seconde conséquence.']);
+  assert.ok(await page.locator('#confirmFacts td').first().evaluate(n=>n.getClientRects()[0].height>parseFloat(getComputedStyle(n).fontSize)*2),'Le chemin passe à la ligne sous le nom');
+  await shot('confirmation-avant-apres');await page.click('#cancelConfirm');await ready();
+  await restart();assert.deepEqual(await cells(),[]);assert.equal(await page.locator('#confirmFacts .wx-who').count(),0);await page.click('#cancelConfirm');await ready();
+
   // La phrase suit l’état fourni par Rust, jamais la cause seule.
   const failed=async(effect,error,extra={})=>{
    await restart();await page.check('#confirmReviewed');await next({error,effect,...extra});
