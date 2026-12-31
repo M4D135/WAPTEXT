@@ -72,7 +72,7 @@ const suites={
   };
   assert.equal(await page.isVisible('#dashDeclared'),false);
   await declare(52);
-  assert.equal(plain(await t.text('#dashDeclared')),'Postes gérés déclarés · 52 déclarés par le serveur, 40 visibles. 12 ne vous sont pas montrés. Les droits de votre compte WAPT en sont la cause habituelle.');
+  assert.equal(plain(await t.text('#dashDeclared')),'Postes gérés déclarés · 52 déclarés par le serveur, 40 visibles. 12 ne vous sont pas montrés. Cause habituelle : les droits de votre compte WAPT. Le serveur peut aussi avoir limité sa réponse.');
   await t.click('#dashFresh');assert.match(plain((await facts(t))['Postes gérés déclarés']),/^52 déclarés par le serveur, 40 visibles\. 12 ne vous sont pas montrés\./);await page.keyboard.press('Escape');
   await declare(40);
   assert.equal(await page.isVisible('#dashDeclared'),false,'Aucun écart, aucune ligne de plus');
@@ -245,7 +245,37 @@ const suites={
   await page.evaluate(()=>wxFraicheur.work('essai',{text:'Essai.',show(){}}));assert.equal(await page.isVisible('#wxUnsaved'),false);
   await page.evaluate(()=>{show('Supervision');$('sv-edit').click();notice('Actualisation automatique reportée. Un tableau est en cours de modification.','warn')});
   assert.equal(await page.isVisible('#footerAction'),false);
-  await t.end()
+  await t.end();
+  // « Voir le travail » coupé seul : ni la barre, ni l’encadré de fraîcheur ne le proposent encore.
+  const seul=await start(browser,{style:{disabled:['showWork']}});await go(seul,'Postes');
+  await seul.page.locator('#machineTable tbody tr input[type=checkbox]').first().check();await go(seul,'Parc');
+  await seul.page.evaluate(()=>{wxSource.hosts(()=>{},true,true)});await seul.answer('hosts',{ready:true,count:41,stamp:'31/12/2026 08:00:00'});
+  await seul.page.waitForFunction(()=>wxSource.staged()?.reason);assert.equal(await seul.page.locator('#barWork:visible').count(),0);
+  await seul.click('#dashFresh');assert.match((await facts(seul))['Nouveau relevé'],/Des postes sont cochés\.$/);
+  assert.deepEqual(await seul.page.$$eval('#wxBulle .bu-tools button',l=>l.map(n=>n.textContent)),['Afficher le nouveau relevé']);
+  await seul.end()
+ },
+
+ // Sous la souris, le bouton principal, les pastilles et les légendes restent lisibles, en clair comme en sombre.
+ async survol(browser){
+  for(const theme of ['light','dark']){
+   const t=await start(browser,{theme}),{page}=t;
+   await page.evaluate(()=>wxFraicheur.work('essai',{text:'Essai.',show(){}}));
+   for(const [ecran,cible] of [['Parc','#dash-refresh'],['Parc','#dashFresh'],['Parc','#wxUnsaved'],['Parc','.pa-row .pa-name'],['Supervision','#svFresh'],['Supervision','button.sv-entry']]){
+    await go(t,ecran);const n=page.locator(cible).filter({visible:true}).first();await n.hover();await page.waitForTimeout(300);
+    const ratio=await n.evaluate(n=>{
+     // Une couleur posée sur les fonds de ses parents, jusqu’au premier fond plein.
+     const lire=c=>{const v=c.match(/[\d.]+(?:e-?\d+)?/g).map(Number);if(c.startsWith('color('))for(const i of [0,1,2])v[i]*=255;return [...v.slice(0,3),v[3]??1]};
+     const pose=(d,f)=>d.slice(0,3).map((x,i)=>x*d[3]+f[i]*(1-d[3])).concat(1);
+     const fond=x=>{const c=x?lire(getComputedStyle(x).backgroundColor):[255,255,255,1];return c[3]>=1?c:pose(c,fond(x.parentElement))};
+     const clarte=c=>{const v=c.map(x=>x/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4);return .2126*v[0]+.7152*v[1]+.0722*v[2]};
+     return Math.min(...[...n.querySelectorAll('*')].concat(n).filter(x=>[...x.childNodes].some(y=>y.nodeType===3&&y.data.trim())).map(x=>{
+      const derriere=fond(x),[a,b]=[clarte(pose(lire(getComputedStyle(x).color),derriere)),clarte(derriere)].sort((p,q)=>q-p);return (a+.05)/(b+.05)}))
+    });
+    assert(ratio>=4.5,theme+' · '+cible+' au survol · contraste '+ratio.toFixed(2))
+   }
+   await page.evaluate(()=>wxFraicheur.work('essai'));await t.end()
+  }
  }
 };
 (async()=>{

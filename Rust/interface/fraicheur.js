@@ -41,7 +41,7 @@
   if(!Number.isSafeInteger(n)||n<=0)return null;
   const gap=n-seen;
   return {total:n,seen,gap,text:gap>0?F.number(n)+' déclarés par le serveur, '+F.number(seen)+(seen>1?' visibles. ':' visible. ')+
-    (gap>1?F.number(gap)+' ne vous sont pas montrés':'Un poste ne vous est pas montré')+'. Les droits de votre compte WAPT en sont la cause habituelle.':
+    (gap>1?F.number(gap)+' ne vous sont pas montrés':'Un poste ne vous est pas montré')+'. Cause habituelle : les droits de votre compte WAPT. Le serveur peut aussi avoir limité sa réponse.':
    gap?F.number(n)+' déclarés par le serveur, '+F.number(seen)+' affichés.':F.number(n)+(n>1?', tous visibles':', visible')+' avec votre compte.'}
  }
  function server(){
@@ -110,9 +110,10 @@
   }
   return found.filter(w=>w.show)
  }
- // Le travail nommé par le message, sinon le premier que l’on sait montrer.
- function blocked(reason=''){const list=works();return list.find(w=>clean(reason).includes(w.reason))||(reason?null:list[0])||null}
+ // Le travail nommé par le message, sinon le premier que l’on sait montrer. Aucun quand « Voir le travail » est coupé.
+ function blocked(reason=''){const list=can('showWork')?works():[];return list.find(w=>clean(reason).includes(w.reason))||(reason?null:list[0])||null}
  function reveal(reason){
+  if(!can('showWork')){window.wxFeatures.deny();return false}
   const w=blocked(reason)||blocked();
   if(!w){notice('Aucun travail en cours ne retient le relevé.');return false}
   w.show();return true
@@ -177,7 +178,7 @@
   font-size:12px;font-weight:600;line-height:1.3;white-space:nowrap;box-shadow:none;font-variant-numeric:tabular-nums}
  .wx-fresh i{font-style:normal;font-weight:700;width:1em;text-align:center;color:var(--teal)}
  .wx-fresh small{font-size:12px;font-weight:450;color:var(--secondary)}
- .wx-fresh:is(:hover,[aria-expanded=true]){background:var(--wx-hover);border-color:var(--wx-accent)}
+ button.wx-fresh:is(:hover,[aria-expanded=true]){background:var(--wx-hover);border-color:var(--wx-accent)}
  .wx-fresh:is([data-state=old],[data-state=unknown]){border-color:var(--wx-warn);background:color-mix(in srgb,var(--wx-warn) 11%,var(--surface))}
  .wx-fresh:is([data-state=old],[data-state=unknown]) :is(i,span){color:var(--wx-warn)}
  .wx-fresh:is([data-state=failed],[data-state=closed]){border-color:var(--danger);background:color-mix(in srgb,var(--danger) 9%,var(--surface))}
@@ -190,7 +191,7 @@
  .wx-unsaved{margin-left:auto;min-height:27px;padding:3px 10px;border-radius:13px;font-size:12px;font-weight:600;white-space:nowrap;color:var(--wx-warn);border:1px solid var(--wx-warn);
   background:color-mix(in srgb,var(--wx-warn) 11%,var(--surface));box-shadow:none}
  .wx-unsaved::before{content:'●';font-size:9px}
- .wx-unsaved:hover{background:color-mix(in srgb,var(--wx-warn) 20%,var(--surface))}
+ button.wx-unsaved:is(:hover,[aria-expanded=true]){background:color-mix(in srgb,var(--wx-warn) 20%,var(--surface))}
  .wx-unsaved-row{display:flex;align-items:center;justify-content:space-between;gap:12px}
  .wx-unsaved-row button{min-height:28px;padding:4px 9px;font-size:12px;flex:none}
  .wx-here{outline:3px solid var(--wx-warn)!important;outline-offset:4px;border-radius:9px;scroll-margin-block:80px}
