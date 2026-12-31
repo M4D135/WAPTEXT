@@ -599,7 +599,7 @@ const scenarios={
   const relever=()=>s.clic('Lire l’état des contrôleurs');
   const choisir=async(...noms)=>{
    await s.deplier('Services et réplication entrante');
-   for(const nom of noms)await live.getByLabel(nom+'.wxdemo.local').check();
+   for(const nom of noms)await live.getByRole('checkbox',{name:nom+'.wxdemo.local'}).check();
    await live.locator('[name=confirmed]').check();
    await s.clic('Contrôler la sélection')
   };
@@ -638,10 +638,10 @@ const scenarios={
   const avant=await s.photo(),ici='Entreprise Test › 990001-DEMO Exempleville › ';
   const ouvrir=async cible=>{
    await cible.click({button:'right'});await menu.waitFor();
-   return {tete:await s.lire(menu.locator('.cx-head')),gestes:await menu.locator('button:enabled').allInnerTexts()}
+   return {tete:await s.lire(menu.locator('.cx-head')),gestes:await menu.locator('button:enabled:not([data-recent])').allInnerTexts()}
   };
   const geste=async(cible,nom)=>{
-   await ouvrir(cible);await menu.getByRole('menuitem',{name:nom,exact:true}).click();
+   await ouvrir(cible);await menu.locator('button:not([data-recent])').getByText(nom,{exact:true}).click();
    await page.waitForFunction(()=>!wxBusy());
    // Ce que le technicien a sous les yeux : un aperçu, un élément encadré ou un volet lu.
    return app.evaluate(n=>{

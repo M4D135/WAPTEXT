@@ -77,9 +77,8 @@
   if(now!==accounts){accounts=now;if(now)say('accounts',()=>'Annuaire, '+accounts.replace(' / ',' sur '))}
   for(const table of root.querySelectorAll('table')){
    for(const th of table.querySelectorAll('th:not([scope])'))th.scope=th.closest('thead')?'col':'row';
-   if(table.caption||table.hasAttribute('aria-label')||table.hasAttribute('aria-labelledby'))continue;
-   const text=heading(table,root);
-   if(text)table.createCaption().append(el('span','wx-sr',text))
+   // Un nom, et non un titre caché : celui-ci se copierait et s’imprimerait en double.
+   if(!table.caption&&!table.hasAttribute('aria-label')&&!table.hasAttribute('aria-labelledby'))table.setAttribute('aria-label',heading(table,root))
   }
  }
  // Le titre le plus proche avant le tableau, sans remonter hors de sa carte.

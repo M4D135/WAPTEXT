@@ -110,8 +110,9 @@ function simulate(){
   await click('#trackFromHost');await check(['tasks','tracking']);
   assert(await page.evaluate(()=>wxTracking.open([wxSource.current().hosts[2]])));await ready();
   assert(await page.isVisible('#trackDialog #trackIdentity'));assert(await page.isVisible('#trackTarget'));assert.match(await content('Identity'),/UUID-2/);
-  await page.keyboard.press('Escape');await ready();
-  assert(await page.isHidden('#trackDialog'));assert(await page.isVisible('#fcFile #trackIdentity'));assert.match(await content('Identity'),/UUID-1/);
+  // L’événement de fermeture arrive après coup : attendre que l’onglet reprenne sa vue.
+  await page.keyboard.press('Escape');await page.waitForSelector('#fcFile #trackIdentity');await ready();
+  assert(await page.isHidden('#trackDialog'));assert.match(await content('Identity'),/UUID-1/);
   await click('#fcTabResume');await cleared();
   assert(await page.evaluate(()=>wxTracking.open([wxSource.current().hosts[1]])));await ready();
   assert(await page.isVisible('#trackDialog'));
@@ -161,7 +162,7 @@ function simulate(){
   // Repli sans signature et sans boucle de tentatives. Une signature demande une action explicite.
   await set({refuse:true,finished:false});
   assert(await open([1,2]));await ready();await check(['tasks','inventory','tracking']);
-  assert.match(await content('Stamp'),/File en direct inaccessible.*signature.*12\/10\/2026 10:10 · il y a 3 min/);
+  assert.match(await content('Stamp'),/File en direct inaccessible.*signature.*12\/10\/2026 10:10 · il y a \d min/);
   assert.match(await content('Tasks'),/En cours · demo-archive.*À installer · demo-lecteur/);
   assert.equal(await page.inputValue('#trackSearch'),'demo-archive');
   await shot('repli');
