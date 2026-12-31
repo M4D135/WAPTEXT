@@ -1,4 +1,45 @@
-# Recette Windows de WAPTEXT 3.5-29
+# Recette Windows de WAPTEXT 3.5-30
+
+Le 31 décembre 2026, la [compilation Windows x64](https://github.com/M4D135/WAPTEXT/actions/runs/53033110691) du [code 3d6135d](https://github.com/M4D135/WAPTEXT/commit/3d6135d0a99557c0322b41aad7ba358a3191cb66) a validé **1 516 tests Rust, 146 suites JavaScript et 7 tests Python**. Le ZIP a ensuite été testé sur un [bureau Windows hébergé](https://github.com/M4D135/WAPTEXT/actions/runs/53037263615). Toutes les données de parc et d’annuaire employées pour ces vérifications sont fictives.
+
+Archive portable `WAPTEXT-3.5-30-Portable-x64.zip` de 8 990 097 octets. L’empreinte SHA-256 est `e3a1010ec9a653292ef58f02717b8c0204ed60e2fa15070cceb737a47b9f3b40`. Le contrôle du contenu porte sur 34 fichiers dont trois exécutables, deux chargeurs WebView2, les recettes CLI, les mesures et l’interface assemblée.
+
+Le commit testé contient tout le code livré. Le contrôle de l’archive compare aussi son interface à l’assemblage du dépôt.
+
+## Contrôles de cette version
+
+Le [tableau de reprise](REPRISE.md#vérifier-la-35-30) donne chaque comportement à conserver et son test. Le guide [Déployer sans surprise](DEPLOYER.md) décrit ce que voit le technicien.
+
+| Ajout de la 3.5-30 | Vérifications sur données simulées |
+| --- | --- |
+| Contrôle avant l’envoi | Dépôt changé entre l’aperçu et la confirmation, client absent, dépendance introuvable, relevé périmé. |
+| Sélection et vagues | Parc vide, un poste, cinq et 1 896 postes aux sites déséquilibrés, poste mis de côté, retrait annulé. |
+| Campagne gardée | Fermeture en cours d’étape, poste renommé, version changée, réponse perdue, audit absent, plage horaire passant minuit. |
+| Paquet et dépôt | Lecture incomplète, dépendances en boucle, signataire inconnu, paquet dont un autre dépend, vingt postes au plus. |
+| Échecs et file | Journal manquant, réponse coupée, file gelée, numéro de tâche réattribué, annulation incertaine. |
+| Écran Déploiement | Onglet coupé, réponse d’envoi perdue, glisser abandonné, 600 pixels de large, compteurs inconnus. |
+
+## Bureau Windows hébergé
+
+Le bureau hébergé a repris le ZIP de la compilation indiquée, après contrôle de sa provenance et de son empreinte. Il a ouvert la console et l’atelier, enregistré les thèmes, importé les lieux et les codes, exporté le JSON et le ZIP privé, relu la configuration après réouverture et créé un tableau de supervision en démonstration. Le premier affichage WebView2 a pris 6 427 ms, sur un seul démarrage.
+
+Le PC de recette hors domaine n’était pas joignable pendant cette livraison. Aucun passage n’y a eu lieu.
+
+## Performances du portable
+
+Chaque série utilise 2 844 postes fictifs, cinq échauffements et 50 mesures. Le tableau donne le 95ᵉ percentile en millisecondes sur les trois passages intégrés au ZIP. Les percentiles ont été recalculés. Ces durées mesurent les calculs locaux, hors réseau et rendu de la fenêtre.
+
+| Calcul | GitHub Windows, plage en ms |
+| --- | ---: |
+| Filtre cumulatif | 0,765 à 1,233 |
+| Répartition des sites | 0,392 à 0,403 |
+| Plan de vagues | 4,325 à 4,701 |
+
+Sur le Mac, 1 465 tests de bibliothèque Rust, 146 suites JavaScript, 67 tests du préparateur, huit tests du vérificateur et dix scénarios Chromium ont réussi. Dix-neuf erreurs ont été posées dans le contrôle avant l’envoi et dans les campagnes pour éprouver les essais. Une avait d’abord échappé, sur le relevé gardé avec un poste mis de côté : un essai ajouté la détecte.
+
+Aucun domaine réel ni parc de production n’a été sollicité. Les droits, la réplication, les délégations et un vrai serveur WAPT restent à qualifier sur un banc isolé avant de retirer un outil existant.
+
+## Historique de recette de la 3.5-29
 
 Le 31 décembre 2026, la [compilation Windows x64](https://github.com/M4D135/WAPTEXT/actions/runs/53010701768) du [code a0c9730](https://github.com/M4D135/WAPTEXT/commit/a0c97307b94318ea2c966c2f3ad8f1119814ff32) a validé **1 468 tests Rust, 142 suites JavaScript et 7 tests Python**. Le ZIP a ensuite été testé sur un [bureau Windows hébergé](https://github.com/M4D135/WAPTEXT/actions/runs/53014176312). Toutes les données de parc et d’annuaire employées pour ces vérifications sont fictives.
 
