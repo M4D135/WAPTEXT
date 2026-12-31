@@ -432,10 +432,13 @@ fn couper_les_lectures_en_tache_de_fond_rend_l_ancien_ordre() {
             }
         })
     };
-    // Tout redevient exclusif : la vraie commande s’exécute, dans l’ordre.
+    // Tout redevient exclusif : la vraie commande s’exécute, dans l’ordre. Sans poste
+    // valable, le ping est refusé tout de suite. Sous Windows, il durerait jusqu’à l’arrêt.
     let mut p = couper(json!(["backgroundReads"]));
     p.dire(chercher(1, "recherche"));
-    p.dire(controler(2, "poste"));
+    let mut sans_poste = controler(2, "poste");
+    sans_poste["target"] = json!("?");
+    p.dire(sans_poste);
     p.dire(studio(3, "open", 0));
     for rid in 1..=3 {
         assert_eq!(p.suivant(&|v| v["action"] != "Progress")["rid"], rid);

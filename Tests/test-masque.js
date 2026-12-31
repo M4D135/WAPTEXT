@@ -241,6 +241,14 @@ function hote(options){
   assert.deepEqual(await s.noms(),['Mask','open']);await s.reprendre();assert.match(await s.statut(),/Refaites l’aperçu/);
   await s.page.evaluate(()=>{refresh=['Lieux']});await s.vider();await s.masquer();await s.passer(40);assert.deepEqual(await s.noms(),['Mask']);await s.reprendre();
   await s.page.evaluate(()=>{refresh=[]});
+  // L’aperçu préparé pendant le masquage arrive après le retour. Il disparaît et l’écran le dit.
+  await s.page.evaluate(()=>notice('Rien à signaler.','ok'));
+  await s.masquer();await s.reprendre();await s.vider();assert.equal(await s.statut(),'Rien à signaler.');
+  await s.page.evaluate(()=>dire('Mask',{refresh:['Annuaire']}));await s.passer(200);
+  assert.deepEqual(await s.noms(),['open']);assert.match(await s.statut(),/a annulé l’aperçu en préparation\. Rien n’a été envoyé/);
+  // Déjà dit : un autre masquage ne le répète pas.
+  await s.page.evaluate(()=>notice('Rien à signaler.','ok'));
+  await s.masquer();await s.reprendre();assert.equal(await s.statut(),'Rien à signaler.');
   await s.aller('Compte');await s.page.locator('#addProfile').click();
   await s.page.locator('#user').fill('EXEMPLE\\technicien');await s.page.locator('#password').fill('valeur-fictive');
   await s.masquer();

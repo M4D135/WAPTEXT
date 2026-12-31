@@ -8,6 +8,10 @@ on:
         description: "Recette native seule, numéro de la compilation Windows réussie sur cette branche (vide pour compiler)"
         type: string
         required: false
+      essais:
+        description: "Diagnostic seul, début du nom des essais Rust à rejouer sous Windows, par exemple ops::reel (vide pour compiler)"
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -20,6 +24,7 @@ jobs:
     timeout-minutes: 60
     env:
       WX_PACKAGE: DEMO00-WaptExternalTools
+      WX_ESSAIS: ${{ inputs.essais }}
       RUSTUP_TOOLCHAIN: 1.90.0-x86_64-pc-windows-msvc
       CARGO_PROFILE_DEV_DEBUG: '0'
       PYTHONUTF8: '1'
@@ -34,8 +39,10 @@ jobs:
       - name: Préparer le SDK et les dépendances verrouillées
         shell: python
         run: |
-          import os, subprocess
+          import os, re, subprocess
           from pathlib import Path
+          if not re.fullmatch("[a-z0-9_:]*", os.environ["WX_ESSAIS"]):
+              raise SystemExit("Nom d'essai refusé")
           vswhere = Path(os.environ["ProgramFiles(x86)"]) / "Microsoft Visual Studio/Installer/vswhere.exe"
           vs = subprocess.check_output([vswhere, "-latest", "-products", "*", "-requires",
               "Microsoft.VisualStudio.Component.VC.Tools.x86.x64", "-property", "installationPath",
@@ -73,7 +80,21 @@ jobs:
               raise SystemExit("Chargeur x64 absent ou empreinte inattendue")
           (Path(os.environ["WX_PACKAGE"]) / "pack/WAPTEXT/WebView2Loader.dll").write_bytes(loaders[0])
 
+      - name: Rejouer seulement les essais Rust demandés, sans rien livrer
+        if: inputs.essais != ''
+        shell: cmd
+        working-directory: Rust
+        run: |
+          call "%WX_VS%" -no_logo -arch=amd64 -host_arch=amd64 || exit /b 1
+          set "CARGO_NET_OFFLINE=true"
+          cargo build --release --locked --manifest-path horaires\Cargo.toml || exit /b 1
+          copy /Y horaires\target\release\Waptext-Horaires.exe horaires\paquet\Waptext-Horaires.exe || exit /b 1
+          cargo run --locked --bin assembler -- --ecrire || exit /b 1
+          set "WX_WINDOWS_REEL=1"
+          cargo test --locked --lib %WX_ESSAIS% -- --nocapture --test-threads=1 || exit /b 1
+
       - name: Construire Horaires, la WebView, les binaires et le gestionnaire de test
+        if: inputs.essais == ''
         shell: cmd
         working-directory: Rust
         run: |
@@ -112,6 +133,7 @@ jobs:
           set "WX_PACKAGE_DEMO="
 
       - name: Vérifier les adaptateurs WAPT avec processus simulés
+        if: inputs.essais == ''
         shell: cmd
         run: |
           python -B Rust\horaires\test_setup.py || exit /b 1
@@ -119,6 +141,7 @@ jobs:
           python -B Tests\portable.py "%WX_PACKAGE%\pack\WAPTEXT\waptext-cli.exe" || exit /b 1
 
       - name: Mesurer le CLI sur le jeu fictif et vérifier les archives non signées
+        if: inputs.essais == ''
         shell: python
         run: |
           import hashlib, json, os, re, subprocess, zipfile
@@ -209,6 +232,7 @@ jobs:
           (out/"SHA256.txt").write_text("\n".join(hashes)+"\n", encoding="ascii", newline="\n")
 
       - name: Tester les parcours WebView simulés avec Chromium
+        if: inputs.essais == ''
         shell: pwsh
         run: |
           npm install --no-audit --no-fund --ignore-scripts --no-save playwright@1.66.1
@@ -221,6 +245,7 @@ jobs:
           if ($LASTEXITCODE) { throw "Suites JavaScript en échec" }
 
       - name: Conserver les archives DEV et leurs empreintes pendant sept jours
+        if: inputs.essais == ''
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: WAPTEXT-windows-x64-DEV-non-signe

@@ -860,6 +860,7 @@ impl<'a> Moteur<'a> {
     fn livrer_local(&mut self, rid: u64, local: Option<Local>) {
         let Some(c) = self.retirer(rid) else { return };
         let ad = c.voie == Voie::Annuaire;
+        let mut annule = false;
         let (resultat, etat, fleet) = match local {
             Some(l) => (l.resultat, l.etat, l.fleet),
             None => (Err(if ad { INTERNE_AD } else { INTERNE }.into()), None, vec![]),
@@ -873,7 +874,7 @@ impl<'a> Moteur<'a> {
             }
             self.console.studio.directory = etat.unwrap_or_default();
             if std::mem::take(&mut self.desarmer) {
-                self.console.studio.directory.cancel_plans();
+                annule = self.console.studio.directory.cancel_plans();
             }
         }
         c.noter(match &resultat {
@@ -897,6 +898,10 @@ impl<'a> Moteur<'a> {
                 fait => response(&c.action, fait),
             };
             self.repondre(Some(rid), texte);
+        }
+        if annule {
+            // Le résultat rendu montre encore l’aperçu. La page efface et relit l’écran.
+            self.repondre(None, response("Mask", Ok(json!({"refresh":["Annuaire"]}))));
         }
         self.surveiller();
     }
