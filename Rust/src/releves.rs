@@ -148,7 +148,11 @@ pub(crate) fn chercher(server: &str, user: &str) -> Res<Option<Releve>> {
         let Some(jours) = duree()? else {
             return Ok(None);
         };
-        let (gardes, illisible) = Coffre::profile()?.every(Usage::Parc, possesseur)?;
+        let coffre = Coffre::profile()?;
+        // Sans serveur, aucun relevé neuf n’efface les anciens. Un fichier retenu par une
+        // autre fenêtre attend la fois suivante, et sa date l’écarte déjà.
+        let _ = purger(&coffre, jours);
+        let (gardes, illisible) = coffre.every(Usage::Parc, possesseur)?;
         let trouve = gardes.into_iter().map(|k| k.value).find(|v| {
             string(&v["server"]) == server
                 && !user.is_empty()
@@ -361,7 +365,9 @@ mod tests {
             .is_some());
         assert_eq!(gardes(), ["parc"]);
         clock::avancer(Duration::from_secs(86_400));
+        // Une connexion sans réponse suffit : rien ne reste au-delà de la durée choisie.
         assert!(chercher(SERVEUR, COMPTE).unwrap().is_none());
+        assert!(Coffre::profile().unwrap().entries().unwrap().is_empty());
         assert!(precedent(SERVEUR, COMPTE, &il_y_a(0, "00:00:01"))
             .unwrap()
             .is_none());

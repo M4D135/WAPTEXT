@@ -52,6 +52,11 @@ pub(crate) fn mark(code: &'static str) {
     SEEN.set(Some(Seen::Fault(code, "")))
 }
 
+/// Rien n’est parti vers le serveur depuis `forget`. Il n’a donc rien refusé.
+pub(crate) fn unsent() -> bool {
+    SEEN.get().is_none()
+}
+
 /// Observe chaque échange sans le modifier ni en lire le contenu.
 pub(super) fn watch(
     request: Request<SendBody>,

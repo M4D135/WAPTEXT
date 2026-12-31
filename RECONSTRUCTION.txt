@@ -43,7 +43,7 @@ set "WX_FIXTURES=%CD%\..\Tests\vues.json"
 cargo test --locked --lib studio::tests::ecrans_synthetiques
 set "WX_FIXTURES="
 cargo run --locked --bin waptext-cli -- --json help | node -e "let t=''; process.stdin.setEncoding('utf8'); process.stdin.on('data',x=>t+=x); process.stdin.on('end',()=>require('fs').writeFileSync('../Tests/commandes.json',JSON.stringify(JSON.parse(t).data.commands,null,2)+'\n'))"
-for %T in (..\Tests\test-*.js) do @node "%T"
+node ..\Tests\toutes.js --jobs=3
 python -B ..\Tests\portable.py "%PACK%\waptext-cli.exe"
 
 Le banc autonome se lance depuis la racine du dossier portable extrait.

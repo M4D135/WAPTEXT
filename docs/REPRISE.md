@@ -28,6 +28,8 @@ La console ne se fige plus pendant une lecture et garde l’écran après une co
 | La reprise ne garde ni nom de poste ni compte, et ne lance aucune lecture | `reprise::tests`, `test-reprise.js` |
 | Aucun relevé n’est gardé sans accord. Un autre serveur ou un autre compte ne le voit pas. Effacer retire tout. | `releves::tests`, `controller::conserve`, `test-conserve.js` |
 | Un nombre et la liste qu’il ouvre donnent le même effectif | `test-criteres.js`, `test-dashboard.js` |
+| Une mesure absente de tout le relevé vaut « – », jamais 0. Un relevé partiel, vide ou sans identité sûre ne passe pas pour un parc stable. | `insights::tests`, `test-dashboard.js`, `test-accueil.js` |
+| Un widget épinglé garde l’heure de sa lecture et compte sa propre requête | `test-epingle.js` |
 | L’âge d’un relevé, d’un widget et d’un graphique se lit au même endroit, `fraicheur.js` | `test-fraicheur.js` |
 | La palette accessible sépare les teintes et garde les libellés, à l’écran comme dans les fichiers exportés | `test-couleurs.js`, `presentation_export::tests` |
 | Le reçu d’un envoi est écrit avant la première demande. Après une coupure, les mêmes postes attendent une relecture. | `admin::direct::tests`, `test-recus.js` |
@@ -43,7 +45,9 @@ La console ne se fige plus pendant une lecture et garde l’écran après une co
 - Icône de la barre des tâches, Ctrl Maj M, Narrateur, presse-papiers et échelles de 125 % et 150 %.
 - Trois lectures simultanées avec la même session sur un serveur WAPT de recette, en 2.6.1 puis en 2.7.
 
-**Revenir à la 3.5-24.** Désactiver d’abord la lecture seule et le délai de masquage. La 3.5-24 refuse un fichier portable qui contient ces deux réglages.
+**Revenir à la 3.5-24.** Reprendre la copie du fichier portable faite avant la mise à jour. Sans copie, désactiver d’abord la lecture seule et le délai de masquage, puis reprendre la palette standard. La 3.5-24 refuse un fichier portable qui contient ces réglages.
+
+**Revenir plus tard à la 3.5-25.** Elle ouvre un fichier écrit par une version plus récente. `prefs.rs OPTIONS` liste les options d’affichage connues : les autres restent dans le fichier, sans effet. Des tableaux de supervision numérotés 2 ou plus restent intacts et la page le dit. Une nouvelle option s’ajoute à cette liste, un nouveau champ de tableau impose `"version":2`. Les essais sont `une_option_plus_recente_reste_dans_le_fichier_sans_le_faire_refuser` et `supervision_portable_persiste_et_detecte_un_editeur_perime`.
 
 ## Vérifier la 3.5-24
 

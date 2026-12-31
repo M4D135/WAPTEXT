@@ -621,8 +621,11 @@ impl Session {
         self.marquer(data);
         self.inventory.process(data);
         data["sessionAcl"] = session_acl(&self.rights);
-        data["supervision"] =
-            crate::prefs::supervision(&json!({"server": self.server, "user": self.user}));
+        match crate::prefs::supervision(&json!({"server": self.server, "user": self.user})) {
+            Ok(boards) => data["supervision"] = boards,
+            // Sans cette phrase, la page montrerait le tableau de départ comme si rien n’existait.
+            Err(why) => data["supervisionIssue"] = json!(why),
+        }
         data["sends"] = self.sends();
     }
     /// Envois directs sans résultat confirmé, pour ce compte et ce serveur.
@@ -1128,9 +1131,11 @@ impl Session {
                     reply["effect"] = json!(effect.key());
                 }
                 if opening && !interrupted {
+                    let sans_demande = crate::http::cause::unsent();
                     explain(&mut reply, &e, sso);
-                    let garde = offre
-                        .and_then(|(server, user)| conserve::offrir(&server, &user, string(&reply["cause"])));
+                    let garde = offre.and_then(|(server, user)| {
+                        conserve::offrir(&server, &user, string(&reply["cause"]), sans_demande)
+                    });
                     if let Some(garde) = garde {
                         reply["kept"] = garde;
                     }

@@ -318,7 +318,7 @@
    const words=cells.map((v,i)=>{const shape=shapeOf(v,i);return shape&&shape!=='date'?wxFormat.word(v,shape):''});
    return {cells,words,query:lower([...cells,...words].join(' '))}
   });
-  builder?.setup(method,arg,columns);graphs?.setup(method,arg,columns,dataset);
+  builder?.setup(method,arg,columns);graphs?.setup(method,arg,columns,dataset,clean(data.stamp));
   actions.hidden=total.hidden=false;applyFilter();
   if(focusFree(root)&&results.getBoundingClientRect().top+130>(document.getElementById('main')?.getBoundingClientRect().bottom||window.innerHeight))
    results.scrollIntoView({block:'start'})

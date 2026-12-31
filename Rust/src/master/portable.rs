@@ -787,6 +787,29 @@ mod tests {
         let final_doc = lab.read().value().unwrap();
         assert_eq!(final_doc["supervision"], next);
         assert_eq!(final_doc["appearance"]["display"], style);
+        // Des tableaux d’une version plus récente restent intacts, et le reste du fichier sert encore.
+        let mut newer = final_doc;
+        newer["supervision"]["version"] = json!(2);
+        newer["supervision"]["boards"][0]["wall"] = json!({"seconds":20});
+        fs::write(lab.side(JSON), newer.to_string()).unwrap();
+        let later = lab.read();
+        assert_eq!(later.value().unwrap(), newer);
+        for previous in [&Value::Null, &newer["supervision"]] {
+            let refused =
+                later.update(|current| edits::replace_supervision(current, previous, &first));
+            assert_eq!(refused.unwrap_err(), crate::prefs::SUPERVISION_NEWER);
+        }
+        let dark = json!({"theme":"dark","pane":"none"});
+        later
+            .update(|current| edits::apply(current, &[("style", &dark)]))
+            .unwrap();
+        assert_eq!(
+            lab.read().value().unwrap()["supervision"],
+            newer["supervision"]
+        );
+        newer["supervision"]["version"] = json!(1);
+        fs::write(lab.side(JSON), newer.to_string()).unwrap();
+        assert!(lab.read().refused);
     }
 
     #[test]

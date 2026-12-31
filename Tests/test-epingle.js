@@ -122,6 +122,31 @@ try{
  await save('pie','Installation','Paquets du poste témoin','host-1');
  await click('#pinCheck-host-1');await matched(1);await click('#dash-group-all');
  await graphCount(5);
+ // Chaque widget dit ce qu’il compte, ce qu’il écarte, ce que fait le clic et d’où il vient.
+ const dit=async id=>{
+  await page.locator(card(id)+' .df-ask').focus();await page.keyboard.press('Enter');
+  const lu=await page.$$eval('#wxBulle dl>*',l=>l.map(n=>n.textContent.replace(/\s+/g,' ')));await page.keyboard.press('Escape');
+  return Object.fromEntries(Array.from({length:lu.length/2},(_,i)=>[lu[2*i],lu[2*i+1]]))
+ };
+ const lecture=', dernière lecture le 28/12/2026 à 10:45:00.',tout='Sans effet. Ce widget porte sur tout son résultat, soit ';
+ assert.deepEqual(await dit('hosts-2'),{'Compté':'Le nombre de lignes pour chaque valeur de « Agent ».',Exclu:'Aucune ligne. Une valeur vide est comptée dans « Sans valeur ».',
+  Filtres:tout+'2 843 lignes.',Clic:'Sur une catégorie : ajoute ou retire son filtre.',Source:'Inventaire'+lecture});
+ assert.equal((await dit('catalog-1')).Clic,'Aucun effet. Ces lignes ne désignent pas de poste.');
+ assert.deepEqual([(await dit('host-1')).Clic,(await dit('host-1')).Source],['Aucun effet. Ce widget décrit un seul poste.','Par poste'+lecture]);
+ // Un chiffre clé ouvre les postes qu’il compte, sans en cocher.
+ await click('#pinArrange');
+ for(const id of ['host-1','catalog-1','hosts-1']){await page.selectOption(card(id)+' select[aria-label="Présentation"]','count');await ready()}
+ await click('#pinArrange');
+ assert.equal((await page.locator(card('host-1')+' .pw-num').innerText()).replace(/\s+/g,' '),'1 poste distinct');
+ const un=await dit('host-1');assert.deepEqual([un['Compté'],un.Exclu,un.Clic],['Les postes différents cités dans le résultat.','Les lignes sans poste reconnu et les répétitions. Leur nombre est sous le widget.','Ouvre ces postes dans Postes. Aucun n’est coché.']);
+ assert.equal(await page.locator(card('catalog-1')+' .pw-num button').count(),0);assert.equal((await dit('catalog-1')).Clic,'Aucun effet. Ces lignes ne désignent pas de poste.');
+ assert.equal((await dit('hosts-1'))['Compté'],'Toutes les fiches du dernier relevé WAPT, même sans nom.');
+ for(const [id,n] of [['host-1',1],['hosts-1',2843]]){
+  await page.locator(card(id)+' .pw-num button').focus();await page.keyboard.press('Enter');await page.waitForSelector('#Postes:visible');
+  assert.deepEqual([await count('#machineCount'),await count('#machineSelected')],[n,0],id);await nav('Parc')
+ }
+ for(let i=0;i<3;i++){await click('#pinUndo');await ready()}
+ await graphCount(5);
  const saved=await page.evaluate(()=>window.captured);
  assert.deepEqual(saved.map(p=>p.id),['hosts-1','hosts-2','catalog-1','package-1','host-1']);
  assert.equal(saved[3].param,pkg);assert.equal(saved[4].param,uuid);

@@ -18,11 +18,16 @@
   ticker||=setInterval(()=>{if(!left()){clearInterval(ticker);ticker=0}draw()},250);
   draw()
  }
+ // Un bouton inactif ou redessiné perd le clavier. L’endroit où Relire vient de servir
+ // le reprend, tant que le technicien n’est pas allé ailleurs.
+ let asked=null;
+ const waits=place=>asked===place&&document.activeElement===document.body&&!document.querySelector('dialog[open]');
+ document.addEventListener('focusin',()=>{asked=null});
  // Bouton Relire et attente, communs au bandeau et aux lectures ratées d’un écran.
- function retry(run,busy=()=>''){
+ function retry(place,run,busy=()=>''){
   const b=button('Relire','rotate','outline',()=>{
    if(locked()||b.disabled)return;
-   if(lost())$('apiOpen').click();else run()
+   if(lost())$('apiOpen').click();else{asked=place;run()}
   }),wait=el('small','cp-wait');
   b.type='button';wait.setAttribute('role','timer');
   let before=0;
@@ -31,14 +36,15 @@
    b.lastElementChild.textContent=!lost()?'Relire':state.cause==='kept'?'Se connecter':'Se reconnecter';
    b.disabled=!!why;if(why)b.dataset.why=why;else delete b.dataset.why;
    wait.textContent=n?'Nouvel essai possible dans '+window.wxMessages.span(n)+'.':before&&!lost()?'L’attente est terminée. Vous pouvez relire.':'';
-   wait.hidden=!wait.textContent;before||=n
+   wait.hidden=!wait.textContent;before||=n;
+   if(!why&&waits(place))b.focus({preventScroll:true})
   }}
  }
  const diagnostic=()=>button('Ouvrir le diagnostic','logs','link',()=>window.wxSource?.diagnostic());
 
  // Dernier échec d’un écran : ce qui manque, à quelle heure, puis deux gestes.
  function failure(holder,text,again){
-  const node=el('div','cp-failure'),actions=el('div','actions'),redo=retry(again);
+  const node=el('div','cp-failure'),actions=el('div','actions'),redo=retry(holder,again);
   actions.append(redo.b,redo.wait,diagnostic());
   node.append(el('p','',clean(text)),el('small','','Échec à '+clock()+'. Aucun nouvel essai automatique.'),actions);
   holder.replaceChildren(node);shown.add({node,write:redo.write});redo.write()
@@ -48,7 +54,7 @@
  const bar=el('div'),text=el('p','fill'),title=el('strong'),what=el('span'),cause=el('span'),auto=el('span');
  bar.id='wxCoupure';bar.setAttribute('role','region');bar.setAttribute('aria-label','État du relevé');
  text.setAttribute('role','status');
- const again=retry(()=>window.wxSource.hosts(()=>{},true),()=>window.wxReads.list().some(r=>r.op==='hosts')?'La relecture est en cours.':'');
+ const again=retry(bar,()=>window.wxSource.hosts(()=>{},true),()=>window.wxReads.list().some(r=>r.op==='hosts')?'La relecture est en cours.':'');
  const quit=button('Fermer le relevé','close','link',()=>{if(!locked())send('ApiLogout',{forget:false},{closing:true})});
  quit.title='Vider l’écran. Rien ne change sur le serveur.';
  const gestures=el('div','actions');gestures.append(again.wait,again.b,diagnostic(),quit);
@@ -57,11 +63,12 @@
   if(!state)return;
   const hosts=window.wxSource.current()?.hosts,n=Array.isArray(hosts)?hosts.length:0;
   const kept=state.cause==='kept',on=window.wxFormat.date(state.stamp,{relative:false})+', '+num(n)+(n>1?' postes':' poste');
-  title.textContent=kept?'Relevé du '+on+'. Consultation seule.':'Relevé périmé.';
-  what.textContent=kept?'Les modifications attendent une connexion.':'Lu le '+on+'. Les modifications attendent une relecture.';
-  cause.textContent=kept?'':state.reason+' Constaté à '+since+'.';
-  auto.textContent=$('autoRefresh').value==='0'?'':'L’actualisation automatique attend aussi.';
-  for(const n of [what,cause,auto])n.hidden=!n.textContent;
+  // Le décompte passe ici quatre fois par seconde. Un texte réécrit serait relu à voix haute.
+  for(const [n,said] of [[title,kept?'Relevé du '+on+'. Consultation seule.':'Relevé périmé.'],
+   [what,kept?'Les modifications attendent une connexion.':'Lu le '+on+'. Les modifications attendent une relecture.'],
+   [cause,kept?'':state.reason+' Constaté à '+since+'.'],
+   [auto,$('autoRefresh').value==='0'?'':'L’actualisation automatique attend aussi.']]
+  )if(n.textContent!==said||n.hidden===!!said){n.textContent=said;n.hidden=!said}
   quit.hidden=state.open;bar.dataset.kept=String(kept);again.write()
  }
  shown.add({kept:true,write});
@@ -72,9 +79,10 @@
  });
  // Une limite éventuelle du relevé suivant arrive après lui.
  for(const event of ['wxData','wxClear'])window.addEventListener(event,()=>{
-  const held=bar.contains(document.activeElement);
+  const held=bar.contains(document.activeElement)||waits(bar);
   state=null;end=0;bar.remove();draw();
-  if(held)$('title').focus({preventScroll:true})
+  // La page reste inerte jusqu’à la fin de la réponse.
+  if(held)queueMicrotask(()=>{if(document.activeElement===document.body)$('title').focus({preventScroll:true})})
  });
  window.addEventListener('wxReads',write);
  $('autoRefresh').addEventListener('change',write);

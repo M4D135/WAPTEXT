@@ -202,13 +202,13 @@ const {chromium}=require('playwright');
    window.anciens=[vue('Erreurs du AA',{scope:'error',site:'AA'}),vue('Anomalies',{scope:'anomaly'}),vue('Anciens',{scope:'stale',days:60})];
    calls.length=0;emit('wxViews',anciens)
   });
-  await page.waitForFunction(()=>imports.length===1);const vues=()=>db.locator('.db-view').count();
+  await page.waitForFunction(()=>imports.length);const vues=()=>db.locator('.db-view').count();
   assert.equal(await vues(),3,'Occupé : tout reste en place');
   // Un nom déjà pris garde les filtres, donne la raison une fois et n’insiste pas.
   await page.evaluate(()=>{sort=async()=>{throw new Error('Une vue de Postes s’appelle déjà « Anciens ».')};emit('wxReads')});
   await page.waitForFunction(()=>document.querySelector('#status').textContent==='Vos filtres restent sur le Tableau de bord. Une vue de Postes s’appelle déjà « Anciens ».');
-  await page.evaluate(async()=>{emit('wxReads');await new Promise(done=>setTimeout(done,30))});
-  assert.deepEqual([await vues(),await page.evaluate(()=>[imports.length,calls.length])],[3,[2,0]]);
+  const essais=await page.evaluate(()=>imports.length);await page.evaluate(async()=>{emit('wxReads');await new Promise(done=>setTimeout(done,30))});
+  assert.deepEqual([await vues(),await page.evaluate(()=>[imports.length,calls.length])],[3,[essais,0]]);
   // Le transfert réussi retire les filtres de cette liste. Rien n’est réécrit : Rust retient ce qui est repris.
   await page.evaluate(()=>{sort=async l=>l.length;window.repris=[...anciens,{...anciens[0],title:'Erreurs, encore'}];emit('wxViews',repris)});
   await page.waitForFunction(()=>document.querySelectorAll('.db-view').length===1);

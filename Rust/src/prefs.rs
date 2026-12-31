@@ -6,8 +6,8 @@ mod tables;
 mod vues;
 use serde_json::{json, Value};
 pub(crate) use supervision::{
-    check_supervision, export_supervision, save_supervision, supervision,
-    STALE as SUPERVISION_STALE,
+    check_supervision, export_supervision, newer_supervision, save_supervision, supervision,
+    NEWER as SUPERVISION_NEWER, STALE as SUPERVISION_STALE,
 };
 
 const REG_ERROR: &str = "Préférences WAPTEXT inaccessibles dans ce profil Windows.";
@@ -624,11 +624,28 @@ fn check_switches(value: &Value) -> Result<(), String> {
 }
 
 // Préférences visuelles uniquement. Aucune valeur d'inventaire dans le registre.
+/// Options d’affichage de cette version. Une option absente d’ici est toujours refusée par `style`.
+const OPTIONS: [&str; 13] = [
+    "theme", "pane", "charts", "disabled", "readOnly", "mask", "tables", "density", "text", "contrast",
+    "palette", "enabled", "cacheLimit",
+];
+/// Options qu’une version plus récente a laissées dans le fichier maître. Il les garde, cette version
+/// les ignore : un réglage nouveau ne doit pas faire refuser les lieux, les règles et les tableaux.
+pub(crate) fn newer(style: &Value) -> Vec<String> {
+    let option = |k: &&String| {
+        !OPTIONS.contains(&k.as_str())
+            && (1..=40).contains(&k.len())
+            && k.bytes().all(|b| b.is_ascii_alphanumeric())
+    };
+    let keys = style.as_object().map(|o| o.keys().filter(option).take(32).cloned());
+    keys.map(Iterator::collect).unwrap_or_default()
+}
 fn style(current: &Value, patch: &Value) -> Data {
     let obj = patch.as_object().ok_or("Options d’affichage invalides.")?;
     let mut out = current.clone();
     for (key, value) in obj {
         match key.as_str() {
+            key if !OPTIONS.contains(&key) => return Err("Options d’affichage invalides.".into()),
             "theme" if matches!(value.as_str(), Some("system" | "light" | "dark")) => {}
             "pane"
                 if matches!(
@@ -692,9 +709,8 @@ pub(crate) fn appearance() -> Value {
         .and_then(|v| style(&default, &v).ok())
         .unwrap_or(default)
 }
-/// Une version antérieure refuse toute option inconnue. Au repos, la lecture
-/// seule, le masquage, le confort de lecture et les options des outils ne s’écrivent donc pas, sauf pour
-/// contredire le modèle.
+/// La 3.5-24 refuse toute option inconnue. Au repos, la lecture seule, le masquage, la palette, le confort
+/// de lecture et les options des outils ne s’écrivent donc pas, sauf pour contredire le modèle.
 pub(crate) fn settle(model: &Value, style: &mut Value) {
     let Some(map) = style.as_object_mut() else {
         return;
@@ -707,6 +723,7 @@ pub(crate) fn settle(model: &Value, style: &mut Value) {
         ("contrast", json!("normal")),
         ("enabled", json!([])),
         ("cacheLimit", json!(5)),
+        ("palette", json!("standard")),
     ] {
         if map.get(key) == Some(&rest) && model.get(key).is_none_or(|v| *v == rest) {
             map.remove(key);
@@ -788,11 +805,11 @@ fn lecture_seule_et_delai_ont_des_valeurs_fermees() {
         }
     }
     // Au repos, rien ne s’écrit. Un modèle qui dit le contraire est contredit.
-    let rest = json!({"theme":"light","pane":"none","readOnly":false,"mask":0});
+    let rest = json!({"theme":"light","pane":"none","readOnly":false,"mask":0,"palette":"standard"});
     for (model, kept) in [
         (Value::Null, base.clone()),
         (json!({"readOnly":false,"mask":0}), base.clone()),
-        (json!({"readOnly":true,"mask":10}), rest.clone()),
+        (json!({"readOnly":true,"mask":10,"palette":"distinct"}), rest.clone()),
     ] {
         let mut value = rest.clone();
         settle(&model, &mut value);
@@ -804,7 +821,7 @@ fn lecture_seule_et_delai_ont_des_valeurs_fermees() {
     assert_eq!(comfort, origin);
     settle(&json!({"text":100}), &mut comfort);
     assert_eq!(comfort, json!({"pane":"none"}));
-    let active = json!({"theme":"light","pane":"none","readOnly":true,"mask":5,"density":"dense","text":115,"contrast":"high"});
+    let active = json!({"theme":"light","pane":"none","readOnly":true,"mask":5,"palette":"distinct","density":"dense","text":115,"contrast":"high"});
     let mut value = active.clone();
     settle(&Value::Null, &mut value);
     assert_eq!(value, active);

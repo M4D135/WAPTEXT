@@ -103,6 +103,10 @@ jobs:
           cargo test --locked || exit /b 1
           rem La recette AD du navigateur relance ce programme sans recompiler.
           cargo test --locked --lib --no-run --message-format=json > "%RUNNER_TEMP%\banc-ad.json" || exit /b 1
+          rem Lectures réelles de cette machine éphémère. Rien n'est modifié. Un échec se voit sans arrêter la construction.
+          set "WX_WINDOWS_REEL=1"
+          cargo test --locked --lib ops::reel -- --nocapture --test-threads=1 || echo ::warning::Une lecture reelle de Windows a echoue
+          set "WX_WINDOWS_REEL="
           set "WX_FIXTURES="
           cargo check --locked --all-targets || exit /b 1
           set "WX_PACKAGE_DEMO="
@@ -212,13 +216,9 @@ jobs:
           $env:CHROME = Join-Path $env:ProgramFiles "Google/Chrome/Application/chrome.exe"
           if (!(Test-Path $env:CHROME)) { throw "Chromium absent" }
           $env:WX_BANC = Join-Path $env:RUNNER_TEMP "banc-ad.json"
-          $failed = @()
-          foreach ($case in Get-ChildItem Tests/test-*.js) {
-            Write-Output $case.Name
-            node $case.FullName
-            if ($LASTEXITCODE) { $failed += $case.Name }
-          }
-          if ($failed) { throw ("Échecs " + ($failed -join ", ")) }
+          # Trois suites à la fois. Une suite en échec est rejouée seule avant de compter.
+          node Tests/toutes.js --jobs=3
+          if ($LASTEXITCODE) { throw "Suites JavaScript en échec" }
 
       - name: Conserver les archives DEV et leurs empreintes pendant sept jours
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

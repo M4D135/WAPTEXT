@@ -22,6 +22,8 @@ mod policies;
 mod printing;
 mod profiles;
 mod protection;
+#[cfg(all(test, windows))]
+mod reel;
 mod scm;
 mod series;
 mod services;

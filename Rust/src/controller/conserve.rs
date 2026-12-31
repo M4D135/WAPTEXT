@@ -260,6 +260,8 @@ fn un_releve_garde_se_consulte_sans_serveur_puis_laisse_sa_place() {
         assert!(d[champ].is_null(), "{champ}");
     }
     assert_eq!(d["sessionAcl"]["summary"], "Droits non déterminés");
+    // L’évolution de la session daterait de maintenant des chiffres d’un autre jour.
+    assert_eq!(d["insights"]["history"], json!([]));
     for v in [
         json!({"action":"Restart","target":"PC-1"}),
         json!({"action":"Admin","op":"Deploy","operation":"install"}),
@@ -301,6 +303,9 @@ fn un_releve_garde_se_consulte_sans_serveur_puis_laisse_sa_place() {
         (Some(3), &Value::Null),
         "{r}"
     );
+    let evolution = &r["data"]["insights"];
+    assert_eq!(evolution["history"].as_array().map(Vec::len), Some(1));
+    assert_eq!((&evolution["history"][0]["total"], &evolution["initial"]), (&json!(3), &json!(true)));
     assert!(f.avis().is_empty());
     assert_eq!(lignes(&f.local("LocalState")), [("parc".into(), 3)]);
     drop(f);
@@ -417,6 +422,34 @@ fn seul_un_serveur_muet_propose_le_releve_de_ce_compte() {
     assert_eq!(f.regler(0)["data"]["days"], 0);
     drop(f);
     serveur.requests();
+}
+
+#[test]
+fn un_ticket_windows_refuse_avant_toute_demande_propose_aussi_le_releve() {
+    let Some(dir) = isole("un_ticket_windows_refuse_avant_toute_demande_propose_aussi_le_releve")
+    else {
+        return;
+    };
+    releves::regler(7).unwrap();
+    let serveur = servir(&dir, vec![]);
+    let origine = serveur.origin.clone();
+    let mut f = Fenetre::ouvrir(json!([]));
+    // La page envoie le compte de la session Windows. Le ticket est refusé sur ce PC,
+    // comme hors du réseau du domaine.
+    let compte = f.api("probe")["data"]["windowsUser"].clone();
+    let sso = json!({"action":"Api","op":"connect","server":origine,"user":compte,"sso":true});
+    assert!(f.dire(sso.clone())["kept"].is_null());
+    garde(&origine, string(&compte), 0, fiches(2));
+    let r = f.dire(sso.clone());
+    assert_eq!(
+        (&r["ok"], &r["cause"], &r["kept"]["count"]),
+        (&json!(false), &json!("kerberos"), &json!(2)),
+        "{r}"
+    );
+    assert_eq!(f.rouvrir(&origine, string(&compte))["ok"], true);
+    assert!(Fenetre::ouvrir(json!(["keepFleet"])).dire(sso)["kept"].is_null());
+    drop(f);
+    assert!(serveur.requests().is_empty());
 }
 
 #[test]

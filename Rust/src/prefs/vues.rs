@@ -116,14 +116,13 @@ fn reply(views: Vec<Value>, last: String, taken: Vec<Value>) -> Value {
     out
 }
 
-/// Les filtres du tableau de bord changent, les vues de Postes restent.
+/// Les filtres du tableau de bord changent. Les vues de Postes restent, avec ce qu’une version
+/// plus récente a rangé à côté.
 pub(super) fn beside(previous: Option<&str>, views: &Value) -> Value {
-    let old = open(previous).unwrap_or_default();
-    let mut next = json!({"views":views});
-    for key in ["postes", "last", "taken"] {
-        if let Some(v) = old.get(key) {
-            next[key] = v.clone();
-        }
+    let mut next = open(previous).unwrap_or_else(|_| json!({}));
+    next["views"] = views.clone();
+    if let Some(kept) = next.as_object_mut() {
+        kept.remove("inherited");
     }
     next
 }
@@ -284,6 +283,19 @@ mod tests {
             serde_json::from_str::<Value>(&gone).unwrap()["views"],
             filters
         );
+    }
+    #[test]
+    fn ce_qu_une_version_plus_recente_range_a_cote_reste() {
+        let old = json!({"views":[{"title":"A"}],"postes":[agence()],"last":"perso:Mon agence","taken":[],"futur":{"n":1}});
+        let mut expected = old.clone();
+        expected["views"] = json!([]);
+        assert_eq!(beside(Some(&old.to_string()), &json!([])), expected);
+        for unreadable in [None, Some(""), Some("["), Some("[1]")] {
+            assert_eq!(beside(unreadable, &json!([])), json!({"views":[]}));
+        }
+        // Une vue enregistrée ici garde aussi ce qu’elle ne connaît pas.
+        let (_, text) = change(Some(&old.to_string()), &json!({"remove":"Mon agence"})).unwrap();
+        assert_eq!(serde_json::from_str::<Value>(&text).unwrap()["futur"], old["futur"]);
     }
     #[test]
     fn la_derniere_vue_existe_encore_ou_ne_se_propose_pas() {

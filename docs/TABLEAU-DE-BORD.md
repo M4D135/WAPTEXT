@@ -21,7 +21,7 @@ Une pastille à côté de « Inventaire WAPT » donne l’état et l’âge du r
 | – | Aucun relevé | Rien n’a encore été lu |
 
 - **Sous chaque graphique et chaque widget** : son âge et sa source. Le repère orange y apparaît après une heure. Le survol donne l’heure et le périmètre.
-- **Postes gérés déclarés** : si le serveur donne ce nombre, une ligne le compare aux postes visibles. L’écart vient le plus souvent des droits du compte WAPT. Sans ce nombre, rien n’est affiché.
+- **Postes gérés déclarés** : si le serveur donne ce nombre, une ligne le compare aux postes visibles. L’écart vient le plus souvent des droits du compte WAPT. Le serveur peut aussi avoir limité sa réponse. Sans ce nombre, rien n’est affiché.
 - **Voir le travail** : quand une sélection, un lot ou une saisie retient un nouveau relevé, ce bouton y mène. Rien n’est fermé, envoyé ni effacé.
 - **Modification non enregistrée** : un rappel dans l’en-tête suit d’une vue à l’autre et ramène au bon endroit.
 - **Deux fenêtres ouvertes** : si l’autre a changé les tableaux de Supervision, la console propose **Recharger** ou **Continuer**. Les tableaux de l’autre fenêtre ne sont jamais écrasés sans clic.
@@ -29,6 +29,8 @@ Une pastille à côté de « Inventaire WAPT » donne l’état et l’âge du r
 ## Ouvrir les postes derrière un nombre
 
 Un clic sur une carte, une version, une priorité ou une catégorie de graphique ouvre **Postes** avec le même critère écrit dans la recherche, par exemple `statut:erreur`. Aucun poste n’est coché. Quand un groupe ne s’écrit pas comme une recherche, Postes l’ouvre sous son nom.
+
+Une carte à 0 n’a aucun poste à ouvrir. Une carte à « – » attend une donnée que le relevé ne contient pas. Dans les deux cas, le clic le dit et l’écran ne change pas.
 
 Dans un graphique :
 
@@ -40,6 +42,8 @@ Dans un graphique :
 ## D’où vient ce chiffre ?
 
 Le bouton **ⓘ** à côté de chaque mesure ouvre une définition : ce qui est compté, ce qui est exclu, les filtres qui jouent, ce que fait le clic, l’heure de la lecture. Il existe sur les cartes, les compteurs, les graphiques, la courbe, les priorités et les évolutions. Dans Supervision, « Agrandir » rappelle ce qui est compté.
+
+Chaque widget de **Mes widgets** a aussi son **ⓘ**. Il compte le résultat de sa propre requête, pas le parc. L’heure est celle de la lecture de cette requête, pas celle où vous l’avez épinglée. Son grand chiffre ouvre ses postes. Une catégorie ajoute ou retire son filtre, et **Ouvrir ces postes** mène ensuite à Postes.
 
 Au survol d’un titre de colonne de Postes, la même définition apparaît. Trois colonnes à ne pas confondre :
 
@@ -57,9 +61,9 @@ Au survol d’un titre de colonne de Postes, la même définition apparaît. Tro
 ## Graphiques, priorités, évolutions
 
 - **Sites** : tri par nombre, par nom ou par erreurs. **Versions de l’agent** : un site au choix, rappelé dans le titre.
-- **Évolution de la session** : six points au plus. Un relevé partiel est marqué. **Copier les relevés** place le tableau complet dans le presse-papiers.
-- **Priorités** : joignables d’abord ou plus nombreuses d’abord. Un poste peut figurer dans plusieurs lignes.
-- **Depuis la dernière lecture** : les changements sont regroupés par transition et par site. « Cas unique » signale un poste isolé.
+- **Évolution de la session** : six points au plus. Un relevé partiel est marqué, ici et dans les courbes de Supervision. Si le dernier relevé ne donne pas la mesure, le grand chiffre est « – » et les points d’avant restent. **Copier les relevés** place le tableau complet dans le presse-papiers.
+- **Priorités** : joignables d’abord ou plus nombreuses d’abord. Un poste peut figurer dans plusieurs lignes. Une ligne affiche « – » quand le relevé ne permet pas de la calculer.
+- **Depuis la dernière lecture** : les changements sont regroupés par transition et par site. « Cas unique » signale un poste isolé. Après une réponse partielle ou vide du serveur, un message prévient que des postes apparus ou sortis peuvent manquer. Une fiche sans nom ni UUID sûr a le même effet.
 - **Présenter** masque les boutons de modification des widgets.
 
 ## Couleurs
@@ -72,7 +76,7 @@ Chaque nouveauté se coupe dans **Configuration → Réglages et transferts → 
 
 ## Limites
 
-- Un champ absent de tout le relevé s’affiche « – », jamais 0.
+- Un champ absent de tout le relevé s’affiche « – », jamais 0. Une exception : sans aucun audit, « Audits en erreur » reste à 0.
 - L’âge se calcule avec l’horloge du poste qui exécute la console. Une horloge fausse donne un âge faux.
 - La courbe et les évolutions ne couvrent que la fenêtre ouverte, 96 relevés au plus. Rien n’est gardé sur le disque.
 - Le nombre de postes déclarés n’existe que si le serveur l’envoie.

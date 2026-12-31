@@ -13,6 +13,7 @@ function bridge(){
    contact:new Date(Date.now()-86400000*(i%73)).toISOString(),audit:i%18?'OK':'ERROR'}));
   if(window.noReach)hosts.forEach(h=>h.reachable='');
   if(window.noAudit)hosts.forEach(h=>h.audit='');
+  if(window.newer)return {server,user:windowsUser,hosts,stamp:'01/06/2026 10:30',revision:++revision,supervisionIssue:window.newer};
   const data={server,user:windowsUser,hosts,warning:'UUID partagé sur 2 fiches.',stamp:'01/06/2026 10:30',revision:++revision,supervision};
   if(window.testCategories){
    hosts.forEach((h,i)=>h.contact=i%2?null:i%4?'2026-06-02':'2026-06-01');
@@ -262,6 +263,13 @@ function bridge(){
   assert.equal(await page.inputValue('#sv-board'),'b3');
   await button('Actualiser le parc').click();await ready();
   assert.equal(await page.inputValue('#sv-board'),'b3','Le tableau refusé auparavant remplace le tableau enregistré');
+  // Des tableaux que cette version ne sait pas lire ne passent pas pour absents.
+  await page.evaluate(()=>window.newer='Ces tableaux viennent d’une version plus récente de WAPTEXT.');
+  await button('Actualiser le parc').click();await ready();
+  assert.match(await page.textContent('#status'),/d’une version plus récente/);
+  assert.equal(await page.locator('#sv-board option').count(),1);
+  await page.evaluate(()=>window.newer='');await button('Actualiser le parc').click();await ready();
+  assert.equal(await page.inputValue('#sv-board'),'b3');
   await page.click('#sv-present');await page.evaluate(()=>window.dispatchEvent(new Event('wxClear')));
   assert.equal(await page.locator('#wxPresentation,.sv-card').count(),0);assert.deepEqual(errors,[]);
   console.log('Supervision, démo isolée, filtres, postes, seuil, historique, projection, cinq exports, conflit et déconnexion OK.')
