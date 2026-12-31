@@ -43,5 +43,5 @@
    row('catalog','Paquet au catalogue',catalog,'Présent','Absent'),
    row('client','Client WAPT de ce PC',client,'Prêt','Absent ou incomplet','Non vérifié')]
  }
- window.wxAttente=Object.freeze({read,checklist})
+ window.wxAttente=Object.freeze({read,checklist,span})
 })();

@@ -136,7 +136,7 @@ fn phase(action: &str) -> &'static str {
         "Inspect" => "inspector",
         "BuildWapt" | "SignWapt" | "UploadWapt" => "studio",
         "CreateHours" | "ImportList" | "ExportFleet" | "ExportTable" | "SaveList" | "AtelierSave"
-        | "Notes" | "Warranties" => {
+        | "Notes" | "Warranties" | "Solutions" => {
             "files"
         }
         _ => "",
@@ -161,6 +161,8 @@ fn switches(v: &Value) -> &'static [&'static str] {
             "remove" => &["Depot", "packageCard", "rollback", "deploiement", "deploy.remove"],
             _ => &["Depot", "packageCard", "rollback", "deploiement", "deploy.install"],
         },
+        ("Api", "fleetErrors" | "fleetCauses") | ("Solutions", _) => &["Operations", "packageErrors"],
+        ("Admin", "cancelTask") => &["tracking", "cancelTask"],
         ("Api", "wakeInfo") => &["wakeInfo"],
         ("Api", "extended") => &["extended"],
         ("Api", "fleetRead") => &["Applications"],
@@ -1215,6 +1217,7 @@ impl<'a> Controller<'a> {
             }
             "Notes" => crate::carnet::note(&self.session.identity()?, v),
             "Warranties" => crate::carnet::warranty(&self.session.identity()?, v),
+            "Solutions" => crate::carnet::solutions(&self.session.identity()?, v),
             "SaveViews" => prefs::save_views(v),
             "SaveStyle"
                 if [("mask", "mask"), ("density", "comfort"), ("text", "comfort"), ("contrast", "comfort")]
@@ -2388,6 +2391,10 @@ mod tests {
             (json!({"action":"Admin","op":"Deploy","rollback":true}), "packageCard", "rollback"),
             (json!({"action":"Admin","op":"Deploy","operation":"remove","rollback":true}), "deploiement", "deploy.remove"),
             (json!({"action":"Admin","op":"Deploy","operation":"install","rollback":true}), "deploiement", "deploy.install"),
+            (api("fleetErrors"), "Operations", "packageErrors"),
+            (api("fleetCauses"), "Operations", "packageErrors"),
+            (json!({"action":"Solutions","op":"read"}), "Operations", "packageErrors"),
+            (admin("cancelTask"), "tracking", "cancelTask"),
             (admin("wake"), "Toolbox", "wake"),
             (admin("wuaScan"), "Toolbox", "wuaScan"),
             (admin("removeHost"), "Toolbox", "removeHost"),

@@ -284,7 +284,10 @@ const scenarios={
   // Acceptée ne veut pas dire installée. La file le dit, puis change avec l’agent.
   const suivre=async()=>{await page.evaluate(i=>wxTracking.open(wxSource.current().hosts.filter(h=>h.uuid===i).map(h=>({...h,package:'demo-agenda'}))),uuid(1));
    await page.waitForFunction(()=>/Agent interrogé/.test(document.querySelector('#trackStamp').textContent)&&!wxBusy());
-   const texte=await s.lire('#trackStamp');await page.locator('#trackDialog').getByRole('button',{name:'Fermer'}).first().click();return texte};
+   const texte=await s.lire('#trackStamp');await page.locator('#trackClose').click();
+   // Une tâche en cours demande un accord avant de quitter son suivi.
+   if(/En cours · 1/.test(texte))await page.locator('#approve').click();
+   await page.locator('#trackDialog').waitFor({state:'hidden'});return texte};
   assert.match(await suivre(),/En cours · 0 En attente · 1/);
   await s.wapt('taches',{etape:'demarrer'});
   assert.match(await suivre(),/En cours · 1 En attente · 0/);
@@ -346,7 +349,9 @@ const scenarios={
   // Le serveur reçoit la première demande et sa réponse se perd.
   await s.wapt('panne',{route:'trigger-action',genre:'perdue'});
   await s.preparer('install','demo-agenda');await s.envoyer(2);
-  assert.deepEqual(await s.bilan(),{'Acceptées':0,'Échecs':0,'À vérifier':1,'Non envoyées':1});
+  // La file du poste, lue une fois, montre la tâche : la demande est dite reçue, jamais renvoyée.
+  await page.locator('#deploiement').getByText('Reçue par le poste',{exact:true}).first().waitFor();await s.calme();
+  assert.deepEqual(await s.bilan(),{'Acceptées':0,'Reçues par le poste':1,'Échecs':0,'À vérifier':0,'Non envoyées':1});
   assert.deepEqual((await s.wapt('journal')).map(j=>j.uuid),[uuid(1)]);
   await s.vue('parc-incertain');
   // La même demande est refusée tant que personne n’a relu l’état du poste.
@@ -561,6 +566,56 @@ const scenarios={
   // Un nouveau relevé du parc efface ces mesures. Rien n’est relu ni envoyé sans clic.
   await page.locator('#machineQuery').fill('');await s.apres(()=>page.locator('#machineRefresh').click());await page.waitForFunction(()=>!wxEtendu.at);
   assert.equal(await etat.innerText(),'Non lu');assert.deepEqual(await s.wapt('journal'),[])
+ },
+
+ // Un paquet échoue sur deux postes. Le parc le montre par cause, la solution notée survit à une nouvelle session.
+ async echecs(s){
+  const {page}=s;
+  await s.connexion();
+  for(const i of [1,2])await s.wapt('echec',{poste:nom(i),paquet:'demo-agenda'});
+  await s.cocher(1,2);await s.preparer('install','demo-agenda');await s.envoyer(2);
+  for(const etape of ['demarrer','finir'])await s.wapt('taches',{etape});
+  assert.equal((await s.wapt('journal')).length,2);
+  // Ce que le serveur sait vraiment : les deux échecs provoqués et ceux que le parc fictif avait déjà.
+  const enErreur=[];for(let i=1;i<=60;i++)if((await s.serveur(nom(i))).paquets.some(p=>p.nom==='demo-agenda'&&p.etat==='ERROR'))enErreur.push(nom(i));
+  assert(enErreur.includes(nom(1))&&enErreur.includes(nom(2)));
+  const lire=async()=>{await page.evaluate(()=>wxEchecs.open());await s.calme();await page.locator('#ecRead').click();await page.waitForFunction(()=>document.querySelector('#ecStop').hidden&&/postes? avec/.test(document.querySelector('#ecNote').textContent)&&!wxBusy())};
+  await lire();
+  const ligne=page.locator('#ecPane .tw-holder').first().getByRole('row').filter({hasText:'demo-agenda'});
+  assert.match((await ligne.innerText()).replace(/\s+/g,' '),new RegExp('^demo-agenda Échec général de l’installateur '+enErreur.length+' \\d\\d/'));
+  await s.vue('parc-erreurs');
+  await ligne.getByRole('button',{name:'Détail'}).click();assert.match(await s.lire('#ecDetail'),/exit code: 1603/);
+  await page.locator('#ecSolution').fill('Libérer l’installateur, puis relancer.');await s.apres(()=>page.locator('#ecSolutionSave').click());
+  await s.apres(()=>page.locator('#ecOpen').click());assert.deepEqual((await s.lignes()).sort(),enErreur.sort());
+  // Session fermée puis rouverte : la solution revient de ce PC, chiffrée par Windows sur la cible.
+  await s.apres(()=>page.evaluate(()=>send('ApiLogout',{forget:false},{closing:true})));await s.connexion();await lire();
+  // Les solutions se lisent après le journal de la page : attendre leur arrivée.
+  await ligne.filter({hasText:'Libérer l’installateur'}).waitFor();
+  // Un serveur qui n’a pas cette lecture a un repli, annoncé.
+  await s.wapt('panne',{route:'packages_for_hosts',genre:'code',code:404});await lire();
+  assert.match(await s.lire('#ecLimits'),/dernier relevé de chaque agent/);
+  assert.deepEqual(await s.wapt('journal'),[],'Rien n’est parti vers les postes')
+ },
+
+ // Annuler une tâche de l’agent : coupée au départ, une seule demande signée, puis la file relue.
+ async annulation(s){
+  const {page}=s;
+  await s.connexion();await s.cocher(1);await s.preparer('install','demo-agenda');await s.envoyer(1);await s.wapt('taches',{etape:'demarrer'});await s.wapt('journal');
+  const cible={action:'Admin',op:'cancelTask',uuid:uuid(1),revision:await page.evaluate(()=>wxSource.current().revision),task:1};
+  const [ok,motif]=await s.direct(cible);assert(!ok&&/désactiv/i.test(motif),motif);
+  const suivre=async()=>{await page.evaluate(i=>wxTracking.open(wxSource.current().hosts.filter(h=>h.uuid===i)),uuid(1));await page.waitForFunction(()=>/Agent interrogé/.test(document.querySelector('#trackStamp').textContent)&&!wxBusy())};
+  await suivre();assert.equal(await page.locator('.tr-cancel').count(),0);await page.locator('#trackPause').click();await page.locator('#trackClose').click();
+  await s.apres(()=>page.evaluate(()=>{wxSaveStyle({enabled:['cancelTask']});dispatchEvent(new CustomEvent('wxPrefs',{detail:{enabled:['cancelTask']}}))}));
+  await suivre();if(await page.locator('#trackQueueFold').getAttribute('aria-expanded')==='false')await page.locator('#trackQueueFold').click();
+  const bouton=page.locator('#trackTasks .tr-cancel').first();
+  // Annuler la confirmation n’envoie rien.
+  await bouton.click();await page.locator('#confirmDialog[open]').waitFor();
+  assert.match(await s.lire('#confirmText'),/Annuler la tâche n° \d+ de .* Type : Installation\. Paquet : demo-agenda/);await s.vue('parc-annulation');
+  await page.locator('#cancelConfirm').click();await s.calme();assert.deepEqual(await s.wapt('journal'),[]);
+  await bouton.click();await page.locator('#confirmDialog[open]').waitFor();await page.locator('#confirmReviewed').check();await page.locator('#approve').click();
+  await page.waitForFunction(()=>/Annulées · 1/.test(document.querySelector('#trackStamp').textContent)&&!wxBusy());
+  const parties=await s.wapt('journal');assert.equal(parties.length,1,JSON.stringify(parties));
+  assert.match(await s.lire('#trackStamp'),/En cours · 0/)
  }
 };
 if(require.main===module)jouer('Recette du parc',scenarios,parc).catch(error=>{console.error(error);process.exit(1)});

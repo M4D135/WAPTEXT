@@ -275,7 +275,8 @@ fn route(raw: &str) -> Route {
             "probe" | "connect" | "kept" | "hosts" | "apply" | "catalog" | "package" | "host" | "inventory"
             | "tracking" | "tasks" | "reports" | "equipment" | "agentUsers" | "server"
             | "software" | "updates" | "notes" | "warranties" | "wakeInfo" | "extended" | "fleetRead" | "fleetSoftware"
-            | "fleetUpdates" | "fleetUpdate" | "fleetAudit" | "depot" | "packageCard" => (),
+            | "fleetUpdates" | "fleetUpdate" | "fleetAudit" | "depot" | "packageCard" | "fleetErrors"
+            | "fleetCauses" => (),
             "report" => {
                 let arg = string(&v["arg"]);
                 if arg.is_empty()
@@ -301,7 +302,10 @@ fn route(raw: &str) -> Route {
         "Warranties" if !matches!(v["op"].as_str(), Some("set" | "remove" | "preview" | "apply")) => {
             return reject(op, "Demande inconnue pour une garantie.")
         }
-        "Notes" | "Warranties" | "ExportTable" | "CreateHours" | "LiveHardware" | "Waves" | "Console" | "ConsoleHistory" | "Admin" | "Stop" | "Init"
+        "Solutions" if !matches!(v["op"].as_str(), Some("read" | "set" | "remove")) => {
+            return reject(op, "Demande inconnue pour une solution.")
+        }
+        "Notes" | "Warranties" | "Solutions" | "ExportTable" | "CreateHours" | "LiveHardware" | "Waves" | "Console" | "ConsoleHistory" | "Admin" | "Stop" | "Init"
         | "SupervisionDemo" | "RefreshAdMetrics" | "SaveSupervision" | "ExportPresentation"
         | "SaveViews" | "SaveStyle" | "SavePins" | "ApiLogout" | "BuildWapt" | "SignWapt"
         | "UploadWapt" | "Paste" | "Copy" | "AtelierCopy" | "ImportList" | "ExportFleet"

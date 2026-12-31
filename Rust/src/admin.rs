@@ -614,6 +614,9 @@ impl Session {
         if op == "packageCard" && task["backIssue"].is_string() {
             data["backIssue"] = task["backIssue"].clone();
         }
+        if op == "tasks" {
+            self.fiche.queued(&data, input["signed"] == true);
+        }
         if op == "wakeInfo" && actuel {
             self.fiche.woke(&data);
         }
@@ -1001,7 +1004,7 @@ impl Session {
             };
         }
         match op {
-            "wake" | "wuaScan" | "removeHost" => self.envoyer(v, &stop),
+            "wake" | "wuaScan" | "removeHost" | "cancelTask" => self.envoyer(v, &stop),
             "HostCopy" => self.copier(v, &stop),
             "Acl" => Ok(acl::audit(&self.rights, string(&v["profile"]))),
             "WadsPrepare" => wads::prepare(&selected(v, &self.hosts)?),
@@ -1115,8 +1118,8 @@ impl Session {
             "TestServer" => "server_test",
             "reports" => "report",
             "tracking" | "tasks" | "agentUsers" | "wakeInfo" | "wake" | "wuaScan"
-            | "removeHost" | "HostCopy" => "host",
-            "fleetRead" | "fleetSoftware" | "fleetUpdates" | "fleetUpdate" | "fleetAudit" => "fleet",
+            | "removeHost" | "HostCopy" | "cancelTask" => "host",
+            "fleetRead" | "fleetSoftware" | "fleetUpdates" | "fleetUpdate" | "fleetAudit" | "fleetErrors" | "fleetCauses" => "fleet",
             "CampaignPreview" | "CampaignRead" | "CampaignPrepare" | "Deploy" | "DeployConfirm" => {
                 "deployment"
             }

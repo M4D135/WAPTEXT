@@ -55,6 +55,7 @@ const REFUSED_ADMIN: &[&str] = &[
     "wake",
     "wuaScan",
     "removeHost",
+    "cancelTask",
 ];
 const REFUSED_STUDIO: &[(&str, &[&str])] = &[
     (
@@ -482,6 +483,7 @@ const RECEIPTS: &[&str] = &[
     "CancelRestart",
     "RefreshPolicies",
     "SeriesRestart",
+    "cancelTask",
     "removeHost",
     "wake",
     "wuaScan",

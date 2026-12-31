@@ -59,7 +59,7 @@ fn hosts() -> Vec<(Value, bool)> {
     }
     all
 }
-const GESTURES: [&str; 3] = ["wake", "wuaScan", "removeHost"];
+const GESTURES: [&str; 4] = ["wake", "wuaScan", "removeHost", "cancelTask"];
 const DEPLOY: [&str; 6] = [
     "install",
     "remove",
@@ -298,7 +298,7 @@ fn chaque_envoi_est_compte_juste_avant_de_partir() {
         ("api(ENDPOINT, Some(", 1),
         ("api(SAVE, Some(", 1),
         ("let erased = fs::remove_file(", 1),
-        ("client.raw(order.gesture.path(), Some(", 1),
+        ("client.raw(order.gesture.path(), Some(", 2),
     ];
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let mut files = vec![];
@@ -433,6 +433,8 @@ fn seules_les_ecritures_sont_suivies() {
         json!({"action":"Api","op":"extended"}),
         json!({"action":"Api","op":"fleetSoftware"}),
         json!({"action":"Api","op":"fleetAudit"}),
+        json!({"action":"Api","op":"fleetErrors"}),
+        json!({"action":"Solutions","op":"set"}),
         json!({"action":"Cache"}),
         json!({"action":"Api","op":"hosts"}),
         json!({"action":"SaveStyle"}),

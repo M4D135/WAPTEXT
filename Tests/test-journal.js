@@ -34,8 +34,8 @@ function bridge(views){
   const click=async op=>{const n=await page.evaluate(()=>messages.length);await journal.locator('[data-op="'+op+'"]').first().click();await page.waitForFunction(n=>messages.length>n&&!window.wxBusy(),n)};
 
   // Le journal suit les reçus de la session. Il ne remplace ni ne masque rien.
-  assert.match(await page.locator('#Operations .card').first().innerText(),/Opérations de cette session/);
-  assert.equal(await page.locator('#Operations .card').count(),3);
+  assert.match(await page.locator('#Operations [data-studio] .card').first().innerText(),/Opérations de cette session/);
+  assert.equal(await page.locator('#Operations [data-studio] .card').count(),3);
   assert.equal(await journal.locator('tbody tr').count(),60);
   assert.deepEqual(await journal.locator('th').allInnerTexts(),['Heure de la demande','Famille','Opération','Postes','Décision','Résultat','Motif']);
   assert.match(await journal.locator('tbody tr').first().innerText(),/\d\d\/\d\d\/\d{4} \d\d:\d\d/);

@@ -346,8 +346,9 @@
    stageContext=[context,operations.find(item=>item[0]===plan.op)?.[1],plan.package].filter(Boolean).join(' · ');
    progress.max=plan.count;progress.value=0;stage.textContent=stageContext+' · Contrôles avant envoi…';stop.disabled=false;
    updateButtons();
+   const since=Date.now();
    call('DeployConfirm',{token:plan.token,answer:plan.question},data=>{
-    finish();renderOutcome(data,plan);if(context&&data.step)drawStep(data.step);sentOut(data)
+    finish();renderOutcome(data,plan);if(context&&data.step)drawStep(data.step);sentOut(data);settle(data,plan,since)
    },(text,effect)=>{
     finish();err.set(window.wxMessages.verdict(text,effect,'Vérifiez le journal WAPT avant toute relance.'),'warning');sentOut(null)
    })
@@ -405,10 +406,14 @@
    return b
   }
  }
+ // Le dernier envoi affiché. La file relue pour un envoi plus ancien ne remplace pas le suivant.
+ let latest=null;
  function renderOutcome(data,plan){
+  latest=data;
   for(const r of arr(data.rows))if(r.status==='sent')accepted.add(demand(data,r));
-  const labels=[['sent','Acceptées','ok'],['failed','Échecs','bad'],['unknown','À vérifier','warn'],['skipped','Non envoyées','']];
-  const label={sent:'Acceptée',failed:'Échec',unknown:'À vérifier',skipped:'Non envoyée'};
+  const received=arr(data.rows).filter(r=>r.status==='received').length;
+  const labels=[['sent','Acceptées','ok'],...(received?[['received','Reçues par le poste','ok']]:[]),['failed','Échecs','bad'],['unknown','À vérifier','warn'],['skipped','Non envoyées','']];
+  const label={sent:'Acceptée',received:'Reçue par le poste',failed:'Échec',unknown:'À vérifier',skipped:'Non envoyée'};
   const packageName=data.op===plan.op&&data.package===plan.package?data.package:'';
   const detail=grid('Résultats de l’envoi',[['name','Poste'],['fqdn','Nom DNS'],
     ['status','Demande',s=>tag(label[s]||'Indéterminée',labels.find(l=>l[0]===s)?.[2]||'')],['detail','Détail']],arr(data.rows),
@@ -416,8 +421,24 @@
   const action=operations.find(item=>item[0]===data.op)?.[1];
   outcome.replaceChildren(card(heading('logs',data.cancelled?'Envoi interrompu':'Dernier envoi',el('small','',[action,data.package].filter(Boolean).join(' · '))),
    box('pa-metrics',...labels.map(([key,title,cls])=>metric(title,fmt(data[key]),cls))),
-   el('p','',data.message||'Vérifiez les résultats dans WAPT.'),detail));
+   el('p','',data.message||'Vérifiez les résultats dans WAPT.'),...arr(data.rows).filter(r=>['failed','unknown'].includes(r.status)).slice(0,3).map(r=>help(r,packageName)),detail));
   outcome.hidden=false;outcome.scrollIntoView({block:'nearest'})
+ }
+ // Ce qui a bloqué l’envoi, puis où regarder. Rien ne repart d’ici.
+ function help(r,name){
+  const found=arr(window.wxSource?.current()?.hosts).filter(h=>norm(h.uuid)===norm(r.uuid)),host=found.length===1?found[0]:null;
+  return box('pa-help',el('p','',[r.name,r.detail].map(clean).filter(Boolean).join(' · ')),...(r.queue?[el('small','',r.queue)]:[]),window.wxEchecs?.verify(window.wxErreurs.sending(r.detail),{host,pkg:name})||'')
+ }
+ // Le serveur n’a pas confirmé : la file du poste, lue une fois, peut montrer la tâche reçue.
+ function settle(data,plan,since){
+  const row=arr(data.rows).find(r=>r.status==='unknown');if(!row||!window.wxEchecs)return;
+  row.queue='Lecture de la file du poste…';renderOutcome(data,plan);
+  setTimeout(()=>window.wxEchecs.received(row.uuid,{op:data.op,package:data.package,since},task=>{
+   if(latest!==data||outcome.hidden||!outcome.childElementCount)return;
+   if(task){row.status='received';row.detail='Tâche n° '+task.id+' retrouvée dans la file du poste.';row.queue='';data.received=1;data.unknown=Math.max(0,data.unknown-1);accepted.add(demand(data,row))}
+   else row.queue='La file du poste n’a pas montré cette demande, ou n’a pas pu être lue. Son état reste à vérifier.';
+   renderOutcome(data,plan)
+  }),0)
  }
  // Le panier prépare des installations. Les envois restent unitaires par
  // paquet et par vague, avec l'aperçu et le dialogue de confirmation usuels.

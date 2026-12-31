@@ -86,6 +86,12 @@ function simulate(){
   const set=data=>page.evaluate(data=>{Object.assign(fixture,data)},data);
   const content=id=>page.textContent('#track'+id);
   const open=ids=>page.evaluate(ids=>wxTracking.open(ids.map(i=>({...wxSource.current().hosts[i],package:i===1?'demo-archive':'demo-calcul'}))),ids);
+  // Une tâche en cours est encore suivie : la quitter demande un accord. Annuler garde le suivi.
+  const quit=async leave=>{
+   await leave();await page.locator('#confirmDialog[open]').waitFor();assert.match(await page.innerText('#confirmText'),/continue sur le poste/);
+   await page.click('#cancelConfirm');await page.locator('#confirmDialog').waitFor({state:'hidden'});assert(await content('Identity'));
+   await leave();await page.click('#approve')
+  };
   async function cleared(){
    assert(await page.isHidden('#trackDialog'));
    assert.equal(await page.inputValue('#trackSearch'),'');
@@ -111,7 +117,7 @@ function simulate(){
   assert(await page.evaluate(()=>wxTracking.open([wxSource.current().hosts[2]])));await ready();
   assert(await page.isVisible('#trackDialog #trackIdentity'));assert(await page.isVisible('#trackTarget'));assert.match(await content('Identity'),/UUID-2/);
   // L’événement « close » part après la touche : attendre la vue rendue à l’onglet, puis sa lecture.
-  await page.keyboard.press('Escape');await page.locator('#fcFile #trackIdentity').waitFor();await ready();
+  await quit(()=>page.keyboard.press('Escape'));await page.locator('#fcFile #trackIdentity').waitFor();await ready();
   assert(await page.isHidden('#trackDialog'));assert.match(await content('Identity'),/UUID-1/);
   await click('#fcTabResume');await cleared();
   assert(await page.evaluate(()=>wxTracking.open([wxSource.current().hosts[1]])));await ready();
@@ -169,7 +175,7 @@ function simulate(){
   n=await count();await advance(10500);assert.equal(await count(),n+2);await check(['inventory','tracking']);
   await click('#trackSigned');await check(['tasks','tracking']);
   assert.equal((await calls()).at(-2).signed,true);assert.match(await content('Stamp'),/Agent interrogé/);
-  await page.selectOption('#trackTarget','1');await ready();
+  await quit(()=>page.selectOption('#trackTarget','1'));await ready();
   assert.match(await content('Identity'),/UUID-2/);
   assert.match(await content('Logs'),/demo-calcul/);
   for(const id of ['Timeline','Tasks','Logs'])assert.doesNotMatch(await content(id),/demo-archive/);
@@ -178,7 +184,7 @@ function simulate(){
   await page.evaluate(()=>document.documentElement.dataset.theme='dark');
   assert(await page.locator('#trackDialog').evaluate(n=>n.scrollWidth===n.clientWidth&&n.clientHeight<=innerHeight));
   await shot('compact');
-  await page.keyboard.press('Escape');await cleared();
+  await quit(()=>page.keyboard.press('Escape'));await cleared();
   await page.setViewportSize({width:1366,height:980});
   await page.evaluate(()=>document.documentElement.dataset.theme='light');
 
@@ -203,11 +209,11 @@ function simulate(){
   assert.doesNotMatch(await content('Dialog'),/NE-PAS-AFFICHER/);
   await page.fill('#trackSearch','demo-lecteur');assert.match(await content('Logs'),/Aucune sortie publiable/);
   await page.fill('#trackSearch','inexistant');assert.match(await content('Logs'),/Aucun paquet correspondant/);
-  await click('#trackClose');await cleared();
+  await quit(()=>page.click('#trackClose'));await cleared();
 
   // Une réponse tardive ou d'une autre cible ne repeuple jamais le dialogue.
   await set({html:false,hold:'tracking'});assert(await open([1]));
-  await page.waitForFunction(()=>!!fixture.release);await page.click('#trackClose');await cleared();
+  await page.waitForFunction(()=>!!fixture.release);await quit(()=>page.click('#trackClose'));await cleared();
   await page.evaluate(()=>fixture.release());await ready();await cleared();
   await set({wrong:true});assert(await open([1]));await ready();await cleared();
   await set({wrong:false});assert(await open([1]));await ready();

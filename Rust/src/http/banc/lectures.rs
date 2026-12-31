@@ -176,22 +176,27 @@ pub(super) fn installations(e: &mut Etat, d: &Demande) -> Reponse {
     lignes.truncate(d.nombre("limit").unwrap_or(1000));
     Reponse::ok(json!(lignes))
 }
-/// Paquets posés, regroupés par version et par état.
+/// Paquets posés, regroupés par version, section, état et audit. Ni date ni journal.
 pub(super) fn poses(e: &mut Etat, d: &Demande) -> Reponse {
-    let demandes = d.liste("host_uuids");
-    let mut groupes: Vec<Value> = vec![];
-    for p in e.postes.iter().filter(|p| d.acces.voit(p) && demandes.iter().any(|u| *u == p.uuid())) {
-        for x in &p.paquets {
-            let meme = |g: &&mut Value| ["package", "version", "section", "install_status"].iter().all(|k| g[*k] == x[*k]);
-            if let Some(g) = groupes.iter_mut().find(meme) {
-                g["host_uuids"].as_array_mut().unwrap().push(json!(p.uuid()));
-            } else {
-                groupes.push(json!({"package":x["package"],"version":x["version"],"section":x["section"],"install_status":x["install_status"],"host_uuids":[p.uuid()]}));
+    const CLES: [&str; 5] = ["package", "version", "section", "install_status", "last_audit_status"];
+    let (uuids, voulus) = (d.liste("host_uuids"), d.liste("install_status"));
+    let mut lignes: Vec<Value> = vec![];
+    for p in e.postes.iter().filter(|p| uuids.iter().any(|u| u == p.uuid()) && d.acces.voit(p)) {
+        for pose in p.paquets.iter().filter(|x| voulus.is_empty() || voulus.iter().any(|s| x["install_status"] == **s)) {
+            match lignes.iter_mut().find(|l| CLES.iter().all(|k| l[k] == pose[k])) {
+                Some(l) => l["host_uuids"].as_array_mut().expect("postes").push(json!(p.uuid())),
+                None => {
+                    let mut ligne = json!({"host_uuids":[p.uuid()]});
+                    for cle in CLES {
+                        ligne[cle] = pose[cle].clone();
+                    }
+                    lignes.push(ligne);
+                }
             }
         }
     }
-    groupes.truncate(d.nombre("limit").unwrap_or(1000));
-    Reponse::ok(json!(groupes))
+    lignes.truncate(d.nombre("limit").unwrap_or(1000));
+    Reponse::ok(json!(lignes))
 }
 /// Certificats de confiance du serveur : un seul atelier est approuvé.
 pub(super) fn approuves(_: &mut Etat, _: &Demande) -> Reponse {

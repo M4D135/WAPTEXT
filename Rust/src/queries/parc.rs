@@ -20,14 +20,14 @@ const KEYS: usize = 5_000;
 const IDS: usize = 100;
 pub(crate) const SHORT: &str = "Nom trop court. Tapez un mot d’au moins trois caractères.";
 const UNREADABLE: &str = "La réponse de WAPT est illisible. Rien n’en est déduit.";
-const NO_ROUTE: &str = "Cette lecture n’existe pas sur ce serveur WAPT (404).";
+pub(super) const NO_ROUTE: &str = "Cette lecture n’existe pas sur ce serveur WAPT (404).";
 
-struct Read {
-    rows: Vec<Value>,
+pub(super) struct Read {
+    pub(super) rows: Vec<Value>,
     /// Le serveur a pu en retenir.
-    cut: bool,
+    pub(super) cut: bool,
 }
-fn read(reader: &mut Reader<'_>, uri: &str, limit: usize, denied: &str) -> Result<Read, String> {
+pub(super) fn read(reader: &mut Reader<'_>, uri: &str, limit: usize, denied: &str) -> Result<Read, String> {
     let (status, content) = reader.fetch(uri)?;
     match status {
         403 => return Err(format!("WAPT a refusé cette lecture (403). {denied}")),
@@ -131,6 +131,22 @@ impl Queries {
     pub(super) fn owner(&self, raw: &str) -> Option<String> {
         let key = identity::key(raw);
         (identity::issue(&key).is_none() && self.by_id.get(&key).is_some_and(Option::is_some)).then_some(key)
+    }
+
+    /// Un lot de postes choisi par la page : chacun est dans le relevé, une seule fois.
+    pub(super) fn asked(&self, task: &Value, most: usize) -> Result<Vec<String>, String> {
+        let asked = task["uuids"].as_array().filter(|a| (1..=most).contains(&a.len()));
+        let mut seen = HashSet::new();
+        let mut uids = Vec::new();
+        for raw in asked.ok_or_else(|| format!("{most} postes au plus par lecture."))? {
+            let raw = raw.as_str().unwrap_or("").trim();
+            let key = self.owner(raw).ok_or("Poste hors périmètre ou UUID ambigu. Actualisez le parc.")?;
+            if !seen.insert(key) {
+                return Err("Le même poste est demandé deux fois.".into());
+            }
+            uids.push(raw.to_owned())
+        }
+        Ok(uids)
     }
 
     /// Quels postes ont envoyé leurs logiciels et leur relevé Windows Update, leurs groupes WAPT, et
@@ -309,16 +325,7 @@ impl Queries {
         if columns.is_none() && preset != SURVEY {
             return Err("Choix d’audit inconnu.".into());
         }
-        let asked = task["uuids"].as_array().filter(|a| (1..=LOT).contains(&a.len())).ok_or("Vingt postes au plus par lecture.")?;
-        let mut uids: Vec<String> = Vec::new();
-        for raw in asked {
-            let raw = raw.as_str().unwrap_or("").trim();
-            let key = self.owner(raw).ok_or("Poste hors périmètre ou UUID ambigu. Actualisez le parc.")?;
-            if uids.iter().any(|u| identity::key(u) == key) {
-                return Err("Le même poste est demandé deux fois.".into());
-            }
-            uids.push(raw.to_owned())
-        }
+        let uids = self.asked(task, LOT)?;
         let hosts = uids.iter().map(|u| encoded(u)).collect::<Vec<_>>().join(",");
         let (limit, scope) = if columns.is_some() {
             (VALUES, "&section=host_inventory&keys=dmi,wmi&columns=host,value_date,value_section,value_key,value")

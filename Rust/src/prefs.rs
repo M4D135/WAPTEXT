@@ -597,7 +597,7 @@ fn merge(mut previous: Vec<Value>, requested: Vec<Value>, (server, user): (&str,
 
 /// Fonctions livrées éteintes : elles effacent quelque chose hors de cette fenêtre.
 /// Le technicien les allume lui-même. `features.js` porte la même liste.
-pub(crate) const OPTIONAL: [&str; 2] = ["cachePurge", "removeHost"];
+pub(crate) const OPTIONAL: [&str; 3] = ["cachePurge", "removeHost", "cancelTask"];
 /// Fonctions coupées : celles que le technicien a éteintes, et celles livrées éteintes
 /// qu’il n’a pas allumées.
 pub(crate) fn switched_off(style: &Value) -> Value {
@@ -885,7 +885,7 @@ fn une_fonction_qui_efface_reste_eteinte_tant_qu_elle_n_est_pas_allumee() {
     for style in [json!(null), json!({}), json!({"disabled":[]}), json!({"enabled":"removeHost"}), json!({"enabled":[]}), json!({"enabled":["RemoveHost", "autre"]})] {
         assert_eq!(off(style.clone()), OPTIONAL, "{style}");
     }
-    assert_eq!(off(json!({"disabled":["Ping"],"enabled":["cachePurge"]})), ["Ping", "removeHost"]);
+    assert_eq!(off(json!({"disabled":["Ping"],"enabled":["cachePurge"]})), ["Ping", "removeHost", "cancelTask"]);
     assert!(off(json!({"enabled":OPTIONAL})).is_empty());
     // Éteindre l’emporte sur allumer.
     assert_eq!(off(json!({"disabled":["removeHost"],"enabled":OPTIONAL})), ["removeHost"]);

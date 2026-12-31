@@ -20,25 +20,43 @@ const LABELS: [&str; 5] = ["", "pret", "reparation", "stock", "suivre"];
 enum Book {
     Notes,
     Warranties,
+    /// Ce qui a résolu l’échec d’un paquet, par paquet et par cause.
+    Solutions,
 }
 impl Book {
     fn read(v: &Value) -> Res<Self> {
         match v.as_str() {
             Some("notes") => Ok(Self::Notes),
             Some("warranties") => Ok(Self::Warranties),
+            Some("solutions") => Ok(Self::Solutions),
             _ => Err("Registre inconnu.".into()),
         }
     }
     fn usage(self) -> Usage {
-        if self == Self::Notes { Usage::Carnet } else { Usage::Garanties }
+        match self {
+            Self::Notes => Usage::Carnet,
+            Self::Warranties => Usage::Garanties,
+            Self::Solutions => Usage::Solutions,
+        }
     }
     fn limit(self) -> usize {
-        if self == Self::Notes { 5_000 } else { 20_000 }
+        match self {
+            Self::Notes => 5_000,
+            Self::Warranties => 20_000,
+            Self::Solutions => 2_000,
+        }
     }
     /// Une seule note par poste ou par compte, une seule garantie par numéro de série.
     fn key(self, row: &Value) -> Res<String> {
         if self == Self::Warranties {
             return serial(&row["serial"]);
+        }
+        if self == Self::Solutions {
+            let [package, cause] = ["package", "cause"].map(|k| row[k].as_str().unwrap_or("").trim().to_lowercase());
+            if !crate::deploy::valid_package(&package) || !(2..=20).contains(&cause.len()) || !cause.bytes().all(|c| c.is_ascii_lowercase()) {
+                return Err("Paquet ou cause non reconnus. Rien n’a été enregistré.".into());
+            }
+            return Ok(format!("{package}\n{cause}"));
         }
         let kind = row["kind"].as_str().filter(|k| ["host", "user", "computer"].contains(k)).ok_or("Type de fiche inconnu.")?;
         let id = row["id"].as_str().unwrap_or("").trim();
@@ -60,6 +78,14 @@ impl Book {
             }
             return Ok(json!({"serial":serial(&row["serial"])?,"bought":bought,"end":end,"supplier":supplier,"note":note,
                 "uuid":line(&row["uuid"], 128, "Identifiant")?,"created":since,"updated":today}));
+        }
+        if self == Self::Solutions {
+            let text = words(&row["text"], 1_000, "Solution", true)?;
+            if text.is_empty() {
+                return Err("Écrivez la solution avant de l’enregistrer.".into());
+            }
+            return Ok(json!({"package":row["package"].as_str().unwrap_or("").trim(),"cause":row["cause"].as_str().unwrap_or("").trim(),
+                "text":text,"created":since,"updated":today}));
         }
         let label = row["label"].as_str().unwrap_or("");
         if !LABELS.contains(&label) {
@@ -156,6 +182,17 @@ pub(crate) fn notes(identity: &Value) -> Res<Value> {
 pub(crate) fn note(identity: &Value, v: &Value) -> Res<Value> {
     let asked = json!({"book":"notes","revision":v["revision"],"op":v["op"],"row":v["row"]});
     change(&owner(identity)?, &asked, &today())
+}
+
+/// Solutions notées par le compte connecté : relire, écrire ou retirer une ligne.
+pub(crate) fn solutions(identity: &Value, v: &Value) -> Res<Value> {
+    let owner = owner(identity)?;
+    if v["op"] == "read" {
+        let _held = held();
+        let (revision, rows) = load(Book::Solutions, &owner)?;
+        return Ok(json!({"revision":revision,"rows":rows}));
+    }
+    change(&owner, &json!({"book":"solutions","revision":v["revision"],"op":v["op"],"row":v["row"]}), &today())
 }
 
 /// Garanties notées à la main par le compte connecté. Rien ne vient du modèle ni du fabricant.
@@ -600,5 +637,23 @@ mod tests {
         let shown = import("g", &json!(0), csv(20_000).as_bytes(), false, DAY).unwrap();
         assert_eq!((&shown["added"], shown["sample"].as_array().unwrap().len()), (&json!(20_000), 200));
         assert!(import("g", &json!(0), csv(20_001).as_bytes(), false, DAY).unwrap_err().contains("20000 lignes"));
+    }
+    #[test]
+    fn une_solution_par_paquet_et_par_cause() {
+        let book = Book::Solutions;
+        let row = json!({"package":"Demo-Agenda","cause":"busy","text":" Relancer après le redémarrage.\r\nSinon réparer. ","autre":"NON"});
+        assert_eq!(book.key(&row).unwrap(), "demo-agenda\nbusy");
+        assert_eq!(book.check(&row, Some(&json!({"created":"2026-01-02"})), "2026-01-03").unwrap(),
+            json!({"package":"Demo-Agenda","cause":"busy","text":"Relancer après le redémarrage.\nSinon réparer.","created":"2026-01-02","updated":"2026-01-03"}));
+        for (key, value) in [("package", "a b"), ("package", ""), ("cause", "x"), ("cause", "busy/../x")] {
+            let mut bad = row.clone();
+            bad[key] = json!(value);
+            assert!(book.key(&bad).is_err(), "{key} {value}");
+        }
+        for text in [" ".to_owned(), "x".repeat(1_001), "a\u{202e}b".into()] {
+            let mut bad = row.clone();
+            bad["text"] = json!(text);
+            assert!(book.check(&bad, None, "2026-01-03").is_err());
+        }
     }
 }

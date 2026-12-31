@@ -108,7 +108,7 @@ const ROUTES: &[Route] = &[
     ecrire("POST", "/api/v3/save_host_deploy", &["admin", "wads_host_deploy", "wads_admin"], ecritures::images),
     ecrire("POST", "/api/v3/trigger_wakeonlan", AGIR, ecritures::reveil),
     ecrire("GET POST", "/api/v3/trigger_waptwua_scan", AGIR, ecritures::recherche),
-    ecrire("GET POST", "/api/v3/trigger_cancel_task", AGIR, ecritures::annulation),
+    ecrire("POST", "/api/v3/trigger_host_action", AGIR, ecritures::action),
     ecrire("POST", "/api/v3/hosts_delete", &["admin", "unregister_host"], ecritures::retrait),
 ];
 
