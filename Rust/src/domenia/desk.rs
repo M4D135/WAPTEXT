@@ -1,7 +1,7 @@
 //! Espace de travail privé. Les copies hors ligne ne sont jamais des fiches
 //! actives et ne peuvent pas armer une commande d’écriture dans l’annuaire.
 use super::*;
-use crate::studio::escape as e;
+use crate::{formats, studio::escape as e};
 mod audit;
 mod backup;
 mod bundle;
@@ -128,12 +128,13 @@ fn prepend(doc: &mut Value, k: &str, item: Value, limit: usize) -> Result<(), St
 fn now() -> i64 {
     crate::clock::utc().unix_timestamp()
 }
+/// Date des textes copiés, des exports et des relevés conservés. Une vue passe par `formats`.
 fn date(t: &Value) -> String {
     let Some(time) = t
         .as_i64()
         .and_then(|n| OffsetDateTime::from_unix_timestamp(n).ok())
     else {
-        return "—".into();
+        return "–".into();
     };
     format!(
         "{:02}/{:02}/{} · {:02}:{:02} UTC",
@@ -602,7 +603,7 @@ impl State {
                         .ok_or(STALE)?;
                     self.desk.pending = Some((
                         "deskRestoreApply",
-                        json!({"n":n,"preview":format!("Rétablir la copie du {} en tête et conserver la copie actuelle ?",date(&item["at"]))}),
+                        json!({"n":n,"preview":format!("Rétablir la copie du {} en tête et conserver la copie actuelle ?",formats::at_plain(&item["at"]))}),
                     ));
                 } else {
                     let item = consume(prior, op)?;
@@ -681,7 +682,7 @@ impl State {
                     "{} · v{}\nAvant · {}\nAprès · {}",
                     name,
                     version,
-                    previous.map(|v| field(v, "ldap")).unwrap_or("—"),
+                    previous.map(|v| field(v, "ldap")).unwrap_or("–"),
                     ldap
                 );
                 self.desk.pending = Some((

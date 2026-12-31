@@ -63,6 +63,10 @@ pub(crate) fn reach(v: &Value) -> &'static str {
     }
 }
 
+/// Mot affiché pour un poste en retard. Les filtres le comparent, ils ne le recopient pas.
+pub(crate) const UPGRADE: &str = "À mettre à jour";
+
+/// Les mots de `formats.js`. Un code nouveau reste lisible derrière « Inconnu ».
 pub(crate) fn state(v: &Value, audit: bool) -> String {
     let normalized = field(v)
         .to_lowercase()
@@ -75,15 +79,23 @@ pub(crate) fn state(v: &Value, audit: bool) -> String {
         .collect::<Vec<_>>()
         .join("-");
     match text.as_str() {
+        "" | "unknown" | "inconnu" => String::new(),
+        "ok" => "OK".into(),
+        "warning" => "Avertissement".into(),
         "error" | "errors" | "failed" | "failure" | "erreur" | "echec" | "ko" | "critical" => {
             "Erreur".into()
         }
         "install-error" | "upgrade-error" if !audit => "Erreur".into(),
-        "to-upgrade" | "upgrade-needed" | "to-update" | "updates-needed" | "a-mettre-a-jour" => {
-            "Mise à jour".into()
+        "to-upgrade" | "upgrade-needed" | "to-update" | "updates-needed" | "upgrade"
+        | "a-mettre-a-jour"
+            if !audit =>
+        {
+            UPGRADE.into()
         }
-        "unknown" | "inconnu" => String::new(),
-        _ => text.to_uppercase(),
+        "up-to-date" if !audit => "OK".into(),
+        "running" if !audit => "En cours".into(),
+        "pending" if !audit => "En attente".into(),
+        _ => format!("Inconnu ({})", text.to_uppercase()),
     }
 }
 
@@ -105,7 +117,7 @@ impl Snapshot {
             online += usize::from(net == "Joignable");
             offline += usize::from(net == "Hors ligne");
             error += usize::from(status == "Erreur");
-            upgrade += usize::from(status == "Mise à jour");
+            upgrade += usize::from(status == UPGRADE);
             audit += usize::from(check == "Erreur");
 
             let mut name = field(&h["name"]);
@@ -227,8 +239,47 @@ impl Stats {
 
 #[cfg(test)]
 mod tests {
+    use super::{state, UPGRADE};
     use crate::Inventory;
     use serde_json::{json, Value};
+
+    #[test]
+    fn un_code_a_le_meme_mot_dans_la_page() {
+        let page = include_str!("../interface/formats.js");
+        let part = |from: &str, to: &str| {
+            let rest = page.split_once(from).unwrap().1;
+            rest.split_once(to).unwrap().0
+        };
+        let same = |code: &str, word: &str, audit| {
+            let word = if word == "Inconnu" { "" } else { word };
+            // Un tiret bas ou une minuscule ne change pas le sens.
+            for code in [code.to_owned(), code.to_lowercase().replace('-', "_")] {
+                assert_eq!(state(&json!(code), audit), word, "{code}");
+            }
+        };
+        let mut seen = 0;
+        for (domain, audit) in [("host:new Map([", false), ("audit:new Map([", true)] {
+            for entry in part(domain, "])").split("['").skip(1) {
+                let (code, rest) = entry.split_once('\'').unwrap();
+                let word = rest.split_once("entry('").unwrap().1;
+                same(code, word.split_once('\'').unwrap().0, audit);
+                seen += 1;
+            }
+        }
+        for code in part("const badCodes=[", "]").split('\'').skip(1).step_by(2) {
+            same(code, "Erreur", false);
+            same(code, "Erreur", true);
+            seen += 1;
+        }
+        for code in part("const badHost=[", "]").split('\'').skip(1).step_by(2) {
+            same(code, "Erreur", false);
+            same(code, &format!("Inconnu ({code})"), true);
+            seen += 1;
+        }
+        assert!(seen > 20, "{seen}");
+        assert_eq!(state(&json!("À mettre à jour"), false), UPGRADE);
+        assert_eq!(state(&json!("ETAT-NEUF"), false), "Inconnu (ETAT-NEUF)");
+    }
 
     fn sample(inv: &mut Inventory, hosts: Value) -> Value {
         let mut data =

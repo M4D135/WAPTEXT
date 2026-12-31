@@ -174,7 +174,7 @@ impl Desk {
                 }
                 let mut preview=format!("Supprimer définitivement les {} sauvegardes suivantes ? Les {limit} plus récentes restent disponibles. Les fichiers illisibles sont conservés. Une protection affichée dans cette liste sera aussi supprimée.",old.len());
                 for entry in old {
-                    let _ = write!(preview, "\n{}", describe(entry)?);
+                    let _ = write!(preview, "\n{}", formats::plain(&describe(entry)?));
                 }
                 self.pending = Some((
                     "deskBackupTrimApply",
@@ -205,7 +205,7 @@ impl Desk {
                 if entry["kind"] == "unreadable" {
                     return Err(INVALID_BACKUP.into());
                 }
-                let description = describe(entry)?;
+                let description = formats::plain(&describe(entry)?);
                 self.pending = Some((
                     "deskBackupRestoreApply",
                     json!({
@@ -282,14 +282,14 @@ pub(super) fn render(s: &mut String, doc: &Value, backups: Option<&[Value]>) {
                     let _ = write!(
                         s,
                         r#"<p class="ws-alert">{}</p>"#,
-                        e(&describe(entry).unwrap_or_default())
+                        formats::text(&describe(entry).unwrap_or_default())
                     );
                     continue;
                 }
                 let _ = write!(
                     s,
                     r#"<div class="between"><span>{}</span><button class="outline" data-op="deskBackupRestore" data-key="{i}">Préparer la restauration</button></div>"#,
-                    e(&describe(entry).unwrap_or_default())
+                    formats::text(&describe(entry).unwrap_or_default())
                 );
             }
         }

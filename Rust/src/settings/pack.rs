@@ -739,7 +739,7 @@ impl State {
                         format!("Service {service}")
                     }
                 } else {
-                    "—".to_owned()
+                    "–".to_owned()
                 };
                 let codes = |key| {
                     rows(row, key)

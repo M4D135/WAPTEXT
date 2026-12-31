@@ -431,9 +431,9 @@ impl State {
             if report.is_some() { " open" } else { "" }
         );
         if let Some(report) = report {
-            let _ = write!(out, "<h4>Constats · {}</h4><dl>", e(&report.at));
+            let _ = write!(out, "<h4>Constats · {}</h4><dl>", crate::formats::text(&report.at));
             for (key, value) in &report.facts {
-                let _ = write!(out, "<div><dt>{key}</dt><dd>{}</dd></div>", e(value));
+                let _ = write!(out, "<div><dt>{key}</dt><dd>{}</dd></div>", crate::formats::text(value));
             }
             out.push_str("</dl><h4>Avant le retrait</h4><ol>");
             for step in &report.steps {

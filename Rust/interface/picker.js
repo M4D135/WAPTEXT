@@ -41,7 +41,7 @@
    prev.hidden=index.hidden=next.hidden=n===1;count.textContent=fmt(matches.length)+' / '+fmt(items.length)+(versions?' versions':' paquets');
    const frag=document.createDocumentFragment();empty.hidden=!!matches.length;
    for(const [i,r] of matches.slice(page*per,(page+1)*per).entries()){
-    const tr=el('tr','pk-hit'),name=el('td'),v=el('td','mono',r.version||'—');tr.tabIndex=0;
+    const tr=el('tr','pk-hit'),name=el('td'),v=el('td','mono',r.version||'–');tr.tabIndex=0;
     tr.dataset.index=String(i+page*per);tr.dataset.package=r.name;tr.dataset.version=r.version;
     name.append(el('b','',r.name));if(r.description)name.append(el('span','pk-meta',r.description));
     if(r.meta)v.append(el('span','pk-meta',r.meta));tr.append(name,v,el('td'));

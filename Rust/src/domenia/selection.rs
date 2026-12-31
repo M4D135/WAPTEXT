@@ -544,7 +544,7 @@ impl State {
         let mut out = format!(
             r#"<section class="card stack ad-queue"><div class="between"><div><h2>{}</h2><p>{total} sélectionnés · {excluded} hors critères · relevé du {}</p></div><div class="actions"><button class="outline ad-series" data-op="adSaveSeries">Exporter le suivi</button>"#,
             e(&series.title()),
-            e(&list.when)
+            crate::formats::text(&list.when)
         );
         if remaining > 0 && !list.past && list.warning.is_empty() && series.checkpoint.is_none() {
             out.push_str(r#"<details class="ad-series ad-checkpoint"><summary>Prévoir une reprise après fermeture</summary><p>Activez cette option avant le premier envoi. Seules les identités restant à traiter sont conservées dans le profil protégé. La cible est retirée avant chaque envoi. Après interruption, vérifiez les reçus puis choisissez « Vérifier une reprise » dans les résultats.</p><button type="button" class="soft" data-op="adCheckpointStart">Conserver la progression</button></details>"#);

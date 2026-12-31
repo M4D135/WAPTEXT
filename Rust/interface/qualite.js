@@ -110,7 +110,7 @@
   generation++;body.replaceChildren();grid.replaceChildren();
   const loaded=Array.isArray(snapshot?.hosts);
   const hosts=loaded?snapshot.hosts.filter(h=>h&&typeof h==='object'&&!Array.isArray(h)):[];
-  caption.textContent=loaded?plural(hosts.length,'fiche')+' WAPT'+(snapshot.stamp?' · '+clean(snapshot.stamp):''):'Contrôles sur le parc déjà chargé';
+  wxFormat.sentence(caption,...(loaded?[plural(hosts.length,'fiche')+' WAPT',snapshot.stamp&&wxFormat.dateNode(snapshot.stamp)]:['Contrôles sur le parc déjà chargé']));
   if(!hosts.length){
    badge.className='tag';badge.textContent=loaded?'Parc vide':'En attente';delete badge.dataset.count;
    body.append(el('p','',loaded?'Aucune fiche visible dans le parc chargé.':'Chargez le parc depuis Postes pour afficher ici les contrôles de qualité.'));

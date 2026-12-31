@@ -13,6 +13,7 @@ assert.equal(F.instant('2026-12-30 17:24:00+01').time,Date.UTC(2026,11,30,16,24,
 assert.equal(F.instant('2026-12-30T17:24:00').time,at(2026,12,30,17,24,0));
 assert.deepEqual(F.instant('2026-12-30'),{time:at(2026,12,30),dayOnly:true});
 assert.deepEqual(F.instant('30/12/2026 18:24:05'),{time:at(2026,12,30,18,24,5),dayOnly:false});
+assert.deepEqual(F.instant('30/12/2026 18:24'),{time:at(2026,12,30,18,24),dayOnly:false});assert.deepEqual(F.instant('2026-12-30T17:24Z'),{time:Date.UTC(2026,11,30,17,24),dayOnly:false});
 assert.deepEqual(F.instant('30/12/2026'),{time:at(2026,12,30),dayOnly:true});
 assert.deepEqual(F.instant('20261230'),{time:at(2026,12,30),dayOnly:true});
 assert.deepEqual(F.instant('1767100000'),{time:1767100000000,dayOnly:false});
@@ -65,6 +66,8 @@ assert.equal(F.state('TO_UPGRADE').text,'À mettre à jour');assert.equal(F.stat
 assert.equal(F.state('WARNING').tone,'warn');assert.equal(F.state('PENDING').tone,'run');
 assert.deepEqual(F.state('UNKNOWN'),{text:'Inconnu',tone:'none',code:'UNKNOWN',known:true});
 assert.deepEqual(F.state('BIZARRE'),{text:'Inconnu',tone:'none',code:'BIZARRE',known:false});
+assert.equal(F.state('À mettre à jour').text,'À mettre à jour');assert.equal(F.state('Échec').tone,'bad');
+assert.equal(F.state('INSTALL_ERROR').text,'Erreur');assert.deepEqual(F.state('INSTALL_ERROR','audit'),{text:'Inconnu',tone:'none',code:'INSTALL_ERROR',known:false});
 assert.equal(F.state('OK','audit').text,'OK');assert.equal(F.state('FAILED','audit').text,'Erreur');
 assert.equal(F.state('OK','package').text,'Installé');assert.equal(F.state('DOWNLOAD','package').text,'Téléchargement');
 assert.equal(F.state('CANCELLED','package').text,'Annulé');assert.equal(F.state('NEED-INSTALL','package').text,'À installer');

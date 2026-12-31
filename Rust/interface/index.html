@@ -862,7 +862,7 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
    <div class="card">
     <div class="between"><div class="title-row"><span class="icon-box green"><i data-i="settings"></i></span><h2>waptservice</h2></div><button data-job="Service" data-pc><i data-i="rotate"></i>Lire le service Windows</button></div>
     <dl class="cols divider"><div><dt>État</dt><dd id="serviceState">À vérifier</dd></div><div><dt>Mode de démarrage</dt><dd id="serviceMode">À vérifier</dd></div></dl>
-    <div class="inset"><span class="caps">Exécutable du service</span><div class="path mono" id="servicePath">—</div></div>
+    <div class="inset"><span class="caps">Exécutable du service</span><div class="path mono" id="servicePath">–</div></div>
     <div class="actions"><button class="soft" data-job="StartService" data-pc><i data-i="play"></i>Démarrer le service</button><button class="outline" data-job="RestartService" data-pc><i data-i="rotate"></i>Redémarrer le service</button></div>
    </div>
    <div class="note warning"><i data-i="alert"></i>Vérifiez qu’aucune installation n’est en cours avant de redémarrer le service.</div>
@@ -958,7 +958,7 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
   <section class="page" id="Laps" hidden>
    <div class="card">
     <div class="between"><div class="title-row"><span class="icon-box green"><i data-i="key"></i></span><h2>Compte local géré</h2></div><button data-job="Laps" data-pc><i data-i="shield"></i>Consulter LAPS</button></div>
-    <dl class="cols divider"><div><dt>Compte</dt><dd id="localAdmin">Non consulté</dd></div><div><dt>Expiration du mot de passe</dt><dd id="expiry">—</dd></div></dl>
+    <dl class="cols divider"><div><dt>Compte</dt><dd id="localAdmin">Non consulté</dd></div><div><dt>Expiration du mot de passe</dt><dd id="expiry">–</dd></div></dl>
     <div class="between"><button class="outline" id="copyLaps"><i data-i="copy"></i>Copier le mot de passe</button><span class="stats" id="lapsTime"></span></div>
    </div>
    <div class="note"><i data-i="lock"></i>Le mot de passe n’est jamais affiché. Sa copie reste disponible 30 secondes si le presse-papier ne change pas. Utilisez un poste de confiance.</div>
@@ -1585,7 +1585,7 @@ function resolveDecision(approved,challenge){
 }
 function resetLaps(sendReset=false){
  const had=lapsEnd>0;clearInterval(lapsTimer);lapsEnd=0;
- set('localAdmin','Non consulté');set('expiry','—');set('lapsTime','');$('copyLaps').disabled=true;
+ set('localAdmin','Non consulté');set('expiry','–');set('lapsTime','');$('copyLaps').disabled=true;
  if(had&&sendReset&&!locked())send('ResetLaps')
 }
 function tickLaps(){
@@ -1688,8 +1688,8 @@ const waveView=(()=>{
 const studioView=(()=>{
  const sections=all('[data-studio]'),root=()=>$(page)?.querySelector('[data-studio]');
  const snapshot=()=>window.wxSource?.current?.(),revision=()=>snapshot()?.revision??0;
- const allow='svg g title rect text circle line path polyline polygon section div span p small h2 h3 h4 dl dt dd i b strong form input textarea option select label button meter progress code pre details summary br table thead tbody tr th td ul li ol'.toUpperCase().split(' ');
- const attrs=new Set('role tabindex viewBox width height x y x1 y1 x2 y2 cx cy r rx fill fill-rule stroke stroke-width stroke-dasharray opacity text-anchor font-size font-weight d points class title type name value autocomplete placeholder checked disabled readonly maxlength minlength spellcheck inputmode rows cols min max selected scope open aria-label aria-pressed aria-current data-op data-key data-host data-view data-site data-rename required colspan'.split(' '));
+ const allow='svg g title rect text circle line path polyline polygon section div span p small h2 h3 h4 dl dt dd i b strong form input textarea option select label button meter progress code pre details summary br table caption thead tbody tr th td ul li ol time data'.toUpperCase().split(' ');
+ const attrs=new Set('role tabindex viewBox width height x y x1 y1 x2 y2 cx cy r rx fill fill-rule stroke stroke-width stroke-dasharray opacity text-anchor font-size font-weight d points class title type name value autocomplete placeholder checked disabled readonly maxlength minlength spellcheck inputmode rows cols min max selected scope open aria-label aria-pressed aria-current data-op data-key data-host data-view data-site data-rename required colspan datetime'.split(' '));
  const geoAttributes=new Set(['data-terrain','data-atlas','data-map-pin','data-map-tool','data-map-tip']);
  const comparePlaces=new Intl.Collator('fr',{numeric:true,sensitivity:'base'}).compare;
  let placeColumn=-1,placeOrder=1;
@@ -2343,7 +2343,7 @@ const studioView=(()=>{
   const previousMapFocus=data.module==='Terrain'?document.activeElement:null;
   const list=previousMapFocus?.dataset?.op==='site'&&previousMapFocus.closest('.geo-list .ws-scroll');
   const position=list&&[list.scrollLeft,list.scrollTop];
-  n.replaceChildren(template.content);n.dataset.revision=String(data.revision);
+  n.replaceChildren(template.content);wxFormat.fill(n);n.dataset.revision=String(data.revision);
   if(n===directory){
    n.toggleAttribute('data-unseen',!shown);
    if(fleetingOps.has(asked.op))n.dataset.fleeting=String(asked.rid);else n.removeAttribute('data-fleeting');
@@ -2679,7 +2679,7 @@ function updateTarget(){
  $('site').value=info?info[1].toUpperCase():'';$('service').value=info?info[2]:'';$('newName').value='';window.wxPesto?.target()
  set('dns','Non vérifiée');set('latency','Non mesurée');hide('netWarning',true);
  for(const id of ['serviceState','serviceMode'])set(id,'À vérifier');
- set('servicePath','—');set('cachePath','');set('cacheSummary','Jusqu’à 50 paquets récents');set('cacheFiles','Aucune analyse lancée.');
+ set('servicePath','–');set('cachePath','');set('cacheSummary','Jusqu’à 50 paquets récents');set('cacheFiles','Aucune analyse lancée.');
 
  lines=[];set('pingStats','Aucune mesure');set('pingLog','En attente du démarrage…');
  $('useIP').checked=!!ip();set('ipLabel',ip()?'Utiliser l’adresse WAPT · '+ip():'Aucune adresse IPv4 fournie par WAPT');
@@ -2789,8 +2789,8 @@ function drawFleet(){
   const tr=el('tr'),link=button(str(r.name),null,'link');
   window.wxActions?.bind(tr,{name:str(r.name),fqdn:str(r.name)});tr.onclick=()=>{if(locked())return;$('target').value=str(r.name);updateTarget();show('Accueil')};
   tr.append(el('td'));tr.firstChild.append(link);
-  const td=el('td');td.append(el('span','tag '+(r.status==='OK'?'ok':r.status==='Alerte'?'warn':''),r.status));tr.append(td);
-  for(const field of ['os','boot','space','service','user','detail']){const c=el('td','',str(r[field])||'—');c.title=c.textContent;tr.append(c)}
+  const td=el('td');td.append(wxFormat.mark(r.status,{OK:'ok',Alerte:'warn'}[r.status]));tr.append(td);
+  for(const field of ['os','boot','space','service','user','detail']){const c=el('td','',str(r[field]).replace(/^—?$/,'–'));c.title=c.textContent;if(field==='boot')c.replaceChildren(wxFormat.dateNode(r.boot));tr.append(c)}
   table.append(tr)
  }
 }
@@ -2947,7 +2947,7 @@ function deliver(action,response,data,asked){
     if(data.warning)notice(data.warning,'warn');rows=arr(data.rows);drawFleet();set('fleetStats',rows.length+' postes · '+rows.filter(r=>r.status!=='OK').length+' à vérifier');break;
    case 'Restart':set('rebootStatus',data.message);set('boot','À actualiser');break;
    case 'Laps':
-    set('localAdmin',data.account||'Compte local par défaut');set('expiry',data.expiry||'Non indiquée');
+    set('localAdmin',data.account||'Compte local par défaut');$('expiry').replaceChildren(wxFormat.dateNode(data.expiry));
     lapsEnd=Date.now()+60000;tickLaps();lapsTimer=setInterval(tickLaps,1000);break;
    case 'CopyLaps':lapsEnd=Date.now()+30000;tickLaps();break;
    case 'FindOU':case 'Move':case 'Names':case 'FindName':case 'Rename':

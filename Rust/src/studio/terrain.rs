@@ -4,7 +4,7 @@ use super::{
     escape,
     locations::{self, Place},
 };
-use crate::insights::{reach, state};
+use crate::insights::{reach, state, UPGRADE};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashSet};
 use super::analysis::fold;
@@ -24,7 +24,7 @@ const MOTIVES: &[(&str, &str)] = &[
     ("attention", "Au moins un signal"),
     ("error", "Erreur WAPT"),
     ("audit", "Erreur d’audit"),
-    ("update", "Mise à jour"),
+    ("update", UPGRADE),
     ("offline", "Hors ligne"),
     ("location", "Site à vérifier"),
 ];
@@ -81,7 +81,7 @@ fn flags(h: &Value) -> [bool; 5] {
     [
         status == "Erreur",
         state(&h["audit"], true) == "Erreur",
-        status == "Mise à jour",
+        status == UPGRADE,
         reach(&h["reachable"]) == "Hors ligne",
         !field(h, "siteIssue").is_empty() || code(h) == "?",
     ]
@@ -659,7 +659,7 @@ impl State {
                 if active { "soft" } else { "link" },
             );
             if s.hosts.is_empty() {
-                h.push_str("</td><td>0</td><td>0</td><td>—</td>");
+                h.push_str("</td><td>0</td><td>0</td><td>–</td>");
             } else {
                 let key = escape(c);
                 let name = escape(label(c));

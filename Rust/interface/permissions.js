@@ -136,7 +136,7 @@
   const a=current;
   const summary=box('per-tags',tag(a.local?'Local':'Compte WAPT'),tag(a.otp?'OTP configuré':'OTP non indiqué',a.otp?'ok':'blue'),
                   tag(a.certificate?'Certificat associé':'Sans certificat associé'));
-  if(a.expires)summary.append(tag('Échéance '+a.expires,'warn'));
+  if(a.expires){const end=tag('Échéance ','warn');end.append(wxFormat.dateNode(a.expires));summary.append(end)}
   if(a.hidden)summary.append(tag(number(a.hidden)+' droits supplémentaires préservés'));
   const grid=box('per-grid');
   const review=button('preview','Vérifier les changements','pa-main',preview);

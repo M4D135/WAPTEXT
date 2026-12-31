@@ -227,6 +227,8 @@
  function sourceLabel(data){
   return ['Serveur WAPT',data.server,data.stamp].map(clean).filter(Boolean).join(' · ')
  }
+ // Le même relevé à l’écran, avec son âge. Les bilans copiés gardent sourceLabel.
+ const showSource=(n,data)=>wxFormat.sentence(n,'Serveur WAPT',clean(data.server),clean(data.stamp)&&wxFormat.dateNode(clean(data.stamp)));
  function warningOf(data,...extra){
   return [data.warning,...extra].map(clean).filter(Boolean).join(' ')
  }
@@ -346,7 +348,7 @@
     area.value=names.join('\n');clearCompare();
     const omitted=records.length-names.length;
     const message=warningOf(data,omitted?quantity(omitted,'nom')+' hors filtre.':'');
-    origin.textContent=[sourceLabel(data),message].filter(Boolean).join('\n');origin.hidden=false;
+    showSource(origin,data);if(message)origin.append('\n'+message);origin.hidden=false;
     notice(title+' · '+quantity(names.length,'poste')+' depuis WAPT.',message?'warn':'ok')
    })
   },'inventory');
@@ -549,7 +551,7 @@
    columns.open=true;notice(fields.length?'Associez une seule fonction à chaque colonne.':'Aucun en-tête reconnu. Associez les colonnes disponibles.','warn');return
   }
   const data=summarize(table,map,Number(days.value),reset?'':ref.value,liveAudit);
-  auditTitle.textContent=liveAudit?sourceLabel(liveAudit):'Bilan de l’export';
+  if(liveAudit)showSource(auditTitle,liveAudit);else auditTitle.textContent='Bilan de l’export';
   currentReport=data.report;overview.hidden=false;
   totals.replaceChildren();
   for(const [n,title] of [[data.count,'lignes'],[data.names,'postes identifiés'],[data.flagged,'lignes à vérifier']]){

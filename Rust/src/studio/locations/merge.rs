@@ -654,7 +654,7 @@ mod import_tests {
         let mut preview = String::new();
         changes(&mut preview, &empty(), &pair);
         assert!(preview.contains("Rattachements modifiés (2)"));
-        assert!(preview.contains("BB</th><td>—</td><td>AA</td>"));
+        assert!(preview.contains("BB</th><td>–</td><td>AA</td>"));
         let mut no_links = pair.clone();
         no_links["places"][0]
             .as_object_mut()

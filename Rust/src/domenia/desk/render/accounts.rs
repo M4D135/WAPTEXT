@@ -100,10 +100,10 @@ pub(super) fn observed(snapshot: &Value, row: &Value) -> String {
             .iter()
             .find(|unit| field(unit, "dn").eq_ignore_ascii_case(parent))
         {
-            return date(&unit["at"]);
+            return formats::at(&unit["at"]);
         }
     }
-    date(&snapshot["at"])
+    formats::at(&snapshot["at"])
 }
 
 pub(super) fn signals(row: &Value) -> String {
@@ -145,7 +145,7 @@ pub(super) fn detail(s: &mut String, row: &Value) {
         let _ = write!(
             s,
             r#"<small class="ad-summary">Échéance du compte · {}</small>"#,
-            e(until)
+            formats::text(until)
         );
     }
     if let Some(days) = row["lastLogonDays"].as_u64() {

@@ -310,7 +310,7 @@ impl State {
                 e(field(&item.request["group"], "account")),
                 item.verb(),
                 item.step.label(),
-                e(&item.when)
+                crate::formats::text(&item.when)
             );
         }
         out.push_str("</tbody></table></div>");

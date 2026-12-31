@@ -13,14 +13,6 @@
   const s=Math.max(0,Math.floor(ms/1000)),m=Math.floor(s/60);
   return s<60?s+' s':m<60?m+' min '+two(s%60)+' s':Math.floor(m/60)+' h '+two(m%60)+' min'
  }
- function age(ms){
-  const m=Math.max(0,Math.floor(ms/60000)),h=Math.floor(m/60);
-  return m<1?'à l’instant':m<60?'il y a '+m+' min':h<24?'il y a '+h+' h '+two(m%60):'il y a '+Math.floor(h/24)+' j'
- }
- function moment(stamp){
-  const d=clean(stamp).match(/^(\d{2})\/(\d{2})\/(\d{4})[ T](\d{2}):(\d{2})(?::(\d{2}))?/);
-  return d?+new Date(+d[3],d[2]-1,+d[1],+d[4],+d[5],+(d[6]||0)):Date.parse(clean(stamp))
- }
 
  // 1. Barre
  bar.id='wxBar';bar.setAttribute('role','region');bar.setAttribute('aria-label','Barre d’état');
@@ -93,9 +85,9 @@
   const data=window.wxSource?.current?.(),checked=window.wxPostes?.checked?.();
   const who=[clean(data?.server).replace(/^https?:\/\//i,'').replace(/\/+$/,''),clean(data?.user)].filter(Boolean).join(' · ');
   server.write(stale?'Session fermée':who||DASH,[stale?.reason,who||'Aucune session WAPT','Gérer la connexion'].filter(Boolean).join(' · '));
-  const at=data?moment(data.stamp):NaN;
-  taken.write((Number.isNaN(at)?DASH:age(Date.now()-at))+(stale&&data?' · hors session':''),
-   data?'Relevé du parc · '+(clean(data.stamp)||'heure inconnue'):'Aucun relevé du parc');
+  const at=wxFormat.instant(data?.stamp)?.time??NaN;
+  taken.write((Number.isNaN(at)?DASH:wxFormat.age(Math.min(at,Date.now())))+(stale&&data?' · hors session':''),
+   !data?'Aucun relevé du parc':'Relevé du parc · '+(Number.isNaN(at)?clean(data.stamp)||'heure inconnue':wxFormat.date(data.stamp,{relative:false})+' · '+wxFormat.title(data.stamp)));
   const known=Number.isInteger(checked);
   picked.write(known?num(checked):DASH,(known?checked===1?'1 poste coché':num(checked)+' postes cochés':'Aucun relevé du parc')+' · Ouvrir Postes');
   for(const f of [server,taken])f.n.toggleAttribute('data-stale',!!stale)
@@ -110,7 +102,7 @@
    if(held)refuge();
    return
   }
-  ready.title=[Number.isInteger(state.count)?num(state.count)+' postes':'',state.stamp].filter(Boolean).join(' · ');
+  ready.title=[Number.isInteger(state.count)?num(state.count)+' postes':'',state.stamp&&wxFormat.date(state.stamp)].filter(Boolean).join(' · ');
   why.textContent=state.reason;
   if(!waiting.childElementCount)waiting.append(ready,why,reveal)
  }
@@ -189,9 +181,8 @@
  function drawReads(reads){now.hidden=!reads.length;lines(reads)}
  function summary(){total.textContent=log.length?num(log.length):'';wipe.disabled=!log.length;empty.hidden=!!log.length}
  function line(m){
-  const n=el('li'),body=el('div'),when=el('time','',new Date(m.at).toLocaleTimeString('fr-FR')),[name,img]=kinds[m.kind];
+  const n=el('li'),body=el('div'),when=wxFormat.dateNode(m.at),[name,img]=kinds[m.kind];
   n.dataset.kind=m.kind;n.toggleAttribute('data-new',!m.seen);
-  when.dateTime=new Date(m.at).toISOString();when.title=new Date(m.at).toLocaleString('fr-FR');
   const meta=el('small');meta.append(when,' · '+[name,m.from,m.times>1?m.times+' fois':''].filter(Boolean).join(' · '));
   body.append(meta,el('p','',m.text));n.append(icon(img),body);
   if(usable(m.action)){const b=button(m.action.label,'','outline',()=>perform(m.action));b.setAttribute('aria-label',m.action.label+' · '+m.text);n.append(b)}

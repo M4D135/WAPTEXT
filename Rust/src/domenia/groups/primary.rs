@@ -123,7 +123,7 @@ impl PrimaryObservations {
                     out,
                     r#"<tr><td class="mono">{}</td><td>{kind}</td><td>{}</td></tr>"#,
                     e(&row.dn),
-                    e(&row.when)
+                    crate::formats::text(&row.when)
                 );
             }
             out.push_str("</tbody></table></div>");

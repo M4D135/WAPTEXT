@@ -25,6 +25,7 @@ mod directory;
 mod domenia;
 mod effects;
 mod enterprise;
+mod formats;
 mod garde;
 mod http;
 mod imaging;

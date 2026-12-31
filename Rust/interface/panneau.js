@@ -7,7 +7,6 @@
  // donné comme antérieur jusqu’à la relecture.
  const target=$('target'),panels=[],text=v=>v==null?'':String(v).trim();
  const name=()=>target.value.trim(),same=(a,b)=>a.toLowerCase()===b.toLowerCase();
- const clock=at=>new Date(at).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});
  const usable=p=>p.features.every(key=>window.wxFeatures?.can(key)!==false);
  document.head.append(el('style','',[
   '.pn-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(185px,1fr));gap:9px}',
@@ -44,7 +43,7 @@
   grid.append(tab);root.append(card);
   const p={id,features,card,tab,body,heading:h,data:null,host:'',at:0,read,put,act,clear,warn};
   let before=false;
-  function stamp(){when.textContent=!p.at?reads?'Pas encore lu':'':'Lu à '+clock(p.at)+(before?', avant votre dernière action':'')}
+  function stamp(){wxFormat.sentence(when,...(p.at?[['Lu le ',wxFormat.dateNode(p.at)],before&&'avant votre dernière action']:[reads&&'Pas encore lu']))}
   function warn(why=''){note.textContent=why;note.hidden=!why}
   function clear(){p.data=null;p.host='';p.at=0;before=false;body.replaceChildren();warn();stamp();if(!reads)draw(null,body,p)}
   // Montre une réponse de Rust, lue à l’instant.

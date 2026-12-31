@@ -71,7 +71,7 @@ function bridge(){
   await login(page);
   // Fermeture brutale : le bandeau attend le technicien, rien ne part seul.
   assert.match(await banner().innerText(),/Un envoi n’a pas de fin connue/);
-  assert.match(await banner().innerText(),/Installer le paquet outil · 30\/12\/2026 14:05 · 2 postes à vérifier\./);
+  assert.match(await banner().innerText(),/Installer le paquet outil · 30\/12\/2026 14:05 · [^·]+ · 2 postes à vérifier\./);
   assert.match(await banner().innerText(),/Rien ne repart tout seul/);
   assert.deepEqual(await asked(page),['connect']);
   assert.equal(await page.evaluate(()=>wxPostes.selected().length),0,'Sélection restaurée après la coupure');
@@ -99,7 +99,7 @@ function bridge(){
   await page.evaluate(()=>wxPostes.useBatch([0,1,2],wxSource.current().revision));
   await page.click('#deploy-prepare');await idle(page);await page.click('#deploy-read');await idle(page);
   // Un poste reste à vérifier : le refus reste affiché, le reçu devient retirable.
-  assert(await note.isVisible());assert.match(await card().innerText(),/Relu le 31\/12\/2026 08:01/);
+  assert(await note.isVisible());assert.match(await card().innerText(),/Relu le\s31\/12\/2026 08:01/);
   assert.equal(await page.locator('#footer').getAttribute('data-kind'),'warn','Pied de page vert avec un poste à vérifier');
   await page.evaluate(()=>window.leave=0);await page.click('#deploy-read');await idle(page);
   assert(await card().isHidden());

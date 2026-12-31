@@ -61,8 +61,7 @@
   if(!t)return;
   trace.className='note '+(t.confirmed?'success':'warning');
   const label=t.mode==='schedule'?'Programmation':'Annulation';
-  trace.append(el('strong','',label+' · '+fmt(t.verified)+' / '+fmt(t.total)+' vérifiés · '+
-   new Date(t.time*1000).toLocaleTimeString('fr-FR')),el('div','',t.message))
+  trace.append(wxFormat.sentence(el('strong'),label,fmt(t.verified)+' / '+fmt(t.total)+' vérifiés',wxFormat.dateNode(t.time*1000)),el('div','',t.message))
  }
  function metric(label,n,cls=''){return box('pa-metric '+cls,el('span','caps',label),el('strong','',fmt(n)))}
  function options(items){
@@ -128,7 +127,7 @@
     const [label,cls]=labels[r.state]||labels.unknown;
     state.append(el('span','tag '+cls,label));
     cell.append(el('strong','',name),el('div','small',r.uuid));cell.title=r.uuid;
-    row.append(cell,el('td','mono',r.mac||'—'),state,el('td','',r.detail||r.config||'—'));fragment.append(row)
+    row.append(cell,el('td','mono',r.mac||'–'),state,el('td','',r.detail||r.config||'–'));fragment.append(row)
    }
    holder.hidden=!filtered.length;body.replaceChildren(fragment);holder.scrollTop=0
   }

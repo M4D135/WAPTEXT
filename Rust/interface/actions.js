@@ -260,13 +260,12 @@
   ctx={host:h,uuid:h.uuid,fqdn:text(h.fqdn),snap,server:snap.server,user:snap.user,rev:snap.revision,pc:pc(),profile:profile(),wanted:text(packageName),terms:[],state:'',term:'',stamp:'',checked:false};
   target.textContent=ctx.fqdn+' · UUID '+ctx.uuid+(ctx.wanted?' · '+ctx.wanted:'');
   hint(activity,'File inconnue. Lisez le relevé WAPT pour identifier les tâches actives ou en attente.',true);
-  drawMetrics({});service.replaceChildren(tile('État','À contrôler'),tile('Démarrage','—'));
+  drawMetrics({});service.replaceChildren(tile('État','À contrôler'),tile('Démarrage','–'));
   hint(queueMessage,wxSource.isLocal()?'Le pilotage du service est réservé à un poste distant.':'Contrôlez le service avant de le redémarrer. Aucune purge de la file.');
   hint(depMessage,'Chargez l’exemple pour comparer les deux révisions avant de simuler le retrait.');
   drawTerms();tab(false);controls();dlg.showModal();dlg.scrollTop=0;refresh.focus({preventScroll:true})
  }
- function tile(name,value){return box('rp-tile',el('small','',name),el('strong','',text(value)||'—'))}
- function date(raw){return raw&&Number.isFinite(Date.parse(raw))?new Date(raw).toLocaleString('fr-FR',{dateStyle:'short',timeStyle:'short'}):text(raw)}
+ function tile(name,value){const n=el('strong');n.append(value?.nodeType?value:text(value)||'–');return box('rp-tile',el('small','',name),n)}
  function drawMetrics(data){
   drawQueue(metrics,data,ctx.host)
  }
@@ -275,11 +274,11 @@
   const number=key=>Number.isSafeInteger(w[key])&&w[key]>=0?w[key]:'Inconnu';
   const elapsed=data.queue?.ageSeconds;
   const age=Number.isSafeInteger(elapsed)&&elapsed>=0?(elapsed<60?elapsed+' s':Math.floor(elapsed/60)+' min'):'Inconnu';
-  metrics.replaceChildren(tile('Dernier contact',date(w.last_seen_on||data.contact||h.contact)),tile('Inventaire',date(data.inventory||h.inventory)),tile('État WAPT',w.host_status||h.status),
+  metrics.replaceChildren(tile('Dernier contact',wxFormat.dateNode(w.last_seen_on||data.contact||h.contact)),tile('Inventaire',wxFormat.dateNode(data.inventory||h.inventory)),tile('État WAPT',wxFormat.stateNode(w.host_status||h.status,'host')),
    tile('Âge du relevé de file',age),tile('Erreurs',number('errors_count')),tile('Tâches en cours',number('running_tasks_count')),
    tile('À installer',w.pending_install_complete===true?number('pending_install_count'):'Inconnu'),
    tile('À mettre à jour',number('pending_upgrade_count')),tile('À retirer',number('pending_remove_count')));
-  metrics.children[3].title=date(w.status_updated_on)||'Heure inconnue'
+  metrics.children[3].title=w.status_updated_on?wxFormat.date(w.status_updated_on):'Heure inconnue'
  }
  function controls(){
   const c=ctx;if(!c)return;

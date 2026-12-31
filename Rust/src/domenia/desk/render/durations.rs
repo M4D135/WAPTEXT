@@ -88,7 +88,7 @@ pub(super) fn render(s: &mut String, doc: &Value) {
         let _ = write!(
             s,
             "<li>{} · {} · {status} · {ms} ms{}</li>",
-            date(&entry["at"]),
+            formats::at(&entry["at"]),
             operation(entry),
             if ms >= threshold { " · lente" } else { "" }
         );

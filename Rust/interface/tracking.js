@@ -6,7 +6,8 @@
  const box=(cls,...children)=>{const n=el('div',cls);n.append(...children);return n};
  const cmd=(id,title,img,run,cls='outline')=>{const b=button(title,img,cls,run);b.id='track'+id;return b};
  const clock=()=>new Date().toLocaleTimeString('fr-FR');
- const time=value=>text(value).replace('T',' ').replace(/(\d\d:\d\d:\d\d)\.\d+/,'$1');
+ // L’écran montre des dates et des états vivants. Le journal des changements garde du texte.
+ const {dateNode,stateNode,sentence,word}=wxFormat,time=value=>text(value)&&dateNode(value);
  const panel=node('dialog','Dialog'),title=node('h2','Title','','File et journaux WAPT');
  panel.setAttribute('aria-labelledby',title.id);
  const close=cmd('Close','Fermer','close',clear,'link'),refresh=cmd('Refresh','Actualiser','rotate',()=>read(true),'soft');
@@ -14,7 +15,7 @@
  const schedule=node('select','Interval'),target=node('select','Target'),filter=node('input','Search');
  const audit=node('select','Audit');
  audit.setAttribute('aria-label','Filtrer par dernier audit');
- for(const [code,label] of [['','Tous les audits'],['ERROR','Audit en erreur'],['WARNING','Audit en alerte'],['OK','Audit OK'],['output','Extrait d’audit disponible']])audit.add(new Option(label,code));
+ for(const [code,label] of [['','Tous les audits'],...['ERROR','WARNING','OK'].map(code=>[code,'Audit · '+word(code,'audit')]),['output','Extrait d’audit disponible']])audit.add(new Option(label,code));
  for(const n of [10,20,30,60])schedule.add(new Option('Toutes les '+n+' s',n));
  filter.type='search';filter.placeholder='Filtrer les paquets…';
  for(const [n,label] of [[target,'Poste suivi'],[filter,'Filtre de paquet'],[schedule,'Actualisation automatique']])n.setAttribute('aria-label',label);
@@ -96,7 +97,7 @@
   const fragment=document.createDocumentFragment();
   function line(ref,label,content,expanded=false){
    const row=el('details');row.dataset.ref=ref;row.open=open.get(ref)?.open??expanded;
-   row.append(el('summary','',label),content);fragment.append(row)
+   row.append(sentence(el('summary'),...label),content);fragment.append(row)
   }
   build(fragment,line);area.replaceChildren(fragment);area.scrollTop=old;
   for(const el of area.querySelectorAll('details[open] pre'))el.scrollTop=open.get(el.closest('details').dataset.ref)?.y.get(pane(el))||0
@@ -104,27 +105,27 @@
  const sections=[['running','En cours'],['pending','En attente'],['errors','En erreur'],['done','Terminées'],['cancelled','Annulées']];
  function renderTasks(s,data){
   const counts=data.counts||{},running=data.running?[data.running]:[];
-  const totals=sections.map(([k,label])=>label+' · '+(k==='running'?running.length:counts[k]??'—'));
+  const totals=sections.map(([k,label])=>label+' · '+(k==='running'?running.length:counts[k]??'–'));
   history(s,'tasks',totals.join('  /  '));
-  stamp.className='';stamp.textContent='Agent interrogé à '+clock()+'  ·  '+totals.join('   ');
+  stamp.className='';stamp.replaceChildren('Agent interrogé le ',dateNode(Date.now()),'  ·  '+totals.join('   '));
   hint.textContent=data.truncated?'Historique de l’agent partiel. Les totaux incluent les tâches non affichées.':'Les tâches concernent le poste entier. Seuls les noms de paquets reconnus sont associés.';
   replace(tasks,(fragment,line)=>{
    for(const [k,label] of sections){
     const rows=k==='running'?running:data[k]||[];
     for(const row of rows){
      const name=[label,'#'+row.id,row.kind,row.package].filter(Boolean).join(' · ');
-     const date=[['Création',row.created],['Début',row.started],['Fin',row.finished]].filter(([,v])=>v).map(([l,v])=>l+' '+time(v)).join('  ·  ');
+     const dates=[['Création ',row.created],['Début ',row.started],['Fin ',row.finished]].filter(([,v])=>v).map(([label,v])=>[label,dateNode(v)]);
      const bar=box('tr-row'),progress=Number.isFinite(row.progress)?Math.max(0,Math.min(row.progress,100)):null;
      if(progress!==null){
       const meter=el('progress');meter.max=100;meter.value=progress;meter.setAttribute('aria-label',name);
       bar.append(meter)
      }
-     if(date)bar.append(el('small','',date));
+     if(dates.length)bar.append(sentence(el('small'),...dates));
      if(row.package)bar.append(button('Voir le paquet','','link',()=>{filter.value=row.package;audit.value='';renderLogs(s)}));
      const caption=name+(progress===null?'':' · '+progress+' %');
      const ref='task:'+row.id+':'+text(row.created);
      if(k==='running'||k==='pending'||s.last.has(ref)||key(row.package)&&key(row.package)===key(current().pkg))history(s,ref,caption);
-     line(ref,caption,box('',bar,log(row.journal)),k==='running')
+     line(ref,[caption],box('',bar,log(row.journal)),k==='running')
     }
    }
   })
@@ -133,19 +134,18 @@
   const q=key(filter.value);
   const items=s.records.filter(row=>(!q||key(row.name).includes(q))&&(!audit.value||
    (audit.value==='output'?row.auditOutput?.lines?.length:row.audit===audit.value)));
-  summary.textContent=items.length+' sur '+s.records.length+' lignes de paquets · '+s.readAt;
+  sentence(summary,items.length+' sur '+s.records.length+' lignes de paquets',s.readAt&&['lu le ',dateNode(s.readAt)]);
   replace(logs,(fragment,line)=>{
    if(!items.length)fragment.append(el('small','','Aucun paquet correspondant dans ce relevé. Une absence ne confirme aucun résultat.'));
    const seen=new Map();
    for(const row of items.slice(0,s.limit)){
-    const name=text(row.name)||'Nom absent',status=text(row.status)||'État absent';
+    const name=text(row.name)||'Nom absent';
     const id=JSON.stringify([key(name),row.version]),index=seen.get(id)||0;seen.set(id,index+1);
     const exact=q&&key(name)===q;
-    const label=[name,row.version,status,time(row.date),row.audit?'Audit '+row.audit:''].filter(Boolean).join(' · ');
+    const label=[name,row.version,row.status?stateNode(row.status,'package'):'État absent',time(row.date),row.audit&&['Audit ',stateNode(row.audit,'audit')]];
     const content=box('tr-pair',box('tr-install',el('b','','Installation'),log(row.installOutput)));
     if(row.audit||row.auditDate||row.auditOutput){
-     const title=['Dernier audit',row.audit,time(row.auditDate)].filter(Boolean).join(' · ');
-     content.append(box('tr-audit',el('b','',title),log(row.auditOutput)))
+     content.append(box('tr-audit',sentence(el('b'),'Dernier audit',row.audit&&stateNode(row.audit,'audit'),time(row.auditDate)),log(row.auditOutput)))
     }
     line(id+index,label,content,items.length===1||!!exact)
    }
@@ -196,12 +196,12 @@
   function packages(){
    load(s,'tracking',data=>{
     if(data&&Array.isArray(data.packages)){
-     s.records=data.packages;s.readAt='lu à '+clock();
+     s.records=data.packages;s.readAt=Date.now();
      message.className='';message.textContent=data.warning||'';
      for(const row of s.records){
       if(pkg&&key(row.name)!==key(pkg))continue;
       if(!pkg&&!['RUNNING','ERROR','PENDING'].includes(row.status)&&!s.last.has('pkg:'+key(row.name)))continue;
-      history(s,'pkg:'+key(row.name),[row.name,row.version,row.status,time(row.date)].filter(Boolean).join(' · '))
+      history(s,'pkg:'+key(row.name),[row.name,row.version,word(row.status,'package'),row.date&&wxFormat.date(row.date,{relative:false})].filter(Boolean).join(' · '))
      }
      renderLogs(s)
     }else{
@@ -213,7 +213,8 @@
   function inventory(){
    load(s,'inventory',data=>{
     tasks.replaceChildren();stamp.className='tr-note';
-    stamp.textContent='File en direct inaccessible. '+(s.failure?s.failure+' ':'')+(!signed.checked?'Certains agents exigent la signature du client WAPT. ':'')+(data?'Dernier relevé du serveur · '+(time(data.tree?.wapt?.status_updated_on)||'date inconnue'):'Activité inconnue.');
+    stamp.replaceChildren('File en direct inaccessible. '+(s.failure?s.failure+' ':'')+(!signed.checked?'Certains agents exigent la signature du client WAPT. ':'')+(data?'Dernier relevé du serveur · ':'Activité inconnue.'),
+     data?time(data.tree?.wapt?.status_updated_on)||'date inconnue':'');
     hint.textContent=data?.queue?.message||'Vérifiez la connexion de l’agent, les droits et la compatibilité du serveur.';
     if(data){
      const metrics=box('tr-metrics');wxRepair.drawQueue(metrics,data,host);tasks.append(metrics);

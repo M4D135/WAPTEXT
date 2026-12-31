@@ -138,7 +138,7 @@ impl State {
             out,
             r#"<h3>{title} · {}</h3><p class="note" role="status">{} · Liens directs · {} · Lectures · {}. Un chemin par objet indirect depuis la fiche. Les droits effectifs ne sont pas calculés.</p>"#,
             paths.len(),
-            e(field(result, "when")),
+            crate::formats::text(field(result, "when")),
             direct.len(),
             result["reads"]
         );
