@@ -231,7 +231,7 @@ const scenarios={
   // Absente du seul dernier relevé, elle garde ses points datés. La valeur d’avant n’est pas celle d’aujourd’hui.
   const lire=()=>carte.locator('.pa-reading').innerText().then(plain);assert.match(await lire(),/^\d+ · En erreur$/);
   await t.autre(p=>{for(const h of p.hosts)h.status='';for(const k of ['error','upgrade'])delete p.insights.history.at(-1)[k]});
-  assert.equal(await lire(),'– · En erreur');assert.equal(await points.count(),6);assert.match(await t.text('[data-widget=history]'),/six derniers relevés sur 7/);
+  assert.equal(await lire(),'– · En erreur');assert.equal(await points.count(),6);assert.match(await t.text('[data-widget=history]'),/Donnée absente du dernier relevé WAPT\..*six derniers relevés sur 7/);
   await page.click('nav [data-go=Supervision]');assert.match(await suivi('error'),/7 relevés de la session · 1 partiel · absent du dernier/);await page.click('nav [data-go=Parc]');
   // Une mesure absente de tous les relevés n’a pas de courbe. Elle n’est ni nulle, ni « à relire ».
   await t.autre(p=>{for(const h of p.hosts)h.reachable='';for(const v of p.insights.history){delete v.online;delete v.offline}});

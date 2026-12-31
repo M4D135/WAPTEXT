@@ -191,7 +191,7 @@
   const read=age({source:'Relevés de la session',scope:'parc entier, avant filtres'}),badge=p=>{const n=el('span','pa-tag','Partiel');n.title=PARTIAL;return p.partial?n:''};
   // Le grand chiffre est celui du relevé affiché. Un point plus ancien reste sur la courbe, avec sa date.
   const now=last===releves.at(-1);
-  if(last)card.append(nx('pa-top',el('div','pa-reading',(now?fmt(last[metric]):'–')+' · '+mesures[metric]),now?badge(last):el('small','',base.absent)));
+  if(last)card.append(nx('pa-top',el('div','pa-reading',(now?fmt(last[metric]):'–')+' · '+mesures[metric]),now?badge(last):el('small','','Donnée absente du dernier relevé WAPT.')));
   if(series.length<2){card.append(el('small','',!last&&releves.length?base.absent:'Actualisez le parc pour comparer deux relevés réels.'),read);return card}
   const high=Math.max(1,...series.map(p=>p[metric])),points=series.map((p,i)=>[100*i/(series.length-1),100-100*p[metric]/high]),line=points.map(p=>p.join(',')).join(' ');
   const plot=nx('pa-line'),draws=svg('svg',{viewBox:'0 0 100 100',preserveAspectRatio:'none','aria-hidden':'true'});
