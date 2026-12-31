@@ -80,16 +80,17 @@
   get query(){return this.memo.query??=fold(keys.map(k=>stamps.includes(k)?clean(this.host[k]):this[k]).join(' '))}
  }
 
- // Deux relevés du même poste qui ne citent aucun compte commun.
- function conflict(r){
+ // Comptes d’un poste, un ensemble par source : session vue par WAPT, dernier compte connu.
+ function accounts(r){
   const by={};
   for(const u of Array.isArray(r.host.relationUsers)?r.host.relationUsers:[]){
    const login=fold(u?.login||clean(u?.account).split('\\').pop().split('@')[0]);
    if(login)(by[u.source]??=new Set()).add(login)
   }
-  const sets=Object.values(by);
-  return sets.some((a,i)=>sets.slice(i+1).some(b=>![...a].some(x=>b.has(x))))
+  return Object.values(by)
  }
+ // Deux relevés du même poste qui ne citent aucun compte commun.
+ const conflict=r=>{const sets=accounts(r);return sets.some((a,i)=>sets.slice(i+1).some(b=>![...a].some(x=>b.has(x))))};
 
  const meanings=new Map(Object.entries({
   erreur:'erreur',erreurs:'erreur','a mettre a jour':'a mettre a jour','mise a jour':'a mettre a jour',maj:'a mettre a jour',
@@ -104,7 +105,9 @@
  function create({now=Date.now,wide=()=>null}={}){
   let rows=[],memo={},given='';
   const once=(key,make)=>Object.hasOwn(memo,key)?memo[key]:memo[key]=make();
-  const filled=key=>()=>once('known '+key,()=>rows.some(r=>stamps.includes(key)?r[key]!==null:!!r[key]));
+  // Un parc vide compte bien zéro poste. Un parc où personne n’a la réponse ne compte rien.
+  const some=(key,test)=>once(key,()=>!rows.length||rows.some(test));
+  const filled=key=>()=>some('known '+key,r=>stamps.includes(key)?r[key]!==null:!!r[key]);
 
   // La version la plus récente du relevé sert de référence tant qu’aucune autre n’est donnée.
   const reference=()=>given||once('newest',()=>window.wxAnalyses.agents(rows,'').versions[0]?.version||'');
@@ -131,7 +134,9 @@
    version:{marks:{retard:{title:()=>'en retard sur '+reference(),test:r=>late().has(r),
     missing:()=>reference()?'':'Aucune version d’agent lisible dans ce relevé.'}}},
    contact:{type:'date',example:'>30j'},inventory:{type:'date',example:'>30j'},
-   user:{marks:{conflit:{title:'comptes différents selon le relevé',test:conflict}}},
+   user:{marks:{conflit:{title:'comptes différents selon le relevé',test:conflict,
+    missing:()=>some('accounts',r=>accounts(r).length>1)?'':'Aucun poste n’a deux relevés de compte à comparer.'}}},
+   siteIssue:{missing:()=>some('sites',r=>r.siteIssue||r.nameSite&&(r.ouSite||r.adsite))?'':'Aucun poste n’a à la fois un site dans son nom et une unité à comparer.'},
    ip:{type:'ip',marks:{inhabituelle:{title:'hors du réseau habituel de son site',test:r=>networks().odd.has(r),
     missing:()=>networks().usual.size?'':'Aucun site n’a de réseau majoritaire dans ce relevé. Il faut au moins cinq postes avec une adresse.'}}}
   };
