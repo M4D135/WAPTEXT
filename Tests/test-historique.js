@@ -154,10 +154,17 @@ const fqdn=n=>'pc-lab-'+String(n).padStart(4,'0')+'.wxdemo.local',uuid=n=>'00000
  // « Plantages », dans la Boîte à outils, lit les mêmes journaux. La lecture se refuse quand les deux sont coupés.
  for(const other of ['crashes','Toolbox']){await prefs(['history',other]);assert.equal(await page.evaluate(()=>send('Crashes',{})),false,other)}
  await prefs([]);await open(1);await settle();
- // Session fermée pendant une lecture : le relevé reste, périmé, et la source peut se relire.
- const gone='Session WAPT expirée (HTTP 401). Reconnectez-vous.';
- await chip('packages').click();await t.answer('host',{},{ok:false,closed:true,error:gone,stale:{stamp:'12/10/2026 07:58:00',reason:gone,open:false,cause:'session'}});await settle();
- assert.equal((await chips()).packages,'non lu');assert.equal((await notes()).at(0),'Paquets WAPT : '+gone);assert((await lines()).length);
+ // Session fermée pendant une lecture : le relevé reste, périmé, et aucune source ne reste « lecture… ».
+ const gone='Session WAPT expirée (HTTP 401). Reconnectez-vous.',closed={ok:false,closed:true,error:gone,stale:{stamp:'12/10/2026 07:58:00',reason:gone,open:false,cause:'session'}};
+ const source=async key=>[(await chips())[key],await chip(key).getAttribute('aria-busy')];
+ await chip('packages').click();await chip('updates').click();
+ for(const key of ['packages','updates'])assert.deepEqual(await source(key),['lecture…','true'],key);
+ await t.answer('host',{},closed);await settle();
+ assert.deepEqual(await source('packages'),['non lu','false']);assert.equal((await notes()).at(0),'Paquets WAPT : '+gone);assert((await lines()).length);
+ assert.match(await t.text('#wxCoupure'),/^Relevé périmé\. /);
+ // L’autre lecture en route reçoit le même refus, sur le même relevé.
+ await t.answer('updates',{},closed);await settle();
+ assert.deepEqual(await source('updates'),['non lu','false']);assert.equal(await page.locator('.hs-sources [aria-busy=true]').count(),0);assert((await lines()).length);
  await page.evaluate(()=>dispatchEvent(new Event('wxClear')));await settle();assert.equal(await page.locator('.hs-line:visible').count(),0,'Rien du poste ne reste après la déconnexion');
  await t.end();
 
