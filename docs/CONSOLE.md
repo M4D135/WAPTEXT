@@ -309,6 +309,57 @@ Seuls les gestes possibles pour la ligne apparaissent. Un groupe vu dans la fich
 - **Une lecture refusée ou un changement d’écran** arrête la suite. Rien ne reprend plus tard.
 - **Lecture seule** : consulter reste possible. Les gestes qui mènent à un envoi sont grisés.
 
+## Trier, filtrer et copier une liste
+
+Les listes de la console se manient comme celle de **Postes**. Chaque écran garde ses données et ses boutons.
+
+### Trier et filtrer
+
+- Cliquez sur un titre pour trier, encore une fois pour inverser. Une donnée absente, « – », reste en fin de liste dans les deux sens.
+- L’entonnoir à côté du titre ouvre le filtre de la colonne : une partie du texte, une ou plusieurs valeurs cochées, ou **Non renseigné**. Rien ne change avant **Appliquer**.
+- Plusieurs filtres se cumulent. **Effacer les filtres** les retire tous. Le nombre de lignes affichées reste écrit au-dessus de la liste.
+
+### Choisir ses colonnes
+
+**Colonnes** affiche, masque et ordonne les colonnes. Glissez le bord d’un titre pour changer sa largeur. Sur un petit écran, la première colonne n’est plus figée si elle cache les autres.
+
+Les colonnes de l’annuaire, des lieux, du journal et du bilan Windows sont retenues pour la prochaine ouverture. Celles des listes de passage tiennent le temps de la séance.
+
+### Une liste au clavier
+
+| Touche | Effet |
+| --- | --- |
+| ↑ ↓, Page préc., Page suiv., Début, Fin | Passer d’une ligne à l’autre |
+| Entrée | Ouvrir la ligne, déplier son détail, ou lancer sa première commande |
+| Espace | Cocher la ligne, quand la liste a des cases |
+| Ctrl + C | Copier la ligne courante, ou les lignes cochées |
+| Maj + F10 | Ouvrir le menu du clic droit |
+| Alt + ← →, sur un titre | Déplacer la colonne |
+
+### Copier et enregistrer
+
+**Copier** et **Enregistrer en CSV…** prennent les lignes cochées s’il y en a, sinon toutes les lignes affichées, avec les colonnes et le tri de l’écran. Une colonne de boutons ne part jamais. Une liste de 120 lignes au plus montre ses phrases entières. Au-delà, le texte coupé se lit au survol. L’enregistrement se coupe avec le réglage « Export CSV des tableaux ».
+
+### Les écrans concernés
+
+- Requêtes WAPT : rapports et résultats.
+- Fiche d’un poste : paquets, logiciels, correctifs Windows.
+- Annuaire : résultats et contenu d’une unité, membres et groupes, objets déjà lus, copie hors connexion, autorisations, attributs techniques.
+- Dépôt, WADS, lots et revue des droits.
+- Sites et lieux, sites de la carte.
+- Suivi des opérations : reçus de la session et journal.
+- Tableau de bord : bilan Windows et données d’un widget. Supervision : détail d’un widget.
+- Console : une réponse d’au moins dix lignes. Si une de ses données n’a pas de colonne, elle garde son texte.
+
+Une liste de l’annuaire ou du suivi de moins de dix lignes reste un tableau simple.
+
+### Annuaire
+
+- Tous les résultats sont dans une seule liste. Il n’y a plus de pages à tourner.
+- La case d’en-tête coche ce que la liste montre, filtres de colonnes compris. La limite reste de 100 objets : au-delà, la demande est refusée et la sélection ne change pas.
+- Après une relecture, la liste garde son tri, ses filtres, sa ligne et sa hauteur. Une autre recherche repart sans filtre. La fiche d’un autre compte ou d’un autre groupe aussi.
+- Un filtre de colonne ne change que la liste affichée. Les boutons de la recherche, comme **Enregistrer la liste** ou **Afficher dans Postes**, portent sur tous les objets retenus. Une phrase le rappelle dès qu’un filtre est posé.
+
 ## Imprimer
 
 **Imprimer** ouvre d’abord la feuille telle qu’elle sortira. Rien ne part à l’imprimante avant un second clic sur **Imprimer**. Rien n’est redemandé au serveur : la feuille reprend ce qui est déjà chargé.

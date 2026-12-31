@@ -82,7 +82,7 @@ RETROUVER LES POSTES D’UN SITE
 
 VÉRIFIER LE CODE MÉTIER
 
-Dans Postes, utilisez les 23 colonnes disponibles pour comparer « Site métier », « Code du nom », « Site OU », « Site AD brut », « Origine du site » et « Écart de site ». Si le code lu dans le nom diffère du site retenu, il figure entre parenthèses dans la cellule du site métier.
+Dans Postes, utilisez les 32 colonnes disponibles pour comparer « Site métier », « Code du nom », « Site OU », « Site AD brut », « Origine du site » et « Écart de site ». Si le code lu dans le nom diffère du site retenu, il figure entre parenthèses dans la cellule du site métier.
 
 • Dans Configuration → Entreprise → Détection du site, « Automatique » reconnaît le format complet de 15 caractères. Il comprend P, S ou V, six chiffres, deux lettres de site, trois lettres ou chiffres de service et trois chiffres de série. Un nom court et un nom DNS contradictoires invalident cette lecture. À défaut de code fiable dans le nom, WAPTEXT cherche le code de l’unité d’organisation (OU), puis le site AD renseigné. Une unité générique sans code ne prime pas sur un site AD renseigné. Les valeurs techniques par défaut sont écartées.
 • Pour un autre format, choisissez « Code dans le nom du poste » et réglez la position à partir de 1 et la longueur. « OU d’appartenance » ou « Site AD déclaré » permettent de privilégier ces sources quand elles sont disponibles. Vérifiez le réglage, enregistrez-le et relancez WAPTEXT.
@@ -137,6 +137,21 @@ AGIR SUR UN POSTE
 • Le retrait d’une fiche et le vidage du cache sont éteints au départ. Allumez leur case dans Fonctionnalités.
 • Postes : cochez jusqu’à dix postes pour relancer un service, jusqu’à cent pour tester la connexion.
 • L’onglet Historique de la fiche réunit contacts, paquets, correctifs, arrêts et gestes. Une date proche n’est pas une cause prouvée.
+
+CONNAÎTRE LE PARC
+
+Rien dans ce chapitre n’installe, ne retire ni ne coche quoi que ce soit. « – » ou « Inconnu » veut dire que la donnée n’a pas été reçue. Elle n’est jamais comptée comme bonne ni comme mauvaise.
+
+• Postes → Relevé étendu. Ajoute mémoire, disque, dernier démarrage, version exacte de Windows et numéro de série pour tout le parc chargé. Une seule lecture du serveur WAPT, aucun poste contacté. Un nouveau relevé du parc efface ces mesures.
+• Recherche dans Postes. Essayez memoire:<8go, disque:<20go, demarrage:>30j ou support:[90j].
+• Analyse du parc. Agents en retard, fin de support de Windows, matériel ancien, postes à redémarrer et postes silencieux par site. Chaque nombre ouvre la même liste dans Postes.
+• Analyse du parc → Logiciels et correctifs. Un logiciel ou un KB dans tout le parc, avec ses versions et ses postes. « Non cité » veut dire que le relevé du poste ne parle pas du correctif. Cela ne prouve pas un manque.
+• Attendus et interdits. Une liste par site ou par groupe WAPT, comparée au parc à votre demande. Les écarts s’ouvrent dans Postes et s’exportent.
+• Qualité du parc. Même numéro de série, même adresse MAC ou même adresse IP dans la même heure. Les fiches s’ouvrent côte à côte. Rien n’est fusionné.
+• Annuaire → Explorateur AD → Écarts WAPT / annuaire. Comptes désactivés encore en service, postes fantômes, noms partagés. Un poste n’est dit absent qu’après une lecture entière. La correction s’arrête à la préparation.
+• Comparer. Deux à quatre postes cochés, ou un poste face à la valeur la plus répandue de son site.
+• Clic droit → Préparer un retrait. Réunit ce qu’il faut vérifier avant de sortir un poste. Le dossier ne supprime rien.
+• À traiter → Garanties. Registre rempli à la main ou importé en CSV, gardé chiffré sur ce PC.
 
 IMPORTER DES NOMS DANS POSTES
 
@@ -277,7 +292,7 @@ Dans « Postes », cliquez sur le nom d’une machine ou faites un clic droit su
 • « Annuaire » → « Lire Active Directory » consulte l’objet ordinateur correspondant à une seule fiche WAPT distante. Les noms, l’unité, le système, l’activation du compte et la date de modification permettent de repérer des différences entre les deux sources. La modification AD ne donne pas la dernière connexion de l’utilisateur. Les libellés système peuvent varier. Le rapport d’écart n’autorise aucune écriture.
 • Les groupes directs sont filtrables. La lecture est limitée à la première tranche de 500 entrées et à 256 Kio de noms de groupes. Une liste vide peut résulter de droits insuffisants. Les groupes imbriqués et le groupe principal ne sont pas déduits.
 • « Ticket » prépare un texte à relire avant copie. Le nom du poste, l’utilisateur, l’adresse IP, l’UUID, l’unité et le détail du contrôle n’y entrent que si vous cochez leur case. Aucune transmission à un tiers. Conservez les informations techniques dans les outils autorisés.
-• « Serveur » → « Qualité du parc » regroupe neuf contrôles calculés sur l’inventaire visible. Examinez les doublons d’UUID, de noms courts ou DNS, les identifiants absents, les noms incohérents ou manquants, les versions d’agent absentes et les dates suspectes. Le total déduplique les fiches signalées par plusieurs contrôles. Les écarts de temps tolèrent 24 heures. Les indices ne suffisent pas à justifier une suppression.
+• « Serveur » → « Qualité du parc » regroupe treize contrôles calculés sur l’inventaire visible. Examinez les doublons d’UUID, de noms courts ou DNS, les identifiants absents, les noms incohérents ou manquants, les versions d’agent absentes et les dates suspectes. Le total déduplique les fiches signalées par plusieurs contrôles. Les écarts de temps tolèrent 24 heures. Les indices ne suffisent pas à justifier une suppression.
 
 FILTRER UNE COLONNE DANS POSTES
 

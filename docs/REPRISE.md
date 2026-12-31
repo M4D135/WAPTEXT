@@ -4,6 +4,31 @@
 
 [Reprendre dans Claude Code](../RELAIS-CLAUDE-CODE.md) avec le contexte, les limites et les commandes de recette.
 
+## Vérifier la 3.5-29
+
+Le parc se connaît sans contacter un poste. Le guide [Connaître le parc](CONNAITRE-LE-PARC.md) décrit ce que voit le technicien. Avant toute modification, connaître ces points d’entrée.
+
+- **Relevé étendu.** `Rust/src/queries/extended.rs` fait la lecture et la borne. `etendu.js` garde les mesures jusqu’au prochain relevé. Rien ne part sans un clic.
+- **Une seule liste de raccourcis.** `parc.js` définit chaque liste une fois. Postes, Analyse et Supervision la reprennent. En ajouter une demande aussi son nom dans `READY` de `Rust/src/prefs/vues.rs`.
+- **Table des fins de support.** Elle est dans le programme et porte sa date. La relire à chaque livraison.
+- **Écarts.** `rapprochement.js` décide seul de la famille d’un poste. Un poste n’est dit absent qu’après une lecture entière.
+- **Tableau commun.** `tableau.js` sert toutes les listes. Une longue liste de Rust passe par `Rust/src/feuille.rs`, sans page. Un essai Rust qui cherche un nom dans le HTML lit `feuille::sheets(html)`.
+
+| Comportement à conserver | Test |
+| --- | --- |
+| Une mesure absente vaut « – ». Elle n’est jamais 0, faible ou ancienne. Une date d’usine est absente. | `extended::`, `test-etendu.js` |
+| Un raccourci donne le même nombre dans Postes, Analyse et Supervision. | `test-etendu.js`, `test-supervision.js` |
+| Une lecture ratée garde les mesures précédentes, avec leur date et la raison. | `test-etendu.js` |
+| Une réponse coupée rend les autres postes « inconnus », jamais « sans ce logiciel ». | `software::`, `test-applications.js` |
+| Un correctif « non cité » ne prouve pas un manque. | `test-correctifs.js`, `test-applications.js` |
+| Une recherche filtrée ou limitée ne prouve pas une absence dans l’annuaire. | `test-rapprochement.js`, `test-ecarts.js`, `test-recette-ad.js` |
+| La correction d’un écart s’arrête à la préparation. | `test-ecarts.js`, `test-recette-ad.js` |
+| Le dossier de sortie ne supprime rien et ne le propose pas. | `test-dossier.js` |
+| Une garantie se relie au numéro de série. Un fichier avec une seule ligne fausse n’est pas importé. | `test-garanties.js` |
+| Dans toutes les listes, une donnée absente reste en fin de tri. Copier prend les lignes cochées, sinon les lignes affichées. | `test-tableau.js`, `test-listes.js` |
+
+À qualifier sur un serveur WAPT et un domaine de recette. La liste est à la fin du [guide](CONNAITRE-LE-PARC.md#essais-à-faire-sur-un-serveur-de-recette).
+
 ## Vérifier la 3.5-28
 
 La **Boîte à outils** gagne un onglet **Agir sur le poste**. Le [guide](AGIR-SUR-LE-POSTE.md) décrit ce que voit le technicien. Avant toute modification, connaître ces points d’entrée.

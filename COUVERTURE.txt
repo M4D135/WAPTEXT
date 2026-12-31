@@ -313,6 +313,16 @@ Supervision et présentations                                    | Disponible
   La démonstration fonctionne sans serveur et sans modifier le profil.
   Voir docs/SUPERVISION.md pour les limites et les formats.
 
+Analyse du parc et écarts                                       | Disponible
+  Le relevé étendu lit mémoire, disque, démarrage et version de Windows
+  dans l’inventaire du serveur, sur demande. Agents en retard, fin de
+  support, matériel ancien et postes silencieux ouvrent la même liste
+  dans Postes. Logiciels, correctifs et valeurs d’audit se cherchent dans
+  tout le parc. Les écarts avec l’annuaire et les machines enregistrées
+  deux fois se lisent sans rien modifier. Une donnée absente reste
+  inconnue. L’état des batteries n’est pas dans le relevé WAPT.
+  Voir docs/CONNAITRE-LE-PARC.md.
+
 Recherche dans l’annuaire                                       | Disponible
   Dans Annuaire, dépliez les niveaux à la demande. Le fil d’Ariane, les
   favoris et le filtre des branches déjà lues aident à choisir une unité.

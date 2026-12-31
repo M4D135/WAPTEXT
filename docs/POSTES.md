@@ -6,7 +6,7 @@ Tout le parc tient dans une seule liste. Elle défile dans son cadre : l’en-t�
 
 - **Défilement continu** ou **25, 50, 100, 250 lignes par page** : le menu à droite de la barre. Les pages gardent leurs boutons habituels.
 - **Trier** : un clic sur le titre d’une colonne, un second pour inverser. Les postes sans valeur vont à la fin.
-- **Colonnes** : le bouton « Colonnes · 13 sur 23 » affiche, masque et déplace. Cinq jeux prêts : Essentiel, Réseau, Sites, Système et inventaire, Tout. Tirez le bord d’un titre pour changer sa largeur.
+- **Colonnes** : le bouton « Colonnes · 13 sur 32 » affiche, masque et déplace. Sept jeux prêts : Essentiel, Réseau, Sites, Système et inventaire, Matériel, Windows, Tout. Les deux derniers ajoutés se remplissent avec le [relevé étendu](CONNAITRE-LE-PARC.md#le-relevé-étendu). Tirez le bord d’un titre pour changer sa largeur.
 - **Grouper** par site, unité ou modèle, depuis le même panneau. Un groupe se replie sans filtrer. Sa case coche tout le groupe.
 - **Copier, exporter en CSV, imprimer** : les trois icônes de la barre. Elles suivent les colonnes et l’ordre affichés. Des postes cochés réduisent la sortie à ces postes. Un fichier existant n’est jamais écrasé. **Imprimer** ouvre d’abord un aperçu avec le nombre de pages, voir [Imprimer](CONSOLE.md#imprimer).
 - **Barre de sélection** : postes cochés, joignables, hors ligne, inconnus.
