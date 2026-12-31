@@ -260,6 +260,7 @@
   ['#deploy-send','Saisissez d’abord le nombre de postes.'],
   ['#perm-apply','Recopiez d’abord le nom du compte.'],
   ['#imaging-submit','Cochez la case et recopiez la phrase affichée.'],
+  ['#stop','L’arrêt est déjà demandé.'],
   // Poste indiqué en haut de la fenêtre.
   ['[data-pc]',b=>b.title===REMOTE?REMOTE:HOST],
   ['#startPing',HOST],
@@ -282,7 +283,7 @@
   ['#repairVerified,#repairRestart',b=>window.wxSource.isLocal()?REMOTE:b.id==='repairRestart'&&!$('repairVerified').disabled?'Cochez d’abord la case de vérification.':'Lisez d’abord la file et le service du poste.'],
   ['#repairDetach,#repairRestore','Choisissez d’abord une dépendance.'],
   // Liste de noms et bilan Windows.
-  ['#copyList,#copyLines,#saveList,#toFleet,#useList','Ajoutez d’abord des noms de postes.'],
+  ['#copyList,#copyLines,#saveList,#toFleet,#useList',()=>locked()?'Attendez la fin de la conversion.':'Ajoutez d’abord des noms de postes.'],
   ['#listPostes',b=>/^Aucun/.test(b.title)?b.title:'Ajoutez d’abord des noms de postes.'],
   ['#fleetStart','Ajoutez d’abord les postes à contrôler.'],
   ['#fleetExport','Lancez d’abord le bilan.'],
@@ -313,7 +314,7 @@
   ['#machinePicked,#machineReview,#machineList,#machineWindows,#machinePesto,#machineDeploy,#machineWads,#waveBuild,#deploy-prepare,#cart-simulate,#wads-prepare,#imaging-schedule,#imaging-cancel',()=>lot()||AWAY],
   // Déploiement, WADS et droits WAPT.
   ['[data-deploy-op]','Ce client WAPT ne propose pas cette action.'],
-  ['#cart-add','Fermez d’abord la simulation en cours.'],
+  ['#cart-add,#waveMode,#wavePilot,#waveSize,#waveOnline','Fermez d’abord la simulation en cours.'],
   ['#cart-prepare,#cart-read,[data-step-track]',()=>$('cart-restore')?.hidden===false?'La sélection a changé. Rétablissez la sélection initiale.':'Vérifiez d’abord le client WAPT.'],
   ['.pa-track',b=>b.title],
   ['#wads-save',()=>lot()||'Vérifiez d’abord la sélection.'],
@@ -325,6 +326,7 @@
   ['#pinPostes,.pa-task','Aucun poste concerné.'],
   ['[id^=pinCheck-]','Ce widget ne donne pas la liste de ses postes.'],
   ['[id^=qualityShow-]','Aucune fiche concernée.'],
+  ['[data-uuid-filter]','La page Postes est masquée dans les réglages.'],
   ['#q-postes',()=>parc()||'Aucun poste du parc dans ce résultat.'],
   ['#q-prepare','Aucun nom de poste dans ce résultat.'],
   ['#q-pin','Ce graphique n’affiche aucune donnée.'],
@@ -370,6 +372,7 @@
   // Noms communs à plusieurs écrans.
   ['button',b=>[[/^(?:page )?précédente?$/i,'Vous êtes sur la première page.'],[/^(?:page )?suivante?$/i,'Vous êtes sur la dernière page.'],
    [/^(?:monter|reculer|widget précédent)(?: |$)/i,'Déjà en première position.'],[/^(?:descendre|avancer|widget suivant)(?: |$)/i,'Déjà en dernière position.'],
+   [/^copier (?:les lignes visibles|le csv visible)$/i,'Aucune ligne visible à copier.'],
    [/^annuler$/i,'Aucune modification à annuler.'],[/^rétablir$/i,'Aucune modification à rétablir.']].find(([name])=>name.test(label(b)))?.[1]]
  ];
  function reason(b){
@@ -501,7 +504,7 @@
  document.head.append(el('style','',`
  #statusAction{flex:none;min-height:26px;padding:3px 8px;font-size:12px}
  #statusWork{flex:none;font-variant-numeric:tabular-nums;white-space:nowrap}
- #statusHint{position:absolute;inset:0;padding:6px var(--pad);display:flex;align-items:center;background:var(--surface);color:var(--ink);overflow:hidden}
+ #statusHint{position:absolute;inset:0;padding:6px var(--pad);display:flex;align-items:center;background:var(--surface);color:var(--ink);overflow:hidden;pointer-events:none}
  .wx-sr,.wx-why{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
  :disabled:has(+.wx-why:focus){outline:3px solid var(--wx-accent);outline-offset:3px;opacity:.75}
  .wx-tip{position:fixed;inset:auto;margin:0;max-width:min(340px,calc(100vw - 16px));padding:8px 11px;border:1px solid var(--line);border-radius:9px;

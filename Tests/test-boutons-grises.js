@@ -25,6 +25,9 @@ function bridge(){
     return reply({server,user:windowsUser,stamp:'31/12/2026 08:00',revision:++revision,hosts:structuredClone(window.fleet),eligibility:window.eligibility});
    if(action==='Api'&&op==='inventory')return reply({uuid:v.arg,tree:{wapt:{wapt_version:'2.6.1'}},inventory:'2026-12-30T08:00:00',contact:'2026-12-31T07:30:00'});
    if(action==='Admin'&&op==='Capabilities')return reply(window.client);
+   // Ces deux réponses attendent finish().
+   if(['Ping','Convert'].includes(action)){window.finish=()=>reply({seq:v.seq},'Mesure arrêtée.');return reply({canStop:true},'','Progress')}
+   if(action==='Stop')return reply({message:'Arrêt demandé.'});
    if(action==='Admin'&&op==='ImagingList')
     return reply({configs:window.configs||[],total:6,waiting:0,targets:v.uuids.map(uuid=>({uuid,name:'POSTE',state:window.state||'new',config:'Socle'}))});
    if(action==='Restart')return reply({operation:'Restart',token:'jeton',question:'Redémarrer le poste ?'},'','Confirmation');
@@ -108,6 +111,17 @@ function bridge(){
   await goToPage(page,'Reboot');await page.focus('#follow');await page.keyboard.press('Tab');
   assert.equal(await mark().count(),0);
   await away();await features([]);
+
+  // Arrêt déjà demandé : l’aide couvre la barre où se trouve ce bouton, sans prendre la souris.
+  await target('poste-9.wxdemo.invalid');await goToPage(page,'Ping');await page.click('#startPing');
+  await page.click('#stop');assert.equal(await reason('#stop'),'L’arrêt est déjà demandé.');
+  for(let i=0;i<3;i++){await over('#stop');assert.equal(await hint(),'L’arrêt est déjà demandé.')}
+  await away();assert.equal(await hint(),'');await page.evaluate(()=>window.finish());await ready();
+  // Conversion en cours : la liste manque encore, mais pas faute de noms.
+  await page.evaluate(()=>show('Liste'));assert.equal(await reason('#copyList'),'Ajoutez d’abord des noms de postes.');
+  await page.fill('#raw','POSTE-1');await page.waitForFunction(()=>window.requests.includes('Convert'));
+  assert.equal(await reason('#copyList'),'Attendez la fin de la conversion.');
+  await page.evaluate(()=>window.finish());await ready();await page.fill('#raw','');await page.evaluate(()=>window.finish());await ready();
 
   // Dans une fenêtre, l’explication s’affiche près du bouton : elle recouvre la barre du bas.
   await target('poste-9.wxdemo.invalid');await goToPage(page,'Reboot');
@@ -213,6 +227,11 @@ function bridge(){
   await page.evaluate(()=>show('Postes'));await page.click('#machineClear');await box(4).check();await silent('un poste coché');
   assert.equal(await page.evaluate(()=>pc()),'poste-4.wxdemo.invalid');
   await page.evaluate(()=>show('Postes'));await page.click('#machineAll');await silent('tout le parc coché');
+  // Une fiche sans UUID se signale. Son raccourci s’explique quand la page Postes est masquée.
+  await page.evaluate(()=>{window.fleet[0].uuid='';window.dispatchEvent(new CustomEvent('wxPrefs',{detail:{disabled:['Postes']}}));show('Parc')});
+  await page.click('#dash-refresh');await ready();
+  assert.equal(await reason('#dashboard [data-uuid-filter]'),'La page Postes est masquée dans les réglages.');
+  await features([]);
   // Un parc vide a répondu. Ce n’est pas un parc absent.
   await page.evaluate(()=>{window.fleet=[];show('Postes')});await page.click('#machineRefresh');await ready();
   assert.equal(await reason('#machineTotal'),'Aucun poste dans cette vue.');assert.equal(await reason('#machineInvert'),'Aucun poste dans cette vue.');
