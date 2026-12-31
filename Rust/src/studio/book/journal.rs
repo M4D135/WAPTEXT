@@ -338,6 +338,14 @@ struct Waiting {
     line: Line,
     /// Confirmation tenue par le contrôleur. Seule une décision la ferme.
     native: bool,
+    end: u64,
+}
+impl Waiting {
+    /// À une seconde près : le compte à rebours de la page referme la question
+    /// avant la fin de la validation.
+    fn over(&self) -> bool {
+        now() + SECOND > self.end
+    }
 }
 enum Ask {
     Erase(usize),
@@ -458,9 +466,10 @@ impl Journal {
     /// Fermer la préparation restée sans réponse.
     fn leave(&mut self, why: Why) {
         if let Some(mut w) = self.waiting.take() {
-            (w.line.decision, w.line.why) = match w.line.seen(now()) {
-                (Decision::Expired, late) => (Decision::Expired, late),
-                _ => (Decision::Cancelled, Some(why)),
+            (w.line.decision, w.line.why) = if w.over() {
+                (Decision::Expired, Some(Why::Late))
+            } else {
+                (Decision::Cancelled, Some(why))
             };
             self.keep(&w.line);
         }
@@ -485,13 +494,19 @@ impl Journal {
             Step::Prepare(what, posts) => Watch::Ask(what.into(), posts),
             Step::Confirm(code) => {
                 let native = v["action"] == "Decision";
+                let approved = !native || v["approved"] == true;
+                // Au bout du délai, la page refuse toute seule. Personne n’a annulé.
+                if !approved && self.waiting.as_ref().is_some_and(|w| w.native && w.over()) {
+                    self.leave(Why::Late);
+                    return Watch::Nothing;
+                }
                 let held = self.waiting.take_if(|w| w.native == native).map(|w| w.line);
                 let line = match held {
                     Some(line) => line,
                     None if native => return Watch::Nothing,
                     None => self.line(code, None, Decision::Confirmed),
                 };
-                let mut run = Run { line, approved: !native || v["approved"] == true };
+                let mut run = Run { line, approved };
                 if run.approved {
                     run.line.decision = Decision::Confirmed;
                     self.keep(&run.line);
@@ -536,7 +551,11 @@ impl Journal {
                 self.keep(&line);
                 if line.decision == Decision::Prepared {
                     self.leave(Why::Closed);
-                    self.waiting = Some(Waiting { line, native: r["action"] == "Confirmation" });
+                    // La durée annoncée à la page peut être plus courte, jamais plus longue.
+                    let own = life(&line.what);
+                    let left = data["expires"].as_u64().map_or(own, |s| own.min(s.saturating_mul(SECOND)));
+                    let (end, native) = (line.id + left, r["action"] == "Confirmation");
+                    self.waiting = Some(Waiting { line, native, end });
                 }
             }
             Watch::Run(run) => {
@@ -981,6 +1000,42 @@ mod tests {
         play(j, json!({"action":"Admin","op":"ImagingPrepare","uuids":["a"]}), plan("", 1));
         play(j, json!({"action":"Admin","op":"ImagingConfirm"}), no("Admin", "Opération arrêtée."));
         assert_eq!(cells(j)[0], "WAPT | Attente WADS | 1 | Confirmée | Non confirmé | Arrêt demandé");
+    }
+
+    /// La page referme une question d’elle-même. Ce refus n’est celui de personne.
+    #[test]
+    fn un_compte_a_rebours_ecoule_n_est_pas_une_annulation() {
+        let after = |expires: Value, millis: u64, approved: bool| {
+            memory::put(Sealed::Interventions, None);
+            let j = &mut Journal::default();
+            let mut question = prompt();
+            question["data"]["expires"] = expires;
+            play(j, json!({"action":"Rename","target":PRIVATE}), question);
+            clock::avancer(Duration::from_millis(millis));
+            let reply = if approved { yes("Rename", json!({})) } else { no("Rename", "Opération annulée.") };
+            play(j, json!({"action":"Decision","approved":approved}), reply);
+            cells(j)[0].split(" | ").nth(3).unwrap().to_owned()
+        };
+        assert_eq!(after(json!(60), 50_000, false), "Annulée");
+        assert_eq!(after(json!(60), 59_500, false), "Expirée");
+        // Un accord de la dernière seconde reste un accord.
+        assert_eq!(after(json!(60), 59_500, true), "Confirmée");
+        // Sans durée annoncée, ou trop longue, celle du contrôleur compte.
+        for expires in [Value::Null, json!(900)] {
+            assert_eq!(after(expires.clone(), 110_000, false), "Annulée", "{expires}");
+            assert_eq!(after(expires.clone(), 119_500, false), "Expirée", "{expires}");
+        }
+        // Même règle pour une boîte tenue par la page.
+        for (millis, decision) in [(50_000, "Annulée"), (59_500, "Expirée")] {
+            memory::put(Sealed::Interventions, None);
+            let j = &mut Journal::default();
+            let mut question = plan("update", 2);
+            question["data"]["expires"] = json!(60);
+            play(j, deploy("update", &["a", "b"]), question);
+            clock::avancer(Duration::from_millis(millis));
+            play(j, json!({"action":"ApiLogout"}), yes("ApiLogout", json!({})));
+            assert!(cells(j)[0].contains(decision), "{millis} ms");
+        }
     }
 
     #[test]
