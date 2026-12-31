@@ -1,3 +1,15 @@
+WAPTEXT 3.5-26 • édition portable Windows x64 • 31 décembre 2026
+
+Vue Postes refaite avec une seule recherche, colonnes, vues enregistrées et aperçu, confort de lecture, mêmes dates et mêmes mots partout, raccourcis, clic droit partout et aperçu avant impression.
+Code 37c0d7c, compilation Windows 52983410980, recette du ZIP 52988251788.
+1 376 tests Rust, 111 suites JavaScript et 7 tests Python sur Windows.
+Sur Mac, la dernière passe complète portait sur le commit 10ef30b : 1 305 tests de bibliothèque Rust, 111 suites JavaScript, 67 tests du préparateur, huit tests du vérificateur et dix scénarios Chromium ont réussi. Deux tests du moteur d’horaires demandent Windows. Les dix suites touchées par la dernière correction ont été rejouées ensuite. La compilation Windows ci-dessus rejoue tout sur le code publié.
+SHA-256 du ZIP portable x64 861ee1945e434c26e444255f157aef5ef4d5b6ecfc0c2b0a23fc6aa9fd935585
+PC de recette hors domaine non joignable pendant cette livraison. Aucun passage sur ce poste.
+Aucune intervention sur un annuaire réel ni sur un poste de production.
+Voir docs/COUVERTURE-ANNUAIRE.md et docs/RECETTE-WINDOWS.md pour les écarts et les mesures.
+
+Historique de validation
 WAPTEXT 3.5-25 • édition portable Windows x64 • 31 décembre 2026
 
 Lectures sans blocage, écran gardé après une coupure, relevé consultable sans serveur, lecture seule, masquage, reçus d’envoi, confirmations et erreurs expliquées, chiffres datés et définis, palette accessible et contrôles en ligne de commande.
@@ -9,7 +21,6 @@ PC de recette hors domaine non joignable pendant cette livraison. Aucun passage 
 Aucune intervention sur un annuaire réel ni sur un poste de production.
 Voir docs/COUVERTURE-ANNUAIRE.md et docs/RECETTE-WINDOWS.md pour les écarts et les mesures.
 
-Historique de validation
 WAPTEXT 3.5-24 • édition portable Windows x64 • 30 décembre 2026
 
 Lecture d’un seul champ AD, édition technique séparée, refus expliqués avant l’envoi, listes masquées, onze recettes AD rejouables sans domaine et dix-sept corrections du parc.
