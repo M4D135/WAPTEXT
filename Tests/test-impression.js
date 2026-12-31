@@ -18,6 +18,8 @@ const net=s=>s.replace(/\s+/g,' ').trim();
    const pairs=q=>sheet.locator(q+' > div').evaluateAll(list=>Object.fromEntries(list.map(n=>[...n.children].map(c=>c.textContent.replace(/\s+/g,' ').trim())).map(([k,...v])=>[k,v.join(' / ')])));
    const lines=(n=0)=>sheet.locator('table').nth(n).locator('tbody tr').evaluateAll(list=>list.map(r=>[...r.cells].map(c=>c.textContent)));
    const heads=(n=0)=>sheet.locator('table').nth(n).locator('th').allTextContents();
+   // La fermeture prévient juste après avoir caché la fenêtre. La feuille se vide à ce moment.
+   const vide=()=>page.waitForFunction(()=>!document.querySelector('#wxPrint .pr-sheet').hasChildNodes());
    const title=()=>sheet.locator('h1').textContent(),close=async()=>{await page.click('#prClose');assert(await panel.isHidden())};
    const off=keys=>page.evaluate(keys=>dispatchEvent(new CustomEvent('wxPrefs',{detail:{disabled:keys}})),keys);
    const minute=raw=>page.evaluate(raw=>wxFormat.date(raw,{relative:false}),raw);
@@ -59,7 +61,7 @@ const net=s=>s.replace(/\s+/g,' ').trim();
    await page.keyboard.press('Escape');assert(await panel.isVisible());assert.equal(await page.locator('#prColumns').getAttribute('open'),null);
    assert.equal(await sent(),before,'Un aperçu ne demande rien');assert.equal(await prints(),0,'Ouvrir n’imprime pas');
    await page.click('#prGo');assert.equal(await prints(),1);
-   await page.keyboard.press('Escape');assert(await panel.isHidden());assert.equal(await sheet.evaluate(n=>n.childNodes.length),0);
+   await page.keyboard.press('Escape');assert(await panel.isHidden());await vide();
    assert.equal(await page.evaluate(()=>[...document.querySelectorAll('style')].filter(n=>n.textContent.startsWith('@page{size:A4')).length),0);
 
    // Une recherche et des cases cochées réduisent la feuille, qui le dit.
@@ -95,6 +97,10 @@ const net=s=>s.replace(/\s+/g,' ').trim();
    await page.locator('#machineTable tbody tr').first().click({button:'right'});
    await page.locator('#wxMenu').getByRole('menuitem',{name:'Imprimer la fiche…'}).click();await panel.waitFor();
    assert.equal(await title(),'PC-LAB-0007');assert(!/Annuaire|GG-|À regarder/.test(await sheet.innerText()));await close();
+   // Une adresse et un compte masqués dans Postes le restent sur la fiche. Une absence reste une absence.
+   await page.evaluate(()=>{wxPostes.masked=()=>true;wxImpression.host({...wxSource.current().hosts[6],ip:''})});
+   faits=await pairs('.pr-facts');assert.equal(faits['Utilisateur'],'Masqué');assert.equal(faits['Adresse IP'],'–');assert(!/LABO|192\.0/.test(await sheet.innerText()));
+   await close();await page.evaluate(()=>{delete wxPostes.masked});
 
    // Supervision : les chiffres du tableau affiché, une source absente garde « – » et sa raison.
    await aller('Supervision');await page.waitForSelector('#sv-present');
@@ -108,7 +114,7 @@ const net=s=>s.replace(/\s+/g,' ').trim();
    assert.deepEqual(sections['Connexion'],[['Hors ligne','40','33,3 %'],['Joignable','40','33,3 %'],['Non renseignée','40','33,3 %']]);
    assert.equal(await sent(),before);await t.shot('Impression-supervision'+suffix);await close();
    await page.locator('#Supervision .sv-expand').first().click();await page.locator('.sv-inspector .wx-print').click();await panel.waitFor();
-   assert.equal((await pairs('.pr-totals'))['Total'],'120');await close();
+   assert.equal((await pairs('.pr-totals'))['Total'],'120 / 120 postes');assert.deepEqual((await lines()).map(r=>r.slice(0,2)),[['LY','60'],['VA','60']]);await close();
    assert(await page.locator('.sv-inspector').isVisible(),'Le détail reste ouvert dessous');await page.keyboard.press('Escape');
    await page.evaluate(()=>{const d=wxSource.current();for(const h of d.hosts)h.reachable='';dispatchEvent(new CustomEvent('wxData',{detail:d}))});
    await page.locator('#Supervision .wx-print').click();await panel.waitFor();
@@ -156,10 +162,10 @@ const net=s=>s.replace(/\s+/g,' ').trim();
    assert.equal(await page.evaluate(()=>[...document.styleSheets].find(s=>s.cssRules[0] instanceof CSSPageRule).cssRules.length),1);
    assert.deepEqual([await heads(),await lines()],[['Nom','Vu'],[['Deux','–'],['Un','2026-12-01']]]);
    // Masquer l’écran efface la feuille. Une fiche attendue à ce moment ne passe pas devant le rideau.
-   await page.evaluate(()=>wxGarde.mask());assert(await panel.isHidden());assert.equal(await sheet.evaluate(n=>n.childNodes.length),0);
+   await page.evaluate(()=>wxGarde.mask());assert(await panel.isHidden());await vide();
    await page.waitForTimeout(600);await page.keyboard.press('Enter');assert(await page.locator('#wxMask').isHidden());
    await page.locator('#Terrain [data-op=sheet]').click();await page.evaluate(()=>wxGarde.mask());
-   await t.answer('sheet',{...vues['Terrain-sheet'],revision:1});assert(await panel.isHidden());assert.equal(await sheet.evaluate(n=>n.childNodes.length),0);
+   await t.answer('sheet',{...vues['Terrain-sheet'],revision:1});assert(await panel.isHidden());await vide();
    assert.deepEqual(t.faults,[]);await page.context().close()
   }
 

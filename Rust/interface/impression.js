@@ -154,11 +154,13 @@
  function record(target){
   const {host:h,live=h,card,findings,...lists}=facts(target),{path}=window.wxMenus;
   const list=(title,columns,got)=>got?.rows&&{title,note:got.at?'Lu le '+text(got.at,'date'):'',columns,empty:'Aucune ligne communiquée.',rows:got.rows.map(r=>[r.name,r.version,r.status])};
+  // Une adresse ou un compte masqué dans Postes le reste sur le papier.
+  const hush=v=>window.wxPostes?.masked?.()&&text(v)!=='–'?'Masqué':v;
   const site=[h.businessSite??h.site,h.siteName,h.siteTown].map(v=>text(v)).filter((v,i,all)=>v!=='–'&&all.indexOf(v)===i).join(' · ');
   return {kind:'Fiche de poste',title:text(h.name)==='–'?h.fqdn:h.name,scope:['Un poste',site].filter(Boolean).join(' · '),
    totals:[['État WAPT',text(live.status,'host')],['Audit',text(live.audit,'audit')],['Connexion',text(live.reachable,'reach')],['Agent WAPT',live.version]],
-   facts:[['Nom DNS',h.fqdn],['Dernier contact',live.contact,'date'],['Système',h.os],['Inventaire',live.inventory,'date'],['Modèle',h.model],['Utilisateur',h.user],
-    ['Unité',path(h.ou).reverse().join(' › ')],['Adresse IP',h.ip],['UUID',h.uuid]],
+   facts:[['Nom DNS',h.fqdn],['Dernier contact',live.contact,'date'],['Système',h.os],['Inventaire',live.inventory,'date'],['Modèle',h.model],['Utilisateur',hush(h.user)],
+    ['Unité',path(h.ou).reverse().join(' › ')],['Adresse IP',hush(h.ip)],['UUID',h.uuid]],
    sections:[
     findings&&{title:'À regarder',items:findings.map(f=>[f.title,f.value].filter(Boolean).join(' · ')),empty:'Rien à signaler dans ce qui a été lu.'},
     card&&{title:'Annuaire',note:[card.at&&'Lu le '+text(card.at,'date'),card.Partial&&'Lecture partielle'].filter(Boolean).join(' · '),

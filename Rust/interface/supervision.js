@@ -569,7 +569,7 @@
  // Impression : les chiffres affichés, sans recalcul. Un indicateur sans donnée garde « – » et sa raison.
  function printed(w,half){
   const share=!w.raw&&w.value>0,n=w.limit||6,points=half?brief(w.points,w,n):w.points;
-  return {title:half?w.title:'',half,note:w.caption+(half?partial(w.points,w,n):''),empty:'Aucune valeur.',
+  return {title:half?w.title:'',half,note:half?w.caption+partial(w.points,w,n):'',empty:'Aucune valeur.',
    columns:[w.type==='line'?'Date':Object.hasOwn(fieldNames,w.metric)?'Site':'Libellé',{title:w.raw?'Valeur':'Nombre',type:'number'},...(share?[{title:'Part',type:'number'}]:[])],
    rows:points.map(p=>[p.label,p.value,...(share?[pct(p.value,w.value)]:[])])}
  }
@@ -597,7 +597,7 @@
    if(locked()||!dlg.open||!readings.includes(w)||!actual(owner))return;
    dlg.close();drill(hosts,w.title+' · '+name)
   };
-  const copy=btn('Imprimer','print',()=>wxImpression.open(sheet(w.title,{totals:[['Total',w.value]],sections:[printed(w)]})),'outline wx-print');
+  const copy=btn('Imprimer','print',()=>wxImpression.open(sheet(w.title,{totals:[['Total',w.value,w.caption]],sections:[printed(w)]})),'outline wx-print');
   const heading=box('sv-head',el('h2','',w.title),box('sv-tools',copy,close));
   const scopeText=el('small','sv-scope',[context.source,context.date,context.context].join(' · '));
   const visual=box('sv-frame',render(w,pick,true));
