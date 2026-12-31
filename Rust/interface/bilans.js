@@ -6,7 +6,7 @@
  const root=document.getElementById('Analyse'),P=window.wxParc,A=window.wxAnalyses;
  if(!root||!P||window.wxBilans)return;
  const F=window.wxFormat,{node,box,action,num}=window.wxFiltres.ui,clean=v=>String(v??'').trim();
- const can=()=>window.wxFeatures?.can('analyses')!==false,screen=()=>window.wxPostes.screen,NONE='Non renseigné';
+ const can=()=>['Analyse','analyses'].every(k=>window.wxFeatures?.can(k)!==false),screen=()=>window.wxPostes.screen,NONE='Non renseigné';
  const quoted=v=>v===NONE?'[absent]':'"'+v.replaceAll('"','""')+'"';
  document.head.append(node('style','',[
   '#bilans{gap:12px}#bilans[hidden]{display:none}#bilans .bl-head{align-items:center;gap:8px 14px;flex-wrap:wrap}#bilans .bl-head h2{margin:0}#bilans .bl-head small{color:var(--secondary);font-size:12px}',
@@ -38,14 +38,14 @@
   {id:'agents',title:'Agents WAPT',
    card(){
     const ref=P.reference();
-    return {say:ref.version?'Référence '+ref.version+'.':'Aucune version de référence. '+ref.why,
+    return {say:ref.version?['Référence '+ref.version+'.',ref.short].filter(Boolean).join(' '):'Aucune version de référence. '+ref.why,
      source:ref.version?ref.source+(ref.at?' · '+ref.at:''):'Chargez le dépôt pour connaître la version de l’agent à atteindre.',
      lines:[listed('agent','À mettre à jour'),searched('Version non communiquée','agent:[absent]')],
      more:action('','Lire le dépôt','box','link',()=>window.wxSource.catalog(()=>{}))}
    },
    detail(rows){
     const ref=P.reference(),found=A.agents(rows,ref.version),late=new Set(found.late),same=new Set(found.same);
-    return {note:ref.version?'Comparé à '+ref.version+' · '+ref.source+(ref.at?' · '+ref.at:''):'Sans version de référence, aucun agent n’est classé.',sort:{key:'version',order:-1},
+    return {note:ref.version?'Comparé à '+ref.version+' · '+ref.source+(ref.at?' · '+ref.at:'')+(ref.short?'. '+ref.short:''):'Sans version de référence, aucun agent n’est classé.',sort:{key:'version',order:-1},
      columns:[{key:'version',title:'Version',pinned:true,value:r=>r.known?r.version:null,text:r=>r.version},number('Postes',r=>r.rows.length,'count'),{key:'state',title:'Face à la référence',value:r=>r.state}],
      data:[...found.versions.map(v=>({version:v.version,known:true,rows:v.rows,query:'agent:="'+v.version+'"',state:!found.reference?'–':late.has(v.rows[0])?'À mettre à jour':same.has(v.rows[0])?'À jour':'Plus récente'})),
       ...found.unknown.length?[{version:'Non communiquée',rows:found.unknown,query:'agent:[absent]',state:'–'}]:[]],name:r=>r.version}
@@ -71,26 +71,27 @@
    choice:()=>select('Répartition',[['model','Par modèle'],['age','Par âge estimé'],['memory','Par mémoire'],['disk','Par place libre']],cut,v=>{cut=v;draw()}),
    detail(rows){
     if(cut==='model'){
-     const range=m=>m.known?F.bytes(m.min)+(m.max>m.min?' à '+F.bytes(m.max):''):'–',full=new Set(A.hardware(rows,wide()).disk.map(d=>d.row));
+     const range=m=>m.known?F.bytes(m.min)+(m.max>m.min?' à '+F.bytes(m.max):''):'–',full=new Set(A.hardware(rows,wide()).disk.map(d=>d.row)),blind=new Set(A.spread(rows,wide(),'disk').unknown);
      return {note:measured(),sort:{key:'count',order:-1},columns:[{key:'model',title:'Modèle',pinned:true,value:r=>r.model},number('Postes',r=>r.rows.length,'count'),
       {key:'memory',title:'Mémoire',value:r=>r.memory.max,text:r=>range(r.memory)},{key:'oldest',title:'BIOS le plus ancien',value:r=>r.oldest,text:r=>r.oldest===null?'–':F.date(r.oldest,{relative:false}).slice(0,10)},
-      number('Disque presque plein',r=>wide()?r.rows.filter(x=>full.has(x)).length:null,'full')],
+      number('Disque presque plein',r=>r.rows.every(x=>blind.has(x))?null:r.rows.filter(x=>full.has(x)).length,'full')],
       data:A.models(rows,wide()).map(m=>({...m,query:'modele:'+(m.model===NONE?'[absent]':'='+quoted(m.model))})),name:r=>r.model}
     }
-    const {bands,unknown}=A.spread(rows,wide(),cut),list=[...bands.map((b,i)=>({...b,rank:i})),{label:'Inconnu',rows:unknown,rank:null}];
+    // Une mesure que personne ne donne laisse chaque tranche inconnue, pas vide.
+    const {bands,unknown}=A.spread(rows,wide(),cut),lost=unknown.length===rows.length,list=[...bands.map((b,i)=>({...b,rank:i,lost})),{label:'Inconnu',rows:unknown,rank:null}];
     return {note:(cut==='age'?'La date du BIOS avance avec ses mises à jour : l’âge réel peut être plus grand. ':'')+measured(),sort:{key:'label',order:1},
-     columns:[{key:'label',title:{age:'Âge estimé',memory:'Mémoire vive',disk:'Place libre'}[cut],pinned:true,value:r=>r.rank,text:r=>r.label},number('Postes',r=>r.rows.length,'count')],data:list,name:r=>r.label}
+     columns:[{key:'label',title:{age:'Âge estimé',memory:'Mémoire vive',disk:'Place libre'}[cut],pinned:true,value:r=>r.rank,text:r=>r.label},number('Postes',r=>r.lost?null:r.rows.length,'count')],data:list,name:r=>r.label}
    }},
   {id:'redemarrages',title:'Postes à redémarrer',wide:true,
    card:()=>({say:'Dernier démarrage lu par l’agent. Un poste sans date n’est jamais compté comme ancien.',source:measured(),
-    lines:[...[15,30,60].map(d=>listed('demarrage-'+d+'j','Démarré il y a plus de '+d+' jours')),searched('Date inconnue','demarrage:[absent]'),listed('windowsupdate','Windows Update attend un redémarrage'),listed('redemarrage','Redémarrage attendu, tous motifs')]}),
+    lines:[...[15,30,60].map(d=>listed('demarrage-'+d+'j','Démarré il y a plus de '+d+' jours')),searched('Date inconnue','demarrage:[absent]'),listed('windowsupdate','Windows Update attend un redémarrage'),listed('redemarrage','Redémarrage attendu, tous motifs'),searched('Attente de redémarrage inconnue','redemarrage:[absent]','L’agent ne dit pas si un redémarrage est attendu. WAPT 2.7 le donne.')]}),
    choice:()=>select('Seuil du dernier démarrage',[15,30,60].map(d=>[d,'Plus de '+d+' jours']),uptime,v=>{uptime=Number(v);draw()}),
    detail(rows){
-    const hit=q=>new Set(P.read(q).rows||[]),known=!!wide(),late=hit('demarrage:>'+uptime+'j'),blind=hit('demarrage:[absent]'),update=P.read('redemarrage:[windowsupdate]').rows,wu=new Set(update||[]);
-    const n=(list,set,ok=known)=>ok?list.filter(r=>set.has(r)).length:null;
+    const hit=q=>{const {rows}=P.read(q);return rows&&new Set(rows)},late=hit('demarrage:>'+uptime+'j'),blind=hit('demarrage:[absent]'),wu=hit('redemarrage:[windowsupdate]'),mute=hit('redemarrage:[absent]');
+    const n=(list,set)=>set?list.filter(r=>set.has(r)).length:null;
     return {note:'Cliquer sur un site ouvre ses postes démarrés il y a plus de '+uptime+' jours. '+measured(),sort:{key:'late',order:-1},
-     columns:[{key:'site',title:'Site',pinned:true,value:r=>r.site},number('Effectif',r=>r.all.length,'total'),number('Plus de '+uptime+' jours',r=>n(r.all,late),'late'),number('Date inconnue',r=>n(r.all,blind),'blind'),number('Windows Update',r=>n(r.all,wu,!!update),'wu')],
-     data:bySite(rows).map(g=>({...g,rows:g.all.filter(r=>late.has(r)),query:'site:'+quoted(g.site)+' demarrage:>'+uptime+'j'})),name:r=>r.site}
+     columns:[{key:'site',title:'Site',pinned:true,value:r=>r.site},number('Effectif',r=>r.all.length,'total'),number('Plus de '+uptime+' jours',r=>n(r.all,late),'late'),number('Date inconnue',r=>n(r.all,blind),'blind'),number('Attente Windows Update',r=>n(r.all,wu),'wu'),number('Attente inconnue',r=>n(r.all,mute),'mute')],
+     data:bySite(rows).map(g=>({...g,lost:!late,rows:late?g.all.filter(r=>late.has(r)):[],query:'site:'+quoted(g.site)+' demarrage:>'+uptime+'j'})),name:r=>r.site}
    }},
   {id:'silencieux',title:'Silencieux par site',
    card(){
@@ -108,7 +109,7 @@
 
  const stamp=node('small'),grid=box('bl-grid'),detail=box('stack');detail.id='bilansDetail';detail.hidden=true;detail.setAttribute('role','region');
  const wideButton=window.wxEtendu.button(),host=box('card stack',box('between bl-head',box('',node('h2','','Analyses du parc'),stamp),wideButton),grid,detail);host.id='bilans';host.hidden=true;root.prepend(host);
- let shown='',due=true,table=null;
+ let shown='',due=true,table=null,drawn='';
  function line({label,query,rows,why,help}){
   const known=Array.isArray(rows),usable=known&&rows.length>0,n=node(usable?'button':'div','bl-line');if(usable)n.type='button';
   n.append(node('span','',label),node('b','',known?num(rows.length):'–'));
@@ -133,13 +134,16 @@
  }
  function unfold(){
   const s=subjects.find(x=>x.id===shown);detail.hidden=!s;if(!s){detail.replaceChildren();table=null;return}
+  // Le relevé du parc se relit parfois seul : le tri, la position et le clavier restent où ils étaient.
+  const on=document.activeElement,view=s.id+' '+cut,same=table&&drawn===view,held=same&&detail.contains(on)?on.closest('.bl-tools')?on.id:'table':'',sort=same&&table.layout.sort,top=same?table.root.querySelector('.tw-holder').scrollTop:0;drawn=view;
   const d=s.detail(screen().rows()),tools=box('bl-tools');
   // Les colonnes calculent sur le relevé du moment : le tableau se refait avec elles.
   const heading=node('h3','',s.title),note=node('small','',d.note),csv=action('','Exporter en CSV','download','outline',()=>{if(window.wxFeatures?.can('tableExport')===false)return window.wxFeatures.deny();send('ExportTable',table.matrix())});
   csv.id='bilansExport';
-  table=window.wxTableau.create({id:'bilan',label:s.title,tie:d.columns[0].key,sort:d.sort,columns:d.columns.map(c=>({text:r=>clean(c.value(r)),...c})),rowLabel:r=>d.name(r),empty:()=>node('span','','Aucune ligne.'),
-    open:r=>{if(r.rows.length)open(r.query,r.rows,s.title+' · '+d.name(r));else notice('Aucun poste dans cette ligne.','info')}});
-  tools.append(heading,note,csv,action('','Fermer','close','link',()=>toggle(shown)));detail.replaceChildren(tools,table.root);detail.setAttribute('aria-label',s.title);table.setData(d.data)
+  table=window.wxTableau.create({id:'bilan',label:s.title,tie:d.columns[0].key,sort:d.columns.some(c=>c.key===sort?.key)?sort:d.sort,columns:d.columns.map(c=>({text:r=>clean(c.value(r)),...c})),rowLabel:r=>d.name(r),empty:()=>node('span','','Aucune ligne.'),
+    open:r=>{if(r.rows.length)open(r.query,r.rows,s.title+' · '+d.name(r));else notice(r.lost?'Nombre inconnu. Cette mesure n’a pas été lue.':'Aucun poste dans cette ligne.','info')}});
+  const close=action('','Fermer','close','link',()=>toggle(shown));close.id='bilansClose';tools.append(heading,note,csv,close);detail.replaceChildren(tools,table.root);detail.setAttribute('aria-label',s.title);table.setData(d.data);
+  table.root.querySelector('.tw-holder').scrollTop=top;if(held==='table')table.focus();else if(held)document.getElementById(held)?.focus({preventScroll:true})
  }
  function toggle(id){shown=shown===id?'':id;draw();if(shown){detail.scrollIntoView({block:'nearest'});table?.focus()}else grid.querySelector('[data-focus="'+id+'-detail"]')?.focus()}
  for(const event of ['wxData','wxExtended','wxReference','wxSitesChanged','wxFeaturesChanged'])window.addEventListener(event,()=>queueMicrotask(draw));

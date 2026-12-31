@@ -18,7 +18,7 @@
   ['memoire','Mémoire faible','memoire:[faible]','Moins de '+limits.memoryGib+' Gio de mémoire installée. '+wide],
   ['age','Matériel ancien','age:[ancien]','Âge estimé d’au moins '+limits.ageYears+' ans, d’après la date du BIOS ou d’installation de Windows. '+wide],
   ...[15,30,60].map(days=>['demarrage-'+days+'j','Sans redémarrage depuis '+days+' jours','demarrage:>'+days+'j','Dernier démarrage il y a plus de '+days+' jours. '+wide,{pick:'demarrage',group:'Dernier démarrage',choice:'plus de '+days+' jours',first:days===30}]),
-  ['windowsupdate','Redémarrage Windows Update','redemarrage:[windowsupdate]','Windows Update attend un redémarrage. Donné par l’agent WAPT 2.7. '+wide],
+  ['windowsupdate','Redémarrage Windows Update','redemarrage:[windowsupdate]','Windows Update ou une mise à jour de composants Windows attend un redémarrage. Donné par l’agent WAPT 2.7. '+wide],
   ['redemarrage','Redémarrage en attente','redemarrage:[attendu]','Attendu par Windows ou par un paquet, quel que soit le motif. '+wide],
   ['ecarts','Écarts de site','ecart:[present]','Le nom et l’unité ne désignent pas le même site.']
  ].map(([id,name,query,help,more={}])=>Object.freeze({id,key:'livree:'+id,name,query,help,extended:help.endsWith(wide),...more})));
@@ -44,11 +44,13 @@
   }
   return best
  }
+ // Le serveur donne souvent « 2.6.1 », sans la suite : ses agents 2.6.1 ne se départagent pas, et l’écran le dit.
+ const short=v=>v.split('.').length>3?'':'Numéro incomplet : tous les agents '+v+' sont dits à jour, même les plus anciens.';
  function reference(){
   const park=window.wxSource?.current?.();if(!park)return {version:'',source:'',at:'',why:'Aucun parc chargé.'};
-  if(depot)return {version:depot.version,source:'Dépôt WAPT · paquet '+depot.name,at:depot.at,why:''};
+  if(depot)return {version:depot.version,source:'Dépôt WAPT · paquet '+depot.name,at:depot.at,why:'',short:short(depot.version)};
   const server=clean(park.serverVersion);
-  return valid(server)?{version:server,source:'Version du serveur WAPT',at:clean(park.stamp),why:''}:
+  return valid(server)?{version:server,source:'Version du serveur WAPT',at:clean(park.stamp),why:'',short:short(server)}:
    {version:'',source:'',at:'',why:'Ni le dépôt ni le serveur ne donnent de version lisible.'}
  }
  function settle(){
@@ -62,12 +64,12 @@
  // --- Indicateurs de Supervision. Même liste, même nombre, avec ce que personne ne sait mesurer.
  const levels=[['ended','Dépassée','depasse'],['d30','30 jours au plus','30j'],['d90','31 à 90 jours','90j'],['d180','91 à 180 jours','180j'],['later','Plus de 180 jours',''],['unknown','Inconnue','inconnu']];
  const indicators=()=>Object.fromEntries([['list-support','Fin de support par échéance'],['list-silence','Postes silencieux par site'],...lists.map(l=>['list-'+l.id,l.name])]);
- const people=n=>window.wxFormat.plural(n,'inconnu');
+ const people=n=>window.wxFormat.plural(n,'inconnu'),UNREAD='Relevé étendu non lu.';
  function indicator(metric,hosts){
   const s=screen(),id=metric.slice(5),l=of(id);
   if(!s?.snapshot())return {missing:'Relevé du parc absent.'};
   const wanted=new Set(hosts),mine=s.rows().filter(r=>wanted.has(r.host)),refs=list=>list.map(r=>r.host);
-  const kept=query=>{const {rows,error,need}=read(query);return rows?{rows:rows.filter(r=>wanted.has(r.host))}:{missing:error,need}};
+  const kept=query=>{const {rows,error,need}=read(query);return rows?{rows:rows.filter(r=>wanted.has(r.host))}:{missing:need&&!window.wxEtendu?.at?UNREAD:error,need}};
   const from=l?.extended||id==='support'?{source:'Relevé étendu',time:window.wxEtendu?.at,scope:window.wxFormat.plural(mine.length,'poste')}:null;
   if(id==='support'){
    const first=kept('support:[depasse]');if(!first.rows)return first;

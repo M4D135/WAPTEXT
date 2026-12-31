@@ -224,11 +224,22 @@ pub(crate) fn finish(hosts: &[Value], data: &mut Value) -> Result<(), String> {
     Ok(())
 }
 
+/// Une date d’usine, 1601 ou 1970, ne dit ni l’âge ni le dernier démarrage d’un poste.
+fn plausible(s: String) -> String {
+    let epoch = matches!(s.len(), 10 | 13) && s.bytes().all(|b| b.is_ascii_digit());
+    let year = |r| s.get(r).and_then(|y: &str| y.parse::<u16>().ok());
+    if epoch || year(0..4).or_else(|| year(6..10)).is_some_and(|y| y >= 1995) {
+        s
+    } else {
+        String::new()
+    }
+}
+
 fn line(row: &Value) -> Value {
     let name = value(row, "computer_name");
     let serial = value(row, "serialnr");
     let release = value(row, "host_info/os_release_name");
-    let date = |key: &str| equipment::date(inventory_field(row, key));
+    let date = |key: &str| plausible(equipment::date(inventory_field(row, key)));
     let measured = [
         "host_metrics/updated_on",
         "last_inventory_on",
@@ -349,6 +360,15 @@ mod tests {
             ("01/01/1980", ""), ("", ""), ("inconnue", ""), ("2023", ""), ("é/é/2023", ""), ("99999999", ""),
         ] {
             assert_eq!(bios(raw), expected, "{raw}");
+        }
+        // Une date d’usine rendrait un poste neuf « ancien » et « jamais redémarré ».
+        for (raw, kept) in [
+            ("2026-12-01T08:00:00", true), ("20261201080000.500000+060", true), ("01/12/2026 08:00", true), ("1700000000", true),
+            ("1601-01-01T00:00:00", false), ("1970-01-01T01:00:00", false), ("19700101000000.000000+000", false), ("01/01/1970 01:00", false),
+        ] {
+            let r = one(json!({"host_metrics/last_bootup_time":raw,"host_info/installation_date":raw}));
+            let expected = if kept { raw } else { "" };
+            assert_eq!((&r["boot"], &r["osInstalled"]), (&json!(expected), &json!(expected)), "{raw}");
         }
         for (full, short, expected) in [
             ("10.0.22631.4460", "10.0.1", "10.0.22631.4460"), ("10.0.22631", "10.0.19045", "10.0.19045"), ("", "10.0.19045", "10.0.19045"),

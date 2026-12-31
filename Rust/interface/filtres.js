@@ -229,7 +229,7 @@
    const net=!secret('ip')&&rows().map(champs.usualNetwork).find(Boolean),os=rows().find(r=>/windows 1\d/i.test(r.os))?.os.match(/windows 1\d/i)?.[0];
    return [['statut:erreur','En erreur'],['connexion:"hors ligne"','Hors ligne'],['contact:>30j','Sans contact depuis 30 jours'],['inventaire:[absent]','Sans inventaire'],
     ['agent:[retard]','Agent en retard'],['ip:[inhabituelle]','Adresse hors du réseau du site'],['ip:automatique','Adresse automatique 169.254'],['utilisateur:[conflit]','Comptes différents selon le relevé'],
-    ['ecart:[present]','Nom et unité en désaccord'],net&&['ip:'+net,'Réseau '+net],os&&['-os:"'+os+'"','Autre que '+os],['disque:[plein]','Disque presque plein'],['memoire:[faible]','Mémoire faible'],['support:[depasse]','Windows sans support'],['demarrage:>30j','Allumé depuis plus de 30 jours'],['redemarrage:[windowsupdate]','Redémarrage Windows Update attendu']].filter(Boolean)
+    ['ecart:[present]','Nom et unité en désaccord'],net&&['ip:'+net,'Réseau '+net],os&&['-os:"'+os+'"','Autre que '+os],['disque:[plein]','Disque presque plein'],['memoire:[faible]','Mémoire faible'],['support:[depasse]','Windows sans support'],['demarrage:>30j','Pas redémarré depuis plus de 30 jours'],['redemarrage:[windowsupdate]','Redémarrage Windows Update attendu']].filter(Boolean)
   }
   function drawExamples(){
    const focused=document.activeElement?.closest?.('#machineExamples button')?.dataset.query;

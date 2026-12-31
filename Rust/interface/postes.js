@@ -137,7 +137,7 @@
   id:'machine',label:'Postes WAPT',remember:true,tie:'name',sort:{key:'name',order:1},first:r=>starred.has(r),
   columns:[...columns.map(c=>({key:c.key,title:c.title,help:window.wxDefinitions?.colonne?.(c.key)||c.help,pinned:c.key==='name',hidden:!first.includes(c.key),
     value:r=>r.at(c.key),text:r=>shown(r,c.key),cell:cells[c.key]||((r,td)=>plain(r,td,c.key)),
-    sample:dates.includes(c.key)?'30/12/2026 23:59 · il y a 59 min':domains[c.key]?'✓ À mettre à jour...':c.key==='reachable'?'Joignable':c.key==='boot'?'30/12/2026 23:59':undefined,extra:c.key==='site'?34:c.key==='memory'?24:c.key==='name'?14:0})),
+    sample:dates.includes(c.key)?'30/12/2026 23:59 · il y a 59 min':domains[c.key]?'✓ À mettre à jour...':c.key==='reachable'?'Joignable':c.key==='boot'?'30/12/2026 23:59':undefined,extra:c.key==='site'?34:c.key==='name'?14:0})),
    {key:'uuidIssue',title:'Contrôle UUID',only:()=>!!scope?.reason,text:r=>window.wxUuid.describe(identities,r.host),cell(r,td){
     td.className='pc-uuid-issue';td.textContent=window.wxUuid.describe(identities,r.host);
     if(r.fqdn&&fold(r.fqdn)!==fold(r.name))td.append(node('small','',r.fqdn));

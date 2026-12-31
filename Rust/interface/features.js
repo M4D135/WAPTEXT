@@ -314,6 +314,7 @@
   if(!can('adMaintenance')||!can('adColumns'))hide.push('#Annuaire .ad-bundle,#Annuaire [data-op^=deskBundle]');
   if(!can('ldapSearch'))hide.push(features.get('adLibrary').selectors,features.get('adSupervision').selectors);
   if(!can('adIndex'))hide.push(features.get('adMigration').selectors,features.get('adCensus').selectors);
+  if(!can('Analyse'))hide.push('#machineBilans');
   if(!can('groupAdd')&&!can('groupRemove'))hide.push('#Annuaire .ad-membership,#Annuaire [data-op=groupLookup]');
   css.textContent=(hide.length?hide.join(',')+'{display:none!important}':'')+
    (can('motion')?'':'*,*::before,*::after,dialog::backdrop{animation:none!important;transition:none!important}');

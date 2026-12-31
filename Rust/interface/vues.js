@@ -77,7 +77,7 @@
   if(can('hostFollow'))list.push(followChip());
   const star=list[0]?.dataset.view==='favoris'?list[0]:null;
   if(star){star.classList.add('pc-star');star.querySelector('strong').textContent=num(starred.size);star.firstChild.setAttribute('aria-pressed',String(screen.scope()?.label===STARRED))}
-  chips.replaceChildren(...list);row.hidden=!list.length;save.hidden=!can('hostViews');
+  chips.replaceChildren(...list);row.hidden=!list.length&&!window.wxBilans?.list().length;save.hidden=!can('hostViews');
   // Une mesure du relevé étendu ne date pas du relevé affiché.
   const measured=filters.result.conditions.some(c=>champs.fields.find(f=>f.key===c.key)?.extended)&&wide();
   // Un agent en retard l’est sur une version précise : elle se lit à côté du nombre, avec sa source et sa date.

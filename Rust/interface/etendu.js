@@ -21,13 +21,12 @@
   if(!window.wxSource.current())return false;
   if(!can())return window.wxFeatures.deny();
   if(asking)return false;
-  asking=true;failure='';draw();
-  if(window.wxSource.extended(take)===false){asking=false;draw();return false}
-  return true
+  // Sans session, la fenêtre de connexion s’ouvre et rien n’est parti : seule une lecture envoyée se dit en cours.
+  return window.wxSource.extended(take)!==false
  }
  window.addEventListener('wxQuery',({detail:q})=>{
   if(q.op!=='extended')return;
-  if(q.status==='running')asking=true;
+  if(q.status==='running'){asking=true;failure=''}
   else if(q.status!=='ok'){asking=false;failure=clean(q.error)||'Lecture arrêtée.'}
   draw()
  });
@@ -36,8 +35,9 @@
  for(const event of ['wxClear','wxLogout'])window.addEventListener(event,()=>{revision=null;clear()});
  window.addEventListener('wxFeaturesChanged',()=>{if(!can())clear();else draw()});
 
- const told=()=>asking?'Lecture en cours…':failure?'Non lu. '+failure:!got?'Non lu':
-  format.date(got.at,{relative:false})+' · '+format.number(got.matched)+' sur '+format.plural(got.total,'poste');
+ // Une relecture ratée laisse les mesures affichées : leur date reste devant la raison.
+ const told=()=>asking?'Lecture en cours…':!got?failure?'Non lu. '+failure:'Non lu':
+  format.date(got.at,{relative:false})+' · '+format.number(got.matched)+' sur '+format.plural(got.total,'poste')+(failure?' · Relecture échouée. '+failure:'');
  const about=()=>['Modèle, numéro de série, processeur, mémoire, disques, dernier démarrage et version complète de Windows, pour tout le parc.','Une seule lecture du serveur WAPT, uniquement sur ce clic. Aucun poste n’est contacté.',
   got?'Lu le '+told()+'.':'',got?.missing?format.plural(got.missing,'poste')+' sans mesure : « – » dans les colonnes.':'',got?.warnings].filter(Boolean).join('\n');
  function draw(){

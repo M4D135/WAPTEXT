@@ -325,7 +325,7 @@
     // La part d’un site dans les silencieux ne dit rien de ce site : son effectif s’affiche, sans pourcentage.
     const {value,points,hosts,denominator,note,from}=got;Object.assign(base,{value,points,hosts},m==='list-silence'?{raw:true,counts:true}:{},w.type==='number'&&denominator!==undefined?{denominator}:{});
     if(from)base.from=from;
-    base.caption=got.caption||[pct(value,rows.length)+' du périmètre',note,w.type!=='number'&&'par site'].filter(Boolean).join(' · ')
+    base.caption=got.caption||[note,pct(value,rows.length)+' du périmètre',w.type!=='number'&&'par site'].filter(Boolean).join(' · ')
    }
   }else base.missing='Source de widget manquante.';
   if(w.filter!=='all')base.caption=[dash.scopes[w.filter],base.caption].filter(Boolean).join(' · ');

@@ -74,6 +74,43 @@ const scenarios={
   assert(await off.page.locator('#machines .wx-extended').isHidden());assert.equal(await off.page.evaluate(()=>wxEtendu.ask()),false);assert.equal(await calls(off),0);
   assert.equal(await off.page.evaluate(()=>wxBilans.open('agents')),false);assert(await off.page.locator('#machineBilans').isHidden());await off.end()
  },
+ // Ce qui tromperait un technicien : lecture jamais partie, date perdue, zéro à la place d’un inconnu.
+ async confiance(browser){
+  const t=await open(browser),{page}=t,button=page.locator('#machines .wx-extended button'),note=page.locator('#machines .wx-extended small');await lire(t);
+  // Relecture ratée : les mesures restent, leur date aussi.
+  await page.evaluate(()=>wxEtendu.ask());await t.answer('extended',{error:'WAPT a refusé la lecture.',closed:false});
+  assert.match(await note.innerText(),/^12\/10\/2026 08:00 · .* · Relecture échouée\. WAPT a refusé la lecture\.$/);assert(await page.evaluate(()=>wxEtendu.at>0));
+  // Tri : la flèche ne coupe pas le titre d’une colonne étroite.
+  await t.click('#machineLayout');await page.getByRole('button',{name:'Matériel',exact:true}).click();await t.click('#machineLayout');
+  for(const name of ['Mémoire','Âge estimé','N° de série','Dernier démarrage']){
+   await page.getByRole('button',{name:'Trier par '+name,exact:true}).click();
+   assert.deepEqual(await page.locator('#machineTable thead th[data-column] span').evaluateAll(l=>l.filter(n=>n.clientWidth&&n.scrollWidth>n.clientWidth+1).map(n=>n.textContent)),[],name)
+  }
+  // Champ que personne ne donne, ou relevé non lu : « – » dans chaque tranche, jamais 0.
+  const table=()=>page.locator('#bilansDetail tbody tr:not(.tw-space)').evaluateAll(l=>l.map(r=>[...r.children].map(c=>c.textContent.trim())));
+  const blank=async(cuts,site)=>{
+   await analyse(t,'materiel');for(const cut of cuts){await page.locator('#bilans [data-bilan=materiel] select').selectOption(cut);const l=await table();assert.deepEqual([...new Set(l.slice(0,-1).map(r=>r[1]))],['–'],cut);assert.deepEqual([l.at(-1)[0],Number(digits(l.at(-1)[1]))],['Inconnu',900],cut)}
+   await page.locator('#bilans [data-bilan=materiel] select').selectOption('model');assert((await table()).every(r=>r.at(-1)==='–'),'Disque non mesuré : pas « 0 presque plein »');
+   await analyse(t,'redemarrages');assert.deepEqual([...new Set((await table()).map(r=>r.slice(2).join()))],[site])
+  };
+  await lire(t,{...found,rows:found.rows.map(r=>({...r,bios:'',osInstalled:'',boot:'',drives:[],pending:null}))});await blank(['age','disk'],'–,–,–,–');
+  await page.evaluate(()=>wxEtendu.clear());await blank(['age','memory','disk'],'–,–,–,–');
+  // Un redémarrage attendu se compte avec ceux dont personne ne sait rien.
+  await lire(t);assert.equal(Number(digits(await line(page,'redemarrages','Attente de redémarrage inconnue').locator('b').innerText())),hosts.filter(h=>!of(h)?.pending).length);
+  assert.match(await page.locator('#bilans [data-bilan=agents]').innerText(),/tous les agents 2\.6\.1 sont dits à jour/,'Référence sans numéro complet');
+  // Le parc se relit pendant qu’on lit le détail : tri et clavier restent en place.
+  await analyse(t,'materiel');await page.locator('#bilansDetail').getByRole('button',{name:/Trier par Mémoire/}).click();await page.locator('#bilansDetail .tw-holder').focus();await page.keyboard.press('ArrowDown');
+  await page.evaluate(()=>window.dispatchEvent(new Event('wxSitesChanged')));await page.clock.runFor(100);
+  assert.deepEqual(await page.evaluate(()=>[document.querySelector('#bilansDetail th[aria-sort]')?.dataset.column,!!document.activeElement.closest('#bilansDetail .tw')]),['memory',true]);
+  await page.keyboard.press('ArrowDown');await page.keyboard.press('Enter');assert.equal(await t.on(),'Postes');assert.equal(await count(page),180);
+  // Session fermée : la fenêtre de connexion s’ouvre. Annulée, rien n’est parti et le bouton reste utilisable.
+  await page.evaluate(()=>wxEtendu.ask());await t.answer('extended',{closed:true,cause:'session',error:'Session WAPT expirée (HTTP 401).',stale:{stamp:'12/10/2026 08:00:00',reason:'Session WAPT expirée.',open:false,cause:'session'}});
+  const sent=await calls(t);await button.click();await page.locator('#apiDialog[open]').waitFor();await page.keyboard.press('Escape');await page.locator('#apiDialog').waitFor({state:'hidden'});
+  assert.deepEqual([await calls(t),await page.evaluate(()=>wxEtendu.reading),await button.isEnabled()],[sent,false,true]);await t.end();
+  // Écran Analyse coupé : aucun bouton ni entrée qui mène à un refus. Vues coupées : « Analyses » reste.
+  const off=await open(browser,{style:{disabled:['Analyse']}});assert(await off.page.locator('#machineBilans').isHidden());assert.deepEqual(await off.page.evaluate(()=>wxBilans.list()),[]);await off.end();
+  const bare=await open(browser,{style:{disabled:['hostViews','hostFollow']}});assert(await bare.page.locator('#machineBilans').isVisible());await bare.end()
+ },
  // Raccourcis de Postes : même nombre que le calcul fait ici, et rien de coché.
  async listes(browser){
   const t=await open(browser),{page}=t;await lire(t);
@@ -153,7 +190,7 @@ const scenarios={
  async supervision(browser){
   const t=await open(browser),{page}=t;await page.evaluate(()=>show('Supervision'));await page.clock.runFor(300);
   const read=(metric,type='number')=>page.evaluate(([metric,type])=>{const p=wxParc.indicator(metric,wxSource.current().hosts);return p.missing||[p.value,p.points.reduce((n,x)=>n+x.value,0),p.note||p.caption]},[metric,type]);
-  assert.match(await read('list-disque'),/n’a pas été lu/);await lire(t);
+  assert.equal(await read('list-disque'),'Relevé étendu non lu.');await lire(t);
   for(const id of ['disque','memoire','age','demarrage-30j','windowsupdate','agent']){const n=hosts.filter(rules[id]).length,got=await read('list-'+id);assert.deepEqual(got.slice(0,2),[n,n],id);assert.match(got[2],/inconnu/,id)}
   assert.deepEqual((await read('list-support')).slice(0,2),[900,900]);
   await page.locator('#Supervision').getByRole('button',{name:/Personnaliser/}).click();
@@ -162,7 +199,7 @@ const scenarios={
   await t.waiting('SaveSupervision');const [q]=await t.calls('SaveSupervision');await t.answer('SaveSupervision',{supervision:q.supervision});await page.clock.runFor(300);
   await page.locator('#Supervision').getByRole('button',{name:/Terminer/}).click().catch(()=>{});await page.clock.runFor(300);
   const wid=page.locator('.sv-card').filter({hasText:'Disque presque plein'});assert.equal(Number(digits(await wid.locator('.sv-number').innerText())),hosts.filter(rules.disque).length);
-  assert.match(await wid.innerText(),/Relevé étendu/);await t.shot('Supervision-renouvellement');
+  assert.match(await wid.innerText(),/^\D*\d+\s+88 inconnus · /,'Les inconnus se lisent avant la part, qui peut être coupée');assert.match(await wid.innerText(),/Relevé étendu/);await t.shot('Supervision-renouvellement');
   await wid.locator('.sv-go').click();assert.deepEqual([await t.on(),await page.inputValue('#machineQuery'),await count(page),await page.evaluate(()=>wxPostes.checked())],['Postes','disque:[plein]',hosts.filter(rules.disque).length,0]);
   await t.end()
  },
@@ -186,6 +223,6 @@ const scenarios={
  const browser=await chromium.launch({executablePath:process.env.CHROME||undefined,headless:true}),only=process.argv.slice(2);
  try{
   for(const [name,run] of Object.entries(scenarios)){if(only.length&&!only.includes(name))continue;try{await run(browser)}catch(error){error.message=name+' · '+error.message;throw error}}
-  console.log('PASS relevé étendu · lecture sur demande, refus, parc changé, listes prêtes, analyses, supervision, inventaire, tailles')
+  console.log('PASS relevé étendu · lecture sur demande, refus, inconnus, parc changé, listes prêtes, analyses, supervision, inventaire, tailles')
  }finally{await browser.close()}
 })().catch(error=>{console.error(error);process.exit(1)});
