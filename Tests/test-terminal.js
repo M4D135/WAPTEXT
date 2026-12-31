@@ -57,6 +57,9 @@ function bridge(commands){
     case 'help hosts.find':return text('help',find.usage+' · '+find.summary);
     case 'version':return text('version','WAPTEXT '+release);
     case 'hosts.find("name","P*");':return text('hosts.find','PC-0001  ·  VA  ·  Windows 11 Pro');
+    case 'hosts.find("os","*");':return answer({name:'hosts.find',kind:'text',count:2843,total:2843,
+      rows:hosts.slice(0,50).map((h,i)=>({name:h.name,site:h.businessSite,status:i%9?h.status:inert,online:h.reachable,contact:h.contact,uuid:h.uuid,town:''})),
+      text:['2843 / 2843 fiches',...hosts.slice(0,50).map(h=>h.name),'Aperçu de 50 fiches. Utilisez hosts.filter.'].join('\n')});
     case 'hosts.count':return text('hosts.count','2 843 postes dans le relevé WAPT');
     case 'hosts.find("test");':return text('hosts.find',inert);
     case 'hosts.filter("site", "VA");':return answer({name:'hosts.filter',kind:'filter',text:'Site VA',
@@ -147,6 +150,16 @@ function bridge(commands){
   await term.fill('hosts.fin');await term.press('Tab');
   assert.match(await term.inputValue(),/^hosts\.find/);
   await term.press('Escape');assert.equal(await term.inputValue(),'');
+  // Une longue réponse se trie et se filtre. Sa première et sa dernière phrase restent, le code HTML reste du texte.
+  await submit('hosts.find("os","*");');
+  const grid=log.locator('.term-table');
+  assert.deepEqual((await grid.locator('th .tw-sort').allInnerTexts()),['Poste','Site','État','Dernier contact']);
+  assert.match(await log.innerText(),/2843 \/ 2843 fiches[\s\S]*Aperçu de 50 fiches/);
+  assert.equal(await grid.locator('tbody tr').count(),50);
+  await grid.locator('input[type=search]').fill('PC-004');assert.equal(await grid.locator('tbody tr').count(),10);
+  await grid.locator('.tw-sort').first().click();await grid.locator('.tw-sort').first().click();
+  assert.equal(await grid.locator('tbody td').first().innerText(),'PC-0049');
+  await noInjection();await shot('console-tableau');
   assert.equal(await current(),'Console');
   // Tab propose ensuite un champ, une valeur du relevé ou un choix de la syntaxe.
   const tab=async(typed,...values)=>{

@@ -594,7 +594,7 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
 #consoleOutput{flex:1;overflow:auto;min-height:218px;padding:18px 19px;background:linear-gradient(180deg,var(--wx-soft),transparent);font:13px/1.6 var(--term-face);scrollbar-width:thin}
 #consoleOutput pre{background:none;color:var(--ink);border:0;padding:0;margin:3px 0 12px;border-radius:0;max-height:none;overflow:visible;font:inherit;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text}
 #consoleOutput .term-command{font-weight:700;color:var(--teal);margin:0 0 5px}
-#consoleOutput .term-error{color:var(--danger)}
+#consoleOutput .term-error{color:var(--danger)}#consoleOutput .term-table{--tw-height:340px;margin:0 0 12px;font-family:"Segoe UI Variable","Segoe UI",Arial,sans-serif}
 #Console .term-bar{display:flex;gap:10px;align-items:center;padding:11px 14px;background:var(--wx-soft);border-top:1px solid var(--line)}
 #Console .term-prefix{font:700 16px var(--term-face);color:var(--teal)}
 #consoleLine{min-width:0;flex:1;font:14px var(--term-face);height:39px;caret-color:var(--wx-accent)}
@@ -2418,6 +2418,23 @@ const commandView=(()=>{
   while(screen.childElementCount>150)screen.firstElementChild.remove();
   screen.scrollTop=screen.scrollHeight
  }
+ // Une réponse d’au moins dix lignes se trie et se filtre comme les autres listes. Sa phrase de tête et sa phrase de fin restent.
+ // Une réponse dont le texte ne suit pas les lignes garde son texte.
+ const heads={name:'Poste',days:'Jours sans contact',shared:'Champ partagé',value:'Valeur',count:'Postes',error:'Erreurs',upgrade:'Mises à jour',total:'Postes du site',site:'Site',status:'État',
+  os:'Windows',model:'Modèle',agent:'Agent WAPT',online:'Joignable',contact:'Dernier contact',inventory:'Inventaire',audit:'Audit',service:'Service',town:'Commune',place:'Nom du site',ou:'Unité d’organisation',
+  ad:'Site d’après l’annuaire',origin:'Origine du site',issue:'Site à vérifier',fqdn:'Nom complet',uuid:'Identifiant'};
+ const first=new Set(['name','days','shared','value','count','error','upgrade','total','site','status','os','contact']);
+ function answer(out){
+  const list=arr(out.rows).length?arr(out.rows):arr(out.groups),lines=str(out.text).split('\n'),keys=list.length<10?[]:Object.keys(heads).filter(k=>list.some(r=>r[k]!==undefined&&r[k]!==null&&r[k]!==''));
+  if(!keys.length||lines.length<=list.length||screen.childElementCount>140)return write(out.text);
+  write(lines[0]);
+  const when=new Set(['contact','inventory']),raw=(r,k)=>k==='online'?wxFormat.state(r[k],'reach').text:r[k]??'';
+  const {root}=wxTableau.list({label:'Résultat de la commande '+str(out.name),rows:list,columns:keys.map((key,i)=>({key,title:heads[key],pinned:i===0,hidden:!first.has(key),
+   type:list.every(r=>typeof r[key]==='number')?'number':'',value:r=>when.has(key)?wxFormat.instant(r[key])?.time??r[key]:raw(r,key),text:r=>str(raw(r,key)),
+   ...when.has(key)?{extra:70,shown:r=>r[key]?wxFormat.date(r[key],{relative:false}):'',cell:(r,td)=>td.append(wxFormat.dateNode(r[key]))}:
+    key==='status'?{shown:r=>r[key]?wxFormat.state(r[key]).text:'',cell:(r,td)=>td.append(r[key]?wxFormat.stateNode(r[key]):'–')}:{}}))});
+  root.classList.add('term-table');screen.append(root);write(lines.slice(1+list.length).join('\n'));screen.scrollTop=screen.scrollHeight
+ }
  function edit(text){
   input.value=text;completion=null;offer.textContent='';
   input.setSelectionRange(text.length,text.length)
@@ -2538,7 +2555,7 @@ const commandView=(()=>{
    if(!out)continue;
    if(out.kind==='clear')wipe();
    else if(['open','link','filter','report'].includes(out.kind))destination=out;
-   write(out.text)
+   answer(out)
   }
   if(unkept)write(str(unkept),'term-error');
   notice();
