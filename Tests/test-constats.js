@@ -41,10 +41,13 @@ const disk=(size,free)=>at(run({},{extended:{...extended,drives:[{name:'C:',size
 for(const [size,free,state] of [[200,20,'ok'],[100,10,'ok'],[50,9,'warn'],[200,19.9,'warn'],[100,9.9,'warn'],[1000,30,'warn'],[1000,29.9,'bad'],[60,1.9,'bad'],[60,2,'warn']])assert.equal(disk(size,free).state,state,size+'/'+free);
 assert.equal(disk(200,19.9).value,'19,9 Gio libres sur 200 (10 %)');
 
-// Inventaire en retard : seulement si le poste a parlé depuis.
-assert.equal(at(run({inventory:NOW-3*DAY}),'inventory').value,'Contact récent, inventaire vieux de 3 jours');
-assert.equal(at(run({inventory:NOW-3*DAY,contact:NOW-3*DAY}),'inventory').state,'ok');
-assert.equal(at(run({inventory:null}),'inventory').state,'unknown');
+// Inventaire en retard : seulement si le poste a parlé depuis. Ancien, il n’est jamais « vérifié ».
+for(const [inventory,contact,state,value] of [
+ [NOW-3*DAY,NOW-HOUR,'warn','Contact récent, inventaire vieux de 3 jours'],[NOW-3*DAY,NOW-3*DAY,'info','il y a 3 jours'],
+ [NOW-80*DAY,NOW-25*HOUR,'warn','Contact plus récent, inventaire vieux de 80 jours'],[NOW-200*DAY,NOW-200*DAY,'info','il y a 200 jours'],
+ [NOW-DAY,NOW-MIN,'ok','il y a 24 heures'],[NOW-2*DAY,null,'info','il y a 2 jours'],[NOW-2*DAY,NOW+HOUR,'info','il y a 2 jours'],
+ [NOW+9*MIN,NOW-HOUR,'ok','il y a moins d’une heure'],[NOW+DAY,NOW-HOUR,'warn','Date dans le futur'],[null,NOW-HOUR,'unknown','Date inconnue']
+]){const c=at(run({inventory,contact}),'inventory');assert.deepEqual([c.state,c.value,!!c.go],[state,value,['warn','unknown'].includes(state)])}
 
 for(const [code,state,view] of [['ERROR','bad','tracking'],['TO-UPGRADE','warn','tracking'],['to_upgrade','warn','tracking'],['WARNING','warn','tracking'],['RUNNING','info','tracking'],['OK','ok',undefined],['','unknown','tracking'],['BIZARRE','unknown','tracking']]){
  const c=at(run({status:code}),'status');assert.equal(c.state,state,code);assert.equal(c.go?.view,view)
@@ -73,8 +76,10 @@ assert.deepEqual(['updates','disk','boot','directory'].map(k=>[at(unread,k).stat
 assert.deepEqual(unread.findings,[]);
 // Trois états de correctif avant un redémarrage. Un code inconnu ne vaut ni installé ni en attente.
 const counted=updates(freeze([{status:'Installée'},{status:'OK'},{status:'Non installée'},{status:'PENDING'},{status:''},{status:'BIZARRE'},{status:'ERROR'},{status:'DISCARDED'},{}]));
-assert.deepEqual(counted,{pending:2,installed:2,unknown:3,error:1,discarded:1,reboot:null});
-assert.deepEqual(updates([]),{pending:0,installed:0,unknown:0,error:0,discarded:0,reboot:null});
+assert.deepEqual(counted,{total:9,pending:2,installed:2,unknown:3,error:1,discarded:1,reboot:null});
+// Une liste vide ne dit pas « rien en attente » : WAPT n’a rien communiqué.
+const none=at(run({},{updates:{...updates([]),at:NOW-HOUR}}),'updates');
+assert.deepEqual([none.state,none.value,none.at,none.go.view],['unknown','Aucun correctif communiqué par WAPT',NOW-HOUR,'updates']);
 for(const [u,state,value] of [[{pending:0,unknown:1},'unknown','1 état inconnu'],[{pending:0,unknown:0,error:2},'warn','2 en erreur'],[{pending:3,unknown:2,error:1},'warn','3 correctifs en attente, 1 en erreur, 2 états inconnus']])
  assert.deepEqual([at(run({},{updates:u}),'updates').state,at(run({},{updates:u}),'updates').value],[state,value]);
 // Les paquets en erreur sont nommés quand la liste a été lue, même si le relevé du parc dit encore OK.

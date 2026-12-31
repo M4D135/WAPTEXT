@@ -1,6 +1,6 @@
 # WAPTEXT · Prompt de reprise pour Claude Code
 
-État du 30 décembre 2026, cycle 3.5-24. Ce document est la consigne de reprise du projet public. Il se lit depuis la branche `dev/console-3.5` ou le tag de la livraison. Commence par identifier la dernière révision disponible. Si une version plus récente existe, conserve ses acquis et actualise les constats ci-dessous.
+État du 31 décembre 2026, cycle 3.5-25. Ce document est la consigne de reprise du projet public. Il se lit depuis la branche `dev/console-3.5` ou le tag de la livraison. Commence par identifier la dernière révision disponible. Si une version plus récente existe, conserve ses acquis et actualise les constats ci-dessous.
 
 ## Mission
 
@@ -22,7 +22,7 @@ git log -8 --oneline --decorate
 git tag --list 'v3.5-*' --sort=-version:refname
 ~~~
 
-Dans un clone existant, relève d’abord la branche, les changements et les worktrees. Préserve les fichiers non suivis et les travaux d’autres sessions. Vérifie les écarts avec `origin/dev/console-3.5` avant tout raccordement. Si tu es sur `main`, crée un worktree ou utilise la copie active de développement. Ne réinitialise pas un dossier occupé. La branche principale présente le téléchargement au public et conserve les sources historiques **3.4-1**. Le tag `v3.5-23` est le point de comparaison du présent relais.
+Dans un clone existant, relève d’abord la branche, les changements et les worktrees. Préserve les fichiers non suivis et les travaux d’autres sessions. Vérifie les écarts avec `origin/dev/console-3.5` avant tout raccordement. Si tu es sur `main`, crée un worktree ou utilise la copie active de développement. Ne réinitialise pas un dossier occupé. La branche principale présente le téléchargement au public et conserve les sources historiques **3.4-1**. Le tag `v3.5-24` est le point de comparaison du présent relais.
 
 Vérifie la version dans `Rust/Cargo.toml`, la publication et les identifiants de compilation dans [la recette Windows](docs/RECETTE-WINDOWS.md). Un commit de documentation peut suivre le commit binaire testé. Vérifie le diff entre les deux. Les modifications de production, du chargeur, de l’assemblage, des exemples embarqués ou de la distribution imposent une nouvelle construction du candidat.
 
@@ -167,8 +167,8 @@ Le [vérificateur du ZIP](Tests/verifier-portable.py) et la [recette Chromium](T
 
 ~~~sh
 python3 -B Tests/test_verifier_portable.py
-python3 -B Tests/verifier-portable.py ../recette/WAPTEXT-3.5-24-Portable-x64.zip ../recette/SHA256.txt
-python3 -B Tests/recette-navigateur.py --zip ../recette/WAPTEXT-3.5-24-Portable-x64.zip
+python3 -B Tests/verifier-portable.py ../recette/WAPTEXT-3.5-25-Portable-x64.zip ../recette/SHA256.txt
+python3 -B Tests/recette-navigateur.py --zip ../recette/WAPTEXT-3.5-25-Portable-x64.zip
 ~~~
 
 - Le vérificateur de l’archive contrôle la liste fermée de fichiers, les en-têtes x64, les chargeurs, les ressources disponibles et les mesures. Le fichier d’empreinte doit avoir une provenance de confiance. La correspondance avec une somme fournie ne prouve pas à elle seule l’origine du programme. Actualiser le contrôle pour la version suivante en même temps que le manifeste. Ne pas élargir la liste pour faire passer un fichier privé ou inattendu.
@@ -187,6 +187,8 @@ git log -1 --format=%H
 gh workflow run windows.yml --ref dev/console-3.5
 gh run list --workflow windows.yml --branch dev/console-3.5 --limit 5
 ~~~
+
+Pour rejouer seulement quelques tests Rust sous Windows, donner le début de leur nom : `gh workflow run windows.yml --ref dev/console-3.5 -f essais=ops::reel`. Cette exécution dure quelques minutes et ne livre rien.
 
 Faire correspondre le SHA exact de la branche distante et le run qui vient d’être lancé. Remplacer les noms symboliques ci-dessous par les deux identifiants réels. Ne pas confondre une construction avec une recette de bureau lancée sur le même commit.
 

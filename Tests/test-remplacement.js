@@ -83,7 +83,7 @@ const suites={
   assert.equal((await t.step('packages'))[0],'unread');assert.doesNotMatch((await t.step('packages'))[1],/\b0\b|ne manque/);
   await t.lists();
   assert.match(await t.text('#rpDesk'),new RegExp('Ancien poste PC-LAB-0001 .*'+uuid(1)+'.*Nouveau poste PC-LAB-0005 .*'+uuid(5),'i'));
-  let s=await t.step('packages');assert.equal(s[0],'todo');assert.match(s[1],/1 paquet absent du nouveau poste\. Traitez-les un par un\. demo-lecteur · 3\.2-1/);
+  let s=await t.step('packages');assert.equal(s[0],'todo');assert.match(s[1],/1 paquet absent du nouveau poste\. demo-lecteur · 3\.2-1/);
   assert.doesNotMatch(s[1],/pc-lab-0001/,'Le paquet propre à l’ancien poste ne se reporte pas');
   s=await t.step('software');assert.match(s[1],/1 logiciel absent.* VLC media player · 3\.0\.20/);assert.doesNotMatch(s[1],/Mozilla/);
   s=await t.step('move');assert.equal(s[0],'todo');assert.match(s[1],/OU=Postes,OU=Ouest,DC=wxdemo,DC=local/);
@@ -103,10 +103,13 @@ const suites={
   await t.click('#rpLists');
   await t.lists({'5host':{error:'Droits insuffisants.',closed:false},'5software':{uuid:uuid(5),packages:LISTS[5].software,warning:'Liste incomplète.'}});
   s=await t.step('packages');assert.equal(s[0],'todo');assert.match(s[1],/Droits insuffisants/);assert.match(s[1],/demo-lecteur/);
-  assert.match((await t.step('software'))[1],/Une liste est partielle/);assert.match(await t.status(),/Comparaison incomplète · Droits insuffisants/);
+  assert.match((await t.step('software'))[1],/Une liste est vide ou partielle/);assert.match(await t.status(),/Comparaison incomplète · Droits insuffisants/);
   // Une réponse d’un autre poste n’entre jamais dans la comparaison.
   await t.click('#rpLists');await t.lists({'5host':{uuid:uuid(9),packages:lots(['demo-lecteur','9'])}});
   assert.match((await t.step('packages'))[1],/demo-lecteur · 3\.2-1/);
+  // Une liste vide du nouveau poste : tout paraît absent, et l’étape dit que ce n’est qu’un indice.
+  await t.click('#rpLists');await t.lists({'5host':{uuid:uuid(5),packages:[]}});
+  assert.match((await t.step('packages'))[1],/3 paquets absents du nouveau poste\. Traitez-les un par un\. .*n’est qu’un indice/);
   await t.end()
  },
  // Chaque étape ouvre un écran existant, avec le nouveau poste pour cible, et n’envoie rien.
@@ -158,6 +161,11 @@ const suites={
   await t.compare();await t.lists();
   await t.reread({4:{version:'2.7.0'}});
   assert.match((await t.step('packages'))[1],/demo-lecteur/,'Un relevé plus récent garde les listes lues');assert.match(await t.text('#rpGrid'),/2\.7\.0/);
+  // Son UUID apparaît sur une autre fiche : il n’a pas disparu, il est à départager. Rien ne s’ouvre.
+  for(const [at,name] of [[5,'du nouveau poste'],[1,'de l’ancien poste']]){
+   await t.reread({6:{uuid:uuid(at)}});assert.match(await t.text('#rpState'),new RegExp('^UUID '+name+' partagé par plusieurs fiches'));
+   assert.equal(await page.locator('.rp-step button:enabled').count(),0);assert(await page.isDisabled('#rpLists'))
+  }
   // Le nouveau poste sort du relevé : plus aucune étape ne s’ouvre.
   await t.reread({},4);
   assert.match(await t.text('#rpState'),/n’est plus dans le relevé affiché/);
