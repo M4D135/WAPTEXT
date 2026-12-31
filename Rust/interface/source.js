@@ -182,7 +182,8 @@
   if(document.querySelector('dialog[open]'))return 'Une fenêtre attend votre réponse.';
   if($('wxMenu')?.hidden===false)return 'Un menu est ouvert.';
   if(locked())return 'Une opération est en cours.';
-  const read=[...reads.values()].find(r=>r.lane==='annuaire'||r.lane==='wapt'&&r.op!=='hosts'||['DirectoryCard','LiveHardware'].includes(r.action));
+  // Le serveur, le dépôt et la liste des rapports ne dépendent d’aucun relevé.
+  const read=[...reads.values()].find(r=>r.lane==='annuaire'||r.lane==='wapt'&&!['hosts','server','catalog','reports'].includes(r.op)||['DirectoryCard','LiveHardware'].includes(r.action));
   if(read)return 'Lecture en cours · '+read.label+'.';
   // Ne pas changer une liste sous un clic ou une frappe.
   return touched>staged.q.start&&performance.now()-touched<700?'':null
@@ -394,10 +395,13 @@
  }
  function result(response,asked){
   if(response.action==='ApiLogout'){
-   clearSession();notice(response.ok?'Déconnexion de WAPT.':response.error,response.ok?'ok':'error');return
+   // Se déconnecter vide aussi l’historique. Une session expirée le garde, pour comprendre.
+   clearSession();window.wxBar?.forget?.();notice(response.ok?'Déconnexion de WAPT.':response.error,response.ok?'ok':'error');return
   }
   const {q,applying,back}=asked.context,stopping=asked.stopping;
   if(!q)return;
+  // Ces deux opérations sont exclusives. L’historique dit quand même de quoi il parle.
+  asked.label||=q.op==='connect'?'Connexion WAPT':applying?readNames.hosts:'';
   if(running.get(q.key)===q)running.delete(q.key);
   const data=response.data||{},error=response.ok?data.error:(response.error||'Connexion WAPT impossible.');
   // Avec une autre lecture en cours, un message seul ne dirait pas de laquelle il parle.
@@ -432,8 +436,10 @@
   pingHistory(q,'ok',data);
   // Le relevé vaut pour toute la fenêtre, pas pour la seule vue qui l’a demandé.
   if(q.op==='hosts')asked.away=false;
-  if(q.op==='reports'){if(!q.quiet)notice(count(data).toLocaleString('fr-FR')+' rapports dans le répertoire.','ok')}
-  else if(q.op!=='probe')notice(named(data.warning||(q.op==='inventory'?'Dernier inventaire WAPT reçu.':'Lecture terminée · '+count(data).toLocaleString('fr-FR')+' lignes.')),data.warning?'warn':'ok');
+  const n=count(data),total=n.toLocaleString('fr-FR');
+  const told={inventory:'Dernier inventaire WAPT reçu.',server:'Informations du serveur reçues.',hosts:'Relevé du parc affiché · '+total+(n>1?' postes.':' poste.')};
+  if(q.op==='reports'){if(!q.quiet)notice(total+' rapports dans le répertoire.','ok')}
+  else if(q.op!=='probe')notice(named(data.warning||told[q.op==='connect'?'hosts':q.op]||'Lecture terminée · '+total+(n>1?' lignes.':' ligne.')),data.warning?'warn':'ok');
   if(dlg.open)formState();
   if(q.op==='hosts')Object.assign(asked,{page:q.page,label:readNames.hosts,away:q.page!==page});
   for(const done of q.done)done(data)

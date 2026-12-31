@@ -35,6 +35,11 @@
   ['Interface','hints','Aide des écrans','#toggleHint,#subtitle'],
   ['Interface','auto','Actualisation automatique','#autoLabel'],
   ['Interface','context','Menu contextuel des postes','#wxMenu'],
+  // Rust contrôle aussi les deux suivantes et garde alors une seule lecture à la fois.
+  ['Interface','backgroundReads','Lectures en tâche de fond'],
+  ['Interface','parallelReads','Plusieurs lectures en même temps'],
+  ['Interface','statusBar','Barre d’état','#wxBar'],
+  ['Interface','messageLog','Cloche et historique des messages','#barBell,#barPanel,#footerLog'],
   ['Parc','widgets','Widgets de requêtes','#pinAdd,#q-pin,#pins,#widgetReportsLoad','SavePins'],
   ['Parc','editBoard','Personnalisation des tableaux','#sv-edit,#sv-board + button'],
   ['Parc','inspect','Détail des indicateurs','.sv-expand'],

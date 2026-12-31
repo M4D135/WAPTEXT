@@ -1118,7 +1118,7 @@ const icons={
  paste:'M8 5H4V21H20V5H16M8 3H16V7H8ZM8 12H16M8 16H13',
  play:'M6 4L20 12 6 20Z',stop:'M5 5H19V19H5Z',move:'M3 12H21M15 6L21 12 15 18',
  external:'M14 3H21V10M21 3L11 13M10 5H4V20H19V14',
- alert:'M12 3L22 20H2ZM12 9V13M12 16H12.1',history:'M3 4V10H9M3 10A9 9 0 1 1 5 18M12 7V12L16 14',
+ alert:'M12 3L22 20H2ZM12 9V13M12 16H12.1',bell:'M6 10A6 6 0 0 1 18 10V14L20 17H4L6 14ZM10 20A2.2 2.2 0 0 0 14 20',history:'M3 4V10H9M3 10A9 9 0 1 1 5 18M12 7V12L16 14',
  download:'M4 16V20H20V16M12 3V15M7 10L12 15 17 10',upload:'M4 16V20H20V16M12 15V3M7 8L12 3 17 8',
  trash:'M3 6H21M6 6L7 21H17L18 6M9 6V3H15V6M10 10V17M14 10V17',
  shield:'M12 2L21 6Q21 17 12 22Q3 17 3 6ZM8 12L11 15 16 9',
@@ -2804,7 +2804,7 @@ function deliver(action,response,data,asked){
  // Rust a jeté cette lecture avec l’ancienne session ou l’ancien compte.
  if(response.dropped===true||data.dropped===true){
   asked.away=false;asked.context.drop?.(asked);
-  notice(asked.label+' · '+(response.error||data.error||'Lecture abandonnée.'));return
+  notice([asked.label,response.error||data.error||'Lecture abandonnée.'].filter(Boolean).join(' · '));return
  }
  // La ligne d’accès appartient à la page affichée, pas à celle de la demande.
  if(!asked.away)window.wxAccess?.result(action,response);
@@ -2835,7 +2835,7 @@ function deliver(action,response,data,asked){
    if(action==='Convert')updateList();
    notice(reason,asked.lane&&asked.stopping?'warn':'error');return
   }
-  notice(data.message||'Opération terminée.','ok');
+  if(!['Init','ResetLaps'].includes(action))notice(data.message||'Opération terminée.','ok');
   switch(action){
    case 'Init':
     window.wxPortableSave=data.portableSave===true;
