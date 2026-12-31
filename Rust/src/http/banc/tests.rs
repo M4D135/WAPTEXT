@@ -208,6 +208,7 @@ fn les_colonnes_les_filtres_et_les_limites_suivent_le_serveur() {
 #[test]
 fn les_lectures_de_tout_le_parc_suivent_le_serveur() {
     let banc = installer(60);
+    banc.etat().postes[9].fiche["wapt_status"]["pending_reboot_reasons"] = json!(["Windows Update"]);
     let c = connecter("pilote");
     let tout = lire(&c, json!({"op":"fleetRead"})).unwrap();
     // Quatre fiches sans identité sûre et deux postes jamais inventoriés manquent.

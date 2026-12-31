@@ -147,7 +147,7 @@ const go=async t=>{await t.page.evaluate(()=>show('Applications'));await settle(
   }await t.end();
 
   // --- 3. Un correctif : seule la réponse de WAPT dit « manquant ».
-  const updates=[{kb:'KB5062553',titles:['Mise à jour cumulative 2026-12'],product:'Windows 11',severity:'Critique'},{kb:'KB5000001',titles:['Outil de suppression'],product:'Windows 11',severity:''}];
+  const updates=[{kb:'KB5062553',titles:['Mise à jour cumulative 2026-12'],product:'Windows 11',severity:'Critical'},{kb:'KB5000001',titles:['Outil de suppression'],product:'Windows 11',severity:''}];
   const line2=(n,status)=>({uuid:uuid(n),kb:'KB5062553',title:'Mise à jour cumulative 2026-12',status,date:status==='OK'?'2026-12-12T09:00:00':''});
   t=await start(browser,{hosts,page:'Applications'});{const {page}=t;
    await pressed(t,'updates');await page.fill('#lgUpdate','cumulative');await page.click('#lgUpdateFind');
@@ -155,7 +155,7 @@ const go=async t=>{await t.page.evaluate(()=>show('Applications'));await settle(
    await t.answer('fleetUpdate',{kb:'KB5062553',known:true,rows:[...ids(1,20).map((_,i)=>line2(i+1,'OK')),line2(21,'MISSING'),line2(22,'MISSING'),line2(23,'PENDING_REBOOT'),line2(24,'BIDULE')],stray:0,truncated:false});await settle(t);
    assert.equal((await t.calls('fleetUpdate'))[0].arg,'KB5062553');
    assert.equal(await t.text('#lgUpdateActions'),'Installé · 20 Manquant · 2 Redémarrage attendu · 1 État non reconnu · 1 Non cité · 16 Inconnu · 8 Exporter les postes');
-   assert.match(await t.text('#lgUpdateNote'),/1 analyse de plus de 30 jours/);await t.shot('app-correctif');
+   assert.match(await t.text('#lgUpdateNote'),/1 analyse de plus de 30 jours/);assert.equal((await grid(t,'updates'))[0][3],'Critique','Gravité en français');await t.shot('app-correctif');
    // L’export garde les 48 fiches, même les trois dont l’identité est douteuse.
    await page.click('#lgUpdateExport');const file=(await t.calls('ExportTable')).at(-1);await t.answer('ExportTable',{message:'Fichier enregistré.'});assert.deepEqual([file.rows.length,file.rows.filter(r=>r[2]==='Inconnu').length],[48,8]);
    await page.click('#lgUpdateActions [data-state=missing]');await settle(t);assert.deepEqual((await scope(t)).shown,['PC-DEMO-021','PC-DEMO-022']);

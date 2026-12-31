@@ -238,7 +238,7 @@ fn poste(i: usize, n: usize, depot: &[Value], maintenant: OffsetDateTime) -> Pos
     });
     // Un agent ancien n’envoie pas ce champ. Une liste vide dit « aucun redémarrage ».
     if !ancien {
-        fiche["wapt_status"]["pending_reboot_reasons"] = if tous(10) { json!(["Windows Update"]) } else { json!([]) };
+        fiche["wapt_status"]["pending_reboot_reasons"] = json!([]);
     }
     fiche["host_capabilities"] = json!({"wapt_edition":"enterprise","architecture":"x64","wapt_version":fiche["wapt_version"]});
     fiche["waptwua_status"] = json!({"status":if tous(5){"PENDING_UPDATES"}else{"OK"},"last_scan_date":quand(vu-Duration::days(1)),"last_scan_duration":41,"last_error":""});
