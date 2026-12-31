@@ -190,11 +190,11 @@ async function visiter(o){
   for(const c of await f.locator('input[type=checkbox]').all())if(await c.isVisible())await c.check();
   if(await champ.count()&&await champ.first().isVisible()){
    const attendu=await page.evaluate(id=>{
-    const f=document.getElementById(id);
-    return id==='confirmDialog'?f.querySelector('#confirmGroupId').textContent:id==='imaging-confirm'?f.querySelector('code').textContent:
-     id==='perm-confirm'?f.innerText.match(/compte « (.*?) »/)?.[1]:f.innerText.match(/cibles? ?(?:.*)$/m)&&(f.querySelector('summary')?.textContent.match(/\d[\d\u202f\u00a0 ]*/)||[''])[0].replace(/\D/g,'')
+    const f=document.getElementById(id),code={confirmDialog:'#confirmGroupId','imaging-confirm':'code','perm-confirm':'.field code'}[id];
+    // Un envoi demande le nombre de postes. Son résumé ne chiffre pas une cible seule.
+    return code?f.querySelector(code).textContent:((f.querySelector('summary')?.textContent||'').match(/\d[\d\s]*/)||['1'])[0].replace(/\D/g,'')
    },id);
-   await champ.first().fill(attendu||'')
+   await champ.first().fill(attendu)
   }
   accord=pas;await page.locator(ACCORDS[id]).click()
  }
@@ -246,6 +246,20 @@ async function visiter(o){
    await s.apres(()=>bouton.click());
    if(await s.op('directoryEdit').count())await (await s.montrer(s.op('directoryEdit'))).click()
   },
+  // Un droit d’un autre compte WAPT, jusqu’à la question.
+  async droits(){
+   dire('élan : changer un droit WAPT');
+   await aller('acl');await cliquer('#perm-load');
+   const comptes=page.locator('#perm-accounts button');await comptes.nth(de.entier(await comptes.count())).click();
+   const choix=page.locator('#perm-detail select'),nombre=await choix.count();if(!nombre)return;
+   await choix.nth(de.entier(nombre)).selectOption(de.parmi(['allow','deny']));await cliquer('#perm-preview')
+  },
+  // Une réinstallation WADS de la sélection, jusqu’à la question.
+  async reinstaller(){
+   await ELANS.cocher();dire('élan : préparer une réinstallation');
+   await cliquer('#machineWads');await cliquer('#imaging-load');
+   await page.locator('#imaging-config').selectOption({index:1});await cliquer(de.chance(.7)?'#imaging-schedule':'#imaging-cancel')
+  },
   // La lecture seule bloque la suite. Le technicien la quitte par la même question.
   async ecrire(){
    if(!await page.evaluate(()=>wxGarde.readOnly()))return ELANS.envoyer();
@@ -260,7 +274,7 @@ async function visiter(o){
   if(ACCORDS[vue.dessus]&&de.chance(.5)){dire('approbation dans #'+vue.dessus);return approuver(vue.dessus)}
   if(seule&&de.chance(.12)||!seule&&de.chance(.03)){dire('Échap');return page.keyboard.press('Escape')}
   if(!seule){
-   if(de.chance(.07))return ELANS[de.parmi(['cocher','envoyer','envoyer','fiche','annuaire','corriger','corriger','ecrire'])]();
+   if(de.chance(.07))return ELANS[de.parmi(['cocher','envoyer','envoyer','fiche','annuaire','corriger','corriger','droits','reinstaller','ecrire'])]();
    if(de.chance(.06)){const ecran=de.pese(ECRANS,e=>vus.has(e)?1:4);dire('menu vers '+ecran);return aller(ecran)}
    if(de.chance(.03)){const panne=de.parmi(PANNES);dire('panne du serveur '+JSON.stringify(panne));return wapt('panne',panne)}
    if(de.chance(.03)){const etape=de.parmi(['demarrer','finir','finir','echouer','annuler']);dire('tâches des postes : '+etape);return wapt('taches',{etape})}
