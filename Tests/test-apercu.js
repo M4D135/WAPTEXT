@@ -32,12 +32,19 @@ const scenarios={
   await t.answer('hosts',{ready:true,count:2844,stamp:'31/12/2026 09:30:00'});await t.apply(2844);
   await page.waitForFunction(()=>/Windows 11 relu/.test(document.getElementById('machineAside').textContent));
   assert.equal(await title(page),'AAP000081');assert.match(await t.text('#machineAside .pa-foot small'),/Relevé du 31\/12\/2026 09:30:00\. Rien n’est relu ici\./);
+  // Le curseur retrouve son poste dans le nouveau relevé : les flèches continuent de là.
+  assert.equal(await active(page),'AAP000081');for(const [key,name] of [['ArrowDown','AAP000121'],['ArrowUp','AAP000081']]){await page.keyboard.press(key);assert.equal(await title(page),name)}
   // Échap ferme et rend la ligne. Le raccourci vaut depuis le volet comme depuis le tableau.
   await page.focus('#machineAside .pa-body');await page.keyboard.press('Escape');assert(await aside.isHidden());assert.equal(await active(page),'AAP000081');
   await page.keyboard.press('ArrowRight');await aside.waitFor();await page.keyboard.press('ArrowLeft');assert(await aside.isHidden(),'Flèche gauche referme');
   // Entrée ouvre la fiche complète.
   await page.keyboard.press('ArrowRight');await page.keyboard.press('Enter');assert.equal(await t.on(),'Accueil');assert.equal(await page.inputValue('#target'),'aap000081.exemple.invalid');
-  await t.end()
+  // Un UUID partagé ne désigne personne : si l’un des deux postes disparaît, l’aperçu ne passe pas à l’autre en silence.
+  const twin=hosts.find((h,i)=>i%997===200),other=hosts.find(h=>h.uuid===twin.uuid&&h!==twin);assert(other);await page.evaluate(()=>show('Postes'));
+  await only(page,'nom:'+twin.name);await page.focus('#machineQuery');await page.keyboard.press('ArrowDown');assert.equal(await title(page),twin.name);await page.fill('#machineQuery','');
+  await page.evaluate(name=>{const park=natif.park;natif.park=()=>{const p=park();p.hosts=p.hosts.filter(h=>h.name!==name);return p}},twin.name);
+  await page.evaluate(()=>document.getElementById('machineRefresh').click());await t.answer('hosts',{ready:true,count:2843,stamp:'31/12/2026 10:00:00'});await t.apply();await page.waitForFunction(()=>wxSource.current().hosts.length===2843);
+  assert.equal(await title(page),'Aperçu du poste');await t.end()
  },
 
  // La souris : la ligne montre, le nom et le double-clic ouvrent. Volet fermé, la ligne ouvre comme avant.
@@ -102,6 +109,26 @@ const scenarios={
   // Coupée, elle disparaît avec son bouton, son raccourci et sa place.
   await b.evaluate(()=>dispatchEvent(new CustomEvent('wxPrefs',{detail:{disabled:['hostPreview']}})));await b.locator('#machineAside').waitFor({state:'hidden'});assert(await b.locator('#machinePeek').isHidden());
   await b.focus('#machineHolder');await b.keyboard.press('ArrowDown');await b.keyboard.press('ArrowRight');assert(await b.locator('#machineAside').isHidden());await again.end()
+ },
+
+ // Le volet ouvre le menu du clic droit pour le poste qu’il montre. Rien ne quitte la liste, ni la souris ni le clavier.
+ async outils(browser){
+  const t=await start(browser,{hosts:hosts.slice(0,200),page:'Postes',viewport:view}),{page}=t,menu=page.locator('#wxMenu'),orders=()=>menu.locator('[data-command]').evaluateAll(l=>l.map(b=>b.dataset.command));
+  const row=page.locator('#machineTable tbody tr.cx-host',{hasText:'AAP000041'}),tools=page.getByRole('button',{name:'Outils de AAP000041'});
+  await row.click({button:'right'});const usual=await orders();assert(usual.length>10);await page.keyboard.press('Escape');
+  // Un geste choisi au clavier rend la main à la ligne : les flèches continuent d’où l’on était.
+  // La page est inerte le temps de la copie : le curseur revient avec la réponse.
+  const back=()=>page.waitForFunction(()=>!locked()&&document.activeElement!==document.body);
+  await row.focus();await page.keyboard.press('Shift+F10');await menu.locator('[data-command=copy]').focus();await page.keyboard.press('Enter');
+  await back();assert.equal(await active(page),'AAP000041');await page.keyboard.press('ArrowRight');assert.equal(await title(page),'AAP000041');
+  await tools.click();assert.deepEqual(await orders(),usual);assert.match(await menu.innerText(),/^aap000041\.exemple\.invalid/);
+  const at=await menu.boundingBox();assert(at.x>=0&&at.x+at.width<=view.width&&at.y>=0&&at.y+at.height<=view.height);
+  // Échap ferme le menu seul, le bouton garde la main. Le geste vise le poste montré.
+  await page.keyboard.press('Escape');assert(await menu.isHidden());assert.equal(await title(page),'AAP000041');assert.equal(await active(page),'machineAsideTools');
+  await page.keyboard.press('Enter');await menu.locator('[data-command=copy]').click();await back();assert.equal((await t.calls('Copy')).at(-1).text,'aap000041.exemple.invalid');assert.equal(await active(page),'machineAsideTools');
+  assert.equal(await t.on(),'Postes');assert.equal(await page.getAttribute('#machineSelected','data-count'),'0');
+  await t.click('#machineAsideReference');assert.equal((await t.calls('Copy')).at(-1).text,await page.evaluate(()=>wxReference.text(wxSource.current().hosts.find(h=>h.name==='AAP000041'))));
+  await page.evaluate(()=>dispatchEvent(new CustomEvent('wxPrefs',{detail:{disabled:['context']}})));assert.equal(await tools.count(),0);assert(await page.locator('#machineAsideOpen').isVisible());await t.end()
  },
 
  // « Nom · UUID · Site AA ». Un identifiant absent ou partagé ne se présente jamais comme sûr.

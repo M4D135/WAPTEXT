@@ -132,7 +132,8 @@ const contrast=()=>{
    }));
    await t.end()
   }
-  assert(rows[0].height>rows[1].height&&rows[1].height>rows[2].height&&rows[2].height>=20,JSON.stringify(rows));
+  // Un écart de moins de trois pixels ne se voit pas et dépend du système : une case garde alors sa marge.
+  assert(rows[0].height-rows[1].height>=3&&rows[1].height-rows[2].height>=3&&rows[2].height>=20,JSON.stringify(rows));
   for(const key of ['font','state'])assert.equal(new Set(rows.map(r=>r[key])).size,1,key);
   assert.deepEqual(rows.flatMap(r=>r.small),[]);
 

@@ -8,6 +8,7 @@
  const signs=['>=','<=','>','<','='];
  const quantity=new Intl.NumberFormat('fr-FR',{maximumFractionDigits:2});
  const natural=new Intl.Collator('fr',{numeric:true,sensitivity:'base'}).compare;
+ // need : ce qui manque au relevé pour répondre. Vide, c’est la recherche qui est mal écrite.
  const fail=(text,need='')=>({error:text,need});
  const missing='Ajoutez une valeur après le nom du champ.';
  const pad=n=>String(n).padStart(2,'0');
@@ -171,13 +172,11 @@
    const mark=/^\[(.+)\]$/.exec(value)?.[1];
    if(mark){
     if(mark==='absent'||mark==='present'){
-     // Une colonne vide pour tout le parc n’a pas été transmise : personne ne peut y manquer.
-     if(f.known&&!f.known())return fail('Ce relevé ne contient aucune valeur pour « '+f.title+' ». On ne peut pas dire à qui elle manque.');
      const lack=mark==='absent';
      return {op:mark,value:'',detail:lack?'non renseigné':'renseigné',test:r=>empty(f,r)===lack}
     }
     const own=f.marks?.[mark];
-    if(own){const why=own.missing?.();return why?fail(why):{op:'mark',value:mark,detail:own.title instanceof Function?own.title():own.title,test:own.test}}
+    if(own){const why=own.missing?.();return why?fail(why,'data'):{op:'mark',value:mark,detail:own.title instanceof Function?own.title():own.title,test:own.test}}
     const known=['absent','present',...Object.keys(f.marks||{})].map(m=>f.name+':['+m+']');
     return fail('Valeur inconnue. Possibles : '+known.join(', ')+'.')
    }
@@ -238,7 +237,9 @@
    const base={exclude,source,start:chunk.start,end:chunk.end,key:f?.key||''};
    if(f){
     const why=f.missing?.();
-    if(why)return fail(why,f.need);
+    if(why)return fail(why,f.need||'data');
+    // Une colonne vide pour tout le parc n’a pas été transmise. « Aucun poste » et « tous sauf » mentiraient autant.
+    if(f.known&&!f.known())return fail('Ce relevé ne contient aucune valeur pour « '+f.title+' ». On ne peut rien en conclure.','data');
     const list=choices(chars.slice(colon+1));
     if(!list.length)return fail(missing);
     const parts=[];
@@ -291,18 +292,20 @@
   }
   // Les espaces d’une expression entre guillemets font partie de la recherche.
   function tidyOutside(s){return s.split('"').map((part,i)=>i%2?part:part.replace(/\s+/g,' ')).join('"').trim()}
+  // Des guillemets restés ouverts avaleraient le critère qu’on ajoute derrière eux.
+  const mend=query=>{const source=String(query??'');return split(source).error?source+'"':source};
   const same=(a,b)=>a.key===b.key&&a.exclude===b.exclude&&a.title===b.title&&fold(a.detail)===fold(b.detail)&&String(a.names)===String(b.names);
   function add(query,fragment){
-   const now=read(query),extra=read(fragment);
+   const extra=read(fragment);
    if(extra.error||!extra.conditions.length)return String(query??'');
-   const fresh=now.error?extra.conditions:extra.conditions.filter(c=>!now.conditions.some(o=>same(o,c)));
-   return [tidyOutside(String(query??'')),...fresh.map(c=>c.source)].filter(Boolean).join(' ')
+   const whole=mend(query),now=read(whole),fresh=now.error?extra.conditions:extra.conditions.filter(c=>!now.conditions.some(o=>same(o,c)));
+   return [tidyOutside(whole),...fresh.map(c=>c.source)].filter(Boolean).join(' ')
   }
   // Un clic sur un autre site remplace le site, il ne cumule pas deux sites impossibles.
   function replace(query,key,fragment){
-   let left=String(query??'');
    // Un critère illisible ne prend pas la place de celui qu’il devait remplacer.
-   if(read(fragment).error)return left;
+   if(read(fragment).error)return String(query??'');
+   let left=mend(query);
    for(const c of read(left).conditions.filter(c=>c.key===key).reverse())left=without(left,c.start);
    return add(left,fragment)
   }
@@ -327,7 +330,7 @@
    });
    return join==='or'?f.name+':'+atoms.map(a=>(a.not?'!':'')+a.body).join('|'):atoms.map(a=>(a.not?'-':'')+f.name+':'+a.body).join(' ')
   }
-  return Object.freeze({read,matcher,sift,effects,without,add,replace,write,compose})
+  return Object.freeze({read,matcher,sift,effects,without,mend,add,replace,write,compose})
  }
  window.wxRecherche=Object.freeze({create,fold,ipv4,addresses})
 })();

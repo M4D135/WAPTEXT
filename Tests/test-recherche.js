@@ -151,7 +151,11 @@ assert.equal(engine.add('site:AA','-site:AA'),'site:AA -site:AA');
 assert.equal(engine.add('A|B|C|D|E','A|B|C|D|F'),'A|B|C|D|E A|B|C|D|F','deux listes au même résumé restent deux listes');
 assert.equal(engine.add('site:AA','site:'),'site:AA');
 assert.equal(engine.add('pc site:AA','site:aa statut:erreur'),'pc site:AA statut:erreur');
-assert.equal(engine.add('os:"x','site:AA'),'os:"x site:AA','une saisie inachevée n’est pas perdue');
+// Une saisie inachevée n’est pas perdue, et le critère choisi au menu n’entre pas dans ses guillemets.
+assert.equal(engine.add('os:"x','site:AA'),'os:"x" site:AA');
+assert.equal(engine.replace('site:BB os:"windows 1','site','site:AA'),'os:"windows 1" site:AA');
+assert.equal(engine.mend('os:"windows 1'),'os:"windows 1"');
+assert.equal(engine.mend('pc "deux mots"'),'pc "deux mots"');
 assert.equal(engine.replace('site:AA -site:BB pc','site','site:CC'),'pc site:CC');
 assert.equal(engine.replace('site:AA pc','site',''),'pc');
 assert.equal(engine.replace('site:AA pc','site','site:'),'site:AA pc','un critère illisible ne retire pas l’ancien');
@@ -186,10 +190,11 @@ for(const [q,expected] of [['os:<2.6.10','1'],['os:>2.6.2','23'],['os:>=2.6.10',
 // Un point d’exclamation n’écarte qu’une des valeurs d’un critère.
 assert.equal(names('os:!windows|2.7',[...agents,row('PC-5',{os:'windows'})]),'1234');
 assert.equal(one('site:!AA|BB').detail,'sauf AA ou BB');
-// Une colonne vide pour tout le parc n’a pas été transmise. Personne ne peut y manquer.
+// Une colonne vide pour tout le parc n’a pas été transmise : ni « aucun poste », ni « tous sauf », ni « à qui elle manque ».
 const partial=create({fields:[{key:'os',name:'os',title:'Système',value:r=>fold(r.os),known:()=>false},
  {key:'boot',name:'demarrage',title:'Démarrage',value:()=>null,missing:()=>'Relevé étendu non lu.',need:'extended'}],words:()=>'',names:()=>[],now:()=>NOW});
-for(const q of ['os:[absent]','os:[present]','-os:[absent]'])assert.match(partial.read(q).error,/On ne peut pas dire à qui elle manque/,q);
+for(const q of ['os:[absent]','os:[present]','-os:[absent]','os:windows','-os:windows','os:!windows','os:=windows','os:<2.6','os:*10','pc os:windows'])
+ assert.deepEqual(partial.read(q),{conditions:[],error:'Ce relevé ne contient aucune valeur pour « Système ». On ne peut rien en conclure.',need:'data'},q);
 assert.deepEqual(partial.read('demarrage:>30j'),{conditions:[],error:'Relevé étendu non lu.',need:'extended'});
 // Beaucoup de valeurs : même réponse que les mêmes critères séparés.
 const many=Array.from({length:40},(_,i)=>'S'+i),towns=many.map((site,i)=>row('PC-'+i,{site}));
