@@ -81,7 +81,11 @@ pub(super) fn inventory(out: &mut String, row: &Value) {
             let _ = write!(
                 out,
                 r#"<tr><th scope="row"><code>{attribute}</code></th><td>{label}</td><td>{}</td><td>Lecture</td></tr>"#,
-                e(value)
+                if matches!(source, "id" | "dn" | "account" | "upn" | "dns" | "os") {
+                    e(value)
+                } else {
+                    crate::formats::text(value)
+                }
             );
         }
     }
@@ -112,7 +116,7 @@ pub(super) fn inventory(out: &mut String, row: &Value) {
             out,
             r#"<tr><th scope="row"><code>{attr}</code></th><td>{label}</td><td>{}</td><td>{limit}</td></tr>"#,
             if value.is_empty() {
-                "—".to_owned()
+                "–".to_owned()
             } else {
                 e(value)
             }

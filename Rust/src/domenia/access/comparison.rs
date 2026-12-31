@@ -64,7 +64,7 @@ impl<'a> Side<'a> {
             out,
             r#"<div><strong>{side} · {}</strong><br><small>{} · {status} · {} groupes vérifiés · {} lectures · {} cycles{principal}</small></div>"#,
             e(field(read, "dn")),
-            e(field(read, "when")),
+            crate::formats::text(field(read, "when")),
             self.links.by_id.len(),
             read["reads"].as_u64().unwrap_or(0),
             read["cycles"].as_u64().unwrap_or(0)

@@ -3,6 +3,7 @@
 //! Une préférence de graphique n’embarque jamais de résultats de rapport.
 mod supervision;
 mod tables;
+mod vues;
 use serde_json::{json, Value};
 pub(crate) use supervision::{
     check_supervision, export_supervision, newer_supervision, save_supervision, supervision,
@@ -569,6 +570,7 @@ fn decode(entry: Entry, text: Option<String>) -> Result<Vec<Value>, String> {
     let value: Value = serde_json::from_str(&text).map_err(|_| CORRUPT)?;
     match entry {
         Entry::Pins => pin_list(&value["pins"], None).map_err(|_| CORRUPT.into()),
+        Entry::Views if vues::inherited(&value) => Ok(crate::master::views()),
         Entry::Views => view_list(&value["views"]),
         #[cfg(any(windows, test))]
         Entry::Generator | Entry::Keep => Err(CORRUPT.into()),
@@ -673,7 +675,12 @@ fn style(current: &Value, patch: &Value) -> Data {
     }
     Ok(out)
 }
-fn appearance() -> Value {
+/// Taille du texte en pour cent, si elle fait partie des choix proposés.
+#[cfg(any(windows, test))]
+pub(crate) fn text_size(value: &Value) -> Option<u64> {
+    value.as_u64().filter(|_| tables::comfort("text", value))
+}
+pub(crate) fn appearance() -> Value {
     let default = crate::master::appearance();
     if crate::master::writable() {
         return default;
@@ -685,8 +692,8 @@ fn appearance() -> Value {
         .and_then(|v| style(&default, &v).ok())
         .unwrap_or(default)
 }
-/// La 3.5-24 refuse toute option inconnue. Au repos, la lecture seule, le masquage
-/// et la palette ne s’écrivent donc pas, sauf pour contredire le modèle.
+/// La 3.5-24 refuse toute option inconnue. Au repos, la lecture seule, le masquage, la palette et le confort
+/// de lecture ne s’écrivent donc pas, sauf pour contredire le modèle.
 pub(crate) fn settle(model: &Value, style: &mut Value) {
     let Some(map) = style.as_object_mut() else {
         return;
@@ -695,6 +702,9 @@ pub(crate) fn settle(model: &Value, style: &mut Value) {
         ("readOnly", json!(false)),
         ("mask", json!(0)),
         ("palette", json!("standard")),
+        ("density", json!("comfort")),
+        ("text", json!(100)),
+        ("contrast", json!("normal")),
     ] {
         if map.get(key) == Some(&rest) && model.get(key).is_none_or(|v| *v == rest) {
             map.remove(key);
@@ -786,7 +796,13 @@ fn lecture_seule_et_delai_ont_des_valeurs_fermees() {
         settle(&model, &mut value);
         assert_eq!(value, kept, "{model}");
     }
-    let active = json!({"theme":"light","pane":"none","readOnly":true,"mask":5,"palette":"distinct"});
+    let mut comfort = json!({"pane":"none","density":"comfort","text":100,"contrast":"normal"});
+    let origin = comfort.clone();
+    settle(&json!({"density":"dense","text":130,"contrast":"high"}), &mut comfort);
+    assert_eq!(comfort, origin);
+    settle(&json!({"text":100}), &mut comfort);
+    assert_eq!(comfort, json!({"pane":"none"}));
+    let active = json!({"theme":"light","pane":"none","readOnly":true,"mask":5,"palette":"distinct","density":"dense","text":115,"contrast":"high"});
     let mut value = active.clone();
     settle(&Value::Null, &mut value);
     assert_eq!(value, active);
@@ -846,6 +862,7 @@ pub fn init() -> Value {
             "pins": [],
             "portablePins": portable_pins(),
             "views": crate::master::views(),
+            "hostViews": vues::load(),
             "style": crate::master::appearance(),
             "portableSave": true,
         });
@@ -855,7 +872,7 @@ pub fn init() -> Value {
             .and_then(|s| decode(entry, s))
             .unwrap_or_default()
     };
-    json!({"pins":read(Entry::Pins),"portablePins":portable_pins(),"views":read(Entry::Views),"style":appearance(),"portableSave":false})
+    json!({"pins":read(Entry::Pins),"portablePins":portable_pins(),"views":read(Entry::Views),"hostViews":vues::load(),"style":appearance(),"portableSave":false})
 }
 
 pub fn save_pins(v: &Value, identity_value: &Value) -> Data {
@@ -900,14 +917,10 @@ pub fn save_pins(v: &Value, identity_value: &Value) -> Data {
     Ok(result)
 }
 
-/// Une version plus récente range d’autres vues à côté de ces filtres. Elles y restent.
-fn beside(old: Option<&str>, views: &Value) -> Value {
-    let read = old.and_then(|s| serde_json::from_str::<Value>(s).ok());
-    let mut kept = read.filter(Value::is_object).unwrap_or_else(|| json!({}));
-    kept["views"] = views.clone();
-    kept
-}
 pub fn save_views(v: &Value) -> Data {
+    if let Some(change) = v.get("postes") {
+        return vues::save(change);
+    }
     let views = view_list(&v["views"])?;
     if crate::master::portable_for_save()? {
         if !views.iter().all(crate::settings::is_portable_view) {
@@ -922,7 +935,7 @@ pub fn save_views(v: &Value) -> Data {
         }));
     }
     let _guard = storage::lock(Entry::Views)?;
-    let text = beside(storage::read(Entry::Views)?.as_deref(), &json!(views));
+    let text = vues::beside(storage::read(Entry::Views)?.as_deref(), &json!(views));
     storage::write(Entry::Views, &text.to_string())?;
     Ok(json!({"views":views,"message":"Filtres enregistrés dans le profil Windows."}))
 }
@@ -1085,7 +1098,7 @@ pub(crate) fn replace_display(
         changes.push((0, checked["style"].to_string()))
     }
     if fresh["views"] != checked["views"] {
-        changes.push((1, beside(Some(&old[1]), &checked["views"]).to_string()))
+        changes.push((1, vues::beside(Some(&old[1]), &checked["views"]).to_string()))
     }
     if fresh["pins"] != checked["pins"] {
         let pair = identity(owner.ok_or(INVALID_PROFILE)?)?;
@@ -1349,18 +1362,6 @@ pub(crate) fn memory_sites(data: &Value) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[test]
-    fn des_vues_d_une_version_plus_recente_restent_a_cote_des_filtres() {
-        let old = json!({"views":[{"title":"A"}],"postes":[{"name":"Erreurs"}],"last":{"name":"Erreurs"}});
-        let next = beside(Some(&old.to_string()), &json!([]));
-        assert_eq!(next, json!({"views":[],"postes":old["postes"],"last":old["last"]}));
-        for unreadable in [None, Some(""), Some("["), Some("[1]")] {
-            assert_eq!(beside(unreadable, &json!([])), json!({"views":[]}));
-        }
-        // Les filtres se relisent sans tenir compte de ce qui les accompagne.
-        let text = json!({"views":[],"postes":[{"name":"Erreurs"}]}).to_string();
-        assert!(decode(Entry::Views, Some(text)).unwrap().is_empty());
-    }
     const SERVER: &str = "https://wapt.example.invalid:8443";
     const USER: &str = r"DOM\tech";
     const OWNER: (&str, &str) = (SERVER, USER);

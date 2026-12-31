@@ -593,7 +593,7 @@ impl State {
         if let Some(cause) = obstacle("directoryEdit", row).filter(|_| row["kind"] != "group") {
             let _ = write!(
                 out,
-                r#"<p class="ws-alert">Corrections indisponibles sur cette fiche. {cause}</p>"#
+                r#"<p class="ws-alert ad-closed">Corrections indisponibles sur cette fiche. {cause}</p>"#
             );
             return;
         }

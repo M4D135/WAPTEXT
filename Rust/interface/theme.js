@@ -24,7 +24,8 @@
   --wx-card:var(--surface);background:var(--wx-bg);color:var(--ink);scrollbar-color:#46617f var(--wx-soft)
  }
  #wxTheme{border-color:var(--line);background:var(--surface);color:var(--secondary);border-radius:11px;width:36px;height:36px;padding:0;flex:none}
- #wxTheme svg{width:18px;height:18px;stroke-width:1.9}
+ #wxTheme svg{width:18px;height:18px;stroke-width:1.9}#wxTheme span{display:none}
+ @media(min-width:1500px){#wxTheme{width:auto;padding:0 12px;gap:8px;font-size:12px}#wxTheme span{display:inline}}
  #wxTheme:hover:not(:disabled),#wxTheme[aria-expanded=true]{background:var(--wx-hover);color:var(--wx-accent);border-color:var(--wx-accent)}
  #wxThemeMenu{position:fixed;z-index:1000;width:min(238px,calc(100vw - 20px));max-height:calc(100vh - 80px);overflow:auto;
   border:1px solid var(--line);background:var(--wx-raised);color:var(--ink);box-shadow:var(--wx-popup-shadow);padding:7px;
@@ -209,7 +210,8 @@
    transition=setTimeout(()=>html.classList.remove('wx-switching'),200)
   }
   mode=next;html.dataset.theme=resolved;html.dataset.themeMode=mode;
-  toggle.replaceChildren(icon(mode));
+  const label=document.createElement('span');label.textContent='Thème '+(mode==='system'?'Windows':names[mode].toLowerCase());
+  toggle.replaceChildren(icon(mode),label);
   toggle.title='Thème · '+names[mode]+(mode==='system'?' ('+names[resolved].toLowerCase()+')':'');
   toggle.setAttribute('aria-description',toggle.title);
   hint.textContent='Windows · '+names[media.matches?'dark':'light'];

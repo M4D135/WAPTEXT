@@ -362,8 +362,19 @@ fn configure(
             })),
             &mut token,
         )?;
+        // Fixée avant la première page, comme le thème : rien ne saute à l’écran.
+        let _ = controller.SetZoomFactor(crate::zoom::opening(&crate::prefs::appearance()));
         view.Navigate(&HSTRING::from(PAGE))?;
         Ok(view)
+    }
+}
+
+/// Un refus de WebView2 garde la taille en cours. La console continue.
+fn enlarge(factor: Option<f64>) {
+    // Libérer l’emprunt avant tout appel COM susceptible de rappeler Win32.
+    let current = VIEW.with_borrow(Clone::clone);
+    if let (Some(view), Some(factor)) = (current, factor) {
+        let _ = unsafe { view.SetZoomFactor(factor) };
     }
 }
 
@@ -467,8 +478,11 @@ pub fn run(
                 }
                 initialized = true;
             }
-            // L’icône appartient à la fenêtre. Le contrôleur ne voit pas ces messages.
-            if !taskbar.receive(&request) {
+            // L’icône et la taille du texte appartiennent à la fenêtre. Le contrôleur
+            // ne voit pas ces messages.
+            if let Some(factor) = crate::zoom::read(&request) {
+                enlarge(factor);
+            } else if !taskbar.receive(&request) {
                 handler(request);
             }
         }

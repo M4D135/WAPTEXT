@@ -31,6 +31,11 @@
   default:return false
   }
  }
+ // Un critère porte sur le code reçu ou sur le mot affiché. Une exclusion porte sur les deux.
+ function meets(row,c){
+  const said=row.words?.[c.col],hit=accept(row.cells[c.col],c);
+  return !said?hit:['ne','not'].includes(c.op)?hit&&accept(said,c):hit||accept(said,c)
+ }
  const compare=new Intl.Collator('fr',{numeric:true,sensitivity:'base'});
  function attach({head,controls,operations,choose,display,apply}){
   const style=el('style','',[
@@ -120,13 +125,13 @@
    rules.replaceChildren();mode.value=d.logic||'all';sort.value=d.sort||'';dir.value=d.dir||'asc';templates.value='';
    for(const r of d.rules)rule(r);redraw()
   }
+  const criteria=data=>data.rules.map(r=>headers[r.col]+' '+operators.find(([id])=>id===r.op)[1].toLowerCase()+(r.value?' « '+r.value+' »':'')).join(data.logic==='all'?' ET ':' OU ');
   function redraw(){
    const data=draft();err.textContent='';
    test.disabled=more.disabled=save.disabled=!headers.length;more.disabled||=data.rules.length>=12;
    dir.disabled=!data.sort;templates.hidden=kind!=='hosts';
    intro.textContent=headers.length?'Source · '+sourceName()+' · '+headers.length+' colonnes':'Exécutez une lecture ci-dessus pour obtenir ses colonnes, ou utilisez le parc déjà chargé.';
-   plan.textContent=data.rules.map(r=>headers[r.col]+' '+operators.find(([id])=>id===r.op)[1].toLowerCase()+(r.value?' « '+r.value+' »':'')).join(data.logic==='all'?' ET ':' OU ')+
-    (data.sort?'\nTri · '+headers[data.sort]+' · '+dir.selectedOptions[0].textContent:'');
+   plan.textContent=criteria(data)+(data.sort?'\nTri · '+headers[data.sort]+' · '+dir.selectedOptions[0].textContent:'');
    preview(data)
   }
   // Noms contrôlés dans model.py (WAPT 2.6.1). Le rapport est préparé
@@ -155,6 +160,9 @@
     const column=columns[r.col];
     if(!column||['lt','gt'].includes(r.op)||(!r.value&&!['empty','present'].includes(r.op))||/[\u0000-\u001f]/.test(r.value)){
      code.textContent='Ce critère est incomplet ou propre au tableau local.';return
+    }
+    if(/_status$/.test(column)&&r.value!==r.value.toUpperCase()){
+     code.textContent='Ce critère reprend un mot affiché. Pour le rapport, saisissez le code WAPT donné en infobulle, par exemple ERROR.';return
     }
     const a="LOWER(BTRIM(COALESCE("+column+"::text, '')))",b='LOWER('+literal(r.value)+')';
     parts.push(({eq:a+' = '+b,ne:a+' <> '+b,has:'STRPOS('+a+', '+b+') > 0',not:'STRPOS('+a+', '+b+') = 0',
@@ -205,14 +213,14 @@
   function filter(rows){
    if(!selected)return rows;
    const d=selected;
-   const view=d.rules.length?rows.filter(r=>d.rules[d.logic==='all'?'every':'some'](c=>accept(r.cells[c.col],c))):rows.slice();
+   const view=d.rules.length?rows.filter(r=>d.rules[d.logic==='all'?'every':'some'](c=>meets(r,c))):rows.slice();
    if(d.sort)view.sort((a,b)=>(d.dir==='desc'?-1:1)*compare.compare(a.cells[d.sort],b.cells[d.sort]));
    status.textContent=d.rules.length||d.sort?'Assistant actif · '+d.rules.length+' critère(s) · '+view.length+' sur '+rows.length+' lignes de '+sourceName():'';
    return view
   }
   function logout(){recipes.clear();name.value=find.value='';family.value=method.value='';list.replaceChildren();setup('','',[]);builder.hidden=directory.hidden=true}
   for(const tab of [catalogue,create])tab.setAttribute('aria-expanded','false');
-  return {setup,filter,logout}
+  return {setup,filter,logout,applied:()=>selected?criteria(selected):''}
  }
  window.wxQueryBuilder={attach}
 })();

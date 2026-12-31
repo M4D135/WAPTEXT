@@ -124,7 +124,7 @@ fn un_constat_externe_est_rapproche_sans_designer_de_cible() {
     };
     let form = |corps: String| json!({"op":"adHealthCompare","date":"2026-12-30","evidence":corps});
     c.voir(form(partenaire("srv-demo2.wxdemo.local")));
-    let page = c.bloc("Constat fourni du 2026-12-30", 700);
+    let page = c.bloc("Constat fourni du 30/12/2026", 700);
     assert!(page.contains("1 en échec sur 1 liens fournis"), "{page}");
     assert!(c.geste(form(partenaire("srv-inconnu.wxdemo.local"))).is_err());
 }

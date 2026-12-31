@@ -248,7 +248,7 @@
    error.textContent=r.ok?r.data?.warning||'':(r.error||'Accès distant impossible.');
    error.hidden=!error.textContent;
    if(!error.hidden)bar.scrollIntoView({block:'nearest'});
-   if(!r.ok&&action==='Service'){set('serviceState','Non vérifié');set('serviceMode','Non vérifié');set('servicePath','—')}
+   if(!r.ok&&action==='Service'){set('serviceState','Non vérifié');set('serviceMode','Non vérifié');set('servicePath','–')}
   }
  }
  function profiles(){

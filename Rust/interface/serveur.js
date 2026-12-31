@@ -35,15 +35,15 @@
  const caption=el('small');
  root.append(css,box('card sv-banner',box('between',el('h2','','Informations du serveur WAPT'),load),status,tiles,checks),
   box('card',box('between',el('h2','','Annuaire du parc'),caption),box('between',box('segment',sites,ous),search),summary,rows,pager));
- function tile(label,val){return box('sv-tile',el('span','caps',label),el('strong','',val||'Non fourni'))}
+ function tile(label,val){const n=el('strong');n.append(val||'Non fourni');return box('sv-tile',el('span','caps',label),n)}
  function render(){
   const health=info?.health||{};
-  status.textContent=info?[info.server,info.stamp,info.warning].filter(Boolean).join(' · '):
-   'Consultez les versions du serveur et de l’agent publié, puis les sites et les unités d’organisation connus de WAPT.';
+  wxFormat.sentence(status,...(info?[info.server,info.stamp&&wxFormat.dateNode(info.stamp),info.warning]:
+   ['Consultez les versions du serveur et de l’agent publié, puis les sites et les unités d’organisation connus de WAPT.']));
   tiles.hidden=checks.hidden=!info;tiles.replaceChildren();checks.replaceChildren();
   if(info){
-   tiles.append(tile('Serveur WAPT',health.version),tile('Agent publié',health.agent),tile('Heure du serveur',health.date));
-   for(const c of info.checks||[])checks.append(el('span','tag '+(c.status==='OK'?'ok':'warn'),c.name+' · '+c.status))
+   tiles.append(tile('Serveur WAPT',health.version),tile('Agent publié',health.agent),tile('Heure du serveur',health.date&&wxFormat.dateNode(health.date)));
+   for(const c of info.checks||[])checks.append(wxFormat.mark(c.name+' · '+c.status,c.status==='OK'?'ok':'warn'))
   }
   draw()
  }
@@ -56,7 +56,7 @@
  function draw(){
   const site=key==='site',all=inventory?.hosts||[],filter=norm(search.value),groups=new Map();
   sites.setAttribute('aria-pressed',String(site));ous.setAttribute('aria-pressed',String(!site));
-  caption.textContent=inventory?fmt(all.length)+' fiches WAPT · '+clean(inventory.stamp):'Inventaire non chargé';
+  wxFormat.sentence(caption,...(inventory?[fmt(all.length)+' fiches WAPT',inventory.stamp&&wxFormat.dateNode(inventory.stamp)]:['Inventaire non chargé']));
   function add(name,h){
    const label=clean(name),id=lower(label);
    if(!label||!norm(label).includes(filter))return;
@@ -74,6 +74,7 @@
   const last=Math.max(1,Math.ceil(items.length/50));page=Math.min(page,last);
   for(const g of items.slice((page-1)*50,page*50)){
    const row=box('sv-row',el('strong','',g.label),el('span','tag blue',inventory?fmt(g.count)+(g.count>1?' fiches':' fiche'):'Non compté'));
+   row.dataset.object=JSON.stringify(site?{on:'site',name:g.label,ad:g.label}:{on:'ou',dn:g.label});
    if(g.hosts.length)row.append(btn('Afficher dans Postes',()=>window.wxPostes?.focus(g.hosts,(site?'Site AD · ':'Unité · ')+g.label)));
    rows.append(row)
   }

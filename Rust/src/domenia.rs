@@ -1250,7 +1250,7 @@ fn status(v: &Value) -> &'static str {
     match v["enabled"].as_bool() {
         Some(true) => "Activé",
         Some(false) => "Désactivé",
-        None => "—",
+        None => "–",
     }
 }
 fn cell(v: &str) -> String {

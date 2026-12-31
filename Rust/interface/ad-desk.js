@@ -173,11 +173,11 @@
    const visible=Array.from(body.rows).filter(row=>!row.hidden);
    if(!visible.length)return;
    if(rights){
-    const csv=cells=>Array.from(cells,c=>'"'+c.textContent.replaceAll('"','""')+'"').join(';');
+    const csv=cells=>Array.from(cells,c=>'"'+wxFormat.source(c).replaceAll('"','""')+'"').join(';');
     copy([csv(heads),...visible.map(row=>csv(row.cells))].join('\r\n'));
     return
    }
-   copy(visible.map(row=>Array.from(row.cells).slice(0,3).map(cell=>cell.textContent).join(' · ')).join('\r\n'))
+   copy(visible.map(row=>Array.from(row.cells).slice(0,3).map(wxFormat.source).join(' · ')).join('\r\n'))
   });
   const facets=[];
   if(rights){

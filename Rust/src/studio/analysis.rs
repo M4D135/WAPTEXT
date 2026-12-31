@@ -1,8 +1,8 @@
 //! Atelier de diagnostic sur les fiches WAPT déjà autorisées. Les indices ne
 //! sont jamais conservés d’une requête à la suivante. Seuls les choix de
 //! lecture et les recherches de la session restent en mémoire.
-use crate::insights::{reach, state};
-use crate::studio::escape;
+use crate::insights::{reach, state, UPGRADE};
+use crate::{formats, studio::escape};
 use serde_json::{json, Value};
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
@@ -335,8 +335,8 @@ impl Audit {
             let names = name.split('.').next().zip(dns.split('.').next());
             let flags = [
                 link == "Joignable" && status == "Erreur",
-                link == "Joignable" && status == "Mise à jour",
-                link == "Hors ligne" && matches!(status.as_ref(), "Erreur" | "Mise à jour"),
+                link == "Joignable" && status == UPGRADE,
+                link == "Hors ligne" && matches!(status.as_ref(), "Erreur" | UPGRADE),
                 value(h, "audit") == "Erreur",
                 contact.is_some_and(|d| (today - d).whole_days() > days),
                 contact
@@ -438,13 +438,13 @@ fn pager(out: &mut String, op: &str, page: usize, pages: usize) {
 }
 fn percent(n: usize, total: usize) -> String {
     if total == 0 {
-        return "—".into();
+        return "–".into();
     }
     format!("{:.1} %", 100.0 * n as f64 / total as f64).replace('.', ",")
 }
 fn visible(s: &str) -> String {
     if s.is_empty() {
-        "—".into()
+        "–".into()
     } else if s.chars().count() > 90 {
         format!("{}…", s.chars().take(89).collect::<String>())
     } else {
@@ -762,21 +762,27 @@ impl State {
         } else {
             out.push_str(r#"<div class="ws-scroll"><table><thead><tr><th>Valeur</th><th>Fiches</th><th>Part du périmètre</th></tr></thead><tbody>"#);
             for (v, n) in distribution.iter().skip(VALUES * page).take(VALUES) {
-                let _ = write!(out, r#"<tr><td title="{}">"#, escape(v));
-                button(
-                    out,
-                    "value",
-                    v,
-                    if v.is_empty() { "(vide)" } else { v },
-                    if self.chosen.as_deref() == Some(v) {
-                        "soft"
-                    } else {
-                        "link"
-                    },
-                );
+                let coded = matches!(current.0, "status" | "audit");
+                let hint = if coded {
+                    // Un même mot regroupe plusieurs codes. L’infobulle les donne tous.
+                    let codes = scope.iter().filter(|&&i| value(&hosts[i], current.0) == *v);
+                    let codes = codes.map(|&i| raw(&hosts[i], current.0)).collect::<BTreeSet<_>>();
+                    format!("Code WAPT · {}", Vec::from_iter(codes).join(", "))
+                } else {
+                    v.to_string()
+                };
+                let shown = match current.0 {
+                    _ if v.is_empty() && coded => "Inconnu ou absent".into(),
+                    _ if v.is_empty() => "(vide)".into(),
+                    "contact" | "inventory" => formats::wapt(v),
+                    _ => escape(v),
+                };
                 let _ = write!(
                     out,
-                    r#"</td><td>{n}</td><td><meter min="0" max="{}" value="{n}"></meter> {}</td></tr>"#,
+                    r#"<tr><td title="{}"><button type="button" class="{}" data-op="value" data-key="{}">{shown}</button></td><td>{n}</td><td><meter min="0" max="{}" value="{n}"></meter> {}</td></tr>"#,
+                    escape(&hint),
+                    if self.chosen.as_deref() == Some(v) { "soft" } else { "link" },
+                    escape(v),
                     scope.len(),
                     percent(*n, scope.len())
                 );
@@ -855,6 +861,17 @@ impl State {
                 out.push_str("<tr>");
                 for f in columns {
                     let text = value(&hosts[i], f.0);
+                    let shown = match f.0 {
+                        "contact" | "inventory" => formats::wapt(&text),
+                        "status" => formats::state(&hosts[i][f.0], "host"),
+                        "audit" => formats::state(&hosts[i][f.0], "audit"),
+                        "reachable" => formats::state(&hosts[i][f.0], "reach"),
+                        _ => String::new(),
+                    };
+                    if !shown.is_empty() {
+                        let _ = write!(out, "<td>{shown}</td>");
+                        continue;
+                    }
                     let _ = write!(out, r#"<td title="{}">"#, escape(&text));
                     if f.0 == "name" && !text.is_empty() {
                         let _ = write!(
@@ -1031,6 +1048,27 @@ mod tests {
             .as_str()
             .unwrap()
             .contains("Chargez un inventaire"));
+    }
+    #[test]
+    fn un_etat_garde_son_code_et_une_date_son_instant() {
+        let hosts = [
+            json!({"uuid":"a","name":"PC-A","status":"TO-UPGRADE","contact":"2026-12-30T17:24:00Z"}),
+            json!({"uuid":"b","name":"PC-B","status":"UPGRADE-NEEDED","audit":"NEUF"}),
+            json!({"uuid":"c","name":"PC-C","status":"UNKNOWN"}),
+        ];
+        let mut state = State::default();
+        let mut page = |column: &str| {
+            let out = state.run(&json!({"op":"field","key":column}), &hosts, &[]).unwrap();
+            out["html"].as_str().unwrap().to_owned()
+        };
+        let html = page("status");
+        assert!(html.contains(r#"title="Code WAPT · TO-UPGRADE, UPGRADE-NEEDED""#), "{html}");
+        assert!(html.contains(">À mettre à jour</button></td><td>2</td>"));
+        assert!(html.contains(">Inconnu ou absent</button>"));
+        assert!(html.contains(r#"<data class="host" value="UPGRADE-NEEDED">"#));
+        let html = page("contact");
+        assert!(html.contains(r#"<time datetime="2026-12-30T17:24:00Z">"#));
+        assert!(html.contains("<td>–</td>"));
     }
     #[test]
     fn dictionnaire_filtre_sans_propriete_arbitraire() {

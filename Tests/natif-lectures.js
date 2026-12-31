@@ -18,12 +18,25 @@ function bridge(options){
    site:['Centre','Est','Nord'][i%3],user:'LABO\\demo'+(i+1),ip:'192.0.2.'+(i%250+1),status:i%9?'OK':'TO-UPGRADE',version:'2.6.1',reachable:'OK',
    audit:'OK',model:'Portable',os:'Windows 11',ou:'OU=Est,DC=wxdemo,DC=local',relationUsers:[],inventory:date,contact:date}
  });
- const natif=window.natif={calls:[],waiting:[],revision:1,count:options.count||40,ago:0,stamp,
-  park:()=>({server,user,stamp:stamp(natif.ago),revision:natif.revision,hosts:hosts(natif.count)}),
+ const natif=window.natif={calls:[],waiting:[],revision:1,count:options.count||options.hosts?.length||40,ago:0,stamp,
+  park:()=>({server,user,stamp:stamp(natif.ago),revision:natif.revision,hosts:options.hosts?structuredClone(options.hosts).slice(0,natif.count):hosts(natif.count)}),
   emit:data=>listeners.forEach(fn=>fn({data})),
   // Un ancien natif répond sans numéro.
   reply:(q,data={},extra={})=>natif.emit({action:q.action,ok:true,data,...(options.rid===false?{}:{rid:q.rid}),...extra}),
   named:(q,name)=>[q.op,q.form?.op,q.action].includes(name),
+  // Vues de Postes, tenues comme par Rust : on demande un changement, la réponse rend toute la liste.
+  hostViews:options.init?.hostViews||{list:[],last:''},
+  views(q){
+   const kept=natif.hostViews,{put=[],over,remove,last}=q.postes,same=(a,b)=>a.toLowerCase()===b.toLowerCase();
+   for(const v of put){
+    const i=kept.list.findIndex(x=>same(x.name,v.name));
+    if(i<0)kept.list.push(v);else if(over)kept.list[i]=v;
+    else if(kept.list[i].query!==v.query)return natif.reply(q,null,{ok:false,error:'Une vue de Postes s’appelle déjà « '+v.name+' ».'})
+   }
+   if(remove!==undefined){kept.list=kept.list.filter(x=>!same(x.name,remove));if(kept.last==='perso:'+remove)kept.last=''}
+   if(last!==undefined)kept.last=last;
+   natif.reply(q,{hostViews:structuredClone(kept),...(put.length?{message:'Vue « '+put[0].name+' » enregistrée dans votre profil Windows.'}:remove!==undefined?{message:'Vue « '+remove+' » supprimée.'}:{})})
+  },
   take(name){
    const i=natif.waiting.findIndex(q=>natif.named(q,name));
    if(i<0)throw new Error('Aucune demande en attente · '+name);
@@ -44,8 +57,9 @@ function bridge(options){
    // Une suite peut répondre elle-même à une connexion, par exemple pour un serveur muet.
    if(q.action==='Api'&&q.op==='connect'&&!natif.manual)return later(natif.park());
    if(q.action==='SavePins')return later({pins:q.pins});
+   if(q.action==='SaveViews'&&q.postes&&!natif.holdViews)return setTimeout(()=>natif.views(q),4);
    if(['Copy','ApiLogout','ResetLaps'].includes(q.action))return later({});
-   if(!['Stop','Decision'].includes(q.action))natif.waiting.push(q)
+   if(!['Stop','Decision','Zoom'].includes(q.action))natif.waiting.push(q)
   }
  }
 }
@@ -89,8 +103,8 @@ exports.start=async(browser,options={})=>{
   async shot(name){if(process.env.WX_SCREENS)await page.screenshot({path:path.join(process.env.WX_SCREENS,name+'.png'),animations:'disabled'})},
   async end(){
    // Chaque demande porte un entier positif unique. Rust s’en sert pour répondre et arrêter.
-   // L’icône de la barre des tâches n’attend aucune réponse.
-   const calls=await page.evaluate(()=>natif.calls),numbered=calls.filter(q=>!['SaveStyle','LastView','Decision','Stop','Taskbar'].includes(q.action));
+   // L’icône de la barre des tâches et la taille du texte n’attendent aucune réponse.
+   const calls=await page.evaluate(()=>natif.calls),numbered=calls.filter(q=>!['SaveStyle','LastView','Decision','Stop','Taskbar','Zoom'].includes(q.action));
    assert(numbered.every(q=>Number.isInteger(q.rid)&&q.rid>0),'Demande sans numéro');
    assert.equal(new Set(numbered.map(q=>q.rid)).size,numbered.length,'Numéro réutilisé');
    assert.deepEqual(faults,[]);await context.close()

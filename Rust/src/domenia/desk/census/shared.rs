@@ -180,7 +180,7 @@ pub(super) fn plan(doc: &Value, body: &str) -> Data {
             "\n{} · {} objets au {}",
             field(&snap["units"][i], "dn"),
             item.count,
-            date(&json!(item.at))
+            formats::at_plain(&json!(item.at))
         );
     }
     if replacing {
@@ -223,7 +223,7 @@ pub(super) fn render(s: &mut String, doc: &Value) {
                 let _ = write!(
                     s,
                     "<p>Dernière fusion le {} · {} unité(s) en écart</p>",
-                    date(&json!(at)),
+                    formats::at(&json!(at)),
                     diff.len()
                 );
                 if !diff.is_empty() {

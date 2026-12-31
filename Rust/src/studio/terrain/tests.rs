@@ -347,3 +347,84 @@ fn recherche_sans_accent_comme_dans_postes() {
         assert!(!html.contains("Aucun poste visible"), "{search}");
     }
 }
+#[test]
+fn fiche_imprimee_dit_le_perimetre_et_rien_de_personnel() {
+    let mut s = State::default();
+    let p = sample();
+    let mut data = hosts();
+    data[0]["ip"] = json!("192.0.2.7");
+    data[0]["uuid"] = json!("SECRET-UUID");
+    data[0]["ou"] = json!("OU=SECRET");
+    data[0]["model"] = json!("Portable 14");
+    data[0]["contact"] = json!("2026-12-28T07:15:12");
+    data[1]["model"] = json!("-");
+    let mut ask = |form: Value| s.update(&form, &data, &[1], &p, "");
+    let v = ask(json!({"op":"sheet","key":"AA"})).unwrap();
+    let sheet = &v["sheet"];
+    assert_eq!(sheet["title"], "AA · Centre");
+    assert_eq!(sheet["scope"], "Tous les postes du site");
+    assert_eq!(
+        sheet["facts"],
+        json!([["Commune", "Ville témoin"], ["Coordonnées", "43.30000° · 5.37000°"]])
+    );
+    assert_eq!(
+        sheet["totals"],
+        json!([["Postes", 2], ["À examiner", 1], ["Erreur WAPT", 1], ["Erreur d’audit", 1], ["À mettre à jour", 0], ["Hors ligne", 1], ["Site à vérifier", 0]])
+    );
+    assert_eq!(
+        sheet["sections"][0]["rows"],
+        json!([["PC-01", "001", "Erreur WAPT, Erreur d’audit, Hors ligne", "2026-12-28T07:15:12", "Portable 14", ""]])
+    );
+    // Le poste sans service ni modèle compte, sous une valeur absente et en dernier.
+    assert_eq!(sheet["sections"][1]["rows"], json!([["001", 1], ["", 1]]));
+    assert_eq!(sheet["sections"][2]["rows"], json!([["Portable 14", 1], ["", 1]]));
+    let printed = sheet.to_string();
+    for private in ["jamais", "192.0.2.7", "SECRET", "itin", "http"] {
+        assert!(!printed.contains(private), "{private}");
+    }
+    assert!(v["html"].as_str().unwrap().contains(r#"data-op="sheet" data-key="AA""#));
+    // Le filtre de la carte réduit la fiche et s’y lit.
+    ask(json!({"op":"filter","reason":"error","search":"aa","selection":""})).unwrap();
+    let v = ask(json!({"op":"sheet","key":"AA"})).unwrap();
+    assert_eq!(v["sheet"]["scope"], "Filtre de la carte · Erreur WAPT · recherche « AA »");
+    assert_eq!(v["sheet"]["totals"][0], json!(["Postes", 1]));
+    // Un site masqué ou inconnu ne donne pas une fiche vide.
+    assert_eq!(ask(json!({"op":"sheet","key":"BB"})).unwrap_err(), HIDDEN);
+    assert_eq!(ask(json!({"op":"sheet","key":"ZZ"})).unwrap_err(), STALE);
+}
+#[test]
+fn fiche_imprimee_ne_change_pas_une_absence_en_zero() {
+    let mut s = State::default();
+    let p = sample();
+    let data = vec![
+        json!({"businessSite":"CC","name":"PC-1","siteIssue":"Écart nom / OU"}),
+        json!({"businessSite":"BB","status":"OK","reachable":true,"audit":"unknown","fqdn":"pc-2.invalid"}),
+        json!({"name":"PC-3","status":"OK","reachable":true,"audit":"OK"}),
+    ];
+    let mut sheet = |key: &str| s.update(&json!({"op":"sheet","key":key}), &data, &[], &p, "").unwrap()["sheet"].take();
+    // Rien n’est communiqué sauf l’écart de site. Il reste compté, le reste est inconnu.
+    let v = sheet("CC");
+    assert_eq!(
+        v["totals"],
+        json!([["Postes", 1], ["À examiner", 1], ["Erreur WAPT", null], ["Erreur d’audit", null], ["À mettre à jour", null], ["Hors ligne", null], ["Site à vérifier", 1]])
+    );
+    assert_eq!(v["sections"][0]["rows"][0][2], "Site à vérifier (Écart nom / OU)");
+    assert_eq!(
+        v["notes"],
+        json!(["Non communiqué pour ces postes : état WAPT, audit, connexion.", "Un même poste peut avoir plusieurs motifs."])
+    );
+    // Un seul renseignement manque : zéro signal ne se conclut pas.
+    let v = sheet("BB");
+    assert_eq!(v["totals"][1], json!(["À examiner", null]));
+    assert_eq!(v["totals"][2], json!(["Erreur WAPT", 0]));
+    assert_eq!(v["sections"][0]["empty"], "Aucun signal dans ce qui a été communiqué.");
+    // Un lieu sans code n’a pas zéro poste. Ils ne sont pas connus.
+    let v = sheet("@01");
+    assert_eq!(v["title"], "Lieu <img onerror=alert()>");
+    assert!(v["totals"].as_array().unwrap().iter().all(|t| t[1].is_null()));
+    assert_eq!(v["notes"][0], "Aucun code WAPT n’est associé à ce lieu. Ses postes ne sont pas connus.");
+    // Un poste sans site a sa fiche, sans lieu ni coordonnées.
+    let v = sheet("?");
+    assert_eq!(v["title"], "À identifier");
+    assert_eq!(v["facts"], json!([["Commune", ""], ["Coordonnées", ""]]));
+}

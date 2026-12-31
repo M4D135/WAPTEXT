@@ -224,8 +224,9 @@
   const rest=points.slice(n);
   return [...points.slice(0,n),{label:'Autres ('+num(rest.length)+')',value:rest.reduce((v,r)=>v+r.value,0),hosts:rest.flatMap(r=>r.hosts),rest:true}]
  }
- // Ce qu’un widget montre : la fin d’une courbe, le début d’un tableau, sinon le reste réuni sur une ligne.
+ // Ce qu’un widget montre, à l’écran comme dans un fichier : la fin d’une courbe, le début d’un tableau, sinon le reste réuni sur une ligne.
  const brief=(points,w,n)=>w.type==='line'?points.slice(-n):w.raw||w.type==='table'?points.slice(0,n):cap(points,n);
+ const partial=(points,w,n)=>(w.type==='table'||w.raw||w.type==='line')&&points.length>n?' · '+n+' sur '+num(points.length):'';
  // Une épingle sans correspondance de poste fiable ne devient jamais une cible.
  function pinData(w,set,scoped){
   const item=window.wxPins.supervision().find(r=>'pin-'+r.pin.id===w.metric);
@@ -467,7 +468,7 @@
    row.append(swatch,text,value);legends.append(row)
   }
   if(linked)linkLegend(chart,legends,needle,marks);
-  if((w.type==='table'||w.raw||w.type==='line')&&points.length>n)title.textContent+=' · '+n+' sur '+num(points.length);
+  title.textContent+=partial(points,w,n);
   chart.append(legends);view.append(chart,title);return view
  }
  function modal(title,content,submit,accept='Enregistrer'){
@@ -629,6 +630,21 @@
   return [s.criteria,{scope:w.filter,days:s.days},count&&{scope:w.metric==='total'?'all':w.metric,days:s.days},
    category!==undefined&&{[count?'site':w.metric]:category}].filter(Boolean)
  }
+ // Impression : les chiffres affichés, sans recalcul. Un indicateur sans donnée garde « – » et sa raison.
+ function printed(w,half){
+  const share=!w.raw&&w.value>0,n=w.limit||6,points=half?brief(w.points,w,n):w.points;
+  return {title:half?w.title:'',half,note:half?w.caption+partial(w.points,w,n):'',empty:'Aucune valeur.',
+   columns:[w.type==='line'?'Date':Object.hasOwn(fieldNames,w.metric)?'Site':'Libellé',{title:w.raw?'Valeur':'Nombre',type:'number'},...(share?[{title:'Part',type:'number'}]:[])],
+   rows:points.map(p=>[p.label,p.value,...(share?[pct(p.value,w.value)]:[])])}
+ }
+ const sheet=(title,more)=>({kind:'Supervision',title,scope:context.source+' · '+context.context,stamp:owner.stamp,...more});
+ const printer=window.wxImpression.source('Supervision',()=>{
+  if(!owner||!context||!readings.length)return null;
+  // Même ordre qu’à l’écran, une section après l’autre.
+  const order=[...new Set(readings.map(w=>w.section))],list=[...readings].sort((a,b)=>order.indexOf(a.section)-order.indexOf(b.section)),simple=w=>w.type==='number'||!w.points.length;
+  return sheet(context.title,{totals:list.filter(simple).map(w=>[w.title,w.value,w.caption]),
+   sections:list.filter(w=>!simple(w)).map(w=>printed(w,true))})
+ });
  function drill(hosts,title,filter=null){
   if(!hosts.length||demo||!actual(owner)||locked())return;
   window.wxCriteres.ouvrir(filter,hosts,'Supervision · '+title)
@@ -645,7 +661,8 @@
    if(locked()||!dlg.open||!readings.includes(w)||!actual(owner))return;
    dlg.close();drill(hosts,w.title+' · '+name,criterion(w,name,rest))
   };
-  const heading=box('sv-head',el('h2','',w.title),close);
+  const copy=btn('Imprimer','print',()=>wxImpression.open(sheet(w.title,{totals:[['Total',w.value,w.caption]],sections:[printed(w)]})),'outline wx-print');
+  const heading=box('sv-head',el('h2','',w.title),box('sv-tools',copy,close));
   const scopeText=el('small','sv-scope',[context.source,context.date,context.context].join(' · '));
   const visual=box('sv-frame',render(w,pick,true)),about=window.wxFeatures?.can('definitions')!==false&&window.wxDefinitions.compte(w.metric);
   panel.append(heading,scopeText,visual);if(about)scopeText.after(el('small','sv-about','Compté : '+about));
@@ -823,7 +840,7 @@
   const configure=btn(edit?'Terminer':'Personnaliser',edit?'ok':'settings',()=>{edit=!edit;draw()},edit?'soft':'outline');
   configure.setAttribute('aria-pressed',String(edit));configure.id='sv-edit';
   const project=btn('Présenter','play',present,'gradient');project.id='sv-present';project.disabled=!b.widgets.length;
-  const more=box('sv-tools',configure,project);
+  const more=box('sv-tools',configure,printer,project);
   if(!demo){
    if(canAdWidgets()&&adBridge.adWidgets.length){
     const relire=btn('Relire les widgets AD expirés','rotate',()=>updateMetrics('widgets'),'link');

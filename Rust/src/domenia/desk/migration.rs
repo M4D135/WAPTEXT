@@ -362,7 +362,7 @@ pub(super) fn preview(doc: &Value, input: &Value) -> Result<Value, String> {
             preview,
             "\nLimite de {MAX_BATCHES} lots atteinte. Le dernier lot « {} » du {} sera retiré.",
             field(last, "profile"),
-            date(&last["at"])
+            formats::at_plain(&last["at"])
         );
     }
     Ok(json!({"batch": batch, "preview": preview}))
@@ -405,7 +405,7 @@ pub(super) fn restore_preview(doc: &Value, input: &Value) -> Result<Value, Strin
         "n": n,
         "preview": format!(
             "Rétablir le lot du {} (profil « {} », portée « {} », {} lignes, v{}) en tête ? Le lot actuel reste conservé en deuxième position. Aucune identité n’est activée.",
-            date(&item["at"]),
+            formats::at_plain(&item["at"]),
             field(item, "profile"),
             field(item, "scope"),
             list(item, "rows").len(),
@@ -463,7 +463,7 @@ pub(super) fn render(s: &mut String, d: &Value) {
             e(field(batch, "profile")),
             batch["v"].as_u64().unwrap_or_default(),
             rows.len(),
-            date(&batch["at"]),
+            formats::at(&batch["at"]),
             e(field(batch, "scope"))
         );
         let n = |k: &str| batch["counts"][k].as_u64().unwrap_or_default();

@@ -31,18 +31,18 @@
  const reason=()=>[state?.unreadable?'illisible':'',...urgent().map(i=>i.id)].join('|');
  function row(i){
   const tags=box('se-tags'),names=list(i.names),others=i.left-names.length-(i.missing||0);
-  const tag=(text,cls='')=>tags.append(el('span','tag '+cls,text));
+  const tag=(text,cls='')=>tags.append(wxFormat.sentence(el('span','tag '+cls),text));
   if(i.live)tag('En cours dans une autre fenêtre','blue');
   if(i.interrupted)tag('Fin inconnue','warn');
   if(i.expired)tag('Périmé, plus de sept jours','warn');
-  if(i.read)tag((i.mute?'Sans réponse de WAPT le ':'Relu le ')+i.read);
+  if(i.read)tag([i.mute?'Sans réponse de WAPT le ':'Relu le ',wxFormat.dateNode(i.read)]);
   if(i.missing)tag(count(i.missing,'poste absent du parc','postes absents du parc'),'warn');
   const remove=act('','Retirer le reçu','trash',()=>purge({ids:[i.id]},'Retirer ce reçu ?'));
   remove.dataset.send=i.id;remove.disabled=!i.removable;
   remove.title=i.live?'Attendez la fin de cet envoi.':i.removable?'Une confirmation est demandée.':'Relisez d’abord les états de cet envoi.';
   const n=el('li','se-item');
-  n.append(box('',el('strong','',what(i)),el('small','',[i.date,count(i.left,'poste à vérifier','postes à vérifier')+' sur '+num(i.total),
-   names.length?names.join(', ')+(others>0?' et '+count(others,'autre','autres'):''):''].filter(Boolean).join(' · ')),tags),remove);
+  n.append(box('',el('strong','',what(i)),wxFormat.sentence(el('small'),i.date&&wxFormat.dateNode(i.date),count(i.left,'poste à vérifier','postes à vérifier')+' sur '+num(i.total),
+   names.length?names.join(', ')+(others>0?' et '+count(others,'autre','autres'):''):''),tags),remove);
   return n
  }
  function warning(text,...buttons){return box('note warning',box('fill',text),...buttons)}
@@ -69,9 +69,9 @@
   banner.append(el('strong','',state.unreadable?'Des reçus d’envoi sont illisibles':
     cut.length>1?count(cut.length,'envoi n’a pas','envois n’ont pas')+' de fin connue':cut.length?'Un envoi n’a pas de fin connue':
     waiting.length>1?count(waiting.length,'reçu d’envoi','reçus d’envoi')+' de plus de sept jours':'Un reçu d’envoi a plus de sept jours'),
-   el('p','',state.unreadable?'Les envois directs restent bloqués. Ouvrez Actions à distance pour les retirer.':
-    [what(first),first.date,count(first.left,'poste à vérifier','postes à vérifier')].join(' · ')+
-    '. Rechargez le parc et relisez les états avant tout nouvel envoi. Rien ne repart tout seul.'),
+   wxFormat.sentence(el('p'),...(state.unreadable?['Les envois directs restent bloqués. Ouvrez Actions à distance pour les retirer.']:
+    [what(first),first.date&&wxFormat.dateNode(first.date),count(first.left,'poste à vérifier','postes à vérifier')+
+    '. Rechargez le parc et relisez les états avant tout nouvel envoi. Rien ne repart tout seul.'])),
    box('actions',...(state.unreadable?[]:[act('sends-reload','Recharger et relire','rotate',()=>wxSource.hosts(()=>api.read(),true),'gradient')]),
     act('sends-see','Voir les envois','right',()=>{show('deploiement');card.scrollIntoView({block:'nearest'})}),
     act('sends-later','Plus tard','',()=>{later=reason();draw()},'link')))

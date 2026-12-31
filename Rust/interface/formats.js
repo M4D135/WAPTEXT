@@ -5,7 +5,7 @@
  const dateFmt=new Intl.DateTimeFormat('fr-FR',{day:'2-digit',month:'2-digit',year:'numeric'});
  const timeFmt=new Intl.DateTimeFormat('fr-FR',{hour:'2-digit',minute:'2-digit',hour12:false});
  const numberCache=new Map();
- const absentText=new Set(['','-','–','—','n/a','non renseigné']);
+ const absentText=new Set(['','-','–','—','n/a','non renseigné','non indiquée']);
  const isAbsent=s=>s==null||typeof s==='string'&&absentText.has(s.trim().toLowerCase());
  const pad=(n,l=2)=>String(n).padStart(l,'0');
  const daysInMonth=(y,m)=>new Date(Date.UTC(y,m,0)).getUTCDate();
@@ -38,18 +38,18 @@
    const y=+m[1],mo=+m[2],d=+m[3];
    return {time:validDay(y,mo,d)?localTime(y,mo,d,0,0,0,0):NaN,dayOnly:true}
   }
-  m=/^(\d{2})\/(\d{2})\/(\d{4})(?: (\d{2}):(\d{2}):(\d{2}))?$/.exec(s);
+  m=/^(\d{2})\/(\d{2})\/(\d{4})(?: (\d{2}):(\d{2})(?::(\d{2}))?)?$/.exec(s);
   if(m){
    const d=+m[1],mo=+m[2],y=+m[3];
    if(!validDay(y,mo,d))return {time:NaN,dayOnly:!m[4]};
    if(!m[4])return {time:localTime(y,mo,d,0,0,0,0),dayOnly:true};
-   const h=+m[4],mi=+m[5],se=+m[6];
+   const h=+m[4],mi=+m[5],se=+(m[6]||0);
    if(h>23||mi>59||se>59)return {time:NaN,dayOnly:false};
    return {time:localTime(y,mo,d,h,mi,se,0),dayOnly:false}
   }
-  m=/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2}):(\d{2})(?:\.(\d+))?(Z|[+-]\d{2}(?::?\d{2})?)?$/.exec(s);
+  m=/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?(Z|[+-]\d{2}(?::?\d{2})?)?$/.exec(s);
   if(!m)return {time:NaN,dayOnly:false};
-  const y=+m[1],mo=+m[2],d=+m[3],h=+m[4],mi=+m[5],se=+m[6];
+  const y=+m[1],mo=+m[2],d=+m[3],h=+m[4],mi=+m[5],se=+(m[6]||0);
   if(!validDay(y,mo,d)||h>23||mi>59||se>59)return {time:NaN,dayOnly:false};
   const ms=m[7]?Number((m[7]+'000').slice(0,3)):0;
   const off=m[8];
@@ -109,38 +109,51 @@
   const ymd=`${pad(d.getUTCFullYear(),4)}-${pad(d.getUTCMonth()+1)}-${pad(d.getUTCDate())}`;
   return `UTC ${ymd} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}`
  }
- function dateNode(raw,options){
-  const el=document.createElement('time');
+ function dress(el,raw,options){
+  const got=instant(raw);
   el.textContent=date(raw,options);
   el.title=title(raw);
-  const got=instant(raw);
   if(got&&!Number.isNaN(got.time)){
    el.dateTime=got.dayOnly?day(new Date(got.time)):new Date(got.time).toISOString();
    if(options?.relative!==false&&options?.now===undefined){el.className='wx-when';live.set(el,[raw,options])}
   }
   return el
  }
+ const dateNode=(raw,options)=>dress(document.createElement('time'),raw,options);
+ // Une vue calculée par Rust porte l’instant dans <time> et le code WAPT dans <data>.
+ function fill(root){
+  for(const el of root.querySelectorAll('time[datetime]')){const got=el.textContent;dress(el,el.getAttribute('datetime')).dataset.raw=got}
+  for(const el of root.querySelectorAll('data[value]')){const n=stateNode(el.getAttribute('value'),el.className);n.dataset.raw=el.textContent;el.replaceWith(n)}
+ }
+ // Une copie faite depuis une vue garde le texte de Rust, sans l’âge affiché.
+ function source(node){
+  const copy=node.cloneNode(true);
+  for(const el of copy.querySelectorAll('[data-raw]'))el.textContent=el.dataset.raw;
+  return copy.textContent
+ }
  // « il y a 3 h » reste vrai sans relire le serveur. Seules les dates affichées sont réécrites.
  const live=new WeakMap();
  function tick(){for(const el of document.querySelectorAll('time.wx-when')){const v=live.get(el);if(v){const t=date(...v);if(el.textContent!==t)el.textContent=t}}}
  if(typeof document!=='undefined'&&document.querySelectorAll)setInterval(()=>{if(!document.hidden)tick()},60000);
  const entry=(text,tone)=>[text,tone,true];
- const badCodes=['ERROR','ERRORS','FAILED','FAILURE','KO','CRITICAL','INSTALL-ERROR','UPGRADE-ERROR'];
+ // Un essai Rust relit ces listes : les filtres et les bilans donnent le même mot au même code.
+ const badCodes=['ERROR','ERRORS','FAILED','FAILURE','ERREUR','ECHEC','KO','CRITICAL'];
+ const badHost=['INSTALL-ERROR','UPGRADE-ERROR'];
  const domains={
   host:new Map([
    ['OK',entry('OK','ok')],['UP-TO-DATE',entry('OK','ok')],
    ['TO-UPGRADE',entry('À mettre à jour','warn')],['UPGRADE-NEEDED',entry('À mettre à jour','warn')],
    ['TO-UPDATE',entry('À mettre à jour','warn')],['UPDATES-NEEDED',entry('À mettre à jour','warn')],
-   ['UPGRADE',entry('À mettre à jour','warn')],['WARNING',entry('Avertissement','warn')],
-   ['RUNNING',entry('En cours','run')],['PENDING',entry('En attente','run')],
-   ['UNKNOWN',entry('Inconnu','none')]
+   ['UPGRADE',entry('À mettre à jour','warn')],['A-METTRE-A-JOUR',entry('À mettre à jour','warn')],
+   ['WARNING',entry('Avertissement','warn')],['RUNNING',entry('En cours','run')],['PENDING',entry('En attente','run')],
+   ['UNKNOWN',entry('Inconnu','none')],['INCONNU',entry('Inconnu','none')]
   ]),
-  audit:new Map([['OK',entry('OK','ok')],['WARNING',entry('Avertissement','warn')],['UNKNOWN',entry('Inconnu','none')]]),
+  audit:new Map([['OK',entry('OK','ok')],['WARNING',entry('Avertissement','warn')],['UNKNOWN',entry('Inconnu','none')],['INCONNU',entry('Inconnu','none')]]),
   package:new Map([
    ['OK',entry('Installé','ok')],['WARNING',entry('Avertissement','warn')],
    ['INIT',entry('Préparation','run')],['DOWNLOAD',entry('Téléchargement','run')],
    ['PENDING',entry('En attente','run')],['RUNNING',entry('En cours','run')],
-   ['INSTALLING',entry('Installation','run')],['UPGRADING',entry('Mise à jour','run')],
+   ['INSTALLING',entry('Installation','run')],['UPGRADING',entry('Mise à jour en cours','run')],
    ['REMOVING',entry('Retrait','run')],['RETRY',entry('Nouvel essai','run')],
    ['CANCELED',entry('Annulé','off')],['CANCELLED',entry('Annulé','off')],
    ['MISSING',entry('Absent','warn')],['NEED-UPGRADE',entry('À mettre à jour','warn')],
@@ -154,11 +167,8 @@
    ['STOP-PENDING',entry('Arrêt en cours','run')]
   ])
  };
- for(const code of badCodes){
-  domains.host.set(code,entry('Erreur','bad'));
-  domains.audit.set(code,entry('Erreur','bad'));
-  domains.package.set(code,entry('Erreur','bad'))
- }
+ for(const code of badCodes)for(const domain of ['host','audit','package'])domains[domain].set(code,entry('Erreur','bad'));
+ for(const code of badHost)for(const domain of ['host','package'])domains[domain].set(code,entry('Erreur','bad'));
  const reachOk=new Set(['true','1','yes','ok','reachable','connected','online','oui','joignable','en ligne']);
  const reachOff=new Set(['false','0','no','ko','disconnected','unreachable','offline','non','injoignable','hors ligne']);
  function state(code,domain='host'){
@@ -169,22 +179,36 @@
    if(reachOff.has(key))return {text:'Hors ligne',tone:'off',code,known:true};
    return {text:'Inconnu',tone:'none',code,known:false}
   }
-  const key=String(code).trim().toUpperCase().replace(/[ _]/g,'-').replace(/-+/g,'-');
+  const key=String(code).trim().normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/[ _]/g,'-').replace(/-+/g,'-');
   const hit=(domains[domain]||domains.host).get(key);
   if(!hit)return {text:'Inconnu',tone:'none',code,known:false};
   return {text:hit[0],tone:hit[1],code,known:hit[2]}
  }
- const symbols={ok:'✓',warn:'!',bad:'✕',run:'…',off:'○',none:'?'};
- function stateNode(code,domain){
+ // Le même état dans un titre ou une phrase. Un code nouveau reste lisible.
+ function word(code,domain){
   const got=state(code,domain);
-  const el=document.createElement('span');
+  return got.known?got.text:got.code===''?'':'Inconnu ('+String(got.code).trim()+')'
+ }
+ const symbols={ok:'✓',warn:'!',bad:'✕',run:'…',off:'○',none:'?'};
+ // Une forme et un texte en plus de la couleur, pour tout état affiché.
+ function mark(text,tone='none'){
+  const el=document.createElement('span'),icon=document.createElement('i');
   el.className='tag wx-state';
-  el.setAttribute('data-tone',got.tone);
-  const icon=document.createElement('i');
+  el.setAttribute('data-tone',tone);
   icon.setAttribute('aria-hidden','true');
-  icon.textContent=symbols[got.tone]||'?';
-  el.append(icon,document.createTextNode(' '+got.text));
+  icon.textContent=symbols[tone]||symbols.none;
+  el.append(icon,document.createTextNode(' '+text));
+  return el
+ }
+ function stateNode(code,domain){
+  const got=state(code,domain),el=mark(got.text,got.tone);
   if(got.code!==''&&got.code!=null)el.title='Code WAPT · '+got.code;
+  return el
+ }
+ // Morceaux séparés par « · ». Une date et un état y restent des éléments vivants. Un tableau colle ses éléments.
+ function sentence(el,...parts){
+  const kept=parts.filter(p=>p!=null&&p!==''&&p!==false);
+  el.replaceChildren(...kept.flatMap((p,i)=>[i?' · ':'',...[].concat(p)]).filter(p=>p!==''));
   return el
  }
  function number(n,digits=0){
@@ -211,5 +235,9 @@
   const text=v>=99.95?number(v,0):number(v,1).replace(/,0$/,'');
   return text+' '+units[i]
  }
- window.wxFormat=Object.freeze({instant,date,age,title,dateNode,tick,state,stateNode,number,plural,bytes})
+ // Le même état a la même forme et la même couleur partout. Le sombre définit --wx-amber et --wx-red.
+ if(typeof document!=='undefined'&&document.head)document.head.append(Object.assign(document.createElement('style'),{textContent:
+  'td>.wx-state{white-space:nowrap}.wx-state i{font-style:normal;font-weight:700}'+[['ok','teal','teal-soft'],['warn','wx-warn','wx-amber,#fff0d3'],['bad','danger','wx-red,#fceaf0'],['run','wx-accent','wx-soft']]
+   .map(([tone,ink,back])=>`:root .tag.wx-state[data-tone=${tone}]{color:var(--${ink});background:var(--${back})}`).join('')}));
+ window.wxFormat=Object.freeze({instant,date,age,title,dateNode,fill,source,tick,state,word,mark,stateNode,sentence,number,plural,bytes})
 })();

@@ -57,7 +57,7 @@ fn eligible(row: &Value) -> bool {
 fn display(value: &Value) -> String {
     match value {
         Value::Bool(v) => if *v { "Oui" } else { "Non" }.into(),
-        Value::String(s) if !s.is_empty() => e(s),
+        Value::String(s) if !s.is_empty() => crate::formats::text(s),
         Value::Number(n) if n.is_u64() => n.to_string(),
         _ => "Indéterminé".into(),
     }
@@ -85,7 +85,7 @@ pub(super) fn panel(out: &mut String, row: &Value) {
         return;
     }
     if row["kind"] == "computer" {
-        let _=write!(out,"<p>Poste · {} · Les liens des unités sont lus dans l’annuaire. Cette lecture ne contacte pas le poste.</p>",e(field(p,"at")));
+        let _=write!(out,"<p>Poste · {} · Les liens des unités sont lus dans l’annuaire. Cette lecture ne contacte pas le poste.</p>",crate::formats::text(field(p,"at")));
     } else {
         password_rules(out, p);
     }
@@ -118,7 +118,7 @@ fn password_rules(out: &mut String, p: &Value) {
         "reference" => "Application indéterminée · valeurs de référence du domaine",
         _ => "Stratégie résultante indéterminée",
     };
-    let _ = write!(out, "<h3>{title}</h3><small>{}</small>", e(field(p, "at")));
+    let _ = write!(out, "<h3>{title}</h3><small>{}</small>", crate::formats::text(field(p, "at")));
     if p["source"] == "reference" {
         out.push_str("<p>Aucune stratégie affinée visible. Les droits de lecture peuvent masquer le résultat.</p>")
     }

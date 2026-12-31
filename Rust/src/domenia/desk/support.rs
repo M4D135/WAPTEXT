@@ -147,7 +147,7 @@ fn procedure_plan(doc: &Value, name: String, goal: String, steps: Value) -> Data
             let _ = write!(text, "\n{}", format_steps_preview(&prev["steps"]));
             text
         }
-        None => "—".into(),
+        None => "–".into(),
     };
     let mut after_text = format!("v{version} · {count} étapes");
     if !goal.is_empty() {
@@ -448,7 +448,7 @@ pub(super) fn pairs_plan<'a>(
             .find(|r| r["pc"]["id"] == id);
         let old = existing
             .map(|r| field(&r["user"], "account"))
-            .unwrap_or("—");
+            .unwrap_or("–");
         if let Some(pair) = existing.filter(|r| r["user"]["id"] != person["id"]) {
             if mode == "review" {
                 conflicts.push(json!({"old":pair,"incoming":person}));
@@ -614,7 +614,7 @@ impl State {
                 let preview = format!(
                     "Rétablir les {} affectations du {} ? Cette version reste réversible.",
                     list(previous, "rows").len(),
-                    date(&previous["at"])
+                    formats::at_plain(&previous["at"])
                 );
                 pending = Some((
                     "deskImportApply",
@@ -884,7 +884,7 @@ impl State {
                 if !run[key].is_null() {
                     let preview = format!(
                         "{} · remplacer le constat {label} du {} par la nouvelle lecture de « {} » ? L’ancien constat sera supprimé.",
-                        run_label(run), date(&run[key]["at"]), field(&point, "name")
+                        run_label(run), formats::at_plain(&run[key]["at"]), field(&point, "name")
                     );
                     pending = Some((
                         "deskProcedureApply",

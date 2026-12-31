@@ -146,7 +146,7 @@ function bridge({local,remote,count}){
   await page.waitForFunction(()=>window.calls.some(v=>v.op==='probe'));await ready();
   await click('#apiOpen');await click('#apiSubmit');await ready();
   assert.equal(await page.getAttribute('#machineCount','data-count'),String(count));
-  assert.equal(await page.locator('#machineTable tbody tr').count(),50);
+  assert.equal(await page.getAttribute('#machineTable','aria-rowcount'),String(count+1),'Tout le parc dans un défilement continu');
   await target('',0);await withoutTarget();
   await page.fill('#machineQuery','p990001zz80801');
   assert.equal(await page.getAttribute('#machineCount','data-count'),'2');

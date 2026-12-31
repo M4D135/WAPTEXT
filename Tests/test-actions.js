@@ -131,7 +131,7 @@ function bridge({local,remote,count}){
   await page.waitForFunction(n=>!wxBusy()&&document.getElementById('machineCount').dataset.count===String(n),count,startup);
   assert.equal(await page.evaluate(()=>window.calls.filter(v=>v.op==='connect').length),1);
   assert.equal(await page.getAttribute('#machineCount','data-count'),String(count));
-  assert.equal(await page.locator('#machineTable tbody tr').count(),50);
+  assert.equal(await page.getAttribute('#machineTable','aria-rowcount'),String(count+1),'Tout le parc dans un défilement continu');
   await target('',0);
   await page.fill('#machineQuery','p990001zz80801');
   await check(local);await target(local,1);
@@ -140,7 +140,7 @@ function bridge({local,remote,count}){
   const shot=async n=>{if(process.env.WX_SCREENS)await page.screenshot({path:path.join(process.env.WX_SCREENS,n+'.png')})};
   await remoteRow.click({button:'right'});
   assert(await page.isVisible('#wxMenu'));
-  assert.equal(await page.textContent('#wxMenu .cx-head'),remote);
+  assert.equal(await page.locator('#wxMenu .cx-head').evaluate(n=>n.firstChild.textContent),remote);
   assert(await page.isHidden(cmd('fleet')));
   await target(local,1);await shot('Menu');
   await page.keyboard.press('Escape');assert(await page.isHidden('#wxMenu'));
@@ -154,7 +154,7 @@ function bridge({local,remote,count}){
   assert.deepEqual(await page.evaluate(()=>wxAdmin.targets().map(h=>h.uuid)),['UUID-0']);
   await go('Postes');
   await remoteRow.focus();await page.keyboard.press('Shift+F10');await page.keyboard.press('End');
-  assert.equal(await page.evaluate(()=>document.activeElement.dataset.command),'ip');
+  assert.equal(await page.evaluate(()=>document.activeElement===[...document.querySelectorAll('#wxMenu button')].at(-1)),true);
   await dispatch(cmd('equipment'),'Api',remote,{op:'equipment',arg:'UUID-1'});
   assert.equal(await page.inputValue('#target'),remote);
   assert(await page.isVisible('#eqResults'));assert.equal(await page.locator('.eq-item').count(),4);

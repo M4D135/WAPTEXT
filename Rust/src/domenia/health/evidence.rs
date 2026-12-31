@@ -122,7 +122,7 @@ pub(super) fn panel(out: &mut String, health: &Value, rows: &[Value]) {
         let _ = write!(
             out,
             r#"<h3>Constat fourni du {} · hors lecture directe</h3><div class="ws-scroll"><table><thead><tr><th>Contrôleur</th><th>Réplication par partenaire et partition</th><th>Services constatés</th></tr></thead><tbody>"#,
-            e(date)
+            crate::formats::text(date)
         );
         for row in rows {
             let report = &row["evidence"];

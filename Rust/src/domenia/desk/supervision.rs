@@ -5,7 +5,7 @@
 //! Aucune exécution libre, aucun balayage réseau, aucun identifiant dans les agrégats.
 use super::*;
 use crate::directory::{branch_in_scope, validate_ldap_filter};
-use crate::insights::{reach, state as wapt_state};
+use crate::insights::{reach, state as wapt_state, UPGRADE};
 use time::{Date, Month};
 
 const MAX_WIDGETS: usize = 20;
@@ -1361,7 +1361,7 @@ fn evaluate_wapt_probe(
         let ver = clean_host_text(h, "version");
         let matched = match metric_id {
             "wapt_errors" => st == "Erreur",
-            "wapt_upgrades" => st == "Mise à jour",
+            "wapt_upgrades" => st == UPGRADE,
             "wapt_audit_errors" => au == "Erreur",
             "wapt_offline" => net == "Hors ligne",
             "wapt_stale_contact" => contact.is_some_and(|d| (today - d).whole_days() > days),
@@ -1544,7 +1544,7 @@ pub(super) fn bridge(doc: &Value) -> Value {
                 .iter()
                 .filter_map(|p| {
                     Some(json!({
-                        "label": date(&p["at"]),
+                        "label": formats::at_plain(&p["at"]),
                         "value": p["value"].as_u64()?
                     }))
                 })
@@ -1578,7 +1578,7 @@ pub(super) fn bridge(doc: &Value) -> Value {
                 .iter()
                 .filter_map(|h| {
                     Some(json!({
-                        "label": date(&h["at"]),
+                        "label": formats::at_plain(&h["at"]),
                         "value": h["value"].as_u64()?
                     }))
                 })
@@ -1949,7 +1949,7 @@ pub(super) fn export_probes(doc: &Value, input: &Value) -> Data {
 fn render_sparkline(s: &mut String, points: &[Value], color: &str) {
     let vals: Vec<(String, u64)> = points
         .iter()
-        .filter_map(|p| Some((date(&p["at"]), p["value"].as_u64()?)))
+        .filter_map(|p| Some((formats::at_plain(&p["at"]), p["value"].as_u64()?)))
         .collect();
     if vals.len() < 2 {
         return;
@@ -2088,7 +2088,7 @@ pub(super) fn render_supervision(
                     s,
                     r#"<div class="between"><strong class="ad-big-num">{}</strong><small>{total} objets analysés · {} · {} ms · Validité {} min</small></div>"#,
                     val.unwrap_or_default(),
-                    date(&r["at"]),
+                    formats::at(&r["at"]),
                     r["durationMs"].as_u64().unwrap_or_default(),
                     w["ttlMinutes"].as_u64().unwrap_or(60)
                 );
@@ -2107,14 +2107,14 @@ pub(super) fn render_supervision(
                     }
                     let _ = write!(
                         s,
-                        r#"<details><summary>Historique agrégé · {} / {MAX_WIDGET_HISTORY} mesures</summary><div class="ws-scroll"><table><thead><tr><th>Date UTC</th><th>Valeur</th><th>Objets lus</th><th>Statut</th></tr></thead><tbody>"#,
+                        r#"<details><summary>Historique agrégé · {} / {MAX_WIDGET_HISTORY} mesures</summary><div class="ws-scroll"><table><thead><tr><th>Date</th><th>Valeur</th><th>Objets lus</th><th>Statut</th></tr></thead><tbody>"#,
                         hist.len()
                     );
                     for p in hist.iter().rev() {
                         let _ = write!(
                             s,
                             "<tr><td>{}</td><td><strong>{}</strong></td><td>{}</td><td>{}</td></tr>",
-                            date(&p["at"]),
+                            formats::at(&p["at"]),
                             p["value"].as_u64().unwrap_or_default(),
                             p["total"].as_u64().unwrap_or_default(),
                             if p["partial"] == true { "Partiel" } else { "Complet" }
@@ -2285,7 +2285,7 @@ pub(super) fn render_probes(s: &mut String, d: &Value, hosts_count: usize) {
                 let pct = if st.total > 0 {
                     format!("{:.1} %", 100.0 * val as f64 / st.total as f64).replace('.', ",")
                 } else {
-                    "—".into()
+                    "–".into()
                 };
                 let delta_txt = match st.delta {
                     Some(d) if d > 0 => format!("+{d}"),
@@ -2297,13 +2297,13 @@ pub(super) fn render_probes(s: &mut String, d: &Value, hosts_count: usize) {
                     s,
                     r#"<div class="between"><strong class="ad-big-num">{val}</strong><small>sur {} ({pct}) · {} · Validité {} min</small></div><dl class="ws-grid ad-probe-stats"><div><dt>Variation</dt><dd>{delta_txt}</dd></div><div><dt>Min / Max</dt><dd>{} / {}</dd></div><div><dt>Moyenne</dt><dd>{}</dd></div><div><dt>Historique</dt><dd>{} / {MAX_PROBE_HISTORY}</dd></div></dl>"#,
                     st.total,
-                    date(&latest["at"]),
+                    formats::at(&latest["at"]),
                     p["ttlMinutes"].as_u64().unwrap_or(60),
                     st.min.unwrap_or_default(),
                     st.max.unwrap_or_default(),
                     st.avg
                         .map(|a| format!("{a:.1}").replace('.', ","))
-                        .unwrap_or_else(|| "—".into()),
+                        .unwrap_or_else(|| "–".into()),
                     st.samples
                 );
                 if latest["partial"] == true {
@@ -2321,7 +2321,7 @@ pub(super) fn render_probes(s: &mut String, d: &Value, hosts_count: usize) {
                     }
                     let _ = write!(
                         s,
-                        r#"<details><summary>Historique borné · {} / {MAX_PROBE_HISTORY} relevés</summary><div class="ws-scroll"><table><thead><tr><th>Date UTC</th><th>Valeur</th><th>Périmètre</th><th>Part</th></tr></thead><tbody>"#,
+                        r#"<details><summary>Historique borné · {} / {MAX_PROBE_HISTORY} relevés</summary><div class="ws-scroll"><table><thead><tr><th>Date</th><th>Valeur</th><th>Périmètre</th><th>Part</th></tr></thead><tbody>"#,
                         hist.len()
                     );
                     for pt in hist.iter().rev() {
@@ -2330,12 +2330,12 @@ pub(super) fn render_probes(s: &mut String, d: &Value, hosts_count: usize) {
                         let share = if ptot > 0 {
                             format!("{:.1} %", 100.0 * pv as f64 / ptot as f64).replace('.', ",")
                         } else {
-                            "—".into()
+                            "–".into()
                         };
                         let _ = write!(
                             s,
                             "<tr><td>{}</td><td><strong>{pv}</strong></td><td>{ptot}</td><td>{share}</td></tr>",
-                            date(&pt["at"])
+                            formats::at(&pt["at"])
                         );
                     }
                     s.push_str("</tbody></table></div></details>");

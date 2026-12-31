@@ -2,11 +2,11 @@
 //! positions locales, jamais des DN transmis par la vue.
 use super::relations::Source;
 use super::*;
-use crate::studio::escape as e;
+use crate::{formats, studio::escape as e};
 
 fn label(v: &Value, key: &str) -> String {
     match field(v, key) {
-        "" => "—".into(),
+        "" => "–".into(),
         s => e(s),
     }
 }
@@ -29,6 +29,41 @@ fn delegation(out: &mut String, row: &Value) {
         );
     }
     out.push_str(". Ces indices ne garantissent pas l’autorisation d’agir.</small>");
+}
+
+/// Fiche portée par une ligne. `open` reprend le bouton qui l’ouvre. Sans lui, la fiche est
+/// déjà lue et affichée.
+fn card(row: &Value, index: &Index, link: &Link, open: Option<(&str, String)>) -> String {
+    let kind = field(row, "kind");
+    let login = field(row, "account");
+    let seen = (kind == "user")
+        .then(|| account(login))
+        .flatten()
+        .and_then(|u| index.people.get(&u))
+        .map_or(0, Vec::len);
+    crate::studio::target(&json!({
+        "on": if kind == "group" { "group" } else { "account" }, "type": kind,
+        "name": field(row, "name"), "login": login, "dn": field(row, "dn"),
+        "enabled": row["enabled"], "locked": row["locked"],
+        "seen": seen, "hosts": link.indices.len(), "card": true,
+        "open": open.map(|(op, key)| json!([op, key])),
+    }))
+}
+/// Objet connu par son seul chemin. `find` reprend le bouton qui le recherche dans l’annuaire,
+/// `drop` celui qui prépare le retrait du lien.
+pub(super) fn linked(
+    on: &str,
+    kind: &str,
+    dn: &str,
+    find: Option<(&str, String)>,
+    drop: Option<usize>,
+) -> String {
+    let name = relations::target(dn).map_or_else(|| dn.to_owned(), |(name, _)| name);
+    crate::studio::target(&json!({
+        "on": on, "type": kind, "name": name, "dn": dn,
+        "find": find.map(|(op, key)| json!([op, key])),
+        "drop": drop.map(|i| json!(["manageRelation", i.to_string()])),
+    }))
 }
 
 fn account_status(row: &Value) -> String {
@@ -71,7 +106,7 @@ fn account_details(out: &mut String, row: &Value) {
     };
     let _ = write!(out, "<div><dt>Expiration du compte</dt><dd>{expiry}");
     if !field(row, "accountUntil").is_empty() {
-        let _ = write!(out, " · {}", label(row, "accountUntil"));
+        let _ = write!(out, " · {}", formats::text(field(row, "accountUntil")));
     }
     out.push_str("</dd></div>");
     for (flag, title) in [
@@ -98,7 +133,7 @@ fn account_details(out: &mut String, row: &Value) {
             let _ = write!(
                 out,
                 "<div><dt>{title}</dt><dd>{}</dd></div>",
-                label(row, date)
+                formats::text(field(row, date))
             );
         }
     }
@@ -197,7 +232,11 @@ fn observations_table(
                 let unit = if count > 1 { "postes" } else { "poste" };
                 let _ = write!(
                     out,
-                    r#"<button class="link" data-op="observed" data-key="{}" title="Voir les observations de ce compte">{} · {count} {unit}</button>"#,
+                    r#"<button class="link"{} data-op="observed" data-key="{}" title="Voir les observations de ce compte">{} · {count} {unit}</button>"#,
+                    crate::studio::target(&json!({
+                        "on": "account", "type": "user", "name": item.reported, "login": key,
+                        "seen": count, "find": ["prefillUser", key],
+                    })),
                     e(key),
                     e(item.reported)
                 );
@@ -210,7 +249,7 @@ fn observations_table(
             }
             let _ = write!(out, "<p><small>{}", item.source.label());
             if !item.stamp.is_empty() {
-                let _ = write!(out, " · relevé du {}", e(item.stamp));
+                let _ = write!(out, " · relevé du {}", formats::wapt(item.stamp));
             }
             out.push_str("</small></p></div>");
         }
@@ -225,8 +264,8 @@ fn observations_table(
         let _ = write!(
             out,
             "</td><td>{}<p>{}</p></td><td>",
-            label(h, "status"),
-            label(h, "contact")
+            formats::state(&h["status"], "host"),
+            formats::wapt(field(h, "contact"))
         );
         if index.eligible(i) {
             let _ = write!(
@@ -241,7 +280,7 @@ fn observations_table(
             }
             out.push_str("</div>");
         } else {
-            out.push_str("—");
+            out.push_str("–");
         }
         out.push_str("</td></tr>");
     }
@@ -363,8 +402,25 @@ fn directory_names<'a>(
     if !names.is_empty() {
         out.push_str(r#"<div class="ws-scroll"><table><tbody>"#);
         for (i, dn) in names {
-            let _ = write!(out, r#"<tr><td class="mono">{}</td>"#, e(dn));
-            if let Some((op, manage)) = action.filter(|_| relations::target(dn).is_some()) {
+            let action = action.filter(|_| relations::target(dn).is_some());
+            let (on, kind) = if matches!(action, Some(("findMember", _))) {
+                ("account", "member")
+            } else {
+                ("group", "group")
+            };
+            let _ = write!(
+                out,
+                r#"<tr{}><td class="mono">{}</td>"#,
+                linked(
+                    on,
+                    kind,
+                    dn,
+                    action.map(|(op, _)| (op, i.to_string())),
+                    action.filter(|(_, manage)| *manage).map(|_| i),
+                ),
+                e(dn)
+            );
+            if let Some((op, manage)) = action {
                 let _ = write!(
                     out,
                     r#"<td><button class="link" data-op="{op}" data-key="{i}">Rechercher dans l’annuaire</button></td>"#
@@ -437,22 +493,16 @@ impl selection::Columns {
                 2 => label(row, "account"),
                 4 => account_status(row),
                 8 => e(&link.status(field(row, "kind"))),
-                16 => label(row, "changed"),
+                16 => formats::cell(field(row, "changed")),
                 32 => crate::directory::split_dn(field(row, "dn"))
                     .map(|(_, parent)| e(parent))
-                    .unwrap_or_else(|| "—".into()),
+                    .unwrap_or_else(|| "–".into()),
                 64 => row["lastLogonDays"]
                     .as_u64()
                     .map(|n| format!("{n} j"))
-                    .unwrap_or_else(|| "—".into()),
-                _ => label(
-                    row,
-                    match self.kind {
-                        "user" => "accountUntil",
-                        "computer" => "dns",
-                        _ => "display",
-                    },
-                ),
+                    .unwrap_or_else(|| "–".into()),
+                _ if self.kind == "user" => formats::cell(field(row, "accountUntil")),
+                _ => label(row, if self.kind == "computer" { "dns" } else { "display" }),
             };
             let _ = write!(out, "<td>{value}</td>");
         }
@@ -502,7 +552,7 @@ impl State {
             );
         }
         match self.tab {
-            "archive" => self.archive_panel(&mut out),
+            "archive" => self.archive_panel(&mut out, index),
             "history" => self.history_panel(&mut out),
             "records" => self.records_panel(&mut out),
             "desk" => {
@@ -729,7 +779,7 @@ impl State {
             r.rows.len(),
             e(&self.branches[r.branch].name),
             scope(r),
-            e(&r.when),
+            formats::text(&r.when),
             disabled(r.relation.is_some() || r.request["op"] != "list"),
             disabled(rows.is_empty()),
             disabled(linked == 0),
@@ -744,7 +794,7 @@ impl State {
         self.checkpoint_panel(out,r);
         warn(out, &r.warning);
         if !r.delta.is_empty() {
-            let _ = write!(out, r#"<p class="note">{}</p>"#, e(&r.delta));
+            let _ = write!(out, r#"<p class="note">{}</p>"#, formats::text(&r.delta));
         }
         if r.rows.is_empty() {
             out.push_str("<p>Aucun objet visible avec ces critères. Vérifiez le périmètre et les sous-unités.</p></section>");
@@ -871,8 +921,9 @@ impl State {
             let name = label(row, "name");
             let _ = write!(
                 out,
-                r#"<tr><td class="ad-selection"><button class="{}" data-op="adPick" data-key="{i}" aria-pressed="{picked}" aria-label="Sélectionner {name}">{}</button></td>
+                r#"<tr{}><td class="ad-selection"><button class="{}" data-op="adPick" data-key="{i}" aria-pressed="{picked}" aria-label="Sélectionner {name}">{}</button></td>
                 <td><button class="link" data-op="peek" data-key="{i}" title="{}">{name}</button>{flag}</td>"#,
+                card(row, index, link, Some(("peek", i.to_string()))),
                 if picked { "soft" } else { "outline" },
                 if picked { "✓" } else { "○" },
                 e(field(row, "dn"))
@@ -887,9 +938,17 @@ impl State {
         let detail = self.detail.is_some();
         let _ = write!(
             out,
-            r#"<section class="card tint"><div class="between"><div><span class="caps">{} · {}</span><h2>{}</h2></div>
+            r#"<section class="card tint ad-card"><div class="between"{}><div><span class="caps">{} · {}</span><h2>{}</h2></div>
             <div class="actions"><button data-op="detail">{}</button><button class="outline" data-op="close">Fermer la fiche</button></div></div>
             <p class="mono">{}</p><dl class="ws-grid">"#,
+            card(
+                row,
+                index,
+                &index.link(row),
+                self.preview
+                    .filter(|_| !detail)
+                    .map(|i| ("peek", i.to_string()))
+            ),
             kind(row),
             if detail { "Détail" } else { "Aperçu" },
             label(row, "name"),
@@ -910,12 +969,11 @@ impl State {
             ("changed", "Modification AD"),
             ("localDate", "Lecture de la fiche"),
         ] {
-            if !field(row, key).is_empty() {
-                let _ = write!(
-                    out,
-                    "<div><dt>{name}</dt><dd>{}</dd></div>",
-                    label(row, key)
-                );
+            let value = field(row, key);
+            if !value.is_empty() {
+                let dated = matches!(key, "changed" | "localDate");
+                let shown = if dated { formats::text(value) } else { e(value) };
+                let _ = write!(out, "<div><dt>{name}</dt><dd>{shown}</dd></div>");
             }
         }
         if field(row, "kind") != "group" {
@@ -935,7 +993,8 @@ impl State {
                 if let Some(date) = crate::directory::recovery::locked_since(row) {
                     let _ = write!(
                         out,
-                        "<div><dt>Verrouillé depuis le</dt><dd>{date}</dd></div>"
+                        "<div><dt>Verrouillé depuis le</dt><dd>{}</dd></div>",
+                        formats::text(&date)
                     );
                 }
             }
@@ -1174,10 +1233,10 @@ impl State {
                 r#"<p>Référence A · {} · {}<br><span class="mono">{}</span></p>
                 <p>Fiche ouverte B · {} · {}</p>"#,
                 label(a, "name"),
-                label(a, "localDate"),
+                formats::cell(field(a, "localDate")),
                 label(a, "dn"),
                 label(row, "name"),
-                label(row, "localDate")
+                formats::cell(field(row, "localDate"))
             );
             group_differences(out, a, row);
         }
@@ -1200,7 +1259,7 @@ impl State {
                     kind(item),
                     label(item, "name"),
                     label(item, "dn"),
-                    label(item, "localDate")
+                    formats::cell(field(item, "localDate"))
                 );
                 if self.pair[1 - i].is_none() && uncertain(item, "groups") {
                     warn(out,"Groupes partiels ou indisponibles. L’absence d’un groupe reste à confirmer.")
@@ -1328,7 +1387,7 @@ impl State {
         );
         out.push_str("</section>");
     }
-    fn archive_panel(&self, out: &mut String) {
+    fn archive_panel(&self, out: &mut String, index: &Index) {
         let mut rows = self.archived();
         self.archive_scope(out, &mut rows);
         let mut alerts = String::new();
@@ -1368,14 +1427,15 @@ impl State {
             let row = &r.rows[j];
             let _ = write!(
                 out,
-                r#"<tr><td><button class="link" data-op="archiveRow" data-key="{i}/{j}" title="{}">{}</button></td>
+                r#"<tr{}><td><button class="link" data-op="archiveRow" data-key="{i}/{j}" title="{}">{}</button></td>
                 <td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>"#,
+                card(row, index, &index.link(row), Some(("archiveRow", format!("{i}/{j}")))),
                 label(row, "dn"),
                 label(row, "name"),
                 kind(row),
                 label(row, "account"),
                 account_status(row),
-                e(&r.when)
+                formats::text(&r.when)
             );
         }
         out.push_str("</tbody></table></div></section>");
@@ -1397,7 +1457,7 @@ impl State {
                 out,
                 r#"<tr><td>{}</td><td title="{}">{}</td><td>{}</td><td>{} {}</td>
                 <td><button class="link" data-op="historyItem" data-key="{i}"{}>Ouvrir</button></td></tr>"#,
-                e(&r.when),
+                formats::text(&r.when),
                 e(&b.dn),
                 e(&b.name),
                 scope(r),

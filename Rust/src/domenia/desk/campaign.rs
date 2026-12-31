@@ -68,7 +68,7 @@ pub(super) fn details(s: &mut String, item: &Value, result: &Value, history: &[V
         let _ = write!(
             s,
             "<p>{} · {} · {} ms</p>",
-            date(&v["at"]),
+            formats::at(&v["at"]),
             if v["ok"] != true {
                 "À vérifier"
             } else if v["changed"] == true {

@@ -4,12 +4,13 @@ use super::{
     escape,
     locations::{self, Place},
 };
-use crate::insights::{reach, state};
+use crate::insights::{reach, state, UPGRADE};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashSet};
 use super::analysis::fold;
 use std::fmt::Write;
 
+mod fiche;
 mod fond;
 mod map;
 mod raster;
@@ -24,11 +25,12 @@ const MOTIVES: &[(&str, &str)] = &[
     ("attention", "Au moins un signal"),
     ("error", "Erreur WAPT"),
     ("audit", "Erreur d’audit"),
-    ("update", "Mise à jour"),
+    ("update", UPGRADE),
     ("offline", "Hors ligne"),
     ("location", "Site à vérifier"),
 ];
 const STALE: &str = "Ce site ne figure plus dans les résultats. Actualisez le parc.";
+const HIDDEN: &str = "Le filtre de la carte masque ce site. Réinitialisez-le pour l’afficher.";
 const PAGE: usize = 25;
 
 fn quantity(n: usize, item: &str) -> String {
@@ -51,6 +53,15 @@ fn label(c: &str) -> &str {
         "À identifier"
     } else {
         c
+    }
+}
+/// Code de service à trois caractères, ou rien.
+fn service(h: &Value) -> String {
+    let s = field(h, "serviceCode");
+    if s.len() == 3 && s.bytes().all(|b| b.is_ascii_alphanumeric()) {
+        s.to_ascii_uppercase()
+    } else {
+        String::new()
     }
 }
 fn text(s: &str) -> String {
@@ -81,7 +92,7 @@ fn flags(h: &Value) -> [bool; 5] {
     [
         status == "Erreur",
         state(&h["audit"], true) == "Erreur",
-        status == "Mise à jour",
+        status == UPGRADE,
         reach(&h["reachable"]) == "Hors ligne",
         !field(h, "siteIssue").is_empty() || code(h) == "?",
     ]
@@ -124,6 +135,14 @@ impl Site {
             "#08796d"
         }
     }
+}
+/// Site porté par une ligne, un repère ou la carte « Site actif ». Les nombres sont ceux du
+/// filtre appliqué à la carte.
+fn object(c: &str, s: &Site, p: &Places) -> String {
+    super::target(&json!({
+        "on": "site", "map": true, "code": c, "name": description(c, p),
+        "hosts": s.hosts.len(), "signals": s.attention,
+    }))
 }
 #[derive(Default)]
 pub struct State {
@@ -186,9 +205,9 @@ impl State {
             for (count, b) in s.counts.iter_mut().zip(f) {
                 *count += usize::from(b)
             }
-            let service = field(h, "serviceCode");
-            if service.len() == 3 && service.bytes().all(|b| b.is_ascii_alphanumeric()) {
-                *s.services.entry(service.to_ascii_uppercase()).or_default() += 1;
+            let service = service(h);
+            if !service.is_empty() {
+                *s.services.entry(service).or_default() += 1;
             }
         }
         if self.reason.is_empty() && !self.only_selected {
@@ -199,6 +218,25 @@ impl State {
             }
         }
         sites
+    }
+
+    /// Filtre en place, tel que la fiche imprimée l’annonce.
+    fn scope(&self) -> String {
+        let mut parts = Vec::new();
+        if let Some((_, title)) = MOTIVES[1..].iter().find(|(k, _)| *k == self.reason) {
+            parts.push((*title).to_owned());
+        }
+        if !self.search.is_empty() {
+            parts.push(format!("recherche « {} »", text(&self.search)));
+        }
+        if self.only_selected {
+            parts.push("postes cochés".to_owned());
+        }
+        if parts.is_empty() {
+            "Tous les postes du site".into()
+        } else {
+            format!("Filtre de la carte · {}", parts.join(" · "))
+        }
     }
 
     pub fn run(
@@ -320,9 +358,14 @@ impl State {
                 self.zoom = (self.zoom + 1).min(3);
                 self.pan = (0, 0);
             }
-            "site" => {
-                if !sites.contains_key(key) {
-                    return Err(STALE.into());
+            "site" | "sheet" => {
+                let Some(site) = sites.get(key) else {
+                    // Demandé depuis une autre vue, le site peut exister sans passer le filtre.
+                    let known = places.contains_key(key) || hosts.iter().any(|h| code(h) == key);
+                    return Err(if known { HIDDEN } else { STALE }.into());
+                };
+                if op == "sheet" {
+                    out["sheet"] = fiche::build(key, site, hosts, places, &self.scope());
                 }
                 self.active = key.into();
                 if self.zoom > 0 && coords(key, places).is_some() {
@@ -521,8 +564,13 @@ impl State {
             }
             h.push_str("</section>");
         }
-        h.push_str(r#"<section class="card geo-info">"#);
-        if let Some(s) = sites.get(&self.active) {
+        let current = sites.get(&self.active);
+        let _ = write!(
+            h,
+            r#"<section class="card geo-info"{}>"#,
+            current.map_or_else(String::new, |s| object(&self.active, s, places))
+        );
+        if let Some(s) = current {
             let c = &self.active;
             let _ = write!(
                 h,
@@ -570,6 +618,7 @@ impl State {
                     );
                 }
             }
+            btn(&mut h, "sheet", c, "Imprimer la fiche", "outline");
             h.push_str("</div><p>Un même poste peut cumuler plusieurs motifs. Les compteurs de postes sont dédoublonnés par fiche.</p>");
         } else {
             h.push_str("<h3>Site actif</h3><p>Choisissez un site sur la carte ou dans le tableau pour examiner ses postes.</p>")
@@ -601,7 +650,11 @@ impl State {
             h.push_str("<details><summary>Répartition des postes</summary>");
             for &c in rank.iter().take(6) {
                 let s = &sites[c];
-                h.push_str(r#"<div class="between">"#);
+                let _ = write!(
+                    h,
+                    r#"<div class="between"{}>"#,
+                    object(c, s, places)
+                );
                 btn(
                     &mut h,
                     "site",
@@ -646,11 +699,12 @@ impl State {
         for &c in rank.iter().skip(self.page * PAGE).take(PAGE) {
             let s = &sites[c];
             let active = self.active == c;
-            h.push_str(if active {
-                r#"<tr class="geo-current"><td>"#
-            } else {
-                "<tr><td>"
-            });
+            let _ = write!(
+                h,
+                "<tr{}{}><td>",
+                if active { r#" class="geo-current""# } else { "" },
+                object(c, s, places)
+            );
             btn(
                 h,
                 "site",
@@ -659,7 +713,7 @@ impl State {
                 if active { "soft" } else { "link" },
             );
             if s.hosts.is_empty() {
-                h.push_str("</td><td>0</td><td>0</td><td>—</td>");
+                h.push_str("</td><td>0</td><td>0</td><td>–</td>");
             } else {
                 let key = escape(c);
                 let name = escape(label(c));

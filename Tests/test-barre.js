@@ -36,11 +36,11 @@ const suites={
   const t=await start(browser,{clock:true}),{page}=t,age=()=>t.text('#barAge .bar-value');
   assert.equal(await t.text('#barServer .bar-value'),'wapt.exemple.invalid · technicien');
   assert.equal(await age(),'à l’instant');
-  for(const [minutes,text] of [[3,'il y a 3 min'],[62,'il y a 1 h 05'],[60*24*2,'il y a 2 j']]){
+  for(const [minutes,text] of [[3,'il y a 3 min'],[62,'il y a 1 h'],[60*24*2,'il y a 2 j']]){
    await page.clock.fastForward(minutes*60000);await page.clock.runFor(21000);
    assert.equal(await age(),text)
   }
-  assert.match(await page.getAttribute('#barAge','title'),/^Relevé du parc · 12\/10\/2026 \d\d:\d\d:\d\d$/);
+  assert.match(await page.getAttribute('#barAge','title'),/^Relevé du parc · 12\/10\/2026 \d\d:\d\d · UTC 2026-10-12 \d\d:\d\d:\d\d$/);
   assert.equal(await t.text('#barChecked .bar-value'),'0');
   await page.evaluate(()=>show('Postes'));
   const boxes=page.locator('#machineTable tbody tr input[type=checkbox]');
@@ -156,7 +156,7 @@ const suites={
   await t.click('#barBell');
   assert.deepEqual(await items.locator('p').allInnerTexts(),['Compte refusé.','Deux postes à vérifier.','Groupe enregistré.','Premier message fictif.']);
   const metas=await items.locator('small').allTextContents();
-  assert.match(metas[0],/^\d\d:\d\d:\d\d · Erreur$/);assert.match(metas[1],/^\d\d:\d\d:\d\d · À vérifier · 2 fois$/);
+  assert.match(metas[0],/^\d\d\/\d\d\/\d{4} \d\d:\d\d · [^·]+ · Erreur$/);assert.match(metas[1],/^\d\d\/\d\d\/\d{4} \d\d:\d\d · [^·]+ · À vérifier · 2 fois$/);
   assert.match(metas[2],/ · Terminé$/);assert.match(metas[3],/ · Information$/);
   assert.equal(await page.locator('#barLog li[data-new]').count(),4);
   assert(await badge.isHidden(),'Ouvrir la liste marque tout comme lu');

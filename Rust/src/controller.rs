@@ -236,7 +236,14 @@ impl<'a> Controller<'a> {
         let mut result = self.directory.init();
         result["windowsToken"] = self.directory.windows_token();
         let mut p = prefs::init();
-        for key in ["pins", "views", "style", "portablePins", "portableSave"] {
+        for key in [
+            "pins",
+            "views",
+            "hostViews",
+            "style",
+            "portablePins",
+            "portableSave",
+        ] {
             result[key] = p[key].take();
         }
         self.read_only = result["style"]["readOnly"] == true;
@@ -358,6 +365,9 @@ impl<'a> Controller<'a> {
                     .any(|id| matches!(id.as_str(), Some("Terrain" | "map" | "mapOnline")))
             })
         {
+            return Err("Fonction désactivée dans la configuration.".into());
+        }
+        if action == "Studio" && v["module"] == "Terrain" && v["form"]["op"] == "sheet" && self.off("print") {
             return Err("Fonction désactivée dans la configuration.".into());
         }
         if action == "Studio" && v["module"] == "Annuaire" {
@@ -1048,8 +1058,15 @@ impl<'a> Controller<'a> {
                 crate::desktop::export_config(format, &bytes)
             }
             "SavePins" => prefs::save_pins(v, &self.session.identity()?),
+            "SaveViews" if v.get("postes").is_some() && self.off("hostViews") => {
+                Err("Fonction désactivée dans la configuration.".into())
+            }
             "SaveViews" => prefs::save_views(v),
-            "SaveStyle" if v["style"].get("mask").is_some() && self.off("mask") => {
+            "SaveStyle"
+                if [("mask", "mask"), ("density", "comfort"), ("text", "comfort"), ("contrast", "comfort")]
+                    .iter()
+                    .any(|(key, name)| v["style"].get(key).is_some() && self.off(name)) =>
+            {
                 Err("Fonction désactivée dans la configuration.".into())
             }
             "SaveStyle" => {
@@ -1717,6 +1734,16 @@ mod tests {
             }
         }
     }
+    #[test]
+    fn impression_coupee_refusee_pour_la_fiche_de_site() {
+        let mut host = Controller::new(Path::new("."), Launch::default());
+        let mut v = json!({"action":"Studio","module":"Terrain","form":{"op":"sheet","key":"VA"}});
+        assert!(host.review(&mut v).unwrap().is_none());
+        host.disabled = json!(["print"]);
+        assert!(host.review(&mut v).unwrap_err().contains("désactivée"));
+        v["form"]["op"] = json!("site");
+        assert!(host.review(&mut v).unwrap().is_none());
+    }
 
     #[test]
     fn confirmation_bound_to_target() {
@@ -1886,6 +1913,27 @@ mod tests {
                 let off = r["error"] == "Fonction désactivée dans la configuration.";
                 assert_eq!((&r["ok"], off), (&json!(false), refused), "{op} {r}");
             }
+        }
+    }
+
+    /// Vues de Postes coupées : Rust refuse aussi. Les filtres du tableau de bord passent par la même
+    /// action et ne sont pas concernés.
+    #[cfg(not(windows))]
+    #[test]
+    fn les_vues_de_postes_se_coupent_dans_rust() {
+        let mut host = Controller::new(Path::new("."), Launch::default());
+        host.started = true;
+        let view = json!({"action":"SaveViews","postes":{"put":[{"name":"Agence","query":"site:AA"}]}});
+        let filters = json!({"action":"SaveViews","views":[]});
+        for (disabled, request, refused) in [
+            (json!(["hostViews"]), &view, true),
+            (json!([]), &view, false),
+            (json!(["hostViews"]), &filters, false),
+        ] {
+            host.disabled = disabled;
+            let r = demande(&mut host, request.clone());
+            let off = r["error"] == "Fonction désactivée dans la configuration.";
+            assert_eq!((&r["ok"], off), (&json!(false), refused), "{r}");
         }
     }
 

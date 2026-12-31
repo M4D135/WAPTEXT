@@ -26,7 +26,17 @@
  function input(id,title,type='text'){
   const n=identify(label(el('input'),title),id);n.autocomplete='off';n.type=type;n.spellcheck=false;return n
  }
- function cell(text){const n=el('td','',text||'—');n.title=text;return n}
+ // Ce que l’écran traduit. La copie, le CSV et les graphiques gardent la valeur reçue.
+ const shapes={hosts:{1:'date',2:'host',6:'date',12:'audit'},package:{3:'package'},host:{2:'package',3:'date',4:'audit'}};
+ const named={host_status:'host',audit_status:'audit',last_audit_status:'audit',install_status:'package',reachable:'reach'};
+ const dated=/^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}.*)?$/;
+ const shapeOf=(value,i)=>!value?'':kind!=='report'?shapes[kind]?.[i]||'':
+  named[lower(headers[i])]||(dated.test(value)&&!/version/i.test(headers[i])?'date':'');
+ function cell(text,shape=''){
+  const n=el('td','',text||'–');n.title=text;
+  if(shape)n.replaceChildren(shape==='date'?wxFormat.dateNode(text):wxFormat.stateNode(text,shape));
+  return n
+ }
  function options(select,values){select.replaceChildren(...values.map(([value,title])=>new Option(title,String(value))))}
  function tag(title,cls){return el('span','tag '+cls,title)}
  const style=el('style','',[
@@ -120,7 +130,14 @@
  const prepare=identify(button('Préparer le bilan','windows','outline',()=>transfer('prepare')),'prepare');
  const postes=identify(button('Afficher dans Postes','fleet','soft',openMatches),'postes');
  const summary=identify(box(''),'match-summary');summary.setAttribute('role','status');
- const actions=box('q-actions',search,nameChoice,postes,prepare);
+ // Toutes les pages du filtre, avec les réserves du serveur.
+ const printer=window.wxImpression?.source('Requetes',()=>{
+  if(timer)applyFilter();
+  return found.length?{kind:'Requête WAPT',title:title.textContent,stamp,
+   scope:[builder?.applied(),search.value.trim()&&'Recherche « '+search.value.trim()+' »'].filter(Boolean).join(' · ')||'Toutes les lignes',
+   totals:[['Lignes',found.length,found.length<dataset.length?'sur '+number(dataset.length):'']],notes:[warn.textContent],sections:[{columns:headers,rows:found.map(r=>r.cells)}]}:null
+ });
+ const actions=box('q-actions',search,nameChoice,postes,prepare,...(printer?[printer]:[]));
  const total=identify(el('span','tag blue'),'count');total.setAttribute('aria-live','polite');
  const foot=identify(el('div','q-meta'),'scope');
  const table=label(el('table'),'Résultats de la requête WAPT'),head=el('thead'),body=identify(el('tbody'),'rows');
@@ -140,8 +157,8 @@
  root.append(style,controls,results,history);
  const values=new Map(),log=new Map();
  let op='hosts',generation=0,request=0,catalogRequest=0,active=null,latest='';
- let dataset=[],found=[],nameIndexes=[],names=[],page=1,timer,kind='';
- let inventory=null,headers=[],matches=[],hostRevision=null;
+ let dataset=[],found=[],nameIndexes=[],names=[],page=1,timer,kind='',stamp='';
+ let inventory=null,headers=[],matches=[],hostRevision=null,subject='';
  const builder=window.wxQueryBuilder?.attach({head:controls.firstElementChild,controls,operations,choose,apply:applyFilter,
   display(chosen){
    const snap=window.wxSource.current();if(!snap||active&&!chosen)return;
@@ -277,12 +294,12 @@
  };
  function display(method,arg,data){
   const {columns,rows}=project(method,data);
-  reset();kind=method;
-  headers=columns;
+  reset();kind=method;subject=arg;
+  headers=columns;stamp=clean(data.stamp);
   hostRevision=method==='hosts'?data.revision:null;
   if(method==='hosts'||!inventory&&method==='package'&&Array.isArray(data.hosts))loadInventory(data.hosts);
   title.textContent=operations.get(method).title+(arg?' · '+arg:'');
-  meta.textContent=[data.server,data.stamp].map(clean).filter(Boolean).join(' · ');
+  wxFormat.sentence(meta,clean(data.server),clean(data.stamp)&&wxFormat.dateNode(clean(data.stamp)));
   meta.hidden=!meta.textContent;
   warn.textContent=clean(data.warning);warn.hidden=!warn.textContent;
   if(!rows.length){empty.textContent='Le serveur n’a renvoyé aucune ligne pour cette requête.';return}
@@ -297,7 +314,9 @@
   prepare.hidden=!nameIndexes.length;
   dataset=rows.map(row=>{
    const cells=row.map(clean);
-   return {cells,query:lower(cells.join(' '))}
+   // On cherche aussi bien le mot affiché que le code WAPT.
+   const words=cells.map((v,i)=>{const shape=shapeOf(v,i);return shape&&shape!=='date'?wxFormat.word(v,shape):''});
+   return {cells,words,query:lower([...cells,...words].join(' '))}
   });
   builder?.setup(method,arg,columns);graphs?.setup(method,arg,columns,dataset,clean(data.stamp));
   actions.hidden=total.hidden=false;applyFilter();
@@ -365,6 +384,15 @@
   total.textContent=(found.length===dataset.length?'':number(found.length)+' / ')+lines(dataset.length);
   setNames();matchRows();go(1);graphs?.filter(found)
  }
+ // Objet du clic droit. Un poste se retrouve par son UUID, ou par une correspondance unique du rapport.
+ function objectOf(cells){
+  if(kind==='catalog')return {on:'package',name:cells[0],version:cells[1]};
+  if(kind==='package')return {on:'installed',name:cells[1],version:cells[2],uuid:cells[4]};
+  if(kind==='host')return {on:'installed',name:cells[0],version:cells[1],uuid:subject};
+  if(kind==='hosts')return {on:'host',uuid:cells[8]};
+  const found=inventory&&window.wxMatch.report(inventory,headers,[cells]);
+  return found?.supported&&found.hosts.length===1&&!found.ambiguous?{on:'host',uuid:found.hosts[0].uuid}:null
+ }
  function go(n){
   const batch=Number(size.value),last=Math.max(1,Math.ceil(found.length/batch));
   page=Math.max(1,Math.min(last,Math.trunc(Number(n))||1));
@@ -376,13 +404,15 @@
   for(const row of found.slice((page-1)*batch,page*batch)){
    const tr=el('tr');
    row.cells.forEach((value,i)=>{
-    const td=cell(value);
+    const td=cell(value,shapeOf(value,i));
     if(!i&&kind==='hosts'&&value&&valid('host',row.cells[8])){
      const open=button(value,'','link',()=>{choose('host',row.cells[8]);execute()});
      open.title='Consulter les paquets de '+value;td.replaceChildren(open)
     }
     tr.append(td)
    });
+   const object=objectOf(row.cells);
+   if(object)tr.dataset.object=JSON.stringify(object);
    fragment.append(tr)
   }
   body.replaceChildren(fragment);scroll.scrollTop=0;scroll.scrollLeft=0
@@ -399,14 +429,14 @@
   const fragment=document.createDocumentFragment();
   for(const row of [...log.values()].reverse()){
    const [text,cls]=statusMap.get(row.status);
-   const elapsed=row.status==='running'||!Number.isFinite(row.ms)?'—':row.ms<1000?number(row.ms)+' ms':number(Math.round(row.ms/10)/100)+' s';
-   const amount=row.status!=='ok'||!Number.isFinite(row.count)?'—':lines(row.count);
+   const elapsed=row.status==='running'||!Number.isFinite(row.ms)?'–':row.ms<1000?number(row.ms)+' ms':number(Math.round(row.ms/10)/100)+' s';
+   const amount=row.status!=='ok'||!Number.isFinite(row.count)?'–':lines(row.count);
    const replay=button('Rejouer','rotate','outline',()=>{
     choose(row.op,row.arg);execute()
    });
    replay.disabled=row.status==='running'||!valid(row.op,row.arg);
    const entry=box('q-recent',el('strong','',operations.get(row.op).title+(row.arg?' · '+row.arg:'')),tag(text,cls),
-    el('span','q-right',row.time||'—'),el('span','q-right',elapsed),el('span','q-right',amount),replay);
+    box('q-right',wxFormat.dateNode(row.at)),el('span','q-right',elapsed),el('span','q-right',amount),replay);
    entry.dataset.queryId=String(row.id);
    if(row.status==='error'&&row.error)entry.append(el('small','',row.error));
    fragment.append(entry)
@@ -416,7 +446,7 @@
  window.addEventListener('wxQuery',event=>{
   const d=event.detail;
   if(!d||!Number.isSafeInteger(d.id)||!operations.has(d.op)||!statusMap.has(d.status))return;
-  const row={id:d.id,op:d.op,arg:clean(d.arg),time:clean(d.time),status:d.status,ms:d.ms,count:d.count,error:clean(d.error)};
+  const row={id:d.id,op:d.op,arg:clean(d.arg),at:log.get(d.id)?.at||Date.now(),status:d.status,ms:d.ms,count:d.count,error:clean(d.error)};
   log.set(d.id,row);paintLog();
   if(!active||active.method!==d.op)return;
   // Un widget ou une autre vue peut lire le même type de données au même moment.

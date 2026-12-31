@@ -119,7 +119,7 @@ function bridge(size){
   await openImport();
   const all=Array.from({length:n-2},(_,i)=>'PC-'+String(i+2).padStart(4,'0'));
   await filter(all.join('\n'));await click('#listPostes');await verify(n-2);
-  assert.equal(await page.locator('#machineTable tbody tr').count(),50);
+  assert.equal(await page.getAttribute('#machineTable','aria-rowcount'),String(n-1),'Toute la liste dans un défilement continu');
   await page.fill('#machineQuery','PC-2842');assert.equal(await page.getAttribute('#machineCount','data-count'),'1');
   await openImport();await filter('PC-0002\nPC-0003');
   await page.evaluate(()=>{window.wxSource.hosts(()=>{},true)});await ready();
