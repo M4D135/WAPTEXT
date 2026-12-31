@@ -408,7 +408,7 @@
  }
  function summarize(table,map,days,reference,source){
   const get=(r,f)=>clean(r[map[f]]);
-  const empty=s=>/^(?:-|—|n\/a|none|null|jamais|never|inconnu)$/i.test(s)?'':s;
+  const empty=s=>/^(?:[-–—]|n\/a|none|null|jamais|never|inconnu)$/i.test(s)?'':s;
   const rows=table.map((r,i)=>{
    const uuid=empty(get(r,'uuid')).replace(/^\{(.+)\}$/,'$1').toUpperCase();
    return {line:i+1,name:machine(get(r,'name')),uuid,version:empty(get(r,'version')),r}
