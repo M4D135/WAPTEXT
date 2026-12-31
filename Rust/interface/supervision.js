@@ -17,7 +17,9 @@
  const num=v=>v==null?'—':v.toLocaleString('fr-FR',{maximumFractionDigits:2});
  const percentFormat=new Intl.NumberFormat('fr-FR',{style:'percent',maximumFractionDigits:1});
  const pct=(n,total)=>!total?'—':n>0&&n/total<.0005?'< 0,1 %':percentFormat.format(n/total);
- const palette=['#245bda','#089385','#8456d6','#dd7516','#c23967','#4669a7','#59952a','#078cbe'];
+ const paint=window.wxPalette,palette=['#245bda','#089385','#8456d6','#dd7516','#c23967','#4669a7','#59952a','#078cbe'];
+ // Teinte d’une mesure seule. Un état garde celle qu’il a dans les répartitions.
+ const slots={error:4,upgrade:3,online:1,offline:2,auditError:4};
  const types={number:'Chiffre clé',bar:'Barres',ring:'Anneau',column:'Colonnes',line:'Courbe',table:'Tableau'};
  const sizes={compact:'Quart',normal:'Moitié',wide:'Pleine largeur'};
  const series={total:'Postes',error:'Erreurs',upgrade:'Mises à jour',online:'Joignables',offline:'Hors ligne',audit:'Audits en erreur'};
@@ -222,6 +224,11 @@
   const rest=points.slice(n);
   return [...points.slice(0,n),{label:'Autres ('+num(rest.length)+')',value:rest.reduce((v,r)=>v+r.value,0),hosts:rest.flatMap(r=>r.hosts),rest:true}]
  }
+ // Catégories visibles d’un widget, à l’écran comme dans un fichier.
+ function displayed(w){
+  const points=w.points||w.rows,n=w.limit||6;
+  return w.type==='line'?points.slice(-n):w.raw||w.type==='table'?points.slice(0,n):cap(points,n)
+ }
  // Une épingle sans correspondance de poste fiable ne devient jamais une cible.
  function pinData(w,set,scoped){
   const item=window.wxPins.supervision().find(r=>'pin-'+r.pin.id===w.metric);
@@ -243,7 +250,7 @@
  function read(w,s,now){
   const rows=filtered(s.rows,w.filter,s.days,now),m=w.metric;
   const color=({error:'#c13453',upgrade:'#b65d00',online:'#008475',offline:'#7255bd',auditError:'#c13453'})[m]||palette[0];
-  const base={...w,color,caption:'',value:null,points:[],hosts:[],
+  const base={...w,color,slot:slots[m]??0,caption:'',value:null,points:[],hosts:[],
    from:{source:demo?'Données fictives':'Relevé WAPT',scope:window.wxFormat.plural(rows.length,'poste'),...(demo?{time:window.wxFormat.instant(owner.stamp)?.time}:{})}};
   const c=s.criteria||{};
   // Le filtre peut garder toutes les fiches du jour et en exclure hier.
@@ -262,7 +269,7 @@
     }else{
      const expired=Number.isFinite(item.expiresAt)&&now>=item.expiresAt*1000;
      const fresh=expired?'Expiré · à actualiser':'Valide · '+num(item.ttlMinutes||60)+' min';
-     base.color=isAd?'#315ab8':'#087c81';
+     base.color=isAd?'#315ab8':'#087c81';base.slot=isAd?0:1;
      base.expired=expired;
      base.from={source:clean(item.sourceLabel)||(isAd?'Annuaire':'Sonde'),time:item.at*1000,until:item.expiresAt*1000,scope:clean(item.scope)};
      if(w.type==='line'){
@@ -312,7 +319,7 @@
   }else base.missing='Source de widget manquante.';
   if(w.filter!=='all')base.caption=[dash.scopes[w.filter],base.caption].filter(Boolean).join(' · ');
   base.alert=base.value!==null&&w.threshold!==null&&base.value>=w.threshold;
-  if(base.alert)base.color='#bd2545';
+  if(base.alert){base.color='#bd2545';base.slot=4}
   if(w.threshold!==null)base.caption+=' · seuil ≥ '+num(w.threshold)+(base.alert?' atteint':'');
   if(base.missing)base.caption=base.missing;
   // Le centre d’un anneau représente le total. Un historique, une mesure
@@ -325,8 +332,13 @@
   return base
  }
  function reportWidget(w){
-  const {id,title,section,type,value,caption,color,rows,limit}=w;
-  return {id,title,section,type,value,caption,color,rows,limit,raw:!!w.raw}
+  const {id,title,section,type,value,caption,color,rows,limit,metric,slot}=w;
+  return {id,title,section,type,value,caption,color,rows,limit,metric,slot,raw:!!w.raw}
+ }
+ // Le fichier reçoit les teintes et les formes affichées. Il ne les choisit pas.
+ function exported({metric,slot,...w}){
+  if(!paint.distinct())return w;
+  return {...w,color:paint.hex(slot),...(w.type==='ring'?{marks:displayed(w).map((r,i)=>paint.slot(metric,r.label,i))}:{})}
  }
  function reportData(s,withWarning=true){
   const c=s.criteria||{},total=s.snapshot.hosts.length;
@@ -334,17 +346,6 @@
    c.scope&&c.scope!=='all'&&dash.scopes[c.scope],c.query&&'Recherche active', 'Contact ancien au-delà de '+s.days+' jours',withWarning&&s.snapshot.warning];
   return {title:active().title,source:demo?'Démonstration · données fictives':'Inventaire WAPT',
    date:clean(s.snapshot.stamp)||'Date non communiquée',context:details.filter(Boolean).map(clean).filter(Boolean).join(' · ')}
- }
- // Les couleurs des états restent stables même si leur ordre change.
- function seriesTone(metric,label,index){
-  if(metric==='reach')return label==='Joignable'?'var(--wx-2)':label==='Hors ligne'?'var(--wx-3)':'var(--wx-8)';
-  if(metric==='status'||metric==='audit'){
-   if(label==='OK')return 'var(--wx-2)';
-   if(label==='Mise à jour')return 'var(--wx-4)';
-   if(/^(erreur|error|failed|critical|ko)$/i.test(label))return 'var(--wx-5)';
-   return 'var(--wx-8)'
-  }
-  return palette[index%palette.length]
  }
  // Une légende par graphique. Le repère utilise les angles déjà calculés
  // ou les points existants, sans mesurer la page ni redessiner le tracé.
@@ -384,7 +385,7 @@
  // Les cartes et la projection partagent le rendu. Le mode statique ne
  // contient ni bouton, ni référence de poste, ni action de rafraîchissement.
  function render(w,onPick,showShares=false){
-  const view=box('sv-chart');view.dataset.type=w.type;view.style.setProperty('--tone',w.color);
+  const view=box('sv-chart');view.dataset.type=w.type;const main=paint.color(w.slot||0,w.color);view.style.setProperty('--tone',main);
   if(showShares)view.classList.add('sv-live');
   const title=el('small','sv-caption',w.caption);title.title=w.caption;
   const number=()=>el('strong','sv-number',num(w.value));
@@ -399,13 +400,14 @@
    }
    return view
   }
-  const points=w.points||w.rows,n=w.limit||6;
-  const display=w.type==='line'?points.slice(-n):w.raw||w.type==='table'?points.slice(0,n):cap(points,n);
+  const points=w.points||w.rows,n=w.limit||6,display=displayed(w);
   const chart=box('sv-plot'),amount=Math.max(...display.map(p=>Math.abs(p.value)),1);
   const useRing=w.type==='ring'&&display.every(p=>p.value>=0)&&display.some(p=>p.value>0);
   const legends=box('sv-legend'),marks=[],angles=[];
   const linked=showShares&&!edit&&(useRing||w.type==='line'||!!onPick);
-  const tone=i=>showShares?seriesTone(w.metric,display[i].label,i):palette[i%8];
+  // Les couleurs des états restent stables même si leur ordre change.
+  const states=['status','audit','reach'].includes(w.metric),slot=i=>paint.slot(w.metric,display[i].label,i);
+  const usual=i=>states?'':palette[slot(i)%8],tone=i=>paint.color(slot(i),usual(i));
   let needle;
   if(useRing){
    const sum=display.reduce((v,r)=>v+r.value,0);
@@ -416,6 +418,12 @@
     return tone(i)+' '+start+'% '+pos+'%'
    });
    const ring=box('sv-ring',box('sv-center',number()));
+   pos=0;
+   for(const [i,{value}] of display.entries()){
+    const part=100*value/sum,turn=(pos+part/2)*Math.PI/50;pos+=part;
+    if(part<5)continue;
+    const m=paint.mark(slot(i));m.classList.add('sv-stamp');m.style.left=50+43.75*Math.sin(turn)+'%';m.style.top=50-43.75*Math.cos(turn)+'%';ring.append(m)
+   }
    if(linked){
     needle=box('sv-needle');needle.hidden=true;needle.setAttribute('aria-hidden','true');ring.append(needle)
    }
@@ -426,9 +434,9 @@
    const g=svg('svg',{viewBox:'0 0 480 118',preserveAspectRatio:'none','aria-hidden':'true'});
    const low=Math.min(0,...display.map(p=>p.value)),high=Math.max(1,...display.map(p=>p.value));
    const path=display.map((p,i)=>[6+i*468/Math.max(1,display.length-1),108-100*(p.value-low)/(high-low)]);
-   g.append(svg('polyline',{points:path.join(' '),fill:'none',stroke:w.color,'stroke-width':3}));
+   g.append(svg('polyline',{points:path.join(' '),fill:'none',stroke:main,'stroke-width':3}));
    for(const [i,[cx,cy]] of path.entries()){
-    const circle=svg('circle',{cx,cy,r:4,fill:w.color}),tip=svg('title',{});
+    const circle=svg('circle',{cx,cy,r:4,fill:main}),tip=svg('title',{});
     if(linked){circle.dataset.point=i;marks.push(circle)}
     tip.textContent=display[i].label+' · '+num(display[i].value);circle.append(tip);g.append(circle)
    }
@@ -439,7 +447,7 @@
    const row=el(interactive?'button':'div','sv-entry');
    if(interactive)row.onclick=e=>{e.stopPropagation();onPick(p.hosts,p.label,p.rest)};
    row.title=p.label+' · '+num(p.value);
-   row.style.setProperty('--bar',useRing||w.type==='column'?tone(i):w.color);
+   row.style.setProperty('--bar',useRing||w.type==='column'?tone(i):main);
    row.style.setProperty('--amount',Math.min(100,100*Math.abs(p.value)/amount)+'%');
    const value=el('b','',num(p.value));
    // Les répartitions d’inventaire seules sont additives. Jamais de part
@@ -454,7 +462,9 @@
     if(!interactive){row.tabIndex=i===0?0:-1;row.setAttribute('role','group')}
     row.setAttribute('aria-label',row.title+(interactive?' · Ouvrir dans Postes':''))
    }
-   row.append(el('i'),el('span','',p.label),value);legends.append(row)
+   const swatch=el('i'),text=el('span','',p.label);
+   if(useRing)paint.dress(swatch,slot(i),usual(i));else if(w.type==='column')text.prepend(paint.mark(slot(i)));
+   row.append(swatch,text,value);legends.append(row)
   }
   if(linked)linkLegend(chart,legends,needle,marks);
   if((w.type==='table'||w.raw||w.type==='line')&&points.length>n)title.textContent+=' · '+n+' sur '+num(points.length);
@@ -602,7 +612,7 @@
    const ids=new Set(slides.flatMap(s=>s.items.map(i=>i.id)));
    const widgets=data.widgets.filter(w=>ids.has(w.id));
    if(widgets.some(w=>w.value===null))throw Error('Une source est indisponible. Rechargez le widget ou retirez-le des diapositives.');
-   const report={...data,widgets,slides};
+   const report={...data,widgets:widgets.map(exported),slides,...(paint.distinct()?{palette:paint.drawn()}:{})};
    if(new TextEncoder().encode(JSON.stringify(report)).length>6*1024*1024)throw Error('Plus de 6 Mo de données. Réduisez le périmètre.');
    const receipt=await native('ExportPresentation',{format,revision:snap.revision,demo:!!demo,report});
    return 'Fichier vérifié · '+receipt.path+' · '+num(receipt.bytes)+' octets'
@@ -941,6 +951,8 @@
 .sv-center .sv-number{font-size:min(29cqw,36px);color:var(--tone)}
 .sv-chart[data-type=ring] .sv-entry{grid-template-columns:8px minmax(0,1fr) auto}
 .sv-chart[data-type=ring] i{display:block;background:var(--bar);width:7px;aspect-ratio:1;border-radius:50%}
+:root[data-palette=distinct] .sv-chart :is(.sv-number,.sv-center .sv-number){color:inherit}
+.sv-chart .sv-ring{position:relative}.sv-chart .sv-ring .sv-stamp{position:absolute;margin:0;width:6.4%;min-width:5px;height:auto;transform:translate(-50%,-50%);--tone:var(--sv-paper,var(--surface))!important}
 .sv-chart[data-type=column] .sv-legend{flex-direction:row;align-items:stretch}
 .sv-chart[data-type=column] .sv-entry{display:flex;flex-direction:column-reverse;max-height:none;justify-content:flex-start;gap:3%;min-width:0}
 .sv-chart[data-type=column] i{display:block;order:1;height:calc(var(--amount) * .68);width:66%;max-width:65px;background:var(--bar);border-radius:6px 6px 0 0}

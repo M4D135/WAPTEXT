@@ -49,7 +49,7 @@
  '#dashboard .db-meter{height:4px;background:color-mix(in srgb,var(--tone) 12%,transparent);border-radius:6px;overflow:hidden}',
  '#dashboard .db-meter>div{height:100%;border-radius:6px;background:var(--tone);background-image:linear-gradient(90deg,color-mix(in srgb,var(--tone) 76%,white),var(--tone));transform-origin:left}',
  '#dashboard .db-health{margin-inline-start:auto;display:inline-flex;align-items:center;gap:6px;font-size:11.5px;font-weight:650;line-height:1.2;color:var(--teal);white-space:nowrap}',
- '#dashboard .db-ring{width:24px;aspect-ratio:1;border-radius:50%;background:conic-gradient(var(--teal) 0 var(--ok),#df912b var(--ok) var(--updates),var(--danger) var(--updates) var(--errors),#93a2b8 var(--errors) 100%);mask:radial-gradient(closest-side,transparent 60%,#000 66%,#000 93%,transparent 100%);print-color-adjust:exact}',
+ '#dashboard .db-ring{width:24px;aspect-ratio:1;border-radius:50%;background:conic-gradient(var(--wx-d2,var(--teal)) 0 var(--ok),var(--wx-d4,#df912b) var(--ok) var(--updates),var(--wx-d5,var(--danger)) var(--updates) var(--errors),var(--wx-d8,#93a2b8) var(--errors) 100%);mask:radial-gradient(closest-side,transparent 60%,#000 66%,#000 93%,transparent 100%);print-color-adjust:exact}',
  '@container(max-width:155px){#dashboard .db-health span{display:none}}',
  '@container(max-width:90px){#dashboard .db-ring{width:17px}}',
  '#dashboard .db-bands{transform-origin:left}',
@@ -69,7 +69,7 @@
  '#dashboard .db-version-keys button{background:transparent;color:var(--muted);gap:6px;font-size:12px;min-height:23px;padding:2px 5px;max-width:100%;white-space:nowrap;overflow:hidden}',
  '#dashboard .db-version-keys button:hover{background:#e8f2ff;color:var(--accent)}',
  '#dashboard .db-version-keys b{color:var(--ink2)}',
- '#dashboard .db-swatch{display:inline-block;width:8px;height:8px;flex:none;border-radius:3px}',
+ '#dashboard .db-swatch{display:inline-block;width:8px;height:8px;flex:none;border-radius:3px;background:var(--tone)}',
  '#dashboard .db-empty{color:var(--muted);text-align:center;padding:24px 12px;font-size:13px}',
  '#dashboard .db-controls{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1.3fr) minmax(0,1.2fr) 63px;gap:9px;align-items:end}',
  '#dashboard .field>span{font-size:10px;letter-spacing:.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
@@ -145,7 +145,7 @@
    /^(false|0|no|ko|disconnected|unreachable|offline|non|injoignable|hors ligne)$/.test(net)?'off':'unknown';
   const error=/^(error|errors|failed|failure|erreur|echec|ko|critical|install-error|upgrade-error)$/.test(s);
   const upgrade=/^(to-upgrade|upgrade-needed|to-update|updates-needed|a-mettre-a-jour)$/.test(s);
-  const state=error?'Erreur':upgrade?'Mise à jour':s==='ok'?'OK':status||'Inconnu';
+  const state=error?'Erreur':upgrade?'À mettre à jour':s==='ok'?'OK':status||'Inconnu';
   const contact=time(h.contact), inventory=time(h.inventory);
   const query=[name,h.fqdn,h.uuid,h.ip,h.os,h.user,h.model,h.version,site,h.site,h.siteName,h.siteTown,h.siteOrigin,h.ouSite,h.serviceCode,status].map(lower).join(' ');
   return {h,name,site,reach,status,state,error,upgrade,contact,inventory,query,
@@ -288,7 +288,7 @@
  }
  function overview(){
   bands.replaceChildren();keys.replaceChildren();
-  const byVersion=new Map(),palette=['#165ebb','#149888','#7352bc','#da8b32','#899bb2'];
+  const byVersion=new Map(),paint=window.wxPalette,palette=['#165ebb','#149888','#7352bc','#da8b32','#899bb2'],rank=i=>i<4?i:7;
   let ok=0,updates=0,errors=0;
   for(const r of rows){
    const key=r.version||missing;byVersion.set(key,(byVersion.get(key)||0)+1);
@@ -301,10 +301,10 @@
   if(data.length>5)data.splice(4,Infinity,[null,data.slice(4).reduce((sum,pair)=>sum+pair[1],0)]);
   data.forEach(([v,total],i)=>{
    const text=v===null?'Autres':v===missing?'Non renseigné':v;
-   const band=box('');band.style.flexGrow=String(total);band.style.backgroundColor=palette[i];
+   const band=box('');band.style.flexGrow=String(total);band.style.backgroundColor=paint.color(rank(i),palette[i]);
    const percent=(100*total/rows.length).toLocaleString('fr-FR',{maximumFractionDigits:1})+' %';
    band.title=text+' · '+num(total)+' · '+percent;bands.append(band);
-   const dot=node('span','db-swatch');dot.style.backgroundColor=palette[i];
+   const dot=paint.dress(node('span','db-swatch'),rank(i),palette[i]);
    const others=new Set(data.slice(0,i).map(pair=>pair[0]));
    const b=button('','','',()=>openRows(v===null?null:{version:v},rows.filter(r=>v===null?!others.has(r.version||missing):(r.version||missing)===v),'Agent · '+text));
    b.title=band.title+' · Ouvrir ces postes';

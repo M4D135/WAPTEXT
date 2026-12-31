@@ -197,7 +197,7 @@
   Object.assign(el.style,{left:item.x+'%',top:item.y+'%',width:item.w+'%',height:item.h+'%'})
  }
  function tint(el,widget){
-  if(/^#[a-f0-9]{6}$/i.test(widget?.color))el.style.setProperty('--mark',widget.color);
+  if(/^#[a-f0-9]{6}$/i.test(widget?.color))el.style.setProperty('--mark',window.wxPalette?.color(widget.slot||0,widget.color)||widget.color);
   else el.style.setProperty('--mark','var(--act)')
  }
  function tidy(item){

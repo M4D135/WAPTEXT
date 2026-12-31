@@ -1470,7 +1470,7 @@ const displayState=(()=>{
  let saved={},writing=null,queued=null;
  const render=detail=>window.dispatchEvent(new CustomEvent('wxPrefs',{detail}));
  function restore(style){
-  saved={theme:'system',pane:'none',charts:null,disabled:[],mask:0,...style};
+  saved={theme:'system',palette:'standard',pane:'none',charts:null,disabled:[],mask:0,...style};
   render(saved)
  }
  function submit(style){

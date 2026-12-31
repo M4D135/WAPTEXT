@@ -6,8 +6,7 @@
  const fmt=n=>n.toLocaleString('fr-FR');
  const dt=ts=>new Date(ts).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
  const key=x=>String(x||'').trim().normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
- const palette=['#2369ed','#0baf97','#8d63ec','#e99b26','#e5597a','#169dce','#5264aa','#91a3bc'];
- const color=i=>'var(--wx-'+(i%8+1)+','+palette[i%8]+')';
+ const paint=window.wxPalette,color=i=>paint.color(i);
  const auditError=r=>/^(error|failed|failure|critical|erreur|ko|echec|errors)$/.test(key(r.h.audit));
  const definitions={
   status:['État WAPT',r=>r.state,'ring'],reach:['Connexion',r=>({ok:'Joignable',off:'Hors ligne'})[r.reach]||'Non renseignée','ring'],
@@ -84,11 +83,6 @@
   if(!expanded&&entries.length>6&&id!=='age'){const rest=entries.splice(5),list=rest.flatMap(x=>x.list);entries.push({label:'Autres ('+rest.length+')',list,n:list.length,rest:true})}
   return entries
  }
- function seriesColor(id,e,i){
-  if(id==='reach')return color(e.label==='Joignable'?1:e.label==='Hors ligne'?4:7);
-  if(id==='status'||id==='audit'){const s=key(e.label);if(s==='ok')return color(1);if(/error|erreur|failed|ko/.test(s))return color(4);if(/mise a jour|warning/.test(s))return color(3)}
-  return color(i)
- }
  function graph(item){
   if(item.id==='history')return timeline();
   const id=item.id,title=definitions[id][0],entries=buckets(id),max=Math.max(1,...entries.map(x=>x.n)),count=rows.length;
@@ -105,14 +99,18 @@
   }
   let offset=0;
   entries.forEach((v,i)=>{
-   const tone=seriesColor(id,v,i),pct=v.n/count*100,summary=v.label+' · '+fmt(v.n)+' · '+pct.toLocaleString('fr-FR',{maximumFractionDigits:1})+' %';
+   const slot=paint.slot(id,v.label,i),tone=color(slot),pct=v.n/count*100,summary=v.label+' · '+fmt(v.n)+' · '+pct.toLocaleString('fr-FR',{maximumFractionDigits:1})+' %';
    const drill=()=>focus(v.list,title+' · '+v.label,v.rest?null:{[id]:v.label});
    const b=el('button',column?'pa-col':'pa-row'+(ring?'':' long'));b.type='button';b.onclick=drill;b.title=summary;b.setAttribute('aria-label',summary);b.style.setProperty('--tone',tone);
-   const label=el('span','pa-name',v.label),amount=el('strong','',fmt(v.n));
+   const label=el('span','pa-name'),amount=el('strong','',fmt(v.n));
+   label.append(ring?'':paint.mark(slot),v.label);
    let arc=null;
    if(ring){
     arc=svg('circle',{cx:64,cy:64,r:53,fill:'none',stroke:tone,'stroke-width':15,pathLength:100,transform:'rotate(-90 64 64)','stroke-dasharray':Math.max(pct*.65,pct-(entries.length===1?0:.55))+' 100','stroke-dashoffset':-offset});
-    arc.style.cursor='pointer';arc.onclick=drill;g.append(arc);offset+=pct;b.append(el('i','pa-swatch'),label,amount)
+    arc.style.cursor='pointer';arc.onclick=drill;g.append(arc);
+    // Un secteur trop mince ne porte pas de forme. Sa légende la garde.
+    if(pct>=5){const turn=(offset+pct/2)*Math.PI/50;g.append(paint.stamp(slot,64+53*Math.sin(turn),64-53*Math.cos(turn),9))}
+    offset+=pct;b.append(paint.dress(el('i','pa-swatch'),slot),label,amount)
    }else{
     const fill=el('i');fill.style[column?'height':'width']=Math.max(.7,v.n/max*(column?72:100))+'%';
     if(column)b.append(amount,fill,label);else b.append(label,amount,nx('pa-rail',fill))

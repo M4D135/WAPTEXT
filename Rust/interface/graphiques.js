@@ -6,7 +6,7 @@
  const short=new Intl.NumberFormat('fr-FR',{notation:'compact',maximumFractionDigits:1});
  const format=x=>x!==0&&Math.abs(x)<.001?x.toExponential(2):fmt.format(x);
  const compare=new Intl.Collator('fr-FR',{numeric:true});
- const color=['#3369ed','#07a59b','#8156dc','#f39733','#cf467a','#0685ca','#508b41','#ba569d','#80643b','#528bb4','#7b8ca7'];
+ const paint=window.wxPalette,color=['#3369ed','#07a59b','#8156dc','#f39733','#cf467a','#0685ca','#508b41','#ba569d','#80643b','#528bb4','#7b8ca7'];
  const periods={value:'Valeur exacte',day:'Jour',month:'Mois',year:'Année'};
  const metrics={count:'Nombre de lignes',sum:'Somme',avg:'Moyenne'};
  const types={table:'Tableau seul',pie:'Camembert',line:'Courbe',bar:'Histogramme'};
@@ -43,9 +43,9 @@
  .wx-graph .wc-center{position:absolute;inset:27%;display:grid;align-content:center;text-align:center;pointer-events:none}
  .wx-graph .wc-center strong{font-size:clamp(15px,4cqw,26px);color:#16345e;line-height:1.2}
  .wx-graph .wc-legend{display:grid;gap:1px;max-height:238px;overflow:auto;scrollbar-width:thin}
- .wx-graph .wc-item{display:grid;grid-template-columns:9px minmax(0,1fr) auto 58px;gap:8px;align-items:center;padding:5px 7px;border-radius:7px;color:#234366;font-size:12px;cursor:default}
+ .wx-graph .wc-item{display:grid;grid-template-columns:11px minmax(0,1fr) auto 58px;gap:8px;align-items:center;padding:5px 7px;border-radius:7px;color:#234366;font-size:12px;cursor:default}
  .wx-graph .wc-item:focus-visible,.wx-graph .wc-item.on{background:#e7efff;outline-offset:-2px}
- .wx-graph .wc-item i{width:9px;height:9px;border-radius:50%}
+ .wx-graph .wc-item i{width:9px;height:9px;border-radius:50%;background:var(--tone)}
  .wx-graph .wc-item span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
  .wx-graph .wc-item small{text-align:right}
  .wx-graph .wc-chart text{fill:#4b6587;stroke:none;font-size:12px;font-family:inherit}
@@ -118,12 +118,13 @@
   let start=0;
   const entries=[];
   points.forEach((b,index)=>{
-   const share=b.y/total*100,percent=fmt.format(Math.round(share*10)/10)+' %';
-   const circle=svg('circle',{cx:100,cy:100,r:76,pathLength:100,stroke:color[index],'stroke-width':37,'stroke-linecap':'butt',
+   const share=b.y/total*100,percent=fmt.format(Math.round(share*10)/10)+' %',slot=paint.slot('',b.label,index);
+   const circle=svg('circle',{cx:100,cy:100,r:76,pathLength:100,stroke:paint.color(slot,color[index]),'stroke-width':37,'stroke-linecap':'butt',
     transform:'rotate(-90 100 100)','stroke-dasharray':share+' '+(100-share),'stroke-dashoffset':-start});
-   start+=share;
    if(share>0)chart.append(circle);
-   const dot=node('i');dot.style.background=color[index];
+   if(share>=5){const turn=(start+share/2)*Math.PI/50;chart.append(paint.stamp(slot,100+76*Math.sin(turn),100-76*Math.cos(turn),17))}
+   start+=share;
+   const dot=paint.dress(node('i'),slot,color[index]);
    const item=box('wc-item',dot,node('span','',b.label),node('strong','',format(b.y)),node('small','',percent));
    const text=b.label+' · '+format(b.y)+' · '+percent;
    item.tabIndex=0;item.title=text;item.dataset.value=String(b.y);legend.append(item);entries.push([item,circle]);
@@ -181,7 +182,7 @@
    }
    chart.append(svg('path',{d:'M'+x0+' '+y(0)+'H'+x1,stroke:'#889db9','stroke-width':1}));
    const id='wc-fill-'+(++serial),gradient=svg('linearGradient',{id,x1:0,x2:0,y1:0,y2:1});
-   gradient.append(svg('stop',{offset:'0%','stop-color':'#2369ef','stop-opacity':line ? .28 : 1}),svg('stop',{offset:'100%','stop-color':line?'#65d6de':'#7261ee','stop-opacity':line ? .04 : 1}));
+   gradient.append(svg('stop',{offset:'0%','stop-color':'var(--wx-d1,#2369ef)','stop-opacity':line ? .28 : 1}),svg('stop',{offset:'100%','stop-color':line?'var(--wx-d1,#65d6de)':'var(--wx-d1,#7261ee)','stop-opacity':line ? .04 : 1}));
    const defs=svg('defs');defs.append(gradient);chart.append(defs);
    if(line){
     const path=subset.map((b,i)=>(i?'L':'M')+x(i)+' '+y(b.y)).join(' ');
