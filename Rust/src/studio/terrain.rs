@@ -139,11 +139,18 @@ impl Site {
     }
 }
 /// Site porté par une ligne, un repère ou la carte « Site actif ». Les nombres sont ceux du
-/// filtre appliqué à la carte.
+/// filtre appliqué à la carte. Sans code WAPT, les postes d’un lieu ne sont pas connus et son
+/// repère interne ne dit rien au technicien.
 fn object(c: &str, s: &Site, p: &Places) -> String {
+    let linked = !c.starts_with('@');
+    let name = description(c, p);
+    let name = match name.split_once(" · ") {
+        Some((_, name)) if !linked => name,
+        _ => &name,
+    };
     super::target(&json!({
-        "on": "site", "map": true, "code": c, "name": description(c, p),
-        "hosts": s.hosts.len(), "signals": s.attention,
+        "on": "site", "map": true, "code": c, "name": name,
+        "hosts": linked.then_some(s.hosts.len()), "signals": linked.then_some(s.attention),
     }))
 }
 #[derive(Default)]

@@ -44,7 +44,7 @@ fn card(row: &Value, index: &Index, link: &Link, open: Option<(&str, String)>) -
     crate::studio::target(&json!({
         "on": if kind == "group" { "group" } else { "account" }, "type": kind,
         "name": field(row, "name"), "login": login, "dn": field(row, "dn"),
-        "enabled": row["enabled"], "locked": row["locked"],
+        "enabled": row["enabled"], "locked": row["locked"], "forever": row["pwdNever"],
         "seen": seen, "hosts": link.indices.len(), "card": true,
         "open": open.map(|(op, key)| json!([op, key])),
     }))
@@ -55,13 +55,13 @@ pub(super) fn linked(
     on: &str,
     kind: &str,
     dn: &str,
-    find: Option<(&str, String)>,
+    find: Option<Value>,
     drop: Option<usize>,
 ) -> String {
     let name = relations::target(dn).map_or_else(|| dn.to_owned(), |(name, _)| name);
     crate::studio::target(&json!({
         "on": on, "type": kind, "name": name, "dn": dn,
-        "find": find.map(|(op, key)| json!([op, key])),
+        "find": find,
         "drop": drop.map(|i| json!(["manageRelation", i.to_string()])),
     }))
 }
@@ -313,7 +313,7 @@ fn ldap_marker(r: &Reading) -> &'static str {
 }
 fn scope(r: &Reading) -> String {
     if let Some(dn) = &r.relation {
-        return format!("Relation directe · {}", e(dn));
+        return format!("Relation · {}", e(dn));
     }
     let req = &r.request;
     let category = match field(req, "kind") {
@@ -401,13 +401,14 @@ fn directory_names<'a>(
     warn(out, note);
     if !names.is_empty() {
         out.push_str(r#"<div class="ws-scroll"><table><tbody>"#);
+        let (on, kind) = if matches!(action, Some(("findMember", _))) {
+            ("account", "member")
+        } else {
+            ("group", "group")
+        };
         for (i, dn) in names {
+            // Hors du périmètre, un membre reste un membre. Il ne se recherche pas d’ici.
             let action = action.filter(|_| relations::target(dn).is_some());
-            let (on, kind) = if matches!(action, Some(("findMember", _))) {
-                ("account", "member")
-            } else {
-                ("group", "group")
-            };
             let _ = write!(
                 out,
                 r#"<tr{}><td class="mono">{}</td>"#,
@@ -415,7 +416,7 @@ fn directory_names<'a>(
                     on,
                     kind,
                     dn,
-                    action.map(|(op, _)| (op, i.to_string())),
+                    action.map(|(op, _)| json!([op, i.to_string()])),
                     action.filter(|(_, manage)| *manage).map(|_| i),
                 ),
                 e(dn)
@@ -1026,7 +1027,14 @@ impl State {
                 if key == "manager" && relations::target(field(row, key)).is_some() {
                     let _ = write!(
                         out,
-                        r#"<div><dt>{title}</dt><dd><button class="link" data-op="findManager">{}</button></dd></div>"#,
+                        r#"<div{}><dt>{title}</dt><dd><button class="link" data-op="findManager">{}</button></dd></div>"#,
+                        linked(
+                            "account",
+                            "",
+                            field(row, key),
+                            Some(json!(["findManager"])),
+                            None
+                        ),
                         label(row, key)
                     );
                 } else if !field(row, key).is_empty() {

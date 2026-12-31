@@ -192,12 +192,15 @@
  function paper(){
   const list=lines(),all=scopeRows().length;
   if(!snapshot||!list.length)return null;
-  // Un état absent de toute la liste est inconnu, pas nul.
-  const tally=(key,name)=>list.some(r=>r[key])?list.filter(r=>(domains[key]?format.state(r[key],domains[key]).text:r[key])===name).length:null;
+  // Un état absent de toute la liste est inconnu, pas nul. Donné par une partie des postes, le total dit laquelle.
+  const tally=(title,key,name)=>{
+   const told=list.map(r=>format.state(r[key],domains[key]||'reach')).filter(s=>s.tone!=='none');
+   return [title,told.length?told.filter(s=>s.text===name).length:null,told.length&&told.length<list.length?'sur '+format.plural(told.length,'renseigné'):'']
+  };
   const limits=[filtered.some(r=>selected.has(r))&&'Postes cochés',...filters.result.conditions.map(filters.label)].filter(Boolean);
   return {kind:'Postes WAPT',title:scope?.label||'Postes',scope:limits.join(' / ')||(scope?'Groupe complet':'Parc complet'),
-   totals:[['Postes',list.length,list.length<all?'sur '+num(all):''],['Joignables',tally('reachable','Joignable')],['Hors ligne',tally('reachable','Hors ligne')],
-    ['À mettre à jour',tally('status','À mettre à jour')],['Erreur WAPT',tally('status','Erreur')],['Erreur d’audit',tally('audit','Erreur')]],
+   totals:[['Postes',list.length,list.length<all?'sur '+num(all):''],tally('Joignables','reachable','Joignable'),tally('Hors ligne','reachable','Hors ligne'),
+    tally('À mettre à jour','status','À mettre à jour'),tally('Erreur WAPT','status','Erreur'),tally('Erreur d’audit','audit','Erreur')],
    sections:[grid.matrix(list)]}
  }
 

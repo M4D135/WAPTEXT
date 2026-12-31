@@ -261,7 +261,8 @@ pub(super) fn render(out: &mut String, a: &Value, b: &Value) {
         let name = row.group.dn;
         let _ = write!(
             out,
-            r#"<tr><td role="rowheader" class="mono">{}</td><td>"#,
+            r#"<tr{}><td role="rowheader" class="mono">{}</td><td>"#,
+            group_mark(name),
             e(name)
         );
         left.links.show(out, row.id, name);
@@ -331,6 +332,12 @@ mod tests {
             "Parcours du compte B",
         ] {
             assert!(out.contains(expected), "{expected}");
+        }
+        // Chaque groupe comparé se retrouve au clic droit, sans bouton ni recherche.
+        let objects = crate::studio::targets(&out);
+        for name in ["Principal", "Nord", "Sud", "Équipe & soutien", "Partage"] {
+            let o = objects.iter().find(|o| o["name"] == name).expect(name);
+            assert_eq!(json!([o["on"], o["dn"], o["find"]]), json!(["group", dn(name), null]));
         }
         assert_eq!(out.matches("<details open>").count(), 1);
         assert!(!out.contains("data-op="));

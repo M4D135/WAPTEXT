@@ -21,6 +21,19 @@ pub fn escape(raw: &str) -> String {
 pub(crate) fn target(object: &Value) -> String {
     format!(r#" data-object="{}""#, escape(&object.to_string()))
 }
+/// Objets portés par un rendu, dans l’ordre où il les montre.
+#[cfg(test)]
+pub(crate) fn targets(html: &str) -> Vec<Value> {
+    let marks = [("&quot;", "\""), ("&#39;", "'"), ("&lt;", "<"), ("&gt;", ">"), ("&amp;", "&")];
+    html.split(r#" data-object=""#)
+        .skip(1)
+        .map(|rest| {
+            let raw = rest.split('"').next().unwrap().to_owned();
+            let raw = marks.iter().fold(raw, |s, (from, to)| s.replace(from, to));
+            serde_json::from_str(&raw).unwrap()
+        })
+        .collect()
+}
 
 mod analysis;
 pub mod book;
@@ -270,6 +283,8 @@ mod tests {
             ("Reglages", json!({"op":"open"})),
             ("Annuaire", json!({"op":"open"})),
             ("Analyse", json!({"op":"open"})),
+            ("Analyse", json!({"op":"field","key":"businessSite"})),
+            ("Analyse", json!({"op":"findValue","needle":"VA"})),
             ("Operations", json!({"op":"open"})),
             ("Interventions", json!({"op":"open"})),
             (

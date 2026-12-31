@@ -121,7 +121,14 @@ impl PrimaryObservations {
                 let kind = if row.computer { "Poste" } else { "Utilisateur" };
                 let _ = write!(
                     out,
-                    r#"<tr><td class="mono">{}</td><td>{kind}</td><td>{}</td></tr>"#,
+                    r#"<tr{}><td class="mono">{}</td><td>{kind}</td><td>{}</td></tr>"#,
+                    super::render::linked(
+                        "account",
+                        if row.computer { "computer" } else { "user" },
+                        &row.dn,
+                        None,
+                        None
+                    ),
                     e(&row.dn),
                     crate::formats::text(&row.when)
                 );
@@ -159,6 +166,10 @@ mod tests {
         assert!(
             html.contains("Nord &amp; Sud") && html.contains("12 h") && !html.contains("data-op")
         );
+        let objects = crate::studio::targets(&html);
+        assert_eq!(objects.len(), 1);
+        assert_eq!(objects[0]["dn"], a["dn"]);
+        assert_eq!(objects[0]["type"], "user");
         assert!(!render(&list, "group", "Autre").contains("Nord"));
         let changed = render(&list, "other", "");
         assert!(changed.contains("Résultats indéterminés · 1") && !changed.contains("Nord"));

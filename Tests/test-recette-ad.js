@@ -627,6 +627,7 @@ const scenarios={
    await ouvrir(cible);await menu.getByRole('menuitem',{name:nom,exact:true}).click();
    await page.waitForFunction(()=>!wxBusy());
    // Ce que le technicien a sous les yeux : un aperçu, un élément encadré ou un volet lu.
+   assert(await app.locator('.mn-shown').count()<2,'Un seul élément encadré');
    return app.evaluate(n=>{
     const at=document.activeElement,texte=n.contains(at)?at.textContent.replace(/\s+/g,' ').trim():'';
     return (n.querySelector('.ad-edit-plan,.ad-group-plan')?'Aperçu':n.querySelector('.mn-shown')?'Encadré':'Lu')+' · '+texte
@@ -662,7 +663,11 @@ const scenarios={
    ['Déverrouiller…','Encadré · Déverrouiller le compte utilisateur'],['Réinitialiser le mot de passe…','Encadré · Changer le mot de passe…'],
    ['Exiger un nouveau mot de passe…','Aperçu · Annuler'],['Modifier l’échéance…','Encadré · Modifier l’expiration du compte'],
    ['Ajouter à un groupe…','Encadré · Gérer les groupes directs'],['Corriger la fiche…','Encadré · Corriger la fiche'],['Déplacer…','Encadré · Déplacer l’utilisateur'],
-   ['Désactiver…','Aperçu · Annuler'],['Examiner avant retrait…','Lu · Étudier le retrait de ce compte']]);
+   ['Désactiver…','Aperçu · Annuler'],['Options de sécurité…','Encadré · Options de sécurité du compte'],['Examiner avant retrait…','Lu · Étudier le retrait de ce compte']]);
+  // Un mot de passe sans expiration ajoute un geste. Le motif du refus, puis l’aperçu, viennent de la fiche.
+  const dominique=ligne('Dominique Essai'),retablir='Rétablir l’expiration du mot de passe…';
+  await contenu('Utilisateurs','Accueil');assert.match(await geste(dominique,retablir),/^Encadré · /);
+  assert.equal(await s.statut(),'Rétablir l’expiration du mot de passe · Indisponible. D’autres options du compte empêchent ce retrait. Traitez-les d’abord.');
   const groupes=()=>contenu('Groupes','Applications'),debut=[['Lire la fiche et les membres','Lu · Groupe · Détail'],['Membres imbriqués','Lu · Lire les groupes imbriqués'],
    ['Ajouter un membre…','Encadré · Gérer les membres directs'],['Corriger la fiche…','Encadré · Corriger la fiche']];
   await jouer(ligne('GG Vide'),groupes,'GG Vide Groupe '+ici+'Groupes › Applications',[...debut,['Déplacer…','Encadré · Déplacer le groupe'],['Supprimer le groupe vide…','Aperçu · Annuler']]);
@@ -670,15 +675,24 @@ const scenarios={
   await jouer(ligne('GG Accueil'),groupes,'GG Accueil Groupe '+ici+'Groupes › Applications',[...debut,
    ['Déplacer…','Lu · ','Réservé aux groupes sans appartenance, sans compte principal et sans protection.'],
    ['Supprimer le groupe vide…','Encadré · Vérifier avant suppression','Le groupe a des membres ou appartient à un autre groupe.']]);
-  const relation=[['Rechercher dans l’annuaire','Lu · Choix'],['Préparer le retrait du groupe…','Lu · Gérer les ']];
-  await jouer(lien('GG Accueil'),()=>fiche(['Utilisateurs','Accueil'],'Camille Exemple','Lire la fiche et les groupes'),'GG Accueil Groupe '+ici+'Groupes › Applications',relation);
-  await jouer(lien('Camille Exemple'),()=>fiche(['Groupes','Applications'],'GG Accueil','Lire la fiche et les membres'),'Camille Exemple Membre du groupe '+ici+'Utilisateurs › Accueil',relation);
-  await jouer(lien('Alex Principal'),async()=>{await fiche(['Groupes','Applications'],'GG Équipe','Lire la fiche et les membres');await s.clic('Lire les membres par groupe principal')},
-   'Alex Principal Utilisateur '+ici+'Utilisateurs › Technique',[relation[0]]);
+  const recherche=['Rechercher dans l’annuaire','Lu · Choix'],accueil=['Utilisateurs','Accueil'],applications=['Groupes','Applications'];
+  const deCamille=()=>fiche(accueil,'Camille Exemple','Lire la fiche et les groupes');
+  await jouer(lien('GG Accueil'),deCamille,'GG Accueil Groupe '+ici+'Groupes › Applications',[recherche,['Retirer le compte de ce groupe…','Lu · Gérer les ']]);
+  await jouer(lien('Camille Exemple'),()=>fiche(applications,'GG Accueil','Lire la fiche et les membres'),'Camille Exemple Membre du groupe '+ici+'Utilisateurs › Accueil',[recherche,['Retirer ce membre du groupe…','Lu · Gérer les ']]);
+  await jouer(lien('Alex Principal'),async()=>{await fiche(applications,'GG Équipe','Lire la fiche et les membres');await s.clic('Lire les membres par groupe principal')},
+   'Alex Principal Utilisateur '+ici+'Utilisateurs › Technique',[recherche]);
+  // Le responsable et chaque étape d’un lien imbriqué se retrouvent aussi, avec leur chemin exact.
+  const trouve=async nom=>assert.match(await s.lire(app.locator('.card:has(.ad-results)').last()),new RegExp('Relation · CN='+nom+','));
+  await jouer(app.locator('.ad-card div[data-object*="findManager"]'),deCamille,'Sacha Démo Compte '+ici+'Utilisateurs › Technique',[recherche]);await trouve('Sacha Démo');
+  const imbrique=nom=>app.locator('.ad-card summary[data-object*="'+nom+'"]');
+  await jouer(imbrique('GG Métier'),()=>fiche(accueil,'Camille Exemple','Groupes imbriqués'),'GG Métier Groupe '+ici+'Groupes › Applications',[recherche]);await trouve('GG Métier');
+  await jouer(imbrique('Camille Exemple'),()=>fiche(applications,'GG Métier','Membres imbriqués'),'Camille Exemple Membre indirect '+ici+'Utilisateurs › Accueil',[recherche]);await trouve('Camille Exemple');
   // L’élément encadré garde sa propre question. La refuser ne change rien.
   await contenu('Utilisateurs','Accueil');await geste(ligne('Camille Exemple'),'Déverrouiller…');
   assert.match(await s.question(app.locator('.mn-shown')),/Camille Exemple/);assert.match(await s.refuser(),/Opération annulée/);
-  assert.deepEqual(ecarts(avant,await s.photo()),[]);assert.deepEqual(await s.ecritures(),[])
+  assert.deepEqual(ecarts(avant,await s.photo()),[]);assert.deepEqual(await s.ecritures(),[]);
+  await s.banc({op:'poser',dn:compte('Dominique Essai'),attribut:'userAccountControl',valeurs:['66048']});
+  await contenu('Utilisateurs','Accueil');assert.match(await geste(dominique,retablir),/^Aperçu · Annuler/);assert.deepEqual(await s.ecritures(),[])
  },
 
  async lectureSeule(s){

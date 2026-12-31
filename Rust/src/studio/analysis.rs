@@ -450,6 +450,16 @@ fn pager(out: &mut String, op: &str, page: usize, pages: usize) {
     }
     out.push_str("</div>");
 }
+/// Site ou unité que désigne une valeur du champ, pour son clic droit.
+fn object(field: &str, v: &str) -> String {
+    super::target(&match field {
+        _ if v.is_empty() => return String::new(),
+        "businessSite" => json!({"on":"site","name":v,"code":v}),
+        "site" => json!({"on":"site","name":v,"ad":v}),
+        "ou" => json!({"on":"ou","dn":v}),
+        _ => return String::new(),
+    })
+}
 fn percent(n: usize, total: usize) -> String {
     if total == 0 {
         return "–".into();
@@ -798,7 +808,8 @@ impl State {
                 };
                 let _ = write!(
                     out,
-                    r#"<tr><td title="{}"><button type="button" class="{}" data-op="value" data-key="{}">{shown}</button></td><td>{n}</td><td><meter min="0" max="{}" value="{n}"></meter> {}</td></tr>"#,
+                    r#"<tr{}><td title="{}"><button type="button" class="{}" data-op="value" data-key="{}">{shown}</button></td><td>{n}</td><td><meter min="0" max="{}" value="{n}"></meter> {}</td></tr>"#,
+                    object(current.0, v),
                     escape(&hint),
                     if self.chosen.as_deref() == Some(v) { "soft" } else { "link" },
                     escape(v),
@@ -1144,6 +1155,23 @@ mod tests {
         assert!(s
             .run(&json!({"op":"recipe","key":"999"}), &hosts, &[])
             .is_err());
+    }
+    #[test]
+    fn clic_droit_sur_un_site_ou_une_unite() {
+        let mut hosts = sample();
+        hosts[0]["businessSite"] = json!("NO");
+        hosts[0]["ou"] = json!("OU=Nord,DC=wxdemo,DC=local");
+        let mut s = State::default();
+        let mut objects = |key: &str| {
+            let page = s.run(&json!({"op":"field","key":key}), &hosts, &[]).unwrap();
+            crate::studio::targets(page["html"].as_str().unwrap())
+        };
+        assert_eq!(objects("businessSite"), [json!({"on":"site","name":"NO","code":"NO"})]);
+        assert_eq!(objects("ou"), [json!({"on":"ou","dn":"OU=Nord,DC=wxdemo,DC=local"})]);
+        // Un poste sans site ne donne pas un site vide.
+        let sites = ["Est", "Nord"].map(|v| json!({"on":"site","name":v,"ad":v}));
+        assert_eq!(objects("site"), sites);
+        assert!(objects("status").is_empty());
     }
     #[test]
     fn recherche_et_ou_favoris_et_versions() {

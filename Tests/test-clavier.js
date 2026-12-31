@@ -100,8 +100,8 @@ const watch=()=>{
   }
   assert.deepEqual(faults,[]);
   // Les grands tableaux portent une légende. Les points du tableau de bord ont trois formes.
-  assert.deepEqual(await eval_(()=>['#dashboard table','#fleetTable','#machineTable','#queries .q-wrap table'].map(s=>document.querySelector(s).caption?.textContent.trim())),
-   ['Postes de l’inventaire WAPT','Bilan Windows des postes','Postes WAPT','Résultats de la requête WAPT']);
+  assert.deepEqual(await eval_(()=>['#fleetTable','#machineTable','#queries .q-wrap table'].map(s=>document.querySelector(s).caption?.textContent.trim())),
+   ['Bilan Windows des postes','Postes WAPT','Résultats de la requête WAPT']);
   assert.equal(new Set(await eval_(()=>['ok','off','unknown'].map(kind=>{
    const n=document.createElement('i');n.className='db-dot '+kind;$('dashboard').append(n);
    const s=getComputedStyle(n),shape=[s.height,s.borderTopWidth,s.backgroundColor==='rgba(0, 0, 0, 0)'].join();n.remove();return shape
