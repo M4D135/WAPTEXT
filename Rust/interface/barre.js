@@ -92,13 +92,14 @@
  function facts(){
   const data=window.wxSource?.current?.(),checked=window.wxPostes?.checked?.();
   const who=[clean(data?.server).replace(/^https?:\/\//i,'').replace(/\/+$/,''),clean(data?.user)].filter(Boolean).join(' · ');
-  server.write(stale?'Session fermée':who||DASH,[stale?.reason,who||'Aucune session WAPT','Gérer la connexion'].filter(Boolean).join(' · '));
+  const lost=!!stale&&!stale.open;
+  server.write(lost?'Session fermée':who||DASH,[stale?.reason,who||'Aucune session WAPT','Gérer la connexion'].filter(Boolean).join(' · '));
   const at=data?moment(data.stamp):NaN;
-  taken.write((Number.isNaN(at)?DASH:age(Date.now()-at))+(stale&&data?' · hors session':''),
+  taken.write((Number.isNaN(at)?DASH:age(Date.now()-at))+(!stale||!data?'':lost?' · hors session':' · périmé'),
    data?'Relevé du parc · '+(clean(data.stamp)||'heure inconnue'):'Aucun relevé du parc');
   const known=Number.isInteger(checked);
   picked.write(known?num(checked):DASH,(known?checked===1?'1 poste coché':num(checked)+' postes cochés':'Aucun relevé du parc')+' · Ouvrir Postes');
-  for(const f of [server,taken])f.n.toggleAttribute('data-stale',!!stale)
+  server.n.toggleAttribute('data-stale',lost);taken.n.toggleAttribute('data-stale',!!stale)
  }
  const ready=el('strong','','Nouveau relevé prêt'),why=el('span'),reveal=button('Afficher','','link',()=>window.wxSource.reveal());
  reveal.setAttribute('aria-label','Afficher le nouveau relevé');
@@ -246,7 +247,7 @@
   if(event!=='wxSelection')stale=null;
   queueMicrotask(facts)
  });
- window.addEventListener('wxStale',e=>{stale={reason:clean(e.detail?.reason)};facts()});
+ window.addEventListener('wxStale',e=>{stale={reason:clean(e.detail?.reason),open:e.detail?.open===true};facts()});
  // Une session fermée emporte ses résultats. Leurs messages restent, sans action.
  window.addEventListener('wxLogout',()=>{for(const m of log)m.action=null;follow.hidden=true;if(!panel.hidden)draw()});
  // Une action devenue impossible ne garde pas l’ancien relevé en mémoire.

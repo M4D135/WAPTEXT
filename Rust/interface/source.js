@@ -100,7 +100,7 @@
    const q=nativeAction;nativeAction=null;
    $('tlsSettings').inert=false;$('logPane').inert=false;
    if(!q)return;
-   if(response.closed){clearSession();if(response.ok)notice('Session fermée. Vérifiez le résultat de votre dernière action.','warn')}
+   if(response.closed){interrupted(response);if(response.ok)notice('Session fermée. Vérifiez le résultat de votre dernière action.','warn')}
    if(!response.ok){
     const reason=response.error||'Opération impossible.';
     notice(reason,'error');q.onerror?.(reason,response.effect);return
@@ -124,7 +124,7 @@
  const count=d=>(d.groups||d.rows||d.packages||d.values||d.hosts||d.reports||d.relationUsers||[]).length;
  function pingHistory(q,status,data={},error=''){
   if(!q||q.op==='probe')return;
-  emit('wxQuery',{op:q.op==='connect'?'hosts':q.op,arg:q.arg,id:q.id,status,time:q.time,error,
+  emit('wxQuery',{op:q.op==='connect'?'hosts':q.op,arg:q.arg,id:q.id,status,time:q.time,error,cause:clean(data.cause),
     count:count(data),ms:Math.round((q.end||performance.now())-q.start)})
  }
  const waits={server:'Lecture du serveur…',probe:'Détection du serveur…',connect:'Connexion au serveur WAPT…',hosts:'Lecture des postes…',agentUsers:'Lecture du relevé WMI conservé par le serveur WAPT…',equipment:'Lecture des inventaires matériels WMI et DMI…',inventory:'Lecture du dernier inventaire WAPT…',reports:'Lecture des rapports disponibles…',tasks:'Lecture de la file active…',tracking:'Lecture des journaux de déploiement…',host:'Paquets du poste…',software:'Logiciels du poste…',updates:'Mises à jour du poste…',catalog:'Chargement du dépôt…',package:'Lecture des installations…',report:'Lecture du rapport…'};
@@ -272,7 +272,9 @@
  }
  // Connexion en trois étapes. Rust donne la cause d’un refus. La page l’explique
  // et propose un geste. Rien ne repart sans un clic, même après une attente.
- let refusal=null,found=null,panel=null,back=0,testing='',lost=false,ticker=0;
+ let refusal=null,found=null,panel=null,back=0,testing='',ticker=0;
+ // Relevé gardé après une coupure, et vrai si sa session est perdue.
+ let stale=null,lost=false;
  const tests=new Map(),pauses=new Map();
  const online=()=>!!snapshot&&!lost;
  // Une ouverture occupe la fenêtre. Une simple lecture WAPT ne la bloque pas.
@@ -353,9 +355,6 @@
   const server=val('tlsServer');
   return !server||server.includes('://')?server:'https://'+server
  }
- function duration(n){
-  return n<60?n+' s':Math.floor(n/60)+' min '+String(n%60).padStart(2,'0')+' s'
- }
  function hold(server,seconds){
   if(!server||!(seconds>0))return;
   pauses.set(server,performance.now()+seconds*1000);
@@ -368,7 +367,7 @@
  // Le compte à rebours ouvre les boutons. Il n’envoie rien.
  function gates(){
   const why=reason(),n=left(active())||(why?left(current()):0);
-  const text=n?'Nouvel essai possible dans '+duration(n)+'.':why&&refusal.wait?'L’attente est terminée. Vous pouvez recommencer.':
+  const text=n?'Nouvel essai possible dans '+window.wxMessages.span(n)+'.':why&&refusal.wait?'L’attente est terminée. Vous pouvez recommencer.':
    why&&refusal.cause==='limited'?'Le serveur n’indique pas de délai. Attendez quelques minutes avant de recommencer.':'';
   set('cnWait',text);hide('cnWait',!text);
   $('apiSubmit').disabled=$('apiSaved').disabled=!!testing||!!info?.server&&left(info.server)>0;
@@ -513,8 +512,8 @@
   if(dlg.open){steps();if(refused)showHelp()}
  });
  // Le relevé affiché survit à la session : l’en-tête ne se dit plus connecté.
- window.addEventListener('wxStale',()=>{lost=true;badge();if(dlg.open&&!locked())refresh()});
- for(const event of ['wxData','wxClear'])window.addEventListener(event,()=>{if(lost){lost=false;badge()}});
+ window.addEventListener('wxStale',e=>{stale=e.detail||{};lost=stale.open!==true;badge();if(dlg.open&&!locked())refresh()});
+ for(const event of ['wxData','wxClear'])window.addEventListener(event,()=>{stale=null;if(lost){lost=false;badge()}});
  window.addEventListener('wxMask',()=>{$('apiPass').value='';$('apiOtp').value=''});
  function mode(isSSO){
   if(locked())return;
@@ -635,23 +634,41 @@
   }finally{fields.password='';fields.otp=''}
  }
  function clearSession(){
+  info=null;afterLogin=null;firstVisit=false;probed=false;
+  if(dlg.open)dlg.close();$('apiUser').value='';$('apiPass').value='';$('apiOtp').value='';
+  $('apiRemember').checked=false;
+  clearFleet()
+ }
+ // Le relevé et tout ce qui en vient. La fenêtre de connexion ouverte reste en place.
+ function clearFleet(){
   dropReads();
   if(staged){const {q}=staged;discard();release(q,'Session fermée.')}
-  snapshot=null;info=null;afterLogin=null;firstVisit=false;probed=false;reportsDue=false;
+  snapshot=null;reportsDue=false;
   clearInterval(auto);auto=0;$('autoRefresh').value='0';
-  if(dlg.open)dlg.close();$('apiUser').value='';$('apiPass').value='';$('apiOtp').value='';
   if(quick.open)quick.close();$('quickRows').replaceChildren();$('quickInput').value='';
-  $('apiRemember').checked=false;
-  {
-   emit('wxLogout');$('fleetInput').value='';resetFleet();$('raw').value='';scheduleConvert();
-   $('target').value='';updateTarget();initialTarget='';initialIP='';
-  }
+  emit('wxLogout');$('fleetInput').value='';resetFleet();$('raw').value='';scheduleConvert();
+  $('target').value='';updateTarget();initialTarget='';initialIP='';
   emit('wxClear');hide('homeLinks',!$('desktopChecks').hidden);targetChanged();badge()
  }
+ // Coupure. Rust garde les fiches affichées, datées, et refuse tout envoi qui en part.
+ // L’annuaire et les postes ne passent pas par cette session et continuent.
+ function suspend(state){
+  if(state.open===false&&staged){const {q}=staged;discard();release(q,'Session fermée.')}
+  emit('wxStale',state)
+ }
+ function interrupted(response){
+  const state=response?.stale||response?.data?.stale;
+  if(state&&snapshot)suspend(state);else clearSession()
+ }
+ // Compte et serveur du relevé affiché. Un autre compte ne reprend rien de son écran.
+ const owner=data=>clean(data?.server)+'\n'+lower(data?.user);
  function result(response,asked){
   if(response.action==='ApiLogout'){
    // Se déconnecter vide aussi l’historique. Une session expirée le garde, pour comprendre.
-   clearSession();window.wxBar?.forget?.();notice(response.ok?'Déconnexion de WAPT.':response.error,response.ok?'ok':'error');return
+   clearSession();
+   // Fermer un relevé périmé ne ferme aucune session. L’historique dit encore ce qui s’est passé.
+   if(asked?.context?.closing){notice(response.ok?'Relevé fermé.':response.error,response.ok?'ok':'error');return}
+   window.wxBar?.forget?.();notice(response.ok?'Déconnexion de WAPT.':response.error,response.ok?'ok':'error');return
   }
   const {q,applying,back}=asked.context,stopping=asked.stopping;
   if(!q)return;
@@ -663,28 +680,36 @@
   const named=text=>!asked.away&&!applying&&asked.label&&(stopping||reads.size)?asked.label+' · '+text:text;
   // Ouvrir une session arrête les lectures de la précédente.
   if(q.op==='connect')dropReads();
+  if(data.retryAfter)window.wxCoupure?.hold(data.retryAfter);
   if(error){
-   pingHistory(q,stopping?'cancel':'error',{},error);
+   pingHistory(q,stopping?'cancel':'error',{cause:data.cause||response.stale?.cause},error);
    if(q.op==='connect'||q.op==='probe'){
+    // Rust n’a plus ce relevé : le profil ou le compte a changé.
+    if(snapshot&&response.closed===true&&!response.stale)clearFleet();
     if(q.op==='probe'||!connection||data.closed)info=null;firstVisit=false;
     if(dlg.open){if(q.op==='probe'&&connection)$('tlsSettings').open=true;formState();problem(error)}
     afterLogin=null
    // Une lecture ratée laisse le relevé, la sélection et l’écran en place.
-   }else if(response.closed===true||data.closed===true){clearSession()}
+   }else if(response.closed===true||data.closed===true){interrupted(response)}
+   else if(data.stale&&snapshot)suspend(data.stale);
    else if(q.quiet&&!stopping)return;
    else if(applying){notice('Le nouveau relevé ne s’affiche pas. '+error+' Le précédent reste en place.','error');return}
    notice(named(error),stopping?'warn':'error');return
   }
+  if(q.op==='probe'&&snapshot&&response.closed===true)clearFleet();
   if(q.op==='hosts'&&data.ready===true&&!applying){stage(q,asked,data);return}
   if(q.op==='connect'||q.op==='hosts'){
    if(!Array.isArray(data.hosts)){
     pingHistory(q,'error',{},'La réponse WAPT est incomplète.');notice('La réponse WAPT est incomplète.','error');return
    }
    discard();
+   if(snapshot&&owner(snapshot)!==owner(data))clearFleet();
    if(back)queueMicrotask(back);
    snapshot=data;
    if(q.op==='connect'&&reportDirectory&&window.wxFeatures?.can('reports')!==false)emit('wxReportsPending');
    hide('homeLinks',true);badge();emit('wxData',snapshot);targetChanged();
+   // Lu avant le dernier échec : plus récent que l’écran, mais toujours à relire.
+   if(data.stale)suspend(data.stale);
   }
   if(q.op==='package')data.hosts=byName();
   if(q.op==='report')emit('wxReport',{id:q.arg,data});
@@ -701,11 +726,14 @@
  }
  function run(op,arg,done,refresh=false,automatic=false){
   if(locked())return false;
-  if(!snapshot){
-   afterLogin=data=>{if(op==='hosts')done?.(data);else request(op,arg,done)};
+  if(op==='hosts'&&!refresh&&snapshot){done?.(snapshot);return true}
+  if(!online()){
+   if(automatic)return false;
+   // La demande faite sur l’ancien relevé vise une fiche qui ne sera plus la bonne.
+   const kept=!!snapshot;
+   afterLogin=data=>{if(op==='hosts')done?.(data);else if(kept)notice('Parc relu. Relancez la lecture demandée.');else request(op,arg,done)};
    manage();return true
   }
-  if(op==='hosts'&&!refresh){done?.(snapshot);return true}
   return request(op,arg,done,{},automatic)
  }
  const hosts=(callback,refresh=false,automatic=false)=>run('hosts','',callback,refresh,automatic);
@@ -912,7 +940,8 @@
   const minutes=Number(val('autoRefresh'));
   if(!minutes)return;
   auto=setInterval(()=>{
-   if(!snapshot||locked()||document.querySelector('dialog[open]'))return;
+   // Après une coupure, seul le technicien relance. Le bandeau dit que cette lecture attend.
+   if(!snapshot||stale||locked()||document.querySelector('dialog[open]'))return;
    // Un nouveau relevé vide la sélection et ferme la campagne. Préparé à part, il attend
    // la fin du travail en cours. Sinon la lecture est refusée avec le motif de la page.
    const work=working(false);
@@ -989,7 +1018,9 @@
   },{revision})
  }
  window.wxSource={
-  agentUsers,hostIndex,expire:clearSession,staged:stagedState,reveal,ask:()=>++hostAsk,asked,
+  agentUsers,hostIndex,expire:interrupted,staged:stagedState,reveal,ask:()=>++hostAsk,asked,
+  // Le diagnostic garde son emplacement, dans la fenêtre de connexion.
+  diagnostic(){if(locked())return;dialog();gestures.logs[1]()},
   hosts,prepare,list,open,result,pageChanged,targetChanged,selectTarget,isLocal,findHost,
   inventory:(uuid,fn)=>run('inventory',uuid,fn),
   // La commande qui a demandé la connexion reste prioritaire sur le répertoire.
@@ -1001,7 +1032,7 @@
     if(reportsDue&&snapshot&&!locked()){reportsDue=false;window.wxReports.load(true)}
    })
   },
-  reports:(fn,automatic)=>automatic?!!snapshot&&request('reports','',fn,{},true):run('reports','',fn),
+  reports:(fn,automatic)=>automatic?online()&&request('reports','',fn,{},true):run('reports','',fn),
   tasks:(uuid,fn,signed=false)=>!!snapshot&&request('tasks',uuid,fn,{revision:snapshot.revision,signed}),
   tracking:(uuid,fn)=>!!snapshot&&request('tracking',uuid,fn,{revision:snapshot.revision}),
   current:()=>snapshot,

@@ -44,12 +44,16 @@ mod lecture;
 mod opening_tests;
 #[allow(dead_code)] // Branché avec « Agir sur le poste » et « Connaître le parc ».
 mod gestures;
+#[cfg(any(windows, test))]
+mod perime;
 mod receipts;
 mod task_signature;
 use crate::controller::Ecran;
 use campaign::Campaign;
 #[cfg(any(windows, test))]
 pub(crate) use lecture::{Etape, Fiches, Lecture, Lue};
+#[cfg(any(windows, test))]
+pub(crate) use perime::PERIME;
 
 // Réutiliser uniquement la projection de l'audit de connexion. Le relevé
 // n’embarque ni les ACL brutes, ni les empreintes des certificats.
@@ -151,6 +155,12 @@ pub struct Session {
     windows_user: String,
     pub(crate) hosts: Fiches,
     pub(crate) revision: u64,
+    /// Heure de lecture des fiches affichées.
+    stamp: String,
+    /// Ces fiches ne sont plus sûres. Rien ne s’écrit d’après elles.
+    perime: Option<perime::Perime>,
+    /// Fin du délai demandé par le serveur WAPT.
+    attente: Option<crate::clock::Instant>,
     rights: Value,
     inventory: Inventory,
     pending: Option<Pending>,
@@ -163,6 +173,8 @@ pub struct Session {
     /// Reçus des envois directs coupés dans les réglages. Le contrôleur le
     /// réécrit avant chaque demande.
     pub(crate) sends_off: bool,
+    /// Écran gardé après une coupure, coupé dans les réglages.
+    pub(crate) ecran_off: bool,
 }
 #[cfg(any(windows, test))]
 fn user() -> String {
@@ -203,6 +215,10 @@ fn explain(reply: &mut Value, error: &str, sso: bool) {
             local => cause::Cause::of(local),
         },
     };
+    decrire(reply, why);
+}
+#[cfg(any(windows, test))]
+fn decrire(reply: &mut Value, why: crate::http::cause::Cause) {
     if !why.code.is_empty() {
         reply["cause"] = json!(why.code);
     }
@@ -222,6 +238,7 @@ impl Session {
             server: server.into(),
             user: user.into(),
             revision: 3,
+            stamp: "30/12/2026 18:24:00".into(),
             ..Default::default()
         }
     }
@@ -328,14 +345,7 @@ impl Session {
         let op = string(&input["op"]).to_owned();
         let mut config = json!({});
         if op == "probe" || (op == "connect" && self.server.is_empty()) {
-            *self = Self { sends_off: self.sends_off, ..Self::default() };
-            config = profile::init()?;
-            self.server = string(&config["server"]).trim_end_matches('/').to_owned();
-            if self.server.is_empty() {
-                return Err(NO_SERVER.into());
-            }
-            self.windows_user = user();
-            self.seal = profile::snapshot()?;
+            config = self.decouvrir()?;
         }
         if op == "probe" {
             // La fiche relue remplace l’origine et le certificat affichés au lancement.
@@ -347,7 +357,7 @@ impl Session {
         }
         self.check()?;
         if op == "connect" {
-            if !self.user.is_empty() {
+            if self.transport.is_some() {
                 return Err("Déconnectez-vous avant de changer de compte.".into());
             }
             if input["saved"] == true {
@@ -359,6 +369,9 @@ impl Session {
             }
         } else if op != "probe" {
             self.identity()?;
+            if let Some(attente) = self.patienter() {
+                return Ok(Etape::Faite(attente));
+            }
         }
         if matches!(op.as_str(), "tracking" | "tasks")
             && input["revision"].as_u64() != Some(self.revision)
@@ -384,7 +397,7 @@ impl Session {
                 json!({"status":if task["sso"]==true{"Authentification Kerberos…"}else{"Ouverture de la session WAPT…"},"canStop":true}),
             );
             let client = crate::http::Client::login(&task, &self.seal)?;
-            self.user = client.user.clone();
+            self.changer_de_compte(&client.user);
             self.rights = client.rights.clone();
             self.transport = Some(crate::http::Liaison::new(client));
             self.check()?;
@@ -417,6 +430,12 @@ impl Lecture {
     pub(crate) fn lire(mut self, stop: impl Fn() -> bool) -> Lue {
         let Self { op, input, task, seal, queries, client, .. } = &mut self;
         let mut problem = None;
+        // Une ancienne réponse de ce fil n’explique pas cette lecture. La cause d’une
+        // ouverture se lit plus tard, avec le mode de connexion.
+        let opening = op == "connect";
+        if !opening {
+            crate::http::cause::forget();
+        }
         let reply = queries.run(task, |path| {
             if stop() {
                 return Err("Opération arrêtée.".into());
@@ -453,14 +472,19 @@ impl Lecture {
             time.minute(),
             time.second()
         );
-        Lue { lecture: self, reply, problem, stamp }
+        let cause = if opening || reply.is_ok() {
+            Default::default()
+        } else {
+            crate::http::cause::reading()
+        };
+        Lue { lecture: self, reply, problem, cause, stamp }
     }
 }
 #[cfg(any(windows, test))]
 impl Session {
     /// Prendre en compte la réponse. Seule cette étape modifie la session.
     fn valider(&mut self, lue: Lue, arret: bool) -> Result<Value, String> {
-        let Lue { lecture, reply, problem, stamp } = lue;
+        let Lue { lecture, reply, problem, cause, stamp } = lue;
         let Lecture { op, input, task, agent: agent_target, mut queries, client, .. } = lecture;
         if queries.expired() {
             self.queries = std::mem::take(&mut queries);
@@ -474,7 +498,7 @@ impl Session {
             }
             Ok(d) => d,
             Err(e) if op != "connect" && !self.queries.expired() => {
-                return Ok(json!({"error":problem.unwrap_or(e),"closed":false}))
+                return Ok(self.refuser(&op, lecture.ordre, problem.unwrap_or(e), cause))
             }
             Err(e) => return Err(problem.unwrap_or(e)),
         };
@@ -485,7 +509,7 @@ impl Session {
                 json!({"error":"Le parc a changé pendant cette lecture. Relancez-la.","closed":false}),
             );
         }
-        data["stamp"] = json!(stamp);
+        data["stamp"] = json!(&stamp);
         data["server"] = json!(self.server);
         data["user"] = json!(self.user);
         data["method"] = json!(client.method);
@@ -549,6 +573,9 @@ impl Session {
             static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
             self.revision = NEXT.fetch_add(1, Ordering::Relaxed);
             data["revision"] = json!(self.revision);
+            self.stamp = stamp;
+            self.rajeunir(lecture.ordre);
+            self.marquer(&mut data);
             self.inventory.process(&mut data);
             data["sessionAcl"] = session_acl(&self.rights);
             data["supervision"] =
@@ -744,7 +771,7 @@ impl Session {
                 return crate::http::reach(&server, &pem);
             }
             "Certificate" | "PersonalCertificate" | "SetupTLS" | "DiscoverTLS" => {
-                if !self.user.is_empty() {
+                if self.transport.is_some() {
                     return Err("Déconnectez-vous avant de modifier le profil.".into());
                 }
                 if op == "PersonalCertificate" {
@@ -956,6 +983,7 @@ impl Session {
         let sso = v["sso"] == true;
         let op = string(&v["op"]).to_owned();
         let listing = v["servers"] == true && matches!(op.as_str(), "probe" | "DiscoverTLS");
+        let (avait, ouverte) = (self.releve(), self.transport.is_some());
         crate::http::cause::forget();
         let action = string(&v["action"]).to_owned();
         // Un arrêt déjà demandé pour cette opération reste acquis.
@@ -999,11 +1027,22 @@ impl Session {
         }
         // Un profil modifié par une autre fenêtre ferme aussi la session. Sans cela,
         // chaque action échoue alors que la console s’affiche connectée.
-        let closed = self.transport.as_ref().is_some_and(|c| c.closed())
-            || result.as_ref().is_err_and(|e| e == PROFILE_CHANGED);
-        if closed {
-            *self = Default::default()
+        let change = result.as_ref().is_err_and(|e| e == PROFILE_CHANGED);
+        let perdue = !change && self.rompue("");
+        let motif = match &result {
+            Ok(d) => string(&d["error"]),
+            Err(e) => e,
+        };
+        if change {
+            *self = Self::default();
+        } else if perdue {
+            let motif = if motif.is_empty() { crate::queries::EXPIRED } else { motif };
+            self.suspendre(crate::http::cause::Cause::of("session"), motif);
+        } else if action == "Api" && result.is_err() {
+            self.retomber(ouverte, &op, motif, interrupted);
         }
+        // Un relevé qui n’existe plus dans Rust ne reste pas affiché.
+        let closed = change || perdue || avait && !self.releve() && action != "ApiLogout";
         let mut reply = match result {
             Ok(mut data) => {
                 if inventory && !closed && data["hosts"].is_array() && data["error"].is_null() {
@@ -1014,9 +1053,6 @@ impl Session {
                 json!({"ok":true,"action":action,"data":data,"closed":closed})
             }
             Err(e) => {
-                if action == "Api" {
-                    *self = Self::default()
-                }
                 let mut reply = json!({"ok":false,"action":action,"error":e,"closed":closed});
                 if let Some(next) = crate::effects::next(&e) {
                     reply["next"] = json!(next);
@@ -1033,6 +1069,9 @@ impl Session {
         // La page distingue ainsi une ouverture de toute autre lecture WAPT.
         if opening {
             reply["op"] = json!(op);
+        }
+        if opening || closed {
+            self.marquer(&mut reply);
         }
         // Les réglages trouvés aident autant après un échec qu’après une réussite.
         if listing {

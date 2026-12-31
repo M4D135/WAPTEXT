@@ -39,6 +39,7 @@
   ['Interface','context','Menu contextuel (clic droit)','#wxMenu'],
   ['Interface','backgroundReads','Travailler pendant une lecture'],
   ['Interface','parallelReads','Plusieurs lectures en même temps'],
+  ['Interface','keepScreen','Garder l’écran après une coupure'],
   // Couper la case retire l’interrupteur, jamais une lecture seule déjà active.
   ['Interface','readOnly','Lecture seule','#wxReadOnly[aria-pressed=false]'],
   ['Interface','mask','Masquage de l’écran','#wxMaskButton,#wxMaskCard'],

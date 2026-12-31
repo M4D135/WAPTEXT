@@ -189,7 +189,7 @@ body>header .target-wrap:focus-within{border-color:var(--wx-accent);box-shadow:0
  /* Indicateur d’activité différé. Les commandes rapides n'affichent rien. */
  body>header{position:relative}
  body>header::after{content:'';position:absolute;pointer-events:none;inset:auto 0 -1px 0;height:2px;background:linear-gradient(90deg,transparent 5%,var(--wx-1) 45%,var(--wx-2) 55%,transparent 95%);opacity:0}
- body>header:has(+main[aria-busy=true])::after,body[data-reading]>header::after{animation:wx-wait 1.65s .36s ease-in-out infinite}
+ body>header:has(~main[aria-busy=true])::after,body[data-reading]>header::after{animation:wx-wait 1.65s .36s ease-in-out infinite}
  @keyframes wx-wait{0%,100%{opacity:0;transform:scaleX(.1)}45%,60%{opacity:1;transform:scaleX(1)}}
  @keyframes wx-done{from{opacity:.55;scale:.75}70%{scale:1.12}}
  @keyframes wx-connected{from{outline:2px solid #08b89999;outline-offset:0}to{outline:2px solid transparent;outline-offset:7px}}

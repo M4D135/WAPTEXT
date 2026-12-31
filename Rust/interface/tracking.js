@@ -18,7 +18,7 @@
  for(const n of [10,20,30,60])schedule.add(new Option('Toutes les '+n+' s',n));
  filter.type='search';filter.placeholder='Filtrer les paquets…';
  for(const [n,label] of [[target,'Poste suivi'],[filter,'Filtre de paquet'],[schedule,'Actualisation automatique']])n.setAttribute('aria-label',label);
- const identity=node('small','Identity'),stamp=node('p','Stamp'),hint=node('small','Hint'),message=node('p','Message');
+ const identity=node('small','Identity'),stamp=node('div','Stamp'),hint=node('small','Hint'),message=node('div','Message');
  stamp.setAttribute('role','status');message.setAttribute('role','status');
  const tasks=node('div','Tasks','tr-tasks'),logs=node('div','Logs','tr-logs'),summary=node('strong','Summary');
  const timeline=node('div','Timeline'),changes=node('details','Changes');
@@ -47,7 +47,7 @@
  '#trackDialog pre{padding:12px;background:var(--wx-soft);border-radius:8px;color:var(--ink);font:13px/1.6 Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;max-height:23vh;overflow:auto}',
  '#trackDialog progress{accent-color:var(--blue);flex:1;min-width:76px;max-width:170px;height:12px}#trackDialog .tr-note{color:var(--wx-warn,#975200)}',
  '#trackDialog .tr-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(115px,1fr));gap:5px}#trackDialog .rp-tile{background:var(--wx-soft);padding:9px;border-radius:9px}#trackDialog .rp-tile strong{display:block;font-size:13px}',
- '#trackDialog :is(.tr-tasks,.tr-logs,p,small):empty{display:none}#trackTimeline{font:12px/1.6 Consolas,monospace;white-space:pre-wrap;max-height:160px;overflow:auto;user-select:text}',
+ '#trackDialog :is(.tr-tasks,.tr-logs,#trackStamp,#trackMessage,p,small):empty{display:none}#trackTimeline{font:12px/1.6 Consolas,monospace;white-space:pre-wrap;max-height:160px;overflow:auto;user-select:text}',
  '#pkgRows button.wx-package-log{display:inline-flex;font-size:12px;min-height:24px;padding:2px 6px;margin-left:6px}',
  '@media(max-width:600px){#trackDialog .dialog-content{padding:12px;gap:8px}#trackDialog button{font-size:12px;padding:7px 9px}#trackDialog .actions{gap:4px}}'
  ].join('\n')));
@@ -161,6 +161,13 @@
   state.paused=paused;pause.lastElementChild.textContent=paused?'Reprendre':'Pause';pause.setAttribute('aria-pressed',String(paused));
   if(!paused&&!state.waiting)read(true);else next()
  }
+ // Un échec met le suivi en pause. Le dernier relevé reste, et un clic relance.
+ function halt(area,reason){
+  working(false);toggle(true);area.className='tr-note';
+  window.wxCoupure.failure(area,reason,()=>toggle(false))
+ }
+ // Sans serveur, la lecture suivante échouerait aussi. Un agent muet a son propre repli.
+ const unreachable=new Set(['session','limited','network','dns','tls']);
  function working(busy){
   target.disabled=refresh.disabled=repair.disabled=signed.disabled=busy;
   audit.disabled=filter.disabled=busy&&state?.records.length===0
@@ -182,8 +189,9 @@
  window.addEventListener('wxQuery',({detail:q})=>{
   const s=state;
   if(!valid(s)||s.waiting!==q.op||q.arg!==current().host.uuid||!['cancel','error'].includes(q.status))return;
-  const finish=s.finish;s.waiting='';if(q.op==='tasks')s.failure=text(q.error);
+  const finish=s.finish;s.waiting='';s[q.op==='tasks'?'failure':'reason']=text(q.error);
   if(q.status==='cancel'){working(false);toggle(true);stamp.textContent='Lecture interrompue. Relevé non actualisé.';return}
+  if(unreachable.has(q.cause)){halt(stamp,q.error);return}
   // Laisser le gestionnaire de session traiter une éventuelle déconnexion.
   setTimeout(()=>{if(valid(s)&&s.finish===finish)finish(null)},0)
  });
@@ -191,7 +199,8 @@
   const s=state;
   if(!valid(s)||s.waiting||!manual&&(s.paused||document.hidden))return;
   if(locked()){next();return}
-  clearTimeout(timer);working(true);stamp.textContent='Interrogation de l’agent…';
+  if(window.wxCoupure.lost()){halt(stamp,'Le suivi demande une session WAPT.');return}
+  clearTimeout(timer);working(true);s.reason='';stamp.className='';stamp.textContent='Interrogation de l’agent…';
   const {host,pkg}=current();
   function packages(){
    load(s,'tracking',data=>{
@@ -205,7 +214,7 @@
      }
      renderLogs(s)
     }else{
-     message.className='tr-note';message.textContent='Lecture des journaux impossible. '+(s.records.length?'Dernier relevé conservé.':'');
+     halt(message,['Lecture des journaux impossible.',s.reason,s.records.length?'Dernier relevé conservé.':''].filter(Boolean).join(' '));return
     }
     working(false);next()
    })

@@ -56,6 +56,7 @@
   '#queries .q-meta{overflow-wrap:anywhere;white-space:pre-line;font-size:12px;color:var(--secondary)}',
   '#queries .q-plain{padding:14px;border:1px dashed #d1dff2;border-radius:10px;color:var(--secondary);text-align:center;background:#f8fbff;font-size:13px}',
   '#queries .q-error{color:#ae3248;background:#ffeff1}',
+  '#queries .q-plain .cp-failure{justify-items:center}',
   '#queries .q-actions{gap:7px;display:flex;align-items:center;flex-wrap:wrap}',
   '#queries .q-actions button,#queries .q-pager button{font-size:12px;padding:5px 9px;min-height:31px}',
   '#queries .q-actions input[type=search]{flex:1;min-width:135px}',
@@ -223,10 +224,13 @@
  }
  argument.oninput=()=>{showError();if(op==='package')picker?.reflect(argument.value.trim())};
  argument.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();execute()}};
- // Une lecture ratée ou annulée laisse le résultat précédent en place.
- function fail(message){
-  if(!dataset.length){reset(message);return}
-  later.hidden=true;error.hidden=false;error.textContent=message+' Le résultat précédent reste affiché.'
+ // Une lecture ratée ou annulée laisse le résultat précédent en place. La cause et
+ // l’heure de l’échec restent écrites, et seul un clic relance la même requête.
+ function fail(message,row){
+  const again=row&&(()=>{choose(row.op,row.arg);execute()});
+  if(!dataset.length){reset(message);if(again)window.wxCoupure.failure(empty,message,again);return}
+  message+=' Le résultat précédent reste affiché.';later.hidden=true;error.hidden=false;
+  if(again)window.wxCoupure.failure(error,message,again);else error.textContent=message
  }
  function reset(message='Choisissez une requête et lancez son exécution.'){
   later.hidden=true;later.textContent='';
@@ -420,7 +424,7 @@
   if(active.id!==null&&active.id!==d.id)return;
   if(d.status==='error'||d.status==='cancel'){
    request++;active=null;
-   fail(d.status==='cancel'?'Requête annulée.':row.error||'Échec de la requête WAPT.')
+   if(d.status==='cancel')fail('Requête annulée.');else fail(row.error||'Échec de la requête WAPT.',row)
   }
  });
  window.addEventListener('wxData',event=>loadInventory(event.detail?.hosts));

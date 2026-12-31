@@ -9,6 +9,7 @@ const MODULES: &[&str] = &[
     "recherche",
     "source",
     "barre",
+    "coupure",
     "picker",
     "matching",
     "dashboard",

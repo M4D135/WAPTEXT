@@ -770,9 +770,16 @@ impl<'a> Moteur<'a> {
                     // Aucune session ouverte. La page peut proposer la connexion.
                     self.repondre(Some(rid), response("Api", Err(e)));
                 }
+                Err(e) if c.phase == "hosts" => {
+                    // Le parc n’a pas été relu. Ses fiches restent, marquées périmées.
+                    let data = self.console.session.interrompre(&e);
+                    let r = json!({"action":"Api","ok":true,"closed":false,"data":data});
+                    self.repondre(Some(rid), r.to_string());
+                }
                 Err(e) => self.refuser(Some(rid), "Api", &e, ""),
             }
         }
+        self.console.suivre_releve();
         self.surveiller();
     }
     fn livrer_local(&mut self, rid: u64, local: Option<Local>) {
@@ -865,9 +872,35 @@ impl<'a> Moteur<'a> {
     /// Un refus 401 ou un profil modifié ferme la session en dehors de toute
     /// demande de connexion. Les autres lectures ne valent plus rien.
     fn surveiller(&mut self) {
-        if self.repere != self.console.session.repere() {
-            self.abandonner(self.file.len());
-            self.oublier();
+        let repere = self.console.session.repere();
+        if self.repere == repere {
+            return;
+        }
+        if self.console.session.suspendue() && !self.repere.1 {
+            // Le relevé et le compte restent. Seules les lectures du serveur sont perdues.
+            self.repere = repere;
+            return self.ecarter_wapt();
+        }
+        self.abandonner(self.file.len());
+        self.oublier();
+    }
+    /// Répondre aux lectures WAPT d’une session expirée. L’annuaire et les postes
+    /// ne passent pas par elle et continuent.
+    fn ecarter_wapt(&mut self) {
+        let mut perdues = vec![];
+        for c in self.cours.iter_mut().filter(|c| c.voie == Voie::Wapt) {
+            c.drapeau.store(2, SeqCst);
+            if !std::mem::replace(&mut c.repondu, true) {
+                perdues.push((Some(c.rid), c.action.clone()));
+            }
+        }
+        let (wapt, reste) = std::mem::take(&mut self.file)
+            .into_iter()
+            .partition::<VecDeque<_>, _>(|d| d.voie == Voie::Wapt);
+        self.file = reste;
+        perdues.extend(wapt.into_iter().map(|d| (d.rid, d.action)));
+        for (rid, action) in perdues {
+            self.refuser(rid, &action, ABANDON, "dropped");
         }
     }
 }

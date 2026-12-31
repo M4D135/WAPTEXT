@@ -2884,7 +2884,7 @@ function deliver(action,response,data,asked){
  // Un profil modifié ailleurs ferme la session depuis n’importe quelle action.
  // Les lectures WAPT et l’administration traitent déjà ce signal.
  if(response.closed===true&&!['Api','Admin','ApiLogout'].includes(action))
-  queueMicrotask(()=>{window.wxSource?.expire?.();notice(response.error,'error')});
+  queueMicrotask(()=>{window.wxSource?.expire?.(response);notice(response.error,'error')});
  if(asked.bound&&asked.bound!==pc()){
   asked.away=false;asked.context.drop?.(asked);
   notice(asked.label+' · La cible a changé pendant la lecture. Résultat écarté.','warn');return

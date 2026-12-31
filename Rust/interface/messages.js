@@ -119,7 +119,7 @@
  };
  // Les messages écrits par la page suivent les mêmes familles.
  const families=[['feature',/^Fonction désactivée|désactivée dans la configuration/],['connect',/(?:^|\s)(?:Rec|C)onnectez-vous/],
-  ['reload',/Actualisez (?:le parc|le relevé|Postes)/]];
+  ['reload',/Actualisez (?:le parc|le relevé|Postes)|Relisez le parc/]];
  const family=text=>families.find(([,pattern])=>pattern.test(text))?.[0];
  const step=(name,request)=>name&&Object.hasOwn(steps,name)?steps[name](request):null;
 
@@ -521,5 +521,5 @@
  .wx-vide p{max-width:54ch;font-size:13px}
  .wx-vide .actions{justify-content:center}
  `));
- window.wxMessages={sent,heard,shape,verdict,approved,ask,late,facts,limit,reason}
+ window.wxMessages={sent,heard,shape,verdict,approved,ask,late,facts,limit,reason,span}
 })();
