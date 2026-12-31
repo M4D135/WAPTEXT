@@ -4,6 +4,8 @@
 const assert=require('node:assert/strict'),{chromium}=require('playwright');
 const {start}=require('./natif-lectures');
 const guid='11111111-0000-4000-8000-000000000001';
+// Le bouton d’une fiche, tel que l’écrit Rust/src/lien.rs. test-recette-ad.js le rejoue avec le vrai contrôleur.
+const fiche={module:'Annuaire',revision:1,html:'<section class="card"><button class="outline ad-link" data-key="user:'+guid+'">Copier le lien</button></section>'};
 
 (async()=>{
  const browser=await chromium.launch({executablePath:process.env.CHROME||undefined});
@@ -42,14 +44,17 @@ const guid='11111111-0000-4000-8000-000000000001';
   await page.click('#machineReset');await page.evaluate(()=>{document.getElementById('machineColumnTags').hidden=true});await page.click('#machineLink');
   assert.deepEqual((await t.links()).at(-1),{op:'copy',on:'search',text:''});await t.answer('copy',{},{ok:false,error:'Écrivez une recherche avant de copier son lien.'});
 
-  // Une fiche de l’explorateur AD : le bouton vient de Rust avec son type et son identifiant.
-  await page.evaluate(guid=>{show('Annuaire');const n=document.createElement('button');n.id='essai';n.dataset.link='user:'+guid;n.textContent='Copier le lien';document.getElementById('Annuaire').append(n)},guid);
-  await page.waitForFunction(()=>!locked());await page.evaluate(()=>document.getElementById('essai').click());
+  // Une fiche de l’explorateur AD : la page filtre le HTML de Rust. Son bouton doit garder de quoi copier.
+  await page.evaluate(()=>show('Annuaire'));await t.answer('open',fiche);
+  await page.locator('#Annuaire').getByRole('button',{name:'Copier le lien'}).click();
   assert.deepEqual((await t.links()).at(-1),{op:'copy',on:'user',id:guid});await t.answer('copy',{text:'waptext-cli.exe open fiche compte '+guid});
   assert.equal((await t.copied()).at(-1),'waptext-cli.exe open fiche compte '+guid);
+  // Les raccourcis « même unité, même modèle » d’un poste portent un autre data-link. Ils ouvrent Postes, sans lien.
+  const before=(await t.links()).length;await page.evaluate(()=>wxSource.open(wxSource.current().hosts[3]));
+  await page.locator('#fcParcours [data-link=ou]').click();assert.equal(await t.on(),'Postes');assert.equal((await t.links()).length,before);
 
   // Un lien collé dans Ctrl + K. Rust le relit, la page montre la cible vérifiée.
-  await page.evaluate(()=>{for(const q of natif.waiting.splice(0))natif.reply(q,{module:'Annuaire',html:'<p>Racine</p>',revision:1});show('Parc')});
+  await page.evaluate(()=>show('Parc'));
   const text='waptext-cli.exe open poste pc-lab-0009.wxdemo.local';await t.paste(text);
   assert.deepEqual((await t.links()).at(-1),{op:'open',text});assert.equal(await t.on(),'Parc','Rien ne s’ouvre avant la réponse');
   await t.answer('open',{kind:'host',index:8,revision:1});assert.equal(await t.on(),'Accueil');assert.equal(await page.inputValue('#target'),'pc-lab-0009.wxdemo.local');
@@ -85,6 +90,8 @@ const guid='11111111-0000-4000-8000-000000000001';
   await page.evaluate(()=>show('Postes'));assert(await page.isHidden('#machineLink'));
   assert.deepEqual(await page.evaluate(()=>['host','account','group'].flatMap(on=>wxGestes.of(on,on==='host'?wxSource.current().hosts[0]:{id:'x'}).filter(g=>g.id==='link'))),[]);
   await page.keyboard.press('Control+k');await page.fill('#quickInput','open poste x');assert(!(await page.locator('#quickRows button span').allTextContents()).includes('Ouvrir ce lien'));
+  await page.keyboard.press('Escape');await page.evaluate(()=>show('Annuaire'));await t.answer('open',fiche);
+  assert.equal(await page.locator('#Annuaire .ad-link').count(),1);assert(await page.isHidden('#Annuaire .ad-link'));
   assert.deepEqual(await t.links(),[]);await t.end();
   console.log('Liens OK · poste, recherche, fiche, lancement, attente du parc, console, cible absente ou en double, relevé changé et fonction coupée')
  }finally{await browser.close()}

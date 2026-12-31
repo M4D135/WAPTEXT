@@ -34,7 +34,7 @@ const locked=user(1,'Camille Exemple','camille.exemple',{locked:true}),free=user
   // Un verbe puis un nom : le geste d’abord, puis le poste. Entrée ouvre l’écran avec sa cible.
   await t.type('ping pc-lab-0003');assert.deepEqual((await t.parts())[0],['Gestes',['Ping continu · PC-LAB-0003']]);
   for(const text of ['PC-LAB-0003 ping','Pinguer pc-lab-0003']){await t.type(text);assert.deepEqual((await t.parts())[0][1],['Ping continu · PC-LAB-0003'],text)}
-  await t.shot('Palette-verbe');
+  await t.shot('Rapide-verbe');
   await page.keyboard.press('Enter');await t.closed();
   assert.equal(await t.on(),'Ping');assert.equal(await page.inputValue('#target'),'pc-lab-0003.wxdemo.local');
   assert.deepEqual(await t.sent(),[],'Le geste ouvre l’écran, il ne lance rien');
@@ -50,7 +50,7 @@ const locked=user(1,'Camille Exemple','camille.exemple',{locked:true}),free=user
   assert.deepEqual(await t.part('Gestes'),['Déverrouiller… · Camille Essai','Déverrouiller… · Camille Exemple']);
   // Un geste impossible se voit et dit pourquoi. Entrée passe au premier possible.
   assert(await t.row('Camille Essai').isDisabled());assert.equal(await t.row('Camille Essai').getAttribute('data-why'),'Ce compte n’est pas verrouillé.');
-  await t.shot('Palette-comptes');
+  await t.shot('Rapide-comptes');
   await page.keyboard.press('Enter');await t.closed();
   assert.deepEqual((await t.sent()).slice(1),[['Studio','openObject','user:'+id(1)]],'Le compte se relit avant toute demande');
   await t.answer('openObject',{module:'Annuaire',html:'<p>Fiche</p>',revision:1});assert.deepEqual((await t.sent()).slice(2),[['Studio','accountUnlock','']]);
@@ -81,7 +81,7 @@ const locked=user(1,'Camille Exemple','camille.exemple',{locked:true}),free=user
   const listed=await page.locator('#quickRows button').evaluateAll(l=>l.map(b=>b.querySelector('span').textContent));
   assert.deepEqual(listed.slice(0,-1),await page.evaluate(()=>wxGestes.of('host',wxSource.current().hosts[8]).map(g=>g.title)));
   assert.equal(listed.at(-1),'Revenir aux résultats');assert.match(await t.text('#quickCount'),/^\d+ gestes$/);
-  assert.equal(await page.evaluate(()=>document.activeElement.textContent),listed[0]);await t.shot('Palette-gestes');
+  assert.equal(await page.evaluate(()=>document.activeElement.textContent),listed[0]);await t.shot('Rapide-gestes');
   await page.keyboard.press('Escape');assert(await page.isVisible('#searchBox'));assert.equal(await page.evaluate(()=>document.activeElement.id),'quickInput');
   assert.deepEqual(await t.part('Postes'),['PC-LAB-0009']);
   await t.row('PC-LAB-0009').click({button:'right'});await t.row('Laps').count();assert.match(await t.text('#quickCount'),/gestes$/);
@@ -107,7 +107,7 @@ const locked=user(1,'Camille Exemple','camille.exemple',{locked:true}),free=user
   await t.palette();
   assert.deepEqual((await t.part('Postes ouverts')),['PC-LAB-0011','PC-LAB-0014','PC-LAB-0013','PC-LAB-0012','PC-LAB-0007','PC-LAB-0006']);
   const recent=await t.part('Recherches récentes');assert.equal(recent.length,8);assert.deepEqual(recent.slice(0,5),['pc-lab-0011','pc-lab-0014','pc-lab-0013','pc-lab-0012','menu contextuel']);
-  await t.shot('Palette-vide');
+  await t.shot('Rapide-vide');
   await page.locator('#quickRows h3',{hasText:'Recherches récentes'}).locator('xpath=following-sibling::button[2]').click();
   assert.equal(await page.inputValue('#quickInput'),'pc-lab-0014');assert.deepEqual(await t.part('Postes'),['PC-LAB-0014'],'Une recherche rappelée se relance, elle n’ouvre rien');
   // Un verbe seul vise les postes déjà ouverts, ou demande un nom.
@@ -137,7 +137,7 @@ const locked=user(1,'Camille Exemple','camille.exemple',{locked:true}),free=user
 
   // Petite fenêtre sombre et grand parc : une frappe reste immédiate.
   t=await open({viewport:{width:900,height:600},theme:'dark',style:{theme:'dark'},count:5000});({page}=t);
-  await t.palette();await t.type('ping pc-lab-0');await t.shot('Palette-petite');
+  await t.palette();await t.type('ping pc-lab-0');await t.shot('Rapide-petite');
   assert.equal((await t.part('Gestes')).length,6);assert.equal(await t.text('#quickCount'),'6 résultats · Affinez la recherche');await t.type('pc-lab');assert.equal((await t.part('Postes')).length,40);assert.match(await t.text('#quickCount'),/Affinez la recherche/);
   const cost=await page.evaluate(()=>{const n=document.getElementById('quickInput'),from=performance.now();for(let i=0;i<10;i++){n.value='pc-lab-'+i;n.dispatchEvent(new Event('input'))}return (performance.now()-from)/10});
   assert(cost<250,'une frappe coûte '+cost.toFixed(0)+' ms');

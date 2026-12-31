@@ -36,6 +36,8 @@
  const hosts=()=>!!window.wxSource.current();
  // Un compte ou un groupe se relit par son identifiant unique. Une ligne qui n’en porte que le nom
  // n’a aucun de ces gestes.
+ // Les gestes de paquet et de site, comme la copie d’un compte, laisseront la place à ceux de
+ // `menus.js` quand les deux branches se rejoindront.
  const readable=(shown=()=>true)=>t=>!!clean(t.id)&&shown(t);
  function installs(target){
   show('Requetes');document.querySelector('[data-query-op="package"]').click();
@@ -56,7 +58,7 @@
    ['lastLogons','Dernière connexion par contrôleur','history',read('lastLogons'),{feature:['Annuaire','lastLogons'],words:['dernière connexion']}],
    ['machines','Ses postes dans le parc','monitor',t=>find('utilisateur:'+quoted(t.login)),{feature:'Postes',shown:t=>hosts()&&!!clean(t.login),words:['postes de']}],
    ['copy','Copier l’identifiant','copy',copy('login','name')]]],
-  ['host','',[['call','Prise d’appel','phone',h=>window.wxPrise.open({host:h}),{feature:'Appel',shown:h=>!window.wxPrise.shows(h),words:['appel']}]]],
+  ['host','',[['call','Prise d’appel','phone',h=>window.wxPrise.open({host:h}),{feature:'Appel',effect:'read',shown:h=>!window.wxPrise.shows(h),words:['appel']}]]],
   ['group','',[
    ['card','Fiche du groupe dans l’explorateur AD','tree',explore('group'),{feature:'Annuaire',words:['fiche','membres']}],
    ['copy','Copier le nom du groupe','copy',copy('name','login')]]],

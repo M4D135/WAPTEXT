@@ -41,7 +41,7 @@ const MODULES: &[&str] = &[
     "comptes",
     "liens",
     "prise",
-    "palette",
+    "rapide",
     "theme",
     "nav",
     "features",
