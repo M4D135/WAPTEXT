@@ -1,26 +1,26 @@
 # WAPTEXT · Parc WAPT & AD
 
-## [⬇ Télécharger WAPTEXT 3.5-29 · ZIP portable Windows x64](https://github.com/M4D135/WAPTEXT/releases/download/v3.5-29/WAPTEXT-3.5-29-Portable-x64.zip)
+## [⬇ Télécharger WAPTEXT 3.5-30 · ZIP portable Windows x64](https://github.com/M4D135/WAPTEXT/releases/download/v3.5-30/WAPTEXT-3.5-30-Portable-x64.zip)
 
 Extrayez **tout le ZIP** dans un dossier local accessible en écriture et lancez **`WAPTEXT.exe`**. La console, la ligne de commande et WAPTEXT Config sont réunies dans ce dossier. Aucun programme d’installation à lancer. Le moteur Microsoft Edge WebView2 Evergreen est requis. Les exécutables sont non signés.
 
-[Empreinte SHA-256](https://github.com/M4D135/WAPTEXT/releases/download/v3.5-29/SHA256.txt) · [Notes de version](https://github.com/M4D135/WAPTEXT/releases/tag/v3.5-29) · [Guide du technicien](https://github.com/M4D135/WAPTEXT/blob/v3.5-29/GUIDE.txt) · [Recette Windows](https://github.com/M4D135/WAPTEXT/blob/v3.5-29/docs/RECETTE-WINDOWS.md)
+[Empreinte SHA-256](https://github.com/M4D135/WAPTEXT/releases/download/v3.5-30/SHA256.txt) · [Notes de version](https://github.com/M4D135/WAPTEXT/releases/tag/v3.5-30) · [Guide du technicien](https://github.com/M4D135/WAPTEXT/blob/v3.5-30/GUIDE.txt) · [Recette Windows](https://github.com/M4D135/WAPTEXT/blob/v3.5-30/docs/RECETTE-WINDOWS.md)
 
-[Relais complet pour Claude Code](https://github.com/M4D135/WAPTEXT/blob/v3.5-29/RELAIS-CLAUDE-CODE.md) · [Code de la console](https://github.com/M4D135/WAPTEXT/tree/dev/console-3.5)
+[Relais complet pour Claude Code](https://github.com/M4D135/WAPTEXT/blob/v3.5-30/RELAIS-CLAUDE-CODE.md) · [Code de la console](https://github.com/M4D135/WAPTEXT/tree/dev/console-3.5)
 
-### Nouveautés de la 3.5-29
+### Nouveautés de la 3.5-30
 
-- **[Relevé étendu à la demande](https://github.com/M4D135/WAPTEXT/blob/v3.5-29/docs/CONNAITRE-LE-PARC.md#le-relevé-étendu)** · Mémoire, disque, dernier démarrage et version exacte de Windows pour tout le parc, sans contacter les postes.
-- **[Listes prêtes](https://github.com/M4D135/WAPTEXT/blob/v3.5-29/docs/CONNAITRE-LE-PARC.md#les-listes-prêtes)** · Agents en retard, fin de support de Windows, matériel ancien, postes à redémarrer. Le même nombre partout, un clic ouvre les postes.
-- **[Un logiciel ou un correctif dans tout le parc](https://github.com/M4D135/WAPTEXT/blob/v3.5-29/docs/CONNAITRE-LE-PARC.md#un-logiciel-dans-tout-le-parc)** · Ses versions, les postes en retard, ceux à qui il manque. Votre liste d’attendus et d’interdits par site.
-- **[WAPT et l’annuaire comparés](https://github.com/M4D135/WAPTEXT/blob/v3.5-29/docs/CONNAITRE-LE-PARC.md#comparer-le-parc-et-lannuaire)** · Comptes désactivés encore en service, postes fantômes, noms partagés, avec la correction à préparer.
-- **[Comparer des postes](https://github.com/M4D135/WAPTEXT/blob/v3.5-29/docs/CONNAITRE-LE-PARC.md#comparer-des-postes)** · Matériel, logiciels, paquets et correctifs côte à côte, ou face au reste du site.
-- **[Dossier de sortie et garanties](https://github.com/M4D135/WAPTEXT/blob/v3.5-29/docs/CONNAITRE-LE-PARC.md#préparer-un-retrait)** · Tout ce qu’il faut vérifier avant de sortir un poste, sur une seule fenêtre.
-- **[Le même tableau partout](https://github.com/M4D135/WAPTEXT/blob/v3.5-29/docs/CONSOLE.md#trier-filtrer-et-copier-une-liste)** · Tri, filtre par colonne, recherche, copie et export CSV dans toutes les listes, à la souris et au clavier.
+- **[Un seul écran Déploiement](https://github.com/M4D135/WAPTEXT/blob/v3.5-30/docs/DEPLOYER.md#un-seul-écran)** · Lots et vagues, actions à distance et suivi en trois onglets, avec un lot préparé depuis Postes.
+- **[Un seul contrôle avant l’envoi](https://github.com/M4D135/WAPTEXT/blob/v3.5-30/docs/DEPLOYER.md#un-seul-contrôle-avant-lenvoi)** · Dépôt, dépendances, place libre, redémarrage en attente et certificat. Le dépôt est relu au moment de confirmer.
+- **[Une sélection propre et un pilote](https://github.com/M4D135/WAPTEXT/blob/v3.5-30/docs/DEPLOYER.md#nettoyer-la-sélection)** · Postes en erreur ou douteux retirés d’un clic, un poste joignable proposé par site.
+- **[Campagnes à reprendre](https://github.com/M4D135/WAPTEXT/blob/v3.5-30/docs/DEPLOYER.md#garder-une-campagne-et-la-reprendre)** · Gardées d’une session à l’autre, avec une règle de passage entre les vagues, des modèles et un compte rendu.
+- **[Fiche d’un paquet et contrôle du dépôt](https://github.com/M4D135/WAPTEXT/blob/v3.5-30/docs/DEPLOYER.md#la-fiche-dun-paquet)** · Postes à jour ou en retard, dépendances absentes, signataires.
+- **[Revenir à la version d’avant](https://github.com/M4D135/WAPTEXT/blob/v3.5-30/docs/DEPLOYER.md#revenir-à-la-version-davant)** · Poste par poste, avec relecture après chaque pas.
+- **[Les échecs par cause](https://github.com/M4D135/WAPTEXT/blob/v3.5-30/docs/DEPLOYER.md#comprendre-un-échec)** · Tous les paquets en erreur du parc, leurs postes et votre solution notée.
 
 **Démarrage depuis un partage réseau** · Copiez le dossier complet sur un disque local accessible en écriture. Lancez `WAPTEXT.exe` depuis cette copie. Votre éventuel `WAPTEXT-Master.json` reste privé, à côté de l’exécutable.
 
-Sur les 47 parcours d’annuaire comparés, 43 sont couverts, 2 sont bornés par décision et 2 sont exclus. [Vérifiez les limites avant de changer d’outil](https://github.com/M4D135/WAPTEXT/blob/v3.5-29/docs/COUVERTURE-ANNUAIRE.md). Les essais utilisent un annuaire simulé.
+Sur les 47 parcours d’annuaire comparés, 43 sont couverts, 2 sont bornés par décision et 2 sont exclus. [Vérifiez les limites avant de changer d’outil](https://github.com/M4D135/WAPTEXT/blob/v3.5-30/docs/COUVERTURE-ANNUAIRE.md). Les essais utilisent un annuaire simulé.
 
 ### L’annuaire dans la supervision du parc
 
@@ -28,9 +28,9 @@ Sur les 47 parcours d’annuaire comparés, 43 sont couverts, 2 sont bornés par
 2. Dans **Parc → Supervision**, personnalisez le tableau et choisissez **Ajouter un widget**. Les mesures AD et les sondes d’inventaire enregistrées sont proposées dès le chargement du parc. **Relire les widgets AD expirés** les actualise sur demande. **AD · 5 min** reste actif jusqu’à la sortie de cette vue. Leur date et leur durée de validité permettent de repérer une mesure ancienne.
 3. Pour traiter un cas, ouvrez **Procédures** dans l’espace local. Rattachez vos constats avant et après intervention à la même identité. Une procédure guide le travail sans exécuter de commande.
 
-[Mode d’emploi de l’annuaire](https://github.com/M4D135/WAPTEXT/blob/v3.5-29/docs/ANNUAIRE.md#espace-local) · [Préparer une présentation](https://github.com/M4D135/WAPTEXT/blob/v3.5-29/docs/SUPERVISION.md) · [Couverture et limites](https://github.com/M4D135/WAPTEXT/blob/v3.5-29/docs/COUVERTURE-ANNUAIRE.md)
+[Mode d’emploi de l’annuaire](https://github.com/M4D135/WAPTEXT/blob/v3.5-30/docs/ANNUAIRE.md#espace-local) · [Préparer une présentation](https://github.com/M4D135/WAPTEXT/blob/v3.5-30/docs/SUPERVISION.md) · [Couverture et limites](https://github.com/M4D135/WAPTEXT/blob/v3.5-30/docs/COUVERTURE-ANNUAIRE.md)
 
-### [Plan et photo aérienne des sites](https://github.com/M4D135/WAPTEXT/blob/v3.5-29/docs/CARTE.md)
+### [Plan et photo aérienne des sites](https://github.com/M4D135/WAPTEXT/blob/v3.5-30/docs/CARTE.md)
 
 Dans **Parc → Sites et carte → Carte**, choisissez **Hors ligne**, **Plan IGN** ou **Photo aérienne**. La première demande en ligne requiert votre accord. L’IGN reçoit la zone arrondie du cadrage et votre adresse IP. Les codes, les libellés, les effectifs et les identifiants restent sur le poste. Si le fond ne charge pas, le tracé local reste utilisable.
 
@@ -40,26 +40,26 @@ Sur un écran très large, la liste, la carte et la fiche du site s’affichent 
 
 ### Connexion Windows avec WAPT 2.7
 
-Dans **Connexion WAPT**, choisissez **Session Windows** puis **Se connecter**. Avec WAPT Enterprise 2.7.0.19718, le serveur peut accepter la connexion Kerberos et demander ensuite un certificat client. Si la lecture du compte est refusée pour cette raison, la 3.5-29 demande automatiquement un certificat temporaire au nom confirmé par WAPT. Le SSO conserve le compte Windows courant sans nouvelle saisie.
+Dans **Connexion WAPT**, choisissez **Session Windows** puis **Se connecter**. Avec WAPT Enterprise 2.7.0.19718, le serveur peut accepter la connexion Kerberos et demander ensuite un certificat client. Si la lecture du compte est refusée pour cette raison, la 3.5-30 demande automatiquement un certificat temporaire au nom confirmé par WAPT. Le SSO conserve le compte Windows courant sans nouvelle saisie.
 
 Pour mettre à jour le portable, fermez WAPTEXT et extrayez le ZIP complet dans un nouveau dossier. Si vous avez un fichier privé `WAPTEXT-Master.json`, copiez-le à côté du nouvel exécutable. Conservez l’ancien dossier jusqu’à la vérification de votre inventaire.
 
-[Contrôles du SSO et limites](https://github.com/M4D135/WAPTEXT/blob/v3.5-29/docs/CONFIGURATION.md#connexion-windows-avec-wapt-27) · Les écritures directes des droits WAPT et des attentes WADS restent verrouillées sur cette version du serveur.
+[Contrôles du SSO et limites](https://github.com/M4D135/WAPTEXT/blob/v3.5-30/docs/CONFIGURATION.md#connexion-windows-avec-wapt-27) · Les écritures directes des droits WAPT et des attentes WADS restent verrouillées sur cette version du serveur.
 
 ### Fonctions de l’annuaire
 
 - **Retrouver un objet** par son nom distinctif complet, GUID ou SID. Conservez plusieurs vues de colonnes par type de résultat et restaurez la dernière vue supprimée.
 - **Recenser une branche** unité par unité, reprendre une lecture interrompue et repérer les lacunes avant de classer la copie hors connexion.
 - **Sauvegarder l’espace local** dans **Entretien**. Les copies protégées dépendent du profil Windows, du compte et du périmètre. Elles restent séparées du fichier maître portable.
-- **Préparer une intervention** dans [Explorateur AD](https://github.com/M4D135/WAPTEXT/blob/v3.5-29/docs/ANNUAIRE.md). Sélectionnez jusqu’à 100 identités et préparez des réactivations, déverrouillages, désactivations, échéances ou changements obligatoires. Chaque compte a son aperçu et sa confirmation.
+- **Préparer une intervention** dans [Explorateur AD](https://github.com/M4D135/WAPTEXT/blob/v3.5-30/docs/ANNUAIRE.md). Sélectionnez jusqu’à 100 identités et préparez des réactivations, déverrouillages, désactivations, échéances ou changements obligatoires. Chaque compte a son aperçu et sa confirmation.
 - **Corriger une fiche** avec comparaison avant écriture. Gérez la date de fin de compte, la désactivation, le changement de mot de passe obligatoire et le déplacement d’un utilisateur. Créez une unité ou annulez sa création récente sous conditions.
 - **Expliquer un accès** avec les groupes imbriqués. Consultez les indices de délégation, la stratégie disponible et les verrouillages récents. L’assistant construit des filtres LDAP réutilisables.
 - **Conserver les relevés** dans un espace local protégé sous Windows. Comparez les copies, rapprochez les affectations déclarées des observations WAPT et préparez un compte rendu.
 - **Exporter un bilan AD** sur deux diapositives en HTML, PDF ou PowerPoint à partir des résultats filtrés. Les compteurs excluent les noms et identifiants.
 
-[Consulter les 47 parcours et leurs limites](https://github.com/M4D135/WAPTEXT/blob/v3.5-29/docs/COUVERTURE-ANNUAIRE.md). Les écritures ont été testées sur des réponses simulées. Vérifiez les délégations dans un domaine de recette avant de retirer vos outils actuels.
+[Consulter les 47 parcours et leurs limites](https://github.com/M4D135/WAPTEXT/blob/v3.5-30/docs/COUVERTURE-ANNUAIRE.md). Les écritures ont été testées sur des réponses simulées. Vérifiez les délégations dans un domaine de recette avant de retirer vos outils actuels.
 
-### [Parc WAPT & AD](https://github.com/M4D135/WAPTEXT/blob/v3.5-29/docs/ANNUAIRE.md)
+### [Parc WAPT & AD](https://github.com/M4D135/WAPTEXT/blob/v3.5-30/docs/ANNUAIRE.md)
 
 Dans **Postes**, cliquez sur le nom d’un utilisateur pour voir les comptes signalés par WAPT et le dernier compte connu. **Lire le relevé WMI** consulte l’inventaire conservé sur le serveur. Si les sources divergent, la fiche le signale. **Voir les observations** retrouve les postes concernés. **Rechercher dans l’annuaire** prépare la recherche du compte choisi.
 
@@ -69,7 +69,7 @@ Dans la fiche du poste, **Préparer ce poste** ouvre son brouillon de renommage.
 
 ### Choisir les outils et vérifier les droits
 
-Ouvrez **Configuration → Réglages et transferts → Fonctionnalités**. Les cases permettent de choisir les vues et les actions. Vous pouvez, par exemple, conserver les audits et les journaux tout en désactivant la désinstallation. Cliquez sur **Appliquer**. Les réglages suivent le dossier portable. **Tout réactiver** reste accessible. [Détail des interrupteurs](https://github.com/M4D135/WAPTEXT/blob/v3.5-29/docs/CONFIGURATION.md#choisir-les-fonctionnalités)
+Ouvrez **Configuration → Réglages et transferts → Fonctionnalités**. Les cases permettent de choisir les vues et les actions. Vous pouvez, par exemple, conserver les audits et les journaux tout en désactivant la désinstallation. Cliquez sur **Appliquer**. Les réglages suivent le dossier portable. **Tout réactiver** reste accessible. [Détail des interrupteurs](https://github.com/M4D135/WAPTEXT/blob/v3.5-30/docs/CONFIGURATION.md#choisir-les-fonctionnalités)
 
 Dans **Configuration → Comptes**, vérifiez les privilèges de la session Windows, les profils dédiés et les droits déclarés par WAPT. Les droits inconnus restent signalés. Les confirmations sensibles demandent une vérification explicite. Pour un envoi à distance, saisissez le nombre de cibles, même pour un poste.
 
@@ -79,13 +79,13 @@ Dans **Tableau de bord**, cliquez sur **Hors ligne** ou **À vérifier**. Si un 
 
 **Renommage** réunit **Un poste**, **Par lot** et **Rangement OU**. **Agent WAPT → Maintenance** réunit le service, le cache et les journaux. Utilisez **Ctrl + K** pour retrouver un outil et **Alt + ←** pour revenir à la vue précédente. La recherche rapide retrouve aussi les vues récentes de la session. Les jauges indiquent les proportions du relevé. Survolez la légende ou parcourez-la au clavier pour repérer une catégorie sur le graphique. Vous pouvez couper les animations dans la console ou dans Windows.
 
-Après la connexion WAPT, **Requêtes WAPT → Rapport** et **Tableau de bord → Ajouter un widget** affichent les titres disponibles pour votre compte. Cherchez un nom ou tapez `#24` dans le catalogue des widgets pour viser le numéro 24. Cette lecture ne lance aucun rapport. [Utiliser les rapports dans Supervision](https://github.com/M4D135/WAPTEXT/blob/v3.5-29/docs/SUPERVISION.md#choisir-les-sources-et-actualiser-les-chiffres)
+Après la connexion WAPT, **Requêtes WAPT → Rapport** et **Tableau de bord → Ajouter un widget** affichent les titres disponibles pour votre compte. Cherchez un nom ou tapez `#24` dans le catalogue des widgets pour viser le numéro 24. Cette lecture ne lance aucun rapport. [Utiliser les rapports dans Supervision](https://github.com/M4D135/WAPTEXT/blob/v3.5-30/docs/SUPERVISION.md#choisir-les-sources-et-actualiser-les-chiffres)
 
 ### Dépannage des comptes
 
-Dans **Annuaire → Explorateur AD**, ouvrez le nom puis **Lire la fiche et les groupes**. Si les conditions sont réunies, vous pouvez réactiver un compte utilisateur ou ordinateur et déverrouiller un compte utilisateur. Contrôlez le compte et son emplacement avant de confirmer. [Actions, droits et limites](https://github.com/M4D135/WAPTEXT/blob/v3.5-29/docs/ANNUAIRE.md#dépanner-un-compte)
+Dans **Annuaire → Explorateur AD**, ouvrez le nom puis **Lire la fiche et les groupes**. Si les conditions sont réunies, vous pouvez réactiver un compte utilisateur ou ordinateur et déverrouiller un compte utilisateur. Contrôlez le compte et son emplacement avant de confirmer. [Actions, droits et limites](https://github.com/M4D135/WAPTEXT/blob/v3.5-30/docs/ANNUAIRE.md#dépanner-un-compte)
 
-### [Sites et lieux](https://github.com/M4D135/WAPTEXT/blob/v3.5-29/docs/CONFIGURATION.md#vérifier-le-site-métier)
+### [Sites et lieux](https://github.com/M4D135/WAPTEXT/blob/v3.5-30/docs/CONFIGURATION.md#vérifier-le-site-métier)
 
 Dans **Configuration → Sites et lieux**, ouvrez **Modifier** sur le lieu de destination. Renseignez **Code site** et les **Codes rattachés à ce site**, puis vérifiez l’aperçu. Dès la confirmation, les effectifs et la liste des postes sans coordonnées tiennent compte de la nouvelle règle sur le relevé courant. Aucun code service à saisir.
 
@@ -94,7 +94,7 @@ Dans **Configuration → Sites et lieux**, ouvrez **Modifier** sur le lieu de de
 - Dans **Modifier**, choisissez **Dupliquer** pour reprendre la commune et les coordonnées, ou **Supprimer** pour examiner les conséquences avant de confirmer. La suppression concerne uniquement la fiche du lieu.
 - Pour rechercher une adresse publique, ouvrez **Chercher sur Google Maps**. Seul le texte saisi dans la recherche est transmis à Google à votre demande. Copiez le couple latitude et longitude depuis la carte et collez-le dans la fiche.
 
-### [Supervision et présentations](https://github.com/M4D135/WAPTEXT/blob/v3.5-29/docs/SUPERVISION.md)
+### [Supervision et présentations](https://github.com/M4D135/WAPTEXT/blob/v3.5-30/docs/SUPERVISION.md)
 
 **Pour essayer sans serveur**, ouvrez **Parc → Supervision → Essayer la démonstration**, puis **Présenter**. La console propose des diapositives à partir de 2 844 postes fictifs. L’essai laisse votre configuration intacte.
 
@@ -112,21 +112,21 @@ Les codes déclarés et les règles de la configuration sont prioritaires. À d�
 
 Pour créer une copie, choisissez **Exporter une copie ailleurs…** ou ouvrez **Autres réglages et export ZIP**. Vous pouvez aussi lancer **`Config/WAPTEXT-Config.exe`**, choisir les deux fichiers, cliquer sur **Analyser la sélection** puis sur **Créer WAPTEXT-Master.json** ou **Exporter le ZIP**. Les copies conservent le rattachement sans changer le dossier actif.
 
-[Formats et fusion des sites](https://github.com/M4D135/WAPTEXT/blob/v3.5-29/docs/CONFIGURATION.md) · [Exemples pour Config](https://github.com/M4D135/WAPTEXT/blob/v3.5-29/Atelier/README.md)
+[Formats et fusion des sites](https://github.com/M4D135/WAPTEXT/blob/v3.5-30/docs/CONFIGURATION.md) · [Exemples pour Config](https://github.com/M4D135/WAPTEXT/blob/v3.5-30/Atelier/README.md)
 
 **Les fichiers de configuration sont privés et non chiffrés.** Gardez-les hors des dépôts et des téléchargements publics.
 
 ### Piloter le parc
 
-- **Postes** réunit l’inventaire, les filtres par site et les échanges de listes. La sélection suit la navigation entre les vues. [Sites et carte](https://github.com/M4D135/WAPTEXT/blob/v3.5-29/docs/CARTE.md) ouvre la liste des sites et affiche la carte à la demande.
-- [Lots et vagues](https://github.com/M4D135/WAPTEXT/blob/v3.5-29/docs/CAMPAGNES.md) permet de préparer une sélection, un pilote et les vagues suivantes.
-- [Suivi et requêtes](https://github.com/M4D135/WAPTEXT/blob/v3.5-29/docs/SUIVI-REQUETES.md) décrit la file, les journaux disponibles par paquet et l’assistant de requêtes WAPT.
+- **Postes** réunit l’inventaire, les filtres par site et les échanges de listes. La sélection suit la navigation entre les vues. [Sites et carte](https://github.com/M4D135/WAPTEXT/blob/v3.5-30/docs/CARTE.md) ouvre la liste des sites et affiche la carte à la demande.
+- [Lots et vagues](https://github.com/M4D135/WAPTEXT/blob/v3.5-30/docs/CAMPAGNES.md) permet de préparer une sélection, un pilote et les vagues suivantes.
+- [Suivi et requêtes](https://github.com/M4D135/WAPTEXT/blob/v3.5-30/docs/SUIVI-REQUETES.md) décrit la file, les journaux disponibles par paquet et l’assistant de requêtes WAPT.
 
 ---
 
 ## Sources de la branche principale
 
-La branche `main` conserve le code de référence **3.4-1**. Le [code de la version portable 3.5-29](https://github.com/M4D135/WAPTEXT/tree/v3.5-29) est disponible dans son tag. Les indications suivantes concernent les sources de cette branche.
+La branche `main` conserve le code de référence **3.4-1**. Le [code de la version portable 3.5-30](https://github.com/M4D135/WAPTEXT/tree/v3.5-30) est disponible dans son tag. Les indications suivantes concernent les sources de cette branche.
 
 Le moteur, le client en ligne de commande et les installateurs sont en Rust. Les vues WebView2 emploient HTML, CSS et JavaScript. Les points d’entrée de l’agent WAPT restent en Python. Aucun exécutable PowerShell n’est requis par l’application.
 
