@@ -1089,10 +1089,12 @@ mod tests {
         // Même au plus long, une ligne tient : le profil n’en écarte aucune autre.
         assert!(shelf.text().unwrap().len() <= SEALED_MAX);
         assert_eq!(shelf.lines.len(), MAX);
-        memory::put(Sealed::Interventions, Some(Some(&shelf.text().unwrap())));
+        let full = shelf.text().ok();
+        memory::put(Sealed::Interventions, Some(full.as_deref()));
         let j = &mut Journal { off: true, ..Default::default() };
         play(j, json!({"action":"ApplyMenu"}), no("ApplyMenu", "Accès refusé"));
         assert!(j.render().is_empty() && j.memory.is_empty());
+        assert!(memory::text(Sealed::Interventions).flatten() == full, "Ligne écrite, journal coupé");
         assert!(op(j, json!({"op":"journalExport"})).is_err());
         j.off = false;
         assert_eq!(j.lines().1.len(), MAX);

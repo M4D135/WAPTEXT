@@ -501,7 +501,12 @@ fn by_host<'a>(
 ) -> Option<Rows<'a>> {
     let mut out = Rows::new();
     for row in rows {
-        let id = field(row, keys).map(identity::key).unwrap_or_default();
+        let id = identity::key(match field(row, keys) {
+            // WAPT 2.7 nomme cet UUID « host » quand la demande choisit ses colonnes.
+            Ok("") => row["host"].as_str().filter(|id| deploy::valid_uuid(id)).unwrap_or(""),
+            Ok(id) => id,
+            Err(_) => "",
+        });
         let same = package.is_none_or(|name| {
             field(row, &["package", "package_name"]).is_ok_and(|s| s.eq_ignore_ascii_case(name))
         });
@@ -1060,6 +1065,27 @@ mod tests {
         for post in 2..=5 {
             assert!(refusal("upgrade", "", &[post]).is_some(), "poste {post}");
         }
+    }
+    #[test]
+    fn les_colonnes_de_wapt_2_7_se_relisent_aussi() {
+        let row = |host: &str, i: usize| json!({"host":host,"package":"outil","version":"2.0-1","install_status":"OK",
+            "host_computer_name":format!("PC-{i}"),"host_computer_fqdn":format!("pc-{i}.exemple.invalid")});
+        sent("remove", "outil", &[1, 2], &[("sent", true); 2]);
+        // Un nom à la place de l’UUID : l’absence des autres ne prouve plus rien.
+        let (report, _) = read(None, Some(json!([row("pc-2", 2)])), None).unwrap();
+        assert_eq!((&report["lifted"], &report["unread"]), (&json!(0), &json!(1)));
+        let (report, _) = read(None, Some(json!([row(&uuid(2), 2)])), None).unwrap();
+        assert_eq!((&report["lifted"], &report["left"]), (&json!(1), &json!(1)));
+        put(Sealed::Sends, None);
+        sent("install", "outil", &[1, 2], &[("sent", true); 2]);
+        let mut torn = row(&uuid(1), 1);
+        torn["host_id"] = json!(uuid(4));
+        torn["host_uuid"] = json!(uuid(5));
+        let catalog = json!([{"package":"outil","version":"2.0-1"}]);
+        let (report, _) = read(Some(catalog), Some(json!([torn, row(&uuid(2), 2)])), None).unwrap();
+        // Deux UUID en désaccord ne se départagent pas avec le troisième.
+        assert_eq!((&report["lifted"], &report["left"]), (&json!(1), &json!(1)));
+        assert!(refusal("install", "outil", &[1]).is_some());
     }
     #[test]
     fn la_relecture_interroge_wapt_et_dit_pourquoi_elle_s_arrete() {

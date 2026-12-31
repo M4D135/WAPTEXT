@@ -98,7 +98,7 @@ pub struct Plan {
     targets: Vec<Target>,
 }
 
-fn valid_uuid(s: &str) -> bool {
+pub(crate) fn valid_uuid(s: &str) -> bool {
     let normalized = s.to_ascii_lowercase();
     let uid = normalized.strip_prefix("rnd-").unwrap_or(&normalized);
     uid.len() == 36

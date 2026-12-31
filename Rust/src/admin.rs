@@ -1116,12 +1116,15 @@ mod tests {
         let (mut s, plan, result, count) = direct_after("ordre", ACCEPTED, || false, |p, sends, calls| {
             if p["phase"] == "dispatch" {
                 // Le poste est déjà dans le reçu, sa demande signée n’est pas partie.
-                seen.push((sends["items"][0]["live"] == true, calls));
+                let held = crate::prefs::memory::text(crate::prefs::Sealed::Sends);
+                let held: Value = serde_json::from_str(&held.flatten().unwrap()).unwrap();
+                let reached = string(&held[0]["sent"]).len() / 12;
+                seen.push((sends["items"][0]["live"] == true, reached, calls));
             }
         });
         let result = result.unwrap();
         assert_eq!((count, &result["sent"]), (3, &json!(3)), "{result}");
-        assert_eq!(seen, [(true, 0), (true, 1), (true, 2)]);
+        assert_eq!(seen, [(true, 1, 0), (true, 2, 1), (true, 3, 2)]);
         assert_eq!(result["sends"]["items"][0]["left"], 3);
         // Le même envoi se refuse à la préparation, en direct comme au panier.
         for campaign in [false, true] {
