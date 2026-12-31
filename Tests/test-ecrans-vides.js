@@ -64,10 +64,10 @@ function bridge(){
   assert.equal(await page.locator('#machines .wx-vide #machineRefresh').count(),1);
   assert.equal(await page.locator('#dashboard .wx-vide #dash-refresh').count(),1);
 
-  // Lots : un compte inconnu s’affiche « — ». Un zéro ferait croire à un parc vide.
+  // Lots : un compte inconnu s’affiche « – ». Un zéro ferait croire à un parc vide.
   await goToPage(page,'Lots');
   const counters=()=>page.locator('#machineSummary strong').allInnerTexts();
-  assert.deepEqual(await counters(),['—','—','—','—','—']);
+  assert.deepEqual(await counters(),['–','–','–','–','–']);
 
   // Une page coupée emporte ses raccourcis, pas le chargement.
   await features(['Supervision']);

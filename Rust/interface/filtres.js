@@ -29,21 +29,21 @@
  const hosts=n=>num(n)+(n>1?' postes':' poste');
  const ABSENT='—',OTHER='…';
  document.head.append(node('style','',[
-  '#machines .pc-search{min-width:0;gap:8px}#machines .pc-find{position:relative;flex:1 1 235px;min-width:min(210px,100%)}#machines .pc-find svg{position:absolute;left:11px;top:10px;color:var(--secondary);width:16px;height:16px}',
+  '#machines .pc-search{min-width:0;gap:8px;container:pcsearch/inline-size}@container pcsearch (max-width:850px){#machineBack span,#machineReset span{display:none}}#machines .pc-find{position:relative;flex:1 1 235px;min-width:min(210px,100%)}#machines .pc-find svg{position:absolute;left:11px;top:10px;color:var(--secondary);width:16px;height:16px}',
   '#machineQuery{padding:8px 12px 8px 35px;font-size:13px;min-height:36px}#machineQuery[aria-invalid=true]{border-color:var(--wx-warn,#90530c)}',
   '#machines .pc-site{display:flex;align-items:center;gap:7px;min-width:0;font-size:12px;font-weight:600;color:var(--secondary)}#machines #machineSite{width:clamp(112px,12vw,185px);min-height:36px;font-weight:600}',
   '#machines .pc-filters{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:9px;padding:9px;background:var(--wx-soft,#f1f7ff);border-radius:8px}',
   '#machines #machineFilters:is([aria-expanded=true],[data-active=true]),#machines .pc-search select[data-active=true]{border-color:var(--blue);color:var(--blue);background:var(--wx-hover,#eff6ff)}',
   '#machineFilters svg{width:15px;height:15px}#machineBack svg{width:15px;height:15px}#machines .pc-commands{gap:6px}',
   '#machineGuide{padding:11px 12px;border-radius:10px;background:var(--wx-soft,#eff6ff);border:1px solid var(--line);gap:9px;color:var(--ink)}#machineGuide small{color:var(--secondary);line-height:1.55;overflow-wrap:anywhere}',
-  '#machineGuide .field{min-width:min(100%,112px);flex:1}#machineGuide .field.pc-value{flex:2}#machineGuide input{font-size:13px;padding:7px 10px;min-height:32px}',
-  '#machines #machineGuide .pc-bar{align-items:flex-end}#machineGuide button{min-height:32px}#machineCriteria[aria-expanded=true]{background:var(--wx-hover,#e5f0ff);color:var(--blue);border-color:var(--blue)}',
+  '#machineGuide .field{min-width:min(100%,112px);flex:1}#machineGuide .field.pc-value{flex:2}#machines #machineGuide :is(input,select,.pc-bar button){font-size:13px;min-height:36px}#machineGuide input{padding:7px 10px}',
+  '#machines #machineGuide .pc-bar{align-items:flex-end}#machineCriteria[aria-expanded=true]{background:var(--wx-hover,#e5f0ff);color:var(--blue);border-color:var(--blue)}',
   '#machineExamples{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(232px,100%),1fr));gap:6px}#machines #machineExamples button{justify-content:flex-start;text-align:left;gap:8px;padding:6px 9px;background:var(--surface);border:1px solid var(--line);color:var(--ink);font-weight:500;min-height:40px}',
   '#machineExamples button>span{flex:1;min-width:0;display:grid;gap:1px;line-height:1.3}#machineExamples code{font:11px Consolas,monospace;color:var(--secondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#machineExamples strong{color:var(--blue);font-variant-numeric:tabular-nums}#machineExamples button:hover:enabled{border-color:var(--blue)}',
   '#machineColumnTags{display:flex;flex-wrap:wrap;gap:6px;min-width:0}#machineColumnTags>div{display:flex;align-items:center;min-width:0;max-width:100%;border-radius:8px;background:var(--wx-hover,#eaf2ff)}',
   '#machineColumnTags button.link{max-width:100%;min-height:29px;padding:3px 7px;min-width:0;color:var(--blue);gap:6px}#machineColumnTags button:first-child span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#machineColumnTags button:last-child{flex:none;padding:3px 6px}',
   '#machineColumnTags small{font-size:11.5px;font-weight:700;padding:1px 6px;border-radius:9px;background:var(--surface);color:var(--ink);font-variant-numeric:tabular-nums}#machineColumnTags [data-exclude=true] button:first-child span{text-decoration:underline dotted}',
-  '#machines .pc-heading-tools{flex:none}#machines button.pc-funnel{width:24px;min-height:24px;flex:none;border-radius:6px;padding:3px;color:var(--secondary);background:transparent;border:0;box-shadow:none}',
+  '#machines .pc-heading-tools{flex:none}#machines th button.pc-funnel{width:24px;min-height:24px;flex:none;border-radius:6px;padding:3px;color:var(--secondary);background:transparent;border:0;box-shadow:none}',
   '#machines .pc-funnel svg{width:15px;height:15px}#machines button.pc-funnel:hover,#machines button.pc-funnel[aria-expanded=true]{background:var(--wx-hover,#dbeaff);color:var(--blue)}#machines button.pc-funnel:focus-visible{outline-offset:0}',
   '#machines button.pc-funnel[aria-pressed=true]{background:var(--blue,#145ad4);color:var(--surface,#fff)}#machines th.pc-filtered{box-shadow:inset 0 -3px var(--blue)}',
   '#machineColumnDialog{position:fixed;inset:auto;margin:0;width:min(430px,calc(100vw - 20px));max-width:calc(100vw - 20px);max-height:calc(100vh - 20px);overflow:auto;background:var(--surface);border:1px solid var(--line);border-radius:15px;box-shadow:0 12px 45px #16365c40;color:var(--ink)}',
@@ -159,10 +159,12 @@
   function setFilters(open){filters.hidden=!open;toggle.setAttribute('aria-expanded',String(open))}
   setFilters(false);
   filters.onkeydown=e=>{if(e.key==='Escape'){e.preventDefault();setFilters(false);toggle.focus()}};
-  function fill(){
+  // keep : la recherche n’a pas changé. Une valeur choisie que plus aucun poste ne porte reste au menu, avec son zéro.
+  function fill(keep=false){
    for(const [key,s] of menus){
-    const found=new Map();
+    const found=new Map(),last=s.selectedOptions[0];
     for(const r of rows()){const text=r.text(key),at=found.get(text);if(at)at.n++;else found.set(text,{n:1,value:key==='status'||key==='audit'?r[key]:text})}
+    if(keep&&last?.dataset.text&&!found.has(last.dataset.text))found.set(last.dataset.text,{n:0,value:last.value});
     s.replaceChildren(new Option('Tous',''));
     for(const [text,{n,value}] of [...found].sort(([a],[b])=>!a-!b||compare(a,b))){
      const o=new Option((text||(key==='reachable'?'Inconnu':'Non renseigné'))+' ('+num(n)+')',text?value:ABSENT);o.dataset.text=text;s.add(o)
@@ -206,9 +208,9 @@
   }
   function suggest(){
    const f=fields.find(x=>x.name===field.value),part=fold(term.value),values=new Set();
-   if(!secret(f.key))for(const r of rows()){
-    const value=f.extended?[].concat(f.value(r)??[]).join(', '):r.text(f.key);
-    if(value&&!value.includes('"')&&fold(value).includes(part))values.add(value);
+   // Un poste a plusieurs groupes : chacun se propose seul. Une mesure brute, elle, ne se choisit pas dans une liste.
+   if(!secret(f.key)&&!(f.extended&&f.type))for(const r of rows()){
+    for(const value of f.extended?f.value(r):[r.text(f.key)])if(value&&!value.includes('"')&&fold(value).includes(part))values.add(value);
     if(values.size>=75)break
    }
    const marks=[['absent','non renseigné'],['present','renseigné'],...Object.entries(f.marks||{}).filter(([,m])=>!m.missing?.()).map(([k,m])=>[k,m.title instanceof Function?m.title():m.title])];
@@ -233,7 +235,7 @@
    const focused=document.activeElement?.closest?.('#machineExamples button')?.dataset.query;
    examples.replaceChildren(...samples().map(([text,title])=>{
     const {conditions,error,need}=engine.read(text),found=error?null:result.items.filter(engine.matcher(conditions)).length;
-    if(need==='extended')return null;
+    if(need)return null;
     const b=action('','','','',()=>set(engine.add(typed,text))),words=b.firstElementChild;
     words.append(title,node('code','',text));b.append(node('strong','',found===null?'–':num(found)));b.dataset.query=text;
     b.title=error||'Ajoute ce critère. '+hosts(found)+' dans la liste actuelle.';
@@ -323,7 +325,7 @@
      const type=isDate(key,op.value)?'date':'text';
      if(value.type!==type){value.value='';value.type=type}
      value.disabled=!accepts(op.value);value.maxLength=180;value.spellcheck=false;
-     value.placeholder=value.disabled?'—':op.value==='pattern'?'Ex. *'+(key==='os'?'Windows':key==='name'?'PC':dateKey(key)?'/2026':key==='site'?'NOR':'abc')+'*':'Saisir une valeur'
+     value.placeholder=value.disabled?'–':op.value==='pattern'?'Ex. *'+(key==='os'?'Windows':key==='name'?'PC':dateKey(key)?'/2026':key==='site'?'NOR':'abc')+'*':'Saisir une valeur'
     }
     op.onchange=()=>{setup();preview()};value.oninput=preview;
     setup();value.value=initial?.value||'';
@@ -428,13 +430,14 @@
    root,query,set,remember,openColumn,heading,label,
    get text(){return typed},get result(){return result},
    // De nouvelles fiches ou un autre groupe : menus et nombres se recomptent. Sans texte donné, la recherche reste.
-   refresh(text=typed){closeColumn();clearTimeout(typing);typing=0;if(text!==typed)query.value=text;typed=text;fill();run();if(!guide.hidden)suggest()},
+   refresh(text=typed){const keep=text===typed;closeColumn();clearTimeout(typing);typing=0;if(!keep)query.value=text;typed=text;fill(keep);run();if(!guide.hidden)suggest()},
    // Un groupe tient aux fiches du relevé précédent : ces retours n’ont plus de sens.
    renew(){for(let i=past.length-1;i>=0;i--)if(past[i].scope)past.splice(i,1)},
    close(){closeColumn();setGuide(false)},
    clear(){past.length=0;clearTimeout(typing);typing=0;typed=query.value='';closeColumn();setGuide(false);setFilters(false);for(const s of menus.values())s.replaceChildren();result=nothing;draw()},
-   // Tous les critères de ce texte sont-ils encore dans la recherche ?
-   contains:text=>engine.read(text).conditions.every(c=>result.conditions.some(x=>x.key===c.key&&x.exclude===c.exclude&&x.detail===c.detail)),
+   // Tous les critères de ce texte sont-ils encore dans la recherche ? Un texte que ce relevé ne permet pas de lire
+   // n’en a aucun : seul le même texte lui répond.
+   contains(text){const {conditions,error}=engine.read(text);return error?clean(typed)===clean(text):conditions.every(c=>result.conditions.some(x=>x.key===c.key&&x.exclude===c.exclude&&x.detail===c.detail))},
    // Ce que chaque critère cache à lui seul, pour en retirer un plutôt que tout effacer.
    removals:()=>result.conditions.map((c,i)=>({label:label(c),count:result.effects[i].without,run:()=>set(engine.without(typed,c.start))}))
   })

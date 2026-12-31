@@ -90,7 +90,7 @@
    return {...t,state,now,host:twice||unsafe||!now.length?null:now[0]}
   })
  }
- window.wxUuid={audit,banner,describe,labels,trace,follow};
+ window.wxUuid={audit,banner,describe,labels,trace,follow,key};
  document.head.append(el('style','',[
   '.uuid-alert{display:flex;flex-wrap:wrap;align-items:center;gap:3px 12px;max-width:100%;font-size:12px}',
   '.uuid-alert button.link{min-height:26px;padding:2px 6px;white-space:normal;font-size:12px;text-align:left}',

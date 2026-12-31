@@ -130,7 +130,13 @@ const scenarios={
   assert.equal(await page.getAttribute('#machineSelected','data-count'),'0');const name=(await names(page))[0];
   await page.locator('#machineTable tbody tr.cx-host').first().locator('td').nth(2).click();assert.equal(await t.on(),'Accueil');assert.equal(await page.inputValue('#target'),name.toLowerCase()+'.exemple.invalid');
   await page.evaluate(()=>show('Postes'));await t.click('#machineReset');assert.doesNotMatch(await t.text('#machineTable thead'),/Motif/);
-  await cut(page,'hostFollow');assert.equal(await chip(page,'recontacter').count(),0);await t.end()
+  await cut(page,'hostFollow');assert.equal(await chip(page,'recontacter').count(),0);await t.end();
+  // Un relevé sans aucun inventaire ne permet pas de conclure : ni nombre, ni motif prêté à un poste joignable.
+  const u=await start(browser,{hosts:hosts.slice(0,60).map(({inventory,...h})=>h),page:'Postes',viewport:view});
+  if(await u.page.locator('#machineViewsMore').isVisible())await u.click('#machineViewsMore');
+  await u.page.waitForFunction(()=>document.querySelector('#machineChips [data-view=recontacter] strong')?.textContent==='–');
+  assert.match(await chip(u.page,'recontacter').locator('button').getAttribute('title'),/On ne peut pas dire à qui/);
+  assert.doesNotMatch(await u.text('#machineTable thead'),/Motif/);await u.end()
  },
 
  // Quatre écrans, un seul choix. Filtre, tri et sélection restent.
