@@ -228,6 +228,10 @@ const JOBS=[{key:JOB,id:12,printer:'Accueil laser',owner:'demo1',state:'Plus de 
   await t.click('#wxReadOnly');await t.answer('ReadOnly',{on:true});await settle();
   await run('sessions',OTHER);await t.click('[data-lire=sessions]');await t.answer('Sessions',{detail:true,at:'',sessions:SESSIONS});await settle();
   assert.equal(await page.locator('#pn-sessions tbody [data-write]').first().isDisabled(),true);
+  // Session fermée pendant une lecture : le relevé reste, périmé, et la carte dit pourquoi.
+  const gone='Session WAPT expirée (HTTP 401). Reconnectez-vous.';
+  await run('agentCheck',OTHER);await t.answer('inventory',{},{ok:false,closed:true,error:gone,stale:{stamp:'12/10/2026 07:58:00',reason:gone,open:false,cause:'session'}});await settle();
+  assert.equal(await fact(1),'Réponse WAPT inconnue '+gone);assert.match(await t.text('#wxCoupure'),/^Relevé périmé\. /);
   await t.end();
 
   // --- Petite fenêtre et thème sombre, même contenu.
