@@ -95,10 +95,9 @@ function bridge(){
   await page.waitForSelector('.db-grid:visible');
   await click('nav [data-go="Postes"]');await openFirst();
   assert.equal(await page.inputValue('#target'),'pc-lab-0001.wxdemo.local');
-  assert.match(await txt('#fcScope'),/PC-LAB-0001/);
-  assert.match(await txt('#fcStatus'),/Mises à jour attendues/);
-  assert.match(await txt('#fcParcours'),/LABO\\annuaire/);
-  assert.match(await txt('#fcParcours'),/LABO\\support/);
+  assert.equal(await txt('#title'),'PC-LAB-0001');
+  assert.match(await txt('#fcWatch'),/À vérifier\s+État WAPT · À mettre à jour\s+Relevé WAPT/);
+  assert.match(await txt('#fcCompare'),/non lue/);
   assert.equal(await adCalls(),0);
   await screen('Assistance');
   await click('#fcTabAnnuaire');
@@ -118,16 +117,17 @@ function bridge(){
   assert.match(await txt('#fcGroups'),/Impression/);
   await page.fill('#fcGroupSearch','aucun-groupe');assert(await page.isHidden('#fcGroups'));
   await page.fill('#fcGroupSearch','');assert.equal(await adCalls(),1);
-  await click('#fcTabSynthese');
-  const note=await page.textContent('#fcNote');
-  assert.match(note,/Bilan WAPT/);assert.match(note,/Compte ordinateur AD · Activé/);
+  await click('#fcTicket');
+  const note=await page.textContent('#tkNote');
+  assert.match(note,/^WAPT · relevé consulté/);assert.match(note,/Compte ordinateur · actif/);assert.match(note,/Service WAPT · non lu/);
   const privateData=/LABO|demo01|192\.0\.2|00000000-0000|wxdemo|CN=|OU=|Impression|Gestion-WAPT/i;
   assert.doesNotMatch(note,privateData);assert.doesNotMatch(note,/pc-lab/i);
-  assert(!await page.isChecked('#fcWithName'));
-  await run('#fcCopy');assert.equal((await last()).action,'Copy');assert.equal((await last()).text,note);
-  await page.check('#fcWithName');
-  const named=await page.textContent('#fcNote');assert.match(named,/PC-LAB-0001/);assert.doesNotMatch(named,privateData);
-  await run('#fcCopy');assert.equal((await last()).text,named);
+  assert.equal(await page.locator('#tkChoices input:checked').count(),0,'Rien de coché au départ');
+  await run('#tkCopy');assert.equal((await last()).action,'Copy');assert.equal((await last()).text,note);
+  await page.check('#tkWith-name');
+  const named=await page.textContent('#tkNote');assert.match(named,/Poste · pc-lab-0001/);assert.doesNotMatch(named.replace('pc-lab-0001.wxdemo.local',''),privateData);
+  await run('#tkCopy');assert.equal((await last()).text,named);
+  await click('#tkClose');
   await click('#fcTabAnnuaire');
   for(const scenario of ['malformed','other-name','other-zone']){
    await read(scenario);assert(await page.isHidden('#fcDirectoryResult'));
@@ -135,7 +135,7 @@ function bridge(){
   }
   await read('denied');assert(await page.isHidden('#fcDirectoryResult'));assert.match(await txt('#fcMessage'),/refusée/);
   await read('unknown');assert.match(await txt('#fcDirectoryResult'),/Aucun groupe renvoyé/);
-  assert.match(await txt('#fcDirectoryResult'),/Non communiqué/);
+  assert.match(await txt('#fcDirectoryResult'),/COMPTE ORDINATEUR\s+–/i);
   await read('diff');
   assert.match(await txt('#fcDiff.attention'),/Unités différentes.*Compte ordinateur désactivé.*Libellés système différents/);
   assert.match(await txt('#fcMessage'),/Lecture partielle/);assert.match(await txt('#fcDirectoryResult'),/Liste partielle/);
@@ -144,8 +144,8 @@ function bridge(){
   assert.match(await txt('#fcGroups'),/<b id="fcUnsafe">Texte<\/b>/);
   await page.fill('#target','pc-lab-0002.wxdemo.local');
   assert(await page.isHidden('#fcDirectoryResult'));assert.equal(await page.locator('#fcGroups div').count(),0);
-  assert(!await page.isChecked('#fcWithName'));
-  assert.doesNotMatch(await page.textContent('#fcNote'),/ordinateur AD|PC-LAB-0001|CN=/);
+  await click('#fcTicket');assert.equal(await page.locator('#tkChoices input:checked').count(),0,'Un choix ne passe pas au ticket suivant');
+  assert.match(await page.textContent('#tkNote'),/Annuaire · non lu/);assert.doesNotMatch(await page.textContent('#tkNote'),/PC-LAB-0001|CN=/i);await click('#tkClose');
   // Reproduire une réponse tardive lors du remplacement de la cible.
   await page.evaluate(()=>window.scenario='late');await click('#fcRead');
   await page.waitForFunction(()=>!!window.lateCard);
@@ -153,15 +153,15 @@ function bridge(){
    const input=document.getElementById('target');input.value='pc-lab-0003.wxdemo.local';
    input.dispatchEvent(new Event('input',{bubbles:true}));window.lateCard()
   });
-  await ready();assert(await page.isHidden('#fcDirectoryResult'));assert.match(await txt('#fcScope'),/PC-LAB-0003/);
+  await ready();assert(await page.isHidden('#fcDirectoryResult'));assert.equal(await txt('#title'),'PC-LAB-0003');
   const before=await adCalls();
   for(const target of ['pc-lab-0009.wxdemo.local','pc-lab-0010.wxdemo.local','pc-lab-0012.wxdemo.local','PC-LAB-0013','inconnu.wxdemo.local','']){
    await page.fill('#target',target);assert(await page.isDisabled('#fcRead'),'Refuser une fiche ambiguë ou locale '+target)
   }
   await page.fill('#target','pc-lab-0001.wxdemo.local');
   for(const [key,n] of [['user',3],['model',711]]){
-   await click('#fcTabParcours');
-   await click('#fcParcours [data-link="'+key+'"]');
+   await click('#fcTabResume');
+   await click('#fcLinks [data-link="'+key+'"]');
    assert(await page.isVisible('#Postes'));
    assert.equal(Number(await page.getAttribute('#machineCount','data-count')),n);
    assert.equal(await page.getAttribute('#machineSelected','data-count'),'0');

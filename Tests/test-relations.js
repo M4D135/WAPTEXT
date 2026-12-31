@@ -74,7 +74,7 @@ function bridge(){
   await rows.nth(1).locator('input[type=checkbox]').check();
   await rows.nth(0).locator('.pc-account').click();await ready();
   assert.equal(await page.inputValue('#target'),'pc-lab-01.wxdemo.local');
-  assert.match(await page.innerText('#hostStatus'),/Joignable/);
+  assert.match(await page.innerText('#hostFacts'),/Joignable/);
   assert.match(await page.innerText('#fcUsers'),/Dernier compte connu/i);
   assert.equal(await page.locator('#fcObservations > div').nth(2).locator('button').count(),0);
   assert.equal(await page.evaluate(()=>sent.some(q=>q.op==='agentUsers')),false);
@@ -102,7 +102,7 @@ function bridge(){
   await page.fill('.pe-host-draft input','proposition');
   await back();await click('#fcTabAnnuaire');await click('#fcComputer');
   assert.deepEqual((await last()).form,{op:'prefillComputer',key:'0'});
-  await back();await click('#fcTabParcours');await click('#fcPrepare');
+  await back();await click('#hostAct');await click('#wxMenu [data-command=prepare]');
   assert.equal(await page.inputValue('.pe-host-draft input'),'proposition');
   assert.deepEqual((await last()).selected,[1]);
   assert.equal(await page.evaluate(()=>wxSource.hostIndex(wxSource.current().hosts[3])),-1);
