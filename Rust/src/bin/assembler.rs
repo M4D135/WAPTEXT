@@ -4,6 +4,9 @@ use std::{fs, path::Path};
 
 const MODULES: &[&str] = &[
     "messages",
+    "formats",
+    "tableau",
+    "recherche",
     "source",
     "barre",
     "picker",
