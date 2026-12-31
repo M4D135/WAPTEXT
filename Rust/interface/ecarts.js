@@ -31,8 +31,13 @@
   }
   result={...found,days};source=snapshot
  }
- // Un système absent d’une copie n’est pas un système identique.
- const unread=key=>key==='system'&&sheet.systems===false?'Cette copie ne garde pas le système.':'';
+ // Ce que la lecture ne permet pas de dire s’affiche « – », jamais 0.
+ function unread(key){
+  if(key==='system')return sheet.systems===false?sheet.source==='copy'?'Cette copie ne garde pas le système.':'L’annuaire n’a donné aucun système.':
+   source.hosts.length&&!source.hosts.some(h=>h?.os)?'Le relevé WAPT ne donne aucun système.':'';
+  if(key==='disabledActive')return sheet.rows.length&&!sheet.rows.some(r=>typeof r.enabled==='boolean')?'Cette lecture n’a pas donné l’état des comptes.':'';
+  return ['waptOnly','ghosts'].includes(key)&&!sheet.whole&&result.counts.outside?'Cette lecture ne permet pas de dire qu’un poste est absent.':''
+ }
  const list=()=>[...sheet.chosen?[{key:'pairs',title:'Présents dans l’annuaire',help:'Le poste a son compte ordinateur.'}]:[],...kinds];
 
  // --- Gestes. L’annuaire relit la fiche par son identifiant avant toute préparation.
@@ -67,7 +72,7 @@
    {key:'wapt',title:'WAPT',min:130,value:r=>r.wapt==='–'?'':r.wapt},
    {key:'ad',title:'Annuaire',min:130,value:r=>r.ad==='–'?'':r.ad},
    {key:'state',title:'Compte',help:'État du compte ordinateur dans l’annuaire.',value:r=>r.computer?r.computer.enabled===true?'Activé':r.computer.enabled===false?'Désactivé':'':''},
-   {key:'act',title:'Actions',min:250,value:()=>'',cell(r,td){
+   {key:'act',title:'Actions',mute:true,min:250,value:()=>'',cell(r,td){
     const small=(label,run)=>{const b=el('button','link',label);b.type='button';b.setAttribute('aria-label',label+' · '+r.name);b.onclick=e=>{e.preventDefault();e.stopPropagation();run()};return b},fix=remedy(r);
     td.append(box('eg-act',r.host&&small('Postes',()=>single(r)),r.computer&&small('Fiche AD',()=>card(r)),
      !r.computer&&['waptOnly','ghosts','outside'].includes(kind)&&small('Chercher dans l’annuaire',()=>studioView.link('prefillComputer',r.host.host)),fix&&small(...fix)));
@@ -100,7 +105,8 @@
  function pick(key,focus){
   kind=key;const k=list().find(x=>x.key===key);
   for(const b of tiles.children)b.setAttribute('aria-pressed',String(b.dataset.kind===key));
-  help.textContent=k.help+(unread(key)?' '+unread(key):'');
+  const undated=key==='ghosts'&&!unread(key)?result.waptOnly.filter(x=>!Number.isFinite(x.host.contact)).length:0;
+  help.textContent=[k.help,unread(key),undated&&plural(undated,'fiche')+' sans date de contact, à voir dans « Dans WAPT seulement ».'].filter(Boolean).join(' ');
   silent.hidden=key!=='ghosts';
   current=unread(key)?[]:key==='pairs'?result.pairs.map(p=>({name:p.host.name||p.host.fqdn||'–',wapt:p.host.fqdn||p.host.name||'–',ad:p.computer.dns||p.computer.name||'–',detail:p.reason,host:p.host,computer:p.computer})):lines(result,key);
   table.setData(current);filter();
@@ -116,15 +122,20 @@
   measure(snapshot);
   head.replaceChildren();limits.replaceChildren();
   sentence(head,sheet.label,dateNode(new Date(sheet.at*1000).toISOString()),plural(sheet.rows.length,'ordinateur'),'Parc WAPT',snapshot.stamp&&dateNode(snapshot.stamp),sheet.chosen?plural(sheet.chosen.size,'poste coché','postes cochés')+' sur '+number(snapshot.hosts.length):plural(snapshot.hosts.length,'poste'));
-  limits.hidden=!sheet.limits.length;
-  limits.textContent=sheet.limits.join(' ')+(sheet.complete?'':' '+(sheet.whole?'Un poste rangé ailleurs n’est pas dit absent.':'Aucune absence de l’annuaire n’est affirmée.'));
+  const partial=String(snapshot.warningWithoutUuid??snapshot.warning??'').trim(),notes=[...sheet.limits];
+  if(!sheet.complete)notes.push(sheet.whole?'Un poste rangé ailleurs n’est pas dit absent.':'Aucune absence de l’annuaire n’est affirmée.');
+  if(partial&&!sheet.chosen)notes.push(partial,'Un ordinateur dit absent de WAPT peut seulement manquer à ce relevé.');
+  limits.hidden=!notes.length;limits.textContent=notes.join(' ');
   const families=list().filter(k=>!sheet.chosen||k.key!=='adOnly');
   tiles.replaceChildren(...families.map(k=>{
    const count=unread(k.key)?null:result.counts[k.key],b=el('button');
    b.type='button';b.dataset.kind=k.key;b.dataset.count=count===null?'':String(count);b.title=k.help;
    b.append(el('strong','',count===null?'–':number(count)),el('span','',k.title));b.onclick=()=>pick(k.key);return b
   }));
+  // Le seuil de silence redessine la vue : le clavier reste où il est.
+  const held=n.contains(document.activeElement)?document.activeElement:null;
   n.replaceChildren(head,limits,tiles,help,bar,table.root);
+  if(held?.isConnected)held.focus({preventScroll:true});
   if(!families.some(k=>k.key===kind))kind='';
   pick(kind||families.find(k=>result.counts[k.key]&&!unread(k.key))?.key||families[0].key)
  }

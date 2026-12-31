@@ -54,7 +54,8 @@
   const screen=window.wxPostes?.screen;
   if(!screen||screen.snapshot()!==snapshot||window.wxFeatures?.can('fleetTwins')===false)return null;
   const rows=screen.rows(),source=wide(),found=window.wxAnalyses.twins(rows,source?{get:id=>source.data(id)}:null);
-  const read=source?rows.filter(r=>screen.champs.measure(r)?.serial).length:0,lists={serial:read?found.serial:null,mac:found.mac,ip:found.ip};
+  const read=source?rows.filter(r=>screen.champs.measure(r)?.serial).length:0,has=key=>rows.some(r=>String(r[key]??r.host?.[key]??'').trim());
+  const lists={serial:read?found.serial:null,mac:has('mac_addresses')?found.mac:null,ip:has('ip')?found.ip:null};
   return {read,shared:found.shared.length,...Object.fromEntries(Object.entries(lists).map(([key,list])=>[key,list&&list.map(g=>({value:g.value,rows:g.rows}))]))}
  }
  function audit(hosts,identities,same){
@@ -127,8 +128,8 @@
   {key:'fqdn',title:'Nom DNS',min:150,value:r=>r.row.fqdn},
   {key:'contact',title:'Dernier contact',min:180,value:r=>r.row.contact,text:r=>r.row.text('contact'),cell:(r,td)=>td.append(wxFormat.dateNode(r.row.host.contact))},
   {key:'reachable',title:'Connexion',value:r=>r.row.reachable,text:r=>r.row.reachable||'Inconnu'},
-  {key:'act',title:'Dans Postes',min:130,value:()=>'',cell(r,td){
-   const many=r.members.length>4,b=button(many?'Voir la liste':'Côte à côte','monitor','link',e=>{e.preventDefault();side(r)});
+  {key:'act',title:'Dans Postes',mute:true,min:130,value:()=>'',cell(r,td){
+   const many=r.members.length>4||window.wxFeatures?.can('compare')===false,b=button(many?'Voir la liste':'Côte à côte','monitor','link',e=>{e.preventDefault();side(r)});
    b.type='button';b.setAttribute('aria-label',(many?'Voir la liste':'Ouvrir côte à côte')+' · '+r.members.map(x=>x.name||'Sans nom').join(', '));td.append(b)
   }}],
   onCopy:rows=>send('Copy',{text:table.text(rows)},{direct:true})});
@@ -137,16 +138,23 @@
   if(locked())return;
   if(!window.wxPostes?.compare(r.members.map(x=>x.host),'Qualité du parc · '+r.what+' '+r.value))window.wxNotice?.('Le parc a changé. Consultez le dernier contrôle disponible.','warn')
  }
+ let opened='';
  function open(key,opener){
+  opened=key;from=opener;fill(key);
+  board.hidden=false;boardTitle.focus({preventScroll:true});board.scrollIntoView({block:'nearest'})
+ }
+ function fill(key){
   const [,label,,what]=twins.find(t=>t[0]===key),list=known?.[key]||[],hush=key==='ip'&&window.wxPostes.screen.secret('ip');
-  from=opener;boardTitle.textContent=label+' · '+plural(list.length,'groupe');
+  boardTitle.textContent=label+' · '+plural(list.length,'groupe');
   boardNote.textContent='Comparez les noms et les dates, puis ouvrez les fiches côte à côte. Rien n’est fusionné ni supprimé, et rien n’est coché.';
   table.setData(list.flatMap((g,i)=>{
    const value=hush?'masquée '+(i+1):key==='serial'?String(g.rows.map(r=>window.wxPostes.screen.champs.measure(r)?.serial).find(Boolean)||g.value).toUpperCase():g.value;
    return g.rows.map(row=>({row,name:row.name,value,what:what[0].toUpperCase()+what.slice(1),members:g.rows}))
-  }));
-  board.hidden=false;boardTitle.focus({preventScroll:true});board.scrollIntoView({block:'nearest'})
+  }))
  }
+ // Adresses masquées ou rendues dans Postes, comparaison coupée : les groupes ouverts suivent aussitôt.
+ const refill=()=>{if(!board.hidden)fill(opened)};
+ window.wxPostes?.screen.watch(what=>{if(what.mask)refill()});
  board.append(box('between',boardTitle,shut),boardNote,table.root);
  function display(key,label,items){
   const token=generation;
@@ -182,6 +190,7 @@
    let text=description;
    if(key==='serial'&&!list)text=wide()?'Le relevé étendu ne donne aucun numéro de série exploitable.':'Le numéro de série vient du relevé étendu du parc, qui n’a pas été lu.';
    else if(key==='serial')text+=' '+plural(known.read,'numéro lu','numéros lus')+' sur '+plural(hosts.length,'fiche')+'.';
+   if(key!=='serial'&&!list)text='Le relevé ne donne aucune '+twins.find(t=>t[0]===key)[3]+'.';
    if(key==='mac'&&known.shared)text+=' '+(known.shared>1?fmt(known.shared)+' adresses présentes sur plus de cinq fiches sont écartées.':'Une adresse présente sur plus de cinq fiches est écartée.');
    number.title=list?plural(items.size,'fiche'):'Non lu';
    if(items.size){
@@ -206,7 +215,7 @@
  let shown=true;
  const again=()=>{const s=window.wxSource?.current?.();if(s)render(s)};
  window.addEventListener('wxExtended',again);
- window.addEventListener('wxFeaturesChanged',()=>{const on=window.wxFeatures?.can('fleetTwins')!==false;if(on!==shown){shown=on;again()}});
+ window.addEventListener('wxFeaturesChanged',()=>{const on=window.wxFeatures?.can('fleetTwins')!==false;if(on!==shown){shown=on;again()}else refill()});
  for(const name of ['wxClear','wxLogout'])window.addEventListener(name,()=>{card.open=false;render(null)});
  render(window.wxSource?.current?.())
 })();

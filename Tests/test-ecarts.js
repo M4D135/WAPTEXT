@@ -38,9 +38,17 @@ const computers=[c(1),c(2,{enabled:false}),c(3),c(4),c(8,{days:null}),c(9,{enabl
   await tile('system').click();assert.match((await table()).join(),/PC-3 Windows 10 Pro Windows 11 Professionnel/);
   // Le seuil de silence se choisit et ne change que les fantômes.
   await tile('ghosts').click();assert.equal((await table()).length,1);
-  await app.locator('#egDays').selectOption('30');assert.equal(await count('ghosts'),'2');assert.equal(await count('waptOnly'),'3');
+  await app.locator('#egDays').focus();await app.locator('#egDays').selectOption('30');assert.equal(await count('ghosts'),'2');assert.equal(await count('waptOnly'),'3');
+  assert.equal(await page.evaluate(()=>document.activeElement.id),'egDays','Le clavier reste sur le seuil');
   await t.shot('Ecarts-fantomes');
   await app.locator('#egFind').fill('ou=nord');assert.equal((await table()).length,1);await app.locator('#egFind').fill('');
+
+  // Le fichier ne porte que des valeurs. Le réglage des exports vaut aussi ici.
+  await t.click('#egExport');const table1=(await t.calls('ExportTable')).at(-1);
+  assert.deepEqual([table1.columns.length,table1.columns.includes('Actions'),table1.rows.length,table1.rows[0].length],[7,false,2,7]);
+  await t.answer('ExportTable',{message:'2 lignes enregistrées.'});
+  await page.evaluate(()=>dispatchEvent(new CustomEvent('wxPrefs',{detail:{disabled:['tableExport']}})));assert(await page.isHidden('#egExport'));
+  await page.evaluate(()=>dispatchEvent(new CustomEvent('wxPrefs',{detail:{disabled:[]}})));assert(await page.isVisible('#egExport'));
 
   // La liste s’ouvre dans Postes. Rien n’est coché et rien ne part.
   const before=(await forms()).length;
@@ -74,10 +82,19 @@ const computers=[c(1),c(2,{enabled:false}),c(3),c(4),c(8,{days:null}),c(9,{enabl
   assert.deepEqual([await count('waptOnly'),await count('outside'),await count('ghosts')],['2','1','1']);
   assert.match(await app.innerText(),/Seule la branche Est a été lue\. Un poste rangé ailleurs n’est pas dit absent\./);
   await read('adGaps',reading({complete:false,whole:false,limits:['Lecture partielle.']}));
-  assert.deepEqual([await count('waptOnly'),await count('outside'),await count('ghosts')],['0','3','0']);
+  assert.deepEqual([await count('waptOnly'),await count('outside'),await count('ghosts')],['','3','']);
+  assert.equal(await tile('ghosts').locator('strong').innerText(),'–','Rien ne se conclut : ce n’est pas zéro');
+  await tile('waptOnly').click();assert.match(await app.innerText(),/Cette lecture ne permet pas de dire qu’un poste est absent/);
   assert.match(await app.innerText(),/Aucune absence de l’annuaire n’est affirmée/);
   await read('adGaps',reading({source:'copy',label:'Copie hors connexion',systems:false,rows:computers.map(({os,...r})=>r)}));
   assert.equal(await tile('system').locator('strong').innerText(),'–');await tile('system').click();assert.match(await app.innerText(),/Cette copie ne garde pas le système/);
+  // État du compte illisible partout : inconnu, pas « aucun compte désactivé ».
+  await read('adGaps',reading({rows:computers.map(r=>({...r,enabled:null}))}));
+  assert.equal(await count('disabledActive'),'');await tile('disabledActive').click();assert.match(await app.innerText(),/n’a pas donné l’état des comptes/);
+  // Un relevé WAPT partiel ne prouve pas qu’un ordinateur manque à WAPT.
+  await page.evaluate(()=>{wxSource.current().warning='Réponse partielle du serveur WAPT (7 lignes reçues).'});
+  await read('adGaps',reading());assert.match(await app.innerText(),/Réponse partielle du serveur WAPT \(7 lignes reçues\)\. Un ordinateur dit absent de WAPT peut seulement manquer à ce relevé\./);
+  await page.evaluate(()=>{wxSource.current().warning=''});
   // Une autre lecture que celle de la vue ne s’affiche jamais.
   await app.locator('[data-op=adGaps]').click();await answer(t,'adGaps',null,'999');
   assert.equal(await app.locator('.eg-tiles').count(),0);assert(await app.locator('[data-op=adGapsShow]').isVisible());

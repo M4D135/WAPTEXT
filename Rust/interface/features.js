@@ -78,7 +78,7 @@
   ['Parc','compare','Comparaison des postes','#machineCompare'],
   ['Parc','fleetTwins','Repérer une machine sous deux noms','#qualityGrid .ql-twin,#qualityPairs'],
   ['Parc','tableLayout','Choix des colonnes et groupement des postes','#machineLayout,#machineLayoutPanel,#machineColumnSetup,#machineColumnHide'],
-  ['Parc','tableExport','Export CSV des tableaux','#machineExport,#ntExportSave','ExportTable'],
+  ['Parc','tableExport','Export CSV des tableaux','#machineExport,#ntExportSave,#egExport','ExportTable'],
   ['Parc','hostViews','Vues enregistrées de Postes','#machineViewSave,#machineViewForm,#machineLastView'],
   ['Parc','hostFollow','Postes à recontacter','#machineChips [data-view=recontacter]'],
   ['Parc','hostFavorites','Favoris de la session','#machineChips [data-view=favoris],#wxMenu :is([data-command=star],[data-command=unstar])'],

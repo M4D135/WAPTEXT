@@ -92,6 +92,14 @@ function park(now){
   await t.click('#machineAllHosts');await t.click('#machineMask');await quality();await t.click('#qualityPairs-ip');
   assert.match(await pairs.innerText(),/Adresse IP masquée 1/);assert.doesNotMatch(await pairs.innerText(),/192\.0\.2/);
   await goToPage(page,'Postes');await t.click('#machineMask');
+  // Masquer pendant que les groupes sont ouverts : l’adresse ne reste pas affichée derrière.
+  await quality();if(await pairs.isHidden())await t.click('#qualityPairs-ip');assert.match(await pairs.innerText(),/192\.0\.2\.10/);
+  await goToPage(page,'Postes');await t.click('#machineMask');await quality();assert.doesNotMatch(await page.locator('#qualityDesk').innerText(),/192\.0\.2/);
+  await goToPage(page,'Postes');await t.click('#machineMask');await quality();
+  // Comparaison coupée : le bouton annonce la liste, la seule chose qu’il ouvre.
+  await page.evaluate(()=>dispatchEvent(new CustomEvent('wxPrefs',{detail:{disabled:['compare']}})));
+  await t.click('#qualityPairs-mac');assert.equal(await pairs.getByRole('button',{name:/côte à côte/i}).count(),0);assert.equal(await pairs.getByRole('button',{name:/Voir la liste/}).count(),2);
+  await page.evaluate(()=>dispatchEvent(new CustomEvent('wxPrefs',{detail:{disabled:[]}})));
 
   // Coupée dans les réglages, la recherche ne compte plus et ne s’affiche plus.
   await quality();
@@ -101,6 +109,15 @@ function park(now){
   await page.evaluate(()=>dispatchEvent(new CustomEvent('wxPrefs',{detail:{disabled:[]}})));
   assert.equal(await count('mac'),'2');await nothing();
   await t.end();
+
+  // Un relevé sans aucune adresse : inconnu, pas « aucun doublon ».
+  const bare=await start(browser,{hosts:hosts.map(({ip,mac_addresses,...h})=>h),page:'Postes',viewport:{width:1366,height:768}});
+  await goToPage(bare.page,'Serveur');if(!await bare.page.isVisible('#qualityBody'))await bare.click('#qualityDesk summary');
+  for(const key of ['mac','ip']){
+   const n=bare.page.locator('#qualityGrid [data-check='+key+']');
+   assert.equal(await n.getAttribute('data-count'),'',key);assert.equal(await n.locator('strong').innerText(),'–');assert.match(await n.innerText(),/Le relevé ne donne aucune adresse/)
+  }
+  await bare.end();
   console.log('Doublons du parc · série, carte réseau et adresse au même moment, valeurs absentes ou génériques écartées, comparaison côte à côte sans cocher, relevé étendu proposé.')
  }finally{await browser.close()}
 })().catch(err=>{console.error(err);process.exitCode=1});

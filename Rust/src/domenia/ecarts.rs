@@ -65,8 +65,8 @@ fn package(source: &str, label: String, at: i64, base: &str, mut limits: Vec<Str
         limits.push(format!("Seule la branche {name} a été lue."));
     }
     let rows = compact(rows);
-    // Les copies hors connexion ne gardent pas le système.
-    let systems = rows.is_empty() || rows.iter().any(|r| r.get("os").is_some());
+    // Une copie ne garde pas le système, et un compte peut ne pas avoir le droit de le lire.
+    let systems = rows.is_empty() || rows.iter().any(|r| !field(r, "os").is_empty());
     json!({"source":source,"label":label,"at":at,"base":base,"whole":whole,"complete":whole && everywhere,
         "limits":limits,"systems":systems,"rows":rows})
 }
@@ -310,6 +310,9 @@ mod tests {
             assert_eq!((&r["gaps"]["complete"], &r["gaps"]["whole"]), (&json!(false), &json!(whole)), "{base}");
             assert_eq!(r["gaps"]["limits"].as_array().unwrap().len(), 1);
         }
+        // Aucun système lisible : inconnu, pas identique.
+        let r = act(&mut s, "adGapsRead", "", &mut |_| Ok(reply(BASE, vec![pc(1, json!({"os":""}))], false))).unwrap();
+        assert_eq!((&r["gaps"]["complete"], &r["gaps"]["systems"]), (&json!(true), &json!(false)));
         // Une lecture en échec garde la précédente et son numéro.
         let key = s.gaps.key;
         assert!(act(&mut s, "adGapsRead", "", &mut |_| Err("Annuaire injoignable.".into())).is_err());
