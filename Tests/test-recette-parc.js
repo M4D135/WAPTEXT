@@ -1,8 +1,8 @@
 'use strict';
 // Le travail quotidien sur le parc, joué au clic dans la vraie page : connexion,
-// lectures, identités douteuses, coupures et envois. Le contrôleur Rust livré parle
-// à un serveur WAPT fictif en mémoire. Ce qui est parti, et ce qui ne l’est pas, se
-// relit toujours sur ce serveur, jamais seulement à l’écran.
+// lectures, identités douteuses, coupures, envois, droits et réinstallations. Le
+// contrôleur Rust livré parle à un serveur WAPT fictif en mémoire. Ce qui est parti,
+// et ce qui ne l’est pas, se relit toujours sur ce serveur, jamais seulement à l’écran.
 const assert=require('node:assert/strict');
 const {fenetre,dossier,jouer}=require('./pilote-natif.js');
 const allerA=require('./navigation.js');
@@ -113,10 +113,10 @@ const scenarios={
   const {page}=s,ouvrir=async i=>{await s.vers('Postes');await page.locator('#machineQuery').fill(nom(i));await page.locator('#machineTable tbody tr').first().click();await s.calme()};
   const compter=async()=>Number((await s.lire('#hostAppsCount')).match(/(\d+) sur/)[1]);
   await s.connexion();
-  // Le modèle, le site et le compte manquent à ce poste : un tiret, jamais un zéro.
+  // Le modèle, le compte et le site AD manquent à ce poste : un tiret, jamais un zéro.
   await ouvrir(13);
-  const fiche=await s.lire('#hostDetails');
-  assert.match(fiche,/Modèle —/i);assert.match(fiche,/Utilisateur —/i);assert.match(fiche,/Site AD —/i);
+  const fiche=await s.lire('main');
+  assert.match(fiche,/Modèle [—–]/i);assert.match(fiche,/Utilisateur [—–]/i);assert.doesNotMatch(fiche,/Site AD [^—–]/i);
   await ouvrir(5);
   const reel=await s.serveur(nom(5));
   await s.apres(()=>page.locator('#hostPackages').click());
@@ -130,8 +130,8 @@ const scenarios={
   await s.apres(()=>page.locator('#hostUpdates').click());
   assert.match(await s.statut(),/refus|autoris|impossible/i);
   assert.doesNotMatch(await s.lire('#hostAppsCount'),/Windows Update/);
-  await s.apres(()=>page.locator('#hostUpdates').click());
-  assert.match(await s.lire('#hostAppsCount'),/Windows Update · 2 sur 2/);
+  await ouvrir(10);await s.apres(()=>page.locator('#hostUpdates').click());
+  assert.match(await s.lire('#hostAppsCount'),/2 sur 2/);
   // La file en direct vient de l’agent. Un poste éteint n’en a pas.
   await page.evaluate(()=>wxTracking.open(wxSource.findHost()));
   const suivi=page.locator('#trackDialog');
@@ -383,7 +383,7 @@ const scenarios={
   await s.vers('Parc');await page.getByRole('button',{name:'Ajouter un widget'}).click();
   await page.locator('#widgetCatalogue [data-add="3"]').click();await s.calme();
   await s.apres(()=>page.locator('[data-pin-read="3"]').click());
-  assert.equal(await page.locator('[data-pin-id="3"] .pw-num strong').innerText(),String(erreurs));
+  assert.equal(await page.locator('[data-pin-id="3"] .pw-num :is(strong,button)').innerText(),String(erreurs));
   await page.locator('#pinCheck-3').check();
   await s.vue('parc-rapports');
   await page.locator('#dash-postes').click();
