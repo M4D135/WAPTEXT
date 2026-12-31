@@ -15,6 +15,7 @@ mod desktop;
 mod diagnostics;
 mod directory;
 mod domenia;
+mod effects;
 mod enterprise;
 mod http;
 mod imaging;

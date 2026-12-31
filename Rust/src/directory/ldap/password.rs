@@ -155,6 +155,7 @@ fn modify(session: &Session, id: &str, change: bool, secrets: &Passwords) -> u32
         [&mut set, null_mut(), null_mut()]
     };
     // Tous les tampons restent vivants jusqu’au retour synchrone de WinLDAP.
+    crate::effects::sending();
     unsafe { ldap_modify_sW(session.0, &target, operations.as_mut_ptr()) }
 }
 

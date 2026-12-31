@@ -38,6 +38,18 @@ impl State {
             .is_some_and(|d| edits::technical(field(&d.request, "field")).is_some())
     }
 
+    /// Temps restant de l’aperçu que porte cette écriture. Les gestes sans
+    /// aperçu n’ont que l’échéance de leur confirmation.
+    pub(crate) fn plan_left(&self, op: &str) -> Option<Duration> {
+        let edit = self.edit_plan.as_ref().map(|d| (&d.request, d.created));
+        let group = self.group_plan.as_ref().map(group_lifecycle::Draft::dated);
+        [edit, group]
+            .into_iter()
+            .flatten()
+            .find(|(request, _)| request["operation"] == op)
+            .map(|(_, created)| Duration::from_secs(120).saturating_sub(created.elapsed()))
+    }
+
     pub(super) fn undo_target(&self, b: &Branch) -> Option<Value> {
         use crate::directory::ou_undo::WINDOW;
         if self.branch == 0

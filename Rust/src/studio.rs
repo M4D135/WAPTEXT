@@ -39,7 +39,7 @@ pub struct Studio {
     last_export: Option<(String, std::path::PathBuf)>,
 }
 
-const STALE: &str = "Le relevé WAPT a changé. Rouvrez l’écran et vérifiez la sélection.";
+pub(crate) const STALE: &str = "Le relevé WAPT a changé. Rouvrez l’écran et vérifiez la sélection.";
 fn selection(v: &Value, count: usize) -> Result<Vec<usize>, String> {
     let list = v.as_array().filter(|a| a.len() <= count).ok_or(STALE)?;
     let mut used = std::collections::HashSet::with_capacity(list.len());

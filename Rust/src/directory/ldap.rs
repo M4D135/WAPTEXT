@@ -22,6 +22,9 @@ use super::field::Property;
 use std::ptr::null_mut;
 use zeroize::Zeroize;
 
+const MOVE_UNKNOWN: &str =
+    "Déplacement demandé. Vérifiez le résultat dans l’annuaire avant de réessayer.";
+
 #[derive(PartialEq, Eq)]
 enum LinkPage {
     End,
@@ -404,8 +407,9 @@ impl Session {
         if parent.eq_ignore_ascii_case(&ou.dn) {
             return Err(RECALC.into());
         }
-        unsafe {
-            ok(ldap_rename_ext_sW(
+        crate::effects::sending();
+        let code = unsafe {
+            ldap_rename_ext_sW(
                 self.0,
                 &HSTRING::from(&current.dn),
                 &HSTRING::from(rdn),
@@ -413,11 +417,10 @@ impl Session {
                 1,
                 null_mut(),
                 null_mut(),
-            ))?;
-        }
-        let done = self.machine(target).map_err(|_| {
-            "Déplacement demandé. Vérifiez le résultat dans l’annuaire avant de réessayer."
-        })?;
+            )
+        };
+        moved(code)?;
+        let done = self.machine(target).map_err(|_| MOVE_UNKNOWN)?;
         if done.guid != current.guid
             || !done
                 .parent()
@@ -479,6 +482,18 @@ impl Session {
                 Ok(Answer::Data(rename_receipt(new, status)))
             }
         }
+    }
+}
+/// Seul un code de refus prouve que le poste n’a pas bougé. Une coupure ou une
+/// réponse incomplète laisse le déplacement à vérifier.
+fn moved(code: u32) -> Result<()> {
+    match code {
+        0 => Ok(()),
+        16 | 17 | 19 | 20 | 21 | 32 | 34 | 49 | 50 | 53 | 64..=69 => {
+            crate::effects::refused();
+            ok(code)
+        }
+        _ => Err(MOVE_UNKNOWN.into()),
     }
 }
 /// Consultation uniquement. La base et le type proviennent du protocole

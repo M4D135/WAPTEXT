@@ -575,6 +575,7 @@ impl Imaging {
                 // Une seule écriture par lot. Un incident réseau ne justifie jamais
                 // de rejouer la demande, le serveur a pu la valider avant la coupure.
                 let payload = plan.payload();
+                crate::effects::sending();
                 let ack = api(SAVE, Some(payload)).ok();
                 let after = records(&mut api)
                     .ok()

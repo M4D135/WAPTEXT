@@ -136,6 +136,7 @@ pub(in crate::directory) fn run(
     preflight(&session, t, proof, stop)?;
     cancelled(stop)?;
     let target = HSTRING::from(format!("<GUID={}>", t.id).as_str());
+    crate::effects::sending();
     match unsafe { ldap_delete_sW(session.0, &target) } {
         0 if matches!(absent(&session, t, proof), Ok(true)) => Ok(
             json!({"verified":true,"id":t.id,"message":"Suppression de l’unité vide vérifiée. Le parent conserve son identité."}),

@@ -11,16 +11,26 @@ pub(super) fn agent(c: &dyn Cim) -> Res<Option<Row>> {
 }
 
 fn change(c: &dyn Cim, start: bool) -> Res<()> {
-    let expected = if start { "Running" } else { "Stopped" };
+    let (expected, verb) = if start {
+        ("Running", "Démarrage")
+    } else {
+        ("Stopped", "Arrêt")
+    };
     let code = c.invoke(if start { Method::Start } else { Method::Stop })?;
     if code != 0 && !(start && code == 10 || !start && code == 6) {
+        // Seuls ces trois codes prouvent que le service n’a pas changé d’état.
+        // https://learn.microsoft.com/windows/win32/cimwin32prov/startservice-method-in-class-win32-service
         let reason = match code {
             2 => "Accès refusé.",
             3 => "Des services dépendent encore de waptservice.",
-            7 => "Délai dépassé.",
             14 => "Service désactivé.",
-            _ => "Vérifiez les journaux du service.",
+            _ => {
+                return Err(format!(
+                    "{verb} non confirmé par Windows (code {code}). Vérifiez l’état et les journaux du service."
+                ))
+            }
         };
+        crate::effects::refused();
         return Err(format!(
             "Demande refusée par Windows (code {code}). {reason}"
         ));
@@ -36,7 +46,7 @@ fn change(c: &dyn Cim, start: bool) -> Res<()> {
         std::thread::sleep(Duration::from_secs(1))
     }
     Err(format!(
-        "État {expected} non confirmé pour waptservice. Vérifiez le poste."
+        "{verb} du service WAPT non confirmé. Vérifiez le poste."
     ))
 }
 
@@ -52,7 +62,8 @@ fn service_change(c: &dyn Cim, service: &Row, action: &str) -> Res<Value> {
         return Err("Service en transition ou suspendu. Réessayez plus tard.".into());
     }
     if running {
-        change(c, false)?
+        change(c, false)?;
+        crate::effects::confirmed();
     }
     // Ne jamais interrompre un redémarrage entre l’arrêt et la reprise.
     if let Err(e) = change(c, true) {

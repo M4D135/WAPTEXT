@@ -35,11 +35,17 @@ const SIZE: usize = 40;
 const HISTORY: usize = 40;
 const HISTORY_BYTES: usize = 12 * 1024 * 1024;
 
-// Une interruption de la session Windows peut survenir après l’écriture.
-// Seul un refus explicite doit apparaître en échec dans le suivi.
+// Une interruption de la session Windows peut survenir après l’écriture. Le
+// doute ne tombe que si aucun envoi n’a eu lieu ou si le serveur a refusé.
 fn intervention_receipt(result: Data) -> Value {
-    result.unwrap_or_else(|reason| {
-        json!({"verified":false,"message":format!("{reason} Résultat à vérifier dans l’annuaire. Ne relancez pas la commande.")})
+    use crate::effects::Effect;
+    result.unwrap_or_else(|reason| match crate::effects::left() {
+        Effect::None | Effect::Refused => {
+            json!({"verified":false,"refused":true,"failed":true,"message":reason})
+        }
+        _ => {
+            json!({"verified":false,"message":format!("{reason} Résultat à vérifier dans l’annuaire. Ne relancez pas la commande.")})
+        }
     })
 }
 

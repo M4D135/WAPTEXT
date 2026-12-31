@@ -17,9 +17,7 @@ pub(super) fn ok(code: u32) -> Result<()> {
         81 | 85 | 91 => {
             Err("Contrôleur de domaine inaccessible. Vérifiez le réseau et le VPN.".into())
         }
-        3 | 4 | 11 => {
-            Err("Réponse Active Directory incomplète. Aucune modification effectuée.".into())
-        }
+        3 | 4 | 11 => Err("Réponse Active Directory incomplète.".into()),
         _ => Err(format!(
             "Échec de l’opération Active Directory (LDAP {code})."
         )),

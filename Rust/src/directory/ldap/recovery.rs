@@ -71,6 +71,7 @@ pub(super) fn modify_value(
     };
     // Les chaînes UTF-16 et les trois tableaux de pointeurs terminés par
     // un pointeur nul restent vivants pendant l'appel synchrone.
+    crate::effects::sending();
     unsafe { ldap_modify_sW(session.0, &target, operations.as_mut_ptr()) }
 }
 

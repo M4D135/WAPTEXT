@@ -13,6 +13,11 @@ pub(super) struct Draft {
     created: Instant,
     branch: usize,
 }
+impl Draft {
+    pub(super) fn dated(&self) -> (&Value, Instant) {
+        (&self.request, self.created)
+    }
+}
 
 pub(super) fn parent(branch: &Branch) -> &str {
     if branch.dn.is_empty() {

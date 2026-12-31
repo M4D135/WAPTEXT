@@ -67,9 +67,9 @@ const ANNEXE:&str="OU=WINDOWS 11,OU=Annexe,OU=Postes,OU=990001-DEMO Exempleville
 const STAGING: &str =
     "OU=Staging,OU=Postes,OU=990001-DEMO Exempleville,OU=Entreprise Test,DC=wxdemo,DC=local";
 const PROD: &str = "990_PROD_A_NOMMER";
-const RECALC: &str =
+pub(crate) const RECALC: &str =
     "La proposition a changé ou a expiré. Relancez la recherche avant de confirmer.";
-const CREDENTIAL: &str = "Choisissez un compte de domaine explicite dans Comptes.";
+pub(crate) const CREDENTIAL: &str = "Choisissez un compte de domaine explicite dans Comptes.";
 #[cfg(not(windows))]
 const WINDOWS: &str = "Cette opération nécessite un poste Windows du domaine.";
 const INVALID_TARGET: &str =
@@ -843,6 +843,15 @@ impl Directory {
         };
         p.armed.set(true);
         Ok(question)
+    }
+    /// Temps restant du plan proposé et déplacement prévu après un renommage.
+    pub(crate) fn planned(&self) -> Option<(Duration, bool)> {
+        self.pending.as_ref().map(|p| {
+            (
+                PLAN_LIFE.saturating_sub(p.since.elapsed()),
+                p.plan.move_after_rename().is_some(),
+            )
+        })
     }
     fn take_plan(&mut self, v: &Value) -> Result<Plan> {
         let p = self.pending.take().ok_or(RECALC)?;

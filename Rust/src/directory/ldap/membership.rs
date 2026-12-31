@@ -320,6 +320,7 @@ fn modify(session: &Session, plan: &Plan<'_>) -> u32 {
     };
     // Une seule valeur explicite, jamais DELETE sans valeur ni REPLACE.
     let mut operations: [*mut LDAPModW; 2] = [&mut change, null_mut()];
+    crate::effects::sending();
     unsafe { ldap_modify_sW(session.0, &group, operations.as_mut_ptr()) }
 }
 

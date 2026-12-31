@@ -163,6 +163,18 @@ pub(crate) const TECHNICAL: &[(&str, usize)] = &[
 pub(crate) fn technical(key: &str) -> Option<(&'static str, usize)> {
     TECHNICAL.iter().copied().find(|&(name, _)| name == key)
 }
+/// Nom affiché d’un champ modifiable. Un champ technique porte son nom LDAP.
+pub(crate) fn label(key: &str) -> Option<&'static str> {
+    FIELDS
+        .iter()
+        .find(|f| f.0 == key)
+        .map(|f| f.1)
+        .or_else(|| technical(key).map(|(name, _)| name))
+}
+/// Libellés des corrections choisies, dans l’ordre du catalogue.
+pub(crate) fn corrections(keys: &str) -> Result<Vec<&'static str>> {
+    options::labels(keys)
+}
 
 // Le lecteur natif ne transmet que le code. La fiche et les refus d’écriture
 // partagent ces textes, sans jamais recopier une réponse du schéma.

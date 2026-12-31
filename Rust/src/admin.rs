@@ -108,6 +108,8 @@ fn ticket() -> Result<String, String> {
     Ok(URL_SAFE_NO_PAD.encode(bytes))
 }
 
+/// Durée de validité d’un envoi préparé, affichée dans sa confirmation.
+const CONFIRM: Duration = Duration::from_secs(180);
 struct Pending {
     campaign: bool,
     plan: deploy::Plan,
@@ -117,13 +119,11 @@ struct Pending {
 impl Pending {
     fn take(pending: &mut Option<Self>, request: &Value) -> Result<deploy::Plan, String> {
         let p = pending.take().ok_or("Préparez d’abord le déploiement.")?;
-        if p.created.elapsed() > Duration::from_secs(180)
-            || request["token"] != p.token
-            || request["answer"] != p.plan.question()
-        {
-            return Err(
-                "Confirmation incorrecte ou expirée. Préparez à nouveau la sélection.".into(),
-            );
+        if p.created.elapsed() > CONFIRM {
+            return Err("Confirmation expirée. Préparez à nouveau la sélection.".into());
+        }
+        if request["token"] != p.token || request["answer"] != p.plan.question() {
+            return Err("Confirmation incorrecte. Préparez à nouveau la sélection.".into());
         }
         Ok(p.plan)
     }
@@ -462,11 +462,14 @@ impl Session {
         }
         p["token"] = json!(token);
         p["server"] = json!(self.server);
+        let created = Instant::now();
+        crate::effects::deployment(&p, campaign)?
+            .join(&mut p, CONFIRM.saturating_sub(created.elapsed()));
         self.pending = Some(Pending {
             campaign,
             plan,
             token,
-            created: Instant::now(),
+            created,
         });
         Ok(p)
     }
@@ -651,7 +654,7 @@ impl Session {
                 let plan = Pending::take(&mut self.pending, v)?;
                 if campaign {
                     let checked = self.campaign(v, &stop)?;
-                    if created.is_none_or(|t| t.elapsed() > Duration::from_secs(180))
+                    if created.is_none_or(|t| t.elapsed() > CONFIRM)
                         || plan.preview() != checked
                     {
                         return Err("Le plan de campagne a changé. Relisez les états.".into());
@@ -735,6 +738,7 @@ impl Session {
         if !phase.is_empty() {
             crate::diagnostics::event(&phase, "start", 0, None)
         }
+        let watch = crate::effects::writes(&v).then(crate::effects::watch);
         let result = match action.as_str() {
             "Api" => self.api(v, root, stopped, progress),
             "ApiLogout" => {
@@ -748,6 +752,9 @@ impl Session {
             }
             _ => self.admin(&v, stopped, progress),
         };
+        // Un lot accepté porte l’état de chaque poste. Seul un échec de la
+        // demande entière dit ici ce qui est parti.
+        let effect = watch.and_then(|_running| result.is_err().then(crate::effects::left));
         let interrupted = flag.swap(0, Ordering::SeqCst) == 2;
         if !phase.is_empty() {
             let status = if interrupted {
@@ -779,7 +786,11 @@ impl Session {
                 if action == "Api" {
                     *self = Self::default()
                 }
-                json!({"ok":false,"action":action,"error":e,"closed":closed}).to_string()
+                let mut reply = json!({"ok":false,"action":action,"error":e,"closed":closed});
+                if let Some(next) = crate::effects::next(&e) {
+                    reply["next"] = json!(next);
+                }
+                crate::effects::stamp(reply.to_string(), effect)
             }
         }
     }

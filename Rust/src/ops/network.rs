@@ -278,7 +278,7 @@ pub(super) fn restart(
     })?;
     let Some(address) = address else {
         return Ok(
-            json!({"message":"Demande de redémarrage envoyée. Retour du poste non vérifié."}),
+            json!({"verified":false,"message":"Demande de redémarrage envoyée. Retour du poste non vérifié."}),
         );
     };
     let mut flow = (Phase::Down, 0);
@@ -310,7 +310,7 @@ pub(super) fn restart(
         }
         if !sleep(Duration::from_secs(1), stop) {
             return Ok(
-                json!({"message":"Suivi interrompu après la demande de redémarrage. Vérifiez le poste."}),
+                json!({"verified":false,"message":"Suivi interrompu après la demande de redémarrage. Vérifiez le poste."}),
             );
         }
         flow = transition(flow.0, flow.1, echo(address).is_some());
@@ -341,7 +341,7 @@ pub(super) fn restart(
     for i in 0..3 {
         if stop() || i > 0 && !sleep(Duration::from_secs(4), stop) {
             return Ok(
-                json!({"message":"Suivi interrompu après le retour réseau. Démarrage Windows à vérifier."}),
+                json!({"verified":false,"message":"Suivi interrompu après le retour réseau. Démarrage Windows à vérifier."}),
             );
         }
         if let Ok(Some(now)) = with_session(name, cred, stop, false, |c| {
@@ -355,7 +355,7 @@ pub(super) fn restart(
         }
     }
     Ok(
-        json!({"message":"Retour réseau observé. Nouveau démarrage Windows non confirmé. Vérifiez la fiche du poste."}),
+        json!({"verified":false,"message":"Retour réseau observé. Nouveau démarrage Windows non confirmé. Vérifiez la fiche du poste."}),
     )
 }
 
