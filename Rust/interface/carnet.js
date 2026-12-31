@@ -165,8 +165,8 @@
  // Une écriture redessine la liste ou la fiche. Le clavier revient sur la ligne, ou sur celle qui a pris sa place.
  const rowOf=k=>table.view.find(r=>keyOf(r)===k);
  function back(k,at=-1){
-  // La page reste figée jusqu’à la fin de la réponse. Une fenêtre fermée garde un instant le focus de son bouton.
-  queueMicrotask(()=>{
+  // Une fenêtre fermée garde un instant le focus de son bouton.
+  window.wxFicheResume.thaw(()=>{
    if(document.activeElement!==document.body&&document.activeElement.checkVisibility())return;
    const row=page==='Traiter'&&(rowOf(k)||table.view[Math.min(at,table.view.length-1)]);
    if(row)table.focus(row);else if($('fcNoteEdit')?.offsetParent)$('fcNoteEdit').focus({preventScroll:true})

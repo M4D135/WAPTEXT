@@ -69,8 +69,10 @@
  document.addEventListener('focusout',e=>{left=!e.relatedTarget&&$('main').inert?e.target:null});
  document.addEventListener('focusin',()=>{left=null});
  const focused=()=>left||document.activeElement;
+ // Figée le temps d’un relevé ou d’une réponse, la page refuse le clavier. Attendre qu’elle réponde de nouveau, une seconde au plus.
+ const thaw=(fn,tries=40)=>queueMicrotask(()=>{if($('main').inert&&tries)setTimeout(thaw,25,fn,tries-1);else fn()});
  function hold(root,redraw){
-  const at=focused(),frozen=at===left,held=at!==root&&root.contains(at)&&named(at),card=held&&at.closest('.card')?.id;
+  const at=focused(),held=at!==root&&root.contains(at)&&named(at),card=held&&at.closest('.card')?.id;
   redraw();
   if(!held||at.isConnected)return;
   const back=()=>{
@@ -80,7 +82,7 @@
    if(near.tabIndex<0)near.tabIndex=-1;
    near.focus({preventScroll:true})
   };
-  if(frozen)queueMicrotask(back);else back()
+  if($('main').inert)thaw(back);else back()
  }
  const draw=()=>hold($('fcResume'),paint);
  function paint(){
@@ -148,7 +150,7 @@
   }
   table.append(thead,body);compared.replaceChildren(head,table,...(card.Partial?[el('small','','Lecture partielle de l’annuaire. Une valeur absente n’est pas une valeur vide.')]:[]))
  }
- window.wxFicheResume=Object.freeze({read,reference,hold,focused});
+ window.wxFicheResume=Object.freeze({read,reference,hold,focused,thaw});
  window.addEventListener('wxFiche',()=>{if(page==='Accueil'||page==='Inventaire')draw()});
  window.addEventListener('wxPage',()=>{if(page==='Accueil')draw()});
  draw()

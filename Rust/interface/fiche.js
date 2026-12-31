@@ -69,7 +69,7 @@
   }
   current.panel.setAttribute('aria-labelledby',current.button.id);hush();
   if(LISTS[mode])drawList();else $('hostApps').hidden=true;
-  if(mode==='Historique'&&shown)window.wxFicheResume.hold(historique,()=>window.wxHistorique.dessiner(historique,host));
+  if(mode==='Historique'&&shown)hold(historique,()=>window.wxHistorique.dessiner(historique,host));
   // Le suivi interroge l’agent tant qu’il est affiché, jamais derrière un autre onglet.
   if(mode!=='File'||page!=='Accueil')window.wxTracking?.dock(null);
   else if(!window.wxTracking.docked())$('fcFile').replaceChildren(el('p','',blocked()||'Ouverture du suivi…'));
@@ -126,17 +126,19 @@
  }
 
  // --- En-tête : identité, faits, actions
- const copyOf=(label,value)=>{const b=run(value,'copy',()=>send('Copy',{text:value}),'link');b.title='Copier '+label;b.setAttribute('aria-label',b.title+' · '+value);return b};
+ const copyOf=(key,label,value)=>{const b=id('hostId'+key,run(value,'copy',()=>send('Copy',{text:value}),'link'));b.title='Copier '+label;b.setAttribute('aria-label',b.title+' · '+value);return b};
+ // Une zone redessinée garde le clavier. Au tout premier dessin, le résumé n’est pas encore chargé.
+ const hold=(root,redraw)=>window.wxFicheResume?window.wxFicheResume.hold(root,redraw):redraw();
  function names(){
   const row=[],typed=host?'':pc(),address=/^\d+(\.\d+){3}$|:/.test(typed),short=clean(host?.name)||dns(host?.fqdn).split('.')[0]||(address?typed:typed.split('.')[0]),full=clean(host?host.fqdn:typed.includes('.')&&!address?typed:'').replace(/\.$/,'');
-  if(short)row.push(copyOf(address?'l’adresse':'le nom court',short));
-  if(full&&lower(full)!==lower(short))row.push(copyOf('le nom DNS',full));
+  if(short)row.push(copyOf('Name',address?'l’adresse':'le nom court',short));
+  if(full&&lower(full)!==lower(short))row.push(copyOf('Dns','le nom DNS',full));
   if(host){
    const doubt=wxUuid.audit(wxSource.current()).reasons.get(host);
-   if(!doubt&&clean(host.uuid))row.push(copyOf('l’UUID',clean(host.uuid)));
+   if(!doubt&&clean(host.uuid))row.push(copyOf('Uuid','l’UUID',clean(host.uuid)));
    else row.push(el('span','tag warn',{missing:'UUID absent',shared:'UUID partagé par plusieurs fiches',invalid:'UUID invalide'}[doubt]||'UUID absent'))
   }
-  $('hostIds').replaceChildren(...row)
+  hold($('hostIds'),()=>$('hostIds').replaceChildren(...row))
  }
  function facts(){
   const w=window.wxInventory?.data()?.tree?.wapt||{},packs=lists.host?.rows,live=fresh();
