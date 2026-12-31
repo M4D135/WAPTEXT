@@ -22,8 +22,6 @@ pub(crate) fn features(v: &Value) -> &'static [&'static str] {
         "RestartService" => &["restartService"],
         "Services" => &["services"],
         "ChangeService" => &["services", "serviceChange"],
-        "PrintJobs" => &["printJobs"],
-        "DropPrintJob" => &["printJobs", "printDrop"],
         "Sessions" => &["sessions"],
         "SessionMessage" | "CloseSession" => &["sessions", "sessionActions"],
         "PlanRestart" | "LastStart" => &["planRestart"],
@@ -45,14 +43,13 @@ pub(crate) fn order(v: &Value) -> Res<Option<Order>> {
     if action == "SeriesRestart" {
         return series::order(v).map(Some);
     }
-    if !matches!(action, "ChangeService" | "DropPrintJob" | "SessionMessage" | "CloseSession" | "PlanRestart" | "CancelRestart" | "RefreshPolicies") {
+    if !matches!(action, "ChangeService" | "SessionMessage" | "CloseSession" | "PlanRestart" | "CancelRestart" | "RefreshPolicies") {
         return Ok(None);
     }
     let name = support_target(action, string(&v["target"]))?.0;
     let mut request = json!({"action":action,"target":name});
     let (question, label) = match action {
         "ChangeService" => services::order(v, &name, &mut request)?,
-        "DropPrintJob" => (printing::order(v, &name, &mut request)?, "Supprimer ce travail"),
         "SessionMessage" => (sessions::order(v, &name, &mut request)?, "Envoyer le message"),
         "CloseSession" => (sessions::order(v, &name, &mut request)?, "Fermer cette session"),
         "PlanRestart" => (shutdown::order(v, &name, &mut request)?, "Prévenir et programmer"),
@@ -82,12 +79,6 @@ mod tests {
         assert_eq!(o.question, "Redémarrer le service Impression (Spooler) sur PC-01.site.wxdemo.local ? État lu : en cours.");
         assert_eq!((o.label, o.challenge), ("Redémarrer le service", None));
 
-        let key = json!({"printer":"Accueil","id":12,"submitted":"20261230102030.000000+000","chemin":"x"});
-        let o = ask("DropPrintJob", json!({"key":key})).unwrap();
-        assert_eq!(o.request["key"], json!({"printer":"Accueil","id":12,"submitted":"20261230102030.000000+000"}));
-        assert!(o.question.starts_with("Supprimer le travail 12 de l’imprimante Accueil sur PC-01.site.wxdemo.local ? Envoyé le 30/12/2026"), "{}", o.question);
-        assert!(o.question.ends_with("Le document sera perdu."));
-
         let key = json!({"id":3,"user":r"EXEMPLE\c.martin","logon":"133","x":1});
         let o = ask("CloseSession", json!({"key":key,"text":"ignoré"})).unwrap();
         assert_eq!(o.request, json!({"action":"CloseSession","target":HOST,"key":{"id":3,"user":r"EXEMPLE\c.martin","logon":"133"}}));
@@ -116,10 +107,7 @@ mod tests {
             ("ChangeService", service("Spooler", "restart", "<b>")),
             ("ChangeService", service("WindowsUpdate", "stop", "Running")),
             ("ChangeService", service("waptservice", "restart", "Running")),
-            ("DropPrintJob", key(json!(null))),
-            ("DropPrintJob", key(json!({"printer":"","id":1,"submitted":""}))),
-            ("DropPrintJob", key(json!({"printer":"A","id":-1,"submitted":""}))),
-            ("DropPrintJob", key(json!({"printer":"A\n","id":1,"submitted":""}))),
+            ("CloseSession", key(json!(null))),
             ("CloseSession", key(json!({"id":1,"user":r"EXEMPLE\","logon":"1"}))),
             ("CloseSession", key(json!({"id":1,"user":"a","logon":"demain"}))),
             ("CloseSession", key(json!({"id":"1","user":"a","logon":"1"}))),
@@ -165,7 +153,7 @@ mod tests {
     }
     /// Toutes les demandes de la carte, dont l’annulation, seule à rester permise.
     fn every() -> impl Iterator<Item = &'static str> {
-        let more = ["Services", "ChangeService", "PrintJobs", "DropPrintJob", "Policies", "RefreshPolicies", "LastStart"];
+        let more = ["Services", "ChangeService", "Policies", "RefreshPolicies", "LastStart"];
         DIRECT.into_iter().chain(series::ACTIONS).chain(more)
     }
     #[test]

@@ -49,7 +49,6 @@ pub(crate) const POSTE: &[&str] = &[
     // Relevé de la veille, gardé sur ce PC. Le relire peut durer.
     "KeptFleet",
     "Services",
-    "PrintJobs",
     "Sessions",
     "Trust",
     "Admins",

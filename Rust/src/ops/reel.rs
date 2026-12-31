@@ -39,12 +39,6 @@ fn les_services_de_cette_machine_se_lisent() {
     }
 }
 #[test]
-fn la_file_d_impression_se_lit_meme_vide() {
-    if permis() {
-        assert!(lire("PrintJobs", "").unwrap()["jobs"].is_array());
-    }
-}
-#[test]
 fn la_protection_se_lit_en_partie_au_moins() {
     if permis() {
         lignes(&lire("Protection", "").unwrap());
@@ -101,8 +95,8 @@ fn hors_domaine_un_refus_reste_une_phrase() {
 fn aucun_geste_ne_part_vers_cette_machine() {
     if permis() {
         for action in [
-            "Restart", "StartService", "RestartService", "ChangeService", "DropPrintJob",
-            "RefreshPolicies", "PurgeCache", "PlanRestart", "CloseSession", "SessionMessage",
+            "Restart", "StartService", "RestartService", "ChangeService", "RefreshPolicies",
+            "PurgeCache", "PlanRestart", "CloseSession", "SessionMessage",
         ] {
             assert_eq!(lire(action, "").unwrap_err(), LOCAL, "{action}");
         }

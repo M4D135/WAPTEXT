@@ -420,7 +420,7 @@ const scenarios={
   const aide=s.app.locator('.ad-rights');
   await s.deplier('Quelles autorisations pour chaque opération');
   await aide.locator('input').fill('Renforcer');
-  assert.match(await s.lire(aide),/1 sur 56/);
+  assert.match(await s.lire(aide),/1 sur 54/);
   await aide.getByRole('button',{name:'Copier le CSV visible'}).click();
   await s.page.waitForFunction(()=>window.copie);
   const lignes=(await s.page.evaluate(()=>copie)).trim().split('\r\n');

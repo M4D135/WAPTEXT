@@ -245,8 +245,8 @@ impl Session<'_> {
             .and_then(|v| v.split_once(" FROM "))
             .ok_or(RESPONSE)?;
         let fields = fields.split(',').map(str::trim).collect::<Vec<_>>();
-        // Seules ces classes servent ensuite de cible à une méthode.
-        let locatable = table == "Win32_OperatingSystem" || table == "Win32_PrintJob";
+        // Seule cette classe sert ensuite de cible à une méthode.
+        let locatable = table == "Win32_OperatingSystem";
         let flags = WBEM_GENERIC_FLAG_TYPE(
             WBEM_FLAG_FORWARD_ONLY.0
                 | WBEM_FLAG_RETURN_IMMEDIATELY.0
@@ -326,28 +326,6 @@ impl Session<'_> {
             UNCERTAIN.into()
         }
     }
-    fn delete(&self, path: &str) -> Res<u32> {
-        let mut call = None;
-        crate::effects::sending();
-        unsafe {
-            self.proxy.DeleteInstance(
-                &BSTR::from(path),
-                WBEM_FLAG_RETURN_IMMEDIATELY,
-                None,
-                Some(&mut call),
-            )
-        }
-        .map_err(|e| Self::unsent(e.code().0 as u32))?;
-        let call = call.ok_or(UNCERTAIN)?;
-        blanket(&call, self.cred).map_err(|_| UNCERTAIN)?;
-        match unsafe { call.GetCallStatus(12000) } {
-            Ok(0) => Ok(0),
-            // Le travail a pu finir de s’imprimer entre la relecture et la demande.
-            Ok(code) if code as u32 == 0x80041002 => Ok(0),
-            Ok(code) => Err(Self::unsent(code as u32)),
-            Err(_) => Err(UNCERTAIN.into()),
-        }
-    }
 }
 impl Cim for Session<'_> {
     fn query(&self, wql: &str, limit: usize) -> Res<Vec<Row>> {
@@ -357,8 +335,8 @@ impl Cim for Session<'_> {
         self.read(space, wql, limit)
     }
     fn invoke(&self, method: Method<'_>) -> Res<u32> {
-        // Seuls les services de la liste, l’instance OS et le travail d’impression
-        // relus juste avant sont accessibles. Aucun nom de classe ou de méthode fourni par la page.
+        // Seuls les services de la liste et l’instance OS relus juste avant sont
+        // accessibles. Aucun nom de classe ou de méthode fourni par la page.
         let service = |s: Service| format!(r#"Win32_Service.Name="{}""#, s.name());
         let (path, verb, input) = match method {
             Method::Start => (
@@ -373,12 +351,6 @@ impl Cim for Session<'_> {
             ),
             Method::StartService(s) => (service(s), "StartService", None),
             Method::StopService(s) => (service(s), "StopService", None),
-            Method::DropJob(relative) => {
-                if !super::printing::job_path(relative) {
-                    return Err("Travail d’impression non identifiable. Rien n’a été envoyé.".into());
-                }
-                return self.delete(relative);
-            }
             Method::RefreshPolicies => {
                 let args = self.input("Win32_Process", "Create")?;
                 unsafe {

@@ -375,7 +375,7 @@ fn step(v: &Value) -> Step<'_> {
         ("Decision", _) => Step::Confirm(""),
         (
             "Move" | "Rename" | "Restart" | "StartService" | "RestartService" | "ChangeService"
-            | "DropPrintJob" | "SessionMessage" | "CloseSession" | "PlanRestart" | "CancelRestart"
+            | "SessionMessage" | "CloseSession" | "PlanRestart" | "CancelRestart"
             | "RefreshPolicies" | "PurgeCache",
             _,
         ) => Step::Prepare(action, Some(1)),

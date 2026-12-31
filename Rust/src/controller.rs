@@ -127,7 +127,7 @@ fn phase(action: &str) -> &'static str {
         "StartService" | "RestartService" | "Service" | "Services" | "ChangeService"
         | "SeriesStates" | "SeriesRestart" => "service",
         "PlanRestart" | "CancelRestart" | "LastStart" => "restart",
-        "Diagnostic" | "PrintJobs" | "DropPrintJob" | "Sessions" | "SessionMessage"
+        "Diagnostic" | "Sessions" | "SessionMessage"
         | "CloseSession" | "SeriesSessions" | "Trust" | "Admins" | "Policies"
         | "RefreshPolicies" | "Crashes" | "QuickCheck" | "Protection" | "Profiles" => "diagnostic",
         "Journaux" | "OpenLogs" => "logs",
@@ -680,7 +680,7 @@ impl<'a> Controller<'a> {
         if !matches!(
             action.as_str(),
             "Move" | "Rename" | "Restart" | "StartService" | "RestartService"
-                | "ChangeService" | "DropPrintJob" | "SessionMessage" | "CloseSession"
+                | "ChangeService" | "SessionMessage" | "CloseSession"
                 | "PlanRestart" | "CancelRestart" | "RefreshPolicies" | "SeriesRestart"
                 | "PurgeCache"
         ) {
@@ -1279,7 +1279,7 @@ impl<'a> Controller<'a> {
             "PingBatch" => self.directory.support(v, false, stop, progress),
             "Network" | "Ping" | "Fleet" | "Share" | "Service" | "StartService"
             | "RestartService" | "Restart" | "Diagnostic" | "Cache" | "OpenCache" | "Journaux"
-            | "OpenLogs" | "Services" | "ChangeService" | "PrintJobs" | "DropPrintJob"
+            | "OpenLogs" | "Services" | "ChangeService"
             | "Sessions" | "SessionMessage" | "CloseSession" | "PlanRestart" | "CancelRestart"
             | "Trust" | "Admins" | "Policies" | "RefreshPolicies" | "Crashes" | "LastStart"
             | "SeriesStates" | "SeriesRestart" | "SeriesSessions" | "QuickCheck"

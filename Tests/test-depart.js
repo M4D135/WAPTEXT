@@ -107,6 +107,12 @@ const SESSIONS=[{key:{id:1,user:'LABO\\demo1',logon:'1'},id:1,user:'LABO\\demo1'
   await t.answer('LastStart',{},{ok:false,error:'Poste injoignable.'});await settle();assert.match(await at(),/^Relire le poste/);
   await line(1).getByRole('button',{name:'Masquer'}).click();await line(0).getByRole('button').click();await settle();await decide('CancelRestart');await t.answer('CancelRestart',{message:'Annulé.'});await settle();assert.equal(await bar.isVisible(),false);
 
+  // Deux délais échus au même instant : la phrase nomme les deux postes.
+  await plan(HOST,5);await plan(OTHER,5);await page.clock.fastForward(5*60000+5000);await settle();
+  assert.match(await t.status(),/Délai écoulé sur pc-lab-0001\.wxdemo\.local, pc-lab-0002\.wxdemo\.local\. Relisez ces postes avant de conclure\./);
+  for(let i=0;i<2;i++)await line(0).getByRole('button',{name:'Masquer'}).click();
+  assert.equal(await bar.isVisible(),false);
+
   // Un ordre immédiat pendant le délai met fin au compte à rebours affiché.
   await page.fill('#target',HOST);await t.click('#planRestart');await settle();await decide('PlanRestart');await t.answer('PlanRestart',{minutes:10,message:'Prévu.'});await settle();
   await t.click('#restart');await settle();await decide('Restart');await t.answer('Restart',{message:'Demande envoyée.'},{effect:'uncertain'});await settle();
