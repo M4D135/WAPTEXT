@@ -102,6 +102,43 @@ fn une_faute_donne_des_noms_voisins_et_un_homonyme_les_deux() {
     assert_eq!((&r["near"], &r["total"]), (&json!(false), &json!(2)));
 }
 
+/// Un identifiant de trois lettres se trouve aussi dans des centaines de noms. Personne ne peut
+/// le préciser : il passe devant, même quand l’annuaire coupe sa réponse avant lui.
+#[test]
+fn un_identifiant_exact_ne_se_perd_pas_dans_une_longue_liste() {
+    let mut c = Console::ouvrir();
+    let planter = |noms: Vec<(String, String)>| {
+        annuaire::avec(|a| {
+            let unite = sous("OU=Accueil,OU=Utilisateurs");
+            let unite = a.trouver(&unite).expect("unité");
+            for (nom, compte) in noms {
+                let id = a.creer(unite, "CN", &nom, "user");
+                let dn = a.dn(id).expect("chemin");
+                a.poser(&dn, "sAMAccountName", &[&compte]);
+                a.poser(&dn, "userAccountControl", &["512"]);
+            }
+        });
+    };
+    let foule = |n: std::ops::Range<usize>| {
+        planter(n.map(|i| (format!("Zabel {i:03}"), format!("zabel{i:03}"))).collect());
+    };
+    for (n, total, coupee) in [(0..60, 61, false), (60..260, 201, true)] {
+        foule(n);
+        if !coupee {
+            planter(vec![("Zoé Témoin".into(), "zab".into())]);
+        } else {
+            // Le même compte, lu cette fois après tous les autres.
+            annuaire::avec(|a| a.poser(&accueil("Zoé Témoin"), "sAMAccountName", &["autre"]));
+            planter(vec![("Zoé Dernière".into(), "zab".into())]);
+        }
+        let r = trouver(&mut c, "zab");
+        assert_eq!((&r["rows"][0]["login"], &r["total"]), (&json!("zab"), &json!(total)));
+        assert_eq!(noms(&r).len(), 50);
+        let dit = crate::string(&r["warning"]);
+        assert_eq!(dit.contains("s’arrête à 200 réponses"), coupee, "{dit}");
+    }
+}
+
 #[test]
 fn la_fiche_dit_l_etat_les_postes_et_ce_qui_manque() {
     let mut c = Console::ouvrir();

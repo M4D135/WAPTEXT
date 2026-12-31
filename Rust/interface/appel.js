@@ -116,8 +116,9 @@
   const found=[...users,...machines],named=found.filter(c=>c.score===100&&(SURE.has(c.why)||c.type==='host'&&c.why==='Nom exact'));
   // Une liste coupée ou refusée ne prouve pas qu’une réponse est la seule.
   const only=directory!==null&&!clean(directory?.warning)&&found.length===1?found[0]:null;
-  // total : toutes les réponses, même celles que la limite ne montre pas.
-  return {users,hosts:machines,near,total:users.length+(machines.length&&local.total),open:named.length===1?named[0]:named.length?null:only}
+  // total : toutes les réponses, même celles que Rust ou la limite ne montrent pas.
+  const beyond=far?0:Math.max(0,(Number.isSafeInteger(directory?.total)?directory.total:0)-rows.length);
+  return {users,hosts:machines,near,total:users.length+beyond+(machines.length&&local.total),open:named.length===1?named[0]:named.length?null:only}
  }
  // « ping pc-01 », « pc-01 ping », « dév c.martin » : des lectures possibles, jamais un départ.
  function verbs(text,catalog){

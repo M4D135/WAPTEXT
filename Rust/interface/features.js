@@ -34,7 +34,7 @@
   ['Interface','quickAccounts','Comptes et groupes de l’annuaire dans Ctrl + K'],
   ['Interface','quickVerbs','Verbes et gestes dans Ctrl + K'],
   ['Interface','quickRecent','Postes ouverts et recherches récentes dans Ctrl + K'],
-  ['Interface','links','Liens vers un poste, une recherche ou une fiche','[data-command=link]','Link'],
+  ['Interface','links','Liens vers un poste, une recherche ou une fiche','[data-command=link],#Annuaire .ad-link','Link'],
   ['Interface','recent','Vues récentes et retour','#navBack'],
   ['Interface','targetHints','Noms proposés pour le poste cible','#tgList'],
   ['Interface','theme','Choix du thème','#wxTheme'],
