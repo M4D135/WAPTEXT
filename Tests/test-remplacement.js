@@ -103,7 +103,7 @@ const suites={
   await t.click('#rpLists');
   await t.lists({'5host':{error:'Droits insuffisants.',closed:false},'5software':{uuid:uuid(5),packages:LISTS[5].software,warning:'Liste incomplète.'}});
   s=await t.step('packages');assert.equal(s[0],'todo');assert.match(s[1],/Droits insuffisants/);assert.match(s[1],/demo-lecteur/);
-  assert.match((await t.step('software'))[1],/Une liste est partielle/);assert.match(await t.status(),/Comparaison incomplète · Droits insuffisants/);
+  assert.match((await t.step('software'))[1],/Une liste est vide ou partielle/);assert.match(await t.status(),/Comparaison incomplète · Droits insuffisants/);
   // Une réponse d’un autre poste n’entre jamais dans la comparaison.
   await t.click('#rpLists');await t.lists({'5host':{uuid:uuid(9),packages:lots(['demo-lecteur','9'])}});
   assert.match((await t.step('packages'))[1],/demo-lecteur · 3\.2-1/);

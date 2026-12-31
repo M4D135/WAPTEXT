@@ -116,7 +116,7 @@
    item:r=>r.word&&can('Depot')?[['Chercher un paquet…','scan',()=>search(r.word)]]:[]}
  };
  const STATES={todo:['À faire','warn'],partial:['À vérifier','warn'],unread:['Non lu','off'],done:['Rien à faire','ok']};
- const PARTIAL='Une liste est partielle : une absence n’est qu’un indice.';
+ const PARTIAL='Une liste est vide ou partielle : une absence n’est qu’un indice.';
  function stepNode({key,count,items,certain,state}){
   const S=STEPS[key],n=box('rp-step'),said=state==='todo'?S.todo(count):state==='partial'?'Aucune absence vue.':S[state];
   n.dataset.step=key;n.dataset.state=state;
@@ -152,7 +152,7 @@
   for(const s of result.sections){
    const body=el('tbody'),tr=el('tr'),th=el('th','',s.title+' '),rows=s.rows.filter(r=>!gaps||r.info||r.different||verdict(r)==='unknown'&&s.key==='identity');
    th.colSpan=4;th.scope='rowgroup';
-   if(s.key!=='identity')th.append(el('small','',[s.read.every(Boolean)?plural(s.counts.different,'écart')+' · '+plural(s.counts.same,'identique'):'',readAt(s.key),result.partial[s.key]?'liste partielle':''].filter(Boolean).join(' · ')));
+   if(s.key!=='identity')th.append(el('small','',[s.read.every(Boolean)?plural(s.counts.different,'écart')+' · '+plural(s.counts.same,'identique'):'',readAt(s.key),result.partial[s.key]?'liste vide ou partielle':''].filter(Boolean).join(' · ')));
    tr.append(th);body.append(tr);
    if(s.read.every(Boolean))for(const r of s.key==='identity'?rows:rows.filter(r=>!r.info)){
     const line=el('tr'),v=verdict(r),name=el('th','',r.label);name.scope='row';line.dataset.verdict=v;
@@ -171,7 +171,8 @@
   const h=s.host,contact=el('small','','Dernier contact ');contact.append(dateNode(h.contact));
   return box('rp-side '+css,el('span','caps',title),el('strong','',nameOf(h)),el('small','',clean(h.fqdn)||'Nom DNS absent'),el('small','','UUID '+(clean(h.uuid)||'absent')),contact)
  }
- function draw(){
+ const draw=()=>window.wxFicheResume.hold(desk,paint);
+ function paint(){
   drawBar();
   if(page!=='Remplacement'){if(!fresh)desk.replaceChildren();return}
   if(!old||!fresh){
@@ -186,14 +187,13 @@
   const todo=id('Steps',box('card',box('between',box('',el('h2','','Ce qui reste à faire sur '+nameOf(fresh.host)),state),box('actions',lists,ad))));
   for(const s of steps)todo.append(stepNode(s));
   if(why)for(const b of todo.querySelectorAll('.rp-step button')){b.disabled=true;b.dataset.why=why}
-  const only=el('label','check'),mark=id('Gaps',el('input'));mark.type='checkbox';mark.checked=gaps;mark.onchange=()=>{gaps=mark.checked;draw();$('rpGaps').focus()};only.append(mark,el('span','','Écarts seulement'));
+  const only=el('label','check'),mark=id('Gaps',el('input'));mark.type='checkbox';mark.checked=gaps;mark.onchange=()=>{gaps=mark.checked;draw()};only.append(mark,el('span','','Écarts seulement'));
   const grid=id('Grid',box('',table(result))),at=$('rpGrid')?.scrollTop||0;grid.tabIndex=0;grid.setAttribute('role','region');grid.setAttribute('aria-label','Comparaison des deux postes');
-  const focused=document.activeElement?.id;
   desk.replaceChildren(
    box('card',box('rp-pair',sideNode('Ancien poste',old,''),sideNode('Nouveau poste',fresh,'fresh')),box('between',el('small','','Vérifiez l’UUID et le nom DNS. Un nom court identique ne suffit pas à reconnaître un poste.'),
     box('actions',run('Terminer','ok',stop),run('Choisir un autre poste','monitor',()=>{fresh=null;show('Postes');draw()}),...(can('Renommer')?[id('Rename',run('Renommer le nouveau poste…','edit',()=>{if(aim())show('Renommer')}))]:[]),id('Open',run('Ouvrir la fiche du nouveau poste','right',()=>{if(aim())window.wxFiche.open(fresh.host,'Résumé')}))))),
    todo,box('card',box('between',el('h2','','Comparaison'),only),grid));
-  grid.scrollTop=at;if(focused?.startsWith('rp'))$(focused)?.focus({preventScroll:true})
+  grid.scrollTop=at
  }
 
  // Rappel affiché sur les autres vues : choisir le nouveau poste, puis revenir à la comparaison.

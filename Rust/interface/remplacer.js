@@ -32,9 +32,10 @@
  }
  // side : {host,card,packages,software}. Une liste lue est {rows,warning}, sinon null.
  function compare(old,fresh){
+  // Une liste lue mais vide ne prouve rien : WAPT rend la même pour un poste qui n’a encore rien envoyé.
+  const thin=key=>sides.some(s=>s[key]&&(!!s[key].warning||!s[key].rows.length));
   const sides=[old,fresh],place=units(old,fresh),part={
-   groups:sides.some(s=>s.card&&(s.card.GroupsPartial===true||!s.card.Groups?.length)),
-   packages:sides.some(s=>!!s.packages?.warning),software:sides.some(s=>!!s.software?.warning)};
+   groups:sides.some(s=>s.card&&(s.card.GroupsPartial===true||!s.card.Groups?.length)),packages:thin('packages'),software:thin('software')};
   const facts=sides.map((s,i)=>{const read=known(identity(s.host));return {...read,rows:read.rows.map(r=>r.key==='ou'?{...r,value:place[i],unknown:!place[i]}:r)}});
   const result=build({columns:sides.map((s,i)=>({key:i?'fresh':'old',title:s.host.name||s.host.fqdn})),sections:[
    {key:'identity',title:'Identité',keep:true,values:facts},

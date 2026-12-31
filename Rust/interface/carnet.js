@@ -16,7 +16,7 @@
  const LOCAL='Gardé sur ce PC, pour votre compte WAPT. Rien n’est écrit dans WAPT ni dans l’annuaire.';
  document.head.append(el('style','',[
  '.nt-tags{display:inline-flex;flex-wrap:wrap;gap:5px;align-items:center}.nt-text{white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;font-size:13px;max-height:170px;overflow:auto}#fcNote{gap:8px}#fcNote .between{flex-wrap:wrap;gap:7px}',
- '#Traiter .card{gap:11px}.nt-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.nt-bar input[type=search]{flex:1 1 190px;min-width:0}:is(.nt-bar select,#ntDays){width:auto;max-width:100%}.nt-act{display:flex;gap:5px;align-items:center}.nt-act button{min-height:26px;padding:3px 7px}.nt-act select{width:104px;min-height:26px;height:26px;padding:1px 4px;font-size:12px}#Traiter .tw-holder{--tw-height:max(200px,calc(100vh - 400px))}',
+ '#Traiter .card{gap:11px}.nt-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.nt-bar input[type=search]{flex:1 1 190px;min-width:0}:is(.nt-bar select,#ntDays){width:auto;max-width:100%}.nt-act{display:flex;gap:5px;align-items:center}.nt-act button{min-height:26px;padding:3px 7px}#ntProblem{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between}#ntProblem[hidden]{display:none}#Traiter .tw-holder{--tw-height:max(200px,calc(100vh - 400px))}',
  '#ntDialog,#ntExport{width:min(620px,calc(100vw - 20px));max-height:calc(100vh - 26px);overflow:auto}#ntExport{width:min(860px,calc(100vw - 20px))}:is(#ntDialog,#ntExport) .dialog-content{padding:18px 22px;gap:12px}:is(#ntDialog,#ntExport) h2{font-size:19px;overflow-wrap:anywhere}#ntDialog .actions{margin-left:auto}#ntText{min-height:96px;resize:vertical}.nt-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr));gap:12px}.nt-quick{display:flex;flex-wrap:wrap;gap:6px}.nt-quick button{min-height:28px;padding:3px 9px;font-size:12px}#ntSaved{padding:9px 12px;border-radius:9px;background:var(--wx-soft);font-size:12.5px;white-space:pre-wrap;overflow-wrap:anywhere}',
  '#ntPreview{overflow:auto;max-height:calc(100vh - 250px);border:1px solid var(--line);border-radius:9px}#ntPreview table{border-collapse:collapse;width:100%;font-size:12.5px;text-align:left}#ntPreview :is(th,td){padding:7px 9px;border-bottom:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere;white-space:pre-wrap}#ntPreview th{position:sticky;top:0;background:var(--wx-soft)}',
  '#ntDue{margin-bottom:14px;padding:11px 15px;border-left:4px solid var(--wx-warn)}#ntDue .between{flex-wrap:wrap;gap:8px 14px}.nt-seen{flex:1 1 100%;display:grid;gap:5px;padding:10px 13px;border-radius:10px;background:var(--wx-soft)}'
@@ -93,7 +93,13 @@
  const doubt=h=>wxUuid.audit(wxSource.current()).reasons.has(h);
  const REFUSED='UUID à vérifier dans Postes. Une note a besoin d’une fiche bien identifiée.';
  const forHost=h=>open({kind:'host',id:h.uuid,name:clean(h.name)||clean(h.fqdn)});
- const hostOf=r=>{const found=r.kind==='host'?(wxSource.current()?.hosts||[]).filter(h=>lower(h.uuid)===lower(r.id)):[];return found.length===1?found[0]:null};
+ // Un UUID partagé ne désigne personne.
+ let indexed=null,byId=new Map();
+ function hostOf(r){
+  const hosts=wxSource.current()?.hosts;
+  if(indexed!==hosts){indexed=hosts;byId=new Map();for(const h of hosts||[]){const k=lower(h.uuid);byId.set(k,byId.has(k)?null:h)}}
+  return r.kind==='host'&&byId.get(lower(r.id))||null
+ }
  const nameOf=r=>{const h=hostOf(r);return clean(h?.name)||clean(h?.fqdn)||r.name||'Sans nom'};
 
  // --- Saisie
@@ -143,23 +149,27 @@
   state.textContent='Enregistrement…';
   write('set',row,error=>{
    if(error){if(dialog.open){said(error,'error');save.focus()}else notice(error,'error');return}
-   drafts.delete(keyOf(row));dialog.close();
+   drafts.delete(keyOf(row));dialog.close();back(keyOf(row));
    notice(row.name+' · Note enregistrée sur ce PC.'+(row.reminder?' Rappel le '+date(row.reminder)+'.':''),'ok')
   })
  }
  window.addEventListener('wxNotes',()=>{if(dialog.open)compare()});
  // Clore efface la note, l’étiquette et le rappel. Rien n’est renvoyé si la réponse manque.
  function finish(r,fromDialog=false){
-  const name=nameOf(r);
+  const name=nameOf(r),at=table.view.findIndex(x=>keyOf(x)===keyOf(r));
   confirmBox('Clore la note de '+name+' ?','La note, l’étiquette et le rappel sont effacés de ce PC. Rien ne change dans WAPT ni dans l’annuaire.','Clore la note',()=>write('remove',{kind:r.kind,id:r.id},error=>{
    if(error){if(fromDialog&&dialog.open)said(error,'error');else notice(error,'error');return}
-   drafts.delete(keyOf(r));if(dialog.open)dialog.close();notice(name+' · Note close.','ok')
+   drafts.delete(keyOf(r));if(dialog.open)dialog.close();back(keyOf(r),at);notice(name+' · Note close.','ok')
   }),false)
  }
- function postpone(r,reminder){
-  write('set',{...r,reminder,name:nameOf(r)},error=>{
-   if(error){notice(error,'error');return}
-   notice(nameOf(r)+' · Rappel reporté au '+date(reminder)+'.','ok');table.focus(noted.get(keyOf(r)))
+ // Une écriture redessine la liste ou la fiche. Le clavier revient sur la ligne, ou sur celle qui a pris sa place.
+ const rowOf=k=>table.view.find(r=>keyOf(r)===k);
+ function back(k,at=-1){
+  // La page reste figée jusqu’à la fin de la réponse. Une fenêtre fermée garde un instant le focus de son bouton.
+  queueMicrotask(()=>{
+   if(document.activeElement!==document.body&&document.activeElement.checkVisibility())return;
+   const row=page==='Traiter'&&(rowOf(k)||table.view[Math.min(at,table.view.length-1)]);
+   if(row)table.focus(row);else if($('fcNoteEdit')?.offsetParent)$('fcNoteEdit').focus({preventScroll:true})
   })
  }
 
@@ -167,25 +177,24 @@
  const search=id('Search',el('input'));search.type='search';search.placeholder='Poste, compte ou texte de la note…';search.setAttribute('aria-label',search.placeholder);search.oninput=()=>filter();
  const byLabel=id('ByLabel',choose('Étiquette',[['*','Toutes les étiquettes'],...Object.entries(LABELS).map(([k,[name]])=>[k,name]),['','Sans étiquette']],()=>filter()));
  const byDate=id('ByDate',choose('Rappel',[['','Tous les rappels'],['due','Échus'],['later','À venir'],['none','Sans rappel']],()=>filter()));
- const count=id('Count',el('small')),problem=id('Problem',el('p','note warning')),reread=id('Read',run('Relire','rotate',load)),share=id('Share',run('Exporter la sélection…','download',preview));
+ const count=id('Count',el('small')),trouble=el('span'),problem=id('Problem',box('note warning',trouble,id('Again',run('Relire','rotate',load)))),reread=id('Read',run('Relire','rotate',load)),share=id('Share',run('Exporter la sélection…','download',preview));
  problem.setAttribute('role','alert');
  const table=window.wxTableau.create({id:'ntList',label:'À traiter',tie:'name',sort:{key:'reminder',order:1},rowLabel:nameOf,open:visit,columns:[
   {key:'name',title:'Cible',pinned:true,min:130,value:nameOf,cell(r,td){td.textContent=nameOf(r);td.title=r.kind==='host'&&!hostOf(r)?'Absent du parc visible. La note est conservée.':nameOf(r)}},
   {key:'kind',title:'Type',value:r=>KINDS[r.kind]},
   {key:'label',title:'Étiquette',min:112,value:r=>LABELS[r.label]?.[0]||'',cell(r,td){td.append(label(r)||'–')}},
   {key:'reminder',title:'Rappel',min:166,value:r=>r.reminder,text:r=>r.reminder?date(r.reminder):'',cell(r,td){td.append(isDue(r)?chip(date(r.reminder),'bad','Rappel échu'):reminder(r)||'–')}},
+  // Avant le texte : en petite fenêtre, les gestes restent à l’écran.
+  {key:'act',title:'Actions',min:122,max:122,value:()=>'',cell:acts},
   {key:'text',title:'Note',min:150,max:230,value:r=>r.text},
-  {key:'updated',title:'Notée le',value:r=>r.updated,text:r=>date(r.updated,{relative:false})},
-  {key:'act',title:'Actions',min:196,value:()=>'',cell:acts}
+  {key:'updated',title:'Notée le',value:r=>r.updated,text:r=>date(r.updated,{relative:false})}
  ],check:{allowed:()=>true,has:r=>ticked.has(keyOf(r)),change(rows,on){for(const r of rows)if(on)ticked.add(keyOf(r));else ticked.delete(keyOf(r));table.refresh();totals()}},
  onCopy:()=>preview(),empty:()=>book?.rows.length?'Aucune ligne avec ces filtres.':''});
  function acts(r,td){
   const small=(name,im,fn)=>{const b=run('',im,fn);b.lastElementChild.remove();b.title=name;b.setAttribute('aria-label',name+' '+nameOf(r));return b};
-  const later=choose('Reporter le rappel de '+nameOf(r),[['','Reporter…'],['1','À demain'],['7','Dans 7 jours'],['30','Dans 30 jours'],['date','Autre date…']],n=>{
-   const v=n.value;n.value='';if(!v||locked())return;
-   if(v==='date'){if(open(r))when.focus()}else postpone(r,day(Number(v)))
-  });
-  td.append(box('nt-act',small('Modifier','edit',()=>open({...r,name:nameOf(r)})),later,small('Clore','ok',()=>finish(r))));
+  const edit=()=>open({...r,name:nameOf(r)});
+  // Reporter ouvre la même saisie, sur la date : rien ne s’écrit avant « Enregistrer ».
+  td.append(box('nt-act',small('Modifier','edit',edit),small('Reporter','history',()=>{if(edit())when.focus()}),small('Clore','ok',()=>finish(r))));
   // Ces gestes ne doivent pas ouvrir la fiche : seul le reste de la ligne le fait.
   td.onclick=e=>e.preventDefault()
  }
@@ -212,12 +221,20 @@
  }
  const rows=box('stack',box('nt-bar',search,byLabel,byDate,reread,share),count,table.root),empty=box('');
  const listCard=box('card',problem,rows,empty);
+ let drawn='';
  function fill(){
-  problem.hidden=!why;problem.textContent=why;
+  problem.hidden=!why;trouble.textContent=why;
   const any=!!book?.rows.length;rows.hidden=!any;empty.hidden=any||!!why;
   if(!empty.hidden)empty.replaceChildren(!wxSource.current()||!ready?window.wxVide.absent('Connectez-vous au serveur WAPT pour retrouver vos notes. Chaque compte a les siennes.',window.wxVide.load()):!book?el('p','','Lecture du carnet…'):
    window.wxVide({title:'Rien à traiter',text:'Ouvrez un poste ou un compte, puis choisissez « Note et rappel… ». La note, l’étiquette et le rappel se retrouvent ici.',image:'bell',note:LOCAL,actions:[{label:'Ouvrir Postes',image:'monitor',main:true,view:'Postes',run:()=>show('Postes')},{label:'Explorateur AD',image:'tree',view:'Annuaire',run:()=>show('Annuaire')}]}));
-  table.setData(any?book.rows:[]);filter();
+  // Un relevé qui ne change rien ici laisse la liste en place. Sinon la ligne active se retrouve par sa clé.
+  const list=any?book.rows:[],now=JSON.stringify([day(),list.map(r=>[r,nameOf(r),!!hostOf(r)])]);
+  if(now===drawn){table.refresh();totals()}
+  else{
+   const held=table.root.contains(document.activeElement)&&table.active&&keyOf(table.active),top=table.holder.scrollTop;
+   drawn=now;table.setData(list);filter();table.holder.scrollTop=top;
+   if(held&&rowOf(held))table.focus(rowOf(held))
+  }
   quiet()
  }
 
@@ -232,14 +249,16 @@
  }));
  reach.dataset.view='Postes';
  function silence(){
-  const limit=Date.now()-Number(days.value)*864e5,all=(wxSource.current()?.hosts||[]).filter(h=>{const t=instant(h.contact);return t&&t.time<limit});
-  const known=all.filter(away);
-  return {all,known,list:less.checked?all.filter(h=>!away(h)):all}
+  const limit=Date.now()-Number(days.value)*864e5,hosts=wxSource.current()?.hosts||[],times=new Map(hosts.map(h=>[h,instant(h.contact)?.time]));
+  const all=hosts.filter(h=>times.get(h)<limit),known=all.filter(away),undated=hosts.filter(h=>!Number.isFinite(times.get(h))).length;
+  return {all,known,undated,blind:hosts.length>0&&undated===hosts.length,list:less.checked?all.filter(h=>!away(h)):all}
  }
+ // Un poste sans date de contact n’est ni silencieux ni joignable : il est compté à part.
  function quiet(){
-  const {all,known,list}=silence();
-  silent.textContent=plural(all.length,'poste')+' sans contact depuis plus de '+days.value+' jours'+(known.length?', dont '+number(known.length)+' en prêt, en réparation ou en stock':'')+'.';
-  reach.lastElementChild.textContent='Ouvrir '+plural(list.length,'poste')+' dans Postes';reach.disabled=!list.length;reach.dataset.why='Aucun poste dans cette liste.';
+  const {all,known,undated,blind,list}=silence();
+  silent.textContent=blind?'Le relevé ne donne la date de dernier contact d’aucun poste.':
+   plural(all.length,'poste')+' sans contact depuis plus de '+days.value+' jours'+(known.length?', dont '+number(known.length)+' en prêt, en réparation ou en stock':'')+'.'+(undated?' '+plural(undated,'poste')+' sans date de contact, non compté'+(undated<2?'':'s')+'.':'');
+  reach.lastElementChild.textContent=blind?'Ouvrir dans Postes':'Ouvrir '+plural(list.length,'poste')+' dans Postes';reach.disabled=!list.length;reach.dataset.why=blind?'Aucune date de contact dans ce relevé.':'Aucun poste dans cette liste.';
   quietCard.hidden=!wxSource.current()||!book
  }
  const quietCard=id('Quiet',box('card',box('between',el('h2','','Postes silencieux'),days),silent,box('between',lessLabel,reach)));
@@ -266,7 +285,8 @@
  }
 
  // --- Fiche d’un poste et fiche de l’annuaire
- function slot(){
+ const slot=()=>window.wxFicheResume.hold($('fcNote'),paintSlot);
+ function paintSlot(){
   const n=$('fcNote'),h=window.wxFiche.data().host;
   n.hidden=!usable()||!h||!book&&!why;
   if(n.hidden)return n.replaceChildren();
@@ -274,17 +294,19 @@
   b.id='fcNoteEdit';b.disabled=!!why||!clean(h.uuid)||doubt(h);b.dataset.why=why||REFUSED;b.setAttribute('aria-label',r?'Modifier la note de ce poste':'Ajouter une note à ce poste');
   n.replaceChildren(box('between',el('h2','','Note'),b),...(r?body(r):[el('p','',why||'Aucune note, étiquette ni rappel sur ce poste.')]))
  }
+ // Un ordinateur de l’annuaire reconnu dans WAPT a la note de son poste, et celle prise avant ce lien.
+ const seenBy=b=>[b.dataset.key,b.dataset.also].filter(k=>k&&noted.has(lower(k)));
  function render(n){
   for(const b of n?.querySelectorAll('[data-view=Traiter][data-key]')||[]){
-   const r=noted.get(lower(b.dataset.key));
-   b.parentElement.querySelector('.nt-seen')?.remove();
-   b.textContent=r?'Modifier la note…':'Note et rappel…';b.hidden=!usable();
-   if(r&&usable())b.before(box('nt-seen',...body(r)))
+   const all=usable()?seenBy(b).map(k=>noted.get(lower(k))):[];
+   for(const old of b.parentElement.querySelectorAll('.nt-seen'))old.remove();
+   b.textContent=all.length?'Modifier la note…':'Note et rappel…';b.hidden=!usable();
+   b.before(...all.map(r=>box('nt-seen',...body(r))))
   }
  }
  // Bouton d’une fiche composée par Rust. Son nom est le titre de la fiche.
  function from(b){
-  const [kind,...ref]=b.dataset.key.split(':');
+  const [kind,...ref]=(seenBy(b)[0]||b.dataset.key).split(':');
   return open({kind,id:ref.join(':'),name:b.closest('.card')?.querySelector('h2')?.textContent})
  }
 

@@ -9,11 +9,11 @@
  const box=(css,...nodes)=>{const n=el('div',css);n.append(...nodes);return n};
  const id=(key,n)=>{n.id=key;return n};
  const run=(text,im,fn,css='outline')=>button(text,im,css,()=>{if(!locked())fn()});
- const labelled=(label,value)=>box('fc-value',el('span','caps',label),value instanceof Node?value:el('strong','',clean(value)||'–'));
+ const labelled=(label,value)=>{const n=value?.tagName==='STRONG'?value:el('strong');if(n!==value)n.append(value instanceof Node?value:clean(value)||'–');return box('fc-value',el('span','caps',label),n)};
  const clock=at=>new Date(at).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});
  const DOUBT='UUID à vérifier dans Postes. La lecture par UUID reste bloquée.';
  document.head.append(el('style','',[
- '#hostCard{position:sticky;top:-13px;z-index:6;gap:9px;padding:10px 14px;margin-bottom:15px}#hostCard button,#hostNames button,.fc-panel button{min-height:32px;font-size:12.5px;padding:6px 10px}body:is([data-page=Accueil],[data-page=Inventaire]) main{scroll-padding-top:118px}',
+ '#hostCard{position:sticky;top:-13px;z-index:6;gap:9px;padding:10px 14px;margin-bottom:15px}#hostCard button,#hostNames button,.fc-panel button{min-height:32px;font-size:12.5px;padding:6px 10px}body:is([data-page=Accueil],[data-page=Inventaire]) main{scroll-padding-top:var(--fc-head,170px)}',
  '.fc-line{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between}#hostCard .actions{gap:7px;flex-wrap:wrap}.fc-facts{display:flex;flex-wrap:wrap;gap:5px 18px;align-items:center;min-width:0;font-size:13px}.fc-facts>span{display:inline-flex;gap:6px;align-items:center;min-width:0;overflow-wrap:anywhere}.fc-facts small{font-size:12px}.fc-facts b{font-weight:600}',
  '.fc-names{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;justify-content:space-between;margin:-3px 0 10px}.fc-ids{display:flex;flex-wrap:wrap;gap:4px;min-width:0}.fc-names .fc-ids button{padding:3px 8px;min-height:26px;font:12px Consolas,monospace;color:var(--secondary);overflow-wrap:anywhere;text-align:left}.fc-names .fc-ids svg{width:13px;height:13px}.fc-ids .tag{font-size:12px}.fc-walk{display:flex;gap:6px;align-items:center}.fc-walk small{font-variant-numeric:tabular-nums;white-space:nowrap}#hostPrev svg{transform:rotate(-90deg)}#hostNext svg{transform:rotate(90deg)}#hostPrev,#hostNext{width:32px;padding:0}',
  '.fc-tabs{display:flex;flex-wrap:wrap;gap:3px;padding:3px;border-radius:10px;background:var(--wx-soft);border:1px solid var(--wx-grid)}#hostCard .fc-tabs button{border:0;background:transparent;color:var(--secondary);box-shadow:none;padding:5px 10px;min-height:30px}#hostCard .fc-tabs button[aria-selected=true]{color:var(--wx-accent);background:var(--wx-raised);box-shadow:0 1px 5px #47699f29;font-weight:650}#hostCard .fc-tabs button:hover{color:var(--wx-accent)}#hostCard .fc-tabs button[data-read]:after{content:"";width:5px;height:5px;border-radius:50%;background:var(--teal);margin-left:1px}',
@@ -45,11 +45,14 @@
   software:{title:'Logiciels',columns:['Version','Éditeur'],wait:'Lecture des logiciels du poste…',from:'inventory',said:'inventaire'},
   updates:{title:'Windows Update',columns:['KB','État'],wait:'Lecture des mises à jour du poste…',from:'inventory',said:'inventaire'}
  };
- const usable=t=>!t.feature||window.wxFeatures?.can(t.feature)!==false;
+ // Un onglet demande sa fonction et la vue qui le porte. Matériel est une vue à part.
+ const usable=t=>[t.feature,t.key==='Materiel'?'Inventaire':'Accueil'].every(k=>!k||window.wxFeatures?.can(k)!==false);
  const at=()=>page==='Accueil'||page==='Inventaire';
  let mode='Resume',kept='Resume',here=false,seen=null,generation=0,timer=0,asked=0;
  let host=null,request=null,ad=null,groupRows=[],lists={},rest=[],previous=null,readAt=0;
  const changed=()=>window.dispatchEvent(new CustomEvent('wxFiche'));
+ // L’en-tête reste collé en haut et change de hauteur. Un élément atteint au clavier s’arrête dessous.
+ new ResizeObserver(()=>document.documentElement.style.setProperty('--fc-head',$('hostCard').offsetHeight+'px')).observe($('hostCard'));
 
  // --- Onglets
  function paint(){
@@ -75,7 +78,8 @@
  function tab(key,read=true){
   const t=TABS.find(t=>t.key===key);
   if(!usable(t))return window.wxFeatures.deny();
-  if(key!=='Materiel')kept=key;
+  // Entrer par Matériel sur un autre poste ne rouvre pas ensuite l’onglet du précédent.
+  if(key!=='Materiel')kept=key;else if(!here&&seen!==pc())kept='Resume';
   mode=key;seen=pc();
   const view=key==='Materiel'?'Inventaire':'Accueil';
   if(page!==view)show(view);else{paint();$('main').scrollTop=0}
@@ -85,8 +89,8 @@
  // s’ouvre sur son résumé, le même poste retrouve l’onglet laissé.
  window.addEventListener('wxPage',({detail})=>{
   const before=here;here=at();
-  if(detail==='Inventaire')mode='Materiel';
-  else if(here){if(!before&&seen!==pc())kept='Resume';mode=kept}
+  if(here&&!before&&seen!==pc())kept='Resume';
+  if(detail==='Inventaire')mode='Materiel';else if(here)mode=kept;
   if(here)seen=pc();
   paint();
   if(here&&mode==='File')load()
@@ -124,8 +128,8 @@
  // --- En-tête : identité, faits, actions
  const copyOf=(label,value)=>{const b=run(value,'copy',()=>send('Copy',{text:value}),'link');b.title='Copier '+label;b.setAttribute('aria-label',b.title+' · '+value);return b};
  function names(){
-  const row=[],short=clean(host?.name)||dns(host?.fqdn).split('.')[0]||pc(),full=clean(host?.fqdn).replace(/\.$/,'');
-  if(short)row.push(copyOf('le nom court',short));
+  const row=[],typed=host?'':pc(),address=/^\d+(\.\d+){3}$|:/.test(typed),short=clean(host?.name)||dns(host?.fqdn).split('.')[0]||(address?typed:typed.split('.')[0]),full=clean(host?host.fqdn:typed.includes('.')&&!address?typed:'').replace(/\.$/,'');
+  if(short)row.push(copyOf(address?'l’adresse':'le nom court',short));
   if(full&&lower(full)!==lower(short))row.push(copyOf('le nom DNS',full));
   if(host){
    const doubt=wxUuid.audit(wxSource.current()).reasons.get(host);
@@ -152,10 +156,11 @@
  }
  function status(){
   const found=wxSource.findHost(),snapshot=wxSource.current();
+  const twins=found.length>1&&found.every(h=>(dns(h.fqdn)||dns(h.name))===dns(pc()));
   const why=host?wxUuid.audit(snapshot).reasons.has(host)?DOUBT:'':!snapshot?'Chargez les données du serveur WAPT pour ouvrir la fiche.':!pc()?'Sélectionnez un poste.':
-   found.length?'Plusieurs fiches correspondent au nom. Sélectionnez le nom DNS exact.':'Ce nom est absent du parc visible.';
+   twins?'Plusieurs fiches portent ce nom. Départagez-les dans Postes.':found.length?'Plusieurs fiches correspondent au nom. Sélectionnez le nom DNS exact.':'Ce nom est absent du parc visible.';
   $('hostStatus').textContent=why;$('hostStatus').hidden=!why;
-  $('hostAct').disabled=!pc();$('fcTicket').disabled=!host
+  $('hostAct').disabled=!pc();$('fcTicket').disabled=!host;$('hostAct').dataset.why=$('fcTicket').dataset.why=why
  }
  // Un poste absent de WAPT garde les gestes qui n’ont besoin que de son nom.
  const subject=()=>host||(pc()?{name:pc().split('.')[0],fqdn:pc().includes('.')?pc():''}:null);
@@ -163,7 +168,7 @@
 
  // --- Poste précédent et suivant, dans l’ordre de la liste affichée par Postes si elle le donne.
  const collator=new Intl.Collator('fr',{numeric:true,sensitivity:'base'});
- let order=[],orderOf=null;
+ let order=[],orderOf=null,stood=null;
  function neighbours(){
   const snapshot=wxSource.current(),listed=window.wxPostes?.visible?.();
   if(Array.isArray(listed)&&listed.length)return listed;
@@ -173,17 +178,20 @@
   }
   return order
  }
+ // Deux fiches au même nom DNS n’en ouvrent aucune. La place atteinte sert encore à continuer.
+ const spot=list=>list.indexOf(host||(stood&&dns(stood.fqdn||stood.name)===dns(pc())?stood:null));
  function place(){
-  const list=neighbours(),i=host?list.indexOf(host):-1;
+  const list=neighbours(),i=spot(list);
   $('hostPlace').textContent=list.length?(i<0?'–':number(i+1))+' sur '+number(list.length):'';
-  for(const [key,off,why] of [['hostPrev',i<=0,'Premier poste de la liste.'],['hostNext',!list.length||i===list.length-1,'Dernier poste de la liste.']]){
+  for(const [key,off,why] of [['hostPrev',i<=0,i<0?'Ce poste n’est pas dans la liste.':'Premier poste de la liste.'],['hostNext',!list.length||i===list.length-1,'Dernier poste de la liste.']]){
    const b=$(key);b.disabled=off;if(off)b.dataset.why=list.length?why:'Chargez d’abord le parc.';else delete b.dataset.why
   }
  }
  function walk(step){
-  const list=neighbours(),i=host?list.indexOf(host):-1,next=list[i<0?(step>0?0:-1):i+step];
+  const list=neighbours(),i=spot(list),next=list[i<0?(step>0?0:-1):i+step];
   if(!next||locked())return;
-  wxSource.selectTarget(next);notice((clean(next.name)||clean(next.fqdn))+' · '+$('hostPlace').textContent+'.')
+  // La cible d’une fiche jumelle ne change pas : la place se recalcule quand même.
+  stood=next;wxSource.selectTarget(next);place();notice((clean(next.name)||clean(next.fqdn))+' · '+$('hostPlace').textContent+'.')
  }
  $('hostPrev').onclick=()=>walk(-1);$('hostNext').onclick=()=>walk(1);
  document.addEventListener('keydown',e=>{
@@ -208,7 +216,7 @@
   const sent=send('Api',{op:kind,arg:h.uuid},{direct:true,prompt:LISTS[kind].wait,drop(){fail('cancel','drop','Lecture interrompue.',null,'Session modifiée pendant la lecture.')},reply(r,read){
    const data=r.data||{},error=r.ok?clean(data.error):clean(r.error)||'Lecture impossible.';
    if(r.closed===true||data.closed===true){tell('error',[],error);wxSource.expire();notice(error||'Session interrompue. Reconnectez-vous.','error');return}
-   if(!mine()||wxSource.current()!==source||data.uuid&&data.uuid!==h.uuid)return fail('cancel','other','Réponse d’une autre fiche. Recommencez la lecture.',read,'Cible modifiée pendant la lecture.');
+   if(!mine()||wxSource.current()!==source||data.uuid&&data.uuid!==h.uuid)return fail('cancel','other','Le poste ou le relevé a changé pendant la lecture. Recommencez.',read,'Cible modifiée pendant la lecture.');
    if(error)return fail(read.stopping?'cancel':'error',read.stopping?'stop':'error',error,read);
    let rows=arr(data.packages),warning=clean(data.warning);const total=rows.length;
    if(kind==='software')rows=rows.filter(row=>clean(row?.name));
@@ -232,7 +240,7 @@
    // Avec une autre lecture en cours ou un autre onglet ouvert, le message dit de laquelle il parle.
    const named=text=>!read.away&&(read.stopping||reads.size||mode!==kind)?read.label+' · '+text:text;
    if(got){
-    lists[kind]={...got,query:'',key:'name',sign:1};paint();facts();changed();
+    lists[kind]={...got,query:list.query??'',key:list.key??'name',sign:list.sign??1};paint();facts();changed();
     notice(named(got.warning||'Lecture terminée · '+plural(got.rows.length,'ligne')+'.'),got.warning?'warn':'ok');return
    }
    if(mine()){
@@ -287,9 +295,9 @@
  }
  // Avant de redémarrer, savoir ce qui attend, ce qui est posé et ce que WAPT ne dit pas.
  function patches(list){
-  const n=window.wxConstats.updates(list.rows),boot=window.wxInventory?.data()?.boot,go=run('Préparer un redémarrage','power',()=>show('Reboot'));
+  const n=window.wxConstats.updates(list.rows),known=value=>n.total?number(value):'',boot=window.wxInventory?.data()?.boot,go=run('Préparer un redémarrage','power',()=>show('Reboot'));
   go.dataset.go='Reboot';
-  const tiles=box('fc-grid',...[['En attente',n.pending],['Installés',n.installed],['Inconnus',n.unknown],...(n.error?[['En erreur',n.error]]:[]),...(n.discarded?[['Écartés',n.discarded]]:[])].map(([label,value])=>labelled(label,number(value))),
+  const tiles=box('fc-grid',...[['En attente',n.pending],['Installés',n.installed],['Inconnus',n.unknown],...(n.error?[['En erreur',n.error]]:[]),...(n.discarded?[['Écartés',n.discarded]]:[])].map(([label,value])=>labelled(label,known(value))),
    labelled('Dernier démarrage',boot?dateNode(boot):''),labelled('Redémarrage attendu','Non communiqué par WAPT'));
   return id('fcPatches',box('between',tiles,go))
  }
@@ -344,12 +352,21 @@
    done({...data,at:Date.now()},'',{kind:'ok',read})
   }})
  }
- function readCard(){
-  if(!canRead()||request||locked())return;
+ // « done » reçoit toujours une fin : la raison d’un échec, ou rien.
+ function readCard(done=()=>{}){
+  if(!canRead()||locked())return done('Lecture impossible pour ce poste.');
+  if(request)return done('Une lecture de l’annuaire est déjà en cours.');
   const ref=request={generation,target:dns(pc()),uuid:host.uuid};
   info.textContent='Lecture de l’objet ordinateur…';
   const mine=()=>generation===ref.generation&&ref.target===dns(pc())&&ref.uuid===host?.uuid;
-  if(!readObject(host,ref.target,annuaire,(data,reason,{kind,read})=>{if(request===ref)request=null;if(kind!=='drop')receive(data,reason,kind,read);else if(mine())info.textContent=reason},mine)){request=null;info.textContent='La lecture n’a pas pu démarrer.'}
+  const sent=readObject(host,ref.target,annuaire,(data,reason,{kind,read})=>{
+   if(request===ref)request=null;
+   // Même poste, autre compte ou session coupée : la ligne d’état ne reste pas sur « Lecture ».
+   if(['drop','other'].includes(kind)&&mine())info.textContent=reason;
+   if(kind!=='drop')receive(data,reason,kind,read);
+   done(reason)
+  },mine);
+  if(!sent){request=null;done(info.textContent='La lecture n’a pas pu démarrer.')}
  }
  function receive(data,reason,kind,read){
   if(kind==='other'){notice('Fiche Active Directory · '+reason,'warn');return}
@@ -417,7 +434,7 @@
   generation++;request=null;lists={};rest=[];clearTimeout(timer);eraseCard();window.wxTracking?.dock(null);
   const matches=wxSource.findHost();host=matches.length===1?matches[0]:null;
   if(clean(previous?.row?.uuid)!==clean(host?.uuid))previous=null;
-  if(at())seen=pc();
+  if(at()){if(mode==='Materiel'&&seen!==pc())kept='Resume';seen=pc()}
   const valid=canRead();query.disabled=!valid;
   info.textContent=valid?'Lecture à la demande du seul objet ordinateur sélectionné.':'Sélectionnez un poste distant nommé, avec une seule fiche WAPT et un UUID unique.';
   names();facts();place();users();paint();
@@ -440,9 +457,9 @@
  window.addEventListener('wxData',()=>{previous=host&&readAt?{at:readAt,row:host}:null;readAt=Date.now()});
  window.addEventListener('wxFeaturesChanged',()=>{paint();changed()});
  window.addEventListener('wxClear',()=>{kept='Resume';if(mode!=='Materiel')mode='Resume';reset()});
- // Un nouveau relevé efface tout ce qui a été lu pour ce poste. La vue Inventaire et les listes ont leur propre motif.
+ // Un nouveau relevé efface tout ce qui a été lu pour ce poste. La vue Inventaire a son propre motif.
  window.addEventListener('wxAutoRefresh',e=>{
-  if(!e.detail.ready||page!=='Accueil'||LISTS[mode])return;
+  if(!e.detail.ready||page!=='Accueil')return;
   const list=Object.keys(lists).filter(k=>lists[k].rows),following=mode==='File'&&window.wxTracking.docked();
   if(!list.length&&!ad&&!following)return;
   e.preventDefault();e.detail.reason=following?'Le suivi d’un poste est affiché.':mode==='Annuaire'&&ad?'Une fiche Active Directory est affichée.':'Des lectures de ce poste sont affichées.';

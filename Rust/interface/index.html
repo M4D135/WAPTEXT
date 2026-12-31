@@ -3027,7 +3027,8 @@ $('stop').onclick=()=>{
  catch{$('stop').disabled=false;notice('Impossible de demander l’arrêt.','error')}
 };
 $('target').addEventListener('input',()=>{notice();updateTarget()});
-$('target').addEventListener('keydown',e=>{if(e.key==='Enter'&&pc()&&page==='Accueil')send('Network')});
+// Le résultat s’affiche dans le résumé. Sur un autre onglet, Entrée ne lance pas une lecture invisible.
+$('target').addEventListener('keydown',e=>{if(e.key==='Enter'&&pc()&&page==='Accueil'&&!$('fcResume').hidden)send('Network')});
 $('follow').onchange=()=>hide('followHelp',!check('follow'));
 $('raw').oninput=scheduleConvert;
 for(const id of ['detect','dedupe','short','upper','sort'])$(id).onchange=scheduleConvert;

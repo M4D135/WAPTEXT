@@ -695,13 +695,15 @@ fn une_note_rouvre_la_fiche_par_son_identifiant() {
     // Reconnu sans ambiguïté dans WAPT, l’ordinateur partage la note de son poste. Un homonyme, non.
     let known = json!({"op":"noteOpen","key":"computer:obj-4"});
     let twins = [host(4, ""), host(4, "")];
-    for (hosts, key) in [(&hosts[..], "host:u4"), (&twins, "computer:obj-4")] {
+    let linked = r#"host:u4" data-also="computer:obj-4"#;
+    for (hosts, key) in [(&hosts[..], linked), (&twins, "computer:obj-4")] {
         let shown = s
             .run(&known, hosts, &[], &mut |q| {
                 Ok(answer(field(q, "op").replace("identity", "list").as_str(), &[object(4)]))
             })
             .unwrap();
-        let wanted = format!(r#"data-view="Traiter" data-key="{key}""#);
+        // La clef de l’annuaire reste à côté : une note prise avant l’arrivée dans WAPT se retrouve.
+        let wanted = format!(r#"data-view="Traiter" data-key="{key}">"#);
         assert!(field(&shown, "html").contains(&wanted), "{key}");
     }
 }

@@ -10,7 +10,7 @@
  const extra={
   Ou:'#peFollow,#peVerifyOu',acl:'#accessWaptAudit',
   Parc:'#viewServer',Postes:'#dash-postes',Traiter:'#fcNote,#ntDue,[data-command=note]',Supervision:'#sv-board',
-  Remplacement:'#rpBar,[data-command=replace]',Accueil:'#dash-open-one,[data-command=host]',Inventaire:'#hostInventory,[data-command=inventory]',
+  Remplacement:'#rpBar,[data-command=replace]',Accueil:'#dash-open-one,[data-command=host],#hostCard [role=tab]:not(#hostInventory)',Inventaire:'#hostInventory,[data-command=inventory]',
   Lots:'#machineBatches,#openLots,#cart-return,#cart-settings',deploiement:'#machineDeploy,#cart-check,#cart-prepare,#cart-more,#hrsDeploy,#sends-see',
   Annuaire:'#fcRead,#fcComputer,#fcCompare,#fcTabAnnuaire,#fcAnnuaire,[data-command=directory]',
   Interventions:'#machinePesto,[data-view=prepareOne],[data-command=prepare]',Depot:'#native'

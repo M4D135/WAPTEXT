@@ -62,7 +62,19 @@
   const b=run('Compléter les contrôles','rotate',()=>window.wxFiche.complete());b.id='fcComplete';
   return box('between',el('small','','Pas encore lus pour ce poste : '+missing.map(k=>names[k]).join(', ')+'. Lecture sur le serveur WAPT, sans contact direct avec le poste.'),b)
  }
- function draw(){
+ // Une réponse redessine un bloc entier. Le clavier reste sur le même bouton, sinon sur la carte où il était.
+ const named=n=>n.id||[n.closest('[data-check]')?.dataset.check,n.dataset.view,n.dataset.link,n.getAttribute('aria-label')||n.textContent].join('|');
+ function hold(root,redraw){
+  const at=document.activeElement,held=at!==root&&root.contains(at)&&named(at),card=held&&at.closest('.card')?.id;
+  redraw();
+  if(!held||at.isConnected)return;
+  const near=[...root.querySelectorAll('button,input,[tabindex]')].find(n=>named(n)===held&&!n.disabled&&n.offsetParent)||[card&&$(card),root.querySelector('.card'),root].find(n=>n?.offsetParent);
+  if(!near)return;
+  if(near.tabIndex<0)near.tabIndex=-1;
+  near.focus({preventScroll:true})
+ }
+ const draw=()=>hold($('fcResume'),paint);
+ function paint(){
   const data=window.wxFiche.data(),{host}=data;
   if(!host){
    const {load,absent}=window.wxVide;
@@ -116,13 +128,17 @@
   const thead=el('thead');thead.append(top);
   for(const c of rows){
    const tr=el('tr'),th=el('th','',c.title);th.scope='row';tr.dataset.compare=c.key;
-   const cell=v=>{const td=el('td');td.append(c.type==='date'&&instant(v)?dateNode(v):clean(v)||'–');return td};
+   // Un chemin d’unité se coupe après ses virgules. La date de WAPT est celle de l’inventaire.
+   const cell=(v,about='')=>{
+    const td=el('td'),day=c.type==='date'&&instant(v);if(day&&about)td.append(el('small','',about+' · '));
+    td.append(...(day?[dateNode(v)]:(clean(v)||'–').split(/(?<=,)/).flatMap((s,i)=>i?[el('wbr'),s]:[s])));return td
+   };
    const last=el('td'),[yes,no]=c.key==='active'?['Cohérent','À vérifier']:['Identique','Différent'];last.append(c.same===true?mark('ok',yes):c.same===false?mark('warn',no):el('span','small',c.type==='date'?'Pour information':'Non comparable'));
-   tr.append(th,cell(c.wapt),cell(c.ad),last);body.append(tr)
+   tr.append(th,cell(c.wapt,'Inventaire'),cell(c.ad,'Compte'),last);body.append(tr)
   }
   table.append(thead,body);compared.replaceChildren(head,table,...(card.Partial?[el('small','','Lecture partielle de l’annuaire. Une valeur absente n’est pas une valeur vide.')]:[]))
  }
- window.wxFicheResume=Object.freeze({read,reference});
+ window.wxFicheResume=Object.freeze({read,reference,hold});
  window.addEventListener('wxFiche',()=>{if(page==='Accueil'||page==='Inventaire')draw()});
  window.addEventListener('wxPage',()=>{if(page==='Accueil')draw()});
  draw()

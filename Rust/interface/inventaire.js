@@ -233,7 +233,7 @@
    // Le lecteur système vient de l’inventaire, la carte mère du relevé WMI et DMI quand il a été lu.
    const {find}=window.wxEquipment,disk=system(metrics),board=[find('Carte mère','Constructeur'),find('Carte mère','Produit','Modèle')].filter(Boolean).join(' ');
    const cards=[key('Processeur',sys.cpu_name||find('Processeur','Modèle','Nom')),key('Mémoire vive',metrics.physical_memory?bytes(metrics.physical_memory):''),
-    key('Espace libre',disk?bytes(disk.free)+' sur '+bytes(disk.size)+' · '+disk.name:''),key('Carte mère',board),
+    key('Espace libre',disk?bytes(disk.free)+' sur '+bytes(disk.size)+' · '+disk.name:''),key('Carte mère',board||(window.wxEquipment.read()?'':'À lire avec WMI et DMI')),
     key('Modèle',sys.system_productname||h.model),key('Numéro de série',sys.serial_nr),key('Système',sys.os_name||h.os),
     key('Dernier démarrage',metrics.last_bootup_time?date(metrics.last_bootup_time):''),key('Agent WAPT',w.wapt_version||h.version)];
    $('ivMetrics').replaceChildren(...cards);$('ivMetrics').hidden=false
