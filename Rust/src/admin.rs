@@ -1101,9 +1101,11 @@ impl Session {
                     reply["effect"] = json!(effect.key());
                 }
                 if opening && !interrupted {
+                    let sans_demande = crate::http::cause::unsent();
                     explain(&mut reply, &e, sso);
-                    let garde = offre
-                        .and_then(|(server, user)| conserve::offrir(&server, &user, string(&reply["cause"])));
+                    let garde = offre.and_then(|(server, user)| {
+                        conserve::offrir(&server, &user, string(&reply["cause"]), sans_demande)
+                    });
                     if let Some(garde) = garde {
                         reply["kept"] = garde;
                     }
