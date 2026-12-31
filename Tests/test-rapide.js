@@ -114,6 +114,9 @@ const locked=user(1,'Camille Exemple','camille.exemple',{locked:true}),free=user
   await t.type('ping');assert.deepEqual(await t.part('Gestes sur les postes ouverts'),['PC-LAB-0011','PC-LAB-0014','PC-LAB-0013'].map(n=>'Ping continu · '+n));
   await t.type('déverrouiller');assert.match((await t.said()).join(),/^Déverrouiller · tapez un nom à la suite\.$/);
   await t.type('zorglub');assert.deepEqual(await t.part('Chercher plus loin'),['Chercher « zorglub » dans l’annuaire'],'Le dépôt déjà lu ne se relit pas');
+  // Une recherche faite dans l’annuaire se retient, même si rien n’a été ouvert ensuite.
+  await page.keyboard.press('Enter');for(const kind of ['user','group'])await t.answer('find',found(kind,[]));
+  await page.click('#closeSearch');await t.closed();await t.palette();assert.equal((await t.part('Recherches récentes'))[0],'zorglub');
   await page.keyboard.press('Escape');
 
   // Le rideau et la déconnexion effacent tout, y compris la réponse de l’annuaire et le dépôt.

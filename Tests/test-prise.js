@@ -64,7 +64,8 @@ const missing='Compte Windows refusé par l’annuaire. Vérifiez la session et 
   // Le poste appelant rejoint la colonne de droite, marqué, sans remplacer celui du compte.
   assert.match(await t.text('[data-block=lockouts]'),/Verrouillages 2 .*Échecs juste avant 5 dans les cinq minutes Poste appelant PC-LAB-0004/);
   assert.deepEqual(await page.locator('[data-block=host] h3').allTextContents(),['PC-LAB-0001','PC-LAB-0004']);
-  assert.match(await t.text('[data-caller]'),/^PC-LAB-0004 Poste appelant/);
+  // L’état du bandeau est celui qui vient d’être lu, comme dans les cases et la note. Le relevé disait « OK ».
+  assert.match(await t.text('[data-caller]'),/^PC-LAB-0004 Poste appelant \S+ Erreur \S+ Joignable /);
   assert.equal(await page.evaluate(()=>document.querySelector('#main').scrollWidth<=document.querySelector('#main').clientWidth),true);
   await t.shot('Appel-fiche');
   await page.locator('[data-block=lockouts] select').selectOption('7');await t.waiting('lockouts');

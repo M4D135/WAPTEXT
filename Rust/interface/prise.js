@@ -322,6 +322,8 @@
   if(!send('Network',{target:clean(s.host.fqdn)||clean(s.host.name)},{own:true,quiet:true,label:'Réseau · '+label(s.host),
    reply:r=>done(r.ok?{dns:r.data?.DNS,ping:r.data?.Ping,warning:r.data?.Warning}:{error:sentence(r.error).text}),drop:()=>done({error:'Lecture interrompue.'})}))done({error:'Le contrôle n’a pas pu démarrer.'})
  }
+ // L’état qui vient d’être lu passe devant celui du relevé, jusqu’au relevé suivant.
+ const wapt=s=>!s.again&&clean(s.data?.tree?.wapt?.host_status)||s.host.status;
  function drawHosts(){paintHosts();hold()}
  function paintHosts(){
   machines.replaceChildren(heading('h2','Postes'));
@@ -334,7 +336,7 @@
    if(!h){
     block.append(top,el('p','ap-fail','Fiche absente ou en double dans le relevé. Vérifiez le poste avant d’agir.'));machines.append(block);continue
    }
-   top.append(stateNode(h.status,'host'),stateNode(h.reachable,'reach'));
+   top.append(stateNode(wapt(s),'host'),stateNode(h.reachable,'reach'));
    const seen=clean(s.source),origin=[seen,...at(seen?' · ':'',s.stamp)],known=sure(h);
    block.append(top,facts([...s.data?[]:[['Dernier contact',at('',h.contact)]],['Adresse IP',clean(h.ip)],['Site',clean(h.siteName)||clean(h.businessSite||h.site)],...origin.some(Boolean)?[['Compte vu',origin]]:[]]));
    if(s.conflict)block.append(el('p','ap-fail','Les relevés de ce poste ne citent pas tous le même compte.'));
@@ -370,7 +372,7 @@
   shown.filter(s=>s.host).forEach((s,i)=>{
    const w=s.data?.tree?.wapt||{},count=key=>Number.isSafeInteger(w[key])&&w[key]>=0?String(w[key]):'–';
    // Les mêmes valeurs qu’à l’écran : celles de la dernière lecture, sinon celles du relevé.
-   parts.push([['Poste '+(i+1),on('host')?label(s.host):hidden],['État WAPT',state(w.host_status||s.host.status,'host').text],['Connexion',state(s.host.reachable,'reach').text],['Dernier contact',day(w.last_seen_on||s.data?.contact||s.host.contact)],
+   parts.push([['Poste '+(i+1),on('host')?label(s.host):hidden],['État WAPT',state(wapt(s),'host').text],['Connexion',state(s.host.reachable,'reach').text],['Dernier contact',day(w.last_seen_on||s.data?.contact||s.host.contact)],
     ...s.data?[['Erreurs et file lues le',day(s.readAt)],['Erreurs',count('errors_count')],['Tâches en cours',count('running_tasks_count')]]:[['Erreurs et file','non lues']],...s.net&&!s.net.wait&&!s.net.error?[['Ping',clean(s.net.ping)||'–',day(s.net.at)]]:[]])
   });
   return parts.map(p=>p.map(x=>x.join(' · ')).join('\n')).join('\n\n')
