@@ -637,7 +637,7 @@ const suites={
  async position(browser){
   const t=await start(browser,{count:180}),{page}=t;
   await go(page,'Postes');await page.evaluate(()=>wxSource.hosts(()=>{},true));
-  await t.click('#machineNext');
+  await page.selectOption('#machineSize','50');await t.click('#machineNext');
   const place=()=>page.evaluate(()=>[document.querySelector('#machineTable tbody td:nth-child(2) button').textContent,Math.round($('machineTable').parentElement.scrollTop)]);
   assert.equal((await place())[0],host(51));
   await page.evaluate(()=>{$('machineTable').parentElement.scrollTop=300});

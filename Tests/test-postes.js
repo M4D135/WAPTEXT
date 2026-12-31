@@ -58,7 +58,10 @@ const {chromium}=require('playwright');
   assert(await pc.isVisible());
   assert(await ui('Query').isHidden());
   await click('Refresh');assert.deepEqual(await last(),['hosts',true]);
-  assert.equal(await amount(),2000);assert.equal(await rows.count(),50);
+  // Défilement continu : quelques lignes dessinées pour tout le parc, avec la position.
+  assert.equal(await amount(),2000);assert(await rows.count()<60);assert.match((await ui('Position').innerText()).replace(/\s/g,' '),/^1 à \d+ sur 2 000$/);
+  assert(await ui('Next').isHidden());assert.equal(await ui('Table').getAttribute('aria-rowcount'),'2001');
+  await ui('Size').selectOption('50');assert.equal(await rows.count(),50);
   assert(await ui('List').isDisabled());assert(await ui('Windows').isDisabled());
   await page.setViewportSize({width:1366,height:768});
   assert((await ui('Table').boundingBox()).y<355,'Le tableau doit laisser au moins dix lignes visibles à 1366 × 768');
@@ -123,6 +126,9 @@ const {chromium}=require('playwright');
    window.wxPostes.focus(x.hosts.slice(0,2),'Site · AA')
   });
   assert.equal(await ui('Site').inputValue(),'AA');assert.equal(await amount(),2);
+  // Le tri choisi reste après une déconnexion, comme les colonnes.
+  assert.equal(await ui('Table').locator('th[aria-sort]').getAttribute('aria-sort'),'descending');
+  await pc.getByRole('button',{name:'Trier par Poste'}).click();
   assert.match(await rows.nth(1).innerText(),/AA \(BB\)/);
   await page.evaluate(()=>{
    const x=fixture(4);

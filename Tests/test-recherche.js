@@ -159,12 +159,50 @@ for(const value of ['AA','site|double','Windows 10 Pro','[absent]','>30j','-moin
  assert.equal(engine.read(atom).error,'',atom);
  assert.equal(names(atom,[row('PC-01',{site:value}),row('PC-02',{site:value+'x'})]),'1',atom)
 }
-assert.equal(engine.write('site','un "nom"'),'');
+assert.equal(engine.write('site','un "nom"'),'site:"un ""nom"""','un guillemet se double');
+assert.equal(names('site:"un ""nom"""',[row('PC-01',{site:'un "nom"'}),row('PC-02',{site:'un nom'})]),'1');
 assert.equal(engine.write('site','  '),'');
 assert.equal(engine.write('inconnu','AA'),'');
 assert.equal(engine.write('site','AA',true),'-site:AA');
 
+// Un astérisque ou un point d’interrogation hors guillemets prend toute la valeur.
+const masks=[row('P990001VA1',{os:'Windows 10'}),row('P990002VB2',{os:'Windows 11'}),row('X*3',{os:'Win*3'}),row('PC-4',{os:''})];
+for(const [q,expected] of [['P99*VA*','1'],['P99000?V??','12'],['*3','3'],['"X*3"','3'],['P99','12'],['P990001VA1|X*','13'],['-P99*','34'],
+ ['os:win*1','2'],['os:"win*3"','3'],['os:*10','1'],['os:?*','123'],['os:windows','12'],['os:=windows','']])assert.equal(names(q,masks),expected,q);
+assert.equal(one('os:*10*').detail,'contient 10');
+assert.equal(one('os:win*').detail,'commence par win');
+assert.equal(one('os:*10').detail,'finit par 10');
+assert.equal(one('os:w?n*').detail,'de la forme w?n*');
+// Comparer des textes dans l’ordre naturel : 2.6.10 vient après 2.6.2. Une valeur absente n’est ni avant ni après.
+const agents=[row('PC-1',{os:'2.6.2'}),row('PC-2',{os:'2.6.10'}),row('PC-3',{os:'2.7'}),row('PC-4',{os:''})];
+for(const [q,expected] of [['os:<2.6.10','1'],['os:>2.6.2','23'],['os:>=2.6.10','23'],['os:<=2.6.10','12'],['os:=2.7','3'],['-os:<2.7','34']])assert.equal(names(q,agents),expected,q);
+// Un point d’exclamation n’écarte qu’une des valeurs d’un critère.
+assert.equal(names('os:!windows|2.7',[...agents,row('PC-5',{os:'windows'})]),'1234');
+assert.equal(one('site:!AA|BB').detail,'sauf AA ou BB');
+// Une colonne vide pour tout le parc n’a pas été transmise. Personne ne peut y manquer.
+const partial=create({fields:[{key:'os',name:'os',title:'Système',value:r=>fold(r.os),known:()=>false},
+ {key:'boot',name:'demarrage',title:'Démarrage',value:()=>null,missing:()=>'Relevé étendu non lu.',need:'extended'}],words:()=>'',names:()=>[],now:()=>NOW});
+for(const q of ['os:[absent]','os:[present]','-os:[absent]'])assert.match(partial.read(q).error,/On ne peut pas dire à qui elle manque/,q);
+assert.deepEqual(partial.read('demarrage:>30j'),{conditions:[],error:'Relevé étendu non lu.',need:'extended'});
+// Beaucoup de valeurs : même réponse que les mêmes critères séparés.
+const many=Array.from({length:40},(_,i)=>'S'+i),towns=many.map((site,i)=>row('PC-'+i,{site}));
+assert.equal(towns.filter(engine.matcher(engine.read('site:'+many.slice(0,30).join('|')).conditions)).length,30);
+assert.equal(towns.filter(engine.matcher(engine.read('site:!'+many.slice(0,30).join('|!')).conditions)).length,40);
+
+// Les règles d’un filtre de colonne deviennent du texte qui garde le même sens.
+const cells=['Alpha 1','alpha 2','Beta|1','Gamma "x"','Delta*','','[absent]','-moins'].map((os,i)=>row('PC-'+i,{os,site:os}));
+const rules={has:(t,v)=>t.includes(v),not:(t,v)=>!t.includes(v),starts:(t,v)=>t.startsWith(v),ends:(t,v)=>t.endsWith(v),eq:(t,v)=>t===v,ne:(t,v)=>t!==v,empty:t=>!t,filled:t=>!!t};
+for(const key of ['os','site'])for(const [op,test] of Object.entries(rules))for(const value of op==='empty'||op==='filled'?['']:['alpha','1','beta|1','"x"','*','[absent]','-moins','alpha 1']){
+ const text=engine.compose(key,[{op,value}]);
+ assert.equal(names(text,cells),cells.filter(r=>test(fold(r.os),value)).map(r=>r.name.slice(-1)).join(''),key+' '+op+' '+value+' → '+text)
+}
+assert.equal(names(engine.compose('os',[{op:'starts',value:'alpha'},{op:'not',value:'2'}]),cells),'0');
+assert.equal(names(engine.compose('os',[{op:'has',value:'beta'},{op:'not',value:'alpha'}],'or'),cells),'234567');
+assert.equal(engine.compose('os',[]),'');
+
 // Ce que chaque critère garde seul, et ce qui reviendrait sans lui.
+const both=engine.sift(rows,engine.read('statut:erreur site:AA').conditions);
+assert.deepEqual([both.items.map(r=>r.name),both.effects],[['PC-01','PC-06'],[{alone:2,without:2},{alone:2,without:2}]]);
 const chosen=engine.read('statut:erreur site:AA os:entreprise').conditions;
 assert.deepEqual(engine.effects(rows,chosen),[{alone:2,without:1},{alone:2,without:1},{alone:1,without:2}]);
 assert.deepEqual(engine.effects(rows,engine.read('site:BB statut:erreur').conditions),[{alone:1,without:2},{alone:2,without:1}]);

@@ -82,7 +82,7 @@ function bridge(){
    assert.equal(await count('#machineSelected'),0);
    assert.deepEqual(await page.evaluate(()=>wxAdmin.targets()),[]);
    assert.equal(await page.inputValue('#target'),'');
-   assert.equal(await page.locator('#machineTable tbody tr').count(),Math.min(n,50))
+   assert.equal(await page.getAttribute('#machineTable','aria-rowcount'),String(n+1))
   };
   await page.goto(url);await page.waitForFunction(()=>window.calls.includes('probe'));await ready();
   assert(await page.isVisible('#serverDesk > #qualityDesk:first-child'));

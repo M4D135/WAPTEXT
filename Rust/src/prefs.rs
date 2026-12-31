@@ -3,6 +3,7 @@
 //! Une préférence de graphique n’embarque jamais de résultats de rapport.
 mod supervision;
 mod tables;
+mod vues;
 use serde_json::{json, Value};
 pub(crate) use supervision::{
     check_supervision, export_supervision, save_supervision, supervision,
@@ -569,6 +570,7 @@ fn decode(entry: Entry, text: Option<String>) -> Result<Vec<Value>, String> {
     let value: Value = serde_json::from_str(&text).map_err(|_| CORRUPT)?;
     match entry {
         Entry::Pins => pin_list(&value["pins"], None).map_err(|_| CORRUPT.into()),
+        Entry::Views if vues::inherited(&value) => Ok(crate::master::views()),
         Entry::Views => view_list(&value["views"]),
         #[cfg(any(windows, test))]
         Entry::Generator | Entry::Keep => Err(CORRUPT.into()),
@@ -825,6 +827,7 @@ pub fn init() -> Value {
             "pins": [],
             "portablePins": portable_pins(),
             "views": crate::master::views(),
+            "hostViews": vues::load(),
             "style": crate::master::appearance(),
             "portableSave": true,
         });
@@ -834,7 +837,7 @@ pub fn init() -> Value {
             .and_then(|s| decode(entry, s))
             .unwrap_or_default()
     };
-    json!({"pins":read(Entry::Pins),"portablePins":portable_pins(),"views":read(Entry::Views),"style":appearance(),"portableSave":false})
+    json!({"pins":read(Entry::Pins),"portablePins":portable_pins(),"views":read(Entry::Views),"hostViews":vues::load(),"style":appearance(),"portableSave":false})
 }
 
 pub fn save_pins(v: &Value, identity_value: &Value) -> Data {
@@ -880,6 +883,9 @@ pub fn save_pins(v: &Value, identity_value: &Value) -> Data {
 }
 
 pub fn save_views(v: &Value) -> Data {
+    if let Some(change) = v.get("postes") {
+        return vues::save(change);
+    }
     let views = view_list(&v["views"])?;
     if crate::master::portable_for_save()? {
         if !views.iter().all(crate::settings::is_portable_view) {
@@ -894,7 +900,8 @@ pub fn save_views(v: &Value) -> Data {
         }));
     }
     let _guard = storage::lock(Entry::Views)?;
-    storage::write(Entry::Views, &json!({"views":views}).to_string())?;
+    let text = vues::beside(storage::read(Entry::Views)?.as_deref(), &json!(views));
+    storage::write(Entry::Views, &text.to_string())?;
     Ok(json!({"views":views,"message":"Filtres enregistrés dans le profil Windows."}))
 }
 
@@ -1056,7 +1063,7 @@ pub(crate) fn replace_display(
         changes.push((0, checked["style"].to_string()))
     }
     if fresh["views"] != checked["views"] {
-        changes.push((1, json!({"views":checked["views"]}).to_string()))
+        changes.push((1, vues::beside(Some(&old[1]), &checked["views"]).to_string()))
     }
     if fresh["pins"] != checked["pins"] {
         let pair = identity(owner.ok_or(INVALID_PROFILE)?)?;

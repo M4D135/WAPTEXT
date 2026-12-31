@@ -36,6 +36,7 @@ function bridge(){
      uuid:'00000000-0000-4000-8000-'+String(revision*10000+i).padStart(12,'0')}))})
    }
    if(k==='ApiLogout')return send({});
+   if(k==='SaveStyle')return send({style:q.style});
    if(k==='Waves'){
     const {revision,indices,pilot,size}=q;
     if(revision!==b.revision||indices.length!==3000||indices.some((v,i)=>i!==v)||pilot!==5||size!==50||q.mode!=='order')
@@ -57,7 +58,7 @@ async function runCycle(i){
  const check=(v,what)=>{if(!v)throw Error('Cycle '+i+' · '+what+' · '+JSON.stringify([b.counts,b.events,b.issues]))};
  const click=id=>{const el=$(id);check(el&&!el.disabled&&el.getClientRects().length,id+' inaccessible');el.click()};
  const count=id=>+$(id).dataset.count;
- const rows=()=>document.querySelectorAll('#machineTable tbody tr');
+ const rows=()=>document.querySelectorAll('#machineTable tbody tr.cx-host');
  const first=()=>rows()[0]?.querySelector('button').textContent.trim();
  const now=()=>performance.now(),round=n=>+n.toFixed(2);
  const frame=()=>new Promise(resolve=>requestAnimationFrame(resolve));
@@ -80,7 +81,8 @@ async function runCycle(i){
   const ids=new Set(wxSource.current().hosts.map(h=>h.uuid));
   check(ids.size===3000&&ids.has('00000000-0000-4000-8000-'+String(revision*10000).padStart(12,'0')),'doublon ou réponse périmée')
  }
- if(!i){await login(1);return metrics}
+ // Mêmes conditions qu’aux mesures publiées : des pages de cinquante lignes, pas le défilement continu.
+ if(!i){const size=$('machineSize');size.value='50';size.dispatchEvent(new Event('change'));await login(1);return metrics}
  check(wxSource.current().revision===i,'révision de début');
  const filter=$('machineQuery');
  await measure('filtre',()=>{filter.value='poste:PC-01';filter.dispatchEvent(new Event('input',{bubbles:true}))},

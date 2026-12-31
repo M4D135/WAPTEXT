@@ -46,6 +46,7 @@ function bridge(){
    await fixture(n);await amount('Count',n);await amount('Selected',0);
    if(!n){assert(await id('All').isDisabled());continue}
    await click('All');await amount('Selected',n);
+   if(n===1)await id('Size').selectOption('50');
    await id('Page').fill(String(Math.ceil(n/50)));await id('Page').press('Enter');
    assert.equal(await id('Table').locator('tbody tr').count(),n%50||50);
    assert.equal(await page.evaluate(()=>wxPostes.batchInfo().indices.length),n)
@@ -129,7 +130,7 @@ function bridge(){
   assert(await page.isVisible('#Lots'));assert.equal(await id('Site').inputValue(),'AB');
   assert.deepEqual(await page.evaluate(()=>wxPostes.batchInfo()),before);
   await disable();assert.equal(await transfer(true),true);await amount('Selected',3);
-  assert.deepEqual(await page.evaluate(()=>calls),['Init']);assert.deepEqual(errors,[]);
+  assert.deepEqual(await page.evaluate(()=>calls.filter(c=>c!=='SaveStyle')),['Init']);assert.deepEqual(errors,[]);
   console.log('Lots et vagues · 10 effectifs de 0 à 10 000, périmètres, annulations, navigation, 5 largeurs et deux thèmes.')
  }finally{await browser.close()}
 })().catch(err=>{console.error(err);process.exit(1)});
