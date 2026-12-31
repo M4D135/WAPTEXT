@@ -178,7 +178,7 @@ const suites={
   await t.shot('fraicheur-conflit');
 
   // Continuer garde ces tableaux ici, le rappelle partout et n’envoie plus rien tout seul.
-  await t.click('#svMine');
+  await t.click('#svMine');await page.waitForSelector('#sv-apart',{state:'visible'});
   assert.deepEqual(await title(),['Suivi fictif','Second']);assert.equal(await chosen(),'Second');assert(await page.isVisible('#sv-apart'));
   assert.equal(await t.text('#wxUnsaved'),'Modification non enregistrée');
   await page.selectOption('#sv-board','b1');await page.waitForFunction(()=>$('sv-board').value==='b1');

@@ -694,13 +694,6 @@
    const group=filtered.filter(r=>selected.has(r));
    return snapshot&&group.length===selected.size?group.map(r=>r.host):[]
   },
-  // Coche ces fiches du relevé affiché, à la demande de l’utilisateur. Rend le nombre de cases ajoutées.
-  recheck(hosts){
-   if(!snapshot||!Array.isArray(hosts)||locked())return 0;
-   const wanted=new Set(hosts),list=rows.filter(r=>r.name&&wanted.has(r.host)&&!selected.has(r));
-   if(list.length)modify(()=>{for(const r of list)selected.add(r)});
-   return list.length
-  },
   focusUuid(data,reason){
    if(data!==snapshot||!snapshot||!Object.hasOwn(window.wxUuid.labels,reason))return false;
    const targets=window.wxUuid.audit(data)[reason];

@@ -89,7 +89,8 @@
   const lost=!!stale&&!stale.open;
   server.write(lost?'Session fermée':who||DASH,[stale?.reason,who||'Aucune session WAPT','Gérer la connexion'].filter(Boolean).join(' · '));
   const at=wxFormat.instant(data?.stamp)?.time??NaN;
-  old.hidden=!(Date.now()-at>=window.wxFraicheur.limits.parc);
+  // Un relevé périmé ou hors session le dit déjà en toutes lettres.
+  old.hidden=!!stale||!(Date.now()-at>=window.wxFraicheur.limits.parc);
   taken.write((Number.isNaN(at)?DASH:wxFormat.age(Math.min(at,Date.now())))+(!stale||!data?'':lost?' · hors session':' · périmé'),
    !data?'Aucun relevé du parc':'Relevé du parc · '+(Number.isNaN(at)?clean(data.stamp)||'heure inconnue':wxFormat.date(data.stamp,{relative:false})+' · '+wxFormat.title(data.stamp)));
   const known=Number.isInteger(checked);

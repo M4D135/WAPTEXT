@@ -707,7 +707,8 @@ const suites={
    ['Studio',{module:'Annuaire',form:{op:'search'}},'annuaire'],['Studio',{module:'Pack',form:{op:'open'}},''],['Studio',{module:'Annuaire',form:{op:'adReport'}},''],
    ['RefreshAdMetrics',{},'annuaire'],['Ping',{},'poste'],['Restart',{},''],['Rename',{},''],['Admin',{},''],['UseAccount',{},'']])assert.equal(await lane(action,params),name,action+' '+JSON.stringify(params));
   // locked() garde les gestes. wxBusy() compte aussi les lectures et les gèlerait toutes.
-  for(const file of fs.readdirSync(path.join(root,'interface')).filter(f=>f.endsWith('.js')))
+  // L’annonce vocale est la seule exception : elle attend la fin des lectures et ne garde aucun geste.
+  for(const file of fs.readdirSync(path.join(root,'interface')).filter(f=>f.endsWith('.js')&&f!=='clavier.js'))
    assert.doesNotMatch(fs.readFileSync(path.join(root,'interface',file),'utf8'),/wxBusy/,file);
   await t.end()
  }
