@@ -25,6 +25,10 @@
   passwordChange:'Changement du mot de passe',passwordReset:'Réinitialisation du mot de passe*',
   Move:'Déplacement du poste',Rename:'Renommage',Restart:'Redémarrage',
   StartService:'Démarrage du service',RestartService:'Redémarrage du service',
+  ChangeService:'Changement du service',DropPrintJob:'Suppression du travail*',
+  SessionMessage:'Envoi du message',CloseSession:'Fermeture de la session*',
+  PlanRestart:'Annonce du redémarrage*',CancelRestart:'Annulation du redémarrage*',
+  RefreshPolicies:'Actualisation des stratégies*',SeriesRestart:'Relance en série*',
   DeployConfirm:'Envoi',PermissionsApply:'Modification des droits*',ImagingConfirm:'Demande WADS*'
  };
  // Les autres demandes n’ont pas d’état. « Non terminé » reste vrai dans tous
@@ -34,7 +38,11 @@
   Laps:'Lecture du compte géré non terminée',FindOU:'Recherche de la destination non terminée',FindName:'Vérification du nom non terminée',
   Names:'Chargement des sites non terminé',Service:'Lecture du service non terminée',Cache:'Analyse du cache non terminée',
   Journaux:'Lecture des journaux non terminée',Fleet:'Bilan des postes non terminé',LiveHardware:'Lecture du matériel non terminée',
-  DirectoryCard:'Lecture de la fiche non terminée',DirectoryAccount:'Lecture de l’annuaire non terminée',TestAccount:'Vérification du compte non terminée',
+  DirectoryCard:'Lecture de la fiche non terminée',DirectoryAccount:'Lecture de l’annuaire non terminée',Services:'Lecture des services non terminée',
+  PrintJobs:'Lecture de la file d’impression non terminée',Sessions:'Lecture des sessions non terminée',
+  Trust:'Lecture de l’approbation non terminée',Admins:'Lecture des administrateurs non terminée',
+  Policies:'Lecture des stratégies non terminée',Crashes:'Lecture des événements non terminée',LastStart:'Lecture du dernier démarrage non terminée',
+  SeriesStates:'Lecture des postes non terminée',SeriesSessions:'Lecture des sessions non terminée',TestAccount:'Vérification du compte non terminée',
   RefreshAdMetrics:'Relevé de l’annuaire non terminé',SupervisionDemo:'Chargement de la démonstration non terminé',
   Capabilities:'Contrôle du client WAPT non terminé',Deploy:'Contrôle avant envoi non terminé',CampaignPrepare:'Contrôle avant envoi non terminé',
   CampaignPreview:'Simulation de la campagne non terminée',PermissionsList:'Lecture des droits non terminée',
@@ -130,7 +138,8 @@
  const asked=new Map();
  let last=null,shown=null,expired=false,job=null,clock=0;
  function sent(action,params={}){
-  const request={...describe(action,params),rid:params.rid};
+  // Une série, l’annuaire et l’administration nomment eux-mêmes ce qu’ils visent. Le poste choisi en haut n’y est peut-être pas.
+  const request={...describe(action,params),target:params.targets||['Studio','Admin'].includes(action)?'':clean(params.target),uuids:params.uuids,rid:params.rid};
   last=null;asked.set(params.rid||action,request);
   if(locked()){expired=false;start(request)}
  }
@@ -142,6 +151,8 @@
   const key=response.rid??[...asked].find(([,r])=>r.action===action)?.[0],request=asked.get(key);
   if(!request)return;
   asked.delete(key);
+  // Un envoi WAPT nomme ses postes dans sa réponse, une demande WADS dans la sienne. Une série les annonce elle-même.
+  if(request.name&&(request.target||request.uuids||request.key==='DeployConfirm')&&response.effect!=='none')window.dispatchEvent(new CustomEvent('wxWritten',{detail:{...request,ok:response.ok,effect:clean(response.effect),said:clean(response.ok?response.data?.message:response.error),data:response.data}}));
   // Une lecture en tâche de fond peut finir pendant une écriture ou sa question. Elle n’en ferme aucune.
   if(job&&(response.rid==null?job.action===action:job.rid===response.rid)){
    stop();

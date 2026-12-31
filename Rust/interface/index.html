@@ -861,8 +861,8 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
   </section>
   <section class="page" id="Reboot" hidden>
    <div class="card">
-    <div class="title-row"><span class="icon-box red"><i data-i="power"></i></span><div><h2>Redémarrer le poste</h2><span class="small" id="rebootTarget"></span></div></div>
-    <div class="note warning"><i data-i="alert"></i>Les applications seront fermées de force. Prévenez l’utilisateur pour qu’il enregistre son travail.</div>
+    <div class="title-row"><span class="icon-box red"><i data-i="power"></i></span><div><h2>Redémarrer tout de suite</h2><span class="small" id="rebootTarget"></span></div></div>
+    <div class="note warning"><i data-i="alert"></i>Ce redémarrage part aussitôt, ferme les applications de force et ne s’annule pas. Prévenez la personne pour qu’elle enregistre son travail.</div>
     <label class="check"><input type="checkbox" id="follow">Suivre la coupure et le retour du réseau</label>
     <p id="followHelp" hidden>Deux pertes puis deux réponses consécutives sont attendues. Le suivi se termine au plus tard après 2 min pour la coupure puis 7 min pour le retour.</p>
     <div class="actions"><button class="danger" id="restart" data-pc><i data-i="power"></i>Redémarrer…</button><button class="outline" id="checkBoot" data-pc><i data-i="history"></i>Dernier démarrage connu de WAPT</button></div>
@@ -1077,7 +1077,7 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
   <div id="confirmFacts" class="wx-facts" hidden></div>
   <div id="confirmImpact" class="note warning"></div>
   <label id="confirmGroup" class="field" hidden>
-   <span>Recopiez exactement la valeur affichée <code id="confirmGroupId"></code></span>
+   <span><span id="confirmGroupText">Recopiez exactement la valeur affichée</span> <code id="confirmGroupId"></code></span>
    <input type="text" id="confirmGroupInput" autocomplete="off" autocapitalize="off" spellcheck="false">
   </label>
   <label id="confirmCheck" class="check"><input id="confirmReviewed" type="checkbox" autocomplete="off">J’ai vérifié la cible et les conséquences de cette opération.</label>
@@ -1221,7 +1221,7 @@ const pages={
  Inventaire:['Poste Windows','Inventaire','inventory','Données transmises par l’agent au serveur WAPT, consultables même hors ligne.'],
  Ping:['Poste Windows','Ping continu','wave','Les 80 dernières mesures restent visibles pendant le test.'],
  Partage:['Poste Windows','Partage C$','folder','Accédez au disque système avec le compte actif.'],
- Reboot:['Poste Windows','Redémarrage','power','Choisissez un envoi simple ou un redémarrage avec suivi réseau.'],
+ Reboot:['Poste Windows','Redémarrage','power','Prévenez la personne avec un délai, ou redémarrez tout de suite.'],
  Service:['Agent WAPT','Service WAPT','settings','Consultez et pilotez le service de l’agent sur le poste sélectionné.'],
  Cache:['Agent WAPT','Cache des paquets','box','Contrôlez le volume, le nombre de paquets et les fichiers récents.'],
  Journaux:['Agent WAPT','Journaux','logs','Consultez les derniers fichiers de l’agent ou les rapports d’installation.'],
@@ -1277,7 +1277,7 @@ const adChanges=new Set([...typedDirectoryActions,'accountEnable','accountUnlock
 // page tient la même liste pour savoir ce qui peut rester utilisable.
 const lanes={
  wapt:'hosts catalog package host inventory tracking tasks reports report equipment agentUsers server software updates notes'.split(' '),
- poste:'Network Ping Fleet Service Cache Journaux Diagnostic LiveHardware DirectoryCard DirectoryAccount KeptFleet'.split(' '),
+ poste:'Network Ping Fleet Service Cache Journaux Diagnostic LiveHardware DirectoryCard DirectoryAccount KeptFleet Services PrintJobs Sessions Trust Admins Policies Crashes LastStart SeriesStates SeriesSessions'.split(' '),
  annuaire:{
   actions:['RefreshAdMetrics'],confirmations:[...adChanges],
   // Ces commandes ouvrent une boîte de fichiers ou l’Explorateur devant la fenêtre.
@@ -1297,13 +1297,17 @@ const readNames={
  server:'Serveur WAPT',software:'Logiciels',updates:'Windows Update',notes:'Notes et rappels',Studio:'Annuaire',RefreshAdMetrics:'Indicateurs de l’annuaire',
  Network:'Réseau',Ping:'Ping',Fleet:'Bilan Windows',Service:'Service WAPT',Cache:'Cache des paquets',Journaux:'Journaux',
  Diagnostic:'Diagnostic',LiveHardware:'Inventaire en direct',DirectoryCard:'Fiche Active Directory',DirectoryAccount:'Compte de l’annuaire',
+ Services:'Services Windows',PrintJobs:'File d’impression',Sessions:'Sessions ouvertes',Trust:'Approbation du domaine',Admins:'Administrateurs locaux',
+ Policies:'Stratégies appliquées',Crashes:'Événements du poste',LastStart:'Dernier démarrage',SeriesStates:'Services de la série',SeriesSessions:'Sessions de la série',
  KeptFleet:'Relevé gardé la veille'
 };
+// Ces lectures portent sur plusieurs postes. Changer de poste ne les périme pas.
+const severalHosts=action=>action==='Fleet'||action.startsWith('Series');
 // Un UUID ou un numéro de rapport ne dit rien au technicien. Montrer le nom connu.
 function readLabel(action,params,lane){
  const name=readNames[action==='Api'?params.op:action]||'Lecture',id=str(params.arg);
  let of='';
- if(lane==='poste')of=action==='Fleet'?'':str(params.target)||pc();
+ if(lane==='poste')of=severalHosts(action)?'':str(params.target)||pc();
  else if(params.op==='package')of=id;
  else if(params.op==='report')of=str(arr(window.wxReports?.list?.()).find(r=>str(r.id)===id)?.name);
  else if(lane==='wapt'&&id){const h=window.wxSource?.current?.()?.hosts?.find(h=>h.uuid===id);of=str(h?.name||h?.fqdn)}
@@ -1320,6 +1324,8 @@ function requestFor(action,rid){
 // La vue qu’une lecture va remplir attend son résultat, tant que sa cible est la
 // bonne. Le menu, l’en-tête, les autres vues et la barre d’état restent utilisables.
 function filled(read){
+ // `holds` : la zone qui attend cette lecture, sans lien avec la vue ouverte ni le poste choisi.
+ if(read.context.holds)return read.context.holds;
  if(read.lane==='annuaire')return $('Annuaire').querySelector('[data-studio]');
  // Le bilan Windows est un onglet du tableau de bord. Le parc se consulte à côté.
  if(read.action==='Fleet')return $('desktopChecks');
@@ -1400,6 +1406,8 @@ const prompts={
  Restart:'Demande de redémarrage…',FindOU:'Recherche de la destination…',Move:'Vérification et déplacement…',Names:'Chargement des sites et services…',
  FindName:'Vérification du nom…',Rename:'Vérification et renommage…',Service:'Lecture du service…',
  Cache:'Analyse du cache…',Journaux:'Lecture des journaux…',Fleet:'Bilan des postes en cours…',Convert:'Préparation du filtre…',
+ ChangeService:'Demande au service…',DropPrintJob:'Suppression du travail…',SessionMessage:'Envoi du message…',CloseSession:'Fermeture de la session…',
+ PlanRestart:'Annonce du redémarrage…',CancelRestart:'Annulation du redémarrage…',RefreshPolicies:'Demande de traitement des stratégies…',SeriesRestart:'Relance en série…',
  TestAccount:'Vérification du compte…',SaveAccount:'Validation du profil…',SessionAccount:'Ouverture de la session…'
 };
 function notice(message='Prêt.',kind='info',action){
@@ -1468,7 +1476,7 @@ function sync(){
  $('main').setAttribute('aria-busy',String(busy));
  const local=window.wxSource?.isLocal?.();
  all('[data-pc]').forEach(n=>{
-  const remote=local&&n.matches('#restart,#findName,[data-job="StartService"],[data-job="RestartService"],[data-job="Laps"],[data-job="FindOU"]');
+  const remote=local&&n.matches('#restart,#planRestart,#planCancel,#findName,[data-job="StartService"],[data-job="RestartService"],[data-job="Laps"],[data-job="FindOU"]');
   n.disabled=!pc()||remote;
   if(remote)n.title='Cette commande est réservée à un poste distant.';
   else if(n.title==='Cette commande est réservée à un poste distant.')n.removeAttribute('title')
@@ -1547,15 +1555,15 @@ function send(action,params={},context={}){
  // exceptions, un résultat pas encore vu et une lecture WAPT, qui ne change rien à l’écran.
  if(action!=='Copy'&&lane!=='wapt')for(const n of all('#Annuaire [data-studio]:not([data-unseen]) .ad-read-result'))n.remove();
  if(lane){
-  reads.set(rid,Object.assign(request,{label:context.label||readLabel(action,params,lane),since:Date.now(),progress:null,canStop:true,
-   bound:lane==='poste'&&action!=='Fleet'&&!context.own?pc():''}));
+   reads.set(rid,Object.assign(request,{label:context.label||readLabel(action,params,lane),since:Date.now(),progress:null,canStop:true,
+    bound:lane==='poste'&&!severalHosts(action)&&!context.holds&&!context.own?pc():''}));
   readsChanged()
  }else{
   deletingGroup=action==='Studio'&&params.module==='Annuaire'&&params.form?.op==='groupDelete';
-  typedDecision=deletingGroup||(action==='Studio'&&params.module==='Annuaire'&&typedDirectoryActions.has(params.form?.op));
+  typedDecision=deletingGroup||action==='SeriesRestart'||(action==='Studio'&&params.module==='Annuaire'&&typedDirectoryActions.has(params.form?.op));
   pending=action;exclusive=request;sync()
  }
- window.wxMessages?.sent(action,{...params,rid});
+ window.wxMessages?.sent(action,{target:pc(),...params,rid});
  if(!context.quiet)notice(context.prompt||prompts[action]||'Opération en cours…','busy');
  try{bridge.postMessage({action,target:pc(),...params,rid});return true}
  catch{
@@ -1579,6 +1587,7 @@ function confirmBox(title,description,label,run,danger=true,challenge='',native=
  hide('confirmImpact',!danger||described);hide('confirmCheck',!danger);
  const field=$('confirmGroupInput'),review=$('confirmReviewed');
  hide('confirmGroup',!challenge);set('confirmGroupId',challenge);
+ set('confirmGroupText',pending==='SeriesRestart'?'Recopiez le nombre de postes':'Recopiez exactement la valeur affichée');
  field.value='';field.disabled=!challenge;review.checked=false;
  const ready=()=>(!danger||review.checked)&&(!challenge||field.value===challenge);
  const update=()=>{$('approve').disabled=!ready()};
@@ -2960,7 +2969,7 @@ function progress(data,rid){
  if(read){
   read.progress={status:str(data.status),stats:str(data.stats),done:data.done,total:data.total,waiting:data.waiting===true};
   read.canStop=data.canStop!==false;
-  if(!read.bound||read.bound===pc())advance(read.action,data);
+  if(!read.bound||read.bound===pc()){advance(read.action,data);read.context.progress?.(data)}
   // Le pied de page suit la dernière lecture lancée, sans recouvrir un résultat ni une erreur.
   if(!pending&&read===[...reads.values()].at(-1)&&$('footer').dataset.kind==='busy'&&!read.stopping&&data.status)notice(data.status,'busy');
   readsChanged();return
@@ -2970,7 +2979,7 @@ function progress(data,rid){
  if(pending==='Admin')window.dispatchEvent(new CustomEvent('wxAdminProgress',{detail:data}));
  notice(data.status||prompts[pending],'busy');
  hide('stop',!data.canStop);
- advance(pending,data)
+ advance(pending,data);exclusive?.context.progress?.(data)
 }
 
 function receive(event){
@@ -3079,8 +3088,8 @@ function deliver(action,response,data,asked){
     set('dns',data.DNS);set('latency',data.Ping);hide('netWarning',!data.Warning);set('netWarning',data.Warning);
     if(data.Warning)notice(data.Warning,'warn');break;
 
-   case 'Service':set('serviceState',data.state);set('serviceMode',data.mode);set('servicePath',data.path);break;
-   case 'StartService':case 'RestartService':set('serviceState','À actualiser');break;
+   case 'Service':set('serviceState',data.state);set('serviceMode',data.mode);set('servicePath',data.path);window.wxPoste?.agent.service(action,data);break;
+   case 'StartService':case 'RestartService':set('serviceState','À actualiser');window.wxPoste?.agent.service(action,data);break;
    case 'Cache':folderInfo('cache',data);break;
    case 'Journaux':folderInfo('logs',data);break;
    case 'Fleet':

@@ -429,7 +429,8 @@ fn update_row(r: &Value) -> Value {
         .into();
     }
     let title = pick(r, &["title", "Title", "name", "update_title"]);
-    json!({"name":if title.is_empty(){&kb}else{&title},"version":kb,"status":status})
+    let date = pick(r, &["local_status_install_date", "install_date"]);
+    json!({"name":if title.is_empty(){&kb}else{&title},"version":kb,"status":status,"date":date})
 }
 
 pub(crate) fn grouped(n: usize) -> String {
@@ -1588,11 +1589,11 @@ mod tests {
         assert_eq!(h["ip"], "192.0.2.1");
         assert!(!h.to_string().contains(SECRET));
         let update = update_row(
-            &json!({"kbids":["123"],"local_status_status":"OK","local_status_history":SECRET}),
+            &json!({"kbids":["123"],"local_status_status":"OK","local_status_install_date":"2026-11-12T03:12:00","local_status_history":SECRET}),
         );
         assert_eq!(
             update,
-            json!({"name":"KB123","version":"KB123","status":"OK"})
+            json!({"name":"KB123","version":"KB123","status":"OK","date":"2026-11-12T03:12:00"})
         );
         let update = update_row(&json!({"kbids":["345"],"local_status_installed":false}));
         assert_eq!(update["status"], "Non installée");
@@ -1634,7 +1635,7 @@ mod tests {
                 "updates",
                 "wsusupdates",
                 json!([{"KBArticleIDs":[1,"KB2"],"IsInstalled":true},{"Title":"Correctif","kb":3,"installed":false},{"kb":"4"}]),
-                json!([{"name":"KB1, KB2","version":"KB1, KB2","status":"Installée"},{"name":"Correctif","version":"KB3","status":"Non installée"},{"name":"KB4","version":"KB4","status":""}]),
+                json!([{"name":"KB1, KB2","version":"KB1, KB2","status":"Installée","date":""},{"name":"Correctif","version":"KB3","status":"Non installée","date":""},{"name":"KB4","version":"KB4","status":"","date":""}]),
             ),
         ] {
             let output = q

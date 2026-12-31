@@ -32,7 +32,7 @@
  root.append(head);
 
  function add({id,title,icon:img='tools',help='',feature=[],label='Lire',action,params,draw,done,reads=true,controls=[],
-  gesture,group='Contrôler et intervenir',words=[],danger=false,menu=false,shown,reason}={}){
+  gesture,group='Contrôler et intervenir',words=[],danger=false,menu=false,shown,reason,several}={}){
   const features=['Toolbox',...[].concat(feature)];
   if(!text(id)||!text(title)||!text(help)||typeof draw!=='function'||panels.some(p=>p.id===id))throw new Error('Panneau refusé · '+id);
   const body=el('div','pn-body stack'),note=el('div','note warning'),when=el('small'),card=el('section','card stack pn'),bar=el('div','actions'),top=el('div','between'),h=el('h2','',title);
@@ -41,7 +41,7 @@
   card.id='pn-'+id;h.id=card.id+'-titre';card.setAttribute('aria-labelledby',h.id);h.tabIndex=-1;note.hidden=true;note.setAttribute('role','status');
   top.append(h,when);bar.append(...(again?[again]:[]),...controls);card.append(top,el('p','',help),bar,note,body);card.hidden=true;
   grid.append(tab);root.append(card);
-  const p={id,features,card,tab,body,heading:h,data:null,host:'',at:0,read,put,act,clear,warn};
+  const p={id,features,card,tab,body,heading:h,data:null,host:'',at:0,read,put,act,clear,warn,several};
   let before=false;
   function stamp(){wxFormat.sentence(when,...(p.at?[['Lu le ',wxFormat.dateNode(p.at)],before&&'avant votre dernière action']:[reads&&'Pas encore lu']))}
   function warn(why=''){note.textContent=why;note.hidden=!why}
@@ -75,7 +75,7 @@
    }})
   }
   panels.push(p);clear();
-  window.wxGestes.add('host',id,{title:gesture||title,icon:img,group,words,feature:features,danger,menu,
+  window.wxGestes.add('host',id,{title:gesture||title,icon:img,group,words,feature:features,danger,effect:danger?'danger':'read',menu,
    ...(shown?{shown}:{}),...(reason?{reason}:{}),run:host=>open(id,host)});
   refresh();return p
  }
@@ -85,7 +85,8 @@
   const p=panels.find(q=>q.id===id);
   if(!p||locked())return false;
   if(!usable(p)){window.wxFeatures?.deny?.();return false}
-  if(host&&!window.wxSource?.selectTarget(host))return false;
+  // `several` : le panneau prend la sélection de Postes. Le poste choisi en haut n’y change rien.
+  if(p.several)p.several();else if(host&&!window.wxSource?.selectTarget(host))return false;
   show('Toolbox');$('at-poste-tab').click();reveal(p);
   if(!p.data)p.read();
   p.heading.focus({preventScroll:true});p.card.scrollIntoView({block:'nearest'});return true
@@ -136,6 +137,6 @@
   if(reason){b.disabled=true;b.title=b.dataset.why=reason}
   return b
  }
- window.wxPanneau=Object.freeze({add,open,deck,settle(f){settled=f;refresh()},facts,list,write,root,panels:()=>panels.map(p=>p.id)});
+ window.wxPanneau=Object.freeze({add,open,deck,settle(f){settled=f;refresh()},facts,list,write,root,panels:()=>panels.filter(usable).map(p=>p.id)});
  moved()
 })();

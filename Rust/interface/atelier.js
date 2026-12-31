@@ -125,6 +125,7 @@
   const root=box('card',box('between',heading,buttons),pre,error);
   root.hidden=true;pre.tabIndex=0;panel.append(root);
   return {
+   root,
    clear(){root.hidden=true;pre.textContent='';note(error)},
    show(label,text,reason){heading.textContent=label;pre.textContent=text;pre.hidden=buttons.hidden=!text;
     note(error,reason,true);root.hidden=false;pre.scrollTop=0},
@@ -145,7 +146,15 @@
  diag.append(box('card tint',box('between',box('fill',node('h2','','Relevés du serveur WAPT'),node('p','','Matériel, logiciels, disques, profils et groupes collectés par l’agent.')),btn('Inventaire WAPT','gradient',()=>show('Inventaire'),'inventory'))));
  diag.append(box('card',box('between',node('h2','','Diagnostic Windows en direct'),chip),
   node('p','','Ces contrôles complémentaires interrogent le poste en WMI uniquement à votre demande. Ils nécessitent les droits Windows correspondants.'),grid));
- const diagnostic=output(diag);
+ // Après un diagnostic, le geste utile s’ouvre dans son panneau, qui relit le poste.
+ const FOLLOW={Impression:['Voir les travaux…','impressions','logs'],WindowsUpdate:['Relancer un service…','services','settings']};
+ const diagnostic=output(diag),follow=box('actions');
+ diagnostic.root.append(follow);
+ function offer(kind){
+  const [title,id,icon]=FOLLOW[kind]||[];
+  follow.replaceChildren();
+  if(id){const b=btn(title,'soft',()=>window.wxPanneau.open(id),icon);b.dataset.suite=id;follow.append(b)}
+ }
  let previous='';
  function refresh(){
   const name=target.value.trim();
@@ -166,7 +175,7 @@
    if(!window.send('Diagnostic',{target:pc,kind},{prompt:label+'…',drop:()=>press(before),reply(r,asked){
     const data=r.data||{},text=r.ok&&typeof data.text==='string'?data.text:'';
     const message=r.ok?data.message||(text?'Compte rendu disponible.':'Aucun résultat disponible.'):r.error||'Opération interrompue.';
-    if(text)diagnostic.show(label,text,'');
+    if(text){diagnostic.show(label,text,'');offer(kind)}
     else{press(before);diagnostic.fail(label,message)}
     notice(message,text?'ok':r.ok||asked.stopping?'warn':'error')
    }}))return;
@@ -176,6 +185,12 @@
  }
  target.addEventListener('input',refresh);
  window.addEventListener('wxCredentialsChanged',()=>{previous=null;refresh()});
+ // Ouvre l’onglet et lance un contrôle de la liste sur le poste choisi.
+ window.wxDiagnostic=Object.freeze({open(kind){
+  const b=grid.querySelector('[data-kind="'+kind+'"]');
+  if(!b||locked()||window.wxFeatures?.can('Toolbox')===false)return false;
+  show('Toolbox');$('at-diagnostic-tab').click();b.click();return true
+ }});
  const toolbox=document.getElementById('Toolbox');
  if(toolbox)new MutationObserver(refresh).observe(toolbox,{attributes:true,attributeFilter:['hidden']});
  refresh();

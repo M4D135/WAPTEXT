@@ -677,6 +677,11 @@
   },
   // Fiches affichées, dans l’ordre du tableau. Sert à passer d’une fiche à la suivante.
   visible:()=>snapshot?filtered.map(r=>r.host):[],
+  // Postes cochés, dans l’ordre du tableau. Ceux qu’un filtre cache sont à part.
+  picked(){
+   const shown=snapshot?filtered.filter(r=>selected.has(r)):[],seen=new Set(shown);
+   return{shown:shown.map(r=>r.host),masked:snapshot?[...selected].filter(r=>!seen.has(r)).map(r=>r.host):[]}
+  },
   batchInfo(){
    const indices=filtered.filter(r=>selected.has(r)).map(r=>r.index);
    return {revision:snapshot?.revision,indices:indices.length===selected.size?indices:[]}

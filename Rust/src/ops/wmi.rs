@@ -317,8 +317,18 @@ impl Session<'_> {
             input.ok_or(RESPONSE)?.SpawnInstance(0).map_err(error)
         }
     }
+    /// Accès refusé : rien n’a changé. Toute autre erreur laisse le doute.
+    fn unsent(code: u32) -> String {
+        if matches!(code, 0x80070005 | 0x80041003) {
+            crate::effects::refused();
+            error_code(code)
+        } else {
+            UNCERTAIN.into()
+        }
+    }
     fn delete(&self, path: &str) -> Res<u32> {
         let mut call = None;
+        crate::effects::sending();
         unsafe {
             self.proxy.DeleteInstance(
                 &BSTR::from(path),
@@ -327,14 +337,14 @@ impl Session<'_> {
                 Some(&mut call),
             )
         }
-        .map_err(error)?;
+        .map_err(|e| Self::unsent(e.code().0 as u32))?;
         let call = call.ok_or(UNCERTAIN)?;
         blanket(&call, self.cred).map_err(|_| UNCERTAIN)?;
         match unsafe { call.GetCallStatus(12000) } {
             Ok(0) => Ok(0),
             // Le travail a pu finir de s’imprimer entre la relecture et la demande.
             Ok(code) if code as u32 == 0x80041002 => Ok(0),
-            Ok(code) => Err(error_code(code as u32)),
+            Ok(code) => Err(Self::unsent(code as u32)),
             Err(_) => Err(UNCERTAIN.into()),
         }
     }
@@ -411,14 +421,7 @@ impl Cim for Session<'_> {
                 Some(&mut call),
             )
         }
-        .map_err(|e| {
-            if matches!(e.code().0 as u32, 0x80070005 | 0x80041003) {
-                crate::effects::refused();
-                error(e)
-            } else {
-                UNCERTAIN.into()
-            }
-        })?;
+        .map_err(|e| Self::unsent(e.code().0 as u32))?;
         let call = call.ok_or(UNCERTAIN)?;
         blanket(&call, self.cred).map_err(|_| UNCERTAIN)?;
         let reply = unsafe { call.GetResultObject(12000) }.map_err(|_| UNCERTAIN)?;

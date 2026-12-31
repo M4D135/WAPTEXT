@@ -50,9 +50,12 @@ fn hosts() -> Vec<(Value, bool)> {
     for action in HOST {
         for option in [false, true] {
             let request =
-                json!({"action":action,"target":"PC-1","follow":option,"repair":option});
+                json!({"action":action,"target":"PC-1","follow":option,"repair":option,"force":option,"step":"restart"});
             all.push((request, option));
         }
+    }
+    for (service, step) in [("WindowsUpdate", "restart"), ("Spooler", "stop"), ("BITS", "start")] {
+        all.push((json!({"action":"ChangeService","target":"PC-1","service":service,"step":step}), false));
     }
     all
 }
@@ -265,13 +268,18 @@ fn sources(dir: &Path, out: &mut Vec<PathBuf>) {
 }
 #[test]
 fn chaque_envoi_est_compte_juste_avant_de_partir() {
-    const PRIMITIVES: [(&str, usize); 9] = [
+    const PRIMITIVES: [(&str, usize); 14] = [
         ("ldap_add_sW(", 1),
         ("ldap_modify_sW(", 3),
         ("ldap_delete_sW(", 3),
         ("ldap_rename_ext_sW(", 2),
         ("NetRenameMachineInDomain(", 1),
         (".ExecMethod(", 1),
+        (".DeleteInstance(", 1),
+        ("WTSSendMessageW(Some(", 1),
+        ("WTSLogoffSession(Some(", 1),
+        ("InitiateSystemShutdownExW(&", 1),
+        ("AbortSystemShutdownW(&", 1),
         ("run(&self.args(config, target, true))", 1),
         ("api(ENDPOINT, Some(", 1),
         ("api(SAVE, Some(", 1),

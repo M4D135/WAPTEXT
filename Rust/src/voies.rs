@@ -47,6 +47,16 @@ pub(crate) const POSTE: &[&str] = &[
     "DirectoryAccount",
     // Relevé de la veille, gardé sur ce PC. Le relire peut durer.
     "KeptFleet",
+    "Services",
+    "PrintJobs",
+    "Sessions",
+    "Trust",
+    "Admins",
+    "Policies",
+    "Crashes",
+    "LastStart",
+    "SeriesStates",
+    "SeriesSessions",
 ];
 /// Écritures de l’annuaire. Chacune ouvre une confirmation.
 pub(crate) const CONFIRMATIONS: &[&str] = &[

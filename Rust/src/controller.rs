@@ -115,8 +115,12 @@ fn phase(action: &str) -> &'static str {
         | "DirectoryCard" | "DirectoryAccount" => "directory",
         "Network" | "Ping" => "ping",
         "Restart" => "restart",
-        "StartService" | "RestartService" | "Service" => "service",
-        "Diagnostic" => "diagnostic",
+        "StartService" | "RestartService" | "Service" | "Services" | "ChangeService"
+        | "SeriesStates" | "SeriesRestart" => "service",
+        "PlanRestart" | "CancelRestart" | "LastStart" => "restart",
+        "Diagnostic" | "PrintJobs" | "DropPrintJob" | "Sessions" | "SessionMessage"
+        | "CloseSession" | "SeriesSessions" | "Trust" | "Admins" | "Policies"
+        | "RefreshPolicies" | "Crashes" => "diagnostic",
         "Journaux" | "OpenLogs" => "logs",
         "Share" => "share",
         "OpenCache" | "Cache" => "cache",
@@ -162,6 +166,8 @@ pub struct Controller<'a> {
     studio: crate::studio::Studio,
     console: crate::commands::memoire::Memoire,
     fleet: Vec<Value>,
+    /// Dernière lecture des sessions, par poste : la question d’un redémarrage la rappelle.
+    seated: Vec<(String, String)>,
     pending: Option<Pending>,
     started: bool,
     disabled: Value,
@@ -186,6 +192,7 @@ impl<'a> Controller<'a> {
             studio: Default::default(),
             console: Default::default(),
             fleet: vec![],
+            seated: vec![],
             pending: None,
             started: false,
             disabled: Value::Null,
@@ -324,8 +331,40 @@ impl<'a> Controller<'a> {
         self.session.cancel_plans();
         self.studio.cancel_plans()
     }
+    /// Qui serait coupé par un redémarrage de ce poste.
+    fn seats(&self, name: &str) -> String {
+        let found = self.seated.iter().find(|(host, _)| host.eq_ignore_ascii_case(name));
+        found.map_or("Les sessions ouvertes n’ont pas été lues.", |(_, text)| text).to_owned()
+    }
+    /// Liens de l’annuaire en face des stratégies lues sur le poste. Un refus se dit : ce n’est pas « aucun lien ».
+    fn links(&self, name: &str, read: &Value, stop: &(dyn Fn() -> bool + Sync)) -> Value {
+        if self.off("adPolicy") || self.off("Annuaire") {
+            return json!({"unavailable":"Lecture coupée dans Fonctionnalités."});
+        }
+        match self.directory.machine_policy(name, stop) {
+            Ok(v) => {
+                let mut out = crate::domenia::gaps(read, &v["gpo"]);
+                out["at"] = json!(ops::stamp(time::OffsetDateTime::now_utc()));
+                out
+            }
+            Err(e) => json!({"unavailable":e}),
+        }
+    }
+    /// Garder la dernière lecture des sessions. Un geste qui en ferme la périme.
+    fn seat(&mut self, action: &str, host: &str, data: &Value) {
+        if !matches!(action, "Sessions" | "CloseSession" | "Restart") {
+            return;
+        }
+        self.seated.retain(|(name, _)| !name.eq_ignore_ascii_case(host));
+        if let Some(text) = (action == "Sessions").then(|| ops::reminder(data)).flatten() {
+            self.seated.push((host.to_owned(), text));
+        }
+    }
     fn review(&mut self, v: &mut Value) -> Result<Option<Value>, String> {
         let action = string(&v["action"]).to_owned();
+        if ops::features(v).iter().any(|id| self.off(id)) {
+            return Err("Fonction désactivée dans la configuration.".into());
+        }
         if action == "Studio" && v["module"].as_str() != Some(string(&v["module"])) {
             return Err("Nom de module invalide.".into());
         }
@@ -579,8 +618,24 @@ impl<'a> Controller<'a> {
         if !matches!(
             action.as_str(),
             "Move" | "Rename" | "Restart" | "StartService" | "RestartService"
+                | "ChangeService" | "DropPrintJob" | "SessionMessage" | "CloseSession"
+                | "PlanRestart" | "CancelRestart" | "RefreshPolicies" | "SeriesRestart"
         ) {
             return Ok(None);
+        }
+        if let Some(mut order) = ops::order(v)? {
+            if action == "PlanRestart" {
+                order.question = format!("{} {}", order.question, self.seats(string(&order.request["target"])));
+            }
+            let mut p = Pending::new(v)?;
+            let mut result = json!({"operation":action,"token":p.token,"question":order.question,"label":order.label});
+            if let Some(count) = &order.challenge {
+                result["challenge"] = json!(count);
+            }
+            effects::host(&order.request, false)?.join(&mut result, p.left(None));
+            (p.request, p.challenge) = (order.request, order.challenge);
+            self.pending = Some(p);
+            return Ok(Some(result));
         }
         if action == "RestartService" && v.get("repair").is_some() {
             self.session.identity()?;
@@ -590,7 +645,7 @@ impl<'a> Controller<'a> {
         v["target"] = json!(name);
         let question=match action.as_str(){
             "Move"|"Rename"=>self.directory.question(v)?,
-            "Restart"=>format!("Forcer le redémarrage de {name} ? Le travail non enregistré risque d’être perdu."),
+            "Restart"=>format!("Forcer le redémarrage de {name} ? Le travail non enregistré risque d’être perdu. {}",self.seats(&name)),
             "StartService"=>format!("Démarrer le service WAPT sur {name} ?"),
             "RestartService"=>format!("Redémarrer le service WAPT sur {name} ? Une installation en cours risque d’être interrompue."),
             _=>return Err("Opération inconnue.".into())
@@ -1153,10 +1208,15 @@ impl<'a> Controller<'a> {
             | "AtelierSave" => crate::desktop::run(v, &self.fleet),
             "Network" | "Ping" | "Fleet" | "Share" | "Service" | "StartService"
             | "RestartService" | "Restart" | "Diagnostic" | "Cache" | "OpenCache" | "Journaux"
-            | "OpenLogs" => {
+            | "OpenLogs" | "Services" | "ChangeService" | "PrintJobs" | "DropPrintJob"
+            | "Sessions" | "SessionMessage" | "CloseSession" | "PlanRestart" | "CancelRestart"
+            | "Trust" | "Admins" | "Policies" | "RefreshPolicies" | "Crashes" | "LastStart"
+            | "SeriesStates" | "SeriesRestart" | "SeriesSessions" => {
                 let local = if action == "Fleet" {
                     self.fleet.clear();
                     ops::only_local(string(&v["text"]))
+                } else if ops::many(action) {
+                    false
                 } else {
                     let (pc, local) = ops::support_target(action, string(&v["target"]))?;
                     diagnostics::event("target", if local { "local" } else { "network" }, 0, None);
@@ -1198,12 +1258,16 @@ impl<'a> Controller<'a> {
                     v["target"] = json!(pc);
                     local
                 };
-                let data = self.directory.support(v, local, stop, progress)?;
+                let mut data = self.directory.support(v, local, stop, progress)?;
                 if action == "Fleet" {
                     self.fleet = data["rows"].as_array().cloned().unwrap_or_default();
                 }
                 if action == "Restart" {
                     self.directory.clear_plans()
+                }
+                self.seat(action, string(&v["target"]), &data);
+                if action == "Policies" {
+                    data["links"] = self.links(string(&v["target"]), &data, stop);
                 }
                 Ok(data)
             }
@@ -1217,6 +1281,8 @@ mod garde;
 mod conserve;
 #[cfg(all(test, not(windows)))]
 mod perime;
+#[cfg(test)]
+mod poste;
 #[cfg(test)]
 mod tests {
     use super::*;

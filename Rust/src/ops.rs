@@ -15,6 +15,8 @@ pub(crate) use fleet::only_local;
 mod hardware;
 pub(crate) use hardware::{hardware_request, record_dns};
 mod network;
+mod orders;
+pub(crate) use orders::{features, order};
 mod policies;
 mod printing;
 mod profiles;
@@ -23,6 +25,7 @@ mod scm;
 mod series;
 mod services;
 mod sessions;
+pub(crate) use sessions::reminder;
 mod shutdown;
 #[cfg(windows)]
 pub(crate) fn local_wapt_binary() -> Option<String> {
@@ -206,6 +209,7 @@ fn allow_local(action: &str) -> bool {
             | "QuickCheck"
             | "Profiles"
             | "Crashes"
+            | "LastStart"
             | "Sessions"
             | "Trust"
             | "Admins"
@@ -222,6 +226,10 @@ pub(crate) const DIRECT: [&str; 7] = [
     "PlanRestart",
     "CancelRestart",
 ];
+/// Demandes sans poste unique : le bilan du parc et les séries.
+pub(crate) fn many(action: &str) -> bool {
+    action == "Fleet" || series::ACTIONS.contains(&action)
+}
 /// Ces demandes tournent dans un fil qui porte l’identité du compte choisi.
 pub(crate) fn impersonated(action: &str) -> bool {
     DIRECT.contains(&action) || action == "SeriesSessions"
@@ -524,7 +532,7 @@ fn identity(c: &dyn Cim, name: &str) -> Res<(Row, Row)> {
     machine_identity(c, name, false)
 }
 fn machine_identity(c: &dyn Cim, name: &str, hardware_only: bool) -> Res<(Row, Row)> {
-    let os=c.one("SELECT CSName,Caption,BuildNumber,LastBootUpTime,SystemDrive,TotalVisibleMemorySize,FreePhysicalMemory FROM Win32_OperatingSystem")?;
+    let os=c.one("SELECT CSName,Caption,BuildNumber,LastBootUpTime,LocalDateTime,SystemDrive,TotalVisibleMemorySize,FreePhysicalMemory FROM Win32_OperatingSystem")?;
     let pc_name = short(name);
     if name != "." && !os.is("CSName", pc_name) {
         return Err(MISMATCH.into());
@@ -576,7 +584,7 @@ fn with_session<T>(
 pub fn run(v: &Value, cred: Cred<'_>, stop: Stop<'_>, progress: Progress<'_>) -> Res<Value> {
     let field = |k: &str| v[k].as_str().unwrap_or("");
     let action = field("action");
-    let many = action == "Fleet" || action == "PingBatch" || series::ACTIONS.contains(&action);
+    let many = many(action) || action == "PingBatch";
     let (name, local) = if many {
         (String::new(), false)
     } else {
@@ -634,7 +642,7 @@ pub fn run(v: &Value, cred: Cred<'_>, stop: Stop<'_>, progress: Progress<'_>) ->
         }
         "Diagnostic" | "StartService" | "RestartService" | "Services" | "ChangeService"
         | "PrintJobs" | "DropPrintJob" | "Protection" | "Policies" | "RefreshPolicies"
-        | "Profiles" | "Crashes" => {
+        | "Profiles" | "Crashes" | "LastStart" => {
             with_session(if local { "." } else { &name }, cred, stop, false, |c| {
                 let (os, pc) = identity(c, if local { "." } else { &name })?;
                 check(stop)?;
@@ -646,6 +654,7 @@ pub fn run(v: &Value, cred: Cred<'_>, stop: Stop<'_>, progress: Progress<'_>) ->
                     "Protection" => protection::read(c, &os, stop),
                     "Profiles" => profiles::read(c),
                     "Crashes" => crashes::read(c),
+                    "LastStart" => Ok(shutdown::last(&os, &v["since"])),
                     "Policies" => policies::read(c, stop),
                     "RefreshPolicies" => policies::refresh(c, stop, Duration::from_secs(5)),
                     "DropPrintJob" => {

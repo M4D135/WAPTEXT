@@ -20,6 +20,7 @@ mod pannes;
 mod privileges;
 mod retrait;
 mod sauvegardes;
+mod strategies;
 mod verrouillages;
 mod voies;
 
