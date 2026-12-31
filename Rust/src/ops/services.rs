@@ -14,8 +14,9 @@ pub(super) struct Who {
     start: Method<'static>,
     stop: Method<'static>,
 }
+pub(super) const WAPT_NAME: &str = "waptservice";
 pub(super) const WAPT: Who = Who {
-    name: "waptservice",
+    name: WAPT_NAME,
     title: "WAPT",
     start: Method::Start,
     stop: Method::Stop,
@@ -156,7 +157,12 @@ pub(super) fn read(c: &dyn Cim) -> Res<Value> {
 
 /// Service de la liste fermée, celui de WAPT compris.
 pub(super) fn known(name: &str) -> Option<Who> {
-    if name == WAPT.name { Some(WAPT) } else { Service::parse(name).map(who) }
+    if name == WAPT_NAME { Some(WAPT) } else { Service::parse(name).map(who) }
+}
+impl Who {
+    pub(super) fn title(&self) -> &'static str {
+        self.title
+    }
 }
 /// État d’un seul service, avec la raison quand il ne peut pas être relancé.
 pub(super) fn state(c: &dyn Cim, who: Who) -> Res<Value> {
@@ -180,6 +186,49 @@ pub(super) fn relaunch(c: &dyn Cim, who: Who, seen: &str) -> Res<Value> {
     Ok(json!({"service":who.name,"value":"Running","text":"Redémarrage confirmé"}))
 }
 
+/// Services visés par une demande de la liste fermée. Windows Update en relance trois.
+fn chosen(name: &str, step: &str) -> Res<Vec<Service>> {
+    let list: Vec<Service> = if name == "WindowsUpdate" && step == "restart" {
+        UPDATE.into()
+    } else {
+        Service::parse(name).into_iter().collect()
+    };
+    if list.is_empty() || !matches!(step, "start" | "stop" | "restart") {
+        return Err("Service ou demande hors de la liste. Rien n’a été envoyé.".into());
+    }
+    Ok(list)
+}
+/// Question posée avant l’envoi. Elle reprend l’état lu, que l’envoi relira.
+pub(super) fn order(v: &Value, name: &str, request: &mut Value) -> Res<(String, &'static str)> {
+    let field = |key: &str| v[key].as_str().unwrap_or("");
+    let (service, step) = (field("service"), field("step"));
+    let list = chosen(service, step)?;
+    let mut states = Vec::new();
+    for s in &list {
+        let state = v["seen"][s.name()].as_str().unwrap_or("");
+        if label(state) == "Inconnu" {
+            return Err("État du service non lu. Relisez les services de ce poste. Rien n’a été envoyé.".into());
+        }
+        request["seen"][s.name()] = json!(state);
+        states.push((s.title(), label(state).to_lowercase()));
+    }
+    request["service"] = json!(service);
+    request["step"] = json!(step);
+    let [one] = &list[..] else {
+        let read: Vec<_> = states.iter().map(|(title, state)| format!("{title} {state}")).collect();
+        return Ok((
+            format!("Relancer les trois services de Windows Update sur {name} ? État lu : {}.", read.join(", ")),
+            "Relancer les trois services",
+        ));
+    };
+    let (verb, label) = match step {
+        "start" => ("Démarrer", "Démarrer le service"),
+        "stop" => ("Arrêter", "Arrêter le service"),
+        _ => ("Redémarrer", "Redémarrer le service"),
+    };
+    Ok((format!("{verb} le service {} ({}) sur {name} ? État lu : {}.", one.title(), one.name(), states[0].1), label))
+}
+
 /// `seen` : état affiché dans l’aperçu, par nom de service.
 pub(super) fn act(c: &dyn Cim, v: &Value, stop: Stop<'_>) -> Res<Value> {
     let (name, step) = (
@@ -187,14 +236,7 @@ pub(super) fn act(c: &dyn Cim, v: &Value, stop: Stop<'_>) -> Res<Value> {
         v["step"].as_str().unwrap_or(""),
     );
     let update = name == "WindowsUpdate";
-    let targets: Vec<Service> = if update && step == "restart" {
-        UPDATE.into()
-    } else {
-        Service::parse(name).into_iter().collect()
-    };
-    if targets.is_empty() || !matches!(step, "start" | "stop" | "restart") {
-        return Err("Service ou demande hors de la liste. Rien n’a été envoyé.".into());
-    }
+    let targets = chosen(name, step)?;
     let list = all(c)?;
     let row = |s: Service| list.iter().find(|(x, _)| *x == s).and_then(|(_, r)| r.as_ref());
     for &service in &targets {

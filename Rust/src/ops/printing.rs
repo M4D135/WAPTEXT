@@ -86,6 +86,20 @@ pub(super) fn read(c: &dyn Cim) -> Res<Value> {
         "truncated":total>LIMIT,"unreadable":hidden}))
 }
 
+/// Question posée avant l’envoi. La clé est relue champ par champ, puis comparée à la file.
+pub(super) fn order(v: &Value, name: &str, request: &mut Value) -> Res<String> {
+    let key = &v["key"];
+    let (printer, sent) = (key["printer"].as_str().unwrap_or(""), key["submitted"].as_str().unwrap_or(""));
+    let id = key["id"].as_u64().and_then(|n| u32::try_from(n).ok());
+    let odd = |s: &str, max: usize| s.chars().count() > max || s.chars().any(char::is_control);
+    let Some(id) = id.filter(|_| !printer.is_empty() && !odd(printer, 260) && !odd(sent, 25)) else {
+        return Err("Travail d’impression non identifiable. Relisez la file. Rien n’a été envoyé.".into());
+    };
+    request["key"] = json!({"printer":printer,"id":id,"submitted":sent});
+    let when = dmtf(sent).map_or(String::new(), |t| format!(" Envoyé le {}.", stamp(t)));
+    Ok(format!("Supprimer le travail {id} de l’imprimante {} sur {name} ?{when} Le document sera perdu.", safe(printer)))
+}
+
 /// `key` : le travail tel que l’aperçu l’a montré.
 pub(super) fn drop_job(c: &dyn Cim, key: &Value, stop: Stop<'_>, wait: Duration) -> Res<Value> {
     let find = || -> Res<Option<Job>> { Ok(jobs(c)?.0.into_iter().find(|j| j.key() == *key)) };
@@ -94,6 +108,7 @@ pub(super) fn drop_job(c: &dyn Cim, key: &Value, stop: Stop<'_>, wait: Duration)
     check(stop)?;
     let code = c.invoke(Method::DropJob(&job.path))?;
     if code != 0 {
+        crate::effects::refused();
         return Err(format!("Demande refusée par Windows (code {code})."));
     }
     for i in 0..6 {

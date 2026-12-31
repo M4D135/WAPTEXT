@@ -167,6 +167,9 @@ fn lente(barriere: &Arc<Barriere>) -> Essai {
         progress(json!({"status":format!("Suite {nom}"),"canStop":true}));
         assert!(!nom.starts_with("panique"), "panique voulue par l’essai");
         console.fleet = vec![json!({"essai":nom})];
+        if nom.starts_with("sessions") {
+            console.seated = vec![("pc-1".into(), format!("Lues par {nom}."))];
+        }
         Some(if stop() {
             Err("Lecture interrompue.".into())
         } else {
@@ -683,6 +686,29 @@ fn un_controle_rate_garde_le_releve_de_postes_precedent() {
     p2.lentes.ouvrir("panique");
     p2.point();
     assert_eq!(*vue.lock().unwrap(), json!([{"essai":"complet"}]));
+}
+
+/// La question d’un redémarrage cite ce qu’une lecture de fond a trouvé, pour ce compte seulement.
+#[test]
+fn les_sessions_lues_en_fond_reviennent_dans_la_question() {
+    let mut p = Page::ouvrir();
+    let demander = |p: &mut Page, rid: u64| {
+        p.dire(json!({"action":"Restart","target":"PC-1","rid":rid}));
+        let question = p.reponse(rid);
+        p.dire(json!({"action":"Decision","token":question["data"]["token"],"approved":false}));
+        assert!(annulee(&p.reponse(rid)));
+        string(&question["data"]["question"]).to_owned()
+    };
+    assert!(demander(&mut p, 1).ends_with("Les sessions ouvertes n’ont pas été lues."));
+    for (rid, nom) in [(2, "sessions A"), (4, "sessions B")] {
+        p.dire(controler(rid, nom));
+        p.lentes.ouvrir(nom);
+        assert_eq!(p.reponse(rid)["ok"], true);
+        assert!(demander(&mut p, rid + 1).ends_with(&format!("perdu. Lues par {nom}.")));
+    }
+    p.dire(json!({"action":"UseAccount","id":"","rid":6}));
+    assert_eq!(p.reponse(6)["ok"], true);
+    assert!(demander(&mut p, 7).ends_with("n’ont pas été lues."));
 }
 
 #[test]

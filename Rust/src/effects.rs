@@ -33,7 +33,21 @@ pub(crate) const ACCOUNT: [&str; 19] = [
     "passwordReset",
 ];
 /// Commandes envoyées à un poste, avec la même confirmation.
-pub(crate) const HOST: [&str; 5] = ["Move", "Rename", "Restart", "StartService", "RestartService"];
+pub(crate) const HOST: [&str; 13] = [
+    "Move",
+    "Rename",
+    "Restart",
+    "StartService",
+    "RestartService",
+    "ChangeService",
+    "DropPrintJob",
+    "SessionMessage",
+    "CloseSession",
+    "PlanRestart",
+    "CancelRestart",
+    "RefreshPolicies",
+    "SeriesRestart",
+];
 /// Écritures du serveur WAPT, confirmées dans leur propre fenêtre.
 const SERVER: [&str; 3] = ["DeployConfirm", "PermissionsApply", "ImagingConfirm"];
 
@@ -389,6 +403,112 @@ pub(crate) fn host(request: &Value, movement: bool) -> Result<Notice> {
             ],
             [NO_RESTART, START_MODE],
         ),
+        "ChangeService" if request["service"] == "WindowsUpdate" => notice(
+            [
+                "Les trois services de Windows Update sont relancés un par un.",
+                "Un service arrêté au repos reste arrêté.",
+                "La série s’arrête au premier échec.",
+            ],
+            [
+                "Aucune recherche ni installation de mise à jour n’est demandée.",
+                NO_RESTART,
+                START_MODE,
+            ],
+        ),
+        "ChangeService" => notice(
+            [
+                match string(&request["step"]) {
+                    "start" => "Le service est démarré sur le poste.",
+                    "stop" => "Le service est arrêté et le reste jusqu’à son prochain démarrage.",
+                    "restart" => "Le service est arrêté, puis relancé.",
+                    _ => return Err(UNKNOWN.into()),
+                },
+                match (string(&request["step"]), string(&request["service"])) {
+                    ("start", _) => "",
+                    (_, "Spooler") => "Les impressions en cours peuvent s’interrompre.",
+                    _ => "Un travail en cours dans ce service peut s’interrompre.",
+                },
+            ],
+            ["Les autres services ne reçoivent aucune demande.", NO_RESTART, START_MODE],
+        ),
+        "DropPrintJob" => notice(
+            [
+                "Le travail affiché est retiré de la file du poste.",
+                "Le document est perdu. Il faudra l’imprimer de nouveau.",
+            ],
+            [
+                "Les autres travaux de la file ne sont pas supprimés.",
+                "L’imprimante et ses réglages ne sont pas modifiés.",
+            ],
+        ),
+        "SessionMessage" => notice(
+            [
+                "Windows affiche ce message dans la session choisie.",
+                "Le titre est « Message du service informatique ».",
+            ],
+            [
+                "Les autres sessions ne reçoivent rien.",
+                "La lecture du message n’est pas confirmée.",
+                SESSIONS,
+            ],
+        ),
+        "CloseSession" => notice(
+            [
+                "Windows ferme cette session et ses programmes.",
+                "Un travail non enregistré est perdu.",
+            ],
+            ["Les autres sessions du poste restent ouvertes.", NO_RESTART],
+        ),
+        "PlanRestart" => notice(
+            [
+                "Windows affiche le message et le délai aux personnes connectées.",
+                "Le poste redémarre à la fin du délai, même si WAPTEXT est fermé.",
+                if yes("force") {
+                    "Les programmes encore ouverts sont fermés sans enregistrement."
+                } else {
+                    "Un programme resté ouvert peut empêcher le redémarrage."
+                },
+            ],
+            [
+                "Rien ne redémarre avant la fin du délai.",
+                "Le bouton Annuler reste disponible pendant tout le délai.",
+                "Aucun autre poste n’est redémarré.",
+            ],
+        ),
+        "CancelRestart" => notice(
+            [
+                "Le redémarrage en attente sur ce poste est annulé.",
+                "Un arrêt prévu par un autre outil peut aussi être annulé.",
+            ],
+            [
+                "Un redémarrage déjà commencé n’est pas interrompu.",
+                SESSIONS,
+            ],
+        ),
+        "RefreshPolicies" => notice(
+            [
+                "Le poste relit ses stratégies d’ordinateur dans l’annuaire.",
+                "Un réglage modifié dans l’annuaire peut s’appliquer aussitôt.",
+            ],
+            [
+                "Les réglages déjà appliqués ne sont pas forcés de nouveau.",
+                "La demande ne part qu’une fois, même sans résultat visible.",
+                NO_RESTART,
+            ],
+        ),
+        "SeriesRestart" => notice(
+            [
+                "Le service est relancé sur ces postes, un par un, puis relu.",
+                "La série s’arrête au premier échec.",
+                "Un travail en cours dans ce service peut s’interrompre.",
+            ],
+            [
+                "Un poste dont l’état a changé depuis l’aperçu n’est pas touché.",
+                "Les postes écartés ne reçoivent rien.",
+                NO_RESTART,
+                START_MODE,
+            ],
+        ),
         _ => return Err(UNKNOWN.into()),
     })
 }
@@ -616,7 +736,8 @@ pub(crate) fn outcome(result: &Result<Value>) -> Option<Effect> {
     let left = left();
     match result {
         Err(_) => Some(left),
-        Ok(d) if d["cancelled"] == true => Some(left),
+        // Une série incomplète répond « ok » : chaque poste a sa ligne. L’état vient des envois.
+        Ok(d) if d["cancelled"] == true || d["incomplete"] == true => Some(left),
         // Les pilotes d’annuaire ne rendent un refus que si rien n’a changé.
         Ok(d) if d["failed"] == true => Some(match left {
             Effect::None => Effect::None,

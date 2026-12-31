@@ -66,6 +66,8 @@ struct Local {
     resultat: Data,
     etat: Option<domenia::State>,
     fleet: Vec<Value>,
+    /// Sessions lues par ce fil, à rappeler avant un redémarrage.
+    seated: Vec<(String, String)>,
 }
 
 /// Registre d’arrêt. La fenêtre y écrit sans attendre le contrôleur.
@@ -282,6 +284,7 @@ impl Bagage {
             resultat,
             etat: annuaire.then(|| std::mem::take(&mut console.studio.directory)),
             fleet: std::mem::take(&mut console.fleet),
+            seated: std::mem::take(&mut console.seated),
         })
     }
 }
@@ -716,6 +719,7 @@ impl<'a> Moteur<'a> {
                 resultat: Err("Lecture impossible à démarrer sur ce poste.".into()),
                 etat: b.etat,
                 fleet: vec![],
+                seated: vec![],
             });
             self.livrer_local(rid, local);
         }
@@ -778,9 +782,9 @@ impl<'a> Moteur<'a> {
     fn livrer_local(&mut self, rid: u64, local: Option<Local>) {
         let Some(c) = self.retirer(rid) else { return };
         let ad = c.voie == Voie::Annuaire;
-        let (resultat, etat, fleet) = match local {
-            Some(l) => (l.resultat, l.etat, l.fleet),
-            None => (Err(if ad { INTERNE_AD } else { INTERNE }.into()), None, vec![]),
+        let (resultat, etat, fleet, seated) = match local {
+            Some(l) => (l.resultat, l.etat, l.fleet, l.seated),
+            None => (Err(if ad { INTERNE_AD } else { INTERNE }.into()), None, vec![], vec![]),
         };
         if ad {
             // L’écran revient avant toute réponse. Après une panique, il repart de
@@ -809,6 +813,10 @@ impl<'a> Moteur<'a> {
             });
             if c.action == "Fleet" && resultat.is_ok() {
                 self.console.fleet = fleet;
+            }
+            for (host, text) in seated {
+                self.console.seated.retain(|(name, _)| !name.eq_ignore_ascii_case(&host));
+                self.console.seated.push((host, text));
             }
             let texte = match resultat {
                 Err(e) => self.console.refuse(&c.action, e),
@@ -859,6 +867,7 @@ impl<'a> Moteur<'a> {
             self.arrets.liberer(c.rid);
         }
         self.console.prete = false;
+        self.console.seated.clear();
         self.desarmer = false;
         self.repere = self.console.session.repere();
     }

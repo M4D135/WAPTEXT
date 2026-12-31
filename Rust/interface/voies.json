@@ -1,6 +1,6 @@
 {
  "wapt":["hosts","catalog","package","host","inventory","tracking","tasks","reports","report","equipment","agentUsers","server","software","updates"],
- "poste":["Network","Ping","Fleet","Service","Cache","Journaux","Diagnostic","LiveHardware","DirectoryCard"],
+ "poste":["Network","Ping","Fleet","Service","Cache","Journaux","Diagnostic","LiveHardware","DirectoryCard","Services","PrintJobs","Sessions","Trust","Admins","Policies","Crashes","SeriesStates","SeriesSessions"],
  "annuaire":{
   "actions":["RefreshAdMetrics"],
   "confirmations":["accountEnable","accountUnlock","groupAdd","groupRemove","userMove","groupMove","accountHarden","accountEnforceExpiry","directoryEdit","accountDisable","accountExpiry","accountForceChange","ouCreate","ouDelete","leafDelete","groupCreate","groupDelete","passwordChange","passwordReset"],

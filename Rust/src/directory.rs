@@ -774,8 +774,16 @@ impl Directory {
             // persistante. Le contexte isolé expire à la fin de la lecture.
             #[cfg(windows)]
             if matches!(action, "Cache" | "Journaux") || crate::ops::impersonated(action) {
-                return system::with_user(credential, || {
-                    crate::ops::run(v, None, stop, &mut |_| {})
+                // Ce fil porte le compte choisi, pas l’affichage : l’avancement revient par un canal.
+                let (tell, told) = std::sync::mpsc::channel();
+                return std::thread::scope(|scope| {
+                    let work = scope.spawn(move || {
+                        system::with_user(credential, || {
+                            crate::ops::run(v, None, stop, &mut |p| drop(tell.send(p)))
+                        })
+                    });
+                    told.iter().for_each(progress);
+                    work.join().map_err(|_| "Opération interrompue.")?
                 });
             }
             crate::ops::run(

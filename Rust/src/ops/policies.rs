@@ -98,6 +98,7 @@ pub(super) fn refresh(c: &dyn Cim, stop: Stop<'_>, wait: Duration) -> Res<Value>
     check(stop)?;
     let code = c.invoke(Method::RefreshPolicies)?;
     if code != 0 {
+        crate::effects::refused();
         return Err(format!(
             "Demande refusée par Windows (code {code}). {}",
             if code == 2 { "Accès refusé." } else { "Aucune actualisation lancée." }
@@ -105,17 +106,17 @@ pub(super) fn refresh(c: &dyn Cim, stop: Stop<'_>, wait: Duration) -> Res<Value>
     }
     for _ in 0..18 {
         if !sleep(wait, stop) {
-            return Ok(json!({"observed":false,"message":"Suivi interrompu après la demande. Relisez les stratégies pour connaître le résultat."}));
+            return Ok(json!({"verified":false,"message":"Suivi interrompu après la demande. Relisez les stratégies pour connaître le résultat."}));
         }
         // Une lecture manquée pendant le traitement ne dit rien du résultat.
         if let Ok(Processed { at: Some(at), errors }) = processed(c) {
             if before.is_none_or(|b| at > b) {
                 let note = if errors.is_empty() { "" } else { " Des extensions ont signalé une erreur." };
-                return Ok(json!({"observed":true,"errors":errors,"message":format!("Nouveau traitement observé le {}.{note}",stamp(at))}));
+                return Ok(json!({"verified":true,"errors":errors,"message":format!("Nouveau traitement observé le {}.{note}",stamp(at))}));
             }
         }
     }
-    Ok(json!({"observed":false,"message":"Demande acceptée. Aucun nouveau traitement observé en 90 secondes. Relisez plus tard, la demande ne sera pas répétée."}))
+    Ok(json!({"verified":false,"message":"Demande acceptée. Aucun nouveau traitement observé en 90 secondes. Relisez plus tard, la demande ne sera pas répétée."}))
 }
 
 #[cfg(test)]
@@ -224,11 +225,11 @@ mod tests {
         let mut c = fake();
         c.ends = vec![old.clone(), old.clone(), Err("occupé".into()), new];
         let out = refresh(&c, &|| false, Duration::ZERO).unwrap();
-        assert_eq!((&out["observed"], *c.sent.borrow()), (&json!(true), 1));
+        assert_eq!((&out["verified"], *c.sent.borrow()), (&json!(true), 1));
         assert!(out["message"].as_str().unwrap().contains("signalé une erreur"));
         c = fake();
         let out = refresh(&c, &|| false, Duration::ZERO).unwrap();
-        assert_eq!((&out["observed"], *c.sent.borrow()), (&json!(false), 1));
+        assert_eq!((&out["verified"], *c.sent.borrow()), (&json!(false), 1));
         c = fake();
         c.code = 2;
         assert!(refresh(&c, &|| false, Duration::ZERO).unwrap_err().contains("Accès refusé"));

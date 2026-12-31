@@ -25,6 +25,10 @@
   passwordChange:'Changement du mot de passe',passwordReset:'Réinitialisation du mot de passe*',
   Move:'Déplacement du poste',Rename:'Renommage',Restart:'Redémarrage',
   StartService:'Démarrage du service',RestartService:'Redémarrage du service',
+  ChangeService:'Changement du service',DropPrintJob:'Suppression du travail*',
+  SessionMessage:'Envoi du message',CloseSession:'Fermeture de la session*',
+  PlanRestart:'Annonce du redémarrage*',CancelRestart:'Annulation du redémarrage*',
+  RefreshPolicies:'Actualisation des stratégies*',SeriesRestart:'Relance en série*',
   DeployConfirm:'Envoi',PermissionsApply:'Modification des droits*',ImagingConfirm:'Demande WADS*'
  };
  // Les autres demandes n’ont pas d’état. « Non terminé » reste vrai dans tous
@@ -34,7 +38,11 @@
   Laps:'Lecture du compte géré non terminée',FindOU:'Recherche de la destination non terminée',FindName:'Vérification du nom non terminée',
   Names:'Chargement des sites non terminé',Service:'Lecture du service non terminée',Cache:'Analyse du cache non terminée',
   Journaux:'Lecture des journaux non terminée',Fleet:'Bilan des postes non terminé',LiveHardware:'Lecture du matériel non terminée',
-  DirectoryCard:'Lecture de la fiche non terminée',TestAccount:'Vérification du compte non terminée',
+  DirectoryCard:'Lecture de la fiche non terminée',Services:'Lecture des services non terminée',
+  PrintJobs:'Lecture de la file d’impression non terminée',Sessions:'Lecture des sessions non terminée',
+  Trust:'Lecture de l’approbation non terminée',Admins:'Lecture des administrateurs non terminée',
+  Policies:'Lecture des stratégies non terminée',Crashes:'Lecture des plantages non terminée',
+  SeriesStates:'Lecture des postes non terminée',SeriesSessions:'Lecture des sessions non terminée',TestAccount:'Vérification du compte non terminée',
   RefreshAdMetrics:'Relevé de l’annuaire non terminé',SupervisionDemo:'Chargement de la démonstration non terminé',
   Capabilities:'Contrôle du client WAPT non terminé',Deploy:'Contrôle avant envoi non terminé',CampaignPrepare:'Contrôle avant envoi non terminé',
   CampaignPreview:'Simulation de la campagne non terminée',PermissionsList:'Lecture des droits non terminée',

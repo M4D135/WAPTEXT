@@ -43,6 +43,15 @@ pub(crate) const POSTE: &[&str] = &[
     "Diagnostic",
     "LiveHardware",
     "DirectoryCard",
+    "Services",
+    "PrintJobs",
+    "Sessions",
+    "Trust",
+    "Admins",
+    "Policies",
+    "Crashes",
+    "SeriesStates",
+    "SeriesSessions",
 ];
 /// Écritures de l’annuaire. Chacune ouvre une confirmation.
 pub(crate) const CONFIRMATIONS: &[&str] = &[

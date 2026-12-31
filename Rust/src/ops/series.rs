@@ -26,6 +26,25 @@ fn targets(action: &str, v: &Value, check: impl Fn(&str) -> Res<String>) -> Res<
     }
     Ok(out)
 }
+/// Question posée avant l’envoi. Elle nomme chaque poste, et le nombre se recopie.
+pub(super) fn order(v: &Value) -> Res<orders::Order> {
+    let local = local_names();
+    let list = targets("", v, |name| Ok(checked_target("SeriesRestart", name, &local)?.0))?;
+    let service = v["service"].as_str().unwrap_or("");
+    let who = services::known(service).ok_or("Service hors de la liste. Rien n’a été envoyé.")?;
+    if let Some((name, _)) = list.iter().find(|(_, seen)| seen != "Running") {
+        return Err(format!("{name} : service non lu en marche. Relisez les postes. Rien n’a été envoyé."));
+    }
+    let count = list.len();
+    let names: Vec<_> = list.iter().map(|(name, _)| name.as_str()).collect();
+    Ok(orders::Order {
+        question: format!("Redémarrer le service {} sur {count} poste{} ? {}.", who.title(), if count > 1 { "s" } else { "" }, names.join(", ")),
+        label: "Redémarrer un par un",
+        challenge: Some(count.to_string()),
+        request: json!({"action":"SeriesRestart","service":service,"typed":count.to_string(),
+            "targets":list.iter().map(|(name, seen)| json!({"name":name,"seen":seen})).collect::<Vec<_>>()}),
+    })
+}
 fn walk(
     list: &[(String, String)],
     halt: bool,
@@ -87,13 +106,16 @@ pub(super) fn run(action: &str, v: &Value, cred: Cred<'_>, stop: Stop<'_>, progr
     }
     let who = services::known(v["service"].as_str().unwrap_or("")).ok_or("Service hors de la liste. Rien n’a été envoyé.")?;
     let restart = action == "SeriesRestart";
-    Ok(walk(&list, restart, stop, progress, |name, seen| {
+    let mut out = walk(&list, restart, stop, progress, |name, seen| {
         with_session(name, cred, stop, false, |c| {
             identity(c, name)?;
             check(stop)?;
             if restart { services::relaunch(c, who, seen) } else { services::state(c, who) }
         })
-    }))
+    });
+    // Un poste en échec ou non touché : la série dit ce qu’elle a laissé, d’après les envois comptés.
+    out["incomplete"] = json!(restart && (out["failed"] != 0 || out["skipped"] != 0));
+    Ok(out)
 }
 
 #[cfg(test)]

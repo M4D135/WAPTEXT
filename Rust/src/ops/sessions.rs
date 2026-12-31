@@ -61,14 +61,14 @@ fn people(desk: &dyn Desk) -> Res<Vec<Session>> {
 
 pub(super) fn read(desk: &dyn Desk) -> Res<Value> {
     match people(desk) {
-        Ok(list) => Ok(json!({"detail":true,"sessions":list.iter().map(shown).collect::<Vec<_>>()})),
+        Ok(list) => Ok(json!({"detail":true,"at":stamp(OffsetDateTime::now_utc()),"sessions":list.iter().map(shown).collect::<Vec<_>>()})),
         Err(refused) => {
             let mut names = desk.people().map_err(|_| refused.clone())?;
             // Un compte d’ordinateur finit par « $ ». Une personne y figure une fois par ouverture.
             names.retain(|n| !n.ends_with('$') && named(n));
             names.sort_by_key(|n| n.to_lowercase());
             names.dedup_by(|a, b| a.eq_ignore_ascii_case(b));
-            Ok(json!({"detail":false,
+            Ok(json!({"detail":false,"at":stamp(OffsetDateTime::now_utc()),
                 "warning":format!("{refused} Seules les personnes vues par Windows sont affichées, sans état ni ancienneté."),
                 "sessions":names.iter().map(|n|json!({"user":safe(n)})).collect::<Vec<_>>()}))
         }
@@ -85,6 +85,45 @@ pub(super) fn message(text: &str) -> Res<String> {
         return Err(TEXT.into());
     }
     Ok(text.replace('\n', "\r\n"))
+}
+
+/// Question posée avant l’envoi. La session est nommée comme dans l’aperçu, puis relue.
+pub(super) fn order(v: &Value, name: &str, request: &mut Value) -> Res<String> {
+    let key = &v["key"];
+    let (user, logon) = (key["user"].as_str().unwrap_or(""), key["logon"].as_str().unwrap_or(""));
+    let id = key["id"].as_u64().and_then(|n| u32::try_from(n).ok());
+    let plain = named(user) && user.chars().count() <= 260 && !user.chars().any(char::is_control);
+    let Some(id) = id.filter(|_| plain && logon.parse::<i64>().is_ok_and(|n| n.to_string() == logon)) else {
+        return Err("Session non identifiable. Relisez les sessions. Rien n’a été envoyé.".into());
+    };
+    request["key"] = json!({"id":id,"user":user,"logon":logon});
+    let user = safe(user);
+    if request["action"] == "CloseSession" {
+        return Ok(format!("Fermer la session de {user} sur {name} ? Un travail non enregistré sera perdu."));
+    }
+    let text = message(v["text"].as_str().unwrap_or(""))?;
+    request["text"] = json!(text);
+    let line: Vec<_> = text.split_whitespace().collect();
+    Ok(format!("Envoyer ce message à {user} sur {name} ? « {} »", line.join(" ")))
+}
+/// Rappel ajouté à la question d’un redémarrage : qui serait coupé, d’après la dernière lecture.
+pub(crate) fn reminder(read: &Value) -> Option<String> {
+    let (at, list) = (read["at"].as_str()?, read["sessions"].as_array()?);
+    if list.is_empty() {
+        return Some(format!("Aucune session ouverte à la lecture du {at}."));
+    }
+    let mut names: Vec<_> = list
+        .iter()
+        .take(5)
+        .map(|s| match s["state"].as_str() {
+            Some(state) => format!("{} ({})", s["user"].as_str().unwrap_or(DASH), state.to_lowercase()),
+            None => s["user"].as_str().unwrap_or(DASH).to_owned(),
+        })
+        .collect();
+    if list.len() > names.len() {
+        names.push(format!("{} autre(s)", list.len() - names.len()));
+    }
+    Some(format!("Sessions lues le {at}, qui seront fermées : {}.", names.join(", ")))
 }
 
 pub(super) fn tell(desk: &dyn Desk, wanted: &Value, text: &str, stop: Stop<'_>) -> Res<Value> {
@@ -133,6 +172,13 @@ pub(super) mod native {
                 unsafe { WTSFreeMemory(self.0 .0.cast()) }
             }
         }
+    }
+    /// Un refus nommé par Windows ne laisse rien derrière lui. Les autres codes gardent le doute.
+    fn unsent(e: windows::core::Error) -> String {
+        if matches!(e.code().0 as u32 & 0xffff, 2 | 5 | 53 | 1326 | 1722 | 1723 | 7022) {
+            crate::effects::refused();
+        }
+        failure(e)
     }
     fn failure(e: windows::core::Error) -> String {
         let code = e.code().0 as u32 & 0xffff;
@@ -256,13 +302,15 @@ pub(super) mod native {
             let (title, message) = (HSTRING::from(TITLE), HSTRING::from(message));
             let size = |s: &HSTRING| (s.len() * 2) as u32;
             let mut reply = MESSAGEBOX_RESULT::default();
+            crate::effects::sending();
             unsafe {
                 WTSSendMessageW(Some(self.server), id, &title, size(&title), &message, size(&message), MB_OK | MB_ICONINFORMATION, 0, &mut reply, false)
             }
-            .map_err(failure)
+            .map_err(unsent)
         }
         fn close(&self, id: u32) -> Res<()> {
-            unsafe { WTSLogoffSession(Some(self.server), id, false) }.map_err(failure)
+            crate::effects::sending();
+            unsafe { WTSLogoffSession(Some(self.server), id, false) }.map_err(unsent)
         }
     }
 
@@ -369,6 +417,17 @@ mod tests {
         c.linger.set(99);
         assert!(close(&c, &key(&one), &|| false, Duration::ZERO).unwrap_err().contains("encore visible"));
         assert_eq!(c.sent.borrow().len(), 1, "aucune seconde demande");
+    }
+    #[test]
+    fn le_rappel_nomme_qui_serait_coupe() {
+        let gone = session(2, State::Disconnected, r"EXEMPLE\a.petit", "");
+        let mut out = read(&fake(vec![session(1, State::Active, r"EXEMPLE\c.martin", "Console"), gone])).unwrap();
+        out["at"] = json!("30/12/2026 09:12");
+        assert_eq!(reminder(&out).unwrap(), r"Sessions lues le 30/12/2026 09:12, qui seront fermées : EXEMPLE\c.martin (active), EXEMPLE\a.petit (déconnectée).");
+        let many: Vec<_> = (0..7).map(|i| json!({"user":format!("u{i}")})).collect();
+        assert!(reminder(&json!({"at":"x","sessions":many})).unwrap().ends_with("u4, 2 autre(s)."));
+        assert!(reminder(&json!({"at":"x","sessions":[]})).unwrap().starts_with("Aucune session"));
+        assert!(reminder(&json!({"at":"x"})).is_none() && reminder(&json!({"sessions":[]})).is_none());
     }
     #[test]
     fn message_court_et_lisible() {

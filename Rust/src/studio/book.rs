@@ -41,6 +41,14 @@ enum Operation {
     Restart,
     StartService,
     RestartService,
+    ChangeService,
+    DropPrintJob,
+    SessionMessage,
+    CloseSession,
+    PlanRestart,
+    CancelRestart,
+    RefreshPolicies,
+    SeriesRestart,
     Menu,
     Restore,
     Upload,
@@ -54,6 +62,14 @@ impl Operation {
             "Restart" => Self::Restart,
             "StartService" => Self::StartService,
             "RestartService" => Self::RestartService,
+            "ChangeService" => Self::ChangeService,
+            "DropPrintJob" => Self::DropPrintJob,
+            "SessionMessage" => Self::SessionMessage,
+            "CloseSession" => Self::CloseSession,
+            "PlanRestart" => Self::PlanRestart,
+            "CancelRestart" => Self::CancelRestart,
+            "RefreshPolicies" => Self::RefreshPolicies,
+            "SeriesRestart" => Self::SeriesRestart,
             "ApplyMenu" => Self::Menu,
             "RestoreMenu" => Self::Restore,
             "UploadWapt" => Self::Upload,
@@ -116,7 +132,17 @@ impl Operation {
             | Self::PasswordChange
             | Self::PasswordReset => "directory",
             Self::Deploy | Self::Imaging | Self::Rights | Self::Upload => "server",
-            Self::StartService | Self::RestartService | Self::Restart => "remote",
+            Self::StartService
+            | Self::RestartService
+            | Self::Restart
+            | Self::ChangeService
+            | Self::DropPrintJob
+            | Self::SessionMessage
+            | Self::CloseSession
+            | Self::PlanRestart
+            | Self::CancelRestart
+            | Self::RefreshPolicies
+            | Self::SeriesRestart => "remote",
             Self::Menu | Self::Restore => "local",
         }
     }
@@ -149,6 +175,14 @@ impl Operation {
             Self::Restart => "Redémarrage du poste",
             Self::StartService => "Démarrage du service",
             Self::RestartService => "Redémarrage du service",
+            Self::ChangeService => "Service Windows du poste",
+            Self::DropPrintJob => "Suppression d’une impression",
+            Self::SessionMessage => "Message à une session",
+            Self::CloseSession => "Fermeture d’une session",
+            Self::PlanRestart => "Redémarrage annoncé",
+            Self::CancelRestart => "Annulation d’un redémarrage",
+            Self::RefreshPolicies => "Actualisation des stratégies",
+            Self::SeriesRestart => "Relance d’un service en série",
             Self::Menu => "Mise à jour du menu",
             Self::Restore => "Restauration du menu",
             Self::Upload => "Publication du paquet",
@@ -176,6 +210,11 @@ impl Operation {
             Self::StartService | Self::RestartService => {
                 "Contrôler l’état du service et la dernière remontée de l’agent."
             }
+            Self::ChangeService | Self::SeriesRestart => "Relire les services du poste avant toute nouvelle demande.",
+            Self::DropPrintJob => "Relire la file d’impression du poste.",
+            Self::SessionMessage | Self::CloseSession => "Relire les sessions ouvertes sur le poste.",
+            Self::PlanRestart | Self::CancelRestart => "Vérifier la dernière date de démarrage de Windows après le délai.",
+            Self::RefreshPolicies => "Relire les stratégies appliquées et leur date de traitement.",
             Self::Menu | Self::Restore => "Contrôler le menu au prochain lancement de la console.",
             Self::Upload => "Actualiser le dépôt et comparer le paquet et sa version.",
         }
@@ -263,6 +302,17 @@ fn imaging(d: &Value) -> Option<(Outcome, String)> {
         "lot à contrôler"
     };
     Some((state, format!("{expected} · {verified}/{total} · {detail}")))
+}
+fn series(d: &Value) -> Option<(Outcome, String)> {
+    let (done, failed, skipped) = (d["done"].as_u64()?, d["failed"].as_u64()?, d["skipped"].as_u64()?);
+    let total = done.checked_add(failed)?.checked_add(skipped)?;
+    let state = match (done, total) {
+        (_, 0) => return None,
+        (done, total) if done == total => Outcome::Verified,
+        (0, _) => Outcome::Unknown,
+        _ => Outcome::Partial,
+    };
+    Some((state, format!("Confirmés {done}/{total} · Échecs {failed} · Non touchés {skipped}")))
 }
 fn classify(op: Operation, data: Option<&Value>) -> (Outcome, String) {
     use Operation::*;
@@ -396,6 +446,15 @@ fn classify(op: Operation, data: Option<&Value>) -> (Outcome, String) {
         {
             (Verified, "Service WAPT observé en fonctionnement.")
         }
+        ChangeService if d["message"].is_string() => (Verified, "Changement d’état confirmé par le poste."),
+        DropPrintJob if d["message"].is_string() => (Verified, "Travail absent de la file relue."),
+        SessionMessage if d["message"].is_string() => (Sent, "Message transmis. Lecture non confirmée."),
+        CloseSession if d["message"].is_string() => (Verified, "Session absente de la liste relue."),
+        PlanRestart if d["message"].is_string() => (Sent, "Compte à rebours accepté. Retour du poste à vérifier."),
+        CancelRestart if d["message"].is_string() => (Verified, "Annulation acceptée par le poste."),
+        RefreshPolicies if d["verified"] == true => (Verified, "Nouveau traitement observé sur le poste."),
+        RefreshPolicies if d["verified"] == false => (Sent, "Demande acceptée. Traitement non observé."),
+        SeriesRestart => return series(d).unwrap_or_else(fallback),
         Menu | Restore if d["applied"] == true && d["changed"] == true => {
             (Verified, "Configuration locale mise à jour et sauvegardée.")
         }
@@ -784,6 +843,14 @@ mod tests {
             "StartService",
             "RestartService",
             "Restart",
+            "ChangeService",
+            "DropPrintJob",
+            "SessionMessage",
+            "CloseSession",
+            "PlanRestart",
+            "CancelRestart",
+            "RefreshPolicies",
+            "SeriesRestart",
             "ApplyMenu",
             "RestoreMenu",
             "UploadWapt",
@@ -794,8 +861,31 @@ mod tests {
                 None,
             );
         }
-        assert_eq!(b.items.len(), 8);
+        assert_eq!(b.items.len(), 16);
         assert!(b.items.iter().all(|r| r.outcome == Outcome::Unknown));
+    }
+    #[test]
+    fn les_gestes_sur_un_poste_gardent_leur_doute() {
+        let told = json!({"message":PRIVATE});
+        for (op, data, expected) in [
+            (Operation::ChangeService, told.clone(), Outcome::Verified),
+            (Operation::CloseSession, told.clone(), Outcome::Verified),
+            (Operation::SessionMessage, told.clone(), Outcome::Sent),
+            (Operation::PlanRestart, told.clone(), Outcome::Sent),
+            (Operation::ChangeService, json!({"effect":"partial"}), Outcome::Unknown),
+            (Operation::CloseSession, json!({"effect":"uncertain"}), Outcome::Unknown),
+            (Operation::DropPrintJob, json!({"effect":"refused"}), Outcome::Failed),
+            (Operation::RefreshPolicies, json!({"verified":true,"message":PRIVATE}), Outcome::Verified),
+            (Operation::RefreshPolicies, json!({"verified":false,"message":PRIVATE}), Outcome::Sent),
+            (Operation::SeriesRestart, json!({"done":3,"failed":0,"skipped":0}), Outcome::Verified),
+            (Operation::SeriesRestart, json!({"done":1,"failed":1,"skipped":2}), Outcome::Partial),
+            (Operation::SeriesRestart, json!({"done":0,"failed":1,"skipped":2}), Outcome::Unknown),
+            (Operation::SeriesRestart, json!({"done":0,"failed":0,"skipped":0}), Outcome::Unknown),
+        ] {
+            let (outcome, detail) = classify(op, Some(&data));
+            assert_eq!(outcome, expected, "{data}");
+            assert!(!detail.contains(PRIVATE), "{detail}");
+        }
     }
     #[test]
     fn account_receipts_use_the_final_card_check_and_never_export_identity() {

@@ -15,6 +15,8 @@ pub(crate) use fleet::only_local;
 mod hardware;
 pub(crate) use hardware::{hardware_request, record_dns};
 mod network;
+mod orders;
+pub(crate) use orders::{features, order};
 mod policies;
 mod printing;
 mod profiles;
@@ -23,6 +25,7 @@ mod scm;
 mod series;
 mod services;
 mod sessions;
+pub(crate) use sessions::reminder;
 mod shutdown;
 #[cfg(windows)]
 pub(crate) fn local_wapt_binary() -> Option<String> {
@@ -222,6 +225,10 @@ pub(crate) const DIRECT: [&str; 7] = [
     "PlanRestart",
     "CancelRestart",
 ];
+/// Demandes sans poste unique : le bilan du parc et les séries.
+pub(crate) fn many(action: &str) -> bool {
+    action == "Fleet" || series::ACTIONS.contains(&action)
+}
 /// Ces demandes tournent dans un fil qui porte l’identité du compte choisi.
 pub(crate) fn impersonated(action: &str) -> bool {
     DIRECT.contains(&action) || action == "SeriesSessions"
@@ -574,7 +581,7 @@ fn with_session<T>(
 pub fn run(v: &Value, cred: Cred<'_>, stop: Stop<'_>, progress: Progress<'_>) -> Res<Value> {
     let field = |k: &str| v[k].as_str().unwrap_or("");
     let action = field("action");
-    let many = action == "Fleet" || action == "PingBatch" || series::ACTIONS.contains(&action);
+    let many = many(action) || action == "PingBatch";
     let (name, local) = if many {
         (String::new(), false)
     } else {

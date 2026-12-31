@@ -281,7 +281,10 @@ fn route(raw: &str) -> Route {
         | "CopyLaps" | "Fleet" | "Names" | "Network" | "Ping" | "Service" | "StartService"
         | "RestartService" | "Cache" | "Journaux" | "OpenLogs" | "OpenCache" | "Share" | "Laps"
         | "FindOU" | "Move" | "FindName" | "Rename" | "Restart" | "Diagnostic" | "Decision"
-        | "ResetLaps" | "DirectoryCard" | "Studio" | "ReadOnly" | "Mask" => (),
+        | "ResetLaps" | "DirectoryCard" | "Studio" | "ReadOnly" | "Mask" | "Services"
+        | "ChangeService" | "PrintJobs" | "DropPrintJob" | "Sessions" | "SessionMessage"
+        | "CloseSession" | "PlanRestart" | "CancelRestart" | "Trust" | "Admins" | "Policies"
+        | "RefreshPolicies" | "Crashes" | "SeriesStates" | "SeriesRestart" | "SeriesSessions" => (),
         _ => return reject(op, "Action indisponible."),
     }
     Route::Native(v)

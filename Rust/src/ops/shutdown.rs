@@ -17,7 +17,18 @@ pub(super) fn notice(minutes: u32, force: bool) -> String {
         if force { " Les applications encore ouvertes seront fermées." } else { "" }
     )
 }
+/// Question posée avant l’envoi, avec le texte exact que Windows affichera.
+pub(super) fn order(v: &Value, name: &str, request: &mut Value) -> Res<String> {
+    let (minutes, force) = (delay(&v["delay"])?, v["force"] == true);
+    request["delay"] = json!(minutes);
+    request["force"] = json!(force);
+    Ok(format!("Prévenir puis redémarrer {name} dans {minutes} minutes ? Message affiché : « {} »", notice(minutes, force)))
+}
 fn refusal(code: u32, cancel: bool) -> String {
+    // Une réponse perdue laisse le doute. Un code connu dit que rien n’a changé.
+    if matches!(code, 5 | 53 | 1115 | 1116 | 1190 | 1326 | 1722) || !cancel && !matches!(code, 64 | 121 | 1726 | 1727) {
+        crate::effects::refused();
+    }
     let text = match code {
         5 => "Accès refusé. Le compte n’a pas le droit d’arrêter ce poste à distance.",
         53 | 1722 => "Poste injoignable pour cette demande. Vérifiez le réseau et le pare-feu.",
@@ -72,9 +83,11 @@ pub(super) mod native {
     impl Clock for Remote {
         fn start(&self, message: &str, seconds: u32, force: bool) -> Result<(), u32> {
             let reason = SHTDN_REASON_MAJOR_OPERATINGSYSTEM | SHTDN_REASON_MINOR_RECONFIG | SHTDN_REASON_FLAG_PLANNED;
+            crate::effects::sending();
             unsafe { InitiateSystemShutdownExW(&self.0, &HSTRING::from(message), seconds, force, true, reason) }.map_err(code)
         }
         fn cancel(&self) -> Result<(), u32> {
+            crate::effects::sending();
             unsafe { AbortSystemShutdownW(&self.0) }.map_err(code)
         }
     }

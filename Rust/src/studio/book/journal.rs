@@ -373,9 +373,13 @@ fn step(v: &Value) -> Step<'_> {
     let posts = || v["uuids"].as_array().map(|a| a.len() as u64);
     match (action, string(&v["op"])) {
         ("Decision", _) => Step::Confirm(""),
-        ("Move" | "Rename" | "Restart" | "StartService" | "RestartService", _) => {
-            Step::Prepare(action, Some(1))
-        }
+        (
+            "Move" | "Rename" | "Restart" | "StartService" | "RestartService" | "ChangeService"
+            | "DropPrintJob" | "SessionMessage" | "CloseSession" | "PlanRestart" | "CancelRestart"
+            | "RefreshPolicies",
+            _,
+        ) => Step::Prepare(action, Some(1)),
+        ("SeriesRestart", _) => Step::Prepare(action, v["targets"].as_array().map(|a| a.len() as u64)),
         ("ApplyMenu" | "RestoreMenu" | "UploadWapt", _) => Step::Confirm(action),
         ("Studio", _) if v["module"] == "Operations" => Step::Leave,
         ("ApiLogout", _) => Step::Leave,
