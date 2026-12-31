@@ -1717,7 +1717,7 @@ const studioView=(()=>{
   }
   function value(row){
    const cell=row.cells[placeColumn],text=(cell.dataset.sortValue??cell.textContent).trim();
-   if(!text||text==='—')return null;
+   if(!text||text==='–')return null;
    if(placeColumn!==4&&placeColumn!==5)return text;
    const numbers=text.split('·').map(v=>Number(v.replace(/\s/g,'').replace(',','.')));
    return numbers.every(Number.isFinite)?numbers:null
