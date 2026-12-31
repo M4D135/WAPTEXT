@@ -224,11 +224,8 @@
   const rest=points.slice(n);
   return [...points.slice(0,n),{label:'Autres ('+num(rest.length)+')',value:rest.reduce((v,r)=>v+r.value,0),hosts:rest.flatMap(r=>r.hosts),rest:true}]
  }
- // Catégories visibles d’un widget, à l’écran comme dans un fichier.
- function displayed(w){
-  const points=w.points||w.rows,n=w.limit||6;
-  return w.type==='line'?points.slice(-n):w.raw||w.type==='table'?points.slice(0,n):cap(points,n)
- }
+ // Ce qu’un widget montre : la fin d’une courbe, le début d’un tableau, sinon le reste réuni sur une ligne.
+ const brief=(points,w,n)=>w.type==='line'?points.slice(-n):w.raw||w.type==='table'?points.slice(0,n):cap(points,n);
  // Une épingle sans correspondance de poste fiable ne devient jamais une cible.
  function pinData(w,set,scoped){
   const item=window.wxPins.supervision().find(r=>'pin-'+r.pin.id===w.metric);
@@ -338,7 +335,7 @@
  // Le fichier reçoit les teintes et les formes affichées. Il ne les choisit pas.
  function exported({metric,slot,...w}){
   if(!paint.distinct())return w;
-  return {...w,color:paint.hex(slot),...(w.type==='ring'?{marks:displayed(w).map((r,i)=>paint.slot(metric,r.label,i))}:{})}
+  return {...w,color:paint.hex(slot),...(w.type==='ring'?{marks:brief(w.rows,w,w.limit||6).map((r,i)=>paint.slot(metric,r.label,i))}:{})}
  }
  // Le texte cherché peut être un nom. Un fichier exporté dit qu’une recherche filtre, pas laquelle.
  function reportData(s){
@@ -398,7 +395,7 @@
    }
    return view
   }
-  const points=w.points||w.rows,n=w.limit||6,display=displayed(w);
+  const points=w.points||w.rows,n=w.limit||6,display=brief(points,w,n);
   const chart=box('sv-plot'),amount=Math.max(...display.map(p=>Math.abs(p.value)),1);
   const useRing=w.type==='ring'&&display.every(p=>p.value>=0)&&display.some(p=>p.value>0);
   const legends=box('sv-legend'),marks=[],angles=[];
