@@ -8,6 +8,7 @@ use super::{storage, tables, valid, Data, Entry};
 use serde_json::{json, Value};
 
 const COUNT: usize = 20;
+const TAKEN: usize = 100;
 const NAME: usize = 60;
 const QUERY: usize = 1000;
 const INVALID: &str = "Vue de Postes invalide.";
@@ -102,11 +103,24 @@ fn open(text: Option<&str>) -> Data {
     }
 }
 
+/// Filtres du tableau de bord déjà repris ici. Le fichier portable les contient encore :
+/// une vue supprimée ne doit pas revenir au lancement suivant.
+fn taken(stored: &Value) -> Vec<Value> {
+    stored["taken"].as_array().cloned().unwrap_or_default()
+}
+fn reply(views: Vec<Value>, last: String, taken: Vec<Value>) -> Value {
+    let mut out = json!({"list":views,"last":last});
+    if !taken.is_empty() {
+        out["taken"] = Value::Array(taken);
+    }
+    out
+}
+
 /// Les filtres du tableau de bord changent, les vues de Postes restent.
 pub(super) fn beside(previous: Option<&str>, views: &Value) -> Value {
     let old = open(previous).unwrap_or_default();
     let mut next = json!({"views":views});
-    for key in ["postes", "last"] {
+    for key in ["postes", "last", "taken"] {
         if let Some(v) = old.get(key) {
             next[key] = v.clone();
         }
@@ -121,11 +135,11 @@ pub(super) fn inherited(stored: &Value) -> bool {
 /// Au démarrage. Un enregistrement illisible se dit : il ne vaut pas « aucune vue ».
 pub(super) fn load() -> Value {
     let read = || {
-        let text = storage::read(Entry::Views)?;
-        parse(&open(text.as_deref())?)
+        let stored = open(storage::read(Entry::Views)?.as_deref())?;
+        parse(&stored).map(|(views, last)| reply(views, last, taken(&stored)))
     };
     match read() {
-        Ok((views, last)) => json!({"list":views,"last":last}),
+        Ok(views) => views,
         Err(_) => json!({"list":[],"last":"","unreadable":true}),
     }
 }
@@ -140,12 +154,23 @@ fn change(previous: Option<&str>, request: &Value) -> Result<(Value, String), St
         .filter(|m| {
             !m.is_empty()
                 && m.keys()
-                    .all(|k| matches!(k.as_str(), "put" | "over" | "remove" | "last"))
+                    .all(|k| matches!(k.as_str(), "put" | "over" | "adopt" | "remove" | "last"))
         })
         .ok_or(INVALID)?;
     let mut message = String::new();
-    if let Some(put) = fields.get("put") {
-        let added = list(put)?;
+    let mut known = taken(&stored);
+    let put = match fields.get("adopt") {
+        // Une reprise n’a lieu qu’une fois, même si la vue est supprimée ensuite.
+        Some(from) => {
+            let mut fresh = list(from)?;
+            fresh.retain(|v| !known.contains(v));
+            known.extend(fresh.iter().cloned());
+            fresh
+        }
+        None => fields.get("put").map_or(Ok(Vec::new()), list)?,
+    };
+    if !put.is_empty() {
+        let added = put;
         for item in &added {
             let own = name(&item["name"])?;
             match views.iter().position(|v| same(v, own)) {
@@ -186,7 +211,11 @@ fn change(previous: Option<&str>, request: &Value) -> Result<(Value, String), St
     // Une vue supprimée ne peut plus être proposée au prochain lancement.
     let (views, last) = parse(&json!({"postes":stored["postes"],"last":last}))?;
     stored["last"] = json!(last);
-    let mut reply = json!({"hostViews":{"list":views,"last":last}});
+    known.drain(..known.len().saturating_sub(TAKEN));
+    if !known.is_empty() {
+        stored["taken"] = json!(known);
+    }
+    let mut reply = json!({"hostViews":reply(views, last, known)});
     if !message.is_empty() {
         reply["message"] = json!(message);
     }
@@ -280,6 +309,37 @@ mod tests {
         assert_eq!(reply["hostViews"], json!({"list":[],"last":""}));
         let (reply, _) = change(Some(&text), &json!({"last":""})).unwrap();
         assert_eq!(reply["hostViews"]["last"], "");
+    }
+    #[test]
+    fn un_filtre_du_tableau_de_bord_ne_se_reprend_qu_une_fois() {
+        let filtre = json!({"name":"Hors ligne","query":"connexion:hors-ligne"});
+        let adopt = |previous: &str| change(Some(previous), &json!({"adopt":[filtre]})).unwrap();
+        let (reply, text) = adopt("");
+        assert_eq!(reply["hostViews"]["list"], json!([filtre]));
+        assert_eq!(reply["hostViews"]["taken"], json!([filtre]));
+        assert!(reply["message"]
+            .as_str()
+            .unwrap()
+            .contains("« Hors ligne »"));
+        // Supprimée, elle ne revient pas : le fichier portable contient encore le filtre.
+        let (_, text) = change(Some(&text), &json!({"remove":"Hors ligne"})).unwrap();
+        let (reply, text) = adopt(&text);
+        assert_eq!(reply["hostViews"]["list"], json!([]));
+        assert!(
+            reply.get("message").is_none(),
+            "Rien de repris, rien à dire"
+        );
+        // Les filtres changent sans oublier la reprise. Une demande directe reste possible.
+        let kept = beside(Some(&text), &json!([])).to_string();
+        assert_eq!(adopt(&kept).0["hostViews"]["list"], json!([]));
+        assert_eq!(
+            put(Some(&kept), filtre.clone()).unwrap().0["hostViews"]["list"],
+            json!([filtre])
+        );
+        // Le même nom avec une autre recherche est un autre filtre.
+        let autre = json!({"name":"Hors ligne","query":"connexion:inconnu"});
+        let (reply, _) = change(Some(&kept), &json!({"adopt":[autre]})).unwrap();
+        assert_eq!(reply["hostViews"]["list"], json!([autre]));
     }
     #[test]
     fn le_modele_garde_ses_filtres_tant_que_personne_n_en_choisit() {

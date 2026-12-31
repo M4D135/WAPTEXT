@@ -34,6 +34,8 @@ const {chromium}=require('playwright');
     user:i%5===0?'École':'Support',model:i%7===0?'Portable':'Bureau',os:'Windows 11'
    }))
   });
+  // Vues de Postes coupées : le Tableau de bord garde ses propres filtres.
+  window.wxVues=undefined;
   window.wxSource={...window.wxSource,
    hosts(done,fresh){
     const sample=fixture();calls.push(['hosts',fresh]);
@@ -196,7 +198,7 @@ const {chromium}=require('playwright');
   // Quand Postes sait enregistrer des vues, les filtres d’ici y passent une seule fois.
   await page.evaluate(()=>{
    const vue=(title,o)=>({title,query:'',site:'',version:'',status:'',scope:'all',days:30,...o});
-   window.imports=[];window.sort=async()=>false;window.wxVues={importer:(l,once)=>{imports.push(l);window.once=once;return sort()}};
+   window.imports=[];window.sort=async()=>false;window.wxVues={importer:(l,once)=>{imports.push(l);if(!once)throw Error('Reprise au lancement attendue');return sort(l)}};
    window.anciens=[vue('Erreurs du AA',{scope:'error',site:'AA'}),vue('Anomalies',{scope:'anomaly'}),vue('Anciens',{scope:'stale',days:60})];
    calls.length=0;emit('wxViews',anciens)
   });
@@ -207,21 +209,21 @@ const {chromium}=require('playwright');
   await page.waitForFunction(()=>document.querySelector('#status').textContent==='Vos filtres restent sur le Tableau de bord. Une vue de Postes s’appelle déjà « Anciens ».');
   const essais=await page.evaluate(()=>imports.length);await page.evaluate(async()=>{emit('wxReads');await new Promise(done=>setTimeout(done,30))});
   assert.deepEqual([await vues(),await page.evaluate(()=>[imports.length,calls.length])],[3,[essais,0]]);
-  // Le transfert réussi retire les filtres de cette liste, sur le support aussi.
-  await page.evaluate(()=>{sort=async()=>true;emit('wxViews',[...anciens,{...anciens[0],title:'Erreurs, encore'}])});
+  // Le transfert réussi retire les filtres de cette liste. Rien n’est réécrit : Rust retient ce qui est repris.
+  await page.evaluate(()=>{sort=async l=>l.length;window.repris=[...anciens,{...anciens[0],title:'Erreurs, encore'}];emit('wxViews',repris)});
   await page.waitForFunction(()=>document.querySelectorAll('.db-view').length===1);
   assert.deepEqual(await page.evaluate(()=>imports.at(-1)),[{nom:'Erreurs du AA',recherche:'statut:erreur site:AA'},{nom:'Anciens',recherche:'contact:>60j'},{nom:'Erreurs, encore',recherche:'statut:erreur site:AA'}]);
-  assert.deepEqual(await page.evaluate(()=>calls.map(([a,l])=>[a,l.map(v=>v.title)])),[['views',['Anomalies']]]);
+  assert.equal(await page.evaluate(()=>calls.length),0);
   assert.match(await page.locator('#status').innerText(),/^Vos 3 filtres enregistrés sont maintenant des vues de Postes\.$/);
   assert.equal(await db.locator('.db-view').innerText(),'Anomalies','Le filtre qui ne s’écrit pas reste ici');
-  // Postes répond 0 quand il a déjà repris ces filtres, même si la vue a été supprimée depuis. Rien n’est
-  // annoncé une seconde fois, et un support qui refuse l’écriture ne donne pas d’erreur à chaque ouverture.
-  await page.evaluate(()=>{sort=async()=>0;calls.length=0;notice('Prêt.');emit('wxViews',anciens)});
-  await page.waitForFunction(()=>calls.length&&document.querySelectorAll('.db-view').length===1);
-  assert.deepEqual(await page.evaluate(()=>[once,calls.map(([a,l])=>[a,l.map(v=>v.title)]),document.querySelector('#status').textContent]),[true,[['views',['Anomalies']]],'Prêt.']);
-  await page.evaluate(()=>{const {saveViews}=wxSource;wxSource.saveViews=()=>{wxSource.saveViews=saveViews;setTimeout(()=>wxDashboard.viewsResult({ok:false,error:'Support en lecture seule.'}))};emit('wxViews',[...anciens])});
-  await page.evaluate(()=>new Promise(done=>setTimeout(done,60)));
-  assert.deepEqual([await vues(),await page.locator('#status').textContent()],[3,'Prêt.']);
+  // Une sélection qui ne s’écrit pas s’enregistre aussi ici, au lieu d’être refusée.
+  await page.evaluate(()=>{imports.length=0;wxDashboard.run({scope:'anomaly'})});
+  await click('Mémoriser');await page.fill('#dash-title','À surveiller');await click('Enregistrer');
+  assert.deepEqual(await page.evaluate(()=>[imports.length,calls.map(([a,l])=>[a,l.map(v=>v.title)])]),[0,[['views',['Anomalies','À surveiller']]]]);
+  // Rien de nouveau à reprendre : pas de message à chaque lancement.
+  await page.evaluate(()=>{const n=imports.length;window.wxVues.importer=l=>{imports.push(l);return 0};document.getElementById('status').textContent='Prêt.';emit('wxViews',repris);return n});
+  await page.waitForFunction(()=>document.querySelectorAll('.db-view').length===1);
+  assert.equal(await page.locator('#status').innerText(),'Prêt.');
   await page.evaluate(()=>{delete window.wxVues});
   assert.equal(await page.evaluate(()=>wxDashboard.saved().some(e=>'hosts' in e)),false);
   await page.evaluate(()=>emit('wxClear'));assert(await db.locator('.db-grid').isHidden());

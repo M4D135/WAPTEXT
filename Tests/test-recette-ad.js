@@ -621,10 +621,10 @@ const scenarios={
   const avant=await s.photo(),ici='Entreprise Test › 990001-DEMO Exempleville › ';
   const ouvrir=async cible=>{
    await cible.click({button:'right'});await menu.waitFor();
-   return {tete:await s.lire(menu.locator('.cx-head')),gestes:await menu.locator('button:enabled').allInnerTexts()}
+   return {tete:await s.lire(menu.locator('.cx-head')),gestes:await menu.locator('button:enabled:not([data-recent])').allInnerTexts()}
   };
   const geste=async(cible,nom)=>{
-   await ouvrir(cible);await menu.getByRole('menuitem',{name:nom,exact:true}).click();
+   await ouvrir(cible);await menu.locator('button:not([data-recent])').getByText(nom,{exact:true}).click();
    await page.waitForFunction(()=>!wxBusy());
    // Ce que le technicien a sous les yeux : un aperçu, un élément encadré ou un volet lu.
    assert(await app.locator('.mn-shown').count()<2,'Un seul élément encadré');

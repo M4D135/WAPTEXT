@@ -8,9 +8,7 @@ const go=require('./navigation.js'),{start}=require('./natif-lectures.js');
 const SERVEUR='https://wapt.exemple.invalid',STAMP='11/10/2026 17:42:00';
 // Groupes du menu dépliés d’office.
 const MENU=['Parc','Déploiement'];
-const POSTES={page:'Postes',groups:['Parc','Déploiement','Annuaire'],top:0,list:{query:'pc-lab',fields:{site:'Centre',status:'OK'},
- columns:[{key:'os',join:'and',rules:[{op:'pattern',value:'*11*'},{op:'filled',value:''}]},{key:'ou',join:'or',rules:[{op:'is',value:'OU=Est,DC=wxdemo,DC=local'}]}],
- sort:{key:'user',order:-1},row:57}};
+const POSTES={page:'Postes',groups:['Parc','Déploiement','Annuaire'],top:0,list:{query:'pc-lab site:Centre statut:OK systeme:11',fields:{},sort:{key:'user',order:-1},row:57}};
 const reprise=(view,plus={})=>({resume:{view,stamp:STAMP,server:SERVEUR,...plus}});
 const HORS={connect:false,profile:true};
 
@@ -27,10 +25,9 @@ async function connecter(t){
 }
 const postes=t=>t.page.evaluate(()=>{
  const tete=[...document.querySelectorAll('#machineTable thead th[aria-sort]')].map(th=>th.innerText.trim()+' '+th.getAttribute('aria-sort'));
- const area=document.querySelector('.pc-holder'),haut=document.querySelector('#machineTable thead').offsetHeight;
- const lignes=[...document.querySelectorAll('#machineTable tbody tr')],k=lignes.findIndex(r=>r.offsetTop+r.offsetHeight>area.scrollTop+haut);
- return {query:$('machineQuery').value,site:$('machineSite').value,status:$('machineStatus').value,tete,page:$('machinePage').value,ligne:lignes[k]?.querySelector('button').textContent,
-  colonnes:[...document.querySelectorAll('#machineColumnTags>div')].map(n=>n.innerText.trim()),nombre:$('machineCount').innerText,cases:wxPostes.checked(),cible:$('target').value}
+ const bord=$('machineHolder').getBoundingClientRect().top+$('machineTable').tHead.offsetHeight;
+ const ligne=[...document.querySelectorAll('#machineTable .pc-name')].find(n=>{const r=n.closest('tr').getBoundingClientRect();return (r.top+r.bottom)/2>bord});
+ return {query:$('machineQuery').value,tete,ligne:ligne?.textContent,nombre:$('machineCount').innerText,cases:wxPostes.checked(),cible:$('target').value}
 });
 
 const suites={
@@ -39,17 +36,11 @@ const suites={
   let t=await start(browser,{count:900,resume:{}}),{page}=t;
   await page.locator('#nav .wx-disclosure[aria-label=Annuaire]').click();
   await go(page,'Postes');
-  await page.fill('#machineQuery','pc-lab');await page.selectOption('#machineSite','Centre');
-  await t.click('#machineFilters');await page.selectOption('#machineStatus','OK');
-  await page.locator('#machineTable .pc-funnel[data-column=os]').click();
-  await page.fill('#machineValue1','*11*');await page.selectOption('#machineRule2','filled');await t.click('#machineColumnApply');
-  await page.locator('#machineTable .pc-funnel[data-column=ou]').click();
-  await t.click('#machineColumnValues');await page.locator('#machineColumnList input').first().check();await t.click('#machineColumnApply');
+  await page.fill('#machineQuery',POSTES.list.query);await page.waitForFunction(()=>$('machineCount').dataset.count==='200');
   const trier=page.getByRole('button',{name:'Trier par Utilisateur'});await trier.click();await trier.click();
-  await t.click('#machineNext');
-  await page.evaluate(()=>{const area=document.querySelector('.pc-holder'),r=document.querySelectorAll('#machineTable tbody tr')[7];area.scrollTop=r.offsetTop-document.querySelector('#machineTable thead').offsetHeight});
+  await page.evaluate(()=>{const h=$('machineHolder'),r=document.querySelector('#machineTable .pc-name').closest('tr');h.scrollTop=57*r.offsetHeight});
   // Une case cochée désigne aussi le poste cible. Ni l’une ni l’autre ne sont retenues.
-  await page.locator('#machineTable tbody input').nth(9).check();
+  await page.locator('#machineTable tbody input:visible').nth(20).check();
   const avant=await postes(t);assert.equal(avant.cases,1);assert.match(avant.cible,/^pc-lab-/);
   await page.waitForFunction(()=>natif.calls.some(q=>q.action==='LastView'&&q.view.list?.row===57),null,{timeout:9000});
   assert.deepEqual(await retenue(t),POSTES);
@@ -58,7 +49,7 @@ const suites={
   await t.end();
 
   t=await start(browser,{count:900,...HORS,...reprise(POSTES)});({page}=t);
-  assert.equal(await texte(t),'Reprendre : Postes Vue du '+await page.evaluate(s=>wxFormat.date(s),STAMP)+' « pc-lab » · Site métier : Centre · État WAPT : OK · Système : Expression personnalisée *11* ET N’est pas vide · Unité d’organisation : OU=Est,DC=wxdemo,DC=local · tri par Utilisateur, décroissant · à partir de la ligne 58 · menu Annuaire déplié');
+  assert.equal(await texte(t),'Reprendre : Postes Vue du '+await page.evaluate(s=>wxFormat.date(s),STAMP)+' « pc-lab » · Site métier : Centre · État WAPT : OK · Système : contient 11 · tri par Utilisateur, décroissant · à partir de la ligne 58 · menu Annuaire déplié');
   // Avant l’accord, rien n’est ouvert, ni lu, ni déplié.
   assert.equal(await t.on(),'Parc');assert.deepEqual(await deplies(t),MENU);
   assert.deepEqual((await page.evaluate(()=>natif.calls)).map(q=>q.op||q.action),['Init','probe']);
@@ -83,7 +74,7 @@ const suites={
   assert.deepEqual((await t.calls('LastView')).map(({forget,view})=>({forget,view})),[{forget:true,view:undefined}]);
   assert.equal(await page.evaluate(()=>document.activeElement.id),'title');
   await t.click('#apiOpen');await connecter(t);await go(page,'Postes');
-  assert.deepEqual(await postes(t).then(p=>[p.query,p.site,p.colonnes]),['','',[]]);
+  assert.equal((await postes(t)).query,'');
   await t.end();
 
   // Un relevé chargé après l’accord d’un autre écran ne rapporte pas les filtres.
@@ -160,8 +151,8 @@ const suites={
   await page.evaluate(()=>{$('main').scrollTop=60});assert.equal(await retenue(t),undefined);assert.equal(await present(t),true);
   await go(page,'Postes');await page.fill('#machineQuery','0012');
   // Aller aussitôt vers la fiche garde la recherche qui vient d’être tapée.
-  await page.locator('#machineTable tbody tr').first().click();await page.waitForFunction(()=>document.body.dataset.page==='Accueil');
-  const recherche={page:'Postes',groups:MENU,top:0,list:{query:'0012',fields:{},columns:[],sort:{key:'name',order:1},row:0}};
+  await page.locator('#machineTable .pc-name').first().click();await page.waitForFunction(()=>document.body.dataset.page==='Accueil');
+  const recherche={page:'Postes',groups:MENU,top:0,list:{query:'0012',fields:{},sort:{key:'name',order:1},row:0}};
   assert.deepEqual(await retenue(t),recherche);
   const n=(await vues(t)).length;
   await page.evaluate(()=>{const {hosts}=wxSource.current();wxPostes.focus(hosts.slice(0,3),'Groupe d’essai')});

@@ -104,14 +104,16 @@ const scenarios={
  // « Nom · UUID · Site AA ». Un identifiant absent ou partagé ne se présente jamais comme sûr.
  async reference(browser){
   const t=await start(browser,{hosts,page:'Postes',viewport:view}),{page}=t,copied=async()=>(await t.calls('Copy')).at(-1).text;
+  // Le message suit la réponse du natif : l’attendre, il peut arriver après la demande.
+  const told=text=>page.waitForFunction(text=>$('status').textContent===text,text);
   const plain=hosts[0],bare=hosts.find(h=>!h.uuid),twin=hosts.find((h,i)=>i%997===200),line=(h,id)=>[h.name,id,'Site '+h.businessSite].join(' · ');
   assert.deepEqual(await page.evaluate(l=>l.map(n=>wxReference.text(wxSource.current().hosts.find(h=>h.name===n))),[plain.name,bare.name,twin.name]),[line(plain,plain.uuid),line(bare,'UUID à vérifier'),line(twin,'UUID à vérifier')]);
   // Menu de la ligne, volet, puis fiche : le même texte, sans adresse, compte ni annuaire.
   await page.locator('#machineTable tbody tr.cx-host').first().click({button:'right'});await t.click('#wxMenu [data-command=reference]');await page.waitForFunction(()=>natif.calls.some(q=>q.action==='Copy'));
-  assert.equal(await copied(),line(plain,plain.uuid));assert.equal(await t.status(),'Référence copiée.');
+  assert.equal(await copied(),line(plain,plain.uuid));await told('Référence copiée.');
   for(const secret of [plain.ip,plain.user,'OU=','DC='])assert(!(await copied()).includes(secret));
   await t.click('#machinePeek');await only(page,'nom:'+twin.name);await page.focus('#machineQuery');await page.keyboard.press('ArrowDown');await t.click('#machineAsideReference');
-  await page.waitForFunction(()=>natif.calls.filter(q=>q.action==='Copy').length===2);assert.equal(await copied(),line(twin,'UUID à vérifier'));assert.equal(await t.status(),'Référence copiée. UUID à vérifier.');assert.equal(await t.kind(),'warn');
+  await page.waitForFunction(()=>natif.calls.filter(q=>q.action==='Copy').length===2);assert.equal(await copied(),line(twin,'UUID à vérifier'));await told('Référence copiée. UUID à vérifier.');assert.equal(await t.kind(),'warn');
   await t.click('#machineReset');await page.locator('#machineTable tbody .pc-name').first().click();await t.click('#hostReference');
   await page.waitForFunction(()=>natif.calls.filter(q=>q.action==='Copy').length===3);assert.equal(await copied(),line(plain,plain.uuid));
   await page.evaluate(()=>dispatchEvent(new CustomEvent('wxPrefs',{detail:{disabled:['hostReference']}})));assert(await page.locator('#hostReference').isHidden());

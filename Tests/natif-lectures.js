@@ -27,7 +27,10 @@ function bridge(options){
   // Vues de Postes, tenues comme par Rust : on demande un changement, la réponse rend toute la liste.
   hostViews:options.init?.hostViews||{list:[],last:''},
   views(q){
-   const kept=natif.hostViews,{put=[],over,remove,last}=q.postes,same=(a,b)=>a.toLowerCase()===b.toLowerCase();
+   const kept=natif.hostViews,{over,remove,last}=q.postes,same=(a,b)=>a.toLowerCase()===b.toLowerCase(),is=(a,b)=>a.name===b.name&&a.query===b.query;
+   // Une reprise au lancement n’a lieu qu’une fois, même si la vue est supprimée ensuite.
+   const put=q.postes.adopt?.filter(v=>!kept.taken?.some(x=>is(x,v)))||q.postes.put||[];
+   if(q.postes.adopt)kept.taken=[...kept.taken||[],...put];
    for(const v of put){
     const i=kept.list.findIndex(x=>same(x.name,v.name));
     if(i<0)kept.list.push(v);else if(over)kept.list[i]=v;

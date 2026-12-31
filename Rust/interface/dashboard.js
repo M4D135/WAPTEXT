@@ -586,8 +586,9 @@
  }
  const asView=v=>({nom:v.title,recherche:window.wxCriteres.versRecherche(v)});
  const hostViews=()=>window.wxFeatures?.can('hostViews')!==false&&window.wxVues?.importer?window.wxVues:null;
- // Un filtre enregistré ici devient une vue de Postes, une seule fois : il quitte ensuite cette liste.
+ // Un filtre enregistré ici devient une vue de Postes, une seule fois : il quitte ensuite cette liste, et Rust s’en souvient.
  // Celui qui ne s’écrit pas comme une recherche reste ici. Un refus laisse tout en place et dit pourquoi.
+ // La liste enregistrée n’est pas réécrite : un fichier portable sert à plusieurs profils, qui la reprennent chacun une fois.
  // Rien ne part avant un relevé affiché : à l’ouverture, l’envoi prendrait la place de la connexion.
  let moving=false,settled='';
  async function transfer(){
@@ -595,33 +596,29 @@
   if(moving||!list.length||key===settled||!snapshot||locked()||!hostViews())return;
   moving=true;
   try{
-   // Rien d’ajouté : Postes a déjà repris ces filtres, même si la vue a été supprimée depuis. Ils partent sans un mot.
    const added=await window.wxVues.importer(list,true);
    if(added===false)return;
-   const said=!added?null:list.length>1?'Vos '+list.length+' filtres enregistrés sont maintenant des vues de Postes.':'Votre filtre « '+list[0].nom+' » est maintenant une vue de Postes.';
-   if(said)note(said,'ok');if(persist(saved.filter(v=>asView(v).recherche===null),said))settled=key
+   saved=saved.filter(v=>asView(v).recherche===null);showViews();
+   if(added)note(list.length>1?'Vos '+list.length+' filtres enregistrés sont maintenant des vues de Postes.':'Votre filtre « '+list[0].nom+' » est maintenant une vue de Postes.','ok')
   }catch(e){settled=key;note('Vos filtres restent sur le Tableau de bord. '+e.message,'warn')}
   finally{moving=false}
  }
  for(const event of ['wxData','wxReads'])window.addEventListener(event,()=>setTimeout(transfer));
- // null : le retrait d’un filtre déjà repris par Postes. Le technicien n’a rien demandé, rien ne s’affiche.
- let savedText='';
- function persist(items,said=''){
-  if(!window.wxSource?.saveViews){note('Enregistrement des filtres indisponible.','warn');return false}
-  if(pendingViews)return false;
-  pendingViews=items.map(criteria);savedText=said;saveError.textContent='';
-  if(window.wxSource.saveViews(pendingViews)!==false)return true;
-  pendingViews=null;return false
+ function persist(items){
+  if(!window.wxSource?.saveViews){note('Enregistrement des filtres indisponible.','warn');return}
+  if(pendingViews)return;
+  pendingViews=items.map(criteria);saveError.textContent='';
+  if(window.wxSource.saveViews(pendingViews)===false)pendingViews=null
  }
  function viewsResult(response){
   const proposed=pendingViews;pendingViews=null;
-  if(!proposed||!response.ok&&savedText===null)return;
+  if(!proposed)return;
   if(!response.ok){
    const reason='Filtres non enregistrés. '+(response.error||'Vérifiez les droits d’écriture.');
    saveError.textContent=reason;note(reason,'error');return
   }
   restoreViews(response.data?.views??proposed);
-  if(savedText!==null)note(savedText||response.data?.message||'Filtres enregistrés.','ok')
+  note(response.data?.message||'Filtres enregistrés.','ok')
  }
  function save(){
   const title=clean(newTitle.value);
@@ -631,7 +628,8 @@
   const view=asView({title,...currentCriteria()});
   if(hostViews()&&view.recherche!==null){
    Promise.resolve(window.wxVues.importer([view])).then(added=>{
-    if(added!==false){closeSave();note(added?'Vue « '+title+' » ajoutée dans Postes.':'Postes contient déjà la vue « '+title+' ».','ok')}else saveError.textContent='Une opération est en cours. Enregistrez de nouveau quand elle est terminée.'
+    if(added===false){saveError.textContent='Une opération est en cours. Réessayez quand elle est terminée.';return}
+    closeSave();note(added?'Vue « '+title+' » ajoutée dans Postes.':'Postes contient déjà la vue « '+title+' ».','ok')
    },e=>{saveError.textContent=e.message});return
   }
   if(saved.length>=20){saveError.textContent='Limite de 20 filtres. Retirez un filtre pour en ajouter un autre.';return}

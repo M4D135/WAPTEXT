@@ -30,7 +30,7 @@
  ].join('\n')));
 
  // last : repère gardé de la dernière vue employée. current : la vue en place, colonnes comprises.
- let mine=[],last='',unreadable=false,current=null,offered=false,days=30,every=false,ticket=0;
+ let mine=[],taken=[],last='',unreadable=false,current=null,offered=false,days=30,every=false,ticket=0;
  const counts=new Map();
  const all=()=>[...mine,...READY],stored=()=>screen.snapshot()!==null;
  const wide=()=>window.wxEtendu?.at||null;
@@ -186,7 +186,7 @@
  // Rust rend toujours la liste entière : une seconde fenêtre a pu y ajouter les siennes.
  function take(data){
   const kept=data?.hostViews||{};
-  unreadable=kept.unreadable===true;last=clean(kept.last);
+  unreadable=kept.unreadable===true;last=clean(kept.last);taken=Array.isArray(kept.taken)?kept.taken:[];
   mine=(Array.isArray(kept.list)?kept.list:[]).map(v=>({...v,key:'perso:'+v.name})).sort((a,b)=>compare(a.name,b.name));
   if(current)current=all().find(v=>v.key===current.key)||null;
   if(stored()){recount();draw()}
@@ -241,14 +241,15 @@
    if(!can('hostViews'))return window.wxFeatures.deny();
    window.show('Postes');apply(view);return true
   },
-  // Des filtres d’un autre écran deviennent des vues. Même nom et même recherche : déjà fait. Même nom,
-  // autre recherche : refus, avec sa raison. Rien n’est repris à moitié.
-  importer(list){
+  // Des filtres d’un autre écran deviennent des vues. Même nom, autre recherche : refus, avec sa raison.
+  // Rien n’est repris à moitié. `once` : une reprise au lancement, que supprimer la vue n’annule pas.
+  // Rend le nombre de vues ajoutées, ou false si rien n’a pu être demandé.
+  importer(list,once=false){
    if(!can('hostViews')||locked()||!Array.isArray(list)||!list.length)return false;
-   const put=list.map(v=>({name:clean(v?.nom),query:clean(v?.recherche)}));
-   if(put.every(v=>mine.some(m=>m.name===v.name&&m.query===v.query)))return true;
+   const put=list.map(v=>({name:clean(v?.nom),query:clean(v?.recherche)})).filter(v=>![...mine,...once?taken:[]].some(m=>m.name===v.name&&m.query===v.query));
+   if(!put.length)return 0;
    return new Promise((done,fail)=>{
-    const sent=send('SaveViews',{postes:{put}},{direct:true,quiet:true,reply(r){if(r.ok){take(r.data);done(true)}else fail(new Error(r.error||'Vue non enregistrée.'))},drop:()=>done(false)});
+    const sent=send('SaveViews',{postes:{[once?'adopt':'put']:put}},{direct:true,quiet:true,reply(r){if(r.ok){take(r.data);done(put.length)}else fail(new Error(r.error||'Vue non enregistrée.'))},drop:()=>done(false)});
     if(!sent)done(false)
    })
   },
