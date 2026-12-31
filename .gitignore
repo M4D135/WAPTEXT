@@ -20,6 +20,7 @@ __pycache__/
 *.json
 !Rust/src/studio/lieux.json
 !Tests/commandes.json
+!Tests/decoupage.json
 !DEMO00-WaptExternalTools/pack/WAPTEXT/wapt_tools.json
 DEMO00-WaptExternalTools/pack/WAPTEXT/Web/
 out/

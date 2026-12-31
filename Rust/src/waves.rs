@@ -159,6 +159,34 @@ mod tests {
         assert_eq!(out["offline"], json!([0, 3, 4]));
         assert_eq!(out["waves"], json!([]));
     }
+    /// L’aperçu en direct de la page rejoue les mêmes cas (Tests/test-eligibilite.js).
+    #[test]
+    fn meme_decoupage_que_l_apercu_de_la_page() {
+        let cases: Vec<Value> =
+            serde_json::from_str(include_str!("../../Tests/decoupage.json")).unwrap();
+        for case in &cases {
+            let hosts: Vec<_> = case["hosts"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .enumerate()
+                .map(|(i, h)| {
+                    let id = if h["code"] == "ambiguous" { 999 } else { i };
+                    json!({"uuid":format!("A0000000-0000-4000-8000-{id:012}"),"fqdn":format!("pc-{i}.example.invalid"),
+                        "name":if h["code"] == "invalid" {Value::Null} else {json!(format!("PC-{i}"))},"businessSite":h["site"],
+                        "reachable":match h["code"].as_str().unwrap() {"offline"=>json!(false),"unknown"=>Value::Null,_=>json!(true)}})
+                })
+                .collect();
+            let mut input = case["input"].clone();
+            input["revision"] = json!(5);
+            input["indices"] = json!((0..hosts.len()).collect::<Vec<_>>());
+            let out = prepare(&input, &hosts, 5).unwrap();
+            for part in ["waves", "excluded", "offline"] {
+                assert_eq!(out[part], case[part], "{} · {part}", case["name"]);
+            }
+        }
+        assert!(cases.len() >= 10);
+    }
     #[test]
     fn mode_et_controles() {
         let h = hosts(6);

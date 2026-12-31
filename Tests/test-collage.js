@@ -1,157 +1,46 @@
 'use strict';
-// Un texte collé plus long que son champ est refusé en entier, avec un message
-// visible là où l’opérateur travaille. Seul, le navigateur en garderait le début.
-const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
-const {chromium}=require('playwright');
-const goToPage=require('./navigation');
+// Node seul : liste collée de comptes et de postes fictifs, rapprochement sans choix automatique.
+const path=require('node:path'),assert=require('node:assert/strict');
+global.window={};
+require(path.resolve(__dirname,'../Rust/interface/collage.js'));
+const {read,match,verdict,table,summary}=window.wxCollage;
+const G=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0'),short=r=>r.items.map(i=>[i.line,i.kind,i.value]),why=r=>r.ignored.map(i=>[i.line,i.why]);
 
-function pont(vue){
- const suivis=[],server='https://wapt.example.invalid',windowsUser='demo';
- const repondre=(action,data={})=>setTimeout(()=>suivis.forEach(run=>run({data:{action,data,ok:true}})),5);
- window.envois=[];window.chrome=window.chrome||{};
- window.chrome.webview={
-  addEventListener(type,run){if(type==='message')suivis.push(run)},
-  postMessage(v){
-   envois.push(v.action);
-   if(v.action==='Init')return repondre('Init',{api:true,page:'Annuaire',accounts:[],active:'',local:'PC-LOCAL',target:'',connection:{server,windowsUser}});
-   if(v.action==='Api')return repondre('Api',{server,windowsUser});
-   if(v.action==='Studio')return repondre('Studio',{...vue,revision:v.revision});
-   repondre(v.action)
-  }
- }
-}
+let r=read('c.martin\r\n\n  EXEMPLE\\l.bernard \rPC-01$\n“PC-02”\n- PC-03\n12) PC-04\n«\u00a0Claire Martin\u00a0»\n'+G(1).toUpperCase()+'\n{'+G(2)+'}\nS-1-5-21-1-2-3-1104\nc.martin@exemple.test\nCN=Martin\\, Claire,OU=Comptes,DC=exemple,DC=test');
+assert.deepEqual(short(r),[[1,'text','c.martin'],[3,'account','EXEMPLE\\l.bernard'],[4,'text','PC-01$'],[5,'text','PC-02'],[6,'text','PC-03'],[7,'text','PC-04'],[8,'text','Claire Martin'],[9,'guid',G(1).toUpperCase()],[10,'guid','{'+G(2)+'}'],[11,'sid','S-1-5-21-1-2-3-1104'],[12,'mail','c.martin@exemple.test'],[13,'dn','CN=Martin\\, Claire,OU=Comptes,DC=exemple,DC=test']]);
+assert.deepEqual([r.ignored,r.over],[[],0]);
+// Séparateurs : la virgule ne coupe que sur une ligne unique, jamais dans un DN.
+assert.deepEqual(short(read('a.un, a.deux;a.trois')).map(x=>x[2]),['a.un','a.deux','a.trois']);
+assert.deepEqual(short(read('Martin, Claire\nBernard, Luc')).map(x=>x[2]),['Martin, Claire','Bernard, Luc']);
+assert.deepEqual(short(read('CN=A,DC=x;CN=B,DC=x')).map(x=>x[2]),['CN=A,DC=x','CN=B,DC=x']);assert.deepEqual(short(read('a;b\nc')).map(x=>[x[0],x[2]]),[[1,'a'],[1,'b'],[2,'c']]);assert.deepEqual(short(read('CN=A\\;B,DC=x')).length,1);
+// Marques invisibles, doublons annoncés, lignes illisibles.
+r=read('\ufeffPC-01\nP\u200bC-02\u200e\npc-01\nPC-01 \n***\n---\n{'+G(1)+'}\n'+G(1));
+assert.deepEqual([short(r).map(x=>x[2]),why(r)],[['PC-01','PC-02','{'+G(1)+'}'],[[3,'Déjà à la ligne 1'],[4,'Déjà à la ligne 1'],[5,'Non reconnu'],[6,'Non reconnu'],[8,'Déjà à la ligne 7']]]);
+assert.deepEqual([read('x'.repeat(257)).items.length,read('x'.repeat(256)).items.length,read(null).items.length,read('  \n \t ').items.length],[0,1,0,0]);
+// Tableur : l’en-tête choisit la colonne, sinon la première cellule reconnue, sinon la colonne demandée.
+const sheet='Ville\tNom du poste\tNote\nLyon\tPC-01\tx\nNice\t\ty\nBrest\tPC-03\t';
+assert.deepEqual([short(read(sheet)).map(x=>x[2]),why(read(sheet))],[['PC-01','PC-03'],[[1,'En-tête'],[3,'Colonne vide']]]);
+assert.deepEqual([short(read(sheet,{column:0})).map(x=>x[2]),short(read('\tPC-01\tx\nPC-02\ty')).map(x=>x[2]),short(read('PC-01\tx',{column:1})).map(x=>x[2]),why(read('a\tb',{column:5}))],[['Lyon','Nice','Brest'],['PC-01','PC-02'],['x'],[[1,'Colonne vide']]]);
+assert.deepEqual([why(read('Compte\nc.martin')),short(read('Compte')).length,short(read('c.martin\nCompte')).length,why(read('Nom;Login\na;b'))],[[[1,'En-tête']],1,2,[[1,'En-tête']]]);
+r=read(Array.from({length:2005},(_,i)=>'pc-'+i).join('\n'));assert.deepEqual([r.items.length,r.over],[2000,5]);assert.deepEqual([read('a\nb\nc',{max:2}).over,read('a\nb',{max:2}).over],[1,0]);
 
-(async()=>{
- const html=fs.readFileSync(path.resolve(__dirname,'../DEMO00-WaptExternalTools/pack/WAPTEXT/Web/index.html'),'utf8');
- const vue=JSON.parse(fs.readFileSync(path.join(__dirname,'arbre-ad.json'),'utf8')).root;
- const browser=await chromium.launch({executablePath:process.env.CHROME||undefined,headless:true});
- try{
-  const context=await browser.newContext({viewport:{width:1366,height:900},locale:'fr-FR',permissions:['clipboard-read','clipboard-write']});
-  const page=await context.newPage(),erreurs=[];
-  page.setDefaultTimeout(5000);
-  page.on('pageerror',e=>erreurs.push(e.message));
-  await page.addInitScript(pont,vue);
-  const url='https://waptext.invalid/index.html';
-  await page.route('**/*',r=>r.request().url()===url?r.fulfill({contentType:'text/html; charset=utf-8',body:html}):r.abort());
-  await page.goto(url);
-  const pret=()=>page.waitForFunction(()=>envois.length&&window.wxBusy&&!wxBusy());
-  await pret();
-  const coller=async(champ,texte)=>{
-   await page.evaluate(texte=>navigator.clipboard.writeText(texte),texte);
-   await champ.focus();await page.keyboard.press('ControlOrMeta+V')
-  };
-  const phrase=(taille,limite)=>taille+' caractères avec cet ajout, '+limite+' au maximum. Rien n’a été inséré.';
-  // Le message doit se lire dans la zone où l’on colle, sans rien fermer.
-  const refuse=async(champ,limite,zone)=>{
-   const avant=await champ.inputValue();
-   await champ.selectText();
-   await coller(champ,'x'.repeat(limite+1));
-   assert.equal(await champ.inputValue(),avant);
-   await zone.getByText(phrase(limite+1,limite)).filter({visible:true}).first().waitFor()
-  };
-  const pied=page.locator('#footer');
-
-  // Une zone de texte garde ses retours à la ligne et refuse le surplus.
-  const filtre=page.locator('#Annuaire textarea[name=ldap]');
-  await filtre.evaluate(n=>{for(let p=n.parentElement;p;p=p.parentElement)if(p.matches('details'))p.open=true});
-  await coller(filtre,'(name=PC-*)\n(name=GG-*)\n');
-  assert.equal(await filtre.inputValue(),'(name=PC-*)\n(name=GG-*)\n');
-  await refuse(filtre,1024,pied);
-  // Une fin de ligne Windows occupe une seule position dans le champ.
-  const lignes=Array(32).fill('(name=PC-ESSAI-0000000000000000)').map(l=>l.slice(0,31));
-  await filtre.fill('');await coller(filtre,lignes.join('\r\n'));
-  assert.equal((await filtre.inputValue()).length,32*32-1);
-
-  // Un texte glissé vers un champ trop court reste dans son champ d’origine.
-  const glisser=async(de,vers)=>{
-   await de.selectText();
-   const a=await de.boundingBox(),b=await vers.boundingBox();
-   await page.mouse.move(a.x+30,a.y+a.height/2);await page.mouse.down();
-   // Sur Mac, un texte ne part qu’après un court appui.
-   await page.waitForTimeout(300);
-   await page.mouse.move(a.x+50,a.y+a.height/2,{steps:4});
-   await page.mouse.move(b.x+20,b.y+b.height/2,{steps:8});await page.mouse.up()
-  };
-  const recherche=page.locator('#Annuaire .ad-query input[name=query]').first();
-  const nouveau=page.locator('#Annuaire input[name=name][maxlength="64"]').first();
-  await nouveau.evaluate(n=>{for(let p=n.parentElement;p;p=p.parentElement)if(p.matches('details'))p.open=true});
-  // Les deux champs doivent être visibles ensemble pendant le geste.
-  await page.setViewportSize({width:1366,height:2400});
-  const long='CN=Service Informatique,OU=Démo '.repeat(3).trim();
-  await recherche.fill(long);await nouveau.fill('Avant');
-  await glisser(recherche,nouveau);
-  assert.equal(await recherche.inputValue(),long);
-  assert.equal(await nouveau.inputValue(),'Avant');
-  await pied.getByText(phrase(long.length+5,64)).waitFor();
-  await recherche.fill('Accueil');await nouveau.fill('');
-  await glisser(recherche,nouveau);
-  assert.equal(await nouveau.inputValue(),'Accueil');assert.equal(await recherche.inputValue(),'');
-  // Déplacer un mot dans son propre champ reste permis, même plein.
-  await nouveau.fill('a'.repeat(60)+' fin');
-  await nouveau.evaluate(n=>n.setSelectionRange(61,64));
-  assert.equal(await nouveau.evaluate(n=>{
-   const data=new DataTransfer();data.setData('text/plain','fin');
-   n.dispatchEvent(new DragEvent('dragstart',{bubbles:true,dataTransfer:data}));
-   const permis=n.dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:data}));
-   n.dispatchEvent(new DragEvent('dragend',{bubbles:true}));return permis
-  }),true);
-  await page.setViewportSize({width:1366,height:900});
-
-  // Un code de deux lettres, avec ou sans fin de ligne, puis remplacé.
-  await goToPage(page,'Renommer');
-  const site=page.locator('#site');
-  await coller(site,'AA\r\n');assert.equal(await site.inputValue(),'AA');
-  await refuse(site,2,pied);
-  await site.selectText();await coller(site,'BB');assert.equal(await site.inputValue(),'BB');
-  // Le refus précédent ne concerne plus le champ. Son message disparaît comme dans une fenêtre.
-  assert.equal(await pied.getByText('Rien n’a été inséré').count(),0,'Refus encore affiché après un collage accepté');
-  // Sous Windows, un double-clic prend aussi l’espace qui suit le mot. Il ne compte pas dans la limite.
-  for(const fin of [' ','\t',' \r\n','\u00a0']){
-   await site.fill('');await coller(site,'AA'+fin);assert.equal(await site.inputValue(),'AA',JSON.stringify(fin))
-  }
-  await page.locator('#manualMode').click();
-  const nom=page.locator('#newName');
-  await coller(nom,'P990001AA808001 ');assert.equal(await nom.inputValue(),'P990001AA808001');
-  // Un espace en tête décale le nom. Le dernier caractère serait perdu sans rien dire.
-  await nom.fill('');await coller(nom,' P990001AA808001');assert.equal(await nom.inputValue(),'');
-  await page.locator('#autoMode').click();await site.fill('BB');
-  await site.evaluate(n=>n.setSelectionRange(1,2));await coller(site,'C');assert.equal(await site.inputValue(),'BC');
-  // Déposer un texte suit la même règle que le coller.
-  assert.deepEqual(await site.evaluate(n=>['A','ABC'].map(data=>{
-   n.select();return n.dispatchEvent(new InputEvent('beforeinput',{inputType:'insertFromDrop',data,bubbles:true,cancelable:true}))
-  })),[true,false]);
-  // La frappe et les champs sans limite ne sont jamais concernés.
-  await site.fill('');await site.pressSequentially('XYZ');assert.equal(await site.inputValue(),'XY');
-
-  // Dans une fenêtre, le pied de page est masqué. Le message y est donc répété.
-  await page.locator('#apiOpen').click();
-  const api=page.locator('#apiDialog');
-  await page.locator('#apiManual').click();
-  await refuse(page.locator('#apiOtp'),32,api);
-  if(process.env.WX_SCREENS)await page.screenshot({path:path.join(process.env.WX_SCREENS,'Collage-connexion.png')});
-  const secret=page.locator('#apiPass');
-  await coller(secret,'s'.repeat(500));assert.equal((await secret.inputValue()).length,500);
-  await page.locator('#closeApi').click();
-
-  await goToPage(page,'Annuaire');
-  await page.locator('#accessLogin').click();
-  const acces=page.locator('#accessDialog');
-  await refuse(page.locator('#accessUser'),255,acces);
-  await acces.locator('#accessUser').fill('DEMO\\essai');
-  assert.equal(await acces.getByText('Rien n’a été inséré').filter({visible:true}).count(),0);
-  await page.locator('#accessCancel').click();
-
-  // La fenêtre des profils n’a pas de zone d’état. Le message suit le champ.
-  await goToPage(page,'Compte');
-  await page.locator('#addProfile').click();
-  const profil=page.locator('#accountDialog');
-  await refuse(page.locator('#accountLabel'),100,profil);
-  // Fermer la fenêtre efface le message. Une réouverture repart à blanc.
-  await page.keyboard.press('Escape');
-  await page.locator('#addProfile').click();
-  assert.equal(await profil.getByText('Rien n’a été inséré').count(),0);
-
-  assert.deepEqual(erreurs,[]);
-  console.log('Collage trop long · refus entier et message visible dans la page, une zone de texte et trois fenêtres.')
- }finally{await browser.close()}
-})().catch(error=>{console.error(error);process.exit(1)});
+const user=(n,name,login,o)=>Object.freeze({guid:G(n),type:'user',name,login,upn:login+'@exemple.test',dn:'CN='+name+',OU=Comptes,DC=exemple,DC=test',sid:'S-1-5-21-1-2-3-'+n,...o});
+const pc=(n,name,o)=>Object.freeze({guid:G(n),type:'computer',name,login:name+'$',dns:name.toLowerCase()+'.exemple.test',dn:'CN='+name+',OU=Postes,DC=exemple,DC=test',sid:'S-1-5-21-1-2-3-'+n,...o});
+const O=[user(1,'Claire Martin','c.martin',{mail:'claire.martin@exemple.test'}),user(2,'Luc Bernard','l.bernard'),user(3,'Luc Bernard','l.bernard2'),user(4,'Hélène Roux','h.roux'),pc(11,'PC-01'),pc(12,'PC-02'),{guid:G(20),type:'group',name:'Atelier',login:'Atelier'},{name:'sans identifiant',login:'orphelin'}];
+const go=(text,o)=>match(read(text).items,O,o),states=x=>x.rows.map(l=>[l.state,...l.objects.map(v=>Number(v.guid.slice(-2)))]);
+// Toutes les écritures d’un même objet.
+for(const [text,n] of [['c.martin',1],['C.MARTIN',1],['claire martin',1],['MARTIN Claire',1],['Martin, Claire\nx',1],['EXEMPLE\\c.martin',1],['c.martin@exemple.test',1],['claire.martin@exemple.test',1],['helene roux',4],['pc-01',11],['PC-01$',11],['pc-01.exemple.test',11],['EXEMPLE\\PC-01$',11],['{'+G(1)+'}',1],['s-1-5-21-1-2-3-12',12],['cn=claire martin, ou=comptes, dc=exemple, dc=test',1],['CN=Claire Martin,OU=Comptes,DC=exemple,DC=test',1]])assert.deepEqual(states(go(text,{domain:'exemple'}))[0],['found',n],text);
+// Homonymes, absents, autre domaine, type inattendu, doublon : rien n’est choisi.
+let m=go('Luc Bernard\nl.bernard\nabsent\nAUTRE\\c.martin\nPC-01\nc.martin\nClaire Martin\nAtelier',{expected:'user',domain:'EXEMPLE'});
+assert.deepEqual(states(m),[['ambiguous',2,3],['found',2],['absent'],['absent'],['type',11],['found',1],['duplicate',1],['type',20]]);
+assert.deepEqual([m.counts,m.selection,m.over],[{found:2,ambiguous:1,absent:2,type:2,duplicate:1},[G(2),G(1)],0]);
+assert.deepEqual(m.rows.map(verdict),['2 réponses, à préciser','Trouvé','Absent','Autre domaine','Type inattendu : ordinateur','Trouvé','Même objet que la ligne 6','Type inattendu : groupe']);
+assert.deepEqual([table(m).rows[0],table(m).rows[3],table(m).columns.length],[['1','Luc Bernard','2 réponses, à préciser','Luc Bernard | Luc Bernard'],['4','AUTRE\\c.martin','Autre domaine',''],4]);
+assert.equal(summary(m),'2 trouvés · 1 à préciser · 2 absents · 2 d’un autre type · 1 en double');assert.equal(m.rows[1].objects[0],O[1]);
+assert.deepEqual([states(go('orphelin'))[0],states(go('AUTRE\\c.martin'))[0],states(match(null,O)),states(match(read('a').items,null))[0]],[['absent'],['found',1],[],['absent']]);
+// Un homonyme du mauvais type ne gêne pas le bon.
+const mixed=[...O,pc(13,'c.martin')];assert.deepEqual([match(read('c.martin').items,mixed,{expected:'user'}).rows[0].state,match(read('c.martin').items,mixed).rows[0].state],['found','ambiguous']);
+// Cent au plus, le reste est annoncé.
+const crowd=Array.from({length:30000},(_,i)=>pc(i,'POSTE-'+i)),pasted=read(crowd.slice(0,2000).map(o=>o.name).join('\n')).items,t0=performance.now();m=match(pasted,crowd);
+assert.deepEqual([m.counts.found,m.selection.length,m.over,summary(m)],[2000,100,1900,(2000).toLocaleString('fr-FR')+' trouvés · '+(1900).toLocaleString('fr-FR')+' non sélectionnés au-delà de 100']);assert.equal(match(pasted.slice(0,100),crowd).over,0);
+console.log('Collage OK · lecture, tableur, doublons, homonymes, types et 2 000 lignes contre 30 000 objets ('+Math.round(performance.now()-t0)+' ms)')

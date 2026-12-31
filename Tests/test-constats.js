@@ -1,9 +1,14 @@
 'use strict';
 process.env.TZ='Europe/Paris';
 // Node seul : les règles de « Ce qui cloche », sur des fiches fictives.
-const path=require('node:path'),assert=require('node:assert/strict');
+const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
+const root=path.resolve(__dirname,'../Rust/interface');
 global.window={};
-require(path.resolve(__dirname,'../Rust/interface/constats.js'));
+require(root+'/constats.js');
+// Chaque bouton mène à une page existante, ou à la fenêtre « File et journaux WAPT ».
+const views=new Set([...fs.readFileSync(root+'/index.html','utf8').split('\nconst pages={')[1].split('\n};')[0].matchAll(/^ (\w+):\[/gm)].map(m=>m[1]).concat('tracking'));
+const targets=[...fs.readFileSync(root+'/constats.js','utf8').matchAll(/go\('[^']+','(\w+)'\)/g)].map(m=>m[1]);
+assert.ok(targets.length>=7&&targets.every(v=>views.has(v)),targets.join());
 const {list,order,system}=window.wxConstats;
 const NOW=new Date(2026,11,30,18,24).getTime(),MIN=60000,HOUR=60*MIN,DAY=24*HOUR,GIB=1024**3;
 const freeze=v=>{if(v&&typeof v==='object'){Object.values(v).forEach(freeze);Object.freeze(v)}return v};
@@ -37,7 +42,7 @@ assert.equal(at(run({inventory:NOW-3*DAY}),'inventory').value,'Contact récent, 
 assert.equal(at(run({inventory:NOW-3*DAY,contact:NOW-3*DAY}),'inventory').state,'ok');
 assert.equal(at(run({inventory:null}),'inventory').state,'unknown');
 
-for(const [code,state,view] of [['ERROR','bad','Suivi'],['TO-UPGRADE','warn','Suivi'],['to_upgrade','warn','Suivi'],['WARNING','warn','Suivi'],['RUNNING','info','Suivi'],['OK','ok',undefined],['','unknown','Suivi'],['BIZARRE','unknown','Suivi']]){
+for(const [code,state,view] of [['ERROR','bad','tracking'],['TO-UPGRADE','warn','tracking'],['to_upgrade','warn','tracking'],['WARNING','warn','tracking'],['RUNNING','info','tracking'],['OK','ok',undefined],['','unknown','tracking'],['BIZARRE','unknown','tracking']]){
  const c=at(run({status:code}),'status');assert.equal(c.state,state,code);assert.equal(c.go?.view,view)
 }
 assert.match(at(run({status:'BIZARRE'}),'status').value,/BIZARRE/);

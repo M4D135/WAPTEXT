@@ -35,7 +35,7 @@
   if(!clean(h.uuid)||h.uuidIssue)add('identity','Identité','bad','UUID à vérifier',wapt,null,go('Voir dans Postes','Postes'));
   else add('identity','Identité','ok','UUID unique',wapt);
 
-  const state=status(h.status),queue=go('Ouvrir la file','Suivi');
+  const state=status(h.status),queue=go('Ouvrir la file','tracking');
   if(state==='bad')add('status','État WAPT','bad','Erreur',wapt,contact,queue);
   else if(state==='warn')add('status','État WAPT','warn','Avertissement',wapt,contact,queue);
   else if(state==='late')add('status','État WAPT','warn','À mettre à jour',wapt,contact,queue);
