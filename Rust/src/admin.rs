@@ -37,6 +37,8 @@ use std::time::{Duration, Instant};
 
 mod campaign;
 #[cfg(any(windows, test))]
+mod conserve;
+#[cfg(any(windows, test))]
 mod direct;
 #[cfg(any(windows, test))]
 mod lecture;
@@ -159,6 +161,8 @@ pub struct Session {
     stamp: String,
     /// Ces fiches ne sont plus sûres. Rien ne s’écrit d’après elles.
     perime: Option<perime::Perime>,
+    /// Le serveur a rendu tout le parc visible, sans limite apparente.
+    complet: bool,
     /// Fin du délai demandé par le serveur WAPT.
     attente: Option<crate::clock::Instant>,
     rights: Value,
@@ -216,6 +220,20 @@ fn explain(reply: &mut Value, error: &str, sso: bool) {
         },
     };
     decrire(reply, why);
+}
+/// Sites et rattachements d’après les réglages actuels. Un relevé gardé a pu être
+/// écrit avec d’autres : ses anciennes corrections ne servent pas de départ.
+#[cfg(any(windows, test))]
+fn annoter(hosts: &mut [Value]) {
+    for host in hosts.iter_mut() {
+        if let Some(fields) = host.as_object_mut() {
+            for key in ["siteBeforeLink", "originBeforeLink", "issueBeforeLink"] {
+                fields.remove(key);
+            }
+        }
+        crate::sites::annotate(host);
+    }
+    crate::studio::locations::enrich(hosts);
 }
 #[cfg(any(windows, test))]
 fn decrire(reply: &mut Value, why: crate::http::cause::Cause) {
@@ -344,6 +362,9 @@ impl Session {
     ) -> Result<Etape, String> {
         let op = string(&input["op"]).to_owned();
         let mut config = json!({});
+        if op == "kept" {
+            return self.ouvrir_conserve(&input).map(Etape::Faite);
+        }
         if op == "probe" || (op == "connect" && self.server.is_empty()) {
             config = self.decouvrir()?;
         }
@@ -551,38 +572,45 @@ impl Session {
             }
         }
         if op == "connect" || op == "hosts" {
-            self.invalidate_deployment();
-            self.imaging = Default::default();
-            self.permissions = Default::default();
-            if let Some(hosts) = data["hosts"].as_array_mut() {
-                for host in hosts.iter_mut() {
-                    crate::sites::annotate(host);
-                }
-                crate::studio::locations::enrich(hosts);
-            }
-            self.hosts = data["hosts"]
-                .as_array()
-                .ok_or("Inventaire WAPT incomplet.")?
-                .clone()
-                .into();
-            // Ce relevé remplace celui qui attendait peut-être d’être affiché.
+            self.installer(&mut data)?;
             self.queries = queries;
-            self.prepare = None;
             self.recent = self.recent.max(lecture.ordre);
-            // Deux sessions ayant les mêmes postes ne partagent jamais leurs références.
-            static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
-            self.revision = NEXT.fetch_add(1, Ordering::Relaxed);
-            data["revision"] = json!(self.revision);
-            self.stamp = stamp;
+            self.complet = data["partial"] != true;
             self.rajeunir(lecture.ordre);
-            self.marquer(&mut data);
-            self.inventory.process(&mut data);
-            data["sessionAcl"] = session_acl(&self.rights);
-            data["supervision"] =
-                crate::prefs::supervision(&json!({"server": self.server, "user": self.user}));
-            data["sends"] = self.sends();
+            self.completer(&mut data);
         }
         Ok(data)
+    }
+    /// Poser un relevé, lu sur le serveur ou gardé sur ce PC, à la place de l’ancien.
+    fn installer(&mut self, data: &mut Value) -> Result<(), String> {
+        self.invalidate_deployment();
+        self.imaging = Default::default();
+        self.permissions = Default::default();
+        if let Some(hosts) = data["hosts"].as_array_mut() {
+            annoter(hosts);
+        }
+        self.hosts = data["hosts"]
+            .as_array()
+            .ok_or("Inventaire WAPT incomplet.")?
+            .clone()
+            .into();
+        // Ce relevé remplace celui qui attendait peut-être d’être affiché.
+        self.prepare = None;
+        // Deux sessions ayant les mêmes postes ne partagent jamais leurs références.
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+        self.revision = NEXT.fetch_add(1, Ordering::Relaxed);
+        data["revision"] = json!(self.revision);
+        self.stamp = string(&data["stamp"]).to_owned();
+        Ok(())
+    }
+    /// Ce que la page affiche avec le relevé, une fois son état connu.
+    fn completer(&mut self, data: &mut Value) {
+        self.marquer(data);
+        self.inventory.process(data);
+        data["sessionAcl"] = session_acl(&self.rights);
+        data["supervision"] =
+            crate::prefs::supervision(&json!({"server": self.server, "user": self.user}));
+        data["sends"] = self.sends();
     }
     /// Envois directs sans résultat confirmé, pour ce compte et ce serveur.
     fn sends(&self) -> Value {
@@ -763,6 +791,15 @@ impl Session {
             "LogsRead" => return crate::diagnostics::read(),
             "LogsExport" => return crate::diagnostics::export(),
             "LogsFolder" => return crate::diagnostics::reveal(),
+            // Ce que ce PC garde se consulte et s’efface sans session.
+            "LocalState" => return crate::releves::etat(),
+            "LocalKeep" => return self.regler_conservation(v),
+            "LocalErase" => {
+                let effaces = crate::releves::effacer()?;
+                let mut etat = crate::releves::etat()?;
+                etat["erased"] = json!(effaces);
+                return Ok(etat);
+            }
             "CheckPersonal" => return profile::check_personal(string(&v["personal"])),
             // Lecture publique d’une adresse. La session et le profil restent intacts.
             "TestServer" => {
@@ -977,12 +1014,15 @@ impl Session {
         flag: &AtomicU8,
         metrics: impl FnOnce() -> Option<Value>,
     ) -> String {
-        let inventory =
-            v["action"] == "Api" && matches!(string(&v["op"]), "connect" | "hosts" | "apply");
+        let inventory = v["action"] == "Api"
+            && matches!(string(&v["op"]), "connect" | "hosts" | "apply" | "kept");
         let opening = v["action"] == "Api" && matches!(string(&v["op"]), "connect" | "probe");
         let sso = v["sso"] == true;
         let op = string(&v["op"]).to_owned();
         let listing = v["servers"] == true && matches!(op.as_str(), "probe" | "DiscoverTLS");
+        // Même partage : le réglage décide si un relevé gardé peut être proposé.
+        let offre = (v["kept"] == true && op == "connect")
+            .then(|| (string(&v["server"]).to_owned(), string(&v["user"]).to_owned()));
         let (avait, ouverte) = (self.releve(), self.transport.is_some());
         crate::http::cause::forget();
         let action = string(&v["action"]).to_owned();
@@ -1062,6 +1102,11 @@ impl Session {
                 }
                 if opening && !interrupted {
                     explain(&mut reply, &e, sso);
+                    let garde = offre
+                        .and_then(|(server, user)| conserve::offrir(&server, &user, string(&reply["cause"])));
+                    if let Some(garde) = garde {
+                        reply["kept"] = garde;
+                    }
                 }
                 reply
             }

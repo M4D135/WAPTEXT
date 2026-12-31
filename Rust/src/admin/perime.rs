@@ -64,6 +64,10 @@ impl Session {
         self.purge = None;
         self.perime = Some(Perime { cause, motif: motif.into(), rang });
     }
+    /// Relevé d’un autre moment, affiché tel quel : il est périmé dès l’ouverture.
+    pub(super) fn dater(&mut self, cause: Cause, motif: &str) {
+        self.perime = Some(Perime { cause, motif: motif.into(), rang: 0 });
+    }
     /// Un relevé accepté lève l’état, sauf s’il a été lu avant l’échec.
     pub(super) fn rajeunir(&mut self, rang: u64) {
         if self.perime.as_ref().is_some_and(|p| p.rang <= rang) {

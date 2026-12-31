@@ -54,6 +54,8 @@
   ['Parc','windows','Bilan Windows','#viewWindows,#desktopChecks,[data-command=fleet],#toFleet,#fleetStart','Fleet ExportFleet'],
   ['Parc','compare','Comparaison des postes','#machineCompare'],
   ['Parc','names','Import de noms et listes','#machineImport,#machineList','Convert ImportList'],
+  // L’effacement de ce qui est gardé reste possible une fois la fonction coupée.
+  ['Parc','keepFleet','Relevé du parc gardé sur ce PC','#wxGarder,.kp-offer','KeptFleet Api.kept'],
   ['Parc','map','Carte des sites','[data-map-tool=map]'],
   ['Parc','mapOnline','Plan IGN et photos aériennes en ligne','.geo-background','Studio.background'],
   ['Déploiement','waves','Planification des vagues','#machineWaves,#waveBuild','Waves'],

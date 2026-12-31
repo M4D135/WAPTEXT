@@ -40,6 +40,7 @@ const ACTIONS: &[&str] = &[
     "RefreshAdMetrics",
     "LiveHardware",
     "DirectoryCard",
+    "KeptFleet",
     "Fleet",
     "Names",
     "Network",
@@ -66,10 +67,12 @@ const ACTIONS: &[&str] = &[
     "Inspect",
 ];
 
-// « apply » pose dans la fenêtre un relevé déjà lu en tâche de fond.
+// « apply » pose dans la fenêtre un relevé déjà lu en tâche de fond, « kept » celui
+// que ce PC a gardé.
 const API: &[&str] = &[
     "probe",
     "connect",
+    "kept",
     "apply",
     "hosts",
     "catalog",
@@ -91,6 +94,10 @@ const ADMIN: &[&str] = &[
     "LogsRead",
     "LogsExport",
     "LogsFolder",
+    // Données gardées sur ce PC. Les effacer protège, et rien ne part ailleurs.
+    "LocalState",
+    "LocalKeep",
+    "LocalErase",
     "CheckPersonal",
     "Certificate",
     "PersonalCertificate",

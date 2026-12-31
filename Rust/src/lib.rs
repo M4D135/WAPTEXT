@@ -5,7 +5,6 @@
 mod carnet;
 mod clock;
 #[cfg(any(windows, test))]
-#[allow(dead_code)] // Branché par le relevé conservé, puis par les notes et les garanties.
 mod coffre;
 mod command_lang;
 mod commands;
@@ -41,6 +40,8 @@ mod prefs;
 mod presentation_export;
 mod profile;
 mod queries;
+#[cfg(any(windows, test))]
+mod releves;
 mod repair;
 mod schedule;
 mod selection;
@@ -250,7 +251,7 @@ fn route(raw: &str) -> Route {
             }
         }
         "Api" => match string(&v["op"]) {
-            "probe" | "connect" | "hosts" | "apply" | "catalog" | "package" | "host" | "inventory"
+            "probe" | "connect" | "kept" | "hosts" | "apply" | "catalog" | "package" | "host" | "inventory"
             | "tracking" | "tasks" | "reports" | "equipment" | "agentUsers" | "server"
             | "software" | "updates" => (),
             "report" => {
@@ -281,7 +282,7 @@ fn route(raw: &str) -> Route {
         | "CopyLaps" | "Fleet" | "Names" | "Network" | "Ping" | "Service" | "StartService"
         | "RestartService" | "Cache" | "Journaux" | "OpenLogs" | "OpenCache" | "Share" | "Laps"
         | "FindOU" | "Move" | "FindName" | "Rename" | "Restart" | "Diagnostic" | "Decision"
-        | "ResetLaps" | "DirectoryCard" | "Studio" | "ReadOnly" | "Mask" => (),
+        | "ResetLaps" | "DirectoryCard" | "KeptFleet" | "Studio" | "ReadOnly" | "Mask" => (),
         _ => return reject(op, "Action indisponible."),
     }
     Route::Native(v)

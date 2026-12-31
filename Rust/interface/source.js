@@ -123,11 +123,11 @@
  const asTime=s=>{if(!s)return 'Non communiqué';const d=new Date(s);return isNaN(+d)?String(s):d.toLocaleString('fr-FR')};
  const count=d=>(d.groups||d.rows||d.packages||d.values||d.hosts||d.reports||d.relationUsers||[]).length;
  function pingHistory(q,status,data={},error=''){
-  if(!q||q.op==='probe')return;
+  if(!q||q.op==='probe'||q.op==='kept')return;
   emit('wxQuery',{op:q.op==='connect'?'hosts':q.op,arg:q.arg,id:q.id,status,time:q.time,error,cause:clean(data.cause),
     count:count(data),ms:Math.round((q.end||performance.now())-q.start)})
  }
- const waits={server:'Lecture du serveur…',probe:'Détection du serveur…',connect:'Connexion au serveur WAPT…',hosts:'Lecture des postes…',agentUsers:'Lecture du relevé WMI conservé par le serveur WAPT…',equipment:'Lecture des inventaires matériels WMI et DMI…',inventory:'Lecture du dernier inventaire WAPT…',reports:'Lecture des rapports disponibles…',tasks:'Lecture de la file active…',tracking:'Lecture des journaux de déploiement…',host:'Paquets du poste…',software:'Logiciels du poste…',updates:'Mises à jour du poste…',catalog:'Chargement du dépôt…',package:'Lecture des installations…',report:'Lecture du rapport…'};
+ const waits={server:'Lecture du serveur…',probe:'Détection du serveur…',connect:'Connexion au serveur WAPT…',kept:'Ouverture du relevé gardé sur ce PC…',hosts:'Lecture des postes…',agentUsers:'Lecture du relevé WMI conservé par le serveur WAPT…',equipment:'Lecture des inventaires matériels WMI et DMI…',inventory:'Lecture du dernier inventaire WAPT…',reports:'Lecture des rapports disponibles…',tasks:'Lecture de la file active…',tracking:'Lecture des journaux de déploiement…',host:'Paquets du poste…',software:'Logiciels du poste…',updates:'Mises à jour du poste…',catalog:'Chargement du dépôt…',package:'Lecture des installations…',report:'Lecture du rapport…'};
  // Plusieurs lectures se chevauchent. La même demande n’interroge le serveur qu’une
  // fois et sert tous ceux qui l’attendent.
  const running=new Map();
@@ -674,6 +674,8 @@
   if(!q)return;
   // Ces deux opérations sont exclusives. L’historique dit quand même de quoi il parle.
   asked.label||=q.op==='connect'?'Connexion WAPT':applying?readNames.hosts:'';
+  // Un serveur muet peut laisser un relevé gardé sur ce PC. Une autre issue retire l’offre.
+  if(q.op==='connect'||q.op==='probe'||q.op==='kept'&&!response.ok)window.wxConserve?.propose(response.kept,q.op==='probe'&&response.data?.server);
   if(running.get(q.key)===q)running.delete(q.key);
   const data=response.data||{},error=response.ok?data.error:(response.error||'Connexion WAPT impossible.');
   // Avec une autre lecture en cours, un message seul ne dirait pas de laquelle il parle.
@@ -691,6 +693,7 @@
     afterLogin=null
    // Une lecture ratée laisse le relevé, la sélection et l’écran en place.
    }else if(response.closed===true||data.closed===true){interrupted(response)}
+   else if(q.op==='kept'){if(dlg.open){formState();problem(error)}}
    else if(data.stale&&snapshot)suspend(data.stale);
    else if(q.quiet&&!stopping)return;
    else if(applying){notice('Le nouveau relevé ne s’affiche pas. '+error+' Le précédent reste en place.','error');return}
@@ -698,7 +701,7 @@
   }
   if(q.op==='probe'&&snapshot&&response.closed===true)clearFleet();
   if(q.op==='hosts'&&data.ready===true&&!applying){stage(q,asked,data);return}
-  if(q.op==='connect'||q.op==='hosts'){
+  if(['connect','hosts','kept'].includes(q.op)){
    if(!Array.isArray(data.hosts)){
     pingHistory(q,'error',{},'La réponse WAPT est incomplète.');notice('La réponse WAPT est incomplète.','error');return
    }
@@ -717,9 +720,11 @@
   // Le relevé vaut pour toute la fenêtre, pas pour la seule vue qui l’a demandé.
   if(q.op==='hosts')asked.away=false;
   const n=count(data),total=n.toLocaleString('fr-FR');
-  const told={inventory:'Dernier inventaire WAPT reçu.',server:'Informations du serveur reçues.',hosts:'Relevé du parc affiché · '+total+(n>1?' postes.':' poste.')};
+  const told={inventory:'Dernier inventaire WAPT reçu.',server:'Informations du serveur reçues.',hosts:'Relevé du parc affiché · '+total+(n>1?' postes.':' poste.'),
+   kept:'Relevé gardé ouvert en consultation seule · '+total+(n>1?' postes.':' poste.')};
   if(q.op==='reports'){if(!q.quiet)notice(total+' rapports dans le répertoire.','ok')}
   else if(q.op!=='probe')notice(named(data.warning||told[q.op==='connect'?'hosts':q.op]||'Lecture terminée · '+total+(n>1?' lignes.':' ligne.')),data.warning?'warn':'ok');
+  if(q.op==='kept')dlg.close();
   if(dlg.open)formState();
   if(q.op==='hosts')Object.assign(asked,{page:q.page,label:readNames.hosts,away:q.page!==page});
   for(const done of q.done)done(data)
@@ -1021,6 +1026,8 @@
   agentUsers,hostIndex,expire:interrupted,staged:stagedState,reveal,ask:()=>++hostAsk,asked,
   // Le diagnostic garde son emplacement, dans la fenêtre de connexion.
   diagnostic(){if(locked())return;dialog();gestures.logs[1]()},
+  // Relevé gardé pour ce serveur et ce compte. Rust le relit et vérifie les deux.
+  reopen:({server,user})=>request('kept','',null,{server,user}),
   hosts,prepare,list,open,result,pageChanged,targetChanged,selectTarget,isLocal,findHost,
   inventory:(uuid,fn)=>run('inventory',uuid,fn),
   // La commande qui a demandé la connexion reste prioritaire sur le répertoire.

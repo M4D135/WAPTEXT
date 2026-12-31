@@ -112,6 +112,7 @@ impl Session {
             user: self.user.clone(),
             hosts: self.hosts.clone(),
             revision: self.revision,
+            stamp: self.stamp.clone(),
             ..Self::default()
         }
     }

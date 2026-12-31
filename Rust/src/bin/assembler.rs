@@ -42,6 +42,7 @@ const MODULES: &[&str] = &[
     "nav",
     "features",
     "garde",
+    "conserve",
     "ad-selection",
     "ad-desk",
     "taches",

@@ -5,7 +5,7 @@
 use super::*;
 use crate::{
     admin::{Etape, Lue, Session},
-    domenia,
+    domenia, releves,
     voies::{voie, Voie},
     Route, END,
 };
@@ -43,12 +43,15 @@ const RELEVE: &str =
 const RELEVE_MESURES: &str =
     "Le relevé WAPT a changé pendant cette lecture. Rechargez la supervision.";
 const CONFIRMATION: &str = "Terminez d’abord la confirmation affichée.";
+const GARDE: &str = "Le relevé n’a pas pu être gardé sur ce PC à cause d’une erreur interne.";
 
 pub(crate) enum Evenement {
     /// Message de la page, ou signal de fermeture de la fenêtre.
     Message(String),
     /// Fin d’une lecture, envoyée par son propre fil.
     Fini(Box<Fin>),
+    /// Le relevé affiché est gardé sur ce PC, ou n’a pas pu l’être.
+    Garde(Result<releves::Suite, String>),
     /// Un arrêt vient d’être noté dans le registre.
     Reveil,
 }
@@ -186,7 +189,7 @@ fn arretee(drapeau: &AtomicU8) -> bool {
 fn rupture(v: &Value) -> bool {
     match string(&v["action"]) {
         "ApiLogout" | "UseAccount" | "SaveAccount" | "SessionAccount" | "DeleteAccount" => true,
-        "Api" => matches!(string(&v["op"]), "probe" | "connect"),
+        "Api" => matches!(string(&v["op"]), "probe" | "connect" | "kept"),
         "Admin" => string(&v["op"]) == "SetupTLS",
         _ => false,
     }
@@ -196,6 +199,16 @@ fn annuaire(v: &Value) -> bool {
     match string(&v["action"]) {
         "Studio" => v["module"] == "Annuaire",
         "RefreshAdMetrics" | "Move" | "Rename" => true,
+        _ => false,
+    }
+}
+
+/// Demande qui lit ou efface les données gardées sur ce PC. L’enregistrement en cours
+/// finit d’abord : rien ne se repose après un effacement.
+fn conservees(v: &Value) -> bool {
+    match string(&v["action"]) {
+        "KeptFleet" => true,
+        "Admin" => matches!(string(&v["op"]), "LocalState" | "LocalKeep" | "LocalErase"),
         _ => false,
     }
 }
@@ -309,6 +322,10 @@ pub(crate) struct Moteur<'a> {
     confirmation: Option<u64>,
     /// Une protection demandée pendant une lecture d’annuaire attend le retour de l’écran.
     desarmer: bool,
+    /// Dernier relevé confié au coffre, enregistrements en cours et dernier échec.
+    confiee: u64,
+    gardes: usize,
+    garde_ratee: bool,
     fermee: bool,
     patience: Duration,
     lancer: Lanceur,
@@ -333,6 +350,9 @@ impl<'a> Moteur<'a> {
             generation: 0,
             confirmation: None,
             desarmer: false,
+            confiee: 0,
+            gardes: 0,
+            garde_ratee: false,
             fermee: false,
             patience: PATIENCE,
             lancer: dans_un_fil,
@@ -363,6 +383,7 @@ impl<'a> Moteur<'a> {
         match e {
             Evenement::Message(raw) => return self.recevoir(raw),
             Evenement::Fini(fin) => self.finir(*fin),
+            Evenement::Garde(suite) => self.garde(suite),
             Evenement::Reveil => (),
         }
         self.avancer();
@@ -377,10 +398,11 @@ impl<'a> Moteur<'a> {
             c.noter("stopped");
         }
         let limite = std::time::Instant::now() + self.patience;
-        while !self.cours.is_empty() {
+        while !self.cours.is_empty() || self.gardes > 0 {
             let reste = limite.saturating_duration_since(std::time::Instant::now());
             match demandes.recv_timeout(reste) {
                 Ok(Evenement::Fini(fin)) => self.cours.retain(|c| c.rid != fin.rid),
+                Ok(Evenement::Garde(_)) => self.gardes -= 1,
                 Ok(_) => (),
                 Err(_) => break,
             }
@@ -515,12 +537,14 @@ impl<'a> Moteur<'a> {
         let (mut exclusive, mut session) = (false, false);
         let mut rang = 0;
         while rang < self.file.len() {
-            let (voie, rompt, ad) = {
+            let (voie, rompt, ad, local) = {
                 let d = &self.file[rang];
-                (d.voie, rupture(&d.v), annuaire(&d.v))
+                (d.voie, rupture(&d.v), annuaire(&d.v), conservees(&d.v))
             };
             let attente = if session {
                 "En attente du changement de session ou de compte."
+            } else if local && self.gardes > 0 {
+                "En attente de l’enregistrement du relevé sur ce PC."
             } else if voie == Voie::Exclusive {
                 if self.console.pending.is_some() {
                     // Seule la décision passe. Le reste est refusé sans rien arrêter.
@@ -615,6 +639,38 @@ impl<'a> Moteur<'a> {
             self.oublier();
         }
         self.surveiller();
+        self.confier();
+    }
+    /// Garder sur ce PC le relevé qui vient de s’afficher. La page n’attend pas.
+    fn confier(&mut self) {
+        let revision = self.console.session.revision;
+        if std::mem::replace(&mut self.confiee, revision) == revision {
+            return;
+        }
+        let Some(releve) = self.console.a_garder() else {
+            return;
+        };
+        let retour = self.retour.clone();
+        self.gardes += 1;
+        let parti = (self.lancer)(Box::new(move || {
+            let suite = catch_unwind(AssertUnwindSafe(|| releves::garder(&releve)));
+            let _ = retour.send(Evenement::Garde(suite.unwrap_or_else(|_| Err(GARDE.into()))));
+        }));
+        if parti.is_err() {
+            self.garde(Err(GARDE.into()));
+        }
+    }
+    /// La page apprend la question à poser, ou un échec, une seule fois de suite.
+    fn garde(&mut self, suite: Result<releves::Suite, String>) {
+        self.gardes = self.gardes.saturating_sub(1);
+        let deja = std::mem::replace(&mut self.garde_ratee, suite.is_err());
+        match suite {
+            Ok(releves::Suite::Demander) => {
+                self.repondre(None, response("Kept", Ok(json!({"ask":true}))));
+            }
+            Err(e) if !deja => self.repondre(None, response("Kept", Err(e))),
+            _ => (),
+        }
     }
 
     /// Lecture en tâche de fond, après les mêmes contrôles qu’une demande immédiate.

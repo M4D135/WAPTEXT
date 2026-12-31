@@ -364,7 +364,8 @@ impl From<&str> for Refused {
         text.to_owned().into()
     }
 }
-fn principal(s: &str) -> String {
+/// Nom du compte sans son domaine ni sa casse, comme le serveur le confirme.
+pub(crate) fn principal(s: &str) -> String {
     s.rsplit('\\')
         .next()
         .unwrap_or("")

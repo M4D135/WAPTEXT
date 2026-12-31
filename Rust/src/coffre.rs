@@ -13,7 +13,7 @@ type Cipher = fn(&[u8]) -> Res<Vec<u8>>;
 const HEAD: &str = "WAPTEXT-Donnees-1";
 const LIMIT: usize = 64 * 1024 * 1024;
 const FOLDER: &str = "Donnees";
-const UNREADABLE: &str = "Ce fichier local est illisible. Effacez-le dans Réglages pour repartir.";
+pub(crate) const UNREADABLE: &str = "Ce fichier local est illisible. Effacez-le dans Réglages pour repartir.";
 const REFUSED: &str = "Écriture locale impossible. Vérifiez le disque et le dossier du profil.";
 
 /// Liste fermée : aucun nom de fichier ne vient de la page.
@@ -49,6 +49,17 @@ impl Usage {
             Self::Reprise => "reprise",
             Self::Carnet => "carnet",
             Self::Garanties => "garanties",
+        }
+    }
+    /// Nom affiché dans les réglages.
+    pub(crate) fn label(self) -> &'static str {
+        match self {
+            Self::Parc => "Dernier relevé du parc",
+            Self::Veille => "Relevé d’un jour précédent",
+            Self::Resumes => "Résumés par jour",
+            Self::Reprise => "Dernière vue ouverte",
+            Self::Carnet => "Notes, étiquettes et rappels",
+            Self::Garanties => "Garanties",
         }
     }
 }
@@ -95,9 +106,11 @@ fn mark(owner: &str) -> String {
     let hash = digest(&SHA256, owner.to_lowercase().as_bytes());
     URL_SAFE_NO_PAD.encode(&hash.as_ref()[..18])
 }
-fn head(usage: Usage, owner: &str) -> String {
-    format!("{HEAD}\n{}\n{}\n", usage.name(), mark(owner))
+fn head(usage: Usage) -> String {
+    format!("{HEAD}\n{}\n", usage.name())
 }
+/// Longueur de l’étiquette d’un propriétaire.
+const MARK: usize = 24;
 
 impl Coffre {
     #[cfg(all(windows, not(test)))]
@@ -130,7 +143,8 @@ impl Coffre {
     fn path(&self, usage: Usage, owner: &str) -> PathBuf {
         self.dir.join(format!("{}-{}.bin", usage.name(), mark(owner)))
     }
-    fn load(&self, path: &Path, usage: Usage, owner: &str) -> Res<Option<Kept>> {
+    /// Étiquette du propriétaire et contenu d’un fichier de cet usage.
+    fn unwrap(&self, path: &Path, usage: Usage) -> Res<Option<(String, Kept)>> {
         let Some(meta) = plain_file(path)? else {
             return Ok(None);
         };
@@ -139,13 +153,47 @@ impl Coffre {
         }
         let raw = std::fs::read(path).map_err(|_| UNREADABLE)?;
         let text = Zeroizing::new((self.open)(&raw).map_err(|_| UNREADABLE)?);
-        let body = text
-            .strip_prefix(head(usage, owner).as_bytes())
+        let (owner, body) = text
+            .strip_prefix(head(usage).as_bytes())
+            .and_then(|rest| rest.split_at_checked(MARK))
             .ok_or(UNREADABLE)?;
-        Ok(Some(Kept {
+        let body = body.strip_prefix(b"\n").ok_or(UNREADABLE)?;
+        let kept = Kept {
             value: serde_json::from_slice(body).map_err(|_| UNREADABLE)?,
             written: meta.modified().ok(),
-        }))
+        };
+        Ok(Some((String::from_utf8_lossy(owner).into_owned(), kept)))
+    }
+    fn load(&self, path: &Path, usage: Usage, owner: &str) -> Res<Option<Kept>> {
+        match self.unwrap(path, usage)? {
+            Some((found, kept)) if found == mark(owner) => Ok(Some(kept)),
+            Some(_) => Err(UNREADABLE.into()),
+            None => Ok(None),
+        }
+    }
+    /// Contenus d’un usage, du plus récent au plus ancien, quand le propriétaire n’est pas
+    /// connu d’avance. `owner` le lit dans le contenu : il doit être aussi celui du nom et
+    /// de l’en-tête. Vrai si l’un des fichiers n’a pas pu être lu.
+    pub(crate) fn every(
+        &self,
+        usage: Usage,
+        owner: impl Fn(&Value) -> String,
+    ) -> Res<(Vec<Kept>, bool)> {
+        let (mut found, mut unreadable) = (vec![], false);
+        for (path, _) in self.files()?.into_iter().filter(|(_, e)| e.usage == usage) {
+            match self.unwrap(&path, usage) {
+                Ok(Some((seen, kept)))
+                    if seen == mark(&owner(&kept.value))
+                        && path == self.path(usage, &owner(&kept.value)) =>
+                {
+                    found.push(kept)
+                }
+                Ok(None) => (),
+                _ => unreadable = true,
+            }
+        }
+        found.sort_by_key(|k| std::cmp::Reverse(k.written));
+        Ok((found, unreadable))
     }
     /// `None` : rien n’a été gardé. Un fichier illisible est une erreur, jamais une absence.
     pub(crate) fn read(&self, usage: Usage, owner: &str) -> Res<Option<Kept>> {
@@ -153,7 +201,7 @@ impl Coffre {
     }
     /// Remplace le contenu d’un seul coup, puis relit le fichier avant d’annoncer un succès.
     pub(crate) fn write(&self, usage: Usage, owner: &str, value: &Value) -> Res<u64> {
-        let mut text = Zeroizing::new(head(usage, owner).into_bytes());
+        let mut text = Zeroizing::new(format!("{}{}\n", head(usage), mark(owner)).into_bytes());
         serde_json::to_writer(&mut *text, value).map_err(|_| REFUSED)?;
         if text.len() > LIMIT {
             return Err("Données locales trop volumineuses. Rien n’a été écrit.".into());
@@ -188,14 +236,47 @@ impl Coffre {
     }
     /// Tous les propriétaires d’un usage : ce que ce PC garde, quel que soit le compte WAPT.
     pub(crate) fn erase_all(&self, usages: &[Usage]) -> Res<usize> {
-        let mut count = 0;
+        self.retain(|entry, _| !usages.contains(&entry.usage), &[])
+    }
+    /// Effacer ce que `keep` ne retient pas. Il reçoit le contenu des usages de `read`,
+    /// ou rien si le fichier est illisible. Rend le nombre de fichiers effacés. Un refus
+    /// n’empêche pas d’effacer les suivants.
+    pub(crate) fn retain(
+        &self,
+        keep: impl Fn(&Entry, Option<&Value>) -> bool,
+        read: &[Usage],
+    ) -> Res<usize> {
+        let (mut count, mut refused) = (0, None);
         for (path, entry) in self.files()? {
-            if usages.contains(&entry.usage) {
-                remove(&path)?;
-                count += 1
+            let kept = read.contains(&entry.usage).then(|| self.unwrap(&path, entry.usage));
+            let kept = kept.and_then(|r| r.ok().flatten());
+            if !keep(&entry, kept.as_ref().map(|(_, k)| &k.value)) {
+                match remove(&path) {
+                    Ok(()) => count += 1,
+                    Err(e) => refused = Some(e),
+                }
             }
         }
-        Ok(count)
+        self.sweep();
+        refused.map_or(Ok(count), Err)
+    }
+    /// Restes d’une écriture coupée par un arrêt de Windows : fichier temporaire et copie
+    /// d’avant. Une écriture en cours dans une autre fenêtre garde les siens.
+    fn sweep(&self) {
+        let list = std::fs::read_dir(&self.dir).into_iter().flatten().flatten();
+        for item in list {
+            let name = item.file_name();
+            let name = name.to_str().unwrap_or_default();
+            let ours = name.starts_with(".profil-") && name.ends_with(".tmp")
+                || name.strip_suffix(".avant").is_some_and(|n| owned(&format!("{n}.bin")).is_some());
+            let old = || {
+                let age = item.metadata().ok()?.modified().ok()?.elapsed().ok()?;
+                Some(age.as_secs() > 60)
+            };
+            if ours && old() == Some(true) {
+                let _ = std::fs::remove_file(item.path());
+            }
+        }
     }
     pub(crate) fn entries(&self) -> Res<Vec<Entry>> {
         let mut list: Vec<_> = self.files()?.into_iter().map(|(_, e)| e).collect();
@@ -233,7 +314,7 @@ impl Coffre {
 }
 fn owned(name: &str) -> Option<Usage> {
     let (usage, mark) = name.strip_suffix(".bin")?.split_once('-')?;
-    let valid = mark.len() == 24
+    let valid = mark.len() == MARK
         && mark
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b"-_".contains(&b));
@@ -281,6 +362,22 @@ pub(crate) mod essais {
             seal,
             open,
         })
+    }
+    /// Rendre un contenu illisible, comme un fichier venu d’un autre profil Windows.
+    pub(crate) fn abimer(usage: Usage, owner: &str) {
+        let c = coffre();
+        std::fs::create_dir_all(&c.dir).unwrap();
+        std::fs::write(c.path(usage, owner), b"illisible").unwrap();
+    }
+    /// Empêcher toute écriture, ou la permettre de nouveau. Le contenu est perdu.
+    pub(crate) fn bloquer(oui: bool) {
+        let dir = coffre().dir;
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_file(&dir);
+        if oui {
+            std::fs::create_dir_all(dir.parent().unwrap()).unwrap();
+            std::fs::write(&dir, b"").unwrap();
+        }
     }
 }
 

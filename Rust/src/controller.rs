@@ -321,6 +321,14 @@ impl<'a> Controller<'a> {
             if matches!(string(&v["op"]), "probe" | "DiscoverTLS") {
                 v["servers"] = json!(!self.off("serverList"));
             }
+            // Coupée, la fonction ne garde, ne propose et n’ouvre plus rien. L’état et
+            // l’effacement de ce qui existe restent possibles.
+            let coupee = self.off("keepFleet");
+            if v["op"] == "connect" {
+                v["kept"] = json!(!coupee);
+            } else if coupee && (v["op"] == "kept" || v["op"] == "LocalKeep" && v["days"] != 0) {
+                return Err("Fonction désactivée dans la configuration.".into());
+            }
         }
         if action == "Studio"
             && v["module"] == "Terrain"
@@ -653,7 +661,7 @@ impl<'a> Controller<'a> {
         if matches!(action.as_str(), "Api" | "Admin" | "ApiLogout") {
             let receipt = self.studio.book.begin(&v);
             let reset = action == "ApiLogout"
-                || matches!(string(&v["op"]), "probe" | "connect" | "SetupTLS");
+                || matches!(string(&v["op"]), "probe" | "connect" | "kept" | "SetupTLS");
             let previous = self.session.revision;
             self.session.sends_off = self.off("sendReceipts");
             let response = self
@@ -768,6 +776,10 @@ impl<'a> Controller<'a> {
             self.directory.clear_plans();
         }
     }
+    /// Relevé affiché que le technicien peut vouloir garder sur ce PC.
+    fn a_garder(&self) -> Option<crate::releves::Releve> {
+        self.session.a_garder().filter(|_| !self.off("keepFleet"))
+    }
     fn off(&self, id: &str) -> bool {
         self.disabled
             .as_array()
@@ -788,6 +800,10 @@ impl<'a> Controller<'a> {
                 self.simulation
                     .run(v, &self.session.hosts, self.session.revision)
             }
+            "KeptFleet" if self.off("keepFleet") => {
+                Err("Fonction désactivée dans la configuration.".into())
+            }
+            "KeptFleet" => self.session.veille(),
             "LiveHardware" => {
                 self.session.identity()?;
                 let request = ops::hardware_request(v, &self.session.hosts, self.session.revision)?;
@@ -1123,6 +1139,8 @@ impl<'a> Controller<'a> {
 }
 #[cfg(test)]
 mod garde;
+#[cfg(all(test, not(windows)))]
+mod conserve;
 #[cfg(all(test, not(windows)))]
 mod perime;
 #[cfg(test)]
