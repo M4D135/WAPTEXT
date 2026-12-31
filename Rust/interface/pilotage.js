@@ -245,8 +245,9 @@
  }));
  pkg.addEventListener('input',renderFav);
 
+ let catalogAsked=false;
  const loadCatalog=button('Charger le catalogue','box',()=>{
-  const serial=++catalogSerial;
+  const serial=++catalogSerial;catalogAsked=true;err.set();
   if(!window.wxSource?.catalog){err.set('Catalogue indisponible. Saisissez le nom exact du paquet.','warning');return}
   window.wxSource.catalog(data=>{
    if(serial!==catalogSerial)return;
@@ -255,6 +256,12 @@
    err.set(data?.warning||(!available?'Catalogue vide. Saisissez le nom exact du paquet.':''),'warning');
    if(operation[4]&&!deploy.hidden&&(document.activeElement===loadCatalog||focusFree()))(available?catalog.search:pkg).focus()
   })
+ });
+ // Le catalogue déjà lu reste utilisable. L’échec s’explique ici jusqu’au geste suivant.
+ window.addEventListener('wxQuery',({detail:q})=>{
+  if(q.op!=='catalog'||q.status==='running'||!catalogAsked)return;
+  catalogAsked=false;
+  if(q.status==='error'){err.set(q.error,'warning');window.wxCoupure.failure(err,q.error,()=>loadCatalog.click())}
  });
  const pkgRow=box('stack',box('pa-flow',field('Paquet WAPT',pkg),loadCatalog),launch,catalog.root);
  const preview=identify(button('Préparer la demande','right',prepareDeploy,'pa-main'),'deploy-prepare');

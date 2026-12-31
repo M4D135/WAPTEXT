@@ -2931,6 +2931,7 @@ function receive(event){
  const action=response.action;
  if(['Inspect','AtelierCopy','AtelierSave'].includes(action))return;
  if(action==='SaveStyle'){displayState.result(response);return}
+ if(action==='LastView'){window.wxReprise?.result(response);return}
  // Le masquage n’attend pas son tour. Sa réponse peut croiser celle d’une commande.
  if(action==='Mask'){window.wxGarde?.result(action,response);return}
  window.wxMessages?.heard(response);
@@ -3016,7 +3017,7 @@ function deliver(action,response,data,asked){
     if(data.enterprise){window.wxEnterprise=data.enterprise;document.querySelector('.brand span').textContent=data.enterprise.label+' · 3.5-24'}
     if(data.engine)document.querySelector('.brand span').title='Moteur '+data.engine;
     window.wxPins?.init?.(data.pins||[],data.portablePins||[]);initialTarget=str(data.target);initialIP=str(data.ip);$('target').value=initialTarget;
-    profileData(data);show(data.page,null,false,true);notice(data.message||'Prêt.');window.wxSource?.init?.(data);
+    profileData(data);show(data.page,null,false,true);notice(data.message||'Prêt.');window.wxSource?.init?.(data);window.wxReprise?.propose(data);
     if(data.masterRefused){
      // Le bandeau est vite remplacé par la détection du serveur. Cette carte reste.
      const alert=el('div','card master-refused',data.masterRefused);

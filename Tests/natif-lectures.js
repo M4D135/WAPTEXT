@@ -36,9 +36,10 @@ function bridge(options){
   postMessage(message){
    const q=structuredClone(message),later=data=>setTimeout(()=>natif.reply(q,data),4);
    natif.calls.push(q);
-   if(q.action==='Init')return later({api:true,page:options.page||'Parc',views:options.views||[],pins:options.pins||[],accounts:options.accounts||[],active:'',local:'POSTE-ADMIN',target:'',
-    style:options.style||{},reportDirectory:false,...(options.profile?{connection:{server,certificate:''}}:{})});
+   if(q.action==='Init')return later({api:true,page:options.page||'Parc',views:options.views||[],pins:options.pins||[],accounts:options.accounts||[],active:'',local:'POSTE-ADMIN',target:options.target||'',
+    style:options.style||{},resume:options.resume,reportDirectory:false,...(options.profile?{connection:{server,certificate:''}}:{})});
    if(q.action==='SaveStyle')return setTimeout(()=>natif.emit({action:'SaveStyle',ok:true,data:{style:q.style}}),4);
+   if(q.action==='LastView')return setTimeout(()=>natif.emit({action:'LastView',ok:true,data:{}}),4);
    if(q.action==='Api'&&q.op==='probe')return later({server,savedUser:options.connect===false?'':user});
    // Une suite peut répondre elle-même à une connexion, par exemple pour un serveur muet.
    if(q.action==='Api'&&q.op==='connect'&&!natif.manual)return later(natif.park());
@@ -89,7 +90,7 @@ exports.start=async(browser,options={})=>{
   async end(){
    // Chaque demande porte un entier positif unique. Rust s’en sert pour répondre et arrêter.
    // L’icône de la barre des tâches n’attend aucune réponse.
-   const calls=await page.evaluate(()=>natif.calls),numbered=calls.filter(q=>!['SaveStyle','Decision','Stop','Taskbar'].includes(q.action));
+   const calls=await page.evaluate(()=>natif.calls),numbered=calls.filter(q=>!['SaveStyle','LastView','Decision','Stop','Taskbar'].includes(q.action));
    assert(numbered.every(q=>Number.isInteger(q.rid)&&q.rid>0),'Demande sans numéro');
    assert.equal(new Set(numbered.map(q=>q.rid)).size,numbered.length,'Numéro réutilisé');
    assert.deepEqual(faults,[]);await context.close()

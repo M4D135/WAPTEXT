@@ -58,7 +58,7 @@ fn possesseur(contenu: &Value) -> String {
     proprietaire(string(&contenu["server"]), string(&contenu["user"]))
 }
 /// Heure d’un relevé, telle que la console l’écrit : 30/12/2026 18:24:00.
-fn heure(stamp: &str) -> Option<PrimitiveDateTime> {
+pub(crate) fn heure(stamp: &str) -> Option<PrimitiveDateTime> {
     let parts: Vec<u16> = stamp
         .split(['/', ' ', ':'])
         .map(|s| s.parse().ok())
@@ -78,7 +78,7 @@ fn maintenant() -> PrimitiveDateTime {
     PrimitiveDateTime::new(t.date(), t.time())
 }
 /// Vrai tant que la durée choisie n’est pas dépassée, en jours de calendrier.
-fn valable(quand: Option<PrimitiveDateTime>, jours: u8) -> bool {
+pub(crate) fn valable(quand: Option<PrimitiveDateTime>, jours: u8) -> bool {
     jours > 0
         && quand.is_some_and(|q| (maintenant().date() - q.date()).whole_days() <= jours.into())
 }

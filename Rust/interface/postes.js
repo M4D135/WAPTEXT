@@ -283,6 +283,16 @@
    return op==='not'||op==='ne'?!yes:yes
   }
  }
+ // Filtre d’une colonne, composé dans sa fenêtre ou repris de la dernière vue.
+ function columnFilter(key,{values,rules,join}){
+  if(values){
+   const label=values.size===1?(displayCell(key,[...values][0])||'Non renseigné'):num(values.size)+' valeurs';
+   return {values,label,match:r=>values.has(cell(r,key))}
+  }
+  const tests=rules.map(p=>condition(key,p));
+  const text=p=>[opText(key,p.op),isDate(key,p.op)?p.value.split('-').reverse().join('/'):p.value].filter(Boolean).join(' ');
+  return {rules,join,label:rules.map(text).join(join==='and'?' ET ':' OU '),match:r=>join==='and'?tests.every(t=>t(r)):tests.some(t=>t(r))}
+ }
  function closeColumn(){
   if(popover.open)popover.close();
   headings.get(popover.dataset.key)?.trigger.setAttribute('aria-expanded','false');
@@ -434,22 +444,14 @@
     const n=chosen.size;
     selectedCount.textContent=num(n)+' valeur'+(n>1?'s cochées':' cochée')+' sur '+num(distinct.length);
     uncheck.disabled=!n;
-    if(n){
-     const label=n===1?(displayCell(key,[...chosen][0])||'Non renseigné'):num(n)+' valeurs';
-     draft={values:chosen,label,match:r=>chosen.has(cell(r,key))}
-    }
+    if(n)draft=columnFilter(key,{values:chosen})
    }else{
     const parts=controls.map(({op,value})=>({op:op.value,value:accepts(op.value)?clean(value.value):''})).filter(p=>p.op);
     const dated=parts.some(p=>isDate(key,p.op));
     help.textContent=parts.some(p=>p.op==='pattern')?
      'Utilisez * au début, au milieu ou à la fin, et ? pour un seul caractère. Exemples : P990001VA*, *VA* ou *0?1.':
      dated?'Comparaison par jour dans le fuseau horaire de ce poste.':'La comparaison ignore la casse et les accents.';
-    if(parts.every(p=>!accepts(p.op)||p.value)){
-     const tests=parts.map(p=>condition(key,p));
-     const text=p=>[opText(key,p.op),isDate(key,p.op)?p.value.split('-').reverse().join('/'):p.value].filter(Boolean).join(' ');
-     const label=parts.map(text).join(join==='and'?' ET ':' OU ');
-     draft={rules:parts,join,label,match:r=>join==='and'?tests.every(t=>t(r)):tests.some(t=>t(r))}
-    }
+    if(parts.every(p=>!accepts(p.op)||p.value))draft=columnFilter(key,{rules:parts,join})
    }
    apply.disabled=!draft;result.classList.toggle('bad',!draft);
    if(!draft){result.textContent=tab==='values'?'Cochez une valeur.':'Saisissez une valeur.';return}
@@ -851,6 +853,7 @@
   return {title:'Aucun poste ne correspond aux filtres',image:'scan',
    text:num(total)+(total>1?' postes sont masqués':' poste est masqué')+' par la recherche ou les filtres.',actions:[clear,focusRows&&whole]}
  }
+ const parts=({rules,join})=>rules[0]?.op==='is'?{values:new Set(rules.map(r=>r.value))}:{rules,join};
  window.wxPostes={
   reach,
   // Postes cochés, visibles ou non. Sans relevé, il n’y a rien à compter.
@@ -865,6 +868,28 @@
    if(focusRows)preserveOnReturn=true;
    if(list.length)modify(()=>{for(const r of list)selected.add(r)});
    return list.length
+  },
+  // Vue à retrouver au prochain lancement. Ni les cases cochées, ni un groupe ouvert.
+  view(){
+   if(!snapshot||focusRows)return null;
+   const first=visible.findIndex(({tr})=>tr.offsetTop+tr.offsetHeight>scroll.scrollTop+thead.offsetHeight);
+   return {query:query.value,fields:Object.fromEntries([...controls].filter(([,s])=>s.value).map(([k,s])=>[k,s.value])),
+    columns:[...columnFilters].map(([key,{values,rules,join}])=>values?{key,join:'or',rules:[...values].map(value=>({op:'is',value}))}:{key,join,rules}),
+    sort:{key:by,order},row:(page-1)*Number(size.value)+Math.max(0,first)}
+  },
+  // Cette vue en toutes lettres, avant même qu’un parc soit chargé.
+  describe:({query,fields,columns=[],sort={}})=>[query&&'« '+query+' »',
+   ...choices.filter(([k])=>fields[k]).map(([k,title])=>title+' : '+(fields[k]==='—'?'Non renseigné':displayCell(k,fields[k]))),
+   ...columns.filter(c=>headings.has(c.key)).map(c=>headings.get(c.key).caption+' : '+columnFilter(c.key,parts(c)).label),
+   headings.has(sort.key)&&(sort.key!=='name'||sort.order<0)&&'tri par '+headings.get(sort.key).caption+(sort.order<0?', décroissant':'')].filter(Boolean),
+  restore({query:text,fields,columns=[],sort={},row=0}){
+   if(!snapshot)return;
+   clearColumns();query.value=text;updateChoices(fields);
+   for(const c of columns)if(headings.has(c.key))editFilter(c.key,columnFilter(c.key,parts(c)));
+   if(headings.has(sort.key)){by=sort.key;order=sort.order}
+   const per=Number(size.value);
+   filter();go(Math.floor(row/per)+1);
+   scroll.scrollTop=(visible[row%per]?.tr.offsetTop||0)-thead.offsetHeight
   },
   batchInfo(){
    const indices=filtered.filter(r=>selected.has(r)).map(r=>r.index);
@@ -1012,9 +1037,9 @@
   updateChoices();filter();if(place>1)go(place);scroll.scrollTop=top;
   if(previous){count.textContent='Sélection effacée après actualisation';tools.hidden=false}
  }
- function updateChoices(){
+ function updateChoices(wanted){
   for(const [key,s] of controls){
-   const current=s.value,buckets=new Set(scopeRows().map(r=>valueOf(r,key)));
+   const current=wanted?wanted[key]||'':s.value,buckets=new Set(scopeRows().map(r=>valueOf(r,key)));
    s.replaceChildren(new Option('Tous',''));
    for(const v of [...buckets].sort(compare))s.add(new Option(v==='—'?'Non renseigné':v,v));
    if(current&&!buckets.has(current))s.add(new Option(current+' · absent',current));

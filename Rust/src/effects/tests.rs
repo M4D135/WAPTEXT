@@ -406,6 +406,7 @@ fn seules_les_ecritures_sont_suivies() {
         json!({"action":"Admin","op":"Deploy"}),
         json!({"action":"Api","op":"hosts"}),
         json!({"action":"SaveStyle"}),
+        json!({"action":"LastView"}),
         json!({"action":"Ping"}),
     ] {
         assert!(!writes(&request), "{request}");
