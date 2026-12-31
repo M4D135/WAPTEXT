@@ -65,27 +65,29 @@
   const sections=[...new Set((window.wxApiCatalog||[]).map(r=>r.section))].sort(compare.compare);
   const family=select('Family','Domaine',[['','Tous les domaines'],...sections.map(k=>[k,k])]);
   const method=select('Method','Méthode',[['','Toutes'],...Array.from(new Set((window.wxApiCatalog||[]).map(r=>r.method))).sort().map(k=>[k,k])]);
+  const version=select('ApiVersion','Serveur WAPT',[['','Toutes les versions'],...[...new Set((window.wxApiCatalog||[]).flatMap(r=>r.versions))].sort(compare.compare).map(k=>[k,'WAPT '+k])]);
   const count=node('small','ApiCount'),list=node('div','ApiRows');
   const available=box('qb-tools');
   for(const [id,op] of operations)available.append(cmd('',op.title,()=>{choose(id);toggle(directory)},op.icon,'link'));
   available.append(cmd('ServerReports','Rapports du serveur',()=>{choose('report');toggle(directory);window.wxReports?.load()},'rotate','soft'));
   directory.append(el('h3','','Lectures intégrées'),available,el('h3','','Référence des opérations WAPT'),
-   box('qb-tools',field('Rechercher',find),field('Domaine',family),field('Méthode',method)),count,list,
+   box('qb-tools',field('Rechercher',find),field('Domaine',family),field('Méthode',method),field('Version',version)),count,list,
    el('small','','Cette référence ne vérifie pas les droits de votre compte. Les routes de modification sont documentées sans bouton d’exécution.'));
   function drawCatalogue(){
    list.replaceChildren();const terms=norm(find.value).split(/\s+/).filter(Boolean);
    const routes=window.wxApiCatalog||[];
-   const visible=routes.filter(r=>(!family.value||r.section===family.value)&&(!method.value||r.method===method.value)&&
-    terms.every(word=>norm([r.method,r.path,r.title,r.section,r.params,r.rights].join(' ')).includes(word)));
-   count.textContent=visible.length+' sur '+routes.length+' entrées · '+(routes[0]?.version||'Version non renseignée');
+   const visible=routes.filter(r=>(!family.value||r.section===family.value)&&(!method.value||r.method===method.value)&&(!version.value||r.versions.includes(version.value))&&
+    terms.every(word=>norm([r.method,r.path,r.title,r.section,r.params,r.rights,r.laterRights].join(' ')).includes(word)));
+   count.textContent=visible.length+' sur '+routes.length+' entrées';
    for(const r of visible){
     const row=el('details'),caption=el('summary','',r.title+' · '+r.section);
-    row.append(caption,el('code','',r.method+' '+r.path),el('p','','Paramètres · '+(r.params||'À vérifier pour cette version')),
-     el('p','','Accès · '+(r.rights||'Selon la configuration et les droits')),el('p','','Conditions · '+(r.requirements||'Selon la version')),el('small','',[r.build,r.file+' · ligne '+r.line,r.source].join(' · ')));
+    row.append(caption,el('code','',r.method+' '+r.path),el('p','',r.versions.map(v=>'WAPT '+v).join(' et ')+(r.versions.length>1?'':' seulement')),
+     el('p','','Paramètres · '+(r.params||'À vérifier pour cette version')),
+     el('p','','Accès · '+(r.rights||'Selon la configuration et les droits')+(r.laterRights?' · avec WAPT 2.7 : '+r.laterRights:'')),...r.note?[el('p','',r.note)]:[],el('p','','Conditions · '+(r.requirements||'Selon la version')),el('small','',[r.build,r.file+' · ligne '+r.line,r.source].join(' · ')));
     list.append(row)
    }
   }
-  find.oninput=family.onchange=method.onchange=drawCatalogue;
+  find.oninput=family.onchange=method.onchange=version.onchange=drawCatalogue;
   const local=cmd('Local','Utiliser le parc chargé',()=>{if(wxSource.current?.()?.hosts)display(true);else err.textContent='Connectez-vous ou exécutez Inventaire.'},'fleet');
   const intro=node('p','Intro'),rules=node('div','Rules','stack'),plan=node('pre','Plan');
   const mode=select('Mode','Logique',[['all','Tous les critères'],['any','Au moins un critère']]);
