@@ -76,6 +76,7 @@
   ['Parc','slides','Présentations et projection','#sv-present','ExportPresentation'],
   ['Parc','windows','Bilan Windows','#viewWindows,#desktopChecks,[data-command=fleet],#toFleet,#fleetStart','Fleet ExportFleet'],
   ['Parc','compare','Comparaison des postes','#machineCompare'],
+  ['Parc','fleetTwins','Repérer une machine sous deux noms','#qualityGrid .ql-twin,#qualityPairs'],
   ['Parc','tableLayout','Choix des colonnes et groupement des postes','#machineLayout,#machineLayoutPanel,#machineColumnSetup,#machineColumnHide'],
   ['Parc','tableExport','Export CSV des tableaux','#machineExport,#ntExportSave','ExportTable'],
   ['Parc','hostViews','Vues enregistrées de Postes','#machineViewSave,#machineViewForm,#machineLastView'],
