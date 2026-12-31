@@ -114,6 +114,10 @@ const SERVICES=[{name:'Spooler',age:3},{name:'W32Time',age:null,why:'Ce service 
   assert.equal(await write.first().getAttribute('aria-disabled'),'true');
   await write.first().click({force:true});await settle();assert.equal((await t.calls('RestartService')).length,sent);
   assert.match(await t.status(),/Lecture seule activée/);
+  // Seule une demande WAPT parle de la session. Fermée, elle laisse le relevé affiché, périmé.
+  const gone='Session WAPT expirée (HTTP 401). Reconnectez-vous.';
+  assert.deepEqual(await page.evaluate(r=>[wxPanneau.closed('Diagnostic',r),wxPanneau.closed('Api',r),!!wxSource.current()],{ok:false,closed:true,error:gone,stale:{stamp:'12/10/2026 07:58:00',reason:gone,open:false,cause:'session'}}),[false,true,true]);
+  await settle();assert.match(await t.text('#wxCoupure'),/^Relevé périmé\. /);assert.equal(await t.status(),gone);
   // Boîte à outils coupée : plus d’onglet, plus de geste, plus d’ouverture indirecte.
   const reads=(await t.calls('Diagnostic')).length;
   await page.evaluate(()=>window.dispatchEvent(new CustomEvent('wxPrefs',{detail:{disabled:['Toolbox']}})));await settle();

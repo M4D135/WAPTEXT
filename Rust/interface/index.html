@@ -222,9 +222,9 @@ kbd{margin-left:auto;font:600 11px Consolas,monospace;padding:3px 5px;border:1px
 .target-wrap{flex:1.5;max-width:490px;background:var(--surface)}
 .target-wrap input#target{font-size:13px;padding:8px 0}
 #apiOpen{border-radius:24px;color:var(--blue);border-color:#adc9fe;background:#e6efff;min-height:32px;font-size:12.5px;white-space:nowrap;margin-left:auto;gap:9px}
-#apiOpen .light{width:7px;height:7px;border-radius:100%;background:#286ded;box-shadow:0 0 0 3px #2e7cef1b}
+#apiOpen .light{width:7px;height:7px;border-radius:100%;box-sizing:border-box;border:2px solid #286ded;box-shadow:0 0 0 3px #2e7cef1b}
 #apiOpen.is-online{color:#007361;background:#e1fbf2;border-color:#94e1c8}
-#apiOpen.is-online .light{background:#05ad81;box-shadow:0 0 0 3px #0295691b}
+#apiOpen.is-online .light{background:#05ad81;border-color:#05ad81;box-shadow:0 0 0 3px #0295691b}
 #apiOpen:hover{filter:brightness(.965)}
 #apiOpen .cn-badge{display:grid;text-align:left;line-height:1.25;min-width:0}
 #apiOpen small{font-size:10.5px;font-weight:500;color:inherit;opacity:.86}
@@ -341,9 +341,9 @@ main[inert] #deploiement .danger{display:none}
 #cnSteps>li:last-child{padding-bottom:0}
 #cnSteps>li:before{content:counter(cn);position:absolute;left:0;top:0;width:24px;height:24px;display:grid;place-items:center;border:1px solid var(--line);border-radius:50%;font-size:12px;font-weight:650;color:var(--secondary);background:var(--surface)}
 #cnSteps>li:not(:last-child):after{content:'';position:absolute;left:12px;top:29px;bottom:5px;width:1px;background:var(--line)}
-#cnSteps>li[data-state=done]:before{color:var(--teal);border-color:currentColor}
+#cnSteps>li[data-state=done]:before{content:'✓' / '';color:var(--teal);border-color:currentColor}
 #cnSteps>li[data-state=now]:before{color:#fff;background:#1a5fd8;border-color:#1a5fd8}
-#cnSteps>li[data-state=fix]:before{color:#fff;background:#b02a41;border-color:#b02a41}
+#cnSteps>li[data-state=fix]:before{content:'!' / '';color:#fff;background:#b02a41;border-color:#b02a41}
 .cn-title{display:flex;align-items:center;gap:10px;min-height:24px}
 #apiDialog .cn-title button{min-height:24px;padding:1px 6px;margin-left:-6px;font-size:13.5px;color:var(--secondary)}
 #cnSteps>li[aria-current] .cn-title button{color:var(--ink)}
@@ -578,18 +578,13 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
 .geo-stage .ws-map.dragging .geo-plane{pointer-events:none}
 .geo-layout.is-expanded .ws-map{max-height:78vh}
 .geo-stage .ws-map g[data-map-pin]{outline:none;filter:drop-shadow(0 1px 2px #172e4738)}
-.geo-stage .ws-map g[data-map-pin][aria-pressed=true] rect{stroke:var(--navy);stroke-width:3.2}
-.geo-stage .ws-map g[data-map-pin]:is(:hover,:focus-visible) rect{stroke:var(--wx-accent);stroke-width:4}
+.geo-stage .ws-map g[data-map-pin][aria-pressed=true] path{stroke:var(--navy);stroke-width:3.2}
+.geo-stage .ws-map g[data-map-pin]:is(:hover,:focus-visible) path{stroke:var(--wx-accent);stroke-width:4}
 .geo-tip{position:absolute;z-index:2;max-width:min(290px,96%);font-size:12px;font-weight:600;line-height:1.5;padding:8px 11px;background:var(--wx-raised);
  border:1px solid var(--line);border-radius:10px;color:var(--ink);box-shadow:var(--wx-popup-shadow);pointer-events:none}
 .geo-tip:empty{display:none}
 .geo-legend,.geo-legend span{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
 .geo-legend{column-gap:13px;font-size:12px;color:var(--secondary)}
-.geo-legend span::before{content:"";width:10px;height:10px;border-radius:50%;background:#3854bf}
-.geo-legend span:nth-child(2)::before{background:#c03967}
-.geo-legend span:nth-child(3)::before{background:#af650f}
-.geo-legend span:nth-child(4)::before{background:#08796d}
-.geo-legend span:nth-child(5)::before{background:#63718a}
 #Terrain .geo-source{font-size:11px}
 @container (max-width:825px){.geo-layout{grid-template-columns:minmax(0,1fr)}}
 @container (max-width:568px){
@@ -669,7 +664,7 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
 #recipeGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:7px}
 #recipeGrid button{justify-content:flex-start;text-align:left;white-space:normal}
 /* NAVIGATION */
-#Pack .ws-out>.card+.card{margin-top:12px}
+:is(#Pack,#ClientWapt) .ws-out>.card+.card{margin-top:12px}
 #Pack .portable-inputs{grid-template-columns:repeat(auto-fit,minmax(min(285px,100%),1fr));margin:12px 0}
 #Pack .portable-source{border:1px solid var(--line);border-radius:12px;padding:14px;min-width:0}
 #Pack .portable-source p{margin:5px 0 12px;color:var(--secondary)}
@@ -704,7 +699,7 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
 <aside>
  <div class="brand">
   <svg viewBox="0 0 40 40" aria-hidden="true"><defs><linearGradient id="brand" x2="95%" y2="100%"><stop stop-color="#02bfd2"/><stop offset=".5" stop-color="#1768ff"/><stop offset="1" stop-color="#8156f5"/></linearGradient></defs><rect width="40" height="40" rx="12" fill="url(#brand)"/><path d="M7.5 12 14 29 20 17 26 29 32.5 12" stroke="white" stroke-width="3.5" fill="none"/><circle cx="20" cy="10" r="2.3" fill="#93fbfa"/></svg>
-  <div><strong>WAPTEXT</strong><span>Parc WAPT &amp; AD · 3.5-25</span></div>
+  <div><strong>WAPTEXT</strong><span>Parc WAPT &amp; AD · 3.5-26</span></div>
  </div>
 
  <nav aria-label="Outils" id="nav"></nav>
@@ -1729,7 +1724,7 @@ const studioView=(()=>{
  const sections=all('[data-studio]'),root=()=>$(page)?.querySelector('[data-studio]');
  const snapshot=()=>window.wxSource?.current?.(),revision=()=>snapshot()?.revision??0;
  const allow='svg g title rect text circle line path polyline polygon section div span p small h2 h3 h4 dl dt dd i b strong form input textarea option select label button meter progress code pre details summary br table caption thead tbody tr th td ul li ol time data'.toUpperCase().split(' ');
- const attrs=new Set('role tabindex viewBox width height x y x1 y1 x2 y2 cx cy r rx fill fill-rule stroke stroke-width stroke-dasharray opacity text-anchor font-size font-weight d points class title type name value autocomplete placeholder checked disabled readonly maxlength minlength spellcheck inputmode rows cols min max selected scope open aria-label aria-pressed aria-current data-op data-key data-host data-view data-site data-rename data-object required colspan datetime'.split(' '));
+ const attrs=new Set('role tabindex viewBox width height x y x1 y1 x2 y2 cx cy r rx fill fill-rule stroke stroke-width stroke-dasharray opacity text-anchor font-size font-weight d points class title type name value autocomplete placeholder checked disabled readonly maxlength minlength spellcheck inputmode rows cols min max selected scope open aria-label aria-pressed aria-current data-op data-key data-host data-view data-site data-rename data-object data-also required colspan datetime'.split(' '));
  const geoAttributes=new Set(['data-terrain','data-atlas','data-map-pin','data-map-tool','data-map-tip']);
  const comparePlaces=new Intl.Collator('fr',{numeric:true,sensitivity:'base'}).compare;
  let placeColumn=-1,placeOrder=1;
@@ -1761,7 +1756,7 @@ const studioView=(()=>{
   }
   function value(row){
    const cell=row.cells[placeColumn],text=(cell.dataset.sortValue??cell.textContent).trim();
-   if(!text||text==='—')return null;
+   if(!text||text==='–')return null;
    if(placeColumn!==4&&placeColumn!==5)return text;
    const numbers=text.split('·').map(v=>Number(v.replace(/\s/g,'').replace(',','.')));
    return numbers.every(Number.isFinite)?numbers:null
@@ -3075,7 +3070,7 @@ function deliver(action,response,data,asked){
    case 'Init':
     window.wxPortableSave=data.portableSave===true;
     displayState.restore(data.style);
-    if(data.enterprise){window.wxEnterprise=data.enterprise;document.querySelector('.brand span').textContent=data.enterprise.label+' · 3.5-25'}
+    if(data.enterprise){window.wxEnterprise=data.enterprise;document.querySelector('.brand span').textContent=data.enterprise.label+' · 3.5-26'}
     if(data.engine)document.querySelector('.brand span').title='Moteur '+data.engine;
     window.wxPins?.init?.(data.pins||[],data.portablePins||[]);initialTarget=str(data.target);initialIP=str(data.ip);$('target').value=initialTarget;
     profileData(data);show(data.page,null,false,true);notice(data.message||'Prêt.');window.wxCarnet?.init(data.notes);window.wxVues?.init?.(data.hostViews);window.wxSource?.init?.(data);window.wxReprise?.propose(data);
@@ -3167,7 +3162,8 @@ $('stop').onclick=()=>{
  catch{$('stop').disabled=false;notice('Impossible de demander l’arrêt.','error')}
 };
 $('target').addEventListener('input',()=>{notice();updateTarget()});
-$('target').addEventListener('keydown',e=>{if(e.key==='Enter'&&pc()&&page==='Accueil')send('Network')});
+// Le résultat s’affiche dans le résumé. Sur un autre onglet, Entrée ne lance pas une lecture invisible.
+$('target').addEventListener('keydown',e=>{if(e.key==='Enter'&&pc()&&page==='Accueil'&&!$('fcResume').hidden)send('Network')});
 $('follow').onchange=()=>hide('followHelp',!check('follow'));
 $('raw').oninput=scheduleConvert;
 for(const id of ['detect','dedupe','short','upper','sort'])$(id).onchange=scheduleConvert;
@@ -3207,7 +3203,7 @@ $('fleetInput').oninput=resetFleet;$('fleetFilter').oninput=$('anomalies').oncha
    const caption=days[i]+' · '+(groups.length?groups.map(([a,b])=>format(a)+' – '+format(b)).join(', '):'hors plage');
    line.title=caption;line.setAttribute('aria-label',caption)
   });
-  set('hrsTotal',invalid?'À corriger':format(total)+' / semaine');
+  set('hrsTotal',invalid?'À corriger':format(total)+' / semaine');$('hrsTotal').className='tag '+(invalid?'warn':'ok');
   $('hrsCreate').disabled=!!invalid;
   set('hrsExplain',invalid||(always?'Démarrage automatique. La tâche locale relance le service si nécessaire.':'Démarrage manuel piloté chaque minute. Hors plage, l’arrêt est différé tant que l’agent travaille ou que son état ne peut pas être vérifié. Une plage de nuit se termine le lendemain.'));
   payload=invalid?null:{release:rev,policy:{schema:1,mode:always?'always':'windows',windows:slots}};

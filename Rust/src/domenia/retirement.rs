@@ -433,7 +433,9 @@ impl State {
         if let Some(report) = report {
             let _ = write!(out, "<h4>Constats · {}</h4><dl>", crate::formats::text(&report.at));
             for (key, value) in &report.facts {
-                let _ = write!(out, "<div><dt>{key}</dt><dd>{}</dd></div>", crate::formats::text(value));
+                // Un nom ou un compte peut contenir une date. Il reste écrit comme dans l’annuaire.
+                let shown = if key.starts_with("Dernière ") { crate::formats::text(value) } else { e(value) };
+                let _ = write!(out, "<div><dt>{key}</dt><dd>{shown}</dd></div>");
             }
             out.push_str("</dl><h4>Avant le retrait</h4><ol>");
             for step in &report.steps {
@@ -781,5 +783,26 @@ mod tests {
         s.run(&json!({"op":"close"}), &[], &[], &mut denied)
             .unwrap();
         assert!(s.retirement.is_none());
+    }
+
+    #[test]
+    fn un_nom_qui_contient_une_date_reste_celui_de_l_annuaire() {
+        let mut s = State::default();
+        let row = json!({"id":GUID,"dn":format!("CN=Exemple,{}",crate::enterprise::active().scope),
+            "kind":"user","account":"stage.2026-06-30","name":"Stage 2026-06-30","enabled":false,
+            "groups":[],"groupsPartial":false,"flags":514,"changed":"30/12/2026 · 08:12 UTC"});
+        let mut read = |q: &Value| -> Data { Ok(json!({"op":q["op"],"rows":[row]})) };
+        let mut html = String::new();
+        for form in [
+            json!({"op":"list","kind":"user"}),
+            json!({"op":"peek","key":"0"}),
+            json!({"op":"detail"}),
+            json!({"op":"adRetireAccount"}),
+        ] {
+            html = field(&s.run(&form, &[], &[], &mut read).unwrap(), "html").to_owned();
+        }
+        assert!(html.contains("<dt>Objet</dt><dd>Stage 2026-06-30</dd>"), "{html}");
+        assert!(html.contains("<dt>Compte</dt><dd>stage.2026-06-30</dd>"));
+        assert!(html.contains(r#"<dt>Dernière modification</dt><dd><time datetime="2026-12-30T08:12:00Z">"#));
     }
 }

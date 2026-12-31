@@ -93,11 +93,15 @@ fn read(raw: &str) -> Option<(usize, Moment)> {
             (date(numbers[2] as i32, numbers[1], numbers[0])?, &numbers[3..])
         } else {
             // Une lecture de la session n’écrit pas l’année. Elle est passée : c’est la plus récente.
-            // Paris change d’année avant UTC, d’où un jour de plus.
-            let limit = crate::clock::utc().date() + time::Duration::DAY;
-            let years = [limit.year(), limit.year() - 1, limit.year() - 2];
-            let recent = years.into_iter().filter_map(|y| date(y, numbers[1], numbers[0])).find(|d| *d <= limit);
-            (recent?, &numbers[2..])
+            // L’heure est celle du poste, en avance de 14 h au plus sur UTC : il peut déjà être à l’an prochain.
+            let limit = crate::clock::utc() + time::Duration::hours(14);
+            let hour = numbers.get(2).copied().unwrap_or_default();
+            let last = |y| {
+                let day = date(y, numbers[1], numbers[0])?;
+                let at = day.with_time(Time::from_hms(hour as u8, 0, 0).ok()?);
+                (at.assume_utc() <= limit).then_some(day)
+            };
+            (last(limit.year()).or_else(|| last(limit.year() - 1))?, &numbers[2..])
         };
         let moment = match *clock {
             [] => Moment::Day(date),
@@ -250,6 +254,7 @@ mod tests {
     #[test]
     fn une_lecture_sans_annee_est_la_plus_recente() {
         let now = crate::clock::utc();
+        // Pas 364 : le 31 décembre, « 01/01 » peut déjà être le lendemain.
         for days in [0, 1, 200, 363] {
             let at = now - time::Duration::days(days);
             let raw = format!("{:02}/{:02} · 10:20:30", at.day(), u8::from(at.month()));
@@ -257,14 +262,25 @@ mod tests {
             let want = format!("datetime=\"{:04}-{:02}-{:02}T10:20:30\"", day.year(), u8::from(day.month()), day.day());
             assert!(text(&raw).contains(&want), "{raw} {want}");
         }
-        // Le 1er janvier à 0 h 30 à Paris, il est encore le 31 décembre en UTC.
-        let eve = |y| Date::from_calendar_date(y, Month::December, 31).unwrap().with_hms(23, 30, 0).unwrap().assume_utc();
-        let at = [eve(now.year()), eve(now.year() + 1)].into_iter().find(|d| *d > now).unwrap();
-        crate::clock::avancer((at - now).unsigned_abs());
-        for (raw, want) in [("01/01 · 00:20:30", format!("\"{}-01-01T00:20:30\"", at.year() + 1)), ("31/12 · 23:50:00", format!("\"{}-12-31T23:50:00\"", at.year()))] {
-            assert!(text(raw).contains(&want), "{raw} {want}");
+    }
+
+    #[test]
+    fn la_premiere_heure_de_l_annee_ne_recule_pas_d_un_an() {
+        // Le 31 décembre à 23 h 30 UTC, il est déjà minuit passé sur le poste du technicien.
+        let now = crate::clock::utc();
+        let eve = |year| {
+            let day = Date::from_calendar_date(year, Month::December, 31).unwrap();
+            day.with_time(Time::from_hms(23, 30, 0).unwrap()).assume_utc()
+        };
+        let year = now.year() + i32::from(eve(now.year()) < now);
+        crate::clock::avancer((eve(year) - now).unsigned_abs());
+        for (raw, want) in [
+            ("01/01 · 00:20:30", format!("{}-01-01T00:20:30", year + 1)),
+            ("31/12 · 22:20:30", format!("{year}-12-31T22:20:30")),
+            ("02/01 · 08:00:00", format!("{year}-01-02T08:00:00")),
+        ] {
+            assert!(text(raw).contains(&format!("datetime=\"{want}\"")), "{raw} {want}");
         }
-        crate::clock::remettre();
     }
 
     #[test]

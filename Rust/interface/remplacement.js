@@ -8,7 +8,7 @@
  const box=(css,...nodes)=>{const n=el('div',css);n.append(...nodes);return n};
  const id=(key,n)=>{n.id='rp'+key;return n};
  const run=(text,im,fn,css='outline')=>{const b=button(text,im,css,()=>{if(!locked())fn()});b.type='button';return b};
- const chip=(text,tone)=>{const n=el('span','tag wx-state',text);n.dataset.tone=tone;return n};
+ const chip=window.wxFormat.mark;
  const nameOf=h=>clean(h?.name)||clean(h?.fqdn),clock=at=>new Date(at).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});
  const can=key=>window.wxFeatures?.can(key)!==false;
  const LISTS={packages:'host',software:'software'};
@@ -41,7 +41,9 @@
  function forget(){old=fresh=null;rest=[];draw()}
  function stop(){forget();if(page==='Remplacement')show('Postes')}
  // Avant d’ouvrir un écran : les deux fiches sont encore sûres et la cible est bien le nouveau poste.
- const lost=()=>hosts().includes(fresh?.host)?refusal(fresh.host):'Le nouveau poste n’est plus dans le relevé affiché. Actualisez le parc ou choisissez un autre poste.';
+ // Un poste absent du relevé et un UUID porté par deux fiches sont deux raisons différentes.
+ const shared=(s,name)=>s&&!hosts().includes(s.host)&&hosts().some(h=>lower(h.uuid)===lower(s.host.uuid))?'UUID '+name+' partagé par plusieurs fiches. Départagez-les dans Postes.':'';
+ const lost=()=>shared(old,'de l’ancien poste')||shared(fresh,'du nouveau poste')||(hosts().includes(fresh?.host)?refusal(fresh.host):'Le nouveau poste n’est plus dans le relevé affiché. Actualisez le parc ou choisissez un autre poste.');
  function aim(){
   const why=lost();
   if(why){notice(why,'warn');return false}
@@ -110,13 +112,13 @@
  const STEPS={
   move:{title:'Unité d’organisation',todo:()=>'L’ancien poste est dans une autre unité.',done:'Même unité que l’ancien poste.',unread:'Unité inconnue pour un des deux postes.',open:['Ouvrir Rangement OU','tree','Ou',items=>move(items[0].name)]},
   groups:{title:'Groupes Active Directory',todo:n=>plural(n,'groupe direct absent','groupes directs absents')+' du nouveau poste.',done:'Aucun groupe direct ne manque.',unread:'Groupes non lus. Utilisez « Lire l’annuaire ».',open:['Ouvrir dans l’Explorateur AD','tree','Annuaire',groups]},
-  packages:{title:'Paquets WAPT',todo:n=>plural(n,'paquet absent','paquets absents')+' du nouveau poste. Traitez-les un par un.',done:'Aucun paquet ne manque.',unread:'Paquets non lus.',
+  packages:{title:'Paquets WAPT',todo:n=>plural(n,'paquet absent','paquets absents')+' du nouveau poste.'+(n>1?' Traitez-les un par un.':''),done:'Aucun paquet ne manque.',unread:'Paquets non lus.',
    item:r=>can('deploiement')?DEPLOY.filter(([op])=>can('deploy.'+op)).map(([op,text,im])=>[text,im,()=>deploy(op,r.name)]):[]},
   software:{title:'Logiciels hors paquets',todo:n=>plural(n,'logiciel absent','logiciels absents')+' du nouveau poste, sans paquet WAPT connu.',done:'Aucun logiciel ne manque.',unread:'Logiciels non lus.',
    item:r=>r.word&&can('Depot')?[['Chercher un paquet…','scan',()=>search(r.word)]]:[]}
  };
  const STATES={todo:['À faire','warn'],partial:['À vérifier','warn'],unread:['Non lu','off'],done:['Rien à faire','ok']};
- const PARTIAL='Une liste est partielle : une absence n’est qu’un indice.';
+ const PARTIAL='Une liste est vide ou partielle : une absence n’est qu’un indice.';
  function stepNode({key,count,items,certain,state}){
   const S=STEPS[key],n=box('rp-step'),said=state==='todo'?S.todo(count):state==='partial'?'Aucune absence vue.':S[state];
   n.dataset.step=key;n.dataset.state=state;
@@ -152,7 +154,7 @@
   for(const s of result.sections){
    const body=el('tbody'),tr=el('tr'),th=el('th','',s.title+' '),rows=s.rows.filter(r=>!gaps||r.info||r.different||verdict(r)==='unknown'&&s.key==='identity');
    th.colSpan=4;th.scope='rowgroup';
-   if(s.key!=='identity')th.append(el('small','',[s.read.every(Boolean)?plural(s.counts.different,'écart')+' · '+plural(s.counts.same,'identique'):'',readAt(s.key),result.partial[s.key]?'liste partielle':''].filter(Boolean).join(' · ')));
+   if(s.key!=='identity')th.append(el('small','',[s.read.every(Boolean)?plural(s.counts.different,'écart')+' · '+plural(s.counts.same,'identique'):'',readAt(s.key),result.partial[s.key]?'liste vide ou partielle':''].filter(Boolean).join(' · ')));
    tr.append(th);body.append(tr);
    if(s.read.every(Boolean))for(const r of s.key==='identity'?rows:rows.filter(r=>!r.info)){
     const line=el('tr'),v=verdict(r),name=el('th','',r.label);name.scope='row';line.dataset.verdict=v;
@@ -171,7 +173,8 @@
   const h=s.host,contact=el('small','','Dernier contact ');contact.append(dateNode(h.contact));
   return box('rp-side '+css,el('span','caps',title),el('strong','',nameOf(h)),el('small','',clean(h.fqdn)||'Nom DNS absent'),el('small','','UUID '+(clean(h.uuid)||'absent')),contact)
  }
- function draw(){
+ const draw=()=>window.wxFicheResume.hold(desk,paint);
+ function paint(){
   drawBar();
   if(page!=='Remplacement'){if(!fresh)desk.replaceChildren();return}
   if(!old||!fresh){
@@ -186,14 +189,13 @@
   const todo=id('Steps',box('card',box('between',box('',el('h2','','Ce qui reste à faire sur '+nameOf(fresh.host)),state),box('actions',lists,ad))));
   for(const s of steps)todo.append(stepNode(s));
   if(why)for(const b of todo.querySelectorAll('.rp-step button')){b.disabled=true;b.dataset.why=why}
-  const only=el('label','check'),mark=id('Gaps',el('input'));mark.type='checkbox';mark.checked=gaps;mark.onchange=()=>{gaps=mark.checked;draw();$('rpGaps').focus()};only.append(mark,el('span','','Écarts seulement'));
+  const only=el('label','check'),mark=id('Gaps',el('input'));mark.type='checkbox';mark.checked=gaps;mark.onchange=()=>{gaps=mark.checked;draw()};only.append(mark,el('span','','Écarts seulement'));
   const grid=id('Grid',box('',table(result))),at=$('rpGrid')?.scrollTop||0;grid.tabIndex=0;grid.setAttribute('role','region');grid.setAttribute('aria-label','Comparaison des deux postes');
-  const focused=document.activeElement?.id;
   desk.replaceChildren(
    box('card',box('rp-pair',sideNode('Ancien poste',old,''),sideNode('Nouveau poste',fresh,'fresh')),box('between',el('small','','Vérifiez l’UUID et le nom DNS. Un nom court identique ne suffit pas à reconnaître un poste.'),
     box('actions',run('Terminer','ok',stop),run('Choisir un autre poste','monitor',()=>{fresh=null;show('Postes');draw()}),...(can('Renommer')?[id('Rename',run('Renommer le nouveau poste…','edit',()=>{if(aim())show('Renommer')}))]:[]),id('Open',run('Ouvrir la fiche du nouveau poste','right',()=>{if(aim())window.wxFiche.open(fresh.host,'Résumé')}))))),
    todo,box('card',box('between',el('h2','','Comparaison'),only),grid));
-  grid.scrollTop=at;if(focused?.startsWith('rp'))$(focused)?.focus({preventScroll:true})
+  grid.scrollTop=at
  }
 
  // Rappel affiché sur les autres vues : choisir le nouveau poste, puis revenir à la comparaison.
@@ -203,7 +205,7 @@
   bar.hidden=!old||page==='Remplacement'||!can('Remplacement');
   if(bar.hidden){bar.replaceChildren();picked='';return}
   const chosen=fresh?[]:wxPostes.selected(),n=fresh?0:wxPostes.checked()||0,one=chosen.length===1?chosen[0]:null;
-  const why=fresh?'':n>1?number(n)+' postes sont cochés. Gardez seulement le nouveau.':n&&!one?'Le poste coché est masqué par un filtre.':refusal(one);
+  const why=fresh?'':n>1?number(n)+' postes sont cochés. Gardez seulement le nouveau.':n&&!one?'Le poste coché est masqué par un filtre.':shared(old,'de l’ancien poste')||refusal(one);
   const said=fresh?'Remplacement de '+nameOf(old.host)+' par '+nameOf(fresh.host):why||nameOf(one)+' · '+clean(one.fqdn)+' · UUID '+clean(one.uuid);
   // Redessiner à l’identique ferait perdre le focus à chaque case cochée ailleurs.
   const mark=(page==='Postes')+said;

@@ -19,38 +19,57 @@
  const hidden=id('Hidden',el('small')),preview=id('Note',el('pre','panel-log')),said=id('Said',el('p'));
  preview.tabIndex=0;preview.setAttribute('aria-label','Aperçu de la note');said.setAttribute('role','status');
  const directory=box('tk-read'),windows=box('tk-read');
- const readCard=cmd('ReadCard','Lire Active Directory','rotate',()=>{said.textContent='Lecture de l’annuaire…';window.wxFiche.readCard()}),readService=cmd('ReadService','Lire le service','rotate',askService);
+ const readCard=cmd('ReadCard','Lire Active Directory','rotate',askCard),readService=cmd('ReadService','Lire le service','rotate',askService);
  const directoryInfo=el('span'),serviceInfo=el('span');
- directory.append(directoryInfo,readCard);windows.append(serviceInfo,readService);
+ directory.append(directoryInfo,readCard);windows.append(serviceInfo,readService);directoryInfo.setAttribute('role','status');serviceInfo.setAttribute('role','status');
  const copy=cmd('Copy','Copier la note','copy',()=>{
   if(!send('Copy',{text:preview.textContent},{direct:true,reply:r=>say(r.ok?'Note copiée. Collez-la dans votre outil.':r.error||'Copie impossible.',r.ok?'ok':'error')}))say('La copie n’a pas pu démarrer.','error')
  },'gradient');
  panel.append(box('dialog-content stack',box('between',title,close),el('p','','Relisez l’aperçu avant de le copier. Rien n’est envoyé.'),choices,preview,hidden,box('tk-reads',directory,windows),box('between',said,copy)));
  document.body.append(panel);
- let host=null,service=null,epoch=0;
+ // Les deux lectures de la note. « now » est celle en cours : la note rouverte sur le même poste la retrouve.
+ let host=null,service=null;
+ const asks={card:{name:'Annuaire',now:null,why:''},service:{name:'Service WAPT',now:null,why:''}};
  const say=(text,kind)=>{said.textContent=text;notice(text,kind)};
  const can=key=>window.wxFeatures?.can(key)!==false;
+ function ask(key,start){
+  const a=asks[key],mine=a.now={target:pc()};
+  a.why='';draw();
+  // Vrai si la réponse s’affiche : elle ne vaut que pour la note ouverte sur ce poste.
+  start((why,got)=>{
+   if(a.now!==mine)return false;
+   a.now=null;
+   if(!panel.open||mine.target!==pc())return false;
+   if(got)service=got;
+   a.why=why;draw();return true
+  })
+ }
+ function askCard(){ask('card',done=>window.wxFiche.readCard(done))}
  function askService(){
-  const asked=epoch,target=pc();
-  serviceInfo.textContent='Service WAPT · lecture en cours…';readService.disabled=true;readService.dataset.why='La lecture est en cours.';
-  const done=text=>{readService.disabled=false;draw();if(text)serviceInfo.textContent=text};
-  if(!send('Service',{},{direct:true,view:windows,reply(r){
-   if(asked!==epoch||target!==pc())return;
-   if(r.ok)service={state:r.data?.state,mode:r.data?.mode,at:Date.now()};
-   done(r.ok?'':'Service WAPT · '+(r.error||'lecture impossible.'));say(r.ok?'Service WAPT lu.':r.error||'Service WAPT illisible.',r.ok?'ok':'error')
-  },drop(){if(asked===epoch)done('Service WAPT · lecture interrompue.')}}))done('Service WAPT · la lecture n’a pas pu démarrer.')
+  ask('service',done=>{
+   if(!send('Service',{},{direct:true,view:windows,reply(r){
+    const why=r.ok?'':r.error||'Lecture impossible.',shown=done(why,r.ok&&{state:r.data?.state,mode:r.data?.mode,at:Date.now()});
+    notice(why||(shown?'Service WAPT lu.':'Service WAPT lu après la fermeture de la note. Résultat écarté.'),why?'error':shown?'ok':'warn')
+   },drop(){done('Lecture interrompue.')}}))done('La lecture n’a pas pu démarrer.')
+  })
  }
  function draw(){
   if(!host)return;
   const data=window.wxFiche.data(),chosen=Object.fromEntries([...include].map(([key,n])=>[key,n.checked]));
-  const check=can('findings')?{rows:window.wxFicheResume.read(data).findings.map(f=>({title:f.title,state:f.state,text:f.value}))}:null;
-  const got=build({host:data.live,ad:data.card,service,check},{include:chosen,now:Date.now()});
+  const seen=window.wxFicheResume.read(data),check=can('findings')?{rows:seen.findings.map(f=>({title:f.title,state:f.state,text:f.value}))}:null;
+  // Un UUID partagé ou invalide sort avec sa réserve.
+  const live=data.live&&{...data.live,uuidIssue:wxUuid.audit(wxSource.current()).reasons.has(data.host)};
+  const got=build({host:live,ad:data.card,service,check,compare:seen.compare,stamp:wxSource.current()?.stamp},{include:chosen});
   preview.textContent=got.text;
   hidden.textContent=got.hidden.length?'Non inclus dans cette note · '+got.hidden.join(', ')+'.':'Toutes les données choisies sont incluses.';
   directory.hidden=!can('Annuaire');windows.hidden=!can('Service');
-  directoryInfo.textContent=data.card?'Annuaire · lu à '+date(data.card.at,{relative:false}).slice(-5):'Annuaire · non lu';
-  readCard.lastElementChild.textContent=data.card?'Relire Active Directory':'Lire Active Directory';readCard.disabled=!window.wxFiche.canRead();
-  serviceInfo.textContent=service?'Service WAPT · lu à '+date(service.at,{relative:false}).slice(-5):'Service WAPT · non lu';
+  // Un refus se lit ici : la barre d’état est derrière la fenêtre.
+  const line=({name,now,why},at)=>[name,at?'lu à '+date(at,{relative:false}).slice(-5):now||why?'':'non lu',now?'lecture en cours…':why].filter(Boolean).join(' · ');
+  for(const [n,b,a,at] of [[directoryInfo,readCard,asks.card,data.card?.at],[serviceInfo,readService,asks.service,service?.at]]){
+   const text=line(a,at);if(n.textContent!==text)n.textContent=text;
+   b.disabled=!!a.now||b===readCard&&!window.wxFiche.canRead();if(a.now)b.dataset.why='La lecture est en cours.';else delete b.dataset.why
+  }
+  readCard.lastElementChild.textContent=data.card?'Relire Active Directory':'Lire Active Directory';
   readService.lastElementChild.textContent=service?'Relire le service':'Lire le service'
  }
  // Chaque ouverture repart sans donnée personnelle : un choix fait pour un ticket ne vaut pas pour le suivant.
@@ -59,15 +78,15 @@
   if(locked()||panel.open||document.querySelector('dialog[open]')||target&&!wxSource.selectTarget(target))return false;
   host=window.wxFiche.data().host;
   if(!host){notice('Choisissez une fiche WAPT unique pour préparer une note.','warn');return false}
-  epoch++;service=null;said.textContent='';for(const [key,n] of include)n.checked=options.find(o=>o.id===key).checked;
+  for(const a of Object.values(asks)){if(a.now?.target!==pc())a.now=null;a.why=''}
+  service=null;said.textContent='';for(const [key,n] of include)n.checked=options.find(o=>o.id===key).checked;
   title.textContent='Note pour ticket · '+(String(host.name||host.fqdn||'').trim()||'Poste');
   draw();panel.showModal();panel.scrollTop=0;close.focus({preventScroll:true});return true
  }
- panel.addEventListener('close',()=>{if(!panel.open){host=null;epoch++}});
+ panel.addEventListener('close',()=>{if(!panel.open)host=null});
  window.addEventListener('wxFiche',()=>{
   if(!panel.open)return;
   if(window.wxFiche.data().host!==host){panel.close();notice('Le poste ou le relevé a changé. Rouvrez la note.','warn');return}
-  const card=window.wxFiche.data().card;if(card&&said.textContent==='Lecture de l’annuaire…')said.textContent='Active Directory lu.';
   draw()
  });
  for(const event of ['wxClear','wxLogout'])window.addEventListener(event,()=>panel.open&&panel.close());

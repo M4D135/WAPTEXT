@@ -54,6 +54,11 @@ assert.doesNotMatch(JSON.stringify(r.steps),/PC-01|u-ancien/i);
 // Une liste partielle : l’absence reste, mais elle n’est plus certaine. Sans absence, l’étape n’est pas close.
 const part=go(old,{...now,packages:{...now.packages,warning:'Liste incomplète.'}}).steps[2];assert.deepEqual([part.state,part.certain],['todo',false]);
 assert.deepEqual(state(go(side(A,{packages:list(['demo-agent','2'])}),side(B,{packages:{...list(['demo-agent','2']),warning:'x'}})))[2],['packages','partial',0]);
+// Une liste lue mais vide ne prouve rien. Un ancien poste sans aucune ligne ne vaut pas « Rien à faire ».
+for(const key of ['packages','software']){
+ const step=(a,b)=>go(side(A,{[key]:a}),side(B,{[key]:b})).steps.find(s=>s.key===key),some=list(['demo-agent','2']);
+ assert.deepEqual([[list(),some],[list(),list()],[some,list()],[some,some]].map(p=>[step(...p).state,step(...p).certain]),[['partial',false],['partial',false],['todo',false],['done',true]],key)
+}
 for(const over of [{GroupsPartial:true},{Groups:[]},{Groups:undefined}]){
  const s=go({...old,card:card('PC-01',['CN=Tous,DC=x'])},{...now,card:card('PC-02',['CN=Tous,DC=x'],over)}).steps[1];
  assert.equal(s.certain,false,JSON.stringify(over));assert.notEqual(s.state,'done')

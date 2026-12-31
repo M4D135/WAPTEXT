@@ -9,7 +9,7 @@ function bridge(){
   ['École 10','Ouest','B10','Réglage 10',13,'-2,9 · -4,2','Site 10','Alias 10'],
   ['école 2','Est','B2','Réglage 2',2,'-2.95 · 0','Site 2','Alias 2'],
   ['Atelier','Sud','A2','Annuaire',101,'-2,9 · -6','Préproduction','Alpha'],
-  ['Zénith','','—','—',0,'À localiser','—','']
+  ['Zénith','','–','–',0,'À localiser','–','']
  ];
  const html='<table><thead><tr><th>Changements</th></tr></thead></table>'+
   '<div class="ws-scroll"><table data-places><thead><tr>'+labels.map(v=>'<th>'+v+'</th>').join('')+'</tr></thead><tbody>'+
