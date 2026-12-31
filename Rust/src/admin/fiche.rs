@@ -15,7 +15,13 @@ const CLOSED: &str = "Connectez-vous au serveur WAPT.";
 pub(super) struct Fiche {
     order: Option<(Order, Instant)>,
     wake: Option<(String, Value, Instant)>,
-    copy: Option<(String, Instant)>,
+    copy: Option<Copied>,
+}
+/// Dernière copie d’une fiche. `partial` : le serveur n’a pas tout rendu.
+struct Copied {
+    uuid: String,
+    at: Instant,
+    partial: bool,
 }
 impl Fiche {
     pub(super) fn cancel(&mut self) {
@@ -62,13 +68,13 @@ impl Session {
         if !self.transport.as_ref().ok_or(CLOSED)?.gestures {
             return Err(crate::http::GESTURES.into());
         }
-        let copied = |(id, at): &(String, Instant)| *id == order.uuid && at.elapsed() <= FRESH;
-        if gesture == Gesture::Remove && !self.fiche.copy.as_ref().is_some_and(copied) {
-            return Err("Enregistrez d’abord la copie de cette fiche. Rien n’a été envoyé.".into());
-        }
         let (question, label) = order.question();
         let mut out = json!({"question":question,"label":label,"uuid":order.uuid});
         if gesture == Gesture::Remove {
+            let copy = self.fiche.copy.as_ref().filter(|c| c.uuid == order.uuid && c.at.elapsed() <= FRESH);
+            if copy.ok_or("Enregistrez d’abord la copie de cette fiche. Rien n’a été envoyé.")?.partial {
+                out["question"] = json!(format!("{question} La copie enregistrée est incomplète."));
+            }
             out["challenge"] = json!(order.name);
         }
         self.fiche.order = Some((order, Instant::now()));
@@ -133,6 +139,7 @@ impl Session {
         let client = self.transport.as_ref().ok_or(CLOSED)?.partager();
         let host = self.hosts.iter().find(|h| string(&h["uuid"]).trim() == order.uuid).ok_or(STALE)?;
         let mut copy = json!({"format":"WAPTEXT-Fiche","version":1,"stamp":crate::ops::stamp(clock::utc()),"host":host});
+        let mut gaps: Vec<(&str, String)> = vec![];
         for (op, key, label) in [
             ("host", "packages", "paquets"),
             ("inventory", "inventory", "inventaire"),
@@ -144,12 +151,21 @@ impl Session {
             }
             let read = self.queries.run(&json!({"op":op,"uuid":order.uuid}), |path| client.raw(path, None));
             let mut data = read.map_err(|e| format!("Copie impossible, {label} non lus. {e} Aucun fichier écrit."))?;
+            // Une liste partielle garde son avertissement, dans le fichier et à l’écran.
+            if !string(&data["warning"]).is_empty() {
+                gaps.push((label, string(&data["warning"]).into()));
+            }
             copy[key] = if op == "inventory" { data } else { data["packages"].take() };
         }
+        copy["warnings"] = gaps.iter().map(|(label, why)| (label.to_string(), json!(why))).collect::<serde_json::Map<_, _>>().into();
         let body = serde_json::to_vec_pretty(&copy).map_err(|_| "Copie de la fiche illisible.")?;
         let mut receipt = crate::desktop::export_config("hostJson", &body)?;
-        self.fiche.copy = Some((order.uuid, Instant::now()));
+        self.fiche.copy = Some(Copied { uuid: order.uuid, at: Instant::now(), partial: !gaps.is_empty() });
         receipt["message"] = json!(format!("Copie de la fiche de {} enregistrée et relue.", order.name));
+        if !gaps.is_empty() {
+            let (parts, why): (Vec<_>, Vec<_>) = gaps.into_iter().unzip();
+            receipt["warning"] = json!(format!("Copie incomplète ({}). {}", parts.join(", "), why.join(" ")));
+        }
         Ok(receipt)
     }
 }

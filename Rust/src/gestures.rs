@@ -149,7 +149,14 @@ pub(crate) fn prepare(gesture: Gesture, uuid: &str, hosts: &[Value], known: &Val
         }
         Gesture::Remove => match days(host, now) {
             Some(n) if n >= LOST => (),
-            Some(n) => return Err(format!("{shown} a contacté WAPT il y a {n} jour(s). Une fiche se retire après {LOST} jours sans contact. {NOTHING}")),
+            Some(n) => {
+                let last = match n {
+                    0 => "moins d’un jour".into(),
+                    1 => "1 jour".into(),
+                    n => format!("{n} jours"),
+                };
+                return Err(format!("{shown} a contacté WAPT il y a {last}. Une fiche se retire après {LOST} jours sans contact. {NOTHING}"));
+            }
             None => return Err(format!("Dernier contact inconnu pour {shown}. Une fiche ne se retire que sur une date sûre. {NOTHING}")),
         },
     }
@@ -263,8 +270,9 @@ mod tests {
     #[test]
     fn une_fiche_ne_se_retire_que_sans_contact_depuis_longtemps() {
         assert!(ask(Gesture::Remove, A, &fleet()).unwrap().preview["contact"].as_i64().unwrap() > 300);
-        for contact in ["2026-12-30T08:00:00", "2026-10-15T08:00:00", "", "jamais", "2030-01-01T08:00:00"] {
-            assert!(ask(Gesture::Remove, A, &[host(A, "PC-A", json!({"contact":contact}))]).is_err(), "{contact}");
+        for (contact, why) in [("2026-12-30T08:00:00", "jour"), ("2026-10-15T08:00:00", "jours. "), ("", "inconnu"), ("jamais", "inconnu"), ("2030-01-01T08:00:00", "inconnu")] {
+            let e = ask(Gesture::Remove, A, &[host(A, "PC-A", json!({"contact":contact}))]).unwrap_err();
+            assert!(e.contains(why) && !e.contains("(s)"), "{contact} {e}");
         }
         let order = ask(Gesture::Remove, A, &fleet()).unwrap();
         assert!(!order.gone(&fleet()).0 && !order.gone(&fleet()[1..]).0 && order.gone(&[]).0);

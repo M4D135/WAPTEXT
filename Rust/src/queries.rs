@@ -1098,18 +1098,17 @@ impl Queries {
             "updates" => ("wsusupdates", update_row),
             _ => return Err("Requête non prise en charge.".into()),
         };
-        let raw = reader.request(&format!(
+        let (status, body) = reader.fetch(&format!(
             "/api/v1/host_data?uuid={}&field={field}",
             encoded(uid)
         ))?;
+        let reply = decode(status, body)?;
+        let rows = table(reply.data, Some(field))?.rows;
+        if reply.more || reply.total > rows.len() {
+            reader.warnings.push(format!("Réponse partielle du serveur WAPT ({} lignes reçues).", rows.len()));
+        }
         let mut out = json!({"uuid":uid});
-        out["packages"] = Value::Array(
-            table(raw, Some(field))?
-                .rows
-                .into_iter()
-                .map(|v| normalize(&v))
-                .collect(),
-        );
+        out["packages"] = Value::Array(rows.into_iter().map(|v| normalize(&v)).collect());
         Ok(out)
     }
 }

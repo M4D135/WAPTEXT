@@ -141,10 +141,11 @@
  proof.append(constat,tests,small('Un retour du réseau ne prouve pas un redémarrage. WAPT connaît la date après le prochain contact de l’agent.'));
  let seen={};proof.id='rebootProof';$('rebootStatus').after(proof);
  function drawProof(){
-  const start=F.instant(seen.boot),after=seen.since&&start&&!Number.isNaN(start.time)?start.time>seen.since-300000:null;
+  // L’horloge du poste peut différer de quelques minutes. Juste avant la demande, rien ne se conclut.
+  const start=F.instant(seen.boot),gap=seen.since&&start&&!Number.isNaN(start.time)?start.time-seen.since:null;
   const by=n=>n instanceof Node?n:n?small(n):null;
   constat.replaceChildren(P.facts([['Retour du réseau',seen.net?pair(seen.net,by(seen.netNote)):seen.back?pair(F.dateNode(seen.back),small('Observé pendant le suivi.')):pair('–',by(seen.netNote)||small('Non observé dans cette fenêtre.'))],
-   ['Dernier démarrage connu de WAPT',seen.boot?pair(F.dateNode(seen.boot),after!==null&&tag(after?'ok':'warn',after?'Après votre demande':'Avant votre demande'),by(seen.bootNote)):pair('–',by(seen.bootNote)||small('Non lu dans cette fenêtre.'))]]))
+   ['Dernier démarrage connu de WAPT',seen.boot?pair(F.dateNode(seen.boot),gap!==null&&tag(gap>0?'ok':'warn',gap>0?'Après votre demande':gap<-300000?'Avant votre demande':'Trop proche de votre demande pour conclure'),by(seen.bootNote)):pair('–',by(seen.bootNote)||small('Non lu dans cette fenêtre.'))]]))
  }
 
  // Huit noms du relevé au plus. Aucune lecture ne part : le choix remplit le champ, rien d’autre.

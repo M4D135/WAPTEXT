@@ -234,5 +234,7 @@
 
  // Un nouveau relevé, ou une session fermée, change ce que ces boutons peuvent viser.
  const fresh=()=>queueMicrotask(()=>{for(const p of [...helpers,waking,scanning,removing])p.redraw()});
- for(const event of ['wxData','wxClear'])window.addEventListener(event,fresh)
+ for(const event of ['wxData','wxClear'])window.addEventListener(event,fresh);
+ // Rust oublie la copie avec la session.
+ window.addEventListener('wxLogout',()=>{saved=null;fresh()})
 })();

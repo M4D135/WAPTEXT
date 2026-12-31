@@ -200,7 +200,10 @@ const LOST={state:'unknown',text:'Accès WMI refusé',values:{}};
   // Une copie qui échoue ne débloque rien.
   await copy.click();await pause();assert.deepEqual(await r.calls('HostCopy').then(c=>[c[0].uuid,c[0].revision]),[uuid,1]);
   await r.answer('HostCopy',{},{ok:false,error:'Inventaire non lu. Aucune copie n’a été enregistrée.',effect:'none'});await pause();assert(await remove.isDisabled());
-  await copy.click();await pause();await r.answer('HostCopy',{message:'Copie enregistrée et relue.'});await pause();assert(!await remove.isDisabled());assert.match(await r.text('#pn-removeHost'),/Copie enregistrée à 08:0\d\./);
+  // Une copie partielle sert encore, mais son manque reste affiché jusqu’à une copie complète.
+  const gap=r.page.locator('#pn-removeHost .note.warning');
+  await copy.click();await pause();await r.answer('HostCopy',{message:'Copie enregistrée et relue.',warning:'Copie incomplète (paquets). Réponse partielle du serveur WAPT (4 lignes reçues).'});await pause();
+  assert(!await remove.isDisabled());assert.match(await r.text('#pn-removeHost'),/Copie enregistrée à 08:0\d\./);assert.equal(await r.kind(),'warn');assert.match(await gap.innerText(),/^Copie incomplète \(paquets\)\./);await r.shot('retrait-partiel');
   const confirm=async(approve,typed)=>{
    await remove.click();await pause();const q=(await r.calls('removeHost')).at(-1);
    await r.page.evaluate(([q,data])=>natif.emit({action:'Confirmation',ok:true,rid:q.rid,data:{operation:'Admin',token:'jeton-'+q.rid,...data}}),[q,GONE]);await pause();
@@ -213,7 +216,7 @@ const LOST={state:'unknown',text:'Accès WMI refusé',values:{}};
   // Réponse incertaine : la copie ne sert plus, rien ne repart.
   await confirm(true,'PC-LAB-0001');await r.answer('removeHost',{verified:false,message:'La fiche de PC-LAB-0001 est toujours sur le serveur.'},{effect:'uncertain'});await pause();
   assert.match(await trace(),/À vérifier/);assert(await remove.isDisabled());assert.equal((await r.calls('removeHost')).length,2);
-  await copy.click();await pause();await r.answer('HostCopy',{message:'Copie enregistrée et relue.'});await pause();
+  await copy.click();await pause();await r.answer('HostCopy',{message:'Copie enregistrée et relue.'});await pause();assert(await gap.isHidden(),'Une copie complète efface l’avertissement');
   await confirm(true,'PC-LAB-0001');await r.answer('removeHost',{verified:true,message:'Fiche de PC-LAB-0001 retirée, relecture faite.'});await pause();assert.equal(await r.kind(),'ok');
   assert.match(await trace(),/Vérifié .*relecture faite/);assert(await remove.isDisabled());assert.match(await remove.getAttribute('data-why'),/déjà retirée/);
   await r.shot('retrait-3');await r.end();

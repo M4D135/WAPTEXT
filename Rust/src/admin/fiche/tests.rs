@@ -222,7 +222,7 @@ fn un_retrait_attend_la_copie_puis_la_relecture() {
         let fichier = d.join(format!("{relecture}.json"));
         fichiers::choisir(Some(fichier.clone()));
         let recu = s.copier(&demande("HostCopy"), &|| false).unwrap();
-        assert!(recu["message"].as_str().unwrap().contains("PC-A"));
+        assert!(recu["message"].as_str().unwrap().contains("PC-A") && recu["warning"].is_null());
         let copie: Value = serde_json::from_slice(&std::fs::read(&fichier).unwrap()).unwrap();
         assert_eq!((&copie["format"], &copie["host"]["name"]), (&json!("WAPTEXT-Fiche"), &json!("PC-A")));
         for cle in ["packages", "inventory", "software", "updates"] {
@@ -233,7 +233,7 @@ fn un_retrait_attend_la_copie_puis_la_relecture() {
         assert!(s.geste(&demande("removeHost")).is_err());
         clock::remettre();
         let p = s.geste(&demande("removeHost")).unwrap();
-        assert_eq!(p["challenge"], "PC-A");
+        assert!(p["challenge"] == "PC-A" && !p["question"].as_str().unwrap().contains("incomplète"));
         vus.lock().unwrap().clear();
         let (r, effet) = aller(&mut s, "removeHost");
         let r = r.unwrap();
@@ -242,6 +242,35 @@ fn un_retrait_attend_la_copie_puis_la_relecture() {
         assert_eq!(*vus.lock().unwrap(), [REMOVE, "/api/v1/hosts"], "{relecture}");
         // Même sans certitude, un second retrait demande une nouvelle copie.
         assert!(s.geste(&demande("removeHost")).unwrap_err().contains("copie de cette fiche"));
+    }
+    std::fs::remove_dir_all(d).unwrap();
+}
+
+/// Le serveur annonce plus de lignes qu’il n’en rend. La copie est gardée, mais elle le dit partout.
+#[test]
+fn une_copie_partielle_le_dit_jusqu_a_la_confirmation() {
+    if !profil("une_copie_partielle_le_dit_jusqu_a_la_confirmation") {
+        return;
+    }
+    let d = dossier("incomplete");
+    for (champ, part) in [("installed_packages", "paquets"), ("wsusupdates", "correctifs"), ("installed_softwares", "logiciels")] {
+        let (mut s, _) = ouvrir(move |chemin| {
+            Reponse::ok(if chemin.contains(champ) {
+                json!({"total":3,"rows":[{"name":"Démo","version":"1.0"}]})
+            } else if chemin.starts_with("/api/v1/hosts?") {
+                json!([{"uuid":A,"computer_name":"PC-A"}])
+            } else {
+                json!([])
+            })
+        });
+        let fichier = d.join(format!("{champ}.json"));
+        fichiers::choisir(Some(fichier.clone()));
+        let recu = s.copier(&demande("HostCopy"), &|| false).unwrap();
+        assert!(recu["warning"].as_str().unwrap().starts_with(&format!("Copie incomplète ({part}). ")), "{recu}");
+        let copie: Value = serde_json::from_slice(&std::fs::read(&fichier).unwrap()).unwrap();
+        assert!(copie["warnings"].as_object().unwrap().len() == 1 && copie["warnings"][part].is_string(), "{champ}");
+        let p = s.geste(&demande("removeHost")).unwrap();
+        assert!(p["question"].as_str().unwrap().ends_with("La copie enregistrée est incomplète."), "{p}");
     }
     std::fs::remove_dir_all(d).unwrap();
 }

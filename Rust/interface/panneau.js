@@ -112,7 +112,8 @@
     if(p.host&&same(p.host,host)&&r.effect!=='none'){before=true;stamp()}
     if(!r.ok){notice(text(r.error)||'Opération interrompue.','error');if(same(host,name()))failed?.(r);return}
     if(after&&same(host,name()))after(data);
-    if(text(data.warning))warn(text(data.warning));
+    // Sans avertissement nouveau, celui de la lecture encore affichée revient.
+    warn(text(data.warning)||text(p.data?.warning));
     notice(text(data.message)||'Opération terminée.',data.warning?'warn':'ok')
    }})
   }
