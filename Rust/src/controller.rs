@@ -349,6 +349,9 @@ impl<'a> Controller<'a> {
         {
             return Err("Fonction désactivée dans la configuration.".into());
         }
+        if action == "Studio" && v["module"] == "Terrain" && v["form"]["op"] == "sheet" && self.off("print") {
+            return Err("Fonction désactivée dans la configuration.".into());
+        }
         if action == "Studio" && v["module"] == "Annuaire" {
             let op = string(&v["form"]["op"]);
             let blocked = |id: &str| {
@@ -1703,6 +1706,16 @@ mod tests {
                 assert!(host.review(&mut v).unwrap_err().contains("désactivée"));
             }
         }
+    }
+    #[test]
+    fn impression_coupee_refusee_pour_la_fiche_de_site() {
+        let mut host = Controller::new(Path::new("."), Launch::default());
+        let mut v = json!({"action":"Studio","module":"Terrain","form":{"op":"sheet","key":"VA"}});
+        assert!(host.review(&mut v).unwrap().is_none());
+        host.disabled = json!(["print"]);
+        assert!(host.review(&mut v).unwrap_err().contains("désactivée"));
+        v["form"]["op"] = json!("site");
+        assert!(host.review(&mut v).unwrap().is_none());
     }
 
     #[test]

@@ -73,7 +73,7 @@ const scenarios={
   assert.equal(await titles(b),usual);assert.equal(await b.inputValue('#machineSize'),'100');
   await again.end();
   // Couper la fonction retire le bouton. La présentation choisie reste.
-  const off=await start(browser,{hosts:hosts.slice(0,40),page:'Postes',style:{disabled:['tableLayout','tableExport','tablePrint'],tables:style.tables}});
+  const off=await start(browser,{hosts:hosts.slice(0,40),page:'Postes',style:{disabled:['tableLayout','tableExport','print'],tables:style.tables}});
   assert.equal(await titles(off.page),'name,ip,reachable,site,contact,fqdn');
   for(const id of ['Layout','Export','Print'])assert(await off.page.locator('#machine'+id).isHidden(),id);
   assert(await off.page.locator('#machineCopy').isVisible());await off.end()
@@ -144,14 +144,15 @@ const scenarios={
   await t.answer('ExportTable',{rows:seen.names.length,path:'C:\\Exemple\\Postes.csv',message:seen.names.length+' lignes enregistrées dans Postes.csv.'});
   assert.match(await t.status(),/lignes enregistrées dans Postes\.csv/);
   sent=(await t.calls('ExportTable')).at(-1);assert.equal(sent.rows.length,seen.names.length);
-  // Impression : une feuille à part, retirée ensuite. Au-delà de 400 lignes, la console demande.
-  await page.evaluate(()=>{window.sheets=[];window.print=()=>{const s=document.querySelector('.tw-print');sheets.push([s.querySelector('h1').textContent,s.querySelector('p').textContent,[...s.querySelectorAll('th')].map(n=>n.textContent),s.querySelectorAll('tbody tr').length]);window.dispatchEvent(new Event('afterprint'))}});
+  // Impression : l’aperçu reprend les colonnes, l’ordre et les critères affichés. Rien ne part sans second clic.
+  await page.evaluate(()=>{window.prints=0;window.print=()=>{prints++}});
+  const feuille=()=>page.locator('#wxPrint .pr-sheet').evaluate(n=>({titre:n.querySelector('h1').textContent,perimetre:n.querySelector('.pr-id dd').textContent,colonnes:[...n.querySelectorAll('th')].map(x=>x.textContent),lignes:n.querySelectorAll('tbody tr').length}));
   await t.click('#machinePrint');
-  let [sheet]=await page.evaluate(()=>sheets);assert.deepEqual([sheet[0],sheet[2],sheet[3]],['Postes',seen.titles,seen.names.length]);
-  assert.match(sheet[1],/Site métier · AC/);assert.equal(await page.locator('.tw-print').count(),0);
-  await t.click('#machineReset');await t.click('#machinePrint');
-  assert.match(await t.text('dialog[open]'),/Imprimer 2 844 lignes/);await page.keyboard.press('Escape');
-  assert.equal(await page.evaluate(()=>sheets.length),1,'Annuler n’imprime rien');
+  let papier=await feuille();assert.deepEqual([papier.titre,papier.colonnes,papier.lignes],['Postes',seen.titles.slice(0,10),seen.names.length]);
+  assert.match(papier.perimetre,/Site métier · AC/);await t.click('#prClose');
+  await t.click('#machineReset');await t.click('#machinePrint');papier=await feuille();
+  assert.deepEqual([papier.perimetre,papier.lignes],['Parc complet',2844]);await page.keyboard.press('Escape');
+  assert.equal(await page.evaluate(()=>prints),0,'Fermer l’aperçu n’imprime rien');
   // Vue vide : les trois gestes se grisent et disent pourquoi.
   await page.fill('#machineQuery','introuvable');for(const id of ['Copy','Export','Print'])assert(await page.locator('#machine'+id).isDisabled(),id);
   await t.end()

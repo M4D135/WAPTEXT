@@ -183,7 +183,12 @@ pub(super) fn draw(
         let class = if cluster { "geo-cluster" } else { "geo-site" };
         let _ = write!(
             overlays,
-            r#"<g class="{class}" data-map-pin="" role="button" tabindex="0" aria-pressed="{active}" aria-label="{info}" data-op="{op}" data-key="{}"><title>{info}</title>"#,
+            r#"<g class="{class}"{} data-map-pin="" role="button" tabindex="0" aria-pressed="{active}" aria-label="{info}" data-op="{op}" data-key="{}"><title>{info}</title>"#,
+            if cluster {
+                String::new()
+            } else {
+                object(key, &sites[key], p)
+            },
             escape(key)
         );
         if cluster {

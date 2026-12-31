@@ -16,6 +16,12 @@ pub fn escape(raw: &str) -> String {
     out
 }
 
+/// L’objet que porte une ligne ou un repère, tel que la ligne le montre déjà. Le clic droit
+/// l’écrit en haut de son menu. Aucune commande ne repart avec un nom ou un chemin lu ici.
+pub(crate) fn target(object: &Value) -> String {
+    format!(r#" data-object="{}""#, escape(&object.to_string()))
+}
+
 mod analysis;
 pub mod book;
 mod coast;
@@ -247,6 +253,7 @@ mod tests {
             ("Terrain", json!({"op":"focus","key":"VA"})),
             ("Terrain", json!({"op":"focusFlags","key":"VA"})),
             ("Terrain", json!({"op":"lots","key":"VA"})),
+            ("Terrain", json!({"op":"sheet","key":"VA"})),
             ("Lieux", json!({"op":"open"})),
             ("Lieux", json!({"op":"copyPlace","key":"0"})),
             ("Lieux", json!({"op":"deletePlace","key":"0"})),

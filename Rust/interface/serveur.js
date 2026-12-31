@@ -74,6 +74,7 @@
   const last=Math.max(1,Math.ceil(items.length/50));page=Math.min(page,last);
   for(const g of items.slice((page-1)*50,page*50)){
    const row=box('sv-row',el('strong','',g.label),el('span','tag blue',inventory?fmt(g.count)+(g.count>1?' fiches':' fiche'):'Non compté'));
+   row.dataset.object=JSON.stringify(site?{on:'site',name:g.label,ad:g.label}:{on:'ou',dn:g.label});
    if(g.hosts.length)row.append(btn('Afficher dans Postes',()=>window.wxPostes?.focus(g.hosts,(site?'Site AD · ':'Unité · ')+g.label)));
    rows.append(row)
   }

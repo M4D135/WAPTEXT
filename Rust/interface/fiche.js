@@ -28,7 +28,7 @@
  const title=el('h2','','Assistance'),tabs=box('fc-tabs'),badge=id('fcScope',el('span','tag blue'));
  card.append(box('between',box('title-row',box('icon-box',icon('monitor')),title,badge),tabs));
  const panels=new Map(),buttons=new Map();
- let mode='Parcours',generation=0,request=null,host=null,ad=null,groupRows=[];
+ let mode='Parcours',generation=0,request=null,host=null,ad=null,groupRows=[],issues=[];
  function tab(name){
   const key={Users:'relations',Synthese:'ticket',Annuaire:'Annuaire'}[name];
   if(key&&window.wxFeatures?.can(key)===false)name='Parcours';
@@ -71,7 +71,7 @@
  function groups(){
   const q=lower(search.value),list=groupRows.filter(v=>lower(v).includes(q));
   groupCount.textContent='Groupes directs · '+count(list.length)+' / '+count(groupRows.length);
-  groupList.replaceChildren(...list.map(v=>el('div','',v)));groupList.hidden=!list.length;
+  groupList.replaceChildren(...list.map(v=>{const row=el('div','',v);row.dataset.object=JSON.stringify({on:'group',dn:v});return row}));groupList.hidden=!list.length;
   search.hidden=groupRows.length===0;
   part.textContent=!groupRows.length?'Aucun groupe renvoyé ou lecture non autorisée.':ad?.GroupsPartial?'Liste partielle. Vérifiez les droits et les groupes supplémentaires dans l’annuaire.':'Seules les appartenances directes renvoyées par l’annuaire sont affichées.'
  }
@@ -131,7 +131,9 @@
     links.push(run('Rechercher dans l’annuaire','tree',()=>studioView.link('prefillUser',current,login),'soft'));
     links.push(run('Voir les observations','fleet',()=>studioView.link('observed',current,login)))
    }else details.append(el('small','','Rattachement au domaine non établi.'));
-   observations.append(tile(account,details,links))
+   const block=tile(account,details,links);
+   if(login)block.dataset.object=JSON.stringify({on:'account',type:'user',name:account,login,seen:rows.length,find:['prefillUser',login]});
+   observations.append(block)
   }
  }
  window.addEventListener('wxAgentUsers',e=>{if(e.detail===host)users()});
@@ -161,7 +163,7 @@
   query.disabled=!valid;
   info.textContent=valid?'Lecture à la demande du seul objet ordinateur sélectionné.':'Sélectionnez un poste distant nommé, avec une seule fiche WAPT et un UUID unique.';
   badge.textContent=host?host.name||host.fqdn:pc()||'Sans cible';
-  const issues=[];
+  issues=[];
   if(host){
    if(!valid&&!local)issues.push('Identité à vérifier');
    if(/error|erreur/i.test(host.status))issues.push('Erreur de paquet');
@@ -205,7 +207,7 @@
    (ref.target.includes('.')&&ref.target!==address)||(fqdn.includes('.')&&fqdn!==address)){
    fail('Le nom DNS de l’objet AD diffère de la fiche WAPT. Vérifiez la cible avant toute intervention.',true);return
   }
-  search.value='';ad=data;info.textContent='Active Directory · '+new Date().toLocaleString('fr-FR')+(ad.Partial?' · Lecture partielle':'');
+  search.value='';ad={...data,at:Date.now()};info.textContent='Active Directory · '+new Date().toLocaleString('fr-FR')+(ad.Partial?' · Lecture partielle':'');
   values.replaceChildren(labelled('Nom DNS',ad.DNS),labelled('Compte ordinateur',ad.Enabled===true?'Activé':ad.Enabled===false?'Désactivé':''),labelled('Système AD',ad.OS),labelled('Modification AD',date(ad.Changed)));
   placement.replaceChildren(labelled('Unité selon WAPT',host.ou),labelled('Objet dans Active Directory',ad.DN));
   const canonical=s=>lower(s).replace(/\s*,\s*/g,',').replace(/^cn=[^,]+,/,'');
@@ -218,7 +220,10 @@
   groupRows=[...new Set((Array.isArray(ad.Groups)?ad.Groups:[]).filter(s=>typeof s==='string'))].sort((a,b)=>a.localeCompare(b,'fr'));
   groups();result.hidden=false;note();notice('Fiche Active Directory consultée.','ok')
  }
- window.wxFiche={reset,receive,showUsers(){tab('Users');card.scrollIntoView({block:'nearest'})},open(){tab('Annuaire');card.scrollIntoView({block:'nearest'})}};
+ window.wxFiche={reset,receive,
+  // Ce qui est lu pour le poste affiché. `card` vaut null tant que l’annuaire n’a pas répondu.
+  data:()=>host&&{host,card:ad,findings:issues.map(title=>({title}))},
+  showUsers(){tab('Users');card.scrollIntoView({block:'nearest'})},open(){tab('Annuaire');card.scrollIntoView({block:'nearest'})}};
  window.addEventListener('wxClear',()=>{reset();tab('Parcours')});
  window.addEventListener('wxAutoRefresh',e=>{
   if(!e.detail.ready||page!=='Accueil'||mode!=='Annuaire'||!ad)return;

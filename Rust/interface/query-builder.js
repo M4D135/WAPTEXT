@@ -125,13 +125,13 @@
    rules.replaceChildren();mode.value=d.logic||'all';sort.value=d.sort||'';dir.value=d.dir||'asc';templates.value='';
    for(const r of d.rules)rule(r);redraw()
   }
+  const criteria=data=>data.rules.map(r=>headers[r.col]+' '+operators.find(([id])=>id===r.op)[1].toLowerCase()+(r.value?' « '+r.value+' »':'')).join(data.logic==='all'?' ET ':' OU ');
   function redraw(){
    const data=draft();err.textContent='';
    test.disabled=more.disabled=save.disabled=!headers.length;more.disabled||=data.rules.length>=12;
    dir.disabled=!data.sort;templates.hidden=kind!=='hosts';
    intro.textContent=headers.length?'Source · '+sourceName()+' · '+headers.length+' colonnes':'Exécutez une lecture ci-dessus pour obtenir ses colonnes, ou utilisez le parc déjà chargé.';
-   plan.textContent=data.rules.map(r=>headers[r.col]+' '+operators.find(([id])=>id===r.op)[1].toLowerCase()+(r.value?' « '+r.value+' »':'')).join(data.logic==='all'?' ET ':' OU ')+
-    (data.sort?'\nTri · '+headers[data.sort]+' · '+dir.selectedOptions[0].textContent:'');
+   plan.textContent=criteria(data)+(data.sort?'\nTri · '+headers[data.sort]+' · '+dir.selectedOptions[0].textContent:'');
    preview(data)
   }
   // Noms contrôlés dans model.py (WAPT 2.6.1). Le rapport est préparé
@@ -220,7 +220,7 @@
   }
   function logout(){recipes.clear();name.value=find.value='';family.value=method.value='';list.replaceChildren();setup('','',[]);builder.hidden=directory.hidden=true}
   for(const tab of [catalogue,create])tab.setAttribute('aria-expanded','false');
-  return {setup,filter,logout}
+  return {setup,filter,logout,applied:()=>selected?criteria(selected):''}
  }
  window.wxQueryBuilder={attach}
 })();

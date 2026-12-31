@@ -172,8 +172,7 @@
   for(const b of presets.querySelectorAll('[data-set]'))b.setAttribute('aria-pressed',String(b.dataset.set===seen))
  }
  const copyBtn=identified(action('Copy','','copy','',()=>copy(lines())),'','Copier les lignes'),csvBtn=identified(action('Export','','download','',exportCsv),'','Exporter en CSV'),
-  printBtn=identified(action('Print','','','',print),'','Imprimer');
- printBtn.prepend(symbol('logs','M6 9V3H18V9M6 18H3V9H21V18H18M7 14H17V21H7Z'));
+  printBtn=identified(window.wxImpression.source('Postes',paper,''),'Print','Imprimer');
  const hushBtn=identified(action('Mask','','','',()=>hush(!hushed)),'','Masquer les adresses et les utilisateurs');
  hushBtn.prepend(symbol('scan','M3 3L21 21M10.6 5.1A10 10 0 0 1 21.5 12A13 13 0 0 1 18.4 15.9M6.2 6.6A13 13 0 0 0 2.5 12A10 10 0 0 0 15.4 18.4M9.9 9.9A3 3 0 0 0 14.1 14.1'));
  function hush(on){
@@ -189,13 +188,19 @@
   send('Copy',{text:grid.text(list)},{direct:true,reply:r=>notice(r.ok?lineCount(list)+(list.length>1?' copiées':' copiée')+' avec les colonnes affichées.':r.error,r.ok?'ok':'error')})
  }
  function exportCsv(){if(snapshot&&filtered.length&&accessible('tableExport'))send('ExportTable',grid.matrix(lines()))}
- function print(){
-  const list=lines();
-  if(!snapshot||!list.length||!accessible('tablePrint'))return;
-  const criteria=filters.result.conditions.map(filters.label).join(' / ');
-  const run=()=>grid.print({title:'Postes',rows:list,info:[format.plural(list.length,'poste'),scope?.label,criteria,stamp.textContent].filter(Boolean).join(' · ')});
-  if(list.length>400)confirmBox('Imprimer '+num(list.length)+' lignes ?','Le document comptera plusieurs dizaines de pages. Filtrez la liste ou cochez des postes pour en imprimer moins.','Imprimer',run,false);else run()
+ // La feuille reprend les colonnes, l’ordre et les critères affichés. L’aperçu s’ouvre avant l’imprimante.
+ function paper(){
+  const list=lines(),all=scopeRows().length;
+  if(!snapshot||!list.length)return null;
+  // Un état absent de toute la liste est inconnu, pas nul.
+  const tally=(key,name)=>list.some(r=>r[key])?list.filter(r=>(domains[key]?format.state(r[key],domains[key]).text:r[key])===name).length:null;
+  const limits=[filtered.some(r=>selected.has(r))&&'Postes cochés',...filters.result.conditions.map(filters.label)].filter(Boolean);
+  return {kind:'Postes WAPT',title:scope?.label||'Postes',scope:limits.join(' / ')||(scope?'Groupe complet':'Parc complet'),
+   totals:[['Postes',list.length,list.length<all?'sur '+num(all):''],['Joignables',tally('reachable','Joignable')],['Hors ligne',tally('reachable','Hors ligne')],
+    ['À mettre à jour',tally('status','À mettre à jour')],['Erreur WAPT',tally('status','Erreur')],['Erreur d’audit',tally('audit','Erreur')]],
+   sections:[grid.matrix(list)]}
  }
+
  const pager=grid.pager();pager.classList.add('pc-nav');
 
  // --- Sélection

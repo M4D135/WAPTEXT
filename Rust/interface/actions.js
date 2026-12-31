@@ -8,7 +8,7 @@
  '#wxMenu{position:fixed;z-index:21000;min-width:0;width:min(298px,calc(100vw - 16px));max-height:calc(100vh - 16px);overflow:auto;overscroll-behavior:contain;border-radius:15px;background:var(--wx-raised,var(--surface,#fff));color:var(--ink);border:1px solid var(--line);box-shadow:0 12px 45px #0f24463b,0 1px 5px #142b5621;padding:6px}',
  '#wxMenu button{border:0;box-shadow:none;padding:7px 10px;width:100%;text-align:left;justify-content:start;min-height:31px;background:none;color:var(--ink);font-size:12.5px;font-weight:500;gap:11px;border-radius:7px}#wxMenu button svg{color:var(--wx-accent,var(--blue));width:16px;height:16px}',
  '#wxMenu button:is(:hover,:focus-visible){background:var(--wx-hover,#eef4ff);color:var(--wx-accent,var(--blue))}#wxMenu .cx-head{padding:9px 10px;background:var(--wx-soft,#f1f5fe);border-radius:10px;font-size:13px;font-weight:700;overflow-wrap:anywhere;margin-bottom:4px}#wxMenu .cx-group{font-size:10px;color:var(--secondary);text-transform:uppercase;letter-spacing:.06em;font-weight:700;padding:8px 10px 4px;margin-top:3px;border-top:1px solid var(--line)}',
- '#wxMenu .cx-sub{display:block;font-size:11.5px;font-weight:500;line-height:1.45;color:var(--secondary);margin-top:3px}',
+ '#wxMenu .cx-sub{display:block;font-size:11.5px;font-weight:500;line-height:1.45;color:var(--secondary);margin-top:3px}[data-object].cx-active:not(tr){outline:2px solid var(--wx-accent,#2767ed);outline-offset:-2px;border-radius:8px}',
  '.cx-item.cx-active{background:var(--wx-hover,#ecf3ff)}.cx-item:focus-visible{outline:2px solid var(--wx-accent,#2767ed);outline-offset:-2px}#wxMenu .cx-none{margin:0;padding:9px 11px;color:var(--secondary);font-size:12.5px}body tr.cx-active>td{background:var(--wx-hover,#ecf3ff)!important}tr.cx-host:focus-visible{outline:2px solid var(--wx-accent,#2767ed);outline-offset:-2px}',
  '.eq-data{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(345px,100%),1fr));gap:10px;align-items:start;max-height:55vh;overflow:auto;overscroll-behavior:contain;padding:2px 4px 2px 0}.eq-item{background:var(--wx-soft,#f3f7fd);border:1px solid var(--line);border-radius:12px;padding:12px;min-width:0}.eq-item summary{font-weight:650;font-size:13px;overflow-wrap:anywhere;cursor:pointer;color:var(--ink)}',
  '.eq-item dl{margin:8px 0 0}.eq-field{display:grid;grid-template-columns:minmax(0,40%) minmax(0,1fr);gap:10px;padding:7px 0;border-top:1px solid var(--line);font-size:12px}.eq-field dt,.eq-field dd{margin:0;overflow-wrap:anywhere;font-size:12px;line-height:1.45;text-transform:none;letter-spacing:normal}.eq-field dt{color:var(--secondary);font-weight:500}.eq-field dd{font-weight:600;user-select:text;white-space:pre-wrap}',
@@ -25,12 +25,13 @@
   if(returnFocus&&previous?.isConnected)previous.focus({preventScroll:true});anchor=null;previous=null
  }
  // Une ligne ouvre la liste des gestes de sa cible. Le menu se ferme dès que la liste change.
- // `notes` précise la cible sous son nom : son site, sa connexion, son compte.
+ // `notes` précise la cible sous son nom : son type, son site, son compte, son emplacement.
  function popup(row,on,target,{name,heads=[name],notes=[]},event,keyboard){
   if(window.wxFeatures?.can('context')===false)return;
   event.preventDefault();event.stopPropagation();close();
   if(locked()||!row.isConnected||!name||document.querySelector('dialog[open]'))return;
-  const box=row.getBoundingClientRect();previous=keyboard?event.target:row;anchor=row;row.classList.add('cx-active');
+  const box=row.getBoundingClientRect();anchor=row;row.classList.add('cx-active');
+  previous=keyboard?event.target:row.matches('[tabindex],button')?row:row.querySelector('button:enabled')||row;
   menu.setAttribute('aria-label','Outils de '+name);
   for(const head of heads)menu.append(el('div','cx-head',head));
   menu.lastChild?.append(...(notes instanceof Function?notes():notes).filter(Boolean).map(note=>el('small','cx-sub',note)));
@@ -57,21 +58,33 @@
   (menu.querySelector('button:enabled')||menu).focus({preventScroll:true})
  }
  // Clic droit, touche Menu ou Maj + F10 sur une ligne. Entrée garde son geste habituel.
+ const mouse=e=>e.clientX!==0||e.clientY!==0,asks=e=>e.key==='ContextMenu'||e.key==='F10'&&e.shiftKey;
  function attach(row,on,target,{open,...title}){
   row.tabIndex=0;row.classList.add(on==='host'?'cx-host':'cx-item');row.setAttribute('aria-haspopup','menu');row.setAttribute('aria-keyshortcuts','Shift+F10');
-  row.addEventListener('contextmenu',e=>popup(row,on,target,title,e,e.clientX===0&&e.clientY===0));
+  row.addEventListener('contextmenu',e=>popup(row,on,target,title,e,!mouse(e)));
   row.addEventListener('keydown',e=>{
-   if(e.key==='ContextMenu'||e.key==='F10'&&e.shiftKey)popup(row,on,target,title,e,true);
+   if(asks(e))popup(row,on,target,title,e,true);
    // Un tableau commun ouvre aussi la ligne sur Entrée : l’appui ne sert qu’une fois.
    else if(open&&e.key==='Enter'&&e.target===row&&!locked()){e.preventDefault();open()}
   })
+ }
+ // Une vue redessinée à chaque réponse garde une seule écoute sur son conteneur. `find` rend la
+ // ligne touchée et sa cible, ou rien.
+ function delegate(root,find){
+  const ask=(e,keyboard)=>{
+   if(e.defaultPrevented||e.target.closest('input,textarea,select'))return;
+   const hit=find(e.target);
+   if(hit)popup(hit.row,hit.on,hit.target,hit,e,keyboard)
+  };
+  root.addEventListener('contextmenu',e=>ask(e,!mouse(e)));
+  root.addEventListener('keydown',e=>{if(asks(e))ask(e,true)})
  }
  const called=host=>{const name=txt(host.name)||txt(host.fqdn);return {name,heads:[txt(host.fqdn)||name]}};
  // Ce que dit le relevé de ce poste, pour ne pas se tromper de ligne. Un compte masqué ne reparaît pas ici.
  const about=host=>[[txt(host.businessSite??host.site)&&'Site '+txt(host.businessSite??host.site),txt(host.siteName)].filter(Boolean).join(' · '),
   (window.wxChamps.reach(host.reachable)||'Connexion inconnue')+(txt(host.contact)?' · contact '+window.wxFormat.date(host.contact):''),window.wxPostes?.masked?.()?'':txt(host.user)];
  window.wxActions={
-  attach,bind:(row,host)=>attach(row,'host',host,{...called(host),notes:()=>about(host),open:()=>wxSource.open(host)}),
+  attach,delegate,called,bind:(row,host)=>attach(row,'host',host,{...called(host),notes:()=>about(host),open:()=>wxSource.open(host)}),
   packageMenu(row,host,event,keyboard,name){
    const {name:owner,heads}=called(host);
    popup(row,'installed',{host,package:name},{name:owner,heads:[...heads,name]},event,keyboard)
@@ -106,6 +119,7 @@
    ['Renommer','Renommage','edit',visit('Renommer'),{feature:'Renommer',words:['renommer']}],
    ['Laps','Windows LAPS','key',visit('Laps'),{feature:'Laps',words:['laps']}],
    ['Reboot','Redémarrage et suivi','power',visit('Reboot'),{feature:'Reboot',words:['redémarrer']}],
+   ['print','Imprimer la fiche…','print',host=>window.wxImpression.host(host),{feature:'print',words:['imprimer']}],
    ['copy','Copier le nom complet','copy',host=>send('Copy',{text:txt(host.fqdn)||txt(host.name)})],
    ['ip','Copier les adresses IP','network',host=>send('Copy',{text:txt(host.ip)}),{shown:host=>!!txt(host.ip)}]]],
   ['host',()=>'Sélection · '+chosen().length.toLocaleString('fr-FR')+' postes',[

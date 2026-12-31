@@ -77,7 +77,7 @@ const scenarios={
   assert.match(await t.text('#machineHushed'),/^Adresses et utilisateurs masqués/);assert(!leaks(await table()),'Ni affiché ni laissé dans la page');
   await t.click('#machineCopy');assert(!leaks((await t.calls('Copy')).at(-1).text));assert.match((await t.calls('Copy')).at(-1).text,/Masqué/);
   await t.click('#machineExport');await t.waiting('ExportTable');assert(!leaks(JSON.stringify((await t.calls('ExportTable')).at(-1))));await t.answer('ExportTable',{},{ok:false,error:'Enregistrement annulé.'});
-  await page.evaluate(()=>{window.sheet='';window.print=()=>{sheet=document.querySelector('.tw-print').outerHTML}});await t.click('#machinePrint');assert(await page.evaluate(()=>sheet.includes('Masqué'))&&!leaks(await page.evaluate(()=>sheet)));
+  await t.click('#machinePrint');const papier=await page.locator('#wxPrint .pr-sheet').evaluate(n=>n.outerHTML);assert(papier.includes('Masqué')&&!leaks(papier));await t.click('#prClose');
   // La comparaison garde l’écart sans montrer les valeurs.
   for(const i of [0,1])await page.locator('#machineTable tbody input').nth(i).check();await t.click('#machineCompare');
   const ip=page.locator('#machineCompareTable tr[data-field=ip]');assert.deepEqual(await ip.locator('td').allInnerTexts(),['Masqué','Masqué']);assert.match(await ip.getAttribute('class'),/pc-different/);

@@ -32,11 +32,7 @@
   '.tw .tw-group button{border:0;background:none;color:var(--ink);padding:0 4px;min-height:22px;font-weight:600;box-shadow:none}.tw .tw-empty{padding:22px;text-align:center;color:var(--secondary);font-size:13px}',
   '.tw-pager{display:flex;flex-wrap:wrap;align-items:center;gap:7px;font-size:12px;color:var(--secondary)}.tw-pager select{width:auto}.tw-pager input{width:63px;text-align:center}.tw-pager [data-step="-1"] svg{transform:rotate(180deg)}',
   '.tw-columns{display:grid;gap:9px;font-size:13px}.tw-columns ol{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(235px,1fr));gap:3px 12px}.tw-columns li{display:flex;align-items:center;gap:6px;min-width:0}',
-  '.tw-columns li label{flex:1;min-width:0;display:flex;gap:7px;align-items:center}.tw-columns li label span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tw-columns li button{min-height:24px;padding:1px 7px;font-size:12px}',
-  // Impression : une copie sans largeurs ni cases, l’en-tête répété sur chaque page. Le reste de la console ne s’imprime pas.
-  '@media screen{.tw-print{display:none}}@media print{.tw-holder{max-height:none;overflow:visible;border:0}html.tw-printing body>:not(.tw-print){display:none!important}html.tw-printing,html.tw-printing body{display:block;height:auto;overflow:visible;background:#fff}',
-  '.tw-print{color:#000;font:11px/1.35 "Segoe UI",sans-serif}.tw-print h1{font-size:17px;margin:0 0 3px;color:#000}.tw-print p{margin:0 0 8px;color:#333;font-size:11px}.tw-print table{width:100%;border-collapse:collapse}.tw-print thead{display:table-header-group}.tw-print tr{break-inside:avoid}',
-  '.tw-print :is(td,th){border:1px solid #999;padding:3px 5px;text-align:left;vertical-align:top;overflow-wrap:anywhere;color:#000;background:none}.tw-print th{background:#eee;overflow-wrap:normal}}@page{margin:11mm}'
+  '.tw-columns li label{flex:1;min-width:0;display:flex;gap:7px;align-items:center}.tw-columns li label span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tw-columns li button{min-height:24px;padding:1px 7px;font-size:12px}'
  ].join('\n')));
  // Un tableau qui le demande retrouve ses colonnes, ses largeurs, son tri et ses pages au prochain lancement.
  // Tous partagent une seule préférence. Une écriture refusée ne se retente pas à chaque clic de la séance.
@@ -506,16 +502,6 @@
    chosen(){const picked=o.check?view.filter(o.check.has):[];return picked.length?picked:api.active?[api.active]:[]},
    matrix(rows=view){const list=visible();return {columns:list.map(c=>c.title),rows:rows.map(r=>list.map(c=>clean(text(c,r))))}},
    text(rows=view){const m=api.matrix(rows);return [m.columns,...m.rows].map(l=>l.join('\t')).join('\r\n')},
-   // Imprime ce qui est affiché : colonnes visibles, tri et filtre compris. Une valeur absente s’écrit « – ».
-   print({title=o.label,info='',rows=view}={}){
-    const m=api.matrix(rows),sheet=node('section','tw-print'),t=node('table'),top=node('thead'),line=node('tr'),list=node('tbody'),html=document.documentElement;
-    for(const c of m.columns){const th=node('th','',c);th.scope='col';line.append(th)}
-    for(const r of m.rows){const tr=node('tr');for(const v of r)tr.append(node('td','',v||'–'));list.append(tr)}
-    top.append(line);t.append(top,list);sheet.append(node('h1','',title));if(info)sheet.append(node('p','',info));
-    sheet.append(t);document.body.append(sheet);html.classList.add('tw-printing');
-    const done=()=>{window.removeEventListener('afterprint',done);html.classList.remove('tw-printing');sheet.remove()};
-    window.addEventListener('afterprint',done);window.print();return m.rows.length
-   },
    pager(){
     const bar=node('div','tw-pager'),size=name(node('select'),'Size'),n=name(node('input'),'Page'),total=node('span'),label=node('span','','Page');
     size.setAttribute('aria-label','Lignes par page');for(const s of SIZES)size.add(new Option(s?s+' lignes':'Défilement continu',String(s)));

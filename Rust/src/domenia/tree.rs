@@ -200,6 +200,16 @@ impl State {
 use crate::studio::escape as e;
 
 impl State {
+    /// Unité portée par une ligne de l’arbre, un favori ou le fil d’Ariane.
+    fn unit(&self, id: usize) -> String {
+        let b = &self.branches[id];
+        crate::studio::target(&json!({
+            "on": "ou", "key": id.to_string(), "name": b.name, "dn": b.dn,
+            "type": if id == 0 { "root" } else if b.container { "container" } else { "unit" },
+            "live": b.live, "pinned": self.pins.contains(&id), "create": group_lifecycle::creatable(b),
+        }))
+    }
+
     fn branch_link(&self, out: &mut String, id: usize, favorite: bool) {
         let b = &self.branches[id];
         let class = if id == self.branch { "soft" } else { "link" };
@@ -210,7 +220,8 @@ impl State {
         };
         let _ = write!(
             out,
-            r#"<button class="{class}" data-op="branch" data-key="{id}" title="{}"{}>{}{parent}</button>"#,
+            r#"<button class="{class}"{} data-op="branch" data-key="{id}" title="{}"{}>{}{parent}</button>"#,
+            self.unit(id),
             e(&b.dn),
             if b.live { "" } else { " disabled" },
             e(&b.name)
@@ -230,7 +241,11 @@ impl State {
         let selected = id == self.branch;
         let open = if filtered { filtered_open } else { b.expanded };
         let mut aria = String::new();
-        out.push_str(r#"<div class="ad-item" role="presentation">"#);
+        let _ = write!(
+            out,
+            r#"<div class="ad-item" role="presentation"{}>"#,
+            self.unit(id)
+        );
         for _ in 0..level.min(6) {
             out.push_str(r#"<span class="ad-indent"></span>"#);
         }
