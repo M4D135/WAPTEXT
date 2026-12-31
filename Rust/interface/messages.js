@@ -515,6 +515,9 @@
  .wx-fact h3{font-size:13px}
  .wx-fact ul{margin:5px 0 0;padding-left:17px;display:grid;gap:3px;font-size:13px;line-height:1.45;color:var(--ink)}
  .wx-delay{font-variant-numeric:tabular-nums;margin-right:auto;align-self:center}
+ /* Dans une petite fenêtre, la question défile. Le délai et les boutons restent sous les yeux, sans cacher le champ actif. */
+ dialog:has(.wx-delay) :is(input,summary){scroll-margin-bottom:64px}
+ dialog :is(.actions,.between,.pa-dialog-controls):has(.wx-delay){position:sticky;bottom:0;z-index:1;margin-block:-10px -12px;padding-block:10px 12px;background:var(--surface)}
  .wx-delay[data-soon=true]{color:var(--wx-warn);font-weight:650}
  .wx-vide{display:flex;flex-direction:column;align-items:center;gap:11px;text-align:center;padding:clamp(18px,5vh,46px) 20px}
  .wx-vide>svg{width:38px;height:38px;color:var(--wx-accent)}

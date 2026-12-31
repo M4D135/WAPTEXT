@@ -383,7 +383,7 @@
     ...repeated(plan,context),
     disclosure('Examiner les '+fmt(plan.count)+' cibles',targetGrid(plan.targets)),verifyCount,
     box('pa-dialog-controls',...delay?[delay.node,delay.voice]:[],cancel,confirm));
-  dialog.replaceChildren(review);dialog.showModal();cancel.focus()
+  dialog.replaceChildren(review);dialog.showModal();cancel.focus();dialog.scrollTop=0
  }
  function finish(){sending=false;running.hidden=true;stageContext=stage.textContent='';progress.value=0;updateButtons()}
  window.addEventListener('wxAdminProgress',event=>{

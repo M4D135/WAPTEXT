@@ -198,7 +198,7 @@
    delay?.stop();delay=window.wxMessages.limit(data,expire);
    inner.append(facts.length?id(box('wx-facts',...facts),'facts'):el('small','','Le serveur sera relu avant et après l’enregistrement. La confirmation expire après trois minutes.'),
     verify,box('between',...delay?[delay.node,delay.voice]:[],cancel,apply));
-   dialog.replaceChildren(inner);dialog.showModal();cancel.focus()
+   dialog.replaceChildren(inner);dialog.showModal();cancel.focus();dialog.scrollTop=0
   })
  }
  dialog.onclose=()=>{if(!dialog.open){delay?.stop();delay=null;dialog.replaceChildren()}};

@@ -276,7 +276,7 @@ function bridge(target){
 
   // WADS et droits WAPT confirment dans leur propre fenêtre : même forme, même délai, mêmes phrases.
   await page.evaluate(()=>{
-   const told={effects:['Ce qui change.'],untouched:['Ce qui reste.']};
+   const told={effects:['Ce qui change.'],untouched:['Ce qui reste.']},before=window.admin;
    const rows=uuids=>uuids.map((uuid,i)=>({uuid,name:'DEMO'+(i+1),mac:'02:00:11:22:33:0'+i,state:'idle',config:''}));
    const accounts=[{id:2,name:'Alice',locked:'',rights:{view:'allow'},scopes:{}}],rights=[['view','Consulter le parc']];
    window.admin=(v,reply)=>{
@@ -285,7 +285,7 @@ function bridge(target){
     if(v.op==='ImagingDiscard')return reply();
     if(v.op==='PermissionsList')return reply({accounts,rights});
     if(v.op==='PermissionsPreview')return reply({name:'Alice',token:'droits',diff:[{code:'view',title:'Consulter le parc',before:'allow',after:'deny'}],expires:119,...window.extra||told});
-    window.faults.push('Demande inattendue '+v.op)
+    before(v,reply)
    }
   });
   const windows=[{name:'WADS',box:'#imaging-confirm',view:'#imaging-status',send:'#imaging-submit',op:'ImagingConfirm',title:'Demande WADS',old:/fiche\(s\) à créer/,
@@ -331,6 +331,28 @@ function bridge(target){
    // Sans texte natif, l’ancien rappel reste affiché et la durée aussi.
    await open({});assert.match(await text(w.box),w.old,w.name);assert.equal(await page.locator(w.box+' .wx-fact').count(),0);
    assert.equal(await left(),'Expire dans 1 min 59 s',w.name);await page.keyboard.press('Escape');await ready()
+  }
+
+  // Petite fenêtre et textes longs : le titre, le délai et le bouton sont visibles dès l’ouverture.
+  await page.setViewportSize({width:800,height:530});
+  const long={effects:Array(4).fill('Une conséquence assez longue pour occuper toute la largeur de cette fenêtre.'),
+   untouched:Array(4).fill('Un élément laissé en place, décrit lui aussi sur toute la largeur.'),expires:119};
+  const framed=(box,send)=>page.evaluate(([box,send])=>{
+   const d=document.querySelector(box),frame=d.getBoundingClientRect(),shown=q=>{const r=d.querySelector(q).getBoundingClientRect();return r.top>=frame.top&&r.bottom<=frame.bottom};
+   return {defile:d.scrollHeight>d.clientHeight+1,titre:shown('h2'),delai:shown('.wx-delay'),bouton:shown(send)}
+  },[box,send]);
+  const whole={defile:true,titre:true,delai:true,bouton:true};
+  await restart(long);assert.deepEqual(await framed('#confirmDialog','#approve'),whole);await page.keyboard.press('Escape');await ready();
+  await goToPage(page,'deploiement');await page.setViewportSize({width:800,height:450});
+  await prepare(long);assert.deepEqual(await framed('#deploy-confirm','#deploy-send'),whole);await page.keyboard.press('Escape');
+  await page.setViewportSize({width:800,height:530});
+  for(const w of windows){
+   await reset();await page.evaluate(extra=>{window.extra=extra},long);await w.open();await page.waitForSelector(w.box+'[open]');
+   assert.deepEqual(await framed(w.box,w.send),whole,w.name);await shot('Petite-'+w.name);
+   // Le champ atteint au clavier ne passe pas sous la ligne des boutons.
+   await page.keyboard.press('Shift+Tab');
+   assert.ok(await page.evaluate(()=>{const n=document.activeElement,r=n.getBoundingClientRect();return n.matches('input')&&document.elementFromPoint(r.left+r.width/2,r.bottom-3)===n}),w.name);
+   await page.keyboard.press('Escape');await ready()
   }
   assert.deepEqual(await page.evaluate(()=>window.faults),[]);assert.deepEqual(faults,[]);
   console.log('Confirmations · effets, délai, accord périmé, erreurs, prochaine action et durée.')
