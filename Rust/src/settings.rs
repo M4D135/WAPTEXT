@@ -479,10 +479,17 @@ fn decode(source: &str, owner: Option<&Value>) -> Data {
 
 // Un profil antérieur aux interrupteurs ne se prononce pas sur leur état.
 // Une liste vide explicite, en revanche, réactive toutes les fonctions.
+// Un modèle ou un fichier ancien ne parle ni des interrupteurs, ni des colonnes, ni du confort de lecture :
+// ce qu’il ne cite pas reste en place.
 pub(crate) fn preserve_switches(current: &Value, next: &mut Value) {
-    if next.is_object() && next.get("disabled").is_none() {
-        if let Some(ids) = current.get("disabled") {
-            next["disabled"] = ids.clone();
+    if !next.is_object() {
+        return;
+    }
+    for key in ["disabled", "tables", "density", "text", "contrast", "palette"] {
+        if next.get(key).is_none() {
+            if let Some(value) = current.get(key) {
+                next[key] = value.clone();
+            }
         }
     }
 }
@@ -715,6 +722,19 @@ const PANES: &[(&str, &str)] = &[
     ("priority", "Priorités"),
     ("changes", "Évolutions"),
 ];
+const DENSITIES: &[(&str, &str)] = &[
+    ("comfort", "Densité confort"),
+    ("compact", "Densité compacte"),
+    ("dense", "Densité très compacte"),
+];
+const CONTRASTS: &[(&str, &str)] = &[
+    ("normal", "Contraste normal"),
+    ("high", "Contraste renforcé"),
+];
+const PALETTES: &[(&str, &str)] = &[
+    ("standard", "Palette standard"),
+    ("distinct", "Palette accessible"),
+];
 fn name<'a>(v: &str, options: &[(&str, &'a str)]) -> &'a str {
     options
         .iter()
@@ -740,6 +760,21 @@ fn summary(v: &Value) -> String {
             count => {
                 let _ = write!(out, " · {count} fonctions désactivées");
             }
+        }
+    }
+    for (key, options) in [("density", DENSITIES), ("contrast", CONTRASTS), ("palette", PALETTES)] {
+        if let Some(value) = s[key].as_str() {
+            let _ = write!(out, " · {}", name(value, options));
+        }
+    }
+    if let Some(size) = s["text"].as_u64().filter(|n| *n != 100) {
+        let _ = write!(out, " · Texte à {size} %");
+    }
+    match s["tables"].as_object().map_or(0, |t| t.len()) {
+        0 => (),
+        1 => out.push_str(" · 1 tableau réglé"),
+        count => {
+            let _ = write!(out, " · {count} tableaux réglés");
         }
     }
     out

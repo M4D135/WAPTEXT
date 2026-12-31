@@ -7,20 +7,56 @@ type Res<T> = Result<T, String>;
 const CSV_KEYS: [&str; 8] = [
     "name", "status", "os", "boot", "space", "service", "user", "detail",
 ];
+// Une cellule qui commence comme une formule reste du texte dans un tableur.
+fn quote(s: &str) -> String {
+    let prefix = if s
+        .trim_start_matches(|c: char| c.is_whitespace() || c == '\u{feff}')
+        .starts_with(['=', '+', '-', '@'])
+    {
+        "'"
+    } else {
+        ""
+    };
+    format!("\"{prefix}{}\"", s.replace('"', "\"\""))
+}
+/// Tableau tel qu’il est affiché : colonnes visibles, lignes filtrées ou cochées.
+fn table(v: &Value) -> Res<(String, usize)> {
+    const BAD: &str = "Tableau à exporter invalide.";
+    let columns = v["columns"]
+        .as_array()
+        .filter(|c| (1..=48).contains(&c.len()))
+        .ok_or(BAD)?;
+    let rows = v["rows"].as_array().ok_or(BAD)?;
+    if rows.is_empty() {
+        return Err("Aucune ligne à exporter.".into());
+    }
+    if rows.len() > 20_000 {
+        return Err("Limite de 20 000 lignes par export. Filtrez le tableau.".into());
+    }
+    let mut out = String::from('\u{feff}');
+    for (n, row) in std::iter::once(columns)
+        .chain(rows.iter().map(|r| r.as_array().unwrap_or(const { &Vec::new() })))
+        .enumerate()
+    {
+        if row.len() != columns.len() {
+            return Err(BAD.into());
+        }
+        if n > 0 {
+            out.push_str("\r\n")
+        }
+        for (i, cell) in row.iter().enumerate() {
+            let text = cell.as_str().filter(|t| t.len() <= 32_000).ok_or(BAD)?;
+            if i > 0 {
+                out.push(';')
+            }
+            out.push_str(&quote(text))
+        }
+    }
+    Ok((out, rows.len()))
+}
 fn csv(rows: &[Value]) -> Res<String> {
     if rows.is_empty() {
         return Err("Aucun résultat à exporter.".into());
-    }
-    fn quote(s: &str) -> String {
-        let prefix = if s
-            .trim_start_matches(|c: char| c.is_whitespace() || c == '\u{feff}')
-            .starts_with(['=', '+', '-', '@'])
-        {
-            "'"
-        } else {
-            ""
-        };
-        format!("\"{prefix}{}\"", s.replace('"', "\"\""))
     }
     let mut out = CSV_KEYS.map(quote).join(";");
     for row in rows {
@@ -108,6 +144,23 @@ pub(crate) fn export_config(kind: &str, bytes: &[u8]) -> Res<Value> {
     use crate::native::pick;
     let file = pick(kind)?;
     write_config(&file, bytes)
+}
+/// Le reçu n’est rendu qu’après relecture du fichier fermé.
+pub(crate) fn export_table(v: &Value) -> Res<Value> {
+    let (text, rows) = table(v)?;
+    let mut receipt = export_config("table", text.as_bytes())?;
+    let file = Path::new(receipt["path"].as_str().unwrap_or(""))
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("le fichier choisi")
+        .to_owned();
+    receipt["rows"] = json!(rows);
+    receipt["message"] = json!(if rows == 1 {
+        format!("1 ligne enregistrée dans {file}.")
+    } else {
+        format!("{rows} lignes enregistrées dans {file}.")
+    });
+    Ok(receipt)
 }
 #[cfg(not(any(windows, test)))]
 pub(crate) fn export_config(_: &str, _: &[u8]) -> Res<Value> {
@@ -364,6 +417,30 @@ mod tests {
         assert!(csv(&[]).is_err());
     }
     #[test]
+    fn le_tableau_exporte_garde_ses_colonnes_et_neutralise_les_formules() {
+        let v = json!({"columns":["Poste","Note"],"rows":[["PC-1","=1+1"],["PC \"2\"","a;b\nc"],["","-"]]});
+        let (text, rows) = table(&v).unwrap();
+        assert_eq!(rows, 3);
+        assert_eq!(
+            text,
+            "\u{feff}\"Poste\";\"Note\"\r\n\"PC-1\";\"'=1+1\"\r\n\"PC \"\"2\"\"\";\"a;b\nc\"\r\n\"\";\"'-\""
+        );
+        for bad in [
+            json!({"columns":[],"rows":[[]]}),
+            json!({"columns":["A"],"rows":[["1","2"]]}),
+            json!({"columns":["A"],"rows":["1"]}),
+            json!({"columns":["A"],"rows":[[1]]}),
+            json!({"columns":["A"],"rows":[["x".repeat(32_001)]]}),
+            json!({"columns":vec!["A";49],"rows":[vec!["";49]]}),
+            json!({"rows":[]}),
+        ] {
+            assert!(table(&bad).is_err());
+        }
+        assert_eq!(table(&json!({"columns":["A"],"rows":[]})).unwrap_err(), "Aucune ligne à exporter.");
+        let long = json!({"columns":["A"],"rows":vec![["x"];20_001]});
+        assert!(table(&long).unwrap_err().contains("20 000"));
+    }
+    #[test]
     fn unicode_lists() {
         assert_eq!(decode(&[255, 254, 233, 0]).unwrap(), "é");
         assert_eq!(decode(&[254, 255, 0, 233]).unwrap(), "é");
@@ -383,6 +460,27 @@ mod tests {
 #[cfg(test)]
 mod export_tests {
     use super::*;
+    #[test]
+    fn un_tableau_exporte_rend_son_recu_et_refuse_d_ecraser() {
+        use crate::directory::banc::fichiers::choisir;
+        let path = std::env::temp_dir().join(format!("wx-tableau-{}.csv", std::process::id()));
+        let v = json!({"columns":["Poste"],"rows":[["PC-1"],["PC-2"]]});
+        assert_eq!(export_table(&v).unwrap_err(), "Sélection annulée.");
+        choisir(Some(path.clone()));
+        let receipt = export_table(&v).unwrap();
+        assert_eq!(receipt["rows"], 2);
+        assert_eq!(
+            receipt["message"],
+            format!("2 lignes enregistrées dans wx-tableau-{}.csv.", std::process::id())
+        );
+        let written = std::fs::read(&path).unwrap();
+        assert!(written.starts_with(b"\xef\xbb\xbf\"Poste\""));
+        assert_eq!(receipt["bytes"], written.len());
+        choisir(Some(path.clone()));
+        assert!(export_table(&v).unwrap_err().contains("déjà présent"));
+        assert_eq!(std::fs::read(&path).unwrap(), written);
+        std::fs::remove_file(&path).unwrap()
+    }
     #[test]
     fn recu_seulement_apres_relecture_exacte() {
         let path =

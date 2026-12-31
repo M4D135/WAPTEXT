@@ -259,7 +259,7 @@ fn route(raw: &str) -> Route {
                 return reject(op, "Seule la simulation de dépendances est disponible.");
             }
         }
-        "CreateHours" | "LiveHardware" | "Waves" | "Console" | "Admin" | "Stop" | "Init"
+        "ExportTable" | "CreateHours" | "LiveHardware" | "Waves" | "Console" | "Admin" | "Stop" | "Init"
         | "SupervisionDemo" | "RefreshAdMetrics" | "SaveSupervision" | "ExportPresentation"
         | "SaveViews" | "SaveStyle" | "SavePins" | "ApiLogout" | "BuildWapt" | "SignWapt"
         | "UploadWapt" | "Paste" | "Copy" | "AtelierCopy" | "ImportList" | "ExportFleet"

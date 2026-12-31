@@ -1,0 +1,215 @@
+;(()=>{
+ 'use strict';
+ // Une date, un état et une taille s’écrivent de la même façon sur tous les écrans.
+ // Les formateurs sont créés une seule fois : ils servent des milliers de fois par relevé.
+ const dateFmt=new Intl.DateTimeFormat('fr-FR',{day:'2-digit',month:'2-digit',year:'numeric'});
+ const timeFmt=new Intl.DateTimeFormat('fr-FR',{hour:'2-digit',minute:'2-digit',hour12:false});
+ const numberCache=new Map();
+ const absentText=new Set(['','-','–','—','n/a','non renseigné']);
+ const isAbsent=s=>s==null||typeof s==='string'&&absentText.has(s.trim().toLowerCase());
+ const pad=(n,l=2)=>String(n).padStart(l,'0');
+ const daysInMonth=(y,m)=>new Date(Date.UTC(y,m,0)).getUTCDate();
+ function validDay(y,m,d){return m>=1&&m<=12&&d>=1&&d<=daysInMonth(y,m)}
+ function localTime(y,m,d,h,mi,s,ms){
+  const t=new Date(y,m-1,d,h,mi,s,ms);
+  // Une date locale inexistante (31 février, trou d'heure d'été) est rejetée
+  // au lieu de laisser Date la décaler silencieusement.
+  return t.getFullYear()===y&&t.getMonth()===m-1&&t.getDate()===d&&t.getHours()===h&&t.getMinutes()===mi&&t.getSeconds()===s?t.getTime():NaN
+ }
+ function instant(raw){
+  if(isAbsent(raw))return null;
+  if(typeof raw==='number'){
+   if(!Number.isSafeInteger(raw)||raw<0)return {time:NaN,dayOnly:false};
+   const digits=String(raw).length;
+   return digits===10?{time:raw*1000,dayOnly:false}:digits===13?{time:raw,dayOnly:false}:{time:NaN,dayOnly:false}
+  }
+  if(typeof raw!=='string')return {time:NaN,dayOnly:false};
+  const s=raw.trim();
+  if(!s)return {time:NaN,dayOnly:false};
+  if(/^\d{10}$/.test(s))return {time:Number(s)*1000,dayOnly:false};
+  if(/^\d{13}$/.test(s))return {time:Number(s),dayOnly:false};
+  let m=/^(\d{4})(\d{2})(\d{2})$/.exec(s);
+  if(m){
+   const y=+m[1],mo=+m[2],d=+m[3];
+   return {time:validDay(y,mo,d)?localTime(y,mo,d,0,0,0,0):NaN,dayOnly:true}
+  }
+  m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+  if(m){
+   const y=+m[1],mo=+m[2],d=+m[3];
+   return {time:validDay(y,mo,d)?localTime(y,mo,d,0,0,0,0):NaN,dayOnly:true}
+  }
+  m=/^(\d{2})\/(\d{2})\/(\d{4})(?: (\d{2}):(\d{2}):(\d{2}))?$/.exec(s);
+  if(m){
+   const d=+m[1],mo=+m[2],y=+m[3];
+   if(!validDay(y,mo,d))return {time:NaN,dayOnly:!m[4]};
+   if(!m[4])return {time:localTime(y,mo,d,0,0,0,0),dayOnly:true};
+   const h=+m[4],mi=+m[5],se=+m[6];
+   if(h>23||mi>59||se>59)return {time:NaN,dayOnly:false};
+   return {time:localTime(y,mo,d,h,mi,se,0),dayOnly:false}
+  }
+  m=/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2}):(\d{2})(?:\.(\d+))?(Z|[+-]\d{2}(?::?\d{2})?)?$/.exec(s);
+  if(!m)return {time:NaN,dayOnly:false};
+  const y=+m[1],mo=+m[2],d=+m[3],h=+m[4],mi=+m[5],se=+m[6];
+  if(!validDay(y,mo,d)||h>23||mi>59||se>59)return {time:NaN,dayOnly:false};
+  const ms=m[7]?Number((m[7]+'000').slice(0,3)):0;
+  const off=m[8];
+  if(!off)return {time:localTime(y,mo,d,h,mi,se,ms),dayOnly:false};
+  if(off==='Z')return {time:Date.UTC(y,mo-1,d,h,mi,se,ms),dayOnly:false};
+  const sign=off[0]==='-'?-1:1,parts=off.slice(1).replace(':','').split('');
+  const oh=+parts.slice(0,2).join(''),om=parts.length>2?+parts.slice(2).join(''):0;
+  if(oh>14||om>59)return {time:NaN,dayOnly:false};
+  return {time:Date.UTC(y,mo-1,d,h,mi,se,ms)-sign*(oh*3600+om*60)*1000,dayOnly:false}
+ }
+ const dayNumber=t=>{const d=new Date(t);return Math.round(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/86400000)};
+ function age(ms,now,opts){
+  const dayOnly=opts===true||opts&&opts.dayOnly===true;
+  if(!Number.isFinite(ms))return 'Inconnu';
+  const ref=Number.isFinite(now)?now:Date.now();
+  if(dayOnly){
+   const diff=dayNumber(ms)-dayNumber(ref);
+   if(diff===0)return 'aujourd’hui';
+   if(diff===-1)return 'hier';
+   if(diff===1)return 'demain';
+   return diff<0?`il y a ${-diff} j`:`dans ${diff} j`
+  }
+  const diff=ref-ms,abs=Math.abs(diff),past=diff>=0;
+  if(abs<60000)return 'à l’instant';
+  // Au-delà de vingt-quatre heures, on compte des jours de calendrier : « hier » et « il y a 2 j » se suivent.
+  const mins=Math.floor(abs/60000),hours=Math.floor(abs/3600000),days=Math.abs(dayNumber(ms)-dayNumber(ref));
+  if(mins<60)return past?`il y a ${mins} min`:`dans ${mins} min`;
+  if(hours<24)return past?`il y a ${hours} h`:`dans ${hours} h`;
+  if(days===1)return past?'hier':'demain';
+  if(days<60)return past?`il y a ${days} j`:`dans ${days} j`;
+  if(days<730){
+   const mo=Math.max(2,Math.floor(days/30.44));
+   return past?`il y a ${mo} mois`:`dans ${mo} mois`
+  }
+  const y=Math.floor(days/365);
+  return past?`il y a ${y} ans`:`dans ${y} ans`
+ }
+ function date(raw,options){
+  const opts=options||{},now=opts.now===undefined?Date.now():opts.now,relative=opts.relative!==false;
+  const got=instant(raw);
+  if(!got)return '–';
+  if(Number.isNaN(got.time))return typeof raw==='string'?raw:String(raw);
+  let out=dateFmt.format(got.time);
+  if(!got.dayOnly)out+=' '+timeFmt.format(got.time);
+  if(!relative)return out;
+  const rel=got.dayOnly?age(got.time,now,true):age(got.time,now);
+  return rel?out+' · '+rel:out
+ }
+ const day=d=>`${pad(d.getFullYear(),4)}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+ function title(raw){
+  const got=instant(raw);
+  if(!got)return 'Donnée absente';
+  if(Number.isNaN(got.time))return 'Date illisible · texte d’origine';
+  const d=new Date(got.time);
+  // Un jour sans heure n’a pas de fuseau : le convertir en UTC le reculerait d’une journée.
+  if(got.dayOnly)return 'Jour '+day(d);
+  const ymd=`${pad(d.getUTCFullYear(),4)}-${pad(d.getUTCMonth()+1)}-${pad(d.getUTCDate())}`;
+  return `UTC ${ymd} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}`
+ }
+ function dateNode(raw,options){
+  const el=document.createElement('time');
+  el.textContent=date(raw,options);
+  el.title=title(raw);
+  const got=instant(raw);
+  if(got&&!Number.isNaN(got.time)){
+   el.dateTime=got.dayOnly?day(new Date(got.time)):new Date(got.time).toISOString();
+   if(options?.relative!==false&&options?.now===undefined){el.className='wx-when';live.set(el,[raw,options])}
+  }
+  return el
+ }
+ // « il y a 3 h » reste vrai sans relire le serveur. Seules les dates affichées sont réécrites.
+ const live=new WeakMap();
+ function tick(){for(const el of document.querySelectorAll('time.wx-when')){const v=live.get(el);if(v){const t=date(...v);if(el.textContent!==t)el.textContent=t}}}
+ if(typeof document!=='undefined'&&document.querySelectorAll)setInterval(()=>{if(!document.hidden)tick()},60000);
+ const entry=(text,tone)=>[text,tone,true];
+ const badCodes=['ERROR','ERRORS','FAILED','FAILURE','KO','CRITICAL','INSTALL-ERROR','UPGRADE-ERROR'];
+ const domains={
+  host:new Map([
+   ['OK',entry('OK','ok')],['UP-TO-DATE',entry('OK','ok')],
+   ['TO-UPGRADE',entry('À mettre à jour','warn')],['UPGRADE-NEEDED',entry('À mettre à jour','warn')],
+   ['TO-UPDATE',entry('À mettre à jour','warn')],['UPDATES-NEEDED',entry('À mettre à jour','warn')],
+   ['UPGRADE',entry('À mettre à jour','warn')],['WARNING',entry('Avertissement','warn')],
+   ['RUNNING',entry('En cours','run')],['PENDING',entry('En attente','run')],
+   ['UNKNOWN',entry('Inconnu','none')]
+  ]),
+  audit:new Map([['OK',entry('OK','ok')],['WARNING',entry('Avertissement','warn')],['UNKNOWN',entry('Inconnu','none')]]),
+  package:new Map([
+   ['OK',entry('Installé','ok')],['WARNING',entry('Avertissement','warn')],
+   ['INIT',entry('Préparation','run')],['DOWNLOAD',entry('Téléchargement','run')],
+   ['PENDING',entry('En attente','run')],['RUNNING',entry('En cours','run')],
+   ['INSTALLING',entry('Installation','run')],['UPGRADING',entry('Mise à jour','run')],
+   ['REMOVING',entry('Retrait','run')],['RETRY',entry('Nouvel essai','run')],
+   ['CANCELED',entry('Annulé','off')],['CANCELLED',entry('Annulé','off')],
+   ['MISSING',entry('Absent','warn')],['NEED-UPGRADE',entry('À mettre à jour','warn')],
+   ['TO-UPGRADE',entry('À mettre à jour','warn')],['NEED-REMOVE',entry('À retirer','warn')],
+   ['TO-REMOVE',entry('À retirer','warn')],['NEED-INSTALL',entry('À installer','warn')],
+   ['TO-INSTALL',entry('À installer','warn')],['UNKNOWN',entry('Inconnu','none')]
+  ]),
+  service:new Map([
+   ['RUNNING',entry('Démarré','ok')],['STOPPED',entry('Arrêté','off')],
+   ['PAUSED',entry('En pause','warn')],['START-PENDING',entry('Démarrage','run')],
+   ['STOP-PENDING',entry('Arrêt en cours','run')]
+  ])
+ };
+ for(const code of badCodes){
+  domains.host.set(code,entry('Erreur','bad'));
+  domains.audit.set(code,entry('Erreur','bad'));
+  domains.package.set(code,entry('Erreur','bad'))
+ }
+ const reachOk=new Set(['true','1','yes','ok','reachable','connected','online','oui','joignable','en ligne']);
+ const reachOff=new Set(['false','0','no','ko','disconnected','unreachable','offline','non','injoignable','hors ligne']);
+ function state(code,domain='host'){
+  if(isAbsent(code))return {text:'–',tone:'none',code:'',known:false};
+  if(domain==='reach'){
+   const key=typeof code==='boolean'?String(code):String(code).trim().toLowerCase();
+   if(reachOk.has(key))return {text:'Joignable',tone:'ok',code,known:true};
+   if(reachOff.has(key))return {text:'Hors ligne',tone:'off',code,known:true};
+   return {text:'Inconnu',tone:'none',code,known:false}
+  }
+  const key=String(code).trim().toUpperCase().replace(/[ _]/g,'-').replace(/-+/g,'-');
+  const hit=(domains[domain]||domains.host).get(key);
+  if(!hit)return {text:'Inconnu',tone:'none',code,known:false};
+  return {text:hit[0],tone:hit[1],code,known:hit[2]}
+ }
+ const symbols={ok:'✓',warn:'!',bad:'✕',run:'…',off:'○',none:'?'};
+ function stateNode(code,domain){
+  const got=state(code,domain);
+  const el=document.createElement('span');
+  el.className='tag wx-state';
+  el.setAttribute('data-tone',got.tone);
+  const icon=document.createElement('i');
+  icon.setAttribute('aria-hidden','true');
+  icon.textContent=symbols[got.tone]||'?';
+  el.append(icon,document.createTextNode(' '+got.text));
+  if(got.code!==''&&got.code!=null)el.title='Code WAPT · '+got.code;
+  return el
+ }
+ function number(n,digits=0){
+  if(typeof n!=='number'||!Number.isFinite(n))return '–';
+  const d=Number.isSafeInteger(digits)&&digits>=0&&digits<=20?digits:0;
+  let fmt=numberCache.get(d);
+  if(!fmt){
+   fmt=new Intl.NumberFormat('fr-FR',{minimumFractionDigits:d,maximumFractionDigits:d});
+   numberCache.set(d,fmt)
+  }
+  return fmt.format(n)
+ }
+ function plural(n,word,pluralForm){
+  if(typeof n!=='number'||!Number.isFinite(n))return '–';
+  return number(n)+' '+(Math.abs(n)<2?word:(pluralForm||word+'s'))
+ }
+ function bytes(n){
+  if(typeof n!=='number'||!Number.isFinite(n)||n<0)return '–';
+  if(n<1024)return plural(n,'octet');
+  const units=['Kio','Mio','Gio','Tio','Pio'];
+  let v=n/1024,i=0;
+  // Arrondir avant de choisir l’unité : 1 048 575 octets font « 1 Mio », pas « 1 024 Kio ».
+  while(Math.round(v)>=1024&&i<units.length-1){v/=1024;i++}
+  const text=v>=99.95?number(v,0):number(v,1).replace(/,0$/,'');
+  return text+' '+units[i]
+ }
+ window.wxFormat=Object.freeze({instant,date,age,title,dateNode,tick,state,stateNode,number,plural,bytes})
+})();
