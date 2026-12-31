@@ -413,7 +413,8 @@ fn launch(link: &str) -> Result<(), Failure> {
     let program = std::env::current_exe()
         .ok()
         .map(|path| path.with_file_name("WAPTEXT.exe"))
-        .filter(|path| path.is_file())
+        // Cargo pose aussi un waptext.exe à côté des essais. Aucun essai n’ouvre la fenêtre.
+        .filter(|path| !cfg!(test) && path.is_file())
         .ok_or_else(|| fail(1, "WAPTEXT.exe est introuvable à côté de waptext-cli.exe."))?;
     // La fenêtre n’hérite pas des sorties, sinon l’appelant attendrait sa fermeture.
     Command::new(program)
@@ -761,7 +762,7 @@ mod tests {
         ] {
             assert_eq!(code(args), 2, "{args:?}");
         }
-        // Aucun WAPTEXT.exe à côté des essais. Un lien juste s’arrête à cette dernière étape.
+        // Un lien juste s’arrête à cette dernière étape : pendant un essai, WAPTEXT.exe n’est pas cherché.
         let expected = if cfg!(windows) { 1 } else { 4 };
         assert_eq!(code(&["open", "poste", "PC-01"]), expected);
         assert_eq!(code(&["--eval", "open(\"poste\", \"PC-01\");"]), expected);
