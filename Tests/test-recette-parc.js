@@ -1,0 +1,416 @@
+'use strict';
+// Le travail quotidien sur le parc, joué au clic dans la vraie page : connexion,
+// lectures, identités douteuses, coupures et envois. Le contrôleur Rust livré parle
+// à un serveur WAPT fictif en mémoire. Ce qui est parti, et ce qui ne l’est pas, se
+// relit toujours sur ce serveur, jamais seulement à l’écran.
+const assert=require('node:assert/strict');
+const {fenetre,dossier,jouer}=require('./pilote-natif.js');
+const allerA=require('./navigation.js');
+
+// Rang d’un poste fictif, son nom et son UUID, comme dans `http/banc/parc.rs`.
+const nom=i=>{
+ const rang=Math.floor((i-1)/4)+1;
+ return 'P990001'+['AA','BB','CC','DD'][(i-1)%4]+['123','210','305','412'][Math.floor((rang-1)/3)%4]+String(rang).padStart(3,'0')
+};
+const uuid=i=>'00000000-0000-4000-8000-'+String(i).padStart(12,'0');
+const LECTURE_SEULE='Lecture seule activée. Rien n’a été envoyé.',PERIME='Relevé périmé. Relisez le parc avant d’agir.';
+
+// Les gestes propres au parc, ajoutés à ceux de toute recette.
+async function parc(browser,commun){
+ const place=dossier();
+ const env={...place.env,WX_PARC:'60',WX_PAGE:'Parc'};
+ const s=await fenetre(browser,{...commun,racine:'body',env,contexte:{reducedMotion:'reduce'}});
+ const {page,fermer,abandonner}=s,calme=()=>page.waitForFunction(()=>!wxBusy());
+ const wapt=(ordre,plus={})=>s.banc({op:'wapt',ordre,...plus});
+ return Object.assign(s,{
+  wapt,calme,
+  serveur:poste=>wapt('poste',{poste}),
+  async vers(id){await allerA(page,id);await calme()},
+  // Compte et mot de passe saisis dans la vraie fenêtre de connexion.
+  async connexion(compte='pilote',{secret='valeur-fictive',code='',reussie=true}={}){
+   const f=page.locator('#apiDialog');
+   if(!await f.isVisible())await page.locator('#apiOpen').click();
+   await f.waitFor();await calme();
+   if(await page.locator('#apiManual').isVisible())await page.locator('#apiManual').click();
+   await page.locator('#apiUser').fill(compte);await page.locator('#apiPass').fill(secret);
+   if(code)await page.locator('#apiOtp').fill(code);
+   await s.apres(()=>page.locator('#apiSubmit').click());
+   if(reussie){await f.waitFor({state:'hidden'});await calme()}
+  },
+  tuile:async cle=>Number((await page.locator('#dashboard .db-metric[data-scope='+cle+'] strong').innerText()).replace(/\D/g,'')),
+  lignes:()=>page.locator('#machineTable tbody tr').evaluateAll(l=>l.map(r=>r.cells[1].querySelector('button').textContent)),
+  // Retrouver des postes par leur nom, puis cocher tout le résultat.
+  async cocher(...rangs){
+   await s.vers('Postes');
+   if(await page.locator('#machineScope').isVisible())await page.locator('#machineAllHosts').click();
+   const vider=page.locator('#machineClear');if(await vider.isVisible())await vider.click();
+   await page.locator('#machineQuery').fill(rangs.map(nom).join('|'));
+   await page.locator('#machineAll').click();
+   assert.equal(await page.locator('#machineSelected').getAttribute('data-count'),String(rangs.length))
+  },
+  // Préparer un envoi depuis la sélection. La demande reste à confirmer.
+  async preparer(action,paquet){
+   if(await page.evaluate(()=>page)!=='deploiement')await page.locator('#machineDeploy').click();
+   if(!/wapt-get/.test(await page.locator('#deploiement').innerText()))await s.apres(()=>page.locator('#deploy-check').click());
+   await page.locator('[data-deploy-op='+action+']').click();
+   if(paquet)await page.locator('#deploy-package').fill(paquet);
+   await s.apres(()=>page.locator('#deploy-prepare').click())
+  },
+  async envoyer(nombre){
+   const f=page.locator('#deploy-confirm');
+   await f.locator('#deploy-number').fill(String(nombre));
+   await s.apres(()=>f.locator('#deploy-send').click())
+  },
+  bilan:()=>page.locator('#deploiement .pa-metric').evaluateAll(l=>Object.fromEntries(l.map(n=>[n.querySelector('.caps').textContent,Number(n.querySelector('strong').textContent)]))),
+  // Un message envoyé sans passer par les boutons de la page.
+  direct:message=>page.evaluate(message=>new Promise(fini=>{
+   chrome.webview.addEventListener('message',({data})=>{if(data.action===message.action)fini([data.ok,data.error])});
+   chrome.webview.postMessage(message)
+  }),message),
+  // Le parcours a déjà relevé ses écritures. Le serveur n’a reçu aucune route inconnue.
+  async fermer(){
+   assert.deepEqual(await wapt('journal'),[],'demande reçue mais non constatée par le parcours');
+   assert.deepEqual(await wapt('inconnues'),[]);
+   await fermer();place.effacer()
+  },
+  async abandonner(){await abandonner();place.effacer()}
+ })
+}
+
+const scenarios={
+ async lecture(s){
+  const {page}=s,total=await s.wapt('compter');
+  // Un mot de passe refusé n’ouvre aucune session et laisse la fenêtre ouverte.
+  await s.connexion('pilote',{secret:'autre',reussie:false});
+  assert.match(await s.lire('#apiMsg'),/HTTP 401. Vérifiez l’identifiant, le mot de passe/);assert.equal(await s.wapt('sessions'),0);
+  await s.connexion();
+  assert.equal(await s.wapt('sessions'),1);
+  const {OK,ERROR,'TO-UPGRADE':retard}=total.statuts;
+  assert.equal(OK+ERROR+retard,total.total);
+  for(const [cle,n] of Object.entries({all:total.total,online:total.connectes,offline:total.total-total.connectes,error:ERROR,upgrade:retard}))
+   assert.equal(await s.tuile(cle),n,cle);
+  await s.vue('parc-tableau');
+  // Chaque carte ouvre exactement ses postes, avec leur statut du serveur.
+  for(const [cle,statut,n] of [['error','ERROR',ERROR],['upgrade','TO-UPGRADE',retard]]){
+   await s.vers('Parc');await page.locator('.db-metric[data-scope='+cle+']').click();
+   const noms=await s.lignes();assert.equal(noms.length,n);
+   for(const nom of noms)assert.equal((await s.serveur(nom)).statut,statut,nom)
+  }
+  // Un nouveau relevé arrive en deux temps. Des cases cochées pendant la lecture le font attendre.
+  await s.wapt('modifier',{poste:nom(1),champs:{host_status:'ERROR'}});
+  await s.vers('Parc');await s.banc({op:'retenir'});await page.locator('#dash-refresh').click();
+  await page.locator('#dash-postes').click();await page.locator('#machineQuery').fill(nom(1)+'|'+nom(2));await page.locator('#machineAll').click();
+  await s.banc({op:'reprendre'});
+  await page.waitForFunction(()=>wxSource.staged()?.reason);
+  assert.equal((await page.evaluate(()=>wxSource.staged())).reason,'Des postes sont cochés.');
+  await allerA(page,'Parc');assert.equal(await s.tuile('error'),ERROR);
+  await s.vue('parc-attente');
+  await s.apres(()=>page.evaluate(()=>wxSource.reveal()));
+  assert.equal(await s.tuile('error'),ERROR+1)
+ },
+
+ async fiche(s){
+  const {page}=s,ouvrir=async i=>{await s.vers('Postes');await page.locator('#machineQuery').fill(nom(i));await page.locator('#machineTable tbody tr').first().click();await s.calme()};
+  const compter=async()=>Number((await s.lire('#hostAppsCount')).match(/(\d+) sur/)[1]);
+  await s.connexion();
+  // Le modèle, le site et le compte manquent à ce poste : un tiret, jamais un zéro.
+  await ouvrir(13);
+  const fiche=await s.lire('#hostDetails');
+  assert.match(fiche,/Modèle —/i);assert.match(fiche,/Utilisateur —/i);assert.match(fiche,/Site AD —/i);
+  await ouvrir(5);
+  const reel=await s.serveur(nom(5));
+  await s.apres(()=>page.locator('#hostPackages').click());
+  assert.equal(await compter(),reel.paquets.length);
+  for(const p of reel.paquets)assert.match(await s.lire('#pkgRows'),new RegExp(p.nom+' .*?'+p.version.replace('.','\\.')));
+  await s.apres(()=>page.locator('#hostSoftware').click());
+  assert.match(await s.lire('#pkgRows'),/Archiveur démo/);
+  await s.vue('parc-fiche');
+  // Une liste refusée se dit refusée. Elle ne s’affiche pas vide.
+  await s.wapt('panne',{route:'host_data?field=wsusupdates',genre:'refus',msg:'Lecture non autorisée'});
+  await s.apres(()=>page.locator('#hostUpdates').click());
+  assert.match(await s.statut(),/refus|autoris|impossible/i);
+  assert.doesNotMatch(await s.lire('#hostAppsCount'),/Windows Update/);
+  await s.apres(()=>page.locator('#hostUpdates').click());
+  assert.match(await s.lire('#hostAppsCount'),/Windows Update · 2 sur 2/);
+  // La file en direct vient de l’agent. Un poste éteint n’en a pas.
+  await page.evaluate(()=>wxTracking.open(wxSource.findHost()));
+  const suivi=page.locator('#trackDialog');
+  await page.waitForFunction(()=>/Agent interrogé/.test(document.querySelector('#trackStamp').textContent)&&!wxBusy());
+  assert.match(await s.lire('#trackStamp'),/En cours · 0 En attente · 0 En erreur · 0/);
+  await suivi.getByRole('button',{name:'Fermer'}).first().click();
+  await ouvrir(3);
+  await page.evaluate(()=>wxTracking.open(wxSource.findHost()));
+  await page.waitForFunction(()=>/File en direct inaccessible/.test(document.querySelector('#trackStamp').textContent)&&!wxBusy());
+  assert.match(await s.lire('#trackStamp'),/Dernier relevé du serveur/);
+  await s.vue('parc-file-muette');
+  await suivi.getByRole('button',{name:'Fermer'}).first().click()
+ },
+
+ async identites(s){
+  const {page}=s,douteux=[37,38,39,40];
+  await s.connexion();
+  await s.vers('Postes');
+  await page.locator('#machineQuery').fill(douteux.map(nom).join('|'));
+  // Visibles et comptés, chacun avec sa raison.
+  assert.equal((await s.lignes()).length,4);
+  assert.deepEqual(await page.locator('#machineTable tbody tr').evaluateAll(l=>l.map(r=>r.dataset.uuidIssue).sort()),['invalid','missing','shared','shared']);
+  assert.match(await s.lire('#machines .note.warning'),/4 fiches avec UUID à vérifier.*manquant · 1.*partagé · 2.*invalide · 1/);
+  await s.vers('Parc');assert.equal(await s.tuile('all'),60);
+  await s.cocher(...douteux);
+  await s.vue('parc-identites');
+  // Aucune demande ne part vers eux, depuis l’écran ou par un message direct.
+  await page.locator('#machineDeploy').click();
+  await s.apres(()=>page.locator('#deploy-check').click());
+  await page.locator('[data-deploy-op=audit]').click();
+  await s.apres(()=>page.locator('#deploy-prepare').click());
+  assert.match(await s.lire('#deploiement'),/Un UUID WAPT complet est requis pour chaque poste\./);
+  assert.equal(await page.locator('#deploy-confirm').isVisible(),false);
+  const ids=await page.evaluate(()=>wxSource.current().hosts.filter(h=>h.uuidIssue).map(h=>h.uuid));
+  assert.equal(ids.length,4);
+  for(const id of ids){
+   const [ok,texte]=await s.direct({action:'Admin',op:'Deploy',operation:'audit',package:'',uuids:[id]});
+   assert.equal(ok,false,id);assert.ok(texte,id)
+  }
+  assert.deepEqual(await s.wapt('journal'),[])
+ },
+
+ async expiration(s){
+  const {page}=s;
+  await s.connexion();
+  await s.cocher(1,2,4);
+  const avant=await s.lignes();
+  // La session finit pendant une lecture. Le relevé et les cases restent à l’écran.
+  await s.wapt('expirer');
+  await s.apres(()=>page.locator('#machineRefresh').click());
+  await page.locator('#wxCoupure').waitFor();
+  assert.match(await s.lire('#wxCoupure'),/Relevé périmé.*Les modifications attendent une relecture/);
+  assert.deepEqual(await s.lignes(),avant);
+  assert.equal(await page.locator('#machineSelected').getAttribute('data-count'),'3');
+  await s.vue('parc-expiration');
+  const [ok,refus]=await s.direct({action:'Admin',op:'Deploy',operation:'audit',package:'',uuids:[uuid(1)]});
+  assert.equal(ok,false);assert.match(refus,/Relevé périmé|Reconnectez/);
+  // Le même compte retrouve son écran. Un clic recoche ses postes.
+  await page.locator('#wxCoupure').getByRole('button',{name:'Se reconnecter'}).click();
+  await s.connexion();
+  assert.equal(await page.locator('#wxCoupure').count(),0);
+  assert.equal(await page.evaluate(()=>page),'Postes');
+  await page.locator('#wxRetour').getByRole('button',{name:'Recocher les 3'}).click();
+  assert.equal(await page.locator('#machineSelected').getAttribute('data-count'),'3');
+  assert.deepEqual(await s.wapt('journal'),[])
+ },
+
+ async perime(s){
+  const {page}=s;
+  await s.connexion();
+  await s.cocher(1,2);
+  await s.wapt('panne',{route:'hosts',genre:'code',code:503});
+  await s.apres(()=>page.locator('#machineRefresh').click());
+  await page.locator('#wxCoupure').waitFor();
+  await page.locator('#machineDeploy').click();
+  await s.apres(()=>page.locator('#deploy-check').click());
+  const bouton=page.locator('#deploy-prepare');await page.locator('[data-deploy-op=audit]').click();
+  assert.deepEqual([await bouton.getAttribute('aria-disabled'),await bouton.getAttribute('title')],['true',PERIME]);
+  // Le refus vient aussi de Rust, pour un message qui contourne ce bouton.
+  assert.deepEqual(await s.direct({action:'Admin',op:'Deploy',operation:'audit',package:'',uuids:[uuid(1)]}),[false,PERIME]);
+  assert.deepEqual(await s.wapt('journal'),[]);
+  await s.vue('parc-perime');
+  await s.apres(()=>page.locator('#wxCoupure').getByRole('button',{name:'Relire'}).click());
+  await page.waitForFunction(()=>!wxSource.staged()&&!document.querySelector('#wxCoupure'));
+  await s.cocher(1,2);
+  await s.preparer('audit');await s.envoyer(2);
+  assert.deepEqual((await s.wapt('journal')).map(j=>[j.action,j.uuid]),[1,2].map(i=>['trigger_host_audit',uuid(i)]))
+ },
+
+ async lectureSeule(s){
+  const {page}=s;
+  await s.connexion();
+  await s.cocher(1);
+  await s.preparer('install','demo-agenda');
+  assert.equal(await page.locator('#deploy-confirm').isVisible(),true);
+  await page.locator('#deploy-confirm').getByRole('button',{name:'Annuler'}).click();
+  await page.locator('#wxReadOnly').click();await page.locator('#wxReadOnlyBar').waitFor();await s.calme();
+  const cible={uuids:[uuid(1)]};
+  for(const [op,champs] of [['Deploy',{operation:'install',package:'demo-agenda',...cible}],['DeployConfirm',{token:'x',answer:'x'}],['CampaignPrepare',{}],
+   ['PermissionsApply',{token:'x',answer:'lecteur'}],['ImagingConfirm',{...cible,token:'x',answer:'x'}]])
+   assert.deepEqual(await s.direct({action:'Admin',op,...champs}),[false,LECTURE_SEULE],op);
+  await s.vue('parc-lecture-seule');
+  // Les lectures continuent. Le serveur n’a reçu aucune demande.
+  await s.vers('Postes');await s.apres(()=>page.locator('#machineRefresh').click());
+  assert.deepEqual(await s.wapt('journal'),[])
+ },
+
+ async installation(s){
+  const {page}=s,confirmation=page.locator('#deploy-confirm');
+  await s.connexion();
+  await s.wapt('echec',{poste:nom(2),paquet:'demo-agenda'});
+  await s.cocher(1,2);
+  await s.preparer('install','demo-agenda');
+  // La question nomme le paquet et les deux postes. Annuler n’envoie rien.
+  const question=await confirmation.innerText();
+  assert.match(question,/demo-agenda/);for(const i of [1,2])assert.ok(question.includes(nom(i).toLowerCase())||question.includes(nom(i)));
+  assert.equal(await confirmation.locator('#deploy-send').isDisabled(),true);
+  await s.vue('parc-confirmation');
+  await confirmation.getByRole('button',{name:'Annuler'}).click();
+  assert.deepEqual(await s.wapt('journal'),[]);
+  await s.apres(()=>page.locator('#deploy-prepare').click());
+  await s.envoyer(2);
+  assert.deepEqual(await s.bilan(),{'Acceptées':2,'Échecs':0,'À vérifier':0,'Non envoyées':0});
+  const envois=await s.wapt('journal');
+  assert.deepEqual(envois.map(j=>[j.action,j.paquet,j.uuid,j.refus]),[1,2].map(i=>['trigger_install_packages','demo-agenda',uuid(i),false]));
+  // Acceptée ne veut pas dire installée. La file le dit, puis change avec l’agent.
+  const suivre=async()=>{await page.evaluate(i=>wxTracking.open(wxSource.current().hosts.filter(h=>h.uuid===i).map(h=>({...h,package:'demo-agenda'}))),uuid(1));
+   await page.waitForFunction(()=>/Agent interrogé/.test(document.querySelector('#trackStamp').textContent)&&!wxBusy());
+   const texte=await s.lire('#trackStamp');await page.locator('#trackDialog').getByRole('button',{name:'Fermer'}).first().click();return texte};
+  assert.match(await suivre(),/En cours · 0 En attente · 1/);
+  await s.wapt('taches',{etape:'demarrer'});
+  assert.match(await suivre(),/En cours · 1 En attente · 0/);
+  assert.equal(await s.wapt('taches',{etape:'finir'}),2);
+  assert.match(await suivre(),/En cours · 0 En attente · 0 En erreur · 0 Terminées · 1/);
+  // Relire les états lève l’attente du poste réussi et garde celle de l’échec.
+  await s.apres(()=>page.locator('#sends-read').click());
+  assert.match(await s.lire('#sends-card'),new RegExp('1 poste à vérifier sur 2.*'+nom(2)));
+  await s.vue('parc-installation');
+  const etat=async i=>(await s.serveur(nom(i))).paquets.find(p=>p.nom==='demo-agenda').etat;
+  assert.deepEqual([await etat(1),await etat(2)],['OK','ERROR'])
+ },
+
+ async incertain(s){
+  const {page}=s;
+  await s.connexion();
+  await s.cocher(1,2);
+  // Le serveur reçoit la première demande et sa réponse se perd.
+  await s.wapt('panne',{route:'trigger-action',genre:'perdue'});
+  await s.preparer('install','demo-agenda');await s.envoyer(2);
+  assert.deepEqual(await s.bilan(),{'Acceptées':0,'Échecs':0,'À vérifier':1,'Non envoyées':1});
+  assert.deepEqual((await s.wapt('journal')).map(j=>j.uuid),[uuid(1)]);
+  await s.vue('parc-incertain');
+  // La même demande est refusée tant que personne n’a relu l’état du poste.
+  await s.preparer('install','demo-agenda');
+  assert.match(await s.lire('#deploiement'),/attend une relecture.*Rien n’a été envoyé/);
+  assert.equal(await page.locator('#deploy-confirm').isVisible(),false);
+  await s.wapt('taches',{etape:'finir'});
+  await s.apres(()=>page.locator('#sends-read').click());
+  assert.deepEqual(await s.wapt('journal'),[]);
+  assert.equal((await s.serveur(nom(1))).paquets.find(p=>p.nom==='demo-agenda').etat,'OK');
+  // Vérifié sur le serveur : le second poste peut partir seul.
+  await s.cocher(2);
+  await s.preparer('install','demo-agenda');await s.envoyer(1);
+  assert.deepEqual((await s.wapt('journal')).map(j=>j.uuid),[uuid(2)])
+ },
+
+ async refus(s){
+  await s.connexion();
+  await s.cocher(1,2);
+  await s.wapt('signataire',{compte:'lecteur'});
+  await s.preparer('install','demo-agenda');await s.envoyer(2);
+  assert.deepEqual(await s.bilan(),{'Acceptées':0,'Échecs':1,'À vérifier':0,'Non envoyées':1});
+  assert.match(await s.lire('#deploiement'),/droit|autoris|refus/i);
+  await s.vue('parc-refus');
+  assert.deepEqual((await s.wapt('journal')).map(j=>j.refus),[true]);
+  assert.equal((await s.serveur(nom(1))).file.pending.length,0)
+ },
+
+ async campagne(s){
+  const {page}=s,panier=page.locator('#cart'),lot=[1,2,7,4];
+  const envoyees=async()=>(await s.wapt('journal')).map(j=>j.uuid);
+  const relire=()=>s.apres(()=>page.locator('#cart-read').click());
+  const bloquee=async()=>/Passage à la suite bloqué/.test(await panier.innerText())&&!await page.locator('#cart-prepare').isVisible();
+  const etats=()=>page.locator('#cart-step tbody tr').evaluateAll(l=>Object.fromEntries(l.map(r=>[r.cells[0].textContent,r.cells[2].textContent])));
+  const attendus=(...paires)=>Object.fromEntries(paires.map(([i,etat])=>[nom(i),etat]));
+  const simuler=async()=>{
+   await s.cocher(...lot);await s.vers('Lots');
+   await page.locator('#waveMode').selectOption('order');await page.locator('#wavePilot').fill('1');await page.locator('#waveSize').fill('2');
+   await page.locator('#cart-more').click();
+   await s.apres(()=>page.locator('#deploy-check').click());
+   await s.apres(()=>page.getByRole('button',{name:'Charger le catalogue'}).click());
+   await page.locator('#deploy-package').fill('demo-polices');await page.locator('#cart-add').click();
+   await s.apres(()=>page.locator('#cart-simulate').click());
+   assert.match(await panier.innerText(),/4 \/ 4\s+vagues\s+3/i);
+   await relire()
+  };
+  await s.connexion();
+  await simuler();
+  // Le pilote part seul. La suite attend la version lue sur ce poste.
+  assert.deepEqual(await etats(),attendus([1,'Sans preuve de présence']));
+  await s.apres(()=>page.locator('#cart-prepare').click());await s.envoyer(1);
+  assert.deepEqual(await envoyees(),[uuid(1)]);
+  await relire();
+  assert.deepEqual(await etats(),attendus([1,'Acceptée, à vérifier']));assert.equal(await bloquee(),true);
+  await s.vue('parc-campagne');
+  await s.wapt('taches',{etape:'finir'});await relire();await relire();
+  assert.deepEqual(await etats(),attendus([2,'Sans preuve de présence'],[7,'Sans preuve de présence']));
+  // Arrêt demandé pendant le premier envoi de la vague : le second poste n’a rien reçu.
+  await s.wapt('panne',{route:'trigger-action',genre:'lente',ms:15000});
+  await s.apres(()=>page.locator('#cart-prepare').click());
+  await page.locator('#deploy-number').fill('2');await page.locator('#deploy-send').click();
+  await page.waitForFunction(()=>/Tentative d’envoi/.test(document.querySelector('#deploiement').textContent));
+  await s.apres(()=>page.locator('#stop').click());
+  assert.deepEqual(await envoyees(),[uuid(2)]);
+  assert.deepEqual(await etats(),attendus([2,'Issue inconnue'],[7,'Non envoyée']));assert.equal(await bloquee(),true);
+  await s.vue('parc-campagne-arret');
+  // Console fermée puis rouverte. Le poste au résultat inconnu reste bloqué.
+  await s.banc({op:'rouvrir'});await s.ouvrir();await s.connexion();
+  await simuler();await relire();
+  assert.deepEqual(await etats(),attendus([2,'Issue inconnue'],[7,'Sans preuve de présence']));assert.equal(await bloquee(),true);
+  await s.wapt('taches',{etape:'finir'});await relire();
+  assert.deepEqual(await etats(),attendus([2,'Version conforme'],[7,'Sans preuve de présence']));
+  // Un échec sur l’agent retient la dernière vague.
+  await s.wapt('echec',{poste:nom(7),paquet:'demo-polices'});
+  await s.apres(()=>page.locator('#cart-prepare').click());await s.envoyer(1);
+  await s.wapt('taches',{etape:'finir'});await relire();
+  assert.deepEqual(await etats(),attendus([2,'Version conforme'],[7,'Échec']));assert.equal(await bloquee(),true);
+  assert.deepEqual(await envoyees(),[uuid(7)]);
+  assert.equal((await s.serveur(nom(4))).file.pending.length,0)
+ },
+
+ async rapports(s){
+  const {page}=s;
+  await s.connexion();
+  // Les titres sont là sans aucun clic, dès l’ouverture de la session.
+  await page.waitForFunction(()=>(wxReports.list()||[]).length===5);
+  const titres=await page.evaluate(()=>wxReports.list().map(r=>r.name));
+  assert.ok(titres.includes('Paquets en erreur'));
+  await s.vers('Requetes');
+  await page.locator('[data-query-op=report]').click();
+  await page.locator('#q-argument').fill('3');await s.apres(()=>page.locator('#q-run').click());
+  const erreurs=(await s.wapt('compter')).statuts.ERROR;
+  assert.equal(await page.locator('#q-rows tr').count(),erreurs);
+  await page.locator('#q-argument').fill('7');await s.apres(()=>page.locator('#q-run').click());
+  assert.doesNotMatch(await page.locator('#Requetes').innerText(),/valeur-fictive/);
+  await page.locator('#q-argument').fill('99');await s.apres(()=>page.locator('#q-run').click());
+  assert.match(await s.lire('#q-error'),/WAPT a refusé la requête.*Le résultat précédent reste affiché/);
+  // Le widget donne le même nombre, puis ouvre ces postes et pas d’autres.
+  await s.vers('Parc');await page.getByRole('button',{name:'Ajouter un widget'}).click();
+  await page.locator('#widgetCatalogue [data-add="3"]').click();await s.calme();
+  await s.apres(()=>page.locator('[data-pin-read="3"]').click());
+  assert.equal(await page.locator('[data-pin-id="3"] .pw-num strong').innerText(),String(erreurs));
+  await page.locator('#pinCheck-3').check();
+  await s.vue('parc-rapports');
+  await page.locator('#dash-postes').click();
+  const noms=await s.lignes();assert.equal(noms.length,erreurs);
+  for(const nom of noms)assert.equal((await s.serveur(nom)).statut,'ERROR',nom)
+ },
+
+ async depot(s){
+  const {page}=s,depot=page.locator('#depotContent');
+  for(const version of ['2.6.1','2.7.0']){
+   await s.wapt('version',{version});
+   await s.connexion();
+   await s.vers('Depot');await s.apres(()=>page.locator('#depotRefresh').click());
+   assert.match(await depot.innerText(),/demo-archiveur\s+24\.10-1/);
+   assert.doesNotMatch(await depot.innerText(),/demo-archiveur\s+23\.1-1/);
+   await s.wapt('demandes');
+   await page.locator('#dpSearch').fill('demo-bureau');
+   await s.apres(()=>depot.getByRole('button',{name:'Installations'}).click());await s.calme();
+   // Douze postes sur soixante, dont le quarantième, d’identité partagée, reste écarté.
+   assert.equal(await page.locator('#q-rows tr').count(),11);
+   const lues=(await s.wapt('demandes')).filter(d=>d.includes('hosts_for_package')).map(d=>d.split(' ')[0]);
+   assert.deepEqual(lues,version==='2.7.0'?['GET','POST']:['GET']);
+   await page.locator('#apiOpen').click();await s.apres(()=>page.locator('#apiLogout').click())
+  }
+  await s.vue('parc-depot');
+  assert.equal(await s.wapt('sessions'),0)
+ }
+};
+if(require.main===module)jouer('Recette du parc',scenarios,parc).catch(error=>{console.error(error);process.exit(1)});
+module.exports={parc,nom,uuid};
