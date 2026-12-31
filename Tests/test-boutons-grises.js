@@ -113,10 +113,11 @@ function bridge(){
   await away();await features([]);
 
   // Arrêt déjà demandé : l’aide couvre la barre où se trouve ce bouton, sans prendre la souris.
-  await target('poste-9.wxdemo.invalid');await goToPage(page,'Ping');await page.click('#startPing');
+  // Une lecture en tâche de fond a son propre bouton. Celui-ci sert aux opérations qui occupent la fenêtre.
+  await features(['backgroundReads']);await target('poste-9.wxdemo.invalid');await goToPage(page,'Ping');await page.click('#startPing');
   await page.click('#stop');assert.equal(await reason('#stop'),'L’arrêt est déjà demandé.');
   for(let i=0;i<3;i++){await over('#stop');assert.equal(await hint(),'L’arrêt est déjà demandé.')}
-  await away();assert.equal(await hint(),'');await page.evaluate(()=>window.finish());await ready();
+  await away();assert.equal(await hint(),'');await page.evaluate(()=>window.finish());await ready();await features([]);
   // Conversion en cours : la liste manque encore, mais pas faute de noms.
   await page.evaluate(()=>show('Liste'));assert.equal(await reason('#copyList'),'Ajoutez d’abord des noms de postes.');
   await page.fill('#raw','POSTE-1');await page.waitForFunction(()=>window.requests.includes('Convert'));
