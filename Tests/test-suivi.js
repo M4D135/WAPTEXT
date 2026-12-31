@@ -172,7 +172,7 @@ function simulate(){
   await page.selectOption('#trackAudit','OK');await page.fill('#trackSearch','demo');
   for(const id of ['Summary','Logs'])assert.equal(await content(id),'');
   await set({noLogs:false});await click('#trackRefresh');
-  assert.match(await content('Summary'),/^1 sur 2 lignes de paquets · lu à /);
+  assert.match(await content('Summary'),/^1 sur 2 lignes de paquets · lu (à|le) \d/);
   await click('#trackClose');await cleared();
 
   // Le bouton du paquet cible son propre UUID. Les champs libres ne doivent pas devenir du HTML.
