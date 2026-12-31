@@ -55,7 +55,7 @@ const plain=s=>s.replace(/\s+/g,' ').trim();
   // Le relevé matériel : horodatage du serveur et dates WMI. Une date ambiguë, jour ou mois en tête,
   // reste telle quelle. La copie garde les valeurs reçues.
   const m=await start(browser,{}),boot='20260228093000.500000+060';
-  await m.page.evaluate(()=>{wxSource.selectTarget(wxSource.current().hosts[0]);show('Accueil')});
+  await m.page.evaluate(()=>{wxSource.selectTarget(wxSource.current().hosts[0]);show('Inventaire')});
   await m.click('#hostEquipment');
   await m.answer('equipment',{groups:[
    {section:'WMI',title:'Système d’exploitation · Win32_OperatingSystem',date:'2026-03-01T22:15:00Z',rows:[{label:'Dernier démarrage',value:boot,date:true},{label:'Version',value:'10.0.22631'}]},

@@ -20,6 +20,7 @@ function mock(){
     if(window.invalid==='stale')data.revision--;
     if(window.invalid==='duplicate')data.offline.push(4);
     if(window.invalid==='missing')data.excluded=[];
+    if(window.invalid==='none'){data.waves=[];data.offline=[0,1,4,8]}
     return setTimeout(()=>listeners.forEach(f=>f({data:{action,ok:true,data}})),16)
    }
    if(action!=='SaveStyle')requests.push([action,op])
@@ -59,6 +60,11 @@ function fixture(){
   assert(await wave('Build').isVisible());assert(await wave('Build').isDisabled());
   assert(await use([0,1,4,8,12]));
   await wave('Mode').selectOption('order');await wave('Pilot').fill('1');await wave('Size').fill('2');
+  // Sans poste à répartir, ni volet sans titre ni vague à choisir.
+  await page.evaluate(()=>window.invalid='none');await wave('Build').click();await wave('Offline').waitFor();
+  assert(await wave('Plan').locator('details').isHidden());
+  assert.match(await page.locator('#status').innerText(),/^Aucune vague\./);
+  await wave('Offline').click();assert.equal(await wave('Names').innerText(),'PC0001\nPC0002\nPC0005\nPC0009');
   for(const scenario of ['stale','duplicate','missing','ok']){
    await page.evaluate(v=>window.invalid=v,scenario);
    await wave('Build').click();await page.waitForFunction(()=>window.waveRequest&&!window.wxBusy?.());

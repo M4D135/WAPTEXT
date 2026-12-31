@@ -83,7 +83,6 @@ const TOOLS: &[&str] = &[
     "deploiement",
     "wads",
     "acl",
-    "Appel",
     "Parc",
     "Supervision",
     "Postes",
@@ -437,6 +436,23 @@ pub fn run_gui() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// Un écran retiré de la page ne reste ni dans `pages`, ni dans `open`, ni au lancement.
+    #[test]
+    fn chaque_ecran_annonce_existe_dans_la_page() {
+        let html = include_str!("../interface/index.html");
+        let from = html.find("const pages={").expect("liste des écrans");
+        let list = &html[from..from + html[from..].find("\n};").expect("fin de la liste")];
+        let mut screens: Vec<&str> = list
+            .lines()
+            .filter_map(|line| line.trim_start().split_once(":[").map(|(id, _)| id))
+            .collect();
+        // Deux noms gardés pour le menu WAPT et l’import : un mode de Redémarrage et un volet de Postes.
+        screens.extend(["Suivi", "Liste"]);
+        screens.sort_unstable();
+        let mut tools = TOOLS.to_vec();
+        tools.sort_unstable();
+        assert_eq!(tools, screens);
+    }
     #[test]
     fn launcher() {
         assert_eq!(
