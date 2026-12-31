@@ -2877,7 +2877,9 @@ function scheduleConvert(){
 }
 function convertNow(){
  clearTimeout(convertTimer);
- if(locked()||!val('raw')||page!=='Postes'||$('Liste').hidden)return;
+ if(!val('raw')||page!=='Postes'||$('Liste').hidden)return;
+ // Une commande occupe la page : le bilan part après elle, au lieu de rester en attente.
+ if(locked()){convertTimer=setTimeout(convertNow,210);return}
  send('Convert',{seq,text:$('raw').value,detect:check('detect'),dedupe:check('dedupe'),short:check('short'),upper:check('upper'),sort:check('sort')},{seq})
 }
 function useList(mode){

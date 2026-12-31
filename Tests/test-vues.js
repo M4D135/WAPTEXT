@@ -116,6 +116,14 @@ const scenarios={
   assert.match(await bad.page.getAttribute('#machineViewConfirm','title'),/illisibles/);await bad.end()
  },
 
+ // Une commande occupe la page au moment de retenir la vue : la vue se retient après elle, au lieu de se perdre.
+ async occupe(browser){
+  const t=await start(browser,{hosts:hosts.slice(0,120),page:'Postes',viewport:view}),{page}=t;await ready(page);
+  await press(page,'livree:erreurs').click();await t.click('#machineExport');await t.waiting('ExportTable');await page.waitForTimeout(1200);
+  assert.deepEqual(await views(t),[]);await t.answer('ExportTable',{});
+  await kept(page,'livree:erreurs');assert.deepEqual(await views(t),[{last:'livree:erreurs'}]);await t.end()
+ },
+
  // Sept vues fournies. Chaque nombre se recalcule sur le relevé affiché, et se vérifie ici sans la page.
  async fournies(browser){
   const t=await start(browser,{hosts,page:'Postes',viewport:view}),{page}=t;await ready(page);
