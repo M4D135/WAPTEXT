@@ -109,20 +109,23 @@ fn steps(row: Option<&Row>) -> (&'static [&'static str], &'static str) {
         _ => (&[], "Service en transition ou suspendu. Relisez dans un instant."),
     }
 }
+fn label(state: &str) -> &'static str {
+    match state {
+        "Running" => "En cours",
+        "Stopped" => "Arrêté",
+        "Start Pending" | "Continue Pending" => "Démarrage en cours",
+        "Stop Pending" | "Pause Pending" => "Arrêt en cours",
+        "Paused" => "Suspendu",
+        _ => "Inconnu",
+    }
+}
 fn shown(list: &[(Service, Option<Row>)]) -> Value {
     list.iter()
         .map(|(service, row)| {
             let raw = |key| row.as_ref().map_or("", |r| r.raw(key));
             let (allowed, why) = steps(row.as_ref());
             json!({"name":service.name(),"title":service.title(),"state":raw("State"),
-                "stateLabel":match raw("State") {
-                    "Running" => "En cours",
-                    "Stopped" => "Arrêté",
-                    "Start Pending" | "Continue Pending" => "Démarrage en cours",
-                    "Stop Pending" | "Pause Pending" => "Arrêt en cours",
-                    "Paused" => "Suspendu",
-                    _ => "Inconnu",
-                },
+                "stateLabel":label(raw("State")),
                 "modeLabel":match raw("StartMode") {
                     "Auto" => "Automatique",
                     // Un service manuel arrêté au repos est normal.
@@ -137,6 +140,32 @@ fn shown(list: &[(Service, Option<Row>)]) -> Value {
 
 pub(super) fn read(c: &dyn Cim) -> Res<Value> {
     Ok(json!({"services":shown(&all(c)?)}))
+}
+
+/// Service de la liste fermée, celui de WAPT compris.
+pub(super) fn known(name: &str) -> Option<Who> {
+    if name == WAPT.name { Some(WAPT) } else { Service::parse(name).map(who) }
+}
+/// État d’un seul service, avec la raison quand il ne peut pas être relancé.
+pub(super) fn state(c: &dyn Cim, who: Who) -> Res<Value> {
+    let row = find(c, who)?;
+    let (allowed, why) = steps(row.as_ref());
+    let raw = row.as_ref().map_or("", |r| r.raw("State"));
+    Ok(json!({"service":who.name,"value":raw,"text":label(raw),"ready":allowed.contains(&"restart"),
+        "why":if why.is_empty() && raw == "Stopped" {"Service arrêté : une relance ne s’applique pas."} else {why}}))
+}
+/// Relance un service dont l’état n’a pas bougé depuis l’aperçu, puis le relit.
+pub(super) fn relaunch(c: &dyn Cim, who: Who, seen: &str) -> Res<Value> {
+    let row = find(c, who)?;
+    if seen.is_empty() || row.as_ref().map_or("", |r| r.raw("State")) != seen {
+        return Err("L’état a changé depuis l’aperçu. Rien n’a été envoyé à ce poste.".into());
+    }
+    let (allowed, why) = steps(row.as_ref());
+    if !allowed.contains(&"restart") {
+        return Err(format!("{} Rien n’a été envoyé à ce poste.", if why.is_empty() { "Service arrêté." } else { why }));
+    }
+    restart(c, who)?;
+    Ok(json!({"service":who.name,"value":"Running","text":"Redémarrage confirmé"}))
 }
 
 /// `seen` : état affiché dans l’aperçu, par nom de service.
@@ -306,6 +335,23 @@ mod tests {
         ask(&c, "Spooler", "stop").unwrap();
         ask(&c, "Spooler", "start").unwrap();
         assert_eq!(c.sent(), "-Spooler +Spooler -Spooler +Spooler");
+    }
+    #[test]
+    fn une_relance_en_serie_relit_l_etat_de_l_apercu() {
+        let c = Fake::usual();
+        let ask = |name: &str, seen: &str| relaunch(&c, known(name).unwrap(), seen);
+        let seen = state(&c, known("Spooler").unwrap()).unwrap();
+        assert_eq!((seen["value"].clone(), seen["text"].clone(), seen["ready"].clone(), seen["why"].clone()), (json!("Running"), json!("En cours"), json!(true), json!("")));
+        for (name, wrong) in [("Spooler", "Stopped"), ("Spooler", ""), ("wuauserv", "Stopped"), ("W32Time", "Stopped")] {
+            assert!(ask(name, wrong).unwrap_err().contains("Rien n’a été envoyé"), "{name} {wrong}");
+        }
+        assert_eq!(c.sent(), "");
+        assert_eq!(ask("Spooler", "Running").unwrap()["text"], "Redémarrage confirmé");
+        assert_eq!(c.sent(), "-Spooler +Spooler");
+        let stopped = state(&c, known("wuauserv").unwrap()).unwrap();
+        assert!(stopped["ready"] == false && stopped["why"].as_str().unwrap().contains("arrêté"));
+        assert!(state(&c, known("waptservice").unwrap()).unwrap()["why"].as_str().unwrap().contains("introuvable"));
+        assert!(known("spooler").is_none() && known("").is_none());
     }
     #[test]
     fn rien_ne_part_quand_la_demande_ne_convient_pas() {

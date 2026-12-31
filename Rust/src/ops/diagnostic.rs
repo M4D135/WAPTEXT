@@ -146,24 +146,52 @@ fn events(c: &dyn Cim, updates: bool, out: &mut Vec<String>) {
     }
 }
 
+/// Moins de 10 Gio ou de 10 % libres. Le même seuil sert au bilan, au diagnostic et au contrôle rapide.
+pub(super) fn scarce(free: f64, pct: f64) -> bool {
+    free < 10. || pct < 10.
+}
+/// Heure UTC du poste, écart estimé et durée de la lecture, en secondes.
+pub(super) fn clock(c: &dyn Cim) -> Res<(OffsetDateTime, f64, f64)> {
+    let before = OffsetDateTime::now_utc();
+    let clock = c.one("SELECT Year,Month,Day,Hour,Minute,Second FROM Win32_UTCTime")?;
+    let elapsed = (OffsetDateTime::now_utc() - before).as_seconds_f64();
+    let make = || {
+        let n = |field| clock.raw(field).parse::<u8>().ok();
+        Date::from_calendar_date(
+            clock.raw("Year").parse().ok()?,
+            n("Month")?.try_into().ok()?,
+            n("Day")?,
+        )
+        .ok()?
+        .with_hms(n("Hour")?, n("Minute")?, n("Second")?)
+        .ok()
+    };
+    let t = make().ok_or("Date du poste indisponible.")?.assume_utc();
+    Ok((t, (t - before).as_seconds_f64() - elapsed / 2., elapsed))
+}
+
 pub(super) fn run(c: &dyn Cim, os: &Row, pc: &Row, kind: &str) -> Res<Value> {
     let mut out = Vec::<String>::new();
     match kind {
         "Disques" => {
-            let mut rows=c.query("SELECT DeviceID,Size,FreeSpace,FileSystem FROM Win32_LogicalDisk WHERE DriveType=3",26)?;
+            let mut rows=c.query("SELECT DeviceID,DriveType,Size,FreeSpace,FileSystem FROM Win32_LogicalDisk WHERE DriveType=3 OR DriveType=2",26)?;
             if rows.is_empty() {
                 out.push("Aucun volume fixe signalé.".into())
             }
-            rows.sort_by_cached_key(|r| r.text("DeviceID"));
+            rows.sort_by_cached_key(|r| (r.is("DriveType", "2"), r.text("DeviceID")));
             for r in rows {
-                let id = r.text("DeviceID");
+                // Une clé USB presque pleine n’est pas une panne du poste.
+                let removable = r.is("DriveType", "2");
+                let id = format!("{}{}", r.text("DeviceID"), if removable { "  ·  Amovible" } else { "" });
                 if let Some((free, size, pct)) = r.disk() {
-                    let alert = if free < 10. || pct < 10. {
+                    let alert = if !removable && scarce(free, pct) {
                         "  ·  Espace faible"
                     } else {
                         ""
                     };
                     out.push(format!("{id}  ·  {}  ·  {free:.1} Gio libres sur {size:.1} Gio ({pct:.1} %){alert}",r.text("FileSystem")));
+                } else if removable {
+                    out.push(format!("{id}  ·  Lecteur vide ou protégé"))
                 } else {
                     out.push(format!("{id}  ·  Espace indisponible"))
                 }
@@ -404,22 +432,7 @@ pub(super) fn run(c: &dyn Cim, os: &Row, pc: &Row, kind: &str) -> Res<Value> {
             }
         }
         "Horloge" => {
-            let before = OffsetDateTime::now_utc();
-            let clock = c.one("SELECT Year,Month,Day,Hour,Minute,Second FROM Win32_UTCTime")?;
-            let elapsed = OffsetDateTime::now_utc() - before;
-            let make = || {
-                let n = |field| clock.raw(field).parse::<u8>().ok();
-                Date::from_calendar_date(
-                    clock.raw("Year").parse().ok()?,
-                    n("Month")?.try_into().ok()?,
-                    n("Day")?,
-                )
-                .ok()?
-                .with_hms(n("Hour")?, n("Minute")?, n("Second")?)
-                .ok()
-            };
-            let t = make().ok_or("Date du poste indisponible.")?.assume_utc();
-            let offset = (t - before).as_seconds_f64() - elapsed.as_seconds_f64() / 2.;
+            let (t, offset, elapsed) = clock(c)?;
             out.push(format!(
                 "Heure du poste  ·  {} {:02}:{:02}:{:02} UTC",
                 date(t.date()),
@@ -436,7 +449,7 @@ pub(super) fn run(c: &dyn Cim, os: &Row, pc: &Row, kind: &str) -> Res<Value> {
                         .into(),
                 )
             }
-            if elapsed.as_seconds_f64() > 2. {
+            if elapsed > 2. {
                 out.push("Temps de réponse élevé. Précision réduite.".into())
             }
             let svc = c.query("SELECT State FROM Win32_Service WHERE Name='W32Time'", 1)?;

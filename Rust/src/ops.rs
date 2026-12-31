@@ -5,6 +5,10 @@ use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 use time::{Date, OffsetDateTime, UtcOffset};
 
+mod assist;
+mod cache;
+mod checkup;
+mod crashes;
 mod diagnostic;
 mod fleet;
 pub(crate) use fleet::only_local;
@@ -13,8 +17,10 @@ pub(crate) use hardware::{hardware_request, record_dns};
 mod network;
 mod policies;
 mod printing;
+mod profiles;
 mod protection;
 mod scm;
+mod series;
 mod services;
 mod sessions;
 mod shutdown;
@@ -197,6 +203,9 @@ fn allow_local(action: &str) -> bool {
             | "PrintJobs"
             | "Protection"
             | "Policies"
+            | "QuickCheck"
+            | "Profiles"
+            | "Crashes"
             | "Sessions"
             | "Trust"
             | "Admins"
@@ -213,6 +222,10 @@ pub(crate) const DIRECT: [&str; 7] = [
     "PlanRestart",
     "CancelRestart",
 ];
+/// Ces demandes tournent dans un fil qui porte l’identité du compte choisi.
+pub(crate) fn impersonated(action: &str) -> bool {
+    DIRECT.contains(&action) || action == "SeriesSessions"
+}
 #[cfg(windows)]
 fn direct(action: &str, v: &Value, name: &str, local: bool, stop: Stop<'_>) -> Res<Value> {
     // Nom, domaine et nature du poste relus avant toute lecture et avant tout geste.
@@ -561,7 +574,8 @@ fn with_session<T>(
 pub fn run(v: &Value, cred: Cred<'_>, stop: Stop<'_>, progress: Progress<'_>) -> Res<Value> {
     let field = |k: &str| v[k].as_str().unwrap_or("");
     let action = field("action");
-    let (name, local) = if action == "Fleet" {
+    let many = action == "Fleet" || action == "PingBatch" || series::ACTIONS.contains(&action);
+    let (name, local) = if many {
         (String::new(), false)
     } else {
         checked_target(action, field("target"), &local_names())?
@@ -575,6 +589,12 @@ pub fn run(v: &Value, cred: Cred<'_>, stop: Stop<'_>, progress: Progress<'_>) ->
     if action == "Fleet" {
         return fleet::run(field("text"), cred, stop, progress);
     }
+    if series::ACTIONS.contains(&action) {
+        return series::run(action, v, cred, stop, progress);
+    }
+    if action == "PingBatch" {
+        return network::sweep(v, stop, progress);
+    }
     check(stop)?;
     match action {
         "Ping" | "Network" => {
@@ -586,6 +606,18 @@ pub fn run(v: &Value, cred: Cred<'_>, stop: Stop<'_>, progress: Progress<'_>) ->
         "Share" => support::share(&name, cred),
         "Cache" | "OpenCache" | "Journaux" | "OpenLogs" => {
             support::remote_files(&name, cred, action, v["wxq"] == true, stop)
+        }
+        "PurgeCache" => support::purge(&name, cred, &v["seen"], stop),
+        "RemoteAssist" | "RemoteDesktop" => assist::open(action, &name),
+        "QuickCheck" => {
+            let first = checkup::ping(&name, local);
+            check(stop)?;
+            let target = if local { "." } else { &name };
+            let read = with_session(target, cred, stop, false, |c| {
+                let (os, pc) = identity(c, target)?;
+                checkup::read(c, &os, &pc, stop)
+            });
+            checkup::result(first, read)
         }
         "Restart" => network::restart(&name, cred, v["follow"] == true, stop, progress),
         "LiveHardware" if !local && name.contains('.') => {
@@ -599,7 +631,8 @@ pub fn run(v: &Value, cred: Cred<'_>, stop: Stop<'_>, progress: Progress<'_>) ->
             Err("Type de diagnostic inconnu.".into())
         }
         "Diagnostic" | "StartService" | "RestartService" | "Services" | "ChangeService"
-        | "PrintJobs" | "DropPrintJob" | "Protection" | "Policies" | "RefreshPolicies" => {
+        | "PrintJobs" | "DropPrintJob" | "Protection" | "Policies" | "RefreshPolicies"
+        | "Profiles" | "Crashes" => {
             with_session(if local { "." } else { &name }, cred, stop, false, |c| {
                 let (os, pc) = identity(c, if local { "." } else { &name })?;
                 check(stop)?;
@@ -609,6 +642,8 @@ pub fn run(v: &Value, cred: Cred<'_>, stop: Stop<'_>, progress: Progress<'_>) ->
                     "ChangeService" => services::act(c, v, stop),
                     "PrintJobs" => printing::read(c),
                     "Protection" => protection::read(c, &os, stop),
+                    "Profiles" => profiles::read(c),
+                    "Crashes" => crashes::read(c),
                     "Policies" => policies::read(c, stop),
                     "RefreshPolicies" => policies::refresh(c, stop, Duration::from_secs(5)),
                     "DropPrintJob" => {

@@ -155,15 +155,16 @@ fn remote_folder(
 #[cfg(windows)]
 mod smb {
     use super::*;
-    use std::{fs, os::windows::fs::MetadataExt};
+    use super::cache::redirected;
+    use std::fs;
     use windows::{
         core::{PCWSTR, PWSTR},
         Win32::{
-            NetworkManagement::WNet::*, Storage::FileSystem::FILE_ATTRIBUTE_REPARSE_POINT,
-            System::SystemInformation::GetSystemWindowsDirectoryW,
+            NetworkManagement::WNet::*, System::SystemInformation::GetSystemWindowsDirectoryW,
         },
     };
     use zeroize::Zeroizing;
+    const SHOWN: usize = 200;
     const BAD: &str = "Partage SMB inaccessible. Vérifiez le réseau et vos droits.";
     fn connect(share: &str, cred: Cred<'_>) -> Res<()> {
         if let Some((login, password)) = cred {
@@ -189,9 +190,6 @@ mod smb {
             }
         }
         Ok(())
-    }
-    fn redirected(md: &fs::Metadata) -> bool {
-        md.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT.0 != 0
     }
     fn io_error(path: &str, e: std::io::Error) -> String {
         if path.starts_with(r"\\") {
@@ -310,7 +308,7 @@ mod smb {
         open(&share_root(name, cred)?)
     }
     fn read(path: &str, cache: bool, stop: Stop<'_>) -> Res<Value> {
-        let (mut total, mut count) = (0u128, 0u64);
+        let (mut total, mut count, mut oldest) = (0u64, 0u64, None);
         let mut latest = std::collections::BTreeSet::new();
         for entry in fs::read_dir(path).map_err(|e| io_error(path, e))? {
             check(stop)?;
@@ -324,13 +322,11 @@ mod smb {
                 continue;
             }
             count += 1;
-            total += md.len() as u128;
-            latest.insert((
-                std::cmp::Reverse(md.modified().map_err(|e| io_error(path, e))?),
-                filename,
-                md.len(),
-            ));
-            if latest.len() > 50 {
+            total += md.len();
+            let at = md.modified().map_err(|e| io_error(path, e))?;
+            oldest = Some(oldest.map_or(at, |o| at.min(o)));
+            latest.insert((std::cmp::Reverse(at), filename, md.len()));
+            if latest.len() > SHOWN {
                 latest.pop_last();
             }
         }
@@ -339,15 +335,20 @@ mod smb {
         } else {
             "fichier(s)"
         };
-        let suffix = if count > 50 {
-            "  ·  50 plus récents affichés"
+        let suffix = if count > SHOWN as u64 {
+            format!("  ·  {SHOWN} plus récents affichés")
         } else {
-            ""
+            String::new()
         };
         let summary = format!(
             "{count} {kind}  ·  {:.2} Mio{suffix}",
             total as f64 / 1048576.
         );
+        // Valeurs brutes pour trier dans la page. Le texte reste celui des versions précédentes.
+        let rows = latest
+            .iter()
+            .map(|(when, name, size)| json!({"name":safe(name),"size":size,"at":cache::ms(Some(when.0))}))
+            .collect::<Vec<_>>();
         let files = latest
             .into_iter()
             .map(|(when, name, size)| {
@@ -367,7 +368,17 @@ mod smb {
                 )
             })
             .collect::<Vec<_>>();
-        Ok(json!({"path":path,"summary":summary,"files":files}))
+        Ok(json!({"path":path,"summary":summary,"files":files,"rows":rows,"count":count,"bytes":total,"oldest":cache::ms(oldest)}))
+    }
+    /// Le dossier est retrouvé segment par segment avant la lecture, puis avant chaque vidage.
+    pub(super) fn purge(name: &str, cred: Cred<'_>, seen: &Value, stop: Stop<'_>) -> Res<Value> {
+        check(stop)?;
+        let root = share_root(name, cred)?;
+        let path = remote_folder(&root, true, false, |p| {
+            check(stop)?;
+            available(p)
+        })?;
+        super::cache::purge(std::path::Path::new(&path), seen, stop)
     }
     pub(super) fn directory(
         name: &str,
@@ -434,6 +445,17 @@ pub(super) fn remote_files(
     #[cfg(not(windows))]
     {
         let _ = (name, cred, action, wxq, stop);
+        Err(WINDOWS.into())
+    }
+}
+pub(super) fn purge(name: &str, cred: Cred<'_>, seen: &Value, stop: Stop<'_>) -> Res<Value> {
+    #[cfg(windows)]
+    {
+        smb::purge(name, cred, seen, stop)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (name, cred, seen, stop);
         Err(WINDOWS.into())
     }
 }

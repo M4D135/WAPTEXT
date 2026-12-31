@@ -754,14 +754,15 @@ impl Directory {
         progress: &mut dyn FnMut(Value),
     ) -> Data {
         let action = field(v, "action");
-        if local || matches!(action, "Network" | "Ping") {
+        // Aucun de ces outils n’ouvre de session : ping, et programmes Windows qui demandent eux-mêmes l’identité.
+        if local || matches!(action, "Network" | "Ping" | "PingBatch" | "RemoteAssist" | "RemoteDesktop") {
             return crate::ops::run(v, None, stop, progress);
         }
         self.with_account(Scope::Remote, |credential| {
             // Les lectures SMB ne nécessitent ni ouverture Explorer ni connexion
             // persistante. Le contexte isolé expire à la fin de la lecture.
             #[cfg(windows)]
-            if matches!(action, "Cache" | "Journaux") || crate::ops::DIRECT.contains(&action) {
+            if matches!(action, "Cache" | "Journaux") || crate::ops::impersonated(action) {
                 return system::with_user(credential, || {
                     crate::ops::run(v, None, stop, &mut |_| {})
                 });
