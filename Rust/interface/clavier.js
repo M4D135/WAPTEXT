@@ -56,7 +56,7 @@
  let timer=0;
  function tell(){
   if(!news.size||window.wxFeatures?.can('speak')===false){news.clear();return}
-  if(window.wxBusy()){timer=setTimeout(tell,400);return}
+  if(locked()||window.wxReads.busy()){timer=setTimeout(tell,400);return}
   const text=[...news.values()].map(f=>f()).filter(Boolean).join('. ');
   news.clear();
   if(text)voice.textContent=text
