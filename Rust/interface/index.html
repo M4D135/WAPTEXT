@@ -1656,8 +1656,8 @@ const waveView=(()=>{
   const choice=elem('select','','waveNumber');choice.setAttribute('aria-label','Vague à examiner');
   data.waves.forEach((v,i)=>choice.add(new Option(v.title+' · '+count(v.indices.length)+' postes',i)));
   const details=elem('details',''),caption=elem('summary',''),names=elem('pre','','waveNames');names.style.maxHeight='140px';names.style.overflow='auto';
-  details.append(caption,names);
-  const describe=(ids,text)=>{caption.textContent=text;names.textContent=ids.map(i=>hosts[i]?.fqdn||hosts[i]?.name||'Nom manquant').join('\n');};
+  details.append(caption,names);details.hidden=true;
+  const describe=(ids,text)=>{details.hidden=false;caption.textContent=text;names.textContent=ids.map(i=>hosts[i]?.fqdn||hosts[i]?.name||'Nom manquant').join('\n');};
   const preview=()=>{const v=plan?.waves[choice.selectedIndex];if(v)describe(v.indices,count(v.online)+' joignables · '+count(v.sites)+' sites · Voir les postes de la vague')};
   choice.onchange=preview;
   const choose=(ids,what)=>{
@@ -1672,7 +1672,8 @@ const waveView=(()=>{
   extra(data.excluded,'à vérifier','waveExcluded');extra(data.offline,'hors ligne ou inconnus','waveOffline');
   row.append(btn('Rétablir la sélection initiale','waveRestore',()=>choose(source.indices,'Sélection initiale')),btn('Fermer le plan','waveDiscard',discard));
   result.append(elem('strong',count(data.waves.length)+' vagues · '+count(request.indices.length-data.excluded.length-data.offline.length)+' retenus sur '+count(request.indices.length)),row,details);
-  notice('Vagues préparées. Choisissez une vague puis contrôlez les postes.','ok')
+  if(data.waves.length)notice('Vagues préparées. Choisissez une vague puis contrôlez les postes.','ok');
+  else notice('Aucune vague. Tous les postes choisis sont écartés, hors ligne ou d’état inconnu.','warn')
  }
  document.addEventListener('DOMContentLoaded',mount);
  for(const id of ['wxClear','wxLogout','wxCredentialsChanged','wxData'])window.addEventListener(id,discard);
