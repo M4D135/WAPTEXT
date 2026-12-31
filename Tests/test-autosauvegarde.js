@@ -23,10 +23,10 @@ function mock(){
  window.chrome.webview={
   addEventListener(event,fn){if(event==='message')callbacks.push(fn)},
   postMessage(v){
-   const {action}=v;
+   const {action,rid}=v;
    window.calls.push(structuredClone(v));
    const emit=(ok,payload)=>setTimeout(()=>callbacks.forEach(fn=>fn({
-    data:ok?{action,ok:true,data:payload}:{action,ok:false,error:payload}
+    data:ok?{action,rid,ok:true,data:payload}:{action,rid,ok:false,error:payload}
    })),12);
    if(action==='Init'){
     return emit(true,{
@@ -48,6 +48,8 @@ function mock(){
    }
    if(action==='SaveViews'){
     if(window.failNext.views){window.failNext.views=false;return emit(false,'Support en lecture seule.')}
+    // Un filtre du Tableau de bord s’enregistre comme une vue de Postes.
+    if(v.postes){window.saved.hostViews={list:(v.postes.put||[]).map(x=>({...x})),last:''};return emit(true,{hostViews:window.saved.hostViews,message:'Vues enregistrées dans WAPTEXT-Master.json.'})}
     window.saved.views=(v.views||[]).map(x=>({...x,title:x.scope==='error'?'En erreur':'Tous',query:'',site:''}));
     return emit(true,{views:window.saved.views,message:'Filtres enregistrés dans WAPTEXT-Master.json.'});
    }
@@ -144,10 +146,10 @@ function mock(){
   await page.evaluate(()=>{window.failNext.views=true});
   await page.locator('#dashboard .db-create').getByRole('button',{name:'Enregistrer',exact:true}).click();
   await page.waitForFunction(()=>document.querySelector('#dashboard .db-create small[role="status"]')?.textContent.toLowerCase().includes('lecture seule'));
-  assert.equal(await page.locator('#dashboard .db-view').count(),0);
+  assert.equal(await page.evaluate(()=>wxVues.list().some(v=>v.name==='Temporaire')),false);
   await page.locator('#dashboard .db-create').getByRole('button',{name:'Enregistrer',exact:true}).click();
-  await page.waitForFunction(()=>document.querySelectorAll('#dashboard .db-view').length===1);
-  assert.equal(await page.locator('#dashboard .db-view button').first().innerText(),'En erreur');
+  await page.waitForFunction(()=>wxVues.list().some(v=>v.name==='Temporaire'));console.log(await page.evaluate(()=>JSON.stringify(wxVues.list())));
+  assert.equal(await page.locator('#dashboard .db-view').count(),0);
 
   // 3. Widgets portables : refus avec conservation de la largeur, puis acceptation.
   await page.locator('#pinArrange').click();

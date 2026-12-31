@@ -93,7 +93,7 @@
  & :is(.card.tint,.card,button.outline,.quick button,dialog,kbd){border-color:var(--line)}
  & :is(input:not([type=checkbox],[type=radio]),select,textarea){border-color:var(--wx-stroke,var(--line))}
  & body>header :is(#finder,.target-wrap,#openLots){border-color:var(--wx-stroke,var(--line))}
- & :is(#finder,#finder kbd,nav h2,footer,th,.db-caption,.db-banner .small,.pc-banner small){color:var(--secondary)}
+ & :is(#finder,#finder kbd,nav h2,footer,th,.db-caption,.db-share,.db-banner .small,.pc-banner small){color:var(--secondary)}
  & :is(.segment,#apiModeBar) button:not([aria-pressed=true],[aria-selected=true]){color:var(--secondary)}
  :where(&) .tag{color:var(--secondary)}
  & :is(input,textarea)::placeholder{color:color-mix(in srgb,var(--secondary) 78%,var(--surface))}

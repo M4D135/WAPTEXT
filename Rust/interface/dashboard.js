@@ -455,9 +455,10 @@
  async function transfer(){
   const list=saved.map(asView).filter(v=>v.recherche!==null);
   if(!window.wxVues?.importer||!list.length)return;
-  try{if(await window.wxVues.importer(list)===false)return}catch(e){return}
+  let added;
+  try{added=await window.wxVues.importer(list,true);if(added===false)return}catch(e){return}
   saved=saved.filter(v=>asView(v).recherche===null);showViews();
-  note(list.length>1?'Vos '+list.length+' filtres enregistrés sont maintenant des vues de Postes.':'Votre filtre « '+list[0].nom+' » est maintenant une vue de Postes.','ok')
+  if(added)note(list.length>1?'Vos '+list.length+' filtres enregistrés sont maintenant des vues de Postes.':'Votre filtre « '+list[0].nom+' » est maintenant une vue de Postes.','ok')
  }
  function persist(items){
   if(!window.wxSource?.saveViews){note('Enregistrement des filtres indisponible.','warn');return}

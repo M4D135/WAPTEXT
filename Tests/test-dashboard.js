@@ -193,7 +193,7 @@ const {chromium}=require('playwright');
   // Quand Postes sait enregistrer des vues, les filtres d’ici y passent une seule fois.
   await page.evaluate(()=>{
    const vue=(title,o)=>({title,query:'',site:'',version:'',status:'',scope:'all',days:30,...o});
-   window.imports=[];window.wxVues={importer:l=>{imports.push(l);return !window.refus}};window.refus=true;
+   window.imports=[];window.wxVues={importer:(l,once)=>{imports.push(l);if(!once)throw Error('Reprise au lancement attendue');return window.refus?false:l.length}};window.refus=true;
    window.anciens=[vue('Erreurs du AA',{scope:'error',site:'AA'}),vue('Anomalies',{scope:'anomaly'}),vue('Anciens',{scope:'stale',days:60})];
    emit('wxViews',[...anciens,{...vue('Déjà une vue'),colonnes:['name']}])
   });
