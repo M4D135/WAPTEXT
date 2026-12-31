@@ -2639,7 +2639,8 @@ function show(next,studioEntry,back=false,loadingPage=false){
   notice('Résultat prêt dans '+pages[next][1]+'.','ok',{label:'Ouvrir',run:()=>show(next,studioEntry)});return
  }
  const old=page;
- if(old&&old!==next&&!back&&prefs?.can('recent')!==false&&prefs?.can(old)!==false){
+ // Au lancement, une vue d’attente cède la place à la première : elle n’a pas été consultée.
+ if(old&&old!==next&&!back&&!loadingPage&&prefs?.can('recent')!==false&&prefs?.can(old)!==false){
   recentPages.push(old);
   if(recentPages.length>24)recentPages.shift()
  }

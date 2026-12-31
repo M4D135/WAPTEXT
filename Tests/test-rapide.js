@@ -29,8 +29,8 @@ const locked=user(1,'Camille Exemple','camille.exemple',{locked:true}),free=user
  };
  try{
   let t=await open(),{page}=t;
-  // Boîte vide au premier usage : les outils, sans poste ni recherche inventés.
-  await t.palette();assert.deepEqual((await t.parts()).map(p=>p[0]).filter(x=>x!=='Vues récentes'),['Outils']);
+  // Boîte vide au premier usage : les outils, sans vue, poste ni recherche inventés.
+  await t.palette();assert.deepEqual((await t.parts()).map(p=>p[0]),['Outils']);
   // Un verbe puis un nom : le geste d’abord, puis le poste. Entrée ouvre l’écran avec sa cible.
   await t.type('ping pc-lab-0003');assert.deepEqual((await t.parts())[0],['Gestes',['Ping continu · PC-LAB-0003']]);
   for(const text of ['PC-LAB-0003 ping','Pinguer pc-lab-0003']){await t.type(text);assert.deepEqual((await t.parts())[0][1],['Ping continu · PC-LAB-0003'],text)}
