@@ -765,6 +765,8 @@ fn read_object(
     // Les coordonnées de contact ne servent ni aux listes ni aux contrôles
     // internes des écritures. Les lire uniquement à l'ouverture de la fiche.
     let card = detail && explorer;
+    // Une recherche de personne montre de quoi la reconnaître, rien de plus.
+    let person = request.lookup && users;
     let scope = if detail {
         LDAP_SCOPE_BASE
     } else if request.recursive {
@@ -830,6 +832,10 @@ fn read_object(
             keys.extend(membership::GUARDS);
             keys.extend(membership::MARKERS);
         }
+    }
+    if person {
+        keys.extend(["title", "department", "mail"]);
+        keys.extend(browse::lookup::PHONES);
     }
     if members {
         keys.push("member;range=0-499");
@@ -905,6 +911,17 @@ fn read_object(
                 }
                 object.delegation = entry.delegation();
                 object.barrier = membership::barrier(entry, request.kind);
+            }
+            if person {
+                let optional = |key| entry.get(key).unwrap_or_default();
+                object.title = optional("title");
+                object.department = optional("department");
+                object.mail = optional("mail");
+                object.phone = optional("telephoneNumber");
+                object.profile_text = super::account_edit::contact_fields()
+                    .filter(|(_, attr)| browse::lookup::PHONES.contains(attr))
+                    .filter_map(|(key, attr)| entry.contact(attr).ok().map(|value| (key, value)))
+                    .collect();
             }
             if members {
                 (object.members, omitted_members) = entry.first_links("member");

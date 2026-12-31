@@ -78,6 +78,17 @@ fn ordre(v: &Value, moteur: &mut Moteur<'static>) -> Value {
         "avancer" => {
             crate::clock::avancer(Duration::from_secs(60 * v["minutes"].as_u64().unwrap()))
         }
+        // Ancienneté en minutes, puis poste appelant. Sans poste, un échec Kerberos.
+        "verrouiller" => {
+            let rows = v["evenements"].as_array().expect("événements").iter();
+            let rows = rows.map(|e| (e[0].as_i64().expect("minutes"), e[1].as_str()));
+            domaine::verrouiller(texte(v, "dn"), &rows.collect::<Vec<_>>());
+        }
+        // Le relevé que la page affiche, avec le même numéro.
+        "parc" => {
+            let postes = v["postes"].as_array().expect("postes").clone();
+            moteur.parc(postes, v["revision"].as_u64().expect("numéro"));
+        }
         "fichier" => fichiers::choisir(v["chemin"].as_str().map(PathBuf::from)),
         "masquer" => domaine::masquer(texte(v, "dn"), texte(v, "attribut")),
         "refuserEcriture" => domaine::refuser_ecriture(texte(v, "dn"), texte(v, "attribut")),

@@ -29,10 +29,10 @@
   },
   {
     "cli": false,
-    "example": "let page = \"Postes\"; open(page);",
+    "example": "open poste P990001VA101001",
     "name": "open",
-    "summary": "Ouvre un écran sans valider d’opération. Utilisez pages pour les noms.",
-    "usage": "open écran"
+    "summary": "Ouvre un écran, ou un lien copié dans WAPTEXT dont la cible est relue. Ne valide aucune opération. Avec waptext-cli.exe, ouvre la fenêtre WAPTEXT. Utilisez pages pour les écrans.",
+    "usage": "open écran | poste nom | recherche texte | fiche type identifiant"
   },
   {
     "cli": true,

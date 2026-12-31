@@ -5,7 +5,7 @@
 pub(crate) mod memoire;
 mod parc;
 pub(crate) mod sortie;
-use crate::{command_lang, string, TOOLS};
+use crate::{command_lang, lien, string, TOOLS};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
@@ -71,7 +71,7 @@ op!("help","help [commande]","Affiche la syntaxe et les exemples. Les variables 
 op!("commands","commands [mot]","Recherche une commande par nom ou description.","commands hosts",0,1,true,false),
 op!("version","version","Affiche la version et le contexte d’exécution.","version()",0,0,true,false),
 op!("pages","pages","Liste les identifiants des écrans ouvrables dans la console graphique.","pages()",0,0,true,false),
-op!("open","open écran","Ouvre un écran sans valider d’opération. Utilisez pages pour les noms.",r#"let page = "Postes"; open(page);"#,1,1,false,false),
+op!("open","open écran | poste nom | recherche texte | fiche type identifiant","Ouvre un écran, ou un lien copié dans WAPTEXT dont la cible est relue. Ne valide aucune opération. Avec waptext-cli.exe, ouvre la fenêtre WAPTEXT. Utilisez pages pour les écrans.","open poste P990001VA101001",1,3,false,false),
 op!("config","config","Contrôle le fichier maître et compte les sites, sans afficher leur contenu.","config()",0,0,true,false),
 op!("waves.plan","waves.plan pilote taille sites|group|order [champ motif …]","Simule les vagues sur les joignables. Modes sites équilibrés, group séparés ou order dans l’ordre du relevé. Aucun envoi ni changement de sélection.",r#"waves.plan(5,50,"sites","status","ERROR");"#,3,11,true,true),
 op!("campaign.plan","campaign.plan paquets pilote taille sites|group|order [champ motif …]","Simule une campagne de 1 à 12 paquets sur les postes joignables. Les paquets ne sont comparés ni au catalogue ni aux postes. Aucun envoi.",r#"campaign.plan("demo-outil demo-lecteur",5,50,"sites","site","VA");"#,4,12,true,true),
@@ -416,6 +416,7 @@ pub(crate) fn read(
             "waves.plan" => &["waves", "Lots"],
             "campaign.plan" => &["campaign", "waves", "Lots"],
             "list.convert" => &["names"],
+            "open" if c.args.len() > 1 => &["links"],
             _ => &[],
         };
         if switches.iter().any(|id| off(id)) {
@@ -449,7 +450,7 @@ pub(crate) fn read(
  "fields"=>{o["rows"]=FIELDS.iter().map(|p|json!({"field":p.0})).collect();format!("Paires champ + motif, cumulées avec ET. Utilisez * pour plusieurs caractères, ? pour un. Entre guillemets, une chaîne vide recherche les valeurs manquantes.\n{}",FIELDS.iter().map(|p|p.0).collect::<Vec<_>>().join(" · "))},
  "clear"=>{o["kind"]=json!("clear");String::new()},
  "whoami"=>owner.map(|x|format!("WAPT · {}",clean(string(&x["user"])))).unwrap_or_else(||"Aucune session WAPT.".into()),
- "open"=>{let page=TOOLS.iter().find(|x|x.eq_ignore_ascii_case(arg)).ok_or("Écran inconnu. Utilisez pages.")?;o["kind"]=json!("open");o["page"]=json!(page);format!("Ouvrir {page}")},
+ "open"=>{let link=lien::target(&args.iter().map(String::as_str).collect::<Vec<_>>())?;if let lien::Link::Page(page)=link{o["kind"]=json!("open");o["page"]=json!(page)}else{o["kind"]=json!("link");o["link"]=json!(link.to_string())}format!("Ouvrir {link}")},
  "report"=>{if arg.is_empty()||arg.len()>9||arg.starts_with('0')||!arg.bytes().all(|c|c.is_ascii_digit()){return Err("Numéro de rapport attendu, de 1 à 999999999.".into())}o["kind"]=json!("report");o["arg"]=json!(arg);format!("Rapport {arg} à vérifier avant exécution.")},
  "list.convert"=>{let data=crate::liste::convert(&json!({"text":arg.replace(' ',"\n"),"dedupe":true,"detect":true}))?;let s=format!("{}\n{} noms · {} doublons · {} rejets", string(&data["value"]),data["count"],data["duplicates"],data["invalid"]);o["rows"]=string(&data["value"]).split('|').filter(|n|!n.is_empty()).map(|n|json!({"name":n})).collect();o["list"]=data;s},
  "config"=>{o=config()?;string(&o["text"]).to_owned()},
@@ -509,15 +510,26 @@ mod tests {
             "Postes"
         );
         assert_eq!(eval("report(24)").unwrap()["outputs"][0]["arg"], "24");
+        let link = &eval("open Poste PC-01").unwrap()["outputs"][0];
+        assert_eq!((&link["kind"], &link["link"]), (&json!("link"), &json!("poste PC-01")));
         assert_eq!(
             eval("list.convert(\"PC-01 PC-02 PC-01\")").unwrap()["outputs"][0]["list"]["count"],
             2
         )
     }
+    /// La même liste sert aux suites de la page et au contrôle du paquet Windows.
+    #[test]
+    fn published_list_is_the_registry() {
+        let published: Value =
+            serde_json::from_str(include_str!("../../Tests/commandes.json")).unwrap();
+        assert_eq!(eval("help").unwrap()["commands"], published);
+    }
     #[test]
     fn restrictions() {
         for x in [
             "open System",
+            "open restart PC-01",
+            "open poste \"PC-01; calc\"",
             "open(\"Postes\");whoami()",
             "report 0",
             "report 01",

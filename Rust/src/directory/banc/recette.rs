@@ -1,4 +1,4 @@
-//! Contrats natifs des onze scénarios de recette de `docs/ANNUAIRE.md`,
+//! Contrats natifs des scénarios de recette de `docs/ANNUAIRE.md`,
 //! joués sur le domaine fictif. Un fichier par scénario. Chaque essai part
 //! d’un domaine neuf, passe par le vrai contrôleur et relit l’annuaire
 //! directement, sans se fier au message affiché.
@@ -7,6 +7,7 @@ use serde_json::{json, Value};
 use std::time::Duration;
 
 mod appartenances;
+mod appel;
 mod attributs;
 mod controleurs;
 mod creation;
@@ -19,6 +20,7 @@ mod pannes;
 mod privileges;
 mod retrait;
 mod sauvegardes;
+mod verrouillages;
 mod voies;
 
 /// Constat indépendant de la console.

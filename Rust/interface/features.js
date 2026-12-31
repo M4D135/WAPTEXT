@@ -30,6 +30,11 @@
  const controls=[
   ['Interface','motion','Animations'],
   ['Interface','quick','Recherche rapide et Ctrl + K','#finder'],
+  // Ctrl + K cherche des comptes et des groupes même sans la prise d’appel. Rust suit la même règle.
+  ['Interface','quickAccounts','Comptes et groupes de l’annuaire dans Ctrl + K'],
+  ['Interface','quickVerbs','Verbes et gestes dans Ctrl + K'],
+  ['Interface','quickRecent','Postes ouverts et recherches récentes dans Ctrl + K'],
+  ['Interface','links','Liens vers un poste, une recherche ou une fiche','[data-command=link],#Annuaire .ad-link','Link'],
   ['Interface','recent','Vues récentes et retour','#navBack'],
   ['Interface','theme','Choix du thème','#wxTheme'],
   ['Interface','comfort','Confort de lecture, densité, taille et contraste','#wxComfort'],
@@ -343,6 +348,7 @@
     if([...marked].some(b=>b.dataset.op===op&&b.dataset.key===params.form?.key))return deny()
    }
   }
+  if(action==='DirectoryAccount'&&(!can('Annuaire')||!can('Appel')&&(op!=='find'||!can('quickAccounts'))||op==='lockouts'&&!can('lockouts')))return deny();
   const key=op?commands.get(action+'.'+op):commands.get(action);
   if(!can(key))return deny();
   for(const [id,names] of Object.entries(nativePages))if(!can(id)&&names.split(' ').includes(action))return deny();
@@ -353,7 +359,16 @@
   }
   return true
  }
- window.wxFeatures={can,allow,deny,get size(){return features.size}};
+ // Ctrl + K trouve un réglage par son nom et ouvre la liste dessus.
+ function open(key){
+  show('Reglages');
+  if(!features.has(key))return;
+  panel.open=true;build();filter.value=features.get(key).label;filter.oninput();
+  // La page lit ses réglages en s’ouvrant : le curseur se pose quand elle répond de nouveau.
+  const n=items.get(key),aim=()=>{if(page!=='Reglages')return;if(locked()||n.closest('[inert]'))setTimeout(aim,50);else{n.scrollIntoView({block:'center'});n.focus({preventScroll:true})}};queueMicrotask(aim)
+ }
+ const known=()=>Array.from(features,([key,f])=>({key,label:f.label,section:f.section}));
+ window.wxFeatures={can,allow,deny,open,list:known,get size(){return features.size}};
  window.addEventListener('wxPrefs',e=>{if(Object.hasOwn(e.detail||{},'disabled'))apply(e.detail.disabled)});
  document.head.append(el('style','',`
  #wxFeatures{display:block;padding:13px 17px}

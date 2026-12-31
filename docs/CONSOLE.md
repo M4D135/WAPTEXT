@@ -386,13 +386,15 @@ Elle suit le filtre de la carte et l’écrit dans le périmètre. Elle ne conti
 
 | Partout | Effet |
 | --- | --- |
-| Ctrl + K | Rechercher un poste ou un outil |
+| Ctrl + K | Rechercher une personne, un poste ou un outil, ou [agir directement](PRISE-D-APPEL.md#ctrl--k) |
+| Tab dans Ctrl + K | Voir les gestes du résultat. Échap revient aux résultats. |
 | F12 | Ouvrir la Console, puis revenir |
 | Ctrl + P | Aperçu avant impression |
 | Alt + flèche gauche | Écran précédent |
 | Ctrl + Maj + M | Masquer l’écran |
 | Échap | Fermer la fenêtre ou le menu |
 | Flèches, Début, Fin | Changer d’onglet en haut de l’écran (Renommage, Maintenance…) |
+| Alt + ↑, Alt + ↓ | Poste voisin, dans la [vue du poste](FICHE-DU-POSTE.md) |
 
 ### Au clavier et avec un lecteur d’écran
 

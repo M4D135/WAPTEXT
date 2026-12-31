@@ -5,7 +5,7 @@
  const {date,number,state}=window.wxFormat;
  const can=key=>window.wxFeatures?.can(key)!==false;
  // Écrans liés à un poste, à une sélection ou à un compte : la vue précédente reste retenue.
- const BOUND=new Set('Accueil Inventaire Ping Partage Reboot Service Cache Journaux Renommer Ou Laps Interventions Lots deploiement wads acl Compte'.split(' '));
+ const BOUND=new Set('Accueil Appel Remplacement Inventaire Ping Partage Reboot Service Cache Journaux Renommer Ou Laps Interventions Lots deploiement wads acl Compte'.split(' '));
  // Le Tableau de bord et la Supervision partagent les mêmes filtres.
  const shared={
   view(){
@@ -77,7 +77,7 @@
   left=page;look(page);sent=seen;ready=true;
   const {view,stamp,error}=data.resume;
   // Une fenêtre lancée pour un poste a déjà son travail.
-  if(data.target)return;
+  if(data.target||data.link)return;
   if(error){
    head.textContent='La dernière vue gardée sur ce PC ne s’ouvre pas.';brief.textContent=error;
    open.hidden=true;refuse.lastElementChild.textContent='Effacer'

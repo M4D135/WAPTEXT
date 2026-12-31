@@ -75,7 +75,8 @@ fn demo_direct_and_stdin() {
 fn fail_closed() {
     for (args, code) in [
         (vec!["hosts.count"], 4),
-        (vec!["open", "Postes"], 4),
+        // Seule, la commande « open » ouvrirait la fenêtre sous Windows.
+        (vec!["--eval", "version(); open(\"Postes\");"], 4),
         (vec!["--demo", "--sso"], 2),
         (vec!["--eval", "version(); bad("], 2),
         (vec!["--eval", "version(); unknown(\"PRIVATE_MARKER\");"], 4),

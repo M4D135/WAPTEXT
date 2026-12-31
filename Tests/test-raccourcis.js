@@ -55,6 +55,21 @@ const combo=key=>key.replace('Page ','Page').split(' ').map(k=>NAMES[k]||(k.leng
     await press('↑');await press('↑');assert.equal(await at(),'quickInput');await press('Échap')
    }],
    quickOpen:['Parc',['Entrée'],async()=>{await press('Ctrl K');await p.keyboard.type('requetes');await press('Entrée');assert.equal(await t.on(),'Requetes')}],
+   quickTab:['Parc',['Tab'],async()=>{await press('Ctrl K');await p.keyboard.type('pc-lab-0003');await press('Tab');assert.match(await t.text('#quickCount'),/gestes?$/);await p.click('#closeSearch')}],
+   quickBack:['Parc',['Échap'],async()=>{
+    await press('Ctrl K');await p.keyboard.type('pc-lab-0003');await press('Tab');await press('Échap');
+    assert(await p.locator('#searchBox').isVisible());assert.doesNotMatch(await t.text('#quickCount'),/gestes?$/);assert.equal(await at(),'quickInput');await p.click('#closeSearch')
+   }],
+   hostWalk:['Accueil',['Alt ↑','Alt ↓'],async()=>{
+    await eval_(()=>wxSource.open(wxSource.current().hosts[4]));await until(()=>!wxBusy());const name=()=>p.inputValue('#target'),first=await name();
+    await press('Alt ↓');const next=await name();assert.notEqual(next,first);await press('Alt ↑');assert.equal(await name(),first)
+   }],
+   hostTabs:['Accueil',['←','→','Début','Fin'],async()=>{
+    await eval_(()=>wxSource.open(wxSource.current().hosts[4]));await until(()=>!wxBusy());
+    const tabs='#hostCard [role=tab]';await p.locator(tabs).first().focus();
+    for(const [key,want] of [['→',1],['←',0],['Fin',await count(tabs)-1],['Début',0]]){await press(key);assert.equal(await rank(tabs),want,key)}
+   }],
+   callFind:['Appel',['Entrée'],async()=>{const n=(await t.calls('DirectoryAccount')).length;await p.locator('#Appel input[type=search]').fill('camille');await press('Entrée');await until(n=>natif.calls.filter(q=>q.action==='DirectoryAccount').length>n,n)}],
    navMove:['Parc',['↑','↓','Début','Fin'],async()=>{await p.focus('#nav button');await walk('#nav button')}],
    navFold:['Parc',['←','→'],async()=>{
     const group=p.locator('#nav .wx-disclosure[aria-expanded=false]').first(),n=await group.elementHandle();
@@ -207,7 +222,7 @@ const combo=key=>key.replace('Page ','Page').split(' ').map(k=>NAMES[k]||(k.leng
    await press('Échap');assert(!await p.locator('#wxKeys').isVisible());assert.equal(await at(),'title',view)
   }
   assert.deepEqual([...seen.keys()].sort(),Object.keys(plays).sort(),'Un essai ne correspond plus à une ligne affichée');
-  assert.equal(seen.get('quick').size,views.length);assert.deepEqual([...seen.get('modes')],['Service','Cache','Journaux','Interventions','Renommer','Ou']);
+  assert.equal(seen.get('quick').size,views.length);assert.deepEqual([...seen.get('modes')],['Service','Cache','Journaux','Interventions','Renommer','Ou']);assert.deepEqual([...seen.get('hostTabs')],['Accueil','Inventaire']);
   assert.deepEqual([...seen.get('treeMove')],['Annuaire']);
 
   // Toutes les lignes sont rejouées avant de conclure : une panne n’en cache pas une autre.
