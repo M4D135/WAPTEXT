@@ -50,8 +50,9 @@ const suites={
   assert.equal(await t.row('note'),'Aucune');assert.match(await t.text('#soSaid'),/3 données inconnues · Inventaire · Aucun relevé disponible/);await t.shot('dossier-inconnu');
   // Une réponse d’un poste quitté ne remplit pas le dossier d’un autre.
   await t.click('#soStock');await page.keyboard.press('Escape');assert.equal(await t.gesture(3),'');
-  await t.waiting('inventory');await page.evaluate(()=>{const i=natif.waiting.findIndex(q=>q.op==='inventory');const q=natif.waiting.splice(i,1)[0];natif.reply(q,{uuid:q.arg,tree:{host_info:{serial_nr:'SN-AUTRE'},wapt:{}}})});await page.clock.runFor(50);
-  assert.equal(await t.text('#soTitle'),'Dossier de sortie · PC-LAB-0003');assert.match(await t.row('serial'),/^Inconnu/);
+  await page.waitForFunction(()=>natif.waiting.filter(q=>q.op==='inventory').length===2);
+  await page.evaluate(()=>{const late=n=>natif.waiting.find(q=>q.op==='inventory'&&q.arg.endsWith(n)),say=(q,serial)=>natif.reply(q,{uuid:q.arg,tree:{host_info:{serial_nr:serial},wapt:{}}});say(late('3'),'SN-0003');say(late('2'),'SN-AUTRE')});await page.clock.runFor(50);
+  assert.equal(await t.text('#soTitle'),'Dossier de sortie · PC-LAB-0003');assert.equal(await t.row('serial'),'SN-0003');assert.doesNotMatch(await t.text('#soSaid'),/autre fiche|en cours/);
   await page.keyboard.press('Escape');assert.match(await t.gesture(5),/UUID à vérifier/);assert.equal(await page.evaluate(()=>wxDossier.open(wxSource.current().hosts[4])),false);
   // Masqué, le compte ne sort ni à l’écran ni dans le fichier. Coupée, la fonction disparaît.
   await page.evaluate(()=>show('Postes'));await t.click('#machineMask');assert.equal(await t.gesture(1),'');assert.match(await t.row('user'),/^Masqué/);
