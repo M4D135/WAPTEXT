@@ -179,14 +179,25 @@ fn l_attente_vient_du_serveur_et_reste_bornee() {
 #[test]
 fn chaque_fil_garde_ses_propres_refus() {
     let server = Recette::new(vec![reply(429, "Retry-After: 9\r\n", "")]);
+    let task = json!({"server":server.origin,"user":"pilote","password":"essai-fictif"});
+    let profile = format!("wapt_server={}\n\0{}", server.origin, server.pem);
+    let (refused, seen) = std::sync::mpsc::channel();
+    let (read, turn) = std::sync::mpsc::channel::<()>();
     cause::forget();
-    let (origin, pem) = (server.origin.clone(), server.pem.clone());
-    std::thread::spawn(move || {
-        assert_eq!(reach(&origin, pem.as_bytes()).unwrap()["retryAfter"], 9)
-    })
-    .join()
-    .unwrap();
-    assert_eq!(cause::opening("", false), Cause::default());
+    let other = std::thread::spawn(move || {
+        cause::forget();
+        let error = Client::login(&task, profile.as_bytes()).err().unwrap();
+        refused.send(()).unwrap();
+        turn.recv().unwrap();
+        cause::opening(&error, false)
+    });
+    seen.recv().unwrap();
+    // L’autre fil n’a pas encore lu son refus. Ce fil ne le reprend pas pour lui.
+    let here = cause::opening("", false);
+    read.send(()).unwrap();
+    let there = other.join().unwrap();
+    assert_eq!(here, Cause::default());
+    assert_eq!((there.code, there.wait), ("limited", Some(9)));
     server.requests();
 }
 
