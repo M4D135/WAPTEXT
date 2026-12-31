@@ -231,9 +231,9 @@
   const list=any?book.rows:[],now=JSON.stringify([day(),list.map(r=>[r,nameOf(r),!!hostOf(r)])]);
   if(now===drawn){table.refresh();totals()}
   else{
-   const held=table.root.contains(document.activeElement)&&table.active&&keyOf(table.active),top=table.holder.scrollTop;
+   const held=table.root.contains(window.wxFicheResume.focused())&&table.active&&keyOf(table.active),at=held?table.view.indexOf(table.active):-1,top=table.holder.scrollTop;
    drawn=now;table.setData(list);filter();table.holder.scrollTop=top;
-   if(held&&rowOf(held))table.focus(rowOf(held))
+   if(held)back(held,at)
   }
   quiet()
  }

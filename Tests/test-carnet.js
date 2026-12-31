@@ -156,6 +156,8 @@ const suites={
   await page.locator('#ntListTable tbody tr').first().focus();for(let i=0;i<31;i++)await page.keyboard.press('ArrowDown');
   const before=await at();assert.equal(before[0],'30');assert(before[2]>100);
   await t.reread({});assert.deepEqual(await at(),before);
+  // Un poste renommé dans le parc redessine la liste. La ligne et le clavier restent.
+  await t.reread({3:{name:'PC-LAB-9999'}});assert.equal(await t.row('PC-LAB-9999').count(),1);assert.deepEqual((await at()).slice(0,2),before.slice(0,2));
   // Une note changée ailleurs redessine la liste sans perdre la ligne.
   const moved=rows.map((r,i)=>i?r:{...r,text:'Modifié ailleurs'});
   await go(page,'Traiter');await page.evaluate(n=>{const tr=document.querySelector('#ntListTable tr[data-index="'+n+'"]');tr.focus();tr.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true}))},29);

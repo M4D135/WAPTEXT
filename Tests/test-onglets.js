@@ -254,6 +254,10 @@ const suites={
   assert.deepEqual((await compared()).map(([k,v])=>[k,v.replace(/^\S\s*(?=[A-ZÀ-Ý])/,'')]),[['name','Identique'],['unit','Identique'],['system','Identique'],['active','Cohérent'],['changed','Pour information']]);
   assert.deepEqual(await t.rows(),[]);
 
+  // Un nouveau relevé redessine la fiche. Le clavier reste sur le même bouton.
+  await t.open(1);await page.locator('#fcComplete').focus();await page.evaluate(()=>wxSource.hosts(()=>{},true));
+  await t.answer('hosts',{ready:true,count:12,stamp:'31/12/2026 09:00:00'});await t.apply(12);assert.equal(await t.focused(),'fcComplete');
+
   // Une heure de plus que vingt-quatre : le contact n’est plus « vérifié ».
   await t.open(1);assert.equal((await check('contact'))[0],'info');assert.match((await check('contact'))[1],/À savoir Dernier contact · il y a 24 heures/);
 

@@ -64,14 +64,23 @@
  }
  // Une réponse redessine un bloc entier. Le clavier reste sur le même bouton, sinon sur la carte où il était.
  const named=n=>n.id||[n.closest('[data-check]')?.dataset.check,n.dataset.view,n.dataset.link,n.getAttribute('aria-label')||n.textContent].join('|');
+ // Un relevé fige la page le temps de s’afficher et le clavier quitte son bouton : celui-ci compte encore.
+ let left=null;
+ document.addEventListener('focusout',e=>{left=!e.relatedTarget&&$('main').inert?e.target:null});
+ document.addEventListener('focusin',()=>{left=null});
+ const focused=()=>left||document.activeElement;
  function hold(root,redraw){
-  const at=document.activeElement,held=at!==root&&root.contains(at)&&named(at),card=held&&at.closest('.card')?.id;
+  const at=focused(),frozen=at===left,held=at!==root&&root.contains(at)&&named(at),card=held&&at.closest('.card')?.id;
   redraw();
   if(!held||at.isConnected)return;
-  const near=[...root.querySelectorAll('button,input,[tabindex]')].find(n=>named(n)===held&&!n.disabled&&n.offsetParent)||[card&&$(card),root.querySelector('.card'),root].find(n=>n?.offsetParent);
-  if(!near)return;
-  if(near.tabIndex<0)near.tabIndex=-1;
-  near.focus({preventScroll:true})
+  const back=()=>{
+   if(document.activeElement!==document.body)return;
+   const near=[...root.querySelectorAll('button,input,[tabindex]')].find(n=>named(n)===held&&!n.disabled&&n.offsetParent)||[card&&$(card),root.querySelector('.card'),root].find(n=>n?.offsetParent);
+   if(!near)return;
+   if(near.tabIndex<0)near.tabIndex=-1;
+   near.focus({preventScroll:true})
+  };
+  if(frozen)queueMicrotask(back);else back()
  }
  const draw=()=>hold($('fcResume'),paint);
  function paint(){
@@ -138,7 +147,7 @@
   }
   table.append(thead,body);compared.replaceChildren(head,table,...(card.Partial?[el('small','','Lecture partielle de l’annuaire. Une valeur absente n’est pas une valeur vide.')]:[]))
  }
- window.wxFicheResume=Object.freeze({read,reference,hold});
+ window.wxFicheResume=Object.freeze({read,reference,hold,focused});
  window.addEventListener('wxFiche',()=>{if(page==='Accueil'||page==='Inventaire')draw()});
  window.addEventListener('wxPage',()=>{if(page==='Accueil')draw()});
  draw()
