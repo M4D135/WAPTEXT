@@ -900,6 +900,13 @@ pub fn save_pins(v: &Value, identity_value: &Value) -> Data {
     Ok(result)
 }
 
+/// Une version plus récente range d’autres vues à côté de ces filtres. Elles y restent.
+fn beside(old: Option<&str>, views: &Value) -> Value {
+    let read = old.and_then(|s| serde_json::from_str::<Value>(s).ok());
+    let mut kept = read.filter(Value::is_object).unwrap_or_else(|| json!({}));
+    kept["views"] = views.clone();
+    kept
+}
 pub fn save_views(v: &Value) -> Data {
     let views = view_list(&v["views"])?;
     if crate::master::portable_for_save()? {
@@ -915,7 +922,8 @@ pub fn save_views(v: &Value) -> Data {
         }));
     }
     let _guard = storage::lock(Entry::Views)?;
-    storage::write(Entry::Views, &json!({"views":views}).to_string())?;
+    let text = beside(storage::read(Entry::Views)?.as_deref(), &json!(views));
+    storage::write(Entry::Views, &text.to_string())?;
     Ok(json!({"views":views,"message":"Filtres enregistrés dans le profil Windows."}))
 }
 
@@ -1077,7 +1085,7 @@ pub(crate) fn replace_display(
         changes.push((0, checked["style"].to_string()))
     }
     if fresh["views"] != checked["views"] {
-        changes.push((1, json!({"views":checked["views"]}).to_string()))
+        changes.push((1, beside(Some(&old[1]), &checked["views"]).to_string()))
     }
     if fresh["pins"] != checked["pins"] {
         let pair = identity(owner.ok_or(INVALID_PROFILE)?)?;
@@ -1341,6 +1349,18 @@ pub(crate) fn memory_sites(data: &Value) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn des_vues_d_une_version_plus_recente_restent_a_cote_des_filtres() {
+        let old = json!({"views":[{"title":"A"}],"postes":[{"name":"Erreurs"}],"last":{"name":"Erreurs"}});
+        let next = beside(Some(&old.to_string()), &json!([]));
+        assert_eq!(next, json!({"views":[],"postes":old["postes"],"last":old["last"]}));
+        for unreadable in [None, Some(""), Some("["), Some("[1]")] {
+            assert_eq!(beside(unreadable, &json!([])), json!({"views":[]}));
+        }
+        // Les filtres se relisent sans tenir compte de ce qui les accompagne.
+        let text = json!({"views":[],"postes":[{"name":"Erreurs"}]}).to_string();
+        assert!(decode(Entry::Views, Some(text)).unwrap().is_empty());
+    }
     const SERVER: &str = "https://wapt.example.invalid:8443";
     const USER: &str = r"DOM\tech";
     const OWNER: (&str, &str) = (SERVER, USER);

@@ -43,7 +43,9 @@ La console ne se fige plus pendant une lecture et garde l’écran après une co
 - Icône de la barre des tâches, Ctrl Maj M, Narrateur, presse-papiers et échelles de 125 % et 150 %.
 - Trois lectures simultanées avec la même session sur un serveur WAPT de recette, en 2.6.1 puis en 2.7.
 
-**Revenir à la 3.5-24.** Désactiver d’abord la lecture seule et le délai de masquage. La 3.5-24 refuse un fichier portable qui contient ces deux réglages.
+**Revenir à la 3.5-24.** Reprendre la copie du fichier portable faite avant la mise à jour. Sans copie, désactiver d’abord la lecture seule et le délai de masquage, puis reprendre la palette standard. La 3.5-24 refuse un fichier portable qui contient ces réglages.
+
+**Revenir plus tard à la 3.5-25.** Elle ouvre un fichier écrit par une version plus récente. `prefs.rs OPTIONS` liste les options d’affichage connues : les autres restent dans le fichier, sans effet. Des tableaux de supervision numérotés 2 ou plus restent intacts et la page le dit. Une nouvelle option s’ajoute à cette liste, un nouveau champ de tableau impose `"version":2`. Les essais sont `une_option_plus_recente_reste_dans_le_fichier_sans_le_faire_refuser` et `supervision_portable_persiste_et_detecte_un_editeur_perime`.
 
 ## Vérifier la 3.5-24
 

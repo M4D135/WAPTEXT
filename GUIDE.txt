@@ -56,7 +56,7 @@ SE PROTÉGER D’UNE ERREUR
 • Le cadenas « Lecture seule », en haut, refuse toute écriture : envois, annuaire, services, droits et configuration partagée. Les lectures et les exports restent possibles. L’état est conservé à la réouverture. Ce n’est pas un droit d’accès : une confirmation simple suffit à le lever.
 • « Masquer », en bas à droite, ou Ctrl+Maj+M couvre l’écran. L’accès LAPS lu est oublié, une confirmation ouverte est annulée et un envoi déjà parti continue. Verrouillez la session avec Windows+L quand vous quittez votre poste.
 • Avant chaque envoi direct, WAPTEXT écrit un reçu dans le profil Windows. Après une coupure, « Recharger et relire » dit quels postes restent à vérifier. Rien ne repart tout seul.
-• Avant de revenir à la 3.5-24, désactivez la lecture seule et le délai de masquage. Voir docs/CONSOLE.md.
+• Avant de mettre à jour, gardez une copie de WAPTEXT-Master.json. Pour revenir à la 3.5-24, reprenez cette copie, ou désactivez la lecture seule et le délai de masquage et reprenez la palette standard. Voir docs/CONSOLE.md.
 
 APRÈS UNE COUPURE OU UNE SESSION EXPIRÉE
 
