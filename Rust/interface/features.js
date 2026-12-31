@@ -73,7 +73,7 @@
   ['Poste Windows','agentUsers','Relevé utilisateur WMI du serveur','#fcAgentUsers,[data-view=agentUsers]','Api.agentUsers'],
   ['Poste Windows','ticket','Synthèse du poste','#fcTabSynthese,#fcSynthese'],
   ['Poste Windows','restart','Ordre de redémarrage','#restart','Restart'],
-  ['Poste Windows','planRestart','Prévenir puis redémarrer','#planCard','PlanRestart'],
+  ['Poste Windows','planRestart','Prévenir puis redémarrer','#planCard','PlanRestart LastStart'],
   ['Poste Windows','services','Services Windows du poste','[data-suite=services]','Services'],
   ['Poste Windows','serviceChange','Démarrer, arrêter ou relancer un service Windows','#pn-services [data-write]','ChangeService'],
   ['Poste Windows','sessions','Sessions ouvertes','','Sessions'],

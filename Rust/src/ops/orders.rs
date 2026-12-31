@@ -155,12 +155,33 @@ mod tests {
         v["service"] = json!("waptservice");
         assert!(order(&v).unwrap().unwrap().question.contains("service WAPT"));
     }
+    /// Toutes les demandes de la carte, dont l’annulation, seule à rester permise.
+    fn every() -> impl Iterator<Item = &'static str> {
+        let more = ["Services", "ChangeService", "PrintJobs", "DropPrintJob", "Policies", "RefreshPolicies", "Crashes", "LastStart"];
+        DIRECT.into_iter().chain(series::ACTIONS).chain(more)
+    }
     #[test]
     fn chaque_geste_a_son_interrupteur() {
-        for action in DIRECT.iter().chain(&series::ACTIONS).chain(&["Services", "ChangeService", "PrintJobs", "DropPrintJob", "Policies", "RefreshPolicies", "Crashes", "LastStart"]) {
-            let free = *action == "CancelRestart";
+        for action in every() {
+            let free = action == "CancelRestart";
             assert_eq!(features(&json!({"action":action})).is_empty(), free, "{action}");
         }
         assert_eq!(features(&json!({"action":"SeriesRestart","service":"waptservice"})), ["series", "restartService"]);
+    }
+    /// Ce que la page sait couper, Rust le refuse aussi : chaque réglage retrouve ici ses demandes.
+    #[test]
+    fn la_page_et_rust_coupent_les_memes_gestes() {
+        let mut seen = std::collections::BTreeSet::new();
+        for line in include_str!("../../interface/features.js").lines().filter(|l| l.contains("'Poste Windows'") || l.contains("'Agent WAPT'")) {
+            let row: Vec<_> = line.trim().trim_start_matches("['").trim_end_matches("'],").split("','").collect();
+            for action in row.get(4).copied().unwrap_or("").split(' ') {
+                let keys = features(&json!({"action":action}));
+                assert!(keys.is_empty() || keys.contains(&row[1]), "{action} {}", row[1]);
+                seen.insert(action);
+            }
+        }
+        for action in every() {
+            assert_eq!(seen.contains(action), action != "CancelRestart", "{action}");
+        }
     }
 }
