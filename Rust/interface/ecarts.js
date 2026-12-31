@@ -12,7 +12,7 @@
   '.eg-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.eg-bar input{flex:1 1 200px;max-width:320px}.ad-gaps-view .eg-bar select{flex:0 0 auto;width:auto}.ad-gaps{scroll-margin-top:8px}.ad-gaps-view{display:grid;gap:10px;min-width:0}.ad-gaps-view>p{font-size:12.5px;overflow-wrap:anywhere}.ad-gaps-view .tw{--tw-height:max(240px,calc(100vh - 430px))}',
   // Un bouton de plus dans la barre de sélection : les noms s’effacent 44 px plus tôt et, au plus étroit,
   // les boutons se serrent. Elle garde une seule rangée.
-  '@container pctools (max-width:1600px){#machineDirectory span{display:none}}@container pctools (max-width:1444px){:is(#machineClear,#machineCompare,#machinePing,#machineSeries) span{display:none}}@container pctools (max-width:1044px){:is(#machinePesto,#machineWads) span{display:none}}@container pctools (max-width:884px){#machineWindows span{display:none}}@container pctools (max-width:884px){#machines .pc-tools>*{margin-inline-end:-4px}#machines .pc-tools>.pc-states{margin-inline-end:auto}}',
+  '@container pctools (max-width:1740px){#machineDirectory span{display:none}}@container pctools (max-width:1444px){:is(#machineClear,#machineCompare,#machinePing,#machineSeries) span{display:none}}@container pctools (max-width:1044px){:is(#machinePesto,#machineWads) span{display:none}}@container pctools (max-width:884px){#machineWindows span{display:none}}@container pctools (max-width:884px){#machines .pc-tools>*{margin-inline-end:-4px}#machines .pc-tools>.pc-states{margin-inline-end:auto}}',
   '.eg-act{display:flex;gap:10px}.ad-gaps-view .tw td button{min-height:20px;padding:0;border:0;font-size:12px}'
  ].join('\n')));
 
