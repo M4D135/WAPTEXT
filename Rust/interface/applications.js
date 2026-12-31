@@ -6,11 +6,11 @@
  if(!root)return;
  const clean=v=>String(v??'').trim(),fold=v=>clean(v).normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
  const can=key=>window.wxFeatures?.can(key)!==false,key=h=>window.wxUuid.key(h);
- const id=(name,n)=>{n.id='ap'+name;return n};
+ const id=(name,n)=>{n.id='lg'+name;return n};
  const box=(css,...nodes)=>{const n=el('div',css);n.append(...nodes);return n};
  const run=(text,im,fn,css='outline')=>{const b=button(text,im,css,()=>{if(!locked())fn()});b.type='button';return b};
  const field=(name,node)=>{const n=el('label','field');n.append(el('span','',name),node);return n};
- const said=name=>{const n=id(name,el('p','ap-note'));n.setAttribute('role','status');return n};
+ const said=name=>{const n=id(name,el('p','lg-note'));n.setAttribute('role','status');return n};
  const LOT=20,MOST=1000;
  const AUDITS=/*audits*/[
   {id:'secureBoot',title:'Démarrage sécurisé · repères de l’inventaire',note:'Aucune clé confirmée ne donne encore l’état du démarrage sécurisé ni celui des certificats de 2011. Ces repères de l’inventaire aident à trier les modèles et les BIOS anciens, sans rien prouver. Si un paquet d’audit écrit cet état sur vos postes, le choix « Clés présentes » montre sa clé.'},
@@ -19,16 +19,16 @@
   {id:'keys',title:'Clés présentes, sans leur valeur',note:'Montre quelles sections et quelles clés les postes ont envoyées. Aucune valeur n’est lue.'}
  ]/*audits*/;
  document.head.append(el('style','',[
- '#Applications .card{gap:12px;min-width:0}#Applications .between,.ap-bar{flex-wrap:wrap}.ap-bar{display:flex;gap:8px;align-items:center}.ap-bar input[type=search]{flex:1 1 220px;min-width:0;width:auto}.ap-bar select{width:auto;max-width:100%;flex:0 1 auto}.ap-bar button,.ap-cell button{min-height:31px;padding:6px 11px;font-size:12.5px}',
- '.ap-pane{display:flex;flex-direction:column;gap:11px;min-width:0}.ap-pane[hidden]{display:none}.ap-note{font-size:12.5px;line-height:1.5;margin:0;overflow-wrap:anywhere}.ap-note:empty{display:none}.ap-note.warn{color:var(--wx-warn,#85540a)}.ap-note.bad{color:var(--danger)}.ap-pane h3{font-size:15px;margin:4px 0 0;overflow-wrap:anywhere}',
- '.ap-pane .tw-holder{max-height:var(--ap-height,42vh)}.ap-cell{display:flex;gap:6px;align-items:center}.ap-cell button{min-height:24px;padding:2px 8px;font-size:12px}.ap-fleet{flex:1 1 100%;display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;font-size:12px;color:var(--secondary)}.ap-fleet button{min-height:26px;padding:3px 9px;font-size:12px}',
- '#apRule{width:min(620px,calc(100vw - 20px));max-height:calc(100vh - 26px);overflow:auto}#apRule .dialog-content{padding:18px 22px;gap:12px}#apRule .ap-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr));gap:12px}#apRule select[multiple]{height:112px;padding:4px}#apRule .actions{margin-left:auto}'
+ '#Applications .card{gap:12px;min-width:0}#Applications .between,.lg-bar{flex-wrap:wrap}.lg-bar{display:flex;gap:8px;align-items:center}.lg-bar input[type=search]{flex:1 1 220px;min-width:0;width:auto}.lg-bar select{width:auto;max-width:100%;flex:0 1 auto}.lg-bar button,.lg-cell button{min-height:31px;padding:6px 11px;font-size:12.5px}',
+ '.lg-pane{display:flex;flex-direction:column;gap:11px;min-width:0}.lg-pane[hidden]{display:none}.lg-note{font-size:12.5px;line-height:1.5;margin:0;overflow-wrap:anywhere}.lg-note:empty{display:none}.lg-note.warn{color:var(--wx-warn,#85540a)}.lg-note.bad{color:var(--danger)}.lg-pane h3{font-size:15px;margin:4px 0 0;overflow-wrap:anywhere}',
+ '.lg-pane .tw-holder{max-height:var(--lg-height,42vh)}.lg-cell{display:flex;gap:6px;align-items:center}.lg-cell button{min-height:24px;padding:2px 8px;font-size:12px}.lg-fleet{flex:1 1 100%;display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;font-size:12px;color:var(--secondary)}.lg-fleet button{min-height:26px;padding:3px 9px;font-size:12px}',
+ '#lgRule{width:min(620px,calc(100vw - 20px));max-height:calc(100vh - 26px);overflow:auto}#lgRule .dialog-content{padding:18px 22px;gap:12px}#lgRule .lg-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr));gap:12px}#lgRule select[multiple]{height:112px;padding:4px}#lgRule .actions{margin-left:auto}'
  ].join('\n')));
 
  // --- Lectures. Une à la fois. Un résultat gardé suit le relevé affiché, par UUID.
  let snapshot=null,hosts=[],unsafe=[],by=new Map(),going=null,received=null,session=0;
  const buttons=[],notes={};
- function tell(name,text='',tone=''){const n=notes[name];n.textContent=text;n.className='ap-note'+(tone?' '+tone:'')}
+ function tell(name,text='',tone=''){const n=notes[name];n.textContent=text;n.className='lg-note'+(tone?' '+tone:'')}
  const stopping=()=>going?.stop===true;
  function busy(){
   for(const [go,halt,why] of buttons){
@@ -57,7 +57,7 @@
  async function work(owner,name,fn){
   if(going||!snapshot)return;
   const job=going={owner,stop:false,context:null};busy();
-  try{await fn()}catch(e){tell(name,e.message,e.halted?'warn':'bad')}
+  try{await fn()}catch(e){if(going===job)tell(name,e.message,e.halted?'warn':'bad')}
   finally{if(going===job)going=null;busy()}
  }
  function stop(){if(!going)return;going.stop=true;if(going.context?.rid)window.wxReads.stop(going.context.rid);busy()}
@@ -83,9 +83,9 @@
   return got===true
  }
  const store=grid=>()=>send('ExportTable',grid.matrix());
- const table=(name,o)=>window.wxTableau.create({id:'ap.'+name,size:0,...o});
+ const table=(name,o)=>window.wxTableau.create({id:'lg.'+name,size:0,...o});
  const link=(list,text,label)=>{const b=run(text,'',()=>reveal(list,label),'outline');b.disabled=!list.length;b.title='Ouvrir dans Postes. Aucun poste n’est coché.';if(!list.length)b.dataset.why='Aucun poste dans ce cas.';return b};
- const act=(min,make)=>({key:'act',title:'Action',tool:true,min,value:()=>'',cell:(r,td)=>td.append(box('ap-cell',make(r)))});
+ const act=(min,make)=>({key:'act',title:'Action',tool:true,min,value:()=>'',cell:(r,td)=>td.append(box('lg-cell',make(r)))});
 
  // --- 1. Un logiciel
  const find=id('Software',el('input'));find.type='search';find.maxLength=200;find.placeholder='Nom du logiciel…';find.setAttribute('aria-label','Nom du logiciel');
@@ -100,7 +100,7 @@
  const versionsGrid=table('versions',{label:'Versions installées',sort:{key:'count',order:-1},empty:()=>'Aucune version lisible.',columns:[
   {key:'version',title:'Version',value:r=>r.version,pinned:true},{key:'count',title:'Postes',type:'number',value:r=>r.hosts.length},{key:'state',title:'Par rapport à la plus récente',value:r=>r.state},
   act(150,r=>link(r.hosts,'Ouvrir dans Postes',r.name+' · '+r.version))]});
- const softTitle=el('h3'),softActs=id('SoftwareActions',box('ap-bar')),detail=id('SoftwareDetail',box('ap-pane',softTitle,softActs,versionsGrid.root)),groupsBox=box('ap-pane',groupsGrid.root);
+ const softTitle=el('h3'),softActs=id('SoftwareActions',box('lg-bar')),detail=id('SoftwareDetail',box('lg-pane',softTitle,softActs,versionsGrid.root)),groupsBox=box('lg-pane',groupsGrid.root);
  const softExport=id('SoftwareExport',run('Exporter les versions','download',store(versionsGrid)));
  // Regroupe, compte et trie. Sert à la page, à la fiche d’un poste et à la liste des attendus.
  function read(data){
@@ -130,7 +130,7 @@
   const {group:{name},s}=r,cut=seen.data.truncated===true||!received?.software;
   softTitle.textContent=name;
   const all=[...new Set([...s.versions.flatMap(v=>v.hosts),...s.unknown])],prepare=link(s.behind,'Préparer un lot · '+number(s.behind.length)+' en retard',name+' · en retard');
-  prepare.id='apPrepare';prepare.title='Ouvre dans Postes les postes en retard. Rien n’est coché ni envoyé.';
+  prepare.id='lgPrepare';prepare.title='Ouvre dans Postes les postes en retard. Rien n’est coché ni envoyé.';
   softActs.replaceChildren(link(all,'Ouvrir dans Postes · '+number(all.length),name),prepare,link(s.unknown,'Version inconnue · '+number(s.unknown.length),name+' · version inconnue'),
    ...(cut?[]:[link(s.missing,'Sans ce logiciel · '+number(s.missing.length),'Sans '+name)]),link([...s.unread,...unsafe],'Inconnu · '+number(s.unread.length+unsafe.length),name+' · inconnu'),
    ...(can('softwareRules')?[id('ToRule',run('Ajouter à la liste…','',()=>edit(null,{software:name})))]:[]),softExport);
@@ -141,7 +141,7 @@
  // Dans la fiche d’un poste, à la demande, sous le logiciel choisi.
  function bind(line,item){
   const name=clean(item.normalized)||clean(item.name);if(!name)return;
-  const out=el('div','ap-fleet'),b=run('Dans le parc','fleet',ready,'link');b.dataset.ap='software';b.title='Compter les versions de ce logiciel dans tout le parc';
+  const out=el('div','lg-fleet'),b=run('Dans le parc','fleet',ready,'link');b.dataset.lg='software';b.title='Compter les versions de ce logiciel dans tout le parc';
   line.append(b);
   async function ready(){
    if(!can('Applications')||!can('fleetSoftware'))return window.wxFeatures.deny();
@@ -177,7 +177,7 @@
   {key:'host',title:'Poste',value:r=>r.host.name,pinned:true},{key:'site',title:'Site',value:r=>r.host.site||'–'},{key:'rule',title:'Règle',value:r=>r.rule.name},{key:'software',title:'Logiciel',value:r=>r.rule.software},
   {key:'reason',title:'Écart',value:r=>REASONS[r.reason]},{key:'version',title:'Version vue',value:r=>r.version||'–'}]});
  const gapOpen=id('GapOpen',run('Ouvrir dans Postes','monitor',()=>reveal([...new Set(gapRows().map(r=>r.host))],'Logiciels · '+(gapRule.value||'écarts')))),gapExport=id('GapExport',run('Exporter les écarts','download',store(gapsGrid)));
- const gapsBox=id('Gaps',box('ap-pane',el('h3','','Écarts'),box('ap-bar',gapRule,gapReason,gapOpen,gapExport),gapsGrid.root));
+ const gapsBox=id('Gaps',box('lg-pane',el('h3','','Écarts'),box('lg-bar',gapRule,gapReason,gapOpen,gapExport),gapsGrid.root));
  const gapRows=()=>(compared?.rows||[]).filter(r=>(!gapRule.value||r.rule.name===gapRule.value)&&(!gapReason.value||r.reason===gapReason.value));
  gapRule.onchange=gapReason.onchange=()=>drawGaps();
  function drawGaps(){const rows=gapRows();gapsGrid.setData(rows);gapOpen.disabled=gapExport.disabled=!rows.length}
@@ -234,7 +234,7 @@
  const groupHint=el('small');let editing=null;
  const saveRule=id('RuleSave',run('Enregistrer','ok',submit,'gradient'));
  const removeRule=id('RuleRemove',run('Retirer cette règle','trash',()=>drop(editing)));
- dialog.append(box('dialog-content stack',heading,box('ap-two',field('Nom de la règle',fName),field('Type',fKind),field('Logiciel',fSoft),field('Version minimale',fMin),field('Sites, aucun choix : tous',fSites),field('Groupes WAPT, aucun choix : tous',fGroups)),groupHint,error,
+ dialog.append(box('dialog-content stack',heading,box('lg-two',field('Nom de la règle',fName),field('Type',fKind),field('Logiciel',fSoft),field('Version minimale',fMin),field('Sites, aucun choix : tous',fSites),field('Groupes WAPT, aucun choix : tous',fGroups)),groupHint,error,
  box('between',removeRule,box('actions',id('RuleCancel',run('Annuler','',()=>dialog.close())),saveRule))));document.body.append(dialog);
  function edit(rule,given={}){
   if(!can('softwareRules'))return window.wxFeatures.deny();
@@ -272,7 +272,7 @@
   {key:'product',title:'Produit',value:r=>r.product||'–'},{key:'severity',title:'Gravité',value:r=>r.severity||'–'},act(126,r=>run('Lire les postes','',()=>readUpdate(r.kb)))]});
  const patchGrid=table('patch',{label:'Postes et correctif',sort:{key:'host',order:1},empty:()=>'Aucun poste.',columns:[{key:'host',title:'Poste',value:r=>r.host.name,pinned:true},{key:'site',title:'Site',value:r=>r.host.site||'–'},{key:'state',title:'État',value:r=>r.state},
   {key:'date',title:'Installé le',value:r=>r.date||null,text:r=>r.date?date(r.date,{relative:false}):'–'},{key:'scan',title:'Analyse du poste',value:r=>r.scan||null,text:r=>r.scan?date(r.scan,{relative:false}):'–'}]});
- const kbBox=box('ap-pane',kbGrid.root),patchTitle=el('h3'),patchActs=id('UpdateActions',box('ap-bar')),patchBox=id('UpdateDetail',box('ap-pane',patchTitle,patchActs,patchGrid.root)),patchExport=id('UpdateExport',run('Exporter les postes','download',store(patchGrid)));
+ const kbBox=box('lg-pane',kbGrid.root),patchTitle=el('h3'),patchActs=id('UpdateActions',box('lg-bar')),patchBox=id('UpdateDetail',box('lg-pane',patchTitle,patchActs,patchGrid.root)),patchExport=id('UpdateExport',run('Exporter les postes','download',store(patchGrid)));
  function searchUpdate(text){
   const wanted=clean(text);kbFind.value=wanted;
   if(!wanted){tell('updates','Tapez un numéro de correctif ou des mots de son titre.','warn');return Promise.resolve()}
@@ -304,11 +304,11 @@
  // --- 4. Des valeurs d’audit pour la sélection visible de Postes
  const preset=id('Audit',el('select')),auditGo=id('AuditRead',run('Lire la sélection','play',()=>readAudit(),'gradient')),halt4=id('AuditStop',run('Arrêter','stop',stop));halt4.hidden=true;preset.setAttribute('aria-label','Valeurs à lire');
  for(const a of AUDITS)preset.add(new Option(a.title,a.id));
- const auditAbout=el('p','ap-note'),auditOpen=id('AuditOpen',run('Ouvrir dans Postes','monitor',()=>reveal([...new Set(auditRows().map(r=>r.host))],'Valeurs d’audit')));notes.audit=said('AuditNote');
+ const auditAbout=el('p','lg-note'),auditOpen=id('AuditOpen',run('Ouvrir dans Postes','monitor',()=>reveal([...new Set(auditRows().map(r=>r.host))],'Valeurs d’audit')));notes.audit=said('AuditNote');
  let audit=null;
  const auditGrid=table('audit',{label:'Valeurs d’audit',sort:{key:'host',order:1},empty:()=>'Aucune valeur lue.',columns:[{key:'host',title:'Poste',value:r=>r.host.name,pinned:true},{key:'site',title:'Site',value:r=>r.host.site||'–',hidden:true},{key:'key',title:'Clé',value:r=>r.key},
   {key:'value',title:'Valeur reconnue',value:r=>r.value||null,text:r=>r.value?/^\d{4}-\d\d-\d\d$/.test(r.value)?date(r.value,{relative:false}):r.value:'–'},{key:'date',title:'Relevé',value:r=>r.date||null,text:r=>r.date?date(r.date,{relative:false}):'–'}]});
- const auditExport=id('AuditExport',run('Exporter les valeurs','download',store(auditGrid))),auditBox=box('ap-pane',box('ap-bar',auditOpen,auditExport),auditGrid.root);
+ const auditExport=id('AuditExport',run('Exporter les valeurs','download',store(auditGrid))),auditBox=box('lg-pane',box('lg-bar',auditOpen,auditExport),auditGrid.root);
  const targets=()=>arr(window.wxPostes?.selected()).map(h=>by.get(key(h))).filter(h=>h);
  function auditRows(){
   return (audit?.rows||[]).flatMap(r=>{
@@ -346,17 +346,17 @@
 
  // --- Page
  const PANES={
-  software:['Logiciels',['fleetSoftware'],box('ap-pane',box('ap-bar',find,go,halt),notes.software,groupsBox,detail)],
-  rules:['Attendus et interdits',['fleetSoftware','softwareRules'],box('ap-pane',box('ap-bar',compare,halt2,add),notes.rules,rulesGrid.root,gapsBox)],
-  updates:['Correctifs Windows',['fleetUpdate'],box('ap-pane',box('ap-bar',kbFind,kbGo,halt3),notes.updates,kbBox,patchBox)],
-  audit:['Valeurs d’audit',['fleetAudit'],box('ap-pane',box('ap-bar',preset,auditGo,halt4),auditAbout,notes.audit,auditBox)]
+  software:['Logiciels',['fleetSoftware'],box('lg-pane',box('lg-bar',find,go,halt),notes.software,groupsBox,detail)],
+  rules:['Attendus et interdits',['fleetSoftware','softwareRules'],box('lg-pane',box('lg-bar',compare,halt2,add),notes.rules,rulesGrid.root,gapsBox)],
+  updates:['Correctifs Windows',['fleetUpdate'],box('lg-pane',box('lg-bar',kbFind,kbGo,halt3),notes.updates,kbBox,patchBox)],
+  audit:['Valeurs d’audit',['fleetAudit'],box('lg-pane',box('lg-bar',preset,auditGo,halt4),auditAbout,notes.audit,auditBox)]
  };
  let tab='software';
  const tabs=box('segment'),desk=box('card',tabs),absent=box('card',window.wxVide.absent('Chargez le parc pour chercher un logiciel, un correctif ou une valeur d’audit.',window.wxVide.load(),window.wxVide.demo()));
  tabs.setAttribute('role','group');tabs.setAttribute('aria-label','Recherche dans le parc');
  const usable=name=>PANES[name][1].every(can);
  for(const [name,[title,,pane]] of Object.entries(PANES)){const b=run(title,'',()=>turn(name),'');b.dataset.tab=name;tabs.append(b);pane.dataset.pane=name;desk.append(pane)}
- const off=el('p','ap-note','Ces recherches sont désactivées dans Réglages, Fonctionnalités.');desk.append(off);
+ const off=el('p','lg-note','Ces recherches sont désactivées dans Réglages, Fonctionnalités.');desk.append(off);
  root.append(absent,desk);
  function turn(name){
   if(!usable(name))name=Object.keys(PANES).find(usable)||'';

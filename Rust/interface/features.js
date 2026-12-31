@@ -13,7 +13,7 @@
   Remplacement:'#rpBar,[data-command=replace]',Accueil:'#dash-open-one,[data-command=host]',Inventaire:'#hostInventory,[data-command=inventory]',
   Lots:'#machineBatches,#openLots,#cart-return,#cart-settings',deploiement:'#machineDeploy,#cart-check,#cart-prepare,#cart-more,#hrsDeploy,#sends-see',
   Annuaire:'#fcRead,#fcComputer,#fcCompare,#fcTabAnnuaire,#fcAnnuaire,[data-command=directory]',
-  Applications:'#machineFleetAudit,[data-ap=software]',Interventions:'#machinePesto,[data-view=prepareOne],[data-command=prepare]',Depot:'#native',Ping:'#machinePing'
+  Applications:'#machineFleetAudit,[data-lg=software]',Interventions:'#machinePesto,[data-view=prepareOne],[data-command=prepare]',Depot:'#native',Ping:'#machinePing'
  };
  const nativePages={
   Interventions:'Studio.prepareHost',Console:'Console',Ping:'Ping',Partage:'Share',Reboot:'Restart',
@@ -99,8 +99,8 @@
   ['Déploiement','tracking','File et journal des paquets','#trackFromHost,#fcFile,[data-command=tracking],.wx-track-link','Api.tracking Api.tasks'],
   ['Déploiement','repair','Dépannage de la file','[data-command=repair],.wx-repair-link','RepairHost'],
   ['Déploiement','imageWrite','Planifier ou annuler une réinstallation','#imaging-schedule,#imaging-cancel','Admin.ImagingPrepare Admin.ImagingConfirm'],
-  ['Analyse','fleetSoftware','Un logiciel dans tout le parc','[data-tab=software],[data-ap=software]','Api.fleetSoftware'],
-  ['Analyse','softwareRules','Logiciels attendus et interdits','[data-tab=rules],#apToRule'],
+  ['Analyse','fleetSoftware','Un logiciel dans tout le parc','[data-tab=software],[data-lg=software]','Api.fleetSoftware'],
+  ['Analyse','softwareRules','Logiciels attendus et interdits','[data-tab=rules],#lgToRule'],
   ['Analyse','fleetUpdate','Un correctif Windows dans tout le parc','[data-tab=updates]','Api.fleetUpdates Api.fleetUpdate'],
   ['Analyse','fleetAudit','Valeurs d’audit d’une sélection','[data-tab=audit],#machineFleetAudit','Api.fleetAudit'],
   ['Analyse','reports','Rapports WAPT et titres du serveur','[data-query-op=report],#widgetReportsLoad,#repSelect','Api.report Api.reports'],
