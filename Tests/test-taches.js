@@ -22,7 +22,9 @@ function bridge(){
   postMessage(v){
    const {action,op}=v;
    if(action==='Taskbar'){bar.push(structuredClone(v));if(window.refuse)throw Error('Icône absente');return}
-   const reply=(data={},ok=true,error='')=>remit({action,data,ok,error});
+   window.asked=v.rid;
+   // Rust recopie le numéro de la demande. Sans lui, l’issue d’une lecture de fond se perd.
+   const reply=(data={},ok=true,error='')=>remit({action,rid:v.rid,data,ok,error});
    const answer=data=>setTimeout(()=>reply(data),5);
    if(action==='Init')return answer({api:true,taskbar:!window.plain,page:'Postes',accounts:[],active:'',style:{theme:'light'},connection:{server,windowsUser:'demo'}});
    if(action==='SaveStyle')return answer({style:v.style});
@@ -60,7 +62,6 @@ function bridge(){
   // Une lecture courte met à jour le parc et passe inaperçue.
   const refresh=async more=>{await run(more=>{Object.assign(window,more);hold=false;wxSource.hosts(()=>{},true)},more||{});await free();return bar()};
   const off=async(...keys)=>{await run(keys=>window.dispatchEvent(new CustomEvent('wxPrefs',{detail:{disabled:keys}})),keys);await bar()};
-  const connect=async()=>{await run(()=>{wxSource.hosts(()=>{},true)});await page.click('#apiSubmit');await free()};
   const busy={state:'indeterminate'},none={state:'none'},part=value=>({state:'progress',value,total:100});
   const done=event=>({state:'done',event}),error=event=>({state:'error',event});
   await page.waitForFunction(()=>window.wxBusy&&!window.wxBusy());
@@ -77,13 +78,14 @@ function bridge(){
 
   // Échec, puis arrêt demandé par l’utilisateur : seul l’échec se signale.
   await begin(()=>{hold=true;wxSource.catalog(()=>{})});await wait(2500);await finish({error:'Délai dépassé.'},true);await free();
-  assert.deepEqual(await bar(),[error('read')]);
+  // L’icône a pu s’animer juste avant, selon l’ordre des tâches de la page.
+  assert.deepEqual((await bar()).filter(m=>m.event),[error('read')]);
   await begin(()=>{hold=true;wxSource.catalog(()=>{})});
   await run(()=>{window.wait(2500);remit({action:'Progress',data:{status:'Lecture de POSTE-1',canStop:true}});window.dispatchEvent(new Event('wxFeaturesChanged'))});
   assert.deepEqual(await bar(),[busy]);
-  await page.click('#stop');await free();await run(()=>{hold=false});
+  await page.click('#wxBar .bar-stop');await free();await run(()=>{hold=false});
   assert.deepEqual(await bar(),[none]);
-  await connect();await bar();
+  assert(await run(()=>!!wxSource.current()),'Arrêter une lecture ne ferme pas la session');
 
   // Lectures de fond : l’événement partagé porte la liste, la réponse le résultat.
   const reads=list=>run(list=>window.dispatchEvent(new CustomEvent('wxReads',{detail:list})),list);
@@ -111,7 +113,7 @@ function bridge(){
   assert.deepEqual(await bar(),[],'Lecture de service, jamais annoncée');
 
   // Envois. L’avancement part en pourcentage, sans le texte du suivi.
-  const step=(done,total=24)=>run(p=>remit({action:'Progress',data:{status:'Vérification de POSTE-'+p.done,stats:'demo',canStop:true,...p}}),{done,total});
+  const step=(done,total=24)=>run(p=>remit({action:'Progress',rid:asked,data:{status:'Vérification de POSTE-'+p.done,stats:'demo',canStop:true,...p}}),{done,total});
   const send=()=>begin(()=>{hold=true;wxAdmin.call('DeployConfirm',{token:'essai',answer:'essai'},()=>{},()=>{})});
   await send();await step(0);await step(1);assert.deepEqual(await bar(),[]);
   await wait(2500);await step(6);await step(6);await step(24);
@@ -164,7 +166,6 @@ function bridge(){
   assert.deepEqual(await bar(),[]);
   await auto();await finish({},false,'Serveur injoignable.');await free();
   assert.deepEqual(await bar(),[error('read')]);
-  await connect();await bar();
 
   // Chaque interrupteur ne retire que sa part.
   const long=async()=>{await begin(()=>{hold=true;wxSource.catalog(()=>{})});await wait(2500);

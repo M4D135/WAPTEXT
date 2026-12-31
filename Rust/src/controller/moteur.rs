@@ -393,8 +393,17 @@ impl<'a> Moteur<'a> {
     fn repondre(&mut self, rid: Option<u64>, texte: String) {
         self.fermee |= self.vue.send(numeroter(texte, rid)).is_err();
     }
+    /// Refus d’une demande de la file. Une écriture arrêtée ici n’a rien envoyé.
+    fn renvoyer(&mut self, rid: Option<u64>, v: &Value, message: &str, motif: &str) {
+        let effet = effects::writes(v).then_some(effects::Effect::None);
+        let texte = Self::refus(string(&v["action"]), message, motif);
+        self.repondre(rid, effects::stamp(texte, effet));
+    }
     /// Refus qui ne ferme rien : la page garde sa session et ce qu’elle affiche.
     fn refuser(&mut self, rid: Option<u64>, action: &str, message: &str, motif: &str) {
+        self.repondre(rid, Self::refus(action, message, motif));
+    }
+    fn refus(action: &str, message: &str, motif: &str) -> String {
         let mut r = json!({"action":action,"ok":false,"error":message});
         if action == "Api" {
             // Dans la page, une réponse « Api » en échec ferme la session affichée.
@@ -404,7 +413,7 @@ impl<'a> Moteur<'a> {
             let porteur = if action == "Api" { &mut r["data"] } else { &mut r };
             porteur[motif] = json!(true);
         }
-        self.repondre(rid, r.to_string());
+        r.to_string()
     }
     fn annoncer(&mut self, rid: Option<u64>, statut: &str, attente: bool) {
         let p = json!({"status":statut,"waiting":attente,"canStop":rid.is_some()});
@@ -451,9 +460,9 @@ impl<'a> Moteur<'a> {
         let urgente = urgente(&d.action);
         let passe = urgente || d.action == "Decision";
         if self.console.pending.is_some() && !passe && d.voie != Voie::Wapt {
-            self.refuser(rid, &d.action, CONFIRMATION, "");
+            self.renvoyer(rid, &d.v, CONFIRMATION, "");
         } else if self.file.len() >= FILE && !passe {
-            self.refuser(rid, &d.action, "Trop de demandes en attente. Patientez.", "");
+            self.renvoyer(rid, &d.v, "Trop de demandes en attente. Patientez.", "");
         } else if urgente {
             self.file.push_front(d);
         } else {
@@ -480,13 +489,13 @@ impl<'a> Moteur<'a> {
     fn arreter(&mut self) {
         let mut arretees = vec![];
         let arrets = self.arrets.clone();
-        self.file.retain(|d| {
-            let retiree = d.rid.is_some_and(|n| arrets.table().retirer(n));
-            if retiree {
-                arretees.push((d.rid, d.action.clone()));
-            }
-            !retiree
-        });
+        let (retirees, file) = std::mem::take(&mut self.file)
+            .into_iter()
+            .partition::<VecDeque<_>, _>(|d| d.rid.is_some_and(|n| arrets.table().retirer(n)));
+        self.file = file;
+        for d in retirees {
+            self.renvoyer(d.rid, &d.v, ARRET, "stopped");
+        }
         // Le serveur WAPT peut tarder à rendre une lecture arrêtée, et elle n’a
         // aucun résultat partiel. Les autres voies répondent à leur propre rythme.
         for c in &mut self.cours {
@@ -583,12 +592,12 @@ impl<'a> Moteur<'a> {
         // Une décision sans numéro répond à la demande qui a ouvert la question.
         let rid = d.rid.or(if decision { self.confirmation } else { None });
         if self.console.pending.is_some() && !decision && !urgente(&d.action) {
-            return self.refuser(rid, &d.action, CONFIRMATION, "");
+            return self.renvoyer(rid, &d.v, CONFIRMATION, "");
         }
         if !self.arrets.debut(rid) {
             if !decision {
                 self.arrets.fin();
-                return self.refuser(rid, &d.action, ARRET, "stopped");
+                return self.renvoyer(rid, &d.v, ARRET, "stopped");
             }
             // Un arrêt vaut refus de la question. Elle se ferme, rien ne part.
             d.v["approved"] = json!(false);

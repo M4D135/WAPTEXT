@@ -279,6 +279,7 @@
   ['#repairRead',PARC],
   ['#repairVerified,#repairRestart',b=>window.wxSource.isLocal()?REMOTE:b.id==='repairRestart'&&!$('repairVerified').disabled?'Cochez d’abord la case de vérification.':'Lisez d’abord la file et le service du poste.'],
   ['#repairDetach,#repairRestore','Choisissez d’abord une dépendance.'],
+  ['#Operations [data-op=journalErase]','Le journal est déjà vide.'],
   // Liste de noms et bilan Windows.
   ['#copyList,#copyLines,#saveList,#toFleet,#useList','Ajoutez d’abord des noms de postes.'],
   ['#listPostes',b=>/^Aucun/.test(b.title)?b.title:'Ajoutez d’abord des noms de postes.'],

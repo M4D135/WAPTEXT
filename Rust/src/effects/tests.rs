@@ -218,13 +218,13 @@ fn le_controleur_confirme_exactement_les_ecritures_decrites() {
         found.sort_unstable();
         found
     };
-    let mut account = ACCOUNT.to_vec();
-    account.sort_unstable();
-    let written = list(
-        "&& matches!(\n                string(&v[\"form\"][\"op\"]),",
-        "\n            )\n",
-    );
-    assert_eq!(written, account);
+    let sorted = |list: &[&'static str]| {
+        let mut list = list.to_vec();
+        list.sort_unstable();
+        list
+    };
+    assert_eq!(sorted(crate::voies::CONFIRMATIONS), sorted(ACCOUNT));
+    assert_eq!(CONTROLLER.matches("voies::CONFIRMATIONS.contains(").count(), 1);
     let mut host = HOST.to_vec();
     host.sort_unstable();
     let written = list(

@@ -441,8 +441,28 @@ const SCREENS: &[Screen] = &[
     ("Lieux", &["studio/locations.rs"], &[]),
     ("Terrain", &["studio/terrain.rs"], &[]),
 ];
-// Le suivi nomme les écritures des autres écrans, il ne les lance pas.
+// Le suivi et le journal nomment les demandes des autres écrans, ils ne les lancent pas.
 const RECEIPTS: &[&str] = &[
+    "",
+    "Admin",
+    "ApiLogout",
+    "ApplyMenu",
+    "CampaignPrepare",
+    "Decision",
+    "Deploy",
+    "ImagingPrepare",
+    "Move",
+    "PermissionsPreview",
+    "Rename",
+    "Restart",
+    "RestartService",
+    "RestoreMenu",
+    "SendsPurge",
+    "StartService",
+    "Studio",
+    "UploadWapt",
+    "local",
+    "remote",
     "DeployConfirm",
     "ImagingConfirm",
     "PermissionsApply",
@@ -537,7 +557,9 @@ fn chaque_operation_d_administration_est_classee() {
     // Lectures du serveur portées par la même session, classées avec le routeur.
     found.retain(|op| !API.contains(&op.as_str()));
     // Sens d’un déploiement, pas une demande de la page.
-    assert!(found.remove("install"));
+    for sense in ["install", "remove", "auditPackage", "upgrade"] {
+        assert!(found.remove(sense), "{sense}");
+    }
     classed("Admin", &found, ADMIN, REFUSED_ADMIN);
 }
 #[test]

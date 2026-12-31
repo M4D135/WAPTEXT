@@ -557,9 +557,15 @@ impl<'a> Controller<'a> {
         self.pending = Some(p);
         Ok(Some(result))
     }
+    /// Refus central de la lecture seule, avec la réponse complète pour la page.
+    fn guarded(&self, action: &str, v: &Value) -> Result<(), String> {
+        let unsent = effects::writes(v).then_some(effects::Effect::None);
+        self.guard(v).map_err(|e| effects::stamp(response(action, Err(e)), unsent))
+    }
     /// Contrôles communs aux demandes immédiates et aux lectures en tâche de fond.
     /// Une erreur porte la réponse complète, refus ou confirmation à afficher.
     fn admettre(&mut self, action: &str, v: &mut Value) -> Result<(), String> {
+        self.guarded(action, v)?;
         // Une écriture refusée ici n’a rien envoyé, et la page peut le dire.
         let unsent = effects::writes(v).then_some(effects::Effect::None);
         match self.review(v) {
@@ -590,8 +596,8 @@ impl<'a> Controller<'a> {
             "Mask" => return response(&action, self.mask()),
             _ => (),
         }
-        if let Err(e) = self.guard(&v) {
-            return response(&action, Err(e));
+        if let Err(reply) = self.guarded(&action, &v) {
+            return reply;
         }
         let mut recovery = None;
         if action == "Decision" {
@@ -615,9 +621,9 @@ impl<'a> Controller<'a> {
                 }
             }
             // La demande confirmée repasse par le refus central.
-            if let Err(e) = self.guard(&v) {
+            if let Err(reply) = self.guarded(&action, &v) {
                 self.cancel_plans();
-                return response(&action, Err(e));
+                return reply;
             }
         } else {
             let unsent = effects::writes(&v).then_some(effects::Effect::None);
