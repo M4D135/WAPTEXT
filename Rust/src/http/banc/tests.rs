@@ -2,7 +2,12 @@
 //! passe par le client livré : connexion, cookies, refus et liste des chemins.
 use super::{super::Client, pilote::ordre, *};
 use crate::{clock, deploy, queries::Queries};
-use std::{collections::BTreeSet, fs, time::Duration};
+use std::{
+    collections::BTreeSet,
+    fs,
+    sync::atomic::{AtomicU32, Ordering},
+    time::Duration,
+};
 
 fn essayer(compte: &str, plus: Value) -> Result<Client, String> {
     let mut tache = json!({"server":SERVEUR,"user":compte,"password":SESAME});
@@ -260,8 +265,11 @@ fn envoyer(op: &str, paquet: &str, uuids: &[&str]) -> Value {
     lancer(op, paquet, uuids, || false)
 }
 fn lancer(op: &str, paquet: &str, uuids: &[&str], arret: impl Fn() -> bool) -> Value {
+    // Deux essais envoient en même temps. Chaque envoi a son propre client.
+    static NUMERO: AtomicU32 = AtomicU32::new(0);
+    let numero = NUMERO.fetch_add(1, Ordering::Relaxed);
     let dossier = std::env::temp_dir().canonicalize().unwrap();
-    let dossier = dossier.join(format!("wx-banc-{}-{op}-{}", std::process::id(), uuids.len()));
+    let dossier = dossier.join(format!("wx-banc-{}-{numero}", std::process::id()));
     client::poser(&dossier);
     let profil = dossier.join("waptconsole.ini");
     fs::write(&profil, "[global]\n").unwrap();
