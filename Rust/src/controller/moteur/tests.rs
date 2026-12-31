@@ -512,6 +512,31 @@ fn sans_numero_une_demande_garde_le_chemin_immediat() {
     assert_eq!(p.suivant(&|v| v["action"] == "Studio")["rid"], Value::Null);
 }
 
+/// Une page qui ne numérote pas ses demandes lit mot pour mot la réponse du
+/// contrôleur seul.
+#[test]
+fn sans_numero_la_reponse_est_celle_du_controleur_seul() {
+    let mut p = Page::ouvrir();
+    let mut seul = Controller::new(Path::new("."), Launch::default());
+    seul.started = true;
+    seul.disabled = json!(["adMaintenance", "adDefault"]);
+    let (vue, _recus) = channel();
+    for v in [
+        json!({"action":"Console","line":"help"}),
+        json!({"action":"Ping","target":"-n"}),
+        json!({"action":"Api","op":"hosts"}),
+        json!({"action":"Waves"}),
+        json!({"action":"Inconnue"}),
+        json!({"action":"Decision","token":"ancien","approved":true}),
+    ] {
+        p.dire(v.clone());
+        let recue = p.suivant(&|r| r["action"] != "Progress");
+        let texte = crate::answer(v.to_string(), &mut seul, &vue, &AtomicU8::new(0));
+        let attendue: Value = serde_json::from_str(&texte.unwrap()).unwrap();
+        assert_eq!(recue, attendue, "{v}");
+    }
+}
+
 #[test]
 fn une_demande_repetee_ne_part_qu_une_fois() {
     let mut p = Page::ouvrir();

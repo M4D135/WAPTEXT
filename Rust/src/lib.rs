@@ -275,6 +275,24 @@ fn route(raw: &str) -> Route {
     }
     Route::Native(v)
 }
+/// Un message de la page, du routage à la réponse, sans passer par le répartiteur.
+/// Les essais du contrôleur seul entrent ici. None demande la fermeture.
+#[cfg(test)]
+fn answer(
+    raw: String,
+    state: &mut controller::Controller<'_>,
+    view: &std::sync::mpsc::Sender<String>,
+    active: &std::sync::atomic::AtomicU8,
+) -> Option<String> {
+    let mut raw = zeroize::Zeroizing::new(raw);
+    let route = route(&raw);
+    zeroize::Zeroize::zeroize(&mut *raw);
+    match route {
+        Route::Close => None,
+        Route::Native(v) => Some(state.handle(v, view, active)),
+        Route::Local(s) => Some(s),
+    }
+}
 /// Une demande d’arrêt n’attend pas son tour derrière l’opération en cours. Avec
 /// un numéro, elle ne vise que cette demande. Sans numéro, l’opération exclusive.
 #[cfg(any(windows, test))]
