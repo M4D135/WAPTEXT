@@ -20,7 +20,7 @@
   '.tw th{position:sticky;top:0;z-index:2;background:var(--wx-raised,var(--wx-soft));font-weight:600}.tw tbody tr:last-child>td{border-bottom:0}',
   '.tw .tw-tick{padding:4px 0;text-align:center;overflow:visible}.tw .tw-pin{position:sticky;z-index:1}.tw th.tw-pin{z-index:3}.tw .tw-edge{box-shadow:1px 0 var(--line)}',
   '.tw tbody tr{cursor:pointer}.tw tbody tr:hover>td{background:var(--wx-soft)}.tw tbody tr.tw-on>td{background:var(--wx-hover)}',
-  '.tw tbody tr:focus-visible{outline:2px solid var(--wx-accent,#2767ed);outline-offset:-2px}.tw tbody tr.tw-active>td:first-child{box-shadow:inset 3px 0 var(--wx-accent,#2767ed)}',
+  '.tw tbody tr:focus-visible{outline:2px solid var(--wx-accent,#2767ed);outline-offset:-2px}.tw tbody tr.tw-active{scroll-margin-block:4px}.tw tbody tr.tw-active>td:first-child{box-shadow:inset 3px 0 var(--wx-accent,#2767ed)}',
   // Une cellule figée passe au-dessus du contour de sa ligne : elle le redessine.
   '.tw{--tw-line:inset 0 2px var(--wx-accent,#2767ed),inset 0 -2px var(--wx-accent,#2767ed)}.tw tbody tr:focus-visible>.tw-pin{box-shadow:var(--tw-line)}.tw tbody tr.tw-active:focus-visible>td:first-child{box-shadow:inset 3px 0 var(--wx-accent,#2767ed),var(--tw-line)}',
   '.tw .tw-num{text-align:right}.tw .tw-fill{padding:0}.tw input[type=checkbox]{cursor:pointer;vertical-align:middle}.tw input:disabled{cursor:default}',
@@ -29,7 +29,7 @@
   '.tw .tw-grip{position:absolute;right:0;top:0;bottom:0;width:7px;cursor:col-resize;touch-action:none}.tw .tw-grip:hover,.tw .tw-grip.tw-on{background:var(--wx-accent,#2767ed);opacity:.45}',
   '.tw th.tw-before{box-shadow:inset 3px 0 var(--wx-accent,#2767ed)}.tw th.tw-after{box-shadow:inset -3px 0 var(--wx-accent,#2767ed)}.tw th.tw-moving{opacity:.55}',
   '.tw .tw-space>td{padding:0;border:0;background:none;height:0}.tw .tw-group>td{background:var(--wx-soft);font-weight:600;position:sticky;left:0}',
-  '.tw .tw-group button{border:0;background:none;color:var(--ink);padding:0 4px;min-height:22px;font-weight:600;box-shadow:none}.tw .tw-empty{padding:22px;text-align:center;color:var(--secondary);font-size:13px}',
+  '.tw .tw-group button{border:0;background:none;color:var(--ink);padding:0 4px;min-height:22px;font-weight:600;box-shadow:none}.tw .tw-empty{padding:22px;text-align:center;color:var(--secondary);font-size:13px}.tw .tw-empty:has(>.wx-vide){padding:0}@media(max-height:680px){.tw .wx-vide>svg{display:none}}',
   '.tw-pager{display:flex;flex-wrap:wrap;align-items:center;gap:7px;font-size:12px;color:var(--secondary)}.tw-pager select{width:auto}.tw-pager input{width:63px;text-align:center}.tw-pager [data-step="-1"] svg{transform:rotate(180deg)}',
   '.tw-columns{display:grid;gap:9px;font-size:13px}.tw-columns ol{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(235px,1fr));gap:3px 12px}.tw-columns li{display:flex;align-items:center;gap:6px;min-width:0}',
   '.tw-columns li label{flex:1;min-width:0;display:flex;gap:7px;align-items:center}.tw-columns li label span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tw-columns li button{min-height:24px;padding:1px 7px;font-size:12px}',
@@ -401,6 +401,8 @@
      const box=tr.getBoundingClientRect(),h=holder.getBoundingClientRect(),top=h.top+thead.offsetHeight;
      if(box.top<top)holder.scrollTop-=top-box.top;else if(box.bottom>h.bottom)holder.scrollTop+=box.bottom-h.bottom+2
     }
+    // Sur une petite fenêtre, le tableau dépasse du bas de l’écran : la page suit la ligne parcourue.
+    tr.scrollIntoView({block:'nearest'})
    }
    const e=entries[i];o.onActive?.(e instanceof Group?null:e)
   }

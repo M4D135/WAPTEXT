@@ -130,7 +130,7 @@ const scenarios={
   assert.deepEqual(lines[0],seen.titles);assert.deepEqual(lines.slice(1).map(l=>l[0]),seen.names);
   const h=hosts.find(x=>x.name===seen.names[0]);
   assert.deepEqual([lines[1][2],lines[1][3],lines[1][5],lines[1][6],lines[1][7]],[{OK:'OK',ERROR:'Erreur','TO-UPGRADE':'À mettre à jour'}[h.status],'Joignable',h.user,h.ip,h.version]);assert.match(lines[1][4],/^\d\d\/\d\d\/\d{4} \d\d:\d\d$/);
-  assert.equal(await t.status(),seen.names.length+' lignes copiées avec les colonnes affichées.');
+  await page.waitForFunction(v=>document.getElementById('status').textContent.replace(/\s+/g,' ').trim()===v,seen.names.length+' lignes copiées avec les colonnes affichées.');
   // Des cases cochées réduisent la copie, dans l’ordre du tableau.
   const box=n=>page.locator('#machineTable tbody input').nth(n);await box(4).check();await box(1).check();
   await page.focus('#machineHolder');await page.keyboard.press('ArrowDown');await page.keyboard.press('Control+c');

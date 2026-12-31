@@ -25,7 +25,7 @@
  '#machines .pc-tools{padding:5px 7px 5px 10px;background:var(--wx-soft,#eff6ff);border:1px solid var(--line);border-radius:8px;position:sticky;top:-13px;z-index:5}#machines .pc-tools .pc-states{font-size:12px;color:var(--secondary);margin-right:auto}',
  // Dans une fenêtre étroite, les deux panneaux gardent leur icône et leur nom au survol. La barre tient sur une ligne.
  '#machines .pc-line{container:pcline/inline-size}@container pcline (max-width:850px){#machineBatches span,#machineLayout span{display:none}}@container pcline (max-width:560px){#machinePosition{margin-right:0}}',
- '#machines .pc-desk>.note.warning{padding:5px 9px}#machines .pc-hint{padding:8px 11px;background:var(--wx-amber,#fff5e3);color:var(--wx-warn,#83470c);border-radius:8px;font-size:12px}',
+ '#machines .pc-desk>.note.warning{padding:5px 9px;container:pcnote/inline-size}#machines .pc-few{display:none}@container pcnote (max-width:960px){#machines .pc-many{display:none}#machines .pc-few{display:inline}.uuid-alert{gap:3px 4px}}#machines .pc-hint{padding:8px 11px;background:var(--wx-amber,#fff5e3);color:var(--wx-warn,#83470c);border-radius:8px;font-size:12px}',
  '#machineLayoutPanel{border:1px solid var(--line);border-radius:10px;background:var(--wx-soft,#f1f7ff);padding:10px 12px;gap:9px}#machineLayoutPanel .tw-columns ol{grid-template-columns:repeat(auto-fill,minmax(192px,1fr));gap:1px 14px}#machines #machineLayoutPanel li button{min-height:24px;padding:0 6px}#machineLayoutPanel .field{display:flex;align-items:center;gap:7px}#machineLayoutPanel .field span{font-size:12px}#machineLayoutPanel select{width:auto}',
  '#machines :is(#machineBatches,#machineReview,#machineLayout)[aria-expanded=true]{background:var(--wx-hover,#deedff);color:var(--blue);border-color:var(--blue)}',
  '#machineBatchPanel{border:1px solid var(--line);border-radius:11px;background:var(--wx-soft,#f1f7ff);padding:13px;gap:10px;color:var(--ink)}',
@@ -452,10 +452,11 @@
   window.wxUuid.banner(warning,snapshot,'postes',scope?.reason||'');
   const bar=warning.querySelector('.uuid-alert'),missing=identities.missing;
   if(!bar||!missing.length)return;
-  bar.append(node('span','',missing.length>1?'Sans identifiant :':'Poste sans identifiant :'),...missing.slice(0,3).map(host=>{
-   const b=action('',clean(host.name)||clean(host.fqdn)||'Sans nom','','link',()=>window.wxSource.open(host));b.title='Ouvrir la fiche de ce poste';b.dataset.missing='1';return b
+  // Trois noms au plus, un seul quand la place manque : le bandeau tient sur une ligne.
+  bar.append(node('span','',missing.length>1?'Sans identifiant :':'Poste sans identifiant :'),...missing.slice(0,3).map((host,i)=>{
+   const b=action('',clean(host.name)||clean(host.fqdn)||'Sans nom','',i?'link pc-many':'link',()=>window.wxSource.open(host));b.title='Ouvrir la fiche de ce poste';b.dataset.missing='1';return b
   }));
-  if(missing.length>3)bar.append(node('span','','et '+num(missing.length-3)+(missing.length>4?' autres':' autre')))
+  for(const [cls,shown] of [['pc-many',3],['pc-few',1]])if(missing.length>shown)bar.append(node('span',cls,'et '+num(missing.length-shown)+(missing.length-shown>1?' autres':' autre')))
  }
  // Ouvrir un groupe ne mélange pas ses postes à une sélection en cours : elle se met de côté et se rappelle.
  function setScope(next,preserve=false,text=''){

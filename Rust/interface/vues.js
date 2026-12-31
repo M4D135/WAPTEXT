@@ -137,7 +137,7 @@
  function restar(){starred.clear();if(kept.size)for(const r of screen.rows())if(kept.has(identity(r))&&safe(r))starred.add(r)}
  const target=host=>screen.rows().find(r=>r.host===host),marked=host=>starred.has(target(host));
  for(const [id,title,on] of [['star','Ajouter aux favoris',true],['unstar','Retirer des favoris',false]])
-  window.wxGestes.add('host',id,{title,icon:'ok',group:'',effect:'read',feature:'hostFavorites',words:on?['favori']:[],shown:host=>!!target(host)&&marked(host)!==on,
+  window.wxGestes.add('host',id,{title,icon:'star',group:'',effect:'read',feature:'hostFavorites',words:on?['favori']:[],shown:host=>!!target(host)&&marked(host)!==on,
    reason:host=>on&&!safe(target(host))?'UUID à vérifier. Un favori se retrouve par son UUID après une actualisation.':'',run:host=>{const r=target(host);if(r&&star(r,on))notice(r.name+(on?' ajouté aux favoris de la session.':' retiré des favoris.'),'ok')}});
 
  // --- Enregistrer

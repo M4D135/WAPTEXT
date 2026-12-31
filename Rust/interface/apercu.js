@@ -47,7 +47,9 @@
   if(r)row=r;
   if(!row&&on)row=grid.active||null;
   if(narrow())over=on;else if(side().open!==on)grid.side(side().width,on);
-  show()
+  show();
+  // Sur une petite fenêtre, le tableau dépasse souvent du bas de l’écran : la page amène l’aperçu entier.
+  if(!aside.hidden)split.scrollIntoView({block:'nearest'})
  }
  function show(){
   const on=visible();
@@ -76,8 +78,7 @@
    if(kept)close.focus({preventScroll:true});return
   }
   const r=row,h=r.host,issue=screen.issue(r),usual=champs.usualNetwork(r),accounts=[...new Set((Array.isArray(h.relationUsers)?h.relationUsers:[]).map(u=>clean(u?.account||u?.login)).filter(Boolean))].filter(a=>a!==r.user);
-  const star=identified(action('','','ok','link pa-star',()=>window.wxVues?.star(h)),'',starred.has(r)?'Retirer des favoris':'Ajouter aux favoris');
-  star.querySelector('path').setAttribute('d','M12 3.5L14.6 8.9L20.5 9.7L16.2 13.8L17.3 19.7L12 16.8L6.7 19.7L7.8 13.8L3.5 9.7L9.4 8.9Z');star.dataset.part='star';
+  const star=identified(action('','','star','link pa-star',()=>window.wxVues?.star(h)),'',starred.has(r)?'Retirer des favoris':'Ajouter aux favoris');star.dataset.part='star';
   star.setAttribute('aria-pressed',String(starred.has(r)));star.hidden=!can('hostFavorites')||!!issue||!r.uuid;
   const list=node('dl');
   list.append(...[

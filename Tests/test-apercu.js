@@ -95,6 +95,9 @@ const scenarios={
   await b.setViewportSize({width:900,height:600});await b.locator('#machineAside').waitFor({state:'hidden'});const full=await table();
   await b.focus('#machineHolder');await b.keyboard.press('ArrowDown');await b.keyboard.press('ArrowRight');await b.locator('#machineAside[data-over]').waitFor();
   assert.equal(await table(),full);const box=await b.locator('#machineAside').boundingBox();assert(box.x>=0&&box.x+box.width<=900&&box.y+box.height<=600);await again.shot('Apercu-900');
+  // Le tableau dépasse du bas de l’écran : la page a suivi, la ligne parcourue et le volet se voient en entier.
+  const seen=()=>b.evaluate(()=>{const m=document.getElementById('main').getBoundingClientRect();return ['#machineTable tr.tw-active','#machineAside'].map(q=>{const r=document.querySelector(q).getBoundingClientRect();return r.height>0&&r.top>=m.top-1&&r.bottom<=m.bottom+1})});
+  assert.deepEqual(await seen(),[true,true]);for(let i=0;i<9;i++)await b.keyboard.press('ArrowDown');assert.deepEqual(await seen(),[true,true]);
   await b.keyboard.press('Escape');assert(await b.locator('#machineAside').isHidden());await b.setViewportSize(view);await b.locator('#machineAside').waitFor();assert.equal(await width(b),460);
   // Coupée, elle disparaît avec son bouton, son raccourci et sa place.
   await b.evaluate(()=>dispatchEvent(new CustomEvent('wxPrefs',{detail:{disabled:['hostPreview']}})));await b.locator('#machineAside').waitFor({state:'hidden'});assert(await b.locator('#machinePeek').isHidden());
@@ -104,16 +107,18 @@ const scenarios={
  // « Nom · UUID · Site AA ». Un identifiant absent ou partagé ne se présente jamais comme sûr.
  async reference(browser){
   const t=await start(browser,{hosts,page:'Postes',viewport:view}),{page}=t,copied=async()=>(await t.calls('Copy')).at(-1).text;
+  // La réponse du presse-papiers arrive après la demande : attendre le message, pas la demande.
+  const said=text=>page.waitForFunction(v=>document.getElementById('status').textContent.replace(/\s+/g,' ').trim()===v,text);
   const plain=hosts[0],bare=hosts.find(h=>!h.uuid),twin=hosts.find((h,i)=>i%997===200),line=(h,id)=>[h.name,id,'Site '+h.businessSite].join(' · ');
   assert.deepEqual(await page.evaluate(l=>l.map(n=>wxReference.text(wxSource.current().hosts.find(h=>h.name===n))),[plain.name,bare.name,twin.name]),[line(plain,plain.uuid),line(bare,'UUID à vérifier'),line(twin,'UUID à vérifier')]);
   // Menu de la ligne, volet, puis fiche : le même texte, sans adresse, compte ni annuaire.
   await page.locator('#machineTable tbody tr.cx-host').first().click({button:'right'});await t.click('#wxMenu [data-command=reference]');await page.waitForFunction(()=>natif.calls.some(q=>q.action==='Copy'));
-  assert.equal(await copied(),line(plain,plain.uuid));assert.equal(await t.status(),'Référence copiée.');
+  assert.equal(await copied(),line(plain,plain.uuid));await said('Référence copiée.');
   for(const secret of [plain.ip,plain.user,'OU=','DC='])assert(!(await copied()).includes(secret));
   await t.click('#machinePeek');await only(page,'nom:'+twin.name);await page.focus('#machineQuery');await page.keyboard.press('ArrowDown');await t.click('#machineAsideReference');
-  await page.waitForFunction(()=>natif.calls.filter(q=>q.action==='Copy').length===2);assert.equal(await copied(),line(twin,'UUID à vérifier'));assert.equal(await t.status(),'Référence copiée. UUID à vérifier.');assert.equal(await t.kind(),'warn');
+  await page.waitForFunction(()=>natif.calls.filter(q=>q.action==='Copy').length===2);assert.equal(await copied(),line(twin,'UUID à vérifier'));await said('Référence copiée. UUID à vérifier.');assert.equal(await t.kind(),'warn');
   await t.click('#machineReset');await page.locator('#machineTable tbody .pc-name').first().click();await t.click('#hostReference');
-  await page.waitForFunction(()=>natif.calls.filter(q=>q.action==='Copy').length===3);assert.equal(await copied(),line(plain,plain.uuid));
+  await page.waitForFunction(()=>natif.calls.filter(q=>q.action==='Copy').length===3);assert.equal(await copied(),line(plain,plain.uuid));await said('Référence copiée.');
   await page.evaluate(()=>dispatchEvent(new CustomEvent('wxPrefs',{detail:{disabled:['hostReference']}})));assert(await page.locator('#hostReference').isHidden());
   await page.evaluate(()=>show('Postes'));assert(await page.locator('#machineAsideReference').isHidden());assert.equal(await page.evaluate(()=>wxGestes.of('host',wxSource.current().hosts[0]).some(g=>g.id==='reference')),false);
   await page.evaluate(()=>wxReference.copy(wxSource.current().hosts[0]));assert.equal((await t.calls('Copy')).length,3,'Coupée, elle ne copie plus par aucun chemin');await t.end()
