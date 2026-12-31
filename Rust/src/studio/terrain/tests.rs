@@ -355,11 +355,13 @@ fn chaque_etat_de_la_carte_se_lit_sans_couleur() {
         ("SI".into(), place("Ouest", 43.9, 4.3)),
         ("OK".into(), place("Est", 43.2, 5.8)),
         ("VI".into(), place("Nord", 43.9, 5.8)),
+        ("AU".into(), place("Centre", 43.55, 5.05)),
     ]);
     let hosts = vec![
         json!({"businessSite":"ER","status":"ERROR","name":"PC-01"}),
         json!({"businessSite":"SI","status":"TO-UPGRADE","name":"PC-02"}),
         json!({"businessSite":"OK","status":"OK","reachable":true,"name":"PC-03"}),
+        json!({"businessSite":"AU","status":"OK","audit":"ERROR","reachable":true,"name":"PC-04"}),
     ];
     let mut state = State::default();
     let view = state
@@ -389,6 +391,7 @@ fn chaque_etat_de_la_carte_se_lit_sans_couleur() {
     assert_eq!(outlines.collect::<HashSet<_>>().len(), 5);
     for (code, key) in [
         ("ER", "✕ Erreur"),
+        ("AU", "✕ Erreur"),
         ("SI", "! Autre signal"),
         ("OK", "✓ Aucun signal"),
         ("VI", "○ Sans poste"),
