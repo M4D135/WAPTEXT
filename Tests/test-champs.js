@@ -43,12 +43,28 @@ for(const r of strange)assert.notEqual(r.ip.split('.').slice(0,3).join('.')+'.0/
 assert.equal(champs.usualNetwork(rows[0]),main('AA'));
 assert.ok(!strange.some(r=>r.ip.startsWith('169.254')||!r.ip),'Une adresse automatique ou absente ne dit rien du site');
 const small=create({now});small.load(hosts.slice(0,4).map(h=>({...h,businessSite:'ZZ'})));
-assert.match(small.engine.read('ip:[inhabituelle]').error,/au moins cinq postes/);
+assert.match(small.engine.read('ip:[inhabituelle]').error,/au moins cinq postes/);assert.equal(small.engine.read('ip:[inhabituelle]').need,'data');
 
 // Une information que personne ne transmet n’est pas « absente » de chaque poste.
 const mute=create({now});mute.load(hosts.slice(0,9).map(h=>({...h,audit:'',ip:''})));
 assert.match(mute.engine.read('audit:[absent]').error,/audit/i);assert.equal(mute.engine.read('ecart:[absent]').error,'','L’écart vient de WAPTEXT, pas du serveur');
 assert.match(mute.engine.read('agent:[retard]').error,/^Aucune version de référence/);
+// Ce champ n’est transmis pour personne : ni « aucun poste », ni « tous sauf ». Un seul poste qui le donne suffit à répondre.
+for(const [name,own,queries] of [['Dernier contact',{contact:''},['contact:>30j','contact:<7j','-contact:>30j']],['État WAPT',{status:''},['statut:erreur','-statut:erreur','statut:!ok']],
+ ['Connexion',{reachable:''},['connexion:joignable','-connexion:joignable','connexion:inconnu']],['Agent',{version:''},['agent:[retard]','agent:<2.6','-agent:2.5']],
+ ['Adresse IP',{ip:''},['ip:automatique','ip:10.1.0.0/16','-ip:privee']],['Utilisateur',{user:'',relationUsers:[]},['utilisateur:dupont','utilisateur:[conflit]']],['Inventaire',{inventory:null},['inventaire:<30j','inventaire:[absent]|>30j']]]){
+ const none=create({now}),one=create({now});one.setReference('2.6.1.17705');const bare=hosts.slice(0,60).map(h=>({...h,...own}));none.load(bare);one.load([...bare,hosts[60]]);
+ for(const q of queries){
+  assert.deepEqual([none.engine.read(q).error,none.engine.read(q).need],['Ce relevé ne contient aucune valeur pour « '+name+' ». On ne peut rien en conclure.','data'],q);
+  if(q!=='utilisateur:[conflit]')assert.equal(one.engine.read(q).error,'',q)
+ }
+}
+const nobody=create({now});nobody.load([]);assert.equal(nobody.engine.read('statut:erreur').error,'','Un parc vide compte bien zéro poste');
+// Deux critères comparent deux informations. Quand personne n’a les deux, l’absence d’écart ne prouve rien.
+const lone=create({now});lone.load(hosts.slice(0,60).map(h=>({...h,relationUsers:h.relationUsers.slice(0,1),site:'',ouSite:'',siteIssue:''})));
+assert.deepEqual([lone.engine.read('utilisateur:[conflit]').need,lone.engine.read('utilisateur:[conflit]').error],['data','Aucun poste n’a deux relevés de compte à comparer.']);
+assert.deepEqual([lone.engine.read('ecart:[present]').need,lone.engine.read('ecart:[present]').error],['data','Aucun poste n’a à la fois un site dans son nom et une unité à comparer.']);
+assert.deepEqual(lone.engine.read('site:AA').error,'');
 
 // Comptes : seul un désaccord entre deux sources compte.
 const account=(...l)=>({host:{relationUsers:l.map(([source,login])=>({source,login}))}});

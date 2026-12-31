@@ -56,6 +56,23 @@ const scenarios={
   await page.keyboard.press('Escape');await t.end()
  },
 
+ // Ce que le moteur refuserait ou comprendrait autrement se dit avant l’envoi.
+ async limites(browser){
+  const list=[{name:'Équipe',query:'site:AA'}],t=await start(browser,{hosts:hosts.slice(0,200),page:'Postes',viewport:view,init:{hostViews:{list,last:''}}}),{page}=t,verb=()=>t.text('#machineViewConfirm'),why=()=>page.getAttribute('#machineViewConfirm','title');
+  await ready(page);await t.click('#machineViewSave');
+  // Un accent fait un autre nom, comme pour le moteur. Une majuscule ou deux espaces, non.
+  for(const [name,want] of [['equipe','Enregistrer'],['ÉQUIPE','Remplacer'],['  équipe ','Remplacer']]){await page.fill('#machineViewName',name);assert.equal(await verb(),want,name)}
+  await page.fill('#machineViewName','equipe');await t.click('#machineViewConfirm');await chip(page,'perso:equipe').waitFor();assert.equal(await chip(page,'perso:Équipe').count(),1);
+  // Une longue liste collée dépasse ce qu’une vue peut retenir. Le bouton le dit, le moteur n’est pas sollicité.
+  await kept(page,'perso:equipe');const long=hosts.slice(0,120).map(h=>h.name).join('|');assert(long.length>1000);
+  await page.fill('#machineQuery',long);await t.click('#machineViewSave');await page.fill('#machineViewName','Longue liste');
+  assert(await page.locator('#machineViewConfirm').isDisabled());assert.equal(await why(),'Recherche trop longue pour une vue : mille caractères au plus.');
+  await page.fill('#machineQuery',long.slice(0,900));assert(await page.locator('#machineViewConfirm').isEnabled());
+  // Une tabulation collée d’un tableur devient une espace : le moteur refuse les caractères de contrôle.
+  const n=(await views(t)).length;await page.evaluate(()=>wxPostes.screen.filters.set('site:AA\tstatut:erreur'));await t.click('#machineViewConfirm');await chip(page,'perso:Longue liste').waitFor();
+  assert.equal((await views(t))[n].put[0].query,'site:AA statut:erreur');assert.equal(await press(page,'perso:Longue liste').getAttribute('aria-pressed'),'true');await t.end()
+ },
+
  // Au lancement suivant, la dernière vue se propose. Rien ne s’applique sans un clic.
  async rouvrir(browser){
   const layout={order:usual.split(','),hidden:['audit','ou','model','inventory','os','fqdn','uuid','adsite','siteName','siteTown','serviceCode','ouSite','siteOrigin','siteIssue','nameSite'],widths:{ip:170},sort:{key:'contact',order:-1},group:'',size:25};
@@ -97,6 +114,14 @@ const scenarios={
   const bad=await start(browser,{hosts:hosts.slice(0,60),page:'Postes',init:{hostViews:{list:[],last:'',unreadable:true}}});
   await bad.click('#machineViewSave');await bad.page.fill('#machineViewName','Essai');assert(await bad.page.locator('#machineViewConfirm').isDisabled());
   assert.match(await bad.page.getAttribute('#machineViewConfirm','title'),/illisibles/);await bad.end()
+ },
+
+ // Une commande occupe la page au moment de retenir la vue : la vue se retient après elle, au lieu de se perdre.
+ async occupe(browser){
+  const t=await start(browser,{hosts:hosts.slice(0,120),page:'Postes',viewport:view}),{page}=t;await ready(page);
+  await press(page,'livree:erreurs').click();await t.click('#machineExport');await t.waiting('ExportTable');await page.waitForTimeout(1200);
+  assert.deepEqual(await views(t),[]);await t.answer('ExportTable',{});
+  await kept(page,'livree:erreurs');assert.deepEqual(await views(t),[{last:'livree:erreurs'}]);await t.end()
  },
 
  // Douze pastilles fournies. Chaque nombre se recalcule sur le relevé affiché, et se vérifie ici sans la page.

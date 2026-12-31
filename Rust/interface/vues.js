@@ -5,9 +5,9 @@
  // son nombre se recompte sur le relevé affiché.
  const screen=window.wxPostes?.screen;if(!screen)return;
  const {champs,filters,grid,starred,identity}=screen,{engine}=champs,{node,box,identified,action,input,compare,num}=window.wxFiltres.ui;
- const {fold}=window.wxRecherche,format=window.wxFormat,clean=v=>String(v??'').trim();
+ const format=window.wxFormat,clean=v=>String(v??'').trim();
  const can=key=>window.wxFeatures?.can(key)!==false,hosts=n=>format.plural(n,'poste');
- const LIMIT=20,DAYS=window.wxChamps.followDays;
+ const LIMIT=20,LONGEST=1000,DAYS=window.wxChamps.followDays;
  const READY=window.wxParc.lists;
  document.head.append(node('style','',[
   '#machineViews{flex-wrap:nowrap;align-items:flex-start;gap:7px}#machineChips{display:flex;flex-wrap:wrap;gap:6px;flex:1;min-width:0}#machineViews>button{flex:none}',
@@ -128,13 +128,14 @@
  let kept=new Set();
  const safe=r=>!!identity(r)&&!screen.issue(r);
  function openStarred(){
-  if(screen.scope()?.label===STARRED){screen.whole('');return}
-  window.wxPostes.focus([...starred].map(r=>r.host),STARRED)
+  if(screen.scope()?.label===STARRED)screen.whole('');else screen.group([...starred],STARRED)
  }
  function star(r,on=!starred.has(r)){
   if(!can('hostFavorites')||on&&!safe(r))return false;
   if(on){starred.add(r);kept.add(identity(r))}else{starred.delete(r);kept.delete(identity(r))}
-  screen.again();draw();screen.tell({star:true});return true
+  // La liste des favoris, ouverte, suit la marque qu’on retire. Vide, elle se referme.
+  if(screen.scope()?.label!==STARRED)screen.again();else if(starred.size)screen.regroup([...starred]);else screen.whole(filters.text);
+  draw();screen.tell({star:true});return true
  }
  // Après une relecture, seul un UUID présent et unique désigne encore le même poste.
  function restar(){starred.clear();if(kept.size)for(const r of screen.rows())if(kept.has(identity(r))&&safe(r))starred.add(r)}
@@ -149,18 +150,20 @@
  const confirm=action('ViewConfirm','Enregistrer','ok','',submit),error=identified(node('small'),'ViewError');error.setAttribute('role','alert');
  const check=node('label','check');check.append(withLayout,'Avec les colonnes et le tri');
  const form=identified(box('stack',box('pc-bar',name,check,confirm,action('ViewCancel','Annuler','','link',()=>closeForm(true))),recap,error),'ViewForm');form.hidden=true;
- const twin=()=>mine.find(v=>fold(v.name)===fold(clean(name.value)));
+ // Mêmes règles que le moteur : la casse ne fait pas deux noms, un accent si.
+ const titled=()=>clean(name.value).replace(/\s+/g,' '),twin=()=>mine.find(v=>v.name.toLowerCase()===titled().toLowerCase());
+ const asked=()=>filters.text.replace(/[\u0000-\u001f]+/g,' ').trim();
  function draft(){
-  const {order,hidden,widths,sort,group,size}=grid.layout,layout={order,hidden,widths,sort:order.includes(sort.key)?sort:{key:'name',order:1},group,size};
-  return {name:clean(name.value).replace(/\s+/g,' '),query:filters.text.trim(),...(withLayout.checked?{layout}:{})}
+  const {order,hidden,widths,sort,group,size}=grid.layout,layout={order,hidden,widths,sort:sort.back||sort,group,size};
+  return {name:titled(),query:asked(),...(withLayout.checked?{layout}:{})}
  }
  function describe(){
-  const {conditions,error:wrong}=filters.result,shown=grid.columns.length,sort=grid.columns.find(c=>c.key===grid.layout.sort.key)?.title,size=grid.layout.size;
-  recap.textContent=[(conditions.length?'Recherche : '+conditions.map(filters.label).join(' / ')+'.':'Aucun critère : tout le parc.'),
+  const {conditions,error:wrong,need}=filters.result,{order,hidden,sort:by,size}=grid.layout,shown=order.length-hidden.length,sort=grid.columns.find(c=>c.key===(by.back||by).key)?.title;
+  recap.textContent=[wrong?'':conditions.length?'Recherche : '+conditions.map(filters.label).join(' / ')+'.':'Aucun critère : tout le parc.',
    withLayout.checked?format.plural(shown,'colonne')+(sort?', tri par '+sort:'')+(size?', '+size+' lignes par page.':', défilement continu.'):'',
    screen.scope()?'Le groupe ouvert ne fait pas partie de la vue.':'','Aucun poste n’est retenu.'].filter(Boolean).join(' ');
   confirm.lastElementChild.textContent=twin()?'Remplacer':'Enregistrer';
-  const why=wrong?'Corrigez la recherche avant de l’enregistrer.':!clean(name.value)?'Donnez un nom à la vue.':!twin()&&mine.length>=LIMIT?'Vingt vues au plus. Supprimez-en une avant d’en ajouter.':unreadable?'Vos vues enregistrées sont illisibles. Rien n’est écrit par-dessus.':'';
+  const why=wrong?need?wrong:'Corrigez la recherche avant de l’enregistrer.':!clean(name.value)?'Donnez un nom à la vue.':asked().length>LONGEST?'Recherche trop longue pour une vue : mille caractères au plus.':!twin()&&mine.length>=LIMIT?'Vingt vues au plus. Supprimez-en une avant d’en ajouter.':unreadable?'Vos vues enregistrées sont illisibles. Rien n’est écrit par-dessus.':'';
   confirm.disabled=!!why;confirm.title=confirm.dataset.why=why
  }
  function openForm(){
@@ -198,7 +201,9 @@
  let timer=0;
  function remember(key){
   if(key===last||!can('hostViews')||!/^(livree|perso):/.test(key))return;
-  clearTimeout(timer);timer=setTimeout(()=>{if(!locked())send('SaveViews',{postes:{last:key}},{direct:true,quiet:true,reply(r){if(r.ok)last=key}})},900)
+  clearTimeout(timer);
+  // Si une commande occupe la page, la vue se retient après elle.
+  timer=setTimeout(()=>{if(locked())remember(key);else send('SaveViews',{postes:{last:key}},{direct:true,quiet:true,reply(r){if(r.ok)last=key}})},900)
  }
 
  // --- Au lancement, la dernière vue se propose sans s’appliquer
@@ -212,8 +217,8 @@
   offered=true;
   const view=all().find(v=>v.key===last);
   if(!view||filters.text.trim()||screen.scope())return;
-  const {n}=count(view);
-  offerText.textContent='Dernière vue utilisée : '+view.name+' · '+(n===null?'relevé étendu à lire':hosts(n)+' dans ce relevé')+'.';offer.hidden=false
+  const {n,need}=count(view);
+  offerText.textContent='Dernière vue utilisée : '+view.name+' · '+(n!==null?hosts(n)+' dans ce relevé':need==='extended'?'relevé étendu à lire':'nombre inconnu')+'.';offer.hidden=false
  }
 
  filters.root.after(offer,row,form);

@@ -19,11 +19,9 @@
  function input(key,type,title){
   const n=identified(node('input'),key,title);n.type=type;n.autocomplete='off';return n
  }
- function funnel(){
-  const icon=window.icon('settings');
-  icon.firstElementChild.setAttribute('d','M3 4H21L14 12V19L10 21V12L3 4Z');
-  return icon
- }
+ // Une icône de la console, redessinée : même trait, même taille.
+ const symbol=(name,path)=>{const i=window.icon(name);i.firstElementChild.setAttribute('d',path);return i};
+ const funnel=()=>symbol('settings','M3 4H21L14 12V19L10 21V12L3 4Z');
  const {fold}=window.wxRecherche,clean=v=>String(v??'').trim(),num=new Intl.NumberFormat('fr-FR').format;
  const compare=new Intl.Collator('fr',{numeric:true,sensitivity:'base'}).compare;
  const hosts=n=>num(n)+(n>1?' postes':' poste');
@@ -94,12 +92,13 @@
    if(keep&&next!==typed)remember();
    clearTimeout(typing);typing=0;typed=query.value=next;run()
   }
-  const back=action('Back','Filtre précédent','rotate','link',()=>{
+  const back=action('Back','Filtre précédent','','link',()=>{
    const last=past.pop();if(!last)return;
    if(last.scope!==scope()){restore(last.scope);fill()}
    clearTimeout(typing);typing=0;typed=query.value=last.text;run()
   });
-  back.title='Revenir au filtre précédent. Les postes cochés le restent.';
+  // Une flèche de retour, pas celle d’« Actualiser » : dans une fenêtre étroite, il ne reste que l’icône.
+  back.prepend(symbol('rotate','M9 14L4 9L9 4M4 9H14.5A5.5 5.5 0 0 1 14.5 20H11'));back.title='Revenir au filtre précédent. Les postes cochés le restent.';
 
   const label=c=>c.title+' · '+(c.exclude?'sauf ':'')+c.detail;
   function run(){
@@ -111,7 +110,7 @@
    const {conditions,effects,error,need}=result;
    feedback.replaceChildren(...(error?[error]:[]));feedback.hidden=!error;
    if(need==='extended'&&window.wxEtendu?.ask)feedback.append(' ',action('ReadExtended','Lire le relevé étendu','inventory','link',()=>window.wxEtendu.ask()));
-   query.setAttribute('aria-invalid',String(!!error));
+   query.setAttribute('aria-invalid',String(!!error&&!need));
    back.hidden=!past.length;reset.disabled=!typed.trim();reset.hidden=reset.disabled;
    const held=tags.contains(document.activeElement)?document.activeElement.closest('[data-column]'):null;
    tags.hidden=!conditions.length;
@@ -222,7 +221,7 @@
   function insertTerm(){
    const value=clean(term.value);
    if(!value||!term.reportValidity())return;
-   set([clean(typed),mode.value+field.value+':'+(/\s|\|/.test(value)?'"'+value+'"':value)].filter(Boolean).join(' '));
+   set([clean(engine.mend(typed)),mode.value+field.value+':'+(/\s|\|/.test(value)?'"'+value+'"':value)].filter(Boolean).join(' '));
    term.value='';suggest();term.focus()
   }
   function samples(){
@@ -234,11 +233,12 @@
   function drawExamples(){
    const focused=document.activeElement?.closest?.('#machineExamples button')?.dataset.query;
    examples.replaceChildren(...samples().map(([text,title])=>{
-    const {conditions,error,need}=engine.read(text),found=error?null:result.items.filter(engine.matcher(conditions)).length;
-    if(need)return null;
+    const {conditions,error,need}=engine.read(text),found=error||result.error?null:result.items.filter(engine.matcher(conditions)).length;
+    // Le relevé étendu se lit ailleurs : ses exemples attendent. Un champ que personne ne transmet, lui, se dit.
+    if(need&&need!=='data')return null;
     const b=action('','','','',()=>set(engine.add(typed,text))),words=b.firstElementChild;
     words.append(title,node('code','',text));b.append(node('strong','',found===null?'–':num(found)));b.dataset.query=text;
-    b.title=error||'Ajoute ce critère. '+hosts(found)+' dans la liste actuelle.';
+    b.title=error||'Ajoute ce critère. '+(found===null?'La recherche en cours est à corriger.':hosts(found)+' dans la liste actuelle.');
     if(error){b.disabled=true;b.dataset.why=error}
     return b
    }).filter(Boolean));
@@ -444,5 +444,5 @@
    removals:()=>result.conditions.map((c,i)=>({label:label(c),count:result.effects[i].without,run:()=>set(engine.without(typed,c.start))}))
   })
  }
- window.wxFiltres=Object.freeze({create,ui:Object.freeze({node,box,identified,action,input,compare,num})})
+ window.wxFiltres=Object.freeze({create,ui:Object.freeze({node,box,identified,action,input,symbol,compare,num})})
 })();

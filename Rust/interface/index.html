@@ -219,7 +219,9 @@ nav button:focus-visible{outline-color:#6099f3}
 #finder span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #finder:hover{border-color:#8eb8ff;color:#125ce0}
 kbd{margin-left:auto;font:600 11px Consolas,monospace;padding:3px 5px;border:1px solid #aebed9;box-shadow:0 1px #b4c3de;border-radius:5px;line-height:1;white-space:nowrap}
-.target-wrap{flex:1.5;max-width:490px;background:var(--surface)}
+.target-wrap{flex:1.5;max-width:490px;background:var(--surface);container:cible/inline-size}
+/* Le nom du poste visé passe avant son adresse, qui reste dans sa fiche. « Ce poste » avertit : il ne cède pas. */
+@container cible (max-width:270px){#targetInfo:not([data-here]){display:none}}
 .target-wrap input#target{font-size:13px;padding:8px 0}
 #apiOpen{border-radius:24px;color:var(--blue);border-color:#adc9fe;background:#e6efff;min-height:32px;font-size:12.5px;white-space:nowrap;margin-left:auto;gap:9px}
 #apiOpen .light{width:7px;height:7px;border-radius:100%;box-sizing:border-box;border:2px solid #286ded;box-shadow:0 0 0 3px #2e7cef1b}
@@ -397,10 +399,16 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
  nav{padding-inline:10px}nav h2{height:1px;margin:9px 0;font-size:0;background:#cdd8e9}nav h2:first-child{display:none}
  nav button{padding:6px;justify-content:center;min-height:33px}nav button svg{width:18px;height:18px}#native{padding-inline:0}
 }
-@media(min-width:1281px) and (max-width:1420px){#finder{min-width:230px}}
+/* Le nom du poste visé dit où part une action : il se lit toujours, jusqu’à quinze lettres. Avant lui cèdent le rappel du raccourci, */
+/* le nom de la recherche rapide tant que l’état non connecté prend sa place, puis un long nom de compte. Tout se lit au survol. */
+@media(min-width:716px){.target-wrap{min-width:206px}}
+@media(min-width:1281px){#finder{min-width:166px}}
+@media(min-width:1680px){#finder{min-width:218px}}
+@media(max-width:1679px){#finder kbd{display:none}}
+@media(min-width:1281px) and (max-width:1499px){header:has(#apiOpen:not(.is-online)) #finder{flex:none;min-width:0;padding:9px;width:36px}header:has(#apiOpen:not(.is-online)) #finder span{display:none}}
 @media(max-width:1420px){#apiState .wide{display:none}}
-@media(max-width:830px){#finder kbd{display:none}#apiOpen{padding-inline:10px}.target-wrap{flex:1}}
-@media(max-width:715px){:root{--pad:13px;--side:56px}nav{padding-inline:6px}#finder,#apiOpen{flex:none;padding:9px;width:36px;height:36px}#finder span,#apiOpen .cn-badge{display:none}.page-head p{font-size:12px}#viewsBar .segment button{font-size:12px;padding:6px 8px}.target-wrap{min-width:0}.target-wrap svg{display:none}#homeLinks{grid-template-columns:1fr}}
+@media(max-width:830px){#finder{flex:none;padding:9px;width:36px;height:36px}#finder span{display:none}#apiOpen{padding-inline:10px}}
+@media(max-width:715px){:root{--pad:13px;--side:56px}nav{padding-inline:6px}#apiOpen{flex:none;padding:9px;width:36px;height:36px}#apiOpen .cn-badge{display:none}.page-head p{font-size:12px}#viewsBar .segment button{font-size:12px;padding:6px 8px}.target-wrap{min-width:0}.target-wrap svg{display:none}#homeLinks{grid-template-columns:1fr}}
 @media(max-width:510px){#autoLabel{margin-left:auto}#viewsBar button svg{display:none}#accountBtn{padding:0}header{gap:5px}.target-wrap{padding:0 6px}body #dashboard .db-metric{padding:10px 8px;min-height:86px}}
 
 
@@ -1342,13 +1350,17 @@ function focusFree(view){
  const at=document.activeElement;
  return !document.querySelector('dialog[open]')&&(!at||at===document.body||at===delivered?.focus||!!view?.contains(at))
 }
+// Une page inerte lâche le bouton ou la ligne qui a lancé la demande. Si rien d’autre n’a pris la main depuis, il la retrouve.
+function regain(node){
+ if(node?.isConnected&&!node.disabled&&document.activeElement===document.body&&!document.querySelector('dialog[open]'))node.focus({preventScroll:true})
+}
 const heldFocus=new WeakMap();
 function holdViews(){
  const held=new Set([...reads.values()].map(filled).filter(Boolean));
  for(const n of all('[data-held]'))if(!held.has(n)){
   n.inert=false;n.removeAttribute('aria-busy');n.removeAttribute('data-held');
   const back=heldFocus.get(n);heldFocus.delete(n);
-  if(back?.isConnected&&!back.disabled&&$(page)?.contains(n)&&document.activeElement===document.body&&!document.querySelector('dialog[open]'))back.focus({preventScroll:true})
+  if($(page)?.contains(n))regain(back)
  }
  for(const n of held)if(!n.hasAttribute('data-held')){
   if(n.contains(document.activeElement))heldFocus.set(n,document.activeElement);
@@ -1689,8 +1701,8 @@ const waveView=(()=>{
   const choice=elem('select','','waveNumber');choice.setAttribute('aria-label','Vague à examiner');
   data.waves.forEach((v,i)=>choice.add(new Option(v.title+' · '+count(v.indices.length)+' postes',i)));
   const details=elem('details',''),caption=elem('summary',''),names=elem('pre','','waveNames');names.style.maxHeight='140px';names.style.overflow='auto';
-  details.append(caption,names);
-  const describe=(ids,text)=>{caption.textContent=text;names.textContent=ids.map(i=>hosts[i]?.fqdn||hosts[i]?.name||'Nom manquant').join('\n');};
+  details.append(caption,names);details.hidden=true;
+  const describe=(ids,text)=>{details.hidden=false;caption.textContent=text;names.textContent=ids.map(i=>hosts[i]?.fqdn||hosts[i]?.name||'Nom manquant').join('\n');};
   const preview=()=>{const v=plan?.waves[choice.selectedIndex];if(v)describe(v.indices,count(v.online)+' joignables · '+count(v.sites)+' sites · Voir les postes de la vague')};
   choice.onchange=preview;
   const choose=(ids,what)=>{
@@ -1705,7 +1717,8 @@ const waveView=(()=>{
   extra(data.excluded,'à vérifier','waveExcluded');extra(data.offline,'hors ligne ou inconnus','waveOffline');
   row.append(btn('Rétablir la sélection initiale','waveRestore',()=>choose(source.indices,'Sélection initiale')),btn('Fermer le plan','waveDiscard',discard));
   result.append(elem('strong',count(data.waves.length)+' vagues · '+count(request.indices.length-data.excluded.length-data.offline.length)+' retenus sur '+count(request.indices.length)),row,details);
-  notice('Vagues préparées. Choisissez une vague puis contrôlez les postes.','ok')
+  if(data.waves.length)notice('Vagues préparées. Choisissez une vague puis contrôlez les postes.','ok');
+  else notice('Aucune vague. Tous les postes choisis sont écartés, hors ligne ou d’état inconnu.','warn')
  }
  document.addEventListener('DOMContentLoaded',mount);
  for(const id of ['wxClear','wxLogout','wxCredentialsChanged','wxData'])window.addEventListener(id,discard);
@@ -2801,7 +2814,7 @@ function updateChip(){
  const isPc=!['Appel','Lots','Console','Terrain','Pack','ClientWapt','Entreprise','Reglages','Lieux','Analyse','Interventions','Annuaire','Operations','Compte','Menu','Parc','Supervision','Postes','Traiter','Remplacement','Depot','Serveur','Toolbox','Requetes','deploiement','wads','acl'].includes(page);
  const info=window.wxEnterprise?.lab0===false?null:pc().match(/^[psv]990001([0-9a-z]{2})([0-9a-z]{3})\d{3}(?:\.|$)/i);
  const here=window.wxSource?.isLocal?.();
- set('targetInfo',here?'Ce poste':ip()||'');
+ set('targetInfo',here?'Ce poste':ip()||'');$('targetInfo').toggleAttribute('data-here',!!here);
  if(isPc&&pages[page]){
   const hint=({Reboot:'Consultez le dernier démarrage transmis au serveur WAPT.',Service:'Lecture locale avec votre session Windows. Le pilotage du service est réservé à un poste distant.',Laps:'Sélectionnez un poste distant pour consulter son compte géré.',Ou:'Choisissez un poste distant pour modifier son emplacement dans l’annuaire.',Renommer:'Choisissez un poste distant pour vérifier et modifier son nom.',Partage:'Accédez directement au disque C: avec votre session Windows.',Inventaire:'Dernier relevé conservé par le serveur WAPT pour votre poste.',Cache:'Lecture locale du cache avec votre session Windows.',Journaux:'Lecture locale des journaux de l’agent et des rapports d’installation.'})[page];
   set('subtitle',here&&hint?hint:pages[page][3]);
@@ -2886,9 +2899,10 @@ function updateList(data={}){
  converted=data.value?data:null;window.wxList?.changed(converted,data);
  $('result').value=data.value||'';
  // Le temps du calcul, l’ancien bilan reste affiché et grisé : un zéro laisserait croire à une liste vide.
- const wait=data.invalid===undefined&&!!val('raw');$('rejectCount').parentNode.toggleAttribute('data-wait',wait);
+ const wait=data.invalid===undefined&&!data.refused&&!!val('raw');$('rejectCount').parentNode.toggleAttribute('data-wait',wait);
  if(wait){hide('column',true);sync();return}
- for(const id of ['count','duplicates','invalid'])set(id,data[id]||0);
+ // Une liste que Rust refuse n’a pas de bilan. Un zéro dirait qu’elle ne contient rien.
+ for(const id of ['count','duplicates','invalid'])set(id,data.refused?'–':data[id]||0);
  set('postLabel',data.count===1?'poste':'postes');set('duplicateLabel',data.duplicates===1?'doublon':'doublons');set('rejectLabel',data.invalid===1?'rejet':'rejets');
  $('rejectCount').classList.toggle('rejected',Number(data.invalid)>0);
  hide('column',!data.column);set('column',data.column?'Colonne '+data.column:'');
@@ -2901,8 +2915,10 @@ function scheduleConvert(){
 }
 function convertNow(){
  clearTimeout(convertTimer);
- if(locked()||!val('raw')||page!=='Postes'||$('Liste').hidden)return;
- send('Convert',{seq,text:$('raw').value,detect:check('detect'),dedupe:check('dedupe'),short:check('short'),upper:check('upper'),sort:check('sort')})
+ if(!val('raw')||page!=='Postes'||$('Liste').hidden)return;
+ // Une commande occupe la page : le bilan part après elle, au lieu de rester en attente.
+ if(locked()){convertTimer=setTimeout(convertNow,210);return}
+ send('Convert',{seq,text:$('raw').value,detect:check('detect'),dedupe:check('dedupe'),short:check('short'),upper:check('upper'),sort:check('sort')},{seq})
 }
 function useList(mode){
  if(!converted?.count)return;
@@ -3022,7 +3038,7 @@ function receive(event){
  try{deliver(action,response,data,asked)}
  finally{
   delivering=null;
-  if(asked.lane)readsChanged();
+  if(asked.lane)readsChanged();else regain(asked.focus);
   if(asked.lane==='annuaire')studioView.settled(asked)
  }
 }
@@ -3063,7 +3079,8 @@ function deliver(action,response,data,asked){
    // La vue reprend la phrase de la barre du bas. Elle dit aussi ce qui est parti.
    if(action==='Restart')set('rebootStatus',said);
    if(['Names','FindName','FindOU','Move','Rename'].includes(action))window.wxPesto?.error(action,['Move','Rename'].includes(action)?said:reason);
-   if(action==='Convert')updateList();
+   // La saisie a changé pendant ce calcul : le refus parle de l’ancienne, la nouvelle reste à lire.
+   if(action==='Convert'){if(asked.context.seq!==seq){notice();convertNow();return}updateList({refused:reason})}
    notice(reason,asked.lane&&asked.stopping?'warn':'error');return
   }
   if(!['Init','ResetLaps'].includes(action))notice(data.message||'Opération terminée.','ok');

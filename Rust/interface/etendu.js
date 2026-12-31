@@ -55,7 +55,7 @@
  }
  document.head.append(Object.assign(document.createElement('style'),{textContent:
   '.wx-extended{display:inline-flex;align-items:center;gap:7px;min-width:0}.wx-extended[hidden]{display:none}.wx-extended button{flex:none;white-space:nowrap}.wx-extended small{font-size:12px;color:var(--secondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:min(330px,40vw);font-variant-numeric:tabular-nums}'+
-  '.wx-extended small[data-state=failed]{color:var(--danger)}.wx-extended small[data-state=warn]{color:var(--wx-warn,#83470c)}@media(max-width:1100px){#machines .wx-extended small{max-width:108px}}'}));
+  '.wx-extended small[data-state=failed]{color:var(--danger)}.wx-extended small[data-state=warn]{color:var(--wx-warn,#83470c)}'}));
  window.wxEtendu={ask,clear,button,get at(){return got?.at||null},get warnings(){return got?.warnings||''},get reading(){return asking},get failure(){return failure},
   data:uuid=>got?.rows.get(key(uuid))||null,told}
 })();
