@@ -410,6 +410,67 @@ const scenarios={
   }
   await s.vue('parc-depot');
   assert.equal(await s.wapt('sessions'),0)
+ },
+
+ // Un droit donné à un collègue, d’abord pendant qu’un autre administrateur change le même compte.
+ async droits(s){
+  const {page}=s,question=page.locator('#perm-confirm');
+  const preparer=async()=>{
+   await s.apres(()=>page.locator('#perm-load').click());
+   await page.locator('#perm-accounts button').filter({hasText:'lecteur'}).click();
+   await page.locator('#perm-right-run_report').selectOption('allow');
+   await s.apres(()=>page.locator('#perm-preview').click());await question.waitFor();
+   assert.match(await s.lire(question),/Modifier les droits de lecteur Exécuter des rapports Non défini → Autorisé/)
+  };
+  const appliquer=async()=>{
+   // Le nom à recopier s’affiche tel qu’il est attendu.
+   await question.locator('#perm-answer').fill(await question.locator('.field code').innerText());
+   await s.apres(()=>question.locator('#perm-apply').click());await s.calme();return s.lire('#perm-status')
+  };
+  const changer=async compte=>{await page.locator('#apiOpen').click();await s.apres(()=>page.locator('#apiLogout').click());await s.connexion(compte)};
+  // Ce compte ne lit aucun rapport avant le changement.
+  await s.connexion('lecteur');await s.vers('Requetes');
+  assert.deepEqual(await page.evaluate(()=>wxReports.list()||[]),[]);
+  await changer('pilote');await s.vers('acl');
+  await preparer();await s.vue('parc-droits');
+  await s.wapt('droits',{compte:'lecteur',droits:{view:true,wads_view:true}});
+  assert.match(await appliquer(),/Les droits ou l’identité ont changé. Rechargez les comptes/);
+  assert.deepEqual(await s.wapt('journal'),[]);
+  await preparer();
+  assert.match(await appliquer(),/Droits de lecteur enregistrés puis vérifiés sur le serveur/);
+  const recues=await s.wapt('journal');assert.equal(recues.length,1);
+  const {route,corps:[ligne,...autres]}=recues[0];
+  assert.deepEqual([route,ligne.username,ligne.acls,autres],['users_acls','lecteur',{view:true,wads_view:true,run_report:true},[]]);
+  // Le droit sert dès la connexion suivante de ce compte.
+  await changer('lecteur');await page.waitForFunction(()=>wxReports.list()?.length===5)
+ },
+
+ // Un poste connu de WADS et un poste à y créer. La réponse se perd, l’état se relit, puis l’attente s’annule.
+ async reinstallation(s){
+  const {page}=s,ecran=page.locator('#wads'),question=page.locator('#imaging-confirm');
+  const lire=async()=>{await s.apres(()=>page.locator('#imaging-load').click());return s.lire(ecran)};
+  const repondre=async()=>{
+   const envoi=question.locator('#imaging-submit');
+   await question.locator('#imaging-answer').fill(await question.locator('code').innerText());assert(await envoi.isDisabled());
+   await question.locator('#imaging-check').check();await s.apres(()=>envoi.click());await s.calme();return s.lire(ecran)
+  };
+  await s.connexion();await s.cocher(1,4);await page.locator('#machineWads').click();
+  assert.match(await lire(),/2 postes sélectionnés 1 à créer/);
+  await page.locator('#imaging-config').selectOption({label:'Windows 11 démo · Win11-demo'});
+  await page.locator('#imaging-schedule').click();await question.waitFor();
+  assert.match(await s.lire(question),/2 poste\(s\) · https:\/\/wapt\.wxdemo\.local · pilote.*WAPTEXT crée la fiche WADS manquante/);
+  await s.vue('parc-wads');
+  await s.wapt('panne',{route:'save_host_deploy',genre:'perdue'});
+  // WADS a tout enregistré, mais la console ne peut pas le savoir. Elle le dit et ne renvoie rien.
+  assert.match(await repondre(),/Programmation · 0 \/ 2 vérifiés.*Réponse ou relecture ambiguë.*Actualisez WADS avant toute nouvelle demande/);
+  const recues=await s.wapt('journal');assert.equal(recues.length,1);
+  assert.deepEqual(recues[0].corps.map(l=>[l.id>0,l.uuid||'',l.waiting_to_deploy]),[[true,'',true],[false,uuid(4),true]]);
+  assert.match(await lire(),/2 postes sélectionnés 2 en attente/);
+  await page.locator('#imaging-cancel').click();await question.waitFor();
+  assert.match(await s.lire(question),/Confirmer l’annulation de l’attente.*L’attente de réinstallation est retirée pour 2 postes/);
+  assert.match(await repondre(),/Annulation · 2 \/ 2 vérifiés.*Attente annulée et vérifiée/);
+  const annulees=await s.wapt('journal');
+  assert.deepEqual(annulees.map(a=>a.corps),[[{id:1,waiting_to_deploy:false},{id:2,waiting_to_deploy:false}]])
  }
 };
 if(require.main===module)jouer('Recette du parc',scenarios,parc).catch(error=>{console.error(error);process.exit(1)});
