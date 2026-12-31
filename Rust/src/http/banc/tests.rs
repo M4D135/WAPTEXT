@@ -5,6 +5,7 @@ use crate::{clock, deploy, queries::Queries};
 use std::{
     collections::BTreeSet,
     fs,
+    path::PathBuf,
     sync::atomic::{AtomicU32, Ordering},
     time::Duration,
 };
@@ -100,24 +101,27 @@ fn le_parc_lu_par_la_console_est_celui_du_serveur() {
 
 #[test]
 fn toute_route_appelee_par_la_console_est_servie() {
-    // Les chemins se lisent dans le code livré, sans ses essais.
-    let sources = [
-        include_str!("../../http.rs"),
-        include_str!("../../queries.rs"),
-        include_str!("../../queries/reports.rs"),
-        include_str!("../../queries/tasks.rs"),
-        include_str!("../../queries/software.rs"),
-        include_str!("../../permissions.rs"),
-        include_str!("../../imaging.rs"),
-        include_str!("../../admin.rs"),
-        include_str!("../../admin/gestures.rs"),
-    ];
+    // Les chemins se lisent dans tout le code livré, sans ses essais. Une route
+    // ajoutée dans un nouveau fichier est donc vue sans rien inscrire ici.
+    let mut dossiers = vec![PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/src"))];
     let mut chemins = BTreeSet::new();
-    for source in sources {
-        let livre = source.split("#[cfg(test)]\nmod tests").next().unwrap();
-        for bout in livre.split("/api/v").skip(1) {
-            let fin = bout.find(|c: char| !c.is_ascii_alphanumeric() && !"/_".contains(c)).unwrap();
-            chemins.insert(format!("/api/v{}", &bout[..fin]));
+    while let Some(dossier) = dossiers.pop() {
+        for entree in fs::read_dir(dossier).unwrap() {
+            let fichier = entree.unwrap().path();
+            let nom = fichier.file_stem().unwrap().to_string_lossy().into_owned();
+            if ["banc", "essai", "session_test"].contains(&nom.as_str()) || nom.ends_with("tests") {
+                continue;
+            }
+            if fichier.is_dir() {
+                dossiers.push(fichier);
+                continue;
+            }
+            let source = fs::read_to_string(&fichier).unwrap_or_default();
+            let livre = source.split("#[cfg(test)]\nmod tests").next().unwrap();
+            for bout in livre.split("/api/v").skip(1) {
+                let fin = bout.find(|c: char| !c.is_ascii_alphanumeric() && !"/_".contains(c)).unwrap();
+                chemins.insert(format!("/api/v{}", &bout[..fin]));
+            }
         }
     }
     // L’ouverture par Windows a ses propres essais (`sso_tests.rs`).
@@ -134,6 +138,22 @@ fn toute_route_appelee_par_la_console_est_servie() {
     let r = c.exchange("/api/v3/route_absente", None).unwrap_or_else(|e| panic!("{}", e.text));
     assert_eq!(r["http_status"], 404);
     assert_eq!(banc.etat().inconnues, ["GET /api/v3/route_absente"]);
+}
+
+#[test]
+fn les_relais_de_reveil_sont_ceux_qui_repondent() {
+    installer(60);
+    let relais = |compte: &str| {
+        let r = connecter(compte).exchange("/api/v3/connected_wol_relays", None);
+        r.unwrap_or_else(|e| panic!("{}", e.text))
+    };
+    let r = relais("technicien");
+    let postes = r["content"]["result"].as_array().unwrap();
+    // Le poste 30 est relais lui aussi, mais éteint.
+    let uuids = postes.iter().map(|p| p["uuid"].as_str().unwrap()).collect::<Vec<_>>();
+    assert_eq!(uuids, ["00000000-0000-4000-8000-000000000010", "00000000-0000-4000-8000-000000000050"]);
+    assert!(postes.iter().all(|p| p["host_info"]["computer_name"].is_string() && p.as_object().unwrap().len() == 3));
+    assert_eq!(relais("lecteur")["http_status"], 403);
 }
 
 #[test]

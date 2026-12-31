@@ -231,7 +231,7 @@ fn poste(i: usize, n: usize, depot: &[Value], maintenant: OffsetDateTime) -> Pos
     fiche["wapt_status"] = json!({
         "wapt-version-full":fiche["wapt_version"],"wapt-get-version":fiche["wapt_version"],
         "waptservice_protocol":"http","waptservice_port":8088,"updated_on":quand(vu),
-        "remote_reboot_allowed":true,"remote_shutdown_allowed":false
+        "remote_reboot_allowed":true,"remote_shutdown_allowed":false,"wol_relay":i%20==10
     });
     fiche["host_capabilities"] = json!({"wapt_edition":"enterprise","architecture":"x64","wapt_version":fiche["wapt_version"]});
     fiche["waptwua_status"] = json!({"status":if tous(5){"PENDING_UPDATES"}else{"OK"},"last_scan_date":quand(vu-Duration::days(1)),"last_scan_duration":41,"last_error":""});

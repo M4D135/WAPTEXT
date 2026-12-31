@@ -256,6 +256,17 @@ pub(super) fn diffusions(e: &mut Etat, d: &Demande) -> Reponse {
     Reponse::dire(resultat, &format!("Broadcast address and mac address list for {} hosts", uuids.len()))
 }
 
+/// Relais de réveil en liaison. Le serveur les rend tous, sans borner au périmètre du compte.
+pub(super) fn relais(e: &mut Etat, _: &Demande) -> Reponse {
+    let relais = e.postes.iter().filter(|p| p.connecte && p.fiche["wapt_status"]["wol_relay"] == true);
+    let lignes = relais.map(|p| {
+        json!({"uuid":p.uuid(),"server_uuid":p.fiche["server_uuid"],"host_info":p.fiche["host_info"]})
+    });
+    let lignes = lignes.collect::<Vec<_>>();
+    let msg = format!("{} connected wake-on-lan relays", lignes.len());
+    Reponse::dire(json!(lignes), &msg)
+}
+
 type Calcul = fn(&Etat) -> Vec<Value>;
 fn compter(e: &Etat, champ: &str, nom: &str) -> Vec<Value> {
     let mut nombres = BTreeMap::<String, usize>::new();
