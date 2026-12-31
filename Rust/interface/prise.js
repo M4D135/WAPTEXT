@@ -17,7 +17,7 @@
  // L’heure de chaque lecture se lit sous son résultat. Un appel peut durer, un état changer ailleurs.
  const stamped=(text,v)=>{const n=el('small','ap-read');n.append(...at(text+' le ',v));return n};
  // Un UUID absent ou partagé par deux fiches rendrait la file d’un autre poste.
- const sure=h=>window.wxSource.hostIndex(h)>=0;
+ const sure=h=>window.wxSource.hostIndex(h)>=0,byId=uuid=>list(park()?.hosts).find(h=>same(h.uuid,uuid)&&sure(h))||null;
  const sentence=reason=>window.wxMessages?.shape(clean(reason)||'Lecture impossible.','error')||{text:clean(reason)};
  document.head.append(el('style','',[
  '#Appel{container-type:inline-size}#Appel .ap-ask{gap:10px}#Appel .ap-line{display:flex;gap:9px;align-items:end;flex-wrap:wrap}#Appel .ap-line .field{flex:1 1 300px}#Appel .ap-state{display:flex;gap:4px 14px;align-items:center;flex-wrap:wrap}#Appel .ap-state:not(:has(>:is(button:not([hidden]),p:not(:empty)))){display:none}#apSaid{margin:0;font-size:13px;color:var(--secondary)}#apSaid[data-kind=warn]{color:var(--wx-warn)}#apSaid:empty{display:none}#apBack{padding:3px 6px;margin-left:-6px;min-height:28px;font-size:13px}#apRows:empty{display:none}',
@@ -177,9 +177,9 @@
  }
  // Les postes viennent de la fiche. Le poste appelant s’y ajoute s’il est unique dans le relevé.
  function linkHosts(){
-  const old=new Map(shown.filter(s=>s.host).map(s=>[clean(s.host.uuid).toLowerCase(),s])),now=list(park()?.hosts);
+  const old=new Map(shown.filter(s=>s.host).map(s=>[clean(s.host.uuid).toLowerCase(),s]));
   const next=list(card?.hosts).map(h=>{
-   const host=h.uuid&&now.find(x=>same(x.uuid,h.uuid))||null,kept=host&&old.get(clean(h.uuid).toLowerCase());
+   const host=byId(h.uuid),kept=host&&old.get(clean(h.uuid).toLowerCase());
    return Object.assign(kept||{},{host,name:h.name,source:h.source,stamp:h.stamp,past:h.past===true,conflict:h.conflict===true})
   });
   // Un poste ouvert avant son compte reste à l’écran, même si WAPT n’y a plus vu cette personne.
@@ -187,7 +187,7 @@
   shown=next
  }
  function caller(){
-  const host=locks?.data?.seen?.host,found=host?.uuid&&list(park()?.hosts).find(h=>same(h.uuid,host.uuid));
+  const found=byId(locks?.data?.seen?.host?.uuid);
   // Venu du seul journal, il repart si une autre période ne le nomme plus.
   shown=shown.filter(s=>!s.guest||s.host===found);for(const s of shown)s.caller=!!found&&s.host===found;
   if(found&&!shown.some(s=>s.host===found))shown.push({host:found,name:label(found),source:'',caller:true,guest:true});
@@ -262,10 +262,9 @@
   const {seen,notes,source}=locks.data;
   if(!seen)block.append(el('p','','Aucun verrouillage dans les journaux lus sur cette période.'));
   else{
-   const origin=el('span','',clean(seen.caller)||'–');
-   block.append(facts([['Verrouillages',clean(seen.count)],['Le dernier',at('',seen.when)],['Échecs juste avant',clean(seen.before)?clean(seen.before)+' dans les cinq minutes':'–'],['Poste appelant',origin],
-    ...clean(seen.session)?[['Session',seen.session]]:[],...list(seen.elsewhere).length?[['Session ailleurs',seen.elsewhere.map(h=>h.name).join(', ')+(seen.more?' et '+seen.more+' autres':'')]]:[]]));
-   if(clean(seen.note))block.append(el('p','ap-fail',seen.note));
+   block.append(facts([['Verrouillages',clean(seen.count)],['Le dernier',at('',seen.when)],['Échecs juste avant',clean(seen.before)?clean(seen.before)+' dans les cinq minutes':'–'],['Poste appelant',[clean(seen.caller),...at(' · signalé le ',seen.callerAt)]],
+    ...clean(seen.session)?[['Session',[seen.session,...at(' Relevé du ',seen.sessionAt)]]]:[],...list(seen.elsewhere).length?[['Session ailleurs',seen.elsewhere.map(h=>h.name).join(', ')+(seen.more?' et '+seen.more+' autres':'')]]:[]]));
+   for(const text of [seen.callerAt&&'Le dernier verrouillage ne nomme aucun poste.',clean(seen.note)])if(text)block.append(el('p','ap-fail',text));
    const found=shown.find(s=>s.caller);
    if(found)block.append(box('actions',btn('Voir ce poste','monitor','outline',()=>{const n=machines.querySelector('[data-caller]');n?.scrollIntoView({block:'center'});n?.querySelector('button')?.focus({preventScroll:true})})))
   }
@@ -366,7 +365,7 @@
     ['Mot de passe',card.pwdSetAt?'Changé le '+day(card.pwdSetAt):'–'],['Dernière connexion',card.lastLogonApprox?'Vers le '+day(card.lastLogonApprox):'–'],['Fiche lue le',day(cardAt)]);
    const seen=locks?.data?.seen;
    if(locks?.data)lines.push(['Verrouillages lus',seen?clean(seen.count)+' sur '+clean(locks.data.period)+', le dernier le '+day(seen.when):'Aucun sur '+clean(locks.data.period)]);
-   if(seen)lines.push(['Poste appelant',on('host')?clean(seen.caller)||'–':clean(seen.caller)?hidden:'–'])
+   if(seen)lines.push(['Poste appelant',!clean(seen.caller)?'–':(on('host')?clean(seen.caller):hidden)+(seen.callerAt?' (signalé le '+day(seen.callerAt)+')':'')])
   }else lines.push(['Compte','non lu']);
   shown.filter(s=>s.host).forEach((s,i)=>{
    const w=s.data?.tree?.wapt||{},count=key=>Number.isSafeInteger(w[key])&&w[key]>=0?String(w[key]):'–';
@@ -395,12 +394,10 @@
   if(active()){if(late)refresh();return}
   if(!again)idle();if(!document.querySelector('dialog[open]'))query.focus({preventScroll:true})
  })});
- // Un nouveau relevé garde l’appel ouvert. Les postes se retrouvent par leur UUID, s’il est encore seul
- // à le porter, puis la fiche se relit.
+ // Un nouveau relevé garde l’appel ouvert. Les postes se retrouvent par leur UUID, puis la fiche se relit.
  window.addEventListener('wxData',()=>{
   if(!active()){if(again)again();else idle();return}
-  const now=list(park()?.hosts);
-  for(const s of shown)if(s.host){const twins=now.filter(h=>same(h.uuid,s.host.uuid));s.host=twins.length===1?twins[0]:null;s.again=true;s.error=''}
+  for(const s of shown)if(s.host){s.host=byId(s.host.uuid);s.again=true;s.error=''}
   drawHosts();refresh()
  });
  // Se déconnecter ou changer de compte Windows referme l’appel. Rien ne passe d’une session à l’autre.

@@ -201,7 +201,11 @@ const missing='Compte Windows refusé par l’annuaire. Vérifiez la session et 
   assert.match(await t.text('[data-block=lockouts]'),/Verrouillages 2/);assert.deepEqual(await page.locator('[data-block=host] h3').allTextContents(),['PC-LAB-0004']);
   // Verrouillé de nouveau : le journal se relit de lui-même. « Relire » le redemande dans tous les cas.
   await t.answer('inventory',inventory(4));await refresh(9,0);await t.answer('card',card(person(1),{hosts:[],hostsTotal:0,lockedAt:'2026-10-12T05:55:00Z'}));
-  await t.answer('lockouts',locks({count:'3'}));await t.answer('inventory',inventory(4));assert.match(await t.text('[data-block=lockouts]'),/Verrouillages 3/);
+  // Le plus récent ne nomme aucun poste : celui d’avant garde sa date, à l’écran comme dans la note.
+  await t.answer('lockouts',locks({count:'3',callerAt:'2026-10-12T04:10:00Z',session:'Relevée par WAPT sur ce poste.',sessionAt:'2026-10-12T05:00:00'}));await t.answer('inventory',inventory(4));
+  assert.match(await t.text('[data-block=lockouts]'),/Verrouillages 3 .*Poste appelant PC-LAB-0004 · signalé le 12\/10\/2026 06:10 .*Session Relevée par WAPT sur ce poste\. Relevé du 12\/10\/2026 05:00 .*Le dernier verrouillage ne nomme aucun poste\./);
+  await page.locator('#apNote summary').click();await page.locator('#apNote label',{hasText:'poste'}).click();
+  assert.match(await t.text('#apNoteText'),/Poste appelant · PC-LAB-0004 \(signalé le 12\/10\/2026 06:10\)/);
   await page.getByRole('button',{name:'Relire',exact:true}).click();await t.answer('card',card(person(1,{locked:false}),{hosts:[],hostsTotal:0}));
   assert.equal((await t.calls('lockouts')).length,3);await t.answer('lockouts',locks({count:'3'}));await t.answer('inventory',inventory(4));
   // Pendant qu’un autre écran s’affiche, un nouveau relevé ne lance aucune lecture pour l’appel. Elle part au retour.
@@ -228,7 +232,11 @@ const missing='Compte Windows refusé par l’annuaire. Vérifiez la session et 
   await t.answer('hosts',{ready:true,count:40,stamp:'12/10/2026 08:00:00'});await t.apply();
   await t.ask('PC-LAB-0002');await t.answer('find',found([]));await t.answer('card',card(other,{hosts:[{name:'PC-LAB-0002',uuid:null,source:'Connexion relevée par WAPT',past:false,stamp:'',conflict:false}]}));
   assert.deepEqual(await t.calls('inventory'),[]);assert.match(await t.text('[data-block=host]:has([data-act])'),/^PC-LAB-0002 .*UUID à vérifier dans Postes/);
-  assert.equal(await page.getByRole('button',{name:'Lire les erreurs et la file'}).count(),0);await t.end();
+  assert.equal(await page.getByRole('button',{name:'Lire les erreurs et la file'}).count(),0);
+  // Le journal lu avant ce relevé désigne un UUID devenu commun à deux fiches : aucune n’est dite « poste appelant ».
+  await t.ask('camille.exemple');await t.answer('find',found([person(1)]));await t.answer('card',card(person(1),{hosts:[],hostsTotal:0}));
+  await t.answer('lockouts',locks({caller:'PC-LAB-0002',host:{name:'PC-LAB-0002',uuid:uuid(1)}}));
+  assert.equal(await page.locator('[data-caller]').count(),0);assert.match(await t.text('[data-block=lockouts]'),/Poste appelant PC-LAB-0002/);await t.end();
 
   // Plus de cinquante comptes : le vrai total, et la saisie à préciser.
   t=await open();({page}=t);
