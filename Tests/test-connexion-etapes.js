@@ -4,9 +4,11 @@ const {chromium}=require('playwright'),fs=require('fs'),path=require('path'),ass
 const html=fs.readFileSync(path.join(__dirname,'../DEMO00-WaptExternalTools/pack/WAPTEXT/Web/index.html'),'utf-8');
 const SECRET='mot-de-passe-fictif',CODE='004217';
 function bridge(options){
+ // Un seul nom global : la page a aussi les siens, et une fonction y remplacerait celle de l’essai.
+ window.essai={};
  const handlers=[],server='https://alpha.exemple.invalid',windowsUser='EXEMPLE\\technicien',certificate='C:\\Profil\\serveur-1.pem';
  const card=(source,address,more)=>({source,server:address,certificate:'',certificateRemote:false,certificateImported:false,used:false,ready:true,origin:'',note:'',...more});
- window.found={list:[
+ essai.found={list:[
   card('Profil WAPTEXT',server,{used:true,certificate,certificateImported:true,origin:'Enregistré par WAPTEXT dans ce profil Windows.'}),
   card('Console WAPT',server,{certificate:'\\\\fichiers.exemple.invalid\\ca\\racine.pem',certificateRemote:true,origin:'Réglage de la console WAPT dans ce profil Windows.'}),
   card('Agent WAPT','https://beta.exemple.invalid',{origin:'Client WAPT installé dans D:\\Outils divers\\WAPT, trouvé par le service Windows.',note:'Ce réglage coupe la vérification HTTPS. WAPTEXT la garde active.'}),
@@ -14,28 +16,28 @@ function bridge(options){
   notes:['La console et le client WAPT n’indiquent pas le même serveur.'],
   client:{state:'found',text:'Client WAPT trouvé par le service Windows : D:\\Outils divers\\WAPT.'},...options.found};
  const profile={server,source:'Profil WAPTEXT',certificate,certificateImported:true,windowsUser:options.manual?'':windowsUser};
- window.calls=[];window.held=null;
+ essai.calls=[];essai.held=null;
  // Réponses préparées par l’essai, une seule fois chacune.
- window.next={...options.next};
- window.good={name:'alpha.exemple.invalid',version:'2.7.0.19718',certificate:'accepted',status:200,cause:'',issue:'',retryAfter:null,failed:false,ms:84,message:'Test de lecture. Le serveur WAPT répond et son certificat est accepté. Aucune session n’est ouverte.'};
- window.session={mtls:true};
- window.deliver=r=>handlers.forEach(fn=>fn({data:structuredClone(r)}));
+ essai.next={...options.next};
+ essai.good={name:'alpha.exemple.invalid',version:'2.7.0.19718',certificate:'accepted',status:200,cause:'',issue:'',retryAfter:null,failed:false,ms:84,message:'Test de lecture. Le serveur WAPT répond et son certificat est accepté. Aucune session n’est ouverte.'};
+ essai.session={mtls:true};
+ essai.deliver=r=>handlers.forEach(fn=>fn({data:structuredClone(r)}));
  window.chrome=window.chrome||{};
  window.chrome.webview={addEventListener:(event,fn)=>{if(event==='message')handlers.push(fn)},postMessage(v){
-  const {action,op}=v;window.calls.push(structuredClone(v));
+  const {action,op}=v;essai.calls.push(structuredClone(v));
   let r={action,ok:true,error:'',closed:false,data:{}};
   if(action==='Init')r.data={api:true,engine:'Rust test',page:'Parc',style:{theme:options.theme||'light',disabled:options.disabled||[]},connection:options.blank?{source:'Configuration HTTPS requise',server:'',certificate:'',windowsUser}:profile};
-  if(action==='Api'&&op==='probe')r={...r,op,servers:window.found,data:{...profile,savedUser:options.saved||''}};
-  if(action==='Api'&&op==='connect')r={...r,op,data:{server,user:v.user,method:v.sso?'kerberos':'passwd',stamp:'31/12/2026 08:00:00',hosts:[{name:'POSTE-1',uuid:'11111111-1111-4111-8111-111111111111',fqdn:'poste-1.exemple.invalid',status:'OK'}],...window.session}};
-  if(action==='Admin'&&op==='TestServer')r.data=window.good;
+  if(action==='Api'&&op==='probe')r={...r,op,servers:essai.found,data:{...profile,savedUser:options.saved||''}};
+  if(action==='Api'&&op==='connect')r={...r,op,data:{server,user:v.user,method:v.sso?'kerberos':'passwd',stamp:'31/12/2026 08:00:00',hosts:[{name:'POSTE-1',uuid:'11111111-1111-4111-8111-111111111111',fqdn:'poste-1.exemple.invalid',status:'OK'}],...essai.session}};
+  if(action==='Admin'&&op==='TestServer')r.data=essai.good;
   if(action==='Admin'&&op==='Certificate')r.data={certificate:'C:\\Profil\\autorite.crt'};
   if(action==='Admin'&&op==='SetupTLS')r.data={...profile,server:v.server,certificate:v.certificate,message:'Profil enregistré.'};
   if(action==='Admin'&&op==='LogsRead')r.data={text:'connect denied 401'};
   if(options.old&&action==='Api'){delete r.op;delete r.servers}
-  Object.assign(r,window.next[op]);delete window.next[op];
-  const answer=()=>window.deliver(r);
+  Object.assign(r,essai.next[op]);delete essai.next[op];
+  const answer=()=>essai.deliver(r);
   // L’essai peut retenir une réponse pour agir pendant une lecture.
-  if(window.held&&window.held.op===op)window.held.list.push(answer);else setTimeout(answer,12)
+  if(essai.held&&essai.held.op===op)essai.held.list.push(answer);else setTimeout(answer,12)
  }}
 }
 (async()=>{
@@ -49,19 +51,20 @@ function bridge(options){
   await p.route('**/*',r=>{if(r.request().url()==='https://waptext.invalid/index.html')return r.fulfill({contentType:'text/html; charset=utf-8',body:html});faults.push(r.request().url());return r.abort()});
   if(options.clock)await p.clock.install();
   await p.goto('https://waptext.invalid/index.html');
-  await p.waitForFunction(()=>window.calls.some(v=>v.op==='probe'),null,{timeout:60000});
+  await p.waitForFunction(()=>essai.calls.some(v=>v.op==='probe'),null,{timeout:60000});
   const page={p,
    ready:()=>p.waitForFunction(()=>window.wxBusy&&!window.wxBusy()),
    click:s=>p.locator(s).first().click(),
    text:async s=>(await p.locator(s).first().innerText()).replace(/\s+/g,' ').trim(),
    seen:s=>p.locator(s).first().isVisible(),
-   ops:()=>p.evaluate(()=>window.calls.map(v=>v.op||v.action)),
-   sent:op=>p.evaluate(o=>window.calls.filter(v=>v.op===o),op),
-   next:(op,answer)=>p.evaluate(([o,a])=>{window.next[o]=a},[op,answer]),
+   ops:()=>p.evaluate(()=>essai.calls.map(v=>v.op||v.action)),
+   // Le numéro d’une demande appartient au transport. Il ne dit rien de son contenu.
+   sent:op=>p.evaluate(o=>essai.calls.filter(v=>v.op===o).map(({rid,...v})=>v),op),
+   next:(op,answer)=>p.evaluate(([o,a])=>{essai.next[o]=a},[op,answer]),
    // Vrai si l’élément se lit au centre de sa zone, sans être couvert.
    reach:s=>p.locator(s).first().evaluate(n=>{const r=n.getBoundingClientRect(),e=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return n===e||n.contains(e)}),
-   hold:op=>p.evaluate(o=>{window.held={op:o,list:[]}},op),
-   release:async()=>{await p.waitForFunction(()=>window.held.list.length);await p.evaluate(()=>{const {list}=window.held;window.held=null;list.forEach(fn=>fn())});await page.ready()},
+   hold:op=>p.evaluate(o=>{essai.held={op:o,list:[]}},op),
+   release:async()=>{await p.waitForFunction(()=>essai.held.list.length);await p.evaluate(()=>{const {list}=essai.held;essai.held=null;list.forEach(fn=>fn())});await page.ready()},
    focus:()=>p.evaluate(()=>document.activeElement?.id||document.activeElement?.className||''),
    // État affiché de chaque étape, puis celle que la page annonce comme active.
    steps:()=>p.evaluate(()=>[...document.querySelectorAll('#cnSteps>li')].map(li=>li.querySelector('.cn-title small').textContent+(li.getAttribute('aria-current')==='step'?' *':''))),
@@ -105,7 +108,7 @@ function bridge(options){
    // Le certificat de session est présent, absent, ou non communiqué par le moteur.
    const t=await open();
    for(const [mtls,label] of [[false,'Certificat de session absent'],[undefined,'']]){
-    await t.p.evaluate(v=>{window.session={mtls:v}},mtls);
+    await t.p.evaluate(v=>{essai.session={mtls:v}},mtls);
     await t.dialog();await t.click('#apiSubmit');await t.ready();
     assert.equal(await t.text('#apiBadge'),'WAPT connecté');
     assert.equal(await t.seen('#apiState'),!!label);if(label)assert.equal(await t.text('#apiState'),label);
@@ -143,7 +146,7 @@ function bridge(options){
 
    // Un test : un message, sans session ni secret. Il ne ressemble pas à une connexion.
    await t.click('#apiManual');await t.p.fill('#apiPass',SECRET);await t.p.fill('#apiOtp',CODE);
-   await t.p.evaluate(()=>{window.good={...window.good,name:'beta.exemple.invalid',version:'',ms:31}});
+   await t.p.evaluate(()=>{essai.good={...essai.good,name:'beta.exemple.invalid',version:'',ms:31}});
    await t.click('#cnFound .cn-card:nth-of-type(2) button:has-text("Tester la lecture")');await t.ready();await t.still();
    assert.deepEqual(await t.sent('TestServer'),[{action:'Admin',target:'',op:'TestServer',server:'https://beta.exemple.invalid',certificate:''}]);
    assert.match(await t.text('#cnFound .cn-card:nth-of-type(2) .cn-test'),/^Test de lecture\. Le serveur WAPT répond et son certificat est accepté\. Aucune session n’est ouverte\. beta\.exemple\.invalid · Version – · Certificat accepté · HTTP 200 · 31 ms Dernier test à \d\d:\d\d\.$/);
@@ -157,7 +160,7 @@ function bridge(options){
    // Utiliser un réglage l’enregistre et relit le profil. La connexion attend un clic.
    await t.hold('probe');
    await t.click('#cnFound .cn-card:nth-of-type(2) button:has-text("Utiliser ce serveur")');
-   await t.p.waitForFunction(()=>window.held.list.length);
+   await t.p.waitForFunction(()=>essai.held.list.length);
    assert.equal(await t.seen('#cnFound'),false,'Liste rouverte pendant la relecture du profil');
    await t.release();await t.still();
    assert.deepEqual(await t.sent('SetupTLS'),[{action:'Admin',target:'',op:'SetupTLS',server:'https://beta.exemple.invalid',certificate:''}]);
@@ -402,7 +405,7 @@ function bridge(options){
    assert.equal(await t.seen('#cnMore'),false);assert.equal(await t.seen('#cnOrigin'),false);
    await t.refuse(undefined);assert.equal(await t.text('#apiMsg'),'Refus fictif undefined.');assert.deepEqual(await t.actions(),[]);
    // Une autre lecture WAPT peut porter une cause. Ce n’est pas un refus de connexion.
-   for(const r of [{action:'Api',rid:7},{action:'Api',op:'hosts'},{action:'Admin'}])await t.p.evaluate(v=>window.deliver({ok:false,data:null,error:'HTTP 403',cause:'denied',retryAfter:30,...v}),r);
+   for(const r of [{action:'Api',rid:7},{action:'Api',op:'hosts'},{action:'Admin'}])await t.p.evaluate(v=>essai.deliver({ok:false,data:null,error:'HTTP 403',cause:'denied',retryAfter:30,...v}),r);
    assert.equal(await t.seen('#apiHelp'),false);assert.equal(await t.p.isEnabled('#apiSubmit'),true);
    assert.deepEqual(await t.steps(),['Fait','Fait','En cours *']);
    await t.p.close()
