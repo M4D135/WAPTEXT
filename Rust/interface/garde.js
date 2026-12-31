@@ -78,6 +78,7 @@
 
  // Écran masqué. Ce rideau n’est pas un verrou, ce rôle reste à Windows.
  // Les valeurs relues, saisies ou préparées partent. Les lectures restent.
+ // Le geste fait au moment où l’écran se couvre ne le découvre pas.
  const GRACE=500;
  let masked=false,since=0,running=false,cancelled=false,held='',clicked=false;
  const cover=el('dialog'),state=el('p'),back=button('Reprendre','play','gradient');
@@ -119,9 +120,9 @@
   for(const n of all('input[type=password]'))n.value='';
   wipe();getSelection()?.removeAllRanges()
  }
- function mask(){
+ function mask(e){
   if(masked||!can('mask'))return;
-  masked=true;cancelled=clicked=false;held='';since=performance.now();clearTimeout(timer);
+  masked=true;cancelled=false;clicked=e?.detail>0;held='';clearTimeout(timer);
   running=locked()&&!decision;
   state.textContent=running?'Une opération est en cours. Elle continue.':'';
   try{forget()}
@@ -129,14 +130,14 @@
    root.classList.add('wx-masked');cover.showModal();back.focus({preventScroll:true});
    intruders.observe(document.body,{subtree:true,attributes:true,attributeFilter:['open']});
    progress.observe($('main'),{attributes:true,attributeFilter:['aria-busy']});
-   window.dispatchEvent(new Event('wxMask'));
+   window.dispatchEvent(new Event('wxMask'));since=performance.now();
    // Hors de la file des commandes. L’écran se couvre même si WAPTEXT ne répond plus.
    try{bridge?.postMessage({action:'Mask'})}catch{/* La page a déjà effacé ce qu’elle montrait. */}
   }
  }
  function resume(){
   if(!masked)return;
-  masked=false;since=performance.now();last=Date.now();
+  masked=false;last=Date.now();
   intruders.disconnect();progress.disconnect();
   root.classList.remove('wx-masked');cover.close();arm();
   window.dispatchEvent(new Event('wxUnmask'));
@@ -206,10 +207,10 @@
  },true);
  for(const type of ['mousedown','click','dblclick'])window.addEventListener(type,e=>{
   if(!e.isTrusted)return;
-  // Le second clic d’un double clic ne touche ni le rideau ni l’écran retrouvé.
-  if(!masked){if(clicked&&e.detail>1&&performance.now()-since<GRACE)stop(e);return}
-  stop(e);
-  if(type==='click'&&performance.now()-since>GRACE){resume();clicked=true}
+  // La suite d’un double clic, même lent, n’agit pas de l’autre côté du rideau.
+  if(e.detail<2)clicked=false;
+  if(masked||clicked)stop(e);
+  if(masked&&!clicked&&type==='click'&&performance.now()-since>GRACE){resume();clicked=true}
  },true);
  window.addEventListener('pointerdown',e=>{if(late())stop(e)},true);
  let x=NaN,y=NaN;
