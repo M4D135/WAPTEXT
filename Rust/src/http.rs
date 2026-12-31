@@ -342,7 +342,53 @@ fn allowed(path: &str, post: bool) -> bool {
             | "/api/v3/get_iso_config"
             | "/api/v3/hosts_mac_broadcast"
             | "/api/v3/connected_wol_relays"
-    )
+            | "/api/v3/windows_updates"
+            | "/api/v3/hosts_for_wua"
+            | "/api/v3/audit_data"
+    ) || posted(path).is_some()
+}
+/// Un texte codé dans un chemin par `queries::encoded`. Toute autre écriture est refusée.
+fn plain(raw: &str) -> Option<String> {
+    let mut out = Vec::with_capacity(raw.len());
+    let mut rest = raw.bytes();
+    while let Some(b) = rest.next() {
+        out.push(if b == b'%' {
+            let pair = [rest.next()?, rest.next()?];
+            u8::from_str_radix(std::str::from_utf8(&pair).ok()?, 16).ok()?
+        } else {
+            b
+        })
+    }
+    String::from_utf8(out)
+        .ok()
+        .filter(|s| (1..=300).contains(&s.chars().count()) && !s.chars().any(char::is_control))
+}
+/// Deux lectures que WAPT ne rend qu’en POST, ou dont le GET coupe les noms à la virgule. Le corps
+/// est écrit ici, d’après un chemin de lecture déjà borné. Ce ne sont jamais des écritures.
+fn posted(path: &str) -> Option<(&'static str, Value)> {
+    let (route, query) = path.split_once('?')?;
+    let mut limit = None;
+    let mut texts = vec![];
+    let (route, field) = match route {
+        "/api/v3/normalization_filter" => ("/api/v3/normalization_filter", "filter_string"),
+        "/api/v3/hosts_for_normalization" => ("/api/v3/hosts_for_normalization", "name"),
+        _ => return None,
+    };
+    for part in query.split('&') {
+        match part.split_once('=')? {
+            ("limit", n) if limit.is_none() => limit = Some(n.parse::<u32>().ok().filter(|n| *n > 0)?),
+            (key, raw) if key == field => texts.push(plain(raw)?),
+            _ => return None,
+        }
+    }
+    let limit = limit?;
+    let body = if field == "name" {
+        (!texts.is_empty()).then(|| json!({"limit":limit,"normalizations_original_names":texts}))?
+    } else {
+        let [text] = <[String; 1]>::try_from(texts).ok()?;
+        json!({"limit":limit,"filter_string":text})
+    };
+    Some((route, body))
 }
 const INSTALLED: &str = "/api/v3/hosts_for_package";
 /// La même lecture, en POST. WAPT 2.7.0 répond 500 à tout GET sur ce chemin.
@@ -627,6 +673,9 @@ impl Client {
         if data.is_some() && !gesture && !self.writable {
             return Err(VERSION.into());
         }
+        if let (None, Some((route, body))) = (&data, posted(path)) {
+            return self.exchange(route, Some(body)).map_err(|e| e.text);
+        }
         let again = if data.is_none() { installed(path) } else { None };
         if again.is_some() && self.by_post.load(SeqCst) {
             return self.exchange(INSTALLED, again).map_err(|e| e.text);
@@ -658,6 +707,8 @@ impl Client {
             | "/api/v3/trigger_waptwua_scan"
             | "/api/v3/hosts_delete" => "host",
             "/api/v3/reporting_exec" | "/api/v3/reporting_list" => "report",
+            "/api/v3/normalization_filter" | "/api/v3/hosts_for_normalization" | "/api/v3/windows_updates"
+            | "/api/v3/hosts_for_wua" | "/api/v3/audit_data" => "fleet",
             "/api/v3/packages" => "catalog",
             INSTALLED => "package",
             _ => "server",
@@ -782,6 +833,33 @@ mod tests {
         assert!(!allowed("/api/v3/trigger_host_action", true));
         assert!(allowed("/api/v3/save_host_deploy", true));
         assert!(!allowed("/api/v3/hosts_delete", true))
+    }
+    #[test]
+    fn deux_lectures_du_parc_partent_en_post_avec_un_corps_ecrit_ici() {
+        let names = "/api/v3/normalization_filter?limit=1000&filter_string=caf%C3%A9%2C%20x";
+        assert!(allowed(names, false) && !allowed(names, true));
+        assert_eq!(posted(names).unwrap(), ("/api/v3/normalization_filter", json!({"limit":1000,"filter_string":"café, x"})));
+        let owners = "/api/v3/hosts_for_normalization?limit=5&name=A%2C%20Inc.&name=B";
+        assert!(allowed(owners, false) && !allowed(owners, true));
+        assert_eq!(posted(owners).unwrap(), ("/api/v3/hosts_for_normalization", json!({"limit":5,"normalizations_original_names":["A, Inc.","B"]})));
+        for bad in [
+            "/api/v3/normalization_filter",
+            "/api/v3/normalization_filter?limit=0&filter_string=x",
+            "/api/v3/normalization_filter?limit=5",
+            "/api/v3/normalization_filter?limit=5&filter_string=x&filter_string=y",
+            "/api/v3/normalization_filter?limit=5&filter_string=%0A",
+            "/api/v3/normalization_filter?limit=5&filter_string=%F",
+            "/api/v3/normalization_filter?limit=5&filter_string=x&only_kbs=1",
+            "/api/v3/normalization_write?limit=5&filter_string=x",
+            "/api/v3/hosts_for_normalization?limit=5",
+            "/api/v3/hosts_for_normalization?limit=5&name=",
+        ] {
+            assert!(!allowed(bad, false) && !allowed(bad, true), "{bad}");
+        }
+        for read in ["/api/v3/windows_updates?columns=x", "/api/v3/hosts_for_wua?limit=1&wua_uuids=a", "/api/v3/audit_data?limit=1"] {
+            assert!(allowed(read, false) && !allowed(read, true), "{read}");
+        }
+        assert!(!allowed("/api/v3/windows_updates_delete", false) && !allowed("/api/v3/update_audit_data", false));
     }
     #[test]
     fn cookies_are_private() {

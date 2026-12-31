@@ -51,7 +51,7 @@ const scenarios={
   const whole=hosts.length,others=hosts.filter(h=>!h.name.startsWith('AA')).length;
   for(const wide of [false,true]){
    if(wide){await page.setViewportSize({width:1366,height:768});await t.click('#wideView')}
-   for(const [width,height] of [[900,600],[1024,700],[1152,700],[1280,720],[1366,768],[1536,864]]){
+   for(const [width,height] of [[900,600],[1024,700],[1152,700],[1280,720],[1366,768],[1536,864],[1680,900],[1920,1080]]){
     await page.setViewportSize({width,height});const at=(wide?'pleine largeur ':'')+width;
     for(const text of ['','-site:AA']){
      await page.fill('#machineQuery',text);await page.waitForFunction(n=>+$('machineCount').textContent.replace(/\s(?=\d)/g,'').match(/\d+/)[0]===n,text?others:whole);

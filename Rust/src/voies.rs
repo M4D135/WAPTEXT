@@ -35,6 +35,11 @@ pub(crate) const WAPT: &[&str] = &[
     "warranties",
     "wakeInfo",
     "extended",
+    "fleetRead",
+    "fleetSoftware",
+    "fleetUpdates",
+    "fleetUpdate",
+    "fleetAudit",
 ];
 /// Actions qui lisent un poste, sa fiche d’annuaire ou un compte.
 pub(crate) const POSTE: &[&str] = &[

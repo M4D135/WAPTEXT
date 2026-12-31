@@ -29,7 +29,7 @@
  // coche ou filtre : une rangée de plus ferait bouger le tableau sous la souris. Le choix par pages prend plus de place.
  '#machines .pc-line{container:pcline/inline-size}@container pcline (max-width:560px){#machinePosition{margin-right:0}}',
  ...[['',1030,970,800],['.pc-line:has(#machinePage:not([hidden])) ',1260,1200,1030]].flatMap(([pages,...widths])=>['.pc-tally',':is(#machineBatches,#machineLayout) span','#machineAll span'].map((what,i)=>'@container pcline (max-width:'+widths[i]+'px){#machines '+pages+what+'{display:none}}')),
- '#machines .pc-tools{container:pctools/inline-size}@container pctools (max-width:1400px){:is(#machineClear,#machineCompare,#machinePing,#machineSeries) span{display:none}}@container pctools (max-width:1000px){:is(#machinePesto,#machineWads) span{display:none}}@container pctools (max-width:840px){#machineWindows span{display:none}}',
+ '#machines .pc-tools{container:pctools/inline-size}@container pctools (max-width:1600px){:is(#machineClear,#machineCompare,#machinePing,#machineFleetAudit,#machineSeries) span{display:none}}@container pctools (max-width:1044px){:is(#machinePesto,#machineWads) span{display:none}}@container pctools (max-width:884px){#machineWindows span{display:none}}@container pctools (max-width:780px){#machines .pc-tools button:not(#machineDeploy){width:29px;min-width:0;padding-inline:0;justify-content:center}}',
  '#machines .pc-desk>.note.warning{padding:5px 9px;container:pcnote/inline-size}#machines .pc-few{display:none}@container pcnote (max-width:960px){#machines .pc-many{display:none}#machines .pc-few{display:inline}.uuid-alert{gap:3px 4px}}#machines .pc-hint{padding:8px 11px;background:var(--wx-amber,#fff5e3);color:var(--wx-warn,#83470c);border-radius:8px;font-size:12px}',
  '#machineLayoutPanel{border:1px solid var(--line);border-radius:10px;background:var(--wx-soft,#f1f7ff);padding:10px 12px;gap:9px}#machineLayoutPanel .tw-columns ol{grid-template-columns:repeat(auto-fill,minmax(192px,1fr));gap:1px 14px}#machines #machineLayoutPanel li button{min-height:24px;padding:0 6px}#machineLayoutPanel .field{display:flex;align-items:center;gap:7px}#machineLayoutPanel .field span{font-size:12px}#machineLayoutPanel select{width:auto}',
  '#machines :is(#machineBatches,#machineReview,#machineLayout)[aria-expanded=true]{background:var(--wx-hover,#deedff);color:var(--blue);border-color:var(--blue)}',
@@ -374,7 +374,8 @@
  }
  reviewFind.oninput=()=>drawReview(0);
  const probe=identified(action('Ping','Tester la connexion','network','outline',()=>{if(accessible('Ping','pingBatch'))window.wxPing.test(window.wxPostes.selected())}),'','Tester la connexion');
- const tools=box('pc-bar pc-tools',count,states,clear,compareBtn,probe,prepare,pesto,wads,deploy);
+ const audit=identified(action('FleetAudit','Valeurs d’audit','scan','outline',()=>{if(accessible('Applications','fleetAudit'))window.wxApplications.open('audit')}),'','Lire des valeurs d’audit sur la sélection');
+ const tools=box('pc-bar pc-tools',count,states,clear,compareBtn,probe,audit,prepare,pesto,wads,deploy);
 
  // --- Écran
  const split=box('pc-split',grid.root);
@@ -541,8 +542,8 @@
   followSelection(hidden);
   $('target').placeholder=hidden?'Sélection masquée':n>1?'Sélection multiple':'Poste cible ou nom DNS';
   tools.hidden=!n;
-  for(const control of [clear,probe,prepare,pesto,wads,deploy])control.hidden=!n;
-  probe.disabled=!n||!!hidden||n>100;
+  for(const control of [clear,probe,audit,prepare,pesto,wads,deploy])control.hidden=!n;
+  probe.disabled=!n||!!hidden||n>100;audit.disabled=!n||!!hidden;
   compareBtn.hidden=n<2||n>4;
   count.textContent=num(n)+(n>1?' sélectionnés':' sélectionné');count.dataset.count=String(n);
   states.textContent=format.plural(up,'joignable')+' · '+num(tally['Hors ligne'])+' hors ligne · '+format.plural(tally[''],'inconnu');

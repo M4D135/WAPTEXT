@@ -10,6 +10,7 @@ pub(crate) mod extended;
 pub(crate) mod hardware;
 pub(crate) mod identity;
 mod inventory;
+pub(crate) mod parc;
 mod reports;
 mod software;
 mod tasks;
@@ -989,6 +990,11 @@ impl Queries {
             "reports" => reports::load(&mut reader),
             "report" => reader.report(&task["report"]),
             "server" => reader.server(),
+            "fleetRead" => self.fleet_read(&mut reader),
+            "fleetSoftware" => self.fleet_software(&mut reader, task["name"].as_str().unwrap_or("").trim()),
+            "fleetUpdates" => self.fleet_updates(&mut reader),
+            "fleetUpdate" => self.fleet_update(&mut reader, task["kb"].as_str().unwrap_or("")),
+            "fleetAudit" => self.fleet_audit(&mut reader, task),
             _ => Err("Requête non prise en charge.".into()),
         };
         if result.as_ref().is_err_and(|e| e == EXPIRED) {

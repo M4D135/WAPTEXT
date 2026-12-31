@@ -113,6 +113,11 @@ const API: &[&str] = &[
     "warranties",
     "wakeInfo",
     "extended",
+    "fleetRead",
+    "fleetSoftware",
+    "fleetUpdates",
+    "fleetUpdate",
+    "fleetAudit",
 ];
 
 const ADMIN: &[&str] = &[

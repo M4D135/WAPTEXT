@@ -110,6 +110,9 @@
    const {conditions,effects,error,need}=result;
    feedback.replaceChildren(...(error?[error]:[]));feedback.hidden=!error;
    if(need==='extended'&&window.wxEtendu?.ask)feedback.append(' ',action('ReadExtended','Lire le relevé étendu','inventory','link',()=>window.wxEtendu.ask()));
+   // Le nom demandé part dans l’écran qui sait le chercher.
+   if(need==='software'&&window.wxApplications&&['Applications','fleetSoftware'].every(k=>window.wxFeatures?.can(k)!==false))
+    feedback.append(' ',action('FindSoftware','Le chercher dans tout le parc','scan','link',()=>window.wxApplications.open('software',/logiciel\s*:\s*(?:"([^"]*)"|(\S+))/i.exec(typed)?.slice(1).find(Boolean)||'')));
    query.setAttribute('aria-invalid',String(!!error&&!need));
    back.hidden=!past.length;reset.disabled=!typed.trim();reset.hidden=reset.disabled;
    const held=tags.contains(document.activeElement)?document.activeElement.closest('[data-column]'):null;
