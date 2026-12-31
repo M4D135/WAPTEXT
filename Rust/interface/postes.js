@@ -883,6 +883,14 @@
    const targets=wxUuid.audit(data)[reason];
    return !!targets.length&&this.focus(targets,uuidScope(reason),false,reason)
   },
+  // Ouvrir Postes sur une recherche écrite, comme si elle venait d’être saisie. Aucun poste
+  // n’est coché. Une sélection en cours reste rappelable dans Lots et sélections.
+  open(text=''){
+   if(!snapshot||locked())return false;
+   if(!accessible('Postes'))return 'denied';
+   setScope(null);query.value=clean(text);filter();
+   window.show('Postes');return true
+  },
   focus(hosts,label,asLot=false,reason=''){
    if(!snapshot||!Array.isArray(hosts)||locked())return false;
    const destination=asLot?'Lots':'Postes';

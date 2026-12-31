@@ -25,6 +25,7 @@ const MODULES: &[&str] = &[
     "panorama",
     "supervision",
     "presentation",
+    "gestes",
     "actions",
     "tracking",
     "listes",

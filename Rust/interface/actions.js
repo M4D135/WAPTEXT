@@ -8,7 +8,7 @@
  '#wxMenu{position:fixed;z-index:21000;min-width:0;width:min(298px,calc(100vw - 16px));max-height:calc(100vh - 16px);overflow:auto;overscroll-behavior:contain;border-radius:15px;background:var(--wx-raised,var(--surface,#fff));color:var(--ink);border:1px solid var(--line);box-shadow:0 12px 45px #0f24463b,0 1px 5px #142b5621;padding:6px}',
  '#wxMenu button{border:0;box-shadow:none;padding:7px 10px;width:100%;text-align:left;justify-content:start;min-height:31px;background:none;color:var(--ink);font-size:12.5px;font-weight:500;gap:11px;border-radius:7px}#wxMenu button svg{color:var(--wx-accent,var(--blue));width:16px;height:16px}',
  '#wxMenu button:is(:hover,:focus-visible){background:var(--wx-hover,#eef4ff);color:var(--wx-accent,var(--blue))}#wxMenu .cx-head{padding:9px 10px;background:var(--wx-soft,#f1f5fe);border-radius:10px;font-size:13px;font-weight:700;overflow-wrap:anywhere;margin-bottom:4px}#wxMenu .cx-group{font-size:10px;color:var(--secondary);text-transform:uppercase;letter-spacing:.06em;font-weight:700;padding:8px 10px 4px;margin-top:3px;border-top:1px solid var(--line)}',
- 'body tr.cx-active>td{background:var(--wx-hover,#ecf3ff)!important}tr.cx-host:focus-visible{outline:2px solid var(--wx-accent,#2767ed);outline-offset:-2px}',
+ '.cx-item.cx-active{background:var(--wx-hover,#ecf3ff)}.cx-item:focus-visible{outline:2px solid var(--wx-accent,#2767ed);outline-offset:-2px}#wxMenu .cx-none{margin:0;padding:9px 11px;color:var(--secondary);font-size:12.5px}body tr.cx-active>td{background:var(--wx-hover,#ecf3ff)!important}tr.cx-host:focus-visible{outline:2px solid var(--wx-accent,#2767ed);outline-offset:-2px}',
  '.eq-data{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(345px,100%),1fr));gap:10px;align-items:start;max-height:55vh;overflow:auto;overscroll-behavior:contain;padding:2px 4px 2px 0}.eq-item{background:var(--wx-soft,#f3f7fd);border:1px solid var(--line);border-radius:12px;padding:12px;min-width:0}.eq-item summary{font-weight:650;font-size:13px;overflow-wrap:anywhere;cursor:pointer;color:var(--ink)}',
  '.eq-item dl{margin:8px 0 0}.eq-field{display:grid;grid-template-columns:minmax(0,40%) minmax(0,1fr);gap:10px;padding:7px 0;border-top:1px solid var(--line);font-size:12px}.eq-field dt,.eq-field dd{margin:0;overflow-wrap:anywhere;font-size:12px;line-height:1.45;text-transform:none;letter-spacing:normal}.eq-field dt{color:var(--secondary);font-weight:500}.eq-field dd{font-weight:600;user-select:text;white-space:pre-wrap}',
  '.eq-controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.eq-controls select{width:auto;max-width:100%}.eq-controls input{min-width:min(175px,100%);flex:1}.eq-controls h3{margin:0 8px 0 0}.eq-results small{font-size:11.5px;line-height:1.55}.eq-results{min-width:0}.eq-sub{display:block;color:var(--secondary);font-size:11px;font-weight:400;margin-top:4px;line-height:1.4;overflow-wrap:anywhere}',
@@ -16,67 +16,34 @@
  '#pkgRows>.between:first-child{z-index:1;background:var(--wx-soft,#f2f6fd);color:var(--secondary)}#pkgRows .eq-sort{font-size:12px;padding:1px 3px;min-height:24px;justify-content:start;color:var(--secondary);text-align:left}#pkgRows .eq-sort:last-child{justify-content:end;text-align:right}'
  ].join('\n'));
  document.head.append(theme);
- const menu=el('div');menu.id='wxMenu';menu.setAttribute('role','menu');menu.hidden=true;document.body.append(menu);
+ const menu=el('div');menu.id='wxMenu';menu.setAttribute('role','menu');menu.hidden=true;menu.tabIndex=-1;document.body.append(menu);
  let anchor=null,previous=null;
  function close(returnFocus=false){
   if(menu.hidden)return;
   menu.hidden=true;menu.replaceChildren();anchor?.classList.remove('cx-active');
   if(returnFocus&&previous?.isConnected)previous.focus({preventScroll:true});anchor=null;previous=null
  }
- function popup(row,host,event,keyboard,packageName=''){
+ // Une ligne ouvre la liste des gestes de sa cible. Le menu se ferme dès que la liste change.
+ function popup(row,on,target,{name,heads},event,keyboard){
   if(window.wxFeatures?.can('context')===false)return;
   event.preventDefault();event.stopPropagation();close();
-  if(locked()||!row.isConnected||document.querySelector('dialog[open]'))return;
-  const name=txt(host.name)||txt(host.fqdn),dns=txt(host.fqdn)||name;
-  if(!name)return;
+  if(locked()||!row.isConnected||!name||document.querySelector('dialog[open]'))return;
   const box=row.getBoundingClientRect();previous=keyboard?event.target:row;anchor=row;row.classList.add('cx-active');
-  menu.setAttribute('aria-label','Outils de '+name);menu.append(el('div','cx-head',dns));
-  function add(id,title,img,run){
-   const key=({host:'Accueil',inventory:'Inventaire',equipment:'hardware',directory:'Annuaire',fleet:'windows'})[id]||id;
-   if(window.wxFeatures?.can(key)===false)return;
-   if(['equipment','directory','software','packages','updates'].includes(id)&&window.wxFeatures?.can('Accueil')===false)return;
-   const b=btn(title,img,()=>{
+  menu.setAttribute('aria-label','Outils de '+name);
+  for(const head of heads)menu.append(el('div','cx-head',head));
+  const gestures=window.wxGestes.of(on,target);
+  let group='';
+  for(const g of gestures){
+   if(g.group!==group)menu.append(el('div','cx-group',group=g.group));
+   const b=btn(g.title,g.icon,()=>{
     const ok=row.isConnected&&anchor===row;close();
-    if(ok)run();else notice('La liste a changé. Sélectionnez de nouveau le poste.','warn')
-   },'link');b.dataset.command=id;b.setAttribute('role','menuitem');menu.append(b)
+    if(ok)g.run(target);else notice('La liste a changé. Sélectionnez de nouveau la ligne.','warn')
+   },'link');
+   b.dataset.command=g.id;b.setAttribute('role','menuitem');
+   if(g.reason){b.disabled=true;b.title=b.dataset.why=g.reason}
+   menu.append(b)
   }
-  function visit(target,cmd){
-   if(!wxSource.selectTarget(host))return;
-   show(target);if(cmd)$(cmd)?.click()
-  }
-  const group=t=>menu.append(el('div','cx-group',t));
-  if(packageName){
-   group('Paquet WAPT');
-   menu.append(el('div','cx-head',packageName));
-   add('tracking','File et journal du paquet','logs',()=>window.wxTracking.open([{...host,package:packageName}]));
-   add('repair','Débloquer ce paquet…','box',()=>window.wxRepair.open(host,packageName));
-   add('copyPackage','Copier le nom du paquet','copy',()=>send('Copy',{text:packageName}));
-   positionMenu(box,event,keyboard);
-   return
-  }
-  add('host','Vue du poste','monitor',()=>visit('Accueil'));
-  add('inventory','Inventaire WAPT','scan',()=>visit('Inventaire'));
-  if(host.uuid){
-   add('equipment','Matériel et WMI · WAPT','inventory',()=>visit('Accueil','hostEquipment'));
-   add('software','Logiciels installés','list',()=>visit('Accueil','hostSoftware'));
-   add('packages','Paquets WAPT','box',()=>visit('Accueil','hostPackages'));
-   add('tracking','File et journaux WAPT','logs',()=>window.wxTracking.open([host]));
-   add('updates','Windows Update','windows',()=>visit('Accueil','hostUpdates'))
-  }
-  group('Outils du poste');
-  if(host.uuid)add('repair','Débloquer…','settings',()=>window.wxRepair.open(host));
-  for(const [id,title,img] of [['Ping','Ping continu','wave'],['Service','État du service','settings'],['Cache','Cache des paquets','box'],['Journaux','Journaux','logs'],['Partage','Disque système','folder']])add(id,title,img,()=>visit(id));
-  group('Annuaire et assistance');
-  add('directory','Fiche Active Directory','tree',()=>{if(wxSource.selectTarget(host)){show('Accueil');wxFiche.open()}});
-  for(const [id,title,img] of [['Ou','Rangement OU','tree'],['Renommer','Renommage','edit'],['Laps','Windows LAPS','key'],['Reboot','Redémarrage et suivi','power']])add(id,title,img,()=>visit(id));
-  add('copy','Copier le nom complet','copy',()=>send('Copy',{text:dns}));
-  if(host.ip)add('ip','Copier les adresses IP','network',()=>send('Copy',{text:txt(host.ip)}));
-  const selected=window.wxPostes?.selected()||[];
-  if(selected.length>1&&selected.includes(host)){
-   group('Sélection · '+selected.length.toLocaleString('fr-FR')+' postes');
-   const names=selected.map(h=>h.name||h.fqdn);
-   add('fleet','Préparer le bilan Windows','fleet',()=>wxSource.prepare(names))
-  }
+  if(!gestures.length)menu.append(el('p','cx-none','Aucune action'));
   positionMenu(box,event,keyboard)
  }
  function positionMenu(box,event,keyboard){
@@ -84,20 +51,65 @@
   const x=keyboard?box.left+20:event.clientX,y=keyboard?box.top+14:event.clientY;
   menu.style.left=Math.max(8,Math.min(x,innerWidth-menu.offsetWidth-8))+'px';
   menu.style.top=Math.max(8,Math.min(y,innerHeight-menu.offsetHeight-8))+'px';
-  menu.querySelector('button').focus({preventScroll:true})
+  (menu.querySelector('button:enabled')||menu).focus({preventScroll:true})
  }
- window.wxActions={packageMenu:popup,bind(row,host){
-  row.tabIndex=0;row.classList.add('cx-host');row.setAttribute('aria-haspopup','menu');row.setAttribute('aria-keyshortcuts','Shift+F10');
-  row.addEventListener('contextmenu',e=>popup(row,host,e,e.clientX===0&&e.clientY===0));
+ // Clic droit, touche Menu ou Maj + F10 sur une ligne. Entrée garde son geste habituel.
+ function attach(row,on,target,{name,heads=[name],open}){
+  row.tabIndex=0;row.classList.add(on==='host'?'cx-host':'cx-item');row.setAttribute('aria-haspopup','menu');row.setAttribute('aria-keyshortcuts','Shift+F10');
+  row.addEventListener('contextmenu',e=>popup(row,on,target,{name,heads},e,e.clientX===0&&e.clientY===0));
   row.addEventListener('keydown',e=>{
-   if(e.key==='ContextMenu'||e.key==='F10'&&e.shiftKey)popup(row,host,e,true);
-   else if(e.key==='Enter'&&e.target===row&&!locked())wxSource.open(host)
+   if(e.key==='ContextMenu'||e.key==='F10'&&e.shiftKey)popup(row,on,target,{name,heads},e,true);
+   else if(open&&e.key==='Enter'&&e.target===row&&!locked())open()
   })
- }};
+ }
+ const called=host=>{const name=txt(host.name)||txt(host.fqdn);return {name,heads:[txt(host.fqdn)||name]}};
+ window.wxActions={
+  attach,bind:(row,host)=>attach(row,'host',host,{...called(host),open:()=>wxSource.open(host)}),
+  packageMenu(row,host,event,keyboard,name){
+   const {name:owner,heads}=called(host);
+   popup(row,'installed',{host,package:name},{name:owner,heads:[...heads,name]},event,keyboard)
+  }
+ };
+
+ // Gestes d’un poste. Chacun ouvre un écran existant avec la cible déjà choisie.
+ const visit=(target,cmd)=>host=>{if(!wxSource.selectTarget(host))return;show(target);if(cmd)$(cmd)?.click()};
+ const read=host=>!!host.uuid,chosen=()=>window.wxPostes?.selected()||[];
+ for(const [on,group,gestures] of [
+  ['host','',[
+   ['host','Vue du poste','monitor',visit('Accueil'),{feature:'Accueil',words:['fiche','poste']}],
+   ['inventory','Inventaire WAPT','scan',visit('Inventaire'),{feature:'Inventaire',words:['inventaire']}],
+   ['equipment','Matériel et WMI · WAPT','inventory',visit('Accueil','hostEquipment'),{feature:['hardware','Accueil'],shown:read,words:['matériel']}],
+   ['software','Logiciels installés','list',visit('Accueil','hostSoftware'),{feature:['software','Accueil'],shown:read,words:['logiciels']}],
+   ['packages','Paquets WAPT','box',visit('Accueil','hostPackages'),{feature:['packages','Accueil'],shown:read,words:['paquets']}],
+   ['tracking','File et journaux WAPT','logs',host=>window.wxTracking.open([host]),{feature:'tracking',shown:read,words:['file','suivi']}],
+   ['updates','Windows Update','windows',visit('Accueil','hostUpdates'),{feature:['updates','Accueil'],shown:read,words:['mises à jour']}]]],
+  ['host','Outils du poste',[
+   ['repair','Débloquer…','settings',host=>window.wxRepair.open(host),{feature:'repair',shown:read,words:['débloquer']}],
+   ['Ping','Ping continu','wave',visit('Ping'),{feature:'Ping',words:['ping','pinguer']}],
+   ['Service','État du service','settings',visit('Service'),{feature:'Service',words:['service']}],
+   ['Cache','Cache des paquets','box',visit('Cache'),{feature:'Cache',words:['cache']}],
+   ['Journaux','Journaux','logs',visit('Journaux'),{feature:'Journaux',words:['journaux']}],
+   ['Partage','Disque système','folder',visit('Partage'),{feature:'Partage',words:['disque']}]]],
+  ['host','Annuaire et assistance',[
+   ['directory','Fiche Active Directory','tree',host=>{if(wxSource.selectTarget(host)){show('Accueil');wxFiche.open()}},{feature:['Annuaire','Accueil'],words:['annuaire']}],
+   ['Ou','Rangement OU','tree',visit('Ou'),{feature:'Ou',words:['ranger']}],
+   ['Renommer','Renommage','edit',visit('Renommer'),{feature:'Renommer',words:['renommer']}],
+   ['Laps','Windows LAPS','key',visit('Laps'),{feature:'Laps',words:['laps']}],
+   ['Reboot','Redémarrage et suivi','power',visit('Reboot'),{feature:'Reboot',words:['redémarrer']}],
+   ['copy','Copier le nom complet','copy',host=>send('Copy',{text:txt(host.fqdn)||txt(host.name)})],
+   ['ip','Copier les adresses IP','network',host=>send('Copy',{text:txt(host.ip)}),{shown:host=>!!txt(host.ip)}]]],
+  ['host',()=>'Sélection · '+chosen().length.toLocaleString('fr-FR')+' postes',[
+   ['fleet','Préparer le bilan Windows','fleet',()=>wxSource.prepare(chosen().map(h=>h.name||h.fqdn)),{feature:'windows',shown:host=>chosen().length>1&&chosen().includes(host)}]]],
+  ['installed','Paquet WAPT',[
+   ['tracking','File et journal du paquet','logs',target=>window.wxTracking.open([{...target.host,package:target.package}]),{feature:'tracking'}],
+   ['repair','Débloquer ce paquet…','box',target=>window.wxRepair.open(target.host,target.package),{feature:'repair'}],
+   ['copyPackage','Copier le nom du paquet','copy',target=>send('Copy',{text:target.package})]]]
+ ])for(const [id,title,icon,run,more] of gestures)window.wxGestes.add(on,id,{title,icon,group,run,...more});
  menu.onkeydown=e=>{
   if(e.key==='Escape'){e.preventDefault();close(true);return}
   if(e.key==='Tab'){close(true);return}
-  const actions=[...menu.querySelectorAll('button')],i=actions.indexOf(document.activeElement);
+  const actions=[...menu.querySelectorAll('button:enabled')],i=actions.indexOf(document.activeElement);
+  if(!actions.length)return;
   const at={ArrowDown:(i+1)%actions.length,ArrowUp:(i+actions.length-1)%actions.length,Home:0,End:actions.length-1}[e.key];
   if(typeof at==='number'){e.preventDefault();actions[at].focus()}
  };

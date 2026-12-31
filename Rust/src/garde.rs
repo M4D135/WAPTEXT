@@ -59,6 +59,7 @@ const ACTIONS: &[&str] = &[
     "SaveList",
     "AtelierSave",
     "ExportPresentation",
+    "ExportTable",
     "Inspect",
 ];
 

@@ -36,7 +36,7 @@
   ['Interface','statusBar','Barre d’état','#wxBar'],
   ['Interface','messageLog','Cloche et historique des messages','#barBell,#barPanel,#footerLog'],
   ['Interface','auto','Actualisation automatique','#autoLabel'],
-  ['Interface','context','Menu contextuel des postes','#wxMenu'],
+  ['Interface','context','Menu contextuel (clic droit)','#wxMenu'],
   ['Interface','backgroundReads','Travailler pendant une lecture'],
   ['Interface','parallelReads','Plusieurs lectures en même temps'],
   // Couper la case retire l’interrupteur, jamais une lecture seule déjà active.

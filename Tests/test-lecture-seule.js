@@ -218,7 +218,7 @@ function hote(options){
   // Bandeau lisible dans les deux thèmes, rien ne déborde aux petites largeurs.
   for(const theme of ['light','dark']){
    s=await ouvrir({readOnly:true,theme});
-   await s.page.waitForFunction(()=>!document.documentElement.classList.contains('wx-switching'));
+   await s.page.waitForFunction(()=>!document.documentElement.classList.contains('wx-switching')&&!document.getAnimations().some(a=>a instanceof CSSTransition));
    for(const cible of ['#wxReadOnlyBar','#wxReadOnlyBar button','#wxReadOnly']){
     const contraste=await s.page.locator(cible).evaluate(n=>{
      const encre=document.createElement('canvas').getContext('2d');

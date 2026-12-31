@@ -42,6 +42,9 @@ const REFUSED_ADMIN: &[&str] = &[
     // Un reçu oublié permettrait de renvoyer la même demande.
     "SendsPurge",
     "SendsPurgeConfirm",
+    "wake",
+    "wuaScan",
+    "removeHost",
 ];
 const REFUSED_STUDIO: &[(&str, &[&str])] = &[
     (
