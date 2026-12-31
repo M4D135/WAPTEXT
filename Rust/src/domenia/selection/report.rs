@@ -93,7 +93,7 @@ pub(in crate::domenia) fn summary(out: &mut String, list: &Reading, rows: &[(usi
     let _ = write!(
         out,
         r#"<details class="ad-report"><summary>Bilan de supervision AD · {} objets</summary>
-        <small>Deux diapositives sur tous les résultats filtrés de la recherche. Uniquement des effectifs, sans identité ni chemin. Vérifiez les petits effectifs avant tout partage.</small>
+        <small>Deux diapositives sur tous les objets retenus par la recherche, sans tenir compte des filtres de colonnes. Uniquement des effectifs, sans identité ni chemin. Vérifiez les petits effectifs avant tout partage.</small>
         <form class="actions"><label class="field"><span>Présentation locale</span><select name="format">
         <option value="html">HTML autonome</option><option value="pdf">PDF</option><option value="pptx">PowerPoint</option></select></label>
         <button type="submit" class="soft" data-op="adReport">Exporter le bilan AD</button></form></details>"#,

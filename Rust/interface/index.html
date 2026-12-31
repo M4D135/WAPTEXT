@@ -1718,6 +1718,9 @@ const studioView=(()=>{
  // Les listes d’une vue de Rust passent dans le tableau commun. Un aperçu avant et après garde son ordre, et une page
  // découpée par Rust ne se trie pas : seules ses quelques lignes bougeraient.
  const viewNames=new Map();
+ // L’objet dont une fiche d’annuaire montre les listes.
+ const subject=n=>{try{const o=JSON.parse(n.closest('.ad-card')?.querySelector('[data-object]')?.dataset.object||'{}');return String(o.dn||o.name||'')}catch{return ''}};
+ window.wxSubject=subject;
  function gridViews(n,module){
   const send=(op,key)=>{if(!locked()&&current(n))submit({dataset:{op,key}})};
   for(const pre of n.querySelectorAll('pre.wx-sheet'))wxTableau.sheet(pre,{send,may:op=>op!=='adPick'||window.wxFeatures?.can('adSelection')!==false});
@@ -1726,7 +1729,7 @@ const studioView=(()=>{
   for(const table of n.querySelectorAll('table:not(.tw table,.wx-changes,.ad-observed,:is(.ad-rights,.ad-technical) table)')){
    const label=table.getAttribute('aria-label')||[...table.tHead?.rows[0]?.cells||[]].map(c=>c.textContent).join(', '),rank=seen.get(label)||0,name=module+rank+label;
    seen.set(label,rank+1);if(!viewNames.has(name))viewNames.set(name,'wxVue'+(viewNames.size+1));
-   wxTableau.adopt(table,{id:viewNames.get(name),label})
+   wxTableau.adopt(table,{id:viewNames.get(name),label,scope:subject(table)})
   }
  }
  function bindPlaces(n){
@@ -2428,18 +2431,21 @@ const commandView=(()=>{
  }
  // Une réponse d’au moins dix lignes se trie et se filtre comme les autres listes. Sa phrase de tête et sa phrase de fin restent.
  // Une réponse dont le texte ne suit pas les lignes garde son texte.
- const heads={name:'Poste',days:'Jours sans contact',shared:'Champ partagé',value:'Valeur',count:'Postes',error:'Erreurs',upgrade:'Mises à jour',total:'Postes du site',site:'Site',status:'État',
+ const heads={name:'Poste',field:'Champ',missing:'Vides',days:'Jours sans contact',shared:'Champ partagé',value:'Valeur',count:'Postes',error:'Erreurs',upgrade:'Mises à jour',total:'Postes du site',site:'Site',status:'État',
   os:'Windows',model:'Modèle',agent:'Agent WAPT',online:'Joignable',contact:'Dernier contact',inventory:'Inventaire',audit:'Audit',service:'Service',town:'Commune',place:'Nom du site',ou:'Unité d’organisation',
   ad:'Site d’après l’annuaire',origin:'Origine du site',issue:'Site à vérifier',fqdn:'Nom complet',uuid:'Identifiant'};
- const first=new Set(['name','days','shared','value','count','error','upgrade','total','site','status','os','contact']);
+ const first=new Set(['name','field','missing','days','shared','value','count','error','upgrade','total','site','status','os','contact']);
  function answer(out){
   const list=arr(out.rows).length?arr(out.rows):arr(out.groups),lines=str(out.text).split('\n'),keys=list.length<10?[]:Object.keys(heads).filter(k=>list.some(r=>r[k]!==undefined&&r[k]!==null&&r[k]!==''));
-  if(!keys.length||lines.length<=list.length||screen.childElementCount>140)return write(out.text);
+  // Une colonne sans titre se perdrait : la réponse garde alors son texte.
+  if(!keys.length||list.some(r=>Object.keys(r).some(k=>!heads[k]))||lines.length<=list.length||screen.childElementCount>140)return write(out.text);
   write(lines[0]);
-  const when=new Set(['contact','inventory']),raw=(r,k)=>k==='online'?wxFormat.state(r[k],'reach').text:r[k]??'';
-  const {root}=wxTableau.list({label:'Résultat de la commande '+str(out.name),rows:list,columns:keys.map((key,i)=>({key,title:heads[key],pinned:i===0,hidden:!first.has(key),
+  const when=new Set(['contact','inventory']),raw=(r,k)=>k==='online'?wxFormat.state(r[k],'reach').text:r[k]??'',title=k=>k==='total'&&list[0].field?'Fiches examinées':heads[k];
+  const {root}=wxTableau.list({label:'Résultat de la commande '+str(out.name),rows:list,columns:keys.map((key,i)=>({key,title:title(key),pinned:i===0,hidden:!first.has(key),
    type:list.every(r=>typeof r[key]==='number')?'number':'',value:r=>when.has(key)?wxFormat.instant(r[key])?.time??r[key]:raw(r,key),text:r=>str(raw(r,key)),
    ...when.has(key)?{extra:70,shown:r=>r[key]?wxFormat.date(r[key],{relative:false}):'',cell:(r,td)=>td.append(wxFormat.dateNode(r[key]))}:
+    // Absent de tout le relevé : inconnu, et non à zéro.
+    key==='missing'?{type:'number',value:r=>r.missing,shown:r=>r.missing===null?'Absent du relevé':str(r.missing),text:r=>r.missing===null?'Absent du relevé':str(r.missing),cell:(r,td)=>{td.textContent=r.missing===null?'Absent du relevé':str(r.missing)}}:
     key==='status'?{shown:r=>r[key]?wxFormat.state(r[key]).text:'',cell:(r,td)=>td.append(r[key]?wxFormat.stateNode(r[key]):'–')}:{}}))});
   root.classList.add('term-table');screen.append(root);write(lines.slice(1+list.length).join('\n'));screen.scrollTop=screen.scrollHeight
  }
@@ -2936,7 +2942,7 @@ function drawFleet(){
  if(!rows.length){set('fleetCount','Aucun résultat');hide('fleetPlace',true);fleetGrid?.setData([]);return}
  if(!fleetGrid){
   const column=(key,title,more)=>({key,title,value:r=>str(r[key]),...more});
-  fleetGrid=wxTableau.create({id:'fleet',label:'Bilan Windows des postes',filter:true,natural:true,remember:true,columns:[
+  fleetGrid=wxTableau.create({id:'fleet',label:'Bilan Windows des postes',filter:true,wrap:true,natural:true,remember:true,columns:[
    column('name','Poste',{pinned:true,cell(r,td){td.append(button(str(r.name),null,'link'))}}),
    column('status','État',{extra:30,cell(r,td){td.append(wxFormat.mark(r.status,{OK:'ok',Alerte:'warn'}[r.status]))}}),
    column('os','Windows'),

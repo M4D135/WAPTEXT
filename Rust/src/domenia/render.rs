@@ -406,8 +406,8 @@ fn directory_names<'a>(
     );
     warn(out, note);
     if !names.is_empty() {
-        let extra = if action.is_some_and(|(_, manage)| manage) { "<th>Retrait</th>" } else { "" };
-        let search = if action.is_some() { "<th>Annuaire</th>" } else { "" };
+        let extra = if action.is_some_and(|(_, manage)| manage) { r#"<th class="tw-skip">Retrait</th>"# } else { "" };
+        let search = if action.is_some() { r#"<th class="tw-skip">Annuaire</th>"# } else { "" };
         let _ = write!(
             out,
             r#"<div class="ws-scroll"><table class="ad-names" aria-label="{title}"><thead><tr><th>Chemin</th>{search}{extra}</tr></thead><tbody>"#
@@ -600,7 +600,7 @@ impl State {
                     }
                     self.results(&mut out, index, reading, response["columnsOpen"] == true);
                     if !reading.past && !reading.rows.is_empty() {
-                        out.push_str(r#"<div class="actions ad-copy"><button class="outline" data-op="deskSave">Conserver hors connexion</button><button class="outline" data-op="deskQueue">Préparer une collecte</button><small>Sur tous les résultats filtrés de la recherche.</small></div>"#);
+                        out.push_str(r#"<div class="actions ad-copy"><button class="outline" data-op="deskSave">Conserver hors connexion</button><button class="outline" data-op="deskQueue">Préparer une collecte</button><small>Sur tous les objets retenus par la recherche, sans tenir compte des filtres de colonnes.</small></div>"#);
                     }
                 }
             }
@@ -891,7 +891,10 @@ impl State {
         titles.extend(kept.map(|(bit, title)| (format!("c{bit}"), *title)));
         let titles: Vec<_> = titles.iter().map(|(k, t)| (k.as_str(), *t)).collect();
         out.push_str(r#"<div class="ad-results">"#);
-        let mut sheet = Sheet::new("ad-resultats", "Résultats de l’annuaire", &titles).pick("adPick");
+        let mut sheet = Sheet::new("ad-resultats", "Résultats de l’annuaire", &titles)
+            .pick("adPick")
+            .scope(format!("{}/{:?}/{}", self.branches[r.branch].dn, r.relation, r.request))
+            .note("Les filtres de colonnes changent seulement cette liste. Les boutons de la recherche, « Enregistrer la liste » et « Afficher dans Postes » compris, portent sur tous les objets retenus par la recherche.");
         for (i, link) in rows.iter() {
             let row = &r.rows[*i];
             let mut cells = vec![feuille::command("peek", i, field(row, "name"), field(row, "dn"))];
@@ -1464,7 +1467,7 @@ impl State {
             out.push_str("<p>Aucun relevé dans cette session.</p></section>");
             return;
         }
-        out.push_str(r#"<div class="ws-scroll"><table><thead><tr><th>Lecture</th><th>Unité</th><th>Recherche</th><th>Objets</th><th>Relevé</th></tr></thead><tbody>"#);
+        out.push_str(r#"<div class="ws-scroll"><table><thead><tr><th>Lecture</th><th>Unité</th><th>Recherche</th><th>Objets</th><th class="tw-skip">Relevé</th></tr></thead><tbody>"#);
         for (i, r) in self.history.iter().enumerate().rev() {
             let b = &self.branches[r.branch];
             let _ = write!(

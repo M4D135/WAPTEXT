@@ -11,6 +11,10 @@ pub(crate) struct Sheet {
     rows: Vec<Value>,
     /// Opération qui coche ou décoche. Sans elle, la liste n’a pas de cases.
     pick: Option<&'static str>,
+    /// Recherche ou objet dont vient la liste. Un autre repart sans filtre.
+    scope: String,
+    /// Dit, dès qu’un filtre de colonne est posé, quelles commandes n’en tiennent pas compte.
+    note: &'static str,
 }
 
 /// Date telle qu’une lecture l’a écrite. Un texte illisible reste du texte.
@@ -37,10 +41,18 @@ pub(crate) fn tag(text: &str, tone: &str) -> Value {
 impl Sheet {
     pub fn new(id: &'static str, label: impl Into<String>, columns: &[(&str, &str)]) -> Self {
         let columns = columns.iter().map(|(key, title)| json!([key, title])).collect();
-        Self { id, label: label.into(), columns, rows: vec![], pick: None }
+        Self { id, label: label.into(), columns, rows: vec![], pick: None, scope: String::new(), note: "" }
     }
     pub fn pick(mut self, op: &'static str) -> Self {
         self.pick = Some(op);
+        self
+    }
+    pub fn scope(mut self, scope: String) -> Self {
+        self.scope = scope;
+        self
+    }
+    pub fn note(mut self, note: &'static str) -> Self {
+        self.note = note;
         self
     }
     /// `key` retrouve la ligne d’un rendu à l’autre. `object` décrit la cible du clic droit.
@@ -55,7 +67,7 @@ impl Sheet {
         self.rows.push(row);
     }
     pub fn write(self, out: &mut String) {
-        let mut sheet = json!({"id":self.id,"label":self.label,"columns":self.columns,"rows":self.rows});
+        let mut sheet = json!({"id":self.id,"label":self.label,"columns":self.columns,"rows":self.rows,"scope":self.scope,"note":self.note});
         if let Some(op) = self.pick {
             sheet["pick"] = json!(op);
         }

@@ -105,9 +105,10 @@
   const cells=new Map(items.map(row=>[row,columns.map(([key,,format])=>format?format(row[key],row):clean(row[key]))]));
   const choice=filter?select('',filter.label,[['',filter.label],...filter.options]):null;
   const made=window.wxTableau.list({label:title,rows:items,controls:choice?[choice]:[],columns:[
-   ...columns.map(([key,label],i)=>{
-    const said=r=>{const c=cells.get(r)[i];return c?.textContent??(c==null||c==='–'?'':String(c))};
-    return {key:'c'+i,title:label,pinned:!i,value:said,cell(r,td){const c=cells.get(r)[i];td.title=said(r);td.append(c||'–')}}
+   ...columns.map(([key,label,,act],i)=>{
+    const said=r=>{const c=cells.get(r)[i],t=c?.textContent??String(c??'');return t==='–'?'':t};
+    // Une taille se range par ses octets, pas par son texte.
+    return {key:'c'+i,title:label,pinned:!i,act,filter:act?false:undefined,value:r=>typeof r[key]==='number'?r[key]:said(r),text:said,cell(r,td){const c=cells.get(r)[i];td.title=said(r);td.append(c||'–')}}
    }),
    ...(track?[{key:'suivi',title:'Suivi WAPT',act:true,filter:false,min:130,cell(r,td){td.append(track([r]));td.onclick=e=>e.preventDefault()}}]:[])
   ]});
@@ -583,7 +584,7 @@
    el('small','',fmt(ok)+' / '+fmt(rows.length)+' conformes dans cette étape · '+fmt(step.verified+ok)+' / '+fmt(campaign.requests)+' dans la campagne. '+status),
    box('actions',read,track(rows,true),prepare,restore),
    grid('Contrôle de la campagne',[['name','Poste'],['fqdn','Nom DNS'],['state','État',s=>stateLabels[s]],
-    ['uuid','Dépannage',(_,r)=>['failed','blocked','unknown'].includes(r.state)?repairLink(r,name):'–']],rows,
+    ['uuid','Dépannage',(_,r)=>['failed','blocked','unknown'].includes(r.state)?repairLink(r,name):'–',true]],rows,
     {label:'Tous les états',key:'state',options:Object.entries(stateLabels)},track));
   syncCart()
  }

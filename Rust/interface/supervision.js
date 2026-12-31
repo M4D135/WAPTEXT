@@ -669,41 +669,16 @@
   const visual=box('sv-frame',render(w,pick,true)),about=window.wxFeatures?.can('definitions')!==false&&window.wxDefinitions.compte(w.metric);
   panel.append(heading,scopeText,visual);if(about)scopeText.after(el('small','sv-about','Compté : '+about));
   if(w.points.length){
-   const bySite=Object.hasOwn(fieldNames,w.metric);
-   const search=input('',120),result=el('small'),rows=box('sv-values');
-   search.type='search';search.placeholder=bySite?'Rechercher un site':'Rechercher une valeur';
-   search.setAttribute('aria-label',search.placeholder);
-   result.setAttribute('role','status');
-   const fold=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
-   let start=0,points=w.points;const size=30;
-   const back=action('Précédent',()=>{start-=size;drawRows()});
-   const next=action('Suivant',()=>{start+=size;drawRows()});
-   function drawRows(){
-    const page=points.slice(start,start+size);
-    result.textContent=points.length?num(start+1)+' – '+num(start+page.length)+' sur '+num(points.length):'Aucun résultat';
-    back.hidden=next.hidden=points.length<=size;
-    back.disabled=start===0;next.disabled=start+size>=points.length;
-    rows.replaceChildren(...page.map(p=>{
-     const target=p.hosts?.length;
-     const row=el(target?'button':'div','sv-value');
-     row.append(el('span','',p.label),el('b','',num(p.value)));
-     if(!w.raw&&w.value>0)row.append(el('small','',pct(p.value,w.value)));
-     if(target){
-      row.title='Ouvrir dans Postes · '+p.label;
-      row.append(icon('right'));row.onclick=()=>pick(p.hosts,p.label)
-     }
-     return row
-    }));
-    rows.scrollTop=0
-   }
-   search.oninput=()=>{
-    const text=fold(search.value.trim());
-    points=text?w.points.filter(p=>fold(p.label).includes(text)):w.points;
-    start=0;drawRows()
-   };
-   drawRows();
-   panel.append(box('sv-head',el('h3','',bySite?'Détail par site':'Toutes les valeurs'),search),
-    rows,box('sv-head',result,box('sv-tools',back,next)))
+   const bySite=Object.hasOwn(fieldNames,w.metric),dated=w.type==='line',title=bySite?'Détail par site':'Toutes les valeurs';
+   const count=v=>v===null||v===undefined?'–':num(v);
+   panel.append(el('h3','',title),window.wxTableau.list({label:title,rows:w.points,search:bySite?'Rechercher un site':'Rechercher une valeur',columns:[
+    {key:'label',title:dated?'Date':bySite?'Site':'Libellé',pinned:true,value:p=>dated?w.points.indexOf(p):p.label,text:p=>p.label,cell(p,td){
+     if(!p.hosts?.length){td.textContent=td.title=p.label;return}
+     const b=el('button','link',p.label);b.type='button';b.title='Ouvrir dans Postes · '+p.label;b.tabIndex=-1;td.append(b)
+    }},
+    {key:'value',title:w.raw?'Valeur':'Nombre',type:'number',value:p=>p.value,cell(p,td){td.textContent=count(p.value)}},
+    ...(!w.raw&&w.value>0?[{key:'share',title:'Part',type:'number',value:p=>p.value,text:p=>pct(p.value,w.value),shown:p=>pct(p.value,w.value)}]:[])
+   ],open:p=>{if(p.hosts?.length)pick(p.hosts,p.label)}}).root)
   }
   dlg.onkeydown=e=>{if(e.key==='Escape'&&!e.isComposing){e.preventDefault();e.stopPropagation();dlg.close()}};
   dlg.onclose=()=>{if(inspector===dlg)inspector=null;dlg.remove()};
@@ -1046,7 +1021,7 @@
 .sv-share{display:inline-block;width:5.7em;color:var(--secondary);font-size:.84em;font-weight:500;text-align:right}
 @container (max-width:330px){.sv-share{display:none}}
 .sv-summary button.sv-alarm{color:var(--danger);min-height:28px}
-.sv-card:focus,.sv-card .sv-frame:focus-visible,.sv-inspector .sv-value:focus-visible{outline:2px solid var(--wx-accent);outline-offset:2px}
+.sv-card:focus,.sv-card .sv-frame:focus-visible{outline:2px solid var(--wx-accent);outline-offset:2px}
 :is(.sv-card,.sv-inspector) button.sv-entry:focus-visible{outline:2px solid var(--wx-accent);outline-offset:-2px;background:var(--wx-hover)}
 .sv-card:has(.sv-expand):hover,.sv-card:focus-within{border-color:color-mix(in srgb,var(--wx-accent) 32%,var(--line));box-shadow:0 6px 18px #20375810}
 .sv-card[data-alert=true]:is(:hover,:focus-within){border-color:var(--danger)}
@@ -1071,12 +1046,7 @@
 .sv-inspector .sv-scope{color:var(--secondary);overflow-wrap:anywhere}
 .sv-inspector .sv-frame{height:clamp(245px,35vh,360px)}
 .sv-inspector .sv-frame:has(.sv-key){height:115px}
-.sv-inspector .sv-values{max-height:27vh;overflow:auto;scrollbar-width:thin;padding:4px}
-.sv-inspector .sv-value{display:flex;align-items:center;width:100%;min-height:34px;padding:7px 10px;gap:12px;border:0;border-bottom:1px solid var(--line);border-radius:0;text-align:left;background:none;color:inherit;font-size:14px;font-weight:450;box-shadow:none;font-variant-numeric:tabular-nums}
-.sv-inspector button.sv-value:hover{background:var(--wx-hover);color:var(--wx-accent)}
-.sv-inspector .sv-value span{margin-right:auto;white-space:normal;overflow-wrap:anywhere}
-.sv-inspector .sv-value small{width:5.5em;text-align:right;color:var(--secondary);flex:none}
-.sv-inspector .sv-value svg{flex:none;color:var(--wx-accent)}
+.sv-inspector{--tw-height:27vh}.sv-inspector .tw td button{min-height:22px;padding:0;font-size:12px}
 @media screen and (prefers-reduced-motion:no-preference){
  @keyframes sv-arrive{from{opacity:.3;transform:translateY(7px)}}
  @keyframes sv-reveal{from{opacity:.5;transform:scale(.92)}}

@@ -395,7 +395,7 @@ impl State {
     pub(super) fn records_panel(&self, out: &mut String) {
         out.push_str(r#"<section class="card"><div class="between"><h2>Relevés et interventions</h2><button class="outline" data-op="records">Actualiser les reçus</button></div><p>Profil Windows et compte d’annuaire actuels · Conservation locale protégée pendant 30 jours, hors des exports. Les vérifications ne relancent aucune écriture.</p>"#);
         if self.records.is_empty() {
-            out.push_str("<p>Depuis une recherche, mémorisez les critères et la page. Depuis une fiche, conservez les groupes directs pour les comparer ultérieurement.</p></section>");
+            out.push_str("<p>Depuis une recherche, mémorisez les critères. Depuis une fiche, conservez les groupes directs pour les comparer ultérieurement.</p></section>");
             return;
         }
         out.push_str(r#"<div class="ws-scroll"><table><thead><tr><th>Date</th><th>Objet</th><th>Relevé ou opération</th><th>Vérification</th></tr></thead><tbody>"#);

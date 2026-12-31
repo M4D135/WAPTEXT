@@ -467,6 +467,43 @@ function bridge(views){
   await command({op:'deskBackupRestore',key:'0'});
   assert.equal(await page.evaluate(()=>document.activeElement?.dataset.op),'deskCancel');
   await blocked('adMaintenance',['deskBackupRestoreApply']);
+  // Filtrer une colonne ne réduit que la liste. Les commandes de la recherche gardent tous ses résultats, et l’écran le dit.
+  const sheets=await browser.newPage({viewport:{width:1366,height:768},locale:'fr-FR'});sheets.on('pageerror',e=>errors.push(e.message));
+  await sheets.addInitScript(bridge,views);
+  await sheets.route('**/*',r=>r.request().url()===url?r.fulfill({contentType:'text/html; charset=utf-8',body:html}):r.abort());
+  await sheets.goto(url);const told=sheets.getByText(/^Les filtres de colonnes changent seulement cette liste/);
+  await sheets.locator('#ad-resultatsTable').waitFor();assert.equal(await told.isVisible(),false);
+  await sheets.locator('#ad-resultatsTable .tw-funnel').first().click();await sheets.fill('#wxTableFilter input[type=search]','a');await sheets.keyboard.press('Enter');
+  assert.equal(await told.isVisible(),true);await sheets.locator('#ad-resultatsClear').click();assert.equal(await told.isVisible(),false);await sheets.close();
+  // La fiche d’un autre compte repart sans filtre : ses groupes ne paraissent pas absents. Les boutons ne partent pas dans la copie.
+  const cards=await browser.newPage({viewport:{width:1366,height:768},locale:'fr-FR'});cards.on('pageerror',e=>errors.push(e.message));
+  const names=(who,n)=>{
+   const html=views.userCard.html.replace(/CN=Exemple,/g,'CN='+who+',');
+   assert(html.includes('CN='+who+','));
+   return html.replace(/(<table class="ad-names" aria-label="Groupes directs">.*?<tbody>)(.*?)(<\/tbody>)/s,(_,a,b,c)=>{
+    const row=b.match(/<tr.*?<\/tr>/s)[0].replace(/ data-object="[^"]*"/,'');
+    return a+Array.from({length:n},(_,i)=>row.replace(/<td class="mono">[^<]*/,'<td class="mono">CN=Groupe '+i)).join('')+c
+   })
+  };
+  await cards.addInitScript(({first,second})=>{
+   const back=[];window.sent=[];let html=first;window.chrome=window.chrome||{};
+   window.chrome.webview={addEventListener(e,f){if(e==='message')back.push(f)},postMessage(r){
+    window.sent.push(r);if(r.form?.op==='findGroup')html=second;
+    const data=r.action==='Init'?{page:'Annuaire',accounts:[],active:'',local:'LAB',target:''}:r.action==='Studio'?{module:'Annuaire',revision:r.revision,html}:{};
+    setTimeout(()=>back.forEach(f=>f({data:{action:r.action,rid:r.rid,data,ok:true}})),5)
+   }}
+  },{first:names('Alice',14),second:names('Bob',12)});
+  await cards.route('**/*',r=>r.request().url()===url?r.fulfill({contentType:'text/html; charset=utf-8',body:html}):r.abort());
+  await cards.goto(url);
+  const groups=cards.locator('#Annuaire .tw').filter({has:cards.locator('table[aria-label="Groupes directs"]')}),said=groups.locator('.tw-tools [role=status]');
+  await groups.waitFor();assert.equal(await groups.locator('.tw-funnel').count(),1);
+  await groups.locator('.tw-funnel').click();await cards.fill('#wxTableFilter input[type=search]','Groupe 13');await cards.keyboard.press('Enter');
+  assert.equal(await said.textContent(),'1 sur 14 lignes');
+  await groups.getByRole('button',{name:/^Copier/}).click();await cards.waitForFunction(()=>sent.some(r=>r.action==='Copy')&&!wxBusy());
+  assert.equal(await cards.evaluate(()=>sent.find(r=>r.action==='Copy').text),'Chemin\r\nCN=Groupe 13');
+  await groups.locator('[data-op=findGroup]:visible').first().click();
+  await cards.waitForFunction(()=>document.querySelector('#Annuaire .ad-card')?.textContent.includes('CN=Bob')&&!wxBusy());
+  assert.equal(await said.textContent(),'12 lignes');await cards.close();
   assert.deepEqual(errors,[]);
   console.log('Annuaire · sélection, colonnes, bilan agrégé, confirmations individuelles, espace local, procédures guidées, supervision AD et sondes validés sur données simulées.')
  }finally{await browser.close()}

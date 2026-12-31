@@ -192,7 +192,7 @@
     row.cells[3].append(' ',use)
    }
   }
-  wxTableau.adopt(table,{id:'ad-technical',label:'Attributs techniques',small:true,search:'Attribut ou valeur…'})
+  wxTableau.adopt(table,{id:'ad-technical',scope:window.wxSubject?.(table),label:'Attributs techniques',small:true,search:'Attribut ou valeur…'})
  }
  // Un champ masqué ne reste ni choisi, ni accessible au clavier.
  function technicalChoices(root){

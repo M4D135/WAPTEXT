@@ -572,6 +572,10 @@ fn every_result_is_listed_and_contributes_to_postes() {
     let sheet = &feuille::sheets(field(&panel, "html"))[0];
     let keys: BTreeSet<_> = sheet["rows"].as_array().unwrap().iter().map(|r| field(r, "k")).collect();
     assert_eq!(keys.len(), 2843);
+    // Filtrer reste dans la même liste. La page garde alors les filtres de colonnes, sinon elle les retire.
+    let from = field(sheet, "scope").to_owned();
+    let filtered = local(&mut state, json!({"op":"filter","filter":""}), &hosts);
+    assert!(!from.is_empty() && field(&feuille::sheets(field(&filtered, "html"))[0], "scope") == from);
     assert_eq!(
         local(&mut state, json!({"op":"focus"}), &hosts)["focus"]
             .as_array()

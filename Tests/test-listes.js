@@ -120,6 +120,24 @@ function prepare(){
   assert.equal(await ev(()=>document.querySelector('#vueTable .tw-active')?.dataset.object),kept[1]);
   await ev(()=>vue(40,500));assert.equal((await names()).length,40);
   assert.equal(await page.getAttribute('#vueTable th[data-column=c3]','aria-sort'),'ascending');
+  // Deux comptes aux groupes voisins : le filtre posé chez l’un ne vide pas la liste de l’autre. Une liste courte reste simple.
+  // Les colonnes de commandes ne partent ni dans la copie ni dans un filtre. Entrée déplie la ligne avant toute commande.
+  await ev(()=>{window.membres=(scope,n)=>{
+   const lieu=document.getElementById('lieu');
+   lieu.innerHTML='<table aria-label="Groupes directs"><thead><tr><th>Chemin</th><th class="tw-skip">Annuaire</th></tr></thead><tbody>'+Array.from({length:n},(_,i)=>'<tr><td>CN=Groupe '+i+'</td><td><details><summary>Voir</summary><button data-op="ecrire" data-key="'+i+'">Rechercher</button></details></td></tr>').join('')+'</tbody></table>';
+   return window.m=wxTableau.adopt(lieu.firstChild,{id:'membres',scope})
+  };membres('CN=Alice',14);m.setFilters([['c0',{text:'Groupe 13',values:null}]])});await page.waitForTimeout(30);
+  assert.deepEqual(await ev(()=>m.matrix()),{columns:['Chemin'],rows:[['CN=Groupe 13']]});
+  assert.equal(await page.locator('#lieu .tw-funnel').count(),1);
+  await ev(()=>{ouvert.length=0;m.focus()});await page.keyboard.press('Enter');
+  assert.deepEqual(await ev(()=>[ouvert.length,m.view[0].tr.querySelector('details').open]),[0,true]);
+  await page.waitForTimeout(30);await ev(()=>membres('CN=Alice',14));assert.equal(await ev(()=>m.view.length),1,'La même fiche relue garde son filtre');
+  await ev(()=>{m.setFilters([['c0',{text:'absent',values:null}]])});assert.equal(await page.textContent('#lieu .tw-empty'),'Aucune ligne ne correspond aux filtres.');
+  await page.waitForTimeout(30);await ev(()=>membres('CN=Bob',12));assert.equal(await ev(()=>m.view.length),12,'Un autre compte repart sans filtre');
+  assert.equal(await ev(()=>membres('CN=Carole',3)),null);
+  // Une phrase longue se lit en entier dans une liste courte. Une grande liste garde des lignes égales, et sa bulle.
+  const lisible=n=>ev(n=>{const {root}=wxTableau.list({label:'Phrases '+n,rows:Array.from({length:n},(_,i)=>({t:'Connexion refusée par le poste. '.repeat(6)+i})),columns:[{key:'t',title:'Détail',value:r=>r.t}]});document.getElementById('lieu').replaceChildren(root);const td=root.querySelector('tbody td');return td.scrollWidth<=td.clientWidth},n);
+  assert.deepEqual([await lisible(3),await lisible(500)],[true,false]);
   // Une longue liste de Rust arrive en lignes : seules les visibles sont dessinées, avec leurs commandes d’origine.
   const feuille=await ev(()=>{
    window.permis=true;window.envois=[];window.choisis=new Set();
