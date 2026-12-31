@@ -189,8 +189,9 @@
  document.addEventListener('keydown',e=>{
   if(!(e.ctrlKey||e.metaKey)||e.altKey||e.shiftKey||e.isComposing||e.key.toLowerCase()!=='p')return;
   e.preventDefault();
-  if(e.repeat||!can())return;
-  if(panel.open)print();
+  if(e.repeat)return;
+  if(!can())window.wxFeatures.deny();
+  else if(panel.open)print();
   else if(document.querySelector('dialog[open]')||locked())return;
   else if(sources.has(page))launch(page);
   else notice('Cet écran ne s’imprime pas. Ouvrez Postes, Requêtes WAPT, Supervision, la fiche d’un poste ou Sites et carte.','warn')

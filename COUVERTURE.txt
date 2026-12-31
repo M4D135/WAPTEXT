@@ -1,4 +1,4 @@
-WAPTEXT 3.5-25 | Périmètre fonctionnel et limites
+WAPTEXT 3.5-26 | Périmètre fonctionnel et limites
 
 WAPTEXT réunit la consultation du parc WAPT, l’exploration de l’annuaire et
 la préparation des changements de nom ou d’unité. Plusieurs fonctions des
@@ -31,6 +31,21 @@ Reçus et journal des envois                                      | Disponible
   Chaque envoi direct laisse un reçu chiffré dans le profil Windows. Après
   une coupure, WAPTEXT relit l’état sans renvoyer la demande. Le journal
   garde ce qui a été préparé, confirmé, annulé ou refusé.
+
+Tableau de Postes, recherche et vues                             | Disponible
+  Tout le parc tient dans une liste qui défile, avec colonnes, groupes
+  et tri au choix. Une seule recherche écrite, un nombre de postes par
+  critère, vingt vues enregistrées et un aperçu à côté de la liste.
+
+Clic droit et impression                                         | Disponible
+  Poste, compte, groupe, unité, site et paquet ont leur menu. Il lit,
+  ouvre ou prépare, sans jamais envoyer. L’aperçu avant impression donne
+  le périmètre, la date du relevé et les totaux.
+
+Confort de lecture et raccourcis                                 | Disponible
+  Densité, taille du texte et contraste se règlent dans WAPTEXT seul.
+  La touche « ? » affiche les raccourcis de l’écran. Le Narrateur et NVDA
+  n’ont pas été essayés.
 
 RÉGLAGES ET DONNÉES TRANSFÉRABLES
 
@@ -135,7 +150,7 @@ Console et suivi des opérations                                 | Partiel
   docs/SUIVI-REQUETES.md pour les limites et les preuves de recette.
 
 Configuration et distribution                                   | Disponible
-  WAPTEXT-3.5-25-Portable-x64.zip est l’unique archive de distribution.
+  WAPTEXT-3.5-26-Portable-x64.zip est l’unique archive de distribution.
   WAPTEXT.exe, waptext-cli.exe et WAPTEXT.portable sont à la racine avec
   les ressources et les licences. Banc contient les mesures et les fichiers
   Banc\Recettes\*.wx. Config contient l’atelier, sa notice et ses exemples.
@@ -510,7 +525,7 @@ Annuaire en 3.5-23
   Les propriétés modifiables et les options de sécurité restent encadrées.
   Les droits délégués doivent être vérifiés sur un domaine de recette.
 
-Annuaire en 3.5-25
+Annuaire en 3.5-26
   Un champ technique se relit sans saisie et sans préparer d’écriture. Une
   valeur absente, une valeur non accessible et un champ absent du schéma sont
   trois réponses distinctes.

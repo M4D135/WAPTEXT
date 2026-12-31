@@ -177,7 +177,7 @@ const net=s=>s.replace(/\s+/g,' ').trim();
   await page.evaluate(()=>{show('Postes');wxPostes.open('introuvable')});await page.keyboard.press('Control+p');
   assert(await panel.isHidden());assert.match(await t.status(),/^Rien à imprimer/);await page.evaluate(()=>wxPostes.open(''));
   await off(['print']);
-  assert(await page.locator('#machinePrint').isHidden());await page.keyboard.press('Control+p');
+  assert(await page.locator('#machinePrint').isHidden());await page.keyboard.press('Control+p');assert.match(await t.status(),/^Fonction désactivée/);
   assert.equal(await page.evaluate(()=>!!wxImpression.open({title:'Essai'})),false);assert.equal(await page.evaluate(()=>!!wxImpression.host(wxSource.current().hosts[0])),false);assert(await panel.isHidden());
   assert.equal(await page.evaluate(()=>wxGestes.of('host',wxSource.current().hosts[0]).some(g=>g.id==='print')),false);
   await page.evaluate(()=>show('Terrain'));await t.answer('open',{...vues['Terrain-site'],revision:1});

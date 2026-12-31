@@ -1,8 +1,41 @@
-# Reprise de WAPTEXT 3.5-24
+# Reprise de WAPTEXT 3.5-25
 
-État du 30 décembre 2026. Repartir de la branche `dev/console-3.5` après vérification de son contenu. Le tag `v3.5-23` reste le point de comparaison de la 3.5-24. La branche principale conserve la référence 3.4-1. Les configurations privées restent hors des sources et des archives publiques. Lire [le relais](../RELAIS-CODEX.md), [la matrice](PARITE.md) et [la recette](RECETTE-WINDOWS.md).
+État du 31 décembre 2026. Repartir de la branche `dev/console-3.5` après vérification de son contenu. Le tag `v3.5-24` reste le point de comparaison de la 3.5-25. La branche principale conserve la référence 3.4-1. Les configurations privées restent hors des sources et des archives publiques. Lire [le relais](../RELAIS-CODEX.md), [la matrice](PARITE.md) et [la recette](RECETTE-WINDOWS.md).
 
 [Reprendre dans Claude Code](../RELAIS-CLAUDE-CODE.md) avec le contexte, les limites et les commandes de recette.
+
+## Vérifier la 3.5-26
+
+Postes devient un tableau complet, chaque objet a son clic droit et l’affichage se règle. Le [guide de Postes](POSTES.md) et celui de la [console](CONSOLE.md#clic-droit-partout) décrivent ce que voit le technicien. Avant toute modification, connaître ces points d’entrée.
+
+- **Tableau partagé.** `Rust/interface/tableau.js` dessine, trie, défile et copie. Son `matrix()` donne les mêmes lignes au CSV et à l’impression. `Tests/bench-postes.js` mesure 10 000 postes.
+- **Une seule recherche.** `recherche.js` lit le texte. `filtres.js` l’écrit depuis les menus, les pastilles et les filtres de colonne, `criteres.js` depuis les autres écrans. Ne pas ajouter de filtre à côté.
+- **Vues enregistrées.** `Rust/src/prefs/vues.rs` les garde dans le profil Windows, jamais dans le fichier portable. `vues.js` les affiche et reprend une fois les filtres du tableau de bord.
+- **Gestes.** `gestes.js` déclare chaque geste avec son effet : lecture, modification ou danger. Un geste ouvre un écran ou une confirmation. Il n’envoie jamais.
+- **Impression.** `impression.js` est le seul chemin. Une vue y décrit sa feuille.
+- **Dates et états.** `formats.js` et `Rust/src/formats.rs` donnent la même forme et les mêmes mots. Une nouvelle date ou un nouvel état passe par eux.
+
+| Comportement à conserver | Test |
+| --- | --- |
+| Trier, grouper, filtrer ou faire défiler ne coche et ne décoche aucun poste | `test-postes-tableau.js`, `test-postes.js` |
+| Chaque pastille donne le nombre de postes que son critère garde, et ce qui reviendrait sans lui | `test-postes-recherche.js` |
+| Un champ absent du relevé ne donne aucun nombre. Un poste non mesuré n’entre dans aucun des deux camps. | `test-champs.js` |
+| Une vue ne garde ni résultat ni case cochée. Supprimée, elle ne revient pas au lancement. | `prefs::vues`, `test-vues.js`, `test-autosauvegarde.js` |
+| Une seule question au lancement : la dernière vue de Postes attend si la reprise de l’écran est proposée | `test-vues.js`, `test-reprise.js` |
+| Une adresse ou un compte masqué le reste dans l’aperçu, la copie, le CSV et la feuille | `test-postes-confort.js`, `test-impression.js` |
+| Un geste grisé donne sa raison. Une liste qui change pendant que le menu est ouvert n’envoie rien. | `test-menus.js`, `test-gestes.js` |
+| La feuille porte son périmètre, sa date et les colonnes absentes. Un total inconnu vaut « – ». | `test-impression.js` |
+| Chaque raccourci de la feuille « ? » est rejoué touche par touche | `test-raccourcis.js` |
+| Chaque tableau, fenêtre et commande porte un nom. Le curseur revient au bouton d’origine. | `test-clavier.js` |
+| Densité, taille et contraste reviennent avant le premier affichage | `test-confort.js` |
+| Une date sans année lue autour du 1er janvier garde la bonne année | `formats::` |
+
+À qualifier sur un PC de recette.
+
+- Échelles de 125 % et 150 %, contraste élevé de Windows, taille du texte à 130 % sur un petit écran.
+- Narrateur et NVDA sur Postes, l’Explorateur AD et les confirmations.
+- Impression réelle : marges, orientation, titre et numéro en bas de page.
+- Fluidité de la liste et de l’aperçu avec le relevé complet du parc.
 
 ## Vérifier la 3.5-25
 
@@ -216,7 +249,7 @@ Les vues doivent continuer à utiliser les mêmes panneaux de sélection, de cam
 
 ## Livraison
 
-[Compilation Windows x64](https://github.com/M4D135/WAPTEXT/actions/runs/52846354138) du code `5eb03d9`, relue sur un [bureau Windows](https://github.com/M4D135/WAPTEXT/actions/runs/52849986026). Le seul ZIP de la distribution doit correspondre octet pour octet à celui de cette exécution. Son empreinte SHA-256 est `2b8105335a4d6fdec137315aa005a7b274cf674ed669f7bb28139e1ab794e470`. La 3.5-24 est la dernière version publique. Voir les [preuves de recette](RECETTE-WINDOWS.md) et la [procédure portable](CONFIGURATION.md). Conserver le lecteur des versions 1 à 3, le ZIP de la 3.5-2 et le mode commun sous ProgramData.
+[Compilation Windows x64](https://github.com/M4D135/WAPTEXT/actions/runs/52966035212) du code `258729a`, relue sur un [bureau Windows](https://github.com/M4D135/WAPTEXT/actions/runs/52969815948). Le seul ZIP de la distribution doit correspondre octet pour octet à celui de cette exécution. Son empreinte SHA-256 est `612d99291cf977b017dce4491789ad378387fa492490c524b96ad290deff9bee`. La 3.5-25 est la dernière version publique.
 
 La console et le préparateur partagent la projection des sources de sites. Rejouer les tests des deux projets pour toute modification de cet import. Conserver les zéros initiaux des services. L’enveloppe de configuration schéma 1 est lue par projection des champs autorisés, sans authentification de son empreinte. Les tests ne doivent utiliser que des données fictives.
 

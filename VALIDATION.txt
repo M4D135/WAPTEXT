@@ -1,3 +1,15 @@
+WAPTEXT 3.5-25 • édition portable Windows x64 • 31 décembre 2026
+
+Lectures sans blocage, écran gardé après une coupure, relevé consultable sans serveur, lecture seule, masquage, reçus d’envoi, confirmations et erreurs expliquées, chiffres datés et définis, palette accessible et contrôles en ligne de commande.
+Code 258729a, compilation Windows 52966035212, recette du ZIP 52969815948.
+1 346 tests Rust, 92 suites JavaScript et 7 tests Python sur Windows.
+Sur Mac, 1 274 tests de bibliothèque Rust, 92 suites JavaScript, 67 tests du préparateur, huit tests du vérificateur et dix scénarios Chromium ont réussi. Deux tests du moteur d’horaires ne réussissent que sous Windows.
+SHA-256 du ZIP portable x64 612d99291cf977b017dce4491789ad378387fa492490c524b96ad290deff9bee
+PC de recette hors domaine non joignable pendant cette livraison. Aucun passage sur ce poste.
+Aucune intervention sur un annuaire réel ni sur un poste de production.
+Voir docs/COUVERTURE-ANNUAIRE.md et docs/RECETTE-WINDOWS.md pour les écarts et les mesures.
+
+Historique de validation
 WAPTEXT 3.5-24 • édition portable Windows x64 • 30 décembre 2026
 
 Lecture d’un seul champ AD, édition technique séparée, refus expliqués avant l’envoi, listes masquées, onze recettes AD rejouables sans domaine et dix-sept corrections du parc.
@@ -9,7 +21,6 @@ PC de recette hors domaine non joignable pendant cette livraison. Aucun passage 
 Aucune intervention sur un annuaire réel ni sur un poste de production.
 Voir docs/COUVERTURE-ANNUAIRE.md et docs/RECETTE-WINDOWS.md pour les écarts et les mesures.
 
-Historique de validation
 WAPTEXT 3.5-23 • édition portable Windows x64 • 30 décembre 2026
 
 Code dc53041, compilation Windows 52790785482, recette du ZIP 52794404854.
