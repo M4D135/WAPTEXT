@@ -50,7 +50,7 @@
   const nodes=new Map();
   function create(r){
    const n=el('div',full?'bar-line':'bar-read'),step=el('span','bar-step'),time=el('span','bar-time');
-   const go=button(r.label,'','link bar-name',()=>{if(locked())return;close();show(r.page)});
+   const go=button(r.label,'','link bar-name',()=>{if(locked())return;close();reopen(r)});
    const halt=button('Arrêter','stop','link red bar-stop',()=>{if(halt.getAttribute('aria-disabled')!=='true')window.wxReads.stop(r.rid)});
    go.title='Ouvrir '+(pages[r.page]?.[1]||r.page);go.setAttribute('aria-label',r.label+' · '+go.title);
    halt.setAttribute('aria-label','Arrêter · '+r.label);
@@ -330,6 +330,8 @@
  #footerLog{flex:none;padding:4px;min-height:26px;background:transparent}
  #footer[data-kind] #footerLog svg{color:var(--secondary);animation:none}
  #footerLog:hover{background:var(--wx-hover)}
+ /* Pendant une opération exclusive, ces raccourcis attendent comme le reste de la page. */
+ main[aria-busy=true]~:is(#wxBar,#barPanel) :is(.bar-name,#barServer,#barChecked,#barLog button){opacity:.55;pointer-events:none;transition:opacity 0s .3s}
  @media(max-width:1180px){#barStaged:not(:empty){order:9;flex-basis:100%;padding-block:3px}}
  @media(max-width:980px){#wxBar .bar-item small{display:none}}
  @media(max-width:860px){#barBell>span{display:none}}
