@@ -51,7 +51,7 @@ function hote(options){
   page.setDefaultTimeout(8000);page.on('pageerror',e=>erreurs.push(e.message));
   await page.route('**/*',r=>r.request().url()===URL_PAGE?r.fulfill({contentType:'text/html; charset=utf-8',body:html}):(erreurs.push(r.request().url()),r.abort()));
   // Les deux fonctions livrées éteintes sont allumées : la lecture seule doit suffire à les retenir.
-  await page.addInitScript(hote,{style:{enabled:['cachePurge','removeHost'],...style}});
+  await page.addInitScript(hote,{style:{enabled:['cachePurge','removeHost','cancelTask'],...style}});
   await page.goto(URL_PAGE);
   const prete=()=>page.waitForFunction(()=>window.wxBusy&&!window.wxBusy());
   await prete();

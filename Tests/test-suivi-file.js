@@ -24,6 +24,7 @@ const output=lines=>({lines,omitted:2,truncated:false}),packages=[
   // Tâche commencée il y a quarante minutes : constat, type, contact, aucun geste de purge.
   assert(await ouvrir());await lire();
   const gel=await text('Stall');
+  assert.match(await page.locator('#trackTarget option').first().innerText(),/PC-LAB-0001 · tâche en cours$/);
   assert.match(gel,/File gelée probable/);assert.match(gel,/en cours depuis 40 min/);assert.match(gel,/Type : Installation/);assert.match(gel,/Dernier contact du poste : \d/);
   assert.deepEqual(await page.locator('#trackStall button').allInnerTexts(),['Voir la tâche','Vérifier la file']);
   assert.doesNotMatch(await page.locator('#trackDialog').innerText(),/purge/i);

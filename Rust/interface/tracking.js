@@ -153,10 +153,12 @@
  function count(label,n,on,pick){
   const b=button(label+' · '+n,'','outline tr-count',pick);b.type='button';b.setAttribute('aria-pressed',String(on));b.title=on?'Tout afficher':'N’afficher que ces lignes';return b
  }
+ // Le sélecteur dit quel poste a encore une tâche en cours, avant d’en changer.
+ function followed(){for(const o of target.options)o.text=o.dataset.name+(o.selected&&state?.queue?.running?' · tâche en cours':'')}
  function renderTasks(s,data){
   const counts=data.counts||{},running=data.running?[data.running]:[],rows=k=>k==='running'?running:data[k]||[];
   const total=k=>k==='running'?running.length:counts[k]??'–',totals=sections.map(([k,label])=>label+' · '+total(k));
-  history(s,'tasks',totals.join('  /  '));s.queue=data;s.queueAt??=Date.now();
+  history(s,'tasks',totals.join('  /  '));s.queue=data;followed();
   stamp.className='';
   const warnings=sections.flatMap(([k])=>rows(k)).filter(t=>warned(t.journal)).length;
   const chips=[...sections.map(([k,label])=>[k,label,total(k)]),['warn','Avertissements',warnings]].map(([k,label,n])=>count(label,n,s.part===k,()=>{s.part=s.part===k?'':k;fold('Queue',false);renderTasks(s,data)}));
@@ -381,7 +383,7 @@
    load(s,'inventory',data=>{
     const id=key(host.uuid);if(!mute.has(id))mute.set(id,Date.now());
     const since=Date.now()-mute.get(id),late=since>=LATE;
-    s.queue=null;stall.hidden=true;tasks.replaceChildren();stamp.className='tr-note'+(late?' tr-late':'');
+    s.queue=null;followed();stall.hidden=true;tasks.replaceChildren();stamp.className='tr-note'+(late?' tr-late':'');
     stamp.replaceChildren('File en direct inaccessible. '+(s.failure?s.failure+' ':'')+(!signed.checked?'Certains agents exigent la signature du client WAPT. ':'')+(data?'Dernier relevé du serveur · ':'Activité inconnue.'),
      data?time(data.tree?.wapt?.status_updated_on)||'date inconnue':'');
     if(late)stamp.prepend(el('strong','','File inaccessible depuis '+Math.floor(since/60000)+' min'));
@@ -410,7 +412,7 @@
   filter.value=pkg;if(!docked)panel.scrollTop=0;
   // Sur un petit écran, les deux parties s’ouvrent repliées : leur en-tête donne déjà les comptes.
   const small=innerHeight<800;fold('Queue',small);fold('Packages',small&&!pkg);
-  shownTarget=target.selectedIndex;read(true)
+  shownTarget=target.selectedIndex;followed();read(true)
  }
  function open(entries){
   if(window.wxFeatures?.can('tracking')===false)return window.wxFeatures.deny();
@@ -432,7 +434,7 @@
    notice('Choisissez une fiche WAPT unique dans le relevé actuel.','warn');return false
   }
   state={snapshot,revision:snapshot.revision,server:snapshot.server,user:snapshot.user,items,paused:false};
-  for(const [i,{host,pkg}] of items.entries())target.add(new Option((i+1)+' / '+items.length+' · '+(host.name||host.fqdn||host.uuid)+(pkg?' · '+pkg:''),i));
+  for(const [i,{host,pkg}] of items.entries()){const o=new Option((i+1)+' / '+items.length+' · '+(host.name||host.fqdn||host.uuid)+(pkg?' · '+pkg:''),i);o.dataset.name=o.text;target.add(o)}
   pause.lastElementChild.textContent='Pause';pause.setAttribute('aria-pressed','false');
   return true
  }
