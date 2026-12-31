@@ -77,6 +77,8 @@ La cloche garde les messages de la session, du plus récent au plus ancien, avec
 
 - **Deux listes courtes.** « Ce qui va se passer » et « Ce qui ne se fera pas ». Elles sont écrites par le moteur pour chaque écriture : renommage, déplacement, redémarrage, services, comptes, groupes, unités, mots de passe, déploiement, étape de campagne, droits WAPT et WADS.
 - **Seuls les effets garantis sont annoncés.** Ce qui dépend du domaine ou du poste s’écrit avec « peut ».
+- **Avant et après, côte à côte.** Pour l’annuaire, un renommage ou un déplacement, un tableau donne chaque valeur lue avant et celle qui sera écrite. « Aucune valeur visible » veut dire vide ou masquée à votre compte. Si une valeur n’a pas pu être lue, la confirmation est refusée : relisez la fiche.
+- **Le compte utilisé.** La fenêtre nomme le compte d’annuaire qui fera l’écriture. En changer annule la demande.
 - **Un compte à rebours.** « Expire dans 1 min 59 s ». À zéro, la fenêtre se ferme, rien ne part et la barre du bas dit « Confirmation expirée. Relancez la demande. »
 - **Annuler garde le focus.** Un accord cliqué trop tard ne part pas, même si l’affichage a pris du retard ou si le PC sort de veille.
 - **Une confirmation locale n’expire pas.** Supprimer un profil de compte, par exemple, garde son rappel et n’affiche aucun délai.
