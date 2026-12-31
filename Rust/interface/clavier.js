@@ -74,7 +74,7 @@
  let accounts='';
  function rendered(root){
   const now=root.querySelector('.ad-selection strong[role=status]')?.textContent||'';
-  if(now!==accounts){accounts=now;if(now)say('accounts',()=>'Annuaire, '+accounts.replace(' / ',' sur '))}
+  if(now!==accounts){accounts=now;if(now)say('accounts',()=>accounts&&'Annuaire, '+accounts.replace(' / ',' sur '))}
   for(const table of root.querySelectorAll('table')){
    for(const th of table.querySelectorAll('th:not([scope])'))th.scope=th.closest('thead')?'col':'row';
    // Un nom, et non un titre caché : celui-ci se copierait et s’imprimerait en double.

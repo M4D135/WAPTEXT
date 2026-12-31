@@ -93,10 +93,11 @@ fn read(raw: &str) -> Option<(usize, Moment)> {
             (date(numbers[2] as i32, numbers[1], numbers[0])?, &numbers[3..])
         } else {
             // Une lecture de la session n’écrit pas l’année. Elle est passée : c’est la plus récente.
-            let today = crate::clock::utc().date();
-            let last = |y| date(y, numbers[1], numbers[0]);
-            let recent = last(today.year()).filter(|d| *d <= today + time::Duration::DAY);
-            (recent.or_else(|| last(today.year() - 1))?, &numbers[2..])
+            // Paris change d’année avant UTC, d’où un jour de plus.
+            let limit = crate::clock::utc().date() + time::Duration::DAY;
+            let years = [limit.year(), limit.year() - 1, limit.year() - 2];
+            let recent = years.into_iter().filter_map(|y| date(y, numbers[1], numbers[0])).find(|d| *d <= limit);
+            (recent?, &numbers[2..])
         };
         let moment = match *clock {
             [] => Moment::Day(date),
@@ -249,13 +250,21 @@ mod tests {
     #[test]
     fn une_lecture_sans_annee_est_la_plus_recente() {
         let now = crate::clock::utc();
-        for days in [0, 1, 200, 364] {
+        for days in [0, 1, 200, 363] {
             let at = now - time::Duration::days(days);
             let raw = format!("{:02}/{:02} · 10:20:30", at.day(), u8::from(at.month()));
             let day = at.date();
             let want = format!("datetime=\"{:04}-{:02}-{:02}T10:20:30\"", day.year(), u8::from(day.month()), day.day());
             assert!(text(&raw).contains(&want), "{raw} {want}");
         }
+        // Le 1er janvier à 0 h 30 à Paris, il est encore le 31 décembre en UTC.
+        let eve = |y| Date::from_calendar_date(y, Month::December, 31).unwrap().with_hms(23, 30, 0).unwrap().assume_utc();
+        let at = [eve(now.year()), eve(now.year() + 1)].into_iter().find(|d| *d > now).unwrap();
+        crate::clock::avancer((at - now).unsigned_abs());
+        for (raw, want) in [("01/01 · 00:20:30", format!("\"{}-01-01T00:20:30\"", at.year() + 1)), ("31/12 · 23:50:00", format!("\"{}-12-31T23:50:00\"", at.year()))] {
+            assert!(text(raw).contains(&want), "{raw} {want}");
+        }
+        crate::clock::remettre();
     }
 
     #[test]
