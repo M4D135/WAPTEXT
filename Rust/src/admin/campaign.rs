@@ -1,6 +1,6 @@
 //! Campagne d'installation de la session WAPT. Un pas = un paquet sur une
 //! vague. Les observations et le curseur restent côté Rust. Aucun envoi ici.
-use crate::{deploy, string, waves};
+use crate::{deploy, depot, string, waves};
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
@@ -49,7 +49,7 @@ pub(super) fn holder<'a>(row: &'a Value, keys: &[&str]) -> Result<&'a str, Strin
     })
 }
 
-fn basket(v: &Value) -> Result<Vec<String>, String> {
+pub(super) fn basket(v: &Value) -> Result<Vec<String>, String> {
     let names = v["packages"].as_array().map(Vec::as_slice).unwrap_or_default();
     // Un nom qui n’est pas du texte est refusé comme un nom vide.
     deploy::basket(&names.iter().map(string).collect::<Vec<_>>())
@@ -58,9 +58,12 @@ fn basket(v: &Value) -> Result<Vec<String>, String> {
 // Ne jamais deviner la version qui sera retenue par trigger-action.
 // Un nom absent, ambigu ou en conflit conserve sa place dans l'aperçu,
 // mais empêche la préparation de l'ensemble de la campagne.
-fn project(names: &[String], rows: &[Value]) -> Result<Vec<Value>, String> {
+// Le dépôt juge aussi les dépendances : ce que l’agent ajoutera entre dans le
+// verdict, donc une dépendance publiée ou retirée entre deux lectures se voit.
+pub(super) fn project(names: &[String], rows: &[Value]) -> Result<Vec<Value>, String> {
+    let verdicts = depot::Depot::read(rows)?.basket(names, None);
     let mut packages = Vec::new();
-    for name in names {
+    for (name, verdict) in names.iter().zip(verdicts) {
         let mut variants = vec![];
         let mut conflict = false;
         for row in rows {
@@ -97,18 +100,35 @@ fn project(names: &[String], rows: &[Value]) -> Result<Vec<Value>, String> {
                 "checksum":field(row,&["md5sum"])?,
             }));
         }
+        let told = verdict["reasons"].as_array().map(Vec::as_slice).unwrap_or_default();
+        let stop = told.iter().find(|r| r["level"] == "blocked");
         let reason = match variants.as_slice() {
             [] => "Absent du catalogue",
             _ if conflict => "Conflit déclaré ou condition non reconnue",
             [v] if v["name"] != name.as_str() || string(&v["version"]).is_empty() => {
                 "Nom ou version à vérifier"
             }
-            [_] => "",
+            [_] => stop.map_or("", |r| string(&r["text"])),
             _ => "Plusieurs variantes, choix de l’agent incertain",
         };
-        packages.push(json!({"name":name,"variants":variants,"reason":reason}));
+        packages.push(json!({"name":name,"variants":variants,"reason":reason,"level":verdict["level"],
+            "notes":told.iter().map(|r| &r["text"]).collect::<Vec<_>>(),"adds":verdict["adds"]}));
     }
     Ok(packages)
+}
+
+/// Verdict montré à la page, sans identifiant de paquet ni empreinte.
+pub(super) fn shown(packages: &[Value]) -> Value {
+    let mut packages = packages.to_vec();
+    for p in &mut packages {
+        for v in p["variants"].as_array_mut().into_iter().flatten() {
+            if let Some(fields) = v.as_object_mut() {
+                fields.remove("id");
+                fields.remove("checksum");
+            }
+        }
+    }
+    Value::Array(packages)
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -238,16 +258,8 @@ impl Campaign {
             .map(|w| w["indices"].as_array().map_or(0, Vec::len))
             .sum();
         data["requests"] = json!(total * self.packages.len());
-        let mut packages = self.packages.clone();
-        for p in &mut packages {
-            for v in p["variants"].as_array_mut().into_iter().flatten() {
-                if let Some(fields) = v.as_object_mut() {
-                    fields.remove("id");
-                    fields.remove("checksum");
-                }
-            }
-        }
-        data["packages"] = Value::Array(packages);
+        data["packages"] = shown(&self.packages);
+        data["expires"] = json!(self.expires.saturating_duration_since(Instant::now()).as_secs());
         data["step"] = self.view();
         data
     }
@@ -515,6 +527,39 @@ mod tests {
             assert!(!rejected.valid());
             assert!(rejected.check(&request(), 9).is_err());
         }
+    }
+
+    #[test]
+    fn une_dependance_absente_bloque_et_son_changement_se_voit() {
+        let with = |depends: &str, extra: Option<Value>| {
+            let mut rows = catalog();
+            rows[1]["depends"] = json!(depends);
+            rows.extend(extra);
+            rows
+        };
+        let create = |rows: Vec<Value>| Campaign::create(&request(), &hosts(), 9, "test".into(), || Ok(rows)).unwrap();
+        let missing = create(with("outil-a,socle-absent", None));
+        assert!(!missing.valid());
+        assert_eq!(missing.preview()["packages"][1]["reason"], "Dépendance absente du dépôt : socle-absent.");
+        // La version de ce que l’agent ajoutera fait partie de l’accord.
+        let library = |version: &str| Some(json!({"package":"socle","version":version,"architecture":"all"}));
+        let c = create(with("socle", library("1.0-1")));
+        assert!(c.valid());
+        assert_eq!(c.preview()["packages"][1]["adds"], json!([{"name":"socle","version":"1.0-1"}]));
+        assert!(c.validate_catalog(&with("socle", library("1.0-1"))).is_ok());
+        assert!(c.validate_catalog(&with("socle", library("1.1-1"))).is_err());
+        assert!(c.preview()["expires"].as_u64().is_some_and(|s| (28_000..=28_800).contains(&s)));
+    }
+
+    #[test]
+    fn un_poste_mis_de_cote_n_entre_dans_aucune_vague() {
+        let mut h = hosts();
+        h[1]["aside"] = json!("Direction");
+        let c = Campaign::create(&request(), &h, 9, "test".into(), || Ok(catalog())).unwrap();
+        let data = c.preview();
+        assert_eq!(data["aside"], json!([1]));
+        assert!(!data["waves"].to_string().contains("[0,1"));
+        assert_eq!(data["requests"], 6);
     }
 
     #[test]

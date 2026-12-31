@@ -14,7 +14,6 @@ mod acl;
 mod admin;
 #[cfg(any(windows, test))]
 mod controller;
-#[cfg_attr(not(test), allow(dead_code))] // Branché avec le lot 6.
 mod depot;
 mod deploy;
 mod desktop;

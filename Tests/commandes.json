@@ -45,15 +45,15 @@
     "cli": true,
     "example": "waves.plan(5,50,\"sites\",\"status\",\"ERROR\");",
     "name": "waves.plan",
-    "summary": "Simule les vagues sur les joignables. Modes sites équilibrés, group séparés ou order dans l’ordre du relevé. Aucun envoi ni changement de sélection.",
-    "usage": "waves.plan pilote taille sites|group|order [champ motif …]"
+    "summary": "Simule les vagues sur les joignables. Modes sites équilibrés, group séparés, order dans l’ordre du relevé ou one pour un poste par site. Aucun envoi ni changement de sélection.",
+    "usage": "waves.plan pilote taille sites|group|order|one [champ motif …]"
   },
   {
     "cli": true,
     "example": "campaign.plan(\"demo-outil demo-lecteur\",5,50,\"sites\",\"site\",\"VA\");",
     "name": "campaign.plan",
     "summary": "Simule une campagne de 1 à 12 paquets sur les postes joignables. Les paquets ne sont comparés ni au catalogue ni aux postes. Aucun envoi.",
-    "usage": "campaign.plan paquets pilote taille sites|group|order [champ motif …]"
+    "usage": "campaign.plan paquets pilote taille sites|group|order|one [champ motif …]"
   },
   {
     "cli": true,

@@ -352,6 +352,9 @@ pub(super) fn images_postes(e: &mut Etat, d: &Demande) -> Reponse {
 pub(super) fn images_reglages(e: &mut Etat, _: &Demande) -> Reponse {
     Reponse::ok(json!(e.images.reglages))
 }
+pub(super) fn images_demarrage(_: &mut Etat, _: &Demande) -> Reponse {
+    Reponse::ok(Value::Null)
+}
 pub(super) fn images_sources(e: &mut Etat, _: &Demande) -> Reponse {
     Reponse::ok(json!(e.images.sources))
 }

@@ -296,7 +296,7 @@ function bridge(target){
    const rows=uuids=>uuids.map((uuid,i)=>({uuid,name:'DEMO'+(i+1),mac:'02:00:11:22:33:0'+i,state:'idle',config:''}));
    const accounts=[{id:2,name:'Alice',locked:'',rights:{view:'allow'},scopes:{}}],rights=[['view','Consulter le parc']];
    window.admin=(v,reply)=>{
-    if(v.op==='ImagingList')return reply({configs:[{id:7,name:'Socle',iso:'Demo.iso'}],total:3,waiting:0,targets:rows(v.uuids)});
+    if(v.op==='ImagingList')return reply({configs:[{id:7,name:'Socle',iso:'Demo.iso',image:'WADS/Demo.iso'}],winpe:true,images:['WADS/Demo.iso'],total:3,waiting:0,targets:rows(v.uuids)});
     if(v.op==='ImagingPrepare')return reply({token:'wads',mode:v.mode,count:3,config:'Socle',iso:'Demo.iso',answer:'REINSTALLER 3 TEST',targets:rows(v.uuids),expires:119,...window.extra||told});
     if(v.op==='ImagingDiscard')return reply();
     if(v.op==='PermissionsList')return reply({accounts,rights});

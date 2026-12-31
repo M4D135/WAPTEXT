@@ -9,6 +9,9 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 const CONFIG: &str = "/api/v3/get_deploy_config";
 const ISO: &str = "/api/v3/get_iso_config";
+const WINPE: &str = "/api/v3/check_winpe_exist";
+const MAC: &str = "Il faut une seule adresse MAC de démarrage valide";
+const NOT_SEEN: &str = "Image ISO non inspectée. Examinez le dossier qui la contient dans « Supports de déploiement », puis reprenez la préparation. Aucune modification envoyée.";
 const SAVE: &str = "/api/v3/save_host_deploy";
 /// Durée de validité d’une préparation, affichée dans sa confirmation.
 const CONFIRM: Duration = Duration::from_secs(120);
@@ -25,6 +28,12 @@ type Api<'a> = dyn FnMut(&str, Option<Value>) -> Result<Value, String> + 'a;
 pub struct Imaging {
     pending: Option<Plan>,
     last: Option<Value>,
+    /// Images ISO reconnues dans le dernier dossier examiné sur ce PC.
+    seen: Vec<String>,
+    /// Nom et empreinte des images du serveur. L’empreinte ne sort jamais d’ici.
+    media: Vec<(String, String)>,
+    /// Contrôle de l’image coupé dans les réglages.
+    pub(crate) unchecked: bool,
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -32,6 +41,7 @@ struct Config {
     id: i64,
     name: String,
     iso: String,
+    hash: String,
     revision: u64,
 }
 
@@ -246,6 +256,7 @@ fn catalog(api: &mut Api) -> Result<(Vec<Config>, usize), String> {
             id: id(c).unwrap(),
             name: key.into(),
             iso: iso.into(),
+            hash: field(image, "hash").into(),
             revision: revision(&[c, image]),
         });
     }
@@ -348,7 +359,7 @@ fn target(
     }
     let (set, bad) = addresses(h);
     if bad || set.len() != 1 {
-        return Err("Il faut une seule adresse MAC de démarrage valide");
+        return Err(MAC);
     }
     let mac = set.into_iter().next().unwrap();
     if inventory.locate(key, n, &mac)? != Some(i) {
@@ -456,6 +467,24 @@ impl Imaging {
     pub(crate) fn cancel(&mut self) {
         self.pending = None;
     }
+    /// Un nouveau relevé oublie la demande, pas le dossier déjà examiné.
+    pub(crate) fn renew(&mut self) -> Self {
+        Self { seen: std::mem::take(&mut self.seen), unchecked: self.unchecked, ..Self::default() }
+    }
+    /// Retenir les images d’un dossier examiné et dire à quelles images du serveur elles répondent.
+    pub(crate) fn inspected(&mut self, data: &mut Value) {
+        self.cancel();
+        let files = data["files"].as_array().into_iter().flatten();
+        self.seen = files.filter(|f| f["kind"] == "iso" && f["status"] == "OK").map(|f| field(f, "path").into()).collect();
+        data["matches"] = self.media.iter().map(|(name, hash)| (name.clone(), json!(self.image(name, hash, "")))).collect();
+    }
+    // WADS range une image sous son empreinte. Un fichier d’origine porte plutôt son nom.
+    fn image(&self, name: &str, hash: &str, chosen: &str) -> Option<&str> {
+        let stem = |path: &str| path.rsplit('/').next().and_then(|f| f.rsplit_once('.')).map(|(s, _)| s.to_lowercase());
+        let (name, hash) = (name.to_lowercase(), hash.to_lowercase());
+        let same = |path: &str| stem(path).is_some_and(|s| !s.is_empty() && (s == name || format!("{s}.iso") == name || s == hash));
+        self.seen.iter().map(String::as_str).find(|path| if chosen.is_empty() { same(path) } else { *path == chosen })
+    }
     pub fn run(
         &mut self,
         v: &Value,
@@ -478,7 +507,7 @@ impl Imaging {
                     .enumerate()
                     .map(|(i, t)| match t {
                         Ok(t) => t.display(),
-                        Err(reason) => json!({"state":"blocked","detail":reason,"uuid":keys[i]}),
+                        Err(reason) => json!({"state":"blocked","detail":reason,"uuid":keys[i],"needsMac":reason == MAC}),
                     })
                     .collect();
                 let (configs, warning) = match catalog(&mut api) {
@@ -496,9 +525,11 @@ impl Imaging {
                             .into(),
                     ),
                 };
+                self.media = configs.iter().map(|c| (c.iso.clone(), c.hash.clone())).collect();
+                let winpe = api(WINPE, None).ok().and_then(|v| v.as_bool());
                 Ok(
-                    json!({"total":total,"waiting":waiting,"targets":targets,"warning":warning,"last":self.last,
-                    "configs":configs.iter().map(|c|json!({"id":c.id,"name":c.name,"iso":c.iso})).collect::<Vec<_>>()}),
+                    json!({"total":total,"waiting":waiting,"targets":targets,"warning":warning,"last":self.last,"winpe":winpe,"images":self.seen,
+                    "configs":configs.iter().map(|c|json!({"id":c.id,"name":c.name,"iso":c.iso,"image":self.image(&c.iso,&c.hash,"")})).collect::<Vec<_>>()}),
                 )
             }
             "ImagingPrepare" => {
@@ -520,6 +551,17 @@ impl Imaging {
                     "cancel" => None,
                     _ => return Err("Action WADS inconnue.".into()),
                 };
+                let image = match &config {
+                    Some(c) if !self.unchecked => {
+                        Some(self.image(&c.iso, &c.hash, field(v, "image")).ok_or(NOT_SEEN)?.to_owned())
+                    }
+                    _ => None,
+                };
+                if let Some(h) = hosts.iter().find(|h| {
+                    config.is_some() && crate::waves::aside(h).is_some() && keys.contains(&field(h, "uuid").to_ascii_lowercase())
+                }) {
+                    return Err(crate::waves::refusal(h));
+                }
                 let targets = resolve(&keys, hosts, &records(&mut api)?)?;
                 for t in &targets {
                     if t.waiting == config.is_some() {
@@ -545,7 +587,7 @@ impl Imaging {
                     targets.len(),
                     &token[..4]
                 );
-                let mut data = json!({"mode":v["mode"],"token":token,"answer":answer,"count":targets.len(),
+                let mut data = json!({"mode":v["mode"],"token":token,"answer":answer,"count":targets.len(),"image":image,
                     "config":config.as_ref().map(|c|c.name.as_str()),"iso":config.as_ref().map(|c|c.iso.as_str()),
                     "targets":targets.iter().map(Target::display).collect::<Vec<_>>()});
                 let created = Instant::now();
@@ -662,6 +704,7 @@ mod tests {
         records: Vec<Value>,
         config: Value,
         media: Value,
+        winpe: Option<bool>,
         posts: Vec<Value>,
         broken_ack: bool,
         broken_read: bool,
@@ -682,6 +725,7 @@ mod tests {
                 records: vec![existing(1)],
                 config: json!([{"id":7,"name":"Édition test","iso_config_name":"Win11","isoconfig_name":"Win11","xml_conf":SECRET,"script_postinstall":SECRET}]),
                 media: json!([{"name":"Win11","file_exists":"true","hash":SECRET}]),
+                winpe: None,
                 posts: vec![],
                 broken_ack: false,
                 broken_read: false,
@@ -701,6 +745,7 @@ mod tests {
                 }
                 CONFIG => Ok(self.config.clone()),
                 ISO => Ok(self.media.clone()),
+                WINPE => self.winpe.map(Value::Bool).ok_or(SECRET.into()),
                 SAVE => {
                     let b = body.unwrap();
                     assert!(!b.to_string().contains(SECRET));
@@ -750,10 +795,63 @@ mod tests {
         assert!(matches!(plan["expires"].as_u64(), Some(110..=120)), "{}", plan["expires"]);
         json!({"op":"ImagingConfirm","uuids":plan["targets"].as_array().unwrap().iter().map(|t|t["uuid"].clone()).collect::<Vec<_>>(),"answer":plan["answer"],"token":plan["token"]})
     }
+    /// Un dossier examiné qui contient l’image de la configuration.
+    fn engine() -> Imaging {
+        let mut e = Imaging::default();
+        e.inspected(&mut json!({"files":[{"path":"images/Win11.iso","kind":"iso","status":"OK"}]}));
+        e
+    }
+    #[test]
+    fn une_image_non_inspectee_bloque_la_preparation() {
+        let (mut f, mut e, hosts) = (Fake::default(), Imaging::default(), [host(1)]);
+        let list = json!({"op":"ImagingList","uuids":[guid(1)]});
+        let read = f.call(&mut e, &hosts, list.clone()).unwrap();
+        assert_eq!((&read["winpe"], &read["configs"][0]["image"]), (&Value::Null, &Value::Null));
+        assert_eq!(f.call(&mut e, &hosts, input("schedule", 1)).unwrap_err(), NOT_SEEN);
+        // Un en-tête refusé, un autre nom et un autre type ne valent pas une inspection.
+        let mut seen = json!({"files":[{"path":"a/Win11.iso","kind":"iso","status":"ERROR"},{"path":"a/autre.iso","kind":"iso","status":"OK"},{"path":"a/Win11.wim","kind":"wim","status":"OK"}]});
+        e.inspected(&mut seen);
+        assert_eq!(seen["matches"], json!({"Win11":null}));
+        let mut choice = input("schedule", 1);
+        assert_eq!(f.call(&mut e, &hosts, choice.clone()).unwrap_err(), NOT_SEEN);
+        // Le technicien désigne un fichier vu, jamais un chemin de son choix.
+        choice["image"] = json!("a/Win11.iso");
+        assert_eq!(f.call(&mut e, &hosts, choice.clone()).unwrap_err(), NOT_SEEN);
+        choice["image"] = json!("a/autre.iso");
+        assert_eq!(f.call(&mut e, &hosts, choice).unwrap()["image"], "a/autre.iso");
+        // Nom de l’image ou empreinte sous laquelle WADS la range, casse comprise.
+        for path in ["x/WIN11.ISO", "x/masque-test.iso"] {
+            let mut seen = json!({"files":[{"path":path,"kind":"iso","status":"OK"}]});
+            e.inspected(&mut seen);
+            assert_eq!(seen["matches"]["Win11"], path);
+            assert_eq!(f.call(&mut e, &hosts, input("schedule", 1)).unwrap()["image"], path);
+        }
+        // Une relecture du parc garde le dossier examiné, l’annulation n’en dépend pas.
+        let mut e = e.renew();
+        for (winpe, shown) in [(Some(true), json!(true)), (Some(false), json!(false))] {
+            f.winpe = winpe;
+            assert_eq!(f.call(&mut e, &hosts, list.clone()).unwrap()["winpe"], shown);
+        }
+        f.records[0]["waiting_to_deploy"] = json!(true);
+        let mut e = Imaging::default();
+        assert!(f.call(&mut e, &hosts, input("cancel", 1)).is_ok());
+        // Contrôle coupé dans les réglages : la préparation ne dépend plus du dossier.
+        f.records[0]["waiting_to_deploy"] = json!(false);
+        e.unchecked = true;
+        assert!(f.call(&mut e, &hosts, input("schedule", 1)).unwrap()["image"].is_null());
+        // Une adresse MAC absente se distingue d’un conflit, un poste mis de côté se nomme.
+        let mut bare = host(1);
+        bare["mac_addresses"] = Value::Null;
+        assert_eq!(f.call(&mut e, &[bare], list).unwrap()["targets"][0]["needsMac"], true);
+        let mut kept = host(1);
+        kept["aside"] = json!("Direction");
+        assert!(f.call(&mut e, &[kept], input("schedule", 1)).unwrap_err().contains("PC1 est mis de côté"));
+        assert!(f.posts.is_empty());
+    }
     #[test]
     fn schedule_and_cancel_2000() {
         let mut f = Fake::default();
-        let mut engine = Imaging::default();
+        let mut engine = engine();
         let hosts: Vec<_> = (1..=2000).map(host).collect();
         let browse = f
             .call(
@@ -794,7 +892,7 @@ mod tests {
     }
     #[test]
     fn reject_conflicts_and_unavailable_media() {
-        let mut e = Imaging::default();
+        let mut e = engine();
         let mut f = Fake::default();
         let v = input("schedule", 1);
         for k in ["uuid", "name", "mac_addresses"] {
@@ -830,7 +928,7 @@ mod tests {
     fn stale_plans_or_tampered_answers_are_rejected() {
         for variant in 0..7 {
             let mut f = Fake::default();
-            let mut e = Imaging::default();
+            let mut e = engine();
             let p = f.call(&mut e, &[host(1)], input("schedule", 1)).unwrap();
             let mut reply = confirm(&p);
             match variant {
@@ -851,7 +949,7 @@ mod tests {
     #[test]
     fn masquer_annule_la_demande_wads() {
         let mut f = Fake::default();
-        let mut e = Imaging::default();
+        let mut e = engine();
         let p = f.call(&mut e, &[host(1)], input("schedule", 1)).unwrap();
         e.cancel();
         assert!(f.call(&mut e, &[host(1)], confirm(&p)).is_err());
@@ -865,7 +963,7 @@ mod tests {
                 broken_read: read,
                 ..Default::default()
             };
-            let mut e = Imaging::default();
+            let mut e = engine();
             let p = f.call(&mut e, &[host(1)], input("schedule", 1)).unwrap();
             let reply = f.call(&mut e, &[host(1)], confirm(&p)).unwrap();
             assert_eq!(reply["confirmed"], false);

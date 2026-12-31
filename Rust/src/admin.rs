@@ -41,9 +41,9 @@ mod native {
 #[cfg(all(test, target_os = "linux"))]
 #[path = "session_test.rs"]
 mod session_test;
-use crate::{deploy, string};
+use crate::{deploy, string, waves};
 use serde_json::{json, Value};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::time::{Duration, Instant};
@@ -99,6 +99,7 @@ fn session_acl(rights: &Value) -> Value {
     json!({"summary":audit["summary"],"warning":warning,"rows":rows})
 }
 
+const CATALOG_CHANGED: &str = "Le paquet ou ses dépendances ont changé au dépôt depuis la préparation. Aucune demande envoyée. Préparez à nouveau l’envoi.";
 fn selected(input: &Value, hosts: &[Value]) -> Result<Vec<Value>, String> {
     let ids = input["uuids"]
         .as_array()
@@ -137,6 +138,13 @@ fn ticket() -> Result<String, String> {
     Ok(URL_SAFE_NO_PAD.encode(bytes))
 }
 
+fn catalogue(read: &Result<Vec<Value>, String>) -> Value {
+    match read {
+        Ok(packages) => json!({"packages":campaign::shown(packages)}),
+        Err(e) => json!({"error":e}),
+    }
+}
+
 /// Durée de validité d’un envoi préparé, affichée dans sa confirmation.
 const CONFIRM: Duration = Duration::from_secs(180);
 struct Pending {
@@ -144,6 +152,8 @@ struct Pending {
     plan: deploy::Plan,
     token: String,
     created: Instant,
+    /// Ce que le dépôt disait du paquet à la préparation d’une installation directe.
+    observed: Option<Vec<Value>>,
 }
 impl Pending {
     fn take(pending: &mut Option<Self>, request: &Value) -> Result<deploy::Plan, String> {
@@ -187,6 +197,10 @@ pub struct Session {
     ordre: u64,
     recent: u64,
     purge: Option<direct::Purge>,
+    /// Postes mis de côté pour la session : UUID en minuscules, nom et raison.
+    aside: BTreeMap<String, (String, String)>,
+    /// Contrôle avant l’envoi coupé dans les réglages.
+    pub(crate) preflight_off: bool,
     /// Réveil, recherche Windows Update et retrait d’une fiche.
     fiche: fiche::Fiche,
     /// Reçus des envois directs coupés dans les réglages. Le contrôleur le
@@ -619,7 +633,7 @@ impl Session {
     /// Poser un relevé, lu sur le serveur ou gardé sur ce PC, à la place de l’ancien.
     fn installer(&mut self, data: &mut Value) -> Result<(), String> {
         self.invalidate_deployment();
-        self.imaging = Default::default();
+        self.imaging = self.imaging.renew();
         self.permissions = Default::default();
         if let Some(hosts) = data["hosts"].as_array_mut() {
             annoter(hosts);
@@ -629,6 +643,7 @@ impl Session {
             .ok_or("Inventaire WAPT incomplet.")?
             .clone()
             .into();
+        self.mark_aside();
         // Ce relevé remplace celui qui attendait peut-être d’être affiché.
         self.prepare = None;
         // Deux sessions ayant les mêmes postes ne partagent jamais leurs références.
@@ -709,6 +724,86 @@ impl Session {
         let owner = (self.server.as_str(), self.user.as_str());
         direct::reread(owner, &self.hosts, &mut self.queries, get, stop, progress)
     }
+    pub(crate) fn wads_off(&mut self, off: bool) {
+        self.imaging.unchecked = off;
+    }
+    /// La marque suit l’UUID : elle passe d’un relevé au suivant et disparaît avec la session.
+    fn mark_aside(&mut self) {
+        if self.aside.is_empty() && !self.hosts.iter().any(|h| h.get("aside").is_some()) {
+            return;
+        }
+        for h in self.hosts.iter_mut() {
+            let kept = self.aside.get(&string(&h["uuid"]).to_ascii_lowercase()).filter(|_| !h["uuidIssue"].is_string());
+            match (kept, h.as_object_mut()) {
+                (Some((_, why)), Some(fields)) => drop(fields.insert("aside".into(), json!(why))),
+                (None, Some(fields)) => drop(fields.remove("aside")),
+                _ => (),
+            }
+        }
+    }
+    /// Fonction coupée : plus rien ne pourrait rendre ces postes depuis l’écran.
+    pub(crate) fn drop_aside(&mut self) {
+        self.aside.clear();
+        self.mark_aside();
+    }
+    /// Le relevé gardé sur ce PC n’emporte pas une décision de la session.
+    fn sans_mise_de_cote(&self) -> Fiches {
+        let mut hosts = self.hosts.clone();
+        if !self.aside.is_empty() {
+            for h in hosts.iter_mut() {
+                h.as_object_mut().map(|fields| fields.remove("aside"));
+            }
+        }
+        hosts
+    }
+    /// Écarter des postes des lots, ou les rendre avec une raison vide. Rien ne part au serveur.
+    fn set_aside(&mut self, v: &Value) -> Result<Value, String> {
+        let why = string(&v["reason"]).trim();
+        if why.chars().count() > 120 || why.chars().any(char::is_control) {
+            return Err("Écrivez une raison de 120 caractères au plus, sur une ligne.".into());
+        }
+        if why.is_empty() {
+            // Un poste absent du nouveau relevé se rend aussi.
+            for id in v["uuids"].as_array().into_iter().flatten() {
+                self.aside.remove(&string(id).to_ascii_lowercase());
+            }
+        } else {
+            for h in selected(v, &self.hosts)? {
+                self.aside.insert(string(&h["uuid"]).to_ascii_lowercase(), (string(&h["name"]).into(), why.into()));
+            }
+        }
+        // Une demande déjà préparée peut viser ce poste.
+        self.pending = None;
+        self.imaging.cancel();
+        self.mark_aside();
+        Ok(json!({"aside":self.aside.iter().map(|(id, (name, why))| json!({"uuid":id,"name":name,"reason":why})).collect::<Vec<_>>()}))
+    }
+    /// Relire le catalogue et juger ces paquets, dépendances comprises.
+    fn observe(&mut self, names: &[String], stop: &dyn Fn() -> bool) -> Result<Vec<Value>, String> {
+        let client = self.transport.as_ref().ok_or("Connectez-vous au serveur WAPT.")?;
+        let rows = self.queries.campaign_rows(None, |uri| {
+            if stop() {
+                return Err("Lecture interrompue.".into());
+            }
+            client.raw(uri, None)
+        })?;
+        campaign::project(names, &rows)
+    }
+    /// Client de ce PC, certificat de signature et paquets. Un point illisible n’efface pas les autres.
+    fn preflight(&mut self, v: &Value, stop: &dyn Fn() -> bool) -> Value {
+        let mut out = profile::exe()
+            .and_then(|exe| deploy::capabilities(&exe))
+            .unwrap_or_else(|e| json!({"available":false,"reason":e}));
+        out["certificate"] = match profile::check_personal("") {
+            Ok(_) => json!({"valid":true}),
+            Err(e) => json!({"valid":false,"reason":e}),
+        };
+        if v["packages"].as_array().is_some_and(|p| !p.is_empty()) {
+            let read = self.identity().and_then(|_| campaign::basket(v)).and_then(|names| self.observe(&names, stop));
+            out["catalog"] = catalogue(&read);
+        }
+        out
+    }
     // L'aperçu vient du plan Rust validé, jamais des données du formulaire.
     fn check_direct(&self, preview: &Value) -> Result<(), String> {
         if preview["op"] != "install" {
@@ -735,6 +830,11 @@ impl Session {
     fn preview(&mut self, plan: deploy::Plan, campaign: bool) -> Result<Value, String> {
         let token = ticket()?;
         let mut p = plan.preview();
+        let targets: HashSet<_> = p["targets"].as_array().into_iter().flatten().map(|t| string(&t["uuid"]).to_ascii_lowercase()).collect();
+        let kept = self.hosts.iter().find(|h| waves::aside(h).is_some() && targets.contains(&string(&h["uuid"]).to_ascii_lowercase()));
+        if let Some(h) = kept {
+            return Err(waves::refusal(h));
+        }
         if !campaign {
             self.check_direct(&p)?;
         }
@@ -751,6 +851,7 @@ impl Session {
             plan,
             token,
             created,
+            observed: None,
         });
         Ok(p)
     }
@@ -874,8 +975,13 @@ impl Session {
                 info["windowsUser"] = json!(user());
                 return Ok(info);
             }
+            "Capabilities" if v["packages"].is_array() => return Ok(self.preflight(v, &stop)),
             "Capabilities" => return deploy::capabilities(&profile::exe()?),
-            "WadsInspect" => return wads::inspect(&native::pick("folder")?),
+            "WadsInspect" => {
+                let mut data = wads::inspect(&native::pick("folder")?)?;
+                self.imaging.inspected(&mut data);
+                return Ok(data);
+            }
             "AclFile" => {
                 let file = native::pick("ini")?;
                 let meta = file
@@ -931,6 +1037,7 @@ impl Session {
         match op {
             "wake" | "wuaScan" | "removeHost" => self.envoyer(v, &stop),
             "HostCopy" => self.copier(v, &stop),
+            "SetAside" => self.set_aside(v),
             "Acl" => Ok(acl::audit(&self.rights, string(&v["profile"]))),
             "WadsPrepare" => wads::prepare(&selected(v, &self.hosts)?),
             "WadsSave" => {
@@ -948,7 +1055,20 @@ impl Session {
                 if let Some(refusal) = self.check_sends(&plan.preview())? {
                     return Ok(refusal);
                 }
-                self.preview(plan, false)
+                let mut p = self.preview(plan, false)?;
+                if p["op"] == "install" && !self.preflight_off {
+                    let read = self.observe(&[string(&p["package"]).into()], &stop);
+                    if stop() || self.queries.expired() {
+                        self.pending = None;
+                        return Err(read.err().unwrap_or_else(|| "Lecture interrompue.".into()));
+                    }
+                    // Non lu reste « inconnu » : l’agent peut suivre un autre dépôt que ce serveur.
+                    p["catalog"] = catalogue(&read);
+                    if let Some(pending) = &mut self.pending {
+                        pending.observed = read.ok();
+                    }
+                }
+                Ok(p)
             }
             "SendsRead" | "SendsPurge" | "SendsPurgeConfirm" if self.sends_off => {
                 Err("Fonction désactivée dans la configuration.".into())
@@ -971,6 +1091,7 @@ impl Session {
             "DeployConfirm" => {
                 let campaign = self.pending.as_ref().is_some_and(|p| p.campaign);
                 let created = self.pending.as_ref().map(|p| p.created);
+                let observed = self.pending.as_mut().and_then(|p| p.observed.take());
                 let plan = Pending::take(&mut self.pending, v)?;
                 if campaign {
                     let checked = self.campaign(v, &stop)?;
@@ -985,6 +1106,13 @@ impl Session {
                 let config = profile::config()?;
                 if !campaign {
                     self.check_direct(&plan.preview())?;
+                    if let Some(before) = observed {
+                        let name = string(&plan.preview()["package"]).to_owned();
+                        let now = self.observe(&[name], &stop).map_err(|e| format!("Catalogue non relu, aucune demande envoyée. {e}"))?;
+                        if now != before {
+                            return Err(CATALOG_CHANGED.into());
+                        }
+                    }
                     return self.send_direct(plan, &exe, &config, stop, progress);
                 }
                 if let Some(refusal) = self.check_sends(&plan.preview())? {
@@ -1299,6 +1427,42 @@ mod tests {
         assert!(s.check_direct(&preview).is_ok());
     }
     #[test]
+    fn un_poste_mis_de_cote_ne_recoit_rien_pendant_la_session() {
+        let id = |i: usize| format!("11111111-2222-4333-a111-12345678901{i}");
+        let fleet = || (1..=3).map(|i| json!({"uuid":id(i),"name":format!("pc-{i}"),"fqdn":format!("pc-{i}.example.invalid"),"reachable":true})).collect::<Vec<_>>();
+        let mut s = Session { hosts: fleet().into(), revision: 4, ..Default::default() };
+        let plan = |s: &Session, i: usize| deploy::plan(&json!({"op":"audit","uuids":[id(i)]}), &s.hosts).unwrap();
+        let shown = s.preview(plan(&s, 2), false).unwrap();
+        for bad in ["x".repeat(121), "deux\nlignes".into()] {
+            assert!(s.set_aside(&json!({"uuids":[id(2)],"reason":bad})).is_err());
+        }
+        assert!(s.set_aside(&json!({"uuids":["inconnu"],"reason":"Direction"})).is_err());
+        let list = s.set_aside(&json!({"uuids":[id(2).to_uppercase()],"reason":" Direction "})).unwrap();
+        assert_eq!(list["aside"], json!([{"uuid":id(2),"name":"pc-2","reason":"Direction"}]));
+        // La demande déjà prête ne part plus, une nouvelle nomme le poste et la raison.
+        assert!(Pending::take(&mut s.pending, &json!({"token":shown["token"],"answer":shown["question"]})).is_err());
+        for campaign in [false, true] {
+            let e = s.preview(plan(&s, 2), campaign).unwrap_err();
+            assert!(e.contains("pc-2 est mis de côté pour la session : Direction."), "{e}");
+        }
+        assert!(s.preview(plan(&s, 1), false).is_ok());
+        // Le relevé suivant garde la mise de côté, le relevé gardé sur ce PC l’ignore.
+        s.installer(&mut json!({"hosts":fleet(),"stamp":"30/12/2026 18:24:00"})).unwrap();
+        assert_eq!(s.hosts[1]["aside"], "Direction");
+        assert!(s.sans_mise_de_cote().iter().all(|h| h.get("aside").is_none()));
+        assert_eq!(s.set_aside(&json!({"uuids":[id(2)],"reason":""})).unwrap()["aside"], json!([]));
+        assert!(s.hosts.iter().all(|h| h.get("aside").is_none()));
+        assert!(s.preview(plan(&s, 2), false).is_ok());
+        // Fonction coupée ou autre compte : plus aucune mise de côté.
+        for end in [Session::drop_aside, |s: &mut Session| s.changer_de_compte("autre")] {
+            s.installer(&mut json!({"hosts":fleet(),"stamp":"30/12/2026 18:24:00"})).unwrap();
+            s.set_aside(&json!({"uuids":[id(1)],"reason":"Direction"})).unwrap();
+            assert_eq!(s.hosts[0]["aside"], "Direction");
+            end(&mut s);
+            assert!(s.aside.is_empty() && s.hosts.iter().all(|h| h.get("aside").is_none()));
+        }
+    }
+    #[test]
     fn masquer_annule_l_envoi_prepare_et_garde_la_campagne() {
         let id = "11111111-2222-4333-a111-123456789012";
         let hosts = [json!({"uuid":id,"name":"pc-test","fqdn":"pc-test.example.invalid"})];
@@ -1569,6 +1733,7 @@ mod tests {
                 &[json!({"uuid":id,"name":"pc-test","fqdn":"pc-test.exemple.invalid"})],
             )
             .unwrap(),
+            observed: None,
             created: Instant::now(),
             token: "TEST".into(),
         };

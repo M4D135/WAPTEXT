@@ -160,7 +160,7 @@ function bridge(){
   for(const n of [1,2,3])await box(n).check();
   await check([['#machineMasked','Tous les postes cochés sont dans la vue.'],['#machineEligible','Ce relevé ne précise pas les postes éligibles.'],
    ['#machineKeep','Tous les postes cochés sont déjà dans le filtre.'],['#machineOnline','Tous les postes cochés sont déjà joignables.'],
-   ['#deploy-prepare','Vérifiez d’abord le client WAPT.'],['#wads-save','Vérifiez d’abord la sélection.'],['#wads-prepare','actif'],['#waveBuild','actif']],'trois postes cochés');
+   ['#deploy-prepare','Lancez d’abord le contrôle avant l’envoi.'],['#wads-save','Vérifiez d’abord la sélection.'],['#wads-prepare','actif'],['#waveBuild','actif']],'trois postes cochés');
   await page.fill('#machineQuery','POSTE-1');
   await page.waitForFunction(()=>document.querySelectorAll('#machineTable tbody tr').length===1);
   await check([['#machineDeploy',AWAY],['#machineList',AWAY],['#waveBuild',AWAY],['#deploy-prepare',AWAY],['#imaging-schedule',AWAY],['#wads-prepare',AWAY],

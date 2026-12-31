@@ -124,6 +124,7 @@ impl Session {
             (self.inventory, self.perime) = (Inventory::default(), None);
             self.stamp.clear();
             self.attente = None;
+            self.aside.clear();
         }
         self.user = compte.into();
     }

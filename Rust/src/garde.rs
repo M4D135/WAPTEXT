@@ -146,6 +146,8 @@ const ADMIN: &[&str] = &[
     "CampaignPreview",
     "CampaignRead",
     "CampaignClose",
+    // Écarter un poste des lots ne concerne que cette session.
+    "SetAside",
     // Relire l’issue d’envois déjà partis. Oublier leurs reçus est refusé.
     "SendsRead",
     // Fiche relue et enregistrée dans un fichier choisi. Son retrait est refusé.

@@ -8,7 +8,7 @@
  const fold=s=>s.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
  const can=key=>window.wxFeatures?.can(key)!==false;
  // Les secondes gardent deux chiffres après une minute. La ligne ne bouge pas.
- const span=s=>s<60?s+' s':Math.floor(s/60)+' min '+String(s%60).padStart(2,'0')+' s';
+ const span=s=>s>=3600?Math.floor(s/3600)+' h '+String(Math.floor(s%3600/60)).padStart(2,'0'):s<60?s+' s':Math.floor(s/60)+' min '+String(s%60).padStart(2,'0')+' s';
  const EXPIRED='Confirmation expirée. Relancez la demande.',FAILED='Opération impossible.';
 
  // Écritures suivies par Rust, dans l’ordre de effects.rs. L’astérisque accorde
@@ -48,7 +48,7 @@
   SeriesStates:'Lecture des postes non terminée',SeriesSessions:'Lecture des sessions non terminée',TestAccount:'Vérification du compte non terminée',
   RefreshAdMetrics:'Relevé de l’annuaire non terminé',SupervisionDemo:'Chargement de la démonstration non terminé',
   Capabilities:'Contrôle du client WAPT non terminé',Deploy:'Contrôle avant envoi non terminé',CampaignPrepare:'Contrôle avant envoi non terminé',
-  CampaignPreview:'Simulation de la campagne non terminée',PermissionsList:'Lecture des droits non terminée',
+  SetAside:'Mise de côté non enregistrée',CampaignPreview:'Simulation de la campagne non terminée',PermissionsList:'Lecture des droits non terminée',
   PermissionsPreview:'Contrôle avant modification non terminé',ImagingList:'Lecture de WADS non terminée',ImagingPrepare:'Contrôle avant envoi non terminé',
   KeptFleet:'Lecture du relevé gardé non terminée',LocalState:'Lecture des données gardées non terminée',
   CheckPersonal:'Contrôle du certificat non terminé',DiscoverTLS:'Recherche du serveur non terminée',LogsRead:'Lecture du journal non terminée',
@@ -346,7 +346,7 @@
   ['.tw-columns button','Cette colonne ne va pas plus loin.'],
   ['#machineCopy,#machineExport,#machinePrint',NONE],
   ['#machineValue1,#machineValue2','Cette condition ne demande pas de valeur.'],
-  ['#machinePicked,#machineReview,#machineList,#machineWindows,#machinePesto,#machineDeploy,#machineWads,#waveBuild,#deploy-prepare,#cart-simulate,#wads-prepare,#imaging-schedule,#imaging-cancel',()=>lot()||AWAY],
+  ['#machinePicked,#machineReview,#machineList,#machineWindows,#machinePesto,#machineDeploy,#machineWads,#waveBuild,#waveUrgent,#deploy-prepare,#cart-simulate,#wads-prepare,#imaging-schedule,#imaging-cancel',()=>lot()||AWAY],
   // Déploiement, WADS et droits WAPT.
   ['[data-deploy-op]','Ce client WAPT ne propose pas cette action.'],
   ['#cart-add,#waveMode,#wavePilot,#waveSize,#waveOnline','Fermez d’abord la simulation en cours.'],

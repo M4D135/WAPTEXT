@@ -161,6 +161,9 @@ fn switches(v: &Value) -> &'static [&'static str] {
         ("Api", "fleetUpdates" | "fleetUpdate") => &["Applications", "fleetUpdate"],
         ("Api", "fleetAudit") => &["Applications", "fleetAudit"],
         ("SaveStyle", _) if v["style"].get("software").is_some() => &["Applications", "softwareRules"],
+        ("Admin", "Capabilities") if v["packages"].is_array() => &["preflight"],
+        ("Admin", "SetAside") if v["reason"] != "" => &["setAside"],
+        ("Waves", _) if v["mode"] == "one" => &["wavePreview"],
         ("Admin", "wake") => &["Toolbox", "wake"],
         ("Admin", "wuaScan") => &["Toolbox", "wuaScan"],
         ("Admin", "removeHost" | "HostCopy") => &["Toolbox", "removeHost"],
@@ -837,6 +840,11 @@ impl<'a> Controller<'a> {
                 || matches!(string(&v["op"]), "probe" | "connect" | "kept" | "SetupTLS");
             let previous = self.session.revision;
             self.session.sends_off = self.off("sendReceipts");
+            self.session.preflight_off = self.off("preflight");
+            self.session.wads_off(self.off("wadsCheck"));
+            if self.off("setAside") {
+                self.session.drop_aside();
+            }
             let response = self
                 .session
                 .handle_with_metrics(v, self.root, gui, active, || {
