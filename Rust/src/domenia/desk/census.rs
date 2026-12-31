@@ -974,6 +974,11 @@ mod tests {
         assert_eq!(list(&other.desk.doc, "snapshots").len(), 1);
         let saved = other.desk.doc.clone();
         assert!(run(&mut other, "deskCensusSyncApply").is_err());
+        let page = run(&mut other, "deskIndex").unwrap();
+        let objects = crate::studio::targets(field(&page, "html"));
+        for u in list(&saved["snapshots"][0], "units") {
+            assert!(objects.contains(&json!({"on":"ou","dn":u["dn"]})));
+        }
         let page = run(&mut other, "deskCensusSync").unwrap();
         assert!(field(&page, "html").contains("deskCensusSyncApply"));
         assert_eq!(other.desk.doc, saved);

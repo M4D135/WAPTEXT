@@ -333,6 +333,8 @@ mod tests {
                 .0;
             assert!(explanation.contains(expected), "{explanation}");
             assert!(html.contains("Groupe principal · CN=Principal"));
+            let main = json!({"on":"group","type":"group","name":"Principal","dn":dn("Principal"),"find":null,"drop":null});
+            assert!(crate::studio::targets(html).contains(&main));
             assert!(html.contains("Groupes à privilèges reconnus"));
             assert_eq!(calls, 2);
             assert!(s.current_row(0).unwrap().get("nested").is_none());
