@@ -518,6 +518,11 @@ impl State {
     }
 }
 
+/// Un groupe cité ici n’a pas de bouton. Le clic droit copie son chemin.
+fn group_mark(dn: &str) -> String {
+    super::render::linked("group", "group", dn, None, None)
+}
+
 struct Link<'a> {
     dn: &'a str,
     role: &'static str,
@@ -536,7 +541,7 @@ impl Link<'_> {
                 self.path.len()
             );
             for name in self.path.iter().filter_map(Value::as_str) {
-                let _ = write!(out, r#"<li class="mono">{}</li>"#, e(name));
+                let _ = write!(out, r#"<li class="mono"{}>{}</li>"#, group_mark(name), e(name));
             }
             out.push_str("</ol></details>");
         }
@@ -663,7 +668,12 @@ pub(super) fn summary(out: &mut String, row: &Value) {
     }
     if account_card(row) {
         if let Some(group) = links.by_id.values().find(|link| link.role == "Principal") {
-            let _ = write!(out, "<p>Groupe principal · {}</p>", e(group.dn));
+            let _ = write!(
+                out,
+                "<p{}>Groupe principal · {}</p>",
+                group_mark(group.dn),
+                e(group.dn)
+            );
         } else {
             out.push_str("<p>Groupe principal indéterminé ou hors périmètre.</p>");
         }

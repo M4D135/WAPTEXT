@@ -317,7 +317,7 @@
  function groups(){
   const q=lower(search.value),list=groupRows.filter(v=>lower(v).includes(q));
   groupCount.textContent='Groupes directs · '+number(list.length)+' / '+number(groupRows.length);
-  groupList.replaceChildren(...list.map(v=>{const row=el('div','',v);row.dataset.object=JSON.stringify({on:'group',dn:v});return row}));groupList.hidden=!list.length;
+  groupList.replaceChildren(...list.map(v=>{const row=el('div','',v);row.dataset.object=JSON.stringify({on:'group',dn:v});return row}));window.wxActions?.rove(groupList);groupList.hidden=!list.length;
   search.hidden=groupRows.length===0;
   part.textContent=!groupRows.length?'Aucun groupe renvoyé ou lecture non autorisée.':ad?.GroupsPartial?'Liste partielle. Vérifiez les droits et les groupes supplémentaires dans l’annuaire.':'Seules les appartenances directes renvoyées par l’annuaire sont affichées.'
  }

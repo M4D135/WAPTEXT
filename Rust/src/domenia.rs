@@ -1036,10 +1036,7 @@ impl State {
                         return Err(STALE.into());
                     };
                     (
-                        detail[attribute]
-                            .get(key(input)?)
-                            .and_then(Value::as_str)
-                            .ok_or(STALE)?,
+                        groups::named(detail, attribute, field(input, "key")).ok_or(STALE)?,
                         kind,
                     )
                 };

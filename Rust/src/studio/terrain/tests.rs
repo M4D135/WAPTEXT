@@ -369,7 +369,7 @@ fn fiche_imprimee_dit_le_perimetre_et_rien_de_personnel() {
     );
     assert_eq!(
         sheet["totals"],
-        json!([["Postes", 2], ["À examiner", 1], ["Erreur WAPT", 1], ["Erreur d’audit", 1], ["À mettre à jour", 0], ["Hors ligne", 1], ["Site à vérifier", 0]])
+        json!([["Postes", 2], ["À examiner", 1, "renseignements partiels"], ["Erreur WAPT", 1], ["Erreur d’audit", 1, "sur 1 renseigné"], ["À mettre à jour", 0], ["Hors ligne", 1], ["Site à vérifier", 0]])
     );
     assert_eq!(
         sheet["sections"][0]["rows"],
@@ -406,7 +406,7 @@ fn fiche_imprimee_ne_change_pas_une_absence_en_zero() {
     let v = sheet("CC");
     assert_eq!(
         v["totals"],
-        json!([["Postes", 1], ["À examiner", 1], ["Erreur WAPT", null], ["Erreur d’audit", null], ["À mettre à jour", null], ["Hors ligne", null], ["Site à vérifier", 1]])
+        json!([["Postes", 1], ["À examiner", 1, "renseignements partiels"], ["Erreur WAPT", null], ["Erreur d’audit", null], ["À mettre à jour", null], ["Hors ligne", null], ["Site à vérifier", 1]])
     );
     assert_eq!(v["sections"][0]["rows"][0][2], "Site à vérifier (Écart nom / OU)");
     assert_eq!(
@@ -427,4 +427,44 @@ fn fiche_imprimee_ne_change_pas_une_absence_en_zero() {
     let v = sheet("?");
     assert_eq!(v["title"], "À identifier");
     assert_eq!(v["facts"], json!([["Commune", ""], ["Coordonnées", ""]]));
+}
+#[test]
+fn fiche_imprimee_dit_sur_combien_de_postes_porte_un_total() {
+    let mut s = State::default();
+    let p = sample();
+    let mut data = (0..10)
+        .map(|i| json!({"businessSite":"BB","name":format!("PC-{i}"),"reachable":true,"audit":"OK"}))
+        .collect::<Vec<_>>();
+    data[0]["status"] = json!("OK");
+    let mut sheet = |data: &[Value]| {
+        s.update(&json!({"op":"sheet","key":"BB"}), data, &[], &p, "").unwrap()["sheet"].take()
+    };
+    // Neuf postes sans état WAPT : aucun signal ne veut pas dire que tout va bien.
+    let v = sheet(&data);
+    assert_eq!(
+        v["totals"],
+        json!([["Postes", 10], ["À examiner", 0, "renseignements partiels"], ["Erreur WAPT", 0, "sur 1 renseigné"], ["Erreur d’audit", 0], ["À mettre à jour", 0, "sur 1 renseigné"], ["Hors ligne", 0], ["Site à vérifier", 0]])
+    );
+    assert_eq!(v["sections"][0]["empty"], "Aucun signal dans ce qui a été communiqué.");
+    assert_eq!(v["notes"], json!([]));
+    // Tout est communiqué : zéro veut dire zéro.
+    for h in &mut data {
+        h["status"] = json!("OK");
+    }
+    let v = sheet(&data);
+    assert_eq!(v["totals"][1], json!(["À examiner", 0]));
+    assert_eq!(v["totals"][2], json!(["Erreur WAPT", 0]));
+    assert_eq!(v["sections"][0]["empty"], "Aucun poste à examiner.");
+}
+#[test]
+fn clic_droit_ne_donne_pas_zero_poste_a_un_lieu_sans_code() {
+    let v = req(&mut State::default(), &sample(), "open", "");
+    let objects = crate::studio::targets(v["html"].as_str().unwrap());
+    let object = |code: &str| objects.iter().find(|o| o["code"] == code).unwrap();
+    assert_eq!(object("AA")["name"], "AA · Centre · Ville témoin");
+    assert_eq!(object("AA")["hosts"], 2);
+    // Ses postes ne sont pas connus et son repère interne ne veut rien dire.
+    let bare = object("@01");
+    assert_eq!(bare["name"], "Lieu <img onerror=alert()> · Ville témoin");
+    assert!(bare["hosts"].is_null() && bare["signals"].is_null(), "{bare}");
 }

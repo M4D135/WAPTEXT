@@ -2416,6 +2416,7 @@ const studioView=(()=>{
    restoreBranch(n,restore);window.wxAdSelection?.render(n);window.wxAdDesk?.render(n,restore?.form,text=>send('Copy',{text}));window.wxCarnet?.render(n);
    if(data.supervisionBridge&&typeof data.supervisionBridge==='object')window.dispatchEvent(new CustomEvent('wxAdSupervision',{detail:data.supervisionBridge}))
   }
+  window.wxActions?.rove(n);
   if(data.prefs){
    if(data.prefs.style)displayState.restore(data.prefs.style);
    if(Array.isArray(data.prefs.views))window.dispatchEvent(new CustomEvent('wxViews',{detail:data.prefs.views}));

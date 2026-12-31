@@ -40,7 +40,8 @@ const net=s=>s.replace(/\s+/g,' ').trim();
    assert.equal(await title(),'Postes');
    let id=await pairs('.pr-id');
    assert.equal(id['Périmètre'],'Parc complet');assert.equal(id['Relevé du'],net(stamp));assert.match(id['Édité le'],/^\d\d\/\d\d\/\d{4} \d\d:\d\d$/);
-   assert.deepEqual(await pairs('.pr-totals'),{'Postes':'120','Joignables':'40','Hors ligne':'40','À mettre à jour':'30','Erreur WAPT':'30','Erreur d’audit':'–'});
+   assert.deepEqual(await pairs('.pr-totals'),{'Postes':'120','Joignables':'40 / sur 80 renseignés','Hors ligne':'40 / sur 80 renseignés','À mettre à jour':'30','Erreur WAPT':'30','Erreur d’audit':'–'},
+    'Un total dit sur combien de postes il porte');
    assert(net(await sheet.innerText()).includes('Relevé partiel. Dix postes manquent.'),'La réserve du relevé suit la feuille');
    assert.deepEqual(await heads(),['Poste','Site métier','État WAPT','Agent','Connexion','Dernier contact','Utilisateur','Adresse IP','Système','Audit']);
    let rows=await lines();
@@ -138,7 +139,7 @@ const net=s=>s.replace(/\s+/g,' ').trim();
    await t.answer('sheet',{...vues['Terrain-sheet'],revision:1});await panel.waitFor();
    const fiche=vues['Terrain-sheet'].sheet,totaux=await pairs('.pr-totals');
    assert.equal(await title(),fiche.title);assert.equal((await pairs('.pr-id'))['Périmètre'],'Tous les postes du site');
-   for(const [nom,n] of fiche.totals)assert.equal(totaux[nom],n===null?'–':String(n),nom);
+   for(const [nom,n,sur] of fiche.totals)assert.equal(totaux[nom],(n===null?'–':String(n))+(sur?' / '+sur:''),nom);
    assert.equal((await lines()).length,fiche.sections[0].rows.length);assert.deepEqual(await heads(),['Poste','Service','Motifs','Dernier contact','Modèle','Système']);
    assert.deepEqual(await sheet.locator('h2').evaluateAll(list=>list.map(n=>n.firstChild.data)),['Postes à examiner','Services','Modèles','Systèmes']);
    assert.match((await pairs('.pr-facts'))['Coordonnées'],/^43\.\d{5}° · 5\.\d{5}°$/);assert(!/itinéraire|LABO|192\.0/i.test(await sheet.innerText()));

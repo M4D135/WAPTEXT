@@ -578,7 +578,7 @@ pub(crate) fn gesture(op: &str) -> Result<Notice> {
     })
 }
 
-fn amount(n: u64) -> String {
+pub(crate) fn amount(n: u64) -> String {
     match n {
         0..=999 => n.to_string(),
         _ => format!("{}\u{202f}{:03}", n / 1000, n % 1000),

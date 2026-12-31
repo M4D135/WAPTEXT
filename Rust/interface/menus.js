@@ -25,8 +25,8 @@
 
  // Seules demandes qui partent d’un menu. Elles lisent, filtrent ou préparent un aperçu.
  const asks=Object.freeze({
-  Annuaire:Object.freeze(['peek','archiveRow','detail','focusRow','observed','prefillUser','findGroup','findMember','nestedGroups','lockouts','lastLogons',
-   'branch','tree','list','pin','deskItem','deskLive','manageRelation','adRetireAccount','adRetireUnit','prepareAccountDisable','prepareAccountForceChange','prepareGroupDelete']),
+  Annuaire:Object.freeze(['peek','archiveRow','detail','focusRow','observed','prefillUser','findGroup','findMember','findManager','nestedGroups','lockouts','lastLogons',
+   'branch','tree','list','pin','deskItem','deskLive','manageRelation','adRetireAccount','adRetireUnit','prepareAccountDisable','prepareAccountForceChange','prepareAccountEnforceExpiry','prepareGroupDelete']),
   Terrain:Object.freeze(['open','site','focus','focusFlags','lots','sheet']),Lieux:Object.freeze(['copyPlace','deletePlace'])});
  // Une étape attend la réponse de la précédente. Un refus ou un changement de vue arrête la suite.
  function ask(view,[step,...rest],then){
@@ -39,6 +39,7 @@
  // Amener un volet sous les yeux. Le focus reste sur le volet : Entrée ne presse aucun bouton.
  function look(selector,mark=false){
   const n=directory(),at=n.querySelector(selector);
+  for(const old of n.querySelectorAll('.mn-shown'))old.classList.remove('mn-shown');
   if(!at)return false;
   for(let d=at.closest('details');d;d=d.parentElement.closest('details'))d.open=true;
   if(mark)at.classList.add('mn-shown');
@@ -79,6 +80,9 @@
  // Une fiche ou un paquet se consulte en lecture seule. Ce qui mène à un envoi attend sa levée.
  const guarded=()=>window.wxGarde?.readOnly()?'Lecture seule activée. Désactivez-la en haut de l’écran.':'';
  const edits=(on,list)=>[on,'Depuis la fiche',list.map(([id,title,icon,how,feature,shown,reason=guarded])=>[id,title,icon,how(title),{feature:['Annuaire'].concat(feature),shown,reason,danger:true}])];
+ // Un lieu sans code WAPT n’a pas zéro poste. Ils ne sont pas connus.
+ const uncoded=o=>o.map?o.hosts==null:!!o.place&&!o.code,bare=o=>uncoded(o)?'Aucun code WAPT n’est associé à ce lieu.':'';
+ const empty=o=>o.hosts?'':'Aucun poste sur ce site avec le filtre de la carte.';
  const stored={feature:['Annuaire','adDesk','adIndex'],shown:o=>!!o.copy};
  for(const [on,group,gestures] of [
   ...[['account','Lire la fiche et les groupes'],['group','Lire la fiche et les membres']].map(([on,title])=>[on,'',[
@@ -99,20 +103,22 @@
    ['ad-unlock','Déverrouiller…','lock',t=>reveal(t,'[data-op=accountUnlock]','ad-can-unlock'),'unlockAccount',o=>user(o)&&o.locked!==false],
    ['ad-reset','Réinitialiser le mot de passe…','key',t=>reveal(t,'[data-op=passwordReset]','ad-can-reset'),'passwordReset',user],
    ['ad-renew','Exiger un nouveau mot de passe…','key',t=>preview(t,'prepareAccountForceChange','ad-accountForceChange'),'accountForceChange',user],
+   ['ad-lapse','Rétablir l’expiration du mot de passe…','key',t=>preview(t,'prepareAccountEnforceExpiry','ad-accountEnforceExpiry'),'accountEnforceExpiry',o=>user(o)&&o.forever===true],
    ['ad-expiry','Modifier l’échéance…','edit',t=>reveal(t,'details.ad-accountExpiry','ad-accountExpiry'),'accountExpiry',user],
    ['ad-join','Ajouter à un groupe…','plus',t=>reveal(t,'details.ad-membership'),'groupAdd',o=>!!o.card],
    ['ad-edit','Corriger la fiche…','edit',t=>reveal(t,'details.ad-directoryEdit'),'directoryEdit',o=>!!o.card],
    ['ad-move','Déplacer…','move',t=>reveal(t,'details.ad-userMove'),'userMove',user],
    ['ad-enable','Réactiver…','ok',t=>reveal(t,'[data-op=accountEnable]','ad-can-enable'),'enableAccount',o=>o.card&&o.enabled===false],
    ['ad-disable','Désactiver…','stop',t=>preview(t,'prepareAccountDisable','ad-accountDisable'),'accountDisable',o=>o.card&&o.enabled!==false],
+   ['ad-options','Options de sécurité…','settings',t=>reveal(t,'details.ad-accountHarden'),'accountHarden',user,()=>''],
    ['ad-retire','Examiner avant retrait…','alert',t=>preview(t,'adRetireAccount','','.ad-retire[open]'),'adRetire',o=>!!o.card,()=>'']]),
   edits('group',[
    ['ad-join','Ajouter un membre…','plus',t=>reveal(t,'details.ad-membership'),'groupAdd',o=>!!o.card],
    ['ad-edit','Corriger la fiche…','edit',t=>reveal(t,'details.ad-directoryEdit'),'directoryEdit',o=>!!o.card],
    ['ad-move','Déplacer…','move',t=>reveal(t,'details.ad-groupMove','Réservé aux groupes sans appartenance, sans compte principal et sans protection.'),'groupMove',o=>!!o.card],
    ['ad-delete','Supprimer le groupe vide…','trash',t=>preview(t,'prepareGroupDelete'),'groupDelete',o=>!!o.card]]),
-  ...['account','group'].map(on=>edits(on,[
-   ['ad-unlink','Préparer le retrait du groupe…','close',()=>o=>ask('Annuaire',[o.drop],()=>look('.ad-membership')),'groupRemove',o=>!!o.drop]])),
+  ...[['account','Retirer ce membre du groupe…'],['group','Retirer le compte de ce groupe…']].map(([on,title])=>edits(on,[
+   ['ad-unlink',title,'close',()=>o=>ask('Annuaire',[o.drop],()=>look('.ad-membership')),'groupRemove',o=>!!o.drop]])),
   ...['account','group'].map(on=>[on,'Copier',[copy('ad-login','Copier l’identifiant','login'),copy('ad-path','Copier le chemin','dn')]]),
   ['ou','',[
    ['ou-list','Afficher le contenu','list',o=>ask('Annuaire',branch(o),()=>{
@@ -133,9 +139,9 @@
   ['ou','Copier',[copy('ou-name','Copier le nom','name'),copy('ou-path','Copier le chemin','dn')]],
   ['site','',[
    ['site-hosts','Voir dans Postes','monitor',o=>o.map?ask('Terrain',[['focus',o.code]]):o.ad===undefined?bySite(o.code):focus(o,'Site AD'),{feature:'Postes',words:['postes de'],
-    shown:o=>o.map||o.code||o.ad!==undefined,reason:o=>o.map?o.hosts?'':'Aucun poste sur ce site avec le filtre de la carte.':without(o,'Aucun poste du relevé n’indique ce site.')}],
-   ['site-flags','Examiner les signaux','alert',o=>ask('Terrain',[['focusFlags',o.code]]),{feature:'Postes',shown:o=>!!o.map,reason:o=>o.signals?'':'Aucun signal sur ce site.'}],
-   ['site-lot','Préparer un lot','list',o=>ask('Terrain',[['lots',o.code]]),{feature:'Lots',shown:o=>!!o.map,reason:o=>o.hosts?'':'Aucun poste sur ce site avec le filtre de la carte.'}],
+    shown:o=>o.map||o.code||o.ad!==undefined,reason:o=>o.map?bare(o)||empty(o):without(o,'Aucun poste du relevé n’indique ce site.')}],
+   ['site-flags','Examiner les signaux','alert',o=>ask('Terrain',[['focusFlags',o.code]]),{feature:'Postes',shown:o=>!!o.map,reason:o=>bare(o)||(o.signals?'':'Aucun signal sur ce site.')}],
+   ['site-lot','Préparer un lot','list',o=>ask('Terrain',[['lots',o.code]]),{feature:'Lots',shown:o=>!!o.map,reason:o=>bare(o)||empty(o)}],
    ['site-map','Voir dans Sites et carte','location',o=>ask('Terrain',[['open'],['site',o.code]]),{feature:'Terrain',words:['carte'],shown:o=>!!o.code&&!o.map}],
    ['site-print','Imprimer la fiche…','print',o=>ask('Terrain',[...(o.map?[]:[['open']]),['sheet',o.code]]),{feature:['Terrain','print'],shown:o=>!!o.code}]]],
   ['site','Lieu',[
@@ -160,25 +166,25 @@
  }
 
  // Ce que le menu écrit en haut, sous le nom de la cible.
- const kinds={user:'Utilisateur',computer:'Poste dans l’annuaire',group:'Groupe',member:'Membre du groupe',root:'Racine de l’annuaire',container:'Conteneur',unit:'Unité d’organisation'};
+ const kinds={user:'Utilisateur',computer:'Poste dans l’annuaire',group:'Groupe',member:'Membre du groupe',indirect:'Membre indirect',root:'Racine de l’annuaire',container:'Conteneur',unit:'Unité d’organisation'};
  const {plural}=wxFormat,line=(...a)=>a.filter(Boolean).join(' · ');
  function notes(on,o){
   if(on==='package')return [line('Paquet',o.version&&'version '+o.version)];
-  if(on==='site')return [line(o.ad===undefined?'Site':'Site Active Directory',o.map?plural(o.hosts,'poste'):(o.code||o.ad)&&park().length&&plural(members(o).length,'poste'),
+  if(on==='site')return [line(o.ad===undefined?'Site':'Site Active Directory',uncoded(o)?'sans code WAPT':o.map?plural(o.hosts,'poste'):(o.code||o.ad)&&park().length&&plural(members(o).length,'poste'),
    o.signals&&plural(o.signals,'poste')+' à examiner')];
   return [line(kinds[o.type]||(on==='ou'?kinds.unit:kinds[on]||'Compte'),low(o.login)!==low(o.name)&&o.login,o.enabled===false&&'désactivé',o.locked===true&&'verrouillé'),place(o.dn)]
  }
- // Répartition du tableau de bord : un site métier, un site AD ou une unité.
+ // Répartition du tableau de bord ou de Supervision : un site métier, un site AD ou une unité.
  function category(row){
   let id,label;
-  try{[id,label]=JSON.parse(row.querySelector('[data-category]').dataset.category)}catch{return null}
+  try{[id,label]=JSON.parse((row.dataset.category?row:row.querySelector('[data-category]')).dataset.category)}catch{return null}
   const o={site:{on:'site',code:label,name:label},rawSite:{on:'site',ad:label,name:label},ou:{on:'ou',dn:label,name:steps(label)[0]||label}}[id];
   return o&&members(o).length?o:null
  }
  const byId=uuid=>{const list=uuid?park().filter(h=>low(h.uuid)===low(uuid)):[];return list.length===1?list[0]:null};
  // Objet de la ligne touchée. Le plus proche l’emporte : un compte dans un tableau de postes.
  function find(node){
-  const row=node.closest('[data-object],[data-host],.pa-option');
+  const row=node.closest('[data-object],[data-host],.pa-option,.sv-entry[data-category]');
   if(!row)return null;
   let o;
   if(row.dataset.host)o={on:'host',host:park()[Number(row.dataset.host)]};

@@ -954,8 +954,23 @@ fn direct_relation_uses_native_dn_and_rejects_namesakes_after_refresh() {
             Ok(json!({"op":"list","base":q["base"],"rows":[user]}))
         })
         .unwrap();
-    assert!(field(&out, "html").contains("Relation directe"));
+    assert!(field(&out, "html").contains("Relation · CN="));
     assert_eq!(state.current_row(0).unwrap()["kind"], "user");
+}
+#[test]
+fn clic_droit_ne_prend_pas_un_membre_hors_perimetre_pour_un_groupe() {
+    let base = &crate::enterprise::active().scope;
+    let group = json!({"id":"a1111111-1111-1111-1111-111111111111","dn":format!("CN=Équipe,{base}"),"name":"Équipe","kind":"group",
+        "members":[format!("CN=Proche,{base}"),"CN=Loin,DC=invalid"],"groups":["CN=Parent,DC=invalid"]});
+    let panel = account_panel(&mut State::default(), &group);
+    let objects = crate::studio::targets(field(&panel, "html"));
+    let of = |name: &str| {
+        let o = objects.iter().find(|o| field(o, "dn").contains(name)).unwrap();
+        json!([o["on"], o["type"], o["find"]])
+    };
+    assert_eq!(of("CN=Proche"), json!(["account", "member", ["findMember", "0"]]));
+    assert_eq!(of("CN=Loin"), json!(["account", "member", null]));
+    assert_eq!(of("CN=Parent"), json!(["group", "group", null]));
 }
 #[test]
 fn branch_search_pages_only_the_loaded_tree() {
@@ -1787,6 +1802,10 @@ fn session_timeline_uses_only_the_same_identity_and_manager_link_uses_the_card()
     let html = account_panel(&mut state, &user);
     assert!(field(&html, "html").contains("Historique de cette session · 2"));
     assert!(field(&html, "html").contains("data-op=\"findManager\""));
+    let objects = crate::studio::targets(field(&html, "html"));
+    let manager = objects.iter().find(|o| o["dn"] == user["manager"]).unwrap();
+    assert_eq!(manager["name"], "Responsable");
+    assert_eq!(manager["find"], json!(["findManager"]));
     let mut manager = account(false);
     manager["dn"] = user["manager"].clone();
     manager["id"] = json!("42111111-2222-4333-8444-555555555555");

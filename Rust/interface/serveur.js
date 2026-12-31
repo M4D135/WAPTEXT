@@ -78,6 +78,7 @@
    if(g.hosts.length)row.append(btn('Afficher dans Postes',()=>window.wxPostes?.focus(g.hosts,(site?'Site AD · ':'Unité · ')+g.label)));
    rows.append(row)
   }
+  window.wxActions?.rove(rows);
   pager.hidden=last<=1;
   if(last>1){
    const prev=btn('Précédent',()=>{page--;draw()}),next=btn('Suivant',()=>{page++;draw()});

@@ -415,7 +415,7 @@
    if(object)tr.dataset.object=JSON.stringify(object);
    fragment.append(tr)
   }
-  body.replaceChildren(fragment);scroll.scrollTop=0;scroll.scrollLeft=0
+  body.replaceChildren(fragment);window.wxActions?.rove(body);scroll.scrollTop=0;scroll.scrollLeft=0
  }
  nameChoice.onchange=setNames;
  size.onchange=()=>go(1);pageNum.onchange=()=>go(pageNum.value);

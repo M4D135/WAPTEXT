@@ -546,7 +546,8 @@ fn sync_controls(s: &mut String, doc: &Value, branch: Option<&str>) {
         };
         let _ = write!(
             s,
-            "<tr><td>{}</td><td>{}{state}</td><td>{}</td><td>",
+            "<tr{}><td>{}</td><td>{}{state}</td><td>{}</td><td>",
+            crate::studio::target(&json!({"on":"ou","dn":u["dn"]})),
             e(field(u, "dn")),
             formats::at(&u["at"]),
             u["count"]
@@ -973,6 +974,11 @@ mod tests {
         assert_eq!(list(&other.desk.doc, "snapshots").len(), 1);
         let saved = other.desk.doc.clone();
         assert!(run(&mut other, "deskCensusSyncApply").is_err());
+        let page = run(&mut other, "deskIndex").unwrap();
+        let objects = crate::studio::targets(field(&page, "html"));
+        for u in list(&saved["snapshots"][0], "units") {
+            assert!(objects.contains(&json!({"on":"ou","dn":u["dn"]})));
+        }
         let page = run(&mut other, "deskCensusSync").unwrap();
         assert!(field(&page, "html").contains("deskCensusSyncApply"));
         assert_eq!(other.desk.doc, saved);
