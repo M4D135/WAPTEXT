@@ -78,7 +78,10 @@ const suites={
   await go(page,'Traiter');await t.book(FOUR);await t.row('PC-PARTI').locator('td').nth(1).click();
   assert.equal(await t.on(),'Traiter');assert.match(await t.status(),/PC-PARTI · Absent du parc visible/);
   // Deux fiches au même UUID : le poste n’est pas absent, il reste à départager.
-  await t.reread({8:{uuid:uuid(3)}});await t.row('PC-LAB-0003').locator('td').nth(1).click();
+  const hint=()=>t.row('PC-LAB-0003').locator('td').nth(1).getAttribute('title');
+  await t.reread({2:{uuid:uuid(40)}});assert.match(await hint(),/^Absent du parc visible/);
+  await t.reread({7:{uuid:uuid(3)},8:{uuid:uuid(3)}});assert.match(await hint(),/^UUID partagé par plusieurs fiches/);
+  await t.row('PC-LAB-0003').locator('td').nth(1).click();
   assert.equal(await t.on(),'Traiter');assert.match(await t.status(),/PC-LAB-0003 · UUID partagé par plusieurs fiches/);
   // Un compte se rouvre par son identifiant dans l’annuaire. Aucun nom ne part.
   await t.row('Dupont').locator('td').nth(1).click();

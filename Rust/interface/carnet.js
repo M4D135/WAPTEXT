@@ -230,7 +230,7 @@
   if(!empty.hidden)empty.replaceChildren(!wxSource.current()||!ready?window.wxVide.absent('Connectez-vous au serveur WAPT pour retrouver vos notes. Chaque compte a les siennes.',window.wxVide.load()):!book?el('p','','Lecture du carnet…'):
    window.wxVide({title:'Rien à traiter',text:'Ouvrez un poste ou un compte, puis choisissez « Note et rappel… ». La note, l’étiquette et le rappel se retrouvent ici.',image:'bell',note:LOCAL,actions:[{label:'Ouvrir Postes',image:'monitor',main:true,view:'Postes',run:()=>show('Postes')},{label:'Explorateur AD',image:'tree',view:'Annuaire',run:()=>show('Annuaire')}]}));
   // Un relevé qui ne change rien ici laisse la liste en place. Sinon la ligne active se retrouve par sa clé.
-  const list=any?book.rows:[],now=JSON.stringify([day(),list.map(r=>[r,nameOf(r),!!hostOf(r)])]);
+  const list=any?book.rows:[],now=JSON.stringify([day(),list.map(r=>[r,nameOf(r),hostOf(r)?'':lost(r)])]);
   if(now===drawn){table.refresh();totals()}
   else{
    const held=table.root.contains(window.wxFicheResume.focused())&&table.active&&keyOf(table.active),at=held?table.view.indexOf(table.active):-1,top=table.holder.scrollTop;
