@@ -594,6 +594,8 @@
     const n=$('at-wapt-'+id);n.value=value;n.dispatchEvent(new Event('input'))
   }
  }
+ // Les deux suites d’un paquet du dépôt, reprises par le clic droit.
+ window.wxDepot=Object.freeze({launch,follow});
  function render(){
   const q=search.value.toLowerCase().trim();
   const rows=pkgs.filter(p=>(p.name+' '+p.version).toLowerCase().includes(q));
@@ -602,8 +604,9 @@
   if(loaded&&!rows.length)list.append(el('p','','Aucun paquet pour cette recherche.'));
   list.hidden=!loaded;
   for(const p of rows.slice(40*(pg-1),40*pg)){
-   list.append(box('between',el('strong','',p.name),el('span','tag blue',p.version||'Sans version'),
-    btn('Installations','list','outline',()=>launch('package',p.name,true)),btn('Suivre cette version','wave','link',()=>follow(p))))
+   const row=box('between',el('strong','',p.name),el('span','tag blue',p.version||'Sans version'),
+    btn('Installations','list','outline',()=>launch('package',p.name,true)),btn('Suivre cette version','wave','link',()=>follow(p)));
+   row.dataset.object=JSON.stringify({on:'package',name:p.name,version:p.version});list.append(row)
   }
   const last=Math.ceil(rows.length/40);pager.hidden=last<2;
   for(const [n,t] of [[-1,'Précédent'],[1,'Suivant']]){

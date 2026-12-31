@@ -31,6 +31,41 @@ fn delegation(out: &mut String, row: &Value) {
     out.push_str(". Ces indices ne garantissent pas l’autorisation d’agir.</small>");
 }
 
+/// Fiche portée par une ligne. `open` reprend le bouton qui l’ouvre. Sans lui, la fiche est
+/// déjà lue et affichée.
+fn card(row: &Value, index: &Index, link: &Link, open: Option<(&str, String)>) -> String {
+    let kind = field(row, "kind");
+    let login = field(row, "account");
+    let seen = (kind == "user")
+        .then(|| account(login))
+        .flatten()
+        .and_then(|u| index.people.get(&u))
+        .map_or(0, Vec::len);
+    crate::studio::target(&json!({
+        "on": if kind == "group" { "group" } else { "account" }, "type": kind,
+        "name": field(row, "name"), "login": login, "dn": field(row, "dn"),
+        "enabled": row["enabled"], "locked": row["locked"],
+        "seen": seen, "hosts": link.indices.len(), "card": true,
+        "open": open.map(|(op, key)| json!([op, key])),
+    }))
+}
+/// Objet connu par son seul chemin. `find` reprend le bouton qui le recherche dans l’annuaire,
+/// `drop` celui qui prépare le retrait du lien.
+pub(super) fn linked(
+    on: &str,
+    kind: &str,
+    dn: &str,
+    find: Option<(&str, String)>,
+    drop: Option<usize>,
+) -> String {
+    let name = relations::target(dn).map_or_else(|| dn.to_owned(), |(name, _)| name);
+    crate::studio::target(&json!({
+        "on": on, "type": kind, "name": name, "dn": dn,
+        "find": find.map(|(op, key)| json!([op, key])),
+        "drop": drop.map(|i| json!(["manageRelation", i.to_string()])),
+    }))
+}
+
 fn account_status(row: &Value) -> String {
     let mut parts = vec![status(row)];
     if row["kind"] == "user" {
@@ -197,7 +232,11 @@ fn observations_table(
                 let unit = if count > 1 { "postes" } else { "poste" };
                 let _ = write!(
                     out,
-                    r#"<button class="link" data-op="observed" data-key="{}" title="Voir les observations de ce compte">{} · {count} {unit}</button>"#,
+                    r#"<button class="link"{} data-op="observed" data-key="{}" title="Voir les observations de ce compte">{} · {count} {unit}</button>"#,
+                    crate::studio::target(&json!({
+                        "on": "account", "type": "user", "name": item.reported, "login": key,
+                        "seen": count, "find": ["prefillUser", key],
+                    })),
                     e(key),
                     e(item.reported)
                 );
@@ -363,8 +402,25 @@ fn directory_names<'a>(
     if !names.is_empty() {
         out.push_str(r#"<div class="ws-scroll"><table><tbody>"#);
         for (i, dn) in names {
-            let _ = write!(out, r#"<tr><td class="mono">{}</td>"#, e(dn));
-            if let Some((op, manage)) = action.filter(|_| relations::target(dn).is_some()) {
+            let action = action.filter(|_| relations::target(dn).is_some());
+            let (on, kind) = if matches!(action, Some(("findMember", _))) {
+                ("account", "member")
+            } else {
+                ("group", "group")
+            };
+            let _ = write!(
+                out,
+                r#"<tr{}><td class="mono">{}</td>"#,
+                linked(
+                    on,
+                    kind,
+                    dn,
+                    action.map(|(op, _)| (op, i.to_string())),
+                    action.filter(|(_, manage)| *manage).map(|_| i),
+                ),
+                e(dn)
+            );
+            if let Some((op, manage)) = action {
                 let _ = write!(
                     out,
                     r#"<td><button class="link" data-op="{op}" data-key="{i}">Rechercher dans l’annuaire</button></td>"#
@@ -502,7 +558,7 @@ impl State {
             );
         }
         match self.tab {
-            "archive" => self.archive_panel(&mut out),
+            "archive" => self.archive_panel(&mut out, index),
             "history" => self.history_panel(&mut out),
             "records" => self.records_panel(&mut out),
             "desk" => {
@@ -871,8 +927,9 @@ impl State {
             let name = label(row, "name");
             let _ = write!(
                 out,
-                r#"<tr><td class="ad-selection"><button class="{}" data-op="adPick" data-key="{i}" aria-pressed="{picked}" aria-label="Sélectionner {name}">{}</button></td>
+                r#"<tr{}><td class="ad-selection"><button class="{}" data-op="adPick" data-key="{i}" aria-pressed="{picked}" aria-label="Sélectionner {name}">{}</button></td>
                 <td><button class="link" data-op="peek" data-key="{i}" title="{}">{name}</button>{flag}</td>"#,
+                card(row, index, link, Some(("peek", i.to_string()))),
                 if picked { "soft" } else { "outline" },
                 if picked { "✓" } else { "○" },
                 e(field(row, "dn"))
@@ -887,9 +944,17 @@ impl State {
         let detail = self.detail.is_some();
         let _ = write!(
             out,
-            r#"<section class="card tint"><div class="between"><div><span class="caps">{} · {}</span><h2>{}</h2></div>
+            r#"<section class="card tint ad-card"><div class="between"{}><div><span class="caps">{} · {}</span><h2>{}</h2></div>
             <div class="actions"><button data-op="detail">{}</button><button class="outline" data-op="close">Fermer la fiche</button></div></div>
             <p class="mono">{}</p><dl class="ws-grid">"#,
+            card(
+                row,
+                index,
+                &index.link(row),
+                self.preview
+                    .filter(|_| !detail)
+                    .map(|i| ("peek", i.to_string()))
+            ),
             kind(row),
             if detail { "Détail" } else { "Aperçu" },
             label(row, "name"),
@@ -1328,7 +1393,7 @@ impl State {
         );
         out.push_str("</section>");
     }
-    fn archive_panel(&self, out: &mut String) {
+    fn archive_panel(&self, out: &mut String, index: &Index) {
         let mut rows = self.archived();
         self.archive_scope(out, &mut rows);
         let mut alerts = String::new();
@@ -1368,8 +1433,9 @@ impl State {
             let row = &r.rows[j];
             let _ = write!(
                 out,
-                r#"<tr><td><button class="link" data-op="archiveRow" data-key="{i}/{j}" title="{}">{}</button></td>
+                r#"<tr{}><td><button class="link" data-op="archiveRow" data-key="{i}/{j}" title="{}">{}</button></td>
                 <td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>"#,
+                card(row, index, &index.link(row), Some(("archiveRow", format!("{i}/{j}")))),
                 label(row, "dn"),
                 label(row, "name"),
                 kind(row),

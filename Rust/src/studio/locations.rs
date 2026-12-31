@@ -1250,7 +1250,14 @@ impl State {
                 (None, Some(to)) => format!("À localiser sur {to}"),
                 (None, None) => "À localiser".to_owned(),
             };
-            let _=write!(html,"<tr><td><strong>{}</strong></td><td>{}</td><td>{}</td><td>{}</td><td>{n}</td><td>{display}</td><td>",esc(string(&p["label"])),esc(string(&p["town"])),if b.code.is_empty(){"—"}else{&b.code},b.why);
+            // Un lieu rattaché compte ses postes sur sa destination. Le clic droit suit ce code.
+            let mut title = vec![b.code.as_str(), string(&p["label"]), string(&p["town"])];
+            title.retain(|v| !v.is_empty());
+            let object = super::target(&json!({
+                "on": "site", "code": target.unwrap_or(&b.code), "name": title.join(" · "),
+                "place": preview.is_none().then(|| i.to_string()),
+            }));
+            let _=write!(html,"<tr{object}><td><strong>{}</strong></td><td>{}</td><td>{}</td><td>{}</td><td>{n}</td><td>{display}</td><td>",esc(string(&p["label"])),esc(string(&p["town"])),if b.code.is_empty(){"—"}else{&b.code},b.why);
             let links = joined(&p["linkedCodes"]);
             if is_preprod(p) {
                 html.push_str("<strong>Préproduction</strong>");

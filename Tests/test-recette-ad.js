@@ -1,6 +1,7 @@
 'use strict';
 // Les onze scénarios AD de docs/ANNUAIRE.md, joués au clic dans la vraie page,
-// puis la lecture seule et le masquage de l’écran sur une écriture préparée.
+// puis chaque geste du clic droit, la lecture seule et le masquage de l’écran sur une
+// écriture préparée.
 // Le contrôleur Rust livré répond depuis un processus d’essai. Seuls l’annuaire
 // et Windows sont fictifs. L’état final se relit toujours hors de la console.
 const {spawn,spawnSync}=require('node:child_process');
@@ -612,6 +613,73 @@ const scenarios={
  },
 
  // Le refus vient de Rust, même pour un message envoyé sans passer par la page.
+ // Chaque geste du clic droit est joué ici. Il lit, prépare un aperçu ou montre un bouton. Aucun n’écrit.
+ async menus(s){
+  const {page,app}=s,menu=page.locator('#wxMenu'),camille=compte('Camille Exemple');
+  await s.banc({op:'poser',dn:camille,attribut:'lockoutTime',valeurs:['133000000000000000']});
+  const avant=await s.photo(),ici='Entreprise Test › 990001-DEMO Exempleville › ';
+  const ouvrir=async cible=>{
+   await cible.click({button:'right'});await menu.waitFor();
+   return {tete:await s.lire(menu.locator('.cx-head')),gestes:await menu.locator('button:enabled').allInnerTexts()}
+  };
+  const geste=async(cible,nom)=>{
+   await ouvrir(cible);await menu.getByRole('menuitem',{name:nom,exact:true}).click();
+   await page.waitForFunction(()=>!wxBusy());
+   // Ce que le technicien a sous les yeux : un aperçu, un élément encadré ou un volet lu.
+   return app.evaluate(n=>{
+    const at=document.activeElement,texte=n.contains(at)?at.textContent.replace(/\s+/g,' ').trim():'';
+    return (n.querySelector('.ad-edit-plan,.ad-group-plan')?'Aperçu':n.querySelector('.mn-shown')?'Encadré':'Lu')+' · '+texte
+   })
+  };
+  const ligne=nom=>app.locator('.ad-results tr',{hasText:nom}).first(),lien=nom=>app.locator('.ad-card tr[data-object*="'+nom+'"]').first();
+  const unite=nom=>app.locator('.ad-item[data-object]',{hasText:nom}).first();
+  const contenu=async(...chemin)=>{await s.unite(...chemin);await geste(unite(chemin.at(-1)),'Afficher le contenu')};
+  const fiche=async(chemin,nom,lire)=>{await contenu(...chemin);await geste(ligne(nom),lire)};
+  const jouer=async(cible,ramener,tete,attendus)=>{
+   await ramener();
+   const lu=await ouvrir(cible);await page.keyboard.press('Escape');
+   assert.equal(lu.tete,tete);
+   assert.deepEqual(lu.gestes.filter(g=>!g.startsWith('Copier')),attendus.map(([nom])=>nom));
+   for(const [nom,attendu,statut] of attendus){
+    if(!await cible.count())await ramener();
+    const vu=await geste(cible,nom);
+    assert(vu.startsWith(attendu),nom+' · '+vu.slice(0,120));
+    if(vu.startsWith('Encadré'))assert.equal(await s.statut(),nom.slice(0,-1)+' · '+(statut||'Vérifiez la fiche, puis utilisez l’élément encadré. Rien n’est envoyé.'));
+    else if(statut)assert.equal(await s.statut(),nom.slice(0,-1)+' · '+statut);
+    assert.deepEqual(await s.ecritures(),[],nom);
+    if(process.env.WX_SCREENS)await s.vue('menus-'+tete.split(' ')[0]+'-'+nom.normalize('NFD').replace(/[^A-Za-z]+/g,''))
+   }
+  };
+  const creations=[['Créer une sous-unité…','Encadré · Créer une sous-unité'],['Créer un groupe…','Encadré · Créer un groupe dans cette unité']];
+  const lectures=(bilan='Choix')=>[['Afficher le contenu','Lu · '+bilan],['Charger les sous-unités','Lu · ']];
+  await jouer(unite('DEMO 00'),()=>s.clic('Charger les sous-unités'),'DEMO 00 Racine de l’annuaire',[...lectures('0 sur 0 objets · DEMO 00'),...creations]);
+  await jouer(unite('Accueil'),()=>s.unite('Utilisateurs','Accueil'),'Accueil Unité d’organisation '+ici+'Utilisateurs',
+   [...lectures(),['Garder en favori','Lu · '],...creations,['Examiner avant retrait…','Lu · Étudier le retrait de cette unité']]);
+  await jouer(ligne('Camille Exemple'),()=>contenu('Utilisateurs','Accueil'),'Camille Exemple Utilisateur · camille.exemple · verrouillé '+ici+'Utilisateurs › Accueil',[
+   ['Lire la fiche et les groupes','Lu · Utilisateur · Détail'],['Groupes imbriqués','Lu · Lire les groupes imbriqués'],
+   ['Dernière connexion par contrôleur','Lu · Vérifier la dernière connexion'],['Diagnostic des verrouillages','Lu · Période des verrouillages'],
+   ['Déverrouiller…','Encadré · Déverrouiller le compte utilisateur'],['Réinitialiser le mot de passe…','Encadré · Changer le mot de passe…'],
+   ['Exiger un nouveau mot de passe…','Aperçu · Annuler'],['Modifier l’échéance…','Encadré · Modifier l’expiration du compte'],
+   ['Ajouter à un groupe…','Encadré · Gérer les groupes directs'],['Corriger la fiche…','Encadré · Corriger la fiche'],['Déplacer…','Encadré · Déplacer l’utilisateur'],
+   ['Désactiver…','Aperçu · Annuler'],['Examiner avant retrait…','Lu · Étudier le retrait de ce compte']]);
+  const groupes=()=>contenu('Groupes','Applications'),debut=[['Lire la fiche et les membres','Lu · Groupe · Détail'],['Membres imbriqués','Lu · Lire les groupes imbriqués'],
+   ['Ajouter un membre…','Encadré · Gérer les membres directs'],['Corriger la fiche…','Encadré · Corriger la fiche']];
+  await jouer(ligne('GG Vide'),groupes,'GG Vide Groupe '+ici+'Groupes › Applications',[...debut,['Déplacer…','Encadré · Déplacer le groupe'],['Supprimer le groupe vide…','Aperçu · Annuler']]);
+  // Un geste impossible dit pourquoi, avec la règle appliquée par la fiche.
+  await jouer(ligne('GG Accueil'),groupes,'GG Accueil Groupe '+ici+'Groupes › Applications',[...debut,
+   ['Déplacer…','Lu · ','Réservé aux groupes sans appartenance, sans compte principal et sans protection.'],
+   ['Supprimer le groupe vide…','Encadré · Vérifier avant suppression','Le groupe a des membres ou appartient à un autre groupe.']]);
+  const relation=[['Rechercher dans l’annuaire','Lu · Choix'],['Préparer le retrait du groupe…','Lu · Gérer les ']];
+  await jouer(lien('GG Accueil'),()=>fiche(['Utilisateurs','Accueil'],'Camille Exemple','Lire la fiche et les groupes'),'GG Accueil Groupe '+ici+'Groupes › Applications',relation);
+  await jouer(lien('Camille Exemple'),()=>fiche(['Groupes','Applications'],'GG Accueil','Lire la fiche et les membres'),'Camille Exemple Membre du groupe '+ici+'Utilisateurs › Accueil',relation);
+  await jouer(lien('Alex Principal'),async()=>{await fiche(['Groupes','Applications'],'GG Équipe','Lire la fiche et les membres');await s.clic('Lire les membres par groupe principal')},
+   'Alex Principal Utilisateur '+ici+'Utilisateurs › Technique',[relation[0]]);
+  // L’élément encadré garde sa propre question. La refuser ne change rien.
+  await contenu('Utilisateurs','Accueil');await geste(ligne('Camille Exemple'),'Déverrouiller…');
+  assert.match(await s.question(app.locator('.mn-shown')),/Camille Exemple/);assert.match(await s.refuser(),/Opération annulée/);
+  assert.deepEqual(ecarts(avant,await s.photo()),[]);assert.deepEqual(await s.ecritures(),[])
+ },
+
  async lectureSeule(s){
   const {page}=s,cible=compte('Dominique Essai'),plan=s.app.locator('details.ad-accountHarden');
   const interrupteur=page.locator('#wxReadOnly'),bandeau=page.locator('#wxReadOnlyBar');

@@ -31,6 +31,7 @@ const MODULES: &[&str] = &[
     "presentation",
     "gestes",
     "actions",
+    "menus",
     "tracking",
     "listes",
     "inventaire",

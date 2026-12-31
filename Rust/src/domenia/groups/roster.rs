@@ -154,7 +154,14 @@ pub(super) fn panel(out: &mut String, row: &Value, filter: &str) {
             };
             let _ = write!(
                 out,
-                r#"<tr><td><button type="button" class="link mono" data-op="nestedGroups" data-key="primaryOpen/{i}">{}</button></td><td>{kind}</td></tr>"#,
+                r#"<tr{}><td><button type="button" class="link mono" data-op="nestedGroups" data-key="primaryOpen/{i}">{}</button></td><td>{kind}</td></tr>"#,
+                super::render::linked(
+                    "account",
+                    field(item, "kind"),
+                    field(item, "dn"),
+                    Some(("nestedGroups", format!("primaryOpen/{i}"))),
+                    None,
+                ),
                 e(field(item, "dn"))
             );
         }

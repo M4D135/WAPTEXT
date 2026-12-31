@@ -29,6 +29,7 @@ const MOTIVES: &[(&str, &str)] = &[
     ("location", "Site à vérifier"),
 ];
 const STALE: &str = "Ce site ne figure plus dans les résultats. Actualisez le parc.";
+const HIDDEN: &str = "Le filtre de la carte masque ce site. Réinitialisez-le pour l’afficher.";
 const PAGE: usize = 25;
 
 fn quantity(n: usize, item: &str) -> String {
@@ -124,6 +125,14 @@ impl Site {
             "#08796d"
         }
     }
+}
+/// Site porté par une ligne, un repère ou la carte « Site actif ». Les nombres sont ceux du
+/// filtre appliqué à la carte.
+fn object(c: &str, s: &Site, p: &Places) -> String {
+    super::target(&json!({
+        "on": "site", "map": true, "code": c, "name": description(c, p),
+        "hosts": s.hosts.len(), "signals": s.attention,
+    }))
 }
 #[derive(Default)]
 pub struct State {
@@ -322,7 +331,9 @@ impl State {
             }
             "site" => {
                 if !sites.contains_key(key) {
-                    return Err(STALE.into());
+                    // Demandé depuis une autre vue, le site peut exister sans passer le filtre.
+                    let known = places.contains_key(key) || hosts.iter().any(|h| code(h) == key);
+                    return Err(if known { HIDDEN } else { STALE }.into());
                 }
                 self.active = key.into();
                 if self.zoom > 0 && coords(key, places).is_some() {
@@ -521,8 +532,13 @@ impl State {
             }
             h.push_str("</section>");
         }
-        h.push_str(r#"<section class="card geo-info">"#);
-        if let Some(s) = sites.get(&self.active) {
+        let current = sites.get(&self.active);
+        let _ = write!(
+            h,
+            r#"<section class="card geo-info"{}>"#,
+            current.map_or_else(String::new, |s| object(&self.active, s, places))
+        );
+        if let Some(s) = current {
             let c = &self.active;
             let _ = write!(
                 h,
@@ -601,7 +617,11 @@ impl State {
             h.push_str("<details><summary>Répartition des postes</summary>");
             for &c in rank.iter().take(6) {
                 let s = &sites[c];
-                h.push_str(r#"<div class="between">"#);
+                let _ = write!(
+                    h,
+                    r#"<div class="between"{}>"#,
+                    object(c, s, places)
+                );
                 btn(
                     &mut h,
                     "site",
@@ -646,11 +666,12 @@ impl State {
         for &c in rank.iter().skip(self.page * PAGE).take(PAGE) {
             let s = &sites[c];
             let active = self.active == c;
-            h.push_str(if active {
-                r#"<tr class="geo-current"><td>"#
-            } else {
-                "<tr><td>"
-            });
+            let _ = write!(
+                h,
+                "<tr{}{}><td>",
+                if active { r#" class="geo-current""# } else { "" },
+                object(c, s, places)
+            );
             btn(
                 h,
                 "site",

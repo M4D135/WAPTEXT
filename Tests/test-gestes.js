@@ -51,7 +51,7 @@ const {start}=require('./natif-lectures');
   // Une cible sans geste le dit. Un geste impossible reste visible avec sa raison.
   await page.evaluate(()=>{
    const n=document.createElement('div');n.id='essai';n.textContent='Unité fictive';n.style.cssText='position:fixed;left:400px;top:300px;z-index:9';document.body.append(n);
-   wxActions.attach(n,'ou',{dn:'OU=Est'},{name:'Est'})
+   wxActions.attach(n,'ou',{code:'Est'},{name:'Est'})
   });
   await page.locator('#essai').click({button:'right'});
   assert.equal((await menu.textContent()).trim(),'EstAucune action');
@@ -59,11 +59,11 @@ const {start}=require('./natif-lectures');
   for(const key of ['ArrowDown','End'])await page.keyboard.press(key);
   await page.keyboard.press('Escape');assert.equal(await page.evaluate(()=>document.activeElement.id),'essai');
   await page.evaluate(()=>{window.ran=[];
-   wxGestes.add('ou','libre',{title:'Ouvrir <b>',run:o=>ran.push(o.dn)});wxGestes.add('ou','pris',{title:'Ranger',reason:()=>'Choisissez une unité.',run:()=>ran.push('non')})});
+   wxGestes.add('ou','libre',{title:'Ouvrir <b>',run:o=>ran.push(o.code)});wxGestes.add('ou','pris',{title:'Ranger',reason:()=>'Choisissez une unité.',run:()=>ran.push('non')})});
   await page.keyboard.press('Shift+F10');
   assert.deepEqual(await page.locator('#wxMenu button').evaluateAll(l=>l.map(b=>[b.textContent,b.disabled,b.title])),[['Ouvrir <b>',false,'Ouvrir <b>'],['Ranger',true,'Choisissez une unité.']]);
   await page.keyboard.press('ArrowDown');await page.keyboard.press('Enter');
-  assert.deepEqual(await page.evaluate(()=>ran),['OU=Est']);assert(await menu.isHidden());
+  assert.deepEqual(await page.evaluate(()=>ran),['Est']);assert(await menu.isHidden());
   // Menu coupé dans les réglages : rien ne s’ouvre, sur aucune cible.
   await page.evaluate(()=>dispatchEvent(new CustomEvent('wxPrefs',{detail:{disabled:['context']}})));
   await page.locator('#essai').click({button:'right'});assert(await menu.isHidden());

@@ -1169,6 +1169,7 @@ const icons={
  scan:'M14 14L21 21M16 10A6 6 0 1 1 4 10A6 6 0 1 1 16 10Z',
  right:'M9 6L15 12 9 18',down:'M6 9L12 15 18 9',copy:'M9 9H21V21H9ZM15 5V3H3V15H5',
  paste:'M8 5H4V21H20V5H16M8 3H16V7H8ZM8 12H16M8 16H13',
+ print:'M6 9V3H18V9M6 18H4Q2 18 2 16V11Q2 9 4 9H20Q22 9 22 11V16Q22 18 20 18H18M6 14H18V21H6Z',
  play:'M6 4L20 12 6 20Z',stop:'M5 5H19V19H5Z',move:'M3 12H21M15 6L21 12 15 18',
  external:'M14 3H21V10M21 3L11 13M10 5H4V20H19V14',
  alert:'M12 3L22 20H2ZM12 9V13M12 16H12.1',bell:'M6 10A6 6 0 0 1 18 10V14L20 17H4L6 14ZM10 20A2.2 2.2 0 0 0 14 20',history:'M3 4V10H9M3 10A9 9 0 1 1 5 18M12 7V12L16 14',
@@ -1688,7 +1689,7 @@ const studioView=(()=>{
  const sections=all('[data-studio]'),root=()=>$(page)?.querySelector('[data-studio]');
  const snapshot=()=>window.wxSource?.current?.(),revision=()=>snapshot()?.revision??0;
  const allow='svg g title rect text circle line path polyline polygon section div span p small h2 h3 h4 dl dt dd i b strong form input textarea option select label button meter progress code pre details summary br table thead tbody tr th td ul li ol'.toUpperCase().split(' ');
- const attrs=new Set('role tabindex viewBox width height x y x1 y1 x2 y2 cx cy r rx fill fill-rule stroke stroke-width stroke-dasharray opacity text-anchor font-size font-weight d points class title type name value autocomplete placeholder checked disabled readonly maxlength minlength spellcheck inputmode rows cols min max selected scope open aria-label aria-pressed aria-current data-op data-key data-host data-view data-site data-rename required colspan'.split(' '));
+ const attrs=new Set('role tabindex viewBox width height x y x1 y1 x2 y2 cx cy r rx fill fill-rule stroke stroke-width stroke-dasharray opacity text-anchor font-size font-weight d points class title type name value autocomplete placeholder checked disabled readonly maxlength minlength spellcheck inputmode rows cols min max selected scope open aria-label aria-pressed aria-current data-op data-key data-host data-view data-site data-rename data-object required colspan'.split(' '));
  const geoAttributes=new Set(['data-terrain','data-atlas','data-map-pin','data-map-tool','data-map-tip']);
  const comparePlaces=new Intl.Collator('fr',{numeric:true,sensitivity:'base'}).compare;
  let placeColumn=-1,placeOrder=1;
@@ -2032,7 +2033,7 @@ const studioView=(()=>{
   open.type='button';open.dataset.op='revealExport';
   panel.append(info,open);n.prepend(panel);toTop(n)
  }
- function submit(button,form){
+ function submit(button,form,next){
   if(locked()||!root())return;
   const op=button?.dataset.op||form?.dataset.op||'open';
   const change=page==='Annuaire'&&adChanges.has(op);
@@ -2085,8 +2086,17 @@ const studioView=(()=>{
     form:root().querySelector('.ad-query')}:null;
   const map=new Map((snapshot()?.hosts||[]).map((h,i)=>[h,i]));
   const selected=(window.wxPostes?.selected?.()||[]).map(h=>map.get(h));
-  const sent=send('Studio',{module:page,form:args,selected,revision:revision()},{exportRequest,branchAction});
+  const sent=send('Studio',{module:page,form:args,selected,revision:revision()},{exportRequest,branchAction,next});
   if(sent&&pending&&page==='Annuaire'&&op!=='open'&&!change)hide('stop',false)
+ }
+ // Le même envoi que le bouton de la vue, demandé par le clic droit. `next` attend la réponse.
+ // Un refus, un arrêt, une autre vue ou un autre relevé n’y mène jamais.
+ function run(op,key,next){
+  const n=root();
+  if(!n||locked()||!current(n)||page==='Annuaire'&&adChanges.has(op))return false;
+  const data=key==null?{op}:{op,key};
+  const b=n.querySelector(Object.entries(data).map(([k,v])=>`[data-${k}="${CSS.escape(v)}"]`).join(''));
+  submit(b||{dataset:data},b?.form,next);return true
  }
  function link(action,h,login){
   if(locked())return;
@@ -2145,7 +2155,7 @@ const studioView=(()=>{
    // Le chargement rend main inerte et le navigateur quitte le sélecteur.
    const node=document.activeElement;
    navigationFocus=!entry&&(node===$('title')||node?.dataset.modePage===id)?{id,node}:null;
-   submit(entry?{dataset:entry}:undefined);
+   submit(entry?{dataset:entry}:undefined,null,entry?.next);
    if(pending!=='Studio')navigationFocus=null
   })
  }
@@ -2380,8 +2390,9 @@ const studioView=(()=>{
    if(shown)transfer();
    else notice(label+' · '+data.focus.length+(data.focus.length>1?' postes trouvés.':' poste trouvé.'),'ok',{label:'Ouvrir',run:transfer,ready:()=>source===snapshot()})
   }
+  if(shown&&asked.context.next)queueMicrotask(asked.context.next)
  }
- return {enter,result,link,restoreNavigation,settled}
+ return {enter,run,result,link,restoreNavigation,settled}
 })();
 
 const commandView=(()=>{
@@ -2770,6 +2781,16 @@ function useList(mode){
  if(converted.invalid)confirmBox('Utiliser la liste partielle ?',converted.invalid+' entrée(s) rejetée(s). Seuls les '+converted.count+' postes valides seront utilisés.','Continuer',use,false);
  else use()
 }
+// Un paquet choisi ailleurs arrive dans le formulaire d’installation. Les postes, l’aperçu et la
+// confirmation restent à faire sur place.
+function installPackage(name){
+ if(window.wxFeatures&&!['deploiement','deploy.install','send'].every(wxFeatures.can))return wxFeatures.deny();
+ show('deploiement');
+ const op=document.querySelector('[data-deploy-op=install]'),f=$('deploy-package');
+ if(!op||!f||op.disabled)return;
+ op.click();f.value=name;f.dispatchEvent(new Event('input',{bubbles:true}));f.scrollIntoView({block:'center'});
+ notice('Vérifiez le dépôt, le paquet publié et les postes du lot avant de préparer la demande.')
+}
 let fleetPage=1;
 $('fleetPrev').onclick=()=>{fleetPage--;drawFleet();$('fleetScroll').scrollTop=0};
 $('fleetNext').onclick=()=>{fleetPage++;drawFleet();$('fleetScroll').scrollTop=0};
@@ -3092,12 +3113,7 @@ $('fleetInput').oninput=resetFleet;$('fleetFilter').oninput=$('anomalies').oncha
  $('hrsRelease').oninput=preview;
  $('hrsCreate').onclick=()=>{preview();if(payload)send('CreateHours',payload)};
  $('hrsSign').onclick=()=>send('SignWapt');
- $('hrsDeploy').onclick=()=>{
-  if(window.wxFeatures&&(!wxFeatures.can('deploiement')||!wxFeatures.can('deploy.install')||!wxFeatures.can('send')))return wxFeatures.deny();
-  show('deploiement');
-  const op=document.querySelector('[data-deploy-op=install]'),f=$('deploy-package');
-  if(op&&f&&!op.disabled){op.click();f.value='local-waptext-horaires';f.dispatchEvent(new Event('input',{bubbles:true}));f.scrollIntoView({block:'center'});notice('Vérifiez le dépôt, le paquet publié et les postes du lot avant de préparer la demande.')}
- };
+ $('hrsDeploy').onclick=()=>installPackage('local-waptext-horaires');
  preset(slot('07:00','09:00'));
 })();
 

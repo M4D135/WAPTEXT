@@ -140,7 +140,7 @@
  const values=new Map(),log=new Map();
  let op='hosts',generation=0,request=0,catalogRequest=0,active=null,latest='';
  let dataset=[],found=[],nameIndexes=[],names=[],page=1,timer,kind='';
- let inventory=null,headers=[],matches=[],hostRevision=null;
+ let inventory=null,headers=[],matches=[],hostRevision=null,subject='';
  const builder=window.wxQueryBuilder?.attach({head:controls.firstElementChild,controls,operations,choose,apply:applyFilter,
   display(chosen){
    const snap=window.wxSource.current();if(!snap||active&&!chosen)return;
@@ -273,7 +273,7 @@
  };
  function display(method,arg,data){
   const {columns,rows}=project(method,data);
-  reset();kind=method;
+  reset();kind=method;subject=arg;
   headers=columns;
   hostRevision=method==='hosts'?data.revision:null;
   if(method==='hosts'||!inventory&&method==='package'&&Array.isArray(data.hosts))loadInventory(data.hosts);
@@ -361,6 +361,15 @@
   total.textContent=(found.length===dataset.length?'':number(found.length)+' / ')+lines(dataset.length);
   setNames();matchRows();go(1);graphs?.filter(found)
  }
+ // Objet du clic droit. Un poste se retrouve par son UUID, ou par une correspondance unique du rapport.
+ function objectOf(cells){
+  if(kind==='catalog')return {on:'package',name:cells[0],version:cells[1]};
+  if(kind==='package')return {on:'installed',name:cells[1],version:cells[2],uuid:cells[4]};
+  if(kind==='host')return {on:'installed',name:cells[0],version:cells[1],uuid:subject};
+  if(kind==='hosts')return {on:'host',uuid:cells[8]};
+  const found=inventory&&window.wxMatch.report(inventory,headers,[cells]);
+  return found?.supported&&found.hosts.length===1&&!found.ambiguous?{on:'host',uuid:found.hosts[0].uuid}:null
+ }
  function go(n){
   const batch=Number(size.value),last=Math.max(1,Math.ceil(found.length/batch));
   page=Math.max(1,Math.min(last,Math.trunc(Number(n))||1));
@@ -379,6 +388,8 @@
     }
     tr.append(td)
    });
+   const object=objectOf(row.cells);
+   if(object)tr.dataset.object=JSON.stringify(object);
    fragment.append(tr)
   }
   body.replaceChildren(fragment);scroll.scrollTop=0;scroll.scrollLeft=0

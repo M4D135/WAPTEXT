@@ -262,7 +262,16 @@ impl Desk {
         }
         s.push_str(r#"<div class="ws-scroll"><table><thead><tr><th>Objet</th><th>Compte</th><th>État au relevé</th><th>Postes WAPT actuels</th></tr></thead><tbody>"#);
         for (i, row) in filtered.iter().skip(self.page * SIZE).take(SIZE) {
-            s.push_str("<tr><td>");
+            let kind = field(row, "kind");
+            let _ = write!(
+                s,
+                "<tr{}><td>",
+                crate::studio::target(&json!({
+                    "on": if kind == "group" { "group" } else { "account" }, "type": kind,
+                    "name": field(row, "name"), "login": field(row, "account"), "dn": field(row, "dn"),
+                    "copy": i.to_string(),
+                }))
+            );
             button(s, "deskItem", *i, field(row, "name"));
             let _ = write!(
                 s,

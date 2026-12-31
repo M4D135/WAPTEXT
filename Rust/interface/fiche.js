@@ -71,7 +71,7 @@
  function groups(){
   const q=lower(search.value),list=groupRows.filter(v=>lower(v).includes(q));
   groupCount.textContent='Groupes directs · '+count(list.length)+' / '+count(groupRows.length);
-  groupList.replaceChildren(...list.map(v=>el('div','',v)));groupList.hidden=!list.length;
+  groupList.replaceChildren(...list.map(v=>{const row=el('div','',v);row.dataset.object=JSON.stringify({on:'group',dn:v});return row}));groupList.hidden=!list.length;
   search.hidden=groupRows.length===0;
   part.textContent=!groupRows.length?'Aucun groupe renvoyé ou lecture non autorisée.':ad?.GroupsPartial?'Liste partielle. Vérifiez les droits et les groupes supplémentaires dans l’annuaire.':'Seules les appartenances directes renvoyées par l’annuaire sont affichées.'
  }
@@ -131,7 +131,9 @@
     links.push(run('Rechercher dans l’annuaire','tree',()=>studioView.link('prefillUser',current,login),'soft'));
     links.push(run('Voir les observations','fleet',()=>studioView.link('observed',current,login)))
    }else details.append(el('small','','Rattachement au domaine non établi.'));
-   observations.append(tile(account,details,links))
+   const block=tile(account,details,links);
+   if(login)block.dataset.object=JSON.stringify({on:'account',type:'user',name:account,login,seen:rows.length,find:['prefillUser',login]});
+   observations.append(block)
   }
  }
  window.addEventListener('wxAgentUsers',e=>{if(e.detail===host)users()});
