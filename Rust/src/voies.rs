@@ -15,7 +15,7 @@ pub(crate) enum Voie {
     /// Écriture, confirmation, session, compte, réglage ou boîte de fichiers.
     Exclusive,
 }
-/// Opérations de l’action `Api`.
+/// Opérations de l’action `Api`. « notes » relit le carnet de ce PC, sans interroger le serveur.
 pub(crate) const WAPT: &[&str] = &[
     "hosts",
     "catalog",
@@ -31,6 +31,7 @@ pub(crate) const WAPT: &[&str] = &[
     "server",
     "software",
     "updates",
+    "notes",
 ];
 /// Actions qui lisent un poste ou la fiche d’un ordinateur.
 pub(crate) const POSTE: &[&str] = &[

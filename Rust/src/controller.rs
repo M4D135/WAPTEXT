@@ -122,7 +122,8 @@ fn phase(action: &str) -> &'static str {
         "OpenCache" | "Cache" => "cache",
         "Inspect" => "inspector",
         "BuildWapt" | "SignWapt" | "UploadWapt" => "studio",
-        "CreateHours" | "ImportList" | "ExportFleet" | "ExportTable" | "SaveList" | "AtelierSave" => {
+        "CreateHours" | "ImportList" | "ExportFleet" | "ExportTable" | "SaveList" | "AtelierSave"
+        | "Notes" => {
             "files"
         }
         _ => "",
@@ -253,6 +254,7 @@ impl<'a> Controller<'a> {
         result["enterprise"] = crate::enterprise::active().info();
         result["api"] = json!(true);
         result["reportDirectory"] = json!(true);
+        result["notes"] = json!(true);
         result["connection"] = admin::init_info();
         result["engine"] = json!(concat!("Rust ", env!("CARGO_PKG_VERSION")));
         // Seule la vraie fenêtre lit les messages de l’icône. Un banc d’essai ne
@@ -322,6 +324,9 @@ impl<'a> Controller<'a> {
         if action == "Studio" && v["module"].as_str() != Some(string(&v["module"])) {
             return Err("Nom de module invalide.".into());
         }
+        if (action == "Notes" || action == "Api" && v["op"] == "notes") && self.off("Traiter") {
+            return Err("Fonction désactivée dans la configuration.".into());
+        }
         if matches!(action.as_str(), "Api" | "Admin") {
             if v["op"] == "TestServer" && self.off("serverTest") {
                 return Err("Fonction désactivée dans la configuration.".into());
@@ -376,6 +381,7 @@ impl<'a> Controller<'a> {
                 }
             }
             let unavailable = blocked("Annuaire")
+                || op == "noteOpen" && blocked("Traiter")
                 || crate::domenia::desk::blocked(op, blocked)
                 || matches!(op, "compareNested" | "explainGroup" | "nestedGroups")
                     && blocked("nestedGroups")
@@ -1044,6 +1050,7 @@ impl<'a> Controller<'a> {
             "SaveViews" if v.get("postes").is_some() && self.off("hostViews") => {
                 Err("Fonction désactivée dans la configuration.".into())
             }
+            "Notes" => crate::carnet::note(&self.session.identity()?, v),
             "SaveViews" => prefs::save_views(v),
             "SaveStyle"
                 if [("mask", "mask"), ("density", "comfort"), ("text", "comfort"), ("contrast", "comfort")]
@@ -1908,6 +1915,59 @@ mod tests {
             let off = r["error"] == "Fonction désactivée dans la configuration.";
             assert_eq!((&r["ok"], off), (&json!(false), refused), "{r}");
         }
+    }
+
+    /// Notes et rappels : le propriétaire vient de la session, la fonction se coupe ici aussi.
+    #[cfg(not(windows))]
+    #[test]
+    fn les_notes_suivent_la_session_et_les_fonctions_actives() {
+        if crate::master::dossier_portable(
+            "controller::tests::les_notes_suivent_la_session_et_les_fonctions_actives",
+            r#"{"format":"WAPTEXT-Master-2"}"#,
+        )
+        .is_none()
+        {
+            return;
+        }
+        let server = "https://alpha.exemple.invalid";
+        crate::profile::save(server, "").unwrap();
+        let mut host = Controller::new(Path::new("."), Launch::default());
+        assert_eq!(demande(&mut host, json!({"action":"Init"}))["data"]["notes"], true);
+        let read = json!({"action":"Api","op":"notes"});
+        let row = json!({"kind":"host","id":"00000000-0000-4000-8000-000000000001","name":"PC-LAB-0001",
+            "label":"pret","text":"Prêté à l’accueil","reminder":"2030-01-02"});
+        let set = json!({"action":"Notes","op":"set","revision":0,"row":row,"server":"autre","user":"autre"});
+        // Sans session, rien ne s’ouvre et rien ne s’écrit.
+        for v in [&read, &set] {
+            assert_eq!(demande(&mut host, v.clone())["ok"], false);
+        }
+        host.session = admin::Session::opened(server, "pilote");
+        host.disabled = json!(["Traiter"]);
+        for v in [
+            &read,
+            &set,
+            &json!({"action":"Studio","module":"Annuaire","form":{"op":"noteOpen","key":"computer:x"}}),
+        ] {
+            let r = demande(&mut host, v.clone());
+            assert_eq!(r["error"], "Fonction désactivée dans la configuration.", "{r}");
+            assert_ne!(r["closed"], true, "{r}");
+        }
+        host.disabled = json!([]);
+        // La lecture seule protège le parc. Une note reste sur ce PC.
+        host.read_only = true;
+        let kept = demande(&mut host, set.clone());
+        assert_eq!(kept["data"]["revision"], 1, "{kept}");
+        assert_eq!(demande(&mut host, read.clone())["data"]["rows"], kept["data"]["rows"]);
+        let late = demande(&mut host, set);
+        assert!(string(&late["error"]).contains("autre fenêtre"), "{late}");
+        assert_eq!(host.session.revision, 3, "Un refus du carnet ne ferme pas la session.");
+        for op in ["", "import", "erase"] {
+            let r = demande(&mut host, json!({"action":"Notes","op":op,"revision":1}));
+            assert_eq!(r["ok"], false, "{r}");
+        }
+        // Un autre compte ouvre une autre liste, vide.
+        host.session = admin::Session::opened(server, "second");
+        assert_eq!(demande(&mut host, read)["data"], json!({"revision":0,"rows":[]}));
     }
 
     #[cfg(not(windows))]

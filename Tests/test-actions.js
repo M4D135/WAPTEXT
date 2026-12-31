@@ -149,7 +149,7 @@ function bridge({local,remote,count}){
   await dispatch(cmd('inventory'),'Api',remote,{op:'inventory',arg:'UUID-1'});
   assert(await page.isVisible('#Inventaire'));assert(await page.isVisible('#inventoryWapt'));
   assert.equal(await page.textContent('#inventory'),'Dernier relevé WAPT · UUID-1');
-  assert.match(await page.textContent('#ivMetrics'),/Hors ligne/);
+  assert.match(await page.textContent('#hostFacts'),/Hors ligne/);
   assert.equal(await page.inputValue('#target'),remote);
   assert.deepEqual(await page.evaluate(()=>wxAdmin.targets().map(h=>h.uuid)),['UUID-0']);
   await go('Postes');
@@ -173,11 +173,11 @@ function bridge({local,remote,count}){
   await page.fill('#hostSearch','absent-du-relevé');assert.match(await page.textContent('#pkgRows'),/Aucun résultat/);
   await page.fill('#hostSearch','editeur');assert.equal(await page.locator('#pkgRows strong').count(),1,'Recherche de logiciel sans accent');
   await page.evaluate(()=>window.badApps=true);
-  await click('#hostSoftware');await ready();
+  await click('#fcListRead');await ready();
   assert(await page.isHidden('#hostApps'));assert.equal(await page.locator('#pkgRows strong').count(),0);
   assert.match(await page.textContent('#status'),/Inventaire logiciel illisible/);
   await page.evaluate(()=>window.badApps=false);
-  await click('#hostSoftware');await ready();
+  await click('#fcListRead');await ready();
   assert.equal(await page.locator('#pkgRows strong').count(),2);
   await go('Parc');await click('#wxTheme');await click('[data-theme-choice=dark]');
   await page.waitForFunction(()=>document.documentElement.dataset.theme==='dark');await shot('Sombre');

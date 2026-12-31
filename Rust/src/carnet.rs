@@ -132,6 +132,31 @@ fn held() -> std::sync::MutexGuard<'static, ()> {
     LOCK.lock().unwrap_or_else(|e| e.into_inner())
 }
 
+/// Un carnet par serveur et par compte WAPT. Celui d’un autre compte ne s’ouvre pas.
+fn owner(identity: &Value) -> Res<String> {
+    let [server, user] = ["server", "user"].map(|k| identity[k].as_str().unwrap_or("").trim());
+    if server.is_empty() || user.is_empty() {
+        return Err("Connectez-vous au serveur WAPT.".into());
+    }
+    Ok(format!("{server}\n{user}"))
+}
+fn today() -> String {
+    let now = time::OffsetDateTime::now_local().unwrap_or_else(|_| time::OffsetDateTime::now_utc());
+    format!("{:04}-{:02}-{:02}", now.year(), now.month() as u8, now.day())
+}
+/// Notes, étiquettes et rappels du compte connecté.
+pub(crate) fn notes(identity: &Value) -> Res<Value> {
+    let owner = owner(identity)?;
+    let _held = held();
+    let (revision, rows) = load(Book::Notes, &owner)?;
+    Ok(json!({"revision":revision,"rows":rows}))
+}
+/// Écrire ou retirer une note. La page ne choisit ni le registre, ni le propriétaire, ni la date.
+pub(crate) fn note(identity: &Value, v: &Value) -> Res<Value> {
+    let asked = json!({"book":"notes","revision":v["revision"],"op":v["op"],"row":v["row"]});
+    change(&owner(identity)?, &asked, &today())
+}
+
 /// Rien de gardé : une liste vide et la révision 0. Un fichier illisible est une erreur, jamais une liste vide.
 pub(crate) fn open(owner: &str) -> Res<Value> {
     let _held = held();
@@ -372,6 +397,24 @@ mod tests {
         let gone = change("a", &json!({"book":"notes","revision":3,"op":"remove","row":{"kind":"host","id":ID}}), DAY).unwrap();
         assert_eq!((gone["revision"].clone(), gone["rows"][0]["kind"].clone(), gone["rows"].as_array().unwrap().len()), (json!(4), json!("user"), 1));
         assert_eq!(open("autre").unwrap()["notes"]["revision"], 0);
+    }
+    #[test]
+    fn chaque_compte_a_son_carnet() {
+        let who = |server: &str, user: &str| json!({"server":server,"user":user});
+        let (one, two) = (who("https://wapt.exemple.invalid", "premier"), who("https://wapt.exemple.invalid", "second"));
+        let asked = json!({"action":"Notes","book":"warranties","op":"set","revision":0,"row":note(json!({}))});
+        let kept = super::note(&one, &asked).unwrap();
+        // Le registre et la date viennent d’ici, pas de la page.
+        assert_eq!((kept["revision"].clone(), kept["rows"][0]["created"].clone()), (json!(1), json!(today())));
+        assert_eq!(notes(&one).unwrap(), kept);
+        assert_eq!(open("https://wapt.exemple.invalid\npremier").unwrap()["warranties"]["revision"], 0);
+        for other in [two, who("https://autre.exemple.invalid", "premier")] {
+            assert_eq!(notes(&other).unwrap(), json!({"revision":0,"rows":[]}));
+        }
+        for nobody in [who("", "premier"), who("https://wapt.exemple.invalid", ""), json!({}), json!(null)] {
+            assert!(notes(&nobody).unwrap_err().contains("Connectez-vous"));
+            assert!(super::note(&nobody, &asked).unwrap_err().contains("Connectez-vous"));
+        }
     }
     #[test]
     fn une_revision_perimee_n_ecrit_rien() {

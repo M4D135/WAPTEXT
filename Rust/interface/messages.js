@@ -48,13 +48,14 @@
   inventory:'Lecture de l’inventaire non terminée',tracking:'Lecture du suivi non terminée',tasks:'Lecture de la file non terminée',
   reports:'Lecture des rapports non terminée',report:'Lecture du rapport non terminée',equipment:'Lecture du matériel non terminée',
   agentUsers:'Lecture des utilisateurs non terminée',server:'Lecture du serveur non terminée',
-  software:'Lecture des logiciels non terminée',updates:'Lecture des mises à jour non terminée'
+  software:'Lecture des logiciels non terminée',updates:'Lecture des mises à jour non terminée',notes:'Lecture des notes non terminée'
  };
  const saves={
   SaveAccount:'Enregistrement du profil non terminé',SaveViews:'Enregistrement des vues non terminé',SavePins:'Enregistrement des widgets non terminé',
   ConsoleHistory:'Historique de la console non enregistré',
   SaveSupervision:'Enregistrement du tableau non terminé',SetupTLS:'Enregistrement de la connexion non terminé',
-  ExportPresentation:'Export de la présentation non terminé',ExportFleet:'Export du bilan non terminé',ExportTable:'Export du tableau non terminé',LocalKeep:'Réglage de la conservation non terminé',CreateHours:'Création du paquet non terminée'
+  ExportPresentation:'Export de la présentation non terminé',ExportFleet:'Export du bilan non terminé',ExportTable:'Export du tableau non terminé',LocalKeep:'Réglage de la conservation non terminé',CreateHours:'Création du paquet non terminée',
+  Notes:'Enregistrement de la note non terminé'
  };
  // Actes locaux ou outils externes. Ni lecture ni écriture suivie.
  const others={
@@ -283,9 +284,8 @@
   ['#move','Vérifiez d’abord la destination.'],
   ['#rename','Vérifiez d’abord la disponibilité du nom.'],
   ['#hostCopy,#eqResults button','Aucun résultat à copier.'],
-  ['#fcParcours button:not(#fcPrepare)',()=>pc()?REMOTE:HOST],
-  ['#fcPrepare,#fcComputer,#fcRead',()=>!pc()?HOST:window.wxSource.isLocal()?REMOTE:RECORD],
-  ['#fcCopy,#fcWithName',()=>pc()?RECORD:HOST],
+  ['#hostAct',HOST],['#fcTicket',()=>pc()?RECORD:HOST],
+  ['#fcComputer,#fcRead,#fcCompareRead,#tkReadCard',()=>!pc()?HOST:window.wxSource.isLocal()?REMOTE:RECORD],
   ['#fcAgentUsers',()=>text('fcUserInfo')],
   ['#inventoryWapt',()=>text('ivNotice')||(pc()?RECORD:HOST)],
   ['#ivActivityRead',()=>clean($('ivActivity').querySelector('p')?.textContent)],

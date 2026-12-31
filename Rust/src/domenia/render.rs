@@ -1040,6 +1040,22 @@ impl State {
         }
         out.push_str("</dl>");
         warn(out, field(row, "localWarning"));
+        // La page y ajoute la note gardée sur ce PC, si elle existe. Un ordinateur reconnu sans
+        // ambiguïté dans WAPT partage la note de sa fiche de poste.
+        if matches!(field(row, "kind"), "user" | "computer") {
+            let mut noted = (field(row, "kind"), field(row, "id"));
+            if noted.0 == "computer" {
+                if let [i] = index.link(row).indices[..] {
+                    noted = ("host", field(&index.hosts[i], "uuid"));
+                }
+            }
+            let _ = write!(
+                out,
+                r#"<div class="actions"><button class="outline" data-view="Traiter" data-key="{}:{}">Note et rappel…</button></div>"#,
+                noted.0,
+                e(noted.1)
+            );
+        }
         if detail {
             access::field_rights(out, row);
         }

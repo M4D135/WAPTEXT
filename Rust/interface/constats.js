@@ -23,9 +23,32 @@
  }
  const system=drives=>(Array.isArray(drives)?drives:[]).find(d=>d?.system===true)||(Array.isArray(drives)?drives:[]).find(d=>/^c:?$/i.test(clean(d?.name)))||null;
 
- function list({host,card=null,extended=null,updates=null,reference='',now=Date.now()}){
-  const h=host||{},wapt='Relevé WAPT',wide='Relevé étendu',ad='Active Directory',wu='Windows Update';
+ // Correctifs lus pour un poste, comptés par état. Un code non reconnu reste inconnu, jamais installé.
+ // WAPT ne dit pas si un redémarrage est attendu : la réponse reste vide.
+ const patches={installed:['installee','installe','installed','ok','1','true'],pending:['non installee','not installed','missing','pending','available','downloaded','en attente','absente','to-install','running','installing'],
+  error:lists.bad,discarded:['discarded','refused','forbidden','hidden','ecartee']};
+ const patch=v=>{const s=fold(v).replace(/_/g,'-');return Object.keys(patches).find(k=>patches[k].includes(s))||'unknown'};
+ function updates(rows){
+  const got={pending:0,installed:0,unknown:0,error:0,discarded:0,reboot:null};
+  for(const row of rows)got[patch(row?.status)]++;
+  return got
+ }
+
+ // L’annuaire donne l’emplacement du compte. Seule l’unité qui le contient se compare.
+ const parent=v=>clean(v).replace(/^cn=(?:\\.|[^,\\])*,\s*(?=(ou|cn|dc)=)/i,'');
+ // La virgule échappée d’un nom d’unité n’est pas un séparateur : l’échappement est gardé.
+ const unit=v=>fold(v).replace(/\s*(?<!\\),\s*/g,',');
+ // Un chemin sans domaine d’un côté ne prouve pas deux emplacements différents.
+ const rooted=v=>/(^|,)\s*dc=/i.test(clean(v));
+ // true, false, ou null quand on ne peut pas conclure.
+ const sameUnit=(a,b)=>!clean(a)||!clean(b)?null:unit(a)===unit(b)||(rooted(a)&&rooted(b)?false:null);
+
+ // failing : paquets en erreur, si leur liste a été lue. reference : version d’agent la plus répandue.
+ function list({host,card=null,extended=null,updates=null,failing=null,reference='',now=Date.now()}){
+  const h=host||{},wapt='Relevé WAPT',wide='Inventaire de l’agent',ad='Active Directory',wu='Windows Update';
   const contact=time(h.contact),inventory=time(h.inventory),seen=contact===null?null:now-contact;
+  // Au-delà de dix minutes d’avance, l’horloge du poste est en cause.
+  const ahead=t=>t-now>10*60000;
   const online=h.reachable===true||['joignable','ok','true','online','connected'].includes(fold(h.reachable));
   const offline=h.reachable===false||['hors ligne','injoignable','false','offline','disconnected','unreachable'].includes(fold(h.reachable));
   const checks=[],go=(label,view)=>({label,view});
@@ -36,7 +59,8 @@
   else add('identity','Identité','ok','UUID unique',wapt);
 
   const state=status(h.status),queue=go('Ouvrir la file','tracking');
-  if(state==='bad')add('status','État WAPT','bad','Erreur',wapt,contact,queue);
+  const names=(failing||[]).filter(clean),some=names.slice(0,3).join(', ')+(names.length>3?' et '+several(names.length-3,'autre'):'');
+  if(state==='bad'||names.length)add('status','État WAPT','bad',names.length?'Erreur sur '+some:'Erreur',wapt,contact,queue);
   else if(state==='warn')add('status','État WAPT','warn','Avertissement',wapt,contact,queue);
   else if(state==='late')add('status','État WAPT','warn','À mettre à jour',wapt,contact,queue);
   else if(state==='busy')add('status','État WAPT','info','En cours ou en attente',wapt,contact,queue);
@@ -45,57 +69,65 @@
 
   const ping=go('Vérifier la connexion','Ping');
   if(contact===null)add('contact','Dernier contact','unknown','Inconnu',wapt,null,ping);
-  else if(seen<-10*60000)add('contact','Dernier contact','warn','Date dans le futur',wapt,contact,ping);
+  else if(ahead(contact))add('contact','Dernier contact','warn','Date dans le futur',wapt,contact,ping);
   else add('contact','Dernier contact',seen<=DAY?'ok':seen<=30*DAY?'info':seen<=90*DAY?'warn':'bad',when(now,contact),wapt,contact,seen<=DAY?null:ping);
   // Hors ligne n’est pas une anomalie : un portable éteint l’est aussi.
   add('reachable','Connexion',online?'ok':offline?'info':'unknown',online?'Joignable':offline?'Hors ligne':'Inconnue',wapt,contact,online?null:ping,false);
 
-  const audit=status(h.audit),look=go('Ouvrir l’inventaire','Inventaire');
-  if(audit==='bad')add('audit','Audit','bad','Erreur',wapt,null,look);
-  else if(audit==='warn'||audit==='late')add('audit','Audit','warn','Avertissement',wapt,null,look);
+  const audit=status(h.audit),look=go('Ouvrir l’inventaire','Inventaire'),packs=go('Voir les paquets','packages');
+  if(audit==='bad')add('audit','Audit','bad','Erreur',wapt,null,packs);
+  else if(audit==='warn'||audit==='late')add('audit','Audit','warn','Avertissement',wapt,null,packs);
   else if(audit==='ok')add('audit','Audit','ok','Conforme',wapt);
-  else add('audit','Audit','unknown',clean(h.audit)?'Code non reconnu : '+clean(h.audit):'Aucun audit reçu',wapt,null,look,false);
+  else add('audit','Audit','unknown',clean(h.audit)?'Code non reconnu : '+clean(h.audit):'Aucun audit reçu',wapt,null,packs,false);
 
   if(inventory===null)add('inventory','Inventaire','unknown','Jamais reçu',wapt,null,look);
   else if(seen!==null&&seen<=DAY&&now-inventory>DAY)add('inventory','Inventaire','warn','Contact récent, inventaire '+when(now,inventory).replace('il y a ','vieux de '),wapt,inventory,look);
   else add('inventory','Inventaire','ok',when(now,inventory),wapt,inventory);
 
   const cmp=order(h.version,reference);
-  if(cmp===null)add('agent','Agent WAPT','unknown',clean(h.version)||'Version inconnue',wapt,null,null,!clean(h.version));
-  else if(cmp<0)add('agent','Agent WAPT','warn',clean(h.version)+', la référence est '+clean(reference),wapt,null,go('Client WAPT','ClientWapt'));
+  if(cmp===null)add('agent','Agent WAPT','unknown',clean(h.version)||'Version inconnue',wapt,null,null,!clean(h.version)||!!clean(reference));
+  else if(cmp<0)add('agent','Agent WAPT','warn',clean(h.version)+', la version la plus répandue est '+clean(reference),wapt,null,go('Client WAPT','ClientWapt'));
   else add('agent','Agent WAPT','ok',clean(h.version),wapt);
 
-  const measured=time(extended?.measured),disk=system(extended?.drives);
-  if(!disk||!(disk.size>0)||typeof disk.free!=='number')add('disk','Disque système','unknown',extended?'Non mesuré':'Relevé étendu non demandé',wide,measured,null,false);
+  const measured=time(extended?.measured),disk=system(extended?.drives),fetch=extended?null:go('Lire l’inventaire','Inventaire');
+  if(!disk||!(disk.size>0)||typeof disk.free!=='number')add('disk','Disque système','unknown',extended?'Non mesuré':'Inventaire non lu',wide,measured,fetch,false);
   else{
    const share=100*disk.free/disk.size,free=disk.free/GIB;
    add('disk','Disque système',share<3||free<2?'bad':share<10||free<10?'warn':'ok',number(free)+' Gio libres sur '+number(disk.size/GIB)+' ('+number(share)+' %)',wide,measured,share<10||free<10?look:null)
   }
   const boot=time(extended?.boot),restart=go('Préparer un redémarrage','Reboot');
   if(updates?.reboot===true)add('boot','Redémarrage','warn','Attendu par Windows Update',wu,boot,restart);
-  else if(boot===null)add('boot','Redémarrage','unknown',extended?'Date inconnue':'Relevé étendu non demandé',wide,measured,null,false);
+  else if(boot===null)add('boot','Redémarrage','unknown',extended?'Date inconnue':'Inventaire non lu',wide,measured,fetch,false);
+  else if(ahead(boot))add('boot','Redémarrage','warn','Date dans le futur',wide,boot,look);
   else add('boot','Redémarrage',now-boot>30*DAY?'warn':'ok','Dernier démarrage '+when(now,boot),wide,boot,now-boot>30*DAY?restart:null);
 
-  if(updates&&Number.isFinite(updates.pending))add('updates','Correctifs Windows',updates.pending>0?'warn':'ok',updates.pending>0?several(updates.pending,'correctif')+' en attente':'Aucun en attente',wu,null,updates.pending>0?look:null);
+  if(updates&&Number.isFinite(updates.pending)){
+   // Un correctif au code inconnu empêche de dire qu’il n’en reste aucun.
+   const failed=updates.error||0,odd=updates.unknown||0,more=[failed&&failed+' en erreur',odd&&several(odd,'état')+(odd<2?' inconnu':' inconnus')].filter(Boolean);
+   add('updates','Correctifs Windows',failed||updates.pending>0?'warn':odd?'unknown':'ok',[updates.pending>0?several(updates.pending,'correctif')+' en attente':failed||odd?'':'Aucun en attente',...more].filter(Boolean).join(', '),wu,time(updates.at),failed||odd||updates.pending>0?go('Ouvrir Windows Update','updates'):null,false)
+  }else add('updates','Correctifs Windows','unknown','Non lus',wu,null,go('Lire Windows Update','updates'),false);
 
   const compare=[];
-  if(card){
+  if(!card)add('directory','Compte ordinateur','unknown','Non lu',ad,null,go('Ouvrir l’onglet Annuaire','Annuaire'),false);
+  else{
    const read=time(card.at),open=go('Ouvrir la fiche','Annuaire');
    if(card.Enabled===false)add('directory','Compte ordinateur',online||seen!==null&&seen<7*DAY?'bad':'info','Désactivé dans l’annuaire'+(online?' alors que le poste répond':''),ad,read,open);
    else if(card.Enabled===true)add('directory','Compte ordinateur','ok','Actif dans l’annuaire',ad,read);
    else add('directory','Compte ordinateur','unknown','État non lu',ad,read,open,false);
-   const row=(key,title,a,b,norm)=>compare.push({key,title,wapt:clean(a)||'–',ad:clean(b)||'–',same:clean(a)&&clean(b)?norm(a)===norm(b):null});
+   const row=(key,title,a,b,same)=>compare.push({key,title,wapt:clean(a)||'–',ad:clean(b)||'–',same:clean(a)&&clean(b)?same(a,b):null}),by=norm=>(a,b)=>norm(a)===norm(b);
    const short=v=>fold(v).split('.')[0].replace(/\$$/,'');
-   // La virgule échappée d’un nom d’unité n’est pas un séparateur : l’échappement est gardé.
-   const unit=v=>fold(v).replace(/\s*(?<!\\),\s*/g,',').replace(/^cn=(?:\\.|[^,\\])*,(?=(ou|cn|dc)=)/,'');
    const os=v=>fold(v).replace(/^microsoft /,'').replace(/\bprofessionnel\b|\bprofessional\b/,'pro').replace(/\bentreprise\b/,'enterprise').replace(/\bfamille\b/,'home');
-   row('name','Nom',h.name||h.fqdn,card.Name||card.DNS,short);
-   row('unit','Unité',h.ou,card.DN,unit);
-   row('system','Système',h.os,card.OS,os)
+   row('name','Nom',h.name||h.fqdn,card.Name||card.DNS,by(short));
+   row('unit','Unité',parent(h.ou),parent(card.DN),sameUnit);
+   row('system','Système',h.os,card.OS,by(os));
+   // Un compte désactivé contredit un poste qui répond encore. Un compte actif ne prouve rien d’un poste muet.
+   compare.push({key:'active',title:'Activation',wapt:contact===null?'–':'Contact '+when(now,contact),ad:card.Enabled===true?'Actif':card.Enabled===false?'Désactivé':'–',
+    same:contact===null||typeof card.Enabled!=='boolean'?null:card.Enabled?seen<=30*DAY||null:seen<7*DAY?false:null});
+   compare.push({key:'changed',title:'Modification',wapt:h.inventory??'',ad:card.Changed??'',same:null,type:'date'})
   }
   const rank={bad:0,warn:1,unknown:2};
   const findings=checks.filter(c=>c.state in rank&&(c.state!=='unknown'||c.needed)).map((c,i)=>[c,i]).sort((a,b)=>rank[a[0].state]-rank[b[0].state]||a[1]-b[1]).map(([c])=>c);
   return {findings,checks,compare}
  }
- window.wxConstats=Object.freeze({list,order,system})
+ window.wxConstats=Object.freeze({list,order,system,patch,updates,parent,sameUnit})
 })();

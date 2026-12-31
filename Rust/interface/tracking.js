@@ -1,6 +1,7 @@
 ;(()=>{
  'use strict';
- // Une seule cible interrogée à la fois, uniquement tant que le suivi est visible.
+ // Une seule cible interrogée à la fois, uniquement tant que le suivi est visible. La même vue sert
+ // l’onglet de la fiche, pour un poste, et la fenêtre, pour un paquet ou plusieurs postes.
  const text=v=>String(v??'').trim(),key=v=>text(v).toLowerCase();
  const node=(tag,id,cls='',value='')=>{const n=el(tag,cls,value);n.id='track'+id;return n};
  const box=(cls,...children)=>{const n=el('div',cls);n.append(...children);return n};
@@ -31,31 +32,35 @@
  },'link');
  const signed=node('input','Signed');signed.type='checkbox';
  const approval=el('label','check');approval.append(signed,el('span','','Signer les lectures de file avec mon client WAPT pour ce suivi'));
- const body=box('dialog-content stack',box('between',title,close),
+ const heading=box('between',title,close);
+ const body=box('dialog-content stack tr-body',heading,
   box('between',target,box('actions',schedule,pause,refresh)),identity,approval,
   box('between',el('h3','','File de l’agent'),repair),stamp,tasks,hint,
   box('between',el('h3','','Journaux d’installation et d’audit'),box('actions',filter,audit)),summary,message,logs,changes);
  panel.append(body);document.body.append(panel);
+ let docked=null;
+ const shown=()=>docked?body.isConnected&&!docked.hidden&&page==='Accueil':panel.open;
  document.head.append(el('style','',[
  '#trackDialog{width:min(920px,calc(100vw - 20px));max-height:calc(100vh - 26px);overflow:auto;overscroll-behavior:contain;border-radius:20px}',
  '#trackDialog .dialog-content{padding:18px 22px;gap:12px;overflow-wrap:anywhere}',
- '#trackDialog :is(.between,.actions){gap:8px;flex-wrap:wrap}#trackDialog :is(select,input){width:auto;min-width:0;max-width:100%;font-size:13px;padding:8px 11px}#trackTarget{flex:1;min-width:min(260px,100%)!important}',
- '#trackDialog :is(h2,h3,p){margin:0}#trackDialog h2{font-size:21px}#trackDialog h3{font-size:16px}',
- '#trackDialog .tr-logs,#trackDialog .tr-tasks{max-height:32vh;overflow:auto;scrollbar-width:thin}#trackDialog .tr-tasks{max-height:29vh}',
- '#trackDialog summary{cursor:pointer;font-size:13px;font-weight:600;line-height:1.55}#trackDialog details+details{border-top:1px solid var(--line)}#trackDialog details{padding:8px 4px}',
- '#trackDialog .tr-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}#trackDialog .tr-row small{margin-left:auto}',
- '#trackDialog .tr-pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:12px;padding-top:7px}#trackDialog .tr-pair>div{min-width:0}#trackDialog .tr-pair b{font-size:12px;color:var(--secondary)}',
- '#trackDialog pre{padding:12px;background:var(--wx-soft);border-radius:8px;color:var(--ink);font:13px/1.6 Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;max-height:23vh;overflow:auto}',
- '#trackDialog progress{accent-color:var(--blue);flex:1;min-width:76px;max-width:170px;height:12px}#trackDialog .tr-note{color:var(--wx-warn,#975200)}',
- '#trackDialog .tr-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(115px,1fr));gap:5px}#trackDialog .rp-tile{background:var(--wx-soft);padding:9px;border-radius:9px}#trackDialog .rp-tile strong{display:block;font-size:13px}',
- '#trackDialog :is(.tr-tasks,.tr-logs,#trackStamp,#trackMessage,p,small):empty{display:none}#trackTimeline{font:12px/1.6 Consolas,monospace;white-space:pre-wrap;max-height:160px;overflow:auto;user-select:text}',
+ '.tr-body :is(.between,.actions){gap:8px;flex-wrap:wrap}.tr-body :is(select,input){width:auto;min-width:0;max-width:100%;font-size:13px;padding:8px 11px}#trackTarget{flex:1;min-width:min(260px,100%)!important}',
+ '.tr-body :is(h2,h3,p){margin:0}.tr-body h2{font-size:21px}.tr-body h3{font-size:16px}',
+ '.tr-body .tr-logs,.tr-body .tr-tasks{max-height:32vh;overflow:auto;scrollbar-width:thin}.tr-body .tr-tasks{max-height:29vh}',
+ '.tr-body summary{cursor:pointer;font-size:13px;font-weight:600;line-height:1.55}.tr-body details+details{border-top:1px solid var(--line)}.tr-body details{padding:8px 4px}',
+ '.tr-body .tr-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.tr-body .tr-row small{margin-left:auto}',
+ '.tr-body .tr-pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:12px;padding-top:7px}.tr-body .tr-pair>div{min-width:0}.tr-body .tr-pair b{font-size:12px;color:var(--secondary)}',
+ '.tr-body pre{padding:12px;background:var(--wx-soft);border-radius:8px;color:var(--ink);font:13px/1.6 Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;max-height:23vh;overflow:auto}',
+ '.tr-body progress{accent-color:var(--blue);flex:1;min-width:76px;max-width:170px;height:12px}.tr-body .tr-note{color:var(--wx-warn,#975200)}',
+ '.tr-body .tr-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(115px,1fr));gap:5px}.tr-body .rp-tile{background:var(--wx-soft);padding:9px;border-radius:9px}.tr-body .rp-tile strong{display:block;font-size:13px}',
+ '.tr-body :is(.tr-tasks,.tr-logs,#trackStamp,#trackMessage,p,small):empty{display:none}#trackTimeline{font:12px/1.6 Consolas,monospace;white-space:pre-wrap;max-height:160px;overflow:auto;user-select:text}',
  '#pkgRows button.wx-package-log{display:inline-flex;font-size:12px;min-height:24px;padding:2px 6px;margin-left:6px}',
- '@media(max-width:600px){#trackDialog .dialog-content{padding:12px;gap:8px}#trackDialog button{font-size:12px;padding:7px 9px}#trackDialog .actions{gap:4px}}'
+ '@media(max-width:600px){#trackDialog .dialog-content{padding:12px;gap:8px}.tr-body button{font-size:12px;padding:7px 9px}.tr-body .actions{gap:4px}}',
+ '#fcFile .tr-body{padding:0;gap:12px;overflow-wrap:anywhere}'
  ].join('\n')));
  let state=null,timer;
  const current=()=>state?.items[target.selectedIndex];
  function valid(s){
-  if(!s||s!==state||!panel.open)return false;
+  if(!s||s!==state||!shown())return false;
   const snap=wxSource.current();
   if(snap!==s.snapshot||snap?.revision!==s.revision||snap?.server!==s.server||snap?.user!==s.user){clear();return false}
   return true
@@ -68,6 +73,13 @@
  }
  function clear(){
   reset();signed.checked=false;state=null;target.replaceChildren();if(panel.open)panel.close()
+ }
+ // Le suivi d’un poste s’affiche dans la fiche. Sans conteneur, il s’arrête et la fenêtre reprend sa vue.
+ function dock(container,host){
+  if(docked&&container&&state?.items[0].host===host&&valid(state))return true;
+  if(docked){clear();docked=null;panel.append(body);heading.hidden=target.hidden=false}
+  if(!container||!host||panel.open||window.wxFeatures?.can('tracking')===false||!follow([{uuid:host.uuid,name:host.name}]))return false;
+  docked=container;container.replaceChildren(body);heading.hidden=target.hidden=true;choose();return true
  }
  panel.oncancel=e=>{e.preventDefault();clear()};
  panel.onclose=()=>{if(!panel.open)clear()};
@@ -244,11 +256,16 @@
  function choose(){
   reset();const {host,pkg}=current();
   identity.textContent=[host.fqdn||host.name,'UUID '+host.uuid,pkg].filter(Boolean).join(' · ');
-  filter.value=pkg;panel.scrollTop=0;read(true)
+  filter.value=pkg;if(!docked)panel.scrollTop=0;read(true)
  }
  function open(entries){
   if(window.wxFeatures?.can('tracking')===false)return window.wxFeatures.deny();
   if(locked()||panel.open||document.querySelector('dialog[open]'))return false;
+  dock(null);
+  if(!follow(entries))return false;
+  panel.showModal();choose();close.focus({preventScroll:true});return true
+ }
+ function follow(entries){
   const snapshot=wxSource.current(),ids=new Map();
   for(const h of snapshot?.hosts||[]){const id=key(h.uuid);if(id)ids.set(id,ids.has(id)?null:h)}
   const items=[];
@@ -263,12 +280,12 @@
   state={snapshot,revision:snapshot.revision,server:snapshot.server,user:snapshot.user,items,paused:false};
   for(const [i,{host,pkg}] of items.entries())target.add(new Option((i+1)+' / '+items.length+' · '+(host.name||host.fqdn||host.uuid)+(pkg?' · '+pkg:''),i));
   pause.lastElementChild.textContent='Pause';pause.setAttribute('aria-pressed','false');
-  panel.showModal();choose();close.focus({preventScroll:true});return true
+  return true
  }
  signed.onchange=()=>read(true);target.onchange=choose;schedule.onchange=next;audit.onchange=filter.oninput=()=>{if(state)renderLogs(state)};
  document.addEventListener('visibilitychange',next);
- window.wxTracking={open};
- for(const [id,anchor] of [['Host',$('hostPackages')],['Logs',$('openLogs')],['Service',document.querySelector('[data-job="Service"]')]]){
+ window.wxTracking={open,dock,docked:()=>!!docked};
+ for(const [id,anchor] of [['Logs',$('openLogs')],['Service',document.querySelector('[data-job="Service"]')]]){
   const b=cmd('From'+id,'File et journaux','logs',()=>open(wxSource.findHost().length===1?wxSource.findHost():[]),'outline');
   b.dataset.pc='';anchor?.after(b)
  }

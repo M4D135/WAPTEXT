@@ -7,13 +7,14 @@
  const theme=el('style','',[
  '#wxMenu{position:fixed;z-index:21000;min-width:0;width:min(298px,calc(100vw - 16px));max-height:calc(100vh - 16px);overflow:auto;overscroll-behavior:contain;border-radius:15px;background:var(--wx-raised,var(--surface,#fff));color:var(--ink);border:1px solid var(--line);box-shadow:0 12px 45px #0f24463b,0 1px 5px #142b5621;padding:6px}',
  '#wxMenu button{border:0;box-shadow:none;padding:7px 10px;width:100%;text-align:left;justify-content:start;min-height:31px;background:none;color:var(--ink);font-size:12.5px;font-weight:500;gap:11px;border-radius:7px}#wxMenu button svg{color:var(--wx-accent,var(--blue));width:16px;height:16px}',
+ '#wxMenu.cx-wide{width:min(860px,calc(100vw - 16px));columns:3 230px;column-gap:8px;padding:8px}#wxMenu .cx-block{break-inside:avoid;padding-bottom:5px}#wxMenu.cx-wide .cx-group{border-top:0;margin-top:0}',
  '#wxMenu button:is(:hover,:focus-visible){background:var(--wx-hover,#eef4ff);color:var(--wx-accent,var(--blue))}#wxMenu .cx-head{padding:9px 10px;background:var(--wx-soft,#f1f5fe);border-radius:10px;font-size:13px;font-weight:700;overflow-wrap:anywhere;margin-bottom:4px}#wxMenu .cx-group{font-size:10px;color:var(--secondary);text-transform:uppercase;letter-spacing:.06em;font-weight:700;padding:8px 10px 4px;margin-top:3px;border-top:1px solid var(--line)}',
  '#wxMenu .cx-sub{display:block;font-size:11.5px;font-weight:500;line-height:1.45;color:var(--secondary);margin-top:3px}[data-object].cx-active:not(tr){outline:2px solid var(--wx-accent,#2767ed);outline-offset:-2px;border-radius:8px}',
  '.cx-item.cx-active{background:var(--wx-hover,#ecf3ff)}.cx-item:focus-visible{outline:2px solid var(--wx-accent,#2767ed);outline-offset:-2px}#wxMenu .cx-none{margin:0;padding:9px 11px;color:var(--secondary);font-size:12.5px}body tr.cx-active>td{background:var(--wx-hover,#ecf3ff)!important}tr.cx-host:focus-visible{outline:2px solid var(--wx-accent,#2767ed);outline-offset:-2px}',
  '.eq-data{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(345px,100%),1fr));gap:10px;align-items:start;max-height:55vh;overflow:auto;overscroll-behavior:contain;padding:2px 4px 2px 0}.eq-item{background:var(--wx-soft,#f3f7fd);border:1px solid var(--line);border-radius:12px;padding:12px;min-width:0}.eq-item summary{font-weight:650;font-size:13px;overflow-wrap:anywhere;cursor:pointer;color:var(--ink)}',
  '.eq-item dl{margin:8px 0 0}.eq-field{display:grid;grid-template-columns:minmax(0,40%) minmax(0,1fr);gap:10px;padding:7px 0;border-top:1px solid var(--line);font-size:12px}.eq-field dt,.eq-field dd{margin:0;overflow-wrap:anywhere;font-size:12px;line-height:1.45;text-transform:none;letter-spacing:normal}.eq-field dt{color:var(--secondary);font-weight:500}.eq-field dd{font-weight:600;user-select:text;white-space:pre-wrap}',
  '.eq-controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.eq-controls select{width:auto;max-width:100%}.eq-controls input{min-width:min(175px,100%);flex:1}.eq-controls h3{margin:0 8px 0 0}.eq-results small{font-size:11.5px;line-height:1.55}.eq-results{min-width:0}.eq-sub{display:block;color:var(--secondary);font-size:11px;font-weight:400;margin-top:4px;line-height:1.4;overflow-wrap:anywhere}',
- '#hostCard>.between:first-child{flex-wrap:wrap}#hostCard .actions{flex-wrap:wrap}.eq-tools{display:flex;gap:9px;min-width:0;flex-wrap:wrap;align-items:center}.eq-tools input{width:230px;max-width:100%}#pkgRows>.between{min-width:0}#pkgRows>.between>*{min-width:0;white-space:normal;overflow-wrap:anywhere}',
+ '.eq-tools{display:flex;gap:9px;min-width:0;flex-wrap:wrap;align-items:center}.eq-tools input{width:230px;max-width:100%}#pkgRows>.between{min-width:0}#pkgRows>.between>*{min-width:0;white-space:normal;overflow-wrap:anywhere}',
  '#pkgRows>.between:first-child{z-index:1;background:var(--wx-soft,#f2f6fd);color:var(--secondary)}#pkgRows .eq-sort{font-size:12px;padding:1px 3px;min-height:24px;justify-content:start;color:var(--secondary);text-align:left}#pkgRows .eq-sort:last-child{justify-content:end;text-align:right}'
  ].join('\n'));
  document.head.append(theme);
@@ -22,33 +23,41 @@
  function close(returnFocus=false){
   if(menu.hidden)return;
   menu.hidden=true;menu.replaceChildren();anchor?.classList.remove('cx-active');
-  if(returnFocus&&previous?.isConnected)previous.focus({preventScroll:true});anchor=null;previous=null
+  if(returnFocus&&previous?.isConnected)previous.focus({preventScroll:true});anchor=null;previous=null;menu.classList.remove('cx-wide')
  }
  // Une ligne ouvre la liste des gestes de sa cible. Le menu se ferme dès que la liste change.
  // `notes` précise la cible sous son nom : son type, son site, son compte, son emplacement.
- function popup(row,on,target,{name,heads=[name],notes=[]},event,keyboard){
-  if(window.wxFeatures?.can('context')===false)return;
-  event.preventDefault();event.stopPropagation();close();
+ function popup(row,on,target,{name,heads=[name],notes=[]},event,keyboard,whole=false){
+  if(!whole&&window.wxFeatures?.can('context')===false)return;
+  event?.preventDefault();event?.stopPropagation();close();
   if(locked()||!row.isConnected||!name||document.querySelector('dialog[open]'))return;
   const box=row.getBoundingClientRect();anchor=row;row.classList.add('cx-active');
-  previous=keyboard?event.target:row.matches('[tabindex],button')?row:row.querySelector('button:enabled')||row;
+  previous=event&&keyboard?event.target:row.matches('[tabindex],button')?row:row.querySelector('button:enabled')||row;
   menu.setAttribute('aria-label','Outils de '+name);
   for(const head of heads)menu.append(el('div','cx-head',head));
   menu.lastChild?.append(...(notes instanceof Function?notes():notes).filter(Boolean).map(note=>el('small','cx-sub',note)));
-  const gestures=window.wxGestes.menu(on,target);
-  let group='';
+  // Le bouton Intervenir montre toute la liste, en colonnes. Ouvrir un onglet y passe après agir.
+  const tabs='Ouvrir un onglet',gestures=whole?window.wxGestes.of(on,target).map(g=>g.group?g:{...g,group:tabs}):window.wxGestes.menu(on,target);
+  if(whole)gestures.sort((a,b)=>(a.group===tabs)-(b.group===tabs));
+  let group='',list=menu;
   for(const g of gestures){
-   if(g.group!==group)menu.append(el('div','cx-group',group=g.group));
+   if(g.group!==group){
+    const title=el('div','cx-group',group=g.group);
+    if(whole){list=el('div','cx-block');list.setAttribute('role','group');list.setAttribute('aria-label',group);menu.append(list)}
+    list.append(title)
+   }
    const b=btn(g.title,g.icon,()=>{
     const ok=row.isConnected&&anchor===row;close();
     if(ok)g.run(target);else notice('La liste a changé. Sélectionnez de nouveau la ligne.','warn')
    },'link');
    b.dataset[g.recent?'recent':'command']=g.id;b.setAttribute('role','menuitem');
    if(g.reason){b.disabled=true;b.title=b.dataset.why=g.reason}
-   menu.append(b)
+   list.append(b)
   }
   if(!gestures.length)menu.append(el('p','cx-none','Aucune action'));
-  positionMenu(box,event,keyboard)
+  menu.classList.toggle('cx-wide',whole);
+  if(whole)positionMenu(box,{clientX:Math.max(8,box.right-menu.offsetWidth),clientY:box.bottom+5},false);
+  else positionMenu(box,event,keyboard)
  }
  function positionMenu(box,event,keyboard){
   menu.style.left=menu.style.top='0';menu.hidden=false;menu.scrollTop=0;
@@ -84,7 +93,8 @@
  const about=host=>[[txt(host.businessSite??host.site)&&'Site '+txt(host.businessSite??host.site),txt(host.siteName)].filter(Boolean).join(' · '),
   (window.wxChamps.reach(host.reachable)||'Connexion inconnue')+(txt(host.contact)?' · contact '+window.wxFormat.date(host.contact):''),window.wxPostes?.masked?.()?'':txt(host.user)];
  window.wxActions={
-  attach,delegate,called,bind:(row,host)=>attach(row,'host',host,{...called(host),notes:()=>about(host),open:()=>wxSource.open(host)}),
+  attach,delegate,called,menu:(anchor,on,target,name)=>popup(anchor,on,target,{name,heads:[]},null,false,true),
+  bind:(row,host)=>attach(row,'host',host,{...called(host),notes:()=>about(host),open:()=>wxSource.open(host)}),
   packageMenu(row,host,event,keyboard,name){
    const {name:owner,heads}=called(host);
    popup(row,'installed',{host,package:name},{name:owner,heads:[...heads,name]},event,keyboard)
@@ -92,19 +102,25 @@
  };
 
  // Gestes d’un poste. Chacun ouvre un écran existant avec la cible déjà choisie.
- const visit=(target,cmd)=>host=>{if(!wxSource.selectTarget(host))return;show(target);if(cmd)$(cmd)?.click()};
+ const visit=target=>host=>{if(wxSource.selectTarget(host))show(target)};
  const read=host=>!!host.uuid,chosen=()=>window.wxPostes?.selected()||[];
  // Le clic droit range chaque geste sous « Lecture », sauf ceux-ci. Un lot garde son propre titre.
  const EFFECT={panels:'edit',repair:'edit',Ou:'edit',Renommer:'edit',Reboot:'danger'};
+ // L’onglet voulu de la fiche. Sans la vue du poste, le suivi garde sa fenêtre.
+ const sheet=name=>host=>window.wxFiche.open(host,name);
+ const follow=host=>window.wxFeatures?.can('Accueil')===false?window.wxTracking.open([host]):window.wxFiche.open(host,'File et journaux');
+ // Ces outils écrivent ou lisent à distance. Sur la machine du technicien, ils disent pourquoi non.
+ const remote=host=>window.wxSource.isLocal()&&(window.wxSource.findHost()[0]===host||!window.wxSource.current()?.hosts.includes(host))?'Cette commande est réservée à un poste distant.':'';
+ const single=host=>remote(host)||(window.wxSource.hostIndex(host)<0?'Sélectionnez une seule fiche WAPT avec un UUID unique.':'');
  for(const [on,group,gestures] of [
   ['host','',[
    ['host','Vue du poste','monitor',visit('Accueil'),{feature:'Accueil',words:['fiche','poste']}],
    ['inventory','Inventaire WAPT','scan',visit('Inventaire'),{feature:'Inventaire',words:['inventaire']}],
-   ['equipment','Matériel et WMI · WAPT','inventory',visit('Accueil','hostEquipment'),{feature:['hardware','Accueil'],shown:read,words:['matériel']}],
-   ['software','Logiciels installés','list',visit('Accueil','hostSoftware'),{feature:['software','Accueil'],shown:read,words:['logiciels']}],
-   ['packages','Paquets WAPT','box',visit('Accueil','hostPackages'),{feature:['packages','Accueil'],shown:read,words:['paquets']}],
-   ['tracking','File et journaux WAPT','logs',host=>window.wxTracking.open([host]),{feature:'tracking',shown:read,words:['file','suivi']}],
-   ['updates','Windows Update','windows',visit('Accueil','hostUpdates'),{feature:['updates','Accueil'],shown:read,words:['mises à jour']}]]],
+   ['equipment','Matériel et WMI · WAPT','inventory',host=>{if(!wxSource.selectTarget(host))return;show('Inventaire');window.wxInventory.wait();$('hostEquipment').click()},{feature:['hardware','Inventaire'],shown:read,words:['matériel']}],
+   ['software','Logiciels installés','list',sheet('Logiciels'),{feature:['software','Accueil'],shown:read,words:['logiciels']}],
+   ['packages','Paquets WAPT','box',sheet('Paquets'),{feature:['packages','Accueil'],shown:read,words:['paquets']}],
+   ['tracking','File et journaux WAPT','logs',follow,{feature:'tracking',shown:read,words:['file','suivi']}],
+   ['updates','Windows Update','windows',sheet('Windows Update'),{feature:['updates','Accueil'],shown:read,words:['mises à jour']}]]],
   ['host','Outils du poste',[
    ['panels','Agir sur le poste…','tools',host=>window.wxPanneau.deck(host),{feature:'Toolbox',shown:()=>window.wxPanneau.panels().length>0,words:['agir','contrôler']}],
    ['repair','Débloquer…','settings',host=>window.wxRepair.open(host),{feature:'repair',shown:read,words:['débloquer']}],
@@ -114,14 +130,17 @@
    ['Journaux','Journaux','logs',visit('Journaux'),{feature:'Journaux',words:['journaux']}],
    ['Partage','Disque système','folder',visit('Partage'),{feature:'Partage',words:['disque']}]]],
   ['host','Annuaire et assistance',[
-   ['directory','Fiche Active Directory','tree',host=>{if(wxSource.selectTarget(host)){show('Accueil');wxFiche.open()}},{feature:['Annuaire','Accueil'],words:['annuaire']}],
-   ['Ou','Rangement OU','tree',visit('Ou'),{feature:'Ou',words:['ranger']}],
-   ['Renommer','Renommage','edit',visit('Renommer'),{feature:'Renommer',words:['renommer']}],
-   ['Laps','Windows LAPS','key',visit('Laps'),{feature:'Laps',words:['laps']}],
+   ['directory','Fiche Active Directory','tree',sheet('Annuaire'),{feature:['Annuaire','Accueil'],words:['annuaire'],reason:remote}],
+   ['Ou','Rangement OU','tree',visit('Ou'),{feature:'Ou',words:['ranger'],reason:remote}],
+   ['Renommer','Renommage','edit',visit('Renommer'),{feature:'Renommer',words:['renommer'],reason:remote}],
+   ['prepare','Préparer renommage et rangement…','list',host=>studioView.link('prepareOne',host),{feature:'Interventions',menu:false,words:['préparer'],reason:single}],
+   ['Laps','Windows LAPS','key',visit('Laps'),{feature:'Laps',words:['laps'],reason:remote}],
    ['Reboot','Redémarrage et suivi','power',visit('Reboot'),{feature:'Reboot',words:['redémarrer']}],
    ['print','Imprimer la fiche…','print',host=>window.wxImpression.host(host),{feature:'print',words:['imprimer']}],
    ['copy','Copier le nom complet','copy',host=>send('Copy',{text:txt(host.fqdn)||txt(host.name)})],
    ['ip','Copier les adresses IP','network',host=>send('Copy',{text:txt(host.ip)}),{shown:host=>!!txt(host.ip)}]]],
+  ['host','Suivi',[
+   ['ticket','Note pour ticket…','paste',host=>window.wxTicket.open(host),{feature:'ticket',shown:read,words:['ticket','note']}]]],
   ['host',()=>'Sélection · '+chosen().length.toLocaleString('fr-FR')+' postes',[
    ['fleet','Préparer le bilan Windows','fleet',()=>wxSource.prepare(chosen().map(h=>h.name||h.fqdn)),{feature:'windows',shown:host=>chosen().length>1&&chosen().includes(host)}]]],
   ['installed','Paquet WAPT',[
@@ -163,36 +182,38 @@
    d.append(title,list);results.append(d)
   }
  }
+ let at=0;
  function reset(){
-  panel.hidden=true;records=[];visible=[];label=warning=info.textContent=search.value='';source.replaceChildren();results.replaceChildren();panel.remove()
+  panel.hidden=true;records=[];visible=[];at=0;label=warning=info.textContent=search.value='';source.replaceChildren();results.replaceChildren();panel.remove()
  }
- function load(view){
+ function load(){
   const found=wxSource.findHost();
   if(found.length!==1||!found[0].uuid){notice('Choisissez une fiche WAPT unique dans Postes.','warn');return}
-  const id=found[0].uuid,name=pc(),ask=view==='Accueil'?wxSource.ask():0;
+  const id=found[0].uuid,name=pc();
   wxSource.equipment(id,data=>{
-   if(ask&&!wxSource.asked(ask))return;
    if(pc()!==name||wxSource.findHost()[0]?.uuid!==id){
-    notice('Matériel de '+name+' · La cible ou le relevé a changé pendant la lecture. Résultat écarté.','warn');return
+    // Livré à une vue masquée, le message porte déjà le nom de la lecture et du poste.
+    notice((delivering?.away?'':'Matériel de '+name+' · ')+'La cible ou le relevé a changé pendant la lecture. Résultat écarté.','warn');return
    }
    // Le résultat précédent reste affiché jusqu’à l’arrivée du nouveau.
-   reset();if(view==='Accueil')$('hostApps').hidden=true;
-   label=name;warning=[data.warning,data.truncated?'Affichage partiel, certaines propriétés ont été écartées.':''].filter(Boolean).join(' ');
+   reset();at=Date.now();
+   label=name+' · lu à '+new Date(at).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});warning=[data.warning,data.truncated?'Affichage partiel, certaines propriétés ont été écartées.':''].filter(Boolean).join(' ');
    records=(data.groups||[]).map(g=>({...g,query:norm([g.section,g.title,g.date,...g.rows.flatMap(r=>[r.label,r.value])].join(' '))}));
    source.add(new Option('Toutes les sources',''));
    for(const k of new Set(records.map(g=>g.section)))source.add(new Option(k,k));
-   search.value='';draw();if(view==='Accueil')$('hostCard').after(panel);else $('ivTop').after(panel);panel.hidden=false;panel.scrollIntoView({block:'nearest'});
+   search.value='';draw();$('ivTop').after(panel);panel.hidden=false;panel.scrollIntoView({block:'nearest'});
+   window.dispatchEvent(new CustomEvent('wxFiche'))
   })
  }
  source.onchange=search.oninput=()=>draw();
- const equip=btn('WMI et DMI · WAPT','scan',()=>load('Accueil'));equip.id='hostEquipment';equip.dataset.pc='';
- $('hostSoftware').before(equip);
- const detail=btn('WMI et DMI · WAPT','inventory',()=>load('Inventaire'));detail.id='inventoryEquipment';$('inventoryWapt').after(detail);
+ const equip=btn('WMI et DMI · WAPT','scan',load);equip.id='hostEquipment';$('inventoryWapt').after(equip);
  function availability(){
-  const hosts=wxSource.findHost(),show=hosts.length===1&&!!hosts[0].uuid&&wxSource.current()?.hosts.filter(h=>h.uuid===hosts[0].uuid).length===1;
-  detail.hidden=!show;equip.hidden=!show
+  const hosts=wxSource.findHost();
+  equip.hidden=!(hosts.length===1&&!!hosts[0].uuid&&wxSource.current()?.hosts.filter(h=>h.uuid===hosts[0].uuid).length===1)
  }
- window.wxEquipment={reset(){reset();availability()}};
+ // Première valeur connue d’un composant, pour le résumé du matériel. Vide si le relevé n’a pas été lu.
+ const find=(kind,...labels)=>labels.map(l=>txt(records.filter(g=>g.title.split(' · ')[0]===kind).flatMap(g=>g.rows).find(r=>r.label===l)?.value)).find(Boolean)||'';
+ window.wxEquipment={reset(){reset();availability()},find,read:()=>at};
  availability();
  for(const evt of ['wxClear','wxLogout'])window.addEventListener(evt,reset);
  window.addEventListener('wxAutoRefresh',e=>{
@@ -431,7 +452,7 @@
   row.addEventListener('keydown',e=>{if(e.key==='ContextMenu'||e.key==='F10'&&e.shiftKey)display(e,true)})
  }
  window.wxRepair={open,invalidate,result,bindPackage,drawQueue};
- for(const [id,anchor] of [['Host',$('hostLoad')],['Service',document.querySelector('[data-job="RestartService"]')],['Cache',document.querySelector('[data-job="OpenCache"]')],['Logs',$('openLogs')]]){
+ for(const [id,anchor] of [['Service',document.querySelector('[data-job="RestartService"]')],['Cache',document.querySelector('[data-job="OpenCache"]')],['Logs',$('openLogs')]]){
   const link=cmd('From'+id,'Débloquer…','settings',()=>open(),'link');
   link.dataset.pc='';anchor?.after(link)
  }

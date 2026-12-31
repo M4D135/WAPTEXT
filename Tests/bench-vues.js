@@ -89,7 +89,7 @@ async function runCycle(i){
   ()=>count('machineCount')===100&&first()==='PC-0100'&&rows().length===50);
  await measure('page',()=>click('machineNext'),()=>first()==='PC-0150'&&$('machinePage').value==='2'&&rows().length===50);
  check(new Set([...rows()].map(r=>r.querySelector('button').title)).size===50,'doublon dans la page');
- await measure('fiche',()=>rows()[0].querySelector('button').click(),()=>$('target').value==='pc-0150.example.invalid'&&$('fcScope').textContent.includes('PC-0150')&&$('fcScope').getClientRects().length);
+ await measure('fiche',()=>rows()[0].querySelector('button').click(),()=>$('target').value==='pc-0150.example.invalid'&&$('title').textContent==='PC-0150'&&$('hostCard').getClientRects().length);
  window.show('Postes');click('machineReset');click('machineAll');
  check(count('machineSelected')===3000&&wxPostes.batchInfo().indices.length===3000,'sélection des postes');
  window.show('Lots');$('waveMode').value='order';$('waveMode').dispatchEvent(new Event('change'));
@@ -102,7 +102,7 @@ async function runCycle(i){
  for(const k of ['connect','probe','ApiLogout','Waves'])check(b.counts[k]===i+Number(k==='connect'||k==='probe'),'compteur '+k);
  const delta=Object.fromEntries(Object.entries(b.events).map(([k,n])=>[k,n-(events[k]||0)]));
  for(const k of ['wxData','wxLogout','wxClear'])check(delta[k]===1,'événement '+k);
- for(const id of ['machineTable','machineQuery','cart','waveBuild','fcScope','apiDialog'])check(document.querySelectorAll('#'+id).length===1,'doublon '+id);
+ for(const id of ['machineTable','machineQuery','cart','waveBuild','hostCard','apiDialog'])check(document.querySelectorAll('#'+id).length===1,'doublon '+id);
  check(!b.issues.length,'pont simulé');
  return {cycle:i,metrics,events:delta}
 }

@@ -7,11 +7,10 @@
  const fmt=n=>n.toLocaleString('fr-FR');
  const box=(css,...nodes)=>{const n=el('div',css);n.append(...nodes);return n};
  const btn=(title,img,fn)=>button(title,img,'outline',()=>{if(!locked())fn()});
- const date=s=>{if(!s)return 'Non communiqué';const t=new Date(s);return isNaN(+t)?String(s):t.toLocaleString('fr-FR',{dateStyle:'short',timeStyle:'short'})};
- const bytes=n=>n>=0?(n/1073741824).toLocaleString('fr-FR',{maximumFractionDigits:1})+' Gio':'';
- const online=s=>({ok:'Joignable',disconnected:'Hors ligne',true:'Joignable',false:'Hors ligne',off:'Hors ligne'})[norm(s)]||s||'Non renseigné';
+ const {date,bytes,state}=window.wxFormat;
+ const online=s=>state(s,'reach').text;
  document.head.append(el('style','',[
- '#ivTop .between,#ivPanel .between,#ivTop .actions,#ivPanel .actions{flex-wrap:wrap}#ivTop .title-row{min-width:0}#ivTitle{overflow-wrap:anywhere}',
+ '#ivTop .between,#ivPanel .between,#ivTop .actions,#ivPanel .actions{flex-wrap:wrap}',
  '#ivTop .actions button,.iv-activity button{font-size:12.5px;min-height:32px;padding:7px 10px}',
  '#ivTop #ivSource,.iv-activity p{font-size:12.5px;line-height:1.55}#ivTop #ivNotice{font-size:13px;margin:0;padding:10px 12px;line-height:1.5;overflow-wrap:anywhere;white-space:normal}',
  '#ivTop .iv-error,.iv-activity .iv-error{color:var(--danger);background:var(--wx-red,#fff1f4)}#ivMetrics,.iv-facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(158px,100%),1fr));gap:10px}',
@@ -53,7 +52,7 @@
    return {why:'Identifiant WAPT partagé par plusieurs fiches. Vérifiez le parc avant la lecture.'};
   return {h,uid}
  }
- function key(label,value){return box('iv-key',el('span','',label),el('strong','',clean(value)||'Non communiqué'))}
+ function key(label,value){return box('iv-key',el('span','',label),el('strong','',clean(value)||'–'))}
  // L'identité remote est résolue par le moteur, jamais transmise avec la lecture.
  const live=el('details','card'),caption=el('summary','','Inventaire Windows en direct');
  live.id='ivLive';caption.append(el('small','','WMI · Facultatif · Lecture seule'));
@@ -124,7 +123,7 @@
   if(!volumes.length)cards.push(key('Disques fixes',''));
   for(const d of volumes){
    const free=capacity(d.free),size=capacity(d.size);
-   cards.push(key(['Disque',d.drive,d.system?'· système':''].join(' '),free&&size?free+' libres sur '+size:size))
+   cards.push(key(['Disque',d.drive,d.system?'· système':''].join(' '),free&&size?'Libre · '+free+' sur '+size:size))
   }
   liveFacts.replaceChildren(...cards);liveUnseen=page==='Inventaire'?null:expected;liveStamp=clean(data.stamp);
   liveStatus('WMI · '+expected.target+' · '+liveStamp+(data.truncated?' · Affichage limité à 32 composants par type.':''))
@@ -143,10 +142,10 @@
   title.textContent=activityTitle[page];
   details.disabled=!h&&!login;
   details.lastElementChild.textContent=login?'Connexion WAPT':'Actualiser depuis WAPT';
-  description.textContent=why||[h.name||h.fqdn,'Agent '+(w.wapt_version_full||w.wapt_version||h.version||'non renseigné'),'Dernier contact · '+date(w.last_seen_on||h.contact)].join('  ·  ');
+  description.textContent=why||[h.name||h.fqdn,'Agent '+(w.wapt_version_full||w.wapt_version||h.version||'non renseigné'),'Dernier contact · '+date(w.last_seen_on||h.contact,{relative:false})].join('  ·  ');
   const info=[];
   if(h){
-   info.push(key('Connexion WAPT',online(w.reachable??h.reachable)),key('État des paquets',w.host_status||h.status));
+   info.push(key('Connexion WAPT',online(w.reachable??h.reachable)),key('État des paquets',state(w.host_status||h.status,'host').text));
    if(page==='Service'&&w.waptservice_port)info.push(key('Port configuré',w.waptservice_port));
    if(w.last_operation_on)info.push(key('Dernière opération',date(w.last_operation_on)));
    for(const [k,l] of [['running_tasks_count','Tâches en cours'],['errors_count','Erreurs'],['upgrades_count','À mettre à jour'],['pending_install_count','À installer'],['pending_remove_count','À retirer']]){
@@ -172,7 +171,7 @@
  }
  function pretty(k,value){
   if(typeof value==='number'&&['physical_memory','Size','FreeSpace'].includes(k))return bytes(value)+'  ·  '+fmt(value)+' octets';
-  return clean(value)||'—'
+  return clean(value)||'–'
  }
  function draw(){
   const terms=norm(search.value).split(/\s+/).filter(Boolean);
@@ -227,19 +226,25 @@
  }
  function update(){
   const {h,why,login}=context(),w=tree.wapt||{},sys=tree.host_info||{},metrics=tree.host_metrics||{};
-  $('ivTitle').textContent=h?.fqdn||h?.name||pc()||'Inventaire WAPT';
-  $('ivSource').textContent=h?'Serveur WAPT   ·   Inventaire du '+date(last?.inventory||h.inventory)+'   ·   Dernier contact le '+date(last?.contact||h.contact):'Dernier relevé conservé sur le serveur WAPT';
-  reload.disabled=!h&&!login;reload.lastElementChild.textContent=login?'Connexion WAPT':'Actualiser depuis WAPT';
-  $('ivSoftware').hidden=!h;
+  $('ivSource').textContent=h?'Inventaire du '+date(last?.inventory||h.inventory)+'   ·   Dernier contact '+date(last?.contact||h.contact):'Dernier relevé conservé sur le serveur WAPT';
+  reload.disabled=!h&&!login;reload.lastElementChild.textContent=login?'Connexion WAPT':last?'Relire':'Lire';
   if(why)status(why);
   if(h){
-   const cards=[key('Système',sys.os_name||h.os),key('Modèle',sys.system_productname||h.model),key('Numéro de série',sys.serial_nr),
-    key('Mémoire vive',metrics.physical_memory?bytes(metrics.physical_memory):''),key('Agent WAPT',w.wapt_version||h.version),key('Connexion',online(w.reachable??h.reachable))];
+   // Le lecteur système vient de l’inventaire, la carte mère du relevé WMI et DMI quand il a été lu.
+   const {find}=window.wxEquipment,disk=system(metrics),board=[find('Carte mère','Constructeur'),find('Carte mère','Produit','Modèle')].filter(Boolean).join(' ');
+   const cards=[key('Processeur',sys.cpu_name||find('Processeur','Modèle','Nom')),key('Mémoire vive',metrics.physical_memory?bytes(metrics.physical_memory):''),
+    key('Espace libre',disk?bytes(disk.free)+' sur '+bytes(disk.size)+' · '+disk.name:''),key('Carte mère',board),
+    key('Modèle',sys.system_productname||h.model),key('Numéro de série',sys.serial_nr),key('Système',sys.os_name||h.os),
+    key('Dernier démarrage',metrics.last_bootup_time?date(metrics.last_bootup_time):''),key('Agent WAPT',w.wapt_version||h.version)];
    $('ivMetrics').replaceChildren(...cards);$('ivMetrics').hidden=false
   }
-  set('os',sys.os_name||h?.os||'Non communiqué');set('boot',metrics.last_bootup_time?date(metrics.last_bootup_time):'Voir le relevé WAPT');
-  set('agent',w.wapt_version||h?.version||'Non communiqué');activityView()
+  activityView()
  }
+ function drives(metrics){
+  return Object.entries(metrics?.local_drives||{}).map(([name,d])=>({name:name.replace(/:?$/,':'),size:Number(d?.Size),free:Number(d?.FreeSpace),system:/^c:?$/i.test(name)}))
+   .filter(d=>d.size>0&&Number.isFinite(d.free)&&d.free>=0)
+ }
+ const system=metrics=>drives(metrics).find(d=>d.system);
  // Un relevé déjà lu pour ce poste reste affiché quand sa relecture échoue.
  function fail(error,erase=false){
   request=null;if(erase||!last)clear();update();
@@ -255,14 +260,14 @@
   activityError='';request={uid,captured};status('Lecture du serveur WAPT…');
   const sent=wxSource.inventory(uid,data=>{
    if(captured!==epoch||pc()!==name||context().uid!==uid){
-    notice('Inventaire de '+(name||'ce poste')+' · La cible ou le relevé a changé pendant la lecture. Résultat écarté.','warn');return
+    notice((delivering?.away?'':'Inventaire de '+(name||'ce poste')+' · ')+'La cible ou le relevé a changé pendant la lecture. Résultat écarté.','warn');return
    }
    request=null;
    if(data.uuid!=null&&data.uuid!==uid){fail('Identifiant WAPT différent du poste sélectionné. Actualisez le parc.',true);return}
    clear();last=data;tree=data.tree||{};inventory=clean(data.text);
    $('inventory').textContent=inventory||'Aucune synthèse disponible pour ce relevé.';
    if(!inventory&&!Object.keys(tree).length){fail('Aucun relevé disponible dans WAPT.');return}
-   update();draw();switchMode(true);$('ivPanel').hidden=false;
+   update();draw();switchMode(true);$('ivPanel').hidden=false;window.dispatchEvent(new CustomEvent('wxFiche'));
    status(clean(data.warning));sync()
   });
   if(!sent)fail('Le serveur WAPT est indisponible. Réessayez la lecture.')
@@ -270,7 +275,8 @@
  function auto(delay){
   clearTimeout(scheduled);
   const token=epoch;
-  if(page!=='Inventaire'||!context().h)return;
+  // Un relevé déjà lu garde sa date. Le relire reste un choix.
+  if(page!=='Inventaire'||last||!context().h)return;
   scheduled=setTimeout(()=>{if(page==='Inventaire'&&epoch===token&&!locked())read()},delay)
  }
  function changed(){
@@ -289,15 +295,16 @@
   e.preventDefault();e.detail.reason='L’inventaire d’un poste est affiché.';e.detail.mark=[pc(),last?.stamp,liveStamp].join(' ')
  });
  reload.onclick=()=>{clearTimeout(scheduled);read(true)};
- $('systemWapt').onclick=()=>show('Inventaire');
- $('ivSoftware').onclick=()=>{if(!locked()&&context().h){show('Accueil');$('hostSoftware').click()}};
- const go=btn('Inventaire WAPT','inventory',()=>show('Inventaire'));go.id='hostInventory';
- $('hostEquipment').before(go);
  window.addEventListener('wxQuery',e=>{
   const q=e.detail;
   if(q.op==='inventory'&&request&&q.arg===request.uid&&['error','cancel'].includes(q.status))fail(q.error||'Lecture du relevé interrompue.')
  });
  window.addEventListener('wxClear',changed);
- window.wxInventory={visit,changed};
+ window.wxInventory={
+  visit,changed,read,wait:()=>clearTimeout(scheduled),
+  // Relevé lu pour le poste affiché, ou null. Les lecteurs y sont déjà triés et contrôlés.
+  data:()=>last&&{at:last.inventory,tree,drives:drives(tree.host_metrics),boot:tree.host_metrics?.last_bootup_time||null}
+ };
+ window.addEventListener('wxFiche',()=>{if(page==='Inventaire')update()});
  changed()
 })();

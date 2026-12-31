@@ -113,7 +113,7 @@ try{
  for(const width of [510,780,1280]){
   await page.setViewportSize({width,height:800});
   const targets=await page.locator('nav [data-go]').evaluateAll(els=>els.map(e=>e.dataset.go));
-  assert.equal(targets.length,31);assert.equal(new Set(targets).size,31);assert(targets.includes('Supervision'));assert(!targets.includes('Liste'));assert(targets.includes('ClientWapt'));assert(targets.includes('Pack'));assert(targets.includes('Lots'));assert(targets.includes('Console'));
+  assert.equal(targets.length,31);assert.equal(new Set(targets).size,31);assert(targets.includes('Traiter'));assert(!targets.includes('Inventaire'),'La fiche a une seule entrée');assert(targets.includes('Supervision'));assert(!targets.includes('Liste'));assert(targets.includes('ClientWapt'));assert(targets.includes('Pack'));assert(targets.includes('Lots'));assert(targets.includes('Console'));
   if(width<=1010){
    assert.equal(await page.locator('#nav .wx-disclosure:visible').count(),0);
    assert.equal(await page.locator('#nav button[data-go]:visible').count(),31);

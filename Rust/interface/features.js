@@ -9,17 +9,17 @@
  }
  const extra={
   Ou:'#peFollow,#peVerifyOu',acl:'#accessWaptAudit',
-  Parc:'#viewServer',Postes:'#dash-postes',Supervision:'#sv-board',
-  Accueil:'#dash-open-one,[data-command=host]',Inventaire:'[data-command=inventory]',
+  Parc:'#viewServer',Postes:'#dash-postes',Traiter:'#fcNote,#ntDue,[data-command=note]',Supervision:'#sv-board',
+  Remplacement:'#rpBar,[data-command=replace]',Accueil:'#dash-open-one,[data-command=host]',Inventaire:'#hostInventory,[data-command=inventory]',
   Lots:'#machineBatches,#openLots,#cart-return,#cart-settings',deploiement:'#machineDeploy,#cart-check,#cart-prepare,#cart-more,#hrsDeploy,#sends-see',
-  Annuaire:'#fcRead,#fcComputer,#fcTabAnnuaire,#fcAnnuaire,[data-command=directory]',
-  Interventions:'#machinePesto,#fcPrepare,[data-view=prepareOne]',Depot:'#native'
+  Annuaire:'#fcRead,#fcComputer,#fcCompare,#fcTabAnnuaire,#fcAnnuaire,[data-command=directory]',
+  Interventions:'#machinePesto,[data-view=prepareOne],[data-command=prepare]',Depot:'#native'
  };
  const nativePages={
   Interventions:'Studio.prepareHost',Console:'Console',Ping:'Ping',Partage:'Share',Reboot:'Restart',
   Cache:'Cache OpenCache',Journaux:'Journaux OpenLogs',Laps:'Laps CopyLaps',
   Service:'Service StartService RestartService',Ou:'FindOU Move',Renommer:'Names FindName Rename',
-  Annuaire:'DirectoryCard',Menu:'ApplyMenu RestoreMenu',Lots:'Waves',Inventaire:'Api.inventory'
+  Annuaire:'DirectoryCard',Traiter:'Notes Api.notes Studio.noteOpen',Menu:'ApplyMenu RestoreMenu',Lots:'Waves',Inventaire:'Api.inventory'
  };
  for(const [key,[section,title]] of Object.entries(pages)){
   if(key==='Reglages')continue;
@@ -42,7 +42,7 @@
   ['Interface','auto','Actualisation automatique','#autoLabel'],
   ['Interface','showWork','Voir le travail qui retient un relevé','#barWork'],
   ['Interface','unsaved','Rappel des modifications non enregistrées','#wxUnsaved'],
-  ['Interface','context','Menu contextuel (clic droit)','#wxMenu'],
+  ['Interface','context','Menu contextuel (clic droit)','#wxMenu:not(.cx-wide)'],
   ['Interface','menuRecent','Actions récentes en tête du clic droit'],
   ['Interface','wideView','Bouton Pleine largeur','#wideView'],
   ['Interface','print','Aperçu et impression','.wx-print,[data-op=sheet]','Studio.sheet'],
@@ -64,7 +64,7 @@
   ['Parc','windows','Bilan Windows','#viewWindows,#desktopChecks,[data-command=fleet],#toFleet,#fleetStart','Fleet ExportFleet'],
   ['Parc','compare','Comparaison des postes','#machineCompare'],
   ['Parc','tableLayout','Choix des colonnes et groupement des postes','#machineLayout,#machineLayoutPanel,#machineColumnSetup,#machineColumnHide'],
-  ['Parc','tableExport','Export CSV des tableaux','#machineExport','ExportTable'],
+  ['Parc','tableExport','Export CSV des tableaux','#machineExport,#ntExportSave','ExportTable'],
   ['Parc','hostViews','Vues enregistrées de Postes','#machineViewSave,#machineViewForm,#machineLastView'],
   ['Parc','hostFollow','Postes à recontacter','#machineChips [data-view=recontacter]'],
   ['Parc','hostFavorites','Favoris de la session','#machineChips [data-view=favoris],#wxMenu :is([data-command=star],[data-command=unstar])'],
@@ -82,7 +82,7 @@
   ['Déploiement','send','Envoi des actions WAPT','#deploy-prepare,#cart-prepare,#deploy-send,#hrsDeploy','Admin.Deploy Admin.DeployConfirm Admin.CampaignPrepare'],
   ['Déploiement','sendReceipts','Reçus des envois directs','#sends-card,#sends-banner,#deploy-read','Admin.SendsRead Admin.SendsPurge Admin.SendsPurgeConfirm'],
   ['Déploiement','operationJournal','Journal des interventions','#Operations .op-journal','Studio.journalFamily Studio.journalPrevious Studio.journalNext Studio.journalKeep Studio.journalErase Studio.journalApply Studio.journalExport'],
-  ['Déploiement','tracking','File et journal des paquets','[data-command=tracking],.wx-track-link','Api.tracking Api.tasks'],
+  ['Déploiement','tracking','File et journal des paquets','#trackFromHost,#fcFile,[data-command=tracking],.wx-track-link','Api.tracking Api.tasks'],
   ['Déploiement','repair','Dépannage de la file','[data-command=repair],.wx-repair-link','RepairHost'],
   ['Déploiement','imageWrite','Planifier ou annuler une réinstallation','#imaging-schedule,#imaging-cancel','Admin.ImagingPrepare Admin.ImagingConfirm'],
   ['Analyse','reports','Rapports WAPT et titres du serveur','[data-query-op=report],#widgetReportsLoad,#repSelect','Api.report Api.reports'],
@@ -94,7 +94,9 @@
   ['Poste Windows','hardware','Matériel et WMI','#hostEquipment,[data-command=equipment]','Api.equipment'],
   ['Poste Windows','relations','Liens entre utilisateurs et postes','#fcTabUsers,#fcUsers,[data-view=agentUsers]'],
   ['Poste Windows','agentUsers','Relevé utilisateur WMI du serveur','#fcAgentUsers,[data-view=agentUsers]','Api.agentUsers'],
-  ['Poste Windows','ticket','Synthèse du poste','#fcTabSynthese,#fcSynthese'],
+  ['Poste Windows','findings','Ce qui cloche sur un poste','#fcWatch,#fcChecks'],
+  ['Poste Windows','history','Historique d’un poste','#fcTabHistorique,#fcHistorique'],
+  ['Poste Windows','ticket','Note pour ticket','#fcTicket,[data-command=ticket]'],
   ['Poste Windows','restart','Ordre de redémarrage','#restart','Restart'],
   ['Agent WAPT','startService','Démarrage du service','[data-job=StartService]','StartService'],
   ['Agent WAPT','restartService','Redémarrage du service','[data-job=RestartService]','RestartService'],
