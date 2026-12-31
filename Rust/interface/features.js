@@ -71,6 +71,7 @@
   ['Parc','windows','Bilan Windows','#viewWindows,#desktopChecks,[data-command=fleet],#toFleet,#fleetStart','Fleet ExportFleet'],
   ['Parc','compare','Comparaison des postes','#machineCompare'],
   ['Parc','tableLayout','Choix des colonnes et groupement des postes','#machineLayout,#machineLayoutPanel,#machineColumnSetup,#machineColumnHide'],
+  ['Parc','tableCopy','Copie de la liste des postes','#machineCopy'],
   ['Parc','tableExport','Export CSV des tableaux','#machineExport','ExportTable'],
   ['Parc','hostViews','Vues enregistrées de Postes','#machineViewSave,#machineViewForm,#machineLastView'],
   ['Parc','hostFollow','Postes à recontacter','#machineChips [data-view=recontacter]'],

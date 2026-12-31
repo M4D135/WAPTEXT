@@ -95,6 +95,20 @@ function prepare(){
   await ev(()=>{t.holder.scrollTop=90000});await frame();
   assert.equal(await actif(),'essaiHolder','Le curseur reste dans le tableau quand sa ligne disparaît');
   await page.keyboard.press('ArrowDown');assert.equal(await actif(),'PC-1','Les flèches repartent de la ligne quittée');
+  // Un menu qui se ferme rend le curseur à sa ligne. Les touches visent alors celle-là, pas la précédente.
+  await ev(()=>{monter();t.focus(lignes[0])});await page.locator(rows).nth(3).evaluate(tr=>tr.focus());
+  await page.keyboard.press('ArrowRight');assert.deepEqual(await ev(()=>journal.at(-1)),['volet','PC-3',true]);
+  await page.keyboard.press('Space');assert.deepEqual(await ev(()=>[...coches].map(r=>r.nom)),['PC-3']);assert.equal(await page.locator(rows+'[tabindex="0"]').count(),1);
+  await page.keyboard.press('ArrowDown');assert.equal(await actif(),'PC-4');
+  // Le clic droit désigne la ligne, comme le clic. Redessinée, elle reste marquée.
+  const marque=()=>page.locator('#essaiTable tr.tw-active').evaluateAll(l=>l.map(tr=>tr.children[1].textContent));
+  await page.locator(rows).nth(5).click({button:'right'});assert.deepEqual(await marque(),['PC-5']);
+  await ev(()=>{t.holder.scrollTop=90000});await frame();assert.deepEqual(await marque(),[]);await ev(()=>{t.holder.scrollTop=0});await frame();assert.deepEqual(await marque(),['PC-5']);
+  await ev(()=>t.update());assert.deepEqual(await marque(),['PC-5']);
+  // L’ordre change : le curseur suit sa ligne, il ne reste pas au même rang sur une autre. Un jeu relu la retrouve aussi.
+  await ev(()=>{t.focus(lignes[2]);t.setView(lignes.slice(0,9),{keep:true});t.sort('nom',-1)});assert.equal(await actif(),'PC-2');assert.deepEqual(await marque(),['PC-2']);
+  await ev(()=>{const neuves=lignes.slice(0,9).map(r=>({...r}));t.setData(neuves,{keep:true,twin:r=>neuves.find(n=>n.nom===r.nom)})});assert.equal(await actif(),'PC-2');await page.keyboard.press('ArrowDown');assert.equal(await actif(),'PC-1');
+  await ev(()=>t.setData(lignes.slice(3,9),{keep:true}));assert.equal(await actif(),'essaiHolder','La ligne n’est plus là, le curseur reste dans le tableau');assert.deepEqual(await marque(),[]);
 
   // Souris : extension par Maj, y compris sur des lignes jamais dessinées.
   await ev(()=>monter());
@@ -162,6 +176,25 @@ function prepare(){
   assert.deepEqual(await ev(()=>{const v=t.view.filter(r=>r.site==='AA').map(r=>r.taille),n=v.indexOf(null);return [n>0,v.slice(n).every(x=>x===null)]}),[true,true]);
   // Le sens de départ ne vaut que pour sa colonne.
   assert.deepEqual(await ev(()=>[{hidden:['site']},{}].map(l=>monter({sort:{key:'site',order:-1},layout:{...l,sort:{key:'inconnue',order:1}}}).layout.sort)),[{key:'nom',order:1},{key:'site',order:-1}]);
+
+  // Une colonne de passage trie le temps d’être là. Partie, elle rend le tri d’avant, et lui seul s’enregistre.
+  await ev(()=>{window.visite=true;monter({columns:[{key:'nom',title:'Poste',pinned:true,value:r=>r.nom},{key:'site',title:'Site',value:r=>r.site},{key:'note',title:'Note',value:r=>r.note},{key:'motif',title:'Motif',only:()=>visite,value:r=>r.taille}]});
+   t.sort('site',-1);t.sort('motif',1);t.showColumn('note',false);t.sort('motif',-1)});
+  assert.equal(await page.getAttribute('#essaiTable th[data-column=motif]','aria-sort'),'descending');
+  assert.deepEqual(await ev(()=>journal.filter(j=>j[0]==='forme').at(-1)[1].sort),{key:'site',order:-1});
+  await ev(()=>{visite=false;t.setView(lignes)});
+  assert.equal(await page.getAttribute('#essaiTable th[data-column=site]','aria-sort'),'descending');
+  assert.deepEqual(await ev(()=>[t.layout.sort,[...new Set(t.view.map(r=>r.site))]]),[{key:'site',order:-1},['Évreux','BB','AA','']]);
+
+  // L’écran peut couper le choix des colonnes : ni souris, ni clavier, ni groupe. Le tri reste, et tout revient ensuite.
+  await ev(()=>{window.reglable=false;monter({tunable:()=>reglable,layout:{group:'site'}})});
+  const fige=await titres();assert.equal(await page.locator('#essaiTable .tw-group').count(),0);assert.equal(await page.locator('#essaiTable .tw-grip').count(),0);
+  const titre=page.locator('#essaiTable th[data-column=taille] .tw-sort');assert.equal(await titre.getAttribute('aria-keyshortcuts'),null);assert.doesNotMatch(await titre.getAttribute('title'),/Glissez/);
+  await titre.focus();for(const k of ['Alt+ArrowRight','Alt+Shift+ArrowRight'])await page.keyboard.press(k);
+  const depuis=await cadre('taille'),jusque=await cadre('note');await tirer(depuis.x+20,jusque.x+jusque.width-20,depuis.y+10);
+  assert.deepEqual(await ev(()=>[t.layout.widths,journal.filter(j=>j[0]==='forme').length]),[{},0]);assert.equal(await titres(),fige);
+  await titre.click();assert.equal(await page.getAttribute('#essaiTable th[data-column=taille]','aria-sort'),'ascending');
+  await ev(()=>{reglable=true;t.update()});assert(await page.locator('#essaiTable .tw-group').count()>0);assert(await page.locator('#essaiTable .tw-grip').count()>4);
 
   // Copie et export : colonnes visibles, une ligne par fiche.
   await ev(()=>monter());

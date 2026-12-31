@@ -25,7 +25,11 @@
  }
  #wxTheme{border-color:var(--line);background:var(--surface);color:var(--secondary);border-radius:11px;width:36px;height:36px;padding:0;flex:none}
  #wxTheme svg{width:18px;height:18px;stroke-width:1.9}#wxTheme span{display:none}
- @media(min-width:1500px){#wxTheme{width:auto;padding:0 12px;gap:8px;font-size:12px}#wxTheme span{display:inline}}
+ /* Le nom du bouton dès qu’il tient, le mode choisi ensuite. */
+ #target{text-overflow:ellipsis}
+ @media(min-width:1366px){#wxTheme{width:auto;padding:0 9px;gap:6px;font-size:12px}#wxTheme>span{display:inline}}
+ @media(min-width:1281px) and (max-width:1499px){body>header{gap:10px}}
+ @media(min-width:1600px){#wxTheme{padding:0 12px;gap:8px}#wxTheme span{display:inline}}
  #wxTheme:hover:not(:disabled),#wxTheme[aria-expanded=true]{background:var(--wx-hover);color:var(--wx-accent);border-color:var(--wx-accent)}
  #wxThemeMenu{position:fixed;z-index:1000;width:min(238px,calc(100vw - 20px));max-height:calc(100vh - 80px);overflow:auto;
   border:1px solid var(--line);background:var(--wx-raised);color:var(--ink);box-shadow:var(--wx-popup-shadow);padding:7px;
@@ -145,11 +149,11 @@
  & #dashboard .db-view button{color:var(--wx-outline)}
  & #dashboard :is(.db-view button:hover,.db-version-keys button:hover,.db-version-keys [aria-pressed=true]){background:var(--wx-hover);color:var(--blue)}
  & #dashboard .db-view button:last-child:hover{background:var(--wx-red);color:var(--danger)}
- & :is(#dashboard,#machines,#queries,.pa-admin,#fleetTable,#atelier,#serverDesk) :is(td,th){background:var(--surface);border-color:var(--line)}
+ /* Le tableau commun, .tw, porte déjà ces couleurs : ses lignes cochées, courantes et groupées doivent rester visibles. */
+ & :is(#dashboard,#machines,#queries,.pa-admin,#fleetTable,#atelier,#serverDesk) :is(td,th):not(.tw *){background:var(--surface);border-color:var(--line)}
  & :is(#dashboard,#machines,#queries,.pa-admin,#fleetTable,#atelier,#serverDesk) th,& #pkgRows>.between:first-child{background:#223550;color:#bfd0ea}
- & :is(#dashboard,#machines,#queries,#fleetTable) tr>:is(:first-child,:nth-child(2)){box-shadow:1px 0 var(--line)}
- & :is(#dashboard,#machines,#queries,.pa-admin,#fleetTable,#atelier,#serverDesk) tbody tr:hover td{background:#1e3553}
- & #machines tr.pc-mark td,& #machines tr.pc-mark:hover td{background:#223f65}
+ & :is(#dashboard,#machines,#queries,#fleetTable) tr:not(.tw tr)>:is(:first-child,:nth-child(2)){box-shadow:1px 0 var(--line)}
+ & :is(#dashboard,#machines,#queries,.pa-admin,#fleetTable,#atelier,#serverDesk) tbody tr:hover:not(.tw-on) td{background:#1e3553}
  & :is(.pa-admin .pa-metric,#serverDesk .sv-tile,#imaging .pa-metric,#perm-panel .per-line,.pa-admin button.pa-choice,#perm-panel .per-person,#atelier .at-grid button){
   color:var(--ink);background:var(--wx-raised);border-color:var(--line)}
  & :is(.pa-admin .pa-metric strong,.pa-admin details>summary,#serverDesk .sv-tile strong,.pa-admin .pa-choice svg,#atelier details summary){color:var(--blue)}
@@ -213,7 +217,8 @@
    transition=setTimeout(()=>html.classList.remove('wx-switching'),200)
   }
   mode=next;html.dataset.theme=resolved;html.dataset.themeMode=mode;
-  const label=document.createElement('span');label.textContent='Thème '+(mode==='system'?'Windows':names[mode].toLowerCase());
+  const label=document.createElement('span'),chosen=document.createElement('span');
+  chosen.textContent=' '+(mode==='system'?'Windows':names[mode].toLowerCase());label.append('Thème',chosen);
   toggle.replaceChildren(icon(mode),label);
   toggle.title='Thème · '+names[mode]+(mode==='system'?' ('+names[resolved].toLowerCase()+')':'');
   toggle.setAttribute('aria-description',toggle.title);
