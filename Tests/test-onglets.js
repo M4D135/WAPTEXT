@@ -30,7 +30,14 @@ async function sheet(browser,edits={},options={}){
  t.rows=()=>page.locator('#fcWatch .rs-row').evaluateAll(l=>l.map(n=>[n.dataset.check,n.dataset.state]));
  t.selected=()=>page.evaluate(()=>wxPostes.selected().length);
  // Un nouveau relevé demandé par la page, reçu puis affiché.
- t.again=async stamp=>{await page.evaluate(()=>wxSource.hosts(()=>{},true));await t.answer('hosts',{ready:true,count:12,stamp});await t.apply(12)};
+ t.again=async(stamp,edits={})=>{
+  // Une copie en cours refuserait la demande.
+  await page.waitForFunction(()=>!locked());
+  await page.evaluate(edits=>{const park=natif.park;natif.park=()=>{const d=park();for(const [i,row] of Object.entries(edits))Object.assign(d.hosts[i],row);return d};wxSource.hosts(()=>{},true)},edits);
+  await t.answer('hosts',{ready:true,count:12,stamp});await t.apply(12)
+ };
+ // Le clavier revient sur ce bouton une fois le relevé affiché. Avant, la page est figée et rien n’a le focus.
+ t.regains=id=>page.waitForFunction(id=>!document.querySelector('main').inert&&document.activeElement.id===id,id);
  t.names=()=>page.locator('#hostIds button').evaluateAll(l=>l.map(n=>[n.title,n.innerText.trim()]));
  return t
 }
@@ -157,7 +164,7 @@ const suites={
   }
   // Copier au clavier, puis un nouveau relevé ou le poste suivant : le clavier reste sur le même bouton.
   await page.locator('#hostIds button').nth(2).focus();const title=()=>page.evaluate(()=>document.activeElement.title);assert.equal(await title(),'Copier l’UUID');
-  await t.again('31/12/2026 09:00:00');await page.waitForFunction(()=>document.activeElement!==document.body);assert.equal(await title(),'Copier l’UUID');
+  await t.again('31/12/2026 09:00:00');await t.regains(await page.locator('#hostIds button').nth(2).getAttribute('id'));
   await page.keyboard.press('Alt+ArrowDown');assert.equal(await title(),'Copier l’UUID');await page.keyboard.press('Enter');assert.equal(await t.copied(),uuid(3));
   for(const [n,why] of [[4,/UUID partagé par plusieurs fiches/],[7,/UUID absent/],[8,/UUID invalide/]]){
    await t.open(n);assert.equal((await ids()).length,2,'Ni copie ni lecture pour le poste '+n);assert.match(await t.text('#hostIds'),why);
@@ -267,7 +274,7 @@ const suites={
   assert.deepEqual(await t.rows(),[]);
 
   // Un nouveau relevé redessine la fiche. Le clavier reste sur le même bouton.
-  await t.open(1);await page.locator('#fcComplete').focus();await t.again('31/12/2026 09:00:00');assert.equal(await t.focused(),'fcComplete');
+  await t.open(1);await page.locator('#fcComplete').focus();await t.again('31/12/2026 09:00:00');await t.regains('fcComplete');
 
   // Une heure de plus que vingt-quatre : le contact n’est plus « vérifié ».
   await t.open(1);assert.equal((await check('contact'))[0],'info');assert.match((await check('contact'))[1],/À savoir Dernier contact · il y a 24 heures/);
@@ -311,7 +318,7 @@ const suites={
 
  // Historique : compléter au clavier garde le clavier dans l’onglet, même quand une lecture est refusée.
  async historique(browser){
-  const t=await sheet(browser),{page}=t,inside=()=>page.evaluate(()=>!!document.activeElement.closest('#fcHistorique'));
+  const t=await sheet(browser,{8:{uuid:uuid(8),user:'LABO\\autre'}}),{page}=t,inside=()=>page.evaluate(()=>!!document.activeElement.closest('#fcHistorique'));
   await t.open(0,'Historique');await page.locator('#fcHistorique button').first().focus();await page.keyboard.press('Enter');
   await t.answer('inventory',{uuid:uuid(1),text:'Synthèse',tree:tree()});assert(await inside());
   await t.answer('updates',{},{ok:false,error:'Accès refusé au compte fictif.'});assert(await inside());
@@ -319,7 +326,11 @@ const suites={
   assert.match(await t.text('#fcHistorique'),/demo-lecteur/);assert(await inside());
   // Un nouveau relevé redessine l’onglet deux fois pendant que la page est figée.
   await t.open(1,'Historique');await page.locator('#fcHistorique button').first().focus();const button=await t.focused();assert(button);
-  await t.again('31/12/2026 09:00:00');await page.waitForFunction(()=>document.activeElement!==document.body);assert.equal(await t.focused(),button);
+  await t.again('31/12/2026 09:00:00');await t.regains(button);
+  // Ce qui change d’un relevé au suivant se voit sur ce poste. Deux fiches au même UUID ne se racontent rien.
+  await t.again('31/12/2026 09:30:00',{1:{user:'LABO\\remplaçant'}});assert.match(await t.text('#fcHistorique'),/Utilisateur modifié · LABO\\demo2 → LABO\\remplaçant/);
+  await t.open(7,'Historique');await t.again('31/12/2026 10:00:00');await t.open(8,'Historique');
+  assert.doesNotMatch(await t.text('#fcHistorique'),/modifié|LABO\\demo8/);assert.match(await t.text('#fcHistorique'),/Relevé précédent · non lu/);
   await t.end()
  },
 

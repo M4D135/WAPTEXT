@@ -439,7 +439,8 @@
  function reset(){
   generation++;request=null;lists={};rest=[];clearTimeout(timer);eraseCard();window.wxTracking?.dock(null);
   const matches=wxSource.findHost();host=matches.length===1?matches[0]:null;
-  if(clean(previous?.row?.uuid)!==clean(host?.uuid))previous=null;
+  // La ligne d’avant ne vaut que pour ce poste. Sans UUID, ou partagé, elle peut venir d’un autre.
+  if(!host||clean(previous?.row?.uuid)!==clean(host.uuid)||wxUuid.audit(wxSource.current()).reasons.has(host))previous=null;
   if(at()){if(mode==='Materiel'&&seen!==pc())kept='Resume';seen=pc()}
   const valid=canRead();query.disabled=!valid;
   info.textContent=valid?'Lecture à la demande du seul objet ordinateur sélectionné.':'Sélectionnez un poste distant nommé, avec une seule fiche WAPT et un UUID unique.';
