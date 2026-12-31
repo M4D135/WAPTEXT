@@ -14,7 +14,7 @@ const combo=key=>key.replace('Page ','Page').split(' ').map(k=>NAMES[k]||(k.leng
   const t=await start(browser,{}),p=t.page,go=await nativeViews(t,{
    hosts:{},reports:{reports:['19','24','31'].map(id=>({id,name:'Rapport fictif '+id}))},
    catalog:{packages:['outil-un','outil-deux','outil-trois'].map(name=>({name,version:'1.0'}))},
-   Console:{commands,outputs:[{name:'hosts.count',kind:'text',text:'40 postes dans le relevé'}]}
+   Console:{commands,outputs:[{name:'hosts.count',kind:'text',text:'40 postes dans le relevé'}]},ConsoleHistory:{on:false,lines:[]}
   },{treeToggle:'expand'});
   const press=key=>p.keyboard.press(combo(key)),eval_=(fn,arg)=>p.evaluate(fn,arg);
   const at=()=>eval_(()=>{const n=document.activeElement;return n.id||n.dataset.route||n.dataset.go||n.textContent.trim()});
