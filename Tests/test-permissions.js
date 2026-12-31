@@ -74,6 +74,8 @@ function fake(){
   await click('reset');assert.equal(await page.inputValue('#perm-right-view'),'allow');
   await page.selectOption('#perm-right-view','deny');await click('preview');
   assert.deepEqual(await last(),['PermissionsPreview',{id:2,changes:{view:false}}]);
+  // Le nom à recopier se lit avec sa casse exacte, même sous une étiquette en capitales.
+  assert.match(await page.locator('#perm-confirm label').innerText(),/\bAlice\b/);
   assert.ok(await disabled('apply'));await page.fill('#perm-answer','alice');assert.ok(await disabled('apply'));
   await page.keyboard.press('Escape');assert.equal((await last())[0],'PermissionsPreview');
   await click('preview');await page.fill('#perm-answer','Alice');await page.evaluate(()=>window.conflict=true);
