@@ -530,7 +530,7 @@ fn identity(c: &dyn Cim, name: &str) -> Res<(Row, Row)> {
     machine_identity(c, name, false)
 }
 fn machine_identity(c: &dyn Cim, name: &str, hardware_only: bool) -> Res<(Row, Row)> {
-    let os=c.one("SELECT CSName,Caption,BuildNumber,LastBootUpTime,SystemDrive,TotalVisibleMemorySize,FreePhysicalMemory FROM Win32_OperatingSystem")?;
+    let os=c.one("SELECT CSName,Caption,BuildNumber,LastBootUpTime,LocalDateTime,SystemDrive,TotalVisibleMemorySize,FreePhysicalMemory FROM Win32_OperatingSystem")?;
     let pc_name = short(name);
     if name != "." && !os.is("CSName", pc_name) {
         return Err(MISMATCH.into());

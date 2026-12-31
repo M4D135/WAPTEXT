@@ -26,20 +26,26 @@ pub(super) fn order(v: &Value, name: &str, request: &mut Value) -> Res<String> {
     Ok(format!("Prévenir puis redémarrer {name} dans {minutes} minutes ? Message affiché : « {} »", notice(minutes, force)))
 }
 fn refusal(code: u32, cancel: bool) -> String {
-    // Une réponse perdue laisse le doute. Un code connu dit que rien n’a changé.
-    if matches!(code, 5 | 53 | 1115 | NONE_PENDING | 1190 | 1326 | 1722) || !cancel && !matches!(code, 64 | 121 | 1726 | 1727) {
-        crate::effects::refused();
-    }
-    let text = match code {
+    // Seuls ces codes disent que rien n’a changé.
+    // https://learn.microsoft.com/windows/win32/api/winreg/nf-winreg-initiatesystemshutdownexw
+    let known = match code {
         5 => "Accès refusé. Le compte n’a pas le droit d’arrêter ce poste à distance.",
         53 | 1722 => "Poste injoignable pour cette demande. Vérifiez le réseau et le pare-feu.",
+        1115 if cancel => "L’arrêt du poste a déjà commencé. Il ne s’annule plus.",
         1115 | 1190 => "Un arrêt ou un redémarrage est déjà prévu sur ce poste. Rien n’a été ajouté.",
         NONE_PENDING => "Aucun redémarrage n’est en attente sur ce poste.",
         1326 => "Authentification Windows refusée. Vérifiez le compte dans Comptes.",
-        // Réponse perdue : la demande a pu être reçue.
-        1726 | 1727 | 64 | 121 => UNCERTAIN,
-        _ if cancel => "Annulation non confirmée. Vérifiez le poste.",
-        _ => "Demande refusée par Windows.",
+        1 | 21 | 87 | 1191 | 1210 | 1271 | 1314 | 1723 => "Demande refusée par Windows.",
+        _ => "",
+    };
+    let text = if !known.is_empty() {
+        crate::effects::refused();
+        known
+    } else if cancel {
+        "Annulation non confirmée. Vérifiez le poste."
+    } else {
+        // Réponse perdue ou code inattendu : la demande a pu être reçue, elle reste annulable.
+        UNCERTAIN
     };
     format!("{text} ({code})")
 }
@@ -57,11 +63,13 @@ pub(super) fn announce(c: &dyn Clock, name: &str, v: &Value, stop: Stop<'_>) -> 
     Ok(json!({"minutes":minutes,"message":format!(
         "Redémarrage de {name} prévu dans {minutes} minutes, message affiché par Windows. Le compte à rebours continue même si WAPTEXT est fermé.")}))
 }
-/// Dernier démarrage donné par Windows, comparé à l’heure de l’annonce en millisecondes.
+/// Le poste dit depuis quand il tourne, la console sait depuis quand l’annonce est partie. Chaque
+/// durée vient d’une seule horloge : un poste mal à l’heure ne trompe pas la comparaison.
 pub(super) fn last(os: &Row, since: &Value) -> Value {
     let boot = os.time("LastBootUpTime");
     let since = since.as_i64().and_then(|ms| OffsetDateTime::from_unix_timestamp(ms / 1000).ok());
-    let restarted = boot.zip(since).map(|(boot, since)| boot > since);
+    let up = os.time("LocalDateTime").zip(boot).map(|(now, boot)| now - boot).filter(|up| !up.is_negative());
+    let restarted = up.zip(since).map(|(up, since)| up < OffsetDateTime::now_utc() - since);
     let message = match (boot.map(stamp), restarted) {
         (None, _) => "Windows n’a pas donné la date de démarrage. Rien n’est confirmé.".into(),
         (Some(at), Some(true)) => format!("Redémarrage confirmé par Windows. Dernier démarrage le {at}."),
@@ -122,6 +130,7 @@ mod tests {
     }
     impl Fake {
         fn reply(&self, line: String) -> Result<(), u32> {
+            crate::effects::sending();
             self.sent.borrow_mut().push(line);
             if self.code == 0 { Ok(()) } else { Err(self.code) }
         }
@@ -151,30 +160,40 @@ mod tests {
     }
     #[test]
     fn un_refus_dit_ce_qui_est_certain() {
-        for (code, part) in [(5, "Accès refusé"), (1190, "déjà prévu"), (1115, "déjà prévu"), (1726, "n’a pas confirmé"), (99, "Demande refusée")] {
+        for (code, part) in [(5, "Accès refusé"), (1190, "déjà prévu"), (1115, "déjà prévu"), (1726, "n’a pas confirmé"), (87, "Demande refusée"), (1460, "n’a pas confirmé"), (99, "n’a pas confirmé")] {
             let c = Fake { code, ..Fake::default() };
+            let _run = crate::effects::watch();
             let e = announce(&c, "PC-01", &json!({"delay":5}), &|| false).unwrap_err();
+            // Un doute garde le bouton Annuler. Un refus certain n’affiche aucun compte à rebours.
+            assert_eq!(crate::effects::left().key(), if part == "n’a pas confirmé" { "uncertain" } else { "refused" }, "{code}");
             assert!(e.contains(part) && e.ends_with(&format!("({code})")), "{e}");
             assert_eq!(c.sent.borrow().len(), 1);
         }
         let c = Fake { code: 1116, ..Fake::default() };
         assert!(cancel(&c, "PC-01").unwrap()["message"].as_str().unwrap().starts_with("Aucun redémarrage n’est en attente"));
-        for code in [5, 1722, 99] {
-            assert!(cancel(&Fake { code, ..Fake::default() }, "PC-01").is_err());
+        for (code, part) in [(5, "Accès refusé"), (1115, "ne s’annule plus"), (1722, "injoignable"), (99, "Annulation non confirmée")] {
+            assert!(cancel(&Fake { code, ..Fake::default() }, "PC-01").unwrap_err().contains(part), "{code}");
         }
         assert!(cancel(&Fake::default(), "PC-01").unwrap()["message"].as_str().unwrap().contains("annulé"));
     }
     #[test]
     fn le_dernier_demarrage_se_compare_a_l_annonce() {
-        let os = row(&[("LastBootUpTime", "20261230090000.000000+060")]);
-        // 30/12/2026 08:00:00 UTC.
-        let boot = 1_798_617_600_000_i64;
-        for (since, expected) in [(json!(boot - 60_000), json!(true)), (json!(boot), json!(false)), (json!(boot + 60_000), json!(false)), (json!(null), json!(null)), (json!("hier"), json!(null))] {
-            let out = last(&os, &since);
-            assert_eq!(out["restarted"], expected, "{since}");
-            assert!(out["message"].as_str().unwrap().contains("Dernier démarrage le "));
+        let ago = |minutes: i64| json!((OffsetDateTime::now_utc().unix_timestamp() - minutes * 60) * 1000);
+        // Le poste tourne depuis une heure, qu’il soit à l’heure ou resté des années en arrière.
+        for (now, boot) in [("20261230100000.000000+060", "20261230090000.000000+060"), ("20010101010000.000000+000", "20010101000000.000000+000")] {
+            let os = row(&[("LocalDateTime", now), ("LastBootUpTime", boot)]);
+            for (since, expected) in [(ago(65), json!(true)), (ago(55), json!(false)), (ago(0), json!(false)), (json!(null), json!(null)), (json!("hier"), json!(null))] {
+                let out = last(&os, &since);
+                assert_eq!(out["restarted"], expected, "{now} {since}");
+                assert!(out["message"].as_str().unwrap().contains("Dernier démarrage le "));
+            }
         }
-        let out = last(&row(&[]), &json!(boot));
+        // Une date absente ou incohérente ne conclut rien.
+        for now in ["", "20261230080000.000000+060"] {
+            let out = last(&row(&[("LocalDateTime", now), ("LastBootUpTime", "20261230090000.000000+060")]), &ago(65));
+            assert!(out["restarted"].is_null() && !out["message"].as_str().unwrap().contains("confirmé"), "{now}");
+        }
+        let out = last(&row(&[]), &ago(65));
         assert!(out["boot"].is_null() && out["restarted"].is_null() && out["message"].as_str().unwrap().contains("Rien n’est confirmé"));
     }
 }
