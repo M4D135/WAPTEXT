@@ -34,9 +34,9 @@
  '#dashboard .db-banner .small{overflow-wrap:anywhere}',
  '#dashboard .db-refresh{color:#123c59;background:#c9faef;border-color:#a6f7e1;flex:none}',
  '#dashboard .db-refresh:hover{background:#a7f5e1}',
- '#dashboard .db-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}',
+ '#dashboard .db-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px}',
  '#dashboard .db-grid .db-metric{container-type:inline-size;display:flex;flex-direction:column;align-items:stretch;justify-content:space-between;min-width:0;min-height:82px;padding:9px 13px 10px;gap:5px;border:1px solid var(--border);border-radius:16px;text-align:left;color:var(--ink2);box-shadow:0 2px 6px #152c5110}',
- '#dashboard .db-grid .db-metric:is(:hover,[aria-pressed=true]){border-color:var(--tone);box-shadow:0 2px 7px color-mix(in srgb,var(--tone) 13%,transparent),inset 0 0 0 1px var(--tone)}',
+ '#dashboard .db-grid .db-metric:hover{border-color:var(--tone);box-shadow:0 2px 7px color-mix(in srgb,var(--tone) 13%,transparent),inset 0 0 0 1px var(--tone)}',
  '#dashboard .db-metric .db-label,#dashboard .db-reading{display:flex;align-items:center;gap:6px;min-width:0}',
  '#dashboard .db-metric .db-reading{align-items:baseline;justify-content:space-between;flex-wrap:wrap;row-gap:0}',
  '#dashboard .db-metric strong{font-size:clamp(19px,16cqi,29px);font-weight:680;letter-spacing:-.04em;color:var(--ink2);line-height:1.08;overflow-wrap:anywhere}',
@@ -65,7 +65,7 @@
  '#dashboard .db-versions summary:focus-visible{outline:2px solid var(--accent);outline-offset:1px;border-radius:5px}',
  '#dashboard .db-version-keys{display:flex;flex-wrap:wrap;gap:2px 6px;margin-top:5px}',
  '#dashboard .db-version-keys button{background:transparent;color:var(--muted);gap:6px;font-size:12px;min-height:23px;padding:2px 5px;max-width:100%;white-space:nowrap;overflow:hidden}',
- '#dashboard .db-version-keys button:hover,#dashboard .db-version-keys [aria-pressed=true]{background:#e8f2ff;color:var(--accent)}',
+ '#dashboard .db-version-keys button:hover{background:#e8f2ff;color:var(--accent)}',
  '#dashboard .db-version-keys b{color:var(--ink2)}',
  '#dashboard .db-swatch{display:inline-block;width:8px;height:8px;flex:none;border-radius:3px}',
  '#dashboard .db-empty{color:var(--muted);text-align:center;padding:24px 12px;font-size:13px}',
@@ -93,46 +93,23 @@
  '#dashboard .db-create{background:#f4f8fc;padding:9px;border-radius:10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}',
  '#dashboard .db-create input{flex:1;min-width:140px}',
  '#dashboard .db-bar{display:flex;align-items:center;gap:5px;flex-wrap:wrap}',
- '#dashboard .db-bar .db-nav{margin-left:auto}',
- '#dashboard .db-bar button,#dashboard .db-nav button,#dashboard .db-create button{min-height:31px;padding:6px 7px;font-size:12px}',
+ '#dashboard .db-bar button,#dashboard .db-create button{min-height:31px;padding:6px 7px;font-size:12px}',
  '#dashboard .db-count{font-size:13px;font-weight:650;color:var(--ink2);margin-right:auto;line-height:1.15}',
  '#dashboard .db-count small{display:block;color:var(--muted);font-weight:500;line-height:1.2;font-size:11.5px}',
  '#dashboard .db-count span{color:var(--accent);font-size:15px}',
- '#dashboard .db-nav{display:flex;align-items:center;flex-wrap:wrap;gap:6px;font-size:12px;color:var(--muted)}',
- '#dashboard .db-nav input{width:58px;min-height:30px;padding:4px 6px}',
- '#dashboard .db-nav select{width:auto;min-height:30px;padding:4px 6px}',
- '#dashboard .db-nav button{padding:4px 7px}',
- '#dashboard .db-prev svg{transform:rotate(180deg)}',
- // La table défile dans l’espace restant, même avec les alertes et les filtres ouverts.
- '@media screen{#dashboard .db-table{contain:size;min-height:170px;flex:1 0 auto}}',
- '#dashboard .db-table{overflow:auto;border:1px solid var(--border);border-radius:9px;scrollbar-width:thin}',
- '#dashboard table{width:100%;border-collapse:separate;border-spacing:0;text-align:left;font-size:12px}',
- '#dashboard table td,#dashboard table th{border-bottom:1px solid #e8eef5;padding:6px 10px;white-space:nowrap;max-width:19em;overflow:hidden;text-overflow:ellipsis;background:white}',
- '#dashboard table th{position:sticky;top:0;z-index:1;background:#f1f5fb}',
- '#dashboard table th:first-child,#dashboard table td:first-child{position:sticky;left:0;box-shadow:1px 0 #e8eef5}',
- '#dashboard table th:first-child{z-index:2}',
- '#dashboard table th button,#dashboard table td button{font-size:12px;background:none;color:var(--muted);padding:0;min-height:21px;border:none;max-width:100%}',
- '#dashboard table th button:hover,#dashboard table td button,#dashboard table th[aria-sort] button{color:var(--accent)}',
- '#dashboard table td button span{overflow:hidden;text-overflow:ellipsis}',
- '#dashboard table button:focus-visible{outline-offset:0}',
- '#dashboard table tr:hover td{background:#f1f7ff;cursor:pointer}',
- '#dashboard table tr:last-child td{border-bottom:none}',
  '#dashboard .db-dot{height:8px;width:8px;border-radius:50%;display:inline-block;margin-right:8px;flex:none}',
  '#dashboard .db-dot.ok{background:#13a48d}#dashboard .db-dot.off{background:#8899ad}#dashboard .db-dot.unknown{box-sizing:border-box;border:1.5px solid #899eb6}',
- '#dashboard .db-late{color:#9a520a}#dashboard .tag{font-size:11.5px;padding:3px 7px}',
  '#dashboard .db-states{display:flex;align-items:center;flex-wrap:wrap;gap:3px 8px}',
  '#dashboard .db-states .db-quick{padding:4px 7px;border-radius:10px;min-height:29px;font-size:12px;font-weight:550;gap:4px;color:var(--muted);background:transparent;border:1px solid transparent}',
  '#dashboard .db-quick .db-dot{margin-right:1px}',
- '#dashboard .db-states .db-quick:is(:hover,[aria-pressed=true]){color:var(--accent);background:var(--wx-soft,#e9f1fc);border-color:var(--border)}',
+ '#dashboard .db-states .db-quick:hover{color:var(--accent);background:var(--wx-soft,#e9f1fc);border-color:var(--border)}',
  '#dashboard .db-quick b{font-weight:650;color:var(--ink2)}',
- '#dashboard .db-states .db-quick[aria-pressed=true]{border-color:var(--accent)}',
  '#dashboard .db-quick svg{width:15px;height:15px}',
  '@media(prefers-reduced-motion:no-preference) and (hover:hover){#dashboard .db-grid .db-metric{transition:transform .18s ease,box-shadow .18s ease,border-color .18s ease}#dashboard .db-metric:hover{transform:translateY(-2px)}#dashboard .db-metric:active{transform:scale(.986)}}',
  '@media print,(prefers-reduced-motion:reduce){#dashboard .db-grid *,#dashboard .db-bands{animation:none!important;transition:none!important;transform:none!important;opacity:1!important}}',
- '@media print{#dashboard .db-grid .db-metric{box-shadow:none;background:white;color:black;break-inside:avoid}#dashboard .db-metric :is(strong,.db-caption,.db-share){color:black!important}#dashboard .db-meter{print-color-adjust:exact}#dashboard .db-table{max-height:none;overflow:visible}}',
- '#dashboard .tag.db-error{background:#fceaf0;color:#a62339}',
- '@media(max-width:1030px){#dashboard .db-controls{grid-template-columns:minmax(0,2fr) repeat(2,minmax(0,1.1fr))}#dashboard .db-grid .db-metric{padding:8px}#dashboard .db-metric .icon-box{width:21px;height:21px}}',
- '@media(max-width:720px){#dashboard .db-grid{grid-template-columns:repeat(3,minmax(0,1fr))}#dashboard .db-controls{grid-template-columns:repeat(2,minmax(0,1fr))}#dashboard .db-tools .db-states{order:3}#dashboard .db-bar .db-nav{margin-left:0}}',
+ '@media print{#dashboard .db-grid .db-metric{box-shadow:none;background:white;color:black;break-inside:avoid}#dashboard .db-metric :is(strong,.db-caption,.db-share){color:black!important}#dashboard .db-meter{print-color-adjust:exact}}',
+ '@media(max-width:1030px){#dashboard .db-grid{grid-template-columns:repeat(3,minmax(0,1fr))}#dashboard .db-controls{grid-template-columns:minmax(0,2fr) repeat(2,minmax(0,1.1fr))}#dashboard .db-grid .db-metric{padding:8px}#dashboard .db-metric .icon-box{width:21px;height:21px}}',
+ '@media(max-width:720px){#dashboard .db-controls{grid-template-columns:repeat(2,minmax(0,1fr))}#dashboard .db-tools .db-states{order:3}}',
  '@media(max-width:500px){#dashboard .db-grid{grid-template-columns:repeat(2,minmax(0,1fr))}#dashboard .db-metric .icon-box{display:none}}',
  '@container(max-width:117px){#dashboard .db-metric .icon-box{display:none}#dashboard .db-share{font-size:11px}}'
  ].join('\n'));
@@ -141,7 +118,6 @@
  const format=new Intl.NumberFormat('fr-FR');
  const num=x=>format.format(x);
  const collator=new Intl.Collator('fr',{numeric:true,sensitivity:'base'});
- const when=new Intl.DateTimeFormat('fr-FR',{year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'});
  function time(x){
   const s=clean(x);if(!s)return NaN;
   if(/^\d{10}(?:\d{3})?$/.test(s))return Number(s)*(s.length===10?1000:1);
@@ -186,28 +162,22 @@
  const percentFormat=new Intl.NumberFormat('fr-FR',{style:'percent',maximumFractionDigits:1});
  const shareText=ratio=>ratio>0&&ratio<.0005?'< 0,1 %':ratio<1&&ratio>.9995?'> 99,9 %':percentFormat.format(ratio);
  const okShare=node('span'),ring=node('i','db-ring'),health=attr(box('db-health',okShare,ring),'aria-hidden',true);
- function toggleScope(key){
-  scope.value=scope.value===key?'all':key;
-  filter()
- }
  const metrics=[
   ['all','Total','fleet','#165ebb','#eaf3ff','Toutes les fiches du serveur'],
   ['online','Joignables','wave','#007965','#e1f7f0','Connexion indiquée par le serveur WAPT'],
+  ['offline','Hors ligne','power','#52647c','#edf1f6','Absence de connexion indiquée par le serveur WAPT'],
   ['error','En erreur','alert','#b32b48','#fcecf1','État du poste signalé en erreur par WAPT'],
   ['upgrade','À mettre à jour','download','#85540a','#fff3d8','Postes signalés TO-UPGRADE par WAPT'],
   ['stale','Contact ancien','history','#6853ab','#f0edff','Dernier contact antérieur au seuil choisi']
  ];
  for(const [key,title,symbol,tone,tint,hint] of metrics){
-  const n=button('','','db-metric',()=>{
-   if(key==='all')reset();
-   else toggleScope(key)
-  });
+  const n=button('','','db-metric',()=>openScope(key,title));
   const value=node('strong'),caption=node('span','db-caption',title),bar=box(''),share=node('span','db-share');
   n.dataset.scope=key;n.title=hint;
   n.style.setProperty('--tone',tone);n.style.setProperty('--tint',tint);
   const heading=box('db-label',box('icon-box',ico(symbol)),caption);
   if(key==='all')heading.append(health);
-  n.append(heading,box('db-reading',value,share),attr(box('db-meter',bar),'aria-hidden',true));
+  n.append(heading,value,share,attr(box('db-meter',bar),'aria-hidden',true));
   grid.append(n);panels.set(key,{n,value,caption,bar,share,hint})
  }
  const bands=box('db-bands'),keys=box('db-version-keys'),versionCount=node('strong');
@@ -231,71 +201,58 @@
  });
  const clear=button('Effacer les filtres','close','link',reset);
  const groupCount=node('strong'),groupLabels=box('db-group-labels'),groupHint=node('small');
- const removeGroups=button('Retirer le filtre des widgets','close','outline',()=>releaseGroups(true));
+ const removeGroups=button('Retirer le groupe','close','link',()=>releaseGroups(true));
  const groupBar=box('db-groups',attr(box('db-group-summary',groupCount,groupLabels,groupHint),'aria-live','polite'),removeGroups);
  groupBar.id='dash-groups';groupBar.hidden=true;
  const count=attr(node('div','db-count'),'aria-live','polite');
  const showHosts=button('Afficher dans Postes','monitor','outline',focusHosts);
- showHosts.id='dash-postes';showHosts.title='Afficher toutes les pages du résultat dans Postes. La sélection précédente sera effacée.';
- const prepare=button('Préparer le bilan Windows','windows','',()=>send('prepare'));
+ showHosts.id='dash-postes';showHosts.title='Ouvrir ces postes dans Postes avec les mêmes critères. Aucun poste n’est coché.';
+ const prepare=button('Préparer le bilan Windows','windows','outline',()=>send('prepare'));
  const openOne=button('Ouvrir la fiche','right','soft',()=>{
   if(filtered.length===1)window.wxSource?.open?.(filtered[0].h)
  });
  openOne.hidden=true;openOne.id='dash-open-one';
  const actions=box('db-bar',count,clear,add,openOne,showHosts,prepare);
  const legend=box('db-states'),quick=new Map();
- for(const [key,dot,text] of [['online','ok','Joignables'],['offline','off','Hors ligne'],['unknown','unknown','Non renseigné'],['anomaly','','À vérifier']]){
-  const n=key==='unknown'?node('small'):button('',dot?'':'alert','db-quick',()=>toggleScope(key));
+ // Joignables et Hors ligne ont leur carte. Restent les deux comptes qui n’y figurent pas.
+ const quickRows={unknown:r=>r.reach==='unknown',anomaly:r=>inScope(r,'anomaly',validDays(days.value))};
+ for(const [key,dot,text] of [['unknown','unknown','Connexion non renseignée'],['anomaly','','À vérifier']]){
+  const n=button('',dot?'':'alert','db-quick',()=>openRows(key==='unknown'?{reach:'non renseignée'}:null,rows.filter(quickRows[key]),text));
   if(dot)n.append(node('i','db-dot '+dot));
   const amount=node('b');
   n.dataset.quick=key;
-  n.append(text+' ',amount);legend.append(n);quick.set(key,{n,amount});
-  if(key==='anomaly')n.title='Erreurs, mises à jour et contacts anciens, absents ou futurs. Chaque poste compte une fois.'
+  n.append(text+' ',amount);legend.append(n);quick.set(key,{n,amount})
  }
- const prev=label(button('','right','db-prev outline',()=>go(page-1)),'Page précédente');
- const next=label(button('','right','outline',()=>go(page+1)),'Page suivante');
- const pageNo=input('number','page','Numéro de page');pageNo.min='1';pageNo.value='1';
- const pageCount=node('span'),size=select('size','Lignes par page');
- for(const n of [25,50,100,250])size.add(new Option(n+' lignes',String(n)));size.value='50';
- const nav=box('db-nav',size,prev,node('span','','Page'),pageNo,pageCount,next);
- actions.append(nav);
+ quick.get('anomaly').n.title='Erreurs, mises à jour et contacts anciens, absents ou futurs. Chaque poste compte une fois. Ouvrir ces postes.';
+ quick.get('unknown').n.title='WAPT n’indique ni connexion ni coupure pour ces postes. Ouvrir ces postes.';
  const tools=box('db-tools',versions,legend);
- const table=node('table');label(table,'Postes de l’inventaire WAPT');
- const body=node('tbody'),row=node('tr'),thead=node('thead');
- thead.append(row);table.append(thead,body);
- const scroll=box('db-table',table);scroll.tabIndex=0;
- const columns=[['name','Poste'],['site','Site métier'],['status','État WAPT'],['version','Agent'],['contact','Dernier contact'],
-  ['ip','IP'],['user','Utilisateur'],['os','Système'],['model','Modèle'],['inventory','Inventaire']];
- const headings=[];
- for(const [k,title] of columns){
-  const th=node('th'),sort=button(title,'','',()=>{
-   order=k===sortBy?-order:1;sortBy=k;filter()
-  });
-  th.scope='col';th.append(sort);row.append(th);
-  headings.push({th,sort,title,k})
- }
  const empty=node('div','db-empty');
  const foot=node('small','db-description');
- const explorer=box('card db-explorer',groupBar,filters,views,create,actions,foot,scroll,empty);
+ const explorer=box('card db-explorer',groupBar,filters,views,create,actions,foot,empty);
  // Sans relevé, le bouton du bandeau passe dans la carte. Un seul bouton par geste.
  const absent=box('card',window.wxVide.absent('Chargez le parc pour afficher ses indicateurs, ses graphiques et son inventaire.',refresh,window.wxVide.demo()));
  root.append(css,banner,warning,absent,grid,tools,explorer);
- let snapshot=null,rows=[],filtered=[],saved=[],pendingViews=null,page=1,sortBy='name',order=1;
+ let snapshot=null,rows=[],filtered=[],saved=[],pendingViews=null;
  let groupFilter=null,siteCount=0;
  const missing='—';
- const namesOf=items=>items.map(r=>r.name).filter(Boolean);
  function send(method){
-  if(!filtered.length||!snapshot)return;
-  const names=namesOf(filtered);
-  if(names.length)window.wxSource?.[method]?.(names)
+  const names=filtered.map(r=>r.name).filter(Boolean).sort(collator.compare);
+  if(names.length&&snapshot)window.wxSource?.[method]?.(names)
+ }
+ // Chaque compteur ouvre exactement ses postes, avec son critère écrit dans la recherche quand il s’écrit.
+ function openRows(filter,items,label){
+  if(snapshot&&items.length)window.wxCriteres.ouvrir(filter,items.map(r=>r.h),label)
+ }
+ function openScope(key,title){
+  const limit=validDays(days.value);
+  openRows({scope:key,days:limit},rows.filter(r=>inScope(r,key,limit)),key==='stale'?'Contact de plus de '+limit+' jours':title)
  }
  function focusHosts(){
   if(!snapshot||!filtered.length)return;
   const title=['Tableau de bord',groupFilter?.label,scope.value!=='all'&&scopes[scope.value],
    site.value&&'Site '+site.value,version.value&&'Agent '+version.value,status.value,
    clean(query.value)&&'Recherche'].filter(Boolean).join(' · ');
-  if(!window.wxPostes?.focus?.(filtered.map(r=>r.h),title))
-   note('Le parc a changé. Actualisez le tableau de bord avant d’ouvrir les résultats dans Postes.','warn')
+  openRows(groupFilter?null:currentCriteria(),filtered,title)
  }
  function options(e,title,key){
   const current=e.value;
@@ -343,8 +300,9 @@
    const percent=(100*total/rows.length).toLocaleString('fr-FR',{maximumFractionDigits:1})+' %';
    band.title=text+' · '+num(total)+' · '+percent;bands.append(band);
    const dot=node('span','db-swatch');dot.style.backgroundColor=palette[i];
-   const b=button('','','',()=>{if(v===null){version.focus();return}version.value=version.value===v?'':v;filter()});
-   b.title=band.title+(v===null?' · Choisir la version dans le filtre Agent':'');
+   const others=new Set(data.slice(0,i).map(pair=>pair[0]));
+   const b=button('','','',()=>openRows(v===null?null:{version:v},rows.filter(r=>v===null?!others.has(r.version||missing):(r.version||missing)===v),'Agent · '+text));
+   b.title=band.title+' · Ouvrir ces postes';
    if(v!==null)b.dataset.version=v;
    b.append(dot,node('span','text-ellipsis',text),node('b','',num(total)));keys.append(b)
   })
@@ -368,8 +326,7 @@
  }
  function load(data){
   if(!Array.isArray(data?.hosts))return;
-  // Un relevé qui arrive seul garde la page consultée et sa hauteur.
-  const previous=groupFilter?.previous,place=page,top=scroll.scrollTop;
+  const previous=groupFilter?.previous;
   dropGroups(true);
   snapshot=data;rows=data.hosts.filter(h=>h&&typeof h==='object').map(normalize);
   const stamp=clean(data.stamp);
@@ -384,16 +341,16 @@
    // sont invalides après actualisation et ne peuvent pas devenir « Tous ».
    setGroups([{title:'Groupe à actualiser',hosts:[]}]);
    // La carte vide a été écrite avant ce marquage. Elle est refaite pour parler du groupe, pas des filtres.
-   groupFilter.previous=previous;groupFilter.expired=true;go(1);
+   groupFilter.previous=previous;groupFilter.expired=true;showVacancy();
    groupHint.textContent='Le relevé a changé. Sélectionnez à nouveau un groupe ou retirez le filtre pour retrouver vos critères.'
-  }else{filter();if(place>1)go(place);scroll.scrollTop=top}
+  }else filter();
   revealPending=rows.length>0;
   revealMetrics()
  }
  function forget(){
   revealPending=false;
   const active=!!snapshot;
-  snapshot=null;rows=[];filtered=[];page=1;sortBy='name';order=1;
+  snapshot=null;rows=[];filtered=[];
   dropGroups(active);
   query.value='';scope.value='all';days.value='30';
   for(const s of [site,status,version])s.replaceChildren();
@@ -401,7 +358,7 @@
   refresh.lastElementChild.textContent='Charger le parc';absent.querySelector('.actions').prepend(refresh);absent.hidden=false;
   warning.textContent=count.textContent=foot.textContent=versionCount.textContent='';
   warning.hidden=grid.hidden=tools.hidden=versions.hidden=explorer.hidden=true;versions.open=false;
-  bands.replaceChildren();keys.replaceChildren();body.replaceChildren();
+  bands.replaceChildren();keys.replaceChildren();
   distribution(0,0,0);
   count.dataset.count='0';
   for(const p of panels.values()){p.share.textContent=p.value.textContent='';p.value.dataset.count='0';p.bar.style.width='0';p.n.title=p.hint}
@@ -462,9 +419,9 @@
   const modeName=titles.length===1?'1 groupe':num(titles.length)+' groupes · '+(all?'Intersection (tous)':'Union (au moins un)');
   groupCount.textContent=modeName+' · '+num(total)+(total>1?' postes':' poste');
   groupLabels.replaceChildren(...titles.map(t=>node('span','',t)));
-  groupHint.textContent='Les filtres précédents sont suspendus. Affinez le tableau ci-dessous ou retirez le filtre des widgets pour les retrouver.';
+  groupHint.textContent='Les filtres précédents sont suspendus. Ouvrez ces postes ou retirez le groupe pour les retrouver.';
   groupBar.hidden=false;
-  add.disabled=true;add.title='Retirez le filtre des widgets pour mémoriser les critères du tableau.';
+  add.disabled=true;add.title='Retirez le groupe coché pour mémoriser les critères.';
   if(first)run({days:previous.days});else filter()
  }
  function reset(){dropGroups(true);run({days:validDays(days.value)})}
@@ -472,14 +429,26 @@
  function showViews(){
   views.replaceChildren();views.hidden=!saved.length;
   for(const item of saved){
-   const use=button(item.title,'','',()=>run(item));use.title=item.title;
+   const use=button(item.title,'','',()=>{run(item);focusHosts()});use.title='Appliquer ce filtre et ouvrir ses postes · '+item.title;
    const remove=label(button('','close','',()=>persist(saved.filter(e=>item!==e))),'Supprimer le filtre '+item.title);
    views.append(box('db-view',use,remove))
   }
  }
+ // Les vues de Postes partagent cette préférence et portent d’autres champs. Elles ne sont pas à nous.
+ const own=['title','query','site','version','status','scope','days'],mine=v=>!window.wxVues||Object.keys(v).every(k=>own.includes(k));
  function restoreViews(items){
-  saved=(Array.isArray(items)?items:[]).slice(0,20).map(criteria).filter(v=>v.title);
-  pendingViews=null;showViews();closeSave()
+  saved=(Array.isArray(items)?items:[]).filter(v=>v&&mine(v)).slice(0,20).map(criteria).filter(v=>v.title);
+  pendingViews=null;showViews();closeSave();transfer()
+ }
+ const asView=v=>({nom:v.title,recherche:window.wxCriteres.versRecherche(v)});
+ // Un filtre enregistré ici devient une vue de Postes, une seule fois. Celui qui ne s’écrit pas
+ // comme une recherche reste sur cet écran. Un refus laisse tout en place.
+ async function transfer(){
+  const list=saved.map(asView).filter(v=>v.recherche!==null);
+  if(!window.wxVues?.importer||!list.length)return;
+  try{if(await window.wxVues.importer(list)===false)return}catch(e){return}
+  saved=saved.filter(v=>asView(v).recherche===null);showViews();
+  note(list.length>1?'Vos '+list.length+' filtres enregistrés sont maintenant des vues de Postes.':'Votre filtre « '+list[0].nom+' » est maintenant une vue de Postes.','ok')
  }
  function persist(items){
   if(!window.wxSource?.saveViews){note('Enregistrement des filtres indisponible.','warn');return}
@@ -501,6 +470,11 @@
   const title=clean(newTitle.value);
   if(!title||saved.some(v=>lower(v.title)===lower(title))){
    saveError.textContent=title?'Ce nom est déjà utilisé.':'Donnez un nom au filtre.';newTitle.focus();return
+  }
+  if(window.wxVues?.importer){
+   const view=asView({title,...currentCriteria()});
+   if(view.recherche===null){saveError.textContent='Cette sélection ne s’écrit pas comme une recherche de Postes.';return}
+   Promise.resolve(window.wxVues.importer([view])).then(ok=>{if(ok!==false){closeSave();note('Vue « '+title+' » ajoutée dans Postes.','ok')}},e=>{saveError.textContent=e.message});return
   }
   if(saved.length>=20){saveError.textContent='Limite de 20 filtres. Retirez un filtre pour en ajouter un autre.';return}
   persist([...saved,criteria({title,...currentCriteria()})])
@@ -529,42 +503,25 @@
    return (!site.value||site.value===(r.site||missing))&&(!status.value||status.value===(r.status||missing))&&
     (!version.value||version.value===(r.version||missing))&&terms.every(t=>r.query.includes(t))
   });
-  // Les widgets restent indépendants de leurs propres groupes. Seuls le
-  // tableau, sa pagination et les deux transferts utilisent leur combinaison.
+  // Les widgets restent indépendants de leurs propres groupes. Seuls le compte,
+  // l’ouverture dans Postes et le bilan Windows utilisent leur combinaison.
   filtered=groupFilter?standard.filter(r=>groupFilter.included.has(r.h)):standard;
   for(const [key,p] of panels){
    const read=known(key),value=read?totals[key]:'';
    if(p.value.dataset.count!==String(value)||!p.value.textContent){
-    p.value.textContent=read?num(value):'—';p.value.dataset.count=String(value)
+    p.value.textContent=read?num(value):'–';p.value.dataset.count=String(value)
    }
    const ratio=rows.length?value/rows.length:0;
    p.bar.style.width=100*ratio+'%';
    p.share.textContent=key==='all'?(siteCount>0?num(siteCount)+(siteCount>1?' sites':' site'):''):
-    !rows.length||!read?'—':shareText(ratio);
-   p.n.title=p.hint+' · '+(read?num(value)+' sur '+num(rows.length)+' fiches du parc. ':ABSENT+' ')+(key==='all'?'Effacer tous les filtres.':mode===key?'Retirer cette sélection.':'Filtrer les résultats.');
-   attr(p.n,'aria-pressed',mode===key&&!(groupFilter&&key==='all'));
+    !read?'–':'sur '+num(rows.length)+(rows.length?' · '+shareText(ratio):'');
+   p.n.title=p.hint+' · '+(read?num(value)+' sur '+num(rows.length)+' fiches du parc. ':ABSENT+' ')+(value?'Ouvrir ces postes.':'');
    if(key==='stale')p.caption.textContent='Contact > '+limit+' j'
   }
   for(const [key,{n,amount}] of quick){
-   amount.textContent=known(key)?num(totals[key]):'—';
-   if(key!=='unknown')attr(n,'aria-pressed',mode===key)
+   amount.textContent=known(key)?num(totals[key]):'–';n.hidden=key==='unknown'&&!totals.unknown
   }
-  for(const b of keys.children)attr(b,'aria-pressed',b.dataset.version===version.value);
-  for(const {th,k,title,sort} of headings){
-   if(k===sortBy)attr(th,'aria-sort',order===1?'ascending':'descending');else th.removeAttribute('aria-sort');
-   sort.firstElementChild.textContent=title+(k===sortBy?(order===1?' ↑':' ↓'):'')
-  }
-  const numeric=sortBy==='contact'||sortBy==='inventory';
-  filtered.sort((a,b)=>{
-   const x=a[sortBy],y=b[sortBy];
-   if(numeric){
-    if(!Number.isFinite(x)||!Number.isFinite(y))return Number.isFinite(y)?1:Number.isFinite(x)?-1:0;
-    return order*(x-y)
-   }
-   return order*collator.compare(x,y)
-  });
-  count.replaceChildren(node('span','',num(filtered.length)),' / '+num(rows.length)+' fiches');
-  if(filtered.length>Number(size.value))count.append(node('small','','Actions sur toutes les pages'));
+  count.replaceChildren(node('span','',num(filtered.length)),' / '+num(rows.length)+' postes');
   count.dataset.count=String(filtered.length);
   showHosts.disabled=!filtered.length;
   openOne.hidden=filtered.length!==1||!filtered[0].name;
@@ -576,7 +533,7 @@
   foot.hidden=!foot.textContent;
   window.wxPanorama?.render(snapshot,standard,limit);
   window.wxSupervision?.refresh();
-  go(1)
+  showVacancy()
  }
  // Zéro poste reçu, groupe périmé ou critères trop stricts : trois causes, trois gestes.
  function vacancy(){
@@ -587,52 +544,22 @@
   return {title:'Aucun poste ne correspond aux critères',image:'scan',
    text:num(rows.length)+(rows.length>1?' postes sont masqués':' poste est masqué')+' par la recherche ou les filtres.',actions:[clear]}
  }
- function go(n){
-  const per=Number(size.value),pages=Math.max(1,Math.ceil(filtered.length/per));
-  page=Math.max(1,Math.min(pages,Math.floor(Number(n))||1));
-  pageNo.max=String(pages);pageNo.value=String(page);
-  pageCount.textContent='sur '+num(pages);prev.disabled=page===1;next.disabled=page===pages;
-  scroll.hidden=!filtered.length;empty.hidden=!!filtered.length;nav.hidden=!filtered.length;
+ function showVacancy(){
+  empty.hidden=!!filtered.length;
   // La carte emprunte le bouton de la barre. Une fois rendu il est grisé : le focus va à la recherche.
   const card=!filtered.length&&snapshot?vacancy():null,lent=!!card?.actions.includes(clear),focused=document.activeElement===clear;
   clear.className=lent?'gradient':'link';
   if(!lent&&clear.parentElement!==actions){count.after(clear);if(focused)query.focus()}
-  window.wxVide.into(empty,card);
-  const fragment=document.createDocumentFragment(),cutoff=Date.now()-validDays(days.value)*86400000;
-  for(const r of filtered.slice((page-1)*per,page*per)){
-   const tr=node('tr');
-   window.wxActions?.bind(tr,r.h);
-   tr.onclick=()=>{if(!locked())window.wxSource?.open?.(r.h)};
-   for(const [k] of columns){
-    const c=node('td');
-    if(k==='name'){
-     const dot=node('i','db-dot '+r.reach),hint=({ok:'Joignable',off:'Hors ligne',unknown:'Joignabilité inconnue'})[r.reach];
-     dot.title=hint;
-     const b=button(r.name||'Sans nom','','',()=>{});
-     b.title=(clean(r.h.fqdn)||r.name)+' · '+hint;label(b,b.title);
-     c.append(dot,b)
-    }else if(k==='status'){
-     const tone=r.error?'db-error':r.upgrade?'warn':r.status==='OK'?'ok':'';
-     c.append(node('span','tag '+tone,r.state));c.title=r.status||'État absent'
-    }else if(k==='contact'||k==='inventory'){
-     c.textContent=Number.isFinite(r[k])?when.format(r[k]):'—';
-     if(k==='contact'&&r[k]<cutoff)c.className='db-late'
-    }else{c.textContent=r[k]||'—';c.title=k==='site'?[r.h.siteName,r.h.siteOrigin,r.h.siteIssue,r.h.site&&'AD · '+r.h.site].filter(Boolean).join(' / '):r[k]}
-    tr.append(c)
-   }
-   fragment.append(tr)
-  }
-  body.replaceChildren(fragment);scroll.scrollTop=0
+  window.wxVide.into(empty,card)
  }
  newTitle.onkeydown=e=>{
   if(e.key==='Escape')closeSave();
   if(e.key==='Enter'){e.preventDefault();save()}
  };
  query.oninput=filter;
- for(const control of [site,version,status,scope,size])control.onchange=filter;
+ for(const control of [site,version,status,scope])control.onchange=filter;
  days.onchange=()=>{days.value=String(validDays(days.value));filter()};
- pageNo.onchange=()=>go(pageNo.value);
- for(const control of [days,pageNo])control.onkeydown=e=>{if(e.key==='Enter')control.blur()};
+ days.onkeydown=e=>{if(e.key==='Enter')days.blur()};
  window.addEventListener('wxData',e=>load(e.detail));
  window.addEventListener('wxAutoRefresh',e=>{
   if(!groupFilter||groupFilter.expired)return;

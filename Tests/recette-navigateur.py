@@ -274,10 +274,10 @@ window.addEventListener('load',async()=>{
  await waitFor(()=>window.calls.some(c=>c.op==='probe')&&!window.wxBusy());
  await click('#dash-refresh');
  get('#apiUser').value='demo';get('#apiPass').value='simulation';
- await click('#apiSubmit');await waitFor(()=>get('#dashboard .db-table')?.clientHeight>100);
+ await click('#apiSubmit');await waitFor(()=>get('#dashboard .pa-panel')?.clientHeight>100);
  tag('large');
  expect(get('#dashboard').clientWidth>3000&&get('#main').scrollHeight===get('#main').clientHeight);
- expect(get('#main').getBoundingClientRect().bottom-get('#dashboard .db-table').getBoundingClientRect().bottom<60);
+ expect(document.querySelectorAll('#dashboard .pa-grid>.card').length===3&&!get('#dashboard tbody'));
  await click('#nav [data-go=Terrain]');await click('#Terrain [data-map-tool=map]');tag('sites');
  expect(get('#Terrain .geo-list').clientWidth>400&&get('#Terrain .geo-stage').clientWidth>400);
  await click('#Terrain [data-map-tool=photo]');tag('accord');
@@ -307,7 +307,7 @@ window.addEventListener('load',async()=>{
         """
   tag('login');await click('#apiOpen');await click('#apiSubmit');await waitFor(()=>window.lists===1);
   tag('parc');show('Parc');await next();
-  for(const name of ['charts','priority','changes']){
+  for(const name of ['priority','changes','charts']){
     tag(name);await click('#pa-'+name);
     await waitFor(()=>!get('#pa-retry').hidden&&get('#pa-'+name).getAttribute('aria-pressed')==='true');
     expect(!get('#dashboard .pa-panel').hidden);

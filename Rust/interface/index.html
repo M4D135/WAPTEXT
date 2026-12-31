@@ -235,8 +235,6 @@ main{padding-top:14px;scrollbar-color:#b9c9de transparent;scrollbar-width:thin}
 .content{max-width:1800px}
 @media screen{
  #main>.content:has(> :is(#Parc,#Supervision,#Terrain,#Postes):not([hidden])){max-width:none}
- #main>.content:has(>#Parc:not([hidden]) #dashboard:not([hidden]) .db-explorer:not([hidden]) .db-table:not([hidden])){display:flex;flex-direction:column;height:100%}
- #Parc,#dashboard,#dashboard .db-explorer{flex:1 0 auto}
 }
 .page-head{margin-bottom:13px;gap:6px;flex-direction:column;align-items:stretch}
 .headline,.head-tools,#sectionWrap{display:flex;align-items:center}
@@ -284,7 +282,6 @@ body #dashboard .db-metric{border-radius:14px;min-height:99px;background:linear-
 body #dashboard .db-metric strong{font-size:clamp(21px,2vw,30px)}
 body #dashboard .db-metric .icon-box{width:30px;height:30px;border-radius:9px}
 body #dashboard .db-metric .db-caption{color:#435978;font-weight:550}
-body #dashboard .db-metric[aria-pressed=true]{background:linear-gradient(150deg,#fff,var(--tint) 95%);box-shadow:0 2px 9px #1a5dca15}
 body #dashboard .db-meter{background:#dde7f4}
 body #dashboard .db-versions{padding-block:11px}
 body #dashboard .db-bands{height:7px}
@@ -394,7 +391,7 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
 #homeLinks .icon-box{margin-bottom:5px}
 @media(min-height:910px){nav button{min-height:32px}nav h2{margin-block:10px 4px}}
 @media(max-height:820px){nav button{min-height:28px;padding-block:4px}nav h2{margin-block:9px 3px}header,.brand{height:57px}main{padding-top:13px}.page-head p{margin-top:3px}}
-@media(max-width:1120px){#accountBtn>:not(.avatar){display:none}header{gap:9px}#targetInfo{display:none}body #dashboard .db-grid{gap:7px}body #dashboard .db-metric{padding-inline:10px}}
+@media(max-width:1120px){#accountBtn>:not(.avatar){display:none}header{gap:9px}#targetInfo{display:none}body #dashboard .db-metric{padding-inline:10px}}
 @media(max-width:1010px){
  :root{--side:69px;--pad:18px}.brand{justify-content:center;padding:0}.brand div,nav button span,#native span{display:none}
  nav{padding-inline:10px}nav h2{height:1px;margin:9px 0;font-size:0;background:#cdd8e9}nav h2:first-child{display:none}

@@ -74,7 +74,8 @@ function mock(){
    if(action==='Studio'&&v.module==='Reglages'){
     const data={module:'Reglages',revision:3,html:'<section class="card"><form><button data-op="apply">Appliquer les réglages</button></form></section>'};
     if(v.form?.op==='apply'){
-     window.saved={style:{theme:'light',pane:'none'},views:[],pins:[]};
+     // Une fermeture voulue porte sa liste de graphiques. Sans elle, rien n’a été choisi et ils s’ouvrent.
+     window.saved={style:{theme:'light',pane:'none',charts:[{id:'status',type:'ring'}]},views:[],pins:[]};
      data.prefs={style:window.saved.style,views:[],pins:[],portablePins:[],portableSave:true};
     }
     return emit(true,data);
@@ -124,7 +125,7 @@ function mock(){
   };
   await login('operateur');
   // Un fichier refusé ne referme plus la vue consultée. Le thème reste transactionnel.
-  for(const name of ['charts','priority','changes']){
+  for(const name of ['priority','changes','charts']){
    await page.evaluate(()=>window.failNext.style=true);
    await page.locator('#pa-'+name).click();
    await page.waitForFunction(()=>!window.failNext.style&&!document.getElementById('pa-retry').hidden&&document.getElementById('status').textContent.includes('cette session'));
@@ -133,11 +134,11 @@ function mock(){
    assert.notEqual(await page.evaluate(()=>window.saved.style.pane),name);
   }
   await page.locator('#pa-retry').click();
-  await page.waitForFunction(()=>window.saved.style.pane==='changes'&&document.getElementById('pa-retry').hidden);
-  await page.locator('#pa-changes').click();
+  await page.waitForFunction(()=>window.saved.style.pane==='charts'&&document.getElementById('pa-retry').hidden);
+  await page.locator('#pa-charts').click();
   await page.waitForFunction(()=>window.saved.style.pane==='none');
 
-  await page.locator('#dashboard [data-scope="error"]').click();
+  await page.selectOption('#dash-scope','error');
   await page.locator('#dashboard').getByRole('button',{name:'Mémoriser',exact:true}).click();
   await page.fill('#dash-title','Temporaire');
   await page.evaluate(()=>{window.failNext.views=true});

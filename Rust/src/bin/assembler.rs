@@ -11,6 +11,7 @@ const MODULES: &[&str] = &[
     "barre",
     "picker",
     "matching",
+    "criteres",
     "dashboard",
     "graphiques",
     "api-catalog",

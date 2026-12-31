@@ -94,7 +94,7 @@ function mock(){
    });
    assert.ok(info.bg<.18&&info.contrast>4.5,selector+' · '+JSON.stringify(info))
   };
-  await readable('#dashboard table th');await readable('#dashboard table td');
+  await readable('#dashboard .pa-grid .card');await readable('#dashboard .db-explorer');
   await readable('#dash-query');await readable('header');
   await page.click('nav [data-go=Postes]');
   await readable('#machines table th');await readable('#machines table td');

@@ -321,8 +321,8 @@
   ['#perm-preview','Aucun changement à vérifier.'],
   ['#perm-load,#perm-search,#perm-filter,.per-person','Vérifiez ou annulez d’abord les changements en cours.'],
   // Tableau de bord, requêtes et Supervision.
-  ['#dash-postes','Aucun poste dans ce tableau.'],
-  ['#dashboard button',named({'Préparer le bilan Windows':'Aucun poste dans ce tableau.','Effacer les filtres':'Aucun filtre actif.'})],
+  ['#dash-postes','Aucun poste ne correspond aux filtres.'],
+  ['#dashboard button',named({'Préparer le bilan Windows':'Aucun poste ne correspond aux filtres.','Effacer les filtres':'Aucun filtre actif.'})],
   ['#pinPostes,.pa-task','Aucun poste concerné.'],
   ['[id^=pinCheck-]','Ce widget ne donne pas la liste de ses postes.'],
   ['[id^=qualityShow-]','Aucune fiche concernée.'],

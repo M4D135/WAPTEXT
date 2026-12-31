@@ -151,7 +151,7 @@
  `));
  let allPins=[],portablePins=[],active=null,nextData=null,hostIndex=null,editing=false,dragId='',mode='union';
  // Plusieurs widgets peuvent lire leurs données en même temps. Chaque rapport garde la
- // session de sa demande, et waiting ceux qui filtreront le tableau à leur arrivée.
+ // session de sa demande, et waiting ceux qui filtreront les postes à leur arrivée.
  const waiting=new Set(),reportReads=new Map();
  const outdated=title=>queueMicrotask(()=>notice(title+' · Le relevé a changé pendant la lecture. Actualisez ce widget.','warn'));
  const cache=new Map(),matches=new Map(),checked=new Set(),categories=new Map();
@@ -172,9 +172,8 @@
  }
  const total=el('span','pw-total');total.setAttribute('aria-live','polite');
  const remove=btn('Décocher','close','link',()=>{checked.clear();categories.clear();update()});remove.id='pinClear';
- const jump=btn('Voir le tableau ↓','','outline',()=>$('dash-groups').scrollIntoView({block:'start'}));
  const open=btn('Afficher dans Postes','monitor','gradient',()=>$('dash-postes').click());open.id='pinPostes';
- const options=box('pw-strip',box('pw-tools',modeNav,total),box('pw-tools',remove,jump,open));
+ const options=box('pw-strip',box('pw-tools',modeNav,total),box('pw-tools',remove,open));
  const undo=[],redo=[];
  let pendingLayout=null;
  const back=btn('Annuler','','outline',()=>store(undo.at(-1),null,'back'));back.id='pinUndo';
@@ -188,7 +187,7 @@
  pins.append(heading,instructions,options,categoriesBar,grid);
  const delta=el('small');delta.id='delta';delta.hidden=true;
  const tools=dashboard.querySelector('.db-tools');
- tools.after(delta,pins);
+ dashboard.querySelector('.db-explorer').after(delta,pins);
  function setPins(list,portable){
   // En mode portable, la disposition validée reste commune aux reconnexions.
   // Les résultats et l’historique restent propres à la session.
@@ -276,8 +275,8 @@
   for(const b of modeNav.children)b.setAttribute('aria-pressed',String(mode===b.dataset.combine));
   if(sync)window.wxDashboard.setGroups(groups,mode);
   const n=groups.length,found=Number(dashboard.querySelector('.db-count')?.dataset.count)||0;
-  total.textContent=n?n+' filtre'+(n>1?'s':'')+' · '+format(found)+' poste'+(found>1?'s':'')+' dans le tableau':'Cochez des widgets pour filtrer les postes du tableau.';
-  open.hidden=jump.hidden=remove.hidden=!n;open.disabled=!found
+  total.textContent=n?n+' filtre'+(n>1?'s':'')+' · '+format(found)+' poste'+(found>1?'s':'')+' retenu'+(found>1?'s':''):'Cochez des widgets pour filtrer les postes.';
+  open.hidden=remove.hidden=!n;open.disabled=!found
  }
  // Les critères de site, d’état ou de recherche peuvent ensuite réduire la combinaison.
  new MutationObserver(()=>{if(checked.size||categories.size)update(false)}).observe(dashboard.querySelector('.db-count'),{attributes:true,attributeFilter:['data-count']});
@@ -452,8 +451,8 @@
      }
     }else area.append(el('div','pw-empty','Actualisez ce widget pour charger ses données avec votre compte WAPT.'));
     const check=el('input');check.type='checkbox';check.id='pinCheck-'+p.id;
-    check.setAttribute('aria-label','Filtrer le tableau · '+p.title);
-    const label=el('label','pw-check');label.append(check,'Filtrer le tableau');
+    check.setAttribute('aria-label','Filtrer les postes · '+p.title);
+    const label=el('label','pw-check');label.append(check,'Filtrer les postes');
     check.disabled=!!data&&!m.supported;
     const desc=el('small');
     if(m){

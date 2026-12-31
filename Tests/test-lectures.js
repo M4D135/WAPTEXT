@@ -589,7 +589,7 @@ const suites={
   assert.deepEqual(await page.evaluate(()=>[locked(),$('Parc').inert,$('desktopChecks').inert]),[false,false,true]);
   await t.click('#viewServer');
   await page.locator('#dashboard input[type=search]').first().fill('PC-LAB-0004');
-  await page.waitForFunction(()=>document.querySelectorAll('#dashboard tbody tr').length===1);
+  await page.waitForFunction(()=>document.querySelector('#dashboard .db-count').dataset.count==='1');
   await t.progress('Fleet',{status:'Inventaire Windows en lecture seule',stats:'1 / 2 · 50 %',canStop:true});
   // L’onglet est masqué. Le résultat s’annonce et s’ouvre au bon endroit.
   await t.answer('Fleet',answer);

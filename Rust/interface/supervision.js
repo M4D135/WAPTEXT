@@ -183,7 +183,7 @@
  function cap(points,n){
   if(points.length<=n)return points;
   const rest=points.slice(n);
-  return [...points.slice(0,n),{label:'Autres ('+num(rest.length)+')',value:rest.reduce((v,r)=>v+r.value,0),hosts:rest.flatMap(r=>r.hosts)}]
+  return [...points.slice(0,n),{label:'Autres ('+num(rest.length)+')',value:rest.reduce((v,r)=>v+r.value,0),hosts:rest.flatMap(r=>r.hosts),rest:true}]
  }
  // Une épingle sans correspondance de poste fiable ne devient jamais une cible.
  function pinData(w,set,scoped){
@@ -395,7 +395,7 @@
   for(const [i,p] of display.entries()){
    const interactive=!!onPick&&p.hosts?.length;
    const row=el(interactive?'button':'div','sv-entry');
-   if(interactive)row.onclick=e=>{e.stopPropagation();onPick(p.hosts,p.label)};
+   if(interactive)row.onclick=e=>{e.stopPropagation();onPick(p.hosts,p.label,p.rest)};
    row.title=p.label+' · '+num(p.value);
    row.style.setProperty('--bar',useRing||w.type==='column'?tone(i):w.color);
    row.style.setProperty('--amount',Math.min(100,100*Math.abs(p.value)/amount)+'%');
@@ -564,9 +564,17 @@
    return 'Fichier vérifié · '+receipt.path+' · '+num(receipt.bytes)+' octets'
   },onClose:()=>$('sv-present')?.focus()})
  }
- function drill(hosts,title){
+ // Les critères de l’écran, le filtre du widget, sa mesure et la catégorie ouverte s’écrivent
+ // ensemble. Un groupe coché, un rapport ou « Autres » n’a pas d’écriture.
+ function criterion(w,category,rest){
+  const s=scope(),count=Object.hasOwn(fieldNames,w.metric);
+  if(s.group||rest||!count&&!defs[w.metric])return null;
+  return [s.criteria,{scope:w.filter,days:s.days},count&&{scope:w.metric==='total'?'all':w.metric,days:s.days},
+   category!==undefined&&{[count?'site':w.metric]:category}].filter(Boolean)
+ }
+ function drill(hosts,title,filter=null){
   if(!hosts.length||demo||!actual(owner)||locked())return;
-  if(!wxPostes.focus(hosts,'Supervision · '+title))notice('Le relevé a changé. Actualisez le parc.','warn')
+  window.wxCriteres.ouvrir(filter,hosts,'Supervision · '+title)
  }
  // Le détail et le graphique se réfèrent au même relevé. La recherche locale
  // réduit uniquement les lignes de lecture, sans recalculer la distribution.
@@ -576,9 +584,9 @@
   const dlg=el('dialog','sv-modal sv-inspector'),panel=box('dialog-content stack');
   inspector=dlg;dlg.setAttribute('aria-label',w.title);
   const close=button('Fermer','close','soft',()=>dlg.close());
-  const pick=(hosts,name)=>{
+  const pick=(hosts,name,rest)=>{
    if(locked()||!dlg.open||!readings.includes(w)||!actual(owner))return;
-   dlg.close();drill(hosts,w.title+' · '+name)
+   dlg.close();drill(hosts,w.title+' · '+name,criterion(w,name,rest))
   };
   const heading=box('sv-head',el('h2','',w.title),close);
   const scopeText=el('small','sv-scope',[context.source,context.date,context.context].join(' · '));
@@ -680,7 +688,7 @@
   if(w.alert){n.dataset.alert='true';n.tabIndex=-1;head.after(el('small','sv-alarm','Seuil atteint · ≥ '+num(w.threshold)))}
   if(w.expired&&!w.missing){head.after(el('small','sv-stale','Validité dépassée · '+(w.metric.startsWith('adw-')?'relire les widgets AD':'recalculer les sondes')))}
   const link=!demo&&!edit&&w.hosts.length;
-  body.append(render(w,link?(hosts,label)=>drill(hosts,w.title+' · '+label):null,!demo));
+  body.append(render(w,link?(hosts,label,rest)=>drill(hosts,w.title+' · '+label,criterion(w,label,rest)):null,!demo));
   body.title=w.caption;
   if(!demo&&!edit&&w.points.length){
    const expand=btn('','scan',()=>inspect(w),'link sv-expand');
@@ -688,12 +696,12 @@
    expand.setAttribute('aria-haspopup','dialog');head.append(expand)
   }
   if(link){
-   const go=btn('','right',()=>drill(w.hosts,w.title),'link sv-go');
+   const go=btn('','right',()=>drill(w.hosts,w.title,criterion(w)),'link sv-go');
    go.title='Ouvrir dans Postes · '+w.title;go.setAttribute('aria-label',go.title);head.append(go);
    if(w.type==='number'){
     body.setAttribute('role','button');body.tabIndex=0;
     body.setAttribute('aria-label',go.title+' · '+num(w.value)+' · '+w.caption);
-    body.onclick=()=>drill(w.hosts,w.title);
+    body.onclick=()=>drill(w.hosts,w.title,criterion(w));
     body.onkeydown=e=>{if(['Enter',' '].includes(e.key)){e.preventDefault();body.click()}}
    }
   }

@@ -69,7 +69,7 @@ try{
  const login=async()=>{await click('#dash-refresh');await page.fill('#apiUser','demo');await page.fill('#apiPass','Test-fictif');await click('#apiSubmit');await ready();await page.waitForSelector('.db-grid:visible').catch(async e=>{console.log(await page.evaluate(()=>[window.calls,document.getElementById('apiMsg').textContent,document.getElementById('status').textContent]));throw e})};
  await screen('Accueil');await login();await screen('Parc');
  assert.equal(await page.locator('[data-scope=all] strong').getAttribute('data-count'),'2000');
- await click('[data-scope=error]');await click('#dash-postes');
+ await click('[data-scope=error]');
  assert.equal(await page.getAttribute('#machineCount','data-count'),'65');
  await click('#machineAll');await click('#machineImport');await click('#machineList');
  await ready();assert.equal((await page.inputValue('#raw')).split('\n').length,65);
@@ -169,7 +169,7 @@ try{
   }
  }
  await nav('Parc');await click('#apiOpen');await click('#apiLogout');await ready();
- assert.equal(await page.locator('.db-table tbody tr, #machines tbody tr,#pinGrid .card,#q-rows tr,#pkgRows strong').count(),0);
+ assert.equal(await page.locator('#dashboard tbody tr, #machines tbody tr,#pinGrid .card,#q-rows tr,#pkgRows strong').count(),0);
  await login();assert.equal(await page.locator('#pinGrid .card').count(),1);
  assert.equal(await page.locator('#pins .wx-graph').count(),0);
  await click('#pinGrid .actions button');await ready();assert.equal(await page.locator('#pins .wx-graph').count(),1);
