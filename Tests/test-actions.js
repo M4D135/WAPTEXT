@@ -154,7 +154,7 @@ function bridge({local,remote,count}){
   assert.deepEqual(await page.evaluate(()=>wxAdmin.targets().map(h=>h.uuid)),['UUID-0']);
   await go('Postes');
   await remoteRow.focus();await page.keyboard.press('Shift+F10');await page.keyboard.press('End');
-  assert.equal(await page.evaluate(()=>document.activeElement.dataset.command),'ip');
+  assert.equal(await page.evaluate(()=>document.activeElement.dataset.command),'link');
   await dispatch(cmd('equipment'),'Api',remote,{op:'equipment',arg:'UUID-1'});
   assert.equal(await page.inputValue('#target'),remote);
   assert(await page.isVisible('#eqResults'));assert.equal(await page.locator('.eq-item').count(),4);

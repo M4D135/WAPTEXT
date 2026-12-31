@@ -44,7 +44,7 @@
   account:t=>({on:'user',id:t.id}),group:t=>({on:'group',id:t.id})
  };
  const list=h=>window.wxSource.current()?.hosts.indexOf(h)??-1;
- for(const kind of Object.keys(on))window.wxGestes.add(kind,'link',{title:'Copier le lien',icon:'external',group:on[kind],feature:'links',words:['lien'],run:t=>copy(target[kind](t))});
+ for(const kind of Object.keys(on))window.wxGestes.add(kind,'link',{title:'Copier le lien',icon:'external',group:on[kind],feature:'links',words:['lien'],shown:t=>kind==='host'||!!clean(t.id),run:t=>copy(target[kind](t))});
  // Une fiche de l’explorateur AD, dessinée par Rust, porte son type et son identifiant unique.
  document.addEventListener('click',e=>{
   const b=e.target.closest?.('[data-link]');if(!b||locked())return;
