@@ -4,7 +4,7 @@
 const assert=require('node:assert/strict'),{chromium}=require('playwright');
 const {start}=require('./natif-lectures');
 const id=n=>'11111111-0000-4000-8000-'+String(n).padStart(12,'0'),uuid=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
-const person=(n,o={})=>({id:id(n),kind:'user',name:'Camille Exemple',display:'Camille Exemple',account:'LABO\\camille.exemple',login:'camille.exemple',title:'Chargée d’accueil',department:'Accueil',mail:'camille.exemple@exemple.test',phones:['01 99 00 45 12'],enabled:true,locked:true,unit:'Utilisateurs › Accueil',...o});
+const person=(n,o={})=>({id:id(n),kind:'user',name:'Camille Exemple',display:'Camille Exemple',account:'LABO\\camille.exemple',login:'camille.exemple',title:'Accueil',department:'Accueil',mail:'camille.exemple@exemple.test',phones:['01 99 00 45 12'],enabled:true,locked:true,unit:'Utilisateurs › Accueil',...o});
 const other=person(2,{name:'Camille Essai',display:'Camille Essai',account:'LABO\\camille.essai',login:'camille.essai',mail:'camille.essai@exemple.test',phones:[],enabled:false,locked:false});
 const found=(rows,o={})=>({op:'find',kind:'user',near:false,total:rows.length,warning:'',rows,...o});
 const card=(who,o={})=>({...who,op:'card',office:'B12',upn:who.mail,mustChange:false,pwdNever:false,pwdExpiry:'future',pwdExpired:false,pwdSetAt:'2026-10-01T08:00:00Z',pwdUntil:'2026-12-30T08:00:00Z',accountExpiry:'never',accountUntil:'',
@@ -41,7 +41,7 @@ const missing='Compte Windows refusé par l’annuaire. Vérifiez la session et 
   await t.shot('Appel-liste');
   await page.locator('#apRows [data-kind=user]',{hasText:'Camille Exemple'}).click();
   // Ce que la recherche a donné s’affiche déjà. La fiche suit.
-  assert.match(await t.text('#apUser'),/Camille Exemple.*Verrouillé.*01 99 00 45 12.*Lecture de la fiche…/);
+  assert.match(await t.text('#apUser'),/Camille Exemple.*Verrouillé.*Fonction Accueil Téléphone 01 99 00 45 12.*Lecture de la fiche…/);
   await t.answer('card',card(person(1)));
   assert.deepEqual((await t.sent()).slice(1),[['card',id(1)],['lockouts',id(1)]]);
   assert.match(await t.text('#apUser'),/Verrouillé depuis le 12\/10\/2026 .* il y a .*Mot de passe Changé le 01\/10\/2026.*Expire le 30\/12\/2026.*Fin du compte Aucune.*Dernière connexion Vers le 09\/10\/2026.*GG Accueil, GG Mobile/);
@@ -114,9 +114,10 @@ const missing='Compte Windows refusé par l’annuaire. Vérifiez la session et 
   // Retour à la liste, puis une réponse arrivée après un autre appel.
   await page.click('#apBack');assert.deepEqual(await t.shown('#apRows b'),['Camille Essai','Camille Exemple']);assert(await page.isHidden('#apUser'));
   await page.locator('#apRows [data-kind=user]').first().click();await t.waiting('card');
-  await t.ask('LABO\\camille.exemple');await t.answer('card',card(other));
-  assert(await page.isHidden('#apUser'),'La fiche précédente ne revient pas');
-  await t.answer('find',found([person(1),other]));await t.answer('card',card(person(1)));
+  await t.ask('LABO\\camille.exemple');await t.answer('find',found([person(1),other]));
+  // Deux fiches sont attendues. Celle de l’appel précédent arrive la première.
+  await t.answer('card',card(other));assert.match(await t.text('#apUser'),/^Camille Exemple.*Lecture de la fiche…$/,'La fiche précédente ne revient pas');
+  await t.answer('card',card(person(1)));
   assert.match(await t.text('#apUser h2'),/Camille Exemple/,'Un identifiant exact ouvre sa fiche');
   const asked=(await t.sent()).length;await page.click('#apNew');
   assert.deepEqual([await page.inputValue('#apQuery'),await page.isHidden('#apFile'),await page.evaluate(()=>document.activeElement.id),(await t.sent()).length],['',true,'apQuery',asked]);assert.match(await t.text('#apSaid'),/^Tapez au moins deux caractères, puis Entrée/);

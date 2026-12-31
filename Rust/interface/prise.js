@@ -208,7 +208,7 @@
   }
   const title=el('h2','',called(account)),reload=btn('Relire','rotate','link',()=>{drawPerson('read');readCard()});
   person.append(box('between',title,reload),box('ap-tags',account.enabled===true?tag('Actif','ok'):null,...tags(account).childNodes));
-  const about=[account.title,account.department,account.office].map(clean).filter(Boolean).join(' · ');
+  const about=[...new Set([account.title,account.department,account.office].map(clean).filter(Boolean))].join(' · ');
   const who=[['Identifiant',clean(account.account)||clean(account.login)],['Fonction',about],['Téléphone',list(account.phones).join(', ')],['Adresse e-mail',clean(account.mail)]];
   if(!card){
    person.append(facts(who.filter(x=>x[1])));
@@ -235,7 +235,7 @@
   else{
    const origin=el('span','',clean(seen.caller)||'–');
    block.append(facts([['Verrouillages',clean(seen.count)],['Le dernier',date(seen.when)],['Échecs juste avant',clean(seen.before)?clean(seen.before)+' dans les cinq minutes':'–'],['Poste appelant',origin],
-    ...clean(seen.session)?[['Session',seen.session]]:[],...list(seen.elsewhere).length?[['Autres postes',seen.elsewhere.map(h=>h.name).join(', ')+(seen.more?' et '+seen.more+' autres':'')]]:[]]));
+    ...clean(seen.session)?[['Session',seen.session]]:[],...list(seen.elsewhere).length?[['Session ailleurs',seen.elsewhere.map(h=>h.name).join(', ')+(seen.more?' et '+seen.more+' autres':'')]]:[]]));
    if(clean(seen.note))block.append(el('p','ap-fail',seen.note));
    const found=shown.find(s=>s.caller);
    if(found)block.append(box('actions',btn('Voir ce poste','monitor','outline',()=>{const n=machines.querySelector('[data-caller]');n?.scrollIntoView({block:'center'});n?.querySelector('button')?.focus({preventScroll:true})})))

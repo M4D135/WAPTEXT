@@ -11,7 +11,7 @@ const guid='11111111-0000-4000-8000-000000000001';
   const t=await start(browser,{viewport:{width:1366,height:768},...o}),{page}=t;
   t.links=async()=>(await t.calls('Link')).map(({op,on,index,revision,text,id})=>Object.fromEntries(Object.entries({op,on,index,revision,text,id}).filter(x=>x[1]!==undefined)));
   t.copied=async()=>(await t.calls('Copy')).map(q=>q.text);
-  t.paste=async text=>{await page.keyboard.press('Control+k');await page.fill('#quickInput',text);assert.equal(await page.locator('#quickRows button span').first().textContent(),'Ouvrir ce lien');await page.keyboard.press('Enter')};
+  t.paste=async text=>{await page.waitForFunction(()=>!locked());await page.keyboard.press('Control+k');await page.fill('#quickInput',text);assert.equal(await page.locator('#quickRows button span').first().textContent(),'Ouvrir ce lien');await page.keyboard.press('Enter')};
   // La réponse de Rust au démarrage, avec le lien donné par WAPTEXT.exe --open.
   t.launch=link=>page.evaluate(link=>{const plain=natif.reply;natif.reply=(q,d,x)=>plain(q,q.action==='Init'?{...d,link}:d,x);send('Init')},link);
   return t
