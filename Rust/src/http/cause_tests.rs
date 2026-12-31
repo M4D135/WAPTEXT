@@ -146,9 +146,10 @@ fn un_refus_apres_la_connexion_vise_la_session() {
         cause::forget();
         let mut client = Client::login(&task, profile.as_bytes()).ok().unwrap();
         let error = client.raw("/api/v1/hosts?limit=1", None).err().unwrap();
-        // Lire la cause avant la fermeture : la déconnexion est aussi une demande.
-        assert_eq!(cause::opening(&error, false), Cause::of(code), "{error}");
+        // Comme en production : la session est fermée avant de lire la cause. La
+        // déconnexion est aussi une demande, mais elle n’explique pas le refus.
         drop(client);
+        assert_eq!(cause::opening(&error, false), Cause::of(code), "{error}");
         server.requests();
     }
 }

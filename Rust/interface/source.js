@@ -224,7 +224,7 @@
   address:['Corriger l’adresse',()=>{settings();$('tlsServer').focus();$('tlsServer').select()}],
   found:['Voir les réglages trouvés',()=>{panel=true;steps();$('cnFound').querySelector('button')?.focus()}],
   test:['Tester la lecture',()=>retry()],
-  logs:['Voir le diagnostic',()=>{$('logPane').open=true;logs('LogsRead')}]
+  logs:['Voir le diagnostic',()=>{$('logPane').open=true;$('logRead').focus();logs('LogsRead')}]
  };
  function authority(c){
   return c.certificateImported?'CA réseau importée':c.certificateRemote?'Fichier CA sur un partage':c.certificate?'Fichier CA configuré':'Autorités Windows'
@@ -238,11 +238,10 @@
   if(locked())return;
   back=0;$('tlsSettings').open=open;refresh()
  }
+ // Un test ne concerne que le serveur, même quand il échoue comme une connexion.
+ const stage=()=>refusal?.step||causes[refusal?.cause]?.[0]||0;
  // Un refus reste expliqué tant que son étape existe à l’écran.
- function reason(){
-  const rule=causes[refusal?.cause];
-  return rule&&!online()&&!activeRequest&&(rule[0]===1||info?.server)?rule:null
- }
+ const reason=()=>causes[refusal?.cause]&&!online()&&!activeRequest&&(stage()===1||info?.server)?causes[refusal.cause]:null;
  // L’action proposée ne doit pas rester sous les boutons du bas.
  function reveal(){
   const box=$('apiHelp');
@@ -253,7 +252,7 @@
  }
  // L’adresse ou le certificat vient de changer. L’ancien refus ne les concerne plus.
  function revised(){
-  if(causes[refusal?.cause]?.[0]===1)refusal=null;
+  if(stage()===1)refusal=null;
   steps()
  }
  function typed(){
@@ -314,9 +313,9 @@
    testing='';
    tests.set(key,{...d,time:new Date().toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})});
    if(d.retryAfter)hold(server,d.retryAfter);
-   if(main&&d.failed&&causes[d.cause]){refusal={cause:d.cause,issue:d.issue,wait:!!d.retryAfter};steps();reveal();return}
+   if(main&&d.failed&&causes[d.cause]){refusal={cause:d.cause,issue:d.issue,wait:!!d.retryAfter,step:1};steps();reveal();return}
    // Le serveur répond : une erreur d’adresse ou de certificat n’a plus cours.
-   if(main&&!d.failed&&causes[refusal?.cause]?.[0]===1){refusal=null;formState()}else steps();
+   if(main&&!d.failed&&stage()===1){refusal=null;formState()}else steps();
    if(asked&&$('apiHelp').hidden)$(editing()?'tlsTest':'apiTest').focus()
   };
   if(window.wxAdmin.call('TestServer',{server,certificate},d=>{
@@ -356,9 +355,9 @@
   return box
  }
  function candidates(){
-  const shown=!online()&&can('serverList')?found:null,list=shown?shown.list:[];
+  const shown=online()?null:found,list=shown?shown.list:[];
   const used=list.find(c=>c.used&&c.server===connection?.server&&c.certificate===(connection.certificate||''));
-  const others=list.filter(c=>c!==used),open=panel??(!info?.server&&others.length>0);
+  const others=list.filter(c=>c!==used),open=panel??(!activeRequest&&!info?.server&&others.length>0);
   set('cnOrigin',used?.origin||'');hide('cnOrigin',!used?.origin);
   hide('cnMore',!shown);hide('cnFound',!shown||!open);$('cnMore').setAttribute('aria-expanded',String(!!open));
   set('cnMore',others.length?'Autres réglages trouvés · '+others.length:'Réglages trouvés sur ce PC');
@@ -373,7 +372,7 @@
  }
  function steps(){
   const on=online(),known=!!info?.server,busy=!!activeRequest||!!testing,open=editing();
-  const why=reason(),fix=why?.[0]||0;
+  const why=reason(),fix=why?stage():0;
   const now=on?0:!known||open?1:fix||back||3;
   const words={done:'Fait',now:'En cours',fix:'À vérifier',next:'À faire'};
   for(const n of [1,2,3]){
@@ -420,7 +419,7 @@
   if(dlg.open){steps();if(refused)reveal()}
  });
  // Le relevé affiché survit à la session : l’en-tête ne se dit plus connecté.
- window.addEventListener('wxStale',()=>{lost=true;badge()});
+ window.addEventListener('wxStale',()=>{lost=true;badge();if(dlg.open&&!locked())refresh()});
  for(const event of ['wxData','wxClear'])window.addEventListener(event,()=>{if(lost){lost=false;badge()}});
  window.addEventListener('wxMask',()=>{$('apiPass').value='';$('apiOtp').value=''});
  function mode(isSSO){
@@ -439,7 +438,7 @@
  $('tlsDiscover').onclick=()=>window.wxAdmin.call('DiscoverTLS',{},d=>{
   $('tlsServer').value=d.server||'';$('tlsCert').value=d.certificate||'';setPersonal(d.personal||'',d.personalRemote);
   $('apiMsg').dataset.kind='';
-  set('apiMsg',(d.source||'WAPT')+' · Vérifiez le serveur et le fichier CA avant d’enregistrer.');steps()
+  set('apiMsg',(d.source||'WAPT')+' · Vérifiez le serveur et le fichier CA avant d’enregistrer.');revised()
  },problem);
  $('tlsPick').onclick=()=>window.wxAdmin.call('Certificate',{},d=>{$('tlsCert').value=d.certificate;revised()},problem);
  $('tlsDefault').onclick=()=>{$('tlsCert').value='';revised()};
@@ -467,7 +466,7 @@
   window.wxAdmin.call(op,{},d=>{
    if(op==='LogsRead'){
     const box=$('logsText');box.value=d.text||'Aucun événement.';hide('logsText',false);
-    box.scrollTop=box.scrollHeight;set('logRead','Actualiser');set('logsHint','')
+    box.scrollTop=box.scrollHeight;box.scrollIntoView({block:'nearest'});set('logRead','Actualiser');set('logsHint','')
    }else if(op==='LogsExport'){
     set('logsHint','Fichier créé · '+d.path+' — Cliquez sur Dossier pour le retrouver.')
    }else set('logsHint',d.message||'Dossier ouvert.')
@@ -491,7 +490,7 @@
   if(!on)$('apiState').append(el('span','wide',' · lecture locale uniquement'));
   $('apiOpen').setAttribute('aria-label',$('apiBadge').textContent+(state?'. '+$('apiState').textContent:''));
   set('apiAccount',on?snapshot.user+' · '+snapshot.server+authBadge():connection?.windowsUser?'Session Windows ou identifiants du serveur WAPT.':'Identifiants du serveur WAPT.');
-  $('apiOpen').title=on?[snapshot.user,snapshot.server,snapshot.stamp].join(' · '):'Gérer la connexion WAPT'
+  $('apiOpen').title=on?[snapshot.user,snapshot.server,snapshot.stamp].join(' · '):'Gérer la connexion WAPT · Lecture locale uniquement'
  }
  function dialog(){
   formState();if(!dlg.open)dlg.showModal();

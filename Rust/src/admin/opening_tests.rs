@@ -91,7 +91,7 @@ fn un_arret_demande_ne_propose_aucune_action() {
 
 #[test]
 fn un_refus_du_profil_n_accuse_pas_le_serveur() {
-    let Some(_dir) = isolated("un_refus_du_profil_n_accuse_pas_le_serveur") else {
+    let Some(dir) = isolated("un_refus_du_profil_n_accuse_pas_le_serveur") else {
         return;
     };
     let probe = json!({"action":"Api","op":"probe","servers":true});
@@ -113,6 +113,34 @@ fn un_refus_du_profil_n_accuse_pas_le_serveur() {
         let refused = ask(&mut Session::default(), request);
         assert_eq!((&refused["ok"], &refused["cause"]), (&json!(false), &json!("profile")), "{refused}");
     }
+    // Une autre fenêtre change le profil pendant la connexion. Le serveur a accepté le compte.
+    std::fs::remove_file(&ini).unwrap();
+    let login = r#"{"success":true,"result":{"auth_result":{"user":"pilote","auth_method":"passwd"},"version":"2.7.0.19718","edition":"enterprise"}}"#;
+    let server = serve(&dir, vec![late(400, reply(200, "Set-Cookie: session=fictif; Secure\r\n", login)), reply(200, "", "{}")]);
+    profile::save(&server.origin, "").unwrap();
+    let (gui, events) = std::sync::mpsc::channel::<String>();
+    let other = std::thread::spawn(move || {
+        assert!(events.recv().unwrap().contains("Ouverture de la session"));
+        profile::save(ALPHA, "").unwrap();
+        events
+    });
+    let raw = Session::default().handle(connect(&server.origin), Path::new("."), &gui, &AtomicU8::new(0));
+    let changed: Value = serde_json::from_str(&raw).unwrap();
+    assert_eq!((&changed["error"], &changed["cause"]), (&json!(PROFILE_CHANGED), &json!("profile")), "{raw}");
+    other.join().unwrap();
+    server.requests();
+}
+
+#[test]
+fn une_ancienne_reponse_n_explique_pas_un_refus_local() {
+    let Some(_dir) = isolated("une_ancienne_reponse_n_explique_pas_un_refus_local") else {
+        return;
+    };
+    profile::save(ALPHA, "").unwrap();
+    // Une lecture précédente a échoué sur ce fil. La demande suivante ne part même pas.
+    crate::http::cause::mark("tls");
+    let refused = ask(&mut Session::default(), connect("https://beta.exemple.invalid"));
+    assert_eq!((&refused["ok"], &refused["cause"]), (&json!(false), &Value::Null), "{refused}");
 }
 
 #[test]

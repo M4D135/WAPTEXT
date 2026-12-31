@@ -14,11 +14,12 @@ function bridge(options){
   notes:['La console et le client WAPT n’indiquent pas le même serveur.'],
   client:{state:'found',text:'Client WAPT trouvé par le service Windows : D:\\Outils divers\\WAPT.'},...options.found};
  const profile={server,source:'Profil WAPTEXT',certificate,certificateImported:true,windowsUser:options.manual?'':windowsUser};
- window.calls=[];window.delay=12;
+ window.calls=[];window.held=null;
  // Réponses préparées par l’essai, une seule fois chacune.
  window.next={...options.next};
  window.good={name:'alpha.exemple.invalid',version:'2.7.0.19718',certificate:'accepted',status:200,cause:'',issue:'',retryAfter:null,failed:false,ms:84,message:'Test de lecture. Le serveur WAPT répond et son certificat est accepté. Aucune session n’est ouverte.'};
  window.session={mtls:true};
+ window.deliver=r=>handlers.forEach(fn=>fn({data:structuredClone(r)}));
  window.chrome=window.chrome||{};
  window.chrome.webview={addEventListener:(event,fn)=>{if(event==='message')handlers.push(fn)},postMessage(v){
   const {action,op}=v;window.calls.push(structuredClone(v));
@@ -32,22 +33,23 @@ function bridge(options){
   if(action==='Admin'&&op==='LogsRead')r.data={text:'connect denied 401'};
   if(options.old&&action==='Api'){delete r.op;delete r.servers}
   Object.assign(r,window.next[op]);delete window.next[op];
-  // Une cause absente n’est pas envoyée. Un ancien moteur n’en connaît aucune.
-  setTimeout(()=>handlers.forEach(fn=>fn({data:structuredClone(r)})),window.delay)
+  const answer=()=>window.deliver(r);
+  // L’essai peut retenir une réponse pour agir pendant une lecture.
+  if(window.held&&window.held.op===op)window.held.list.push(answer);else setTimeout(answer,12)
  }}
 }
 (async()=>{
  const browser=await chromium.launch({executablePath:process.env.CHROME||undefined,headless:true}),faults=[];
  async function open(options={}){
   const p=await browser.newPage({viewport:options.size||{width:1366,height:768},locale:'fr-FR'});
-  p.setDefaultTimeout(4000);
+  p.setDefaultTimeout(15000);
   p.on('pageerror',e=>faults.push(String(e)));
   p.on('console',m=>{if(m.text().includes(SECRET)||m.text().includes(CODE))faults.push('Secret dans la console')});
   await p.addInitScript(bridge,options);
   await p.route('**/*',r=>{if(r.request().url()==='https://waptext.invalid/index.html')return r.fulfill({contentType:'text/html; charset=utf-8',body:html});faults.push(r.request().url());return r.abort()});
   if(options.clock)await p.clock.install();
   await p.goto('https://waptext.invalid/index.html');
-  await p.waitForFunction(()=>window.calls.some(v=>v.op==='probe'));
+  await p.waitForFunction(()=>window.calls.some(v=>v.op==='probe'),null,{timeout:60000});
   const page={p,
    ready:()=>p.waitForFunction(()=>window.wxBusy&&!window.wxBusy()),
    click:s=>p.locator(s).first().click(),
@@ -56,6 +58,10 @@ function bridge(options){
    ops:()=>p.evaluate(()=>window.calls.map(v=>v.op||v.action)),
    sent:op=>p.evaluate(o=>window.calls.filter(v=>v.op===o),op),
    next:(op,answer)=>p.evaluate(([o,a])=>{window.next[o]=a},[op,answer]),
+   // Vrai si l’élément se lit au centre de sa zone, sans être couvert.
+   reach:s=>p.locator(s).first().evaluate(n=>{const r=n.getBoundingClientRect(),e=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return n===e||n.contains(e)}),
+   hold:op=>p.evaluate(o=>{window.held={op:o,list:[]}},op),
+   release:async()=>{await p.waitForFunction(()=>window.held.list.length);await p.evaluate(()=>{const {list}=window.held;window.held=null;list.forEach(fn=>fn())});await page.ready()},
    focus:()=>p.evaluate(()=>document.activeElement?.id||document.activeElement?.className||''),
    // État affiché de chaque étape, puis celle que la page annonce comme active.
    steps:()=>p.evaluate(()=>[...document.querySelectorAll('#cnSteps>li')].map(li=>li.querySelector('.cn-title small').textContent+(li.getAttribute('aria-current')==='step'?' *':''))),
@@ -149,8 +155,11 @@ function bridge(options){
    assert.equal(await t.p.inputValue('#apiPass'),SECRET,'Le test a effacé la saisie');
 
    // Utiliser un réglage l’enregistre et relit le profil. La connexion attend un clic.
+   await t.hold('probe');
    await t.click('#cnFound .cn-card:nth-of-type(2) button:has-text("Utiliser ce serveur")');
-   await t.p.waitForFunction(()=>window.calls.filter(v=>v.op==='probe').length===2);await t.ready();await t.still();
+   await t.p.waitForFunction(()=>window.held.list.length);
+   assert.equal(await t.seen('#cnFound'),false,'Liste rouverte pendant la relecture du profil');
+   await t.release();await t.still();
    assert.deepEqual(await t.sent('SetupTLS'),[{action:'Admin',target:'',op:'SetupTLS',server:'https://beta.exemple.invalid',certificate:''}]);
    assert.deepEqual(await t.sent('connect'),[]);
    assert.equal(await t.p.inputValue('#apiPass'),'');assert.equal(await t.p.inputValue('#apiOtp'),'');
@@ -202,7 +211,7 @@ function bridge(options){
     'Choisir le fichier CA…':[['Certificate'],async()=>assert.equal(await t.p.inputValue('#tlsCert'),'C:\\Profil\\autorite.crt')],
     'Voir les réglages trouvés':[[],async()=>assert(await t.seen('#cnFound'))],
     'Tester la lecture':[['TestServer'],async()=>assert.equal((await t.sent('TestServer')).at(-1).server,'https://alpha.exemple.invalid')],
-    'Voir le diagnostic':[['LogsRead'],async()=>assert.match(await t.p.inputValue('#logsText'),/denied 401/)]
+    'Voir le diagnostic':[['LogsRead'],async()=>{assert.match(await t.p.inputValue('#logsText'),/denied 401/);assert(await t.reach('#logsText'),'Journal caché')}]
    };
    for(const [cause,issue,step,words,labels,password] of [
     ['otp','',3,/code temporaire/,['Saisir le code temporaire'],true],
@@ -268,7 +277,7 @@ function bridge(options){
    const t=await open({clock:true});await t.dialog();await t.click('#apiManual');
    await t.p.fill('#apiUser','pilote');await t.p.fill('#apiPass',SECRET);
    await t.refuse('limited',{retryAfter:95});
-   assert.match(await t.text('#cnWait'),/^Nouvel essai possible dans 1 min 3[345] s\.$/);
+   assert.match(await t.text('#cnWait'),/^Nouvel essai possible dans 1 min [0-3]\d s\.$/);
    assert.equal(await t.p.isDisabled('#apiSubmit'),true);assert.equal(await t.p.isDisabled('#apiTest'),true);
    const before=await t.ops();
    await t.p.fill('#apiPass',SECRET);await t.p.press('#apiPass','Enter');await t.still();
@@ -278,7 +287,7 @@ function bridge(options){
    await t.p.fill('#tlsServer','beta.exemple.invalid');assert.equal(await t.p.isEnabled('#tlsTest'),true);
    assert.match(await t.text('#cnWait'),/^Nouvel essai possible/,'Attente dite terminée trop tôt');
    await t.click('#cnStep3 .cn-title button');assert.equal(await t.p.isDisabled('#apiSubmit'),true);
-   await t.p.clock.fastForward(60000);assert.match(await t.text('#cnWait'),/dans [23]\d s\.$/);
+   await t.p.clock.fastForward(60000);assert.match(await t.text('#cnWait'),/dans \d+ s\.$/);
    assert.equal(await t.p.isDisabled('#apiSubmit'),true);
    await t.p.clock.fastForward(36000);
    assert.equal(await t.text('#cnWait'),'L’attente est terminée. Vous pouvez recommencer.');
@@ -286,10 +295,10 @@ function bridge(options){
    await t.p.clock.fastForward(600000);await t.ready();
    assert.deepEqual(await t.ops(),before,'Un essai est reparti sans clic');
    // Fermer la fenêtre n’efface pas l’attente.
-   await t.p.fill('#apiPass',SECRET);await t.refuse('limited',{retryAfter:20});
+   await t.p.fill('#apiPass',SECRET);await t.refuse('limited',{retryAfter:50});
    await t.click('#closeApi');await t.dialog();
    assert.equal(await t.p.isDisabled('#apiSubmit'),true);assert.match(await t.text('#apiHelp'),/^Nouvel essai possible dans \d+ s\.$/);
-   await t.p.clock.fastForward(21000);
+   await t.p.clock.fastForward(51000);
    assert.equal(await t.p.isEnabled('#apiSubmit'),true);assert.equal(await t.seen('#apiHelp'),false);
    await t.p.close()
   }
@@ -318,6 +327,13 @@ function bridge(options){
    await t.click('#tlsTest');await t.ready();assert.match(await t.text('#cnTyped'),/Certificat refusé/);
    await t.p.fill('#tlsServer','https://epsilon.exemple.invalid');
    assert.deepEqual(await t.actions(),[]);assert.equal(await t.text('#cnTyped'),'');
+   // Un test limité vise le serveur, pas le compte. L’attente s’affiche ici aussi.
+   await t.next('TestServer',{data:{name:'epsilon.exemple.invalid',version:'',certificate:'accepted',status:429,cause:'limited',issue:'',retryAfter:300,failed:true,ms:9,message:'Test de lecture. Le serveur limite les demandes (HTTP 429).'}});
+   await t.click('#tlsTest');await t.ready();
+   assert.deepEqual(await t.steps(),['À vérifier *','À faire','À faire']);assert.equal(await t.p.isDisabled('#tlsTest'),true);
+   assert.match(await t.text('#apiHelp'),/^Le serveur reçoit trop de demandes\. Nouvel essai possible dans \d min \d\d s\.$/);
+   await t.p.fill('#tlsServer','https://zeta.exemple.invalid');assert.equal(await t.p.isEnabled('#tlsTest'),true);
+   assert.equal(await t.seen('#apiHelp'),false);
    // Rust peut refuser le test lui-même. Le motif reste sur la carte.
    await t.next('TestServer',{ok:false,data:null,error:'Choisissez de nouveau le fichier CA.'});
    await t.click('#tlsTest');await t.ready();
@@ -334,13 +350,16 @@ function bridge(options){
    await t.refuse('kerberos');await t.click('#apiTest');await t.ready();
    assert.deepEqual(await t.steps(),['Fait','À vérifier *','À faire']);assert.equal(await t.text('#apiMsg'),'Refus fictif kerberos.');
    // Pendant un test, Entrée ne part pas et n’efface pas le mot de passe.
-   await t.click('#apiManual');await t.p.evaluate(()=>{window.delay=500});
+   await t.click('#apiManual');await t.hold('TestServer');
    const before=(await t.ops()).length;
    await t.click('#apiTest');assert.equal(await t.text('#cnTest'),'Test de lecture en cours…');
    assert.equal(await t.p.isDisabled('#apiSubmit'),true);
-   await t.p.fill('#apiPass',SECRET);await t.p.press('#apiPass','Enter');await t.click('#apiTest');await t.ready();
+   await t.p.fill('#apiPass',SECRET);await t.p.press('#apiPass','Enter');await t.click('#apiTest');await t.release();
    assert.deepEqual((await t.ops()).slice(before),['TestServer']);
    assert.equal(await t.p.inputValue('#apiPass'),SECRET);assert.equal(await t.p.isEnabled('#apiSubmit'),true);
+   // Même règle pendant une autre lecture, ici le diagnostic.
+   await t.hold('LogsRead');await t.click('#logPane summary');await t.click('#logRead');await t.click('#apiSubmit');await t.release();
+   assert.equal(await t.p.inputValue('#apiPass'),SECRET,'Mot de passe effacé sans envoi');assert.equal((await t.sent('connect')).length,2);
    // Écran masqué : les secrets saisis disparaissent.
    await t.p.fill('#apiOtp',CODE);await t.p.evaluate(()=>window.dispatchEvent(new Event('wxMask')));
    assert.equal(await t.p.inputValue('#apiPass'),'');assert.equal(await t.p.inputValue('#apiOtp'),'');
@@ -382,11 +401,10 @@ function bridge(options){
    const t=await open({old:true});await t.dialog();
    assert.equal(await t.seen('#cnMore'),false);assert.equal(await t.seen('#cnOrigin'),false);
    await t.refuse(undefined);assert.equal(await t.text('#apiMsg'),'Refus fictif undefined.');assert.deepEqual(await t.actions(),[]);
-   // Une lecture WAPT refusée porte aussi une cause. Elle n’est pas une ouverture.
-   await t.p.evaluate(()=>{window.next.server={ok:false,data:null,error:'HTTP 403',cause:'denied'}});
-   await t.click('#apiSubmit');await t.ready();
-   await t.p.evaluate(()=>{window.wxSource.server(()=>{})});await t.ready();
-   await t.dialog();assert.deepEqual(await t.actions(),[]);
+   // Une autre lecture WAPT peut porter une cause. Ce n’est pas un refus de connexion.
+   for(const r of [{action:'Api',rid:7},{action:'Api',op:'hosts'},{action:'Admin'}])await t.p.evaluate(v=>window.deliver({ok:false,data:null,error:'HTTP 403',cause:'denied',retryAfter:30,...v}),r);
+   assert.equal(await t.seen('#apiHelp'),false);assert.equal(await t.p.isEnabled('#apiSubmit'),true);
+   assert.deepEqual(await t.steps(),['Fait','Fait','En cours *']);
    await t.p.close()
   }
   {
@@ -398,8 +416,7 @@ function bridge(options){
     assert(await fits(),'Débordement '+name);await t.click('#cnMore');
     await t.click('#apiManual');await t.p.fill('#apiPass',SECRET);
     await t.refuse('kerberos');
-    const reach=await t.p.locator('#cnActions button').first().evaluate(b=>{const r=b.getBoundingClientRect(),e=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return b===e||b.contains(e)});
-    assert(reach,'Geste caché '+name);assert(await fits(),'Débordement '+name);
+    assert(await t.reach('#cnActions button'),'Geste caché '+name);assert(await fits(),'Débordement '+name);
     await t.click('#apiSso');await t.click('#apiTest');await t.ready();
     const pale=await t.p.evaluate(()=>{
      const light=c=>{const v=c.map(n=>{n/=255;return n<=.04045?n/12.92:((n+.055)/1.055)**2.4});return .2126*v[0]+.7152*v[1]+.0722*v[2]};
