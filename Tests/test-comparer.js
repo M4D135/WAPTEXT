@@ -4,7 +4,7 @@ process.env.TZ='Europe/Paris';
 const path=require('node:path'),assert=require('node:assert/strict'),{under}=require('./mesure.js');
 global.window={};
 require(path.resolve(__dirname,'../Rust/interface/comparer.js'));
-const {build,majority,text,identity,hardware,packages,software,updates,UNREAD}=window.wxComparer;
+const {build,majority,common,text,identity,hardware,packages,software,updates,UNREAD}=window.wxComparer;
 const GIB=1024**3;
 const cols=(...titles)=>titles.map((title,i)=>({key:'c'+i,title}));
 const lines=(...pairs)=>({state:'ok',rows:pairs.map(([key,value,info])=>({key,label:key,value,info}))});
@@ -58,7 +58,7 @@ const changed=r.sections.map(s=>s.rows.filter(x=>x.different).map(x=>x.key).join
 assert.equal(r.different,3);assert.deepEqual(r.notes.map(n=>n.slice(0,8)),['Modèles ','Versions']);
 const cell=k=>r.sections[1].rows.find(x=>x.key===k).cells.map(c=>c.text).join('|');
 assert.deepEqual([cell('memory'),cell('disk C:'),cell('free C:'),cell('osVersion'),cell('bios')],['17 Gio|17 Gio','476 Gio|476 Gio','20 Gio|90 Gio','23H2 · 10.0.22631.1|23H2 · 10.0.19045.1','–|–']);
-assert.deepEqual(text(r).split('\r\n').map(l=>l.split('\t')[0]),['Champ','Lecture','','Identité','Unité','','Matériel','Modèle','Version de Windows']);
+assert.deepEqual(text(r).split('\r\n').map(l=>l.split('\t')[0]),['Champ','Date du relevé','','Identité','Unité','','Matériel','Modèle','Version de Windows']);
 assert.equal(text(r).split('\r\n')[4],'Unité\tOU=A\tOU=B');assert.ok(text(r,true).split('\r\n').length>20);
 assert.equal(text(one(['A\tB','C\nD'],lines(['x','1\n2']),lines(['x','3']))),'Champ\tA B\tC D\r\n\r\nSection\r\nx\t1 2\t3');
 assert.equal(text(one(['A','B'],lines(['x','1']),lines(['x','1']))),'Champ\tA\tB');
@@ -75,6 +75,16 @@ assert.deepEqual(major(fleet('9','','')),['','Aucune valeur',true]);
 const list=fleet('9','1','1','1','1','1'),fields=[{key:'version',label:'Agent WAPT',value:h=>h.version}];
 r=build({columns:cols('P0','Majorité'),sections:[{key:'identity',title:'Identité',values:[{state:'ok',rows:[{key:'version',label:'Agent WAPT',value:'9'}]},majority(list[0],list,fields)]}]});assert.deepEqual(show(r),['version 9|1 !']);
 r=build({columns:cols('P0','Majorité'),sections:[{key:'identity',title:'Identité',values:[{state:'ok',rows:[{key:'version',label:'Agent WAPT',value:'9'}]},majority(list[0],list.slice(0,3),fields)]}]});assert.deepEqual(show(r),['version 9|Inconnu ?'],'sans majorité, pas d’écart');
+
+// Une liste partielle compare ce qu’elle montre. Ce qui n’y figure pas reste inconnu.
+const some=(...pairs)=>({...lines(...pairs),state:'partial'});
+r=one(['A','B'],lines(['x','1'],['y','2']),some(['x','9'],['w','4']));assert.deepEqual(show(r),['w –|4 !','x 1|9 !','y 2|Inconnu ?']);
+assert.match(r.notes.join(),/ne sont pas des absences/);assert.deepEqual(r.sections[0].read,[true,false]);
+
+// Majorité de plusieurs listes : présent partout, absent presque partout, partagé en deux, version sans majorité.
+const list5=[['a','1'],['b','1'],['c','1']],held=[lines(...list5).rows,lines(['a','1'],['b','2']).rows,lines(['a','2'],['b','3'],['d','1']).rows,lines(['a','1'],['b','4'],['d','1'],['e','1',true]).rows];
+r=one(['Poste','Site'],lines(['a','1'],['c','1']),common(held));
+assert.deepEqual(show(r),['a 1|1','b –|Inconnu ?','c 1|– !','d –|Inconnu ?'],'moitié tout juste : pas de majorité');
 
 const big=n=>software(Array.from({length:4000},(_,i)=>({name:'Produit '+i+' '+n+'.'+i+' (x64)',version:n+'.'+i})));
 under(900,()=>{r=build({columns:cols('A','B','C','D'),sections:[{key:'s',title:'S',values:[big(1),big(2),big(1),UNREAD]}]})},'16 000 logiciels');

@@ -65,7 +65,8 @@
   const cols=(columns||[]).slice(0,4).map(c=>({key:clean(c.key),title:clean(c.title)||'Colonne',at:c.at??null,warning:clean(c.warning)}));
   if(cols.length<2)return {columns:cols,sections:[],different:0,notes:[]};
   const out=(sections||[]).map(s=>{
-   const known=cols.map((_,i)=>s.values?.[i]?.state==='ok'&&Array.isArray(s.values[i].rows)),lines=new Map();
+   // « partial » : ce qui est lu se compare, ce qui n’y figure pas reste inconnu, jamais absent.
+   const state=cols.map((_,i)=>Array.isArray(s.values?.[i]?.rows)?s.values[i].state:''),known=state.map(v=>v==='ok'||v==='partial'),lines=new Map();
    known.forEach((ok,i)=>{
     for(const r of ok?s.values[i].rows:[]){
      let line=lines.get(r.key);
@@ -78,7 +79,7 @@
     const cells=line.values.map((map,i)=>{
      if(!known[i]||map.unknown)return {text:'Inconnu',state:'unknown'};
      const list=[...map.values()].sort(natural);
-     return list.length?{text:list.join(' / '),state:'ok'}:{text:'–',state:'absent'}
+     const real=list.join(' / ');return real?{text:real,real:fold(real),state:'ok'}:state[i]==='partial'?{text:'Inconnu',state:'unknown'}:{text:'–',real:'',state:'absent'}
     });
     const seen=cells.filter(c=>c.state!=='unknown').map(c=>fold(c.text));
     const different=!line.info&&seen.some(t=>t!==seen[0]);
@@ -86,7 +87,7 @@
    });
    if(!s.keep)rows.sort((a,b)=>natural(a.label,b.label)||(a.key<b.key?-1:1));
    const count=f=>rows.filter(f).length,different=count(r=>r.different),unknown=count(r=>r.unknown);
-   return {key:s.key,title:s.title,rows,read:known,counts:{different,unknown,same:count(r=>!r.info)-different-unknown}}
+   return {key:s.key,title:s.title,rows,read:state.map(v=>v==='ok'),counts:{different,unknown,same:count(r=>!r.info)-different-unknown}}
   });
   const value=(section,key)=>out.find(s=>s.key===section)?.rows.find(r=>r.key===key);
   const notes=[];
@@ -109,15 +110,32 @@
    return total>=5&&best.n>total/2?{...row(key,label,best.v),share:number(best.n)+' sur '+number(total)}:{...row(key,label,''),unknown:true,share:total?'Pas de majorité sur '+number(total):'Aucune valeur'}
   }))
  }
+ // Majorité de plusieurs listes lues en entier. Absent de plus de la moitié, un élément est absent ;
+ // présent sans valeur majoritaire, il reste inconnu.
+ function common(lists){
+  const seen=new Map(),total=lists.length;
+  for(const rows of lists){
+   const mine=new Map();
+   for(const r of rows)if(!r.info&&r.value)mine.set(r.key,{label:r.label,value:[...(mine.get(r.key)?.value||[]),r.value]});
+   for(const [key,{label,value}] of mine){
+    const text=[...new Set(value)].sort(natural).join(' / '),got=seen.get(key)||{label,n:0,values:new Map()};
+    got.n++;got.values.set(text,(got.values.get(text)||0)+1);seen.set(key,got)
+   }
+  }
+  return read([...seen].filter(([,g])=>g.n*2>=total).map(([key,g])=>{
+   const [value,n]=[...g.values].sort((a,b)=>b[1]-a[1])[0];
+   return n*2>total?row(key,g.label,value):{...row(key,g.label,''),unknown:true}
+  }))
+ }
  // La copie ne reprend que ce que l’écran montre.
  function text(result,all=false){
   const cell=v=>clean(v).replace(/[\t\r\n]+/g,' ');
-  const lines=[['Champ',...result.columns.map(c=>c.title)],...(result.columns.some(c=>c.at!==null)?[['Lecture',...result.columns.map(c=>c.at===null?'–':window.wxFormat?window.wxFormat.date(c.at):new Date(c.at).toLocaleString('fr-FR'))]]:[])];
+  const lines=[['Champ',...result.columns.map(c=>c.title)],...(result.columns.some(c=>c.at!==null)?[['Date du relevé',...result.columns.map(c=>c.at===null?'–':window.wxFormat?window.wxFormat.date(c.at):new Date(c.at).toLocaleString('fr-FR'))]]:[])];
   for(const s of result.sections){
    const rows=s.rows.filter(r=>all||r.different);
    if(rows.length)lines.push([],[s.title],...rows.map(r=>[r.label,...r.cells.map(c=>c.text)]))
   }
   return lines.map(l=>l.map(cell).join('\t')).join('\r\n')
  }
- window.wxComparer=Object.freeze({build,majority,text,identity,hardware,packages,software,updates,UNREAD})
+ window.wxComparer=Object.freeze({build,majority,common,text,identity,hardware,packages,software,updates,UNREAD})
 })();

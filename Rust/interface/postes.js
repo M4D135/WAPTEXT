@@ -41,20 +41,7 @@
  '#machines td.pc-uuid-issue small{display:block}#machines span.pc-uuid-issue,#machines .pc-gap{color:var(--wx-warn,#90530c)}#machines tr[data-target]>td{background:var(--wx-hover)}#machines tr[data-target]>td:nth-child(2){font-weight:700;box-shadow:inset 3px 0 var(--teal),1px 0 var(--line)}',
  '#machines td .tag{font-size:11.5px;padding:2px 7px;display:inline-block;vertical-align:middle;overflow:hidden;text-overflow:ellipsis}#machines .wx-state i{font-style:normal;font-weight:700}',
  ...[['ok','teal','teal-soft'],['warn','wx-warn','wx-amber,#fff0d3'],['bad','danger','wx-red,#fceaf0'],['run','wx-accent','wx-soft']].map(([tone,ink,back])=>'#machines .wx-state[data-tone='+tone+']{color:var(--'+ink+');background:var(--'+back+')}'),
- '#machineCompare:enabled{background:var(--wx-hover,#eaf1ff);color:var(--blue);border-color:var(--blue)}#machineComparison{width:min(1120px,calc(100vw - 28px));max-width:calc(100vw - 28px);font-variant-numeric:tabular-nums}',
- '#machineComparison .dialog-content{padding:18px;gap:12px}#machineComparison .pc-diffbar{padding:8px 11px;background:var(--wx-soft,#edf4ff);border-radius:9px;color:var(--ink);font-size:12px}',
- '#machineComparison .pc-diffbar small{font-size:12px}#machineComparison .pc-diffbar label{font-weight:600;cursor:pointer}',
- '#machineComparison .pc-compare-grid{overflow:auto;max-height:calc(88vh - 150px);border:1px solid var(--line);border-radius:11px;background:var(--surface)}',
- '#machineComparison table{table-layout:fixed;border-collapse:separate;border-spacing:0;width:100%;font-size:13px;text-align:left}',
- '#machineComparison td,#machineComparison th{padding:9px 12px;overflow-wrap:anywhere;border-bottom:1px solid var(--line);background:var(--surface);color:var(--ink);vertical-align:middle}',
- '#machineComparison th{font-size:12px;background:var(--wx-soft,#f4f8ff);color:var(--secondary);font-weight:600}#machineComparison th:first-child{width:142px;position:sticky;left:0;z-index:1;box-shadow:1px 0 var(--line)}',
- '#machineComparison thead th{position:sticky;z-index:2;top:0;background:var(--wx-raised,#eaf1fe);color:var(--ink);font-size:13px;box-shadow:0 1px var(--line)}',
- '#machineComparison thead th:first-child{z-index:3}#machineComparison button.link{font-size:12px;min-height:24px;padding:3px 0;white-space:normal}',
- '#machineComparison thead strong{display:block;font-size:14px}#machineComparison tbody tr:last-child>*{border-bottom:0}',
- '#machineComparison tr.pc-different th{border-left:3px solid var(--wx-4,#d69631);background:var(--wx-amber,#fff6e6);color:var(--wx-warn,#885209);padding-left:9px}',
- '#machineComparison td.pc-delta{font-weight:600;color:var(--wx-warn,#824c05);background:var(--wx-amber,#fff7e8)}#machineComparison .pc-none{text-align:center;padding:20px}',
- '#machineComparison td.pc-missing{color:var(--secondary);font-weight:400;font-style:italic}#machineComparison .pc-uuid td{font:12px Consolas,monospace}',
- '@media(max-width:670px){#machineComparison .dialog-content{padding:12px;gap:8px}#machineComparison h2{font-size:17px}#machineComparison th:first-child{width:105px}#machineComparison td,#machineComparison th{padding:8px}#machineComparison .pc-compare-grid{max-height:calc(86vh - 165px)}}',
+ '#machineCompare:enabled{background:var(--wx-hover,#eaf1ff);color:var(--blue);border-color:var(--blue)}',
  '@media(max-width:660px){#machines .pc-desk{padding:9px}}'
  ].join('\n')));
 
@@ -178,7 +165,7 @@
  hushBtn.prepend(symbol('scan','M3 3L21 21M10.6 5.1A10 10 0 0 1 21.5 12A13 13 0 0 1 18.4 15.9M6.2 6.6A13 13 0 0 0 2.5 12A10 10 0 0 0 15.4 18.4M9.9 9.9A3 3 0 0 0 14.1 14.1'));
  function hush(on){
   hushed=on&&can('hostPrivacy');hushedNote.hidden=!hushed;hushBtn.setAttribute('aria-pressed',String(hushed));
-  filters.close();clearComparison();grid.setView(filtered,{keep:true});filtered=grid.view;tell({mask:true})
+  filters.close();grid.setView(filtered,{keep:true});filtered=grid.view;tell({mask:true})
  }
  window.addEventListener('wxFeaturesChanged',()=>{if(hushed&&!can('hostPrivacy'))hush(false)});
  // Les postes cochés s’il y en a dans la vue, sinon toute la vue. Ordre et colonnes sont ceux du tableau.
@@ -220,7 +207,10 @@
  const wads=identified(action('Wads','WADS','box','outline',()=>window.show('wads')),'','WADS');wads.dataset.view='wads';
  const hint=box('between pc-hint'),hintText=node('span');
  hint.append(hintText,action('Reveal','Retirer les filtres','','link',()=>filters.set('')));
- const compareBtn=action('Compare','Comparer','menu','outline',openComparison);
+ const compareBtn=action('Compare','Comparer','menu','outline',()=>{
+  const items=[...selected];
+  if(snapshot&&items.every(r=>found.has(r)))window.wxComparaison.open(items.map(r=>r.host))
+ });
  const batches=identified(action('Batches','Lots et sélections','list','outline',()=>expand(batches,panel,panel.hidden)),'','Lots et sélections');
  const batchSummary=identified(node('strong'),'BatchSummary');batchSummary.setAttribute('aria-live','polite');
  const invert=action('Invert','Inverser les résultats','','outline',()=>modify(()=>{
@@ -394,65 +384,6 @@
   settle()
  });
 
- // --- Comparaison
- const dialog=identified(node('dialog'),'Comparison');
- const title=identified(node('h2','','Comparer les postes'),'CompareTitle');
- const summary=identified(node('small'),'CompareSummary');
- const close=action('CompareClose','Fermer','close','outline',()=>dialog.close());
- const diff=input('Differences','checkbox','Différences seules');
- const diffLabel=node('label','check');diffLabel.append(diff,'Différences seules');
- const diffHint=node('small','','Les valeurs surlignées diffèrent de la première colonne.');
- const board=identified(box('pc-compare-grid'),'CompareGrid');board.tabIndex=0;
- board.setAttribute('role','region');board.setAttribute('aria-label','Comparaison côte à côte');
- const noDiff=node('p','pc-none','Les champs comparés sont identiques.');
- dialog.setAttribute('aria-labelledby',title.id);dialog.setAttribute('aria-describedby',summary.id);
- dialog.append(box('dialog-content stack',box('between',box('title-row',box('icon-box',window.icon('menu')),box('fill',title,summary)),close),box('between pc-diffbar',diffLabel,diffHint),board));
- document.body.append(dialog);
- function clearComparison(){
-  if(dialog.open)dialog.close();
-  board.replaceChildren();summary.textContent='';diff.checked=false;diff.onchange=null
- }
- dialog.addEventListener('close',()=>{if(!dialog.open)clearComparison()});
- function openComparison(){
-  const items=[...selected];
-  if(!snapshot||items.length<2||items.length>4||!items.every(r=>found.has(r)))return;
-  const table=identified(node('table'),'CompareTable','Données de l’inventaire WAPT');
-  const top=node('thead'),heading=node('tr'),body=node('tbody');
-  const header=node('th','','Champ');header.scope='col';heading.append(header);
-  for(const r of items){
-   const th=node('th');th.scope='col';
-   const open=identified(action('','Ouvrir la fiche','external','link',()=>{
-    if(!accessible('Accueil'))return;
-    dialog.close();window.wxSource.open(r.host)
-   }),'','Ouvrir la fiche de '+r.name);
-   open.dataset.view='Accueil';th.append(node('strong','',r.name),open);heading.append(th)
-  }
-  top.append(heading);table.append(top,body);
-  table.style.minWidth=(145+items.length*173)+'px';
-  const lines=[];
-  for(const {key,title:caption} of columns.slice(1)){
-   // Masquées, deux adresses différentes restent un écart : la comparaison le dit sans les montrer.
-   const values=items.map(r=>({text:shown(r,key),own:r.text(key)})),changed=values.some(v=>v.own!==values[0].own);
-   const tr=node('tr',(changed?'pc-different ':'')+'pc-'+key);tr.dataset.field=key;
-   const label=node('th','',caption);label.scope='row';tr.append(label);
-   if(changed)label.setAttribute('aria-label',caption+' · écart');
-   for(const {text,own} of values){
-    const delta=own!==values[0].own,td=node('td',(delta?'pc-delta ':'')+(text?'':'pc-missing'),text||'Non renseigné');
-    if(delta)td.setAttribute('aria-label',(text||'Non renseigné')+' · différent de la première colonne');
-    tr.append(td)
-   }
-   body.append(tr);lines.push({tr,changed})
-  }
-  const n=lines.filter(x=>x.changed).length;
-  summary.textContent=items.length+' postes · '+n+' champ'+(n>1?'s':'')+' différent'+(n>1?'s':'')+' sur '+lines.length+' · Inventaire WAPT';
-  diff.checked=false;noDiff.hidden=true;
-  diff.onchange=()=>{
-   for(const {tr,changed} of lines)tr.hidden=diff.checked&&!changed;
-   noDiff.hidden=!diff.checked||!!n;board.scrollTop=0
-  };
-  board.replaceChildren(table,noDiff);dialog.showModal();board.scrollTop=board.scrollLeft=0;diff.focus()
- }
-
  // --- Groupe ouvert depuis un autre écran
  const uuidScope=reason=>'Qualité du parc · '+window.wxUuid.labels[reason],REOPENED=' · groupe rouvert';
  function showScope(){
@@ -470,7 +401,7 @@
  }
  // Ouvrir un groupe ne mélange pas ses postes à une sélection en cours : elle se met de côté et se rappelle.
  function setScope(next,preserve=false,text=''){
-  filters.remember();filters.close();clearComparison();
+  filters.remember();filters.close();
   preserveOnReturn=!!next&&preserve;
   if(!preserve){
    if(selected.size){
@@ -640,7 +571,7 @@
   const previous=selected.size,again=!!snapshot;
   if(scope?.rows.length&&!scope.reason&&again)closedGroup=closing();
   snapshot=data;rows=champs.load(data.hosts);identities=window.wxUuid.audit(data);target=null;
-  resetSelection();resetGroups();clearComparison();filters.renew();
+  resetSelection();resetGroups();filters.renew();
   if(scope?.reason){
    // La règle, et non les anciennes références, se réapplique après correction.
    const {reason}=scope;
@@ -660,7 +591,7 @@
   groups.clear();groupName.value=feedbackGroup.textContent='';operation.value='replace';groupBox.open=false;choicesForGroups()
  }
  function forget(){
-  clearComparison();filters.clear();scope=closedGroup=target=null;showScope();
+  filters.clear();scope=closedGroup=target=null;showScope();
   snapshot=identities=null;rows=champs.load([]);resetSelection();resetGroups();
   stamp.textContent='Connectez-vous pour parcourir les postes visibles avec votre compte.';
   refresh.lastElementChild.textContent='Charger le parc';absent.querySelector('.actions').prepend(refresh);absent.hidden=false;

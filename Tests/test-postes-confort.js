@@ -78,10 +78,10 @@ const scenarios={
   await t.click('#machineCopy');assert(!leaks((await t.calls('Copy')).at(-1).text));assert.match((await t.calls('Copy')).at(-1).text,/Masqué/);
   await t.click('#machineExport');await t.waiting('ExportTable');assert(!leaks(JSON.stringify((await t.calls('ExportTable')).at(-1))));await t.answer('ExportTable',{},{ok:false,error:'Enregistrement annulé.'});
   await t.click('#machinePrint');const papier=await page.locator('#wxPrint .pr-sheet').evaluate(n=>n.outerHTML);assert(papier.includes('Masqué')&&!leaks(papier));await t.click('#prClose');
-  // La comparaison garde l’écart sans montrer les valeurs.
+  // La comparaison ne montre pas non plus les valeurs.
   for(const i of [0,1])await page.locator('#machineTable tbody input').nth(i).check();await t.click('#machineCompare');
-  const ip=page.locator('#machineCompareTable tr[data-field=ip]');assert.deepEqual(await ip.locator('td').allInnerTexts(),['Masqué','Masqué']);assert.match(await ip.getAttribute('class'),/pc-different/);
-  assert(!leaks(await page.locator('#machineComparison').evaluate(n=>n.innerHTML)));await t.click('#machineCompareClose');await t.click('#machineClear');
+  await page.uncheck('#cmOnly');const ip=page.locator('#cmGrid tr[data-field=ip] td');assert.deepEqual(await ip.allInnerTexts(),['Masqué','Masqué']);
+  assert(!leaks(await page.locator('#cmDialog').evaluate(n=>n.innerHTML)));await page.keyboard.press('Escape');await t.click('#machineClear');
   // La mention reste tant que le masque reste, même après une relecture et un changement d’écran.
   await page.evaluate(()=>{show('Parc');show('Postes')});await t.click('#machineRefresh');await t.answer('hosts',{ready:true,count:120,stamp:'31/12/2026 08:00:00'});await t.apply(120);
   assert(await page.locator('#machineHushed').isVisible());assert(!leaks(await table()));await t.shot('Postes-masques');

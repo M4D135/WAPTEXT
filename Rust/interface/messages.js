@@ -297,7 +297,7 @@
   ['#useIP','Aucune adresse IP connue pour ce poste.'],
   ['#follow',REMOTE],
   ['#copyPing,#pgExport','Lancez d’abord une mesure.'],
-  ['#copyInventory,#ivProperties','Lisez d’abord l’inventaire du poste.'],
+  ['#copyInventory,#ivProperties,#ivSummary','Lisez d’abord l’inventaire du poste.'],
   ['#copyLaps','Consultez d’abord LAPS. La copie reste possible pendant une minute.'],
   ['#move','Vérifiez d’abord la destination.'],
   ['#rename','Vérifiez d’abord la disponibilité du nom.'],

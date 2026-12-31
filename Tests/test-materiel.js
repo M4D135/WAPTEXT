@@ -52,7 +52,7 @@ const suites={
   assert(await page.isChecked('#ivMask'));assert.match(await shown(),/N° de série  ·  –/);assert.doesNotMatch(await shown(),/SN-DEMO-77/);
   assert.match(await shown(),/Portable – bis/,'Le même numéro répété ailleurs disparaît aussi');assert.match(await shown(),/Carte réseau  ·  Adaptateur de test/);assert.match(await t.text('#ivCopy'),/1 numéro de série remplacé par un tiret/);
   await t.shot('materiel-copie');
-  await t.click('#ivCopy button:has-text("Annuler")');assert.equal((await t.calls('Copy')).length,0);assert.equal(await page.locator('#ivCopyText').textContent(),'');
+  await t.click('#ivCopy button:has-text("Annuler")');assert.equal((await t.calls('Copy')).length,0);await page.waitForFunction(()=>!document.getElementById('ivCopyText').textContent);
   await t.click('#copyInventory');await t.click('#ivCopySend');await page.clock.runFor(50);
   let sent=(await t.calls('Copy')).at(-1).text;assert.doesNotMatch(sent,/SN-DEMO-77/);assert.match(sent,/N° de série  ·  –/);
   await t.click('#copyInventory');assert(await page.isChecked('#ivMask'),'Le masque revient à chaque copie');await page.uncheck('#ivMask');assert.match(await shown(),/N° de série  ·  SN-DEMO-77/);await t.click('#ivCopySend');await page.clock.runFor(50);
