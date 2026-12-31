@@ -32,14 +32,21 @@ pub(super) fn order(v: &Value) -> Res<orders::Order> {
     let list = targets("", v, |name| Ok(checked_target("SeriesRestart", name, &local)?.0))?;
     let service = v["service"].as_str().unwrap_or("");
     let who = services::known(service).ok_or("Service hors de la liste. Rien n’a été envoyé.")?;
-    if let Some((name, _)) = list.iter().find(|(_, seen)| seen != "Running") {
-        return Err(format!("{name} : service non lu en marche. Relisez les postes. Rien n’a été envoyé."));
+    if let Some((name, _)) = list.iter().find(|(_, seen)| !matches!(seen.as_str(), "Running" | "Stopped")) {
+        return Err(format!("{name} : service ni en marche ni arrêté à la dernière lecture. Relisez les postes. Rien n’a été envoyé."));
     }
     let count = list.len();
-    let names: Vec<_> = list.iter().map(|(name, _)| name.as_str()).collect();
+    let mut question = format!("Relancer le service {} sur {count} poste{} ?", who.title(), s(count));
+    // Chaque poste est nommé avec ce qui l’attend : un service arrêté n’a rien à interrompre.
+    for (state, what) in [("Running", "En marche, à redémarrer"), ("Stopped", "Arrêté, à démarrer")] {
+        let names: Vec<_> = list.iter().filter(|(_, seen)| seen == state).map(|(name, _)| name.as_str()).collect();
+        if !names.is_empty() {
+            question.push_str(&format!(" {what} : {}.", names.join(", ")));
+        }
+    }
     Ok(orders::Order {
-        question: format!("Redémarrer le service {} sur {count} poste{} ? {}.", who.title(), s(count), names.join(", ")),
-        label: "Redémarrer un par un",
+        question,
+        label: "Relancer un par un",
         challenge: Some(count.to_string()),
         request: json!({"action":"SeriesRestart","service":service,"typed":count.to_string(),
             "targets":list.iter().map(|(name, seen)| json!({"name":name,"seen":seen})).collect::<Vec<_>>()}),
@@ -106,12 +113,7 @@ pub(super) fn run(action: &str, v: &Value, cred: Cred<'_>, stop: Stop<'_>, progr
     let local = local_names();
     let list = targets(action, v, |name| Ok(checked_target(action, name, &local)?.0))?;
     if action == "SeriesSessions" {
-        return Ok(walk(&list, false, stop, progress, |name, _| {
-            let mut v = direct("Sessions", &Value::Null, name, false, stop)?;
-            let n = v["sessions"].as_array().map_or(0, Vec::len);
-            v["text"] = json!(if n == 0 { "Aucune session ouverte".into() } else { format!("{n} session{0} ouverte{0}", s(n)) });
-            Ok(v)
-        }));
+        return Ok(walk(&list, false, stop, progress, |name, _| direct("Sessions", &Value::Null, name, false, stop)));
     }
     let who = services::known(v["service"].as_str().unwrap_or("")).ok_or("Service hors de la liste. Rien n’a été envoyé.")?;
     let restart = action == "SeriesRestart";

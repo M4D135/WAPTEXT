@@ -23,8 +23,16 @@ const SESSIONS=[{key:{id:1,user:'LABO\\demo1',logon:'1'},id:1,user:'LABO\\demo1'
   assert.match(await t.text('#planCard .inset'),/Sessions non lues/);
   await page.getByRole('button',{name:'Lire les sessions'}).last().click();await t.answer('Sessions',{detail:true,at:'',sessions:SESSIONS});await settle();
   assert.equal(await t.on(),'Reboot');
-  assert.match(await t.text('#planCard .inset'),/2 personnes seraient coupées, selon la lecture de 08:00.*demo1 · Écran du poste · Active.*demo7 · Bureau à distance · Déconnectée depuis 2 jours/);
+  assert.match(await t.text('#planCard .inset'),/2 sessions seraient fermées, selon la lecture de 08:00.*demo1 · Écran du poste · Active.*demo7 · Bureau à distance · Déconnectée depuis 2 jours/);
   await t.shot('depart-pret');
+  // Une durée inconnue ne s’écrit pas « depuis – ».
+  const again=async data=>{await page.getByRole('button',{name:'Relire les sessions'}).last().click();await t.answer('Sessions',{at:'',...data});await settle()},who=()=>t.text('#planCard .inset');
+  await again({detail:true,sessions:[{...SESSIONS[1],left:null}]});assert.match(await who(),/^1 session serait fermée, .*Bureau à distance · Déconnectée$/);
+  // Détail refusé par le poste : des personnes vues, jamais « aucune session ouverte ».
+  await again({detail:false,warning:'Détail refusé.',sessions:[{user:'LABO\\demo1'},{user:'LABO\\demo2'}]});assert.match(await who(),/^2 personnes vues par Windows à 08:00\. Relire les sessions LABO\\demo1 LABO\\demo2 Détail refusé\.$/);
+  await again({detail:false,warning:'Détail refusé.',sessions:[]});assert.match(await who(),/^Aucune personne vue par Windows à 08:00\. Relire les sessions Détail refusé\.$/);
+  await again({detail:true,sessions:[]});assert.match(await who(),/^Aucune session ouverte à 08:00\./);
+  await again({detail:true,sessions:SESSIONS});
 
   // Annuler la question n’annonce rien.
   await page.selectOption('#planCard select','10');await t.click('#planRestart');await settle();
@@ -47,6 +55,8 @@ const SESSIONS=[{key:{id:1,user:'LABO\\demo1',logon:'1'},id:1,user:'LABO\\demo1'
   await page.evaluate(()=>show('Reboot'));await t.click('#planRestart');await settle();await decide('PlanRestart');
   await t.answer('PlanRestart',{},{ok:false,error:'Le poste n’a pas confirmé la commande. (1726)',effect:'uncertain'});await settle();
   assert.equal(await page.locator('#wxDepart>div').count(),2);assert.match(await said(1),/^pc-lab-0002\.wxdemo\.local : envoi non confirmé/);
+  // Deux lignes se touchent : le texte qui défile dessous ne se lit pas entre elles.
+  const [above,below]=[await line(0).boundingBox(),await line(1).boundingBox()];assert.ok(below.y-above.y-above.height<=1,'Jour entre deux lignes du bandeau');
   // Un refus certain n’ajoute aucun compte à rebours.
   await page.fill('#target','pc-lab-0003.wxdemo.local');await t.click('#planRestart');await settle();await decide('PlanRestart');
   await t.answer('PlanRestart',{},{ok:false,error:'Un redémarrage est déjà prévu sur ce poste.',effect:'refused'});await settle();
@@ -73,13 +83,29 @@ const SESSIONS=[{key:{id:1,user:'LABO\\demo1',logon:'1'},id:1,user:'LABO\\demo1'
   await read();q=(await t.calls('LastStart')).at(-1);
   assert.equal(q.target,HOST);assert.ok(q.since>0&&Number.isInteger(q.since));
   // La vue ouverte reste utilisable pendant cette lecture, et changer de cible ne la perd pas.
-  assert.equal(await page.evaluate(()=>document.getElementById('Reboot').inert),false);assert.equal(await bar.evaluate(n=>n.inert),true);
-  await page.fill('#target',OTHER);
+  assert.equal(await page.evaluate(()=>document.getElementById('Reboot').inert),false);assert.match(await said(0),/^pc-lab-0001\.wxdemo\.local : lecture du dernier démarrage… /);
+  await read();assert.equal((await t.calls('LastStart')).length,1,'une seule lecture à la fois');
+  // Un autre poste s’annonce et s’annule pendant qu’on attend celui-ci.
+  await page.fill('#target',OTHER);await t.click('#planRestart');await settle();await decide('PlanRestart');await t.answer('PlanRestart',{minutes:10,message:'Prévu.'});await settle();
+  await line(1).getByRole('button').click();await settle();assert.equal((await decide('CancelRestart')).target,OTHER);await t.answer('CancelRestart',{message:'Redémarrage annulé.'});await settle();
+  assert.equal(await page.locator('#wxDepart>div').count(),1);
   await t.answer('LastStart',{},{ok:false,error:'Poste injoignable.'});await settle();assert.match(await said(0),/poste pas encore relu\. Poste injoignable/);
   await read();await t.answer('LastStart',{boot:'12/10/2026 07:00',restarted:false,message:'Aucun redémarrage depuis l’annonce. Dernier démarrage le 12/10/2026 07:00.'});await settle();
   assert.match(await said(0),/Aucun redémarrage depuis l’annonce/);assert.equal(await t.kind(),'warn');
   await read();await t.answer('LastStart',{boot:'12/10/2026 08:11',restarted:true,message:'Redémarrage confirmé par Windows.'});await settle();
   assert.equal(await bar.isVisible(),false);assert.match(await t.status(),/Redémarrage confirmé/);
+  // Le poste est annoncé de nouveau pendant une lecture lente : la réponse à l’ancienne annonce n’efface pas la nouvelle.
+  const plan=async(host,minutes)=>{await page.fill('#target',host);await page.selectOption('#planCard select',String(minutes));await t.click('#planRestart');await settle();await decide('PlanRestart');await t.answer('PlanRestart',{minutes,message:'Prévu.'});await settle()};
+  // Le compte à rebours avance d’une seconde à l’autre : une de plus, et il est écoulé à coup sûr.
+  await plan(HOST,5);await page.clock.runFor(5*60000+1000);await read();await plan(HOST,30);
+  await t.answer('LastStart',{boot:'12/10/2026 08:11',restarted:true,message:'Redémarrage confirmé par Windows.'});await settle();
+  assert.match(await said(0),/redémarre dans (30 min 00|29 min 5\d) s Annuler…$/);assert.match(await t.status(),/annoncé de nouveau pendant la lecture\. Résultat écarté/);assert.equal(await t.kind(),'warn');
+  // Le délai d’un poste se termine : la ligne d’un autre se redessine sans prendre le clavier.
+  await plan(OTHER,5);await line(0).getByRole('button').focus();const at=()=>page.evaluate(()=>document.activeElement.getAttribute('aria-label')||document.activeElement.textContent.trim());
+  await page.clock.runFor(5*60000+1000);await settle();assert.match(await said(1),/délai écoulé/);assert.equal(await at(),'Annuler le redémarrage de '+HOST+'…');
+  await line(1).getByRole('button',{name:'Relire le poste'}).focus();await page.keyboard.press('Enter');await settle();assert.match(await at(),/^Relire le poste/);
+  await t.answer('LastStart',{},{ok:false,error:'Poste injoignable.'});await settle();assert.match(await at(),/^Relire le poste/);
+  await line(1).getByRole('button',{name:'Masquer'}).click();await line(0).getByRole('button').click();await settle();await decide('CancelRestart');await t.answer('CancelRestart',{message:'Annulé.'});await settle();assert.equal(await bar.isVisible(),false);
 
   // Un ordre immédiat pendant le délai met fin au compte à rebours affiché.
   await page.fill('#target',HOST);await t.click('#planRestart');await settle();await decide('PlanRestart');await t.answer('PlanRestart',{minutes:10,message:'Prévu.'});await settle();
@@ -106,6 +132,15 @@ const SESSIONS=[{key:{id:1,user:'LABO\\demo1',logon:'1'},id:1,user:'LABO\\demo1'
    await p.evaluate(()=>show('Reboot'));await p.fill('#target',HOST);await p.clock.runFor(120);
    await p.click('#planRestart');await p.clock.runFor(120);await u.answer('PlanRestart',{minutes:15,message:'Prévu.'});await p.clock.runFor(120);
    await u.shot('depart-'+name);
+   // Au clavier, rien de ce qui reçoit le focus ne reste caché sous le bandeau.
+   await p.evaluate(()=>{const h=wxSource.current().hosts[0];wxGestes.of('host',h).find(g=>g.id==='services').run(h)});
+   await u.answer('Services',{services:['Spooler','wuauserv','BITS','UsoSvc','W32Time'].map(n=>({name:n,title:n,state:'Running',stateLabel:'En cours',modeLabel:'Automatique',steps:['restart','stop'],why:''}))});await p.clock.runFor(120);
+   await p.evaluate(()=>{const m=document.getElementById('main');m.scrollTop=m.scrollHeight;[...document.querySelectorAll('#pn-services button')].at(-1).focus()});
+   for(let i=0;i<24;i++){
+    const [who,top,edge]=await p.evaluate(()=>{const a=document.activeElement,b=document.getElementById('wxDepart');return [b.contains(a)||!document.getElementById('main').contains(a)?'':a.textContent.trim(),a.getBoundingClientRect().top,b.getBoundingClientRect().bottom]});
+    if(who)assert.ok(top>=edge,name+' · '+who+' caché sous le bandeau');
+    await p.keyboard.press('Shift+Tab');await p.clock.runFor(60)
+   }
    assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&document.getElementById('main').scrollWidth<=document.getElementById('main').clientWidth),true);
    await u.end()
   }

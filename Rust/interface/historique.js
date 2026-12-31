@@ -40,7 +40,9 @@
  // du geste, la ligne garde le nom visé.
  const made=[];
  function keep(row){made.push({at:Date.now(),...row});if(made.length>2000)made.shift()}
- const outcome=d=>d.ok?d.effect==='uncertain'?'accepted':d.effect?'unknown':'verified':d.effect==='refused'?'refused':'unknown';
+ // Un message ou un délai transmis au poste n’est pas encore un fait constaté.
+ const SENT=['SessionMessage','PlanRestart'];
+ const outcome=d=>d.ok?d.effect==='uncertain'||!d.effect&&SENT.includes(d.key)?'accepted':d.effect?'unknown':'verified':d.effect==='refused'?'refused':'unknown';
  function wrote(d){
   const data=d.data||{},action=clean(d.name).replace(/\*$/,''),state=outcome(d),detail=clean(d.said);
   if(d.key==='DeployConfirm'){
@@ -134,8 +136,10 @@
   Operations:()=>can('Operations')&&(()=>show('Operations')),
   Ping:()=>{const g=gesture('Ping');return g&&(()=>g.run(host))},Annuaire:()=>{const g=gesture('directory');return g&&(()=>g.run(host))}
  };
- function line(r){
-  const li=el('li','hs-line'),time=el('time','',r.dayOnly?'–':hour(r.at)),dot=el('i'),what=box('',el('strong','',r.title+(r.times>1?' ×'+r.times:'')),r.detail?' · '+r.detail:''),way=WAYS[r.go.view]?.(r);
+ // `loose` : ligne sans titre de jour, elle donne donc sa date elle-même.
+ function line(r,loose){
+  const li=el('li','hs-line'),time=el('time','',r.dayOnly?'–':hour(r.at)),dot=el('i'),way=WAYS[r.go.view]?.(r);
+  const what=box('',el('strong','',r.title+(r.times>1?' ×'+r.times:'')),r.detail?' · '+r.detail:'',loose?' · daté du '+new Date(r.at).toLocaleDateString('fr-FR'):'');
   time.dateTime=new Date(r.at).toISOString();time.title=r.dayOnly?'Heure non fournie':new Date(r.at).toLocaleString('fr-FR');
   dot.dataset.level=r.level;dot.setAttribute('aria-hidden','true');
   const from=way?act(r.source,'','link',way):el('small','',r.source);
@@ -156,7 +160,7 @@
   complete.hidden=!lacking().length;
   for(const b of period.children)b.setAttribute('aria-pressed',String(+b.dataset.jours===since));
   let left=limit;
-  const parts=shown.days.map(d=>{const rows=d.rows.slice(0,Math.max(0,left));left-=rows.length;if(!rows.length)return [];const ul=el('ul');ul.append(...rows.map(line));return [el('h3','',upper(d.title)),ul]}).flat();
+  const parts=shown.days.map(d=>{const rows=d.rows.slice(0,Math.max(0,left));left-=rows.length;if(!rows.length)return [];const ul=el('ul');ul.append(...rows.map(r=>line(r,d.start===null)));return [el('h3','',upper(d.title)),ul]}).flat();
   const other=all.total-shown.total,undated=all.undated?F.plural(all.undated,'ligne')+' sans date, non placée'+(all.undated<2?'':'s'):'';
   days.replaceChildren(...(parts.length?parts:[el('p','',all.total?'Rien à afficher avec ce filtre.':'Aucune ligne datée dans ce qui a été lu.')]));
   said.textContent=[F.plural(shown.total,'ligne'),other&&F.plural(other,'autre')+' hors du filtre',undated].filter(Boolean).join(' · ');

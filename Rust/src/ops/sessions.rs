@@ -120,10 +120,16 @@ pub(super) fn order(v: &Value, name: &str, request: &mut Value) -> Res<String> {
     Ok(format!("Envoyer ce message à {user} sur {name} ? « {} »", line.join(" ")))
 }
 /// Rappel ajouté à la question d’un redémarrage : qui serait coupé, d’après la dernière lecture.
+/// Une lecture de repli nomme des personnes vues par Windows, sans prouver qu’une session est ouverte.
 pub(crate) fn reminder(read: &Value) -> Option<String> {
     let (at, list) = (read["at"].as_str()?, read["sessions"].as_array()?);
+    let simple = read["detail"] == false;
     if list.is_empty() {
-        return Some(format!("Aucune session ouverte à la lecture du {at}."));
+        return Some(if simple {
+            format!("Aucune personne vue par Windows le {at}, mais le poste a refusé le détail des sessions.")
+        } else {
+            format!("Aucune session ouverte à la lecture du {at}.")
+        });
     }
     let mut names: Vec<_> = list
         .iter()
@@ -133,10 +139,17 @@ pub(crate) fn reminder(read: &Value) -> Option<String> {
             None => s["user"].as_str().unwrap_or(DASH).to_owned(),
         })
         .collect();
-    if list.len() > names.len() {
-        names.push(format!("{} autre(s)", list.len() - names.len()));
+    match list.len() - names.len() {
+        0 => {}
+        1 => names.push("1 autre".into()),
+        n => names.push(format!("{n} autres")),
     }
-    Some(format!("Sessions lues le {at}, qui seront fermées : {}.", names.join(", ")))
+    let names = names.join(", ");
+    Some(if simple {
+        format!("Personnes vues par Windows le {at}, sans le détail des sessions : {names}.")
+    } else {
+        format!("Sessions lues le {at}, qui seront fermées : {names}.")
+    })
 }
 
 pub(super) fn tell(desk: &dyn Desk, wanted: &Value, text: &str, stop: Stop<'_>) -> Res<Value> {
@@ -470,9 +483,22 @@ mod tests {
         out["at"] = json!("30/12/2026 09:12");
         assert_eq!(reminder(&out).unwrap(), r"Sessions lues le 30/12/2026 09:12, qui seront fermées : EXEMPLE\c.martin (active), EXEMPLE\a.petit (déconnectée).");
         let many: Vec<_> = (0..7).map(|i| json!({"user":format!("u{i}")})).collect();
-        assert!(reminder(&json!({"at":"x","sessions":many})).unwrap().ends_with("u4, 2 autre(s)."));
+        assert!(reminder(&json!({"at":"x","sessions":many})).unwrap().ends_with("u4, 2 autres."));
+        assert!(reminder(&json!({"at":"x","sessions":many[..6]})).unwrap().ends_with("u4, 1 autre."));
         assert!(reminder(&json!({"at":"x","sessions":[]})).unwrap().starts_with("Aucune session"));
         assert!(reminder(&json!({"at":"x"})).is_none() && reminder(&json!({"sessions":[]})).is_none());
+    }
+    #[test]
+    fn un_detail_refuse_ne_se_rappelle_pas_comme_aucune_session() {
+        let mut c = fake(vec![]);
+        c.list = Err("Détail refusé.".into());
+        c.people = Ok(vec![r"EXEMPLE\c.martin".into()]);
+        let mut out = read(&c).unwrap();
+        out["at"] = json!("30/12/2026 09:12");
+        // Des noms vus par Windows ne disent pas quelles sessions sont ouvertes.
+        assert_eq!(reminder(&out).unwrap(), r"Personnes vues par Windows le 30/12/2026 09:12, sans le détail des sessions : EXEMPLE\c.martin.");
+        out["sessions"] = json!([]);
+        assert_eq!(reminder(&out).unwrap(), "Aucune personne vue par Windows le 30/12/2026 09:12, mais le poste a refusé le détail des sessions.");
     }
     #[test]
     fn la_raison_du_bouton_grise_vient_de_la_lecture() {

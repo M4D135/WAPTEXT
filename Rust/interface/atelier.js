@@ -148,14 +148,13 @@
  diag.append(box('card tint',box('between',box('fill',node('h2','','Relevés du serveur WAPT'),node('p','','Matériel, logiciels, disques, profils et groupes collectés par l’agent.')),btn('Inventaire WAPT','gradient',()=>show('Inventaire'),'inventory'))));
  diag.append(box('card',box('between',node('h2','','Diagnostic Windows en direct'),chip),
   node('p','','Ces contrôles complémentaires interrogent le poste en WMI uniquement à votre demande. Ils nécessitent les droits Windows correspondants.'),grid));
- // Après un diagnostic, le geste utile s’ouvre dans son panneau, qui relit le poste.
- const FOLLOW={Impression:['Voir les travaux…','impressions','logs'],WindowsUpdate:['Relancer un service…','services','settings']};
+ // Après un diagnostic, les gestes utiles s’ouvrent dans leur panneau, qui relit le poste.
+ const RELAUNCH=['Relancer un service…','services','settings'],FOLLOW={Impression:[['Voir les travaux…','impressions','logs'],RELAUNCH],WindowsUpdate:[RELAUNCH],Horloge:[RELAUNCH]};
  const diagnostic=output(diag),follow=box('actions');
  diagnostic.root.append(follow);
  function offer(kind){
-  const [title,id,icon]=FOLLOW[kind]||[];
-  follow.replaceChildren();
-  if(id){const b=btn(title,'soft',()=>window.wxPanneau.open(id),icon);b.dataset.suite=id;follow.append(b)}
+  const usable=window.wxPanneau.panels();
+  follow.replaceChildren(...(FOLLOW[kind]||[]).filter(([,id])=>usable.includes(id)).map(([title,id,icon])=>{const b=btn(title,'soft',()=>window.wxPanneau.open(id),icon);b.dataset.suite=id;return b}))
  }
  let previous='';
  function refresh(){

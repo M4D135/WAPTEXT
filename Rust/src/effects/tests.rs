@@ -134,6 +134,18 @@ fn chaque_ecriture_a_ses_deux_listes() {
 }
 
 #[test]
+fn une_serie_dit_ce_qui_s_arrete_et_ce_qui_demarre() {
+    let said = |seen: &[&str]| {
+        let targets: Vec<_> = seen.iter().map(|s| json!({"name":"PC-1","seen":s})).collect();
+        let lines = host(&json!({"action":"SeriesRestart","service":"Spooler","targets":targets}), false).unwrap().effects.join(" ");
+        (lines.contains("seulement démarré"), lines.contains("peut s’interrompre"))
+    };
+    assert_eq!(said(&["Running", "Running"]), (false, true));
+    assert_eq!(said(&["Stopped"]), (true, false));
+    assert_eq!(said(&["Running", "Stopped"]), (true, true));
+}
+
+#[test]
 fn une_ecriture_sans_texte_interdit_la_confirmation() {
     for request in [
         json!({"operation":"accountErase","object":{"kind":"user"}}),

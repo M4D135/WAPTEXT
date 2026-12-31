@@ -149,8 +149,14 @@ mod tests {
         assert_eq!(o.challenge.as_deref(), Some("2"));
         assert_eq!(o.request, json!({"action":"SeriesRestart","service":"Spooler","typed":"2","targets":[{"name":HOST,"seen":"Running"},{"name":"PC-02","seen":"Running"}]}));
         assert!(o.question.contains("sur 2 postes") && o.question.contains("PC-01.site.wxdemo.local, PC-02"));
-        // Un poste dont le service n’a pas été lu en marche ne part pas dans une série.
-        assert!(order(&list("Stopped")).is_err() && order(&list("")).is_err());
+        assert!(o.question.ends_with("En marche, à redémarrer : PC-01.site.wxdemo.local, PC-02."), "{}", o.question);
+        // Un service arrêté se démarre : la question ne le mélange pas avec ceux qui s’arrêteront.
+        let o = order(&list("Stopped")).unwrap().unwrap();
+        assert!(o.question.ends_with("En marche, à redémarrer : PC-02. Arrêté, à démarrer : PC-01.site.wxdemo.local."), "{}", o.question);
+        // Un service non lu ou en transition ne part pas dans une série.
+        for seen in ["", "Stop Pending", "Paused", "running"] {
+            assert!(order(&list(seen)).unwrap_err().contains("Rien n’a été envoyé"), "{seen}");
+        }
         let mut v = list("Running");
         v["service"] = json!("LanmanServer");
         assert!(order(&v).unwrap_err().contains("hors de la liste"));
