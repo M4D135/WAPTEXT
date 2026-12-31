@@ -193,7 +193,46 @@ fn allow_local(action: &str) -> bool {
             | "Journaux"
             | "OpenLogs"
             | "Share"
+            | "Services"
+            | "PrintJobs"
+            | "Protection"
+            | "Policies"
+            | "Sessions"
+            | "Trust"
+            | "Admins"
     )
+}
+/// Interfaces Windows appelées sous l’identité du compte choisi, sans connexion WMI.
+/// `Directory::support` ouvre ce contexte pour cette seule liste.
+pub(crate) const DIRECT: [&str; 7] = [
+    "Sessions",
+    "SessionMessage",
+    "CloseSession",
+    "Trust",
+    "Admins",
+    "PlanRestart",
+    "CancelRestart",
+];
+#[cfg(windows)]
+fn direct(action: &str, v: &Value, name: &str, local: bool, stop: Stop<'_>) -> Res<Value> {
+    // Nom, domaine et nature du poste relus avant toute lecture et avant tout geste.
+    let domain = scm::joined(name)?;
+    check(stop)?;
+    let desk = || sessions::native::Remote::open(if local { "" } else { name });
+    match action {
+        "Sessions" => sessions::read(&desk()),
+        "SessionMessage" => sessions::tell(&desk(), &v["key"], v["text"].as_str().unwrap_or(""), stop),
+        "CloseSession" => sessions::close(&desk(), &v["key"], stop, Duration::from_millis(500)),
+        "Trust" => Ok(trust::native::trust(name, &domain)),
+        "Admins" => trust::native::admins(name),
+        "PlanRestart" => shutdown::announce(&shutdown::native::Remote::new(name), name, v, stop),
+        "CancelRestart" => shutdown::cancel(&shutdown::native::Remote::new(name), name),
+        _ => Err("Outil inconnu.".into()),
+    }
+}
+#[cfg(not(windows))]
+fn direct(_: &str, _: &Value, _: &str, _: bool, _: Stop<'_>) -> Res<Value> {
+    Err(WINDOWS.into())
 }
 fn checked_target(action: &str, name: &str, local: &[String]) -> Res<(String, bool)> {
     let profile = crate::enterprise::active();
@@ -555,6 +594,7 @@ pub fn run(v: &Value, cred: Cred<'_>, stop: Stop<'_>, progress: Progress<'_>) ->
                 hardware::read(c, &name, v, stop)
             })
         }
+        _ if DIRECT.contains(&action) => direct(action, v, &name, local, stop),
         "Diagnostic" if !diagnostic::known(field("kind")) => {
             Err("Type de diagnostic inconnu.".into())
         }
@@ -625,6 +665,25 @@ mod tests {
         assert!(domain_in_scope("foo.EXAMPLE.net", "EXAMPLE.NET", true));
         assert!(!domain_in_scope("fooexample.net", "example.net", true));
         assert!(!domain_in_scope("", "", true));
+    }
+    #[test]
+    fn les_gestes_directs_gardent_le_controle_de_la_cible() {
+        let local = ["PC-T".into()];
+        let ask = |action: &str, target: &str| checked_in(action, target, &local, "example.net", false);
+        for action in DIRECT {
+            assert_eq!(ask(action, "PC-R.example.net"), Ok(("PC-R.example.net".into(), false)), "{action}");
+            for foreign in ["PC-R.example.org", "PC-R.branch.example.net", "", "10.0.0.5", "PC-R\\x"] {
+                assert!(ask(action, foreign).is_err(), "{action} {foreign}");
+            }
+            assert!(checked_in(action, "PC-R", &local, "", false).is_err(), "{action}");
+        }
+        // Lire son propre poste est permis. Le redémarrer, y fermer une session ou lui écrire, non.
+        for action in ["Sessions", "Trust", "Admins", "Services", "PrintJobs", "Protection", "Policies"] {
+            assert_eq!(ask(action, "PC-T"), Ok(("PC-T".into(), true)), "{action}");
+        }
+        for action in ["SessionMessage", "CloseSession", "PlanRestart", "CancelRestart", "ChangeService", "DropPrintJob", "RefreshPolicies"] {
+            assert_eq!(ask(action, "PC-T"), Err(LOCAL.into()), "{action}");
+        }
     }
     #[test]
     fn target() {
