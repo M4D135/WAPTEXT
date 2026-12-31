@@ -19,6 +19,77 @@ Quand l’enregistrement échoue, **Graphiques**, **Priorités** et **Évolution
 
 Si `WAPTEXT-Master.json` est refusé, un encadré reste affiché en haut de la console et en donne la cause. **Ses restrictions ne s’appliquent pas non plus.** Une fonction masquée par ce fichier redevient donc disponible jusqu’à sa correction. Suivez le conseil affiché, puis relancez la console. Un fichier au contenu invalide est à corriger, à remplacer ou à retirer. Un fichier verrouillé, illisible ou créé par une version plus récente peut être valide et doit être conservé. Levez la cause, par exemple en utilisant cette même version sur le poste.
 
+## Connexion en trois étapes
+
+Le bouton **Connexion WAPT** ouvre trois étapes numérotées.
+
+1. **Serveur trouvé** : l’adresse utilisée, le type de certificat et l’origine du réglage.
+2. **Mode de connexion** : session Windows ou mot de passe.
+3. **Connexion** : le compte, puis **Se connecter**.
+
+Chaque étape indique « Fait », « En cours », « À vérifier » ou « À faire ». Un clic sur son titre y revient. Quand tout est déjà réglé, rien ne change : ouvrir la fenêtre, puis Entrée.
+
+### Les réglages trouvés sur ce PC
+
+**Autres réglages trouvés** affiche une carte par serveur connu. Elle donne la source, l’adresse, le certificat, l’origine et le dernier test.
+
+| Source | D’où vient le réglage |
+| --- | --- |
+| Profil WAPTEXT | Enregistré par WAPTEXT dans le profil Windows ouvert |
+| Console WAPT | Réglage de la console WAPT dans ce même profil Windows |
+| Agent WAPT | Client WAPT installé. Son dossier est affiché, même s’il est personnalisé |
+| Configuration portable | WAPTEXT-Master.json placé à côté du programme |
+| Configuration du poste | WAPTEXT-Master.json déposé sur le PC pour tous les comptes |
+| Adresse saisie | Adresse tapée dans **Serveur et certificat**, une fois testée |
+
+- Deux réglages identiques forment une seule carte, qui cite les deux origines.
+- Si la console et le client indiquent deux serveurs, WAPTEXT le dit et précise lequel il retient au premier lancement.
+- Si aucun client WAPT n’est trouvé, la fenêtre le signale et propose d’ouvrir la page **Client WAPT**.
+- **Utiliser ce serveur** remplace l’adresse enregistrée par WAPTEXT. La connexion attend ensuite un clic.
+
+### Tester la lecture
+
+Ce bouton envoie un seul appel à la page publique du serveur (`/api/v3/ping`). Il n’ouvre pas de session, n’envoie ni compte, ni mot de passe, ni cookie, et n’enregistre rien.
+
+Le résultat donne le nom du serveur, sa version si elle est fournie, le certificat accepté ou refusé, le code HTTP et la durée. Une version absente s’affiche « – ». Un test réussi ne veut pas dire que le compte sera accepté. Si le serveur réserve cette page aux comptes connectés (HTTP 401 ou 403), WAPTEXT le dit : votre compte n’est pas en cause, il n’a pas été envoyé. Le texte commence toujours par « Test de lecture » et l’en-tête reste « WAPT non connecté ».
+
+### Un refus, un geste
+
+| Refus | Ce que WAPTEXT propose |
+| --- | --- |
+| Code temporaire demandé | Saisir le code temporaire |
+| Mot de passe refusé | Ressaisir le mot de passe, avec un rappel sur le verrouillage du compte |
+| Session Windows refusée | Utiliser un mot de passe, ou tester la lecture |
+| Compte non autorisé | Utiliser un autre compte |
+| Certificat d’un autre serveur | Corriger l’adresse |
+| Autorité inconnue ou fichier CA illisible | Choisir le fichier CA, ou voir les réglages trouvés |
+| Certificat hors dates | Vérifier l’heure de Windows, puis tester la lecture |
+| Serveur introuvable ou injoignable | Corriger l’adresse, ou tester la lecture |
+| Adresse qui ne mène pas à WAPT | Corriger l’adresse, ou voir les réglages trouvés |
+| Serveur WAPT indisponible | Tester la lecture, ou voir le diagnostic |
+| Profil WAPTEXT à vérifier | Corriger l’adresse, ou voir les réglages trouvés |
+| Aucun serveur enregistré | Indiquer l’adresse, ou voir les réglages trouvés |
+| Trop de demandes | Compte à rebours si le serveur donne un délai |
+| Réponse incomplète ou session non confirmée | Voir le diagnostic |
+
+Aucune connexion n’est relancée toute seule, même à la fin du compte à rebours. Pendant l’attente, **Se connecter** est désactivé pour ce serveur. La fermeture de la fenêtre ne l’efface pas. Aucun bouton ne contourne la vérification HTTPS.
+
+### En-tête
+
+- « WAPT connecté », avec « Certificat de session présent » ou « Certificat de session absent ».
+- « WAPT non connecté · lecture locale uniquement ». Sur un écran étroit, seule la première partie reste visible.
+
+Deux cases de la section Configuration retirent les boutons de test (**Test de lecture d’un serveur sans session**) et les cartes de serveurs (**Serveurs trouvés sur ce PC**). Rust applique aussi ces choix.
+
+### Limites de la recherche et du test
+
+- Aucune stratégie de groupe n’est lue. Le réglage commun à un PC passe par WAPTEXT-Master.json.
+- WAPTEXT lit la configuration de la console WAPT du profil Windows ouvert. Il ne lit pas celle des autres comptes du PC.
+- Un fichier CA doit appartenir à un réglage trouvé ou être choisi avec **Choisir le fichier CA…** pour servir au test.
+- Le dernier test reste en mémoire dans la fenêtre. Il disparaît quand WAPTEXT se ferme.
+- Un délai n’est retenu que s’il est compris entre 1 seconde et 1 heure. Sinon, WAPTEXT indique que le serveur n’en donne pas.
+- Le test ne vérifie ni Kerberos, ni les droits du compte, ni le certificat de session.
+
 ## Connexion Windows avec WAPT 2.7
 
 Dans **Connexion WAPT**, vérifiez le nom DNS complet et le certificat HTTPS, choisissez **Session Windows** et cliquez sur **Se connecter**. WAPTEXT utilise le compte Windows courant via SSPI. Il ne consulte aucun mot de passe mémorisé dans ce mode.
@@ -67,7 +138,7 @@ En mode portable, la console sauvegarde le tableau des identifiants désactivés
 
 Pour distribuer les filtres et réglages de collecte à part, utilisez [le transfert de bibliothèque](ANNUAIRE.md#distribuer-la-bibliothèque). Le fichier peut contenir des valeurs sensibles dans ses titres et expressions. Ne le joignez pas à l’archive publique. Les filtres importés attendent toujours une demande explicite avant exécution.
 
-Les 151 options incluent les contrôles de services et de réplication, le renforcement des options de compte et le retrait définitif d’un objet. **Relire un champ technique**, **Corriger les champs techniques** et **Actions possibles sur un compte** se règlent séparément. Couper **Corriger les champs de la fiche** coupe aussi les champs techniques. Décochez le retrait définitif pour conserver le diagnostic sans proposer la suppression. Désactiver le diagnostic de retrait bloque aussi la suppression. Désactiver l’état des contrôleurs bloque également les lectures de services.
+Ces options incluent les contrôles de services et de réplication, le renforcement des options de compte et le retrait définitif d’un objet. **Relire un champ technique**, **Corriger les champs techniques** et **Actions possibles sur un compte** se règlent séparément. Couper **Corriger les champs de la fiche** coupe aussi les champs techniques. Décochez le retrait définitif pour conserver le diagnostic sans proposer la suppression. Désactiver le diagnostic de retrait bloque aussi la suppression. Désactiver l’état des contrôleurs bloque également les lectures de services.
 
 **Filtres LDAP → Suivre un fichier partagé** garde le choix du fichier en mémoire pendant la session. Le blocage du partage interrompt ce suivi. **Affectations** possède son propre transfert privé de GUID. Ni le fichier suivi ni les affectations ne sont joints au ZIP de configuration.
 
@@ -255,7 +326,7 @@ Exemple fictif d’une règle ajoutée dans un fichier de sites.
 
 Dans **Postes**, `site:AA` exige le site métier exact AA, y compris les postes rattachés depuis BB. `sitenom:AA` exige le code AA extrait du nom avant rattachement. Combinez `site:AA sitenom:BB` pour contrôler les postes de ce site portant BB dans leur nom. Les colonnes **Code du nom**, **Origine du site** et **Écart de site** permettent de vérifier chaque résultat. Un code ne peut avoir qu’une destination. Les chaînes et les cycles sont refusés.
 
-Dans [**Sites et carte**](CARTE.md), la liste s’ouvre en premier. Les compteurs du site donnent accès aux fiches ou aux seuls postes avec signal. **Lot** prépare la sélection filtrée. La carte utilise le même périmètre. Elle s’ouvre hors ligne. Pour masquer les options en ligne, décochez **Plan IGN et photos aériennes en ligne** dans **Réglages et transferts → Fonctionnalités → Parc**. Le contrôleur refuse alors le téléchargement d’un fond. L’accès à **Carte** reste indépendant de cette option. Après actualisation, un groupe transféré à **Postes** reste fermé avec zéro fiche. Rouvrez-le depuis sa vue d’origine ou choisissez **Revenir au parc complet**.
+Dans [**Sites et carte**](CARTE.md), la liste s’ouvre en premier. Les compteurs du site donnent accès aux fiches ou aux seuls postes avec signal. **Lot** prépare la sélection filtrée. La carte utilise le même périmètre. Elle s’ouvre hors ligne. Pour masquer les options en ligne, décochez **Plan IGN et photos aériennes en ligne** dans **Réglages et transferts → Fonctionnalités → Parc**. Le contrôleur refuse alors le téléchargement d’un fond. L’accès à **Carte** reste indépendant de cette option. Après actualisation, un groupe transféré à **Postes** reste fermé avec zéro fiche. Choisissez **Rouvrir le groupe** pour retrouver les mêmes postes avec leurs valeurs actuelles, ou **Revenir au parc complet**.
 
 ### Gérer la liste et les coordonnées
 

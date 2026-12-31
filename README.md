@@ -67,7 +67,7 @@ Dans la fiche du poste, **Préparer ce poste** ouvre son brouillon de renommage.
 
 ### Choisir les outils et vérifier les droits
 
-Ouvrez **Configuration → Réglages et transferts → Fonctionnalités**. Les 151 cases permettent de choisir les vues et les actions. Vous pouvez, par exemple, conserver les audits et les journaux tout en désactivant la désinstallation. Cliquez sur **Appliquer**. Les réglages suivent le dossier portable. **Tout réactiver** reste accessible. [Détail des interrupteurs](https://github.com/M4D135/WAPTEXT/blob/v3.5-24/docs/CONFIGURATION.md#choisir-les-fonctionnalités)
+Ouvrez **Configuration → Réglages et transferts → Fonctionnalités**. Les cases permettent de choisir les vues et les actions. Vous pouvez, par exemple, conserver les audits et les journaux tout en désactivant la désinstallation. Cliquez sur **Appliquer**. Les réglages suivent le dossier portable. **Tout réactiver** reste accessible. [Détail des interrupteurs](https://github.com/M4D135/WAPTEXT/blob/v3.5-24/docs/CONFIGURATION.md#choisir-les-fonctionnalités)
 
 Dans **Configuration → Comptes**, vérifiez les privilèges de la session Windows, les profils dédiés et les droits déclarés par WAPT. Les droits inconnus restent signalés. Les confirmations sensibles demandent une vérification explicite. Pour un envoi à distance, saisissez le nombre de cibles, même pour un poste.
 

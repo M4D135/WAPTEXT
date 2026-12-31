@@ -44,6 +44,20 @@ Le bouclier de la barre d’assistance ouvre Comptes. Contrôlez séparément la
 
 Les confirmations sensibles restent obligatoires. Pour une opération sur l’annuaire, le service ou le redémarrage, lisez la cible et l’avertissement. En cas de doute, appuyez sur Échap. Pour continuer, cochez la case de vérification puis utilisez le bouton qui nomme l’opération. Pour un envoi WAPT, relisez la liste des postes et saisissez le nombre exact, y compris 1. Les changements de droits WAPT et de réinstallation conservent leurs propres confirmations.
 
+TRAVAILLER PENDANT UNE LECTURE
+
+• Une lecture ne fige plus la fenêtre. Pendant que le parc se recharge, changez de vue, cherchez, triez ou ouvrez une fiche. La barre du bas donne l’avancement et un bouton « Arrêter » par lecture.
+• Un nouveau relevé attend que votre travail soit fini. « Nouveau relevé prêt » en donne la raison et « Afficher » le met en place tout de suite.
+• La cloche garde les messages de la session. Un échec dit ce qui est établi : rien n’a été envoyé, demande refusée, faite en partie ou à vérifier.
+• Un bouton grisé explique ce qui lui manque. Passez la souris dessus ou atteignez-le avec Tab.
+
+SE PROTÉGER D’UNE ERREUR
+
+• Le cadenas « Lecture seule », en haut, refuse toute écriture : envois, annuaire, services, droits et configuration partagée. Les lectures et les exports restent possibles. L’état est conservé à la réouverture. Ce n’est pas un droit d’accès : une confirmation simple suffit à le lever.
+• « Masquer », en bas à droite, ou Ctrl+Maj+M couvre l’écran. L’accès LAPS lu est oublié, une confirmation ouverte est annulée et un envoi déjà parti continue. Verrouillez la session avec Windows+L quand vous quittez votre poste.
+• Avant chaque envoi direct, WAPTEXT écrit un reçu dans le profil Windows. Après une coupure, « Recharger et relire » dit quels postes restent à vérifier. Rien ne repart tout seul.
+• Avant de revenir à la 3.5-24, désactivez la lecture seule et le délai de masquage. Voir docs/CONSOLE.md.
+
 EXAMINER LES ALERTES
 
 1. Dans Parc → Tableau de bord, contrôlez la part des postes en erreur et le nombre de sites. Cliquez sur « Hors ligne » ou « À vérifier ». Un poste qui cumule plusieurs anomalies compte une seule fois dans « À vérifier ». Cliquez de nouveau sur le même filtre pour le retirer.
@@ -83,7 +97,7 @@ Dans Parc → Postes, cliquez sur « Importer des noms ». Le panneau remplace l
 
 « Filtrer les postes » rapproche les noms de l’inventaire et ouvre les fiches identifiées de manière unique sur toutes les pages. Le groupe s’ouvre sans cocher ses postes. « Revenir au parc complet » retire cette restriction.
 
-Après actualisation du parc, un groupe transféré à Postes depuis les sites, un import, un graphique ou une requête reste fermé et affiche zéro poste. La sélection est effacée. Rouvrez le groupe depuis sa vue d’origine pour travailler sur le nouveau relevé ou choisissez explicitement « Revenir au parc complet ». Le compteur à zéro ne signifie pas que les machines ont disparu.
+Après actualisation du parc, un groupe transféré à Postes depuis les sites, un import, un graphique ou une requête reste fermé et affiche zéro poste. La sélection est effacée. « Rouvrir le groupe » retrouve les mêmes postes dans le nouveau relevé et annonce combien sont retrouvés. « Revenir au parc complet » retire la restriction. Le compteur à zéro ne signifie pas que les machines ont disparu.
 
 LOTS ET LANCEUR
 

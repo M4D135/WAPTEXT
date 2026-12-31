@@ -15,6 +15,38 @@
 
 Dans **Actions à distance**, un envoi direct s’arrête lui aussi au premier échec ou doute. Le lot garde alors toute la sélection. Si vous préparez la même demande une seconde fois, le dialogue indique combien de postes l’ont déjà acceptée depuis l’ouverture de la console. **Garder les autres postes** les retire de la sélection. Vérifiez d’abord les échecs et les réponses à contrôler. Après un envoi incomplet ou une réinstallation non confirmée, le pied de page passe à l’orange.
 
+### Un reçu pour chaque envoi direct
+
+Avant chaque envoi depuis **Déploiement → Actions à distance**, WAPTEXT écrit un reçu dans votre profil Windows. Le reçu avance d’un poste juste avant chaque demande. Si la connexion tombe, si le PC s’éteint ou si le programme se ferme, WAPTEXT sait quels postes ont peut-être reçu la demande et lesquels n’ont rien reçu.
+
+- Un même paquet ne repart pas sur un poste dont le résultat n’est pas confirmé. L’installation et le retrait d’un même paquet se bloquent l’un l’autre. Les autres postes et les autres paquets restent libres.
+- Le refus arrive dès la préparation, avec les noms des postes concernés et deux boutons. **Relire les états** interroge WAPT. **Garder les autres postes** retire de la sélection ceux qui attendent une relecture.
+- La carte **Envois à vérifier** montre chaque envoi en attente : demande, heure, nombre de postes, premiers noms, date de la dernière relecture.
+- Après une fermeture brutale, un bandeau s’affiche une fois connecté : « Un envoi n’a pas de fin connue ». **Recharger et relire** relit le parc puis les états. **Plus tard** ferme le bandeau pour ce cas.
+
+Rien ne repart tout seul. Aucune sélection n’est restaurée.
+
+#### Quand un reçu disparaît
+
+| Situation | Effet |
+| --- | --- |
+| Envoi refusé avant le premier poste, poste non atteint, arrêt demandé avant ce poste | Le poste est libre tout de suite. |
+| Installation : état WAPT « OK » avec la dernière version du catalogue ou une date d’installation après l’envoi | Le poste est levé à la relecture. |
+| Désinstallation : le paquet n’est plus dans la liste complète du serveur | Le poste est levé à la relecture. |
+| Mise à jour du poste : état « OK » et dernier contact daté d’après l’envoi | Le poste est levé à la relecture. Un état sans date ne compte pas. |
+| Audit ou actualisation acceptés par WAPT | Le reçu disparaît aussitôt. WAPT ne publie pas d’état à relire pour ces demandes. |
+| Erreur, réponse perdue, poste absent du parc, liste incomplète | Le reçu reste. |
+
+**Retirer le reçu** sert aux cas qui ne se régleront pas par une relecture. Le bouton s’active après une relecture ou au bout de sept jours. Une confirmation est toujours demandée. Retirer un reçu n’envoie rien et n’annule rien dans WAPT.
+
+#### Limites
+
+- Les reçus appartiennent au profil Windows et au couple serveur et compte WAPT. Un collègue sur un autre PC ne voit pas les vôtres. Ceux d’un autre compte sont ignorés. Ils sont seulement signalés quand ils dépassent sept jours.
+- Le reçu ne contient ni nom de poste, ni UUID, ni serveur, ni compte en clair. Il garde le nom du paquet. L’ensemble est chiffré par Windows (DPAPI).
+- Si le reçu ne peut pas s’écrire, l’envoi est refusé avant le premier poste. S’il ne peut plus avancer pendant un envoi, l’envoi s’arrête avant le poste suivant.
+- Des reçus illisibles bloquent les envois directs jusqu’à leur retrait à la main dans Actions à distance.
+- Les campagnes gardent leur propre reçu, sans changement.
+
 ## Suivre l’installation
 
 Depuis une étape ou une ligne de résultat, ouvrez [File et journaux](SUIVI-REQUETES.md). Le sélecteur conserve les identités de la vague. Un changement de poste ne modifie aucune case du lot. La fermeture de la simulation libère le panier et conserve les reçus non résolus. L’installation directe refuse un paquet du panier actif et contrôle les reçus du couple poste et paquet à la préparation et à la confirmation.

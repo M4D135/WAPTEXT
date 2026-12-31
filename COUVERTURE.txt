@@ -76,8 +76,9 @@ Postes et import de noms                                         | Disponible
   et copie du filtre sont disponibles au même endroit. « Filtrer les postes »
   ouvre les correspondances uniques du parc chargé, sans les cocher.
   Après actualisation, les groupes transférés à Postes restent fermés
-  avec zéro fiche et la sélection est effacée. Rouvrez le groupe depuis
-  sa vue d’origine ou choisissez « Revenir au parc complet ».
+  avec zéro fiche et la sélection est effacée. « Rouvrir le groupe »
+  retrouve les mêmes postes par leur UUID. « Revenir au parc complet »
+  retire la restriction.
 
 Sites et carte                                                   | Disponible
   La liste s’ouvre en premier, y compris sans coordonnées. Les sites sont

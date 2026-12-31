@@ -20,6 +20,33 @@ La lecture des tâches passe par le serveur HTTPS configuré. Certains agents, n
 
 Les journaux sont des extraits filtrés. Le moteur accepte des formes reconnues, limite la taille et écarte les textes libres de scripts, paramètres, identifiants et chemins non admis. Une sortie entièrement écartée peut apparaître comme indisponible. Le suivi limite chaque journal à 40 lignes reconnues et chaque projection à 64 Kio de texte. Les installations sont servies en premier et les audits utilisent le solde de cette même enveloppe. Les historiques d’agent affichent jusqu’à 100 éléments par liste et le relevé des installations jusqu’à 2 048 entrées. L’heure de consultation et la date du relevé ont des sens différents. Les sorties ne sont pas ajoutées au journal de diagnostic.
 
+## Journal des interventions
+
+**Déploiement → Suivi des opérations** garde maintenant un journal daté, sous les reçus de la session. Chaque ligne donne l’heure de la demande, la famille (Annuaire, WAPT, Windows), l’opération, le nombre de postes, la décision, le résultat et un motif court.
+
+- Décisions : Préparée, Confirmée, Annulée, Refusée, Expirée.
+- Les pastilles **Toutes**, **Annuaire**, **WAPT** et **Windows** filtrent la liste et donnent le nombre de lignes.
+- **Enregistrer le journal** produit un fichier texte avec le filtre choisi. Il ne contient aucun nom de poste, de compte ou de paquet.
+- L’accord est écrit avant l’opération. Une ligne « Confirmée · Fin inconnue » signale un programme fermé pendant l’opération, ou une opération encore en cours dans une autre fenêtre.
+
+### Réglages
+
+**Durée de conservation** propose cette session seulement, 7, 30, 90 jours ou un an. Le choix de départ est 30 jours. Raccourcir la durée ou choisir **Effacer le journal** annonce le nombre de lignes perdues et demande confirmation.
+
+Avec **Cette session seulement**, rien n’est écrit sur le disque et les lignes disparaissent à la déconnexion. Avec une durée en jours, le journal reste après la déconnexion.
+
+### Limites
+
+- Le journal garde au plus 1 500 lignes. Les plus anciennes partent d’abord.
+- Il est personnel : un profil Windows, un journal. Ce n’est pas une preuve opposable, son propriétaire peut l’effacer.
+- Il ne contient jamais le texte d’une erreur. Le motif vient d’une liste fermée, par exemple « Accès refusé », « Changé depuis la préparation » ou « Lecture seule activée ». « Autre motif » renvoie au message affiché au moment de l’action.
+- Une boîte de confirmation WAPT refermée s’inscrit « Annulée · Fermée sans confirmation » à la préparation suivante, à l’ouverture de cet écran ou à la déconnexion. Sinon la ligne passe à « Expirée » au bout de trois minutes.
+- Une question refermée par son compte à rebours s’inscrit « Expirée ». Un refus cliqué dans la dernière seconde aussi.
+- Les lectures n’y figurent pas.
+- Si le profil Windows refuse l’écriture, les lignes restent en mémoire et l’écran le dit. Un journal illisible n’est jamais remplacé sans **Effacer le journal**.
+
+La case **Journal des interventions** (Fonctionnalités, section Déploiement) cesse d’écrire et cache la carte. Les lignes déjà gardées restent dans le profil et réapparaissent si la case est cochée de nouveau.
+
 ## Trouver une opération ou un rapport
 
 Dans **Analyse → Requêtes WAPT**, ouvrez **Répertoire**.
