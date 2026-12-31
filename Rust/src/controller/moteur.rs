@@ -910,6 +910,11 @@ impl<'a> Moteur<'a> {
     pub(crate) fn console(&mut self) -> &mut Controller<'a> {
         &mut self.console
     }
+    /// Relevé WAPT fictif, comme après une connexion au serveur.
+    pub(crate) fn parc(&mut self, postes: Vec<Value>, revision: u64) {
+        let session = &mut self.console.session;
+        (session.hosts, session.revision) = (postes.into(), revision);
+    }
     /// Commande d’annuaire lancée comme une lecture, sans aucun contrôle d’entrée.
     /// C’est ce qui arriverait à une écriture oubliée dans la liste des voies.
     pub(crate) fn forcer(&mut self, rid: u64, v: Value) {

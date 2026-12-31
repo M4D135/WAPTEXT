@@ -64,6 +64,25 @@ pub(crate) fn cacher(dn: &str) {
 pub(crate) fn refuser_ecriture(dn: &str, attribut: &str) {
     refuser(dn, |qui| Regle::refuse(qui, droits::ECRIRE).sur(schema(attribut)));
 }
+/// Verrouiller un compte et remplir le journal du PDC. Chaque événement donne
+/// son ancienneté en minutes, puis le poste appelant ou `None` pour un échec Kerberos.
+pub(crate) fn verrouiller(dn: &str, evenements: &[(i64, Option<&str>)]) {
+    annuaire::avec(|a| {
+        let sid = a.fiche(a.trouver(dn).expect("compte")).and_then(|f| f.sid()).expect("identité");
+        let now = crate::clock::utc();
+        let lignes = evenements.iter().map(|(minutes, poste)| annuaire::Audit {
+            echec: poste.is_none(),
+            sid: sid.clone(),
+            date: now - Duration::minutes(*minutes),
+            poste: poste.unwrap_or_default().into(),
+        });
+        let pdc = a.pdc.clone();
+        let dc = a.controleurs.iter_mut().find(|c| Some(&c.nom) == pdc.as_ref()).expect("PDC");
+        dc.journal.get_or_insert_default().extend(lignes);
+        a.poser(dn, "lockoutTime", &[&filetime(now).to_string()]);
+        a.ecritures.clear();
+    });
+}
 fn refuser(dn: &str, regle: impl FnOnce(droits::Sid) -> Regle) {
     annuaire::avec(|a| {
         let qui = a.fiche(a.trouver(SUPPORT).expect("support")).and_then(|f| f.sid());
@@ -251,6 +270,7 @@ pub(crate) fn installer() {
             catalogue: true,
             services,
             voisins,
+            journal: Some(vec![]),
         });
     }
     c.0.pdc = Some("srv-demo1.wxdemo.local".into());

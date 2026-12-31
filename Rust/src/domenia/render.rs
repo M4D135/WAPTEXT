@@ -139,7 +139,7 @@ fn metric(out: &mut String, count: usize, what: &str) {
         r#"<div class="ws-metric"><strong>{count}</strong><span>{what}</span></div>"#
     );
 }
-fn host(out: &mut String, index: &Index, i: usize) {
+pub(super) fn host(out: &mut String, index: &Index, i: usize) {
     let h = &index.hosts[i];
     let name = label(
         h,
@@ -987,12 +987,12 @@ impl State {
         if detail && matches!(field(row, "kind"), "user" | "computer") {
             delegation(out, row);
         }
+        // Un compte verrouillé montre d’abord l’origine, puis le geste qui la suit.
+        let locked = detail && row["locked"] == true;
+        if locked {
+            self.render_lockouts(out, index, row);
+        }
         if let Some(object) = self.recovery_object() {
-            access::delegation_panel(out, row, &response["acl"]);
-            policy::panel(out, row);
-            account_edit::reading::panel(out, row, &response["fieldRead"]);
-            self.retirement_panel(out, false);
-            self.edit_fields(out, row);
             let computer = object["kind"] == "computer";
             let enable = crate::directory::recovery::eligible("accountEnable", &object);
             let unlock =
@@ -1017,6 +1017,11 @@ impl State {
                 }
                 out.push_str("</div><small>La confirmation concerne uniquement le compte Active Directory. Aucune session Windows ne sera déverrouillée.</small>");
             }
+            access::delegation_panel(out, row, &response["acl"]);
+            policy::panel(out, row);
+            account_edit::reading::panel(out, row, &response["fieldRead"]);
+            self.retirement_panel(out, false);
+            self.edit_fields(out, row);
         }
         if field(row, "kind") != "group" {
             let link = index.link(row);
@@ -1081,7 +1086,10 @@ impl State {
             self.management_panel(out, row);
             self.queue_link_button(out);
             self.group_delete_button(out, row);
-            self.render_lockouts(row, out);
+            if !locked {
+                self.render_lockouts(out, index, row);
+            }
+            self.render_logons(out, row);
             self.object_history(out, row);
             self.timeline_panel(out);
             self.compare_detail(out, row);

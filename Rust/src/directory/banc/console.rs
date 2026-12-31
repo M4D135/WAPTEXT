@@ -91,6 +91,10 @@ impl Console {
         assert_eq!(recus.len(), 1, "{recus:?}");
         recus.remove(0)
     }
+    /// Postes connus de WAPT pendant cet essai.
+    pub(crate) fn parc(&mut self, postes: Vec<Value>) {
+        self.hote.parc(postes, 0);
+    }
     /// Garder les prochaines lectures en vol, puis les laisser finir.
     pub(crate) fn retenir(&mut self) {
         self.hote.retenir();
