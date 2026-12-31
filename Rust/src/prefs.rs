@@ -2,6 +2,7 @@
 //! schéma JSON et même verrou Pins que les éditions précédentes.
 //! Une préférence de graphique n’embarque jamais de résultats de rapport.
 mod supervision;
+mod tables;
 use serde_json::{json, Value};
 pub(crate) use supervision::{
     check_supervision, export_supervision, save_supervision, supervision,
@@ -607,6 +608,8 @@ fn style(current: &Value, patch: &Value) -> Data {
                     }
                 }
             }
+            "tables" => tables::check(value)?,
+            key if tables::comfort(key, value) => {}
             _ => return Err("Options d’affichage invalides.".into()),
         }
         out[key] = value.clone();
@@ -679,6 +682,13 @@ fn preferences_strictes_et_independantes() {
     ] {
         assert!(style(&settings, &invalid).is_err())
     }
+    // Changer de thème garde les colonnes, et enregistrer des colonnes garde le thème.
+    let columns = json!({"machine":{"hidden":["model"],"size":0}});
+    let next = style(&new, &json!({"tables":columns,"density":"compact","text":130})).unwrap();
+    assert_eq!((&next["theme"], &next["text"]), (&json!("light"), &json!(130)));
+    assert_eq!(style(&next, &json!({"theme":"dark"})).unwrap()["tables"], columns);
+    assert!(style(&next, &json!({"tables":{"machine":{"rows":[]}}})).is_err());
+    assert!(style(&next, &json!({"density":"petite"})).is_err());
 }
 
 #[cfg(test)]

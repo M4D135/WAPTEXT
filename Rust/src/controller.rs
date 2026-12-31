@@ -122,7 +122,9 @@ fn phase(action: &str) -> &'static str {
         "OpenCache" | "Cache" => "cache",
         "Inspect" => "inspector",
         "BuildWapt" | "SignWapt" | "UploadWapt" => "studio",
-        "CreateHours" | "ImportList" | "ExportFleet" | "SaveList" | "AtelierSave" => "files",
+        "CreateHours" | "ImportList" | "ExportFleet" | "ExportTable" | "SaveList" | "AtelierSave" => {
+            "files"
+        }
         _ => "",
     }
 }
@@ -1007,6 +1009,10 @@ impl<'a> Controller<'a> {
             "RestoreMenu" => {
                 crate::menu::apply(self.root, "restore", Some(&crate::native::pick("backup")?))
             }
+            "ExportTable" if self.off("tableExport") => {
+                Err("Fonction désactivée dans la configuration.".into())
+            }
+            "ExportTable" => crate::desktop::export_table(v),
             #[cfg(windows)]
             "BuildWapt" | "SignWapt" | "UploadWapt" | "Inspect" => crate::workshop::run(action),
             #[cfg(windows)]

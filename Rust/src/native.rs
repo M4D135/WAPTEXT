@@ -98,6 +98,7 @@ fn validate_choice(kind: &str, name: &str) -> bool {
         "text" => ext == Some("txt") && lower.len() > 4,
         "fleet" => ext == Some("csv") && lower.len() > 4,
         "save" => ext == Some("csv") && lower.len() > 4,
+        "table" => ext == Some("csv") && lower.len() > 4,
         "pptx" | "xlsx" | "csv" | "html" | "pdf" => {
             ext == Some(kind) && lower.len() > kind.len() + 1
         }
@@ -519,6 +520,7 @@ mod win {
             "save"
                 | "text"
                 | "fleet"
+                | "table"
                 | "masterJson"
                 | "masterZip"
                 | "sitesJson"
@@ -565,6 +567,7 @@ mod win {
             "html" => (w!("Exporter la présentation · HTML"), w!("*.html")),
             "xlsx" => (w!("Exporter la présentation · XLSX"), w!("*.xlsx")),
             "csv" => (w!("Exporter la présentation · CSV"), w!("*.csv")),
+            "table" => (w!("Enregistrer le tableau au format CSV"), w!("*.csv")),
             "indexJson" => (w!("Exporter les empreintes des unités"), w!("*.json")),
             "linksJson" => (w!("Exporter les affectations privées"), w!("*.json")),
             "adJson" => (w!("Exporter la bibliothèque d’annuaire"), w!("*.json")),
@@ -614,6 +617,7 @@ mod win {
                 "html" => (w!("html"), w!("WAPTEXT-Supervision.html")),
                 "xlsx" => (w!("xlsx"), w!("WAPTEXT-Supervision.xlsx")),
                 "csv" => (w!("csv"), w!("WAPTEXT-Supervision.csv")),
+                "table" => (w!("csv"), w!("WAPTEXT-Tableau.csv")),
                 "indexJson" => (w!("json"), w!("WAPTEXT-Index-AD.json")),
                 "linksJson" => (w!("json"), w!("WAPTEXT-Affectations.json")),
                 "adJson" => (w!("json"), w!("WAPTEXT-Annuaire.json")),
@@ -714,6 +718,7 @@ mod win {
                     "save"
                         | "text"
                         | "fleet"
+                        | "table"
                         | "masterJson"
                         | "masterZip"
                         | "sitesJson"
@@ -802,6 +807,7 @@ mod win {
                 | "backup"
                 | "text"
                 | "fleet"
+                | "table"
         ) {
             return Err("Sélection inconnue.".into());
         }
