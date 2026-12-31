@@ -3,7 +3,7 @@
 // lectures, identités douteuses, coupures, envois, droits et réinstallations. Le
 // contrôleur Rust livré parle à un serveur WAPT fictif en mémoire. Ce qui est parti,
 // et ce qui ne l’est pas, se relit toujours sur ce serveur, jamais seulement à l’écran.
-const assert=require('node:assert/strict');
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const {fenetre,dossier,jouer}=require('./pilote-natif.js');
 const allerA=require('./navigation.js');
 
@@ -380,6 +380,27 @@ const scenarios={
   assert.equal((await s.serveur(nom(1))).file.pending.length,0)
  },
 
+ // Un seul contrôle avant l’envoi. Le dépôt bouge entre la préparation et la confirmation : la demande se ferme, rien ne part.
+ async catalogue(s){
+  const {page}=s,ecran=page.locator('#deploiement'),question=page.locator('#deploy-confirm');
+  await s.connexion();await s.cocher(1,7);await s.preparer('install','demo-bureau');await question.waitFor();
+  assert.match(await s.lire(question.locator('#avRepo')),/demo-bureau · version 7\.6-2.*demo-polices 1\.0-1/);
+  await s.wapt('publier',{nom:'demo-bureau',version:'7.7-1',champs:{depends:'demo-absent'}});await s.envoyer(2);await s.calme();
+  assert.match(await s.lire(ecran),/rien n’a été envoyé\. Le paquet ou ses dépendances ont changé au dépôt/);assert.deepEqual(await s.wapt('journal'),[]);
+  assert.equal(await page.locator('#avant [data-check=repo]').getAttribute('data-state'),'unknown');
+  // La nouvelle préparation montre la version du jour et la dépendance absente, sans bloquer.
+  await s.apres(()=>page.locator('#deploy-prepare').click());await question.waitFor();
+  assert.match(await s.lire(question.locator('#avRepo')),/version 7\.7-1.*demo-absent/);
+  await page.keyboard.press('Escape');await s.calme();
+  assert.match(await s.lire(page.locator('#avant [data-check=depends]')),/À vérifier/i);await s.vue('parc-controle');
+  // Un poste mis de côté n’entre plus dans l’envoi, et Rust refuse aussi une demande directe.
+  await s.vers('Lots');await page.locator('#avWhy summary').click();await page.getByRole('button',{name:'Mettre de côté… · '+nom(7)}).click();
+  await page.locator('#avAsideWhy').fill('Poste de démonstration');await s.apres(()=>page.locator('#avAsideGo').click());await s.calme();
+  const refus=await s.direct({action:'Admin',op:'Deploy',operation:'audit',uuids:[uuid(1),uuid(7)]});
+  assert.match(JSON.stringify(refus),/est mis de côté pour la session : Poste de démonstration/);
+  await s.vers('deploiement');await s.preparer('install','demo-polices');await question.waitFor();await s.envoyer(1);await s.calme();
+  assert.deepEqual((await s.wapt('journal')).map(j=>j.uuid),[uuid(1)])
+ },
  async campagne(s){
   const {page}=s,panier=page.locator('#cart'),lot=[1,2,7,4];
   const envoyees=async()=>(await s.wapt('journal')).map(j=>j.uuid);
@@ -529,6 +550,10 @@ const scenarios={
   await s.connexion();await s.cocher(1,4);await page.locator('#machineWads').click();
   assert.match(await lire(),/2 postes sélectionnés 1 à créer/);
   await page.locator('#imaging-config').selectOption({label:'Windows 11 démo · Win11-demo'});
+  // L’image du serveur doit avoir été examinée. Un fichier du même nom suffit, ici une image vide au bon format.
+  assert(await page.locator('#imaging-schedule').isDisabled());assert.match(await s.lire(page.locator('#imaging-checks')),/Bloque Non inspectée : Win11-demo.*Présent sur le serveur/);
+  const place=dossier(),dir=path.join(place.chemin,'WADS'),iso=Buffer.alloc(40960);iso.write('\x01CD001\x01',32768,'latin1');fs.mkdirSync(dir);fs.writeFileSync(path.join(dir,'Win11-demo.iso'),iso);
+  await s.banc({op:'fichier',chemin:dir});await s.apres(()=>page.locator('#wads-inspect').click());await s.calme();place.effacer();
   await page.locator('#imaging-schedule').click();await question.waitFor();
   assert.match(await s.lire(question),/2 poste\(s\) · https:\/\/wapt\.wxdemo\.local · pilote.*WAPTEXT crée la fiche WADS manquante/);
   await s.vue('parc-wads');

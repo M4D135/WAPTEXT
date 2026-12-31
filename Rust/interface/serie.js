@@ -17,12 +17,12 @@
  // Une sélection inchangée garde ce qui a été lu, sauf si on la redemande.
  function take(again){
   if(running)return;
-  const data=window.wxSource.current(),hosts=list(data?.hosts),pick=window.wxPostes?.picked()||{shown:[],masked:[]},rank=new Map(hosts.map((h,i)=>[h,i])),of=set=>set.map(h=>rank.get(h)).join();
-  const sign=[data?.revision,of(pick.shown),of(pick.masked)].join('|');
+  const data=window.wxSource.current(),hosts=list(data?.hosts),aside=new Map((window.wxPreenvoi?.aside||[]).map(x=>[text(x.uuid).toLowerCase(),x.reason])),pick=window.wxPostes?.picked()||{shown:[],masked:[]},rank=new Map(hosts.map((h,i)=>[h,i])),of=set=>set.map(h=>rank.get(h)).join();
+  const sign=[data?.revision,of(pick.shown),of(pick.masked),[...aside.keys()]].join('|');
   if(!again&&sign===taken)return;
   taken=sign;revision=data?.revision;treated=[];kept=[];
   out=pick.masked.map(h=>({name:nameOf(h),why:'Masqués par un filtre'}));
-  const why=window.wxEligibilite.reasons(pick.shown,{eligibility:pick.shown.map(h=>data.eligibility?.[rank.get(h)])});
+  const why=window.wxEligibilite.reasons(pick.shown,{eligibility:pick.shown.map(h=>data.eligibility?.[rank.get(h)]),aside});
   for(const h of pick.shown){
    const {main}=why.get(h),name=nameOf(h);
    if(main.blocks||!name)out.push({name:name||'Sans nom',why:main.blocks?main.title:'Identité incomplète'});
@@ -122,6 +122,8 @@
  $('machineWads')?.before(opener);
  const update=()=>{opener.hidden=!window.wxPostes?.checked()};
  for(const event of ['wxSelection','wxData','wxClear'])window.addEventListener(event,update);
+ // Mettre un poste de côté le retire aussi d’une série déjà ouverte.
+ window.addEventListener('wxAside',()=>{if(taken)take()});
  window.addEventListener('wxData',()=>{if(!running)panel.clear()});
  window.addEventListener('wxClear',()=>{running=false;taken='';kept=[];out=[];panel.clear()});
  window.addEventListener('wxFeaturesChanged',()=>panel.clear());

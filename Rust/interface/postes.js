@@ -353,7 +353,7 @@
  const panel=identified(box('stack',metrics,box('between',batchSummary,undo),
   box('pc-bar',review,invert,keep,subtract,online),
   node('small','','Maj + clic sur une case étend le choix depuis la dernière case, même hors de l’écran. Inverser agit sur les résultats filtrés. Les joignables sont ceux du dernier relevé WAPT.'),
-  reviewBox,groupBox,waves),'BatchPanel');
+  reviewBox,groupBox,identified(box('stack'),'Check'),waves),'BatchPanel');
  function expand(button,area,open){
   button.setAttribute('aria-controls',area.id);button.setAttribute('aria-expanded',String(open));area.hidden=!open;
   if(area===reviewBox&&open){drawReview(0);reviewFind.focus()}
@@ -729,7 +729,7 @@
    // Les favoris ont changé : même liste, autre ordre.
    again(){grid.setView(filtered,{keep:true});filtered=grid.view},
    watch:fn=>watchers.push(fn),tell,rows:()=>rows,view:()=>filtered,scope:()=>scope,snapshot:()=>snapshot,issue:r=>identities?.reasons.get(r.host)||'',
-   select:list=>modify(()=>{for(const r of list)if(r.name)selected.add(r)}),
+   select:list=>modify(()=>{for(const r of list)if(r.name)selected.add(r)}),checked:()=>[...selected],drop:list=>modify(()=>{for(const r of list)selected.delete(r)}),only:list=>modify(()=>{selected.clear();for(const r of list)if(r.name)selected.add(r)}),
    // Ouvrir un groupe, ou revenir au parc, sans toucher aux cases. regroup : le même groupe, d’autres postes.
    group:(rows,label)=>setScope({rows,label},true),whole:text=>setScope(null,true,text),
    regroup(rows){scope=Object.freeze({...scope,rows});showScope();filters.refresh()}})

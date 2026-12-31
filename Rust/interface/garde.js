@@ -39,7 +39,7 @@
  ].join();
  // Préparer d’après un relevé périmé mènerait au même refus, plus tard.
  const steps=/*preparations*/["prepareHost","addHost","preview","appendPreview","plan","series","correct"]/*preparations*/;
- const before=[...fleet,'#waveBuild','#cart-simulate','#cart-read','#wads-prepare','#repairDetach','#repairRestore',
+ const before=[...fleet,'#waveBuild','#waveUrgent','#cart-simulate','#cart-read','#wads-prepare','#repairDetach','#repairRestore',
   ...steps.map(op=>'#Interventions [data-op="'+op+'"]')].join();
  // L’attribut disabled appartient aux écrans, qui le recalculent sans cesse.
  const titles=new Map();

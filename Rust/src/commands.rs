@@ -73,8 +73,8 @@ op!("version","version","Affiche la version et le contexte d’exécution.","ver
 op!("pages","pages","Liste les identifiants des écrans ouvrables dans la console graphique.","pages()",0,0,true,false),
 op!("open","open écran | poste nom | recherche texte | fiche type identifiant","Ouvre un écran, ou un lien copié dans WAPTEXT dont la cible est relue. Ne valide aucune opération. Avec waptext-cli.exe, ouvre la fenêtre WAPTEXT. Utilisez pages pour les écrans.","open poste P990001VA101001",1,3,false,false),
 op!("config","config","Contrôle le fichier maître et compte les sites, sans afficher leur contenu.","config()",0,0,true,false),
-op!("waves.plan","waves.plan pilote taille sites|group|order [champ motif …]","Simule les vagues sur les joignables. Modes sites équilibrés, group séparés ou order dans l’ordre du relevé. Aucun envoi ni changement de sélection.",r#"waves.plan(5,50,"sites","status","ERROR");"#,3,11,true,true),
-op!("campaign.plan","campaign.plan paquets pilote taille sites|group|order [champ motif …]","Simule une campagne de 1 à 12 paquets sur les postes joignables. Les paquets ne sont comparés ni au catalogue ni aux postes. Aucun envoi.",r#"campaign.plan("demo-outil demo-lecteur",5,50,"sites","site","VA");"#,4,12,true,true),
+op!("waves.plan","waves.plan pilote taille sites|group|order|one [champ motif …]","Simule les vagues sur les joignables. Modes sites équilibrés, group séparés, order dans l’ordre du relevé ou one pour un poste par site. Aucun envoi ni changement de sélection.",r#"waves.plan(5,50,"sites","status","ERROR");"#,3,11,true,true),
+op!("campaign.plan","campaign.plan paquets pilote taille sites|group|order|one [champ motif …]","Simule une campagne de 1 à 12 paquets sur les postes joignables. Les paquets ne sont comparés ni au catalogue ni aux postes. Aucun envoi.",r#"campaign.plan("demo-outil demo-lecteur",5,50,"sites","site","VA");"#,4,12,true,true),
 op!("whoami","whoami","Affiche l’identité de lecture WAPT de cette session.","whoami()",0,0,true,false),
 op!("clear","clear","Efface les résultats de la console graphique.","clear()",0,0,false,false),
 op!("fields","fields","Liste les champs utilisables pour rechercher, filtrer et regrouper.","fields()",0,0,true,false),
@@ -298,7 +298,8 @@ fn preview(names: &[String], args: &[String], l: &Lecture, out: &mut Value) -> R
     let count = |v: &Value| v.as_array().map_or(0, Vec::len);
     let (excluded, offline) = (count(&plan["excluded"]), count(&plan["offline"]));
     let waves = plan["waves"].as_array().ok_or("Plan indisponible.")?;
-    let kept = ids.len() - excluded - offline;
+    let (aside, spare) = (count(&plan["aside"]), count(&plan["spare"]));
+    let kept = ids.len() - excluded - offline - aside - spare;
     let mut s = String::from("Simulation, aucun envoi");
     if !names.is_empty() {
         s += &format!(" · {} paquets · {} actions", names.len(), kept * names.len());
@@ -306,6 +307,12 @@ fn preview(names: &[String], args: &[String], l: &Lecture, out: &mut Value) -> R
         out["actions"] = json!(kept * names.len());
     }
     s += &format!(" · {} vagues · {kept} retenus sur {} · {offline} hors ligne ou inconnus · {excluded} identités à vérifier",waves.len(),ids.len());
+    if aside > 0 {
+        s += &format!(" · {aside} mis de côté");
+    }
+    if spare > 0 {
+        s += &format!(" · {spare} autres postes des mêmes sites");
+    }
     for (i, w) in waves.iter().enumerate() {
         let title = string(&w["title"]);
         let size = count(&w["indices"]);
@@ -326,6 +333,8 @@ fn preview(names: &[String], args: &[String], l: &Lecture, out: &mut Value) -> R
     out["waves"] = json!(summary);
     out["offline"] = json!(offline);
     out["excluded"] = json!(excluded);
+    out["aside"] = json!(aside);
+    out["spare"] = json!(spare);
     out["count"] = json!(ids.len());
     Ok(s)
 }
@@ -419,7 +428,9 @@ pub(crate) fn read(
             "open" if c.args.len() > 1 => &["links"],
             _ => &[],
         };
-        if switches.iter().any(|id| off(id)) {
+        let place = if spec.name == "waves.plan" { 2 } else { 3 };
+        let one = spec.name.ends_with(".plan") && c.args.get(place).is_some_and(|m| m == "one");
+        if switches.iter().any(|id| off(id)) || one && off("wavePreview") {
             return Err("Fonction désactivée dans la configuration.".into());
         }
         if !(spec.min..=spec.max).contains(&c.args.len()) {

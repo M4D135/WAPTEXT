@@ -145,8 +145,10 @@
  ];
  let capability=null,operation=operations[0],sending=false,planSerial=0;
  const err=message(),ops=box('pa-picker');ops.setAttribute('role','group');ops.setAttribute('aria-label','Action distante');
- const capabilityMsg=el('small','','Vérifiez la version et les commandes disponibles avant de préparer une action.');
- const verify=identify(button('Vérifier le client','shield',capabilities),'deploy-check');
+ const START='Le contrôle lit le client WAPT de ce PC, le certificat et le dépôt. Rien n’est envoyé.';
+ const capabilityMsg=el('small','',START);
+ const verify=identify(button('Contrôler avant l’envoi','shield',capabilities),'deploy-check');
+ const control=window.wxPreenvoi.preflight({verify,note:capabilityMsg,packages:preflightNames});
  const pkg=input('deploy-package','Nom exact du paquet WAPT');
  pkg.placeholder='Ex. tis-7zip';pkg.maxLength=255;
  // La liste regroupe les versions. Seul le nom entre dans la demande, après préparation.
@@ -226,7 +228,7 @@
  const stage=el('p'),stop=button('Arrêter','stop',()=>{},'danger');
  stop.onclick=()=>{if(sending){byId('stop')?.click();stop.disabled=true}};
  const running=card(box('between',stage,stop),progress,el('small','','L’arrêt laisse en place les demandes déjà envoyées.'));running.hidden=true;
- deploy.append(selectionPanel(),card(box('between',heading('shield','Client WAPT',capabilityMsg),verify)),
+ deploy.append(selectionPanel(),control.root,
   card(heading('play','Action à envoyer'),ops,pkgRow,err,box('between',box('fill',explanation),preview)),running,outcome);
  for(const item of operations){
   const b=button('','',()=>choose(item),'outline pa-choice');
@@ -242,16 +244,25 @@
  }
  pkg.oninput=()=>{planSerial++;err.set();catalog.reflect(pkg.value.trim());syncDirect()};
  function capabilities(){
+  const names=preflightNames(),checked=window.wxFeatures?.can('preflight')!==false;
   capability=null;capabilityMsg.textContent='Vérification en cours…';err.set();updateButtons();
-  call('Capabilities',{},data=>{
-   capability=data;
+  call('Capabilities',checked?{packages:names||[]}:{},data=>{
+   capability=data;control.take(data,names);
    capabilityMsg.textContent=[data.version?'wapt-get '+data.version:'',data.available?'Commandes disponibles. Les droits restent à vérifier à l’envoi.':data.reason||'Client incompatible.'].filter(Boolean).join(' · ');
    if(data.available&&!arr(data.actions).includes(operation[0])){
     const possible=operations.find(i=>enabled(i)&&arr(data.actions).includes(i[0]));if(possible)choose(possible)
    }
    updateButtons()
-  },text=>{capabilityMsg.textContent=text;updateButtons()})
+  },text=>{capabilityMsg.textContent=text;control.take({available:false,reason:text});updateButtons()})
  }
+ // Paquets de la demande en vue : le panier dans Lots ou pendant une campagne, sinon le paquet saisi. null : l’action n’installe rien.
+ function preflightNames(){
+  if(campaign||cart.parentNode===cartHome)return [...basket];
+  if(operation[0]!=='install')return null;
+  const name=pkg.value.trim();return name?/^[a-z0-9][a-z0-9_.+-]{0,254}$/i.test(name)?[name]:[]:[...basket]
+ }
+ // Postes cochés moins ceux mis de côté pour la session.
+ const sendable=()=>selected().filter(h=>!window.wxPreenvoi.isAside(h));
  function reserved(){
   return !!campaign&&operation[0]==='install'&&basket.some(name=>norm(name)===norm(pkg.value))
  }
@@ -260,14 +271,16 @@
   preview.disabled=!directReady||blocked||!enabled(operation);
   // Sans poste coché, l’aide commune des boutons grisés donne la cause.
   preview.dataset.why=!enabled(operation)?'Aucune action activée dans les réglages.':blocked?'Ce paquet est dans la campagne ouverte.':
-   !selected().length?'':!capability?'Vérifiez d’abord le client WAPT.':capability.available?'Ce client WAPT ne propose pas cette action.':capabilityMsg.textContent;
+   !selected().length?'':!sendable().length?'Tous les postes cochés sont mis de côté.':!capability?'Lancez d’abord le contrôle avant l’envoi.':capability.available?'Ce client WAPT ne propose pas cette action.':capabilityMsg.textContent;
   if(!enabled(operation)){explanation.textContent='Aucune action activée dans les réglages.';return}
-  explanation.textContent=blocked?'Ce paquet est dans la campagne ouverte. Utilisez son étape dans le panier ou fermez la simulation.':
-   'L’envoi nécessite une confirmation distincte. Un échec interrompt les demandes suivantes.'
+  const held=selected().length-sendable().length;
+  control.draw();
+  explanation.textContent=(held?fmt(held)+(held>1?' postes mis de côté ne recevront rien. ':' poste mis de côté ne recevra rien. '):'')+(blocked?'Ce paquet est dans la campagne ouverte. Utilisez son étape dans le panier ou fermez la simulation.':
+   'L’envoi nécessite une confirmation distincte. Un échec interrompt les demandes suivantes.')
  }
  function prepareDeploy(){
   if(reserved()||!enabled(operation))return;
-  const name=operation[4]?pkg.value.trim():'',op=operation[0],uuids=ids(selected());
+  const name=operation[4]?pkg.value.trim():'',op=operation[0],uuids=ids(sendable());
   if(!capability?.available||!arr(capability.actions).includes(op)||!uuids.length)return;
   if(operation[4]&&!/^[a-z0-9][a-z0-9_.+-]{0,254}$/i.test(name)){
    pkg.focus();err.set('Indiquez un seul nom de paquet, sans version ni paramètre.','warning');return
@@ -281,6 +294,7 @@
      returned.size!==uuids.length||wanted.size!==uuids.length||[...returned].some(id=>!id||!wanted.has(id))){
     err.set('La sélection ou la demande a changé. Vérifiez les postes et recommencez.','warning');return
    }
+   if(data.catalog)control.take({catalog:data.catalog},[name]);
    showPlan(data,serial)
   },text=>err.set(text,'warning'))
  }
@@ -318,7 +332,7 @@
   if(context||done.size===arr(plan.targets).length)return [note];
   return [note,identify(button('Garder les autres postes','fleet',()=>{dialog.close();keepOthers(done)},'outline'),'deploy-rest')]
  }
- function showPlan(plan,serial,context=''){
+ function showPlan(plan,serial,context='',catalog=plan.catalog){
   const title=identify(el('h2','',context||'Confirmer l’action distante'),'deploy-title');
   const cancel=button('Annuler','',()=>dialog.close());
   const confirm=identify(button('Confirmer l’envoi','play',approve,'danger'),'deploy-send');
@@ -350,12 +364,14 @@
    call('DeployConfirm',{token:plan.token,answer:plan.question},data=>{
     finish();renderOutcome(data,plan);if(context&&data.step)drawStep(data.step);sentOut(data);settle(data,plan,since)
    },(text,effect)=>{
+    // Ce que le panneau montrait du dépôt a pu changer : il redevient inconnu.
+    if(plan.catalog)control.take({catalog:{error:'Relancez le contrôle ou préparez à nouveau.'}},[plan.package]);
     finish();err.set(window.wxMessages.verdict(text,effect,'Vérifiez le journal WAPT avant toute relance.'),'warning');sentOut(null)
    })
   }
   const review=box('stack dialog-content',title,identify(el('p','',plan.question),'deploy-question'),facts,
     ...facts.hidden?[el('div','note warning','Envoi réel à l’agent. Vérifiez les cibles et le paquet. Arrêter le suivi ne retire pas les ordres déjà transmis.')]:[],
-    ...repeated(plan,context),
+    ...[window.wxPreenvoi.repository(catalog)].filter(Boolean),...repeated(plan,context),
     disclosure('Examiner les '+fmt(plan.count)+' cibles',targetGrid(plan.targets)),verifyCount,
     box('pa-dialog-controls',...delay?[delay.node,delay.voice]:[],cancel,confirm));
   dialog.replaceChildren(review);dialog.showModal();cancel.focus();dialog.scrollTop=0
@@ -459,7 +475,6 @@
   window.show('deploiement');choose(operations[0]);(availablePackages.length?catalog.search:loadCatalog).focus()
  }),'cart-more');
  const editWaves=identify(button('Modifier les vagues','list',()=>{window.show('Lots');byId('waveMode')?.focus()}),'cart-settings');
- const checkClient=identify(button('Voir le client WAPT','shield',()=>{window.show('deploiement');verify.focus()}),'cart-check');
  const cartSummary=el('small');
  const simulate=identify(button('Simuler la campagne','scan',simulateCart,'pa-main'),'cart-simulate');
  const closeCart=identify(button('Fermer la simulation','',()=>{
@@ -469,11 +484,12 @@
  }),'cart-close');
  const cart=identify(card(heading('box','Panier d’installation',el('small','',
   'Chaque vague suit cet ordre. Seul le nom du paquet est transmis à WAPT. Le plan reste en session. Les reçus protégés des demandes non vérifiées expirent après sept jours.')),
-  cartList,cartSummary,box('actions',addMore,editWaves,simulate,checkClient,closeCart),cartNotice,cartResult),'cart');
+  cartList,cartSummary,box('actions',addMore,editWaves,simulate,closeCart),cartNotice,cartResult),'cart');
  let campaign=null,cartSerial=0;
  function mountCart(page){
-  const destination=page==='Lots'?cartHome:deploy;
-  if(cart.parentNode!==destination)destination.append(cart);
+  const lots=page==='Lots',destination=lots?cartHome:deploy;
+  // Un seul panneau de contrôle : il suit le panier dans Lots et revient devant l’action à envoyer.
+  if(cart.parentNode!==destination){destination.append(cart);lots?cart.before(control.root):deploy.firstElementChild.after(control.root)}
   syncCart()
  }
  window.addEventListener('wxPage',e=>mountCart(e.detail));
@@ -508,10 +524,12 @@
   cart.hidden=!inLots&&!basket.length;
   addPkg.disabled=sending||!!campaign;cartList.inert=sending||!!campaign;
   addMore.hidden=!inLots||!!campaign;editWaves.hidden=inLots||!!campaign;
-  checkClient.hidden=!inLots||!campaign||!!capability?.available;
   simulate.hidden=!!campaign||!basket.length;closeCart.hidden=!campaign;
   const settings=window.wxWaves?.settings();
-  cartSummary.hidden=inLots&&!!basket.length;
+  cartSummary.hidden=inLots;control.root.hidden=inLots&&!basket.length;
+  if(inLots&&!basket.length&&!cartList.childElementCount)cartList.append(window.wxVide({title:'Aucun paquet dans le panier',image:'box',text:'« Ajouter des paquets » ouvre le catalogue. Le dépôt montre les versions, les dépendances et les variantes.',
+   actions:[{label:'Voir le dépôt',image:'box',view:'Depot',run:()=>window.show('Depot')}]}));
+  if(!inLots&&!basket.length)cartList.replaceChildren();
   cartSummary.textContent=!basket.length?'Aucun paquet dans le panier. Choisissez les paquets du catalogue pour préparer une campagne.':
    !settings?'Vérifiez les réglages dans Lots et vagues.':
    'Pilote · '+settings.pilot+' · Vagues de '+settings.size+' · '+byId('waveMode').selectedOptions[0].textContent+(settings.online?' · Joignables uniquement':'');
@@ -526,7 +544,7 @@
   if(restore)restore.hidden=same
  }
  function resetCart(message=''){
-  campaign=null;window.wxWaves?.freeze(false);cartSerial++;cartResult.replaceChildren();cartNotice.set(message,'warning');drawBasket()
+  campaign?.delay?.stop();campaign=null;window.wxWaves?.freeze(false);cartSerial++;cartResult.replaceChildren();cartNotice.set(message,'warning');drawBasket()
  }
  function simulateCart(){
   const source=scope(),serial=++cartSerial;
@@ -540,19 +558,21 @@
    if(!sameScope(source,scope())||data.revision!==source.revision||!data.step?.id||
     JSON.stringify(options)!==JSON.stringify(settings())||arr(data.packages).length!==basket.length||
     data.packages.some((p,i)=>p.name!==basket[i])||!Array.isArray(data.waves)||
-    [data.excluded,data.offline,...data.waves.map(w=>w.indices)].some(a=>!Array.isArray(a)||a.some(i=>!pending.delete(i)))||pending.size){
+    [data.excluded,data.offline,arr(data.aside),arr(data.spare),...data.waves.map(w=>w.indices)].some(a=>!Array.isArray(a)||a.some(i=>!pending.delete(i)))||pending.size){
     resetCart('Simulation incohérente ou périmée. Vérifiez le panier et la sélection.');
     if(data.step?.id)call('CampaignClose',{id:data.step.id},()=>{},text=>cartNotice.set(text,'warning'));
     return
    }
-   campaign={...data,source,siteOrder:null};window.wxWaves.freeze(true);cartNotice.set();
-   const metrics=box('pa-metrics',metric('Postes retenus',fmt(source.indices.length-data.excluded.length-data.offline.length)+' / '+fmt(source.indices.length)),
+   campaign={...data,source,siteOrder:null};window.wxWaves.freeze(true);cartNotice.set();control.take({catalog:{packages:data.packages}},[...basket]);
+   // Rust ferme la simulation au bout de huit heures. Le temps restant s’affiche, puis l’étape se ferme ici aussi.
+   campaign.delay=window.wxMessages.limit(data,()=>resetCart('Simulation expirée. Refaites-la avant tout nouvel envoi.'));
+   const metrics=box('pa-metrics',metric('Postes retenus',fmt(source.indices.length-[data.excluded,data.offline,arr(data.aside),arr(data.spare)].reduce((n,l)=>n+l.length,0))+' / '+fmt(source.indices.length)),
     metric('Vagues',fmt(data.waves.length)),metric('Paquets',fmt(basket.length)),metric('Demandes au plus',fmt(data.requests)));
-   const variants=data.packages.flatMap(p=>(p.variants.length?p.variants:[{}]).map(v=>({...v,name:p.name,reason:p.reason||'Nom seul'})));
+   const variants=data.packages.flatMap(p=>(p.variants.length?p.variants:[{}]).map(v=>({...v,name:p.name,adds:arr(p.adds).map(a=>a.name+' '+a.version).join(', '),reason:p.reason||arr(p.notes).join(' ')||'Prêt'})));
    const facts=grid('Paquets de la campagne',[['name','Paquet'],['version','Version observée'],['architecture','Architecture'],
-    ['maturity','Maturité'],['depends','Dépendances'],['conflicts','Conflits'],['reason','Contrôle']],variants);
+    ['maturity','Maturité'],['depends','Dépendances'],['adds','Ajouts de l’agent'],['conflicts','Conflits'],['reason','Contrôle']],variants);
    const detail=box('stack'),hosts=window.wxSource.current().hosts;
-   const list=[...data.waves,{title:'Identités à vérifier',indices:data.excluded},{title:'Hors ligne ou inconnus',indices:data.offline}];
+   const list=[...data.waves,{title:'Identités à vérifier',indices:data.excluded},{title:'Hors ligne ou inconnus',indices:data.offline},...arr(data.aside).length?[{title:'Mis de côté',indices:data.aside}]:[],...arr(data.spare).length?[{title:'Autres postes des mêmes sites',indices:data.spare}]:[]];
    const pick=select('cart-wave','Examiner une vague',list.map((w,i)=>[i,w.title+' · '+fmt(w.indices.length)]));
    const showWave=()=>detail.replaceChildren(grid('Postes de la vague',[['name','Poste'],['fqdn','Nom DNS'],['uuid','UUID'],['businessSite','Site']],
     list[pick.selectedIndex].indices.map(i=>hosts[i])));
@@ -563,7 +583,7 @@
     siteNote.set('Des postes ont changé de site. Les vagues et leurs intitulés restent ceux de la simulation. La liste affiche les sites actuels.','warning');
     if(inspect.open)showWave()
    };
-   cartResult.replaceChildren(siteNote,metrics,facts,el('small','','« – » signifie non renseigné ou vide. Compatibilité, dépendances indirectes et droits effectifs à vérifier. Les envois sont séquentiels, arrêt à la première anomalie.'),
+   cartResult.replaceChildren(siteNote,...campaign.delay?[box('pc-bar',campaign.delay.node,campaign.delay.voice)]:[],metrics,facts,el('small','','« – » signifie non renseigné ou vide. Compatibilité et droits effectifs à vérifier. Les envois sont séquentiels, arrêt à la première anomalie.'),
     inspect,identify(box('stack'),'cart-step'));
    drawStep(data.step)
   },text=>cartNotice.set(text,'warning'))
@@ -624,7 +644,7 @@
     cartNotice.set('Étape incohérente. Aucune confirmation disponible.','warning');return
    }
    window.show('deploiement');cart.scrollIntoView({block:'nearest'});
-   showPlan(data,serial,waves[wave].title+' · Paquet '+(part+1)+' / '+basket.length)
+   showPlan(data,serial,waves[wave].title+' · Paquet '+(part+1)+' / '+basket.length,{packages:[campaign.packages[part]]})
   },text=>cartNotice.set(text,'warning'))
  }
  // Encadrer uniquement le tri automatique de Postes. Un tri manuel préalable,
@@ -710,7 +730,7 @@
     disclosure('Fichiers inspectés',grid('Fichiers inspectés',[['path','Chemin relatif'],['kind','Type',k=>kinds.find(item=>item[0]===k)?.[1]||'–'],
      ['bytes','Taille',bytes],['status','État',status],['detail','Observation']],arr(data.files),
      {label:'Tous les types',key:'kind',options:kinds})));
-   media.hidden=false;scanNotice.set(data.warning)
+   media.hidden=false;scanNotice.set(data.warning);window.dispatchEvent(new CustomEvent('wxWadsInspected',{detail:data}))
   },text=>scanNotice.set(text,'warning'))
  }
  // ACL · les réglages natifs restent côté Rust. Seule la synthèse est présentée.
@@ -771,7 +791,7 @@
   generation++;catalogSerial++;trackingEpoch++;capability=null;sending=false;
   dialog.close();dialog.replaceChildren();
   starred.clear();indexPackages([]);pkg.value='';basket.length=0;resetCart();
-  capabilityMsg.textContent='Vérifiez la version et les commandes disponibles avant de préparer une action.';
+  capabilityMsg.textContent=START;control.clear();
   profile.value='audit';resetReview();scanNotice.set();
   outcome.replaceChildren();outcome.hidden=true;media.replaceChildren();media.hidden=true;
   running.hidden=true;stageContext=stage.textContent='';progress.value=0;
@@ -788,6 +808,7 @@
   else{planSerial++;pkgRow.hidden=true;syncDirect()}
  });
  window.addEventListener('wxSelection',()=>syncSelection());
+ window.addEventListener('wxAside',()=>{planSerial++;if(dialog.open)dialog.close();updateButtons()});
  window.addEventListener('wxClear',clear);
  window.addEventListener('wxLogout',clear);
  mountCart(document.body.dataset.page);clear();queueMicrotask(()=>syncSelection())

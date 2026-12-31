@@ -15,15 +15,15 @@ function bridge(){
  window.chrome=window.chrome||{};
  window.chrome.webview={
   addEventListener:(event,f)=>{if(event==='message')listeners.push(f)},
-  postMessage:({action,op,uuids,token,answer,mode,configId})=>{
+  postMessage:({action,op,uuids,token,answer,mode,configId,image})=>{
    const send=(data,ok=true)=>setTimeout(()=>listeners.forEach(f=>f({data:{action,data,ok,error:ok?'':'Lecture simulée impossible.'}})),8);
    if(action==='Init')return send({page:'wads',accounts:[],active:'',api:false});
    if(action!=='Admin')throw Error('Action inattendue '+action);
-   hit.push({op,count:uuids?.length,token,answer,mode,configId});
+   hit.push({op,count:uuids?.length,token,answer,mode,configId,image});
    const config='Windows <img src=x>',iso='Win11.iso';
-   const targets=()=>uuids.map((uuid,i)=>({uuid,name:'TEST'+i,state:window.state,mac:'02:00:11:22:33:44',config:state==='new'?'':config}));
+   const targets=()=>uuids.map((uuid,i)=>({uuid,name:'TEST'+i,state:window.after?window.after[i]:window.state,needsMac:!!window.bare?.includes(i),mac:'02:00:11:22:33:44',config:state==='new'?'':config}));
    switch(op){
-    case 'ImagingList':return window.error?send({},false):send({configs:[{id:7,name:config,iso}],total:2000,waiting:10,targets:targets()});
+    case 'ImagingList':return window.error?send({},false):send({configs:[{id:7,name:config,iso,image:window.image||null}],images:window.images||[],winpe:window.winpe,total:2000,waiting:10,targets:targets()});
     case 'ImagingPrepare':window.mode=mode;return send({token:'test',count:uuids.length,config,iso,mode,answer:(mode==='schedule'?'REINSTALLER ':'ANNULER ')+uuids.length+' TEST',targets:targets(),expires:120});
     case 'ImagingDiscard':return send({});
     case 'ImagingConfirm':
@@ -59,6 +59,18 @@ function bridge(){
   assert.equal(await $('results').locator('tbody tr').count(),1);
   assert(await $('schedule').isDisabled());await $('config').selectOption('7');
   assert(await $('cancel').isDisabled());
+  // Sans image inspectée, rien ne se prépare. Le fichier reconnu ou désigné débloque.
+  const checked=async()=>(await $('checks').locator('>div').evaluateAll(l=>l.map(n=>n.dataset.state))).join(' ');
+  const why=()=>$('schedule').getAttribute('data-why');
+  assert(await $('schedule').isDisabled());assert.match(await why(),/non inspectée/);assert.equal(await checked(),'stop unknown ok');
+  assert(!(await $('image').isVisible()));
+  await page.evaluate(()=>window.dispatchEvent(new CustomEvent('wxWadsInspected',{detail:{files:[{path:'WADS/autre.iso',kind:'iso',status:'OK'},{path:'WADS/casse.iso',kind:'iso',status:'WARN'}],matches:{}}})));
+  assert(await $('schedule').isDisabled());assert.deepEqual(await $('image').locator('option').allTextContents(),['Choisir le fichier…','WADS/autre.iso']);
+  await $('image').selectOption('WADS/autre.iso');assert(!(await $('schedule').isDisabled()));
+  await click('schedule');assert.equal(await page.evaluate(()=>hit.at(-1).image),'WADS/autre.iso');await page.keyboard.press('Escape');await page.waitForFunction(()=>!window.wxBusy());
+  await page.evaluate(()=>{window.image='WADS/Win11.iso';window.winpe=false;window.bare=[1,3]});await click('load');
+  assert.equal(await checked(),'ok warn warn');assert(!(await $('image').isVisible()));assert.match(await $('checks').innerText(),/Absent du serveur[\s\S]*2 postes sans adresse MAC/);
+  await page.evaluate(()=>{window.winpe=true;window.bare=[]});await click('load');assert.equal(await checked(),'ok ok ok');
   for(const width of [1150,770,510]){
    await page.setViewportSize({width,height:820});
    assert(await page.locator('#imaging').evaluate(n=>n.scrollWidth<=n.clientWidth+1),'Débordement '+width)
@@ -81,10 +93,17 @@ function bridge(){
   assert.equal(await calls(),2);assert.match(await $('last').textContent(),/ambiguë/);
   assert.equal(await tint(),'warn','Pied de page vert sur une réinstallation non confirmée');
   assert(await $('schedule').isDisabled());assert(await $('cancel').isDisabled());
+  // La comparaison est un geste : elle relit et classe chaque poste, sans rien envoyer.
+  const diff=()=>$('diff').locator('strong').first().innerText(),flat=s=>s.replace(/\s/g,' ');
+  assert(!(await $('diff').isVisible()));await page.evaluate(()=>window.after=['idle']);await click('compare');
+  assert.equal(flat(await diff()),'1 retirée · 0 toujours en attente · 0 inconnue');assert.equal(await $('diff').locator('time').count(),2);
+  await page.evaluate(()=>window.after=['waiting']);await click('compare');assert.match(await diff(),/1 toujours en attente/);
+  await page.evaluate(()=>window.after=['blocked']);await click('compare');assert.match(await diff(),/1 inconnue/);
+  assert.equal(await calls(),2);
   await page.evaluate(()=>window.error=true);await click('load');
   assert.match(await $('last').textContent(),/ambiguë/);
   await page.evaluate(()=>window.dispatchEvent(new Event('wxClear')));
-  assert(!(await $('last').isVisible()));assert.equal(await $('results').locator('tr').count(),0);
+  assert(!(await $('compare').isVisible()));assert(!(await $('diff').isVisible()));assert(!(await $('last').isVisible()));assert.equal(await $('results').locator('tr').count(),0);
   assert.deepEqual(errors,[]);console.log('WADS OK · 2 000 postes, confirmation, annulation et relecture simulées.')
  }finally{await browser.close()}
 })().catch(err=>{console.error(err);process.exitCode=1});

@@ -32,7 +32,7 @@ impl Session {
             server: self.server.clone(),
             user: self.user.clone(),
             stamp: self.stamp.clone(),
-            hosts: self.hosts.clone(),
+            hosts: self.sans_mise_de_cote(),
         })
     }
     /// Afficher le relevé gardé pour ce serveur et ce compte, sans rien lire ailleurs.

@@ -14,8 +14,25 @@ fn site(host: &Value) -> String {
     field(host, "businessSite").to_uppercase()
 }
 
+/// Poste écarté des lots pour la session. La session WAPT pose et retire cette marque.
+pub(crate) fn aside(host: &Value) -> Option<&str> {
+    host["aside"].as_str()
+}
+
+/// Refus commun aux envois : le poste et la raison donnée par le technicien.
+pub(crate) fn refusal(host: &Value) -> String {
+    let why = aside(host).unwrap_or_default();
+    format!("{} est mis de côté pour la session : {why}. Rendez-le aux lots ou retirez-le de la sélection. Aucune demande envoyée.", field(host, "name"))
+}
+
+/// Le premier poste joignable de chaque site, puis tous les autres.
+fn one_each(indices: Vec<usize>, hosts: &[Value]) -> (Vec<usize>, Vec<usize>) {
+    let mut served = HashSet::new();
+    indices.into_iter().partition(|&i| online(&hosts[i]) && served.insert(site(&hosts[i])))
+}
+
 fn by_site(indices: Vec<usize>, hosts: &[Value], mode: &str) -> Vec<Vec<usize>> {
-    if mode == "order" {
+    if matches!(mode, "order" | "one") {
         return vec![indices];
     }
     let mut keys = HashMap::new();
@@ -64,7 +81,7 @@ pub fn prepare(input: &Value, hosts: &[Value], revision: u64) -> Result<Value, S
         .ok_or("Prévoyez de 1 à 1 000 postes par vague.")? as usize;
     let mode = input["mode"]
         .as_str()
-        .filter(|s| matches!(*s, "sites" | "group" | "order"))
+        .filter(|s| matches!(*s, "sites" | "group" | "order" | "one"))
         .ok_or("Répartition des vagues inconnue.")?;
     let only_online = input["online"]
         .as_bool()
@@ -73,6 +90,8 @@ pub fn prepare(input: &Value, hosts: &[Value], revision: u64) -> Result<Value, S
     let mut ready = vec![];
     let mut excluded = vec![];
     let mut offline = vec![];
+    let mut set_aside = vec![];
+    let mut spare = vec![];
     use crate::selection::Eligibility::*;
     let eligibility = crate::selection::classify(hosts);
     for value in raw {
@@ -86,9 +105,13 @@ pub fn prepare(input: &Value, hosts: &[Value], revision: u64) -> Result<Value, S
         }
         match eligibility[index] {
             Ambiguous | Invalid => excluded.push(index),
+            _ if aside(&hosts[index]).is_some() => set_aside.push(index),
             Offline | Unknown if only_online => offline.push(index),
             _ => ready.push(index),
         }
+    }
+    if mode == "one" {
+        (ready, spare) = one_each(ready, hosts);
     }
     let mut waves = vec![];
     let mut number = 0;
@@ -119,7 +142,7 @@ pub fn prepare(input: &Value, hosts: &[Value], revision: u64) -> Result<Value, S
         }
     }
     Ok(
-        json!({"revision":revision,"excluded":excluded,"offline":offline,"waves":waves,"total":raw.len()}),
+        json!({"revision":revision,"excluded":excluded,"offline":offline,"aside":set_aside,"spare":spare,"waves":waves,"total":raw.len()}),
     )
 }
 
@@ -173,7 +196,7 @@ mod tests {
                 .map(|(i, h)| {
                     let id = if h["code"] == "ambiguous" { 999 } else { i };
                     json!({"uuid":format!("A0000000-0000-4000-8000-{id:012}"),"fqdn":format!("pc-{i}.example.invalid"),
-                        "name":if h["code"] == "invalid" {Value::Null} else {json!(format!("PC-{i}"))},"businessSite":h["site"],
+                        "name":if h["code"] == "invalid" {Value::Null} else {json!(format!("PC-{i}"))},"businessSite":h["site"],"aside":if h["code"] == "aside" {json!("Direction")} else {Value::Null},
                         "reachable":match h["code"].as_str().unwrap() {"offline"=>json!(false),"unknown"=>Value::Null,_=>json!(true)}})
                 })
                 .collect();
@@ -181,11 +204,13 @@ mod tests {
             input["revision"] = json!(5);
             input["indices"] = json!((0..hosts.len()).collect::<Vec<_>>());
             let out = prepare(&input, &hosts, 5).unwrap();
-            for part in ["waves", "excluded", "offline"] {
-                assert_eq!(out[part], case[part], "{} · {part}", case["name"]);
+            for part in ["waves", "excluded", "offline", "aside", "spare"] {
+                // Un cas sans poste mis de côté ni reste ne le répète pas.
+                let expected = if case[part].is_null() { &json!([]) } else { &case[part] };
+                assert_eq!(&out[part], expected, "{} · {part}", case["name"]);
             }
         }
-        assert!(cases.len() >= 10);
+        assert!(cases.len() >= 13);
     }
     #[test]
     fn mode_et_controles() {

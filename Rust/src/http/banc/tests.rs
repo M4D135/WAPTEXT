@@ -446,12 +446,17 @@ fn les_droits_et_la_reinstallation_se_relisent_apres_ecriture() {
     let postes = lire(&c, json!({"op":"hosts"})).unwrap();
     let postes = postes["hosts"].as_array().unwrap();
     let mut images = crate::imaging::Imaging::default();
-    let mut jouer = |v: Value| images.run(&v, postes, |p, b| c.admin(p, b));
     let cibles = json!([PREMIER, "00000000-0000-4000-8000-000000000002"]);
+    let demande = json!({"op":"ImagingPrepare","mode":"schedule","uuids":cibles,"configId":1});
+    // L’image du serveur doit avoir été examinée pendant la session.
+    let refus = images.run(&demande, postes, |p, b| c.admin(p, b)).unwrap_err();
+    assert!(refus.contains("Image ISO non inspectée"), "{refus}");
+    images.inspected(&mut json!({"files":[{"path":"WADS/Win11-demo.iso","kind":"iso","status":"OK"}]}));
+    let mut jouer = |v: Value| images.run(&v, postes, |p, b| c.admin(p, b));
     let liste = jouer(json!({"op":"ImagingList","uuids":cibles})).unwrap();
     // Le réglage dont l’image manque ne se propose pas.
     assert!(liste.to_string().contains("Windows 11 démo") && !liste.to_string().contains("Windows 10 démo"));
-    let apercu = jouer(json!({"op":"ImagingPrepare","mode":"schedule","uuids":cibles,"configId":1})).unwrap();
+    let apercu = jouer(demande).unwrap();
     let fait = jouer(json!({"op":"ImagingConfirm","uuids":cibles,"token":apercu["token"],"answer":apercu["answer"]}));
     let fait = fait.unwrap();
     assert_eq!(fait["confirmed"], true, "{fait}");

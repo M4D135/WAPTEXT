@@ -170,6 +170,9 @@ fn switches(v: &Value) -> &'static [&'static str] {
         ("Api", "fleetUpdates" | "fleetUpdate") => &["Applications", "fleetUpdate"],
         ("Api", "fleetAudit") => &["Applications", "fleetAudit"],
         ("SaveStyle", _) if v["style"].get("software").is_some() => &["Applications", "softwareRules"],
+        ("Admin", "Capabilities") if v["packages"].is_array() => &["preflight"],
+        ("Admin", "SetAside") if v["reason"] != "" => &["setAside"],
+        ("Waves", _) | ("Admin", "CampaignPreview") if v["mode"] == "one" => &["wavePreview"],
         ("Admin", "wake") => &["Toolbox", "wake"],
         ("Admin", "wuaScan") => &["Toolbox", "wuaScan"],
         ("Admin", "removeHost" | "HostCopy") => &["Toolbox", "removeHost"],
@@ -350,6 +353,10 @@ impl<'a> Controller<'a> {
     /// Réglages d’affichage relus. Couper la reprise efface la vue déjà retenue.
     fn suivre(&mut self, style: &mut Value) {
         self.disabled = prefs::switched_off(style);
+        // Dès la case décochée : plus rien ne pourrait rendre ces postes depuis l’écran.
+        if self.off("setAside") {
+            self.session.drop_aside();
+        }
         self.mark(style);
         if self.off("resume") {
             let _ = crate::reprise::oublier();
@@ -845,6 +852,8 @@ impl<'a> Controller<'a> {
             let previous = self.session.revision;
             self.session.sends_off = self.off("sendReceipts");
             self.session.back_off = self.off("rollback");
+            self.session.preflight_off = self.off("preflight");
+            self.session.wads_off(self.off("wadsCheck"));
             let response = self
                 .session
                 .handle_with_metrics(v, self.root, gui, active, || {
@@ -1522,6 +1531,11 @@ mod tests {
             ("waves", json!({"action":"Waves"})),
             // L’interface refuse aussi la planification quand la page Lots est masquée.
             ("Lots", json!({"action":"Waves"})),
+            // Un poste par site se coupe seul, d’où que vienne la demande.
+            ("wavePreview", json!({"action":"Waves","mode":"one"})),
+            ("wavePreview", json!({"action":"Admin","op":"CampaignPreview","mode":"one"})),
+            ("wavePreview", line("waves.plan(5,50,\"one\")")),
+            ("wavePreview", line("campaign.plan(\"demo-outil\",5,50,\"one\")")),
         ] {
             host.disabled = json!([off]);
             let reply = host.handle(request.clone(), &tx, &AtomicU8::new(0));
@@ -1531,6 +1545,17 @@ mod tests {
                 "{off} {request}"
             );
         }
+    }
+    #[test]
+    fn couper_la_mise_de_cote_rend_les_postes_sans_attendre_une_autre_demande() {
+        let mut host = Controller::new(Path::new("."), Launch::default());
+        let id = "11111111-2222-4333-a111-123456789012";
+        host.session.hosts = vec![json!({"uuid":id,"name":"pc-test","fqdn":"pc-test.example.invalid"})].into();
+        host.session.set_aside(&json!({"uuids":[id],"reason":"Direction"})).unwrap();
+        host.suivre(&mut json!({"disabled":["waves"]}));
+        assert_eq!(host.session.hosts[0]["aside"], "Direction");
+        host.suivre(&mut json!({"disabled":["setAside"]}));
+        assert!(host.session.hosts[0].get("aside").is_none());
     }
     #[cfg(not(windows))]
     #[test]

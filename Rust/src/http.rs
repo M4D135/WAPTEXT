@@ -340,6 +340,7 @@ fn allowed(path: &str, post: bool) -> bool {
             | "/api/v3/get_host_deploy"
             | "/api/v3/get_deploy_config"
             | "/api/v3/get_iso_config"
+            | "/api/v3/check_winpe_exist"
             | "/api/v3/hosts_mac_broadcast"
             | "/api/v3/connected_wol_relays"
             | "/api/v3/windows_updates"
@@ -697,7 +698,8 @@ impl Client {
             "/api/v3/users_acls" if data.is_some() => "acl_write",
             "/api/v3/users_acls" => "acl_read",
             "/api/v3/save_host_deploy" => "wads_write",
-            "/api/v3/get_host_deploy" | "/api/v3/get_deploy_config" | "/api/v3/get_iso_config" => {
+            "/api/v3/get_host_deploy" | "/api/v3/get_deploy_config" | "/api/v3/get_iso_config"
+            | "/api/v3/check_winpe_exist" => {
                 "wads_read"
             }
             "/api/v1/hosts" => "inventory",
@@ -789,6 +791,11 @@ impl Client {
         let status = reply["http_status"].as_u64().unwrap_or(0) as u16;
         if status != 200 {
             return Err(access_code(status, false, self.mtls));
+        }
+        // Cette route répond par son seul succès. « false » est une réponse, pas un échec.
+        if path == "/api/v3/check_winpe_exist" {
+            let found = reply["content"]["success"].as_bool().filter(|_| reply["content"]["error_code"].is_null());
+            return found.map(Value::Bool).ok_or_else(|| "Présence de WinPE inconnue.".into());
         }
         result(&mut reply["content"])
     }

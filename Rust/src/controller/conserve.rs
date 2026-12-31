@@ -505,7 +505,16 @@ fn seul_un_releve_complet_et_a_jour_est_garde() {
     let mut f = Fenetre::connectee(reglage.clone());
     f.regler(7);
     f.actualiser();
+    // Un poste mis de côté l’est pour la session : le relevé gardé n’en sait rien.
+    let ecarte = json!({"uuids":["u-1"],"reason":"Direction"});
+    f.moteur.console().session.set_aside(&ecarte).unwrap();
+    f.actualiser();
     assert_eq!(lignes(&f.local("LocalState")), [("parc".into(), 2)]);
+    {
+        let s = &f.moteur.console().session;
+        assert_eq!(s.hosts[0]["aside"], "Direction");
+        assert!(s.a_garder().unwrap().hosts.iter().all(|h| h.get("aside").is_none()));
+    }
     for (code, corps) in [
         (200, json!({"success":true,"result":postes(1),"total":5})),
         (

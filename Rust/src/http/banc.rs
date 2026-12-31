@@ -97,6 +97,7 @@ const ROUTES: &[Route] = &[
     lire("GET", "/api/v3/get_host_deploy", IMAGES, lectures::images_postes),
     lire("GET", "/api/v3/get_deploy_config", IMAGES, lectures::images_reglages),
     lire("GET", "/api/v3/get_iso_config", IMAGES, lectures::images_sources),
+    lire("GET", "/api/v3/check_winpe_exist", IMAGES, lectures::images_demarrage),
     lire("GET POST", "/api/v3/hosts_mac_broadcast", &["admin", "view", "trigger_host_action"], lectures::diffusions),
     lire("GET", "/api/v3/connected_wol_relays", AGIR, lectures::relais),
     lire("POST", "/api/v3/normalization_filter", VOIR, flotte::noms),
