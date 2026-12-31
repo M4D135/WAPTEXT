@@ -57,7 +57,7 @@ exports.start=async(browser,options={})=>{
  page.setDefaultTimeout(5000);page.setDefaultNavigationTimeout(30000);
  page.on('pageerror',e=>faults.push(e.message));
  await page.addInitScript(bridge,options);
- await page.route('**/*',r=>r.request().url()===url?r.fulfill({contentType:'text/html; charset=utf-8',body:fs.readFileSync(packed,'utf8')}):r.abort());
+ await page.route('**/*',r=>r.request().url()===url?r.fulfill({contentType:'text/html; charset=utf-8',body:fs.readFileSync(packed,'utf8').replace(...options.markup||['',''])}):r.abort());
  if(options.clock)await page.clock.install({time:new Date('2026-10-12T08:00:00')});
  await page.goto(url);
  if(options.clock)await page.clock.runFor(300);

@@ -152,6 +152,15 @@ const fqdn=n=>'pc-lab-'+String(n).padStart(4,'0')+'.wxdemo.local',uuid=n=>'00000
  assert.equal((await f.calls('host')).length,0);
  assert.equal(await f.page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
  await f.shot('historique-petit');await f.end();
+ // Avec un onglet Historique dans la fiche, plus de panneau à part : le même geste ouvre l’onglet, qui se dessine dans sa section.
+ const o=await start(browser,{clock:true,markup:['<main ','<button id="fcTabHistorique" hidden></button><main ']});
+ assert.deepEqual(await o.page.evaluate(()=>{
+  const host=wxSource.current().hosts[0],opened=[],place=document.createElement('section');
+  window.wxFiche={...window.wxFiche,open:(h,tab)=>opened.push([h.name,tab])};document.getElementById('Accueil').append(place);show('Accueil');
+  wxGestes.of('host',host).find(g=>g.id==='history').run(host);wxHistorique.dessiner(place,host);wxHistorique.dessiner(place,host);
+  return [opened,wxPanneau.panels().includes('history'),place.querySelectorAll('.hs').length,place.querySelector('h2').offsetHeight>0,place.querySelectorAll('.hs-line').length]
+ }),[[['PC-LAB-0001','Historique']],false,1,true,2]);
+ await o.end();
  const n=await start(browser,{clock:true,theme:'dark',viewport:{width:1366,height:768}});
  await n.page.evaluate(()=>wxPanneau.open('history',wxSource.current().hosts[0]));await n.page.clock.runFor(120);
  await n.click('.hs-sources [data-source=events]');await n.answer('Crashes',{days:7,total:1,rows:[{name:'outil.exe',kind:'crash',count:1,last:NOW-2*HOUR,version:'1.3.0.0',module:''}],events:null,warning:'Journal Système non lu. Accès refusé.'});await n.page.clock.runFor(120);

@@ -60,10 +60,19 @@ pub(super) fn rights_panel(out: &mut String) {
         ("Postes", READ, "État du service WAPT", POST, "Interroger le gestionnaire de services et l’état du service.", RPC, "Service"),
         ("Postes", CHANGE, "Démarrer le service WAPT", POST, "Interroger et démarrer le service sur le poste.", RPC, "Service startService"),
         ("Postes", CHANGE, "Relancer le service WAPT", POST, "Interroger, arrêter puis démarrer le service sur le poste.", RPC, "Service restartService"),
-        ("Postes", READ, "Lire les services, l’impression et les stratégies appliquées", POST, "Lire WMI à distance.", RPC, "services printJobs appliedPolicies"),
-        ("Postes", CHANGE, "Agir sur un service, une impression ou les stratégies", POST, "Exécuter des méthodes WMI à distance. Un administrateur local en dispose.", RPC, "serviceChange printDrop policyRefresh"),
-        ("Postes", READ, "Lire les sessions et les administrateurs locaux", POST, "Interroger les services Bureau à distance et la base des comptes locaux.", "RPC et SMB", "sessions localAdmins"),
-        ("Postes", CHANGE, "Prévenir, écrire à une session ou la fermer", POST, "Contrôler la session d’une autre personne. Le redémarrage annoncé demande le droit d’arrêt à distance.", "RPC et SMB", "sessionActions planRestart"),
+        ("Postes", READ, "Lire les services Windows d’un poste", POST, "Lire WMI à distance.", RPC, "services"),
+        ("Postes", CHANGE, "Démarrer, arrêter ou relancer un service Windows", POST, "Exécuter des méthodes WMI à distance. Un administrateur du poste en dispose.", RPC, "services serviceChange"),
+        ("Postes", READ, "Lire la file d’impression", POST, "Lire WMI à distance.", RPC, "printJobs"),
+        ("Postes", REMOVE, "Supprimer une impression", POST, "Supprimer un travail par WMI à distance. Un administrateur du poste en dispose.", RPC, "printJobs printDrop"),
+        ("Postes", READ, "Lire les stratégies appliquées", POST, "Lire WMI à distance. La comparaison demande aussi la lecture des unités du poste dans l’annuaire.", RPC, "appliedPolicies"),
+        ("Postes", CHANGE, "Demander le traitement des stratégies", POST, "Lancer la commande de Windows par WMI à distance. Un administrateur du poste en dispose.", RPC, "appliedPolicies policyRefresh"),
+        ("Postes", READ, "Lire les arrêts et les plantages", POST, "Lire les journaux Windows par WMI à distance.", RPC, "history"),
+        ("Postes", READ, "Lire les sessions ouvertes", POST, "Interroger les services Bureau à distance du poste.", "RPC et SMB", "sessions"),
+        ("Postes", CHANGE, "Écrire à une session ou la fermer", POST, "Contrôler la session d’une autre personne.", "RPC et SMB", "sessions sessionActions"),
+        ("Postes", READ, "Lire l’approbation du domaine", POST, "Interroger le service Netlogon du poste.", "RPC et SMB", "trust"),
+        ("Postes", READ, "Lire les administrateurs locaux", POST, "Lire la base des comptes du poste.", "RPC et SMB", "localAdmins"),
+        ("Postes", CHANGE, "Même geste sur dix postes", POST, "Disposer des mêmes droits sur chacun des postes.", "RPC et SMB", "series"),
+        ("Postes", CHANGE, "Prévenir puis redémarrer", POST, "Disposer du droit d’arrêt à distance sur le poste.", "RPC et SMB", "Reboot planRestart"),
         ("Postes", CHANGE, "Redémarrer un poste distant", POST, "Disposer du droit d’arrêt à distance sur le poste. Vérifier les sessions des utilisateurs.", RPC, "Reboot restart"),
         ("Réseau", READ, "Ping d’un poste", LOCAL, "Résoudre le nom du poste et recevoir sa réponse à la demande d’écho. Aucun droit AD n’est déduit de la réponse.", "DNS et ICMP", "Ping"),
         ("Local", READ, "Consulter les copies d’annuaire", LOCAL, "Lire les relevés du profil local. Les opérations de mise à jour par LDAP sont distinctes.", DISK, "adDesk adIndex"),
@@ -379,7 +388,7 @@ mod tests {
         assert!(html.starts_with(r#"<details class="card ad-rights">"#));
         assert!(!html.contains("<button") && !html.contains("data-op="));
         // Nombre repris par docs/COUVERTURE-ANNUAIRE.md.
-        assert_eq!(html.matches("<tr data-key=").count(), 43);
+        assert_eq!(html.matches("<tr data-key=").count(), 56);
         for needle in [
             "Droit à vérifier",
             "Postes distants",
