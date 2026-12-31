@@ -273,7 +273,7 @@
  // Connexion en trois étapes. Rust donne la cause d’un refus. La page l’explique
  // et propose un geste. Rien ne repart sans un clic, même après une attente.
  let refusal=null,found=null,panel=null,back=0,testing='',lost=false,ticker=0;
- const tests=new Map(),waits=new Map();
+ const tests=new Map(),pauses=new Map();
  const online=()=>!!snapshot&&!lost;
  // Une ouverture occupe la fenêtre. Une simple lecture WAPT ne la bloque pas.
  const connecting=()=>pending==='Api';
@@ -282,7 +282,7 @@
  const editing=()=>!!connection&&!online()&&$('tlsSettings').open;
  const active=()=>editing()?typed():current();
  // Horloge continue : changer l’heure de Windows n’allonge pas l’attente.
- const left=server=>Math.max(0,Math.ceil(((waits.get(server)||0)-performance.now())/1000));
+ const left=server=>Math.max(0,Math.ceil(((pauses.get(server)||0)-performance.now())/1000));
  const keyOf=(server,certificate)=>server+'\n'+(certificate||'');
  const can=id=>window.wxFeatures?.can(id)!==false;
  // Étape à revoir, explication, gestes proposés dans l’ordre.
@@ -333,11 +333,11 @@
   back=0;$('tlsSettings').open=open;refresh()
  }
  // Un test ne concerne que le serveur, même quand il échoue comme une connexion.
- const stage=()=>refusal?.step||causes[refusal?.cause]?.[0]||0;
+ const failedStep=()=>refusal?.step||causes[refusal?.cause]?.[0]||0;
  // Un refus reste expliqué tant que son étape existe à l’écran.
- const reason=()=>causes[refusal?.cause]&&!online()&&!connecting()&&(stage()===1||info?.server)?causes[refusal.cause]:null;
+ const reason=()=>causes[refusal?.cause]&&!online()&&!connecting()&&(failedStep()===1||info?.server)?causes[refusal.cause]:null;
  // L’action proposée ne doit pas rester sous les boutons du bas.
- function reveal(){
+ function showHelp(){
   const box=$('apiHelp');
   if(!dlg.open||box.hidden)return;
   // Sans serveur enregistré, les réglages trouvés se lisent en premier.
@@ -346,7 +346,7 @@
  }
  // L’adresse ou le certificat vient de changer. L’ancien refus ne les concerne plus.
  function revised(){
-  if(stage()===1)refusal=null;
+  if(failedStep()===1)refusal=null;
   steps()
  }
  function typed(){
@@ -358,10 +358,10 @@
  }
  function hold(server,seconds){
   if(!server||!(seconds>0))return;
-  waits.set(server,performance.now()+seconds*1000);
+  pauses.set(server,performance.now()+seconds*1000);
   ticker||=setInterval(()=>{
-   for(const s of waits.keys())if(!left(s))waits.delete(s);
-   if(!waits.size){clearInterval(ticker);ticker=0}
+   for(const s of pauses.keys())if(!left(s))pauses.delete(s);
+   if(!pauses.size){clearInterval(ticker);ticker=0}
    gates()
   },1000)
  }
@@ -407,9 +407,9 @@
    testing='';
    tests.set(key,{...d,time:new Date().toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})});
    if(d.retryAfter)hold(server,d.retryAfter);
-   if(main&&d.failed&&causes[d.cause]){refusal={cause:d.cause,issue:d.issue,wait:!!d.retryAfter,step:1};steps();reveal();return}
+   if(main&&d.failed&&causes[d.cause]){refusal={cause:d.cause,issue:d.issue,wait:!!d.retryAfter,step:1};steps();showHelp();return}
    // Le serveur répond : une erreur d’adresse ou de certificat n’a plus cours.
-   if(main&&!d.failed&&stage()===1){refusal=null;formState()}else steps();
+   if(main&&!d.failed&&failedStep()===1){refusal=null;formState()}else steps();
    if(asked&&$('apiHelp').hidden)$(editing()?'tlsTest':'apiTest').focus()
   };
   if(window.wxAdmin.call('TestServer',{server,certificate},d=>{
@@ -466,7 +466,7 @@
  }
  function steps(){
   const on=online(),known=!!info?.server,busy=connecting()||!!testing,open=editing();
-  const why=reason(),fix=why?stage():0;
+  const why=reason(),fix=why?failedStep():0;
   const now=on?0:!known||open?1:fix||back||3;
   const words={done:'Fait',now:'En cours',fix:'À vérifier',next:'À faire'};
   for(const n of [1,2,3]){
@@ -510,7 +510,7 @@
   else if(!['connect','probe'].includes(r.op))return;
   const refused=r.ok===false&&!!r.cause;
   if(refused){refusal={cause:r.cause,issue:r.issue,wait:!!r.retryAfter};hold(current(),r.retryAfter)}
-  if(dlg.open){steps();if(refused)reveal()}
+  if(dlg.open){steps();if(refused)showHelp()}
  });
  // Le relevé affiché survit à la session : l’en-tête ne se dit plus connecté.
  window.addEventListener('wxStale',()=>{lost=true;badge();if(dlg.open&&!locked())refresh()});

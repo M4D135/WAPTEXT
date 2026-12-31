@@ -31,6 +31,7 @@ function simulate(){
     queue:window.queue||{state:'quiet',message:'Aucune tâche au dernier relevé.',ageSeconds:30}});
    if(action==='Service')return emit(action,{state:'En cours d’exécution',mode:'Manuel'});
    if(action==='RestartService')return emit('Confirmation',{operation:action,question:'Confirmer ?',token:'TEST'});
+   if(action==='Decision'&&window.outcome)return setTimeout(()=>channels.forEach(f=>f({data:{action:'RestartService',data:{},ok:false,...window.outcome}})),4);
    if(action==='Decision')return emit('RestartService',{},req.approved);
    if(action==='RepairHost'){
     if(window.refuse)return emit(action,{},false);
@@ -89,6 +90,17 @@ function simulate(){
   await page.click('#repairRestart');
   assert.deepEqual(await last(),{action:'RestartService',target:'pc-atelier.example.invalid',uuid:'UUID-1',revision:7,repair:true,verified:true});
   await click('#cancelConfirm');assert.equal((await last()).approved,false);
+  // Le panneau reprend la phrase de la barre. Un doute ne devient jamais une absence d’envoi.
+  const restarted=async outcome=>{
+   await page.evaluate(outcome=>{window.outcome=outcome},outcome);
+   await click('#repairInventory');await click('#repairService');await click('#repairVerified');await page.click('#repairRestart');
+   // La case garde sa coche jusqu’à la question suivante. Attendre la fenêtre avant de la lire.
+   await page.waitForSelector('#confirmDialog[open]');await page.check('#confirmReviewed');await click('#approve');
+   return (await page.locator('#wxRepair [role=status]').allInnerTexts()).filter(t=>/^Redémarrage/.test(t))
+  };
+  assert.deepEqual(await restarted({error:'Liaison perdue. Rien n’a été envoyé.',effect:'uncertain'}),['Redémarrage du service à vérifier. Liaison perdue.']);
+  assert.deepEqual(await restarted({error:'La file a changé.',effect:'none'}),['Redémarrage du service non effectué, rien n’a été envoyé. La file a changé.']);
+  await page.evaluate(()=>{window.outcome=null});
   await click('#repairClose');await goToPage(page,'Accueil');await click('#hostPackages');
   await page.locator('#pkgRows strong').first().click({button:'right'});
   assert.equal((await last()).op,'host');

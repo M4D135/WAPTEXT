@@ -23,7 +23,7 @@ const suites={
   assert.deepEqual(await item('barAge'),['–','Aucun relevé du parc']);
   assert.deepEqual(await item('barChecked'),['–','Aucun relevé du parc · Ouvrir Postes']);
   assert.equal(await page.locator('#barReads > *').count(),0);
-  assert(await page.isHidden('#barMore'));assert(await page.isHidden('#barReadOnly'));
+  assert(await page.isHidden('#barMore'));assert(await page.isHidden('#footerLog'));
   assert.equal(await t.text('#barStaged'),'');
   assert(await page.isVisible('#barBell'));
   assert.equal(await page.getAttribute('#wxBar','aria-label'),'Barre d’état');
@@ -70,10 +70,6 @@ const suites={
   assert.equal(await t.text('#barServer .bar-value'),'Session fermée');
   assert.equal(await page.getAttribute('#barServer','title'),'Session expirée. · wapt.exemple.invalid · technicien · Gérer la connexion');
   assert.equal(await age(),'– · hors session');
-  await page.evaluate(()=>dispatchEvent(new CustomEvent('wxReadOnly',{detail:true})));
-  assert.equal(await t.text('#barReadOnly'),'Lecture seule');
-  await page.evaluate(()=>dispatchEvent(new CustomEvent('wxReadOnly',{detail:false})));
-  assert(await page.isHidden('#barReadOnly'));
   await t.end()
  },
 
@@ -110,7 +106,9 @@ const suites={
   // Fenêtre étroite. Les lectures qui ne tiennent pas passent derrière « +N ».
   const height=()=>page.locator('#wxBar').evaluate(n=>n.offsetHeight);
   await page.setViewportSize({width:780,height:700});await page.clock.runFor(200);
+  // Le redimensionnement arrive après coup. L’horloge fictive avance jusqu’au nouveau calcul.
   const more=page.locator('#barMore');
+  for(let i=0;i<40&&!await page.locator('.bar-read[data-over]').count();i++)await page.clock.runFor(50);
   assert.match(await more.innerText(),/^\+[12]$/);
   const hidden=await page.locator('.bar-read[data-over]').count(),tall=await height();
   assert.equal(await more.innerText(),'+'+hidden);
@@ -222,8 +220,11 @@ const suites={
   await t.click('#status');assert(await open());assert.deepEqual(await expanded(),['true','true']);
   const shown=await t.text('#barLog');
   await t.click('#status');assert(!await open());
-  await t.click('#footerLog');assert(await open());assert.equal(await t.text('#barLog'),shown);
+  // Sans barre d’état, le pied de page garde le seul accès.
+  const bar=off=>page.evaluate(disabled=>dispatchEvent(new CustomEvent('wxPrefs',{detail:{disabled}})),off?['statusBar']:[]);
+  await bar(true);await t.click('#footerLog');assert(await open());assert.equal(await t.text('#barLog'),shown);
   await page.keyboard.press('Escape');assert(!await open());assert.equal(await focused(page),'footerLog');
+  await bar(false);assert(await page.isHidden('#footerLog'));
   await page.focus('#barBell');await page.keyboard.press('Enter');
   assert(await open());assert.equal(await focused(page),'barPanel');assert.equal(await t.text('#barLog'),shown);
   assert.deepEqual(await page.evaluate(()=>{const p=$('barPanel');return [p.getAttribute('role'),$(p.getAttribute('aria-labelledby')).textContent,$('barBell').getAttribute('aria-controls')]}),
@@ -274,7 +275,7 @@ const suites={
   await t.click('#testAccount');await t.answer('TestAccount',{},{ok:false,error:'Compte refusé par le contrôleur fictif.'});
   await page.evaluate(()=>$('accountDialog').close());
   assert.doesNotMatch(await dump(),/Opale/);
-  assert((await history(page)).some(m=>m.text==='Compte refusé par le contrôleur fictif.'));
+  assert((await history(page)).some(m=>m.text.endsWith('Compte refusé par le contrôleur fictif.')));
   // Rien n’est écrit hors de la mémoire de la page.
   assert.deepEqual(await page.evaluate(()=>{try{return [localStorage.length,sessionStorage.length]}catch{return [0,0]}}),[0,0]);
   assert.doesNotMatch(await page.evaluate(()=>JSON.stringify(natif.calls.filter(q=>q.action==='SaveStyle'))),/Compte refusé|Opale/);
@@ -287,8 +288,8 @@ const suites={
   await say(page,'Résultat fictif.','ok','Ouvrir la vue');
   await page.evaluate(()=>wxSource.catalog(()=>{}));
   await t.answer('catalog',{},{ok:false,error:'Session WAPT expirée.',closed:true});
-  assert.deepEqual((await history(page)).filter(m=>/fictif|expirée/.test(m.text)).map(m=>[m.text,m.action]),[['Résultat fictif.',''],['Session WAPT expirée.','']]);
-  assert(await page.isHidden('#footerAction'));
+  assert.deepEqual((await history(page)).filter(m=>/fictif|expirée/.test(m.text)).map(m=>[m.text,m.action]),[['Résultat fictif.',''],['Lecture du dépôt non terminée. Session WAPT expirée.','Ouvrir la connexion']]);
+  assert.equal(await t.text('#footerAction'),'Ouvrir la connexion');
   assert.deepEqual(await page.evaluate(()=>['barServer','barAge','barChecked'].map(id=>document.querySelector('#'+id+' .bar-value').textContent)),['–','–','–']);
   await page.evaluate(()=>{$('apiLogout').click()});
   await page.waitForFunction(()=>$('status').textContent==='Déconnexion de WAPT.');
@@ -357,7 +358,7 @@ const suites={
     if($('main').clientHeight<innerHeight*.45)found.push('vue trop basse '+$('main').clientHeight);
     if(Math.abs(box($('barBell')).top-box($('barServer')).top)>6)found.push('cloche renvoyée à la ligne');
     if($('wxBar').offsetHeight>70)found.push('barre trop haute '+$('wxBar').offsetHeight);
-    for(const n of document.querySelectorAll('#wxBar button,#wxBar .bar-item,#barStaged,#barReadOnly,#footerLog,#footerAction')){
+    for(const n of document.querySelectorAll('#wxBar button,#wxBar .bar-item,#barStaged,#footerLog,#footerAction')){
      if(!seen(n)||n.closest('[data-over]'))continue;
      const b=box(n);
      if(b.left<-.5||b.right>innerWidth+.5||b.bottom>innerHeight+.5)found.push('hors écran '+(n.id||n.className));

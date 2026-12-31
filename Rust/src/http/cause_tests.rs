@@ -144,7 +144,7 @@ fn un_refus_apres_la_connexion_vise_la_session() {
         let task = json!({"server":server.origin,"user":"pilote","password":"essai-fictif"});
         let profile = format!("wapt_server={}\n\0{}", server.origin, server.pem);
         cause::forget();
-        let mut client = Client::login(&task, profile.as_bytes()).ok().unwrap();
+        let client = Client::login(&task, profile.as_bytes()).ok().unwrap();
         let error = client.raw("/api/v1/hosts?limit=1", None).err().unwrap();
         // Comme en production : la session est fermée avant de lire la cause. La
         // déconnexion est aussi une demande, mais elle n’explique pas le refus.

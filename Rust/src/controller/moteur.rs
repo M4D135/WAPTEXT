@@ -33,6 +33,7 @@ pub(crate) const FIL: &str = "WAPTEXT";
 const LECTURE: &str = "WAPTEXT lecture";
 
 const ARRET: &str = "Opération arrêtée.";
+const ARRET_AVANT: &str = "Opération arrêtée avant son départ. Rien n’a été envoyé.";
 const ABANDON: &str = "Lecture abandonnée. La session ou le compte a changé.";
 const INTERNE: &str = "La lecture s’est interrompue sur une erreur interne. Relancez-la.";
 const INTERNE_AD: &str =
@@ -306,6 +307,8 @@ pub(crate) struct Moteur<'a> {
     repere: (usize, bool),
     /// Demande qui a ouvert la confirmation affichée.
     confirmation: Option<u64>,
+    /// Une protection demandée pendant une lecture d’annuaire attend le retour de l’écran.
+    desarmer: bool,
     fermee: bool,
     patience: Duration,
     lancer: Lanceur,
@@ -329,6 +332,7 @@ impl<'a> Moteur<'a> {
             cours: vec![],
             generation: 0,
             confirmation: None,
+            desarmer: false,
             fermee: false,
             patience: PATIENCE,
             lancer: dans_un_fil,
@@ -390,8 +394,17 @@ impl<'a> Moteur<'a> {
     fn repondre(&mut self, rid: Option<u64>, texte: String) {
         self.fermee |= self.vue.send(numeroter(texte, rid)).is_err();
     }
+    /// Refus d’une demande de la file. Une écriture arrêtée ici n’a rien envoyé.
+    fn renvoyer(&mut self, rid: Option<u64>, v: &Value, message: &str, motif: &str) {
+        let effet = effects::writes(v).then_some(effects::Effect::None);
+        let texte = Self::refus(string(&v["action"]), message, motif);
+        self.repondre(rid, effects::stamp(texte, effet));
+    }
     /// Refus qui ne ferme rien : la page garde sa session et ce qu’elle affiche.
     fn refuser(&mut self, rid: Option<u64>, action: &str, message: &str, motif: &str) {
+        self.repondre(rid, Self::refus(action, message, motif));
+    }
+    fn refus(action: &str, message: &str, motif: &str) -> String {
         let mut r = json!({"action":action,"ok":false,"error":message});
         if action == "Api" {
             // Dans la page, une réponse « Api » en échec ferme la session affichée.
@@ -401,7 +414,7 @@ impl<'a> Moteur<'a> {
             let porteur = if action == "Api" { &mut r["data"] } else { &mut r };
             porteur[motif] = json!(true);
         }
-        self.repondre(rid, r.to_string());
+        r.to_string()
     }
     fn annoncer(&mut self, rid: Option<u64>, statut: &str, attente: bool) {
         let p = json!({"status":statut,"waiting":attente,"canStop":rid.is_some()});
@@ -448,9 +461,9 @@ impl<'a> Moteur<'a> {
         let urgente = urgente(&d.action);
         let passe = urgente || d.action == "Decision";
         if self.console.pending.is_some() && !passe && d.voie != Voie::Wapt {
-            self.refuser(rid, &d.action, CONFIRMATION, "");
+            self.renvoyer(rid, &d.v, CONFIRMATION, "");
         } else if self.file.len() >= FILE && !passe {
-            self.refuser(rid, &d.action, "Trop de demandes en attente. Patientez.", "");
+            self.renvoyer(rid, &d.v, "Trop de demandes en attente. Patientez.", "");
         } else if urgente {
             self.file.push_front(d);
         } else {
@@ -477,13 +490,14 @@ impl<'a> Moteur<'a> {
     fn arreter(&mut self) {
         let mut arretees = vec![];
         let arrets = self.arrets.clone();
-        self.file.retain(|d| {
-            let retiree = d.rid.is_some_and(|n| arrets.table().retirer(n));
-            if retiree {
-                arretees.push((d.rid, d.action.clone()));
-            }
-            !retiree
-        });
+        let (retirees, file) = std::mem::take(&mut self.file)
+            .into_iter()
+            .partition::<VecDeque<_>, _>(|d| d.rid.is_some_and(|n| arrets.table().retirer(n)));
+        self.file = file;
+        for d in retirees {
+            let texte = if d.voie == Voie::Exclusive { ARRET_AVANT } else { ARRET };
+            self.renvoyer(d.rid, &d.v, texte, "stopped");
+        }
         // Le serveur WAPT peut tarder à rendre une lecture arrêtée, et elle n’a
         // aucun résultat partiel. Les autres voies répondent à leur propre rythme.
         for c in &mut self.cours {
@@ -576,15 +590,16 @@ impl<'a> Moteur<'a> {
     /// Opération exclusive, dans ce fil. Rend la main quand elle est finie.
     fn executer(&mut self, mut d: Demande) {
         let (rompt, decision) = (rupture(&d.v), d.action == "Decision");
+        self.desarmer |= self.console.prete && urgente(&d.action);
         // Une décision sans numéro répond à la demande qui a ouvert la question.
         let rid = d.rid.or(if decision { self.confirmation } else { None });
         if self.console.pending.is_some() && !decision && !urgente(&d.action) {
-            return self.refuser(rid, &d.action, CONFIRMATION, "");
+            return self.renvoyer(rid, &d.v, CONFIRMATION, "");
         }
         if !self.arrets.debut(rid) {
             if !decision {
                 self.arrets.fin();
-                return self.refuser(rid, &d.action, ARRET, "stopped");
+                return self.renvoyer(rid, &d.v, ARRET_AVANT, "stopped");
             }
             // Un arrêt vaut refus de la question. Elle se ferme, rien ne part.
             d.v["approved"] = json!(false);
@@ -775,6 +790,9 @@ impl<'a> Moteur<'a> {
                 self.console.directory.clear_plans();
             }
             self.console.studio.directory = etat.unwrap_or_default();
+            if std::mem::take(&mut self.desarmer) {
+                self.console.studio.directory.cancel_plans();
+            }
         }
         c.noter(match &resultat {
             _ if arretee(&c.drapeau) => "stopped",
@@ -841,6 +859,7 @@ impl<'a> Moteur<'a> {
             self.arrets.liberer(c.rid);
         }
         self.console.prete = false;
+        self.desarmer = false;
         self.repere = self.console.session.repere();
     }
     /// Un refus 401 ou un profil modifié ferme la session en dehors de toute

@@ -6,11 +6,11 @@
  // clignoter, et seulement si elle est réduite ou derrière une autre.
  const LONG=2000,NONE='{"state":"none"}';
  const jobs=new Map(),answers=new Map(),levels=new Map();
- let last=NONE,timer=0,due=0,automatic=false;
+ let last=NONE,timer=0,due=0,automatic=false,native=false;
  const can=key=>window.wxFeatures?.can(key)!==false;
  const late=job=>performance.now()-job.start>=LONG;
- // Sans icône, la page continue comme avant.
- function post(message){try{bridge?.postMessage({action:'Taskbar',...message})}catch{}}
+ // Seule la fenêtre Windows annonce une icône. Sans elle, rien ne part.
+ function post(message){if(native)try{bridge.postMessage({action:'Taskbar',...message})}catch{}}
  function show(){
   clearTimeout(timer);
   const seen=[...jobs.values()].filter(j=>!j.quiet),live=seen.filter(late);
@@ -29,7 +29,8 @@
   if(Number.isFinite(done)&&Number.isFinite(total)&&total>0)
    Object.assign(jobs.get(key),{done:Math.min(Math.max(done,0),total),total})
  }
- // `ok` vaut null quand l’utilisateur a lui-même arrêté la lecture.
+ // `ok` vaut null quand personne n’attend plus : lecture arrêtée à la demande,
+ // ou partie sans réponse avec sa session.
  function end(key,ok){
   const job=jobs.get(key);
   if(!job)return;
@@ -46,10 +47,10 @@
  // Les titres des rapports se lisent sans être demandés. Personne ne les attend.
  window.addEventListener('wxReads',e=>{
   const list=(Array.isArray(e.detail)?e.detail:[]).filter(r=>r.op!=='reports'),here=new Set(list.map(r=>'r'+r.rid));
-  for(const r of list)track('r'+r.rid,'read',r.progress);
+  for(const r of list){track('r'+r.rid,'read',r.progress);jobs.get('r'+r.rid).stopped=!!r.stopping}
   // Une lecture disparaît de la liste avant que sa réponse n’arrive ici.
-  for(const key of jobs.keys())if(key[0]==='r'&&!here.has(key))
-   setTimeout(()=>{end(key,answers.get(key)??true);answers.delete(key)},0);
+  for(const [key,job] of jobs)if(key[0]==='r'&&!here.has(key))
+   setTimeout(()=>{end(key,job.stopped?null:answers.get(key)??null);answers.delete(key)},0);
   show()
  });
  // Quand les lectures passent en tâche de fond, wxReads les suit. Reste ici la
@@ -64,6 +65,7 @@
  bridge?.addEventListener('message',({data:r})=>{
   if(!r||['Progress','Confirmation','Stop'].includes(r.action))return;
   const d=r.data||{},ok=!!r.ok&&!d.error;
+  if(r.action==='Init')native=d.taskbar===true;
   if(r.action==='Admin')end('s',ok&&!(d.failed||d.unknown||d.skipped||d.confirmed===false));
   else if(jobs.has('r'+r.rid))answers.set('r'+r.rid,ok);
   if(r.action==='RefreshAdMetrics')later()

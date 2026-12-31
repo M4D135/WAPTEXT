@@ -41,8 +41,12 @@ pub(crate) fn client(
         })
         .build()
         .into();
+    ouvert("https://alpha.exemple.invalid", agent, true)
+}
+/// Une session déjà ouverte, avec ou sans droit d’écriture.
+fn ouvert(origine: &str, agent: Agent, writable: bool) -> Client {
     Client {
-        origin: "https://alpha.exemple.invalid".into(),
+        origin: origine.into(),
         agent,
         cookie: Mutex::new(Zeroizing::new("session=un".into())),
         user: "pilote".into(),
@@ -50,9 +54,10 @@ pub(crate) fn client(
         version: "2.6.1".into(),
         method: "essai".into(),
         mtls: true,
-        writable: true,
+        writable,
         closed: AtomicBool::new(false),
         first: AtomicBool::new(true),
+        by_post: AtomicBool::new(false),
     }
 }
 
@@ -124,4 +129,65 @@ fn une_reponse_lente_ne_remplace_pas_un_cookie_plus_recent() {
     assert_eq!(fil.join().unwrap()["content"]["result"], "session=un");
     assert_eq!(c.cookie().as_str(), "session=neuf");
     c.closed.store(true, SeqCst);
+}
+
+const POSE: &str = "/api/v3/hosts_for_package?limit=10000&package=outil%2Bc";
+
+#[test]
+fn les_installations_d_un_paquet_se_relisent_en_post_sur_wapt_2_7() {
+    use super::recette::{reply, Recette};
+    let ligne = json!([{"host":"A0000000-0000-4000-8000-000000000001","package":"outil+c","install_status":"OK"}]);
+    let corps = json!({"success":true,"result":ligne}).to_string();
+    let bon = || reply(200, "", &corps);
+    let serveur = Recette::new(vec![reply(500, "", "<h1>Erreur</h1>"), bon(), bon(), bon()]);
+    let racine = roots(serveur.pem.as_bytes()).unwrap();
+    // Une session sans droit d’écriture : cette demande reste une lecture.
+    let c = ouvert(&serveur.origin, agent(racine, None), false);
+    for _ in 0..2 {
+        assert_eq!(c.raw(POSE, None).unwrap()["content"]["result"], ligne);
+    }
+    // Aucun autre appel ne peut choisir ce POST ni son contenu.
+    for corps in [json!({"package":["outil"]}), Value::Null] {
+        assert!(c.raw(INSTALLED, Some(corps)).unwrap_err().contains("périmètre"));
+    }
+    drop(c);
+    let vues = serveur.requests();
+    let debuts = vues.iter().map(|v| v.split(" HTTP").next().unwrap()).collect::<Vec<_>>();
+    // Le GET n’est essayé qu’une fois par session.
+    let post = format!("POST {INSTALLED}");
+    assert_eq!(debuts, [&format!("GET {POSE}"), &post, &post, &format!("POST {SORTIE}")]);
+    for vue in &vues[1..3] {
+        let corps: Value = serde_json::from_str(&vue[vue.find('{').unwrap()..]).unwrap();
+        assert_eq!((&corps["package"], &corps["limit"]), (&json!(["outil+c"]), &json!(10000)));
+        assert!(corps["columns"].as_array().unwrap().contains(&json!("host")));
+    }
+}
+
+#[test]
+fn la_relecture_en_post_attend_une_erreur_500() {
+    for (code, chemin, attendues) in [
+        (500, POSE, 2),
+        (200, POSE, 1),
+        (403, POSE, 1),
+        (404, POSE, 1),
+        (502, POSE, 1),
+        (500, "/api/v1/hosts?limit=2", 1),
+        (500, "/api/v3/hosts_for_package?limit=10&package=a%20b", 1),
+        (500, "/api/v3/hosts_for_package?package=outil", 1),
+    ] {
+        let vues = Arc::new(Mutex::new(0));
+        let compte = vues.clone();
+        let c = client(move |chemin, _| {
+            *compte.lock().unwrap() += usize::from(chemin != SORTIE);
+            Reponse::code(code, json!([]))
+        });
+        // Deux erreurs de suite rendent l’erreur du serveur, sans rien retenir.
+        for tour in 1..=2 {
+            let reponse = c.raw(chemin, None);
+            assert_eq!(*vues.lock().unwrap(), attendues * tour, "{code} {chemin}");
+            if code >= 500 {
+                assert!(reponse.unwrap_err().contains(&code.to_string()), "{chemin}");
+            }
+        }
+    }
 }

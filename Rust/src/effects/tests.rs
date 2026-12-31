@@ -93,13 +93,21 @@ fn every() -> Vec<(String, Notice)> {
             .iter()
             .map(|(p, step)| (string(&p["op"]).into(), deployment(p, *step).unwrap())),
     );
+    all.push(("PermissionsApply".into(), rights()));
+    for count in [1, 3, 2844] {
+        for (missing, config) in [(0, None), (0, Some("Socle 11")), (1, Some("Socle 11")), (count, Some("Socle 11"))] {
+            all.push(("ImagingConfirm".into(), imaging(count, missing, config)));
+        }
+    }
     all
 }
 
 #[test]
 fn chaque_ecriture_a_ses_deux_listes() {
     let all = every();
-    for op in ACCOUNT.iter().chain(&HOST).chain(&DEPLOY) {
+    // Un envoi de paquet a un texte par action, au lieu d’un seul.
+    let others = SERVER.iter().filter(|op| **op != "DeployConfirm");
+    for op in ACCOUNT.iter().chain(&HOST).chain(&DEPLOY).chain(others) {
         assert!(all.iter().any(|(seen, _)| seen == op), "{op} sans essai");
     }
     for (op, text) in &all {
@@ -197,11 +205,19 @@ fn les_textes_suivent_les_choix_de_la_demande() {
     };
     assert_eq!(
         plan(2844, false).effects[0],
-        "Le client WAPT demande l’installation de outil-demo à 2\u{202f}844 postes."
+        "Le client WAPT demande l’installation du paquet outil-demo à 2\u{202f}844 postes."
     );
     assert!(plan(1, false).effects[0].ends_with("à 1 poste."));
     assert!(has(&plan(3, true).untouched, "L’étape suivante"));
     assert!(!has(&plan(3, false).untouched, "L’étape suivante"));
+
+    let wads = |missing, config| imaging(3, missing, config);
+    assert!(has(&wads(1, Some("Socle")).effects, "WAPTEXT crée la fiche WADS manquante."));
+    assert!(has(&wads(2, Some("Socle")).effects, "WAPTEXT crée les 2 fiches WADS manquantes."));
+    assert!(!has(&wads(0, Some("Socle")).effects, "manquante"));
+    // Le risque pour les disques n’accompagne qu’une réinstallation demandée.
+    assert!(has(&wads(0, Some("Socle")).effects, "effacer les disques"));
+    assert!(!has(&wads(0, None).effects, "effacer") && has(&wads(0, None).untouched, "déjà démarrée"));
 }
 
 /// Mots entre guillemets d’un extrait de source.
@@ -218,13 +234,13 @@ fn le_controleur_confirme_exactement_les_ecritures_decrites() {
         found.sort_unstable();
         found
     };
-    let mut account = ACCOUNT.to_vec();
-    account.sort_unstable();
-    let written = list(
-        "&& matches!(\n                string(&v[\"form\"][\"op\"]),",
-        "\n            )\n",
-    );
-    assert_eq!(written, account);
+    let sorted = |list: &[&'static str]| {
+        let mut list = list.to_vec();
+        list.sort_unstable();
+        list
+    };
+    assert_eq!(sorted(crate::voies::CONFIRMATIONS), sorted(&ACCOUNT));
+    assert_eq!(CONTROLLER.matches("voies::CONFIRMATIONS.contains(").count(), 1);
     let mut host = HOST.to_vec();
     host.sort_unstable();
     let written = list(

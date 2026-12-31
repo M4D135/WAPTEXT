@@ -134,7 +134,8 @@
  function heard(response){
   const action=response?.action;
   if(typeof response?.ok!=='boolean'||['Confirmation','Progress','Stop','SaveStyle'].includes(action))return;
-  const key=asked.has(response.rid)?response.rid:action,request=asked.get(key);
+  // Une réponse sans numéro vaut pour la plus ancienne demande de la même action.
+  const key=response.rid??[...asked].find(([,r])=>r.action===action)?.[0],request=asked.get(key);
   if(!request)return;
   asked.delete(key);
   // Une lecture en tâche de fond peut finir pendant une écriture ou sa question. Elle n’en ferme aucune.
@@ -216,9 +217,10 @@
    if(before!==Infinity)for(const [at,text] of calls)if(before>at&&now<=at)voice.textContent=text;
    before=now
   };
-  const halt=()=>{clearInterval(timer);timer=0};
-  timer=setInterval(()=>{draw();if(!left()){halt();end()}},250);draw();
-  return {node,voice,over:()=>!left(),stop:halt}
+  // À zéro, end reçoit la phrase commune. expire sert aussi à un accord cliqué trop tard.
+  const halt=()=>{clearInterval(timer);timer=0},expire=()=>{halt();end(EXPIRED)};
+  timer=setInterval(()=>{draw();if(!left())expire()},250);draw();
+  return {node,voice,over:()=>!left(),stop:halt,expire}
  }
  const dialog=$('confirmDialog');
  let delay=null;
@@ -278,6 +280,7 @@
   ['#repairRead',PARC],
   ['#repairVerified,#repairRestart',b=>window.wxSource.isLocal()?REMOTE:b.id==='repairRestart'&&!$('repairVerified').disabled?'Cochez d’abord la case de vérification.':'Lisez d’abord la file et le service du poste.'],
   ['#repairDetach,#repairRestore','Choisissez d’abord une dépendance.'],
+  ['#Operations [data-op=journalErase]','Le journal est déjà vide.'],
   // Liste de noms et bilan Windows.
   ['#copyList,#copyLines,#saveList,#toFleet,#useList','Ajoutez d’abord des noms de postes.'],
   ['#listPostes',b=>/^Aucun/.test(b.title)?b.title:'Ajoutez d’abord des noms de postes.'],

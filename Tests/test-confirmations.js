@@ -30,6 +30,7 @@ function bridge(target){
    switch(v.action){
     case 'Init':return reply({api:false,page:'Renommer',target,local:'PILOTE',accounts:[account('a','Assistance'),account('b','Annuaire')],active:'a',style:{theme:'light'}});
     case 'SaveStyle':case 'Copy':case 'Stop':return reply();
+    case 'Taskbar':return;
     case 'FindName':return reply({CurrentDN:'CN=POSTE,OU=Demo,DC=wxdemo,DC=invalid',TargetDN:'OU=Demo,DC=wxdemo,DC=invalid',NewName:'P990001AA001013',MoveAfterRename:false,AlreadyThere:false,Reason:'Renommage seul.'});
     case 'Rename':case 'Move':case 'Restart':case 'StartService':case 'RestartService':
      op=v.action;return reply(window.question(op,window.extra||{}),{action:'Confirmation'});
@@ -195,6 +196,7 @@ function bridge(target){
   await goToPage(page,'Renommer');await page.click('#findName');await ready();
   await page.click('#rename');await page.waitForSelector('#confirmDialog[open]');await page.check('#confirmReviewed');
   await next({error:'Le nom proposé a changé.',effect:'none',next:'plan'});await page.click('#approve');await ready();
+  assert.equal(await text('#peInfo'),await status(),'La vue et la barre disent la même chose');
   assert.equal(await status(),'Renommage non effectué, rien n’a été envoyé. Le nom proposé a changé.');
   assert.equal(await text('#footerAction'),'Relancer la vérification');await reset();
   await page.click('#footerAction');await ready();
@@ -202,13 +204,18 @@ function bridge(target){
 
   // Pendant le travail, la barre dit la nature de l’opération et le temps écoulé.
   const work=()=>text('#statusWork');
+  // Une lecture en tâche de fond montre sa durée dans la barre d’état, pas ici.
   await goToPage(page,'Service');await page.evaluate(()=>{window.held=true});await page.click('[data-job=Service]');
+  await run(3300);assert.ok(!await seen('#statusWork'));assert.match(await text('#barReads'),/3 s/);
+  await page.evaluate(()=>window.release());await ready();
+  await goToPage(page,'Renommer');await page.evaluate(()=>{window.held=true});await page.click('#findName');
   assert.ok(!await seen('#statusWork'),'Rien pour une réponse immédiate');
   await run(3300);assert.equal(await work(),'Lecture · 3 s');
   await run(62000);assert.equal(await work(),'Lecture · 1 min 05 s');
   await page.evaluate(()=>window.release());await ready();assert.ok(!await seen('#statusWork'));
   await goToPage(page,'Reboot');await page.evaluate(()=>{window.held=true});await page.click('#restart');
-  await run(2300);assert.equal(await work(),'Contrôle · 2 s','Rien ne part avant l’accord');
+  await run(700);assert.ok(!await seen('#statusWork'),'Rien avant une seconde');
+  await run(1600);assert.equal(await work(),'Contrôle · 2 s','Rien ne part avant l’accord');
   await page.evaluate(()=>window.release());await page.waitForSelector('#confirmDialog[open]');
   await run(1000);assert.equal(await page.textContent('#statusWork'),'En attente de votre accord');
   await page.check('#confirmReviewed');await page.evaluate(()=>{window.held=true});await page.click('#approve');
@@ -271,6 +278,65 @@ function bridge(target){
   await prepare({effects:[],untouched:[]});
   assert.match(await text('#deploy-confirm'),/Envoi réel à l’agent/);assert.equal(await page.locator(lot+'.wx-delay').count(),0);
   await page.keyboard.press('Escape');
+
+  // WADS et droits WAPT confirment dans leur propre fenêtre : même forme, même délai, mêmes phrases.
+  await page.evaluate(()=>{
+   const told={effects:['Ce qui change.'],untouched:['Ce qui reste.']};
+   const rows=uuids=>uuids.map((uuid,i)=>({uuid,name:'DEMO'+(i+1),mac:'02:00:11:22:33:0'+i,state:'idle',config:''}));
+   const accounts=[{id:2,name:'Alice',locked:'',rights:{view:'allow'},scopes:{}}],rights=[['view','Consulter le parc']];
+   window.admin=(v,reply)=>{
+    if(v.op==='ImagingList')return reply({configs:[{id:7,name:'Socle',iso:'Demo.iso'}],total:3,waiting:0,targets:rows(v.uuids)});
+    if(v.op==='ImagingPrepare')return reply({token:'wads',mode:v.mode,count:3,config:'Socle',iso:'Demo.iso',answer:'REINSTALLER 3 TEST',targets:rows(v.uuids),expires:119,...window.extra||told});
+    if(v.op==='ImagingDiscard')return reply();
+    if(v.op==='PermissionsList')return reply({accounts,rights});
+    if(v.op==='PermissionsPreview')return reply({name:'Alice',token:'droits',diff:[{code:'view',title:'Consulter le parc',before:'allow',after:'deny'}],expires:119,...window.extra||told});
+    window.faults.push('Demande inattendue '+v.op)
+   }
+  });
+  const windows=[{name:'WADS',box:'#imaging-confirm',view:'#imaging-status',send:'#imaging-submit',op:'ImagingConfirm',title:'Demande WADS',old:/fiche\(s\) à créer/,
+   async open(){
+    await goToPage(page,'wads');await page.click('#imaging-load');await ready();
+    await page.selectOption('#imaging-config','7');await page.click('#imaging-schedule')
+   },
+   async agree(){await page.check('#imaging-check');await page.fill('#imaging-answer','REINSTALLER 3 TEST')}
+  },{name:'Droits',box:'#perm-confirm',view:'#perm-status',send:'#perm-apply',op:'PermissionsApply',title:'Modification des droits',old:/expire après trois minutes/,
+   async open(){
+    await goToPage(page,'acl');
+    if(await page.isEnabled('#perm-load')){await page.click('#perm-load');await ready();await page.selectOption('#perm-right-view','deny')}
+    await page.click('#perm-preview')
+   },
+   agree:()=>page.fill('#perm-answer','Alice')
+  }];
+  for(const w of windows){
+   const open=async(extra=null)=>{
+    await reset();await page.evaluate(extra=>{window.extra=extra},extra);await w.open();await page.waitForSelector(w.box+'[open]')
+   };
+   const count=async()=>(await calls()).filter(c=>c.op===w.op).length,left=()=>text(w.box+' .wx-delay');
+   await open();
+   assert.deepEqual(await page.locator(w.box+' .wx-fact li').allInnerTexts(),['Ce qui change.','Ce qui reste.'],w.name);
+   assert.doesNotMatch(await text(w.box),w.old);assert.equal(await left(),'Expire dans 1 min 59 s',w.name);await shot('Confirmation-'+w.name);
+   assert.ok(await page.evaluate(q=>document.getElementById(document.querySelector(q).getAttribute('aria-describedby'))?.matches('.wx-facts'),w.box),'Listes lues avec la fenêtre');
+   await w.agree();await run(118000);assert.equal(await left(),'Expire dans 1 s',w.name);
+   await run(1000);assert.ok(!await seen(w.box),w.name);assert.equal(await count(),0,w.name);
+   assert.equal(await text(w.view),'Confirmation expirée. Relancez la demande.',w.name);
+   assert.equal(await status(),'Confirmation expirée. Relancez la demande.',w.name);assert.equal(await kind(),'warn');
+   // Accord cliqué après l’échéance, puis fenêtre annulée : aucun envoi et aucun message en retard.
+   await open();await w.agree();
+   await page.evaluate(send=>{const clock=Date.now,now=clock();Date.now=()=>now+121000;document.querySelector(send).click();Date.now=clock},w.send);
+   assert.ok(!await seen(w.box),w.name);assert.equal(await count(),0,w.name);
+   await open();await page.keyboard.press('Escape');await ready();
+   await page.evaluate(()=>window.wxNotice('Message suivant.','ok'));await run(200000);
+   assert.equal(await status(),'Message suivant.',w.name);assert.equal(await count(),0,w.name);
+   // La phrase suit l’état fourni par Rust, dans la vue comme dans la barre.
+   for(const [effect,said] of [['uncertain',' à vérifier. Liaison perdue.'],['none',' non effectuée, rien n’a été envoyé. Liaison perdue.']]){
+    await open();await w.agree();await next({error:'Liaison perdue. Rien n’a été envoyé.',effect});await page.click(w.send);await ready();
+    assert.equal(await count(),1,w.name);assert.equal(await status(),w.title+said,w.name);
+    assert.ok((await text(w.view)).startsWith(w.title+said),w.name+' · '+await text(w.view))
+   }
+   // Sans texte natif, l’ancien rappel reste affiché et la durée aussi.
+   await open({});assert.match(await text(w.box),w.old,w.name);assert.equal(await page.locator(w.box+' .wx-fact').count(),0);
+   assert.equal(await left(),'Expire dans 1 min 59 s',w.name);await page.keyboard.press('Escape');await ready()
+  }
   assert.deepEqual(await page.evaluate(()=>window.faults),[]);assert.deepEqual(faults,[]);
   console.log('Confirmations · effets, délai, accord périmé, erreurs, prochaine action et durée.')
  }finally{await browser.close()}

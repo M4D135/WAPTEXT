@@ -243,6 +243,9 @@ impl<'a> Controller<'a> {
         result["reportDirectory"] = json!(true);
         result["connection"] = admin::init_info();
         result["engine"] = json!(concat!("Rust ", env!("CARGO_PKG_VERSION")));
+        // Seule la vraie fenêtre lit les messages de l’icône. Un banc d’essai ne
+        // doit pas les recevoir comme des demandes.
+        result["taskbar"] = json!(cfg!(all(windows, not(test))));
         result["page"] = json!(self.page);
         result["target"] = json!(self.initial.0);
         result["ip"] = json!(self.initial.1);
@@ -556,9 +559,15 @@ impl<'a> Controller<'a> {
         self.pending = Some(p);
         Ok(Some(result))
     }
+    /// Refus central de la lecture seule, avec la réponse complète pour la page.
+    fn guarded(&self, action: &str, v: &Value) -> Result<(), String> {
+        let unsent = effects::writes(v).then_some(effects::Effect::None);
+        self.guard(v).map_err(|e| effects::stamp(response(action, Err(e)), unsent))
+    }
     /// Contrôles communs aux demandes immédiates et aux lectures en tâche de fond.
     /// Une erreur porte la réponse complète, refus ou confirmation à afficher.
     fn admettre(&mut self, action: &str, v: &mut Value) -> Result<(), String> {
+        self.guarded(action, v)?;
         // Une écriture refusée ici n’a rien envoyé, et la page peut le dire.
         let unsent = effects::writes(v).then_some(effects::Effect::None);
         match self.review(v) {
@@ -589,8 +598,8 @@ impl<'a> Controller<'a> {
             "Mask" => return response(&action, self.mask()),
             _ => (),
         }
-        if let Err(e) = self.guard(&v) {
-            return response(&action, Err(e));
+        if let Err(reply) = self.guarded(&action, &v) {
+            return reply;
         }
         let mut recovery = None;
         if action == "Decision" {
@@ -614,9 +623,9 @@ impl<'a> Controller<'a> {
                 }
             }
             // La demande confirmée repasse par le refus central.
-            if let Err(e) = self.guard(&v) {
+            if let Err(reply) = self.guarded(&action, &v) {
                 self.cancel_plans();
-                return response(&action, Err(e));
+                return reply;
             }
         } else {
             let unsent = effects::writes(&v).then_some(effects::Effect::None);
@@ -1264,7 +1273,7 @@ mod tests {
         p.challenge = Some("GROUPE".into());
         let decision = json!({"token":p.token,"approved":true,"challenge":"AUTRE"});
         let refusal = p.decide(&decision).unwrap_err();
-        assert!(refusal.starts_with("Valeur de confirmation incorrecte"));
+        assert!(refusal.1.starts_with("Valeur de confirmation incorrecte"));
         // Une déconnexion garde les lignes enregistrées, pas celles de la session.
         ask(&mut host, json!({"action":"ApiLogout"}));
         assert_eq!(rows(&mut host), [1, 1, 1]);
@@ -1766,7 +1775,9 @@ mod tests {
         }
         crate::profile::save("https://alpha.exemple.invalid", "").unwrap();
         let mut host = Controller::new(Path::new("."), Launch::default());
-        demande(&mut host, json!({"action":"Init"}));
+        let start = demande(&mut host, json!({"action":"Init"}));
+        // Un essai n’a pas la fenêtre Windows : la page n’enverra rien pour l’icône.
+        assert_eq!(start["data"]["taskbar"], false);
         host.session = admin::Session::opened("https://alpha.exemple.invalid", "pilote");
         for op in ["SendsRead", "SendsPurge", "SendsPurgeConfirm"] {
             for (disabled, refused) in [(json!(["sendReceipts"]), true), (json!([]), false)] {

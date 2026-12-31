@@ -837,7 +837,7 @@
  }
  // Une liste vide a plusieurs causes. Chacune se dit et propose son geste.
  function vacancy(){
-  const whole={label:'Voir tout le parc',image:'fleet',run:()=>setScope(null,'',preserveOnReturn)};
+  const whole={label:'Revenir au parc complet',image:'fleet',run:()=>setScope(null,'',preserveOnReturn)};
   if(!rows.length)return window.wxVide.none();
   if(focusRows&&!focusRows.length){
    if(uuidFilter)return {title:'Aucune fiche concernée',text:'Le dernier relevé ne signale plus ce défaut d’UUID.',image:'ok',actions:[whole]};

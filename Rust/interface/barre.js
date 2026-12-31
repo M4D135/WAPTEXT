@@ -33,14 +33,14 @@
  }
  const server=field('barServer','Serveur','network',()=>$('apiOpen').click()),taken=field('barAge','Relevé','history');
  const picked=field('barChecked','Cochés','monitor',()=>show('Postes'));
- const running=el('div'),more=button('','','bar-more',()=>open(more)),waiting=el('div'),mode=el('span','tag warn','Lecture seule');
+ const running=el('div'),more=button('','','bar-more',()=>open(more)),waiting=el('div');
  const bell=button('Messages','bell','bar-item',()=>toggle(bell)),badge=el('b','bar-badge');
  running.id='barReads';running.setAttribute('role','group');running.setAttribute('aria-label','Lectures en cours');
  // La zone existe avant son texte. Un lecteur d’écran annonce alors le nouveau relevé.
  waiting.id='barStaged';waiting.setAttribute('role','status');
- more.id='barMore';more.hidden=true;mode.id='barReadOnly';mode.hidden=true;
+ more.id='barMore';more.hidden=true;
  bell.id='barBell';bell.append(badge);
- bar.append(server.n,taken.n,picked.n,running,more,waiting,mode,bell);
+ bar.append(server.n,taken.n,picked.n,running,more,waiting,bell);
  // Un bouton qui disparaît rend le focus à la barre, pas au début de la page.
  const refuge=()=>(can('messageLog')?bell:server.n).focus({preventScroll:true});
 
@@ -88,7 +88,7 @@
   if(over.length){more.hidden=false;write(over.length);over=below();write(over.length)}
   for(const n of all)n.toggleAttribute('data-over',over.includes(n))
  }
- let stale=null,readOnly=false,clock=0;
+ let stale=null,clock=0;
  function facts(){
   const data=window.wxSource?.current?.(),checked=window.wxPostes?.checked?.();
   const who=[clean(data?.server).replace(/^https?:\/\//i,'').replace(/\/+$/,''),clean(data?.user)].filter(Boolean).join(' · ');
@@ -98,8 +98,7 @@
    data?'Relevé du parc · '+(clean(data.stamp)||'heure inconnue'):'Aucun relevé du parc');
   const known=Number.isInteger(checked);
   picked.write(known?num(checked):DASH,(known?checked===1?'1 poste coché':num(checked)+' postes cochés':'Aucun relevé du parc')+' · Ouvrir Postes');
-  for(const f of [server,taken])f.n.toggleAttribute('data-stale',!!stale);
-  mode.hidden=!readOnly
+  for(const f of [server,taken])f.n.toggleAttribute('data-stale',!!stale)
  }
  const ready=el('strong','','Nouveau relevé prêt'),why=el('span'),reveal=button('Afficher','','link',()=>window.wxSource.reveal());
  reveal.setAttribute('aria-label','Afficher le nouveau relevé');
@@ -124,7 +123,8 @@
  }
  function update(){
   bar.hidden=!can('statusBar');
-  for(const n of [bell,past])n.hidden=!can('messageLog');
+  // Un seul accès à l’historique. Sans barre d’état, le pied de page le garde.
+  bell.hidden=!can('messageLog');past.hidden=bell.hidden||!bar.hidden;
   footer.toggleAttribute('data-log',can('messageLog'));
   if(!can('messageLog')){forget();close()}
   facts();reading()
@@ -247,7 +247,6 @@
   queueMicrotask(facts)
  });
  window.addEventListener('wxStale',e=>{stale={reason:clean(e.detail?.reason)};facts()});
- window.addEventListener('wxReadOnly',e=>{readOnly=e.detail===true;facts()});
  // Une session fermée emporte ses résultats. Leurs messages restent, sans action.
  window.addEventListener('wxLogout',()=>{for(const m of log)m.action=null;follow.hidden=true;if(!panel.hidden)draw()});
  // Une action devenue impossible ne garde pas l’ancien relevé en mémoire.
@@ -297,7 +296,6 @@
  #barStaged span{color:var(--ink)}
  #barStaged button{color:var(--wx-accent);text-decoration:underline;text-underline-offset:3px}
  #barStaged button span{color:inherit}
- #barReadOnly{padding-block:3px;flex:none}
  #barBell{margin-left:auto;flex:none}
  .bar-badge{min-width:17px;padding:0 5px;border-radius:9px;font-size:11px;line-height:17px;text-align:center;color:#fff;background:#4a617e}
  .bar-badge[data-kind=warn]{background:#8c4a0b}
@@ -336,7 +334,7 @@
  @media(max-width:980px){#wxBar .bar-item small{display:none}}
  @media(max-width:860px){#barBell>span{display:none}}
  @media(max-width:700px){#wxBar{padding-inline:6px;gap:2px}#barServer{max-width:27vw}#wxBar :is(button,.bar-item){padding-inline:5px}
-  #barReadOnly{order:8}#barStaged:not(:empty){flex:1 1 60%}}
+  #barStaged:not(:empty){flex:1 1 60%}}
  @media(max-width:560px){#barServer>svg,#barAge>svg{display:none}#barReads:not(:empty){min-width:112px}}
  @media screen and (prefers-reduced-motion:no-preference){.bar-read{animation:bar-in .14s .28s both}#barPanel{animation:wx-detail .16s var(--wx-ease)}@keyframes bar-in{from{opacity:0}}}
  @media(forced-colors:active){.bar-read::after{background:Highlight}.bar-badge{border:1px solid ButtonText}#barStaged:not(:empty){border:1px solid Highlight}}

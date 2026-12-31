@@ -175,6 +175,21 @@ mod tests {
             assert_eq!(voie(&v), Voie::Exclusive, "{module}");
         }
     }
+    /// Le suivi des opérations note ce qui passe par le contrôleur. Aucune lecture
+    /// en tâche de fond ne devait donc y laisser un reçu.
+    #[test]
+    fn aucune_lecture_de_fond_n_attendait_un_recu() {
+        let ecran = |op: &&str| json!({"action":"Studio","module":"Annuaire","form":{"op":op}});
+        let mut carnet = crate::studio::Studio::default().book;
+        let lectures = WAPT.iter().map(|op| json!({"action":"Api","op":op}));
+        let lectures = lectures.chain(POSTE.iter().map(|a| json!({"action":a})));
+        for v in lectures.chain([json!({"action":"RefreshAdMetrics"}), ecran(&"list")]) {
+            assert!(voie(&v) != Voie::Exclusive && carnet.begin(&v).is_none(), "{v}");
+        }
+        for v in CONFIRMATIONS.iter().map(ecran) {
+            assert!(voie(&v) == Voie::Exclusive && carnet.begin(&v).is_some(), "{v}");
+        }
+    }
     /// Une faute de frappe ici enverrait une boîte de fichiers en tâche de fond.
     #[test]
     fn chaque_commande_citee_existe() {

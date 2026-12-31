@@ -3,7 +3,7 @@
 //! les postes peut-être atteints sont donc connus et les autres restent libres.
 //! Seuls un non-envoi certain ou une relecture conforme lèvent un poste. Rien
 //! n’est renvoyé ici. Ni nom de poste, ni UUID, ni serveur, ni compte en clair.
-use super::campaign::field;
+use super::campaign::{field, holder};
 use crate::prefs::{sealed, Change, Sealed, Stored, SEALED_MAX};
 use crate::queries::{identity, Queries};
 use crate::{clock, deploy, string};
@@ -501,12 +501,7 @@ fn by_host<'a>(
 ) -> Option<Rows<'a>> {
     let mut out = Rows::new();
     for row in rows {
-        let id = identity::key(match field(row, keys) {
-            // WAPT 2.7 nomme cet UUID « host » quand la demande choisit ses colonnes.
-            Ok("") => row["host"].as_str().filter(|id| deploy::valid_uuid(id)).unwrap_or(""),
-            Ok(id) => id,
-            Err(_) => "",
-        });
+        let id = identity::key(holder(row, keys).unwrap_or(""));
         let same = package.is_none_or(|name| {
             field(row, &["package", "package_name"]).is_ok_and(|s| s.eq_ignore_ascii_case(name))
         });

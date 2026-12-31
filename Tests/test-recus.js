@@ -127,7 +127,9 @@ function bridge(){
   await page.click('#cancelConfirm');assert(await card().isVisible());
   assert(!(await asked(page)).includes('SendsPurgeConfirm'));
   await remove.click();await page.waitForSelector('#confirmDialog[open]');await page.click('#approve');await idle(page);
-  assert.deepEqual(await page.evaluate(()=>messages.at(-1)),{action:'Admin',target:await page.evaluate(()=>messages.at(-1).target),op:'SendsPurgeConfirm',token:'retrait',answer:'Retirer 1 reçu sans résultat confirmé sur 1 poste ?'});
+  // Le numéro et la cible du bandeau accompagnent toute demande de la page.
+  const {rid,target,...retrait}=await page.evaluate(()=>messages.at(-1));
+  assert.deepEqual(retrait,{action:'Admin',op:'SendsPurgeConfirm',token:'retrait',answer:'Retirer 1 reçu sans résultat confirmé sur 1 poste ?'});
   assert(await card().isHidden()&&await banner().isHidden());
 
   // Profil illisible, place prise par un autre compte, déconnexion.

@@ -203,6 +203,7 @@ const STUDIO: &[(&str, &[&str])] = &[
             "journalPrevious",
             "journalNext",
             "journalExport",
+            "cancelJournal",
         ],
     ),
     // Thème, volet, graphiques, filtres et widgets. Un profil importé ne

@@ -141,8 +141,8 @@ const suites={
    document.querySelectorAll('#machineTable tbody tr').length]);
   const expected=['Postes',true,[host(2),host(5)],'PC-LAB-000',9];
   assert.deepEqual(await kept(),expected);
-  for(const [data,extra,text] of [[{error:'Serveur injoignable.',closed:false},{},'Serveur injoignable.'],
-   [{},{ok:false,error:'Lecture refusée.'},'Lecture refusée.']]){
+  for(const [data,extra,text] of [[{error:'Serveur injoignable.',closed:false},{},'Relevé du parc non terminé. Serveur injoignable.'],
+   [{},{ok:false,error:'Lecture refusée.'},'Relevé du parc non terminé. Lecture refusée.']]){
    await t.click('#machineRefresh');
    await t.answer('hosts',data,extra);
    assert.deepEqual(await kept(),expected);
@@ -199,7 +199,7 @@ const suites={
   await go(page,'Parc');
   await t.answer('search',{},{ok:false,error:'Contrôleur fictif injoignable.'});
   assert.equal(await t.on(),'Parc');assert.equal(await t.kind(),'error');
-  assert.equal(await t.status(),'Annuaire · Contrôleur fictif injoignable.');
+  assert.equal(await t.status(),'Annuaire · Lecture de l’annuaire non terminée. Contrôleur fictif injoignable.');
   assert.equal(await page.textContent('#Annuaire .resultat'),'Trois comptes fictifs');
   // Vue affichée, le clavier retrouve le bouton utilisé.
   await go(page,'Annuaire');await t.answer('open',studio('Annuaire',directory('Trois comptes fictifs'),1));
@@ -261,7 +261,8 @@ const suites={
   assert.equal(await page.evaluate(()=>wxSource.staged().reason),'Une fenêtre attend votre réponse.');
   assert.equal(await page.evaluate(()=>wxSource.current().revision),1);
   assert.equal(await t.text('#confirmText'),'Redémarrer ce poste fictif ?');
-  await t.click('#cancelConfirm');
+  // La fenêtre se ferme, puis la page répond : deux tours de boucle.
+  await t.click('#cancelConfirm');await page.waitForFunction(()=>natif.calls.some(q=>q.action==='Decision'));
   assert.deepEqual((await t.calls('Decision')).map(q=>[q.token,q.approved]),[['jeton-fictif',false]]);
   await t.answer('Restart',{},{ok:false,error:'Action annulée.'});
   await t.apply(43);
@@ -494,7 +495,7 @@ const suites={
   // Un échec garde les dernières valeurs et permet de recommencer.
   await button('Recalculer les sondes').click();
   await t.answer('RefreshAdMetrics',{},{ok:false,error:'Contrôleur fictif injoignable.'});
-  assert.equal(await t.kind(),'error');assert.equal(await t.status(),'Contrôleur fictif injoignable.');
+  assert.equal(await t.kind(),'error');assert.equal(await t.status(),'Relevé de l’annuaire non terminé. Contrôleur fictif injoignable.');
   await button('Recalculer les sondes').click();
   assert.equal((await t.calls('RefreshAdMetrics')).length,3);
   await t.answer('RefreshAdMetrics',{supervisionBridge:probe(9),message:'Sondes fictives recalculées.'});
@@ -602,7 +603,7 @@ const suites={
   assert.equal(await t.on(),'Parc');assert(await page.isVisible('#desktopChecks'));
   // Affiché, il ne propose rien à ouvrir. Un échec rend le clavier au bouton utilisé.
   await t.answer('Fleet',{},{ok:false,error:'Accès refusé par le poste fictif.'});
-  assert.equal(await t.status(),'Accès refusé par le poste fictif.');assert(await page.isHidden('#footerAction'));
+  assert.equal(await t.status(),'Bilan des postes non terminé. Accès refusé par le poste fictif.');assert(await page.isHidden('#footerAction'));
   await page.focus('#fleetStart');await page.keyboard.press('Enter');
   await page.waitForFunction(()=>document.activeElement===document.body);
   await t.answer('Fleet',{},{ok:false,error:'Accès refusé par le poste fictif.'});

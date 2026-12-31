@@ -336,6 +336,34 @@ fn allowed(path: &str, post: bool) -> bool {
             | "/api/v3/get_iso_config"
     )
 }
+const INSTALLED: &str = "/api/v3/hosts_for_package";
+/// La même lecture, en POST. WAPT 2.7.0 répond 500 à tout GET sur ce chemin.
+/// Seule une demande déjà faite en GET peut la produire : la page n’y a pas accès.
+fn installed(path: &str) -> Option<Value> {
+    let query = path.strip_prefix(INSTALLED)?.strip_prefix('?')?;
+    let field = |key: &str| query.split('&').find_map(|p| p.strip_prefix(key));
+    let package = field("package=")?.replace("%2B", "+");
+    let limit = field("limit=")?.parse::<u32>().ok()?;
+    crate::deploy::valid_package(&package).then(|| {
+        json!({"package":[package],"limit":limit,"columns":["package","version","install_status",
+            "last_audit_status","install_date","last_audit_on","host","host_computer_name","host_computer_fqdn"]})
+    })
+}
+/// Échec d’un échange, avec le code HTTP quand le serveur a répondu.
+struct Refused {
+    code: u16,
+    text: String,
+}
+impl From<String> for Refused {
+    fn from(text: String) -> Self {
+        Self { code: 0, text }
+    }
+}
+impl From<&str> for Refused {
+    fn from(text: &str) -> Self {
+        text.to_owned().into()
+    }
+}
 fn principal(s: &str) -> String {
     s.rsplit('\\')
         .next()
@@ -370,6 +398,8 @@ pub struct Client {
     pub writable: bool,
     closed: AtomicBool,
     first: AtomicBool,
+    /// Ce serveur ne rend les installations d’un paquet qu’en POST.
+    by_post: AtomicBool,
 }
 /// Détention de la session WAPT par la console. L’abandonner ferme la session tout
 /// de suite, même si une lecture arrêtée tient encore le client.
@@ -540,6 +570,7 @@ impl Client {
             writable,
             closed: AtomicBool::new(false),
             first: AtomicBool::new(true),
+            by_post: AtomicBool::new(false),
         })
     }
     pub fn closed(&self) -> bool {
@@ -573,6 +604,21 @@ impl Client {
         if data.is_some() && !self.writable {
             return Err(VERSION.into());
         }
+        let again = if data.is_none() { installed(path) } else { None };
+        if again.is_some() && self.by_post.load(SeqCst) {
+            return self.exchange(INSTALLED, again).map_err(|e| e.text);
+        }
+        match self.exchange(path, data) {
+            Err(e) if e.code == 500 && again.is_some() => {
+                let reply = self.exchange(INSTALLED, again).map_err(|e| e.text)?;
+                // Un refus ne dit pas que cette voie convient.
+                self.by_post.store(reply["http_status"] == 200, SeqCst);
+                Ok(reply)
+            }
+            reply => reply.map_err(|e| e.text),
+        }
+    }
+    fn exchange(&self, path: &str, data: Option<Value>) -> std::result::Result<Value, Refused> {
         let phase = match path.split('?').next().unwrap_or_default() {
             "/api/v3/users_acls" if data.is_some() => "acl_write",
             "/api/v3/users_acls" => "acl_read",
@@ -584,7 +630,7 @@ impl Client {
             "/api/v1/host_data" | "/api/v3/host_tasks_status" => "host",
             "/api/v3/reporting_exec" | "/api/v3/reporting_list" => "report",
             "/api/v3/packages" => "catalog",
-            "/api/v3/hosts_for_package" => "package",
+            INSTALLED => "package",
             _ => "server",
         };
         let start = Instant::now();
@@ -616,7 +662,7 @@ impl Client {
                 Some(401),
             );
             self.closed.store(true, SeqCst);
-            return Err(access_code(code, first, self.mtls));
+            return Err(access_code(code, first, self.mtls).into());
         }
         if let Some(new) = session(response.headers()).inspect_err(|_| {
             self.closed.store(true, SeqCst);
@@ -647,7 +693,7 @@ impl Client {
                 event(phase, "refused", start.elapsed().as_millis(), Some(code));
             }
         } else if !matches!(code, 400 | 422 | 404 | 403 | 429) {
-            return Err(access_code(code, first, self.mtls));
+            return Err(Refused { code, text: access_code(code, first, self.mtls) });
         }
         Ok(json!({"http_status":code,"content":data}))
     }

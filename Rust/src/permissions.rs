@@ -5,10 +5,12 @@
 use serde_json::{json, Value};
 use std::collections::{hash_map::RandomState, HashSet};
 use std::hash::BuildHasher;
-use std::time::{Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 const ENDPOINT: &str = "/api/v3/users_acls";
 const CONFIG: &str = "/api/v3/global_config";
+/// Durée de validité d’un aperçu, affichée dans sa confirmation.
+const CONFIRM: Duration = Duration::from_secs(180);
 const RELOAD: &str =
     "Les droits ou l’identité ont changé. Rechargez les comptes et vérifiez les modifications.";
 const UNKNOWN: &str = "Enregistrement non confirmé. Rechargez les droits et contrôlez WAPT avant toute nouvelle demande.";
@@ -338,12 +340,15 @@ impl Permissions {
                 }
                 validate_admin(&self.accounts, row, &next)?;
                 let token = format!("{:x}", RandomState::new().hash_one(id));
-                let response = json!({"name":account_name(row),"token":token,"diff":diff});
+                let mut response = json!({"name":account_name(row),"token":token,"diff":diff});
+                let created = Instant::now();
+                crate::effects::rights()
+                    .join(&mut response, CONFIRM.saturating_sub(created.elapsed()));
                 self.pending = Some(Preview {
                     id,
                     token,
                     next,
-                    created: Instant::now(),
+                    created,
                 });
                 Ok(response)
             }
@@ -351,11 +356,11 @@ impl Permissions {
                 let preview = previous.ok_or("Prévisualisez d’abord les droits.")?;
                 let rows = std::mem::take(&mut self.accounts);
                 let old = rows.iter().find(|r| r["id"] == preview.id).ok_or(RELOAD)?;
-                if preview.created.elapsed().as_secs() >= 180
-                    || v["token"] != preview.token
-                    || v["answer"] != account_name(old)
-                {
-                    return Err("Confirmation incorrecte ou expirée. Rechargez les comptes.".into());
+                if preview.created.elapsed() >= CONFIRM {
+                    return Err("Confirmation expirée. Rechargez les comptes.".into());
+                }
+                if v["token"] != preview.token || v["answer"] != account_name(old) {
+                    return Err("Confirmation incorrecte. Rechargez les comptes.".into());
                 }
                 if old["acls"]["admin"] != true && preview.next["admin"] == true && !otp(old) {
                     let config = api(CONFIG, None)?;
@@ -447,6 +452,8 @@ mod tests {
         let r = preview(p, changes).unwrap();
         assert!(!r.to_string().contains(PRIVATE));
         assert_eq!(r["diff"].as_array().unwrap().len(), 1);
+        assert!(r["effects"][0].is_string() && r["untouched"][0].is_string());
+        assert!(matches!(r["expires"].as_u64(), Some(170..=180)), "{}", r["expires"]);
         json!({"op":"PermissionsApply","token":r["token"],"answer":"alice","changes":{"admin":true},"username":"intrus"})
     }
     #[test]
@@ -597,13 +604,14 @@ mod tests {
                 2 => p.pending.as_mut().unwrap().created -= std::time::Duration::from_secs(181),
                 _ => {}
             }
-            assert!(p
+            let error = p
                 .run(
                     &request,
                     if mode == 3 { "bob" } else { OWNER },
-                    |_, _| panic!()
+                    |_, _| panic!(),
                 )
-                .is_err());
+                .unwrap_err();
+            assert_eq!(error.starts_with("Confirmation expirée"), mode == 2, "{error}");
         }
     }
 }

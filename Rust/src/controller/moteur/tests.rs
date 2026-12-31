@@ -339,6 +339,31 @@ fn un_arret_vise_l_operation_exclusive_par_son_numero_ou_sans_numero() {
     assert!(arretee(&lecture) && a.engager(9).is_none() && !a.debut(Some(10)));
 }
 
+/// Une écriture retirée de la file n’a rien envoyé. La réponse le dit.
+#[test]
+fn une_ecriture_arretee_avant_son_tour_dit_que_rien_n_est_parti() {
+    let mut p = Page::ouvrir();
+    p.dire(chercher(1, "recherche"));
+    p.lentes.attendre("recherche");
+    p.dire(studio(2, "accountUnlock", 0));
+    p.dire(chercher(3, "suivante"));
+    p.attente(2);
+    p.attente(3);
+    p.dire(stop(2));
+    p.dire(stop(3));
+    for (rid, texte, effet) in [(2, ARRET_AVANT, json!("none")), (3, ARRET, Value::Null)] {
+        let r = p.reponse(rid);
+        assert_eq!((&r["ok"], &r["stopped"], &r["error"]), (&json!(false), &json!(true), &json!(texte)));
+        assert_eq!(r["effect"], effet, "{r}");
+    }
+    // Un arrêt arrivé avant sa demande donne la même réponse.
+    p.dire(stop(4));
+    p.dire(json!({"action":"Restart","target":"PC-1","rid":4}));
+    assert_eq!(p.reponse(4)["error"], ARRET_AVANT);
+    p.lentes.ouvrir("recherche");
+    assert_eq!(p.reponse(1)["ok"], true);
+}
+
 #[test]
 fn un_arret_recu_pendant_une_question_vaut_un_refus() {
     let mut p = Page::ouvrir();

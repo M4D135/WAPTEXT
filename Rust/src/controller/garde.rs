@@ -91,7 +91,8 @@ fn une_question_ouverte_ne_survit_ni_a_la_lecture_seule_ni_au_masquage() {
         let accord = redemarrer(&mut host);
         assert_eq!(dire(&mut host, demande.clone())["ok"], true, "{demande}");
         let r = dire(&mut host, accord);
-        assert_eq!(r["error"], "Aucune opération en attente.", "{demande}");
+        let perdue = "Aucune opération en attente de confirmation. Relisez l’état avant de recommencer.";
+        assert_eq!(r["error"], perdue, "{demande}");
         // Le masquage laisse reposer la question, la lecture seule non.
         let r = dire(&mut host, json!({"action":"Restart","target":"PC-ESSAI"}));
         assert_eq!(r["ok"], demande["action"] == "Mask", "{demande}");
