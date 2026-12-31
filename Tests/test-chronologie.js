@@ -5,12 +5,12 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
 const root=path.resolve(__dirname,'../Rust/interface');
 global.window={};
 require(root+'/chronologie.js');
-const {build,filter,line,text}=window.wxChronologie;
+const {build,changes:differ,filter,line,text}=window.wxChronologie;
 const NOW=new Date(2026,11,30,18,24).getTime(),MIN=60000,HOUR=60*MIN,DAY=24*HOUR;
 const freeze=v=>{if(v&&typeof v==='object'){Object.values(v).forEach(freeze);Object.freeze(v)}return v};
 const host=freeze({name:'PC-01',fqdn:'pc-01.exemple.test',uuid:'U-1',reachable:'Joignable',contact:NOW-2*HOUR,inventory:NOW-3*HOUR,version:'2.6.1.17765',os:'Windows 11',ou:'OU=Postes',user:'a.martin',ip:'10.0.0.5'});
 const run=over=>build(freeze({now:NOW,...over})),all=r=>r.days.flatMap(d=>d.rows),one=over=>{const r=all(run(over));assert.equal(r.length,1,JSON.stringify(r));return r[0]};
-const views=new Set([...fs.readFileSync(root+'/index.html','utf8').split('\nconst pages={')[1].split('\n};')[0].matchAll(/^ (\w+):\[/gm)].map(m=>m[1]).concat('tracking'));
+const views=new Set([...fs.readFileSync(root+'/index.html','utf8').split('\nconst pages={')[1].split('\n};')[0].matchAll(/^ (\w+):\[/gm)].map(m=>m[1]).concat('tracking','diagnostic'));
 
 // Une source absente, refusée ou lue restent trois réponses.
 const base=run({host,updates:{state:'denied'},packages:{rows:[]},events:{rows:'x'},journal:null});
@@ -24,6 +24,8 @@ assert.equal(run({host:{...host,contact:null}}).undated,0,'une date absente du r
 const pack=over=>one({packages:{rows:[{name:'outil-a',version:'1.0',status:'OK',audit:'WARNING',date:NOW,...over}]}});
 assert.deepEqual([pack().title,pack().detail,pack().level,pack().source,pack().go.view],['Paquet installé','outil-a 1.0 · audit WARNING','ok','Paquets WAPT','tracking']);
 assert.deepEqual([pack({status:'ERROR',audit:''}).title,pack({status:'ERROR',audit:''}).detail,pack({status:'ERROR'}).level],['Installation en erreur','outil-a 1.0','bad']);
+// Une demande encore en route n’est pas une installation. La ligne garde le nom du paquet pour ouvrir ses journaux.
+assert.deepEqual(['RUNNING','INIT','RETRY'].map(status=>pack({status}).title),Array(3).fill('Installation en cours'));assert.deepEqual([pack({status:'RUNNING'}).level,pack().pkg],['info','outil-a']);
 assert.deepEqual(['OK','ERROR'].map(status=>{const r=one({updates:{rows:[{name:'Correctif',version:'KB1',status,date:NOW}]}});return [r.title,r.detail,r.level]}),[['Correctif Windows','Correctif · KB1 · OK','ok'],['Échec d’un correctif','Correctif · KB1 · ERROR','warn']]);
 const event=(code,source,label='')=>one({events:{rows:[{at:NOW,code,source,label}]}});
 for(const [code,source,title,level] of [[41,'Microsoft-Windows-Kernel-Power','Arrêt brutal','bad'],['6008','EventLog','Arrêt brutal','bad'],[1001,'Microsoft-Windows-WER-SystemErrorReporting','Redémarrage après une erreur système','bad'],[1001,'BugCheck','Redémarrage après une erreur système','bad'],
@@ -32,6 +34,8 @@ for(const [code,source,title,level] of [[41,'Microsoft-Windows-Kernel-Power','Ar
  [1001,'Windows Error Reporting','Événement 1001','info'],[1000,'Autre service','Événement 1000','info'],[19,'','Événement 19','info'],[7036,'Service Control Manager','Événement 7036','info'],['','X','Événement sans numéro','info']]){
  const r=event(code,source);assert.deepEqual([r.title,r.level],[title,level],code+' '+source)
 }
+// Chaque ligne ouvre les journaux qui la concernent : ceux de Windows Update pour un correctif, sinon ceux des arrêts et des plantages.
+assert.deepEqual([event(41,'Kernel-Power'),event(20,'WindowsUpdateClient'),event(19,'Autre')].map(r=>[r.go.view,r.go.kind]),[['diagnostic','Fiabilite'],['diagnostic','WindowsUpdate'],['diagnostic','Fiabilite']]);
 assert.deepEqual([event(1000,'Application Error','outil.exe').detail,event(7036,'S','arrêté').detail],['outil.exe · événement 1000 · Application Error','arrêté · S']);
 
 // Un résultat inconnu ne devient jamais une réussite.
@@ -45,6 +49,15 @@ assert.deepEqual(changes(old({ip:'10.0.0.9',user:'B.Durand',ou:'OU=Stock',versio
 assert.deepEqual(changes(old({ip:'10.0.0.9'})).map(r=>[r.at,r.detail,r.go.view]),[[NOW-HOUR,'10.0.0.9 → 10.0.0.5 · constaté entre le 27/12/2026 18:24 et le 30/12/2026 17:24','Postes']]);
 for(const [previous,h] of [[old({ip:''})],[old({user:'A.MARTIN'})],[old({uuid:'u-2',ip:'x'})],[old({uuid:'',ip:'x'}),{...host,uuid:''}],[{...old({ip:'x'}),at:null}],[{at:NOW-DAY,row:null}],[old({ip:'x'}),{...host,ip:null}]])assert.deepEqual(changes(previous,h),[]);
 assert.equal(run({host,previous:old()}).sources.find(s=>s.key==='previous').state,'read');
+// La même liste dans un autre ordre n’a pas changé.
+assert.deepEqual([differ({ip:'10.0.0.5, 10.0.1.5'},{ip:'10.0.1.5,10.0.0.5'}),differ({user:'A, B'},{user:'b, a'}),differ({os:'a, b'},{os:'b, a'}).length],[[],[],1]);
+// Plusieurs relevés : chaque changement garde ses deux dates, même quand le dernier relevé n’en montre plus.
+{
+ const at=n=>NOW-n*HOUR,row=over=>({...host,contact:null,inventory:null,...over}),lines=all(run({host:row({ip:'10.0.0.7'}),read:at(0),previous:[
+  {at:at(9),row:row({ip:'10.0.0.5'}),next:row({ip:'10.0.0.6'}),read:at(6)},{at:at(6),row:row({ip:'10.0.0.6'}),next:row({ip:'10.0.0.7'}),read:at(3)}]}));
+ assert.deepEqual(lines.map(r=>[r.at,r.detail.split(' · ')[0]]),[[at(3),'10.0.0.6 → 10.0.0.7'],[at(6),'10.0.0.5 → 10.0.0.6']]);
+ assert.equal(run({host,previous:[]}).sources.find(s=>s.key==='previous').state,'missing');
+}
 assert.deepEqual(all(run({card:{Created:NOW-DAY,Changed:NOW}})).map(r=>r.title),['Fiche modifiée dans l’annuaire','Fiche créée dans l’annuaire']);
 assert.equal(run({card:{}}).undated,0);
 
@@ -66,6 +79,12 @@ const f=filter(full,{kinds:['host','package'],since:NOW-2*HOUR});
 assert.deepEqual([f.total,f.days.length,f.sources===full.sources,all(f)[0]===all(full)[0]],[1,1,true,true]);
 assert.deepEqual([filter(full,{levels:['bad']}).total,filter(full,{kinds:[]}).total,filter(full).total,filter(null).total],[1,0,4,0]);
 assert.equal(line({at:NOW,title:'Arrêt brutal',times:3,detail:'',source:'S'}),'30/12/2026 18:24 · Arrêt brutal ×3 · S');
+// Un jour sans heure ne devient pas minuit, et une source partielle le dit aussi dans le bilan.
+assert.equal(line(one({packages:{rows:[{name:'a',version:'1',status:'OK',date:M(2026,12,3),dayOnly:true}]}})),'03/12/2026 · Paquet installé · a 1 · Paquets WAPT');
+{
+ const said=text(run({events:{rows:[],note:'sept derniers jours seulement.'},updates:{note:'Serveur injoignable.'},packages:{state:'denied',note:'Droit manquant.'}})).split('\n');
+ for(const s of ['Journaux Windows : sept derniers jours seulement.','Windows Update : non lu. Serveur injoignable.','Paquets WAPT : accès refusé. Droit manquant.','Relevé WAPT : non lu.'])assert(said.includes(s),s);
+}
 assert.equal(text(full,{max:2}),['30/12/2026 16:24 · Dernier contact · Joignable · Relevé WAPT','30/12/2026 15:24 · Dernier inventaire · Relevé WAPT','2 lignes plus anciennes omises.',
  'Windows Update : non lu.','Gestes WAPTEXT : non lu.','Relevé précédent : non lu.','Active Directory : non lu.','Des dates proches ne prouvent pas une cause.'].join('\n'));
 assert.ok(text(full,{max:3}).includes('\n1 ligne plus ancienne omise.\n')&&!text(full,{max:4}).includes('omise')&&text(base).includes('Windows Update : accès refusé.'));

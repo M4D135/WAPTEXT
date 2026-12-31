@@ -31,7 +31,7 @@ pub(crate) fn features(v: &Value) -> &'static [&'static str] {
         "Admins" => &["localAdmins"],
         "Policies" => &["appliedPolicies"],
         "RefreshPolicies" => &["appliedPolicies", "policyRefresh"],
-        "Crashes" => &["timeline"],
+        "Crashes" => &["history"],
         "SeriesStates" => &["series"],
         "SeriesSessions" => &["series", "sessions"],
         "SeriesRestart" if v["service"] == services::WAPT_NAME => &["series", "restartService"],

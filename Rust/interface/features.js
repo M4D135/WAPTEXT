@@ -81,7 +81,7 @@
   ['Poste Windows','printJobs','File d’impression','[data-suite=impressions]','PrintJobs'],
   ['Poste Windows','printDrop','Supprimer une impression','#pn-impressions [data-write]','DropPrintJob'],
   ['Poste Windows','series','Même geste sur dix postes','#machineSeries','SeriesStates SeriesSessions SeriesRestart'],
-  ['Poste Windows','timeline','Chronologie du poste','','Crashes'],
+  ['Poste Windows','history','Historique d’un poste','#fcTabHistorique,#fcHistorique','Crashes'],
   ['Poste Windows','trust','Approbation du domaine','','Trust'],
   ['Poste Windows','localAdmins','Administrateurs locaux','','Admins'],
   ['Poste Windows','appliedPolicies','Stratégies appliquées','','Policies'],

@@ -134,8 +134,8 @@
  const asked=new Map();
  let last=null,shown=null,expired=false,job=null,clock=0;
  function sent(action,params={}){
-  // Une série nomme ses postes elle-même. Celui choisi en haut n’y est peut-être pas.
-  const request={...describe(action,params),target:params.targets?'':clean(params.target),rid:params.rid};
+  // Une série, l’annuaire et l’administration nomment eux-mêmes ce qu’ils visent. Le poste choisi en haut n’y est peut-être pas.
+  const request={...describe(action,params),target:params.targets||['Studio','Admin'].includes(action)?'':clean(params.target),uuids:params.uuids,rid:params.rid};
   last=null;asked.set(params.rid||action,request);
   if(locked()){expired=false;start(request)}
  }
@@ -147,7 +147,8 @@
   const key=response.rid??[...asked].find(([,r])=>r.action===action)?.[0],request=asked.get(key);
   if(!request)return;
   asked.delete(key);
-  if(request.name&&request.target&&response.effect!=='none')window.dispatchEvent(new CustomEvent('wxWritten',{detail:{...request,ok:response.ok,effect:clean(response.effect),said:clean(response.ok?response.data?.message:response.error)}}));
+  // Un envoi WAPT nomme ses postes dans sa réponse, une demande WADS dans la sienne. Une série les annonce elle-même.
+  if(request.name&&(request.target||request.uuids||request.key==='DeployConfirm')&&response.effect!=='none')window.dispatchEvent(new CustomEvent('wxWritten',{detail:{...request,ok:response.ok,effect:clean(response.effect),said:clean(response.ok?response.data?.message:response.error),data:response.data}}));
   // Une lecture en tâche de fond peut finir pendant une écriture ou sa question. Elle n’en ferme aucune.
   if(job&&(response.rid==null?job.action===action:job.rid===response.rid)){
    stop();

@@ -686,7 +686,7 @@ impl Plan {
             json!({"phase":"summary","status":"Fin du traitement des demandes WAPT","done":total,
             "total":total,"stats":format!("{sent} acceptée(s) sur {total}"),"canStop":false,"lines":[]}),
         );
-        json!({"op":self.action.op,"package":self.package,"count":total,
+        json!({"op":self.action.op,"label":self.action.label,"package":self.package,"count":total,
             "sent":sent,"failed":errors,"unknown":unknown,"skipped":skipped,"cancelled":cancelled,"rows":rows,
             "message":format!("Demandes acceptées par WAPT · {sent}/{total}. Échecs · {errors}. Sans confirmation · {unknown}. Non envoyées · {skipped}. Contrôlez les résultats sur les postes.")})
     }

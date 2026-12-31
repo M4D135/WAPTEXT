@@ -133,9 +133,9 @@
   }});
 
  // Une fiche relue sur le serveur WAPT sans rien changer aux autres vues. `done(data,refus,demande)`.
- function wapt(op,host,done,prompt){
+ function wapt(op,host,done,prompt,drop){
   if(!host?.uuid||window.wxSource.hostIndex(host)<0){notice('Choisissez une fiche WAPT unique dans Postes.','warn');return false}
-  return send('Api',{op,arg:host.uuid},{direct:true,prompt,reply(r,asked){
+  return send('Api',{op,arg:host.uuid},{direct:true,prompt,drop,reply(r,asked){
    const data=r.data||{},why=r.ok?text(data.error):text(r.error)||'Lecture WAPT impossible.';
    if(r.closed===true||data.closed===true){window.wxSource.expire();notice(why||'Session WAPT fermée.','error');return}
    done(why?null:data,why,asked)

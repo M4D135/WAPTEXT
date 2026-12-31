@@ -185,6 +185,12 @@
  }
  target.addEventListener('input',refresh);
  window.addEventListener('wxCredentialsChanged',()=>{previous=null;refresh()});
+ // Ouvre l’onglet et lance un contrôle de la liste sur le poste choisi.
+ window.wxDiagnostic=Object.freeze({open(kind){
+  const b=grid.querySelector('[data-kind="'+kind+'"]');
+  if(!b||locked()||window.wxFeatures?.can('Toolbox')===false)return false;
+  show('Toolbox');$('at-diagnostic-tab').click();b.click();return true
+ }});
  const toolbox=document.getElementById('Toolbox');
  if(toolbox)new MutationObserver(refresh).observe(toolbox,{attributes:true,attributeFilter:['hidden']});
  refresh();
