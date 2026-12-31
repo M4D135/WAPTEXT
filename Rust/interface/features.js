@@ -32,6 +32,7 @@
   ['Interface','quick','Recherche rapide et Ctrl + K','#finder'],
   ['Interface','recent','Vues récentes et retour','#navBack'],
   ['Interface','theme','Choix du thème','#wxTheme'],
+  ['Interface','comfort','Confort de lecture, densité, taille et contraste','#wxComfort'],
   ['Interface','hints','Aide des écrans','#toggleHint,#subtitle'],
   ['Interface','statusBar','Barre d’état','#wxBar'],
   ['Interface','messageLog','Cloche et historique des messages','#barBell,#barPanel,#footerLog'],

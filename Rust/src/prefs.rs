@@ -616,7 +616,12 @@ fn style(current: &Value, patch: &Value) -> Data {
     }
     Ok(out)
 }
-fn appearance() -> Value {
+/// Taille du texte en pour cent, si elle fait partie des choix proposés.
+#[cfg(any(windows, test))]
+pub(crate) fn text_size(value: &Value) -> Option<u64> {
+    value.as_u64().filter(|_| tables::comfort("text", value))
+}
+pub(crate) fn appearance() -> Value {
     let default = crate::master::appearance();
     if crate::master::writable() {
         return default;
@@ -629,12 +634,19 @@ fn appearance() -> Value {
         .unwrap_or(default)
 }
 /// Une version antérieure refuse toute option inconnue. Au repos, la lecture
-/// seule et le masquage ne s’écrivent donc pas, sauf pour contredire le modèle.
+/// seule, le masquage et le confort de lecture ne s’écrivent donc pas, sauf pour
+/// contredire le modèle.
 pub(crate) fn settle(model: &Value, style: &mut Value) {
     let Some(map) = style.as_object_mut() else {
         return;
     };
-    for (key, rest) in [("readOnly", json!(false)), ("mask", json!(0))] {
+    for (key, rest) in [
+        ("readOnly", json!(false)),
+        ("mask", json!(0)),
+        ("density", json!("comfort")),
+        ("text", json!(100)),
+        ("contrast", json!("normal")),
+    ] {
         if map.get(key) == Some(&rest) && model.get(key).is_none_or(|v| *v == rest) {
             map.remove(key);
         }
@@ -725,7 +737,13 @@ fn lecture_seule_et_delai_ont_des_valeurs_fermees() {
         settle(&model, &mut value);
         assert_eq!(value, kept, "{model}");
     }
-    let active = json!({"theme":"light","pane":"none","readOnly":true,"mask":5});
+    let mut comfort = json!({"pane":"none","density":"comfort","text":100,"contrast":"normal"});
+    let origin = comfort.clone();
+    settle(&json!({"density":"dense","text":130,"contrast":"high"}), &mut comfort);
+    assert_eq!(comfort, origin);
+    settle(&json!({"text":100}), &mut comfort);
+    assert_eq!(comfort, json!({"pane":"none"}));
+    let active = json!({"theme":"light","pane":"none","readOnly":true,"mask":5,"density":"dense","text":115,"contrast":"high"});
     let mut value = active.clone();
     settle(&Value::Null, &mut value);
     assert_eq!(value, active);

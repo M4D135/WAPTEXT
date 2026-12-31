@@ -534,6 +534,7 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
 #Terrain .geo-list .ws-scroll{max-height:56vh}
 #Terrain .geo-list :is(td,th){padding:6px;min-width:0;text-align:center;font-variant-numeric:tabular-nums}
 #Terrain .geo-list :is(td,th):first-child{min-width:122px;text-align:left}
+#Terrain .geo-list td button{white-space:nowrap}
 #Terrain .geo-list button[data-op=site]{text-align:left;white-space:normal;overflow-wrap:anywhere}
 #Terrain .geo-list .geo-current td{background:var(--wx-soft)}
 #Terrain .geo-list .geo-current td:first-child{box-shadow:inset 3px 0 var(--wx-accent)}
@@ -655,7 +656,7 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
 #hoursDesk .hrsTime .link{margin-left:auto}
 #hoursDesk .hrsDays{display:grid;grid-template-columns:repeat(7,1fr);gap:5px}
 #hoursDesk .hrsDays button{padding:7px 0;min-height:32px;box-shadow:none}
-#hoursDesk .hrsDays [aria-pressed=true]{background:var(--wx-accent,var(--blue));color:#fff;border-color:transparent}
+#hoursDesk .hrsDays [aria-pressed=true]{background:var(--wx-accent,var(--blue));color:var(--surface);border-color:transparent}
 #hoursDesk .hrsDays [aria-pressed=false]{background:var(--surface);border:1px solid var(--line);color:var(--secondary)}
 #hrsChart{display:grid;gap:6px}
 #hrsChart>div{display:grid;grid-template-columns:34px 1fr;gap:7px;line-height:1.1;font-size:12px;color:var(--secondary);align-items:center}
@@ -1475,7 +1476,7 @@ const displayState=(()=>{
  let saved={},writing=null,queued=null;
  const render=detail=>window.dispatchEvent(new CustomEvent('wxPrefs',{detail}));
  function restore(style){
-  saved={theme:'system',pane:'none',charts:null,disabled:[],mask:0,...style};
+  saved={theme:'system',density:'comfort',text:100,contrast:'normal',pane:'none',charts:null,disabled:[],mask:0,...style};
   render(saved)
  }
  function submit(style){

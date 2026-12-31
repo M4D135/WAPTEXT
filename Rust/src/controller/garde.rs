@@ -133,11 +133,14 @@ fn un_enregistrement_refuse_ne_bloque_ni_la_protection_ni_l_urgence() {
 #[test]
 fn les_deux_cases_valent_dans_rust_sans_lever_une_protection_active() {
     let mut host = fenetre();
-    host.disabled = json!(["readOnly", "mask"]);
+    host.disabled = json!(["readOnly", "mask", "comfort"]);
     for v in [
         json!({"action":"ReadOnly","on":true}),
         json!({"action":"Mask"}),
         json!({"action":"SaveStyle","style":{"mask":10}}),
+        json!({"action":"SaveStyle","style":{"theme":"dark","density":"dense"}}),
+        json!({"action":"SaveStyle","style":{"text":130}}),
+        json!({"action":"SaveStyle","style":{"contrast":"high"}}),
     ] {
         assert_eq!(dire(&mut host, v.clone())["error"], COUPEE, "{v}");
     }

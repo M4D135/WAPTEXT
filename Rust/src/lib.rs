@@ -56,6 +56,8 @@ mod waves;
 #[cfg(windows)]
 mod window;
 mod workshop;
+#[cfg(any(windows, test))]
+mod zoom;
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashMap};
 
