@@ -536,14 +536,14 @@ const suites={
   await page.evaluate(n=>wxSource.open(wxSource.current().hosts[n]),0);
   // Diagnostic. Le compte rendu se dessine dans Outils, même vue masquée.
   await page.evaluate(()=>show('Toolbox'));
-  await page.locator('[data-kind]').first().click();
+  await page.locator('#Toolbox [data-kind]').first().click();
   assert.deepEqual((await t.reads()).map(r=>[r.action,r.lane,r.page]),[['Diagnostic','poste','Toolbox']]);
   await go(page,'Postes');
   await t.answer('Diagnostic',{text:'Compte rendu fictif'});
   assert.equal(await t.on(),'Postes');assert.equal(await t.status(),'Diagnostic · '+fqdn(1)+' · Compte rendu disponible.');
   await t.click('#footerAction');assert.equal(await t.on(),'Toolbox');
   assert.match(await t.text('#Toolbox'),/Compte rendu fictif/);
-  await page.locator('[data-kind]').nth(1).click();
+  await page.locator('#Toolbox [data-kind]').nth(1).click();
   await t.answer('Diagnostic',{},{ok:false,error:'Poste fictif éteint.'});
   assert.match(await t.text('#Toolbox'),/Compte rendu fictif/);
   assert.match(await t.text('#Toolbox'),/Poste fictif éteint\. Le compte rendu précédent reste affiché\./);

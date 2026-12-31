@@ -2614,15 +2614,19 @@ const commandView=(()=>{
   return s.name&&/[\s,(]$/.test(text)?{...s,at:text.length,part:''}:null
  }
  // Rang des champs, des motifs et des choix fermés, lu dans la syntaxe affichée par l’aide.
+ // Une commande à plusieurs formes suit la première qui attend un mot connu.
  function expected(usage,args){
-  const words=usage.replace(/^\S+\s*/,'').split(' | ').at(-1).split(/\s+/),n=args.length;
-  const start=words.findIndex((w,i)=>w==='[champ'||w==='champ'&&/^motif/.test(words[i+1]||''));
-  if(start>=0&&n>=start)return (n-start)%2?{value:args[n-1]}:{fields:true};
-  const w=(words[n]||'').replace(/^\[|\]$/g,'');
-  if(w==='champ')return {fields:true};
-  if(w==='commande')return {list:commands.map(c=>c.name)};
-  if(w==='écran')return {list:Object.keys(pages)};
-  return {list:/^\w+(\|\w+)+$/.test(w)?w.split('|'):[]}
+  const n=args.length;
+  for(const form of usage.replace(/^\S+\s*/,'').split(' | ')){
+   const words=form.split(/\s+/),start=words.findIndex((w,i)=>w==='[champ'||w==='champ'&&/^motif/.test(words[i+1]||''));
+   if(start>=0&&n>=start)return (n-start)%2?{value:args[n-1]}:{fields:true};
+   const w=(words[n]||'').replace(/^\[|\]$/g,'');
+   if(w==='champ')return {fields:true};
+   if(w==='commande')return {list:commands.map(c=>c.name)};
+   if(w==='écran')return {list:Object.keys(pages)};
+   if(/^\w+(\|\w+)+$/.test(w))return {list:w.split('|')}
+  }
+  return {list:[]}
  }
  // Valeurs du relevé affiché, les plus fréquentes d’abord. Ni nom, ni adresse, ni personne.
  function frequent(name){

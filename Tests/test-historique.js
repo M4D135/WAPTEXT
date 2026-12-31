@@ -142,7 +142,9 @@ const fqdn=n=>'pc-lab-'+String(n).padStart(4,'0')+'.wxdemo.local',uuid=n=>'00000
  const prefs=off=>page.evaluate(off=>dispatchEvent(new CustomEvent('wxPrefs',{detail:{disabled:off}})),off).then(settle);
  assert.equal(await offered(),'Chronologie du poste');
  await prefs(['packages','tracking']);assert.equal(await chip('packages').evaluate(n=>n.tagName),'SPAN');assert.equal(await page.getByRole('button',{name:/File et journaux du paquet/}).count(),0);
- await prefs(['history']);assert.equal(await offered(),null);assert(await page.isHidden('#fcTabHistorique'));assert.equal(await page.evaluate(()=>send('Crashes',{})),false);
+ await prefs(['history']);assert.equal(await offered(),null);assert(await page.isHidden('#fcTabHistorique'));
+ // « Plantages », dans la Boîte à outils, lit les mêmes journaux. La lecture se refuse quand les deux sont coupés.
+ for(const other of ['crashes','Toolbox']){await prefs(['history',other]);assert.equal(await page.evaluate(()=>send('Crashes',{})),false,other)}
  await prefs([]);await open(1);await settle();
  await page.evaluate(()=>dispatchEvent(new Event('wxClear')));await settle();assert.equal(await page.locator('.hs-line:visible').count(),0,'Rien du poste ne reste après la déconnexion');
  await t.end();
