@@ -180,8 +180,9 @@ const suites={
    assert.match(await texte(t),/^Reprendre : Réglages et transferts Vue du .* à la même hauteur de page$/);
    await presser(t,'Reprendre');assert.equal(await t.on(),'Reglages');
    if(bouge)await page.keyboard.press('Shift');
+   const avant=await page.evaluate(()=>$('main').scrollTop);assert.ok(avant<300);
    await t.answer('Studio',{module:'Reglages',revision:0,html:'<p>Réglage fictif</p>'.repeat(120)});
-   await page.waitForTimeout(150);assert.equal(await page.evaluate(()=>$('main').scrollTop),bouge?0:300);
+   await page.waitForTimeout(150);assert.equal(await page.evaluate(()=>$('main').scrollTop),bouge?avant:300);
    await t.end()
   }
  },
