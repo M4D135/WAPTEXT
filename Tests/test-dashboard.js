@@ -34,6 +34,8 @@ const {chromium}=require('playwright');
     user:i%5===0?'École':'Support',model:i%7===0?'Portable':'Bureau',os:'Windows 11'
    }))
   });
+  // Vues de Postes coupées : le Tableau de bord garde ses propres filtres.
+  window.wxVues=undefined;
   window.wxSource={...window.wxSource,
    hosts(done,fresh){
     const sample=fixture();calls.push(['hosts',fresh]);
@@ -204,6 +206,10 @@ const {chromium}=require('playwright');
   assert.deepEqual(await page.evaluate(()=>imports.at(-1)),[{nom:'Erreurs du AA',recherche:'statut:erreur site:AA'},{nom:'Anciens',recherche:'contact:>60j'}]);
   assert.match(await page.locator('#status').innerText(),/^Vos 2 filtres enregistrés sont maintenant des vues de Postes\.$/);
   assert.equal(await db.locator('.db-view').innerText(),'Anomalies','Le filtre qui ne s’écrit pas reste ici');
+  // Rien de nouveau à reprendre : pas de message à chaque lancement.
+  await page.evaluate(()=>{const n=imports.length;window.wxVues.importer=l=>{imports.push(l);return 0};document.getElementById('status').textContent='Prêt.';emit('wxViews',anciens);return n});
+  await page.waitForFunction(()=>document.querySelectorAll('.db-view').length===1);
+  assert.equal(await page.locator('#status').innerText(),'Prêt.');
   await page.evaluate(()=>{delete window.wxVues});
   assert.equal(await page.evaluate(()=>wxDashboard.saved().some(e=>'hosts' in e)),false);
   await page.evaluate(()=>emit('wxClear'));assert(await db.locator('.db-grid').isHidden());

@@ -149,6 +149,11 @@ const scenarios={
   assert.equal(await take([{nom:'Repris',recherche:'statut:erreur'}],true),1);const n=(await views(t)).length;
   assert.deepEqual((await views(t)).at(-1),{adopt:[{name:'Repris',query:'statut:erreur'}]});
   assert.equal(await take([{nom:'Repris',recherche:'statut:erreur'}],true),0);assert.equal((await views(t)).length,n,'Déjà repris : rien à envoyer');
+  // Supprimée, une vue reprise ne revient pas au lancement suivant. Demandée à la main, elle revient.
+  await page.evaluate(()=>new Promise(done=>send('SaveViews',{postes:{remove:'Repris'}},{direct:true,quiet:true,reply:done})));
+  await page.evaluate(()=>wxVues.init(structuredClone(natif.hostViews)));assert.equal(await chip(page,'perso:Repris').count(),0);
+  assert.equal(await take([{nom:'Repris',recherche:'statut:erreur'}],true),0);assert.equal(await chip(page,'perso:Repris').count(),0);
+  assert.equal(await take([{nom:'Repris',recherche:'statut:erreur'}]),1);
   assert.equal(await take([{nom:'Zone nord',recherche:'site:AD'}]),'Une vue de Postes s’appelle déjà « Zone nord ».');assert.equal(await take([]),false);
   assert.equal(await chip(page,'perso:Repris').count(),1);await t.end();
   const off=await start(browser,{hosts:hosts.slice(0,80),page:'Postes',style:{disabled:['hostViews']},init:{hostViews:{list,last:'perso:Zone nord'}}}),p=off.page;

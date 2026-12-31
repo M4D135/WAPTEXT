@@ -49,7 +49,11 @@ function mock(){
    if(action==='SaveViews'){
     if(window.failNext.views){window.failNext.views=false;return emit(false,'Support en lecture seule.')}
     // Un filtre du Tableau de bord s’enregistre comme une vue de Postes.
-    if(v.postes){window.saved.hostViews={list:(v.postes.put||[]).map(x=>({...x})),last:''};return emit(true,{hostViews:window.saved.hostViews,message:'Vues enregistrées dans WAPTEXT-Master.json.'})}
+    if(v.postes){
+     const kept=window.saved.hostViews||{list:[],last:'',taken:[]},news=v.postes.adopt||v.postes.put||[];
+     window.saved.hostViews={list:[...kept.list,...news],last:'',taken:[...kept.taken,...v.postes.adopt||[]]};
+     return emit(true,{hostViews:window.saved.hostViews,message:'Vue enregistrée dans votre profil Windows.'})
+    }
     window.saved.views=(v.views||[]).map(x=>({...x,title:x.scope==='error'?'En erreur':'Tous',query:'',site:''}));
     return emit(true,{views:window.saved.views,message:'Filtres enregistrés dans WAPTEXT-Master.json.'});
    }
@@ -148,7 +152,7 @@ function mock(){
   await page.waitForFunction(()=>document.querySelector('#dashboard .db-create small[role="status"]')?.textContent.toLowerCase().includes('lecture seule'));
   assert.equal(await page.evaluate(()=>wxVues.list().some(v=>v.name==='Temporaire')),false);
   await page.locator('#dashboard .db-create').getByRole('button',{name:'Enregistrer',exact:true}).click();
-  await page.waitForFunction(()=>wxVues.list().some(v=>v.name==='Temporaire'));console.log(await page.evaluate(()=>JSON.stringify(wxVues.list())));
+  await page.waitForFunction(()=>wxVues.list().some(v=>v.name==='Temporaire'));
   assert.equal(await page.locator('#dashboard .db-view').count(),0);
 
   // 3. Widgets portables : refus avec conservation de la largeur, puis acceptation.
@@ -181,7 +185,10 @@ function mock(){
   await page.locator('#Pack [data-op=applyPortable]').click();await ready();
   await page.waitForFunction(()=>document.documentElement.dataset.theme==='dark');
   assert.equal(await page.locator('#pa-charts').getAttribute('aria-pressed'),'true');
-  assert.deepEqual(await page.evaluate(()=>window.wxDashboard.saved().map(v=>v.title)),['Hors ligne']);
+  // Le filtre reçu devient une vue de Postes : un seul endroit où le retrouver.
+  await page.waitForFunction(()=>wxVues.list().some(v=>v.name==='Hors ligne'));
+  assert.deepEqual(await page.evaluate(()=>window.calls.filter(c=>c.action==='SaveViews').at(-1).postes),{adopt:[{name:'Hors ligne',query:'connexion:"hors ligne"'}]});
+  assert.deepEqual(await page.evaluate(()=>window.wxDashboard.saved()),[]);
   assert.equal(await widget.getAttribute('data-size'),'wide');
 
   // 5. Réglages peut aussi vider les widgets et les filtres sans réécriture en retour.
@@ -191,7 +198,7 @@ function mock(){
   assert.equal(await page.locator('#pa-charts').getAttribute('aria-pressed'),'false');
   assert.deepEqual(await page.evaluate(()=>window.wxDashboard.saved()),[]);
   assert.equal(await page.locator('#pinGrid .card').count(),0);
-  assert.equal(await writes(),before);
+  assert.equal(await writes(),before+1,'Seule la reprise du filtre a écrit');
 
   // 6. Un fichier refusé est signalé dès l’ouverture. L’alerte reste après la détection.
   await page.addInitScript(()=>{window.refused='Configuration refusée (portable · WAPTEXT-Master.json). <img src=x>'});

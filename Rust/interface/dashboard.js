@@ -481,10 +481,13 @@
   if(!title||saved.some(v=>lower(v.title)===lower(title))){
    saveError.textContent=title?'Ce nom est déjà utilisé.':'Donnez un nom au filtre.';newTitle.focus();return
   }
-  if(window.wxVues?.importer){
+  if(window.wxVues?.importer&&window.wxFeatures?.can('hostViews')!==false){
    const view=asView({title,...currentCriteria()});
    if(view.recherche===null){saveError.textContent='Cette sélection ne s’écrit pas comme une recherche de Postes.';return}
-   Promise.resolve(window.wxVues.importer([view])).then(ok=>{if(ok!==false){closeSave();note('Vue « '+title+' » ajoutée dans Postes.','ok')}},e=>{saveError.textContent=e.message});return
+   Promise.resolve(window.wxVues.importer([view])).then(added=>{
+    if(added===false){saveError.textContent='Une opération est en cours. Réessayez quand elle est terminée.';return}
+    closeSave();note(added?'Vue « '+title+' » ajoutée dans Postes.':'Postes contient déjà la vue « '+title+' ».','ok')
+   },e=>{saveError.textContent=e.message});return
   }
   if(saved.length>=20){saveError.textContent='Limite de 20 filtres. Retirez un filtre pour en ajouter un autre.';return}
   persist([...saved,criteria({title,...currentCriteria()})])
