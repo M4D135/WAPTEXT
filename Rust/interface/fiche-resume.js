@@ -86,8 +86,9 @@
  function paint(){
   const data=window.wxFiche.data(),{host}=data;
   if(!host){
-   const {load,absent}=window.wxVide;
-   findings.replaceChildren(box('card',wxSource.current()?window.wxVide({title:pc()?'Aucune fiche unique pour ce nom':'Aucun poste choisi',text:pc()?$('hostStatus').textContent:'Choisissez un poste en haut de la fenêtre ou dans Postes.',image:'monitor',actions:[{label:'Ouvrir Postes',image:'monitor',main:true,view:'Postes',run:()=>show('Postes')}]}):
+   const {load,absent}=window.wxVide,found=wxSource.current()&&pc()?wxSource.findHost():[];
+   const several=found.length>1,go=()=>{if(!several||!window.wxPostes.focus(found,'À départager · '+pc()))show('Postes')};
+   findings.replaceChildren(box('card',wxSource.current()?window.wxVide({title:pc()?'Aucune fiche unique pour ce nom':'Aucun poste choisi',text:pc()?$('hostStatus').textContent:'Choisissez un poste en haut de la fenêtre ou dans Postes.',image:'monitor',actions:[{label:several?'Voir ces '+number(found.length)+' fiches':'Ouvrir Postes',image:'monitor',main:true,view:'Postes',run:go}]}):
     absent('Chargez le parc pour ouvrir la fiche d’un poste.',load())));
    identity.replaceChildren();links.replaceChildren();compared.hidden=true;$('fcIdentity').hidden=true;return
   }

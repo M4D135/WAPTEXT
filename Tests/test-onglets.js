@@ -76,6 +76,11 @@ const suites={
   assert.deepEqual(seen,[[twin,'5 sur 12'],[twin,'6 sur 12'],['PC-LAB-0007','7 sur 12'],[twin,'6 sur 12'],[twin,'5 sur 12'],['PC-LAB-0004','4 sur 12']]);
   await page.keyboard.press('Alt+ArrowDown');assert.match(await t.text('#hostStatus'),/Plusieurs fiches portent ce nom\. Départagez-les dans Postes\./);
   assert(await page.isDisabled('#fcTicket'));assert.match(await page.getAttribute('#fcTicket','data-why'),/Plusieurs fiches portent ce nom/);
+  // Le résumé le dit en grand, l’en-tête ne le répète pas. Le bouton montre ces deux fiches, sans rien cocher.
+  assert(await page.isHidden('#hostStatus'));assert.match(await t.text('#fcFindings'),/Départagez-les dans Postes\. Voir ces 2 fiches$/);
+  await t.open(null,'Paquets');assert(await page.isVisible('#hostStatus'));await t.open(null,'Résumé');
+  await t.click('#fcFindings button');assert.equal(await t.on(),'Postes');assert.equal(await page.locator('#machineTable tr.cx-host').count(),2);assert.equal(await t.selected(),0);
+  await go(page,'Accueil');
   // Un nom hors du parc n’est pas « le premier poste ».
   await page.fill('#target','srv-inconnu.wxdemo.local');
   assert.deepEqual([await page.isDisabled('#hostPrev'),await page.getAttribute('#hostPrev','data-why')],[true,'Ce poste n’est pas dans la liste.']);
@@ -187,6 +192,9 @@ const suites={
   const names=()=>page.locator('#pkgRows strong').allInnerTexts();assert.deepEqual(await names(),['Correctif de sécurité','Correctif cumulatif']);
   await t.click('#fcListRead');await t.answer('updates',{uuid:uuid(3),packages:[{name:'Correctif cumulatif',version:'KB5000001',status:'Installée'},{name:'Correctif de sécurité',version:'KB5000002',status:'Installée'},{name:'Pilote',version:'',status:'?'}]});
   assert.equal(await page.inputValue('#hostSearch'),'correctif');assert.deepEqual(await names(),['Correctif de sécurité','Correctif cumulatif']);
+  // Grisé le temps de lire, « Relire » reprend ensuite le clavier, même après un refus.
+  await page.locator('#fcListRead').focus();await page.keyboard.press('Enter');await t.waiting('updates');await page.waitForFunction(()=>document.activeElement===document.body);
+  await t.answer('updates',{},{ok:false,error:'Serveur fictif arrêté.'});assert.equal(await t.focused(),'fcListRead');
   // Un relevé automatique attend, et chaque nouvelle lecture change ce qu’il doit laisser à l’écran.
   const kept=()=>page.evaluate(()=>{const e=new CustomEvent('wxAutoRefresh',{cancelable:true,detail:{ready:true}});dispatchEvent(e);return [e.defaultPrevented,e.detail.reason,e.detail.mark]});
   const first=await kept();assert.deepEqual(first.slice(0,2),[true,'Des lectures de ce poste sont affichées.']);
@@ -315,12 +323,14 @@ const suites={
   assert.match(await note(),/Service WAPT · lu le .*\nÉtat · Arrêté\nDémarrage · Automatique$/);assert.doesNotMatch(await note(),/Program Files/);
   await t.click('#tkReadCard');await t.answer('DirectoryCard',{Name:'PC-LAB-0003',DNS:'pc-lab-0003.wxdemo.local',DN:'CN=PC-LAB-0003,OU=Est,DC=wxdemo,DC=local',Enabled:true,OS:'Windows 11',Changed:'',Groups:['GG-Fictif']});
   assert.match(await note(),/Annuaire · lu le .*\nCompte ordinateur · actif\nSystème · Windows 11\nModifié · –\nPar rapport à WAPT · nom identique, unité identique, système identique/);assert.doesNotMatch(await note(),/OU=|GG-Fictif/);
-  assert.equal(await t.text('#tkSaid'),'Active Directory lu.');
+  assert.match(await t.text('.tk-reads'),/^Annuaire · lu à \d\d:\d\d Relire/);
   // Un refus se lit dans la fenêtre, et la lecture précédente reste avec son heure.
-  await t.click('#tkReadCard');await t.answer('DirectoryCard',{},{ok:false,error:'Accès refusé par l’annuaire fictif.'});
-  assert.equal(await t.text('#tkSaid'),'Accès refusé par l’annuaire fictif.');assert(!await page.isDisabled('#tkReadCard'));
-  await t.click('#tkReadService');await t.answer('Service',{},{ok:false,error:'Service fictif injoignable.'});
-  assert.match(await t.text('.tk-reads'),/Service WAPT · Service fictif injoignable\. · lu à \d\d:\d\d/);assert(!await page.isDisabled('#tkReadService'));assert.match(await note(),/État · Arrêté/);
+  // Le bouton est grisé le temps de lire. Il reprend ensuite le clavier.
+  for(const [button,name,error,want] of [['tkReadCard','DirectoryCard','Accès refusé par l’annuaire fictif.',/Annuaire · lu à \d\d:\d\d · Accès refusé par l’annuaire fictif\. Relire/],['tkReadService','Service','Service fictif injoignable.',/Service WAPT · lu à \d\d:\d\d · Service fictif injoignable\. Relire/]]){
+   await page.locator('#'+button).focus();await page.keyboard.press('Enter');await t.waiting(name);await page.waitForFunction(()=>document.activeElement===document.body);
+   await t.answer(name,{},{ok:false,error});assert.match(await t.text('.tk-reads'),want);assert(!await page.isDisabled('#'+button));assert.equal(await t.focused(),button)
+  }
+  assert.match(await note(),/État · Arrêté/);
   // Chaque case ajoute sa seule donnée.
   for(const [key,rule] of Object.entries({ip:/Adresse IP · 192\.0\.2\.3/,uuid:/UUID · 00000000-0000-4000-8000-000000000003/,user:/Utilisateur · LABO\\demo3/,ou:/Unité · OU=Est,DC=wxdemo,DC=local/,name:/Poste · pc-lab-0003\.wxdemo\.local/})){
    assert.doesNotMatch(await note(),rule);await page.check('#tkWith-'+key);assert.match(await note(),rule);
@@ -339,7 +349,7 @@ const suites={
   assert.match(await t.text('.tk-reads'),/Service WAPT · lecture en cours…/);assert(await page.isDisabled('#tkReadService'));
   await t.answer('Service',{state:'Démarré',mode:'Manuel'});assert.match(await note(),/État · Démarré\nDémarrage · Manuel$/);assert(!await page.isDisabled('#tkReadService'));
   // Une réponse arrivée fenêtre fermée ne laisse pas le bouton bloqué.
-  await t.click('#tkReadService');await t.click('#tkClose');await t.answer('Service',{state:'Démarré',mode:'Manuel'});await t.click('#fcTicket');
+  await t.click('#tkReadService');await t.click('#tkClose');await t.answer('Service',{state:'Démarré',mode:'Manuel'});assert.match(await t.status(),/Résultat écarté\.$/);await t.click('#fcTicket');
   assert(!await page.isDisabled('#tkReadService'));assert.match(await note(),/Service WAPT · non lu/);
   await t.click('#tkClose');
   await page.evaluate(()=>dispatchEvent(new CustomEvent('wxPrefs',{detail:{disabled:['ticket']}})));

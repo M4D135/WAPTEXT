@@ -67,7 +67,7 @@
    // Matériel est une vue à part : son affichage suit la navigation.
    t.panel.setAttribute('role','tabpanel');if(t.key!=='Materiel')t.panel.hidden=t.panel!==current.panel
   }
-  current.panel.setAttribute('aria-labelledby',current.button.id);
+  current.panel.setAttribute('aria-labelledby',current.button.id);hush();
   if(LISTS[mode])drawList();else $('hostApps').hidden=true;
   if(mode==='Historique'&&shown)window.wxHistorique.dessiner(historique,host);
   // Le suivi interroge l’agent tant qu’il est affiché, jamais derrière un autre onglet.
@@ -154,12 +154,14 @@
   return !host||!w?host:{...host,status:w.host_status||host.status,audit:w.audit_status||host.audit,version:w.wapt_version||host.version,
    reachable:w.reachable??host.reachable,contact:w.last_seen_on||host.contact,inventory:read.at||host.inventory}
  }
+ // Sans fiche, le résumé dit la même chose en grand. L’en-tête ne la répète pas.
+ const hush=()=>{$('hostStatus').hidden=!$('hostStatus').textContent||!host&&mode==='Resume'&&page==='Accueil'};
  function status(){
   const found=wxSource.findHost(),snapshot=wxSource.current();
   const twins=found.length>1&&found.every(h=>(dns(h.fqdn)||dns(h.name))===dns(pc()));
   const why=host?wxUuid.audit(snapshot).reasons.has(host)?DOUBT:'':!snapshot?'Chargez les données du serveur WAPT pour ouvrir la fiche.':!pc()?'Sélectionnez un poste.':
    twins?'Plusieurs fiches portent ce nom. Départagez-les dans Postes.':found.length?'Plusieurs fiches correspondent au nom. Sélectionnez le nom DNS exact.':'Ce nom est absent du parc visible.';
-  $('hostStatus').textContent=why;$('hostStatus').hidden=!why;
+  $('hostStatus').textContent=why;hush();
   $('hostAct').disabled=!pc();$('fcTicket').disabled=!host;$('hostAct').dataset.why=$('fcTicket').dataset.why=why
  }
  // Un poste absent de WAPT garde les gestes qui n’ont besoin que de son nom.
@@ -233,19 +235,21 @@
   if(!wxSource.current()){wxSource.hosts(()=>{if(mode===kind)load()});return}
   if(why){notice(why,'warn');return}
   if(locked()||lists[kind]?.pending)return;
-  const token=generation,list=lists[kind]={...lists[kind],pending:true};
+  const token=generation,list=lists[kind]={...lists[kind],pending:true},read=$('fcListRead'),held=document.activeElement===read;
   // Un poste ou un relevé remplacé entre-temps ne reçoit pas cette réponse.
   const mine=()=>token===generation&&lists[kind]===list;
-  const sent=readList(kind,host,(got,error,{kind:end,read})=>{
+  const sent=readList(kind,host,(got,error,{kind:end,read:asked})=>{
    // Avec une autre lecture en cours ou un autre onglet ouvert, le message dit de laquelle il parle.
-   const named=text=>!read.away&&(read.stopping||reads.size||mode!==kind)?read.label+' · '+text:text;
+   const named=text=>!asked.away&&(asked.stopping||reads.size||mode!==kind)?asked.label+' · '+text:text;
+   // Grisé le temps de lire, « Relire » a perdu le clavier.
+   const back=()=>{if(held&&mode===kind&&read.offsetParent&&!read.disabled&&document.activeElement===document.body)read.focus({preventScroll:true})};
    if(got){
-    lists[kind]={...got,query:list.query??'',key:list.key??'name',sign:list.sign??1};paint();facts();changed();
+    lists[kind]={...got,query:list.query??'',key:list.key??'name',sign:list.sign??1};paint();facts();changed();back();
     notice(named(got.warning||'Lecture terminée · '+plural(got.rows.length,'ligne')+'.'),got.warning?'warn':'ok');return
    }
    if(mine()){
     if(end==='void')lists[kind]={error};else{list.pending=false;list.error=error}
-    paint()
+    paint();back()
    }
    if(end==='other')notice('La cible ou le relevé a changé pendant la lecture. Résultat écarté.','warn');
    else if(end!=='drop')notice(end==='void'?error:named(error),end==='stop'?'warn':'error')

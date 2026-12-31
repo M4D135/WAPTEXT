@@ -21,35 +21,40 @@
  const directory=box('tk-read'),windows=box('tk-read');
  const readCard=cmd('ReadCard','Lire Active Directory','rotate',askCard),readService=cmd('ReadService','Lire le service','rotate',askService);
  const directoryInfo=el('span'),serviceInfo=el('span');
- directory.append(directoryInfo,readCard);windows.append(serviceInfo,readService);
+ directory.append(directoryInfo,readCard);windows.append(serviceInfo,readService);directoryInfo.setAttribute('role','status');serviceInfo.setAttribute('role','status');
  const copy=cmd('Copy','Copier la note','copy',()=>{
   if(!send('Copy',{text:preview.textContent},{direct:true,reply:r=>say(r.ok?'Note copiée. Collez-la dans votre outil.':r.error||'Copie impossible.',r.ok?'ok':'error')}))say('La copie n’a pas pu démarrer.','error')
  },'gradient');
  panel.append(box('dialog-content stack',box('between',title,close),el('p','','Relisez l’aperçu avant de le copier. Rien n’est envoyé.'),choices,preview,hidden,box('tk-reads',directory,windows),box('between',said,copy)));
  document.body.append(panel);
- // asking : lecture du service en cours. Fermer puis rouvrir la note du même poste la retrouve.
- let host=null,service=null,asking=null,trouble='';
+ // Les deux lectures de la note. « now » est celle en cours : la note rouverte sur le même poste la retrouve.
+ let host=null,service=null;
+ const asks={card:{name:'Annuaire',now:null,why:''},service:{name:'Service WAPT',now:null,why:''}};
  const say=(text,kind)=>{said.textContent=text;notice(text,kind)};
  const can=key=>window.wxFeatures?.can(key)!==false;
- function askService(){
-  const ask=asking={target:pc()};
-  const end=(got,why='')=>{
-   if(asking!==ask)return false;
-   asking=null;
-   // La réponse ne vaut que pour la note ouverte sur ce poste.
-   if(!panel.open||ask.target!==pc())return false;
+ function ask(key,button,start){
+  const a=asks[key],mine=a.now={target:pc()};
+  a.why='';draw();
+  // Vrai si la réponse s’affiche : elle ne vaut que pour la note ouverte sur ce poste.
+  start((why,got)=>{
+   if(a.now!==mine)return false;
+   a.now=null;
+   if(!panel.open||mine.target!==pc())return false;
    if(got)service=got;
-   trouble=why;draw();return true
-  };
-  trouble='';draw();
-  if(!send('Service',{},{direct:true,view:windows,reply(r){
-   if(end(r.ok?{state:r.data?.state,mode:r.data?.mode,at:Date.now()}:null,r.ok?'':r.error||'lecture impossible.'))say(r.ok?'Service WAPT lu.':r.error||'Service WAPT illisible.',r.ok?'ok':'error')
-  },drop(){end(null,'lecture interrompue.')}}))end(null,'la lecture n’a pas pu démarrer.')
+   a.why=why;draw();
+   // Grisé le temps de lire, le bouton a perdu le clavier. Sa ligne reste figée jusqu’à la fin de la réponse.
+   queueMicrotask(()=>{if(panel.open&&(!panel.contains(document.activeElement)||document.activeElement===panel))button.focus({preventScroll:true})});
+   return true
+  })
  }
- // Un refus se lit ici : la barre d’état est derrière la fenêtre.
- function askCard(){
-  const asked=host;said.textContent='Lecture de l’annuaire…';
-  window.wxFiche.readCard(why=>{if(panel.open&&host===asked)said.textContent=why||'Active Directory lu.'})
+ function askCard(){ask('card',readCard,done=>window.wxFiche.readCard(done))}
+ function askService(){
+  ask('service',readService,done=>{
+   if(!send('Service',{},{direct:true,view:windows,reply(r){
+    const why=r.ok?'':r.error||'Lecture impossible.',shown=done(why,r.ok&&{state:r.data?.state,mode:r.data?.mode,at:Date.now()});
+    notice(why||(shown?'Service WAPT lu.':'Service WAPT lu après la fermeture de la note. Résultat écarté.'),why?'error':shown?'ok':'warn')
+   },drop(){done('Lecture interrompue.')}}))done('La lecture n’a pas pu démarrer.')
+  })
  }
  function draw(){
   if(!host)return;
@@ -59,11 +64,14 @@
   preview.textContent=got.text;
   hidden.textContent=got.hidden.length?'Non inclus dans cette note · '+got.hidden.join(', ')+'.':'Toutes les données choisies sont incluses.';
   directory.hidden=!can('Annuaire');windows.hidden=!can('Service');
-  directoryInfo.textContent=data.card?'Annuaire · lu à '+date(data.card.at,{relative:false}).slice(-5):'Annuaire · non lu';
-  readCard.lastElementChild.textContent=data.card?'Relire Active Directory':'Lire Active Directory';readCard.disabled=!window.wxFiche.canRead();
-  serviceInfo.textContent='Service WAPT · '+[asking?'lecture en cours…':trouble,service?'lu à '+date(service.at,{relative:false}).slice(-5):asking||trouble?'':'non lu'].filter(Boolean).join(' · ');
-  readService.lastElementChild.textContent=service?'Relire le service':'Lire le service';
-  readService.disabled=!!asking;readService.dataset.why='La lecture est en cours.'
+  // Un refus se lit ici : la barre d’état est derrière la fenêtre.
+  const line=({name,now,why},at)=>[name,at?'lu à '+date(at,{relative:false}).slice(-5):now||why?'':'non lu',now?'lecture en cours…':why].filter(Boolean).join(' · ');
+  for(const [n,b,a,at] of [[directoryInfo,readCard,asks.card,data.card?.at],[serviceInfo,readService,asks.service,service?.at]]){
+   const text=line(a,at);if(n.textContent!==text)n.textContent=text;
+   b.disabled=!!a.now||b===readCard&&!window.wxFiche.canRead();if(a.now)b.dataset.why='La lecture est en cours.';else delete b.dataset.why
+  }
+  readCard.lastElementChild.textContent=data.card?'Relire Active Directory':'Lire Active Directory';
+  readService.lastElementChild.textContent=service?'Relire le service':'Lire le service'
  }
  // Chaque ouverture repart sans donnée personnelle : un choix fait pour un ticket ne vaut pas pour le suivant.
  function open(target){
@@ -71,8 +79,8 @@
   if(locked()||panel.open||document.querySelector('dialog[open]')||target&&!wxSource.selectTarget(target))return false;
   host=window.wxFiche.data().host;
   if(!host){notice('Choisissez une fiche WAPT unique pour préparer une note.','warn');return false}
-  if(asking?.target!==pc())asking=null;
-  service=null;trouble=said.textContent='';for(const [key,n] of include)n.checked=options.find(o=>o.id===key).checked;
+  for(const a of Object.values(asks)){if(a.now?.target!==pc())a.now=null;a.why=''}
+  service=null;said.textContent='';for(const [key,n] of include)n.checked=options.find(o=>o.id===key).checked;
   title.textContent='Note pour ticket · '+(String(host.name||host.fqdn||'').trim()||'Poste');
   draw();panel.showModal();panel.scrollTop=0;close.focus({preventScroll:true});return true
  }
