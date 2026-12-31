@@ -309,7 +309,7 @@ fn route(raw: &str) -> Route {
         | "Sessions" | "SessionMessage" | "CloseSession" | "PlanRestart" | "CancelRestart"
         | "Trust" | "Admins" | "Policies" | "RefreshPolicies" | "Crashes" | "LastStart"
         | "SeriesStates" | "SeriesRestart" | "SeriesSessions" | "QuickCheck"
-        | "Protection" | "Profiles" | "PingBatch" | "RemoteAssist" | "RemoteDesktop" | "PurgeCache" => (),
+        | "Protection" | "Profiles" | "PingBatch" | "RemoteDesktop" | "PurgeCache" => (),
         _ => return reject(op, "Action indisponible."),
     }
     Route::Native(v)

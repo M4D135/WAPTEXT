@@ -5,7 +5,6 @@ use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 use time::{Date, OffsetDateTime, UtcOffset};
 
-mod assist;
 mod cache;
 pub(crate) use cache::question as purge_question;
 mod checkup;
@@ -23,6 +22,7 @@ mod profiles;
 mod protection;
 #[cfg(all(test, windows))]
 mod reel;
+mod remote;
 mod scm;
 mod series;
 mod services;
@@ -617,7 +617,7 @@ pub fn run(v: &Value, cred: Cred<'_>, stop: Stop<'_>, progress: Progress<'_>) ->
             support::remote_files(&name, cred, action, v["wxq"] == true, stop)
         }
         "PurgeCache" => support::purge(&name, cred, &v["seen"], stop),
-        "RemoteAssist" | "RemoteDesktop" => assist::open(action, &name),
+        "RemoteDesktop" => remote::open(&name),
         "QuickCheck" => {
             let first = checkup::ping(&name, local);
             check(stop)?;

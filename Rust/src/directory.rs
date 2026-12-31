@@ -766,8 +766,8 @@ impl Directory {
         progress: &mut dyn FnMut(Value),
     ) -> Data {
         let action = field(v, "action");
-        // Aucun de ces outils n’ouvre de session : ping, et programmes Windows qui demandent eux-mêmes l’identité.
-        if local || matches!(action, "Network" | "Ping" | "PingBatch" | "RemoteAssist" | "RemoteDesktop") {
+        // Aucun de ces outils n’ouvre de session : ping, et Bureau à distance, qui demande lui-même l’identité.
+        if local || matches!(action, "Network" | "Ping" | "PingBatch" | "RemoteDesktop") {
             return crate::ops::run(v, None, stop, progress);
         }
         self.with_account(Scope::Remote, |credential| {

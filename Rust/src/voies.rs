@@ -173,7 +173,7 @@ mod tests {
             "Init", "Decision", "ApiLogout", "Admin", "UseAccount", "SaveAccount", "Laps",
             "CopyLaps", "FindOU", "Move", "Rename", "Restart", "StartService", "RestartService",
             "SaveStyle", "LastView", "OpenLogs", "OpenCache", "Share", "Console", "ExportFleet", "Autre",
-            "RemoteAssist", "RemoteDesktop", "PurgeCache",
+            "RemoteDesktop", "PurgeCache",
         ] {
             assert_eq!(voie(&json!({"action":action})), Voie::Exclusive, "{action}");
         }

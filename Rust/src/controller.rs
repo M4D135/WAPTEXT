@@ -150,7 +150,6 @@ fn switches(v: &Value) -> &'static [&'static str] {
         ("QuickCheck", _) => &["Toolbox", "quickCheck"],
         ("Protection", _) => &["Toolbox", "protection"],
         ("Profiles", _) => &["Toolbox", "oldProfiles"],
-        ("RemoteAssist", _) => &["Toolbox", "remoteAssist"],
         ("RemoteDesktop", _) => &["Toolbox", "remoteDesktop"],
         ("PingBatch", _) => &["Ping", "pingBatch"],
         ("PurgeCache", _) => &["Cache", "cachePurge"],
@@ -966,7 +965,7 @@ impl<'a> Controller<'a> {
                 Err("Fonction désactivée dans la configuration.".into())
             }
             "KeptFleet" => self.session.veille(),
-            "LiveHardware" | "RemoteAssist" | "RemoteDesktop" => {
+            "LiveHardware" | "RemoteDesktop" => {
                 self.session.identity()?;
                 let request = ops::hardware_request(v, &self.session.hosts, self.session.revision)?;
                 self.directory.support(&request, false, stop, progress)
@@ -2307,7 +2306,6 @@ mod tests {
             (act("QuickCheck"), "Toolbox", "quickCheck"),
             (act("Protection"), "Toolbox", "protection"),
             (act("Profiles"), "Toolbox", "oldProfiles"),
-            (act("RemoteAssist"), "Toolbox", "remoteAssist"),
             (act("RemoteDesktop"), "Toolbox", "remoteDesktop"),
             (act("PingBatch"), "Ping", "pingBatch"),
             (act("PurgeCache"), "Cache", "cachePurge"),

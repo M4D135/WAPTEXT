@@ -127,7 +127,6 @@
   ['Poste Windows','protection','État de la protection','','Protection'],
   ['Poste Windows','oldProfiles','Vieux profils Windows','','Profiles'],
   ['Poste Windows','crashes','Plantages des applications',''],
-  ['Poste Windows','remoteAssist','Assistance à distance','','RemoteAssist'],
   ['Poste Windows','remoteDesktop','Bureau à distance','','RemoteDesktop'],
   ['Poste Windows','wakeInfo','Adresses et relais de réveil','#pgWake','Api.wakeInfo'],
   ['Poste Windows','wake','Réveil d’un poste','#deployWake','Admin.wake'],
