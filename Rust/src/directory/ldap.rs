@@ -802,8 +802,11 @@ fn read_object(
             "whenChanged",
         ]);
     }
+    if logons {
+        keys.push("operatingSystem");
+    }
     if detail {
-        keys.extend(["operatingSystem", "memberOf;range=0-499"]);
+        keys.push("memberOf;range=0-499");
     }
     if card {
         keys.extend([
@@ -877,8 +880,10 @@ fn read_object(
                 object.changed = entry.get("whenChanged")?;
             }
             let (mut omitted_groups, mut omitted_members) = (false, false);
+            if logons {
+                object.os = entry.get("operatingSystem").unwrap_or_default();
+            }
             if detail {
-                object.os = entry.get("operatingSystem")?;
                 (object.groups, omitted_groups) = entry.first_links("memberOf");
             }
             if card {

@@ -133,7 +133,7 @@ pub(super) fn object_guid(value: &str) -> Result<[u8; 16]> {
 }
 
 /// Valeur de filtre sans joker ni parenthèse active.
-fn literal(value: &str) -> String {
+pub(crate) fn literal(value: &str) -> String {
     let mut term = String::with_capacity(value.len());
     for c in value.chars() {
         match c {

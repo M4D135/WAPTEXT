@@ -24,7 +24,8 @@ struct Sample {
 fn label(op: &str) -> &'static str {
     match op {
         "open" => "Ouverture",
-        "list" | "find" | "refresh" | "findManager" | "findMember" | "findGroup" => "Recherches",
+        "list" | "find" | "refresh" | "findManager" | "findMember" | "findGroup"
+        | "adGapsRead" | "adGapsHosts" => "Recherches",
         "ldapSearch" | "ldapPreview" => "Requêtes LDAP",
         "detail" | "adTimeline" => "Fiches et historique",
         "adHealth" | "adHealthCompare" | "adHealthLive" | "adDelegation" | "adFieldRead"

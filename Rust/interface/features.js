@@ -181,6 +181,7 @@
   ['Annuaire','adHealthLive','Contrôler les services et la réplication','#Annuaire .ad-health-live','Studio.adHealthLive'],
   ['Annuaire','adHealth','État des contrôleurs','#Annuaire .ad-health,#Annuaire [data-op=adHealth]','Studio.adHealth Studio.adHealthCompare'],
   ['Annuaire','adAttributes','Détail des attributs de la fiche','#Annuaire .ad-attributes,#Annuaire .ad-technical',''],
+  ['Annuaire','adGaps','Écarts entre WAPT et l’annuaire','#Annuaire .ad-gaps,#Annuaire [data-op^=adGaps],#machineDirectory','Studio.adGaps Studio.adGapsShow Studio.adGapsSource Studio.adGapsRead Studio.adGapsHosts'],
   ['Annuaire','adReport','Bilan anonyme des résultats AD','#Annuaire .ad-report,#Annuaire [data-op=adReport]','Studio.adReport'],
   ['Annuaire','groupMove','Déplacer un groupe','#Annuaire .ad-groupMove,#Annuaire [data-op=prepareGroupMove],#Annuaire [data-op=groupMove]','Studio.prepareGroupMove Studio.groupMove'],
   ['Annuaire','accountHarden','Renforcer les options de sécurité du compte','#Annuaire .ad-accountHarden,#Annuaire [data-op=prepareAccountHarden],#Annuaire [data-op=accountHarden]','Studio.prepareAccountHarden Studio.accountHarden'],

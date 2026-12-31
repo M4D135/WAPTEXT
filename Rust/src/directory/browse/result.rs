@@ -313,6 +313,7 @@ impl<'a> Rows<'a> {
             user_status(&mut row, &o, q.id.is_some(), self.now);
         } else if actual == Kind::Computer {
             last_logon(&mut row, &o.last_logon, q.id.is_some(), self.now);
+            row["os"] = json!(safe(&o.os));
         }
         // Les coordonnées restent sur la fiche et dans la recherche d’une personne.
         if actual == Kind::User && (q.id.is_some() || q.lookup) {

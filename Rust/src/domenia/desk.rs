@@ -125,7 +125,7 @@ fn prepend(doc: &mut Value, k: &str, item: Value, limit: usize) -> Result<(), St
     entries.truncate(limit);
     Ok(())
 }
-fn now() -> i64 {
+pub(super) fn now() -> i64 {
     crate::clock::utc().unix_timestamp()
 }
 /// Date des textes copiés, des exports et des relevés conservés. Une vue passe par `formats`.
