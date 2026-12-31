@@ -26,10 +26,11 @@ const {tirage,internes,commandes,couvert,regarder}=require('./visiteur.js');
   // Un tableau plus large que sa zone défile. Il ne dépasse pas de la fenêtre.
   assert.deepEqual(await voir('<div style="width:300px;overflow:auto"><table><tr><td style="min-width:1200px">Poste</td><td>État</td></tr></table></div>'),[]);
   // Ce qui n’est pas affiché ne compte pas.
-  assert.deepEqual(await voir('<p hidden>undefined</p><div style="visibility:hidden"><button></button>NaN</div><script>const x=null</script><textarea>null</textarea><label>Note <input></label>'.replace('<textarea>','<textarea aria-label="Note">')),[]);
+  assert.deepEqual(await voir('<p hidden>undefined</p><div style="visibility:hidden"><button></button>NaN</div><script>const x=null</script>'),[]);
   for(const [famille,corps] of [
    ['texte','<p>undefined</p>'],['texte','<p>NaN %</p>'],['texte','<p>Contact : null</p>'],['texte','<p>[object Object]</p>'],['texte','<p>Dans Infinity jours</p>'],['texte','<p>Réglage readOnly</p>'],
    ['texte','<button title="Lu à undefined">Lire</button>'],['texte','<button aria-label="null">Lire</button>'],['texte','<input placeholder="NaN">'],
+   ['texte','<input aria-label="Seuil" value="undefined">'],['texte','<textarea aria-label="Note">null</textarea>'],['texte','<select aria-label="Site"><option>AA<option>undefined</select>'],
    ['cadre','<button style="position:fixed;left:760px;width:90px">Lire</button>'],['cadre','<div style="width:900px;height:9px"></div>'],
    ['cadre','<dialog open style="position:fixed;margin:0;top:500px;height:200px">Choix</dialog>'],
    ['nom','<button><svg width="9" height="9"></svg></button>'],['nom','<input type="checkbox">'],['nom','<select><option></option></select>']

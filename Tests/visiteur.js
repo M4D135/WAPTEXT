@@ -45,8 +45,6 @@ function tirage(graine){
 }
 const TEXTES=['P990001AA123001','p990001bb','AA|BB','demo','demo-agenda','demo-polices','3','0','-1','99999999','été','l’agent',"l'agent",'<b>gras</b>','%','*','(','"',
  'Camille Martin','OU=','192.0.2.1','2026-12-31','a',' ','\u202e','x'.repeat(300),'wapt','erreur','1.0-1','#3','lecteur','00000000-0000-4000-8000-000000000005'];
-const ECRANS=['Parc','Supervision','Postes','Terrain','Lots','deploiement','Operations','wads','Analyse','Requetes','Console','Accueil','Inventaire','Ping','Partage','Reboot','Service','Cache',
- 'Journaux','Toolbox','Annuaire','Interventions','Renommer','Ou','Laps','Serveur','Depot','acl','ClientWapt','Pack','Entreprise','Lieux','Reglages','Compte','Menu'];
 // Ce que le serveur peut faire subir à une console ordinaire.
 const PANNES=[
  {route:'hosts',genre:'code',code:503},{route:'hosts',genre:'illisible'},{route:'hosts',genre:'coupee'},{route:'host_data',genre:'refus',msg:'Lecture non autorisée'},
@@ -89,12 +87,12 @@ function commandes(){
 
 // Dans la page. Ce qui recouvre une commande visible, une fois amenée à l’écran.
 function couvert(n){
- n.scrollIntoView({block:'center',inline:'nearest'});
+ n.scrollIntoView({block:'center',inline:'center'});
  const r=n.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;
  if(x<0||y<0||x>=innerWidth||y>=innerHeight)return null;
  const haut=document.elementFromPoint(x,y);
  if(!haut||n.contains(haut)||haut.contains(n)||n.closest('label')?.contains(haut)||[...n.labels||[]].some(l=>l.contains(haut)))return null;
- const panneau=haut.closest('#barPanel,#wxBulle,#wxThemeMenu,[role=menu],[popover],.pr-details,dialog');
+ const panneau=haut.closest('#barPanel,#wxBulle,#wxThemeMenu,[role=menu],[popover],.pr-details,.pr-work[data-panel] .pr-pane,dialog');
  const p=haut.closest('[id]');
  return {panneau:panneau&&!panneau.contains(n)?panneau.id?'#'+panneau.id:'.'+panneau.classList[0]:'',lieu:haut.tagName.toLowerCase()+(p?' de #'+p.id:'')}
 }
@@ -137,6 +135,9 @@ function regarder({internes,ferme}){
    if(r.right-r.left>1&&r.bottom-r.top>1&&(r.right>L+1||r.left<-1))ecarts.push(['cadre','hors de la fenêtre : '+lieu(n)+' « '+court(n.innerText||n.value||'')+' » de '+Math.round(r.left)+' à '+Math.round(r.right)+' px'])
   }
   juger(n.title,n,'bulle');juger(n.getAttribute('aria-label'),n,'nom');juger(n.placeholder,n,'exemple');
+  // Le visiteur ne tape jamais ces mots. S’ils sont dans un champ, le programme les y a mis.
+  if(n.matches('select'))for(const o of n.options)juger(o.label,n,'choix');
+  else if(n.matches('input:not([type=checkbox],[type=radio]),textarea'))juger(n.value,n,'valeur');
   if(n.matches('button,a[href],summary,input,select,textarea,[role=button],[role=tab],[role=menuitem]')){
    const nomme=n.getAttribute('aria-label')||(n.getAttribute('aria-labelledby')||'').split(/\s+/).map(i=>document.getElementById(i)?.textContent||'').join('').trim()||n.innerText?.trim()||n.title||n.placeholder||
     n.labels?.length&&[...n.labels].map(l=>l.innerText).join('').trim()||n.querySelector('svg title,img[alt]')?.textContent;
@@ -259,7 +260,7 @@ async function visiter(o){
   if(seule&&de.chance(.12)||!seule&&de.chance(.03)){dire('Échap');return page.keyboard.press('Escape')}
   if(!seule){
    if(de.chance(.07))return ELANS[de.parmi(['cocher','envoyer','envoyer','fiche','annuaire','corriger','corriger','ecrire'])]();
-   if(de.chance(.05)){const ecran=de.parmi(ECRANS);dire('menu vers '+ecran);return aller(ecran)}
+   if(de.chance(.06)){const ecran=de.pese(ECRANS,e=>vus.has(e)?1:4);dire('menu vers '+ecran);return aller(ecran)}
    if(de.chance(.03)){const panne=de.parmi(PANNES);dire('panne du serveur '+JSON.stringify(panne));return wapt('panne',panne)}
    if(de.chance(.03)){const etape=de.parmi(['demarrer','finir','finir','echouer','annuler']);dire('tâches des postes : '+etape);return wapt('taches',{etape})}
    if(de.chance(.015)){dire('un poste change sur le serveur');return wapt('modifier',{poste:'00000000-0000-4000-8000-'+String(1+de.entier(30)).padStart(12,'0'),champs:{host_status:de.parmi(['OK','ERROR','TO-UPGRADE'])}})}
@@ -305,6 +306,8 @@ async function visiter(o){
   }
  }
  let arret='';
+ // Tous les écrans que la page connaît, les nouveaux compris.
+ const ECRANS=await page.evaluate(()=>Object.keys(pages));
  try{
   await connexion('pilote');
   for(pas=1;pas<=o.pas;pas++){
@@ -325,7 +328,10 @@ async function visiter(o){
    if(recues.length&&accord<pas-1)liste.push(['écriture','reçue sans confirmation : '+JSON.stringify(recues).slice(0,300)]);
    liste.push(...(await wapt('inconnues')).map(r=>['route','inconnue du banc : '+r]));
    liste.push(...s.erreurs.splice(0).map(e=>['erreur','page : '+e]),...consoles.splice(0).map(e=>['erreur','console : '+e.slice(0,200)]));
-   liste.push(...await page.evaluate(regarder,{internes:cles,ferme:await modales()<avant}));
+   const ferme=await modales()<avant;
+   // Le curseur peut attendre la réponse du contrôleur avant de revenir.
+   if(ferme)await page.waitForFunction(()=>{const a=document.activeElement;return a&&a!==document.body&&a.checkVisibility()&&!a.closest('[inert]')},null,{timeout:500}).catch(()=>{});
+   liste.push(...await page.evaluate(regarder,{internes:cles,ferme}));
    const retenus=liste.filter(([f])=>!tus.has(f));
    if(!retenus.length)continue;
    await noter(retenus);
@@ -336,8 +342,11 @@ async function visiter(o){
   arret=String(erreur.stack||erreur);
   await noter([['arrêt',arret.slice(0,1500)]])
  }
- await s.abandonner();await browser.close();place.effacer();
- console.log('Graine '+o.graine+' · '+o.taille+' · '+o.theme+' · '+Math.min(pas,o.pas)+' pas sur '+o.pas+' · '+vus.size+' écrans · '+touches.size+' commandes · '+envois+' écriture(s) confirmée(s) · '+Math.round((Date.now()-debut)/1000)+' s');
+ // Le programme natif se ferme normalement. Une ressource oubliée ou un arrêt brutal se voit ici.
+ try{await (arret?s.abandonner():s.fermer())}
+ catch(erreur){await noter([['arrêt','à la fermeture : '+String(erreur.message).slice(0,1500)]]);await s.abandonner().catch(()=>{})}
+ await browser.close();place.effacer();
+ console.log('Graine '+o.graine+' · '+o.taille+' · '+o.theme+' · '+Math.min(pas,o.pas)+' pas sur '+o.pas+' · '+vus.size+' écrans sur '+ECRANS.length+' · '+touches.size+' commandes · '+envois+' écriture(s) confirmée(s) · '+Math.round((Date.now()-debut)/1000)+' s');
  for(const e of ecarts.values()){
   console.log('\nÉcart au pas '+e.pas+(e.fois>1?' ('+e.fois+' fois)':'')+' · '+e.famille+' · '+e.texte+'\n  '+e.gestes.join('\n  ')+'\n  capture '+e.capture)
  }
