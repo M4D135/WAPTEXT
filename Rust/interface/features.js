@@ -30,7 +30,7 @@
  const controls=[
   ['Interface','motion','Animations'],
   ['Interface','quick','Recherche rapide et Ctrl + K','#finder'],
-  // Ctrl + K cherche des comptes et des groupes même sans la prise d’appel. Rust suit la même règle.
+  // Rust suit la même règle pour la recherche de Ctrl + K dans l’annuaire.
   ['Interface','quickAccounts','Comptes et groupes de l’annuaire dans Ctrl + K'],
   ['Interface','quickVerbs','Verbes et gestes dans Ctrl + K'],
   ['Interface','quickRecent','Postes ouverts et recherches récentes dans Ctrl + K'],
@@ -378,7 +378,7 @@
     if([...marked].some(b=>b.dataset.op===op&&b.dataset.key===params.form?.key))return deny()
    }
   }
-  if(action==='DirectoryAccount'&&(!can('Annuaire')||!can('Appel')&&(op!=='find'||!can('quickAccounts'))||op==='lockouts'&&!can('lockouts')))return deny();
+  if(action==='DirectoryAccount'&&!(can('Annuaire')&&can('quickAccounts')))return deny();
   // Chronologie et plantages lisent les mêmes événements : l’une des deux suffit.
   if(action==='Crashes'&&!can('history')&&(!can('Toolbox')||!can('crashes')))return deny();
   const key=op?commands.get(action+'.'+op):commands.get(action);

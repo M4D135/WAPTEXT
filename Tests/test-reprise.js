@@ -165,8 +165,8 @@ const suites={
   await page.evaluate(()=>{wxPostes.open('0012')});await retenue(t);
   await page.evaluate(()=>{$('apiOpen').click()});await t.click('#apiLogout');await page.waitForFunction(()=>!wxSource.current()&&!locked());
   await retenue(t);assert.deepEqual((await vues(t)).at(-1),recherche);
-  // Prendre un appel ne la remplace pas non plus.
-  await go(page,'Appel');await page.waitForTimeout(2800);await retenue(t);assert.deepEqual((await vues(t)).at(-1),recherche);
+  // Remplacer un poste, ouvert depuis sa fiche, ne la remplace pas non plus.
+  await page.evaluate(()=>show('Remplacement'));await page.waitForTimeout(2800);await retenue(t);assert.deepEqual((await vues(t)).at(-1),recherche);
   await t.end()
  },
 

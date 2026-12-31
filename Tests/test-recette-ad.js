@@ -2,7 +2,7 @@
 // Les onze scénarios AD de docs/ANNUAIRE.md, joués au clic dans la vraie page,
 // puis chaque geste du clic droit, la lecture seule, le masquage de l’écran sur une
 // écriture préparée, le chemin d’un compte verrouillé jusqu’au poste en cause et la
-// prise d’appel.
+// recherche de Ctrl + K.
 // Le contrôleur Rust livré répond depuis un processus d’essai. Seuls l’annuaire
 // et Windows sont fictifs. L’état final se relit toujours hors de la console.
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),assert=require('node:assert/strict');
@@ -682,39 +682,26 @@ const scenarios={
   await ouvrir(lien.replace(/[^ ]+$/,'11111111-2222-3333-4444-555555555555'));assert.match(await s.statut(),/Identité absente/);
  },
 
- // Prise d’appel : une saisie, la personne et ses postes, puis le déverrouillage sans changer d’écran.
- async appel(s){
-  const {page}=s,cible=compte('Camille Exemple'),nom='P990001AA123001';
+ // Ctrl + K : un verbe, la personne lue dans l’annuaire, puis la confirmation habituelle.
+ async recherche(s){
+  const {page}=s,cible=compte('Camille Exemple'),boite=page.locator('#searchBox'),rang=texte=>page.locator('#quickRows button',{hasText:texte});
   await s.banc({op:'verrouiller',dn:cible,evenements:[[2,'P990001AA123002'],[3]]});
-  await s.parc([releve(1,nom,'wxdemo.local','WXDEMO\\camille.exemple'),releve(2,'P990001AA123002')]);
-  const vue=page.locator('#Appel'),libre=()=>page.waitForFunction(()=>!wxBusy()),lire=cible=>s.lire(vue.locator(cible));
-  const chercher=async texte=>{await vue.locator('#apQuery').fill(texte);await vue.locator('#apQuery').press('Enter');await libre()};
-  await page.evaluate(()=>show('Appel'));
+  const chercher=async texte=>{
+   await page.keyboard.press('Control+k');await page.locator('#quickInput').fill(texte);await rang('dans l’annuaire').first().click();
+   await page.waitForFunction(()=>!wxBusy()&&!/Lecture de l’annuaire/.test(document.getElementById('quickRows').textContent))
+  };
   // Deux comptes portent ce mot, puis une faute de frappe : la liste, jamais un choix.
-  await chercher('jetable');assert.match(await lire('#apSaid'),/^2 réponses/);assert(await vue.locator('#apFile').isHidden());
-  // Au clavier, un compte désactivé se réactive avec sa confirmation. Annuler rend le clavier au même bouton.
-  const clavier=()=>page.evaluate(()=>document.activeElement===document.body?'BODY':document.activeElement.textContent.trim());
-  await vue.locator('#apRows button',{hasText:'Désactivé'}).press('Enter');await libre();assert.equal(await clavier(),'Jetable Inactif');
-  const autres=vue.locator('#apUser').getByRole('button',{name:'Autres gestes'}),reactiver=page.locator('#wxMenu button',{hasText:'Réactiver le compte'});
-  await autres.press('Enter');assert.match(await s.question(reactiver),/jetable\.inactif/);await s.refuser();assert.deepEqual(await s.ecritures(),[]);assert.equal(await clavier(),'Autres gestes');
-  await autres.press('Enter');await s.question(reactiver);assert.match(await s.accepter(),/Compte réactivé/);await libre();
-  assert.match(await lire('#apUser'),/^Jetable Inactif Relire Actif /);assert.equal((await s.ecritures()).length,1);
-  await chercher('camile exemple');assert.match(await lire('#apSaid'),/^Aucune réponse exacte/);assert.match(await lire('#apRows'),/^Noms proches Camille Exemple/i);
-  await chercher('introuvable zz');assert.match(await lire('#apSaid'),/^Aucune réponse dans l’annuaire \(périmètre de la console\) ni dans le parc/);
-  // Son identifiant ouvre sa fiche. Le journal désigne un autre poste que celui où elle travaille.
-  await chercher('camille.exemple');
-  assert.match(await lire('#apUser'),/Camille Exemple.*Verrouillé.*GG Accueil.*Verrouillages 1 .*Poste appelant P990001AA123002/i);
-  assert.deepEqual(await vue.locator('[data-block=host] h3').allTextContents(),[nom,'P990001AA123002']);
-  assert.match(await vue.locator('[data-block=host]').first().innerText(),/Erreurs\s+2/);await s.vue('appel');
-  const ouvrir=vue.locator('[data-command=accountUnlock]');
-  assert.match(await s.question(ouvrir),/camille\.exemple/);await s.refuser();
-  assert.deepEqual(await s.ecritures(),[]);assert.match(await lire('#apUser'),/Verrouillé depuis/);
-  await s.question(ouvrir);await s.accepter();await libre();
-  assert.deepEqual(await s.constat(cible,'lockoutTime'),['0']);assert.equal((await s.ecritures()).length,1);
-  // L’écran n’a pas changé. La fiche dit l’état relu, et le diagnostic reste pour la note de ticket.
-  assert.equal(await page.evaluate(()=>document.body.dataset.page),'Appel');assert.match(await lire('#apUser'),/Non verrouillé.*Verrouillages 1 .*Poste appelant P990001AA123002/);assert(await ouvrir.isDisabled());
-  await vue.locator('#apNote summary').click();await page.waitForFunction(()=>document.getElementById('apNoteText').textContent);
-  assert.match(await lire('#apNoteText'),/Compte · non inclus .*Verrouillage · Non verrouillé .*Verrouillages lus · 1 sur .*Poste appelant · non inclus/)
+  await chercher('jetable');assert.equal(await rang('jetable.').count(),2);assert(await boite.isVisible());assert.equal(await rang('Désactivé').count(),1);
+  await page.locator('#closeSearch').click();
+  await chercher('camile exemple');assert.match(await rang('Camille Exemple').first().innerText(),/Nom proche/);await page.locator('#closeSearch').click();
+  // Rien trouvé : la boîte le dit, elle ne s’ouvre pas ailleurs.
+  await chercher('introuvable zz');assert.equal(await rang('introuvable').count(),0);assert(await boite.isVisible());await page.locator('#closeSearch').click();
+  // Un compte désactivé se réactive avec sa confirmation. L’annuler n’écrit rien.
+  const demander=async(verbe,nom)=>{await chercher(verbe);return s.question(rang(nom))};
+  assert.match(await demander('réactiver jetable','Jetable Inactif'),/jetable\.inactif/);await s.refuser();assert.deepEqual(await s.ecritures(),[]);
+  await demander('réactiver jetable','Jetable Inactif');assert.match(await s.accepter(),/Compte réactivé/);assert.equal((await s.ecritures()).length,1);
+  assert.match(await demander('déverrouiller camille.exemple','Camille Exemple'),/camille\.exemple/);await s.vue('recherche');await s.accepter();
+  assert.deepEqual(await s.constat(cible,'lockoutTime'),['0']);assert.equal((await s.ecritures()).length,1)
  }
 };
 // Un poste du relevé WAPT fictif, avec la session que WAPT y a vue.

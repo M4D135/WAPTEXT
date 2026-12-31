@@ -22,7 +22,9 @@
  ]);
  add('','Dans la recherche rapide',[
   ['quickMove',['↑','↓'],'Passer d’un résultat à l’autre','quick'],
-  ['quickOpen',['Entrée'],'Ouvrir le premier résultat','quick']
+  ['quickOpen',['Entrée'],'Ouvrir le premier résultat','quick'],
+  ['quickTab',['Tab'],'Voir les gestes de ce résultat','quick','quickVerbs'],
+  ['quickBack',['Échap'],'Revenir des gestes aux résultats','quick','quickVerbs']
  ]);
  add('','Dans le menu de gauche',[
   ['navMove',move,'Passer d’un écran à l’autre'],
@@ -33,7 +35,12 @@
   ['rowMenu',['Maj F10','Menu'],'Ouvrir le menu des actions','context'],
   ['menuMove',move,'Passer d’une action à l’autre','context']
  ]);
- add(Object.keys(pages).filter(modeSet),'Dans les onglets en haut de l’écran',[['modes',turn,'Passer d’un onglet à l’autre']]);
+ // Un écran qui dessine ses propres onglets a sa ligne plus bas.
+ add(Object.keys(pages).filter(id=>modeSet(id)&&!modeSet(id).tabs),'Dans les onglets en haut de l’écran',[['modes',turn,'Passer d’un onglet à l’autre']]);
+ add(['Accueil','Inventaire'],'Dans la vue du poste',[
+  ['hostWalk',['Alt ↑','Alt ↓'],'Passer au poste voisin'],
+  ['hostTabs',turn,'Sur un onglet, passer d’un onglet à l’autre']
+ ]);
  add('Parc','Dans le choix d’un widget',[
   ['widgetFind',['Ctrl F'],'Revenir à la recherche','widgets'],
   ['widgetMove',['↑','↓'],'Passer d’un widget à l’autre','widgets']

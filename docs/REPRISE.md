@@ -4,6 +4,38 @@
 
 [Reprendre dans Claude Code](../RELAIS-CLAUDE-CODE.md) avec le contexte, les limites et les commandes de recette.
 
+## Vérifier la 3.5-27
+
+La fiche du poste est refaite, Ctrl + K ouvre un geste sur la bonne cible et un lien rouvre la même fiche chez un collègue. Les guides de la [fiche](FICHE-DU-POSTE.md) et de [Ctrl + K et des liens](RECHERCHE-ET-LIENS.md) décrivent ce que voit le technicien. Avant toute modification, connaître ces points d’entrée.
+
+- **Une seule fiche.** `Rust/interface/fiche.js` tient l’en-tête, les neuf onglets et leurs lectures. `fiche-resume.js` dessine le résumé, l’annuaire et l’historique. `constats.js` décide seul de ce qui cloche, sans toucher à la page.
+- **Intervenir.** Le bouton montre la liste de `gestes.js` pour ce poste. Une nouvelle action s’y déclare, elle ne reçoit pas son propre bouton.
+- **Notes.** `Rust/src/carnet.rs` garde les notes chiffrées dans le profil Windows, par serveur et par compte. `carnet.js` les affiche. Deux fiches au même UUID n’en montrent aucune.
+- **Ctrl + K.** `verbes.js` lit le verbe et le nom, `rapide.js` affiche. Seuls les gestes qui déclarent `words` y répondent. `Rust/src/domenia/finder.rs` cherche le compte ou le groupe.
+- **Liens.** `Rust/src/lien.rs` est la seule lecture d’un lien, pour la page, la Console et `--open`. Un lien ne porte ni serveur, ni compte, ni action.
+- **Verrouillages.** `Rust/src/domenia/lockouts.rs` relie le journal du contrôleur, le poste appelant et la session relevée par WAPT.
+
+| Comportement à conserver | Test |
+| --- | --- |
+| Un nom porté par deux fiches n’en ouvre aucune. Un UUID partagé ou invalide ne se copie pas et dit pourquoi. | `test-onglets.js` |
+| Une donnée absente vaut « – » ou « inconnu », jamais 0 ni « vérifié ». Une date future se signale. | `test-constats.js`, `test-onglets.js` |
+| Relire un onglet garde le filtre, le tri et la place du clavier. Changer de poste écarte les réponses de l’ancien. | `test-onglets.js` |
+| La fiche reste affichée après une coupure. Rien ne s’envoie depuis un relevé périmé. | `test-coupure.js`, `test-onglets.js` |
+| Une note ne s’écrit qu’avec **Enregistrer**. Deux fenêtres sur la même note : la seconde est refusée. | `carnet::`, `test-carnet.js` |
+| Remplacer un poste ne copie rien, ne vise jamais l’ancien et ne remplace pas une sélection en cours | `test-remplacer.js`, `test-remplacement.js` |
+| La note pour ticket masque ce qui n’est pas coché, partout dans le texte | `test-note.js`, `test-onglets.js` |
+| Ctrl + K ne lit l’annuaire ou le dépôt que sur demande et n’envoie rien. Un nom partagé laisse choisir. | `test-rapide.js`, `test-verbes.js` |
+| Réactiver ou déverrouiller depuis Ctrl + K passe par la confirmation. Annuler n’écrit rien. | `test-recette-ad.js`, scénario `recherche` |
+| Le poste appelant ne s’ouvre que s’il est unique dans le relevé | `directory::banc::recette::verrouillages`, scénario `verrouillage` |
+| Un lien est relu avec les droits de celui qui le colle. Un poste absent, renommé ou en double n’ouvre rien. | `lien::`, `test-liens.js` |
+
+À qualifier sur un PC de recette.
+
+- Journal Sécurité d’un vrai contrôleur, avec puis sans le droit de le lire. Une réponse vide ne doit pas passer pour « aucun verrouillage ».
+- `waptext-cli.exe open poste …` depuis une invite, avec WAPTEXT fermé puis ouvert.
+- Service, WMI et annuaire réels dans la fiche, avec un poste éteint.
+- Fiche complète à 125 % et 150 % sur un petit écran.
+
 ## Vérifier la 3.5-26
 
 Postes devient un tableau complet, chaque objet a son clic droit et l’affichage se règle. Le [guide de Postes](POSTES.md) et celui de la [console](CONSOLE.md#clic-droit-partout) décrivent ce que voit le technicien. Avant toute modification, connaître ces points d’entrée.

@@ -1,5 +1,5 @@
-//! Retrouver une personne ou un groupe d’après ce qui se dit au téléphone. La
-//! saisie ne fournit que des valeurs littérales. Attributs, jokers, type et
+//! Retrouver un compte ou un groupe d’après un nom, un identifiant ou un numéro.
+//! La saisie ne fournit que des valeurs littérales. Attributs, jokers, type et
 //! portée restent natifs.
 use super::{literal, Result};
 use std::fmt::Write;
@@ -32,16 +32,21 @@ pub(crate) fn digits(raw: &str) -> Option<String> {
             _ => return None,
         }
     }
-    let local = if abroad {
-        number.strip_prefix("33")
-    } else {
-        number
-            .strip_prefix("0033")
-            .or_else(|| number.strip_prefix("00"))
-            .or_else(|| number.strip_prefix('0').filter(|n| n.len() == 9))
+    // Le zéro d’un numéro français ne compte pas, même tapé après l’indicatif.
+    let bare = |n: &str| n.starts_with('0') && n.len() == 10;
+    let local = match number.strip_prefix(if abroad { "33" } else { "0033" }) {
+        Some(n) => Some(if bare(n) { &n[1..] } else { n }),
+        None if abroad => None,
+        None if bare(&number) && !number.starts_with("00") => Some(&number[1..]),
+        None => number.strip_prefix("00"),
     };
     let number = local.unwrap_or(&number);
     (3..=15).contains(&number.len()).then(|| number.to_owned())
+}
+
+/// Numéros d’une valeur de l’annuaire : « 06 12 34 56 78 poste 4512 » en porte deux.
+pub(crate) fn numbers(raw: &str) -> impl Iterator<Item = String> + '_ {
+    raw.split(|c: char| c.is_alphabetic() || ",;:".contains(c)).filter_map(digits)
 }
 
 /// Mots d’un nom ou d’un identifiant : « c.martin » en compte deux.
@@ -104,6 +109,10 @@ pub(super) fn filter(raw: &str, near: bool) -> Result<String> {
                 spaced.push('*');
                 spaced.push(c);
             }
+            // Un complément peut suivre un numéro entier. Un poste interne reste en fin de valeur.
+            if number.len() >= 9 {
+                spaced.push('*');
+            }
             for attr in PHONES {
                 let _ = write!(out, "({attr}={spaced})");
             }
@@ -135,9 +144,13 @@ mod tests {
             "+33 (0)6.12.34.56.78",
             "0033-6-12-34-56-78",
             "0612345678",
+            "+33 0 6 12 34 56 78",
+            "0033 06 12 34 56 78",
         ] {
             assert_eq!(digits(raw).as_deref(), Some("612345678"), "{raw}");
         }
+        let both = numbers("06 12 34 56 78 poste 4512").collect::<Vec<_>>();
+        assert_eq!(both, ["612345678", "4512"]);
         assert_eq!(digits("4512").as_deref(), Some("4512"));
         assert_eq!(digits("+41 22 123 45 67").as_deref(), Some("41221234567"));
         assert_eq!(digits("0041 22 123 45 67").as_deref(), Some("41221234567"));
@@ -174,14 +187,14 @@ mod tests {
     #[test]
     fn un_numero_se_cherche_par_ses_chiffres_et_une_adresse_en_entier() {
         let phone = filter("+33 6 12 34 56 78", false).unwrap();
-        assert!(phone.contains("(mobile=*6*1*2*3*4*5*6*7*8)"), "{phone}");
+        assert!(phone.contains("(mobile=*6*1*2*3*4*5*6*7*8*)"), "{phone}");
         assert!(
             !phone.contains("facsimile") && !phone.contains("(sn="),
             "{phone}"
         );
-        assert!(filter("4512", false)
-            .unwrap()
-            .contains("(sAMAccountName=*4512*)"));
+        let inside = filter("4512", false).unwrap();
+        assert!(inside.contains("(sAMAccountName=*4512*)"));
+        assert!(inside.contains("(mobile=*4*5*1*2)"), "{inside}");
         let mail = filter("c.martin@exemple.test", false).unwrap();
         assert_eq!(
             mail,

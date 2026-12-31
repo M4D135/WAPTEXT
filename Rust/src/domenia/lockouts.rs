@@ -105,11 +105,8 @@ impl State {
     }
 }
 
-pub(super) fn period(days: u64) -> Option<&'static str> {
-    WINDOWS.iter().find(|(d, _)| *d == days).map(|pair| pair.1)
-}
 /// Journal d’un seul compte. Une réponse qui parle d’un autre est écartée.
-pub(super) fn events(user: &Value, days: u64, read: &mut Read) -> Data {
+fn events(user: &Value, days: u64, read: &mut Read) -> Data {
     let mut query = json!({"action":"DirectoryLockouts","id":user["id"],
         "dn":user["dn"],"account":user["account"]});
     if days != 1 {
@@ -132,7 +129,7 @@ pub(super) fn events(user: &Value, days: u64, read: &mut Read) -> Data {
     }
     Ok(raw)
 }
-pub(super) fn source(audit: &Value) -> String {
+fn source(audit: &Value) -> String {
     let role = match audit["pdc"].as_bool() {
         Some(true) => "Émulateur PDC",
         Some(false) => "PDC non identifié, repli sur le contrôleur de session",
@@ -141,7 +138,7 @@ pub(super) fn source(audit: &Value) -> String {
     format!("{role} · {}", field(audit, "source"))
 }
 /// Ce qui manque au relevé et empêche de conclure sur un nombre.
-pub(super) fn notes(audit: &Value) -> Vec<&'static str> {
+fn notes(audit: &Value) -> Vec<&'static str> {
     if audit["failureUnavailable"] == true || audit["timedOut"] == true {
         vec!["Lecture complémentaire indisponible ou interrompue. Résultat partiel."]
     } else if audit["failureLimited"] == true {
@@ -151,9 +148,8 @@ pub(super) fn notes(audit: &Value) -> Vec<&'static str> {
     }
 }
 
-/// Ce que le journal permet de dire du poste fautif. La fiche et la prise d’appel
-/// montrent ce même constat. `None` : aucun verrouillage dans la période lue.
-pub(super) fn synthesis(index: &Index, login: &str, audit: &Value) -> Option<Value> {
+/// Ce que le journal permet de dire du poste fautif. `None` : aucun verrouillage dans la période lue.
+fn synthesis(index: &Index, login: &str, audit: &Value) -> Option<Value> {
     let rows = audit["rows"].as_array().filter(|rows| !rows.is_empty())?;
     let least = |partial: &Value| if *partial == true { "Au moins " } else { "" };
     let before = match rows[0]["preauth"].as_u64() {

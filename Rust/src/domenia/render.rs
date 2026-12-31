@@ -1055,7 +1055,8 @@ impl State {
         if matches!(field(row, "kind"), "user" | "computer") {
             let own = format!("{}:{}", field(row, "kind"), field(row, "id"));
             let host = match index.link(row).indices[..] {
-                [i] if field(row, "kind") == "computer" => {
+                // Sans UUID sûr, la note n’aurait pas de clef. Elle reste sur l’objet de l’annuaire.
+                [i] if field(row, "kind") == "computer" && index.eligible(i) => {
                     Some(format!("host:{}", field(&index.hosts[i], "uuid")))
                 }
                 _ => None,

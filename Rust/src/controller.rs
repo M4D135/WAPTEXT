@@ -442,16 +442,8 @@ impl<'a> Controller<'a> {
                 return Err("Fonction désactivée dans la configuration.".into());
             }
         }
-        // Ctrl + K cherche des comptes sans la vue. Fiche et journal lui restent fermés.
-        if action == "DirectoryAccount" {
-            let op = string(&v["op"]);
-            let search = op == "find" && !self.off("quickAccounts");
-            if self.off("Annuaire")
-                || self.off("Appel") && !search
-                || op == "lockouts" && self.off("lockouts")
-            {
-                return Err("Fonction désactivée dans la configuration.".into());
-            }
+        if action == "DirectoryAccount" && (self.off("Annuaire") || self.off("quickAccounts")) {
+            return Err("Fonction désactivée dans la configuration.".into());
         }
         if action == "Studio"
             && v["module"] == "Terrain"
@@ -980,13 +972,7 @@ impl<'a> Controller<'a> {
                 self.directory.support(&request, false, stop, progress)
             }
             "DirectoryAccount" => {
-                crate::domenia::appel::run(v, &self.session.hosts, &mut |req| {
-                    if req["action"] == "DirectoryLockouts" {
-                        self.directory.lockouts(req, stop)
-                    } else {
-                        self.directory.browse(req, stop)
-                    }
-                })
+                crate::domenia::finder::run(v, &mut |req| self.directory.browse(req, stop))
             }
             #[cfg(windows)]
             "CreateHours" => crate::schedule::save(v),
@@ -1425,7 +1411,7 @@ mod tests {
     }
     /// La page masque ce qui est coupé. Rust le refuse aussi, d’où que vienne la demande.
     #[test]
-    fn call_reads_and_links_follow_the_switches() {
+    fn directory_search_and_links_follow_the_switches() {
         let mut host = Controller::new(
             Path::new("."),
             Launch {
@@ -1440,18 +1426,14 @@ mod tests {
         assert_eq!(start["data"]["link"], "poste PC-01");
         assert!(host.link.is_empty());
         for (off, allowed) in [
-            (&[][..], [true, true, true]),
-            (&["quickAccounts"], [true, true, true]),
-            (&["lockouts"], [true, true, false]),
-            (&["Appel"], [true, false, false]),
-            (&["Appel", "quickAccounts"], [false, false, false]),
-            (&["Annuaire"], [false, false, false]),
+            (&[][..], true),
+            (&["quickAccounts"], false),
+            (&["Annuaire"], false),
         ] {
             host.disabled = json!(off);
-            let got = ["find", "card", "lockouts"].map(|op| {
-                host.review(&mut json!({"action":"DirectoryAccount","op":op}))
-                    .is_ok()
-            });
+            let got = host
+                .review(&mut json!({"action":"DirectoryAccount","op":"find"}))
+                .is_ok();
             assert_eq!(got, allowed, "{off:?}");
         }
         for (off, allowed) in [(&[][..], true), (&["links"], false), (&["Depot"], false)] {

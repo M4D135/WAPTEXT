@@ -84,7 +84,6 @@ const TOOLS: &[&str] = &[
     "deploiement",
     "wads",
     "acl",
-    "Appel",
     "Parc",
     "Supervision",
     "Postes",
