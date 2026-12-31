@@ -71,6 +71,8 @@ const MODULES: &[&str] = &[
     "note",
     "ticket",
     "carnet",
+    "rapprochement",
+    "ecarts",
     "comparer",
     "remplacer",
     "remplacement",

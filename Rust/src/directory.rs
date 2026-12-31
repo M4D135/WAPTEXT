@@ -8,7 +8,7 @@ pub(crate) use ldap::reader;
 #[cfg_attr(not(any(windows, test)), allow(dead_code))]
 mod browse;
 pub(crate) use browse::lookup::{digits, numbers, parts as name_parts};
-pub(crate) use browse::{rdn_valid, validate_ldap_filter, LDAP_ATTRIBUTES};
+pub(crate) use browse::{literal, rdn_valid, validate_ldap_filter, LDAP_ATTRIBUTES};
 pub(crate) mod account_edit;
 pub(crate) mod field;
 pub(crate) mod group_lifecycle;

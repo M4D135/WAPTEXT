@@ -54,6 +54,22 @@ assert.deepEqual(rows(r,'adOnly').map(x=>[x.name,x.wapt,x.ad,x.detail]),[['PC-01
 only(run(H(),[]),{waptOnly:1});
 r=run(H({contact:NOW-400*DAY}),[],PART);only(r,{outside:1});assert.equal(r.certain,false);assert.match(r.outside[0].reason,/Hors de la branche lue/);
 only(run(H(),[],{complete:1}),{outside:1});
+// Branche lue en entier : elle prouve l’absence des postes que l’agent y situe, et d’eux seuls.
+const EST=deep({complete:false,whole:true,base:'OU=Est,DC=exemple,DC=test'}),old={contact:NOW-400*DAY};
+r=run([H({ou:'ou=Accueil,OU=EST,dc=exemple,DC=test',...old}),H({name:'PC-02',fqdn:'pc-02.exemple.test',ou:'OU=Est,DC=exemple,DC=test'}),H({name:'PC-03',fqdn:'pc-03.exemple.test',ou:'OU=Nord,DC=exemple,DC=test',...old}),
+ H({name:'PC-04',fqdn:'pc-04.exemple.test',ou:'OU=Nord-OU=Est,DC=exemple,DC=test',...old}),H({name:'PC-05',fqdn:'pc-05.exemple.test',...old})],[],EST);
+only(r,{waptOnly:2,ghosts:1,outside:3});assert.equal(r.certain,false);assert.match(r.ghosts[0].reason,/branche où l’agent le situe et sans contact depuis 90 jours/);
+only(run(H({ou:'OU=Est,DC=exemple,DC=test',...old}),[],{...EST,whole:false}),{outside:1});
+only(run(H({ou:'OU=Est,DC=exemple,DC=test',...old}),[],{complete:false,whole:true}),{outside:1});
+
+// Un domaine lu en entier ne dit rien d’un poste que l’agent situe dans un autre domaine.
+const TEST={complete:true,whole:true,base:'DC=exemple,DC=test'};
+only(run(H({ou:'OU=Est,DC=autre,DC=test',...old}),[],TEST),{outside:1});only(run(H({ou:'OU=Est,DC=exemple,DC=test'}),[],TEST),{waptOnly:1});only(run(H(),[],TEST),{waptOnly:1});
+// Sans nom DNS lisible, un long nom s’arrête au quinzième caractère dans l’annuaire. Ce n’est pas un poste absent.
+const LONG=n=>H({name:'POSTE-ACCUEIL-LYON-'+n,fqdn:'poste-accueil-lyon-'+n+'.exemple.test'}),COURT={id:'long',name:'POSTE-ACCUEIL-L',dns:'',enabled:true};
+r=run(LONG(1),[COURT],TEST);assert.equal(r.counts.pairs,1);assert.equal(r.counts.adOnly+r.counts.waptOnly,0);
+r=run([LONG(1),LONG(2)],[COURT],TEST);assert.deepEqual([r.counts.pairs,r.counts.ambiguous,r.counts.waptOnly],[0,3,0]);
+only(run(H({name:'POSTE-ACCUEIL-L',fqdn:''}),[{...COURT,name:'POSTE-ACCUEIL-X'}],TEST),{waptOnly:1,adOnly:1});
 
 // Fantôme : absent d’une lecture complète et silencieux. Un contact inconnu ne suffit pas.
 const ghosts=(contact,options={now:NOW})=>run(H({contact}),[],ALL,options).counts.ghosts;

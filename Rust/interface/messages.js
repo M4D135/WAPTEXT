@@ -89,7 +89,7 @@
   if(own(reads,key))return {action,kind:'Lecture',failure:reads[key]};
   if(own(saves,key))return {action,kind:'Enregistrement',failure:saves[key]};
   if(directory&&/^(?:prepare|adPrepare|adPlan|adRetire(?!Export))/.test(op))return {action,kind:'Lecture',failure:'Contrôle avant modification non terminé'};
-  if(directory&&/^(?:tree|list|find\w*|search|ldapSearch|detail|refresh|open|openObject|groupLookup|manageRelation|nestedGroups|compareNested|explainGroup|lockouts|lastLogons|adFieldRead|adDelegation|adPolicy|adHealth\w*)$/.test(op))
+  if(directory&&/^(?:tree|list|find\w*|search|ldapSearch|detail|refresh|open|openObject|groupLookup|manageRelation|nestedGroups|compareNested|explainGroup|lockouts|lastLogons|adFieldRead|adDelegation|adPolicy|adHealth\w*|adGaps\w*)$/.test(op))
    return {action,kind:'Lecture',failure:'Lecture de l’annuaire non terminée'};
   return {action,kind:action==='Studio'&&op==='open'?'Lecture':'Opération',failure:own(others,key)}
  }

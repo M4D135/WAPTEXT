@@ -475,6 +475,10 @@ impl<'a> Controller<'a> {
             if crate::domenia::desk::blocked("deskBundleFollow", blocked) {
                 self.studio.directory.stop_following_library();
             }
+            self.studio.directory.set_gaps(
+                !blocked("adDesk") && !blocked("adIndex"),
+                !blocked("ldapSearch"),
+            );
             if blocked("adSummary") {
                 self.studio.directory.clear_alert_filter();
                 if op == "deskFilter" && !string(&v["form"]["column"]).is_empty() {
@@ -502,6 +506,7 @@ impl<'a> Controller<'a> {
                     && (blocked("adRetire") || blocked("leafDelete"))
                 || op.starts_with("adRetire") && blocked("adRetire")
                 || op == "adReport" && blocked("adReport")
+                || op.starts_with("adGaps") && blocked("adGaps")
                 || op == "adDelegation" && (blocked("adDelegation") || blocked("privileges"))
                 || op == "adFieldRead" && blocked("adFieldRead")
                 || blocked("technicalEdit")
@@ -1789,6 +1794,9 @@ mod tests {
             ("adDesk", ["adTimeline", "deskSave"]),
             ("adIndex", ["adTimeline", "deskAudit"]),
             ("adHealth", ["adHealth", "adHealthCompare"]),
+            ("adGaps", ["adGaps", "adGapsShow"]),
+            ("adGaps", ["adGapsRead", "adGapsHosts"]),
+            ("Annuaire", ["adGapsSource", "adGapsHosts"]),
             ("adHealth", ["adHealthLive", "adHealthCompare"]),
             ("leafDelete", ["adRetireLeaf", "leafDelete"]),
             ("adRetire", ["adRetireLeaf", "leafDelete"]),

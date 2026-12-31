@@ -2418,7 +2418,7 @@ const studioView=(()=>{
   if(data.module==='Terrain')bindAtlas(n,previousMapFocus,position,data.background);
   if(data.module==='Interventions')window.wxPesto?.workRendered(n);
   if(data.module==='Annuaire'){
-   restoreBranch(n,restore);window.wxAdSelection?.render(n);window.wxAdDesk?.render(n,restore?.form,text=>send('Copy',{text}));window.wxCarnet?.render(n);
+   restoreBranch(n,restore);window.wxAdSelection?.render(n);window.wxAdDesk?.render(n,restore?.form,text=>send('Copy',{text}));window.wxCarnet?.render(n);window.wxEcarts?.render(n,data.gaps);
    if(data.supervisionBridge&&typeof data.supervisionBridge==='object')window.dispatchEvent(new CustomEvent('wxAdSupervision',{detail:data.supervisionBridge}))
   }
   window.wxActions?.rove(n);
