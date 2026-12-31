@@ -128,7 +128,7 @@ fn uefi(v: &Value) -> String {
 
 impl Queries {
     /// Identité sûre d’une ligne, si elle désigne un seul poste du relevé.
-    fn owner(&self, raw: &str) -> Option<String> {
+    pub(super) fn owner(&self, raw: &str) -> Option<String> {
         let key = identity::key(raw);
         (identity::issue(&key).is_none() && self.by_id.get(&key).is_some_and(Option::is_some)).then_some(key)
     }

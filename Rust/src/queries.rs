@@ -11,6 +11,7 @@ pub(crate) mod hardware;
 pub(crate) mod identity;
 mod inventory;
 pub(crate) mod parc;
+pub(crate) mod repo;
 mod reports;
 mod software;
 mod tasks;
@@ -620,7 +621,7 @@ impl<'a> Reader<'a> {
         let mut previous = None;
         let mut explicit = path == HOSTS;
         loop {
-            let mut uri = format!("{path}?limit={limit}");
+            let mut uri = format!("{path}{}limit={limit}", if path.contains('?') { '&' } else { '?' });
             if explicit {
                 // Éviter les documents JSON de diagnostic imposés par défaut.
                 uri.push_str("&no_default_columns=1&columns=");
@@ -902,7 +903,8 @@ impl Queries {
     ) -> Result<Vec<Value>, String> {
         let path = match package {
             _ if self.expired => return Err(EXPIRED.into()),
-            None => CATALOG,
+            // Le paquet demandé par un autre peut être un groupe : toutes les sections comptent.
+            None => repo::WHOLE,
             Some(name) if crate::deploy::valid_package(name) => PACKAGE,
             _ => return Err("Nom de paquet invalide.".into()),
         };
@@ -982,6 +984,8 @@ impl Queries {
             "connect" | "hosts" => self.hosts(&mut reader),
             "package" => self.package(&mut reader, task["package"].as_str().unwrap_or("").trim()),
             "catalog" => reader.catalog(),
+            "depot" => self.repo(&mut reader, task),
+            "packageCard" => self.repo_card(&mut reader, task),
             "extended" => extended::load(&mut reader),
             "host" | "software" | "updates" | "inventory" | "equipment" | "agentUsers"
             | "tasks" | "tracking" | "wakeInfo" => {

@@ -48,6 +48,7 @@ try{
        if(op==='connect'||op==='hosts')data={...data,hosts};
        if(op==='report')data={...data,columns:['computer_name','last_seen_on'],values:hosts.slice(0,171).map((h,i)=>[h.name,String(28-(i*i%15+i%3)).padStart(2,'0')+'/12/2026 10:39:46'])};
        if(['catalog','host','software','updates'].includes(op))data={...data,packages:[{name:'exemple-bureautique',version:'24.0-2',status:'OK'},{name:'exemple-navigateur',version:'2.0-7',status:'OK'}]};
+       if(op==='packageCard')data={...data,name:arg,known:true,level:'ready',newest:'24.0-2',whole:true,versions:[],stray:[],rows:[],depends:[],dependents:[],update:[],removal:[],back:[],backIssue:''};
        if(op==='package')data={...data,rows:hosts.map(h=>({name:h.name,version:'24.0-2',package:arg,status:'OK'}))};
        if(op==='server')data={...data,health:{version:'2.6.1',agent:'2.6.1'},sites:['Est','Ouest'],ous:['OU=Nord'],checks:[]};
       }
@@ -103,7 +104,7 @@ try{
  for(const id of ['hostSoftware','hostUpdates']){await click('#'+id);await ready();assert.equal(await page.locator('#pkgRows strong').count(),2)}
  await nav('Serveur');await click('#sv-load');await ready();
  await nav('Depot');await click('#depotRefresh');await ready();await screen('Depot');
- await click('#depotTable tbody button');await ready();assert.equal(await page.inputValue('#q-argument'),'exemple-bureautique');
+ await click('#depotTable tbody button');await ready();await page.locator('#dpCard').getByRole('button',{name:'Installations',exact:true}).click();await ready();assert.equal(await page.inputValue('#q-argument'),'exemple-bureautique');
  await click('[data-query-op=report]');await page.selectOption('#repSelect','24');await click('#q-run');await ready();
  assert.equal(await page.locator('#q-chart .wx-graph').count(),0);
  await click('[data-chart-type=line]');await screen('Rapport');await click('#q-pin');await click('#pinSave');await ready();

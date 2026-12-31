@@ -150,8 +150,10 @@
    ['site-drop','Supprimer…','trash',o=>ask('Lieux',[['deletePlace',o.place]]),{feature:['Lieux','removeSite'],shown:o=>!!o.place,danger:true}]]],
   ['site','Copier',[copy('site-name','Copier le nom','name')]],
   ['package','',[
+   ['pkg-card','Fiche du paquet','box',o=>window.wxDepot.open(o.name),{effect:'read',feature:['Depot','packageCard'],words:['versions','retour','version d’avant']}],
    ['pkg-hosts','Installations','list',o=>window.wxDepot.launch('package',o.name,true),{feature:'Requetes',words:['installations']}],
-   ['pkg-follow','Suivre cette version','wave',o=>window.wxDepot.follow(o),{feature:'Toolbox',shown:o=>!!o.version}],
+   ['pkg-follow','Suivre cette version','wave',o=>window.wxDepot.follow(o),{feature:'Toolbox',shown:o=>!!o.version&&!window.wxDepot.followed(o)}],
+   ['pkg-unfollow','Arrêter le suivi','stop',()=>window.wxDepot.unfollow(),{feature:'Toolbox',shown:o=>window.wxDepot.followed(o)}],
    ['pkg-deploy','Préparer une installation…','fleet',o=>installPackage(o.name),{feature:['deploiement','deploy.install','send'],words:['installer'],reason:guarded,danger:true}]]],
   ['package','Copier',[
    copy('pkg-name','Copier le nom','name'),

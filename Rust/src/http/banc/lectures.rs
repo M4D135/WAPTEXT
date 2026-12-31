@@ -176,6 +176,28 @@ pub(super) fn installations(e: &mut Etat, d: &Demande) -> Reponse {
     lignes.truncate(d.nombre("limit").unwrap_or(1000));
     Reponse::ok(json!(lignes))
 }
+/// Paquets posés, regroupés par version et par état.
+pub(super) fn poses(e: &mut Etat, d: &Demande) -> Reponse {
+    let demandes = d.liste("host_uuids");
+    let mut groupes: Vec<Value> = vec![];
+    for p in e.postes.iter().filter(|p| d.acces.voit(p) && demandes.iter().any(|u| *u == p.uuid())) {
+        for x in &p.paquets {
+            let meme = |g: &&mut Value| ["package", "version", "section", "install_status"].iter().all(|k| g[*k] == x[*k]);
+            if let Some(g) = groupes.iter_mut().find(meme) {
+                g["host_uuids"].as_array_mut().unwrap().push(json!(p.uuid()));
+            } else {
+                groupes.push(json!({"package":x["package"],"version":x["version"],"section":x["section"],"install_status":x["install_status"],"host_uuids":[p.uuid()]}));
+            }
+        }
+    }
+    groupes.truncate(d.nombre("limit").unwrap_or(1000));
+    Reponse::ok(json!(groupes))
+}
+/// Certificats de confiance du serveur : un seul atelier est approuvé.
+pub(super) fn approuves(_: &mut Etat, _: &Demande) -> Reponse {
+    let atelier = json!({"cn":"Atelier fictif","fingerprint":"ab".repeat(32),"fingerprint_sha1":"ab".repeat(20)});
+    Reponse::ok(json!({"trusted":[atelier],"certificates":[]}))
+}
 /// File de l’agent, relayée en direct : un poste sans liaison ne répond pas.
 pub(super) fn file(e: &mut Etat, d: &Demande) -> Reponse {
     let uuid = d.liste("uuid").into_iter().next().unwrap_or_default();

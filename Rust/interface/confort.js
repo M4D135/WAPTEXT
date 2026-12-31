@@ -73,7 +73,6 @@
  & nav button{min-height:var(--d-nav);padding-block:2px}
  & #nav button.wx-disclosure{min-height:24px;padding-block:2px}
  & #nav h2.wx-group{margin-block:4px 0}
- & #native{margin-block:5px 7px}
  & :is(.page,.stack,.card,.ws-out .card){gap:var(--d-gap)}
  & :is(.card,.ws-out .card){padding:var(--d-card) calc(var(--d-card) + 4px)}
  & :is(.inset,.note,.ws-out .ws-metric){padding-block:var(--d-pad)}

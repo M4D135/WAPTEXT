@@ -49,6 +49,7 @@ const MODULES: &[&str] = &[
     "gestes",
     "actions",
     "applications",
+    "paquet",
     "vues",
     "apercu",
     "bilans",

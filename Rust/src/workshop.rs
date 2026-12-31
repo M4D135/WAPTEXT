@@ -111,7 +111,7 @@ fn inspect<T: Read + Seek>(mut file: T) -> Data {
         text.push_str("\r\n");
         text.push_str(p);
     }
-    Ok(json!({"text":text}))
+    Ok(json!({"text":text,"package":get("package"),"version":get("version"),"signed":signed}))
 }
 fn destination(s: &str) -> Result<String, String> {
     let (mut section, mut server, mut verify, mut seen) = ("", None, None, false);
@@ -157,8 +157,16 @@ fn destination(s: &str) -> Result<String, String> {
     }
     server.ok_or_else(|| UPLOAD.into())
 }
+/// Archive et dépôt comparés avant publication. Sans session, la fenêtre le dit.
+fn against(archive: &Value, published: &dyn Fn(&str, &str) -> Option<Value>) -> Value {
+    let [name, version] = ["package", "version"].map(|k| archive[k].as_str().unwrap_or(""));
+    let known = crate::deploy::valid_package(name) && !version.is_empty();
+    known.then(|| published(name, version)).flatten().unwrap_or_else(|| {
+        json!({"state":"unread","text":"Version publiée non lue. Connectez-vous à WAPT pour la comparer avant de publier."})
+    })
+}
 #[cfg(windows)]
-pub fn run(action: &str) -> Data {
+pub fn run(action: &str, published: &dyn Fn(&str, &str) -> Option<Value>) -> Data {
     use crate::{native::pick, profile};
     use std::{
         fs::{File, OpenOptions},
@@ -194,7 +202,11 @@ pub fn run(action: &str) -> Data {
         "package"
     })?;
     let (verb, question) = match action {
-        "Inspect" => return inspect(File::open(&path).map_err(|_| bad)?),
+        "Inspect" => {
+            let mut data = inspect(File::open(&path).map_err(|_| bad)?)?;
+            data["compare"] = against(&data, published);
+            return Ok(data);
+        }
         "BuildWapt" => (
             "build-package",
             "Construire et signer ce dossier de sources",
@@ -250,7 +262,10 @@ pub fn run(action: &str) -> Data {
                 .map_err(|_| bad)?,
         );
         cmd.arg("-c").arg(&config);
-        format!("Destination de {}\\n{server}\\n\\nCette destination peut différer de votre session actuelle. Vérifiez la signature et le dépôt. Le paquet pourra être disponible pour le parc.",config.display())
+        let archive = inspect(File::open(&control).map_err(|_| bad)?)?;
+        let check = against(&archive, published);
+        let versions = check["text"].as_str().unwrap_or("");
+        format!("{versions}\\n\\nDestination de {}\\n{server}\\n\\nCette destination peut différer de votre session actuelle. Vérifiez la signature et le dépôt. Le paquet pourra être disponible pour le parc.",config.display())
     } else {
         "WAPT utilise le profil de signature local. Vérifiez la source avant de poursuivre. Aucun envoi au dépôt.".to_string()
     };
@@ -319,13 +334,22 @@ mod tests {
         .unwrap();
         let s = v["text"].as_str().unwrap();
         assert!(
-            s.contains("essai    1-0")
+            (v["package"] == "essai" && v["version"] == "1-0" && v["signed"] == false)
+                && s.contains("essai    1-0")
                 && s.contains("Chemin hors dossier")
                 && s.contains("incomplets")
         );
         assert!(sample(&[("WAPT/control", "A"), ("wapt/CONTROL", "B")]).is_err());
         assert!(sample(&[("WAPT/control", &"c".repeat(65537))]).is_err());
         assert!(sample(&[("readme", "seul")]).is_err());
+    }
+    #[test]
+    fn archive_comparee_ou_non_lue() {
+        let read = |n: &str, v: &str| Some(json!({"state":"newer","text":format!("{n} {v}")}));
+        assert_eq!(against(&json!({"package":"essai","version":"2"}), &read)["text"], "essai 2");
+        for (archive, session) in [(json!({"package":"essai","version":""}), true), (json!({"package":"a b","version":"2"}), true), (json!({"package":"essai","version":"2"}), false)] {
+            assert_eq!(against(&archive, &|n, v| session.then(|| read(n, v)).flatten())["state"], "unread");
+        }
     }
     #[test]
     fn upload_destination() {

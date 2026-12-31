@@ -31,17 +31,20 @@ pub(crate) enum Usage {
     Carnet,
     /// Date d’achat et fin de garantie par numéro de série.
     Garanties,
+    /// Version de chaque paquet vue avant un envoi, pour proposer un retour.
+    Retours,
     /// Dernières commandes de la console.
     Console,
 }
 impl Usage {
-    pub(crate) const ALL: [Self; 7] = [
+    pub(crate) const ALL: [Self; 8] = [
         Self::Parc,
         Self::Veille,
         Self::Resumes,
         Self::Reprise,
         Self::Carnet,
         Self::Garanties,
+        Self::Retours,
         Self::Console,
     ];
     pub(crate) fn name(self) -> &'static str {
@@ -52,6 +55,7 @@ impl Usage {
             Self::Reprise => "reprise",
             Self::Carnet => "carnet",
             Self::Garanties => "garanties",
+            Self::Retours => "retours",
             Self::Console => "console",
         }
     }
@@ -64,6 +68,7 @@ impl Usage {
             Self::Reprise => "Dernière vue ouverte",
             Self::Carnet => "Notes, étiquettes et rappels",
             Self::Garanties => "Garanties",
+            Self::Retours => "Versions vues avant un envoi",
             Self::Console => "Commandes de la console",
         }
     }

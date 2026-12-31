@@ -281,8 +281,8 @@ const path=require('path');
   assert.deepEqual(await selected('wapt'),[]);
   assert.deepEqual(await count(),before);
   // Le dépôt renseigne la paire via les champs manuels sans lancer le suivi.
-  await click('#native');await click('#depotRefresh');
-  await page.locator('#depotTable tbody tr').filter({hasText:'exemple'}).getByRole('button',{name:'Suivre cette version'}).click();
+  await page.evaluate(()=>show('Depot'));await click('#depotRefresh');
+  await page.evaluate(()=>wxDepot.follow({name:'exemple',version:'2.1-1'}));await click('#dpAskGo');
   assert(await page.isVisible('#at-suivi'));
   assert.deepEqual(await selected('wapt'),[['exemple','2.1-1']]);
   assert.equal(await page.inputValue('#at-wapt-package'),'exemple');

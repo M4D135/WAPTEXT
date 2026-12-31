@@ -13,7 +13,7 @@
   Remplacement:'#rpBar,[data-command=replace]',Accueil:'#dash-open-one,[data-command=host],#hostCard [role=tab]:not(#hostInventory)',Inventaire:'#hostInventory,[data-command=inventory]',
   Lots:'#machineBatches,#openLots,#cart-return,#cart-settings',deploiement:'#machineDeploy,#cart-check,#cart-prepare,#cart-more,#hrsDeploy,#sends-see',
   Annuaire:'#fcRead,#fcComputer,#fcCompare,#fcTabAnnuaire,#fcAnnuaire,[data-command=directory]',
-  Applications:'#machineFleetAudit,[data-lg=software]',Interventions:'#machinePesto,[data-view=prepareOne],[data-command=prepare]',Depot:'#native',Ping:'#machinePing'
+  Applications:'#machineFleetAudit,[data-lg=software]',Interventions:'#machinePesto,[data-view=prepareOne],[data-command=prepare]',Ping:'#machinePing'
  };
  const nativePages={
   Interventions:'Studio.prepareHost',Console:'Console',Ping:'Ping',Partage:'Share',Reboot:'Restart',
@@ -212,8 +212,11 @@
   ['Annuaire','rename','Exécution du renommage','#rename','Rename'],
   ['Annuaire','copyLaps','Copie du mot de passe géré','#copyLaps','CopyLaps'],
   ['Serveur WAPT','aclWrite','Modification des autorisations','#perm-preview,#perm-apply,[id^=perm-right-]','Admin.PermissionsPreview Admin.PermissionsApply'],
+  ['Serveur WAPT','packageCard','Fiche d’un paquet','[data-command=pkg-card]','Api.packageCard'],
+  ['Serveur WAPT','repoHealth','Contrôle du dépôt','#dpCheck','Api.depot'],
+  ['Serveur WAPT','rollback','Retour à la version d’avant','#dpBackPart'],
   ['Serveur WAPT','build','Construction et signature','[data-package-action=build]','BuildWapt'],
-  ['Serveur WAPT','sign','Signature d’une archive','#native,#hrsSign,[data-package-action=sign]','SignWapt'],
+  ['Serveur WAPT','sign','Signature d’une archive','#hrsSign,[data-package-action=sign]','SignWapt'],
   ['Serveur WAPT','upload','Publication d’une archive','[data-package-action=upload]','UploadWapt'],
   ['Configuration','serverTest','Test de lecture d’un serveur sans session','#apiTest,#tlsTest','Admin.TestServer'],
   ['Configuration','serverList','Serveurs trouvés sur ce PC','#cnMore,#cnFound,#cnClient,#cnOrigin',''],

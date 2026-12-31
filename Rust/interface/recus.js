@@ -45,17 +45,26 @@
    names.length?names.join(', ')+(others>0?' et '+count(others,'autre','autres'):''):''),tags),remove);
   return n
  }
+ // Paquets dont une installation vient d’être vérifiée. La suite possible est sur leur fiche, jamais envoyée d’ici.
+ let verified=[];
+ function settled(name){
+  const n=el('li','se-item');
+  n.append(box('',el('strong','','Installation vérifiée · '+name),el('small','','Sa fiche montre la version vue avant l’envoi, gardée trente jours sur ce PC.')),
+   act('','Revenir à la version d’avant…','history',()=>window.wxDepot.open(name,true)));
+  return n
+ }
  function warning(text,...buttons){return box('note warning',box('fill',text),...buttons)}
  function draw(){
-  const items=list(state?.items),off=!state;
+  const items=list(state?.items),off=!state,done=window.wxDepot&&window.wxFeatures?.can('rollback')!==false&&window.wxFeatures?.can('packageCard')!==false?verified:[];
   card.replaceChildren();banner.replaceChildren();
-  card.hidden=off||!items.length&&!state.unreadable&&!state.unavailable&&!state.foreign;
+  card.hidden=off||!items.length&&!done.length&&!state.unreadable&&!state.unavailable&&!state.foreign;
   if(!card.hidden){
    const read=act('sends-read','Relire les états','rotate',()=>api.read(),'gradient');
    read.disabled=!items.some(i=>i.checkable&&!i.live);
-   card.append(box('title-row',box('icon-box',icon('shield')),box('fill',el('h2','','Envois à vérifier'),
+   card.append(box('title-row',box('icon-box',icon('shield')),box('fill',el('h2','',items.length||!done.length?'Envois à vérifier':'Envois vérifiés'),
     el('small','','WAPTEXT note chaque envoi avant de le lancer. Un même paquet ne repart pas sur ces postes sans relecture.')),...(items.length?[read]:[])));
    if(items.length){const lines=el('ul','se-list');lines.append(...items.map(row));card.append(lines)}
+   if(done.length){const lines=el('ul','se-list');lines.append(...done.map(settled));card.append(lines)}
    if(state.unreadable)card.append(warning('Les reçus d’envoi de ce profil Windows sont illisibles. Les envois directs restent bloqués. Contrôlez les dernières demandes dans WAPT, puis retirez ces reçus.',
     act('sends-drop','Retirer les reçus illisibles','trash',()=>purge({unreadable:true},'Retirer les reçus illisibles ?'))));
    if(state.unavailable)card.append(warning('Les reçus d’envoi sont inaccessibles dans ce profil Windows. Les envois directs sont refusés tant qu’un reçu ne peut pas s’écrire.'));
@@ -90,12 +99,14 @@
  const api=window.wxSends={
   // `done` reçoit le nombre de postes encore à vérifier.
   read(done){
-   return wxAdmin.call('SendsRead',{},d=>{update(d.sends);done?.(d.left+(d.unread||0))})
+   return wxAdmin.call('SendsRead',{},d=>{
+    const left=new Set(list(d.sends?.items).filter(i=>i.op==='install').map(i=>i.package));
+    verified=[...new Set([...verified,...list(d.verified)])].filter(name=>!left.has(name));update(d.sends);done?.(d.left+(d.unread||0))})
   },
   state:()=>state,
   show(){show('deploiement');if(!card.hidden)card.scrollIntoView({block:'nearest'})}
  };
  window.addEventListener('wxData',e=>update(e.detail?.sends??null));
  window.addEventListener('wxSent',e=>{if(e.detail)update(e.detail.sends)});
- for(const name of ['wxLogout','wxClear'])window.addEventListener(name,()=>{later='';update(null)})
+ for(const name of ['wxLogout','wxClear'])window.addEventListener(name,()=>{later='';verified=[];update(null)})
 })();

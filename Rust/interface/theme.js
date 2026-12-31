@@ -69,8 +69,6 @@
   background:linear-gradient(116deg,#244779,#263665);color:#bfdaff;border-color:#4874b5;box-shadow:0 2px 9px #080f2333}
  & nav button[aria-current=page] svg{color:#99c6ff}
  & nav button[aria-current=page]:after{background:linear-gradient(#aa89ff,#47cafa)}
- & #native{color:#c4ddff;border-color:#3a577c;background:#1a3050}
- & #native:hover{color:var(--ink);background:var(--wx-hover)}
  & :is(#finder,.target-wrap){background:var(--wx-field);color:var(--secondary);border-color:var(--wx-stroke)}
  & #finder:hover{color:var(--blue);border-color:var(--blue);background:var(--wx-soft)}
  & .target-wrap input#target{border:none;background:none;color:var(--ink)}

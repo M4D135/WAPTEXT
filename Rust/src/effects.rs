@@ -622,6 +622,33 @@ pub(crate) fn deployment(plan: &Value, campaign: bool) -> Result<Notice> {
     ))
 }
 
+/// Retour à la version d’avant. `lines` nomme chaque poste, sa version et ce qui l’attend.
+pub(crate) fn rollback(plan: &Value, lines: &[Value]) -> Result<Notice> {
+    let count = plan["count"].as_u64().filter(|n| *n > 0).ok_or(UNKNOWN)?;
+    let (package, remove) = (string(&plan["package"]), plan["op"] == "remove");
+    let again = lines.iter().filter(|l| l["again"] == true).count() as u64;
+    // Le paquet du poste, son unité ou son profil le redemande.
+    let wanted = match again {
+        0 => String::new(),
+        n => format!("Sur {}, un paquet de poste, d’unité ou de profil le demande : WAPT peut le réinstaller seul.", posts(n)),
+    };
+    let reinstall = lines.iter().any(|l| l["before"].as_str().is_some_and(|v| !v.is_empty()));
+    Ok(notice(
+        [
+            format!("Le client WAPT demande {} du paquet {package} à {}.", if remove { "la désinstallation" } else { "la réinstallation" }, posts(count)).as_str(),
+            if remove && reinstall { "Le logiciel manque sur le poste jusqu’à sa réinstallation, à préparer ensuite." } else { "" },
+            if remove { "" } else { "WAPT installe la version la plus récente du dépôt : c’est la version d’avant." },
+            wanted.as_str(),
+            "Les demandes partent une par une et s’arrêtent à la première réponse non confirmée.",
+        ],
+        [
+            ONCE,
+            "Aucun autre paquet n’est retiré, aucun autre poste ne reçoit rien.",
+            if remove { "La réinstallation ne part pas toute seule." } else { "" },
+        ],
+    ))
+}
+
 /// Les deux listes d’une modification de droits sur le serveur WAPT.
 pub(crate) fn rights() -> Notice {
     notice(

@@ -118,6 +118,8 @@ const API: &[&str] = &[
     "fleetUpdates",
     "fleetUpdate",
     "fleetAudit",
+    "depot",
+    "packageCard",
 ];
 
 const ADMIN: &[&str] = &[

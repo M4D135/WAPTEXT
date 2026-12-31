@@ -16,8 +16,6 @@
  '#repSelect{max-width:100%;font-size:13px}',
  '#repLookup{gap:5px;flex:1;min-width:190px}',
  '#repLookup span{display:block;color:var(--secondary);font-size:10px;font-weight:650;letter-spacing:.55px;text-transform:uppercase;margin-bottom:5px}',
- '.dp-head{gap:11px}',
- '#dpSearch{max-width:400px}',
  '@media(max-width:670px){#repLookup{min-width:100%}#pins .card:only-child .wc-wheel{grid-template-columns:1fr}}'
  ].join('\n'));
  document.head.append(css);
@@ -560,48 +558,11 @@
   if(waiting.delete(id))checked.add(id);
   draw()
  });
- const root=$('depotContent'),search=el('input'),list=box('stack dp-list'),summary=el('small');
- let pkgs=[],loaded=false;
- search.id='dpSearch';search.type='search';search.placeholder='Rechercher un paquet ou une version…';search.setAttribute('aria-label','Rechercher un paquet');
- const load=btn('Charger le dépôt','rotate','',()=>window.wxSource.catalog(data=>{
-   loaded=true;pkgs=data.packages||[];load.lastElementChild.textContent='Actualiser';render()
- }));
- load.id='depotRefresh';
- function tab(t){show('Toolbox');$('at-'+t+'-tab').click()}
- function follow(p){
-  tab('suivi');
-  for(const [id,value] of [['package',p.name],['version',p.version]]){
-    const n=$('at-wapt-'+id);n.value=value;n.dispatchEvent(new Event('input'))
-  }
- }
- // Les deux suites d’un paquet du dépôt, reprises par le clic droit.
- window.wxDepot=Object.freeze({launch,follow});
- const table=window.wxTableau.create({id:'depot',label:'Paquets du dépôt',filter:true,remember:true,tie:'version',sort:{key:'name',order:1},columns:[
-   {key:'name',title:'Paquet',pinned:true,value:p=>p.name,cell(p,td){td.title=p.name;td.append(el('strong','',p.name))}},
-   {key:'version',title:'Version',value:p=>p.version,cell(p,td){td.append(el('span','tag blue',p.version||'Sans version'))}},
-   {key:'act',title:'Suites',act:true,filter:false,min:290,cell(p,td){td.append(btn('Installations','list','link',()=>launch('package',p.name,true)),btn('Suivre cette version','wave','link',()=>follow(p)));td.onclick=e=>e.preventDefault()}}
-  ],empty:()=>loaded?'Aucun paquet pour cette recherche.':'',
-  decorate(p,tr){tr.dataset.object=JSON.stringify({on:'package',name:p.name,version:p.version});tr.setAttribute('aria-haspopup','menu')},
-  onView:rows=>{summary.textContent=loaded?format(new Set(rows.map(r=>r.name)).size)+' paquets · '+format(rows.length)+' versions':'Catalogue à charger avec votre compte WAPT'}});
- list.append(table.tools({count:()=>''}),table.root);
- const wanted=()=>{const q=search.value.toLowerCase().trim();return q?pkgs.filter(p=>(p.name+' '+p.version).toLowerCase().includes(q)):pkgs};
- // Actualiser relit le même dépôt : filtres, tri et place restent.
- function render(){list.hidden=!loaded;table.setData(pkgs,{view:wanted(),keep:true})}
- search.oninput=()=>table.setView(wanted());
- const author=box('card',box('between',box('title-row',box('icon-box',icon('shield')),el('h2','','Atelier de paquets')),el('span','tag blue','wapt-get')),
-  el('p','','Sélectionnez une source ou une archive locale de confiance. WAPT demandera les secrets nécessaires dans sa fenêtre de commande. Vérifiez le résultat dans cette fenêtre.'),
-  box('actions',btn('Inspecter','scan','outline',()=>tab('paquet')),btn('Construire et signer','box','gradient',()=>send('BuildWapt')),
-  btn('Signer une archive','shield','outline',()=>send('SignWapt')),btn('Publier une archive…','upload','outline',()=>send('UploadWapt'))),
-  el('small','','Pour une publication, vérifiez l’URL du dépôt dans la confirmation Windows. La configuration de publication peut différer du serveur consulté ici.'));
- root.append(box('card tint dp-head',box('between',box('title-row',box('icon-box',icon('box')),el('h2','','Catalogue WAPT')),load),
-   box('between',search,summary),list),author);
- const actions=author.querySelectorAll('button');
- ['inspect','build','sign','upload'].forEach((key,i)=>actions[i].dataset.packageAction=key);
- $('native').onclick=()=>{if(locked())return;show('Depot');author.scrollIntoView({block:'nearest'})};
- render();
+ // Les suites d’un paquet du dépôt (paquet.js) passent par Requêtes WAPT.
+ window.wxRequete=Object.freeze({launch});
  window.addEventListener('wxClear',()=>{
   active=null;clearHistory();cache.clear();matches.clear();checked.clear();categories.clear();waiting.clear();mode='union';editing=false;hostIndex=null;
   editDlg.close();modal.close();draw();nextData=proposed=null;
-  pkgs=[];loaded=false;search.value='';load.lastElementChild.textContent='Charger le dépôt';render();syncReport()
+  syncReport()
  });
 })();

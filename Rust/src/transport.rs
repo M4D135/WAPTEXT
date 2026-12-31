@@ -37,7 +37,9 @@ pub fn task(input: &Value, server: &str, windows_user: &str) -> Result<Value, St
         "host" | "tracking" | "tasks" | "inventory" | "equipment" | "agentUsers" | "software"
         | "updates" | "wakeInfo" => v["uuid"] = input["arg"].clone(),
         "report" => v["report"] = input["arg"].clone(),
-        "package" => v["package"] = input["arg"].clone(),
+        "package" | "packageCard" => v["package"] = input["arg"].clone(),
+        // Avec des postes : contrôle du dépôt. Sans eux : le dépôt seul.
+        "depot" => v["uuids"] = input["arg"].clone(),
         "fleetSoftware" => v["name"] = input["arg"].clone(),
         "fleetUpdate" => v["kb"] = input["arg"].clone(),
         "fleetAudit" => {
