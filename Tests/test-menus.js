@@ -55,6 +55,8 @@ const vues=JSON.parse(read('vues.json')),arbre=JSON.parse(read('arbre-ad.json'))
    await t.shot('Menu-site'+suffix);
    await pick('Examiner les signaux');assert.deepEqual(await last(),{action:'Studio',module:'Terrain',form:{op:'focusFlags',key:'VA'}});
    await t.answer('focusFlags',{},{ok:false,error:'Sans suite.'});
+   await open(site);await pick('Imprimer la fiche…');assert.deepEqual(await last(),{action:'Studio',module:'Terrain',form:{op:'sheet',key:'VA'}});
+   await t.answer('sheet',{},{ok:false,error:'Sans suite.'});assert(await page.locator('#wxPrint').isHidden());
    await page.locator('#Terrain').getByRole('button',{name:'Carte',exact:true}).click();
    const repere=page.locator('#Terrain g.geo-site').first();
    assert.deepEqual((await open(repere))[1],carte);await close();
@@ -67,6 +69,11 @@ const vues=JSON.parse(read('vues.json')),arbre=JSON.parse(read('arbre-ad.json'))
    assert.deepEqual(lieux,['Voir dans Postes','Voir dans Sites et carte','Imprimer la fiche…','Modifier…','Dupliquer…','Supprimer…','Copier le nom']);
    await t.shot('Menu-lieu'+suffix);
    await pick('Voir dans Postes');assert.equal(await t.on(),'Postes');assert.equal(await seen(),'5');
+   await aller('Lieux');await studio('open',vues['Lieux-open']);
+   // Depuis les lieux, la fiche passe par la carte, qui la prépare.
+   await open(lieu);await pick('Imprimer la fiche…');assert.equal(await t.on(),'Terrain');
+   await studio('open',vues['Terrain-open']);await t.waiting('sheet');assert.deepEqual((await last()).form,{op:'sheet',key:'VA'});
+   await studio('sheet',vues['Terrain-sheet']);assert.equal(await page.textContent('#wxPrint h1'),'VA · Véga Atelier');await page.click('#prClose');
    await aller('Lieux');await studio('open',vues['Lieux-open']);
    await open(lieu);await pick('Modifier…');
    await page.waitForFunction(()=>document.activeElement?.name==='label');
