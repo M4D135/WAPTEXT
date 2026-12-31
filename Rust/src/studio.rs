@@ -21,6 +21,7 @@ pub mod book;
 mod coast;
 pub mod locations;
 mod terrain;
+pub(crate) use analysis::date as day;
 use serde_json::{json, Value};
 type Data = Result<Value, String>;
 

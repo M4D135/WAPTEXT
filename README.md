@@ -136,7 +136,7 @@ Pour créer une copie, choisissez **Exporter une copie ailleurs…** ou ouvrez *
 
 ## Trois parcours
 
-1. **Explorer le parc**. Tableau de bord, requêtes, graphiques et filtres cumulables, accès direct aux fiches, inventaire WAPT en priorité. WMI direct à la demande. Les commandes de la CLI sont documentées par son aide.
+1. **Explorer le parc**. Tableau de bord, requêtes, graphiques et filtres cumulables, accès direct aux fiches, inventaire WAPT en priorité. WMI direct à la demande. Les commandes de la CLI sont documentées par son aide et dans [Ligne de commande et console](docs/LIGNE-DE-COMMANDE.md).
 2. **Préparer des lots**. Sélection sur toutes les pages, liste de paquets, pilote, vagues et suivi par poste. L’envoi et la réussite d’une installation sont des états différents. Utiliser uniquement des cibles de recette autorisées.
 3. **Préparer les profils**. Créez le fichier portable depuis la console ou avec WAPTEXT Config. Pour une configuration commune sous `%ProgramData%\WAPTEXT`, suivez les [règles de priorité](docs/CONFIGURATION.md).
 
@@ -148,6 +148,8 @@ waptext-cli.exe --json --config
 waptext-cli.exe --demo hosts.stats site
 waptext-cli.exe --demo selection.audit
 waptext-cli.exe --demo waves.plan 5 50 sites
+waptext-cli.exe --demo --csv hosts.silent 30
+waptext-cli.exe --check
 waptext-cli.exe --json --bench
 ~~~
 

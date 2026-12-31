@@ -51,6 +51,7 @@
  };
  const saves={
   SaveAccount:'Enregistrement du profil non terminé',SaveViews:'Enregistrement des vues non terminé',SavePins:'Enregistrement des widgets non terminé',
+  ConsoleHistory:'Historique de la console non enregistré',
   SaveSupervision:'Enregistrement du tableau non terminé',SetupTLS:'Enregistrement de la connexion non terminé',
   ExportPresentation:'Export de la présentation non terminé',ExportFleet:'Export du bilan non terminé',ExportTable:'Export du tableau non terminé',CreateHours:'Création du paquet non terminée'
  };

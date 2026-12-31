@@ -113,6 +113,32 @@ pub(crate) fn valid_uuid(s: &str) -> bool {
         && uid != "ffffffff-ffff-ffff-ffff-ffffffffffff"
 }
 
+/// Panier d’une campagne : de 1 à 12 noms distincts, sans version ni paramètre.
+pub(crate) fn basket(names: &[&str]) -> Result<Vec<String>, String> {
+    if !(1..=12).contains(&names.len()) {
+        return Err("Choisissez entre 1 et 12 paquets dans le catalogue.".into());
+    }
+    let mut seen = std::collections::HashSet::new();
+    names
+        .iter()
+        .map(|name| {
+            if !valid_package(name) {
+                return Err("Un nom de paquet sans version ni paramètre est requis.".into());
+            }
+            if !seen.insert(name.to_ascii_lowercase()) {
+                return Err("Paquet répété dans le panier.".into());
+            }
+            Ok((*name).to_owned())
+        })
+        .collect()
+}
+/// Taille d’une campagne, contrôlée avant de calculer ses vagues.
+pub(crate) fn pairs(hosts: usize, packages: usize) -> Result<(), String> {
+    if hosts.saturating_mul(packages) > 120_000 {
+        return Err("Scindez la simulation en lots de 120 000 couples poste et paquet maximum.".into());
+    }
+    Ok(())
+}
 pub(crate) fn valid_package(s: &str) -> bool {
     (1..=255).contains(&s.len())
         && s.as_bytes()[0].is_ascii_alphanumeric()

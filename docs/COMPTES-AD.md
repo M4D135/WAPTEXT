@@ -65,6 +65,8 @@ Cette suppression est définitive dans la console. L’inventaire WAPT reste en 
 
 **Attributs techniques de la fiche** affiche les noms LDAP, les valeurs lisibles et les limites de saisie, y compris pour un compte désactivé. Les informations professionnelles supplémentaires sont demandées uniquement à l’ouverture du détail utilisateur. Elles comprennent le prénom, le nom de famille, les initiales, l’organisation, l’adresse, la ville, la région et le code postal. Le nom de famille est distinct du nom commun et de l’identifiant Windows.
 
+Avant tout envoi, la confirmation affiche les valeurs lues et celles qui seront écrites, avec le compte utilisé. Si une valeur de départ n’a pas pu être lue, elle est refusée. Voir [Avant de confirmer](CONSOLE.md#avant-de-confirmer).
+
 ### Rechercher et corriger un attribut
 
 Cliquez sur un en-tête pour trier les lignes. Le filtre recherche un nom LDAP, un libellé ou une valeur, sans nouvelle lecture réseau. **Copier les lignes visibles** place le résultat filtré dans le presse-papiers. Vérifiez le contenu avant de le partager. L’identité de l’objet est affichée au format GUID et sous la forme des 16 octets échappés pour LDAP. Les valeurs techniques sans éditeur restent en lecture seule.

@@ -50,24 +50,9 @@ pub(super) fn holder<'a>(row: &'a Value, keys: &[&str]) -> Result<&'a str, Strin
 }
 
 fn basket(v: &Value) -> Result<Vec<String>, String> {
-    let names = v["packages"]
-        .as_array()
-        .filter(|a| (1..=12).contains(&a.len()))
-        .ok_or("Choisissez entre 1 et 12 paquets dans le catalogue.")?;
-    let mut seen = HashSet::new();
-    names
-        .iter()
-        .map(|name| {
-            let s = name
-                .as_str()
-                .filter(|n| deploy::valid_package(n))
-                .ok_or("Un nom de paquet sans version ni paramètre est requis.")?;
-            if !seen.insert(s.to_ascii_lowercase()) {
-                return Err("Paquet répété dans le panier.".into());
-            }
-            Ok(s.to_owned())
-        })
-        .collect()
+    let names = v["packages"].as_array().map(Vec::as_slice).unwrap_or_default();
+    // Un nom qui n’est pas du texte est refusé comme un nom vide.
+    deploy::basket(&names.iter().map(string).collect::<Vec<_>>())
 }
 
 // Ne jamais deviner la version qui sera retenue par trigger-action.
@@ -181,11 +166,7 @@ impl Campaign {
         let names = basket(input)?;
         let plan = waves::prepare(input, hosts, revision)?;
         let count = input["indices"].as_array().ok_or(BAD)?.len();
-        if count.saturating_mul(names.len()) > 120_000 {
-            return Err(
-                "Scindez la simulation en lots de 120 000 couples poste et paquet maximum.".into(),
-            );
-        }
+        deploy::pairs(count, names.len())?;
         let packages = project(&names, &read()?)?;
         let mut c = Self {
             id,

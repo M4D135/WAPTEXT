@@ -31,15 +31,18 @@ pub(crate) enum Usage {
     Carnet,
     /// Date d’achat et fin de garantie par numéro de série.
     Garanties,
+    /// Dernières commandes de la console.
+    Console,
 }
 impl Usage {
-    pub(crate) const ALL: [Self; 6] = [
+    pub(crate) const ALL: [Self; 7] = [
         Self::Parc,
         Self::Veille,
         Self::Resumes,
         Self::Reprise,
         Self::Carnet,
         Self::Garanties,
+        Self::Console,
     ];
     pub(crate) fn name(self) -> &'static str {
         match self {
@@ -49,6 +52,7 @@ impl Usage {
             Self::Reprise => "reprise",
             Self::Carnet => "carnet",
             Self::Garanties => "garanties",
+            Self::Console => "console",
         }
     }
 }

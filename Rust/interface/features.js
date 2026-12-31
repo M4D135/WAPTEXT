@@ -75,6 +75,7 @@
   ['Déploiement','repair','Dépannage de la file','[data-command=repair],.wx-repair-link','RepairHost'],
   ['Déploiement','imageWrite','Planifier ou annuler une réinstallation','#imaging-schedule,#imaging-cancel','Admin.ImagingPrepare Admin.ImagingConfirm'],
   ['Analyse','reports','Rapports WAPT et titres du serveur','[data-query-op=report],#widgetReportsLoad,#repSelect','Api.report Api.reports'],
+  ['Analyse','consoleHistory','Historique de la console gardé sur ce PC','#consoleKeepBox','ConsoleHistory'],
   ['Analyse','charts','Graphiques de requêtes','#q-chart,[data-chart-type]'],
   ['Poste Windows','software','Logiciels installés','#hostSoftware,[data-command=software]','Api.software'],
   ['Poste Windows','packages','Paquets du poste','#hostPackages,[data-command=packages]','Api.host'],

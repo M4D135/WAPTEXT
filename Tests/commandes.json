@@ -36,10 +36,24 @@
   },
   {
     "cli": true,
+    "example": "config()",
+    "name": "config",
+    "summary": "Contrôle le fichier maître et compte les sites, sans afficher leur contenu.",
+    "usage": "config"
+  },
+  {
+    "cli": true,
     "example": "waves.plan(5,50,\"sites\",\"status\",\"ERROR\");",
     "name": "waves.plan",
     "summary": "Simule les vagues sur les joignables. Modes sites équilibrés, group séparés ou order dans l’ordre du relevé. Aucun envoi ni changement de sélection.",
     "usage": "waves.plan pilote taille sites|group|order [champ motif …]"
+  },
+  {
+    "cli": true,
+    "example": "campaign.plan(\"demo-outil demo-lecteur\",5,50,\"sites\",\"site\",\"VA\");",
+    "name": "campaign.plan",
+    "summary": "Simule une campagne de 1 à 12 paquets sur les postes joignables. Les paquets ne sont comparés ni au catalogue ni aux postes. Aucun envoi.",
+    "usage": "campaign.plan paquets pilote taille sites|group|order [champ motif …]"
   },
   {
     "cli": true,
@@ -98,11 +112,53 @@
     "usage": "hosts.stats champ [champ motif …]"
   },
   {
+    "cli": true,
+    "example": "hosts.compare P990001VA101001 P990001AM102002",
+    "name": "hosts.compare",
+    "summary": "Compare deux fiches champ par champ.",
+    "usage": "hosts.compare nom_ou_uuid nom_ou_uuid"
+  },
+  {
+    "cli": true,
+    "example": "hosts.duplicates uuid",
+    "name": "hosts.duplicates",
+    "summary": "Trouve les fiches qui partagent un UUID, un nom ou un DNS.",
+    "usage": "hosts.duplicates [uuid|name|fqdn]"
+  },
+  {
+    "cli": true,
+    "example": "hosts.empty contact site VA",
+    "name": "hosts.empty",
+    "summary": "Liste les fiches où un champ est vide.",
+    "usage": "hosts.empty champ [champ motif …]"
+  },
+  {
+    "cli": true,
+    "example": "hosts.silent 30",
+    "name": "hosts.silent",
+    "summary": "Liste les postes sans contact depuis plus de N jours, les plus anciens d’abord.",
+    "usage": "hosts.silent jours [champ motif …]"
+  },
+  {
+    "cli": true,
+    "example": "fields.empty()",
+    "name": "fields.empty",
+    "summary": "Compte les valeurs vides de chaque champ. Un champ absent de tout le relevé est inconnu.",
+    "usage": "fields.empty [champ motif …]"
+  },
+  {
     "cli": false,
     "example": "let s = \"VA\"; hosts.filter(\"site\",s);",
     "name": "hosts.filter",
     "summary": "Ouvre les fiches correspondantes dans Postes, toutes pages confondues, sans les cocher.",
     "usage": "hosts.filter champ motif …"
+  },
+  {
+    "cli": true,
+    "example": "sites.errors()",
+    "name": "sites.errors",
+    "summary": "Compte par site les postes dont un paquet est en erreur ou à mettre à jour.",
+    "usage": "sites.errors [champ motif …]"
   },
   {
     "cli": true,

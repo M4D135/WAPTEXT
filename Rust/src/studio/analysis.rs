@@ -98,7 +98,7 @@ pub(super) fn fold(s: &str) -> String {
 }
 // La comparaison porte sur les jours calendaires affichés par le serveur,
 // sans supposer de fuseau pour les horodatages naïfs.
-fn date(s: &str) -> Option<Date> {
+pub(crate) fn date(s: &str) -> Option<Date> {
     let s = s.split(['T', ' ']).next()?;
     if !s.is_ascii() {
         return None;

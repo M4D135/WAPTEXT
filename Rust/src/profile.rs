@@ -886,6 +886,21 @@ pub fn init() -> Result<Value, String> {
     }
 }
 
+/// Profil tel qu’il servirait à la connexion. Rien n’est enregistré ni copié.
+pub(crate) fn reading() -> Result<Value, String> {
+    let path = config()?;
+    if path.exists() {
+        let raw = read_local(&path)?;
+        let (server, certificate) = checked(&raw)?;
+        return Ok(info(&server, &certificate, "Profil WAPTEXT", &parse(&raw)?));
+    }
+    let options = sources();
+    Ok(match detected(&options) {
+        Some((server, certificate, source)) => info(server, certificate, source, &Fields::new()),
+        None => info("", "", "", &Fields::new()),
+    })
+}
+
 pub fn save(server: &str, certificate: &str) -> Result<Value, String> {
     save_manual(server, certificate, None)
 }

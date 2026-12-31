@@ -12,23 +12,35 @@ function bridge(commands){
  const owner={server:'https://wapt.example.invalid',user:'Démo',stamp:'28/12/2026 10:45:00'};
  const hosts=Array.from({length:2843},(_,i)=>{
   const name='PC-'+String(i+1).padStart(4,'0'),site=['VA','NO','CE','AM'][i%4];
-  return {name,fqdn:name.toLowerCase()+'.example.invalid',site,user:'Utilisateur '+(i+1),
+  return {name,fqdn:name.toLowerCase()+'.example.invalid',site,businessSite:site,user:'Utilisateur '+(i+1),
    uuid:'00000000-0000-4000-8000-'+String(i+1).padStart(12,'0'),
    version:i%19?'2.6.1':'2.6.0',os:'Windows 11 Pro',contact:'2026-12-28T10:00:00',
    reachable:i%4!==1,status:i%23?'OK':'ERROR',audit:'OK'};
  });
  const find=commands.find(c=>c.name==='hosts.find');
  const inert='<img src="https://invalid.invalid/test" onerror="window.injection=1">';
- window.calls=[];
+ // Champs annoncés par le moteur. Une valeur propre à un poste ne se propose pas.
+ const fields=[['name','name',false],['uuid','uuid',false],['site','businessSite',true],['service','serviceCode',true],
+  ['os','os',true],['status','status',true],['contact','contact',false]].map(([name,key,values])=>({name,key,values}));
+ fields.splice(6,0,{name:'online',choices:['Joignable','Hors ligne']});
+ // Historique gardé par Windows. Il survit à la déconnexion, pas à la case décochée.
+ window.kept=null;window.calls=[];
  window.chrome=window.chrome||{};
  window.chrome.webview={
   addEventListener(event,fn){if(event==='message')handlers.push(fn)},
   postMessage(v){
-   const {action,line,op,arg,revision}=v;
-   window.calls.push({action,line,op,arg,revision});
+   const {action,line,op,arg,revision,rid,auto}=v;
+   window.calls.push({action,line,op,arg,revision,auto});
    const respond=(data={},error='')=>setTimeout(()=>handlers.forEach(fn=>fn({
-    data:{action,ok:!error,data,error}
+    data:{action,ok:!error,data,error,rid}
    })),18);
+   if(action==='ConsoleHistory'){
+    if(window.refuse)return respond({},'Le dossier des données locales est refusé.');
+    if(op==='on')window.kept=window.kept||[];
+    if(op==='off')window.kept=null;
+    if(op==='clear'&&window.kept)window.kept=[];
+    return respond({on:!!window.kept,lines:window.kept});
+   }
    if(action==='Init')return respond({api:true,views:[],pins:[],page:'Parc',local:'PILOTE',
     accounts:[],active:'',target:'',style:{theme:'light'}});
    if(action==='Api'&&op==='probe')return respond(owner);
@@ -37,7 +49,8 @@ function bridge(commands){
     columns:['computer_name','host_id'],values:hosts.slice(4,7).map(h=>[h.name,h.uuid])});
    if(['ApiLogout','SaveStyle','Convert'].includes(action))return respond();
    if(action!=='Console')throw Error('Action inattendue '+action+' '+op);
-   const answer=(output,rev=7)=>respond({commands,outputs:[output],revision:rev});
+   if(window.kept&&!auto)window.kept.push(line);
+   const answer=(output,rev=7)=>respond({commands,fields,outputs:[output],revision:rev,...window.unkept});
    const text=(name,text)=>answer({name,text,kind:'text'});
    switch(line){
     case 'help':return text('help','Aide WAPTEXT · '+commands.length+' commandes disponibles');
@@ -111,7 +124,7 @@ function bridge(commands){
   await check('help',()=>page.keyboard.press('F12'));
   assert.equal(await current(),'Console');
   assert.match(await log.innerText(),/Aide WAPTEXT/);
-  assert.equal(await page.locator('#consoleCatalog [data-command]').count(),18);
+  assert.equal(await page.locator('#consoleCatalog [data-command]').count(),registry.length);
   assert(await term.evaluate(el=>document.activeElement===el));
   const helpButton='#consoleCatalog [data-command="hosts.find"]';
   await check('help hosts.find',()=>click(helpButton));
@@ -135,6 +148,34 @@ function bridge(commands){
   assert.match(await term.inputValue(),/^hosts\.find/);
   await term.press('Escape');assert.equal(await term.inputValue(),'');
   assert.equal(await current(),'Console');
+  // Tab propose ensuite un champ, une valeur du relevé ou un choix de la syntaxe.
+  const tab=async(typed,...values)=>{
+   await term.fill(typed);
+   for(const value of values){await term.press('Tab');assert.equal(await term.inputValue(),value)}
+  };
+  const offer=page.locator('#consoleOffer');
+  await tab('hosts.stats s','hosts.stats site','hosts.stats service','hosts.stats status','hosts.stats site');
+  assert.equal(await offer.innerText(),'Champs · site · puis service, status (1 sur 3)');
+  await tab('hosts.stats status site ','hosts.stats status site CE','hosts.stats status site NO');
+  assert.match(await offer.innerText(),/^Valeurs de site · NO · puis VA, AM/);
+  await tab('hosts.find("si','hosts.find("site"');
+  await tab('hosts.find("site","v','hosts.find("site","VA"');
+  await tab('hosts.count online hor','hosts.count online "Hors ligne"');
+  await tab('let s="VA"; hosts.count("os",','let s="VA"; hosts.count("os","Windows 11 Pro"');
+  await tab('waves.plan 5 50 g','waves.plan 5 50 group');
+  await tab('hosts.duplicates f','hosts.duplicates fqdn');
+  await tab('help hosts.sh','help hosts.show');
+  assert.match(await page.innerText('#consoleUsage'),/hosts\.show/);
+  await tab('open Post','open Postes');
+  // Ni nom, ni UUID, ni date : une valeur propre à un poste ne se propose jamais.
+  for(const typed of ['hosts.find name PC','hosts.find uuid 0','hosts.count contact 2']){
+   await term.fill(typed);await term.press('Tab');
+   assert.equal(await term.inputValue(),typed);assert.equal(await offer.innerText(),'');
+   await term.focus()
+  }
+  await tab('hosts.stats s','hosts.stats site');await term.press('Backspace');
+  assert.equal(await offer.innerText(),'','La proposition disparaît dès la saisie');
+  await term.press('Escape');
   await term.press('Escape');assert.equal(await current(),'Parc');
   await page.keyboard.press('Control+Backquote');await ready();assert.equal(await current(),'Console');
   await submit('hosts.find("test");');
@@ -159,6 +200,17 @@ function bridge(commands){
   assert(!(await log.innerText()).includes('WAPTEXT 3.5-24'));
   await submit('open("Postes");');assert.equal(await current(),'Postes');
   await goToPage(page,'Console');await ready();
+  // Garder l’historique est un choix : la case part décochée et rien n’est écrit avant.
+  const keep=page.locator('#consoleKeep'),history=()=>page.evaluate(()=>window.calls.filter(c=>c.action==='ConsoleHistory').map(c=>c.op));
+  assert.deepEqual(await history(),['read']);assert.equal(await keep.isChecked(),false);
+  await submit('version');assert.equal(await page.evaluate(()=>window.kept),null);
+  await keep.check();await page.waitForFunction(()=>Array.isArray(window.kept));
+  await submit('hosts.count');await submit('version');
+  assert.deepEqual(await page.evaluate(()=>window.kept),['hosts.count','version']);
+  await page.evaluate(()=>{window.unkept={history:'Historique non gardé. Disque plein.'}});
+  await submit('hosts.count');
+  assert.match(await log.innerText(),/Historique non gardé\. Disque plein\./);
+  await page.evaluate(()=>{window.unkept={};window.kept=['hosts.count','version']});
   await submit('hosts.filter("site", "CE");');assert.equal(await current(),'Console','Un relevé périmé ne peut filtrer Postes');
   await submit('hosts.filter("site", "VA");');assert.equal(await current(),'Postes');
   assert.equal(await page.getAttribute('#machineCount','data-count'),'711');
@@ -180,11 +232,25 @@ function bridge(commands){
   }
   await goToPage(page,'Parc');await click('#apiOpen');await click('#apiLogout');await ready();
   assert(!(await log.textContent()).includes('PC-0001'));
+  assert.equal(await page.locator('#consoleKeepBox').isVisible(),false,'Sans session, aucun compte à qui rattacher un historique');
   await login();await check('help',()=>goToPage(page,'Console'));
   assert(!(await log.textContent()).includes('PC-0001'));
-  await term.press('ArrowUp');assert(!(await term.inputValue()).includes('PC-0001'));
+  // Le compte retrouve ses commandes gardées, jamais les résultats.
+  await page.waitForFunction(()=>document.getElementById('consoleKeep').checked);
+  for(const line of await page.evaluate(()=>window.kept.slice(-2).reverse())){
+   await term.press('ArrowUp');assert.equal(await term.inputValue(),line)
+  }
+  await term.press('Control+l');await page.waitForFunction(()=>window.kept.length===0);
+  await term.press('ArrowUp');assert.equal(await term.inputValue(),'');
+  await page.evaluate(()=>{window.refuse=true});await keep.uncheck();
+  await page.waitForFunction(()=>/dossier des données locales est refusé/.test(document.getElementById('consoleOutput').innerText));
+  assert.equal(await keep.isChecked(),true,'Un effacement refusé laisse le fichier : la case reste cochée');
+  await page.evaluate(()=>{window.refuse=false});
+  await keep.uncheck();await page.waitForFunction(()=>window.kept===null);
+  await page.evaluate(()=>window.dispatchEvent(new CustomEvent('wxPrefs',{detail:{disabled:['consoleHistory']}})));
+  assert.equal(await page.locator('#consoleKeepBox').isVisible(),false);
   await noInjection();
-  console.log('Console WebView simulée. Aide, insertion, F12, raccourcis, historique, erreurs, filtrage, rapport et déconnexion vérifiés hors ligne.')
+  console.log('Console WebView simulée. Aide, insertion, F12, raccourcis, propositions de Tab, historique gardé, erreurs, filtrage, rapport et déconnexion vérifiés hors ligne.')
  }finally{await browser.close()}
 })().catch(err=>{console.error(err);process.exitCode=1});
 

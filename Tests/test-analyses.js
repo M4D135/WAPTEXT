@@ -1,7 +1,7 @@
 'use strict';
 process.env.TZ='Europe/Paris';
 // Node seul : les listes calculées sur un parc fictif.
-const path=require('node:path'),assert=require('node:assert/strict');
+const path=require('node:path'),assert=require('node:assert/strict'),{under}=require('./mesure.js');
 global.window={};
 require(path.resolve(__dirname,'../Rust/interface/analyses.js'));
 const {agents,silent,restarts,hardware,models,twins,subnets}=window.wxAnalyses;
@@ -21,6 +21,8 @@ assert.equal(names(agents([row('A',{version:'2.6.0.0'})],'2.6').same),'A');
 // Silencieux : l’effectif et les inconnus restent visibles, un contact futur n’est pas silencieux.
 rows=[row('A',{contact:NOW-30*DAY}),row('B',{contact:NOW-30*DAY-1}),row('C',{contact:null}),row('D',{site:'Brest',contact:NOW-90*DAY}),row('E',{site:'Brest',contact:NOW-40*DAY}),row('F',{site:'',contact:NOW-900*DAY}),row('G',{site:'',contact:NOW-900*DAY}),row('H',{site:'',contact:NOW-900*DAY}),row('I',{site:'Agen',contact:NOW+DAY})];
 assert.deepEqual(silent(rows,30,NOW).map(g=>[g.site,g.total,names(g.rows),g.unknown,g.oldest===null?null:(NOW-g.oldest)/DAY|0]),[['Brest',2,'DE',0,90],['Lyon',3,'B',1,30],['Agen',1,'',0,-1],['Non renseigné',3,'FGH',0,900]]);
+// Le tableau de bord donne NaN pour une date absente : inconnu, jamais ancien.
+assert.deepEqual(silent([row('A',{contact:NaN})],30,NOW).map(g=>[g.unknown,g.oldest,g.rows.length]),[[1,null,0]]);
 assert.equal(names(silent(rows,0,NOW)[0].rows),'DE');assert.equal(silent([],30,NOW).length,0);
 assert.equal(names(silent([row('A',{contact:NOW-2*DAY})],1,NOW)[0].rows),'A');
 
@@ -45,6 +47,7 @@ assert.equal(names(hardware([row('A')],wide({A:{drives:[{name:'C:',size:100*GIB,
 assert.equal(hardware([row('A')],wide({A:{bios:NOW+DAY}}),{},NOW).unknown.age,1);
 
 rows=[row('A',{model:'Modèle 10'}),row('B',{model:'Modèle 9'}),row('C'),row('D',{model:'x'}),row('E',{model:'Modèle 9'})];
+assert.equal(models([row('A',{model:'M'})],wide({A:{bios:'2031-01-01'}}),NOW)[0].dated,0,'une date de BIOS à venir n’est pas une date');
 r=models(rows,wide({B:{model:'Modèle 9',memory:8*GIB,bios:'2020-06-01'},E:{memory:16*GIB,bios:'2024-06-01'},D:{model:'Modèle 10',memory:0}}));
 assert.deepEqual(r.map(g=>[g.model,names(g.rows),g.memory.min&&g.memory.min/GIB,g.memory.max&&g.memory.max/GIB,g.memory.known,g.dated]),[['Modèle 9','BE',8,16,2,2],['Modèle 10','AD',null,null,0,0],['Non renseigné','C',null,null,0,0]]);
 assert.ok(r[0].oldest<r[0].newest);
@@ -78,6 +81,6 @@ assert.deepEqual(subnets([...site('B',['']),...site('',['']),...site('A',[''])])
 const fleet=Array.from({length:10000},(_,i)=>row('P'+i,{site:'S'+i%60,ip:'10.'+i%60+'.0.'+i%250,mac_addresses:'3c5282'+(i%9990).toString(16).padStart(6,'0'),contact:NOW-(i%50)*DAY}));
 const big=new Map(fleet.map((f,i)=>[f.uuid.toLowerCase(),{serial:'SN'+i%9995,boot:NOW-(i%60)*DAY,bios:'2020-01-01',memory:8*GIB,model:'M'+i%30,drives:[{name:'C:',size:100*GIB,free:(i%100)*GIB}],measured:NOW}]));
 for(const [name,run] of Object.entries({agents:()=>agents(fleet,'2.7.0.0'),silent:()=>silent(fleet,30,NOW),restarts:()=>restarts(fleet,big,30,NOW),hardware:()=>hardware(fleet,big,{},NOW),models:()=>models(fleet,big),twins:()=>twins(fleet,big,NOW),subnets:()=>subnets(fleet)})){
- const start=performance.now();run();const spent=performance.now()-start;assert.ok(spent<600,name+' : '+Math.round(spent)+' ms')
+ under(600,run,name)
 }
 console.log('Analyses OK · agents, silencieux, redémarrages, matériel, modèles, doublons, réseaux · 10 000 postes');
