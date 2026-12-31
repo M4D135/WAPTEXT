@@ -10,13 +10,7 @@ const SESSIONS=[{key:{id:1,user:'LABO\\demo1',logon:'1'},id:1,user:'LABO\\demo1'
   const t=await start(browser,{viewport:{width:1366,height:768},clock:true}),{page}=t;
   const settle=(ms=120)=>page.clock.runFor(ms),bar=page.locator('#wxDepart'),line=n=>page.locator('#wxDepart>div').nth(n);
   const said=async n=>(await line(n).innerText()).replace(/\s+/g,' ').trim();
-  const decide=async(action,approve=true)=>{
-   const q=(await t.calls(action)).at(-1),sent=(await t.calls('Decision')).length;
-   await page.evaluate(q=>natif.emit({action:'Confirmation',ok:true,rid:q.rid,data:{operation:q.action,token:'jeton',question:'Agir sur '+q.target+' ?',label:'Confirmer ce geste',effects:['Effet annoncé.'],untouched:['Rien d’autre.']}}),q);
-   await settle();if(approve)await page.check('#confirmReviewed');
-   await t.click(approve?'#approve':'#cancelConfirm');await settle();
-   assert.equal((await t.calls('Decision')).length,sent+1);return q
-  };
+  const decide=async(action,approve=true)=>{const q=await t.asked(action);await t.decide(approve);await settle();return q};
   await page.evaluate(()=>show('Reboot'));await settle();
   assert.equal(await page.isDisabled('#planRestart'),true);assert.equal(await bar.isVisible(),false);
   await page.fill('#target',HOST);await settle();

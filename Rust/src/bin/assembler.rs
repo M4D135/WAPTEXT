@@ -33,6 +33,8 @@ const MODULES: &[&str] = &[
     "actions",
     "poste",
     "depart",
+    "eligibilite",
+    "serie",
     "tracking",
     "listes",
     "inventaire",

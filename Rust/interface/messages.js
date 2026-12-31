@@ -134,7 +134,8 @@
  const asked=new Map();
  let last=null,shown=null,expired=false,job=null,clock=0;
  function sent(action,params={}){
-  const request={...describe(action,params),target:clean(params.target),rid:params.rid};
+  // Une série nomme ses postes elle-même. Celui choisi en haut n’y est peut-être pas.
+  const request={...describe(action,params),target:params.targets?'':clean(params.target),rid:params.rid};
   last=null;asked.set(params.rid||action,request);
   if(locked()){expired=false;start(request)}
  }

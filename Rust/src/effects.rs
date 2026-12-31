@@ -708,6 +708,18 @@ pub(crate) fn confirmed() {
         t.done += 1;
     });
 }
+/// Un poste d’une série : son propre état, sans perdre le compte de la série.
+pub(crate) fn apart<T>(act: impl FnOnce() -> T) -> (T, Effect) {
+    let before = trace(|t| std::mem::replace(t, Trace { armed: t.armed, ..Trace::IDLE }));
+    let out = act();
+    let own = left();
+    trace(|t| {
+        t.sent += before.sent;
+        t.open += before.open;
+        t.done += before.done;
+    });
+    (out, own)
+}
 /// État présent. Hors de tout suivi, le doute l’emporte.
 pub(crate) fn left() -> Effect {
     trace(|t| match t {

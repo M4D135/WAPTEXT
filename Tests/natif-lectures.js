@@ -19,7 +19,9 @@ function bridge(options){
    audit:'OK',model:'Portable',os:'Windows 11',ou:'OU=Est,DC=wxdemo,DC=local',relationUsers:[],inventory:date,contact:date}
  });
  const natif=window.natif={calls:[],waiting:[],revision:1,count:options.count||40,ago:0,stamp,
-  park:()=>({server,user,stamp:stamp(natif.ago),revision:natif.revision,hosts:hosts(natif.count)}),
+  // `codes` : aptitude donnée par Rust, par rang de fiche. Les autres sont joignables et uniques.
+  park:()=>({server,user,stamp:stamp(natif.ago),revision:natif.revision,hosts:hosts(natif.count),
+   ...(options.codes?{eligibility:Array.from({length:natif.count},(_,i)=>options.codes[i]||'ready')}:{})}),
   emit:data=>listeners.forEach(fn=>fn({data})),
   // Un ancien natif répond sans numéro.
   reply:(q,data={},extra={})=>natif.emit({action:q.action,ok:true,data,...(options.rid===false?{}:{rid:q.rid}),...extra}),
@@ -80,6 +82,21 @@ exports.start=async(browser,options={})=>{
    await t.waiting('apply');
    await page.evaluate(count=>{const q=natif.take('apply');natif.revision++;if(count)natif.count=count;natif.reply(q,natif.park())},count);
    await page.waitForFunction(count=>!count||wxSource.current().hosts.length===count,count)
+  },
+  // La question de Rust sur la dernière demande de ce nom. Rend cette demande.
+  async asked(name,data={}){
+   const q=(await t.calls(name)).at(-1);
+   await page.evaluate(([q,data])=>natif.emit({action:'Confirmation',ok:true,rid:q.rid,data:{operation:q.action,token:'jeton',question:'Agir sur '+q.target+' ?',
+    label:'Confirmer ce geste',effects:['Effet annoncé.'],untouched:['Rien d’autre.'],...data}}),[q,data]);
+   await page.locator('#confirmDialog[open]').waitFor();return q
+  },
+  // Réponse de l’opérateur. La décision part à la fermeture de la fenêtre, un instant plus tard.
+  async decide(approve=true,typed=''){
+   const sent=(await t.calls('Decision')).length;
+   if(approve){await page.check('#confirmReviewed');if(typed)await page.fill('#confirmGroupInput',typed)}
+   await t.click(approve?'#approve':'#cancelConfirm');
+   await page.waitForFunction(n=>natif.calls.filter(q=>q.action==='Decision').length===n,sent+1);
+   return (await t.calls('Decision')).at(-1)
   },
   progress:(name,data)=>page.evaluate(([name,data])=>{
    const q=natif.waiting.find(q=>natif.named(q,name));natif.emit({action:'Progress',ok:true,data,rid:q.rid})

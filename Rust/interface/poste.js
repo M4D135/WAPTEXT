@@ -45,7 +45,8 @@
   }});
 
  // Sessions ouvertes. Une session se désigne par son numéro, sa personne et son heure d’ouverture.
- const LONG=1440;
+ // Déconnectée depuis plus d’un jour, elle ressort.
+ const LONG=1440,state=r=>r.disconnected?tag(r.left>=LONG?'Déconnectée depuis '+span(r.left):'Déconnectée',r.left>=LONG?'warn':''):tag(r.state||'Inconnu',r.state==='Active'?'ok':'');
  const sessions=P.add({id:'sessions',title:'Sessions ouvertes',icon:'user',feature:'sessions',label:'Lire les sessions',action:'Sessions',menu:true,
   words:['sessions','voir les sessions'],help:'Qui est connecté, depuis quand, sur place ou à distance.',
   done:data=>(list(data.sessions).length?F.plural(list(data.sessions).length,'session ouverte','sessions ouvertes'):'Aucune session ouverte')+' sur ce poste.',
@@ -56,7 +57,6 @@
     body.append(P.list({caption:'Personnes connectées',empty:'Aucune personne vue par Windows.',rows,columns:[{title:'Personne',cell:r=>r.user}]}));return
    }
    const form=el('div','inset ps-message');form.hidden=true;
-   const state=r=>r.disconnected?tag(r.left>=LONG?'Déconnectée depuis '+span(r.left):'Déconnectée',r.left>=LONG?'warn':''):tag(r.state||'Inconnu',r.state==='Active'?'ok':'');
    body.append(P.list({caption:'Sessions ouvertes sur le poste',empty:'Aucune session ouverte.',rows,columns:[
     {title:'Personne',cell:r=>r.user},{title:'Type',cell:r=>r.place},{title:'État',cell:state},{title:'Ouverte depuis',cell:r=>span(r.opened)},
     {title:'Sans activité depuis',cell:r=>span(r.disconnected?r.left:r.idle)},
@@ -190,5 +190,5 @@
    }
   }
  })();
- window.wxPoste=Object.freeze({span,wapt,sessions,agent})
+ window.wxPoste=Object.freeze({span,state,wapt,sessions,agent})
 })();

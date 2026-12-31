@@ -24,13 +24,7 @@ const JOBS=[{key:JOB,id:12,printer:'Accueil laser',owner:'demo1',state:'Plus de 
   const offered=id=>page.evaluate(id=>{const h=wxSource.current().hosts[0];return wxGestes.of('host',h).some(g=>g.id===id)},id);
   const cut=async list=>{await page.evaluate(list=>window.dispatchEvent(new CustomEvent('wxPrefs',{detail:{disabled:list}})),list);await settle()};
   // La question de Rust, puis la réponse de l’opérateur. Rend la demande partie.
-  const decide=async(action,approve=true)=>{
-   const q=(await t.calls(action)).at(-1),sent=(await t.calls('Decision')).length;
-   await page.evaluate(q=>natif.emit({action:'Confirmation',ok:true,rid:q.rid,data:{operation:q.action,token:'jeton',question:'Agir sur '+q.target+' ?',label:'Confirmer ce geste',effects:['Effet annoncé.'],untouched:['Rien d’autre.']}}),q);
-   await settle();if(approve)await page.check('#confirmReviewed');
-   await t.click(approve?'#approve':'#cancelConfirm');await settle();
-   assert.equal((await t.calls('Decision')).length,sent+1);return q
-  };
+  const decide=async(action,approve=true)=>{const q=await t.asked(action);await t.decide(approve);await settle();return q};
 
   // --- Services : depuis la fiche du poste, une seule demande, sans aucun paramètre libre.
   await page.evaluate(()=>show('Postes'));await run('services');await settle();
