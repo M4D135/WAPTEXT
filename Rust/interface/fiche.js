@@ -440,12 +440,12 @@
  window.addEventListener('wxData',()=>{previous=host&&readAt?{at:readAt,row:host}:null;readAt=Date.now()});
  window.addEventListener('wxFeaturesChanged',()=>{paint();changed()});
  window.addEventListener('wxClear',()=>{kept='Resume';if(mode!=='Materiel')mode='Resume';reset()});
- // Un nouveau relevé efface tout ce qui a été lu pour ce poste. La vue Inventaire et les listes ont leur propre motif.
+ // Un nouveau relevé efface tout ce qui a été lu pour ce poste. La vue Inventaire a son propre motif.
  window.addEventListener('wxAutoRefresh',e=>{
-  if(!e.detail.ready||page!=='Accueil'||LISTS[mode])return;
+  if(!e.detail.ready||page!=='Accueil')return;
   const list=Object.keys(lists).filter(k=>lists[k].rows),following=mode==='File'&&window.wxTracking.docked();
   if(!list.length&&!ad&&!following)return;
-  e.preventDefault();e.detail.reason=following?'Le suivi d’un poste est affiché.':mode==='Annuaire'&&ad?'Une fiche Active Directory est affichée.':'Des lectures de ce poste sont affichées.';
+  e.preventDefault();e.detail.reason=lists[mode]?.rows?'La liste d’un poste est affichée.':following?'Le suivi d’un poste est affiché.':mode==='Annuaire'&&ad?'Une fiche Active Directory est affichée.':'Des lectures de ce poste sont affichées.';
   e.detail.mark=[pc(),ad?.at,...list.map(k=>lists[k].at)].join(' ')
  });
  // La fenêtre de suivi emprunte la vue de l’onglet. Elle la rend en se fermant.
