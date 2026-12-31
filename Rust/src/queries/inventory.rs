@@ -322,6 +322,11 @@ fn project(row: &Value, uid: &str, limits: &mut Limits) -> Data {
             tree[section][name] = Value::String(s);
         }
     }
+    // Une date impossible ou d’usine reste absente. Elle seule donne l’âge estimé du poste.
+    let made = super::extended::bios(&plain(field(row, "host_info/bios_date")));
+    if !made.is_empty() {
+        tree["host_info"]["bios_date"] = json!(made);
+    }
     let packages = activity(row, &mut tree);
     if !contact.is_empty() {
         tree["wapt"]["last_seen_on"] = json!(contact)

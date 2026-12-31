@@ -3124,7 +3124,7 @@ function deliver(action,response,data,asked){
 }
 const handlers={
  startPing:()=>window.wxPing.start(),copyPing:()=>window.wxPing.copy(),
- copyInventory:()=>send('Copy',{text:inventory}),
+ copyInventory:()=>window.wxInventory.share('Copier la synthèse',inventory),
  copyShare:()=>send('Copy',{text:$('sharePath').textContent}),
  restart:()=>send('Restart',{follow:check('follow')},{since:Date.now()}),
  checkBoot:()=>window.wxMaintenance.boot(),

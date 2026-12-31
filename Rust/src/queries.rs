@@ -44,7 +44,7 @@ const INVENTORY_COLUMNS:&str=concat!(
 const INVENTORY_DETAIL: &str = concat!(
     "host_info/updated_on,host_info/domain_name,host_info/netbios_domain,host_info/windows_version_ubr,",
     "host_info/serial_nr,host_info/system_manufacturer,host_info/system_productname,host_info/os_name,",
-    "host_info/profiles_users,host_info/local_administrators,host_info/local_groups,",
+    "host_info/profiles_users,host_info/local_administrators,host_info/local_groups,host_info/bios_date,",
     "host_metrics/updated_on,last_inventory_on,reachable,audit_status,",
     "wapt_status/wapt-version-full,wapt_status/wapt-get-version,host_capabilities/wapt_edition,",
     "wapt_status/waptservice_port,wapt_status/waptservice_protocol,wapt_status/updated_on,",
@@ -1225,7 +1225,7 @@ mod tests {
                   "password":[SECRET],"__proto__":[SECRET],"Inconnue":SECRET},
                 "host_info":{"domain_name":"exemple.invalid","netbios_domain":"EXEMPLE",
                     "serial_nr":"SN001","system_productname":"Modèle A","os_name":"Windows 11 Pro",
-                    "system_manufacturer":"Fabricant", "password":SECRET,"local_users":[SECRET],"environ":SECRET},
+                    "system_manufacturer":"Fabricant", "bios_date":"05/21/2023", "password":SECRET,"local_users":[SECRET],"environ":SECRET},
                 "host_metrics":{"physical_memory":"17179869184","local_drives":{"C:":{"Size":128,
                     "FreeSpace":32,"DriveType":"3","FileSystem":"ntfs","VolumeSerialNumber":SECRET}}}
             }]))
@@ -1248,6 +1248,7 @@ mod tests {
         assert_eq!(h["netbios_domain"], "EXEMPLE");
         assert_eq!(h["serial_nr"], "SN001");
         assert_eq!(h["windows_version_ubr"], "1234");
+        assert_eq!(h["bios_date"], "2023-05-21");
         assert_eq!(
             data["tree"]["host_metrics"]["physical_memory"],
             17179869184u64

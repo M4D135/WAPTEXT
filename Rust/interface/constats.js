@@ -21,6 +21,8 @@
   for(let i=0;i<Math.max(x.length,y.length);i++)if((x[i]||0)!==(y[i]||0))return (x[i]||0)<(y[i]||0)?-1:1;
   return 0
  }
+ // Une seule règle pour la fiche et la carte du disque.
+ const room=d=>{const share=100*d.free/d.size,free=d.free/GIB;return share<3||free<2?'bad':share<10||free<10?'warn':'ok'};
  const system=drives=>(Array.isArray(drives)?drives:[]).find(d=>d?.system===true)||(Array.isArray(drives)?drives:[]).find(d=>/^c:?$/i.test(clean(d?.name)))||null;
 
  // Correctifs lus pour un poste, comptés par état. Un code non reconnu reste inconnu, jamais installé.
@@ -93,7 +95,7 @@
   if(!disk||!(disk.size>0)||typeof disk.free!=='number')add('disk','Disque système','unknown',extended?'Non mesuré':'Inventaire non lu',wide,measured,fetch,false);
   else{
    const share=100*disk.free/disk.size,free=disk.free/GIB;
-   add('disk','Disque système',share<3||free<2?'bad':share<10||free<10?'warn':'ok',number(free)+' Gio libres sur '+number(disk.size/GIB)+' ('+number(share)+' %)',wide,measured,share<10||free<10?look:null)
+   add('disk','Disque système',room(disk),number(free)+' Gio libres sur '+number(disk.size/GIB)+' ('+number(share)+' %)',wide,measured,share<10||free<10?look:null)
   }
   const boot=time(extended?.boot),restart=go('Préparer un redémarrage','Reboot');
   if(updates?.reboot===true)add('boot','Redémarrage','warn','Attendu par Windows Update',wu,boot,restart);
@@ -129,5 +131,5 @@
   const findings=checks.filter(c=>c.state in rank&&(c.state!=='unknown'||c.needed)).map((c,i)=>[c,i]).sort((a,b)=>rank[a[0].state]-rank[b[0].state]||a[1]-b[1]).map(([c])=>c);
   return {findings,checks,compare}
  }
- window.wxConstats=Object.freeze({list,order,system,patch,updates,parent,sameUnit})
+ window.wxConstats=Object.freeze({list,order,system,room,patch,updates,parent,sameUnit})
 })();
