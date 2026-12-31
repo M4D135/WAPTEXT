@@ -285,10 +285,8 @@
  }
  // Un nouveau relevé efface l’inventaire et la lecture directe du poste affiché.
  window.addEventListener('wxAutoRefresh',e=>{
-  const shown=page==='Inventaire'&&(last||liveFacts.childElementCount);
-  if(!e.detail.ready||!shown&&!liveUnseen)return;
-  e.preventDefault();e.detail.reason=shown?'L’inventaire d’un poste est affiché.':'Un inventaire en direct attend votre lecture.';
-  e.detail.mark=[pc(),last?.stamp,liveStamp].join(' ')
+  if(!e.detail.ready||page!=='Inventaire'||!last&&!liveFacts.childElementCount)return;
+  e.preventDefault();e.detail.reason='L’inventaire d’un poste est affiché.';e.detail.mark=[pc(),last?.stamp,liveStamp].join(' ')
  });
  reload.onclick=()=>{clearTimeout(scheduled);read(true)};
  $('systemWapt').onclick=()=>show('Inventaire');

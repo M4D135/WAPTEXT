@@ -395,6 +395,105 @@ const suites={
   await t.end()
  },
 
+ // Ce qui disparaîtrait avec l’ancien relevé le retient. Chaque attente dit pourquoi
+ // et finit avec ce qu’elle protège.
+ async attentes(browser){
+  const t=await start(browser),{page}=t;let applied=0;
+  // Un relevé que personne n’a demandé à la main ne connaît rien de ce qui est ouvert.
+  const prepare=async()=>{
+   await page.evaluate(()=>wxSource.hosts(()=>{},true,true));
+   await t.answer('hosts',{ready:true,count:41,stamp:'31/12/2026 08:00:00'})
+  };
+  const held=async reason=>{
+   await page.waitForFunction(reason=>wxSource.staged()?.reason===reason,reason);
+   assert.equal((await t.calls('apply')).length,applied,reason)
+  };
+  const free=async run=>{
+   await run();await t.apply(41);await page.waitForFunction(()=>!locked()&&!wxSource.staged());
+   assert.equal((await t.calls('apply')).length,++applied)
+  };
+  const at=async n=>{await page.evaluate(n=>wxSource.open(wxSource.current().hosts[n]),n)};
+
+  // Une sélection nommée ne vaut que pour son relevé.
+  await go(page,'Postes');await page.locator('#machineTable tbody input[type=checkbox]').first().check();
+  await go(page,'Lots');await page.locator('#machineGroups > summary').click();
+  await page.fill('#machineGroupName','Pilote fictif');await t.click('#machineGroupSave');
+  await go(page,'Postes');await page.locator('#machineTable tbody input[type=checkbox]').first().uncheck();
+  await prepare();await held('Des sélections nommées seraient perdues.');
+  await free(async()=>{await go(page,'Lots');await t.click('#machineGroupRemove')});
+
+  // Un groupe ouvert depuis une autre vue.
+  await page.evaluate(()=>wxPostes.focus(wxSource.current().hosts.slice(0,3),'Lot fictif'));
+  await prepare();await held('Un groupe de postes est ouvert.');
+  assert.equal(await page.locator('#machineTable tbody tr').count(),3);
+  await free(()=>t.click('#machineAllHosts'));
+
+  // Une liste arrivée vue masquée attend d’être vue, puis d’être quittée.
+  await at(0);await t.click('#hostSoftware');await go(page,'Depot');
+  await prepare();await held('Lecture en cours · Logiciels · '+host(1)+'.');
+  await t.answer('software',{uuid:'00000000-0000-4000-8000-000000000001',packages:[{name:'Logiciel fictif',version:'1'}]});
+  await held('Un résultat attend votre lecture · Logiciels · '+host(1)+'.');
+  await page.evaluate(()=>show('Accueil'));await held('La liste d’un poste est affichée.');
+  assert.match(await t.text('#pkgRows'),/Logiciel fictif/);
+  await free(()=>go(page,'Depot'));
+
+  await at(0);await t.click('#hostEquipment');
+  await t.answer('equipment',{groups:[{section:'Carte',title:'Carte fictive',rows:[{label:'Série',value:'FICTIVE'}]}]});
+  await prepare();await held('Le matériel d’un poste est affiché.');
+  await free(()=>go(page,'Depot'));
+
+  await at(0);await page.evaluate(()=>wxFiche.open());await t.click('#fcRead');
+  await t.answer('DirectoryCard',{Name:host(1),DNS:fqdn(1),Enabled:true,OS:'Windows 11',DN:'CN='+host(1)+',OU=Est,DC=wxdemo,DC=local',Groups:[]});
+  await prepare();await held('Une fiche Active Directory est affichée.');
+  await free(()=>go(page,'Depot'));
+
+  await at(0);await page.evaluate(()=>show('Inventaire'));
+  await t.answer('inventory',{uuid:'00000000-0000-4000-8000-000000000001',text:'Synthèse fictive',tree:{}});
+  await prepare();await held('L’inventaire d’un poste est affiché.');
+  await free(()=>go(page,'Depot'));
+
+  // Un diagnostic ponctuel de l’annuaire ne se retrouve pas en rouvrant la vue.
+  const revision=()=>page.evaluate(()=>wxSource.current().revision);
+  const once='<button data-op="adHealth">État</button><p class="resultat">Contrôleurs fictifs</p>';
+  await go(page,'Annuaire');await t.answer('open',studio('Annuaire',once,await revision()));
+  await page.locator('#Annuaire [data-op=adHealth]').click();await go(page,'Depot');
+  await t.answer('adHealth',studio('Annuaire',once,await revision()));
+  await prepare();await held('Un résultat de l’annuaire attend votre lecture.');
+  await go(page,'Annuaire');await held('Un résultat ponctuel de l’annuaire est affiché.');
+  assert.equal(await t.text('#Annuaire .resultat'),'Contrôleurs fictifs');
+  await free(()=>go(page,'Depot'));
+  await t.end()
+ },
+
+ // Les indicateurs de l’annuaire se lisent pendant que le tableau se modifie.
+ async indicateurs(browser){
+  const t=await start(browser),{page}=t;
+  const probe=value=>({adWidgets:[],probes:[{id:'probe-1',title:'Sonde fictive',section:'Sondes WAPT',type:'number',metricLabel:'Postes en erreur',
+   sourceLabel:'Inventaire WAPT chargé',scope:'Périmètre complet',ttlMinutes:60,threshold:null,at:Math.floor(Date.now()/1000),expiresAt:Math.floor(Date.now()/1000)+3600,
+   partial:false,total:40,value,rows:[],history:[]}]});
+  await go(page,'Supervision');
+  await page.evaluate(d=>dispatchEvent(new CustomEvent('wxAdSupervision',{detail:d})),probe(4));
+  const button=name=>page.locator('#Supervision').getByRole('button',{name,exact:true});
+  await button('Recalculer les sondes').click();
+  assert.deepEqual((await t.reads()).map(r=>[r.action,r.lane,r.label]),[['RefreshAdMetrics','annuaire','Indicateurs de l’annuaire']]);
+  await t.click('#sv-edit');assert.equal(await page.getAttribute('#sv-edit','aria-pressed'),'true');
+  // Une deuxième demande ne part pas. La première répond pour les deux.
+  await button('Recalculer les sondes').click();
+  assert.equal(await t.status(),'Les indicateurs de l’annuaire sont déjà en cours de lecture.');
+  assert.equal((await t.calls('RefreshAdMetrics')).length,1);
+  await t.answer('RefreshAdMetrics',{supervisionBridge:probe(9),message:'Sondes fictives recalculées.'});
+  assert.equal(await t.status(),'Sondes fictives recalculées.');
+  assert.equal(await page.getAttribute('#sv-edit','aria-pressed'),'true','La modification en cours continue');
+  // Un échec garde les dernières valeurs et permet de recommencer.
+  await button('Recalculer les sondes').click();
+  await t.answer('RefreshAdMetrics',{},{ok:false,error:'Contrôleur fictif injoignable.'});
+  assert.equal(await t.kind(),'error');assert.equal(await t.status(),'Contrôleur fictif injoignable.');
+  await button('Recalculer les sondes').click();
+  assert.equal((await t.calls('RefreshAdMetrics')).length,3);
+  await t.answer('RefreshAdMetrics',{supervisionBridge:probe(9),message:'Sondes fictives recalculées.'});
+  await t.end()
+ },
+
  // Le résultat affiché reste consultable jusqu’à l’arrivée du suivant.
  async requetes(browser){
   const t=await start(browser),{page}=t,rows=()=>t.text('#q-rows');
