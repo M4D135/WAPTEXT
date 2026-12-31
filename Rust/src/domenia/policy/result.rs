@@ -159,14 +159,14 @@ pub(super) fn panel(out: &mut String, row: &Value) {
         r#"<details{attr}><summary>Comparer avec un constat du poste</summary><p>{} · {} · Lecture AD du {}</p><small>Relevez uniquement les stratégies ordinateur déclarées appliquées dans le rapport du poste. Le constat est déclaratif. Son absence de correspondance ne prouve aucun défaut d’application.</small>"#,
         e(field(row, "name")),
         e(unit),
-        e(field(&row["policy"], "at"))
+        crate::formats::cell(field(&row["policy"], "at"))
     );
     if reported.is_object() {
         let _ = write!(
             out,
             "<h4>Constat externe · {} · {}</h4>",
             e(field(reported, "machine")),
-            e(field(reported, "date"))
+            crate::formats::text(field(reported, "date"))
         );
         table(out, &row["policy"]["gpo"], reported);
     }

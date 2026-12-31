@@ -1,7 +1,7 @@
 //! Les favoris décrivent une lecture. Ils ne conservent ni résultats bruts,
 //! ni cookie de pagination LDAP, ni autorisation de rejouer une écriture.
 use super::*;
-use crate::studio::escape as e;
+use crate::{formats, studio::escape as e};
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
 use ring::digest::{digest, SHA256};
 
@@ -216,7 +216,7 @@ impl State {
             let _ = write!(
                 out,
                 r#"<tr><td><button class="link" data-op="archiveRow" data-key="{i}/{j}">{}</button></td><td>{}<br><small>{}</small></td><td>{}</td><td>{}</td><td>{}</td></tr>"#,
-                e(&r.when),
+                formats::text(&r.when),
                 e(field(row, "name")),
                 e(field(row, "dn")),
                 e(field(row, "account")),
@@ -481,7 +481,7 @@ impl State {
             let _ = write!(
                 out,
                 r#"<tr><td>{}</td><td><strong>{}</strong><br><small>{}</small></td><td>{title}<br><small>{}</small>"#,
-                recorded_at(r),
+                formats::at(&r["time"]),
                 e(field(r, "name")),
                 e(path),
                 e(&status)
@@ -499,7 +499,7 @@ impl State {
                 let _ = write!(
                     out,
                     "<br>État retrouvé le {}",
-                    recorded_at(&json!({"time":r["confirmedAt"]}))
+                    formats::at(&r["confirmedAt"])
                 );
             }
             if r["reviewedAt"].is_i64() {
@@ -511,7 +511,7 @@ impl State {
                 let _ = write!(
                     out,
                     "<br>Visa manuel du {} · {label}",
-                    recorded_at(&json!({"time":r["reviewedAt"]}))
+                    formats::at(&r["reviewedAt"])
                 );
             }
             if !field(r, "destination").is_empty() {

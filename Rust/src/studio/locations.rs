@@ -743,8 +743,8 @@ pub(crate) fn changes(html: &mut String, before: &Value, after: &Value) {
                 rows,
                 r#"<tr><th scope="row">{}</th><td>{}</td><td>{}</td></tr>"#,
                 esc(source),
-                esc(previous.get(source).copied().unwrap_or("—")),
-                esc(next.get(source).copied().unwrap_or("—"))
+                esc(previous.get(source).copied().unwrap_or("–")),
+                esc(next.get(source).copied().unwrap_or("–"))
             );
         }
         if count > 0 {
@@ -1250,12 +1250,12 @@ impl State {
                 (None, Some(to)) => format!("À localiser sur {to}"),
                 (None, None) => "À localiser".to_owned(),
             };
-            let _=write!(html,"<tr><td><strong>{}</strong></td><td>{}</td><td>{}</td><td>{}</td><td>{n}</td><td>{display}</td><td>",esc(string(&p["label"])),esc(string(&p["town"])),if b.code.is_empty(){"—"}else{&b.code},b.why);
+            let _=write!(html,"<tr><td><strong>{}</strong></td><td>{}</td><td>{}</td><td>{}</td><td>{n}</td><td>{display}</td><td>",esc(string(&p["label"])),esc(string(&p["town"])),if b.code.is_empty(){"–"}else{&b.code},b.why);
             let links = joined(&p["linkedCodes"]);
             if is_preprod(p) {
                 html.push_str("<strong>Préproduction</strong>");
             } else if links.is_empty() && target.is_none() {
-                html.push_str("—");
+                html.push_str("–");
             }
             if let Some(to) = target {
                 let total = transferred.get(&b.code).copied().unwrap_or_default();

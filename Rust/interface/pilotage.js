@@ -126,8 +126,7 @@
   const count=el('small');count.setAttribute('aria-live','polite');toolbar.append(count);
   const table=el('table');table.setAttribute('aria-label',title);
   const header=el('thead'),titles=el('tr'),body=el('tbody');
-  for(const [,label] of columns){const h=el('th','',label);h.scope='col';titles.append(h)}
-  if(track)titles.append(el('th','','Suivi WAPT'));
+  for(const label of [...columns.map(c=>c[1]),...track?['Suivi WAPT']:[]]){const h=el('th','',label);h.scope='col';titles.append(h)}
   header.append(titles);table.append(header,body);
   const holder=box('pa-holder',table);holder.tabIndex=0;
   const empty=el('div','pa-empty');
@@ -146,7 +145,7 @@
    const fragment=document.createDocumentFragment();
    for(const {cells,row:item} of filtered.slice((page-1)*50,page*50)){
     const row=el('tr');
-    for(const c of cells){const td=el('td');td.append(c||'—');row.append(td)}
+    for(const c of cells){const td=el('td');td.append(c||'–');row.append(td)}
     if(track){const td=el('td');td.append(track([item]));row.append(td)}
     fragment.append(row)
    }
@@ -532,7 +531,7 @@
   cartSummary.hidden=inLots&&!!basket.length;
   cartSummary.textContent=!basket.length?'Aucun paquet dans le panier. Choisissez les paquets du catalogue pour préparer une campagne.':
    !settings?'Vérifiez les réglages dans Lots et vagues.':
-   'Pilote · '+settings.pilot+' — Vagues de '+settings.size+' · '+byId('waveMode').selectedOptions[0].textContent+(settings.online?' · Joignables uniquement':'');
+   'Pilote · '+settings.pilot+' · Vagues de '+settings.size+' · '+byId('waveMode').selectedOptions[0].textContent+(settings.online?' · Joignables uniquement':'');
   simulate.disabled=sending||!scope()?.indices?.length;
   closeCart.disabled=sending;
   if(!campaign)return;
@@ -581,7 +580,7 @@
     siteNote.set('Des postes ont changé de site. Les vagues et leurs intitulés restent ceux de la simulation. La liste affiche les sites actuels.','warning');
     if(inspect.open)showWave()
    };
-   cartResult.replaceChildren(siteNote,metrics,facts,el('small','','— = non renseigné ou vide. Compatibilité, dépendances indirectes et droits effectifs à vérifier. Les envois sont séquentiels, arrêt à la première anomalie.'),
+   cartResult.replaceChildren(siteNote,metrics,facts,el('small','','« – » signifie non renseigné ou vide. Compatibilité, dépendances indirectes et droits effectifs à vérifier. Les envois sont séquentiels, arrêt à la première anomalie.'),
     inspect,identify(box('stack'),'cart-step'));
    drawStep(data.step)
   },text=>cartNotice.set(text,'warning'))
@@ -590,7 +589,7 @@
   unknown:'Issue inconnue',skipped:'Non envoyée',blocked:'État à examiner',verified:'Version conforme'};
  function repairLink(row,name){
   const found=arr(window.wxSource?.current?.()?.hosts).filter(h=>h.uuid&&norm(h.uuid)===norm(row.uuid));
-  if(!window.wxRepair?.open||found.length!==1||!found[0].fqdn||norm(row.fqdn)!==norm(found[0].fqdn))return '—';
+  if(!window.wxRepair?.open||found.length!==1||!found[0].fqdn||norm(row.fqdn)!==norm(found[0].fqdn))return '–';
   return button('Débloquer','',()=>window.wxRepair.open(found[0],name))
  }
  function drawStep(step){
@@ -623,7 +622,7 @@
    el('small','',fmt(ok)+' / '+fmt(rows.length)+' conformes dans cette étape · '+fmt(step.verified+ok)+' / '+fmt(campaign.requests)+' dans la campagne. '+status),
    box('actions',read,track(rows,true),prepare,restore),
    grid('Contrôle de la campagne',[['name','Poste'],['fqdn','Nom DNS'],['state','État',s=>stateLabels[s]],
-    ['uuid','Dépannage',(_,r)=>['failed','blocked','unknown'].includes(r.state)?repairLink(r,name):'—']],rows,
+    ['uuid','Dépannage',(_,r)=>['failed','blocked','unknown'].includes(r.state)?repairLink(r,name):'–']],rows,
     {label:'Tous les états',key:'state',options:Object.entries(stateLabels)},track));
   syncCart()
  }
@@ -725,7 +724,7 @@
    const summary=box('pa-metrics',...kinds.map(([key,label])=>metric(label,fmt(data.counts?.[key]??0))));
    media.append(summary,el('small','',fmt(data.total)+' fichiers · '+bytes(data.bytes)+' · '+fmt(data.skipped)+' éléments ignorés'),
     grid('Contrôles des supports',[['name','Contrôle'],['status','État',status],['detail','Observation']],arr(data.checks)),
-    disclosure('Fichiers inspectés',grid('Fichiers inspectés',[['path','Chemin relatif'],['kind','Type',k=>kinds.find(item=>item[0]===k)?.[1]||'—'],
+    disclosure('Fichiers inspectés',grid('Fichiers inspectés',[['path','Chemin relatif'],['kind','Type',k=>kinds.find(item=>item[0]===k)?.[1]||'–'],
      ['bytes','Taille',bytes],['status','État',status],['detail','Observation']],arr(data.files),
      {label:'Tous les types',key:'kind',options:kinds})));
    media.hidden=false;scanNotice.set(data.warning)

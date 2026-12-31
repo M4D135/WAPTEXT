@@ -52,9 +52,17 @@ pub(in crate::domenia::desk) fn start(doc: &mut Value, mut next: Value) -> Resul
 fn title(c: &Value) -> String {
     let name = field(c, "title");
     if name.is_empty() {
-        format!("Collecte du {}", date(&c["at"]))
+        format!("Collecte du {}", formats::at_plain(&c["at"]))
     } else {
         name.into()
+    }
+}
+fn heading(c: &Value) -> String {
+    let name = field(c, "title");
+    if name.is_empty() {
+        format!("Collecte du {}", formats::at(&c["at"]))
+    } else {
+        e(name)
     }
 }
 fn base(c: &Value) -> &str {
@@ -144,7 +152,7 @@ pub(in crate::domenia::desk) fn names(s: &mut String, c: &Value) {
     let _ = write!(
         s,
         r#"<div class="between"><h3>{}</h3><span>{} / {MAX} campagnes locales</span></div><details><summary>Nommer ou retirer cette campagne</summary><form class="actions"><label class="field">Titre<input name="title" maxlength="64" required value="{}"></label><button class="soft" data-op="deskCampaignName">Enregistrer le titre</button></form>"#,
-        e(&title(c)),
+        heading(c),
         paused.len() + 1,
         e(field(c, "title"))
     );
@@ -164,7 +172,7 @@ pub(in crate::domenia::desk) fn names(s: &mut String, c: &Value) {
         let _ = write!(
             s,
             "<tr><td>{}</td><td>{}</td><td>{} / {}</td><td>{}</td><td>",
-            e(&title(p)),
+            heading(p),
             e(base(p)),
             list(p, "results").len(),
             list(p, "rows").len(),

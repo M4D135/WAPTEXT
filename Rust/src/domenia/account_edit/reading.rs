@@ -230,7 +230,7 @@ fn result(out: &mut String, row: &Value, reading: &Value) {
     );
     for (label, value) in [
         ("Champ LDAP", format!("<code>{name}</code>")),
-        ("Lecture", e(field(reading, "at"))),
+        ("Lecture", crate::formats::text(field(reading, "at"))),
         (
             "Type",
             if refused.is_some() {

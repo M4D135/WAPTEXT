@@ -42,7 +42,7 @@ const SERVICES=[{name:'Spooler',age:3},{name:'W32Time',age:null,why:'Ce service 
   assert.equal(await t.on(),'Toolbox');
   const first=(await t.calls('Diagnostic')).at(-1);assert.deepEqual([first.target,first.kind],[HOST,'Materiel']);
   await t.answer('Diagnostic',{services:SERVICES});await settle();
-  assert.match(await card('.between small'),/^Lu à \d\d:\d\d$/);
+  assert.match(await card('.between small'),/^Lu le 12\/10\/2026 \d\d:\d\d · à l’instant$/);
   // Une valeur absente se lit « – », dans les faits comme dans le tableau.
   assert.deepEqual(await page.locator('#pn-essai .pn-facts dd').allInnerTexts(),[HOST,'–','12 ms\nmesure unique']);
   assert.deepEqual(await page.locator('#pn-essai tbody td.num').allInnerTexts(),['3','–']);
@@ -70,11 +70,11 @@ const SERVICES=[{name:'Spooler',age:3},{name:'W32Time',age:null,why:'Ce service 
   };
   await ask(false);await t.answer('RestartService',{},{ok:false,error:'Opération annulée.',effect:'none'});await settle();
   // Rien n’est parti : la lecture affichée n’a pas vieilli.
-  assert.match(await card('.between small'),/^Lu à \d\d:\d\d$/);
+  assert.match(await card('.between small'),/^Lu le 12\/10\/2026 \d\d:\d\d · à l’instant$/);
   await ask(true);await t.answer('RestartService',{},{ok:false,error:'Réponse perdue.',effect:'uncertain'});await settle();
   assert.match(await card('.between small'),/avant votre dernière action/);
   await ask(true);await t.answer('RestartService',{message:'Impression : redémarrage confirmé.',services:[{name:'Spooler',age:0}]},{effect:'done'});await settle();
-  assert.match(await card('.between small'),/^Lu à \d\d:\d\d$/);assert.equal(await page.locator('#pn-essai tbody tr').count(),1);
+  assert.match(await card('.between small'),/^Lu le 12\/10\/2026 \d\d:\d\d · à l’instant$/);assert.equal(await page.locator('#pn-essai tbody tr').count(),1);
   assert.match(await t.status(),/redémarrage confirmé/);
 
   // Changer de panneau garde la lecture. Changer de poste l’efface.

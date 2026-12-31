@@ -3,7 +3,7 @@
 mod comparison;
 mod markers;
 use super::*;
-use crate::{directory::relation_in_scope, studio::escape as e};
+use crate::{directory::relation_in_scope, formats, studio::escape as e};
 use markers::Marker;
 
 /// Repères fonctionnels uniquement. Afficher cette aide ne sonde aucun
@@ -214,7 +214,7 @@ pub(super) fn delegation_panel(out: &mut String, row: &Value, acl: &Value) {
         let _ = write!(
             out,
             "<p>{} · Propriétaire (SID) · <code>{}</code></p><p>{}</p>",
-            e(field(acl, "at")),
+            formats::text(field(acl, "at")),
             e(field(acl, "owner")),
             if acl["protected"] == true {
                 "Liste protégée contre l’héritage automatique"
@@ -259,7 +259,7 @@ fn delegation_context(out: &mut String, row: &Value, acl: &Value) {
         out,
         "<p>{kind} · {} · Profil Annuaire · Fiche du {}</p>",
         e(field(row, "name")),
-        e(field(row, "localDate"))
+        formats::cell(field(row, "localDate"))
     );
     let number = |v: &Value| v.as_u64().unwrap_or_default();
     let effective_scope = number(&acl["counts"][0][0])
@@ -625,7 +625,7 @@ pub(super) fn summary(out: &mut String, row: &Value) {
             r#"<div class="note" role="status"><h4>Appartenance · {} → {}</h4><small>{}</small><br>"#,
             e(field(target, "member")),
             e(field(target, "dn")),
-            e(field(reply, "when"))
+            formats::text(field(reply, "when"))
         );
         links.show(out, field(target, "id"), field(target, "dn"));
         if let Some(link) = links

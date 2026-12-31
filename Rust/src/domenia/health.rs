@@ -126,7 +126,7 @@ pub(super) fn panel(out: &mut String, health: &Value) {
         let _ = write!(
             out,
             r#"<p role="status">Relevé du {}</p><div class="ws-scroll"><table><thead><tr><th>Source</th><th>Contrôleur</th><th>Synchronisé</th><th>Catalogue global prêt</th><th>Heure déclarée</th><th>Écart avec ce poste</th><th>Durée de lecture</th></tr></thead><tbody>"#,
-            e(field(health, "at"))
+            crate::formats::text(field(health, "at"))
         );
         for (i, row) in rows.iter().enumerate() {
             let pdc = health["pdc"]

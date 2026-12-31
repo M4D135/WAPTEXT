@@ -1042,7 +1042,11 @@ impl<'a> Controller<'a> {
                 Err("Fonction désactivée dans la configuration.".into())
             }
             "SaveViews" => prefs::save_views(v),
-            "SaveStyle" if v["style"].get("mask").is_some() && self.off("mask") => {
+            "SaveStyle"
+                if [("mask", "mask"), ("density", "comfort"), ("text", "comfort"), ("contrast", "comfort")]
+                    .iter()
+                    .any(|(key, name)| v["style"].get(key).is_some() && self.off(name)) =>
+            {
                 Err("Fonction désactivée dans la configuration.".into())
             }
             "SaveStyle" => {

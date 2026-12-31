@@ -128,7 +128,7 @@ pub(super) fn panel(out: &mut String, row: &Value, filter: &str) {
     let _ = write!(
         out,
         r#"<section class="ad-explain"><div class="actions"><strong>Membres par groupe principal · {total}</strong><button type="button" class="link" data-op="nestedGroups" data-key="primaryClose">Fermer la liste</button></div><p role="status">{} · Comptes visibles dans le périmètre · {} après filtre. La recherche porte sur les utilisateurs et postes. Ce lien ne se retire pas comme un membre direct.</p>"#,
-        e(field(scan, "when")),
+        crate::formats::text(field(scan, "when")),
         visible.rows.len()
     );
     if scan["limited"] == true || unknown > 0 {

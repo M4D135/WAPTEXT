@@ -548,11 +548,11 @@ fn sync_controls(s: &mut String, doc: &Value, branch: Option<&str>) {
             s,
             "<tr><td>{}</td><td>{}{state}</td><td>{}</td><td>",
             e(field(u, "dn")),
-            date(&u["at"]),
+            formats::at(&u["at"]),
             u["count"]
                 .as_u64()
                 .map(|n| n.to_string())
-                .unwrap_or_else(|| "—".into())
+                .unwrap_or_else(|| "–".into())
         );
         render::button(s, "deskCensusSync", i, "Relire");
         s.push_str("</td></tr>");
@@ -598,7 +598,7 @@ pub(super) fn render(s: &mut String, doc: &Value, branch: Option<&str>) {
         count,
         e(field(&c["units"][0], "dn")),
         units.len(),
-        date(&c["last"])
+        formats::at(&c["last"])
     );
     if c["partial"] == true {
         s.push_str(

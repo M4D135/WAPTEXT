@@ -78,7 +78,7 @@ pub(super) fn prepare(doc: &Value, raw: &str) -> Data {
         "{} · v{}\nAvant · {}\nAprès · {}\nAucune recherche lancée.",
         incoming.name,
         effective,
-        active.map(|v| field(v, "ldap")).unwrap_or("—"),
+        active.map(|v| field(v, "ldap")).unwrap_or("–"),
         incoming.ldap
     );
     if effective != incoming.v {

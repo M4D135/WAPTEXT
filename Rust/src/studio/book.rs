@@ -422,6 +422,7 @@ pub struct Ticket {
 struct Receipt {
     id: u64,
     op: Operation,
+    at: i64,
     stamp: String,
     ms: u128,
     outcome: Outcome,
@@ -482,6 +483,7 @@ impl Book {
         self.items.push_front(Receipt {
             id: self.sequence,
             op: ticket.op,
+            at: at.unix_timestamp(),
             stamp,
             ms,
             outcome,
@@ -665,7 +667,7 @@ impl Book {
                 }
                 html.push_str("</div>");
             }
-            html.push_str(r#"<div class="ws-scroll"><table><thead><tr><th>N°</th><th>Début · UTC ±</th><th>Durée</th><th>Opération</th><th>État</th><th>Constat et contrôle</th><th>Revue</th></tr></thead><tbody>"#);
+            html.push_str(r#"<div class="ws-scroll"><table><thead><tr><th>N°</th><th>Début</th><th>Durée</th><th>Opération</th><th>État</th><th>Constat et contrôle</th><th>Revue</th></tr></thead><tbody>"#);
             for r in self
                 .items
                 .iter()
@@ -677,7 +679,7 @@ impl Book {
                     html,
                     r#"<tr><td>{}</td><td>{}</td><td>{} ms</td><td>{}</td><td><span class="tag">{}</span></td><td><details><summary>{}</summary><p>{}</p></details></td><td>"#,
                     r.id,
-                    r.stamp,
+                    crate::formats::at(&json!(r.at)),
                     r.ms,
                     r.op.label(),
                     r.outcome.describe().1,
@@ -696,7 +698,7 @@ impl Book {
                         r.id
                     );
                 } else {
-                    html.push('—')
+                    html.push('–')
                 }
                 html.push_str("</td></tr>");
             }

@@ -109,7 +109,7 @@ function simulate(){
   assert.equal(await page.locator('#trackTasks progress').first().getAttribute('value'),'64');
   await click('#trackLogs summary');
   assert.match(await content('Logs'),/Installing demo-archive 4.2-1.*2 ligne.*masquée.*Extrait limité/);
-  assert.match(await page.textContent('#trackLogs details[open] .tr-audit'),/Dernier audit · WARNING · 2026-10-11 08:02:30.*Audit: WARNING.*1 ligne/);
+  assert.match(await page.textContent('#trackLogs details[open] .tr-audit'),/Dernier audit · ! Avertissement · 11\/10\/2026 08:02 · [^·]*Audit: WARNING.*1 ligne/);
   assert.doesNotMatch(await content('Dialog'),/NE-PAS-AFFICHER/);
   await shot('direct');
 
@@ -146,7 +146,7 @@ function simulate(){
   // Repli sans signature et sans boucle de tentatives. Une signature demande une action explicite.
   await set({refuse:true,finished:false});
   assert(await open([1,2]));await ready();await check(['tasks','inventory','tracking']);
-  assert.match(await content('Stamp'),/File en direct inaccessible.*signature.*2026-10-12 10:10:33/);
+  assert.match(await content('Stamp'),/File en direct inaccessible.*signature.*12\/10\/2026 10:10 · il y a 3 min/);
   assert.match(await content('Tasks'),/En cours · demo-archive.*À installer · demo-lecteur/);
   assert.equal(await page.inputValue('#trackSearch'),'demo-archive');
   await shot('repli');

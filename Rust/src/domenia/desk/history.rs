@@ -225,7 +225,7 @@ impl Evidence {
                 let when = if *at == 0 {
                     "Date inconnue".into()
                 } else {
-                    date(&json!(at))
+                    formats::at(&json!(at))
                 };
                 let _ = write!(
                     out,
@@ -284,7 +284,7 @@ impl State {
                         let _ = write!(
                             html,
                             r#"<p class="ws-alert">Session · {} · {}</p>"#,
-                            e(&reading.when),
+                            formats::text(&reading.when),
                             e(&issue.chars().take(500).collect::<String>())
                         );
                         if seen.len() >= 10 {

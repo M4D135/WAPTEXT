@@ -69,7 +69,7 @@ fn text(v: &Value) -> String {
         Value::Bool(false) => "Non".into(),
         Value::String(s) => s.clone(),
         Value::Number(n) => n.to_string(),
-        _ => "—".into(),
+        _ => "–".into(),
     }
 }
 pub(super) fn delta(a: &Value, b: &Value) -> String {
@@ -223,7 +223,7 @@ pub(super) fn render(s: &mut String, d: &Value, view: &View) {
                 r#"<option value="{i}"{}>N°{} · {} · {} objets{}</option>"#,
                 if i == selected { " selected" } else { "" },
                 i + 1,
-                date(c.get("latest").unwrap_or(&c["at"])),
+                formats::at_plain(c.get("latest").unwrap_or(&c["at"])),
                 list(c, "rows").len(),
                 if c["partial"] == true {
                     " · partielle"

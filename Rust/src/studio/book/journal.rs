@@ -787,10 +787,11 @@ impl Journal {
             });
             h.push_str("</tr></thead><tbody>");
             for l in of(key).skip(self.page * PAGE).take(PAGE) {
-                let [when, family, label, posts, decision, result, why] = &l.cells;
+                let [_, family, label, posts, decision, result, why] = &l.cells;
                 let _ = write!(
                     h,
-                    r#"<tr><td>{when}</td><td>{family}</td><td>{label}</td><td>{posts}</td><td><span class="tag{}">{decision}</span></td><td>"#,
+                    r#"<tr><td>{}</td><td>{family}</td><td>{label}</td><td>{posts}</td><td><span class="tag{}">{decision}</span></td><td>"#,
+                    crate::formats::at(&json!(l.line.id / SECOND)),
                     if l.warn { " warn" } else { "" }
                 );
                 let _ = match result.as_str() {

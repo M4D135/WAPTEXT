@@ -531,6 +531,7 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
 #Terrain .geo-list .ws-scroll{max-height:56vh}
 #Terrain .geo-list :is(td,th){padding:6px;min-width:0;text-align:center;font-variant-numeric:tabular-nums}
 #Terrain .geo-list :is(td,th):first-child{min-width:122px;text-align:left}
+#Terrain .geo-list td button{white-space:nowrap}
 #Terrain .geo-list button[data-op=site]{text-align:left;white-space:normal;overflow-wrap:anywhere}
 #Terrain .geo-list .geo-current td{background:var(--wx-soft)}
 #Terrain .geo-list .geo-current td:first-child{box-shadow:inset 3px 0 var(--wx-accent)}
@@ -656,7 +657,7 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
 #hoursDesk .hrsTime .link{margin-left:auto}
 #hoursDesk .hrsDays{display:grid;grid-template-columns:repeat(7,1fr);gap:5px}
 #hoursDesk .hrsDays button{padding:7px 0;min-height:32px;box-shadow:none}
-#hoursDesk .hrsDays [aria-pressed=true]{background:var(--wx-accent,var(--blue));color:#fff;border-color:transparent}
+#hoursDesk .hrsDays [aria-pressed=true]{background:var(--wx-accent,var(--blue));color:var(--surface);border-color:transparent}
 #hoursDesk .hrsDays [aria-pressed=false]{background:var(--surface);border:1px solid var(--line);color:var(--secondary)}
 #hrsChart{display:grid;gap:6px}
 #hrsChart>div{display:grid;grid-template-columns:34px 1fr;gap:7px;line-height:1.1;font-size:12px;color:var(--secondary);align-items:center}
@@ -863,7 +864,7 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
    <div class="card">
     <div class="between"><div class="title-row"><span class="icon-box green"><i data-i="settings"></i></span><h2>waptservice</h2></div><button data-job="Service" data-pc><i data-i="rotate"></i>Lire le service Windows</button></div>
     <dl class="cols divider"><div><dt>État</dt><dd id="serviceState">À vérifier</dd></div><div><dt>Mode de démarrage</dt><dd id="serviceMode">À vérifier</dd></div></dl>
-    <div class="inset"><span class="caps">Exécutable du service</span><div class="path mono" id="servicePath">—</div></div>
+    <div class="inset"><span class="caps">Exécutable du service</span><div class="path mono" id="servicePath">–</div></div>
     <div class="actions"><button class="soft" data-job="StartService" data-pc><i data-i="play"></i>Démarrer le service</button><button class="outline" data-job="RestartService" data-pc><i data-i="rotate"></i>Redémarrer le service</button></div>
    </div>
    <div class="note warning"><i data-i="alert"></i>Vérifiez qu’aucune installation n’est en cours avant de redémarrer le service.</div>
@@ -921,8 +922,9 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
    <div class="card">
     <div class="between"><input type="search" aria-label="Filtrer le bilan" placeholder="Rechercher un poste, un utilisateur…" id="fleetFilter" style="flex:1;min-width:145px"><label class="check"><input type="checkbox" id="anomalies">Anomalies uniquement</label></div>
     <div class="between"><h3 id="fleetCount">Aucun résultat</h3><small>Cliquez sur un poste pour ouvrir sa fiche.</small></div>
-    <div id="fleetScroll" style="overflow:auto;max-height:47vh" tabindex="0"><table id="fleetTable" hidden>
-     <thead><tr><th>Poste</th><th>État</th><th>Windows</th><th>Démarrage</th><th>Disque</th><th>WAPT</th><th>Utilisateur</th><th>Détail</th></tr></thead>
+    <div id="fleetScroll" style="overflow:auto;max-height:47vh" tabindex="0" role="region" aria-label="Résultats du bilan Windows"><table id="fleetTable" hidden>
+     <caption><span class="wx-sr">Bilan Windows des postes</span></caption>
+     <thead><tr><th scope="col">Poste</th><th scope="col">État</th><th scope="col">Windows</th><th scope="col">Démarrage</th><th scope="col">Disque</th><th scope="col">WAPT</th><th scope="col">Utilisateur</th><th scope="col">Détail</th></tr></thead>
      <tbody id="fleetRows"></tbody>
     </table></div>
     <div class="row" id="fleetPages" hidden><button class="link" id="fleetPrev">Précédent</button><span id="fleetPage"></span><button class="link" id="fleetNext">Suivant</button></div>
@@ -959,7 +961,7 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
   <section class="page" id="Laps" hidden>
    <div class="card">
     <div class="between"><div class="title-row"><span class="icon-box green"><i data-i="key"></i></span><h2>Compte local géré</h2></div><button data-job="Laps" data-pc><i data-i="shield"></i>Consulter LAPS</button></div>
-    <dl class="cols divider"><div><dt>Compte</dt><dd id="localAdmin">Non consulté</dd></div><div><dt>Expiration du mot de passe</dt><dd id="expiry">—</dd></div></dl>
+    <dl class="cols divider"><div><dt>Compte</dt><dd id="localAdmin">Non consulté</dd></div><div><dt>Expiration du mot de passe</dt><dd id="expiry">–</dd></div></dl>
     <div class="between"><button class="outline" id="copyLaps"><i data-i="copy"></i>Copier le mot de passe</button><span class="stats" id="lapsTime"></span></div>
    </div>
    <div class="note"><i data-i="lock"></i>Le mot de passe n’est jamais affiché. Sa copie reste disponible 30 secondes si le presse-papier ne change pas. Utilisez un poste de confiance.</div>
@@ -1478,7 +1480,7 @@ const displayState=(()=>{
  let saved={},writing=null,queued=null;
  const render=detail=>window.dispatchEvent(new CustomEvent('wxPrefs',{detail}));
  function restore(style){
-  saved={theme:'system',palette:'standard',pane:'none',charts:null,disabled:[],mask:0,...style};
+  saved={theme:'system',density:'comfort',text:100,contrast:'normal',palette:'standard',pane:'none',charts:null,disabled:[],mask:0,...style};
   render(saved)
  }
  function submit(style){
@@ -1588,7 +1590,7 @@ function resolveDecision(approved,challenge){
 }
 function resetLaps(sendReset=false){
  const had=lapsEnd>0;clearInterval(lapsTimer);lapsEnd=0;
- set('localAdmin','Non consulté');set('expiry','—');set('lapsTime','');$('copyLaps').disabled=true;
+ set('localAdmin','Non consulté');set('expiry','–');set('lapsTime','');$('copyLaps').disabled=true;
  if(had&&sendReset&&!locked())send('ResetLaps')
 }
 function tickLaps(){
@@ -1691,8 +1693,8 @@ const waveView=(()=>{
 const studioView=(()=>{
  const sections=all('[data-studio]'),root=()=>$(page)?.querySelector('[data-studio]');
  const snapshot=()=>window.wxSource?.current?.(),revision=()=>snapshot()?.revision??0;
- const allow='svg g title rect text circle line path polyline polygon section div span p small h2 h3 h4 dl dt dd i b strong form input textarea option select label button meter progress code pre details summary br table thead tbody tr th td ul li ol'.toUpperCase().split(' ');
- const attrs=new Set('role tabindex viewBox width height x y x1 y1 x2 y2 cx cy r rx fill fill-rule stroke stroke-width stroke-dasharray opacity text-anchor font-size font-weight d points class title type name value autocomplete placeholder checked disabled readonly maxlength minlength spellcheck inputmode rows cols min max selected scope open aria-label aria-pressed aria-current data-op data-key data-host data-view data-site data-rename required colspan'.split(' '));
+ const allow='svg g title rect text circle line path polyline polygon section div span p small h2 h3 h4 dl dt dd i b strong form input textarea option select label button meter progress code pre details summary br table caption thead tbody tr th td ul li ol time data'.toUpperCase().split(' ');
+ const attrs=new Set('role tabindex viewBox width height x y x1 y1 x2 y2 cx cy r rx fill fill-rule stroke stroke-width stroke-dasharray opacity text-anchor font-size font-weight d points class title type name value autocomplete placeholder checked disabled readonly maxlength minlength spellcheck inputmode rows cols min max selected scope open aria-label aria-pressed aria-current data-op data-key data-host data-view data-site data-rename required colspan datetime'.split(' '));
  const geoAttributes=new Set(['data-terrain','data-atlas','data-map-pin','data-map-tool','data-map-tip']);
  const comparePlaces=new Intl.Collator('fr',{numeric:true,sensitivity:'base'}).compare;
  let placeColumn=-1,placeOrder=1;
@@ -2347,7 +2349,7 @@ const studioView=(()=>{
   const previousMapFocus=data.module==='Terrain'?document.activeElement:null;
   const list=previousMapFocus?.dataset?.op==='site'&&previousMapFocus.closest('.geo-list .ws-scroll');
   const position=list&&[list.scrollLeft,list.scrollTop];
-  n.replaceChildren(template.content);n.dataset.revision=String(data.revision);
+  n.replaceChildren(template.content);wxFormat.fill(n);window.wxClavier.rendered(n);n.dataset.revision=String(data.revision);
   if(n===directory){
    n.toggleAttribute('data-unseen',!shown);
    if(fleetingOps.has(asked.op))n.dataset.fleeting=String(asked.rid);else n.removeAttribute('data-fleeting');
@@ -2770,7 +2772,7 @@ function updateTarget(){
  $('site').value=info?info[1].toUpperCase():'';$('service').value=info?info[2]:'';$('newName').value='';window.wxPesto?.target()
  set('dns','Non vérifiée');set('latency','Non mesurée');hide('netWarning',true);
  for(const id of ['serviceState','serviceMode'])set(id,'À vérifier');
- set('servicePath','—');set('cachePath','');set('cacheSummary','Jusqu’à 50 paquets récents');set('cacheFiles','Aucune analyse lancée.');
+ set('servicePath','–');set('cachePath','');set('cacheSummary','Jusqu’à 50 paquets récents');set('cacheFiles','Aucune analyse lancée.');
 
  lines=[];set('pingStats','Aucune mesure');set('pingLog','En attente du démarrage…');
  $('useIP').checked=!!ip();set('ipLabel',ip()?'Utiliser l’adresse WAPT · '+ip():'Aucune adresse IPv4 fournie par WAPT');
@@ -2883,8 +2885,8 @@ function drawFleet(){
   const tr=el('tr'),link=button(str(r.name),null,'link');
   window.wxActions?.bind(tr,{name:str(r.name),fqdn:str(r.name)});tr.onclick=()=>{if(locked())return;$('target').value=str(r.name);updateTarget();show('Accueil')};
   tr.append(el('td'));tr.firstChild.append(link);
-  const td=el('td');td.append(el('span','tag '+(r.status==='OK'?'ok':r.status==='Alerte'?'warn':''),r.status));tr.append(td);
-  for(const field of ['os','boot','space','service','user','detail']){const c=el('td','',str(r[field])||'—');c.title=c.textContent;tr.append(c)}
+  const td=el('td');td.append(wxFormat.mark(r.status,{OK:'ok',Alerte:'warn'}[r.status]));tr.append(td);
+  for(const field of ['os','boot','space','service','user','detail']){const c=el('td','',str(r[field]).replace(/^—?$/,'–'));c.title=c.textContent;if(field==='boot')c.replaceChildren(wxFormat.dateNode(r.boot));tr.append(c)}
   table.append(tr)
  }
 }
@@ -3041,7 +3043,7 @@ function deliver(action,response,data,asked){
     if(data.warning)notice(data.warning,'warn');rows=arr(data.rows);drawFleet();set('fleetStats',rows.length+' postes · '+rows.filter(r=>r.status!=='OK').length+' à vérifier');break;
    case 'Restart':set('rebootStatus',data.message);set('boot','À actualiser');break;
    case 'Laps':
-    set('localAdmin',data.account||'Compte local par défaut');set('expiry',data.expiry||'Non indiquée');
+    set('localAdmin',data.account||'Compte local par défaut');$('expiry').replaceChildren(wxFormat.dateNode(data.expiry));
     lapsEnd=Date.now()+60000;tickLaps();lapsTimer=setInterval(tickLaps,1000);break;
    case 'CopyLaps':lapsEnd=Date.now()+30000;tickLaps();break;
    case 'FindOU':case 'Move':case 'Names':case 'FindName':case 'Rename':

@@ -819,10 +819,10 @@ fn user_facets_do_not_turn_missing_values_into_account_states() {
     active["pwdExpired"] = json!(true);
     active["mustChange"] = json!(true);
     active["accountExpiry"] = json!("soon");
-    active["accountUntil"] = json!("2026-06-08 UTC");
-    active["pwdSetAt"] = json!("2026-05-01 UTC");
-    active["pwdUntil"] = json!("2026-06-01 UTC");
-    active["lastLogonApprox"] = json!("2026-05-19 UTC");
+    active["accountUntil"] = json!("08/06/2026 à 22 h 00 UTC");
+    active["pwdSetAt"] = json!("01/05/2026 à 07 h 15 UTC");
+    active["pwdUntil"] = json!("01/06/2026 à 07 h 15 UTC");
+    active["lastLogonApprox"] = json!("19/05/2026 à 06 h 02 UTC");
     let mut expired = account(false);
     expired["id"] = json!("other");
     expired["locked"] = Value::Null;
@@ -830,10 +830,10 @@ fn user_facets_do_not_turn_missing_values_into_account_states() {
     let mut state = State::default();
     let panel = account_panel(&mut state, &active);
     for text in [
-        "2026-06-08 UTC",
-        "2026-05-01 UTC",
-        "2026-06-01 UTC",
-        "2026-05-19 UTC",
+        r#"<time datetime="2026-06-08T22:00:00Z">08/06/2026 22:00 UTC</time>"#,
+        r#"<time datetime="2026-05-01T07:15:00Z">"#,
+        r#"<time datetime="2026-06-01T07:15:00Z">"#,
+        r#"<time datetime="2026-05-19T06:02:00Z">"#,
         "Sous 14 jours",
     ] {
         assert!(field(&panel, "html").contains(text), "{text}");

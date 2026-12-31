@@ -9,6 +9,14 @@ pub(super) fn button(s: &mut String, op: &str, key: usize, label: &str) {
         e(label)
     );
 }
+/// Rétablir une version datée.
+fn restore(s: &mut String, op: &str, key: usize, at: &Value, count: usize, what: &str) {
+    let _ = write!(
+        s,
+        r#"<button class="outline" data-op="{op}" data-key="{key}">Rétablir · {} · {count} {what}</button>"#,
+        formats::at(at)
+    );
+}
 fn empty(s: &mut String, what: &str) {
     let _ = write!(s, r#"<p class="note">{}</p>"#, e(what));
 }
@@ -170,9 +178,9 @@ impl Desk {
             s,
             "<h3>{} objets · Copie du {}</h3><small>Source · {} · Lecture {} · {}</small>",
             rows.len(),
-            date(&snap["at"]),
+            formats::at(&snap["at"]),
             e(field(snap, "base")),
-            e(field(snap, "when")),
+            formats::cell(field(snap, "when")),
             if stale {
                 "Copie à actualiser"
             } else {
@@ -185,16 +193,7 @@ impl Desk {
         if copies.len() > 1 {
             s.push_str("<details><summary>Versions précédentes</summary><div class=\"actions\">");
             for (i, p) in copies.iter().enumerate().skip(1) {
-                button(
-                    s,
-                    "deskRestore",
-                    i,
-                    &format!(
-                        "Rétablir · {} · {} objets",
-                        date(&p["at"]),
-                        list(p, "rows").len()
-                    ),
-                )
+                restore(s, "deskRestore", i, &p["at"], list(p, "rows").len(), "objets")
             }
             s.push_str("</div></details>")
         }
@@ -293,7 +292,7 @@ fn status(row: &Value) -> &'static str {
     } else if row["enabled"] == true {
         "Activé"
     } else {
-        "—"
+        "–"
     }
 }
 fn templates(s: &mut String, d: &Value, exported: Option<&str>, following: bool) {
@@ -321,7 +320,7 @@ fn templates(s: &mut String, d: &Value, exported: Option<&str>, following: bool)
             r#"<details><summary>{} · v{} · {} {}</summary><textarea readonly rows="2" aria-label="Expression à partager">{}</textarea><div class="actions">"#,
             e(field(item, "name")),
             item["v"].as_u64().unwrap_or_default(),
-            date(&item["at"]),
+            formats::at(&item["at"]),
             if current { "· Actif" } else { "" },
             e(field(item, "ldap"))
         );
@@ -352,7 +351,7 @@ fn constat_card(s: &mut String, heading: &str, c: &Value, hint: &str) {
     let _ = write!(
         s,
         r#"<small>{}</small><p><strong>{}</strong> · {}</p><code class="mono">{}</code><dl class="ws-grid"><div><dt>Actif</dt><dd>{}</dd></div><div><dt>Verrouillé</dt><dd>{}</dd></div><div><dt>Groupes directs</dt><dd>{}</dd></div><div><dt>Postes WAPT</dt><dd>{}</dd></div></dl>"#,
-        date(&c["at"]),
+        formats::at(&c["at"]),
         e(field(c, "name")),
         e(field(c, "account")),
         e(field(c, "dn")),
@@ -466,9 +465,9 @@ fn procedures(s: &mut String, d: &Value) {
         if !field(run, "subject").is_empty() {
             let _ = write!(s, "<p>Référence · {}</p>", e(field(run, "subject")));
         }
-        let _ = write!(s, r#"<small>Début · {}"#, date(&run["at"]));
+        let _ = write!(s, r#"<small>Début · {}"#, formats::at(&run["at"]));
         if run["finishedAt"].is_i64() {
-            let _ = write!(s, " · Fin · {}", date(&run["finishedAt"]));
+            let _ = write!(s, " · Fin · {}", formats::at(&run["finishedAt"]));
         }
         let _ = write!(
             s,
@@ -551,7 +550,7 @@ fn procedures(s: &mut String, d: &Value) {
                 e(field(step, "title"))
             );
             if is_done && step["at"].is_i64() {
-                let _ = write!(s, "<small>{}</small>", date(&step["at"]));
+                let _ = write!(s, "<small>{}</small>", formats::at(&step["at"]));
             }
             s.push_str("</div>");
         }
@@ -585,7 +584,7 @@ fn procedures(s: &mut String, d: &Value) {
                 let _ = write!(
                     s,
                     "<li><small>{} · {}</small> · {}</li>",
-                    date(&n["at"]),
+                    formats::at(&n["at"]),
                     e(field(n, "phase")),
                     e(field(n, "note"))
                 );
@@ -636,7 +635,7 @@ fn procedures(s: &mut String, d: &Value) {
                 r#"<details><summary>{} · v{} · {} · {} étapes{}</summary>"#,
                 e(field(item, "name")),
                 item["v"].as_u64().unwrap_or_default(),
-                date(&item["at"]),
+                formats::at(&item["at"]),
                 list(item, "steps").len(),
                 if current { " · Actif" } else { "" }
             );
@@ -681,16 +680,7 @@ fn assignments(s: &mut String, d: &Value, index: &Index, search: &candidates::Se
             "<details><summary>Historique des affectations</summary><div class=\"actions\">",
         );
         for (i, v) in links.iter().enumerate().skip(1) {
-            button(
-                s,
-                "deskUndo",
-                i,
-                &format!(
-                    "Rétablir · {} · {} postes",
-                    date(&v["at"]),
-                    list(v, "rows").len()
-                ),
-            )
+            restore(s, "deskUndo", i, &v["at"], list(v, "rows").len(), "postes")
         }
         s.push_str("</div></details>")
     }
@@ -798,12 +788,12 @@ fn campaign(s: &mut String, d: &Value, page: usize) {
                 v["links"]
                     .as_u64()
                     .map(|n| n.to_string())
-                    .unwrap_or_else(|| "—".into())
+                    .unwrap_or_else(|| "–".into())
             };
             let _ = write!(
                 s,
                 "<td>{state}</td><td>{links}</td><td>{}{}",
-                date(&v["at"]),
+                formats::at(&v["at"]),
                 if campaign::stale(v, at, ttl) {
                     " · à relire"
                 } else {
@@ -817,7 +807,7 @@ fn campaign(s: &mut String, d: &Value, page: usize) {
                 v["ms"]
                     .as_u64()
                     .map(|ms| format!("{ms} ms"))
-                    .unwrap_or_else(|| "—".into())
+                    .unwrap_or_else(|| "–".into())
             );
         } else {
             s.push_str(r#"<td colspan="4">En attente</td>"#)

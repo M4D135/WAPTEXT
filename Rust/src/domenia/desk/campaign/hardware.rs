@@ -98,7 +98,7 @@ pub(in crate::domenia::desk) fn panel(out: &mut String, id: &str, measurements: 
     out.push_str("<th>Écarts observés</th></tr></thead><tbody>");
     let mut previous: Option<&Value> = None;
     for event in events.into_iter().rev() {
-        let _ = write!(out, "<tr><td>{}", date(&event["at"]));
+        let _ = write!(out, "<tr><td>{}", formats::at(&event["at"]));
         let Some(current) = valid(event) else {
             out.push_str(r#"</td><td colspan="6">Relevé indisponible ou identité incertaine. Comparaison interrompue.</td></tr>"#);
             previous = None;
@@ -106,7 +106,7 @@ pub(in crate::domenia::desk) fn panel(out: &mut String, id: &str, measurements: 
         };
         let observed = stamp(&current["stamp"]);
         if !observed.is_empty() {
-            let _ = write!(out, "<br><small>Inventaire · {}</small>", e(&observed));
+            let _ = write!(out, "<br><small>Inventaire · {}</small>", formats::wapt(&observed));
         }
         out.push_str("</td>");
         let same = previous.filter(|p| p["tie"] == current["tie"]);
@@ -116,7 +116,7 @@ pub(in crate::domenia::desk) fn panel(out: &mut String, id: &str, measurements: 
             let value = label(&current[k]);
             let old = same.map(|v| label(&v[k])).unwrap_or_default();
             if value.is_empty() {
-                out.push_str("<td>—</td>");
+                out.push_str("<td>–</td>");
                 continue;
             }
             if !old.is_empty() {

@@ -223,9 +223,9 @@ function hote(options){
   await s.aller('Laps');
   const laps=()=>s.page.evaluate(()=>['localAdmin','expiry','lapsTime'].map(id=>document.getElementById(id).textContent).concat(document.querySelector('#copyLaps').disabled));
   await s.page.locator('[data-job=Laps]').click();await s.prete();assert.equal((await laps())[0],'admin-fictif');assert.equal((await laps())[3],false);
-  await s.masquer();assert.deepEqual(await laps(),['Non consulté','—','',true]);await s.reprendre();assert.deepEqual(await laps(),['Non consulté','—','',true]);
+  await s.masquer();assert.deepEqual(await laps(),['Non consulté','–','',true]);await s.reprendre();assert.deepEqual(await laps(),['Non consulté','–','',true]);
   await s.page.evaluate(()=>{tenir='Laps'});await s.page.locator('[data-job=Laps]').click();await s.masquer();await s.lacher();
-  await s.reprendre();assert.deepEqual(await laps(),['Non consulté','—','',true],'accès arrivé pendant le masquage');
+  await s.reprendre();assert.deepEqual(await laps(),['Non consulté','–','',true],'accès arrivé pendant le masquage');
   await s.aller('Annuaire');assert.equal(await s.page.locator('.ad-read-result').count(),1);
   await s.vider();await s.masquer();await s.passer(300);
   assert.equal(await s.page.locator('.ad-read-result').count(),0);assert.deepEqual(await s.noms(),['Mask']);

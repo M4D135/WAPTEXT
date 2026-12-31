@@ -28,7 +28,7 @@
    const th=el('th'),b=button(title,'','link',()=>{order=by===key?-order:1;by=key;filter()});
    th.scope='col';th.append(b);h.append(th);headers.push({key,title,th,b})
   }
-  h.append(el('th','','Choix'));root.append(box('pk-bar',search,count,more),scroll,box('pk-footer',chosen,prev,index,next));
+  h.append(Object.assign(el('th','','Choix'),{scope:'col'}));root.append(box('pk-bar',search,count,more),scroll,box('pk-footer',chosen,prev,index,next));
   function reflect(name='',version=''){
    selected=norm(name);release=norm(version);
    const item=items.find(r=>norm(r.name)===selected&&(!versions||norm(r.version)===release));
@@ -41,7 +41,7 @@
    prev.hidden=index.hidden=next.hidden=n===1;count.textContent=fmt(matches.length)+' / '+fmt(items.length)+(versions?' versions':' paquets');
    const frag=document.createDocumentFragment();empty.hidden=!!matches.length;
    for(const [i,r] of matches.slice(page*per,(page+1)*per).entries()){
-    const tr=el('tr','pk-hit'),name=el('td'),v=el('td','mono',r.version||'—');tr.tabIndex=0;
+    const tr=el('tr','pk-hit'),name=el('td'),v=el('td','mono',r.version||'–');tr.tabIndex=0;
     tr.dataset.index=String(i+page*per);tr.dataset.package=r.name;tr.dataset.version=r.version;
     name.append(el('b','',r.name));if(r.description)name.append(el('span','pk-meta',r.description));
     if(r.meta)v.append(el('span','pk-meta',r.meta));tr.append(name,v,el('td'));
