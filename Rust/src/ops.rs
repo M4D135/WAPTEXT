@@ -11,7 +11,9 @@ pub(crate) use fleet::only_local;
 mod hardware;
 pub(crate) use hardware::{hardware_request, record_dns};
 mod network;
+mod policies;
 mod printing;
+mod protection;
 mod scm;
 mod services;
 #[cfg(windows)]
@@ -554,7 +556,7 @@ pub fn run(v: &Value, cred: Cred<'_>, stop: Stop<'_>, progress: Progress<'_>) ->
             Err("Type de diagnostic inconnu.".into())
         }
         "Diagnostic" | "StartService" | "RestartService" | "Services" | "ChangeService"
-        | "PrintJobs" | "DropPrintJob" => {
+        | "PrintJobs" | "DropPrintJob" | "Protection" | "Policies" | "RefreshPolicies" => {
             with_session(if local { "." } else { &name }, cred, stop, false, |c| {
                 let (os, pc) = identity(c, if local { "." } else { &name })?;
                 check(stop)?;
@@ -563,6 +565,9 @@ pub fn run(v: &Value, cred: Cred<'_>, stop: Stop<'_>, progress: Progress<'_>) ->
                     "Services" => services::read(c),
                     "ChangeService" => services::act(c, v, stop),
                     "PrintJobs" => printing::read(c),
+                    "Protection" => protection::read(c, &os, stop),
+                    "Policies" => policies::read(c, stop),
+                    "RefreshPolicies" => policies::refresh(c, stop, Duration::from_secs(5)),
                     "DropPrintJob" => {
                         printing::drop_job(c, &v["key"], stop, Duration::from_secs(1))
                     }
