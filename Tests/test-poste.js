@@ -94,6 +94,8 @@ const JOBS=[{key:JOB,id:12,printer:'Accueil laser',owner:'demo1',state:'Plus de 
   // Changer de poste efface les deux réponses.
   await page.fill('#target',OTHER);await settle();assert.equal(await fact(0),'– Pas encore lu');assert.match(await fact(1),/^Agent connecté au serveur Relevé du parc/);
   await page.fill('#target','pc-inconnu');await settle();for(const n of [1,2,3,4])assert.equal(await fact(n),'– Pas encore lu');
+  assert.equal(await page.isDisabled('#agentRead'),false);await page.fill('#target','');await settle();
+  assert.equal(await page.isDisabled('#agentRead'),true);assert.match(await page.evaluate(()=>wxMessages.reason($('agentRead'))),/poste/i);
   await page.fill('#target',OTHER);await settle();
 
   // --- Sessions.

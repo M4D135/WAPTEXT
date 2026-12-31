@@ -148,7 +148,7 @@
   const card=el('section','card stack'),top=el('div','between'),title=el('div','title-row'),box=el('span','icon-box'),facts=el('div');
   const ask=button('Vérifier l’agent dans WAPT','scan','',()=>{if(!locked())read()});
   let windows=null,known=null;
-  card.id='agentCard';ask.id='agentRead';ask.type='button';facts.setAttribute('role','status');
+  card.id='agentCard';ask.id='agentRead';ask.type='button';ask.dataset.pc='';facts.setAttribute('role','status');
   box.append(icon('wave'));title.append(box,el('h2','','L’agent vu par WAPT'));top.append(title,ask);
   card.append(top,el('p','','Un service en marche ne prouve pas que l’agent répond au serveur. Cette lecture ne contacte pas le poste.'),facts);
   $('Service').prepend(card);
