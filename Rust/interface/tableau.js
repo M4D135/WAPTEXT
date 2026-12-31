@@ -169,15 +169,17 @@
   }
   // Filtres de colonnes : ils s’ajoutent au résultat que l’écran a préparé et ne sortent jamais de lui.
   const filters=new Map();
+  // shown : ce que l’écran affiche quand la copie garde la valeur reçue.
+  const seen=(c,r)=>c.shown?c.shown(r)||'':text(c,r);
   const passes=(f,t)=>(!f.values||f.values.includes(t))&&(!f.text||fold(t).includes(f.text));
   const sift=skip=>{
    const list=[...filters].filter(([k])=>k!==skip&&usable(k)).map(([k,f])=>[columns.get(k),{...f,text:fold(f.text)}]);
-   return list.length?base.filter(r=>list.every(([c,f])=>passes(f,text(c,r)))):[...base]
+   return list.length?base.filter(r=>list.every(([c,f])=>passes(f,seen(c,r)))):[...base]
   };
   function narrow(){view=sift();page=1;holder.scrollTop=0;active=-1;anchor=null;refill()}
   function askFilter(c){
    const found=new Map();
-   if(!c.secret?.())for(const r of sift(c.key)){const t=text(c,r);found.set(t,(found.get(t)||0)+1)}
+   if(!c.secret?.())for(const r of sift(c.key)){const t=seen(c,r);found.set(t,(found.get(t)||0)+1)}
    filterWindow(c.title,[...found].sort(([a],[b])=>!b-!a||collator.compare(a,b)),filters.get(c.key),f=>{
     if(f)filters.set(c.key,f);else filters.delete(c.key);
     narrow();head.querySelector('th[data-column="'+CSS.escape(c.key)+'"] .tw-funnel')?.focus({preventScroll:true})
@@ -459,7 +461,7 @@
    arrange();page=clamp(page,1,pages());
    active=kept instanceof Group?entries.findIndex(e=>e instanceof Group&&e.key===kept.key):entries.indexOf(kept);
    const nothing=!entries.length;
-   empty.hidden=!nothing;table.hidden=nothing&&!(typeof o.keepHead==='function'?o.keepHead():o.keepHead);
+   empty.hidden=!nothing;table.hidden=nothing&&!filters.size&&!(typeof o.keepHead==='function'?o.keepHead():o.keepHead);
    // La même carte reste en place : la reposer ferait perdre le focus de son bouton.
    if(nothing){const n=o.empty?.();if(!(n instanceof Node)||n!==empty.firstChild)empty.replaceChildren(n instanceof Node?n:document.createTextNode(n||'Aucune ligne à afficher.'))}
    table.setAttribute('aria-rowcount',String(entries.length+1));
