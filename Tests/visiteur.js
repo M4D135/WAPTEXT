@@ -166,7 +166,8 @@ async function visiter(o){
  page.setDefaultTimeout(2500);
  // Les fonds de carte sont refusés par la recette. Le reste ne doit rien écrire en rouge.
  page.on('console',m=>{if(m.type()==='error'&&!/ERR_FAILED|net::/.test(m.text()))consoles.push(m.text())});
- let pas=0,accord=-9,envois=0;
+ let pas=0,accord=-9;
+ const envois={wapt:0,annuaire:0};
  const recouvertes=[],tus=new Set(o.sauf.split(','));
  const dire=texte=>{gestes.push(pas+' · '+texte);if(o.journal)console.log(gestes.at(-1))};
  const wapt=(ordre,plus={})=>s.banc({op:'wapt',ordre,...plus});
@@ -323,8 +324,8 @@ async function visiter(o){
    await calme().catch(async()=>liste.push(['occupé','la page attend encore après quinze secondes : '+await page.evaluate(()=>[...document.querySelectorAll('[aria-busy=true]')].map(n=>n.tagName.toLowerCase()+(n.id?'#'+n.id:'')).join(', ')||'aucune zone signalée')]));
    // Une image de plus, pour les fenêtres qui rendent le curseur à la suivante.
    await page.evaluate(()=>new Promise(f=>requestAnimationFrame(()=>requestAnimationFrame(()=>setTimeout(f,20)))));
-   const recues=[...await wapt('journal'),...await s.banc({op:'ecritures'})];
-   envois+=recues.length;
+   const parc=await wapt('journal'),ad=await s.banc({op:'ecritures'}),recues=[...parc,...ad];
+   envois.wapt+=parc.length;envois.annuaire+=ad.length;
    if(recues.length&&accord<pas-1)liste.push(['écriture','reçue sans confirmation : '+JSON.stringify(recues).slice(0,300)]);
    liste.push(...(await wapt('inconnues')).map(r=>['route','inconnue du banc : '+r]));
    liste.push(...s.erreurs.splice(0).map(e=>['erreur','page : '+e]),...consoles.splice(0).map(e=>['erreur','console : '+e.slice(0,200)]));
@@ -346,7 +347,7 @@ async function visiter(o){
  try{await (arret?s.abandonner():s.fermer())}
  catch(erreur){await noter([['arrêt','à la fermeture : '+String(erreur.message).slice(0,1500)]]);await s.abandonner().catch(()=>{})}
  await browser.close();place.effacer();
- console.log('Graine '+o.graine+' · '+o.taille+' · '+o.theme+' · '+Math.min(pas,o.pas)+' pas sur '+o.pas+' · '+vus.size+' écrans sur '+ECRANS.length+' · '+touches.size+' commandes · '+envois+' écriture(s) confirmée(s) · '+Math.round((Date.now()-debut)/1000)+' s');
+ console.log('Graine '+o.graine+' · '+o.taille+' · '+o.theme+' · '+Math.min(pas,o.pas)+' pas sur '+o.pas+' · '+vus.size+' écrans sur '+ECRANS.length+' · '+touches.size+' commandes · écritures confirmées : '+envois.wapt+' WAPT, '+envois.annuaire+' AD · '+Math.round((Date.now()-debut)/1000)+' s');
  for(const e of ecarts.values()){
   console.log('\nÉcart au pas '+e.pas+(e.fois>1?' ('+e.fois+' fois)':'')+' · '+e.famille+' · '+e.texte+'\n  '+e.gestes.join('\n  ')+'\n  capture '+e.capture)
  }
