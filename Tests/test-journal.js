@@ -68,11 +68,19 @@ function bridge(views){
   assert.equal(await journal.locator('.ws-alert').count(),0);
   assert(!(await page.evaluate(()=>messages.map(m=>m.form?.op))).includes('journalApply'));
 
+  // Un texte passe à la ligne entre deux mots, jamais au milieu d’un mot.
+  const cut=()=>journal.locator('td').evaluateAll(cells=>{
+   const range=document.createRange(),found=new Set();
+   for(const cell of cells)for(let walk=document.createTreeWalker(cell,NodeFilter.SHOW_TEXT),text;text=walk.nextNode();)
+    for(const m of text.data.matchAll(/\S+/g)){range.setStart(text,m.index);range.setEnd(text,m.index+m[0].length);if(range.getClientRects().length>1)found.add(m[0])}
+   return [...found]
+  });
   for(const theme of ['light','dark']){
    await page.evaluate(t=>{document.documentElement.dataset.theme=t},theme);
-   for(const width of [1366,780,510]){
+   for(const width of [1366,900,780,510]){
     await page.setViewportSize({width,height:900});
-    assert.ok(await journal.evaluate(n=>n.scrollWidth<=n.clientWidth+1),'Journal trop large à '+width)
+    assert.ok(await journal.evaluate(n=>n.scrollWidth<=n.clientWidth+1),'Journal trop large à '+width);
+    assert.deepEqual(await cut(),[],'Mot coupé à '+width)
    }
    if(process.env.WX_SCREENS){await page.setViewportSize({width:1366,height:1000});await journal.scrollIntoViewIfNeeded();await page.screenshot({path:path.join(process.env.WX_SCREENS,'Journal-'+theme+'.png')})}
   }
@@ -86,6 +94,6 @@ function bridge(views){
   assert.equal(await page.evaluate(()=>send('Studio',{module:'Operations',revision:0,selected:[],form:{op:'journalExport'}})),false);
   assert.equal(await page.evaluate(()=>messages.length),before);
   assert.equal(await page.evaluate(()=>window.unexpected),undefined);assert.deepEqual(errors,[]);
-  console.log('Journal des interventions OK : lignes, pastilles, durée, effacement confirmé, trois largeurs, fonction coupée.')
+  console.log('Journal des interventions OK : lignes, pastilles, durée, effacement confirmé, quatre largeurs, fonction coupée.')
  }finally{await browser.close()}
 })().catch(e=>{console.error(e.message.slice(0,600),e.stack.slice(-300));process.exitCode=1});
