@@ -347,7 +347,7 @@ Les colonnes de l’annuaire, des lieux, du journal et du bilan Windows sont ret
 - Annuaire : résultats et contenu d’une unité, membres et groupes, objets déjà lus, copie hors connexion, autorisations, attributs techniques.
 - Dépôt, WADS, lots et revue des droits.
 - Sites et lieux, sites de la carte.
-- Suivi des opérations : reçus de la session et journal.
+- Déploiement → Suivi : reçus de la session et journal.
 - Tableau de bord : bilan Windows et données d’un widget. Supervision : détail d’un widget.
 - Console : une réponse d’au moins dix lignes. Si une de ses données n’a pas de colonne, elle garde son texte.
 

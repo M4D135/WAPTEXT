@@ -32,7 +32,7 @@ Une seule archive réunit les programmes et le banc hors ligne. Gardez les resso
 
 SE REPÉRER DANS LE MENU
 
-Le menu donne accès à 37 vues à partir de 31 entrées réparties en huit rubriques. Le bouton à gauche du titre masque ou réaffiche le menu sans perdre la sélection. Le bouton d’information affiche l’aide de la page. Dans Postes, la recherche et le site restent visibles. « Filtres » donne accès aux six autres critères et indique combien sont actifs. Les actions de lot apparaissent à la sélection. Parc regroupe « Tableau de bord », « Supervision », « Postes », « À traiter » et « Sites et carte ». Déploiement réunit les lots, les actions à distance, le suivi et WADS. Analyse regroupe les contrôles du parc, les requêtes et la console. Poste Windows concerne la cible courante. Agent WAPT regroupe le service, le cache, les journaux et les outils. Annuaire, Serveur WAPT et Configuration ont chacun leur rubrique. Les flèches haut et bas changent de commande. Sur un titre, droite déplie et gauche replie. La page courante reste accessible.
+Le menu donne accès à 37 vues à partir de 29 entrées réparties en huit rubriques. Le bouton à gauche du titre masque ou réaffiche le menu sans perdre la sélection. Le bouton d’information affiche l’aide de la page. Dans Postes, la recherche et le site restent visibles. « Filtres » donne accès aux six autres critères et indique combien sont actifs. Les actions de lot apparaissent à la sélection. Parc regroupe « Tableau de bord », « Supervision », « Postes », « À traiter » et « Sites et carte ». Déploiement réunit les lots, les actions à distance, le suivi et WADS. Analyse regroupe les contrôles du parc, les requêtes et la console. Poste Windows concerne la cible courante. Agent WAPT regroupe le service, le cache, les journaux et les outils. Annuaire, Serveur WAPT et Configuration ont chacun leur rubrique. Les flèches haut et bas changent de commande. Sur un titre, droite déplie et gauche replie. La page courante reste accessible.
 
 Dans Annuaire → Renommage, choisissez « Un poste », « Par lot » ou « Rangement OU ». Dans Agent WAPT → Maintenance, passez de « Service » à « Cache » ou « Journaux ». Les flèches gauche et droite changent de mode quand le sélecteur a le focus. Début et Fin rejoignent le premier ou le dernier mode. Alt + flèche gauche revient à la vue précédente. La déconnexion efface cet historique.
 
@@ -161,15 +161,36 @@ Dans Parc → Postes, cliquez sur « Importer des noms ». Le panneau remplace l
 
 Après actualisation du parc, un groupe transféré à Postes depuis les sites, un import, un graphique ou une requête reste fermé et affiche zéro poste. La sélection est effacée. « Rouvrir le groupe » retrouve les mêmes postes dans le nouveau relevé et annonce combien sont retrouvés. « Revenir au parc complet » retire la restriction. Le compteur à zéro ne signifie pas que les machines ont disparu.
 
+DÉPLOYER SANS SURPRISE
+
+Rien ne part vers les postes sans préparation, confirmation et relecture. Une donnée non lue reste « Inconnu ».
+
+• Déploiement. Un seul écran et trois onglets : Lots et vagues, Actions à distance et Suivi. Le panier et la sélection ne bougent pas d’un onglet à l’autre.
+• Postes → clic droit → Ajouter un paquet au panier. Ou glissez une ligne sur le bouton Lot. Rien n’est envoyé.
+• Avant l’envoi. Un seul contrôle dans Actions à distance et au-dessus du panier : dépôt, dépendances, dernier contact, place libre, redémarrage en attente, client WAPT et certificat. Le dépôt est relu au moment de confirmer. S’il a changé, rien n’est envoyé.
+• Postes → Contrôle de la sélection. Retirez d’un clic les postes en erreur, les identités à vérifier et les inventaires incomplets. « Annuler » rend la sélection d’avant.
+• Proposer un pilote. Un poste joignable par site. Rien n’est coché avant votre accord.
+• Clic droit → Mettre de côté. Le poste sort des lots, des campagnes et des envois jusqu’à la fin de la session.
+• Lots et vagues. Les vagues se dessinent pendant le réglage. « Un poste par site » et « Correctif urgent » les préparent pour vous.
+• Garder pour plus tard. La campagne se retrouve à la session suivante. « Reprendre » relit chaque étape et demande une nouvelle confirmation.
+• Règle de passage. Part d’échecs tolérée, audit réussi du pilote et plage horaire. Au-dessus du seuil, WAPTEXT demande votre décision.
+• Dépôt privé → Fiche du paquet. Versions, postes à jour ou en retard, dépendances et effet d’un retrait.
+• Dépôt privé → Contrôler le dépôt. Dépendance absente, signataire non approuvé, version jamais installée. Rien n’est supprimé.
+• Dépôt privé → Profils de paquets. La liste des paquets qu’un poste doit avoir, comparée au parc. Les écarts deviennent un lot à préparer.
+• Revenir à la version d’avant. Retirez d’abord la version récente du dépôt, puis suivez les pas de la fiche du paquet, poste par poste.
+• Déploiement → Suivi → Erreurs. Les paquets en échec réunis par cause, avec les postes et votre solution notée.
+• File du poste → Vérifier la file. Six points relus quand la file n’avance plus. Aucun bouton ne la vide.
+• Annuler une tâche. Coupé au départ. S’active dans Fonctionnalités et demande un certificat personnel.
+
 LOTS ET LANCEUR
 
 Dans Postes, filtrez le tableau puis ouvrez « Lots et sélections » ou le compteur de lot de la barre supérieure. Le panneau commun rejoint « Déploiement → Lots et vagues ». Vous pouvez inverser la sélection dans le filtre, soustraire les résultats, garder les joignables, réduire aux résultats visibles ou annuler la dernière modification. Maj + clic sélectionne une plage. Les actions de déploiement restent bloquées tant que la sélection comporte des postes masqués. Rendez ces postes visibles pour les contrôler ou réduisez la sélection.
 
-Préparez un pilote de cinq postes et des vagues de cinquante, par exemple. Choisissez une répartition équilibrée entre sites, séparée par site ou ordonnée selon le tableau. Contrôlez les exclus et les hors ligne. « Cocher cette vague » ne déclenche aucun envoi. Déployez un paquet à la fois, confirmez et vérifiez le résultat dans WAPT avant de passer à la suite. Conservez un bilan avant de recharger le parc. Les vagues sont liées à l’instantané et restent en mémoire.
+Préparez un pilote de cinq postes et des vagues de cinquante, par exemple. Choisissez une répartition équilibrée entre sites, séparée par site ou ordonnée selon le tableau. Contrôlez les exclus et les hors ligne. « Cocher cette vague » ne déclenche aucun envoi. Déployez un paquet à la fois, confirmez et vérifiez le résultat dans WAPT avant de passer à la suite. Les vagues sont liées au relevé du parc. « Garder pour plus tard » conserve une campagne d’une session à l’autre.
 
 Dans Actions à distance, chargez le catalogue. Le lanceur permet de filtrer les paquets par libellé et description, puis d’épingler jusqu’à douze raccourcis de session. Les EXE et scripts doivent déjà être emballés, vérifiés, signés et publiés dans votre dépôt WAPT. Le filtre ne vérifie pas le contenu du paquet. Le client reçoit un nom de paquet seul. Vérifiez la maturité, la révision réellement disponible et les droits des postes. Aucun interpréteur distant libre. Un envoi accepté ne prouve pas l’installation.
 
-Le panier de « Lots et vagues » accepte douze paquets distincts. « Ajouter des paquets » ouvre le catalogue des Actions à distance. Utilisez « Ajouter au panier » puis « Retour au panier ». Vérifiez l’ordre, la simulation, les exclus et la relecture WAPT. Un paquet et une vague constituent une étape. Chaque envoi exige une confirmation distincte. La procédure de reprise et les limites sont décrites dans docs/CAMPAGNES.md.
+Le panier de « Lots et vagues » accepte douze paquets distincts. « Ajouter des paquets » ouvre le catalogue des Actions à distance. Utilisez « Ajouter au panier » puis « Retour au panier ». Vérifiez l’ordre, la simulation, les exclus et la relecture WAPT. Un paquet et une vague constituent une étape. Chaque envoi exige une confirmation distincte. La procédure de reprise et les limites sont décrites dans docs/DEPLOYER.md et docs/CAMPAGNES.md.
 
 SUIVRE UN PAQUET ET CRÉER UNE REQUÊTE
 
@@ -504,9 +525,9 @@ Droits et ACL
 WADS
 
 • Faites activer WADS et préparer les images et configurations côté serveur. Le droit wads_view permet la consultation. Pour programmer ou retirer une attente, il faut wads_host_deploy, wads_admin ou admin.
-• Sélectionnez les postes puis « Consulter WADS ». Contrôlez les noms, UUID et adresses MAC de démarrage. Il faut une seule MAC valide par poste. Séparez les postes déjà en attente des postes libres. Résolvez les conflits et les cas nécessitant une signature avant de continuer.
+• Sélectionnez les postes puis « Consulter WADS ». Contrôlez les noms, UUID et adresses MAC de démarrage. Il faut une seule MAC valide par poste et une image ISO examinée pendant la session dans « Supports de déploiement ». Séparez les postes déjà en attente des postes libres. Résolvez les conflits et les cas nécessitant une signature avant de continuer.
 • Attention, le prochain démarrage PXE ou WinPE peut effacer les disques et remplacer le système. Vérifiez les sauvegardes, les disques, l’image et chaque cible. Choisissez une configuration associée à une ISO puis « Préparer la réinstallation ». Cochez la case de vérification et recopiez la phrase demandée sous deux minutes.
-• « Programmer dans WADS » peut créer des fiches et enregistre une attente sur le serveur sans redémarrage automatique. « Annuler une attente » agit uniquement avant le démarrage de l’installation. Actualisez WADS pour contrôler le résultat.
+• « Programmer dans WADS » peut créer des fiches et enregistre une attente sur le serveur sans redémarrage automatique. « Annuler une attente » agit uniquement avant le démarrage de l’installation. « Relire et comparer » contrôle ensuite le résultat, poste par poste.
 
 DÉPANNAGE ET VALIDATION
 

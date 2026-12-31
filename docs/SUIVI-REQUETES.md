@@ -12,7 +12,7 @@ Depuis **Lots et vagues**, ouvrez le suivi de l’étape ou celui d’une ligne 
 | Journaux d’installation et d’audit | Relevé des paquets du poste | Filtrer par nom et par état d’audit. Déplier la ligne pour comparer l’installation et le dernier audit de cette version. Un état OK ancien peut précéder la demande courante. |
 | Changements observés | Session du panneau de suivi | Les 80 derniers changements sont conservés en mémoire pour le poste actif. La fermeture ou le changement de cible efface la liste. |
 
-Le suivi interroge un seul UUID parmi les fiches de l’étape. L’intervalle proposé est de 10 secondes après la réponse précédente. Vous pouvez choisir 20, 30 ou 60 secondes. **Pause** suspend les lectures suivantes. **Actualiser** redemande une lecture immédiate. La fermeture et le changement de session invalident les réponses tardives. Le panneau ne retire, ne relance et ne purge aucune tâche. Un retour vers **Débloquer** exige ses propres vérifications.
+Le suivi interroge un seul UUID parmi les fiches de l’étape. L’intervalle proposé est de 10 secondes après la réponse précédente. Vous pouvez choisir 20, 30 ou 60 secondes. **Pause** suspend les lectures suivantes. **Actualiser** redemande une lecture immédiate. La fermeture et le changement de session invalident les réponses tardives. Le panneau ne relance et ne purge aucune tâche. **Vérifier la file** relit six points quand rien n’avance, et l’[annulation d’une tâche](DEPLOYER.md#annuler-une-tâche) existe, coupée au départ. Un retour vers **Débloquer** exige ses propres vérifications.
 
 La lecture des tâches passe par le serveur HTTPS configuré. Certains agents, notamment la distribution 2.6.1 étudiée, exigent une demande signée. Activez volontairement **Signer les lectures de file** si votre environnement l’autorise. Cette option vaut pour le suivi ouvert et se réinitialise à la fermeture. Elle demande au client WAPT local de signer uniquement la consultation de la file. Elle utilise le profil externe, un certificat PEM local et une clé accessible au client sans saisie interactive. Le moteur vérifie l’exécutable local, l’UUID, l’action, le délai et la chaîne publique. Un moteur absent, non vérifiable par Windows hors ligne ou incomplet, une clé verrouillée et un refus de l’agent peuvent empêcher cette lecture. La signature sur un vrai client reste à qualifier. En cas d’indisponibilité, le panneau propose le relevé serveur. Réessayez la liaison avec **Actualiser**.
 
@@ -22,7 +22,7 @@ Les journaux sont des extraits filtrés. Le moteur accepte des formes reconnues,
 
 ## Journal des interventions
 
-**Déploiement → Suivi des opérations** garde maintenant un journal daté, sous les reçus de la session. Chaque ligne donne l’heure de la demande, la famille (Annuaire, WAPT, Windows), l’opération, le nombre de postes, la décision, le résultat et un motif court.
+**Déploiement → Suivi** garde un journal daté, sous les reçus de la session. Chaque ligne donne l’heure de la demande, la famille (Annuaire, WAPT, Windows), l’opération, le nombre de postes, la décision, le résultat et un motif court.
 
 - Décisions : Préparée, Confirmée, Annulée, Refusée, Expirée.
 - Les pastilles **Toutes**, **Annuaire**, **WAPT** et **Windows** filtrent la liste et donnent le nombre de lignes.

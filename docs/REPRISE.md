@@ -4,6 +4,33 @@
 
 [Reprendre dans Claude Code](../RELAIS-CLAUDE-CODE.md) avec le contexte, les limites et les commandes de recette.
 
+## Vérifier la 3.5-30
+
+Un déploiement se prépare, s’envoie et se suit dans un seul écran. Le guide [Déployer sans surprise](DEPLOYER.md) décrit ce que voit le technicien. Avant toute modification, connaître ces points d’entrée.
+
+- **Trois onglets, un état.** `deploiement.js` réunit `Lots`, `deploiement` et `Operations`. Ces identifiants restent valables dans la console, Ctrl + K et les favoris.
+- **Contrôle avant l’envoi.** `preenvoi.js` rassemble les réponses, Rust relit le dépôt à la confirmation. Une demande en attente ne sert qu’une fois.
+- **Règle de passage.** Elle se décide dans `Rust/src/passage.rs` seulement. La page affiche le verdict.
+- **Campagne gardée.** `Rust/src/admin/campagnes.rs`, chiffrée par le coffre. La reprise ne croit aucune étape sur parole.
+- **Retour à la version d’avant.** Deux envois distincts, relus, dans `Rust/src/admin/retour.rs`. WAPT installe toujours la version la plus récente du dépôt.
+- **Fonctions coupées.** `switches()` dans `controller.rs` refuse aussi l’envoi, la campagne, WADS et les droits. La page n’est jamais seule à refuser.
+
+| Comportement à conserver | Test |
+| --- | --- |
+| Un point non lu reste « Inconnu ». Aucun poste n’est retiré de la sélection par le contrôle. | `test-preenvoi.js`, `test-eligibilite.js` |
+| Un dépôt changé entre l’aperçu et la confirmation ferme la demande sans rien envoyer. | `test-preenvoi.js`, `test-recette-parc.js` |
+| Un poste mis de côté est refusé aussi par Rust, jusqu’à la fin de la session. | `test-preenvoi.js`, `admin::` |
+| Une issue inconnue demande une décision et ne se reprend jamais. | `passage::`, `test-campagne.js` |
+| Une campagne reprise relit chaque étape et demande une nouvelle confirmation. | `admin::campagnes`, `test-campagne.js` |
+| Un poste dont la lecture est incomplète est « Inconnu », jamais « Absent » ni « À jour ». | `queries::repo`, `test-paquet.js` |
+| Un retour est refusé si un autre paquet du poste dépend de celui-ci. | `admin::retour`, `test-paquet.js` |
+| Une cause d’échec reste « à confirmer » quand le journal ne suffit pas. | `queries::echecs`, `test-echecs.js` |
+| Aucun bouton du diagnostic ne vide la file. L’annulation d’une tâche est coupée au départ. | `test-suivi-file.js` |
+| Une réponse perdue laisse l’écran en place et ne renvoie rien. | `test-deploiement.js`, `test-recus.js` |
+| Une fonction coupée est refusée par Rust. | `les_cases_de_la_boite_a_outils_coupent_leurs_demandes` |
+
+À qualifier sur un serveur WAPT de recette. La liste est à la fin du [guide](DEPLOYER.md#essais-à-faire-sur-un-serveur-de-recette). Sous Windows, vérifier aussi le glisser d’une ligne vers **Lot**, une fenêtre réellement étroite et un lecteur d’écran.
+
 ## Vérifier la 3.5-29
 
 Le parc se connaît sans contacter un poste. Le guide [Connaître le parc](CONNAITRE-LE-PARC.md) décrit ce que voit le technicien. Avant toute modification, connaître ces points d’entrée.

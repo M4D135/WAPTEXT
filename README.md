@@ -131,6 +131,7 @@ Pour créer une copie, choisissez **Exporter une copie ailleurs…** ou ouvrez *
 - [Guide du technicien](GUIDE.txt) et [périmètre fonctionnel](COUVERTURE.txt)
 - [Préparer une configuration locale](Atelier/README.md) dans l’atelier inclus
 - [Reconstituer le ZIP portable](RECONSTRUCTION.txt) ou lancer manuellement **Actions → WAPTEXT Windows x64 DEV → Run workflow**
+- [Déployer sans surprise](docs/DEPLOYER.md), du choix des postes au compte rendu
 - [Lots, panier et reprise](docs/CAMPAGNES.md) et [suivi des paquets et requêtes](docs/SUIVI-REQUETES.md)
 - [Tests et limites](VALIDATION.txt), [recette Windows](docs/RECETTE-WINDOWS.md) et [matrice de parité](docs/PARITE.md)
 - [Dernière étape et reprise technique](docs/REPRISE.md)

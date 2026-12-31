@@ -142,7 +142,7 @@ Personnalisation et visibilité des accès                       | Disponible
   affichés séparément. Les délégations réelles restent à contrôler.
 
 Console et suivi des opérations                                 | Partiel
-  Le menu regroupe 37 vues en 31 entrées et huit rubriques. Les modes
+  Le menu regroupe 37 vues en 29 entrées et huit rubriques. Les modes
   de renommage et de maintenance partagent leur sélecteur. Les campagnes
   traitent plusieurs paquets avec confirmation et relecture par étape.
   Le suivi des files, les extraits de journaux et les rapports dépendent
@@ -241,10 +241,10 @@ Compléments de la série 3.5
   Réglages et transferts accepte le thème clair, sombre ou système de
   l’export compatible de préférences v1.
 
-  Console et CLI partagent un registre de 18 commandes et 16 exemples.
+  Console et CLI partagent un registre de 26 commandes et 16 exemples.
   Les écritures restent dans les parcours graphiques avec confirmation.
-  Les vagues de déploiement se préparent en mémoire et se valident une
-  par une. Le lanceur filtre les paquets du dépôt. Les favoris sont
+  Les vagues de déploiement se valident une par une. Une campagne peut se
+  garder d’une session à l’autre, chiffrée dans le profil Windows. Le lanceur filtre les paquets du dépôt. Les favoris sont
   temporaires. Pas de lancement distant de fichier brut.
 
   Inventaire Windows en direct nécessite un accès WMI autorisé.
@@ -268,6 +268,16 @@ ADMINISTRATION WAPT
   entre 17765 et 17901. Le serveur contrôle les droits du compte connecté.
   Après une interruption ou une réponse incertaine, actualisez la liste
   et contrôlez le résultat avant de soumettre une autre demande.
+
+Déploiement, dépôt et échecs                                     | Disponible
+  Un contrôle unique précède l’envoi et relit le dépôt à la confirmation.
+  Une campagne suit une règle de passage entre ses vagues et rend un
+  compte rendu. La fiche d’un paquet donne ses versions, ses postes et ses
+  dépendances. Le retour à la version d’avant se fait en deux envois relus,
+  après retrait de la version récente du dépôt par votre outil habituel.
+  Les paquets en échec se lisent par cause dans tout le parc.
+  L’annulation d’une tâche est coupée au départ.
+  Voir docs/DEPLOYER.md.
 
 Droits et ACL                                                    | Partiel
   Consultez les comptes WAPT. Sur un compte existant, autorisez ou refusez
