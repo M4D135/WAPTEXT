@@ -478,7 +478,7 @@
   setTimeout(()=>window.wxEchecs.received(row.uuid,{op:data.op,package:data.package,since},task=>{
    if(outcome.hidden||!outcome.childElementCount)return;
    if(task){row.status='received';row.detail='Tâche n° '+task.id+' retrouvée dans la file du poste.';row.queue='';data.received=1;data.unknown=Math.max(0,data.unknown-1);accepted.add(demand(data,row))}
-   else row.queue='La file du poste n’a pas montré cette demande. Son état reste à vérifier.';
+   else row.queue='La file du poste n’a pas montré cette demande, ou n’a pas pu être lue. Son état reste à vérifier.';
    renderOutcome(data,plan)
   }),0)
  }
