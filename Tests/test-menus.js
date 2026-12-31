@@ -66,7 +66,7 @@ const vues=JSON.parse(read('vues.json')),arbre=JSON.parse(read('arbre-ad.json'))
    const lieu=page.locator('#Lieux tr[data-object]').first();
    const [nom,lieux]=await open(lieu);
    assert.equal(nom,'VA · Véga Atelier · Démo Albéa Site · 5 postes');
-   assert.deepEqual(lieux,['Voir dans Postes','Voir dans Sites et carte','Imprimer la fiche…','Modifier…','Dupliquer…','Supprimer…','Copier le nom']);
+   assert.deepEqual(lieux,['Voir dans Postes','Voir dans Sites et carte','Imprimer la fiche…','Modifier…','Dupliquer…','Copier le nom','Supprimer…']);
    await t.shot('Menu-lieu'+suffix);
    await pick('Voir dans Postes');assert.equal(await t.on(),'Postes');assert.equal(await seen(),'5');
    await aller('Lieux');await studio('open',vues['Lieux-open']);
@@ -106,7 +106,7 @@ const vues=JSON.parse(read('vues.json')),arbre=JSON.parse(read('arbre-ad.json'))
    await studio('detail',arbre.userCard);
    assert.equal(await page.evaluate(()=>document.activeElement.className),'card tint ad-card');
    const groupe=page.locator('#Annuaire .ad-card tr[data-object]').first();
-   assert.deepEqual(await open(groupe),['Lecture directe Groupe Entreprise Test › 990001-DEMO Exempleville',['Rechercher dans l’annuaire','Préparer le retrait du groupe…','Copier le chemin']]);
+   assert.deepEqual(await open(groupe),['Lecture directe Groupe Entreprise Test › 990001-DEMO Exempleville',['Rechercher dans l’annuaire','Copier le chemin','Préparer le retrait du groupe…']]);
    await t.shot('Menu-groupe'+suffix);
    await pick('Copier le chemin');assert.deepEqual(await last(),{action:'Copy',text:'CN=Lecture directe,OU=990001-DEMO Exempleville,OU=Entreprise Test,DC=wxdemo,DC=local'});
    // Une étape refusée arrête la suite. La fiche n’est pas lue, rien d’autre ne part.
@@ -129,7 +129,7 @@ const vues=JSON.parse(read('vues.json')),arbre=JSON.parse(read('arbre-ad.json'))
    await aller('Depot');await t.click('#depotRefresh');
    await t.answer('catalog',{packages:[{name:'demo-outil',version:'4.2'},{name:'demo-autre',version:''}]});
    const paquet=page.locator('#depotContent [data-object]',{hasText:'demo-outil'});
-   assert.deepEqual(await open(paquet),['demo-outil Paquet · version 4.2',['Installations','Suivre cette version','Préparer une installation…','Copier le nom','Copier le nom et la version']]);
+   assert.deepEqual(await open(paquet),['demo-outil Paquet · version 4.2',['Installations','Suivre cette version','Copier le nom','Copier le nom et la version','Préparer une installation…']]);
    await t.shot('Menu-paquet'+suffix);
    await pick('Installations');assert.equal(await t.on(),'Requetes');
    await t.answer('package',{server:'https://wapt.exemple.invalid',rows:[{name:'PC-LAB-0001',package:'demo-outil',version:'4.2',status:'OK',uuid:'00000000-0000-4000-8000-000000000001'},
@@ -162,7 +162,7 @@ const vues=JSON.parse(read('vues.json')),arbre=JSON.parse(read('arbre-ad.json'))
    // Lecture seule : consulter reste possible, préparer un envoi attend sa levée.
    await t.click('#wxReadOnly');await t.answer('ReadOnly',{on:true});await open(compte);
    assert.equal(await menu.getByRole('menuitem',{name:'Désactiver…'}).getAttribute('title'),'Lecture seule activée. Désactivez-la en haut de l’écran.');
-   assert(await menu.getByRole('menuitem',{name:'Lire la fiche et les groupes'}).isEnabled());assert(await menu.getByRole('menuitem',{name:'Examiner avant retrait…'}).isEnabled());
+   assert(await menu.getByRole('menuitem',{name:'Lire la fiche et les groupes'}).first().isEnabled());assert(await menu.getByRole('menuitem',{name:'Examiner avant retrait…'}).isEnabled());
    await close();
    // Au clavier, depuis le bouton de la ligne. Échap rend le focus.
    const bouton=compte.locator('button').last();await bouton.focus();await page.keyboard.press('Shift+F10');

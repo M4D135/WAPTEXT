@@ -224,7 +224,7 @@ fn site_errors(args: &[String], l: &Lecture, out: &mut Value) -> Res<String> {
         row[2] += 1;
         match insights::state(&h["status"], false).as_str() {
             "Erreur" => row[0] += 1,
-            "Mise à jour" => row[1] += 1,
+            insights::UPGRADE => row[1] += 1,
             _ => (),
         }
     }

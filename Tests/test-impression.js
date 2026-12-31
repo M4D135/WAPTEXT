@@ -53,7 +53,7 @@ const net=s=>s.replace(/\s+/g,' ').trim();
    assert.match(net(await sheet.innerText()),/Colonnes non imprimées · Unité d’organisation, Modèle, Inventaire/);
    await page.click('#prColumns summary');await t.shot('Impression-colonnes'+suffix);
    const tick=nom=>panel.locator('.pr-list label',{has:page.getByText(nom,{exact:true})}).locator('input');
-   await tick('Modèle').check();assert.equal((await heads()).at(-1),'Modèle');assert.equal(await t.text('#prColumns summary'),'Colonnes · 11 sur 23');
+   await tick('Modèle').check();assert.equal((await heads()).at(-1),'Modèle');assert.equal(await t.text('#prColumns summary'),'Colonnes · 11 sur 13');
    assert.equal((await lines())[0].at(-1),'–');
    for(const nom of await heads())await tick(nom).click();
    assert.deepEqual(await heads(),['Modèle']);assert(await tick('Modèle').isChecked());
@@ -68,7 +68,7 @@ const net=s=>s.replace(/\s+/g,' ').trim();
    await page.fill('#machineQuery','PC-LAB-001');await page.waitForFunction(()=>document.querySelector('#machineCount').dataset.count==='10');
    await page.locator('#machineTable tbody input[type=checkbox]').nth(0).check();await page.locator('#machineTable tbody input[type=checkbox]').nth(1).check();
    await page.keyboard.press('Control+p');await panel.waitFor();
-   assert.equal((await pairs('.pr-id'))['Périmètre'],'Postes cochés / Recherche « PC-LAB-001 »');
+   assert.equal((await pairs('.pr-id'))['Périmètre'],'Postes cochés / Texte · PC-LAB-001');
    assert.equal((await pairs('.pr-totals'))['Postes'],'2 / sur 120');assert.deepEqual((await lines()).map(r=>r[0]),['PC-LAB-0010','PC-LAB-0011']);
    // Ctrl + P imprime ce qui est affiché. Maintenir la touche ne le refait pas.
    await page.evaluate(()=>document.dispatchEvent(new KeyboardEvent('keydown',{key:'p',ctrlKey:true,repeat:true,bubbles:true})));assert.equal(await prints(),1);
@@ -98,9 +98,9 @@ const net=s=>s.replace(/\s+/g,' ').trim();
    await page.locator('#wxMenu').getByRole('menuitem',{name:'Imprimer la fiche…'}).click();await panel.waitFor();
    assert.equal(await title(),'PC-LAB-0007');assert(!/Annuaire|GG-|À regarder/.test(await sheet.innerText()));await close();
    // Une adresse et un compte masqués dans Postes le restent sur la fiche. Une absence reste une absence.
-   await page.evaluate(()=>{wxPostes.masked=()=>true;wxImpression.host({...wxSource.current().hosts[6],ip:''})});
+   await page.evaluate(()=>{const vrai=wxPostes.masked;wxPostes.masked=()=>true;wxImpression.host({...wxSource.current().hosts[6],ip:''});wxPostes.masked=vrai});
    faits=await pairs('.pr-facts');assert.equal(faits['Utilisateur'],'Masqué');assert.equal(faits['Adresse IP'],'–');assert(!/LABO|192\.0/.test(await sheet.innerText()));
-   await close();await page.evaluate(()=>{delete wxPostes.masked});
+   await close();
 
    // Supervision : les chiffres du tableau affiché, une source absente garde « – » et sa raison.
    await aller('Supervision');await page.waitForSelector('#sv-present');

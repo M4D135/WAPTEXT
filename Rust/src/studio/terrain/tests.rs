@@ -369,7 +369,7 @@ fn fiche_imprimee_dit_le_perimetre_et_rien_de_personnel() {
     );
     assert_eq!(
         sheet["totals"],
-        json!([["Postes", 2], ["À examiner", 1], ["Erreur WAPT", 1], ["Erreur d’audit", 1], ["Mise à jour", 0], ["Hors ligne", 1], ["Site à vérifier", 0]])
+        json!([["Postes", 2], ["À examiner", 1], ["Erreur WAPT", 1], ["Erreur d’audit", 1], ["À mettre à jour", 0], ["Hors ligne", 1], ["Site à vérifier", 0]])
     );
     assert_eq!(
         sheet["sections"][0]["rows"],
@@ -406,7 +406,7 @@ fn fiche_imprimee_ne_change_pas_une_absence_en_zero() {
     let v = sheet("CC");
     assert_eq!(
         v["totals"],
-        json!([["Postes", 1], ["À examiner", 1], ["Erreur WAPT", null], ["Erreur d’audit", null], ["Mise à jour", null], ["Hors ligne", null], ["Site à vérifier", 1]])
+        json!([["Postes", 1], ["À examiner", 1], ["Erreur WAPT", null], ["Erreur d’audit", null], ["À mettre à jour", null], ["Hors ligne", null], ["Site à vérifier", 1]])
     );
     assert_eq!(v["sections"][0]["rows"][0][2], "Site à vérifier (Écart nom / OU)");
     assert_eq!(
