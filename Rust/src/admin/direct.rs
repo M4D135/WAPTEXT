@@ -3,7 +3,7 @@
 //! les postes peut-être atteints sont donc connus et les autres restent libres.
 //! Seuls un non-envoi certain ou une relecture conforme lèvent un poste. Rien
 //! n’est renvoyé ici. Ni nom de poste, ni UUID, ni serveur, ni compte en clair.
-use super::campaign::{field, holder};
+use super::campaign::{field, holder, moment};
 use crate::prefs::{sealed, Change, Sealed, Stored, SEALED_MAX};
 use crate::queries::{identity, Queries};
 use crate::{clock, deploy, string};
@@ -476,20 +476,6 @@ fn latest<'a>(rows: &'a [Value], package: &str) -> Option<&'a str> {
         .max()
         .map(|(_, v)| v)
 }
-/// Première et dernière heures que ce texte peut désigner. Sans fuseau écrit,
-/// c’est l’heure universelle ou l’heure locale.
-fn moment(text: &str) -> Option<(i128, i128)> {
-    use time::{format_description::well_known::Iso8601, OffsetDateTime, PrimitiveDateTime};
-    let text = text.trim().replacen(' ', "T", 1);
-    if let Ok(t) = OffsetDateTime::parse(&text, &Iso8601::DEFAULT) {
-        return Some((t.unix_timestamp_nanos(), t.unix_timestamp_nanos()));
-    }
-    let t = PrimitiveDateTime::parse(&text, &Iso8601::DEFAULT).ok()?;
-    let local = time::UtcOffset::current_local_offset().unwrap_or(time::UtcOffset::UTC);
-    let (a, b) = (t.assume_utc(), t.assume_offset(local));
-    Some((a.min(b).unix_timestamp_nanos(), a.max(b).unix_timestamp_nanos()))
-}
-
 type Rows<'a> = HashMap<String, Option<&'a Value>>;
 /// Une ligne par poste. Un poste répété reste ambigu. `whole` refuse la liste
 /// entière à la première ligne douteuse : l’absence d’un poste y sert de preuve.

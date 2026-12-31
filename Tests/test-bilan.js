@@ -64,6 +64,8 @@ const one=(state,accepted=[],more={})=>build({campaign:small,hosts:[hosts[1]],st
 let x=one('verified',[0]);assert.equal(x.audited,null);assert.match(text(x),/\nAudit non relu\nÉchecs et états à examiner : 0\nSites concernés : LYON \(1\)$/);assert.doesNotMatch(text(x),/Audits OK|Durée/);
 assert.match(text(x),/Paquet : lab-a\nPérimètre : 1 poste, 1 vague, 1 installation prévue/);assert.equal(x.waves[0].title,'Vague 1');
 assert.equal(one('skipped').skipped,1);assert.match(text(one('skipped')),/Non envoyées : 1/);
+// Demandé mais relu nulle part : toujours « non relu », jamais « 0 sur 1 ».
+x=one('verified',[0],{audits:new Map()});assert.equal(x.audited.unread,1);assert.match(text(x),/\nAudit non relu\n/);
 // Une demande partie puis refusée reste une demande acceptée.
 x=one('failed',[0]);assert.deepEqual([x.accepted,x.failed,x.installed],[1,1,0]);
 // Une horloge qui recule ne donne pas de durée négative.

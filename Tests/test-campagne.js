@@ -167,6 +167,23 @@ function fixture(){
   await el('deploy-package').fill('autre');await click('deploy-prepare');
   assert.match(await el('deploy-confirm').innerText(),/Un poste a déjà accepté/);
   assert.equal(await el('deploy-rest').count(),0);await page.keyboard.press('Escape');
+  // Un modèle relit le catalogue : un paquet retiré du dépôt se voit, et rien n’est demandé au serveur.
+  await page.evaluate(()=>{
+   window.dispatchEvent(new CustomEvent('wxPrefs',{detail:{campaignModels:[{name:'Ancien',packages:['outil-a','outil-z'],pilot:2,size:9,mode:'order',online:false}]}}));
+   window.show('Lots')
+  });
+  const avant=(await calls()).length;await click('cgUse');
+  assert.match(await el('cgSaid').innerText(),/Absents du catalogue : outil-z\./);
+  assert.match(await el('cart-list').innerText(),/outil-z\s+Absent du catalogue/);assert.equal(await el('waveSize').inputValue(),'9');
+  assert.equal((await calls()).length,avant);
+  // Catalogue illisible : la présence reste à vérifier, ce n’est pas un dépôt vide.
+  await page.evaluate(()=>{wxSource.catalog=()=>window.dispatchEvent(new CustomEvent('wxQuery',{detail:{op:'catalog',status:'error',error:'Panne fictive'}}))});
+  await click('cgUse');assert.match(await el('cgSaid').innerText(),/n’a pas pu être relu/);
+  assert.doesNotMatch(await el('cart-list').innerText(),/Absent du catalogue/);
+  // Enregistrement refusé : l’ancienne liste revient, l’écran ne garde pas l’annonce précédente.
+  await page.evaluate(()=>window.dispatchEvent(new CustomEvent('wxPrefs',{detail:{campaignModels:[]}})));
+  assert.equal(await el('cgSaid').textContent(),'');
+  await page.evaluate(()=>window.show('deploiement'));
   await page.evaluate(()=>window.dispatchEvent(new Event('wxLogout')));
   assert.ok(await el('cart').isHidden());assert.equal(await el('cart-result').textContent(),'');
   assert.deepEqual(errors,[]);

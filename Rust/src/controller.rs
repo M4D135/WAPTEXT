@@ -176,6 +176,17 @@ fn switches(v: &Value) -> &'static [&'static str] {
         ("Admin", "wake") => &["Toolbox", "wake"],
         ("Admin", "wuaScan") => &["Toolbox", "wuaScan"],
         ("Admin", "removeHost" | "HostCopy") => &["Toolbox", "removeHost"],
+        ("SaveStyle", _) if v["style"].get("campaignModels").is_some() => &["campaign", "campaignModels"],
+        ("SaveStyle", _) if v["style"].get("packageProfiles").is_some() => &["packageProfiles"],
+        // Effacer la campagne gardée et fermer la simulation restent toujours possibles.
+        ("Admin", "CampaignKeep" | "CampaignRestore") => &["deploiement", "campaign", "campaignKeep"],
+        ("Admin", "CampaignDecide" | "CampaignRetry") => &["deploiement", "campaign", "campaignRule"],
+        ("Admin", "CampaignPreview") if v["resume"] == true && !v["rule"].is_null() => {
+            &["deploiement", "campaign", "campaignKeep", "campaignRule"]
+        }
+        ("Admin", "CampaignPreview") if !v["rule"].is_null() => &["deploiement", "campaign", "campaignRule"],
+        ("Admin", "CampaignPreview") if v["resume"] == true => &["deploiement", "campaign", "campaignKeep"],
+        ("Admin", "CampaignPreview" | "CampaignRead" | "CampaignPrepare") => &["deploiement", "campaign"],
         _ => &[],
     }
 }
@@ -854,6 +865,7 @@ impl<'a> Controller<'a> {
             self.session.back_off = self.off("rollback");
             self.session.preflight_off = self.off("preflight");
             self.session.wads_off(self.off("wadsCheck"));
+            self.session.campagne_off = self.off("campaignKeep");
             let response = self
                 .session
                 .handle_with_metrics(v, self.root, gui, active, || {
@@ -2424,6 +2436,17 @@ mod tests {
             (admin("wuaScan"), "Toolbox", "wuaScan"),
             (admin("removeHost"), "Toolbox", "removeHost"),
             (admin("HostCopy"), "Toolbox", "removeHost"),
+            (admin("CampaignKeep"), "campaign", "campaignKeep"),
+            (admin("CampaignRestore"), "campaign", "campaignKeep"),
+            (admin("CampaignDecide"), "campaign", "campaignRule"),
+            (admin("CampaignRetry"), "campaign", "campaignRule"),
+            (admin("CampaignRead"), "deploiement", "campaign"),
+            (admin("CampaignPrepare"), "deploiement", "campaign"),
+            (json!({"action":"Admin","op":"CampaignPreview","rule":{}}), "campaign", "campaignRule"),
+            (json!({"action":"Admin","op":"CampaignPreview","resume":true}), "campaign", "campaignKeep"),
+            (json!({"action":"Admin","op":"CampaignPreview","resume":true,"rule":{}}), "campaignKeep", "campaignRule"),
+            (json!({"action":"SaveStyle","style":{"campaignModels":[{}]}}), "campaign", "campaignModels"),
+            (json!({"action":"SaveStyle","style":{"packageProfiles":[{}]}}), "packageProfiles", "packageProfiles"),
         ] {
             assert!(ask(json!([page]), &request) && ask(json!([key]), &request), "{request}");
             assert!(!ask(json!([]), &request), "{request}");

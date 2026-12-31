@@ -2,6 +2,7 @@
 //! schéma JSON et même verrou Pins que les éditions précédentes.
 //! Une préférence de graphique n’embarque jamais de résultats de rapport.
 mod logiciels;
+mod modeles;
 mod supervision;
 mod tables;
 mod vues;
@@ -626,9 +627,10 @@ fn check_switches(value: &Value) -> Result<(), String> {
 
 // Préférences visuelles uniquement. Aucune valeur d'inventaire dans le registre.
 /// Options d’affichage de cette version. Une option absente d’ici est toujours refusée par `style`.
-const OPTIONS: [&str; 14] = [
+const OPTIONS: [&str; 16] = [
     "theme", "pane", "charts", "disabled", "readOnly", "mask", "tables", "density", "text", "contrast",
     "palette", "enabled", "cacheLimit", "software",
+    "campaignModels", "packageProfiles",
 ];
 /// Options qu’une version plus récente a laissées dans le fichier maître. Il les garde, cette version
 /// les ignore : un réglage nouveau ne doit pas faire refuser les lieux, les règles et les tableaux.
@@ -688,6 +690,8 @@ fn style(current: &Value, patch: &Value) -> Data {
             "tables" => tables::check(value)?,
             // Logiciels attendus et interdits : une liste à relire, jamais une demande.
             "software" => logiciels::check(value)?,
+            // Ils préremplissent un écran. Rien ne part de leur enregistrement.
+            "campaignModels" | "packageProfiles" => modeles::check(key, value)?,
             key if tables::comfort(key, value) => {}
             _ => return Err("Options d’affichage invalides.".into()),
         }
@@ -728,6 +732,8 @@ pub(crate) fn settle(model: &Value, style: &mut Value) {
         ("cacheLimit", json!(5)),
         ("palette", json!("standard")),
         ("software", json!([])),
+        ("campaignModels", json!([])),
+        ("packageProfiles", json!([])),
     ] {
         if map.get(key) == Some(&rest) && model.get(key).is_none_or(|v| *v == rest) {
             map.remove(key);

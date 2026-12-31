@@ -1713,7 +1713,9 @@ const waveView=(()=>{
  window.addEventListener('wxSelection',update);
  const settings=()=>!mounted||!pilot.checkValidity()||!size.checkValidity()||!pilot.value||!size.value?null:
     {mode:mode.value,pilot:Number(pilot.value),size:Number(size.value),online:online.checked};
- window.wxWaves={settings,freeze(flag){if(mounted)for(const field of [mode,pilot,size,online])field.disabled=flag}};
+ // Réglages d’un modèle ou d’une campagne gardée. Une valeur hors limites reste refusée à la saisie.
+ const apply=v=>{if(!mounted)return;mode.value=v.mode;pilot.value=v.pilot;size.value=v.size;online.checked=v.online===true;discard()};
+ window.wxWaves={settings,apply,freeze(flag){if(mounted)for(const field of [mode,pilot,size,online])field.disabled=flag}};
  return {answer}
 })();
 

@@ -23,7 +23,7 @@ async function parc(browser,commun){
  const {page,fermer,abandonner}=s,calme=()=>page.waitForFunction(()=>!wxBusy());
  const wapt=(ordre,plus={})=>s.banc({op:'wapt',ordre,...plus});
  return Object.assign(s,{
-  wapt,calme,
+  wapt,calme,dossier:place.chemin,
   serveur:poste=>wapt('poste',{poste}),
   async vers(id){await allerA(page,id);await calme()},
   // Compte et mot de passe saisis dans la vraie fenêtre de connexion.
@@ -61,6 +61,28 @@ async function parc(browser,commun){
    await f.locator('#deploy-number').fill(String(nombre));
    await s.apres(()=>f.locator('#deploy-send').click())
   },
+  // Un panier d’un ou plusieurs paquets sur ces postes, avec un client WAPT vérifié.
+  async panier(rangs,paquets,{pilote=1,taille=2}={}){
+   await s.cocher(...rangs);await s.vers('Lots');
+   await page.locator('#waveMode').selectOption('order');await page.locator('#wavePilot').fill(String(pilote));await page.locator('#waveSize').fill(String(taille));
+   await s.verifier(paquets)
+  },
+  async verifier(paquets=[]){
+   await s.vers('deploiement');
+   if(!/wapt-get/.test(await page.locator('#deploiement').innerText()))await s.apres(()=>page.locator('#deploy-check').click());
+   if(paquets.length){await page.locator('[data-deploy-op=install]').click();await s.apres(()=>page.getByRole('button',{name:'Charger le catalogue'}).click())}
+   for(const nom of paquets){await page.locator('#deploy-package').fill(nom);await page.locator('#cart-add').click()}
+   await s.vers('Lots')
+  },
+  simuler:()=>s.apres(()=>page.locator('#cart-simulate').click()),
+  async relire(){await s.apres(()=>page.locator('#cart-read').click());await s.calme()},
+  // Préparer l’étape, confirmer le nombre, puis constater les postes servis sur le serveur.
+  async etape(nombre){
+   await s.apres(()=>page.locator('#cart-prepare').click());await s.envoyer(nombre);await s.calme();
+   return (await wapt('journal')).map(j=>j.uuid)
+  },
+  // Une ligne du contrôle : état, puis verdict et version.
+  controle:()=>page.locator('#cart-step tbody tr').evaluateAll(l=>Object.fromEntries(l.map(r=>[r.cells[0].textContent,r.cells[2].textContent+' | '+r.cells[3].innerText.replace(/\s+/g,' ').trim()]))),
   bilan:()=>page.locator('#deploiement .pa-metric').evaluateAll(l=>Object.fromEntries(l.map(n=>[n.querySelector('.caps').textContent,Number(n.querySelector('strong').textContent)]))),
   // Un message envoyé sans passer par les boutons de la page.
   direct:message=>page.evaluate(message=>new Promise(fini=>{
@@ -439,10 +461,12 @@ const scenarios={
   assert.deepEqual(await envoyees(),[uuid(2)]);
   assert.deepEqual(await etats(),attendus([2,'Issue inconnue'],[7,'Non envoyée']));assert.equal(await bloquee(),true);
   await s.vue('parc-campagne-arret');
-  // Console fermée puis rouverte. Le poste au résultat inconnu reste bloqué.
+  // Console fermée puis rouverte. La tâche se retrouve dans la file du poste : la demande est
+  // arrivée, l’installation reste à prouver et rien ne repart.
   await s.banc({op:'rouvrir'});await s.ouvrir();await s.connexion();
   await simuler();await relire();
-  assert.deepEqual(await etats(),attendus([2,'Issue inconnue'],[7,'Sans preuve de présence']));assert.equal(await bloquee(),true);
+  assert.match(await panier.innerText(),/Une tâche retrouvée dans la file du poste/);
+  assert.deepEqual(await etats(),attendus([2,'Acceptée, à vérifier'],[7,'Sans preuve de présence']));assert.equal(await bloquee(),true);
   await s.wapt('taches',{etape:'finir'});await relire();
   assert.deepEqual(await etats(),attendus([2,'Version conforme'],[7,'Sans preuve de présence']));
   // Un échec sur l’agent retient la dernière vague.
@@ -452,6 +476,196 @@ const scenarios={
   assert.deepEqual(await etats(),attendus([2,'Version conforme'],[7,'Échec']));assert.equal(await bloquee(),true);
   assert.deepEqual(await envoyees(),[uuid(7)]);
   assert.equal((await s.serveur(nom(4))).file.pending.length,0)
+ },
+
+ // Une campagne gardée avant tout envoi, puis au milieu. Fermer la console n’envoie rien et ne perd rien.
+ async reprise(s){
+  const {page}=s,bandeau=page.locator('#cart-kept'),lot=[1,2,7,4],rouvrir=async()=>{await s.banc({op:'rouvrir'});await s.ouvrir();await s.connexion();await s.vers('Lots')};
+  await s.connexion();assert.equal(await bandeau.isVisible(),false);
+  await s.panier(lot,['demo-polices']);await s.simuler();
+  await s.apres(()=>page.locator('#cart-keep').click());
+  assert.match(await s.lire('#cart'),/Campagne gardée sur ce PC/);assert.equal(await page.locator('#cart-keep').isVisible(),false);
+  // Rien en clair sur le disque : ni nom, ni UUID, ni paquet.
+  const lus=fs.readdirSync(s.dossier,{recursive:true,withFileTypes:true}).filter(f=>f.isFile()).map(f=>fs.readFileSync(path.join(f.parentPath||f.path,f.name),'latin1')).join('\n');
+  for(const mot of [nom(1),uuid(1)])assert.equal(lus.includes(mot),false,mot);
+  await rouvrir();
+  assert.match(await s.lire(bandeau),/4 postes · demo-polices · pas encore commencée/);
+  await s.vue('campagne-gardee');
+  assert.deepEqual(await s.wapt('journal'),[]);
+  // Reprise : même périmètre, même étape, et toujours une confirmation.
+  const reprendre=async()=>{await s.apres(()=>page.locator('#cart-resume').click());await page.waitForFunction(()=>!wxBusy()&&document.querySelector('#cart-step')?.childElementCount);await s.calme()};
+  await reprendre();
+  assert.match(await s.lire('#cart'),/Campagne reprise, rien n’a changé/);assert.equal(await bandeau.isVisible(),false);
+  assert.equal(await page.locator('#waveSize').inputValue(),'2');
+  assert.deepEqual(await s.wapt('journal'),[]);
+  await s.verifier();await s.relire();
+  assert.deepEqual(await s.etape(1),[uuid(1)]);
+  await s.wapt('taches',{etape:'finir'});await s.relire();
+  assert.match(await s.lire('#cart-step'),/Vague 1 · demo-polices/);
+  // Avancement gardé à chaque relecture : la reprise revient à la vague 1, relue dans WAPT.
+  await rouvrir();
+  assert.match(await s.lire(bandeau),/arrêtée à Vague 1, paquet 1 sur 1, 1 sur 4 versions relues/);
+  await reprendre();await page.waitForFunction(()=>/Vague 1 · demo-polices/.test(document.querySelector('#cart-step')?.textContent));await s.calme();
+  await s.apres(()=>page.locator('#cart-close').click());
+  // Un poste renommé et un poste parti du relevé sortent du lot. La campagne recommence, les reçus restent.
+  await s.wapt('modifier',{poste:nom(7),champs:{computer_name:'P990001CC999999',computer_fqdn:'p990001cc999999.exemple.invalid'}});
+  await rouvrir();await reprendre();
+  const dit=await s.lire('#cart');
+  assert.match(dit,/La campagne recommence à la première étape, les reçus sont conservés/);
+  assert.match(dit,new RegExp('Un poste est sorti du lot : '+nom(7)+' \\(renommé\\)'));
+  assert.match(dit,/3 \/ 3/);
+  await s.vue('campagne-changee');
+  await s.apres(()=>page.locator('#cart-close').click());
+  // Effacer demande un accord et vaut pour la session suivante.
+  await page.locator('#cart-forget').click();await s.apres(()=>page.locator('#approve').click());
+  assert.equal(await bandeau.isVisible(),false);
+  await rouvrir();assert.equal(await bandeau.isVisible(),false);
+  assert.deepEqual(await s.wapt('journal'),[])
+ },
+
+ // Un échec survenu console fermée se reconnaît, se reprend, et une campagne gardée ne s’écrase pas en silence.
+ async fermee(s){
+  const {page}=s,bandeau=page.locator('#cart-kept');
+  await s.connexion();await s.panier([1,2,7,4],['demo-polices']);await page.locator('#cgLimit').fill('50');
+  await s.simuler();await s.apres(()=>page.locator('#cart-keep').click());await s.relire();
+  await s.wapt('echec',{poste:nom(1),paquet:'demo-polices'});assert.deepEqual(await s.etape(1),[uuid(1)]);
+  // L’agent finit pendant que la console est fermée.
+  await s.wapt('taches',{etape:'finir'});await s.banc({op:'rouvrir'});await s.ouvrir();await s.connexion();await s.vers('Lots');
+  await s.apres(()=>page.locator('#cart-resume').click());await page.waitForFunction(()=>!wxBusy()&&document.querySelector('#cart-step')?.childElementCount);await s.calme();
+  await s.relire();assert.match(await s.lire('#cart-step'),/50 % d’échecs tolérés/);
+  assert.match((await s.controle())[nom(1)],/^Échec \| En erreur/);
+  assert.equal(await page.getByRole('button',{name:'Reprendre '+nom(1),exact:true}).count(),1);
+  await s.apres(()=>page.locator('#cart-close').click());
+  // Autre simulation : garder demande d’abord un accord. Annuler laisse la première.
+  await page.locator('#waveSize').fill('3');await s.simuler();
+  await page.locator('#cart-keep').click();assert.match(await s.lire('#confirmDialog'),/Remplacer la campagne gardée \?.*demo-polices.*ne pourra plus être reprise/);
+  await page.locator('#cancelConfirm').click();assert.equal(await page.locator('#cart-keep').isVisible(),true);
+  await page.locator('#cart-keep').click();await s.apres(()=>page.locator('#approve').click());
+  assert.match(await s.lire('#cart'),/Campagne gardée sur ce PC/);
+  // Tout effacer vaut aussi pour la campagne ouverte : elle peut être gardée de nouveau.
+  await s.vers('Reglages');await page.locator('#wxKept summary').click();await page.getByRole('button',{name:'Effacer tout ce qui est gardé sur ce PC'}).click();
+  if(await page.locator('#confirmReviewed').isVisible())await page.locator('#confirmReviewed').check();
+  await s.apres(()=>page.locator('#approve').click());await s.calme();
+  await s.vers('Lots');assert.equal(await page.locator('#cart-keep').isVisible(),true);
+  await s.relire();await s.apres(()=>page.locator('#cart-close').click());assert.equal(await bandeau.isVisible(),false)
+ },
+
+ // Audit du pilote, décision après un échec, reprise d’un seul poste, puis compte rendu.
+ async passage(s){
+  const {page}=s,decision=page.locator('#cart-decision'),decider=async id=>{await s.apres(()=>page.locator(id).click());await s.calme()};
+  await s.connexion();await s.panier([1,2,7,4],['demo-polices']);
+  await page.locator('#cgAudit').check();await s.simuler();await s.relire();
+  assert.equal(await page.locator('#cgAudit').isDisabled(),true);
+  assert.deepEqual(await s.etape(1),[uuid(1)]);
+  await s.wapt('taches',{etape:'finir'});await s.relire();
+  // Version conforme, audit pas encore passé : la vague 1 attend.
+  assert.match((await s.controle())[nom(1)],/^Version conforme \| En cours Audit/);
+  assert.equal(await page.locator('#cart-prepare').isVisible(),false);
+  await s.banc({op:'avancer',minutes:2});await s.wapt('audit',{poste:nom(1),paquet:'demo-polices',etat:'ERROR'});await s.relire();
+  assert.match((await s.controle())[nom(1)],/En erreur Audit en erreur · version 1\.0-1/);
+  assert.match(await s.lire(decision),/Décision à prendre avant de continuer.*1 poste en erreur sur 1/);
+  await s.vue('campagne-decision');
+  await decider('#cart-stop');assert.match(await s.lire(decision),/Campagne arrêtée par votre décision/);
+  // Audit repassé entre-temps : la campagne attend toujours l’accord, sans annoncer de poste en erreur.
+  await s.banc({op:'avancer',minutes:2});await s.wapt('audit',{poste:nom(1),paquet:'demo-polices',etat:'OK'});await s.relire();
+  assert.match(await s.lire(decision),/Plus aucun poste en erreur à la dernière lecture/);
+  await decider('#cart-go');assert.match(await s.lire('#cart-step'),/Vague 1 · demo-polices/);
+  // Un échec sur l’agent : une décision, ou la reprise de ce seul poste.
+  await s.relire();await s.wapt('echec',{poste:nom(7),paquet:'demo-polices'});
+  assert.deepEqual(await s.etape(2),[uuid(2),uuid(7)]);
+  await s.wapt('taches',{etape:'finir'});await s.relire();
+  let vu=await s.controle();assert.match(vu[nom(2)],/^Version conforme \| Conforme/);assert.match(vu[nom(7)],/^Échec \| En erreur/);
+  await page.getByRole('button',{name:'Reprendre '+nom(7),exact:true}).click();
+  assert.match(await s.lire('#confirmDialog'),/Rien ne part avant/);
+  await s.apres(()=>page.locator('#approve').click());await s.calme();
+  assert.deepEqual(await s.wapt('journal'),[]);
+  await s.wapt('echec',{poste:nom(7),paquet:'demo-polices'});await s.banc({op:'avancer',minutes:2});
+  assert.deepEqual(await s.etape(1),[uuid(7)]);
+  await s.wapt('taches',{etape:'finir'});await s.relire();
+  // Deuxième échec : la ligne attend une relecture avant toute nouvelle reprise.
+  assert.match((await s.controle())[nom(7)],/^Échec/);assert.equal(await page.getByRole('button',{name:'Reprendre '+nom(7),exact:true}).count(),0);
+  await s.relire();assert.equal(await page.getByRole('button',{name:'Reprendre '+nom(7),exact:true}).count(),1);
+  await decider('#cart-go');await s.relire();
+  assert.deepEqual(await s.etape(1),[uuid(4)]);await s.wapt('taches',{etape:'finir'});await s.relire();
+  assert.match(await s.lire('#cart-step'),/Campagne terminée. Des postes ont été laissés de côté/);
+  // Trois preuves séparées, puis un fichier relu.
+  await page.locator('#cart-report').click();
+  const fenetre=page.locator('#cgReport'),texte=await s.lire(fenetre);
+  assert.equal(await fenetre.evaluate(d=>d.scrollTop),0,'Le compte rendu s’ouvre sur son titre');
+  assert.match(texte,/Demandes acceptées 4/);assert.match(texte,/Installations OK relues 3/);assert.match(texte,/Audits OK relus 1 sur 3/);
+  assert.match(await s.lire('#cgPreview'),/Échecs et états à examiner : 1 - Cause non relue : 1/);
+  // La cause vient du journal du poste, reconnue par Rust. Rien d’autre du journal n’est montré.
+  await page.locator('#cgCauses').click();await page.waitForFunction(()=>/cause lue/.test(document.querySelector('#cgNote').textContent));
+  assert.match(await s.lire('#cgPreview'),/- Échec général de l’installateur.* : 1/);assert.equal(await page.locator('#cgCauses').isVisible(),false);
+  assert.equal((await s.lire('#cgPreview')).includes(nom(7)),false);
+  await s.vue('campagne-compte-rendu');
+  await page.locator('#cgPeople').check();assert.equal((await s.lire('#cgPreview')).includes(nom(7)),true);await page.locator('#cgPeople').uncheck();
+  await page.locator('#cgCopy').click();await page.waitForFunction(()=>window.copie?.includes('Demandes acceptées'));
+  assert.equal((await page.evaluate(()=>copie)).includes(nom(7)),false);
+  for(const [id,fichier,avis] of [['#cgCsv','bilan.csv',/Fichier relu · .*bilan\.csv.*Fichier privé/],['#cgHtml','bilan.html',/Fichier relu · .*bilan\.html.*sans nom de poste/]]){
+   await s.banc({op:'fichier',chemin:path.join(s.dossier,fichier)});await s.apres(()=>page.locator(id).click());
+   assert.match(await s.lire('#cgNote'),avis)
+  }
+  const csv=fs.readFileSync(path.join(s.dossier,'bilan.csv'),'utf8'),html=fs.readFileSync(path.join(s.dossier,'bilan.html'),'utf8');
+  assert.equal(csv.trim().split('\n').length,5);assert.match(csv,new RegExp(nom(7)+'.*Échec'));
+  for(const i of [1,2,7,4])assert.equal(html.includes(nom(i))||html.includes(uuid(i)),false,'Nom de poste dans la synthèse');
+  assert.match(html,/Compte rendu de campagne/);
+  await page.locator('#cgClose').click();
+  // Le compte rendu survit à la fin de la simulation et au relevé suivant.
+  await s.vers('Parc');await s.apres(()=>page.locator('#dash-refresh').click());await s.calme();
+  await s.vers('Operations');assert.match(await s.lire('#Operations'),/Campagne · Poursuivre malgré des échecs/);
+  await page.locator('#cgCopySummary').click();assert.match(await s.lire('#cgPreview'),/Demandes acceptées : 4/);
+  await page.locator('#cgClose').click()
+ },
+
+ // Un profil trouve les postes en écart. Un modèle préremplit. Aucun des deux n’envoie.
+ async modeles(s){
+  const {page}=s;
+  await s.connexion();await s.vers('Depot');await s.apres(()=>page.locator('#depotRefresh').click());
+  await page.locator('#pfAdd').click();await page.locator('#pfName').fill('Base');
+  await page.locator('#pfLines').fill('demo-navigateur 128.0-1\ndemo-absent');await page.locator('#pfSites').selectOption([]);
+  await page.locator('#pfSave').click();assert.match(await s.lire('#pfError'),/demo-absent n’est pas dans le dépôt chargé/);
+  await page.locator('#pfLines').fill('demo-navigateur 128.0-1');await page.locator('#pfSave').click();await s.calme();
+  const comparer=async()=>{await page.locator('#pfCompare').click();await page.waitForFunction(()=>!wxBusy()&&!/^Lecture/.test(document.querySelector('#pfSaid').textContent)&&document.querySelector('#pfSaid').textContent);return s.lire('#pfSaid')};
+  // Un poste sur sept a une version de retard : 7, 14, 21, 28, 35, 42, 49 et 56.
+  assert.match(await comparer(),/8 postes à mettre en conformité/);
+  await s.vue('campagne-profil');
+  await page.locator('#pfLot').click();
+  assert.equal(await page.locator('#machineSelected').getAttribute('data-count'),'8');
+  assert.deepEqual((await s.lignes()).sort(),[7,14,21,28,35,42,49,56].map(nom).sort());
+  await s.vers('Lots');assert.match(await s.lire('#cart-list'),/1 · demo-navigateur/);
+  // Le modèle garde le panier, les vagues et la règle. Il revient après une réouverture.
+  await page.locator('#wavePilot').fill('3');await page.locator('#waveSize').fill('4');await page.locator('#cgLimit').fill('10');
+  await page.locator('#cgName').fill('Navigateur');await page.locator('#cgSave').click();await s.calme();
+  assert.match(await s.lire('#cgSaid'),/enregistré avec vos réglages/);
+  await s.banc({op:'rouvrir'});await s.ouvrir();await s.connexion();
+  await s.wapt('publier',{nom:'demo-nouveau',version:'1.0-1'});
+  await s.cocher(7,14);await s.vers('Lots');
+  assert.equal(await page.locator('#wavePilot').inputValue(),'5');
+  await s.apres(()=>page.locator('#cgUse').click());await s.calme();
+  assert.match(await s.lire('#cgSaid'),/Modèle « Navigateur » chargé. Rien n’est envoyé/);
+  assert.deepEqual([await page.locator('#wavePilot').inputValue(),await page.locator('#waveSize').inputValue(),await page.locator('#cgLimit').inputValue()],['3','4','10']);
+  await s.vue('campagne-modele');
+  // Plage ouverte un seul jour, dans trois jours : rien ne se prépare d’ici là, et l’écran dit quand.
+  await page.locator('#cgTimed').check();
+  const ouvert=(new Date().getDay()+2)%7+1;
+  for(let j=1;j<8;j++)await page.locator('#cgDay'+j).setChecked(j===ouvert);
+  await s.simuler();assert.match(await s.lire('#cart'),/2 \/ 2/);
+  await s.verifier();await s.relire();
+  assert.match(await s.lire('#cart-step'),/Hors plage horaire. Prochaine ouverture : /);
+  assert.equal(await page.locator('#cart-prepare').isDisabled(),true);
+  assert.equal(await page.locator('#cart-prepare').evaluate(b=>wxMessages.reason(b)),'Hors de la plage horaire choisie.');
+  await s.apres(()=>page.locator('#cart-close').click());
+  // Supprimer demande un accord.
+  await page.locator('#cgDrop').click();await page.locator('#confirmReviewed').check();
+  await page.locator('#approve').click();await s.calme();
+  assert.match(await s.lire('#cgModel'),/Aucun modèle enregistré/);
+  // Une version que le dépôt n’a pas : la campagne installerait la sienne, l’écart se dit au moment du lot.
+  await s.vers('Depot');await s.apres(()=>page.locator('#depotRefresh').click());
+  await page.locator('#pfEdit').click();await page.locator('#pfLines').fill('demo-navigateur 129.0-1');
+  await page.locator('#pfSave').click();await page.locator('#pfSave').click();await s.calme();
+  await comparer();await page.locator('#pfLot').click();
+  await page.waitForFunction(()=>/au panier. Rien n’est envoyé. demo-navigateur : le dépôt chargé n’a pas la version 129.0-1 ni une plus récente/.test(document.body.innerText))
  },
 
  async rapports(s){
@@ -644,4 +858,4 @@ const scenarios={
  }
 };
 if(require.main===module)jouer('Recette du parc',scenarios,parc).catch(error=>{console.error(error);process.exit(1)});
-module.exports={parc,nom,uuid};
+module.exports={parc,scenarios,nom,uuid};

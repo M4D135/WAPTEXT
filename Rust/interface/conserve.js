@@ -82,7 +82,7 @@
   const days=state.days;
   confirmBox('Tout effacer de ce PC ?','L’effacement est définitif. Il concerne tous les serveurs et tous les comptes WAPT utilisés avec votre session Windows.',
    'Tout effacer',()=>call('LocalErase',{},head,d=>{
-    draw(d);propose();notice(d.erased?plural(d.erased,'fichier effacé','fichiers effacés')+' de ce PC.':'Il n’y avait rien à effacer.','ok')
+    draw(d);propose();window.wxCampagne?.forgotten();notice(d.erased?plural(d.erased,'fichier effacé','fichiers effacés')+' de ce PC.':'Il n’y avait rien à effacer.','ok')
    },load),true,'',{effects:state.entries.map(e=>'Effacer « '+e.label+' », '+(e.files>1?plural(e.files,'fichier')+', le dernier du ':'')+at(e.written)+'.'),
     untouched:['Le relevé affiché reste à l’écran.','Le serveur WAPT et l’annuaire ne changent pas.',
      ...days?['La durée de '+plural(days,'jour')+' reste choisie. Le prochain relevé complet sera gardé.']:[],

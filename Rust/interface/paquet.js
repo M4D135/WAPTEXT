@@ -297,7 +297,7 @@
 
  main.append(following,author);root.append(main,sheet);
  const launch=(...a)=>window.wxRequete.launch(...a);
- window.wxDepot=Object.freeze({launch,follow,unfollow,open,followed:p=>same(followed,p)});
+ window.wxDepot=Object.freeze({launch,follow,unfollow,open,packages:()=>loaded?pkgs.flatMap(p=>p.versions.map(v=>({name:p.name,version:v.version}))):null,followed:p=>same(followed,p)});
  function reset(){
   session++;if(ask.open)ask.close();followed=health=card=seen=null;asked='';pkgs=[];loaded=false;view='all';level='';search.value='';picked.clear();
   sheet.hidden=true;main.hidden=false;load.lastElementChild.textContent='Charger le dépôt';tell(note);tell(cardNote);tell(backNote);turn('source');drawArchive();drawFollow();redraw();

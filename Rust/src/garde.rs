@@ -153,6 +153,10 @@ const ADMIN: &[&str] = &[
     "CampaignClose",
     // Écarter un poste des lots ne concerne que cette session.
     "SetAside",
+    // Garder, reprendre ou effacer une campagne sur ce PC. Décider et reprendre un échec sont refusés.
+    "CampaignKeep",
+    "CampaignRestore",
+    "CampaignForget",
     // Relire l’issue d’envois déjà partis. Oublier leurs reçus est refusé.
     "SendsRead",
     // Fiche relue et enregistrée dans un fichier choisi. Son retrait est refusé.
@@ -616,7 +620,7 @@ const MODULES_AUTONOMES: &[&str] = &[
 // Permises en lecture seule, car rien ne part. Leur seule suite est pourtant une
 // écriture sur les postes du relevé.
 const PREPARATIONS: &[&str] = &["Waves", "RepairHost"];
-const PREPARATIONS_ADMIN: &[&str] = &["WadsPrepare", "CampaignPreview", "CampaignRead"];
+const PREPARATIONS_ADMIN: &[&str] = &["WadsPrepare", "CampaignPreview", "CampaignRead", "CampaignRestore"];
 const PREPARATIONS_NOMS: &[&str] = &[
     "prepareHost",
     "addHost",

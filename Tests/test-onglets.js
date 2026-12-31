@@ -279,7 +279,7 @@ const suites={
  async constats(browser){
   const t=await sheet(browser,{0:{status:'OK',ages:{contact:23.9,inventory:23.9}},1:{status:'OK',ages:{contact:24.1,inventory:24.1}},
    2:{status:'ERROR',audit:'WARNING',version:'2.5.0',ages:{contact:3,inventory:80}},3:{status:'',audit:'',reachable:null,ages:{contact:null,inventory:null}}}),{page}=t;
-  const check=async key=>page.locator('[data-check='+key+']').evaluate(n=>[n.dataset.state,n.innerText.replace(/\s+/g,' ').trim()]);
+  const check=async key=>page.locator('#fcFindings [data-check='+key+']').evaluate(n=>[n.dataset.state,n.innerText.replace(/\s+/g,' ').trim()]);
 
   // Fiche concordante : aucun constat, chaque règle vérifiée une par une avec sa source, sans note globale.
   await t.open(0);assert.deepEqual(await t.rows(),[]);assert.match(await t.text('#fcWatch'),/Rien à signaler dans ce qui a été lu\./);

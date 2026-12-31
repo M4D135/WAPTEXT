@@ -101,6 +101,14 @@ pub(crate) fn ordre(v: &Value) -> Value {
             let r = rang(e);
             e.postes[r].echecs.push(texte("paquet"));
         }
+        // Résultat d’audit déposé par l’agent pour un paquet déjà installé.
+        "audit" => {
+            let (r, paquet, quand) = (rang(e), texte("paquet"), json!(parc::date(crate::clock::utc())));
+            for p in e.postes[r].paquets.iter_mut().filter(|p| p["package"] == paquet) {
+                p["last_audit_status"] = v["etat"].clone();
+                p["last_audit_on"] = quand.clone();
+            }
+        }
         "taches" => {
             let etape = match texte("etape").as_str() {
                 "demarrer" => Etape::Demarrer,

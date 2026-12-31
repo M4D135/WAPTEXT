@@ -57,7 +57,7 @@
    'Périmètre : '+plural(r.hosts,'poste')+', '+plural(r.waves.length,'vague')+', '+plural(r.total,'installation prévue','installations prévues'),
    'Demandes acceptées : '+number(r.accepted),
    'Installations OK relues : '+number(r.installed),
-   r.audited?'Audits OK relus : '+number(r.audited.ok)+' sur '+number(r.audited.ok+r.audited.warning+r.audited.error+r.audited.unread)+(r.audited.unread?' ('+plural(r.audited.unread,'non relu')+')':''):'Audit non relu',
+   r.audited&&r.audited.ok+r.audited.warning+r.audited.error?'Audits OK relus : '+number(r.audited.ok)+' sur '+number(r.audited.ok+r.audited.warning+r.audited.error+r.audited.unread)+(r.audited.unread?' ('+plural(r.audited.unread,'non relu')+')':''):'Audit non relu',
    ...extra('already','Déjà conformes avant l’envoi'),
    'Échecs et états à examiner : '+number(r.failed+r.blocked),
    ...r.failures.map(g=>'- '+g.cause+' : '+number(g.count)+people(g)),

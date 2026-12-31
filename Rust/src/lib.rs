@@ -35,6 +35,7 @@ mod master;
 mod menu;
 mod native;
 mod ops;
+mod passage;
 mod permissions;
 mod pesto_work;
 mod prefs;
