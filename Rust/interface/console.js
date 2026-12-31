@@ -143,6 +143,7 @@
  #pins .pw-table summary{cursor:pointer;color:var(--wx-accent);font-size:12px;font-weight:650}
  #pins .pw-table .ws-scroll{max-height:300px;overflow:auto;max-width:100%;margin-block:8px}
  #pins .pw-table :is(td,th){max-width:280px;overflow-wrap:anywhere;white-space:normal;padding:6px 8px}
+ #pins .pw-trouble:empty{display:none}#pins .pw-trouble{color:var(--wx-warn);background:var(--wx-soft);border-radius:10px;padding:10px 13px}
  #pins .pw-empty{min-height:68px;padding:12px 15px;border-radius:10px;background:var(--wx-soft);line-height:1.5;color:var(--secondary);font-size:13px}
  #pins .pw-tools button[aria-pressed=true].outline{background:var(--wx-hover);color:var(--wx-accent)}
  @container(max-width:1210px){.pw-section>.card[data-size=compact]{grid-column:span 6}}
@@ -451,6 +452,7 @@
       if(drawn&&select)area.append(el('small','','Cliquez sur une catégorie pour ajouter ou retirer son filtre.'))
      }
     }else area.append(el('div','pw-empty','Actualisez ce widget pour charger ses données avec votre compte WAPT.'));
+    card.append(el('div','pw-trouble'));
     const check=el('input');check.type='checkbox';check.id='pinCheck-'+p.id;
     check.setAttribute('aria-label','Filtrer le tableau · '+p.title);
     const label=el('label','pw-check');label.append(check,'Filtrer le tableau');
@@ -483,6 +485,10 @@
   if(q.op!=='report')return;
   if(q.status==='running')reportReads.set(q.arg,active);
   else{waiting.delete(q.arg);reportReads.delete(q.arg)}
+  // Les données précédentes restent. L’échec s’écrit sur le widget jusqu’à la lecture suivante.
+  const place=[...grid.querySelectorAll('[data-pin-id]')].find(n=>n.dataset.pinId===q.arg)?.querySelector('.pw-trouble');
+  if(!place)return;
+  if(q.status==='error')window.wxCoupure.failure(place,q.error,()=>loadWidget({id:q.arg},false));else place.replaceChildren()
  });
 
  const modal=el('dialog'),title=el('input');title.id='pinTitle';title.maxLength=110;

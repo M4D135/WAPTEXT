@@ -43,6 +43,8 @@ pub(crate) const POSTE: &[&str] = &[
     "Diagnostic",
     "LiveHardware",
     "DirectoryCard",
+    // Relevé de la veille, gardé sur ce PC. Le relire peut durer.
+    "KeptFleet",
 ];
 /// Écritures de l’annuaire. Chacune ouvre une confirmation.
 pub(crate) const CONFIRMATIONS: &[&str] = &[
@@ -147,7 +149,7 @@ mod tests {
         let api = |op: &str| voie(&json!({"action":"Api","op":op}));
         assert!(WAPT.iter().all(|op| api(op) == Voie::Wapt));
         // Le relevé préparé, la connexion et une opération inconnue restent exclusifs.
-        for op in ["connect", "probe", "apply", "inconnue", ""] {
+        for op in ["connect", "probe", "kept", "apply", "inconnue", ""] {
             assert_eq!(api(op), Voie::Exclusive, "{op}");
         }
         assert!(POSTE.iter().all(|a| voie(&json!({"action":a})) == Voie::Poste));

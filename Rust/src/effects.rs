@@ -35,7 +35,7 @@ pub(crate) const ACCOUNT: [&str; 19] = [
 /// Commandes envoyées à un poste, avec la même confirmation.
 pub(crate) const HOST: [&str; 5] = ["Move", "Rename", "Restart", "StartService", "RestartService"];
 /// Écritures du serveur WAPT, confirmées dans leur propre fenêtre.
-const SERVER: [&str; 3] = ["DeployConfirm", "PermissionsApply", "ImagingConfirm"];
+pub(crate) const SERVER: [&str; 3] = ["DeployConfirm", "PermissionsApply", "ImagingConfirm"];
 
 #[derive(Debug, PartialEq)]
 pub(crate) struct Notice {
@@ -663,6 +663,7 @@ pub(crate) fn next(reason: &str) -> Option<&'static str> {
                 "Le parc a changé",
                 "Le relevé WAPT a changé",
                 "L’inventaire a changé",
+                "Relisez le parc",
             ],
         ),
         (

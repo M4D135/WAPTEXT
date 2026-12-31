@@ -515,7 +515,7 @@ const suites={
   await page.fill('#q-search','introuvable');await page.waitForFunction(()=>!$('q-rows').textContent.includes('demo-premier'));
   await page.fill('#q-search','');await page.waitForFunction(()=>$('q-rows').textContent.includes('demo-premier'));
   await t.answer('catalog',{error:'Dépôt fictif injoignable.',closed:false});
-  assert.equal(await t.text('#q-error'),'Dépôt fictif injoignable. Le résultat précédent reste affiché.');
+  assert.match(await t.text('#q-error'),/^Dépôt fictif injoignable\. Le résultat précédent reste affiché\. Échec à /);
   assert.match(await rows(),/demo-premier/);assert(await page.isHidden('#q-later'));
   // Deux requêtes à la suite. Seule la dernière remplit le tableau.
   await t.click('#q-run');await t.click('[data-query-op=package]');

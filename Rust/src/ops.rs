@@ -336,7 +336,7 @@ fn safe(raw: &str) -> String {
         .take(320)
         .collect()
 }
-fn local_time(dt: OffsetDateTime) -> OffsetDateTime {
+pub(crate) fn local_time(dt: OffsetDateTime) -> OffsetDateTime {
     UtcOffset::local_offset_at(dt)
         .ok()
         .and_then(|offset| dt.checked_to_offset(offset))

@@ -160,6 +160,15 @@ pub(super) fn last() -> Cause {
     }
 }
 
+/// Cause d’une lecture refusée, session ouverte. La version du serveur se lit au
+/// chemin de l’ouverture : un refus y vise pourtant la session, pas le compte.
+pub(crate) fn reading() -> Cause {
+    if let Some(Seen::Reply { status, wait, .. }) = SEEN.get() {
+        SEEN.set(Some(Seen::Reply { status, opening: false, wait }));
+    }
+    opening("", false)
+}
+
 /// Cause d’une ouverture de session refusée. Une cause inconnue reste vide :
 /// la page affiche alors le message seul, sans proposer d’action.
 pub(crate) fn opening(error: &str, sso: bool) -> Cause {

@@ -1260,7 +1260,7 @@ const adChanges=new Set([...typedDirectoryActions,'accountEnable','accountUnlock
 // page tient la même liste pour savoir ce qui peut rester utilisable.
 const lanes={
  wapt:'hosts catalog package host inventory tracking tasks reports report equipment agentUsers server software updates'.split(' '),
- poste:'Network Ping Fleet Service Cache Journaux Diagnostic LiveHardware DirectoryCard'.split(' '),
+ poste:'Network Ping Fleet Service Cache Journaux Diagnostic LiveHardware DirectoryCard KeptFleet'.split(' '),
  annuaire:{
   actions:['RefreshAdMetrics'],confirmations:[...adChanges],
   // Ces commandes ouvrent une boîte de fichiers ou l’Explorateur devant la fenêtre.
@@ -1279,7 +1279,8 @@ const readNames={
  tasks:'File de l’agent',reports:'Liste des rapports',report:'Rapport',equipment:'Matériel WMI et DMI',agentUsers:'Comptes vus par l’agent',
  server:'Serveur WAPT',software:'Logiciels',updates:'Windows Update',Studio:'Annuaire',RefreshAdMetrics:'Indicateurs de l’annuaire',
  Network:'Réseau',Ping:'Ping',Fleet:'Bilan Windows',Service:'Service WAPT',Cache:'Cache des paquets',Journaux:'Journaux',
- Diagnostic:'Diagnostic',LiveHardware:'Inventaire en direct',DirectoryCard:'Fiche Active Directory'
+ Diagnostic:'Diagnostic',LiveHardware:'Inventaire en direct',DirectoryCard:'Fiche Active Directory',
+ KeptFleet:'Relevé gardé la veille'
 };
 // Un UUID ou un numéro de rapport ne dit rien au technicien. Montrer le nom connu.
 function readLabel(action,params,lane){
@@ -2981,7 +2982,7 @@ function deliver(action,response,data,asked){
  // Un profil modifié ailleurs ferme la session depuis n’importe quelle action.
  // Les lectures WAPT et l’administration traitent déjà ce signal.
  if(response.closed===true&&!['Api','Admin','ApiLogout'].includes(action))
-  queueMicrotask(()=>{window.wxSource?.expire?.();notice(response.error,'error')});
+  queueMicrotask(()=>{window.wxSource?.expire?.(response);notice(response.error,'error')});
  if(asked.bound&&asked.bound!==pc()){
   asked.away=false;asked.context.drop?.(asked);
   notice(asked.label+' · La cible a changé pendant la lecture. Résultat écarté.','warn');return

@@ -10,6 +10,9 @@
 //! menu WAPT, comptes enregistrés, connexion). Restent possibles les lectures,
 //! les exports, les copies, les préférences d’affichage, le cahier local de
 //! l’annuaire et l’ouverture ou la fermeture d’une session.
+//!
+//! La même liste sert au relevé périmé. Les lectures restent possibles, plus ce
+//! qui ne part pas du relevé. Une action inconnue attend donc une relecture.
 use crate::string;
 use serde_json::Value;
 
@@ -38,6 +41,7 @@ const ACTIONS: &[&str] = &[
     "RefreshAdMetrics",
     "LiveHardware",
     "DirectoryCard",
+    "KeptFleet",
     "Fleet",
     "Names",
     "Network",
@@ -64,10 +68,12 @@ const ACTIONS: &[&str] = &[
     "Inspect",
 ];
 
-// « apply » pose dans la fenêtre un relevé déjà lu en tâche de fond.
+// « apply » pose dans la fenêtre un relevé déjà lu en tâche de fond, « kept » celui
+// que ce PC a gardé.
 const API: &[&str] = &[
     "probe",
     "connect",
+    "kept",
     "apply",
     "hosts",
     "catalog",
@@ -89,6 +95,10 @@ const ADMIN: &[&str] = &[
     "LogsRead",
     "LogsExport",
     "LogsFolder",
+    // Données gardées sur ce PC. Les effacer protège, et rien ne part ailleurs.
+    "LocalState",
+    "LocalKeep",
+    "LocalErase",
     "CheckPersonal",
     "Certificate",
     "PersonalCertificate",
@@ -542,6 +552,66 @@ pub(crate) fn permitted(v: &Value) -> bool {
         }
         action => ACTIONS.contains(&action),
     }
+}
+
+// Écritures qui ne partent pas du relevé WAPT. L’annuaire relit chaque objet avant
+// d’agir, les paquets se choisissent dans une boîte Windows et le reste est local.
+const AUTONOMES: &[&str] = &[
+    "Share",
+    "OpenCache",
+    "OpenLogs",
+    "CreateHours",
+    "BuildWapt",
+    "SignWapt",
+    "UploadWapt",
+    "ApplyMenu",
+    "RestoreMenu",
+    "SaveAccount",
+    "DeleteAccount",
+    "UseAccount",
+];
+const MODULES_AUTONOMES: &[&str] = &[
+    "Annuaire",
+    "Pack",
+    "Entreprise",
+    "Lieux",
+    "Operations",
+    "Reglages",
+];
+// Permises en lecture seule, car rien ne part. Leur seule suite est pourtant une
+// écriture sur les postes du relevé.
+const PREPARATIONS: &[&str] = &["Waves", "RepairHost"];
+const PREPARATIONS_ADMIN: &[&str] = &["WadsPrepare", "CampaignPreview", "CampaignRead"];
+const PREPARATIONS_NOMS: &[&str] = &[
+    "prepareHost",
+    "addHost",
+    "preview",
+    "appendPreview",
+    "plan",
+    "series",
+    "correct",
+];
+
+/// Vrai si la demande reste possible quand le relevé affiché est périmé.
+pub(crate) fn sans_releve(v: &Value) -> bool {
+    let (action, op) = (string(&v["action"]), string(&v["op"]));
+    let (module, form) = (string(&v["module"]), string(&v["form"]["op"]));
+    if AUTONOMES.contains(&action)
+        || action == "Studio" && MODULES_AUTONOMES.contains(&module)
+        || action == "Admin" && op == "SetupTLS"
+    {
+        return true;
+    }
+    let prepare = PREPARATIONS.contains(&action)
+        || action == "Admin" && PREPARATIONS_ADMIN.contains(&op)
+        || action == "Studio" && module == "Interventions" && PREPARATIONS_NOMS.contains(&form)
+        || action == "Console" && appelle(string(&v["line"]), "waves.plan");
+    permitted(v) && !prepare
+}
+/// Vrai si la ligne de la console contient cette commande, seule ou dans une suite.
+fn appelle(line: &str, name: &str) -> bool {
+    crate::command_lang::parse(line)
+        .is_ok_and(|calls| calls.iter().any(|c| c.name.eq_ignore_ascii_case(name)))
 }
 
 /// Même liste pour la console de la fenêtre et pour la ligne de commande. Une

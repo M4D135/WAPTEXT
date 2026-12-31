@@ -49,6 +49,7 @@ pub(crate) struct Lue {
     pub(super) lecture: Lecture,
     pub(super) reply: Result<Value, String>,
     pub(super) problem: Option<String>,
+    pub(super) cause: crate::http::cause::Cause,
     pub(super) stamp: String,
 }
 /// Relevé complet, lu mais pas encore affiché.
@@ -111,6 +112,7 @@ impl Session {
             user: self.user.clone(),
             hosts: self.hosts.clone(),
             revision: self.revision,
+            stamp: self.stamp.clone(),
             ..Self::default()
         }
     }

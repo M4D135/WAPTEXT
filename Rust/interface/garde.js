@@ -6,6 +6,8 @@
  const refused=/*refus*/{"actions":["Move","Rename","Restart","StartService","RestartService","Share","OpenCache","OpenLogs","CreateHours","BuildWapt","SignWapt","UploadWapt","ApplyMenu","RestoreMenu","SaveAccount","DeleteAccount"],"Admin":["SetupTLS","WadsSave","CampaignPrepare","Deploy","DeployConfirm","PermissionsPreview","PermissionsApply","ImagingPrepare","ImagingConfirm","SendsPurge","SendsPurgeConfirm","wake","wuaScan","removeHost"],"Studio":{"Annuaire":["accountEnable","accountUnlock","groupAdd","groupRemove","userMove","groupMove","accountHarden","accountEnforceExpiry","directoryEdit","accountDisable","accountExpiry","accountForceChange","ouCreate","ouDelete","leafDelete","groupCreate","groupDelete","passwordChange","passwordReset","prepareUserMove","prepareGroupMove","prepareAccountHarden","prepareAccountEnforceExpiry","prepareDirectoryEdit","prepareAccountDisable","prepareAccountExpiry","prepareAccountForceChange","prepareOuCreate","prepareOuDelete","prepareGroupCreate","prepareGroupDelete","groupLookup","manageRelation","adPrepareDraft","adDraftNext","adRetireDisable","adRetireUndo","adRetireLeaf","adPlanEnable","adPlanUnlock","adPlanExpiry","adPlanDisable","adPlanForceChange","adReviewNext","adResumeSeries","adCheckpointStart","adCheckpointRecall","adLinkQueue","adLinkReview"],"Pack":["applyPortable"],"Entreprise":["confirm"],"Lieux":["applyPlaces"],"Operations":["journalKeep","journalErase","journalApply"]}}/*refus*/;
  const REFUSAL='Lecture seule activée. Rien n’a été envoyé.';
  const WHY='Lecture seule activée. Désactivez-la en haut de l’écran pour préparer ou envoyer une modification.';
+ // Le même texte que Rust, qui refuse ces demandes tant que le parc n’est pas relu.
+ const STALE='Relevé périmé. Relisez le parc avant d’agir.';
  const root=document.documentElement,can=key=>window.wxFeatures?.can(key)!==false;
  icons.unlock='M6 10H18Q20 10 20 12V19Q20 21 18 21H6Q4 21 4 19V12Q4 10 6 10ZM7 10V7A5 5 0 0 1 16.6 5M12 14V17';
  icons.masked='M4 4L20 20M10 5.2A9 9 0 0 1 12 5C17 5 20.5 9 22 12A17 17 0 0 1 19 15.8M6.2 6.9A16 16 0 0 0 2 12C3.5 15 7 19 12 19A9 9 0 0 0 17 17.4M9.9 9.9A3 3 0 0 0 14.1 14.1';
@@ -24,33 +26,50 @@
   notice(REFUSAL,'warn');return false
  }
  // Commandes dont le seul effet est une écriture, ou qui n’ont pas d’autre suite.
+ // Les premières partent du relevé WAPT.
+ const fleet=['#restart','#move','#rename','#repairRestart','[data-job="StartService"]','[data-job="RestartService"]',
+  '#deploy-prepare','#deploy-send','#cart-prepare','#wads-save','#imaging-schedule','#imaging-cancel','#imaging-submit','#perm-preview','#perm-apply'];
  const controls=[
   // Tout bouton dont le seul effet est un envoi porte cet attribut.
-  '[data-write]','#restart','#move','#rename','#openLogs','#repairRestart','#hrsCreate','#hrsSign','#tlsSave','#applyMenu','#restoreMenu',
-  ...['StartService','RestartService','Share','OpenCache'].map(job=>'[data-job="'+job+'"]'),
+  '[data-write]',...fleet,'#openLogs','#hrsCreate','#hrsSign','#tlsSave','#applyMenu','#restoreMenu',
+  ...['Share','OpenCache'].map(job=>'[data-job="'+job+'"]'),
   ...['build','sign','upload'].map(key=>'[data-package-action="'+key+'"]'),
-  '#deploy-prepare','#deploy-send','#cart-prepare','#wads-save','#imaging-schedule','#imaging-cancel','#imaging-submit','#perm-preview','#perm-apply',
   '#addProfile','#profiles .profile .divider>button:first-child','#profiles .profile button.red','[id^="accessApply-"]','#accessDefault','#accessRemember',
   ...Object.entries(refused.Studio).flatMap(([module,ops])=>ops.map(op=>'#'+module+' [data-op="'+op+'"]'))
  ].join();
+ // Préparer d’après un relevé périmé mènerait au même refus, plus tard.
+ const steps=/*preparations*/["prepareHost","addHost","preview","appendPreview","plan","series","correct"]/*preparations*/;
+ const before=[...fleet,'#waveBuild','#cart-simulate','#cart-read','#wads-prepare','#repairDetach','#repairRestore',
+  ...steps.map(op=>'#Interventions [data-op="'+op+'"]')].join();
  // L’attribut disabled appartient aux écrans, qui le recalculent sans cesse.
  const titles=new Map();
+ let stale=false;
  function paint(){
-  const wanted=new Set(readOnly?document.querySelectorAll(controls):[]);
+  const wanted=new Map();
+  if(stale)for(const n of document.querySelectorAll(before))wanted.set(n,STALE);
+  if(readOnly)for(const n of document.querySelectorAll(controls))wanted.set(n,WHY);
   for(const [n,title] of titles)if(!wanted.has(n)){
-   if(n.title===WHY)if(title===null)n.removeAttribute('title');else n.title=title;
+   if([WHY,STALE].includes(n.title))if(title===null)n.removeAttribute('title');else n.title=title;
    n.removeAttribute('aria-disabled');delete n.dataset.garde;titles.delete(n)
   }
-  for(const n of wanted){
-   if(!titles.has(n)){titles.set(n,n.getAttribute('title'));n.setAttribute('aria-disabled','true');n.dataset.garde=''}
-   if(n.title!==WHY)n.title=WHY
+  for(const [n,why] of wanted){
+   if(!titles.has(n)){titles.set(n,n.getAttribute('title'));n.setAttribute('aria-disabled','true')}
+   if(n.title!==why)n.title=why;
+   n.dataset.garde=why===STALE?'stale':''
   }
  }
  let planned=0;
  const watch=new MutationObserver(()=>{planned||=requestAnimationFrame(()=>{planned=0;paint()})});
+ function follow(){
+  if(readOnly||stale)watch.observe(document.body,{childList:true,subtree:true});else watch.disconnect();
+  paint()
+ }
+ window.addEventListener('wxStale',()=>{stale=true;follow()});
+ for(const event of ['wxData','wxClear'])window.addEventListener(event,()=>{if(stale){stale=false;follow()}});
  window.addEventListener('click',e=>{
-  if(!readOnly||!e.target.closest?.('[data-garde]'))return;
-  e.preventDefault();e.stopImmediatePropagation();notice(REFUSAL,'warn')
+  const b=e.target.closest?.('[data-garde]');
+  if(!b)return;
+  e.preventDefault();e.stopImmediatePropagation();notice(b.dataset.garde?STALE:REFUSAL,'warn')
  },true);
 
  const toggle=button('Lecture seule','unlock','',()=>{if(!locked())change()});
@@ -72,9 +91,8 @@
   toggle.title=on?'Lecture seule activée. Cliquez pour la désactiver.':'Activer la lecture seule. Aucune modification ne partira de cette fenêtre.';
   if(on===readOnly)return;
   readOnly=on;
-  if(on){$('main').before(bar);watch.observe(document.body,{childList:true,subtree:true})}
-  else{bar.remove();watch.disconnect()}
-  paint();window.dispatchEvent(new CustomEvent('wxReadOnly',{detail:on}))
+  if(on)$('main').before(bar);else bar.remove();
+  follow();window.dispatchEvent(new CustomEvent('wxReadOnly',{detail:on}))
  }
 
  // Écran masqué. Ce rideau n’est pas un verrou, ce rôle reste à Windows.
@@ -252,7 +270,7 @@
  #wxReadOnlyBar svg{width:16px;height:16px}
  #wxReadOnlyBar button{color:inherit;min-height:28px;padding:3px 9px;font-size:13px;text-decoration:underline;text-underline-offset:3px}
  #wxReadOnlyBar button:hover{background:color-mix(in srgb,currentColor 12%,transparent);color:inherit}
- #wxReadOnlyBar:has(+main[aria-busy=true]) button{opacity:.5;pointer-events:none}
+ #wxReadOnlyBar:has(~main[aria-busy=true]) button{opacity:.5;pointer-events:none}
  body:has(>#wxReadOnlyBar){grid-template-rows:auto auto minmax(0,1fr) auto}
  [data-garde]{opacity:.5;cursor:not-allowed}
  #footer #wxMaskButton{flex:none;min-height:26px;padding:2px 9px;font-size:12px;color:var(--secondary)}
@@ -271,6 +289,5 @@
  @media(max-width:715px){#wxReadOnlyBar .wide{display:none}#wxMaskButton span{display:none}}
  @media(max-width:410px){body>header #wxReadOnly{width:31px;min-width:31px;height:32px;min-height:32px;border-radius:9px}}
  @media(forced-colors:active){#wxReadOnly[aria-pressed=true]{outline:2px solid Highlight;outline-offset:-2px}#wxReadOnlyBar{border-bottom:2px solid Highlight}}
- @media screen and (prefers-reduced-motion:no-preference){body>header:has(+#wxReadOnlyBar+main[aria-busy=true])::after{animation:wx-wait 1.65s .36s ease-in-out infinite}}
  `))
 })();

@@ -840,6 +840,9 @@ mod wapt {
     }
     /// Chaque échange porte le nom de sa route et son rang, puis attend la main.
     fn connectee(refus: &'static str) -> (Page, Arc<Mutex<Vu>>) {
+        connectee_sans(refus, "")
+    }
+    fn connectee_sans(refus: &'static str, coupee: &'static str) -> (Page, Arc<Mutex<Vu>>) {
         let vu = Arc::new(Mutex::new(Vu::default()));
         let (compte, lentes) = (vu.clone(), Arc::new(Mutex::new(None::<Arc<Barriere>>)));
         let barriere = lentes.clone();
@@ -873,6 +876,7 @@ mod wapt {
             });
             m.console.session = Session::opened(SERVEUR, "pilote").relier(serveur);
             m.console.session.hosts = vec![json!({"uuid":"u-0","name":"PC-0"})].into();
+            m.console.disabled = json!(["adMaintenance", "adDefault", coupee]);
             // Aucun de ces essais ne doit avoir à patienter.
             m.patience = Duration::from_secs(20);
         });
@@ -1155,12 +1159,104 @@ mod wapt {
         assert_eq!(vu.lock().unwrap().sorties, 1);
     }
 
+    /// Le relevé affiché reste, daté. L’annuaire ne passe pas par cette session et
+    /// continue. Les lectures du serveur sont perdues, et plus rien ne part.
     #[test]
-    fn un_refus_401_ferme_la_session_et_ecarte_les_autres_lectures() {
-        if !profil("un_refus_401_ferme_la_session_et_ecarte_les_autres_lectures") {
+    fn un_refus_401_garde_le_releve_et_ecarte_les_autres_lectures_wapt() {
+        if !profil("un_refus_401_garde_le_releve_et_ecarte_les_autres_lectures_wapt") {
             return;
         }
         let (mut p, vu) = connectee("packages 1");
+        p.dire(api(1, "hosts"));
+        p.lentes.attendre("hosts 1");
+        p.dire(chercher(2, "recherche"));
+        p.lentes.attendre("recherche");
+        p.dire(chercher(4, "ensuite"));
+        p.dire(api(5, "catalog"));
+        p.lentes.ouvrir("packages 1");
+        let r = p.reponse(5);
+        assert_eq!((&r["ok"], &r["closed"]), (&json!(false), &json!(true)), "{r}");
+        let etat = &r["stale"];
+        assert_eq!((&etat["cause"], &etat["open"]), (&json!("session"), &json!(false)), "{r}");
+        assert_eq!((&etat["stamp"], &etat["reason"]), (&json!("30/12/2026 18:24:00"), &r["error"]));
+        assert_eq!(p.reponse(1)["data"]["dropped"], true);
+        for (rid, nom) in [(2, "recherche"), (4, "ensuite")] {
+            assert!(p.muette(rid));
+            p.lentes.ouvrir(nom);
+            assert_eq!(p.reponse(rid)["data"]["nom"], nom);
+        }
+        // Les écrans tirés du relevé restent lisibles, sous la même révision.
+        p.dire(analyse(6, 3));
+        assert_eq!(p.reponse(6)["ok"], true);
+        p.dire(json!({"action":"Restart","target":"PC-0","rid":8}));
+        let r = p.reponse(8);
+        assert_eq!((&r["ok"], &r["effect"], &r["next"]), (&json!(false), &json!("none"), &json!("connect")), "{r}");
+        assert_eq!(r["error"], crate::admin::PERIME);
+        // Une lecture du serveur demande une connexion, sans effacer l’écran.
+        p.dire(api(9, "catalog"));
+        let r = p.reponse(9);
+        assert_eq!((&r["closed"], &r["data"]["closed"]), (&json!(false), &json!(false)), "{r}");
+        assert_eq!(r["data"]["error"], "Connectez-vous au serveur WAPT.");
+        // Le relevé demandé avant l’expiration arrive trop tard.
+        p.lentes.ouvrir("hosts 1");
+        p.rendue(1);
+        p.dire(appliquer(10, 1));
+        assert!(p.reponse(10)["data"]["hosts"].is_null());
+        // Fermer le relevé rend une console vide.
+        p.dire(json!({"action":"ApiLogout","rid":11}));
+        assert_eq!(p.reponse(11)["ok"], true);
+        p.dire(analyse(12, 3));
+        assert_eq!(p.reponse(12)["ok"], false);
+        assert_eq!(p.lentes.parties().len(), 4);
+        p.fermer();
+        // Le serveur a déjà fermé cette session.
+        assert_eq!(vu.lock().unwrap().sorties, 0);
+    }
+
+    /// Une relecture qui échoue marque le relevé. La suivante le remplace.
+    #[test]
+    fn une_relecture_interrompue_garde_le_releve_jusqu_a_la_suivante() {
+        if !profil("une_relecture_interrompue_garde_le_releve_jusqu_a_la_suivante") {
+            return;
+        }
+        let mut p = Page::avec(|m| {
+            let mut rang = 0;
+            let rang = Mutex::new(move || {
+                rang += 1;
+                rang
+            });
+            let serveur = client(move |_, _| {
+                let premiere = rang.lock().unwrap()() == 1;
+                assert!(!premiere, "panique voulue par l’essai");
+                Reponse::ok(json!([{"uuid":"u-1","computer_name":"PC-1"}]))
+            });
+            m.console.session = Session::opened(SERVEUR, "pilote").relier(serveur);
+        });
+        p.dire(api(1, "hosts"));
+        let r = p.reponse(1);
+        assert_eq!((&r["ok"], &r["data"]["error"]), (&json!(true), &json!(INTERNE)), "{r}");
+        assert_eq!((&r["closed"], &r["data"]["stale"]["open"]), (&json!(false), &json!(true)), "{r}");
+        p.dire(json!({"action":"Restart","target":"PC-0","rid":2}));
+        let r = p.reponse(2);
+        assert_eq!((&r["error"], &r["next"]), (&json!(crate::admin::PERIME), &json!("reload")));
+        p.dire(api(3, "hosts"));
+        assert_eq!(p.reponse(3)["data"]["ready"], true);
+        // Le relevé prêt ne change rien tant qu’il n’est pas affiché.
+        p.dire(json!({"action":"Restart","target":"PC-0","rid":4}));
+        assert_eq!(p.reponse(4)["error"], crate::admin::PERIME);
+        p.dire(appliquer(5, 3));
+        let r = p.reponse(5);
+        assert_eq!((&r["data"]["hosts"][0]["name"], &r["data"]["stale"]), (&json!("PC-1"), &Value::Null), "{r}");
+        p.dire(json!({"action":"Restart","target":"PC-1","rid":6}));
+        assert_eq!(p.reponse(6)["action"], "Confirmation");
+    }
+
+    #[test]
+    fn un_refus_401_efface_tout_quand_la_fonction_est_coupee() {
+        if !profil("un_refus_401_efface_tout_quand_la_fonction_est_coupee") {
+            return;
+        }
+        let (mut p, vu) = connectee_sans("packages 1", "keepScreen");
         p.dire(api(1, "hosts"));
         p.lentes.attendre("hosts 1");
         p.dire(chercher(2, "recherche"));
@@ -1170,7 +1266,7 @@ mod wapt {
         p.lentes.ouvrir("packages 1");
         let r = p.reponse(4);
         assert_eq!((&r["ok"], &r["closed"]), (&json!(false), &json!(true)), "{r}");
-        assert!(string(&r["error"]).contains("401"), "{r}");
+        assert!(string(&r["error"]).contains("401") && r["stale"].is_null(), "{r}");
         for rid in [1, 2, 3] {
             let r = p.reponse(rid);
             assert!(r["dropped"] == true || r["data"]["dropped"] == true, "{r}");

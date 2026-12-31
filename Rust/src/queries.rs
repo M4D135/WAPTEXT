@@ -600,6 +600,14 @@ impl Reader<'_> {
     }
 
     fn batch(&mut self, path: &str, package: Option<&str>) -> Result<Vec<Value>, String> {
+        self.entire(path, package).map(|(rows, _)| rows)
+    }
+    /// Lignes reçues, et vrai si rien n’indique que le serveur en a retenu.
+    fn entire(
+        &mut self,
+        path: &str,
+        package: Option<&str>,
+    ) -> Result<(Vec<Value>, bool), String> {
         let mut limit = 10_000usize;
         let mut previous = None;
         let mut explicit = path == HOSTS;
@@ -624,12 +632,15 @@ impl Reader<'_> {
             let records = table(data, None)?.rows;
             let n = records.len();
             if n < limit {
+                let mut entire = false;
                 if n < total || more {
                     self.warnings.push(format!("Réponse partielle du serveur WAPT ({n} lignes reçues). Vérifiez le périmètre et les limites du serveur."));
                 } else if total == 0 && (n == 1000 || previous == Some(n)) {
                     self.warnings.push(format!("Exactement {} lignes renvoyées. Vérifiez qu’aucune limite du serveur ne restreint la réponse.",grouped(n)));
+                } else {
+                    entire = true;
                 }
-                return Ok(records);
+                return Ok((records, entire));
             }
             // WAPT documente limit. Un offset ignoré redonnerait les mêmes lignes.
             // Chaque nouvelle lecture remplace la précédente, sans concaténation.
@@ -963,9 +974,12 @@ impl Queries {
     }
 
     fn hosts(&mut self, reader: &mut Reader<'_>) -> Data {
-        let rows = reader.batch(HOSTS, None)?;
+        let (rows, entire) = reader.entire(HOSTS, None)?;
         let inventory = identity::Inventory::read(rows);
         let mut out = json!({});
+        if !entire {
+            out["partial"] = json!(true);
+        }
         if !inventory.hosts.is_empty() && !inventory.hosts.iter().any(|r| r["name"] != "") {
             return Err("La réponse WAPT ne contient aucun nom de poste exploitable.".into());
         }

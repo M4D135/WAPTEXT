@@ -820,19 +820,18 @@
  // Un groupe tient aux fiches du relevé précédent. Pour le rouvrir, ne retenir
  // que les UUID sûrs. Une identité absente ou partagée viserait un autre poste.
  let closedGroup=null;
- const identity=r=>norm(r.uuid).replace(/^\{(.*)\}$/,'$1').trim(),REOPENED=' · groupe rouvert';
+ const REOPENED=' · groupe rouvert';
  function remember(){
-  const {reasons}=wxUuid.audit(snapshot),label=scopeName.textContent;
-  return {label:label.endsWith(REOPENED)?label.slice(0,-REOPENED.length):label,total:focusRows.length,
-   ids:focusRows.filter(r=>!reasons.has(r.host)).map(identity)}
+  const label=scopeName.textContent;
+  return {label:label.endsWith(REOPENED)?label.slice(0,-REOPENED.length):label,hosts:wxUuid.trace(snapshot,focusRows.map(r=>r.host))}
  }
  function reopen(){
   if(!closedGroup||!snapshot)return;
-  const {label,total,ids}=closedGroup,{reasons}=wxUuid.audit(snapshot),known=new Map();
-  for(const r of rows){const id=identity(r);known.set(id,known.has(id)||reasons.has(r.host)?null:r)}
-  const found=ids.map(id=>known.get(id)).filter(Boolean),count=num(found.length)+' sur '+num(total);
+  const {label,hosts}=closedGroup,refs=new Set(wxUuid.follow(hosts,snapshot).map(t=>t.host)),total=hosts.length;
+  const found=rows.filter(r=>refs.has(r.host)),count=num(found.length)+' sur '+num(total);
   if(!found.length)return window.wxNotice?.('Aucun poste de ce groupe retrouvé dans le nouveau relevé.','warn');
-  setScope(found,label+REOPENED);
+  // Des cases déjà remises à la demande du technicien restent cochées.
+  setScope(found,label+REOPENED,selected.size>0);
   window.wxNotice?.('Groupe rouvert avec les mêmes postes et leurs valeurs actuelles. '+count+' retrouvés.',found.length===total?'ok':'warn')
  }
  // Une liste vide a plusieurs causes. Chacune se dit et propose son geste.
@@ -842,8 +841,8 @@
   if(focusRows&&!focusRows.length){
    if(uuidFilter)return {title:'Aucune fiche concernée',text:'Le dernier relevé ne signale plus ce défaut d’UUID.',image:'ok',actions:[whole]};
    if(closedGroup)return {title:'Groupe fermé après l’actualisation',image:'fleet',
-    text:'Le relevé a changé. '+(closedGroup.ids.length?'Rouvrez le même groupe de postes ou recalculez-le depuis la vue d’origine.':'Aucun poste de ce groupe n’a d’UUID sûr. Recalculez-le depuis la vue d’origine.'),
-    actions:[closedGroup.ids.length&&{label:'Rouvrir le groupe',image:'fleet',main:true,run:reopen},whole]};
+    text:'Le relevé a changé. '+(closedGroup.hosts.some(t=>!t.reason)?'Rouvrez le même groupe de postes ou recalculez-le depuis la vue d’origine.':'Aucun poste de ce groupe n’a d’UUID sûr. Recalculez-le depuis la vue d’origine.'),
+    actions:[closedGroup.hosts.some(t=>!t.reason)&&{label:'Rouvrir le groupe',image:'fleet',main:true,run:reopen},whole]};
    return {title:'Groupe vide',text:'Aucun poste dans ce groupe.',image:'fleet',actions:[whole]}
   }
   const clear={label:'Effacer les filtres',image:'close',main:true,run(){resetFilters();query.focus()}};
@@ -856,6 +855,17 @@
   reach,
   // Postes cochés, visibles ou non. Sans relevé, il n’y a rien à compter.
   checked:()=>snapshot?selected.size:null,
+  // Ce qu’une actualisation va effacer : les cases et le groupe ouvert, ou celui qu’elle a déjà fermé.
+  marks:()=>snapshot&&{checked:wxUuid.trace(snapshot,[...selected].map(r=>r.host)),group:closedGroup||(focusRows?.length&&!uuidFilter?remember():null)},
+  // Coche ces fiches du relevé affiché, à la demande de l’utilisateur. Rend le nombre de cases ajoutées.
+  recheck(hosts){
+   if(!snapshot||!Array.isArray(hosts)||locked())return 0;
+   const wanted=new Set(hosts),list=rows.filter(r=>r.name&&wanted.has(r.host)&&!selected.has(r));
+   // Un groupe fermé masque ces postes. Revenir au parc complet garde alors les cases.
+   if(focusRows)preserveOnReturn=true;
+   if(list.length)modify(()=>{for(const r of list)selected.add(r)});
+   return list.length
+  },
   batchInfo(){
    const indices=filtered.filter(r=>selected.has(r)).map(r=>r.index);
    return {revision:snapshot?.revision,indices:indices.length===selected.size?indices:[]}

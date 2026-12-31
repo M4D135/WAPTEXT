@@ -39,6 +39,7 @@
   ['Interface','context','Menu contextuel (clic droit)','#wxMenu'],
   ['Interface','backgroundReads','Travailler pendant une lecture'],
   ['Interface','parallelReads','Plusieurs lectures en même temps'],
+  ['Interface','keepScreen','Garder l’écran après une coupure'],
   // Couper la case retire l’interrupteur, jamais une lecture seule déjà active.
   ['Interface','readOnly','Lecture seule','#wxReadOnly[aria-pressed=false]'],
   ['Interface','mask','Masquage de l’écran','#wxMaskButton,#wxMaskCard'],
@@ -53,6 +54,9 @@
   ['Parc','windows','Bilan Windows','#viewWindows,#desktopChecks,[data-command=fleet],#toFleet,#fleetStart','Fleet ExportFleet'],
   ['Parc','compare','Comparaison des postes','#machineCompare'],
   ['Parc','names','Import de noms et listes','#machineImport,#machineList','Convert ImportList'],
+  // L’effacement de ce qui est gardé reste possible une fois la fonction coupée.
+  ['Parc','keepFleet','Relevé du parc gardé sur ce PC','#wxGarder,.kp-offer','KeptFleet Api.kept'],
+  ['Parc','recheck','Retrouver les postes cochés après une actualisation','#wxRetour'],
   ['Parc','map','Carte des sites','[data-map-tool=map]'],
   ['Parc','mapOnline','Plan IGN et photos aériennes en ligne','.geo-background','Studio.background'],
   ['Déploiement','waves','Planification des vagues','#machineWaves,#waveBuild','Waves'],
