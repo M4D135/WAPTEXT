@@ -30,7 +30,7 @@
   if(window.wxFeatures?.can('context')===false)return;
   event.preventDefault();event.stopPropagation();close();
   if(locked()||!row.isConnected||!name||document.querySelector('dialog[open]'))return;
-  const box=row.getBoundingClientRect();previous=keyboard?event.target:row;anchor=row;row.classList.add('cx-active');
+  const box=row.getBoundingClientRect();previous=keyboard&&event.type!=='click'?event.target:row;anchor=row;row.classList.add('cx-active');
   menu.setAttribute('aria-label','Outils de '+name);
   for(const head of heads)menu.append(el('div','cx-head',head));
   menu.lastChild?.append(...(notes instanceof Function?notes():notes).filter(Boolean).map(note=>el('small','cx-sub',note)));
@@ -39,7 +39,8 @@
   for(const g of gestures){
    if(g.group!==group)menu.append(el('div','cx-group',group=g.group));
    const b=btn(g.title,g.icon,()=>{
-    const ok=row.isConnected&&anchor===row;close();
+    // La ligne reprend la main : après une copie ou un favori, les flèches repartent d’où l’on était.
+    const ok=row.isConnected&&anchor===row;close(true);
     if(ok)g.run(target);else notice('La liste a changé. Sélectionnez de nouveau la ligne.','warn')
    },'link');
    b.dataset[g.recent?'recent':'command']=g.id;b.setAttribute('role','menuitem');
@@ -72,6 +73,8 @@
   (window.wxChamps.reach(host.reachable)||'Connexion inconnue')+(txt(host.contact)?' · contact '+window.wxFormat.date(host.contact):''),window.wxPostes?.masked?.()?'':txt(host.user)];
  window.wxActions={
   attach,bind:(row,host)=>attach(row,'host',host,{...called(host),notes:()=>about(host),open:()=>wxSource.open(host)}),
+  // Le menu du clic droit, ouvert par un bouton qui nomme son poste.
+  hostMenu:(from,host)=>popup(from,'host',host,{...called(host),notes:()=>about(host)},new Event('click'),true),
   packageMenu(row,host,event,keyboard,name){
    const {name:owner,heads}=called(host);
    popup(row,'installed',{host,package:name},{name:owner,heads:[...heads,name]},event,keyboard)

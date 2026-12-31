@@ -33,7 +33,18 @@ const scenarios={
   await page.check('#short');assert.equal(await box.getAttribute('aria-busy'),'true');assert.equal(await counts(),'1 poste 1 doublon 2 rejets');assert(await page.isDisabled('#listPostes'));
   await t.waiting('Convert');q=await answer({value:'',count:0,duplicates:0,invalid:260,rejects:Array.from({length:200},(_,i)=>({line:i+1,text:'PC_'+i,why:'Refus'}))});assert.equal(q.short,true);
   assert.equal(await counts(),'0 postes 0 doublons 260 rejets');assert.match(await box.innerText(),/260 entrées refusées[\s\S]*Et 60 autres\./);assert.equal(await box.getAttribute('aria-busy'),null);
-  await page.fill('#raw','');assert(await box.isHidden());assert.equal(await counts(),'0 postes 0 doublons 0 rejets');await t.end()
+  assert.equal(await t.text('#listMatch'),'Aucun nom valable Corrigez les entrées refusées.');
+  // Rust refuse toute la liste. L’ancien bilan disparaît, un zéro ne le remplace pas, et la raison se lit sur place.
+  const refuse=()=>page.evaluate(()=>natif.reply(natif.take('Convert'),null,{ok:false,error:'Colonne de postes ambiguë. Vérifiez la ligne des en-têtes.'}));
+  await page.fill('#raw','hostname;hostname\nAAP000001;AAP000002');await t.waiting('Convert');await refuse();
+  assert.equal(await counts(),'– postes – doublons – rejets');assert(await box.isHidden(),'Les rejets d’une autre liste ne se copient plus');assert.equal(await page.getAttribute('#Liste .counts','data-wait'),null);
+  assert.equal(await t.text('#listMatch'),'Liste non lue Colonne de postes ambiguë. Vérifiez la ligne des en-têtes.');assert.equal(await page.getAttribute('#listMatch','data-warn'),'true');
+  assert(await page.isDisabled('#listPostes'));assert(await page.isDisabled('#copyList'));assert.equal(await t.kind(),'error');await t.shot('Import-refuse');
+  // Le texte a changé pendant ce refus : c’est le nouveau qui se lit, sans rien retoucher.
+  await page.fill('#raw','hostname;hostname');await t.waiting('Convert');await page.fill('#raw','AAP000041');await page.waitForTimeout(260);
+  assert.equal(await page.evaluate(()=>natif.waiting.filter(q=>q.action==='Convert').length),1);await refuse();await t.waiting('Convert');
+  q=await answer({value:'AAP000041',count:1,duplicates:0,invalid:0,rejects:[]});assert.equal(q.text,'AAP000041');assert.equal(await counts(),'1 poste 0 doublons 0 rejets');assert.match(await t.text('#listMatch'),/^1 poste trouvé/);
+  await page.fill('#raw','');assert(await box.isHidden());assert.equal(await counts(),'0 postes 0 doublons 0 rejets');assert.match(await t.text('#listMatch'),/^Correspondances WAPT/);await t.end()
  },
 
  // Le bandeau nomme les postes sans identifiant et ouvre leur fiche.
@@ -103,6 +114,18 @@ const scenarios={
   await t.click('#machineRefresh');await t.answer('hosts',{ready:true,count:2844,stamp:'31/12/2026 08:00:00'});await t.apply(2844);
   await page.waitForFunction(()=>document.querySelector('#machineChips [data-view=favoris] strong').textContent==='1');assert.deepEqual((await top()).slice(0,2),['ACP000003','AAP000001']);
   await chip(page,'favoris').locator('button').click();assert.deepEqual(await names(page),['ACP000003']);await chip(page,'favoris').locator('button').click();assert.equal(await count(page),2844);
+  // Ouvrir les favoris garde les cases. Un favori retiré quitte la liste ouverte, le dernier la referme.
+  await find(page,{name:'AAP000041'});await row(page,'AAP000041').locator('input').check();await row(page,'AAP000041').click({button:'right'});await menu.locator('[data-command=star]').click();
+  await find(page,{name:'AAP000081'});await row(page,'AAP000081').locator('input').check();await t.click('#machineReset');
+  const ticked=()=>page.evaluate(()=>[...document.querySelectorAll('#machineSelected')].map(n=>n.dataset.count)[0]);assert.equal(await ticked(),'2');
+  await chip(page,'favoris').locator('button').click();assert.deepEqual(new Set(await names(page)),new Set(['AAP000041','ACP000003']));assert.equal(await ticked(),'2');
+  assert.match(await t.text('#machines .pc-hint >> visible=true'),/^1 hors filtre/);await t.shot('Favoris-ouverts');
+  await row(page,'ACP000003').click({button:'right'});await menu.locator('[data-command=unstar]').click();assert.deepEqual(await names(page),['AAP000041']);assert.equal(await count(page),1);
+  // « Retirer les filtres » montre toute la sélection, même quand c’est le groupe ouvert qui la cache.
+  await t.click('#machineReveal');assert.equal(await count(page),2844);assert.equal(await ticked(),'2');assert(await page.locator('#machineScope').isHidden());assert(await page.locator('#machineReveal').isHidden());
+  await chip(page,'favoris').locator('button').click();await row(page,'AAP000041').click({button:'right'});await menu.locator('[data-command=unstar]').click();
+  assert.equal(await count(page),2844);assert(await page.locator('#machineScope').isHidden());assert.equal(await chip(page,'favoris').count(),0);assert.equal(await ticked(),'2');
+  await t.click('#machineClear');await find(page,{name:'ACP000003'});await row(page,'ACP000003').click({button:'right'});await menu.locator('[data-command=star]').click();
   // Sans UUID, rien ne désignerait ce poste après une actualisation : le geste le dit.
   await find(page,{name:'BAP000027'});await row(page,'BAP000027').click({button:'right'});const no=menu.locator('[data-command=star]');assert(await no.isDisabled());assert.match(await no.getAttribute('title'),/UUID à vérifier/);await page.keyboard.press('Escape');
   await t.click('#machineReset');await cut(page,'hostFavorites');assert.equal(await chip(page,'favoris').count(),0);assert.deepEqual((await names(page)).slice(0,1),['AAP000001']);
@@ -130,12 +153,20 @@ const scenarios={
   assert.equal(await page.getAttribute('#machineSelected','data-count'),'0');const name=(await names(page))[0];
   await page.locator('#machineTable tbody tr.cx-host').first().locator('td').nth(2).click();assert.equal(await t.on(),'Accueil');assert.equal(await page.inputValue('#target'),name.toLowerCase()+'.exemple.invalid');
   await page.evaluate(()=>show('Postes'));await t.click('#machineReset');assert.doesNotMatch(await t.text('#machineTable thead'),/Motif/);
+  // Trier par motif ne remplace pas le tri choisi : il revient quand la colonne s’en va, et reste celui qu’on retient.
+  const sorted=()=>page.locator('#machineTable th[aria-sort]').evaluateAll(l=>l.map(n=>n.dataset.column+' '+n.getAttribute('aria-sort')));
+  for(let i=0;i<2;i++)await page.getByRole('button',{name:'Trier par Utilisateur'}).click();
+   const leading=async()=>(await names(page)).slice(0,10),usual=await leading();assert.equal(usual.length,10);
+  await chip(page,'recontacter').locator('button').click();await page.getByRole('button',{name:'Trier par Motif'}).click();assert.deepEqual(await sorted(),['follow ascending']);
+  await t.click('#machineViewSave');await page.fill('#machineViewName','À rappeler');assert.match(await t.text('#machineViewRecap'),/tri par Utilisateur/);await page.keyboard.press('Escape');
+  await page.waitForTimeout(600);assert.deepEqual(await page.evaluate(()=>natif.calls.filter(q=>q.action==='SaveStyle'&&q.style.tables).at(-1).style.tables.machine.sort),{key:'user',order:-1});
+  await chip(page,'recontacter').locator('button').click();assert.deepEqual(await sorted(),['user descending']);assert.deepEqual(await leading(),usual);
   await cut(page,'hostFollow');assert.equal(await chip(page,'recontacter').count(),0);await t.end();
   // Un relevé sans aucun inventaire ne permet pas de conclure : ni nombre, ni motif prêté à un poste joignable.
   const u=await start(browser,{hosts:hosts.slice(0,60).map(({inventory,...h})=>h),page:'Postes',viewport:view});
   if(await u.page.locator('#machineViewsMore').isVisible())await u.click('#machineViewsMore');
   await u.page.waitForFunction(()=>document.querySelector('#machineChips [data-view=recontacter] strong')?.textContent==='–');
-  assert.match(await chip(u.page,'recontacter').locator('button').getAttribute('title'),/On ne peut pas dire à qui/);
+  assert.match(await chip(u.page,'recontacter').locator('button').getAttribute('title'),/aucune valeur pour « Inventaire »\. On ne peut rien en conclure/);
   assert.doesNotMatch(await u.text('#machineTable thead'),/Motif/);await u.end()
  },
 

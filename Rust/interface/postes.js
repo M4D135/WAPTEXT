@@ -4,16 +4,17 @@
  // La recherche vit dans filtres.js, le tableau dans tableau.js, les règles du parc dans champs.js.
  const root=document.getElementById('machines');
  if(!root||root.dataset.ready)return;
- const {node,box,identified,action,input,compare,num}=window.wxFiltres.ui;
+ const {node,box,identified,action,input,symbol,compare,num}=window.wxFiltres.ui;
  const {fold}=window.wxRecherche,format=window.wxFormat,clean=v=>String(v??'').trim();
  const can=key=>window.wxFeatures?.can(key)!==false;
  // Vérifier la destination avant de changer la sélection ou le poste cible.
  const accessible=(...keys)=>keys.every(can)||window.wxFeatures.deny();
- const symbol=(name,path)=>{const i=window.icon(name);i.firstElementChild.setAttribute('d',path);return i};
  root.append(node('style','',[
  '#machines{font-variant-numeric:tabular-nums}#machines .pc-desk{padding:10px 13px 12px;gap:7px;min-width:0}#machines .pc-desk button{font-size:12px;padding:5px 8px;min-height:31px}',
  '#machines .pc-bar{display:flex;flex-wrap:wrap;align-items:center;gap:7px;min-width:0}#machines .pc-results{min-width:0;gap:7px}',
- '#machines .pc-source{gap:6px;min-width:0}#machines .pc-source small{flex:1 1 200px;min-width:0;font-size:12px;overflow-wrap:anywhere;color:var(--secondary)}',
+ '#machines .pc-source{container:pcsource/inline-size;gap:6px;min-width:0}#machines .pc-source small{flex:1 1 200px;min-width:0;font-size:12px;overflow-wrap:anywhere;color:var(--secondary)}',
+ // Le rappel des noms masqués prend la place de deux libellés, pour garder une rangée.
+ ...[['Target',950],['Import',800]].map(([id,width])=>'@container pcsource (max-width:'+width+'px){.pc-source:has(#machineHushed:not([hidden])) #machine'+id+' span{display:none}}'),
  '#machines .pc-hushed{display:flex;align-items:center;gap:4px;padding:1px 3px 1px 10px;border-radius:8px;background:var(--wx-amber,#fff5e3);color:var(--wx-warn,#83470c);font-size:12px;font-weight:600}#machines .pc-hushed[hidden]{display:none}#machines .pc-favorite{color:var(--wx-4,#c98a12)}',
  '#machineScope{padding:2px 6px 2px 10px;border-left:3px solid var(--blue);border-radius:5px;background:var(--wx-soft,#eff6ff);color:var(--ink);font-size:13px;gap:8px}',
  '#machineScope .pc-scope-name{flex:1;min-width:120px;overflow-wrap:anywhere}#machineScope small{font-size:12px}#machines #machineScope button{padding:6px 9px}',
@@ -23,9 +24,11 @@
  '#machines .pc-icons{display:flex;gap:2px}#machines .pc-icons button{width:31px;padding:0;background:none;border-color:transparent;color:var(--secondary)}#machines .pc-icons button:hover:enabled,#machineMask[aria-pressed=true]{color:var(--blue);background:var(--wx-hover)}#machines .pc-icons svg{width:16px;height:16px}',
  // La sélection et ses gestes restent sous la main quand la page défile, comme l’en-tête du tableau.
  '#machines .pc-tools{padding:3px 5px 3px 10px;background:var(--wx-soft,#eff6ff);border:1px solid var(--line);border-radius:8px;position:sticky;top:-13px;z-index:5}#machines .pc-tools .pc-states{font-size:12px;color:var(--secondary);margin-right:auto}',
- // Dans une fenêtre étroite, ces boutons gardent leur icône et leur nom au survol. Chaque barre tient sur une ligne.
- '#machines .pc-line{container:pcline/inline-size}@container pcline (max-width:850px){#machineBatches span,#machineLayout span{display:none}}@container pcline (max-width:560px){#machinePosition{margin-right:0}}',
- '#machines .pc-tools{container:pctools/inline-size}@container pctools (max-width:850px){:is(#machineClear,#machineCompare,#machinePesto,#machineWads) span{display:none}}',
+ // Quand la place manque, ces boutons gardent leur icône et leur nom au survol. Chaque barre tient sur une rangée, quoi qu’on
+ // coche ou filtre : une rangée de plus ferait bouger le tableau sous la souris. Le choix par pages prend plus de place.
+ '#machines .pc-line{container:pcline/inline-size}@container pcline (max-width:560px){#machinePosition{margin-right:0}}',
+ ...[['',1030,970,800],['.pc-line:has(#machinePage:not([hidden])) ',1260,1200,1030]].flatMap(([pages,...widths])=>['.pc-tally',':is(#machineBatches,#machineLayout) span','#machineAll span'].map((what,i)=>'@container pcline (max-width:'+widths[i]+'px){#machines '+pages+what+'{display:none}}')),
+ '#machines .pc-tools{container:pctools/inline-size}@container pctools (max-width:935px){:is(#machineClear,#machineCompare,#machinePesto,#machineWads) span{display:none}}@container pctools (max-width:1060px){.pc-tools:has(#machineCompare:not([hidden])) :is(#machineClear,#machineWads) span{display:none}}',
  '#machines .pc-desk>.note.warning{padding:5px 9px;container:pcnote/inline-size}#machines .pc-few{display:none}@container pcnote (max-width:960px){#machines .pc-many{display:none}#machines .pc-few{display:inline}.uuid-alert{gap:3px 4px}}#machines .pc-hint{padding:8px 11px;background:var(--wx-amber,#fff5e3);color:var(--wx-warn,#83470c);border-radius:8px;font-size:12px}',
  '#machineLayoutPanel{border:1px solid var(--line);border-radius:10px;background:var(--wx-soft,#f1f7ff);padding:10px 12px;gap:9px}#machineLayoutPanel .tw-columns ol{grid-template-columns:repeat(auto-fill,minmax(192px,1fr));gap:1px 14px}#machines #machineLayoutPanel li button{min-height:24px;padding:0 6px}#machineLayoutPanel .field{display:flex;align-items:center;gap:7px}#machineLayoutPanel .field span{font-size:12px}#machineLayoutPanel select{width:auto}',
  '#machines :is(#machineBatches,#machineReview,#machineLayout)[aria-expanded=true]{background:var(--wx-hover,#deedff);color:var(--blue);border-color:var(--blue)}',
@@ -74,7 +77,7 @@
  const importNames=action('Import','Importer des noms','upload','link',()=>{
   if(!locked()&&accessible('names'))toggleNames($('Liste').hidden)
  });
- importNames.setAttribute('aria-controls','Liste');importNames.setAttribute('aria-expanded','false');
+ importNames.title='Importer des noms';importNames.setAttribute('aria-controls','Liste');importNames.setAttribute('aria-expanded','false');
  const hushedNote=identified(box('pc-hushed',node('span','','Adresses et utilisateurs masqués'),action('Unmask','Afficher','','link',()=>hush(false))),'Hushed');hushedNote.hidden=true;hushedNote.setAttribute('role','status');
  const banner=box('pc-bar pc-source',stamp,hushedNote,importNames,refresh);
  const filters=window.wxFiltres.create({champs,rows:scopeRows,changed:apply,ready:()=>!!snapshot,scope:()=>scope,secret:key=>secret(key),restore:to=>{scope=to;showScope()},
@@ -127,7 +130,7 @@
   ['Sites',['name','site','nameSite','ouSite','siteOrigin','siteIssue','siteName','siteTown','serviceCode','ou']],['Système et inventaire',['name','os','model','version','status','audit','inventory','uuid']],
   ['Tout',columns.map(c=>c.key)]];
  const grid=window.wxTableau.create({
-  id:'machine',label:'Postes WAPT',remember:true,tie:'name',sort:{key:'name',order:1},first:r=>starred.has(r),
+  id:'machine',label:'Postes WAPT',remember:true,tie:'name',sort:{key:'name',order:1},first:r=>starred.has(r),tunable:()=>can('tableLayout'),
   columns:[...columns.map(c=>({key:c.key,title:c.title,help:window.wxDefinitions?.colonne?.(c.key)||c.help,pinned:c.key==='name',hidden:!first.includes(c.key),
     value:dates.includes(c.key)?r=>r[c.key]:r=>r.text(c.key),text:r=>shown(r,c.key),cell:cells[c.key]||((r,td)=>plain(r,td,c.key)),
     sample:dates.includes(c.key)?'30/12/2026 23:59 · il y a 59 min':domains[c.key]?'✓ À mettre à jour...':c.key==='reachable'?'Joignable':undefined,extra:c.key==='site'?34:c.key==='name'?14:0})),
@@ -154,7 +157,7 @@
 
  // --- Barre des résultats
  const add=action('All','Tout sélectionner','ok','soft',()=>modify(()=>{for(const r of filtered)if(r.name)selected.add(r)}));
- add.title='Sélectionner tous les résultats, visibles ou non';
+ add.title='Sélectionner tous les résultats, visibles ou non';add.setAttribute('aria-label','Tout sélectionner');
  const layoutBtn=action('Layout','Colonnes','settings','outline',()=>expand(layoutBtn,layoutPanel,layoutPanel.hidden));
  const grouping=identified(node('select'),'GroupBy','Grouper les lignes');
  for(const [k,t] of [['','Aucun groupe'],['site','Site métier'],['ou','Unité'],['model','Modèle']])grouping.add(new Option(t,k));
@@ -168,7 +171,8 @@
  const picker=grid.columnPanel(),layoutPanel=identified(box('stack',presets,picker,box('pc-bar',groupField,picker.lastElementChild,fitted)),'LayoutPanel');layoutPanel.hidden=true;
  function layoutChanged(){
   const {hidden,group,order,widths}=grid.layout,seen=order.filter(k=>!hidden.includes(k)).join();
-  layoutBtn.title=layoutBtn.lastElementChild.textContent='Colonnes · '+(columns.length-hidden.length)+' sur '+columns.length;layoutBtn.setAttribute('aria-label',layoutBtn.title);
+  const tally=' · '+(columns.length-hidden.length)+' sur '+columns.length;
+  layoutBtn.lastElementChild.replaceChildren('Colonnes',node('span','pc-tally',tally));layoutBtn.title='Colonnes'+tally;layoutBtn.setAttribute('aria-label',layoutBtn.title);
   grouping.value=group;fitted.hidden=!Object.keys(widths).length;
   for(const b of presets.querySelectorAll('[data-set]'))b.setAttribute('aria-pressed',String(b.dataset.set===seen))
  }
@@ -181,12 +185,16 @@
   hushed=on&&can('hostPrivacy');hushedNote.hidden=!hushed;hushBtn.setAttribute('aria-pressed',String(hushed));
   filters.close();clearComparison();grid.setView(filtered,{keep:true});filtered=grid.view;tell({mask:true})
  }
- window.addEventListener('wxFeaturesChanged',()=>{if(hushed&&!can('hostPrivacy'))hush(false)});
+ let tuned=can('tableLayout');
+ window.addEventListener('wxFeaturesChanged',()=>{
+  if(hushed&&!can('hostPrivacy'))hush(false);
+  if(tuned!==can('tableLayout')){tuned=!tuned;grid.update()}
+ });
  // Les postes cochés s’il y en a dans la vue, sinon toute la vue. Ordre et colonnes sont ceux du tableau.
  const lines=()=>{const picked=filtered.filter(r=>selected.has(r));return picked.length?picked:filtered};
  const lineCount=list=>format.plural(list.length,'ligne');
  function copy(list){
-  if(!list.length||!snapshot)return;
+  if(!list.length||!snapshot||!accessible('tableCopy'))return;
   send('Copy',{text:grid.text(list)},{direct:true,reply:r=>notice(r.ok?lineCount(list)+(list.length>1?' copiées':' copiée')+' avec les colonnes affichées.':r.error,r.ok?'ok':'error')})
  }
  function exportCsv(){if(snapshot&&filtered.length&&accessible('tableExport'))send('ExportTable',grid.matrix(lines()))}
@@ -211,7 +219,10 @@
  const deploy=action('Deploy','Déployer','fleet','gradient',()=>window.show('deploiement'));
  const wads=identified(action('Wads','WADS','box','outline',()=>window.show('wads')),'','WADS');wads.dataset.view='wads';
  const hint=box('between pc-hint'),hintText=node('span');
- hint.append(hintText,action('Reveal','Retirer les filtres','','link',()=>filters.set('')));
+ // Le groupe ouvert cache des cases aussi bien qu’un filtre : les montrer peut demander d’en sortir.
+ hint.append(hintText,action('Reveal','Retirer les filtres','','link',()=>{
+  const inside=new Set(scopeRows());if([...selected].every(r=>inside.has(r)))filters.set('');else setScope(null,true)
+ }));
  const compareBtn=action('Compare','Comparer','menu','outline',openComparison);
  const batches=identified(action('Batches','Lots et sélections','list','outline',()=>expand(batches,panel,panel.hidden)),'','Lots et sélections');
  const batchSummary=identified(node('strong'),'BatchSummary');batchSummary.setAttribute('aria-live','polite');
@@ -478,6 +489,13 @@
  // que les UUID sûrs. Une identité absente ou partagée viserait un autre poste.
  let closedGroup=null;
  const identity=r=>fold(r.uuid).replace(/^\{(.*)\}$/,'$1').trim();
+ // Le même poste dans le relevé suivant, par un UUID sûr des deux côtés : un UUID partagé pourrait rendre un autre poste.
+ let earlier=null;
+ const twin=r=>{
+  if(rows.includes(r))return r;
+  const own=!earlier?.reasons.has(r.host)&&identity(r);
+  return own&&rows.find(x=>identity(x)===own&&!identities.reasons.has(x.host))||null
+ };
  const closing=()=>({label:scope.label.endsWith(REOPENED)?scope.label.slice(0,-REOPENED.length):scope.label,total:scope.rows.length,
   ids:scope.rows.filter(r=>!identities.reasons.has(r.host)).map(identity)});
  function reopen(){
@@ -500,8 +518,8 @@
     actions:[closedGroup.ids.length&&{label:'Rouvrir le groupe',image:'fleet',main:true,run:reopen},whole]};
    return {title:'Groupe vide',text:'Aucun poste dans ce groupe.',image:'fleet',actions:[whole]}
   }
-  const {error}=filters.result,clear={label:'Effacer les filtres',image:'close',main:true,run(){filters.set('');filters.query.focus()}};
-  if(error)return {title:'Recherche à corriger',text:error,image:'scan',actions:[clear]};
+  const {error,need}=filters.result,clear={label:'Effacer les filtres',image:'close',main:true,run(){filters.set('');filters.query.focus()}};
+  if(error)return {title:need?'Ce relevé ne permet pas de répondre':'Recherche à corriger',text:error,image:'scan',actions:[clear]};
   const all=scopeRows().length,removals=filters.removals();
   // Un seul critère de trop suffit souvent : proposer de retirer celui qui rend le plus de postes.
   const single=removals.length<2?[]:removals.sort((a,b)=>b.count-a.count).slice(0,4);
@@ -594,12 +612,13 @@
   if(beyond())setScope(null,true);else filters.set('');
   grid.reveal(target)
  });
- total.after(aim);
+ // Dans le bandeau, sous la cible de la fenêtre : la barre des résultats ne change pas quand on coche.
+ stamp.after(aim);
  function aimed(){
   aim.hidden=!target;if(!target)return;
-  aim.lastElementChild.textContent='Cible · '+target.name;
-  aim.title=found.has(target)?'Montrer cette ligne au milieu du tableau, sans la cocher':
-   beyond()?'Hors du groupe ouvert. Cliquez pour revenir au parc et la montrer.':'Hors du filtre actuel. Cliquez pour effacer le filtre et la montrer.'
+  const named='Cible · '+target.name;aim.lastElementChild.textContent=named;aim.setAttribute('aria-label',named);
+  aim.title=named+'\n'+(found.has(target)?'Montrer cette ligne au milieu du tableau, sans la cocher':
+   beyond()?'Hors du groupe ouvert. Cliquez pour revenir au parc et la montrer.':'Hors du filtre actuel. Cliquez pour effacer le filtre et la montrer.')
  }
  function locate(){
   const hits=snapshot?window.wxSource.findHost():[],next=hits.length===1?rows.find(r=>r.host===hits[0])||null:null;
@@ -611,7 +630,7 @@
  // --- Relevé et filtre
  function apply({items}){
   following=can('hostFollow')&&window.wxChamps.followDays.some(d=>filters.contains(window.wxChamps.followQuery(d)));
-  if(fresh)grid.setData(rows,{view:items,keep:fresh.keep});else grid.setView(items);
+  if(fresh)grid.setData(rows,{view:items,keep:fresh.keep,twin});else grid.setView(items);
   filtered=grid.view;found=new Set(filtered);fresh=null;
   const all=scopeRows().length;
   total.replaceChildren(node('strong','',num(filtered.length)),filtered.length===all?(all===1?' poste':' postes'):' sur '+num(all)+' postes');
@@ -628,8 +647,10 @@
   if(!Array.isArray(data?.hosts))return;
   // Un relevé qui arrive seul garde la page consultée et sa hauteur.
   const previous=selected.size,again=!!snapshot;
+  // La page est inerte pendant cet affichage. Le curseur retrouve ensuite le tableau, s’il y était.
+  if(grid.holder.contains(delivering?.focus))queueMicrotask(()=>regain(grid.element(grid.active)||grid.holder));
   if(scope?.rows.length&&!scope.reason&&again)closedGroup=closing();
-  snapshot=data;rows=champs.load(data.hosts);identities=window.wxUuid.audit(data);target=null;
+  snapshot=data;rows=champs.load(data.hosts);earlier=identities;identities=window.wxUuid.audit(data);target=null;
   resetSelection();resetGroups();clearComparison();filters.renew();
   if(scope?.reason){
    // La règle, et non les anciennes références, se réapplique après correction.
@@ -651,7 +672,7 @@
  }
  function forget(){
   clearComparison();filters.clear();scope=closedGroup=target=null;showScope();
-  snapshot=identities=null;rows=champs.load([]);resetSelection();resetGroups();
+  snapshot=identities=earlier=null;rows=champs.load([]);resetSelection();resetGroups();
   stamp.textContent='Connectez-vous pour parcourir les postes visibles avec votre compte.';
   refresh.lastElementChild.textContent='Charger le parc';absent.querySelector('.actions').prepend(refresh);absent.hidden=false;
   warning.textContent='';warning.hidden=filters.root.hidden=results.hidden=true;expand(layoutBtn,layoutPanel,false);
@@ -721,11 +742,14 @@
    window.show(destination);return true
   },
   // Ce que partagent les modules de cet écran : vues enregistrées, aperçu, favoris.
-  screen:Object.freeze({champs,filters,grid,desk,split,banner,results,tools,cells,shown,first,starred,secret,identity,above:n=>above.observe(n),
+  screen:Object.freeze({champs,filters,grid,desk,split,banner,results,tools,cells,shown,first,starred,secret,identity,twin,above:n=>above.observe(n),
    // Les favoris ont changé : même liste, autre ordre.
    again(){grid.setView(filtered,{keep:true});filtered=grid.view},
    watch:fn=>watchers.push(fn),tell,rows:()=>rows,view:()=>filtered,scope:()=>scope,snapshot:()=>snapshot,issue:r=>identities?.reasons.get(r.host)||'',
-   select:list=>modify(()=>{for(const r of list)if(r.name)selected.add(r)}),whole:text=>setScope(null,true,text)})
+   select:list=>modify(()=>{for(const r of list)if(r.name)selected.add(r)}),
+   // Ouvrir un groupe, ou revenir au parc, sans toucher aux cases. regroup : le même groupe, d’autres postes.
+   group:(rows,label)=>setScope({rows,label},true),whole:text=>setScope(null,true,text),
+   regroup(rows){scope=Object.freeze({...scope,rows});showScope();filters.refresh()}})
  };
  window.addEventListener('wxData',e=>load(e.detail));
  window.addEventListener('wxSitesChanged',({detail})=>{

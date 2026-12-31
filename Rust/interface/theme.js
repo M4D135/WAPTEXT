@@ -142,11 +142,11 @@
  & #dashboard .db-view button{color:var(--wx-outline)}
  & #dashboard :is(.db-view button:hover,.db-version-keys button:hover,.db-version-keys [aria-pressed=true]){background:var(--wx-hover);color:var(--blue)}
  & #dashboard .db-view button:last-child:hover{background:var(--wx-red);color:var(--danger)}
- & :is(#dashboard,#machines,#queries,.pa-admin,#fleetTable,#atelier,#serverDesk) :is(td,th){background:var(--surface);border-color:var(--line)}
+ /* Le tableau commun, .tw, porte déjà ces couleurs : ses lignes cochées, courantes et groupées doivent rester visibles. */
+ & :is(#dashboard,#machines,#queries,.pa-admin,#fleetTable,#atelier,#serverDesk) :is(td,th):not(.tw *){background:var(--surface);border-color:var(--line)}
  & :is(#dashboard,#machines,#queries,.pa-admin,#fleetTable,#atelier,#serverDesk) th,& #pkgRows>.between:first-child{background:#223550;color:#bfd0ea}
- & :is(#dashboard,#machines,#queries,#fleetTable) tr>:is(:first-child,:nth-child(2)){box-shadow:1px 0 var(--line)}
- & :is(#dashboard,#machines,#queries,.pa-admin,#fleetTable,#atelier,#serverDesk) tbody tr:hover td{background:#1e3553}
- & #machines tr.pc-mark td,& #machines tr.pc-mark:hover td{background:#223f65}
+ & :is(#dashboard,#machines,#queries,#fleetTable) tr:not(.tw tr)>:is(:first-child,:nth-child(2)){box-shadow:1px 0 var(--line)}
+ & :is(#dashboard,#machines,#queries,.pa-admin,#fleetTable,#atelier,#serverDesk) tbody tr:hover:not(.tw-on) td{background:#1e3553}
  & :is(.pa-admin .pa-metric,#serverDesk .sv-tile,#imaging .pa-metric,#perm-panel .per-line,.pa-admin button.pa-choice,#perm-panel .per-person,#atelier .at-grid button){
   color:var(--ink);background:var(--wx-raised);border-color:var(--line)}
  & :is(.pa-admin .pa-metric strong,.pa-admin details>summary,#serverDesk .sv-tile strong,.pa-admin .pa-choice svg,#atelier details summary){color:var(--blue)}

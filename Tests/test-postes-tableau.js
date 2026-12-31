@@ -42,6 +42,57 @@ const scenarios={
   await t.shot('Postes-selection-900');await t.end()
  },
 
+ // Cocher, viser un poste, filtrer ou arriver au bout de la liste ne fait pas passer une barre sur deux rangées :
+ // le tableau bougerait sous la souris et le clic suivant viserait une autre ligne.
+ async barres(browser){
+  const t=await start(browser,{hosts,page:'Postes',viewport:{width:1366,height:768}}),{page}=t,box=i=>page.locator('#machineTable tbody input').nth(i);
+  const ranks=q=>page.locator(q).evaluate(n=>{let k=0,low=-1;for(const b of [...n.children].map(c=>c.getBoundingClientRect()).filter(b=>b.height).sort((a,b)=>a.top-b.top)){if(b.top>=low-2)k++;low=Math.max(low,b.bottom)}return k});
+  const top=()=>page.evaluate(()=>Math.round($('machineHolder').getBoundingClientRect().top+$('main').scrollTop)),scroll=y=>page.evaluate(y=>{$('machineHolder').scrollTop=y},y);
+  const whole=hosts.length,others=hosts.filter(h=>!h.name.startsWith('AA')).length;
+  for(const wide of [false,true]){
+   if(wide){await page.setViewportSize({width:1366,height:768});await t.click('#wideView')}
+   for(const [width,height] of [[900,600],[1024,700],[1152,700],[1280,720],[1366,768],[1536,864]]){
+    await page.setViewportSize({width,height});const at=(wide?'pleine largeur ':'')+width;
+    for(const text of ['','-site:AA']){
+     await page.fill('#machineQuery',text);await page.waitForFunction(n=>+$('machineCount').textContent.replace(/\s(?=\d)/g,'').match(/\d+/)[0]===n,text?others:whole);
+     await scroll(1e7);await page.waitForFunction(()=>/ à (\S+) sur \1$/.test($('machinePosition').textContent.replace(/(\d)\s(?=\d)/g,'$1')));
+     assert.equal(await ranks('#machines .pc-line'),1,'Résultats, '+at+' '+text);await scroll(0)
+    }
+    await page.waitForTimeout(60);const bare=await top();await box(1).click();await page.waitForTimeout(60);assert(await page.locator('#machineTarget').isVisible());const one=await top();
+    assert(one-bare>0&&one-bare<=50,'Seule la barre de sélection s’ajoute, '+at+' : '+(one-bare));
+    for(const i of [2,3,4,5]){await box(i).click();await page.waitForTimeout(40);assert.equal(await top(),one,at+', case '+i);assert.equal(await ranks('#machines .pc-tools'),1,'Sélection, '+at)}
+    await t.click('#machineClear')
+   }
+  }
+  // Par pages aussi, à la largeur la plus courante. Un nom caché reste dit au survol et au lecteur d’écran.
+  await t.click('#wideView');await page.setViewportSize({width:1366,height:768});await page.selectOption('#machineSize','50');assert.equal(await ranks('#machines .pc-line'),1);
+  await page.selectOption('#machineSize','0');await page.setViewportSize({width:900,height:600});
+  for(const name of ['Tout sélectionner','Lots et sélections','Colonnes · 13 sur 23'])assert(await page.getByRole('button',{name,exact:true}).isVisible(),name);
+  await t.shot('Postes-barres-900');
+  // Noms masqués : le rappel allonge le bandeau, qui garde pourtant sa rangée quand la cible s’y ajoute.
+  await t.click('#machineMask');
+  for(const [width,height] of [[900,600],[1024,700],[1152,700],[1366,768]]){
+   await page.setViewportSize({width,height});await page.waitForTimeout(60);const bare=await top();await box(1).click();await page.waitForTimeout(60);
+   assert(await page.getByRole('button',{name:/^Cible · /}).isVisible());assert.equal(await ranks('#machines .pc-source'),1,'Bandeau, '+width);assert(await top()-bare<=50,'Bandeau, '+width);
+   if(width===900)await t.shot('Postes-barres-900-masque');await t.click('#machineClear')
+  }
+  await t.end()
+ },
+
+ // Clair ou sombre, la ligne cochée, la ligne courante et le titre d’un groupe se distinguent des autres lignes.
+ async reperes(browser){
+  for(const theme of ['light','dark']){
+   const t=await start(browser,{hosts:hosts.slice(0,60),page:'Postes',theme}),{page}=t,row=n=>page.locator('#machineTable tbody tr.cx-host').nth(n);
+   assert.equal(await page.evaluate(()=>document.documentElement.dataset.theme),theme);
+   const look=l=>l.evaluate(tr=>[tr.lastElementChild,tr.firstElementChild].map((n,i)=>getComputedStyle(n)[i?'boxShadow':'backgroundColor']));
+   await row(2).locator('input').check();await page.focus('#machineHolder');await page.keyboard.press('ArrowDown');
+   const [fond,bord]=await look(row(4));assert.notEqual((await look(row(2)))[0],fond,theme+' : ligne cochée');assert.notEqual((await look(row(0)))[1],bord,theme+' : ligne courante');
+   await page.focus('#machineQuery');assert.notEqual((await look(row(0)))[1],bord,theme+' : ligne courante, sans le curseur');
+   await page.mouse.move(2,2);await page.evaluate(()=>wxPostes.screen.grid.groupBy('site'));assert.notEqual((await look(page.locator('#machineTable .tw-group').first()))[0],fond,theme+' : titre de groupe');
+   await t.shot('Postes-reperes-'+theme);await t.end()
+  }
+ },
+
  // Colonnes affichées, ordre, largeur, tri et pages reviennent au lancement suivant.
  async presentation(browser){
   const t=await start(browser,{hosts,page:'Postes',viewport:{width:1366,height:900}}),{page}=t;
@@ -74,11 +125,19 @@ const scenarios={
   await b.getByRole('button',{name:'Rétablir les colonnes'}).click();
   assert.equal(await titles(b),usual);assert.equal(await b.inputValue('#machineSize'),'100');
   await again.end();
-  // Couper la fonction retire le bouton. La présentation choisie reste.
-  const off=await start(browser,{hosts:hosts.slice(0,40),page:'Postes',style:{disabled:['tableLayout','tableExport','tablePrint'],tables:style.tables}});
-  assert.equal(await titles(off.page),'name,ip,reachable,site,contact,fqdn');
-  for(const id of ['Layout','Export','Print'])assert(await off.page.locator('#machine'+id).isHidden(),id);
-  assert(await off.page.locator('#machineCopy').isVisible());await off.end()
+  // Couper la fonction retire le bouton, le clavier et la souris. Les colonnes choisies restent, le groupe attend.
+  const off=await start(browser,{hosts:hosts.slice(0,40),page:'Postes',style:{disabled:['tableLayout','tableExport','tablePrint'],tables:{machine:{...style.tables.machine,group:'model'}}}}),c=off.page;
+  assert.equal(await titles(c),'name,ip,reachable,site,contact,fqdn');
+  for(const id of ['Layout','Export','Print'])assert(await c.locator('#machine'+id).isHidden(),id);
+  assert(await c.locator('#machineCopy').isVisible());assert.equal(await c.locator('#machineTable .tw-group,#machineTable .tw-grip').count(),0);
+  await c.focus('#machineTable th[data-column=ip] .tw-sort');for(const k of ['Alt+ArrowRight','Alt+Shift+ArrowRight'])await c.keyboard.press(k);
+  assert.equal(await titles(c),'name,ip,reachable,site,contact,fqdn');assert.equal((await off.calls('SaveStyle')).length,0);
+  const on=keys=>c.evaluate(k=>dispatchEvent(new CustomEvent('wxPrefs',{detail:{disabled:k}})),keys);
+  await on([]);assert(await c.locator('#machineTable .tw-group').count()>1,'Le groupe revient avec la fonction');
+  // La copie se coupe aussi, bouton et Ctrl + C.
+  await on(['tableCopy']);assert(await c.locator('#machineCopy').isHidden());
+  await c.focus('#machineHolder');for(const k of ['ArrowDown','ArrowDown','Control+c'])await c.keyboard.press(k);
+  assert.match(await off.status(),/Fonctionnalités|réglages|désactivé/i);assert.equal((await off.calls('Copy')).length,0);await off.end()
  },
 
  // Un groupe par site, unité ou modèle, avec son nombre. Replier ne retire rien de la vue.
@@ -137,11 +196,14 @@ const scenarios={
   const box=n=>page.locator('#machineTable tbody input').nth(n);await box(4).check();await box(1).check();
   await page.focus('#machineHolder');await page.keyboard.press('ArrowDown');await page.keyboard.press('Control+c');
   copy=(await t.calls('Copy')).at(-1);assert.deepEqual(copy.text.split('\r\n').slice(1).map(l=>l.split('\t')[0]),[seen.names[1],seen.names[4]]);
+  // La ligne garde la main après la copie : la flèche suivante repart de là, pas du haut de la page.
+  const at=()=>page.evaluate(()=>{const n=document.activeElement;return n.matches('tr')?n.querySelector('.pc-name').textContent:n.id||n.tagName});
+  await page.waitForFunction(()=>/^2 lignes copiées/.test($('status').textContent));assert.equal(await at(),seen.names[0]);await page.keyboard.press('ArrowDown');assert.equal(await at(),seen.names[1]);
   // Export : le moteur choisit le fichier. Un refus d’écraser se lit, rien ne se dit enregistré.
   await t.click('#machineExport');await t.waiting('ExportTable');
   let [sent]=await t.calls('ExportTable');assert.deepEqual([sent.columns,sent.rows.map(r=>r[0])],[seen.titles,[seen.names[1],seen.names[4]]]);
   await t.answer('ExportTable',{},{ok:false,error:'Fichier déjà présent ou dossier inaccessible. Choisissez un autre nom.'});
-  assert.equal(await t.kind(),'error');assert.match(await t.status(),/Fichier déjà présent/);
+  assert.equal(await t.kind(),'error');assert.match(await t.status(),/Fichier déjà présent/);assert.equal(await at(),'machineExport');
   await t.click('#machineClear');await t.click('#machineExport');
   await t.answer('ExportTable',{rows:seen.names.length,path:'C:\\Exemple\\Postes.csv',message:seen.names.length+' lignes enregistrées dans Postes.csv.'});
   assert.match(await t.status(),/lignes enregistrées dans Postes\.csv/);

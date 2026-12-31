@@ -26,7 +26,38 @@ const scenarios={
   // Le menu Site porte les nombres du relevé et suit la recherche écrite.
   assert.equal(await page.locator('#machineSite option').nth(1).textContent(),'AA ('+n(h=>h.businessSite==='AA')+')');
   await page.selectOption('#machineSite','AC');assert.match(await page.inputValue('#machineQuery'),/site:AC/);assert.equal(await page.inputValue('#machineSite'),'AC');
-  await page.fill('#machineQuery','site:AD');assert.equal(await page.inputValue('#machineSite'),'AD');await t.end()
+  await page.fill('#machineQuery','site:AD');assert.equal(await page.inputValue('#machineSite'),'AD');
+  // Des guillemets restés ouverts n’avalent ni le menu, ni la recherche guidée.
+  await page.fill('#machineQuery','os:"windows 1');await page.selectOption('#machineSite','AB');
+  assert.equal(await page.inputValue('#machineQuery'),'os:"windows 1" site:AB');assert.equal(await page.inputValue('#machineSite'),'AB');assert.equal(await count(page),n(h=>/windows 1/i.test(h.os)&&h.businessSite==='AB'));
+  await t.click('#machineCriteria');await page.fill('#machineQuery','os:"windows 1');await page.selectOption('#machineField','statut');await page.fill('#machineTerm','erreur');await t.click('#machineAddTerm');
+  assert.equal(await page.inputValue('#machineQuery'),'os:"windows 1" statut:erreur');assert.equal(await count(page),n(h=>/windows 1/i.test(h.os)&&h.status==='ERROR'));
+  // Sans leur texte, « Actualiser » et « Filtre précédent » se distinguent encore par leur dessin.
+  const drawn=id=>page.locator('#machine'+id+' svg').evaluate(n=>n.innerHTML);assert.notEqual(await drawn('Back'),await drawn('Refresh'));await t.end()
+ },
+
+ // Ce que personne ne transmet ne se compte pas : ni zéro, ni « tout va bien ». L’écran dit ce qui manque.
+ async muet(browser){
+  const quiet=hosts.slice(0,400).map(h=>({...h,contact:'',status:'',relationUsers:h.relationUsers.slice(0,1)}));
+  const t=await start(browser,{hosts:quiet,page:'Postes',viewport:view}),{page}=t,box=page.locator('#machineHolder');
+  if(await page.locator('#machineViewsMore').isVisible())await t.click('#machineViewsMore');
+  await page.waitForFunction(()=>[...document.querySelectorAll('#machineChips strong')].every(n=>n.textContent));
+  const chips=Object.fromEntries(await page.locator('#machineChips .pc-chip').evaluateAll(l=>l.map(c=>[c.dataset.view,[c.querySelector('strong').textContent,c.querySelector('button').title]])));
+  for(const [key,title] of [['livree:erreurs','État WAPT'],['livree:contact','Dernier contact'],['recontacter','Dernier contact']]){assert.equal(chips[key][0],'–',key);assert.match(chips[key][1],new RegExp('Ce relevé ne contient aucune valeur pour « '+title+' »\\. On ne peut rien en conclure\\.'),key)}
+  assert.equal(chips['livree:agent'][0],String(quiet.filter(h=>h.version&&h.version!=='2.6.1.17705').length));
+  // Un exemple sans réponse reste visible, sans nombre, et dit pourquoi. Il ne se clique pas.
+  await t.click('#machineCriteria');
+  for(const q of ['statut:erreur','contact:>30j','utilisateur:[conflit]']){const b=page.locator('#machineExamples [data-query="'+q+'"]');assert.equal(await b.locator('strong').innerText(),'–',q);assert(await b.isDisabled(),q);assert((await b.getAttribute('title')).length>30,q)}
+  await page.keyboard.press('Escape');
+  for(const q of ['contact:>30j','-statut:erreur']){
+   await page.fill('#machineQuery',q);assert.equal(await count(page),0);
+   assert.match(await box.innerText(),/Ce relevé ne permet pas de répondre[\s\S]*aucune valeur pour/,q);assert.doesNotMatch(await box.innerText(),/Recherche à corriger|Aucun poste ne correspond/);
+   assert.equal(await page.getAttribute('#machineQuery','aria-invalid'),'false','La recherche est bien écrite')
+  }
+  await t.shot('Recherche-muette');
+  // Enregistrer cette recherche dirait n’importe quoi du parc : la raison est la bonne.
+  await t.click('#machineViewSave');await page.fill('#machineViewName','Sans erreur');assert(await page.locator('#machineViewConfirm').isDisabled());
+  assert.match(await page.getAttribute('#machineViewConfirm','title'),/^Ce relevé ne contient aucune valeur pour « État WAPT »/);assert.doesNotMatch(await t.text('#machineViewRecap'),/tout le parc/);await t.end()
  },
 
  // Adresses, comptes et champs manquants : comptés à la main sur le même relevé.
@@ -102,5 +133,5 @@ const scenarios={
 (async()=>{
  const only=process.argv.slice(2),browser=await chromium.launch({executablePath:process.env.CHROME||undefined,headless:true});
  try{for(const [name,run] of Object.entries(scenarios))if(!only.length||only.includes(name))try{await run(browser)}catch(e){process.exitCode=1;console.error(name+' · '+e.stack)}}finally{await browser.close()}
- if(!process.exitCode)console.log('Recherche de Postes vérifiée · pastilles, critères, exemples comptés, filtre précédent, liste vide et ouverture sans cocher sur 2 844 postes fictifs.')
+ if(!process.exitCode)console.log('Recherche de Postes vérifiée · pastilles, critères, exemples comptés, filtre précédent, liste vide, champs jamais transmis et ouverture sans cocher sur 2 844 postes fictifs.')
 })().catch(e=>{console.error(e);process.exitCode=1});

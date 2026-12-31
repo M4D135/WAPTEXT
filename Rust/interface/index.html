@@ -1319,13 +1319,17 @@ function focusFree(view){
  const at=document.activeElement;
  return !document.querySelector('dialog[open]')&&(!at||at===document.body||at===delivered?.focus||!!view?.contains(at))
 }
+// Une page inerte lâche le bouton ou la ligne qui a lancé la demande. Si rien d’autre n’a pris la main depuis, il la retrouve.
+function regain(node){
+ if(node?.isConnected&&!node.disabled&&document.activeElement===document.body&&!document.querySelector('dialog[open]'))node.focus({preventScroll:true})
+}
 const heldFocus=new WeakMap();
 function holdViews(){
  const held=new Set([...reads.values()].map(filled).filter(Boolean));
  for(const n of all('[data-held]'))if(!held.has(n)){
   n.inert=false;n.removeAttribute('aria-busy');n.removeAttribute('data-held');
   const back=heldFocus.get(n);heldFocus.delete(n);
-  if(back?.isConnected&&!back.disabled&&$(page)?.contains(n)&&document.activeElement===document.body&&!document.querySelector('dialog[open]'))back.focus({preventScroll:true})
+  if($(page)?.contains(n))regain(back)
  }
  for(const n of held)if(!n.hasAttribute('data-held')){
   if(n.contains(document.activeElement))heldFocus.set(n,document.activeElement);
@@ -2839,9 +2843,10 @@ function updateList(data={}){
  converted=data.value?data:null;window.wxList?.changed(converted,data);
  $('result').value=data.value||'';
  // Le temps du calcul, l’ancien bilan reste affiché et grisé : un zéro laisserait croire à une liste vide.
- const wait=data.invalid===undefined&&!!val('raw');$('rejectCount').parentNode.toggleAttribute('data-wait',wait);
+ const wait=data.invalid===undefined&&!data.refused&&!!val('raw');$('rejectCount').parentNode.toggleAttribute('data-wait',wait);
  if(wait){hide('column',true);sync();return}
- for(const id of ['count','duplicates','invalid'])set(id,data[id]||0);
+ // Une liste que Rust refuse n’a pas de bilan. Un zéro dirait qu’elle ne contient rien.
+ for(const id of ['count','duplicates','invalid'])set(id,data.refused?'–':data[id]||0);
  set('postLabel',data.count===1?'poste':'postes');set('duplicateLabel',data.duplicates===1?'doublon':'doublons');set('rejectLabel',data.invalid===1?'rejet':'rejets');
  $('rejectCount').classList.toggle('rejected',Number(data.invalid)>0);
  hide('column',!data.column);set('column',data.column?'Colonne '+data.column:'');
@@ -2855,7 +2860,7 @@ function scheduleConvert(){
 function convertNow(){
  clearTimeout(convertTimer);
  if(locked()||!val('raw')||page!=='Postes'||$('Liste').hidden)return;
- send('Convert',{seq,text:$('raw').value,detect:check('detect'),dedupe:check('dedupe'),short:check('short'),upper:check('upper'),sort:check('sort')})
+ send('Convert',{seq,text:$('raw').value,detect:check('detect'),dedupe:check('dedupe'),short:check('short'),upper:check('upper'),sort:check('sort')},{seq})
 }
 function useList(mode){
  if(!converted?.count)return;
@@ -2971,7 +2976,7 @@ function receive(event){
  try{deliver(action,response,data,asked)}
  finally{
   delivering=null;
-  if(asked.lane)readsChanged();
+  if(asked.lane)readsChanged();else regain(asked.focus);
   if(asked.lane==='annuaire')studioView.settled(asked)
  }
 }
@@ -3011,7 +3016,8 @@ function deliver(action,response,data,asked){
    // La vue reprend la phrase de la barre du bas. Elle dit aussi ce qui est parti.
    if(action==='Restart')set('rebootStatus',said);
    if(['Names','FindName','FindOU','Move','Rename'].includes(action))window.wxPesto?.error(action,['Move','Rename'].includes(action)?said:reason);
-   if(action==='Convert')updateList();
+   // La saisie a changé pendant ce calcul : le refus parle de l’ancienne, la nouvelle reste à lire.
+   if(action==='Convert'){if(asked.context.seq!==seq){notice();convertNow();return}updateList({refused:reason})}
    notice(reason,asked.lane&&asked.stopping?'warn':'error');return
   }
   if(!['Init','ResetLaps'].includes(action))notice(data.message||'Opération terminée.','ok');
