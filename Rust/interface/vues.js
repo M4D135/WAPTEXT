@@ -204,7 +204,8 @@
   identified(action('LastIgnore','','close','link',()=>{offer.hidden=true;filters.query.focus()}),'LastIgnore','Ignorer')),'LastView');
  offer.hidden=true;offer.setAttribute('role','status');
  function propose(){
-  if(offered||!can('hostViews'))return;
+  // La carte du lancement propose déjà l’écran entier, cette vue comprise.
+  if(offered||!can('hostViews')||can('resume'))return;
   offered=true;
   const view=all().find(v=>v.key===last);
   if(!view||filters.text.trim()||screen.scope())return;

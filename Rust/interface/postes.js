@@ -213,7 +213,7 @@
  const clear=identified(action('Clear','Tout décocher','close','link',()=>modify(()=>selected.clear())),'','Tout décocher');
  const push=action('List','Reprendre la sélection','list','outline',()=>transfer('list'));
  $('allNames').after(push);
- const prepare=action('Windows','Préparer Windows','windows','',()=>transfer('prepare'));
+ const prepare=identified(action('Windows','Préparer Windows','windows','',()=>transfer('prepare')),'','Préparer Windows');
  prepare.dataset.view='Parc';prepare.dataset.command='fleet';
  const pesto=identified(action('Pesto','Renommage par lot','edit','outline',()=>window.show('Interventions')),'','Renommage par lot');
  const deploy=action('Deploy','Déployer','fleet','gradient',()=>window.show('deploiement'));
@@ -748,7 +748,7 @@
    window.show(destination);return true
   },
   // Ce que partagent les modules de cet écran : vues enregistrées, aperçu, favoris.
-  screen:Object.freeze({champs,filters,grid,desk,split,banner,results,tools,cells,shown,first,starred,secret,identity,above:n=>above.observe(n),
+  screen:Object.freeze({champs,filters,grid,desk,split,banner,results,tools,cells,shown,first,starred,secret,identity:window.wxUuid.key,above:n=>above.observe(n),
    // Les favoris ont changé : même liste, autre ordre.
    again(){grid.setView(filtered,{keep:true});filtered=grid.view},
    watch:fn=>watchers.push(fn),tell,rows:()=>rows,view:()=>filtered,scope:()=>scope,snapshot:()=>snapshot,issue:r=>identities?.reasons.get(r.host)||'',

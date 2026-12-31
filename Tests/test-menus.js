@@ -193,7 +193,7 @@ const vues=JSON.parse(read('vues.json')),arbre=JSON.parse(read('arbre-ad.json'))
    await clavier();await open(rang('Véga'));await pick('Voir les postes');assert.equal(await seen(),'5');
    // Le même site dans la répartition du tableau de bord et dans un tableau de Supervision.
    const duSite=['Voir dans Postes','Voir dans Sites et carte','Imprimer la fiche…','Copier le nom'];
-   await aller('Parc');await page.click('#pa-charts');
+   await aller('Parc');
    for(const part of [page.locator('#dashboard [data-widget=site] .pa-option',{hasText:'VA'}),page.locator('#Supervision .sv-entry',{hasText:/^VA/}).first()]){
     if(!await part.count()){await aller('Supervision');await page.waitForSelector('#sv-present')}
     assert.deepEqual(await open(part),['VA Site · 5 postes',duSite]);await close();

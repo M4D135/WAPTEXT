@@ -112,10 +112,10 @@ const watch=()=>{
   const boxes=await eval_(()=>document.querySelectorAll('dialog').length);assert.ok(boxes>8);
   for(let i=0;i<boxes;i++){
    await p.focus('#finder');const got=await eval_(i=>{
-    const d=document.querySelectorAll('dialog')[i],ready=d.childElementCount&&d.id!=='confirmDialog';
+    const d=document.querySelectorAll('dialog')[i],ready=d.childElementCount&&!['confirmDialog','wxPrint'].includes(d.id);
     d.showModal();const got=ready&&clavier.box(d);d.close();return got
    },i);
-   // Le filtre d’une colonne et la confirmation se remplissent à l’ouverture. Ils sont lus plus bas.
+   // Le filtre d’une colonne, la confirmation et l’aperçu avant impression se remplissent à l’ouverture. Ils sont lus plus bas.
    if(got){const {count,...rest}=got;total+=count;note('fenêtre '+i,rest)}
    await until(()=>document.activeElement.id==='finder')
   }
@@ -124,6 +124,10 @@ const watch=()=>{
   await p.locator('#Postes thead th button').nth(1).focus();await press('Shift+F10');
   {const {count,...got}=await eval_(()=>clavier.box(document.querySelector('dialog[open]')));total+=count;note('filtre de colonne',got);assert.deepEqual(faults,[])}
   await press('Escape');await until(()=>document.activeElement.closest('#Postes thead'));
+  // L’aperçu avant impression aussi, et il rend le curseur à son bouton.
+  await p.focus('#machinePrint');await press('Enter');await p.locator('#wxPrint').waitFor();
+  {const {count,...got}=await eval_(()=>clavier.box($('wxPrint')));total+=count;note('aperçu avant impression',got);assert.deepEqual(faults,[])}
+  await press('Escape');await until(()=>document.activeElement.id==='machinePrint');
   // Ouverte depuis un menu déjà refermé, elle le rend à la ligne.
   await p.locator('#Postes tr.cx-host').nth(2).focus();await press('Shift+F10');
   await p.locator('#wxMenu button').filter({hasText:'Débloquer'}).click();await p.locator('#wxRepair').waitFor();
