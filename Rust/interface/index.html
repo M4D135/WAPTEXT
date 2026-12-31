@@ -623,6 +623,10 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
 #Console .term-keys{display:flex;align-items:center;gap:6px;flex-wrap:wrap;color:var(--secondary);font-size:12px;padding:12px 15px}
 #Console .term-keys kbd{margin:0 0 0 6px}
 #Console .term-keys kbd:first-child{margin-left:0}
+#consoleKeepBox{display:flex;align-items:center;gap:7px;margin-left:auto}
+#consoleKeepBox input{width:15px;height:15px;margin:0;accent-color:var(--wx-1)}
+#consoleOffer{color:var(--secondary);font-size:12px;padding:8px 15px 0;overflow-wrap:anywhere}
+#consoleOffer:empty{display:none}
 #consoleCatalog{flex:1;overflow:auto;padding:6px;display:grid;align-content:start;scrollbar-width:thin}
 #consoleCatalog button{font:600 13px var(--term-face);justify-content:flex-start;min-height:32px;gap:9px;color:var(--ink);width:100%;padding:5px 9px}
 #consoleCatalog button span{overflow-wrap:anywhere;text-align:left}
@@ -756,7 +760,8 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
      <div class="term-head"><i data-i="terminal"></i><strong>WAPTEXT</strong><span class="tag ok">Lecture seule</span><button id="consoleClear" class="link" title="Effacer la console et son historique (Ctrl L)"><i data-i="trash"></i>Effacer</button></div>
      <div id="consoleOutput" role="log" tabindex="0" aria-label="Sortie de la console" aria-live="polite"></div>
      <div class="term-bar"><span class="term-prefix" aria-hidden="true">&gt;_</span><input id="consoleLine" aria-label="Commande WAPTEXT" aria-describedby="consoleHint" maxlength="8192" autocomplete="off" spellcheck="false" autocapitalize="off" placeholder="help hosts.find"><button class="gradient" id="consoleRun"><i data-i="play"></i>Exécuter</button></div>
-     <div class="term-keys"><kbd>Tab</kbd> Compléter <kbd>↑ ↓</kbd> Historique <kbd>Échap</kbd> Annuler <kbd>F12</kbd> Basculer</div>
+     <div id="consoleOffer" role="status"></div>
+     <div class="term-keys"><kbd>Tab</kbd> Compléter <kbd>↑ ↓</kbd> Historique <kbd>Échap</kbd> Annuler <kbd>F12</kbd> Basculer<label id="consoleKeepBox" hidden><input type="checkbox" id="consoleKeep"> Garder l’historique sur ce PC</label></div>
     </div>
     <div class="card term-card">
      <div class="term-head"><i data-i="logs"></i><strong>Aide par commande</strong><span class="tag blue" id="consoleCount"></span></div>
@@ -766,7 +771,7 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
     </div>
    </div>
    <details class="card"><summary id="recipeToggle"><b>16 recettes pour le parc</b> · Insérer une requête dans la console</summary><div id="recipeGrid"></div></details>
-   <div class="note" id="consoleHint">Utilisez les commandes WAPTEXT sans saisir de mot de passe. L’historique reste en mémoire pendant la session. Ctrl L l’efface.</div>
+   <div class="note" id="consoleHint">Utilisez les commandes WAPTEXT sans saisir de mot de passe. L’historique reste en mémoire pendant la session. Si vous le gardez sur ce PC, Windows le chiffre pour votre compte. Ctrl L l’efface.</div>
   </section>
   <section class="page" id="deploiement" hidden></section>
   <section class="page" id="wads" hidden></section>
@@ -2386,7 +2391,8 @@ const studioView=(()=>{
 
 const commandView=(()=>{
  const input=$('consoleLine'),screen=$('consoleOutput'),catalog=$('consoleCatalog');
- let back='Parc',commands=[],memory=[],cursor=0,draft='',completion=null,submitted=null,hasHelp=false;
+ const keep=$('consoleKeep'),offer=$('consoleOffer');
+ let back='Parc',commands=[],fields=[],memory=[],cursor=0,draft='',completion=null,submitted=null,hasHelp=false,restored=false;
  const focus=()=>{if(page==='Console'&&!locked()&&!document.querySelector('dialog[open]'))input.focus()};
  const sensitive=s=>/(?:password|passphrase|passwd|passwort|passcode|secret\b|mot[\s_-]*de[\s_-]*passe|credential|bearer|authorization|cookie|token|private[\s_-]*key|api[\s_-]*key|(?:^|[\s"'.(=_-])(?:pwd|mdp|pass|otp|totp)(?:\W|$)|:[^\s]{1,256}@)/iu.test(s);
  function write(text,kind=''){
@@ -2396,13 +2402,34 @@ const commandView=(()=>{
   screen.scrollTop=screen.scrollHeight
  }
  function edit(text){
-  input.value=text;completion=null;
+  input.value=text;completion=null;offer.textContent='';
   input.setSelectionRange(text.length,text.length)
  }
  function clear(){
   memory=[];cursor=0;draft='';screen.replaceChildren();edit('')
  }
+ // Sans session, aucun compte à qui rattacher un historique. La case attend la lecture de son choix.
+ function history(op){
+  return send('ConsoleHistory',{op},{quiet:true,direct:true,reply(r){
+   queueMicrotask(focus);
+   // Un effacement ou une relecture en échec laisse un fichier en place : la case le dit.
+   const on=r.ok?r.data?.on===true:op!=='on';
+   keep.checked=on;hide('consoleKeepBox',false);
+   if(!r.ok){
+    write(str(r.error)+(op==='read'?' Décochez « Garder l’historique sur ce PC » pour effacer ce fichier.':''),'term-error');
+    return
+   }
+   if(op==='read'&&on){memory=[...arr(r.data.lines).map(str),...memory].slice(-80);cursor=memory.length}
+  }})
+ }
+ function restore(){
+  if(restored||!owner||window.wxFeatures?.can('consoleHistory')===false)return;
+  restored=history('read')!==false
+ }
+ function wipe(){clear();if(keep.checked)history('clear')}
+ keep.onchange=()=>{if(history(keep.checked?'on':'off')===false)keep.checked=!keep.checked};
  function reset(){
+  restored=false;keep.checked=false;hide('consoleKeepBox',true);
   clear();$('consoleSearch').value='';submitted=null;hasHelp=false;back='Parc';commands=[];catalog.replaceChildren();
   set('consoleCount','');set('consoleSummary','');set('consoleUsage','');set('consoleSample','');hide('consoleDetails',true)
  }
@@ -2421,7 +2448,7 @@ const commandView=(()=>{
    edit('');draft='';cursor=memory.length;write('Saisie écartée. N’indiquez aucun secret dans la console.','term-error');focus();return
   }
   submitted={line,auto};
-  if(send('Console',{line})){edit('');draft='';cursor=memory.length}
+  if(send('Console',auto?{line,auto}:{line})){edit('');draft='';cursor=memory.length}
   else submitted=null
  }
  function details(item){
@@ -2479,8 +2506,8 @@ const commandView=(()=>{
    write(!error||sensitive(error)?'Commande refusée. Consultez l’aide.':error,'term-error');
    notice('Commande refusée.','warn');focus();return
   }
-  const {commands:list,outputs,revision}=response.data||{};
-  render(list);hasHelp=commands.length>0;
+  const {commands:list,outputs,revision,history:unkept}=response.data||{};
+  render(list);hasHelp=commands.length>0;fields=arr(response.data?.fields);
   if(!auto){
    if(memory.at(-1)!==line)memory.push(line);
    if(memory.length>80)memory.shift();
@@ -2491,15 +2518,17 @@ const commandView=(()=>{
   let destination=null;
   for(const out of arr(outputs)){
    if(!out)continue;
-   if(out.kind==='clear')clear();
+   if(out.kind==='clear')wipe();
    else if(['open','filter','report'].includes(out.kind))destination=out;
    write(out.text)
   }
+  if(unkept)write(str(unkept),'term-error');
   notice();
   if(destination&&!navigate(destination,revision)){
    write('Vue indisponible ou inventaire modifié. Actualisez le parc avant de réessayer.','term-error');
    notice('Transfert impossible.','warn')
   }
+  if(auto&&page==='Console')restore();
   focus()
  }
  function enter(previous){
@@ -2507,26 +2536,89 @@ const commandView=(()=>{
   if(previous&&previous!==page)back=previous;
   queueMicrotask(()=>{
    if(page!=='Console'||locked())return;
-   if(!hasHelp)run('help',true);else focus()
+   if(!hasHelp)run('help',true);else{restore();focus()}
   })
+ }
+// Dernière instruction de la saisie : sa commande, ses arguments déjà fermés et le mot en cours.
+ function phrase(text){
+  let i=0,s={name:'',call:false,args:[],at:-1,quote:''};
+  const word=/[^\s,;()"']+/y;
+  while(i<text.length){
+   const c=text[i];
+   if(c===';'){s={name:'',call:false,args:[],at:-1,quote:''};i++;continue}
+   if(/[\s,)]/.test(c)){i++;continue}
+   if(c==='('){s.call=true;i++;continue}
+   if(c==='"'||c==="'"){
+    let value='',j=i+1;
+    while(j<text.length&&text[j]!==c){if(text[j]==='\\')j++;value+=text[j++]??''}
+    if(j>=text.length)return {...s,at:i,quote:c,part:value};
+    s.args.push(value);i=j+1;continue
+   }
+   word.lastIndex=i;const [value]=word.exec(text),end=i+value.length;
+   if(!s.name){
+    if(end===text.length)return null;
+    s.name=value.toLowerCase()
+   }else if(end===text.length)return {...s,at:i,part:value};
+   else s.args.push(value);
+   i=end
+  }
+  return s.name&&/[\s,(]$/.test(text)?{...s,at:text.length,part:''}:null
+ }
+ // Rang des champs, des motifs et des choix fermés, lu dans la syntaxe affichée par l’aide.
+ function expected(usage,args){
+  const words=usage.replace(/^\S+\s*/,'').split(' | ').at(-1).split(/\s+/),n=args.length;
+  const start=words.findIndex((w,i)=>w==='[champ'||w==='champ'&&/^motif/.test(words[i+1]||''));
+  if(start>=0&&n>=start)return (n-start)%2?{value:args[n-1]}:{fields:true};
+  const w=(words[n]||'').replace(/^\[|\]$/g,'');
+  if(w==='champ')return {fields:true};
+  if(w==='commande')return {list:commands.map(c=>c.name)};
+  if(w==='écran')return {list:Object.keys(pages)};
+  return {list:/^\w+(\|\w+)+$/.test(w)?w.split('|'):[]}
+ }
+ // Valeurs du relevé affiché, les plus fréquentes d’abord. Ni nom, ni adresse, ni personne.
+ function frequent(name){
+  const field=fields.find(f=>f.name===str(name).toLowerCase());
+  if(!field?.values)return arr(field?.choices);
+  const counts=new Map();
+  for(const h of arr(window.wxSource?.current?.()?.hosts)){
+   const v=str(h[field.key]).trim();
+   if(v&&v.length<=128)counts.set(v,(counts.get(v)||0)+1)
+  }
+  return [...counts].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0],'fr')).slice(0,40).map(([v])=>v)
+ }
+ function offers(text){
+  const last=text.match(/^((?:.*;\s*)?)([a-z][a-z0-9._-]*)$/i);
+  if(last){
+   const names=commands.map(c=>c.name).filter(s=>s.startsWith(last[2].toLowerCase()));
+   return {title:'Commandes',labels:names,texts:names.map(n=>last[1]+n)}
+  }
+  const s=phrase(text),item=s&&commands.find(c=>c.name===s.name);
+  if(!item)return null;
+  const want=expected(str(item.usage),s.args),fold=v=>v.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+  const list=want.fields?fields.map(f=>f.name):want.value!==undefined?frequent(want.value):want.list;
+  const labels=list.filter(v=>fold(v).startsWith(fold(s.part))),head=text.slice(0,s.at);
+  const written=v=>{
+   const q=s.quote||(s.call||!/^[\p{L}\p{N}_.\-@*?]+$/u.test(v)?'"':'');
+   return head+(q?q+v.replace(/[\\"']/g,c=>c==='\\'||c===q?'\\'+c:c)+q:v)
+  };
+  return {title:want.fields?'Champs':want.value!==undefined?'Valeurs de '+want.value:'Choix',labels,texts:labels.map(written)}
  }
  function complete(){
   if(input.selectionEnd!==input.value.length||input.selectionStart!==input.selectionEnd)return false;
   if(!completion||completion.value!==input.value){
-   const match=input.value.match(/^((?:.*;\s*)?(?:help\s+)?)([a-z][a-z0-9._-]*)$/i);
-   if(!match)return false;
-   const names=commands.map(c=>c.name).filter(s=>s.startsWith(match[2].toLowerCase()));
-   if(!names.length||names.length===1&&names[0]===match[2])return false;
-   completion={prefix:match[1],names,index:0}
+   const found=offers(input.value);
+   if(!found?.texts.length||found.texts.length===1&&found.texts[0]===input.value)return false;
+   completion={...found,index:0}
   }
-  const c=completion,name=c.names[c.index++%c.names.length];
-  input.value=c.value=c.prefix+name;
-  details(commands.find(item=>item.name===name));return true
+  const c=completion,i=c.index++%c.texts.length,rest=c.labels.slice(i+1,i+6);
+  input.value=c.value=c.texts[i];
+  offer.textContent=c.title+' · '+c.labels[i]+(rest.length?' · puis '+rest.join(', '):'')+(c.labels.length>1?' ('+(i+1)+' sur '+c.labels.length+')':'');
+  details(commands.find(item=>item.name===c.labels[i]));return true
  }
  $('consoleRun').onclick=()=>run(input.value);
- $('consoleClear').onclick=()=>{clear();focus()};
+ $('consoleClear').onclick=()=>{wipe();focus()};
  $('consoleExample').onclick=()=>{edit($('consoleSample').textContent);focus()};
- input.oninput=()=>{completion=null;cursor=memory.length;draft=''};
+ input.oninput=()=>{completion=null;offer.textContent='';cursor=memory.length;draft=''};
  input.onkeydown=e=>{
   if(e.isComposing||locked())return;
   if(e.key==='Tab'&&!e.shiftKey){if(complete())e.preventDefault();return}
@@ -2544,7 +2636,7 @@ const commandView=(()=>{
    e.preventDefault();if(!e.repeat&&!locked())show(page==='Console'?back:'Console');return
   }
   if(page!=='Console'||locked()||!$('Console').contains(e.target))return;
-  if(e.ctrlKey&&e.key.toLowerCase()==='l'){e.preventDefault();clear();focus()}
+  if(e.ctrlKey&&e.key.toLowerCase()==='l'){e.preventDefault();wipe();focus()}
   if(e.key==='Escape'){
    e.preventDefault();
    if(input.value){edit('');cursor=memory.length;draft='';focus()}else show(back)

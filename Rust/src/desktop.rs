@@ -8,7 +8,7 @@ const CSV_KEYS: [&str; 8] = [
     "name", "status", "os", "boot", "space", "service", "user", "detail",
 ];
 // Une cellule qui commence comme une formule reste du texte dans un tableur.
-fn quote(s: &str) -> String {
+pub(crate) fn quote(s: &str) -> String {
     let prefix = if s
         .trim_start_matches(|c: char| c.is_whitespace() || c == '\u{feff}')
         .starts_with(['=', '+', '-', '@'])

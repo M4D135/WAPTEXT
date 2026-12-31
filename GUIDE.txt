@@ -131,15 +131,25 @@ Dans Inventaire, l’outil affiche en priorité le relevé WAPT. « Inventaire W
 
 CONSOLE ET BANC HORS LIGNE
 
-F12 ouvre la console intégrée. Tab complète la commande. Utilisez help, commands ou help waves.plan. Les seize recettes s’insèrent avant exécution. La CLI exécute les lectures et simulations. Les commandes open, report, hosts.filter et clear nécessitent l’interface. L’historique de saisie est limité à la session. N’y indiquez jamais de secret.
+F12 ouvre la console intégrée. Tab complète la commande, puis un champ, puis une valeur du relevé. Utilisez help, commands ou help waves.plan. Les seize recettes s’insèrent avant exécution. La CLI exécute les lectures et simulations. Les commandes open, report, hosts.filter et clear nécessitent l’interface. L’historique de saisie est limité à la session, sauf si vous cochez « Garder l’historique sur ce PC ». N’y indiquez jamais de secret.
+
+Quelques questions utiles sur le parc chargé.
+
+• hosts.silent 30 liste les postes sans contact depuis plus de 30 jours.
+• hosts.duplicates trouve les fiches qui partagent un UUID, un nom ou un DNS.
+• hosts.compare PC-01 PC-02 donne les champs qui diffèrent.
+• fields.empty compte les valeurs vides de chaque champ.
+• sites.errors compte par site les postes dont un paquet est en erreur.
+• campaign.plan simule les vagues d’une campagne, sans envoi.
 
 Pour essayer la CLI, ouvrez cmd.exe à la racine du dossier extrait, à côté de waptext-cli.exe. Exécutez les lignes suivantes une par une.
 
 waptext-cli.exe --bench
 waptext-cli.exe --demo --json waves.plan 5 50 sites
 waptext-cli.exe --demo --stdin < Banc\Recettes\02-erreurs-joignables.wx
+waptext-cli.exe --demo --csv hosts.silent 30
 
-Les trois commandes utilisent des données fictives. Pour travailler sur le parc autorisé, --sso utilise le profil HTTPS et l’identité Windows de lecture. En mode --json, le résultat distingue ok, data et error. Le mode --bench est autonome. Il mesure le traitement en mémoire de 2 844 postes simulés. Il ne mesure pas le serveur, le réseau ou le rendu.
+Les quatre commandes utilisent des données fictives. Pour travailler sur le parc autorisé, --sso utilise le profil HTTPS et l’identité Windows de lecture. Avant un script, --check contrôle le client, le certificat et le serveur. En mode --json, le résultat distingue ok, data et error. En mode --csv, il tient dans un tableau. Le code de sortie vaut 0 en cas de réussite, 2 pour une option incorrecte, 3 pour un refus du serveur et 4 pour une commande refusée. Voir docs/LIGNE-DE-COMMANDE.md. Le mode --bench est autonome. Il mesure le traitement en mémoire de 2 844 postes simulés. Il ne mesure pas le serveur, le réseau ou le rendu.
 
 IMPORTS ET RÉGLAGES
 

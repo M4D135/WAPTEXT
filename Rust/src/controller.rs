@@ -158,6 +158,7 @@ pub struct Controller<'a> {
     session: admin::Session,
     simulation: crate::repair::Simulation,
     studio: crate::studio::Studio,
+    console: crate::commands::memoire::Memoire,
     fleet: Vec<Value>,
     pending: Option<Pending>,
     started: bool,
@@ -178,6 +179,7 @@ impl<'a> Controller<'a> {
             session: Default::default(),
             simulation: Default::default(),
             studio: Default::default(),
+            console: Default::default(),
             fleet: vec![],
             pending: None,
             started: false,
@@ -775,14 +777,25 @@ impl<'a> Controller<'a> {
                 } else {
                     Some(self.session.identity()?)
                 };
-                crate::commands::run_with(
+                let mut data = crate::commands::run_with(
                     string(&v["line"]),
                     &self.session.hosts,
                     self.session.revision,
                     owner.as_ref(),
                     false,
                     &|id| self.off(id),
-                )
+                )?;
+                // L’aide ouverte par un clic n’est pas une saisie du technicien.
+                if let Some(owner) = owner.filter(|_| v["auto"] != true && !self.off("consoleHistory")) {
+                    if let Err(e) = self.console.add(string(&v["line"]), &owner) {
+                        data["history"] = json!(format!("Historique non gardé. {e}"));
+                    }
+                }
+                Ok(data)
+            }
+            "ConsoleHistory" => {
+                let owner = self.session.identity()?;
+                self.console.run(string(&v["op"]), &owner)
             }
             "Studio" => {
                 if matches!(string(&v["module"]), "Reglages" | "Pack") {

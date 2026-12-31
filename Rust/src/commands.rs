@@ -1,6 +1,10 @@
 //! Registre commun à la WebView et au client de ligne de commande.
 //! Pas d'invocation générique, de chemin de fichier ni de requête libre.
 //! Les effets d'interface ne sont transmis qu'après réussite du programme entier.
+#[cfg(any(windows, test))]
+pub(crate) mod memoire;
+mod parc;
+pub(crate) mod sortie;
 use crate::{command_lang, string, TOOLS};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
@@ -26,6 +30,18 @@ const FIELDS: &[(&str, &str)] = &[
     ("contact", "contact"),
     ("inventory", "inventory"),
 ];
+/// Champs propres à un poste ou à un instant : aucune valeur fréquente à proposer.
+const SINGULAR: [&str; 5] = ["name", "fqdn", "uuid", "contact", "inventory"];
+/// Fiches détaillées dans une réponse, sauf demande contraire en ligne de commande.
+pub(crate) const PREVIEW: usize = 50;
+/// Relevé lu par une saisie et longueur des listes rendues.
+pub(crate) struct Lecture<'a> {
+    pub hosts: &'a [Value],
+    pub revision: u64,
+    pub owner: Option<&'a Value>,
+    pub cli: bool,
+    pub rows: usize,
+}
 struct Spec {
     name: &'static str,
     usage: &'static str,
@@ -56,7 +72,9 @@ op!("commands","commands [mot]","Recherche une commande par nom ou description."
 op!("version","version","Affiche la version et le contexte d’exécution.","version()",0,0,true,false),
 op!("pages","pages","Liste les identifiants des écrans ouvrables dans la console graphique.","pages()",0,0,true,false),
 op!("open","open écran","Ouvre un écran sans valider d’opération. Utilisez pages pour les noms.",r#"let page = "Postes"; open(page);"#,1,1,false,false),
+op!("config","config","Contrôle le fichier maître et compte les sites, sans afficher leur contenu.","config()",0,0,true,false),
 op!("waves.plan","waves.plan pilote taille sites|group|order [champ motif …]","Simule les vagues sur les joignables. Modes sites équilibrés, group séparés ou order dans l’ordre du relevé. Aucun envoi ni changement de sélection.",r#"waves.plan(5,50,"sites","status","ERROR");"#,3,11,true,true),
+op!("campaign.plan","campaign.plan paquets pilote taille sites|group|order [champ motif …]","Simule une campagne de 1 à 12 paquets sur les postes joignables. Les paquets ne sont comparés ni au catalogue ni aux postes. Aucun envoi.",r#"campaign.plan("demo-outil demo-lecteur",5,50,"sites","site","VA");"#,4,12,true,true),
 op!("whoami","whoami","Affiche l’identité de lecture WAPT de cette session.","whoami()",0,0,true,false),
 op!("clear","clear","Efface les résultats de la console graphique.","clear()",0,0,false,false),
 op!("fields","fields","Liste les champs utilisables pour rechercher, filtrer et regrouper.","fields()",0,0,true,false),
@@ -65,7 +83,13 @@ op!("hosts.count","hosts.count [champ motif …]","Compte les fiches du parc. Le
 op!("hosts.find","hosts.find motif | champ motif …","Cherche un nom ou des champs. * remplace plusieurs caractères, ? un seul. Affiche les 50 premières fiches et le total.",r#"hosts.find("name","P*");"#,1,8,true,true),
 op!("hosts.show","hosts.show nom_ou_uuid","Consulte la fiche synthétique d’un nom, DNS ou UUID exact et unique.","hosts.show P990001VA101001",1,1,true,true),
 op!("hosts.stats","hosts.stats champ [champ motif …]","Répartition sur toutes les fiches filtrées, jusqu’à 100 groupes détaillés.","hosts.stats status",1,9,true,true),
+op!("hosts.compare","hosts.compare nom_ou_uuid nom_ou_uuid","Compare deux fiches champ par champ.","hosts.compare P990001VA101001 P990001AM102002",2,2,true,true),
+op!("hosts.duplicates","hosts.duplicates [uuid|name|fqdn]","Trouve les fiches qui partagent un UUID, un nom ou un DNS.","hosts.duplicates uuid",0,1,true,true),
+op!("hosts.empty","hosts.empty champ [champ motif …]","Liste les fiches où un champ est vide.","hosts.empty contact site VA",1,9,true,true),
+op!("hosts.silent","hosts.silent jours [champ motif …]","Liste les postes sans contact depuis plus de N jours, les plus anciens d’abord.","hosts.silent 30",1,9,true,true),
+op!("fields.empty","fields.empty [champ motif …]","Compte les valeurs vides de chaque champ. Un champ absent de tout le relevé est inconnu.","fields.empty()",0,8,true,true),
 op!("hosts.filter","hosts.filter champ motif …","Ouvre les fiches correspondantes dans Postes, toutes pages confondues, sans les cocher.",r#"let s = "VA"; hosts.filter("site",s);"#,2,8,false,true),
+op!("sites.errors","sites.errors [champ motif …]","Compte par site les postes dont un paquet est en erreur ou à mettre à jour.","sites.errors()",0,8,true,true),
 op!("sites.list","sites.list [champ motif …]","Compte les fiches par site métier, même en présence du site AD par défaut.","sites.list()",0,8,true,true),
 op!("report","report numéro","Prépare un rapport existant dans Requêtes WAPT. L’exécution reste manuelle.","report(24);",1,1,false,false),
 op!("list.convert","list.convert texte","Convertit une liste de noms en filtre WAPT et dédoublonne sans contacter le serveur.",r#"list.convert("PC-01 PC-02 PC-01");"#,1,1,true,false),
@@ -94,6 +118,9 @@ fn help(s: &Spec) -> String {
             ""
         }
     )
+}
+fn listed(s: &Spec) -> Value {
+    json!({"command":s.name,"usage":s.usage,"summary":s.summary,"example":s.example})
 }
 fn clean(s: &str) -> String {
     s.chars()
@@ -159,23 +186,15 @@ fn matched(hosts: &[Value], args: &[String]) -> Result<Vec<usize>, String> {
 fn host_op(
     name: &str,
     args: &[String],
-    hosts: &[Value],
+    l: &Lecture,
     out: &mut Value,
 ) -> Result<String, String> {
+    let hosts = l.hosts;
+    if let Some(done) = parc::run(name, args, l, out) {
+        return done;
+    }
     if name == "hosts.show" {
-        let id = args[0].trim();
-        if id.is_empty() {
-            return Err("Nom ou UUID requis.".into());
-        }
-        let mut matches = hosts.iter().filter(|h| {
-            ["name", "fqdn", "uuid"]
-                .iter()
-                .any(|k| string(&h[k]).eq_ignore_ascii_case(id))
-        });
-        let h = matches.next().ok_or("Fiche absente de cet inventaire.")?;
-        if matches.next().is_some() {
-            return Err("Plusieurs fiches correspondent. Utilisez un UUID unique.".into());
-        }
+        let h = parc::one(hosts, &args[0])?;
         let mut data = json!({});
         let mut lines = vec![];
         for (label, k) in FIELDS {
@@ -208,6 +227,7 @@ fn host_op(
     let ids = matched(hosts, filters)?;
     let count = ids.len();
     out["count"] = json!(count);
+    out["total"] = json!(hosts.len());
     let mut s = format!("{count} / {} fiches", hosts.len());
     if name == "selection.audit" {
         let states = crate::selection::classify(hosts);
@@ -230,17 +250,18 @@ fn host_op(
         }
         let mut ordered: Vec<_> = groups.into_iter().collect();
         ordered.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+        let shown = l.rows.max(100);
         out["totalGroups"] = json!(ordered.len());
         out["groups"] = json!(ordered
             .iter()
-            .take(100)
+            .take(shown)
             .map(|(k, n)| json!({"value":k,"count":n}))
             .collect::<Vec<_>>());
-        for (k, n) in ordered.iter().take(100) {
+        for (k, n) in ordered.iter().take(shown) {
             s += &format!("\n{n:>6}   {k}")
         }
-        if ordered.len() > 100 {
-            s += &format!("\n100 groupes affichés sur {}.", ordered.len())
+        if ordered.len() > shown {
+            s += &format!("\n{shown} groupes affichés sur {}.", ordered.len())
         }
     } else if name == "hosts.filter" {
         if count == 0 {
@@ -250,49 +271,57 @@ fn host_op(
         out["indices"] = json!(ids);
     } else if name == "hosts.find" {
         let mut rows = vec![];
-        for i in ids.iter().take(50) {
-            let h = &hosts[*i];
-            let n = prop(h, "name");
-            let st = prop(h, "status");
-            let site = prop(h, "businessSite");
+        for i in ids.iter().take(l.rows) {
+            let row = parc::row(&hosts[*i]);
+            let [n, st, site] = ["name", "status", "site"].map(|k| string(&row[k]));
             s += &format!("\n{n:<16} {st:<12} {site}");
-            rows.push(json!({"name":n,"status":st,"site":site,"uuid":prop(h,"uuid")}));
+            rows.push(row);
         }
-        if count > 50 {
-            s += "\nAperçu de 50 fiches. Affinez ou utilisez hosts.filter dans l’interface."
-        }
+        s += &parc::cut(count, l);
         out["rows"] = json!(rows);
     }
     Ok(s)
 }
-fn preview_waves(
-    args: &[String],
-    hosts: &[Value],
-    revision: u64,
-    out: &mut Value,
-) -> Result<String, String> {
+/// Vagues seules, ou vagues et paquets d’une campagne. Le plan est celui de l’écran Lots.
+fn preview(names: &[String], args: &[String], l: &Lecture, out: &mut Value) -> Result<String, String> {
     let n = |s: &str| s.parse::<u32>().map_err(|_| "Taille de lot incorrecte.");
-    let ids = matched(hosts, &args[3..])?;
+    let ids = matched(l.hosts, &args[3..])?;
+    if !names.is_empty() {
+        crate::deploy::pairs(ids.len(), names.len())?;
+    }
     let plan = crate::waves::prepare(
-        &json!({"revision":revision,"indices":ids,"mode":args[2],"pilot":n(&args[0])?,"size":n(&args[1])?,"online":true}),
-        hosts,
-        revision,
+        &json!({"revision":l.revision,"indices":ids,"mode":args[2],"pilot":n(&args[0])?,"size":n(&args[1])?,"online":true}),
+        l.hosts,
+        l.revision,
     )?;
     let mut summary = vec![];
     let count = |v: &Value| v.as_array().map_or(0, Vec::len);
     let (excluded, offline) = (count(&plan["excluded"]), count(&plan["offline"]));
     let waves = plan["waves"].as_array().ok_or("Plan indisponible.")?;
-    let mut s=format!("Simulation · {} vagues · {} retenus sur {} · {offline} hors ligne ou inconnus · {excluded} identités à vérifier",waves.len(),ids.len()-excluded-offline,ids.len());
+    let kept = ids.len() - excluded - offline;
+    let mut s = String::from("Simulation, aucun envoi");
+    if !names.is_empty() {
+        s += &format!(" · {} paquets · {} actions", names.len(), kept * names.len());
+        out["packages"] = json!(names);
+        out["actions"] = json!(kept * names.len());
+    }
+    s += &format!(" · {} vagues · {kept} retenus sur {} · {offline} hors ligne ou inconnus · {excluded} identités à vérifier",waves.len(),ids.len());
     for (i, w) in waves.iter().enumerate() {
         let title = string(&w["title"]);
         let size = count(&w["indices"]);
-        summary.push(json!({"title":title,"size":size,"sites":w["sites"]}));
+        let mut row = json!({"title":title,"size":size,"sites":w["sites"]});
+        let mut line = format!("\n{title}    {size} postes · {} sites", w["sites"]);
+        if !names.is_empty() {
+            row["actions"] = json!(size * names.len());
+            line += &format!(" · {} actions", size * names.len());
+        }
+        summary.push(row);
         if i < 30 {
-            s += &format!("\n{title}    {size} postes · {} sites", w["sites"]);
+            s += &line;
         }
     }
     if waves.len() > 30 {
-        s += "\nAperçu des 30 premières vagues. Détail en JSON.";
+        s += "\nAperçu des 30 premières vagues. Détail en JSON ou en CSV.";
     }
     out["waves"] = json!(summary);
     out["offline"] = json!(offline);
@@ -300,7 +329,47 @@ fn preview_waves(
     out["count"] = json!(ids.len());
     Ok(s)
 }
-pub fn run(
+/// Fichier maître et sites. Des nombres, jamais un nom de site ni une adresse.
+pub(crate) fn config() -> Result<Value, String> {
+    use crate::{master, studio::locations};
+    if master::refused() {
+        return Err(master::summary());
+    }
+    let sites = master::sites();
+    let rows = sites
+        .as_ref()
+        .and_then(|v| v["places"].as_array())
+        .map(Vec::as_slice)
+        .unwrap_or_default();
+    let preprod = rows.iter().filter(|v| locations::is_preprod(v)).count();
+    let unlocated = rows
+        .iter()
+        .filter(|v| !locations::is_preprod(v) && (v["lat"].is_null() || v["lon"].is_null()))
+        .count();
+    let widgets = master::widget_source()
+        .as_ref()
+        .and_then(|v| v["widgets"].as_array())
+        .map_or(0, Vec::len);
+    let text = format!(
+        "{} · Sites ({}) · Préproduction ({preprod}) · Sans coordonnées ({unlocated}) · Widgets ({widgets})",
+        master::summary(),
+        rows.len()
+    );
+    let facts = json!({"portable":master::portable_active(),"sites":rows.len(),"preprod":preprod,"unlocated":unlocated,"widgets":widgets});
+    Ok(json!({"name":"config","kind":"text","facts":facts,"text":text}))
+}
+/// Champs que la page peut compléter. Une valeur propre à un poste ou à une personne n’est jamais proposée.
+fn fields() -> Value {
+    FIELDS
+        .iter()
+        .map(|(name, key)| match *name {
+            "online" => json!({"name":name,"choices":["Joignable","Hors ligne"]}),
+            _ => json!({"name":name,"key":key,"values":!SINGULAR.contains(name)}),
+        })
+        .collect()
+}
+#[cfg(test)]
+fn run(
     line: &str,
     hosts: &[Value],
     revision: u64,
@@ -317,6 +386,14 @@ pub fn run_with(
     cli: bool,
     off: &dyn Fn(&str) -> bool,
 ) -> Result<Value, String> {
+    read(line, &Lecture { hosts, revision, owner, cli, rows: PREVIEW }, off)
+}
+pub(crate) fn read(
+    line: &str,
+    l: &Lecture,
+    off: &dyn Fn(&str) -> bool,
+) -> Result<Value, String> {
+    let Lecture { revision, owner, cli, .. } = *l;
     let calls = command_lang::parse(line)?;
     let mut outputs = Vec::new();
     let mut bytes = 0;
@@ -337,6 +414,7 @@ pub fn run_with(
         // Mêmes interrupteurs que les pages et boutons remplacés par ces commandes.
         let switches: &[&str] = match spec.name {
             "waves.plan" => &["waves", "Lots"],
+            "campaign.plan" => &["campaign", "waves", "Lots"],
             "list.convert" => &["names"],
             _ => &[],
         };
@@ -364,29 +442,35 @@ pub fn run_with(
         let mut o = json!({"name":spec.name,"kind":"text"});
         let text=match spec.name{
  "help" if arg.is_empty()=>format!("WAPTEXT · {} commandes\nhelp nom    ·    commands mot    ·    fields\nSyntaxe classique ou appels avec parenthèses.\nlet site = \"VA\"; hosts.stats(\"status\", \"site\", site);\nLes motifs acceptent * et ? sans distinction de casse.\nAucun mot de passe dans la console.",SPECS.len()),
- "help"=>help(SPECS.iter().find(|s|s.name.eq_ignore_ascii_case(arg)).ok_or("Aide inconnue. Utilisez commands.")?),
- "commands"=>{let needle=arg.to_lowercase(); SPECS.iter().filter(|s|s.name.contains(&needle)||s.summary.to_lowercase().contains(&needle)).map(|s|format!("{:<15} {}{}",s.name,s.summary,if s.cli{""}else{" [GUI]"})).collect::<Vec<_>>().join("\n")},
+ "help"=>{let s=SPECS.iter().find(|s|s.name.eq_ignore_ascii_case(arg)).ok_or("Aide inconnue. Utilisez commands.")?;o["rows"]=json!([listed(s)]);help(s)},
+ "commands"=>{let needle=arg.to_lowercase();let found:Vec<_>=SPECS.iter().filter(|s|s.name.contains(&needle)||s.summary.to_lowercase().contains(&needle)).collect();o["rows"]=found.iter().map(|s|listed(s)).collect();found.iter().map(|s|format!("{:<15} {}{}",s.name,s.summary,if s.cli{""}else{" [GUI]"})).collect::<Vec<_>>().join("\n")},
  "version"=>format!("WAPTEXT {} · Rust · {}",env!("CARGO_PKG_VERSION"),if cli{"CLI"}else{"WebView2"}),
- "pages"=>TOOLS.join(" · "),
- "fields"=>format!("Paires champ + motif, cumulées avec ET. Utilisez * pour plusieurs caractères, ? pour un. Entre guillemets, une chaîne vide recherche les valeurs manquantes.\n{}",FIELDS.iter().map(|p|p.0).collect::<Vec<_>>().join(" · ")),
+ "pages"=>{o["rows"]=TOOLS.iter().map(|p|json!({"page":p})).collect();TOOLS.join(" · ")},
+ "fields"=>{o["rows"]=FIELDS.iter().map(|p|json!({"field":p.0})).collect();format!("Paires champ + motif, cumulées avec ET. Utilisez * pour plusieurs caractères, ? pour un. Entre guillemets, une chaîne vide recherche les valeurs manquantes.\n{}",FIELDS.iter().map(|p|p.0).collect::<Vec<_>>().join(" · "))},
  "clear"=>{o["kind"]=json!("clear");String::new()},
  "whoami"=>owner.map(|x|format!("WAPT · {}",clean(string(&x["user"])))).unwrap_or_else(||"Aucune session WAPT.".into()),
  "open"=>{let page=TOOLS.iter().find(|x|x.eq_ignore_ascii_case(arg)).ok_or("Écran inconnu. Utilisez pages.")?;o["kind"]=json!("open");o["page"]=json!(page);format!("Ouvrir {page}")},
  "report"=>{if arg.is_empty()||arg.len()>9||arg.starts_with('0')||!arg.bytes().all(|c|c.is_ascii_digit()){return Err("Numéro de rapport attendu, de 1 à 999999999.".into())}o["kind"]=json!("report");o["arg"]=json!(arg);format!("Rapport {arg} à vérifier avant exécution.")},
- "list.convert"=>{let data=crate::liste::convert(&json!({"text":arg.replace(' ',"\n"),"dedupe":true,"detect":true}))?;let s=format!("{}\n{} noms · {} doublons · {} rejets", string(&data["value"]),data["count"],data["duplicates"],data["invalid"]);o["list"]=data;s},
- "waves.plan"=>preview_waves(args,hosts,revision,&mut o)?,
- _ if spec.data=>host_op(spec.name,args,hosts,&mut o)?,
+ "list.convert"=>{let data=crate::liste::convert(&json!({"text":arg.replace(' ',"\n"),"dedupe":true,"detect":true}))?;let s=format!("{}\n{} noms · {} doublons · {} rejets", string(&data["value"]),data["count"],data["duplicates"],data["invalid"]);o["rows"]=string(&data["value"]).split('|').filter(|n|!n.is_empty()).map(|n|json!({"name":n})).collect();o["list"]=data;s},
+ "config"=>{o=config()?;string(&o["text"]).to_owned()},
+ "waves.plan"=>preview(&[],args,l,&mut o)?,
+ "campaign.plan"=>{
+  let names:Vec<_>=arg.split([' ',',']).filter(|s|!s.is_empty()).collect();
+  preview(&crate::deploy::basket(&names)?,&args[1..],l,&mut o)?
+ },
+ _ if spec.data=>host_op(spec.name,args,l,&mut o)?,
  _=>return Err("Commande non disponible.".into())
  };
         o["text"] = json!(text);
         bytes += o.to_string().len();
-        if bytes > 1024 * 1024 {
+        // La page reçoit un aperçu. Un script peut demander la liste entière.
+        if bytes > if cli { 64 } else { 1 } * 1024 * 1024 {
             return Err("Résultat trop volumineux. Réduisez le nombre de commandes.".into());
         }
         outputs.push(o);
     }
     let commands=SPECS.iter().map(|s|json!({"name":s.name,"usage":s.usage,"summary":s.summary,"example":s.example,"cli":s.cli})).collect::<Vec<_>>();
-    Ok(json!({"commands":commands,"outputs":outputs,"revision":revision}))
+    Ok(json!({"commands":commands,"fields":fields(),"outputs":outputs,"revision":revision}))
 }
 #[cfg(test)]
 mod tests {
