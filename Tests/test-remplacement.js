@@ -161,6 +161,11 @@ const suites={
   await t.compare();await t.lists();
   await t.reread({4:{version:'2.7.0'}});
   assert.match((await t.step('packages'))[1],/demo-lecteur/,'Un relevé plus récent garde les listes lues');assert.match(await t.text('#rpGrid'),/2\.7\.0/);
+  // Son UUID apparaît sur une autre fiche : il n’a pas disparu, il est à départager. Rien ne s’ouvre.
+  for(const [at,name] of [[5,'du nouveau poste'],[1,'de l’ancien poste']]){
+   await t.reread({6:{uuid:uuid(at)}});assert.match(await t.text('#rpState'),new RegExp('^UUID '+name+' partagé par plusieurs fiches'));
+   assert.equal(await page.locator('.rp-step button:enabled').count(),0);assert(await page.isDisabled('#rpLists'))
+  }
   // Le nouveau poste sort du relevé : plus aucune étape ne s’ouvre.
   await t.reread({},4);
   assert.match(await t.text('#rpState'),/n’est plus dans le relevé affiché/);

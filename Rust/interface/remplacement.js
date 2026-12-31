@@ -41,7 +41,9 @@
  function forget(){old=fresh=null;rest=[];draw()}
  function stop(){forget();if(page==='Remplacement')show('Postes')}
  // Avant d’ouvrir un écran : les deux fiches sont encore sûres et la cible est bien le nouveau poste.
- const lost=()=>hosts().includes(fresh?.host)?refusal(fresh.host):'Le nouveau poste n’est plus dans le relevé affiché. Actualisez le parc ou choisissez un autre poste.';
+ // Un poste absent du relevé et un UUID porté par deux fiches sont deux raisons différentes.
+ const shared=(s,name)=>s&&!hosts().includes(s.host)&&hosts().some(h=>lower(h.uuid)===lower(s.host.uuid))?'UUID '+name+' partagé par plusieurs fiches. Départagez-les dans Postes.':'';
+ const lost=()=>shared(old,'de l’ancien poste')||shared(fresh,'du nouveau poste')||(hosts().includes(fresh?.host)?refusal(fresh.host):'Le nouveau poste n’est plus dans le relevé affiché. Actualisez le parc ou choisissez un autre poste.');
  function aim(){
   const why=lost();
   if(why){notice(why,'warn');return false}
@@ -203,7 +205,7 @@
   bar.hidden=!old||page==='Remplacement'||!can('Remplacement');
   if(bar.hidden){bar.replaceChildren();picked='';return}
   const chosen=fresh?[]:wxPostes.selected(),n=fresh?0:wxPostes.checked()||0,one=chosen.length===1?chosen[0]:null;
-  const why=fresh?'':n>1?number(n)+' postes sont cochés. Gardez seulement le nouveau.':n&&!one?'Le poste coché est masqué par un filtre.':refusal(one);
+  const why=fresh?'':n>1?number(n)+' postes sont cochés. Gardez seulement le nouveau.':n&&!one?'Le poste coché est masqué par un filtre.':shared(old,'de l’ancien poste')||refusal(one);
   const said=fresh?'Remplacement de '+nameOf(old.host)+' par '+nameOf(fresh.host):why||nameOf(one)+' · '+clean(one.fqdn)+' · UUID '+clean(one.uuid);
   // Redessiner à l’identique ferait perdre le focus à chaque case cochée ailleurs.
   const mark=(page==='Postes')+said;

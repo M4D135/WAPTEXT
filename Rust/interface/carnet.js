@@ -79,7 +79,7 @@
  const reminder=r=>isDue(r)?chip('Rappel échu · '+date(r.reminder),'bad'):r.reminder?dateNode(r.reminder):null;
  // Ce que la fiche montre en tête : où est la machine, et un rappel échu. Rien d’autre.
  function chips(kind,ref){
-  const r=of(kind,ref),out=[];
+  const r=kind==='host'&&shared(ref)?null:of(kind,ref),out=[];
   if(r&&label(r))out.push(label(r));
   if(r&&isDue(r))out.push(reminder(r));
   return out
@@ -93,13 +93,15 @@
  const doubt=h=>wxUuid.audit(wxSource.current()).reasons.has(h);
  const REFUSED='UUID à vérifier dans Postes. Une note a besoin d’une fiche bien identifiée.';
  const forHost=h=>open({kind:'host',id:h.uuid,name:clean(h.name)||clean(h.fqdn)});
- // Un UUID partagé ne désigne personne.
+ // Un UUID partagé ne désigne personne : sa note reste dans la liste et ne s’affiche sur aucune des fiches.
  let indexed=null,byId=new Map();
- function hostOf(r){
+ function index(){
   const hosts=wxSource.current()?.hosts;
   if(indexed!==hosts){indexed=hosts;byId=new Map();for(const h of hosts||[]){const k=lower(h.uuid);byId.set(k,byId.has(k)?null:h)}}
-  return r.kind==='host'&&byId.get(lower(r.id))||null
+  return byId
  }
+ const hostOf=r=>r.kind==='host'&&index().get(lower(r.id))||null,shared=ref=>index().get(lower(ref))===null;
+ const lost=r=>shared(r.id)?'UUID partagé par plusieurs fiches. Départagez-les dans Postes.':'Absent du parc visible. La note est conservée.';
  const nameOf=r=>{const h=hostOf(r);return clean(h?.name)||clean(h?.fqdn)||r.name||'Sans nom'};
 
  // --- Saisie
@@ -180,7 +182,7 @@
  const count=id('Count',el('small')),trouble=el('span'),problem=id('Problem',box('note warning',trouble,id('Again',run('Relire','rotate',load)))),reread=id('Read',run('Relire','rotate',load)),share=id('Share',run('Exporter la sélection…','download',preview));
  problem.setAttribute('role','alert');
  const table=window.wxTableau.create({id:'ntList',label:'À traiter',tie:'name',sort:{key:'reminder',order:1},rowLabel:nameOf,open:visit,columns:[
-  {key:'name',title:'Cible',pinned:true,min:130,value:nameOf,cell(r,td){td.textContent=nameOf(r);td.title=r.kind==='host'&&!hostOf(r)?'Absent du parc visible. La note est conservée.':nameOf(r)}},
+  {key:'name',title:'Cible',pinned:true,min:130,value:nameOf,cell(r,td){td.textContent=nameOf(r);td.title=r.kind==='host'&&!hostOf(r)?lost(r):nameOf(r)}},
   {key:'kind',title:'Type',value:r=>KINDS[r.kind]},
   {key:'label',title:'Étiquette',min:112,value:r=>LABELS[r.label]?.[0]||'',cell(r,td){td.append(label(r)||'–')}},
   {key:'reminder',title:'Rappel',min:166,value:r=>r.reminder,text:r=>r.reminder?date(r.reminder):'',cell(r,td){td.append(isDue(r)?chip(date(r.reminder),'bad','Rappel échu'):reminder(r)||'–')}},
@@ -203,7 +205,7 @@
   if(locked())return;
   if(r.kind!=='host'){show('Annuaire',{op:'noteOpen',key:keyOf(r)});return}
   const h=hostOf(r);
-  if(!h){notice(nameOf(r)+' · Absent du parc visible. La note est conservée.','warn');return}
+  if(!h){notice(nameOf(r)+' · '+lost(r),'warn');return}
   window.wxFiche.open(h,'Résumé')
  }
  function filter(keep=false){
@@ -239,7 +241,7 @@
  }
 
  // --- Postes silencieux : une machine en prêt, en réparation ou en stock ne répond pas, et c’est normal.
- const away=h=>{const r=h&&of('host',h.uuid);return r&&AWAY.has(r.label)?LABELS[r.label][0]:''};
+ const away=h=>{const r=h&&!shared(h.uuid)&&of('host',h.uuid);return r&&AWAY.has(r.label)?LABELS[r.label][0]:''};
  const days=id('Days',choose('Silencieux depuis',[['7','7 jours'],['30','30 jours'],['90','90 jours']],()=>quiet())),less=id('Less',el('input')),silent=id('Silent',el('p'));
  days.value='30';less.type='checkbox';less.checked=true;less.onchange=()=>quiet();
  const lessLabel=el('label','check');lessLabel.append(less,el('span','','Sans les postes en prêt, en réparation ou en stock'));
@@ -290,9 +292,9 @@
   const n=$('fcNote'),h=window.wxFiche.data().host;
   n.hidden=!usable()||!h||!book&&!why;
   if(n.hidden)return n.replaceChildren();
-  const r=of('host',h.uuid),b=run(r?'Modifier…':'Ajouter…','edit',()=>forHost(h),r?'outline':'soft');
+  const r=shared(h.uuid)?null:of('host',h.uuid),b=run(r?'Modifier…':'Ajouter…','edit',()=>forHost(h),r?'outline':'soft');
   b.id='fcNoteEdit';b.disabled=!!why||!clean(h.uuid)||doubt(h);b.dataset.why=why||REFUSED;b.setAttribute('aria-label',r?'Modifier la note de ce poste':'Ajouter une note à ce poste');
-  n.replaceChildren(box('between',el('h2','','Note'),b),...(r?body(r):[el('p','',why||'Aucune note, étiquette ni rappel sur ce poste.')]))
+  n.replaceChildren(box('between',el('h2','','Note'),b),...(r?body(r):[el('p','',b.disabled?b.dataset.why:'Aucune note, étiquette ni rappel sur ce poste.')]))
  }
  // Un ordinateur de l’annuaire reconnu dans WAPT a la note de son poste, et celle prise avant ce lien.
  const seenBy=b=>[b.dataset.key,b.dataset.also].filter(k=>k&&noted.has(lower(k)));

@@ -77,6 +77,9 @@ const suites={
   // Un poste sorti du relevé garde sa note et le dit.
   await go(page,'Traiter');await t.book(FOUR);await t.row('PC-PARTI').locator('td').nth(1).click();
   assert.equal(await t.on(),'Traiter');assert.match(await t.status(),/PC-PARTI · Absent du parc visible/);
+  // Deux fiches au même UUID : le poste n’est pas absent, il reste à départager.
+  await t.reread({8:{uuid:uuid(3)}});await t.row('PC-LAB-0003').locator('td').nth(1).click();
+  assert.equal(await t.on(),'Traiter');assert.match(await t.status(),/PC-LAB-0003 · UUID partagé par plusieurs fiches/);
   // Un compte se rouvre par son identifiant dans l’annuaire. Aucun nom ne part.
   await t.row('Dupont').locator('td').nth(1).click();
   await t.waiting('noteOpen');const {form}=(await t.calls('noteOpen'))[0];
@@ -251,6 +254,14 @@ const suites={
   // Un UUID partagé ne reçoit pas de note.
   await t.reread({5:{uuid:uuid(5)}});
   const reason=await page.evaluate(()=>wxGestes.of('host',wxSource.current().hosts[5]).find(g=>g.id==='note').reason);assert.match(reason,/UUID à vérifier/);
+  // La note d’un poste ne s’affiche sur aucune des deux fiches qui portent son UUID, et n’en retire aucune des silencieux.
+  await t.reread({5:{uuid:uuid(6)},6:{uuid:uuid(1)}});
+  for(const i of [0,6]){
+   await page.evaluate(i=>wxFiche.open(wxSource.current().hosts[i],'Résumé'),i);
+   assert.doesNotMatch(await t.text('#hostFacts'),/En prêt|Rappel échu/);assert.match(await t.text('#fcNote'),/^Note Ajouter… UUID à vérifier dans Postes\./);assert(await page.isDisabled('#fcNoteEdit'));
+   assert.equal(await page.evaluate(i=>wxCarnet.away(wxSource.current().hosts[i]),i),'')
+  }
+  await t.reread({6:{uuid:uuid(7)}});await page.evaluate(()=>wxFiche.open(wxSource.current().hosts[0],'Résumé'));assert.match(await t.text('#hostFacts'),/En prêt/);
   // Un autre compte retrouve ses notes, jamais celles du précédent.
   await page.evaluate(()=>{const s=wxSource.current();s.user='second';dispatchEvent(new CustomEvent('wxData',{detail:s}))});
   await t.waiting('notes');assert.equal(await page.evaluate(()=>wxCarnet.of('host',wxSource.current().hosts[0].uuid)),null);
