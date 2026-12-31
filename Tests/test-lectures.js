@@ -261,7 +261,8 @@ const suites={
   assert.equal(await page.evaluate(()=>wxSource.staged().reason),'Une fenêtre attend votre réponse.');
   assert.equal(await page.evaluate(()=>wxSource.current().revision),1);
   assert.equal(await t.text('#confirmText'),'Redémarrer ce poste fictif ?');
-  await t.click('#cancelConfirm');
+  // La fenêtre se ferme, puis la page répond : deux tours de boucle.
+  await t.click('#cancelConfirm');await page.waitForFunction(()=>natif.calls.some(q=>q.action==='Decision'));
   assert.deepEqual((await t.calls('Decision')).map(q=>[q.token,q.approved]),[['jeton-fictif',false]]);
   await t.answer('Restart',{},{ok:false,error:'Action annulée.'});
   await t.apply(43);
