@@ -33,6 +33,13 @@
    const y=+m[1],mo=+m[2],d=+m[3];
    return {time:validDay(y,mo,d)?localTime(y,mo,d,0,0,0,0):NaN,dayOnly:true}
   }
+  // Date de WMI, au décalage en minutes. Un pilote ou un BIOS n’a qu’un jour, écrit à minuit UTC.
+  if(/^\d{8}0{6}\.0{6}[+-]000$/.test(s))return instant(s.slice(0,8));
+  m=/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)\.(\d{3})\d{3}([+-]\d{3})$/.exec(s);
+  if(m){
+   const [y,mo,d,h,mi,se,ms]=m.slice(1,8).map(Number);
+   return {time:validDay(y,mo,d)&&h<24&&mi<60&&se<60&&Math.abs(m[8])<=840?Date.UTC(y,mo-1,d,h,mi,se,ms)-m[8]*60000:NaN,dayOnly:false}
+  }
   m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
   if(m){
    const y=+m[1],mo=+m[2],d=+m[3];
@@ -109,9 +116,16 @@
   const ymd=`${pad(d.getUTCFullYear(),4)}-${pad(d.getUTCMonth()+1)}-${pad(d.getUTCDate())}`;
   return `UTC ${ymd} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}`
  }
+ // Dans une colonne étroite, la ligne se coupe avant l’âge, jamais entre le jour et l’heure.
+ function write(el,text){
+  const cut=text.indexOf(' · ');
+  if(cut<0){el.textContent=text;return}
+  const part=t=>Object.assign(document.createElement('span'),{textContent:t});
+  el.replaceChildren(part(text.slice(0,cut)),document.createTextNode(' '),part(text.slice(cut+1)))
+ }
  function dress(el,raw,options){
   const got=instant(raw);
-  el.textContent=date(raw,options);
+  write(el,date(raw,options));
   el.title=title(raw);
   if(got&&!Number.isNaN(got.time)){
    el.dateTime=got.dayOnly?day(new Date(got.time)):new Date(got.time).toISOString();
@@ -133,7 +147,7 @@
  }
  // « il y a 3 h » reste vrai sans relire le serveur. Seules les dates affichées sont réécrites.
  const live=new WeakMap();
- function tick(){for(const el of document.querySelectorAll('time.wx-when')){const v=live.get(el);if(v){const t=date(...v);if(el.textContent!==t)el.textContent=t}}}
+ function tick(){for(const el of document.querySelectorAll('time.wx-when')){const v=live.get(el);if(v){const t=date(...v);if(el.textContent!==t)write(el,t)}}}
  if(typeof document!=='undefined'&&document.querySelectorAll)setInterval(()=>{if(!document.hidden)tick()},60000);
  const entry=(text,tone)=>[text,tone,true];
  // Un essai Rust relit ces listes : les filtres et les bilans donnent le même mot au même code.
@@ -235,9 +249,18 @@
   const text=v>=99.95?number(v,0):number(v,1).replace(/,0$/,'');
   return text+' '+units[i]
  }
+ // Les pastilles, compteurs et messages colorés sans passer par mark reprennent ses signes. Le texte
+ // vide après « / » évite de les faire lire à voix haute.
+ const signed={ok:'.tag.ok,.tag.ad-fresh,.pa-metric.ok>.caps,.note.success:not(:has(svg)),#formMessage[data-kind=ok]',
+  warn:'.tag.warn,.tag.pc-warn,.tag.ad-expired,.pa-metric.warn>.caps,.ad-alert-hit .ad-big-num,.bar-badge[data-kind=warn],.note.warning:not(:has(svg))',
+  bad:'.tag.bad,.tag.pc-bad,.tag.db-error,.pa-metric.bad>.caps,.bar-badge[data-kind=error],.term-error,#formMessage[data-kind=error],#apiMsg[data-kind=error]'};
+ // Une pastille trop petite pour un signe garde une forme : disque joignable, anneau hors ligne, tiret inconnu.
+ const dots=':root #dashboard .db-dot.off{box-sizing:border-box;background:none;border:2px solid #7c8ca3}'
+  +':root #dashboard .db-dot.unknown{height:2px;border:0;border-radius:1px;background:#7c8ca3;vertical-align:middle}';
  // Le même état a la même forme et la même couleur partout. Le sombre définit --wx-amber et --wx-red.
  if(typeof document!=='undefined'&&document.head)document.head.append(Object.assign(document.createElement('style'),{textContent:
-  'td>.wx-state{white-space:nowrap}.wx-state i{font-style:normal;font-weight:700}'+[['ok','teal','teal-soft'],['warn','wx-warn','wx-amber,#fff0d3'],['bad','danger','wx-red,#fceaf0'],['run','wx-accent','wx-soft']]
-   .map(([tone,ink,back])=>`:root .tag.wx-state[data-tone=${tone}]{color:var(--${ink});background:var(--${back})}`).join('')}));
+  'td>.tag.wx-state{white-space:nowrap}time.wx-when>span{white-space:nowrap}.wx-state i{font-style:normal;font-weight:700}'+[['ok','teal','teal-soft'],['warn','wx-warn','wx-amber,#fff0d3'],['bad','danger','wx-red,#fceaf0'],['run','wx-accent','wx-soft']]
+   .map(([tone,ink,back])=>`:root .tag.wx-state[data-tone=${tone}]{color:var(--${ink});background:var(--${back})}`).join('')
+  +Object.entries(signed).map(([tone,list])=>`:is(${list})::before{content:"${symbols[tone]} " / "";font-weight:700}`).join('')+dots}));
  window.wxFormat=Object.freeze({instant,date,age,title,dateNode,fill,source,tick,state,word,mark,stateNode,sentence,number,plural,bytes})
 })();

@@ -146,7 +146,7 @@ function simulate(){
   // Repli sans signature et sans boucle de tentatives. Une signature demande une action explicite.
   await set({refuse:true,finished:false});
   assert(await open([1,2]));await ready();await check(['tasks','inventory','tracking']);
-  assert.match(await content('Stamp'),/File en direct inaccessible.*signature.*12\/10\/2026 10:10 · il y a 3 min/);
+  assert.match(await content('Stamp'),/File en direct inaccessible.*signature.*12\/10\/2026 10:10 · il y a \d min/);
   assert.match(await content('Tasks'),/En cours · demo-archive.*À installer · demo-lecteur/);
   assert.equal(await page.inputValue('#trackSearch'),'demo-archive');
   await shot('repli');

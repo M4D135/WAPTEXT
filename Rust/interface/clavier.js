@@ -13,6 +13,7 @@
  // Le navigateur rend le curseur au bouton d’origine, sauf s’il a disparu : menu refermé, vue
  // redessinée, opération en cours. On retrouve alors son remplaçant, ou on revient au titre de l’écran.
  const origins=new WeakMap();
+ let heads=0;
  function trace(target,box){
   const data=[...target.attributes].filter(a=>a.name.startsWith('data-')).map(a=>'['+a.name+'="'+CSS.escape(a.value)+'"]');
   const like=target.id?'#'+CSS.escape(target.id):target.localName+(data.length?data.join(''):[...target.classList].map(c=>'.'+CSS.escape(c)).join(''));
@@ -21,17 +22,21 @@
  document.addEventListener('focusin',({target})=>{
   if(target.closest('[role=menu]'))return;
   const box=target.closest('dialog')||document;
-  origins.set(box,trace(target,box))
+  origins.set(box,trace(target,box));
+  // Une fenêtre sans nom prend celui de son titre avant d’être annoncée.
+  if(box===document||box.hasAttribute('aria-label')||box.hasAttribute('aria-labelledby'))return;
+  const head=box.querySelector('h1,h2,h3');
+  if(head){head.id||='wxHead'+(++heads);box.setAttribute('aria-labelledby',head.id)}
  });
  const front=()=>[...document.querySelectorAll('dialog[open]')].at(-1)||document;
  const lost=()=>{const at=document.activeElement;return !at||at===document.body||!visible(at)};
  let returning=false;
  function giveBack(){
   returning=false;
-  if(!lost())return;
   const box=front(),from=origins.get(box);
-  // L’écran reste figé jusqu’à la réponse. Le bouton redevient accessible ensuite.
+  // L’écran reste figé jusqu’à la réponse, et un bouton figé perd le curseur. Il redevient accessible ensuite.
   if(locked()&&box===document){returning=true;setTimeout(giveBack,120);return}
+  if(!lost())return;
   let at=from?.target;
   if(!visible(at)&&from?.page===page)at=[...box.querySelectorAll(from.like)][from.rank];
   if(!visible(at))at=box===document?title:[...box.querySelectorAll('button')].find(visible);
@@ -39,7 +44,11 @@
  }
  document.addEventListener('close',e=>{if(e.target.localName==='dialog'&&!returning){returning=true;setTimeout(giveBack)}},true);
  // Dans une fenêtre, un bouton remplacé emporte aussi le curseur, et les touches n’agissent plus.
- for(const type of ['click','keydown'])document.addEventListener(type,()=>setTimeout(()=>{if(front()!==document)giveBack()}),true);
+ // Un clic sur du texte laisse le curseur où l’utilisateur l’a mis.
+ for(const type of ['click','keydown'])document.addEventListener(type,()=>setTimeout(()=>{
+  const box=front();
+  if(box!==document&&!visible(origins.get(box)?.target))giveBack()
+ }),true);
 
  // Une seule annonce par changement, une fois la saisie et les lectures finies.
  const voice=el('div','wx-sr'),news=new Map();
@@ -47,7 +56,7 @@
  let timer=0;
  function tell(){
   if(!news.size||window.wxFeatures?.can('speak')===false){news.clear();return}
-  if(window.wxBusy()){timer=setTimeout(tell,400);return}
+  if(locked()||window.wxReads.busy()){timer=setTimeout(tell,400);return}
   const text=[...news.values()].map(f=>f()).filter(Boolean).join('. ');
   news.clear();
   if(text)voice.textContent=text
@@ -74,12 +83,15 @@
  let accounts='';
  function rendered(root){
   const now=root.querySelector('.ad-selection strong[role=status]')?.textContent||'';
-  if(now!==accounts){accounts=now;if(now)say('accounts',()=>'Annuaire, '+accounts.replace(' / ',' sur '))}
+  if(now!==accounts){
+   // La première liste arrive avec une sélection vide : rien n’a changé pour l’utilisateur.
+   if(accounts?now:now&&!now.startsWith('0 '))say('accounts',()=>accounts&&'Annuaire, '+accounts.replace(' / ',' sur '));
+   accounts=now
+  }
   for(const table of root.querySelectorAll('table')){
    for(const th of table.querySelectorAll('th:not([scope])'))th.scope=th.closest('thead')?'col':'row';
-   if(table.caption||table.hasAttribute('aria-label')||table.hasAttribute('aria-labelledby'))continue;
-   const text=heading(table,root);
-   if(text)table.createCaption().append(el('span','wx-sr',text))
+   // Une étiquette, pas une légende masquée : le titre de la rubrique se copierait deux fois.
+   if(!table.caption&&!table.hasAttribute('aria-label')&&!table.hasAttribute('aria-labelledby'))table.setAttribute('aria-label',heading(table,root))
   }
  }
  // Le titre le plus proche avant le tableau, sans remonter hors de sa carte.
@@ -92,10 +104,14 @@
   }
   return title.textContent
  }
+ // Les grands tableaux de la page portent leur nom en légende masquée.
+ for(const table of document.querySelectorAll('table[aria-label]'))if(!table.caption){
+  table.createCaption().append(el('span','wx-sr',table.getAttribute('aria-label')));table.removeAttribute('aria-label')
+ }
  window.wxClavier=Object.freeze({rendered});
  document.head.append(el('style','',`
  #wxSkip{position:fixed;z-index:30000;top:8px;left:8px;padding:9px 15px;border-radius:9px;background:var(--wx-raised);color:var(--ink);border:2px solid var(--wx-accent);box-shadow:var(--wx-popup-shadow);font-weight:600;font-size:13px;text-decoration:none;transform:translateY(-250%)}
  #wxSkip:focus{transform:none;outline:none}
- caption{padding:0;text-align:left}
+ caption{position:relative;padding:0;text-align:left;user-select:none}
  `))
 })();

@@ -159,12 +159,23 @@ const TESTS: &[(&str, &str)] = &[
     ("before", "Version inférieure à"),
     ("after", "Version supérieure à"),
 ];
+/// Textes à chercher dans une valeur affichée. Un code WAPT retrouve aussi son mot.
+fn needles(key: &str, text: &str) -> Vec<String> {
+    let mut all = vec![fold(text)];
+    if matches!(key, "status" | "audit") {
+        let word = fold(&state(&json!(text), key == "audit"));
+        if !word.is_empty() && word != all[0] {
+            all.push(word);
+        }
+    }
+    all
+}
 #[derive(Clone, Debug)]
 struct Rule {
     field: Field,
     op: &'static str,
     text: String,
-    needle: String,
+    needles: Vec<String>,
 }
 impl Rule {
     fn parse(f: &str, op: &str, text: &str) -> Result<Self> {
@@ -191,7 +202,7 @@ impl Rule {
             field,
             op,
             text: text.into(),
-            needle: fold(text),
+            needles: needles(f, text),
         })
     }
     fn hit(&self, h: &Value, today: Date) -> bool {
@@ -199,18 +210,21 @@ impl Rule {
         if s.is_empty() {
             return self.op == "missing";
         }
-        let n = self.needle.as_str();
+        let found = |test: fn(&str, &str) -> bool| {
+            let shown = fold(&s);
+            self.needles.iter().any(|n| test(&shown, n))
+        };
         match self.op {
             "present" => true,
-            "contains" => fold(&s).contains(n),
-            "equal" => fold(&s) == n,
-            "start" => fold(&s).starts_with(n),
-            "end" => fold(&s).ends_with(n),
-            "exclude" => !fold(&s).contains(n),
+            "contains" => found(|s, n| s.contains(n)),
+            "equal" => found(|s, n| s == n),
+            "start" => found(|s, n| s.starts_with(n)),
+            "end" => found(|s, n| s.ends_with(n)),
+            "exclude" => !found(|s, n| s.contains(n)),
             "older" => date(&s)
-                .zip(n.parse::<i64>().ok())
+                .zip(self.text.parse::<i64>().ok())
                 .is_some_and(|(d, days)| (today - d).whole_days() > days),
-            "before" | "after" => version(&s).zip(version(n)).is_some_and(|(a, b)| {
+            "before" | "after" => version(&s).zip(version(&self.text)).is_some_and(|(a, b)| {
                 if self.op == "before" {
                     a < b
                 } else {
@@ -752,8 +766,8 @@ impl State {
             current.2,
             escape(&self.needle)
         );
-        let needle = fold(&self.needle);
-        distribution.retain(|(v, _)| needle.is_empty() || fold(v).contains(&needle));
+        let wanted = needles(current.0, &self.needle);
+        distribution.retain(|(v, _)| wanted.iter().any(|n| fold(v).contains(n)));
         distribution.sort_by_key(|(_, n)| std::cmp::Reverse(*n));
         let pages = distribution.len().div_ceil(VALUES);
         let page = self.facet_page.min(pages.saturating_sub(1));
@@ -766,8 +780,13 @@ impl State {
                 let hint = if coded {
                     // Un même mot regroupe plusieurs codes. L’infobulle les donne tous.
                     let codes = scope.iter().filter(|&&i| value(&hosts[i], current.0) == *v);
-                    let codes = codes.map(|&i| raw(&hosts[i], current.0)).collect::<BTreeSet<_>>();
-                    format!("Code WAPT · {}", Vec::from_iter(codes).join(", "))
+                    let codes = codes.map(|&i| raw(&hosts[i], current.0)).filter(|c| !c.is_empty());
+                    let codes = Vec::from_iter(codes.collect::<BTreeSet<_>>()).join(", ");
+                    if codes.is_empty() {
+                        "Aucun code reçu de WAPT".into()
+                    } else {
+                        format!("Code WAPT · {codes}")
+                    }
                 } else {
                     v.to_string()
                 };
@@ -1065,10 +1084,45 @@ mod tests {
         assert!(html.contains(r#"title="Code WAPT · TO-UPGRADE, UPGRADE-NEEDED""#), "{html}");
         assert!(html.contains(">À mettre à jour</button></td><td>2</td>"));
         assert!(html.contains(">Inconnu ou absent</button>"));
+        assert!(html.contains(r#"title="Code WAPT · UNKNOWN""#));
         assert!(html.contains(r#"<data class="host" value="UPGRADE-NEEDED">"#));
+        // Un audit jamais lancé n’a pas de code : l’infobulle le dit au lieu de s’arrêter court.
+        assert!(page("audit").contains(r#"title="Aucun code reçu de WAPT""#));
         let html = page("contact");
         assert!(html.contains(r#"<time datetime="2026-12-30T17:24:00Z">"#));
         assert!(html.contains("<td>–</td>"));
+    }
+    #[test]
+    fn un_etat_se_cherche_par_son_mot_ou_par_son_code() {
+        let hosts = [
+            json!({"uuid":"a","name":"PC-A","status":"TO-UPGRADE","audit":"WARNING"}),
+            json!({"uuid":"b","name":"PC-B","status":"RUNNING","audit":"OK"}),
+            json!({"uuid":"c","name":"PC-C","status":"NEUF"}),
+        ];
+        let today = OffsetDateTime::now_utc().date();
+        for (field, op, text, wanted) in [
+            ("status", "equal", "À mettre à jour", 1),
+            ("status", "equal", "TO-UPGRADE", 1),
+            ("status", "equal", "running", 1),
+            ("status", "exclude", "RUNNING", 2),
+            ("audit", "equal", "WARNING", 1),
+            ("audit", "contains", "avert", 1),
+            ("status", "contains", "NEUF", 1),
+            ("status", "contains", "mettre", 1),
+        ] {
+            let rule = Rule::parse(field, op, text).unwrap();
+            let hits = hosts.iter().filter(|h| rule.hit(h, today)).count();
+            assert_eq!(hits, wanted, "{field} {op} {text}");
+        }
+        // Le dictionnaire des champs cherche de la même façon.
+        let mut state = State::default();
+        let mut page = |form: Value| {
+            let out = state.run(&form, &hosts, &[]).unwrap();
+            out["html"].as_str().unwrap().to_owned()
+        };
+        page(json!({"op":"field","key":"status"}));
+        let html = page(json!({"op":"findValue","needle":"to-upgrade"}));
+        assert!(html.contains(">À mettre à jour</button>") && !html.contains(">En cours</button>"));
     }
     #[test]
     fn dictionnaire_filtre_sans_propriete_arbitraire() {

@@ -582,7 +582,7 @@ const scenarios={
   const relever=()=>s.clic('Lire l’état des contrôleurs');
   const choisir=async(...noms)=>{
    await s.deplier('Services et réplication entrante');
-   for(const nom of noms)await live.getByLabel(nom+'.wxdemo.local').check();
+   for(const nom of noms)await live.getByRole('checkbox',{name:nom+'.wxdemo.local'}).check();
    await live.locator('[name=confirmed]').check();
    await s.clic('Contrôler la sélection')
   };

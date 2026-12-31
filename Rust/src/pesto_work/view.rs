@@ -659,7 +659,9 @@ impl State {
                     html.push_str("<tr>");
                 }
                 for cell in &row.cells {
-                    let _ = write!(html, "<td>{}</td>", escape(cell));
+                    // L’export garde son tiret long.
+                    let shown = if cell == "—" { "–" } else { cell };
+                    let _ = write!(html, "<td>{}</td>", escape(shown));
                 }
                 if self.preview.is_none() {
                     self.row_buttons(html, row);

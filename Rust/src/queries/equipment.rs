@@ -276,7 +276,13 @@ impl View {
                 let s = display(section, key, v);
                 if !s.is_empty() {
                     self.rows += 1;
-                    rows.push(json!({"label":label,"value":s}));
+                    let mut row = json!({"label":label,"value":s});
+                    // L’écran écrit ces dates comme les autres. `InstalledOn` reste telle quelle : rien ne dit
+                    // si le jour passe avant le mois.
+                    if section == "WMI" && matches!(key, "DriverDate" | "InstallDate" | "ReleaseDate" | "LastBootUpTime") {
+                        row["date"] = json!(true);
+                    }
+                    rows.push(row);
                 }
             }
             if rows.is_empty() {
@@ -554,6 +560,24 @@ mod tests {
             assert!(s.contains(ok), "{ok}");
         }
         assert!(!s.contains(PRIVATE));
+    }
+
+    #[test]
+    fn dates_wmi_signalees_sauf_les_ambigues() {
+        let boot = "20260228093000.500000+060";
+        let data = read(json!([{"host":H,"value_section":"WMI","value_key":"wmi","value":{
+            "Win32_OperatingSystem":{"Caption":"Windows 11","LastBootUpTime":boot},
+            "Win32_QuickFixEngineering":{"HotFixID":"KB0000001","InstalledOn":"10/11/2026"}}}]))
+        .unwrap();
+        let rows = |i: usize| data["groups"][i]["rows"].clone();
+        assert_eq!(
+            rows(0),
+            json!([{"label":"Système","value":"Windows 11"},{"label":"Dernier démarrage","value":boot,"date":true}])
+        );
+        assert_eq!(
+            rows(1),
+            json!([{"label":"Identifiant","value":"KB0000001"},{"label":"Installation","value":"10/11/2026"}])
+        );
     }
 
     #[test]

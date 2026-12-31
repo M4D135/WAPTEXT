@@ -73,9 +73,9 @@
  & :is(#targetInfo,#today){border-color:var(--wx-stroke);color:var(--secondary)}
  & kbd{border-color:var(--wx-stroke);box-shadow:0 1px var(--wx-stroke);background:var(--surface)}
  & #apiOpen{color:#a7cdff;background:#183561;border-color:#3e68a5}
- & #apiOpen .light{background:#78afff;box-shadow:0 0 0 3px #79b4ff29}
+ & #apiOpen .light{border-color:#78afff;box-shadow:0 0 0 3px #79b4ff29}
  & #apiOpen.is-online{color:#80ead1;background:#113f3d;border-color:#2d756b}
- & #apiOpen.is-online .light{background:#52e5c4;box-shadow:0 0 0 3px #58e8c624}
+ & #apiOpen.is-online .light{background:#52e5c4;border-color:#52e5c4;box-shadow:0 0 0 3px #58e8c624}
  & #apiOpen:hover{filter:brightness(1.16)}
  & .head-tools .tag{background:#132239e8;border-color:#536884}
  & .card{background:var(--wx-card);border-color:var(--line)}
@@ -83,7 +83,7 @@
  & dialog{box-shadow:var(--wx-popup-shadow)}
  & dialog::backdrop{background:#020815a6;backdrop-filter:blur(5px)}
  & :is(.inset,.panel-log,#delta,.at-filter){color:var(--ink);background:var(--wx-soft);border-color:var(--line)}
- & :is(.card .divider,#apiDialog .dialog-content .apiSteps,#apiDialog #logPane[open],#perm-confirm .per-diff>div){border-color:var(--line)}
+ & :is(.card .divider,#apiDialog .dialog-content .apiSteps,#apiDialog #logPane[open],#perm-confirm .per-diff>div,#serverDesk .sv-row,#queries .q-recent){border-color:var(--line)}
  & :is(input:not([type=checkbox],[type=radio]),select,textarea,.list-box textarea,#autoRefresh){color:var(--ink);background:var(--wx-field);border-color:var(--wx-stroke)}
  & :is(input,textarea)::placeholder{color:#97abc7}
  & :is(input:not([type=checkbox],[type=radio]),select,textarea):focus,& .target-wrap:focus-within{
@@ -94,6 +94,7 @@
  :where(&) button{background:#245bcc;color:#fff}
  & button.outline,& .quick button{background:var(--wx-raised);color:var(--wx-outline);border-color:var(--wx-stroke)}
  & :is(button.outline,.quick button,#homeLinks button):hover:not(:disabled){background:var(--wx-hover);color:#ecf5ff;border-color:#729ad1}
+ & button.outline[aria-pressed=true]{background:var(--wx-hover);color:#b4d6ff;border-color:var(--wx-accent)}
  & button.link{color:var(--blue)}
  & button.soft,& button.link:hover:not(:disabled){background:#1d3b64;color:#a6cdff}
  & button.soft:hover:not(:disabled){background:#274c7a;color:#c2dfff}
@@ -101,11 +102,13 @@
  & button.danger:hover:not(:disabled){background:#d32e55}
  & button.red,& button.link.red{color:var(--danger)}
  & button.red:hover:not(:disabled){color:#ffc4d0;background:var(--wx-red)}
- & :is(.segment,#viewsBar .segment,#apiModeBar,#queries .q-head .segment,.wx-config .wc-toolbar .segment){
+ & :is(.segment,#viewsBar .segment,#pageModes,#apiModeBar,#queries .q-head .segment,.wx-config .wc-toolbar .segment){
   background:var(--wx-field);border-color:var(--line)}
  & :is(.segment,#apiModeBar) button{color:var(--secondary);background:transparent}
  & :is(.segment,#apiModeBar) button:hover:not(:disabled){background:var(--wx-raised);color:var(--ink)}
  & :is(.segment,#apiModeBar,#queries .q-head .segment) button[aria-pressed=true]{color:#b4d6ff;background:var(--wx-hover);box-shadow:inset 0 0 0 1px #416ca3}
+ & #pageModes button[aria-pressed=true]{color:#b4d6ff}
+ & #pageModes::before{background:var(--wx-hover);box-shadow:inset 0 0 0 1px #416ca3}
  & .tag{color:#c8d6ed;background:#2c3d56}
  & :is(.tag.blue,.note,#delta){color:#b8d6ff;background:#1b3659;border-color:#345984}
  & :is(.tag.ok,.note.success,.icon-box.green){color:var(--teal);background:var(--teal-soft);border-color:#2c6359}
