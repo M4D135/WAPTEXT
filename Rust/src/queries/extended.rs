@@ -13,7 +13,12 @@ const FIELDS: &str = concat!(
     "host_metrics/last_bootup_time,last_inventory_on"
 );
 /// Demandées en plus. Le second essai s’en passe quand le serveur refuse la requête.
-const EXTRA: &str = "host_info/bios_date,host_info/installation_date,host_metrics/updated_on";
+const EXTRA: &str = concat!(
+    "host_info/bios_date,host_info/installation_date,host_metrics/updated_on,",
+    // L’agent 2.7 y écrit pourquoi Windows attend un redémarrage.
+    "wapt_status/pending_reboot_reasons"
+);
+const REFUSED: &str = "WAPT a refusé les colonnes détaillées. Dates du BIOS et d’installation et redémarrages attendus restent inconnus.";
 
 pub(crate) fn path(simple: bool) -> String {
     let extra = if simple { "" } else { EXTRA };
@@ -150,11 +155,91 @@ fn volumes(v: &Value) -> Vec<Value> {
     out
 }
 
+/// Pourquoi Windows attend un redémarrage. L’agent joint à ses raisons des chemins de ce poste :
+/// seule la famille sort. Rien reçu reste inconnu, une liste vide dit qu’il n’attend rien.
+fn pending(v: &Value) -> Option<Vec<&'static str>> {
+    let mut found = Vec::new();
+    for reason in v.as_array()? {
+        let s = displayed(reason).to_lowercase();
+        let family = if s.trim().is_empty() {
+            continue;
+        } else if s.contains("windows update") || s.contains("windowsupdate") {
+            "Windows Update"
+        } else if s.starts_with("cbs") || s.contains("component based") {
+            "Composants Windows"
+        } else if s.contains("rename") {
+            "Fichiers à remplacer"
+        } else {
+            "Autre raison"
+        };
+        if !found.contains(&family) {
+            found.push(family)
+        }
+    }
+    Some(found)
+}
+
+/// Une seule question au serveur, deux s’il refuse les colonnes détaillées.
+pub(super) fn load(reader: &mut Reader<'_>) -> Data {
+    let (mut status, mut content) = reader.fetch(&path(false))?;
+    if matches!(status, 400 | 422) {
+        (status, content) = reader.fetch(&path(true))?;
+        reader.warnings.push(REFUSED.into());
+    }
+    let Reply { data, total, more } = decode(status, content)?;
+    let rows = table(data, None)?.rows;
+    if rows.len() < LIMIT && (rows.len() < total || more) {
+        reader.warnings.push(format!(
+            "Réponse partielle du serveur WAPT ({} lignes reçues). Les autres postes restent inconnus.",
+            grouped(rows.len())
+        ));
+    }
+    Ok(json!({"rows":rows}))
+}
+
+/// Les lignes brutes laissent la place à celles du parc affiché.
+pub(crate) fn finish(hosts: &[Value], data: &mut Value) -> Result<(), String> {
+    let found = attach(hosts, &data["rows"].take())?;
+    let mut said = vec![displayed(&data["warning"])];
+    let ambiguous = found["ambiguous"].as_u64().unwrap_or(0) as usize;
+    if ambiguous > 0 {
+        let s = if ambiguous > 1 { "s" } else { "" };
+        said.push(format!(
+            "{} fiche{s} sans UUID sûr, non rattachée{s}.",
+            grouped(ambiguous)
+        ));
+    }
+    if found["truncated"] == true {
+        said.push(format!(
+            "Relevé limité à {} fiches. Les autres postes restent inconnus.",
+            grouped(LIMIT)
+        ));
+    }
+    said.retain(|s| !s.is_empty());
+    data["warning"] = json!(said.join(" "));
+    data["extended"] = found;
+    if let Some(o) = data.as_object_mut() {
+        o.remove("rows");
+    }
+    Ok(())
+}
+
+/// Une date d’usine, 1601 ou 1970, ne dit ni l’âge ni le dernier démarrage d’un poste.
+fn plausible(s: String) -> String {
+    let epoch = matches!(s.len(), 10 | 13) && s.bytes().all(|b| b.is_ascii_digit());
+    let year = |r| s.get(r).and_then(|y: &str| y.parse::<u16>().ok());
+    if epoch || year(0..4).or_else(|| year(6..10)).is_some_and(|y| y >= 1995) {
+        s
+    } else {
+        String::new()
+    }
+}
+
 fn line(row: &Value) -> Value {
     let name = value(row, "computer_name");
     let serial = value(row, "serialnr");
     let release = value(row, "host_info/os_release_name");
-    let date = |key: &str| equipment::date(inventory_field(row, key));
+    let date = |key: &str| plausible(equipment::date(inventory_field(row, key)));
     let measured = [
         "host_metrics/updated_on",
         "last_inventory_on",
@@ -176,6 +261,7 @@ fn line(row: &Value) -> Value {
         "os":value(row,"os_name"),"osVersion":version(row),
         "osRelease":if release.len()<=12&&release.bytes().all(|b|b.is_ascii_alphanumeric()){release}else{String::new()},
         "osInstalled":date("host_info/installation_date"),"bios":bios(&value(row,"host_info/bios_date")),
+        "pending":pending(inventory_field(row,"wapt_status/pending_reboot_reasons")),
         "measured":measured
     })
 }
@@ -238,8 +324,9 @@ mod tests {
             "host_info/os_release_name":"23H2","host_info/installation_date":"2024-01-02T10:00:00",
             "host_info/bios_date":"05/21/2023","host_metrics/physical_memory":"8432123904",
             "host_metrics/local_drives":{"D:":{"Size":50,"FreeSpace":60},"C":{"Size":"107374182400","FreeSpace":10737418240u64,"DriveType":"3"},"Z:":{"Size":9,"FreeSpace":1,"DriveType":4}},
-            "host_metrics/last_bootup_time":"2026-12-01T08:00:00","host_metrics/updated_on":"2026-12-30T09:00:00","last_inventory_on":"2026-12-29T09:00:00"});
-        let mut nested = json!({"host_info":{},"host_metrics":{}});
+            "host_metrics/last_bootup_time":"2026-12-01T08:00:00","host_metrics/updated_on":"2026-12-30T09:00:00","last_inventory_on":"2026-12-29T09:00:00",
+            "wapt_status/pending_reboot_reasons":["Windows Update: 1","File renames: C:\\Temp\\essai.tmp"]});
+        let mut nested = json!({"host_info":{},"host_metrics":{},"wapt_status":{}});
         for (key, v) in flat.as_object().unwrap() {
             match key.split_once('/') {
                 Some((group, field)) => nested[group][field] = v.clone(),
@@ -251,7 +338,8 @@ mod tests {
                 "kind":"portable","cpu":"Processeur 8 cœurs","arch":"x64","memory":8432123904u64,
                 "drives":[{"name":"C:","size":107374182400u64,"free":10737418240u64},{"name":"D:","size":50,"free":null}],
                 "boot":"2026-12-01T08:00:00","os":"Windows 11 Pro","osVersion":"10.0.22631.4460","osRelease":"23H2",
-                "osInstalled":"2024-01-02T10:00:00","bios":"2023-05-21","measured":"2026-12-30T09:00:00"}));
+                "osInstalled":"2024-01-02T10:00:00","bios":"2023-05-21",
+                "pending":["Windows Update","Fichiers à remplacer"],"measured":"2026-12-30T09:00:00"}));
         }
         let vide = one(json!({}));
         for (key, v) in vide.as_object().unwrap() {
@@ -272,6 +360,15 @@ mod tests {
             ("01/01/1980", ""), ("", ""), ("inconnue", ""), ("2023", ""), ("é/é/2023", ""), ("99999999", ""),
         ] {
             assert_eq!(bios(raw), expected, "{raw}");
+        }
+        // Une date d’usine rendrait un poste neuf « ancien » et « jamais redémarré ».
+        for (raw, kept) in [
+            ("2026-12-01T08:00:00", true), ("20261201080000.500000+060", true), ("01/12/2026 08:00", true), ("1700000000", true),
+            ("1601-01-01T00:00:00", false), ("1970-01-01T01:00:00", false), ("19700101000000.000000+000", false), ("01/01/1970 01:00", false),
+        ] {
+            let r = one(json!({"host_metrics/last_bootup_time":raw,"host_info/installation_date":raw}));
+            let expected = if kept { raw } else { "" };
+            assert_eq!((&r["boot"], &r["osInstalled"]), (&json!(expected), &json!(expected)), "{raw}");
         }
         for (full, short, expected) in [
             ("10.0.22631.4460", "10.0.1", "10.0.22631.4460"), ("10.0.22631", "10.0.19045", "10.0.19045"), ("", "10.0.19045", "10.0.19045"),
@@ -312,11 +409,63 @@ mod tests {
         let (full, simple) = (path(false), path(true));
         assert!(full.starts_with("/api/v1/hosts?limit=10000&no_default_columns=1&columns=uuid,"));
         assert_eq!(full.strip_prefix(simple.as_str()).unwrap(), format!(",{EXTRA}"));
-        let known = format!("{INVENTORY_COLUMNS},{INVENTORY_DETAIL},host_info/bios_date");
+        let known = format!(
+            "{INVENTORY_COLUMNS},{INVENTORY_DETAIL},host_info/bios_date,wapt_status/pending_reboot_reasons"
+        );
         let known: HashSet<_> = known.split(',').collect();
         let asked = full.split("columns=").last().unwrap();
         assert!(asked.split(',').all(|c| known.contains(c)), "{asked}");
         assert!(!asked.contains("user") && !asked.contains("profiles"));
+    }
+    #[test]
+    fn un_redemarrage_attendu_ne_montre_aucun_chemin() {
+        for (raw, expected) in [
+            (json!(null), json!(null)), (json!("Windows Update"), json!(null)), (json!({}), json!(null)), (json!(false), json!(null)),
+            (json!([]), json!([])), (json!(["", null]), json!([])),
+            (json!(["CBS Updates: RebootPending", "Windows Update: 2", "windows update: 3"]), json!(["Composants Windows", "Windows Update"])),
+            (json!(["File renames: \\??\\C:\\Users\\demo\\x"]), json!(["Fichiers à remplacer"])), (json!(["C:\\secret"]), json!(["Autre raison"])),
+        ] {
+            assert_eq!(one(json!({"wapt_status/pending_reboot_reasons":raw}))["pending"], expected, "{raw}");
+        }
+    }
+    /// Serveur simulé : chaque adresse demandée est notée.
+    fn read(answers: &[(u16, Value)], hosts: &[Value]) -> (Data, Vec<String>) {
+        let mut asked = Vec::new();
+        let mut answers = answers.iter();
+        let mut out = Queries::default().run(&json!({"op":"extended"}), |uri| {
+            asked.push(uri.to_owned());
+            let (status, body) = answers.next().expect("question de trop");
+            Ok(json!({"http_status":status,"content":body}))
+        });
+        if let Ok(data) = &mut out {
+            finish(hosts, data).unwrap()
+        }
+        (out, asked)
+    }
+    #[test]
+    fn une_seule_question_et_un_repli_annonce() {
+        let hosts = [json!({"uuid":A}), json!({"uuid":B})];
+        let rows = json!({"success":true,"result":[{"uuid":A,"productname":"Modèle X"}]});
+        let (out, asked) = read(&[(200, rows.clone())], &hosts);
+        let out = out.unwrap();
+        assert_eq!(asked, [path(false)]);
+        assert_eq!((&out["warning"], &out["rows"], &out["extended"]["matched"], &out["extended"]["missing"]), (&json!(""), &json!(null), &json!(1), &json!(1)));
+        for refus in [400, 422] {
+            let (out, asked) = read(&[(refus, json!({"success":false})), (200, rows.clone())], &hosts);
+            let out = out.unwrap();
+            assert_eq!(asked, [path(false), path(true)]);
+            assert_eq!(out["warning"], REFUSED);
+            assert_eq!(out["extended"]["rows"][0]["model"], "Modèle X");
+        }
+        // Un droit refusé, une panne ou un second refus ne deviennent jamais un parc vide.
+        for answers in [vec![(403, json!({}))], vec![(500, json!({}))], vec![(200, json!({"success":false,"error":"non"}))], vec![(400, json!({})), (400, json!({}))]] {
+            let (out, asked) = read(&answers, &hosts);
+            assert!(out.is_err(), "{answers:?}");
+            assert_eq!(asked.len(), answers.len());
+        }
+        let partial = json!({"success":true,"total":9,"result":[{"uuid":A},{"uuid":""}]});
+        let warning = displayed(&read(&[(200, partial)], &hosts).0.unwrap()["warning"]);
+        assert!(warning.contains("Réponse partielle") && warning.contains("1 fiche sans UUID sûr"), "{warning}");
     }
     #[test]
     fn dix_mille_fiches_se_rattachent_toutes() {

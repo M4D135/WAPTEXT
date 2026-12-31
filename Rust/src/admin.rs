@@ -547,7 +547,7 @@ impl Session {
         };
         // En tâche de fond, un autre relevé a pu être affiché entre-temps.
         let actuel = lecture.revision == self.revision;
-        if !actuel && matches!(op.as_str(), "tracking" | "tasks" | "agentUsers") {
+        if !actuel && matches!(op.as_str(), "tracking" | "tasks" | "agentUsers" | "extended") {
             return Ok(
                 json!({"error":"Le parc a changé pendant cette lecture. Relancez-la.","closed":false}),
             );
@@ -588,6 +588,11 @@ impl Session {
         }
         if op == "inventory" && actuel {
             crate::queries::hardware::remember(&mut self.hosts, &data);
+        }
+        if op == "extended" {
+            // Les fiches lues rejoignent le parc affiché, jamais un autre.
+            crate::queries::extended::finish(&self.hosts, &mut data)?;
+            data["revision"] = json!(self.revision);
         }
         if op == "wakeInfo" && actuel {
             self.fiche.woke(&data);
@@ -1030,7 +1035,7 @@ impl Session {
                 "deployment"
             }
             op @ ("hosts" | "package" | "server" | "catalog" | "host" | "inventory"
-            | "equipment" | "updates" | "software" | "report") => op,
+            | "equipment" | "updates" | "software" | "report" | "extended") => op,
             _ if v["action"] == "ApiLogout" => "logout",
             _ => "",
         }

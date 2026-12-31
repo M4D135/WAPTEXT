@@ -471,6 +471,26 @@ const scenarios={
   assert.match(await repondre(),/Annulation · 2 \/ 2 vérifiés.*Attente annulée et vérifiée/);
   const annulees=await s.wapt('journal');
   assert.deepEqual(annulees.map(a=>a.corps),[[{id:1,waiting_to_deploy:false},{id:2,waiting_to_deploy:false}]])
+ },
+
+ // Relevé étendu : une seule question au serveur, sur un clic, permise en lecture seule. Les listes viennent de sa réponse.
+ async etendu(s){
+  const {page}=s,bouton=page.locator('#machines .wx-extended button'),etat=page.locator('#machines .wx-extended small');
+  await s.wapt('modifier',{poste:nom(1),champs:{wapt_status:{pending_reboot_reasons:['Windows Update: 1','File renames: C:\\Temp\\essai.tmp']}}});
+  await s.wapt('modifier',{poste:nom(2),champs:{wapt_status:{pending_reboot_reasons:[]},host_metrics:{physical_memory:4*2**30,last_bootup_time:'1601-01-01T00:00:00'}}});
+  await s.connexion();await page.locator('#wxReadOnly').click();await page.locator('#wxReadOnlyBar').waitFor();await s.calme();
+  await s.vers('Postes');await s.wapt('demandes');assert.equal(await etat.innerText(),'Non lu');
+  await s.apres(()=>bouton.click());await page.waitForFunction(()=>wxEtendu.at);
+  const recues=await s.wapt('demandes');assert.equal(recues.length,1,JSON.stringify(recues));assert.match(JSON.stringify(recues[0]),/pending_reboot_reasons/);
+  const mesure=i=>page.evaluate(id=>wxEtendu.data(id),uuid(i)),liste=async q=>{await page.locator('#machineQuery').fill(q);return s.lignes()};
+  assert.deepEqual((({serial,memory,drives,bios,pending})=>[serial,memory,drives.length,bios,pending])(await mesure(1)),['DEMO-000001',16*2**30,1,'2025-06-18',['Windows Update','Fichiers à remplacer']]);
+  assert.deepEqual((({memory,boot,drives,pending})=>[memory,boot,drives,pending])(await mesure(2)),[4*2**30,'',[],[]],'Une date d’usine reste absente');
+  assert.deepEqual(await liste('redemarrage:[windowsupdate]'),[nom(1)]);assert.deepEqual(await liste('memoire:[faible]'),[nom(2)]);
+  assert((await liste('disque:[plein]')).includes(nom(12)));assert((await liste('memoire:[absent]')).includes(nom(23)),'Jamais inventorié : inconnu, pas faible');
+  await s.vue('parc-etendu');
+  // Un nouveau relevé du parc efface ces mesures. Rien n’est relu ni envoyé sans clic.
+  await page.locator('#machineQuery').fill('');await s.apres(()=>page.locator('#machineRefresh').click());await page.waitForFunction(()=>!wxEtendu.at);
+  assert.equal(await etat.innerText(),'Non lu');assert.deepEqual(await s.wapt('journal'),[])
  }
 };
 if(require.main===module)jouer('Recette du parc',scenarios,parc).catch(error=>{console.error(error);process.exit(1)});

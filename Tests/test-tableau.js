@@ -124,7 +124,7 @@ function prepare(){
   // Colonnes : présentation enregistrée relue avec prudence, masquer, déplacer, élargir.
   const titres=()=>page.locator('#essaiTable th[data-column]').evaluateAll(n=>n.map(x=>x.dataset.column).join());
   await ev(()=>monter({layout:{order:['vu','inconnue','vu','nom'],hidden:['note','nom','inconnue'],widths:{vu:5000,site:'x',nom:80},sort:{key:'note',order:-1},group:'zz',size:33}}));
-  assert.equal(await titres(),'nom,vu,site,taille,cache','Inconnues et doublons retirés, colonne fixe en tête, oubliées remises à leur place');
+  assert.equal(await titres(),'nom,vu,site,taille','Inconnues et doublons retirés, colonne fixe en tête, oubliées remises à leur place, une colonne facultative ajoutée depuis reste masquée');
   const forme=await ev(()=>t.layout);
   assert.deepEqual([forme.widths,forme.sort,forme.group,forme.size],[{vu:1600,nom:80},{key:'nom',order:1},'',0]);
   await ev(()=>monter());assert.equal(await titres(),'nom,site,taille,vu,note');

@@ -129,6 +129,8 @@
   ['Poste Windows','crashes','Plantages des applications',''],
   ['Poste Windows','remoteDesktop','Bureau à distance','','RemoteDesktop'],
   ['Poste Windows','wakeInfo','Adresses et relais de réveil','#pgWake','Api.wakeInfo'],
+  ['Parc','extended','Relevé étendu du parc','.wx-extended','Api.extended'],
+  ['Analyse','analyses','Analyses du parc','#bilans,#machineBilans'],
   ['Poste Windows','wake','Réveil d’un poste','#deployWake','Admin.wake'],
   ['Poste Windows','wuaScan','Recherche Windows Update sur un poste','','Admin.wuaScan'],
   ['Poste Windows','removeHost','Retrait d’une fiche WAPT','','Admin.removeHost Admin.HostCopy'],
@@ -310,6 +312,7 @@
   if(!can('adMaintenance')||!can('adColumns'))hide.push('#Annuaire .ad-bundle,#Annuaire [data-op^=deskBundle]');
   if(!can('ldapSearch'))hide.push(features.get('adLibrary').selectors,features.get('adSupervision').selectors);
   if(!can('adIndex'))hide.push(features.get('adMigration').selectors,features.get('adCensus').selectors);
+  if(!can('Analyse'))hide.push('#machineBilans');
   if(!can('groupAdd')&&!can('groupRemove'))hide.push('#Annuaire .ad-membership,#Annuaire [data-op=groupLookup]');
   css.textContent=(hide.length?hide.join(',')+'{display:none!important}':'')+
    (can('motion')?'':'*,*::before,*::after,dialog::backdrop{animation:none!important;transition:none!important}');

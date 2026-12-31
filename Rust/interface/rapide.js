@@ -173,6 +173,7 @@
    section('Gestes',acts,18);
    if(!link){
     section('Outils',views(terms).map(view));
+    section('Analyses du parc',(window.wxBilans?.list()||[]).filter(b=>match(fold(b.title),terms)).map(b=>line({title:b.title,small:'Analyse du parc',image:'wave',run:()=>window.wxBilans.open(b.id)})));
     // Un verbe suivi d’une cible a déjà dit ce qu’il cherche. Le reste de la phrase n’est pas un nom.
     const plain=!acts.length&&!further.length;
     for(const on of ['host','account','group','package','site','setting']){

@@ -38,7 +38,7 @@ pub fn task(input: &Value, server: &str, windows_user: &str) -> Result<Value, St
         | "updates" | "wakeInfo" => v["uuid"] = input["arg"].clone(),
         "report" => v["report"] = input["arg"].clone(),
         "package" => v["package"] = input["arg"].clone(),
-        "probe" | "hosts" | "server" | "catalog" | "reports" => (),
+        "probe" | "hosts" | "server" | "catalog" | "reports" | "extended" => (),
         _ => return Err("Requête inconnue.".into()),
     }
     Ok(v)

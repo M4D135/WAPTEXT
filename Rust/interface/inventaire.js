@@ -65,6 +65,8 @@
   el('p','','Utilisez un compte autorisé pour WMI et DCOM. Cette lecture ponctuelle ne modifie ni le poste ni le relevé WAPT.')),
   box('actions',liveLogin,liveManage,liveRead)),liveNote,liveFacts));
  $('ivTop').after(live);
+ // Le même relevé pour tout le parc que dans Postes, avec la même date.
+ $('copyInventory').after(window.wxEtendu.button());
  let liveRequest=null,liveUnseen=null,liveStamp='';
  const liveDNS=v=>clean(v).replace(/\.$/,'').toLowerCase();
  function liveTarget(){

@@ -15,14 +15,25 @@ const INVALID: &str = "Vue de Postes invalide.";
 const UNREADABLE: &str = "Vues enregistrées illisibles. Aucun changement enregistré.";
 const FULL: &str = "Vingt vues au plus. Supprimez-en une avant d’en ajouter.";
 /// Vues fournies avec l’application. La page en porte le libellé et la recherche.
-const READY: [&str; 7] = [
+const READY: &[&str] = &[
     "erreurs",
     "contact",
     "agent",
     "inventaire",
     "disque",
+    "memoire",
+    "age",
+    "windowsupdate",
     "redemarrage",
     "ecarts",
+    "support-depasse",
+    "support-30j",
+    "support-90j",
+    "support-180j",
+    "support-inconnu",
+    "demarrage-15j",
+    "demarrage-30j",
+    "demarrage-60j",
 ];
 
 fn name(v: &Value) -> Result<&str, String> {

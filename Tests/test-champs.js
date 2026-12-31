@@ -12,8 +12,9 @@ const find=q=>{const {conditions,error}=champs.engine.read(q);assert.equal(error
 const refused=q=>{const r=champs.engine.read(q);assert.ok(r.error,q+' devrait être refusé');return r};
 const real=test=>hosts.filter(test).length;
 
-assert.equal(columns.length,23);assert.equal(new Set(columns.map(c=>c.name)).size,23,'Un nom de recherche par colonne');
-assert.ok(columns.every(c=>c.help&&!/[—;]/.test(c.help)),'Chaque colonne dit ce qu’elle montre');
+const every=[...columns,...window.wxChamps.extras];
+assert.deepEqual([columns.length,every.length,new Set(every.map(c=>c.name)).size,new Set(every.map(c=>c.key)).size],[23,32,32,32],'Un nom de recherche par colonne');
+assert.ok(every.every(c=>c.help&&!/[—;]/.test(c.help)),'Chaque colonne dit ce qu’elle montre');
 assert.equal(rows.length,2844);assert.equal(rows[41].index,41);
 
 // Une valeur absente reste vide, une date illisible reste écrite et ne devient ni récente ni ancienne.
@@ -22,6 +23,9 @@ assert.equal(odd.length,2);
 assert.deepEqual([odd[0].contact,odd[0].text('contact')!=='',odd[0].inventory,odd[0].text('inventory'),odd[0].reachable,odd[0].site,odd[0].adsite],[null,true,null,'','','','AD-1']);
 assert.deepEqual([odd[1].name,odd[1].reachable,odd[1].text('contact'),odd[1].text('status')],['pc-2.exemple.invalid','Joignable','30/12/2026 08:05','']);
 assert.equal(time('31/02/2026 xx'),null);
+
+// Sans version de référence, personne n’est en retard, même si le parc en montre une plus récente.
+assert.match(refused('agent:[retard]').error,/^Aucune version de référence/);champs.setReference('2.6.1.17705');
 
 // Ce que le relevé contient, compté à la main sur les fiches fictives.
 for(const [q,n] of [['statut:erreur',real(h=>h.status==='ERROR')],['statut:"à mettre à jour"',real(h=>h.status==='TO-UPGRADE')],['statut:maj',real(h=>h.status==='TO-UPGRADE')],
@@ -44,12 +48,12 @@ assert.match(small.engine.read('ip:[inhabituelle]').error,/au moins cinq postes/
 // Une information que personne ne transmet n’est pas « absente » de chaque poste.
 const mute=create({now});mute.load(hosts.slice(0,9).map(h=>({...h,audit:'',ip:''})));
 assert.match(mute.engine.read('audit:[absent]').error,/audit/i);assert.equal(mute.engine.read('ecart:[absent]').error,'','L’écart vient de WAPTEXT, pas du serveur');
-assert.match(mute.engine.read('agent:[retard]').error,/^$/);
+assert.match(mute.engine.read('agent:[retard]').error,/^Aucune version de référence/);
 // Ce champ n’est transmis pour personne : ni « aucun poste », ni « tous sauf ». Un seul poste qui le donne suffit à répondre.
 for(const [name,own,queries] of [['Dernier contact',{contact:''},['contact:>30j','contact:<7j','-contact:>30j']],['État WAPT',{status:''},['statut:erreur','-statut:erreur','statut:!ok']],
  ['Connexion',{reachable:''},['connexion:joignable','-connexion:joignable','connexion:inconnu']],['Agent',{version:''},['agent:[retard]','agent:<2.6','-agent:2.5']],
  ['Adresse IP',{ip:''},['ip:automatique','ip:10.1.0.0/16','-ip:privee']],['Utilisateur',{user:'',relationUsers:[]},['utilisateur:dupont','utilisateur:[conflit]']],['Inventaire',{inventory:null},['inventaire:<30j','inventaire:[absent]|>30j']]]){
- const none=create({now}),one=create({now}),bare=hosts.slice(0,60).map(h=>({...h,...own}));none.load(bare);one.load([...bare,hosts[60]]);
+ const none=create({now}),one=create({now});one.setReference('2.6.1.17705');const bare=hosts.slice(0,60).map(h=>({...h,...own}));none.load(bare);one.load([...bare,hosts[60]]);
  for(const q of queries){
   assert.deepEqual([none.engine.read(q).error,none.engine.read(q).need],['Ce relevé ne contient aucune valeur pour « '+name+' ». On ne peut rien en conclure.','data'],q);
   if(q!=='utilisateur:[conflit]')assert.equal(one.engine.read(q).error,'',q)
@@ -100,4 +104,4 @@ const many=parc(10000,NOW),fast=create({now}),start=performance.now(),loaded=fas
 for(const q of ['statut:erreur','contact:>30j site:AA|AB','ip:[inhabituelle]','compte0042'])loaded.filter(fast.engine.matcher(fast.engine.read(q).conditions));
 const spent=performance.now()-start;assert.ok(spent<9000,'dix mille postes en '+Math.round(spent)+' ms');
 assert.equal(code(27),'BB');
-console.log('Champs de Postes OK · 23 colonnes, critères du parc, réseau habituel, relevé étendu, postes à recontacter · 10 000 postes en '+Math.round(spent)+' ms');
+console.log('Champs de Postes OK · 32 colonnes, critères du parc, réseau habituel, relevé étendu, postes à recontacter · 10 000 postes en '+Math.round(spent)+' ms');

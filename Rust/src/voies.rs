@@ -33,6 +33,7 @@ pub(crate) const WAPT: &[&str] = &[
     "updates",
     "notes",
     "wakeInfo",
+    "extended",
 ];
 /// Actions qui lisent un poste, sa fiche d’annuaire ou un compte.
 pub(crate) const POSTE: &[&str] = &[

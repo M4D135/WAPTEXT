@@ -110,6 +110,7 @@ const API: &[&str] = &[
     "updates",
     "notes",
     "wakeInfo",
+    "extended",
 ];
 
 const ADMIN: &[&str] = &[

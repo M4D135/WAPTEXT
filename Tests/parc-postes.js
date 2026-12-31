@@ -31,3 +31,21 @@ exports.parc=(count=2844,now=Date.now())=>Array.from({length:count},(_,i)=>{
  if(i%997===200||i%997===201)h.uuid='20000000-0000-4000-8000-'+pad(Math.floor(i/997)+1,12);
  return h
 });
+
+// Le relevé étendu que Rust rend pour ce parc. Un poste sur 19 n’est pas dans la réponse, un sur 23 y est
+// sans aucune mesure. Une identité absente ou partagée n’est rattachée à personne, comme dans Rust.
+const GIB=2**30,releases=[['Windows 11 Entreprise','10.0.26100.7000','24H2'],['Windows 11 Entreprise','10.0.22631.4460','23H2'],['Windows 11 Entreprise','10.0.26200.7000','25H2'],['Windows 10 Entreprise','10.0.19045.5011','22H2'],['Windows Server 2022','10.0.20348.2000','']];
+exports.etendu=(hosts,now=Date.now())=>{
+ const seen=new Map();for(const h of hosts)seen.set(h.uuid,(seen.get(h.uuid)||0)+1);
+ const rows=hosts.flatMap((h,i)=>{
+  if(!h.uuid||seen.get(h.uuid)>1||i%19===6)return [];
+  const base={uuid:h.uuid,name:h.name,manufacturer:'Exemple',model:h.model,serial:'',kind:'',cpu:'',arch:'',memory:null,drives:[],boot:'',os:h.os,osVersion:'',osRelease:'',osInstalled:'',bios:'',pending:null,measured:iso(now-DAY)};
+  if(i%23===8)return [base];
+  const [os,osVersion,osRelease]=releases[i%5],size=(i%3?256:512)*GIB;
+  return [{...base,os,osVersion:i%41===12?'10.0.99999.1':osVersion,osRelease:i%41===12?'':osRelease,serial:'SN'+pad(i,6),kind:i%5===1||i%5===2?'portable':'fixe',cpu:'Processeur '+(i%4*2+4)+' cœurs',arch:'x64',
+   memory:[4,8,16,32][i%4]*GIB*.98,drives:[{name:'C:',size,free:i%29===3?6*GIB:size*(20+i%60)/100},{name:'D:',size:GIB,free:0}],
+   boot:i%37===10?'':iso(now-(i%13===4?20+i%70:i%9)*DAY),osInstalled:iso(now-(200+i%900)*DAY),bios:i%31===2?'':iso(now-(100+i*7%2600)*DAY).slice(0,10),
+   pending:i%5===4?null:i%17===5?['Windows Update']:i%43===7?['Fichiers à remplacer']:[]}]
+ });
+ return {rows,matched:rows.length,missing:hosts.length-rows.length,ambiguous:0,truncated:false}
+};
