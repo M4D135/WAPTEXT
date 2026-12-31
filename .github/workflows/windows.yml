@@ -103,6 +103,10 @@ jobs:
           cargo test --locked || exit /b 1
           rem La recette AD du navigateur relance ce programme sans recompiler.
           cargo test --locked --lib --no-run --message-format=json > "%RUNNER_TEMP%\banc-ad.json" || exit /b 1
+          rem Lectures réelles de cette machine éphémère. Rien n'est modifié. Un échec se voit sans arrêter la construction.
+          set "WX_WINDOWS_REEL=1"
+          cargo test --locked --lib ops::reel -- --nocapture --test-threads=1 || echo ::warning::Une lecture reelle de Windows a echoue
+          set "WX_WINDOWS_REEL="
           set "WX_FIXTURES="
           cargo check --locked --all-targets || exit /b 1
           set "WX_PACKAGE_DEMO="
