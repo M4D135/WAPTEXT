@@ -326,7 +326,12 @@
    if(a){spaceTop.firstChild.style.height=a*rowHeight+'px';out.push(spaceTop)}
    out.push(...next.values());
    if(b<count){spaceEnd.firstChild.style.height=(count-b)*rowHeight+'px';out.push(spaceEnd)}
-   body.replaceChildren(...out);drawn=next;shown={a,b,from};
+   // Une ligne gardée reste dans la page. Détacher la dernière pendant que le curseur s’y trouve viderait le tableau un
+   // instant, et la liste repartirait du début.
+   const keep=new Set(out);let at=body.firstChild;
+   for(const n of out){while(at&&!keep.has(at))at=at.nextSibling;if(n===at)at=at.nextSibling;else body.insertBefore(n,at)}
+   for(const n of [...body.children])if(!keep.has(n))n.remove();
+   drawn=next;shown={a,b,from};
    if(was>=0&&next.has(was)&&document.activeElement!==next.get(was)&&!next.get(was).contains(document.activeElement))next.get(was).focus({preventScroll:true});
    marks();position()
   }
