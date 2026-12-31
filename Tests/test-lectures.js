@@ -83,6 +83,13 @@ const suites={
   assert.equal((await t.calls('catalog')).length,2);
   await t.answer('catalog',{packages:[]});
   assert.deepEqual(await page.evaluate(()=>seen),['a','b']);
+
+  // Un résultat qui ouvrirait sa vue attend un clic quand une autre est affichée.
+  await go(page,'Parc');await page.evaluate(()=>wxSource.server(()=>show('Serveur')));
+  await go(page,'Postes');await t.answer('server',{health:{version:'3'},checks:[]});
+  assert.equal(await t.on(),'Postes');
+  assert.equal(await t.status(),'Serveur WAPT · Résultat prêt dans Serveur.');
+  await t.click('#footerAction');assert.equal(await t.on(),'Serveur');
   await t.end()
  },
 
@@ -109,6 +116,7 @@ const suites={
   const [catalog,server]=await t.reads();
   const stop=page.locator('.bar-read[data-rid="'+catalog.rid+'"] .bar-stop');
   await stop.click();await stop.evaluate(n=>n.click());
+  assert.equal(await page.evaluate(rid=>wxReads.stop(rid),catalog.rid),false);
   assert.deepEqual((await t.calls('Stop')).map(q=>[q.action,q.rid]),[['Stop',catalog.rid]]);
   assert.equal(await stop.getAttribute('aria-disabled'),'true');
   assert.deepEqual((await t.reads()).map(r=>[r.rid,r.stopping,r.canStop]),[[catalog.rid,true,false],[server.rid,false,true]]);
@@ -298,6 +306,10 @@ const suites={
   assert.equal(await page.evaluate(()=>wxSource.current().hosts.length),41);
   assert(await page.isVisible('#hostApps'));
   await t.shot('lectures-releve-pret');
+  // Le bouton ne disparaît pas sous un clic, même le temps d’un contrôle.
+  await page.evaluate(()=>{window.gone=0;new MutationObserver(()=>{if(!$('barStaged').childElementCount)gone++}).observe($('barStaged'),{childList:true})});
+  await t.click('#title');await page.waitForTimeout(500);await t.click('#title');await page.waitForTimeout(500);
+  assert.equal(await page.evaluate(()=>gone),0);
   // Un second relevé remplace le premier. Un seul s’affiche.
   await page.evaluate(()=>wxSource.hosts(()=>{},true,true));const second=await ready(43);
   await page.waitForTimeout(500);
@@ -344,6 +356,152 @@ const suites={
   await t.apply();await page.waitForFunction(()=>wxSource.current().revision===3&&!locked());
   await page.waitForFunction(()=>document.activeElement===$('machineQuery'));
   assert.deepEqual(await page.evaluate(()=>[$('machineQuery').selectionStart,$('machineQuery').selectionEnd]),[2,5]);
+  // Un relevé n’arrive pas au milieu d’un glissement.
+  const applied=(await t.calls('apply')).length;
+  await page.evaluate(()=>wxSource.hosts(()=>{},true));
+  await page.locator('#title').hover();await page.mouse.down();
+  await t.answer('hosts',{ready:true,count:42,stamp:'31/12/2026 08:00:00'});
+  await page.waitForTimeout(1300);assert.equal((await t.calls('apply')).length,applied);
+  await page.mouse.up();await t.apply();
+  await t.end()
+ },
+
+ // L’actualisation automatique prépare son relevé sans gêner le travail en cours.
+ async automatique(browser){
+  const t=await start(browser,{clock:true}),{page}=t;
+  // D’autres pages reconnaissent une lecture que personne n’a demandée à cet événement.
+  await page.evaluate(()=>{
+   window.signs=[];
+   addEventListener('wxAutoRefresh',e=>signs.push(e.detail.ready?'relevé prêt':'automatique'));
+   addEventListener('wxReads',e=>{if(e.detail.some(r=>r.op==='hosts'))signs.push('lecture')})
+  });
+  await page.evaluate(()=>show('Postes'));
+  const box=page.locator('#machineTable tbody tr input[type=checkbox]').nth(2);await box.check();
+  await page.evaluate(()=>{$('autoRefresh').value='5';$('autoRefresh').onchange()});
+  await page.clock.fastForward(5*60000);await page.clock.runFor(500);
+  assert.deepEqual(await page.evaluate(()=>signs.slice(0,2)),['automatique','lecture']);
+  assert.equal((await t.calls('hosts')).length,1);assert.doesNotMatch(await t.status(),/reportée/);
+  await page.evaluate(()=>natif.reply(natif.take('hosts'),{ready:true,count:41,stamp:natif.stamp()}));
+  await page.clock.runFor(2000);
+  assert.equal(await t.text('#barStaged'),'Nouveau relevé prêt Des postes sont cochés. Afficher');
+  assert.equal(await box.isChecked(),true);assert.equal((await t.calls('apply')).length,0);
+  await box.uncheck();await page.clock.runFor(1500);
+  assert.equal((await t.calls('apply')).length,1);
+  await page.evaluate(()=>{const q=natif.take('apply');natif.revision++;natif.count=41;natif.reply(q,natif.park());signs.length=0});
+  await page.clock.runFor(50);
+  assert.equal(await page.evaluate(()=>wxSource.current().hosts.length),41);
+  await page.evaluate(()=>$('machineRefresh').click());
+  assert.equal(await page.evaluate(()=>signs[0]),'lecture','Une lecture demandée à la main n’est pas automatique');
+  await t.end()
+ },
+
+ // Le résultat affiché reste consultable jusqu’à l’arrivée du suivant.
+ async requetes(browser){
+  const t=await start(browser),{page}=t,rows=()=>t.text('#q-rows');
+  const list=name=>({packages:[{name,version:'1.0-1'}]});
+  await go(page,'Requetes');
+  await t.click('[data-query-op=catalog]');await t.click('#q-run');await t.answer('catalog',list('demo-premier'));
+  assert.match(await rows(),/demo-premier/);assert(await page.isHidden('#q-later'));
+  await t.click('#q-run');
+  assert.equal(await t.text('#q-later'),'Lecture en cours · Catalogue. Le résultat précédent reste affiché.');
+  assert.match(await rows(),/demo-premier/);
+  await page.fill('#q-search','introuvable');await page.waitForFunction(()=>!$('q-rows').textContent.includes('demo-premier'));
+  await page.fill('#q-search','');await page.waitForFunction(()=>$('q-rows').textContent.includes('demo-premier'));
+  await t.answer('catalog',{error:'Dépôt fictif injoignable.',closed:false});
+  assert.equal(await t.text('#q-error'),'Dépôt fictif injoignable. Le résultat précédent reste affiché.');
+  assert.match(await rows(),/demo-premier/);assert(await page.isHidden('#q-later'));
+  // Deux requêtes à la suite. Seule la dernière remplit le tableau.
+  await t.click('#q-run');await t.click('[data-query-op=package]');
+  await page.fill('#q-argument','demo-second');await t.click('#q-run');
+  await t.answer('package',{rows:[{name:host(1),version:'2.0-1',package:'demo-second',status:'OK'}]});
+  await t.answer('catalog',list('demo-en-retard'));
+  assert.match(await rows(),/PC-LAB-0001/);assert.doesNotMatch(await rows(),/demo-en-retard/);
+  assert.equal(await t.status(),'Catalogue · Une autre requête a été lancée ensuite. Résultat écarté.');
+  await t.end()
+ },
+
+ // Les contrôles du poste attendent le technicien dans leur vue.
+ async controles(browser){
+  const t=await start(browser),{page}=t;
+  await page.evaluate(n=>wxSource.open(wxSource.current().hosts[n]),0);
+  // Diagnostic. Le compte rendu se dessine dans Outils, même vue masquée.
+  await page.evaluate(()=>show('Toolbox'));
+  await page.locator('[data-kind]').first().click();
+  assert.deepEqual((await t.reads()).map(r=>[r.action,r.lane,r.page]),[['Diagnostic','poste','Toolbox']]);
+  await go(page,'Postes');
+  await t.answer('Diagnostic',{text:'Compte rendu fictif'});
+  assert.equal(await t.on(),'Postes');assert.equal(await t.status(),'Diagnostic · '+fqdn(1)+' · Compte rendu disponible.');
+  await t.click('#footerAction');assert.equal(await t.on(),'Toolbox');
+  assert.match(await t.text('#Toolbox'),/Compte rendu fictif/);
+  await page.locator('[data-kind]').nth(1).click();
+  await t.answer('Diagnostic',{},{ok:false,error:'Poste fictif éteint.'});
+  assert.match(await t.text('#Toolbox'),/Compte rendu fictif/);
+  assert.match(await t.text('#Toolbox'),/Poste fictif éteint\. Le compte rendu précédent reste affiché\./);
+
+  // Fiche Active Directory. Un échec garde la lecture précédente.
+  await page.evaluate(()=>{show('Accueil');wxFiche.open()});
+  const card={Name:host(1),DNS:fqdn(1),Enabled:true,OS:'Windows 11',DN:'CN='+host(1)+',OU=Est,DC=wxdemo,DC=local',Groups:[]};
+  await t.click('#fcRead');await go(page,'Parc');await t.answer('DirectoryCard',card);
+  assert.equal(await t.on(),'Parc');assert.match(await t.status(),/^Fiche Active Directory · pc-lab-0001/);
+  await t.click('#footerAction');assert(await page.isVisible('#fcDirectoryResult'));
+  await t.click('#fcRead');await t.answer('DirectoryCard',{},{ok:false,error:'Contrôleur fictif injoignable.'});
+  assert(await page.isVisible('#fcDirectoryResult'));
+  assert.equal(await t.text('#fcMessage'),'Contrôleur fictif injoignable. La lecture précédente reste affichée.');
+  // La même fiche arrive pour un autre poste.
+  await t.click('#fcRead');await page.evaluate(n=>wxSource.open(wxSource.current().hosts[n]),1);
+  await t.answer('DirectoryCard',card);
+  assert(await page.isHidden('#fcDirectoryResult'));assert.equal(await t.kind(),'warn');
+
+  // Matériel WMI et DMI du relevé, demandé puis changement de poste.
+  await page.evaluate(()=>show('Accueil'));
+  await t.click('#hostEquipment');await t.waiting('equipment');
+  await page.evaluate(n=>wxSource.open(wxSource.current().hosts[n]),2);
+  await t.answer('equipment',{groups:[{section:'Carte',title:'Matériel du deuxième poste',rows:[{label:'Série',value:'FICTIVE'}]}]});
+  assert.doesNotMatch(await page.textContent('#Accueil'),/Matériel du deuxième poste/);
+  assert.match(await t.status(),/^Matériel de pc-lab-0002\.wxdemo\.local · La cible ou le relevé a changé pendant la lecture\. Résultat écarté\.$/);
+
+  // Lecture directe de Windows. Elle attend le retour dans Inventaire.
+  await page.evaluate(()=>show('Inventaire'));
+  await t.waiting('inventory');await t.answer('inventory',{uuid:'00000000-0000-4000-8000-000000000003',text:'Synthèse fictive',tree:{}});
+  await page.locator('#ivLive > summary').click();await t.click('#ivLiveRead');
+  const [live]=await t.calls('LiveHardware');
+  await go(page,'Postes');await page.fill('#machineQuery','PC-LAB-0003');
+  await t.answer('LiveHardware',{target:live.target,uuid:live.uuid,revision:live.revision,stamp:'31/12/2026 08:00:00',os:'Windows fictif direct',processors:[],volumes:[]});
+  assert.equal(await t.on(),'Postes');
+  await go(page,'Inventaire');
+  assert.match(await t.text('#ivLiveFacts'),/Windows fictif direct/);
+  await t.end()
+ },
+
+ // Deux widgets de rapport lisent leurs données ensemble, chacun garde les siennes.
+ async widgets(browser){
+  const server='https://wapt.exemple.invalid',user='technicien';
+  const pins=['24','10'].map(id=>({id,title:'Rapport fictif '+id,config:{type:'bar',group:'etat',value:'',metric:'count',period:'value',limit:10},server,user}));
+  const t=await start(browser,{pins}),{page}=t,widget=id=>page.locator('[data-pin-id="'+id+'"]');
+  const report=n=>({server,user,columns:['computer_name','etat'],values:[1,2,3].slice(0,n).map(i=>[host(i),'État '+n])});
+  await widget('24').getByRole('button',{name:'Actualiser'}).click();
+  await widget('10').getByRole('button',{name:'Actualiser'}).click();
+  assert.deepEqual((await t.reads()).map(r=>r.op),['report','report']);
+  const second=await page.evaluate(()=>natif.waiting.find(q=>q.arg==='10').rid);
+  await page.evaluate(([rid,data])=>{const i=natif.waiting.findIndex(q=>q.rid===rid);natif.reply(natif.waiting.splice(i,1)[0],data)},[second,report(3)]);
+  await t.answer('report',report(2));
+  assert.match(await widget('10').innerText(),/État 3/);assert.doesNotMatch(await widget('10').innerText(),/État 2/);
+  assert.match(await widget('24').innerText(),/État 2/);assert.doesNotMatch(await widget('24').innerText(),/État 3/);
+  await t.end()
+ },
+
+ // Un relevé qui arrive garde la page consultée et sa hauteur.
+ async position(browser){
+  const t=await start(browser,{count:180}),{page}=t;
+  await go(page,'Postes');await page.evaluate(()=>wxSource.hosts(()=>{},true));
+  await t.click('#machineNext');
+  const place=()=>page.evaluate(()=>[document.querySelector('#machineTable tbody td:nth-child(2) button').textContent,Math.round($('machineTable').parentElement.scrollTop)]);
+  assert.equal((await place())[0],host(51));
+  await page.evaluate(()=>{$('machineTable').parentElement.scrollTop=300});
+  const before=await place();assert(before[1]>100);
+  await t.answer('hosts',{ready:true,count:180,stamp:'31/12/2026 08:00:00'});
+  await t.apply();await page.waitForFunction(()=>wxSource.current().revision===2);
+  assert.deepEqual(await place(),before);
   await t.end()
  },
 
@@ -367,6 +525,7 @@ const suites={
   await page.evaluate(()=>{wxSource.server(()=>seen.push('server'))});
   await t.answer('server',{error:'Lecture abandonnée. La session ou le compte a changé.',closed:false,dropped:true});
   assert.equal(await t.status(),'Serveur WAPT · Lecture abandonnée. La session ou le compte a changé.');
+  assert.equal(await t.kind(),'info','Une lecture jetée n’est pas une erreur');
   assert.deepEqual(await page.evaluate(()=>seen),[]);
   await t.end()
  },

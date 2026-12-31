@@ -146,12 +146,13 @@
    pingHistory(same,'running');return true
   }
   const q={op,arg:clean(arg),id:++serial,done:done?[done]:[],time:new Date().toLocaleTimeString('fr-FR'),start:performance.now(),
-   key,page,quiet:automatic&&op==='reports'};
-  if(op==='hosts')q.known=automatic?new Set():works();
+   key,page,quiet:automatic&&op==='reports',known:new Set()};
   running.set(key,q);
   const context={q,quiet:q.quiet,prompt:waits[op],drop:()=>forget(q)};
   if(!send('Api',{op,arg:q.arg,...params},context)){running.delete(key);return false}
   q.rid=context.rid;
+  // Après l’envoi, pour qu’aucune page ne prenne cette lecture pour une actualisation automatique.
+  if(op==='hosts'&&!automatic)q.known=works();
   // Les faux natifs peuvent répondre pendant l’envoi. Rien ne tourne alors plus.
   if(running.get(key)===q)pingHistory(q,'running');
   if(dlg.open)formState();
@@ -184,15 +185,16 @@
   if(locked())return 'Une opération est en cours.';
   // Le serveur, le dépôt et la liste des rapports ne dépendent d’aucun relevé.
   const read=[...reads.values()].find(r=>r.lane==='annuaire'||r.lane==='wapt'&&!['hosts','server','catalog','reports'].includes(r.op)||['DirectoryCard','LiveHardware'].includes(r.action));
-  if(read)return 'Lecture en cours · '+read.label+'.';
-  // Ne pas changer une liste sous un clic ou une frappe.
-  return touched>staged.q.start&&performance.now()-touched<700?'':null
+  return read?'Lecture en cours · '+read.label+'.':null
  }
  const stagedState=()=>staged&&{count:staged.count,stamp:staged.stamp,reason:staged.reason};
- function settle(){
+ function settle(now){
   clearTimeout(stagedTimer);
   if(!staged)return;
-  const reason=obstacle()??working(true).find(w=>!staged.q.known.has(signature(w)))?.reason;
+  // Sans autre raison, laisser finir un glissement, un clic ou une frappe avant de
+  // changer ce que le technicien a sous la main.
+  const moving=!now&&(!!document.querySelector(':active')||touched>staged.q.start&&performance.now()-touched<700);
+  const reason=obstacle()??working(true).find(w=>!staged.q.known.has(signature(w)))?.reason??(moving?'':undefined);
   if(reason===undefined){install();return}
   if(reason!==staged.reason){
    staged.reason=reason;emit('wxStaged',stagedState());
@@ -227,7 +229,7 @@
  // Le travail visible au clic peut être remplacé. Une fenêtre ou une lecture garde la priorité.
  function reveal(){
   if(!staged)return false;
-  staged.q.known=works();touched=0;settle();
+  staged.q.known=works();settle(true);
   if(staged)notice('Le nouveau relevé s’affichera ensuite. '+staged.reason,'warn');
   return true
  }
@@ -660,8 +662,8 @@
    if(!snapshot||locked()||document.querySelector('dialog[open]'))return;
    // Un nouveau relevé vide la sélection et ferme la campagne. Préparé à part, il attend
    // la fin du travail en cours. Sinon la lecture est refusée avec le motif de la page.
-   const work=window.wxReads.staged()?[]:working(false);
-   if(!work.length)hosts(()=>{},true,true);
+   const work=working(false);
+   if(!work.length||window.wxReads.staged())hosts(()=>{},true,true);
    else notice('Actualisation automatique reportée. '+work.at(-1).reason,'warn')
   },minutes*60000);
   if(!snapshot)hosts(()=>{})

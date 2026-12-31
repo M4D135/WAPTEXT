@@ -250,6 +250,8 @@
  window.addEventListener('wxReadOnly',e=>{readOnly=e.detail===true;facts()});
  // Une session fermée emporte ses résultats. Leurs messages restent, sans action.
  window.addEventListener('wxLogout',()=>{for(const m of log)m.action=null;follow.hidden=true;if(!panel.hidden)draw()});
+ // Une action devenue impossible ne garde pas l’ancien relevé en mémoire.
+ window.addEventListener('wxData',()=>{for(const m of log)if(!usable(m.action))m.action=null});
  window.addEventListener('wxMask',()=>close());
  window.addEventListener('wxFeaturesChanged',()=>{update();sync()});
  setInterval(()=>{if(!document.hidden)facts()},20000);
@@ -323,14 +325,16 @@
  #barLog li[data-kind=warn] :is(small,svg),#barLog li[data-kind=warn]>svg{color:var(--wx-warn)}
  #barLog li[data-kind=error] :is(small,svg),#barLog li[data-kind=error]>svg{color:var(--danger)}
  #barLog li[data-new] small::before{content:'Nouveau · ';font-weight:650}
- #footer[data-log] #status{cursor:pointer}
+ #footer[data-log] #status{cursor:pointer;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
  #footerAction{padding:2px 9px;min-height:26px;font-size:12px;flex:none;text-decoration:underline;text-underline-offset:3px}
  #footerLog{flex:none;padding:4px;min-height:26px;background:transparent}
  #footer[data-kind] #footerLog svg{color:var(--secondary);animation:none}
  #footerLog:hover{background:var(--wx-hover)}
  @media(max-width:1180px){#barStaged:not(:empty){order:9;flex-basis:100%;padding-block:3px}}
  @media(max-width:980px){#wxBar .bar-item small{display:none}}
- @media(max-width:700px){#wxBar{padding-inline:6px;gap:2px}#barBell>span{display:none}#barServer{max-width:27vw}#wxBar :is(button,.bar-item){padding-inline:5px}}
+ @media(max-width:860px){#barBell>span{display:none}}
+ @media(max-width:700px){#wxBar{padding-inline:6px;gap:2px}#barServer{max-width:27vw}#wxBar :is(button,.bar-item){padding-inline:5px}
+  #barReadOnly{order:8}#barStaged:not(:empty){flex:1 1 60%}}
  @media(max-width:560px){#barServer>svg,#barAge>svg{display:none}#barReads:not(:empty){min-width:112px}}
  @media screen and (prefers-reduced-motion:no-preference){.bar-read{animation:bar-in .14s .28s both}#barPanel{animation:wx-detail .16s var(--wx-ease)}@keyframes bar-in{from{opacity:0}}}
  @media(forced-colors:active){.bar-read::after{background:Highlight}.bar-badge{border:1px solid ButtonText}#barStaged:not(:empty){border:1px solid Highlight}}

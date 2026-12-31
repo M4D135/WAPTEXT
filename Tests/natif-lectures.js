@@ -36,11 +36,12 @@ function bridge(options){
   postMessage(message){
    const q=structuredClone(message),later=data=>setTimeout(()=>natif.reply(q,data),4);
    natif.calls.push(q);
-   if(q.action==='Init')return later({api:true,page:options.page||'Parc',views:options.views||[],pins:[],accounts:options.accounts||[],active:'',local:'POSTE-ADMIN',target:'',
+   if(q.action==='Init')return later({api:true,page:options.page||'Parc',views:options.views||[],pins:options.pins||[],accounts:options.accounts||[],active:'',local:'POSTE-ADMIN',target:'',
     style:options.style||{},reportDirectory:false});
    if(q.action==='SaveStyle')return setTimeout(()=>natif.emit({action:'SaveStyle',ok:true,data:{style:q.style}}),4);
    if(q.action==='Api'&&q.op==='probe')return later({server,savedUser:options.connect===false?'':user});
    if(q.action==='Api'&&q.op==='connect')return later(natif.park());
+   if(q.action==='SavePins')return later({pins:q.pins});
    if(['Copy','ApiLogout','ResetLaps'].includes(q.action))return later({});
    if(!['Stop','Decision'].includes(q.action))natif.waiting.push(q)
   }
