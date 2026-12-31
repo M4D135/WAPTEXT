@@ -498,7 +498,10 @@
    focus(row){const i=row===undefined?Math.max(0,active):entries.indexOf(row);if(i>=0)activate(i);return i>=0},
    // Amène une ligne au milieu de la zone visible, sans la cocher ni prendre le curseur.
    reveal(row){
-    const i=entries.indexOf(row);if(i<0)return false;
+    let i=entries.indexOf(row);
+    // Elle attend dans un groupe replié : l’ouvrir suffit, sans toucher au filtre.
+    if(i<0&&view.includes(row)){closed.delete(String(groups.get(layout.group).value(row)??''));refill();i=entries.indexOf(row)}
+    if(i<0)return false;
     activate(i,false);
     const tr=drawn.get(i);
     if(tr){const b=tr.getBoundingClientRect(),h=holder.getBoundingClientRect(),middle=(h.top+thead.offsetHeight+h.bottom)/2;holder.scrollTop+=b.top+b.height/2-middle;draw()}

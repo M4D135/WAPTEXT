@@ -170,6 +170,12 @@ const scenarios={
   assert.equal(await page.getAttribute('#machineSelected','data-count'),'0');
   await page.fill('#machineQuery','site:AA');assert.match(await page.getAttribute('#machineTarget','title'),/Hors du filtre/);
   await t.click('#machineTarget');await row.waitFor();assert.equal(await page.inputValue('#machineQuery'),'');
+  // Dans un groupe replié, l’ouvrir suffit : la recherche reste. Hors du groupe ouvert depuis un autre écran, retour au parc.
+  await page.fill('#machineQuery','site:BA');await page.evaluate(()=>{const s=document.getElementById('machineGroupBy');s.value='site';s.dispatchEvent(new Event('change'))});
+  await t.click('#machineTarget');await page.locator('#machineTable .tw-group button',{hasText:'BA'}).click();await row.waitFor({state:'detached'});
+  await t.click('#machineTarget');await row.waitFor();assert.equal(await page.inputValue('#machineQuery'),'site:BA');
+  await page.evaluate(()=>wxPostes.focus(wxSource.current().hosts.slice(0,3),'Groupe d’essai'));assert.match(await page.getAttribute('#machineTarget','title'),/Hors du groupe ouvert/);
+  await t.click('#machineTarget');await row.waitFor();assert(await page.locator('#machineScope').isHidden());assert.equal(await page.getAttribute('#machineCount','data-count'),String(hosts.length));
   assert.equal(await page.getAttribute('#machineSelected','data-count'),'0');
   await page.fill('#target','inconnu.exemple.invalid');await page.locator('#machineTarget').waitFor({state:'hidden'});
   await t.end()

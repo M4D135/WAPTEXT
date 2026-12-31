@@ -587,15 +587,18 @@
  }
 
  // --- Poste cible : marqué dans la liste, amené au milieu sans être coché
+ const beyond=()=>!!scope&&!scope.rows.includes(target);
  const aim=action('Target','Cible','monitor','link',()=>{
-  if(!target)return;
-  if(!grid.reveal(target)){filters.set('');grid.reveal(target)}
+  if(!target||grid.reveal(target))return;
+  if(beyond())setScope(null,true);else filters.set('');
+  grid.reveal(target)
  });
  total.after(aim);
  function aimed(){
   aim.hidden=!target;if(!target)return;
   aim.lastElementChild.textContent='Cible · '+target.name;
-  aim.title=found.has(target)?'Montrer cette ligne au milieu du tableau, sans la cocher':'Hors du filtre actuel. Cliquez pour effacer le filtre et la montrer.'
+  aim.title=found.has(target)?'Montrer cette ligne au milieu du tableau, sans la cocher':
+   beyond()?'Hors du groupe ouvert. Cliquez pour revenir au parc et la montrer.':'Hors du filtre actuel. Cliquez pour effacer le filtre et la montrer.'
  }
  function locate(){
   const hits=snapshot?window.wxSource.findHost():[],next=hits.length===1?rows.find(r=>r.host===hits[0])||null:null;

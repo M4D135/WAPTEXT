@@ -206,9 +206,9 @@
   }
   function suggest(){
    const f=fields.find(x=>x.name===field.value),part=fold(term.value),values=new Set();
-   if(!secret(f.key))for(const r of rows()){
-    const value=f.extended?[].concat(f.value(r)??[]).join(', '):r.text(f.key);
-    if(value&&!value.includes('"')&&fold(value).includes(part))values.add(value);
+   // Un poste a plusieurs groupes : chacun se propose seul. Une mesure brute, elle, ne se choisit pas dans une liste.
+   if(!secret(f.key)&&!(f.extended&&f.type))for(const r of rows()){
+    for(const value of f.extended?f.value(r):[r.text(f.key)])if(value&&!value.includes('"')&&fold(value).includes(part))values.add(value);
     if(values.size>=75)break
    }
    const marks=[['absent','non renseigné'],['present','renseigné'],...Object.entries(f.marks||{}).filter(([,m])=>!m.missing?.()).map(([k,m])=>[k,m.title instanceof Function?m.title():m.title])];
