@@ -3,6 +3,7 @@
 const {chromium}=require('playwright'),fs=require('fs'),path=require('path'),assert=require('assert').strict;
 const html=fs.readFileSync(path.join(__dirname,'../DEMO00-WaptExternalTools/pack/WAPTEXT/Web/index.html'),'utf-8');
 const SECRET='mot-de-passe-fictif',CODE='004217';
+const APART=['WAPT non connecté · lecture locale uniquement','WAPT non connecté'];
 function bridge(options){
  // Un seul nom global : la page a aussi les siens, et une fonction y remplacerait celle de l’essai.
  window.essai={};
@@ -66,6 +67,11 @@ function bridge(options){
    hold:op=>p.evaluate(o=>{essai.held={op:o,list:[]}},op),
    release:async()=>{await p.waitForFunction(()=>essai.held.list.length);await p.evaluate(()=>{const {list}=essai.held;essai.held=null;list.forEach(fn=>fn())});await page.ready()},
    focus:()=>p.evaluate(()=>document.activeElement?.id||document.activeElement?.className||''),
+   // État sans session, sur écran large puis à 1366 px. Là, la fin du texte laisse sa place au champ « Poste cible ».
+   apart:async()=>{
+    await p.setViewportSize({width:1440,height:768});const wide=await page.text('#apiState');await p.setViewportSize({width:1366,height:768});
+    assert.ok(await p.locator('#target').evaluate(n=>n.getBoundingClientRect().width)>=130);return [wide,await page.text('#apiState')]
+   },
    // État affiché de chaque étape, puis celle que la page annonce comme active.
    steps:()=>p.evaluate(()=>[...document.querySelectorAll('#cnSteps>li')].map(li=>li.querySelector('.cn-title small').textContent+(li.getAttribute('aria-current')==='step'?' *':''))),
    actions:()=>p.evaluate(()=>document.getElementById('apiHelp').hidden?[]:[...document.querySelectorAll('#cnActions button')].map(b=>b.textContent)),
@@ -85,7 +91,7 @@ function bridge(options){
    const t=await open();
    assert.deepEqual(await t.ops(),['Init','probe']);
    assert.equal(await t.text('#apiBadge'),'Connexion WAPT');
-   assert.equal(await t.text('#apiState'),'WAPT non connecté · lecture locale uniquement');
+   assert.deepEqual(await t.apart(),APART);
    assert.match(await t.p.getAttribute('#apiOpen','aria-label'),/WAPT non connecté · lecture locale uniquement/);
    await t.dialog();
    assert.deepEqual(await t.p.evaluate(()=>[...document.querySelectorAll('#cnSteps .cn-title button')].map(b=>b.textContent)),['Serveur trouvé','Mode de connexion','Connexion']);
@@ -115,7 +121,7 @@ function bridge(options){
     assert.doesNotMatch(await t.p.getAttribute('#apiOpen','aria-label'),/local/);
     await t.dialog();assert.equal(await t.seen('#cnCert'),!!label);
     await t.click('#apiLogout');await t.ready();
-    assert.equal(await t.text('#apiState'),'WAPT non connecté · lecture locale uniquement')
+    assert.deepEqual(await t.apart(),APART)
    }
    // Le relevé reste affiché, la session est perdue : l’en-tête ne se dit plus connecté.
    await t.dialog();await t.click('#apiSubmit');await t.ready();
