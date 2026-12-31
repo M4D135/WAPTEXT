@@ -1,6 +1,9 @@
 #![cfg_attr(not(windows), allow(dead_code, unused_imports))]
 // WAPTEXT • Hôte WebView2 et contrôleur. Aucun serveur HTTP local.
 mod clock;
+#[cfg(any(windows, test))]
+#[allow(dead_code)] // Branché par le relevé conservé, puis par les notes et les garanties.
+mod coffre;
 mod command_lang;
 mod commands;
 mod terminal;

@@ -110,6 +110,8 @@ pub use win::{forget, password, pick, remember, saved_user, windows_user};
 #[cfg(windows)]
 pub(crate) use win::{recheck_library, reveal_export};
 #[cfg(windows)]
+pub(crate) use win::{seal_bytes, unseal_bytes};
+#[cfg(windows)]
 pub(crate) use win::{seal_directory, unseal_directory};
 #[cfg(all(windows, not(test)))]
 pub(crate) use win::{seal_receipts, seal_text, unseal_receipts, unseal_text, Presence};
@@ -246,6 +248,39 @@ mod win {
             }
             String::from_utf16(units).map_err(|_| INVALID.into())
         }
+    }
+    /// Données volumineuses, sans passer par du texte hexadécimal.
+    pub(crate) fn seal_bytes(data: &[u8]) -> Result<Vec<u8>, String> {
+        blob(data, |input, out| unsafe {
+            CryptProtectData(input, None, None, None, None, CRYPTPROTECT_UI_FORBIDDEN, out)
+        })
+    }
+    pub(crate) fn unseal_bytes(data: &[u8]) -> Result<Vec<u8>, String> {
+        blob(data, |input, out| unsafe {
+            CryptUnprotectData(input, None, None, None, None, CRYPTPROTECT_UI_FORBIDDEN, out)
+        })
+    }
+    fn blob(
+        data: &[u8],
+        call: impl FnOnce(
+            *const CRYPT_INTEGER_BLOB,
+            *mut CRYPT_INTEGER_BLOB,
+        ) -> windows::core::Result<()>,
+    ) -> Result<Vec<u8>, String> {
+        let input = CRYPT_INTEGER_BLOB {
+            // Windows ne modifie pas cette entrée.
+            pbData: data.as_ptr().cast_mut(),
+            cbData: u32::try_from(data.len())
+                .ok()
+                .filter(|n| *n > 0)
+                .ok_or(INVALID)?,
+        };
+        let mut out = Blob(CRYPT_INTEGER_BLOB::default());
+        call(&input, &mut out.0).map_err(|_| INVALID)?;
+        if out.0.pbData.is_null() || out.0.cbData == 0 {
+            return Err(INVALID.into());
+        }
+        Ok(unsafe { slice::from_raw_parts(out.0.pbData, out.0.cbData as usize) }.to_vec())
     }
     pub(crate) fn seal_directory(data: &str) -> Result<String, String> {
         protect_with_limit(&format!("WAPTEXT-Directory-1\n{data}"), 120_000)
