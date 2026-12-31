@@ -243,27 +243,133 @@
 
  // Un bouton grisé garde son état natif. Le survol et la tabulation disent ce
  // qui lui manque, sans le rendre actif. Une vue peut poser data-why elle-même.
- const REMOTE='Cette commande est réservée à un poste distant.',LOT='Cochez d’abord des postes dans la liste.';
+ const REMOTE='Cette commande est réservée à un poste distant.',HOST='Indiquez d’abord un poste en haut de la fenêtre.';
+ const PARC='Chargez d’abord le parc.',LOT='Cochez d’abord des postes dans la liste.',NONE='Aucun poste dans cette vue.';
+ const AWAY='Des postes cochés sont hors du filtre. Affichez d’abord toute la sélection.';
+ const RECORD='Sélectionnez une seule fiche WAPT avec un UUID unique.',COLUMNS='Exécutez d’abord une lecture pour obtenir ses colonnes.';
  const text=id=>clean($(id)?.textContent);
+ const label=b=>clean(b.getAttribute('aria-label'))||clean(b.labels?.[0]?.textContent)||clean(b.textContent)||b.title;
+ const named=table=>b=>own(table,label(b));
+ const parc=()=>window.wxSource?.current()?'':PARC;
+ const lot=()=>parc()||(Number($('machineSelected')?.dataset.count)?'':LOT);
+ // La première phrase trouvée sert. Les cas précis passent avant les noms communs.
  const why=[
+  // Fenêtres de confirmation.
   ['#approve',()=>!$('confirmCheck').hidden&&!$('confirmReviewed').checked?'Cochez d’abord la case de vérification.':'Recopiez d’abord la valeur affichée.'],
-  ['[data-pc]',b=>b.title===REMOTE?REMOTE:'Indiquez d’abord un poste en haut de la fenêtre.'],
-  ['#startPing','Indiquez d’abord un poste en haut de la fenêtre.'],
+  ['#deploy-send','Saisissez d’abord le nombre de postes.'],
+  ['#perm-apply','Recopiez d’abord le nom du compte.'],
+  ['#imaging-submit','Cochez la case et recopiez la phrase affichée.'],
+  // Poste indiqué en haut de la fenêtre.
+  ['[data-pc]',b=>b.title===REMOTE?REMOTE:HOST],
+  ['#startPing',HOST],
   ['#useIP','Aucune adresse IP connue pour ce poste.'],
   ['#follow',REMOTE],
   ['#copyPing','Lancez d’abord une mesure.'],
-  ['#copyInventory','Lisez d’abord l’inventaire du poste.'],
+  ['#copyInventory,#ivProperties','Lisez d’abord l’inventaire du poste.'],
   ['#copyLaps','Consultez d’abord LAPS. La copie reste possible pendant une minute.'],
   ['#move','Vérifiez d’abord la destination.'],
   ['#rename','Vérifiez d’abord la disponibilité du nom.'],
+  ['#hostCopy,#eqResults button','Aucun résultat à copier.'],
+  ['#fcParcours button:not(#fcPrepare)',()=>pc()?REMOTE:HOST],
+  ['#fcPrepare,#fcComputer,#fcRead',()=>!pc()?HOST:window.wxSource.isLocal()?REMOTE:RECORD],
+  ['#fcCopy,#fcWithName',()=>pc()?RECORD:HOST],
+  ['#fcAgentUsers',()=>text('fcUserInfo')],
+  ['#inventoryWapt',()=>text('ivNotice')||(pc()?RECORD:HOST)],
+  ['#ivActivityRead',()=>clean($('ivActivity').querySelector('p')?.textContent)],
+  ['#ivLiveRead',()=>text('ivLiveNote')],
+  ['#repairRead',PARC],
+  ['#repairVerified,#repairRestart',b=>window.wxSource.isLocal()?REMOTE:b.id==='repairRestart'&&!$('repairVerified').disabled?'Cochez d’abord la case de vérification.':'Lisez d’abord la file et le service du poste.'],
+  ['#repairDetach,#repairRestore','Choisissez d’abord une dépendance.'],
+  // Liste de noms et bilan Windows.
   ['#copyList,#copyLines,#saveList,#toFleet,#useList','Ajoutez d’abord des noms de postes.'],
+  ['#listPostes',b=>/^Aucun/.test(b.title)?b.title:'Ajoutez d’abord des noms de postes.'],
   ['#fleetStart','Ajoutez d’abord les postes à contrôler.'],
   ['#fleetExport','Lancez d’abord le bilan.'],
+  ['.at-selection button','Aucun poste dans cette sélection.'],
+  // Postes et Lots.
+  ['#machineAll',()=>Number($('machineCount').dataset.count)?'Tous les postes de cette vue sont déjà cochés.':NONE],
+  ['#machineTotal,#machineView,#machineInvert,#machinePageToggle',()=>parc()||NONE],
+  ['#machineMasked',()=>lot()||'Tous les postes cochés sont dans la vue.'],
+  ['#machineEligible',b=>lot()||(b.firstElementChild.textContent==='—'?'Ce relevé ne précise pas les postes éligibles.':'Aucun poste coché n’est joignable avec une identité unique.')],
+  ['#machineKeep',()=>lot()||($('machineQueryHint')?.hidden===false?'Corrigez d’abord la recherche.':'Tous les postes cochés sont déjà dans le filtre.')],
+  ['#machineSubtract',()=>lot()||'Aucun poste coché dans le filtre.'],
+  ['#machineOnline',()=>lot()||'Tous les postes cochés sont déjà joignables.'],
+  ['#machineUndo','Aucune modification à annuler.'],
+  ['#machineCompare',b=>b.title],
+  ['#machineAddTerm','Saisissez d’abord une valeur, sans guillemets.'],
+  ['#machineTable tbody input','Cette fiche n’a pas de nom.'],
+  ['#machineGroupSave',PARC],
+  ['#machineGroupApply',()=>parc()||'Ce choix ne change aucune case.'],
+  ['#machineGroupRemove','Choisissez d’abord un ensemble.'],
+  ['#machineColumnApply',()=>text('machineColumnCount')],
+  ['#machineColumnCheck','Aucune valeur dans la liste.'],
+  ['#machineColumnUncheck','Aucune valeur cochée.'],
+  ['#machineColumnClear','Aucun filtre sur cette colonne.'],
+  ['#machineColumnClearAll','Aucun filtre à effacer.'],
+  ['#machineColumnRestore','Toutes les colonnes sont affichées.'],
+  ['#machineColumnLayout input','Gardez au moins une colonne.'],
+  ['#machineValue1,#machineValue2','Cette condition ne demande pas de valeur.'],
+  ['#machinePicked,#machineReview,#machineList,#machineWindows,#machinePesto,#machineDeploy,#machineWads,#waveBuild,#deploy-prepare,#cart-simulate,#wads-prepare,#imaging-schedule,#imaging-cancel',()=>lot()||AWAY],
+  // Déploiement, WADS et droits WAPT.
+  ['[data-deploy-op]','Ce client WAPT ne propose pas cette action.'],
+  ['#cart-add','Fermez d’abord la simulation en cours.'],
+  ['#cart-prepare,#cart-read,[data-step-track]',()=>$('cart-restore')?.hidden===false?'La sélection a changé. Rétablissez la sélection initiale.':'Vérifiez d’abord le client WAPT.'],
+  ['.pa-track',b=>b.title],
+  ['#wads-save',()=>lot()||'Vérifiez d’abord la sélection.'],
+  ['#perm-preview','Aucun changement à vérifier.'],
+  ['#perm-load,#perm-search,#perm-filter,.per-person','Vérifiez ou annulez d’abord les changements en cours.'],
+  // Tableau de bord, requêtes et Supervision.
+  ['#dash-postes','Aucun poste dans ce tableau.'],
+  ['#dashboard button',named({'Préparer le bilan Windows':'Aucun poste dans ce tableau.','Effacer les filtres':'Aucun filtre actif.'})],
+  ['#pinPostes,.pa-task','Aucun poste concerné.'],
+  ['[id^=pinCheck-]','Ce widget ne donne pas la liste de ses postes.'],
+  ['[id^=qualityShow-]','Aucune fiche concernée.'],
+  ['#q-postes',()=>parc()||'Aucun poste du parc dans ce résultat.'],
+  ['#q-prepare','Aucun nom de poste dans ce résultat.'],
+  ['#q-pin','Ce graphique n’affiche aucune donnée.'],
+  ['#q-clear-history','L’historique est vide.'],
+  ['.q-recent button','Cette demande ne peut pas être rejouée.'],
+  ['#qbAdd',()=>document.querySelectorAll('#qbRules>.qb-rule').length<12?COLUMNS:'Douze critères au maximum.'],
+  ['#qbApply,#qbSave',COLUMNS],
+  ['#qbCopySql',()=>text('qbCode')||COLUMNS],
+  ['#qbForget','Choisissez d’abord un modèle.'],
+  ['#qbOrder','Choisissez d’abord la colonne de tri.'],
+  ['.qb-rule input','Cette comparaison ne demande pas de valeur.'],
+  ['#sv-present','Ajoutez d’abord un widget.'],
+  ['#Supervision button',named({'Nouveau tableau':'Huit tableaux au maximum.',Dupliquer:'Huit tableaux au maximum.',Supprimer:'Gardez au moins un tableau.','Ajouter un widget':'Quarante widgets au maximum.'})],
+  ['.pr-shell button',named({'Ajouter une diapo':'Quarante diapos au maximum.','Dupliquer la diapo':'La présentation a atteint sa taille maximale.',
+   'Répartir les widgets':'Cette diapo ne contient aucun widget.','Composer automatiquement':'Aucun widget disponible.',Enregistrer:'Aucune modification à enregistrer.',
+   Exporter:'L’export n’est pas disponible ici.','Premier plan':'Ce widget est déjà au premier plan.','Arrière-plan':'Ce widget est déjà à l’arrière-plan.'})],
+  // Annuaire. Ces boutons sont écrits par Rust.
+  ['#Annuaire [data-op=branch],#Annuaire [data-op=find],#Annuaire [data-op=list],#Annuaire [data-op^=ldap]','Cette unité ne figure plus dans le dernier relevé. Relisez son parent.'],
+  ['#Annuaire :is([data-op=adPickPage],[data-op=adPickResults])','Tout est déjà choisi, ou la limite de la sélection serait dépassée.'],
+  ['#Annuaire [data-op=saveSearch]','Seule la liste d’une unité peut être mémorisée.'],
+  ['#Annuaire [data-op=saveList]','Aucun résultat à enregistrer.'],
+  ['#Annuaire [data-op=focus]','Aucun de ces objets ne correspond à une fiche WAPT.'],
+  ['#Annuaire [data-op=focusObservations]','Aucun poste identifié avec certitude.'],
+  ['#Annuaire [data-op=prefillUser]','Aucun poste du parc ne signale ce compte.'],
+  ['#Annuaire [data-op=prepareUserMove],#Annuaire [data-op=prepareGroupMove]','Dépliez d’abord l’unité de destination dans l’arborescence.'],
+  ['#Annuaire [data-op=prepareGroupDelete]',b=>clean(b.nextElementSibling?.textContent)],
+  ['#Annuaire [data-op=deskProcedureBefore],#Annuaire [data-op=deskProcedureAfter]','Ce constat n’est pas attendu à cette étape du suivi.'],
+  ['#Annuaire [data-op=deskProcedureStep]','Ce suivi est clôturé.'],
+  ['#Annuaire [data-op=deskProcedureFinish]','Cochez d’abord toutes les étapes après vérification.'],
+  ['#Annuaire [data-op=deskWidgetRefreshAll],#Annuaire [data-op=deskProbeRunAll]','Aucun relevé expiré.'],
+  // Comptes, connexion et réglages.
   ['#windowsProfile','La session Windows est déjà utilisée.'],
-  ['#waveBuild',LOT],
+  ['[id^=accessFor-],[id^=accessApply-]',()=>accounts.length?'Ce compte est déjà utilisé.':'Aucun profil enregistré. Créez d’abord un profil.'],
+  ['#accessUse','Ce compte est déjà utilisé.'],
+  ['#accessSubmit','Ces tâches utilisent un profil dédié. Mémorisez ce compte pour le remplacer.'],
+  ['#personalCheck,#personalClear','Choisissez d’abord un certificat public.'],
+  ['#wxFeatures button',named({Appliquer:'Aucun changement à appliquer.','Tout réactiver':'Toutes les fonctions sont déjà actives.'})],
+  ['#Reglages input[name=widgets]','Connectez-vous d’abord à WAPT pour transférer les widgets.'],
+  // Horaires.
   ['#hrsCreate',()=>text('hrsExplain')],
   ['#hrsAdd','Douze plages au maximum.'],
-  ['#hrsEditor .hrsTime button','Gardez au moins une plage.']
+  ['#hrsEditor .hrsTime button','Gardez au moins une plage.'],
+  // Noms communs à plusieurs écrans.
+  ['button',b=>[[/^(?:page )?précédente?$/i,'Vous êtes sur la première page.'],[/^(?:page )?suivante?$/i,'Vous êtes sur la dernière page.'],
+   [/^(?:monter|reculer|widget précédent)(?: |$)/i,'Déjà en première position.'],[/^(?:descendre|avancer|widget suivant)(?: |$)/i,'Déjà en dernière position.'],
+   [/^annuler$/i,'Aucune modification à annuler.'],[/^rétablir$/i,'Aucune modification à rétablir.']].find(([name])=>name.test(label(b)))?.[1]]
  ];
  function reason(b){
   const said=clean(b.dataset.why);
@@ -296,10 +402,12 @@
   if(!proxy)tell('')
  }
  document.addEventListener('pointermove',e=>{
-  const node=e.target.closest?.(greyed)||null;
-  if(node===hovered?.node&&(!node||reason(node)===hovered.said))return;
+  // Le libellé d’une case grisée compte aussi. Il est plus large que la case.
+  const line=e.target.closest?.('label'),node=e.target.closest?.(greyed)||(line?.control?.matches(greyed)?line:null);
+  const cause=node===line?line?.control:node;
+  if(node===hovered?.node&&(!node||reason(cause)===hovered.said))return;
   leave();
-  const said=node&&can('hints')?reason(node):'';
+  const said=node&&can('hints')?reason(cause):'';
   if(!said)return;
   hovered={node,title:node.getAttribute('title'),said};node.title=said;tell(said)
  },{passive:true});
@@ -330,7 +438,7 @@
   const mark=el('span','wx-why'),message=reason(b);
   proxy=mark;owner=b;mark.tabIndex=0;
   mark.setAttribute('role','button');mark.setAttribute('aria-disabled','true');mark.setAttribute('aria-description',message);
-  mark.setAttribute('aria-label',clean(b.getAttribute('aria-label'))||clean(b.labels?.[0]?.textContent)||clean(b.textContent)||b.title);
+  mark.setAttribute('aria-label',label(b));
   mark.addEventListener('focusout',()=>{
    if(proxy===mark){proxy=owner=null;tell('')}
    queueMicrotask(()=>mark.remove())
@@ -402,7 +510,7 @@
  .wx-fact[data-fact=spares]{border-left-color:var(--wx-axis)}
  .wx-fact h3{font-size:13px}
  .wx-fact ul{margin:5px 0 0;padding-left:17px;display:grid;gap:3px;font-size:13px;line-height:1.45;color:var(--ink)}
- .wx-delay{font-variant-numeric:tabular-nums;margin-right:auto}
+ .wx-delay{font-variant-numeric:tabular-nums;margin-right:auto;align-self:center}
  .wx-delay[data-soon=true]{color:var(--wx-warn);font-weight:650}
  .wx-vide{display:flex;flex-direction:column;align-items:center;gap:11px;text-align:center;padding:clamp(18px,5vh,46px) 20px}
  .wx-vide>svg{width:38px;height:38px;color:var(--wx-accent)}

@@ -297,6 +297,9 @@
  function syncDirect(){
   const blocked=reserved();
   preview.disabled=!directReady||blocked||!enabled(operation);
+  // Sans poste coché, l’aide commune des boutons grisés donne la cause.
+  preview.dataset.why=!enabled(operation)?'Aucune action activée dans les réglages.':blocked?'Ce paquet est dans la campagne ouverte.':
+   !selected().length?'':!capability?'Vérifiez d’abord le client WAPT.':capability.available?'Ce client WAPT ne propose pas cette action.':capabilityMsg.textContent;
   if(!enabled(operation)){explanation.textContent='Aucune action activée dans les réglages.';return}
   explanation.textContent=blocked?'Ce paquet est dans la campagne ouverte. Utilisez son étape dans le panier ou fermez la simulation.':
    'L’envoi nécessite une confirmation distincte. Un échec interrompt les demandes suivantes.'
