@@ -152,7 +152,7 @@ pub struct Session {
     permissions: crate::permissions::Permissions,
     imaging: crate::imaging::Imaging,
     seal: Vec<u8>,
-    server: String,
+    pub(crate) server: String,
     user: String,
     windows_user: String,
     pub(crate) hosts: Fiches,

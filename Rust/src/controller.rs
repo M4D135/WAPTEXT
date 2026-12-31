@@ -205,6 +205,8 @@ pub struct Controller<'a> {
     read_only: bool,
     /// Dernier état connu du relevé, pour ne réagir qu’à son changement.
     perime: bool,
+    /// Serveur du profil au lancement, avant toute connexion.
+    serveur: String,
 }
 impl<'a> Controller<'a> {
     pub fn new(root: &'a Path, args: Launch) -> Self {
@@ -228,6 +230,7 @@ impl<'a> Controller<'a> {
             prete: false,
             read_only: false,
             perime: false,
+            serveur: String::new(),
         }
     }
     pub fn expire(&mut self) {
@@ -282,9 +285,8 @@ impl<'a> Controller<'a> {
         ] {
             result[key] = p[key].take();
         }
-        self.disabled = prefs::switched_off(&result["style"]);
         self.read_only = result["style"]["readOnly"] == true;
-        self.mark(&mut result["style"]);
+        self.suivre(&mut result["style"]);
         // Les restrictions du fichier refusé ne s’appliquent pas. Le dire dès l’ouverture.
         if crate::master::refused() {
             result["masterRefused"] = json!(crate::master::summary());
@@ -294,6 +296,14 @@ impl<'a> Controller<'a> {
         result["reportDirectory"] = json!(true);
         result["notes"] = json!(true);
         result["connection"] = admin::init_info();
+        self.serveur = string(&result["connection"]["server"])
+            .trim_end_matches('/')
+            .into();
+        result["resume"] = if self.off("resume") {
+            json!({})
+        } else {
+            crate::reprise::proposer(&self.serveur)
+        };
         result["engine"] = json!(concat!("Rust ", env!("CARGO_PKG_VERSION")));
         // Seule la vraie fenêtre lit les messages de l’icône. Un banc d’essai ne
         // doit pas les recevoir comme des demandes.
@@ -320,6 +330,14 @@ impl<'a> Controller<'a> {
     fn mark(&self, style: &mut Value) {
         if style.is_object() {
             style["readOnly"] = json!(self.read_only);
+        }
+    }
+    /// Réglages d’affichage relus. Couper la reprise efface la vue déjà retenue.
+    fn suivre(&mut self, style: &mut Value) {
+        self.disabled = prefs::switched_off(style);
+        self.mark(style);
+        if self.off("resume") {
+            let _ = crate::reprise::oublier();
         }
     }
     /// L’effet est immédiat. Un enregistrement refusé est signalé, sans empêcher
@@ -1095,8 +1113,7 @@ impl<'a> Controller<'a> {
                 // Réglages et Configuration portable changent les mêmes
                 // interrupteurs que SaveStyle. Rust et la page suivent ensemble.
                 if result["prefs"]["style"].is_object() {
-                    self.disabled = prefs::switched_off(&result["prefs"]["style"]);
-                    self.mark(&mut result["prefs"]["style"]);
+                    self.suivre(&mut result["prefs"]["style"]);
                 }
                 // Le référentiel reste natif. Seuls les champs de site modifiés
                 // repartent vers les mêmes lignes, sans remplacer le relevé ou les lots.
@@ -1204,9 +1221,19 @@ impl<'a> Controller<'a> {
             }
             "SaveStyle" => {
                 let mut saved = prefs::save_style(v)?;
-                self.disabled = prefs::switched_off(&saved["style"]);
-                self.mark(&mut saved["style"]);
+                self.suivre(&mut saved["style"]);
                 Ok(saved)
+            }
+            "LastView" if v["forget"] == true => crate::reprise::oublier().map(|()| json!({})),
+            "LastView" if self.off("resume") => {
+                Err("Fonction désactivée dans la configuration.".into())
+            }
+            "LastView" => {
+                let serveur = match self.session.server.as_str() {
+                    "" => &self.serveur,
+                    ouvert => ouvert,
+                };
+                crate::reprise::garder(serveur, &v["view"]).map(|()| json!({}))
             }
             "CopyLaps" | "Laps" | "ResetLaps" | "Names" | "UseAccount" | "DeleteAccount"
             | "TestAccount" | "SaveAccount" | "SessionAccount" | "FindOU" | "FindName" | "Move"

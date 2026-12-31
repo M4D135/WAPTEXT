@@ -86,7 +86,7 @@
  // --- Tableau
  const total=identified(node('div','pc-count'),'Count'),position=identified(node('span'),'Position'),blank=node('div','pc-blank');
  position.title='Lignes visibles dans le tableau';
- let target=null,following=false,hushed=false;
+ let target=null,following=false,hushed=false,topRow=0;
  // Favoris de la session, tenus par vues.js. Ils passent en tête de la liste, quel que soit le tri.
  const starred=new Set();
  // Adresses et comptes masqués pour un partage d’écran : à l’écran, à la copie, à l’export et à l’impression.
@@ -148,7 +148,7 @@
    tr.ondblclick=e=>{if(split.dataset.aside&&!e.target.closest('button,input')&&!locked())window.wxSource.open(r.host)}
   },
   onSort:()=>sync(),onCopy:list=>copy(list),onShape:layoutChanged,onActive:r=>tell({active:r}),onAside:(r,on)=>tell({aside:on,row:r}),
-  onPosition:({first,last,total})=>{const t=total?num(first)+' à '+num(last)+' sur '+num(total):'';if(position.textContent!==t)position.textContent=t}
+  onPosition:({first,last,total})=>{topRow=Math.max(0,first-1);const t=total?num(first)+' à '+num(last)+' sur '+num(total):'';if(position.textContent!==t)position.textContent=t}
  });
 
  // --- Barre des résultats
@@ -666,6 +666,21 @@
   masked:()=>hushed,
   // Postes cochés, visibles ou non. Sans relevé, il n’y a rien à compter.
   checked:()=>snapshot?selected.size:null,
+  // Vue à retrouver au prochain lancement. Ni les cases cochées, ni un groupe ouvert.
+  view:()=>snapshot&&!scope?{query:filters.text,fields:{},sort:grid.layout.sort,row:topRow}:null,
+  // Cette vue en toutes lettres, avant même qu’un parc soit chargé.
+  describe({query,sort}){
+   const {conditions,error}=champs.engine.read(query),by=columns.find(c=>c.key===sort?.key);
+   return [...query&&(error||!conditions.length)?['« '+query+' »']:conditions.map(c=>(c.key?c.title+' : ':'')+(c.exclude?'sauf ':'')+(c.key?c.detail:'« '+c.detail+' »')),
+    by&&(by.key!=='name'||sort.order<0)&&'tri par '+by.title+(sort.order<0?', décroissant':'')].filter(Boolean)
+  },
+  restore({query,sort,row}){
+   if(!snapshot)return;
+   filters.set(query);if(sort)grid.sort(sort.key,sort.order);
+   const top=filtered[row];if(!row||!top||!grid.reveal(top))return;
+   // La ligne revient en haut du tableau, sous l’en-tête.
+   const {holder,table}=grid;holder.scrollTop+=grid.element(top).getBoundingClientRect().top-holder.getBoundingClientRect().top-table.tHead.offsetHeight
+  },
   // Ce qu’une actualisation va effacer : les cases et le groupe ouvert, ou celui qu’elle a déjà fermé.
   marks:()=>snapshot&&{checked:window.wxUuid.trace(snapshot,[...selected].map(r=>r.host)),group:scope?.closed?closedGroup:scope?.rows.length&&!scope.reason?closing():null},
   // Coche ces fiches du relevé affiché, à la demande de l’utilisateur. Rend le nombre de cases ajoutées.

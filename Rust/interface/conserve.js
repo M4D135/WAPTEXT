@@ -16,7 +16,7 @@
  }
 
  // Question posée après un relevé complet, tant que personne n’y a répondu.
- const ask=el('div','card'),told=el('div','fill'),replies=el('div','actions');
+ const ask=el('div','card wx-question'),told=el('div','fill'),replies=el('div','actions');
  ask.id='wxGarder';ask.hidden=true;ask.setAttribute('role','region');ask.setAttribute('aria-label','Garder ce relevé');
  told.append(el('strong','','Garder ce relevé sur ce PC ?'),
   el('small','','Vous pourrez le consulter quand le serveur WAPT ne répond pas. Il reste chiffré dans votre profil Windows.'));
@@ -85,7 +85,8 @@
     draw(d);propose();notice(d.erased?plural(d.erased,'fichier effacé','fichiers effacés')+' de ce PC.':'Il n’y avait rien à effacer.','ok')
    },load),true,'',{effects:state.entries.map(e=>'Effacer « '+e.label+' », '+(e.files>1?plural(e.files,'fichier')+', le dernier du ':'')+at(e.written)+'.'),
     untouched:['Le relevé affiché reste à l’écran.','Le serveur WAPT et l’annuaire ne changent pas.',
-     ...days?['La durée de '+plural(days,'jour')+' reste choisie. Le prochain relevé complet sera gardé.']:[]]})
+     ...days?['La durée de '+plural(days,'jour')+' reste choisie. Le prochain relevé complet sera gardé.']:[],
+     ...window.wxFeatures.can('resume')?['La prochaine vue ouverte sera de nouveau retenue.']:[]]})
  });
  panel.append(head,el('small','','WAPTEXT chiffre ces données dans votre profil Windows. Elles ne partent ni avec la configuration portable, ni avec un export.'),
   field,trouble,list,empty,erase);
@@ -137,10 +138,10 @@
  window.wxConserve={propose};
  choose();
  document.head.append(el('style','',`
- #wxGarder:not([hidden]){display:flex;flex-flow:row wrap;align-items:center;gap:10px 14px;padding:12px 17px;margin-bottom:14px}
+ .wx-question:not([hidden]){display:flex;flex-flow:row wrap;align-items:center;gap:10px 14px;padding:12px 17px;margin-bottom:14px}
  body:not([data-page=Parc],[data-page=Postes]) #wxGarder{display:none}
- #wxGarder>svg,#wxKept summary svg{width:18px;height:18px;flex:none;color:var(--wx-accent)}
- #wxGarder .fill{flex:1 1 320px;min-width:0}#wxGarder small{display:block;margin-top:3px;line-height:1.5}
+ .wx-question>svg,#wxKept summary svg{width:18px;height:18px;flex:none;color:var(--wx-accent)}
+ .wx-question .fill{flex:1 1 320px;min-width:0}.wx-question small{display:block;margin-top:3px;line-height:1.5;overflow-wrap:anywhere}
  .kp-offer{display:grid;gap:9px;justify-items:start;min-width:0}
  .kp-offer p{font-size:12.5px;line-height:1.5;overflow-wrap:anywhere}
  #apiHelp .kp-offer{padding-top:9px;border-top:1px solid var(--line)}

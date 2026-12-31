@@ -704,7 +704,7 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
 <aside>
  <div class="brand">
   <svg viewBox="0 0 40 40" aria-hidden="true"><defs><linearGradient id="brand" x2="95%" y2="100%"><stop stop-color="#02bfd2"/><stop offset=".5" stop-color="#1768ff"/><stop offset="1" stop-color="#8156f5"/></linearGradient></defs><rect width="40" height="40" rx="12" fill="url(#brand)"/><path d="M7.5 12 14 29 20 17 26 29 32.5 12" stroke="white" stroke-width="3.5" fill="none"/><circle cx="20" cy="10" r="2.3" fill="#93fbfa"/></svg>
-  <div><strong>WAPTEXT</strong><span>Parc WAPT &amp; AD · 3.5-24</span></div>
+  <div><strong>WAPTEXT</strong><span>Parc WAPT &amp; AD · 3.5-25</span></div>
  </div>
 
  <nav aria-label="Outils" id="nav"></nav>
@@ -2985,6 +2985,7 @@ function receive(event){
  const action=response.action;
  if(['Inspect','AtelierCopy','AtelierSave'].includes(action))return;
  if(action==='SaveStyle'){displayState.result(response);return}
+ if(action==='LastView'){window.wxReprise?.result(response);return}
  // Le masquage n’attend pas son tour. Sa réponse peut croiser celle d’une commande.
  if(action==='Mask'){window.wxGarde?.result(action,response);return}
  window.wxMessages?.heard(response);
@@ -3068,10 +3069,10 @@ function deliver(action,response,data,asked){
    case 'Init':
     window.wxPortableSave=data.portableSave===true;
     displayState.restore(data.style);
-    if(data.enterprise){window.wxEnterprise=data.enterprise;document.querySelector('.brand span').textContent=data.enterprise.label+' · 3.5-24'}
+    if(data.enterprise){window.wxEnterprise=data.enterprise;document.querySelector('.brand span').textContent=data.enterprise.label+' · 3.5-25'}
     if(data.engine)document.querySelector('.brand span').title='Moteur '+data.engine;
     window.wxPins?.init?.(data.pins||[],data.portablePins||[]);initialTarget=str(data.target);initialIP=str(data.ip);$('target').value=initialTarget;
-    profileData(data);show(data.page,null,false,true);notice(data.message||'Prêt.');window.wxCarnet?.init(data.notes);window.wxVues?.init?.(data.hostViews);window.wxSource?.init?.(data);
+    profileData(data);show(data.page,null,false,true);notice(data.message||'Prêt.');window.wxCarnet?.init(data.notes);window.wxVues?.init?.(data.hostViews);window.wxSource?.init?.(data);window.wxReprise?.propose(data);
     if(data.link)window.wxLiens.start(data.link);
     if(data.masterRefused){
      // Le bandeau est vite remplacé par la détection du serveur. Cette carte reste.

@@ -60,7 +60,8 @@ const scenarios={
  async rouvrir(browser){
   const layout={order:usual.split(','),hidden:['audit','ou','model','inventory','os','fqdn','uuid','adsite','siteName','siteTown','serviceCode','ouSite','siteOrigin','siteIssue','nameSite'],widths:{ip:170},sort:{key:'contact',order:-1},group:'',size:25};
   const list=[{name:'Mon agence',query:'site:AA|AB statut:erreur',layout},{name:'Sans colonnes',query:'connexion:"hors ligne"'}];
-  const t=await start(browser,{hosts,page:'Postes',viewport:view,init:{hostViews:{list,last:'perso:Mon agence'}}}),{page}=t;await ready(page);
+  // Sans la carte du lancement, qui propose déjà l’écran entier.
+  const t=await start(browser,{hosts,page:'Postes',viewport:view,style:{disabled:['resume']},init:{hostViews:{list,last:'perso:Mon agence'}}}),{page}=t;await ready(page);
   const wanted=hosts.filter(h=>['AA','AB'].includes(h.businessSite)&&h.status==='ERROR').length;
   assert.equal(await t.text('#machineLastView'),'Dernière vue utilisée : Mon agence · '+wanted+' postes dans ce relevé. Reprendre cette vue');
   assert.deepEqual([await page.inputValue('#machineQuery'),await count(page),await columns(page)],['',2844,usual],'Proposée, pas appliquée');

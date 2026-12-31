@@ -24,10 +24,10 @@ const suites={
   await page.clock.runFor(MIN);
   assert.deepEqual(await badge(t),['old','▲','À relire','il y a 30 min']);
   assert.equal(await t.text('.bar-old'),'▲ à relire');
-  for(const [text,old] of await ages(t,'#dashboard')){assert.match(plain(text),/^il y a 30 min · Relevé WAPT · 40 postes$/);assert.equal(old,false)}
+  for(const [text,old] of await ages(t,'#dashboard')){assert.match(plain(text),/^il y a 30 min · Relevé WAPT$/);assert.equal(old,false)}
   assert.equal((await ages(t,'#dashboard')).length,3);
   await page.clock.fastForward(30*MIN);await page.clock.runFor(21000);
-  for(const [text,old] of await ages(t,'#dashboard')){assert.match(plain(text),/^▲ il y a 1 h · à relire · Relevé WAPT · 40 postes$/);assert.equal(old,true)}
+  for(const [text,old] of await ages(t,'#dashboard')){assert.match(plain(text),/^▲ il y a 1 h · à relire · Relevé WAPT$/);assert.equal(old,true)}
   assert.match(plain(await page.getAttribute('#dashboard .wx-age','title')),/^Source : Relevé WAPT · mesuré le 12\/10\/2026 à 08:00:0\d · périmètre : 40 postes · à relire depuis 09:00$/);
   // La Supervision applique la même règle à chacun de ses widgets.
   await go(t,'Supervision');await page.clock.runFor(100);
@@ -37,7 +37,7 @@ const suites={
   assert((await ages(t,'#Supervision')).every(([text,old])=>old&&/^▲ il y a 1 h · à relire · Relevé WAPT · (40|0) postes?$/.test(plain(text))));
   // Un filtre change le périmètre annoncé, pas l’heure.
   await go(t,'Parc');await page.selectOption('#dash-site','Centre');
-  assert.match(plain((await ages(t,'#dashboard'))[0][0]),/Relevé WAPT · 14 postes$/);
+  assert.match(plain(await page.getAttribute('#dashboard .wx-age','title')),/ · périmètre : 14 postes · /);assert((await page.locator('#dashboard .pa-key>span').allTextContents()).every(s=>s.startsWith('Sur 14 postes')));
   // Relire rend l’heure et retire les repères.
   await read(t);await page.clock.runFor(50);assert.deepEqual(await badge(t),['reading','…','Lecture en cours','relevé il y a 1 h']);
   await page.evaluate(()=>{natif.reply(natif.take('hosts'),{ready:true,count:40,stamp:natif.stamp()})});await page.clock.runFor(800);
@@ -61,7 +61,8 @@ const suites={
   assert.equal(await page.isVisible('#wxBulle'),false);assert.equal(await page.evaluate(()=>document.activeElement.id),'dashFresh');
   // Le même encadré s’ouvre depuis la barre du bas, sur tous les écrans.
   await go(t,'Postes');await t.click('#barAge');assert.equal((await facts(t))['État'],'À jour');
-  await page.mouse.click(700,300);assert.equal(await page.isVisible('#wxBulle'),false);
+  // Un clic ailleurs le ferme. Le titre de la page ne déclenche rien, quel que soit l’écran.
+  await t.click('#title');assert.equal(await page.isVisible('#wxBulle'),false);
   await go(t,'Parc');
 
   // Le serveur peut déclarer plus de postes que le compte n’en voit. Sans ce nombre, rien n’est dit.
@@ -179,7 +180,7 @@ const suites={
 
   // Continuer garde ces tableaux ici, le rappelle partout et n’envoie plus rien tout seul.
   await t.click('#svMine');await page.waitForSelector('#sv-apart',{state:'visible'});
-  assert.deepEqual(await title(),['Suivi fictif','Second']);assert.equal(await chosen(),'Second');assert(await page.isVisible('#sv-apart'));
+  assert.deepEqual(await title(),['Suivi fictif','Second']);assert.equal(await chosen(),'Second');
   assert.equal(await t.text('#wxUnsaved'),'Modification non enregistrée');
   await page.selectOption('#sv-board','b1');await page.waitForFunction(()=>$('sv-board').value==='b1');
   assert.equal((await t.calls('SaveSupervision')).length,1,'Aucun envoi sans clic');

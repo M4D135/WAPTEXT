@@ -199,7 +199,7 @@ function bridge(){
 
   // Vérifier le nettoyage à la déconnexion / changement d’identifiants.
   await page.evaluate(()=>window.dispatchEvent(new Event('wxCredentialsChanged')));
-  await page.waitForFunction(()=>document.querySelector('#Supervision').textContent.includes('Actualisez ce widget dans Annuaire'));
+  await page.waitForFunction(()=>document.querySelector('#Supervision').textContent.includes('Relisez ce widget dans Annuaire'));
   assert.deepEqual(errors,[]);
   console.log('Supervision AD + Sondes d’inventaire · pont Parc -> Supervision, fraîcheur, interrupteurs, présentation 16:9 et exports anonymes OK.')
  }finally{await browser.close()}

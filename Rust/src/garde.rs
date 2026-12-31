@@ -35,6 +35,7 @@ const ACTIONS: &[&str] = &[
     "SavePins",
     "SaveSupervision",
     "ConsoleHistory",
+    "LastView",
     // Carnet local : note, étiquette et rappel.
     "Notes",
     // Lectures et calculs.

@@ -177,6 +177,18 @@ const suites={
   await t.answer('LogsRead',{text:'Diagnostic fictif'});
   assert.deepEqual(await page.evaluate(()=>[$('apiDialog').open,$('logPane').open,$('logsText').value]),[true,true,'Diagnostic fictif']);
   await t.shot('coupure-diagnostic');await page.keyboard.press('Escape');
+  // Actions à distance : le catalogue déjà lu reste, l’échec s’écrit au-dessous.
+  await go(page,'deploiement');await t.click('#deploiement [data-deploy-op=install]');
+  const charger=page.locator('#deploiement').getByRole('button',{name:'Charger le catalogue'}),echec=page.locator('#deploiement .cp-failure');
+  await charger.click();await t.answer('catalog',{packages:[{name:'demo-outil',version:'1.0-1'}]});
+  await page.waitForFunction(()=>/demo-outil/.test($('deploy-catalog').textContent));
+  await charger.click();await t.answer('catalog',{error:'Le serveur WAPT ne répond pas.',closed:false,cause:'network'});
+  assert.match((await echec.innerText()).replace(/\s+/g,' '),/^Le serveur WAPT ne répond pas\. Échec à .* Aucun nouvel essai automatique\. Relire Ouvrir le diagnostic$/);
+  assert.match(await t.text('#deploy-catalog'),/demo-outil/);await echec.scrollIntoViewIfNeeded();await t.shot('coupure-catalogue');
+  await echec.getByRole('button',{name:'Relire'}).click();await t.waiting('catalog');assert.equal(await echec.count(),0);
+  await t.answer('catalog',{packages:[{name:'demo-suite',version:'2.0-1'}]});
+  await page.waitForFunction(()=>/demo-suite/.test($('deploy-catalog').textContent));
+  assert.equal((await t.calls('catalog')).length,3);assert.equal(await echec.count(),0);
   // Le suivi se met en pause au lieu de relancer toutes les dix secondes.
   await page.evaluate(()=>wxTracking.open([{...wxSource.current().hosts[0],package:''}]));
   await t.answer('tasks',{error:'Le serveur WAPT ne répond pas.',closed:false,cause:'network'});
@@ -194,11 +206,11 @@ const suites={
  async widget(browser){
   const pins=[{id:'24',title:'Rapport fictif',config:{type:'bar',group:'etat',value:'',metric:'count',period:'value',limit:10},server:'https://wapt.exemple.invalid',user:'technicien'}];
   const t=await start(browser,{pins}),carte=t.page.locator('[data-pin-id="24"]'),echec=carte.locator('.pw-trouble');
-  await carte.getByRole('button',{name:'Actualiser'}).click();
+  await carte.getByRole('button',{name:'Charger'}).click();
   await t.answer('report',{columns:['etat'],values:[['OK'],['OK'],['ERROR']],stamp:STAMP});
   await t.page.waitForFunction(()=>/3 ligne/.test(document.querySelector('[data-pin-id="24"]').textContent));
   assert.equal((await echec.innerText()).trim(),'');
-  await carte.getByRole('button',{name:'Actualiser'}).click();
+  await carte.locator('[data-pin-read="24"]').click();
   await t.answer('report',{error:'Le serveur WAPT ne répond pas.',closed:false,cause:'network'});
   assert.match((await echec.innerText()).replace(/\s+/g,' '),/^Le serveur WAPT ne répond pas\. Échec à .* Relire Ouvrir le diagnostic$/);
   assert.match(await carte.innerText(),/3 ligne/);await carte.scrollIntoViewIfNeeded();await t.shot('coupure-widget');

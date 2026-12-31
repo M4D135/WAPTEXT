@@ -13,6 +13,8 @@ const vue={usage:'reprise',label:'Dernière vue ouverte',bytes:412,files:1,writt
 const etat=(days,entries=[],plus={})=>({choices:[0,1,7,30],entries,days,...plus});
 
 const vide=t=>t.page.locator('.wx-vide[data-absent]:visible');
+// L’aide de la connexion et chaque écran sans relevé portent l’offre.
+const lieux=async t=>{const n=await t.page.locator('.wx-vide[data-absent]').count();assert.ok(n>1);return 1+n};
 const visible=(t,q)=>t.page.locator(q).isVisible();
 const pret=t=>t.page.waitForFunction(()=>!locked());
 // Un serveur qui ne répond pas, avec ou sans relevé gardé pour ce compte.
@@ -112,7 +114,7 @@ const suites={
   }
   await page.locator('#restart').dispatchEvent('click');assert.equal((await t.calls('Restart')).length,0);
   // Fermer le relevé rend l’offre. Le rouvrir la retire de nouveau.
-  await fermer(t);assert.equal(await page.locator('.kp-offer').count(),3);
+  await fermer(t);assert.equal(await page.locator('.kp-offer').count(),await lieux(t));
   await go(page,'Parc');await ouvrir(t,vide(t).getByRole('button',{name:'Ouvrir le relevé conservé'}));
   assert.equal(await page.locator('.kp-offer').count(),0);
   // Une question arrivée trop tard ne se pose pas sur un relevé déjà gardé.
@@ -131,7 +133,7 @@ const suites={
  // Une réponse du serveur, un autre serveur ou un relevé disparu retirent l’offre.
  async retrait(browser){
   const t=await start(browser,{connect:false,profile:true}),{page}=t,offres=()=>page.locator('.kp-offer').count();
-  await connecter(t,GARDE);assert.equal(await offres(),3);
+  await connecter(t,GARDE);assert.equal(await offres(),await lieux(t));
   await connecter(t,{cause:'password',error:'Identifiant ou mot de passe refusé.'});assert.equal(await offres(),0);
   await connecter(t,GARDE);
   await page.locator('#apiHelp .kp-offer button').click();
@@ -140,7 +142,7 @@ const suites={
   assert.equal(await page.evaluate(()=>wxSource.current()),null);
   // L’adresse du serveur a changé dans Windows. L’offre valait pour l’ancien.
   await connecter(t,GARDE);await page.keyboard.press('Escape');await go(page,'Parc');
-  await ouvrir(t,vide(t).getByRole('button',{name:'Ouvrir le relevé conservé'}));await fermer(t);assert.equal(await offres(),3);
+  await ouvrir(t,vide(t).getByRole('button',{name:'Ouvrir le relevé conservé'}));await fermer(t);assert.equal(await offres(),await lieux(t));
   await page.evaluate(()=>{const poster=natif.reply;natif.reply=(q,d,x)=>poster(q,q.op==='probe'?{...d,server:'https://autre.exemple.invalid'}:d,x)});
   await go(page,'Postes');await page.waitForFunction(()=>natif.calls.at(-1).op==='probe'&&!locked());assert.equal(await offres(),0);
   // Illisible : le dire, sans proposer de l’ouvrir, et mener à l’effacement.

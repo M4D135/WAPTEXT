@@ -81,7 +81,7 @@ try{
   await click(src+'[data-source="'+kind+'"]');await ready();
   assert.equal(await page.getAttribute('[data-query-op="'+kind+'"]','aria-pressed'),'true');
  };
- const refresh=async id=>{await click(card(id)+' button:has-text("Actualiser")');await ready()};
+ const refresh=async id=>{await click(card(id)+' [data-pin-read]');await ready()};
  const graphCount=async n=>assert.equal(await page.locator('#pinGrid .wx-graph').count(),n);
  await nav('Requetes');await click('[data-query-op="hosts"]');await click('#q-run');await ready();
  await save('pie','Site AD','Répartition du parc par site','hosts-1',true);
@@ -95,7 +95,7 @@ try{
  await click(centre);await matched(1026);
  await page.locator('#pins').evaluate(el=>el.scrollIntoView({block:'start'}));
  await screen('MesWidgets');
- await click('#pinPostes');
+ await click('#dash-group-open');
  assert.equal(await count('#machineCount'),1026);assert.equal(await count('#machineSelected'),0);
  await nav('Parc');await matched(1026);
  const east=card('hosts-1')+' .wc-item:has(span:text-is("Est"))';
@@ -106,7 +106,7 @@ try{
  await page.evaluate(()=>window.changed=true);
  await refresh('hosts-2');assert.equal(await amount('hosts'),before+1);
  await graphCount(2);assert.equal(await page.getAttribute(centre,'data-value'),'1025');
- await click(centre);await matched(1025);await click('#pinClear');await matched(2843);
+ await click(centre);await matched(1025);assert(await page.isHidden('#dash-group-resume'),'Aucun filtre à reprendre');await click('#dash-group-all');await matched(2843);
  await launch('catalog');
  await save('pie','Version','Versions du catalogue','catalog-1');
  assert(await page.isDisabled('#pinCheck-catalog-1'));
@@ -115,12 +115,12 @@ try{
  const pkg='exemple-bureautique';
  await page.fill('#q-argument',pkg);await click('#q-run');await ready();
  await save('bar','État','État du paquet bureautique','package-1');
- await click('#pinCheck-package-1');await matched(2843);await click('#pinClear');
+ await click('#pinCheck-package-1');await matched(2843);await click('#dash-group-all');
  await launch('host');assert.equal(await amount('host'),0);
  const uuid='00000000-0000-4000-8000-000000000001';
  await page.fill('#q-argument',uuid);await click('#q-run');await ready();
  await save('pie','Installation','Paquets du poste témoin','host-1');
- await click('#pinCheck-host-1');await matched(1);await click('#pinClear');
+ await click('#pinCheck-host-1');await matched(1);await click('#dash-group-all');
  await graphCount(5);
  const saved=await page.evaluate(()=>window.captured);
  assert.deepEqual(saved.map(p=>p.id),['hosts-1','hosts-2','catalog-1','package-1','host-1']);

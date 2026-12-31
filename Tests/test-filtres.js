@@ -54,7 +54,7 @@ function setup(){
   const click=name=>db.getByRole('button',{name,exact:true}).click();
   const rows=db.locator('tbody tr');
   const query=page.locator('#dash-query'),scope=page.locator('#dash-scope'),site=page.locator('#dash-site');
-  const clear='Effacer les filtres',remove='Retirer le groupe';
+  const clear='Effacer les filtres',remove='Reprendre mes filtres';
   const postes=async(n,title,texte)=>{
    await click('Afficher dans Postes');
    assert(await page.isVisible('#Postes'));
@@ -78,22 +78,23 @@ function setup(){
   assert(await banner.isVisible());assert.match(await banner.innerText(),/Groupe A/);
   assert(await db.getByRole('button',{name:'Mémoriser'}).isDisabled());
   await run(()=>wxDashboard.setGroups([a,b],'union'));
-  assert.match(await banner.innerText(),/Union/);assert.match(await banner.innerText(),/200 postes/);
+  const combined=()=>banner.locator('[data-combine][aria-pressed=true]').innerText();
+  assert.equal(await combined(),'Au moins un');assert.match(await banner.innerText(),/2 groupes filtrants · 200 postes/);
   assert.equal(await count(),200);
   await click('Préparer le bilan Windows');assert.deepEqual(await run(()=>calls.at(-1)),['prepare',Array.from({length:200},(_,i)=>'PC-'+String(i+1).padStart(4,'0'))]);
   await site.selectOption('Sud');
   assert.equal(await count(),100);assert.equal(await run(()=>standard),1000);
   await run(()=>wxDashboard.setGroups([a,b],'intersection'));
   assert.equal(await count(),20);assert.equal(await site.inputValue(),'Sud');
-  assert.match(await banner.innerText(),/Intersection/);assert.match(await banner.innerText(),/40 postes/);
+  assert.equal(await combined(),'Tous');assert.match(await banner.innerText(),/2 groupes filtrants · 40 postes/);
   await click('Préparer le bilan Windows');
   assert.deepEqual(await run(()=>calls.at(-1)),['prepare',Array.from({length:20},(_,i)=>'PC-'+String(82+2*i).padStart(4,'0'))]);
   await query.fill('PC-0082');await click('Ouvrir la fiche');assert.deepEqual(await run(()=>calls.at(-1)),['open','test-81']);await query.fill('');
   assert.deepEqual(await run(()=>wxPostes.selected().map(h=>h.uuid)),posted);
   assert.equal(await run(()=>data.hosts.length),2000);
-  await postes(20,/Groupe A ∩ Groupe B.*Site Sud/);
+  await postes(20,/Groupe A et Groupe B.*Site Sud/);
   await site.selectOption('');await run(()=>wxDashboard.setGroups([a,b],'union'));
-  await postes(200,/Groupe A ∪ Groupe B/);
+  await postes(200,/Groupe A ou Groupe B/);
   await click(remove);assert.equal(await run(()=>resets),1);
   assert.equal(await query.inputValue(),'PC-');assert.equal(await site.inputValue(),'Nord');assert.equal(await scope.inputValue(),'stale');
   assert.equal(await count(),200);assert(await banner.isHidden());

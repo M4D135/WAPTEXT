@@ -46,6 +46,8 @@ mod queries;
 #[cfg(any(windows, test))]
 mod releves;
 mod repair;
+#[cfg(any(windows, test))]
+mod reprise;
 mod schedule;
 mod selection;
 mod settings;
@@ -303,7 +305,7 @@ fn route(raw: &str) -> Route {
         | "CopyLaps" | "Fleet" | "Names" | "Network" | "Ping" | "Service" | "StartService"
         | "RestartService" | "Cache" | "Journaux" | "OpenLogs" | "OpenCache" | "Share" | "Laps"
         | "FindOU" | "Move" | "FindName" | "Rename" | "Restart" | "Diagnostic" | "Decision"
-        | "ResetLaps" | "DirectoryCard" | "DirectoryAccount" | "KeptFleet" | "Link" | "Studio"
+        | "ResetLaps" | "DirectoryCard" | "DirectoryAccount" | "KeptFleet" | "LastView" | "Link" | "Studio"
         | "ReadOnly" | "Mask" | "Services" | "ChangeService" | "PrintJobs" | "DropPrintJob"
         | "Sessions" | "SessionMessage" | "CloseSession" | "PlanRestart" | "CancelRestart"
         | "Trust" | "Admins" | "Policies" | "RefreshPolicies" | "Crashes" | "LastStart"

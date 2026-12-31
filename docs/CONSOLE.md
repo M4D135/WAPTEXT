@@ -1,6 +1,6 @@
 # Travailler dans la console
 
-Cette page décrit ce qui est commun à toutes les vues : les lectures en tâche de fond, la barre du bas, les confirmations, la lecture seule et le masquage de l’écran. La connexion au serveur est décrite dans [Configuration](CONFIGURATION.md#connexion-en-trois-étapes), les reçus d’envoi dans [Campagnes](CAMPAGNES.md#un-reçu-pour-chaque-envoi-direct) et le journal dans [Suivi et requêtes](SUIVI-REQUETES.md#journal-des-interventions).
+Cette page décrit ce qui est commun à toutes les vues : les lectures en tâche de fond, la reprise après une coupure, la barre du bas, les confirmations, la lecture seule et le masquage de l’écran. La connexion au serveur est décrite dans [Configuration](CONFIGURATION.md#connexion-en-trois-étapes), les reçus d’envoi dans [Campagnes](CAMPAGNES.md#un-reçu-pour-chaque-envoi-direct) et le journal dans [Suivi et requêtes](SUIVI-REQUETES.md#journal-des-interventions).
 
 ## Travailler pendant une lecture
 
@@ -42,7 +42,61 @@ Trois lectures WAPT, une lecture de l’annuaire et quatre contrôles de postes 
 
 Connexion et déconnexion, comptes, écritures dans l’annuaire, renommage, déplacement, services, redémarrage, déploiements, droits, réglages, et les commandes qui ouvrent une boîte de fichiers ou l’Explorateur. Une seule de ces opérations avance à la fois. Une confirmation affichée garde la priorité : aucune autre écriture ne part et aucun relevé ne change sous elle.
 
-Se déconnecter ou changer de compte arrête les lectures. Leur résultat est jeté, même s’il arrive plus tard. Une session expirée (réponse 401) ou un profil modifié ferme la session. Un délai dépassé ou un refus ne la ferme pas.
+Se déconnecter ou changer de compte arrête les lectures. Leur résultat est jeté, même s’il arrive plus tard. Une session expirée (réponse 401) ou un profil modifié ferme la session, sans vider l’écran : voir [Après une coupure](#après-une-coupure). Un délai dépassé ou un refus ne la ferme pas.
+
+## Après une coupure
+
+Une session expirée ou une actualisation ratée ne vide plus la console. Les postes, les filtres et les cases cochées restent en place. Un bandeau jaune, commun à toutes les vues, dit « Relevé périmé », la date et l’effectif du relevé, la cause et l’heure de l’échec.
+
+- **Relire** recharge le parc. Après une session expirée, le bouton devient **Se reconnecter**.
+- **Ouvrir le diagnostic** mène au journal de connexion.
+- **Fermer le relevé** vide l’écran, quand la session est perdue. Rien ne change sur le serveur.
+
+Tant que le parc n’est pas relu, tout ce qui part du relevé attend : déploiement, vagues, campagne, renommage, redémarrage, service, WADS, droits. Les boutons sont grisés avec la raison et le moteur refuse la demande, même par un raccourci. L’annuaire, le partage C$, le cache, les journaux et les réglages continuent, car ils ne dépendent pas de ce relevé.
+
+Si le serveur demande d’attendre, un compte à rebours bloque **Relire** jusqu’à la fin du délai. Aucune lecture ne part avant. Rien ne repart tout seul ensuite.
+
+Une requête WAPT, un widget ou un suivi en échec garde son dernier résultat. La cause, l’heure et le bouton **Relire** s’affichent à sa place. L’actualisation automatique attend aussi.
+
+Se reconnecter avec le même compte garde l’écran. Un autre compte ou un autre serveur le vide d’abord.
+
+### Retrouver ses postes cochés
+
+Un nouveau relevé efface toujours les cases. Un bandeau dans Postes et dans Lots et vagues dit alors ce qu’il retrouve : « 5 postes cochés avant l’actualisation : 2 retrouvés, 1 en double, 1 à vérifier, 1 absent. »
+
+- **Recocher les 2** ne coche que les postes sûrs : identifiant WAPT valide et unique avant et après, et même nom.
+- **Voir les 3 autres** les liste avec la raison. **Copier la liste** les met dans le presse-papiers.
+- **Ignorer** repart d’une sélection vide.
+
+Un poste renommé ou réinstallé est « à vérifier » : son identifiant peut désigner un clone. Un groupe ouvert depuis une autre vue ne se rouvre pas seul. Sa carte le propose, et le bandeau compte les postes qui lui manquent.
+
+### Reprendre la dernière vue
+
+Au lancement, une carte peut proposer « Reprendre : Postes » avec la date, la recherche, les filtres, le tri, la ligne et les menus dépliés.
+
+- **Reprendre** ouvre la vue. Sans relevé, la connexion s’ouvre et les filtres reviennent avec le parc.
+- **Non merci** efface la vue gardée.
+- Ouvrir une autre vue ou filtrer répond aussi à la question. Faire défiler, non.
+
+Rien ne s’ouvre avant le clic. Une cible, des cases cochées, un groupe ouvert, une saisie ou une confirmation ne sont jamais retenus. Une vue ou une fonction désactivées ne sont pas proposées.
+
+Postes retient sa recherche, ses filtres et son tri. Le Tableau de bord et la Supervision retiennent leurs filtres communs. Les autres vues ne retiennent que leur ouverture et la hauteur de page. Celles qui portent sur un poste, un lot ou un compte ne sont pas retenues : la vue d’avant reste proposée.
+
+La vue reste 30 jours, chiffrée dans le profil Windows. Elle ne va pas dans la configuration portable.
+
+## Consulter le parc sans serveur
+
+Après un relevé complet, une carte demande « Garder ce relevé sur ce PC ? ». **Garder 7 jours** ou **Non merci** : la question ne revient pas. Rien n’est gardé sans ce clic.
+
+Quand une connexion reste sans réponse, la fenêtre de connexion et les vues vides proposent **Ouvrir le relevé conservé**, avec sa date et son effectif. Les postes s’affichent sous un bandeau bleu « Relevé du … Consultation seule. ». Recherche, filtres, tableaux et exports fonctionnent. Toute modification attend une connexion.
+
+L’offre n’apparaît que pour le même serveur et le même compte, et seulement si le serveur est muet ou en panne. Un mot de passe refusé, un accès interdit ou une limite de demandes ne l’affichent pas.
+
+Un relevé partiel ou périmé n’est jamais gardé. Le dernier relevé d’un jour précédent reste à côté du dernier, pour comparer d’un jour à l’autre.
+
+**Configuration → Réglages et transferts → Données gardées sur ce PC** montre ce qui est gardé, sa date et sa taille. La durée se choisit : ne rien garder, 1, 7 ou 30 jours. **Effacer tout ce qui est gardé sur ce PC** agit après confirmation, pour tous les serveurs et tous les comptes de la session Windows.
+
+Le relevé contient les noms des postes, leurs adresses et les comptes observés. Windows le chiffre pour votre compte. Une autre personne connectée à ce PC ne peut pas l’ouvrir, un administrateur qui prend votre session le peut.
 
 ## Barre d’état
 
@@ -226,6 +280,10 @@ Le premier relevé d’une session sert de référence : un seuil déjà atteint
 | Plusieurs lectures en même temps | Une seule lecture à la fois. La page reste utilisable. |
 | Barre d’état | La barre disparaît. Le pied de page reprend **Arrêter** et **Nouveau relevé prêt**. |
 | Cloche et historique des messages | La cloche disparaît et aucun message n’est gardé. |
+| Garder l’écran après une coupure | L’écran se vide, comme avant. Un relevé conservé ouvert se ferme aussi si une connexion échoue. |
+| Retrouver les postes cochés après une actualisation | Pas de bandeau. |
+| Reprendre la dernière vue au lancement | Rien n’est retenu et la vue gardée est effacée. |
+| Relevé du parc gardé sur ce PC | Rien n’est gardé ni proposé. L’effacement reste possible. |
 | Lecture seule | Le cadenas disparaît. Si la protection est active, elle le reste et le cadenas reste visible pour en sortir. |
 | Masquage de l’écran | Le bouton, le raccourci, le réglage et le délai disparaissent. |
 | Aide des écrans | L’explication des boutons grisés disparaît avec les autres aides. |
@@ -240,7 +298,11 @@ Une version 3.5-24 ou antérieure ne connaît pas ces deux réglages. Elle refus
 
 - Les écritures, la connexion, les déploiements, les droits, les réglages et les boîtes de fichiers figent la page comme avant. C’est voulu : une seule opération de ce genre à la fois.
 - L’écran Annuaire attend le résultat de sa lecture. Deux recherches en même temps n’y sont pas possibles.
-- Afficher un nouveau relevé décoche les postes et ferme les groupes, comme avant.
+- Afficher un nouveau relevé décoche les postes et ferme les groupes. Le bandeau propose de recocher ce qui est sûr.
+- Avec une durée d’un jour, la comparaison d’un jour à l’autre n’a rien à montrer après un week-end.
+- La position reprise est un rang de ligne. Si le parc a changé, la ligne peut être une autre. Fermer la fenêtre au clavier peut perdre les deux dernières secondes de la vue.
+- L’offre d’ouvrir un relevé conservé demande une tentative de connexion : la console n’essaie rien seule.
+- Les délais d’attente d’un vrai serveur WAPT et le chiffrement Windows des données gardées restent à vérifier sur un poste de recette.
 - Le résultat d’une lecture d’annuaire arrivé pendant que vous étiez ailleurs reste jusqu’à votre retour. Il disparaît avec un changement de compte ou de relevé.
 - L’âge du relevé dépend de l’horloge du PC.
 - La cloche n’est pas un journal. Elle ne prouve pas ce qui a été fait.
