@@ -7,7 +7,7 @@
  const theme=el('style','',[
  '#wxMenu{position:fixed;z-index:21000;min-width:0;width:min(298px,calc(100vw - 16px));max-height:calc(100vh - 16px);overflow:auto;overscroll-behavior:contain;border-radius:15px;background:var(--wx-raised,var(--surface,#fff));color:var(--ink);border:1px solid var(--line);box-shadow:0 12px 45px #0f24463b,0 1px 5px #142b5621;padding:6px}',
  '#wxMenu button{border:0;box-shadow:none;padding:7px 10px;width:100%;text-align:left;justify-content:start;min-height:31px;background:none;color:var(--ink);font-size:12.5px;font-weight:500;gap:11px;border-radius:7px}#wxMenu button svg{color:var(--wx-accent,var(--blue));width:16px;height:16px}',
- '#wxMenu.cx-wide{width:min(860px,calc(100vw - 16px));columns:3 230px;column-gap:8px;padding:8px}#wxMenu .cx-block{break-inside:avoid;padding-bottom:5px}#wxMenu.cx-wide .cx-group{border-top:0;margin-top:0}',
+ '#wxMenu.cx-wide{width:min(860px,calc(100vw - 16px));columns:3 230px;column-gap:8px;padding:8px}#wxMenu .cx-block{break-inside:avoid;padding-bottom:5px}#wxMenu.cx-wide .cx-group{border-top:0;margin-top:0}#wxMenu.cx-wide .cx-head{column-span:all}',
  '#wxMenu button:is(:hover,:focus-visible){background:var(--wx-hover,#eef4ff);color:var(--wx-accent,var(--blue))}#wxMenu .cx-head{padding:9px 10px;background:var(--wx-soft,#f1f5fe);border-radius:10px;font-size:13px;font-weight:700;overflow-wrap:anywhere;margin-bottom:4px}#wxMenu .cx-group{font-size:10px;color:var(--secondary);text-transform:uppercase;letter-spacing:.06em;font-weight:700;padding:8px 10px 4px;margin-top:3px;border-top:1px solid var(--line)}',
  '#wxMenu .cx-sub{display:block;font-size:11.5px;font-weight:500;line-height:1.45;color:var(--secondary);margin-top:3px}[data-object].cx-active:not(tr){outline:2px solid var(--wx-accent,#2767ed);outline-offset:-2px;border-radius:8px}',
  '.cx-item.cx-active{background:var(--wx-hover,#ecf3ff)}.cx-item:focus-visible{outline:2px solid var(--wx-accent,#2767ed);outline-offset:-2px}#wxMenu .cx-none{margin:0;padding:9px 11px;color:var(--secondary);font-size:12.5px}body tr.cx-active>td{background:var(--wx-hover,#ecf3ff)!important}tr.cx-host:focus-visible{outline:2px solid var(--wx-accent,#2767ed);outline-offset:-2px}',
@@ -93,7 +93,7 @@
  const about=host=>[[txt(host.businessSite??host.site)&&'Site '+txt(host.businessSite??host.site),txt(host.siteName)].filter(Boolean).join(' · '),
   (window.wxChamps.reach(host.reachable)||'Connexion inconnue')+(txt(host.contact)?' · contact '+window.wxFormat.date(host.contact):''),window.wxPostes?.masked?.()?'':txt(host.user)];
  window.wxActions={
-  attach,delegate,called,menu:(anchor,on,target,name)=>popup(anchor,on,target,{name,heads:[]},null,false,true),
+  attach,delegate,called,menu:(anchor,on,target,name)=>popup(anchor,on,target,{name},null,false,true),
   bind:(row,host)=>attach(row,'host',host,{...called(host),notes:()=>about(host),open:()=>wxSource.open(host)}),
   packageMenu(row,host,event,keyboard,name){
    const {name:owner,heads}=called(host);

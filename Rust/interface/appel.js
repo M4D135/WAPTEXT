@@ -101,6 +101,24 @@
   const sure=exact.filter(c=>c.score===100);
   return {exact:sort(exact).slice(0,limit),near:sort(near).slice(0,limit),total:exact.length+near.length,single:sure.length===1?sure[0]:null,ambiguous:sure.length>1}
  }
+ // Réponses du parc et de l’annuaire réunies, et la seule qui peut s’ouvrir d’elle-même. Un identifiant
+ // désigne une personne ou un poste. Un nom ou un numéro partagé donne la liste, même s’il est exact.
+ // directory : la réponse de l’annuaire, null s’il n’a pas répondu, absent s’il n’a pas été interrogé.
+ const SURE=new Set(['Identifiant unique','Adresse e-mail','Identifiant exact','UUID','Adresse IP','Adresse MAC']);
+ function answers(text,{index:ready,hosts,directory,limit=50}={}){
+  const local=candidates(text,{index:ready,hosts,limit}),rows=list(directory?.rows);
+  const read=candidates(text,{accounts:rows.map(r=>({...r,guid:r.id,name:clean(r.display)||r.name})),limit});
+  const ranked=new Set([...read.exact,...read.near].map(c=>c.item.guid));
+  // Le serveur compare aussi des champs que la page ne connaît pas. Sa réponse reste proposée.
+  const others=rows.filter(r=>!ranked.has(r.id)).map(r=>({type:'user',item:{...r,guid:r.id,name:clean(r.display)||r.name},score:40,why:'Trouvé dans l’annuaire',linked:[]}));
+  const far=directory?.near===true,users=far?[]:[...read.exact,...read.near,...others],machines=local.exact;
+  const near=users.length||machines.length?[]:[...(far?[...read.exact,...read.near,...others]:[]),...local.near].map(c=>({...c,why:c.why==='Une lettre d’écart'?c.why:'Nom proche'}));
+  const found=[...users,...machines],named=found.filter(c=>c.score===100&&(SURE.has(c.why)||c.type==='host'&&c.why==='Nom exact'));
+  // Une liste coupée ou refusée ne prouve pas qu’une réponse est la seule.
+  const only=directory!==null&&!clean(directory?.warning)&&found.length===1?found[0]:null;
+  // total : toutes les réponses, même celles que la limite ne montre pas.
+  return {users,hosts:machines,near,total:users.length+(machines.length&&local.total),open:named.length===1?named[0]:named.length?null:only}
+ }
  // « ping pc-01 », « pc-01 ping », « dév c.martin » : des lectures possibles, jamais un départ.
  function verbs(text,catalog){
   const typed=clean(text).split(/\s+/).filter(Boolean),plain=typed.map(fold),out=[];
@@ -120,5 +138,5 @@
   });
   return out.sort((a,b)=>b.exact-a.exact||b.size-a.size||a.at-b.at).map(({verb,rest,exact})=>({verb,rest,exact}))
  }
- window.wxAppel=Object.freeze({read,index,candidates,verbs})
+ window.wxAppel=Object.freeze({read,index,candidates,answers,verbs})
 })();

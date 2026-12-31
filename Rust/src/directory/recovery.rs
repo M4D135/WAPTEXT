@@ -61,6 +61,12 @@ pub(crate) fn locked_since(o: &Value) -> Option<String> {
     filetime(field(o, "lockout")).map(display_utc)
 }
 
+/// Jours écoulés depuis une date AD brute. Une date future ne dit rien.
+pub(crate) fn age(raw: &str) -> Option<i64> {
+    let since = crate::clock::utc() - filetime(raw)?;
+    (!since.is_negative()).then(|| since.whole_days())
+}
+
 pub(super) fn filetime(raw: &str) -> Option<time::OffsetDateTime> {
     let ticks = raw.parse::<u64>().ok()?;
     if ticks == 0 || ticks >= i64::MAX as u64 {

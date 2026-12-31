@@ -17,6 +17,9 @@ pub(super) fn target(dn: &str) -> Option<(String, &str)> {
     if !kind.eq_ignore_ascii_case("cn") {
         return None;
     }
+    Some((decoded(raw)?, parent))
+}
+fn decoded(raw: &str) -> Option<String> {
     let term = plain(raw)?;
     if term.is_empty()
         || term.trim() != term
@@ -25,7 +28,7 @@ pub(super) fn target(dn: &str) -> Option<(String, &str)> {
     {
         return None;
     }
-    Some((term, parent))
+    Some(term)
 }
 
 /// Valeur d’un segment de DN, échappements levés.
@@ -47,6 +50,19 @@ pub(super) fn plain(raw: &str) -> Option<String> {
         }
     }
     String::from_utf8(name).ok()
+}
+/// Rangement lisible d’un objet, de l’unité la plus haute à la plus proche.
+pub(super) fn unit(dn: &str) -> String {
+    let scope = &crate::enterprise::active().scope;
+    let mut names = Vec::new();
+    let mut path = crate::directory::split_dn(dn);
+    while let Some((_, unit)) = path.filter(|(_, unit)| !unit.eq_ignore_ascii_case(scope)) {
+        path = crate::directory::split_dn(unit);
+        let name = path.and_then(|(rdn, _)| rdn.split_once('=')).and_then(|(_, raw)| decoded(raw));
+        names.extend(name);
+    }
+    names.reverse();
+    names.join(" › ")
 }
 
 fn dns(value: &str) -> String {
@@ -265,6 +281,18 @@ impl Link {
         }
     }
 }
+/// Poste désigné par un journal Windows. Seul `Host` s’ouvre : un nom partagé ou
+/// une identité douteuse se dit, sans choisir à la place du technicien.
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum Origin {
+    Unknown,
+    Shared(usize),
+    Doubtful(usize),
+    Host(usize),
+}
+/// Un journal Windows ne garde que quinze caractères du nom d’un poste.
+const SHORTENED: usize = 15;
+
 pub(super) struct Index<'a> {
     pub hosts: &'a [Value],
     pub people: Buckets,
@@ -346,6 +374,39 @@ impl<'a> Index<'a> {
     }
     pub fn eligible(&self, i: usize) -> bool {
         self.safe.get(i) == Some(&true)
+    }
+    pub fn origin(&self, caller: &str) -> Origin {
+        let name = dns(caller);
+        if !valid_name(&name) {
+            return Origin::Unknown;
+        }
+        let bucket = if name.contains('.') { &self.by_dns } else { &self.by_name };
+        let mut found = bucket.get(&name).cloned().unwrap_or_default();
+        if name.len() == SHORTENED && !name.contains('.') {
+            let longer = |k: &&String| k.len() > SHORTENED && k.starts_with(&name);
+            found.extend(self.by_name.keys().filter(longer).flat_map(|k| &self.by_name[k]));
+        }
+        match found.as_slice() {
+            [] => Origin::Unknown,
+            [i] if self.eligible(*i) => Origin::Host(*i),
+            [i] => Origin::Doubtful(*i),
+            several => Origin::Shared(several.len()),
+        }
+    }
+    /// Postes où WAPT a relevé une session ouverte de ce compte, avec sa date.
+    /// `None` : ce relevé ne communique aucune session, pour aucun poste.
+    pub fn sessions(&self, login: &str) -> Option<Vec<(usize, &str)>> {
+        if !self.evidence.iter().any(|e| e.has(Source::Connected)) {
+            return None;
+        }
+        let seen = |i: usize| {
+            let rows = &self.evidence[i].rows;
+            rows.iter()
+                .find(|o| o.source == Source::Connected && o.login.as_deref() == Some(login))
+                .map(|o| (i, o.stamp))
+        };
+        let hosts = self.people.get(login).into_iter().flatten();
+        Some(hosts.filter_map(|&i| seen(i)).collect())
     }
     pub fn link(&self, row: &Value) -> Link {
         let conflict = || Link {

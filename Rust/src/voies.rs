@@ -33,7 +33,7 @@ pub(crate) const WAPT: &[&str] = &[
     "updates",
     "notes",
 ];
-/// Actions qui lisent un poste ou la fiche d’un ordinateur.
+/// Actions qui lisent un poste, sa fiche d’annuaire ou un compte pendant un appel.
 pub(crate) const POSTE: &[&str] = &[
     "Network",
     "Ping",
@@ -44,6 +44,7 @@ pub(crate) const POSTE: &[&str] = &[
     "Diagnostic",
     "LiveHardware",
     "DirectoryCard",
+    "DirectoryAccount",
     // Relevé de la veille, gardé sur ce PC. Le relire peut durer.
     "KeptFleet",
 ];

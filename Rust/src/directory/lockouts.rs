@@ -3,12 +3,14 @@
 use super::{active, browse, json, permitted, Data, Directory, Duration, Instant, Result, Value};
 pub(super) mod health;
 #[cfg(test)]
-use super::banc::controleurs::{locate, pdc};
+use super::banc::controleurs::{self as journal, locate, pdc};
 
 const INVALID: &str = "Relisez la fiche utilisateur avant de consulter les verrouillages.";
 const UNREADABLE: &str = "Événement de verrouillage incomplet ou inattendu. Lecture interrompue.";
 const TIMEOUT: &str = "Délai de consultation du contrôleur dépassé. Résultat indéterminé.";
 const LIMIT: usize = 20;
+/// Échecs Kerberos comptés dans ce délai avant un verrouillage, en secondes.
+const BEFORE: i64 = 300;
 
 #[derive(Debug, PartialEq, Eq)]
 enum Lookup {
@@ -67,7 +69,7 @@ pub(super) fn controller(name: &str, domain: &str) -> bool {
 // SID de domaine S-1-5-21-D1-D2-D3-RID. L’autorité est en grand-boutiste,
 // les cinq sous-autorités en petit-boutiste. Aucune chaîne de la vue n’entre
 // dans la requête XPath.
-fn sid_text(bytes: &[u8]) -> Result<String> {
+pub(super) fn sid_text(bytes: &[u8]) -> Result<String> {
     let bad = "Identifiant de sécurité absent ou incompatible avec un compte du domaine.";
     if bytes.len() != 28 || bytes[..12] != [1, 5, 0, 0, 0, 0, 0, 5, 21, 0, 0, 0] {
         return Err(bad.into());
@@ -282,7 +284,7 @@ fn correlate(events: &mut Value, failures: &Value) {
                 .filter_map(|f| f["at"].as_i64())
                 .filter(|t| {
                     at.checked_sub(*t)
-                        .is_some_and(|delta| (0..=300).contains(&delta))
+                        .is_some_and(|delta| (0..=BEFORE).contains(&delta))
                 })
                 .count();
             row["preauth"] = json!(count);
@@ -297,7 +299,7 @@ fn annotate_failures(result: &mut Value, bad_time: &str, count: Option<u32>) {
         for row in rows {
             if let (Some(t), Some(seconds)) = (last, row["at"].as_i64()) {
                 let delta = seconds - t.unix_timestamp();
-                if (0..=300).contains(&delta) {
+                if (0..=BEFORE).contains(&delta) {
                     row["nearby"] = json!(delta);
                 }
             }
@@ -308,14 +310,34 @@ fn annotate_failures(result: &mut Value, bad_time: &str, count: Option<u32>) {
     }
 }
 
-fn event(expected: &str, received: &str, ticks: u64, caller: &str) -> Data {
+pub(super) fn event(expected: &str, received: &str, ticks: u64, caller: &str) -> Data {
     if received != expected {
         return Err(UNREADABLE.into());
     }
     let t = super::recovery::filetime(&ticks.to_string()).ok_or(UNREADABLE)?;
     let when = precise_utc(t);
     let caller = if hostname(caller) { caller } else { "" };
-    Ok(json!({"when":when,"caller":caller}))
+    Ok(json!({"when":when,"caller":caller,"at":t.unix_timestamp()}))
+}
+pub(super) fn limit(failures: bool) -> usize {
+    if failures {
+        100
+    } else {
+        LIMIT
+    }
+}
+/// Verrouillages du compte, puis échecs Kerberos qui les précèdent. Un second
+/// relevé refusé laisse les premiers et se dit.
+#[cfg(any(windows, test))]
+fn history(dc: &str, sid: &[u8], days: u64, check: &dyn Fn() -> Result<()>) -> Data {
+    let mut events = journal::read(dc, sid, days, false, check)?;
+    if events["rows"].as_array().is_some_and(|r| !r.is_empty()) {
+        match journal::read(dc, sid, days, true, check) {
+            Ok(failures) => correlate(&mut events, &failures),
+            Err(_) => events["failureUnavailable"] = json!(true),
+        }
+    }
+    Ok(events)
 }
 
 impl Directory {
@@ -326,12 +348,12 @@ impl Directory {
         if stop() {
             return Err(browse::CANCELLED.into());
         }
-        #[cfg(not(windows))]
+        #[cfg(not(any(windows, test)))]
         {
             let _ = (request, account, lookup);
             Err(super::WINDOWS.into())
         }
-        #[cfg(windows)]
+        #[cfg(any(windows, test))]
         self.with_account(super::Scope::Directory, |credential| {
             if credential.is_some_and(|c| !c.domain_account()) {
                 return Err(super::CREDENTIAL.into());
@@ -362,7 +384,7 @@ impl Directory {
                     Lookup::Events(days) => {
                         let source = pdc.as_deref().unwrap_or(&user.dc);
                         let mut result =
-                            journal::read(source, &user.sid, days, &check).map_err(|why| {
+                            history(source, &user.sid, days, &check).map_err(|why| {
                                 let role = if pdc.is_some() {
                                     "Émulateur PDC"
                                 } else {
@@ -430,7 +452,7 @@ impl Directory {
     }
 }
 
-#[cfg(windows)]
+#[cfg(all(windows, not(test)))]
 mod journal {
     use super::*;
     use windows::core::{w, Error, HRESULT, HSTRING, PWSTR};
@@ -508,26 +530,11 @@ mod journal {
             } else {
                 text(&data[2])?
             };
-            let ticks = data[0].Anonymous.FileTimeVal;
-            let mut row = event(expected, &sid, ticks, &caller)?;
-            row["at"] = json!(super::super::recovery::filetime(&ticks.to_string())
-                .ok_or(UNREADABLE)?
-                .unix_timestamp());
-            Ok(row)
+            event(expected, &sid, data[0].Anonymous.FileTimeVal, &caller)
         }
     }
 
-    pub(super) fn read(dc: &str, sid: &[u8], days: u64, check: &dyn Fn() -> Result<()>) -> Data {
-        let mut events = read_kind(dc, sid, days, false, check)?;
-        if events["rows"].as_array().is_some_and(|r| !r.is_empty()) {
-            match read_kind(dc, sid, days, true, check) {
-                Ok(failures) => correlate(&mut events, &failures),
-                Err(_) => events["failureUnavailable"] = json!(true),
-            }
-        }
-        Ok(events)
-    }
-    fn read_kind(
+    pub(super) fn read(
         dc: &str,
         sid: &[u8],
         days: u64,
@@ -535,7 +542,7 @@ mod journal {
         check: &dyn Fn() -> Result<()>,
     ) -> Data {
         check()?;
-        let limit = if failed { 100 } else { LIMIT };
+        let limit = limit(failed);
         let query = HSTRING::from(if failed {
             event_filter(sid, days, true)?
         } else {
@@ -760,7 +767,7 @@ mod tests {
         assert!(event(expected, expected, 0, "PC-1").is_err());
         assert_eq!(
             event(expected, expected, tick, "PC-1").unwrap(),
-            json!({"when":"01/01/1970 · 00:00:01 UTC","caller":"PC-1"})
+            json!({"when":"01/01/1970 · 00:00:01 UTC","caller":"PC-1","at":1})
         );
         for caller in ["<tag>", "-", "line\nbreak", "a/b", ""] {
             assert_eq!(

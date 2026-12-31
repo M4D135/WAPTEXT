@@ -112,7 +112,7 @@ fn phase(action: &str) -> &'static str {
             "accounts"
         }
         "Laps" | "CopyLaps" | "ResetLaps" | "FindOU" | "Move" | "FindName" | "Rename" | "Names"
-        | "DirectoryCard" => "directory",
+        | "DirectoryCard" | "DirectoryAccount" => "directory",
         "Network" | "Ping" => "ping",
         "Restart" => "restart",
         "StartService" | "RestartService" | "Service" => "service",
@@ -154,6 +154,7 @@ pub struct Controller<'a> {
     root: &'a Path,
     page: String,
     initial: (String, String),
+    link: String,
     directory: directory::Directory,
     backup_clock: directory::desk::BackupClock,
     session: admin::Session,
@@ -177,6 +178,7 @@ impl<'a> Controller<'a> {
             root,
             page: args.page,
             initial: ops::resolve(&args.computer, &args.dns, &args.ip),
+            link: args.link,
             directory: Default::default(),
             backup_clock: Default::default(),
             session: Default::default(),
@@ -263,6 +265,9 @@ impl<'a> Controller<'a> {
         result["page"] = json!(self.page);
         result["target"] = json!(self.initial.0);
         result["ip"] = json!(self.initial.1);
+        if !self.link.is_empty() {
+            result["link"] = json!(std::mem::take(&mut self.link));
+        }
         result["local"] = json!(std::env::var("COMPUTERNAME").unwrap_or_default());
         Ok(result)
     }
@@ -341,6 +346,17 @@ impl<'a> Controller<'a> {
             if v["op"] == "connect" {
                 v["kept"] = json!(!coupee);
             } else if coupee && (v["op"] == "kept" || v["op"] == "LocalKeep" && v["days"] != 0) {
+                return Err("Fonction désactivée dans la configuration.".into());
+            }
+        }
+        // Ctrl + K cherche des comptes sans la vue. Fiche et journal lui restent fermés.
+        if action == "DirectoryAccount" {
+            let op = string(&v["op"]);
+            let search = op == "find" && !self.off("quickAccounts");
+            if self.off("Annuaire")
+                || self.off("Appel") && !search
+                || op == "lockouts" && self.off("lockouts")
+            {
                 return Err("Fonction désactivée dans la configuration.".into());
             }
         }
@@ -833,6 +849,15 @@ impl<'a> Controller<'a> {
                 let request = ops::hardware_request(v, &self.session.hosts, self.session.revision)?;
                 self.directory.support(&request, false, stop, progress)
             }
+            "DirectoryAccount" => {
+                crate::domenia::appel::run(v, &self.session.hosts, &mut |req| {
+                    if req["action"] == "DirectoryLockouts" {
+                        self.directory.lockouts(req, stop)
+                    } else {
+                        self.directory.browse(req, stop)
+                    }
+                })
+            }
             #[cfg(windows)]
             "CreateHours" => crate::schedule::save(v),
             // L’interface refuse aussi la planification quand la page Lots est masquée.
@@ -843,6 +868,12 @@ impl<'a> Controller<'a> {
                 self.session.identity()?;
                 crate::waves::prepare(v, &self.session.hosts, self.session.revision)
             }
+            "Link" => crate::lien::handle(
+                v,
+                &self.session.hosts,
+                self.session.revision,
+                &|id| self.off(id),
+            ),
             "Console" => {
                 let owner = if self.session.revision == 0 {
                     None
@@ -1239,6 +1270,47 @@ mod tests {
             crate::route(r#"{"action":"DirectoryRecover"}"#),
             crate::Route::Local(_)
         ));
+    }
+    /// La page masque ce qui est coupé. Rust le refuse aussi, d’où que vienne la demande.
+    #[test]
+    fn call_reads_and_links_follow_the_switches() {
+        let mut host = Controller::new(
+            Path::new("."),
+            Launch {
+                link: "poste PC-01".into(),
+                ..Launch::default()
+            },
+        );
+        let (tx, _) = std::sync::mpsc::channel();
+        let flag = AtomicU8::new(0);
+        let start: Value =
+            serde_json::from_str(&host.handle(json!({"action":"Init"}), &tx, &flag)).unwrap();
+        assert_eq!(start["data"]["link"], "poste PC-01");
+        assert!(host.link.is_empty());
+        for (off, allowed) in [
+            (&[][..], [true, true, true]),
+            (&["quickAccounts"], [true, true, true]),
+            (&["lockouts"], [true, true, false]),
+            (&["Appel"], [true, false, false]),
+            (&["Appel", "quickAccounts"], [false, false, false]),
+            (&["Annuaire"], [false, false, false]),
+        ] {
+            host.disabled = json!(off);
+            let got = ["find", "card", "lockouts"].map(|op| {
+                host.review(&mut json!({"action":"DirectoryAccount","op":op}))
+                    .is_ok()
+            });
+            assert_eq!(got, allowed, "{off:?}");
+        }
+        for (off, allowed) in [(&[][..], true), (&["links"], false), (&["Depot"], false)] {
+            host.disabled = json!(off);
+            let answer = host.handle(
+                json!({"action":"Link","op":"open","text":"open Depot"}),
+                &tx,
+                &flag,
+            );
+            assert_eq!(answer.contains(r#""ok":true"#), allowed, "{off:?} {answer}");
+        }
     }
     #[cfg(not(windows))]
     #[test]

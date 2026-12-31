@@ -440,6 +440,7 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
 #Annuaire :is(.ad-group-create,.ad-edit) form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(185px,100%),1fr));align-items:end;gap:10px;margin-top:10px}
 #Annuaire :is(.ad-group-create,.ad-edit) form>:is(.actions,small,label:has([name=description])){grid-column:1/-1}
 #Annuaire .ad-edit-plan p{white-space:pre-wrap}
+#Annuaire .ad-origin{margin-top:12px}
 #Annuaire :is(.ad-group-plan,.ad-edit-plan){min-width:0;overflow-wrap:anywhere;scroll-margin-block:14px}
 #confirmGroup{min-width:0;overflow-wrap:anywhere}
 #confirmGroup code{display:inline-block;max-width:100%;padding:2px 6px;border-radius:5px;background:var(--wx-soft);color:var(--ink);font-size:14px;letter-spacing:normal;text-transform:none;user-select:text}
@@ -774,6 +775,7 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
   <section class="page" id="acl" hidden></section>
   <section class="page" id="Serveur" hidden><div id="serverDesk" class="stack"></div></section>
   <section class="page" id="Postes" hidden><div id="machines" class="stack"></div></section>
+  <section class="page" id="Appel" hidden></section>
   <section class="page" id="Traiter" hidden><div id="notesDesk" class="stack"></div></section>
   <section class="page" id="Depot" hidden><div id="depotContent" class="stack"></div></section>
   <div id="hostNames" class="fc-names" hidden>
@@ -1135,9 +1137,9 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
  </div></dialog>
  <dialog id="searchBox" aria-label="Recherche rapide"><div class="dialog-content stack">
    <div class="between"><div class="title-row"><span class="icon-box"><i data-i="scan"></i></span><h2>Accès rapide</h2></div><button class="link" id="closeSearch">Fermer</button></div>
-   <input id="quickInput" type="search" placeholder="Poste, utilisateur, IP ou outil…" autocomplete="off" aria-label="Recherche">
+   <input id="quickInput" type="search" placeholder="Poste, compte, groupe, paquet, site, réglage ou « ping PC01 »" autocomplete="off" aria-label="Recherche">
    <div class="stack" id="quickRows"></div>
-   <div class="between quick-help"><small id="quickCount" role="status"></small><small><kbd>↑</kbd> <kbd>↓</kbd> Parcourir　<kbd>Entrée</kbd> Ouvrir</small></div>
+   <div class="between quick-help"><small id="quickCount" role="status"></small><small><kbd>↑</kbd> <kbd>↓</kbd> Parcourir　<kbd>Entrée</kbd> Ouvrir　<kbd>Tab</kbd> Gestes</small></div>
  </div></dialog>
 <script>
 'use strict';
@@ -1161,6 +1163,7 @@ const icons={
  folder:'M2 7V5Q2 4 4 4H9L11 7H20Q22 7 22 9V18Q22 20 20 20H4Q2 20 2 18ZM2 9H22',
  power:'M12 2V12M6 5A9 9 0 1 0 18 5',
  key:'M21 7A5 5 0 0 1 14 12L5 21H2V17L11 8A5 5 0 1 1 21 7ZM17 6H17.2M6 14L9 17',
+ phone:'M5 3H9L11 8L8.5 10A11 11 0 0 0 14 15.5L16 13L21 15V19Q21 21 19 21A16 16 0 0 1 3 5Q3 3 5 3Z',
  lock:'M6 10H18Q20 10 20 12V19Q20 21 18 21H6Q4 21 4 19V12Q4 10 6 10ZM7 10V7A5 5 0 0 1 17 7V10M12 14V17',
  tree:'M8 2H16V8H8ZM2 16H10V22H2ZM14 16H22V22H14ZM12 8V12M6 16V12H18V16',
  edit:'M16 4L20 8M3 21L8 20 21 7Q22 6 21 5L19 3Q18 2 17 3L4 16ZM13 21H21',
@@ -1200,6 +1203,7 @@ function button(text,img,cls='',handler){
  if(handler)b.addEventListener('click',handler);return b
 }
 const pages={
+ Appel:['Parc','Prise d’appel','phone','Retrouvez la personne qui appelle, son compte et ses postes, puis agissez sur place.'],
  Parc:['Parc','Tableau de bord','fleet','Parc visible dans WAPT et contrôles Windows à la demande.'],
  Supervision:['Parc','Supervision','inventory','Composez vos tableaux, ouvrez les postes concernés et préparez une présentation.'],
  Postes:['Parc','Postes','monitor','Explorez l’inventaire et préparez une sélection sur tout le parc.'],
@@ -1273,7 +1277,7 @@ const adChanges=new Set([...typedDirectoryActions,'accountEnable','accountUnlock
 // page tient la même liste pour savoir ce qui peut rester utilisable.
 const lanes={
  wapt:'hosts catalog package host inventory tracking tasks reports report equipment agentUsers server software updates notes'.split(' '),
- poste:'Network Ping Fleet Service Cache Journaux Diagnostic LiveHardware DirectoryCard KeptFleet'.split(' '),
+ poste:'Network Ping Fleet Service Cache Journaux Diagnostic LiveHardware DirectoryCard DirectoryAccount KeptFleet'.split(' '),
  annuaire:{
   actions:['RefreshAdMetrics'],confirmations:[...adChanges],
   // Ces commandes ouvrent une boîte de fichiers ou l’Explorateur devant la fenêtre.
@@ -1292,7 +1296,7 @@ const readNames={
  tasks:'File de l’agent',reports:'Liste des rapports',report:'Rapport',equipment:'Matériel WMI et DMI',agentUsers:'Comptes vus par l’agent',
  server:'Serveur WAPT',software:'Logiciels',updates:'Windows Update',notes:'Notes et rappels',Studio:'Annuaire',RefreshAdMetrics:'Indicateurs de l’annuaire',
  Network:'Réseau',Ping:'Ping',Fleet:'Bilan Windows',Service:'Service WAPT',Cache:'Cache des paquets',Journaux:'Journaux',
- Diagnostic:'Diagnostic',LiveHardware:'Inventaire en direct',DirectoryCard:'Fiche Active Directory',
+ Diagnostic:'Diagnostic',LiveHardware:'Inventaire en direct',DirectoryCard:'Fiche Active Directory',DirectoryAccount:'Compte de l’annuaire',
  KeptFleet:'Relevé gardé la veille'
 };
 // Un UUID ou un numéro de rapport ne dit rien au technicien. Montrer le nom connu.
@@ -1319,7 +1323,7 @@ function filled(read){
  if(read.lane==='annuaire')return $('Annuaire').querySelector('[data-studio]');
  // Le bilan Windows est un onglet du tableau de bord. Le parc se consulte à côté.
  if(read.action==='Fleet')return $('desktopChecks');
- return read.lane==='poste'&&(!read.bound||read.bound===pc())?read.context.view||$(read.page):null
+ return read.lane==='poste'&&!read.context.own&&(!read.bound||read.bound===pc())?read.context.view||$(read.page):null
 }
 // Ouvrir la vue d’une lecture, sur l’onglet qui porte son résultat.
 function reopen(read){
@@ -1531,17 +1535,20 @@ const displayState=(()=>{
 window.wxSaveStyle=displayState.submit;
 // Le contexte reste dans la page et reçoit le numéro de la demande. Il permet au
 // résultat de rejoindre la vue et le travail qui l’attendent.
+// context.own   : la vue reçoit le résultat par context.reply. Changer de poste en haut ne l’écarte pas.
+// context.page  : la demande appartient à cet autre écran, qui dessine son résultat.
+// context.label : nom de la lecture dans la barre d’état.
 function send(action,params={},context={}){
  if(locked()||window.wxFeatures?.allow(action,params)===false||window.wxGarde?.allow(action,params)===false)return false;
  if(!bridge){notice('Ouvrez WAPTEXT depuis le lanceur Windows pour utiliser les outils.','warn');return false}
  const lane=laneOf(action,params),rid=context.rid=++lastRid;
- const request={rid,action,op:str(params.op||params.form?.op),lane,page,context,focus:document.activeElement,stopping:false};
+ const request={rid,action,op:str(params.op||params.form?.op),lane,page:context.page||page,context,focus:document.activeElement,stopping:false};
  // Une valeur relue dans l’annuaire ne survit à aucune commande, même refusée. Seules
  // exceptions, un résultat pas encore vu et une lecture WAPT, qui ne change rien à l’écran.
  if(action!=='Copy'&&lane!=='wapt')for(const n of all('#Annuaire [data-studio]:not([data-unseen]) .ad-read-result'))n.remove();
  if(lane){
-  reads.set(rid,Object.assign(request,{label:readLabel(action,params,lane),since:Date.now(),progress:null,canStop:true,
-   bound:lane==='poste'&&action!=='Fleet'?pc():''}));
+  reads.set(rid,Object.assign(request,{label:context.label||readLabel(action,params,lane),since:Date.now(),progress:null,canStop:true,
+   bound:lane==='poste'&&action!=='Fleet'&&!context.own?pc():''}));
   readsChanged()
  }else{
   deletingGroup=action==='Studio'&&params.module==='Annuaire'&&params.form?.op==='groupDelete';
@@ -2510,6 +2517,7 @@ const commandView=(()=>{
   search.oninput();catalog.scrollTop=top
  }
  function navigate(out,revision){
+  if(out.kind==='link')return window.wxLiens.open('open '+out.link)!==false;
   if(out.kind==='open'&&(out.page==='Liste'||Object.hasOwn(pages,out.page))){show(out.page);return true}
   if(out.kind==='report'&&/^[1-9]\d*$/.test(str(out.arg))&&Number.isSafeInteger(Number(out.arg))){
    const tab=document.querySelector('#queries [data-query-op="report"]'),argument=$('q-argument');
@@ -2547,7 +2555,7 @@ const commandView=(()=>{
   for(const out of arr(outputs)){
    if(!out)continue;
    if(out.kind==='clear')wipe();
-   else if(['open','filter','report'].includes(out.kind))destination=out;
+   else if(['open','link','filter','report'].includes(out.kind))destination=out;
    write(out.text)
   }
   if(unkept)write(str(unkept),'term-error');
@@ -2765,7 +2773,7 @@ function show(next,studioEntry,back=false,loadingPage=false){
  all('.page').forEach(n=>n.hidden=n.id!==page);
  const [section,title,,description]=pages[page];
  set('section',section);set('title',window.wxFiche?.name(page)||modes?.title||title);set('subtitle',description);
- if(old!==page)pageHint(!modes&&!['Parc','Supervision','Postes','Terrain','Lots','Requetes','Pack','Lieux','Reglages','Console','Analyse'].includes(page));
+ if(old!==page)pageHint(!modes&&!['Appel','Parc','Supervision','Postes','Terrain','Lots','Requetes','Pack','Lieux','Reglages','Console','Analyse'].includes(page));
  all('nav button').forEach(n=>{if(n.dataset.go===menuPage(page)){n.setAttribute('aria-current','page');n.scrollIntoView({block:'nearest'})}else n.removeAttribute('aria-current')});
  $('main').scrollTop=0;updateChip();window.wxAccess?.pageChanged();
  if(['deploiement','wads','acl'].includes(page))window.dispatchEvent(new Event('wxSelection'));
@@ -2775,7 +2783,7 @@ function show(next,studioEntry,back=false,loadingPage=false){
  toggleNames(importNames);sync()
 }
 function updateChip(){
- const isPc=!['Lots','Console','Terrain','Pack','ClientWapt','Entreprise','Reglages','Lieux','Analyse','Interventions','Annuaire','Operations','Compte','Menu','Parc','Supervision','Postes','Traiter','Remplacement','Depot','Serveur','Toolbox','Requetes','deploiement','wads','acl'].includes(page);
+ const isPc=!['Appel','Lots','Console','Terrain','Pack','ClientWapt','Entreprise','Reglages','Lieux','Analyse','Interventions','Annuaire','Operations','Compte','Menu','Parc','Supervision','Postes','Traiter','Remplacement','Depot','Serveur','Toolbox','Requetes','deploiement','wads','acl'].includes(page);
  const info=window.wxEnterprise?.lab0===false?null:pc().match(/^[psv]990001([0-9a-z]{2})([0-9a-z]{3})\d{3}(?:\.|$)/i);
  const here=window.wxSource?.isLocal?.();
  set('targetInfo',here?'Ce poste':ip()||'');
@@ -3031,7 +3039,8 @@ function deliver(action,response,data,asked){
  if(asked.context.direct){try{asked.context.reply?.(response,asked)}finally{sync()}return}
  if(action==='ReadOnly'){try{window.wxGarde?.result(action,response)}finally{sync()}return}
  if(action==='RepairHost'){try{window.wxRepair?.result(response)}finally{sync()}return}
- if(action==='Studio'){try{studioView.result(response,asked)}finally{sync();studioView.restoreNavigation()}return}
+ if(asked.context.own){try{asked.context.reply(response,asked)}finally{sync()}return}
+ if(action==='Studio'){try{studioView.result(response,asked)}finally{asked.context.reply?.(response,asked);sync();studioView.restoreNavigation()}return}
  if(action==='Waves'){sync();waveView.answer(response);return}
  if(action==='Console'){sync();commandView.result(response);return}
  if(action==='Diagnostic'||action==='RefreshAdMetrics'){try{asked.context.reply?.(response,asked)}finally{sync()}return}
@@ -3058,6 +3067,7 @@ function deliver(action,response,data,asked){
     if(data.engine)document.querySelector('.brand span').title='Moteur '+data.engine;
     window.wxPins?.init?.(data.pins||[],data.portablePins||[]);initialTarget=str(data.target);initialIP=str(data.ip);$('target').value=initialTarget;
     profileData(data);show(data.page,null,false,true);notice(data.message||'Prêt.');window.wxCarnet?.init(data.notes);window.wxVues?.init?.(data.hostViews);window.wxSource?.init?.(data);
+    if(data.link)window.wxLiens.start(data.link);
     if(data.masterRefused){
      // Le bandeau est vite remplacé par la détection du serveur. Cette carte reste.
      const alert=el('div','card master-refused',data.masterRefused);

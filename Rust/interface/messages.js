@@ -34,7 +34,7 @@
   Laps:'Lecture du compte géré non terminée',FindOU:'Recherche de la destination non terminée',FindName:'Vérification du nom non terminée',
   Names:'Chargement des sites non terminé',Service:'Lecture du service non terminée',Cache:'Analyse du cache non terminée',
   Journaux:'Lecture des journaux non terminée',Fleet:'Bilan des postes non terminé',LiveHardware:'Lecture du matériel non terminée',
-  DirectoryCard:'Lecture de la fiche non terminée',TestAccount:'Vérification du compte non terminée',
+  DirectoryCard:'Lecture de la fiche non terminée',DirectoryAccount:'Lecture de l’annuaire non terminée',TestAccount:'Vérification du compte non terminée',
   RefreshAdMetrics:'Relevé de l’annuaire non terminé',SupervisionDemo:'Chargement de la démonstration non terminé',
   Capabilities:'Contrôle du client WAPT non terminé',Deploy:'Contrôle avant envoi non terminé',CampaignPrepare:'Contrôle avant envoi non terminé',
   CampaignPreview:'Simulation de la campagne non terminée',PermissionsList:'Lecture des droits non terminée',
@@ -74,7 +74,7 @@
   if(own(reads,key))return {action,kind:'Lecture',failure:reads[key]};
   if(own(saves,key))return {action,kind:'Enregistrement',failure:saves[key]};
   if(directory&&/^(?:prepare|adPrepare|adPlan|adRetire(?!Export))/.test(op))return {action,kind:'Lecture',failure:'Contrôle avant modification non terminé'};
-  if(directory&&/^(?:tree|list|find\w*|search|ldapSearch|detail|refresh|open|groupLookup|manageRelation|nestedGroups|compareNested|explainGroup|lockouts|lastLogons|adFieldRead|adDelegation|adPolicy|adHealth\w*)$/.test(op))
+  if(directory&&/^(?:tree|list|find\w*|search|ldapSearch|detail|refresh|open|openObject|groupLookup|manageRelation|nestedGroups|compareNested|explainGroup|lockouts|lastLogons|adFieldRead|adDelegation|adPolicy|adHealth\w*)$/.test(op))
    return {action,kind:'Lecture',failure:'Lecture de l’annuaire non terminée'};
   return {action,kind:action==='Studio'&&op==='open'?'Lecture':'Opération',failure:own(others,key)}
  }

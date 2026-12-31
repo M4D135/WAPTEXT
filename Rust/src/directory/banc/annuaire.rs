@@ -362,6 +362,16 @@ pub(crate) struct Controleur {
     pub(crate) catalogue: bool,
     pub(crate) services: Vec<(String, String)>,
     pub(crate) voisins: Option<Vec<Value>>,
+    /// Journal Sécurité. `None` : ce compte n’a pas le droit de le lire.
+    pub(crate) journal: Option<Vec<Audit>>,
+}
+/// Verrouillage 4740, ou échec Kerberos 4771 quand `echec` est vrai.
+#[derive(Clone)]
+pub(crate) struct Audit {
+    pub(crate) echec: bool,
+    pub(crate) sid: Sid,
+    pub(crate) date: OffsetDateTime,
+    pub(crate) poste: String,
 }
 
 pub(crate) struct Annuaire {

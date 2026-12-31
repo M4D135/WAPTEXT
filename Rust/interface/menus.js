@@ -130,11 +130,11 @@
     {feature:['Annuaire',feature],shown:o=>o.create&&(panel?live:inside)(o),reason:()=>panel&&guarded(),danger:true}])],
   ['ou','Copier',[copy('ou-name','Copier le nom','name'),copy('ou-path','Copier le chemin','dn')]],
   ['site','',[
-   ['site-hosts','Voir dans Postes','monitor',o=>o.map?ask('Terrain',[['focus',o.code]]):focus(o,o.ad===undefined?'Site':'Site AD'),{feature:'Postes',
+   ['site-hosts','Voir dans Postes','monitor',o=>o.map?ask('Terrain',[['focus',o.code]]):focus(o,o.ad===undefined?'Site':'Site AD'),{feature:'Postes',words:['postes de'],
     shown:o=>o.map||o.code||o.ad!==undefined,reason:o=>o.map?o.hosts?'':'Aucun poste sur ce site avec le filtre de la carte.':without(o,'Aucun poste du relevé n’indique ce site.')}],
    ['site-flags','Examiner les signaux','alert',o=>ask('Terrain',[['focusFlags',o.code]]),{feature:'Postes',shown:o=>!!o.map,reason:o=>o.signals?'':'Aucun signal sur ce site.'}],
    ['site-lot','Préparer un lot','list',o=>ask('Terrain',[['lots',o.code]]),{feature:'Lots',shown:o=>!!o.map,reason:o=>o.hosts?'':'Aucun poste sur ce site avec le filtre de la carte.'}],
-   ['site-map','Voir dans Sites et carte','location',o=>ask('Terrain',[['open'],['site',o.code]]),{feature:'Terrain',shown:o=>!!o.code&&!o.map}],
+   ['site-map','Voir dans Sites et carte','location',o=>ask('Terrain',[['open'],['site',o.code]]),{feature:'Terrain',words:['carte'],shown:o=>!!o.code&&!o.map}],
    ['site-print','Imprimer la fiche…','print',o=>ask('Terrain',[...(o.map?[]:[['open']]),['sheet',o.code]]),{feature:['Terrain','print'],shown:o=>!!o.code}]]],
   ['site','Lieu',[
    ['site-edit','Modifier…','edit',editPlace,{feature:'Lieux',shown:o=>!!o.place}],
@@ -142,9 +142,9 @@
    ['site-drop','Supprimer…','trash',o=>ask('Lieux',[['deletePlace',o.place]]),{feature:['Lieux','removeSite'],shown:o=>!!o.place,danger:true}]]],
   ['site','Copier',[copy('site-name','Copier le nom','name')]],
   ['package','',[
-   ['pkg-hosts','Installations','list',o=>window.wxDepot.launch('package',o.name,true),{feature:'Requetes'}],
+   ['pkg-hosts','Installations','list',o=>window.wxDepot.launch('package',o.name,true),{feature:'Requetes',words:['installations']}],
    ['pkg-follow','Suivre cette version','wave',o=>window.wxDepot.follow(o),{feature:'Toolbox',shown:o=>!!o.version}],
-   ['pkg-deploy','Préparer une installation…','fleet',o=>installPackage(o.name),{feature:['deploiement','deploy.install','send'],reason:guarded,danger:true}]]],
+   ['pkg-deploy','Préparer une installation…','fleet',o=>installPackage(o.name),{feature:['deploiement','deploy.install','send'],words:['installer'],reason:guarded,danger:true}]]],
   ['package','Copier',[
    copy('pkg-name','Copier le nom','name'),
    ['pkg-version','Copier le nom et la version','copy',o=>send('Copy',{text:o.name+' '+o.version}),{shown:o=>!!o.version}]]]

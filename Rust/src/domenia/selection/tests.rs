@@ -445,6 +445,13 @@ fn invalid_or_ambiguous_series_never_start_or_resume() {
         assert!(!state.selection.in_series());
     }
     run(&mut state, "adPlanDisable");
+    // Une fiche demandée d’un autre écran ne remplace pas la série en cours.
+    let elsewhere = json!({"op":"openObject","key":format!("user:{}", field(&rows[1], "id"))});
+    assert_eq!(
+        local(&mut state, elsewhere).unwrap_err(),
+        crate::domenia::SERIES
+    );
+    assert!(state.selection.in_series());
     prepare_current(&mut state, &rows[0], "accountDisable");
     let result = state
         .run(&json!({"op":"accountDisable"}), &[], &[], &mut |q| {

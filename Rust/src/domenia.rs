@@ -8,6 +8,7 @@ use time::OffsetDateTime;
 
 mod access;
 mod account_edit;
+pub(crate) mod appel;
 pub(crate) mod changes;
 pub(crate) mod desk;
 mod group_lifecycle;
@@ -33,6 +34,7 @@ const STALE: &str = "La liste a changé. Sélectionnez de nouveau l’élément.
 const REREAD: &str = "Relisez la fiche du compte et vérifiez son état avant toute intervention.";
 const INVALID: &str = "La réponse de l’annuaire ne correspond pas à la demande.";
 const GONE: &str = "Objet absent ou identité différente. Aucune opération relancée.";
+const SERIES: &str = "Une série est en cours dans l’Explorateur AD. Terminez-la ou quittez-la avant d’ouvrir une autre fiche.";
 const SIZE: usize = 40;
 const HISTORY: usize = 40;
 const HISTORY_BYTES: usize = 12 * 1024 * 1024;
@@ -74,6 +76,11 @@ fn date_ok(s: &str) -> bool {
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a str {
     v[k].as_str().unwrap_or("").trim()
+}
+/// UUID, nom et adresse DNS désignent ce seul poste du relevé. Un diagnostic ou un
+/// lien n’en ouvre pas d’autre.
+pub(crate) fn sure(hosts: &[Value], i: usize) -> bool {
+    Index::new(hosts).eligible(i)
 }
 fn key(v: &Value) -> Result<usize, String> {
     field(v, "key").parse().map_err(|_| STALE.to_string())
@@ -506,6 +513,23 @@ fn rows(mut data: Value, op: &str, base: &str) -> Result<(Vec<Value>, String), S
     Ok((values, warning))
 }
 
+/// Fiche complète d’une ligne. L’objet rendu doit être celui qui a été demandé.
+fn reread(row: &Value, read: &mut Read) -> Data {
+    let req = json!({"action":"DirectoryBrowse","op":"detail","kind":row["kind"],"dn":row["dn"],"id":row["id"]});
+    let (mut values, warning) = rows(read(&req)?, "detail", "")?;
+    if values.len() != 1
+        || ["kind", "dn", "id"]
+            .iter()
+            .any(|k| !field(&values[0], k).eq_ignore_ascii_case(field(row, k)))
+    {
+        return Err(INVALID.into());
+    }
+    let mut value = values.remove(0);
+    value["localDate"] = json!(stamp());
+    value["localWarning"] = json!(warning);
+    Ok(value)
+}
+
 #[derive(Default)]
 pub struct State {
     timings: timing::Session,
@@ -718,20 +742,20 @@ impl State {
         self.membership = None;
         self.detail = None;
         self.groups.clear();
-        let current = self.current_row(self.preview.ok_or(STALE)?)?;
-        let req = json!({"action":"DirectoryBrowse","op":"detail","kind":current["kind"],"dn":current["dn"],"id":current["id"]});
-        let (mut values, warning) = rows(read(&req)?, "detail", "")?;
-        if values.len() != 1
-            || ["kind", "dn", "id"]
-                .iter()
-                .any(|k| !field(&values[0], k).eq_ignore_ascii_case(field(current, k)))
-        {
-            return Err(INVALID.into());
+        let detail = reread(self.current_row(self.preview.ok_or(STALE)?)?, read)?;
+        self.detail = Some(detail);
+        Ok(())
+    }
+    /// Retrouve un objet par son identifiant AD, où qu’il soit rangé. Un nom ne
+    /// suffit jamais.
+    fn identify(&mut self, kind: &str, id: &Value, read: &mut Read) -> Result<(), String> {
+        let request = json!({"action":"DirectoryBrowse","op":"identity","id":id,"kind":kind});
+        let old = std::mem::replace(&mut self.branch, 0);
+        if let Err(reason) = self.search(request, read, false, None) {
+            self.branch = old;
+            return Err(reason);
         }
-        let mut value = values.remove(0);
-        value["localDate"] = json!(stamp());
-        value["localWarning"] = json!(warning);
-        self.detail = Some(value);
+        self.preview = Some(0);
         Ok(())
     }
 
@@ -758,7 +782,18 @@ impl State {
     }
 
     pub(crate) fn recovery_request(&self, input: &Value) -> Result<Value, String> {
-        let form = input.as_object().filter(|v| v.len() == 1).ok_or(REREAD)?;
+        let form = input
+            .as_object()
+            .filter(|v| v.len() == 1 || v.len() == 2 && v.contains_key("id"))
+            .ok_or(REREAD)?;
+        // Demandée d’un autre écran, une action nomme le compte qu’elle vise. Si une
+        // autre fiche s’est ouverte entre-temps, rien ne part.
+        if form
+            .get("id")
+            .is_some_and(|id| self.detail.as_ref().is_none_or(|d| d["id"] != *id))
+        {
+            return Err(REREAD.into());
+        }
         let op = form.get("op").and_then(Value::as_str).ok_or(REREAD)?;
         if self.reviewing_links() {
             return self.link_request(op);
@@ -899,6 +934,9 @@ impl State {
             self.group_plan = None;
         }
         match op {
+            "openObject" if self.selection.in_series() || self.reviewing_links() => {
+                return Err(SERIES.into());
+            }
             _ if self.reviewing_links() && !matches!(op, "open" | "clear") => {
                 response = self.links_action(input, query)?;
             }
@@ -1008,6 +1046,15 @@ impl State {
                 let req = json!({"action":"DirectoryBrowse","op":"list","base":parent,"kind":kind,
                     "query":name,"prefix":false,"recursive":false});
                 self.search(req, query, false, Some(dn.to_owned()))?
+            }
+            // La prise d’appel, Ctrl + K et un lien arrivent ici avec un identifiant.
+            "openObject" => {
+                let (kind, id) = field(input, "key")
+                    .split_once(':')
+                    .filter(|(kind, _)| matches!(*kind, "computer" | "user" | "group"))
+                    .ok_or(STALE)?;
+                self.identify(kind, &json!(id), query)?;
+                self.details(query)?
             }
             "refresh" => {
                 let reading = self.current().ok_or(STALE)?;
