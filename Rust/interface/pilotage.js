@@ -19,7 +19,7 @@
  function button(text,icon,fn,cls='outline'){
   const n=el('button',cls);n.type='button';
   if(icon)n.append(ico(icon));n.append(el('span','',text));
-  n.onclick=()=>{if(!window.wxBusy?.())fn()};return n
+  n.onclick=()=>{if(!locked())fn()};return n
  }
  function field(title,n){
   const label=el('label','field');label.append(el('span','',title),n);return label
@@ -108,7 +108,7 @@
  let generation=0,selectionKey='',catalogSerial=0;
  function call(op,params,done,fail){
   const g=generation;
-  if(window.wxBusy?.())return;
+  if(locked())return;
   if(typeof window.wxAdmin?.call!=='function'){fail('Ouvrez WAPTEXT avec le lanceur Windows.');return}
   window.wxAdmin.call(op,params,data=>{if(g===generation)done(data)},e=>{
    if(g===generation)fail(clean(e)||'Opération interrompue.')
@@ -253,7 +253,7 @@
    const rows=arr(data?.packages),available=rows.some(p=>clean(p?.name));
    indexPackages(rows);
    err.set(data?.warning||(!available?'Catalogue vide. Saisissez le nom exact du paquet.':''),'warning');
-   if(operation[4]&&!deploy.hidden)(available?catalog.search:pkg).focus()
+   if(operation[4]&&!deploy.hidden&&(document.activeElement===loadCatalog||focusFree()))(available?catalog.search:pkg).focus()
   })
  });
  const pkgRow=box('stack',box('pa-flow',field('Paquet WAPT',pkg),loadCatalog),launch,catalog.root);
@@ -635,7 +635,8 @@
  });
  window.addEventListener('wxAutoRefresh',e=>{
   if(!campaign&&!sending)return;
-  e.preventDefault();e.detail.reason='Une campagne ou un envoi est en cours.'
+  e.preventDefault();e.detail.reason='Une campagne ou un envoi est en cours.';
+  e.detail.mark=JSON.stringify([campaign?.step?.id,campaign?.step?.states,sending])
  });
  for(const event of ['wxData','wxCredentialsChanged'])window.addEventListener(event,()=>{
   planSerial++;if(dialog.open)dialog.close();

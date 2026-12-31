@@ -10,7 +10,7 @@
  function el(tag,cls='',text=''){const n=document.createElement(tag);n.className=cls;n.textContent=text;return n}
  function box(cls,...children){const n=el('div',cls);n.append(...children);return n}
  function btn(text,fn,cls='outline'){
-  const n=el('button',cls,text);n.type='button';n.onclick=()=>{if(!window.wxBusy?.())fn()};return n
+  const n=el('button',cls,text);n.type='button';n.onclick=()=>{if(!locked())fn()};return n
  }
  const css=el('style','',`
  #serverDesk .sv-banner{background:radial-gradient(ellipse at 98% 0%,#dce4ff,transparent 65%),linear-gradient(120deg,#f4fbff,#fff 85%);border-color:#b9d1f6}

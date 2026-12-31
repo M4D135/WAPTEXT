@@ -93,6 +93,20 @@
    if(!send(action,args)){busy=null;reject(Error('Commande indisponible.'))}
   })
  }
+ // Les indicateurs de l’annuaire se lisent en tâche de fond. Un tableau peut être
+ // modifié et enregistré pendant ce temps.
+ let metrics=false;
+ function readMetrics(args){
+  if(locked())return Promise.reject(Error('Une opération est déjà en cours.'));
+  return new Promise((resolve,reject)=>{
+   metrics=true;
+   const context={drop(){metrics=false;resolve(null)},reply(r,asked){
+    metrics=false;
+    if(r.ok)resolve(r.data||{});else reject(Object.assign(Error(r.error||'Opération interrompue.'),{stopped:asked.stopping}))
+   }};
+   if(!send('RefreshAdMetrics',args,context)){metrics=false;reject(Error('Commande indisponible.'))}
+  })
+ }
  function result(reply){
   const request=busy;if(!request||request.action!==reply.action)return;
   busy=null;
@@ -108,7 +122,7 @@
   autoTimer=setTimeout(()=>{
    if(!autoAD)return;
    if(!visible||demo||!canAdWidgets()){stopAD();return}
-   if(document.hidden||pending||busy||locked()||edit||document.querySelector('dialog[open]')){planAD();return}
+   if(document.hidden||pending||busy||locked()||window.wxReads.busy('annuaire')||edit||document.querySelector('dialog[open]')){planAD();return}
    if(adBridge.adWidgets.some(x=>x.expiresAt==null||x.expiresAt*1000<=Date.now()))updateMetrics('widgets');
    else planAD()
   },300000)
@@ -116,10 +130,14 @@
  function updateMetrics(family){
   const snap=owner;
   if(!snap||pending||demo)return;
-  native('RefreshAdMetrics',{family,revision:snap.revision}).then(data=>{
-   if(snap!==owner||demo)return;
-   loadMetrics(data.supervisionBridge);refresh();notice(data.message,'ok')
-  }).catch(err=>{stopAD();refresh();fail(err)}).finally(planAD)
+  if(metrics){notice('Les indicateurs de l’annuaire sont déjà en cours de lecture.');return}
+  readMetrics({family,revision:snap.revision}).then(data=>{
+   if(!data)return;
+   if(snap!==owner||demo){notice('Indicateurs de l’annuaire · Le relevé a changé pendant la lecture. Actualisez-les.','warn');return}
+   loadMetrics(data.supervisionBridge);notice(data.message,'ok');
+   // Le détail ouvert se ferme quand le tableau est redessiné. Attendre la fin de sa lecture.
+   if(inspector)inspector.addEventListener('close',refresh,{once:true});else refresh()
+  }).catch(err=>{stopAD();if(!inspector)refresh();notice(err.message||'Opération impossible.',err.stopped?'warn':'error')}).finally(planAD)
  }
  function fail(e){notice(e.message||'Opération impossible.','error')}
  function commit(next,step='change'){
@@ -806,7 +824,8 @@
  window.addEventListener('wxData',e=>{demo=null;loadMetrics(e.detail?.supervisionBridge);queueRefresh()});
  window.addEventListener('wxAutoRefresh',e=>{
   if(!visible||!edit)return;
-  e.preventDefault();e.detail.reason='Un tableau est en cours de modification.'
+  e.preventDefault();e.detail.reason='Un tableau est en cours de modification.';
+  e.detail.mark=[doc?.active,history.length,future.length].join(' ')
  });
  window.addEventListener('wxReportsChanged',refresh);
  window.addEventListener('wxFeaturesChanged',()=>{if(!canAdWidgets()||window.wxFeatures?.can('auto')===false)stopAD();refresh()});

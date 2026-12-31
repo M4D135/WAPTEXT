@@ -48,7 +48,9 @@ const path=require('path');
   assert.equal(await page.locator('#atelier [data-kind]').count(),12);
   for(const kind of ['Disques','Batterie','Impression','Correctifs','Pilotes','WindowsUpdate','Memoire','Materiel','Horloge','Profils','Reseau','Fiabilite']){
    await click('#atelier [data-kind="'+kind+'"]');
-   assert.deepEqual(await last(),{action:'Diagnostic',kind,target:'WX-01'})
+   // Le numéro relie la réponse à sa demande. Le reste du message ne change pas.
+   const {rid,...asked}=await last();assert(Number.isInteger(rid)&&rid>0);
+   assert.deepEqual(asked,{action:'Diagnostic',kind,target:'WX-01'})
   }
   assert.equal(await page.locator('#atelier img').count(),0);
   await button('diagnostic','Copier');

@@ -58,7 +58,11 @@ function simulate(){
   const ready=()=>page.waitForFunction(()=>window.wxBusy&&!window.wxBusy());
   const shot=async label=>{if(process.env.WX_SCREENS)await page.screenshot({path:path.join(process.env.WX_SCREENS,'Debloquer-'+label+'.png')})};
   const click=async selector=>{await page.locator(selector).first().click();await ready()};
-  const last=()=>page.evaluate(()=>calls.at(-1));
+  // Le numéro relie la réponse à sa demande. Seule une décision n’en porte pas.
+  const last=async()=>{
+   const {rid,...asked}=await page.evaluate(()=>calls.at(-1));
+   assert(asked.action==='Decision'||Number.isInteger(rid)&&rid>0);return asked
+  };
   await page.waitForFunction(()=>window.calls.some(q=>q.op==='probe'));await ready();
   await click('#apiOpen');await click('#apiSubmit');
   const row=s=>page.locator('#machineTable tr.cx-host').filter({hasText:s}).first();

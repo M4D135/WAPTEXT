@@ -288,7 +288,7 @@
    valid=render(chart,cols,filtered,config);pin.disabled=!valid
   }
   pin.onclick=()=>{
-   if(!pin.hidden&&valid&&!window.wxBusy?.())window.wxPins?.pin(arg,{...config},[...cols],rows,kind)
+   if(!pin.hidden&&valid&&!locked())window.wxPins?.pin(arg,{...config},[...cols],rows,kind)
   };
   function reset(){
    container.hidden=true;cols=[];rows=[];filtered=[];config={};kind=arg=key='';

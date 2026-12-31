@@ -15,7 +15,7 @@
   const n=node('button',cls); n.type='button';
   if(icon && typeof window.icon==='function')n.append(window.icon(icon));
   n.append(node('span','',text));
-  n.onclick=()=>{if(!window.wxBusy?.())run()};
+  n.onclick=()=>{if(!locked())run()};
   return n
  }
  function field(title,input){
@@ -85,14 +85,15 @@
  const rollout=section('suivi','Suivi de déploiement','fleet');
  select(0);
 
- // Un seul échange en cours. Les autres messages restent au contrôleur principal.
+ // Un seul échange de ce type en cours. Les autres messages, dont les contrôles du
+ // poste, restent au contrôleur principal.
  let request=null;
  function unlock(){
   request=null;host.inert=false;host.setAttribute('aria-busy','false');window.wxLock?.(false)
  }
  function send(action,params,label,done){
   if(window.wxFeatures&&(!wxFeatures.can('Toolbox')))return wxFeatures.deny();
-  if(request||window.wxBusy?.())return;
+  if(request||locked())return;
   if(!bridge){notice('Ouvrez WAPTEXT depuis le lanceur Windows pour cette action.','warn');return}
   request={action,done};host.inert=true;host.setAttribute('aria-busy','true');window.wxLock?.(true);notice(label,'busy');
   try{bridge.postMessage({action,...params})}
@@ -102,7 +103,6 @@
   const r=e.data;
   if(!request||r?.action!==request.action)return;
   const current=request;unlock();
-  if(r.action==='Diagnostic')window.wxAccess?.result(r.action,r);
   if(!r.ok){const reason=r.error||'Opération interrompue.';current.done?.('',reason);notice(reason,'error');return}
   const data=r.data||{},msg=data.message||r.message;
   if(current.done){
@@ -124,7 +124,12 @@
   return {
    clear(){root.hidden=true;pre.textContent='';note(error)},
    show(label,text,reason){heading.textContent=label;pre.textContent=text;pre.hidden=buttons.hidden=!text;
-    note(error,reason,true);root.hidden=false;pre.scrollTop=0}
+    note(error,reason,true);root.hidden=false;pre.scrollTop=0},
+   // Un échec n’efface pas le compte rendu déjà affiché.
+   fail(label,reason){
+    if(root.hidden||!pre.textContent)this.show(label,'',reason);
+    else note(error,label+' · '+reason+' Le compte rendu précédent reste affiché.',true)
+   }
   }
  }
  const kinds=[
@@ -150,10 +155,19 @@
   const b=btn(title,'outline',()=>{
    const pc=target.value.trim();
    if(!pc){notice('Renseignez le poste en haut de la fenêtre.','warn');target.focus();return}
-   refresh();diagnostic.clear();for(const n of grid.children)n.setAttribute('aria-pressed',String(n===b));
-   send('Diagnostic',{target:pc,kind},title+' · '+pc+'…',(text,error)=>{
-    if(target.value.trim()===pc)diagnostic.show(title+' · '+pc,text,error)
-   })
+   if(window.wxFeatures&&!wxFeatures.can('Toolbox'))return wxFeatures.deny();
+   refresh();
+   const before=[...grid.children].find(n=>n.getAttribute('aria-pressed')==='true'),label=title+' · '+pc;
+   const press=on=>{for(const n of grid.children)n.setAttribute('aria-pressed',String(n===on))};
+   // Le contrôle continue si le technicien change de vue. Son compte rendu l’attend ici.
+   if(!window.send('Diagnostic',{target:pc,kind},{prompt:label+'…',drop:()=>press(before),reply(r,asked){
+    const data=r.data||{},text=r.ok&&typeof data.text==='string'?data.text:'';
+    const message=r.ok?data.message||(text?'Compte rendu disponible.':'Aucun résultat disponible.'):r.error||'Opération interrompue.';
+    if(text)diagnostic.show(label,text,'');
+    else{press(before);diagnostic.fail(label,message)}
+    notice(message,text?'ok':r.ok||asked.stopping?'warn':'error')
+   }}))return;
+   press(b)
   },icon);
   b.dataset.kind=kind;grid.append(b)
  }

@@ -38,8 +38,10 @@ function bridge(views){
  window.sent=[];window.chrome=window.chrome||{};
  window.chrome.webview={
   addEventListener(event,fn){if(event==='message')callbacks.push(fn)},
-  postMessage(req){
+  // Le numéro relie la réponse à sa demande. Il est vérifié ici, puis retiré des comparaisons.
+  postMessage({rid,...req}){
    const {action,module,revision,form}=req;
+   if(!['SaveStyle','Decision'].includes(action)&&!(Number.isInteger(rid)&&rid>0))throw new Error('Demande sans numéro '+action);
    function reply(data){setTimeout(()=>callbacks.forEach(f=>f({data:{action,data,ok:true}})),8)}
    if(action==='Init')return reply({api:false,page:'Annuaire',accounts:[],active:'',local:'LAB',target:''});
    if(action==='SaveStyle')return reply({style:req.style});

@@ -47,7 +47,7 @@
    if(view==='postes')b.setAttribute('aria-pressed',String(current===reason));
    b.disabled=window.wxFeatures?.can('Postes')===false;
    b.onclick=()=>{
-    if(window.wxBusy?.())return;
+    if(locked())return;
     if(!window.wxPostes?.focusUuid?.(data,reason))window.wxNotice?.('Le relevé a changé. Consultez le dernier contrôle dans Postes.','warn')
    };
    bar.append(b)
@@ -111,9 +111,9 @@
    notice(d.message||'Opération terminée.',doubt?'warn':'ok');q.done?.(d)
   }
  };
- let info=null,snapshot=null,activeRequest=null,afterLogin=null,local='',serial=0,auto=0,probed=false;
+ let info=null,snapshot=null,afterLogin=null,local='',serial=0,auto=0,probed=false;
  let reportDirectory=false,reportsDue=false;
- let hostType='host',hostRows=[],initDone=false,readyToProbe=false,firstVisit=true,stopping=false;
+ let hostType='host',hostRows=[],hostAsk=0,initDone=false,readyToProbe=false,firstVisit=true;
  const dlg=$('apiDialog'),quick=$('searchBox');
  const emit=(event,detail)=>window.dispatchEvent(new CustomEvent(event,{detail}));
  const clean=x=>String(x??'').trim();
@@ -125,23 +125,112 @@
  function pingHistory(q,status,data={},error=''){
   if(!q||q.op==='probe')return;
   emit('wxQuery',{op:q.op==='connect'?'hosts':q.op,arg:q.arg,id:q.id,status,time:q.time,error,
-    count:count(data),ms:Math.round(performance.now()-q.start)})
+    count:count(data),ms:Math.round((q.end||performance.now())-q.start)})
  }
+ const waits={server:'Lecture du serveur…',probe:'Détection du serveur…',connect:'Connexion au serveur WAPT…',hosts:'Lecture des postes…',agentUsers:'Lecture du relevé WMI conservé par le serveur WAPT…',equipment:'Lecture des inventaires matériels WMI et DMI…',inventory:'Lecture du dernier inventaire WAPT…',reports:'Lecture des rapports disponibles…',tasks:'Lecture de la file active…',tracking:'Lecture des journaux de déploiement…',host:'Paquets du poste…',software:'Logiciels du poste…',updates:'Mises à jour du poste…',catalog:'Chargement du dépôt…',package:'Lecture des installations…',report:'Lecture du rapport…'};
+ // Plusieurs lectures se chevauchent. La même demande n’interroge le serveur qu’une
+ // fois et sert tous ceux qui l’attendent.
+ const running=new Map();
  function request(op,arg,done,params={},automatic=false){
   if(locked())return false;
-  const q={op,arg:clean(arg),id:++serial,done,time:new Date().toLocaleTimeString('fr-FR'),start:performance.now()};
-  if(op==='reports'){
-   reportsDue=false;
-   if(automatic)q.restore=[$('status').textContent,$('footer').dataset.kind]
+  if(op==='reports')reportsDue=false;
+  // Le mot de passe d’une connexion n’entre dans aucune clé.
+  const key=lanes.wapt.includes(op)?JSON.stringify([op,clean(arg),params]):op,same=running.get(key);
+  if(same&&reads.has(same.rid)&&!reads.get(same.rid).stopping){
+   if(done)same.done.push(done);
+   // Une demande à la main remplace la lecture discrète déjà partie.
+   if(!automatic){
+    if(same.quiet)notice(waits[op],'busy');
+    same.quiet=false;if(op==='hosts')same.known=works()
+   }
+   pingHistory(same,'running');return true
   }
-  stopping=false;
-  activeRequest=q;
-  if(!send('Api',{op,arg:q.arg,...params})){activeRequest=null;return false}
-  pingHistory(q,'running');
-  notice(({server:'Lecture du serveur…',probe:'Détection du serveur…',connect:'Connexion au serveur WAPT…',hosts:'Lecture des postes…',agentUsers:'Lecture du relevé WMI conservé par le serveur WAPT…',equipment:'Lecture des inventaires matériels WMI et DMI…',inventory:'Lecture du dernier inventaire WAPT…',reports:'Lecture des rapports disponibles…',tasks:'Lecture de la file active…',tracking:'Lecture des journaux de déploiement…',host:'Paquets du poste…',software:'Logiciels du poste…',updates:'Mises à jour du poste…',catalog:'Chargement du dépôt…',package:'Lecture des installations…',report:'Lecture du rapport…'})[op],'busy');
+  const q={op,arg:clean(arg),id:++serial,done:done?[done]:[],time:new Date().toLocaleTimeString('fr-FR'),start:performance.now(),
+   key,page,quiet:automatic&&op==='reports'};
+  if(op==='hosts')q.known=automatic?new Set():works();
+  running.set(key,q);
+  const context={q,quiet:q.quiet,prompt:waits[op],drop:()=>forget(q)};
+  if(!send('Api',{op,arg:q.arg,...params},context)){running.delete(key);return false}
+  q.rid=context.rid;
+  // Les faux natifs peuvent répondre pendant l’envoi. Rien ne tourne alors plus.
+  if(running.get(key)===q)pingHistory(q,'running');
   if(dlg.open)formState();
   return true
  }
+ function forget(q){
+  if(running.get(q.key)===q)running.delete(q.key);
+  pingHistory(q,'cancel',{},'Session modifiée pendant la lecture.')
+ }
+ // Un relevé arrive en deux temps. Rust le garde prêt et l’ancien reste valable partout.
+ // Il s’affiche dès que rien ne dépend plus de l’ancien.
+ let staged=null,stagedTimer=0,touched=0;
+ for(const event of ['keydown','pointerdown','input','wheel'])
+  document.addEventListener(event,()=>{touched=performance.now()},{capture:true,passive:true});
+ // Chaque page qui a un travail en cours répond à wxAutoRefresh. Son empreinte change
+ // avec ce travail et distingue celui d’avant la demande de celui commencé depuis.
+ function working(ready){
+  const found=[];
+  const detail={ready,get reason(){return found.at(-1)?.reason},set reason(reason){found.push({reason,mark:''})},
+   set mark(mark){if(found.length)found.at(-1).mark=String(mark??'')}};
+  if(!window.dispatchEvent(new CustomEvent('wxAutoRefresh',{cancelable:true,detail}))&&!found.length)found.push({reason:'Un travail est en cours.',mark:''});
+  return found
+ }
+ const signature=w=>w.reason+'\n'+w.mark,works=()=>new Set(working(true).map(signature));
+ // Rien ne passe outre ces attentes, même Afficher. Une confirmation garde son relevé,
+ // et une lecture liée à la révision serait perdue.
+ function obstacle(){
+  if(document.querySelector('dialog[open]'))return 'Une fenêtre attend votre réponse.';
+  if($('wxMenu')?.hidden===false)return 'Un menu est ouvert.';
+  if(locked())return 'Une opération est en cours.';
+  const read=[...reads.values()].find(r=>r.lane==='annuaire'||r.lane==='wapt'&&r.op!=='hosts'||['DirectoryCard','LiveHardware'].includes(r.action));
+  if(read)return 'Lecture en cours · '+read.label+'.';
+  // Ne pas changer une liste sous un clic ou une frappe.
+  return touched>staged.q.start&&performance.now()-touched<700?'':null
+ }
+ const stagedState=()=>staged&&{count:staged.count,stamp:staged.stamp,reason:staged.reason};
+ function settle(){
+  clearTimeout(stagedTimer);
+  if(!staged)return;
+  const reason=obstacle()??working(true).find(w=>!staged.q.known.has(signature(w)))?.reason;
+  if(reason===undefined){install();return}
+  if(reason!==staged.reason){
+   staged.reason=reason;emit('wxStaged',stagedState());
+   // Sans barre d’état, le pied de page porte le bouton.
+   if(reason&&window.wxBar?.shown?.()!==true)notice('Nouveau relevé prêt. '+reason,'info',{label:'Afficher',run:reveal,ready:()=>!!staged})
+  }
+  stagedTimer=setTimeout(settle,400)
+ }
+ function install(){
+  const {rid,q}=staged,at=document.activeElement;
+  // Le champ en cours de saisie garde sa place et sa sélection.
+  const caret=at?.matches?.('input[type=search],input[type=text],input:not([type]),textarea')?[at.selectionStart,at.selectionEnd]:null;
+  const back=()=>{
+   if(!at?.isConnected||at===document.body||document.activeElement!==document.body||document.querySelector('dialog[open]'))return;
+   at.focus({preventScroll:true});if(caret)at.setSelectionRange(...caret)
+  };
+  discard();
+  if(!send('Api',{op:'apply',staged:rid},{q,applying:true,back,prompt:'Affichage du nouveau relevé…'}))release(q,'Relevé préparé perdu.')
+ }
+ function release(q,reason){pingHistory(q,'cancel',{},reason)}
+ function discard(){
+  if(!staged)return;
+  clearTimeout(stagedTimer);staged=null;emit('wxStaged',null)
+ }
+ function stage(q,asked,data){
+  q.end=performance.now();
+  // Rust ne garde que le dernier relevé. Il sert aussi ceux qui attendaient le précédent.
+  if(staged){q.done.unshift(...staged.q.done);release(staged.q,'Remplacé par un relevé plus récent.')}
+  staged={rid:asked.rid,q,count:Number.isFinite(data.count)?data.count:null,stamp:clean(data.stamp),reason:''};
+  settle()
+ }
+ // Le travail visible au clic peut être remplacé. Une fenêtre ou une lecture garde la priorité.
+ function reveal(){
+  if(!staged)return false;
+  staged.q.known=works();touched=0;settle();
+  if(staged)notice('Le nouveau relevé s’affichera ensuite. '+staged.reason,'warn');
+  return true
+ }
+ window.addEventListener('wxReads',()=>{if(staged){clearTimeout(stagedTimer);stagedTimer=setTimeout(settle,0)}});
  function connectionInfo(data){
   connection=data||null;
   if(!connection)return;
@@ -156,7 +245,7 @@
   set('apiMsg',message);$('apiMsg').dataset.kind='error'
  }
  function formState(){
-  const busy=!!activeRequest;$('logPane').inert=busy;
+  const busy=pending==='Api';$('logPane').inert=busy;
   $('apiMsg').dataset.kind='';
   hide('apiFields',!!snapshot||!info?.server);hide('apiLogout',!snapshot||busy);
   hide('tlsSettings',!!snapshot||!connection);$('tlsSettings').inert=busy;
@@ -248,7 +337,7 @@
  }
  function dialog(){
   formState();if(!dlg.open)dlg.showModal();
-  if(!snapshot&&!activeRequest){$('apiUser').value=sso?connection.windowsUser:(info?.savedUser||connection?.windowsUser||'');$(sso&&info?.server?'apiSubmit':info?.savedUser?'apiOtp':'apiUser').focus()}
+  if(!snapshot&&pending!=='Api'){$('apiUser').value=sso?connection.windowsUser:(info?.savedUser||connection?.windowsUser||'');$(sso&&info?.server?'apiSubmit':info?.savedUser?'apiOtp':'apiUser').focus()}
  }
  function probe(visible=true){
   probed=true;
@@ -290,6 +379,8 @@
   }finally{fields.password='';fields.otp=''}
  }
  function clearSession(){
+  dropReads();
+  if(staged){const {q}=staged;discard();release(q,'Session fermée.')}
   snapshot=null;info=null;afterLogin=null;firstVisit=false;probed=false;reportsDue=false;
   clearInterval(auto);auto=0;$('autoRefresh').value='0';
   if(dlg.open)dlg.close();$('apiUser').value='';$('apiPass').value='';$('apiOtp').value='';
@@ -301,25 +392,37 @@
   }
   emit('wxClear');hide('homeLinks',!$('desktopChecks').hidden);targetChanged();badge()
  }
- function result(response){
+ function result(response,asked){
   if(response.action==='ApiLogout'){
    clearSession();notice(response.ok?'Déconnexion de WAPT.':response.error,response.ok?'ok':'error');return
   }
-  const q=activeRequest;activeRequest=null;
+  const {q,applying,back}=asked.context,stopping=asked.stopping;
   if(!q)return;
+  if(running.get(q.key)===q)running.delete(q.key);
   const data=response.data||{},error=response.ok?data.error:(response.error||'Connexion WAPT impossible.');
+  // Avec une autre lecture en cours, un message seul ne dirait pas de laquelle il parle.
+  const named=text=>!asked.away&&!applying&&asked.label&&(stopping||reads.size)?asked.label+' · '+text:text;
+  // Ouvrir une session arrête les lectures de la précédente.
+  if(q.op==='connect')dropReads();
   if(error){
    pingHistory(q,stopping?'cancel':'error',{},error);
    if(q.op==='connect'||q.op==='probe'){
     if(q.op==='probe'||!connection||data.closed)info=null;firstVisit=false;
     if(dlg.open){if(q.op==='probe'&&connection)$('tlsSettings').open=true;formState();problem(error)}
     afterLogin=null
-   }else if(!response.ok||data.closed){clearSession()}
-   else if(q.restore&&!stopping){notice(...q.restore);return}
-   notice(error,stopping?'warn':'error');return
+   // Une lecture ratée laisse le relevé, la sélection et l’écran en place.
+   }else if(response.closed===true||data.closed===true){clearSession()}
+   else if(q.quiet&&!stopping)return;
+   else if(applying){notice('Le nouveau relevé ne s’affiche pas. '+error+' Le précédent reste en place.','error');return}
+   notice(named(error),stopping?'warn':'error');return
   }
+  if(q.op==='hosts'&&data.ready===true&&!applying){stage(q,asked,data);return}
   if(q.op==='connect'||q.op==='hosts'){
-   if(!Array.isArray(data.hosts)){notice('La réponse WAPT est incomplète.','error');return}
+   if(!Array.isArray(data.hosts)){
+    pingHistory(q,'error',{},'La réponse WAPT est incomplète.');notice('La réponse WAPT est incomplète.','error');return
+   }
+   discard();
+   if(back)queueMicrotask(back);
    snapshot=data;
    if(q.op==='connect'&&reportDirectory&&window.wxFeatures?.can('reports')!==false)emit('wxReportsPending');
    hide('homeLinks',true);badge();emit('wxData',snapshot);targetChanged();
@@ -327,22 +430,24 @@
   if(q.op==='package')data.hosts=byName();
   if(q.op==='report')emit('wxReport',{id:q.arg,data});
   pingHistory(q,'ok',data);
-  if(q.restore)notice(...q.restore);
-  else if(q.op==='reports')notice(count(data).toLocaleString('fr-FR')+' rapports dans le répertoire.','ok');
-  else if(q.op!=='probe')notice(data.warning||(q.op==='inventory'?'Dernier inventaire WAPT reçu.':'Lecture terminée · '+count(data).toLocaleString('fr-FR')+' lignes.'),data.warning?'warn':'ok');
+  // Le relevé vaut pour toute la fenêtre, pas pour la seule vue qui l’a demandé.
+  if(q.op==='hosts')asked.away=false;
+  if(q.op==='reports'){if(!q.quiet)notice(count(data).toLocaleString('fr-FR')+' rapports dans le répertoire.','ok')}
+  else if(q.op!=='probe')notice(named(data.warning||(q.op==='inventory'?'Dernier inventaire WAPT reçu.':'Lecture terminée · '+count(data).toLocaleString('fr-FR')+' lignes.')),data.warning?'warn':'ok');
   if(dlg.open)formState();
-  q.done?.(data)
+  if(q.op==='hosts')Object.assign(asked,{page:q.page,label:readNames.hosts,away:q.page!==page});
+  for(const done of q.done)done(data)
  }
- function run(op,arg,done,refresh=false){
+ function run(op,arg,done,refresh=false,automatic=false){
   if(locked())return false;
   if(!snapshot){
    afterLogin=data=>{if(op==='hosts')done?.(data);else request(op,arg,done)};
    manage();return true
   }
   if(op==='hosts'&&!refresh){done?.(snapshot);return true}
-  return request(op,arg,done)
+  return request(op,arg,done,{},automatic)
  }
- const hosts=(callback,refresh=false)=>run('hosts','',callback,refresh);
+ const hosts=(callback,refresh=false,automatic=false)=>run('hosts','',callback,refresh,automatic);
  function livePanel(windows){
   hide('homeLinks',windows||!!snapshot);hide('desktopChecks',!windows);hide('dashboard',windows);hide('autoLabel',windows);
   setChoice('viewServer','viewWindows',windows)
@@ -537,7 +642,6 @@
  $('apiForget').onclick=()=>{dlg.close();send('ApiLogout',{forget:true})};
  $('closeApi').onclick=()=>dlg.close();
  $('apiCancel').onclick=()=>$('stop').click();
- $('stop').addEventListener('click',()=>{if(activeRequest)stopping=true});
  dlg.oncancel=e=>{if(locked())e.preventDefault()};
  dlg.onclose=()=>{$('tlsSettings').open=false;$('apiPass').value='';$('apiOtp').value='';afterLogin=null};
  dlg.onkeydown=e=>{if(!locked()&&e.key==='Enter'&&e.target.tagName==='INPUT'){e.preventDefault();if($('tlsSettings').open){$('tlsSave').click();return}login(!sso&&!val('apiPass')&&!!info?.savedUser&&info.savedUser===val('apiUser'))}};
@@ -548,11 +652,11 @@
   if(!minutes)return;
   auto=setInterval(()=>{
    if(!snapshot||locked()||document.querySelector('dialog[open]'))return;
-   // Un nouveau relevé vide la sélection et ferme la campagne. Chaque page
-   // qui a un travail en cours refuse donc la lecture et en donne le motif.
-   const demand=new CustomEvent('wxAutoRefresh',{cancelable:true,detail:{}});
-   if(window.dispatchEvent(demand))hosts(()=>{},true);
-   else notice('Actualisation automatique reportée. '+demand.detail.reason,'warn')
+   // Un nouveau relevé vide la sélection et ferme la campagne. Préparé à part, il attend
+   // la fin du travail en cours. Sinon la lecture est refusée avec le motif de la page.
+   const work=window.wxReads.staged()?[]:working(false);
+   if(!work.length)hosts(()=>{},true,true);
+   else notice('Actualisation automatique reportée. '+work.at(-1).reason,'warn')
   },minutes*60000);
   if(!snapshot)hosts(()=>{})
  };
@@ -565,21 +669,38 @@
   const match=findHost();
   if(match.length!==1||!match[0].uuid){notice('Sélectionnez une fiche WAPT unique disposant d’un UUID.','warn');return}
   if(wxUuid.audit(snapshot).reasons.has(match[0])){notice('UUID à vérifier dans Postes. La lecture par UUID reste bloquée.','warn');return}
-  hide('hostApps',true);$('hostSearch').value='';hostRows=[];$('pkgRows').replaceChildren();
-  const expected=match[0],source=snapshot;
+  const expected=match[0],source=snapshot,ask=++hostAsk;
   run(type,expected.uuid,data=>{
+   if(!asked(ask))return;
    const current=findHost();
-   if(snapshot!==source||current.length!==1||current[0]!==expected||(data.uuid&&data.uuid!==expected.uuid))return;
-   hostType=type;sortKey='name';sortSign=1;hostRows=data.packages||[];
-   if(type==='software'&&hostRows.length){
-    const total=hostRows.length;
-    hostRows=hostRows.filter(row=>String(row?.name||'').trim());
-    if(!hostRows.length){notice('Inventaire logiciel illisible. WAPT n’a fourni aucun nom exploitable.','error');return}
-    if(total!==hostRows.length)notice('Inventaire logiciel partiel. Certaines lignes n’ont aucun nom exploitable.','warn')
+   if(snapshot!==source||current.length!==1||current[0]!==expected||(data.uuid&&data.uuid!==expected.uuid)){
+    notice('La cible ou le relevé a changé pendant la lecture. Résultat écarté.','warn');return
    }
+   // La liste précédente reste affichée jusqu’à l’arrivée d’une liste lisible.
+   let list=data.packages||[];
+   if(type==='software'&&list.length){
+    const total=list.length;
+    list=list.filter(row=>String(row?.name||'').trim());
+    // Le relevé est bien arrivé, sans rien d’exploitable. L’ancienne liste ne vaut plus.
+    if(!list.length){hostRows=[];$('pkgRows').replaceChildren();hide('hostApps',true);notice('Inventaire logiciel illisible. WAPT n’a fourni aucun nom exploitable.','error');return}
+    if(total!==list.length)notice('Inventaire logiciel partiel. Certaines lignes n’ont aucun nom exploitable.','warn')
+   }
+   window.wxEquipment?.reset();
+   $('hostSearch').value='';hostType=type;sortKey='name';sortSign=1;hostRows=list;
    drawHost()
   })
  });
+ // Un nouveau relevé vide les listes du poste affiché.
+ window.addEventListener('wxAutoRefresh',e=>{
+  if(!e.detail.ready||page!=='Accueil'||$('hostApps').hidden)return;
+  e.preventDefault();e.detail.reason='La liste d’un poste est affichée.';e.detail.mark=hostType+' '+pc()+' '+hostRows.length
+ });
+ // Paquets, logiciels et matériel partagent un emplacement. La dernière demande le garde,
+ // quel que soit l’ordre des réponses.
+ function asked(ask){
+  if(ask===hostAsk)return true;
+  notice('Une autre liste a été demandée ensuite. Résultat écarté.');return false
+ }
  const uuidKey=value=>lower(value).replace(/^\{(.+)\}$/,'$1');
  function hostIndex(host){
   const key=uuidKey(host?.uuid),rows=byName();
@@ -607,7 +728,7 @@
   },{revision})
  }
  window.wxSource={
-  agentUsers,hostIndex,expire:clearSession,
+  agentUsers,hostIndex,expire:clearSession,staged:stagedState,reveal,ask:()=>++hostAsk,asked,
   hosts,prepare,list,open,result,pageChanged,targetChanged,selectTarget,isLocal,findHost,
   inventory:(uuid,fn)=>run('inventory',uuid,fn),
   // La commande qui a demandé la connexion reste prioritaire sur le répertoire.

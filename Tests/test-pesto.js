@@ -80,7 +80,7 @@ function bridge(){
   const confirmation=async(q,op,approved)=>{
    await click(q);await page.waitForSelector('#confirmDialog[open]');
    assert.match(await page.innerText('#confirmText'),new RegExp(op));
-   assert.deepEqual(Object.keys(await last()).sort(),['action','target']);
+   assert.deepEqual(Object.keys(await last()).sort(),['action','rid','target']);
    assert(await page.isDisabled('#approve'));
    assert.equal(await page.evaluate(()=>document.activeElement.id),'cancelConfirm');
    if(approved)await page.check('#confirmReviewed');

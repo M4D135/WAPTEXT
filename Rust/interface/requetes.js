@@ -20,7 +20,7 @@
   const n=el('button',cls);n.type='button';
   if(icon&&typeof window.icon==='function')n.append(window.icon(icon));
   if(title)n.append(el('span','',title));
-  n.onclick=()=>{if(!window.wxBusy?.())run()};
+  n.onclick=()=>{if(!locked())run()};
   return n
  }
  function input(id,title,type='text'){
@@ -112,6 +112,7 @@
  const controls=box('card q-head',box('between',box('q-title',emblem,el('h2','','Interroger WAPT')),tag('Lecture seule','ok')),
   selector,box('q-control',hint,field,catalog,run),help,error,choices);
  const title=identify(el('h2','','Résultats'),'title'),meta=el('div','q-meta'),warn=el('div','note warning');
+ const later=identify(el('div','q-meta'),'later');later.hidden=true;later.setAttribute('role','status');
  const empty=identify(el('div','q-plain'),'empty');empty.setAttribute('role','status');
  const search=input('search','Filtrer les résultats','search');search.placeholder='Rechercher dans toutes les colonnes…';
  const nameChoice=label(identify(el('select'),'name-column'),'Colonne des noms de postes');
@@ -132,16 +133,21 @@
  const tools=box('between',el('span','q-meta','Affichage des résultats'),pager);
  const panel=box('');panel.hidden=true;
  const graphs=window.wxChart?.controls(panel);
- const results=box('card',box('between',title,total),meta,warn,actions,summary,foot,panel,scroll,empty,tools);
+ const results=box('card',box('between',title,total),later,meta,warn,actions,summary,foot,panel,scroll,empty,tools);
  const recent=identify(box('stack q-history'),'history'),clearLog=identify(button('Effacer','trash','link',()=>{log.clear();paintLog()}),'clear-history');
  const history=box('card',box('between',el('h2','','Historique de la session'),clearLog),recent);
  root.append(style,controls,results,history);
  const values=new Map(),log=new Map();
- let op='hosts',generation=0,request=0,catalogRequest=0,active=null;
+ let op='hosts',generation=0,request=0,catalogRequest=0,active=null,latest='';
  let dataset=[],found=[],nameIndexes=[],names=[],page=1,timer,kind='';
  let inventory=null,headers=[],matches=[],hostRevision=null;
  const builder=window.wxQueryBuilder?.attach({head:controls.firstElementChild,controls,operations,choose,apply:applyFilter,
-  display(){const snap=window.wxSource.current();if(!snap||active)return;choose('hosts','');reset();display('hosts','',snap)}
+  display(chosen){
+   const snap=window.wxSource.current();if(!snap||active&&!chosen)return;
+   // Le parc choisi à la main remplace la requête en cours.
+   if(active){request++;active=null;latest=''}
+   choose('hosts','');reset();display('hosts','',snap)
+  }
  });
  function showError(text=''){
   error.hidden=!text;error.textContent=text;
@@ -160,7 +166,7 @@
     if(!Array.isArray(data?.packages)){showError(unavailable);return}
     picker.load(data.packages);
     picker.reflect(argument.value.trim());
-    if(!root.closest('[hidden]'))picker.search?.focus();
+    if(!root.closest('[hidden]')&&(document.activeElement===catalog||focusFree()))picker.search?.focus();
    });
    if(started===false&&live())showError(unavailable);
   }catch{if(live())showError(unavailable)}
@@ -186,7 +192,7 @@
   return method==='hosts'||method==='catalog'
  }
  function execute(){
-  if(window.wxBusy?.())return;
+  if(locked())return;
   const method=op,config=operations.get(method),arg=config.field?argument.value.trim():'';
   if(!valid(method,arg)){
    showError(method==='report'?'Indiquez le numéro entier positif d’un rapport WAPT existant.':
@@ -195,14 +201,18 @@
   }
   const api=window.wxSource;
   if(typeof api?.[method]!=='function'){showError('Connexion WAPT indisponible. Rouvrez l’outil depuis le lanceur Windows.');return}
-  const job=++request,session=generation;
-  showError();reset('En attente de la réponse du serveur…');
+  const job=++request,session=generation,caption=latest=config.title+(arg?' · '+arg:'');
+  showError();
+  // Le résultat précédent reste consultable jusqu’à l’arrivée du suivant.
+  if(dataset.length){later.hidden=false;later.textContent='Lecture en cours · '+caption+'. Le résultat précédent reste affiché.'}
+  else reset('En attente de la réponse du serveur…');
   active={method,arg,id:null};
   const done=data=>{
-   if(session!==generation||job!==request)return;
+   if(session!==generation)return;
+   if(job!==request){if(caption!==latest)signal(caption+' · Une autre requête a été lancée ensuite. Résultat écarté.','info');return}
    active=null;
    try{display(method,arg,data)}
-   catch{reset('Réponse non exploitable. Vérifiez le contenu de la requête WAPT.')}
+   catch{fail('Réponse non exploitable. Vérifiez le contenu de la requête WAPT.')}
   };
   try{
    const started=method==='hosts'?api.hosts(done,true):method==='catalog'?api.catalog(done):api[method](arg,done);
@@ -213,7 +223,13 @@
  }
  argument.oninput=()=>{showError();if(op==='package')picker?.reflect(argument.value.trim())};
  argument.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();execute()}};
+ // Une lecture ratée ou annulée laisse le résultat précédent en place.
+ function fail(message){
+  if(!dataset.length){reset(message);return}
+  later.hidden=true;error.hidden=false;error.textContent=message+' Le résultat précédent reste affiché.'
+ }
  function reset(message='Choisissez une requête et lancez son exécution.'){
+  later.hidden=true;later.textContent='';
   builder?.setup('','',[]);headers=[];matches=[];summary.replaceChildren();summary.hidden=postes.hidden=true;postes.disabled=true;
   graphs?.reset();clearTimeout(timer);dataset=[];found=[];names=[];nameIndexes=[];page=1;kind='';hostRevision=null;
   search.value='';nameChoice.replaceChildren();pageNum.value='1';
@@ -257,7 +273,7 @@
  };
  function display(method,arg,data){
   const {columns,rows}=project(method,data);
-  kind=method;
+  reset();kind=method;
   headers=columns;
   hostRevision=method==='hosts'?data.revision:null;
   if(method==='hosts'||!inventory&&method==='package'&&Array.isArray(data.hosts))loadInventory(data.hosts);
@@ -281,7 +297,7 @@
   });
   builder?.setup(method,arg,columns);graphs?.setup(method,arg,columns,dataset);
   actions.hidden=total.hidden=false;applyFilter();
-  if(results.getBoundingClientRect().top+130>(document.getElementById('main')?.getBoundingClientRect().bottom||window.innerHeight))
+  if(focusFree(root)&&results.getBoundingClientRect().top+130>(document.getElementById('main')?.getBoundingClientRect().bottom||window.innerHeight))
    results.scrollIntoView({block:'start'})
  }
  function machine(value){
@@ -399,11 +415,12 @@
   const row={id:d.id,op:d.op,arg:clean(d.arg),time:clean(d.time),status:d.status,ms:d.ms,count:d.count,error:clean(d.error)};
   log.set(d.id,row);paintLog();
   if(!active||active.method!==d.op)return;
-  if(d.status==='running'){active.id=d.id;return}
+  // Un widget ou une autre vue peut lire le même type de données au même moment.
+  if(d.status==='running'){active.id??=d.id;return}
   if(active.id!==null&&active.id!==d.id)return;
   if(d.status==='error'||d.status==='cancel'){
    request++;active=null;
-   reset(d.status==='cancel'?'Requête annulée.':row.error||'Échec de la requête WAPT.')
+   fail(d.status==='cancel'?'Requête annulée.':row.error||'Échec de la requête WAPT.')
   }
  });
  window.addEventListener('wxData',event=>loadInventory(event.detail?.hosts));

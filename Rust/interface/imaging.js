@@ -9,7 +9,7 @@
  const btn=(title,icon,fn,cls='outline')=>{
   const n=el('button',cls);n.type='button';
   if(icon)n.append(window.icon(icon));n.append(el('span','',title));
-  n.onclick=()=>{if(!window.wxBusy?.())fn()};return n
+  n.onclick=()=>{if(!locked())fn()};return n
  };
  const input=label=>{const n=el('input');n.setAttribute('aria-label',label);n.autocomplete='off';n.spellcheck=false;return n};
  const field=(title,item)=>{const n=el('label','field');n.append(el('span','',title),item);return n};
@@ -182,7 +182,7 @@
  }
  function abandon(){
   close();note('Préparation abandonnée. Aucun envoi.');
-  if(!window.wxBusy?.())invoke('ImagingDiscard',{},()=>{})
+  if(!locked())invoke('ImagingDiscard',{},()=>{})
  }
  modal.oncancel=e=>{e.preventDefault();abandon()};
  function confirm(p,uuids){

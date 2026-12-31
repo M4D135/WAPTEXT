@@ -86,7 +86,7 @@
    }
   }
   find.oninput=family.onchange=method.onchange=drawCatalogue;
-  const local=cmd('Local','Utiliser le parc chargé',()=>{if(wxSource.current?.()?.hosts)display();else err.textContent='Connectez-vous ou exécutez Inventaire.'},'fleet');
+  const local=cmd('Local','Utiliser le parc chargé',()=>{if(wxSource.current?.()?.hosts)display(true);else err.textContent='Connectez-vous ou exécutez Inventaire.'},'fleet');
   const intro=node('p','Intro'),rules=node('div','Rules','stack'),plan=node('pre','Plan');
   const mode=select('Mode','Logique',[['all','Tous les critères'],['any','Au moins un critère']]);
   const sort=select('Sort','Trier les résultats'),dir=select('Order','Ordre',[['asc','Croissant'],['desc','Décroissant']]);
