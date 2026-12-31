@@ -282,7 +282,7 @@ fn route(raw: &str) -> Route {
         | "RestartService" | "Cache" | "Journaux" | "OpenLogs" | "OpenCache" | "Share" | "Laps"
         | "FindOU" | "Move" | "FindName" | "Rename" | "Restart" | "Diagnostic" | "Decision"
         | "ResetLaps" | "DirectoryCard" | "Studio" | "ReadOnly" | "Mask" | "Services"
-        | "ChangeService" | "PrintJobs" | "DropPrintJob" | "Sessions" | "SessionMessage"
+        | "ChangeService" | "Sessions" | "SessionMessage"
         | "CloseSession" | "PlanRestart" | "CancelRestart" | "Trust" | "Admins" | "Policies"
         | "RefreshPolicies" | "Crashes" | "LastStart" | "SeriesStates" | "SeriesRestart"
         | "SeriesSessions" => (),

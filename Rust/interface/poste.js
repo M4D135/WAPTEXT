@@ -85,23 +85,6 @@
    }
   }});
 
- // File d’impression. Le nom des documents n’est ni lu ni affiché. Rust dit ce qui manque à la liste.
- const none=data=>data.warning?'Aucun travail identifiable en file.':'Aucun travail en file.';
- P.add({id:'impressions',title:'File d’impression',icon:'logs',feature:'printJobs',label:'Lire la file',action:'PrintJobs',
-  gesture:'Débloquer une impression…',words:['imprimante','débloquer une impression'],
-  help:'Les travaux en attente, un par un. Le nom des documents n’est ni lu ni affiché.',
-  done:data=>list(data.jobs).length?F.plural(list(data.jobs).length,'travail','travaux')+' en file.':none(data),
-  draw(data,body,p){
-   const rows=list(data.jobs);
-   body.append(P.list({caption:'Travaux d’impression en file',empty:none(data),rows,columns:[
-    {title:'Travail',cell:r=>pair('N° '+r.id,r.printer)},{title:'Personne',cell:r=>r.owner},
-    {title:'Envoyé',cell:r=>pair(r.sent,r.minutes==null?'':'il y a '+span(r.minutes).toLowerCase())},
-    {title:'État',cell:r=>tag(r.state||'Inconnu',r.stuck?'warn':'')},
-    {title:'Pages',num:true,cell:r=>r.pages==null?null:(r.printed??'–')+' / '+r.pages},{title:'Taille',num:true,cell:r=>F.bytes(r.size)},
-    {title:'',act:true,cell:r=>P.write('Supprimer…','trash',()=>p.act('DropPrintJob',{key:r.key},{after:()=>p.read()}),{cls:'outline'})}]}));
-   if(rows.length)body.append(el('small','','Un travail supprimé est perdu : la personne devra imprimer de nouveau. Un seul travail se supprime à la fois.'))
-  }});
-
  // Approbation du domaine et administrateurs locaux : deux constats, aucune réparation.
  const TONES={ok:'ok',warn:'warn',bad:'warn'};
  P.add({id:'approbation',title:'Approbation du domaine',icon:'shield',feature:'trust',label:'Lire l’approbation du domaine',action:'Trust',
@@ -156,7 +139,8 @@
   if(!host?.uuid||window.wxSource.hostIndex(host)<0){notice('Choisissez une fiche WAPT unique dans Postes.','warn');return false}
   return send('Api',{op,arg:host.uuid},{direct:true,prompt,drop,reply(r,asked){
    const data=r.data||{},why=r.ok?text(data.error):text(r.error)||'Lecture WAPT impossible.';
-   if(r.closed===true||data.closed===true){window.wxSource.expire();notice(why||'Session WAPT fermée.','error');return}
+   // La demande reçoit d’abord son refus, sinon elle attendrait toujours. L’écran passe ensuite au relevé périmé.
+   if(r.closed===true||data.closed===true){done(null,why||'Session WAPT fermée.',asked);window.wxSource.expire(r);return}
    done(why?null:data,why,asked)
   }})
  }

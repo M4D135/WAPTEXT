@@ -78,8 +78,6 @@
   ['Poste Windows','serviceChange','Démarrer, arrêter ou relancer un service Windows','#pn-services [data-write]','ChangeService'],
   ['Poste Windows','sessions','Sessions ouvertes','','Sessions'],
   ['Poste Windows','sessionActions','Message ou fermeture d’une session','#pn-sessions [data-write]','SessionMessage CloseSession'],
-  ['Poste Windows','printJobs','File d’impression','[data-suite=impressions]','PrintJobs'],
-  ['Poste Windows','printDrop','Supprimer une impression','#pn-impressions [data-write]','DropPrintJob'],
   ['Poste Windows','series','Même geste sur dix postes','#machineSeries','SeriesStates SeriesSessions SeriesRestart'],
   ['Poste Windows','history','Historique d’un poste','#fcTabHistorique,#fcHistorique','Crashes'],
   ['Poste Windows','trust','Approbation du domaine','','Trust'],

@@ -44,7 +44,6 @@ pub(crate) const POSTE: &[&str] = &[
     "LiveHardware",
     "DirectoryCard",
     "Services",
-    "PrintJobs",
     "Sessions",
     "Trust",
     "Admins",

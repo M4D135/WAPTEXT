@@ -62,8 +62,6 @@ pub(super) fn rights_panel(out: &mut String) {
         ("Postes", CHANGE, "Relancer le service WAPT", POST, "Interroger, arrêter puis démarrer le service sur le poste.", RPC, "Service restartService"),
         ("Postes", READ, "Lire les services Windows d’un poste", POST, "Lire WMI à distance.", RPC, "Toolbox services"),
         ("Postes", CHANGE, "Démarrer, arrêter ou relancer un service Windows", POST, "Exécuter des méthodes WMI à distance. Un administrateur du poste en dispose.", RPC, "Toolbox services serviceChange"),
-        ("Postes", READ, "Lire la file d’impression", POST, "Lire WMI à distance.", RPC, "Toolbox printJobs"),
-        ("Postes", REMOVE, "Supprimer une impression", POST, "Supprimer un travail par WMI à distance. Un administrateur du poste en dispose.", RPC, "Toolbox printJobs printDrop"),
         ("Postes", READ, "Lire les stratégies appliquées", POST, "Lire WMI à distance. La comparaison demande aussi la lecture des unités du poste dans l’annuaire.", RPC, "Toolbox appliedPolicies"),
         ("Postes", CHANGE, "Demander le traitement des stratégies", POST, "Lancer la commande de Windows par WMI à distance. Un administrateur du poste en dispose.", RPC, "Toolbox appliedPolicies policyRefresh"),
         ("Postes", READ, "Lire les arrêts et les plantages", POST, "Lire les journaux Windows par WMI à distance.", RPC, "history"),

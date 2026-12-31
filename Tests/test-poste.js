@@ -1,5 +1,5 @@
 'use strict';
-// Panneaux d’un poste : services, agent vu par WAPT, sessions, impressions, domaine, administrateurs, stratégies. Tout est fictif.
+// Panneaux d’un poste : services, agent vu par WAPT, sessions, domaine, administrateurs, stratégies. Tout est fictif.
 const {chromium}=require('playwright'),assert=require('node:assert/strict'),{start}=require('./natif-lectures.js');
 const HOST='pc-lab-0001.wxdemo.local',OTHER='pc-lab-0002.wxdemo.local';
 const NAMES={Spooler:'Impression',wuauserv:'Windows Update',BITS:'Transfert en arrière-plan',UsoSvc:'Orchestrateur de mises à jour',W32Time:'Horloge Windows'};
@@ -17,12 +17,8 @@ const TRUST={domain:'wxdemo.local',at:'12/10/2026 08:02',lines:[
 const ADMINS={group:'Administrateurs',complete:false,warning:'Liste incomplète. Le poste n’a pas tout rendu.',at:'12/10/2026 08:03',members:[
  {name:'WXDEMO\\Admins du domaine',sid:'S-1-5-21-1-2-3-512',origin:'Compte du domaine',kind:'Groupe',builtin:false},
  {name:'PC-LAB-0002\\Support',sid:'S-1-5-21-9-9-9-500',origin:'Compte du poste',kind:'Compte',builtin:true}]};
-const HIDDEN='1 travail non identifiable, absent de la liste.';
 // Ce que l’agent a dit de ses paquets à son dernier contact.
 const WAPT={reachable:'DISCONNECTED',wapt_version:'2.6.1.17567',host_status:'TO-UPGRADE',waptservice_port:8088,running_tasks_count:2,errors_count:1,upgrades_count:3,pending_install_count:4,pending_install_complete:true,pending_remove_count:0,last_operation_on:'2026-10-11T17:30:00'};
-const JOB={printer:'Accueil laser',id:12,submitted:'20261012074500.000000+120'};
-const JOBS=[{key:JOB,id:12,printer:'Accueil laser',owner:'demo1',state:'Plus de papier',stuck:true,sent:'12/10/2026 07:45',minutes:15,pages:12,printed:0,size:2097152},
- {key:{...JOB,id:13},id:13,printer:'Accueil laser',owner:'demo2',state:'En attente',stuck:false,sent:'12/10/2026 07:50',minutes:10,pages:null,printed:null,size:null}];
 (async()=>{
  const browser=await chromium.launch({executablePath:process.env.CHROME,headless:true});
  try{
@@ -148,25 +144,11 @@ const JOBS=[{key:JOB,id:12,printer:'Accueil laser',owner:'demo1',state:'Plus de 
   await t.click('[data-lire=sessions]');await t.answer('Sessions',{detail:false,at:'',warning:'Détail refusé par le poste.',sessions:[]});await settle();
   assert.deepEqual([await t.status(),await t.kind()],['Aucune personne vue par Windows.','warn']);assert.equal(await card('sessions','.pn-body'),'Aucune personne vue par Windows.');
 
-  // --- Impressions, depuis le diagnostic.
+  // --- Un diagnostic mène au service en cause.
   const suites=async kind=>{await t.click('#at-diagnostic-tab');await t.click('[data-kind='+kind+']');await t.answer('Diagnostic',{text:'Relevé fictif.'});await settle();return page.locator('[data-suite]').evaluateAll(l=>l.map(n=>n.dataset.suite))};
-  // Une horloge fausse ou une file bloquée mène au service en cause. Un geste coupé n’est pas proposé.
+  // Un geste coupé n’est pas proposé.
   assert.deepEqual([await suites('Horloge'),await suites('Batterie')],[['services'],[]]);
-  await cut(['services']);assert.deepEqual(await suites('Impression'),['impressions']);await cut([]);assert.deepEqual(await suites('Impression'),['impressions','services']);
-  await t.click('[data-suite=impressions]');await settle();
-  await t.answer('PrintJobs',{jobs:JOBS,warning:HIDDEN});await settle();assert.deepEqual([await t.status(),await t.kind()],['2 travaux en file.','warn']);
-  assert.deepEqual([await cell('impressions',0,0),await cell('impressions',0,2),await cell('impressions',0,3),await cell('impressions',0,4),await cell('impressions',0,5)],
-   ['N° 12 Accueil laser','12/10/2026 07:45 il y a 15 min','Plus de papier','0 / 12','2 Mio']);
-  assert.deepEqual([await cell('impressions',1,4),await cell('impressions',1,5)],['–','–']);
-  assert.match(await card('impressions','.note'),/1 travail non identifiable, absent de la liste/);
-  await t.shot('impressions');
-  await rows('impressions').nth(0).getByRole('button',{name:'Supprimer…'}).click();await settle();q=await decide('DropPrintJob');
-  assert.deepEqual(q.key,JOB);await t.answer('DropPrintJob',{message:'Travail 12 supprimé.'});await settle();
-  await t.answer('PrintJobs',{jobs:[],warning:HIDDEN});await settle();
-  // Une file partielle ne se dit pas vide.
-  assert.deepEqual([await card('impressions','.pn-body'),await t.status(),await t.kind()],['Aucun travail identifiable en file.','Aucun travail identifiable en file.','warn']);
-  await t.click('[data-lire=impressions]');await t.answer('PrintJobs',{jobs:[]});await settle();
-  assert.deepEqual([await card('impressions','.pn-body'),await t.status(),await t.kind()],['Aucun travail en file.','Aucun travail en file.','ok']);
+  await cut(['services']);assert.deepEqual(await suites('Impression'),[]);await cut([]);assert.deepEqual(await suites('Impression'),['services']);
 
   // --- Approbation : deux constats séparés, aucun bouton d’envoi.
   await t.click('[data-panneau=approbation]');await t.answer('Trust',TRUST);await settle();
@@ -214,12 +196,12 @@ const JOBS=[{key:JOB,id:12,printer:'Accueil laser',owner:'demo1',state:'Plus de 
   await t.shot('strategies-sans-trace');
 
   // --- Interrupteurs et lecture seule.
-  await cut(['serviceChange','sessionActions','printDrop','policyRefresh']);
+  await cut(['serviceChange','sessionActions','policyRefresh']);
   assert.equal(await ask.isVisible(),false);
   await run('services',OTHER);await settle();await t.answer('Services',{services:five()});await settle();
   assert.equal(await page.locator('#pn-services [data-write]:visible').count(),0);
-  await cut(['services','sessions','printJobs','trust','localAdmins','appliedPolicies','agentCheck']);
-  for(const id of ['services','sessions','impressions','approbation','administrateurs','strategies','agentCheck'])assert.equal(await offered(id),false,id);
+  await cut(['services','sessions','trust','localAdmins','appliedPolicies','agentCheck']);
+  for(const id of ['services','sessions','approbation','administrateurs','strategies','agentCheck'])assert.equal(await offered(id),false,id);
   await page.evaluate(()=>show('Service'));assert.equal(await page.isVisible('#agentCard'),false);
   // La carte coupée rend sa place à celle du relevé.
   assert.equal(await page.isVisible('#Service #ivActivityRead'),true);
@@ -236,7 +218,6 @@ const JOBS=[{key:JOB,id:12,printer:'Accueil laser',owner:'demo1',state:'Plus de 
    const go=async(id,action,data)=>{await p.evaluate(id=>{const h=wxSource.current().hosts[0];wxGestes.of('host',h).find(g=>g.id===id).run(h)},id);await p.clock.runFor(120);await u.answer(action,data);await p.clock.runFor(120);await u.shot(id+'-'+name)};
    await go('services','Services',{services:five({BITS:['Stopped']})});
    await go('sessions','Sessions',{detail:true,at:'',sessions:SESSIONS});
-   await go('impressions','PrintJobs',{jobs:JOBS,warning:HIDDEN});
    await go('approbation','Trust',TRUST);
    await go('administrateurs','Admins',ADMINS);
    await go('strategies','Policies',policies);
@@ -247,6 +228,6 @@ const JOBS=[{key:JOB,id:12,printer:'Accueil laser',owner:'demo1',state:'Plus de 
    const seen=await p.locator('#agentCard .pn-facts').boundingBox(),floor=(await p.locator('footer').first().boundingBox()).y;assert(seen.y>0&&seen.y+seen.height<=floor,'réponse sous le pli '+JSON.stringify([seen,floor]));
    await u.end()
   }
-  console.log('OK : services, agent, sessions, impressions, approbation, administrateurs et stratégies d’un poste')
+  console.log('OK : services, agent, sessions, approbation, administrateurs et stratégies d’un poste')
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exit(1)});

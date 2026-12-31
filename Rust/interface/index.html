@@ -1255,7 +1255,7 @@ const adChanges=new Set([...typedDirectoryActions,'accountEnable','accountUnlock
 // page tient la même liste pour savoir ce qui peut rester utilisable.
 const lanes={
  wapt:'hosts catalog package host inventory tracking tasks reports report equipment agentUsers server software updates'.split(' '),
- poste:'Network Ping Fleet Service Cache Journaux Diagnostic LiveHardware DirectoryCard Services PrintJobs Sessions Trust Admins Policies Crashes LastStart SeriesStates SeriesSessions'.split(' '),
+ poste:'Network Ping Fleet Service Cache Journaux Diagnostic LiveHardware DirectoryCard Services Sessions Trust Admins Policies Crashes LastStart SeriesStates SeriesSessions'.split(' '),
  annuaire:{
   actions:['RefreshAdMetrics'],confirmations:[...adChanges],
   // Ces commandes ouvrent une boîte de fichiers ou l’Explorateur devant la fenêtre.
@@ -1275,7 +1275,7 @@ const readNames={
  server:'Serveur WAPT',software:'Logiciels',updates:'Windows Update',Studio:'Annuaire',RefreshAdMetrics:'Indicateurs de l’annuaire',
  Network:'Réseau',Ping:'Ping',Fleet:'Bilan Windows',Service:'Service WAPT',Cache:'Cache des paquets',Journaux:'Journaux',
  Diagnostic:'Diagnostic',LiveHardware:'Inventaire en direct',DirectoryCard:'Fiche Active Directory',
- Services:'Services Windows',PrintJobs:'File d’impression',Sessions:'Sessions ouvertes',Trust:'Approbation du domaine',Admins:'Administrateurs locaux',
+ Services:'Services Windows',Sessions:'Sessions ouvertes',Trust:'Approbation du domaine',Admins:'Administrateurs locaux',
  Policies:'Stratégies appliquées',Crashes:'Événements du poste',LastStart:'Dernier démarrage',SeriesStates:'Services de la série',SeriesSessions:'Sessions de la série'
 };
 // Ces lectures portent sur plusieurs postes. Changer de poste ne les périme pas.
@@ -1383,7 +1383,7 @@ const prompts={
  Restart:'Demande de redémarrage…',FindOU:'Recherche de la destination…',Move:'Vérification et déplacement…',Names:'Chargement des sites et services…',
  FindName:'Vérification du nom…',Rename:'Vérification et renommage…',Service:'Lecture du service…',
  Cache:'Analyse du cache…',Journaux:'Lecture des journaux…',Fleet:'Bilan des postes en cours…',Convert:'Préparation du filtre…',
- ChangeService:'Demande au service…',DropPrintJob:'Suppression du travail…',SessionMessage:'Envoi du message…',CloseSession:'Fermeture de la session…',
+ ChangeService:'Demande au service…',SessionMessage:'Envoi du message…',CloseSession:'Fermeture de la session…',
  PlanRestart:'Annonce du redémarrage…',CancelRestart:'Annulation du redémarrage…',RefreshPolicies:'Demande de traitement des stratégies…',SeriesRestart:'Relance en série…',
  TestAccount:'Vérification du compte…',SaveAccount:'Validation du profil…',SessionAccount:'Ouverture de la session…'
 };
