@@ -83,7 +83,7 @@ function bridge(){
   // La catégorie cochée reste limitée aux deux fiches, même après fusion avec un troisième poste.
   await nav('Parc');await page.selectOption('#dash-site','YX');await count('.db-count',2);
   assert.equal(await page.getAttribute('#pinGrid .wc-item:has(span:text-is("YX"))','data-value'),'3');
-  await page.click('#pinClear');await page.selectOption('#dash-site','YX');await count('.db-count',3);
+  await page.click('#dash-group-all');await page.selectOption('#dash-site','YX');await count('.db-count',3);
   await nav('Requetes');await page.fill('#q-search','Rivage');await page.waitForSelector('#q-rows tr');
   assert.equal(await page.locator('#q-rows tr').count(),2);
   await nav('Postes');await gaps(0);await page.selectOption('#machineSite','YX');await count('#machineCount',3);await batch([0,1]);

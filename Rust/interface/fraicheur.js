@@ -70,6 +70,9 @@
   return tools.childElementCount?[list,tools]:[list]
  }
 
+ // « Actualiser » relit tout le parc, « Relire » un seul widget. Les deux disent quand c’était.
+ const last=(time=at)=>Number.isFinite(time)?'dernière lecture '+(new Date(time).toDateString()===new Date().toDateString()?'à '+clock(time):'le '+full(time)):'pas encore lu';
+
  // 2. Ligne sous un widget : âge, source et périmètre. Date exacte et échéance au survol.
  const notes=new WeakMap();
  // `until` vient de la source quand elle en donne une. Sinon, une heure après la mesure.
@@ -168,7 +171,7 @@
  });
  window.addEventListener('wxStaged',changed);
  setInterval(tick,20000);document.addEventListener('visibilitychange',tick);
- window.wxFraicheur={state,badge,open,note,work,declared,reveal,point,blocked:reason=>!!blocked(reason),limits:{parc:PARC,widget:WIDGET}};
+ window.wxFraicheur={state,badge,open,note,last,work,declared,reveal,point,blocked:reason=>!!blocked(reason),limits:{parc:PARC,widget:WIDGET}};
  document.head.append(el('style','',`
  .wx-fresh{display:inline-flex;align-items:center;gap:6px;min-height:26px;padding:3px 10px;border-radius:13px;border:1px solid var(--line);background:var(--surface);color:var(--ink);
   font-size:12px;font-weight:600;line-height:1.3;white-space:nowrap;box-shadow:none;font-variant-numeric:tabular-nums}

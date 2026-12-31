@@ -100,7 +100,7 @@ function bridge(){
   await shot('panorama');
   await remainder.click();await subset(1065,/Sites métier.*Autres/);
   const failed=chart('status').locator('button').filter({hasText:'Erreur'});
-  await failed.focus();assert.match(await widget('status').locator('.pa-tip').innerText(),/Erreur.*%/);
+  await failed.focus();assert.match(await page.locator('.bu-tip:popover-open').innerText(),/^Erreur\n[\d\s]+postes · [\d,]+ %\nClic ou Entrée : ouvrir dans Postes$/);
   const errors=await number('error');await failed.click();await subset(errors,/État WAPT.*Erreur/,'statut:erreur');
   // La vue Postes désactivée est nommée. Le relevé n’est pas en cause.
   const features=disabled=>page.evaluate(disabled=>window.dispatchEvent(new CustomEvent('wxPrefs',{detail:{disabled}})),disabled);
@@ -128,7 +128,8 @@ function bridge(){
     count(h=>h.audit==='ERROR'),count(h=>!!h.siteIssue)
    ]
   });
-  assert.deepEqual((await panel.locator('.pa-task strong').allTextContents()).map(digits),priorities);
+  const titles=['Incidents joignables','Incidents à recontacter','Mises à jour en attente','Contact à vérifier','Inventaire incomplet','Audits à vérifier','Sites à vérifier'];
+  assert.deepEqual(await Promise.all(titles.map(async t=>digits(await task(t).locator('strong').innerText()))),priorities);
   await shot('priorites');
   await task('Incidents joignables').click();await subset(priorities[0],/Incidents joignables/);
   await page.fill('#dash-days','90');await page.press('#dash-days','Enter');
@@ -152,19 +153,21 @@ function bridge(){
   assert.deepEqual((await page.evaluate(()=>saved.at(-1))).charts.map(c=>c.id),['status','reach','agent','history']);
   await click('pa-changes');assert.match(await panel.innerText(),/seconde fois/);
   await click('dash-refresh');await ready();
-  const changes=panel.locator('.pa-change tbody tr'),scope=panel.locator('select'),input=panel.locator('input[type=search]');
-  assert.equal(await changes.count(),100);
-  await panel.getByRole('button',{name:'Voir la suite'}).click();
-  assert.equal(await changes.count(),await page.evaluate(()=>lastSample.insights.changes.length));
+  const changes=panel.locator('.pa-change .pa-move'),scope=panel.locator('select'),input=panel.locator('input[type=search]');
+  // Une ligne par transition et par site : huit sites changent d’état, un poste apparaît, un autre sort.
+  assert.equal(await changes.count(),10);
+  const sizes=await changes.locator('summary>span:last-child').allTextContents();
+  assert.equal(sizes.reduce((n,t)=>n+(t==='Cas unique'?1:digits(t.replace(/\D/g,''))),0),await page.evaluate(()=>lastSample.insights.changes.length));
   await scope.selectOption('missing');assert.equal(await changes.count(),1);
-  assert.match(await changes.first().innerText(),/PC-ARCHIVE/);assert.equal(await changes.locator('button').count(),0);
+  assert.match(await changes.first().innerText(),/PC-ARCHIVE/);await changes.first().locator('summary').click();assert.equal(await changes.locator('button').count(),0);
   await scope.selectOption('new');assert.equal(await changes.count(),1);assert.match(await changes.first().innerText(),/Apparition/);
-  await scope.selectOption('change');await input.fill('PC-0008');assert.equal(await changes.count(),1);assert.match(await changes.first().innerText(),/Erreur.*Mise à jour/);
-  await input.fill('');await shot('changements');
-  await changes.first().locator('button').click();assert.equal(await page.inputValue('#target'),'pc-0008.wxdemo.local');
+  await scope.selectOption('change');await input.fill('PC-0008');assert.equal(await changes.count(),1);assert.match(await changes.first().innerText(),/Erreur.*Mise à jour.*PC-0008/);
+  await changes.first().locator('summary').click();const opened=changes.first().locator('.pa-who button');await opened.first().waitFor();assert.equal(await opened.count(),1);
+  await shot('changements');
+  await opened.click();assert.equal(await page.inputValue('#target'),'pc-0008.wxdemo.local');
   await page.locator('nav [data-go="Parc"]').click();
   await click('pa-charts');
-  const history=widget('history'),points=history.locator('svg circle');
+  const history=widget('history'),points=history.locator('.pa-line span');
   assert.equal(await points.count(),2);
   await click('dash-refresh');await ready();assert.equal(await points.count(),3);
   const last=await page.evaluate(()=>lastSample.insights.history.at(-1));

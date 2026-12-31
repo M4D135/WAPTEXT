@@ -48,7 +48,29 @@
  document.addEventListener('pointerdown',e=>{if(!root.hidden&&!root.contains(e.target)&&!anchor.contains(e.target))close()},true);
  for(const event of ['wxPage','wxClear','wxLogout','wxMask'])window.addEventListener(event,()=>close());
  document.addEventListener('scroll',follow,{capture:true,passive:true});window.addEventListener('resize',follow);
- window.wxBulle={open,refresh,close,of:()=>anchor};
+ // Infobulle d’un graphique, au survol comme au clavier. Elle répète le nom accessible de
+ // l’élément : un lecteur d’écran ne l’entend pas deux fois.
+ const tip=el('div','wx-tip bu-tip');let over=null;
+ tip.setAttribute('popover','manual');tip.setAttribute('aria-hidden','true');document.body.append(tip);
+ const unhint=()=>{if(!over)return;over=null;if(tip.matches(':popover-open'))tip.hidePopover()};
+ function hint(node,lines){
+  const show=e=>{
+   const [first,...rest]=lines();
+   over=node;tip.replaceChildren(el('strong','',first),...rest.map(t=>el('span','',t)));
+   if(!tip.matches(':popover-open'))tip.showPopover();
+   // Un secteur d’anneau occupe tout le cercle. L’infobulle suit alors le pointeur.
+   const a=node instanceof SVGElement&&e.clientX!==undefined?new DOMRect(e.clientX,e.clientY,0,0):node.getBoundingClientRect(),w=tip.offsetWidth,h=tip.offsetHeight;
+   tip.style.left=Math.max(8,Math.min(a.left+a.width/2-w/2,innerWidth-w-8))+'px';tip.style.top=(a.top>h+14?a.top-h-7:a.bottom+7)+'px'
+  };
+  for(const event of ['pointerenter','focus'])node.addEventListener(event,show);
+  for(const event of ['pointerleave','blur'])node.addEventListener(event,()=>{if(over===node)unhint()})
+ }
+ // Un graphique redessiné emporte l’élément survolé sans prévenir.
+ document.addEventListener('pointermove',()=>{if(over&&!over.isConnected)unhint()},{passive:true});
+ document.addEventListener('scroll',unhint,{capture:true,passive:true});
+ document.addEventListener('keydown',e=>{if(e.key==='Escape')unhint()});
+ window.addEventListener('wxPage',unhint);
+ window.wxBulle={open,refresh,close,hint,of:()=>anchor};
  document.head.append(el('style','',`
  #wxBulle{position:fixed;z-index:880;display:flex;flex-direction:column;width:max-content;max-width:min(410px,calc(100vw - 16px));max-height:min(72vh,540px);
   background:var(--wx-raised);color:var(--ink);border:1px solid var(--line);border-radius:13px;box-shadow:var(--wx-popup-shadow);outline:none;font-size:12.5px;line-height:1.5}
@@ -64,6 +86,7 @@
  .bu-tools{display:flex;flex-wrap:wrap;gap:6px}
  .bu-tools button{min-height:30px;padding:5px 10px;font-size:12.5px}
  #wxBulle button:focus-visible{outline:2px solid var(--wx-accent);outline-offset:1px}
+ .bu-tip{pointer-events:none;font-variant-numeric:tabular-nums}.bu-tip:popover-open{display:grid;gap:1px}.bu-tip strong{font-weight:650;overflow-wrap:anywhere}.bu-tip span{color:var(--secondary)}
  @media screen and (prefers-reduced-motion:no-preference){#wxBulle:not([hidden]){animation:wx-detail .14s var(--wx-ease)}}
  @media print{#wxBulle{display:none!important}}
  `))

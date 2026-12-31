@@ -24,10 +24,10 @@ const suites={
   await page.clock.runFor(MIN);
   assert.deepEqual(await badge(t),['old','▲','À relire','il y a 30 min']);
   assert.equal(await t.text('.bar-old'),'▲ à relire');
-  for(const [text,old] of await ages(t,'#dashboard')){assert.match(plain(text),/^il y a 30 min · Relevé WAPT · 40 postes$/);assert.equal(old,false)}
+  for(const [text,old] of await ages(t,'#dashboard')){assert.match(plain(text),/^il y a 30 min · Relevé WAPT$/);assert.equal(old,false)}
   assert.equal((await ages(t,'#dashboard')).length,3);
   await page.clock.fastForward(30*MIN);await page.clock.runFor(21000);
-  for(const [text,old] of await ages(t,'#dashboard')){assert.match(plain(text),/^▲ il y a 1 h · à relire · Relevé WAPT · 40 postes$/);assert.equal(old,true)}
+  for(const [text,old] of await ages(t,'#dashboard')){assert.match(plain(text),/^▲ il y a 1 h · à relire · Relevé WAPT$/);assert.equal(old,true)}
   assert.match(plain(await page.getAttribute('#dashboard .wx-age','title')),/^Source : Relevé WAPT · mesuré le 12\/10\/2026 à 08:00:0\d · périmètre : 40 postes · à relire depuis 09:00$/);
   // La Supervision applique la même règle à chacun de ses widgets.
   await go(t,'Supervision');await page.clock.runFor(100);
@@ -37,7 +37,7 @@ const suites={
   assert((await ages(t,'#Supervision')).every(([text,old])=>old&&/^▲ il y a 1 h · à relire · Relevé WAPT · (40|0) postes?$/.test(plain(text))));
   // Un filtre change le périmètre annoncé, pas l’heure.
   await go(t,'Parc');await page.selectOption('#dash-site','Centre');
-  assert.match(plain((await ages(t,'#dashboard'))[0][0]),/Relevé WAPT · 14 postes$/);
+  assert.match(plain(await page.getAttribute('#dashboard .wx-age','title')),/ · périmètre : 14 postes · /);assert((await page.locator('#dashboard .pa-key>span').allTextContents()).every(s=>s.startsWith('Sur 14 postes')));
   // Relire rend l’heure et retire les repères.
   await read(t);await page.clock.runFor(50);assert.deepEqual(await badge(t),['reading','…','Lecture en cours','relevé il y a 1 h']);
   await page.evaluate(()=>{natif.reply(natif.take('hosts'),{ready:true,count:40,stamp:natif.stamp()})});await page.clock.runFor(800);
