@@ -70,7 +70,7 @@ const missing='Compte Windows refusé par l’annuaire. Vérifiez la session et 
   await t.shot('Appel-fiche');
   await page.locator('[data-block=lockouts] select').selectOption('7');await t.waiting('lockouts');
   assert.equal((await t.calls('lockouts')).at(-1).days,7);await t.answer('lockouts',locks(null,{period:'7 jours'}));
-  assert.match(await t.text('[data-block=lockouts]'),/Aucun verrouillage dans les journaux lus/);
+  assert.match(await t.text('[data-block=lockouts]'),/Aucun verrouillage dans ce journal/);
   assert.equal(await page.locator('[data-caller]').count(),0,'Une lecture qui ne nomme plus le poste retire la marque');
 
   // Réseau contrôlé sur place, sans quitter l’appel ni changer le poste ciblé.
@@ -198,7 +198,7 @@ const missing='Compte Windows refusé par l’annuaire. Vérifiez la session et 
   assert.match(await t.text('#apHosts'),/PC-LAB-0003 .*Fiche absente ou en double dans le relevé/);
   await t.answer('card',card(person(1),{hosts:[],hostsTotal:0}));
   // Le diagnostic lu reste affiché, avec le poste appelant retrouvé dans le nouveau relevé.
-  assert.equal((await t.calls('lockouts')).length,1,'Un relevé actualisé ne relit pas les journaux');
+  assert.equal((await t.calls('lockouts')).length,1,'Un relevé actualisé ne relit pas le journal');
   assert.match(await t.text('[data-block=lockouts]'),/Verrouillages 2/);assert.deepEqual(await page.locator('[data-block=host] h3').allTextContents(),['PC-LAB-0004']);
   // Verrouillé de nouveau : le journal se relit de lui-même. « Relire » le redemande dans tous les cas.
   await t.answer('inventory',inventory(4));await refresh(9,0);await t.answer('card',card(person(1),{hosts:[],hostsTotal:0,lockedAt:'2026-10-12T05:55:00Z'}));

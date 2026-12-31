@@ -257,10 +257,10 @@
   block.dataset.block='lockouts';
   if(!locks){top.append(btn('Lire','lock','outline',()=>readLocks()));block.append(top);return block}
   top.append(period);block.append(top);
-  if(locks.wait){block.append(el('p','','Lecture des journaux de sécurité…'));return block}
+  if(locks.wait){block.append(el('p','','Lecture du journal de sécurité…'));return block}
   if(locks.error){block.append(trouble(locks.error,()=>readLocks()));return block}
   const {seen,notes,source}=locks.data;
-  if(!seen)block.append(el('p','','Aucun verrouillage dans les journaux lus sur cette période.'));
+  if(!seen)block.append(el('p','','Aucun verrouillage dans ce journal sur cette période.'));
   else{
    block.append(facts([['Verrouillages',clean(seen.count)],['Le dernier',at('',seen.when)],['Échecs juste avant',clean(seen.before)?clean(seen.before)+' dans les cinq minutes':'–'],['Poste appelant',[clean(seen.caller),...at(' · signalé le ',seen.callerAt)]],
     ...clean(seen.session)?[['Session',[seen.session,...at(' Relevé du ',seen.sessionAt)]]]:[],...list(seen.elsewhere).length?[['Session ailleurs',seen.elsewhere.map(h=>h.name).join(', ')+(seen.more?' et '+seen.more+' autres':'')]]:[]]));
