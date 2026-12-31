@@ -59,7 +59,8 @@ function hote(options){
  async function ouvrir({style={},horloge=false,relie=true,viewport={width:1300,height:860}}={}){
   const page=await browser.newPage({viewport,locale:'fr-FR'});
   page.setDefaultTimeout(8000);page.on('pageerror',e=>erreurs.push(e.stack));
-  if(horloge)await page.clock.install({time:new Date('2026-12-31T08:00:00')});
+  // Arrêtée, elle n’avance que sur demande. La charge de la machine ne compte pas.
+  if(horloge){await page.clock.install({time:new Date('2026-12-31T08:00:00')});await page.clock.pauseAt(new Date('2026-12-31T08:00:01'))}
   await page.route('**/*',r=>r.request().url()===URL_PAGE?r.fulfill({contentType:'text/html; charset=utf-8',body:html}):r.abort());
   await page.addInitScript(hote,{style});
   await page.goto(URL_PAGE);
@@ -75,6 +76,12 @@ function hote(options){
    couvert:async()=>assert.deepEqual(await s.masque(),[true,true,true]),
    leve:async()=>assert.deepEqual(await s.masque(),[false,false,false]),
    masquer:async()=>{await page.keyboard.press('Control+Shift+M');await s.couvert();await passer(560)},
+   lacher:async()=>{await page.evaluate(()=>lacher());await s.prete()},
+   // Playwright n’attend ni la molette ni le survol. L’horloge avancerait avant eux.
+   recevoir:async(type,geste)=>{
+    await page.evaluate(type=>{recu=new Promise(fini=>addEventListener(type,()=>fini(),{once:true}))},type);
+    await geste();await page.evaluate(()=>recu)
+   },
    reprendre:async()=>{await page.keyboard.press('Enter');await s.leve()},
    statut:()=>page.locator('#status').textContent(),
    // Ouvrir la fiche fictive puis laisser finir les lectures de l’écran.
@@ -127,6 +134,11 @@ function hote(options){
   assert(images[0].equals(images[1]),'deux écrans différents doivent donner la même image');
   await s.aller('Postes');assert.deepEqual(await releve(),avant);
 
+  // Un texte sélectionné ne l’est plus. Le rideau fermé par le navigateur reprend aussi.
+  await s.page.evaluate(()=>getSelection().selectAllChildren(document.querySelector('#title')));
+  await s.masquer();await s.rideau.evaluate(n=>n.requestClose());await s.leve();
+  assert.equal(await s.page.evaluate(()=>getSelection().toString()),'');
+
   // Une touche d’état ne reprend rien. La touche qui reprend n’agit pas derrière.
   await s.page.locator('#target').focus();await s.masquer();
   for(const touche of ['Shift','Control','Alt','CapsLock','Alt+F4','Alt+Tab'])await s.page.keyboard.press(touche);
@@ -143,12 +155,12 @@ function hote(options){
    assert.deepEqual(await s.appels(),[],touche);assert.equal(await s.question.isVisible(),false)
   }
   // Un double clic ne traverse ni à l’aller ni au retour.
-  await s.bouton.dblclick();await s.couvert();await s.passer(560);await s.vider();
+  await s.bouton.dblclick();await s.couvert();await s.passer(560);await s.reprendre();
+  await s.bouton.dblclick({delay:300});await s.couvert();await s.passer(560);await s.vider();
   const place=await s.page.locator('#restart').evaluate(n=>{const r=n.getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]});
-  await s.page.mouse.dblclick(...place);await s.leve();await s.passer(40);
+  await s.page.mouse.dblclick(...place,{delay:300});await s.leve();await s.passer(40);
   assert.deepEqual(await s.appels(),[]);assert.equal(await s.question.isVisible(),false);
-  // Passé ce délai, le bouton retrouvé fonctionne.
-  await s.passer(560);
+  // Le clic suivant, distinct, agit normalement.
 
   // Question ouverte : refus, puis masquage, dans cet ordre. Rien ne part.
   await s.page.mouse.click(...place);await s.question.waitFor();
@@ -170,7 +182,7 @@ function hote(options){
   assert.equal(await s.page.evaluate(()=>wxBusy()&&document.querySelector('header').inert),true);
   await s.vider();await s.bouton.click();await s.couvert();
   assert.equal(await s.page.locator('#wxMaskState').innerText(),'Une opération est en cours. Elle continue.');
-  await s.page.evaluate(()=>lacher());await s.passer(40);
+  await s.lacher();
   assert.deepEqual((await s.appels()).map(v=>[v.action,v.approved]),[['Mask',undefined],['Decision',false]]);
   assert.deepEqual(await s.page.evaluate(()=>[document.querySelector('#confirmDialog').open,wxBusy()]),[false,false]);
   assert.equal(await s.page.locator('#wxMaskState').innerText(),'L’opération est terminée. Son résultat vous attend.');
@@ -181,17 +193,17 @@ function hote(options){
   await s.page.locator('#deploy-check').click();await s.prete();
   await s.page.locator('[data-deploy-op=audit]').click();
   const plan=s.page.locator('#deploy-confirm');
-  const preparer=async()=>{await s.page.locator('#deploy-prepare').click();await s.passer(30)};
-  await preparer();await plan.locator('#deploy-number').fill('1');assert(await plan.locator('#deploy-send').isEnabled());
+  const preparer=()=>s.page.locator('#deploy-prepare').click();
+  await preparer();await plan.waitFor();await plan.locator('#deploy-number').fill('1');assert(await plan.locator('#deploy-send').isEnabled());
   await s.vider();await s.masquer();await s.reprendre();
   assert.deepEqual(await s.noms(),['Mask']);assert.equal(await plan.isVisible(),false);assert.equal(await plan.locator('*').count(),0);
   assert.match(await s.statut(),/Refaites l’aperçu/);
   await s.page.evaluate(()=>{tenir='Deploy'});await preparer();await s.masquer();
-  await s.page.evaluate(()=>lacher());await s.passer(30);assert.equal(await s.page.evaluate(()=>document.querySelector('#deploy-confirm').open),false);
+  await s.lacher();assert.equal(await s.page.evaluate(()=>document.querySelector('#deploy-confirm').open),false);
   await s.reprendre();assert.equal(await plan.isVisible(),false);assert.match(await s.statut(),/Refaites l’aperçu/);
 
   // Un envoi déjà transmis continue derrière le rideau, sans arrêt ni renvoi.
-  await preparer();await plan.locator('#deploy-number').fill('1');
+  await preparer();await plan.waitFor();await plan.locator('#deploy-number').fill('1');
   await s.page.evaluate(()=>{tenir='DeployConfirm'});await s.vider();await plan.locator('#deploy-send').click();await s.passer(20);
   await s.page.evaluate(()=>dire('Progress',{done:0,total:1,status:'Envoi en cours',canStop:true}));
   await s.masquer();
@@ -200,7 +212,7 @@ function hote(options){
   assert.equal(await s.page.evaluate(()=>document.querySelector('#deploiement progress').value),1);
   // Revenir pendant l’envoi montre son avancement. Repartir ne l’arrête pas non plus.
   await s.reprendre();assert.match(await s.statut(),/Contrôle du résultat/);assert(await s.page.locator('#stop').isVisible());
-  await s.masquer();await s.page.evaluate(()=>lacher());await s.passer(40);await s.reprendre();
+  await s.masquer();await s.lacher();await s.reprendre();
   assert.deepEqual(await s.noms(),['DeployConfirm','Mask','Mask']);
   assert.match(await s.page.locator('#deploiement').innerText(),/Dernier envoi[\s\S]*Demande fictive/);
   assert.match(await s.statut(),/Envoi terminé/);
@@ -210,7 +222,7 @@ function hote(options){
   const laps=()=>s.page.evaluate(()=>['localAdmin','expiry','lapsTime'].map(id=>document.getElementById(id).textContent).concat(document.querySelector('#copyLaps').disabled));
   await s.page.locator('[data-job=Laps]').click();await s.prete();assert.equal((await laps())[0],'admin-fictif');assert.equal((await laps())[3],false);
   await s.masquer();assert.deepEqual(await laps(),['Non consulté','—','',true]);await s.reprendre();assert.deepEqual(await laps(),['Non consulté','—','',true]);
-  await s.page.evaluate(()=>{tenir='Laps'});await s.page.locator('[data-job=Laps]').click();await s.masquer();await s.page.evaluate(()=>lacher());await s.passer(30);
+  await s.page.evaluate(()=>{tenir='Laps'});await s.page.locator('[data-job=Laps]').click();await s.masquer();await s.lacher();
   await s.reprendre();assert.deepEqual(await laps(),['Non consulté','—','',true],'accès arrivé pendant le masquage');
   await s.aller('Annuaire');assert.equal(await s.page.locator('.ad-read-result').count(),1);
   await s.vider();await s.masquer();await s.passer(300);
@@ -226,6 +238,12 @@ function hote(options){
   await s.masquer();
   assert.deepEqual(await s.page.evaluate(()=>[document.querySelector('#accountDialog').open,...['user','password','apiPass','apiOtp','accessPassword'].map(id=>document.getElementById(id).value)]),[false,'','','','','']);
   await s.reprendre();assert.equal(await s.page.locator('#accountDialog').isVisible(),false);
+  // Une fenêtre qui attend sa réponse reste ouverte, sans le mot de passe saisi.
+  await s.page.locator('#addProfile').click();await s.page.locator('#user').fill('EXEMPLE\\technicien');await s.page.locator('#password').fill('valeur-fictive');
+  await s.page.evaluate(()=>{tenir='TestAccount';send('TestAccount',{user:'EXEMPLE\\technicien'})});await s.masquer();
+  assert.deepEqual(await s.page.evaluate(()=>[document.querySelector('#accountDialog').open,document.querySelector('#user').value,document.querySelector('#password').value]),[true,'EXEMPLE\\technicien','']);
+  await s.lacher();await s.reprendre();
+  assert(await s.page.locator('#accountDialog').isVisible());assert.match(await s.statut(),/Terminé/);await s.page.locator('#closeProfile').click();
   // Un aperçu de renommage ou de déplacement ne reste pas prêt à envoyer.
   await s.page.evaluate(()=>{canRename=canMove=true;sync()});await s.masquer();
   assert.deepEqual(await s.page.evaluate(()=>['rename','move'].map(id=>document.getElementById(id).disabled)),[true,true]);await s.reprendre();
@@ -256,7 +274,7 @@ function hote(options){
   s=await ouvrir({relie:false});
   await s.page.locator('#apiOpen').click();await s.prete();await s.page.evaluate(()=>{tenir='connect'});await s.page.locator('#apiSubmit').click();
   await s.masquer();assert.equal(await s.page.evaluate(()=>document.querySelector('#apiDialog').open),true);
-  await s.page.evaluate(()=>lacher());await s.prete();await s.reprendre();
+  await s.lacher();await s.reprendre();
   assert.equal(await s.page.evaluate(()=>wxSource.current().hosts.length),3);assert.equal(await s.page.locator('#apiDialog').isVisible(),false);
   await s.page.close();
 
@@ -271,15 +289,17 @@ function hote(options){
   if(process.env.WX_SCREENS){await choix.scrollIntoViewIfNeeded();await s.page.screenshot({path:path.join(process.env.WX_SCREENS,'Masque-reglage.png')})}
   await s.vider();await choix.selectOption('5');await s.prete();assert.deepEqual(await s.appels(),[{action:'SaveStyle',style:{mask:5}}]);
   await s.page.evaluate(()=>addEventListener('pointermove',e=>{souris={screenX:e.screenX,screenY:e.screenY}}));
-  await s.page.clock.fastForward(4.5*MINUTE);await s.leve();await s.page.mouse.move(200,300);
+  await s.page.clock.fastForward(4.5*MINUTE);await s.leve();await s.recevoir('pointermove',()=>s.page.mouse.move(200,300));
   await s.page.clock.fastForward(4.9*MINUTE);await s.leve();
   // Le survol rejoué par le navigateur sous une souris immobile ne compte pas.
   await s.page.evaluate(()=>dispatchEvent(new PointerEvent('pointermove',souris)));
   await s.vider();await s.page.clock.fastForward(.2*MINUTE);await s.couvert();assert.deepEqual(await s.appels(),[{action:'Mask'}]);
+  // Le geste fait au moment où l’écran se couvre ne le découvre pas.
+  await s.passer(400);await s.page.keyboard.press('a');await s.page.mouse.click(210,300);await s.couvert();
   // La sélection et les lectures sont là au retour, et le délai repart.
-  await s.passer(560);await s.page.mouse.move(210,300);await s.couvert();await s.page.mouse.click(210,300);await s.leve();
+  await s.passer(160);await s.page.mouse.move(210,310);await s.couvert();await s.page.mouse.click(210,310);await s.leve();
   assert.equal(await s.page.evaluate(()=>wxSource.current().hosts.length),3);
-  for(const geste of [()=>s.page.keyboard.press('F2'),()=>s.page.mouse.wheel(0,40),()=>s.page.mouse.click(600,5)]){
+  for(const geste of [()=>s.page.keyboard.press('F2'),()=>s.recevoir('wheel',()=>s.page.mouse.wheel(0,40)),()=>s.page.mouse.click(600,5)]){
    await s.page.clock.fastForward(4.5*MINUTE);await geste();await s.leve()
   }
   await s.page.clock.fastForward(4.9*MINUTE);await s.leve();await s.page.clock.fastForward(.2*MINUTE);await s.couvert();await s.passer(560);await s.reprendre();
@@ -293,7 +313,7 @@ function hote(options){
   // Le délai échoit pendant une opération : elle continue, son résultat attend.
   await s.aller('Accueil');await s.page.evaluate(()=>{tenir='Network'});await s.vider();await s.page.evaluate(()=>send('Network'));
   await s.page.clock.fastForward(5.1*MINUTE);await s.couvert();assert.equal(await s.page.evaluate(()=>wxBusy()),true);
-  assert.deepEqual(await s.noms(),['Network','Mask']);await s.page.evaluate(()=>lacher());await s.passer(30);await s.passer(560);await s.reprendre();
+  assert.deepEqual(await s.noms(),['Network','Mask']);await s.lacher();await s.passer(560);await s.reprendre();
   assert.match(await s.statut(),/Terminé/);
   // Une projection en plein écran reste affichée. Le délai repart à la sortie.
   await s.page.evaluate(()=>{Object.defineProperty(document,'fullscreenElement',{configurable:true,get:()=>document.body})});
@@ -304,7 +324,10 @@ function hote(options){
   await s.aller('Reglages');await s.page.evaluate(()=>{refus='Dossier protégé.'});await choix.selectOption('0');await s.prete();
   assert.equal(await choix.inputValue(),'5');assert.match(await s.statut(),/Affichage non enregistré/);
   await s.page.clock.fastForward(5.1*MINUTE);await s.couvert();await s.passer(560);await s.reprendre();
-  await s.page.evaluate(()=>{refus=''});await choix.selectOption('0');await s.prete();
+  // Un profil importé sans délai le désactive, comme à l’ouverture.
+  await s.page.evaluate(()=>{refus='';displayState.restore({theme:'light'})});assert.equal(await choix.inputValue(),'0');
+  await s.page.clock.fastForward(60*MINUTE);await s.leve();
+  await choix.selectOption('5');await s.prete();await choix.selectOption('0');await s.prete();
   await s.page.clock.fastForward(60*MINUTE);await s.leve();
   await s.page.close();
 
