@@ -277,9 +277,9 @@ pub(super) fn restart(
         }
     })?;
     let Some(address) = address else {
-        return Ok(
-            json!({"verified":false,"message":"Demande de redémarrage envoyée. Retour du poste non vérifié."}),
-        );
+        return Ok(unproven(
+            "Demande de redémarrage envoyée. Retour du poste non vérifié.",
+        ));
     };
     let mut flow = (Phase::Down, 0);
     let mut watch = Instant::now();
@@ -309,9 +309,9 @@ pub(super) fn restart(
             .into());
         }
         if !sleep(Duration::from_secs(1), stop) {
-            return Ok(
-                json!({"verified":false,"message":"Suivi interrompu après la demande de redémarrage. Vérifiez le poste."}),
-            );
+            return Ok(unproven(
+                "Suivi interrompu après la demande de redémarrage. Vérifiez le poste.",
+            ));
         }
         flow = transition(flow.0, flow.1, echo(address).is_some());
         if flow.0 == Phase::Done {
@@ -340,9 +340,9 @@ pub(super) fn restart(
     );
     for i in 0..3 {
         if stop() || i > 0 && !sleep(Duration::from_secs(4), stop) {
-            return Ok(
-                json!({"verified":false,"message":"Suivi interrompu après le retour réseau. Démarrage Windows à vérifier."}),
-            );
+            return Ok(unproven(
+                "Suivi interrompu après le retour réseau. Démarrage Windows à vérifier.",
+            ));
         }
         if let Ok(Some(now)) = with_session(name, cred, stop, false, |c| {
             Ok(identity(c, name)?.0.time("LastBootUpTime"))
@@ -354,9 +354,13 @@ pub(super) fn restart(
             }
         }
     }
-    Ok(
-        json!({"verified":false,"message":"Retour réseau observé. Nouveau démarrage Windows non confirmé. Vérifiez la fiche du poste."}),
-    )
+    Ok(unproven(
+        "Retour réseau observé. Nouveau démarrage Windows non confirmé. Vérifiez la fiche du poste.",
+    ))
+}
+/// Demande acceptée dont le redémarrage n’est pas constaté.
+fn unproven(message: &str) -> Value {
+    json!({"verified":false,"message":message})
 }
 
 #[cfg(test)]
@@ -370,6 +374,15 @@ mod tests {
         }
         assert_eq!(f, (Phase::Up, 1));
         assert_eq!(transition(f.0, f.1, true).0, Phase::Done);
+    }
+    #[test]
+    fn un_redemarrage_non_constate_reste_a_verifier() {
+        let _run = crate::effects::watch();
+        crate::effects::sending();
+        assert_eq!(
+            crate::effects::outcome(&Ok(unproven("Suivi interrompu."))),
+            Some(crate::effects::Effect::Uncertain)
+        );
     }
     #[test]
     fn relative_only() {

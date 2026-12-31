@@ -20,6 +20,8 @@ pub(crate) struct Console {
     actif: AtomicU8,
     /// Dernière page de l’annuaire affichée.
     pub(crate) page: String,
+    /// Ce que la dernière commande a laissé, vide si elle ne le dit pas.
+    pub(crate) effet: String,
 }
 impl Console {
     /// Une fenêtre neuve sur un domaine fictif neuf.
@@ -37,6 +39,7 @@ impl Console {
             _recus: recus,
             actif: AtomicU8::new(0),
             page: String::new(),
+            effet: String::new(),
         };
         let r = c.dire(json!({"action":"Init"}));
         assert_eq!(r["ok"], true, "{r}");
@@ -48,7 +51,12 @@ impl Console {
         let texte = crate::answer(message.to_string(), &mut self.hote, &self.vue, &self.actif)
             .expect("message de fermeture");
         assert_eq!(wldap::fuites(), 0, "ressource WinLDAP non libérée");
-        serde_json::from_str(&texte).expect("réponse JSON")
+        let r: Value = serde_json::from_str(&texte).expect("réponse JSON");
+        self.effet = crate::string(&r["effect"]).to_owned();
+        if r["action"] == "Confirmation" {
+            annoncee(&r["data"]);
+        }
+        r
     }
     fn studio(form: Value) -> Value {
         json!({"action":"Studio","module":"Annuaire","form":form,"revision":0,"selected":[]})
@@ -204,6 +212,15 @@ impl Console {
         crate::clock::avancer(duree);
         self.hote.expire();
     }
+}
+/// Toute question dit ce qui va se passer, ce qui ne change pas et sa durée.
+fn annoncee(question: &Value) {
+    for liste in ["effects", "untouched"] {
+        let lignes = question[liste].as_array();
+        assert!(lignes.is_some_and(|l| !l.is_empty()), "{liste} : {question}");
+    }
+    let reste = question["expires"].as_u64().expect("durée");
+    assert!((1..=120).contains(&reste), "{question}");
 }
 /// Écritures reçues par l’annuaire depuis le dernier appel.
 pub(crate) fn ecritures() -> Vec<Value> {

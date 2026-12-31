@@ -515,18 +515,14 @@ impl<'a> Controller<'a> {
                 }
             }
         } else {
+            let unsent = effects::writes(&v).then_some(effects::Effect::None);
             if self.pending.is_some() {
-                return response(
-                    &action,
-                    Err("Terminez d’abord la confirmation affichée.".into()),
-                );
+                let busy = Err("Terminez d’abord la confirmation affichée.".into());
+                return effects::stamp(response(&action, busy), unsent);
             }
             match self.review(&mut v) {
                 Ok(Some(prompt)) => return response("Confirmation", Ok(prompt)),
-                Err(e) => {
-                    let effect = effects::writes(&v).then_some(effects::Effect::None);
-                    return effects::stamp(self.refuse(&action, e), effect);
-                }
+                Err(e) => return effects::stamp(self.refuse(&action, e), unsent),
                 _ => (),
             }
         }
@@ -558,7 +554,7 @@ impl<'a> Controller<'a> {
                 let r = serde_json::from_str::<Value>(&response).unwrap_or_default();
                 self.studio
                     .book
-                    .finish(ticket, (r["ok"] == true).then_some(&r["data"]));
+                    .finish(ticket, Some(if r["ok"] == true { &r["data"] } else { &r }));
             }
             return response;
         }
@@ -579,7 +575,10 @@ impl<'a> Controller<'a> {
         if let Some(ticket) =
             receipt.filter(|_| !result.as_ref().is_ok_and(|d| d["cancelled"] == true))
         {
-            self.studio.book.finish(ticket, result.as_ref().ok());
+            let settled = effect.map(|e| json!({"effect":e.key()}));
+            self.studio
+                .book
+                .finish(ticket, result.as_ref().ok().or(settled.as_ref()));
         }
         if let Some(Value::String(password)) = v.get_mut("password") {
             use zeroize::Zeroize;

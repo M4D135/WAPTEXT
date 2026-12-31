@@ -274,6 +274,7 @@ fn controller() {
         json!({"action":"Admin","op":"PermissionsApply","token":preview["data"]["token"],"answer":"lise"}),
     );
     assert_eq!(old["ok"], false);
+    assert_eq!(old["effect"], "none", "aucune écriture reçue par le serveur");
     // Corps et identifiants contrôlés par le serveur local. La consultation
     // suivant chaque envoi vérifie l'état réellement mémorisé par le serveur.
     let listing = json!({"action":"Admin","op":"ImagingList","uuids":ids});
@@ -317,11 +318,10 @@ fn controller() {
             .all(|(item, uid)| item["uuid"] == *uid
                 && item["state"] == state
                 && item["config"] == "Profil recette W11"));
-        assert_eq!(
-            request(approve)["ok"],
-            false,
-            "Confirmation WADS réutilisable"
-        );
+        assert!(done.get("effect").is_none(), "réussite relue");
+        let again = request(approve);
+        assert_eq!(again["ok"], false, "Confirmation WADS réutilisable");
+        assert_eq!(again["effect"], "none");
     }
     let after = request(listing);
     assert_eq!(after["data"]["total"], 2000);

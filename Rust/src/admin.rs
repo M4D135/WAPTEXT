@@ -1001,8 +1001,50 @@ mod tests {
         assert!(Pending::take(&mut p, &v).is_err());
         let mut expired = make();
         expired.created -= Duration::from_secs(181);
-        assert!(Pending::take(&mut Some(expired), &v).is_err());
-        assert!(Pending::take(&mut Some(make()), &json!({"token":"TEST","answer":"oui"})).is_err());
+        let refusal = |p: Pending, v: &Value| Pending::take(&mut Some(p), v).err().unwrap();
+        assert!(refusal(expired, &v).starts_with("Confirmation expirée."));
+        assert!(refusal(make(), &json!({"token":"TEST","answer":"oui"}))
+            .starts_with("Confirmation incorrecte."));
+    }
+
+    #[test]
+    fn l_envoi_prepare_annonce_ses_effets_et_sa_duree() {
+        let id = "11111111-2222-4333-a111-123456789012";
+        let hosts = [json!({"uuid":id,"name":"pc-test","fqdn":"pc-test.exemple.invalid"})];
+        let mut s = Session::default();
+        for campaign in [false, true] {
+            let plan = deploy::plan(&json!({"op":"audit","uuids":[id]}), &hosts).unwrap();
+            let bare = plan.preview();
+            let p = s.preview(plan, campaign).unwrap();
+            for list in ["effects", "untouched"] {
+                assert!(p[list].as_array().is_some_and(|l| !l.is_empty()), "{list}");
+            }
+            // La fenêtre se ferme avant l’échéance du contrôleur.
+            assert!((170..=180).contains(&p["expires"].as_u64().unwrap()));
+            // Le plan comparé au moment de l’envoi ne porte aucun de ces textes.
+            let kept = s.pending.as_ref().unwrap().plan.preview();
+            assert_eq!(kept, bare);
+            assert!(kept["effects"].is_null() && kept["expires"].is_null());
+        }
+    }
+
+    #[test]
+    fn un_envoi_refuse_avant_le_client_wapt_le_dit() {
+        let (gui, _rx) = std::sync::mpsc::channel();
+        let flag = AtomicU8::new(0);
+        let mut s = Session::default();
+        let mut ask = |v: Value| {
+            serde_json::from_str::<Value>(&s.handle(v, Path::new("."), &gui, &flag)).unwrap()
+        };
+        for op in ["DeployConfirm", "PermissionsApply", "ImagingConfirm"] {
+            let r = ask(json!({"action":"Admin","op":op,"token":"X","answer":"X"}));
+            assert_eq!((&r["ok"], &r["effect"]), (&json!(false), &json!("none")), "{r}");
+        }
+        // Une lecture en échec n’a pas d’envoi à qualifier.
+        let r = ask(json!({"action":"Api","op":"hosts"}));
+        assert_eq!(r["ok"], false);
+        assert!(r.get("effect").is_none(), "{r}");
+        assert_eq!(r["next"], "connect", "{r}");
     }
 
     /// Une seconde fenêtre enregistre un autre serveur dans le même profil Windows.
