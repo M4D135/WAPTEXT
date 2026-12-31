@@ -2684,6 +2684,8 @@ function updateTarget(){
  set('shareLabel',here?'Chemin local':'Chemin réseau');
  set('sharePath',here?'C:\\':pc()?'\\\\'+pc()+'\\c$':'Saisissez un nom de poste.');
  set('rebootTarget',pc()||'Aucune cible sélectionnée');set('rebootStatus','Aucune demande suivie.');
+ // Le champ ne prévient pas quand la page le remplit elle-même.
+ window.dispatchEvent(new Event('wxTarget'));
  sync()
 }
 function profileData(data){
@@ -2842,10 +2844,11 @@ function receive(event){
  if(action==='Confirmation'){
   if(rid!=null&&rid!==exclusive?.rid)return;
   const verbs={Studio:'Confirmer l’action dans Active Directory',Move:'Déplacer le poste',Rename:'Renommer le poste',Restart:'Redémarrer le poste',StartService:'Démarrer le service',RestartService:'Redémarrer le service'};
-  if(data.operation===pending&&Object.prototype.hasOwnProperty.call(verbs,pending)&&!decision&&data.token){
+  const named=typeof data.label==='string'?data.label.trim():'';
+  if(data.operation===pending&&(named||Object.prototype.hasOwnProperty.call(verbs,pending))&&!decision&&data.token){
    decision=data.token;
    if(typedDecision&&(typeof data.challenge!=='string'||!data.challenge.trim()))return resolveDecision(false);
-   const label=pending==='Studio'&&typeof data.label==='string'&&data.label.trim()||verbs[pending];
+   const label=named||verbs[pending];
    confirmBox(deletingGroup?'Supprimer ce groupe ?':'Opération sensible',data.question,label,typed=>resolveDecision(true,typed),true,typedDecision?data.challenge:'',data)
   }
   return
@@ -2889,6 +2892,8 @@ function deliver(action,response,data,asked){
   asked.away=false;asked.context.drop?.(asked);
   notice(asked.label+' · La cible a changé pendant la lecture. Résultat écarté.','warn');return
  }
+ // L’écran qui a fait la demande traite toute la réponse, échec compris.
+ if(asked.context.direct){try{asked.context.reply?.(response,asked)}finally{sync()}return}
  if(action==='ReadOnly'){try{window.wxGarde?.result(action,response)}finally{sync()}return}
  if(action==='RepairHost'){try{window.wxRepair?.result(response)}finally{sync()}return}
  if(action==='Studio'){try{studioView.result(response,asked)}finally{sync();studioView.restoreNavigation()}return}

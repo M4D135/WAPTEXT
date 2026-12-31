@@ -44,7 +44,8 @@ const path=require('path');
   const overflow=async()=>assert.equal(await page.locator('#atelier').evaluate(n=>n.scrollWidth>n.clientWidth+1),false);
   await ready();
   if(failures.length)throw Error(failures.join('\n'));
-  assert.equal(await page.locator('#atelier [role=tab]').count(),5);
+  // « Agir sur le poste » reste masqué tant qu’aucun geste n’est déclaré.
+  assert.equal(await page.locator('#atelier [role=tab]:visible').count(),await page.evaluate(()=>wxPanneau.panels().length?6:5));
   assert.equal(await page.locator('#atelier [data-kind]').count(),12);
   for(const kind of ['Disques','Batterie','Impression','Correctifs','Pilotes','WindowsUpdate','Memoire','Materiel','Horloge','Profils','Reseau','Fiabilite']){
    await click('#atelier [data-kind="'+kind+'"]');

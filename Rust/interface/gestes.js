@@ -8,12 +8,13 @@
  // words  : verbes compris par Ctrl + K. Sans verbe, le geste reste dans les menus.
  // feature: clés de Fonctionnalités et vues nécessaires. Une seule coupée retire le geste.
  // shown  : le geste a un sens pour cette cible. reason : il en a un, mais il manque quelque chose.
+ // menu   : false pour un geste absent du clic droit, trop long sinon. Il reste ailleurs.
  // danger : modifie quelque chose. Le geste reste après les autres et passe par sa confirmation.
- function add(on,id,{title,icon='',group='',words=[],feature=[],danger=false,shown=()=>true,reason=()=>'',run}={}){
+ function add(on,id,{title,icon='',group='',words=[],feature=[],danger=false,menu=true,shown=()=>true,reason=()=>'',run}={}){
   const features=[].concat(feature),known=text(group)||typeof group==='function'||group==='';
   if(!Object.hasOwn(kinds,on)||!text(id)||!text(title)||!known||typeof run!=='function'||![...features,...words].every(text)||
    list.some(g=>g.on===on&&g.id===id))throw new Error('Geste refusé · '+on+' · '+id);
-  list.push(Object.freeze({on,id,title,icon,group,danger,shown,reason,run,words:Object.freeze([...words]),features:Object.freeze(features)}))
+  list.push(Object.freeze({on,id,title,icon,group,danger,menu,shown,reason,run,words:Object.freeze([...words]),features:Object.freeze(features)}))
  }
  const enabled=g=>g.features.every(key=>window.wxFeatures?.can(key)!==false);
  // Un module chargé plus tard complète un groupe existant sans le couper en deux. L’ordre des

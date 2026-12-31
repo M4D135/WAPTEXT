@@ -25,7 +25,8 @@
  }
  // Commandes dont le seul effet est une écriture, ou qui n’ont pas d’autre suite.
  const controls=[
-  '#restart','#move','#rename','#openLogs','#repairRestart','#hrsCreate','#hrsSign','#tlsSave','#applyMenu','#restoreMenu',
+  // Tout bouton dont le seul effet est un envoi porte cet attribut.
+  '[data-write]','#restart','#move','#rename','#openLogs','#repairRestart','#hrsCreate','#hrsSign','#tlsSave','#applyMenu','#restoreMenu',
   ...['StartService','RestartService','Share','OpenCache'].map(job=>'[data-job="'+job+'"]'),
   ...['build','sign','upload'].map(key=>'[data-package-action="'+key+'"]'),
   '#deploy-prepare','#deploy-send','#cart-prepare','#wads-save','#imaging-schedule','#imaging-cancel','#imaging-submit','#perm-preview','#perm-apply',

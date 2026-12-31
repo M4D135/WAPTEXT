@@ -74,16 +74,19 @@
   tabs.append(tab);host.append(panel);panels.push([tab,panel]);return panel
  }
  tabs.onkeydown=e=>{
-  const i=panels.findIndex(([b])=>b===document.activeElement),n=panels.length;
+  const shown=panels.map((_,i)=>i).filter(i=>!panels[i][0].hidden),i=shown.findIndex(k=>panels[k][0]===document.activeElement),n=shown.length;
   const next={ArrowLeft:(i+n-1)%n,ArrowRight:(i+1)%n,Home:0,End:n-1}[e.key];
-  if(i>=0&&typeof next==='number'){e.preventDefault();select(next,true)}
+  if(i>=0&&typeof next==='number'){e.preventDefault();select(shown[next],true)}
  };
  const diag=section('diagnostic','Diagnostic','wave');
+ // Les gestes déclarés dans panneau.js. L’onglet n’apparaît que s’il en reste un d’actif.
+ section('poste','Agir sur le poste','tools').append(window.wxPanneau.root);
  const pack=section('paquet','Paquet WAPT','box');
  const compare=section('listes','Comparer deux listes','list');
  const csv=section('export','Analyse du parc','inventory');
  const rollout=section('suivi','Suivi de déploiement','fleet');
  select(0);
+ window.wxPanneau.settle(()=>{const i=panels.findIndex(([tab])=>tab.getAttribute('aria-selected')==='true');if(panels[i]?.[0].hidden)select(0)});
 
  // Un seul échange de ce type en cours. Les autres messages, dont les contrôles du
  // poste, restent au contrôleur principal.

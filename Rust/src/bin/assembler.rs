@@ -16,6 +16,7 @@ const MODULES: &[&str] = &[
     "api-catalog",
     "query-builder",
     "requetes",
+    "panneau",
     "atelier",
     "catalogue",
     "console",

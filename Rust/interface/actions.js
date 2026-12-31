@@ -31,7 +31,7 @@
   const box=row.getBoundingClientRect();previous=keyboard?event.target:row;anchor=row;row.classList.add('cx-active');
   menu.setAttribute('aria-label','Outils de '+name);
   for(const head of heads)menu.append(el('div','cx-head',head));
-  const gestures=window.wxGestes.of(on,target);
+  const gestures=window.wxGestes.of(on,target).filter(g=>g.menu);
   let group='';
   for(const g of gestures){
    if(g.group!==group)menu.append(el('div','cx-group',group=g.group));
@@ -84,6 +84,7 @@
    ['tracking','File et journaux WAPT','logs',host=>window.wxTracking.open([host]),{feature:'tracking',shown:read,words:['file','suivi']}],
    ['updates','Windows Update','windows',visit('Accueil','hostUpdates'),{feature:['updates','Accueil'],shown:read,words:['mises à jour']}]]],
   ['host','Outils du poste',[
+   ['panels','Agir sur le poste…','tools',host=>window.wxPanneau.deck(host),{feature:'Toolbox',shown:()=>window.wxPanneau.panels().length>0,words:['agir','contrôler']}],
    ['repair','Débloquer…','settings',host=>window.wxRepair.open(host),{feature:'repair',shown:read,words:['débloquer']}],
    ['Ping','Ping continu','wave',visit('Ping'),{feature:'Ping',words:['ping','pinguer']}],
    ['Service','État du service','settings',visit('Service'),{feature:'Service',words:['service']}],
