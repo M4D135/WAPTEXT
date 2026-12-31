@@ -1,6 +1,8 @@
 //! Sélecteurs de fichiers, jeton local et préférences du seul utilisateur courant.
 //! Le format du profil API reste compatible avec les versions précédentes.
 //! Aucun accès aux valeurs Accounts, Views ou Pins.
+// Les essais gardent leur compte mémorisé ailleurs (`admin.rs`).
+#![cfg_attr(all(windows, test), allow(dead_code, unused_imports))]
 use serde_json::Value;
 
 // Bits de SID_AND_ATTRIBUTES (winnt.h). Le groupe Administrateurs peut
