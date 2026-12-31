@@ -263,8 +263,8 @@ function mock(views){
       for(const op of ['exportPlaces','importPlaces','defaultPlaces'])assert(await page.isVisible('#Lieux [data-op='+op+']'));
       if(mode==='light')await shot('Lieux34');
       assert.equal(await page.locator('#Lieux [name=services],#Lieux [name=preprodService]').count(),0);
-      assert.equal(await page.locator('#Lieux table[data-places] th button').count(),8);
-      await page.locator('#Lieux th button').first().click();
+      assert.equal(await page.locator('#Lieux table[data-places] th .tw-sort').count(),8);
+      await page.locator('#Lieux th .tw-sort').first().click();
       for(const op of ['copyPlace','deletePlace']){
        await entry.locator('td:last-child > details > summary').click();
        const panel=page.locator('#Lieux tr.place-detail');
@@ -273,7 +273,7 @@ function mock(views){
        assert(await panel.evaluate(n=>n.clientWidth===n.previousElementSibling.clientWidth));
        assert.equal(await panel.locator('[name=code]').getAttribute('placeholder'),'Automatique · '+await entry.locator('td').nth(2).innerText());
        await panel.locator('[name=town]').fill('Brouillon');
-       await page.locator('#Lieux th button').first().click();
+       await page.locator('#Lieux th .tw-sort').first().click();
        assert.equal(await panel.evaluate(n=>n.previousElementSibling.cells[0].innerText),'Véga Atelier');
        await entry.locator('td:last-child > details > summary').click();
        await panel.waitFor({state:'detached'});

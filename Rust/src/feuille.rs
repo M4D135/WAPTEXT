@@ -1,0 +1,96 @@
+//! Lignes d’une vue, remises à la page en JSON à la place d’un tableau HTML. La page n’en dessine que ce
+//! qui se voit, les trie et les filtre sans rien redemander. Les boutons gardent leur opération et leur
+//! clé : Rust contrôle chaque demande comme avant.
+use serde_json::{json, Value};
+use std::fmt::Write;
+
+pub(crate) struct Sheet {
+    id: &'static str,
+    label: String,
+    columns: Vec<Value>,
+    rows: Vec<Value>,
+    /// Opération qui coche ou décoche. Sans elle, la liste n’a pas de cases.
+    pick: Option<&'static str>,
+}
+
+/// Date telle qu’une lecture l’a écrite. Un texte illisible reste du texte.
+pub(crate) fn date(raw: &str) -> Value {
+    let html = crate::formats::cell(raw);
+    let iso = html.split_once("datetime=\"").and_then(|(_, rest)| rest.split_once('"'));
+    iso.map_or_else(|| json!(raw), |(at, _)| json!({"d":at}))
+}
+pub(crate) fn at(seconds: i64) -> Value {
+    time::OffsetDateTime::from_unix_timestamp(seconds)
+        .ok()
+        .and_then(|t| t.format(&time::format_description::well_known::Rfc3339).ok())
+        .map_or(Value::Null, |at| json!({"d":at}))
+}
+/// Texte qui porte une commande de la vue.
+pub(crate) fn command(op: &str, key: impl ToString, text: &str, hint: &str) -> Value {
+    json!({"t":text,"o":op,"k":key.to_string(),"h":hint})
+}
+/// Constat coloré : « ok », « warn », « bad » ou rien.
+pub(crate) fn tag(text: &str, tone: &str) -> Value {
+    json!({"t":text,"g":tone})
+}
+
+impl Sheet {
+    pub fn new(id: &'static str, label: impl Into<String>, columns: &[(&str, &str)]) -> Self {
+        let columns = columns.iter().map(|(key, title)| json!([key, title])).collect();
+        Self { id, label: label.into(), columns, rows: vec![], pick: None }
+    }
+    pub fn pick(mut self, op: &'static str) -> Self {
+        self.pick = Some(op);
+        self
+    }
+    /// `key` retrouve la ligne d’un rendu à l’autre. `object` décrit la cible du clic droit.
+    pub fn row(&mut self, key: impl ToString, object: Value, picked: bool, cells: Vec<Value>) {
+        let mut row = json!({"k":key.to_string(),"c":cells});
+        if !object.is_null() {
+            row["o"] = object;
+        }
+        if picked {
+            row["p"] = json!(true);
+        }
+        self.rows.push(row);
+    }
+    pub fn write(self, out: &mut String) {
+        let mut sheet = json!({"id":self.id,"label":self.label,"columns":self.columns,"rows":self.rows});
+        if let Some(op) = self.pick {
+            sheet["pick"] = json!(op);
+        }
+        // Le JSON voyage dans du HTML : ces trois signes ne peuvent ni fermer la balise ni devenir une entité.
+        let text = sheet.to_string();
+        let text = text.replace('&', "\\u0026").replace('<', "\\u003c").replace('>', "\\u003e");
+        let _ = write!(out, r#"<pre class="wx-sheet">{text}</pre>"#);
+    }
+}
+
+/// Feuilles d’un rendu, dans l’ordre où il les montre.
+#[cfg(test)]
+pub(crate) fn sheets(html: &str) -> Vec<Value> {
+    let parts = html.split(r#"<pre class="wx-sheet">"#).skip(1);
+    parts.map(|p| serde_json::from_str(p.split("</pre>").next().unwrap()).unwrap()).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn un_nom_ne_sort_jamais_de_la_feuille() {
+        let mut sheet = Sheet::new("essai", "Essai", &[("name", "Nom"), ("seen", "Vu")]).pick("adPick");
+        let name = "</pre><script>&quot;\"'";
+        sheet.row(3, json!({"name":name}), true, vec![command("peek", 3, name, ""), date("30/12/2026 10:22:05")]);
+        sheet.row(4, Value::Null, false, vec![json!("PC-4"), date("jamais")]);
+        let mut out = String::new();
+        sheet.write(&mut out);
+        assert_eq!((out.matches('<').count(), out.matches('>').count(), out.contains('&')), (2, 2, false));
+        let read = &sheets(&out)[0];
+        assert_eq!(read["rows"][0]["c"][0]["t"], name);
+        assert_eq!(read["rows"][0]["c"][1]["d"], "2026-12-30T10:22:05");
+        assert_eq!(read["rows"][0]["p"], true);
+        assert_eq!(read["rows"][1]["c"], json!(["PC-4", "jamais"]));
+        assert!(read["rows"][1]["o"].is_null() && read["rows"][1]["p"].is_null());
+        assert_eq!(at(0)["d"], "1970-01-01T00:00:00Z");
+    }
+}

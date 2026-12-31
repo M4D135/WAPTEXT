@@ -377,7 +377,6 @@
    Exporter:'L’export n’est pas disponible ici.','Premier plan':'Ce widget est déjà au premier plan.','Arrière-plan':'Ce widget est déjà à l’arrière-plan.'})],
   // Annuaire. Ces boutons sont écrits par Rust.
   ['#Annuaire [data-op=branch],#Annuaire [data-op=find],#Annuaire [data-op=list],#Annuaire [data-op^=ldap]','Cette unité ne figure plus dans le dernier relevé. Relisez son parent.'],
-  ['#Annuaire :is([data-op=adPickPage],[data-op=adPickResults])','Tout est déjà choisi, ou la limite de la sélection serait dépassée.'],
   ['#Annuaire [data-op=saveSearch]','Seule la liste d’une unité peut être mémorisée.'],
   ['#Annuaire [data-op=saveList]','Aucun résultat à enregistrer.'],
   ['#Annuaire [data-op=focus]','Aucun de ces objets ne correspond à une fiche WAPT.'],
@@ -404,7 +403,6 @@
   // Noms communs à plusieurs écrans.
   ['button',b=>[[/^(?:page )?précédente?$/i,'Vous êtes sur la première page.'],[/^(?:page )?suivante?$/i,'Vous êtes sur la dernière page.'],
    [/^(?:monter|reculer|widget précédent)(?: |$)/i,'Déjà en première position.'],[/^(?:descendre|avancer|widget suivant)(?: |$)/i,'Déjà en dernière position.'],
-   [/^copier (?:les lignes visibles|le csv visible)$/i,'Aucune ligne visible à copier.'],
    [/^annuler$/i,'Aucune modification à annuler.'],[/^rétablir$/i,'Aucune modification à rétablir.']].find(([name])=>name.test(label(b)))?.[1]]
  ];
  function reason(b){

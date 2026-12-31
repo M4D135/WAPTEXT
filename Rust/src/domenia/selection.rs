@@ -257,30 +257,23 @@ impl State {
         let mut ids = self.selection.ids.clone();
         let mut only = self.selection.only;
         match op {
-            "adPick" | "adPickPage" | "adPickResults" => {
-                let rows = self.selection.visible(list, index);
-                let start = list.filter.page.min(rows.len().saturating_sub(1) / SIZE) * SIZE;
-                let page = rows.iter().skip(start).take(SIZE);
-                if op == "adPick" {
-                    let i = key(input)?;
-                    if !page.into_iter().any(|(j, _)| *j == i) {
-                        return Err(STALE.into());
-                    }
+            // « 3 » bascule une ligne. « +3,7 » et « -3,7 » cochent ou décochent celles que la page affiche.
+            "adPick" => {
+                let raw = field(input, "key");
+                let (mode, keys) = match raw.as_bytes().first() {
+                    Some(b'+') => (Some(true), &raw[1..]),
+                    Some(b'-') => (Some(false), &raw[1..]),
+                    _ => (None, raw),
+                };
+                let shown: BTreeSet<usize> = self.selection.visible(list, index).iter().map(|(i, _)| *i).collect();
+                for part in keys.split(',') {
+                    let i = part.parse::<usize>().ok().filter(|i| shown.contains(i)).ok_or(STALE)?;
                     let id = guid(&list.rows[i]);
-                    if !ids.remove(&id) {
+                    if mode.unwrap_or(!ids.contains(&id)) {
                         ids.insert(id);
-                    }
-                } else {
-                    let next = if op == "adPickPage" {
-                        &rows[start..(start + SIZE).min(rows.len())]
                     } else {
-                        &rows[..]
-                    };
-                    ids.extend(
-                        next.iter()
-                            .map(|(i, _)| guid(&list.rows[*i]))
-                            .take(LIMIT + 1),
-                    );
+                        ids.remove(&id);
+                    }
                 }
                 if ids.len() > LIMIT {
                     return Err(format!("Limite de {LIMIT} objets. Affinez le filtre ou libérez des places. Sélection inchangée."));
@@ -350,9 +343,6 @@ impl State {
                 self.selection.series = Some(series);
                 return Ok(());
             }
-        }
-        if op == "adOnly" || op == "adUnpick" {
-            self.current_mut()?.filter.page = 0;
         }
         self.selection.only = only && !ids.is_empty();
         self.selection.ids = ids;

@@ -120,6 +120,52 @@ function prepare(){
   assert.equal(await ev(()=>document.querySelector('#vueTable .tw-active')?.dataset.object),kept[1]);
   await ev(()=>vue(40,500));assert.equal((await names()).length,40);
   assert.equal(await page.getAttribute('#vueTable th[data-column=c3]','aria-sort'),'ascending');
+  // Une longue liste de Rust arrive en lignes : seules les visibles sont dessinées, avec leurs commandes d’origine.
+  const feuille=await ev(()=>{
+   window.permis=true;window.envois=[];window.choisis=new Set();
+   window.feuille=(n,seed=0)=>{
+    const rows=Array.from({length:n},(_,i)=>{const id=i+seed;return {k:String(i),o:{on:'account',name:'Compte '+id,dn:'CN='+id},...choisis.has(i)?{p:true}:{},c:[{t:id===3?'<b>Compte 3</b>':'Compte '+id,o:'peek',k:String(i),h:'CN='+id},i%5?{d:'2026-0'+(1+i%9)+'-01T08:00:00Z'}:null,i%3?{t:(i*37%1000)+' j',n:i*37%1000}:'',{t:i%2?'Actif':'Désactivé',g:i%2?'ok':'x" onclick'}]}});
+    document.getElementById('lieu').innerHTML='<pre class="wx-sheet"></pre>';const pre=document.querySelector('.wx-sheet');
+    pre.textContent=JSON.stringify({id:'feuille',label:'Comptes',columns:[['name','Nom'],['seen','Vu'],['days','Jours'],['state','État']],rows,pick:'adPick'});
+    return window.f=wxTableau.sheet(pre,{send:(op,key)=>envois.push([op,key]),may:()=>permis})
+   };
+   const a=performance.now();feuille(2844);const first=performance.now()-a,b=performance.now();f.sort('days');return {first,sort:performance.now()-b}
+  });
+  assert(feuille.first<400&&feuille.sort<200,'2 844 lignes reçues en '+Math.round(feuille.first)+' ms, triées en '+Math.round(feuille.sort)+' ms');
+  assert.equal(await page.locator('.wx-sheet').count(),0);
+  assert(await page.locator('#feuilleTable tbody tr').count()<60);assert.equal(await page.getAttribute('#feuilleTable','aria-rowcount'),'2845');
+  assert.deepEqual(await ev(()=>{const v=f.view.map(r=>r.cells[2].n);const at=v.indexOf(undefined);return [v.slice(0,3),v.slice(at).every(x=>x===undefined),at]}),[[0,0,1],true,1896],'Une valeur absente finit la liste');
+  await ev(()=>f.sort('name'));
+  assert.equal(await page.locator('#feuilleTable b').count(),0,'Un nom reste du texte');
+  assert.equal(await page.locator('#feuilleTable .tag').filter({hasText:'Désactivé'}).first().getAttribute('class'),'tag');
+  assert.deepEqual(await ev(()=>f.matrix(f.view.filter(r=>r.id==='1')).rows[0]),['Compte 1','2026-02-01T08:00:00Z','37 j','Actif']);
+  // Une case demande à Rust et attend sa réponse. La coche d’en-tête ne porte que sur ce que le filtre montre.
+  const tick=n=>page.locator('#feuilleTable tbody tr[data-index="'+n+'"] input');
+  await tick(2).click();assert.deepEqual(await ev(()=>envois.splice(0)),[['adPick','+1']]);assert.equal(await tick(2).isChecked(),false);
+  await ev(()=>f.setFilters([['name',{text:'Compte 284',values:null}]]));
+  await page.click('#feuillePageToggle');
+  assert.deepEqual(await ev(()=>envois.splice(0)),[['adPick','+284,2840,2841,2842,2843']]);
+  // La réponse relit la liste : filtre, tri, ligne et curseur restent. Décocher ne nomme que les lignes cochées.
+  await tick(2).click();await page.waitForTimeout(30);await ev(()=>{envois.length=0;choisis.add(2841);feuille(2844)});await page.waitForTimeout(30);
+  assert.equal(await ev(()=>f.view.length),5);assert.equal(await tick(2).isChecked(),true);
+  assert.equal(await ev(()=>document.activeElement.dataset.index),'2');
+  await page.keyboard.press('Space');assert.deepEqual(await ev(()=>envois.splice(0)),[['adPick','-2841']]);
+  await page.keyboard.press('Enter');assert.deepEqual(await ev(()=>envois.splice(0)),[['peek','2841']]);
+  // Sélection interdite dans Configuration : les cases partent aussitôt, le reste demeure.
+  await ev(()=>{permis=false;dispatchEvent(new Event('wxFeaturesChanged'))});
+  assert.equal(await page.locator('#feuilleTable input[type=checkbox]').count(),0);assert.equal(await ev(()=>f.root.isConnected),false);
+  assert.equal(await page.locator('#feuilleTable tbody tr').count(),5);
+  // Sur un petit écran, la colonne figée se libère et revient avec la place.
+  const figees=(w,on)=>page.waitForFunction(([w,on])=>{document.getElementById('lieu').style.width=w+'px';return !!document.querySelector('#feuilleTable .tw-pin')===on},[w,on]);
+  await figees(900,true);await figees(150,false);await figees(900,true);
+  // Un autre écran a pris le curseur : la liste relue ne le reprend pas.
+  await ev(()=>{const i=document.body.appendChild(document.createElement('input'));i.id='ailleurs';feuille(2844)});await page.locator('#feuilleTable tbody tr').first().focus();await page.focus('#ailleurs');await page.waitForTimeout(30);
+  await ev(()=>feuille(2844));await page.waitForTimeout(30);assert.equal(await ev(()=>document.activeElement.id),'ailleurs');
+  // Une autre recherche repart entière, avec les colonnes choisies.
+  await page.click('#feuilleSetup');await page.click('#feuilleColumns li[data-column=days] input');await page.waitForTimeout(30);await ev(()=>feuille(60,9000));
+  assert.equal(await ev(()=>f.view.length),60);assert.equal(await page.locator('#feuilleTable th[data-column=days]').count(),0);
+  await ev(()=>{document.getElementById('lieu').innerHTML='<pre class="wx-sheet">{</pre>';window.f=wxTableau.sheet(document.querySelector('.wx-sheet'))});
+  assert.deepEqual([await ev(()=>f),await page.textContent('#lieu')],[null,'']);
   assert.deepEqual(faults,[]);
   console.log('Listes vérifiées · 2 844 lignes en '+Math.round(cost)+' ms, filtre de colonne, barre commune, copie et export identiques, vue de Rust adoptée sans perdre ses saisies.')
  }finally{await browser.close()}

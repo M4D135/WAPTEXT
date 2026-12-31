@@ -27,6 +27,12 @@ fn run(s: &mut State, op: &str) -> Value {
     local(s, json!({"op":op})).unwrap()
 }
 
+/// Cocher les premières lignes, comme la case d’en-tête du tableau.
+fn pick(s: &mut State, n: usize) -> Data {
+    let keys: Vec<_> = (0..n).map(|i| i.to_string()).collect();
+    local(s, json!({"op":"adPick","key":format!("+{}", keys.join(","))}))
+}
+
 fn review(s: &mut State, row: &Value) -> Value {
     s.run(&json!({"op":"adReviewNext"}), &[], &[], &mut |q| {
         assert_eq!(q["action"], "DirectoryBrowse");
@@ -43,12 +49,19 @@ fn bounded_page_filter_export_and_refresh_keep_guids_only() {
     let mut rows: Vec<_> = (0..=LIMIT).map(user).collect();
     let html = read(&mut s, "list", &rows);
     assert!(field(&html, "html").contains("Verrouillés · 101"));
-    assert!(local(&mut s, json!({"op":"adPick","key":"40"})).is_err());
-    run(&mut s, "adPickPage");
+    pick(&mut s, SIZE).unwrap();
     assert_eq!(s.selection.len(), SIZE);
-    assert!(local(&mut s, json!({"op":"adPickResults"})).is_err());
+    // Au-delà de la limite, ou avec une ligne absente de l’écran, rien ne change.
+    assert!(pick(&mut s, LIMIT + 1).is_err());
+    for key in ["101", "+0,101", "-0,101", "+", "", "+0,0x1", "+-1"] {
+        assert!(local(&mut s, json!({"op":"adPick","key":key})).is_err(), "{key}");
+    }
     assert_eq!(s.selection.len(), SIZE);
-    local(&mut s, json!({"op":"page","key":"1"})).unwrap();
+    local(&mut s, json!({"op":"adPick","key":"-0,1"})).unwrap();
+    assert_eq!(s.selection.len(), SIZE - 2);
+    // Cocher deux fois la même ligne ne la décoche pas.
+    local(&mut s, json!({"op":"adPick","key":"+0,1,2"})).unwrap();
+    assert_eq!(s.selection.len(), SIZE);
     local(&mut s, json!({"op":"adPick","key":"41"})).unwrap();
     let filtered = local(&mut s, json!({"op":"filter","filter":"exemple-041"})).unwrap();
     assert!(field(&filtered, "html").contains("40 hors filtre"));
@@ -81,7 +94,7 @@ fn series_requires_a_fresh_native_target_and_one_confirmation_per_account() {
     let mut s = State::default();
     let rows = [user(1), user(2), user(3)];
     read(&mut s, "list", &rows);
-    run(&mut s, "adPickResults");
+    pick(&mut s, rows.len()).unwrap();
     let before = run(&mut s, "adPlanUnlock");
     assert!(!field(&before, "html").contains("accountUnlock"));
     let action = json!({"op":"accountUnlock"});
@@ -140,7 +153,7 @@ fn refused_changed_skipped_and_uncertain_are_distinct_and_never_automatically_re
     let mut rows: Vec<_> = (0..6).map(user).collect();
     rows[5]["enabled"] = json!(true);
     read(&mut s, "list", &rows);
-    run(&mut s, "adPickResults");
+    pick(&mut s, rows.len()).unwrap();
     run(&mut s, "adPlanEnable");
     let mut changed = rows[0].clone();
     changed["account"] = json!("autre");
@@ -202,16 +215,15 @@ fn column_views_persist_only_whitelisted_masks_and_preserve_other_types() {
         )
         .unwrap();
     assert_eq!(writes, 1);
-    let html = field(&saved, "html");
-    assert!(html.contains("<th>Connexion AD estimée</th>") && !html.contains("<th>État</th>"));
+    let titles = |v: &Value| feuille::sheets(field(v, "html"))[0]["columns"].to_string();
+    assert!(titles(&saved).contains("Connexion AD estimée") && !titles(&saved).contains("État"));
     let loaded = s
         .run(&json!({"op":"adColumnsLoad"}), &[], &[], &mut |q| {
             assert_eq!(q["op"], "load");
             Ok(json!({"revision":5,"data":{"columns":{"user":4}}}))
         })
         .unwrap();
-    let html = field(&loaded, "html");
-    assert!(!html.contains("<th>Connexion AD estimée</th>") && html.contains("<th>État</th>"));
+    assert!(!titles(&loaded).contains("Connexion AD estimée") && titles(&loaded).contains("État"));
 }
 
 #[test]
@@ -363,7 +375,7 @@ fn three_edit_series_freeze_the_intention_and_review_each_identity_independently
         let mut state = State::default();
         let rows = [enabled_user(0), enabled_user(1), user(2)];
         read(&mut state, "list", &rows);
-        let options = run(&mut state, "adPickResults");
+        let options = pick(&mut state, rows.len()).unwrap();
         assert!(field(&options, "html").contains(field(&form, "op")));
         local(&mut state, form.clone()).unwrap();
         assert_eq!(state.series_feature(), Some(operation));
@@ -430,7 +442,7 @@ fn invalid_or_ambiguous_series_never_start_or_resume() {
     let mut state = State::default();
     let rows = [enabled_user(0), enabled_user(1)];
     read(&mut state, "list", &rows);
-    run(&mut state, "adPickResults");
+    pick(&mut state, rows.len()).unwrap();
     for form in [
         json!({"op":"adPlanExpiry","value":""}),
         json!({"op":"adPlanExpiry","value":"2000-01-01"}),
@@ -476,7 +488,7 @@ fn series_excludes_renamed_and_non_ordinary_targets_before_confirmation() {
     let mut rows = [enabled_user(0), enabled_user(1), enabled_user(2)];
     rows[2]["pwdNever"] = json!(true);
     read(&mut state, "list", &rows);
-    run(&mut state, "adPickResults");
+    pick(&mut state, rows.len()).unwrap();
     run(&mut state, "adPlanForceChange");
     rows[0]["mustChange"] = json!(true);
     rows[1]["account"] = json!("autre");
@@ -524,7 +536,7 @@ fn closing_stopped_series_releases_the_feature_gate_and_requires_a_new_card() {
     let mut state = State::default();
     let row = enabled_user(0);
     read(&mut state, "list", std::slice::from_ref(&row));
-    run(&mut state, "adPickResults");
+    pick(&mut state, 1).unwrap();
     run(&mut state, "adPlanDisable");
     prepare_current(&mut state, &row, "accountDisable");
     let stopped = run(&mut state, "adStop");
@@ -559,7 +571,7 @@ fn crash_recovery_restores_only_unsent_identities_never_an_action() {
     let mut s = State::default();
     let mut users = [user(1), user(2), user(3)];
     read(&mut s, "list", &users);
-    run(&mut s, "adPickResults");
+    pick(&mut s, users.len()).unwrap();
     run(&mut s, "adPlanUnlock");
     checkpoint(&mut s, "adCheckpointStart").unwrap();
     let mut directory = crate::directory::Directory::default();
@@ -601,7 +613,7 @@ fn checkpoint_rejects_replaced_or_missing_rows_and_concurrent_claim() {
     let mut s = State::default();
     let users = [user(1), user(2)];
     read(&mut s, "list", &users);
-    run(&mut s, "adPickResults");
+    pick(&mut s, users.len()).unwrap();
     run(&mut s, "adPlanEnable");
     checkpoint(&mut s, "adCheckpointStart").unwrap();
     let mut other = State::default();
@@ -625,7 +637,7 @@ fn an_invalidated_preview_never_removes_the_first_account() {
     let mut state = State::default();
     let rows = [enabled_user(0), enabled_user(1)];
     read(&mut state, "list", &rows);
-    run(&mut state, "adPickResults");
+    pick(&mut state, rows.len()).unwrap();
     run(&mut state, "adPlanDisable");
     checkpoint(&mut state, "adCheckpointStart").unwrap();
     prepare_current(&mut state, &rows[0], "accountDisable");

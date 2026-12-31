@@ -561,7 +561,7 @@ mod tests {
     }
 
     #[test]
-    fn primary_members_are_scoped_paginated_and_never_used_for_writes() {
+    fn primary_members_are_scoped_filtered_and_never_used_for_writes() {
         let command = |k: &str| json!({"op":"nestedGroups","key":k});
         let mut state = loaded("group");
         let view = state
@@ -577,29 +577,25 @@ mod tests {
         let html = field(&view, "html");
         for label in [
             "Membres par groupe principal · 91",
-            "Page 1 sur 3",
-            "Essai &amp; Démo 039",
             "Liens non vérifiables · 1",
         ] {
             assert!(html.contains(label), "{label}");
         }
-        assert!(!html.contains("Essai &amp; Démo 040"));
+        let listed = |html: &str| feuille::sheets(html)[0]["rows"].as_array().unwrap().clone();
+        assert_eq!(listed(html).len(), 91);
+        assert!(listed(html)[39]["c"][0]["t"].as_str().unwrap().contains("Essai & Démo 039"));
         assert!(state.detail.as_ref().unwrap()["members"].is_null());
         assert!(state.membership.is_none());
         assert!(!state.current_row(0).unwrap().to_string().contains("Démo"));
         for k in [
-            "primaryPrev",
-            "primaryOpen/40",
+            "primaryNext",
+            "primaryOpen/91",
             "primaryOpen/-1",
             "primaryOpen/abc",
             "primaryOther",
         ] {
             assert!(state.run(&command(k), &[], &[], &mut no_read).is_err());
         }
-        let second = state
-            .run(&command("primaryNext"), &[], &[], &mut no_read)
-            .unwrap();
-        assert!(field(&second, "html").contains("Page 2 sur 3"));
         let filtered = state
             .run(
                 &json!({"op":"groups","filter":"demo 090"}),
@@ -608,8 +604,8 @@ mod tests {
                 &mut no_read,
             )
             .unwrap();
-        assert!(field(&filtered, "html").contains("Essai &amp; Démo 090"));
-        assert!(!field(&filtered, "html").contains("Essai &amp; Démo 040"));
+        let rows = listed(field(&filtered, "html"));
+        assert_eq!((rows.len(), &rows[0]["k"]), (1, &json!("90")));
         assert!(state
             .run(&command("primaryOpen/40"), &[], &[], &mut no_read)
             .is_err());

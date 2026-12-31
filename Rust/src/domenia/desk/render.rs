@@ -259,36 +259,24 @@ impl Desk {
             }
             s.push_str("</div>")
         }
-        s.push_str(r#"<div class="ws-scroll"><table><thead><tr><th>Objet</th><th>Compte</th><th>État au relevé</th><th>Postes WAPT actuels</th></tr></thead><tbody>"#);
-        for (i, row) in filtered.iter().skip(self.page * SIZE).take(SIZE) {
+        let titles = [("name", "Objet"), ("account", "Compte"), ("state", "État au relevé"), ("hosts", "Postes WAPT actuels")];
+        let mut sheet = Sheet::new("ad-copie", "Objets de la copie", &titles);
+        for (i, row) in &filtered {
             let kind = field(row, "kind");
-            let _ = write!(
-                s,
-                "<tr{}><td>",
-                crate::studio::target(&json!({
-                    "on": if kind == "group" { "group" } else { "account" }, "type": kind,
-                    "name": field(row, "name"), "login": field(row, "account"), "dn": field(row, "dn"),
-                    "copy": i.to_string(),
-                }))
-            );
-            button(s, "deskItem", *i, field(row, "name"));
-            let _ = write!(
-                s,
-                "</td><td>{}</td><td>{}{}</td><td>{}</td></tr>",
-                e(field(row, "account")),
-                status(row),
-                accounts::signals(row),
-                e(&index.link(row).status(field(row, "kind")))
-            );
+            let object = json!({
+                "on": if kind == "group" { "group" } else { "account" }, "type": kind,
+                "name": field(row, "name"), "login": field(row, "account"), "dn": field(row, "dn"),
+                "copy": i.to_string(),
+            });
+            let cells = vec![
+                feuille::command("deskItem", i, field(row, "name"), field(row, "dn")),
+                json!(field(row, "account")),
+                json!(format!("{}{}", status(row), accounts::signals(row))),
+                json!(index.link(row).status(kind)),
+            ];
+            sheet.row(i, object, false, cells);
         }
-        s.push_str("</tbody></table></div><div class=\"actions\">");
-        if self.page > 0 {
-            button(s, "deskPage", self.page - 1, "Précédent")
-        }
-        if filtered.len() > (self.page + 1) * SIZE {
-            button(s, "deskPage", self.page + 1, "Suivant")
-        }
-        s.push_str("</div>")
+        sheet.write(s);
     }
 }
 fn status(row: &Value) -> &'static str {

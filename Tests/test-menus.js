@@ -43,10 +43,11 @@ const vues=JSON.parse(read('vues.json')),arbre=JSON.parse(read('arbre-ad.json'))
    const clavier=async()=>assert.deepEqual(await page.evaluate(()=>[...document.querySelectorAll('#'+page+' [data-object]')].filter(n=>n.getClientRects().length&&
     !n.matches('[tabindex],button,summary')&&!n.querySelector('button,a,input')).map(n=>page+' · '+n.textContent.trim().slice(0,60))),[]);
    // Une tabulation entre dans la liste, les flèches la parcourent, Échap rend le focus à la ligne.
-   const fleches=async(lignes,noms)=>{
+   const fleches=async(lignes,noms,cadre)=>{
     const actif=ligne=>ligne.evaluate(n=>n===document.activeElement);
-    assert.deepEqual(await lignes.evaluateAll(list=>list.map(n=>n.tabIndex)),noms.map((_,i)=>i?-1:0),'Une seule tabulation par liste');
-    await lignes.first().focus();
+    // Dans un tableau, elle entre par le cadre et la première flèche désigne la première ligne.
+    assert.deepEqual(await lignes.evaluateAll(list=>list.map(n=>n.tabIndex)),noms.map((_,i)=>i||cadre?-1:0),'Une seule tabulation par liste');
+    if(cadre){assert.equal(await cadre.getAttribute('tabindex'),'0');await cadre.focus();await page.keyboard.press('ArrowDown')}else await lignes.first().focus();
     for(const [i,nom] of noms.entries()){
      if(i)await page.keyboard.press('ArrowDown');
      assert(await actif(lignes.nth(i)),nom);await page.keyboard.press(i?'ContextMenu':'Shift+F10');
@@ -177,7 +178,7 @@ const vues=JSON.parse(read('vues.json')),arbre=JSON.parse(read('arbre-ad.json'))
    assert.equal((await open(lignes.nth(1)))[0],'demo-outil Paquet · version 4.1');await close();await clavier();
    await page.click('[data-query-op=catalog]');await page.click('#q-run');
    await t.answer('catalog',{server:'https://wapt.exemple.invalid',stamp:'30/12/2026 18:05:00',packages:['4.2','4.1','4.0'].map(version=>({name:'demo-outil',version}))});
-   await clavier();await fleches(lignes,['4.2','4.1','4.0'].map(v=>'demo-outil Paquet · version '+v));
+   await clavier();await fleches(lignes,['4.2','4.1','4.0'].map(v=>'demo-outil Paquet · version '+v),page.locator('#queries .tw-holder'));
    await aller('Depot');await open(paquet);await pick('Préparer une installation…');
    assert.equal(await t.on(),'deploiement');assert.equal(await page.inputValue('#deploy-package'),'demo-outil');
    assert.match(await t.status(),/Vérifiez le dépôt, le paquet publié et les postes du lot/);

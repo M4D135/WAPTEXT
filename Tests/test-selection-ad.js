@@ -34,7 +34,8 @@ function bridge(views){
  const studio=html=>respond('Studio',{...users,html});
  const list=()=>{
   const t=document.createElement('template');t.innerHTML=users.html;
-  t.content.querySelector('[data-op=adPick][data-key="0"]').setAttribute('aria-pressed','true');
+  const pre=t.content.querySelector('pre.wx-sheet'),sheet=JSON.parse(pre.textContent);
+  sheet.rows.find(r=>r.k==='0').p=true;pre.textContent=JSON.stringify(sheet);
   t.content.querySelector('.ad-selection.actions').insertAdjacentHTML('beforeend',
    '<div class="ad-series"><button data-op="adPlanUnlock">Préparer</button></div>');
   return t.innerHTML
@@ -104,9 +105,10 @@ function bridge(views){
    assert.equal(forms.length,n+1);
    assert.deepEqual(forms.at(-1),form)
   };
-  await action('adPick').first().waitFor();
+  const box=n=>app.locator('.ad-results tbody tr').nth(n).locator('input[type=checkbox]');
+  await box(0).waitFor();
   await prefs(['adSelection','adColumns','adSummary','adReport']);
-  assert(await action('adPick').first().isHidden());
+  assert.equal(await app.locator('.ad-results table input[type=checkbox]').count(),0);
   assert(await app.locator('.ad-columns').isHidden());
   assert(await app.locator('.ad-summary.actions').count()>0);
   assert.equal(await app.locator('.ad-summary:visible').count(),0);
@@ -130,9 +132,16 @@ function bridge(views){
   await app.locator('.ad-columns summary').click();
   await app.locator('.ad-columns input[name=c64]').check();
   await command({op:'adColumnsSave',c2:'1',c4:'1',c8:'1',c64:'1',title:''});
-  await command({op:'adPick',key:'0'});
-  assert.equal(await app.locator('[data-op=adPick][data-key="0"]').getAttribute('aria-pressed'),'true');
-  assert(await app.locator('[data-op=adPick][data-key="0"]').evaluate(n=>n===document.activeElement));
+  // La liste relue garde son tri, son filtre et sa ligne. La case attend la réponse de Rust.
+  await app.locator('.ad-results .tw-sort').first().click();
+  assert.equal(await box(0).isChecked(),false);
+  await app.locator('.ad-results [data-op=peek][data-key="0"]').locator('xpath=ancestor::tr').locator('input[type=checkbox]').click();
+  await page.waitForFunction(()=>!wxBusy());
+  assert.deepEqual((await calls()).at(-1),{op:'adPick',key:'+0'});
+  const line=app.locator('.ad-results tr:has([data-op=peek][data-key="0"])');
+  assert.equal(await line.getAttribute('aria-selected'),'true');
+  assert(await line.evaluate(n=>n===document.activeElement));
+  assert.equal(await app.locator('.ad-results th[aria-sort=ascending]').count(),1);
   for(const key of ['adSeries','unlockAccount']){
    await prefs([key]);
    assert(await action('adPlanUnlock').isHidden());
@@ -157,7 +166,7 @@ function bridge(views){
    assert.deepEqual((await calls()).at(-1),{action:'Decision',token:'unitaire',approved})
   }
   await command({op:'adDismiss'});
-  assert.equal(await action('adPick').count(),3);
+  assert.equal(await app.locator('.ad-results tbody input[type=checkbox]').count(),3);
   const start=(await calls()).length,desk=app.locator('.ad-desk');
   const blocked=async (key,ops)=>{
    await prefs([key]);

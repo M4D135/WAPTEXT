@@ -129,10 +129,7 @@ pub(super) fn signals(row: &Value) -> String {
     if labels.is_empty() {
         String::new()
     } else {
-        format!(
-            r#"<small class="ad-summary"> · {}</small>"#,
-            labels.join(" · ")
-        )
+        format!(" · {}", labels.join(" · "))
     }
 }
 
@@ -200,7 +197,7 @@ mod tests {
             "02/01/1970",
             "&lt;date&gt;",
             "12 j avant le relevé",
-            r#"data-op="deskItem" data-key="1""#,
+            r#""o":"deskItem""#,
             r#"data-op="deskLive" data-key="1""#,
         ] {
             assert!(html.contains(expected), "{expected}");

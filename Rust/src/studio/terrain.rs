@@ -31,7 +31,6 @@ const MOTIVES: &[(&str, &str)] = &[
 ];
 const STALE: &str = "Ce site ne figure plus dans les résultats. Actualisez le parc.";
 const HIDDEN: &str = "Le filtre de la carte masque ce site. Réinitialisez-le pour l’afficher.";
-const PAGE: usize = 25;
 
 fn quantity(n: usize, item: &str) -> String {
     format!("{n} {item}{}", if n > 1 { "s" } else { "" })
@@ -157,7 +156,6 @@ pub struct State {
     search: String,
     only_selected: bool,
     active: String,
-    page: usize,
     zoom: u8,
     center: String,
     pan: (i32, i32),
@@ -271,8 +269,6 @@ impl State {
                 || !matches!(
                     op,
                     "background"
-                        | "previous"
-                        | "next"
                         | "site"
                         | "zoom"
                         | "out"
@@ -305,7 +301,6 @@ impl State {
                     .to_uppercase()
             };
             self.only_selected = op == "filter" && field(input, "selection") == "1";
-            self.page = 0;
             self.zoom = 0;
             self.pan = (0, 0);
             if op == "all" {
@@ -407,8 +402,6 @@ impl State {
                     json!(format!("Site · {} · avec signal", label(key)))
                 };
             }
-            "next" => self.page = self.page.saturating_add(1),
-            "previous" => self.page = self.page.saturating_sub(1),
             "focus" | "lots" => {
                 let indices = &sites.get(key).ok_or(STALE)?.hosts;
                 if indices.is_empty() {
@@ -683,27 +676,18 @@ impl State {
         (h, frame)
     }
 
-    fn render_list(&mut self, h: &mut String, sites: &Sites, rank: &[&str], places: &Places) {
+    fn render_list(&self, h: &mut String, sites: &Sites, rank: &[&str], places: &Places) {
         if sites.is_empty() {
             h.push_str(r#"<p class="note">Aucun poste visible. Vérifiez le filtre ou actualisez le parc WAPT.</p>"#);
             return;
         }
-        let pages = rank.len().div_ceil(PAGE).max(1);
-        self.page = self.page.min(pages - 1);
         let _ = write!(
             h,
-            r#"<div class="between"><h3>Sites par priorité · {}</h3><div class="ws-row">"#,
+            r#"<h3>Sites par priorité · {}</h3>"#,
             sites.len()
         );
-        if self.page > 0 {
-            btn(h, "previous", "", "Précédente", "outline")
-        }
-        let _ = write!(h, "<span>Page {} sur {pages}</span>", self.page + 1);
-        if self.page + 1 < pages {
-            btn(h, "next", "", "Suivante", "outline")
-        }
-        h.push_str(r#"</div></div><div class="ws-scroll"><table><thead><tr><th>Site</th><th>Postes</th><th>Avec signal</th><th>Lot</th><th>Erreurs</th><th>Audit</th><th>Mises à jour</th><th>Hors ligne</th><th>Site à vérifier</th></tr></thead><tbody>"#);
-        for &c in rank.iter().skip(self.page * PAGE).take(PAGE) {
+        h.push_str(r#"<div class="ws-scroll"><table aria-label="Sites par priorité"><thead><tr><th>Site</th><th>Postes</th><th>Avec signal</th><th>Lot</th><th>Erreurs</th><th>Audit</th><th>Mises à jour</th><th>Hors ligne</th><th>Site à vérifier</th></tr></thead><tbody>"#);
+        for &c in rank {
             let s = &sites[c];
             let active = self.active == c;
             let _ = write!(

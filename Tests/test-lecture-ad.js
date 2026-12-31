@@ -86,7 +86,7 @@ function bridge(views){
   // Les copies de la fiche ignorent la valeur relue.
   const tech=app.locator('.ad-technical');
   await tech.locator('summary').click();
-  await tech.getByText('Copier les lignes visibles').click();
+  await tech.locator('#ad-technicalCopy').click();
   await page.waitForFunction(()=>copied.length===1&&!wxBusy());
   assert.doesNotMatch(await page.evaluate(()=>copied.join()),/opale|info/);
 

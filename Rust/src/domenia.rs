@@ -27,6 +27,7 @@ mod tree;
 mod workspace;
 pub(crate) use policy::gaps;
 pub(crate) use relations::account;
+use crate::feuille::{self, Sheet};
 use relations::{Index, Link};
 
 type Data = Result<Value, String>;
@@ -947,7 +948,7 @@ impl State {
             "adCheckpointReview" | "adCheckpointRecall" | "adCheckpointForget" => {
                 response = self.checkpoint_control(input, query)?
             }
-            "adPick" | "adPickPage" | "adPickResults" | "adOnly" | "adUnpick" | "adPlanEnable"
+            "adPick" | "adOnly" | "adUnpick" | "adPlanEnable"
             | "adPlanUnlock" | "adPlanExpiry" | "adPlanDisable" | "adPlanForceChange" => {
                 self.selection_action(input, &index)?
             }
@@ -1065,7 +1066,6 @@ impl State {
             }
             "historyItem" => self.position(key(input)?, true)?,
             "archiveFilter" => self.archive = Filter::read(input),
-            "archivePage" => self.archive.page = key(input)?,
             "archiveRow" => {
                 let (record, item) = field(input, "key").split_once('/').ok_or(STALE)?;
                 let i = record.parse::<usize>().map_err(|_| STALE)?;
@@ -1079,10 +1079,6 @@ impl State {
             }
             "filter" => {
                 self.current_mut()?.filter = Filter::read(input);
-                self.close()
-            }
-            "page" => {
-                self.current_mut()?.filter.page = key(input)?;
                 self.close()
             }
             "peek" => {
@@ -1116,7 +1112,7 @@ impl State {
             "lastLogons" => self.last_logons(input, query)?,
             "saveCard" | "saveSearch" | "records" | "reviewRecord" | "forgetRecord" | "recordA"
             | "recordB" | "reopenSearch" | "checkRecord" => {
-                response = self.workspace_action(op, input, query, &index)?;
+                response = self.workspace_action(op, input, query)?;
             }
             "accountEnable" | "accountUnlock" | "groupAdd" | "groupRemove" | "passwordChange"
             | "passwordReset" => response = self.recover(input, query)?,

@@ -148,7 +148,7 @@ fn date(t: &Value) -> String {
 fn feature(op: &str) -> Option<&'static str> {
     Some(match op {
         "desk" => "adDesk",
-        "deskSave" | "deskFilter" | "deskItem" | "deskPage" | "deskRestore"
+        "deskSave" | "deskFilter" | "deskItem" | "deskRestore"
         | "deskRestoreApply" | "deskIndex" | "deskLive" | "deskAudit" | "deskAuditCompare"
         | "deskAuditPage" => "adIndex",
         "deskShareExport"
@@ -624,10 +624,6 @@ impl State {
                 self.desk.alerts = field(input, "column").chars().take(7).collect();
                 self.desk.text = field(input, "term").chars().take(128).collect();
                 self.desk.page = 0;
-                self.desk.detail = None
-            }
-            "deskPage" => {
-                self.desk.page = key(input)?.min(2000 / SIZE);
                 self.desk.detail = None
             }
             "deskItem" => {

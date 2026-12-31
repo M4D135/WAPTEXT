@@ -528,8 +528,6 @@ impl<'a> Controller<'a> {
                 || matches!(
                     op,
                     "adPick"
-                        | "adPickPage"
-                        | "adPickResults"
                         | "adOnly"
                         | "adUnpick"
                         | "adSaveSelection"

@@ -458,13 +458,7 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
 .ws-out .ws-scroll tr:hover td{background:var(--wx-hover)}
 .ws-out .ws-scroll td button{font-size:12px;padding:5px 8px;min-height:29px}
 .ws-out .ws-scroll td details[open]{min-width:min(280px,35vw)}
-#Lieux [data-places] th{padding:0}
-#Lieux [data-places] th button{width:100%;padding:10px 12px;justify-content:space-between;font-size:inherit;color:inherit;white-space:nowrap;outline-offset:-3px}
-#Lieux [data-places] th button::after{content:"↕";opacity:.65}
-#Lieux [data-places] th[aria-sort]{color:var(--wx-accent);background:var(--wx-hover)}
-#Lieux [data-places] th[aria-sort] button::after{content:"↑";opacity:1}
-#Lieux [data-places] th[aria-sort=descending] button::after{content:"↓"}
-#Lieux .ws-scroll:has(>[data-places]){max-height:clamp(370px,60vh,850px)}
+#Lieux .ws-scroll>.tw{--tw-height:clamp(370px,60vh,850px)}
 #Lieux [data-places] td{min-width:0}
 #Lieux [data-places] tr{scroll-margin-top:44px}
 #Lieux [data-places] td:last-child>details[open]{min-width:0}
@@ -513,7 +507,7 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
 #Terrain .geo-modes{justify-self:start;align-self:start;width:fit-content}
 #Terrain .geo-layout:not(.is-map) .geo-view,#Terrain .geo-layout.is-map .geo-list{display:none}
 #Terrain .geo-list{min-width:0;padding:14px;gap:10px}
-#Terrain .geo-list .ws-scroll{max-height:56vh}
+#Terrain .geo-list .ws-scroll>.tw{--tw-height:56vh}#Terrain .geo-list .ws-scroll:not(:has(>.tw)){max-height:56vh}
 #Terrain .geo-list :is(td,th){padding:6px;min-width:0;text-align:center;font-variant-numeric:tabular-nums}
 #Terrain .geo-list :is(td,th):first-child{min-width:122px;text-align:left}
 #Terrain .geo-list td button{white-space:nowrap}
@@ -1713,8 +1707,20 @@ const studioView=(()=>{
  const allow='svg g title rect text circle line path polyline polygon section div span p small h2 h3 h4 dl dt dd i b strong form input textarea option select label button meter progress code pre details summary br table caption thead tbody tr th td ul li ol time data'.toUpperCase().split(' ');
  const attrs=new Set('role tabindex viewBox width height x y x1 y1 x2 y2 cx cy r rx fill fill-rule stroke stroke-width stroke-dasharray opacity text-anchor font-size font-weight d points class title type name value autocomplete placeholder checked disabled readonly maxlength minlength spellcheck inputmode rows cols min max selected scope open aria-label aria-pressed aria-current data-op data-key data-host data-view data-site data-rename data-object required colspan datetime'.split(' '));
  const geoAttributes=new Set(['data-terrain','data-atlas','data-map-pin','data-map-tool','data-map-tip']);
- const comparePlaces=new Intl.Collator('fr',{numeric:true,sensitivity:'base'}).compare;
- let placeColumn=-1,placeOrder=1;
+ // Les listes d’une vue de Rust passent dans le tableau commun. Un aperçu avant et après garde son ordre, et une page
+ // découpée par Rust ne se trie pas : seules ses quelques lignes bougeraient.
+ const viewNames=new Map();
+ function gridViews(n,module){
+  const send=(op,key)=>{if(!locked()&&current(n))submit({dataset:{op,key}})};
+  for(const pre of n.querySelectorAll('pre.wx-sheet'))wxTableau.sheet(pre,{send,may:op=>op!=='adPick'||window.wxFeatures?.can('adSelection')!==false});
+  if(!['Annuaire','Operations','Terrain'].includes(module))return;
+  const seen=new Map();
+  for(const table of n.querySelectorAll('table:not(.tw table,.wx-changes,.ad-observed,:is(.ad-rights,.ad-technical) table)')){
+   const label=table.getAttribute('aria-label')||[...table.tHead?.rows[0]?.cells||[]].map(c=>c.textContent).join(', '),rank=seen.get(label)||0,name=module+rank+label;
+   seen.set(label,rank+1);if(!viewNames.has(name))viewNames.set(name,'wxVue'+(viewNames.size+1));
+   wxTableau.adopt(table,{id:viewNames.get(name),label})
+  }
+ }
  function bindPlaces(n){
   const table=n.querySelector('table[data-places]'),body=table?.tBodies[0],headers=table?.tHead?.rows[0]?.cells;
   if(!body||headers?.length!==8)return;
@@ -1734,45 +1740,21 @@ const studioView=(()=>{
      panels.set(row,panel);row.after(panel);
      summary.textContent='Replier';
      row.scrollIntoView({block:'start',inline:'nearest'});
-     table.parentElement.scrollLeft=0
+     row.closest('.tw-holder').scrollLeft=0
     }else{
      details.append(...cell.children);panel.remove();panels.delete(row);
      summary.textContent='Modifier'
     }
    }
   }
-  function value(row){
-   const cell=row.cells[placeColumn],text=(cell.dataset.sortValue??cell.textContent).trim();
-   if(!text||text==='–')return null;
-   if(placeColumn!==4&&placeColumn!==5)return text;
-   const numbers=text.split('·').map(v=>Number(v.replace(/\s/g,'').replace(',','.')));
-   return numbers.every(Number.isFinite)?numbers:null
-  }
-  function sort(){
-   for(const th of headers){
-    if(th.cellIndex===placeColumn)th.setAttribute('aria-sort',placeOrder===1?'ascending':'descending');
-    else th.removeAttribute('aria-sort')
-   }
-   // Les valeurs absentes restent à la fin. Déplacer les lignes conserve les saisies et les clés du contrôleur.
-   const sorted=rows.map(row=>({row,key:value(row)}));
-   sorted.sort(({key:a},{key:b})=>{
-    if(a===null||b===null)return Number(a===null)-Number(b===null);
-    return placeOrder*(Array.isArray(a)?a[0]-b[0]||(a[1]??0)-(b[1]??0):comparePlaces(a,b))
-   });
-   for(const {row} of sorted){
-    body.append(row);
-    if(panels.has(row))body.append(panels.get(row))
-   }
-  }
-  for(const th of headers){
-   const title=th.textContent,trigger=button(title,'','link',()=>{
-    if(locked()||!current(n))return;
-    placeOrder=placeColumn===th.cellIndex?-placeOrder:1;placeColumn=th.cellIndex;sort()
-   });
-   trigger.type='button';trigger.title='Trier par '+title;
-   trigger.setAttribute('aria-label',trigger.title);th.scope='col';th.replaceChildren(trigger)
-  }
-  if(placeColumn>=0)sort()
+  // Une paire de coordonnées se range par latitude puis par longitude.
+  const value=(cell,i,said)=>{
+   if(!said)return null;
+   if(i!==4&&i!==5)return cell.dataset.sortValue??said;
+   const [a,b=0]=(cell.dataset.sortValue??said).split('·').map(v=>Number(v.replace(/\s/g,'').replace(',','.')));
+   return !Number.isFinite(a)||!Number.isFinite(b)?null:i===4?a:(a+90).toFixed(6)+' '+(b+180).toFixed(6)
+  };
+  wxTableau.adopt(table,{id:'lieux',label:'Sites et lieux',small:true,remember:true,search:true,value,after:row=>panels.get(row)})
  }
  function bindPlaceEditor(n){
   for(const form of n.querySelectorAll('form')){
@@ -1878,7 +1860,7 @@ const studioView=(()=>{
  function bindAtlas(n,previous,position,background){
   const atlas=n.querySelector('[data-atlas]'),map=atlas?.querySelector('svg[role=group]');
   if(position){
-   const scroll=atlas.querySelector('.geo-list .ws-scroll');
+   const scroll=atlas.querySelector('.geo-list :is(.tw-holder,.ws-scroll)');
    if(scroll){
     scroll.scrollTo(...position);
     scroll.querySelector('.geo-current button')?.focus({preventScroll:true})
@@ -2205,7 +2187,8 @@ const studioView=(()=>{
  window.addEventListener('wxAutoRefresh',e=>{
   const n=root();
   const preview=n?.querySelector('[data-op^=cancel],[data-op=deskCancel],#Entreprise [data-op=confirm],#Pack [data-op=save]');
-  const fields=[...n?.querySelectorAll('input,textarea,select')||[]].filter(touched);
+  // Les cases, colonnes et filtres d’un tableau reviennent après une relecture. Seul un champ dans une ligne est une saisie.
+  const fields=[...n?.querySelectorAll('input,textarea,select')||[]].filter(f=>(!f.closest('.tw')||f.closest('.tw-own tbody'))&&touched(f));
   if(preview||fields.length){
    e.preventDefault();e.detail.reason=preview?'Un aperçu attend votre décision.':'Une saisie n’est pas envoyée.';
    // L’empreinte distingue un travail repris après la demande d’un travail resté tel quel.
@@ -2374,8 +2357,9 @@ const studioView=(()=>{
    template.content.prepend(tools)
   }
   const previousMapFocus=data.module==='Terrain'?document.activeElement:null;
-  const list=previousMapFocus?.dataset?.op==='site'&&previousMapFocus.closest('.geo-list .ws-scroll');
+  const list=previousMapFocus?.dataset?.op==='site'&&previousMapFocus.closest('.geo-list :is(.tw-holder,.ws-scroll)');
   const position=list&&[list.scrollLeft,list.scrollTop];
+  const height=$('main').scrollTop;
   n.replaceChildren(template.content);wxFormat.fill(n);window.wxClavier.rendered(n);n.dataset.revision=String(data.revision);
   if(n===directory){
    n.toggleAttribute('data-unseen',!shown);
@@ -2388,6 +2372,7 @@ const studioView=(()=>{
    if(note?.textContent===data.message)note.dataset.exportNote='true'
   }
   if(data.module==='Lieux'){bindPlaces(n);bindPlaceEditor(n)}
+  gridViews(n,data.module);if(shown)$('main').scrollTop=height;
   if(data.module==='Lieux'&&n.querySelector('[data-op="cancelPlaces"]')){
    $('main').scrollTop=0;
    n.querySelector('details[open] [name=label]')?.focus()
@@ -2395,7 +2380,7 @@ const studioView=(()=>{
   if(data.module==='Terrain')bindAtlas(n,previousMapFocus,position,data.background);
   if(data.module==='Interventions')window.wxPesto?.workRendered(n);
   if(data.module==='Annuaire'){
-   restoreBranch(n,restore);window.wxAdSelection?.render(n);window.wxAdDesk?.render(n,restore?.form,text=>send('Copy',{text}));window.wxCarnet?.render(n);
+   restoreBranch(n,restore);window.wxAdSelection?.render(n);window.wxAdDesk?.render(n,restore?.form);window.wxCarnet?.render(n);
    if(data.supervisionBridge&&typeof data.supervisionBridge==='object')window.dispatchEvent(new CustomEvent('wxAdSupervision',{detail:data.supervisionBridge}))
   }
   window.wxActions?.rove(n);
