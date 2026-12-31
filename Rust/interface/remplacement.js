@@ -216,7 +216,7 @@
   bar.replaceChildren(box('between',text,box('actions',run(fresh?'Terminer':'Abandonner','',stop),...(!fresh&&page!=='Postes'?[run('Ouvrir Postes','monitor',()=>show('Postes'))]:[]),go)))
  }
 
- window.wxGestes.add('host','replace',{title:'Remplacer par…',icon:'rotate',group:'Suivi',words:['remplacer'],feature:['Remplacement','Postes'],
+ window.wxGestes.add('host','replace',{title:'Remplacer par…',icon:'rotate',group:'Suivi',effect:'edit',words:['remplacer'],feature:['Remplacement','Postes'],
   shown:h=>wxSource.hostIndex(h)>=0||hosts().includes(h),reason:h=>wxUuid.audit(wxSource.current()).reasons.has(h)?'UUID à vérifier dans Postes avant de remplacer ce poste.':'',run:start});
  // Un relevé plus récent garde ce qui a été lu. Chaque poste se retrouve par son UUID, jamais par son nom.
  window.addEventListener('wxData',()=>{

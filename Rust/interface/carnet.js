@@ -301,7 +301,7 @@
    run('Plus tard','',()=>{told=day();remind()}),run('Voir À traiter','bell',()=>{byDate.value='due';show('Traiter');filter()},'gradient'))))
  }
 
- window.wxGestes.add('host','note',{title:'Note et rappel…',icon:'bell',group:'Suivi',words:['note','rappel','étiqueter'],feature:'Traiter',
+ window.wxGestes.add('host','note',{title:'Note et rappel…',icon:'bell',group:'Suivi',effect:'edit',words:['note','rappel','étiqueter'],feature:'Traiter',
   shown:h=>usable()&&!!clean(h?.uuid),reason:h=>why||(doubt(h)?REFUSED:''),run:forHost});
  window.wxCarnet=Object.freeze({init(on){ready=on===true;fill()},open,of,chips,away,render,from});
  // Se connecter avec un autre compte remplace le relevé sans fermer la session : son carnet n’est pas celui-ci.
