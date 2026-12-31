@@ -43,6 +43,8 @@ mod queries;
 #[cfg(any(windows, test))]
 mod releves;
 mod repair;
+#[cfg(any(windows, test))]
+mod reprise;
 mod schedule;
 mod selection;
 mod settings;
@@ -282,7 +284,7 @@ fn route(raw: &str) -> Route {
         | "CopyLaps" | "Fleet" | "Names" | "Network" | "Ping" | "Service" | "StartService"
         | "RestartService" | "Cache" | "Journaux" | "OpenLogs" | "OpenCache" | "Share" | "Laps"
         | "FindOU" | "Move" | "FindName" | "Rename" | "Restart" | "Diagnostic" | "Decision"
-        | "ResetLaps" | "DirectoryCard" | "KeptFleet" | "Studio" | "ReadOnly" | "Mask" => (),
+        | "ResetLaps" | "DirectoryCard" | "KeptFleet" | "LastView" | "Studio" | "ReadOnly" | "Mask" => (),
         _ => return reject(op, "Action indisponible."),
     }
     Route::Native(v)

@@ -33,6 +33,7 @@ const ACTIONS: &[&str] = &[
     "SaveViews",
     "SavePins",
     "SaveSupervision",
+    "LastView",
     // Lectures et calculs.
     "Convert",
     "Waves",

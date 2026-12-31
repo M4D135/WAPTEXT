@@ -159,7 +159,7 @@ mod tests {
         for action in [
             "Init", "Decision", "ApiLogout", "Admin", "UseAccount", "SaveAccount", "Laps",
             "CopyLaps", "FindOU", "Move", "Rename", "Restart", "StartService", "RestartService",
-            "SaveStyle", "OpenLogs", "OpenCache", "Share", "Console", "ExportFleet", "Autre",
+            "SaveStyle", "LastView", "OpenLogs", "OpenCache", "Share", "Console", "ExportFleet", "Autre",
         ] {
             assert_eq!(voie(&json!({"action":action})), Voie::Exclusive, "{action}");
         }

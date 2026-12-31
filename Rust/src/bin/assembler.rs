@@ -44,6 +44,7 @@ const MODULES: &[&str] = &[
     "garde",
     "conserve",
     "retour",
+    "reprise",
     "ad-selection",
     "ad-desk",
     "taches",
